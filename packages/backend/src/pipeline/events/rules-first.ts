@@ -87,8 +87,9 @@ async function pickAppeared(articleId: string, decision: EventDecision, tx: Tx):
 }
 
 /**
- * Group one report by the rules when they settle it without a model call; null hands it to the live engine. Never
- * throws for a report it does not take: a runtime pause or a database error propagates as the live engine's would.
+ * Group one report by the rules when they settle it without a model call; null hands it to the live engine, which then
+ * groups it from the start. A report it does not take returns null; a news pause throws as the live engine's start
+ * would (events/engine.ts lets it through and hands any other error to the live engine).
  */
 export async function groupByRules(articleId: string, db: Db = sql): Promise<RulesFirstResult | null> {
   const [material] = await newsShadowMaterials([articleId], 0, db);
