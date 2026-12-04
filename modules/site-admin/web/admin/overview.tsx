@@ -12,6 +12,7 @@ import type { LoaderFunctionArgs } from "react-router";
 import { adminGet } from "@amp/web/admin-extension.server";
 import { AdminPage, Badge, Card, Dot, Empty, Stat, Time } from "@amp/web/admin-ui";
 import { num } from "@amp/web/admin-format";
+import { overviewVerdict } from "./overview-verdict.ts";
 
 type Overview = z.infer<typeof privateSchemas.OpsOverview>;
 type Problem = Overview["problems"]["items"][number];
@@ -99,8 +100,6 @@ export default function OpsOverviewPage({ loaderData }: { loaderData: Awaited<Re
     return () => clearInterval(timer);
   }, []);
 
-  const urgent = o.problems.items.filter((p) => p.level !== "digest");
-  const followUps = o.problems.items.filter((p) => p.level === "digest");
   const accounts = o.balance?.accounts ?? [];
   const fresh = accounts.filter((a) => !a.stale);
   const poorest = [...fresh].sort((a, b) => a.yuan - b.yuan)[0];
@@ -112,24 +111,12 @@ export default function OpsOverviewPage({ loaderData }: { loaderData: Awaited<Re
         ? "warn"
         : "ok";
   const worker = o.processes?.find((p) => p.role === "worker");
-  // The worker's own watchdog is not among the alert findings, so a stopped worker counts here (review of #626).
-  const workerDown = o.processes !== null && !worker?.alive;
   const latest = o.days?.at(-1);
   const recent = (o.days ?? []).slice(-14).reverse();
   const maxCollected = Math.max(0, ...recent.map((d) => d.collected));
   const maxPublic = Math.max(0, ...recent.map((d) => d.public));
 
-  const needs = urgent.length + (workerDown ? 1 : 0);
-  const verdict = workerDown
-    ? {
-        tone: "bad" as const,
-        text: `后台任务${worker ? "停了" : "没有心跳"}：采集、评分和翻译都没在跑${needs > 1 ? `；另有 ${needs - 1} 件事需要你处理` : ""}`,
-      }
-    : !o.problems.checked
-      ? { tone: "warn" as const, text: "后台检查超过 30 分钟没有完成，下面的问题列表不代表现在的情况" }
-      : urgent.length
-        ? { tone: "bad" as const, text: `有 ${urgent.length} 件事需要你处理` }
-        : { tone: "ok" as const, text: followUps.length ? `没有要你马上处理的事；另有 ${followUps.length} 件待跟进` : "一切正常，没有要你处理的事" };
+  const verdict = overviewVerdict(o);
 
   return (
     <AdminPage

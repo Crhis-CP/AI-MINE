@@ -673,6 +673,24 @@ export interface CheckedFinding {
 }
 const CHECKED_FINDINGS_MAX = 200;
 
+/** A round's findings as kept, most urgent first, so a cut at the limit drops follow-ups, never an alert (#626 review). */
+export function checkedFindings(all: readonly Finding[], state: Record<string, { since?: string }> = {}): CheckedFinding[] {
+  const urgency = { now: 0, today: 1, digest: 2 } as const;
+  return all
+    .map((f, i) => ({ f, i }))
+    .sort((a, b) => urgency[a.f.level] - urgency[b.f.level] || a.i - b.i)
+    .slice(0, CHECKED_FINDINGS_MAX)
+    .map(({ f }) => ({
+      key: f.key,
+      level: f.level,
+      title: f.title,
+      impact: f.impact ?? null,
+      heals: f.heals ?? null,
+      action: f.action ?? null,
+      since: state[f.key]?.since ?? (f.since && Number.isFinite(f.since.getTime()) ? f.since.toISOString() : null),
+    }));
+}
+
 /**
  * The worker's last completed check (TASK-0775): when it finished and what it found. null before any completed run;
  * findings is null for a run recorded before the findings were kept.
@@ -757,15 +775,7 @@ export async function checkAlerts(now = Date.now()) {
   // `opened` (the keys first announced this round) is kept in the ops.alerts run record for autoStopsBetween.
   // `findings` is everything this round found, as the admin overview shows it (TASK-0775): the worker's own view, which
   // depends on its configuration (backups, the body reader), so the api never runs the check itself.
-  const findings: CheckedFinding[] = all.slice(0, CHECKED_FINDINGS_MAX).map((f) => ({
-    key: f.key,
-    level: f.level,
-    title: f.title,
-    impact: f.impact ?? null,
-    heals: f.heals ?? null,
-    action: f.action ?? null,
-    since: state[f.key]?.since ?? (f.since && Number.isFinite(f.since.getTime()) ? f.since.toISOString() : null),
-  }));
+  const findings = checkedFindings(all, state);
   return { open: Object.keys(state), sent, opened, findings };
 }
 

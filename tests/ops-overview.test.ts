@@ -7,7 +7,8 @@ import { after, before, test } from "node:test";
 import { sql, closeDb } from "@amp/backend/db";
 import { config } from "@amp/backend/config";
 import { getBoss, recordRun, stopBoss } from "@amp/backend/jobs/queue";
-import { checkAlerts } from "@amp/backend/operations/alerts";
+import { checkAlerts, checkedFindings } from "@amp/backend/operations/alerts";
+import { overviewVerdict } from "../modules/site-admin/web/admin/overview-verdict.ts";
 import { beijingDate } from "@amp/contracts/time";
 import { OpsOverview } from "@amp/contracts/http/private";
 import { buildApp } from "./site-app.ts";
@@ -123,6 +124,30 @@ test("a part that cannot be read is null on its own; the rest of the overview st
   assert.equal(o.days, null);
   assert.equal(o.balance?.accounts[0]?.yuan, 50);
   assert.ok(o.processes);
+});
+
+test("a round with more findings than are kept keeps the urgent ones, even one found last", () => {
+  const digests = Array.from({ length: 200 }, (_, i) => ({ key: `sources.x.${i}`, level: "digest" as const, title: `信源 ${i}` }));
+  const kept = checkedFindings([...digests, { key: "hot.late", level: "now", title: "热点榜超过 20 分钟没有更新" }]);
+  assert.equal(kept.length, 200);
+  assert.deepEqual(kept[0], { key: "hot.late", level: "now", title: "热点榜超过 20 分钟没有更新", impact: null, heals: null, action: null, since: null });
+  assert.equal(kept.at(-1)!.key, "sources.x.198", "the follow-ups keep their order; the last one is dropped");
+});
+
+test("the verdict never says all is well while the worker or its check is unknown", () => {
+  const at = new Date().toISOString();
+  const alive = [{ role: "worker", alive: true, at, release: null }];
+  const clean = { checked: true, checked_at: at, items: [] };
+  const alert = { key: "hot.late", level: "now" as const, title: "t", impact: null, heals: null, action: null, since: null };
+  assert.equal(overviewVerdict({ problems: clean, processes: alive }).tone, "ok");
+  assert.deepEqual(overviewVerdict({ problems: clean, processes: null }), {
+    tone: "warn",
+    text: "后台任务的心跳暂时读不到，现在是否在跑未知；其余见下方",
+  });
+  assert.equal(overviewVerdict({ problems: { ...clean, checked: false }, processes: alive }).tone, "warn");
+  assert.match(overviewVerdict({ problems: clean, processes: [{ ...alive[0]!, alive: false }] }).text, /后台任务停了/);
+  assert.match(overviewVerdict({ problems: clean, processes: [] }).text, /没有心跳/);
+  assert.deepEqual(overviewVerdict({ problems: { ...clean, items: [alert] }, processes: null }), { tone: "bad", text: "有 1 件事需要你处理" });
 });
 
 test("the overview is behind sign-in on the admin host", async () => {
