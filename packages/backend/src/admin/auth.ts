@@ -99,6 +99,7 @@ const FeishuUserSchema = z.object({
   union_id: z.string().nullish(),
   email: z.string().nullish(),
   enterprise_email: z.string().nullish(),
+  tenant_key: z.string().nullish(),
   name: z.string().nullish(),
 });
 type FeishuUser = z.infer<typeof FeishuUserSchema>;
@@ -145,7 +146,10 @@ export async function completeLogin(code: string, state: string, stateCookie: st
   const returnTo = given.split("|")[1] ?? "/admin";
   const u = await feishuUser(code);
   const email = (u.enterprise_email ?? u.email ?? "").toLowerCase() || null;
-  const allowed = (u.union_id && config.adminUnionIds.includes(u.union_id)) || (email && config.adminEmails.includes(email));
+  // An email admits only a member of a configured organisation: another organisation's administrator can set any address.
+  const allowed =
+    (u.union_id && config.adminUnionIds.includes(u.union_id)) ||
+    (email && config.adminEmails.includes(email) && !!u.tenant_key && config.adminTenantKeys.includes(u.tenant_key));
   if (!allowed) throw new LoginRejected("这个飞书账号没有后台权限");
   const [existing] = await sql<{ id: number }[]>`
     SELECT u.id FROM admin_users u WHERE (${u.union_id ?? null}::text IS NOT NULL AND u.feishu_union_id = ${u.union_id ?? null}) OR
