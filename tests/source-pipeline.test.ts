@@ -1,0 +1,193 @@
+import "./setup.ts";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { after, test } from "node:test";
+import { config } from "@amp/backend/config";
+import { sql, closeDb } from "@amp/backend/db";
+import { stopBoss } from "@amp/backend/jobs/queue";
+import { sourceDetail, updateSource } from "@amp/backend/admin/sources";
+import { noiseFiltered } from "@amp/backend/sources/collect";
+import { assertSupportedConfig } from "@amp/backend/sources/config-keys";
+import {
+  PIPELINE_ACTOR,
+  probeDueCandidates,
+  reviewTrials,
+  runSourcePipeline,
+  importCandidates,
+  trialVerdict,
+  pipelineWeeklyLine,
+} from "@amp/site-admin/source-pipeline";
+import { attemptsFor, guessListConfig, judgePreview } from "@amp/site-admin/source-pipeline/probe";
+import { catalogueProblems } from "@amp/industry/source-candidates";
+import { matchesLexicon, retryAfterDays } from "@amp/industry/source-pipeline";
+
+config.allowPrivateNetworkFetch = true;
+const day = 86400_000;
+const recent = (d: number) => new Date(Date.now() - d * day).toUTCString();
+const feed = `<?xml version="1.0"?><rss version="2.0"><channel><title>Minería</title>${[1, 2, 3, 4, 5]
+  .map(
+    (i) =>
+      `<item><title>Nuevo proyecto de litio número ${i} en Salta</title><link>http://127.0.0.1:PORT/nota-${i}</link><pubDate>${recent(i)}</pubDate><description>Exploración minera</description></item>`,
+  )
+  .join("")}</channel></rss>`;
+const server = createServer((req, res) => {
+  const port = (server.address() as { port: number }).port;
+  if (req.url === "/robots.txt") {
+    res.setHeader("content-type", "text/plain");
+    return res.end("User-agent: *\nAllow: /");
+  }
+  if (req.url === "/feed") {
+    res.setHeader("content-type", "application/rss+xml");
+    return res.end(feed.replaceAll("PORT", String(port)));
+  }
+  res.setHeader("content-type", "text/html");
+  res.end('<html><head><link rel="alternate" type="application/rss+xml" href="/feed"></head><body>Noticias</body></html>');
+});
+server.listen(0, "127.0.0.1");
+await once(server, "listening");
+const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+after(async () => {
+  server.closeAllConnections();
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await stopBoss();
+  await closeDb();
+});
+
+test("a candidate file is checked field by field before anything is imported", async () => {
+  assert.deepEqual(
+    catalogueProblems([{ country: "AR", candidates: [{ url: "https://x.ar/n", name: "x", region: "AR-A", publisher: "media", language: "es" }] }]),
+    [],
+  );
+  const twice = { url: "https://www.x.ar/n/", name: "y", region: "AR", publisher: "government" as const, language: "es" };
+  assert.match(catalogueProblems([{ country: "AR", candidates: [twice, { ...twice, url: "http://x.ar/n" }] }])[0]!, /same URL/);
+  await assert.rejects(importCandidates({ country: "AR", candidates: [{ ...twice, publisher: "blog" as never }] }, { apply: true }), /publisher/);
+  assert.deepEqual(
+    catalogueProblems([{ country: "AR", candidates: [{ url: "ftp://x", name: "x", region: "CL", publisher: "media", language: "es" }] }]).length,
+    2,
+  );
+});
+
+test("the mining lexicon matches whole words in Spanish, English and Chinese", () => {
+  assert.ok(matchesLexicon("mining", "La Minería argentina crece"));
+  assert.ok(matchesLexicon("mining", "Proyecto de LITIO en el salar"));
+  assert.ok(matchesLexicon("mining", "Copper output rises"));
+  assert.ok(matchesLexicon("mining", "阿根廷锂矿项目"));
+  assert.ok(!matchesLexicon("mining", "El gobierno determina la agenda de turismo"));
+  assert.ok(!matchesLexicon("mining", "Partido de fútbol"));
+});
+
+test("a general list keeps only mining items when the filter is set, and the key is validated", () => {
+  const source = { config: { ingestNoiseFilter: { requireAnyLexicon: "mining" } } } as never;
+  assert.equal(noiseFiltered({ title: "Turismo récord en Bariloche" } as never, source), true);
+  assert.equal(noiseFiltered({ title: "Exportaciones de cobre", excerpt: "" } as never, source), false);
+  assertSupportedConfig("rss", { feedUrl: "https://x.ar/feed", ingestNoiseFilter: { requireAnyLexicon: "mining" } });
+  assert.throws(() => assertSupportedConfig("rss", { feedUrl: "https://x.ar/feed", ingestNoiseFilter: { requireAnyLexicon: "golf" } }));
+});
+
+test("the probe gate names why a preview fails", () => {
+  const items = (n: number, over: Partial<{ title: string; url: string; publishedAt: string | null }> = {}) =>
+    Array.from({ length: n }, (_, i) => ({
+      title: `Minería: noticia número ${i}`,
+      url: `https://x.ar/n/${i}`,
+      publishedAt: new Date(Date.now() - i * day).toISOString(),
+      ...over,
+    }));
+  assert.equal(judgePreview({ count: 2, items: items(2) }, "https://x.ar/").reason, "too_few_items");
+  assert.equal(judgePreview({ count: 5, items: items(5, { url: "https://other.com/a" }) }, "https://x.ar/").reason, "no_config");
+  assert.equal(judgePreview({ count: 5, items: items(5, { publishedAt: null }) }, "https://x.ar/").reason, "no_config");
+  assert.equal(judgePreview({ count: 5, items: items(5, { publishedAt: "2020-01-01T00:00:00Z" }) }, "https://x.ar/").reason, "stale");
+  assert.equal(judgePreview({ count: 5, items: items(5, { title: "Partido de fútbol del domingo" }) }, "https://x.ar/").reason, "off_topic");
+  const ok = judgePreview({ count: 5, items: items(5) }, "https://www.x.ar/");
+  assert.equal(ok.reason, null);
+  assert.equal(ok.metrics.relevance, 1);
+  assert.equal(retryAfterDays("unreachable", 1), 1);
+  assert.equal(retryAfterDays("unreachable", 9), 30);
+  assert.equal(retryAfterDays("no_config", 1), null);
+});
+
+test("attempts: reviewer config, declared feeds, platform template and WordPress feeds, best first", () => {
+  const html = `<html><head><link rel="alternate" type="application/rss+xml" href="/feed/"><link rel="alternate" type="application/rss+xml" href="/comments/feed/"></head>
+    <body><img src="/wp-content/x.png"></body></html>`;
+  const attempts = attemptsFor(
+    { id: "c1", url: "https://www.argentina.gob.ar/economia/mineria/noticias", name: "x", language: "es", hint: {} },
+    { url: "https://www.argentina.gob.ar/economia/mineria/noticias", contentType: "text/html", body: html },
+  );
+  assert.deepEqual(
+    attempts.map((a) => a.origin),
+    ["declared-feed", "template:argentina.gob.ar news list", "wordpress"],
+  );
+  // Items sit inside one generic wrapper next to a menu of long section links: the item is the block with one headline.
+  const menu = `<ul class="menu">${["energia", "mineria", "petroleo"].map((s) => `<li class="menu-item"><a href="/${s}/">Sección completa de ${s} y más</a></li>`).join("")}</ul>`;
+  const list = `<html><body>${menu}<div class="widget-container">${Array.from({ length: 6 }, (_, i) => `<article class="post nota"><a class="cat" href="/energia/">Energía</a><a href="/nota/${i}"><img src="x.png"></a><h2><a href="/nota/${i}">Una noticia larga de minería número ${i}</a></h2><time datetime="2026-11-0${i + 1}">x</time></article>`).join("")}</div></body></html>`;
+  const guessed = guessListConfig(list, "https://diario.ar/mineria", "es")!;
+  assert.equal(guessed.itemSelector, "article.post.nota");
+  assert.equal(guessed.linkSelector, "h2 a[href]");
+  assert.equal(guessed.publishedAtSelector, "time");
+});
+
+test("trial verdicts wait, reject or pass", () => {
+  const base = { runs: 100, ok: 98, new_items: 6, dated: 6, items: 30, days: 8, per_day: 1 };
+  assert.equal(trialVerdict({ ...base, days: 3 }), "wait");
+  assert.equal(trialVerdict({ ...base, ok: 50 }), "unstable");
+  assert.equal(trialVerdict({ ...base, new_items: 0 }), "wait");
+  assert.equal(trialVerdict({ ...base, new_items: 0, days: 22 }), "silent");
+  assert.equal(trialVerdict({ ...base, dated: 1 }), "undated");
+  assert.equal(trialVerdict(base), null);
+});
+
+test("pipeline: off does nothing; trial probes and runs isolated; on promotes; a person's edit releases", async () => {
+  assert.deepEqual(await runSourcePipeline(), { mode: "off" });
+  assert.equal((await sql`SELECT count(*)::int AS n FROM sources.source_candidates`)[0]!.n, 0);
+  assert.equal(await pipelineWeeklyLine(new Date(Date.now() - 7 * day)), null);
+
+  await sql`INSERT INTO settings (key, value, updated_by) VALUES ('sources.pipeline', ${sql.json("trial")}, 'test')`;
+  const entry = { url: `${origin}/noticias`, name: "合成阿根廷矿业新闻", region: "AR-A", publisher: "media" as const, language: "es" };
+  const file = (...candidates: (typeof entry)[]) => ({ country: "AR", candidates });
+  assert.deepEqual(await importCandidates(file(entry), { apply: false }), { country: "AR", added: 1, changed: 0, unchanged: 0, retired: 0, apply: false });
+  assert.equal((await sql`SELECT count(*)::int AS n FROM sources.source_candidates`)[0]!.n, 0);
+  assert.equal((await importCandidates(file(entry), { apply: true })).added, 1);
+  assert.equal((await importCandidates(file(entry), { apply: true })).unchanged, 1);
+  const first = await probeDueCandidates(5);
+  assert.deepEqual(first, { trial: 1 }, JSON.stringify(await sql`SELECT state,reason,next_probe_at,last_probe FROM sources.source_candidates`));
+  const [candidate] = await sql<
+    { id: string; state: string; source_id: string; last_probe: { origin: string; filtered: boolean } }[]
+  >`SELECT * FROM sources.source_candidates`;
+  assert.equal(candidate!.state, "trial");
+  assert.equal(candidate!.last_probe.origin, "declared-feed");
+  assert.equal(candidate!.last_probe.filtered, false);
+  const source = (await sourceDetail(candidate!.source_id))!.source;
+  assert.equal(source.enabled, true);
+  assert.equal(source.participation_mode, "isolated");
+  assert.equal(source.jurisdiction, "AR");
+  assert.deepEqual(source.tags, ["AR", "AR-A"]);
+  assert.equal(source.config.feedUrl, `${origin}/feed`);
+
+  // Eight days of collection: steady runs and new dated items.
+  await sql`UPDATE sources.source_candidates SET trial_started_at=now()-interval '8 days'`;
+  for (let i = 0; i < 6; i++)
+    await sql`INSERT INTO fetch_runs (source_id,started_at,finished_at,status) VALUES (${source.id},now()-make_interval(days=>${i}),now(),'ok')`;
+  for (let i = 0; i < 3; i++)
+    await sql`INSERT INTO articles (id,source_id,identity_key,url,title,published_at,discovered_at,timeline_at)
+      VALUES (${`pipe-${i}`},${source.id},${`pipe-${i}`},${`${origin}/nota-${i}`},${`Litio ${i}`},now()-interval '1 day',now()-interval '1 day',now()-interval '1 day')`;
+  assert.deepEqual(await reviewTrials("trial"), { waiting: 1 });
+  await sql`UPDATE settings SET value=${sql.json("on")} WHERE key='sources.pipeline'`;
+  assert.deepEqual(await reviewTrials("on"), { promoted: 1 });
+  assert.equal((await sourceDetail(source.id))!.source.participation_mode, "editorial");
+  assert.match((await pipelineWeeklyLine(new Date(Date.now() - 7 * day)))!, /已转正 1 个（本周 1 个）/);
+
+  // A person pauses it: the pipeline lets go and never touches it again.
+  const current = (await sourceDetail(source.id))!.source;
+  await updateSource(source.id, { version: new Date(current.updated_at).toISOString(), patch: { enabled: false }, reason: "人工暂停" }, "owner:test");
+  await sql`UPDATE sources.source_candidates SET state='trial'`;
+  assert.deepEqual(await reviewTrials("on"), { released: 1 });
+  assert.equal((await sourceDetail(source.id))!.source.enabled, false);
+  const actors = (await sql<{ actor: string }[]>`SELECT DISTINCT actor FROM audit_log WHERE subject=${`source:${source.id}`}`).map((r) => r.actor);
+  assert.deepEqual(actors.sort(), ["owner:test", PIPELINE_ACTOR].sort());
+
+  // A second entry reading the same feed is a duplicate; dropped from the list, it is retired.
+  const other = { ...entry, url: `${origin}/otra`, name: "合成重复" };
+  await importCandidates(file(entry, other), { apply: true });
+  assert.deepEqual(await probeDueCandidates(5), { duplicate: 1 });
+  assert.equal((await importCandidates(file(entry), { apply: true, retireMissing: true })).retired, 1);
+});
