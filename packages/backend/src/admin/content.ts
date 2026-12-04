@@ -20,7 +20,7 @@ import { QUEUES } from "../jobs/queue.ts";
 import { enqueueJob as enqueue } from "../jobs/module-queues.ts";
 import { queueProcessing } from "../jobs/content.ts";
 import { normalizeUrl } from "../lib/url.ts";
-import { publishArticle, publishArticleTx, publishedStoryId } from "../publication/publish.ts";
+import { publishArticle, publishArticleTx, publishedStoryId, republishAddressSiblings } from "../publication/publish.ts";
 
 import { computeHotRanking } from "../events/hot.ts";
 import { latestHotRanking } from "../events/hot-read.ts";
@@ -132,8 +132,11 @@ export async function setVisibility(
       WHERE editorial_overrides.version = ${input.version} RETURNING version`;
     if (!written.count) throw new Conflict(STALE);
     const published = await publishArticleTx(tx, id);
-    if (input.visibility === "withdrawn") await invalidateHistoricalBackgrounds([id], tx);
-    if (published?.changed) await invalidateReportCorrections(tx, [id], input.visibility === "withdrawn" ? "withdrawal" : "restoration");
+    // The same address from other sources follows this decision (rule 7): republish them in the same transaction.
+    const { siblings, changed: changedSiblings } = await republishAddressSiblings(tx, id);
+    const changed = [...(published?.changed ? [id] : []), ...changedSiblings];
+    if (input.visibility === "withdrawn") await invalidateHistoricalBackgrounds([id, ...siblings], tx);
+    if (changed.length) await invalidateReportCorrections(tx, changed, input.visibility === "withdrawn" ? "withdrawal" : "restoration");
     await enqueue("events.hot-refresh", { articleId: id, lane: "news" }, { singletonKey: "hot-ranking" }, tx);
     await audit(actor, "content.visibility", `content:${id}`, input.reason, { visibility: before.visibility }, { visibility: input.visibility }, undefined, tx);
     return published;

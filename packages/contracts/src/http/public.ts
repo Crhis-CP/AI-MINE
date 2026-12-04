@@ -229,7 +229,6 @@ const PoolResponseCore = z.strictObject({
   freshness: z.iso.datetime({ offset: true }),
   generatedAt: z.iso.datetime({ offset: true }),
 });
-export const SourceDatedPoolResponse = PoolResponseCore.extend({ items: z.array(SourceDatedFeedItemSummary) });
 export const PoolResponse = PoolResponseCore;
 
 // Documentation/client parameters only: the live route retains looseQuery and its existing parser.
