@@ -42,6 +42,12 @@ export interface Stratum {
   population: number;
   judged: number;
   errors: number;
+  /**
+   * Whether every article of the stratum was looked at. Left out, a stratum is whole when judged equals population;
+   * `measure` sets it from the cases actually seen, because a population shrunk by the clear share can round down to
+   * the judged count without the stratum having been looked at in full (Codex review of #640).
+   */
+  census?: boolean;
 }
 
 /** The standard normal quantile (Acklam's rational approximation, relative error under 1.2e-9). */
@@ -78,7 +84,8 @@ export function stratifiedRate(strata: readonly Stratum[]): Interval & { sampled
     if (s.errors < 0 || s.errors > s.judged || s.judged > s.population) throw new RangeError(`stratum ${s.name}: need 0 <= errors <= judged <= population`);
   }
   const live = strata.filter((s) => s.population > 0);
-  const sampled = live.filter((s) => s.judged < s.population);
+  const whole = (s: Stratum) => s.census ?? s.judged === s.population;
+  const sampled = live.filter((s) => !whole(s));
   const z = sampled.length > 1 ? normalQuantile(1 - (1 - CONFIDENCE) / sampled.length) : Z_ONE_SIDED_95;
   let rate = 0;
   let lower = 0;
@@ -87,7 +94,7 @@ export function stratifiedRate(strata: readonly Stratum[]): Interval & { sampled
     const weight = s.population / total;
     const own = s.errors / s.judged;
     rate += weight * own;
-    if (s.judged === s.population) {
+    if (whole(s)) {
       lower += weight * own;
       upper += weight * own;
     } else {
@@ -155,10 +162,12 @@ export function measure(cases: readonly JudgedCase[], populations: Readonly<Reco
     const row = tally.get(name) ?? { judged: 0, errors: 0, either: 0 };
     const seen = row.judged + row.either;
     const clearShare = seen ? row.judged / seen : 1;
-    // A stratum with articles but not one clear case stays whole, so it is reported unjudged: "either" cases can never
-    // make a stratum vanish from the estimate.
-    const stands = row.judged ? Math.max(row.judged, Math.round(population * clearShare)) : population;
-    return { name, population: stands, judged: row.judged, errors: row.errors };
+    // Looked at in full only when every article was seen. Otherwise the clear articles it stands for are estimated from
+    // the clear share, rounded up so the sampled stratum keeps at least one unseen article and its uncertainty; a stratum
+    // with articles but not one clear case stays whole and unjudged: "either" cases can never make a stratum vanish.
+    const census = seen >= population;
+    const stands = census ? row.judged : row.judged ? Math.max(row.judged + 1, Math.ceil(population * clearShare)) : population;
+    return { name, population: stands, judged: row.judged, errors: row.errors, census };
   });
   const unknown = [...tally.keys()].filter((name) => !(name in populations));
   if (unknown.length) throw new RangeError(`cases name strata without a population: ${unknown.join(", ")}`);

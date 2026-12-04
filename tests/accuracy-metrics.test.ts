@@ -95,6 +95,19 @@ test("known errors in a stratum judged in full never shrink the margin of a samp
   assert.equal(r.sampledStrata, 1);
 });
 
+test("a sampled stratum whose clear share rounds down to the judged count is still sampled (Codex review of #640)", () => {
+  // 300 disagreements judged in full with 3 errors; 300 of 400 agreements looked at: 1 clear and right, 299 either.
+  const cases: JudgedCase[] = [
+    ...Array.from({ length: 300 }, (_, i) => ({ stratum: "disagree", system: i < 3, judges: [false, false] as const })),
+    { stratum: "agree", system: true, judges: [true, true] },
+    ...Array.from({ length: 299 }, () => ({ stratum: "agree", system: true, judges: [true, false] as const })),
+  ];
+  const m = measure(cases, { disagree: 300, agree: 400 }, 0.01);
+  assert.equal(m.sampledStrata, 1);
+  assert.ok(m.upper > 0.0132, `upper ${m.upper}`);
+  assert.notEqual(m.verdict, "met");
+});
+
 test("the normal quantile matches known values", () => {
   near(normalQuantile(0.95), 1.6449);
   near(normalQuantile(0.975), 1.96);
