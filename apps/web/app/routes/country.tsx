@@ -138,8 +138,13 @@ function CountryPolicies({ code, name, initial }: { code: string; name: string; 
   useEffect(() => {
     const controller = new AbortController();
     let pending = false;
+    let refreshRequested = false;
     const check = async () => {
-      if (pending || document.visibilityState !== "visible") return;
+      if (controller.signal.aborted || document.visibilityState !== "visible") return;
+      if (pending) {
+        refreshRequested = true;
+        return;
+      }
       pending = true;
       try {
         const response = await apiFetch(`/api/site/policies?jurisdiction=${code}&page_size=5`, {
@@ -154,6 +159,11 @@ function CountryPolicies({ code, name, initial }: { code: string; name: string; 
         if (!controller.signal.aborted) setPolicies(null);
       } finally {
         pending = false;
+        // The outstanding read may predate a withdrawal. Fold overlapping signals into one fresh read.
+        if (refreshRequested) {
+          refreshRequested = false;
+          void check();
+        }
       }
     };
     void check();
