@@ -287,28 +287,34 @@ function policyOrder(card: PolicyCard) {
     ? `1:${time.beijing_date ?? time.local_date}:${time.utc ?? ""}`
     : `0:${card.first_public_at.utc ?? card.first_public_at.local_date ?? ""}`;
 }
-/** Newest first: the later order key, then the later ID. */
-function listedBefore(a: { key: string; card: { id: string } }, b: { key: string; card: { id: string } }): boolean {
-  return a.key === b.key ? a.card.id > b.card.id : a.key > b.key;
+type Listed = { key: string; card: { id: string } };
+/** List order, newest first: the later order key, then the later ID. */
+function listOrder(a: Listed, b: Listed): number {
+  return a.key === b.key ? (a.card.id < b.card.id ? 1 : a.card.id > b.card.id ? -1 : 0) : a.key < b.key ? 1 : -1;
 }
 
 /**
- * Keeps `items` as the first `keep` entries in list order: a binary search finds the place and anything past the
- * last kept entry is skipped, so memory is bounded by the page asked for and each insert costs log(keep) comparisons
- * (sorting the whole list on every insert made a page far past the end cost N² comparisons).
+ * Collects the first `keep` entries in list order with bounded memory and O(n log keep) total work: entries are
+ * appended, and whenever the buffer reaches twice the bound (plus a small slack) it is sorted and cut back to `keep`.
+ * Memory never exceeds 2·keep + 64 entries, and nothing is ever shifted inside the array, so a page far past the end
+ * with input in reverse order costs one append per entry and one final sort (`take` returns the sorted result).
  */
-export function keepFirst<T extends { key: string; card: { id: string } }>(items: T[], entry: T, keep: number): void {
-  const n = items.length;
-  if (n >= keep && !listedBefore(entry, items[n - 1]!)) return;
-  let lo = 0,
-    hi = n;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (listedBefore(items[mid]!, entry)) lo = mid + 1;
-    else hi = mid;
-  }
-  items.splice(lo, 0, entry);
-  if (items.length > keep) items.pop();
+export function firstListed<T extends Listed>(keep: number, items: T[] = []) {
+  const cut = () => {
+    items.sort(listOrder);
+    if (items.length > keep) items.length = keep;
+  };
+  return {
+    items,
+    add(entry: T): void {
+      items.push(entry);
+      if (items.length >= 2 * keep + 64) cut();
+    },
+    take(): T[] {
+      cut();
+      return items;
+    },
+  };
 }
 export async function listPolicies(q: Filters & { page?: number; page_size?: number; cursor?: string; limit?: number }, cursorMode = false) {
   // A search reads reading text; every other list filters the shared current snapshot.
@@ -322,7 +328,7 @@ export async function listPolicies(q: Filters & { page?: number; page_size?: num
   if (cursor && (cursor.binding !== binding || typeof cursor.key !== "string" || typeof cursor.id !== "string"))
     throw new PolicyReadError(400, "invalid_cursor");
   const offset = cursorMode ? 0 : (page - 1) * size,
-    items: { card: PolicyCard; key: string }[] = [],
+    first = firstListed<{ card: PolicyCard; key: string }>(offset + size + 1),
     hash = createHash("sha256");
   let total = 0;
   for await (const view of shared?.views ?? currentViews(ctx, "full")) {
@@ -338,9 +344,10 @@ export async function listPolicies(q: Filters & { page?: number; page_size?: num
     total++;
     const key = policyOrder(view.card);
     if (cursor && (key > cursor.key || (key === cursor.key && view.card.id >= cursor.id))) continue;
-    keepFirst(items, { card: view.card, key }, offset + size + 1);
+    first.add({ card: view.card, key });
   }
   // Navigation decoration writes to the cards; the snapshot's own cards stay as read.
+  const items = first.take();
   const selected = items.slice(offset, offset + size).map(({ card }) => ({ ...card })),
     last = selected.at(-1),
     hasMore = items.length > offset + size;
