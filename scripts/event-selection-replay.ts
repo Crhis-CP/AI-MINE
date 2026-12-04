@@ -5,14 +5,15 @@
 // Runbook: docs/runbooks/event-selection-replay.md.
 //   docker compose exec -T api node scripts/event-selection-replay.ts [--days 14] [--labels <eval repo>] [--out <dir>]
 // Prints counts only. The events a rule decides differently (public titles, unpublished ones too) go to
-// <out>/event-selection-replay-<time>/report.{md,json}: internal material for the private evaluation repository.
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+// <out>/event-selection-replay-<time>-<random>/report.{md,json} (0700 directory, 0600 files): internal material for the private evaluation repository.
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { closeDb, initializeDb, type Sql, sql, type Tx } from "@amp/backend/db";
 import { readSnapshot } from "./read-snapshot.ts";
 import { browseFloorCondition, listedCondition } from "../packages/backend/src/publication/items.ts";
+import { participantIdentity } from "../packages/backend/src/sources/participants.ts";
 import { type Aggregate, EVENT_RULE_START, type EventReport, type EventRule, eventScore } from "../packages/backend/src/pipeline/selection/event-score.ts";
 
 export interface ReplayReport extends EventReport {
@@ -45,6 +46,7 @@ export async function readEvents(db: Sql, since: Date, until: Date): Promise<{ e
       event: string;
       article_id: string;
       source_id: string;
+      owner_entity_id: string | null;
       source: string;
       tier: string;
       title: string;
@@ -55,7 +57,7 @@ export async function readEvents(db: Sql, since: Date, until: Date): Promise<{ e
       visible: boolean;
     };
     const rows: Row[] = await tx<Row[]>`
-      SELECT coalesce('story-' || p.story_id::text, 'article-' || p.article_id) AS event, p.article_id, p.source_id, s.name AS source, s.tier,
+      SELECT coalesce('story-' || p.story_id::text, 'article-' || p.article_id) AS event, p.article_id, p.source_id, s.owner_entity_id, s.name AS source, s.tier,
         coalesce(p.original_title, p.title) AS title, p.score::text AS score, p.first_public_at, p.first_selected_at,
         p.first_publication_observed AS observed,
         coalesce(${listedCondition(until)} AND p.eligible ${browseFloorCondition(true)} AND p.first_public_at < ${until}, false) AS visible
@@ -77,7 +79,7 @@ export async function readEvents(db: Sql, since: Date, until: Date): Promise<{ e
         .filter((r) => r.visible)
         .map((r) => ({
           articleId: r.article_id,
-          sourceId: r.source_id,
+          participant: participantIdentity({ id: r.source_id, owner_entity_id: r.owner_entity_id }),
           source: r.source,
           tier: r.tier,
           title: r.title,
@@ -85,22 +87,36 @@ export async function readEvents(db: Sql, since: Date, until: Date): Promise<{ e
           firstPublicAt: r.first_public_at,
         }))
         .sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || (a.articleId < b.articleId ? -1 : 1));
-      if (!reports.some((r) => r.score !== null)) continue;
-      events.push({ id, current: group.some((r) => r.first_selected_at !== null && r.first_selected_at < until), reports });
+      const current = group.some((r) => r.first_selected_at !== null && r.first_selected_at < until);
+      // Nothing readers can see is nothing to judge; an event nobody scored and nobody picked has nothing to decide. A
+      // pick whose scored reports are all gone stays: the system picked it, and the rule (with nothing to score) does not.
+      if (!reports.length || (!current && !reports.some((r) => r.score !== null))) continue;
+      events.push({ id, current, reports });
     }
     return { events: events.sort((a, b) => (a.id < b.id ? -1 : 1)), unobserved };
   });
 }
 
+/** A label as it was given: the agreed answer, the week's end, and the reports the judges were shown. */
+export interface Label {
+  answer: boolean;
+  windowEnd: Date;
+  articles: string[];
+}
+
 /**
  * The 精选 labels in the private evaluation repository: for each E3 and E4 case both Claude and Codex judged (each
- * judge's last line for the case), the answer when the two agree, by event id. An event labelled both ways in different
- * weeks is left out. Cases the two did not agree on are not labels.
+ * judge's last line for the case), the answer when the two agree, by event id, with the material it was given on. An
+ * event labelled both ways in different weeks is left out; labelled the same way twice, the later week's label stands.
+ * Cases the two did not agree on are not labels.
  */
-export function readLabels(root: string): Map<string, boolean> {
-  const caseIds = new Map<string, string>();
+export function readLabels(root: string): Map<string, Label> {
   const samples = path.join(root, "samples");
-  const weeks = existsSync(samples) ? readdirSync(samples).filter((w) => /^\d{4}W\d{2}$/.test(w)) : [];
+  const weeks = existsSync(samples)
+    ? readdirSync(samples)
+        .filter((w) => /^\d{4}W\d{2}$/.test(w))
+        .sort()
+    : [];
   const lines = (file: string) =>
     existsSync(file)
       ? readFileSync(file, "utf8")
@@ -108,11 +124,11 @@ export function readLabels(root: string): Map<string, boolean> {
           .filter((l) => l.trim())
           .map((l) => JSON.parse(l) as Record<string, unknown>)
       : [];
-  const labels = new Map<string, boolean>();
+  const labels = new Map<string, Label>();
   const conflicting = new Set<string>();
   for (const week of weeks) {
     for (const metric of ["E3", "E4"]) {
-      for (const c of lines(path.join(samples, week, `${metric}.jsonl`))) caseIds.set(String(c.case), String(c.id));
+      const cases = new Map(lines(path.join(samples, week, `${metric}.jsonl`)).map((c) => [String(c.case), c]));
       const answers = (judge: string) => {
         const last = new Map<string, boolean>();
         for (const j of lines(path.join(root, "judgements", week, `${metric}.${judge}.jsonl`))) {
@@ -123,15 +139,28 @@ export function readLabels(root: string): Map<string, boolean> {
       const claude = answers("claude");
       const codex = answers("codex");
       for (const [c, answer] of claude) {
-        const id = caseIds.get(c);
-        if (id === undefined || codex.get(c) !== answer) continue;
-        if (labels.has(id) && labels.get(id) !== answer) conflicting.add(id);
-        labels.set(id, answer);
+        const sample = cases.get(c);
+        if (sample === undefined || codex.get(c) !== answer) continue;
+        const id = String(sample.id);
+        if (labels.has(id) && labels.get(id)!.answer !== answer) conflicting.add(id);
+        const articles = Array.isArray(sample.articles) ? sample.articles.map((a) => String((a as Record<string, unknown>).article_id)) : [];
+        labels.set(id, { answer, windowEnd: new Date(String(sample.window_end)), articles });
       }
     }
   }
   for (const id of conflicting) labels.delete(id);
   return labels;
+}
+
+/**
+ * A label still speaks for the event only if its material has not changed since: no report the judges were shown has
+ * gone, and none readers can see now came after the labelled week ended. Otherwise the event is counted apart, never
+ * as an error or a hit of any rule.
+ */
+export function labelHolds(label: Label, e: ReplayEvent): boolean {
+  const shown = new Set(e.reports.map((r) => r.articleId));
+  if (Number.isNaN(label.windowEnd.getTime())) return false;
+  return label.articles.every((a) => shown.has(a)) && e.reports.every((r) => r.firstPublicAt !== null && r.firstPublicAt < label.windowEnd);
 }
 
 export interface Tally {
@@ -175,6 +204,8 @@ export interface Replay {
   events: number;
   unobserved: number;
   labels: number;
+  /** Labelled events whose material changed since they were judged: left out of every rule's errors. */
+  labelsChanged: number;
   system: Tally;
   grid: (Pick<EventRule, "aggregate" | "threshold" | "bonus"> & Tally)[];
   /** The rule the report lists event by event (EVENT_RULE_START unless overridden). */
@@ -185,10 +216,18 @@ export interface Replay {
 
 export function replay(
   events: readonly ReplayEvent[],
-  labels: ReadonlyMap<string, boolean>,
+  labelled: ReadonlyMap<string, Label>,
   focus: EventRule,
   meta: { generatedAt: string; windowDays: number; unobserved: number },
 ): Replay {
+  const labels = new Map<string, boolean>();
+  let labelsChanged = 0;
+  for (const e of events) {
+    const label = labelled.get(e.id);
+    if (!label) continue;
+    if (labelHolds(label, e)) labels.set(e.id, label.answer);
+    else labelsChanged += 1;
+  }
   const grid = GRID.aggregates.flatMap((aggregate) =>
     GRID.thresholds.flatMap((threshold) =>
       GRID.bonuses.map((bonus) => {
@@ -213,7 +252,8 @@ export function replay(
   return {
     ...meta,
     events: events.length,
-    labels: events.filter((e) => labels.has(e.id)).length,
+    labels: labels.size,
+    labelsChanged,
     system: tally(events, (e) => e.current, labels),
     grid,
     focus,
@@ -230,7 +270,7 @@ export function summaryLines(r: Replay): string[] {
   const focus = r.grid.find((g) => g.aggregate === r.focus.aggregate && g.threshold === r.focus.threshold && g.bonus === r.focus.bonus);
   return [
     `按事件定精选回放（只读快照：是，生成于 ${r.generatedAt}，近 ${r.windowDays} 天）`,
-    `  事件 ${r.events} 件${r.unobserved ? `（另有含旧稿、不回放的 ${r.unobserved} 件）` : ""}；有标注 ${r.labels} 件`,
+    `  事件 ${r.events} 件${r.unobserved ? `（另有含旧稿、不回放的 ${r.unobserved} 件）` : ""}；有标注 ${r.labels} 件${r.labelsChanged ? `（另有 ${r.labelsChanged} 件判过之后报道有变，不计）` : ""}`,
     `  现行：精选 ${r.system.selected} 件${errors(r.system)}`,
     ...(focus
       ? [`  ${ruleName(focus)}：精选 ${focus.selected} 件，与现行相同 ${focus.both}，新增 ${focus.ruleOnly}，去掉 ${focus.systemOnly}${errors(focus)}`]
@@ -297,15 +337,17 @@ async function main() {
   }
   const until = new Date();
   const since = new Date(until.getTime() - days * 86_400_000);
-  const labels = values.labels ? readLabels(path.resolve(values.labels)) : new Map<string, boolean>();
+  const labels = values.labels ? readLabels(path.resolve(values.labels)) : new Map<string, Label>();
   await initializeDb("api");
   try {
     const { events, unobserved } = await readEvents(sql, since, until);
     const report = replay(events, labels, focus, { generatedAt: until.toISOString(), windowDays: days, unobserved });
-    const dir = path.join(path.resolve(values.out ?? tmpdir()), `event-selection-replay-${until.toISOString().replace(/[:.]/g, "-")}`);
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(path.join(dir, "report.json"), JSON.stringify(report, null, 2));
-    writeFileSync(path.join(dir, "report.md"), renderReport(report));
+    // A private directory of its own (0700, never reused) and owner-only files: the report carries unpublished titles.
+    const out = path.resolve(values.out ?? tmpdir());
+    mkdirSync(out, { recursive: true });
+    const dir = mkdtempSync(path.join(out, `event-selection-replay-${until.toISOString().replace(/[:.]/g, "-")}-`));
+    writeFileSync(path.join(dir, "report.json"), JSON.stringify(report, null, 2), { mode: 0o600, flag: "wx" });
+    writeFileSync(path.join(dir, "report.md"), renderReport(report), { mode: 0o600, flag: "wx" });
     console.log([...summaryLines(report), `报告：${dir}/report.{md,json}（内部材料，只放私有评测仓库 replays/）`].join("\n"));
   } finally {
     await closeDb();

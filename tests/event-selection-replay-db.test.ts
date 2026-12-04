@@ -10,7 +10,7 @@ import path from "node:path";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
 import { EVENT_RULE_START } from "../packages/backend/src/pipeline/selection/event-score.ts";
-import { readEvents, readLabels, renderReport, replay, summaryLines, tally } from "../scripts/event-selection-replay.ts";
+import { type Label, labelHolds, readEvents, readLabels, renderReport, replay, summaryLines, tally } from "../scripts/event-selection-replay.ts";
 
 after(closeDb);
 
@@ -36,6 +36,12 @@ test("events in the window with all their reports, what the system picked, and n
     ["ev-c", "合成媒体丙"],
   ])
     await sql`INSERT INTO sources(id,name,kind) VALUES(${id},${name},'rss')`;
+  // Two feeds of one organisation: one participant, so they count once for coverage.
+  for (const [id, name] of [
+    ["ev-d", "合成集团中文"],
+    ["ev-e", "合成集团英文"],
+  ])
+    await sql`INSERT INTO sources(id,name,kind,owner_entity_id) VALUES(${id},${name},'rss','synthetic-group')`;
   // Three media reports just short of their line, never picked: the rule picks the event.
   const lithium = await story("合成锂期货上市");
   await report("li1", "ev-a", hoursAgo(30), { score: 57.3, story: lithium });
@@ -63,6 +69,16 @@ test("events in the window with all their reports, what the system picked, and n
   await sql`UPDATE publications SET visibility = 'withdrawn' WHERE article_id = 'pl1'`;
   await report("gone", "ev-c", hoursAgo(13), { score: 88 });
   await sql`UPDATE publications SET eligible = false WHERE article_id = 'gone'`;
+  // A pick withdrawn since, with an unscored report still up: the system picked the event, the rule has nothing to score.
+  const withdrawnPick = await story("合成撤下的精选");
+  await report("wp1", "ev-a", hoursAgo(16), { score: 70, story: withdrawnPick, picked: hoursAgo(15) });
+  await report("wp2", "ev-b", hoursAgo(14), { score: null, story: withdrawnPick });
+  await sql`UPDATE publications SET visibility = 'withdrawn' WHERE article_id = 'wp1'`;
+  // Three feeds, two organisations: no coverage bonus, so 61.5 stays under the line of 62.
+  const owned = await story("合成同集团多入口");
+  await report("ow1", "ev-a", hoursAgo(7), { score: 60, story: owned });
+  await report("ow2", "ev-d", hoursAgo(6), { score: 61, story: owned });
+  await report("ow3", "ev-e", hoursAgo(5), { score: 61.5, story: owned });
   const before = await sql`SELECT count(*)::int AS n FROM publications`;
   const { events, unobserved } = await readEvents(sql, hoursAgo(24 * 14), now);
   assert.deepEqual(await sql`SELECT count(*)::int AS n FROM publications`, before);
@@ -73,34 +89,58 @@ test("events in the window with all their reports, what the system picked, and n
         ["article-lo", true, ["lo"]],
         ["article-pk", true, ["pk"]],
         [`story-${lithium}`, false, ["li3", "li2", "li1"]],
+        [`story-${owned}`, false, ["ow3", "ow2", "ow1"]],
         [`story-${pulled}`, false, ["pl2"]],
+        [`story-${withdrawnPick}`, true, ["wp2"]],
       ] as [string, boolean, string[]][]
     ).sort((a, b) => (a[0] < b[0] ? -1 : 1)),
   );
   assert.equal(unobserved, 1);
 
+  const ow = events.find((e) => e.id === `story-${owned}`)!;
+  assert.deepEqual(
+    ow.reports.map((r) => r.participant),
+    ["owner:synthetic-group", "owner:synthetic-group", "source:ev-a"],
+  );
+
+  // Labels as given: the pulled event was judged with a report since withdrawn, so its label no longer speaks for it.
+  const label = (answer: boolean, articles: string[]): Label => ({ answer, windowEnd: now, articles });
   const labels = new Map([
-    [`story-${lithium}`, true],
-    ["article-lo", false],
+    [`story-${lithium}`, label(true, ["li1", "li2", "li3"])],
+    ["article-lo", label(false, ["lo"])],
+    [`story-${withdrawnPick}`, label(true, ["wp2"])],
+    [`story-${pulled}`, label(false, ["pl1", "pl2"])],
   ]);
   const r = replay(events, labels, EVENT_RULE_START, { generatedAt: now.toISOString(), windowDays: 14, unobserved });
-  assert.deepEqual(r.system, { selected: 2, both: 2, ruleOnly: 0, systemOnly: 0, labelled: 2, falseSelect: 1, miss: 1 });
+  assert.equal(r.labels, 3);
+  assert.equal(r.labelsChanged, 1);
+  assert.deepEqual(r.system, { selected: 3, both: 3, ruleOnly: 0, systemOnly: 0, labelled: 3, falseSelect: 1, miss: 1 });
   const focus = r.grid.find((g) => g.aggregate === "best" && g.threshold === 62 && g.bonus === 2)!;
   assert.deepEqual(
     { ...focus },
-    { aggregate: "best", threshold: 62, bonus: 2, selected: 2, both: 1, ruleOnly: 1, systemOnly: 1, labelled: 2, falseSelect: 0, miss: 0 },
+    { aggregate: "best", threshold: 62, bonus: 2, selected: 2, both: 1, ruleOnly: 1, systemOnly: 2, labelled: 3, falseSelect: 0, miss: 1 },
   );
   assert.deepEqual(
     r.flips.map((f) => [f.id, f.current, f.rule, f.label]),
     [
       [`story-${lithium}`, false, true, true],
       ["article-lo", true, false, false],
+      [`story-${withdrawnPick}`, true, false, true],
     ],
   );
   const summary = summaryLines(r).join("\n");
   assert.ok(!summary.includes("标题") && !summary.includes("原题"), "counts only on the public board");
   assert.match(renderReport(r), /内部材料/);
   assert.match(renderReport(r), /63 · 合成媒体乙 · 标题-li2/);
+  assert.match(summaryLines(r).join("\n"), /另有 1 件判过之后报道有变/);
+
+  // Had the two feeds belonged to different organisations, three participants would earn the bonus: 63.5, picked.
+  await sql`UPDATE sources SET owner_entity_id = NULL WHERE id = 'ev-e'`;
+  const apart = (await readEvents(sql, hoursAgo(24 * 14), now)).events.find((e) => e.id === `story-${owned}`)!;
+  assert.deepEqual(
+    replay([apart], new Map(), EVENT_RULE_START, { generatedAt: now.toISOString(), windowDays: 14, unobserved: 0 }).flips.map((f) => [f.score, f.sources]),
+    [[63.5, 3]],
+  );
 });
 
 test("labels are the answers both judges agree on, by each judge's last line, and an event labelled both ways is dropped", () => {
@@ -109,13 +149,15 @@ test("labels are the answers both judges agree on, by each judge's last line, an
     mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
     writeFileSync(path.join(root, file), rows.map((r) => `${JSON.stringify(r)}\n`).join(""));
   };
+  const w49 = "2026-12-06T16:00:00.000Z";
+  const shown = (...ids: string[]) => ids.map((article_id) => ({ article_id, title: "合成标题" }));
   write("samples/2026W49/E3.jsonl", [
-    { case: "E3-2026W49-0001", id: "story-1" },
-    { case: "E3-2026W49-0002", id: "story-2" },
-    { case: "E3-2026W49-0003", id: "story-3" },
+    { case: "E3-2026W49-0001", id: "story-1", window_end: w49, articles: shown("a1", "a2") },
+    { case: "E3-2026W49-0002", id: "story-2", window_end: w49, articles: shown("b1") },
+    { case: "E3-2026W49-0003", id: "story-3", window_end: w49, articles: shown("c1") },
   ]);
-  write("samples/2026W49/E4.jsonl", [{ case: "E4-2026W49-0001", id: "story-4" }]);
-  write("samples/2026W50/E4.jsonl", [{ case: "E4-2026W50-0001", id: "story-4" }]);
+  write("samples/2026W49/E4.jsonl", [{ case: "E4-2026W49-0001", id: "story-4", window_end: w49, articles: shown("d1") }]);
+  write("samples/2026W50/E4.jsonl", [{ case: "E4-2026W50-0001", id: "story-4", window_end: "2026-12-13T16:00:00.000Z", articles: shown("d1") }]);
   write("judgements/2026W49/E3.claude.jsonl", [
     { case: "E3-2026W49-0001", answer: true },
     { case: "E3-2026W49-0002", answer: true },
@@ -134,11 +176,34 @@ test("labels are the answers both judges agree on, by each judge's last line, an
   assert.deepEqual(
     readLabels(root),
     new Map([
-      ["story-1", true],
-      ["story-3", true],
+      ["story-1", { answer: true, windowEnd: new Date(w49), articles: ["a1", "a2"] }],
+      ["story-3", { answer: true, windowEnd: new Date(w49), articles: ["c1"] }],
     ]),
   );
   assert.deepEqual(readLabels(path.join(root, "nothing-here")), new Map());
+});
+
+test("a label holds only while the reports it was given on are all still up and none came after its week", () => {
+  const end = new Date("2026-12-06T16:00:00Z");
+  const r = (articleId: string, at: string) => ({
+    articleId,
+    participant: `source:${articleId}`,
+    source: "s",
+    tier: "media",
+    title: "t",
+    score: 60,
+    firstPublicAt: new Date(at),
+  });
+  const label = { answer: true, windowEnd: end, articles: ["a", "b"] };
+  const event = (...reports: ReturnType<typeof r>[]) => ({ id: "story-1", current: false, reports });
+  assert.equal(labelHolds(label, event(r("a", "2026-12-02T00:00:00Z"), r("b", "2026-12-03T00:00:00Z"))), true);
+  assert.equal(labelHolds(label, event(r("a", "2026-12-02T00:00:00Z"))), false, "a report the judges saw is gone");
+  assert.equal(
+    labelHolds(label, event(r("a", "2026-12-02T00:00:00Z"), r("b", "2026-12-03T00:00:00Z"), r("c", "2026-12-07T00:00:00Z"))),
+    false,
+    "a report came after the labelled week",
+  );
+  assert.equal(labelHolds({ ...label, windowEnd: new Date("not a date") }, event(r("a", "2026-12-02T00:00:00Z"), r("b", "2026-12-03T00:00:00Z"))), false);
 });
 
 test("tallies split agreement with the system from errors against the labels", () => {

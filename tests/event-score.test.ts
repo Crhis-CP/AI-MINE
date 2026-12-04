@@ -6,7 +6,12 @@ import { test } from "node:test";
 import { coverage, EVENT_RULE_START, type EventReport, eventScore } from "../packages/backend/src/pipeline/selection/event-score.ts";
 
 const at = (h: number) => new Date(Date.UTC(2026, 11, 1) + h * 3_600_000);
-const report = (articleId: string, sourceId: string, score: number | null, hour = 0): EventReport => ({ articleId, sourceId, score, firstPublicAt: at(hour) });
+const report = (articleId: string, participant: string, score: number | null, hour = 0): EventReport => ({
+  articleId,
+  participant,
+  score,
+  firstPublicAt: at(hour),
+});
 
 test("the strongest report decides, one line for every event, and an unscored event is never picked", () => {
   // Three reports each short of the media line of 66, from three sources within a day: a real miss of the current rule.
@@ -31,7 +36,7 @@ test("coverage counts different sources over the floor within the window of the 
   assert.equal(coverage([report("a", "s1", 50, 0), report("b", "s1", 60, 1), report("c", "s2", 46, 47)], rule), 2, "one source counts once");
   assert.equal(coverage([report("a", "s1", 50, 0), report("b", "s2", 60, 49)], rule), 1, "outside the window");
   assert.equal(coverage([report("a", "s1", 30, 0), report("b", "s2", 44, 1), report("c", "s3", 45, 2)], rule), 1, "noise does not count");
-  assert.equal(coverage([{ articleId: "a", sourceId: "s1", score: 70, firstPublicAt: null }], rule), 0, "never shown");
+  assert.equal(coverage([{ articleId: "a", participant: "s1", score: 70, firstPublicAt: null }], rule), 0, "never shown");
 });
 
 test("the decision does not depend on the order reports come in", () => {

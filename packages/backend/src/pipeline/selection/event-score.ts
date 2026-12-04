@@ -4,10 +4,14 @@
 // (scripts/event-selection-replay.ts) feeds it stored scores and holds its decisions against the current ones and
 // against the labels Claude and Codex agreed on (docs/05-quality/selection-handbook.md).
 
-/** One report of an event, as stored: its mean score (one or two calls), its source, and when it was first public. */
+/** One report of an event, as stored: its mean score (one or two calls), who published it, and when it was first public. */
 export interface EventReport {
   articleId: string;
-  sourceId: string;
+  /**
+   * The independent publisher (participantIdentity in packages/backend/src/sources/participants.ts): several feeds of
+   * one organisation are one participant, so they count once for top-two and for coverage.
+   */
+  participant: string;
   /** The stored mean score; null when the report was never scored for 精选 (refused, excluded tier, not yet scored). */
   score: number | null;
   firstPublicAt: Date | null;
@@ -17,13 +21,13 @@ export interface EventReport {
 export type Aggregate = "best" | "top-two";
 
 export interface EventRule {
-  /** best: the event's strongest report. top-two: the mean of its two strongest reports from different sources. */
+  /** best: the event's strongest report. top-two: the mean of its two strongest reports from different participants. */
   aggregate: Aggregate;
   /** One line for every event. */
   threshold: number;
   /** Added when enough independent sources reported the event within the window below. */
   bonus: number;
-  /** How many different sources make coverage evidence. */
+  /** How many different participants make coverage evidence. */
   bonusSources: number;
   /** Within how many hours of the first such report. */
   bonusWindowHours: number;
@@ -40,7 +44,7 @@ export const EVENT_RULE_START: EventRule = { aggregate: "best", threshold: 62, b
 export interface EventScore {
   /** The aggregate, one decimal, before the bonus; null when no report has a score. */
   base: number | null;
-  /** Different sources that reported it, scored at least bonusFloor, within the window of the first. */
+  /** Different participants that reported it, scored at least bonusFloor, within the window of the first. */
   sources: number;
   bonus: number;
   /** base + bonus; null when unscored. */
@@ -50,28 +54,28 @@ export interface EventScore {
 
 const oneDecimal = (value: number) => Math.round(value * 10) / 10;
 
-/** Each source's strongest scored report, strongest first; ties by article id, so row order never matters. */
-function bestBySource(reports: readonly EventReport[]): EventReport[] {
+/** Each participant's strongest scored report, strongest first; ties by article id, so row order never matters. */
+function bestByParticipant(reports: readonly EventReport[]): EventReport[] {
   const best = new Map<string, EventReport>();
   for (const r of reports) {
     if (r.score === null || !Number.isFinite(r.score)) continue;
-    const held = best.get(r.sourceId);
-    if (!held || r.score > held.score! || (r.score === held.score && r.articleId < held.articleId)) best.set(r.sourceId, r);
+    const held = best.get(r.participant);
+    if (!held || r.score > held.score! || (r.score === held.score && r.articleId < held.articleId)) best.set(r.participant, r);
   }
   return [...best.values()].sort((a, b) => b.score! - a.score! || (a.articleId < b.articleId ? -1 : a.articleId > b.articleId ? 1 : 0));
 }
 
-/** Different sources with a report at or above the floor first shown within the window of the earliest such report. */
+/** Different participants with a report at or above the floor first shown within the window of the earliest such report. */
 export function coverage(reports: readonly EventReport[], rule: Pick<EventRule, "bonusFloor" | "bonusWindowHours">): number {
   const strong = reports.filter((r) => r.score !== null && r.score >= rule.bonusFloor && r.firstPublicAt !== null);
   if (!strong.length) return 0;
   const first = Math.min(...strong.map((r) => r.firstPublicAt!.getTime()));
   const end = first + rule.bonusWindowHours * 3_600_000;
-  return new Set(strong.filter((r) => r.firstPublicAt!.getTime() <= end).map((r) => r.sourceId)).size;
+  return new Set(strong.filter((r) => r.firstPublicAt!.getTime() <= end).map((r) => r.participant)).size;
 }
 
 export function eventScore(reports: readonly EventReport[], rule: EventRule): EventScore {
-  const ranked = bestBySource(reports);
+  const ranked = bestByParticipant(reports);
   const sources = coverage(reports, rule);
   if (!ranked.length) return { base: null, sources, bonus: 0, score: null, selected: false };
   const top = ranked.slice(0, rule.aggregate === "top-two" ? 2 : 1).map((r) => r.score!);
