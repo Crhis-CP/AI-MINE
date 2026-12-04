@@ -155,14 +155,9 @@ async function park(row: Row, reason: string, extra: { probe?: unknown; retryAt?
 /** Creates the source paused, previews it with the production path, then enables it isolated (F-SRC-03). */
 async function startTrial(row: Row, attempt: Attempt, probe: unknown, repair = false): Promise<string> {
   const defaults = PUBLISHER_DEFAULTS[row.publisher];
-  const id = row.source_id ?? `auto-${row.country.toLowerCase()}-${row.id.slice(1, 11)}`;
+  const id = row.source_id ?? autoId(row);
   const url = String(attempt.config.feedUrl ?? attempt.config.url);
-  if (!row.source_id) {
-    // A tick that stopped right after creating the source left it unlinked: take it back if only the pipeline touched it.
-    const orphan = await sourceDetail(id);
-    if (orphan && (orphan.history as unknown as { actor: string }[]).every((h) => h.actor === PIPELINE_ACTOR))
-      await remember(row, orphan.source as unknown as SourceRecord, orphan.permission?.permission_version ?? null);
-  }
+  await adoptOrphan(row);
   if (!row.source_id) {
     const created = await createSource(
       {
@@ -242,6 +237,23 @@ async function startTrial(row: Row, attempt: Attempt, probe: unknown, repair = f
   return id;
 }
 
+const autoId = (row: Row) => `auto-${row.country.toLowerCase()}-${row.id.slice(1, 11)}`;
+
+/**
+ * A tick that stopped right after createSource left the candidate's own source unlinked. Link it back only with proof
+ * that this pipeline created it for this candidate (its id, a pipeline `source.create` row) and that nobody else has
+ * touched it; anything else stays unlinked and the duplicate check treats it like any other existing source.
+ */
+async function adoptOrphan(row: Row): Promise<void> {
+  if (row.source_id) return;
+  const orphan = await sourceDetail(autoId(row));
+  if (!orphan || orphan.source.archived_at) return;
+  const history = orphan.history as unknown as { actor: string; action: string }[];
+  if (!history.some((h) => h.action === "source.create" && h.actor === PIPELINE_ACTOR)) return;
+  if (!history.every((h) => h.actor === PIPELINE_ACTOR)) return;
+  await remember(row, orphan.source as unknown as SourceRecord, orphan.permission?.permission_version ?? null);
+}
+
 /** The id of a live source (any kind) that already reads this entry page or feed. */
 async function existingSource(attempt: Attempt, entry: string): Promise<string | null> {
   const wanted = new Set([sourceIdentity(attempt.config), sourceIdentity({ url: entry })].filter(Boolean));
@@ -289,6 +301,7 @@ async function waitShortly(at: Date | undefined, deadline: number): Promise<bool
 
 async function probeOnce(row: Row, preview: Preview, deps: PipelineDeps, now: number): Promise<{ status: string; retryAt?: Date }> {
   // A candidate back from parked or re-imported may already have a source that a person has since taken over.
+  await adoptOrphan(row);
   let kind: Attempt["kind"] | undefined;
   if (row.source_id) {
     const own = await ownSource(row);

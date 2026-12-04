@@ -6,7 +6,7 @@ import { after, test } from "node:test";
 import { config } from "@amp/backend/config";
 import { sql, closeDb } from "@amp/backend/db";
 import { stopBoss } from "@amp/backend/jobs/queue";
-import { previewSource, sourceDetail, updateSource } from "@amp/backend/admin/sources";
+import { createSource, previewSource, sourceDetail, updateSource } from "@amp/backend/admin/sources";
 import { noiseFiltered } from "@amp/backend/sources/collect";
 import { assertSupportedConfig } from "@amp/backend/sources/config-keys";
 import { changeOwnerLaneControls, listLaneControls } from "@amp/backend/operations/lane-controls";
@@ -53,9 +53,14 @@ const server = createServer((req, res) => {
       `<html><head>${i < 2 ? `<meta property="article:published_time" content="${new Date(Date.now() - day).toISOString()}">` : ""}</head><body>Nota</body></html>`,
     );
   }
-  if (req.url === "/feed") {
+  if (req.url === "/feed" || req.url === "/feed-b" || req.url === "/feed-c") {
     res.setHeader("content-type", "application/rss+xml");
     return res.end(feed.replaceAll("PORT", String(port)));
+  }
+  // Sites of their own: each declares its own feed.
+  if (req.url === "/sitio-b" || req.url === "/sitio-c") {
+    res.setHeader("content-type", "text/html");
+    return res.end(`<html><head><link rel="alternate" type="application/rss+xml" href="/feed-${req.url.slice(-1)}"></head><body>Noticias</body></html>`);
   }
   res.setHeader("content-type", "text/html");
   res.end('<html><head><link rel="alternate" type="application/rss+xml" href="/feed"></head><body>Noticias</body></html>');
@@ -357,4 +362,46 @@ test("pipeline: off does nothing; trial probes and runs isolated; on promotes; a
     [1, 0, 1],
     JSON.stringify(both),
   );
+
+  // A tick that stopped right after creating the source left it unlinked. The candidate's own source (its id, created by
+  // the pipeline, untouched since) is linked back and the trial goes on; one a person has edited is left alone.
+  await sql`UPDATE sources.source_candidates SET next_probe_at='9999-01-01'`;
+  const orphan = async (path: string, name: string) => {
+    await importCandidates(file({ ...entry, url: `${origin}/${path}`, name }), { apply: true });
+    const [row] = await sql<{ id: string }[]>`SELECT id FROM sources.source_candidates WHERE url=${`${origin}/${path}`}`;
+    const id = `auto-ar-${row!.id.slice(1, 11)}`;
+    const feedUrl = `${origin}/feed-${path.slice(-1)}`;
+    const made = await createSource(
+      {
+        id,
+        name,
+        kind: "rss",
+        config: { feedUrl },
+        tier: "T2",
+        participation_mode: "isolated",
+        interval_minutes: 60,
+        first_party: false,
+        tags: ["AR", "AR-A"],
+        site_fulltext: true,
+        syndicate_fulltext: false,
+        permission_scope: { hosts: ["127.0.0.1"], path_prefixes: ["/"], document_types: [], excluded_content: [] },
+        attachments_in_scope: false,
+      },
+      PIPELINE_ACTOR,
+      { lane: "news", profile: { jurisdiction: "AR", language: "es" } },
+    );
+    assert.equal(made.created, true);
+    return id;
+  };
+  const own = await orphan("sitio-b", "合成孤儿信源");
+  assert.deepEqual(await probeDueCandidates(5), { trial: 1 });
+  const [linked] = await sql<{ state: string; source_id: string }[]>`SELECT state,source_id FROM sources.source_candidates WHERE url=${`${origin}/sitio-b`}`;
+  assert.deepEqual({ ...linked }, { state: "trial", source_id: own });
+  assert.equal((await sourceDetail(own))!.source.enabled, true);
+  const touched = await orphan("sitio-c", "合成人工改过的孤儿");
+  const before = (await sourceDetail(touched))!.source;
+  await updateSource(touched, { version: new Date(before.updated_at).toISOString(), patch: { tier: "T1" }, reason: "人工调整" }, "owner:test");
+  assert.deepEqual(await probeDueCandidates(5), { duplicate: 1 });
+  const [unlinked] = await sql<{ source_id: string | null }[]>`SELECT source_id FROM sources.source_candidates WHERE url=${`${origin}/sitio-c`}`;
+  assert.equal(unlinked!.source_id, null);
 });
