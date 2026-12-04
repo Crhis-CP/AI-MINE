@@ -283,6 +283,11 @@ export interface TextMatchValues {
   likes: string[];
   ilikes: string[];
   latin: string[];
+  /**
+   * A LIKE pattern per Latin needle that every text its expression matches contains: the needle itself once
+   * storedCaseLike() holds, "%" before then.
+   */
+  latinLikes: string[];
   guardRemovals: string[];
   guardLikes: string[];
   /**
@@ -291,6 +296,8 @@ export interface TextMatchValues {
    */
   guardFirsts: string[];
   hasGuards: boolean;
+  /** storedCaseLike() when these values were made: the text left once blockers are cut is then compared with LIKE. */
+  caseLike: boolean;
   bodyPrefix: string | null;
   /**
    * LIKE patterns of which every text this matches contains at least one, for the trigram indexes to narrow the rows
@@ -317,6 +324,7 @@ function needleValues(needles: Needle[]): TextMatchValues {
     bodyPrefix: null,
     ...likeValues(needles.filter((n) => n.kind === "like").map((n) => likePattern(n.text))),
     latin: needles.filter((n) => n.kind === "latin").map((n) => `(^|[^a-z0-9])${escapeReg(n.text.toLowerCase())}([^a-z0-9]|$)`),
+    latinLikes: needles.filter((n) => n.kind === "latin").map((n) => (storedCaseLike() ? likePattern(n.text) : "%")),
     guardRemovals: needles
       .filter((n) => n.kind === "guarded")
       .map((n) =>
@@ -328,6 +336,7 @@ function needleValues(needles: Needle[]): TextMatchValues {
     guardLikes: needles.filter((n) => n.kind === "guarded").map((n) => likePattern(n.text)),
     guardFirsts: needles.filter((n) => n.kind === "guarded").map((n) => (storedCaseLike() ? likePattern([...n.text.toLowerCase()][0] ?? "") : "%")),
     hasGuards: needles.some((n) => n.kind === "guarded"),
+    caseLike: storedCaseLike(),
   };
 }
 export function readMatcherValues(tag: string | null | undefined, topicTags: string[] | null | undefined, codes: string[], terms: string[], topicRecipe = "") {
