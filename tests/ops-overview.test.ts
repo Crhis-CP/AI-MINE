@@ -48,12 +48,12 @@ test("money running out shows as a problem with what to do, next to the days lef
   assert.equal(low.level, "today");
   assert.match(low.title, /余额只剩 ¥4\.00/);
   assert.match(low.action ?? "", /充值/);
-  assert.deepEqual(o.balance.accounts, [
-    { service: "deepseek", name: o.balance.accounts[0]!.name, yuan: 4, at: o.balance.accounts[0]!.at, stale: false, days: 2 },
+  assert.deepEqual(o.balance!.accounts, [
+    { service: "deepseek", name: o.balance!.accounts[0]!.name, yuan: 4, at: o.balance!.accounts[0]!.at, stale: false, days: 2 },
   ]);
-  assert.equal(o.balance.daily_spend, 2);
+  assert.equal(o.balance!.daily_spend, 2);
   assert.deepEqual(
-    o.processes.map((p) => [p.role, p.alive, p.release]),
+    o.processes!.map((p) => [p.role, p.alive, p.release]),
     [
       ["api", false, "r-test"],
       ["worker", true, "r-test"],
@@ -61,7 +61,7 @@ test("money running out shows as a problem with what to do, next to the days lef
   );
   assert.deepEqual(o.flow_today, { collected: 0, public: 0, selected: 0 });
   assert.deepEqual(
-    o.days.map((d) => [d.day, d.collected, d.public, d.sources_with_new]),
+    o.days!.map((d) => [d.day, d.collected, d.public, d.sources_with_new]),
     [
       ["2026-11-19", 100, 25, 29],
       ["2026-11-20", 120, 30, 30],
@@ -82,9 +82,21 @@ test("a stale reading is the last known figure, with no days estimated from it",
   await setting("models.balance", { deepseek: { yuan: 80, at: new Date(now - 5 * 3600_000).toISOString(), accounts: 1 } });
   const o = await opsOverview(now);
   assert.deepEqual(
-    o.balance.accounts.map((a) => [a.yuan, a.stale, a.days]),
+    o.balance!.accounts.map((a) => [a.yuan, a.stale, a.days]),
     [[80, true, null]],
   );
+});
+
+test("a part that cannot be read is null on its own; the rest of the overview still answers", async () => {
+  const now = Date.now();
+  // A stored day without its numbers cannot be read; the balance and heartbeats are unaffected.
+  await setting("reconcile.daily", [{ day: "2026-11-20", sent: true }]);
+  await setting("models.balance", { deepseek: { yuan: 50, at: new Date(now - 60_000).toISOString(), accounts: 1 } });
+  const o = OpsOverview.parse(await opsOverview(now));
+  assert.equal(o.days, null);
+  assert.equal(o.balance?.accounts[0]?.yuan, 50);
+  assert.ok(o.processes);
+  assert.equal(o.problems.checked, true);
 });
 
 test("the overview is behind sign-in on the admin host", async () => {

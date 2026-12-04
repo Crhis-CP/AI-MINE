@@ -101,7 +101,8 @@ export default function OpsOverviewPage({ loaderData }: { loaderData: Awaited<Re
 
   const urgent = o.problems.items.filter((p) => p.level !== "digest");
   const followUps = o.problems.items.filter((p) => p.level === "digest");
-  const fresh = o.balance.accounts.filter((a) => !a.stale);
+  const accounts = o.balance?.accounts ?? [];
+  const fresh = accounts.filter((a) => !a.stale);
   const poorest = [...fresh].sort((a, b) => a.yuan - b.yuan)[0];
   const moneyTone = !poorest
     ? "warn"
@@ -110,17 +111,25 @@ export default function OpsOverviewPage({ loaderData }: { loaderData: Awaited<Re
       : poorest.days !== null && poorest.days < DAYS_WARN
         ? "warn"
         : "ok";
-  const worker = o.processes.find((p) => p.role === "worker");
-  const latest = o.days.at(-1);
-  const recent = o.days.slice(-14).reverse();
+  const worker = o.processes?.find((p) => p.role === "worker");
+  // The worker's own watchdog is not among the alert findings, so a stopped worker counts here (review of #626).
+  const workerDown = o.processes !== null && !worker?.alive;
+  const latest = o.days?.at(-1);
+  const recent = (o.days ?? []).slice(-14).reverse();
   const maxCollected = Math.max(0, ...recent.map((d) => d.collected));
   const maxPublic = Math.max(0, ...recent.map((d) => d.public));
 
-  const verdict = !o.problems.checked
-    ? { tone: "warn" as const, text: "这次没能检查完，下面的问题列表可能不全；一分钟后自动再试" }
-    : urgent.length
-      ? { tone: "bad" as const, text: `有 ${urgent.length} 件事需要你处理` }
-      : { tone: "ok" as const, text: followUps.length ? `没有要你马上处理的事；另有 ${followUps.length} 件待跟进` : "一切正常，没有要你处理的事" };
+  const needs = urgent.length + (workerDown ? 1 : 0);
+  const verdict = workerDown
+    ? {
+        tone: "bad" as const,
+        text: `后台任务${worker ? "停了" : "没有心跳"}：采集、评分和翻译都没在跑${needs > 1 ? `；另有 ${needs - 1} 件事需要你处理` : ""}`,
+      }
+    : !o.problems.checked
+      ? { tone: "warn" as const, text: "这次没能检查完，下面的问题列表可能不全；一分钟后自动再试" }
+      : urgent.length
+        ? { tone: "bad" as const, text: `有 ${urgent.length} 件事需要你处理` }
+        : { tone: "ok" as const, text: followUps.length ? `没有要你马上处理的事；另有 ${followUps.length} 件待跟进` : "一切正常，没有要你处理的事" };
 
   return (
     <AdminPage
@@ -150,7 +159,9 @@ export default function OpsOverviewPage({ loaderData }: { loaderData: Awaited<Re
               ? poorest.days === null
                 ? `${poorest.name}；还没有花费记录`
                 : `${poorest.name}；按近 7 天用量${lasts(poorest.days)}`
-              : "见下方“模型余额”说明"
+              : o.balance
+                ? "见下方“模型余额”说明"
+                : "暂时读不到"
           }
         />
         <Stat
@@ -164,20 +175,22 @@ export default function OpsOverviewPage({ loaderData }: { loaderData: Awaited<Re
           tone={counts?.sources ? "warn" : undefined}
           hint={
             <>
-              {latest ? `${monthDay(latest.day)} 对账` : "还没有对账记录"}
+              {latest ? `${monthDay(latest.day)} 对账` : o.days ? "还没有对账记录" : "暂时读不到"}
               {counts?.sources ? `；${counts.sources} 个连续失败` : ""}
             </>
           }
         />
         <Stat
           label="后台任务"
-          tone={worker?.alive ? "ok" : "bad"}
-          value={worker ? (worker.alive ? "运行中" : "停了") : "没有心跳"}
+          tone={o.processes === null ? undefined : worker?.alive ? "ok" : "bad"}
+          value={o.processes === null ? "—" : worker ? (worker.alive ? "运行中" : "停了") : "没有心跳"}
           hint={
             worker ? (
               <>
                 最近心跳 <Time at={worker.at} />
               </>
+            ) : o.processes === null ? (
+              "暂时读不到"
             ) : (
               "采集、评分和翻译都在后台任务里"
             )
@@ -229,9 +242,11 @@ export default function OpsOverviewPage({ loaderData }: { loaderData: Awaited<Re
               </Link>
             }
           >
-            {o.balance.accounts.length ? (
+            {o.balance === null ? (
+              <p className="text-[13px] text-ink-3">余额暂时读不到，一分钟后自动再试。</p>
+            ) : accounts.length ? (
               <ul className="space-y-3 text-[13.5px]">
-                {o.balance.accounts.map((a) => (
+                {accounts.map((a) => (
                   <li key={a.service} className="flex items-baseline justify-between gap-3">
                     <span className="text-ink-2">{a.name}</span>
                     <span className="text-right">
@@ -258,13 +273,15 @@ export default function OpsOverviewPage({ loaderData }: { loaderData: Awaited<Re
               </p>
             )}
             <p className="mt-3 border-t border-line pt-3 text-[12.5px] leading-relaxed text-ink-4">
-              {o.balance.daily_spend === null ? "还没有花费记录。" : `近 7 天日均花费 ¥${num(o.balance.daily_spend, 2)}。`}
+              {!o.balance ? "" : o.balance.daily_spend === null ? "还没有花费记录。" : `近 7 天日均花费 ¥${num(o.balance.daily_spend, 2)}。`}
               不足 {DAYS_BAD} 天时上方“需要处理”和飞书都会提醒；余额用完后新内容进不了网站，充值后自动接着处理。
             </p>
           </Card>
 
           <Card title="服务进程">
-            {o.processes.length ? (
+            {o.processes === null ? (
+              <p className="text-[13px] text-ink-3">进程心跳暂时读不到。</p>
+            ) : o.processes.length ? (
               <ul className="space-y-2 text-[13.5px]">
                 {o.processes.map((p) => (
                   <li key={p.role} className="flex items-center justify-between gap-3">
@@ -316,7 +333,11 @@ export default function OpsOverviewPage({ loaderData }: { loaderData: Awaited<Re
           </div>
         ) : (
           <div className="p-5">
-            <Empty title="还没有对账记录">每天早上的对账任务跑过一次后，这里会列出每天的数字。</Empty>
+            {o.days === null ? (
+              <Empty title="暂时读不到">对账记录这次没读出来，一分钟后自动再试。</Empty>
+            ) : (
+              <Empty title="还没有对账记录">每天早上的对账任务跑过一次后，这里会列出每天的数字。</Empty>
+            )}
           </div>
         )}
       </Card>

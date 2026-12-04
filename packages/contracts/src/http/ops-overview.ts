@@ -26,27 +26,33 @@ export const OpsOverview = z.strictObject({
   today: Day,
   /** checked is false when the check failed or took too long; items is then empty and says nothing about health. */
   problems: z.strictObject({ checked: z.boolean(), items: z.array(OpsProblem).max(200) }),
-  balance: z.strictObject({
-    /** Average yuan a day over the last seven Beijing days with spend; null without any spend on record. */
-    daily_spend: z.number().nonnegative().nullable(),
-    /** Each provider whose balance can be read (DeepSeek today); empty before the first reading. */
-    accounts: z
-      .array(
-        z.strictObject({
-          service: z.string(),
-          name: z.string(),
-          yuan: z.number(),
-          at: At,
-          /** Older than three hours: the last known figure, not what the account holds now. */
-          stale: z.boolean(),
-          /** Whole days a fresh reading lasts at the recent daily spend; null when stale or without spend. */
-          days: count.nullable(),
-        }),
-      )
-      .max(20),
-  }),
+  /** Each part below is null when it could not be read; the rest of the page still stands. */
+  balance: z
+    .strictObject({
+      /** Average yuan a day over the last seven Beijing days with spend; null without any spend on record. */
+      daily_spend: z.number().nonnegative().nullable(),
+      /** Each provider whose balance can be read (DeepSeek today); empty before the first reading. */
+      accounts: z
+        .array(
+          z.strictObject({
+            service: z.string(),
+            name: z.string(),
+            yuan: z.number(),
+            at: At,
+            /** Older than three hours: the last known figure, not what the account holds now. */
+            stale: z.boolean(),
+            /** Whole days a fresh reading lasts at the recent daily spend; null when stale or without spend. */
+            days: count.nullable(),
+          }),
+        )
+        .max(20),
+    })
+    .nullable(),
   /** Each process role's last heartbeat; alive while it beat within three minutes. */
-  processes: z.array(z.strictObject({ role: z.string(), alive: z.boolean(), at: At, release: z.string().nullable() })).max(20),
+  processes: z
+    .array(z.strictObject({ role: z.string(), alive: z.boolean(), at: At, release: z.string().nullable() }))
+    .max(20)
+    .nullable(),
   /** Beijing midnight until now, counted like the daily reconciliation; null when it could not be read. */
   flow_today: z.strictObject({ collected: count, public: count, selected: count }).nullable(),
   /** The daily reconciliation's stored days, oldest first (up to 30): what each complete day brought. */
@@ -61,7 +67,8 @@ export const OpsOverview = z.strictObject({
         sources_with_new: count,
       }),
     )
-    .max(30),
+    .max(30)
+    .nullable(),
 });
 export type OpsOverview = z.infer<typeof OpsOverview>;
 export type OpsProblem = z.infer<typeof OpsProblem>;

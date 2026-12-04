@@ -43,43 +43,49 @@ async function problems(now: number): Promise<OpsOverview["problems"]> {
   }
 }
 
+/** One part of the page: its failure is logged and the part is null, never the whole page down or shown as zero. */
+const part = <T>(name: string, read: Promise<T>): Promise<T | null> =>
+  read.catch((error: unknown) => {
+    warn(`overview ${name} unreadable`, error);
+    return null;
+  });
+
 export async function opsOverview(now = Date.now()): Promise<OpsOverview> {
   const today = beijingDate(now);
-  const [found, accounts, daily, processes, flowToday, history] = await Promise.all([
+  const [found, balance, processes, flowToday, history] = await Promise.all([
     problems(now),
-    accountDaysLeft(now),
-    recentDailySpend(now),
-    processHeartbeats(now),
-    flowBetween(beijingMidnight(today), new Date(now)).catch((error: unknown) => {
-      warn("overview flow unreadable", error);
-      return null;
-    }),
-    reconcileHistory(),
-  ]);
-  return {
-    generated_at: new Date(now).toISOString(),
-    today,
-    problems: found,
-    balance: {
-      daily_spend: daily === null ? null : Math.round(daily * 100) / 100,
-      accounts: accounts.slice(0, 20).map((a) => ({
-        service: a.service,
-        name: providerName(a.service),
-        yuan: a.yuan,
-        at: new Date(a.at).toISOString(),
-        stale: a.stale,
-        days: a.days === null ? null : Math.max(0, a.days),
+    part(
+      "balance",
+      Promise.all([accountDaysLeft(now), recentDailySpend(now)]).then(([accounts, daily]) => ({
+        daily_spend: daily === null ? null : Math.round(daily * 100) / 100,
+        accounts: accounts.slice(0, 20).map((a) => ({
+          service: a.service,
+          name: providerName(a.service),
+          yuan: a.yuan,
+          at: new Date(a.at).toISOString(),
+          stale: a.stale,
+          days: a.days === null ? null : Math.max(0, a.days),
+        })),
       })),
-    },
-    processes: processes.slice(0, 20).map((p) => ({ role: p.role, alive: p.alive, at: p.at.toISOString(), release: p.release })),
-    flow_today: flowToday,
-    days: history.slice(-30).map((d) => ({
-      day: d.day,
-      collected: d.flow.collected,
-      public: d.flow.public,
-      selected: d.flow.selected,
-      sources_enabled: d.sources.enabled,
-      sources_with_new: d.sources.withNew,
-    })),
-  };
+    ),
+    part(
+      "heartbeats",
+      processHeartbeats(now).then((rows) => rows.slice(0, 20).map((p) => ({ role: p.role, alive: p.alive, at: p.at.toISOString(), release: p.release }))),
+    ),
+    part("flow", flowBetween(beijingMidnight(today), new Date(now))),
+    part(
+      "history",
+      reconcileHistory().then((rows) =>
+        rows.slice(-30).map((d) => ({
+          day: d.day,
+          collected: d.flow.collected,
+          public: d.flow.public,
+          selected: d.flow.selected,
+          sources_enabled: d.sources.enabled,
+          sources_with_new: d.sources.withNew,
+        })),
+      ),
+    ),
+  ]);
+  return { generated_at: new Date(now).toISOString(), today, problems: found, balance, processes, flow_today: flowToday, days: history };
 }
