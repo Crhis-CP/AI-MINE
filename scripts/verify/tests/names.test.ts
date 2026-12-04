@@ -163,6 +163,34 @@ test("a JSON file is read with its \\uXXXX escapes decoded; an escaped backslash
   assert.deepEqual(checkNames(other.dir, other.files, rules), [`apps/web/app/data.json:3: "${N}" ${OUTSIDE}`]);
 });
 
+test("the same escaped JSON is a hit in the repository, the build output and a JSON response", () => {
+  // The Chinese name and the name, each written only as \\uXXXX escapes: a client that parses the JSON reads them.
+  const escaped = (text: string) => [...text].map((c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`).join("");
+  const body = `{\n  "author": "${escaped(HAN)}",\n  "name": "${escaped(N)}"\n}\n`;
+  assert.ok(!body.includes(HAN) && !body.toLowerCase().includes(N), "the fixture spells neither name directly");
+  const expected = [
+    [2, HAN],
+    [3, N],
+  ] as const;
+  const repoTree = tree({ "apps/web/app/data.json": body });
+  assert.deepEqual(
+    checkNames(repoTree.dir, repoTree.files, rules),
+    expected.map(([line, name]) => `apps/web/app/data.json:${line}: "${name}" ${OUTSIDE}`),
+  );
+  const build = tree({ "apps/web/build/client/data.json": body, "apps/web/build/client/app.js": `export const a = "${escaped(HAN)}";\n` });
+  assert.deepEqual(
+    checkOutputTree(path.join(build.dir, "apps/web/build"), build.dir, rules).sort(),
+    [
+      `apps/web/build/client/app.js:1: "${HAN}" in the build output`,
+      ...expected.map(([line, name]) => `apps/web/build/client/data.json:${line}: "${name}" in the build output`),
+    ].sort(),
+  );
+  assert.deepEqual(
+    checkOutputs([{ label: "/api/v1/items (HTTP 200)", text: body }], rules),
+    expected.map(([line, name]) => `/api/v1/items (HTTP 200), line ${line}: "${name}"`),
+  );
+});
+
 test("the site's outputs are fetched whole with their statuses checked, the changes feed by the snapshot's cursor, every installed MCP probe once, and error results only where allowed", async () => {
   const called: string[] = [];
   const privateHost = "private.brand.test:8443";

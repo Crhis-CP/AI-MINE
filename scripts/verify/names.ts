@@ -3,7 +3,7 @@
 // names.json (the licence notices its MIT licence requires us to keep, and names.json itself), and no tracked file
 // has the bytes of one of its brand images (no exceptions). The same patterns apply, with no exception paths, to
 // the reader site's build output (stage build-web) and to the pages, machine outputs and MCP answers of the running
-// site (stage smoke). JSON files are read with their \uXXXX escapes decoded.
+// site (stage smoke). All three read text both as written and with its \uXXXX escapes decoded.
 //   node scripts/verify/names.ts            the repository check, as the stage runs it
 //   node scripts/verify/names.ts --counts   lines with hits in each excepted file
 import { lstatSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
@@ -59,8 +59,14 @@ export function jsonUnescaped(text: string): string {
   });
 }
 
-/** A repository file's text as the check reads it: JSON with its escapes decoded. */
-const readable = (file: string, text: string) => (file.endsWith(".json") ? jsonUnescaped(text) : text);
+/** Hits in text as written and with its \uXXXX escapes decoded (JSON, and JavaScript strings, which use the same
+ *  escapes), so a name written as escapes is found the same way in the repository, the build output and the site's
+ *  responses. Each line and match is reported once. */
+export function textHits(text: string, rules: NameRules): Hit[] {
+  const unique = new Map<string, Hit>();
+  for (const h of [...findHits(text, rules), ...findHits(jsonUnescaped(text), rules)]) unique.set(`${h.line}\0${h.match}`, h);
+  return [...unique.values()].sort((a, b) => a.line - b.line);
+}
 
 /** The exception that covers a file (the most specific pattern wins), or null. */
 export function exemption(file: string, rules: NameRules): string | null {
@@ -95,7 +101,7 @@ export function checkNames(root: string, files: readonly string[], rules = loadR
     if (!content) continue;
     const asset = rules.brand[sha256(content)];
     if (asset) problems.push(`${file}: same bytes as the original brand image ${asset} (no exceptions)`);
-    if (!excepted) problems.push(...findHits(readable(file, content.toString("latin1")), rules).map((h) => `${file}:${h.line}: "${h.match}" ${OUTSIDE}`));
+    if (!excepted) problems.push(...textHits(content.toString("latin1"), rules).map((h) => `${file}:${h.line}: "${h.match}" ${OUTSIDE}`));
   }
   return problems;
 }
@@ -109,7 +115,7 @@ export function checkOutputTree(dir: string, root = ROOT, rules = loadRules(root
     const file = path.join(d.parentPath, d.name);
     const shown = path.relative(root, file);
     const content = readFileSync(file);
-    for (const h of findHits(content, rules)) problems.push(`${shown}:${h.line}: "${h.match}" in the build output`);
+    for (const h of textHits(content.toString("latin1"), rules)) problems.push(`${shown}:${h.line}: "${h.match}" in the build output`);
     const asset = rules.brand[sha256(content)];
     if (asset) problems.push(`${shown}: same bytes as the original brand image ${asset}`);
   }
@@ -262,7 +268,7 @@ export async function fetchSiteOutputs(base: string, privateHost: string): Promi
 
 /** Problems in labelled outputs (responses, a command's output): no hits, no exceptions. */
 export function checkOutputs(outputs: ReadonlyArray<{ label: string; text: string }>, rules = loadRules()): string[] {
-  return outputs.flatMap(({ label, text }) => findHits(text, rules).map((h) => `${label}, line ${h.line}: "${h.match}"`));
+  return outputs.flatMap(({ label, text }) => textHits(text, rules).map((h) => `${label}, line ${h.line}: "${h.match}"`));
 }
 
 /** Lines with hits in each excepted file, by exception. */
@@ -273,7 +279,7 @@ export function exceptionCounts(root: string, files: readonly string[], rules = 
     if (!name) continue;
     const content = readTracked(root, file, []);
     if (!content) continue;
-    const lines = new Set(findHits(readable(file, content.toString("latin1")), rules).map((h) => h.line)).size;
+    const lines = new Set(textHits(content.toString("latin1"), rules).map((h) => h.line)).size;
     if (!lines) continue;
     if (!counts.has(name)) counts.set(name, new Map());
     counts.get(name)!.set(file, lines);
