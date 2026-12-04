@@ -2,16 +2,17 @@
 // docs/05-quality/selection-handbook.md for the four sampled error kinds, stratum by stratum, with each stratum's size,
 // so packages/backend/src/pipeline/accuracy/metrics.ts can turn their answers into error rates with honest bounds.
 //   E1 prefilter false block   articles whose latest model prefilter verdict in the window is BLOCK
-//   E2 noise in 全部            articles first shown in 全部 in the window (the list's own conditions, as at its end)
-//   E3 精选 false select         events whose first pick was released in the window
-//   E4 精选 miss                 events first shown in the window, not featured at its end, with a report scored 45 up
-// An event counts in one week only, and each week is read as readers saw it at its end (see readUnits).
+//   E2 noise in 全部            articles first shown in 全部 in the window (the list's own conditions)
+//   E3 精选 false select         events whose first pick ever was released in the window
+//   E4 精选 miss                 events never picked before the window's end whose first browsable report came in it,
+//                              with a report scored 45 or more
+// An event counts in one week only (see readUnits).
 // Every case carries `system_answer`: the system's own answer to the handbook question the judges answer for that
 // kind (E1, E2: "should this article be in 全部?"; E3, E4: "should this event be featured?").
 // It writes no row, calls no model, and reads one read-only REPEATABLE READ snapshot. The cases hold titles of articles never
 // published and the model's reasons: internal material for the private evaluation repository, never a public page.
-//   docker compose exec -T api node scripts/accuracy-sample.ts [--days 7] [--n 80] [--until <ISO time>] [--out <dir>]
-// By default the window is the last whole Beijing week; a week already drawn is never drawn over.
+//   docker compose exec -T api node scripts/accuracy-sample.ts [--n 80] [--out <dir>]
+// Always the last whole Beijing week, read as the database stands at the run (a runtime snapshot); drawn once.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,7 +20,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { closeDb, initializeDb, type Sql, sql, type Tx } from "@amp/backend/db";
 import { SELECTION } from "@amp/industry/selection";
-import { originalPostAdmissionCondition, selectedCondition } from "../packages/backend/src/publication/items.ts";
+import { originalPostAdmissionCondition } from "../packages/backend/src/publication/items.ts";
 
 export type Metric = "E1" | "E2" | "E3" | "E4";
 export const METRICS: Metric[] = ["E1", "E2", "E3", "E4"];
@@ -227,26 +228,26 @@ export async function readUnits(db: Sql, since: Date, until: Date): Promise<Unit
       JOIN articles ar ON ar.id = j.article_id AND ar.revision = j.input_revision
       JOIN sources s ON s.id = ar.source_id
       WHERE j.label = 'BLOCK'`;
-    // What readers saw at `until` is rebuilt from the clocks a row keeps, so a later run reads the same week: a report
-    // first shown before `until` was in 全部 then, whether or not it was picked since (a pick released after `until`
-    // was not yet one); a pick counts from its release. A withdrawal after `until` leaves no trace and cannot be undone:
-    // the run is meant to follow its week closely (the CLI takes no `until` older than 7 days).
-    const shownBy = sql`p.visibility = 'public' AND ${originalPostAdmissionCondition()} AND p.eligible AND p.first_public_at < ${until}`;
-    const pickedBy = selectedCondition(until);
-    // E2: unsearched 全部 at `until` (publication/groups.ts scope "all", the browse floor as it applied then), first
-    // shown in the window.
+    // A runtime snapshot: drawn once, right after its week ends, from the database as it is then. Two clocks a row
+    // keeps for good say when things first happened: `first_public_at` (first shown in 全部) and `first_selected_at`
+    // (first pick released, kept even if the pick is later taken back). Everything else (visibility, scores) is read
+    // as it stands at the run, which is why a week is never drawn again later (see main).
+    const pickedBefore = sql`p.first_selected_at < ${until}`;
+    const browsable = sql`(p.score IS NULL OR p.score >= ${SELECTION.browseFloor} OR ${pickedBefore})`;
+    const shown = sql`p.visibility = 'public' AND ${originalPostAdmissionCondition()} AND p.eligible AND p.first_public_at < ${until} AND ${browsable}`;
+    // E2: what an unsearched 全部 shows (publication/groups.ts scope "all", the browse floor included), first shown in
+    // the window.
     const pool = await tx<ArticleRow[]>`
       SELECT p.article_id AS id, 'pool' AS stratum, p.reason, s.name AS source, coalesce(p.original_title, p.title) AS title,
         coalesce(p.summary, p.source_excerpt) AS excerpt, p.url, p.score::text AS score
       FROM publications p JOIN sources s ON s.id = p.source_id
-      WHERE ${shownBy} AND p.first_public_at >= ${since}
-        AND (p.score IS NULL OR p.score >= ${SELECTION.browseFloor} OR (${pickedBy}))`;
+      WHERE ${shown} AND p.first_public_at >= ${since}`;
     const [{ unobserved } = { unobserved: 0 }] = await tx<{ unobserved: number }[]>`
       SELECT count(*)::int AS unobserved FROM publications p
       WHERE p.visibility = 'public' AND p.eligible AND NOT p.first_publication_observed AND p.timeline_at >= ${since} AND p.timeline_at < ${until}`;
-    // E3 and E4 count each event in one week only: E3 in the week its first pick was released, E4 in the week it was
-    // first shown. Its state is the one at that week's end; a later pick of an event missed that week does not undo
-    // the miss, and its later reports do not count it again. An event with a report from before first public times
+    // E3 and E4 count each event in one week only. E3: the week its first pick ever was released (a pick taken back
+    // later still was one that week). E4: never picked before `until`, and the week its first report readers could
+    // browse was shown, with a report scored 45 or more by then. An event with a report from before first public times
     // were recorded began before any week the sample knows, and is left out.
     const touched = await tx<{ story_id: string | null; article_id: string }[]>`
       SELECT DISTINCT p.story_id::text, p.article_id FROM publications p
@@ -254,36 +255,28 @@ export async function readUnits(db: Sql, since: Date, until: Date): Promise<Unit
         AND ((p.first_public_at >= ${since} AND p.first_public_at < ${until}) OR (p.first_selected_at >= ${since} AND p.first_selected_at < ${until}))`;
     const stories = [...new Set(touched.filter((t) => t.story_id !== null).map((t) => t.story_id!))];
     const lone = touched.filter((t) => t.story_id === null).map((t) => t.article_id);
-    type Member = ArticleRow & {
-      event: string;
-      picked: boolean;
-      shown: boolean;
-      observed: boolean;
-      first_public_at: Date | null;
-      first_selected_at: Date | null;
-    };
+    type Member = ArticleRow & { event: string; visible: boolean; observed: boolean; first_public_at: Date | null; first_selected_at: Date | null };
     const members: Member[] = await tx<Member[]>`
       SELECT p.article_id AS id, '' AS stratum, p.reason, s.name AS source, coalesce(p.original_title, p.title) AS title,
         coalesce(p.summary, p.source_excerpt) AS excerpt, p.url, p.score::text AS score,
         coalesce('story-' || p.story_id::text, 'article-' || p.article_id) AS event,
-        (${pickedBy}) AS picked, (${shownBy}) AS shown, p.first_publication_observed AS observed, p.first_public_at, p.first_selected_at
+        (${shown}) AS visible, p.first_publication_observed AS observed, p.first_public_at, p.first_selected_at
       FROM publications p JOIN sources s ON s.id = p.source_id
-      WHERE p.visibility = 'public' AND p.eligible
-        AND (p.story_id = ANY(${stories}::bigint[]) OR (p.story_id IS NULL AND p.article_id = ANY(${lone}::text[])))`;
+      WHERE p.eligible AND (p.story_id = ANY(${stories}::bigint[]) OR (p.story_id IS NULL AND p.article_id = ANY(${lone}::text[])))`;
     const events = new Map<string, Member[]>();
-    for (const m of members) if (m.shown || m.picked || !m.observed) events.set(m.event, [...(events.get(m.event) ?? []), m]);
-    const inWeek = (at: Date | null | undefined) => !!at && at >= since && at < until;
+    for (const m of members) events.set(m.event, [...(events.get(m.event) ?? []), m]);
+    const inWeek = (at: Date | undefined) => !!at && at >= since && at < until;
     const earliest = (dates: (Date | null)[]) => dates.filter((d): d is Date => d !== null).sort((a, b) => a.getTime() - b.getTime())[0];
     const picked: Member[] = [];
     const nearMiss: Member[] = [];
     for (const group of events.values()) {
       if (group.some((m) => !m.observed)) continue;
-      const seen = group.filter((m) => m.shown || m.picked);
-      const picks = group.filter((m) => m.picked);
-      if (picks.length) {
-        if (inWeek(earliest(picks.map((m) => m.first_selected_at)))) picked.push(...seen);
-      } else if (inWeek(earliest(seen.map((m) => m.first_public_at))) && seen.some((m) => m.score !== null && Number(m.score) >= 45)) {
-        nearMiss.push(...seen);
+      const visible = group.filter((m) => m.visible);
+      const firstPick = earliest(group.map((m) => m.first_selected_at));
+      if (firstPick && firstPick < until) {
+        if (inWeek(firstPick)) picked.push(...visible);
+      } else if (inWeek(earliest(visible.map((m) => m.first_public_at))) && visible.some((m) => m.score !== null && Number(m.score) >= 45)) {
+        nearMiss.push(...visible);
       }
     }
     return {
@@ -332,45 +325,41 @@ export function summaryLines(samples: MetricSample[], week: string, since: Date,
 }
 
 async function main() {
-  const { values } = parseArgs({
-    options: {
-      days: { type: "string", default: "7" },
-      n: { type: "string", default: String(DEFAULT_CASES) },
-      out: { type: "string" },
-      until: { type: "string" },
-    },
-  });
-  const days = Number(values.days);
+  const { values } = parseArgs({ options: { n: { type: "string", default: String(DEFAULT_CASES) }, out: { type: "string" } } });
   const n = Number(values.n);
-  const until = values.until ? new Date(values.until) : weekStart(new Date());
-  if (!Number.isInteger(days) || days < 1 || days > 31 || !Number.isInteger(n) || n < 1 || n > 500 || Number.isNaN(until.getTime())) {
-    console.error("usage: accuracy-sample.ts [--days 1..31] [--n 1..500] [--until <ISO time>] [--out <dir>]; nothing read");
+  if (!Number.isInteger(n) || n < 1 || n > 500) {
+    console.error("usage: accuracy-sample.ts [--n 1..500] [--out <dir>]; nothing read");
     process.exit(2);
   }
-  // The state read is the one at the run; a window ending long ago would mix in picks and withdrawals made since.
-  const late = Date.now() - until.getTime();
-  if (late < 0 || late > 7 * 86_400_000) {
-    console.error("accuracy sample: --until must lie within the last 7 days; nothing read");
-    process.exit(2);
-  }
-  const since = new Date(until.getTime() - days * 86_400_000);
+  // Always the last whole Beijing week, read as the database stands now: a runtime snapshot. There is no way to name
+  // another window, since what readers saw then (scores, withdrawals) cannot be rebuilt; a week not drawn in its own
+  // week stays undrawn and is reported as missing, never filled in later.
+  const snapshotAt = new Date();
+  const until = weekStart(snapshotAt);
+  const since = new Date(until.getTime() - 7 * 86_400_000);
   const week = isoWeek(new Date(until.getTime() - 1));
   await initializeDb("api");
   try {
     const units = await readUnits(sql, since, until);
     const samples = METRICS.map((metric) => drawSample(metric, units[metric], n, week));
-    const unobserved = units.unobserved;
     const dir = path.join(path.resolve(values.out ?? path.join(tmpdir(), "aimine-eval")), "samples", week);
     publishWeek(
       dir,
       Object.fromEntries(
         samples.map((s) => [
           `${s.metric}.jsonl`,
-          s.cases.map((c) => JSON.stringify({ ...c, sampled_at: until.toISOString() })).join("\n") + (s.cases.length ? "\n" : ""),
+          s.cases.map((c) => JSON.stringify({ ...c, window_end: until.toISOString(), snapshot_at: snapshotAt.toISOString() })).join("\n") +
+            (s.cases.length ? "\n" : ""),
         ]),
       ),
     );
-    console.log([...summaryLines(samples, week, since, until, unobserved), `样本：${dir}/E{1,2,3,4}.jsonl（内部材料，只放私有评测仓库）`].join("\n"));
+    console.log(
+      [
+        ...summaryLines(samples, week, since, until, units.unobserved),
+        `  运行时快照：${snapshotAt.toISOString()}`,
+        `样本：${dir}/E{1,2,3,4}.jsonl（内部材料，只放私有评测仓库）`,
+      ].join("\n"),
+    );
   } finally {
     await closeDb();
   }

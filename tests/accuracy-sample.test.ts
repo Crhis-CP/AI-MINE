@@ -31,7 +31,8 @@ async function published(
 ) {
   const featured = opts.featured ?? false;
   const shown = opts.shown === undefined ? at : opts.shown;
-  const picked = featured ? (opts.picked ?? at) : null;
+  // A pick taken back keeps its first release time: pass `picked` without `featured`.
+  const picked = featured ? (opts.picked ?? at) : (opts.picked ?? null);
   await sql`INSERT INTO publications(article_id,title,source_id,channel,url,discovered_at,timeline_at,sort_at,visibility,eligible,selected,selection_candidate,score,
       visible_after,story_id,search_text,first_public_at,first_publication_observed,first_selected_at)
     VALUES(${id},${`标题-${id}`},'as-src','news',${`https://example.invalid/${id}`},${at},${at},${at},'public',${opts.eligible ?? true},${featured},${featured},${opts.score},
@@ -97,11 +98,11 @@ test("each kind draws from its own population, with the system's answer and stra
   assert.deepEqual(ids(units.E3), ["article-cross-pick", `story-${story}`]);
   assert.equal(units.unobserved, 1);
   assert.deepEqual(
-    units.E3[0]!.articles.map((a) => a.article_id),
+    units.E3.find((u) => u.id === `story-${story}`)!.articles.map((a) => a.article_id),
     ["s1a", "s1b"],
     "the event's strongest report first",
   );
-  assert.equal(units.E3[0]!.system_answer, true);
+  assert.ok(units.E3.every((u) => u.system_answer === true));
   assert.deepEqual(ids(units.E4), ["article-lone50", `story-${other}`]);
   assert.deepEqual(Object.fromEntries(units.E4.map((u) => [u.id, u.stratum])), { "article-lone50": "score-45-55", [`story-${other}`]: "score-55-up" });
   assert.ok(units.E4.every((u) => u.system_answer === false));
@@ -131,6 +132,39 @@ test("adjacent weeks: an event counts once, and a report picked the next week wa
   assert.deepEqual(ids(second.E2), ["x2"]);
   assert.deepEqual(ids(second.E3), ["article-u"]);
   assert.deepEqual(ids(second.E4), [], "story x was counted in week 1, its first week");
+});
+
+test("week edges: first browsable report, a pick taken back, and a pick released exactly at the week's end", async () => {
+  const w1 = new Date("2026-10-04T16:00:00Z");
+  const w2 = new Date("2026-10-11T16:00:00Z");
+  const w3 = new Date("2026-10-18T16:00:00Z");
+  const day = (from: Date, d: number) => new Date(from.getTime() + d * 86_400_000);
+  const story = async (title: string) =>
+    (await sql<{ id: number }[]>`INSERT INTO stories(public_id,title) VALUES(${randomUUID()},${title}) RETURNING id`)[0]!.id;
+  // 1. Week 1 only a report under the browse floor (readers browsing 全部 never saw it); week 2 a report scored 51.
+  const low = await story("合成锌矿低分");
+  await article("lo1", day(w1, 1));
+  await published("lo1", day(w1, 1), { score: 10, story: low });
+  await article("lo2", day(w2, 1));
+  await published("lo2", day(w2, 1), { score: 51, story: low });
+  // 2. Picked in week 1 and taken back; another report of the same event picked in week 2.
+  const back = await story("合成钴矿出口");
+  await article("bk1", day(w1, 2));
+  await published("bk1", day(w1, 2), { score: 70, story: back, picked: day(w1, 2) });
+  await article("bk2", day(w2, 2));
+  await published("bk2", day(w2, 2), { score: 72, featured: true, story: back, picked: day(w2, 2) });
+  // 3. Shown in week 1, its pick released exactly at the line between the weeks.
+  await article("edge", day(w1, 3));
+  await published("edge", day(w1, 3), { score: 56, featured: true, shown: day(w1, 3), picked: w2 });
+
+  const first = await readUnits(sql, w1, w2);
+  const second = await readUnits(sql, w2, w3);
+  const ids = (us: Unit[]) => us.map((u) => u.id).sort();
+  assert.deepEqual(ids(first.E3), [`story-${back}`], "a pick taken back was still the event's pick in week 1");
+  assert.deepEqual(ids(first.E4), ["article-edge"], "picked only at the end: not yet a pick in week 1");
+  assert.deepEqual(ids(second.E3), ["article-edge"], "and a pick of week 2; the taken-back event is not picked twice");
+  assert.deepEqual(ids(second.E4), [`story-${low}`], "first browsable in week 2, so it counts there");
+  assert.deepEqual(ids(first.E2), ["bk1", "edge"]);
 });
 
 test("the draw is fixed per week, independent of row order, proportional by stratum and never empties a stratum", () => {
