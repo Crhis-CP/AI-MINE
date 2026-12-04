@@ -10,7 +10,7 @@ import { fetchItemsByIds, publicTimeMetadata, toFeedItemSummary } from "./items.
 import { readReportReadingRows } from "./groups.ts";
 import { pickRepresentative, type RepresentativeRow } from "./representative.ts";
 import { loadTimelineFactGroups } from "./timeline.ts";
-import { currentReportMemberships } from "./report-groups.ts";
+import { currentReportMemberships, timedReportMemberships } from "./report-groups.ts";
 import { loadStoryProgress } from "./story-progress.ts";
 
 export interface ReadingGroupQuery extends PoolQuery {
@@ -53,7 +53,7 @@ function reportInfo(id: string, members: ReadingRow[], representative: ReadingRo
 }
 async function plans(q: ReadingGroupQuery, now: Date, db: Db) {
   const rows = await readReportReadingRows(q, now, db),
-    membership = await currentReportMemberships(
+    { members: membership, validUntil } = await timedReportMemberships(
       rows.map((r) => r.id),
       db,
       now,
@@ -86,24 +86,28 @@ async function plans(q: ReadingGroupQuery, now: Date, db: Db) {
       b.key.localeCompare(a.key),
   );
   const revision = shortHash(list.map((g) => [g.key, ...g.members.map((m) => `${m.id}:${m.revision}`)].join(",")).join("|"), 16);
-  return { list, revision, reportTotal: rows.length };
+  return { list, revision, reportTotal: rows.length, validUntil };
 }
 type Plans = Awaited<ReturnType<typeof plans>>;
 
 /**
  * Every list page, its later pages and the reports under a card read the whole grouped list of their scope; computing it
- * takes the full scope (all of 全部动态 on every request). One computed list is reused for a scope while nothing a reader
- * sees has changed: the news read watermark (bumped in the same transaction as any publication, report-group, source
- * permission or withdrawal change) is unchanged, no held pick has reached its release time, and it is at most
- * PLANS_TTL_MS old. Identical requests arriving together share one computation. Reads with an explicit clock (tests,
- * replays), searches and single-group reads are computed each time.
+ * takes the full scope (all of 全部动态 on every request). A computed list is reused only for a request whose time falls
+ * inside the list's validity: from the instant it was computed for, until the earliest of PLANS_TTL_MS later, the next
+ * held pick's release, and the next instant a member's release or a source permission or grant expiry could change a
+ * report group (timedReportMemberships); and only while the news read watermark (bumped in the same transaction as any
+ * publication, report-group, source permission or withdrawal change) is the one it was computed under. Identical
+ * requests arriving together share one computation under the same rule: a request that arrives after that computation's
+ * validity ends computes its own. Reads with an explicit clock (tests, replays), searches and single-group reads are
+ * computed each time.
  */
 const PLANS_TTL_MS = 5_000;
 const PLANS_MAX_ROWS = 300_000;
 interface PlansEntry {
-  at: number;
+  /** The instant the list was computed for, and the first instant it may no longer hold. */
+  from: number;
+  until: number;
   version: string;
-  releaseAt: number;
   rows: number;
   value: Plans;
 }
@@ -120,6 +124,10 @@ async function readWatermark(now: Date, db: Db): Promise<{ version: string; rele
     SELECT (SELECT version::text FROM publication.read_watermarks WHERE lane='news') AS version,
       (SELECT min(p.visible_after) FROM publications p WHERE p.selected AND p.visibility='public' AND p.visible_after>${now}) AS release_at`;
   return { version: row?.version ?? "", releaseAt: row?.release_at ? row.release_at.getTime() : Number.POSITIVE_INFINITY };
+}
+
+function holds(entry: PlansEntry, version: string, at: number) {
+  return entry.version === version && entry.from <= at && at < entry.until;
 }
 
 function storePlans(key: string, entry: PlansEntry) {
@@ -143,13 +151,22 @@ async function sharedPlans(q: ReadingGroupQuery, now: Date, db: Db): Promise<Pla
   if (!cacheablePlans(q)) return plans(q, now, db);
   const { version, releaseAt } = await readWatermark(now, db);
   const key = binding(q),
-    clock = Date.now();
+    at = now.getTime();
   const hit = plansCache.get(key);
-  if (hit && hit.version === version && clock - hit.at < PLANS_TTL_MS && clock < hit.releaseAt) return hit.value;
+  if (hit && holds(hit, version, at)) return hit.value;
   const pendingKey = `${key}:${version}`;
   const pending = plansPending.get(pendingKey);
-  if (pending) return (await pending).value;
-  const load = plans(q, now, db).then((value) => ({ at: clock, version, releaseAt, rows: value.reportTotal, value }));
+  if (pending) {
+    const shared = await pending;
+    return holds(shared, version, at) ? shared.value : plans(q, now, db);
+  }
+  const load = plans(q, now, db).then((value) => ({
+    from: at,
+    until: Math.min(at + PLANS_TTL_MS, releaseAt, value.validUntil),
+    version,
+    rows: value.reportTotal,
+    value,
+  }));
   plansPending.set(pendingKey, load);
   try {
     const entry = await load;

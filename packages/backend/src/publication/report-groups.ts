@@ -84,8 +84,27 @@ async function storedMembers(ids: string[], db: Db): Promise<StoredMember[]> {
 
 /** Public reads check only publication-owned membership and current safe material/permission views. */
 export async function currentReportMemberships(ids: string[], db: Db = sql, now = new Date()) {
+  return (await timedReportMemberships(ids, db, now)).members;
+}
+
+/** Every instant after `now` at which this permission projection can change its answer by the clock alone. */
+function permissionChangeTimes(policy: PublicSourcePolicy | null): string[] {
+  if (!policy) return [];
+  return [
+    policy.expires_at,
+    ...Object.values(policy.grants).flatMap((grants) => grants.map((grant) => grant.expires_at)),
+    ...(policy.processing?.grants.map((grant) => grant.expires_at) ?? []),
+  ].filter((at): at is string => at !== null);
+}
+
+/**
+ * currentReportMemberships, together with the first instant after `now` at which the same rows could give another
+ * answer by the clock alone (a held member's release, or a source permission or grant expiring); Infinity when none.
+ * A caller that keeps the answer must not use it from that instant on.
+ */
+export async function timedReportMemberships(ids: string[], db: Db = sql, now = new Date()) {
   const stored = await storedMembers(ids, db);
-  if (!stored.length) return new Map<string, ReportGroupMember>();
+  if (!stored.length) return { members: new Map<string, ReportGroupMember>(), validUntil: Number.POSITIVE_INFINITY };
   const all = [...new Set(stored.flatMap((r) => [r.article_id, r.anchor_article_id]))];
   const [rows, versions, manual] = await Promise.all([membershipRows(all, db), publicMaterialVersions(all, db), readReportMembershipHolds(all, db)]);
   const materialById = new Map(versions.map((m) => [m.id, m]));
@@ -93,8 +112,14 @@ export async function currentReportMemberships(ids: string[], db: Db = sql, now 
   const recipe = promptVersion("report-group-identity");
   const held = new Set(manual.map((m) => m.article_id));
   const valid = new Map<string, boolean>();
+  let validUntil = Number.POSITIVE_INFINITY;
+  const changesAt = (at: number) => {
+    if (at > now.getTime() && at < validUntil) validUntil = at;
+  };
   for (const id of all) {
     const row = rows.get(id);
+    if (row?.selected && row.visible_after) changesAt(row.visible_after.getTime());
+    for (const at of permissionChangeTimes(row?.source_policy as PublicSourcePolicy | null)) changesAt(Date.parse(at));
     if (
       row?.visibility !== "public" ||
       !row.eligible ||
@@ -131,7 +156,7 @@ export async function currentReportMemberships(ids: string[], db: Db = sql, now 
       (row.source_policy as { permission_version?: number } | null)?.permission_version === binding.permissionVersion
     );
   };
-  return new Map(
+  const members = new Map(
     stored.flatMap((r) => {
       const article = ReportMaterialBinding.parse(r.article_binding),
         anchor = ReportMaterialBinding.parse(r.anchor_binding);
@@ -148,6 +173,7 @@ export async function currentReportMemberships(ids: string[], db: Db = sql, now 
         : [];
     }),
   );
+  return { members, validUntil };
 }
 
 export const readReportGroupMembers: ReportGroupMembersReader<Db> = async (groupId, db) => {
