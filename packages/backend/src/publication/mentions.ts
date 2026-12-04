@@ -284,9 +284,20 @@ export interface TextMatchValues {
   guardLikes: string[];
   hasGuards: boolean;
   bodyPrefix: string | null;
+  /**
+   * Patterns at least one of which every matching text contains (case-insensitively), long enough for the trigram
+   * indexes to narrow the rows read before the exact match runs; null when no such set is known (a guarded needle,
+   * whose blockers are removed before matching, or a needle shorter than a trigram).
+   */
+  contains: string[] | null;
+}
+/** Three characters make a trigram: shorter text cannot narrow a trigram index lookup. */
+function trigramPatterns(texts: string[]) {
+  return texts.length && texts.every((text) => [...text.trim()].length >= 3) ? texts.map(likePattern) : null;
 }
 function needleValues(needles: Needle[]): TextMatchValues {
   return {
+    contains: needles.some((n) => n.kind === "guarded") ? null : trigramPatterns(needles.map((n) => n.text)),
     active: needles.length > 0,
     bodyPrefix: null,
     likes: needles.filter((n) => n.kind === "like").map((n) => likePattern(n.text)),
@@ -316,6 +327,7 @@ export function readMatcherValues(tag: string | null | undefined, topicTags: str
       ...needleValues([]),
       active: true,
       likes: (forms.length > 1 ? forms : [plain]).map(likePattern),
+      contains: trigramPatterns(forms.length > 1 ? forms : [plain]),
       bodyPrefix: /^[a-z0-9]+$/.test(plain) ? `(^|[^a-z0-9])${plain}` : null,
     };
   });

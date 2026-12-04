@@ -23,7 +23,14 @@ import {
   topicCondition,
   type ItemRow,
 } from "./items.ts";
-import { publicationTextMatches, poolDirectTextMatches, bodyTextMatches, searchPartScore, searchTitleScore } from "./read-predicates.ts";
+import {
+  publicationTextCandidates,
+  publicationTextMatches,
+  poolDirectTextMatches,
+  bodyTextMatches,
+  searchPartScore,
+  searchTitleScore,
+} from "./read-predicates.ts";
 import { termExpands, readMatcherValues, searchScoreValues, type ReadMatcherValues } from "./mentions.ts";
 import { loadTimeline } from "./timeline.ts";
 import { MINERAL_TAGS } from "@amp/industry/taxonomy";
@@ -419,6 +426,7 @@ async function loadPoolSourceFacets(query: PoolQuery, names: ReadMatcherValues, 
       AND (${!names.term3.active} OR ${publicationTextMatches(names.term3)})
       AND (${!names.term4.active} OR ${publicationTextMatches(names.term4)})
       AND (${!names.term5.active} OR ${publicationTextMatches(names.term5)})
+      ${[names.term0, names.term1, names.term2, names.term3, names.term4, names.term5].reduce((all, term) => sql`${all} ${publicationTextCandidates(term)}`, sql``)}
     GROUP BY s.id,s.name ORDER BY count DESC,s.name`,
   );
 }

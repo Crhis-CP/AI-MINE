@@ -72,7 +72,8 @@ test("the fixed no-guard text predicate remains eligible for the existing trigra
     return rows.map((row) => row["QUERY PLAN"]).join("\n");
   });
   assert.match(plan, /publications_search_trgm_idx/);
-  assert.doesNotMatch(plan, /Function Scan on unnest|SubPlan|regexp_replace/, "constant guard flag removes unused guard work");
+  // The patterns are lowered once per statement (an InitPlan over `lowered`); only guard work must be gone.
+  assert.doesNotMatch(plan, /Function Scan on unnest guards|SubPlan|regexp_replace/, "constant guard flag removes unused guard work");
 });
 
 test("the real API query keeps its existing timeline and publication ordering indexes", async () => {
