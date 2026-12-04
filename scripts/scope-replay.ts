@@ -5,6 +5,7 @@
 //   docker compose exec -T api node scripts/scope-replay.ts [--days 14] [--out <dir>]
 // Prints counts only. The disagreements (rule blocks the model passed or left unknown: public titles, source names,
 // the model's label and reason) go to <out>/scope-replay-<time>/report.{md,json}, by default under the temp directory.
+import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -48,8 +49,27 @@ export interface ScopeReplayReport {
   /** Model calls the rules would have saved: every rule block is one prefilter request not made. */
   savedCalls: number;
   /** Rule blocks the model did not block: the cases that would become false blocks (E1) if the rule were switched on. */
-  disagreements: { articleId: string; rule: ScopeRule; label: ModelLabel; reason: string | null; source: string; title: string }[];
+  disagreements: ReplayCase[];
+  /**
+   * A fixed sample (by hash of the article id, at most AGREED_SAMPLE per rule) of the rule blocks the model blocked too.
+   * Agreeing with the model is not being right: both can block an in-scope article, so these are judged as well, and a
+   * rule's false-block rate is estimated over both strata (disagreements judged in full, agreements by this sample).
+   */
+  agreedSample: ReplayCase[];
 }
+
+export interface ReplayCase {
+  articleId: string;
+  rule: ScopeRule;
+  label: ModelLabel;
+  reason: string | null;
+  source: string;
+  title: string;
+}
+
+/** Agreed blocks sampled per rule: 300 clean cases bound a stratum's false-block rate under 1% (one-sided 95%). */
+export const AGREED_SAMPLE = 300;
+const sampleKey = (articleId: string) => createHash("sha256").update(articleId).digest("hex");
 
 const RULES: ScopeRule[] = ["general-department", "adjacent-department", "routine-admin"];
 
@@ -57,7 +77,8 @@ const RULES: ScopeRule[] = ["general-department", "adjacent-department", "routin
 export function tallyScope(rows: Iterable<ReplayRow>, meta: { generatedAt: string; windowDays: number }): ScopeReplayReport {
   const byLabel: Record<ModelLabel, number> = { PASS: 0, BLOCK: 0, UNKNOWN: 0 };
   const counts = new Map(RULES.map((rule) => [rule, { blocks: 0, modelBlock: 0, modelPass: 0, modelUnknown: 0 }]));
-  const disagreements: ScopeReplayReport["disagreements"] = [];
+  const disagreements: ReplayCase[] = [];
+  const agreed = new Map<ScopeRule, { key: string; c: ReplayCase }[]>(RULES.map((rule) => [rule, []]));
   let judged = 0;
   let stale = 0;
   for (const row of rows) {
@@ -71,19 +92,39 @@ export function tallyScope(rows: Iterable<ReplayRow>, meta: { generatedAt: strin
     if (v.verdict !== "block") continue;
     const c = counts.get(v.rule)!;
     c.blocks++;
-    if (row.label === "BLOCK") c.modelBlock++;
-    else {
+    const one: ReplayCase = { articleId: row.article_id, rule: v.rule, label: row.label, reason: row.reason, source: row.source_name, title: row.title };
+    if (row.label === "BLOCK") {
+      c.modelBlock++;
+      agreed.get(v.rule)!.push({ key: sampleKey(row.article_id), c: one });
+    } else {
       if (row.label === "PASS") c.modelPass++;
       else c.modelUnknown++;
-      disagreements.push({ articleId: row.article_id, rule: v.rule, label: row.label, reason: row.reason, source: row.source_name, title: row.title });
+      disagreements.push(one);
     }
   }
+  const agreedSample = RULES.flatMap((rule) =>
+    agreed
+      .get(rule)!
+      .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+      .slice(0, AGREED_SAMPLE)
+      .map((x) => x.c),
+  );
   const rules = RULES.map((rule) => {
     const c = counts.get(rule)!;
     const { rate, lower, upper } = wilson(c.modelBlock, c.blocks);
     return { rule, ...c, agreement: { rate, lower, upper } };
   });
-  return { version: SCOPE_RULES_VERSION, ...meta, judged, stale, byLabel, rules, savedCalls: rules.reduce((sum, r) => sum + r.blocks, 0), disagreements };
+  return {
+    version: SCOPE_RULES_VERSION,
+    ...meta,
+    judged,
+    stale,
+    byLabel,
+    rules,
+    savedCalls: rules.reduce((sum, r) => sum + r.blocks, 0),
+    disagreements,
+    agreedSample,
+  };
 }
 
 const pct = (value: number) => `${(value * 100).toFixed(1)}%`;
@@ -97,24 +138,34 @@ export function summaryLines(r: ScopeReplayReport): string[] {
         `  ${t.rule}：规则挡 ${t.blocks}，模型也挡 ${t.modelBlock}，模型放 ${t.modelPass}，模型 UNKNOWN ${t.modelUnknown}；` +
         `一致 ${t.blocks ? pct(t.agreement.rate) : "—"}（95% 下界 ${t.blocks ? pct(t.agreement.lower) : "—"}）`,
     ),
-    `合计可省预筛调用：${r.savedCalls}（占判过的 ${r.judged ? pct(r.savedCalls / r.judged) : "—"}）；不一致 ${r.disagreements.length} 篇，标题见报告`,
+    `合计可省预筛调用：${r.savedCalls}（占判过的 ${r.judged ? pct(r.savedCalls / r.judged) : "—"}）；不一致 ${r.disagreements.length} 篇、共同挡下抽查 ${r.agreedSample.length} 篇，标题见报告（不公开）`,
+    "  一致只是和模型比，不是准确率：要两方按手册判过不一致的全部和共同挡下的抽样，才能算误挡率",
   ];
 }
 
+const cell = (text: string) => text.replace(/[|\r\n]+/g, " ");
+const tableRows = (cases: ReplayCase[]) =>
+  cases.map((d) => `| ${d.articleId} | ${d.rule} | ${d.label} | ${cell(d.source)} | ${cell(d.title)} | ${cell(d.reason ?? "")} |`);
+
+/** The detailed report: titles of unpublished articles and the model's free-text reasons, so it never goes on a public page. */
 export function renderReport(r: ScopeReplayReport): string {
-  const rows = r.disagreements.map(
-    (d) => `| ${d.rule} | ${d.label} | ${d.source.replace(/\|/g, "/")} | ${d.title.replace(/\|/g, "/")} | ${(d.reason ?? "").replace(/\|/g, "/")} |`,
-  );
+  const head = ["| 稿件 | 规则 | 模型 | 信源 | 标题 | 模型理由 |", "| --- | --- | --- | --- | --- | --- |"];
   return [
     "# 规则层预筛回放",
     "",
     ...summaryLines(r).map((line) => `    ${line}`),
     "",
-    "## 规则挡下、模型没挡的稿",
+    "内部材料：含未发布稿的标题和模型理由，只走私下渠道，不贴公开看板。",
     "",
-    "| 规则 | 模型 | 信源 | 标题 | 模型理由 |",
-    "| --- | --- | --- | --- | --- |",
-    ...rows,
+    "## 规则挡下、模型没挡的稿（全部）",
+    "",
+    ...head,
+    ...tableRows(r.disagreements),
+    "",
+    `## 规则和模型都挡下的稿（每条规则按稿件编号哈希固定抽 ${AGREED_SAMPLE} 篇）`,
+    "",
+    ...head,
+    ...tableRows(r.agreedSample),
     "",
   ].join("\n");
 }
@@ -131,7 +182,7 @@ function readOnly<T>(db: Sql, read: (tx: Tx) => Promise<T>): Promise<T> {
 }
 
 /**
- * The latest prefilter verdict of every article judged since `since`, with what the rule layer reads. Only judgements
+ * The latest prefilter verdict of every article judged in [since, now), with what the rule layer reads. Only judgements
  * that carry a prefilter answer count (a judgement written before any prefilter request has none).
  */
 export async function runScopeReplay(db: Sql, opts: { days: number; now?: Date }): Promise<ScopeReplayReport> {
@@ -146,7 +197,7 @@ export async function runScopeReplay(db: Sql, opts: { days: number; now?: Date }
       FROM (
         SELECT DISTINCT ON (a.article_id) a.article_id, a.input_revision, a.output->'prefilter'->>'label' AS label, a.output->'prefilter'->>'reason' AS reason
         FROM analyses a
-        WHERE a.created_at >= ${since} AND jsonb_typeof(a.output->'prefilter') = 'object'
+        WHERE a.created_at >= ${since} AND a.created_at < ${now} AND jsonb_typeof(a.output->'prefilter') = 'object'
         ORDER BY a.article_id, a.input_revision DESC, a.id DESC
       ) j
       JOIN articles ar ON ar.id = j.article_id

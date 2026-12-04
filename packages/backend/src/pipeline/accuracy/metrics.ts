@@ -55,6 +55,7 @@ export function stratifiedRate(strata: readonly Stratum[]): Interval & { effecti
   const unjudged = strata.filter((s) => s.population > 0 && s.judged === 0).map((s) => s.name);
   if (total === 0 || unjudged.length) return { rate: 0, lower: 0, upper: 1, effectiveN: 0, unjudged };
   let rate = 0;
+  let pooled = 0;
   let variance = 0;
   for (const s of strata) {
     if (s.population === 0) continue;
@@ -62,13 +63,13 @@ export function stratifiedRate(strata: readonly Stratum[]): Interval & { effecti
     const weight = s.population / total;
     rate += weight * (s.errors / s.judged);
     const shrunk = (s.errors + 0.5) / (s.judged + 1);
+    pooled += weight * shrunk;
     // Finite population correction: a stratum judged in full has no sampling error.
     const fpc = s.population > 1 ? (s.population - s.judged) / (s.population - 1) : 0;
     variance += weight * weight * ((shrunk * (1 - shrunk)) / s.judged) * fpc;
   }
-  const judged = strata.reduce((sum, s) => sum + s.judged, 0);
-  const shrunkRate = Math.min(Math.max(rate, 0.5 / (judged + 1)), 1 - 0.5 / (judged + 1));
-  const effectiveN = variance > 0 ? Math.min(total, Math.max(1, (shrunkRate * (1 - shrunkRate)) / variance)) : total;
+  // Kish effective n, with the same shrunk rate on both sides so one sampled stratum reduces to plain Wilson on n.
+  const effectiveN = variance > 0 ? Math.min(total, Math.max(1, (pooled * (1 - pooled)) / variance)) : total;
   const n = Math.max(1, Math.round(effectiveN));
   const k = Math.min(n, Math.round(rate * n));
   const bounds = wilson(k, n);
@@ -131,7 +132,10 @@ export function measure(cases: readonly JudgedCase[], populations: Readonly<Reco
     const row = tally.get(name) ?? { judged: 0, errors: 0, either: 0 };
     const seen = row.judged + row.either;
     const clearShare = seen ? row.judged / seen : 1;
-    return { name, population: Math.max(row.judged, Math.round(population * clearShare)), judged: row.judged, errors: row.errors };
+    // A stratum with articles but not one clear case stays whole, so it is reported unjudged: "either" cases can never
+    // make a stratum vanish from the estimate.
+    const stands = row.judged ? Math.max(row.judged, Math.round(population * clearShare)) : population;
+    return { name, population: stands, judged: row.judged, errors: row.errors };
   });
   const unknown = [...tally.keys()].filter((name) => !(name in populations));
   if (unknown.length) throw new RangeError(`cases name strata without a population: ${unknown.join(", ")}`);

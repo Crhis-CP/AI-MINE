@@ -5,7 +5,7 @@ import "./setup.ts";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
-import { renderReport, runScopeReplay, summaryLines, tallyScope } from "../scripts/scope-replay.ts";
+import { AGREED_SAMPLE, renderReport, runScopeReplay, summaryLines, tallyScope } from "../scripts/scope-replay.ts";
 
 after(closeDb);
 
@@ -49,6 +49,9 @@ test("the replay tallies the latest prefilter verdict per rule and lists every d
   await judged("sr-9", "scope-agri", "全省春耕备耕工作部署", "PASS", hoursAgo(4));
   await sql`UPDATE articles SET revision = 2 WHERE id = 'sr-9'`;
 
+  // judged after the window's end: a replay pinned to `now` never sees it
+  await judged("sr-10", "scope-agri", "明天的会议", "UNKNOWN", hoursAgo(-24));
+
   const before = await sql`SELECT (SELECT count(*) FROM analyses)::int AS analyses, (SELECT count(*) FROM articles)::int AS articles`;
   const report = await runScopeReplay(sql, { days: 14, now });
   const afterCounts = await sql`SELECT (SELECT count(*) FROM analyses)::int AS analyses, (SELECT count(*) FROM articles)::int AS articles`;
@@ -56,6 +59,8 @@ test("the replay tallies the latest prefilter verdict per rule and lists every d
 
   assert.equal(report.judged, 6);
   assert.equal(report.stale, 1);
+  // Agreed blocks are sampled for judging too: agreeing with the model is not being right.
+  assert.deepEqual(report.agreedSample.map((d) => d.articleId).sort(), ["sr-1", "sr-6"]);
   assert.deepEqual(report.byLabel, { PASS: 3, BLOCK: 2, UNKNOWN: 1 });
   const general = report.rules.find((r) => r.rule === "general-department")!;
   assert.deepEqual([general.blocks, general.modelBlock, general.modelPass, general.modelUnknown], [3, 1, 2, 0]);
@@ -69,6 +74,8 @@ test("the replay tallies the latest prefilter verdict per rule and lists every d
   assert.match(summaryLines(report).join("\n"), /只读事务：是/);
   assert.match(summaryLines(report).join("\n"), /不回放 1 篇/);
   assert.match(renderReport(report), /高标准农田建设推进会/);
+  assert.match(renderReport(report), /全省秋粮收购工作会议召开/);
+  assert.match(renderReport(report), /不贴公开看板/);
 });
 
 test("the replay refuses a transaction that is not read-only", async () => {
@@ -100,4 +107,21 @@ test("agreement bounds are Wilson bounds and an empty rule reports no agreement"
   assert.ok(general.agreement.lower > 0.97 && general.agreement.lower < 0.995);
   assert.equal(r.rules.find((t) => t.rule === "routine-admin")!.blocks, 0);
   assert.match(summaryLines(r).join("\n"), /routine-admin：规则挡 0.*一致 —/);
+});
+
+test("the agreed-block sample is capped per rule and does not depend on row order", () => {
+  const rows = Array.from({ length: AGREED_SAMPLE + 100 }, (_, i) => ({
+    article_id: `y${i}`,
+    label: "BLOCK" as const,
+    reason: null,
+    source_name: "合成省交通运输厅 · 要闻",
+    title: `交通运输工作会议 ${i}`,
+    excerpt: null,
+    body_head: null,
+  }));
+  const meta = { generatedAt: now.toISOString(), windowDays: 1 };
+  const forward = tallyScope(rows, meta).agreedSample.map((d) => d.articleId);
+  const backward = tallyScope([...rows].reverse(), meta).agreedSample.map((d) => d.articleId);
+  assert.equal(forward.length, AGREED_SAMPLE);
+  assert.deepEqual(backward, forward);
 });

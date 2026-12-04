@@ -58,6 +58,29 @@ test("a stratum with articles but no judged case makes the estimate unusable, ne
   assert.equal(r.upper, 1);
 });
 
+test("a large stratum with only 'either' cases stays unjudged instead of dropping out", () => {
+  const cases: JudgedCase[] = [
+    ...Array.from({ length: 300 }, () => ({ stratum: "near", system: false, judges: [false, false] as const })),
+    { stratum: "far", system: false, judges: [true, false] },
+  ];
+  const m = measure(cases, { near: 300, far: 100_000 }, 0.02);
+  assert.deepEqual(m.unjudged, ["far"]);
+  assert.equal(m.verdict, "too_few");
+});
+
+test("the bound decides, not a fixed error count: 500 clear cases may carry 4 errors, 300 only 2", () => {
+  const run = (n: number, errors: number) =>
+    measure(
+      Array.from({ length: n }, (_, i) => ({ stratum: "all", system: i < errors, judges: [false, false] as const })),
+      { all: 100_000 },
+      0.02,
+    ).verdict;
+  assert.equal(run(300, 2), "met");
+  assert.equal(run(300, 3), "too_few");
+  assert.equal(run(500, 4), "met");
+  assert.equal(run(500, 5), "too_few");
+});
+
 test("a stratum judged in full has no sampling error", () => {
   const r = stratifiedRate([{ name: "all", population: 40, judged: 40, errors: 0 }]);
   assert.equal(r.rate, 0);
