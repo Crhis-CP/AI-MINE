@@ -52,7 +52,7 @@ const scope = { hosts: ["example.com"], path_prefixes: ["/"], document_types: []
 const SOURCE = `translation-fresh-${T}`;
 let n = 0;
 /** A public item that is not selected (unless asked), found `hoursAgo` hours ago. */
-async function article(opts: { hoursAgo: number; selected?: boolean; paragraphs?: number; repeat?: number }) {
+async function article(opts: { hoursAgo: number; selected?: boolean; score?: number; paragraphs?: number; repeat?: number }) {
   n += 1;
   const paragraphs = Array.from({ length: opts.paragraphs ?? 1 }, (_, i) =>
     `PARA-${T}-${n}-${i} copper project text with enough words. `.repeat(opts.repeat ?? 6),
@@ -70,7 +70,7 @@ async function article(opts: { hoursAgo: number; selected?: boolean; paragraphs?
   });
   const selected = opts.selected ?? false;
   await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, reason_zh, score, selected, prompt_version, receipt_ids, output)
-    VALUES (${articleId}, 1, 'rule', 'pass', 'project_development', ${`铜矿标题${n}-${T}`}, ${`合成导读 GUIDE-${n}-${T}`}, '理由', ${selected ? 90 : 40}, ${selected},
+    VALUES (${articleId}, 1, 'rule', 'pass', 'project_development', ${`铜矿标题${n}-${T}`}, ${`合成导读 GUIDE-${n}-${T}`}, '理由', ${opts.score ?? (selected ? 90 : 40)}, ${selected},
       ${scopeVersion}, ${[await scopeReceipt(articleId)]}, ${sql.json(scopeOutput)})`;
   await completeMaterialGrouping(articleId, 1, { addsValue: selected, reason: "合成归组" }, null);
   await publishArticle(articleId, { releasedAt: new Date(Date.now() - 60_000) });
@@ -226,4 +226,16 @@ test("a paused lane postpones even a fresh item, and the deferral says it was pa
   } finally {
     await control("resume");
   }
+});
+
+test("capped noise below the browse floor gets no paid translation; an item at the floor does (TASK-0765)", async () => {
+  await useHour(0);
+  const noise = await article({ hoursAgo: 1, score: 15 });
+  const before = hits;
+  await runTranslationJob({ articleId: noise }, at(OFF_PEAK));
+  assert.equal(hits, before, "no paid request for an item readers do not browse");
+  assert.equal(await translation(noise), null);
+  const floor = await article({ hoursAgo: 1, score: 20 });
+  assert.equal(status(await runTranslationJob({ articleId: floor }, at(OFF_PEAK))), "translated");
+  assert.equal(await translation(floor), true);
 });

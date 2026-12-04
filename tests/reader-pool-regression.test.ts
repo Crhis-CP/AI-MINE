@@ -99,6 +99,10 @@ test("overlapping searches keep source, mineral, date, selection and page scopes
 
 test("mixed Chinese and Latin search terms stay searchable and equal relevance prefers selected quality", async () => {
   assert.deepEqual(searchTerms("铜矿BHP2026项目 10月"), ["铜矿", "bhp2026", "项目", "10月"]);
+  // A lone letter stays with the Chinese after it: "h" alone would match almost every item.
+  assert.deepEqual(searchTerms("紫金矿业H股"), ["紫金矿业", "h股"]);
+  assert.deepEqual(searchTerms("A股 锂矿"), ["a股", "锂矿"]);
+  assert.deepEqual(searchTerms("5G矿山"), ["5g", "矿山"]);
   const ids = [1, 2, 3].map((n) => `${source}-rank-${n}`);
   for (const [index, id] of ids.entries()) {
     const at = new Date(now.getTime() + index * 1000);
