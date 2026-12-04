@@ -387,6 +387,21 @@ export async function reportPublicInputs(ids: string[]) {
       AND s.lane='news' AND s.participation_mode='editorial' ORDER BY p.article_id`;
 }
 
+/**
+ * The summaries of the given reports that a reader may see now, by report: public, eligible, not withdrawn by an
+ * operator, a selected one past its release time, and not an original post (whose summary has its own grant). The hot
+ * board shows one for a story without its own text (TASK-0765). One statement for the whole board.
+ */
+export async function representativeSummaries(ids: string[]): Promise<Map<string, string>> {
+  if (!ids.length) return new Map();
+  const rows = await sql<{ article_id: string; summary: string }[]>`
+    SELECT p.article_id, p.summary FROM publications p
+    WHERE p.article_id = ANY(${ids}::text[]) AND p.channel = 'news' AND p.visibility = 'public'
+      AND p.eligible AND NOT p.operator_withdrawn AND NOT p.is_original_post AND (NOT p.selected OR p.visible_after <= now())
+      AND p.summary IS NOT NULL AND p.summary <> ''`;
+  return new Map(rows.map((row) => [row.article_id, row.summary]));
+}
+
 /** Explicit story/event holds also cover non-page signal posts. Automatic absence of a page is not a manual withdrawal. */
 export async function heldReportSignals(rows: Array<{ article_id: string; story_public_id: string; fact_public_id: string | null }>) {
   if (!rows.length) return new Set<string>();

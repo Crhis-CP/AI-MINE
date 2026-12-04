@@ -1,4 +1,4 @@
-import { reportPublicInputs, originalPostAffectedStories } from "../publication/groups.ts";
+import { reportPublicInputs, originalPostAffectedStories, representativeSummaries } from "../publication/groups.ts";
 import { storiesWithdrawalAffected } from "../publication/stories.ts";
 import { publicParticipation, participationHash } from "./participation-read.ts";
 // Reading the latest published hot ranking. The web shows heat values; machine exits only ranks.
@@ -155,6 +155,17 @@ async function queryExtras(ranking: HotRanking): Promise<Extras> {
       texts.map((t) => [Number(t.id), storyTextNeedsRefresh(t) ? { summary: null, latest: null } : { summary: t.digest ?? t.summary, latest: t.latest }]),
     ),
   };
+  // A story without its own text (a single report gets no digest, TASK-0765; or its text awaits a rewrite) shows its
+  // representative report's summary, read now and only while that report is public, eligible, not withdrawn by an
+  // operator and not an original post (whose summary has its own grant). One statement for the whole board.
+  const wanting = ranking.entries.filter((e) => e.representativeItemId && !extras.texts.get(Number(e.storyId))?.summary);
+  if (wanting.length) {
+    const summaries = await representativeSummaries(wanting.map((e) => e.representativeItemId!));
+    for (const e of wanting) {
+      const summary = summaries.get(e.representativeItemId!);
+      if (summary) extras.texts.set(Number(e.storyId), { summary, latest: extras.texts.get(Number(e.storyId))?.latest ?? null });
+    }
+  }
   return extras;
 }
 
