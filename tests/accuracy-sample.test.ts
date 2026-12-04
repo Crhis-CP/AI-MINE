@@ -108,63 +108,95 @@ test("each kind draws from its own population, with the system's answer and stra
   assert.ok(units.E4.every((u) => u.system_answer === false));
 });
 
+// A sample is drawn right after its week ends from the database as it is then, so these tests change the rows between
+// the two runs the way the week in between would have.
+async function pick(id: string, at: Date) {
+  await sql`UPDATE publications SET selected = true, selection_candidate = true, visible_after = ${at},
+    first_selected_at = coalesce(first_selected_at, ${at}) WHERE article_id = ${id}`;
+}
+async function takeBack(id: string, opts: { ineligible?: boolean } = {}) {
+  await sql`UPDATE publications SET selected = false, selection_candidate = false, eligible = eligible AND NOT ${opts.ineligible ?? false}
+    WHERE article_id = ${id}`;
+}
+
 test("adjacent weeks: an event counts once, and a report picked the next week was plain 全部 at the first week's end", async () => {
   const w1 = new Date("2026-11-02T16:00:00Z");
   const w2 = new Date("2026-11-09T16:00:00Z");
   const w3 = new Date("2026-11-16T16:00:00Z");
   const day = (from: Date, d: number) => new Date(from.getTime() + d * 86_400_000);
+  const ids = (us: Unit[]) => us.map((u) => u.id).sort();
   const [{ id: x } = { id: 0 }] = await sql<{ id: number }[]>`INSERT INTO stories(public_id,title) VALUES(${randomUUID()},'合成铁矿罢工') RETURNING id`;
+  // Week 1: one report of story x, and an ordinary report u.
   await article("x1", day(w1, 2));
   await published("x1", day(w1, 2), { score: 50, story: x });
-  await article("x2", day(w2, 2));
-  await published("x2", day(w2, 2), { score: 60, story: x });
-  // Shown in week 1 as an ordinary report, picked in week 2.
   await article("u", day(w1, 3));
-  await published("u", day(w1, 3), { score: 58, featured: true, shown: day(w1, 3), picked: day(w2, 1) });
-
+  await published("u", day(w1, 3), { score: 58 });
   const first = await readUnits(sql, w1, w2);
-  const second = await readUnits(sql, w2, w3);
-  const ids = (us: Unit[]) => us.map((u) => u.id).sort();
-  assert.deepEqual(ids(first.E2), ["u", "x1"], "u was in 全部 at the end of week 1, before its pick");
+  assert.deepEqual(ids(first.E2), ["u", "x1"]);
   assert.deepEqual(ids(first.E4), ["article-u", `story-${x}`]);
   assert.equal(first.E4.find((u) => u.id === `story-${x}`)!.articles.length, 1, "only what readers had seen by then");
   assert.deepEqual(ids(first.E3), []);
+
+  // Week 2: a follow-up of story x, and u picked.
+  await article("x2", day(w2, 2));
+  await published("x2", day(w2, 2), { score: 60, story: x });
+  await pick("u", day(w2, 1));
+  const second = await readUnits(sql, w2, w3);
   assert.deepEqual(ids(second.E2), ["x2"]);
   assert.deepEqual(ids(second.E3), ["article-u"]);
   assert.deepEqual(ids(second.E4), [], "story x was counted in week 1, its first week");
 });
 
-test("week edges: first browsable report, a pick taken back, and a pick released exactly at the week's end", async () => {
+test("week edges: first browsable report, picks taken back, and a pick released exactly at the week's end", async () => {
   const w1 = new Date("2026-10-04T16:00:00Z");
   const w2 = new Date("2026-10-11T16:00:00Z");
   const w3 = new Date("2026-10-18T16:00:00Z");
   const day = (from: Date, d: number) => new Date(from.getTime() + d * 86_400_000);
+  const ids = (us: Unit[]) => us.map((u) => u.id).sort();
   const story = async (title: string) =>
     (await sql<{ id: number }[]>`INSERT INTO stories(public_id,title) VALUES(${randomUUID()},${title}) RETURNING id`)[0]!.id;
-  // 1. Week 1 only a report under the browse floor (readers browsing 全部 never saw it); week 2 a report scored 51.
   const low = await story("合成锌矿低分");
+  const gone = await story("合成钴矿出口");
+  const again = await story("合成锡矿复产");
+  // Week 1. low: only a report under the browse floor, which readers browsing 全部 never see. gone and again: picked.
+  // edge: an ordinary report.
   await article("lo1", day(w1, 1));
   await published("lo1", day(w1, 1), { score: 10, story: low });
+  await article("gn1", day(w1, 2));
+  await published("gn1", day(w1, 2), { score: 70, featured: true, story: gone });
+  await article("ag1", day(w1, 2));
+  await published("ag1", day(w1, 2), { score: 68, featured: true, story: again });
+  await article("edge", day(w1, 3));
+  await published("edge", day(w1, 3), { score: 56 });
+  const first = await readUnits(sql, w1, w2);
+  assert.deepEqual(ids(first.E2), ["ag1", "edge", "gn1"], "the report under the floor is not in 全部");
+  assert.deepEqual(ids(first.E3), [`story-${again}`, `story-${gone}`].sort());
+  assert.deepEqual(ids(first.E4), ["article-edge"]);
+
+  // Week 2. low: a report scored 51. gone: its pick taken back and no longer eligible, then an ordinary follow-up
+  // scored 50. again: its pick taken back, another report picked. edge: picked exactly at the line between the weeks.
+  // wd: scored 10, picked and taken back within the week.
   await article("lo2", day(w2, 1));
   await published("lo2", day(w2, 1), { score: 51, story: low });
-  // 2. Picked in week 1 and taken back; another report of the same event picked in week 2.
-  const back = await story("合成钴矿出口");
-  await article("bk1", day(w1, 2));
-  await published("bk1", day(w1, 2), { score: 70, story: back, picked: day(w1, 2) });
-  await article("bk2", day(w2, 2));
-  await published("bk2", day(w2, 2), { score: 72, featured: true, story: back, picked: day(w2, 2) });
-  // 3. Shown in week 1, its pick released exactly at the line between the weeks.
-  await article("edge", day(w1, 3));
-  await published("edge", day(w1, 3), { score: 56, featured: true, shown: day(w1, 3), picked: w2 });
-
-  const first = await readUnits(sql, w1, w2);
+  await takeBack("gn1", { ineligible: true });
+  await article("gn2", day(w2, 2));
+  await published("gn2", day(w2, 2), { score: 50, story: gone });
+  await takeBack("ag1");
+  await article("ag2", day(w2, 2));
+  await published("ag2", day(w2, 2), { score: 72, featured: true, story: again });
+  await pick("edge", w2);
+  await article("wd", day(w2, 3));
+  await published("wd", day(w2, 3), { score: 10, featured: true, picked: day(w2, 3) });
+  await takeBack("wd");
   const second = await readUnits(sql, w2, w3);
-  const ids = (us: Unit[]) => us.map((u) => u.id).sort();
-  assert.deepEqual(ids(first.E3), [`story-${back}`], "a pick taken back was still the event's pick in week 1");
-  assert.deepEqual(ids(first.E4), ["article-edge"], "picked only at the end: not yet a pick in week 1");
-  assert.deepEqual(ids(second.E3), ["article-edge"], "and a pick of week 2; the taken-back event is not picked twice");
+  assert.deepEqual(ids(second.E2), ["ag2", "gn2", "lo2"], "a pick taken back under the floor leaves 全部, as it does for readers");
+  assert.deepEqual(ids(second.E3), ["article-edge"], "events picked in week 1 are not picked twice, nor do they become misses");
   assert.deepEqual(ids(second.E4), [`story-${low}`], "first browsable in week 2, so it counts there");
-  assert.deepEqual(ids(first.E2), ["bk1", "edge"]);
+  assert.deepEqual(
+    second.E4[0]!.articles.map((a) => a.article_id),
+    ["lo2"],
+    "the judges see what readers can browse",
+  );
 });
 
 test("the draw is fixed per week, independent of row order, proportional by stratum and never empties a stratum", () => {

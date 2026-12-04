@@ -19,8 +19,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { closeDb, initializeDb, type Sql, sql, type Tx } from "@amp/backend/db";
-import { SELECTION } from "@amp/industry/selection";
-import { originalPostAdmissionCondition } from "../packages/backend/src/publication/items.ts";
+import { browseFloorCondition, listedCondition } from "../packages/backend/src/publication/items.ts";
 
 export type Metric = "E1" | "E2" | "E3" | "E4";
 export const METRICS: Metric[] = ["E1", "E2", "E3", "E4"];
@@ -228,13 +227,13 @@ export async function readUnits(db: Sql, since: Date, until: Date): Promise<Unit
       JOIN articles ar ON ar.id = j.article_id AND ar.revision = j.input_revision
       JOIN sources s ON s.id = ar.source_id
       WHERE j.label = 'BLOCK'`;
-    // A runtime snapshot: drawn once, right after its week ends, from the database as it is then. Two clocks a row
-    // keeps for good say when things first happened: `first_public_at` (first shown in 全部) and `first_selected_at`
-    // (first pick released, kept even if the pick is later taken back). Everything else (visibility, scores) is read
-    // as it stands at the run, which is why a week is never drawn again later (see main).
-    const pickedBefore = sql`p.first_selected_at < ${until}`;
-    const browsable = sql`(p.score IS NULL OR p.score >= ${SELECTION.browseFloor} OR ${pickedBefore})`;
-    const shown = sql`p.visibility = 'public' AND ${originalPostAdmissionCondition()} AND p.eligible AND p.first_public_at < ${until} AND ${browsable}`;
+    // A runtime snapshot: drawn once, right after its week ends, from the database as it is then. What readers see
+    // (visibility, eligibility, picks, the browse floor, scores) is the state at the run, through the readers' own
+    // conditions (publication/timeline.ts scope "all"), with the release gate taken at the week's end. History is used
+    // only to say which week a thing belongs to, from two clocks a row keeps for good: `first_public_at` (first shown in
+    // 全部) and `first_selected_at` (first pick released, kept even if the pick is taken back). This is why a week is
+    // never drawn again later (see main).
+    const shown = sql`${listedCondition(until)} AND p.eligible ${browseFloorCondition(true)} AND p.first_public_at < ${until}`;
     // E2: what an unsearched 全部 shows (publication/groups.ts scope "all", the browse floor included), first shown in
     // the window.
     const pool = await tx<ArticleRow[]>`
@@ -245,14 +244,15 @@ export async function readUnits(db: Sql, since: Date, until: Date): Promise<Unit
     const [{ unobserved } = { unobserved: 0 }] = await tx<{ unobserved: number }[]>`
       SELECT count(*)::int AS unobserved FROM publications p
       WHERE p.visibility = 'public' AND p.eligible AND NOT p.first_publication_observed AND p.timeline_at >= ${since} AND p.timeline_at < ${until}`;
-    // E3 and E4 count each event in one week only. E3: the week its first pick ever was released (a pick taken back
-    // later still was one that week). E4: never picked before `until`, and the week its first report readers could
-    // browse was shown, with a report scored 45 or more by then. An event with a report from before first public times
-    // were recorded began before any week the sample knows, and is left out.
+    // E3 and E4 count each event in one week only. E3: the week its first pick ever was released, by any report of the
+    // event, including one taken back or no longer eligible since. E4: never picked before `until`, and the week its
+    // first report readers can browse was shown, with such a report scored 45 or more. The judges see only the reports
+    // readers can browse now, so a withdrawal or a lost eligibility still hides an article from them; the history that
+    // places the event in a week is read from every report. An event with a report from before first public times were
+    // recorded began before any week the sample knows, and is left out.
     const touched = await tx<{ story_id: string | null; article_id: string }[]>`
       SELECT DISTINCT p.story_id::text, p.article_id FROM publications p
-      WHERE p.visibility = 'public' AND p.eligible
-        AND ((p.first_public_at >= ${since} AND p.first_public_at < ${until}) OR (p.first_selected_at >= ${since} AND p.first_selected_at < ${until}))`;
+      WHERE (p.first_public_at >= ${since} AND p.first_public_at < ${until}) OR (p.first_selected_at >= ${since} AND p.first_selected_at < ${until})`;
     const stories = [...new Set(touched.filter((t) => t.story_id !== null).map((t) => t.story_id!))];
     const lone = touched.filter((t) => t.story_id === null).map((t) => t.article_id);
     type Member = ArticleRow & { event: string; visible: boolean; observed: boolean; first_public_at: Date | null; first_selected_at: Date | null };
@@ -260,9 +260,9 @@ export async function readUnits(db: Sql, since: Date, until: Date): Promise<Unit
       SELECT p.article_id AS id, '' AS stratum, p.reason, s.name AS source, coalesce(p.original_title, p.title) AS title,
         coalesce(p.summary, p.source_excerpt) AS excerpt, p.url, p.score::text AS score,
         coalesce('story-' || p.story_id::text, 'article-' || p.article_id) AS event,
-        (${shown}) AS visible, p.first_publication_observed AS observed, p.first_public_at, p.first_selected_at
+        coalesce(${shown}, false) AS visible, p.first_publication_observed AS observed, p.first_public_at, p.first_selected_at
       FROM publications p JOIN sources s ON s.id = p.source_id
-      WHERE p.eligible AND (p.story_id = ANY(${stories}::bigint[]) OR (p.story_id IS NULL AND p.article_id = ANY(${lone}::text[])))`;
+      WHERE p.story_id = ANY(${stories}::bigint[]) OR (p.story_id IS NULL AND p.article_id = ANY(${lone}::text[]))`;
     const events = new Map<string, Member[]>();
     for (const m of members) events.set(m.event, [...(events.get(m.event) ?? []), m]);
     const inWeek = (at: Date | undefined) => !!at && at >= since && at < until;
