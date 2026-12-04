@@ -22,7 +22,7 @@ import release_capacity
 
 TREE = "b" * 40
 SMALL = [*oci_cache.SMALL_FILES, oci_cache.RECORD]
-ADMIT = lambda stage, need, manifest, fallback, room: {"need_bytes": need}  # admission() has its own tests
+ADMIT = lambda stage, need, manifest, bundle, room: {"need_bytes": need}  # admission() has its own tests
 # prepare() on the server, without the live release's tools: admission and release-transfer's room have their own tests.
 SERVER = {"admit": ADMIT, "room": lambda slot, active, basis, size: 0}
 
@@ -254,7 +254,7 @@ class Server(Fixture):
                 oci_cache.prepare(self.stage, self.first, self.proof, self.first[:12], **SERVER)
         self.receive()
         seen = []
-        oci_cache.prepare(self.stage, self.first, self.proof, "a" * 12, **{**SERVER, "admit": lambda stage, need, manifest, fallback, room: seen.append((need, manifest))})
+        oci_cache.prepare(self.stage, self.first, self.proof, "a" * 12, **{**SERVER, "admit": lambda stage, need, manifest, bundle, room: seen.append((need, manifest))})
         self.assertEqual(seen, [(self.proof["small_bytes"], self.proof["release_manifest"])])  # every blob already there
 
     def test_layers_are_not_sent_when_the_bundle_after_them_would_fail_the_formal_preflight(self):
@@ -263,42 +263,58 @@ class Server(Fixture):
                     "image": {**self.proof["release_manifest"]["image"], "bytes": 208_000_000, "tar_bytes": 600_000_000,
                               "layer_blob_bytes": 195_000_000, "layer_tar_bytes": 600_000_000}}
         sample = {"dump_bytes": 1_500_000_000, "program_named_bytes": 400_000_000, "persistent_bytes": 10_000_000}
-        need, fallback = 195_000_000, 208_000_000
+        need, bundle = 195_000_000, 208_000_000
+        # A failed import leaves its unpacked source and the image as release_capacity.evaluate counts an import.
+        left = 80_000_000 + max(600_000_000, 195_000_000 + 600_000_000)
+        self.assertEqual(oci_cache.leftovers(manifest), left)
 
-        def fs(available):
-            return lambda path: {"path": str(path), "device": "1", "total_bytes": 40 * gib, "free_bytes": available,
-                                 "available_bytes": available, "inodes_total": 100_000, "inodes_available": 90_000}
+        def sample_fs(device, available):
+            return {"path": "/", "device": device, "total_bytes": 40 * gib, "free_bytes": available, "available_bytes": available,
+                    "inodes_total": 100_000, "inodes_available": 90_000}
 
-        def formal(available):  # what production-release.sh's preflight would say with this much left
-            observed = {"root": fs(available)("/"), "backup": fs(available)("/"), "memory_available_bytes": 2 * gib}
+        def formal(available):  # what production-release.sh's preflight would say with this much left on its root device
+            observed = {"root": sample_fs("1", available), "backup": sample_fs("1", available), "memory_available_bytes": 2 * gib}
             return all(release_capacity.evaluate(manifest, {**sample, "persistent_bytes": 50_000_000}, observed, phase)["passed"]
                        for phase in ("before_import", "before_backup"))
 
-        def admit(available, persistent=50_000_000, room=0):
-            return oci_cache.admission(self.stage, need, manifest, fallback, room, persistent=lambda: persistent, observe=fs(available),
-                                       memory=lambda: 2 * gib, backup=lambda root: sample)
-        required = next(n for n in range(8 * gib, 20 * gib, 1_000_000) if formal(n))
-        # Room for the bundle alone, but not for the layers and then the bundle: the bundle route is taken directly.
-        start = required + fallback + need // 2
-        self.assertTrue(formal(start - fallback))
-        self.assertFalse(formal(start - need - fallback))
+        def admit(root, stage=None, persistent=50_000_000, room=0):
+            # The backup directory shares the root device; the staging directory has its own when `stage` is given.
+            observe = lambda path: sample_fs("2", stage) if stage is not None and path == self.stage else sample_fs("1", root)
+            return oci_cache.admission(self.stage, need, manifest, bundle, room, persistent=lambda: persistent, observe=observe,
+                                       memory=lambda: 2 * gib, backup=lambda path: sample)
+        low, required = 0, 40 * gib  # the least available that passes, exactly
+        while required - low > 1:
+            middle = (low + required) // 2
+            low, required = (low, middle) if formal(middle) else (middle, required)
+        # One device: the layers, the leftovers and the bundle all come out of it. The bundle alone would pass.
+        worst = need + left + bundle
+        self.assertTrue(formal(required + worst - 1 - bundle))
         with self.assertRaisesRegex(oci_cache.Skip, "formal preflight"):
-            admit(start)
-        passed = admit(required + fallback + need + 1_000_000)
+            admit(required + worst - 1)
+        passed = admit(required + worst)
         self.assertEqual(passed["formal_preflight_after_fallback"], {"before_import": True, "before_backup": True})
-        self.assertTrue(passed["bundle_fallback_fits"])
-        # release-transfer.py prepare's own requirement (with the basis it chooses), checked after the layers landed.
-        big = required + fallback + need + 1_000_000
-        self.assertTrue(admit(big, room=big - need)["bundle_fallback_fits"])
+        self.assertTrue(passed["same_device"])
+        # Two devices: the leftovers are the root device's, the layers and the bundle the staging device's.
+        with self.assertRaisesRegex(oci_cache.Skip, "formal preflight"):
+            admit(required + left - 1, stage=20 * gib)
+        split = admit(required + left, stage=20 * gib)
+        self.assertFalse(split["same_device"])
         with self.assertRaisesRegex(oci_cache.Skip, '"bundle_fallback_fits": false'):
-            admit(big, room=big - need + 1)
+            admit(20 * gib, stage=need + 1000, room=1001)  # the staging device is the one release-transfer.py checks
+        # release-transfer.py prepare's own requirement (with the basis it chooses), before the bundle arrives: on one
+        # device the layers and the leftovers are already there.
+        big = required + worst + 1_000_000
+        self.assertTrue(admit(big, room=big - need - left)["bundle_fallback_fits"])
+        with self.assertRaisesRegex(oci_cache.Skip, '"bundle_fallback_fits": false'):
+            admit(big, room=big - need - left + 1)
         # The persistent files are measured the way production-release.sh measures them, and the larger value counts.
         with self.assertRaisesRegex(oci_cache.Skip, '"persistent_bytes": 9000000000'):
             admit(14 * gib, persistent=9_000_000_000)
         def no_sample(root):
             raise ValueError("No completed release backup size sample")
         with self.assertRaisesRegex(ValueError, "No completed"):
-            oci_cache.admission(self.stage, 1, manifest, 1, 0, persistent=lambda: 0, observe=fs(1), memory=lambda: 2 * gib, backup=no_sample)
+            oci_cache.admission(self.stage, 1, manifest, 1, 0, persistent=lambda: 0, observe=lambda path: sample_fs("1", 1),
+                                memory=lambda: 2 * gib, backup=no_sample)
 
     def test_the_bundle_room_is_release_transfers_own_with_the_basis_it_chooses(self):
         transfer = module("release-transfer")
@@ -313,16 +329,14 @@ class Server(Fixture):
         with patch.object(oci_cache, "tool", return_value=transfer), patch.object(transfer, "STAGE", stage):
             self.assertEqual(oci_cache.bundle_room(slot, self.first[:12], active, 1000), transfer.DISK_FLOOR + 2000 + 9000)
 
-    def test_the_bundle_after_the_layers_counts_what_the_failed_attempt_left(self):
+    def test_the_bundle_size_is_the_one_release_one_sends_and_release_transfer_checks(self):
         seen = []
         with patch.object(oci_cache, "DISK_FLOOR", 0):
             oci_cache.prepare(self.stage, self.first, self.proof, "a" * 12,
-                              **{**SERVER, "admit": lambda stage, need, manifest, fallback, room: seen.append(fallback)})
-        manifest = self.proof["release_manifest"]
-        image = manifest["image"]
-        # The image itself, the small files, and what the failed attempt left: its unpacked source and a loaded image.
-        self.assertEqual(seen, [image["bytes"] + self.proof["small_bytes"] + manifest["source"]["tar_bytes"]
-                                + max(image["tar_bytes"], image["layer_tar_bytes"])])
+                              admit=lambda stage, need, manifest, bundle, room: seen.append((bundle, room)),
+                              room=lambda slot, active, basis, size: ("room for", size))
+        bundle = self.proof["release_manifest"]["image"]["bytes"] + self.proof["small_bytes"]
+        self.assertEqual(seen, [(bundle, ("room for", bundle))])
 
     def test_the_persistent_measurement_is_the_one_production_release_makes(self):
         script = Path(__file__).with_name("production-release.sh").read_text()
