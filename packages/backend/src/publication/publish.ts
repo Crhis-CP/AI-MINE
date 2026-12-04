@@ -395,9 +395,11 @@ export interface EnglishCopyCandidate {
 
 /** A public news item that gets an English copy, with its current input; null when it gets none. Worker only. */
 export async function englishCopyCandidate(articleId: string, db: Db = sql): Promise<EnglishCopyCandidate | null> {
-  const [row] = await db<(EnglishCopyRow & { revision: number; source_id: string; selected: boolean })[]>`
-    SELECT p.title, p.summary, p.original_title, p.is_original_post, p.visibility, p.eligible, p.selected, p.source_id, a.language, a.revision
+  const [row] = await db<(EnglishCopyRow & { revision: number; source_id: string; selected: boolean; score: string | number | null })[]>`
+    SELECT p.title, p.summary, p.original_title, p.is_original_post, p.visibility, p.eligible, p.selected, p.score, p.source_id, a.language, a.revision
     FROM publications p JOIN articles a ON a.id=p.article_id WHERE p.article_id=${articleId} AND p.channel='news'`;
+  // Queued, retried and backfilled jobs all pass here before the paid call: capped noise is not translated (TASK-0765).
+  if (row && !worthTranslating(row.selected, row.score === null ? null : Number(row.score))) return null;
   const input = row ? englishSource(row) : null;
   return row && input ? { articleId, revision: row.revision, sourceId: row.source_id, selected: row.selected, input } : null;
 }
@@ -413,6 +415,7 @@ export async function englishCopyBackfillPage(before: { at: Date; id: string } |
     SELECT p.article_id, p.discovered_at, p.selected, p.title, p.summary, p.original_title, p.is_original_post, p.visibility, p.eligible, a.language
     FROM publications p JOIN articles a ON a.id=p.article_id
     WHERE p.channel='news' AND p.visibility='public' AND p.eligible AND p.title_en IS NULL AND p.summary IS NOT NULL AND NOT p.is_original_post
+      AND (p.selected OR p.score IS NULL OR p.score >= ${SELECTION.browseFloor})
       AND (p.discovered_at < ${at} OR (p.discovered_at = ${at} AND p.article_id < ${id}))
     ORDER BY p.discovered_at DESC, p.article_id DESC LIMIT ${limit}`;
   const last = rows.at(-1);
