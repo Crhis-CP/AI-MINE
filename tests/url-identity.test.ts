@@ -91,26 +91,56 @@ test("identityQueryParams still applies when the source also rewrites the item a
   assert.notEqual(a.identityKey, b.identityKey);
 });
 
-test("identityQueryParams can only be set on a source that has no material yet (existing articles would come back as duplicates)", async () => {
+test("identityQueryParams is set when a source is created and cannot be changed afterwards", async () => {
   const { tag } = await import("./setup.ts");
   const { sql, closeDb } = await import("@amp/backend/db");
-  const { updateSource } = await import("@amp/backend/admin/sources");
+  const { createSource, updateSource } = await import("@amp/backend/admin/sources");
   try {
     const version = async (id: string) => (await sql`SELECT updated_at FROM sources WHERE id=${id}`)[0]!.updated_at.toISOString();
-    const config = { feedUrl: "https://gov.example/feed.xml" },
-      withParams = { ...config, identityQueryParams: ["source"] };
-    // Collected first: one article stored under the identity without the parameter.
-    const used = `identity-params-${tag()}`;
-    await sql`INSERT INTO sources(id,name,kind,config) VALUES(${used},'Synthetic','rss',${sql.json(config)})`;
-    await sql`INSERT INTO articles(id,source_id,identity_key,url,title,discovered_at,timeline_at,raw)
-      VALUES(${used},${used},${`source:${used}:url:https://gov.example/detail`},'https://gov.example/detail?source=101','合成稿件',now(),now(),'{}')`;
-    await assert.rejects(async () => updateSource(used, { patch: { config: withParams }, version: await version(used) }, "test"), /已有稿件/);
-    assert.deepEqual((await sql`SELECT config FROM sources WHERE id=${used}`)[0]!.config, config, "nothing saved");
-    // A source with nothing stored yet may set it (the change still goes through a draft and its preview).
-    const fresh = `identity-params-${tag()}`;
-    await sql`INSERT INTO sources(id,name,kind,config) VALUES(${fresh},'Synthetic','rss',${sql.json(config)})`;
-    const saved = await updateSource(fresh, { patch: { config: withParams }, version: await version(fresh) }, "test");
-    assert.ok(saved && "draft" in saved);
+    const create = (id: string, config: Record<string, unknown>) =>
+      createSource(
+        {
+          id,
+          name: `合成信源 ${id}`,
+          kind: "rss",
+          config,
+          tier: "T1",
+          participation_mode: "editorial",
+          interval_minutes: 45,
+          first_party: true,
+          tags: [],
+          site_fulltext: false,
+          syndicate_fulltext: false,
+          permission_scope: { hosts: ["fixture.invalid"], path_prefixes: ["/"], document_types: [], excluded_content: [] },
+          attachments_in_scope: true,
+        },
+        "test",
+      );
+    // The normal entry: set at creation.
+    const withParams = `identity-params-${tag()}`;
+    await create(withParams, { feedUrl: `https://fixture.invalid/${withParams}.xml`, identityQueryParams: ["source"] });
+    assert.deepEqual((await sql`SELECT config FROM sources WHERE id=${withParams}`)[0]!.config.identityQueryParams, ["source"]);
+    // Other settings of that source can still change (through a draft), the parameters along with them only unchanged.
+    const moved = { feedUrl: `https://fixture.invalid/${withParams}-moved.xml`, identityQueryParams: ["source"] };
+    assert.ok("draft" in ((await updateSource(withParams, { patch: { config: moved }, version: await version(withParams) }, "test")) ?? {}));
+    for (const changed of [{ ...moved, identityQueryParams: ["source", "from"] }, { feedUrl: moved.feedUrl }])
+      await assert.rejects(
+        async () => updateSource(withParams, { patch: { config: changed }, version: await version(withParams) }, "test"),
+        /只能在新建信源时设置/,
+      );
+    // Added later to a source created without it: refused even before anything was stored (a run may be in flight).
+    const without = `identity-params-${tag()}`;
+    await create(without, { feedUrl: `https://fixture.invalid/${without}.xml` });
+    await assert.rejects(
+      async () =>
+        updateSource(
+          without,
+          { patch: { config: { feedUrl: `https://fixture.invalid/${without}.xml`, identityQueryParams: ["source"] } }, version: await version(without) },
+          "test",
+        ),
+      /只能在新建信源时设置/,
+    );
+    assert.equal((await sql`SELECT config FROM sources WHERE id=${without}`)[0]!.config.identityQueryParams, undefined, "nothing saved");
   } finally {
     await closeDb();
   }

@@ -25,7 +25,7 @@ import { directoryContract } from "../sources/directory-profile.ts";
 import { fetchWebList } from "../sources/web-list.ts";
 import { audit, requireOwner, type AdminPrincipal } from "./auth.ts";
 import { serverModules } from "../modules.ts";
-import { markSourceEditorialResume, sourceHasMaterial } from "@amp/backend/content/materials";
+import { markSourceEditorialResume } from "@amp/backend/content/materials";
 
 const kindHooks = (kind: string) => serverModules().flatMap((module) => module.sourceKinds?.[kind] ?? []);
 
@@ -123,14 +123,13 @@ const EDITABLE = z
   .strict();
 
 /**
- * identityQueryParams changes how this source's articles are identified: set on a source that already has material,
- * the same articles would come back under new identities, as duplicates without their manual decisions. Only a source
- * with no material yet may set or change it; an existing one is added again as a new source (TASK-0749).
+ * identityQueryParams decides how this source's articles are identified, so it is fixed when the source is created
+ * (TASK-0749): changed later, articles already stored, or a collection run still using the old config, would come back
+ * under other identities, as duplicates without their manual decisions. A frozen field leaves no such window.
  */
-async function refuseIdentityChange(id: string, before: Record<string, unknown>, after: Record<string, unknown>, db: Db) {
-  if (stableJson(before.identityQueryParams ?? null) === stableJson(after.identityQueryParams ?? null)) return;
-  if (await sourceHasMaterial(id, db))
-    throw new Conflict("这个信源已有稿件，不能再设置或修改“区分文章的参数”：已有稿件的身份会变，旧稿认不回来会重复。请新建信源来用这个设置。");
+function refuseIdentityChange(before: Record<string, unknown>, after: Record<string, unknown>): void {
+  if (stableJson(before.identityQueryParams ?? null) !== stableJson(after.identityQueryParams ?? null))
+    throw new Conflict("“区分文章的参数”只能在新建信源时设置，之后不能修改：修改会让同一篇稿件的身份改变，产生重复稿件，并与已有的人工决定脱钩。");
 }
 
 export async function updateSource(
@@ -151,13 +150,13 @@ export async function updateSource(
       const [draft] = await tx`SELECT config FROM sources.source_config_drafts WHERE id=${input.draft_id ?? null} AND source_id=${id}`;
       if (!draft) throw new Conflict("信源配置草稿不存在");
       patch.config = draft.config as Record<string, unknown>;
-      await refuseIdentityChange(id, before.config as Record<string, unknown>, patch.config, tx);
+      refuseIdentityChange(before.config as Record<string, unknown>, patch.config);
       const preview = await requireSuccessfulSourcePreview({ id, kind: before.kind as SourceRow["kind"], config: patch.config }, tx, input.preview_id);
       await tx`INSERT INTO sources.source_config_activations(source_id,draft_id,preview_id,config,actor)
         VALUES(${id},${input.draft_id!},${preview.id},${tx.json(patch.config as never)},${actor})`;
     } else if (patch.config && stableJson(patch.config) !== stableJson(before.config)) {
       assertSupportedConfig(before.kind as SourceRow["kind"], patch.config);
-      await refuseIdentityChange(id, before.config as Record<string, unknown>, patch.config, tx);
+      refuseIdentityChange(before.config as Record<string, unknown>, patch.config);
       const draft = await saveSourceDraft(id, String(before.kind), patch.config, actor, tx);
       return { ...before, draft, pending_config: true };
     }
