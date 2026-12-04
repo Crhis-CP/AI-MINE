@@ -40,8 +40,16 @@ def basis_for(active, explicit):
     return None, None
 
 
+def room(directory, active, explicit, size):
+    """The space prepare requires before an rsync of `size` bytes: the reserve, twice the files (rsync's temporary
+    copy), and the working basis this transfer would create from the running release's bundle."""
+    prior, image = basis_for(active, explicit)
+    temp_bytes = 0 if prior is None or (directory / "basis" / FILES["image"]).exists() else image["tar_bytes"]
+    return DISK_FLOOR + 2 * size + temp_bytes, prior, image
+
+
 def prepare(directory, active, args):
-    prior, image = basis_for(active, args.basis)
+    required, prior, image = room(directory, active, args.basis, args.bytes)
     payload = directory / "files"
     basis = directory / "basis"
     previous = directory / "previous"
@@ -55,8 +63,7 @@ def prepare(directory, active, args):
     for part in (basis, payload):
         part.mkdir(mode=0o700, exist_ok=True)
     archived = basis / FILES["image"]
-    temp_bytes = 0 if prior is None or archived.exists() else image["tar_bytes"]
-    require(shutil.disk_usage(directory).free >= DISK_FLOOR + 2 * args.bytes + temp_bytes, "Insufficient space for delta and reserve")
+    require(shutil.disk_usage(directory).free >= required, "Insufficient space for delta and reserve")
     if prior is None:
         print("No bundle of the running release " + active + " on the server: sending the whole bundle")
         return

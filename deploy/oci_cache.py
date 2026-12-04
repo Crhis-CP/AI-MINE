@@ -295,6 +295,7 @@ def fetch(sha, out, cache, api=gh, registry=None, clock=time.monotonic):
         files.mkdir()
         archive = Path(temporary) / "registry.zip"
         api(f"actions/artifacts/{matches[0]['id']}/zip", archive)
+        artifact_bytes = archive.stat().st_size
         unpack(archive, matches[0]["digest"], files)
         manifest_sha256 = file_info(files / "release-manifest.json")["sha256"]
         manifest = verify_bundle(files, sha, tree, manifest_sha256, with_image=False)
@@ -321,17 +322,35 @@ def fetch(sha, out, cache, api=gh, registry=None, clock=time.monotonic):
     return {"route": "layers", "sha": sha, "tree": tree, "manifest_sha256": manifest_sha256, "source_sha256": manifest["source"]["sha256"],
             "run": run["html_url"], "reference": record["reference"], "blobs": items,
             "blob_bytes": sum(item["size"] for item in items), "small_bytes": sum((out / n).stat().st_size for n in [*SMALL_FILES, RECORD]),
-            "downloaded_bytes": sum(counts), "downloaded_blobs": sum(1 for count in counts if count), "cached_blobs": sum(1 for count in counts if not count),
+            "artifact_bytes": artifact_bytes, "downloaded_bytes": artifact_bytes + sum(counts), "downloaded_blobs": sum(1 for count in counts if count), "cached_blobs": sum(1 for count in counts if not count),
             "bundle_bytes": image["bytes"], "seconds": round(clock() - started, 1), "release_manifest": manifest}
 
 
 # ---- server ------------------------------------------------------------------------------------------------------
 
-def active_release():
-    spec = importlib.util.spec_from_file_location("release_transfer", Path(__file__).with_name("release-transfer.py"))
+def tool(name):
+    """release-transfer.py or release-cache.py, which travel beside this file to the server's tools directory."""
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), Path(__file__).with_name(name + ".py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.active_release()
+    return module
+
+
+def active_release():
+    return tool("release-transfer").active_release()
+
+
+def bundle_room(slot, active, basis, size):
+    """What release-transfer.py prepare will require for the bundle fallback, with the basis it will actually choose."""
+    return tool("release-transfer").room(slot, active, basis, size)[0]
+
+
+def protect_and_prune(stage, sha, active):
+    """Under release.lock: the protected history from the live release back, and the cached layers no protected or
+    recent release names removed (release-cache.py's one entry). Returns the history for the operator's own cache."""
+    cache = tool("release-cache")
+    history = cache.protected_history(ROOT / ".ops", active)
+    return history, cache.prune(stage, False, history, sha)
 
 
 @contextlib.contextmanager
@@ -371,30 +390,34 @@ def measured_persistent():
     return int(value)
 
 
-def admission(stage, need, manifest, persistent=measured_persistent, observe=release_capacity.filesystem,
+def admission(stage, need, manifest, fallback, room, persistent=measured_persistent, observe=release_capacity.filesystem,
               memory=release_capacity.memory_available, backup=release_capacity.latest_backup):
-    """The layers stay on disk, so after `need` more bytes land on the staging device the formal preflight must still
-    pass, both phases, by the same release_capacity.evaluate with the same persistent-file measurement; and the bundle
-    route must still fit beside them, as the fallback: release-transfer.py prepare's floor plus twice the four files
-    plus one temporary basis. No shared-layer discount. Anything unknown raises, and the bundle route is taken."""
+    """The layers stay on disk, and if the server cannot import them the bundle comes after them. So with `need` more
+    bytes on the staging device: release-transfer.py prepare's own requirement for the bundle (`room`, with the basis
+    it will choose) must still hold; and with the bundle's `fallback` bytes on top, the formal preflight must still
+    pass, both phases, by the same release_capacity.evaluate and persistent-file measurement. The bundle route alone
+    needs neither the layers nor this; when it would pass and layers-then-bundle would not, the bundle route is taken.
+    No shared-layer discount. Anything unknown raises, and the bundle route is taken."""
     stage_fs = observe(stage)
-    less = lambda fs: {**fs, "available_bytes": fs["available_bytes"] - (need if fs["device"] == stage_fs["device"] else 0)}
-    observed = {"root": less(observe(ROOT)), "backup": less(observe(BACKUP_ROOT)), "memory_available_bytes": memory()}
+    less = lambda fs, extra: {**fs, "available_bytes": fs["available_bytes"] - (extra if fs["device"] == stage_fs["device"] else 0)}
+    worst = need + fallback
+    observed = {"root": less(observe(ROOT), worst), "backup": less(observe(BACKUP_ROOT), worst), "memory_available_bytes": memory()}
     previous = dict(backup(BACKUP_ROOT))
     previous["persistent_bytes"] = max(persistent(), previous.get("persistent_bytes", 0))
     phases = {phase: release_capacity.evaluate(manifest, previous, observed, phase)["passed"] for phase in ("before_import", "before_backup")}
-    files = sum(manifest[key]["bytes"] for key in ("image", "source", "receipt")) + 64 * 1024
-    bundle = less(stage_fs)["available_bytes"] >= DISK_FLOOR + 2 * files + manifest["image"]["tar_bytes"]
-    result = {"need_bytes": need, "formal_preflight": phases, "bundle_fallback_fits": bundle,
-              "persistent_bytes": previous["persistent_bytes"], "available_bytes": stage_fs["available_bytes"]}
+    bundle = less(stage_fs, need)["available_bytes"] >= room
+    result = {"need_bytes": need, "fallback_bytes": fallback, "formal_preflight_after_fallback": phases, "bundle_room": room,
+              "bundle_fallback_fits": bundle, "persistent_bytes": previous["persistent_bytes"], "available_bytes": stage_fs["available_bytes"]}
     if not (all(phases.values()) and bundle):
-        raise Skip("the layers would leave too little room for the formal preflight or the bundle fallback: " + json.dumps(result, sort_keys=True))
+        raise Skip("the layers, and the bundle after them, would leave too little room for the formal preflight: " + json.dumps(result, sort_keys=True))
     return result
 
 
-def prepare(stage, sha, plan, active, admit=admission):
-    """Before rsync: the running release, the slot, damaged blobs out, and room for what is still missing."""
+def prepare(stage, sha, plan, active, admit=admission, room=bundle_room, protect=protect_and_prune, basis=None):
+    """Before rsync: the running release, abandoned layers out, the slot, damaged blobs out, and room for what is
+    still missing and for the bundle after it."""
     require(active != sha[:12], "Requested release is already active")
+    history, pruned = protect(stage, sha, active)
     require(isinstance(plan.get("blobs"), list) and type(plan.get("small_bytes")) is int and plan["small_bytes"] > 0, "Invalid layer plan")
     slot = stage / ("channel-" + sha)
     private_directory(slot)
@@ -421,8 +444,11 @@ def prepare(stage, sha, plan, active, admit=admission):
     need = missing + plan["small_bytes"]
     manifest = plan.get("release_manifest")
     require(isinstance(manifest, dict) and manifest.get("source", {}).get("sha") == sha, "Layer plan has no release manifest")
-    capacity = admit(stage, need, manifest)
-    return {"missing_blobs": count, "missing_bytes": missing, "damaged_removed": damaged, "capacity": capacity}
+    # The bundle fallback sends the image beside the small files (counted once more, as release-one.sh counts them).
+    fallback = manifest["image"]["bytes"] + plan["small_bytes"]
+    capacity = admit(stage, need, manifest, fallback, room(slot, active, basis, fallback))
+    return {"missing_blobs": count, "missing_bytes": missing, "damaged_removed": damaged, "pruned_blobs": pruned,
+            "history": history, "capacity": capacity}
 
 
 def verify(stage, sha, tree, manifest_sha256, active):
@@ -490,6 +516,7 @@ def main():
     child.add_argument("--cache", type=Path, required=True)
     child = commands.add_parser("prepare")
     child.add_argument("sha")
+    child.add_argument("--basis", type=Path)  # AIMINE_BASIS_DIR, passed to release-transfer.py prepare as well
     for name in ("verify", "check", "archive"):
         child = commands.add_parser(name)
         child.add_argument("sha")
@@ -507,7 +534,7 @@ def main():
             print(json.dumps(fetch(args.sha, args.out.absolute(), args.cache.absolute())))
         elif args.command == "prepare":
             with release_lock():
-                print(json.dumps(prepare(STAGE, args.sha, json.load(sys.stdin), active_release())))
+                print(json.dumps(prepare(STAGE, args.sha, json.load(sys.stdin), active_release(), basis=args.basis)))
         elif args.command == "verify":
             with release_lock():
                 verify(STAGE, args.sha, args.tree, args.manifest_sha256, active_release())

@@ -28,8 +28,15 @@ mkdir -p "$local_dir"
 # failure falls back to the bundle. AIMINE_RELEASE_ROUTE=bundle goes straight to the bundle.
 route=${AIMINE_RELEASE_ROUTE:-layers}
 [[ $route == layers || $route == bundle ]] || { echo 'AIMINE_RELEASE_ROUTE is layers or bundle' >&2; exit 2; }
+basis_args=()
+if [[ -n ${AIMINE_BASIS_DIR:-} ]]; then
+  [[ $AIMINE_BASIS_DIR =~ ^/opt/[A-Za-z0-9_./-]+$ && $AIMINE_BASIS_DIR != *..* ]] || { echo 'Invalid active-bundle directory' >&2; exit 2; }
+  basis_args=(--basis "$AIMINE_BASIS_DIR")
+fi
+# Every transfer of this run is counted, from the first: the layers, then the bundle if it takes over.
 fallback=
-sent=0
+fetched=
+layers_sent=0 layers_seconds=0 bundle_sent=0 bundle_seconds=0 bundle_bytes=0 bundle_fetch_seconds=0
 start=$SECONDS
 phase=preview
 trap 'printf "Release stopped in %s (exit %s)\n" "$phase" "$?" >&2' ERR
@@ -37,6 +44,7 @@ remote 'set -eu; ids=$(docker ps -aq --filter label=com.docker.compose.project=a
 phase=fetch
 if [[ $route == layers ]]; then
   if python3 -B "$here/oci_cache.py" fetch "$sha" "$local_dir/registry" --cache "$cache_root" > "$local_dir/layers.json" 2> "$local_dir/layers.log"; then
+    fetched=1
     read -r tree manifest source bytes < <(python3 - "$local_dir/layers.json" <<'PY'
 import json,sys
 p=json.load(open(sys.argv[1])); print(p['tree'], p['manifest_sha256'], p['source_sha256'], p['blob_bytes']+p['small_bytes'])
@@ -67,22 +75,24 @@ sent_by() { awk '/^Total bytes sent:/ {gsub(",", "", $4); n += $4} END {print n 
 # Called as a condition, so errexit is off inside: every step returns on failure itself.
 layers_transfer() {
   why=准备
-  remote "python3 -B $tools/oci_cache.py prepare $sha" < "$local_dir/layers.json" || return 1
+  remote "python3 -B $tools/oci_cache.py prepare $sha ${basis_args[*]}" < "$local_dir/layers.json" > "$local_dir/prepare.json" || return 1
+  # The server pruned its cache from the history it proved; the operator's cache follows the same history.
+  python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))["history"]))' "$local_dir/prepare.json" |
+    python3 -B "$here/release-cache.py" "$cache_root" "$sha" || echo 'Operator layer cache not pruned this time' >&2
   why=传小文件
-  : > "$local_dir/layers.stats"
+  layers_start=$SECONDS
   rsync_to --checksum -- "$local_dir/registry/"{source.tar.gz,verify-receipt.json,release-manifest.json,registry.json} "$host:$slot/files/" >> "$local_dir/layers.stats" || return 1
   why=传层
-  layers_start=$SECONDS
   # A file is named by its digest, so a name the server has already holds these bytes; verify hashes them anyway.
   python3 -c 'import json,sys; print("\n".join(b["digest"][7:] for b in json.load(open(sys.argv[1]))["blobs"]))' "$local_dir/layers.json" |
     rsync_to --ignore-existing --files-from=- -- "$cache_root/blobs/sha256/" "$host:$root/blobs/sha256/" >> "$local_dir/layers.stats" || return 1
   layers_seconds=$((SECONDS - layers_start))
   why=服务器核对
   remote "python3 -B $tools/oci_cache.py verify $sha $tree $manifest" || return 1
-  sent=$(sent_by "$local_dir/layers.stats")
 }
 bundle_transfer() {
   phase=fetch
+  local fetch_start=$SECONDS transfer_start
   python3 -B "$here/fetch-release.py" "$sha" "$local_dir/files" > "$local_dir/proof.json"
   read -r tree manifest source bytes < <(python3 - "$local_dir" <<'PY'
 import json,sys
@@ -91,22 +101,28 @@ p=Path(sys.argv[1]); proof=json.loads((p/'proof.json').read_text())
 print(proof['tree'], proof['manifest_sha256'], proof['source_sha256'], sum(f.stat().st_size for f in (p/'files').iterdir()))
 PY
 )
+  bundle_fetch_seconds=$((SECONDS - fetch_start)) bundle_bytes=$bytes
   phase=transfer
-  args=("$sha" "$tree" "$manifest" "$bytes")
-  if [[ -n ${AIMINE_BASIS_DIR:-} ]]; then
-    [[ $AIMINE_BASIS_DIR =~ ^/opt/[A-Za-z0-9_./-]+$ && $AIMINE_BASIS_DIR != *..* ]] || { echo 'Invalid active-bundle directory' >&2; exit 2; }
-    args+=(--basis "$AIMINE_BASIS_DIR")
-  fi
+  args=("$sha" "$tree" "$manifest" "$bytes" "${basis_args[@]}")
   remote "python3 -B $tools/release-transfer.py prepare ${args[*]}"
+  transfer_start=$SECONDS
   rsync_to --checksum --no-whole-file --copy-dest="$slot/basis" \
     -- "$local_dir/files/"{image.tar.gz,source.tar.gz,verify-receipt.json,release-manifest.json} "$host:$slot/files/" | tee "$local_dir/transfer.stats"
-  sent=$(awk '/^Total bytes sent:/ {gsub(",", "", $4); print $4}' "$local_dir/transfer.stats")
-  [[ $sent =~ ^[0-9]+$ ]] || { echo 'Missing rsync transfer count' >&2; exit 1; }
+  bundle_seconds=$((SECONDS - transfer_start))
+  grep -q '^Total bytes sent:' "$local_dir/transfer.stats" || { echo 'Missing rsync transfer count' >&2; exit 1; }
+  bundle_sent=$(sent_by "$local_dir/transfer.stats")
   remote "python3 -B $tools/release-transfer.py verify ${args[*]}"
 }
-if [[ $route == layers ]] && ! layers_transfer; then
-  route=bundle
-  fallback="层传输（$why）"
+if [[ $route == layers ]]; then
+  : > "$local_dir/layers.stats"
+  layers_start=
+  layers_transfer && ok=1 || ok=
+  layers_sent=$(sent_by "$local_dir/layers.stats")  # what reached the server counts even when a later step failed
+  if [[ -z $ok ]]; then
+    [[ -z $layers_start ]] || (( layers_seconds )) || layers_seconds=$((SECONDS - layers_start))
+    route=bundle
+    fallback="层传输（$why）"
+  fi
 fi
 if [[ $route == bundle ]]; then
   bundle_transfer
@@ -178,16 +194,25 @@ import glob,json,sys
 print(json.load(open(sorted(glob.glob(sys.argv[1] + "*.json"))[-1]))["seconds"])
 PY
 )
-if [[ $route == layers ]]; then
-  how=$(python3 - "$local_dir/layers.json" "$sent" "$layers_seconds" "$imported" <<'PY'
+layers_plan=
+[[ -z $fetched ]] || layers_plan=$local_dir/layers.json
+how=$(python3 - "$route" "$fallback" "$layers_plan" "$imported" "$layers_sent" "$layers_seconds" \
+  "$bundle_bytes" "$bundle_fetch_seconds" "$bundle_sent" "$bundle_seconds" <<'PY'
 import json,sys
-p=json.load(open(sys.argv[1])); sent,seconds,imported=sys.argv[2:]
-print(f"层缓存：发布机下载 {p['downloaded_bytes']} 字节（{p['downloaded_blobs']} 个，已缓存 {p['cached_blobs']} 个）{p['seconds']} 秒，"
-      f"整包为 {p['bundle_bytes']} 字节；传给服务器 {sent} 字节，传层 {seconds} 秒；服务器导入 {imported} 秒")
+route, fallback, plan, imported = sys.argv[1:5]
+layers_sent, layers_seconds, bundle_bytes, bundle_fetch, bundle_sent, bundle_seconds = map(int, sys.argv[5:])
+parts = []
+if plan:
+    p = json.load(open(plan))
+    parts.append(f"发布机取层 {p['downloaded_bytes']} 字节（含小制品 {p['artifact_bytes']}；新下 {p['downloaded_blobs']} 层，"
+                 f"已缓存 {p['cached_blobs']} 层）{p['seconds']} 秒，整包为 {p['bundle_bytes']} 字节")
+if route == "bundle":
+    parts.append(f"发布机取整包 {bundle_bytes} 字节 {bundle_fetch} 秒")
+split = f"（层路线 {layers_sent}，整包 {bundle_sent}）" if layers_sent and bundle_sent else ""
+parts.append(f"传给服务器共 {layers_sent + bundle_sent} 字节{split}，{layers_seconds + bundle_seconds} 秒；服务器导入 {imported} 秒")
+head = "层缓存" if route == "layers" else "整包" + (f"（层缓存未用：{fallback}）" if fallback else "")
+print(head + "：" + "；".join(parts))
 PY
 )
-else
-  how="整包${fallback:+（层缓存未用：$fallback）}：传输 $sent 字节；服务器导入 ${imported} 秒"
-fi
 printf '已发布 %s，公网版本与冒烟核对通过。\n%s\n%s。历时 %s 秒，发布后可用 %s 字节；下一步由 Owner 核对读者效果。\n' \
   "$version" "${AIMINE_READER_CHANGE:-读者变化见本次发布说明。}" "$how" "$((SECONDS - start))" "$free"

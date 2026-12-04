@@ -18,10 +18,14 @@ import zipfile
 
 import oci_cache
 import release_artifact
+import release_capacity
 
 TREE = "b" * 40
 SMALL = [*oci_cache.SMALL_FILES, oci_cache.RECORD]
-ADMIT = lambda stage, need, manifest: {"need_bytes": need}  # admission() has its own tests
+ADMIT = lambda stage, need, manifest, fallback, room: {"need_bytes": need}  # admission() has its own tests
+# prepare() on the server, without the live release's tools: admission, release-transfer's room and release-cache's
+# history each have their own tests.
+SERVER = {"admit": ADMIT, "room": lambda slot, active, basis, size: 0, "protect": lambda stage, sha, active: ({}, 0)}
 
 
 def sha256(data):
@@ -144,14 +148,14 @@ class Operator(Fixture):
     def test_first_fetch_downloads_everything_and_the_next_only_what_is_missing(self):
         proof, registry = self.fetch(self.first)
         self.assertEqual((proof["downloaded_blobs"], proof["cached_blobs"]), (5, 0))
-        self.assertEqual(proof["downloaded_bytes"], proof["blob_bytes"])
+        self.assertEqual(proof["downloaded_bytes"], proof["artifact_bytes"] + proof["blob_bytes"])  # the small artifact counts too
         self.assertTrue(all(kind == "blobs" or value == self.releases[self.first]["record"]["manifest_digest"] for kind, value in registry.requests))
         proof, registry = self.fetch(self.second)
         self.assertEqual((proof["downloaded_blobs"], proof["cached_blobs"]), (3, 2))  # manifest, config, the new layer
         self.assertEqual(len(registry.requests), 3)
         self.assertEqual(sorted(p.name for p in (self.cache / self.second / "registry").iterdir()), sorted(SMALL))
         again, registry = self.fetch(self.second)
-        self.assertEqual((again["downloaded_bytes"], registry.requests), (0, []))
+        self.assertEqual((again["downloaded_bytes"], registry.requests), (again["artifact_bytes"], []))
 
     def test_a_bad_layer_is_fetched_once_more_then_the_bundle_takes_over(self):
         bad = self.releases[self.first]["record"]["layers"][1]["digest"]
@@ -237,52 +241,78 @@ class Server(Fixture):
 
     def test_prepare_drops_damaged_blobs_and_counts_what_is_missing(self):
         with patch.object(oci_cache, "DISK_FLOOR", 0):
-            plan = oci_cache.prepare(self.stage, self.first, self.proof, "a" * 12, admit=ADMIT)
+            plan = oci_cache.prepare(self.stage, self.first, self.proof, "a" * 12, **SERVER)
             self.assertEqual(plan["missing_blobs"], 5)
             self.receive()
             damaged = oci_cache.blob(self.stage / "blobs", self.proof["blobs"][2]["digest"])
             damaged.write_bytes(b"short")
-            plan = oci_cache.prepare(self.stage, self.first, self.proof, "a" * 12, admit=ADMIT)
+            plan = oci_cache.prepare(self.stage, self.first, self.proof, "a" * 12, **SERVER)
             self.assertEqual((plan["missing_blobs"], plan["damaged_removed"], plan["missing_bytes"]), (1, 1, self.proof["blobs"][2]["size"]))
             self.assertFalse(damaged.exists())
             with self.assertRaisesRegex(ValueError, "changed since preparation"):
-                oci_cache.prepare(self.stage, self.first, self.proof, "f" * 12, admit=ADMIT)
+                oci_cache.prepare(self.stage, self.first, self.proof, "f" * 12, **SERVER)
             with self.assertRaisesRegex(ValueError, "already active"):
-                oci_cache.prepare(self.stage, self.first, self.proof, self.first[:12], admit=ADMIT)
+                oci_cache.prepare(self.stage, self.first, self.proof, self.first[:12], **SERVER)
         self.receive()
         seen = []
-        oci_cache.prepare(self.stage, self.first, self.proof, "a" * 12, admit=lambda stage, need, manifest: seen.append((need, manifest)))
+        oci_cache.prepare(self.stage, self.first, self.proof, "a" * 12, **{**SERVER, "admit": lambda stage, need, manifest, fallback, room: seen.append((need, manifest))})
         self.assertEqual(seen, [(self.proof["small_bytes"], self.proof["release_manifest"])])  # every blob already there
 
-    def test_layers_are_not_sent_when_the_formal_preflight_or_the_bundle_fallback_would_lose_its_room(self):
+    def test_layers_are_not_sent_when_the_bundle_after_them_would_fail_the_formal_preflight(self):
         gib = 1024 ** 3
         manifest = {**self.proof["release_manifest"], "source": {**self.proof["release_manifest"]["source"], "tar_bytes": 80_000_000},
                     "image": {**self.proof["release_manifest"]["image"], "bytes": 208_000_000, "tar_bytes": 600_000_000,
                               "layer_blob_bytes": 195_000_000, "layer_tar_bytes": 600_000_000}}
         sample = {"dump_bytes": 1_500_000_000, "program_named_bytes": 400_000_000, "persistent_bytes": 10_000_000}
+        need, fallback = 195_000_000, 208_000_000
 
-        def admit(available, persistent=50_000_000, need=195_000_000):
-            fs = lambda path: {"path": str(path), "device": "1", "total_bytes": 40 * gib, "free_bytes": available,
-                               "available_bytes": available, "inodes_total": 100_000, "inodes_available": 90_000}
-            return oci_cache.admission(self.stage, need, manifest, persistent=lambda: persistent, observe=fs,
+        def fs(available):
+            return lambda path: {"path": str(path), "device": "1", "total_bytes": 40 * gib, "free_bytes": available,
+                                 "available_bytes": available, "inodes_total": 100_000, "inodes_available": 90_000}
+
+        def formal(available):  # what production-release.sh's preflight would say with this much left
+            observed = {"root": fs(available)("/"), "backup": fs(available)("/"), "memory_available_bytes": 2 * gib}
+            return all(release_capacity.evaluate(manifest, {**sample, "persistent_bytes": 50_000_000}, observed, phase)["passed"]
+                       for phase in ("before_import", "before_backup"))
+
+        def admit(available, persistent=50_000_000, room=0):
+            return oci_cache.admission(self.stage, need, manifest, fallback, room, persistent=lambda: persistent, observe=fs(available),
                                        memory=lambda: 2 * gib, backup=lambda root: sample)
-        floor_plus_transfer = oci_cache.DISK_FLOOR + 2 * 195_000_000
-        # The old gate (floor and twice the transfer) would pass at 8.38 GiB; the formal preflight would not.
-        self.assertGreater(int(8.38 * gib), floor_plus_transfer)
+        required = next(n for n in range(8 * gib, 20 * gib, 1_000_000) if formal(n))
+        # Room for the bundle alone, but not for the layers and then the bundle: the bundle route is taken directly.
+        start = required + fallback + need // 2
+        self.assertTrue(formal(start - fallback))
+        self.assertFalse(formal(start - need - fallback))
         with self.assertRaisesRegex(oci_cache.Skip, "formal preflight"):
-            admit(int(8.38 * gib))
-        passed = admit(14 * gib)
-        self.assertEqual(passed["formal_preflight"], {"before_import": True, "before_backup": True})
+            admit(start)
+        passed = admit(required + fallback + need + 1_000_000)
+        self.assertEqual(passed["formal_preflight_after_fallback"], {"before_import": True, "before_backup": True})
         self.assertTrue(passed["bundle_fallback_fits"])
+        # release-transfer.py prepare's own requirement (with the basis it chooses), checked after the layers landed.
+        big = required + fallback + need + 1_000_000
+        self.assertTrue(admit(big, room=big - need)["bundle_fallback_fits"])
+        with self.assertRaisesRegex(oci_cache.Skip, '"bundle_fallback_fits": false'):
+            admit(big, room=big - need + 1)
         # The persistent files are measured the way production-release.sh measures them, and the larger value counts.
         with self.assertRaisesRegex(oci_cache.Skip, '"persistent_bytes": 9000000000'):
             admit(14 * gib, persistent=9_000_000_000)
         def no_sample(root):
             raise ValueError("No completed release backup size sample")
-        fs = lambda path: {"path": str(path), "device": "1", "total_bytes": 1, "free_bytes": 1, "available_bytes": 1,
-                           "inodes_total": 1, "inodes_available": 1}
         with self.assertRaisesRegex(ValueError, "No completed"):
-            oci_cache.admission(self.stage, 1, manifest, persistent=lambda: 0, observe=fs, memory=lambda: 2 * gib, backup=no_sample)
+            oci_cache.admission(self.stage, 1, manifest, 1, 0, persistent=lambda: 0, observe=fs(1), memory=lambda: 2 * gib, backup=no_sample)
+
+    def test_the_bundle_room_is_release_transfers_own_with_the_basis_it_chooses(self):
+        transfer = module("release-transfer")
+        stage = self.root / "transfer-stage"
+        active = self.root / "ci" / self.first  # a verified bundle of the running release, given explicitly
+        manifest = json.loads((active / "release-manifest.json").read_text())
+        slot = stage / ("channel-" + self.second)
+        with patch.object(transfer, "STAGE", stage):
+            self.assertEqual(transfer.room(slot, "f" * 12, None, 1000)[0], transfer.DISK_FLOOR + 2000)  # no bundle: no basis
+            self.assertEqual(transfer.room(slot, self.first[:12], active, 1000)[0],
+                             transfer.DISK_FLOOR + 2000 + manifest["image"]["tar_bytes"])
+        with patch.object(oci_cache, "tool", return_value=transfer), patch.object(transfer, "STAGE", stage):
+            self.assertEqual(oci_cache.bundle_room(slot, self.first[:12], active, 1000), transfer.DISK_FLOOR + 2000 + 9000)
 
     def test_the_persistent_measurement_is_the_one_production_release_makes(self):
         script = Path(__file__).with_name("production-release.sh").read_text()
@@ -291,7 +321,7 @@ class Server(Fixture):
     def test_verify_requires_every_blob_intact_and_the_same_running_release(self):
         release = self.releases[self.first]
         with patch.object(oci_cache, "DISK_FLOOR", 0):
-            oci_cache.prepare(self.stage, self.first, self.proof, "a" * 12, admit=ADMIT)
+            oci_cache.prepare(self.stage, self.first, self.proof, "a" * 12, **SERVER)
             self.receive()
             with self.assertRaisesRegex(ValueError, "changed during transfer"):
                 oci_cache.verify(self.stage, self.first, TREE, release["manifest_sha256"], "f" * 12)
@@ -309,7 +339,7 @@ class Server(Fixture):
     def test_archive_is_dockers_save_format_and_notices_a_blob_changed_after_the_check(self):
         release = self.releases[self.first]
         with patch.object(oci_cache, "DISK_FLOOR", 0):
-            oci_cache.prepare(self.stage, self.first, self.proof, "a" * 12, admit=ADMIT)
+            oci_cache.prepare(self.stage, self.first, self.proof, "a" * 12, **SERVER)
         self.receive()
         files = self.stage / f"channel-{self.first}" / "files"
         out = io.BytesIO()
@@ -339,7 +369,7 @@ class Server(Fixture):
     def test_a_loaded_image_named_by_the_registry_manifest_is_accepted(self):
         release = self.releases[self.first]
         with patch.object(oci_cache, "DISK_FLOOR", 0):
-            oci_cache.prepare(self.stage, self.first, self.proof, "a" * 12, admit=ADMIT)
+            oci_cache.prepare(self.stage, self.first, self.proof, "a" * 12, **SERVER)
         self.receive()
         files = self.stage / f"channel-{self.first}" / "files"
         record = release["record"]
@@ -368,7 +398,7 @@ class Fallback(Fixture):
         (self.root / ".ops").mkdir()
         (self.root / ".ops" / "release.lock").touch()
         with patch.object(oci_cache, "DISK_FLOOR", 0):
-            oci_cache.prepare(stage, self.first, proof, "a" * 12, admit=ADMIT)
+            oci_cache.prepare(stage, self.first, proof, "a" * 12, **SERVER)
         slot = stage / f"channel-{self.first}"
         for name in SMALL:  # the layer route got this far, then the server answered 75
             (slot / "files" / name).write_bytes((self.cache / self.first / "registry" / name).read_bytes())
@@ -490,6 +520,69 @@ class Pruning(Fixture):
         proof, _ = self.fetch(self.second)
         self.assertEqual(proof["downloaded_blobs"], len(only_second))
 
+    def abandon_second(self, cache):
+        """The second release failed more than a day ago and was never retried; the first is protected."""
+        old = os.stat(self.cache / self.second).st_mtime - 2 * cache.IN_FLIGHT_SECONDS
+        for path in [self.cache / self.second, *(self.cache / self.second).rglob("*")]:
+            os.utime(path, (old, old), follow_symlinks=False)
+        first, second = (set(r["served"]) for r in self.releases.values())
+        return {d.removeprefix("sha256:") for d in second - first}
+
+    def test_an_unproved_rollback_window_keeps_every_layer(self):
+        cache = module("release-cache")
+        self.fetch(self.first)
+        self.fetch(self.second)
+        only_second = self.abandon_second(cache)
+        before = set(self.blobs(self.cache))
+        two = {self.first[:12]: "sha256:" + "1" * 64, "c" * 12: "sha256:" + "2" * 64}
+        self.assertEqual(cache.prune(self.cache, True, two, self.first), 0)
+        self.assertEqual(cache.prune(self.cache, True, {}, self.first), 0)
+        self.assertEqual(set(self.blobs(self.cache)), before)
+        # Both command-line forms: the operator's (history on stdin) and the server's (history proved from --ops).
+        (self.cache / "blobs" / ".lock").touch()
+        subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("release-cache.py")), str(self.cache), self.first],
+                       input=json.dumps(two), text=True, check=True, capture_output=True)
+        self.assertEqual(set(self.blobs(self.cache)), before)
+        server = self.root / "server"
+        (server / "blobs" / "sha256").mkdir(parents=True)
+        (server / ("channel-" + self.second) / "files").mkdir(parents=True)
+        (server / ("channel-" + self.second) / "files" / oci_cache.RECORD).write_bytes(
+            (self.cache / self.second / "registry" / oci_cache.RECORD).read_bytes())
+        for name in only_second:
+            (server / "blobs" / "sha256" / name).write_bytes(b"x")
+        old = os.stat(self.cache / self.second).st_mtime
+        for path in [server / ("channel-" + self.second), *(server / ("channel-" + self.second)).rglob("*")]:
+            os.utime(path, (old, old), follow_symlinks=False)
+        (self.root / "ops").mkdir()
+        subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("release-cache.py")), str(server), self.first, "--ops", str(self.root / "ops")],
+                       text=True, check=True, capture_output=True)
+        self.assertEqual(set(self.blobs(server)), only_second)
+        # Once the live release and both rollbacks are proved, the abandoned candidate's own layers go.
+        three = {**two, "d" * 12: "sha256:" + "3" * 64}
+        self.assertEqual(cache.prune(self.cache, True, three, self.first), len(only_second))
+
+    def test_each_layer_preparation_lets_abandoned_candidates_go_even_while_releases_fail(self):
+        cache = module("release-cache")
+        stage = self.root / "stage"
+        (stage / "blobs" / "sha256").mkdir(parents=True)
+        abandoned = stage / ("channel-" + self.second) / "files"
+        abandoned.mkdir(parents=True)
+        (abandoned / oci_cache.RECORD).write_bytes((self.root / "ci" / self.second / oci_cache.RECORD).read_bytes())
+        only_second = {d.removeprefix("sha256:") for d in set(self.releases[self.second]["served"]) - set(self.releases[self.first]["served"])}
+        for name in only_second:
+            (stage / "blobs" / "sha256" / name).write_bytes(b"x")
+        old = os.stat(abandoned).st_mtime - 2 * cache.IN_FLIGHT_SECONDS
+        for path in [abandoned.parent, *abandoned.parent.rglob("*")]:
+            os.utime(path, (old, old), follow_symlinks=False)
+        history = {"a" * 12: "sha256:" + "1" * 64, "b" * 12: "sha256:" + "2" * 64, "c" * 12: "sha256:" + "3" * 64}
+        asked = []
+        cache.protected_history = lambda ops, sha: asked.append((ops, sha)) or history
+        with patch.object(oci_cache, "tool", return_value=cache), patch.object(oci_cache, "DISK_FLOOR", 0):
+            plan = oci_cache.prepare(stage, self.first, self.fetch(self.first)[0], "a" * 12, **{**SERVER, "protect": oci_cache.protect_and_prune})
+        self.assertEqual(asked, [(oci_cache.ROOT / ".ops", "a" * 12)])  # from the live release back
+        self.assertEqual((plan["pruned_blobs"], plan["history"]), (len(only_second), history))
+        self.assertEqual(self.blobs(stage), [])
+
     def test_server_folders_of_either_route_are_removed_only_when_complete(self):
         cache = module("release-cache")
         sha = self.first
@@ -522,7 +615,8 @@ case $command in
   *mktemp*) echo /opt/aimine-release-stage/channel-tools.abc123 ;;
   "bash -s"*) cat > /dev/null
     if [[ -e $STATE/fail-import ]]; then rm "$STATE/fail-import"; exit 75; fi ;;
-  *"oci_cache.py prepare"*|"python3 - "*import-*) cat > /dev/null; [[ $command != *import-* ]] || echo 12 ;;
+  *"oci_cache.py prepare"*) cat > /dev/null; echo '{"history": {"aaaaaaaaaaaa": "sha256:1"}, "capacity": {}}' ;;
+  "python3 - "*import-*) cat > /dev/null; echo 12 ;;
   *statvfs*) echo 9000000000 ;;
   *release-cache.py*) echo '{}' ;;
 esac
@@ -531,6 +625,7 @@ esac
 [[ " $* " != *" --files-from=- "* ]] || cat > /dev/null
 echo "rsync $*" >> "$STATE/ssh.log"
 echo "Total bytes sent: 1,234"
+[[ " $* " != *" --files-from=- "* || ! -e $STATE/fail-layers ]] || exit 23  # cut off after sending some
 """
     CURL = """#!/usr/bin/env bash
 echo '{"ok": true, "db": "ok", "release": "%s"}'
@@ -539,7 +634,7 @@ echo '{"ok": true, "db": "ok", "release": "%s"}'
 from pathlib import Path
 out = Path(sys.argv[3]); out.mkdir(parents=True, exist_ok=True)
 print(json.dumps({"tree": "t", "manifest_sha256": "m", "source_sha256": "s", "blob_bytes": 900, "small_bytes": 100,
-                  "downloaded_bytes": 300, "downloaded_blobs": 1, "cached_blobs": 2, "seconds": 4, "bundle_bytes": 5000,
+                  "artifact_bytes": 40, "downloaded_bytes": 340, "downloaded_blobs": 1, "cached_blobs": 2, "seconds": 4, "bundle_bytes": 5000,
                   "blobs": [{"digest": "sha256:" + "d" * 64}]}))
 """
     BUNDLE = """import json, sys
@@ -548,19 +643,21 @@ out = Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True); (out / "image.t
 print(json.dumps({"tree": "t", "manifest_sha256": "m", "source_sha256": "s"}))
 """
 
-    def release(self, fail_import=False, **env):
+    def release(self, fail_import=False, fail_layers=False, **env):
         here, bin_, state = self.root / "here", self.root / "bin", self.root / "state"
         for folder in (here, bin_, state):
             folder.mkdir(exist_ok=True)
         (here / "release-one.sh").write_text(Path(__file__).with_name("release-one.sh").read_text())
         (here / "oci_cache.py").write_text(self.FETCH)
         (here / "fetch-release.py").write_text(self.BUNDLE)
-        (here / "release-cache.py").write_text("import sys; sys.stdin.read()\n")
+        (here / "release-cache.py").write_text("import os, sys; open(os.environ['STATE'] + '/local-cache.log', 'a').write(sys.stdin.read())\n")
         for name, body in {"ssh": self.SSH, "scp": "#!/usr/bin/env bash\n", "rsync-stub": self.RSYNC, "curl": self.CURL % self.first[:12]}.items():
             (bin_ / name).write_text(body)
             (bin_ / name).chmod(0o755)
         if fail_import:
             (state / "fail-import").touch()
+        if fail_layers:
+            (state / "fail-layers").touch()
         environment = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "STATE": str(state), "AIMINE_SSH": "prod",
                        "AIMINE_RSYNC": str(bin_ / "rsync-stub"), "AIMINE_RELEASE_CACHE": str(self.root / "cache"), **env}
         return subprocess.run(["bash", str(here / "release-one.sh"), self.first], capture_output=True, text=True, env=environment,
@@ -569,24 +666,42 @@ print(json.dumps({"tree": "t", "manifest_sha256": "m", "source_sha256": "s"}))
     def test_a_layer_release_reports_download_transfer_and_import(self):
         result = self.release()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("层缓存：发布机下载 300 字节（1 个，已缓存 2 个）4 秒，整包为 5000 字节；传给服务器 2468 字节，", result.stdout)
-        self.assertRegex(result.stdout, "传层 [0-9]+ 秒；服务器导入 12 秒。历时 [0-9]+ 秒，发布后可用 9000000000 字节")
-        self.assertNotIn("release-transfer.py", (self.root / "state" / "ssh.log").read_text())
+        self.assertIn("层缓存：发布机取层 340 字节（含小制品 40；新下 1 层，已缓存 2 层）4 秒，整包为 5000 字节；传给服务器共 2468 字节，", result.stdout)
+        self.assertRegex(result.stdout, "2468 字节，[0-9]+ 秒；服务器导入 12 秒。历时 [0-9]+ 秒，发布后可用 9000000000 字节")
+        log = (self.root / "state" / "ssh.log").read_text()
+        self.assertNotIn("release-transfer.py", log)
+        # The operator's cache is pruned by the history the server proved, before the transfer.
+        self.assertTrue((self.root / "state" / "local-cache.log").read_text().startswith('{"aaaaaaaaaaaa": "sha256:1"}'))
 
-    def test_a_failed_server_import_falls_back_to_the_bundle_and_says_why(self):
+    def test_a_failed_server_import_falls_back_to_the_bundle_and_every_transfer_counts(self):
         result = self.release(fail_import=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("整包（层缓存未用：服务器从层缓存导入）：传输 1234 字节；服务器导入 12 秒。", result.stdout)
+        self.assertIn("整包（层缓存未用：服务器从层缓存导入）：发布机取层 340 字节", result.stdout)
+        self.assertRegex(result.stdout, "发布机取整包 10 字节 [0-9]+ 秒；传给服务器共 3702 字节（层路线 2468，整包 1234），[0-9]+ 秒；服务器导入 12 秒。")
         log = (self.root / "state" / "ssh.log").read_text()
         self.assertEqual(log.count("bash -s"), 2)
         self.assertIn("release-transfer.py verify", log)
 
-    def test_the_bundle_route_on_request(self):
-        result = self.release(AIMINE_RELEASE_ROUTE="bundle")
+    def test_a_layer_transfer_cut_off_still_counts_what_it_sent(self):
+        result = self.release(fail_layers=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("整包：传输 1234 字节；服务器导入 12 秒。", result.stdout)
-        self.assertNotIn("oci_cache.py prepare", (self.root / "state" / "ssh.log").read_text())
+        self.assertRegex(result.stdout, "整包（层缓存未用：层传输（传层））：.*传给服务器共 3702 字节（层路线 2468，整包 1234）")
+        self.assertEqual((self.root / "state" / "ssh.log").read_text().count("bash -s"), 1)
 
+    def test_the_bundle_route_on_request(self):
+        result = self.release(AIMINE_RELEASE_ROUTE="bundle", AIMINE_BASIS_DIR="/opt/aimine-release-stage/channel-" + "a" * 40 + "/files")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertRegex(result.stdout, "整包：发布机取整包 10 字节 [0-9]+ 秒；传给服务器共 1234 字节，[0-9]+ 秒；服务器导入 12 秒。")
+        log = (self.root / "state" / "ssh.log").read_text()
+        self.assertNotIn("oci_cache.py prepare", log)
+        self.assertIn("release-transfer.py prepare " + self.first, log)
+        self.assertIn("--basis /opt/aimine-release-stage/channel-" + "a" * 40 + "/files", log)
+
+    def test_the_same_explicit_basis_reaches_the_layer_preparation(self):
+        result = self.release(AIMINE_BASIS_DIR="/opt/aimine-release-stage/channel-" + "a" * 40 + "/files")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"oci_cache.py prepare {self.first} --basis /opt/aimine-release-stage/channel-" + "a" * 40 + "/files",
+                      (self.root / "state" / "ssh.log").read_text())
 
 if __name__ == "__main__":
     unittest.main()

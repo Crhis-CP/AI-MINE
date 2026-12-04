@@ -11,7 +11,7 @@ from pathlib import Path
 
 FILES = {"release-manifest.json", "verify-receipt.json", "image.tar.gz", "source.tar.gz"}
 KNOWN = FILES | {"registry.json"}  # a layer-route release has the record instead of the image (TASK-0764)
-LOCAL_TOP = {"files", "registry", "proof.json", "transfer.stats", "layers.json", "layers.log", "layers.stats", "channel-release.json"}
+LOCAL_TOP = {"files", "registry", "proof.json", "transfer.stats", "layers.json", "layers.log", "layers.stats", "prepare.json", "channel-release.json"}
 SERVER_TOP = {"files", "previous", "basis", "channel-release.json"}
 
 
@@ -28,7 +28,7 @@ def protected_history(ops, sha):
             row = json.loads(journal.read_text())
             if row.get("phase") == "deployed_origin_verified" and re.fullmatch(prefix + "[a-f0-9]{28}", row.get("sha", "")):
                 good.append(row)
-        if len(good) != 1 or (first and good[0]["sha"] != sha):
+        if len(good) != 1 or (first and not good[0]["sha"].startswith(sha)):  # sha: the full SHA, or the live 12-character prefix
             break
         first = False
         backup = Path(good[0]["backup"])
@@ -92,6 +92,17 @@ def remove_bundle(directory, sha, local):
 IN_FLIGHT_SECONDS = 24 * 3600
 
 
+def complete(history):
+    """Layers are pruned only while the live release and two rollbacks are all proved; otherwise nothing is."""
+    return isinstance(history, dict) and len(set(history.values())) >= 3
+
+
+def prune(root, local, history, sha):
+    """The entry every caller uses: after a successful release, and before each layer transfer (oci_cache.py prepare
+    and release-one.sh), so abandoned candidates are let go even while releases keep failing."""
+    return prune_layers(root, local, set(history) | {sha[:12]}) if complete(history) else 0
+
+
 def prune_layers(root, local, keep, now=None, grace=IN_FLIGHT_SECONDS):
     """Remove cached blobs that no protected release names (TASK-0764). Protected: the live and two rollback releases
     and this candidate (keep: their 12-character prefixes), and any release folder touched within `grace`, which may be
@@ -135,7 +146,7 @@ def clean(root, sha, history, local):
             json.dump(marker, out)
     if record.is_symlink() or json.loads(record.read_text()) != marker:
         raise ValueError("Inconsistent channel completion record")
-    if len(set(history.values())) < 3:
+    if not complete(history):
         return
     for folder in root.glob(prefix + "*"):
         old = folder.name.removeprefix(prefix)
@@ -159,12 +170,11 @@ if __name__ == "__main__":
         parser.error("A full release SHA is required")
     history = protected_history(args.ops, args.sha) if args.ops else json.load(sys.stdin)
     clean(args.root, args.sha, history, not args.ops)
-    keep = set(history) | {args.sha[:12]}
     if args.ops:
-        prune_layers(args.root, False, keep)  # the caller holds release.lock, which every import and transfer holds too
+        prune(args.root, False, history, args.sha)  # the caller holds release.lock, which every import and transfer holds too
     elif (args.root / "blobs" / ".lock").is_file():
         with os.fdopen(os.open(args.root / "blobs" / ".lock", os.O_RDWR | os.O_NOFOLLOW), "r+") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)  # oci_cache.py fetch downloads under the same lock
-            prune_layers(args.root, True, keep)
+            prune(args.root, True, history, args.sha)
     if args.ops:
         print(json.dumps(history))

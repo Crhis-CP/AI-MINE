@@ -196,6 +196,9 @@ class ChannelTests(unittest.TestCase):
                 (folders[0] / "unknown-file").touch()
                 keep = c.protected_history(ops, shas[-1])
                 self.assertEqual(keep, {sha[:12]: image for sha, image in zip(shas[2:], ids[2:])})
+                # Before a layer transfer the live release is known only by its 12-character prefix: the same history.
+                self.assertEqual(c.protected_history(ops, shas[-1][:12]), keep)
+                self.assertEqual(c.protected_history(ops, shas[-1][:11] + "f"), {})
                 c.clean(root, shas[-1], keep, local)
                 self.assertEqual([f.exists() for f in folders], [True, False, True, True, True])
 
