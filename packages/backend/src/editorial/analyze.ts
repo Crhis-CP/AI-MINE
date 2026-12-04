@@ -376,6 +376,7 @@ export type StepOpts = {
   /** Evaluation only (scripts/eval-model-steps.ts): another model for this one step; production keeps its route. */
   prefilterModel?: string;
   structureModel?: string;
+  understandModel?: string;
   runtimeControl?: RuntimeControlSnapshot;
   fallbackInput?: NewsFallbackInput;
   /** The prompt layout of every step; defaults to the configured one (ANALYSIS_PROMPT_LAYOUT). */
@@ -395,7 +396,7 @@ const subjectOf = (a: AnalyzeInputArticle) => `article:${a.id}@${a.revision}`;
 const tagged = (attemptTag: string | undefined, step: string) => [attemptTag, step].filter(Boolean).join(":") || undefined;
 /** The writing steps' tag: a rewrite gets its own receipt, so the empty answer it replaces is not reused. */
 const writingTag = (opts: StepOpts, step: string) => tagged(opts.attemptTag, opts.copyAttempt ? `copy-${opts.copyAttempt}:${step}` : step);
-const stepModel = (override: string | undefined, opts: StepOpts, step: "prefilter" | "structure") => {
+const stepModel = (override: string | undefined, opts: StepOpts, step: "prefilter" | "structure" | "understand") => {
   if (override === undefined) return modelFor(step);
   if (opts.usagePurpose !== "evaluation") throw new Error("A per-step model override is for evaluation only");
   return override;
@@ -617,9 +618,12 @@ export async function runCategoryStructure(
   return { category: toPublicApiCategory(s.category), model: s.model, receiptId: s.receiptId, reused: s.reused };
 }
 
+/** The content understanding's output allowance (max_tokens): the most a request of it can be billed for output. */
+export const UNDERSTAND_MAX_TOKENS = 16_384;
+
 /** The content understanding; null when the model's content filter declines the material. */
 export async function runUnderstand(a: AnalyzeInputArticle, opts: StepOpts): Promise<AnalysisRun["writing"]> {
-  const model = await modelFor("understand");
+  const model = await stepModel(opts.understandModel, opts, "understand");
   const layout = layoutOf(opts);
   const quoted = a.xPost?.quoted?.text
     ? `\n【引用说明】资料正文中“[引用 ${a.xPost.quoted.handle ? `@${a.xPost.quoted.handle}` : "原帖"}]：”之后是作者转发/引用的他人内容，不是作者本人的产出。`
@@ -659,7 +663,7 @@ export async function runUnderstand(a: AnalyzeInputArticle, opts: StepOpts): Pro
         : undefined,
       schema: UnderstandSchema,
       temperature: 0.2,
-      maxTokens: 16_384,
+      maxTokens: UNDERSTAND_MAX_TOKENS,
       timeoutMs: 180_000,
       attemptTag: writingTag(opts, "understand"),
       runtimeControl: opts.runtimeControl,
