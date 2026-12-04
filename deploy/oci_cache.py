@@ -443,10 +443,12 @@ def prepare(stage, sha, plan, active, admit=admission, room=bundle_room, basis=N
     need = missing + plan["small_bytes"]
     manifest = plan.get("release_manifest")
     require(isinstance(manifest, dict) and manifest.get("source", {}).get("sha") == sha, "Layer plan has no release manifest")
-    # The bundle fallback sends the image beside the small files (counted once more, as release-one.sh counts them),
-    # and the failed attempt's own unpacked source stays in its stage directory (production-release.sh exits 75
-    # without touching it) while the bundle attempt unpacks another.
-    fallback = manifest["image"]["bytes"] + plan["small_bytes"] + manifest["source"]["tar_bytes"]
+    # The bundle fallback sends the image beside the small files (counted once more, as release-one.sh counts them).
+    # The failed attempt leaves what it wrote (production-release.sh exits 75 without touching it): its unpacked
+    # source in its stage directory, and possibly the image Docker loaded, whole or in part, when the load or the
+    # identity check after it failed. Both are counted in full, without assuming Docker reuses the layers.
+    image = manifest["image"]
+    fallback = image["bytes"] + plan["small_bytes"] + manifest["source"]["tar_bytes"] + max(image["tar_bytes"], image["layer_tar_bytes"])
     capacity = admit(stage, need, manifest, fallback, room(slot, active, basis, fallback))
     return {"missing_blobs": count, "missing_bytes": missing, "damaged_removed": damaged, "capacity": capacity}
 

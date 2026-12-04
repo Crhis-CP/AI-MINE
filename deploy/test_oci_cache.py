@@ -313,13 +313,16 @@ class Server(Fixture):
         with patch.object(oci_cache, "tool", return_value=transfer), patch.object(transfer, "STAGE", stage):
             self.assertEqual(oci_cache.bundle_room(slot, self.first[:12], active, 1000), transfer.DISK_FLOOR + 2000 + 9000)
 
-    def test_the_bundle_after_the_layers_counts_the_failed_attempts_unpacked_source(self):
+    def test_the_bundle_after_the_layers_counts_what_the_failed_attempt_left(self):
         seen = []
         with patch.object(oci_cache, "DISK_FLOOR", 0):
             oci_cache.prepare(self.stage, self.first, self.proof, "a" * 12,
                               **{**SERVER, "admit": lambda stage, need, manifest, fallback, room: seen.append(fallback)})
         manifest = self.proof["release_manifest"]
-        self.assertEqual(seen, [manifest["image"]["bytes"] + self.proof["small_bytes"] + manifest["source"]["tar_bytes"]])
+        image = manifest["image"]
+        # The image itself, the small files, and what the failed attempt left: its unpacked source and a loaded image.
+        self.assertEqual(seen, [image["bytes"] + self.proof["small_bytes"] + manifest["source"]["tar_bytes"]
+                                + max(image["tar_bytes"], image["layer_tar_bytes"])])
 
     def test_the_persistent_measurement_is_the_one_production_release_makes(self):
         script = Path(__file__).with_name("production-release.sh").read_text()
