@@ -1,6 +1,6 @@
 import { correctedSourceTime } from "./date-correction.ts";
 import { beijingMidnight } from "@amp/contracts/time";
-import { AUTOMATIC_BACKFILL_REASONS, decideTimeline } from "./timeline.ts";
+import { decideTimeline } from "./timeline.ts";
 import { beginMaterialGrouping } from "./grouping.ts";
 import {
   MaterialSourceDateInput,
@@ -184,7 +184,7 @@ export async function commitDateObservation(
   const time = verdict.status === "reliable" ? verdict.time : null;
   // Midnight is an internal calendar anchor; the source TimeAssertion still has no UTC or clock time for a day-only source.
   const publishedAt = time?.utc ? new Date(time.utc) : time?.local_date ? beijingMidnight(time.local_date) : null;
-  const automatic = AUTOMATIC_BACKFILL_REASONS.includes(article.backfill_reason ?? "");
+  const automatic = ["unknown-publication-time", "stale-on-discovery"].includes(article.backfill_reason ?? "");
   const explicit = automatic ? null : (article.backfill_reason ?? (article.backfill ? "existing-backfill" : null));
   const timeline = decideTimeline(publishedAt, article.discovered_at, explicit);
   const oldTime = article.source_date_state === "reliable" && old?.status === "reliable" ? old.time : null;

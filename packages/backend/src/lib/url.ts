@@ -5,12 +5,8 @@ import net from "node:net";
 const TRACKING_PARAMS =
   /^(utm_[a-z]+|spm|from|ref|ref_src|ref_url|source|share_source|share_token|fbclid|gclid|igshid|mc_cid|mc_eid|_hsenc|_hsmi|scene|chksm|sessionid|srcid|clicktime|enterid|mkt_tok)$/i;
 
-/**
- * Canonical form used for identity: lower-case host, no fragment, no tracking params, no trailing slash. `keepParams`
- * names parameters a source uses to tell its articles apart although they look like tracking (?source=, ?from=):
- * those are kept (the source's `identityQueryParams`, applied in sources/collect.ts).
- */
-export function normalizeUrl(input: string, keepParams: readonly string[] = []): string | null {
+/** Canonical form used for identity: lower-case host, no fragment, no tracking params, no trailing slash. */
+export function normalizeUrl(input: string): string | null {
   let u: URL;
   try {
     u = new URL(input.trim());
@@ -32,8 +28,7 @@ export function normalizeUrl(input: string, keepParams: readonly string[] = []):
     }
     u.search = params.toString();
   } else {
-    const keep = new Set(keepParams.map((key) => key.toLowerCase()));
-    for (const key of [...u.searchParams.keys()]) if (TRACKING_PARAMS.test(key) && !keep.has(key.toLowerCase())) u.searchParams.delete(key);
+    for (const key of [...u.searchParams.keys()]) if (TRACKING_PARAMS.test(key)) u.searchParams.delete(key);
     u.searchParams.sort();
   }
   let s = u.toString();
@@ -59,10 +54,10 @@ export function tweetIdFromUrl(url: string): string | null {
  * Identity of material at an address. `keepFragment` is for sources whose entries are sections of one
  * page (release notes: overview#september-24-2026): without it every section is the same article.
  */
-export function identityKeyForUrl(url: string, opts: { keepFragment?: boolean; keepParams?: readonly string[] } = {}): string | null {
+export function identityKeyForUrl(url: string, opts: { keepFragment?: boolean } = {}): string | null {
   const tweet = tweetIdFromUrl(url);
   if (tweet) return `x:${tweet}`;
-  const normalized = normalizeUrl(url, opts.keepParams);
+  const normalized = normalizeUrl(url);
   if (!normalized) return null;
   const fragment = opts.keepFragment ? new URL(url.trim()).hash : "";
   return `url:${normalized}${fragment.length > 1 ? fragment : ""}`;
@@ -187,9 +182,7 @@ function blockedHostname(host: string): boolean {
 }
 
 /** Reject unsafe targets before dialing; proxy DNS and connect-time DNS both check actual addresses.
- * `allowPrivate` (ALLOW_PRIVATE_NETWORK_FETCH, local development only: production refuses to start with it) skips every
- * check below. The third argument may still be the legacy boolean proxy flag `true`; that flag no longer relaxes
- * reserved-address validation.
+ * The legacy boolean argument remains accepted but no longer relaxes reserved-address validation.
  */
 export async function assertPublicUrl(url: string, allowPrivate = false, resolve?: boolean | ((hostname: string) => Promise<string[]>)): Promise<URL> {
   const u = new URL(url);

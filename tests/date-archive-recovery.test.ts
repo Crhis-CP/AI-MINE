@@ -34,20 +34,13 @@ const row = async (id: string) =>
 
 test("unknown and implausibly future dates are archived without inventing a publication time", () => {
   const at = new Date("2026-10-15T10:00:00Z");
-  for (const [claim, reason] of [
-    [null, "unknown-publication-time"],
-    [new Date("invalid"), "unknown-publication-time"],
-    // A future time is recorded apart, so a source with a wrong time zone can be found (sources/health.ts).
-    [new Date("2026-10-15T12:00:00Z"), "future-publication-time"],
-  ] as const) {
+  for (const claim of [null, new Date("invalid"), new Date("2026-10-15T12:00:00Z")]) {
     const result = decideTimeline(claim, at);
     assert.equal(result.publishedAt, null);
     assert.equal(result.backfill, true);
-    assert.equal(result.backfillReason, reason);
+    assert.equal(result.backfillReason, "unknown-publication-time");
     assert.equal(result.timelineAt, at);
   }
-  // Re-deciding once the date is corrected: an automatic reason is not carried over as an explicit one.
-  assert.equal(decideTimeline(new Date("2026-10-15T09:00:00Z"), at, null).backfill, false);
 });
 
 test("a day-only observation on insertion updates the returned archive status as well as storage", async () => {
@@ -88,12 +81,6 @@ test("a fresh recovered date can leave automatic quarantine while an explicit im
     assert.equal(stored.backfill_reason, reason ?? null);
     assert.equal(stored.timeline_at.toISOString(), reason ? beijingMidnight(f.today).toISOString() : f.discoveredAt.toISOString());
   }
-  // Stored with a time in the future (a source time zone set wrong), then corrected: it leaves quarantine too.
-  const f = await fixture(),
-    saved = await upsertMaterial({ ...f.material, publishedAt: new Date(f.discoveredAt.getTime() + 8 * 3_600_000) });
-  assert.equal((await row(saved.articleId)).backfill_reason, "future-publication-time");
-  await updateMaterialSourceDate(saved.articleId, 1, f.observation(f.today, 0));
-  assert.deepEqual([(await row(saved.articleId)).backfill, (await row(saved.articleId)).backfill_reason], [false, null]);
 });
 
 test("equivalent date spelling changes evidence without withdrawing a confirmed grouping decision", async () => {

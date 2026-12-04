@@ -35,13 +35,6 @@ export const FLUSH_MS = 10_000;
 const MAX_IDENTITIES = 20_000;
 /** Distinct content addresses per day before further ones are kept under their route pattern only. */
 const MAX_PATHS_PER_DAY = 5_000;
-/**
- * New content addresses one network (an IPv4 address, an IPv6 /64) may add to a day's list. Past it, its views still
- * count, under their route pattern: one client sending made-up addresses cannot fill the day's list before readers do.
- */
-const NEW_PATHS_PER_NETWORK_PER_DAY = 200;
-/** Networks tracked for that quota in one day; beyond it, a further network adds no new addresses that day. */
-const MAX_PATH_NETWORKS = 50_000;
 /** Page views one client (address and browser) may add per minute. */
 const PER_CLIENT_PER_MINUTE = 60;
 /**
@@ -66,7 +59,6 @@ let batch = emptyBatch();
 let timer: ReturnType<typeof setTimeout> | null = null;
 let writing: Promise<void> | null = null;
 const dayPaths = new Map<string, Set<string>>();
-const pathNetworks = { day: "", counts: new Map<string, number>() };
 const clientMinute = { minute: -1, counts: new Map<string, number>() };
 /** The minute each client last had each page counted, for REPEAT_MINUTES. */
 const lastSeen = new Map<string, number>();
@@ -139,18 +131,8 @@ export function recordVisit(hit: VisitHit): boolean {
   }
   let path = page.path;
   if (!paths.has(path)) {
-    if (pathNetworks.day !== day) {
-      pathNetworks.day = day;
-      pathNetworks.counts.clear();
-    }
-    const network = visitorNetwork(hit.address);
-    const added = pathNetworks.counts.get(network);
-    const quota = added === undefined ? pathNetworks.counts.size < MAX_PATH_NETWORKS : added < NEW_PATHS_PER_NETWORK_PER_DAY;
-    if (paths.size >= MAX_PATHS_PER_DAY || !quota) path = page.route;
-    else {
-      paths.add(path);
-      pathNetworks.counts.set(network, (added ?? 0) + 1);
-    }
+    if (paths.size >= MAX_PATHS_PER_DAY) path = page.route;
+    else paths.add(path);
   }
   const pageKey = `${day}\n${path}`;
   const pageRow = batch.pages.get(pageKey) ?? { day, path, route: page.route, views: 0 };

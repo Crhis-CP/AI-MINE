@@ -5,7 +5,6 @@
 // visitor from monopolising the server and the database meanwhile.
 import { createHash, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
-import { rateLimitClient } from "@amp/contracts/http-policy";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -234,8 +233,7 @@ export class RateLimiter {
 
   /** Counts one request; when over the limit, the seconds until the visitor's window ends. */
   take(address: string, bucket: Bucket): { ok: true } | { ok: false; retryAfter: number } {
-    // An IPv6 visitor counts by its /64: it can pick any address inside it.
-    const key = `${bucket}|${rateLimitClient(address)}`;
+    const key = `${bucket}|${address}`;
     const now = this.now();
     let window = this.windows.get(key);
     if (!window || now - window.start >= this.limits.windowMs) {

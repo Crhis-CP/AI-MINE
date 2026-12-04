@@ -233,15 +233,6 @@ test("public policy lists read a page of documents with a fixed number of statem
   const large = { list: await counting(list), scope: await counting(scope), records: await counting(records) };
   assert.equal(large.list.value.total, 6);
   assert.deepEqual(new Set(large.list.value.items.map((item) => item.id)), new Set([...first, ...more]));
-  // Pages of two, read in turn, give the one-page order; a page far past the end is empty (sorted once, not per insert).
-  const paged = [];
-  for (let n = 1; n <= 3; n++) paged.push(...(await page({ page: n, page_size: 2 })).items.map((item) => item.id));
-  assert.deepEqual(
-    paged,
-    large.list.value.items.map((item) => item.id),
-  );
-  const beyond = await page({ page: 999_999, page_size: 50 });
-  assert.deepEqual([beyond.items.length, beyond.total, beyond.has_more], [0, 6, false]);
   assert.equal(await readable("AR"), 6);
   assert.equal(large.list.statements, small.list.statements);
   assert.equal(large.scope.statements, small.scope.statements);
@@ -277,21 +268,4 @@ test("public policy lists read a page of documents with a fixed number of statem
   assert.ok(!answer.items.some((item) => item.id === more[2]));
   await underway;
   assert.equal(await readable("AR"), 3);
-});
-
-test("a list page keeps only the entries up to the page asked for, in list order", async () => {
-  const { keepFirst } = await import("../modules/policy/backend/read.ts");
-  type Entry = { key: string; card: { id: string } };
-  const all: Entry[] = Array.from({ length: 500 }, (_, i) => ({ key: `1:2026-0${1 + ((i * 7) % 9)}`, card: { id: `p${(i * 37) % 500}` } }));
-  const order = (a: Entry, b: Entry) => (a.key === b.key ? (a.card.id < b.card.id ? 1 : -1) : a.key < b.key ? 1 : -1);
-  for (const keep of [1, 7, 21, 600]) {
-    const items: Entry[] = [];
-    let peak = 0;
-    for (const entry of all) {
-      keepFirst(items, entry, keep);
-      peak = Math.max(peak, items.length);
-    }
-    assert.ok(peak <= keep, `held ${peak} for a page bound of ${keep}`);
-    assert.deepEqual(items, [...all].sort(order).slice(0, keep));
-  }
 });

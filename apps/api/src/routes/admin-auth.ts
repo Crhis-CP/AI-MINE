@@ -32,9 +32,6 @@ import {
 } from "@amp/backend/admin/auth";
 import { sendProblem } from "../http/respond.ts";
 
-/** Text placed in the hand-written failure page; the messages are fixed today, but never trusted as markup. */
-const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-
 /** Cookies are Secure whenever the site is served over HTTPS. */
 const secure = () => config.siteUrl.startsWith("https://");
 
@@ -137,7 +134,7 @@ export function registerAdminAuth(app: FastifyInstance) {
         .code(error instanceof LoginRejected ? 403 : 503)
         .type("text/html; charset=utf-8")
         .send(
-          `<!doctype html><meta charset="utf-8"><title>登录失败</title><p style="font:16px system-ui;padding:40px">${escapeHtml(message)}。<a href="/admin/login">重新登录</a></p>`,
+          `<!doctype html><meta charset="utf-8"><title>登录失败</title><p style="font:16px system-ui;padding:40px">${message}。<a href="/admin/login">重新登录</a></p>`,
         );
     }
   });
