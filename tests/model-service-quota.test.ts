@@ -140,3 +140,45 @@ test("the settings page reports the shared service total rather than separate co
   assert.equal(row!.used_hour, 1);
   assert.equal(row!.per_minute, 0);
 });
+test("TASK-0780: an out-of-money refusal holds the service to one probe every few minutes and does not fill the request count", async () => {
+  const bucket = "model:balance.invalid";
+  await ensureModelBudget(bucket);
+  await sql`UPDATE budgets SET per_minute=100,per_hour=100,per_day=3 WHERE service=${bucket}`;
+  const broke = '{"error":{"message":"Insufficient Balance","type":"unknown_error","code":"invalid_request_error"}}';
+  let calls = 0;
+  const refuse = async () => {
+    calls++;
+    throw new ProviderRejectedError(`synthetic HTTP 402: ${broke}`, 402, false, "provider_refused");
+  };
+  await assert.rejects(paidRequest(request(services[0]!, "broke-1", bucket), refuse), ProviderRejectedError);
+  // Every other task asking now waits for the probe instead of sending its own request.
+  for (const n of [2, 3, 4]) {
+    const held = await paidRequest(request(services[n % 2]!, `broke-${n}`, bucket), refuse).then(
+      () => assert.fail("held"),
+      (e: unknown) => e,
+    );
+    assert.ok(held instanceof BudgetExceededError && /exhausted \(balance\)/.test(held.message));
+    assert.ok(held.retryAfterSeconds > 0 && held.retryAfterSeconds <= 300);
+  }
+  assert.equal(calls, 1, "one refusal, no hammering");
+  // The next probe goes out once the wait has passed; refusals then were 20,000 in a day and must not fill it.
+  for (let i = 0; i < 5; i++) {
+    await sql`UPDATE receipt_attempts SET started_at=started_at-interval '301 seconds' WHERE quota_service=${bucket}`;
+    await assert.rejects(paidRequest(request(services[0]!, `probe-${i}`, bucket), refuse), ProviderRejectedError);
+  }
+  assert.equal(calls, 6);
+  await sql`UPDATE receipt_attempts SET started_at=started_at-interval '301 seconds' WHERE quota_service=${bucket}`;
+  // Topped up: the first answer goes through, though six refusals exceed the day's limit of three.
+  let answered = 0;
+  const answer = async () => {
+    answered++;
+    return { response: { ok: true } };
+  };
+  await paidRequest(request(services[0]!, "after-top-up-1", bucket), answer);
+  await paidRequest(request(services[1]!, "after-top-up-2", bucket), answer);
+  assert.equal(answered, 2, "refusals for want of money are not counted");
+  await paidRequest(request(services[0]!, "after-top-up-3", bucket), answer);
+  await assert.rejects(paidRequest(request(services[0]!, "after-top-up-4", bucket), answer), /exhausted \(day\)/, "the counted sends still meet the limit");
+  const { listBudgets } = await import("@amp/backend/admin/settings");
+  assert.equal((await listBudgets()).find((row) => row.service === bucket)!.used_day, 3, "the settings page counts the same way");
+});

@@ -312,6 +312,8 @@ test("a temporary HTTP failure uses the evaluated alternate while unknown bills 
       "account refusal is not an unknown network outcome to retry automatically",
     );
   }
+  // After a refusal for want of money the service waits five minutes for its next probe (TASK-0780); let them pass.
+  await sql`UPDATE receipt_attempts SET started_at=started_at-interval '6 minutes' WHERE service=${f.primary.key}`;
   mode = "backup-unknown";
   before = events.length;
   await assert.rejects(f.call("unknown"), ReceiptUnknownError);

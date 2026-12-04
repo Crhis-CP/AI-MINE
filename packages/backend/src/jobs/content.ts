@@ -46,7 +46,6 @@ import { translationQuotaWait } from "../editorial/translation-quota.ts";
 import { ACCOUNT_OUT_SQL, accountOutOfMoney } from "../providers/provider-errors.ts";
 import { BudgetExceededError, ProviderRejectedError, ReceiptBusyError, ReceiptUnknownError } from "../providers/receipts.ts";
 import { translateArticle } from "../editorial/translate.ts";
-import { isChineseOriginal } from "../editorial/translation-readiness.ts";
 import { ModelOutputError } from "../providers/llm.ts";
 import { OFF_PEAK_WAIT, offPeakWait } from "../providers/peak-hours.ts";
 import { articleMaterialTooShort, originalPostInputBlocked } from "../lib/original-post-admission.ts";
@@ -277,9 +276,8 @@ export async function processArticle(articleId: string, opts: { attemptTag?: str
     return { state: "skipped" };
   }
   try {
-    // A Chinese original is public on its excerpt once the prefilter has not blocked it (BR-ENR-06).
-    const early = isChineseOriginal(normalizeSourceLanguage(found.language)) ? () => publishArticle(articleId) : undefined;
-    const result = await analyzeArticle(articleId, { attemptTag: opts.attemptTag, expectedRevision: found.revision }, early);
+    // Nothing is public before its judgement is complete (TASK-0780): no early publish after the prefilter.
+    const result = await analyzeArticle(articleId, { attemptTag: opts.attemptTag, expectedRevision: found.revision });
     if (!result) return { state: "missing" };
     if (result.stale) return { state: "stale" }; // the newer revision has its own job
     // Only a title or a feed summary: the article page first; extraction queues the analysis again.
@@ -302,7 +300,7 @@ export async function processArticle(articleId: string, opts: { attemptTag?: str
     return { state: result.output.relevance };
   } catch (error) {
     if (error instanceof AnalysisInterruptedError || shutdownSignal.signal.aborted) throw error;
-    // A model outage or paused paid calls do not hold a Chinese original back; a BLOCK already given keeps it out.
+    // A BLOCK already given takes it down; an item not judged yet stays off the site until it is (TASK-0780).
     await publishArticle(articleId);
     if (error instanceof ReceiptUnknownError) {
       // The provider may have billed this request: stop. Requeueing alone meets the same unknown receipt; the
@@ -356,7 +354,7 @@ export async function afterFailure(articleId: string, error: unknown, expectedRe
       !config.modelCallsEnabled
     ) {
       // Not the article's fault: the same request is in flight, the budget window is full, or model calls are
-      // switched off. A Chinese original stays public meanwhile and is judged once calls are back on.
+      // switched off. It waits, unpublished if never judged, and is judged once calls are back on.
       const seconds = isModelRouteWaiting(error)
         ? modelRouteWaitSeconds(error)
         : error instanceof BudgetExceededError

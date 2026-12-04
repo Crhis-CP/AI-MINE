@@ -23,12 +23,13 @@ import { enforceIdentity, parseTranslateOutput, PREFILTER_SYSTEM } from "@amp/ba
 import { promptText } from "@amp/backend/editorial/prompts";
 import { config } from "@amp/backend/config";
 import { BudgetExceededError } from "@amp/backend/providers/receipts";
-import { publishArticle, republishSource } from "@amp/backend/publication/publish";
+import { publishArticle, republishSource, withdrawUnjudgedPublications } from "@amp/backend/publication/publish";
 import { setVisibility } from "@amp/backend/admin/content";
 import { buildApp } from "./site-app.ts";
 import { SITE } from "@amp/industry/site";
 import { CATEGORY_TAGS, ENTITY_TAGS, TAG_SYNONYMS, TOPIC_TAGS } from "@amp/industry/taxonomy";
 import { scoreAxes } from "./score-axes.ts";
+import { recordJudgement } from "./judgement-fixture.ts";
 
 const publicApp = await buildApp();
 const T = tag();
@@ -516,33 +517,29 @@ test("the manual 收录 choice outranks the prefilter both ways (AI-01 人工覆
   await assert.rejects(confirmedManualEdit(passed, { fields: { relevance: "unknown" }, reason: "synthetic", version: 1 }, "test"));
 });
 
-test("INV-13: Chinese material is public on its excerpt through score failure, model stop and paused paid calls; BLOCK, no material or no licence keep it out", async () => {
+test("TASK-0780: a Chinese original stays off the site until its judgement is complete, through score failure, model stop and paused paid calls; a refused score still counts as judged", async () => {
   const body = "铜矿扩大产能的原始公告，附产量、地点和建设条件，供读者核对。".repeat(8);
   await sql`UPDATE sources SET site_fulltext = true WHERE id = ${SOURCE}`;
   const id = await article("SCFAIL", { title: "铜矿扩产公告", language: "zh", bodyText: `SCFAIL：${body} (${T})` });
-  assert.equal((await processArticle(id)).state, "unknown-receipt", "a lost response remains unknown while confirmed scope stays public");
+  assert.equal((await processArticle(id)).state, "unknown-receipt", "a lost score response remains unknown");
   const p = await projection(id);
-  assert.deepEqual([p.visibility, p.eligible, p.selected, p.score], ["public", true, false, null]);
-  assert.ok(p.source_excerpt.startsWith("来源摘录：SCFAIL：") && p.source_excerpt.includes("根据来源正文整理"));
-  assert.equal(p.summary, null, "source text is not an authored or machine-exported summary");
-  const detail = await publicApp.inject(`/api/site/items/${id}`);
-  assert.equal(detail.statusCode, 200);
-  assert.equal(JSON.parse(detail.body).summary, p.source_excerpt);
+  assert.equal(p?.visibility ?? "withdrawn", "withdrawn", "a prefilter PASS alone does not publish it");
+  assert.equal((await publicApp.inject(`/api/site/items/${id}`)).statusCode, 404);
   for (const url of ["/feed/all.xml", "/api/v1/items?mode=all"]) {
     const exported = await publicApp.inject(url);
     assert.equal(exported.statusCode, 200);
-    assert.ok(!exported.body.includes(body), "the normal failed-score path cannot syndicate its full source text: " + url);
+    assert.ok(!exported.body.includes("SCFAIL"), "an unjudged item is in no public exit: " + url);
   }
   const [receipt] = await sql`SELECT r.status FROM analyses a JOIN receipts r ON r.id = a.receipt_ids[1] WHERE a.article_id = ${id}`;
   assert.equal(receipt!.status, "completed", "the scope receipt is applied even though scoring failed");
   await sql`UPDATE receipts SET status = 'unknown' WHERE subject = ${`article:${id}@1`} AND purpose = 'score_article'`;
   assert.equal((await processArticle(id)).state, "unknown-receipt");
-  assert.equal((await projection(id)).visibility, "public", "unknown billing/score is not unknown scope");
+  assert.equal((await projection(id))?.visibility ?? "withdrawn", "withdrawn", "unknown billing/score is still not a judgement");
   assert.equal((await sql`SELECT status FROM receipts WHERE subject = ${`article:${id}@1`} AND purpose = 'score_article'`)[0]!.status, "unknown");
   const refused = await article("SCREFUSED", { title: `钼矿公告 ${T}`, language: "zh", bodyText: `SCREFUSED：${body} (${T})` });
   await processArticle(refused);
   const refusal = await projection(refused);
-  assert.deepEqual([refusal.visibility, refusal.selected, refusal.score], ["public", false, null], "score refusal does not exclude confirmed scope");
+  assert.deepEqual([refusal.visibility, refusal.selected, refusal.score], ["public", false, null], "a refused score is a finished judgement");
   const titleOnly = await article("TITLEONLY", { title: `TITLEONLY 铁矿许可 ${T}`, language: "zh", bodyText: null, excerpt: null, bodyStatus: "none" });
   await analyzeArticle(titleOnly);
   await publishArticle(titleOnly);
@@ -552,15 +549,13 @@ test("INV-13: Chinese material is public on its excerpt through score failure, m
   config.modelCallsEnabled = false;
   const coal = await article("COAL", { url: `https://example.com/COAL-paused-${T}`, title: "独立煤矿生产公告", language: "zh", bodyText: `COAL：${body}` });
   try {
-    await assert.rejects(processArticle(id), /disabled/i);
-    assert.equal((await projection(id)).visibility, "public", "a model stop withdraws nothing");
+    await assert.rejects(processArticle(refused, { attemptTag: `off-${T}` }), /disabled/i);
+    assert.equal((await projection(refused)).visibility, "public", "a model stop withdraws nothing already judged");
     const unknown = await article("UNKNOWN-NO-MODEL", { title: "铜矿标题", language: "zh", bodyText: body });
     await assert.rejects(processArticle(unknown), /disabled/i);
-    const early = await projection(unknown);
-    assert.equal(early.visibility, "public", "a Chinese original does not wait for the model");
-    assert.ok(early.source_excerpt.startsWith("来源摘录："));
+    assert.equal((await projection(unknown))?.visibility ?? "withdrawn", "withdrawn", "a Chinese original waits for its judgement");
     await assert.rejects(processArticle(coal), /disabled/i);
-    assert.equal((await projection(coal)).visibility, "public", "not judged yet: public on its excerpt");
+    assert.equal((await projection(coal))?.visibility ?? "withdrawn", "withdrawn", "not judged yet: not public");
     const off = new Error("Model calls are disabled (MODEL_CALLS_ENABLED=false)");
     for (let i = 0; i < 12; i++) assert.equal((await afterFailure(coal, off, 1)).state, "waiting");
     const [waiting] = await sql`SELECT processing_state, processing_attempts FROM articles WHERE id = ${coal}`;
@@ -571,7 +566,7 @@ test("INV-13: Chinese material is public on its excerpt through score failure, m
   }
   const coalCalls = calls("COAL").length;
   assert.equal((await processArticle(coal)).state, "block");
-  assert.equal((await projection(coal)).visibility, "withdrawn", "the BLOCK given after recovery withdraws it");
+  assert.equal((await projection(coal))?.visibility ?? "withdrawn", "withdrawn", "the BLOCK given after recovery keeps it out");
   assert.deepEqual(calls("COAL").slice(coalCalls), ["prefilter"]);
   const budgets = await sql<{ service: string; per_minute: number }[]>`SELECT service, per_minute FROM budgets`;
   await sql`UPDATE budgets SET per_minute = 0`;
@@ -582,20 +577,26 @@ test("INV-13: Chinese material is public on its excerpt through score failure, m
       (e: unknown) => e,
     );
     assert.ok(error instanceof BudgetExceededError);
-    assert.equal((await projection(paused)).visibility, "public", "paused paid calls (BR-COST-20) do not hold Chinese back");
+    assert.equal((await projection(paused))?.visibility ?? "withdrawn", "withdrawn", "paused paid calls (BR-COST-20) hold an unjudged item back");
     assert.equal((await afterFailure(paused, error, 1)).state, "waiting");
     const [held] = await sql`SELECT processing_state, processing_attempts FROM articles WHERE id = ${paused}`;
     assert.deepEqual({ ...held }, { processing_state: "new", processing_attempts: 0 }, "paused paid calls wait without using up attempts");
   } finally {
     for (const b of budgets) await sql`UPDATE budgets SET per_minute = ${b.per_minute} WHERE service = ${b.service}`;
   }
+  // Judged, but the model's copy is missing: public on the source's own excerpt, only with full-text permission.
+  await sql`UPDATE analyses SET summary_zh = NULL WHERE article_id = ${refused}`;
+  await publishArticle(refused);
+  const excerpted = await projection(refused);
+  assert.equal(excerpted.visibility, "public");
+  assert.ok(excerpted.source_excerpt.startsWith("来源摘录：SCREFUSED：") && excerpted.source_excerpt.includes("根据来源正文整理"));
   await sql`UPDATE sources SET site_fulltext = false WHERE id = ${SOURCE}`;
-  await publishArticle(id);
-  assert.equal((await projection(id)).visibility, "withdrawn", "no unlicensed source-text fallback");
+  await publishArticle(refused);
+  assert.equal((await projection(refused)).visibility, "withdrawn", "no unlicensed source-text fallback");
   await sql`UPDATE sources SET site_fulltext = true WHERE id = ${SOURCE}`;
-  await sql`UPDATE analyses SET prompt_version = 'prefilter@old-scope' WHERE article_id = ${id}`;
-  await publishArticle(id);
-  assert.equal((await projection(id)).visibility, "public", "a prompt edit does not withdraw an admitted item");
+  await sql`UPDATE analyses SET prompt_version = 'prefilter@old-scope' WHERE article_id = ${refused}`;
+  await publishArticle(refused);
+  assert.equal((await projection(refused)).visibility, "public", "a prompt edit does not withdraw an admitted item");
   const known = await article("CURRENT-REVISION", { title: "锂矿公告", language: "zh", bodyText: body });
   await analyzeArticle(known);
   await publishArticle(known);
@@ -606,11 +607,11 @@ test("INV-13: Chinese material is public on its excerpt through score failure, m
   await sql`UPDATE articles SET body_text = ${body}, revision = revision + 1 WHERE id = ${known}`;
   await publishArticle(known);
   const revised = await projection(known);
-  assert.equal(revised.visibility, "public", "a new revision is public on its excerpt until it is judged again");
+  assert.equal(revised.visibility, "public", "an item judged once stays public on its excerpt until its new revision is judged");
   assert.ok(revised.source_excerpt.startsWith("来源摘录："), "the old revision's copy is not reused");
 });
 
-test("BR-ENR-06: a Chinese original is public on its excerpt once the prefilter lets it through, before scoring and writing finish", async () => {
+test("TASK-0780: a Chinese original is not public while its scores are being bought; the finished judgement publishes it", async () => {
   await sql`UPDATE sources SET site_fulltext = true WHERE id = ${SOURCE}`;
   const body = "铜矿扩建项目的原始公告，列明产能、地点与建设条件，供读者核对。".repeat(6);
   const id = await article("EARLY", { title: "铜矿扩建公告", language: "zh", bodyText: `EARLY：${body} (${T})` });
@@ -620,10 +621,7 @@ test("BR-ENR-06: a Chinese original is public on its excerpt once the prefilter 
   try {
     const run = processArticle(id);
     await Promise.race([asked.promise, run.then(() => assert.fail("finished before its score was answered"))]);
-    const early = await projection(id);
-    assert.equal(early?.visibility, "public", "public while its scores are still being bought");
-    assert.ok(early.source_excerpt.startsWith("来源摘录：EARLY："));
-    assert.deepEqual([early.selected, early.score, early.summary], [false, null, null], "no score or model copy yet");
+    assert.equal((await projection(id))?.visibility ?? "withdrawn", "withdrawn", "not public while its scores are still being bought");
     release.open();
     assert.equal((await run).state, "pass");
   } finally {
@@ -632,7 +630,41 @@ test("BR-ENR-06: a Chinese original is public on its excerpt once the prefilter 
   }
   const done = await projection(id);
   assert.equal(done.visibility, "public");
-  assert.match(done.summary, /EARLY/, "once written, the model's summary is shown");
+  assert.notEqual(done.score, null, "it goes public with its score");
+  assert.match(done.summary, /EARLY/, "and with the model's summary");
+});
+
+test("TASK-0780: items the old rule published unjudged are taken down by the sweep and come back once judged; judged and manual items are left alone", async () => {
+  await sql`UPDATE sources SET site_fulltext = true WHERE id = ${SOURCE}`;
+  const body = "铜矿扩建项目的原始公告，列明产能、地点与建设条件，供读者核对。".repeat(6);
+  const wasEnabled = config.modelCallsEnabled;
+  const legacy = await article("SWEEP", { title: "铜矿扩建公告", language: "zh", bodyText: `SWEEP：${body} (${T})` });
+  const manual = await article("SWEEPMANUAL", { title: "铜矿复核公告", language: "zh", bodyText: `SWEEPMANUAL：${body} (${T})` });
+  config.modelCallsEnabled = false;
+  try {
+    await assert.rejects(processArticle(legacy), /disabled/i);
+    await assert.rejects(processArticle(manual), /disabled/i);
+  } finally {
+    config.modelCallsEnabled = wasEnabled;
+  }
+  const judged = await article("SWEEPJUDGED", { title: "锂矿扩建公告", language: "zh", bodyText: `SWEEPJUDGED：${body} (${T})` });
+  await recordJudgement(judged);
+  await publishArticle(judged);
+  await confirmedManualEdit(manual, { fields: { relevance: "pass", summary: "人工导读：负责人核对后收录。" }, reason: "synthetic 收录", version: 0 }, "test");
+  assert.equal((await projection(manual)).visibility, "public", "a person's 收录 stands in for the judgement");
+  // What the old rule left behind: an unjudged Chinese original public on its excerpt.
+  await sql`UPDATE publications SET visibility = 'public' WHERE article_id = ${legacy}`;
+  const swept = await withdrawUnjudgedPublications(100);
+  assert.equal(swept.withdrawn, 1);
+  assert.deepEqual(
+    [(await projection(legacy)).visibility, (await projection(judged)).visibility, (await projection(manual)).visibility],
+    ["withdrawn", "public", "public"],
+  );
+  assert.deepEqual(await withdrawUnjudgedPublications(100), { checked: 0, withdrawn: 0, waiting: false }, "nothing left to take down");
+  assert.equal((await processArticle(legacy)).state, "pass");
+  const back = await projection(legacy);
+  assert.equal(back.visibility, "public", "its finished judgement publishes it again");
+  assert.notEqual(back.score, null);
 });
 
 test("BR-PUB-08: judging a selected Chinese original again keeps its last complete projection until the new judgement commits", async () => {
@@ -756,15 +788,15 @@ test("current input metadata keeps its new scope receipt after score failure", a
     language: "zh",
     bodyText: `SCFAIL：铜矿项目扩大产能，公告说明地点、产量和原始条件。${T}`.repeat(4),
   });
-  assert.equal((await processArticle(id)).state, "unknown-receipt", "a lost response remains unknown while confirmed scope stays public");
-  assert.equal((await projection(id)).visibility, "public");
+  assert.equal((await processArticle(id)).state, "unknown-receipt", "a lost response remains unknown");
+  assert.equal((await projection(id))?.visibility ?? "withdrawn", "withdrawn", "not judged: not public (TASK-0780)");
   try {
     await sql`UPDATE sources SET name = '来源名称已核正' WHERE id = ${SOURCE}`;
     const hits = provider.hits();
     await publishArticle(id);
-    assert.equal((await projection(id)).visibility, "public", "a rename alone withdraws nothing and pays nothing");
+    assert.equal((await projection(id))?.visibility ?? "withdrawn", "withdrawn", "a rename alone publishes nothing and pays nothing");
     assert.equal(provider.hits(), hits);
-    assert.equal((await processArticle(id)).state, "unknown-receipt", "a lost response remains unknown while confirmed scope stays public");
+    assert.equal((await processArticle(id)).state, "unknown-receipt", "a lost response remains unknown");
     const [material] = await sql`SELECT revision FROM articles WHERE id = ${id}`;
     const receipts = await sql`SELECT id, status, request->>'userHash' AS input_hash FROM receipts
       WHERE purpose = 'prefilter_article' AND subject = ${`article:${id}@1`} ORDER BY id`;
@@ -774,7 +806,7 @@ test("current input metadata keeps its new scope receipt after score failure", a
     assert.ok(receipts.every((receipt) => receipt.status === "completed"));
     assert.ok((await row(id)).receipt_ids.includes(receipts[1]!.id));
     const current = await projection(id);
-    assert.deepEqual([current.visibility, current.selected, current.score], ["public", false, null]);
+    assert.deepEqual([current?.visibility ?? "withdrawn", current?.selected ?? false, current?.score ?? null], ["withdrawn", false, null]);
   } finally {
     await sql`UPDATE sources SET name = 'Test analyze source' WHERE id = ${SOURCE}`;
   }

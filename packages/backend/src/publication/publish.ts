@@ -457,6 +457,28 @@ const addressOf = () => sql`regexp_replace(a.identity_key, '^source:[^:]*:(?=(ur
  * A manual withdrawal follows the address (rule 7): the same address arriving from another source, or from a source
  * removed and added again under a new ID, is new material with no override of its own and must not reappear.
  */
+/**
+ * A judgement that went past the scores on real material: analyze-article.ts writes `scores` (null when there were
+ * none to give) beside the writer's copy. A prefilter-only row has neither, nor has the no-material wait (`scores: null`,
+ * no writer), which must not admit a body read later. A score or a Chinese title also proves it, whatever the format. The SQL in
+ * hasCompleteJudgement and withdrawUnjudgedPublications reads the same.
+ */
+export function completeJudgement(row: { score?: unknown; title_zh?: string | null; output: unknown } | undefined): boolean {
+  if (!row) return false;
+  if ((row.score !== null && row.score !== undefined) || row.title_zh?.trim()) return true;
+  const output = row.output;
+  if (!output || typeof output !== "object" || !("scores" in output)) return false;
+  const o = output as { scores: unknown; writer?: unknown };
+  return o.scores !== null || (typeof o.writer === "string" && o.writer !== "");
+}
+/** The latest judgement, else any earlier one: an item judged once stays judged while a new revision waits for its own. */
+async function hasCompleteJudgement(db: Db, articleId: string, latest: Parameters<typeof completeJudgement>[0]): Promise<boolean> {
+  if (completeJudgement(latest)) return true;
+  const [row] = await db`SELECT 1 FROM analyses a WHERE a.article_id=${articleId} AND (a.score IS NOT NULL OR coalesce(trim(a.title_zh),'') <> ''
+  OR (a.output ? 'scores' AND (a.output->'scores' <> 'null'::jsonb OR coalesce(a.output->>'writer','') <> ''))) LIMIT 1`;
+  return !!row;
+}
+
 async function addressWithdrawn(db: Db, articleId: string, identityKey: string | null | undefined): Promise<boolean> {
   const address = addressIdentity(identityKey);
   if (!address) return false;
@@ -582,13 +604,18 @@ export async function publishArticleTx(
   const hasMaterial = (!!usableSourceText(article.body_text, article.excerpt) || postReady) && !failedBody;
   const language = normalizeSourceLanguage(article.language);
   const nativeChinese = isChineseOriginal(language);
-  // Wide admission (BR-SEL-01): only a BLOCK keeps an item out. PASS, UNKNOWN and "not judged yet" go on;
-  // the latest judgement holds until a newer revision is judged, and the manual 收录 choice outranks it.
+  // Wide admission (BR-SEL-01): a BLOCK keeps an item out; PASS and UNKNOWN go on once judged. The latest judgement
+  // holds until a newer revision is judged, and the manual 收录 choice outranks it.
   // Material that is never judged (hot_signal and isolated sources mark it "skipped") stays out even after its
-  // source becomes editorial: nothing would ever judge it (INV-13 lets an item wait for its judgement only).
+  // source becomes editorial: nothing would ever judge it.
   const manualScope = f.relevance === "pass" || f.relevance === "block" ? f.relevance : null;
   const scope = manualScope ?? storedAnalysis?.relevance ?? (article.processing_state === "skipped" ? "block" : null);
-  const admitted = scope !== "block";
+  // Nothing is public before it is judged (Owner 2026-12-04, TASK-0780): the prefilter alone, or no judgement at all
+  // while paid calls wait, put 174 of 338 items on the site unscored (a state banquet, a Tibetan farming title list).
+  // A judgement counts once it went past the scores, scored or not (refused, a tier without threshold); a person's
+  // 收录 choice or own copy stands in for it.
+  const judged = manualScope !== null || manualContent || (await hasCompleteJudgement(tx, articleId, storedAnalysis));
+  const admitted = scope !== "block" && judged;
   const bodyMode = post
     ? source.site_fulltext &&
       (article.body_status === "ok" || verbatim) &&
@@ -1354,4 +1381,30 @@ export async function repairPublicationTimes(limit = 100) {
   }
   if (failures.length) throw new AggregateError(failures, "Some source time projections could not be refreshed");
   return { checked, changed, waiting: false };
+}
+
+/**
+ * Items the old rule put on the site before they were judged (TASK-0780): published again, the judgement gate takes
+ * them down until their analysis finishes, and that analysis publishes them again. Nothing is deleted. Items a person
+ * admitted or rewrote keep their manual decision and are left alone. Bounded; no model call.
+ */
+export async function withdrawUnjudgedPublications(limit = 100) {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new Error("Invalid unjudged sweep bound");
+  try {
+    await requireRuntimeRunning("news", ["publication"]);
+  } catch (error) {
+    if (error instanceof RuntimeControlPaused) return { checked: 0, withdrawn: 0, waiting: true };
+    throw error;
+  }
+  const rows = await sql<{ article_id: string }[]>`
+    SELECT p.article_id FROM publications p JOIN sources s ON s.id=p.source_id
+    WHERE s.lane='news' AND p.visibility<>'withdrawn'
+      AND NOT EXISTS (SELECT 1 FROM analyses a WHERE a.article_id=p.article_id AND (a.score IS NOT NULL OR coalesce(trim(a.title_zh),'') <> ''
+  OR (a.output ? 'scores' AND (a.output->'scores' <> 'null'::jsonb OR coalesce(a.output->>'writer','') <> ''))))
+      AND NOT EXISTS (SELECT 1 FROM editorial_overrides o WHERE o.article_id=p.article_id)
+      AND NOT EXISTS (SELECT 1 FROM publication.manual_copies m WHERE m.article_id=p.article_id AND m.manual_revision_id IS NOT NULL)
+    ORDER BY p.timeline_at DESC,p.article_id LIMIT ${limit}`;
+  let withdrawn = 0;
+  for (const { article_id } of rows) if ((await publishArticle(article_id))?.visibility === "withdrawn") withdrawn++;
+  return { checked: rows.length, withdrawn, waiting: false };
 }
