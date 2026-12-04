@@ -243,16 +243,23 @@ export function withMiningFilter(config: Record<string, unknown>): Record<string
 
 const ORDER = ["too_few_items", "no_config", "stale", "off_topic"];
 
-/** The article:published_time of article pages, all or nothing (the same meta the guessed configuration reads). */
-async function detailDates(source: SourceRow, candidateId: string, urls: string[]): Promise<string[]> {
-  const out: string[] = [];
+/**
+ * The article:published_time of each article page the configuration would read (the first ten items, as the collector's
+ * detail step does), keyed by URL; pages without the meta are simply absent. A long host deferral propagates (CrawlDeferred)
+ * so the candidate is retried at that time instead of being judged on a partial sample.
+ */
+async function detailDates(source: SourceRow, candidateId: string, urls: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
   for (const url of urls) {
-    const res = await paced(() =>
-      withSourceCrawl(source, `probe-detail:${candidateId}:${url}`, () => crawlFetch(url, { timeoutMs: 30_000, maxBytes: 4_000_000 })),
-    );
+    let res: Awaited<ReturnType<typeof crawlFetch>>;
+    try {
+      res = await paced(() => withSourceCrawl(source, `probe-detail:${candidateId}:${url}`, () => crawlFetch(url, { timeoutMs: 30_000, maxBytes: 4_000_000 })));
+    } catch (error) {
+      if (error instanceof CrawlDeferred) throw error;
+      continue;
+    }
     const value = res.status === 200 ? cheerio.load(res.text())('meta[property="article:published_time"]').attr("content") : undefined;
-    if (!value || !Number.isFinite(Date.parse(value))) return [];
-    out.push(new Date(value).toISOString());
+    if (value && Number.isFinite(Date.parse(value))) out.set(url, new Date(value).toISOString());
   }
   return out;
 }
@@ -317,16 +324,23 @@ export async function probeCandidate(candidate: ProbeCandidate, preview: Preview
       continue;
     }
     let judged = judgePreview(result, candidate.url, now);
-    // A list without dates whose configuration reads them from each article page: check two article pages.
+    // A list without dates whose configuration reads them from each article page: read those pages, and count only the
+    // dates actually found, each on its own item.
     if (judged.reason === "no_config" && judged.metrics.dated < SOURCE_PIPELINE.probe.minDatedShare && attempt.config.detail) {
-      const dates = await detailDates(
-        probeSource,
-        candidate.id,
-        result.items.slice(0, 2).map((i) => i.url),
-      ).catch(() => []);
-      if (dates.length === 2)
+      let dates: Map<string, string>;
+      try {
+        dates = await detailDates(
+          probeSource,
+          candidate.id,
+          result.items.slice(0, 10).map((i) => i.url),
+        );
+      } catch (error) {
+        if (error instanceof CrawlDeferred) return { ok: false, reason: "deferred", retryAt: error.retryAt, tried };
+        throw error;
+      }
+      if (dates.size)
         judged = judgePreview(
-          { ...result, items: result.items.map((item, i) => ({ ...item, publishedAt: item.publishedAt ?? dates[Math.min(i, 1)]! })) },
+          { ...result, items: result.items.map((item) => ({ ...item, publishedAt: item.publishedAt ?? dates.get(item.url) ?? null })) },
           candidate.url,
           now,
         );

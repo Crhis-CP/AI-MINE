@@ -12,6 +12,7 @@ import { assertSupportedConfig } from "@amp/backend/sources/config-keys";
 import {
   PIPELINE_ACTOR,
   probeDueCandidates,
+  repairRunning,
   reviewTrials,
   runSourcePipeline,
   importCandidates,
@@ -36,6 +37,20 @@ const server = createServer((req, res) => {
   if (req.url === "/robots.txt") {
     res.setHeader("content-type", "text/plain");
     return res.end("User-agent: *\nAllow: /");
+  }
+  // A list without dates whose article pages carry article:published_time on only two of ten articles.
+  if (req.url === "/lista") {
+    res.setHeader("content-type", "text/html");
+    return res.end(
+      `<html><body>${Array.from({ length: 10 }, (_, i) => `<article class="nota"><h2><a href="/art/${i}">Nueva exploración minera de litio número ${i} en Salta</a></h2></article>`).join("")}</body></html>`,
+    );
+  }
+  if (req.url?.startsWith("/art/")) {
+    res.setHeader("content-type", "text/html");
+    const i = Number(req.url.slice(5));
+    return res.end(
+      `<html><head>${i < 2 ? `<meta property="article:published_time" content="${new Date(Date.now() - day).toISOString()}">` : ""}</head><body>Nota</body></html>`,
+    );
   }
   if (req.url === "/feed") {
     res.setHeader("content-type", "application/rss+xml");
@@ -144,7 +159,15 @@ test("pipeline: off does nothing; trial probes and runs isolated; on promotes; a
   await sql`INSERT INTO settings (key, value, updated_by) VALUES ('sources.pipeline', ${sql.json("trial")}, 'test')`;
   const entry = { url: `${origin}/noticias`, name: "合成阿根廷矿业新闻", region: "AR-A", publisher: "media" as const, language: "es" };
   const file = (...candidates: (typeof entry)[]) => ({ country: "AR", candidates });
-  assert.deepEqual(await importCandidates(file(entry), { apply: false }), { country: "AR", added: 1, changed: 0, unchanged: 0, retired: 0, apply: false });
+  assert.deepEqual(await importCandidates(file(entry), { apply: false }), {
+    country: "AR",
+    added: 1,
+    changed: 0,
+    unchanged: 0,
+    conflicts: [],
+    retired: 0,
+    apply: false,
+  });
   assert.equal((await sql`SELECT count(*)::int AS n FROM sources.source_candidates`)[0]!.n, 0);
   assert.equal((await importCandidates(file(entry), { apply: true })).added, 1);
   assert.equal((await importCandidates(file(entry), { apply: true })).unchanged, 1);
@@ -171,10 +194,27 @@ test("pipeline: off does nothing; trial probes and runs isolated; on promotes; a
     await sql`INSERT INTO articles (id,source_id,identity_key,url,title,published_at,discovered_at,timeline_at)
       VALUES (${`pipe-${i}`},${source.id},${`pipe-${i}`},${`${origin}/nota-${i}`},${`Litio ${i}`},now()-interval '1 day',now()-interval '1 day',now()-interval '1 day')`;
   assert.deepEqual(await reviewTrials("trial"), { waiting: 1 });
+  // A tick that started in "on" but finds the switch back at "trial" promotes nothing.
+  assert.deepEqual(await reviewTrials("on"), { waiting: 1 });
   await sql`UPDATE settings SET value=${sql.json("on")} WHERE key='sources.pipeline'`;
-  assert.deepEqual(await reviewTrials("on"), { promoted: 1 });
+  // Two ticks at once promote it once.
+  const ticks = await Promise.all([reviewTrials("on"), reviewTrials("on")]);
+  assert.equal(
+    ticks.reduce((n, t) => n + (t.promoted ?? 0), 0),
+    1,
+    JSON.stringify(ticks),
+  );
   assert.equal((await sourceDetail(source.id))!.source.participation_mode, "editorial");
   assert.match((await pipelineWeeklyLine(new Date(Date.now() - 7 * day)))!, /已转正 1 个（本周 1 个）/);
+
+  // A change nobody audited (or one older than the recent history) still shows: the source no longer matches what the
+  // pipeline left, so it is let go.
+  await sql`UPDATE sources SET tier='T1' WHERE id=${source.id}`;
+  assert.deepEqual(await repairRunning(), {});
+  await sql`UPDATE sources SET health='failing',last_ok_at=now()-interval '3 days' WHERE id=${source.id}`;
+  assert.deepEqual(await repairRunning(), { released: 1 });
+  await sql`UPDATE sources SET tier='T2',health='ok' WHERE id=${source.id}`;
+  await sql`UPDATE sources.source_candidates SET state='promoted'`;
 
   // A person pauses it: the pipeline lets go and never touches it again.
   const current = (await sourceDetail(source.id))!.source;
@@ -196,9 +236,26 @@ test("pipeline: off does nothing; trial probes and runs isolated; on promotes; a
   );
   assert.equal(listOnly.tried.includes("declared-feed"), false);
 
+  // Dates read from article pages count only where a page had one: 2 of 10 is not enough.
+  const twoOfTen = await probeCandidate({ id: "dates", url: `${origin}/lista`, name: "x", language: "es", hint: {} }, (draft) => previewSource(draft) as never);
+  assert.equal(twoOfTen.ok, false);
+  assert.equal(!twoOfTen.ok && twoOfTen.reason, "no_config");
+  assert.equal("metrics" in twoOfTen && twoOfTen.metrics?.dated, 0.2);
+
   // A second entry reading the same feed is a duplicate; dropped from the list, it is retired.
   const other = { ...entry, url: `${origin}/otra`, name: "合成重复" };
   await importCandidates(file(entry, other), { apply: true });
   assert.deepEqual(await probeDueCandidates(5), { duplicate: 1 });
   assert.equal((await importCandidates(file(entry), { apply: true, retireMissing: true })).retired, 1);
+
+  // A rename counts as a change in the dry run and is written; the same file again is unchanged.
+  const renamed = { ...entry, name: "合成阿根廷矿业新闻（改名）" };
+  assert.equal((await importCandidates(file(renamed), { apply: false })).changed, 1);
+  assert.equal((await importCandidates(file(renamed), { apply: true })).changed, 1);
+  assert.equal((await importCandidates(file(renamed), { apply: true })).unchanged, 1);
+  // The same URL in another country's file is a conflict, reported and left alone.
+  const chile = await importCandidates({ country: "CL", candidates: [{ ...renamed, region: "CL" }] }, { apply: true });
+  assert.deepEqual([chile.added, chile.changed, chile.conflicts.length], [0, 0, 1]);
+  const [kept] = await sql<{ country: string; name: string }[]>`SELECT country,name FROM sources.source_candidates WHERE url=${entry.url}`;
+  assert.deepEqual({ ...kept }, { country: "AR", name: renamed.name });
 });

@@ -9,6 +9,8 @@
 --   reason: the code of the last outcome (robots_disallowed, no_config, stale, off_topic, duplicate, ...).
 --   hint: the imported entry's optional fields (feed, kind/config, tier, first_party, owner_entity_id, ref); hint_hash
 --   changes when a re-import changes the entry, which makes a parked or rejected candidate due again.
+--   source_fingerprint: a hash of the person-controlled settings of the source as the pipeline last left them; any
+--   difference means a person took the source over.
 CREATE TABLE sources.source_candidates (
   id text PRIMARY KEY,
   url text NOT NULL,
@@ -24,6 +26,7 @@ CREATE TABLE sources.source_candidates (
     CHECK (state IN ('pending','trial','promoted','parked','rejected','released','retired')),
   reason text,
   source_id text REFERENCES public.sources(id),
+  source_fingerprint text,
   attempts integer NOT NULL DEFAULT 0,
   next_probe_at timestamptz NOT NULL DEFAULT now(),
   lease_until timestamptz,
