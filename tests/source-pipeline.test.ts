@@ -9,6 +9,7 @@ import { stopBoss } from "@amp/backend/jobs/queue";
 import { previewSource, sourceDetail, updateSource } from "@amp/backend/admin/sources";
 import { noiseFiltered } from "@amp/backend/sources/collect";
 import { assertSupportedConfig } from "@amp/backend/sources/config-keys";
+import { changeOwnerLaneControls, listLaneControls } from "@amp/backend/operations/lane-controls";
 import {
   PIPELINE_ACTOR,
   probeDueCandidates,
@@ -196,33 +197,46 @@ test("pipeline: off does nothing; trial probes and runs isolated; on promotes; a
   assert.deepEqual(await reviewTrials("trial"), { waiting: 1 });
   // A tick that started in "on" but finds the switch back at "trial" promotes nothing.
   assert.deepEqual(await reviewTrials("on"), { waiting: 1 });
-  // A tick that stopped between taking a promotion and changing the source: with the switch at "trial" the place is
-  // given back; with "on" the next ticks finish it, once, however many run at the same time.
-  const stall = () => sql`UPDATE sources.source_candidates SET state='promoted',decided_at=now()-interval '11 minutes',promoted_at=now(),promoted_per_day=1`;
-  await stall();
-  assert.deepEqual(await reviewTrials("trial"), { waiting: 1 });
-  const [back] = await sql`SELECT state,promoted_at FROM sources.source_candidates`;
-  assert.deepEqual({ ...back }, { state: "trial", promoted_at: null });
+  // A switch change and a promotion are ordered by the switch's row: a promotion that meets a change in progress waits for
+  // it and then sees it, so nothing of a promotion is ever written (no editorial change in the audit).
   await sql`UPDATE settings SET value=${sql.json("on")} WHERE key='sources.pipeline'`;
-  // The switch turned back while the promotion's source write waits for the source row: the switch wins.
-  await stall();
-  let unlock!: () => void;
-  const gate = new Promise<void>((resolve) => (unlock = resolve));
-  const holder = sql.begin(async (tx) => {
-    await tx`SELECT id FROM sources WHERE id=${source.id} FOR UPDATE`;
+  let commit!: () => void;
+  const gate = new Promise<void>((resolve) => (commit = resolve));
+  const switching = sql.begin(async (tx) => {
+    await tx`UPDATE settings SET value=${tx.json("trial")} WHERE key='sources.pipeline'`;
     await gate;
   });
   await new Promise((resolve) => setTimeout(resolve, 100));
   const waiting = reviewTrials("on");
-  await new Promise((resolve) => setTimeout(resolve, 500));
-  await sql`UPDATE settings SET value=${sql.json("trial")} WHERE key='sources.pipeline'`;
-  unlock();
-  await holder;
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  commit();
+  await switching;
   assert.deepEqual(await waiting, { waiting: 1 });
   assert.equal((await sourceDetail(source.id))!.source.participation_mode, "isolated");
   assert.equal((await sql`SELECT state FROM sources.source_candidates`)[0]!.state, "trial");
+  const editorialChanges = await sql`SELECT 1 FROM audit_log WHERE subject=${`source:${source.id}`} AND after->>'participation_mode'='editorial'`;
+  assert.equal(editorialChanges.length, 0);
   await sql`UPDATE settings SET value=${sql.json("on")} WHERE key='sources.pipeline'`;
-  await stall();
+  // Paused news processing holds promotions too.
+  const control = async (action: "pause" | "resume") => {
+    const current = (await listLaneControls()).owner_revisions.find((r) => r.lane === "news" && r.switch === "processing")!.revision;
+    await changeOwnerLaneControls(
+      {
+        lane: "news",
+        mode: "processing",
+        reason: "合成：暂停资讯加工",
+        confirm_all: false,
+        action,
+        expected_revisions: { processing: current },
+        ...(action === "pause" ? { expires_at: new Date(Date.now() + 3600_000).toISOString() } : {}),
+      },
+      "test",
+    );
+  };
+  await control("pause");
+  assert.deepEqual(await reviewTrials("on"), { waiting: 1 });
+  await control("resume");
+  // Two ticks at once promote it once.
   const ticks = await Promise.all([reviewTrials("on"), reviewTrials("on")]);
   assert.equal(
     ticks.reduce((n, t) => n + (t.promoted ?? 0), 0),
@@ -237,7 +251,9 @@ test("pipeline: off does nothing; trial probes and runs isolated; on promotes; a
   const [promotedRow] = await sql<{ source_fingerprint: string }[]>`SELECT source_fingerprint FROM sources.source_candidates`;
   await sql`UPDATE sources.source_candidates SET pending_fingerprint=source_fingerprint,pending_at=now()-interval '1 minute',
     source_fingerprint='before-the-write'`;
-  assert.deepEqual(await reviewTrials("on"), {});
+  await sql`UPDATE sources SET health='failing',last_ok_at=now()-interval '3 days' WHERE id=${source.id}`;
+  assert.deepEqual(await repairRunning(), { repaired: 1 });
+  await sql`UPDATE sources SET health='ok',last_ok_at=now() WHERE id=${source.id}`;
   const [adopted] = await sql`SELECT state,source_fingerprint,pending_fingerprint FROM sources.source_candidates`;
   assert.deepEqual({ ...adopted }, { state: "promoted", source_fingerprint: promotedRow!.source_fingerprint, pending_fingerprint: null });
 
