@@ -47,7 +47,18 @@ cleanup_tools() {
   exit "$code"
 }
 trap cleanup_tools EXIT
-scp -q "${ssh_opts[@]}" "$here"/{release-transfer.py,release_artifact.py,release_capacity.py,release-cache.py,selection_env.py} "$host:$tools/"
+scp -q "${ssh_opts[@]}" "$here"/{release-transfer.py,release_artifact.py,release_capacity.py,release-cache.py,selection_env.py,registry_pull.py} "$host:$tools/"
+phase=registry-shadow
+# Shadow only (TASK-0762): time a pull by digest from ghcr.io and check it. The bundle below still deploys;
+# no outcome here stops the release, and nothing it pulls is used by a container.
+python3 -B "$here/registry_pull.py" fetch "$sha" "$local_dir/files" "$local_dir/shadow-plan.json" || true
+if scp -q "${ssh_opts[@]}" "$local_dir/shadow-plan.json" "$host:$tools/shadow-plan.json" &&
+  scp -q "${ssh_opts[@]}" "$local_dir/files/release-manifest.json" "$host:$tools/shadow-manifest.json" &&
+  shadow=$(remote "python3 -B $tools/registry_pull.py pull $tools/shadow-plan.json $tools/shadow-manifest.json"); then :; else
+  shadow='{"result": "failed", "reason": "shadow step did not run"}'
+fi
+printf '%s\n' "$shadow" | tee "$local_dir/shadow.json"
+phase=transfer
 args=("$sha" "$tree" "$manifest" "$bytes")
 if [[ -n ${AIMINE_BASIS_DIR:-} ]]; then
   [[ $AIMINE_BASIS_DIR =~ ^/opt/[A-Za-z0-9_./-]+$ && $AIMINE_BASIS_DIR != *..* ]] || { echo 'Invalid active-bundle directory' >&2; exit 2; }
@@ -99,5 +110,5 @@ free=$(remote "python3 -c 'import os; s=os.statvfs(\"/opt/aimine\"); print(s.f_b
 phase=cache
 protected=$(remote "flock -w 900 /opt/aimine/.ops/release.lock python3 -B $tools/release-cache.py $root $sha --ops /opt/aimine/.ops")
 python3 -B "$here/release-cache.py" "$(dirname -- "$local_dir")" "$sha" <<< "$protected"
-printf '已发布 %s，公网版本与冒烟核对通过。\n%s\n传输 %s 字节，历时 %s 秒，发布后可用 %s 字节；下一步由 Owner 核对读者效果。\n' \
-  "$version" "${AIMINE_READER_CHANGE:-读者变化见本次发布说明。}" "$sent" "$((SECONDS - start))" "$free"
+printf '已发布 %s，公网版本与冒烟核对通过。\n%s\n传输 %s 字节，历时 %s 秒，发布后可用 %s 字节；下一步由 Owner 核对读者效果。\n镜像仓库影子拉取（只计时，未用于发布）：%s\n' \
+  "$version" "${AIMINE_READER_CHANGE:-读者变化见本次发布说明。}" "$sent" "$((SECONDS - start))" "$free" "$shadow"
