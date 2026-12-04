@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { closeDb, initializeDb, type Sql, sql, type Tx } from "@amp/backend/db";
+import { readSnapshot } from "../packages/backend/src/pipeline/accuracy/snapshot.ts";
 import { browseFloorCondition, listedCondition } from "../packages/backend/src/publication/items.ts";
 
 export type Metric = "E1" | "E2" | "E3" | "E4";
@@ -185,22 +186,6 @@ export function eventUnits(rows: (ArticleRow & { event: string })[], answer: boo
 /** E4 looks at events with a report scored this much or more (the handbook's near-miss line). */
 const NEAR_MISS_SCORE = 45;
 const missStratum = (articles: CaseArticle[]) => ((articles[0]?.score ?? 0) >= 55 ? "score-55-up" : "score-45-55");
-
-/**
- * Runs `read` on one snapshot PostgreSQL refuses to write in: REPEATABLE READ, so every query sees the database as it
- * was at the first one and the four kinds can never disagree about a pick or a withdrawal made in between.
- */
-function readSnapshot<T>(db: Sql, read: (tx: Tx) => Promise<T>): Promise<T> {
-  return db.begin("isolation level repeatable read read only", async (tx) => {
-    await tx`SET LOCAL statement_timeout = '120s'`;
-    await tx`SET LOCAL lock_timeout = '2s'`;
-    await tx`SET LOCAL idle_in_transaction_session_timeout = '60s'`;
-    const [mode] = await tx<{ read_only: string; isolation: string }[]>`
-      SELECT current_setting('transaction_read_only') AS read_only, current_setting('transaction_isolation') AS isolation`;
-    if (mode?.read_only !== "on" || mode.isolation !== "repeatable read") throw new Error("accuracy sample: not a read-only snapshot; nothing read");
-    return read(tx);
-  }) as Promise<T>;
-}
 
 export type Units = Record<Metric, Unit[]> & {
   /** Articles in 全部 whose first public time was never observed (rows from before it was recorded): no week holds them. */
