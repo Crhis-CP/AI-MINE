@@ -149,6 +149,26 @@ class ChannelTests(unittest.TestCase):
                 verify.assert_called_once_with(stage / "files", new, tree, manifest)
                 self.assertTrue(image.is_file())
 
+    def test_transfer_without_a_bundle_of_the_running_release_sends_it_whole(self):
+        # The running release came from the layer cache (TASK-0764): its folder has the small files but no image.
+        t = module("release-transfer")
+        old, new, tree, manifest = "a" * 12, "b" * 40, "c" * 40, "d" * 64
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            ops = root / ".ops"; ops.mkdir(); (ops / "release.lock").touch()
+            layered = root / ("channel-" + old + "0" * 28) / "files"; layered.mkdir(parents=True)
+            (layered / "release-manifest.json").write_text(json.dumps({"source": {"sha": old + "0" * 28}, "image": {"tar_bytes": 1024}}))
+            stage = root / ("channel-" + new)
+            with patch.object(t, "ROOT", root), patch.object(t, "STAGE", root), patch.object(t, "active_release", return_value=old), \
+                    patch.object(t, "DISK_FLOOR", 0):
+                with patch.object(sys, "argv", ["transfer", "prepare", new, tree, manifest, "1024"]):
+                    t.main()
+                self.assertEqual(list((stage / "basis").iterdir()), [])
+                self.assertEqual((stage / "previous").read_text(), old)
+                with patch.object(sys, "argv", ["transfer", "prepare", new, tree, manifest, "1024", "--basis", str(layered)]), \
+                        self.assertRaisesRegex(ValueError, "Expected regular file"):
+                    t.main()
+
     def test_cache_only_removes_completed_bundles_outside_three_distinct_versions(self):
         c = module("release-cache")
         shas = [str(n) * 40 for n in range(1, 6)]
@@ -176,6 +196,9 @@ class ChannelTests(unittest.TestCase):
                 (folders[0] / "unknown-file").touch()
                 keep = c.protected_history(ops, shas[-1])
                 self.assertEqual(keep, {sha[:12]: image for sha, image in zip(shas[2:], ids[2:])})
+                # Before a layer transfer the live release is known only by its 12-character prefix: the same history.
+                self.assertEqual(c.protected_history(ops, shas[-1][:12]), keep)
+                self.assertEqual(c.protected_history(ops, shas[-1][:11] + "f"), {})
                 c.clean(root, shas[-1], keep, local)
                 self.assertEqual([f.exists() for f in folders], [True, False, True, True, True])
 

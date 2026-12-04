@@ -300,7 +300,7 @@ on_exit() {
         phase failed_previous_running
       else phase recovery_failed
       fi
-    else phase failed_before_switch
+    elif [[ $RELEASE_PHASE != layer_import_failed ]]; then phase failed_before_switch
     fi
     if [[ $RELEASE_PHASE != recovery_failed && -f "$RELEASE_BACKUP/previous-quality-gate.json" ]]; then
       cp -p "$RELEASE_BACKUP/previous-quality-gate.json" "$RELEASE_QUALITY_GATE"
@@ -355,7 +355,17 @@ PYI
 if [[ $RELEASE_MODE == recover ]]; then explicit_recovery; exit; fi
 [[ ! -e $RELEASE_BACKUP && ! -e $RELEASE_STAGE ]]
 printf '%s  %s\n' "$RELEASE_ARCHIVE_HASH" "$RELEASE_ARCHIVE" | sha256sum -c -
-python3 -B "$RELEASE_TOOLS/release_artifact.py" verify --directory "$RELEASE_BUNDLE" --sha "$RELEASE_SHA" --tree "$RELEASE_TREE" --manifest-sha256 "$RELEASE_MANIFEST_HASH"
+# The image comes from the bundle's image.tar.gz, or, without one, from the server's layer cache (TASK-0764).
+# A layer-cache problem exits 75: here before any journal, at import_verified_image as layer_import_failed. Nothing
+# live is touched either way, and the operator falls back to the bundle at once.
+RELEASE_LAYERS=(--files "$RELEASE_BUNDLE" --blobs "$AIMINE_STAGE_ROOT/blobs")
+if [[ -e $RELEASE_BUNDLE/image.tar.gz ]]; then
+  RELEASE_FORM=bundle
+  python3 -B "$RELEASE_TOOLS/release_artifact.py" verify --directory "$RELEASE_BUNDLE" --sha "$RELEASE_SHA" --tree "$RELEASE_TREE" --manifest-sha256 "$RELEASE_MANIFEST_HASH"
+else
+  RELEASE_FORM=layers
+  python3 -B "$RELEASE_TOOLS/oci_cache.py" check "$RELEASE_SHA" "$RELEASE_TREE" "$RELEASE_MANIFEST_HASH" "${RELEASE_LAYERS[@]}" || exit 75
+fi
 cmp "$RELEASE_ARCHIVE" "$RELEASE_BUNDLE/source.tar.gz"
 python3 -B "$RELEASE_TOOLS/prepare_capacity.py" --root "$RELEASE_ROOT" --backup-root "$AIMINE_BACKUP_ROOT" --lock-fd 9 --apply \
   --record "$RELEASE_ROOT/.ops/capacity-preparation-$RELEASE_ID-$RELEASE_ATTEMPT.json"
@@ -401,8 +411,18 @@ RELEASE_MONITOR=$!
 require_monitor
 phase import_verified_image
 tar -xzf "$RELEASE_ARCHIVE" -C "$RELEASE_STAGE" --strip-components=1
-docker image load --input "$RELEASE_BUNDLE/image.tar.gz"
-RELEASE_CANDIDATE_IMAGE=$(python3 -B "$RELEASE_TOOLS/release_artifact.py" loaded --directory "$RELEASE_BUNDLE" --manifest-sha256 "$RELEASE_MANIFEST_HASH")
+RELEASE_IMPORT_START=$SECONDS
+if [[ $RELEASE_FORM == bundle ]]; then
+  docker image load --input "$RELEASE_BUNDLE/image.tar.gz"
+  RELEASE_CANDIDATE_IMAGE=$(python3 -B "$RELEASE_TOOLS/release_artifact.py" loaded --directory "$RELEASE_BUNDLE" --manifest-sha256 "$RELEASE_MANIFEST_HASH")
+elif ! { python3 -B "$RELEASE_TOOLS/oci_cache.py" archive "$RELEASE_SHA" "$RELEASE_TREE" "$RELEASE_MANIFEST_HASH" "${RELEASE_LAYERS[@]}" | docker image load &&
+    RELEASE_CANDIDATE_IMAGE=$(python3 -B "$RELEASE_TOOLS/release_artifact.py" loaded --directory "$RELEASE_BUNDLE" --manifest-sha256 "$RELEASE_MANIFEST_HASH"); }; then
+  # Nothing live changed; release-one.sh retries this release with the bundle, which this phase alone permits.
+  phase layer_import_failed
+  exit 75
+fi
+RELEASE_IMPORT_SECONDS=$((SECONDS - RELEASE_IMPORT_START))
+printf '{"form":"%s","seconds":%s,"image":"%s"}\n' "$RELEASE_FORM" "$RELEASE_IMPORT_SECONDS" "$RELEASE_CANDIDATE_IMAGE" > "$RELEASE_ROOT/.ops/import-$RELEASE_ID-$RELEASE_ATTEMPT.json"
 docker image tag "$RELEASE_CANDIDATE_IMAGE" "$RELEASE_IMAGE"
 printf '%s\n' "$RELEASE_CANDIDATE_IMAGE" > "$RELEASE_BACKUP/candidate-image.txt"
 # Loading and unpacking are complete before the database recovery point and worker pause.
