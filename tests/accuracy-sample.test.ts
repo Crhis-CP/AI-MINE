@@ -107,6 +107,32 @@ test("each kind draws from its own population, with the system's answer and stra
   assert.ok(units.E4.every((u) => u.system_answer === false));
 });
 
+test("adjacent weeks: an event counts once, and a report picked the next week was plain 全部 at the first week's end", async () => {
+  const w1 = new Date("2026-11-02T16:00:00Z");
+  const w2 = new Date("2026-11-09T16:00:00Z");
+  const w3 = new Date("2026-11-16T16:00:00Z");
+  const day = (from: Date, d: number) => new Date(from.getTime() + d * 86_400_000);
+  const [{ id: x } = { id: 0 }] = await sql<{ id: number }[]>`INSERT INTO stories(public_id,title) VALUES(${randomUUID()},'合成铁矿罢工') RETURNING id`;
+  await article("x1", day(w1, 2));
+  await published("x1", day(w1, 2), { score: 50, story: x });
+  await article("x2", day(w2, 2));
+  await published("x2", day(w2, 2), { score: 60, story: x });
+  // Shown in week 1 as an ordinary report, picked in week 2.
+  await article("u", day(w1, 3));
+  await published("u", day(w1, 3), { score: 58, featured: true, shown: day(w1, 3), picked: day(w2, 1) });
+
+  const first = await readUnits(sql, w1, w2);
+  const second = await readUnits(sql, w2, w3);
+  const ids = (us: Unit[]) => us.map((u) => u.id).sort();
+  assert.deepEqual(ids(first.E2), ["u", "x1"], "u was in 全部 at the end of week 1, before its pick");
+  assert.deepEqual(ids(first.E4), ["article-u", `story-${x}`]);
+  assert.equal(first.E4.find((u) => u.id === `story-${x}`)!.articles.length, 1, "only what readers had seen by then");
+  assert.deepEqual(ids(first.E3), []);
+  assert.deepEqual(ids(second.E2), ["x2"]);
+  assert.deepEqual(ids(second.E3), ["article-u"]);
+  assert.deepEqual(ids(second.E4), [], "story x was counted in week 1, its first week");
+});
+
 test("the draw is fixed per week, independent of row order, proportional by stratum and never empties a stratum", () => {
   const unit = (id: string, stratum: string): Unit => ({ id, stratum, system_answer: false, system_reason: null, articles: [] });
   const units = [...Array.from({ length: 900 }, (_, i) => unit(`a${i}`, "big")), ...Array.from({ length: 10 }, (_, i) => unit(`s${i}`, "small"))];
