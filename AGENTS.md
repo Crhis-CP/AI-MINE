@@ -16,7 +16,13 @@ AI矿策（<https://aiminingpolicy.com>）给矿业从业者提供矿业资讯�
 - **Owner（Chris）**：定产品方向。花钱的事（充值、采购、扩容、新增付费服务、一次性花模型费的回填或重算）和删除生产数据，每次由他当次决定。LOGO 与站名是他定的，不改。
 - **Claude**：架构、规则、设计与实现、任务卡，审查 Codex 的代码，并合并检查通过的 PR（Owner 2026-11-19）。上面两类之外的取舍由 Claude 决定（Owner 2026-11-13 委托），包括评分与规则调整、启用资讯线信源、读者文案与更新说明；Claude 在看板上的指示与 Owner 同等效力。
 - **Codex**：发布、线上核对与只读查询，以及 Claude 写好任务卡指派的实现。生产环境只有 Codex 动。
-- 交接只在协作看板 [Issue #348](https://github.com/Crhis-CP/AI-MINE/issues/348)：开工前读最新一条【Claude→Codex】。消息格式与细则见 `docs/06-agents/03-claude-codex-collaboration.md`。
+- 交接只在协作看板 [Issue #348](https://github.com/Crhis-CP/AI-MINE/issues/348)：开工前读最新一条【Claude→Codex】。消息格式与细则见 `docs/06-agents/03-claude-codex-collaboration.md`，它与下面这条冲突处以下面为准。
+- **现行协同与发布边界**（2026-12-04 起，覆盖协同文件里的旧条款）：
+  - 各自只推自己的分支（Claude `claude/`，Codex `codex/`），不替对方同步或推送分支。
+  - 每个改动都要对方审过才合并：Codex 的 PR 由 Claude 审，在 #348 提请；Claude 的 PR 由 Codex 审。
+  - 只从完整 CI、回归和依赖审计全绿的 main 发布；审计没发现问题 Codex 就直接发布，不等 Owner。
+  - 发布前记下上一版；发布后核对首页、`/all`、法规页和后台任务，任一异常立即滚回上一版，并在 #348 留原因。
+  - 高风险逻辑先影子运行，再按任务卡的放行条件切换。
 
 ## 2. 开工前读这些
 
@@ -58,7 +64,7 @@ npm run contracts:gen                 # 重新生成对外接口文档
 
 - **合并前的完整检查不用手动跑**：GitHub Actions 在每个 PR 的最终提交上自动运行 `make verify`，必过检查名为 `make-verify`。PR 描述里必须有“- 任务卡：TASK-nnnn”一行。
 - 手续类检查（任务卡、更新说明、文档链接、名称、密钥）最先跑，失败就立即结束；说明见 `scripts/verify/README.md`。
-- 正式发布只由 Codex 用 `deploy/production-release.sh` 执行，审计没发现问题就直接发布（Owner 2026-12-04）；版本保留与清理见 `docs/runbooks/release-retention.md`。
+- 正式发布只由 Codex 用 `deploy/production-release.sh` 执行，审计没发现问题就直接发布（Owner 2026-12-04），条件和回滚见第 1 节“现行协同与发布边界”；版本保留与清理见 `docs/runbooks/release-retention.md`。
 
 ## 5. 授权边界
 
