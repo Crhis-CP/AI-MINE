@@ -478,11 +478,12 @@ export function completeJudgement(row: { score?: unknown; title_zh?: string | nu
  */
 async function hasCompleteJudgement(db: Db, articleId: string, latest: (Parameters<typeof completeJudgement>[0] & { relevance: string | null }) | undefined) {
   if (latest && (latest.relevance === "block" || completeJudgement(latest))) return latest.relevance !== "block";
-  const [row] = await db<{ blocked: boolean }[]>`SELECT a.relevance = 'block' AS blocked FROM analyses a WHERE a.article_id=${articleId}
+  const [row] = await db<{ blocked: boolean }[]>`SELECT coalesce(a.relevance,'') = 'block' AS blocked FROM analyses a WHERE a.article_id=${articleId}
     AND (a.relevance = 'block' OR a.score IS NOT NULL OR coalesce(trim(a.title_zh),'') <> ''
       OR (a.output ? 'scores' AND (a.output->'scores' <> 'null'::jsonb OR coalesce(a.output->>'writer','') <> '')))
     ORDER BY a.input_revision DESC, a.id DESC LIMIT 1`;
-  return row?.blocked === false;
+  // No decisive row is no judgement; a finished one written before relevance was stored (NULL) is not a BLOCK.
+  return row !== undefined && !row.blocked;
 }
 
 /** A person's decision that stands in for the judgement: 收录, or their own title or summary still in force. */
@@ -1409,17 +1410,21 @@ export async function withdrawUnjudgedPublications(limit = 100) {
     if (error instanceof RuntimeControlPaused) return { checked: 0, withdrawn: 0, waiting: true };
     throw error;
   }
-  // Same decision as hasCompleteJudgement and personAdmitted. A person's rewrite that lapsed on a new revision is left to
-  // that revision's own publish, which a new revision always gets.
+  // Same decision as hasCompleteJudgement and personAdmitted. A person's decision is exempt only as it stood when this
+  // revision was last published (manual_copies): not in conflict with the source. One that lapsed since, or was never
+  // checked against this revision, is published again here, which records its state and takes it down if it lapsed.
   const rows = await sql<{ article_id: string }[]>`
     SELECT p.article_id FROM publications p JOIN sources s ON s.id=p.source_id
-    LEFT JOIN LATERAL (SELECT a.relevance = 'block' AS blocked FROM analyses a WHERE a.article_id=p.article_id
+    LEFT JOIN LATERAL (SELECT coalesce(a.relevance,'') = 'block' AS blocked FROM analyses a WHERE a.article_id=p.article_id
       AND (a.relevance = 'block' OR a.score IS NOT NULL OR coalesce(trim(a.title_zh),'') <> ''
         OR (a.output ? 'scores' AND (a.output->'scores' <> 'null'::jsonb OR coalesce(a.output->>'writer','') <> '')))
       ORDER BY a.input_revision DESC, a.id DESC LIMIT 1) d ON true
     WHERE s.lane='news' AND p.visibility<>'withdrawn' AND coalesce(d.blocked, true)
-      AND NOT EXISTS (SELECT 1 FROM editorial_overrides o WHERE o.article_id=p.article_id
-        AND (o.fields->>'relevance' = 'pass' OR coalesce(trim(o.fields->>'title'),'') <> '' OR coalesce(trim(o.fields->>'summary'),'') <> ''))
+      AND NOT EXISTS (SELECT 1 FROM editorial_overrides o JOIN articles ar ON ar.id=o.article_id
+        JOIN publication.manual_copies mc ON mc.article_id=o.article_id AND mc.material_revision=ar.revision AND mc.state <> 'conflict'
+        WHERE o.article_id=p.article_id
+          AND (o.fields->>'relevance' = 'pass' OR ((coalesce(trim(o.fields->>'title'),'') <> '' OR coalesce(trim(o.fields->>'summary'),'') <> '')
+            AND mc.state NOT IN ('superseded','withdrawn'))))
     ORDER BY p.timeline_at DESC,p.article_id LIMIT ${limit}`;
   let withdrawn = 0;
   for (const { article_id } of rows) if ((await publishArticle(article_id))?.visibility === "withdrawn") withdrawn++;

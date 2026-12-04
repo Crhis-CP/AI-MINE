@@ -681,9 +681,10 @@ test("TASK-0780 (Codex review #639): only a standing manual 收录 or rewrite re
   const rewritten = await article("REWRITTEN", { title: "铜矿改写公告", language: "zh", bodyText: `REWRITTEN：${body} (${T})` });
   await confirmedManualEdit(rewritten, { fields: { summary: "人工导读：负责人核对后改写。" }, reason: "synthetic 改写", version: 0 }, "test");
   assert.equal((await projection(rewritten)).visibility, "public", "a standing rewrite admits");
-  await sql`UPDATE articles SET body_text = ${`REWRITTEN：原文已更新，产能与地点均有改动。${body} (${T})`}, revision = revision + 1 WHERE id = ${rewritten}`;
-  await publishArticle(rewritten);
-  assert.equal((await projection(rewritten)).visibility, "withdrawn", "a rewrite in conflict with the new revision does not admit it");
+  const standing = await article("STANDING", { title: "铜矿扩建公告", language: "zh", bodyText: `STANDING：${body} (${T})` });
+  await confirmedManualEdit(standing, { fields: { summary: "人工导读：负责人核对后改写。" }, reason: "synthetic 改写", version: 0 }, "test");
+  // The source changes under the rewrite; the old rule's item stays public until something publishes it again.
+  await sql`UPDATE articles SET body_text = ${`REWRITTEN：原文已更新，产能与地点均有改动。(${T})`}, revision = revision + 1 WHERE id = ${rewritten}`;
   // PASS, then BLOCK, then a third round only prefiltered: the BLOCK stands until that round finishes.
   const rounds = await article("ROUNDS", { title: "铜矿扩建公告", language: "zh", bodyText: `ROUNDS：${body} (${T})` });
   await judgement(rounds, "pass", { scores: null, writer: "fixture" });
@@ -701,8 +702,27 @@ test("TASK-0780 (Codex review #639): only a standing manual 收录 or rewrite re
   await sql`INSERT INTO editorial_overrides (article_id, visibility, reason, version, updated_by) VALUES (${clicked}, 'public', 'synthetic click', 1, 'test')`;
   await sql`UPDATE publications SET visibility = 'public' WHERE article_id IN (${clicked}, ${muted})`;
   const swept = await withdrawUnjudgedPublications(100);
-  assert.ok(swept.withdrawn >= 2);
-  assert.deepEqual([(await projection(clicked)).visibility, (await projection(muted)).visibility], ["withdrawn", "withdrawn"]);
+  assert.ok(swept.withdrawn >= 3);
+  assert.deepEqual(
+    [
+      (await projection(clicked)).visibility,
+      (await projection(muted)).visibility,
+      (await projection(rewritten)).visibility,
+      (await projection(standing)).visibility,
+    ],
+    ["withdrawn", "withdrawn", "withdrawn", "public"],
+    "a visibility click, a mute and a rewrite in conflict with its source are swept; a standing rewrite is not",
+  );
+  // A finished judgement stored before relevance was (NULL) still counts; a later prefilter PASS does not undo it.
+  const legacy = await article("LEGACYNULL", { title: "铜矿扩建公告", language: "zh", bodyText: `LEGACYNULL：${body} (${T})` });
+  await sql`INSERT INTO analyses (article_id, input_revision, origin, model, prompt_version, relevance, selected, score, output)
+    SELECT id, revision, 'model', 'fixture', 'fixture', NULL, false, 82, ${sql.json({ scores: { total: 82 }, writer: "fixture" } as never)} FROM articles WHERE id=${legacy}`;
+  await publishArticle(legacy);
+  assert.equal((await projection(legacy)).visibility, "public");
+  await judgement(legacy, "pass", { prefilter: { relevance: "pass" } });
+  await publishArticle(legacy);
+  assert.equal((await projection(legacy)).visibility, "public", "an old finished judgement with no stored relevance is not a BLOCK");
+  assert.equal((await withdrawUnjudgedPublications(100)).withdrawn, 0, "nor does the sweep take it down");
 });
 
 test("BR-PUB-08: judging a selected Chinese original again keeps its last complete projection until the new judgement commits", async () => {

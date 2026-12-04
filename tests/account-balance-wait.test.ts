@@ -42,6 +42,13 @@ test("the SQL test reads stored messages the same way, our own balance hold incl
     ["Budget for deepseek exhausted (day)", false],
     [providerRejection("deepseek", 402, BODY).message, true],
     ["deepseek HTTP 401: forbidden", false],
+    // Dajiala's balance code, as receipts stored it before the message said 余额不足 (Codex review #639).
+    ["dajiala post_history code 20001:", true],
+    ["dajiala article_detail code 20001: 账户余额不足", true],
+    ["dajiala post_history code 20001: 余额不足", true],
+    ["dajiala post_history code 20002: invalid", false],
+    ["dajiala post_history code 200011: other", false],
+    ["dajiala post_history: rate limited", false],
   ] as const) {
     const [row] = await sql<{ out: boolean }[]>`SELECT ${message} ~* ${ACCOUNT_OUT_SQL} AS out`;
     assert.equal(row!.out, expected, message);
