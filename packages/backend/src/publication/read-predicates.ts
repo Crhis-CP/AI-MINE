@@ -7,20 +7,23 @@ import type { TextMatchValues, SearchScoreValues } from "./mentions.ts";
  * the text and the pattern and then compares them, so on these columns plain LIKE gives the same answer without
  * lowering every stored text on every read: about four times cheaper on titles and summaries, fourteen times on bodies.
  *
+ * A guarded needle matches once its blockers are cut out of the text. Cutting only removes characters, so a text that
+ * matches contains the needle's first character: that cheap LIKE skips the regexp_replace on every other text.
+ *
  * Custom plans fold the bound guard flag, preserving direct trigram scans when no guarded character exists.
  */
 export function publicationTextMatches(values: TextMatchValues) {
   return sql`(CASE WHEN ${values.hasGuards} THEN (
     p.search_text LIKE ANY(${values.likes}::text[]) OR p.search_text ~* ANY(${values.latin}::text[])
-    OR CASE WHEN p.search_text IS NULL THEN NULL ELSE EXISTS (SELECT 1 FROM unnest(${values.guardRemovals}::text[],${values.guardLikes}::text[]) AS guards(removal,pattern)
-      WHERE regexp_replace(p.search_text,guards.removal,'','gi') LIKE guards.pattern) END)
+    OR CASE WHEN p.search_text IS NULL THEN NULL ELSE EXISTS (SELECT 1 FROM unnest(${values.guardRemovals}::text[],${values.guardLikes}::text[],${values.guardFirsts}::text[]) AS guards(removal,pattern,initial)
+      WHERE p.search_text LIKE guards.initial AND regexp_replace(p.search_text,guards.removal,'','gi') LIKE guards.pattern) END)
     ELSE p.search_text LIKE ANY(${values.likes}::text[]) OR p.search_text ~* ANY(${values.latin}::text[]) END)`;
 }
 export function bodyTextMatches(values: TextMatchValues) {
   return sql`(CASE WHEN ${values.hasGuards} THEN (
     ps.body LIKE ANY(${values.likes}::text[]) OR ps.body ~* ANY(${values.latin}::text[])
-    OR CASE WHEN ps.body IS NULL THEN NULL ELSE EXISTS (SELECT 1 FROM unnest(${values.guardRemovals}::text[],${values.guardLikes}::text[]) AS guards(removal,pattern)
-      WHERE regexp_replace(ps.body,guards.removal,'','gi') LIKE guards.pattern) END)
+    OR CASE WHEN ps.body IS NULL THEN NULL ELSE EXISTS (SELECT 1 FROM unnest(${values.guardRemovals}::text[],${values.guardLikes}::text[],${values.guardFirsts}::text[]) AS guards(removal,pattern,initial)
+      WHERE ps.body LIKE guards.initial AND regexp_replace(ps.body,guards.removal,'','gi') LIKE guards.pattern) END)
     ELSE ps.body LIKE ANY(${values.likes}::text[]) OR ps.body ~* ANY(${values.latin}::text[]) END)`;
 }
 
@@ -32,8 +35,8 @@ export function publicBodyTextMatches(values: TextMatchValues) {
 export function poolDirectTextMatches(values: TextMatchValues) {
   return sql`(CASE WHEN ${values.hasGuards} THEN (
     ps.direct LIKE ANY(${values.likes}::text[]) OR ps.direct ~* ANY(${values.latin}::text[])
-    OR CASE WHEN ps.direct IS NULL THEN NULL ELSE EXISTS (SELECT 1 FROM unnest(${values.guardRemovals}::text[],${values.guardLikes}::text[]) AS guards(removal,pattern)
-      WHERE regexp_replace(ps.direct,guards.removal,'','gi') LIKE guards.pattern) END)
+    OR CASE WHEN ps.direct IS NULL THEN NULL ELSE EXISTS (SELECT 1 FROM unnest(${values.guardRemovals}::text[],${values.guardLikes}::text[],${values.guardFirsts}::text[]) AS guards(removal,pattern,initial)
+      WHERE ps.direct LIKE guards.initial AND regexp_replace(ps.direct,guards.removal,'','gi') LIKE guards.pattern) END)
     ELSE ps.direct LIKE ANY(${values.likes}::text[]) OR ps.direct ~* ANY(${values.latin}::text[]) END)`;
 }
 export function searchPartScore(values: SearchScoreValues) {
@@ -63,7 +66,7 @@ export function reportSearchTextMatches(values: TextMatchValues, relevance: bool
     ELSE p.search_text LIKE ANY(${values.contains}::text[]) END) AND EXISTS (SELECT 1 FROM unnest(CASE WHEN ${relevance} THEN ARRAY[ps.direct,ps.body] ELSE ARRAY[p.search_text] END) AS reading_text(value)
     WHERE CASE WHEN ${values.hasGuards} THEN (
       value LIKE ANY(${values.likes}::text[]) OR value ~* ANY(${values.latin}::text[])
-      OR CASE WHEN value IS NULL THEN NULL ELSE EXISTS (SELECT 1 FROM unnest(${values.guardRemovals}::text[],${values.guardLikes}::text[]) AS guards(removal,pattern)
-        WHERE regexp_replace(value,guards.removal,'','gi') LIKE guards.pattern) END)
+      OR CASE WHEN value IS NULL THEN NULL ELSE EXISTS (SELECT 1 FROM unnest(${values.guardRemovals}::text[],${values.guardLikes}::text[],${values.guardFirsts}::text[]) AS guards(removal,pattern,initial)
+        WHERE value LIKE guards.initial AND regexp_replace(value,guards.removal,'','gi') LIKE guards.pattern) END)
       ELSE value LIKE ANY(${values.likes}::text[]) OR value ~* ANY(${values.latin}::text[]) END))`;
 }
