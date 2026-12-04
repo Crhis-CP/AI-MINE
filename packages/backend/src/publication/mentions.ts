@@ -285,6 +285,11 @@ export interface TextMatchValues {
   latin: string[];
   guardRemovals: string[];
   guardLikes: string[];
+  /**
+   * A LIKE pattern for the first character of each guarded needle: every text the needle matches contains it. Before
+   * storedCaseLike() holds it is "%", which every text matches, since a case-sensitive LIKE could skip an ILIKE match.
+   */
+  guardFirsts: string[];
   hasGuards: boolean;
   bodyPrefix: string | null;
   /**
@@ -321,6 +326,7 @@ function needleValues(needles: Needle[]): TextMatchValues {
           .join("|"),
       ),
     guardLikes: needles.filter((n) => n.kind === "guarded").map((n) => likePattern(n.text)),
+    guardFirsts: needles.filter((n) => n.kind === "guarded").map((n) => (storedCaseLike() ? likePattern([...n.text.toLowerCase()][0] ?? "") : "%")),
     hasGuards: needles.some((n) => n.kind === "guarded"),
   };
 }
