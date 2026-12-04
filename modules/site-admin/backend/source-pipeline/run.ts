@@ -42,7 +42,7 @@ type Row = {
 };
 export interface PipelineDeps {
   preview?: Preview;
-  probe?: (candidate: Row, preview: Preview) => Promise<ProbeOutcome>;
+  probe?: (candidate: Row & { kind?: Attempt["kind"] }, preview: Preview) => Promise<ProbeOutcome>;
   now?: () => number;
 }
 
@@ -234,7 +234,17 @@ async function waitShortly(at: Date | undefined, deadline: number): Promise<bool
 }
 
 async function probeOnce(row: Row, preview: Preview, deps: PipelineDeps, now: number): Promise<{ status: string; retryAt?: Date }> {
-  const candidate = { ...row, url: entryUrl(row), hint: row.hint as never };
+  // A candidate back from parked or re-imported may already have a source that a person has since taken over.
+  let kind: Attempt["kind"] | undefined;
+  if (row.source_id) {
+    const own = await ownSource(row.source_id);
+    if (!own) {
+      await sql`UPDATE sources.source_candidates SET state='released',decided_at=now(),lease_until=NULL,updated_at=now() WHERE id=${row.id}`;
+      return { status: "released" };
+    }
+    kind = own.kind;
+  }
+  const candidate = { ...row, url: entryUrl(row), hint: row.hint as never, kind };
   const outcome = await (deps.probe ?? ((c, p) => probeCandidate(c, p, now)))(candidate, preview).catch(
     () => ({ ok: false, reason: "unreachable", tried: [] }) as ProbeOutcome,
   );
@@ -292,14 +302,16 @@ export function trialVerdict(s: TrialStats): "wait" | "unstable" | "silent" | "u
   return null;
 }
 
-/** True once anyone but the pipeline changed, paused, archived or re-licensed the source. */
-async function releasedByPerson(sourceId: string): Promise<boolean> {
+/** The source while only the pipeline has acted on it; null once anyone else changed, paused, archived or re-licensed it. */
+async function ownSource(sourceId: string): Promise<{ kind: Attempt["kind"] } | null> {
   const detail = await sourceDetail(sourceId);
-  if (!detail || detail.source.archived_at) return true;
-  return detail.history.some(
+  if (!detail || detail.source.archived_at) return null;
+  const touched = detail.history.some(
     (row) => row.actor !== PIPELINE_ACTOR && ["source.update", "source.archive", "source.permission", "source.config.activate"].includes(String(row.action)),
   );
+  return touched ? null : { kind: detail.source.kind as Attempt["kind"] };
 }
+const releasedByPerson = async (sourceId: string) => !(await ownSource(sourceId));
 
 async function setSource(id: string, patch: Record<string, unknown>, reason: string) {
   const [source] = await sql<{ updated_at: Date }[]>`SELECT updated_at FROM sources WHERE id=${id}`;
@@ -376,13 +388,15 @@ export async function repairRunning(deps: PipelineDeps = {}) {
   const out: Record<string, number> = {};
   const preview: Preview = deps.preview ?? ((draft) => previewSource(draft) as ReturnType<Preview>);
   for (const row of rows) {
-    if (await releasedByPerson(row.source_id!)) {
+    const own = await ownSource(row.source_id!);
+    if (!own) {
       await sql`UPDATE sources.source_candidates SET state='released',decided_at=now(),updated_at=now() WHERE id=${row.id}`;
       out.released = (out.released ?? 0) + 1;
       continue;
     }
     await sql`UPDATE sources.source_candidates SET lease_until=now()+interval '1 day' WHERE id=${row.id}`;
-    const outcome = await (deps.probe ?? ((c, p) => probeCandidate(c, p)))({ ...row, url: entryUrl(row) }, preview).catch(() => null);
+    // The engine previews and activates a new configuration of the source's own kind only, so look for that kind.
+    const outcome = await (deps.probe ?? ((c, p) => probeCandidate(c, p)))({ ...row, url: entryUrl(row), kind: own.kind }, preview).catch(() => null);
     if (outcome?.ok) {
       try {
         await startTrial(row, outcome.attempt, { at: new Date().toISOString(), repaired: true, origin: outcome.attempt.origin }, true);

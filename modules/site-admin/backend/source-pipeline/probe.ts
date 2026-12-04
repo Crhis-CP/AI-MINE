@@ -16,6 +16,8 @@ export interface ProbeCandidate {
   name: string;
   language: string | null;
   hint: { feed?: string; kind?: string; config?: Record<string, unknown> };
+  /** Only configurations of this collector kind: an existing source keeps its kind when it is repaired. */
+  kind?: Attempt["kind"];
 }
 export type Attempt = { origin: string; kind: "rss" | "web_list" | "json_list"; config: Record<string, unknown> };
 export interface PreviewItem {
@@ -301,7 +303,7 @@ export async function probeCandidate(candidate: ProbeCandidate, preview: Preview
     if (!candidate.hint.feed && !candidate.hint.config) return { ok: false, reason: "unreachable", tried };
   }
   let best: { reason: string; metrics: ProbeMetrics } | null = null;
-  for (const attempt of attemptsFor(candidate, entry)) {
+  for (const attempt of attemptsFor(candidate, entry).filter((a) => !candidate.kind || a.kind === candidate.kind)) {
     tried.push(attempt.origin);
     let result: PreviewResult;
     try {

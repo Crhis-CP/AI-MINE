@@ -6,7 +6,7 @@ import { after, test } from "node:test";
 import { config } from "@amp/backend/config";
 import { sql, closeDb } from "@amp/backend/db";
 import { stopBoss } from "@amp/backend/jobs/queue";
-import { sourceDetail, updateSource } from "@amp/backend/admin/sources";
+import { previewSource, sourceDetail, updateSource } from "@amp/backend/admin/sources";
 import { noiseFiltered } from "@amp/backend/sources/collect";
 import { assertSupportedConfig } from "@amp/backend/sources/config-keys";
 import {
@@ -18,7 +18,7 @@ import {
   trialVerdict,
   pipelineWeeklyLine,
 } from "@amp/site-admin/source-pipeline";
-import { attemptsFor, guessListConfig, judgePreview } from "@amp/site-admin/source-pipeline/probe";
+import { attemptsFor, guessListConfig, judgePreview, probeCandidate } from "@amp/site-admin/source-pipeline/probe";
 import { catalogueProblems } from "@amp/industry/source-candidates";
 import { matchesLexicon, retryAfterDays } from "@amp/industry/source-pipeline";
 
@@ -184,6 +184,17 @@ test("pipeline: off does nothing; trial probes and runs isolated; on promotes; a
   assert.equal((await sourceDetail(source.id))!.source.enabled, false);
   const actors = (await sql<{ actor: string }[]>`SELECT DISTINCT actor FROM audit_log WHERE subject=${`source:${source.id}`}`).map((r) => r.actor);
   assert.deepEqual(actors.sort(), ["owner:test", PIPELINE_ACTOR].sort());
+  // Back in the probe queue (parked, or re-imported), it is released rather than enabled again.
+  await sql`UPDATE sources.source_candidates SET state='parked',next_probe_at=now()-interval '1 minute',lease_until=NULL`;
+  assert.deepEqual(await probeDueCandidates(5), { released: 1 });
+  assert.equal((await sourceDetail(source.id))!.source.enabled, false);
+
+  // Repairing keeps the source's kind: an RSS source is never offered a list configuration, and the reverse.
+  const listOnly = await probeCandidate(
+    { id: "kind", url: `${origin}/noticias`, name: "x", language: "es", hint: {}, kind: "web_list" },
+    (draft) => previewSource(draft) as never,
+  );
+  assert.equal(listOnly.tried.includes("declared-feed"), false);
 
   // A second entry reading the same feed is a duplicate; dropped from the list, it is retired.
   const other = { ...entry, url: `${origin}/otra`, name: "合成重复" };
