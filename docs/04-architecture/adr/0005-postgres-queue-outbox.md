@@ -7,9 +7,9 @@
 
 ## 背景
 
-A 包原标题“PostgreSQL 是唯一持久化”与部署文档“大对象直接存 COS”互相矛盾，模块表中也没有对象存储归属。法规线要按修订保存官方原件与附件（多为 PDF）；若存进数据库，数据库、备份和恢复演练会随之膨胀，重复旧项目的磁盘问题；AIHOT 只用本地数据卷，没有备份与多进程访问设计。旧批准任务书已要求“COS 保存获准 HTML、PDF、snapshot、大模型产物与备份，数据库保存 object key”（`docs/architecture/vnext/approved-target-brief.md:1768-1800@main`）。
+A 包原标题“PostgreSQL 是唯一持久化”与部署文档“大对象直接存 COS”互相矛盾，模块表中也没有对象存储归属。法规线要按修订保存官方原件与附件（多为 PDF）；若存进数据库，数据库、备份和恢复演练会随之膨胀，重复旧项目的磁盘问题；原工程只用本地数据卷，没有备份与多进程访问设计。旧批准任务书已要求“COS 保存获准 HTML、PDF、snapshot、大模型产物与备份，数据库保存 object key”（`docs/architecture/vnext/approved-target-brief.md:1768-1800@main`）。
 
-队列方面，A 只写了“幂等键 + outbox + 死信”，没写阶段成功标记存在哪里、重复事件如何去重、长任务租约被抢回后旧结果如何作废；AIHOT 靠 `localConcurrency: 1` 保证归组串行（`packages/backend/src/jobs/events.ts:12`），多 worker 时不成立。
+队列方面，A 只写了“幂等键 + outbox + 死信”，没写阶段成功标记存在哪里、重复事件如何去重、长任务租约被抢回后旧结果如何作废；原工程靠 `localConcurrency: 1` 保证归组串行（`packages/backend/src/jobs/events.ts:12`），多 worker 时不成立。
 
 ## 决定
 

@@ -5,7 +5,7 @@
 > 2. **冲突以谁为准**：这些文件与 v2.0 正文冲突时，**以 v2.0 正文和 `00-decision-ledger.md` 为准**（根 `README.md` 的事实优先级）。已知的冲突与过期陈述集中列在第 4 节；发现新的，改正文，不改本目录。
 > 3. **动过什么**：10 份文件除三类改动外，与 B 包原件逐字节相同：①9 处指向 B 包原目录结构的相对链接已改到 v2.0 的实际位置（第 3 节）；②`legacy-product-sources.md` 的 2 处本机绝对路径改为“路径已略”（卫生清理，D20-integrity-012）；③`historical-failure-catalog.md` 文首由坑点清单的维护者加了一段“v2.0 说明”（H→PIT 对照、证据类型、已知更正），B 原文未动。B 原文的论述与数字没有改。
 > 4. **引用写法**：包内引用 B 的文件写 `B:<B 包原路径>`（如 `B:architecture/04-data-model.md`），到第 2 节的对照表里找位置；B 的编号、证据代号和字母证据等级怎么读见第 5 节。
-> 5. **没有随包的 B 文件**：B 的旧仓库文件清单、工作树清单、两份校验结果、AIHOT 展开的源码树、B 的两个生成脚本和依赖清单；原因与替代见第 2 节。
+> 5. **没有随包的 B 文件**：B 的旧仓库文件清单、工作树清单、两份校验结果、原工程展开的源码树、B 的两个生成脚本和依赖清单；原因与替代见第 2 节。
 
 ---
 
@@ -15,7 +15,7 @@
 
 | 本目录文件 | B 包原路径 | 内容 | 在 v2.0 中被哪份文件承接 | B 原件 SHA-256（前 12 位） | 改动 |
 |---|---|---|---|---|---|
-| `01-aihot-assessment.md` | `architecture/01-aihot-assessment.md` | AIHOT 固定版本（885b736）的审视与复用地图：逐能力保留/改造/重写/关闭、12 条不能无审查继承的耦合、可复用测试 | `04-architecture/04-aihot-adoption.md`（“B 包 12 条耦合在本文的落点”一节逐条对应）；逐文件处置以 `appendix/B-aihot-file-inventory.md`（及 `.csv`）为准 | `b66106bc3d49` | 链接 3 处 |
+| `01-baseline-assessment.md` | `architecture/01-baseline-assessment.md` | 原工程固定版本（885b736）的审视与复用地图：逐能力保留/改造/重写/关闭、12 条不能无审查继承的耦合、可复用测试 | `04-architecture/04-baseline-adoption.md`（“B 包 12 条耦合在本文的落点”一节逐条对应）；逐文件处置以 `appendix/B-baseline-file-inventory.md`（及 `.csv`）为准 | `b66106bc3d49` | 链接 3 处 |
 | `02-target-architecture.md` | `architecture/02-target-architecture.md` | 目标架构：双业务线、运行视图、部署角色与权限、目标仓库结构、模块边界与依赖方向 | `04-architecture/01-target-architecture.md` 与 `04-architecture/03-module-map.md`（12 个业务模块 + 平台包，§2.3 有 A/B 模块名对照）；决定落在 `04-architecture/adr/` | `33ab63452b30` | 无 |
 | `03-stack-decisions.md` | `architecture/03-stack-decisions.md` | 技术栈推荐、替代方案、ADR-N01～N12、骨架冻结前的基准 | `04-architecture/02-tech-stack.md`（2026-09-30 重新核查版本，T-0001 以 lockfile 为准）与 `04-architecture/adr/`（`adr/README.md` 有 B:ADR-Nnn 对应列） | `dc3cdb77662c` | 无 |
 | `04-data-model.md` | `architecture/04-data-model.md` | 数据模型与写入所有权、核心数据字典、时间/金额/证据定义、唯一性与事务 | `03-data/01-domain-model.md`（ENT-xx 实体、状态机、ID 规则） | `3b6c03431d4e` | 无 |
@@ -46,7 +46,7 @@
 | `delivery/02-implementation-roadmap.md` | `06-agents/02-roadmap-and-wbs.md` | 改写承接（里程碑 M0–M5） |
 | `delivery/03-start-here-for-agents.md` | 根 `README.md`“使用方式”、`06-agents/templates/root-AGENTS.md`、`07-bootstrap/01-new-repo-bootstrap.md` | 改写承接 |
 | `delivery/decisions-and-open-items.md` | `00-decision-ledger.md`（已裁定）与 `08-open-questions.md`（待 Owner） | 改写承接 |
-| `evidence/aihot-source-manifest.json` | `research/aihot/aihot-source-manifest.json` | 原样随包（逐文件 SHA-256） |
+| `evidence/原工程文件清单（2026-12-04 删除） | 原工程文件清单（2026-12-04 删除） | 原样随包（逐文件 SHA-256） |
 | `evidence/coverage-and-baseline.md`、`discussion-distillation.md`、`legacy-product-sources.md` | 本目录同名文件 | 原件在本目录 |
 | `evidence/legacy-file-manifest.json` | — | 不随包：只覆盖 B 的本地 main（821 个文件），比远端 main 少 340 个且不含法规分支；基线由 `appendix/A-legacy-evidence-index.md` 第 0～1 节承担，Owner 要求不落地旧仓库副本（DEC-42） |
 | `evidence/package-validation.json` | — | 不随包：是 B 对 B 包自己的校验结果；v2.0 的校验结果是另一份文件（根目录 `evidence/package-validation.json`，由 `tools/validate_package.py` 对 v2.0 生成） |
@@ -61,9 +61,9 @@
 | `quality/01-acceptance-and-tests.md` | `05-quality/06-acceptance-scenarios.md` | 改写承接（T-001～T-096 编号不变，新增顺延） |
 | `quality/02-historical-failure-catalog.md` | 本目录 `historical-failure-catalog.md` | 原件在本目录（改名）；H→PIT 见第 1 节 |
 | `quality/03-traceability.json`、`quality/03-traceability.md` | `05-quality/07-traceability.json`、`05-quality/07-traceability.md` | 改写承接（`.json` 为规范源） |
-| `research/aihot/README.md` | `research/aihot/README.md` | 改写承接 |
-| `research/aihot/AIHOT-885b736….tar.gz`、`static-inventory.json` | `research/aihot/` 同名文件 | 原样随包 |
-| `research/aihot/source/`（502 个展开文件，含 `LICENSE`、`NOTICE`、`AGENTS.md`、`CLAUDE.md`、`.claude/`） | — | 不展开：归档内有同名文件（如 `AIHOT-885b736…/LICENSE`）；逐文件处置见 `appendix/B-aihot-file-inventory.md`。不展开是为避免嵌套的上游 AGENTS.md / CLAUDE.md 被 Agent 当成指令加载（D20-integrity-012） |
+| 原工程归档目录（2026-12-04 删除） | 原工程归档目录（2026-12-04 删除） | 改写承接 |
+| 原工程归档目录（2026-12-04 删除）原工程归档….tar.gz`、`static-inventory.json` | 原工程归档目录（2026-12-04 删除）同名文件 | 原样随包 |
+| 原工程归档目录（2026-12-04 删除）（502 个展开文件，含 `LICENSE`、`NOTICE`、`AGENTS.md`、`CLAUDE.md`、`.claude/`） | — | 不展开：归档内有同名文件（如原工程归档…/LICENSE`）；逐文件处置见 `appendix/B-baseline-file-inventory.md`。不展开是为避免嵌套的上游 AGENTS.md / CLAUDE.md 被 Agent 当成指令加载（D20-integrity-012） |
 | `templates/AGENTS.new-project.md` | `06-agents/templates/root-AGENTS.md` | 改写承接 |
 | `templates/module-task.md` | `06-agents/templates/task-card.md` | 改写承接 |
 | `tools/build_contracts.py`、`build_traceability.py`、`requirements-validation.txt` | — | 不随包：契约链路改为 Zod → OpenAPI（DEC-31）；追踪表以 `.json` 为规范源；校验器不依赖第三方库 |
@@ -78,18 +78,18 @@
 
 | 文件:行 | B 原链接目标 | 处理 | 现在指向 |
 |---|---|---|---|
-| `01-aihot-assessment.md:17` | `../evidence/aihot-source-manifest.json` | 改到 v2.0 位置 | `../../research/aihot/aihot-source-manifest.json` |
-| `01-aihot-assessment.md:25` | `../research/aihot/source/LICENSE` | 改纯文本，注“B 包原件，未随包” | v2.0 不展开源码树；归档内有同名文件，见 `research/aihot/README.md` |
-| `01-aihot-assessment.md:25` | `../research/aihot/source/NOTICE` | 同上 | 同上 |
+| `01-baseline-assessment.md:17` | `../evidence/原工程文件清单（2026-12-04 删除） | 改到 v2.0 位置 | 原工程文件清单（2026-12-04 删除） |
+| `01-baseline-assessment.md:25` | 原工程归档目录（2026-12-04 删除）LICENSE` | 改纯文本，注“B 包原件，未随包” | v2.0 不展开源码树；归档内有同名文件，见原工程归档目录（2026-12-04 删除） |
+| `01-baseline-assessment.md:25` | 原工程归档目录（2026-12-04 删除）NOTICE` | 同上 | 同上 |
 | `coverage-and-baseline.md:16` | `workspace-inventory.json` | 改纯文本，注“B 包原件，未随包” | 不收录（含本机路径） |
-| `coverage-and-baseline.md:23` | `../architecture/01-aihot-assessment.md` | 改到同目录 | `01-aihot-assessment.md` |
+| `coverage-and-baseline.md:23` | `../architecture/01-baseline-assessment.md` | 改到同目录 | `01-baseline-assessment.md` |
 | `coverage-and-baseline.md:24` | `../architecture/03-stack-decisions.md` | 改到同目录 | `03-stack-decisions.md` |
 | `coverage-and-baseline.md:36` | `package-validation.json` | 改纯文本，注“B 包原件，未随包” | 不收录（见第 2 节） |
 | `historical-failure-catalog.md` 前言（“证据 ID 见……”一句） | `../evidence/discussion-distillation.md` | 改到同目录 | `discussion-distillation.md` |
 | `historical-failure-catalog.md` 前言（同一句） | `01-acceptance-and-tests.md` | 改到 v2.0 位置 | `../../05-quality/06-acceptance-scenarios.md` |
 | `legacy-product-sources.md:9,11` | 两处本机绝对路径（不是链接） | 改为“本机主工作区（路径已略）”“本机法规工作树（路径已略）” | — |
 
-另有两处新增（不是链接改动）：其一，`01-aihot-assessment.md` 标题之后加了一行“v2.0 说明”，注明该评估已由 `04-architecture/04-aihot-adoption.md` 与 `appendix/B-aihot-file-inventory.md` 取代（上表该文件的行号已按加注后的位置给出）；其二，`historical-failure-catalog.md` 文首（标题之后、前言之前）由 `05-quality/02-pitfalls.md` 的维护者在合并时加了一段“v2.0 说明”——H→PIT 对照、证据类型、已知更正（H-012、H-015、H-031、H-036、H-009、H-013）与新增的 H-043；B 原文一字未动，该文件因此比 B 原件多 16 行，本 README 对它的定位改用文字而不用行号。
+另有两处新增（不是链接改动）：其一，`01-baseline-assessment.md` 标题之后加了一行“v2.0 说明”，注明该评估已由 `04-architecture/04-baseline-adoption.md` 与 `appendix/B-baseline-file-inventory.md` 取代（上表该文件的行号已按加注后的位置给出）；其二，`historical-failure-catalog.md` 文首（标题之后、前言之前）由 `05-quality/02-pitfalls.md` 的维护者在合并时加了一段“v2.0 说明”——H→PIT 对照、证据类型、已知更正（H-012、H-015、H-031、H-036、H-009、H-013）与新增的 H-043；B 原文一字未动，该文件因此比 B 原件多 16 行，本 README 对它的定位改用文字而不用行号。
 
 同目录内本来就有效的 6 条链接未动：`02-target-architecture.md:3` 的三条（数据模型、状态机、AI 边界）、`coverage-and-baseline.md:20,22`、`legacy-product-sources.md:15`；外部网址同样未动。
 
@@ -101,15 +101,15 @@
 
 | 本目录位置 | B 的说法 | v2.0 的取值 | 依据与落点 |
 |---|---|---|---|
-| `01-aihot-assessment.md:11,25`；`02-target-architecture.md:109` | 源码展开在 `research/aihot/source/`；导入时建立 `third-party/aihot/NOTICE` | 不展开源码，只带归档、清单与哈希；来源登记只用根 `NOTICE` + `UPSTREAM.md` + `upstream/aihot.lock.json`，不另设 third-party 目录 | `research/aihot/README.md`；`04-architecture/04-aihot-adoption.md` 第 6 节（上游同步与许可合规） |
-| `01-aihot-assessment.md:70,105`；`03-stack-decisions.md` 的 ADR-N09 | 生产权限绑定 immutable 身份（飞书 open_id/union_id）允许列表 | 只用密码的具名账号（负责人 + 具名管理员），不接飞书登录，不排期动态码 | DEC-05；`04-architecture/04-aihot-adoption.md` 的“负责人 + 具名管理员与审计”一节；ADR-0018 |
-| `01-aihot-assessment.md:69` | 飞书发送改为“仅发送通过发布规则的公开版本与明确订阅范围” | 飞书只作运行告警渠道，随首次生产部署上线；内容推送是不排期的扩展候选 | DEC-06、DEC-45 |
-| `01-aihot-assessment.md:63`；`02-target-architecture.md:177`；`03-stack-decisions.md:18` | pgvector / embedding 可选 | embedding 按新增付费依赖处理，须基准证明必要并经 Owner 同意；事件召回先用确定性候选 + DeepSeek 判定 | DEC-29 |
-| `01-aihot-assessment.md:58` | “预筛、评分、写作编排”重写，未点名具体内容行为 | 摘要压缩、翻译范围、译文截断、公司名规则等内容行为有必改清单 | `01-product/06-content-standards.md` §12.1；`04-architecture/04-aihot-adoption.md` 的“中文全文分段翻译与文本链路硬假设”一节 |
-| `01-aihot-assessment.md:86-89` | 私有页面要有审核队列、证据对照、草稿批准或退回 | 不设日常运营台、不设审稿关卡；审稿工具默认关闭，只用于建设期抽样与标注；必要私有操作用最小私有页面 | DEC-04、DEC-14；`01-product/04-private-operations.md` |
+| `01-baseline-assessment.md:11,25`；`02-target-architecture.md:109` | 源码展开在原工程归档目录（2026-12-04 删除）；导入时建立 `third-party/base/NOTICE` | 不展开源码，只带归档、清单与哈希；来源登记只用根 `NOTICE` + `NOTICE` + 原工程文件哈希登记（2026-12-04 删除），不另设 third-party 目录 | 原工程归档目录（2026-12-04 删除）；`04-architecture/04-baseline-adoption.md` 第 6 节（上游同步与许可合规） |
+| `01-baseline-assessment.md:70,105`；`03-stack-decisions.md` 的 ADR-N09 | 生产权限绑定 immutable 身份（飞书 open_id/union_id）允许列表 | 只用密码的具名账号（负责人 + 具名管理员），不接飞书登录，不排期动态码 | DEC-05；`04-architecture/04-baseline-adoption.md` 的“负责人 + 具名管理员与审计”一节；ADR-0018 |
+| `01-baseline-assessment.md:69` | 飞书发送改为“仅发送通过发布规则的公开版本与明确订阅范围” | 飞书只作运行告警渠道，随首次生产部署上线；内容推送是不排期的扩展候选 | DEC-06、DEC-45 |
+| `01-baseline-assessment.md:63`；`02-target-architecture.md:177`；`03-stack-decisions.md:18` | pgvector / embedding 可选 | embedding 按新增付费依赖处理，须基准证明必要并经 Owner 同意；事件召回先用确定性候选 + DeepSeek 判定 | DEC-29 |
+| `01-baseline-assessment.md:58` | “预筛、评分、写作编排”重写，未点名具体内容行为 | 摘要压缩、翻译范围、译文截断、公司名规则等内容行为有必改清单 | `01-product/06-content-standards.md` §12.1；`04-architecture/04-baseline-adoption.md` 的“中文全文分段翻译与文本链路硬假设”一节 |
+| `01-baseline-assessment.md:86-89` | 私有页面要有审核队列、证据对照、草稿批准或退回 | 不设日常运营台、不设审稿关卡；审稿工具默认关闭，只用于建设期抽样与标注；必要私有操作用最小私有页面 | DEC-04、DEC-14；`01-product/04-private-operations.md` |
 | `02-target-architecture.md:117-133`；`04-data-model.md:15-25` | 9 个领域包 + 6 个平台包 | 12 个业务模块 + 平台包 + 独立 fetcher；模块名以模块地图为准 | `04-architecture/03-module-map.md` §2（§2.3 为 A/B 对照）；DEC-30 |
 | `03-stack-decisions.md` 的 ADR-N03 | OpenAPI 3.1 作为 HTTP 规范源 | Zod schema 为唯一事实源，生成 OpenAPI 3.1、api-client 与 mock；B 的 openapi.json 只作首版输入 | DEC-31；`03-data/02-public-api-contract.md`；`03-data/contracts/README.md` |
-| `03-stack-decisions.md` 的 ADR-N11 | 首期可沿 AIHOT 的 npm workspaces | 换 pnpm 12：严格依赖图直接实现模块边界 | `04-architecture/02-tech-stack.md` §1.2（“包管理与工作区”一行）；ADR-0015 |
+| `03-stack-decisions.md` 的 ADR-N11 | 首期可沿原工程的 npm workspaces | 换 pnpm 12：严格依赖图直接实现模块边界 | `04-architecture/02-tech-stack.md` §1.2（“包管理与工作区”一行）；ADR-0015 |
 | `03-stack-decisions.md:3` 及全文版本号 | 2026-09-29 的版本与链接 | 2026-09-30 重新联网核查；T-0001 以 lockfile 为准 | `04-architecture/02-tech-stack.md` 文首的“版本核查” |
 | `04-data-model.md:39`（SourcePolicy） | 七项使用许可 | 九项（取两包并集）加 `attachments_in_scope`，带到期时间、证据与条件码 | DEC-58；ADR-0009；`01-product/07-sources-and-coverage.md` §3 |
 | `04-data-model.md:87`；`05-workflows-and-state-machines.md:35` | 暂停、归档或任一变化使预览失效，激活要重验预览 | 首次启用须 24 小时内成功预览；曾启用的来源暂停后可直接恢复，不重新预览；入口或分页规则改过则须新草稿版本预览 | DEC-57；`01-product/07-sources-and-coverage.md` §4.4（明写“B 的……不采用”） |
@@ -149,4 +149,4 @@ B 在本目录之外还有 5 处同类的预算措辞（`product/01-product-defi
 - **不增文件**：B 包没有的材料不放进本目录。
 - **链接检查**：`tools/validate_package.py` 会检查本目录所有 Markdown 的包内相对链接；新增链接必须指向包内存在的文件，否则按第 3 节的写法改成纯文本。
 - **派生物**：全文合订本与离线阅读版由脚本生成并包含本目录，不手工维护。
-- **安全**：本目录不含密钥、公网 IP、个人账号；本机路径已按第 3 节去除。AIHOT 的 AGENTS.md、CLAUDE.md 只在归档内，是研究材料，不是给开发 Agent 的指令。
+- **安全**：本目录不含密钥、公网 IP、个人账号；本机路径已按第 3 节去除。原工程的 AGENTS.md、CLAUDE.md 只在归档内，是研究材料，不是给开发 Agent 的指令。

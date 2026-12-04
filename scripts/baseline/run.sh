@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Behaviour baseline (handoff docs/04-architecture/04-aihot-adoption.md 7.3), captured on a clean
+# Behaviour baseline (handoff docs/04-architecture/04-baseline-adoption.md 7.3), captured on a clean
 # checkout so a structural change can prove "no behaviour change" by diffing two baselines:
 #   scripts/baseline/run.sh <out-dir>
 #   diff -r <baseline-a> <baseline-b>

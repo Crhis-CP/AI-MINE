@@ -19,8 +19,8 @@
 | [#231](https://github.com/Crhis-CP/AI-MINE/pull/231) `agent/architect/TASK-0355-news-sources-assoc-tech` | `e64af534ffc0fed54769770a4372f3a5d4ec5653` | 是PR #238最终头的祖先；协会、技术来源与原始研究记录已进入统一目录，后续接入采用最终清单及生产来源验收口径。 |
 | [#232](https://github.com/Crhis-CP/AI-MINE/pull/232) `agent/news/TASK-0356-event-hotspot` | `dcb2b30e65b3198d92d1c8b8f45af30442d3f6c8` | 是PR #238最终头的祖先；现行确认归组、代表稿、精选席位和热点入口承接并继续演进，PR #261又收紧了公开精选的一致性。 |
 | [#233](https://github.com/Crhis-CP/AI-MINE/pull/233) `agent/architect/TASK-0357-collection-capabilities` | `403a9faff6f9b6caca5fd12129253eebbec776cc` | 是PR #238最终头的祖先；声明日期、表单翻页及HTML属性JSON列表的实现和回归已在现树。来源当前状态按接入清单与自然任务核对，不沿用旧PR的启用描述。 |
-| [#236](https://github.com/Crhis-CP/AI-MINE/pull/236) `codex/aihot-usage-recovery` | `b1eecee3fddc80fa1706395e7f6b4de087d6690f` | 是PR #238最终头的祖先；当前回执、未知一次恢复与请求次数控制已承接，费用、在途结果及人工暂停保护继续有效。 |
-| [#237](https://github.com/Crhis-CP/AI-MINE/pull/237) `codex/aihot-selected-translation` | `bebb0a51313f3317b1348adfbd7fe08a0fdc4bc0` | 是PR #238最终头的祖先；当前发布端只给获准精选排全文翻译，部分译文仍绑定修订、配方与原文块，不能冒充完整译文。 |
+| [#236](https://github.com/Crhis-CP/AI-MINE/pull/236) `codex/base-usage-recovery` | `b1eecee3fddc80fa1706395e7f6b4de087d6690f` | 是PR #238最终头的祖先；当前回执、未知一次恢复与请求次数控制已承接，费用、在途结果及人工暂停保护继续有效。 |
+| [#237](https://github.com/Crhis-CP/AI-MINE/pull/237) `codex/base-selected-translation` | `bebb0a51313f3317b1348adfbd7fe08a0fdc4bc0` | 是PR #238最终头的祖先；当前发布端只给获准精选排全文翻译，部分译文仍绑定修订、配方与原文块，不能冒充完整译文。 |
 | [#198](https://github.com/Crhis-CP/AI-MINE/pull/198) `claude/policy-plan-2` | `2f253c626cfc4dd4a4c59423a3ea49f5034bab1c` | 三张任务卡TASK-0086、0095、0110的计划内容已在main保留；差异是后续状态、契约指纹和实施记录。日期解析、seen观察去重、默认只读清理脚本及价格读取也已存在，未发现独有未来条款。 |
 
 `claude/policy-plan-2`的名称不能作为“未整合的未来法规模块计划”的证据。此次核对的是实际三张卡及其差量，历史数据删除仍遵守独立授权边界；关闭旧计划PR不会授权执行清理脚本。
@@ -57,7 +57,7 @@ main未包含这22行。提案引用的`retained-sql-context`、`source-date-tra
 
 ### 随本次提交保留的最小仓库归档
 
-目录为`docs/acceptance/aihot-alignment-20261015/branch-archive-20261019/`：
+目录为`docs/acceptance/baseline-alignment-20261015/branch-archive-20261019/`：
 
 - [08-audit-ledger.md.txt](branch-archive-20261019/08-audit-ledger.md.txt)：原台账使用说明，3807字节。
 - [TASK-0352.md.txt](branch-archive-20261019/TASK-0352.md.txt)：原始审计任务范围及交付记录，2893字节。

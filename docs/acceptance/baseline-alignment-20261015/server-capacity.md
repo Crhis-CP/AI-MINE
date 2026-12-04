@@ -35,6 +35,6 @@
 
 本次没有采购、扩容、重启、清理或改变生产设置。新增来源首次导入、翻译和报告重叠可能形成更高峰值；维持既定采集并发与服务请求限制，发布后检查自然任务积压、可用内存、PSI、OOM和任务延迟。若持续低于约500MiB可用且伴随换页/延迟，或新增OOM，优先评估8GB内存；只有CPU持续饱和才评估更多核心。这些是运维判断依据，不是新增业务熔断阈值。
 
-原始本机证据：`.verify/server-capacity-current-20261018.json`，仅读取/proc、文件系统空间、Docker统计及指定状态字段，不读取容器环境变量或密钥。现役程序仍是35f149015d47，升级尚未部署。此前00:41 UTC三次采样及容器记录保留在`.verify/server-capacity-20261017.json`和`.verify/server-containers-20261017.json`，用于对比，不替代本次读数。参考部署建议来自已固定版本`docs/deploy.md`第5行，来源及许可见UPSTREAM.md。
+原始本机证据：`.verify/server-capacity-current-20261018.json`，仅读取/proc、文件系统空间、Docker统计及指定状态字段，不读取容器环境变量或密钥。现役程序仍是35f149015d47，升级尚未部署。此前00:41 UTC三次采样及容器记录保留在`.verify/server-capacity-20261017.json`和`.verify/server-containers-20261017.json`，用于对比，不替代本次读数。参考部署建议来自已固定版本`docs/deploy.md`第5行，来源及许可见NOTICE。
 
 历史容量分析保留；本轮最终制品空间及自然任务峰值随第18项正式发布另行核验。
