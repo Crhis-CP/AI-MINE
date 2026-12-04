@@ -33,6 +33,7 @@ test("fixed text predicates preserve null/empty, guarded exclusions, Latin bound
       latin: [],
       guardRemovals: ["金属|资金|基金"],
       guardLikes: ["%金%"],
+      guardFirsts: ["%金%"],
       hasGuards: true,
       bodyPrefix: null,
       contains: null,
