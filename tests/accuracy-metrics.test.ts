@@ -1,0 +1,70 @@
+// The accuracy arithmetic (TASK-0786, packages/backend/src/pipeline/accuracy/metrics.ts): Wilson bounds, the stratified
+// estimate, the met / not met / too few verdict, the cases a target needs, and "either" cases kept out of the errors.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { casesNeeded, measure, stratifiedRate, verdict, wilson, type JudgedCase } from "../packages/backend/src/pipeline/accuracy/metrics.ts";
+
+const near = (actual: number, expected: number, digits = 4) => assert.equal(actual.toFixed(digits), expected.toFixed(digits));
+
+test("wilson gives a real upper bound when no error was seen, and stays inside 0..1", () => {
+  near(wilson(0, 150).upper, 0.0177);
+  near(wilson(2, 300).upper, 0.0199);
+  near(wilson(5, 500).upper, 0.0204);
+  assert.equal(wilson(0, 0).upper, 1);
+  assert.equal(wilson(10, 10).upper, 1);
+  assert.ok(wilson(10, 10).lower > 0.7);
+  assert.throws(() => wilson(3, 2), RangeError);
+  assert.throws(() => wilson(-1, 2), RangeError);
+});
+
+test("the target needs at least 300 cases with at most 2 errors to be claimed", () => {
+  assert.equal(casesNeeded(0.02, 0), 133);
+  assert.ok(casesNeeded(0.02, 2) <= 300);
+  assert.ok(casesNeeded(0.02, 2) > 290);
+  assert.equal(verdict(wilson(2, 300), 0.02), "met");
+  assert.equal(verdict(wilson(3, 300), 0.02), "too_few");
+  assert.equal(verdict(wilson(30, 300), 0.02), "not_met");
+  // Never "met" on a handful of clean cases.
+  assert.equal(verdict(wilson(0, 20), 0.02), "too_few");
+});
+
+test("a stratified sample is reweighted to the population, so oversampling the hard stratum does not inflate the rate", () => {
+  // 100 hard cases near the line (10 wrong) and 100 easy ones (none wrong), but easy articles are 90% of the population.
+  const r = stratifiedRate([
+    { name: "near", population: 1_000, judged: 100, errors: 10 },
+    { name: "far", population: 9_000, judged: 100, errors: 0 },
+  ]);
+  near(r.rate, 0.01);
+  assert.ok(r.upper > r.rate && r.upper < 0.05, `upper ${r.upper}`);
+  assert.deepEqual(r.unjudged, []);
+});
+
+test("a stratum with articles but no judged case makes the estimate unusable, never optimistic", () => {
+  const r = stratifiedRate([
+    { name: "near", population: 1_000, judged: 300, errors: 0 },
+    { name: "far", population: 9_000, judged: 0, errors: 0 },
+  ]);
+  assert.deepEqual(r.unjudged, ["far"]);
+  assert.equal(r.upper, 1);
+});
+
+test("a stratum judged in full has no sampling error", () => {
+  const r = stratifiedRate([{ name: "all", population: 40, judged: 40, errors: 0 }]);
+  assert.equal(r.rate, 0);
+  assert.ok(r.upper < 0.07, `upper ${r.upper}`);
+});
+
+test("cases the two judges disagree on are 'either': never errors, counted apart", () => {
+  const cases: JudgedCase[] = [
+    ...Array.from({ length: 298 }, () => ({ stratum: "featured", system: true, judges: [true, true] as const })),
+    { stratum: "featured", system: true, judges: [false, false] },
+    { stratum: "featured", system: true, judges: [true, false] },
+    { stratum: "featured", system: true, judges: [false, true] },
+  ];
+  const m = measure(cases, { featured: 301 }, 0.02);
+  assert.equal(m.either, 2);
+  assert.equal(m.strata[0]!.judged, 299);
+  assert.equal(m.strata[0]!.errors, 1);
+  assert.equal(m.verdict, "met");
+  assert.throws(() => measure([{ stratum: "other", system: true, judges: [true, true] }], { featured: 10 }, 0.02), RangeError);
+});
