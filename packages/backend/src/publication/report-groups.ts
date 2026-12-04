@@ -7,10 +7,11 @@ import {
   type ReportGroupProjector,
 } from "@amp/contracts/site";
 import { publicMaterialVersions } from "../content/grouping.ts";
-import { evaluatePublicSourcePolicy, publicProcessingAllowedBy, type PublicSourcePolicy } from "@amp/backend/admin/sources";
+import { evaluatePublicSourcePolicy, publicProcessingAllowedBy, sourceParticipationModes, type PublicSourcePolicy } from "@amp/backend/admin/sources";
 import { sql, type Db } from "../db.ts";
 import { stableJson } from "../lib/ids.ts";
-import { fetchItemsByIds } from "./items.ts";
+import { confirmedSelected, fetchItemsByIds, originalPostAdmissionCondition } from "./items.ts";
+import { attachSourcePolicies } from "./reader-context.ts";
 import { readReportMembershipHolds, readReportCandidateRows } from "./groups.ts";
 import { promptVersion } from "../editorial/prompts.ts";
 
@@ -36,15 +37,57 @@ interface StoredMember {
   input_fingerprint: string;
 }
 
+/** The columns a membership check reads: the same rows and gates as fetchItemsByIds, without bodies or story fields. */
+interface MembershipRow {
+  id: string;
+  revision: number;
+  visibility: string;
+  eligible: boolean;
+  selected: boolean;
+  visible_after: Date | null;
+  url: string;
+  source_id: string;
+  source_mode: string | undefined;
+  source_policy?: unknown;
+}
+
+/**
+ * A list page checks every stored member in its scope (tens of thousands on 全部动态), so this reads only what the check
+ * uses instead of hydrating whole items (about ten times faster), and binds the ids as one array, not one parameter each.
+ * The source's participation mode and public permission come from their owners' reads, once per source.
+ */
+async function membershipRows(ids: string[], db: Db): Promise<Map<string, MembershipRow>> {
+  if (!ids.length) return new Map();
+  const rows = await db<Omit<MembershipRow, "source_mode">[]>`
+    SELECT p.article_id AS id,p.revision,p.visibility,p.eligible,(${confirmedSelected()}) AS selected,p.visible_after,p.url,p.source_id
+    FROM publications p WHERE p.article_id=ANY(${ids}::text[]) AND ${originalPostAdmissionCondition()}`;
+  const modes = await sourceParticipationModes([...new Set(rows.map((row) => row.source_id))], db);
+  const withModes: MembershipRow[] = rows.map((row) => ({ ...row, source_mode: modes.get(row.source_id) }));
+  await attachSourcePolicies(withModes, db);
+  return new Map(withModes.map((row) => [row.id, row]));
+}
+
+/**
+ * The stored rows of these articles and of their anchors. Two plain key lookups rather than one `… OR article_id IN
+ * (subquery)`: once a connection has run that combined statement a few times with a handful of ids, PostgreSQL keeps a
+ * generic plan for it, which took over a second on a list page's ten thousand ids (measured 138 ms → 1.5 s).
+ */
+async function storedMembers(ids: string[], db: Db): Promise<StoredMember[]> {
+  if (!ids.length) return [];
+  const own = await db<StoredMember[]>`SELECT * FROM publication.report_group_members WHERE article_id=ANY(${ids}::text[])`;
+  const seen = new Set(own.map((r) => r.article_id));
+  const anchors = [...new Set(own.map((r) => r.anchor_article_id))].filter((id) => !seen.has(id));
+  return anchors.length
+    ? [...own, ...(await db<StoredMember[]>`SELECT * FROM publication.report_group_members WHERE article_id=ANY(${anchors}::text[])`)]
+    : own;
+}
+
 /** Public reads check only publication-owned membership and current safe material/permission views. */
 export async function currentReportMemberships(ids: string[], db: Db = sql, now = new Date()) {
-  const stored = ids.length
-    ? await db<StoredMember[]>`SELECT * FROM publication.report_group_members WHERE article_id=ANY(${ids}::text[])
-        OR article_id IN (SELECT anchor_article_id FROM publication.report_group_members WHERE article_id=ANY(${ids}::text[]))`
-    : [];
+  const stored = await storedMembers(ids, db);
   if (!stored.length) return new Map<string, ReportGroupMember>();
   const all = [...new Set(stored.flatMap((r) => [r.article_id, r.anchor_article_id]))];
-  const [rows, versions, manual] = await Promise.all([fetchItemsByIds(all, db), publicMaterialVersions(all, db), readReportMembershipHolds(all, db)]);
+  const [rows, versions, manual] = await Promise.all([membershipRows(all, db), publicMaterialVersions(all, db), readReportMembershipHolds(all, db)]);
   const materialById = new Map(versions.map((m) => [m.id, m]));
   const rootById = new Map(stored.map((m) => [m.article_id, m]));
   const recipe = promptVersion("report-group-identity");
@@ -62,7 +105,7 @@ export async function currentReportMemberships(ids: string[], db: Db = sql, now 
       valid.set(id, false);
       continue;
     }
-    // fetchItemsByIds attached each source's public permission in this same read; checking against it costs no query per member.
+    // membershipRows attached each source's public permission in this same read; checking against it costs no query per member.
     const policy = row.source_policy as PublicSourcePolicy | null;
     const resource = { url: row.url, attachment: false, document_type: null };
     valid.set(
