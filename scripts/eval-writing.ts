@@ -28,6 +28,7 @@ import { addUsage, draw, emptyUsage, usageOf, type Usage } from "./eval-model-st
 import {
   callBound,
   lastLedger,
+  ledgerGap,
   keyTag,
   ledgerYuan,
   OFF_PEAK_PRICES,
@@ -345,6 +346,9 @@ function sheet() {
   const dir = values.results;
   if (!dir) throw new Error("usage: sheet --results <dir>");
   const files = resultFiles(dir);
+  // The summary's costs come from the last finished run's ledger: one that missed a later run would misreport them.
+  const gap = ledgerGap(files);
+  if (gap) throw new Error(`${gap}：先用 run 把每个模型续跑一次（已写成的稿不再请求），跑完核账后再制表`);
   const { markdown, key, missing } = writingSheet(files, values.seed!);
   const outputs = ["sheet.md", "sheet-key.json", "summary.md"].map((f) => path.join(dir, f));
   for (const f of outputs) mustBeNew(f);

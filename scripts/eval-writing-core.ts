@@ -271,6 +271,16 @@ export function writingSummary(files: readonly WritingResultFile[]) {
     };
   });
 }
+/**
+ * Why the last finished run's ledger cannot stand for the comparison, or null when it can: there is none, or a run
+ * started after it (one interrupted, say, whose articles and requests that ledger never saw).
+ */
+export function ledgerGap(files: readonly WritingResultFile[]): string | null {
+  const ledger = lastLedger(files);
+  if (!ledger) return "还没有跑完的运行，回执还没核过账";
+  const later = files.filter((f) => f.startedAt > ledger.at);
+  return later.length ? `最后一次核账（${ledger.at}）之后又开始了 ${later.length} 次运行，可能中断了` : null;
+}
 /** The comparison's spend as the last finished run read it from the receipts, for the summary page. */
 export function lastLedger(files: readonly WritingResultFile[]) {
   const last = files

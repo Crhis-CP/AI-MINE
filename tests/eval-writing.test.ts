@@ -16,6 +16,7 @@ import { emptyUsage } from "../scripts/eval-model-steps-core.ts";
 import {
   callBound,
   keyTag,
+  ledgerGap,
   ledgerYuan,
   OFF_PEAK_PRICES,
   parsePrice,
@@ -205,6 +206,10 @@ test("the blind sheet names no model, keeps the article order and leaves out an 
   assert.equal(n1!.yuan, 0.27);
   assert.equal(n1!.unsettled, 0);
   assert.equal(n2!.yuan, 0, "a model with no request in the ledger cost nothing");
+  // A run started after the last ledger (interrupted with articles written) keeps the sheet from being made.
+  assert.match(ledgerGap(files)!, /还没有跑完/);
+  assert.equal(ledgerGap([...files.map((f) => ({ ...f, startedAt: "2026-12-05T11:00:00Z" })), later, earlier]), null);
+  assert.match(ledgerGap([later, { ...files[1]!, startedAt: "2026-12-05T13:30:00Z", finishedAt: null }])!, /之后又开始了 1 次运行/);
 });
 
 // The provider stub listens on 127.0.0.1; executors' proxies must not route it.
@@ -507,6 +512,8 @@ test("a run stopped while its first request is out leaves a readable result, and
     const left = JSON.parse(readFileSync(path.join(folder, files[0]!), "utf8"));
     assert.equal(left.format, "writing-bakeoff-result-v1");
     assert.deepEqual(left.cases, []);
+    // No sheet from a folder whose last run stopped before its ledger.
+    await assert.rejects(node(["scripts/eval-writing.ts", "sheet", "--results", folder]), /先用 run 把每个模型续跑一次/);
     // The next run reads that file and starts from the receipts, where the request counts at its recorded most.
     const [b] = await sql<{ input: number; output: number; status: string }[]>`
       SELECT (u.quote->'bounds'->>'input_tokens')::int AS input, (u.quote->'bounds'->>'output_tokens')::int AS output, a.status
@@ -521,6 +528,9 @@ test("a run stopped while its first request is out leaves a readable result, and
     // The request still out is not sent again while the gateway holds it; its article is retried once it settles.
     assert.equal(provider.hits(), 1);
     assert.match(resumed.cases[0].error, /in flight/);
+    // Once a run has finished after it, the gap is closed (no article written by both models here: an empty sheet).
+    const sheet = await node(["scripts/eval-writing.ts", "sheet", "--results", folder]);
+    assert.match(sheet.stdout, /0 articles/);
   } finally {
     await provider.close();
   }
