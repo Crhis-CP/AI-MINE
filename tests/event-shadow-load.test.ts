@@ -13,7 +13,7 @@ import { runInNewContext } from "node:vm";
 import { closeDb, sql } from "@amp/backend/db";
 import { reportText } from "@amp/backend/events/relate";
 import { stopBoss } from "@amp/backend/jobs/queue";
-import { recallCandidates } from "../packages/backend/src/pipeline/events/recall.ts";
+import { liveMembershipQuery, recallCandidates } from "../packages/backend/src/pipeline/events/recall.ts";
 import { shadowSource } from "./event-shadow-fixture.ts";
 import { tag } from "./setup.ts";
 
@@ -138,6 +138,33 @@ async function measure(queryText: string): Promise<Cost> {
 // SHADOW_LOAD_SIZES=20000,40000 measures the worst case by hand (40,000 is the window bound); the default runs in CI.
 const SIZES = (process.env.SHADOW_LOAD_SIZES ?? "3000,6000").split(",").map(Number);
 
+interface PlanNode {
+  "Actual Loops": number;
+  "Actual Rows": number;
+  "Relation Name"?: string;
+  "Index Cond"?: string;
+  Plans?: PlanNode[];
+}
+
+// With 2,000 facts PG17 can look up the entire 5,000-ID array once for every fact. Count actual
+// iterations of that lookup so the regression does not depend on the CI machine's clock speed.
+async function checkMembershipPlan() {
+  await sql.begin(async (tx) => {
+    await tx`SET LOCAL plan_cache_mode = force_custom_plan`;
+    const ids = (await tx<{ id: string }[]>`SELECT id FROM articles ORDER BY discovered_at DESC, id LIMIT 5000`).map((r) => r.id);
+    const [row] = await tx<{ "QUERY PLAN": { Plan: PlanNode }[] }[]>`EXPLAIN (ANALYZE, FORMAT JSON, TIMING OFF)
+      ${liveMembershipQuery(ids, tx)}`;
+    const root = row!["QUERY PLAN"][0]!.Plan;
+    assert.equal(root["Actual Rows"], ids.length);
+    function check(node: PlanNode) {
+      if (node["Relation Name"] === "fact_articles" && node["Index Cond"]?.includes("ANY ("))
+        assert.ok(node["Actual Loops"] <= 1, `the full list of article IDs was probed ${node["Actual Loops"]} times`);
+      node.Plans?.forEach(check);
+    }
+    check(root);
+  });
+}
+
 test("lexical recall over the whole pool stays bounded at 3,000 and 6,000 reports", async (t) => {
   const source = await shadowSource();
   const query = words(4242);
@@ -148,6 +175,7 @@ test("lexical recall over the whole pool stays bounded at 3,000 and 6,000 report
     have = size;
     const cost = await measure(text);
     t.diagnostic(`pool ${size}: ${JSON.stringify(cost)}`);
+    if (size === 6000) await checkMembershipPlan();
     assert.equal(cost.pool, size);
     assert.ok(cost.candidates > 0, "alike wording is recalled");
     assert.ok(cost.heapAfterMB < 5, `nothing kept after the decision: ${cost.heapAfterMB} MB`);
