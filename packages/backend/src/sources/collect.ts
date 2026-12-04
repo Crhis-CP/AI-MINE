@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { matchesLexicon } from "@amp/industry/source-pipeline";
 import {
   runtimeControlSnapshot,
   assertRuntimeControl,
@@ -75,6 +76,8 @@ export function noiseFiltered(c: Candidate, source: SourceRow): boolean {
   const title = c.title.toLowerCase();
   const hay = `${title}\n${(c.excerpt ?? "").toLowerCase()}`;
   if (has(hay, f.keepIfMatches)) return false;
+  // A general list (a ministry's whole news) keeps only the items of the named lexicon (source pipeline, TASK-0770).
+  if (f.requireAnyLexicon && !matchesLexicon(f.requireAnyLexicon, `${c.title}\n${c.excerpt ?? ""}`)) return true;
   return has(title, f.dropMarkersTitleOnly) || has(hay, f.dropMarkers);
 }
 

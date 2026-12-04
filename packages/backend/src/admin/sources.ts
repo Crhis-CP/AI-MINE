@@ -122,14 +122,20 @@ const EDITABLE = z
   .partial()
   .strict();
 
+/**
+ * With `within`, the change (version check, audit, republication queue) runs inside the caller's transaction and commits
+ * or rolls back with the caller's other writes (the source pipeline's promotion, TASK-0770).
+ */
 export async function updateSource(
   id: string,
   input: { patch: unknown; version: string; reason?: string; config_command?: "activate_draft"; draft_id?: number; preview_id?: number },
   actor: string,
   principal?: AdminPrincipal,
+  within?: Tx,
 ) {
   const patch = EDITABLE.parse(input.patch);
-  return sql.begin(async (tx) => {
+  const begin = <T>(run: (tx: Tx) => Promise<T>) => (within ? run(within) : sql.begin(run));
+  return begin(async (tx) => {
     if (principal) await requireOwner(principal, tx);
     await tx`SELECT pg_advisory_xact_lock(23621, hashtext(${id}))`;
     const [before] = await tx`SELECT * FROM sources WHERE id = ${id} FOR UPDATE`;

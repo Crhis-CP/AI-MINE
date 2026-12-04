@@ -646,6 +646,10 @@
       "module": "sources",
       "access": "business"
     },
+    "sources.source_candidates": {
+      "module": "sources",
+      "access": "business"
+    },
     "feedback.feedback_private_deletions": {
       "module": "feedback",
       "access": "business"
@@ -809,7 +813,8 @@
     "republish.source:*": "publication",
     "events.engine": "events",
     "events.shadow": "events",
-    "observe.articles": "enrichment"
+    "observe.articles": "enrichment",
+    "sources.pipeline": "sources"
   },
   "retiredSettings": ["contact_qr", "leaderboard.fetch", "leaderboard.last_check"],
   "storedFiles": {
@@ -999,6 +1004,7 @@
     "modules/site-admin/backend/target-catalogue.ts": "sources",
     "modules/site-admin/backend/visits.ts": "ops",
     "modules/site-admin/backend/reader-interest.ts": "ops",
+    "modules/site-admin/backend/source-pipeline/run.ts": "sources",
     "packages/backend/src/acquisition/directory-membership.ts": "acquisition",
     "packages/backend/src/acquisition/directory-read.ts": "acquisition",
     "packages/backend/src/acquisition/directory-store.ts": "acquisition",
