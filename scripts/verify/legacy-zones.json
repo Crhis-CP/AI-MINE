@@ -3,9 +3,8 @@
   "zones": [
     {
       "name": "news-pipeline",
-      "why": "the orchestration of analysis and the event engine are rewritten in packages/backend/src/pipeline; the prompt steps (editorial/analyze.ts) and the relation library (events/relate.ts) are kept and called by the new code",
+      "why": "the event engine is rewritten in packages/backend/src/pipeline (the block in progress, DEC-79 2026-12-04); the prompt steps (editorial/analyze.ts), the analysis orchestration (editorial/analyze-article.ts, no longer rewritten) and the relation library (events/relate.ts) are kept and called by the new code",
       "legacy": [
-        "packages/backend/src/editorial/analyze-article.ts",
         "packages/backend/src/events/group.ts",
         "packages/backend/src/events/merge.ts",
         "packages/backend/src/events/recovery.ts"
@@ -15,8 +14,6 @@
         "packages/backend/src/events/engine.ts",
         "packages/backend/src/events/historical-background.ts",
         "packages/backend/src/events/report-groups.ts",
-        "packages/backend/src/jobs/content.ts",
-        "scripts/eval-pipeline.ts",
         "scripts/regroup-events.ts"
       ]
     },
