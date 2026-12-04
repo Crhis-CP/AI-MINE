@@ -15,6 +15,7 @@ import { assertRuntimeControl, requireRuntimeRunning, type RuntimeControlSnapsho
 import { sql, type Db } from "../db.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { recordLocalReuse } from "./usage-accounting.ts";
+import { ACCOUNT_OUT_SQL } from "./provider-errors.ts";
 
 export class BudgetExceededError extends Error {
   readonly service: string;
@@ -472,21 +473,64 @@ async function checkPolicyReceipts(tx: Db, context?: PolicyReceiptContext) {
   }
 }
 
-async function checkBudget(tx: Db, service: string): Promise<void> {
+/** While the account is out of money, how long after a refused request the next one may go out as a probe. */
+export const ACCOUNT_PROBE_SECONDS = 300;
+
+/*
+ * Request-count quotas leave out a provider's refusal because the account is out of money (TASK-0780): HTTP 402 and the
+ * like (provider-errors.ts ACCOUNT_OUT_SQL) is unbilled and says nothing about this service's request rate; while the
+ * balance is out checkBudget lets one probe through every ACCOUNT_PROBE_SECONDS. checkBudget, translation-quota.ts,
+ * the call-count alert (operations/alerts.ts) and the settings page (admin/settings.ts) count the same way.
+ */
+
+async function checkBudget(tx: Db, service: string, purpose: string): Promise<void> {
   const [budget] = await tx<{ per_minute: number; per_hour: number; per_day: number }[]>`
     SELECT per_minute, per_hour, per_day FROM budgets WHERE service = ${service}`;
   if (!budget) return; // default rows come with the migrations; a service an operator removed is unlimited
-  // Every request sent counts, retries of the same logical request included.
+  // Every request sent counts, retries of the same logical request included, except the account's own refusal for
+  // want of money (ACCOUNT_OUT_SQL): 20,000 of those filled the day on 2026-12-03 and held the queue after the top-up.
   const [counts] = await tx<{ minute: number; hour: number; day: number }[]>`
     SELECT
-      count(*) FILTER (WHERE started_at > now() - interval '1 minute') AS minute,
-      count(*) FILTER (WHERE started_at > now() - interval '1 hour') AS hour,
+      count(*) FILTER (WHERE a.started_at > now() - interval '1 minute') AS minute,
+      count(*) FILTER (WHERE a.started_at > now() - interval '1 hour') AS hour,
       count(*) AS day
-    FROM receipt_attempts
-    WHERE coalesce(quota_service,service) = ${service} AND origin = 'live' AND started_at > now() - interval '1 day'`;
+    FROM receipt_attempts a
+    WHERE coalesce(a.quota_service,a.service) = ${service} AND a.origin = 'live' AND a.started_at > now() - interval '1 day' AND (a.status <> 'failed' OR coalesce(a.error, '') !~* ${ACCOUNT_OUT_SQL})`;
   const c = counts!;
   if (budget.per_minute <= 0 || budget.per_hour <= 0 || budget.per_day <= 0) {
     throw new BudgetExceededError(service, "stopped", 3600);
+  }
+  // Out of money (TASK-0780): after the account refused for want of balance, one probe every few minutes goes out, not
+  // every waiting task's own retry (19,966 refused prefilter requests on 2026-12-03). The service is out of money while
+  // the last decisive outcome, in the order the outcomes arrived, is such a refusal; an answer reopens it, any other
+  // failure (401, timeout) decides nothing. While it is out, the next request goes only ACCOUNT_PROBE_SECONDS after the
+  // last one was sent and while none is in flight, however long ago the refusal was. The claim transaction holds the
+  // service lock, so only one caller takes the probe. An Owner's explicit connection test always goes; only its
+  // answer reopens the service.
+  if (purpose !== "model_connection_test") {
+    // The latest decisive attempt by send time bounds the search (indexed); arrival order decides among those near it.
+    const [latest] = await tx<{ started_at: Date }[]>`
+      SELECT a.started_at FROM receipt_attempts a
+      WHERE coalesce(a.quota_service,a.service) = ${service} AND a.origin = 'live'
+        AND (a.status = 'received' OR (a.status = 'failed' AND coalesce(a.error, '') ~* ${ACCOUNT_OUT_SQL}))
+      ORDER BY a.started_at DESC LIMIT 1`;
+    const [decisive] = latest
+      ? await tx<{ out: boolean }[]>`
+          SELECT a.status = 'failed' AS out FROM receipt_attempts a
+          WHERE coalesce(a.quota_service,a.service) = ${service} AND a.origin = 'live' AND a.started_at > ${latest.started_at}::timestamptz - interval '1 hour'
+            AND (a.status = 'received' OR (a.status = 'failed' AND coalesce(a.error, '') ~* ${ACCOUNT_OUT_SQL}))
+          ORDER BY coalesce(a.finished_at, a.started_at) DESC, a.id DESC LIMIT 1`
+      : [];
+    if (decisive?.out) {
+      const [sent] = await tx<{ age: number | null; probing: number }[]>`
+        SELECT extract(epoch FROM now() - max(a.started_at))::float8 AS age,
+          count(*) FILTER (WHERE a.status = 'pending' AND a.started_at > now() - make_interval(secs => ${ACCOUNT_PROBE_SECONDS * 2}))::int AS probing
+        FROM receipt_attempts a
+        WHERE coalesce(a.quota_service,a.service) = ${service} AND a.origin = 'live' AND a.started_at > now() - interval '1 day'`;
+      const age = sent!.age ?? Number.POSITIVE_INFINITY;
+      if (age < ACCOUNT_PROBE_SECONDS || sent!.probing > 0)
+        throw new BudgetExceededError(service, "balance", age < ACCOUNT_PROBE_SECONDS ? Math.max(1, Math.ceil(ACCOUNT_PROBE_SECONDS - age)) : 60);
+    }
   }
   if (c.minute >= budget.per_minute) throw new BudgetExceededError(service, "minute", 60);
   if (c.hour >= budget.per_hour) throw new BudgetExceededError(service, "hour", 600);
@@ -683,7 +727,7 @@ export async function paidRequest(req: ReceiptRequest, call: () => Promise<CallO
       if (legacy) return legacy;
       await checkPolicyReceipts(tx, req.policy);
       await checkPolicyPartLimit(tx, req);
-      await checkBudget(tx, quotaService);
+      await checkBudget(tx, quotaService, req.purpose);
       // Preserve a deliberately stopped legacy connection without splitting new service counters.
       if (quotaService !== req.service) {
         const [held] = await tx`SELECT 1 FROM budgets WHERE service=${req.service} AND (per_minute=0 OR per_hour=0 OR per_day=0)`;
@@ -716,7 +760,7 @@ export async function paidRequest(req: ReceiptRequest, call: () => Promise<CallO
     if (legacy) return legacy;
     await checkPolicyReceipts(tx, req.policy);
     await checkPolicyPartLimit(tx, req);
-    await checkBudget(tx, quotaService);
+    await checkBudget(tx, quotaService, req.purpose);
     // Preserve a deliberately stopped legacy connection without splitting new service counters.
     if (quotaService !== req.service) {
       const [held] = await tx`SELECT 1 FROM budgets WHERE service=${req.service} AND (per_minute=0 OR per_hour=0 OR per_day=0)`;

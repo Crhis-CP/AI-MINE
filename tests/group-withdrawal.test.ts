@@ -6,7 +6,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { sql, closeDb } from "@amp/backend/db";
 import { upsertMaterial } from "@amp/backend/content/materials";
-import { publishArticle, type WithdrawalTarget } from "@amp/backend/publication/publish";
+import type { WithdrawalTarget } from "@amp/backend/publication/publish";
 import { previewWithdrawal, actWithdrawal, setVisibility, detachFromFact } from "@amp/backend/admin/content";
 import { captureEventWithdrawal } from "@amp/backend/events/group";
 import { itemAvailability } from "@amp/backend/publication/availability";
@@ -14,6 +14,7 @@ import { loadReport, listReports, v1Daily, publicReportKeys } from "@amp/backend
 import { loadStoryDetail, loadHot } from "@amp/backend/publication/stories";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { grantDateFixture } from "./source-date-fixture.ts";
+import { publishJudged } from "./judgement-fixture.ts";
 
 after(async () => {
   await stopBoss();
@@ -42,7 +43,7 @@ test("independent item/event/story holds stack; a later member remains withdrawn
       via: "fetch",
       publishedAt: new Date(),
     });
-    await publishArticle(m.articleId);
+    await publishJudged(m.articleId);
     return m.articleId;
   };
   const join = async (id: string) =>
@@ -55,8 +56,8 @@ test("independent item/event/story holds stack; a later member remains withdrawn
     b = await material("乙");
   await join(a);
   await join(b);
-  await publishArticle(a);
-  await publishArticle(b);
+  await publishJudged(a);
+  await publishJudged(b);
   await setVisibility(a, { visibility: "withdrawn", reason: "单篇独立下架", version: 0 }, "test");
   const storyTarget = { type: "story" as const, id: storyPublic },
     eventTarget = { type: "event" as const, id: factPublic };
@@ -72,7 +73,7 @@ test("independent item/event/story holds stack; a later member remains withdrawn
   await join(c);
   assert.equal((await itemAvailability([c]))[c], "unavailable", "membership commit captures an active withdrawal before the separate publication job");
   await detachFromFact(c, "合成重组离开原组", "test");
-  await publishArticle(c);
+  await publishJudged(c);
   assert.equal((await itemAvailability([c]))[c], "unavailable", "a regroup cannot erase the persistent held member");
   const [record] = await sql`SELECT member_ids FROM editorial.withdrawal_records WHERE id=${next.withdrawalId}`;
   assert.deepEqual(record!.member_ids.sort(), [a, b].sort(), "the original operation snapshot is immutable");
@@ -99,7 +100,7 @@ test("report withdrawal is independent of its member articles across report read
     via: "fetch",
     publishedAt: new Date(),
   });
-  await publishArticle(m.articleId);
+  await publishJudged(m.articleId);
   const [p] = await sql`SELECT title,summary,revision FROM publications WHERE article_id=${m.articleId}`;
   await sql`INSERT INTO reports(kind,key,window_start,window_end,content,generated_at) VALUES('daily','2026-10-12',now(),now(),${sql.json({ lead: { title: "合成报告导语", leadParagraph: "合成完整报告导语" }, sections: [{ label: "栏目", items: [{ itemId: m.articleId, publicationRevision: p!.revision, title: p!.title, summary: p!.summary }] }] })},now())`;
   const target = { type: "report" as const, lane: "news" as const, kind: "daily" as const, key: "2026-10-12" };
@@ -141,7 +142,7 @@ test("withdrawing one development removes stale aggregate words while preserving
     const [fact] = await sql`INSERT INTO facts(public_id,story_id,title) VALUES(${`f${tag()}`},${story!.id},${title}) RETURNING id,public_id`;
     await sql`INSERT INTO fact_articles(fact_id,article_id,role,input_revision) VALUES(${fact!.id},${m.articleId},'report',1)`;
     await confirmGroupingFixture(m.articleId);
-    await publishArticle(m.articleId);
+    await publishJudged(m.articleId);
     await sql`INSERT INTO story_signals(story_id,article_id,participant_key,source_id,kind,observed_at)
       VALUES(${story!.id},${m.articleId},${`source:${sourceId}`},${sourceId},'editorial',now())`;
     members.push({ id: m.articleId, factId: String(fact!.public_id), databaseFactId: Number(fact!.id), title });
@@ -161,7 +162,7 @@ test("withdrawing one development removes stale aggregate words while preserving
   });
   await confirmGroupingFixture(copy.articleId);
   await sql`INSERT INTO fact_articles(fact_id,article_id,role,input_revision) VALUES(${kept.databaseFactId},${copy.articleId},'report',1)`;
-  await publishArticle(copy.articleId);
+  await publishJudged(copy.articleId);
   await sql`INSERT INTO story_signals(story_id,article_id,participant_key,source_id,kind,observed_at)
     VALUES(${story!.id},${copy.articleId},${`source:${thirdSource}`},${thirdSource},'editorial',now())`;
   await computeHotRanking();

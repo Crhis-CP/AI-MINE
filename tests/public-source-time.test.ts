@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { sql, closeDb } from "@amp/backend/db";
 import { upsertMaterial, updateMaterialSourceDate, newsRelationMaterials } from "@amp/backend/content/materials";
-import { publishArticle } from "@amp/backend/publication/publish";
 import { loadItemDetail, publicItemMetadata } from "@amp/backend/publication/detail";
 import { v3Item } from "../packages/backend/src/publication/v3.ts";
 import { stopBoss } from "@amp/backend/jobs/queue";
@@ -14,6 +13,7 @@ import { observeSourceDate } from "../packages/backend/src/sources/date-extracti
 import { grantDateFixture } from "./source-date-fixture.ts";
 import { beijingDate } from "@amp/contracts/time";
 import { geographyRecipe } from "../packages/backend/src/editorial/geography.ts";
+import { publishJudged } from "./judgement-fixture.ts";
 
 after(async () => {
   await stopBoss();
@@ -41,7 +41,7 @@ async function fixture(raw?: string) {
     ...input,
     ...(observation ? { sourceDateObservation: observation, permissionVersion: 1, expectedSourceDateVersion: 0 } : {}),
   });
-  await publishArticle(material.articleId);
+  await publishJudged(material.articleId);
   return { ...material, input, context, observation, at };
 }
 test("metadata can follow the caller transaction and never treats rolled-back geography as current", async () => {
@@ -90,14 +90,14 @@ test("a changed body or source configuration cannot reuse an older time assertio
   const updated = await upsertMaterial({ ...f.input, bodyText: f.input.bodyText + " 这是经过修订的正文。" });
   assert.equal(updated.revision, 2);
   assert.equal((await publicItemMetadata(f.articleId))!.source_time, null);
-  await publishArticle(f.articleId);
+  await publishJudged(f.articleId);
   assert.equal((await publicItemMetadata(f.articleId))!.source_time, null);
   await updateMaterialSourceDate(f.articleId, 2, {
     sourceDateObservation: { ...f.observation!, observedAt: new Date().toISOString(), observationId: randomUUID() },
     permissionVersion: 1,
     expectedSourceDateVersion: 1,
   });
-  await publishArticle(f.articleId);
+  await publishJudged(f.articleId);
   assert.ok((await publicItemMetadata(f.articleId))!.source_time);
   await sql`UPDATE sources SET source_date_config_hash=${"f".repeat(64)} WHERE id=${f.input.sourceId}`;
   assert.equal((await publicItemMetadata(f.articleId))!.source_time, null);
@@ -122,7 +122,7 @@ test("RSS and both API generations preserve date precision; historical sync neve
   await sql`INSERT INTO analyses(article_id,input_revision,origin,relevance,category,title_zh,summary_zh,score,selected,prompt_version,receipt_ids,output)
     VALUES(${f.articleId},1,'rule','pass','project_development','合成矿山扩建公告','合成扩建项目的可核对摘要',90,true,${scopeVersion},${[await scopeReceipt(f.articleId)]},${sql.json(scopeOutput)})`;
   await confirmGroupingFixture(f.articleId);
-  await publishArticle(f.articleId);
+  await publishJudged(f.articleId);
   const now = new Date();
   const api = await v1Items({ mode: "selected", window: "all", by: "published", category: null, q: null, limit: 100, cursor: null }, now);
   assert.equal(api.items.find((item) => item.id === f.articleId)!.publishedAt, null);
