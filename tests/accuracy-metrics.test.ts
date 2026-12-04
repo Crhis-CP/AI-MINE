@@ -2,7 +2,7 @@
 // estimate, the met / not met / too few verdict, the cases a target needs, and "either" cases kept out of the errors.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { casesNeeded, measure, stratifiedRate, verdict, wilson, type JudgedCase } from "../packages/backend/src/pipeline/accuracy/metrics.ts";
+import { casesNeeded, measure, normalQuantile, stratifiedRate, verdict, wilson, type JudgedCase } from "../packages/backend/src/pipeline/accuracy/metrics.ts";
 
 const near = (actual: number, expected: number, digits = 4) => assert.equal(actual.toFixed(digits), expected.toFixed(digits));
 
@@ -45,7 +45,8 @@ test("a stratified sample is reweighted to the population, so oversampling the h
     { name: "far", population: 9_000, judged: 100, errors: 0 },
   ]);
   near(r.rate, 0.01);
-  assert.ok(r.upper > r.rate && r.upper < 0.05, `upper ${r.upper}`);
+  // Two sampled strata: each bound at 97.5% (Bonferroni), added by population.
+  assert.ok(r.upper > r.rate && r.upper < 0.06, `upper ${r.upper}`);
   assert.deepEqual(r.unjudged, []);
 });
 
@@ -79,6 +80,26 @@ test("the bound decides, not a fixed error count: 500 clear cases may carry 4 er
   assert.equal(run(300, 3), "too_few");
   assert.equal(run(500, 4), "met");
   assert.equal(run(500, 5), "too_few");
+});
+
+test("known errors in a stratum judged in full never shrink the margin of a sampled one (Codex review of #640)", () => {
+  // 100 disagreements judged in full with 50 false blocks, and 300 of 9,900 agreements sampled with none: the sampled
+  // stratum alone may hide 0.89% x 9,900 errors, so the whole bound must stay above 1%.
+  const r = stratifiedRate([
+    { name: "disagree", population: 100, judged: 100, errors: 50 },
+    { name: "agree", population: 9_900, judged: 300, errors: 0 },
+  ]);
+  near(r.rate, 0.005);
+  assert.ok(r.upper > 0.0135 && r.upper < 0.0142, `upper ${r.upper}`);
+  assert.equal(verdict(r, 0.01), "too_few");
+  assert.equal(r.sampledStrata, 1);
+});
+
+test("the normal quantile matches known values", () => {
+  near(normalQuantile(0.95), 1.6449);
+  near(normalQuantile(0.975), 1.96);
+  near(normalQuantile(0.99), 2.3263);
+  near(normalQuantile(0.01), -2.3263);
 });
 
 test("a stratum judged in full has no sampling error", () => {

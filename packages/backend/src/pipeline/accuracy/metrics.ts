@@ -44,36 +44,59 @@ export interface Stratum {
   errors: number;
 }
 
+/** The standard normal quantile (Acklam's rational approximation, relative error under 1.2e-9). */
+export function normalQuantile(p: number): number {
+  if (!(p > 0 && p < 1)) throw new RangeError("normalQuantile: p must be between 0 and 1");
+  const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];
+  const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+  const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+  const d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+  const tail = (q: number) =>
+    (((((c[0]! * q + c[1]!) * q + c[2]!) * q + c[3]!) * q + c[4]!) * q + c[5]!) / ((((d[0]! * q + d[1]!) * q + d[2]!) * q + d[3]!) * q + 1);
+  if (p < 0.02425) return tail(Math.sqrt(-2 * Math.log(p)));
+  if (p > 1 - 0.02425) return -tail(Math.sqrt(-2 * Math.log(1 - p)));
+  const q = p - 0.5;
+  const r = q * q;
+  return (
+    ((((((a[0]! * r + a[1]!) * r + a[2]!) * r + a[3]!) * r + a[4]!) * r + a[5]!) * q) / (((((b[0]! * r + b[1]!) * r + b[2]!) * r + b[3]!) * r + b[4]!) * r + 1)
+  );
+}
+
 /**
- * The error rate of the whole population from a stratified sample (strata drawn at different rates, e.g. many cases
- * near the line and few far from it), with a Wilson interval on the Kish effective sample size. Each stratum's rate
- * for the variance is shrunk by half a case (k + 0.5) / (n + 1), so a stratum with no error seen still adds the
- * uncertainty it really has. A stratum with articles but none judged makes the estimate unusable: the result says so.
+ * The error rate of the whole population from a stratified sample (strata drawn at different rates, e.g. every
+ * disagreement judged and a sample of the agreements). A stratum judged in full adds its errors exactly. Each sampled
+ * stratum gets its own Wilson bound, and the bounds are added up by population; with m sampled strata each bound is
+ * taken at 1 - 5%/m (Bonferroni), so the whole bound holds at 95% however the errors hide among the strata. Errors
+ * known in a stratum judged in full never stand in for the uncertainty of a sampled one (Codex review of #640).
+ * A stratum with articles but none judged makes the estimate unusable: the result says so.
  */
-export function stratifiedRate(strata: readonly Stratum[]): Interval & { effectiveN: number; unjudged: string[] } {
+export function stratifiedRate(strata: readonly Stratum[]): Interval & { sampledStrata: number; unjudged: string[] } {
   const total = strata.reduce((sum, s) => sum + s.population, 0);
   const unjudged = strata.filter((s) => s.population > 0 && s.judged === 0).map((s) => s.name);
-  if (total === 0 || unjudged.length) return { rate: 0, lower: 0, upper: 1, effectiveN: 0, unjudged };
-  let rate = 0;
-  let pooled = 0;
-  let variance = 0;
+  if (total === 0 || unjudged.length) return { rate: 0, lower: 0, upper: 1, sampledStrata: 0, unjudged };
   for (const s of strata) {
-    if (s.population === 0) continue;
     if (s.errors < 0 || s.errors > s.judged || s.judged > s.population) throw new RangeError(`stratum ${s.name}: need 0 <= errors <= judged <= population`);
-    const weight = s.population / total;
-    rate += weight * (s.errors / s.judged);
-    const shrunk = (s.errors + 0.5) / (s.judged + 1);
-    pooled += weight * shrunk;
-    // Finite population correction: a stratum judged in full has no sampling error.
-    const fpc = s.population > 1 ? (s.population - s.judged) / (s.population - 1) : 0;
-    variance += weight * weight * ((shrunk * (1 - shrunk)) / s.judged) * fpc;
   }
-  // Kish effective n, with the same shrunk rate on both sides so one sampled stratum reduces to plain Wilson on n.
-  const effectiveN = variance > 0 ? Math.min(total, Math.max(1, (pooled * (1 - pooled)) / variance)) : total;
-  const n = Math.max(1, Math.round(effectiveN));
-  const k = Math.min(n, Math.round(rate * n));
-  const bounds = wilson(k, n);
-  return { rate, lower: Math.min(bounds.lower, rate), upper: Math.max(bounds.upper, rate), effectiveN, unjudged };
+  const live = strata.filter((s) => s.population > 0);
+  const sampled = live.filter((s) => s.judged < s.population);
+  const z = sampled.length > 1 ? normalQuantile(1 - (1 - CONFIDENCE) / sampled.length) : Z_ONE_SIDED_95;
+  let rate = 0;
+  let lower = 0;
+  let upper = 0;
+  for (const s of live) {
+    const weight = s.population / total;
+    const own = s.errors / s.judged;
+    rate += weight * own;
+    if (s.judged === s.population) {
+      lower += weight * own;
+      upper += weight * own;
+    } else {
+      const bounds = wilson(s.errors, s.judged, z);
+      lower += weight * bounds.lower;
+      upper += weight * bounds.upper;
+    }
+  }
+  return { rate, lower: Math.min(lower, rate), upper: Math.min(1, Math.max(upper, rate)), sampledStrata: sampled.length, unjudged };
 }
 
 /** Met, not met, or not enough judged cases yet to tell. */
