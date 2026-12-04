@@ -34,6 +34,16 @@ test("a flood of new clients within one minute never locks out a newcomer; memor
   assert.equal(limited("203.0.113.9"), 0, "a reader arriving during the flood is served");
 });
 
+test("a client tracked before the table filled stays limited; the next minute starts empty", () => {
+  let now = 1_000;
+  const limited = publicReadLimiter("synthetic-key", 3, () => now, 10);
+  for (let i = 0; i < 3; i++) assert.equal(limited("192.0.2.1"), 0);
+  for (let i = 0; i < 50; i++) limited(`198.51.100.${i}`);
+  assert.ok(limited("192.0.2.1") > 0, "the flood does not reset a tracked client");
+  now = 61_000;
+  assert.equal(limited("192.0.2.1"), 0);
+});
+
 test("each request does bounded work, full table or not (no scan of every tracked client)", () => {
   let steps = 0;
   // Count every step through any Map iterator (keys, entries, values and for…of) while the limiter runs.

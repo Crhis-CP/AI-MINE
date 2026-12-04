@@ -3,30 +3,26 @@ import { rateLimitClient } from "@amp/contracts/http-policy";
 
 /**
  * Bounded anonymous-read rate guard. Only keyed digests stay in memory; raw client addresses are never logged.
- * Every request does a constant amount of work, full or not: entries sit in the order they entered their current
- * window (a client is moved to the end when its window turns), so the front always holds the oldest window. Each request
- * drops at most two stale entries from the front, and a newcomer to a full table pushes out the front one: a flood of
- * fresh addresses can only reset the longest-tracked count, never refuse a reader.
+ * Counts only matter within the current minute, so the table is replaced when the minute turns instead of being swept:
+ * nothing is ever deleted from a live table (no iteration, no tombstones to skip), and every request is one hash and
+ * one Map lookup. When a flood of new networks fills the table within one minute, further newcomers are served
+ * uncounted until the minute turns: a flood can never lock a reader out, and clients already tracked stay limited.
  */
 export function publicReadLimiter(secret: string, limit = 600, now: () => number = Date.now, capacity = 50_000) {
-  const clients = new Map<string, { window: number; count: number }>();
+  let minute = Number.NaN,
+    clients = new Map<string, number>();
   return (client: string): number => {
     const time = now(),
       window = Math.floor(time / 60_000);
+    if (window !== minute) {
+      minute = window;
+      clients = new Map();
+    }
     const key = createHmac("sha256", secret).update(rateLimitClient(client)).digest("hex");
-    for (let i = 0; i < 2; i++) {
-      const first = clients.entries().next();
-      if (first.done || first.value[1].window >= window) break;
-      clients.delete(first.value[0]);
-    }
-    let value = clients.get(key);
-    if (value?.window !== window) {
-      if (value) clients.delete(key);
-      else if (clients.size >= capacity) clients.delete(clients.keys().next().value as string);
-      value = { window, count: 0 };
-      clients.set(key, value);
-    }
-    value.count += 1;
-    return value.count > limit ? 60 - Math.floor((time % 60_000) / 1000) : 0;
+    const seen = clients.get(key);
+    if (seen === undefined && clients.size >= capacity) return 0;
+    const count = (seen ?? 0) + 1;
+    clients.set(key, count);
+    return count > limit ? 60 - Math.floor((time % 60_000) / 1000) : 0;
   };
 }
