@@ -8,7 +8,7 @@ import { readCurrentBody, resetFailedMaterialForRetry } from "@amp/backend/conte
 import { sql, type Tx, type Db } from "../db.ts";
 import { audit, requireOwner, type AdminPrincipal } from "./auth.ts";
 import { Conflict } from "./sources.ts";
-import { failureGroupSql, queueProcessing, requeueFailed } from "../jobs/content.ts";
+import { failureGroupSql, queueProcessing } from "../jobs/content.ts";
 import { currentScheduledJobs } from "../jobs/schedule-status.ts";
 import { QUEUES } from "../jobs/queue.ts";
 import { enqueueJob as enqueue } from "../jobs/module-queues.ts";
@@ -242,14 +242,6 @@ async function resumeReceiptWork(row: { purpose: string; subject: string | null;
 /** One automatic release; the original uncertain charge remains available for reconciliation. */
 export async function autoReleaseUnknownReceipts(now = Date.now()) {
   return recoverUnknownOnce(now, resumeReceiptWork);
-}
-
-/** Failed articles (one failure group, or all of the last 30 days) back into processing. */
-export async function requeueFailedArticles(input: { group: string | null; reason: string }, actor: string) {
-  if (!input.reason?.trim()) throw invalidInput("reason is required");
-  const result = await requeueFailed(input.group);
-  await audit(actor, "processing.requeue", input.group ? `failure:${input.group.slice(0, 80)}` : "failure:all", input.reason, null, result);
-  return result;
 }
 
 /** An in-doubt delivery: confirmed as arrived, given up, or sent again after checking the group. */
