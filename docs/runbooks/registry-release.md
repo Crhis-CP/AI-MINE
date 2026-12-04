@@ -1,16 +1,16 @@
 # 镜像仓库发布（TASK-0760）
 
-最后核对：2026-12-04。
+最后核对：2026-12-04（TASK-0764）。
 
-发布改为“CI 把核验过的镜像推到 ghcr.io，服务器按摘要拉取”，分三步走。本文件记现在走到哪一步、出事怎么办。
+发布改为“CI 把核验过的镜像推到 ghcr.io，发布时只传变化的层”，分三步走。本文件记现在走到哪一步、出事怎么办。
 
 | 步骤 | 内容 | 状态 |
 |---|---|---|
-| 0 | 服务器从 ghcr.io 下载的只读测速（Codex） | 待测：下次连上发布机时作为第一步（2026-12-04 Codex 暂无发布机通道） |
+| 0 | 测速（Codex，2026-12-04） | 完成：生产服务器 ← ghcr.io 3 轮 0 轮完成（约 15 KB/s）；发布机 ← ghcr.io 中位 0.541 MB/s；发布机 ← GitHub 制品 0.101 MB/s |
 | 1 | CI 推送：推送 main 的完整检查成功后，`publish-image` 作业把同一次运行核验过的镜像原样推到 `ghcr.io/crhis-cp/ai-mine` | TASK-0760 |
-| 2 | 服务器按摘要拉取，替代下载整包；拉取失败退回整包 | 另开卡，动生产前须 Owner 同意 |
+| 2 | 层缓存发布：发布机按摘要只下载缺的层，rsync 只传服务器缺的层，服务器从本地层缓存导入；任何一步失败退回整包 | TASK-0764（见下文“第 2 步”） |
 
-现有的四文件整包发布在第 2 步上线前照旧使用，一字不改。
+服务器直接从 ghcr.io 拉取（原 TASK-0762 影子拉取）因实测连不上而停用。整包路线保留，作为每一步的退路。
 
 ## 推上去的是什么
 
@@ -47,3 +47,23 @@ done
 ```
 
 如果 `ghcr.io/token` 报 401/403，说明包还是私有的，先请 Owner 改公开再测。记下三次的字节数、用时和速度，以及当时的北京时间。
+
+## 第 2 步：层缓存发布（TASK-0764）
+
+`deploy/release-one.sh` 默认走层缓存，`AIMINE_RELEASE_ROUTE=bundle` 直接走整包。三段各自计时，最后一行报告里写明走的哪条路、各段字节和秒数；退回整包时写明在哪一段、什么原因。
+
+| 段 | 在哪里 | 做什么 | 失败时 |
+|---|---|---|---|
+| 取层 | 发布机 `oci_cache.py fetch` | 只下载同一次运行的小制品 `registry-release-<提交>-attempt-<n>`（`registry.json` 和三个小文件），按 GitHub 摘要、发布清单、验证回执、运行号逐项核对；再按摘要从 ghcr.io 匿名下载本地缓存 `~/.cache/aimine-release/blobs/sha256/` 里没有的清单、配置和层，边下边算 SHA-256，不符重下一次 | 改走整包（下载 237 MB 制品） |
+| 传层 | rsync | 小文件进 `/opt/aimine-release-stage/channel-<提交>/files/`；层用 `--ignore-existing` 进 `/opt/aimine-release-stage/blobs/sha256/`：文件名就是摘要，服务器已有的不传。限速、续传、`release.lock` 与整包相同。之后服务器逐个重算摘要（`oci_cache.py verify`），坏的删掉 | 改走整包。现役如果是从层缓存导入的、服务器上没有它的整包，整包不带基底传输（约 2 分钟） |
+| 导入 | 服务器 `production-release.sh` | 开头像整包的 verify 一样先核对小文件和每一层（`oci_cache.py check`）。到导入阶段，也就是核对运行容器、登记现役保护、记下前任镜像之后，`oci_cache.py archive` 把清单、配置和层拼成 Docker 的导出格式流式交给 `docker image load`，再用 `release_artifact.py loaded` 核对配置摘要、层列表、平台。经典存储里镜像 ID 是配置摘要，containerd 存储里是 `registry.json` 记的清单摘要 | 退出码 75，没碰现役：开头核对失败时不写发布日志；导入失败时日志阶段记 `layer_import_failed`。`release-one.sh` 当场改走整包重来，“已有日志就停”只放行全是 `layer_import_failed` 的日志 |
+
+导入记录写在 `/opt/aimine/.ops/import-<提交前 12 位>-<时间>.json`：来源（`layers` 或 `bundle`）、导入秒数、镜像 ID。
+
+**层缓存的清理**：发布成功后 `release-cache.py` 先按原规则删掉回退窗口外的发布目录，再删掉没有任何剩余发布目录（`<提交>/registry/registry.json` 或 `channel-<提交>/files/registry.json`）引用的层。现役、两个回退版本、没完成或正在进行的发布目录都还在，所以它们的层都保留；读不懂任何一个 `registry.json` 时一个也不删。服务器上清理和导入、传输都在 `release.lock` 下互斥；发布机上清理和下载共用 `blobs/.lock`。
+
+**发布机证书**：python.org 装的 Python 在 macOS 上可能没有根证书，此时脚本自动改用系统的 `/etc/ssl/cert.pem`。若报告仍写证书错误，设 `SSL_CERT_FILE=/etc/ssl/cert.pem` 再试；不影响整包路线。
+
+**回退**：回退用的是已导入、打了 `amp-retained:` 标签的镜像，不读层缓存。
+
+**第一次上线核对（Codex）**：报告里的发布机下载字节和秒、rsync 传输字节和秒、服务器导入秒、全流程秒和发布后剩余磁盘，原样贴到 #348。只改代码的发布，传给服务器的字节应不超过整包的一半；第一次服务器缓存为空，会传全部约 195 MB。

@@ -21,21 +21,32 @@ base=${AIMINE_PUBLIC_URL:-https://aiminingpolicy.com}
 [[ $base =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || { echo 'Expected an HTTPS public origin' >&2; exit 2; }
 root=/opt/aimine-release-stage
 slot=$root/channel-$sha
-local_dir=${AIMINE_RELEASE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/aimine-release}/$sha
+cache_root=${AIMINE_RELEASE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/aimine-release}
+local_dir=$cache_root/$sha
 mkdir -p "$local_dir"
+# layers (TASK-0764): download only the image layers the cache lacks and send only those the server lacks; any
+# failure falls back to the bundle. AIMINE_RELEASE_ROUTE=bundle goes straight to the bundle.
+route=${AIMINE_RELEASE_ROUTE:-layers}
+[[ $route == layers || $route == bundle ]] || { echo 'AIMINE_RELEASE_ROUTE is layers or bundle' >&2; exit 2; }
+fallback=
+sent=0
 start=$SECONDS
 phase=preview
 trap 'printf "Release stopped in %s (exit %s)\n" "$phase" "$?" >&2' ERR
 remote 'set -eu; ids=$(docker ps -aq --filter label=com.docker.compose.project=amp-preview --filter label=com.docker.compose.service=reader); if [ -n "$ids" ]; then docker rm -f $ids; fi'
 phase=fetch
-python3 -B "$here/fetch-release.py" "$sha" "$local_dir/files" > "$local_dir/proof.json"
-read -r tree manifest source bytes < <(python3 - "$local_dir" <<'PY'
+if [[ $route == layers ]]; then
+  if python3 -B "$here/oci_cache.py" fetch "$sha" "$local_dir/registry" --cache "$cache_root" > "$local_dir/layers.json" 2> "$local_dir/layers.log"; then
+    read -r tree manifest source bytes < <(python3 - "$local_dir/layers.json" <<'PY'
 import json,sys
-from pathlib import Path
-p=Path(sys.argv[1]); proof=json.loads((p/'proof.json').read_text())
-print(proof['tree'], proof['manifest_sha256'], proof['source_sha256'], sum(f.stat().st_size for f in (p/'files').iterdir()))
+p=json.load(open(sys.argv[1])); print(p['tree'], p['manifest_sha256'], p['source_sha256'], p['blob_bytes']+p['small_bytes'])
 PY
 )
+  else
+    route=bundle
+    fallback="发布机取层：$(tail -n 1 "$local_dir/layers.log")"
+  fi
+fi
 phase=transfer
 tools=$(remote "umask 077; mktemp -d $root/channel-tools.XXXXXXXX")
 [[ $tools =~ ^/opt/aimine-release-stage/channel-tools\.[a-zA-Z0-9]+$ ]] || { echo 'Unexpected remote tools directory' >&2; exit 1; }
@@ -47,20 +58,61 @@ cleanup_tools() {
   exit "$code"
 }
 trap cleanup_tools EXIT
-scp -q "${ssh_opts[@]}" "$here"/{release-transfer.py,release_artifact.py,release_capacity.py,release-cache.py,selection_env.py} "$host:$tools/"
-args=("$sha" "$tree" "$manifest" "$bytes")
-if [[ -n ${AIMINE_BASIS_DIR:-} ]]; then
-  [[ $AIMINE_BASIS_DIR =~ ^/opt/[A-Za-z0-9_./-]+$ && $AIMINE_BASIS_DIR != *..* ]] || { echo 'Invalid active-bundle directory' >&2; exit 2; }
-  args+=(--basis "$AIMINE_BASIS_DIR")
+scp -q "${ssh_opts[@]}" "$here"/{release-transfer.py,release_artifact.py,release_capacity.py,release-cache.py,selection_env.py,oci_cache.py} "$host:$tools/"
+rsync_to() {
+  "$rsync_bin" --partial-dir=.rsync-partial --timeout=120 --bwlimit="$limit" --stats --rsync-path='flock -n /opt/aimine/.ops/release.lock rsync' \
+    -e "ssh ${ssh_opts[*]}" "$@"
+}
+sent_by() { awk '/^Total bytes sent:/ {gsub(",", "", $4); n += $4} END {print n + 0}' "$1"; }
+# Called as a condition, so errexit is off inside: every step returns on failure itself.
+layers_transfer() {
+  why=准备
+  remote "python3 -B $tools/oci_cache.py prepare $sha" < "$local_dir/layers.json" || return 1
+  why=传小文件
+  : > "$local_dir/layers.stats"
+  rsync_to --checksum -- "$local_dir/registry/"{source.tar.gz,verify-receipt.json,release-manifest.json,registry.json} "$host:$slot/files/" >> "$local_dir/layers.stats" || return 1
+  why=传层
+  layers_start=$SECONDS
+  # A file is named by its digest, so a name the server has already holds these bytes; verify hashes them anyway.
+  python3 -c 'import json,sys; print("\n".join(b["digest"][7:] for b in json.load(open(sys.argv[1]))["blobs"]))' "$local_dir/layers.json" |
+    rsync_to --ignore-existing --files-from=- -- "$cache_root/blobs/sha256/" "$host:$root/blobs/sha256/" >> "$local_dir/layers.stats" || return 1
+  layers_seconds=$((SECONDS - layers_start))
+  why=服务器核对
+  remote "python3 -B $tools/oci_cache.py verify $sha $tree $manifest" || return 1
+  sent=$(sent_by "$local_dir/layers.stats")
+}
+bundle_transfer() {
+  phase=fetch
+  python3 -B "$here/fetch-release.py" "$sha" "$local_dir/files" > "$local_dir/proof.json"
+  read -r tree manifest source bytes < <(python3 - "$local_dir" <<'PY'
+import json,sys
+from pathlib import Path
+p=Path(sys.argv[1]); proof=json.loads((p/'proof.json').read_text())
+print(proof['tree'], proof['manifest_sha256'], proof['source_sha256'], sum(f.stat().st_size for f in (p/'files').iterdir()))
+PY
+)
+  phase=transfer
+  args=("$sha" "$tree" "$manifest" "$bytes")
+  if [[ -n ${AIMINE_BASIS_DIR:-} ]]; then
+    [[ $AIMINE_BASIS_DIR =~ ^/opt/[A-Za-z0-9_./-]+$ && $AIMINE_BASIS_DIR != *..* ]] || { echo 'Invalid active-bundle directory' >&2; exit 2; }
+    args+=(--basis "$AIMINE_BASIS_DIR")
+  fi
+  remote "python3 -B $tools/release-transfer.py prepare ${args[*]}"
+  rsync_to --checksum --no-whole-file --copy-dest="$slot/basis" \
+    -- "$local_dir/files/"{image.tar.gz,source.tar.gz,verify-receipt.json,release-manifest.json} "$host:$slot/files/" | tee "$local_dir/transfer.stats"
+  sent=$(awk '/^Total bytes sent:/ {gsub(",", "", $4); print $4}' "$local_dir/transfer.stats")
+  [[ $sent =~ ^[0-9]+$ ]] || { echo 'Missing rsync transfer count' >&2; exit 1; }
+  remote "python3 -B $tools/release-transfer.py verify ${args[*]}"
+}
+if [[ $route == layers ]] && ! layers_transfer; then
+  route=bundle
+  fallback="层传输（$why）"
 fi
-remote "python3 -B $tools/release-transfer.py prepare ${args[*]}"
-"$rsync_bin" --checksum --no-whole-file --copy-dest="$slot/basis" --partial-dir=.rsync-partial \
-  --timeout=120 --bwlimit="$limit" --stats --rsync-path='flock -n /opt/aimine/.ops/release.lock rsync' \
-  -e "ssh ${ssh_opts[*]}" -- "$local_dir/files/"{image.tar.gz,source.tar.gz,verify-receipt.json,release-manifest.json} "$host:$slot/files/" | tee "$local_dir/transfer.stats"
-sent=$(awk '/^Total bytes sent:/ {gsub(",", "", $4); print $4}' "$local_dir/transfer.stats")
-[[ $sent =~ ^[0-9]+$ ]] || { echo 'Missing rsync transfer count' >&2; exit 1; }
-remote "python3 -B $tools/release-transfer.py verify ${args[*]}"
+if [[ $route == bundle ]]; then
+  bundle_transfer
+fi
 phase=deployment
+deploy() {
 remote "bash -s -- $slot $sha $source $manifest $tree $tools $selection" <<'REMOTE'
 set -Eeuo pipefail
 slot=$1; sha=$2; source=$3; manifest=$4; tree=$5; tools=$6
@@ -68,10 +120,14 @@ exec 8>>/opt/aimine/.ops/release-channel.lock
 flock -n 8
 ids=$(docker ps -aq --filter label=com.docker.compose.project=amp-preview --filter label=com.docker.compose.service=reader)
 if [[ -n $ids ]]; then docker rm -f $ids; fi
-if compgen -G "/opt/aimine/.ops/release-${sha:0:12}-*.json" >/dev/null; then
-  echo 'A deployment journal for this SHA already exists; inspect it before another release' >&2
-  exit 1
-fi
+# Only a failed import from the layer cache (TASK-0764) may be retried, with the bundle, without inspection.
+for journal in /opt/aimine/.ops/release-"${sha:0:12}"-*.json; do
+  [[ -e $journal ]] || continue
+  python3 -c 'import json,sys; sys.exit(json.load(open(sys.argv[1])).get("phase") != "layer_import_failed")' "$journal" || {
+    echo 'A deployment journal for this SHA already exists; inspect it before another release' >&2
+    exit 1
+  }
+done
 printf '%s  %s\n' "$source" "$slot/files/source.tar.gz" | sha256sum --check --status
 tar -xzf "$slot/files/source.tar.gz" -C "$tools" --strip-components=1
 confirmation=${7:-}
@@ -89,6 +145,23 @@ else
 fi
 bash "$tools/deploy/production-release.sh" "$@"
 REMOTE
+}
+if [[ $route == layers ]]; then
+  # 75: the server could not import from its layer cache; nothing live changed (see production-release.sh).
+  deploy && code=0 || code=$?
+  if (( code == 75 )); then
+    route=bundle
+    fallback="服务器从层缓存导入"
+    bundle_transfer
+    phase=deployment
+    deploy
+  elif (( code != 0 )); then
+    printf 'Release stopped in deployment (exit %s)\n' "$code" >&2
+    exit "$code"
+  fi
+else
+  deploy
+fi
 phase=public-check
 version=$(curl -fsS --max-time 30 "$base/api/health" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["ok"] is True and d["db"]=="ok"; print(d["release"])')
 [[ $version == "${sha:0:12}" ]] || { echo 'Public version differs from the release' >&2; exit 1; }
@@ -99,5 +172,12 @@ free=$(remote "python3 -c 'import os; s=os.statvfs(\"/opt/aimine\"); print(s.f_b
 phase=cache
 protected=$(remote "flock -w 900 /opt/aimine/.ops/release.lock python3 -B $tools/release-cache.py $root $sha --ops /opt/aimine/.ops")
 python3 -B "$here/release-cache.py" "$(dirname -- "$local_dir")" "$sha" <<< "$protected"
-printf '已发布 %s，公网版本与冒烟核对通过。\n%s\n传输 %s 字节，历时 %s 秒，发布后可用 %s 字节；下一步由 Owner 核对读者效果。\n' \
-  "$version" "${AIMINE_READER_CHANGE:-读者变化见本次发布说明。}" "$sent" "$((SECONDS - start))" "$free"
+imported=$(remote "python3 -c 'import glob,json,sys; print(json.load(open(sorted(glob.glob(sys.argv[1]))[-1]))[\"seconds\"])' '/opt/aimine/.ops/import-${sha:0:12}-*.json'" || echo '?')
+if [[ $route == layers ]]; then
+  how=$(python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); print(f"层缓存：发布机下载 {p[\"downloaded_bytes\"]} 字节（{p[\"downloaded_blobs\"]} 个，已缓存 {p[\"cached_blobs\"]} 个）{p[\"seconds\"]} 秒，整包为 {p[\"bundle_bytes\"]} 字节")' "$local_dir/layers.json")
+  how="$how；传给服务器 $sent 字节，传层 ${layers_seconds} 秒；服务器导入 ${imported} 秒"
+else
+  how="整包${fallback:+（层缓存未用：$fallback）}：传输 $sent 字节；服务器导入 ${imported} 秒"
+fi
+printf '已发布 %s，公网版本与冒烟核对通过。\n%s\n%s。历时 %s 秒，发布后可用 %s 字节；下一步由 Owner 核对读者效果。\n' \
+  "$version" "${AIMINE_READER_CHANGE:-读者变化见本次发布说明。}" "$how" "$((SECONDS - start))" "$free"

@@ -1,11 +1,17 @@
-"""Remove only known program-bundle files for releases outside the live rollback window."""
+"""Remove only known program-bundle files for releases outside the live rollback window, then cached layers no
+remaining release names."""
 import argparse
+import fcntl
 import json
+import os
 import re
 import sys
 from pathlib import Path
 
 FILES = {"release-manifest.json", "verify-receipt.json", "image.tar.gz", "source.tar.gz"}
+KNOWN = FILES | {"registry.json"}  # a layer-route release has the record instead of the image (TASK-0764)
+LOCAL_TOP = {"files", "registry", "proof.json", "transfer.stats", "layers.json", "layers.log", "layers.stats", "channel-release.json"}
+SERVER_TOP = {"files", "previous", "basis", "channel-release.json"}
 
 
 def protected_history(ops, sha):
@@ -43,31 +49,66 @@ def protected_history(ops, sha):
     return history
 
 
+def release_files(folder, sha):
+    """Names in one bundle or layer-route folder of this release, or None when anything there is unexpected."""
+    if not folder.is_dir() or folder.is_symlink():
+        return None
+    entries = list(folder.iterdir())
+    names = {p.name for p in entries}
+    if names - KNOWN or "release-manifest.json" not in names or any(p.is_symlink() or not p.is_file() for p in entries):
+        return None
+    if json.loads((folder / "release-manifest.json").read_text())["source"]["sha"] != sha:
+        return None
+    return names
+
+
 def remove_bundle(directory, sha, local):
     if not re.fullmatch("[a-f0-9]{40}", sha) or not directory.is_dir() or directory.is_symlink():
         return
-    top = {"files", "proof.json", "transfer.stats"} if local else {"files", "previous", "basis"}
-    top.add("channel-release.json")
-    if {p.name for p in directory.iterdir()} != top or any(p.is_symlink() for p in directory.iterdir()):
+    entries = list(directory.iterdir())
+    top = {p.name for p in entries}
+    if "channel-release.json" not in top or top - (LOCAL_TOP if local else SERVER_TOP) or any(p.is_symlink() for p in entries):
         return
-    files = directory / "files"
-    if not files.is_dir() or {p.name for p in files.iterdir()} != FILES or any(p.is_symlink() or not p.is_file() for p in files.iterdir()):
+    folders = {name: release_files(directory / name, sha) for name in top & {"files", "registry"}}
+    if not folders or None in folders.values():
         return
-    if json.loads((files / "release-manifest.json").read_text())["source"]["sha"] != sha:
-        return
-    regular = top - {"files", "basis"}
+    regular = top - {"files", "registry", "basis"}
     if not all((directory / n).is_file() for n in regular):
         return
-    if not local and (not (directory / "basis").is_dir() or any((directory / "basis").iterdir())):
+    if "basis" in top and (not (directory / "basis").is_dir() or any((directory / "basis").iterdir())):
         return
-    for name in FILES:
-        (files / name).unlink()
-    files.rmdir()
+    for name, names in folders.items():
+        for file in names:
+            (directory / name / file).unlink()
+        (directory / name).rmdir()
     for name in regular:
         (directory / name).unlink()
-    if not local:
+    if "basis" in top:
         (directory / "basis").rmdir()
     directory.rmdir()
+
+
+def prune_layers(root, local):
+    """Remove cached blobs that no remaining release folder names (TASK-0764). Folders of the live and rollback
+    releases, and of any attempt in progress or not completed, all stay, so their layers stay; any doubt keeps all."""
+    blobs = root / "blobs" / "sha256"
+    if (root / "blobs").is_symlink() or blobs.is_symlink() or not blobs.is_dir():
+        return 0
+    keep = set()
+    try:
+        for record in root.glob("*/registry/registry.json" if local else "channel-*/files/registry.json"):
+            if record.is_symlink() or not record.is_file():
+                return 0
+            value = json.loads(record.read_text())
+            keep |= {value["manifest_digest"], value["config_id"], *(layer["digest"] for layer in value["layers"])}
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0
+    removed = 0
+    for path in blobs.iterdir():
+        if re.fullmatch("[a-f0-9]{64}", path.name) and "sha256:" + path.name not in keep:
+            path.unlink()
+            removed += 1
+    return removed
 
 
 def clean(root, sha, history, local):
@@ -106,5 +147,11 @@ if __name__ == "__main__":
         parser.error("A full release SHA is required")
     history = protected_history(args.ops, args.sha) if args.ops else json.load(sys.stdin)
     clean(args.root, args.sha, history, not args.ops)
+    if args.ops:
+        prune_layers(args.root, False)  # the caller holds release.lock, which every import and transfer holds too
+    elif (args.root / "blobs" / ".lock").is_file():
+        with os.fdopen(os.open(args.root / "blobs" / ".lock", os.O_RDWR | os.O_NOFOLLOW), "r+") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)  # oci_cache.py fetch downloads under the same lock
+            prune_layers(args.root, True)
     if args.ops:
         print(json.dumps(history))
