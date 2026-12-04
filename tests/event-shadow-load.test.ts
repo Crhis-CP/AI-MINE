@@ -13,7 +13,7 @@ import { runInNewContext } from "node:vm";
 import { closeDb, sql } from "@amp/backend/db";
 import { reportText } from "@amp/backend/events/relate";
 import { stopBoss } from "@amp/backend/jobs/queue";
-import { liveMembershipQuery, recallCandidates } from "../packages/backend/src/pipeline/events/recall.ts";
+import { recallCandidates } from "../packages/backend/src/pipeline/events/recall.ts";
 import { shadowSource } from "./event-shadow-fixture.ts";
 import { tag } from "./setup.ts";
 
@@ -148,12 +148,19 @@ interface PlanNode {
 
 // With 2,000 facts PG17 can look up the entire 5,000-ID array once for every fact. Count actual
 // iterations of that lookup so the regression does not depend on the CI machine's clock speed.
-async function checkMembershipPlan() {
+async function checkMembershipPlan(text: string) {
   await sql.begin(async (tx) => {
     await tx`SET LOCAL plan_cache_mode = force_custom_plan`;
+    await recallCandidates({ articleId: "load-query", text, documentKeys: [], composite: false, liveAt: new Date(), mode: "lexical" }, tx);
+    // Use the statement actually prepared by recall on this connection, including its original filters.
+    const matches = await tx<{ statement: string }[]>`SELECT statement FROM pg_prepared_statements
+      WHERE parameter_types = ARRAY['text[]'::regtype] AND statement LIKE '%FROM fact_articles fa%'
+        AND statement LIKE '%fact_title%' AND statement LIKE '%regroup_pending%'`;
+    assert.equal(matches.length, 1, "the batched membership read must be identified unambiguously");
     const ids = (await tx<{ id: string }[]>`SELECT id FROM articles ORDER BY discovered_at DESC, id LIMIT 5000`).map((r) => r.id);
-    const [row] = await tx<{ "QUERY PLAN": { Plan: PlanNode }[] }[]>`EXPLAIN (ANALYZE, FORMAT JSON, TIMING OFF)
-      ${liveMembershipQuery(ids, tx)}`;
+    const [row] = await tx.unsafe<{ "QUERY PLAN": { Plan: PlanNode }[] }[]>("EXPLAIN (ANALYZE, FORMAT JSON, TIMING OFF) " + matches[0]!.statement, [
+      tx.array(ids),
+    ]);
     const root = row!["QUERY PLAN"][0]!.Plan;
     assert.equal(root["Actual Rows"], ids.length);
     function check(node: PlanNode) {
@@ -175,7 +182,7 @@ test("lexical recall over the whole pool stays bounded at 3,000 and 6,000 report
     have = size;
     const cost = await measure(text);
     t.diagnostic(`pool ${size}: ${JSON.stringify(cost)}`);
-    if (size === 6000) await checkMembershipPlan();
+    if (size === 6000) await checkMembershipPlan(text);
     assert.equal(cost.pool, size);
     assert.ok(cost.candidates > 0, "alike wording is recalled");
     assert.ok(cost.heapAfterMB < 5, `nothing kept after the decision: ${cost.heapAfterMB} MB`);
