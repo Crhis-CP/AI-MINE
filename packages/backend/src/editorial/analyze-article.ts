@@ -1,7 +1,7 @@
 // analyzeArticle: one article's judgement from start to commit. It runs the prompt steps of analyze.ts in order
 // (prefilter, then the scores beside the structure, then the writing), shapes the result with normalizeAnalysis and
-// writes it to `analyses`. This file is the orchestration that the pipeline rewrite replaces (DEC-79;
-// scripts/verify/legacy-zones.json); the steps, their prompts, versions and input builders stay in analyze.ts.
+// writes it to `analyses`. Kept as current code: the rewrite (DEC-79) no longer replaces it since 2026-12-04 (TASK-0740);
+// the steps, their prompts, versions and input builders are in analyze.ts.
 import { meetsThreshold, scoreMean, scoreSettled } from "@amp/industry/selection";
 import { evaluateSourcePolicy, readCurrentSourcePolicy } from "../admin/sources.ts";
 import { beginMaterialGrouping } from "../content/grouping.ts";

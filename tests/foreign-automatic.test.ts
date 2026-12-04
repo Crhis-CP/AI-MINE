@@ -43,7 +43,8 @@ test("foreign material is public once it has a Chinese title and guide; a full t
       marker,
       title: `Copper processing ${marker}`,
       label: "PASS",
-      score: i === 1 ? 80 : 10,
+      // Unselected items sit above the browse floor (20): capped noise below it is not translated (TASK-0765).
+      score: i === 1 ? 80 : 30,
       body:
         `${marker}_FIRST: A self-authored copper processing example. `.repeat(8) +
         "</p><p>" +

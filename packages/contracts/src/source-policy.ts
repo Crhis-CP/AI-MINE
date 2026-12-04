@@ -281,7 +281,6 @@ export const ProcessingInputManifestSchema = z.discriminatedUnion("kind", [
   SourceInputManifestSchema,
   z.strictObject({ schema_version: z.literal(1), kind: z.literal("registered_artifact"), ...RegisteredInputContext }),
 ]);
-export type ProcessingInputManifest = Readonly<z.infer<typeof ProcessingInputManifestSchema>>;
 
 /** Reserved for the explicit account activation. Existing URL schemas and HTTP remain unchanged. */
 export const WechatBizSchema = z
