@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { closeDb, initializeDb, type Sql, sql, type Tx } from "@amp/backend/db";
-import { readSnapshot } from "../packages/backend/src/pipeline/accuracy/snapshot.ts";
+import { readSnapshot } from "./read-snapshot.ts";
 import { browseFloorCondition, listedCondition } from "../packages/backend/src/publication/items.ts";
 import { type Aggregate, EVENT_RULE_START, type EventReport, type EventRule, eventScore } from "../packages/backend/src/pipeline/selection/event-score.ts";
 
