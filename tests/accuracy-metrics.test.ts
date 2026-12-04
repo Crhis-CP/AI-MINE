@@ -45,8 +45,8 @@ test("a stratified sample is reweighted to the population, so oversampling the h
     { name: "far", population: 9_000, judged: 100, errors: 0 },
   ]);
   near(r.rate, 0.01);
-  // Two sampled strata: each bound at 97.5% (Bonferroni), added by population.
-  assert.ok(r.upper > r.rate && r.upper < 0.06, `upper ${r.upper}`);
+  // Two sampled strata: rates and clear counts each bounded at 1 - 5%/6 (Bonferroni), the worst weighting taken.
+  assert.ok(r.upper > r.rate && r.upper < 0.08, `upper ${r.upper}`);
   assert.deepEqual(r.unjudged, []);
 });
 
@@ -90,7 +90,7 @@ test("known errors in a stratum judged in full never shrink the margin of a samp
     { name: "agree", population: 9_900, judged: 300, errors: 0 },
   ]);
   near(r.rate, 0.005);
-  assert.ok(r.upper > 0.0135 && r.upper < 0.0142, `upper ${r.upper}`);
+  assert.ok(r.upper > 0.0135 && r.upper < 0.025, `upper ${r.upper}`);
   assert.equal(verdict(r, 0.01), "too_few");
   assert.equal(r.sampledStrata, 1);
 });
@@ -106,6 +106,29 @@ test("a sampled stratum whose clear share rounds down to the judged count is sti
   assert.equal(m.sampledStrata, 1);
   assert.ok(m.upper > 0.0132, `upper ${m.upper}`);
   assert.notEqual(m.verdict, "met");
+});
+
+test("how many clear articles a sampled stratum holds is uncertain too (Codex review of #640)", () => {
+  // 700 judged in full, all right; 300 of 400 looked at: 5 clear and wrong, 295 either. The 400 may hold 8 clear errors,
+  // and then the true rate is 8/708 = 1.13%: the bound must not fall under 1%.
+  const cases: JudgedCase[] = [
+    ...Array.from({ length: 700 }, () => ({ stratum: "disagree", system: false, judges: [false, false] as const })),
+    ...Array.from({ length: 5 }, () => ({ stratum: "agree", system: true, judges: [false, false] as const })),
+    ...Array.from({ length: 295 }, () => ({ stratum: "agree", system: true, judges: [true, false] as const })),
+  ];
+  const m = measure(cases, { disagree: 700, agree: 400 }, 0.01);
+  assert.ok(m.upper > 0.0113, `upper ${m.upper}`);
+  assert.notEqual(m.verdict, "met");
+});
+
+test("a stratum judged in full and all 'either' holds no clear article and changes nothing", () => {
+  const clean = Array.from({ length: 300 }, () => ({ stratum: "main", system: false, judges: [false, false] as const }));
+  const hard = Array.from({ length: 20 }, () => ({ stratum: "hard", system: true, judges: [true, false] as const }));
+  const alone = measure(clean, { main: 300 }, 0.02);
+  const withHard = measure([...clean, ...hard], { main: 300, hard: 20 }, 0.02);
+  assert.deepEqual(withHard.unjudged, []);
+  assert.equal(withHard.upper, alone.upper);
+  assert.equal(withHard.either, 20);
 });
 
 test("the normal quantile matches known values", () => {

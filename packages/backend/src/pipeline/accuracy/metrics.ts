@@ -39,15 +39,14 @@ export function wilson(k: number, n: number, z = Z_ONE_SIDED_95): Interval {
 /** One stratum of a stratified sample: how many articles it holds in all, how many were judged, how many were wrong. */
 export interface Stratum {
   name: string;
+  /** Articles the stratum holds. */
   population: number;
+  /** Articles looked at (clear and "either"); left out, the clear ones only. Equal to population: judged in full. */
+  seen?: number;
+  /** Clear cases among those looked at (the two judges agree). */
   judged: number;
+  /** Clear cases the system got wrong. */
   errors: number;
-  /**
-   * Whether every article of the stratum was looked at. Left out, a stratum is whole when judged equals population;
-   * `measure` sets it from the cases actually seen, because a population shrunk by the clear share can round down to
-   * the judged count without the stratum having been looked at in full (Codex review of #640).
-   */
-  census?: boolean;
 }
 
 /** The standard normal quantile (Acklam's rational approximation, relative error under 1.2e-9). */
@@ -69,41 +68,80 @@ export function normalQuantile(p: number): number {
 }
 
 /**
- * The error rate of the whole population from a stratified sample (strata drawn at different rates, e.g. every
- * disagreement judged and a sample of the agreements). A stratum judged in full adds its errors exactly. Each sampled
- * stratum gets its own Wilson bound, and the bounds are added up by population; with m sampled strata each bound is
- * taken at 1 - 5%/m (Bonferroni), so the whole bound holds at 95% however the errors hide among the strata. Errors
- * known in a stratum judged in full never stand in for the uncertainty of a sampled one (Codex review of #640).
- * A stratum with articles but none judged makes the estimate unusable: the result says so.
+ * The error rate among the clear articles of the whole population, from a stratified sample (strata drawn at different
+ * rates, e.g. every disagreement judged and a sample of the agreements). Reviewed by Codex on #640, four rounds.
+ *
+ * Two things are unknown in a sampled stratum: its error rate among clear articles, and how many clear articles it
+ * holds (some articles are "either", and those never count). Each gets a Wilson bound: the rate from the clear cases,
+ * the clear count from the clear share of the articles looked at (and never below the clear cases seen, nor above them
+ * plus the articles not looked at). A stratum judged in full has both exactly. The overall bound is the worst weighted
+ * mean of the stratum rates over every clear count inside its bounds. With one stratum only, the counts do not matter
+ * and it is plain Wilson at 95% (so 300 clear cases may carry 2 errors); otherwise each of the 3 bounds per sampled
+ * stratum is taken at 1 - 5%/(3m) (Bonferroni), so the whole bound holds at 95% however errors and "either" cases
+ * hide. A sampled stratum with no clear case makes the estimate unusable; a stratum judged in full that turned out all
+ * "either" holds no clear article and adds nothing.
  */
 export function stratifiedRate(strata: readonly Stratum[]): Interval & { sampledStrata: number; unjudged: string[] } {
-  const total = strata.reduce((sum, s) => sum + s.population, 0);
-  const unjudged = strata.filter((s) => s.population > 0 && s.judged === 0).map((s) => s.name);
-  if (total === 0 || unjudged.length) return { rate: 0, lower: 0, upper: 1, sampledStrata: 0, unjudged };
   for (const s of strata) {
-    if (s.errors < 0 || s.errors > s.judged || s.judged > s.population) throw new RangeError(`stratum ${s.name}: need 0 <= errors <= judged <= population`);
-  }
-  const live = strata.filter((s) => s.population > 0);
-  const whole = (s: Stratum) => s.census ?? s.judged === s.population;
-  const sampled = live.filter((s) => !whole(s));
-  const z = sampled.length > 1 ? normalQuantile(1 - (1 - CONFIDENCE) / sampled.length) : Z_ONE_SIDED_95;
-  let rate = 0;
-  let lower = 0;
-  let upper = 0;
-  for (const s of live) {
-    const weight = s.population / total;
-    const own = s.errors / s.judged;
-    rate += weight * own;
-    if (whole(s)) {
-      lower += weight * own;
-      upper += weight * own;
-    } else {
-      const bounds = wilson(s.errors, s.judged, z);
-      lower += weight * bounds.lower;
-      upper += weight * bounds.upper;
+    const seen = s.seen ?? s.judged;
+    if (!(s.errors >= 0 && s.errors <= s.judged && s.judged <= seen && seen <= s.population)) {
+      throw new RangeError(`stratum ${s.name}: need 0 <= errors <= judged <= seen <= population`);
     }
   }
+  const live = strata.filter((s) => s.population > 0);
+  const whole = (s: Stratum) => (s.seen ?? s.judged) === s.population;
+  const sampled = live.filter((s) => !whole(s));
+  const unjudged = sampled.filter((s) => s.judged === 0).map((s) => s.name);
+  const counted = live.filter((s) => s.judged > 0);
+  if (unjudged.length || counted.length === 0) return { rate: 0, lower: 0, upper: 1, sampledStrata: sampled.length, unjudged };
+  const z = counted.length === 1 ? Z_ONE_SIDED_95 : normalQuantile(1 - (1 - CONFIDENCE) / (3 * sampled.length || 1));
+  const rows = counted.map((s) => {
+    const seen = s.seen ?? s.judged;
+    const own = s.errors / s.judged;
+    if (whole(s)) return { estimate: s.judged, lo: s.judged, hi: s.judged, rate: own, rateLo: own, rateHi: own };
+    const share = wilson(s.judged, seen, z);
+    const rate = wilson(s.errors, s.judged, z);
+    return {
+      estimate: (s.population * s.judged) / seen,
+      lo: Math.max(s.judged, s.population * share.lower),
+      hi: Math.min(s.judged + s.population - seen, s.population * share.upper),
+      rate: own,
+      rateLo: rate.lower,
+      rateHi: rate.upper,
+    };
+  });
+  const totalEstimate = rows.reduce((sum, r) => sum + r.estimate, 0);
+  const rate = rows.reduce((sum, r) => sum + r.estimate * r.rate, 0) / totalEstimate;
+  const upper = extremeMean(
+    rows.map((r) => ({ value: r.rateHi, lo: r.lo, hi: r.hi })),
+    "max",
+  );
+  const lower = extremeMean(
+    rows.map((r) => ({ value: r.rateLo, lo: r.lo, hi: r.hi })),
+    "min",
+  );
   return { rate, lower: Math.min(lower, rate), upper: Math.min(1, Math.max(upper, rate)), sampledStrata: sampled.length, unjudged };
+}
+
+/**
+ * The largest (or smallest) weighted mean of `value` when each weight may lie anywhere in [lo, hi]. The optimum gives
+ * the top weight to the strata above the mean and the bottom weight to the rest, so trying every cut of the sorted
+ * strata finds it.
+ */
+function extremeMean(rows: { value: number; lo: number; hi: number }[], side: "max" | "min"): number {
+  const sorted = [...rows].sort((a, b) => (side === "max" ? b.value - a.value : a.value - b.value));
+  let best = side === "max" ? 0 : 1;
+  for (let cut = 0; cut <= sorted.length; cut++) {
+    let sum = 0;
+    let weight = 0;
+    sorted.forEach((r, i) => {
+      const w = i < cut ? r.hi : r.lo;
+      sum += w * r.value;
+      weight += w;
+    });
+    if (weight > 0) best = side === "max" ? Math.max(best, sum / weight) : Math.min(best, sum / weight);
+  }
+  return best;
 }
 
 /** Met, not met, or not enough judged cases yet to tell. */
@@ -153,21 +191,17 @@ export function tallyCases(cases: readonly JudgedCase[]): Map<string, { judged: 
 
 /**
  * The measure for one error kind from its judged cases and the population of each stratum. "Either" cases are left out
- * of both the errors and the judged count, and the population each stratum stands for shrinks with them, so a stratum
- * full of hard calls neither hides errors nor manufactures them. Its share is reported beside the rate.
+ * of both the errors and the judged count; how many clear articles each stratum holds is bounded from what was seen
+ * (stratifiedRate), so a stratum full of hard calls neither hides errors nor manufactures them. Their number is
+ * reported beside the rate.
  */
 export function measure(cases: readonly JudgedCase[], populations: Readonly<Record<string, number>>, target: number) {
   const tally = tallyCases(cases);
   const strata: Stratum[] = Object.entries(populations).map(([name, population]) => {
     const row = tally.get(name) ?? { judged: 0, errors: 0, either: 0 };
     const seen = row.judged + row.either;
-    const clearShare = seen ? row.judged / seen : 1;
-    // Looked at in full only when every article was seen. Otherwise the clear articles it stands for are estimated from
-    // the clear share, rounded up so the sampled stratum keeps at least one unseen article and its uncertainty; a stratum
-    // with articles but not one clear case stays whole and unjudged: "either" cases can never make a stratum vanish.
-    const census = seen >= population;
-    const stands = census ? row.judged : row.judged ? Math.max(row.judged + 1, Math.ceil(population * clearShare)) : population;
-    return { name, population: stands, judged: row.judged, errors: row.errors, census };
+    if (seen > population) throw new RangeError(`stratum ${name}: ${seen} cases judged but only ${population} articles`);
+    return { name, population, seen, judged: row.judged, errors: row.errors };
   });
   const unknown = [...tally.keys()].filter((name) => !(name in populations));
   if (unknown.length) throw new RangeError(`cases name strata without a population: ${unknown.join(", ")}`);
