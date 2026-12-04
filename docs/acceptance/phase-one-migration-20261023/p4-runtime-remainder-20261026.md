@@ -1,6 +1,6 @@
 # P4运行余项：A01/A02/A03/A12定向核对
 
-基线：AIHOT固定`a0d1e75b00ede7e503ca948e71a468db964b2df2`；本站以PR328后的`8f45a9bceeec309f6210aadb28bb337bc6bfc594`为代码锚点。核对时HEAD为`5141b4e6`，其新增改动是费用退役及文档，未改变本表所列运行文件。已校验受限上游快照的固定提交与相关文件hash；缺文件仅补读官方同SHA。只读源码，不跑测试、不读生产、不重新审已交付模块。
+基线：原工程固定`a0d1e75b00ede7e503ca948e71a468db964b2df2`；本站以PR328后的`8f45a9bceeec309f6210aadb28bb337bc6bfc594`为代码锚点。核对时HEAD为`5141b4e6`，其新增改动是费用退役及文档，未改变本表所列运行文件。已校验受限上游快照的固定提交与相关文件hash；缺文件仅补读官方同SHA。只读源码，不跑测试、不读生产、不重新审已交付模块。
 
 **本范围真正剩余是两组：旧API运行模式/目标分流，以及上游模块目录的迁移发现。** 默认三进程、直接SQL、模块队列/定时接入已有实际消费者；不能继续笼统列成“尚未迁移”。旧拓扑回退、历史队列兼容和权限适配应与这些通用残留分开。
 
@@ -8,17 +8,17 @@
 
 | 项 | 代码证据与直接消费者 | 建议状态 |
 |---|---|---|
-| A01 默认运行拓扑 | 上游Compose定义api/worker/web，web经HTTP到api；本站Compose同样只启动这三类应用，API_ROLE明确为api，web未注入数据库/模型环境。本站API入口安装模块后初始化一个API，公开和受鉴权后台路由在同进程注册。[U compose][u-compose]、[M compose:46–95][m-compose]、[M runtime:23–30][m-runtime]、[M app:157–177][m-app] | 关闭“默认仍双API/存在旧fetcher进程”疑问；不等于旧运行分支已删除或新版本已上线。 |
-| A02 直接SQL与显式事务 | 上游暴露postgres的sql/Db；本站db.ts暴露同类直接句柄和事务，初始化只在进程根完成，业务模块不再经dbOf/injectDb逐模块代理。身份/反馈/只读巡检连接属于既有权限适配。[U db:12–41][u-db]、[M db:1–37][m-db]、[M bootstrap:19–55][m-bootstrap] | 数据访问主体已对齐；不为消除权限连接工厂而重写查询或合并所有数据库身份。 |
-| A03 模块装配的运行消费者 | API安装SERVER_MODULES并消费http/admin.http；worker安装同一清单后workModuleQueues；队列由module.queues实际注册。engine+module.schedules经统一入口注册，并检查重复名。[M runtime][m-runtime]、[M app][m-app]、[M worker:17–32][m-worker]、[M module queues:8–26][m-module-queues]、[M scheduledTasks:191–198][m-module-tasks]。上游也是安装清单→模块队列/定时。[U queue:171–179][u-queue]、[U schedules:65–78][u-schedules] | 关闭“只有声明没有队列/定时消费者”；不据此重复审查模型、展示等已经交付的各个插口。 |
-| A12 新任务入口与旧定时退役 | 本站新引擎任务经enqueueJob、扩展经enqueueOn；所核apps/backend/modules中的原始enqueue导入仅在typed-queue适配器。worker统一注册cron，删除不在当前集合的旧cron队列，与上游方式一致。[M typed queue:31–67][m-typed]、[M schedules:73–87][m-schedules]、[U queue:132–179][u-queue]、[U schedules][u-schedules] | 新任务主入口已迁；不要把底层pg-boss原语仍导出等同另一套业务流程，也不再为删除已一致的定时逻辑开PR。 |
+| A01 默认运行拓扑 | 上游Compose定义api/worker/web，web经HTTP到api；本站Compose同样只启动这三类应用，API_ROLE明确为api，web未注入数据库/模型环境。本站API入口安装模块后初始化一个API，公开和受鉴权后台路由在同进程注册。U compose、[M compose:46–95][m-compose]、[M runtime:23–30][m-runtime]、[M app:157–177][m-app] | 关闭“默认仍双API/存在旧fetcher进程”疑问；不等于旧运行分支已删除或新版本已上线。 |
+| A02 直接SQL与显式事务 | 上游暴露postgres的sql/Db；本站db.ts暴露同类直接句柄和事务，初始化只在进程根完成，业务模块不再经dbOf/injectDb逐模块代理。身份/反馈/只读巡检连接属于既有权限适配。U db:12–41、[M db:1–37][m-db]、[M bootstrap:19–55][m-bootstrap] | 数据访问主体已对齐；不为消除权限连接工厂而重写查询或合并所有数据库身份。 |
+| A03 模块装配的运行消费者 | API安装SERVER_MODULES并消费http/admin.http；worker安装同一清单后workModuleQueues；队列由module.queues实际注册。engine+module.schedules经统一入口注册，并检查重复名。[M runtime][m-runtime]、[M app][m-app]、[M worker:17–32][m-worker]、[M module queues:8–26][m-module-queues]、[M scheduledTasks:191–198][m-module-tasks]。上游也是安装清单→模块队列/定时。U queue:171–179、U schedules:65–78 | 关闭“只有声明没有队列/定时消费者”；不据此重复审查模型、展示等已经交付的各个插口。 |
+| A12 新任务入口与旧定时退役 | 本站新引擎任务经enqueueJob、扩展经enqueueOn；所核apps/backend/modules中的原始enqueue导入仅在typed-queue适配器。worker统一注册cron，删除不在当前集合的旧cron队列，与上游方式一致。[M typed queue:31–67][m-typed]、[M schedules:73–87][m-schedules]、U queue:132–179、U schedules | 新任务主入口已迁；不要把底层pg-boss原语仍导出等同另一套业务流程，也不再为删除已一致的定时逻辑开PR。 |
 
 ## 确有通用残留，仍需收口
 
 | 项 | 实际残留及直接消费者 | 最小闭合范围 |
 |---|---|---|
-| A01 旧API模式与web目标分流 | `startApi`仍接受api/public-api/private-api并分支初始化、心跳与停机；`buildApp(role)`分支注册路由；npm仍提供dev:private/start:private。web生产代理和开发代理实际调用apiBaseFor，后者可用PRIVATE_API_BASE_URL把admin/auth送另一进程。上游buildApp无角色参数，web代理只用一个API_BASE_URL。[M process-config:7–25][m-process]、[M runtime:7–49][m-runtime]、[M app:27–42][m-app-role]、[M scripts:5–9][m-api-package]、[M target:6–24][m-target]、[M web:175][m-web]；[U app:31、92–104][u-app]、[U proxy:5–18][u-proxy] | 同一批收敛启动类型/脚本、路由注册与web目标配置，更新其直接调用与测试。保留鉴权、Host/cookie隔离、SQL角色权限；删除API分流不等于取消后台保护。静态证据只证明旧模式仍可执行，未证明当前生产正在双API运行。 |
-| A02 模块迁移目录发现 | 上游migrate扫描`database/migrations`及`modules/*/migrations`，统一排序并拒绝重名；本站loadMigrationInventory仅递归扫描`database/migrations`，按固定MODULE_SCHEMAS与migration-inventory登记执行，未读取模块自带目录。正式发布与Compose setup实际调用该脚本。[U migrate:29–44][u-migrate]、[M inventory:45–65、92–104][m-inventory]、[M migrate:6–42][m-migrate]、[M release:318][m-release-run] | 承接模块目录发现，并接入现有登记、hash、依赖、schema归属和应用账本验证；不能用自动扫描绕过权限登记。历史SQL/名称/账本原位保留，不为目录整齐搬移旧迁移。当前modules内未发现迁移SQL，所以这是扩展能力缺口，不是已证实有生产SQL漏执行。 |
+| A01 旧API模式与web目标分流 | `startApi`仍接受api/public-api/private-api并分支初始化、心跳与停机；`buildApp(role)`分支注册路由；npm仍提供dev:private/start:private。web生产代理和开发代理实际调用apiBaseFor，后者可用PRIVATE_API_BASE_URL把admin/auth送另一进程。上游buildApp无角色参数，web代理只用一个API_BASE_URL。[M process-config:7–25][m-process]、[M runtime:7–49][m-runtime]、[M app:27–42][m-app-role]、[M scripts:5–9][m-api-package]、[M target:6–24][m-target]、[M web:175][m-web]；U app:31、92–104、U proxy:5–18 | 同一批收敛启动类型/脚本、路由注册与web目标配置，更新其直接调用与测试。保留鉴权、Host/cookie隔离、SQL角色权限；删除API分流不等于取消后台保护。静态证据只证明旧模式仍可执行，未证明当前生产正在双API运行。 |
+| A02 模块迁移目录发现 | 上游migrate扫描`database/migrations`及`modules/*/migrations`，统一排序并拒绝重名；本站loadMigrationInventory仅递归扫描`database/migrations`，按固定MODULE_SCHEMAS与migration-inventory登记执行，未读取模块自带目录。正式发布与Compose setup实际调用该脚本。U migrate:29–44、[M inventory:45–65、92–104][m-inventory]、[M migrate:6–42][m-migrate]、[M release:318][m-release-run] | 承接模块目录发现，并接入现有登记、hash、依赖、schema归属和应用账本验证；不能用自动扫描绕过权限登记。历史SQL/名称/账本原位保留，不为目录整齐搬移旧迁移。当前modules内未发现迁移SQL，所以这是扩展能力缺口，不是已证实有生产SQL漏执行。 |
 
 ## 必须保留或不能凭静态代码删除
 
@@ -34,13 +34,6 @@
 
 本核对不证明线上部署、旧队列已清空、回退点可以退役或全部A01—A12质量验收；这些需原有发布/运行证据。本文件只提供定向源码关闭依据，不替代最终SHA完整验证。
 
-[u-compose]: https://github.com/KKKKhazix/AIHOT/blob/a0d1e75b00ede7e503ca948e71a468db964b2df2/docker-compose.yml#L48-L80
-[u-db]: https://github.com/KKKKhazix/AIHOT/blob/a0d1e75b00ede7e503ca948e71a468db964b2df2/packages/backend/src/db.ts#L12-L41
-[u-queue]: https://github.com/KKKKhazix/AIHOT/blob/a0d1e75b00ede7e503ca948e71a468db964b2df2/packages/backend/src/jobs/queue.ts#L132-L179
-[u-schedules]: https://github.com/KKKKhazix/AIHOT/blob/a0d1e75b00ede7e503ca948e71a468db964b2df2/apps/worker/src/schedules.ts#L65-L78
-[u-app]: https://github.com/KKKKhazix/AIHOT/blob/a0d1e75b00ede7e503ca948e71a468db964b2df2/apps/api/src/app.ts#L31-L104
-[u-proxy]: https://github.com/KKKKhazix/AIHOT/blob/a0d1e75b00ede7e503ca948e71a468db964b2df2/apps/web/app/lib/api-proxy.server.ts#L5-L18
-[u-migrate]: https://github.com/KKKKhazix/AIHOT/blob/a0d1e75b00ede7e503ca948e71a468db964b2df2/scripts/migrate.ts#L29-L44
 [m-compose]: https://github.com/Crhis-CP/AI-MINE/blob/8f45a9bceeec309f6210aadb28bb337bc6bfc594/docker-compose.yml#L46-L95
 [m-runtime]: https://github.com/Crhis-CP/AI-MINE/blob/8f45a9bceeec309f6210aadb28bb337bc6bfc594/apps/api/src/runtime.ts#L7-L49
 [m-app]: https://github.com/Crhis-CP/AI-MINE/blob/8f45a9bceeec309f6210aadb28bb337bc6bfc594/apps/api/src/app.ts#L157-L177
