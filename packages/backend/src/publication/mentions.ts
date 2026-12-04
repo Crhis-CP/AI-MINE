@@ -284,10 +284,21 @@ export interface TextMatchValues {
   guardLikes: string[];
   hasGuards: boolean;
   bodyPrefix: string | null;
+  /**
+   * LIKE patterns of which every text this matches contains at least one, for the trigram indexes to narrow the rows
+   * read before the exact match runs: the like and Latin needles themselves, lower-cased like the stored text. Null
+   * when no such set is known: a guarded needle can match only once its blockers are cut out of the text, and a needle
+   * shorter than a trigram cannot narrow an index lookup.
+   */
+  contains: string[] | null;
+}
+function containsPatterns(needles: Needle[]) {
+  return needles.length && needles.every((n) => n.kind !== "guarded" && [...n.text.trim()].length >= 3) ? needles.map((n) => likePattern(n.text)) : null;
 }
 function needleValues(needles: Needle[]): TextMatchValues {
   return {
     active: needles.length > 0,
+    contains: containsPatterns(needles),
     bodyPrefix: null,
     likes: needles.filter((n) => n.kind === "like").map((n) => likePattern(n.text)),
     latin: needles.filter((n) => n.kind === "latin").map((n) => `(^|[^a-z0-9])${escapeReg(n.text.toLowerCase())}([^a-z0-9]|$)`),
@@ -312,10 +323,12 @@ export function readMatcherValues(tag: string | null | undefined, topicTags: str
       exact = mentionByFold(foldMention(plain));
     if (exact) return needleValues(exact.needles);
     const forms = rewriteTerm(plain);
+    const texts = forms.length > 1 ? forms : [plain];
     return {
       ...needleValues([]),
       active: true,
-      likes: (forms.length > 1 ? forms : [plain]).map(likePattern),
+      likes: texts.map(likePattern),
+      contains: containsPatterns(texts.map((text) => ({ kind: "like", text, blockers: [] }))),
       bodyPrefix: /^[a-z0-9]+$/.test(plain) ? `(^|[^a-z0-9])${plain}` : null,
     };
   });
