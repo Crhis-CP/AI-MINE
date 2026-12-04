@@ -509,6 +509,13 @@ export async function sourceIdsOnLane(lane: SourceRow["lane"]): Promise<string[]
   return (await sql<{ id: string }[]>`SELECT id FROM sources WHERE lane = ${lane}`).map((r) => r.id);
 }
 
+/** Each source's participation mode (editorial, hot_signal, isolated), for public reads that check many items at once. */
+export async function sourceParticipationModes(ids: readonly string[], db: Db = sql): Promise<Map<string, string>> {
+  if (!ids.length) return new Map();
+  const rows = await db<{ id: string; participation_mode: string }[]>`SELECT id,participation_mode FROM sources WHERE id=ANY(${[...ids]}::text[])`;
+  return new Map(rows.map((r) => [r.id, r.participation_mode]));
+}
+
 /** Scheduled processing recovery respects sources explicitly paused or archived by an editor. */
 export async function activeNewsSourceIds(db: Db = sql, participation?: "editorial" | "hot_signal"): Promise<string[]> {
   return (
