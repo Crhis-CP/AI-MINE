@@ -15,7 +15,7 @@ import { assertRuntimeControl, requireRuntimeRunning, type RuntimeControlSnapsho
 import { sql, type Db } from "../db.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { recordLocalReuse } from "./usage-accounting.ts";
-import { ACCOUNT_OUT_SQL, accountOutOfMoney } from "./provider-errors.ts";
+import { ACCOUNT_OUT_SQL } from "./provider-errors.ts";
 
 export class BudgetExceededError extends Error {
   readonly service: string;
@@ -501,16 +501,28 @@ async function checkBudget(tx: Db, service: string, purpose: string): Promise<vo
     throw new BudgetExceededError(service, "stopped", 3600);
   }
   // Out of money (TASK-0780): after the account refused for want of balance, one probe every few minutes goes out, not
-  // every waiting task's own retry (19,966 refused prefilter requests on 2026-12-03). The first answer after a top-up
-  // opens it again. An Owner's explicit connection test is that probe and always goes.
-  const [last] = await tx<{ status: string; error: string | null; age: number }[]>`
-    SELECT a.status, a.error, extract(epoch FROM now() - a.started_at)::float8 AS age
-    FROM receipt_attempts a
-    WHERE coalesce(a.quota_service,a.service) = ${service} AND a.origin = 'live'
-      AND a.started_at > now() - make_interval(secs => ${ACCOUNT_PROBE_SECONDS})
-    ORDER BY a.started_at DESC, a.id DESC LIMIT 1`;
-  if (purpose !== "model_connection_test" && last?.status === "failed" && accountOutOfMoney(last.error))
-    throw new BudgetExceededError(service, "balance", Math.max(1, Math.ceil(ACCOUNT_PROBE_SECONDS - last.age)));
+  // every waiting task's own retry (19,966 refused prefilter requests on 2026-12-03). Until an answer arrives after that
+  // refusal, nothing else goes: not before ACCOUNT_PROBE_SECONDS, nor while a probe is still in flight. The claim
+  // transaction holds the service lock, so only one caller takes the probe. An Owner's explicit connection test always
+  // goes; only its answer reopens the service.
+  if (purpose !== "model_connection_test") {
+    const [refused] = await tx<{ id: string; started_at: Date; age: number }[]>`
+      SELECT a.id::text AS id, a.started_at, extract(epoch FROM now() - a.started_at)::float8 AS age
+      FROM receipt_attempts a
+      WHERE coalesce(a.quota_service,a.service) = ${service} AND a.origin = 'live' AND a.started_at > now() - interval '1 day'
+        AND a.status = 'failed' AND coalesce(a.error, '') ~* ${ACCOUNT_OUT_SQL}
+      ORDER BY a.started_at DESC, a.id DESC LIMIT 1`;
+    if (refused) {
+      const [since] = await tx<{ answered: number; probing: number }[]>`
+        SELECT count(*) FILTER (WHERE a.status = 'received')::int AS answered,
+          count(*) FILTER (WHERE a.status = 'pending' AND a.started_at > now() - make_interval(secs => ${ACCOUNT_PROBE_SECONDS * 2}))::int AS probing
+        FROM receipt_attempts a
+        WHERE coalesce(a.quota_service,a.service) = ${service} AND a.origin = 'live' AND a.started_at >= ${refused.started_at}
+          AND a.id <> ${refused.id}::bigint`;
+      if (!since!.answered && (refused.age < ACCOUNT_PROBE_SECONDS || since!.probing > 0))
+        throw new BudgetExceededError(service, "balance", refused.age < ACCOUNT_PROBE_SECONDS ? Math.max(1, Math.ceil(ACCOUNT_PROBE_SECONDS - refused.age)) : 60);
+    }
+  }
   if (c.minute >= budget.per_minute) throw new BudgetExceededError(service, "minute", 60);
   if (c.hour >= budget.per_hour) throw new BudgetExceededError(service, "hour", 600);
   if (c.day >= budget.per_day) throw new BudgetExceededError(service, "day", 3600);

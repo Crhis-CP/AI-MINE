@@ -168,13 +168,35 @@ test("TASK-0780: an out-of-money refusal holds the service to one probe every fe
   }
   assert.equal(calls, 6);
   await sql`UPDATE receipt_attempts SET started_at=started_at-interval '301 seconds' WHERE quota_service=${bucket}`;
-  // Topped up: the first answer goes through, though six refusals exceed the day's limit of three.
+  // While that probe is still in flight, nobody else sends (Codex review #639).
+  let releaseProbe!: () => void;
+  const probeHeld = new Promise<void>((resolve) => (releaseProbe = resolve));
+  let probeStarted!: () => void;
+  const started = new Promise<void>((resolve) => (probeStarted = resolve));
+  const inFlight = paidRequest(request(services[0]!, "probe-in-flight", bucket), async () => {
+    probeStarted();
+    await probeHeld;
+    calls++;
+    throw new ProviderRejectedError(`synthetic HTTP 402: ${broke}`, 402, false, "provider_refused");
+  });
+  await started;
+  const during = await paidRequest(request(services[1]!, "during-probe", bucket), refuse).then(
+    () => assert.fail("held while the probe is in flight"),
+    (e: unknown) => e,
+  );
+  assert.ok(during instanceof BudgetExceededError && /exhausted \(balance\)/.test(during.message) && during.retryAfterSeconds >= 1);
+  releaseProbe();
+  await assert.rejects(inFlight, ProviderRejectedError);
+  assert.equal(calls, 7);
+  await sql`UPDATE receipt_attempts SET started_at=started_at-interval '301 seconds' WHERE quota_service=${bucket}`;
+  // Topped up: the first answer goes through, though seven refusals exceed the day's limit of three.
   let answered = 0;
   const answer = async () => {
     answered++;
     return { response: { ok: true } };
   };
   await paidRequest(request(services[0]!, "after-top-up-1", bucket), answer);
+  assert.equal(answered, 1, "the first request after the wait is the probe, and its answer reopens the service");
   await paidRequest(request(services[1]!, "after-top-up-2", bucket), answer);
   assert.equal(answered, 2, "refusals for want of money are not counted");
   await paidRequest(request(services[0]!, "after-top-up-3", bucket), answer);
