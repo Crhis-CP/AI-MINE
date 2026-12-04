@@ -155,6 +155,22 @@ async function queryExtras(ranking: HotRanking): Promise<Extras> {
       texts.map((t) => [Number(t.id), storyTextNeedsRefresh(t) ? { summary: null, latest: null } : { summary: t.digest ?? t.summary, latest: t.latest }]),
     ),
   };
+  // A story without its own text (a single report gets no digest, TASK-0765; or its text awaits a rewrite) shows its
+  // representative report's summary, read now and only while that report is public, eligible, not withdrawn by an
+  // operator and not an original post (whose summary has its own grant). One statement for the whole board.
+  const wanting = ranking.entries.filter((e) => e.representativeItemId && !extras.texts.get(Number(e.storyId))?.summary);
+  if (wanting.length) {
+    const rows = await sql<{ article_id: string; summary: string }[]>`
+      SELECT p.article_id, p.summary FROM publications p
+      WHERE p.article_id = ANY(${wanting.map((e) => e.representativeItemId!)}::text[]) AND p.channel = 'news' AND p.visibility = 'public'
+        AND p.eligible AND NOT p.operator_withdrawn AND NOT p.is_original_post AND (NOT p.selected OR p.visible_after <= now())
+        AND p.summary IS NOT NULL AND p.summary <> ''`;
+    const summaries = new Map(rows.map((row) => [row.article_id, row.summary]));
+    for (const e of wanting) {
+      const summary = summaries.get(e.representativeItemId!);
+      if (summary) extras.texts.set(Number(e.storyId), { summary, latest: extras.texts.get(Number(e.storyId))?.latest ?? null });
+    }
+  }
   return extras;
 }
 
