@@ -27,7 +27,7 @@ export const PRESETS: Record<string, ModelPreset> = {
     extra: { thinking: { type: "enabled", clear_thinking: false }, reasoning_effort: "high", top_p: 0.95 },
     jsonMode: true,
   },
-  // Official rolling alias: V4.1-Flash-1017 as verified 2026-10-23; do not invent a dated API ID or use Pro.
+  // Official rolling alias: V4.1-Flash-1017 as verified 2026-10-23; do not invent a dated API ID; Pro is for the writing comparison only (below).
   // Flash reasons by default; structured tasks switch it off unless the -think variant is used.
   "deepseek-flash": {
     service: "deepseek",
@@ -40,6 +40,15 @@ export const PRESETS: Record<string, ModelPreset> = {
   "deepseek-flash-think": {
     service: "deepseek",
     model: "deepseek-flash",
+    baseUrlEnv: "DEEPSEEK_BASE_URL",
+    apiKeyEnv: "DEEPSEEK_API_KEY",
+    jsonMode: true,
+  },
+  // TASK-0766 writing comparison only: the stronger DeepSeek model (DeepSeek-V4-Pro-0813 behind the rolling name), reasoning
+  // on by default, about 4.5 times flash's price. Referenced by no step and in no family until the Owner decides.
+  "deepseek-v4-pro": {
+    service: "deepseek",
+    model: "deepseek-v4-pro",
     baseUrlEnv: "DEEPSEEK_BASE_URL",
     apiKeyEnv: "DEEPSEEK_API_KEY",
     jsonMode: true,
