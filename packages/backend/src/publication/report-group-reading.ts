@@ -10,7 +10,7 @@ import { fetchItemsByIds, publicTimeMetadata, toFeedItemSummary } from "./items.
 import { readReportReadingRows } from "./groups.ts";
 import { pickRepresentative, type RepresentativeRow } from "./representative.ts";
 import { loadTimelineFactGroups } from "./timeline.ts";
-import { currentReportMemberships } from "./report-groups.ts";
+import { currentReportMemberships, timedReportMemberships } from "./report-groups.ts";
 import { loadStoryProgress } from "./story-progress.ts";
 
 export interface ReadingGroupQuery extends PoolQuery {
@@ -53,7 +53,7 @@ function reportInfo(id: string, members: ReadingRow[], representative: ReadingRo
 }
 async function plans(q: ReadingGroupQuery, now: Date, db: Db) {
   const rows = await readReportReadingRows(q, now, db),
-    membership = await currentReportMemberships(
+    { members: membership, validUntil } = await timedReportMemberships(
       rows.map((r) => r.id),
       db,
       now,
@@ -62,7 +62,9 @@ async function plans(q: ReadingGroupQuery, now: Date, db: Db) {
   for (const row of rows) {
     const groupId = row.foldable && !row.own_fact ? membership.get(row.id)?.groupId : null;
     const key = groupId ? `r${groupId}` : row.foldable && row.own_fact && row.fact_id !== null ? `f${row.fact_id}` : `a${row.id}`;
-    grouped.set(key, [...(grouped.get(key) ?? []), row]);
+    const members = grouped.get(key);
+    if (members) members.push(row);
+    else grouped.set(key, [row]);
   }
   const list: Plan[] = [...grouped].map(([key, members]) => {
     const representative = pickRepresentative(members);
@@ -84,8 +86,104 @@ async function plans(q: ReadingGroupQuery, now: Date, db: Db) {
       b.key.localeCompare(a.key),
   );
   const revision = shortHash(list.map((g) => [g.key, ...g.members.map((m) => `${m.id}:${m.revision}`)].join(",")).join("|"), 16);
-  return { list, revision, reportTotal: rows.length };
+  return { list, revision, reportTotal: rows.length, validUntil };
 }
+type Plans = Awaited<ReturnType<typeof plans>>;
+
+/**
+ * Every list page, its later pages and the reports under a card read the whole grouped list of their scope; computing it
+ * takes the full scope (all of 全部动态 on every request). A computed list is reused only for a request whose time falls
+ * inside the list's validity: from the instant it was computed for, until the earliest of PLANS_TTL_MS later, the next
+ * held pick's release, and the next instant a member's release or a source permission or grant expiry could change a
+ * report group (timedReportMemberships); and only while the news read watermark (bumped in the same transaction as any
+ * publication, report-group, source permission or withdrawal change) is the one it was computed under. Identical
+ * requests arriving together share one computation under the same rule: a request that arrives after that computation's
+ * validity ends computes its own. Reads with an explicit clock (tests, replays), searches and single-group reads are
+ * computed each time.
+ */
+const PLANS_TTL_MS = 5_000;
+const PLANS_MAX_ROWS = 300_000;
+interface PlansEntry {
+  /** The instant the list was computed for, and the first instant it may no longer hold. */
+  from: number;
+  until: number;
+  version: string;
+  rows: number;
+  value: Plans;
+}
+const plansCache = new Map<string, PlansEntry>();
+const plansPending = new Map<string, Promise<PlansEntry>>();
+let plansCachedRows = 0;
+
+function cacheablePlans(q: ReadingGroupQuery) {
+  return q.now === undefined && !q.q?.trim() && !q.reportGroupId;
+}
+
+async function readWatermark(now: Date, db: Db): Promise<{ version: string; releaseAt: number }> {
+  const [row] = await db<{ version: string | null; release_at: Date | null }[]>`
+    SELECT (SELECT version::text FROM publication.read_watermarks WHERE lane='news') AS version,
+      (SELECT min(p.visible_after) FROM publications p WHERE p.selected AND p.visibility='public' AND p.visible_after>${now}) AS release_at`;
+  return { version: row?.version ?? "", releaseAt: row?.release_at ? row.release_at.getTime() : Number.POSITIVE_INFINITY };
+}
+
+function holds(entry: PlansEntry, version: string, at: number) {
+  return entry.version === version && entry.from <= at && at < entry.until;
+}
+
+function storePlans(key: string, entry: PlansEntry) {
+  const previous = plansCache.get(key);
+  if (previous) {
+    plansCache.delete(key);
+    plansCachedRows -= previous.rows;
+  }
+  // Oldest first: a scope read again moves to the end.
+  for (const [oldest, old] of plansCache) {
+    if (plansCache.size < 50 && plansCachedRows + entry.rows <= PLANS_MAX_ROWS) break;
+    plansCache.delete(oldest);
+    plansCachedRows -= old.rows;
+  }
+  if (entry.rows > PLANS_MAX_ROWS) return;
+  plansCache.set(key, entry);
+  plansCachedRows += entry.rows;
+}
+
+async function sharedPlans(q: ReadingGroupQuery, now: Date, db: Db): Promise<Plans> {
+  if (!cacheablePlans(q)) return plans(q, now, db);
+  const { version, releaseAt } = await readWatermark(now, db);
+  const key = binding(q),
+    at = now.getTime();
+  const hit = plansCache.get(key);
+  if (hit && holds(hit, version, at)) return hit.value;
+  const pendingKey = `${key}:${version}`;
+  const pending = plansPending.get(pendingKey);
+  if (pending) {
+    const shared = await pending;
+    return holds(shared, version, at) ? shared.value : plans(q, now, db);
+  }
+  const load = plans(q, now, db).then((value) => ({
+    from: at,
+    until: Math.min(at + PLANS_TTL_MS, releaseAt, value.validUntil),
+    version,
+    rows: value.reportTotal,
+    value,
+  }));
+  plansPending.set(pendingKey, load);
+  try {
+    const entry = await load;
+    storePlans(key, entry);
+    return entry.value;
+  } finally {
+    plansPending.delete(pendingKey);
+  }
+}
+
+/** Tests: forget every computed list. */
+export function clearReadingPlansCache() {
+  plansCache.clear();
+  plansPending.clear();
+  plansCachedRows = 0;
+}
+
 function binding(q: ReadingGroupQuery) {
   const { now: _now, cursor: _cursor, offset: _offset, limit: _limit, page: _page, revision: _revision, take: _take, ...filters } = q;
   return queryBinding({ ...filters, readingGroups: "reports-v1" });
@@ -93,7 +191,7 @@ function binding(q: ReadingGroupQuery) {
 
 export async function loadReportGroupedPage(q: ReadingGroupQuery, now: Date, db: Db = sql) {
   const read = async (db: Db) => {
-    const { list, revision, reportTotal } = await plans(q, now, db),
+    const { list, revision, reportTotal } = await sharedPlans(q, now, db),
       bind = binding(q);
     let offset = q.offset ?? 0;
     if (q.cursor) {
@@ -156,7 +254,7 @@ export interface ReportGroupReportsInput extends ReadingGroupQuery {
 export type ReportGroupReportsResult = { kind: "ok"; body: ReportGroupReportsResponse } | { kind: "not_found" } | { kind: "changed" };
 export async function loadReportGroupReports(q: ReportGroupReportsInput, now = new Date()): Promise<ReportGroupReportsResult> {
   const read = async (db: Db): Promise<ReportGroupReportsResult> => {
-    const { list } = await plans(q, now, db),
+    const { list } = await sharedPlans(q, now, db),
       group = list.find((g) => g.key === `r${q.reportGroupId}`);
     if (!group) return { kind: "not_found" };
     const members = [...group.members].sort((a, b) => b.timeline_at.getTime() - a.timeline_at.getTime() || a.id.localeCompare(b.id));
