@@ -1,4 +1,4 @@
-import { reportPublicInputs, originalPostAffectedStories } from "../publication/groups.ts";
+import { reportPublicInputs, originalPostAffectedStories, representativeSummaries } from "../publication/groups.ts";
 import { storiesWithdrawalAffected } from "../publication/stories.ts";
 import { publicParticipation, participationHash } from "./participation-read.ts";
 // Reading the latest published hot ranking. The web shows heat values; machine exits only ranks.
@@ -160,12 +160,7 @@ async function queryExtras(ranking: HotRanking): Promise<Extras> {
   // operator and not an original post (whose summary has its own grant). One statement for the whole board.
   const wanting = ranking.entries.filter((e) => e.representativeItemId && !extras.texts.get(Number(e.storyId))?.summary);
   if (wanting.length) {
-    const rows = await sql<{ article_id: string; summary: string }[]>`
-      SELECT p.article_id, p.summary FROM publications p
-      WHERE p.article_id = ANY(${wanting.map((e) => e.representativeItemId!)}::text[]) AND p.channel = 'news' AND p.visibility = 'public'
-        AND p.eligible AND NOT p.operator_withdrawn AND NOT p.is_original_post AND (NOT p.selected OR p.visible_after <= now())
-        AND p.summary IS NOT NULL AND p.summary <> ''`;
-    const summaries = new Map(rows.map((row) => [row.article_id, row.summary]));
+    const summaries = await representativeSummaries(wanting.map((e) => e.representativeItemId!));
     for (const e of wanting) {
       const summary = summaries.get(e.representativeItemId!);
       if (summary) extras.texts.set(Number(e.storyId), { summary, latest: extras.texts.get(Number(e.storyId))?.latest ?? null });
