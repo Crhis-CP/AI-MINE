@@ -16,7 +16,7 @@ export default defineServerModule({
   },
   schedules: [
     { name: "ops.visit-count", cron: "*/10 * * * *", run: () => countVisits() },
-    // A non-selected foreign item is translated once a reader opens it (TASK-0768): the views the api wrote in the last
+    // A non-selected foreign item is translated once a reader opens it (TASK-0769): the views the api wrote in the last
     // 10 seconds ask for it within the minute. Selected items were queued at publication.
     { name: "ops.translation-demand", cron: "* * * * *", run: async () => translatePending({ opened: await openedItems(), limit: 1000 }) },
     // 读者兴趣记录 (TASK-0596): each complete day once it has settled; an hour later again if a run failed.

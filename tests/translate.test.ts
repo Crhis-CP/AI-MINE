@@ -449,7 +449,7 @@ test("unselected foreign articles are public and are translated once a reader as
   assert.equal(published?.visibility, "public");
   assert.equal(published?.selected, false);
   // Every admitted public item can be translated (Owner 2026-11-07, TASK-0569): the worker accepts it. A non-selected
-  // one is queued once a reader opens it (TASK-0768), neither at publication nor by the repair.
+  // one is queued once a reader opens it (TASK-0769), neither at publication nor by the repair.
   assert.notEqual(await prepareTranslation(articleId), null);
   await translatePending();
   const jobs = () => sql<{ singleton_key: string; priority: number }[]>`

@@ -141,13 +141,14 @@ export interface TranslationScanOptions {
    * Backfill (scripts/translate-backfill.ts): every admitted public item found within this many days, selected or
    * not, starting after `afterId` instead of the cron's stored cursor. Without it this is the cron repair: selected
    * items of any age plus non-selected ones inside the live window whose translation a reader has asked for (begun,
-   * TASK-0768; translation-schedule.ts).
+   * TASK-0769; translation-schedule.ts).
    */
   backfillDays?: number;
   /**
-   * Reader demand (TASK-0768; modules/site-admin ops.translation-demand): only these items, which readers opened. A
+   * Reader demand (TASK-0769; modules/site-admin ops.translation-demand): only these items, which readers opened. A
    * non-selected item found within the backfill's reach is queued at once under the reader's key, one job per item
-   * per hour (demandTranslationJobOptions); selected items are left to the repair, which queued them at publication.
+   * per clock hour (demandTranslationJobOptions); selected items are left to the repair, which queued them at
+   * publication. Any number of ids: they are scanned `limit` at a time.
    * Not with `backfillDays`; the repair's stored cursor is neither read nor moved.
    */
   opened?: readonly string[];
@@ -174,6 +175,21 @@ export async function translatePending(opts: TranslationScanOptions = {}) {
     throw new RangeError(`translation backfill days must be from 1 to ${BACKFILL_TRANSLATION_MAX_DAYS}`);
   const demand = opts.opened !== undefined;
   if (demand && backfill) throw new RangeError("reader demand is not a backfill");
+  // Opened items are scanned in chunks of at most `limit` ids, so every chunk's rows fit in one page: items that stay
+  // due without being queued (attempts used up, a job already there) never keep a later opening out (Codex #648).
+  if (demand && opts.opened!.length > limit) {
+    const total = { enqueued: 0, scanned: 0, due: 0, dueHtmlChars: [] as number[], estimate: { calls: 0, input: 0, output: 0, cachedPrefix: 0 }, done: true };
+    for (let i = 0; i < opts.opened!.length; i += limit) {
+      const part = await translatePending({ ...opts, opened: opts.opened!.slice(i, i + limit) });
+      total.enqueued += part.enqueued;
+      total.scanned += part.scanned;
+      total.due += part.due;
+      total.dueHtmlChars.push(...part.dueHtmlChars);
+      for (const key of ["calls", "input", "output", "cachedPrefix"] as const) total.estimate[key] += part.estimate[key];
+      total.done &&= part.done;
+    }
+    return { ...total, cursor: { version: 1 as const, afterId: null } };
+  }
   const days = opts.backfillDays ?? (demand ? BACKFILL_TRANSLATION_MAX_DAYS : LIVE_TRANSLATION_DAYS);
   const since = new Date((opts.now ?? new Date()).getTime() - days * 86_400_000);
   const previous = backfill || demand ? null : RepairCursor.safeParse(await latestSuccessfulRunResult("content.translate"));
@@ -236,7 +252,7 @@ export async function translatePending(opts: TranslationScanOptions = {}) {
         }
       }
       if (opts.enqueue !== false) {
-        // A non-selected item is queued for a reader who opened it, and resumed by the repair only once begun (TASK-0768),
+        // A non-selected item is queued for a reader who opened it, and resumed by the repair only once begun (TASK-0769),
         // at once in both cases; selected items and the backfill are queued as before: a fresh item starts at once
         // (TASK-0676), backlog waits off-peak.
         const demanded = !backfill && !row.selected;
@@ -252,7 +268,7 @@ export async function translatePending(opts: TranslationScanOptions = {}) {
     scanned++;
     afterId = row.article_id; // null means an existing durable singleton, so it must not starve later ids.
   }
-  const done = scanned === rows.length && rows.length < limit;
+  const done = scanned === rows.length && (demand || rows.length < limit); // A demand chunk is never longer than its page.
   if (done) afterId = null;
   return { enqueued, scanned, due, dueHtmlChars, estimate, done, cursor: { version: 1 as const, afterId } };
 }

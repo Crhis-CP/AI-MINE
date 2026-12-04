@@ -771,7 +771,7 @@ export async function publishArticleTx(
   const noMainText = originalPostCopy(post, article.url) !== null;
   // Full-text translation covers every admitted public editorial item, not only the selected ones (Owner 2026-11-07,
   // TASK-0569). Selected items are queued here at once. A non-selected item is translated when a reader opens it
-  // (TASK-0768: about two in three were never opened, so paying for them up front bought nothing): the page view asks
+  // (TASK-0769: about two in three were never opened, so paying for them up front bought nothing): the page view asks
   // within a minute (translatePending's `opened`), and the bounded backfill may still ask for older ones. The worker
   // accepts all of them through this same check (forTranslation).
   const needsTranslation =

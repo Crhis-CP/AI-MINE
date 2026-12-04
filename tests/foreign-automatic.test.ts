@@ -94,7 +94,7 @@ test("foreign material is public once it has a Chinese title and guide; a full t
   assert.equal(f.calls.filter((call) => call.step === "translate").length, before, "reader requests never progress the held translation");
   release.open();
   // Every admitted public item is translated (Owner 2026-11-07, TASK-0569): the selected one at once, the other when a
-  // reader opens it (TASK-0768). The withdrawn one is never translated, even when opened.
+  // reader opens it (TASK-0769). The withdrawn one is never translated, even when opened.
   const opened = rows.filter((row) => !row.selected).map((row) => row.id);
   assert.equal((await translatePending({ opened })).enqueued, opened.length - 1, "readers opened both; the withdrawn one is not asked for");
   await f.until("translations complete", async () => {

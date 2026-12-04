@@ -227,7 +227,7 @@ test("translation covers every admitted public item: selected at once, the rest 
     [[selected, 0]],
     "a selected item is queued at once, as before",
   );
-  // TASK-0768: about two in three non-selected items were never opened, so none is translated up front.
+  // TASK-0769: about two in three non-selected items were never opened, so none is translated up front.
   assert.equal((await jobs(later)).length, 0, "a non-selected item waits for a reader");
   assert.equal((await jobs(chinese)).length, 0, "a Chinese original is not translated");
   assert.equal((await jobs(old)).length, 0, "republishing an older item does not queue paid work on its own");
@@ -271,6 +271,23 @@ test("translation covers every admitted public item: selected at once, the rest 
     (await jobs(selected)).map((j) => j.singleton_key),
     [selected],
     "a selected item keeps its publication job",
+  );
+  // pg-boss throttles by clock-hour slot: once the job's slot is the previous hour, the item may be asked again.
+  await sql`UPDATE pgboss.job SET state='completed', singleton_on = singleton_on - interval '1 hour' WHERE singleton_key=${`demand:${old}`}`;
+  assert.equal((await translatePending({ opened: [old] })).enqueued, 1, "the next slot asks again");
+  assert.equal((await translatePending({ opened: [old] })).enqueued, 0);
+
+  // Items that stay due without being queued never keep a later opening out: ids are scanned `limit` at a time.
+  const extra = [await article(S, { selected: false }), await article(S, { selected: false }), await article(S, { selected: false })];
+  for (const id of extra) await publishArticle(id, released());
+  const [first, second, third] = [...extra].sort();
+  assert.equal((await translatePending({ opened: [first!, second!] })).enqueued, 2);
+  const chunked = await translatePending({ opened: [first!, second!, third!], limit: 2 });
+  assert.equal(chunked.enqueued, 1, "the third opening is queued although the first two fill a page");
+  assert.equal(chunked.done, true);
+  assert.deepEqual(
+    (await jobs(third!)).map((j) => j.singleton_key),
+    [`demand:${third}`],
   );
 
   // A complete translation of the current text is not asked for again, even in the next hour.

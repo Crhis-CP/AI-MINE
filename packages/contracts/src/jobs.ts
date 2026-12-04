@@ -6,7 +6,7 @@ export interface JobData {
   "content.analyze": News & { articleId: string; attemptTag?: string };
   /**
    * english: the item's English title and summary instead of its body (TASK-0595); omitted for body translation.
-   * onDemand: a reader opened the item and waits for its body translation (TASK-0768).
+   * onDemand: a reader opened the item and waits for its body translation (TASK-0769).
    */
   "content.translate": News & { articleId: string; english?: true; onDemand?: true };
   "content.extract-body": News & {

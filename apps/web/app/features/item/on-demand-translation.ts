@@ -10,7 +10,7 @@ const WAIT_MS = 5 * 60_000;
 export const translationSeen = (readingState: string, complete: boolean | undefined) => `${readingState}:${complete === true}`;
 
 /**
- * A non-selected foreign item is translated once a reader opens it (TASK-0768): the opening is counted like any page
+ * A non-selected foreign item is translated once a reader opens it (TASK-0769): the opening is counted like any page
  * view and the worker asks for the translation within about a minute. While the page shows the original, or a part of
  * the translation (a long body is saved segment by segment and finished by a retry), this reads the item again every
  * few seconds (with its ETag, so an unchanged answer is a 304) and reloads the page's data whenever its translation

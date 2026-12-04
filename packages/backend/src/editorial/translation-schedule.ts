@@ -36,11 +36,15 @@ export function translationJobOptions(articleId: string, selected: boolean, at?:
   return { singletonKey: `later:${articleId}`, priority: PRIORITY.later, ...(wait ? { startAfter: wait } : {}) };
 }
 
-/** One job per item per hour for translations readers asked for: an item the worker refuses is not asked again each minute. */
+/**
+ * Translations readers asked for: one job per item per clock hour (pg-boss throttles by slot, so two jobs can be a
+ * minute apart across the hour, never more than two in any 60 minutes). An item the worker refuses is not asked again
+ * each minute.
+ */
 export const DEMAND_TRANSLATION_SLOT_SECONDS = 3600;
 
 /**
- * Queue options for a translation a reader asked for by opening the item (TASK-0768): at the selected priority, at
+ * Queue options for a translation a reader asked for by opening the item (TASK-0769): at the selected priority, at
  * once, under a key of its own, so a backlog job waiting for the off-peak start does not hold it back. A second job for
  * the same item finds the translation begun or done and pays for nothing twice (saved segments and receipts).
  */

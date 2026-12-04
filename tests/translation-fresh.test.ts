@@ -241,7 +241,7 @@ test("capped noise below the browse floor gets no paid translation; an item at t
   assert.equal(await translation(floor), true);
 });
 
-test("a translation a reader asked for goes ahead of the peak-hour wait, and the repair resumes it once begun (TASK-0768)", async () => {
+test("a translation a reader asked for goes ahead of the peak-hour wait, and the repair resumes it once begun (TASK-0769)", async () => {
   await useHour(0);
   const old = await article({ hoursAgo: 24 * 10 });
   const before = hits;

@@ -59,7 +59,7 @@ test("a company and a mineral the material never names are not published; the re
   await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, reason_zh, score, selected, prompt_version, receipt_ids, output, tags, subjects)
     VALUES (${articleId}, 1, 'rule', 'pass', 'events_opinion', ${`比尔·盖茨私人访问智利Chuquicamata铜矿${T}`}, ${`盖茨参观了智利国家铜业公司的铜矿 GUIDE-${T}`}, '理由', 90, true,
       ${scopeVersion}, ${[await scopeReceipt(articleId)]}, ${sql.json(scopeOutput)}, ${["铜", "锂", "智利", "紫金矿业"]}, ${["codelco", "zijin"]})`;
-  // A pick, so a normal publish queues paid work (its translation; a non-selected item waits for a reader, TASK-0768).
+  // A pick, so a normal publish queues paid work (its translation; a non-selected item waits for a reader, TASK-0769).
   await completeMaterialGrouping(articleId, 1, { addsValue: true, reason: "合成归组" }, null);
   await publishArticle(articleId, { releasedAt: new Date(Date.now() - 60_000) });
   const [row] = await sql<{ tags: string[]; search_text: string }[]>`SELECT tags, search_text FROM publications WHERE article_id=${articleId}`;

@@ -1,7 +1,7 @@
 // Run after `npm run build --workspace @amp/web`. The article page keeps the AI 导读 and adds the full original and its
 // full Chinese translation below it (TASK-0569; Owner 2026-11-07, DEC-78补充·新闻原文全文与中文译文), on the production
 // web server with a synthetic read-only API: 中文译文 by default, 原文 on its own address, the original while the
-// translation is being made (swapped in once made, TASK-0768), a Chinese original on its own, and the
+// translation is being made (swapped in once made, TASK-0769), a Chinese original on its own, and the
 // copyright/translation note under every body.
 // Chinese and English interface, desktop and a 390px phone. No external network or accounts.
 import assert from "node:assert/strict";
@@ -103,7 +103,7 @@ function detail(id: string, original: boolean) {
   return null;
 }
 
-/** The worker makes this item's translation once the test says a reader opened it (TASK-0768). */
+/** The worker makes this item's translation once the test says a reader opened it (TASK-0769). */
 const demand: { stage: "none" | "partial" | "complete"; reads: number } = { stage: "none", reads: 0 };
 
 const api = createServer((req, res) => {

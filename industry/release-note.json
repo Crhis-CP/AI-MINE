@@ -7,5 +7,5 @@
       "打开一篇中文译文还在生成的外文资讯，先看中文导读和原文；译文生成后，页面自动换成中文，不用刷新。"
     ]
   },
-  "fragments": ["changes/TASK-0780-judged-before-public.md", "changes/TASK-0768-translation-on-open.md"]
+  "fragments": ["changes/TASK-0780-judged-before-public.md", "changes/TASK-0769-translation-on-open.md"]
 }

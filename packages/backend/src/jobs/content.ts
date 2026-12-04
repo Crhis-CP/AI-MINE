@@ -443,7 +443,7 @@ const PAUSE_WAIT_MS = 30 * 60_000;
 
 /**
  * One content.translate job. Exported for tests; the worker registers it below. `onDemand`: a reader opened the item
- * and is waiting for its translation (TASK-0768), so it goes ahead of the peak-hour and quota waits like a fresh item.
+ * and is waiting for its translation (TASK-0769), so it goes ahead of the peak-hour and quota waits like a fresh item.
  */
 export async function runTranslationJob(data: { articleId: string; onDemand?: boolean }, clock: JobClock = {}) {
   const ahead = async () => data.onDemand === true || (await freshItem(data.articleId));

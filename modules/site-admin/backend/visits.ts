@@ -386,7 +386,7 @@ export async function visitOverview(now = new Date()): Promise<VisitOverview> {
 
 /**
  * The articles readers opened today or yesterday (Beijing days), by their page address: what asks for a non-selected
- * item's translation (TASK-0768, ops.translation-demand). Bots and link prefetches were never counted (recordVisit);
+ * item's translation (TASK-0769, ops.translation-demand). Bots and link prefetches were never counted (recordVisit);
  * /en pages count under the same address. Read-only.
  */
 export async function openedItems(now = new Date()): Promise<string[]> {

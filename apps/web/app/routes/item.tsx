@@ -241,7 +241,7 @@ export default function ItemPage() {
   const hasOriginal = !!item.body?.original || !!item.deferredBody?.original;
   const translationPending = item.readingState === "pending" && lang === "original" && hasOriginal && item.body?.zhKind !== "original";
   // Opening the page asks for the translation; it replaces the original once it is made, and a partial translation
-  // the complete one (TASK-0768).
+  // the complete one (TASK-0769).
   const partialTranslation = lang === "zh" && item.body?.zhKind === "translation" && item.body.complete === false;
   useTranslationArrival(
     item.deferredBody?.path ?? null,

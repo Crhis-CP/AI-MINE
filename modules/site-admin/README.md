@@ -12,9 +12,9 @@ server.admin.http注册网站资料和来源对账/覆盖接口，仅进入统�
 
 访客标识是网络（IPv4整个地址，IPv6只取前64位）加设备种类（操作系统和手机/平板/电脑，不含浏览器名和版本；TASK-0622，同一人换浏览器或从微信再打开不再多算）在当天盐与当月盐下的HMAC（22位）；盐只存`ops.visit_salts`，只为当前日/月创建，统计任务`ops.visit-count`（worker，每10分钟）在日/月结束后删除。同一任务把标识集合计成日访客、设备访客与月访客，日标识在后天、月标识在次月2日删除，长期只留`ops.visit_days/pages/referrers/devices/months`的汇总数字。admin.http的`GET /api/admin/visits`（`VisitOverview`）供负责人与管理员读取，今日与本月访客由标识集合实时计数；后台页`/admin/visits`在“站点管理”第一项。
 
-## 读者点开才翻（TASK-0768）
+## 读者点开才翻（TASK-0769）
 
-每分钟任务`ops.translation-demand`（worker）读今天和昨天（北京日）`ops.visit_pages`里的文章页地址（`openedItems`），交给`@amp/backend/editorial/translate`的`translatePending({ opened })`：读者打开过、还缺完整中文译文的非精选外文稿排一次翻译（同一篇一小时最多一次）。只读本模块的计数，不读访客标识；爬虫与链接预取本来就不计入。
+每分钟任务`ops.translation-demand`（worker）读今天和昨天（北京日）`ops.visit_pages`里的文章页地址（`openedItems`），交给`@amp/backend/editorial/translate`的`translatePending({ opened })`：读者打开过、还缺完整中文译文的非精选外文稿排一次翻译（同一篇每个整点时段最多一次）。只读本模块的计数，不读访客标识；爬虫与链接预取本来就不计入。
 
 ## 读者兴趣记录（TASK-0596）
 
