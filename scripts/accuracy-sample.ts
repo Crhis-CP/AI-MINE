@@ -14,7 +14,7 @@
 //   docker compose exec -T api node scripts/accuracy-sample.ts [--n 80] [--out <dir>]
 // Always the last whole Beijing week, read as the database stands at the run (a runtime snapshot); drawn once.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -215,7 +215,7 @@ export type Units = Record<Metric, Unit[]> & {
  * An article archived on Sunday whose pick is released on Monday is a pick of Monday's week. Rows from before first
  * public times were recorded have none and belong to no week; they are counted, not guessed.
  */
-export async function readUnits(db: Sql, since: Date, until: Date, at: Date = until): Promise<Units> {
+export async function readUnits(db: Sql, since: Date, until: Date, at: Date = until, counted: ReadonlySet<string> = new Set()): Promise<Units> {
   return readSnapshot(db, async (tx: Tx) => {
     // E1: the latest judgement in the window of each article, still about the article as stored, answered BLOCK.
     const blocked = await tx<ArticleRow[]>`
@@ -250,7 +250,8 @@ export async function readUnits(db: Sql, since: Date, until: Date, at: Date = un
     // E3 and E4 count each event in one week only. E3: the week its first pick ever was released, by any report of the
     // event, including one taken back or no longer eligible since. E4: never picked before `until`, and the week its
     // first report scored 45 or more was shown in 全部 (such a report is above the browse floor), by any report of the
-    // event, including one withdrawn since: an event is a candidate miss once, in that week. The judges see only the
+    // event, including one withdrawn since: an event is a candidate miss once, in that week. Scores can be revised, so
+    // an event already in an earlier week's E4 (`counted`, from the files earlier runs left) never counts again. The judges see only the
     // reports readers can browse now, so a withdrawal or a lost eligibility still hides an article from them, and an
     // event with no report scored 45 or more left to show them is not drawn. An event with a report from before first
     // public times were recorded began before any week the sample knows, and is left out.
@@ -280,7 +281,7 @@ export async function readUnits(db: Sql, since: Date, until: Date, at: Date = un
       const firstPick = earliest(group.map((m) => m.first_selected_at));
       if (firstPick && firstPick < until) {
         if (inWeek(firstPick)) picked.push(...visible);
-      } else if (inWeek(earliest(group.filter(nearScore).map((m) => m.first_public_at))) && visible.some(nearScore)) {
+      } else if (!counted.has(group[0]!.event) && inWeek(earliest(group.filter(nearScore).map((m) => m.first_public_at))) && visible.some(nearScore)) {
         nearMiss.push(...visible);
       }
     }
@@ -320,6 +321,27 @@ export function publishWeek(dir: string, files: Record<string, string>): void {
   }
 }
 
+/** The file in each week's directory listing every E4 event of that week's population, drawn or not. */
+export const E4_EVENTS = "E4-events.txt";
+
+/**
+ * The E4 events of every week drawn before `week` under `root`/samples: an event counts as a candidate miss in one week
+ * only, even when a revised score would place it in a later one.
+ */
+export function countedEvents(root: string, week: string): { events: Set<string>; weeks: number } {
+  const samples = path.join(root, "samples");
+  const earlier = existsSync(samples) ? readdirSync(samples).filter((w) => /^\d{4}W\d{2}$/.test(w) && w < week) : [];
+  const events = new Set<string>();
+  let weeks = 0;
+  for (const w of earlier) {
+    const file = path.join(samples, w, E4_EVENTS);
+    if (!existsSync(file)) continue;
+    weeks += 1;
+    for (const line of readFileSync(file, "utf8").split("\n")) if (line.trim()) events.add(line.trim());
+  }
+  return { events, weeks };
+}
+
 /** Counts only: what may go on the public board. */
 export function summaryLines(samples: MetricSample[], week: string, since: Date, until: Date, unobserved = 0): string[] {
   return [
@@ -345,23 +367,28 @@ async function main() {
   const week = isoWeek(new Date(until.getTime() - 1));
   await initializeDb("api");
   try {
-    const units = await readUnits(sql, since, until, snapshotAt);
+    const root = path.resolve(values.out ?? path.join(tmpdir(), "aimine-eval"));
+    const counted = countedEvents(root, week);
+    const units = await readUnits(sql, since, until, snapshotAt, counted.events);
     const samples = METRICS.map((metric) => drawSample(metric, units[metric], n, week));
-    const dir = path.join(path.resolve(values.out ?? path.join(tmpdir(), "aimine-eval")), "samples", week);
-    publishWeek(
-      dir,
-      Object.fromEntries(
+    const dir = path.join(root, "samples", week);
+    publishWeek(dir, {
+      ...Object.fromEntries(
         samples.map((s) => [
           `${s.metric}.jsonl`,
           s.cases.map((c) => JSON.stringify({ ...c, window_end: until.toISOString(), snapshot_at: snapshotAt.toISOString() })).join("\n") +
             (s.cases.length ? "\n" : ""),
         ]),
       ),
-    );
+      [E4_EVENTS]: units.E4.map((u) => `${u.id}\n`)
+        .sort()
+        .join(""),
+    });
     console.log(
       [
         ...summaryLines(samples, week, since, until, units.unobserved),
         `  运行时快照：${snapshotAt.toISOString()}`,
+        `  之前各周已计入 E4 的事件：${counted.events.size} 件（读到 ${counted.weeks} 周的 ${E4_EVENTS}）`,
         `样本：${dir}/E{1,2,3,4}.jsonl（内部材料，只放私有评测仓库）`,
       ].join("\n"),
     );

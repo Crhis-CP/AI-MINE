@@ -9,7 +9,19 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
-import { type ArticleRow, allocate, drawSample, eventUnits, isoWeek, publishWeek, readUnits, type Unit, weekStart } from "../scripts/accuracy-sample.ts";
+import {
+  type ArticleRow,
+  allocate,
+  countedEvents,
+  drawSample,
+  E4_EVENTS,
+  eventUnits,
+  isoWeek,
+  publishWeek,
+  readUnits,
+  type Unit,
+  weekStart,
+} from "../scripts/accuracy-sample.ts";
 
 after(closeDb);
 
@@ -225,6 +237,36 @@ test("readers' view at the run, and a candidate miss counted in one week even af
   assert.deepEqual(ids(second.E2), ["m2"]);
   assert.deepEqual(ids(second.E3), ["article-sun"]);
   assert.deepEqual(ids(second.E4), [], "story m was a candidate miss in week 1, and its withdrawn report still says so");
+});
+
+test("a revised score does not make an event a candidate miss again: earlier weeks' E4 events are read back", async () => {
+  const w1 = new Date("2026-08-30T16:00:00Z");
+  const w2 = new Date("2026-09-06T16:00:00Z");
+  const w3 = new Date("2026-09-13T16:00:00Z");
+  const day = (from: Date, d: number) => new Date(from.getTime() + d * 86_400_000);
+  const ids = (us: Unit[]) => us.map((u) => u.id).sort();
+  const [{ id: r } = { id: 0 }] = await sql<{ id: number }[]>`INSERT INTO stories(public_id,title) VALUES(${randomUUID()},'合成铀矿许可') RETURNING id`;
+  await article("r1", day(w1, 2));
+  await published("r1", day(w1, 2), { score: 61, story: r });
+  const first = await readUnits(sql, w1, w2);
+  assert.deepEqual(ids(first.E4), [`story-${r}`]);
+
+  // Week 2: the first report rescored to 30 (still public), and a follow-up scored 65.
+  await sql`UPDATE publications SET score = 30 WHERE article_id = 'r1'`;
+  await article("r2", day(w2, 2));
+  await published("r2", day(w2, 2), { score: 65, story: r });
+  assert.deepEqual(ids((await readUnits(sql, w2, w3)).E4), [`story-${r}`], "from scores alone, the event moves to week 2");
+
+  const root = mkdtempSync(path.join(tmpdir(), "accuracy-counted-"));
+  publishWeek(path.join(root, "samples", isoWeek(new Date(w2.getTime() - 1))), {
+    [E4_EVENTS]: ids(first.E4)
+      .map((id) => `${id}\n`)
+      .join(""),
+  });
+  const counted = countedEvents(root, isoWeek(new Date(w3.getTime() - 1)));
+  assert.deepEqual(counted, { events: new Set([`story-${r}`]), weeks: 1 });
+  assert.deepEqual(ids((await readUnits(sql, w2, w3, w3, counted.events)).E4), [], "week 1 already counted it");
+  assert.deepEqual(countedEvents(root, isoWeek(new Date(w2.getTime() - 1))).weeks, 0, "a week never reads its own or later weeks");
 });
 
 test("the draw is fixed per week, independent of row order, proportional by stratum and never empties a stratum", () => {
