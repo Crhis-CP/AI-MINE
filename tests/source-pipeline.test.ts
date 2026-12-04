@@ -265,6 +265,21 @@ test("pipeline: off does nothing; trial probes and runs isolated; on promotes; a
   assert.deepEqual({ ...kept }, { state: "promoted", promoted_per_day: 2, reason: "repaired" });
   await sql`UPDATE sources SET health='ok',last_ok_at=now() WHERE id=${source.id}`;
 
+  // Two repair runs at once: only the one that takes the lease probes.
+  await sql`UPDATE sources SET health='failing',last_ok_at=now()-interval '3 days' WHERE id=${source.id}`;
+  let probes = 0;
+  const failing = {
+    probe: async () => {
+      probes++;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return { ok: false, reason: "no_config", tried: [] } as never;
+    },
+  };
+  await Promise.all([repairRunning(failing), repairRunning(failing)]);
+  assert.equal(probes, 1);
+  await sql`UPDATE sources SET health='ok',last_ok_at=now() WHERE id=${source.id}`;
+  await sql`UPDATE sources.source_candidates SET lease_until=NULL`;
+
   // A change nobody audited still shows: the source no longer matches what the pipeline committed, so it is let go.
   await sql`UPDATE sources SET tier='T1' WHERE id=${source.id}`;
   assert.deepEqual(await repairRunning(), {});
@@ -287,7 +302,8 @@ test("pipeline: off does nothing; trial probes and runs isolated; on promotes; a
   // A person pauses it: the pipeline lets go and never touches it again.
   const current = (await sourceDetail(source.id))!.source;
   await updateSource(source.id, { version: new Date(current.updated_at).toISOString(), patch: { enabled: false }, reason: "人工暂停" }, "owner:test");
-  await sql`UPDATE sources.source_candidates SET state='trial'`;
+  // Promoted and then paused by a person: released at the next review, out of the budget.
+  await sql`UPDATE sources.source_candidates SET state='promoted'`;
   assert.deepEqual(await reviewTrials("on"), { released: 1 });
   assert.equal((await sourceDetail(source.id))!.source.enabled, false);
   const actors = (await sql<{ actor: string }[]>`SELECT DISTINCT actor FROM audit_log WHERE subject=${`source:${source.id}`}`).map((r) => r.actor);

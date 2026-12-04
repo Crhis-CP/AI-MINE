@@ -10,6 +10,7 @@ import { sha256, stableJson } from "@amp/backend/lib/ids";
 import { requireRuntimeRunning, RuntimeControlPaused, runtimeControlSnapshot } from "@amp/backend/operations/lane-controls";
 import { readSourceTargetEvidence } from "@amp/backend/sources/evidence";
 import {
+  Conflict,
   createSource,
   findDuplicateSource,
   previewSource,
@@ -421,8 +422,12 @@ async function pipelineWrite(
   let after: Awaited<ReturnType<typeof updateSource>> = null;
   try {
     after = await updateSource(source.id, input, PIPELINE_ACTOR);
-  } catch {
-    /* a person's change in between: nothing was written */
+  } catch (error) {
+    // Only a version or state conflict (a person's change in between) is an answer; anything else is a fault.
+    if (!(error instanceof Conflict)) {
+      await sql`UPDATE sources.source_candidates SET pending_fingerprint=NULL,pending_at=NULL WHERE id=${row.id}`;
+      throw error;
+    }
   }
   if (!after || "pending_config" in after) {
     await sql`UPDATE sources.source_candidates SET pending_fingerprint=NULL,pending_at=NULL WHERE id=${row.id}`;
@@ -501,6 +506,13 @@ export async function reviewTrials(mode: PipelineMode) {
   for (const row of rows) {
     const s = stats.get(row.source_id!)!;
     if (row.state === "promoted") {
+      // A promoted source a person paused or changed is theirs: it leaves the pipeline and its budget (today's count of
+      // promotions keeps it).
+      if (!(await ownSource(row))) {
+        await release(row);
+        count("released");
+        continue;
+      }
       // The promotion budget follows what promoted sources actually bring in.
       if (Math.abs(s.per_day - (row.promoted_per_day ?? 0)) >= 0.5)
         await sql`UPDATE sources.source_candidates SET promoted_per_day=${s.per_day} WHERE id=${row.id} AND state='promoted'`;
@@ -576,8 +588,8 @@ async function promote(row: Row, source: OwnedSource, s: TrialStats): Promise<"p
             sp,
           ),
         );
-      } catch {
-        /* the source changed since it was read */
+      } catch (error) {
+        if (!(error instanceof Conflict)) throw error;
       }
       if (!after || "pending_config" in after) throw new SourceChanged();
       await remember(row, after as unknown as SourceRecord, source.permission_version, tx);
@@ -602,13 +614,16 @@ export async function repairRunning(deps: PipelineDeps = {}) {
   const out: Record<string, number> = {};
   const preview: Preview = deps.preview ?? ((draft) => previewSource(draft) as ReturnType<Preview>);
   for (const row of rows) {
+    // Only the tick whose claim returns the row repairs it.
+    const [leased] = await sql`UPDATE sources.source_candidates SET lease_until=now()+interval '1 day'
+      WHERE id=${row.id} AND state IN ('trial','promoted') AND (lease_until IS NULL OR lease_until<now()) RETURNING id`;
+    if (!leased) continue;
     const own = await ownSource(row);
     if (!own) {
       await release(row);
       out.released = (out.released ?? 0) + 1;
       continue;
     }
-    await sql`UPDATE sources.source_candidates SET lease_until=now()+interval '1 day' WHERE id=${row.id}`;
     // The engine previews and activates a new configuration of the source's own kind only, so look for that kind.
     const outcome = await (deps.probe ?? ((c, p) => probeCandidate(c, p)))({ ...row, url: entryUrl(row), kind: own.kind }, preview).catch(() => null);
     if (outcome?.ok) {
