@@ -620,3 +620,9 @@ export async function countDiscovered(sourceIds: readonly string[], start: Date,
     WHERE source_id = ANY(${sourceIds as string[]}::text[]) AND NOT backfill AND discovered_at >= ${start} AND discovered_at < ${end}`;
   return row!.n;
 }
+
+/** Whether a source already has any stored material (a change to how its identities are formed would orphan it). */
+export async function sourceHasMaterial(sourceId: string, db: Db = sql): Promise<boolean> {
+  const [row] = await db<{ found: boolean }[]>`SELECT EXISTS(SELECT 1 FROM articles WHERE source_id=${sourceId}) AS found`;
+  return row!.found;
+}

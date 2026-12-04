@@ -90,3 +90,28 @@ test("identityQueryParams still applies when the source also rewrites the item a
   assert.equal(a.identityKey, "url:https://old.example/detail?source=101#body");
   assert.notEqual(a.identityKey, b.identityKey);
 });
+
+test("identityQueryParams can only be set on a source that has no material yet (existing articles would come back as duplicates)", async () => {
+  const { tag } = await import("./setup.ts");
+  const { sql, closeDb } = await import("@amp/backend/db");
+  const { updateSource } = await import("@amp/backend/admin/sources");
+  try {
+    const version = async (id: string) => (await sql`SELECT updated_at FROM sources WHERE id=${id}`)[0]!.updated_at.toISOString();
+    const config = { feedUrl: "https://gov.example/feed.xml" },
+      withParams = { ...config, identityQueryParams: ["source"] };
+    // Collected first: one article stored under the identity without the parameter.
+    const used = `identity-params-${tag()}`;
+    await sql`INSERT INTO sources(id,name,kind,config) VALUES(${used},'Synthetic','rss',${sql.json(config)})`;
+    await sql`INSERT INTO articles(id,source_id,identity_key,url,title,discovered_at,timeline_at,raw)
+      VALUES(${used},${used},${`source:${used}:url:https://gov.example/detail`},'https://gov.example/detail?source=101','合成稿件',now(),now(),'{}')`;
+    await assert.rejects(async () => updateSource(used, { patch: { config: withParams }, version: await version(used) }, "test"), /已有稿件/);
+    assert.deepEqual((await sql`SELECT config FROM sources WHERE id=${used}`)[0]!.config, config, "nothing saved");
+    // A source with nothing stored yet may set it (the change still goes through a draft and its preview).
+    const fresh = `identity-params-${tag()}`;
+    await sql`INSERT INTO sources(id,name,kind,config) VALUES(${fresh},'Synthetic','rss',${sql.json(config)})`;
+    const saved = await updateSource(fresh, { patch: { config: withParams }, version: await version(fresh) }, "test");
+    assert.ok(saved && "draft" in saved);
+  } finally {
+    await closeDb();
+  }
+});
