@@ -55,6 +55,19 @@ test("the name outside the licence notices is stopped, in docs and task cards to
   assert.equal(exemption("docs/04-architecture/notes.md", rules), null);
 });
 
+test("old file names that once passed as references are hits now, in paths and in text", () => {
+  const { dir, files } = tree({
+    "docs/README.md": `See LICENSES/${N.toUpperCase()}-MIT.txt and docs/04-architecture/04-${N}-adoption.md.\n`,
+    [`docs/appendix/B-${N}-file-inventory.md`]: "x\n",
+  });
+  assert.deepEqual(checkNames(dir, files, rules).sort(), [
+    `docs/README.md:1: "${N.toUpperCase()}" ${OUTSIDE}`,
+    `docs/README.md:1: "${N}" ${OUTSIDE}`,
+    `docs/appendix/B-${N}-file-inventory.md: the path contains "${N}"`,
+  ]);
+  assert.ok(!("references" in loaded), "names.json has no global allowance for file names");
+});
+
 test("the spaced name, the Chinese name and the marks are caught in any case, and in binary files", () => {
   const { dir, files } = tree({
     "README.md": `intro\n\n${SPACED.toUpperCase()} framework\n`,
