@@ -12,7 +12,6 @@ import { groupByRules, planByRules, rulesFirstEnabled, rulesFirstRefusal, writeR
 import type { EventDecision } from "../packages/backend/src/pipeline/events/rules.ts";
 import { body, fact, hoursAgo, report, shadowSource, unique, WIRE } from "./event-shadow-fixture.ts";
 import { stub } from "./setup.ts";
-import { grantDateFixture } from "./source-date-fixture.ts";
 
 const provider = await stub(() => ({ error: "rules-first grouping must not call a model" }));
 process.env.DEEPSEEK_API_KEY = "synthetic-test";
@@ -215,9 +214,7 @@ test("a same-address twin placed in another fact while the write waits ties the 
   const plan = await planByRules(copy);
   assert.ok(plan);
   const [{ url }] = await sql<{ url: string }[]>`SELECT url FROM articles WHERE id=${copy}`;
-  const elsewhere = await shadowSource();
-  await grantDateFixture(elsewhere, [url]);
-  const twin = await report({ source: elsewhere, url, titleZh: `${unique(6)}同址稿`, body: body(), publishedAt: hoursAgo(3) });
+  const twin = await report({ source: await shadowSource(), url, titleZh: `${unique(6)}同址稿`, body: body(), publishedAt: hoursAgo(3) });
   await fact("合成同址事实", [twin], hoursAgo(3));
   assert.equal(await writeRulesPlan(plan), null);
   await untouched(copy);
