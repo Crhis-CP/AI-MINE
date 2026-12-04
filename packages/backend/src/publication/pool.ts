@@ -318,8 +318,8 @@ async function queryPool(
       WHERE ${listedCondition(now)} AND p.eligible AND p.timeline_at >= ${beijingMidnight(today)} ${filters} ${jurisdictionCondition(query.jurisdiction ?? null, query.jurisdictionCodes, query.jurisdictionRecipe ?? "", names)}) AS today_count,
       (SELECT max(p.updated_at) FROM publications p WHERE p.eligible) AS updated_at`,
     );
-  // Freshness and source facets do not depend on the page: browsing reads them alongside it, while a search keeps
-  // them behind its capacity admission, as before.
+  // Freshness and source facets do not depend on the page: browsing reads them alongside it, while a search starts
+  // them once its capacity admission is granted, alongside its page read (admitted).
   const side = () =>
     Promise.all([
       readMeta(),
@@ -347,17 +347,26 @@ async function queryPool(
       const value = await side();
       return { value, rows: 1 + (value[1]?.length ?? 0), validUntil: beijingMidnight(addDays(today, 1)).getTime() };
     });
-  const early = q ? null : query.now ? side() : sharedSide();
+  let early = q ? null : query.now ? side() : sharedSide();
   early?.catch(() => {});
+  const admitted =
+    <T>(read: (db: Db) => Promise<T>) =>
+    (db: Db) => {
+      early ??= side();
+      early.catch(() => {});
+      return read(db);
+    };
   const negotiated = grouping
-    ? await (q ? withSearchCapacity : withCustomPlans)((db) =>
-        loadReportGroupedPage({ ...query, scope: query.selected ? "selected" : "all", offset, limit: size }, now, db),
-      )
+    ? q
+      ? await withSearchCapacity(
+          admitted((db) => loadReportGroupedPage({ ...query, scope: query.selected ? "selected" : "all", offset, limit: size }, now, db)),
+        )
+      : await withCustomPlans((db) => loadReportGroupedPage({ ...query, scope: query.selected ? "selected" : "all", offset, limit: size }, now, db))
     : null;
   const { rows, total } = negotiated
     ? { rows: [] as ItemRow[], total: negotiated.reportTotal }
     : q
-      ? await withSearchCapacity(run)
+      ? await withSearchCapacity(admitted(run))
       : await withCustomPlans(run);
   await attachSourcePolicies(rows);
 
