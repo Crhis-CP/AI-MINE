@@ -294,11 +294,14 @@ async function storedVectors(items: ReadonlyArray<{ id: string; text: string }>,
 
 /** Members of live facts among these reports (events/group.ts trusted: a report waiting for a regroup only when tied by hand). */
 export function liveMembershipQuery(ids: string[], db: Db) {
-  // Expose the batch as a relation: with ANY(array), PostgreSQL can probe the whole batch once per fact.
-  return db<Membership[]>`SELECT fa.article_id,fa.fact_id,f.story_id,f.title AS fact_title,fa.input_revision,fa.manual
-    FROM fact_articles fa JOIN facts f ON f.id=fa.fact_id JOIN stories st ON st.id=f.story_id AND st.merged_into IS NULL
-    WHERE fa.article_id IN (SELECT unnest(${ids}::text[])) AND fa.role IN ('primary','report')
-      AND (fa.manual OR NOT EXISTS (SELECT 1 FROM regroup_pending rp WHERE rp.article_id=fa.article_id))`;
+  // Filter this batch once. With the joins in the same query level PostgreSQL can probe the whole array once per fact.
+  return db<Membership[]>`WITH members AS MATERIALIZED (
+      SELECT fa.article_id,fa.fact_id,fa.input_revision,fa.manual FROM fact_articles fa
+      WHERE fa.article_id=ANY(${ids}::text[]) AND fa.role IN ('primary','report')
+        AND (fa.manual OR NOT EXISTS (SELECT 1 FROM regroup_pending rp WHERE rp.article_id=fa.article_id))
+    )
+    SELECT m.article_id,m.fact_id,f.story_id,f.title AS fact_title,m.input_revision,m.manual FROM members m
+    JOIN facts f ON f.id=m.fact_id JOIN stories st ON st.id=f.story_id AND st.merged_into IS NULL`;
 }
 
 async function liveMemberships(ids: string[], db: Db): Promise<Membership[]> {
