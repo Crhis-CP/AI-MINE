@@ -73,3 +73,20 @@ test("identityQueryParams also applies when the adapter already keyed the item b
   // An identity of the item's own (not taken from its address) is kept.
   assert.equal(identityWithParams(item("https://gov.example/detail?source=101", "record:7"), source).identityKey, "record:7");
 });
+
+test("identityQueryParams still applies when the source also rewrites the item address prefix", async () => {
+  const { addressedCandidate } = await import("../packages/backend/src/sources/collect.ts");
+  const config = {
+    identityQueryParams: ["source"],
+    preserveUrlFragment: true,
+    itemUrlPrefixRewrite: { from: "https://old.example/", to: "https://new.example/" },
+  };
+  const source = { config } as never as Parameters<typeof addressedCandidate>[1];
+  const fromFeed = (url: string) =>
+    addressedCandidate({ url, title: "t", identityKey: identityKeyForUrl(url, { keepFragment: true }) ?? undefined } as never, source);
+  const a = fromFeed("https://old.example/detail?source=101#body"),
+    b = fromFeed("https://old.example/detail?source=102#body");
+  assert.equal(a.url, "https://new.example/detail?source=101#body", "the address is still rewritten");
+  assert.equal(a.identityKey, "url:https://old.example/detail?source=101#body");
+  assert.notEqual(a.identityKey, b.identityKey);
+});

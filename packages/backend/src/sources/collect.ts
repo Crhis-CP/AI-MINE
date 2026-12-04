@@ -127,6 +127,14 @@ function rewriteUrl(c: Candidate, source: SourceRow): Candidate {
   return c;
 }
 
+/**
+ * The parameters to keep are applied to the address the source published, before any prefix rewrite: an adapter that
+ * keyed the item by that address (RSS with preserveUrlFragment) is recognised against it, as identityWithParams needs.
+ */
+export function addressedCandidate(c: Candidate, source: SourceRow): Candidate {
+  return rewriteUrl(identityWithParams(c, source), source);
+}
+
 export async function requireDateCollection(source: SourceRow, permissionVersion: number, url: string): Promise<void> {
   await requireRuntimeRunning(source.lane, ["collection"]);
   const current = await readSourceDateContext(source.id);
@@ -277,8 +285,7 @@ async function collectSource(sourceId: string, opts: { force?: boolean; lane?: C
       found = candidates.length;
       candidates = candidates
         .filter((c) => allowed(c.url, source))
-        .map((c) => rewriteUrl(c, source))
-        .map((c) => identityWithParams(c, source))
+        .map((c) => addressedCandidate(c, source))
         .filter((c) => !noiseFiltered(c, source));
       if (source.config.sortByPublishedAt) candidates.sort((a, b) => (b.publishedAt?.getTime() ?? 0) - (a.publishedAt?.getTime() ?? 0));
 
