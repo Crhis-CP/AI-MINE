@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
-import { drawSample, isoWeek, readUnits, type Unit, weekStart } from "../scripts/accuracy-sample.ts";
+import { type ArticleRow, allocate, drawSample, eventUnits, isoWeek, readUnits, type Unit, weekStart } from "../scripts/accuracy-sample.ts";
 
 after(closeDb);
 
@@ -21,10 +21,18 @@ async function verdict(id: string, label: string, at: Date) {
   await sql`INSERT INTO analyses(article_id,input_revision,origin,relevance,selected,output,created_at)
     VALUES(${id},1,'model',${label === "BLOCK" ? "block" : "pass"},false,${sql.json({ prefilter: { label, reason: `理由-${id}` } })},${at})`;
 }
-async function published(id: string, at: Date, opts: { score: number | null; featured?: boolean; story?: number | null; eligible?: boolean }) {
+async function published(
+  id: string,
+  at: Date,
+  opts: { score: number | null; featured?: boolean; story?: number | null; eligible?: boolean; shown?: Date | null; picked?: Date },
+) {
   const featured = opts.featured ?? false;
-  await sql`INSERT INTO publications(article_id,title,source_id,channel,url,discovered_at,timeline_at,sort_at,visibility,eligible,selected,selection_candidate,score,visible_after,story_id,search_text)
-    VALUES(${id},${`标题-${id}`},'as-src','news',${`https://example.invalid/${id}`},${at},${at},${at},'public',${opts.eligible ?? true},${featured},${featured},${opts.score},${hoursAgo(200)},${opts.story ?? null},'')`;
+  const shown = opts.shown === undefined ? at : opts.shown;
+  const picked = featured ? (opts.picked ?? at) : null;
+  await sql`INSERT INTO publications(article_id,title,source_id,channel,url,discovered_at,timeline_at,sort_at,visibility,eligible,selected,selection_candidate,score,
+      visible_after,story_id,search_text,first_public_at,first_publication_observed,first_selected_at)
+    VALUES(${id},${`标题-${id}`},'as-src','news',${`https://example.invalid/${id}`},${at},${at},${at},'public',${opts.eligible ?? true},${featured},${featured},${opts.score},
+      ${picked ?? hoursAgo(200)},${opts.story ?? null},'',${shown},${shown !== null},${picked})`;
 }
 
 test("each kind draws from its own population, with the system's answer and stratum sizes, writing nothing", async () => {
@@ -65,6 +73,15 @@ test("each kind draws from its own population, with the system's answer and stra
   await article("e-new", hoursAgo(17));
   await published("e-new", hoursAgo(17), { score: 52, story: earlier });
 
+  // Across the week line: archived before the window but first picked inside it (a pick of this week); shown only after
+  // the window ends (no part of it); and an old row with no observed first public time (counted, never sampled).
+  await article("cross-pick", hoursAgo(24 * 8));
+  await published("cross-pick", hoursAgo(24 * 8), { score: 66, featured: true, shown: hoursAgo(24 * 8), picked: hoursAgo(3) });
+  await article("shown-late", hoursAgo(5));
+  await published("shown-late", hoursAgo(5), { score: 70, shown: new Date(now.getTime() + 3_600_000) });
+  await article("unseen-time", hoursAgo(6));
+  await published("unseen-time", hoursAgo(6), { score: 49, shown: null });
+
   const before = await sql`SELECT (SELECT count(*) FROM analyses)::int AS a, (SELECT count(*) FROM publications)::int AS p`;
   const units = await readUnits(sql, hoursAgo(24 * 7), now);
   assert.deepEqual(await sql`SELECT (SELECT count(*) FROM analyses)::int AS a, (SELECT count(*) FROM publications)::int AS p`, before);
@@ -74,7 +91,8 @@ test("each kind draws from its own population, with the system's answer and stra
   assert.ok(units.E1.every((u) => u.system_answer === false && u.system_reason?.startsWith("理由-")));
   assert.deepEqual(ids(units.E2), ["e-new", "lone30", "lone50", "s1a", "s1b", "s2a"], "全部 as readers see it: no floor-capped, late or ineligible article");
   assert.ok(units.E2.every((u) => u.system_answer === true));
-  assert.deepEqual(ids(units.E3), [`story-${story}`]);
+  assert.deepEqual(ids(units.E3), ["article-cross-pick", `story-${story}`]);
+  assert.equal(units.unobserved, 1);
   assert.deepEqual(
     units.E3[0]!.articles.map((a) => a.article_id),
     ["s1a", "s1b"],
@@ -108,6 +126,47 @@ test("the draw is fixed per week, independent of row order, proportional by stra
   );
   // A stratum smaller than its share is taken whole.
   assert.equal(drawSample("E1", units.slice(0, 5), 80, "2026W50").cases.length, 5);
+});
+
+test("the cases asked for are shared out exactly, every stratum with units getting at least one", () => {
+  assert.deepEqual(allocate([999, 1], 80), [79, 1]);
+  assert.deepEqual(allocate([5, 5], 3), [2, 1]);
+  assert.deepEqual(allocate([10, 0, 10], 4), [2, 0, 2]);
+  // Fewer cases than strata: one each. More cases than units: all of them.
+  assert.deepEqual(allocate([7, 7, 7], 2), [1, 1, 1]);
+  assert.deepEqual(allocate([2, 3], 80), [2, 3]);
+  for (const [sizes, cases] of [
+    [[900, 10], 80],
+    [[333, 333, 334], 80],
+    [[1, 1, 998], 80],
+  ] as const)
+    assert.equal(
+      allocate(sizes, cases).reduce((a, b) => a + b, 0),
+      cases,
+    );
+});
+
+test("an event's articles and reason do not depend on the order rows come in", () => {
+  const row = (id: string, score: number | null, reason: string): ArticleRow & { event: string } => ({
+    id,
+    stratum: "",
+    reason,
+    source: "源",
+    title: id,
+    excerpt: null,
+    url: `https://example.invalid/${id}`,
+    score: score === null ? null : String(score),
+    event: "story-1",
+  });
+  const rows = [row("low", 40, "低分理由"), row("top", 80, "代表稿理由"), row("none", null, "无分理由"), row("tie", 80, "并列理由")];
+  const forward = eventUnits(rows, true, () => "featured")[0]!;
+  const backward = eventUnits([...rows].reverse(), true, () => "featured")[0]!;
+  assert.deepEqual(backward, forward);
+  assert.deepEqual(
+    forward.articles.map((a) => a.article_id),
+    ["tie", "top", "low", "none"],
+  );
+  assert.equal(forward.system_reason, "并列理由", "the reason of the first report shown");
 });
 
 test("weeks are ISO weeks, and the default window ends at Monday 00:00 Beijing", () => {

@@ -2,12 +2,12 @@
 // docs/05-quality/selection-handbook.md for the four sampled error kinds, stratum by stratum, with each stratum's size,
 // so packages/backend/src/pipeline/accuracy/metrics.ts can turn their answers into error rates with honest bounds.
 //   E1 prefilter false block   articles whose latest model prefilter verdict in the window is BLOCK
-//   E2 noise in 全部            articles readers can see in 全部 in the window (the list's own conditions)
-//   E3 精选 false select         events with an article readers see as 精选 in the window
-//   E4 精选 miss                 events in 全部 in the window with no 精选 article and an article scored 45 or more
+//   E2 noise in 全部            articles first shown in 全部 in the window and still there (the list's own conditions)
+//   E3 精选 false select         events with a pick first released in the window and still a pick
+//   E4 精选 miss                 events first shown in the window, not featured, with an article scored 45 or more
 // Every case carries `system_answer`: the system's own answer to the handbook question the judges answer for that
 // kind (E1, E2: "should this article be in 全部?"; E3, E4: "should this event be featured?").
-// It writes no row, calls no model, and runs in one read-only transaction. The cases hold titles of articles never
+// It writes no row, calls no model, and reads one read-only REPEATABLE READ snapshot. The cases hold titles of articles never
 // published and the model's reasons: internal material for the private evaluation repository, never a public page.
 //   docker compose exec -T api node scripts/accuracy-sample.ts [--days 7] [--n 80] [--until <ISO time>] [--out <dir>]
 // By default the window is the last whole Beijing week; a week already drawn is never drawn over.
@@ -18,7 +18,6 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { closeDb, initializeDb, type Sql, sql, type Tx } from "@amp/backend/db";
 import { browseFloorCondition, listedCondition, selectedCondition } from "../packages/backend/src/publication/items.ts";
-import { readOnly } from "./eval-replay.ts";
 
 export type Metric = "E1" | "E2" | "E3" | "E4";
 export const METRICS: Metric[] = ["E1", "E2", "E3", "E4"];
@@ -89,12 +88,15 @@ export function drawSample(metric: Metric, units: readonly Unit[], cases: number
   const byStratum = new Map<string, Unit[]>();
   for (const unit of units) byStratum.set(unit.stratum, [...(byStratum.get(unit.stratum) ?? []), unit]);
   const names = [...byStratum.keys()].sort();
-  const total = units.length;
+  const shares = allocate(
+    names.map((name) => byStratum.get(name)!.length),
+    cases,
+  );
   const strata: MetricSample["strata"] = [];
   const drawn: SampleCase[] = [];
-  for (const name of names) {
+  for (const [index, name] of names.entries()) {
     const members = byStratum.get(name)!;
-    const want = Math.min(members.length, Math.max(1, Math.round((cases * members.length) / total)));
+    const want = shares[index]!;
     const key = (id: string) => createHash("sha256").update(`${week}:${metric}:${id}`).digest("hex");
     const picked = members
       .map((unit) => ({ unit, key: key(unit.id) }))
@@ -110,7 +112,35 @@ export function drawSample(metric: Metric, units: readonly Unit[], cases: number
   return { metric, strata, cases: drawn };
 }
 
-interface ArticleRow {
+/**
+ * Cases per stratum: in proportion to size by largest remainder, every stratum with units at least one (a stratum with
+ * none judged makes the estimate unusable), none more than it holds. The total is exactly `cases`, except that it is
+ * never more than all the units and never fewer than the strata with units: asked for fewer cases than there are
+ * strata, each stratum still gets one.
+ */
+export function allocate(sizes: readonly number[], cases: number): number[] {
+  const total = sizes.reduce((sum, n) => sum + n, 0);
+  const filled = sizes.filter((n) => n > 0).length;
+  const target = Math.min(total, Math.max(cases, filled));
+  const quota = sizes.map((n) => (total ? (target * n) / total : 0));
+  const out = sizes.map((n, i) => (n === 0 ? 0 : Math.min(n, Math.max(1, Math.floor(quota[i]!)))));
+  let sum = out.reduce((a, b) => a + b, 0);
+  while (sum < target) {
+    let best = -1;
+    for (let i = 0; i < sizes.length; i++) if (out[i]! < sizes[i]! && (best < 0 || quota[i]! - out[i]! > quota[best]! - out[best]!)) best = i;
+    out[best]!++;
+    sum++;
+  }
+  while (sum > target) {
+    let best = -1;
+    for (let i = 0; i < sizes.length; i++) if (out[i]! > 1 && (best < 0 || quota[i]! - out[i]! < quota[best]! - out[best]!)) best = i;
+    out[best]!--;
+    sum--;
+  }
+  return out;
+}
+
+export interface ArticleRow {
   id: string;
   stratum: string;
   reason: string | null;
@@ -136,22 +166,52 @@ function articleUnits(rows: ArticleRow[], answer: boolean): Unit[] {
 }
 
 /** Units of one event each, its strongest reports first. Articles outside any event stand as an event of their own. */
-function eventUnits(rows: (ArticleRow & { event: string })[], answer: boolean, stratum: (articles: CaseArticle[]) => string): Unit[] {
+export function eventUnits(rows: (ArticleRow & { event: string })[], answer: boolean, stratum: (articles: CaseArticle[]) => string): Unit[] {
   const events = new Map<string, ArticleRow[]>();
   for (const r of rows) events.set(r.event, [...(events.get(r.event) ?? []), r]);
+  const strongest = (a: ArticleRow, b: ArticleRow) =>
+    (b.score === null ? -1 : Number(b.score)) - (a.score === null ? -1 : Number(a.score)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   return [...events].map(([event, members]) => {
-    const articles = members.map(article).sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || (a.article_id < b.article_id ? -1 : 1));
-    return { id: event, stratum: stratum(articles), system_answer: answer, system_reason: members[0]!.reason, articles: articles.slice(0, EVENT_ARTICLES) };
+    // The order and the reason come from the reports themselves, never from the order the database returned them in:
+    // the reason shown is the one of the first report the judges see.
+    const sorted = [...members].sort(strongest);
+    const articles = sorted.map(article);
+    return { id: event, stratum: stratum(articles), system_answer: answer, system_reason: sorted[0]!.reason, articles: articles.slice(0, EVENT_ARTICLES) };
   });
 }
 
 const missStratum = (articles: CaseArticle[]) => ((articles[0]?.score ?? 0) >= 55 ? "score-55-up" : "score-45-55");
 
-/** Reads every unit of the four kinds in [since, until) inside one read-only transaction. */
-export async function readUnits(db: Sql, since: Date, until: Date): Promise<Record<Metric, Unit[]>> {
-  return readOnly(db, async (tx: Tx) => {
-    const [{ read_only } = { read_only: "" }] = await tx<{ read_only: string }[]>`SELECT current_setting('transaction_read_only') AS read_only`;
-    if (read_only !== "on") throw new Error("accuracy sample: the transaction is not read-only; nothing read");
+/**
+ * Runs `read` on one snapshot PostgreSQL refuses to write in: REPEATABLE READ, so every query sees the database as it
+ * was at the first one and the four kinds can never disagree about a pick or a withdrawal made in between.
+ */
+function readSnapshot<T>(db: Sql, read: (tx: Tx) => Promise<T>): Promise<T> {
+  return db.begin("isolation level repeatable read read only", async (tx) => {
+    await tx`SET LOCAL statement_timeout = '120s'`;
+    await tx`SET LOCAL lock_timeout = '2s'`;
+    await tx`SET LOCAL idle_in_transaction_session_timeout = '60s'`;
+    const [mode] = await tx<{ read_only: string; isolation: string }[]>`
+      SELECT current_setting('transaction_read_only') AS read_only, current_setting('transaction_isolation') AS isolation`;
+    if (mode?.read_only !== "on" || mode.isolation !== "repeatable read") throw new Error("accuracy sample: not a read-only snapshot; nothing read");
+    return read(tx);
+  }) as Promise<T>;
+}
+
+export type Units = Record<Metric, Unit[]> & {
+  /** Articles in 全部 whose first public time was never observed (rows from before it was recorded): no week holds them. */
+  unobserved: number;
+};
+
+/**
+ * Reads every unit of the four kinds whose week is [since, until), as readers saw them at `until`, on one snapshot.
+ * A week holds what happened in it, not what the articles are dated: E2 and E4 by when an article was first shown in
+ * 全部 (`first_public_at`), E3 by when a pick was first released (`first_selected_at`), E1 by the prefilter verdict.
+ * An article archived on Sunday whose pick is released on Monday is a pick of Monday's week. Rows from before first
+ * public times were recorded have none and belong to no week; they are counted, not guessed.
+ */
+export async function readUnits(db: Sql, since: Date, until: Date): Promise<Units> {
+  return readSnapshot(db, async (tx: Tx) => {
     // E1: the latest judgement in the window of each article, still about the article as stored, answered BLOCK.
     const blocked = await tx<ArticleRow[]>`
       SELECT j.article_id AS id, 'blocked' AS stratum, j.reason, s.name AS source, ar.title, coalesce(ar.excerpt, left(ar.body_text, 400)) AS excerpt,
@@ -165,46 +225,56 @@ export async function readUnits(db: Sql, since: Date, until: Date): Promise<Reco
       JOIN articles ar ON ar.id = j.article_id AND ar.revision = j.input_revision
       JOIN sources s ON s.id = ar.source_id
       WHERE j.label = 'BLOCK'`;
-    // E2: what an unsearched 全部 shows (publication/groups.ts scope "all"), placed in the window by its archive date.
+    // E2: what an unsearched 全部 shows at `until` (publication/groups.ts scope "all"), first shown in the window.
     const pool = await tx<ArticleRow[]>`
       SELECT p.article_id AS id, 'pool' AS stratum, p.reason, s.name AS source, coalesce(p.original_title, p.title) AS title,
         coalesce(p.summary, p.source_excerpt) AS excerpt, p.url, p.score::text AS score
       FROM publications p JOIN sources s ON s.id = p.source_id
-      WHERE ${listedCondition(until)} AND p.eligible ${browseFloorCondition(true)} AND p.timeline_at >= ${since} AND p.timeline_at < ${until}`;
-    // E3 and E4: events (a story, or an article outside any story) with an article in 全部 in the window.
-    const listed = await tx<(ArticleRow & { event: string; featured: boolean })[]>`
+      WHERE ${listedCondition(until)} AND p.eligible ${browseFloorCondition(true)} AND p.first_public_at >= ${since} AND p.first_public_at < ${until}`;
+    const [{ unobserved } = { unobserved: 0 }] = await tx<{ unobserved: number }[]>`
+      SELECT count(*)::int AS unobserved FROM publications p
+      WHERE ${listedCondition(until)} AND p.eligible AND NOT p.first_publication_observed AND p.timeline_at >= ${since} AND p.timeline_at < ${until}`;
+    // E3 and E4: events (a story, or an article outside any story) with an article first shown, or first picked, in
+    // the window, in 全部 at `until`.
+    const listed = await tx<(ArticleRow & { event: string; featured: boolean; shown_in_week: boolean; picked_in_week: boolean })[]>`
       SELECT p.article_id AS id, '' AS stratum, p.reason, s.name AS source, coalesce(p.original_title, p.title) AS title,
         coalesce(p.summary, p.source_excerpt) AS excerpt, p.url, p.score::text AS score,
         coalesce('story-' || p.story_id::text, 'article-' || p.article_id) AS event,
-        (${selectedCondition(until)}) AS featured
+        (${selectedCondition(until)}) AS featured,
+        coalesce(p.first_public_at >= ${since} AND p.first_public_at < ${until}, false) AS shown_in_week,
+        coalesce(p.first_selected_at >= ${since} AND p.first_selected_at < ${until}, false) AS picked_in_week
       FROM publications p JOIN sources s ON s.id = p.source_id
-      WHERE ${listedCondition(until)} AND p.eligible AND p.timeline_at >= ${since} AND p.timeline_at < ${until}`;
-    // E3: events with a 精选 article in the window. E4 leaves out every event readers see as featured by `until`,
-    // whenever its pick came: a follow-up in the window of an event featured the week before is not a miss.
-    const featuredEvents = new Set(listed.filter((r) => r.featured).map((r) => r.event));
+      WHERE ${listedCondition(until)} AND p.eligible
+        AND ((p.first_public_at >= ${since} AND p.first_public_at < ${until}) OR (p.first_selected_at >= ${since} AND p.first_selected_at < ${until}))`;
+    // E3: events with a pick first released in the window and still a pick at `until`.
+    const pickedEvents = new Set(listed.filter((r) => r.featured && r.picked_in_week).map((r) => r.event));
+    // E4: events first shown in the window that readers do not see as featured at `until`, whenever a pick came: a
+    // follow-up this week of an event picked the week before is not a miss.
     const stories = [...new Set(listed.map((r) => r.event).filter((e) => e.startsWith("story-")))].map((e) => Number(e.slice("story-".length)));
-    const featuredBefore = await tx<{ event: string }[]>`
+    const featuredStories = await tx<{ event: string }[]>`
       SELECT DISTINCT 'story-' || p.story_id::text AS event FROM publications p
-      WHERE p.story_id = ANY(${stories}::bigint[]) AND ${selectedCondition(until)} AND p.timeline_at < ${until}`;
-    const featuredByUntil = new Set([...featuredEvents, ...featuredBefore.map((r) => r.event)]);
-    const featured = listed.filter((r) => featuredEvents.has(r.event));
-    const unfeatured = listed.filter((r) => !featuredByUntil.has(r.event));
+      WHERE p.story_id = ANY(${stories}::bigint[]) AND ${selectedCondition(until)}`;
+    const featuredByUntil = new Set([...listed.filter((r) => r.featured).map((r) => r.event), ...featuredStories.map((r) => r.event)]);
+    const picked = listed.filter((r) => pickedEvents.has(r.event));
+    const unfeatured = listed.filter((r) => r.shown_in_week && !featuredByUntil.has(r.event));
     const eventMax = new Map<string, number>();
     for (const r of unfeatured) eventMax.set(r.event, Math.max(eventMax.get(r.event) ?? -1, r.score === null ? -1 : Number(r.score)));
     const nearMiss = unfeatured.filter((r) => (eventMax.get(r.event) ?? -1) >= 45);
     return {
       E1: articleUnits(blocked, false),
       E2: articleUnits(pool, true),
-      E3: eventUnits(featured, true, () => "featured"),
+      E3: eventUnits(picked, true, () => "featured"),
       E4: eventUnits(nearMiss, false, missStratum),
+      unobserved,
     };
   });
 }
 
 /** Counts only: what may go on the public board. */
-export function summaryLines(samples: MetricSample[], week: string, since: Date, until: Date): string[] {
+export function summaryLines(samples: MetricSample[], week: string, since: Date, until: Date, unobserved = 0): string[] {
   return [
-    `误差核对抽样 ${week}（只读事务：是，${since.toISOString()} 至 ${until.toISOString()}）`,
+    `误差核对抽样 ${week}（只读快照：是，${since.toISOString()} 至 ${until.toISOString()}）`,
+    ...(unobserved ? [`  没有首次公开时间记录、归不进任何一周的稿：${unobserved} 篇（不抽）`] : []),
     ...samples.map((s) => `  ${s.metric}：${s.strata.map((t) => `${t.name} 总体 ${t.population}、抽 ${t.drawn}`).join("；") || "无"}`),
   ];
 }
@@ -225,12 +295,19 @@ async function main() {
     console.error("usage: accuracy-sample.ts [--days 1..31] [--n 1..500] [--until <ISO time>] [--out <dir>]; nothing read");
     process.exit(2);
   }
+  // The state read is the one at the run; a window ending long ago would mix in picks and withdrawals made since.
+  const late = Date.now() - until.getTime();
+  if (late < 0 || late > 7 * 86_400_000) {
+    console.error("accuracy sample: --until must lie within the last 7 days; nothing read");
+    process.exit(2);
+  }
   const since = new Date(until.getTime() - days * 86_400_000);
   const week = isoWeek(new Date(until.getTime() - 1));
   await initializeDb("api");
   try {
     const units = await readUnits(sql, since, until);
     const samples = METRICS.map((metric) => drawSample(metric, units[metric], n, week));
+    const unobserved = units.unobserved;
     const dir = path.join(path.resolve(values.out ?? path.join(tmpdir(), "aimine-eval")), "samples", week);
     // A sample handed to the judges is never replaced: its case numbers are what their answers point at.
     if (existsSync(dir)) throw new Error(`accuracy sample: ${dir} exists; a week is drawn once (move it away to draw again)`);
@@ -241,7 +318,7 @@ async function main() {
         s.cases.map((c) => JSON.stringify({ ...c, sampled_at: until.toISOString() })).join("\n") + (s.cases.length ? "\n" : ""),
         { flag: "wx" },
       );
-    console.log([...summaryLines(samples, week, since, until), `样本：${dir}/E{1,2,3,4}.jsonl（内部材料，只放私有评测仓库）`].join("\n"));
+    console.log([...summaryLines(samples, week, since, until, unobserved), `样本：${dir}/E{1,2,3,4}.jsonl（内部材料，只放私有评测仓库）`].join("\n"));
   } finally {
     await closeDb();
   }
