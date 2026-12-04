@@ -25,11 +25,12 @@ import {
   type WritingResult,
   type WritingResultFile,
 } from "../scripts/eval-writing-core.ts";
+import { upsertMaterial } from "@amp/backend/content/materials";
 import { loadAnalyzeInput, UNDERSTAND_MAX_TOKENS } from "@amp/backend/editorial/analyze";
 import { SHARED_ANALYSIS_SYSTEM, sharedMaterial } from "../packages/backend/src/editorial/analysis-layout.ts";
 import { UNDERSTAND_SYSTEM, understandUser } from "../packages/backend/src/editorial/writing.ts";
 import { boundEvaluationFixture } from "./bound-eval-fixture.ts";
-import { stub, tag } from "./setup.ts";
+import { DROP_RESPONSE, stub, tag } from "./setup.ts";
 import { installUsageFixtureForModel } from "./usage-protection-fixture.ts";
 
 const exec = promisify(execFile);
@@ -46,17 +47,28 @@ test("cost: uncached input at the miss rate, cached at the hit rate, output at t
   assert.deepEqual(parsePrice("1,0.02,4"), { miss: 1, hit: 0.02, out: 4 });
   assert.throws(() => parsePrice("1,2"), RangeError);
   assert.equal(callBound(1_000, 16_384, pro), (1_000 * 4.5 + 16_384 * 13.5) / 1e6);
-  assert.equal(requestBytesOf(["ab", "中"]), 2 + 3 + 16_384, "UTF-8 bytes, each at least one token's worth");
-  // The ledger: settled attempts at their usage, pending, unknown or usage-less ones at the bound, unpriced ones stop.
+  assert.equal(requestBytesOf(["ab", "中\n"]), 4 + 7 + 16_384, "UTF-8 bytes as the JSON body carries them, escapes included");
+  // The ledger: a finished attempt with a whole usage at it; anything else at the bounds recorded when it was sent.
   const priceOf = (m: string | null) => (m ? (OFF_PEAK_PRICES[m] ?? null) : null);
-  const bound = (p: { miss: number; out: number }) => p.out;
-  const settled = { model: "deepseek-v4-pro", status: "received", usage: { prompt_tokens: 10_000, completion_tokens: 2_000 } };
-  assert.equal(Math.round(ledgerYuan([settled], priceOf, bound) * 1e6), 72_000);
-  assert.equal(ledgerYuan([{ ...settled, status: "pending" }], priceOf, bound), 13.5);
-  assert.equal(ledgerYuan([{ ...settled, status: "unknown" }], priceOf, bound), 13.5);
-  assert.equal(ledgerYuan([{ ...settled, usage: null }], priceOf, bound), 13.5);
-  assert.equal(ledgerYuan([{ ...settled, status: "failed", usage: {} }], priceOf, bound), 13.5);
-  assert.throws(() => ledgerYuan([{ ...settled, model: "other" }], priceOf, bound), /没有 other 的价格/);
+  const bounds = { input_tokens: 1_000, output_tokens: 16_384 };
+  const most = callBound(1_000, 16_384, pro);
+  const settled = { model: "deepseek-v4-pro", status: "received", usage: { prompt_tokens: 10_000, completion_tokens: 2_000 }, bounds };
+  assert.equal(Math.round(ledgerYuan([settled], priceOf) * 1e6), 72_000);
+  assert.equal(Math.round(ledgerYuan([{ ...settled, usage: { ...settled.usage, prompt_cache_hit_tokens: 4_000 } }], priceOf) * 1e6), 54_600);
+  for (const odd of [
+    { ...settled, status: "pending" },
+    { ...settled, status: "unknown" },
+    { ...settled, usage: null },
+    { ...settled, status: "failed", usage: {} },
+    // Input alone is not a settled usage: the output could have been the whole allowance (Codex review of #628).
+    { ...settled, usage: { prompt_tokens: 1_000 } },
+    { ...settled, usage: { prompt_tokens: 1_000, completion_tokens: -1 } },
+    { ...settled, usage: { prompt_tokens: 1_000, completion_tokens: 2.5 } },
+    { ...settled, usage: { prompt_tokens: 1_000, completion_tokens: 10, prompt_cache_hit_tokens: 1_001 } },
+  ])
+    assert.equal(ledgerYuan([odd], priceOf), most, JSON.stringify(odd.usage));
+  assert.throws(() => ledgerYuan([{ ...settled, status: "unknown", bounds: null }], priceOf), /上界/);
+  assert.throws(() => ledgerYuan([{ ...settled, model: "other" }], priceOf), /没有 other 的价格/);
 });
 
 const result = (articleId: string, title: string, model: string): WritingResult => ({
@@ -248,30 +260,63 @@ test("draw takes selected items the content understanding wrote; run calls only 
     // A larger cap writes only the article pro has not written yet.
     await node(["scripts/eval-writing.ts", "run", "--model", "deepseek-v4-pro", "--sample", samples, "--yuan-cap", "5"], env);
     assert.equal(provider.hits(), 3);
-    // Answers without usage count at the most a request can cost.
+    // Every attempt carries the bounds the gateway recorded in the transaction that started it: the request body's
+    // bytes (within the run's own estimate before sending, and more than the material) and the output allowance.
+    const suffix = `:${tag}:understand`;
+    const recorded = (model: string) => sql<{ id: string; input: number; output: number }[]>`
+      SELECT a.id::text, (u.quote->'bounds'->>'input_tokens')::int AS input, (u.quote->'bounds'->>'output_tokens')::int AS output
+      FROM receipt_attempts a JOIN receipts r ON r.id = a.receipt_id JOIN ai.usage_attempts u ON u.attempt_id = a.id
+      WHERE right(r.logical_key, ${suffix.length}) = ${suffix} AND a.model = ${model} ORDER BY a.id`;
+    const material = Buffer.byteLength(sharedMaterial((await loadAnalyzeInput(ids[0]!))!).text);
+    const proBounds = await recorded("deepseek-v4-pro");
+    assert.equal(proBounds.length, 3);
+    for (const b of proBounds) {
+      assert.equal(b.output, UNDERSTAND_MAX_TOKENS);
+      assert.ok(b.input > material && b.input <= Math.max(...bytes), `${b.input} bytes`);
+    }
+    // Answers without usage count at the most their own request could cost.
     withUsage = false;
     await node(["scripts/eval-writing.ts", "run", "--model", "deepseek-flash", "--sample", samples, "--yuan-cap", "5"], env);
     assert.equal(provider.hits(), 6);
     assert.deepEqual(models.slice(3), ["deepseek-flash", "deepseek-flash", "deepseek-flash"]);
     const flashFile = JSON.parse(readFileSync(path.join(folder, readdirSync(folder).find((f) => f.startsWith("writing-deepseek-flash-"))!), "utf8"));
-    // Each counts at the run's bound: the full output allowance plus at least the material's bytes as uncached input.
-    const flashBound = (flashFile.spentAfter - 0.216) / 3;
-    const boundBytes = Math.round(flashBound * 1e6 - UNDERSTAND_MAX_TOKENS * flash.out);
-    const material = Buffer.byteLength(sharedMaterial((await loadAnalyzeInput(ids[0]!))!).text);
-    assert.ok(boundBytes > material + Buffer.byteLength(UNDERSTAND_SYSTEM), `${boundBytes} bytes`);
-    assert.ok(Math.abs(boundBytes - Math.max(...bytes)) < 0.05 * Math.max(...bytes), "the same bound the test computes, give or take the prompt");
-    // A paid request whose outcome is unknown (a run stopped after sending) counts at the most too.
-    await sql`UPDATE receipt_attempts SET status = 'unknown', usage = NULL WHERE id = (
-      SELECT a.id FROM receipt_attempts a JOIN receipts r ON r.id = a.receipt_id
-      WHERE right(r.logical_key, ${tag.length + 12}) = ${`:${tag}:understand`} AND a.model = 'deepseek-v4-pro' ORDER BY a.id LIMIT 1)`;
-    await node(["scripts/eval-writing.ts", "run", "--model", "deepseek-flash", "--sample", samples, "--yuan-cap", "5"], env);
+    const flashMost = (await recorded("deepseek-flash")).reduce((n, b) => n + callBound(b.input, b.output, flash), 0);
+    const micro = (yuan: number) => Math.round(yuan * 1e6);
+    assert.equal(micro(flashFile.spentAfter), micro(0.216 + flashMost));
+    const latestSpentBefore = async () => {
+      await node(["scripts/eval-writing.ts", "run", "--model", "deepseek-flash", "--sample", samples, "--yuan-cap", "5"], env);
+      const last = readdirSync(folder)
+        .filter((f) => f.startsWith("writing-deepseek-flash-"))
+        .sort()
+        .at(-1)!;
+      return micro(JSON.parse(readFileSync(path.join(folder, last), "utf8")).spentBefore);
+    };
+    // A paid request whose outcome is unknown (a run stopped after sending) counts at the most its request could
+    // cost, and a later, shorter revision of its material changes nothing: the bound is the one recorded at sending.
+    const early = proBounds[0]!;
+    await sql`UPDATE receipt_attempts SET status = 'unknown', usage = NULL WHERE id = ${early.id}`;
+    const old = (await loadAnalyzeInput(ids[0]!))!;
+    const [{ source_id: sourceId }] = await sql<{ source_id: string }[]>`SELECT source_id FROM articles WHERE id = ${ids[0]!}`;
+    await upsertMaterial({
+      sourceId,
+      url: old.url,
+      title: old.title,
+      bodyText: "Short.",
+      language: "en",
+      bodyStatus: "ok",
+      publishedAt: new Date(),
+      via: "fetch",
+    });
+    assert.notEqual((await loadAnalyzeInput(ids[0]!))!.revision, old.revision);
+    const unknownSpend = micro(0.144 + callBound(early.input, early.output, pro) + flashMost);
+    assert.equal(await latestSpentBefore(), unknownSpend);
     assert.equal(provider.hits(), 6, "everything is written; nothing is asked again");
-    const last = readdirSync(folder)
-      .filter((f) => f.startsWith("writing-deepseek-flash-"))
-      .sort()
-      .at(-1)!;
-    const lastFile = JSON.parse(readFileSync(path.join(folder, last), "utf8"));
-    assert.equal(Math.round(lastFile.spentBefore * 1e6), Math.round((0.144 + callBound(boundBytes, UNDERSTAND_MAX_TOKENS, pro) + 3 * flashBound) * 1e6));
+    // A late answer with input but no output is still not a whole usage; one with both settles at it.
+    await sql`UPDATE receipt_attempts SET status = 'received', usage = ${sql.json({ prompt_tokens: 1_000 })} WHERE id = ${early.id}`;
+    assert.equal(await latestSpentBefore(), unknownSpend);
+    await sql`UPDATE receipt_attempts SET usage = ${sql.json({ prompt_tokens: 10_000, completion_tokens: 2_000 })} WHERE id = ${early.id}`;
+    assert.equal(await latestSpentBefore(), micro(0.216 + flashMost));
+    assert.equal(provider.hits(), 6);
 
     const sheet = await node(["scripts/eval-writing.ts", "sheet", "--results", folder]);
     assert.match(sheet.stdout, /3 articles, 0 left out/);
@@ -281,6 +326,70 @@ test("draw takes selected items the content understanding wrote; run calls only 
     const key = JSON.parse(readFileSync(path.join(folder, "sheet-key.json"), "utf8"));
     assert.equal(key.length, 3);
     assert.match(readFileSync(path.join(folder, "summary.md"), "utf8"), /\| deepseek-v4-pro \| 3 \| 3 \| 0 \| 0\.216 \|/);
+  } finally {
+    await provider.close();
+  }
+});
+
+test("a run stopped while its first request is out leaves a readable result, and the next run counts that request from the receipts", async () => {
+  const run = tag();
+  const { analysisInput } = await boundEvaluationFixture({
+    title: `writing-stop-${run} lithium brine permit`,
+    body: `writing-stop-${run} received a water permit for its lithium brine project in Salta. `.repeat(6),
+    source: `Writing stop source ${run}`,
+    tier: "T2",
+    kind: "rss",
+    firstParty: false,
+    publishedAt: new Date().toISOString(),
+  });
+  await sql`INSERT INTO analyses (article_id, input_revision, origin, model, prompt_version, relevance, category, subjects, score, selected,
+      title_zh, summary_zh, reason_zh, output)
+    VALUES (${analysisInput.id}, ${analysisInput.revision}, 'model', 'deepseek-flash', 'v', 'pass', 'production', '{}', 70, true,
+      '线上标题', '线上导读', null, ${sql.json({ writer: "understand" })})`;
+  const folder = path.join(dir, "stopped");
+  const samples = path.join(folder, "samples.json");
+  await node(["scripts/eval-writing.ts", "draw", "--n", "100", "--out", samples]);
+  const sample = JSON.parse(readFileSync(samples, "utf8"));
+  sample.cases = sample.cases.filter((c: { articleId: string }) => c.articleId === analysisInput.id);
+  assert.equal(sample.cases.length, 1);
+  writeFileSync(samples, JSON.stringify(sample));
+  let child: { kill: (signal: NodeJS.Signals) => boolean } | undefined;
+  const provider = await stub(() => {
+    // The process dies with the request out: no answer, no result written for the article.
+    child!.kill("SIGKILL");
+    return DROP_RESPONSE;
+  });
+  const env = { DEEPSEEK_BASE_URL: `${provider.url}/v1`, DEEPSEEK_API_KEY: "test-key" };
+  try {
+    Object.assign(process.env, env);
+    await installUsageFixtureForModel("deepseek-v4-pro");
+    const stopped = node(["scripts/eval-writing.ts", "run", "--model", "deepseek-v4-pro", "--sample", samples, "--yuan-cap", "5"], env);
+    child = stopped.child;
+    await assert.rejects(stopped);
+    assert.equal(provider.hits(), 1);
+    const files = readdirSync(folder).filter((f) => f.startsWith("writing-"));
+    assert.equal(files.length, 1, files.join());
+    const left = JSON.parse(readFileSync(path.join(folder, files[0]!), "utf8"));
+    assert.equal(left.format, "writing-bakeoff-result-v1");
+    assert.deepEqual(left.cases, []);
+    // The next run reads that file and starts from the receipts, where the request counts at its recorded most.
+    const suffix = `:eval-writing-${sample.comparison}:understand`;
+    const [b] = await sql<{ input: number; output: number; status: string }[]>`
+      SELECT (u.quote->'bounds'->>'input_tokens')::int AS input, (u.quote->'bounds'->>'output_tokens')::int AS output, a.status
+      FROM receipt_attempts a JOIN receipts r ON r.id = a.receipt_id JOIN ai.usage_attempts u ON u.attempt_id = a.id
+      WHERE right(r.logical_key, ${suffix.length}) = ${suffix}`;
+    assert.equal(b!.status, "pending");
+    const next = await node(["scripts/eval-writing.ts", "run", "--model", "deepseek-v4-pro", "--sample", samples, "--yuan-cap", "5", "--limit", "1"], env);
+    const latest = readdirSync(folder)
+      .filter((f) => f.startsWith("writing-"))
+      .sort()
+      .at(-1)!;
+    assert.notEqual(latest, files[0], next.stdout);
+    const resumed = JSON.parse(readFileSync(path.join(folder, latest), "utf8"));
+    assert.equal(Math.round(resumed.spentBefore * 1e6), Math.round(callBound(b!.input, b!.output, OFF_PEAK_PRICES["deepseek-v4-pro"]!) * 1e6));
+    // The request still out is not sent again while the gateway holds it; its article is retried once it settles.
+    assert.equal(provider.hits(), 1);
+    assert.match(resumed.cases[0].error, /in flight/);
   } finally {
     await provider.close();
   }

@@ -1,7 +1,7 @@
 // Pure parts of scripts/eval-writing.ts (TASK-0766): the yuan cap, the blind sheet and the objective summary of the
 // 精选 writing comparison. No database, network or clock.
 import { createHash } from "node:crypto";
-import { usageOf, type Usage } from "./eval-model-steps-core.ts";
+import type { Usage } from "./eval-model-steps-core.ts";
 
 /** CNY per million tokens, off-peak (the run refuses peak hours): cache-miss input, cache-hit input, output. */
 export interface Price {
@@ -27,31 +27,61 @@ export function parsePrice(text: string): Price {
 export const usageYuan = (u: Pick<Usage, "tokensIn" | "tokensOut" | "cached">, p: Price) =>
   (Math.max(0, u.tokensIn - u.cached) * p.miss + Math.min(u.cached, u.tokensIn) * p.hit + u.tokensOut * p.out) / 1e6;
 /**
- * The most one request can cost: a token covers at least one byte, so the request's bytes bound its input tokens, all
- * billed as uncached; the output is bounded by the request's max_tokens.
+ * An upper bound of a request's bytes before it is built: each text (system prompt, material and step text of either
+ * layout) as the JSON request body carries it, escapes included, plus room for the body's other fields.
  */
-/** An upper bound of a request's bytes: its texts (system prompt, material and step text of either layout) plus room for the rest. */
-export const requestBytesOf = (texts: readonly string[]) => texts.reduce((n, t) => n + Buffer.byteLength(t), 0) + 16_384;
+export const requestBytesOf = (texts: readonly string[]) => texts.reduce((n, t) => n + Buffer.byteLength(JSON.stringify(t)), 0) + 16_384;
+/**
+ * The most one request can cost: a token covers at least one byte, so the request body's bytes bound its input
+ * tokens, all billed as uncached; the output is bounded by the request's max_tokens.
+ */
 export const callBound = (inputBytes: number, maxTokens: number, p: Price) => (inputBytes * p.miss + maxTokens * p.out) / 1e6;
 
-/** One provider attempt of this comparison, as receipt_attempts records it. */
+/** The bounds the gateway recorded for an attempt when it was sent: the request body's bytes and its max_tokens. */
+export interface AttemptBounds {
+  input_tokens: unknown;
+  output_tokens: unknown;
+}
+/** One provider attempt of this comparison, as receipt_attempts records it, with the bounds recorded at sending. */
 export interface LedgerAttempt {
   model: string | null;
   status: string;
   usage: Record<string, unknown> | null;
+  bounds: AttemptBounds | null;
+}
+const count = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+/**
+ * The billed usage of a finished attempt, or null unless input and output are both non-negative integers and the
+ * cached part (when given) is one no larger than the input: a missing or odd field is not taken as zero.
+ */
+export function settledUsage(a: Pick<LedgerAttempt, "status" | "usage">) {
+  if ((a.status !== "received" && a.status !== "failed") || !a.usage) return null;
+  const details = (a.usage.prompt_tokens_details ?? {}) as Record<string, unknown>;
+  const tokensIn = a.usage.prompt_tokens ?? a.usage.input_tokens,
+    tokensOut = a.usage.completion_tokens ?? a.usage.output_tokens,
+    cached = details.cached_tokens ?? a.usage.prompt_cache_hit_tokens ?? 0;
+  if (!count(tokensIn) || !count(tokensOut) || !count(cached) || cached > tokensIn) return null;
+  return { tokensIn, tokensOut, cached };
 }
 /**
- * What the comparison has spent, from every attempt the receipts hold for it (any process, any earlier run). An
- * attempt still pending, of unknown outcome or without usage counts at `bound` (the most a request of it can cost);
- * an attempt of a model without a price stops the run.
+ * What the comparison has spent, from every attempt the receipts hold for it (any process, any earlier run). A
+ * finished attempt with a whole usage counts at it; any other (pending, unknown, without usage or with part of it)
+ * counts at the most its own request could cost, from the bounds recorded when it was sent, so neither a later
+ * revision of the material nor a restart shrinks it. An attempt without a price or without recorded bounds stops the run.
  */
-export function ledgerYuan(attempts: readonly LedgerAttempt[], priceOf: (model: string | null) => Price | null, bound: (p: Price) => number): number {
+export function ledgerYuan(attempts: readonly LedgerAttempt[], priceOf: (model: string | null) => Price | null): number {
   let total = 0;
   for (const a of attempts) {
     const p = priceOf(a.model);
     if (!p) throw new Error(`没有 ${a.model ?? "未知模型"} 的价格，不能核算这个比较已花的钱`);
-    const settled = (a.status === "received" || a.status === "failed") && a.usage && typeof (a.usage.prompt_tokens ?? a.usage.input_tokens) === "number";
-    total += settled ? usageYuan(usageOf(a.usage, 0, null), p) : bound(p);
+    const usage = settledUsage(a);
+    if (usage) {
+      total += usageYuan(usage, p);
+      continue;
+    }
+    if (!a.bounds || !count(a.bounds.input_tokens) || !count(a.bounds.output_tokens))
+      throw new Error("有一次请求没有发出时记下的上界，不能核算这个比较已花的钱");
+    total += callBound(a.bounds.input_tokens, a.bounds.output_tokens, p);
   }
   return total;
 }

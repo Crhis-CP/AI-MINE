@@ -5,11 +5,12 @@
 //   node scripts/eval-writing.ts run --model <key> --yuan-cap <yuan> [--price miss,hit,out] [--sample f] [--limit n]
 //   node scripts/eval-writing.ts sheet --results <dir> [--seed 20261204]
 // The yuan cap is hard and covers the whole comparison: every request is tagged with the comparison's id, and before
-// each one the spend is read back from the receipts (every model, process and earlier run; an attempt without usage
-// counts at the most a request can cost) and the request goes only if that spend plus its own most still fits. One
+// each one the spend is read back from the receipts (every model, process and earlier run; an attempt without a whole
+// usage counts at the most its request could cost, from the bounds the gateway recorded when sending it) and the
+// request goes only if that spend plus its own most still fits. One
 // process at a time runs a comparison (a database lock); one request at a time; an evaluation never uses a backup model; drawn items carry
 // no image, so one item is one request. Calls are refused in the provider's peak hours, where every price doubles.
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { REPO_ROOT } from "@amp/backend/config";
@@ -59,11 +60,23 @@ const { values } = parseArgs({
   },
 });
 const json = (file: string) => JSON.parse(readFileSync(file, "utf8"));
-/** Never overwrite an earlier sample, result or sheet; the folder is created when missing. */
-function reserve(file: string) {
+/** Refuse to start over an earlier sample, result or sheet; the folder is created when missing. */
+function mustBeNew(file: string) {
   mkdirSync(path.dirname(file), { recursive: true });
-  closeSync(openSync(file, "wx", 0o600));
+  if (existsSync(file)) throw new Error(`${file} 已存在，不覆盖`);
 }
+/** Create a file whole or not at all, never over an existing one (a hard link fails when the name is taken). */
+function create(file: string, text: string) {
+  mustBeNew(file);
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, text, { mode: 0o600 });
+  try {
+    linkSync(tmp, file);
+  } finally {
+    unlinkSync(tmp);
+  }
+}
+/** Replace a file this run created, whole. */
 function save(file: string, value: unknown) {
   writeFileSync(`${file}.tmp`, JSON.stringify(value, null, 2), { mode: 0o600 });
   renameSync(`${file}.tmp`, file);
@@ -83,7 +96,7 @@ async function drawSamples() {
     days = Number(values.days);
   if (!Number.isInteger(n) || n < 1 || n > 100 || !Number.isInteger(days) || days < 1) throw new Error("--n is 1 to 100 and --days a positive integer");
   const out = values.out ?? path.join(DIR, "samples.json");
-  reserve(out);
+  mustBeNew(out);
   // Selected items whose current revision the content understanding wrote; posts keep their own prompts and are left out.
   const rows = await sql<{ id: string; revision: number; language: string | null; title_zh: string; summary_zh: string; reason_zh: string | null }[]>`
     SELECT a.id, a.revision, a.language, x.title_zh, x.summary_zh, x.reason_zh
@@ -115,7 +128,7 @@ async function drawSamples() {
   const drawnAt = new Date().toISOString();
   // The comparison's id tags every request it makes, so its spend can be read back from the receipts.
   const comparison = createHash("sha256").update(`${values.seed}:${drawnAt}:${out}`).digest("hex").slice(0, 16);
-  save(out, { format: "writing-bakeoff-samples-v1", comparison, seed: values.seed, drawnAt, cases });
+  create(out, JSON.stringify({ format: "writing-bakeoff-samples-v1", comparison, seed: values.seed, drawnAt, cases }, null, 2));
   const counts: Record<string, number> = {};
   for (const c of cases) counts[lang(c.language)] = (counts[lang(c.language)] ?? 0) + 1;
   console.log(JSON.stringify({ out, cases: cases.length, ...counts, candidates: rows.length }));
@@ -134,9 +147,13 @@ async function usageSince(receiptIds: number[], mark: number): Promise<Usage> {
     WHERE ra.receipt_id IN ${sql([...new Set(receiptIds)])} AND ra.id > ${mark}`;
   return rows.reduce((total, r) => addUsage(total, usageOf(r.usage, r.latency_ms ?? 0, r.model)), emptyUsage());
 }
-/** Every attempt of every request this comparison tagged (receipts' logical keys end with the attempt tag). */
+/**
+ * Every attempt of every request this comparison tagged (receipts' logical keys end with the attempt tag), with the
+ * bounds the gateway recorded in the same transaction that started it (the request body's bytes and max_tokens).
+ */
 const ledger = (suffix: string) => sql<LedgerAttempt[]>`
-  SELECT a.model, a.status, a.usage FROM receipt_attempts a JOIN receipts r ON r.id = a.receipt_id
+  SELECT a.model, a.status, a.usage, u.quote->'bounds' AS bounds
+  FROM receipt_attempts a JOIN receipts r ON r.id = a.receipt_id LEFT JOIN ai.usage_attempts u ON u.attempt_id = a.id
   WHERE r.purpose = 'understand_article' AND right(r.logical_key, ${suffix.length}) = ${suffix}`;
 /** An upper bound of the request's bytes in either prompt layout: the system prompt, the material and the step text. */
 const requestBytes = (a: AnalyzeInputArticle) => requestBytesOf([SHARED_ANALYSIS_SYSTEM, sharedMaterial(a).text, UNDERSTAND_SYSTEM, understandUser(a)]);
@@ -169,18 +186,10 @@ async function runModel() {
         .filter((f) => f.model === model)
         .flatMap((f) => f.cases.filter((c) => writtenCopy(c.copy)).map((c) => `${c.articleId}@${c.revision}`)),
     );
-    // An attempt without usage counts at the most any drawn item's request could cost.
-    let largest = 0;
-    for (const c of sample.cases) {
-      const input = await loadAnalyzeInput(c.articleId);
-      if (input) largest = Math.max(largest, requestBytes(input));
-    }
-    const worst = (p: Price) => callBound(largest, UNDERSTAND_MAX_TOKENS, p);
-    const spent = async () => ledgerYuan(await ledger(suffix), priceOf, worst);
+    const spent = async () => ledgerYuan(await ledger(suffix), priceOf);
     const controls = await runtimeControlSnapshot("news", ["processing"]);
     if (controls.paused) throw new Error("处理已暂停，评测没有开始");
     const out = path.join(dir, `writing-${model.replace(/[^\w.-]+/g, "_")}-${Date.now()}.json`);
-    reserve(out);
     const file: WritingResultFile = {
       format: "writing-bakeoff-result-v1",
       model,
@@ -193,6 +202,8 @@ async function runModel() {
       finishedAt: null,
       cases: [],
     };
+    // Whole from the start: a run stopped before its first article leaves a result file the next run can read.
+    create(out, JSON.stringify(file, null, 2));
     const stop = (reason: string) => (file.stopReason ??= reason);
     const errors = new Set<string>();
     // An article this model already wrote in an earlier run of the folder is not asked again.
@@ -275,10 +286,10 @@ function sheet() {
   const files = resultFiles(dir);
   const { markdown, key, missing } = writingSheet(files, values.seed!);
   const outputs = ["sheet.md", "sheet-key.json", "summary.md"].map((f) => path.join(dir, f));
-  for (const f of outputs) reserve(f);
-  writeFileSync(outputs[0]!, markdown);
-  save(outputs[1]!, key);
-  writeFileSync(outputs[2]!, renderWritingSummary(writingSummary(files)));
+  for (const f of outputs) mustBeNew(f);
+  create(outputs[0]!, markdown);
+  create(outputs[1]!, JSON.stringify(key, null, 2));
+  create(outputs[2]!, renderWritingSummary(writingSummary(files)));
   console.log(
     `sheet: ${outputs[0]} (${key.length} articles, ${missing} left out because a model did not write them); key: ${outputs[1]}; numbers: ${outputs[2]}`,
   );
