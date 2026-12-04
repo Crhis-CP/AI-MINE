@@ -48,3 +48,28 @@ test("invalid and non-HTTP URLs cannot acquire a tweet identity", () => {
     assert.equal(identityKeyForUrl(url), null, url);
   }
 });
+
+test("a source can keep parameters that look like tracking but tell its articles apart (identityQueryParams)", async () => {
+  const { unsupportedConfig } = await import("../packages/backend/src/sources/config-keys.ts");
+  const a = "https://gov.example/detail.jsp?source=101&utm_medium=x",
+    b = "https://gov.example/detail.jsp?source=102";
+  // Default unchanged: existing identities (and so existing articles) stay as they are.
+  assert.equal(normalizeUrl(a), normalizeUrl(b));
+  assert.equal(normalizeUrl(a), "https://gov.example/detail.jsp");
+  assert.notEqual(identityKeyForUrl(a, { keepParams: ["source"] }), identityKeyForUrl(b, { keepParams: ["source"] }));
+  assert.equal(identityKeyForUrl(a, { keepParams: ["SOURCE"] }), "url:https://gov.example/detail.jsp?source=101", "other tracking still goes");
+  assert.deepEqual(unsupportedConfig("rss", { identityQueryParams: ["source", "from"] }), []);
+  for (const bad of [[], "source", ["bad param"], Array(21).fill("p")])
+    assert.ok(unsupportedConfig("web_list", { identityQueryParams: bad }).includes("identityQueryParams"), JSON.stringify(bad));
+});
+
+test("identityQueryParams also applies when the adapter already keyed the item by its address with the fragment", async () => {
+  const { identityWithParams } = await import("../packages/backend/src/sources/collect.ts");
+  const source = { config: { identityQueryParams: ["source"], preserveUrlFragment: true } } as never;
+  const item = (url: string, identityKey?: string) => ({ url, title: "t", identityKey }) as never as Parameters<typeof identityWithParams>[0];
+  const keyOf = (url: string) => identityWithParams(item(url, identityKeyForUrl(url, { keepFragment: true }) ?? undefined), source).identityKey;
+  assert.equal(keyOf("https://gov.example/detail?source=101#body"), "url:https://gov.example/detail?source=101#body");
+  assert.notEqual(keyOf("https://gov.example/detail?source=101#body"), keyOf("https://gov.example/detail?source=102#body"));
+  // An identity of the item's own (not taken from its address) is kept.
+  assert.equal(identityWithParams(item("https://gov.example/detail?source=101", "record:7"), source).identityKey, "record:7");
+});

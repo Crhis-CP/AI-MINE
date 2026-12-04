@@ -37,6 +37,7 @@ import { fetchJsonList, fetchJsonListConditional } from "./json-list.ts";
 import { FetchError, type Candidate, type ListingValidator, type SourceRow } from "./types.ts";
 import { toDateCandidate, previewSourceDate, placeholderClock, midnightClock, dateOnlyObservation } from "./date-extraction.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
+import { identityKeyForUrl } from "../lib/url.ts";
 import { beijingDate } from "@amp/contracts/time";
 
 import { collectPolicyDirectory, DirectoryRoundFailed } from "../acquisition/directory-runtime.ts";
@@ -93,6 +94,22 @@ export function readListingDays<C extends Candidate>(candidates: C[], source: Pi
     const observation = c.sourceDateObservation && midnightClock(time) ? dateOnlyObservation(c.sourceDateObservation, time!.local_date!) : null;
     return observation ? { ...c, sourceDateObservation: observation, publishedAt: sourcePublishedAt(previewSourceDate(observation), offset) } : c;
   });
+}
+
+/**
+ * A source whose articles differ only by a parameter that looks like tracking (?source=, ?from=) names it in
+ * `identityQueryParams`; its candidates then carry an identity that keeps it, so they are not stored as one article.
+ * Without the setting nothing changes: existing identities, and so existing articles, stay as they are.
+ */
+export function identityWithParams(c: Candidate, source: Pick<SourceRow, "config">): Candidate {
+  const keep = source.config.identityQueryParams;
+  if (!Array.isArray(keep) || !keep.length) return c;
+  const keepFragment = source.config.preserveUrlFragment === true;
+  // An identity the adapter took from the address (RSS with preserveUrlFragment) is rebuilt with the parameters kept;
+  // one of its own (a post or record ID) stays.
+  if (c.identityKey && c.identityKey !== identityKeyForUrl(c.url, { keepFragment })) return c;
+  const identityKey = identityKeyForUrl(c.url, { keepParams: keep.map(String), keepFragment });
+  return identityKey ? { ...c, identityKey } : c;
 }
 
 function rewriteUrl(c: Candidate, source: SourceRow): Candidate {
@@ -261,6 +278,7 @@ async function collectSource(sourceId: string, opts: { force?: boolean; lane?: C
       candidates = candidates
         .filter((c) => allowed(c.url, source))
         .map((c) => rewriteUrl(c, source))
+        .map((c) => identityWithParams(c, source))
         .filter((c) => !noiseFiltered(c, source));
       if (source.config.sortByPublishedAt) candidates.sort((a, b) => (b.publishedAt?.getTime() ?? 0) - (a.publishedAt?.getTime() ?? 0));
 
