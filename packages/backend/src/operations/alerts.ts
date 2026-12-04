@@ -1,4 +1,4 @@
-import { accountOutOfMoney } from "../providers/provider-errors.ts";
+import { ACCOUNT_OUT_SQL, accountOutOfMoney } from "../providers/provider-errors.ts";
 import { BALANCE_FLOOR_YUAN, BALANCE_WARN_DAYS, lowBalances } from "../providers/account-balance.ts";
 // The worker schedules the reading through this module: the backend package takes no new exports.
 export { readAccountBalances } from "../providers/account-balance.ts";
@@ -619,6 +619,7 @@ async function providerFindings(observeCheck?: (key: string) => void, now = Date
            (count(a.id) FILTER (WHERE a.started_at > now() - interval '1 hour'))::int AS hour, count(a.id)::int AS day
     FROM budgets b
     JOIN receipt_attempts a ON coalesce(a.quota_service,a.service) = b.service AND a.origin = 'live' AND a.started_at > now() - interval '1 day'
+      AND (a.status <> 'failed' OR coalesce(a.error, '') !~* ${ACCOUNT_OUT_SQL})
     WHERE b.per_minute > 0 AND b.per_hour > 0 AND b.per_day > 0
     GROUP BY 1, 2, 3
     HAVING count(a.id) FILTER (WHERE a.started_at > now() - interval '1 hour') >= b.per_hour * 0.8 OR count(a.id) >= b.per_day * 0.8`;

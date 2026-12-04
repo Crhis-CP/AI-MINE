@@ -312,6 +312,11 @@ test("a temporary HTTP failure uses the evaluated alternate while unknown bills 
       "account refusal is not an unknown network outcome to retry automatically",
     );
   }
+  // After a refusal for want of money the service waits five minutes after its last send before the next probe, and
+  // no answer from this primary reopens it here (TASK-0780); let each wait pass, for every connection counted under it.
+  const probeWaitPasses = () => sql`UPDATE receipt_attempts SET started_at=started_at-interval '6 minutes'
+    WHERE coalesce(quota_service,service) IN (SELECT coalesce(quota_service,service) FROM receipt_attempts WHERE service=${f.primary.key})`;
+  await probeWaitPasses();
   mode = "backup-unknown";
   before = events.length;
   await assert.rejects(f.call("unknown"), ReceiptUnknownError);
@@ -319,7 +324,9 @@ test("a temporary HTTP failure uses the evaluated alternate while unknown bills 
   assert.deepEqual(events.slice(before), ["primary", "backup"]);
   mode = "backup-connect";
   before = events.length;
+  await probeWaitPasses();
   await assert.rejects(f.call("bounded"));
+  await probeWaitPasses();
   await assert.rejects(f.call("bounded"), ProviderRejectedError);
   assert.deepEqual(
     events.slice(before),

@@ -1,35 +1,35 @@
-# AIHOT 固定版本审视与复用地图
+# 原工程固定版本审视与复用地图
 
-> **v2.0 说明（合并时加注，B 原文其余未改）**：本评估已由 `04-architecture/04-aihot-adoption.md` 与 `appendix/B-aihot-file-inventory.md` 取代，仅作证据与对照保留；其遗漏项见 `04-aihot-adoption.md` 1.4、1.5 节。
+> **v2.0 说明（合并时加注，B 原文其余未改）**：本评估已由 `04-architecture/04-baseline-adoption.md` 与 `appendix/B-baseline-file-inventory.md` 取代，仅作证据与对照保留；其遗漏项见 `04-baseline-adoption.md` 1.4、1.5 节。
 
 
-本次结论：AIHOT 是值得采用的源码起点。它已实现前端、API、后台任务三个进程分离、统一公开读取层、付费回执、公开内容撤回传播，以及比较完整的资讯页面。新 AI矿策应直接保留这些可复用实现和产品交互，同时重新定义矿业领域模型、政策解读、人工审核、成本策略和模块契约。不能把“换行业配置”当作新产品建设完成，也不能把 README 的规模、成本、性能描述当作已验证承诺。
+本次结论：原工程是值得采用的源码起点。它已实现前端、API、后台任务三个进程分离、统一公开读取层、付费回执、公开内容撤回传播，以及比较完整的资讯页面。新 AI矿策应直接保留这些可复用实现和产品交互，同时重新定义矿业领域模型、政策解读、人工审核、成本策略和模块契约。不能把“换行业配置”当作新产品建设完成，也不能把 README 的规模、成本、性能描述当作已验证承诺。
 
 ## 1. 基线与本轮证据边界
 
 | 项目 | 核验结果 |
 |---|---|
-| 上游 | [KKKKhazix/AIHOT](https://github.com/KKKKhazix/AIHOT) |
+| 上游 | 原工程 |
 | 固定 commit | `885b736dc0fd3ef3d4c9c70af2bc3a981a99ff38` |
-| 本地源码 | `research/aihot/source/`，只读研究材料，不是新项目目录 |
-| 归档 | `research/aihot/AIHOT-885b736dc0fd3ef3d4c9c70af2bc3a981a99ff38.tar.gz` |
+| 本地源码 | 原工程归档目录（2026-12-04 删除），只读研究材料，不是新项目目录 |
+| 归档 | 原工程归档（未入库） |
 | 归档 SHA-256 | `c6872965ae55d8f540c5443ff3cba3e5dc88e1d5182a5f14560ec15314c73057` |
 | 下载 | 2026-09-29；8,614,515 bytes；502 个文件 |
-| 清单 | [逐文件 SHA-256 清单](../../research/aihot/aihot-source-manifest.json) |
+| 清单 | 逐文件 SHA-256 清单 |
 | 行为 | 下载固定 commit 归档；未建立 Git 仓库；未执行上游脚本、安装依赖、构建、启动服务或运行测试 |
 | 检查深度 | 全文件清单/目录、依赖、迁移/测试清单扫描；关键前后端、任务、抓取、模型、回执、聚簇、发布、认证路径静态细读；不是每个函数的完整安全证明 |
 
-路径证据均相对于 `research/aihot/source/`。文件名、代码行为和行数只适用于这个固定 commit；后续开发不得无记录地改读上游 `main`。
+路径证据均相对于原工程归档目录（2026-12-04 删除）。文件名、代码行为和行数只适用于这个固定 commit；后续开发不得无记录地改读上游 `main`。
 
 ## 2. 许可与可复制范围
 
-源码 LICENSE（B 包原件，未随包；归档内有同名文件，见 `research/aihot/README.md`）为 MIT；保留版权与许可文本。另有 NOTICE（B 包原件，未随包；同在归档内）：AIHOT 名称和 Logo 不在 MIT 授权范围；新项目用 AI矿策自己的品牌。Noto 字体、模型提供商与榜单来源标识各有独立条款，按原资产目录保留声明；不需要的 AI 品牌图片不导入新项目。MIT 源码授权不等于新闻、原文全文或第三方标识授权。
+源码 LICENSE（B 包原件，未随包；归档内有同名文件，见原工程归档目录（2026-12-04 删除））为 MIT；保留版权与许可文本。另有 NOTICE（B 包原件，未随包；同在归档内）：原工程名称和 Logo 不在 MIT 授权范围；新项目用 AI矿策自己的品牌。Noto 字体、模型提供商与榜单来源标识各有独立条款，按原资产目录保留声明；不需要的 AI 品牌图片不导入新项目。MIT 源码授权不等于新闻、原文全文或第三方标识授权。
 
-交接包中的完整快照用于定位复用来源；真正开发仓库只纳入已选择文件及必要许可。导入时建立 `third-party/aihot/NOTICE` 与逐文件来源/改动清单，不依赖页脚文案替代许可文本。没有必要延续 AIHOT 的所有 AI 行业功能。
+交接包中的完整快照用于定位复用来源；真正开发仓库只纳入已选择文件及必要许可。导入时建立 `third-party/base/NOTICE` 与逐文件来源/改动清单，不依赖页脚文案替代许可文本。没有必要延续原工程的所有 AI 行业功能。
 
 ## 3. 源码证明了什么
 
-- `apps/web/app/lib/api.server.ts:1` 明确通过 HTTP 读取 API；静态扫描 Web 的 `.ts/.tsx` 未见 `@aihot/backend` 导入。React Router 的 SSR 已与数据写入分离，可作为真正前后端分离的起点。
+- `apps/web/app/lib/api.server.ts:1` 明确通过 HTTP 读取 API；静态扫描 Web 的 `.ts/.tsx` 未见 `@base/backend` 导入。React Router 的 SSR 已与数据写入分离，可作为真正前后端分离的起点。
 - `apps/api/src/app.ts` 为 Fastify；`apps/api/src/routes/` 区分 site、v1、admin、ingest、media、feeds、MCP 等入口。
 - `apps/worker/src/main.ts` 注册内容、信源、事件、通知和发布任务；`apps/worker/src/schedules.ts` 集中管理定时任务、漏跑策略、停用任务反注册。
 - `packages/backend/src/publication/` 提供各公开出口共用的数据投影与可见性规则，存在撤回、全文许可变化、事件合并重定向、快照与增量账本实现。
@@ -100,7 +100,7 @@
 ## 6. 不能无审查继承的耦合和规模假设
 
 1. **统一backend包的开放内脏**：`packages/backend/package.json` 暴露 `./*`；约70个后端TS文件导入DB标识。前后端进程分离已实现，但领域所有权没有被包导出/数据库角色强制约束。新API不得直接SQL；跨域只走公开port或投影。
-2. **行业常量进入契约**：`packages/contracts/package.json` 依赖 `@aihot/industry`。新协议中用稳定ID/schema表达，展示名从配置或taxonomy接口读取；改文案不能改变API含义。
+2. **行业常量进入契约**：`packages/contracts/package.json` 依赖 `@base/industry`。新协议中用稳定ID/schema表达，展示名从配置或taxonomy接口读取；改文案不能改变API含义。
 3. **聚簇的全窗口内存和局部串行**：`packages/backend/src/events/group.ts` 保存14天候选与vector cache；`packages/backend/src/jobs/events.ts` 使用 `localConcurrency: 1`，其约束不能直接视为多worker全局串行保证。新设计以DB约束、聚簇提交锁/CAS、幂等账本保 correctness，再做并行。
 4. **法规版本不能沿用新闻去抖假设**：`packages/backend/src/content/materials.ts` 对曾出现过的content hash直接视为无变化，并把字符丢失差异当相同。新闻降噪可用，法规恢复旧版本、否定词/数字丢失必须保留修订与待核对状态。
 5. **上游精选是文章打分机制**：`packages/backend/src/editorial/analyze.ts` 对每条资料预筛后做两次评分，再写作、结构化；迁移到事件级矿业决策价值时，要避免多篇同事件重复付费。双调用是否提高效果必须实测。
@@ -133,7 +133,7 @@ Postgres + pg-boss能覆盖初期有界任务。网络抓取、HTML/PDF/OCR解�
 | Web `apps/web/tests/cache.test.ts`、`apps/web/tests/request-cancellation.test.ts`、`apps/web/tests/local-state.test.ts` | 页面缓存截止、过期请求取消、匿名偏好状态 |
 | `scripts/smoke.ts` | 构建后HTTP与公开页面冒烟的骨架 |
 
-快照没有提供可接受为本项目证据的矿业真实gold、法律条款抽取评测、政策有效期/影响评估正确率、长期抓取产出、百万级查询压测、灾难恢复演练、浏览器端完整关键流程及可访问性验收。本轮未执行上游CI，也未检查其外部线上监控。开发不能写“继承AIHOT成熟性，因此已通过”。
+快照没有提供可接受为本项目证据的矿业真实gold、法律条款抽取评测、政策有效期/影响评估正确率、长期抓取产出、百万级查询压测、灾难恢复演练、浏览器端完整关键流程及可访问性验收。本轮未执行上游CI，也未检查其外部线上监控。开发不能写“继承原工程成熟性，因此已通过”。
 
 ## 9. 后续源码导入步骤
 

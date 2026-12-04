@@ -9,10 +9,10 @@
 | # | 变化 | 依据 |
 |---|---|---|
 | 1 | **用量与熔断事件取代预算事件**：`budget.threshold_reached` 【已废弃】（月度提醒线、额度耗尽、总额触顶均不存在）；新增 `usage.notice_raised`（月内累计每跨过 100 元，只提示、不暂停）、`usage.report_issued`（每月 1 日用量报告）、`breaker.warning_raised`（指标达到熔断阈值的 70%，只提醒、不暂停）、`breaker.tripped` / `breaker.recovered`（异常熔断开启与负责人恢复）；熔断状态是 ENT-82，**不写入 LaneControl**，不产生 `holder=budget` 的暂停 | DEC-08、DEC-09；BR-COST-18～20 |
-| 2 | **精选与热点随全面切换上线**：`enrichment.score` 与 `enrichment.evaluate-selection` 由“默认关闭”改为启用（沿用 AIHOT：两次独立评分、分级门槛、等归组再露出；对外服务的正式站只加载经 Owner 审阅确认的矿业版评分标准，BR-SEL-09）；热点榜归 events，新增事件 `hot.ranking_computed`；`selection.changed` 只管精选入选或取消 | DEC-10、DEC-64；BR-SEL-02～09、BR-EVT-11 |
+| 2 | **精选与热点随全面切换上线**：`enrichment.score` 与 `enrichment.evaluate-selection` 由“默认关闭”改为启用（沿用原工程：两次独立评分、分级门槛、等归组再露出；对外服务的正式站只加载经 Owner 审阅确认的矿业版评分标准，BR-SEL-09）；热点榜归 events，新增事件 `hot.ranking_computed`；`selection.changed` 只管精选入选或取消 | DEC-10、DEC-64；BR-SEL-02～09、BR-EVT-11 |
 | 3 | **旧数据一概不导入**：`import.batch_finished` 事件与 `import.run-batch` 任务【已废弃】；Owner 原始信源表（321 条记录 / 320 个目标）改由 `sources.import-targets` 一次性导入（它是需求输入，不是旧数据，T-147） | DEC-20、DEC-42 |
 | 4 | **许可**：处理许可 `expires_at` 对 `owner_declared` 为空（不设自动到期）；`policy.check-expiry` 只预警质量资格与带期限的补充证据 | DEC-33 |
-| 5 | **报告**：`reports.compile` 的资讯线选材取自精选候选（同一事实去重、版面容量限制，BR-RPT-02），出刊时间与时间窗沿用 AIHOT（日报 08:00、周报周一 10:00、月报 1 日 10:30，每小时补出缺的刊期，BR-TIME-09）；`reports.synthesize` 覆盖日报导语（沿用 AIHOT）；日报、周报、月报切换当天必须有 | DEC-64、DEC-65、DEC-19 |
+| 5 | **报告**：`reports.compile` 的资讯线选材取自精选候选（同一事实去重、版面容量限制，BR-RPT-02），出刊时间与时间窗沿用原工程（日报 08:00、周报周一 10:00、月报 1 日 10:30，每小时补出缺的刊期，BR-TIME-09）；`reports.synthesize` 覆盖日报导语（沿用原工程）；日报、周报、月报切换当天必须有 | DEC-64、DEC-65、DEC-19 |
 
 **v2.0 相对 v1.0 的主要变化**
 
@@ -109,7 +109,7 @@
 | `event.changed` | events | N | 事件成员、关系、代表材料、热度、合并/拆分变化 | event | `change`、`version` | enrichment：`enrichment.evaluate-selection`（放行已入选资料：归组完成或满 3 分钟）；publication；reports |
 | `policy.changed` | policy | P | 文书版本、完整中文、解读、影响、资格或撤回变化 | policy_version | `policy_version_id`、`language?`、`change`（`instrument_identified`/`version_acquired`/`basic_facts_ready`/`zh_complete`/`interpretation_verified`/`qualified`/`qualification_expired`/`withdrawn`）、`form`（`basic_facts`/`complete_interpretation`） | events：更新新闻事件与政策进展线的关联；publication：按版本逐条投影；reports |
 | `selection.changed` | enrichment | N | 精选入选或取消（含人工精选；随精选上线，v2.1 起不再含热点榜） | event | `featured`、`rule_version`、`visible_after?` | publication |
-| `hot.ranking_computed` 【v2.1 新增】 | events | N | 热点榜重算完成（每小时或相关 `event.changed` 触发；沿用 AIHOT：48 小时、半衰期 24 小时、前 10） | hot_ranking | `ranking_id`、`rule_version`、`computed_at`、`entry_count`（不含热度值） | publication：投影热点榜（网页形态含热度值，机器出口只给名次，BR-SEL-05） |
+| `hot.ranking_computed` 【v2.1 新增】 | events | N | 热点榜重算完成（每小时或相关 `event.changed` 触发；沿用原工程：48 小时、半衰期 24 小时、前 10） | hot_ranking | `ranking_id`、`rule_version`、`computed_at`、`entry_count`（不含热度值） | publication：投影热点榜（网页形态含热度值，机器出口只给名次，BR-SEL-05） |
 | `editorial.revised` | editorial | N/P | 人工修订保存或状态变化 | target | `target_kind`、`target_id`、`revision_no`、`state`（`effective`/`needs_review`/`conflict`/`superseded`/`withdrawn`） | publication：叠加并重建受影响投影；enrichment；ops：`needs_review`/`conflict` 触发异常告警 |
 | `editorial.withdrawn` | editorial | N/P | 下架生效 | target | `target_kind`（条目/事件/发展线/报告/文书版本/语言表达/解读）、`target_id`、`suppression_id`、`suppression_epoch` | publication：**立即过滤** + 重建投影；events：成员与代表稿重算；enrichment；reports：下架传播；policy：重算公开头 |
 | `editorial.restored` | editorial | N/P | 下架被显式恢复（法规线公开版本的撤回不可恢复） | target | 同上 | 同 `editorial.withdrawn` |
@@ -176,12 +176,12 @@ B 的文件只有 5 类事件且无目录语义（`$id` 为 `schemas.example.inv
 | `sources.discover` | sources | —（离线） | `offline.research` | 负责人发起“AI 检索新信源” | 法域 + 请求 | 1 | 是 | 产出候选信源，不自动加入 |
 | `enrichment.prefilter` | enrichment | N | `news.screen` | `material.body_ready` | 修订 + 提示词版本 | 可配 | 是（Tier 1；Tier 0 规则先行） | 资讯预筛与矿业关联；**法规线材料不经此任务** |
 | `enrichment.structure` | enrichment | N | `news.enrich` | 预筛收录 | 同上 | 可配 | 是 | 分类、法域、矿种、实体提及、政策用词、日期、主张 |
-| `enrichment.score` | enrichment | N | `news.enrich` | 预筛收录或材料不足，且所属信源分级有门槛（AI-03；**沿用 AIHOT，M2 起**，与结构化并行，DEC-10） | 修订 + 评分提示词版本 + 尝试序号（1、2） | 可配 | 是 | **同一份评分标准独立两次评分**（各得一个 0–100 整数，两次各有各的回执）；程序合成平均分（向下取整）与是否入选（两次之和 ≥ 2 × 信源分级门槛）；无门槛的分级不评分；评分失败或被模型拒答 = 无分数、不入选、不显示 0；旧 55/75 公式作废；**对外服务的正式站只加载经 Owner 审阅确认的评分标准版本**（BR-SEL-09），没有已确认版本时不评分、不入选，影子运行与评测环境可加载草案 |
+| `enrichment.score` | enrichment | N | `news.enrich` | 预筛收录或材料不足，且所属信源分级有门槛（AI-03；**沿用原工程，M2 起**，与结构化并行，DEC-10） | 修订 + 评分提示词版本 + 尝试序号（1、2） | 可配 | 是 | **同一份评分标准独立两次评分**（各得一个 0–100 整数，两次各有各的回执）；程序合成平均分（向下取整）与是否入选（两次之和 ≥ 2 × 信源分级门槛）；无门槛的分级不评分；评分失败或被模型拒答 = 无分数、不入选、不显示 0；旧 55/75 公式作废；**对外服务的正式站只加载经 Owner 审阅确认的评分标准版本**（BR-SEL-09），没有已确认版本时不评分、不入选，影子运行与评测环境可加载草案 |
 | `enrichment.write-zh` | enrichment | N | `news.enrich` | 结构化完成 | 同上 | 可配 | 是 | 中文标题、导读、推荐理由、公司说明（只用已核实词表） |
 | `content.translate-segment` | content | N/P | `news.translate`（法规线由 `policy.process-fulltext` 调用同一分段存储） | 需要全文翻译 | 修订 + 段号 + 提示词版本 | 可配；新稿优先，存量与回填非高峰 | 是 | 分段翻译，逐段保存（ENT-62），长任务租约 + 检查点；完成后发 `translation.completed` |
 | `entities.resolve` | entities | N | `news.link` | `material.enriched` | 修订 | 可配 | 可能 | 别名匹配优先，模型只处理歧义；零提及也发 `entity.resolved` |
 | `events.recall-and-relate` | events | N | `news.link` | **`entity.resolved`** | 修订 + 规则版本 | 可配 | 是（歧义对） | 确定性召回（链接/文号/实体/时间窗）→ 成对关系判断（三值 + 原因）→ 程序硬校验；强身份只有三种（ENT-16） |
-| `events.compute-heat` | events | N | `news.link` | 每小时 / `event.changed` | 事件 + 时间片 | 1 | 否 | 沿用 AIHOT：过去 48 小时、半衰期 24 小时、独立参与者按发布方与来源族去重；写热点榜（前 10，带规则版本，ENT-27）与每小时事件热度快照，发 `hot.ranking_computed`；法规文书不进榜（DEC-10、DEC-62；BR-EVT-11） |
+| `events.compute-heat` | events | N | `news.link` | 每小时 / `event.changed` | 事件 + 时间片 | 1 | 否 | 沿用原工程：过去 48 小时、半衰期 24 小时、独立参与者按发布方与来源族去重；写热点榜（前 10，带规则版本，ENT-27）与每小时事件热度快照，发 `hot.ranking_computed`；法规文书不进榜（DEC-10、DEC-62；BR-EVT-11） |
 | `enrichment.evaluate-selection` | enrichment | N | `news.enrich` | `event.changed`（归组完成）/ 满 3 分钟 / 规则版本变更 | 事件 + 版本 + 规则版本 | 可配 | 否 | 放行已入选资料：事件归组完成（最多 3 分钟）才露出（写 `visible_after`，发 `selection.changed`）；规则版本变更后对近期窗口（默认 7 天）用已存分值复核（BR-SEL-03）；复用已存分析，不调模型；评分标准版本未经 Owner 确认（无 `approved` 记录，ENT-84）的决定不露出（BR-SEL-09）；**已启用**（原 A 的 `selection.evaluate`；v2.0 的“暂未启用”作废） |
 | `policy.identify` | policy | P | `policy.identify` | `material.body_ready`（法规线材料；及任意 lane 的官方来源材料） | 修订 + 规则版本 | 可配 | 规则优先，模型只产候选 | 文书身份（法域 + 机关 + 类型 + 文号）、法律性质、立法阶段与各类日期分维记录（原 A 的 `policy.track-instrument`，触发改为 `material.body_ready`） |
 | `policy.process-fulltext` | policy | P | `policy.fulltext` | 文书识别完成且原件结构完整（必要附件齐全） | 文书版本 + 语言 + recipe | 1–2 | 是 | 分组核对、全文事实与完整中文；**长任务租约**（ENT-74）+ 检查点；与 `policy.interpret` 在 lane 内轮转领取，任一积压不得让另一阶段零执行 |
@@ -189,8 +189,8 @@ B 的文件只有 5 类事件且无目录语义（`$id` 为 `schemas.example.inv
 | `policy.check-expiry` | policy | P | `policy.project` | 每日 | 日期 | 1 | 否 | 质量资格与带期限的补充证据到期预警（默认到期前 7 天经告警渠道推送清单；`owner_declared` 许可不设自动到期，DEC-33）；读取层本身已对到期失配失败关闭（F-POL-11） |
 | `publication.project` | publication | N/P | `<lane>.project` | 各类 `*.changed` / `material.*` | 对象 + 版本 | 可配 | 否 | 增量投影（单条一个事务），推进水位 `content_version`；法规线逐文书版本投影；某条失败保留该条旧的合法投影 |
 | `publication.rebuild` | publication | N/P | `<lane>.project` | 手动 / 每日对账 | 日期 + 范围 | 1 | 否 | 全量重建与对账（投影 vs 事实、抑制集合 vs 投影）；构建失败保留上次可确认版本 |
-| `reports.compile` | reports | N/P | `<lane>.report` | 资讯线（沿用 AIHOT，北京时间）：每天 08:00 日报、每周一 10:00 周报、每月 1 日 10:30 月报，另每小时检查并补出缺的刊期（最近 7 天的日报、上一个完整周与完整月）；法规线：自然周/月结束后默认 08:00 生成、每小时复核 | 类型 + 周期键（+ edition） | 1 | 否 | 确定性编制，成员资格见 ENT-38、BR-TIME-09；**资讯线从精选候选取材**（同一事实去重、版面容量限制，BR-RPT-02，DEC-65；窗口为日报 [前一日 08:00, 当日 08:00)、上一个 ISO 周、上一个自然月；取稿时等待在途发布事务；跨过刊期边界的归入下一期候选池，不设补录），法规线为确定性快照（BR-POL-14）；同周期同 edition 幂等 |
-| `reports.synthesize` | reports | N | `news.report` | 编制完成（日报、周报、月报） | 报告修订 + 提示词版本 | 1 | 是（Tier 3） | 日报导语与今日看点、周报与月报的总述与分节综合（沿用 AIHOT 的两份报告提示词并矿业化，AI-13）；失败或异常熔断暂停期间回退到确定性版本；**法规周月汇总不调用模型**（F-051） |
+| `reports.compile` | reports | N/P | `<lane>.report` | 资讯线（沿用原工程，北京时间）：每天 08:00 日报、每周一 10:00 周报、每月 1 日 10:30 月报，另每小时检查并补出缺的刊期（最近 7 天的日报、上一个完整周与完整月）；法规线：自然周/月结束后默认 08:00 生成、每小时复核 | 类型 + 周期键（+ edition） | 1 | 否 | 确定性编制，成员资格见 ENT-38、BR-TIME-09；**资讯线从精选候选取材**（同一事实去重、版面容量限制，BR-RPT-02，DEC-65；窗口为日报 [前一日 08:00, 当日 08:00)、上一个 ISO 周、上一个自然月；取稿时等待在途发布事务；跨过刊期边界的归入下一期候选池，不设补录），法规线为确定性快照（BR-POL-14）；同周期同 edition 幂等 |
+| `reports.synthesize` | reports | N | `news.report` | 编制完成（日报、周报、月报） | 报告修订 + 提示词版本 | 1 | 是（Tier 3） | 日报导语与今日看点、周报与月报的总述与分节综合（沿用原工程的两份报告提示词并矿业化，AI-13）；失败或异常熔断暂停期间回退到确定性版本；**法规周月汇总不调用模型**（F-051） |
 | `editorial.reassess-revisions` | editorial | N/P | `<lane>.project` | `material.revised` | 材料修订 | 可配 | 否 | 把基于旧修订的人工稿转 `needs_review`，引文核验不过转 `conflict`，生成异常记录 |
 | `ai.reconcile-unknown` | ai-gateway | N/P | `platform.ai` | 每小时 | 回执 | 1 | 否 | 按供应商请求编号自动对账结果未知的回执；**永不重发**；无法自动的进入人工逐笔核对（DEC-55） |
 | `ai.expire-reservations` | ai-gateway | N/P | `platform.ai` | 每 5 分钟 | 时间片 | 1 | 否 | 预留超过 10 分钟仍未出结果的转 `unknown`（预留不释放） |

@@ -1,14 +1,14 @@
-# AIHOT 底层架构、Git 整合流程与后台整体对齐
+# 原工程底层架构、Git 整合流程与后台整体对齐
 
-日期：2026-10-15。上游固定为 `540c47788eb6475c7ad8819d36733eda81dca20d`，本地只读来源 `.cache/aihot-540c477`。本次读取主工作区已推进至 `a21a4c94572df9aa15d5cfecbeaa1e5da4a42675`，分支 `codex/aihot-selected-translation`；报告描述该阶段读取到的实现，后续合并须核对最终提交。本文只新增研究资料，没有修改产品代码、切换分支、提交、访问生产或执行真实模型。
+日期：2026-10-15。上游固定为 `540c47788eb6475c7ad8819d36733eda81dca20d`，本地只读来源 `.cache/base-540c477`。本次读取主工作区已推进至 `a21a4c94572df9aa15d5cfecbeaa1e5da4a42675`，分支 `codex/base-selected-translation`；报告描述该阶段读取到的实现，后续合并须核对最终提交。本文只新增研究资料，没有修改产品代码、切换分支、提交、访问生产或执行真实模型。
 
-依据：用户追加的“底层架构、分支与整合流程、整个后台 UI 和交互也以 AIHOT 为基准”。这里的“分支”首先按 **Git 分支治理**理解；`news/policy` 是须保留的业务能力与任务维度，不意味着必须保留现有额外框架层或18个数据库模块名。
+依据：用户追加的“底层架构、分支与整合流程、整个后台 UI 和交互也以原工程为基准”。这里的“分支”首先按 **Git 分支治理**理解；`news/policy` 是须保留的业务能力与任务维度，不意味着必须保留现有额外框架层或18个数据库模块名。
 
 ## 1. 实际架构及确定的目标
 
 **当前不是纸面上的12领域包架构。** 实际 `packages/domains/` 不存在，全部业务位于 `packages/backend/src/`；`packages/platform/` 只有 `config`。`apps/fetcher/src/server.ts` 明确为本地 `Recording` fixture，默认空记录，只返回 `not_recorded`；当前 `docker-compose.yml` 没有 fetcher 服务。采集与解析实际仍在 worker 调用 backend 的 sources/content/lib 中。不能把删除这个测试壳描述成生产抓取进程迁移。
 
-上游实际采用三进程：`api + worker + web`，一份 backend、一份 contracts，行业知识在 industry，站点配置在 site，站点扩展在 modules。`site/modules/index.ts`、`server.ts`、`web.ts` 在固定版本中都是空列表——这是可插拔框架，不是已经提供了矿业法规实现。依据：[architecture.md](https://github.com/KKKKhazix/AIHOT/blob/540c47788eb6475c7ad8819d36733eda81dca20d/docs/architecture.md)、[docker-compose.yml](https://github.com/KKKKhazix/AIHOT/blob/540c47788eb6475c7ad8819d36733eda81dca20d/docker-compose.yml)、[ServerModule](https://github.com/KKKKhazix/AIHOT/blob/540c47788eb6475c7ad8819d36733eda81dca20d/packages/backend/src/modules.ts)。
+上游实际采用三进程：`api + worker + web`，一份 backend、一份 contracts，行业知识在 industry，站点配置在 site，站点扩展在 modules。`site/modules/index.ts`、`server.ts`、`web.ts` 在固定版本中都是空列表——这是可插拔框架，不是已经提供了矿业法规实现。依据：architecture.md、docker-compose.yml、ServerModule。
 
 目标结构如下，迁移以兼容现有数据库与链接为前提，**不清库、不重导历史内容、不重新运行示范源seed覆盖现役源**：
 
@@ -40,7 +40,7 @@ modules/site-admin      现有账号管理、网站资料、来源目标对账�
 | fetcher壳 | `apps/fetcher/src/server.ts`仅内存fixture；compose未部署 | 无独立fetcher，sources/http-fetch/content.extract直接在backend | fixture搬到tests/testkit，删除空应用与无消费者环境变量/门禁；不创建新远程抓取服务 |
 | 数据库 | `B/module-db.ts`约300行Proxy惰性SQL；`db-bootstrap.ts`18个名字映射process role；`platform/config`可选多角色URL、默认单DATABASE_URL | `B/db.ts`直接postgres sql池，withCustomPlans用于搜索，closeDb生命周期简单 | 收敛为直接sql入口与显式事务；先用兼容`dbOf`适配现有调用，最后逐步删代理和重复生命周期。**当前compose文本单DATABASE_URL不等于生产运行账户已核实**，迁移前只读核对真实role/grant；已有表/权限不因代码简化自动删除 |
 | SQL权限与业务许可 | PostgreSQL角色配置与ProcessingPermit混在不同层；来源许可跨模型/存储/公开检查 | 上游site_fulltext/syndicate许可；无本站完整ProcessingPermit模型 | 保留来源的实际授权语义、许可版本与人工操作优先；许可收紧后的在途结果不得写公开。SQL账户边界可合并成api/worker实际需要的权限，但不将所有公开请求赋予任意管理操作；不要把删db代理等同删业务许可 |
-| 队列 | `B/jobs/queue.ts`有producer-only、root generation/proxy、表更换/权限不足恢复；`enqueue(name:string,data:object)`较宽；worker手写注册policy/probe等 | [queue.ts](https://github.com/KKKKhazix/AIHOT/blob/540c47788eb6475c7ad8819d36733eda81dca20d/packages/backend/src/jobs/queue.ts) 类型化QUEUES/JobData、enqueueOn(ModuleQueue)、workModuleQueues、事务enqueue | 单API无需现有private-only producer生命周期分派；以类型化上游入口收敛。保留事务入队、singleton、在途优雅停止与未知回执恢复；现有队列数据先兼容消费，不能重命名后遗弃旧作业 |
+| 队列 | `B/jobs/queue.ts`有producer-only、root generation/proxy、表更换/权限不足恢复；`enqueue(name:string,data:object)`较宽；worker手写注册policy/probe等 | queue.ts 类型化QUEUES/JobData、enqueueOn(ModuleQueue)、workModuleQueues、事务enqueue | 单API无需现有private-only producer生命周期分派；以类型化上游入口收敛。保留事务入队、singleton、在途优雅停止与未知回执恢复；现有队列数据先兼容消费，不能重命名后遗弃旧作业 |
 | 调度 | `apps/worker/src/schedules.ts`硬编码新闻、法规、日价、usage、feedback；各类单独导入 | 引擎ENGINE_SCHEDULES+serverModules schedules；移除停用cron队列 | policy/metals schedules注册进各模块；保留独立news/policy暂停的业务效果；不再向全局组合根堆专有任务 |
 | 模块声明 | 无site/modules/ServerModule/WebModule机制；专用路由/模型/任务直连app | `contracts/src/modules.ts::ModuleDeclaration`声明pages/adminPages/redirects/apiPaths；server sockets；web sockets | 原样采用三类声明与安装清单。按真实消费者补必要通用插口，不做12模块注册容器，不让engine直接import modules |
 | 模块后端 | policy相关直接从jobs/content、publication/timeline、reports/compose re-export，app.ts import registerPolicies等 | `installModules(SERVER_MODULES)`在api/worker启动；http/queues/schedules/models/alerts/retention/on/sitemap/agent | 先把硬编码注册改为模块入口，再移动实现；模块调用引擎公开能力。法规公开投影保持一个受许可/版本检查的读取入口，通过模块http/agent/sitemap输出 |
@@ -49,7 +49,7 @@ modules/site-admin      现有账号管理、网站资料、来源目标对账�
 | 前端数据访问 | 强制api-client；生成public/private TS+OpenAPI；adminGet/action还兼容fetch和openapi-fetch响应 | 同HTTP边界，shared contracts类型+fetch；无独立生成client包与TS5.9 tooling | 最终用上游HTTP helper+共享contracts，减少双响应包装；保留外部OpenAPI与v3接口兼容。先迁移内部调用再删api-client/tooling，不直接删外部契约或所有运行时校验 |
 | 配置/站点身份 | `industry/site.ts`混站点与行业；`platform/config`负责进程/DB约束；B/config凭据分域 | `site/site.ts/models.ts/brand/pages/public/changelog`，industry只行业；B/config环境/凭据 | 拆出site保留当前矿业品牌/条款内容/模型选择；把单API后无用角色配置删除；web不导入后端credential逻辑 |
 | 鉴权 | `B/admin/auth.ts` + accounts/account-access/account-login；`__Host-amp_admin`、单会话/撤权、owner和models.manage、强制改密；API adminHandler核CSRF | `B/admin/auth.ts`共享密码或飞书允许名单，opaque session，auth_binding使配置变化会话失效；HTTP handler鉴权/CSRF | 使用上游页面登录/返回/后台结构，保留已有具名账号身份和撤权语义；cookie名称及session行保持兼容。单API不取消auth preHandler；显式验证禁用账号/权限变化立即生效 |
-| 迁移执行 | `scripts/migrate.ts`模块目录inventory、SHA256校验、每文件事务和advisory lock | [migrate.ts](https://github.com/KKKKhazix/AIHOT/blob/540c47788eb6475c7ad8819d36733eda81dca20d/scripts/migrate.ts) engine+module migrations按完整名排序，在线DDL规则/并发索引单独执行，lock/statement超时 | 保留全部历史文件名/hash账本；新增可在线执行规则和concurrent index通路，模块新迁移放自身migrations。不得直接套上游0055编号语义导致本站历史迁移失效；建立显式迁移安全起点 |
+| 迁移执行 | `scripts/migrate.ts`模块目录inventory、SHA256校验、每文件事务和advisory lock | migrate.ts engine+module migrations按完整名排序，在线DDL规则/并发索引单独执行，lock/statement超时 | 保留全部历史文件名/hash账本；新增可在线执行规则和concurrent index通路，模块新迁移放自身migrations。不得直接套上游0055编号语义导致本站历史迁移失效；建立显式迁移安全起点 |
 | 部署镜像 | Docker构建/生产阶段各pnpm install，当前多个服务共享APP_IMAGE；发布脚本复制程序并绑定旧角色名回退 | 上游npm ci一次→web build→npm prune→复制构建阶段到runtime；api/worker/web统一镜像 | 采用上游镜像构建形状，保留必要pg客户端和现行数据卷；生产release脚本同步新服务拓扑且仍使用同一release.lock/健康/旧制品回退，不把compose up本身当正式发布 |
 | 工程校验 | 任务卡allowed_paths/lanes/backend-export snapshot/契约漂移/full verify，部分围绕旧架构 | 上游architecture.test检查真实边界；typecheck、后端隔离库、web build/web tests、smoke、Docker；PR在线迁移检查 | 将真实边界和验收行为保留并映射，移除约束已经删除的假模块/角色层；本轮既定final-SHA full verify仍执行，不以“向上游看齐”为由跳过已经承诺的证据 |
 
@@ -61,7 +61,7 @@ modules/site-admin      现有账号管理、网站资料、来源目标对账�
 
 ## 3. 后台完整信息架构与交互
 
-当前 `W/routes/admin/layout.tsx` 使用216px侧栏与手机横向菜单，视觉基础仍来自上游；真正偏离是页面分组/路径/数据展示与新增专用面板。上游是完整的“内容+系统”后台，不是把三个用量页面排成同级就完成对齐。依据：[layout.tsx](https://github.com/KKKKhazix/AIHOT/blob/540c47788eb6475c7ad8819d36733eda81dca20d/apps/web/app/routes/admin/layout.tsx)、[ui.tsx](https://github.com/KKKKhazix/AIHOT/blob/540c47788eb6475c7ad8819d36733eda81dca20d/apps/web/app/features/admin/ui.tsx)。
+当前 `W/routes/admin/layout.tsx` 使用216px侧栏与手机横向菜单，视觉基础仍来自上游；真正偏离是页面分组/路径/数据展示与新增专用面板。上游是完整的“内容+系统”后台，不是把三个用量页面排成同级就完成对齐。依据：layout.tsx、ui.tsx。
 
 目标引擎导航：内容诊断、信源、反馈；运行、模型与评测、SelectBench（矿业界面可显示精选校准）、设置、审计记录。站点专有账号/网站资料/来源对账通过WebModule扩展，法规/日价可添加自己的管理部件。用户权限过滤仍执行。默认 `/admin` 到信源，模块如需landing按上游单入口配置。
 
@@ -94,7 +94,7 @@ modules/site-admin      现有账号管理、网站资料、来源目标对账�
 
 ## 4. Git 分支、整合、测试与发布
 
-上游 [CONTRIBUTING.md](https://github.com/KKKKhazix/AIHOT/blob/540c47788eb6475c7ad8819d36733eda81dca20d/CONTRIBUTING.md) 的可核实规则为：从最新main创建短分支；每PR一个清楚问题；开发中草稿；完成后整理为单提交；已推分支更新用force-with-lease；分支包含最新main；check和docker对该提交通过；rebase方式合并保留作者。它没有要求长期agent泳道分支、多级长期集成分支或每个目录独立发布。
+上游 CONTRIBUTING.md 的可核实规则为：从最新main创建短分支；每PR一个清楚问题；开发中草稿；完成后整理为单提交；已推分支更新用force-with-lease；分支包含最新main；check和docker对该提交通过；rebase方式合并保留作者。它没有要求长期agent泳道分支、多级长期集成分支或每个目录独立发布。
 
 当前本地同时有 `agent/architect/TASK-*`、`agent/news/*`、`claude/*`、`codex/*` 多组分支以及10个登记worktree（研究时）；数量不是故障证据，不能直接批量删。已计划PR228–233的现存依赖先按实际提交关系整合，之后每个新问题从最新main拉短`codex/`分支，避免继续叠加新的永久集成链。
 

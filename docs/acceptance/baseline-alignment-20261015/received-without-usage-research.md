@@ -1,10 +1,10 @@
 # 已收到真实模型响应但缺 usage：费用与完整性的边界
 
-2026-10-15，只读研究当前统一分支（读取基线 `de50f4293596986cb799f45083fdcdeae24f267e`）与AIHOT固定版本 `540c47788eb6475c7ad8819d36733eda81dca20d`。未改产品代码、运行真实模型或访问生产。
+2026-10-15，只读研究当前统一分支（读取基线 `de50f4293596986cb799f45083fdcdeae24f267e`）与原工程固定版本 `540c47788eb6475c7ad8819d36733eda81dca20d`。未改产品代码、运行真实模型或访问生产。
 
 ## 核心裁决
 
-**HTTP响应已保存、真实物理attempt绑定可证、内容通过业务校验，仅usage缺失时，应继续业务；费用按实际已知信息记账，缺项提醒，不能称“调用结果未知”或阻断后续付款。** 这是Owner批准完整采用AIHOT费用机制后的目标。若没有实际金额/可计算单价依据，不补造0元或确定费用。
+**HTTP响应已保存、真实物理attempt绑定可证、内容通过业务校验，仅usage缺失时，应继续业务；费用按实际已知信息记账，缺项提醒，不能称“调用结果未知”或阻断后续付款。** 这是Owner批准完整采用原工程费用机制后的目标。若没有实际金额/可计算单价依据，不补造0元或确定费用。
 
 固定上游的证据：
 
@@ -12,7 +12,7 @@
 - `providers/receipts.ts::paidRequest` 收到响应保存为received，usage可以null；已有received/completed免费复用。HTTP已返回但内容不能解析时，llm调用 `rejectReceivedResponse`标failed，后续可按原任务重试，不要求token证明。
 - `jobs/content.ts::afterFailure`对ModelOutputError最多3次输出失败，保持有界；并非网关因usage缺失无限自动重发。上游法规完整性业务不存在，不能用其没有法规校验作为删本站法规完整性证明的依据。
 
-永久源码：[上游llm.ts](https://github.com/KKKKhazix/AIHOT/blob/540c47788eb6475c7ad8819d36733eda81dca20d/packages/backend/src/providers/llm.ts)、[receipts.ts](https://github.com/KKKKhazix/AIHOT/blob/540c47788eb6475c7ad8819d36733eda81dca20d/packages/backend/src/providers/receipts.ts)、[jobs/content.ts](https://github.com/KKKKhazix/AIHOT/blob/540c47788eb6475c7ad8819d36733eda81dca20d/packages/backend/src/jobs/content.ts)。
+永久源码：上游llm.ts、receipts.ts、jobs/content.ts。
 
 ## 本站要退出的旧费用条件
 

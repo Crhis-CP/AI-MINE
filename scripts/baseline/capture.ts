@@ -1,4 +1,4 @@
-// Behaviour baseline, part 1 (handoff docs/04-architecture/04-aihot-adoption.md 7.3): the HTTP route
+// Behaviour baseline, part 1 (handoff docs/04-architecture/04-baseline-adoption.md 7.3): the HTTP route
 // table, the queue definitions and the worker schedules, written as stable text files so a structural
 // change ("move only, no behaviour change") can be compared against the baseline byte for byte.
 //   node scripts/baseline/capture.ts <out-dir>

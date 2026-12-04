@@ -116,7 +116,7 @@
 
 预期：详情保留只显示日期；列表按新时间线规则显示时刻或破折号，取消旧更新/本站公开徽标。
 
-结论：现行 BR-TIME 明确沿用 AIHOT 时间轨；旧 fallback 徽标不再是保留目标。
+结论：现行 BR-TIME 明确沿用原工程时间轨；旧 fallback 徽标不再是保留目标。
 
 旧库：[apps/web/lib/reader/preferences.ts:127-162](https://github.com/Crhis-CP/global-mining-policy-intelligence/blob/65d362407226da856f66477807c5437acf1af27b/apps/web/lib/reader/preferences.ts#L127-L162)；[apps/web/components/reader/pages.tsx:132-148](https://github.com/Crhis-CP/global-mining-policy-intelligence/blob/65d362407226da856f66477807c5437acf1af27b/apps/web/components/reader/pages.tsx#L132-L148)。
 
