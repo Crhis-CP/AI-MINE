@@ -2535,11 +2535,11 @@
           "links": {
             "type": "object",
             "required": [
-              "aihot",
+              "base",
               "original"
             ],
             "properties": {
-              "aihot": {
+              "base": {
                 "type": "string",
                 "format": "uri"
               },
@@ -2632,10 +2632,10 @@
           "links": {
             "type": "object",
             "required": [
-              "aihot"
+              "base"
             ],
             "properties": {
-              "aihot": {
+              "base": {
                 "type": "string",
                 "format": "uri"
               }
@@ -2832,11 +2832,11 @@
           "links": {
             "type": "object",
             "required": [
-              "aihot",
+              "base",
               "original"
             ],
             "properties": {
-              "aihot": {
+              "base": {
                 "type": "string",
                 "format": "uri"
               },
@@ -2944,10 +2944,10 @@
           "links": {
             "type": "object",
             "required": [
-              "aihot"
+              "base"
             ],
             "properties": {
-              "aihot": {
+              "base": {
                 "type": "string",
                 "format": "uri"
               },
@@ -2980,11 +2980,11 @@
           "links": {
             "type": "object",
             "required": [
-              "aihot",
+              "base",
               "api"
             ],
             "properties": {
-              "aihot": {
+              "base": {
                 "type": "string",
                 "format": "uri"
               },
@@ -3062,10 +3062,10 @@
           "links": {
             "type": "object",
             "required": [
-              "aihot"
+              "base"
             ],
             "properties": {
-              "aihot": {
+              "base": {
                 "type": "string",
                 "format": "uri"
               }
@@ -3162,10 +3162,10 @@
           "links": {
             "type": "object",
             "required": [
-              "aihot"
+              "base"
             ],
             "properties": {
-              "aihot": {
+              "base": {
                 "type": "string",
                 "format": "uri"
               }
@@ -3179,11 +3179,11 @@
       "DailyContentLinks": {
         "type": "object",
         "required": [
-          "aihot",
+          "base",
           "original"
         ],
         "properties": {
-          "aihot": {
+          "base": {
             "type": [
               "string",
               "null"
@@ -3228,10 +3228,10 @@
           "links": {
             "type": "object",
             "required": [
-              "aihot"
+              "base"
             ],
             "properties": {
-              "aihot": {
+              "base": {
                 "type": "string",
                 "format": "uri"
               }

@@ -125,4 +125,4 @@ Vous avez trouvé une erreur ou connaissez une source à ajouter ? Utilisez la [
 
 Merci à toutes les personnes qui sélectionnent des sources, signalent des problèmes et améliorent le code et la documentation. Le projet utilise des outils d’IA pour aider au développement, aux tests et aux revues ; les modifications sont consignées dans les commits et les pull requests.
 
-Le code est publié sous [licence MIT](LICENSE). Les droits d’auteur, licences et provenances du code et des ressources inclus figurent dans [NOTICE](NOTICE) et [UPSTREAM.md](UPSTREAM.md). Les droits sur les originaux des actualités, les images et les pièces jointes appartiennent à leurs titulaires.
+Le code est publié sous [licence MIT](LICENSE). Les droits d’auteur, licences et provenances du code et des ressources inclus figurent dans [NOTICE](NOTICE). Les droits sur les originaux des actualités, les images et les pièces jointes appartiennent à leurs titulaires.

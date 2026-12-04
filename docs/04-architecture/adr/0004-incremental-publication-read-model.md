@@ -8,7 +8,7 @@
 
 旧项目把整个公开站点序列化为单个 JSON 快照并在读取时完整校验（旧ADR-0017 起点）。旧ADR-0035 实测：595 篇材料 + 290 份报告修订的同一公开版本，快照约 7.7MB，隔离冷读 0.5 核 12.0 秒、1 核 6.4 秒，而 Web 超时 10 秒；只能把发布上限从 8MiB 提到 12MiB，该 ADR 自认“不是存储架构整改”（`docs/architecture/decisions/0035-measured-reader-capacity.md:10-26@main`）。注意 8→12MiB 是上限，不是实测大小。
 
-B 包的“发布代次”（building→validated→active、manifest、CAS 切换 current 指针、按 publication_id 存投影）本质是整版本快照的变体：要么每代复制全部公开投影，要么实现结构共享与引用计数；自动流水线每几分钟产生新内容，代次会非常频繁。AIHOT 使用“一个公开读取层 + 按条目一行的投影表 + 发布账本单调序号”，线上页面中位数约 10ms。
+B 包的“发布代次”（building→validated→active、manifest、CAS 切换 current 指针、按 publication_id 存投影）本质是整版本快照的变体：要么每代复制全部公开投影，要么实现结构共享与引用计数；自动流水线每几分钟产生新内容，代次会非常频繁。原工程使用“一个公开读取层 + 按条目一行的投影表 + 发布账本单调序号”，线上页面中位数约 10ms。
 
 ## 决定
 

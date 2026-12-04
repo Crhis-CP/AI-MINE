@@ -2,7 +2,7 @@
 
 > 本文是站点接口与公开 API 的**业务契约**，也是契约源码（`packages/contracts` 中的 Zod schema）的验收依据。优先级单向：**业务契约文档 → 契约源码 → 生成物（OpenAPI、api-client、mock）**；生成物与本文不符视为缺陷，改生成物，不改本文迁就它。【设计】（DEC-31）
 > 机器可读版本：Zod schema 是唯一事实源，由它生成 OpenAPI 3.1（`/openapi-v3.json`）与 api-client。B 包的 `openapi.json`、`examples.json` 只是首版一次性转写的输入，转写方法与逐项改造清单见 `contracts/README.md`。私有接口（`/api/admin/*`）的行为规范见 `contracts/interface-behavior.md` §2；非 JSON 出口（RSS、站点地图、robots、llms.txt、分享图、MCP）的路径与缓存规则见 `contracts/non-json-outputs.md`。
-> 依据：旧站读者接口（`apps/web/lib/reader/*`、`services/live_pipeline/reader.py`@main）、旧公共契约 1.1 的字段白名单（`docs/architecture/decisions/0013-public-contract-v1-1-additive.md`@main）、法规分支只读协议（`packages/contracts/policy/README.md`@policy）、B 包契约（B:contracts/openapi.json、B:contracts/interface-behavior.md）、AIHOT 的“站点接口 + 公开 API + RSS + MCP 同读一个公开读取层”，以及 AIHOT 公开 API 对精选、热点与条目评分的做法（`packages/backend/src/publication/v1.ts`、`events/hot-read.ts`、`reference/public-v1.openapi.json`，DEC-10、DEC-64）。旧站读者接口与旧公共契约只作经验参考，**新站不为旧站的任何地址做兼容**（DEC-21）。取舍见 `00-decision-ledger.md` DEC-10、21、23、31、47–53、64、65。
+> 依据：旧站读者接口（`apps/web/lib/reader/*`、`services/live_pipeline/reader.py`@main）、旧公共契约 1.1 的字段白名单（`docs/architecture/decisions/0013-public-contract-v1-1-additive.md`@main）、法规分支只读协议（`packages/contracts/policy/README.md`@policy）、B 包契约（B:contracts/openapi.json、B:contracts/interface-behavior.md）、原工程的“站点接口 + 公开 API + RSS + MCP 同读一个公开读取层”，以及原工程公开 API 对精选、热点与条目评分的做法（`packages/backend/src/publication/v1.ts`、`events/hot-read.ts`、`reference/public-v1.openapi.json`，DEC-10、DEC-64）。旧站读者接口与旧公共契约只作经验参考，**新站不为旧站的任何地址做兼容**（DEC-21）。取舍见 `00-decision-ledger.md` DEC-10、21、23、31、47–53、64、65。
 > 状态标签：【已验证】旧站有验收记录或线上回读；【已实现未验证】旧仓库有代码、无验收；【Owner 决定】附日期；【设计】【新增】本包提出。表格中枚举值用“ / ”分隔。对外对象 ID 的前缀以 `01-domain-model.md` 的 ID 前缀表为准。
 
 **v2.1 相对 v2.0 的主要变化（Owner 2026-10-01 答复）**
@@ -10,8 +10,8 @@
 | # | 变化 | 依据 |
 |---|---|---|
 | 1 | **旧站地址一概不兼容**：删除旧公开路径处置表、90 天适配期、`Deprecation`/`Sunset`/`Link` 头、301 映射与 410 专门响应，§5.1 只剩一句规则；连带删去 `first_public_basis` 的 `legacy_snapshot_min`、RSS `guid` 沿用旧 `itm_` ID、旧 ID 别名 308、“迁移来的存量稿”等迁移专用表述 | DEC-20、DEC-21 |
-| 2 | **精选与热点沿用 AIHOT，切换前完成**：`ItemCard.score` = 两次评分的平均值（向下取整），没有评分为 null、任何出口不出现 0；`availability` 与 `not_enabled` 取值【已废弃】；`/hot` 的机器形态只给名次，热度值只在站点接口（网页形态）；新增 `featured/snapshot`、`featured/changes`（沿用 AIHOT 的 selected snapshot / changes） | DEC-10、DEC-64；BR-SEL-05、BR-SEL-07 |
-| 3 | **报告的选材与出刊时间都沿用 AIHOT**：从精选候选里取材，同一事实去重、受版面容量限制，日报导语与周月综述由模型写；出刊时间与时间窗按 AIHOT（北京时间：日报每天 08:00 出刊、覆盖前一日 08:00 至当日 08:00 并以出刊日为键，周报每周一 10:00 出上一个 ISO 周，月报每月 1 日 10:30 出上一个自然月），跨过刊期边界的归入下一期候选池，不设“补录”，历史期不改写 | DEC-65 |
+| 2 | **精选与热点沿用原工程，切换前完成**：`ItemCard.score` = 两次评分的平均值（向下取整），没有评分为 null、任何出口不出现 0；`availability` 与 `not_enabled` 取值【已废弃】；`/hot` 的机器形态只给名次，热度值只在站点接口（网页形态）；新增 `featured/snapshot`、`featured/changes`（沿用原工程的 selected snapshot / changes） | DEC-10、DEC-64；BR-SEL-05、BR-SEL-07 |
+| 3 | **报告的选材与出刊时间都沿用原工程**：从精选候选里取材，同一事实去重、受版面容量限制，日报导语与周月综述由模型写；出刊时间与时间窗按原工程（北京时间：日报每天 08:00 出刊、覆盖前一日 08:00 至当日 08:00 并以出刊日为键，周报每周一 10:00 出上一个 ISO 周，月报每月 1 日 10:30 出上一个自然月），跨过刊期边界的归入下一期候选池，不设“补录”，历史期不改写 | DEC-65 |
 | 4 | **阶段列**：端点表“切换必备 ●/○”改为“阶段”，统一写“切换前完成（Mx）”或“候选（不排期）”，删去 ★ 与“切换后” | DEC-19 |
 | 5 | **许可**：新建信源九项一律“允许”（`owner_declared`），第十项 `syndicate_fulltext` 仍默认关闭（Q-47）；`guide_only_reason` 四值不变，`summary_only_permission` 的含义改为“逐源收紧后权限只到摘要”，其余三值为技术原因 | DEC-33 |
 | 6 | **合规展示**：`Settings` 增公安联网备案号与互联网新闻信息服务许可证信息；生产环境备案号任一未配置则公开站不得开放 | DEC-39、DEC-40 |
@@ -34,7 +34,7 @@
 | 9 | 法规接口以 B 的 Policy 系列 DTO 为底，增加分维法律状态、结构化经营影响与七经营主题字段；资讯线与法规线接口同步设计 | DEC-01、DEC-36；D11-policy-005 |
 | 10 | 金属价格使用站内`GET /api/site/metal-prices`，公开API仍无`/api/v1/metal-prices`；不进入RSS、MCP等机器出口（§3.9、PG-11） | DEC-07 |
 | 11 | 公网只暴露一个经限流的只读“公开新鲜度探针”（`/api/v3/freshness`，§2.13）；所有公开响应带发布标识头；`/healthz`、`/readyz` 不属于公网契约，不进 OpenAPI | `04-architecture/07-deployment-and-ops.md` §6.2、§6.3；DEC-06 |
-| 12 | 精选、热点、条目评分沿用 AIHOT，切换前完成：条目卡带 `score`（两次评分的平均值，向下取整；没有评分为 null，不出现 0）；热点榜机器形态只给名次，热度值只在站点接口；精选同步 `featured/snapshot`、`featured/changes` 沿用 AIHOT；`availability` 字段与 `not_enabled` 取值废弃（数据不足时返回空列表，页面显示诚实空态） | DEC-10、DEC-64；BR-SEL-05、BR-SEL-07 |
+| 12 | 精选、热点、条目评分沿用原工程，切换前完成：条目卡带 `score`（两次评分的平均值，向下取整；没有评分为 null，不出现 0）；热点榜机器形态只给名次，热度值只在站点接口；精选同步 `featured/snapshot`、`featured/changes` 沿用原工程；`availability` 字段与 `not_enabled` 取值废弃（数据不足时返回空列表，页面显示诚实空态） | DEC-10、DEC-64；BR-SEL-05、BR-SEL-07 |
 
 ---
 
@@ -56,7 +56,7 @@
 
 - 公开 API 只有 GET、HEAD、OPTIONS；不设账号；响应不设 Cookie（公开缓存不得缓存带 Cookie 的响应）；公开读取不触发采集、模型调用或任何业务写入（INV-01）。公开 MCP 按协议使用 POST，但只暴露只读工具。
 - 按客户端限流，超限返回 429 并带 `Retry-After`。限流键与额度不继承旧实现值，在容量基准中定值并写入配置；键为哈希后的可信代理跳数客户端地址；公开读的突发额度须不低于首屏请求数的 2 倍，内部 `/healthz` 探针不进限流也不触达数据库（它不属于公网契约，§2.13；公网的新鲜度探针则经限流）；反馈与登录另设更严的桶（`04-architecture/06-security-and-access.md`，R15-adr-003、D15-secops-010）。【设计】
-- 跨域：公开 API 与 `/openapi-v3.json` 允许任意来源的 GET/HEAD/OPTIONS，暴露 `ETag`、`Retry-After`、`Link`、`X-Request-Id` 响应头；站点接口同源专用，不开放跨域。【设计】（取自 `packages/contracts/src/http-policy.ts` 的 AIHOT 做法，去掉 stale 指令）
+- 跨域：公开 API 与 `/openapi-v3.json` 允许任意来源的 GET/HEAD/OPTIONS，暴露 `ETag`、`Retry-After`、`Link`、`X-Request-Id` 响应头；站点接口同源专用，不开放跨域。【设计】（取自 `packages/contracts/src/http-policy.ts` 的原工程做法，去掉 stale 指令）
 
 ### 2.2 信封与内容版本（DEC-47）
 
@@ -71,7 +71,7 @@
 | | 站点接口（读者站用） | 公开 API（外部程序用） |
 |---|---|---|
 | 参数 | `page`（≥1，默认 1）+ `page_size`（1–50，默认 20；`/changelog` 默认 30） | `cursor` + `limit`（1–100，默认 20） |
-| 响应 | `items`、`total`（精确值，不封顶；AIHOT 现网 `/all` 的 50 页与“2000+”封顶必须去掉）、`page`、`page_size`、`has_more`、`facets`、`day_counts`（当前条件下各北京日的**总**条数，跨页一致，日标题的“N 条”取它） | `items`、`next_cursor`；**不承诺 `total`**；`facets` 仅在请求 `facets=true` 时返回 |
+| 响应 | `items`、`total`（精确值，不封顶；原工程现网 `/all` 的 50 页与“2000+”封顶必须去掉）、`page`、`page_size`、`has_more`、`facets`、`day_counts`（当前条件下各北京日的**总**条数，跨页一致，日标题的“N 条”取它） | `items`、`next_cursor`；**不承诺 `total`**；`facets` 仅在请求 `facets=true` 时返回 |
 | 越界 | 页码越界返回 200 与空 `items`，不返回 400 | 游标到尾返回空 `items`、`next_cursor=null` |
 | 游标 | — | 签名游标 = 归一化筛选 hash + 末条排序键；不绑定全站版本，不因版本变化失效；被篡改或与当前筛选不匹配 → 400 `invalid_cursor`（客户端从首屏重来）；下架在每次查询时过滤 |
 | 内容变化 | 请求可带 `seen_version`（上次响应的 `content_version`，只比较不钉住）；不一致时响应 `version_changed=true`，页面显示“内容有更新”提示条，**不隐藏已显示的列表** | 新内容总排在首屏之前，游标按排序键继续，翻页不重复 |
@@ -137,7 +137,7 @@
 
 **ID 形态校验与 404 的两种页面**：路径里的对象 ID 先按形态校验（`01-domain-model.md` §1：`<前缀>_<26 位大写 Crockford ULID>`；新站 ID 的字符集与旧站的小写十六进制不同，公开 ID 不复用，INV-18）。形态不合法的（含旧站形态 `^[a-z]{3}_[0-9a-f]{26}$`）与任何其他不存在的地址一样：页面类走通用“页面不存在”（404），接口类返回 `not_found`；形态合法但对象不存在、已撤回或已下架的：页面显示“当前不可查看”（HTTP 404，已下架可用 410），接口返回 `not_found`（不区分原因）或 `gone`。两类页面都带首页与搜索入口。路由层不查别名表，也没有任何旧 ID 兜底解析（§5.1）。
 
-沿用旧站的 `invalid_request`、`not_found`、`rate_limited`、`version_unavailable` 名称（`apps/web/lib/public-web-v2/same-origin-adapter.ts:19-33@main`、`apps/web/lib/reader/adapter.ts:71-86@main`）。B 的 `bad_request`、`unavailable`、`version_expired` 与其他近义名一律不用；不可用统一写 `service_unavailable`。AIHOT 的驼峰 `Problem` 对象（`type/title/status/detail/code/requestId`）改造为上述形状，列入底座改造项。旧反馈接口的专用码 `invalid_page` 并入 `invalid_request`，中文提示保留（“相关页面请使用 AI矿策网站地址。”，`operations.py:1210-1212@main`）。【设计】
+沿用旧站的 `invalid_request`、`not_found`、`rate_limited`、`version_unavailable` 名称（`apps/web/lib/public-web-v2/same-origin-adapter.ts:19-33@main`、`apps/web/lib/reader/adapter.ts:71-86@main`）。B 的 `bad_request`、`unavailable`、`version_expired` 与其他近义名一律不用；不可用统一写 `service_unavailable`。原工程的驼峰 `Problem` 对象（`type/title/status/detail/code/requestId`）改造为上述形状，列入底座改造项。旧反馈接口的专用码 `invalid_page` 并入 `invalid_request`，中文提示保留（“相关页面请使用 AI矿策网站地址。”，`operations.py:1210-1212@main`）。【设计】
 
 ### 2.8 缓存与下架生效（DEC-48）
 
@@ -147,7 +147,7 @@
 2. **缓存**：JSON 接口与 RSS 使用 `Cache-Control: public, max-age=0, must-revalidate` 加 `ETag`（由 `content_version` 派生，下架必然改变），允许 304；HTML 页面 `max-age` ≤ 60 秒；**一律不使用 `stale-while-revalidate`、`stale-if-error`**；响应不带 Cookie。将来接 CDN 必须支持主动清除，否则不得缓存详情与列表。
 3. **验收口径**：下架后 60 秒内，未带条件请求头的匿名请求在所有出口均不可见（AC-OUT-03）。
 4. **已打开的页面**：长文续读、详情重新核对收到 404/410/409 时整篇旧内容退出，不回退缓存（失败关闭）。
-5. 对照：旧站读者接口一律 `Cache-Control: no-store`（`apps/web/lib/reader/adapter.ts:62@main`）；AIHOT 默认 `max-age=60~300` 加 `stale-while-revalidate=300~3600`（`packages/contracts/src/http-policy.ts:14-26`，AIHOT），会让已下架内容在中间缓存里多留十几分钟到一小时，必须改造。
+5. 对照：旧站读者接口一律 `Cache-Control: no-store`（`apps/web/lib/reader/adapter.ts:62@main`）；原工程默认 `max-age=60~300` 加 `stale-while-revalidate=300~3600`（`packages/contracts/src/http-policy.ts:14-26`，原工程），会让已下架内容在中间缓存里多留十几分钟到一小时，必须改造。
 
 ### 2.9 署名、AI 标识与再分发
 
@@ -155,7 +155,7 @@
 - **AI 标识**：详情、报告、RSS、API 显式标注“AI 辅助生成/翻译”，并带机器可读标识 `ai_label`：`ai_generated`（AI 生成）或 `ai_assisted_human_edited`（AI 辅助整理，经人工修订）。**任何出口不出现“已复核 / 已核实 / 已审核”**；只有审稿记录明确勾选“事实”维度时才可另加“事实经人工核对（日期）”，且不由修订动作自动产生。隐式标识（文件或元数据层）逐项对照《人工智能生成合成内容标识办法》与 GB 45438-2025 落地（2025-09-01 施行，显式加隐式）。【设计】（DEC-38，D06-content-012，功能编号 F-PUB-07）
   - **字段**：`ItemCard`、`PolicyCard`、`ReportCard` 及其详情都带 `ai_label`（必填，不得为 null）；详情类 DTO（`ItemDetail`、`Policy`、`Report`）另带 `ai_metadata {provider, content_id}`：`provider` 是服务提供者名称或编码（取站点配置），`content_id` 是内容编号（取对象 ID）；`ai_label` 即“生成合成属性”，三者合起来是 DR-87 要求的隐式标识。“生成还是翻译”由 `Reading.mode`（`ai_translation`）表达，“是否经人工修订”由 `ai_label` 的取值表达，不另设布尔字段。
   - **取值规则**：生成方式未知时按 `ai_generated` 标注，不省略；有人工修订记录的取 `ai_assisted_human_edited`；标识缺失视为发布失败，不激活该版本（F-060）。官方中文文本与官方中文译本在阅读块上标“官方中文”，不标 AI；但同一条目的导读、推荐理由、解读仍是 AI 内容，对象级 `ai_label` 照常带出。页面元数据、RSS（`<category domain="ai-label">`）、MCP 输出各自带出同一组取值（`non-json-outputs.md` §2、§5）。【设计】（DR-87 第 5 点）
-- **全文再分发权限**：权限矩阵取 DEC-58 的九项（新建信源一律“允许”，证据 `owner_declared`，不设自动到期，只由逐源收紧关闭，DEC-33）；另**预留**第十项 `syndicate_fulltext`（站外再分发全文/译文：公开 API 正文、全文 RSS、MCP 正文），取值 允许/禁止/未知，**它不在 Owner 2026-10-01 的许可声明范围内，仍按 Q-47 默认关闭：默认“未知”，未知按禁止**；是否启用由 Owner 决定（Q-47，默认不启用）。启用前，公开 API 的 `…/reading`、全文 RSS、MCP 一律只返回导读、原文链接与“请到本站或原文阅读”说明（`Reading.redistribution=restricted`）；启用后，只对 `syndicate_fulltext=允许` 的来源返回正文。站点接口（本站页面）按 `public_original_fulltext` / `public_translation` 判断（来源被逐源收紧后，已公开的全文或译文随之撤回）。【设计】（D05-api-017；旧契约只授权 `web_reading` 渠道，`packages/contracts/v2/README.md:21-23@main`；AIHOT 两个独立开关 `database/migrations/0001_core.sql:23-24`）
+- **全文再分发权限**：权限矩阵取 DEC-58 的九项（新建信源一律“允许”，证据 `owner_declared`，不设自动到期，只由逐源收紧关闭，DEC-33）；另**预留**第十项 `syndicate_fulltext`（站外再分发全文/译文：公开 API 正文、全文 RSS、MCP 正文），取值 允许/禁止/未知，**它不在 Owner 2026-10-01 的许可声明范围内，仍按 Q-47 默认关闭：默认“未知”，未知按禁止**；是否启用由 Owner 决定（Q-47，默认不启用）。启用前，公开 API 的 `…/reading`、全文 RSS、MCP 一律只返回导读、原文链接与“请到本站或原文阅读”说明（`Reading.redistribution=restricted`）；启用后，只对 `syndicate_fulltext=允许` 的来源返回正文。站点接口（本站页面）按 `public_original_fulltext` / `public_translation` 判断（来源被逐源收紧后，已公开的全文或译文随之撤回）。【设计】（D05-api-017；旧契约只授权 `web_reading` 渠道，`packages/contracts/v2/README.md:21-23@main`；原工程两个独立开关 `database/migrations/0001_core.sql:23-24`）
 - **外文新稿的公开条件**：中文标题 + 导读 + 可取得且获准的完整中文正文；摘要不计全文，`reading_status=summary_only` 不得当作全文。`translating`（补齐中）只出现在已公开稿因来源修订或重译而进入的补齐窗口，不用于新外文稿的首次公开（DEC-35，INV-12）；“仅导读”只剩技术原因与逐源收紧两类（见 §3.4 的 `guide_only_reason`）。
 - **公司中文名**：`company_notes[].name_zh` 只有两个来源：已核实词表（带出处）或材料原文自带的中文名；其余为 null，只显示原文名，任何出口不出现“暂译”字样（DEC-37）。
 
@@ -182,7 +182,7 @@
 
 ### 2.12 永不出现的字段
 
-模型与服务商、提示词、token 与费用与用量、置信度与内部评分细目（两次评分的单次分值、所用门槛、评分提示词版本、五轴分）、审核与操作人身份、凭据、原始抓取正文与快照、队列与调试信息、暂停与熔断状态（INV-10）。**评分只公开一个字段 `score`**：两次评分的平均值（向下取整的 0–100 整数），沿用 AIHOT，没有评分时为 null、不出现 0（Owner 2026-10-01 已定，DEC-10；BR-SEL-07）；旧“阅读价值”“重要性”两个数字与旧 55/75 公式作废（旧ADR-0036 的“暂未启用”已被取代）。**热度值 `heat`** 及其派生的趋势、变化百分比、徽标与热度走势只出现在站点接口（网页形态，§3.5）；公开 API、RSS、MCP 的热点只给名次（BR-SEL-05）。影响分不以数字公开（DEC-11）。
+模型与服务商、提示词、token 与费用与用量、置信度与内部评分细目（两次评分的单次分值、所用门槛、评分提示词版本、五轴分）、审核与操作人身份、凭据、原始抓取正文与快照、队列与调试信息、暂停与熔断状态（INV-10）。**评分只公开一个字段 `score`**：两次评分的平均值（向下取整的 0–100 整数），沿用原工程，没有评分时为 null、不出现 0（Owner 2026-10-01 已定，DEC-10；BR-SEL-07）；旧“阅读价值”“重要性”两个数字与旧 55/75 公式作废（旧ADR-0036 的“暂未启用”已被取代）。**热度值 `heat`** 及其派生的趋势、变化百分比、徽标与热度走势只出现在站点接口（网页形态，§3.5）；公开 API、RSS、MCP 的热点只给名次（BR-SEL-05）。影响分不以数字公开（DEC-11）。
 
 ### 2.13 公开新鲜度探针、发布标识头与健康端点
 
@@ -224,7 +224,7 @@
 | `event_ids` | string[] | 所属事件（B 的数组形态） |
 | `story_id` / `thread_id` | string \| null | 所属发展线、政策线 |
 | `featured` | boolean | 是否入选精选（规则入选或负责人人工精选，ENT-26） |
-| `score` | integer（0–100）\| null | AI 评分：同一份评分标准独立打两次分的**平均值，向下取整**（沿用 AIHOT；入选依据是两次之和 ≥ 2 × 信源分级门槛，显示的只是平均值）。**没有评分时为 null，不是 0、不是占位值**：预筛拒绝、所属信源分级没有门槛、评分失败或被模型拒答、尚未评分、人工精选而没有分值；有评分的条目（不论是否入选）都带分，页面据此显示小标签“AI 评分 · NN”（BR-SEL-07）。两次分值、门槛、评分提示词版本不公开（INV-10） |
+| `score` | integer（0–100）\| null | AI 评分：同一份评分标准独立打两次分的**平均值，向下取整**（沿用原工程；入选依据是两次之和 ≥ 2 × 信源分级门槛，显示的只是平均值）。**没有评分时为 null，不是 0、不是占位值**：预筛拒绝、所属信源分级没有门槛、评分失败或被模型拒答、尚未评分、人工精选而没有分值；有评分的条目（不论是否入选）都带分，页面据此显示小标签“AI 评分 · NN”（BR-SEL-07）。两次分值、门槛、评分提示词版本不公开（INV-10） |
 | `independent_source_count` | integer | 所属事件的独立来源数 |
 | `event_group` | object \| null | **仅站点接口 `fold=event` 的折叠卡带**（公开 API 不折叠，省略）：`{event_id, story_id, other_source_count（页面“另有 N 家来源报道”的 N，按独立来源计，转载同稿不计）, latest_progress: {item_id, title, time} \| null（“最新进展 · 时间 · 标题”一行）, progress_count（“展开 N 条进展”的 N）}`；与 `score`、`reason`、`featured` 一起供事件卡渲染（BR-EVT-12） |
 | `ai_label` | `ai_generated` / `ai_assisted_human_edited` | AI 标识（§2.9） |
@@ -285,15 +285,15 @@
 - `EventCard` = `{id, revision, title, summary, stage（展示用阶段词）, category, jurisdictions, minerals, occurred_time: TimeAssertion, representative_id, latest_progress_id, member_count, independent_source_count, report_count（转载篇数）, story_id, thread_id, status: active / merged, merged_into?}`。
 - `Event` = `EventCard` + `items: ItemCard[]`、`relations: {event_id, relation, evidence_ids}[]`、`evidence: Evidence[]`。
 - `Story`（发展线，`GET /stories/{id}`）= `{id, title, summary, events: EventCard[]（按时间）, timeline: {event_id, item_id, title, relation, time}[], sources}`；`PolicyThread`（政策线，`GET /policy-threads/{id}`）见 §3.7。
-- **热点榜 `HotRanking`**（`GET /hot`；沿用 AIHOT，切换前完成，Owner 2026-10-01 已定，DEC-10）：按事件排名——过去 72 小时内被多个独立信源共同讨论的事件取前 10（窗口 Owner 2026-11-13 改为每天 72 小时，TASK-0642；网页列出全部符合条件的事件，机器出口仍取前 10），独立信源按发布方与来源族去重、转载同稿不计，法规文书不进榜（BR-SEL-05、BR-EVT-11、DEC-62）。响应 = `{content_version, generated_at, computed_at（榜单计算时间）, rule_version（榜单规则版本）, window: {start, end}, entries: HotEntry[]}`，至多 10 条、名次从 1 起。**公开 API 与 MCP、RSS 的形态只给名次**：`HotEntry` = `{rank, event: EventCard, representative: ItemCard, independent_source_count, report_count}`，**没有 `heat`（热度值）、趋势与变化百分比、徽标、热度走势**（沿用 AIHOT：公开 `hot-topics` 与 MCP `get_hot` 只给名次，`events/hot-read.ts` 注明“网页显示热度值，机器出口只给名次”）。数据不足时（没有被多个独立信源共同讨论的事件）返回 200 与空 `entries`，页面显示诚实空态“暂时没有足够的多来源事件”（DR-85），不凑数、不显示虚假排名。
-- **热点榜的网页形态 `SiteHotRanking`**（`GET /api/site/hot`，仅读者站使用，同源，不属于对外出口）：每条在 `HotEntry` 之外另带 `heat`（热度值，保留一位小数）、`trend`（`up` / `down` / `flat` / `new` / `unknown`；与 6 小时前相比，只比较采集进度已赶上的参与者，无可比时为 `unknown`）、`trend_pct`、`badges`（`new` / `rising` / `surge` 的子集）、`participant_count`、`source_names`（至多 8 个）、`latest`（最新进展一句话）、`latest_at`、`first_report_at`、`spark`（过去 24 小时每小时热度，旧→新，没有可比快照的小时为 null；峰值由页面从中取）；事件页（`GET /api/site/events/{id}`）另带每小时热度走势 `heat_series` 与“为什么热”`why_hot`（48 小时参与者数、近 6 小时新参与者数、近 24 小时报道数、观察是否完整、当前名次与热度值）。热度公式、窗口与衰减见 BR-EVT-11（AIHOT 现值：窗口 48 小时、半衰期 24 小时）。这些字段**永不进入**公开 API、RSS、MCP 的任何响应（AC-OUT-22）。
-- **精选视图与精选同步**（沿用 AIHOT 的 `selected`，切换前完成）：`GET /items?view=featured` 是普通列表视图，数据不足时返回 200 与空 `items`，页面按 PG-02 与 DR-85 显示（首页不带筛选时先放最新动态）；精选只含已过**露出闸**的条目（入选资料等事件归组完成，最多 3 分钟，`visible_after`），同一事件在精选里只出现一次（择代表稿）。为让 Agent 保持一份完整的本地精选副本，公开 API 另有两个同步端点：`FeaturedSnapshot`（`GET /featured/snapshot`，参数 `limit` 1–1000、默认 500，`page` 为上一页的 `next_page`）= `{as_of, cursor（同步水位，不透明）, count, has_more, next_page, items: ItemCard[]}`，`items` 按 ID 排序；`FeaturedChanges`（`GET /featured/changes`，参数 `cursor` 必填、取自快照或上一次变更的 `cursor`，`limit` 1–100、默认 100）= `{cursor, count, has_more, changes: ({op: upsert, changed_at, item: ItemCard} | {op: remove, changed_at, id})[]}`。用法：先取一次完整快照，再用它的 `cursor` 反复取变更；分页续取沿用首页的水位；水位缺失、无法识别或来自重建前的账本返回 409 `snapshot_required`，客户端重新取快照；下架或取消精选时变更里出现 `remove`，新快照不含该条目（60 秒内，DEC-48）。AIHOT 的 `fields=minimal` 不沿用：它去掉署名与原文链接，与“每条公开内容带署名”冲突（INV-20）。【设计】（AIHOT `publication/v1.ts` 的 `selectedSnapshot` / `selectedChanges` 与 `reference/public-v1.openapi.json`）
+- **热点榜 `HotRanking`**（`GET /hot`；沿用原工程，切换前完成，Owner 2026-10-01 已定，DEC-10）：按事件排名——过去 72 小时内被多个独立信源共同讨论的事件取前 10（窗口 Owner 2026-11-13 改为每天 72 小时，TASK-0642；网页列出全部符合条件的事件，机器出口仍取前 10），独立信源按发布方与来源族去重、转载同稿不计，法规文书不进榜（BR-SEL-05、BR-EVT-11、DEC-62）。响应 = `{content_version, generated_at, computed_at（榜单计算时间）, rule_version（榜单规则版本）, window: {start, end}, entries: HotEntry[]}`，至多 10 条、名次从 1 起。**公开 API 与 MCP、RSS 的形态只给名次**：`HotEntry` = `{rank, event: EventCard, representative: ItemCard, independent_source_count, report_count}`，**没有 `heat`（热度值）、趋势与变化百分比、徽标、热度走势**（沿用原工程：公开 `hot-topics` 与 MCP `get_hot` 只给名次，`events/hot-read.ts` 注明“网页显示热度值，机器出口只给名次”）。数据不足时（没有被多个独立信源共同讨论的事件）返回 200 与空 `entries`，页面显示诚实空态“暂时没有足够的多来源事件”（DR-85），不凑数、不显示虚假排名。
+- **热点榜的网页形态 `SiteHotRanking`**（`GET /api/site/hot`，仅读者站使用，同源，不属于对外出口）：每条在 `HotEntry` 之外另带 `heat`（热度值，保留一位小数）、`trend`（`up` / `down` / `flat` / `new` / `unknown`；与 6 小时前相比，只比较采集进度已赶上的参与者，无可比时为 `unknown`）、`trend_pct`、`badges`（`new` / `rising` / `surge` 的子集）、`participant_count`、`source_names`（至多 8 个）、`latest`（最新进展一句话）、`latest_at`、`first_report_at`、`spark`（过去 24 小时每小时热度，旧→新，没有可比快照的小时为 null；峰值由页面从中取）；事件页（`GET /api/site/events/{id}`）另带每小时热度走势 `heat_series` 与“为什么热”`why_hot`（48 小时参与者数、近 6 小时新参与者数、近 24 小时报道数、观察是否完整、当前名次与热度值）。热度公式、窗口与衰减见 BR-EVT-11（原工程现值：窗口 48 小时、半衰期 24 小时）。这些字段**永不进入**公开 API、RSS、MCP 的任何响应（AC-OUT-22）。
+- **精选视图与精选同步**（沿用原工程的 `selected`，切换前完成）：`GET /items?view=featured` 是普通列表视图，数据不足时返回 200 与空 `items`，页面按 PG-02 与 DR-85 显示（首页不带筛选时先放最新动态）；精选只含已过**露出闸**的条目（入选资料等事件归组完成，最多 3 分钟，`visible_after`），同一事件在精选里只出现一次（择代表稿）。为让 Agent 保持一份完整的本地精选副本，公开 API 另有两个同步端点：`FeaturedSnapshot`（`GET /featured/snapshot`，参数 `limit` 1–1000、默认 500，`page` 为上一页的 `next_page`）= `{as_of, cursor（同步水位，不透明）, count, has_more, next_page, items: ItemCard[]}`，`items` 按 ID 排序；`FeaturedChanges`（`GET /featured/changes`，参数 `cursor` 必填、取自快照或上一次变更的 `cursor`，`limit` 1–100、默认 100）= `{cursor, count, has_more, changes: ({op: upsert, changed_at, item: ItemCard} | {op: remove, changed_at, id})[]}`。用法：先取一次完整快照，再用它的 `cursor` 反复取变更；分页续取沿用首页的水位；水位缺失、无法识别或来自重建前的账本返回 409 `snapshot_required`，客户端重新取快照；下架或取消精选时变更里出现 `remove`，新快照不含该条目（60 秒内，DEC-48）。原工程的 `fields=minimal` 不沿用：它去掉署名与原文链接，与“每条公开内容带署名”冲突（INV-20）。【设计】（原工程 `publication/v1.ts` 的 `selectedSnapshot` / `selectedChanges` 与 `reference/public-v1.openapi.json`）
 
 ### 3.6 报告、主题、产品更新、收藏、设置、分面
 
-- `ReportCard` = `{id, type: daily / weekly / monthly / policy_weekly / policy_monthly, period_key（资讯线沿用 AIHOT：日报 = 出刊日 YYYY-MM-DD，周报 = 所覆盖的 ISO 周 YYYY-Www，月报 = 所覆盖的自然月 YYYY-MM；法规周月汇总按北京时间自然周、自然月）, title, summary, period_start, period_end（覆盖的时间窗，北京时间，左闭右开；资讯日报为出刊日前一日 08:00 至出刊日 08:00，带时分；周报为上一个 ISO 周，月报为上一个自然月）, timezone: "Asia/Shanghai", issued_at（出刊时间，即编制完成的时刻；正常为日报 08:00、周报周一 10:00、月报 1 日 10:30，补出的刊期晚于此；页面把出刊日期与覆盖期间分开显示）, edition, correction_of, item_count, status: compiled / synthesizing / ready / synthesis_failed, coverage_note}`。报告列表响应另有 `status: available / empty`，区分“本期没有内容”与“生成失败”。
+- `ReportCard` = `{id, type: daily / weekly / monthly / policy_weekly / policy_monthly, period_key（资讯线沿用原工程：日报 = 出刊日 YYYY-MM-DD，周报 = 所覆盖的 ISO 周 YYYY-Www，月报 = 所覆盖的自然月 YYYY-MM；法规周月汇总按北京时间自然周、自然月）, title, summary, period_start, period_end（覆盖的时间窗，北京时间，左闭右开；资讯日报为出刊日前一日 08:00 至出刊日 08:00，带时分；周报为上一个 ISO 周，月报为上一个自然月）, timezone: "Asia/Shanghai", issued_at（出刊时间，即编制完成的时刻；正常为日报 08:00、周报周一 10:00、月报 1 日 10:30，补出的刊期晚于此；页面把出刊日期与覆盖期间分开显示）, edition, correction_of, item_count, status: compiled / synthesizing / ready / synthesis_failed, coverage_note}`。报告列表响应另有 `status: available / empty`，区分“本期没有内容”与“生成失败”。
 - `Report` = `ReportCard` + `sections: {title, paragraphs: {text, evidence_ids, item_ids}[]}[]`、`items`、`evidence`、`withdrawn_item_ids`（阅读时提示“部分原收录内容现已不可公开，阅读时已移除”）。`/reports` 只列新闻线三种类型；法规周/月汇总走 `/policies/reports`（DEC-62）。
-- **报告选材（DEC-65，沿用 AIHOT）**：日报、周报、月报从**精选候选**里取材，同一事实去重，受版面容量限制；日报导语、周报与月报综述由模型写（AI-13，矿业化；失败退回确定性标题与要点，由 `status` 表达）；`item_count` 是本期**实际刊载**的条目数，不是本期全部合格内容的条数；`coverage_note` 写明本期取材范围（取材于精选候选，不代表本期全部内容），全量内容在“全部矿业动态”里看。**出刊时间与时间窗也沿用 AIHOT**（北京时间，BR-TIME-09）：日报每天 08:00 出刊，日期为 D 的日报覆盖 [D-1 08:00, D 08:00)；周报每周一 10:00、月报每月 1 日 10:30；每小时检查一次并补出缺的刊期；资料进入站点后跨过刊期边界才确定精选公开时间的，归入下一期候选池，**不设“补录”**，历史期只因更正与下架修订（DEC-65）；法规周月汇总是另一套确定性快照（北京时间自然周、自然月），不受本条影响（`10-policy-service.md`）。
+- **报告选材（DEC-65，沿用原工程）**：日报、周报、月报从**精选候选**里取材，同一事实去重，受版面容量限制；日报导语、周报与月报综述由模型写（AI-13，矿业化；失败退回确定性标题与要点，由 `status` 表达）；`item_count` 是本期**实际刊载**的条目数，不是本期全部合格内容的条数；`coverage_note` 写明本期取材范围（取材于精选候选，不代表本期全部内容），全量内容在“全部矿业动态”里看。**出刊时间与时间窗也沿用原工程**（北京时间，BR-TIME-09）：日报每天 08:00 出刊，日期为 D 的日报覆盖 [D-1 08:00, D 08:00)；周报每周一 10:00、月报每月 1 日 10:30；每小时检查一次并补出缺的刊期；资料进入站点后跨过刊期边界才确定精选公开时间的，归入下一期候选池，**不设“补录”**，历史期只因更正与下架修订（DEC-65）；法规周月汇总是另一套确定性快照（北京时间自然周、自然月），不受本条影响（`10-policy-service.md`）。
 - `Topic` = `{id, kind: country / mineral / company / project / policy, slug, title, summary, count}`；五个维度按 Owner 原话定（国家、金属、矿企、项目、法律监管，DEC-26）；`policy` 类只带指向法规栏目的筛选条件，不重复列条目；`company`、`project` 在实体词表可用后才出现；分类是筛选项，不是主题维度。`GET /topics/{id}` = `Topic` + 条目与事件列表。
 - `ProductUpdate` = `{id, type: {code: announcement / update / improvement / retirement, label: 公告 / 更新 / 优化 / 下线}, title, paragraphs[], highlights[], published_time}`。类型固定四值，登记前校验，失败阻断发布并告警（旧站曾因用了枚举外的“修复”而漏记，见 R16-docs-006）；没有新产品说明的软件版本登记一条简短的例行维护记录。站点接口 `page_size` 默认 30、最大 50；公开 API 游标。【已验证】（旧 `apps/web/lib/reader/types.ts:168-180@main`、`services/live_pipeline/release_notes.py:13-14,39-41@main`）
 - `Saved`（`GET /saved?ids=a,b`，≤100，条目、事件、法规文书的 ID 可混用，类型由 ID 前缀判定）= `{content_version, generated_at, items: ItemCard[], events: EventCard[], policies: PolicyCard[], unavailable_ids}`（收藏引用带类型：条目、事件、法规文书，通则 11）；已下架与失效只返回 `unavailable_ids`，不泄露下架理由。收藏只存在读者浏览器，接口只做解析；读者站也用它在撤回代次变化时核对当前页对象（§2.2）。
@@ -348,7 +348,7 @@
 - `PolicyThread` = `{id, title, summary, jurisdictions, stages: {stage_label, policy_id 或 null, event_id 或 null, time: TimeAssertion, relation}[], policies: PolicyCard[]}`，阶段标签用受控词，不作为文书的数据模型。
 - `PolicyScopeList`（`GET /policies/scope`）= `{items: {jurisdiction: Jurisdiction, readable_count}[], note}`：33 国与 EU/UN/OECD 分别列出当前可读篇数；篇数不代表信源或法域覆盖完成率，组织不计入国家。
 - `JurisdictionCard`（`GET /jurisdictions`，法域字典）= `Jurisdiction` + `{news_scope, policy_scope, news_count, policy_count}`。
-- 法规周/月汇总 = `Report`（`type=policy_weekly / policy_monthly`）+ `coverage: {jurisdiction, registered_source_count, receipt_status, available_count}[]`（全部国家与组织逐项列登记来源与回执情况）；成员分区与“补录”见 BR-POL-14（法规线周月汇总按北京时间自然周、自然月，确定性快照）；资讯线报告的选材与出刊时间见 BR-RPT-02、BR-TIME-09（沿用 AIHOT）。
+- 法规周/月汇总 = `Report`（`type=policy_weekly / policy_monthly`）+ `coverage: {jurisdiction, registered_source_count, receipt_status, available_count}[]`（全部国家与组织逐项列登记来源与回执情况）；成员分区与“补录”见 BR-POL-14（法规线周月汇总按北京时间自然周、自然月，确定性快照）；资讯线报告的选材与出刊时间见 BR-RPT-02、BR-TIME-09（沿用原工程）。
 - 依据：B:contracts/openapi.json 的 `Policy`、`PolicyCard`、`PolicyVersionRef`、`PolicyExpression`、`InterpretationSection`、`ReadingPage`；法规分支只读协议（`packages/contracts/policy/README.md:3-39@policy`）。法规分支的列表游标绑定“公开代次”并在变化时返回 409 `policy_publication_changed`；v2.0 改为与资讯线一致的筛选绑定游标（§2.3），资格变化靠每次查询重新过滤，以免外部程序翻页频繁失败。【设计】
 
 ### 3.8 法规接口的筛选参数
@@ -396,11 +396,11 @@
 
 ### 4.2 站点接口（`/api/site`）
 
-只供读者站，全部 GET（反馈除外），页码分页；JSON 形状与公开 API 同源，另加页面需要的聚合。下表“AIHOT 对应”列标明底座路由的去留（`apps/api/src/routes/site.ts`）。
+只供读者站，全部 GET（反馈除外），页码分页；JSON 形状与公开 API 同源，另加页面需要的聚合。下表“原工程对应”列标明底座路由的去留（`apps/api/src/routes/site.ts`）。
 
-| 路径 | 页面用途与聚合 | AIHOT 对应 |
+| 路径 | 页面用途与聚合 | 原工程对应 |
 |---|---|---|
-| `GET /items` | 全部动态、精选、搜索与筛选：`page`、`page_size`、`view`、`q`、`category`、`jurisdiction`、`mineral`、`source`、`from`、`to`、`on`、`topic`、`seen_version`、`fold`（`event` / `none`：事件折叠只用于无 `q` 与筛选条件的默认浏览，带搜索词或筛选时一律按篇；折叠卡的代表稿带 `independent_source_count`，页面写“另有 N 家来源报道”；默认 `event`——Owner 2026-10-01 已定（Q-26，A）：全部矿业动态里同一事件折叠成一张卡，展示沿用 AIHOT 的事件卡与事件页（代表稿 + “另有 N 家来源报道” + 事件综述），搜索与筛选仍按篇，DEC-25、通则 7；公开 API 不折叠）；返回 `total`、`has_more`、`facets`、`day_counts`；有 `q` 且首页时另含 `policy_matches: {total, items: PolicyCard[≤5]}`（全库搜索的“法规政策”分区，链接到 `/policies/{id}`，DEC-62） | 改造：合并 `timeline`（游标）与 `pool`（页码，上限 50 页）为单一页码接口 |
+| `GET /items` | 全部动态、精选、搜索与筛选：`page`、`page_size`、`view`、`q`、`category`、`jurisdiction`、`mineral`、`source`、`from`、`to`、`on`、`topic`、`seen_version`、`fold`（`event` / `none`：事件折叠只用于无 `q` 与筛选条件的默认浏览，带搜索词或筛选时一律按篇；折叠卡的代表稿带 `independent_source_count`，页面写“另有 N 家来源报道”；默认 `event`——Owner 2026-10-01 已定（Q-26，A）：全部矿业动态里同一事件折叠成一张卡，展示沿用原工程的事件卡与事件页（代表稿 + “另有 N 家来源报道” + 事件综述），搜索与筛选仍按篇，DEC-25、通则 7；公开 API 不折叠）；返回 `total`、`has_more`、`facets`、`day_counts`；有 `q` 且首页时另含 `policy_matches: {total, items: PolicyCard[≤5]}`（全库搜索的“法规政策”分区，链接到 `/policies/{id}`，DEC-62） | 改造：合并 `timeline`（游标）与 `pool`（页码，上限 50 页）为单一页码接口 |
 | `GET /items/{id}` | 详情中文视图；按“站内展示”许可返回正文；含事件摘要与来源列表 | 改造：`items/:id` |
 | `GET /items/{id}/reading` | `expression_id` 选中文/原文表达；块游标 | 改造：取代 `items/:id/original` |
 | `GET /saved` | 收藏解析（条目、事件与文书）；也供撤回代次变化时核对当前页对象（§2.2） | 改造：`items/availability` |
@@ -417,7 +417,7 @@
 | `GET /policies`、`/policies/{id}`、`/policies/{id}/reading`、`/policies/{id}/history`、`/policies/scope`、`/policies/reports`、`/policies/reports/{id}`、`/policy-threads/{id}` | 法规栏目三页、版本记录页与周月汇总；列表用 `page`/`page_size`，版本记录与正文块按游标（正文每页 20 个节点）；返回位置与收藏状态独立于新闻 | 新增 |
 | `POST /feedback` | 见 §4.3 | 改造：`feedback.ts` |
 
-不在本契约内的 AIHOT 站点路由（`stats`、`items/:id/markdown`、`img-proxy`、`codex-reset*`）按 `04-architecture/04-aihot-adoption.md` 的差距表处置；`codex-reset*` 属 AI 行业专属模块，删除。
+不在本契约内的原工程站点路由（`stats`、`items/:id/markdown`、`img-proxy`、`codex-reset*`）按 `04-architecture/04-baseline-adoption.md` 的差距表处置；`codex-reset*` 属 AI 行业专属模块，删除。
 
 ### 4.3 反馈提交（DEC-53）
 
@@ -477,5 +477,5 @@ v2.0 的“旧公开路径处置表”（旧 RSS 与旧页面链接 301、旧机
 | 全文再分发权限 | 无结构化字段、全文权限不分渠道 | 无 | 九项（新建信源一律允许，`owner_declared`）加预留的第十项 `syndicate_fulltext`，仍按 Q-47 默认关闭（§2.9） |
 | AI 标识 | 文案含“已人工复核” | 无 | `ai_label` 两值加 `ai_metadata`，任何出口不出现“已复核”（§2.9） |
 | 公网探针与发布标识 | 无 | 无 | 经限流的 `/api/v3/freshness`、发布标识响应头；`/healthz`、`/readyz` 不属公网契约（§2.13） |
-| 精选、热点、条目评分（v2.1） | 公开页不显示数字分；热点默认 7 天 3 个来源（均为自设规则） | 无正式规则，保留入口并显示“暂未启用” | 沿用 AIHOT，切换前完成：`ItemCard.score`（两次评分平均值向下取整，无评分为 null）；`/hot` 机器形态只给名次；`featured/snapshot`、`featured/changes`（§3.2、§3.5） |
-| 报告选材与出刊时间（v2.1） | 报告按价值组织；北京自然日 / 周 / 月，次日 08:00 后出刊 | 覆盖本期全部合格材料 | 沿用 AIHOT：从精选候选取材、同一事实去重、版面容量限制；日报 08:00（[前一日 08:00, 当日 08:00)，以出刊日为键）、周报周一 10:00、月报 1 日 10:30，跨界归入下一期候选池，不设补录（DEC-65，§3.6） |
+| 精选、热点、条目评分（v2.1） | 公开页不显示数字分；热点默认 7 天 3 个来源（均为自设规则） | 无正式规则，保留入口并显示“暂未启用” | 沿用原工程，切换前完成：`ItemCard.score`（两次评分平均值向下取整，无评分为 null）；`/hot` 机器形态只给名次；`featured/snapshot`、`featured/changes`（§3.2、§3.5） |
+| 报告选材与出刊时间（v2.1） | 报告按价值组织；北京自然日 / 周 / 月，次日 08:00 后出刊 | 覆盖本期全部合格材料 | 沿用原工程：从精选候选取材、同一事实去重、版面容量限制；日报 08:00（[前一日 08:00, 当日 08:00)，以出刊日为键）、周报周一 10:00、月报 1 日 10:30，跨界归入下一期候选池，不设补录（DEC-65，§3.6） |
