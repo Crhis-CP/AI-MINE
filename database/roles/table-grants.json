@@ -1298,6 +1298,15 @@
         "worker": ["SELECT", "INSERT"]
       }
     },
+    "sources.source_candidates": {
+      "module": "sources",
+      "access": "business",
+      "publicColumns": [],
+      "permissions": {
+        "private_ops": ["SELECT"],
+        "worker": ["SELECT", "INSERT", "UPDATE"]
+      }
+    },
     "feedback.feedback_private_deletions": {
       "module": "feedback",
       "access": "business",

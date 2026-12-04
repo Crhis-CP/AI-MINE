@@ -21,3 +21,7 @@ TASK-0623（Owner 2026-11-12选定效果图）：`/admin/visits`重做成深色�
 ## 运维总览（TASK-0775）
 
 Owner 2026-12-04 说后台“没有做的很好”，同一天线上因模型余额用完停了，而余额与告警只进飞书。`/admin` 现在打开`/admin/overview`（导航最上方“运维 · 总览”）：一句结论、模型余额够几天、今天新公开与新收到、信源近7天有新内容的个数、后台任务心跳；“需要处理”实时运行与飞书告警同一套检查（`collectFindings`，只读，不发消息、不改`alerts.state`），按读者受影响／今天要处理／待跟进分组；“最近每天”读每日对账存下的30天。backend/overview只经引擎的`operations/alerts`、`operations/heartbeat`、`operations/reconcile`出口读取，不写查询；检查超过10秒或出错时标明“没能检查完”，不显示成正常。接口`GET /api/admin/overview`（`OpsOverview`）供负责人与管理员读取，页面开着时每分钟重读。
+
+## 信源自动扩充流水线（TASK-0770）
+
+Owner 2026-12-04要求信源“采集一批、加一批”地自动扩充，先做阿根廷。backend/source-pipeline的任务`sources.pipeline`（worker，每10分钟）按生产设置`sources.pipeline`（缺省off；trial只试运行；on转正与自修）工作：probe读入口页，按“候选里的配置 → 候选订阅源 → 页面声明的订阅源 → 平台模板 → WordPress订阅 → 猜列表结构”逐个走引擎的正式预览，过合格线即用；run用引擎的`createSource → requestSourcePreview → updateSource`建成隔离信源（操作人`pipeline:sources`），满7天按`sources/evidence`端口的采集与条目数字判定转正、停用或自修，人在后台改过的信源放手。候选存`sources.source_candidates`，由`scripts/source-candidates.ts`从不进仓库的候选文件导入。信源周报经`sourceHealth`挂口多一行流水线进度。设计见`docs/04-architecture/source-pipeline.md`。
