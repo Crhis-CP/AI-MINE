@@ -1,0 +1,110 @@
+// The weekly accuracy sample (TASK-0787, scripts/accuracy-sample.ts): which articles and events each error kind draws
+// from, the system's own answer on each case, stratum sizes, a draw that is fixed per week and fair per stratum, and
+// nothing written.
+import "./setup.ts";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, test } from "node:test";
+import { closeDb, sql } from "@amp/backend/db";
+import { drawSample, isoWeek, readUnits, type Unit } from "../scripts/accuracy-sample.ts";
+
+after(closeDb);
+
+const now = new Date("2026-12-07T16:00:00Z");
+const hoursAgo = (h: number) => new Date(now.getTime() - h * 3_600_000);
+
+async function article(id: string, at: Date) {
+  await sql`INSERT INTO articles(id,source_id,identity_key,url,title,discovered_at,timeline_at,body_text,raw)
+    VALUES(${id},'as-src',${`k-${id}`},${`https://example.invalid/${id}`},${`原题-${id}`},${at},${at},'正文','{}'::jsonb)`;
+}
+async function verdict(id: string, label: string, at: Date) {
+  await sql`INSERT INTO analyses(article_id,input_revision,origin,relevance,selected,output,created_at)
+    VALUES(${id},1,'model',${label === "BLOCK" ? "block" : "pass"},false,${sql.json({ prefilter: { label, reason: `理由-${id}` } })},${at})`;
+}
+async function published(id: string, at: Date, opts: { score: number | null; featured?: boolean; story?: number | null; eligible?: boolean }) {
+  const featured = opts.featured ?? false;
+  await sql`INSERT INTO publications(article_id,title,source_id,channel,url,discovered_at,timeline_at,sort_at,visibility,eligible,selected,selection_candidate,score,visible_after,story_id,search_text)
+    VALUES(${id},${`标题-${id}`},'as-src','news',${`https://example.invalid/${id}`},${at},${at},${at},'public',${opts.eligible ?? true},${featured},${featured},${opts.score},${hoursAgo(200)},${opts.story ?? null},'')`;
+}
+
+test("each kind draws from its own population, with the system's answer and stratum sizes, writing nothing", async () => {
+  await sql`INSERT INTO sources(id,name,kind) VALUES('as-src','合成有色网 · 资讯','rss')`;
+  const [{ id: story } = { id: 0 }] = await sql<{ id: number }[]>`INSERT INTO stories(public_id,title) VALUES(${randomUUID()},'合成铜矿扩建') RETURNING id`;
+  // E1: blocked in the window; one passed, one blocked before the window, one blocked and later passed.
+  for (const id of ["b1", "b2", "p1", "old", "flip"]) await article(id, hoursAgo(30));
+  await verdict("b1", "BLOCK", hoursAgo(20));
+  await verdict("b2", "BLOCK", hoursAgo(21));
+  await verdict("p1", "PASS", hoursAgo(22));
+  await verdict("old", "BLOCK", hoursAgo(24 * 9));
+  await verdict("flip", "BLOCK", hoursAgo(25));
+  await sql`INSERT INTO analyses(article_id,input_revision,origin,relevance,selected,output,created_at)
+    VALUES('flip',2,'model','pass',false,${sql.json({ prefilter: { label: "PASS" } })},${hoursAgo(2)})`;
+  // 全部 and events: a featured story of two articles, an unfeatured story scored 60, an unfeatured lone article scored
+  // 50, one scored 30, one below the browse floor, one outside the window, one not eligible.
+  const rows: [string, number | null, boolean, number | null, Date, boolean][] = [
+    ["s1a", 70, true, story, hoursAgo(10), true],
+    ["s1b", 58, false, story, hoursAgo(11), true],
+    ["lone50", 50, false, null, hoursAgo(12), true],
+    ["lone30", 30, false, null, hoursAgo(13), true],
+    ["floor", 10, false, null, hoursAgo(14), true],
+    ["late", 80, false, null, hoursAgo(24 * 10), true],
+    ["hidden", 90, false, null, hoursAgo(15), false],
+  ];
+  for (const [id, score, featured, s, at, eligible] of rows) {
+    await article(id, at);
+    await published(id, at, { score, featured, story: s, eligible });
+  }
+  const [{ id: other } = { id: 0 }] = await sql<{ id: number }[]>`INSERT INTO stories(public_id,title) VALUES(${randomUUID()},'合成锂矿停产') RETURNING id`;
+  await article("s2a", hoursAgo(16));
+  await published("s2a", hoursAgo(16), { score: 60, story: other });
+
+  const before = await sql`SELECT (SELECT count(*) FROM analyses)::int AS a, (SELECT count(*) FROM publications)::int AS p`;
+  const units = await readUnits(sql, hoursAgo(24 * 7), now);
+  assert.deepEqual(await sql`SELECT (SELECT count(*) FROM analyses)::int AS a, (SELECT count(*) FROM publications)::int AS p`, before);
+
+  const ids = (us: Unit[]) => us.map((u) => u.id).sort();
+  assert.deepEqual(ids(units.E1), ["b1", "b2"]);
+  assert.ok(units.E1.every((u) => u.system_answer === false && u.system_reason?.startsWith("理由-")));
+  assert.deepEqual(ids(units.E2), ["lone30", "lone50", "s1a", "s1b", "s2a"], "全部 as readers see it: no floor-capped, late or ineligible article");
+  assert.ok(units.E2.every((u) => u.system_answer === true));
+  assert.deepEqual(ids(units.E3), [`story-${story}`]);
+  assert.deepEqual(
+    units.E3[0]!.articles.map((a) => a.article_id),
+    ["s1a", "s1b"],
+    "the event's strongest report first",
+  );
+  assert.equal(units.E3[0]!.system_answer, true);
+  assert.deepEqual(ids(units.E4), ["article-lone50", `story-${other}`]);
+  assert.deepEqual(Object.fromEntries(units.E4.map((u) => [u.id, u.stratum])), { "article-lone50": "score-45-55", [`story-${other}`]: "score-55-up" });
+  assert.ok(units.E4.every((u) => u.system_answer === false));
+});
+
+test("the draw is fixed per week, independent of row order, proportional by stratum and never empties a stratum", () => {
+  const unit = (id: string, stratum: string): Unit => ({ id, stratum, system_answer: false, system_reason: null, articles: [] });
+  const units = [...Array.from({ length: 900 }, (_, i) => unit(`a${i}`, "big")), ...Array.from({ length: 10 }, (_, i) => unit(`s${i}`, "small"))];
+  const one = drawSample("E1", units, 80, "2026W50");
+  const again = drawSample("E1", [...units].reverse(), 80, "2026W50");
+  assert.deepEqual(
+    again.cases.map((c) => c.id),
+    one.cases.map((c) => c.id),
+  );
+  assert.deepEqual(one.strata, [
+    { name: "big", population: 900, drawn: 79 },
+    { name: "small", population: 10, drawn: 1 },
+  ]);
+  assert.equal(one.cases[0]!.case, "E1-2026W50-0001");
+  assert.ok(one.cases.every((c) => c.population === (c.stratum === "big" ? 900 : 10)));
+  const nextWeek = drawSample("E1", units, 80, "2026W51");
+  assert.notDeepEqual(
+    nextWeek.cases.map((c) => c.id),
+    one.cases.map((c) => c.id),
+  );
+  // A stratum smaller than its share is taken whole.
+  assert.equal(drawSample("E1", units.slice(0, 5), 80, "2026W50").cases.length, 5);
+});
+
+test("weeks are ISO weeks", () => {
+  assert.equal(isoWeek(new Date("2026-12-07T15:59:59Z")), "2026W50");
+  assert.equal(isoWeek(new Date("2026-12-06T12:00:00Z")), "2026W49");
+  assert.equal(isoWeek(new Date("2027-01-01T00:00:00Z")), "2026W53");
+});
