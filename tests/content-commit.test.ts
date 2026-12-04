@@ -7,8 +7,8 @@ import { after, before, test } from "node:test";
 import { closeDb, sql, type Tx } from "@amp/backend/db";
 import { commitBodyResult, readCurrentBody, commitProcessingResult, upsertMaterial } from "@amp/backend/content/materials";
 import { analyzeArticle } from "@amp/backend/editorial/analyze-article";
-import { failureGroupSql, requeueFailed } from "@amp/backend/jobs/content";
-import { getBoss, QUEUES, stopBoss } from "@amp/backend/jobs/queue";
+import { failureGroupSql } from "@amp/backend/jobs/content";
+import { getBoss, stopBoss } from "@amp/backend/jobs/queue";
 import { runsOverview } from "@amp/backend/admin/runs";
 import { completeReceipt, paidRequest } from "@amp/backend/providers/receipts";
 
@@ -66,7 +66,7 @@ test("content modules and the fixed failure fragment import without a database o
   assert.equal(child.status, 0, child.stderr);
 });
 
-test("fixed failure grouping keeps masking, truncation, aggregation and targeted requeue semantics", async () => {
+test("fixed failure grouping keeps masking, truncation and aggregation", async () => {
   const messages = [null, "trace abcdef123456 request 123456", "其他错误".repeat(40), "HTTP 503"];
   for (const message of messages) {
     const [row] = await sql`SELECT ${failureGroupSql()} AS grouped FROM (SELECT ${message}::text AS processing_error) input`;
@@ -82,16 +82,6 @@ test("fixed failure grouping keeps masking, truncation, aggregation and targeted
   const [group] = await sql`SELECT ${failureGroupSql()} AS label FROM articles WHERE id=${ids[0]!}`;
   const overview = await runsOverview();
   assert.equal(overview.errors.find((row) => row.error === group!.label)?.n, 2);
-  assert.equal((await requeueFailed(group!.label)).requeued, 2);
-  const rows = await sql`SELECT id,processing_state,processing_attempts,processing_retry_at,processing_error FROM articles WHERE id=ANY(${ids})`;
-  for (const row of rows) {
-    const changed = ids.slice(0, 2).includes(row.id);
-    assert.equal(row.processing_state, changed ? "new" : "failed");
-    assert.equal(row.processing_attempts, changed ? 0 : 3);
-    if (changed) assert.deepEqual([row.processing_retry_at, row.processing_error], [null, null]);
-  }
-  const jobs = await sql`SELECT data->>'articleId' AS id FROM pgboss.job WHERE name=${QUEUES.analyze} AND data->>'articleId'=ANY(${ids})`;
-  assert.deepEqual(jobs.map((row) => row.id).sort(), ids.slice(0, 2).sort());
 });
 
 test("content transaction rolls back result and receipt on callback or final-state failure, then releases for retry", async () => {

@@ -14,11 +14,11 @@ after(async () => {
 });
 const now = new Date("2026-10-16T01:00:00Z");
 // `base` is the fixture's clock: the fixed test time, or the real time for exits that validate against the present.
-async function fixture(base = now) {
+async function fixture(base = now, reports = 2) {
   const [story] = await sql`INSERT INTO stories(public_id,title,first_report_at,latest_at) VALUES(${randomUUID()},'合成矿山扩建',${base},${base}) RETURNING id`;
   const [fact] = await sql`INSERT INTO facts(public_id,story_id,title) VALUES(${randomUUID()},${story!.id},'合成扩建获批') RETURNING id`;
   const ids = [];
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < reports; i++) {
     const source = randomUUID(),
       at = new Date(base.getTime() - 3600000),
       url = `https://example.invalid/${source}`;
@@ -252,4 +252,44 @@ test("a weekend ranking's evidence hash covers its whole 72-hour window, so with
   await sql`UPDATE publications SET visibility='withdrawn',revision=revision+1 WHERE article_id=${old}`;
   assert.notEqual(await hashAt(), entry.evidenceHash, "the withdrawal inside 48–72 hours changes the hash");
   assert.equal(rankingWindowHours(null), 48, "rankings stored before TASK-0599 keep 48 hours");
+});
+
+// TASK-0765: a story with a single public report gets no digest. On the board and on its page it shows that report's
+// own summary, read with the report's current public state, and loses it the moment the report is withdrawn.
+test("a single-report story without a digest shows its report's summary on the board and page, and not after withdrawal", async () => {
+  const { loadHot, loadStoryDetail } = await import("@amp/backend/publication/stories");
+  const { composeStoryDigest } = await import("@amp/backend/events/digest");
+  const real = new Date();
+  const f = await fixture(real, 1),
+    report = f.ids[0]!.articleId,
+    text = `合成单篇导读 ${randomUUID()}`;
+  await sql`UPDATE publications SET summary=${text} WHERE article_id=${report}`;
+  // A discussion signal is the second participant: the story qualifies for the board with one public report.
+  const source = randomUUID(),
+    at = new Date(real.getTime() - 3600000);
+  await sql`INSERT INTO sources(id,name,kind,participation_mode,last_ok_at,created_at) VALUES(${source},'合成讨论来源','rss','hot_signal',${real},'2020-01-01')`;
+  const { articleId: signal } = await upsertMaterial({
+    sourceId: source,
+    url: `https://example.invalid/${source}`,
+    title: "合成讨论线索",
+    bodyText: "合成讨论线索的原文。",
+    language: "zh",
+    publishedAt: at,
+    discoveredAt: at,
+    via: "fetch",
+  });
+  await confirmGroupingFixture(signal);
+  await sql`INSERT INTO story_signals(story_id,article_id,participant_key,source_id,kind,observed_at) VALUES(${f.storyId},${signal},${`source:${source}`},${source},'signal',${at})`;
+  assert.deepEqual(await composeStoryDigest(f.storyId), { updated: false }, "one report: no digest and no model request");
+  await computeHotRanking(real);
+  const [identity] = await sql`SELECT public_id::text AS id, digest, summary FROM stories WHERE id=${f.storyId}`;
+  assert.equal(identity!.digest, null);
+  assert.equal(identity!.summary, null);
+  const entry = (await loadHot()).entries.find((e) => e.story.publicId === identity!.id);
+  assert.ok(entry, "the story is on the board");
+  assert.equal(entry.summary, text);
+  assert.equal((await loadStoryDetail(f.storyId, real))!.excerpt?.text, text);
+  await sql`UPDATE publications SET visibility='withdrawn',operator_withdrawn=true,revision=revision+1 WHERE article_id=${report}`;
+  assert.ok(!JSON.stringify(await loadHot()).includes(text), "a withdrawn report's summary leaves the board at once");
+  assert.ok(!JSON.stringify(await loadStoryDetail(f.storyId, real)).includes(text), "and the page");
 });

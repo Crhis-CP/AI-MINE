@@ -5,6 +5,7 @@ import { AdminDateIntent, AdminDateCorrection, AdminDatePlan, AdminDateResult } 
 import { TimeAssertion } from "@amp/contracts/time-assertion";
 import { beijingDate, beijingMidnight, beijingTime } from "@amp/contracts/time";
 import {
+  AUTOMATIC_BACKFILL_REASONS,
   decideTimeline,
   isHistorical,
   saveCorrectedSourceTime,
@@ -67,7 +68,7 @@ async function makePlan(a: CorrectionMaterial, input: z.infer<typeof AdminDateIn
   const history = !!(date && (a.published_at ? a.published_at.getTime() < now.getTime() - 7 * 86400000 : isHistorical(a)));
   if (history && date!.getTime() >= now.getTime() - 7 * 86400000) throw new Conflict("历史内容不能通过日期校正刷入近期资讯");
   if (!history && isHistorical(a)) throw new Conflict("历史内容只校正有明确原文依据的历史日期");
-  const explicit = ["unknown-publication-time", "stale-on-discovery"].includes(a.backfill_reason ?? "") ? null : a.backfill_reason;
+  const explicit = AUTOMATIC_BACKFILL_REASONS.includes(a.backfill_reason ?? "") ? null : a.backfill_reason;
   const timeline = history
     ? {
         publishedAt: date,

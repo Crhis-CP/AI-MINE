@@ -45,7 +45,7 @@ const PEAK = { now: () => new Date("2030-01-07T02:00:00Z") };
 const scope = { hosts: ["example.com"], path_prefixes: ["/"], document_types: [], excluded_content: [] };
 const SOURCE = `english-copy-${T}`;
 let n = 0;
-async function article(opts: { language?: string; title?: string; selected?: boolean } = {}) {
+async function article(opts: { language?: string; title?: string; selected?: boolean; score?: number } = {}) {
   n += 1;
   const { articleId } = await upsertMaterial({
     sourceId: SOURCE,
@@ -61,7 +61,7 @@ async function article(opts: { language?: string; title?: string; selected?: boo
   const selected = opts.selected ?? false;
   await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, reason_zh, score, selected, prompt_version, receipt_ids, output)
     VALUES (${articleId}, 1, 'rule', 'pass', 'project_development', ${`铜矿项目标题${n}-${T}`}, ${`合成导读：铜矿项目获批，产能 12 万吨 ${n}-${T}`}, '理由',
-      ${selected ? 90 : 40}, ${selected}, ${scopeVersion}, ${[await scopeReceipt(articleId)]}, ${sql.json(scopeOutput)})`;
+      ${opts.score ?? (selected ? 90 : 40)}, ${selected}, ${scopeVersion}, ${[await scopeReceipt(articleId)]}, ${sql.json(scopeOutput)})`;
   await completeMaterialGrouping(articleId, 1, { addsValue: selected, reason: "合成归组" }, null);
   await publishArticle(articleId, { releasedAt: new Date(Date.now() - 60_000) });
   return articleId;
@@ -229,4 +229,16 @@ test("a fresh item's English title and summary are written at once, even in a pe
   assert.deepEqual(await runEnglishCopyJob({ articleId: id }, PEAK), { state: "written" });
   assert.equal(hits, before + 1);
   assert.deepEqual(await projected(id), { title_en: `English title ${T}`, summary_en: `English summary ${T}` });
+});
+
+test("capped noise below the browse floor is neither queued, run nor backfilled for an English copy (TASK-0765)", async () => {
+  const id = await article({ score: 15 });
+  assert.deepEqual(await englishJobs(id), [], "publication queues nothing");
+  const before = hits;
+  // A job queued before the score fell, or a retry, stops before the paid call.
+  assert.deepEqual(await runEnglishCopyJob({ articleId: id }, OFF_PEAK), { state: "not_needed" });
+  assert.equal(hits, before);
+  assert.deepEqual(await projected(id), { title_en: null, summary_en: null });
+  const page = await englishCopyBackfillPage(null, 1000);
+  assert.ok(!page.items.some((item) => item.articleId === id), "the backfill leaves it out");
 });

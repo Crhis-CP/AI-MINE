@@ -74,7 +74,7 @@ const MAX_EXTRACT_FAILURES = 3;
 /**
  * Minutes before each rewrite of copy that came back without a usable Chinese title or summary (TASK-0594). Each is a
  * new paid writing request; the judging steps reuse their receipts. After the last, the article ends in "failed" with
- * its reason on the runs page, where the owner can queue it again (requeueFailed asks under the next number).
+ * its reason on the runs page; a retry starts from that item's diagnosis page.
  */
 const COPY_RETRY_MINUTES = [30, 180];
 export const COPY_INCOMPLETE = "copy_incomplete";
@@ -960,20 +960,6 @@ export async function recordExtractDeferral(articleId: string, error: CrawlDefer
 
 /** How the runs page groups failures: the message with ids and numbers masked. */
 export const failureGroupSql = () => sql`regexp_replace(left(coalesce(processing_error, '(no message)'), 120), '[0-9a-f]{8,}|[0-9]{4,}', '…', 'g')`;
-
-/**
- * Admin: failed articles of the last 30 days back into processing, all or one failure group. The
- * first ones are queued now; the safety net picks up the rest within minutes.
- */
-export async function requeueFailed(group: string | null): Promise<{ requeued: number }> {
-  const rows = await sql<{ id: string }[]>`
-    UPDATE articles SET processing_state = 'new', processing_attempts = 0, processing_retry_at = NULL, processing_error = NULL
-    WHERE processing_state = 'failed' AND discovered_at > now() - interval '30 days'
-      AND (${group}::text IS NULL OR ${failureGroupSql()} = ${group})
-    RETURNING id`;
-  for (const r of rows.slice(0, 500)) await queueProcessing(r.id);
-  return { requeued: rows.length };
-}
 
 /** One item whose model copy came back incomplete before rewrites existed (TASK-0594); see scripts/resume-copy.ts. */
 export interface IncompleteCopyCandidate {
