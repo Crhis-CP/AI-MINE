@@ -94,6 +94,13 @@ test("a fresh recovered date can leave automatic quarantine while an explicit im
   assert.equal((await row(saved.articleId)).backfill_reason, "future-publication-time");
   await updateMaterialSourceDate(saved.articleId, 1, f.observation(f.today, 0));
   assert.deepEqual([(await row(saved.articleId)).backfill, (await row(saved.articleId)).backfill_reason], [false, null]);
+  // The normal collection path: the future time arrives with its date evidence, which must keep the reason too.
+  const g = await fixture(),
+    ahead = addDays(g.today, 2),
+    evidenced = await upsertMaterial({ ...g.material, publishedAt: beijingMidnight(ahead), ...g.observation(ahead, 0) });
+  assert.deepEqual([(await row(evidenced.articleId)).backfill, (await row(evidenced.articleId)).backfill_reason], [true, "future-publication-time"]);
+  await updateMaterialSourceDate(evidenced.articleId, 1, g.observation(g.today, 1));
+  assert.deepEqual([(await row(evidenced.articleId)).backfill, (await row(evidenced.articleId)).backfill_reason], [false, null]);
 });
 
 test("equivalent date spelling changes evidence without withdrawing a confirmed grouping decision", async () => {

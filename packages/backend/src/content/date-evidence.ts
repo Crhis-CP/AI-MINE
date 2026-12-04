@@ -186,7 +186,9 @@ export async function commitDateObservation(
   const publishedAt = time?.utc ? new Date(time.utc) : time?.local_date ? beijingMidnight(time.local_date) : null;
   const automatic = AUTOMATIC_BACKFILL_REASONS.includes(article.backfill_reason ?? "");
   const explicit = automatic ? null : (article.backfill_reason ?? (article.backfill ? "existing-backfill" : null));
-  const timeline = decideTimeline(publishedAt, article.discovered_at, explicit);
+  // A date judged to be in the future keeps its own reason (it is automatic, so a reliable correction clears it).
+  const future = verdict.status === "pending" && verdict.reason === "future" ? "future-publication-time" : null;
+  const timeline = decideTimeline(publishedAt, article.discovered_at, explicit ?? future);
   const oldTime = article.source_date_state === "reliable" && old?.status === "reliable" ? old.time : null;
   const updated = await tx`UPDATE articles SET source_date_version = source_date_version + 1, source_date_observation_id = ${selectedId},
     source_date_state = ${verdict.status}, source_date_error = ${verdict.status === "pending" ? (parsed.reason ?? verdict.reason) : null},
