@@ -155,7 +155,7 @@ after(async () => {
   await closeDb();
 });
 
-test("SIGTERM during the final paid writing call still commits the complete analysis and publication", async () => {
+test("SIGTERM during the final paid writing call and the structure beside it still commits the complete analysis and publication", async () => {
   active = {
     calls: [],
     scoreAsked: gate(),
@@ -166,8 +166,8 @@ test("SIGTERM during the final paid writing call still commits the complete anal
     writingAnswer: gate(),
     failScore: false,
   };
+  // The structure runs after the scores, beside the writing (TASK-0767): both are in flight when the worker stops.
   active.scoreAnswer.open();
-  active.structureAnswer.open();
   const queue = QUEUES.analyze;
   const boss = await getBoss();
   await boss.createQueue(queue, { policy: "short", retryLimit: 4, retryDelay: 1, expireInSeconds: 120 });
@@ -183,10 +183,16 @@ test("SIGTERM during the final paid writing call still commits the complete anal
   });
   const jobId = await boss.send(queue, { articleId, lane: "news" }, { singletonKey: articleId, retryDelay: 1, retryBackoff: false });
   const running = worker();
-  await Promise.race([Promise.all([running.ready, active.writingAsked!.promise]), running.done.then(() => assert.fail("worker exited before writing"))]);
+  await Promise.race([
+    Promise.all([running.ready, active.writingAsked!.promise, active.structureAsked.promise]),
+    running.done.then(() => assert.fail("worker exited before writing")),
+  ]);
   running.child.kill("SIGTERM");
   await running.stopping;
   active.writingAnswer!.open();
+  await delay(200);
+  assert.equal(running.child.exitCode, null, "the process stays alive while the structure owns a paid response");
+  active.structureAnswer.open();
   await running.done;
   assert.deepEqual(active.calls.slice().sort(), ["prefilter", "score", "score", "structure", "understand"]);
   assert.equal((await sql`SELECT state FROM pgboss.job WHERE id=${jobId}`)[0]!.state, "completed");
@@ -205,7 +211,7 @@ test("SIGTERM during the final paid writing call still commits the complete anal
 });
 
 for (const failScore of [false, true])
-  test(`SIGTERM during ${failScore ? "failed" : "successful"} first score drains slower structure and leaves a retryable job`, async () => {
+  test(`SIGTERM during ${failScore ? "failed" : "successful"} first score starts no structure or writing and leaves a retryable job`, async () => {
     active = { calls: [], scoreAsked: gate(), structureAsked: gate(), scoreAnswer: gate(), structureAnswer: gate(), failScore };
     const queue = QUEUES.analyze;
     const boss = await getBoss();
@@ -226,10 +232,9 @@ for (const failScore of [false, true])
     await sql`UPDATE articles SET processing_attempts=2,processing_error='prior temporary failure',processing_queued_at=now() WHERE id=${articleId}`;
     const jobId = await boss.send(queue, { articleId, lane: "news" }, { singletonKey: articleId, retryDelay: 1, retryBackoff: false });
     const first = worker();
-    await Promise.race([
-      Promise.all([first.ready, active.scoreAsked.promise, active.structureAsked.promise]),
-      first.done.then(() => assert.fail("worker exited before both requests")),
-    ]);
+    // The structure waits for the scores (TASK-0767), so only the first score is in flight.
+    active.structureAnswer.open();
+    await Promise.race([Promise.all([first.ready, active.scoreAsked.promise]), first.done.then(() => assert.fail("worker exited before the score"))]);
     first.child.kill("SIGTERM");
     await first.stopping;
     active.scoreAnswer.open();
@@ -238,11 +243,12 @@ for (const failScore of [false, true])
         !!(await sql`SELECT 1 FROM receipts WHERE subject=${`article:${articleId}@1`} AND purpose='score_article' AND status IN ('received','failed')`)[0],
       "score receipt",
     );
-    assert.equal(first.child.exitCode, null, "the process stays alive while structure owns a paid response");
-    assert.equal((await sql`SELECT state FROM pgboss.job WHERE id=${jobId}`)[0]!.state, "active");
-    assert.deepEqual(active.calls.filter((s) => s !== "prefilter").sort(), ["score", "structure"], "no second score or writing starts during shutdown");
-    active.structureAnswer.open();
     await first.done;
+    assert.deepEqual(
+      active.calls.filter((s) => s !== "prefilter"),
+      ["score"],
+      "no second score, structure or writing starts during shutdown",
+    );
     const [article] = await sql`SELECT processing_state,processing_attempts,processing_error FROM articles WHERE id=${articleId}`;
     assert.deepEqual({ ...article }, { processing_state: "new", processing_attempts: 2, processing_error: "prior temporary failure" });
     const partial = await sql`SELECT selected, score, output FROM analyses WHERE article_id=${articleId}`;
@@ -255,7 +261,6 @@ for (const failScore of [false, true])
       [
         ["prefilter_article", "completed"],
         ["score_article", failScore ? "failed" : "received"],
-        ["structure_article", "received"],
       ],
     );
     assert.equal((await sql`SELECT state FROM pgboss.job WHERE id=${jobId}`)[0]!.state, "retry", "pg-boss owns restart recovery");
@@ -265,7 +270,7 @@ for (const failScore of [false, true])
     restarted.child.kill("SIGTERM");
     await restarted.done;
     assert.equal(active.calls.filter((s) => s === "prefilter").length, 1);
-    assert.equal(active.calls.filter((s) => s === "structure").length, 1, "the slow structure answer was saved and reused");
+    assert.equal(active.calls.filter((s) => s === "structure").length, 1);
     assert.equal(active.calls.filter((s) => s === "score").length, failScore ? 3 : 2, "two ordered successful scores, only a rejected request repeats");
     assert.equal(active.calls.filter((s) => s === "understand").length, 1);
     const [result] = await sql`SELECT selected,score,receipt_ids FROM analyses WHERE article_id=${articleId} ORDER BY id DESC LIMIT 1`;

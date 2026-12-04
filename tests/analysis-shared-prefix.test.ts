@@ -76,7 +76,8 @@ const provider = await stub(async (_hit, req) => {
     usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
   });
   if (step === "prefilter") return answer({ label: "PASS", reason: "合成涉矿材料" });
-  if (step === "score") return answer(scoreAxes(marker.startsWith("HIGH") || marker === "REUSESHARE" ? 80 : 10));
+  // Not selected but above the browse floor, so the structure still runs (TASK-0767).
+  if (step === "score") return answer(scoreAxes(marker.startsWith("HIGH") || marker === "REUSESHARE" ? 80 : 30));
   if (step === "structure")
     return answer({
       scope: "single",

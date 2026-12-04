@@ -78,6 +78,8 @@ const MARKERS = [
   "TITLEONLY",
   "EMPTYCASE",
   "STFAIL",
+  "SUBFLOOR",
+  "ONFLOOR",
   "WMEND",
   "WNUMBER",
   "WIDENTITY",
@@ -805,11 +807,29 @@ test("structure distinguishes composite scope and legacy missing scope stays unk
   assert.equal(normalized.fact, null);
 });
 
-test("structure failure settles its receipt without starting a writing request", async () => {
+test("structure failure settles its receipt; the writing beside it is kept and reused by the retry", async () => {
+  scoreAnswers.STFAIL = [30, 30, 30, 30];
   const id = await article("STFAIL");
   await assert.rejects(analyzeArticle(id), /HTTP 400.*invalid structure request/);
   assert.equal((await sql`SELECT status FROM receipts WHERE subject=${`article:${id}@1`} AND purpose='structure_article'`)[0].status, "failed");
-  assert.deepEqual(calls("STFAIL").sort(), ["prefilter", "score", "score", "structure"]);
+  // The structure runs after the scores, beside the writing (TASK-0767), so the writing was already asked.
+  assert.deepEqual(calls("STFAIL").sort(), ["prefilter", "score", "score", "structure", "summarize"]);
+  await assert.rejects(analyzeArticle(id), /HTTP 400.*invalid structure request/);
+  assert.equal(calls("STFAIL").filter((s) => s === "summarize").length, 1, "the retry reuses the paid writing");
+});
+
+test("TASK-0767: an item every score puts below the browse floor gets no structure request", async () => {
+  scoreAnswers.SUBFLOOR = [19, 19];
+  scoreAnswers.ONFLOOR = [20, 20];
+  const low = await article("SUBFLOOR");
+  const at = await article("ONFLOOR");
+  await analyzeArticle(low);
+  await analyzeArticle(at);
+  assert.deepEqual(calls("SUBFLOOR").sort(), ["prefilter", "score", "score", "summarize"]);
+  assert.deepEqual(calls("ONFLOOR").sort(), ["prefilter", "score", "score", "structure", "summarize"]);
+  const lowRow = await row(low);
+  assert.deepEqual([lowRow.relevance, Number(lowRow.score), lowRow.category], ["pass", 19, null], "judged and written, without a category");
+  assert.ok(lowRow.title_zh, "the item keeps its Chinese title and summary");
 });
 
 test("wording only runs for configured matches, reuses its paid result and retains the accounting", async (t) => {

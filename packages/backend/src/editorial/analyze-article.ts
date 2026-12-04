@@ -2,7 +2,7 @@
 // (prefilter, then the scores beside the structure, then the writing), shapes the result with normalizeAnalysis and
 // writes it to `analyses`. Kept as current code: the rewrite (DEC-79) no longer replaces it since 2026-12-04 (TASK-0740);
 // the steps, their prompts, versions and input builders are in analyze.ts.
-import { meetsThreshold, scoreMean, scoreSettled } from "@amp/industry/selection";
+import { meetsThreshold, scoreMean, scoreSettled, SELECTION } from "@amp/industry/selection";
 import { evaluateSourcePolicy, readCurrentSourcePolicy } from "../admin/sources.ts";
 import { beginMaterialGrouping } from "../content/grouping.ts";
 import { commitProcessingResult } from "../content/materials.ts";
@@ -49,6 +49,13 @@ export async function runAnalysis(a: AnalyzeInputArticle, opts: StepOpts & { sta
   return finishAnalysis(a, prefilter, opts);
 }
 
+/**
+ * Every score taken is below the browse floor (SELECTION.browseFloor): the "all" list does not show the item without a
+ * search, and grouping skips it (groupFloor). Unscored, refused or missing scores are not below it.
+ */
+export const belowBrowseFloor = (scores: AnalysisRun["scores"]) =>
+  !!scores && !scores.refused && scores.values.length > 0 && Math.max(...scores.values) < SELECTION.browseFloor;
+
 async function finishAnalysis(
   a: AnalyzeInputArticle,
   prefilter: NonNullable<AnalysisRun["prefilter"]>,
@@ -62,21 +69,25 @@ async function finishAnalysis(
     const scores = await runSelectionScores(a, opts);
     return { prefilter, scores, writing: null, structure: null };
   }
-  // The structure step needs nothing from the scores: it runs beside them.
-  const structure = runStructure(a, opts).then(
-    (value) => ({ value }),
-    (error: unknown) => ({ error }),
-  );
+  const scores = await runSelectionScores(a, opts);
+  const mean = scores && !scores.refused && scoreSettled(scores.values, scores.threshold, SCORE_CALLS) ? scoreMean(scores.values) : null;
+  const near = mean !== null && (meetsThreshold(scores!.values, scores!.threshold) || mean > UNDERSTAND_FLOOR);
+  // The structure step runs after the scores, beside the writing (TASK-0767): an item every score puts below the
+  // browse floor gets none, since readers do not see it without a search and it is not grouped. The writing starts at
+  // the same time as before, so the item is not published later; the material is already cached by then.
+  const structure: Promise<{ value: AnalysisRun["structure"] } | { error: unknown }> = belowBrowseFloor(scores)
+    ? Promise.resolve({ value: null })
+    : runStructure(a, opts).then(
+        (value) => ({ value }),
+        (error: unknown) => ({ error }),
+      );
   try {
-    const scores = await runSelectionScores(a, opts);
-    const mean = scores && !scores.refused && scoreSettled(scores.values, scores.threshold, SCORE_CALLS) ? scoreMean(scores.values) : null;
-    const near = mean !== null && (meetsThreshold(scores!.values, scores!.threshold) || mean > UNDERSTAND_FLOOR);
-    const s = await structure;
-    if ("error" in s) throw s.error;
     const original = originalPostCopy(a.xPost, a.url);
     const writing: NonNullable<AnalysisRun["writing"]> = original
       ? { kind: "verbatim", model: null, titleZh: original.title, summaryZh: original.summary ?? "", reasonZh: null, tags: null, receiptIds: [], reused: true }
       : await mendWording(a, (near ? await runUnderstand(a, opts) : null) ?? (await runSummarize(a, opts)), opts);
+    const s = await structure;
+    if ("error" in s) throw s.error;
     return { prefilter, scores, writing, structure: s.value };
   } finally {
     // A score/writing error or deploy must not let the job finish while a paid structure request
