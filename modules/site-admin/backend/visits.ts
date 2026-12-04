@@ -102,6 +102,16 @@ function rememberRepeat(key: string, minute: number) {
   lastSeen.set(key, minute);
 }
 
+/**
+ * The day's new-address quota is held per network under an HMAC with the process secret, like the client key: the
+ * quota outlives a write, and a raw address must not (decision ledger: addresses stay in memory only until the next write).
+ */
+export function networkQuotaKey(address: string): string {
+  return createHmac("sha256", clientSecret)
+    .update(`network\n${visitorNetwork(address)}`)
+    .digest("base64url");
+}
+
 /** Record one beacon in memory. Returns whether it counted as a reader page view. Never throws, never waits. */
 export function recordVisit(hit: VisitHit): boolean {
   const page = readerPage(hit.path);
@@ -143,7 +153,7 @@ export function recordVisit(hit: VisitHit): boolean {
       pathNetworks.day = day;
       pathNetworks.counts.clear();
     }
-    const network = visitorNetwork(hit.address);
+    const network = networkQuotaKey(hit.address);
     const added = pathNetworks.counts.get(network);
     const quota = added === undefined ? pathNetworks.counts.size < MAX_PATH_NETWORKS : added < NEW_PATHS_PER_NETWORK_PER_DAY;
     if (paths.size >= MAX_PATHS_PER_DAY || !quota) path = page.route;

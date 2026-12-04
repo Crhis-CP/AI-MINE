@@ -202,6 +202,14 @@ test("one network sending made-up item addresses cannot fill the day's list of p
   assert.equal(rows.filter((r) => r.path.startsWith("/items/fake-")).length, 200, "one network adds at most 200 addresses a day");
   assert.equal(views.get("/items/:id"), 100, "the rest still count, under the route");
   assert.equal(views.get("/items/real-one"), 1);
+  // The quota is held under a keyed digest of the network, never the address itself.
+  const { networkQuotaKey } = await import("../modules/site-admin/backend/visits.ts");
+  assert.equal(networkQuotaKey("2001:db8:5:6::1"), networkQuotaKey("2001:db8:5:6::2"));
+  assert.notEqual(networkQuotaKey("203.0.113.60"), networkQuotaKey("203.0.113.61"));
+  for (const address of ["203.0.113.60", "2001:db8:5:6::1"]) {
+    const key = networkQuotaKey(address);
+    assert.ok(!key.includes(address) && !key.includes("2001") && /^[\w-]{43}$/.test(key), key);
+  }
 });
 
 test("the beacon answers 204 and counts only reader pages; the overview needs a signed-in operator", async () => {
