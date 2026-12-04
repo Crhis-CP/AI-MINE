@@ -22,6 +22,8 @@ export interface ReplayRow {
   title: string;
   excerpt: string | null;
   body_head: string | null;
+  /** The article changed after this verdict: the stored material is not what the model judged, so it is not replayed. */
+  stale?: boolean;
 }
 
 export interface RuleTally {
@@ -39,6 +41,8 @@ export interface ScopeReplayReport {
   generatedAt: string;
   windowDays: number;
   judged: number;
+  /** Verdicts left out because the article was revised after them (counted, never replayed against newer material). */
+  stale: number;
   byLabel: Record<ModelLabel, number>;
   rules: RuleTally[];
   /** Model calls the rules would have saved: every rule block is one prefilter request not made. */
@@ -55,7 +59,12 @@ export function tallyScope(rows: Iterable<ReplayRow>, meta: { generatedAt: strin
   const counts = new Map(RULES.map((rule) => [rule, { blocks: 0, modelBlock: 0, modelPass: 0, modelUnknown: 0 }]));
   const disagreements: ScopeReplayReport["disagreements"] = [];
   let judged = 0;
+  let stale = 0;
   for (const row of rows) {
+    if (row.stale) {
+      stale++;
+      continue;
+    }
     judged++;
     byLabel[row.label]++;
     const v = scopeVerdict({ sourceName: row.source_name, title: row.title, excerpt: row.excerpt, body: row.body_head });
@@ -74,7 +83,7 @@ export function tallyScope(rows: Iterable<ReplayRow>, meta: { generatedAt: strin
     const { rate, lower, upper } = wilson(c.modelBlock, c.blocks);
     return { rule, ...c, agreement: { rate, lower, upper } };
   });
-  return { version: SCOPE_RULES_VERSION, ...meta, judged, byLabel, rules, savedCalls: rules.reduce((sum, r) => sum + r.blocks, 0), disagreements };
+  return { version: SCOPE_RULES_VERSION, ...meta, judged, stale, byLabel, rules, savedCalls: rules.reduce((sum, r) => sum + r.blocks, 0), disagreements };
 }
 
 const pct = (value: number) => `${(value * 100).toFixed(1)}%`;
@@ -82,7 +91,7 @@ const pct = (value: number) => `${(value * 100).toFixed(1)}%`;
 export function summaryLines(r: ScopeReplayReport): string[] {
   return [
     `规则层预筛回放（${r.version}，只读事务：是，生成于 ${r.generatedAt}，近 ${r.windowDays} 天）`,
-    `模型预筛判过：${r.judged} 篇（PASS ${r.byLabel.PASS}、BLOCK ${r.byLabel.BLOCK}、UNKNOWN ${r.byLabel.UNKNOWN}）`,
+    `模型预筛判过：${r.judged} 篇（PASS ${r.byLabel.PASS}、BLOCK ${r.byLabel.BLOCK}、UNKNOWN ${r.byLabel.UNKNOWN}）${r.stale ? `；判定后稿件又改过、不回放 ${r.stale} 篇` : ""}`,
     ...r.rules.map(
       (t) =>
         `  ${t.rule}：规则挡 ${t.blocks}，模型也挡 ${t.modelBlock}，模型放 ${t.modelPass}，模型 UNKNOWN ${t.modelUnknown}；` +
@@ -132,9 +141,10 @@ export async function runScopeReplay(db: Sql, opts: { days: number; now?: Date }
     const [{ read_only } = { read_only: "" }] = await tx<{ read_only: string }[]>`SELECT current_setting('transaction_read_only') AS read_only`;
     if (read_only !== "on") throw new Error("scope replay: the transaction is not read-only; nothing read");
     const rows = await tx<ReplayRow[]>`
-      SELECT j.article_id, j.label, j.reason, s.name AS source_name, ar.title, ar.excerpt, left(ar.body_text, ${BODY_HEAD_CHARS}) AS body_head
+      SELECT j.article_id, j.label, j.reason, s.name AS source_name, ar.title, ar.excerpt, left(ar.body_text, ${BODY_HEAD_CHARS}) AS body_head,
+        ar.revision <> j.input_revision AS stale
       FROM (
-        SELECT DISTINCT ON (a.article_id) a.article_id, a.output->'prefilter'->>'label' AS label, a.output->'prefilter'->>'reason' AS reason
+        SELECT DISTINCT ON (a.article_id) a.article_id, a.input_revision, a.output->'prefilter'->>'label' AS label, a.output->'prefilter'->>'reason' AS reason
         FROM analyses a
         WHERE a.created_at >= ${since} AND jsonb_typeof(a.output->'prefilter') = 'object'
         ORDER BY a.article_id, a.input_revision DESC, a.id DESC

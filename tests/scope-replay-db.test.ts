@@ -40,9 +40,14 @@ test("the replay tallies the latest prefilter verdict per rule and lists every d
   // outside the window, and an article whose latest judgement has no prefilter answer: neither counts
   await judged("sr-7", "scope-agri", "老新闻", "BLOCK", hoursAgo(24 * 20));
   await judged("sr-8", "scope-agri", "尚未预筛", null, hoursAgo(3));
-  // a later judgement of sr-2 supersedes the earlier one
+  // sr-2 was revised and judged again: the later judgement of the current revision supersedes the earlier one
+  await sql`UPDATE articles SET revision = 2 WHERE id = 'sr-2'`;
   await sql`INSERT INTO analyses(article_id,input_revision,origin,relevance,selected,output,created_at)
     VALUES('sr-2',2,'model','pass',false,${sql.json({ prefilter: { label: "PASS", reason: "复判" } })},${hoursAgo(1)})`;
+
+  // judged, then the article was revised before any new verdict: the stored material is not what the model saw
+  await judged("sr-9", "scope-agri", "全省春耕备耕工作部署", "PASS", hoursAgo(4));
+  await sql`UPDATE articles SET revision = 2 WHERE id = 'sr-9'`;
 
   const before = await sql`SELECT (SELECT count(*) FROM analyses)::int AS analyses, (SELECT count(*) FROM articles)::int AS articles`;
   const report = await runScopeReplay(sql, { days: 14, now });
@@ -50,6 +55,7 @@ test("the replay tallies the latest prefilter verdict per rule and lists every d
   assert.deepEqual(afterCounts, before);
 
   assert.equal(report.judged, 6);
+  assert.equal(report.stale, 1);
   assert.deepEqual(report.byLabel, { PASS: 3, BLOCK: 2, UNKNOWN: 1 });
   const general = report.rules.find((r) => r.rule === "general-department")!;
   assert.deepEqual([general.blocks, general.modelBlock, general.modelPass, general.modelUnknown], [3, 1, 2, 0]);
@@ -61,6 +67,7 @@ test("the replay tallies the latest prefilter verdict per rule and lists every d
   assert.deepEqual(report.disagreements.map((d) => d.articleId).sort(), ["sr-2", "sr-3", "sr-5"]);
   assert.equal(report.disagreements.find((d) => d.articleId === "sr-2")!.reason, "复判");
   assert.match(summaryLines(report).join("\n"), /只读事务：是/);
+  assert.match(summaryLines(report).join("\n"), /不回放 1 篇/);
   assert.match(renderReport(report), /高标准农田建设推进会/);
 });
 

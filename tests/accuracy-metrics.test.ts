@@ -28,6 +28,16 @@ test("the target needs at least 300 cases with at most 2 errors to be claimed", 
   assert.equal(verdict(wilson(0, 20), 0.02), "too_few");
 });
 
+test("fewer than 300 clear cases never back a met, even with no error and a bound under the target", () => {
+  const clean = Array.from({ length: 150 }, () => ({ stratum: "all", system: false, judges: [false, false] as const }));
+  const m = measure(clean, { all: 100_000 }, 0.02);
+  assert.ok(m.upper < 0.02, `upper ${m.upper}`);
+  assert.equal(m.verdict, "too_few");
+  // A clear miss is still reported as a miss on few cases.
+  const bad = Array.from({ length: 50 }, (_, i) => ({ stratum: "all", system: i < 10, judges: [false, false] as const }));
+  assert.equal(measure(bad, { all: 100_000 }, 0.02).verdict, "not_met");
+});
+
 test("a stratified sample is reweighted to the population, so oversampling the hard stratum does not inflate the rate", () => {
   // 100 hard cases near the line (10 wrong) and 100 easy ones (none wrong), but easy articles are 90% of the population.
   const r = stratifiedRate([
@@ -65,6 +75,11 @@ test("cases the two judges disagree on are 'either': never errors, counted apart
   assert.equal(m.either, 2);
   assert.equal(m.strata[0]!.judged, 299);
   assert.equal(m.strata[0]!.errors, 1);
-  assert.equal(m.verdict, "met");
+  // 299 clear cases: the two "either" cases never make up the 300 a "met" needs.
+  assert.equal(m.clear, 299);
+  assert.equal(m.verdict, "too_few");
+  const full = measure([...cases, { stratum: "featured", system: true, judges: [true, true] }], { featured: 302 }, 0.02);
+  assert.equal(full.clear, 300);
+  assert.equal(full.verdict, "met");
   assert.throws(() => measure([{ stratum: "other", system: true, judges: [true, true] }], { featured: 10 }, 0.02), RangeError);
 });

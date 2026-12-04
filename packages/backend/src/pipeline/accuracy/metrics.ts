@@ -78,6 +78,9 @@ export function stratifiedRate(strata: readonly Stratum[]): Interval & { effecti
 /** Met, not met, or not enough judged cases yet to tell. */
 export type Verdict = "met" | "not_met" | "too_few";
 
+/** The fewest clear cases a month that may back a "met" (selection handbook section 5); "either" cases never count. */
+export const MIN_CLEAR_CASES = 300;
+
 /**
  * A measure meets its target when the upper bound is at or below it, and misses it when even the lower bound is above
  * it; in between there are too few judged cases to tell, which is never reported as met.
@@ -134,5 +137,8 @@ export function measure(cases: readonly JudgedCase[], populations: Readonly<Reco
   if (unknown.length) throw new RangeError(`cases name strata without a population: ${unknown.join(", ")}`);
   const interval = stratifiedRate(strata);
   const either = [...tally.values()].reduce((sum, row) => sum + row.either, 0);
-  return { ...interval, verdict: interval.unjudged.length ? ("too_few" as const) : verdict(interval, target), either, cases: cases.length, strata };
+  const clear = strata.reduce((sum, s) => sum + s.judged, 0);
+  const result = interval.unjudged.length ? ("too_few" as const) : verdict(interval, target);
+  // Too few clear cases never back a "met", however clean they are; a clear miss stays a miss.
+  return { ...interval, verdict: result === "met" && clear < MIN_CLEAR_CASES ? ("too_few" as const) : result, either, clear, cases: cases.length, strata };
 }
