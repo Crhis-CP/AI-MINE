@@ -7,13 +7,13 @@ AI矿策（<https://aiminingpolicy.com>）给矿业从业者提供矿业资讯�
 ## 0. 现在在做什么（DEC-79，Owner 2026-11-19）
 
 - **逐块重写、原地替换**三块：读者端页面、资讯流水线的事件归组、法规线写入侧。**一次只推进一块**（2026-12-04）：顺序资讯归组 → 读者端 → 法规线写入侧，每块走完“切换、观察、删旧”再开下一块；排队的块暂停新写、只修问题。资讯归组的切换路线见 `tasks/TASK-0740.md`。数据库与已有数据、付费调用记账、抓取器、发布脚本、登录与后台、对外接口（`/api/v1`、`/api/v3`、RSS、MCP）保留不动。
-- **分三个包上线**：地基 → 内容 → 体验。每包在真实数据的预览上给 Owner 看过，他说“上”才发布。
+- **分三个包上线**：地基 → 内容 → 体验。Codex 审计没发现问题就直接发布，不再等 Owner 说“上”（Owner 2026-12-04）。
 - **验收看读者看得到的效果**，不看“还原旧代码”，也不再以对齐上游为目标；许可与署名登记（`UPSTREAM.md`、`NOTICE`、`LICENSE`）原样保留。
 - 目录职责、数据流、新旧代码分区和一词多义对照，见系统地图 `docs/04-architecture/03-module-map.md`。
 
 ## 1. 谁做什么
 
-- **Owner（Chris）**：定产品方向。花钱的事（充值、采购、扩容、新增付费服务、一次性花模型费的回填或重算）和删除生产数据，每次由他当次决定。每个包由他说“上”。LOGO 与站名是他定的，不改。
+- **Owner（Chris）**：定产品方向。花钱的事（充值、采购、扩容、新增付费服务、一次性花模型费的回填或重算）和删除生产数据，每次由他当次决定。LOGO 与站名是他定的，不改。
 - **Claude**：架构、规则、设计与实现、任务卡，审查 Codex 的代码，并合并检查通过的 PR（Owner 2026-11-19）。上面两类之外的取舍由 Claude 决定（Owner 2026-11-13 委托），包括评分与规则调整、启用资讯线信源、读者文案与更新说明；Claude 在看板上的指示与 Owner 同等效力。
 - **Codex**：发布、线上核对与只读查询，以及 Claude 写好任务卡指派的实现。生产环境只有 Codex 动。
 - 交接只在协作看板 [Issue #348](https://github.com/Crhis-CP/AI-MINE/issues/348)：开工前读最新一条【Claude→Codex】。消息格式与细则见 `docs/06-agents/03-claude-codex-collaboration.md`。
@@ -58,7 +58,7 @@ npm run contracts:gen                 # 重新生成对外接口文档
 
 - **合并前的完整检查不用手动跑**：GitHub Actions 在每个 PR 的最终提交上自动运行 `make verify`，必过检查名为 `make-verify`。PR 描述里必须有“- 任务卡：TASK-nnnn”一行。
 - 手续类检查（任务卡、更新说明、文档链接、名称、密钥）最先跑，失败就立即结束；说明见 `scripts/verify/README.md`。
-- 正式发布只由 Codex 在 Owner 说“上”之后用 `deploy/production-release.sh` 执行；版本保留与清理见 `docs/runbooks/release-retention.md`。
+- 正式发布只由 Codex 用 `deploy/production-release.sh` 执行，审计没发现问题就直接发布（Owner 2026-12-04）；版本保留与清理见 `docs/runbooks/release-retention.md`。
 
 ## 5. 授权边界
 
