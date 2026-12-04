@@ -5,6 +5,9 @@ The image is not rebuilt: it is the image.tar.gz of the same run's four-file art
 release_artifact.verify_bundle first. Layers are compressed on the way up, so the registry's manifest
 digest differs from the local export; the config digest (which names every layer's content) must equal the
 verified config_id, and the layer list must equal rootfs_layers, or nothing is recorded as published.
+
+No tag moves. Each commit gets its own tag, sha-<commit>, and the comparison image is the nearest first-parent
+ancestor that has one, so verifications of two main commits may finish, or be re-run, in any order.
 """
 import argparse
 import base64
@@ -22,7 +25,7 @@ from release_artifact import file_info, require, verify_bundle
 
 REGISTRY = "ghcr.io"
 REPOSITORY = "ghcr.io/crhis-cp/ai-mine"
-MOVING_TAG = "main"
+ANCESTORS = 10  # first-parent ancestors searched for the comparison image
 SMALL_FILES = ("source.tar.gz", "verify-receipt.json", "release-manifest.json")
 INDEX_TYPES = {"application/vnd.oci.image.index.v1+json", "application/vnd.docker.distribution.manifest.list.v2+json"}
 DIGEST = re.compile(r"sha256:[a-f0-9]{64}")
@@ -53,9 +56,6 @@ class Registry:
     def push_archive(self, archive, reference, digestfile):
         self.skopeo("copy", "--retry-times", "3", "--digestfile", str(digestfile), "docker-archive:" + str(archive), "docker://" + reference)
         return digestfile.read_text().strip()
-
-    def retag(self, source, reference):
-        self.skopeo("copy", "--retry-times", "3", "--preserve-digests", "docker://" + source, "docker://" + reference)
 
 
 class RegistryError(Exception):
@@ -100,31 +100,33 @@ def check_published(registry, repository, digest, expected):
     return manifest
 
 
-def previous_image(registry, repository):
-    """The image the moving tag names before this push, for the transfer estimate only: never a reason to fail."""
-    try:
-        raw = registry.raw(f"{repository}:{MOVING_TAG}")
-        manifest = single_manifest(raw, "previous image")
-        config = json.loads(registry.config(f"{repository}@{sha256(raw)}"))
-        return {"manifest_digest": sha256(raw), "config_id": manifest["config"]["digest"], "layers": manifest["layers"],
-                "diff_ids": config.get("rootfs", {}).get("diff_ids", [])}, None
-    except (RegistryError, ValueError, KeyError, json.JSONDecodeError) as error:
-        return None, str(error)[:300]
+def previous_image(registry, repository, ancestors):
+    """The nearest ancestor's image, for the transfer estimate only: never a reason to fail."""
+    misses = []
+    for sha in ancestors:
+        try:
+            raw = registry.raw(f"{repository}:sha-{sha}")
+            manifest = single_manifest(raw, "previous image")
+            config = json.loads(registry.config(f"{repository}@{sha256(raw)}"))
+            return {"sha": sha, "manifest_digest": sha256(raw), "config_id": manifest["config"]["digest"], "layers": manifest["layers"],
+                    "diff_ids": config.get("rootfs", {}).get("diff_ids", [])}, None
+        except (RegistryError, ValueError, KeyError, json.JSONDecodeError) as error:
+            misses.append(f"{sha[:12]}: {str(error)[:120]}")
+    return None, "; ".join(misses)[:600] or "no ancestor commit given"
 
 
 def transfer_estimate(manifest, diff_ids, previous):
-    """What a machine that already holds the previous image downloads: layers whose blob it lacks, plus the config."""
+    """What a machine that already holds the previous image downloads: the layer blobs and config it lacks.
+    One rule with or without a previous image: no previous image means nothing is held."""
     layers = [{"digest": layer["digest"], "size": layer["size"], "diff_id": diff_id} for layer, diff_id in zip(manifest["layers"], diff_ids)]
-    total = sum(layer["size"] for layer in layers)
-    if previous is None:
-        return layers, {"total_layer_bytes": total, "previous": None, "new_layer_bytes": total, "new_layers": len(layers)}
-    have_blobs = {layer["digest"] for layer in previous["layers"]}
-    have_content = set(previous["diff_ids"])
+    have_blobs = {layer["digest"] for layer in previous["layers"]} if previous else set()
+    have_content = set(previous["diff_ids"]) if previous else set()
     new = [layer for layer in layers if layer["digest"] not in have_blobs]
+    config_new = previous is None or manifest["config"]["digest"] != previous["config_id"]
     return layers, {
-        "total_layer_bytes": total,
-        "previous": {"manifest_digest": previous["manifest_digest"], "config_id": previous["config_id"]},
-        "new_layer_bytes": sum(layer["size"] for layer in new) + (0 if manifest["config"]["digest"] == previous["config_id"] else manifest["config"]["size"]),
+        "total_bytes": sum(layer["size"] for layer in layers) + manifest["config"]["size"],
+        "previous": None if previous is None else {"sha": previous["sha"], "manifest_digest": previous["manifest_digest"], "config_id": previous["config_id"]},
+        "new_bytes": sum(layer["size"] for layer in new) + (manifest["config"]["size"] if config_new else 0),
         "new_layers": len(new),
         # Same content, different compressed bytes: would also download; reported apart so the cause is visible.
         "same_content_new_blob": sum(1 for layer in new if layer["diff_id"] in have_content),
@@ -145,32 +147,30 @@ def summary_lines(record):
         "",
         f"- Pull by digest: `{record['reference']}`",
         f"- Config (= verified image): `{record['config_id']}`",
-        f"- Compressed layers: {mb(estimate['total_layer_bytes'])} in {len(record['layers'])} layers",
+        f"- Compressed size (layers and config): {mb(estimate['total_bytes'])} in {len(record['layers'])} layers",
     ]
     if estimate["previous"] is None:
-        lines.append(f"- No previous `{MOVING_TAG}` image to compare ({record.get('previous_error') or 'first push'})")
+        lines.append(f"- No ancestor image to compare, so everything is new: {mb(estimate['new_bytes'])} ({record.get('previous_error')})")
     else:
-        lines.append(f"- New for a machine holding the previous `{MOVING_TAG}` ({estimate['previous']['manifest_digest'][:19]}): "
-                     f"{mb(estimate['new_layer_bytes'])}, {estimate['new_layers']} layers "
+        lines.append(f"- New for a machine holding ancestor `{estimate['previous']['sha'][:12]}`: "
+                     f"{mb(estimate['new_bytes'])}, {estimate['new_layers']} layers "
                      f"({estimate['same_content_new_blob']} of them same content, different compression)")
     lines += ["", "| layer | compressed |", "|---|---:|"]
     lines += [f"| `{layer['digest'][7:19]}` | {mb(layer['size'])} |" for layer in record["layers"]]
     return lines
 
 
-def publish(directory, sha, tree, manifest_sha256, output, registry, repository=REPOSITORY, workflow=None):
+def publish(directory, sha, tree, manifest_sha256, output, registry, repository=REPOSITORY, workflow=None, ancestors=()):
     manifest = verify_bundle(directory, sha, tree, manifest_sha256)
     expected = manifest["image"]
     require(not output.exists(), "Output directory must be new")
-    previous, previous_error = previous_image(registry, repository)
+    previous, previous_error = previous_image(registry, repository, ancestors)
     with tempfile.TemporaryDirectory(dir=directory.parent) as temporary:
         archive = Path(temporary) / "image.tar"
         expand_image(directory, archive)
         digest = registry.push_archive(archive, f"{repository}:sha-{sha}", Path(temporary) / "digest")
     require(DIGEST.fullmatch(digest), "skopeo returned no manifest digest")
     pushed = check_published(registry, repository, digest, expected)
-    registry.retag(f"{repository}@{digest}", f"{repository}:{MOVING_TAG}")
-    require(sha256(registry.raw(f"{repository}:{MOVING_TAG}")) == digest, f"{MOVING_TAG} tag does not name the pushed image")
     layers, transfer = transfer_estimate(pushed, expected["rootfs_layers"], previous)
     record = {
         "version": 1,
@@ -206,6 +206,9 @@ def main():
     args = parser.parse_args()
     directory = args.directory.resolve()
     tree = subprocess.check_output(["git", "--no-replace-objects", "rev-parse", f"{args.sha}^{{tree}}"], text=True).strip()
+    # The checkout carries ANCESTORS first-parent commits; a shallower history only shortens the search.
+    ancestors = subprocess.check_output(["git", "--no-replace-objects", "rev-list", "--first-parent", f"--max-count={ANCESTORS + 1}", args.sha],
+                                        text=True).split()[1:]
     # The same run wrote the manifest; its hash is read here, and every other file is checked against it.
     manifest_sha256 = file_info(directory / "release-manifest.json")["sha256"]
     token = os.environ.pop("REGISTRY_TOKEN", "")
@@ -213,7 +216,7 @@ def main():
     with tempfile.TemporaryDirectory() as private:
         registry = Registry(write_authfile(private, os.environ.get("GITHUB_ACTOR", ""), token))
         del token
-        record = publish(directory, args.sha, tree, manifest_sha256, args.output.resolve(), registry, workflow=workflow)
+        record = publish(directory, args.sha, tree, manifest_sha256, args.output.resolve(), registry, workflow=workflow, ancestors=ancestors)
     lines = summary_lines(record)
     print("\n".join(lines))
     if os.environ.get("GITHUB_STEP_SUMMARY"):

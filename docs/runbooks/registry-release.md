@@ -14,10 +14,10 @@
 
 ## 推上去的是什么
 
-- 标签 `sha-<完整提交号>`：每次合并一个，不覆盖。
-- 标签 `main`：最新一次核验通过的 main，只用来比较和给人看。**服务器永远按摘要拉，不按标签拉。**
-- 镜像不重新构建：就是四文件制品里的 `image.tar.gz`，推送时把层压缩了，所以仓库里的清单摘要和本地导出的不同。身份以**配置摘要**为准：它等于发布清单里的 `config_id`，配置里列着每一层的内容摘要（`rootfs_layers`）。作业推完会从仓库读回核对这两项，不符就失败，`main` 标签不动。
-- 运行摘要页和小制品 `registry-release-<提交>-attempt-<n>` 里的 `registry.json` 记着：拉取地址（`ghcr.io/crhis-cp/ai-mine@sha256:…`）、配置摘要、逐层压缩大小，以及“已有上一版 `main` 的机器还要新拉多少字节”。“同内容、不同压缩”的层单独计数：这类层说明压缩不稳定，和 TASK-0733 要解决的“层内容不可复现”是两回事。
+- 标签 `sha-<完整提交号>`：每次合并一个。同一提交整次重跑时，标签会指到重跑那次的镜像；之前那次的镜像仍按摘要留在仓库里。
+- **没有移动标签**（没有 `main`、`latest`）：两个 main 提交的检查可能同时跑，旧提交也可能最后才跑完或被重跑，共享的标签会被指回旧版。**服务器永远按 `registry.json` 里的摘要拉，不按标签拉。**
+- 镜像不重新构建：就是四文件制品里的 `image.tar.gz`，推送时把层压缩了，所以仓库里的清单摘要和本地导出的不同。身份以**配置摘要**为准：它等于发布清单里的 `config_id`，配置里列着每一层的内容摘要（`rootfs_layers`）。作业推完会从仓库读回核对这两项，不符就失败，不写 `registry.json`。
+- 运行摘要页和小制品 `registry-release-<提交>-attempt-<n>` 里的 `registry.json` 记着：拉取地址（`ghcr.io/crhis-cp/ai-mine@sha256:…`）、配置摘要、逐层压缩大小，以及“已有上一版的机器还要新拉多少字节”。上一版是最近一个已发布的第一父提交（往上最多找 10 个）；找不到就按全新计算。层和配置同一口径。“同内容、不同压缩”的层单独计数：这类层说明压缩不稳定，和 TASK-0733 要解决的“层内容不可复现”是两回事。
 
 ## 出事怎么办
 
@@ -34,11 +34,12 @@
 在服务器上做，不写磁盘、不改配置、不用任何凭据（匿名令牌只能读公开包）：
 
 ```bash
-# 取 main 标签里最大的一层，匿名下载到空设备，测 3 次
+# 取某次运行 registry.json 里记的镜像中最大的一层，匿名下载到空设备，测 3 次
 REPO=crhis-cp/ai-mine
+REF=sha-<那次的完整提交号>
 TOKEN=$(curl -fsS "https://ghcr.io/token?scope=repository:$REPO:pull" | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')
 LAYER=$(curl -fsS -H "Authorization: Bearer $TOKEN" -H 'Accept: application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.manifest.v1+json' \
-  "https://ghcr.io/v2/$REPO/manifests/main" | python3 -c 'import json,sys;print(max(json.load(sys.stdin)["layers"],key=lambda l:l["size"])["digest"])')
+  "https://ghcr.io/v2/$REPO/manifests/$REF" | python3 -c 'import json,sys;print(max(json.load(sys.stdin)["layers"],key=lambda l:l["size"])["digest"])')
 for i in 1 2 3; do
   curl -fsSL -o /dev/null -H "Authorization: Bearer $TOKEN" -w 'bytes=%{size_download} seconds=%{time_total} speed=%{speed_download}B/s\n' \
     "https://ghcr.io/v2/$REPO/blobs/$LAYER"

@@ -61,9 +61,8 @@ class FakeRegistry:
         self.tags[reference.rsplit(":", 1)[1]] = digest(manifest)
         return digest(manifest)
 
-    def retag(self, source, reference):
-        self.calls.append(("retag", reference))
-        self.tags[reference.rsplit(":", 1)[1]] = source.rsplit("@", 1)[1]
+    def tag(self, sha):
+        return self.tags.get(f"sha-{sha}")
 
 
 class CheckPublished(unittest.TestCase):
@@ -103,31 +102,47 @@ class CheckPublished(unittest.TestCase):
             rp.single_manifest(index, "x")
 
 
+PARENT, GRANDPARENT = "1" * 40, "2" * 40
+
+
 class TransferEstimate(unittest.TestCase):
-    def test_no_previous_image_means_everything_is_new(self):
-        self.assertEqual(rp.previous_image(FakeRegistry(None), REPO)[0], None)
-        manifest, _, expected = image([b"one", b"two"])
-        layers, transfer = rp.transfer_estimate(json.loads(manifest), expected["rootfs_layers"], None)
-        self.assertEqual((transfer["new_layer_bytes"], transfer["new_layers"], transfer["total_layer_bytes"]), (300, 2, 300))
+    def test_no_previous_image_means_everything_is_new_config_included(self):
+        self.assertIsNone(rp.previous_image(FakeRegistry(None), REPO, [PARENT])[0])
+        manifest, config, expected = image([b"one", b"two"])
+        _, transfer = rp.transfer_estimate(json.loads(manifest), expected["rootfs_layers"], None)
+        # The same rule as with a previous image: every blob not held, the config included.
+        self.assertEqual((transfer["new_bytes"], transfer["new_layers"], transfer["total_bytes"]), (300 + len(config), 2, 300 + len(config)))
 
     def test_only_missing_blobs_and_the_config_are_new(self):
         old_manifest, old_config, _ = image([b"base", b"deps", b"code-1"])
         manifest, config, expected = image([b"base", b"deps", b"code-2"])
-        registry = FakeRegistry(None, tags={"main": digest(old_manifest)}, store={digest(old_manifest): (old_manifest, old_config)})
-        previous, error = rp.previous_image(registry, REPO)
+        registry = FakeRegistry(None, tags={f"sha-{PARENT}": digest(old_manifest)}, store={digest(old_manifest): (old_manifest, old_config)})
+        previous, error = rp.previous_image(registry, REPO, [PARENT])
         self.assertIsNone(error)
         _, transfer = rp.transfer_estimate(json.loads(manifest), expected["rootfs_layers"], previous)
         self.assertEqual(transfer["new_layers"], 1)
-        self.assertEqual(transfer["new_layer_bytes"], 300 + len(config))
+        self.assertEqual(transfer["new_bytes"], 300 + len(config))
         self.assertEqual(transfer["same_content_new_blob"], 0)
+
+    def test_an_identical_image_needs_nothing(self):
+        manifest, config, expected = image([b"base", b"code"])
+        registry = FakeRegistry(None, tags={f"sha-{PARENT}": digest(manifest)}, store={digest(manifest): (manifest, config)})
+        _, transfer = rp.transfer_estimate(json.loads(manifest), expected["rootfs_layers"], rp.previous_image(registry, REPO, [PARENT])[0])
+        self.assertEqual((transfer["new_bytes"], transfer["new_layers"]), (0, 0))
+
+    def test_the_nearest_published_ancestor_is_used(self):
+        old_manifest, old_config, _ = image([b"base"])
+        registry = FakeRegistry(None, tags={f"sha-{GRANDPARENT}": digest(old_manifest)}, store={digest(old_manifest): (old_manifest, old_config)})
+        previous, _ = rp.previous_image(registry, REPO, [PARENT, GRANDPARENT])
+        self.assertEqual(previous["sha"], GRANDPARENT)
 
     def test_same_content_with_different_compression_is_counted_apart(self):
         old_manifest, old_config, _ = image([b"base"])
         manifest, _, expected = image([b"base"])
         changed = json.loads(manifest)
         changed["layers"][0]["digest"] = digest(b"other compression")
-        registry = FakeRegistry(None, tags={"main": digest(old_manifest)}, store={digest(old_manifest): (old_manifest, old_config)})
-        _, transfer = rp.transfer_estimate(changed, expected["rootfs_layers"], rp.previous_image(registry, REPO)[0])
+        registry = FakeRegistry(None, tags={f"sha-{PARENT}": digest(old_manifest)}, store={digest(old_manifest): (old_manifest, old_config)})
+        _, transfer = rp.transfer_estimate(changed, expected["rootfs_layers"], rp.previous_image(registry, REPO, [PARENT])[0])
         self.assertEqual((transfer["new_layers"], transfer["same_content_new_blob"]), (1, 1))
 
 
@@ -145,34 +160,51 @@ class Publish(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_publish(self, registry, expected):
+    def run_publish(self, registry, expected, sha=SHA, ancestors=(PARENT,), out="out"):
         verified = {"image": expected}
         with patch.object(rp, "verify_bundle", return_value=verified) as verify:
-            record = rp.publish(self.bundle, SHA, TREE, "c" * 64, self.root / "out", registry, repository=REPO)
-        verify.assert_called_once_with(self.bundle, SHA, TREE, "c" * 64)
+            record = rp.publish(self.bundle, sha, TREE, "c" * 64, self.root / out, registry, repository=REPO, ancestors=list(ancestors))
+        verify.assert_called_once_with(self.bundle, sha, TREE, "c" * 64)
         return record
 
-    def test_publish_records_the_digest_and_moves_main_after_the_check(self):
+    def test_publish_records_the_digest_under_the_commit_tag(self):
         old_manifest, old_config, _ = image([b"base", b"code-1"])
         manifest, config, expected = image([b"base", b"code-2"])
-        registry = FakeRegistry((manifest, config), tags={"main": digest(old_manifest)}, store={digest(old_manifest): (old_manifest, old_config)})
+        registry = FakeRegistry((manifest, config), tags={f"sha-{PARENT}": digest(old_manifest)}, store={digest(old_manifest): (old_manifest, old_config)})
         record = self.run_publish(registry, expected)
         self.assertEqual(record["reference"], f"{REPO}@{digest(manifest)}")
+        self.assertEqual(record["tag"], f"sha-{SHA}")
+        self.assertEqual(registry.tag(SHA), digest(manifest))
+        self.assertEqual(registry.tag(PARENT), digest(old_manifest))
         self.assertEqual(record["config_id"], expected["config_id"])
+        self.assertEqual(record["transfer"]["previous"]["sha"], PARENT)
         self.assertEqual(record["transfer"]["new_layers"], 1)
-        self.assertEqual(registry.tags["main"], digest(manifest))
-        kinds = [kind for kind, _ in registry.calls]
-        self.assertLess(kinds.index("push"), kinds.index("retag"))
         self.assertEqual(sorted(p.name for p in (self.root / "out").iterdir()), sorted([*rp.SMALL_FILES, "registry.json"]))
         self.assertEqual(json.loads((self.root / "out/registry.json").read_text())["manifest_digest"], digest(manifest))
 
-    def test_a_wrong_pushed_image_never_moves_main_or_writes_a_record(self):
+    def test_an_older_commit_finishing_last_changes_nothing_for_the_newer(self):
+        """Two main commits verify at once; the older one (or its re-run) finishes last. No tag is shared or moved."""
+        old_manifest, old_config, old_expected = image([b"base", b"code-old"])
+        new_manifest, new_config, new_expected = image([b"base", b"code-new"])
+        registry = FakeRegistry((new_manifest, new_config))
+        newer = self.run_publish(registry, new_expected, sha=PARENT, ancestors=(GRANDPARENT,), out="newer")
+        registry.pushing = (old_manifest, old_config)
+        older = self.run_publish(registry, old_expected, sha=GRANDPARENT, ancestors=(), out="older")
+        self.assertEqual(registry.tag(PARENT), digest(new_manifest))
+        self.assertEqual(registry.tag(GRANDPARENT), digest(old_manifest))
+        self.assertEqual((newer["manifest_digest"], older["manifest_digest"]), (digest(new_manifest), digest(old_manifest)))
+        self.assertEqual([kind for kind, _ in registry.calls if kind not in ("raw", "config")], ["push", "push"])
+        # The next commit compares with its own parent, whatever finished last.
+        registry.pushing = (new_manifest, new_config)
+        nxt = self.run_publish(registry, new_expected, sha=SHA, ancestors=(PARENT, GRANDPARENT), out="next")
+        self.assertEqual(nxt["transfer"]["previous"]["sha"], PARENT)
+
+    def test_a_wrong_pushed_image_writes_no_record(self):
         manifest, config, _ = image([b"base", b"other"])
         _, _, expected = image([b"base", b"verified"])
         registry = FakeRegistry((manifest, config))
         with self.assertRaises(ValueError):
             self.run_publish(registry, expected)
-        self.assertNotIn("main", registry.tags)
         self.assertFalse((self.root / "out").exists())
 
     def test_first_push_has_no_previous_image(self):
@@ -180,7 +212,8 @@ class Publish(unittest.TestCase):
         record = self.run_publish(FakeRegistry((manifest, config)), expected)
         self.assertIsNone(record["transfer"]["previous"])
         self.assertIn("manifest unknown", record["previous_error"])
-        self.assertTrue(any("first push" in line or "manifest unknown" in line for line in rp.summary_lines(record)))
+        self.assertEqual(record["transfer"]["new_bytes"], record["transfer"]["total_bytes"])
+        self.assertTrue(any("everything is new" in line for line in rp.summary_lines(record)))
 
 
 class Credentials(unittest.TestCase):
