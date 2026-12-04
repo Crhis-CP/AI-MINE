@@ -12,6 +12,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { closeDb, initializeDb, type Sql, sql, type Tx } from "@amp/backend/db";
 import { readSnapshot } from "../packages/backend/src/pipeline/accuracy/snapshot.ts";
+import { browseFloorCondition, listedCondition } from "../packages/backend/src/publication/items.ts";
 import { type Aggregate, EVENT_RULE_START, type EventReport, type EventRule, eventScore } from "../packages/backend/src/pipeline/selection/event-score.ts";
 
 export interface ReplayReport extends EventReport {
@@ -28,9 +29,11 @@ export interface ReplayEvent {
 }
 
 /**
- * Every event whose first report was first shown in [since, until), with all its reports and whether the system picked
- * it before `until`. Events with a report from before first public times were recorded are left out and counted, as
- * in the weekly sample.
+ * Every event whose first report was first shown in [since, until), and whether the system picked it before `until`:
+ * both read from every report of the event, including ones withdrawn since. The reports scored are only those readers
+ * can browse at `until` (the readers' own conditions, as in the weekly sample), so a withdrawn or no longer eligible
+ * report neither scores the event nor counts as coverage, and the replay decides on the same material the judges see.
+ * Events with a report from before first public times were recorded are left out and counted, as in the weekly sample.
  */
 export async function readEvents(db: Sql, since: Date, until: Date): Promise<{ events: ReplayEvent[]; unobserved: number }> {
   return readSnapshot(db, async (tx: Tx) => {
@@ -49,11 +52,13 @@ export async function readEvents(db: Sql, since: Date, until: Date): Promise<{ e
       first_public_at: Date | null;
       first_selected_at: Date | null;
       observed: boolean;
+      visible: boolean;
     };
     const rows: Row[] = await tx<Row[]>`
       SELECT coalesce('story-' || p.story_id::text, 'article-' || p.article_id) AS event, p.article_id, p.source_id, s.name AS source, s.tier,
         coalesce(p.original_title, p.title) AS title, p.score::text AS score, p.first_public_at, p.first_selected_at,
-        p.first_publication_observed AS observed
+        p.first_publication_observed AS observed,
+        coalesce(${listedCondition(until)} AND p.eligible ${browseFloorCondition(true)} AND p.first_public_at < ${until}, false) AS visible
       FROM publications p JOIN sources s ON s.id = p.source_id
       WHERE p.story_id = ANY(${stories}::bigint[]) OR (p.story_id IS NULL AND p.article_id = ANY(${lone}::text[]))`;
     const groups = new Map<string, Row[]>();
@@ -69,7 +74,7 @@ export async function readEvents(db: Sql, since: Date, until: Date): Promise<{ e
       const first = shown.length ? Math.min(...shown) : null;
       if (first === null || first < since.getTime() || first >= until.getTime()) continue;
       const reports = group
-        .filter((r) => r.first_public_at !== null)
+        .filter((r) => r.visible)
         .map((r) => ({
           articleId: r.article_id,
           sourceId: r.source_id,

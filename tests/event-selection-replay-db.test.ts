@@ -55,16 +55,27 @@ test("events in the window with all their reports, what the system picked, and n
   await report("lg1", "ev-a", hoursAgo(9), { score: 60, story: legacy, observed: false });
   await report("lg2", "ev-b", hoursAgo(9), { score: 66, story: legacy });
 
+  // Withdrawn reports: one high-scored report of an event no longer public, and a whole event left with only a report
+  // that lost its eligibility. Neither scores; the first still dates its event.
+  const pulled = await story("合成下架事件");
+  await report("pl1", "ev-a", hoursAgo(12), { score: 90, story: pulled });
+  await report("pl2", "ev-b", hoursAgo(11), { score: 50, story: pulled });
+  await sql`UPDATE publications SET visibility = 'withdrawn' WHERE article_id = 'pl1'`;
+  await report("gone", "ev-c", hoursAgo(13), { score: 88 });
+  await sql`UPDATE publications SET eligible = false WHERE article_id = 'gone'`;
   const before = await sql`SELECT count(*)::int AS n FROM publications`;
   const { events, unobserved } = await readEvents(sql, hoursAgo(24 * 14), now);
   assert.deepEqual(await sql`SELECT count(*)::int AS n FROM publications`, before);
   assert.deepEqual(
     events.map((e) => [e.id, e.current, e.reports.map((r) => r.articleId)]),
-    [
-      ["article-lo", true, ["lo"]],
-      ["article-pk", true, ["pk"]],
-      [`story-${lithium}`, false, ["li3", "li2", "li1"]],
-    ],
+    (
+      [
+        ["article-lo", true, ["lo"]],
+        ["article-pk", true, ["pk"]],
+        [`story-${lithium}`, false, ["li3", "li2", "li1"]],
+        [`story-${pulled}`, false, ["pl2"]],
+      ] as [string, boolean, string[]][]
+    ).sort((a, b) => (a[0] < b[0] ? -1 : 1)),
   );
   assert.equal(unobserved, 1);
 
