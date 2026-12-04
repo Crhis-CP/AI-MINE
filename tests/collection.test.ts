@@ -8,6 +8,8 @@ import { config } from "@amp/backend/config";
 import { closeDb, sql } from "@amp/backend/db";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { checkMpAccount } from "@amp/backend/sources/mp";
+import { mpHistory } from "../packages/backend/src/providers/dajiala.ts";
+import { BudgetExceededError } from "@amp/backend/providers/receipts";
 import { grantDateFixture } from "./source-date-fixture.ts";
 
 const T = tag();
@@ -17,8 +19,12 @@ const MP_SOURCE = `test-mp-${T}`;
 const MP_URL = `https://mp.weixin.qq.com/s/test-${T}`;
 let bodyCalls = 0;
 let historyOverride: Array<Record<string, string | number>> | null = null;
+let historyCalls = 0;
+let historyBroke = false;
 const dajiala = await stub((_hit, req) => {
   if (req.url.startsWith("/fbmain/monitor/v3/post_history")) {
+    historyCalls += 1;
+    if (historyBroke) return { code: 20001 };
     return {
       code: 0,
       data: historyOverride ?? [
@@ -116,4 +122,31 @@ test("first MP window retains unknown lexical dates while still excluding proven
     [rows[1]!.source_date_state, rows[1]!.source_date_error, rows[1]!.published_at, rows[1]!.observation.raw],
     ["pending", "unrecognized_format", null, "1e3"],
   );
+});
+
+test("TASK-0780: dajiala code 20001 is the balance running out, msg or not: one probe at a time, and not counted", async () => {
+  const used = async () =>
+    (
+      await sql<
+        { n: number }[]
+      >`SELECT count(*)::int AS n FROM receipt_attempts WHERE service='dajiala' AND origin='live' AND started_at > now() - interval '1 day'
+      AND (status <> 'failed' OR coalesce(error,'') !~* '余额不足')`
+    )[0]!.n;
+  const before = await used();
+  historyBroke = true;
+  historyCalls = 0;
+  try {
+    await assert.rejects(mpHistory(`gh_broke_${T}`, { subject: `synthetic:broke-1-${T}`, window: `w1-${T}`, lane: "news" }), /余额不足/);
+    const held = await mpHistory(`gh_broke_${T}`, { subject: `synthetic:broke-2-${T}`, window: `w2-${T}`, lane: "news" }).then(
+      () => assert.fail("held"),
+      (error: unknown) => error,
+    );
+    assert.ok(held instanceof BudgetExceededError && /exhausted \(balance\)/.test(held.message), String(held));
+    assert.equal(historyCalls, 1, "the second request waits for the probe");
+    assert.equal(await used(), before, "the refusal is not counted");
+  } finally {
+    historyBroke = false;
+    // Leave the shared service open for the other tests: the refusal no longer reads as one.
+    await sql`UPDATE receipt_attempts SET error='synthetic refusal cleared' WHERE service='dajiala' AND error ~ '余额不足'`;
+  }
 });

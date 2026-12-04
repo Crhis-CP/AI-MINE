@@ -10,9 +10,10 @@ import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
 import { paidRequest } from "@amp/backend/providers/receipts";
 import { upsertMaterial } from "@amp/backend/content/materials";
-import { publishArticle, republishSource } from "@amp/backend/publication/publish";
+import { republishSource } from "@amp/backend/publication/publish";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { grantDateFixture } from "./source-date-fixture.ts";
+import { publishJudged } from "./judgement-fixture.ts";
 import {
   changeOwnerLaneControls,
   changeSystemLaneControl,
@@ -128,7 +129,7 @@ test("collection CAS rejects stale stored material while publication pause prese
   assert.equal((await sql`SELECT count(*)::int n FROM articles WHERE source_id='control-source'`)[0].n, 0);
   await owner("news", "automatic", "resume");
   const saved = await upsertMaterial(material);
-  await publishArticle(saved.articleId);
+  await publishJudged(saved.articleId);
   const [prior] = await sql`SELECT * FROM publications WHERE article_id=${saved.articleId}`;
   assert.equal(prior.visibility, "public");
   await changeSystemLaneControl({
@@ -141,13 +142,13 @@ test("collection CAS rejects stale stored material while publication pause prese
     expected: { publication: 0 },
   });
   const next = await upsertMaterial({ ...material, url: `${material.url}-new` });
-  await assert.rejects(publishArticle(next.articleId), RuntimeControlPaused);
+  await assert.rejects(publishJudged(next.articleId), RuntimeControlPaused);
   assert.equal((await sql`SELECT visibility FROM publications WHERE article_id=${saved.articleId}`)[0].visibility, "public");
   const bulk = await republishSource("control-source");
   assert.equal(bulk.deferred, 1);
   assert.equal(bulk.failed, 0);
   await sql`INSERT INTO editorial_overrides(article_id,fields,visibility,updated_by) VALUES(${saved.articleId},'{}','withdrawn','synthetic-owner')`;
-  await publishArticle(saved.articleId);
+  await publishJudged(saved.articleId);
   assert.equal((await sql`SELECT visibility FROM publications WHERE article_id=${saved.articleId}`)[0].visibility, "withdrawn");
   await changeSystemLaneControl({
     lane: "news",
@@ -157,7 +158,7 @@ test("collection CAS rejects stale stored material while publication pause prese
     actor: "test-system",
     expected: { publication: 1 },
   });
-  await publishArticle(next.articleId);
+  await publishJudged(next.articleId);
   assert.equal((await sql`SELECT visibility FROM publications WHERE article_id=${next.articleId}`)[0].visibility, "public");
 });
 
