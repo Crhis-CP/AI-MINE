@@ -15,7 +15,7 @@ import { isProviderPeak, outputAllowance } from "@amp/backend/providers/llm";
 import { emptyUsage } from "../scripts/eval-model-steps-core.ts";
 import {
   callBound,
-  keyPrice,
+  keyTag,
   ledgerYuan,
   OFF_PEAK_PRICES,
   parsePrice,
@@ -61,14 +61,15 @@ test("cost: uncached input at the miss rate, cached at the hit rate, output at t
   assert.equal(requestBytesOf(["ab", "中\n"]), 4 + 7 + 16_384, "UTF-8 bytes as the JSON body carries them, escapes included");
   // The ledger: a finished attempt with a whole usage at it; anything else at the bounds recorded when it was sent.
   // Each request's price rides in its receipt's key.
-  const tagged = `article:a@1:${pricedTag("0123456789abcdef", pro)}:understand`;
-  assert.deepEqual(keyPrice(tagged, "0123456789abcdef"), pro);
-  assert.equal(keyPrice(tagged, "fedcba9876543210"), null, "another comparison's request");
-  assert.equal(keyPrice(tagged.replace("_0.15_", "_9_"), "0123456789abcdef"), null, "a hit price above the miss price");
+  const tagged = `article:a@1:${pricedTag("0123456789abcdef", "deepseek-v4-pro", pro)}:understand`;
+  assert.deepEqual(keyTag(tagged, "0123456789abcdef"), { runModel: "deepseek-v4-pro", price: pro });
+  assert.equal(keyTag(tagged, "fedcba9876543210"), null, "another comparison's request");
+  assert.equal(keyTag(tagged.replace("_0.15_", "_9_"), "0123456789abcdef"), null, "a hit price above the miss price");
+  assert.throws(() => pricedTag("0123456789abcdef", "a:b", pro), /request tag/);
   const bounds = { input_tokens: 1_000, output_tokens: 16_384 };
   const most = callBound(1_000, 16_384, pro);
   const settled = {
-    price: pro as typeof pro | null,
+    tagged: { runModel: "deepseek-v4-pro", price: pro } as { runModel: string; price: typeof pro } | null,
     model: "deepseek-v4-pro",
     status: "received",
     usage: { prompt_tokens: 10_000, completion_tokens: 2_000 } as Record<string, unknown> | null,
@@ -124,7 +125,7 @@ test("cost: uncached input at the miss rate, cached at the hit rate, output at t
   ])
     assert.equal(ledgerYuan([odd], isProviderPeak).total, 2 * most, JSON.stringify(odd.usage));
   assert.throws(() => ledgerYuan([{ ...settled, status: "unknown", bounds: null }], isProviderPeak), /上界/);
-  assert.throws(() => ledgerYuan([{ ...settled, price: null }], isProviderPeak), /读不出价格/);
+  assert.throws(() => ledgerYuan([{ ...settled, tagged: null }], isProviderPeak), /读不出价格/);
 });
 
 const result = (articleId: string, title: string, model: string): WritingResult => ({
@@ -153,6 +154,7 @@ const file = (model: string, cases: WritingResult[]): WritingResultFile => ({
   spentAfter: 0,
   settledAfter: 0,
   unsettledAfter: 0,
+  byModelAfter: null,
   startedAt: "",
   finishedAt: "",
   cases,
@@ -188,6 +190,21 @@ test("the blind sheet names no model, keeps the article order and leaves out an 
   assert.equal(m2!.wordingProblems, 4);
   assert.equal(m1!.cacheHit, 0.5);
   assert.equal(m1!.secondsPerCall, 2);
+  assert.equal(m1!.yuan, 0.05, "without a ledger, what each article added when it ran");
+  // With one, the latest ledger by model: a hold that settled later shows at its settled amount (Codex review of #628).
+  const later = {
+    ...files[0]!,
+    cases: [],
+    finishedAt: "2026-12-05T13:00:00Z",
+    settledAfter: 0.27,
+    unsettledAfter: 0,
+    byModelAfter: { m1: { settled: 0.27, unsettled: 0 } },
+  };
+  const earlier = { ...later, finishedAt: "2026-12-05T12:00:00Z", byModelAfter: { m1: { settled: 0, unsettled: 0.550368 } } };
+  const [n1, n2] = writingSummary([...files, later, earlier]);
+  assert.equal(n1!.yuan, 0.27);
+  assert.equal(n1!.unsettled, 0);
+  assert.equal(n2!.yuan, 0, "a model with no request in the ledger cost nothing");
 });
 
 // The provider stub listens on 127.0.0.1; executors' proxies must not route it.
@@ -314,7 +331,7 @@ test("draw takes selected items the content understanding wrote; run calls only 
     assert.equal(provider.hits(), 2, again.stdout);
     // One process at a time runs a comparison.
     const tag = `eval-writing-${sample.comparison}`;
-    const comparisonKey = `%:${tag}-p%:understand`;
+    const comparisonKey = `%:${tag}-%:understand`;
     const holder = await sql.reserve();
     try {
       await holder`SELECT pg_advisory_lock(hashtext(${tag}))`;
@@ -403,6 +420,10 @@ test("draw takes selected items the content understanding wrote; run calls only 
     await sql`UPDATE receipt_attempts SET usage = ${sql.json({ prompt_tokens: 10_000, completion_tokens: 2_000 })} WHERE id = ${early.id}`;
     assert.equal(await latestSpentBefore(), micro(0.216 + flashMost));
     assert.equal(provider.hits(), 6);
+    // The flash holds settle later: the next run's ledger, and so the summary, shows them at their usage (3 × 0.018).
+    await sql`UPDATE receipt_attempts a SET usage = ${sql.json({ prompt_tokens: 10_000, completion_tokens: 2_000 })}
+      FROM receipts r WHERE r.id = a.receipt_id AND r.logical_key LIKE ${comparisonKey} AND a.model = 'deepseek-flash'`;
+    assert.equal(await latestSpentBefore(), micro(0.27));
 
     const sheet = await node(["scripts/eval-writing.ts", "sheet", "--results", folder]);
     assert.match(sheet.stdout, /3 articles, 0 left out/);
@@ -412,7 +433,8 @@ test("draw takes selected items the content understanding wrote; run calls only 
     const key = JSON.parse(readFileSync(path.join(folder, "sheet-key.json"), "utf8"));
     assert.equal(key.length, 3);
     const summary = readFileSync(path.join(folder, "summary.md"), "utf8");
-    assert.match(summary, /\| deepseek-v4-pro \| 3 \| 3 \| 0 \| 0\.216 \|/);
+    assert.match(summary, /\| deepseek-v4-pro \| 3 \| 3 \| 0 \| 0\.216 \| 0 \|/);
+    assert.match(summary, /\| deepseek-flash \| 3 \| 3 \| 0 \| 0\.054 \| 0 \|/);
     assert.match(summary, /已结算 \d+(\.\d+)? 元；还没结算的请求最多 \d+(\.\d+)? 元/);
   } finally {
     await provider.close();
@@ -489,7 +511,7 @@ test("a run stopped while its first request is out leaves a readable result, and
     const [b] = await sql<{ input: number; output: number; status: string }[]>`
       SELECT (u.quote->'bounds'->>'input_tokens')::int AS input, (u.quote->'bounds'->>'output_tokens')::int AS output, a.status
       FROM receipt_attempts a JOIN receipts r ON r.id = a.receipt_id JOIN ai.usage_attempts u ON u.attempt_id = a.id
-      WHERE r.logical_key LIKE ${`%:eval-writing-${sample.comparison}-p%:understand`}`;
+      WHERE r.logical_key LIKE ${`%:eval-writing-${sample.comparison}-%:understand`}`;
     assert.equal(b!.status, "pending");
     const next = await node(["scripts/eval-writing.ts", "run", "--model", "deepseek-v4-pro", "--sample", samples, "--yuan-cap", "5", "--limit", "1"], env);
     const latest = proRuns().sort().at(-1)!;

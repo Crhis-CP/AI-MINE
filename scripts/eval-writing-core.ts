@@ -63,21 +63,24 @@ export interface AttemptBounds {
   output_tokens: unknown;
 }
 /**
- * The request tag of a comparison at a price: the price goes into every receipt's logical key, so each attempt carries
- * the price it was reserved at, wherever the sample or result files are later copied.
+ * The request tag of a comparison, a run model and a price: both go into every receipt's logical key, so each attempt
+ * carries the model it was run as and the price it was reserved at, wherever the sample or result files are later copied.
  */
-export const pricedTag = (comparison: string, p: Price) => `eval-writing-${comparison}-p${p.miss}_${p.hit}_${p.out}`;
-/** The price a receipt's logical key carries for this comparison, or null when the key is not one of its requests. */
-export function keyPrice(logicalKey: string, comparison: string): Price | null {
-  const m = new RegExp(`:eval-writing-${comparison}-p([^_:]+)_([^_:]+)_([^_:]+):understand$`).exec(logicalKey);
+export function pricedTag(comparison: string, runModel: string, p: Price) {
+  if (!/^[\w.-]+$/.test(runModel)) throw new Error(`model key ${runModel} cannot go into a request tag`);
+  return `eval-writing-${comparison}-${runModel}-p${p.miss}_${p.hit}_${p.out}`;
+}
+/** The run model and price a receipt's logical key carries for this comparison, or null when it carries none readable. */
+export function keyTag(logicalKey: string, comparison: string): { runModel: string; price: Price } | null {
+  const m = new RegExp(`:eval-writing-${comparison}-([\\w.-]+)-p([^_:]+)_([^_:]+)_([^_:]+):understand$`).exec(logicalKey);
   if (!m) return null;
-  const [miss, hit, out] = m.slice(1).map(Number) as [number, number, number];
-  return [miss, hit, out].every((n) => Number.isFinite(n) && n >= 0) && hit <= miss ? { miss, hit, out } : null;
+  const [miss, hit, out] = m.slice(2).map(Number) as [number, number, number];
+  return [miss, hit, out].every((n) => Number.isFinite(n) && n >= 0) && hit <= miss ? { runModel: m[1]!, price: { miss, hit, out } } : null;
 }
 /** One provider attempt of this comparison, as receipt_attempts records it, with the bounds recorded at sending. */
 export interface LedgerAttempt {
-  /** The price its receipt's key carries (keyPrice); null when the key carries none this comparison can read. */
-  price: Price | null;
+  /** The run model and price its receipt's key carries (keyTag); null when the key carries none this comparison can read. */
+  tagged: { runModel: string; price: Price } | null;
   model: string | null;
   status: string;
   usage: Record<string, unknown> | null;
@@ -104,6 +107,8 @@ export interface LedgerSpend {
   settled: number;
   unsettled: number;
   total: number;
+  /** The same, by the model key each request was run as. */
+  byModel: Record<string, { settled: number; unsettled: number }>;
 }
 /**
  * What the comparison has spent, from every attempt the receipts hold for it (any process, any earlier run), each at
@@ -116,20 +121,27 @@ export interface LedgerSpend {
 export function ledgerYuan(attempts: readonly LedgerAttempt[], isPeak: (at: Date) => boolean): LedgerSpend {
   let settled = 0,
     unsettled = 0;
+  const byModel: LedgerSpend["byModel"] = {};
   for (const a of attempts) {
-    const p = a.price;
-    if (!p) throw new Error(`有一次 ${a.model ?? "未知模型"} 的请求读不出价格，不能核算这个比较已花的钱`);
+    if (!a.tagged) throw new Error(`有一次 ${a.model ?? "未知模型"} 的请求读不出价格，不能核算这个比较已花的钱`);
+    const p = a.tagged.price;
+    byModel[a.tagged.runModel] ??= { settled: 0, unsettled: 0 };
+    const row = byModel[a.tagged.runModel]!;
     const usage = a.finished_at ? settledUsage(a) : null;
     if (usage) {
       const factor = touchesPeak(new Date(a.started_at), new Date(a.finished_at!), isPeak) ? PEAK_FACTOR : 1;
-      settled += factor * usageYuan(usage, p);
+      const yuan = factor * usageYuan(usage, p);
+      settled += yuan;
+      row.settled += yuan;
       continue;
     }
     if (!a.bounds || !count(a.bounds.input_tokens) || !count(a.bounds.output_tokens))
       throw new Error("有一次请求没有发出时记下的上界，不能核算这个比较已花的钱");
-    unsettled += PEAK_FACTOR * callBound(a.bounds.input_tokens, a.bounds.output_tokens, p);
+    const held = PEAK_FACTOR * callBound(a.bounds.input_tokens, a.bounds.output_tokens, p);
+    unsettled += held;
+    row.unsettled += held;
   }
-  return { settled, unsettled, total: settled + unsettled };
+  return { settled, unsettled, total: settled + unsettled, byModel };
 }
 
 export interface WritingCopy {
@@ -172,6 +184,8 @@ export interface WritingResultFile {
   /** Of spentAfter, what finished attempts billed (known), and what the unfinished still hold at their most. */
   settledAfter: number | null;
   unsettledAfter: number | null;
+  /** The same by run model, as the receipts stood when this run ended (the summary takes the latest run's). */
+  byModelAfter: LedgerSpend["byModel"] | null;
   startedAt: string;
   finishedAt: string | null;
   cases: WritingResult[];
@@ -225,13 +239,20 @@ export function writingSheet(files: readonly WritingResultFile[], seed: string |
 const round = (n: number, digits = 4) => Math.round(n * 10 ** digits) / 10 ** digits;
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 /** Per model: what it cost, how long it took, how often it failed and how long and clean its copy is. No article text. */
+/**
+ * One row per model. The cost is the model's in the latest receipts any run read (the last finished run's ledger):
+ * what settled, plus what unfinished requests still hold; without such a run, the sum of what each article added when
+ * it ran.
+ */
 export function writingSummary(files: readonly WritingResultFile[]) {
+  const ledger = lastLedger(files);
   const models = [...new Set(files.map((f) => f.model))].sort();
   return models.map((model) => {
     const cases = files.filter((f) => f.model === model).flatMap((f) => f.cases);
     const ok = cases.filter((c) => writtenCopy(c.copy));
     const calls = cases.reduce((s, c) => s + c.usage.calls, 0);
-    const yuan = cases.reduce((s, c) => s + c.yuan, 0);
+    const fromLedger = ledger?.byModel?.[model] ?? (ledger?.byModel ? { settled: 0, unsettled: 0 } : null);
+    const yuan = fromLedger ? fromLedger.settled + fromLedger.unsettled : cases.reduce((s, c) => s + c.yuan, 0);
     const tokensIn = cases.reduce((s, c) => s + c.usage.tokensIn, 0);
     return {
       model,
@@ -239,6 +260,7 @@ export function writingSummary(files: readonly WritingResultFile[]) {
       written: ok.length,
       failed: cases.length - ok.length,
       yuan: round(yuan),
+      unsettled: fromLedger ? round(fromLedger.unsettled) : null,
       yuanPerArticle: ok.length ? round(yuan / ok.length) : null,
       cacheHit: tokensIn ? round(cases.reduce((s, c) => s + c.usage.cached, 0) / tokensIn, 3) : null,
       reasoningTokensPerCall: calls ? Math.round(cases.reduce((s, c) => s + c.usage.reasoning, 0) / calls) : null,
@@ -255,24 +277,26 @@ export function lastLedger(files: readonly WritingResultFile[]) {
     .filter((f) => f.finishedAt && f.settledAfter !== null && f.unsettledAfter !== null)
     .sort((a, b) => (a.finishedAt! < b.finishedAt! ? -1 : 1))
     .at(-1);
-  return last ? { settled: last.settledAfter!, unsettled: last.unsettledAfter!, cap: last.yuanCap, at: last.finishedAt! } : null;
+  return last
+    ? { settled: last.settledAfter!, unsettled: last.unsettledAfter!, byModel: last.byModelAfter ?? null, cap: last.yuanCap, at: last.finishedAt! }
+    : null;
 }
 export function renderWritingSummary(rows: ReturnType<typeof writingSummary>, ledger: ReturnType<typeof lastLedger> = null): string {
   const n = (v: number | null) => (v === null ? "—" : String(Math.round(v * 10) / 10));
   return [
     "# 精选文字比较：客观数字",
     "",
-    "盲评前不要看这一页。表里的费用按比较的价格快照从各篇回执用量算出。",
+    "盲评前不要看这一页。费用按最新一次运行读到的回执、每次请求自己的价格算：已结算的按用量，没结算的按高峰价上界占用。",
     "",
     ledger
       ? `整个比较按回执（${ledger.at}）：已结算 ${round(ledger.settled)} 元；还没结算的请求最多 ${round(ledger.unsettled)} 元（按高峰价上界占用）；上限 ${ledger.cap} 元。`
       : "整个比较的回执核账：没有跑完的运行。",
     "",
-    "| 模型 | 篇数 | 写成 | 失败 | 总费用（元） | 每篇（元） | 缓存命中 | 每次推理 token | 每次秒数 | 标题字数 | 导读字数 | 禁用词次数 |",
-    "|---|---|---|---|---|---|---|---|---|---|---|---|",
+    "| 模型 | 篇数 | 写成 | 失败 | 总费用（元） | 其中未结占用（元） | 每篇（元） | 缓存命中 | 每次推理 token | 每次秒数 | 标题字数 | 导读字数 | 禁用词次数 |",
+    "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ...rows.map(
       (r) =>
-        `| ${r.model} | ${r.articles} | ${r.written} | ${r.failed} | ${r.yuan} | ${r.yuanPerArticle ?? "—"} | ${r.cacheHit ?? "—"} | ${r.reasoningTokensPerCall ?? "—"} | ${r.secondsPerCall ?? "—"} | ${n(r.titleChars)} | ${n(r.summaryChars)} | ${r.wordingProblems} |`,
+        `| ${r.model} | ${r.articles} | ${r.written} | ${r.failed} | ${r.yuan} | ${r.unsettled ?? "—"} | ${r.yuanPerArticle ?? "—"} | ${r.cacheHit ?? "—"} | ${r.reasoningTokensPerCall ?? "—"} | ${r.secondsPerCall ?? "—"} | ${n(r.titleChars)} | ${n(r.summaryChars)} | ${r.wordingProblems} |`,
     ),
     "",
   ].join("\n");

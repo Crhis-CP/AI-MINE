@@ -28,7 +28,7 @@ import { addUsage, draw, emptyUsage, usageOf, type Usage } from "./eval-model-st
 import {
   callBound,
   lastLedger,
-  keyPrice,
+  keyTag,
   ledgerYuan,
   OFF_PEAK_PRICES,
   PEAK_FACTOR,
@@ -161,8 +161,8 @@ async function ledger(comparison: string): Promise<LedgerAttempt[]> {
   const rows = await sql<(Omit<LedgerAttempt, "price"> & { logical_key: string })[]>`
     SELECT r.logical_key, a.model, a.status, a.usage, u.quote->'bounds' AS bounds, a.started_at, a.finished_at
     FROM receipt_attempts a JOIN receipts r ON r.id = a.receipt_id LEFT JOIN ai.usage_attempts u ON u.attempt_id = a.id
-    WHERE r.purpose = 'understand_article' AND r.logical_key LIKE ${`%:eval-writing-${comparison}-p%:understand`}`;
-  return rows.map(({ logical_key, ...a }) => ({ ...a, price: keyPrice(logical_key, comparison) }));
+    WHERE r.purpose = 'understand_article' AND r.logical_key LIKE ${`%:eval-writing-${comparison}-%:understand`}`;
+  return rows.map(({ logical_key, ...a }) => ({ ...a, tagged: keyTag(logical_key, comparison) }));
 }
 /** An upper bound of the request's bytes in either prompt layout: the system prompt, the material and the step text. */
 const requestBytes = (a: AnalyzeInputArticle) => requestBytesOf([SHARED_ANALYSIS_SYSTEM, sharedMaterial(a).text, UNDERSTAND_SYSTEM, understandUser(a)]);
@@ -200,20 +200,25 @@ async function runModel() {
   if (!(limit > 0)) throw new Error("--limit must be positive");
   const comparison = sample.comparison!;
   const price = offered,
-    tag = pricedTag(comparison, price);
+    tag = pricedTag(comparison, model, price);
   const lock = await sql.reserve();
   try {
     const [held] = await lock<{ ok: boolean }[]>`SELECT pg_try_advisory_lock(hashtext(${`eval-writing-${comparison}`})) AS ok`;
     if (!held!.ok) throw new Error("另一个进程正在跑这个比较，等它结束");
     const dir = path.dirname(samplePath);
     // One price per model and comparison: the first request fixes it in its receipt, and a run at another is refused.
-    const other = (await ledger(comparison)).find(
-      (a) => a.model === spec.model && (!a.price || a.price.miss !== price.miss || a.price.hit !== price.hit || a.price.out !== price.out),
-    );
-    if (other)
-      throw new Error(
-        `这个比较的回执已按 ${other.price ? `${other.price.miss},${other.price.hit},${other.price.out}` : "另一价格"} 给 ${spec.model} 计费；一个比较只用一套价格，要换价请重新抽样`,
-      );
+    // Requests of an earlier version of this tool carried no price in their keys: their cost cannot be read here.
+    const [legacy] = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM receipts
+      WHERE purpose = 'understand_article' AND logical_key LIKE ${`%:eval-writing-${comparison}:understand`}`;
+    if (legacy!.n) throw new Error(`这个比较有 ${legacy!.n} 个旧版请求的回执，键里没有价格，不能核账：请重新抽样开一个新比较`);
+    const other = (await ledger(comparison)).find((a) => {
+      const p = a.tagged?.price;
+      return a.model === spec.model && (!p || p.miss !== price.miss || p.hit !== price.hit || p.out !== price.out);
+    });
+    if (other) {
+      const p = other.tagged?.price;
+      throw new Error(`这个比较的回执已按 ${p ? `${p.miss},${p.hit},${p.out}` : "另一价格"} 给 ${spec.model} 计费；一个比较只用一套价格，要换价请重新抽样`);
+    }
     const outputTokens = outputAllowance(spec.key, UNDERSTAND_MAX_TOKENS);
     const done = new Set(
       resultFiles(dir)
@@ -235,6 +240,7 @@ async function runModel() {
       spentAfter: null,
       settledAfter: null,
       unsettledAfter: null,
+      byModelAfter: null,
       startedAt: new Date().toISOString(),
       finishedAt: null,
       cases: [],
@@ -319,8 +325,9 @@ async function runModel() {
     file.spentAfter = after.total;
     file.settledAfter = after.settled;
     file.unsettledAfter = after.unsettled;
+    file.byModelAfter = after.byModel;
     save(out, file);
-    const [row] = writingSummary([file]);
+    const [row] = writingSummary([{ ...file, byModelAfter: null }]);
     console.log(JSON.stringify({ ...row, stopReason: file.stopReason }));
     const yuan = (v: number) => Math.round(v * 10000) / 10000;
     console.log(
