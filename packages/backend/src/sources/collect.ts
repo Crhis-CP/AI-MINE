@@ -101,10 +101,14 @@ export function readListingDays<C extends Candidate>(candidates: C[], source: Pi
  * `identityQueryParams`; its candidates then carry an identity that keeps it, so they are not stored as one article.
  * Without the setting nothing changes: existing identities, and so existing articles, stay as they are.
  */
-function identityWithParams(c: Candidate, source: SourceRow): Candidate {
+export function identityWithParams(c: Candidate, source: Pick<SourceRow, "config">): Candidate {
   const keep = source.config.identityQueryParams;
-  if (c.identityKey || !Array.isArray(keep) || !keep.length) return c;
-  const identityKey = identityKeyForUrl(c.url, { keepParams: keep.map(String), keepFragment: source.config.preserveUrlFragment === true });
+  if (!Array.isArray(keep) || !keep.length) return c;
+  const keepFragment = source.config.preserveUrlFragment === true;
+  // An identity the adapter took from the address (RSS with preserveUrlFragment) is rebuilt with the parameters kept;
+  // one of its own (a post or record ID) stays.
+  if (c.identityKey && c.identityKey !== identityKeyForUrl(c.url, { keepFragment })) return c;
+  const identityKey = identityKeyForUrl(c.url, { keepParams: keep.map(String), keepFragment });
   return identityKey ? { ...c, identityKey } : c;
 }
 

@@ -62,3 +62,14 @@ test("a source can keep parameters that look like tracking but tell its articles
   for (const bad of [[], "source", ["bad param"], Array(21).fill("p")])
     assert.ok(unsupportedConfig("web_list", { identityQueryParams: bad }).includes("identityQueryParams"), JSON.stringify(bad));
 });
+
+test("identityQueryParams also applies when the adapter already keyed the item by its address with the fragment", async () => {
+  const { identityWithParams } = await import("../packages/backend/src/sources/collect.ts");
+  const source = { config: { identityQueryParams: ["source"], preserveUrlFragment: true } } as never;
+  const item = (url: string, identityKey?: string) => ({ url, title: "t", identityKey }) as never as Parameters<typeof identityWithParams>[0];
+  const keyOf = (url: string) => identityWithParams(item(url, identityKeyForUrl(url, { keepFragment: true }) ?? undefined), source).identityKey;
+  assert.equal(keyOf("https://gov.example/detail?source=101#body"), "url:https://gov.example/detail?source=101#body");
+  assert.notEqual(keyOf("https://gov.example/detail?source=101#body"), keyOf("https://gov.example/detail?source=102#body"));
+  // An identity of the item's own (not taken from its address) is kept.
+  assert.equal(identityWithParams(item("https://gov.example/detail?source=101", "record:7"), source).identityKey, "record:7");
+});
