@@ -17,7 +17,13 @@ import { originalPostCopy } from "../lib/text.ts";
 import { originalPostInputBlocked, originalPostAdmissionRequired } from "../lib/original-post-admission.ts";
 import { currentEvaluationDerivedInput } from "./input.ts";
 import { config } from "../config.ts";
-import { BACKFILL_TRANSLATION_MAX_DAYS, LIVE_TRANSLATION_DAYS, translationJobOptions, translationTokenEstimate } from "./translation-schedule.ts";
+import {
+  BACKFILL_TRANSLATION_MAX_DAYS,
+  demandTranslationJobOptions,
+  LIVE_TRANSLATION_DAYS,
+  translationJobOptions,
+  translationTokenEstimate,
+} from "./translation-schedule.ts";
 export { shield, unshield } from "./translation-readiness.ts";
 
 export const TRANSLATE_PROMPT_VERSION = promptVersion("translate-body");
@@ -134,9 +140,17 @@ export interface TranslationScanOptions {
   /**
    * Backfill (scripts/translate-backfill.ts): every admitted public item found within this many days, selected or
    * not, starting after `afterId` instead of the cron's stored cursor. Without it this is the cron repair: selected
-   * items of any age plus non-selected ones still inside the live window (translation-schedule.ts).
+   * items of any age plus non-selected ones inside the live window whose translation a reader has asked for (begun,
+   * TASK-0768; translation-schedule.ts).
    */
   backfillDays?: number;
+  /**
+   * Reader demand (TASK-0768; modules/site-admin ops.translation-demand): only these items, which readers opened. A
+   * non-selected item found within the backfill's reach is queued at once under the reader's key, one job per item
+   * per hour (demandTranslationJobOptions); selected items are left to the repair, which queued them at publication.
+   * Not with `backfillDays`; the repair's stored cursor is neither read nor moved.
+   */
+  opened?: readonly string[];
   afterId?: string | null;
   /** False only counts (dry run): nothing is queued. */
   enqueue?: boolean;
@@ -158,8 +172,11 @@ export async function translatePending(opts: TranslationScanOptions = {}) {
   const backfill = opts.backfillDays !== undefined;
   if (backfill && (!Number.isSafeInteger(opts.backfillDays) || opts.backfillDays! < 1 || opts.backfillDays! > BACKFILL_TRANSLATION_MAX_DAYS))
     throw new RangeError(`translation backfill days must be from 1 to ${BACKFILL_TRANSLATION_MAX_DAYS}`);
-  const since = new Date((opts.now ?? new Date()).getTime() - (opts.backfillDays ?? LIVE_TRANSLATION_DAYS) * 86_400_000);
-  const previous = backfill ? null : RepairCursor.safeParse(await latestSuccessfulRunResult("content.translate"));
+  const demand = opts.opened !== undefined;
+  if (demand && backfill) throw new RangeError("reader demand is not a backfill");
+  const days = opts.backfillDays ?? (demand ? BACKFILL_TRANSLATION_MAX_DAYS : LIVE_TRANSLATION_DAYS);
+  const since = new Date((opts.now ?? new Date()).getTime() - days * 86_400_000);
+  const previous = backfill || demand ? null : RepairCursor.safeParse(await latestSuccessfulRunResult("content.translate"));
   let afterId = backfill ? (opts.afterId ?? null) : previous?.success ? previous.data.cursor.afterId : null;
   // A complete translation of the current revision is never queued again because the prompt changed (TASK-0711).
   const bodyPending = sql`(a.language IS NOT NULL AND split_part(a.language, '-', 1) <> 'zh' AND
@@ -190,8 +207,10 @@ export async function translatePending(opts: TranslationScanOptions = {}) {
       AND qt.text_hash=pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(a.x_post->'quoted'->>'text','UTF8')),'hex') AND qt.recipe=${quoteTranslationRecipe()}
     WHERE p.visibility='public' AND p.body_mode = 'full'
       AND (p.selected OR (p.eligible AND a.discovered_at >= ${since}
-        AND (NOT p.selection_candidate OR (a.grouping_status = 'complete' AND a.grouping_input_revision = a.revision))))
+        AND (NOT p.selection_candidate OR (a.grouping_status = 'complete' AND a.grouping_input_revision = a.revision))
+        AND (${backfill || demand} OR tr.article_id IS NOT NULL)))
       AND (${!backfill} OR a.discovered_at >= ${since})
+      AND (${!demand} OR (NOT p.selected AND p.article_id = ANY(${[...(opts.opened ?? [])]}::text[])))
       AND p.article_id > ${afterId ?? ""}
       AND (${bodyPending} OR ${quotePending})
     ORDER BY p.article_id LIMIT ${limit}`;
@@ -217,11 +236,14 @@ export async function translatePending(opts: TranslationScanOptions = {}) {
         }
       }
       if (opts.enqueue !== false) {
+        // A non-selected item is queued for a reader who opened it, and resumed by the repair only once begun (TASK-0768),
+        // at once in both cases; selected items and the backfill are queued as before: a fresh item starts at once
+        // (TASK-0676), backlog waits off-peak.
+        const demanded = !backfill && !row.selected;
         const queued = await enqueue(
           QUEUES.translate,
-          { articleId: row.article_id, lane: "news" },
-          // A fresh item re-queued by this sweep starts at once, as at publication (TASK-0676); backlog waits off-peak.
-          translationJobOptions(row.article_id, row.selected, opts.now, row.fresh),
+          { articleId: row.article_id, lane: "news", ...(demanded ? { onDemand: true } : {}) },
+          demanded ? demandTranslationJobOptions(row.article_id) : translationJobOptions(row.article_id, row.selected, opts.now, row.fresh),
         );
         if (queued === undefined) break; // An expired producer gives no durable acceptance evidence.
         if (queued) enqueued++;

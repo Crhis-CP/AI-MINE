@@ -17,11 +17,11 @@ import { saveSourcePolicy } from "@amp/backend/admin/sources";
 import { upsertMaterial } from "@amp/backend/content/materials";
 import { translatePending } from "@amp/backend/editorial/translate";
 import { runAnalysisJob, runTranslationJob, sweepUnprocessed } from "@amp/backend/jobs/content";
-import { stopBoss } from "@amp/backend/jobs/queue";
+import { enqueue, QUEUES, stopBoss } from "@amp/backend/jobs/queue";
 import { publishArticle } from "@amp/backend/publication/publish";
 import { OFF_PEAK_WAIT } from "@amp/backend/providers/llm";
 import { SOURCE_PURPOSES } from "@amp/contracts/source-policy";
-import { translationDeferralOptions, translationPeakWait } from "../packages/backend/src/editorial/translation-schedule.ts";
+import { translationDeferralOptions, translationJobOptions, translationPeakWait } from "../packages/backend/src/editorial/translation-schedule.ts";
 import { changeOwnerLaneControls, listLaneControls } from "../packages/backend/src/operations/lane-controls.ts";
 
 const T = tag();
@@ -75,8 +75,12 @@ async function article(opts: { selected?: boolean; paragraphs?: number; historic
       ${scopeVersion}, ${[await scopeReceipt(articleId)]}, ${sql.json(scopeOutput)})`;
   await completeMaterialGrouping(articleId, 1, { addsValue: selected, reason: "合成归组" }, null);
   await publishArticle(articleId, { releasedAt: new Date(Date.now() - 60_000) });
-  // Backlog: queued while fresh, taken once it is past the two-day live window (TASK-0676).
-  if (opts.backlog) await sql`UPDATE articles SET discovered_at = now() - interval '3 days' WHERE id=${articleId}`;
+  // Backlog: past the two-day live window (TASK-0676), queued off-peak as the backfill queues a non-selected item
+  // (publication no longer does, TASK-0768).
+  if (opts.backlog) {
+    await sql`UPDATE articles SET discovered_at = now() - interval '3 days' WHERE id=${articleId}`;
+    await enqueue(QUEUES.translate, { articleId, lane: "news" }, translationJobOptions(articleId, false, OFF_PEAK));
+  }
   return articleId;
 }
 const jobs = (id: string) =>

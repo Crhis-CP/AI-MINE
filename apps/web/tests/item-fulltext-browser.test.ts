@@ -1,7 +1,8 @@
 // Run after `npm run build --workspace @amp/web`. The article page keeps the AI 导读 and adds the full original and its
 // full Chinese translation below it (TASK-0569; Owner 2026-11-07, DEC-78补充·新闻原文全文与中文译文), on the production
 // web server with a synthetic read-only API: 中文译文 by default, 原文 on its own address, the original while the
-// translation is being made, a Chinese original on its own, and the copyright/translation note under every body.
+// translation is being made (swapped in once made, TASK-0768), a Chinese original on its own, and the
+// copyright/translation note under every body.
 // Chinese and English interface, desktop and a 390px phone. No external network or accounts.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
@@ -68,6 +69,24 @@ function detail(id: string, original: boolean) {
       bodyLanguage: "original",
       body: { zh: null, original: "<p>PENDING ORIGINAL: the expansion was approved.</p>", zhKind: null, complete: false },
     };
+  if (id === "demand")
+    return demand.made
+      ? {
+          ...base(id),
+          readingState: "available",
+          hasTranslation: true,
+          bodyLanguage: original ? "original" : "zh",
+          body: original
+            ? { zh: null, original: "<p>DEMAND ORIGINAL: the expansion was approved.</p>", zhKind: "translation", complete: true }
+            : { zh: "<p>按需译文：扩建已获批准。</p>", original: null, zhKind: "translation", complete: true },
+        }
+      : {
+          ...base(id),
+          readingState: original ? "available" : "pending",
+          hasTranslation: false,
+          bodyLanguage: "original",
+          body: { zh: null, original: "<p>DEMAND ORIGINAL: the expansion was approved.</p>", zhKind: null, complete: false },
+        };
   if (id === "native")
     return {
       ...base(id),
@@ -81,6 +100,9 @@ function detail(id: string, original: boolean) {
     };
   return null;
 }
+
+/** The worker makes this item's translation once the test says a reader opened it (TASK-0768). */
+const demand = { made: false, reads: 0 };
 
 const api = createServer((req, res) => {
   const url = new URL(req.url!, "http://fixture");
@@ -100,6 +122,7 @@ const api = createServer((req, res) => {
           .map((id) => [id, "public"]),
       ),
     );
+  if (path === "/api/site/items/demand") demand.reads++;
   const match = /^\/api\/site\/items\/([a-z]+)(\/original)?$/.exec(path);
   const found = match ? detail(match[1]!, !!match[2]) : null;
   if (found) return send(found);
@@ -229,6 +252,25 @@ test("a pending translation shows the original with a note; a Chinese original s
     await expect(native.locator("[data-body-notice]")).toContainText("版权归原作者或来源所有。");
     await expect(native.locator("[data-body-notice]")).not.toContainText("AI 翻译");
     await expect(native.locator("[data-body-notice]")).not.toContainText("作者：");
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test("an untranslated item shows the original while its translation is made, then swaps it in", { timeout: 60000 }, async () => {
+  const { context, page, errors } = await open(390);
+  try {
+    await page.goto(`${origin}/items/demand`);
+    const body = page.locator("#article-body");
+    await expect(body.locator("[data-translation-pending]")).toHaveText("中文译文生成中，先为你显示原文。");
+    await expect(body.getByText(/DEMAND ORIGINAL/)).toBeVisible();
+    const before = demand.reads;
+    demand.made = true;
+    await expect(body.getByText("按需译文：扩建已获批准。")).toBeVisible({ timeout: 25000 });
+    await expect(body.locator("[data-translation-pending]")).toHaveCount(0);
+    await expect(body.getByText(/DEMAND ORIGINAL/)).toHaveCount(0);
+    assert.ok(demand.reads > before, "the page read the item again");
     assert.deepEqual(errors, []);
   } finally {
     await context.close();

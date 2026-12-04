@@ -384,6 +384,17 @@ export async function visitOverview(now = new Date()): Promise<VisitOverview> {
   });
 }
 
+/**
+ * The articles readers opened today or yesterday (Beijing days), by their page address: what asks for a non-selected
+ * item's translation (TASK-0768, ops.translation-demand). Bots and link prefetches were never counted (recordVisit);
+ * /en pages count under the same address. Read-only.
+ */
+export async function openedItems(now = new Date()): Promise<string[]> {
+  const rows = await sql<{ path: string }[]>`
+    SELECT path FROM ops.visit_pages WHERE day >= ${addDays(beijingDate(now), -1)}::date AND route = '/items/:id'`;
+  return [...new Set(rows.map((row) => row.path.slice("/items/".length)))];
+}
+
 async function topPages(from: string) {
   return sql<{ route: string; path: string; views: number }[]>`
     SELECT path,min(route) AS route,sum(views)::bigint AS views FROM ops.visit_pages WHERE day >= ${from}::date

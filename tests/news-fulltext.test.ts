@@ -14,6 +14,7 @@ import { translationJobOptions, translationTokenEstimate, promptTokenEstimate } 
 import { translationBudgetUnits, translationSourceManifest } from "../packages/backend/src/editorial/translation-readiness.ts";
 import { promptVersion, promptText } from "@amp/backend/editorial/prompts";
 import { translatePending } from "@amp/backend/editorial/translate";
+import { openedItems } from "../modules/site-admin/backend/visits.ts";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
@@ -206,14 +207,15 @@ test("opening news full text is audited and idempotent; policy lane, hot signal 
   assert.equal((await sql`SELECT site_fulltext FROM sources WHERE id=${B}`)[0]!.site_fulltext, true);
 });
 
-test("translation covers every admitted public item: selected at once, the rest later at a lower priority, older ones only by the backfill", async () => {
+test("translation covers every admitted public item: selected at once, the rest once a reader opens them, older ones also by the backfill", async () => {
   const S = `nf-translate-${T}`;
   await source(S, { fulltext: true });
   const selected = await article(S);
   const later = await article(S, { selected: false });
   const chinese = await article(S, { language: "zh-CN", selected: false });
   const old = await article(S, { selected: false, daysAgo: 10 });
-  for (const id of [selected, later, chinese, old]) await publishArticle(id, released());
+  const ancient = await article(S, { selected: false, daysAgo: 120 });
+  for (const id of [selected, later, chinese, old, ancient]) await publishArticle(id, released());
   const visibility = await sql<{ article_id: string; visibility: string; selected: boolean; eligible: boolean }[]>`
     SELECT article_id,visibility,selected,eligible FROM publications WHERE article_id=ANY(${[selected, later, chinese, old]}::text[])`;
   for (const row of visibility) assert.equal(row.visibility, "public", JSON.stringify(row));
@@ -225,13 +227,12 @@ test("translation covers every admitted public item: selected at once, the rest 
     [[selected, 0]],
     "a selected item is queued at once, as before",
   );
-  assert.deepEqual(
-    (await jobs(later)).map((j) => [j.singleton_key, j.priority]),
-    [[`later:${later}`, -2]],
-    "a non-selected item waits in the same queue at a lower priority",
-  );
+  // TASK-0768: about two in three non-selected items were never opened, so none is translated up front.
+  assert.equal((await jobs(later)).length, 0, "a non-selected item waits for a reader");
   assert.equal((await jobs(chinese)).length, 0, "a Chinese original is not translated");
   assert.equal((await jobs(old)).length, 0, "republishing an older item does not queue paid work on its own");
+  await translatePending({ limit: 1000 });
+  assert.equal((await jobs(later)).length, 0, "the cron repair does not start what no reader asked for");
 
   // The non-selected page shows the original with the translation pending; the guide is unchanged.
   const page = (await detail(`/api/site/items/${later}`)).json;
@@ -243,9 +244,43 @@ test("translation covers every admitted public item: selected at once, the rest 
   assert.equal(native.body.zhKind, "original");
   assert.equal(native.hasTranslation, false);
 
-  // The cron repair leaves the older item alone; the backfill counts it in a dry run and queues it on apply.
-  await translatePending({ limit: 1000 });
-  assert.equal((await jobs(old)).length, 0);
+  // Readers open the items (first-party page views): the minute job asks once for each that still needs a
+  // translation, ahead of the backlog; asking again within the hour queues nothing more.
+  await sql`INSERT INTO ops.visit_pages(day, path, route, views)
+    SELECT (now() AT TIME ZONE 'Asia/Shanghai')::date, '/items/' || id, '/items/:id', 1 FROM unnest(${[later, old, ancient, chinese, selected]}::text[]) AS id
+    ON CONFLICT (day, path) DO UPDATE SET views = ops.visit_pages.views + 1`;
+  const mine = [later, old, ancient, chinese, selected];
+  const opened = (await openedItems()).filter((id) => mine.includes(id));
+  assert.deepEqual(opened.sort(), [...mine].sort());
+  assert.equal((await translatePending({ opened })).enqueued, 2);
+  assert.equal((await translatePending({ opened })).enqueued, 0, "one job per item per hour");
+  assert.deepEqual(
+    (await jobs(later)).map((j) => [j.singleton_key, j.priority]),
+    [[`demand:${later}`, 0]],
+    "an opened item is queued once at the selected priority",
+  );
+  assert.equal((await sql<{ data: { onDemand?: boolean } }[]>`SELECT data FROM pgboss.job WHERE singleton_key=${`demand:${later}`}`)[0]!.data.onDemand, true);
+  assert.deepEqual(
+    (await jobs(old)).map((j) => j.singleton_key),
+    [`demand:${old}`],
+    "an older item inside the backfill's reach too",
+  );
+  assert.equal((await jobs(ancient)).length, 0, "past the backfill's reach nothing is queued");
+  assert.equal((await jobs(chinese)).length, 0, "a Chinese original needs none");
+  assert.deepEqual(
+    (await jobs(selected)).map((j) => j.singleton_key),
+    [selected],
+    "a selected item keeps its publication job",
+  );
+
+  // A complete translation of the current text is not asked for again, even in the next hour.
+  await sql`INSERT INTO translations (article_id, lang, revision, body_html, complete, origin)
+    VALUES (${later}, 'zh', 1, '<p>合成译文</p>', true, 'model') ON CONFLICT (article_id, lang) DO UPDATE SET complete=true, revision=1`;
+  await sql`DELETE FROM pgboss.job WHERE name='content.translate' AND singleton_key=${`demand:${later}`}`;
+  assert.equal((await translatePending({ opened: [later] })).enqueued, 0);
+
+  // The backfill counts the older items in a dry run and queues them on apply.
+  await sql`DELETE FROM pgboss.job WHERE name='content.translate' AND data->>'articleId'=${old}`;
   const dry = await translatePending({ limit: 1000, backfillDays: 30, enqueue: false, estimateSystemTokens: 1000 });
   assert.ok(dry.due >= 2, JSON.stringify(dry));
   assert.equal(dry.enqueued, 0);
@@ -258,7 +293,6 @@ test("translation covers every admitted public item: selected at once, the rest 
     (await jobs(old)).map((j) => [j.singleton_key, j.priority]),
     [[`later:${old}`, -2]],
   );
-  assert.equal((await jobs(later)).length, 1, "an item already waiting is not queued twice");
   await assert.rejects(() => translatePending({ backfillDays: 365 }), RangeError);
 });
 
