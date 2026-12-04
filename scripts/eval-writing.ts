@@ -2,29 +2,40 @@
 // items) written again by other models for the same material, for a blind read. Read-only toward the site: no analysis,
 // publication, route or setting is written. Calls go through the receipts as usage purpose "evaluation".
 //   node scripts/eval-writing.ts draw [--n 20] [--days 14] [--seed 20261204] [--out <dir>/samples.json]
-//   node scripts/eval-writing.ts run --model <key> --yuan-cap <yuan> [--price miss,hit,out] [--sample f] [--limit n] [--concurrency 1]
+//   node scripts/eval-writing.ts run --model <key> --yuan-cap <yuan> [--price miss,hit,out] [--sample f] [--limit n]
 //   node scripts/eval-writing.ts sheet --results <dir> [--seed 20261204]
-// The yuan cap counts every model's earlier results in the sample's folder, so one cap covers the whole comparison.
-// Calls are refused in the provider's peak hours (providers/peak-hours.ts), where every price doubles.
+// The yuan cap is hard and covers the whole comparison: every request is tagged with the comparison's id, and before
+// each one the spend is read back from the receipts (every model, process and earlier run; an attempt without usage
+// counts at the most a request can cost) and the request goes only if that spend plus its own most still fits. One
+// process at a time runs a comparison (a database lock); one request at a time; an evaluation never uses a backup model; drawn items carry
+// no image, so one item is one request. Calls are refused in the provider's peak hours, where every price doubles.
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { REPO_ROOT } from "@amp/backend/config";
 import { closeDb, initializeDb, sql } from "@amp/backend/db";
-import { evaluationInputFingerprint, loadAnalyzeInput, prepareEvaluationInput, runUnderstand } from "@amp/backend/editorial/analyze";
+import { evaluationInputFingerprint, loadAnalyzeInput, prepareEvaluationInput, runUnderstand, UNDERSTAND_MAX_TOKENS } from "@amp/backend/editorial/analyze";
 import { runtimeControlSnapshot } from "@amp/backend/operations/lane-controls";
 import { MODELS, offPeakWait } from "@amp/backend/providers/llm";
+import { SHARED_ANALYSIS_SYSTEM, sharedMaterial } from "../packages/backend/src/editorial/analysis-layout.ts";
+import { firstInputImage, type AnalyzeInputArticle } from "../packages/backend/src/editorial/input.ts";
 import { wordingProblems } from "../packages/backend/src/editorial/wording.ts";
+import { UNDERSTAND_SYSTEM, understandUser } from "../packages/backend/src/editorial/writing.ts";
+import { createHash } from "node:crypto";
 import { addUsage, draw, emptyUsage, usageOf, type Usage } from "./eval-model-steps-core.ts";
 import {
-  FIRST_CALL,
+  callBound,
+  ledgerYuan,
   OFF_PEAK_PRICES,
   parsePrice,
   renderWritingSummary,
+  requestBytesOf,
   usageYuan,
   writingSheet,
+  writtenCopy,
   writingSummary,
-  YuanBudget,
+  type LedgerAttempt,
+  type Price,
   type WritingCase,
   type WritingResult,
   type WritingResultFile,
@@ -44,7 +55,6 @@ const { values } = parseArgs({
     price: { type: "string" },
     sample: { type: "string" },
     limit: { type: "string" },
-    concurrency: { type: "string", default: "1" },
     results: { type: "string" },
   },
 });
@@ -89,7 +99,8 @@ async function drawSamples() {
   for (const r of picked) {
     if (cases.length >= n) break;
     const input = await loadAnalyzeInput(r.id);
-    if (!input || input.revision !== r.revision || input.xPost) continue;
+    // An image could be refused and the request sent again without it: one item is one request only without one.
+    if (!input || input.revision !== r.revision || input.xPost || firstInputImage(input)) continue;
     cases.push({
       articleId: r.id,
       revision: r.revision,
@@ -101,7 +112,10 @@ async function drawSamples() {
       stored: { titleZh: r.title_zh, summaryZh: r.summary_zh, reasonZh: r.reason_zh },
     });
   }
-  save(out, { format: "writing-bakeoff-samples-v1", seed: values.seed, drawnAt: new Date().toISOString(), cases });
+  const drawnAt = new Date().toISOString();
+  // The comparison's id tags every request it makes, so its spend can be read back from the receipts.
+  const comparison = createHash("sha256").update(`${values.seed}:${drawnAt}:${out}`).digest("hex").slice(0, 16);
+  save(out, { format: "writing-bakeoff-samples-v1", comparison, seed: values.seed, drawnAt, cases });
   const counts: Record<string, number> = {};
   for (const c of cases) counts[lang(c.language)] = (counts[lang(c.language)] ?? 0) + 1;
   console.log(JSON.stringify({ out, cases: cases.length, ...counts, candidates: rows.length }));
@@ -112,7 +126,7 @@ async function drawSamples() {
 class Skip extends Error {}
 const REFUSED = /\b(401|402|403|429)\b|quota|insufficient|balance|arrearage|throttl|rate.?limit/i;
 const attemptMark = async () => Number((await sql<{ id: string }[]>`SELECT coalesce(max(id), 0)::text AS id FROM receipt_attempts`)[0]!.id);
-/** What the provider billed for these receipts after the mark: reused receipts cost nothing and count nothing. */
+/** What the provider billed for these receipts after the mark (for the report); reused receipts cost nothing. */
 async function usageSince(receiptIds: number[], mark: number): Promise<Usage> {
   if (!receiptIds.length) return emptyUsage();
   const rows = await sql<{ usage: Record<string, unknown> | null; latency_ms: number | null; model: string | null }[]>`
@@ -120,86 +134,108 @@ async function usageSince(receiptIds: number[], mark: number): Promise<Usage> {
     WHERE ra.receipt_id IN ${sql([...new Set(receiptIds)])} AND ra.id > ${mark}`;
   return rows.reduce((total, r) => addUsage(total, usageOf(r.usage, r.latency_ms ?? 0, r.model)), emptyUsage());
 }
+/** Every attempt of every request this comparison tagged (receipts' logical keys end with the attempt tag). */
+const ledger = (suffix: string) => sql<LedgerAttempt[]>`
+  SELECT a.model, a.status, a.usage FROM receipt_attempts a JOIN receipts r ON r.id = a.receipt_id
+  WHERE r.purpose = 'understand_article' AND right(r.logical_key, ${suffix.length}) = ${suffix}`;
+/** An upper bound of the request's bytes in either prompt layout: the system prompt, the material and the step text. */
+const requestBytes = (a: AnalyzeInputArticle) => requestBytesOf([SHARED_ANALYSIS_SYSTEM, sharedMaterial(a).text, UNDERSTAND_SYSTEM, understandUser(a)]);
 
 async function runModel() {
   const model = values.model,
     cap = Number(values["yuan-cap"]);
   if (!model || !values["yuan-cap"]) throw new Error("usage: run --model <key> --yuan-cap <yuan> [--price miss,hit,out]");
-  if (!MODELS[model] && !model.startsWith("registered:")) throw new Error(`Unknown model ${model}`);
-  const price = values.price ? parsePrice(values.price) : OFF_PEAK_PRICES[model];
-  if (!price) throw new Error(`no price for ${model}: pass --price miss,hit,out (CNY per million tokens, off-peak)`);
+  if (!(cap > 0)) throw new Error("--yuan-cap must be a positive number");
+  const spec = MODELS[model];
+  if (!spec) throw new Error(`Unknown model ${model}`);
+  const prices: Record<string, Price> = { ...OFF_PEAK_PRICES, ...(values.price ? { [spec.model]: parsePrice(values.price) } : {}) };
+  const price = prices[spec.model];
+  if (!price) throw new Error(`no price for ${spec.model}: pass --price miss,hit,out (CNY per million tokens, off-peak)`);
+  const priceOf = (m: string | null) => (m ? (prices[m] ?? null) : null);
   const samplePath = values.sample ?? path.join(DIR, "samples.json");
-  const sample = json(samplePath) as { format: string; cases: WritingCase[] };
-  if (sample.format !== "writing-bakeoff-samples-v1") throw new Error("--sample is not a draw output");
+  const sample = json(samplePath) as { format: string; comparison?: string; cases: WritingCase[] };
+  if (sample.format !== "writing-bakeoff-samples-v1" || !/^[0-9a-f]{16}$/.test(sample.comparison ?? "")) throw new Error("--sample is not a draw output");
   const limit = values.limit === undefined ? Infinity : Number(values.limit);
-  const concurrency = Number(values.concurrency);
-  if (!(limit > 0) || ![1, 2, 3, 4].includes(concurrency)) throw new Error("--limit must be positive and --concurrency 1 to 4");
-  const dir = path.dirname(samplePath);
-  const done = new Set(
-    resultFiles(dir)
-      .filter((f) => f.model === model)
-      .flatMap((f) => f.cases.filter((c) => c.copy).map((c) => `${c.articleId}@${c.revision}`)),
-  );
-  const priorYuan = resultFiles(dir).reduce((s, f) => s + f.cases.reduce((t, c) => t + c.yuan, 0), 0);
-  const budget = new YuanBudget(cap, priorYuan, usageYuan(FIRST_CALL, price));
-  const controls = await runtimeControlSnapshot("news", ["processing"]);
-  if (controls.paused) throw new Error("处理已暂停，评测没有开始");
-  const out = path.join(dir, `writing-${model.replace(/[^\w.-]+/g, "_")}-${Date.now()}.json`);
-  reserve(out);
-  const file: WritingResultFile = {
-    format: "writing-bakeoff-result-v1",
-    model,
-    price,
-    stopReason: null,
-    yuanCap: cap,
-    priorYuan,
-    startedAt: new Date().toISOString(),
-    finishedAt: null,
-    cases: [],
-  };
-  const stop = (reason: string) => (file.stopReason ??= reason);
-  const errors = new Set<string>();
-  // An article this model already wrote in an earlier run of the folder is not paid for again.
-  const queue = sample.cases.filter((c) => !done.has(`${c.articleId}@${c.revision}`)).slice(0, limit);
-  const worker = async () => {
-    for (let c = queue.shift(); c && !file.stopReason; c = queue.shift()) {
+  if (!(limit > 0)) throw new Error("--limit must be positive");
+  const tag = `eval-writing-${sample.comparison}`,
+    suffix = `:${tag}:understand`;
+  const lock = await sql.reserve();
+  try {
+    const [held] = await lock<{ ok: boolean }[]>`SELECT pg_try_advisory_lock(hashtext(${tag})) AS ok`;
+    if (!held!.ok) throw new Error("另一个进程正在跑这个比较，等它结束");
+    const dir = path.dirname(samplePath);
+    const done = new Set(
+      resultFiles(dir)
+        .filter((f) => f.model === model)
+        .flatMap((f) => f.cases.filter((c) => writtenCopy(c.copy)).map((c) => `${c.articleId}@${c.revision}`)),
+    );
+    // An attempt without usage counts at the most any drawn item's request could cost.
+    let largest = 0;
+    for (const c of sample.cases) {
+      const input = await loadAnalyzeInput(c.articleId);
+      if (input) largest = Math.max(largest, requestBytes(input));
+    }
+    const worst = (p: Price) => callBound(largest, UNDERSTAND_MAX_TOKENS, p);
+    const spent = async () => ledgerYuan(await ledger(suffix), priceOf, worst);
+    const controls = await runtimeControlSnapshot("news", ["processing"]);
+    if (controls.paused) throw new Error("处理已暂停，评测没有开始");
+    const out = path.join(dir, `writing-${model.replace(/[^\w.-]+/g, "_")}-${Date.now()}.json`);
+    reserve(out);
+    const file: WritingResultFile = {
+      format: "writing-bakeoff-result-v1",
+      model,
+      price,
+      stopReason: null,
+      yuanCap: cap,
+      spentBefore: await spent(),
+      spentAfter: null,
+      startedAt: new Date().toISOString(),
+      finishedAt: null,
+      cases: [],
+    };
+    const stop = (reason: string) => (file.stopReason ??= reason);
+    const errors = new Set<string>();
+    // An article this model already wrote in an earlier run of the folder is not asked again.
+    for (const c of sample.cases.filter((c) => !done.has(`${c.articleId}@${c.revision}`)).slice(0, limit)) {
       const now = await runtimeControlSnapshot("news", ["processing"]);
-      if (now.paused || now.version !== controls.version) {
-        stop("processing_control_changed");
-        break;
-      }
-      if (offPeakWait()) {
-        stop("peak_hours");
-        break;
-      }
-      const size = budget.reserve();
-      if (size === null) {
-        stop("yuan_cap");
-        break;
-      }
+      if (now.paused || now.version !== controls.version) stop("processing_control_changed");
+      else if (offPeakWait()) stop("peak_hours");
+      if (file.stopReason) break;
       const result: WritingResult = { ...c, copy: null, wordingProblems: 0, error: null, receiptIds: [], usage: emptyUsage(), yuan: 0 };
       const mark = await attemptMark();
+      let sent = false;
       try {
         const current = await loadAnalyzeInput(c.articleId);
         if (!current || current.revision !== c.revision) throw new Skip("材料已有新修订");
+        if (firstInputImage(current)) throw new Skip("材料带图片");
         let prepared: Awaited<ReturnType<typeof prepareEvaluationInput>>;
         try {
           prepared = await prepareEvaluationInput(current, c.fingerprint);
         } catch (error) {
           throw new Skip(String(error).slice(0, 200));
         }
-        // The writer alone: production's wording mend is one more flash call, and the problems it would mend are counted instead.
+        if ((await spent()) + callBound(requestBytes(prepared.input), UNDERSTAND_MAX_TOKENS, price) > cap) {
+          stop("yuan_cap");
+          break;
+        }
+        sent = true;
+        // The writer alone: production's wording mend is one more flash call, and the problems it would mend are
+        // counted instead. An evaluation never goes to a backup model (providers/model-fallback.ts); the permit only
+        // proves the current material may be sent.
         const w = await runUnderstand(prepared.input, {
           fallbackInput: prepared.fallbackInput,
           usagePurpose: "evaluation",
           runtimeControl: controls,
           understandModel: model,
+          attemptTag: tag,
         });
         if (!w) throw new Error("content_filter: 模型拒绝写这篇");
         result.receiptIds = w.receiptIds;
-        result.copy = { titleZh: w.titleZh, summaryZh: w.summaryZh, reasonZh: w.reasonZh };
-        result.wordingProblems = wordingProblems(result.copy).length;
-        if (!w.titleZh || !w.summaryZh) result.error = "身份核对清空了标题或导读";
+        const copy = { titleZh: w.titleZh, summaryZh: w.summaryZh, reasonZh: w.reasonZh };
+        // A copy the identity guard emptied is kept for the record but is not a written copy (writtenCopy).
+        result.copy = copy;
+        result.wordingProblems = wordingProblems(copy).length;
+        if (!writtenCopy(copy)) result.error = "身份核对清空了标题或导读";
       } catch (error) {
         const receiptId = (error as { receiptId?: unknown } | null)?.receiptId;
         if (typeof receiptId === "number") result.receiptIds = [receiptId];
@@ -211,21 +247,24 @@ async function runModel() {
           else if (errors.has(message)) stop("repeated_error");
           errors.add(message);
         }
-      } finally {
+      }
+      if (sent) {
         result.usage = await usageSince(result.receiptIds, mark);
         result.yuan = usageYuan(result.usage, price);
-        budget.settle(size, result.yuan);
       }
       file.cases.push(result);
       save(out, file);
     }
-  };
-  await Promise.all(Array.from({ length: concurrency }, worker));
-  file.finishedAt = new Date().toISOString();
-  save(out, file);
-  const [row] = writingSummary([file]);
-  console.log(JSON.stringify({ ...row, stopReason: file.stopReason }));
-  console.log(`result: ${out}\n这次 ${row!.yuan} 元；整个比较累计 ${Math.round(budget.spent * 10000) / 10000}/${cap} 元`);
+    file.finishedAt = new Date().toISOString();
+    file.spentAfter = await spent();
+    save(out, file);
+    const [row] = writingSummary([file]);
+    console.log(JSON.stringify({ ...row, stopReason: file.stopReason }));
+    console.log(`result: ${out}\n这次约 ${row!.yuan} 元；整个比较按回执累计 ${Math.round(file.spentAfter * 10000) / 10000}/${cap} 元`);
+  } finally {
+    await lock`SELECT pg_advisory_unlock_all()`;
+    lock.release();
+  }
 }
 
 // ---- sheet ---------------------------------------------------------------------------------------------------------

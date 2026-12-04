@@ -1,7 +1,7 @@
 // Pure parts of scripts/eval-writing.ts (TASK-0766): the yuan cap, the blind sheet and the objective summary of the
 // 精选 writing comparison. No database, network or clock.
 import { createHash } from "node:crypto";
-import type { Usage } from "./eval-model-steps-core.ts";
+import { usageOf, type Usage } from "./eval-model-steps-core.ts";
 
 /** CNY per million tokens, off-peak (the run refuses peak hours): cache-miss input, cache-hit input, output. */
 export interface Price {
@@ -10,12 +10,12 @@ export interface Price {
   out: number;
 }
 /**
- * DeepSeek's official pricing page (api-docs.deepseek.com/zh-cn/quick_start/pricing), off-peak column, checked
- * 2026-12-04. Peak is twice these. Check the page again before a run; `--price` overrides a row.
+ * By the model name the provider is asked for (what a receipt attempt records). DeepSeek's official pricing page
+ * (api-docs.deepseek.com/zh-cn/quick_start/pricing), off-peak column, checked 2026-12-04; peak is twice these.
+ * Check the page again before a run; `--price` sets the price of the model being run.
  */
 export const OFF_PEAK_PRICES: Readonly<Record<string, Price>> = {
   "deepseek-flash": { miss: 1, hit: 0.02, out: 4 },
-  "deepseek-flash-think": { miss: 1, hit: 0.02, out: 4 },
   "deepseek-v4-pro": { miss: 4.5, hit: 0.15, out: 13.5 },
 };
 export function parsePrice(text: string): Price {
@@ -26,36 +26,34 @@ export function parsePrice(text: string): Price {
 /** What one usage cost: uncached input at the miss rate, cached input at the hit rate, all output (reasoning included). */
 export const usageYuan = (u: Pick<Usage, "tokensIn" | "tokensOut" | "cached">, p: Price) =>
   (Math.max(0, u.tokensIn - u.cached) * p.miss + Math.min(u.cached, u.tokensIn) * p.hit + u.tokensOut * p.out) / 1e6;
-
-/** Before the first measurement: a long article's whole material uncached and a reasoning model's output. */
-export const FIRST_CALL = { tokensIn: 16_000, tokensOut: 4_000, cached: 0 };
-
 /**
- * One cap in yuan for the whole comparison: a call starts only while what was spent (every model's earlier results in
- * the folder included), what is in flight and one more call at the dearest size seen so far stay within the cap.
+ * The most one request can cost: a token covers at least one byte, so the request's bytes bound its input tokens, all
+ * billed as uncached; the output is bounded by the request's max_tokens.
  */
-export class YuanBudget {
-  readonly cap: number;
-  spent: number;
-  private inFlight = 0;
-  private largest: number;
-  constructor(cap: number, prior: number, firstCall: number) {
-    if (!Number.isFinite(cap) || cap <= 0) throw new RangeError("--yuan-cap must be a positive number");
-    this.cap = cap;
-    this.spent = prior;
-    this.largest = firstCall;
+/** An upper bound of a request's bytes: its texts (system prompt, material and step text of either layout) plus room for the rest. */
+export const requestBytesOf = (texts: readonly string[]) => texts.reduce((n, t) => n + Buffer.byteLength(t), 0) + 16_384;
+export const callBound = (inputBytes: number, maxTokens: number, p: Price) => (inputBytes * p.miss + maxTokens * p.out) / 1e6;
+
+/** One provider attempt of this comparison, as receipt_attempts records it. */
+export interface LedgerAttempt {
+  model: string | null;
+  status: string;
+  usage: Record<string, unknown> | null;
+}
+/**
+ * What the comparison has spent, from every attempt the receipts hold for it (any process, any earlier run). An
+ * attempt still pending, of unknown outcome or without usage counts at `bound` (the most a request of it can cost);
+ * an attempt of a model without a price stops the run.
+ */
+export function ledgerYuan(attempts: readonly LedgerAttempt[], priceOf: (model: string | null) => Price | null, bound: (p: Price) => number): number {
+  let total = 0;
+  for (const a of attempts) {
+    const p = priceOf(a.model);
+    if (!p) throw new Error(`没有 ${a.model ?? "未知模型"} 的价格，不能核算这个比较已花的钱`);
+    const settled = (a.status === "received" || a.status === "failed") && a.usage && typeof (a.usage.prompt_tokens ?? a.usage.input_tokens) === "number";
+    total += settled ? usageYuan(usageOf(a.usage, 0, null), p) : bound(p);
   }
-  reserve(): number | null {
-    const size = this.largest;
-    if (this.spent + this.inFlight + size > this.cap) return null;
-    this.inFlight += size;
-    return size;
-  }
-  settle(reserved: number, actual: number) {
-    this.inFlight -= reserved;
-    this.spent += actual;
-    if (actual > this.largest) this.largest = actual;
-  }
+  return total;
 }
 
 export interface WritingCopy {
@@ -63,6 +61,9 @@ export interface WritingCopy {
   summaryZh: string;
   reasonZh: string | null;
 }
+/** A copy the blind read can judge: a title and a summary, both non-empty. Anything else counts as not written. */
+export const writtenCopy = (copy: WritingCopy | null | undefined): copy is WritingCopy => !!copy && !!copy.titleZh.trim() && !!copy.summaryZh.trim();
+
 export interface WritingCase {
   articleId: string;
   revision: number;
@@ -89,7 +90,9 @@ export interface WritingResultFile {
   price: Price;
   stopReason: string | null;
   yuanCap: number;
-  priorYuan: number;
+  /** The comparison's spend from the receipts when this run started, and when it ended. */
+  spentBefore: number;
+  spentAfter: number | null;
   startedAt: string;
   finishedAt: string | null;
   cases: WritingResult[];
@@ -109,7 +112,7 @@ export function writingSheet(files: readonly WritingResultFile[], seed: string |
   const models = [...new Set(files.map((f) => f.model))].sort();
   if (models.length < 2 || models.length > LETTERS.length) throw new Error(`a sheet compares 2 to ${LETTERS.length} models, got ${models.length}`);
   const byModel = new Map(models.map((m) => [m, new Map<string, WritingResult>()]));
-  for (const f of files) for (const c of f.cases) if (c.copy) byModel.get(f.model)!.set(`${c.articleId}@${c.revision}`, c);
+  for (const f of files) for (const c of f.cases) if (writtenCopy(c.copy)) byModel.get(f.model)!.set(`${c.articleId}@${c.revision}`, c);
   const order = [...new Set(files.flatMap((f) => f.cases.map((c) => `${c.articleId}@${c.revision}`)))];
   const complete = order.filter((k) => models.every((m) => byModel.get(m)!.has(k)));
   const key: Array<{ n: number; articleId: string; revision: number; versions: Record<string, string> }> = [];
@@ -147,7 +150,7 @@ export function writingSummary(files: readonly WritingResultFile[]) {
   const models = [...new Set(files.map((f) => f.model))].sort();
   return models.map((model) => {
     const cases = files.filter((f) => f.model === model).flatMap((f) => f.cases);
-    const ok = cases.filter((c) => c.copy);
+    const ok = cases.filter((c) => writtenCopy(c.copy));
     const calls = cases.reduce((s, c) => s + c.usage.calls, 0);
     const yuan = cases.reduce((s, c) => s + c.yuan, 0);
     const tokensIn = cases.reduce((s, c) => s + c.usage.tokensIn, 0);

@@ -618,6 +618,9 @@ export async function runCategoryStructure(
   return { category: toPublicApiCategory(s.category), model: s.model, receiptId: s.receiptId, reused: s.reused };
 }
 
+/** The content understanding's output allowance (max_tokens): the most a request of it can be billed for output. */
+export const UNDERSTAND_MAX_TOKENS = 16_384;
+
 /** The content understanding; null when the model's content filter declines the material. */
 export async function runUnderstand(a: AnalyzeInputArticle, opts: StepOpts): Promise<AnalysisRun["writing"]> {
   const model = await stepModel(opts.understandModel, opts, "understand");
@@ -660,7 +663,7 @@ export async function runUnderstand(a: AnalyzeInputArticle, opts: StepOpts): Pro
         : undefined,
       schema: UnderstandSchema,
       temperature: 0.2,
-      maxTokens: 16_384,
+      maxTokens: UNDERSTAND_MAX_TOKENS,
       timeoutMs: 180_000,
       attemptTag: writingTag(opts, "understand"),
       runtimeControl: opts.runtimeControl,
