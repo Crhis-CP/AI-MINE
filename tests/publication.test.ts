@@ -80,12 +80,12 @@ after(async () => {
 
 let n = 0;
 /** A selected article with full text and a summary. */
-async function article(body = BODY, language?: string, sourceId = SOURCE, confirmed = true): Promise<string> {
+async function article(body = BODY, language?: string, sourceId = SOURCE, confirmed = true, url?: string): Promise<string> {
   await ensureModelSourceFixture(sourceId, ["https://example.com/source"]);
   n += 1;
   const { articleId } = await upsertMaterial({
     sourceId,
-    url: `https://example.com/${T}-${n}`,
+    url: url ?? `https://example.com/${T}-${n}`,
     title: `Test ${n}`,
     bodyText: body,
     bodyHtml: `<p>${body}</p>`,
@@ -199,6 +199,30 @@ test("revoking a source's licence takes its articles off every exit", async () =
   assert.ok(!(await get("/api/v1/items?mode=selected")).body.includes(id), "v1 drops the item");
 
   await sql`UPDATE sources SET participation_mode = 'editorial', site_fulltext = true, syndicate_fulltext = true WHERE id = ${SOURCE}`;
+});
+
+test("a withdrawal follows the address: the same URL from another source stays down, and returns with the restore (rule 7)", async () => {
+  const sources = [`${SOURCE}-mirror`, `${SOURCE}-readded`];
+  for (const id of sources)
+    await sql`INSERT INTO sources(id,name,kind,tier,participation_mode,site_fulltext,syndicate_fulltext,next_fetch_at)
+      VALUES(${id},'Synthetic mirror','rss','T1','editorial',true,true,'2100-01-01')`;
+  const url = `https://example.com/${T}-same-address?utm_source=feed`;
+  const first = await article(BODY, undefined, SOURCE, true, url);
+  const mirror = await article(BODY, undefined, sources[0], true, url.replace("utm_source=feed", "utm_source=mirror"));
+  for (const id of [first, mirror]) await publishArticle(id, released());
+  assert.notEqual(first, mirror, "each source keeps its own material");
+  assert.equal((await get(`/api/site/items/${mirror}`)).status, 200);
+  await setVisibility(first, { visibility: "withdrawn", reason: "test", version: 0 }, "test");
+  assert.equal((await get(`/api/site/items/${first}`)).status, 404);
+  assert.equal((await get(`/api/site/items/${mirror}`)).status, 404, "a copy already public goes down with it");
+  const later = await article(BODY, undefined, sources[1], true, url);
+  await publishArticle(later, released());
+  assert.equal((await get(`/api/site/items/${later}`)).status, 404, "a copy arriving later never appears");
+  // An explicit decision on the copy itself is the more specific one.
+  await setVisibility(later, { visibility: "public", reason: "test", version: 0 }, "test");
+  assert.equal((await get(`/api/site/items/${later}`)).status, 200);
+  await setVisibility(first, { visibility: "public", reason: "test", version: 1 }, "test");
+  for (const id of [first, mirror]) assert.equal((await get(`/api/site/items/${id}`)).status, 200);
 });
 
 test("a withdrawn item leaves every report exit", async () => {
