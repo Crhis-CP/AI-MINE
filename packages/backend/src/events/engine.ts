@@ -32,9 +32,10 @@ export { mergeStoryInto } from "./merge.ts";
 
 /** Group one report: rules first when switched on (an editor's forced regroup and discussion posts never), else live. */
 export async function groupArticle(articleId: string, opts: GroupOptions = {}): Promise<GroupResult> {
-  if (!opts.force && !opts.signalOnly && (await rulesFirstEnabled())) {
+  if (!opts.force && !opts.signalOnly) {
     try {
-      const ruled = await groupByRules(articleId);
+      // Reading the switch is part of the new path: a failure to read it leaves the report to the live engine.
+      const ruled = (await rulesFirstEnabled()) ? await groupByRules(articleId) : null;
       if (ruled) return { verdict: ruled.verdict, factId: ruled.factId, storyId: ruled.storyId };
     } catch (error) {
       // A pause stops grouping as the live engine's own check would; any other failure of the new path is logged and

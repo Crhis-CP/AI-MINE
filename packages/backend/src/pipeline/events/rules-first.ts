@@ -11,12 +11,13 @@
 //   - no call at all is needed: no visible pick in the judged facts and no selected background (wouldCall 0).
 // The write is the live engine's own attach (events/group.ts decide, the same-fact branch without consolidation),
 // made with the same shared writes (events/grouping-store.ts) under the same membership lock, after the inputs and the
-// target are checked again: a change of any of them hands the report back to the live engine and writes nothing.
+// target are checked again and the rules judge the report once more on what is stored then: a change of any input, or
+// a different decision, hands the report back to the live engine and writes nothing.
 import { readSourceDateContext } from "../../admin/sources.ts";
 import { beginMaterialGrouping, confirmedGroupingMaterials, readMaterialGrouping } from "../../content/grouping.ts";
 import { newsShadowMaterials, isHistorical } from "../../content/materials.ts";
 import { sql, type Db, type Tx } from "../../db.ts";
-import { groupingAnalysisHash, readGroupingAnalysis } from "../../enrichment/records.ts";
+import { groupingAnalysisHash } from "../../enrichment/records.ts";
 import { type GroupRunInput, finishGroupingTx, manualDecision, recordDecision, recordSignal, regroupStamp } from "../../events/grouping-store.ts";
 import { BATCH_PROMPT_VERSION, FACT_CONVERGENCE_VERSION, NO_SELECTED_COVERAGE } from "../../events/relate.ts";
 import { requireRuntimeRunning } from "../../operations/lane-controls.ts";
@@ -29,13 +30,18 @@ import { judgeByRules, shadowRuleset } from "./shadow.ts";
 /** The rules whose same_fact this step acts on. same_url is the live engine's own model-free path. */
 export const RULES_FIRST: ReadonlySet<EventRule> = new Set(["content_hash", "fingerprint", "certain_duplicate"]);
 
+/** The switch as stored now, uncached: the write reads it under the lock so a switch turned off holds back plans already made. */
+async function switchOn(db: Db): Promise<boolean> {
+  const [row] = await db<{ value: unknown }[]>`SELECT value FROM settings WHERE key='events.engine'`;
+  return row?.value === "rules";
+}
+
 let switchRead: { at: number; on: boolean } | null = null;
 /** Whether grouping goes rules first: the settings key events.engine holds "rules". Absent or any other value is the live engine. Read at most once a minute. */
 export async function rulesFirstEnabled(maxAgeMs = 60_000): Promise<boolean> {
   const now = Date.now();
   if (switchRead && now - switchRead.at < maxAgeMs) return switchRead.on;
-  const [row] = await sql<{ value: unknown }[]>`SELECT value FROM settings WHERE key='events.engine'`;
-  switchRead = { at: now, on: row?.value === "rules" };
+  switchRead = { at: now, on: await switchOn(sql) };
   return switchRead.on;
 }
 
@@ -53,6 +59,13 @@ export function rulesFirstRefusal(decision: EventDecision): string | null {
   if (decision.wouldCall !== 0) return "needs_call";
   if (decision.targetFactId === null || decision.targetStoryId === null) return "no_target";
   return null;
+}
+
+/** The decision made under the lock is the one the plan was made on: still acted on, by the same rule, to the same fact. */
+function sameDecision(planned: EventDecision, now: EventDecision): boolean {
+  return (
+    rulesFirstRefusal(now) === null && now.rule === planned.rule && now.targetFactId === planned.targetFactId && now.targetStoryId === planned.targetStoryId
+  );
 }
 
 /** The report's membership rows of any kind: a first grouping has none. */
@@ -149,12 +162,21 @@ export async function writeRulesPlan(plan: RulesFirstPlan): Promise<RulesFirstRe
   return sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(hashtext('withdrawal-membership'))`;
     await requireRuntimeRunning("news", ["processing", "publication"], tx);
+    if (!(await switchOn(tx))) return null;
     const current = await readMaterialGrouping(articleId, tx);
     if (!current || current.revision !== plan.revision || current.source_date_version !== plan.dateVersion) return null;
     if (current.grouping_status === "complete" && current.grouping_input_revision === current.revision) return null;
     if ((await regroupStamp(articleId, tx)) !== null || (await manualDecision(tx, articleId)) || (await anyMembership(articleId, tx))) return null;
-    if (groupingAnalysisHash(await readGroupingAnalysis(articleId, current.revision, tx)) !== analysisHash) return null;
-    if (!(await targetHolds(decision, tx)) || (await pickAppeared(articleId, decision, tx))) return null;
+    // Judge again under the lock, on what is stored now: a source moved off editorial or its first-party mark, the report
+    // gone historical, a pick or selected background that now needs the value call, a same-address twin placed
+    // elsewhere, a changed analysis: any of them changes the inputs or the decision, and the live engine takes over.
+    const [material] = await newsShadowMaterials([articleId], 0, tx);
+    if (!material || material.revision !== plan.revision || isHistorical(material)) return null;
+    const source = await readSourceDateContext(material.source_id, tx);
+    if (source?.participation_mode !== "editorial" || !!source.first_party !== plan.firstParty || material.source_id !== plan.sourceId) return null;
+    const again = await judgeByRules(material, { liveAt: new Date(), mode }, tx);
+    if (!again.analysis || groupingAnalysisHash(again.analysis) !== analysisHash || !sameDecision(decision, again.decision)) return null;
+    if (!(await targetHolds(again.decision, tx)) || (await pickAppeared(articleId, again.decision, tx))) return null;
 
     const input: GroupRunInput = { revision: plan.revision, dateVersion: plan.dateVersion, requestStamp: null };
     await beginMaterialGrouping(articleId, input.revision, true, tx);
@@ -168,7 +190,7 @@ export async function writeRulesPlan(plan: RulesFirstPlan): Promise<RulesFirstRe
     await tx`INSERT INTO fact_articles(fact_id,article_id,role,created_at,input_revision)
       VALUES(${factId},${articleId},${role},${observedAt},${input.revision}) ON CONFLICT(fact_id,article_id) DO NOTHING`;
     await recordSignal(tx, storyId, articleId, { id: plan.sourceId }, "editorial", observedAt);
-    const target = decision.candidates.find((c) => c.factId === factId)!;
+    const target = again.decision.candidates.find((c) => c.factId === factId)!;
     const score = target.cosine ?? target.lexical;
     await recordDecision(
       tx,

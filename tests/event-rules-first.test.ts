@@ -12,6 +12,7 @@ import { groupByRules, planByRules, rulesFirstEnabled, rulesFirstRefusal, writeR
 import type { EventDecision } from "../packages/backend/src/pipeline/events/rules.ts";
 import { body, fact, hoursAgo, report, shadowSource, unique, WIRE } from "./event-shadow-fixture.ts";
 import { stub } from "./setup.ts";
+import { grantDateFixture } from "./source-date-fixture.ts";
 
 const provider = await stub(() => ({ error: "rules-first grouping must not call a model" }));
 process.env.DEEPSEEK_API_KEY = "synthetic-test";
@@ -161,6 +162,78 @@ test("a date correction made after the rules judged the report hands it back and
   assert.equal((await sql`SELECT 1 FROM story_signals WHERE article_id=${copy}`).length, 0);
   const [state] = await sql<{ grouping_status: string }[]>`SELECT grouping_status FROM articles WHERE id=${copy}`;
   assert.notEqual(state!.grouping_status, "complete");
+});
+
+/** Nothing of the rules' write: no membership, no heat signal, no decision row, the grouping not completed. */
+async function untouched(articleId: string) {
+  assert.equal((await sql`SELECT 1 FROM fact_articles WHERE article_id=${articleId}`).length, 0, "no membership");
+  assert.equal((await sql`SELECT 1 FROM story_signals WHERE article_id=${articleId}`).length, 0, "no heat signal");
+  assert.equal((await sql`SELECT 1 FROM grouping_decisions WHERE article_id=${articleId}`).length, 0, "no decision");
+  const [state] = await sql<{ grouping_status: string }[]>`SELECT grouping_status FROM articles WHERE id=${articleId}`;
+  assert.notEqual(state!.grouping_status, "complete");
+}
+
+test("a source taken off editorial while the write waits for the lock hands the report back", async () => {
+  const { copy } = await wireCopy();
+  const plan = await planByRules(copy);
+  assert.ok(plan);
+  await sql`UPDATE sources SET participation_mode='hot_signal' WHERE id=${plan.sourceId}`;
+  assert.equal(await writeRulesPlan(plan), null);
+  await untouched(copy);
+});
+
+test("a first-party mark set after the judgement hands the report back", async () => {
+  const { copy } = await wireCopy();
+  const plan = await planByRules(copy);
+  assert.ok(plan && !plan.firstParty);
+  await sql`UPDATE sources SET first_party=true WHERE id=${plan.sourceId}`;
+  assert.equal(await writeRulesPlan(plan), null);
+  await untouched(copy);
+});
+
+test("a related pick made public after the judgement costs the value call again: the live engine takes the report", async () => {
+  const words = unique(10);
+  const original = await report({ source: await shadowSource(), titleZh: `${words}锡矿复产`, body: WIRE, publishedAt: hoursAgo(5) });
+  await fact("合成锡矿", [original], hoursAgo(5));
+  const pick = await report({ source: await shadowSource(), titleZh: `${words}锡矿复产在即`, body: body(), publishedAt: hoursAgo(30) });
+  const copy = await report({
+    source: await shadowSource(),
+    titleZh: `转载：${words}锡矿复产`,
+    body: `【转载】${WIRE}`,
+    publishedAt: hoursAgo(2),
+    unconfirmed: true,
+  });
+  const plan = await planByRules(copy);
+  assert.ok(plan, "no pick yet: the rules settle it without a call");
+  await sql`UPDATE publications SET selected=true,eligible=true,visibility='public',visible_after=now()-interval '1 hour' WHERE article_id=${pick}`;
+  assert.equal(await writeRulesPlan(plan), null);
+  await untouched(copy);
+});
+
+test("a same-address twin placed in another fact while the write waits ties the report there: the live engine takes it", async () => {
+  const { copy } = await wireCopy();
+  const plan = await planByRules(copy);
+  assert.ok(plan);
+  const [{ url }] = await sql<{ url: string }[]>`SELECT url FROM articles WHERE id=${copy}`;
+  const elsewhere = await shadowSource();
+  await grantDateFixture(elsewhere, [url]);
+  const twin = await report({ source: elsewhere, url, titleZh: `${unique(6)}同址稿`, body: body(), publishedAt: hoursAgo(3) });
+  await fact("合成同址事实", [twin], hoursAgo(3));
+  assert.equal(await writeRulesPlan(plan), null);
+  await untouched(copy);
+});
+
+test("turning the switch off holds back a plan already made", async () => {
+  const { copy } = await wireCopy();
+  const plan = await planByRules(copy);
+  assert.ok(plan);
+  await engine(null);
+  try {
+    assert.equal(await writeRulesPlan(plan), null);
+    await untouched(copy);
+  } finally {
+    await engine("rules");
+  }
 });
 
 test("only a same-fact decision by hash, fingerprint or a certain duplicate that needs no call is acted on", () => {
