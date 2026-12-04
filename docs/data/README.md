@@ -44,7 +44,7 @@ v2.0 曾为 34 个旧仓库文件登记导出指针（`legacy-export-pointers.js
 | 资讯线逐源许可审定 | 38 项配置、8 项范围升级、2 项草稿修复 | 不导入；所有信源按 Owner 声明许可建档（九项允许，`owner_declared`，07 第 3 节） |
 | 第一代官方注册表与候选 | 31 个已核身份的官方来源、6 个采集画像、48 个候选，另有候选观察与处理台账各 321 条 | 不导入；候选信源由新系统的研究与“AI 检索新信源”重新发现，负责人确认后加入 |
 | 原表目录与接入进度 | 本包第 2 节的数据由此在线核对后生成 | 已并入本包第 2 节（原始信源表是 Owner 的业务输入）；`old_*` 字段只作经验参考 |
-| 旧离线编辑规则包漏带的 8 个文件 | 清单、6 个结构 schema、24 例金标夹具 | 不取回；评测集与金标由新项目按 AIHOT 的校准办法用 100–200 条矿业样本重做（`05-quality/05-evaluation-sets.md`） |
+| 旧离线编辑规则包漏带的 8 个文件 | 清单、6 个结构 schema、24 例金标夹具 | 不取回；评测集与金标由新项目按原工程的校准办法用 100–200 条矿业样本重做（`05-quality/05-evaluation-sets.md`） |
 | 矿种字典与识别词表的来源 | 读者层显示名字典、18 个矿种的多语言识别词、矿业词与硬负例词 | 不导出；矿种字典与多语言识别词由新项目自建，审定见 Q-37（`08-open-questions.md`） |
 
 本包里**没有**这些数据的任何副本，也不会新建 `minerals.v1.json`、`configured-sources-38.json`、`legacy-configured-sources-38.json` 之类的蒸馏副本。
@@ -246,7 +246,7 @@ v2.0 曾为 34 个旧仓库文件登记导出指针（`legacy-export-pointers.js
 
 ### 4.1 版本与状态
 
-来源：旧仓库 main = 65d3624 的 `config/v2/editorial/` 离线编辑规则包。它只在离线规范、人工标注和确定性回放中使用过，**从未上线，也没有用真实样本校准**。新项目**不导入**它（Owner 2026-10-01：全重做）：精选与内容加工规则以 AIHOT 的矿业化改造为准（DEC-10、DEC-64），九类等定义以本包 `06-content-standards.md` 等文件为准，任何规则进入生产前必须经评测（`05-quality/05-evaluation-sets.md`）；这个规则包只作历史参考，可以读，不得作为运行配置或准入门加载。
+来源：旧仓库 main = 65d3624 的 `config/v2/editorial/` 离线编辑规则包。它只在离线规范、人工标注和确定性回放中使用过，**从未上线，也没有用真实样本校准**。新项目**不导入**它（Owner 2026-10-01：全重做）：精选与内容加工规则以原工程的矿业化改造为准（DEC-10、DEC-64），九类等定义以本包 `06-content-standards.md` 等文件为准，任何规则进入生产前必须经评测（`05-quality/05-evaluation-sets.md`）；这个规则包只作历史参考，可以读，不得作为运行配置或准入门加载。
 
 | 项 | 取值 | 依据（@main） |
 |---|---|---|
@@ -263,7 +263,7 @@ v2.0 曾为 34 个旧仓库文件登记导出指针（`legacy-export-pointers.js
 |---|---|---|
 | `taxonomy.v1.json` 预筛处置里 `REFERENCE_ROUTE`、`VERIFY_HOLD` 的 `public_eligible=false`（参考类不公开、存疑进私有核验队列）；`EVENT_REVIEW`“不自动发布” | **不继承**。新系统的预筛处置以 AI-01 的“收录 / 拒绝 / 材料不足”为准；矿业相关的报告、数据、观点材料只要含具体矿业事项，就进入全部动态 | 旧ADR-0033:15,18@main；`docs/designs/mining-product-overhaul.md:89@main`；线上 `relevance.py:65-90@main` 已重写这三处定义（见下表） |
 | `review-gates.v1.json` 的“二审硬门”（BLOCK / HOLD） | **只用于写作禁区（`06-content-standards.md` DR-57～DR-68）、评测集和精选资格**；不拦截真实矿业材料进入全部动态，不作为发布前校验 | B:evidence/legacy-product-sources.md L05、§3 |
-| 五分类、二审、旧阈值（55、75、65/55/70） | 不是全动态发布硬门；宽收录，低重要性不拒绝；**旧阈值（55、75、65/55/70）与旧公式作废，只作历史记录**——Owner 2026-10-01 已定精选与热点沿用 AIHOT 并矿业化：两次评分之和 ≥ 2 × 门槛（T1 60、T1_5 65、T2 76 为起点，须用矿业样本校准）；矿业版评分标准是草案，生效前须 Owner 审阅确认（`02-rules/03-ai-capabilities.md` AI-03、BR-SEL-09） | 同上；旧ADR-0036:13,30@main；裁决表 DEC-10 |
+| 五分类、二审、旧阈值（55、75、65/55/70） | 不是全动态发布硬门；宽收录，低重要性不拒绝；**旧阈值（55、75、65/55/70）与旧公式作废，只作历史记录**——Owner 2026-10-01 已定精选与热点沿用原工程并矿业化：两次评分之和 ≥ 2 × 门槛（T1 60、T1_5 65、T2 76 为起点，须用矿业样本校准）；矿业版评分标准是草案，生效前须 Owner 审阅确认（`02-rules/03-ai-capabilities.md` AI-03、BR-SEL-09） | 同上；旧ADR-0036:13,30@main；裁决表 DEC-10 |
 
 线上（旧仓库 main）**另有放宽覆盖**，离线包里没有，两包也没带；它们是 AI-01 预筛提示的示例来源（`services/live_pipeline/relevance.py:31-90@main`）：
 
@@ -280,7 +280,7 @@ v2.0 曾为 34 个旧仓库文件登记导出指针（`legacy-export-pointers.js
 
 ### 4.3 包内五个文件怎么用
 
-全部是旧仓库原文的**逐字副本**（SHA-256 与旧仓库清单 `ruleset-manifest.v1.json` 的记录一致；`company-reference.v1.json` 来自 `config/live/`），不修改。它们是 A 包 v1.0 随包带入的副本，v2.0 沿用；v2.1 起标为“历史参考，不导入新系统”（DEC-42，Owner 2026-10-01），不再新增旧仓库副本，规则包漏带的 8 个文件也不取回（4.4）。下表“怎么用”描述的是**参考方式**：这些文件不作为运行配置加载，新系统的分类、原因与推荐理由写法以本包 `06-content-standards.md` 与 AIHOT 矿业化后的提示词为准。
+全部是旧仓库原文的**逐字副本**（SHA-256 与旧仓库清单 `ruleset-manifest.v1.json` 的记录一致；`company-reference.v1.json` 来自 `config/live/`），不修改。它们是 A 包 v1.0 随包带入的副本，v2.0 沿用；v2.1 起标为“历史参考，不导入新系统”（DEC-42，Owner 2026-10-01），不再新增旧仓库副本，规则包漏带的 8 个文件也不取回（4.4）。下表“怎么用”描述的是**参考方式**：这些文件不作为运行配置加载，新系统的分类、原因与推荐理由写法以本包 `06-content-standards.md` 与原工程矿业化后的提示词为准。
 
 | 文件 | 内容 | 怎么用 | SHA-256（git blob 前 8 位） |
 |---|---|---|---|
@@ -295,7 +295,7 @@ v2.0 曾为 34 个旧仓库文件登记导出指针（`legacy-export-pointers.js
 旧仓库 `config/v2/editorial/` 共 11 个文件，另有夹具 `tests/fixtures/v2/editorial/gold-v1.json`；本包只带了其中 4 个（taxonomy、reason-codes、review-gates、annotation-manual，外加来自 `config/live/` 的 company-reference）。另外 8 个文件——规则包清单及其 schema、金标案例 / 分类 / 原因码 / 二审硬门 4 个结构 schema、推荐理由合同 schema、24 例金标夹具——**没有带，也不取回**（Owner 2026-10-01：不从旧仓库导出任何文件；v2.0 的取回路径与 SHA-256 清单已删除）。
 
 - 手册中依赖这些结构的章节只作背景理解。
-- 新项目的评测集与金标按 AIHOT 的校准办法重做：准备 100–200 条矿业样本（开发集与留出集，难例为主），由 Owner 标注，用 AIHOT 的 `scripts/eval-selection.ts` 跑准确率、查准率、查全率与门槛扫描（`05-quality/05-evaluation-sets.md`）。
+- 新项目的评测集与金标按原工程的校准办法重做：准备 100–200 条矿业样本（开发集与留出集，难例为主），由 Owner 标注，用原工程的 `scripts/eval-selection.ts` 跑准确率、查准率、查全率与门槛扫描（`05-quality/05-evaluation-sets.md`）。
 - 旧“推荐理由合同”（`recommendation-reason.schema.json`）的要点——`what_changed` / `why_it_matters` / `status_clause` 各绑定主张、`caveats` ≤5、热度单列且 `not_evidence` 恒为真——体现在 `06-content-standards.md` DR-23、DR-24，新系统以后者为准。
 - 决定类型里的“快讯（`QUICK_ALERT`）”在两包产品功能中都没有对应，列为**未采用的旧设计**。
 

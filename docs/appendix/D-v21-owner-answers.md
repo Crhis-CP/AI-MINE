@@ -4,9 +4,9 @@
 
 ## 1. Owner 的总原则（DEC-64）
 
-1. 基础是 AIHOT 开源项目的功能和底层框架设计。
+1. 基础是原工程开源项目的功能和底层框架设计。
 2. 怎样改成矿业版，以本交接包为准（两份交接包交叉比对、完善优化后的完整版，加上 Owner 历次明确的想法）。
-3. 交接包没写到的，照 AIHOT 的现有设计并矿业化。
+3. 交接包没写到的，照原工程的现有设计并矿业化。
 4. 模型榜与 Codex 重置监控明确删除、不移植。
 5. 新建仓库，沿用 Owner 现有的服务器与域名；旧代码、旧数据、旧链接一概不带。
 
@@ -23,14 +23,14 @@
 | 信源许可（Q-02） | 全部都获得许可了 | **改**：九项用途按 Owner 声明许可建档，保留逐源收紧 | DEC-33 | `01-product/07-sources-and-coverage.md`、ADR-0009 |
 | 私有操作载体（Q-04） | 最小私有页面 | 同默认 | DEC-04 | `01-product/04-private-operations.md` |
 | 预算（Q-05） | 预算无上限，但是不要浪费；确认防烧钱熔断并要有预警 | **重大修改**：不设金额上限；不浪费纪律 + 用量报告 + 70% 预警 + 异常熔断 | DEC-08、DEC-09 | `02-rules/05-cost-and-budget.md`（BR-COST-17～20） |
-| 精选与热点（Q-06） | 学 AIHOT 的评分机制、评分规则与显示，改成矿业版；改之前先给 Owner 看 | **重大修改**：不再“暂未启用”；矿业版评分标准为草案，生效前须 Owner 审阅确认 | DEC-10 | `02-rules/01-business-rules.md`（BR-SEL）、`02-rules/03-ai-capabilities.md`（AI-03）、`01-product/03-reader-pages.md` |
+| 精选与热点（Q-06） | 学原工程的评分机制、评分规则与显示，改成矿业版；改之前先给 Owner 看 | **重大修改**：不再“暂未启用”；矿业版评分标准为草案，生效前须 Owner 审阅确认 | DEC-10 | `02-rules/01-business-rules.md`（BR-SEL）、`02-rules/03-ai-capabilities.md`（AI-03）、`01-product/03-reader-pages.md` |
 | 资讯线范围（Q-09） | 18 国起步 | 同默认 | DEC-03 | `01-product/07-sources-and-coverage.md` |
 | 金属价格表（Q-11） | 先只放官方入口，调研后报价 | 同默认 | DEC-07 | `01-product/03-reader-pages.md` |
 | 部署规格（Q-24） | 先做容量基准，达标沿用现有主机；强调是全新重写 | 同默认 | DEC-18 | `04-architecture/07-deployment-and-ops.md` |
 | 切换时点（Q-25） | 全部功能完成后直接全面切换 | **重大修改**：取消“能力对等即切换”；阶段由三档改两档 | DEC-19 | `01-product/02-feature-catalog.md`、`06-agents/02-roadmap-and-wbs.md` |
-| 同一事件多家报道（Q-26） | 折叠成一张卡，学 AIHOT | 同默认，展示沿用 AIHOT 的事件卡 | DEC-25 | `01-product/03-reader-pages.md` |
+| 同一事件多家报道（Q-26） | 折叠成一张卡，学原工程 | 同默认，展示沿用原工程的事件卡 | DEC-25 | `01-product/03-reader-pages.md` |
 | 旧数据与旧链接（Q-29 及追加） | 都不要了，重做；旧文章链接也全都不要，从 0 开始 | **重大修改**：旧数据一概不导入，不从旧仓库导出任何文件，不做任何旧链接兼容 | DEC-20、DEC-21、DEC-42 | `03-data/04-legacy-migration.md`、`data/README.md` |
-| 报告（追加） | 选材与时间都学 AIHOT | **改**：从精选候选取材；日报 08:00、周报周一 10:00、月报 1 日 10:30 | DEC-65 | `02-rules/04-time-semantics.md`（BR-TIME-09）、BR-RPT |
+| 报告（追加） | 选材与时间都学原工程 | **改**：从精选候选取材；日报 08:00、周报周一 10:00、月报 1 日 10:30 | DEC-65 | `02-rules/04-time-semantics.md`（BR-TIME-09）、BR-RPT |
 
 ## 3. 改动规模
 
@@ -40,7 +40,7 @@
 |---|---|
 | `08-open-questions.md` | 183 |
 | `01-product/03-reader-pages.md` | 177 |
-| `04-architecture/04-aihot-adoption.md` | 139 |
+| `04-architecture/04-baseline-adoption.md` | 139 |
 | `01-product/02-feature-catalog.md` | 135 |
 | `02-rules/03-ai-capabilities.md` | 108 |
 | `06-agents/02-roadmap-and-wbs.md` | 99 |
@@ -48,7 +48,7 @@
 | `01-product/02b-functional-specification.md` | 88 |
 | `01-product/01-vision-and-positioning.md` | 75 |
 | `05-quality/06-acceptance-scenarios.md` | 72 |
-| `appendix/B-aihot-file-inventory.md` | 69 |
+| `appendix/B-baseline-file-inventory.md` | 69 |
 | `01-product/09-glossary.md` | 68 |
 | `05-quality/02-pitfalls.md` | 68 |
 | `05-quality/04-acceptance-criteria.md` | 66 |

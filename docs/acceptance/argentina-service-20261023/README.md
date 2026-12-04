@@ -30,7 +30,7 @@
 
 独立人工金标不能由开发Agent代填。工程测试和15组探索性候选不等于正式校准。真实模型请求必须沿已登记额度和网关；缺输入时不调用。账单未知不记为零；目标地区网络与手机不能用本机模拟替代。连续观察从获准上线的版本及配置起算，回放不拼接为自然观察。
 
-已完成附件：[官方目录窗口](../../research/optimization-plan-20261022/argentina-source-coverage.md)、[第二阶段研究](../../research/optimization-plan-20261022/phase-two-research.md)、[原始地理与摘要绑定](geography-and-summary.md)、[阅读与性能](reading-performance.md)、[AIHOT逐项对照](upstream-alignment.md)。
+已完成附件：[官方目录窗口](../../research/optimization-plan-20261022/argentina-source-coverage.md)、[第二阶段研究](../../research/optimization-plan-20261022/phase-two-research.md)、[原始地理与摘要绑定](geography-and-summary.md)、[阅读与性能](reading-performance.md)、[原工程逐项对照](upstream-alignment.md)。
 
 工程最终验证以[PR284准确HEAD的make-verify检查](https://github.com/Crhis-CP/AI-MINE/pull/284/checks)及其下载回执为准，原件和最终汇总保存于受限`.verify/argentina-service-20261023/`。仓库内不自写包含自身SHA的回执，不用早期回执补空。发布/恢复及外部缺项见[集成交接](release-and-observation.md)，收费与恢复细节见[计价证据](pricing.md)和[投递证据](delivery-recovery.md)。
 

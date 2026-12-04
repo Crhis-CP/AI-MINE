@@ -18,7 +18,7 @@
 | 磁盘 | 系统盘已用 < 20,000,000,000 字节；每次发布前可用 ≥4GiB | 【Owner 决定】2026-09-20（对该主机） |
 | 备份 | 每日加密备份；默认保留 7 日 + 4 周；默认 RPO ≤24 小时、RTO ≤2 小时 | 默认值，需 Owner（5.1） |
 | 告警 | 三层；随首次生产部署上线；飞书自建应用，照上游原样，只发飞书，不做邮件备用 | 【Owner 决定】2026-10-01（DEC-06），2026-10-06 改为飞书自建应用（08-owner-voice DEC-33）；应用凭据与群号经安全录入写进服务器设置 |
-| 出网 | 不填 `EGRESS_PROXY_URL` 就直连，不另设境外采集机，仓库不提供代理程序。填了以后只有抓信源和图片走，调模型不走；不把 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 开成整进程代理。正式站不填，国外打不开的站仍如实标不可达 | Owner 2026-10-10，照 AIHOT；Q-46 已改写 |
+| 出网 | 不填 `EGRESS_PROXY_URL` 就直连，不另设境外采集机，仓库不提供代理程序。填了以后只有抓信源和图片走，调模型不走；不把 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 开成整进程代理。正式站不填，国外打不开的站仍如实标不可达 | Owner 2026-10-10，照原工程；Q-46 已改写 |
 | 上线合规 | 页脚同时展示 ICP 备案号与公安联网备案号（已办好）、关于页与页脚展示新闻许可证信息（已取得）、AI 标识（第 9 节） | DEC-38；【Owner 决定】2026-10-01（DEC-39、DEC-40） |
 
 ---
@@ -34,7 +34,7 @@
 | 域名与 DNS | `aiminingpolicy.com`；DNS 托管在火山引擎；**只追加记录，不迁移 nameserver**；记录值不写入仓库与本包；`www` 子域是 ICP 备案登记的首页地址，解析指向本机，入口层 301 到主域名，保留路径与查询（Owner 2026-10-05 同意，TASK-0037） | 【已验证】`docs/runbooks/production-deployment.md:554-555@main`；旧ADR-0010:28@main；www 一句【Owner 决定】2026-10-05（备案线程「那你加，我同意」，TASK-0037） |
 | 备案与许可 | ICP 备案已通过（Owner 已在官方控制台核验），**公安联网备案已办好**（Owner 2026-10-01，DEC-39）；两个备案号**只从受保护的运行时配置读取**，不进仓库与本包；每个公开 HTML 页面（桌面与手机）页脚同时显示 ICP 备案号（链接 `https://beian.miit.gov.cn/`）与公安联网备案号（带公安备案图标，链接全国互联网安全管理服务平台），**生产环境任一未配置则不开放公网入口**；域名、云账号、备案主体必须一致；互联网新闻信息服务许可已取得（DEC-40），许可证信息的录入与展示见第 9 节 | 【已验证】ICP 与页脚做法（`production-deployment.md:558-559@main`、`apps/web/components/reader/shell.tsx:155-161,189-191@main`）；公安联网备案与许可证【Owner 决定】2026-10-01（备案号、许可证编号、服务类别、有效期由 Owner 经安全方式提供） |
 | 证书 | Caddy 自动签发与续期（HTTP-01 验证需占用 80 端口）；证书与账户状态目录随入口切换一起迁移（4.3）；剩余少于 14 天预警 | 【已实现未验证】 |
-| 私有路径所在主机名 `PRIVATE_HOST` | 生产填主域名，后台在 `https://aiminingpolicy.com/admin`（照 AIHOT，Owner 2026-10-06，ADR-0026；生效以 TASK-0080 部署后读回为准）；旧地址 `admin.aiminingpolicy.com` 保留解析与证书，入口层 301 到主域名，保留路径与查询；不是运营台、不是独立应用 | 【Owner 决定】2026-10-06；【设计】 |
+| 私有路径所在主机名 `PRIVATE_HOST` | 生产填主域名，后台在 `https://aiminingpolicy.com/admin`（照原工程，Owner 2026-10-06，ADR-0026；生效以 TASK-0080 部署后读回为准）；旧地址 `admin.aiminingpolicy.com` 保留解析与证书，入口层 301 到主域名，保留路径与查询；不是运营台、不是独立应用 | 【Owner 决定】2026-10-06；【设计】 |
 | 对象存储 | 腾讯云 COS（私有），用于原件与备份。**旧仓库没有桶已创建、命令行工具已安装、生产备份或恢复演练的证据**（手册 2026-08 快照：备份桶未创建、命令行工具待安装），按“未就绪”处理；是否已有桶由 Owner 确认（桶名与密钥不写入本包）。创建桶、开通命令行工具、创建子账号是 Owner 逐次批准的云写操作，列入 M0 前置清单 | D15-secops-002；`docs/runbooks/production-deployment.md:55,160@main`；`docs/runbooks/infrastructure.md:17,105@main`。需 Owner：云上是否已创建备份用私有桶？默认按“没有”处理 |
 | 镜像仓库 | 腾讯云容器镜像服务（TCR，个人版或企业版）是否已开通：本包没有已开通的证据，**由 Owner 确认**；默认按“没有”处理，M0 前置由 Owner 批准创建；配额与保留策略在 M0 核实（旧站曾因制品存储配额用尽而签名包上传失败，PIT-055） | `02-tech-stack.md` 8.1；Q-60 |
 | 告警接收人 | 旧站手册 2026-08 快照记录“告警接收人待确认”，其后未见已验证记录；新站须在云监控控制台确认接收人可用（6.5） | `production-deployment.md:101,175-176@main` |
@@ -85,7 +85,7 @@ Docker 的 `internal` 网络不发布端口，回环发布无效，探针须在�
 
 ### 2.4 共享缓存层：默认不加
 
-AIHOT 的缓存头与图片代理是按“前置缓存 nginx/CDN”写的（`X-Accel-Expires`、`auth_request`），仓库自带的部署只有不缓存的 Caddy，README 的“页面中位数约 10ms”测量条件不明、可能含前置缓存，**不作证据**（D14b-aihot-web-009）。决定：**默认无缓存直连，以目标机实测为准**；只有基准显示首屏 p95 不达标、且确认瓶颈在重复渲染与读取时，才按顺序评估应用层短缓存、Caddy 缓存插件、自建 nginx `proxy_cache`。任何缓存层都必须满足“下架 60 秒内所有出口不可见、JSON 与 RSS `max-age=0, must-revalidate`”（`03-data/contracts/interface-behavior.md` 1.4）。`X-Accel-Expires`、图片代理 `auth_request`、后台 `auth_request` 的去留写入 T-0008 任务卡。前置 CDN 也是缓存层：私有路径源站一律 `private, no-store`，CDN 规则另外写明不缓存（ADR-0026）。
+原工程的缓存头与图片代理是按“前置缓存 nginx/CDN”写的（`X-Accel-Expires`、`auth_request`），仓库自带的部署只有不缓存的 Caddy，README 的“页面中位数约 10ms”测量条件不明、可能含前置缓存，**不作证据**（D14b-base-web-009）。决定：**默认无缓存直连，以目标机实测为准**；只有基准显示首屏 p95 不达标、且确认瓶颈在重复渲染与读取时，才按顺序评估应用层短缓存、Caddy 缓存插件、自建 nginx `proxy_cache`。任何缓存层都必须满足“下架 60 秒内所有出口不可见、JSON 与 RSS `max-age=0, must-revalidate`”（`03-data/contracts/interface-behavior.md` 1.4）。`X-Accel-Expires`、图片代理 `auth_request`、后台 `auth_request` 的去留写入 T-0008 任务卡。前置 CDN 也是缓存层：私有路径源站一律 `private, no-store`，CDN 规则另外写明不缓存（ADR-0026）。
 
 ---
 
@@ -143,7 +143,7 @@ AIHOT 的缓存头与图片代理是按“前置缓存 nginx/CDN”写的（`X-A
 
 ### 3.4 磁盘回收与日志体积（20GB 目标）
 
-A 只写“保留当前与上一版，删更旧镜像与构建缓存”，极易被实现成定时 `docker system prune`（含卷），这正是旧站明令禁止的；“构建缓存”在“服务器只拉取、不构建”的架构里本不存在，是抄自 AIHOT 的服务器上 `compose up --build`。规则如下（旧 `docs/reviews/storage-retention-20260920.md:4-39@main`、`docs/runbooks/automatic-live-intelligence.md:529-575@main`）：
+A 只写“保留当前与上一版，删更旧镜像与构建缓存”，极易被实现成定时 `docker system prune`（含卷），这正是旧站明令禁止的；“构建缓存”在“服务器只拉取、不构建”的架构里本不存在，是抄自原工程的服务器上 `compose up --build`。规则如下（旧 `docs/reviews/storage-retention-20260920.md:4-39@main`、`docs/runbooks/automatic-live-intelligence.md:529-575@main`）：
 
 | 项 | 规则 |
 |---|---|
@@ -233,7 +233,7 @@ Owner：“旧文章链接也全都不要，相当于从 0 开始做文章内容
 
 ## 5. 备份与恢复
 
-A 写“每日 `pg_dump` 压缩后上传、保留 30 天 + 12 个月、沿用 AIHOT 备份脚本”，B 只有 RPO≤15 分钟/RTO≤60 分钟的建议、没有机制。三种口径并存，A 还把自拟的保留期标成了【Owner 要求】。本节以旧站已批准的机制为底稿（旧ADR-0010:27@main；旧 `docs/runbooks/infrastructure.md:103-133@main`；旧 `docs/testing-strategy.md:382@main`），叠加 A 的“每月演练 + 失败告警”与 B 的恢复不变量。
+A 写“每日 `pg_dump` 压缩后上传、保留 30 天 + 12 个月、沿用原工程备份脚本”，B 只有 RPO≤15 分钟/RTO≤60 分钟的建议、没有机制。三种口径并存，A 还把自拟的保留期标成了【Owner 要求】。本节以旧站已批准的机制为底稿（旧ADR-0010:27@main；旧 `docs/runbooks/infrastructure.md:103-133@main`；旧 `docs/testing-strategy.md:382@main`），叠加 A 的“每月演练 + 失败告警”与 B 的恢复不变量。
 
 ### 5.1 目标（默认值，需 Owner）
 
@@ -252,7 +252,7 @@ A 写“每日 `pg_dump` 压缩后上传、保留 30 天 + 12 个月、沿用 AI
 | 备份内容 | `pg_dump` custom 格式（备份镜像从 PGDG 安装 `postgresql-client-18`）；北京时间每日一次；周一额外写周备份前缀 |
 | 加密 | **客户端加密**：age 公钥在主机上，**私钥由 Owner 离线保管，不在主机、不在对象存储**；明文 dump 含管理员口令哈希、会话、反馈联系方式与截图、付费回执，一旦对象存储静态密钥泄漏就等于全库泄漏，所以不上传明文 |
 | 目的地 | 私有、版本化、开启服务端默认加密的 COS 备份桶，`daily/`、`weekly/` 前缀；桶不允许强制清空与销毁（旧站配置为 `force_clean=false`、`prevent_destroy=true`，旧 `infrastructure.md:105-111@main`）；上传密文与 SHA-256 侧文件 |
-| 凭据 | **只写**（Put/List、无 Delete）的专用子账号，或 STS 短期凭据；放 root 专属文件，不用主账号 AK，不存数据库设置表，不在命令参数与日志中出现；只接受 `cos://` 路径，不接受签名 URL。AIHOT 的 `operations/backup.ts` 用环境变量或设置表里的静态密钥，不沿用其凭据方式，只沿用“校验过的 custom dump + 上传”思路并升级到 PostgreSQL 18 客户端 |
+| 凭据 | **只写**（Put/List、无 Delete）的专用子账号，或 STS 短期凭据；放 root 专属文件，不用主账号 AK，不存数据库设置表，不在命令参数与日志中出现；只接受 `cos://` 路径，不接受签名 URL。原工程的 `operations/backup.ts` 用环境变量或设置表里的静态密钥，不沿用其凭据方式，只沿用“校验过的 custom dump + 上传”思路并升级到 PostgreSQL 18 客户端 |
 | 备份角色 | 专用备份数据库登录，只读；与公开响应、通用管理入口无关（`01-target-architecture.md` 9.1） |
 | 对象存储创建 | 创建桶、命令行工具、子账号是 Owner 逐次批准的云写操作（第 1 节），M0 前置 |
 
@@ -260,7 +260,7 @@ A 写“每日 `pg_dump` 压缩后上传、保留 30 天 + 12 个月、沿用 AI
 
 - 默认保留 **7 个日备份 + 4 个周备份**；月备份是可选项（成本极低，开不开由 Owner 定）。**以上数字是默认值，可配置，不是 Owner 要求**：A 把“30 天日备份 + 12 个月月备份”与【Owner 要求】任务书 §43 并列，而任务书 §43 只要求“显示备份状态”；A 自己的 PIT-058 引用的也是旧站“7 日 + 4 周”。A 原写法作废。
 - COS 生命周期按北京时间每日异步扫描，服务端用 8 天与 35 天的安全边界（含非当前版本）：扫描窗口内对象数可能短暂多于 7/4，这不是恢复点丢失；**不得宣称精确到秒删除**。
-- 备份体积与临时 dump 目录计入 20GB 系统盘预算，临时目录有上限；本机只保留最近 3 份（AIHOT 同款做法）。
+- 备份体积与临时 dump 目录计入 20GB 系统盘预算，临时目录有上限；本机只保留最近 3 份（原工程同款做法）。
 
 ### 5.4 恢复演练（每月一次）
 

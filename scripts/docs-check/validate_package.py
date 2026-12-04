@@ -10,24 +10,20 @@
   2. 编号：本包编号（F-/PG-/OP-/OUT-/DR-/BR-/AI-/ENT-/INV-/PIT-/AC-/Q-/DEC-/T-/ADR-）被引用但没有定义的清单
   3. 契约：03-data/contracts/openapi.json 与 domain-events.schema.json 可解析、$ref 不悬空、operationId 唯一
   4. 验收：05-quality/06-acceptance-scenarios.md 的 T 编号唯一；07-traceability.json 引用的 T/页面存在
-  5. 上游来源：归档在交接包原件里时，tar.gz 成员哈希与 aihot-source-manifest.json 一致（流式校验）；
-     在仓库里时（归档不入库），upstream/aihot.lock.json 与清单逐文件一致
+  5. （2026-12-04 删除：原工程来源登记随 TASK-0767 移出仓库）
   6. 数据：data/source-targets-320.json 与 .csv 记录数一致；原表 321 条；法域字典 36 个法规线对象（另有资讯线补充国家）
   7. 追踪表：05-quality/07-traceability.json 自带检查项（无落点功能、未定义编号等）必须为空
   8. 敏感信息：扫描疑似 IPv4、邮箱、令牌与本机用户目录路径（作为警告列出）
 相对交接包原件的改动：默认根目录是仓库的 docs/；不再写 evidence/package-validation.json；第 1 项扩到仓库
-Markdown；第 5 项增加对 upstream/aihot.lock.json 的核对；函数名、提示文字与计数键不带上游名称（交接包原件
-的 evidence 里同一组计数键带上游名称前缀）。
+Markdown；第 5 项删除。
 """
 from __future__ import annotations
 
 import csv
-import hashlib
 import io
 import json
 import re
 import sys
-import tarfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -39,7 +35,7 @@ errors: list[str] = []
 warnings: list[str] = []
 counts: dict[str, int] = {}
 
-SKIP_DIRS = ("research/aihot/", "_changes/", "tools/", "acceptance/2026-10-02-M0-baseline/")
+SKIP_DIRS = ("_changes/", "tools/", "acceptance/2026-10-02-M0-baseline/")
 ID_PREFIXES = r"(?:F-[A-Z]{2,4}-\d{2}|PG-\d{2}|OP-\d{2}|OUT-\d{2}|DR-\d{2,3}|BR-[A-Z]{2,4}-\d{2}|AI-\d{2}|ENT-\d{2}|INV-\d{2}|PIT-\d{3}|AC-[A-Z0-9]{2,4}-\d{2}|Q-\d{2}|DEC-\d{2}|T-\d{3}|ADR-\d{4})"
 # 外来编号（旧仓库 ADR、法规分支的 T/R/D/K、整改需求 R）带前缀，不参与本包定义检查
 ID_RE = re.compile(rf"(?<![A-Za-z0-9_\-\u65e7]){ID_PREFIXES}(?![A-Za-z0-9])")
@@ -199,57 +195,6 @@ def check_acceptance() -> None:
                 check(t in known, f"追踪表引用了不存在的场景 {t}（{row.get('id')}）", warn=True)
 
 
-def check_upstream_lock(manifest: Path) -> None:
-    """仓库里没有归档：upstream/aihot.lock.json 必须与清单逐文件一致（路径、字节数、SHA-256）。"""
-    lock_path = REPO / "upstream/aihot.lock.json"
-    if not lock_path.exists():
-        errors.append("缺少 upstream/aihot.lock.json")
-        return
-    expected = {e["path"]: e for e in json.loads(manifest.read_text(encoding="utf-8"))["files"]}
-    lock = json.loads(lock_path.read_text(encoding="utf-8"))
-    got = {e["path"]: e for e in lock.get("files", [])}
-    check(set(got) == set(expected), f"upstream/aihot.lock.json 的文件集合与清单不一致（{len(got)} / {len(expected)}）")
-    for path, e in expected.items():
-        g = got.get(path)
-        if g is not None:
-            check(g.get("sha256") == e["sha256"] and g.get("bytes") == e["bytes"], f"upstream/aihot.lock.json 与清单不符：{path}")
-    man = json.loads(manifest.read_text(encoding="utf-8"))
-    check(lock.get("commit") == man.get("commit"), "upstream/aihot.lock.json 的 commit 与清单不一致")
-    check(lock.get("archive_sha256") == man.get("archive_sha256"), "upstream/aihot.lock.json 的归档哈希与清单不一致")
-    counts["upstream_lock_files_checked"] = len(got)
-
-
-def check_upstream_archive() -> None:
-    adir = ROOT / "research/aihot"
-    tars = list(adir.glob("AIHOT-*.tar.gz"))
-    manifest = adir / "aihot-source-manifest.json"
-    if not manifest.exists():
-        warnings.append("research/aihot 缺少清单")
-        return
-    if IN_REPO:
-        check_upstream_lock(manifest)
-    if not tars:
-        if not IN_REPO:
-            warnings.append("research/aihot 缺少归档")
-        return
-    expected = {e["path"]: e["sha256"] for e in json.loads(manifest.read_text(encoding="utf-8"))["files"]}
-    seen = 0
-    with tarfile.open(tars[0], "r:gz") as tf:
-        for m in tf:
-            if not m.isfile():
-                continue
-            name = m.name.split("/", 1)[1] if "/" in m.name else m.name
-            if name not in expected:
-                continue
-            f = tf.extractfile(m)
-            h = hashlib.sha256(f.read()).hexdigest() if f else ""
-            check(h == expected[name], f"上游归档成员哈希不符：{name}")
-            seen += 1
-    counts["upstream_files_hash_verified"] = seen
-    check(seen == len(expected), f"上游归档成员数 {seen} 与清单 {len(expected)} 不一致")
-    counts["upstream_archive_sha256_prefix"] = int(hashlib.sha256(tars[0].read_bytes()).hexdigest()[:8], 16)
-
-
 def check_data() -> None:
     j = ROOT / "data" / "source-targets-320.json"
     c = ROOT / "data" / "source-targets-320.csv"
@@ -318,12 +263,11 @@ def main() -> None:
     check_repo_markdown()
     check_contracts()
     check_acceptance()
-    check_upstream_archive()
     check_data()
     check_traceability()
     result = {
         "status": "PASS" if not errors else "FAIL",
-        "scope": "只检查文档、契约与来源登记的自洽性；不代表产品已实现或验收",
+        "scope": "只检查文档与契约的自洽性；不代表产品已实现或验收",
         "counts": counts,
         "errors": errors,
         "warnings": warnings,

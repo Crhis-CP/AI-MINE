@@ -17,9 +17,9 @@
   "baseline_snapshot": "2026-10-16",
   "identity_basis": [
     "docs/data/source-targets-320.json",
-    "docs/acceptance/aihot-alignment-20261015/existing-batch-preview.json",
-    "docs/acceptance/aihot-alignment-20261015/candidate-source-ready.json",
-    "docs/acceptance/aihot-alignment-20261015/additional-source-ready.json"
+    "docs/acceptance/baseline-alignment-20261015/existing-batch-preview.json",
+    "docs/acceptance/baseline-alignment-20261015/candidate-source-ready.json",
+    "docs/acceptance/baseline-alignment-20261015/additional-source-ready.json"
   ],
   "alias_evidence": [
     {

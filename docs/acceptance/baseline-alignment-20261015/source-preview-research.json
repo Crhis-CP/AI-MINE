@@ -14,10 +14,10 @@
     "files_sha256": {
       "industry/sources.json": "153c682ecd772be9aec6c7188f3174e61027639e246eaaf4c6849d79f1fbb06c",
       "docs/data/source-targets-320.json": "3274a82bf221a71fdee7b6bb0ff1875904545acb6934d749d8ad97fffbb61cc6",
-      ".verify/aihot-alignment/source-inventory.jsonl": "b04f3b0a93dad40cc7a5362e3e21206713fd3302accb8399851677658fb18753"
+      ".verify/base-alignment/source-inventory.jsonl": "b04f3b0a93dad40cc7a5362e3e21206713fd3302accb8399851677658fb18753"
     },
     "identity_snapshot": {
-      "path": ".verify/aihot-alignment/source-identity-dates.jsonl",
+      "path": ".verify/base-alignment/source-identity-dates.jsonl",
       "sha256": "473968a86ce849af1a0ce959e12ccae9d9635565b2031169b386f26336590f8a",
       "file_modified_at_utc": "2026-10-15T16:39:38.038311Z",
       "record_count": 440,
