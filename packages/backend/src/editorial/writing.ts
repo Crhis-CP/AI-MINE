@@ -256,31 +256,6 @@ export function enforceIdentity(input: TranslateInput, copy: { titleZh: string; 
   };
 }
 
-// ── Answer-first summary length ──────────────────────────────────────────────────────────────
-
-/** Legacy formatting helper only; never use it to rewrite published factual summaries. */
-export function compactAnswerFirstSummary(summary: string, maxChars = 190): string {
-  const text = summary.trim().replace(/\s*\n+\s*/g, " ");
-  if (text.length <= maxChars) return text;
-  const sentences = text.match(/[^。！？!?]+[。！？!?]?/gu) ?? [text];
-  let result = "";
-  for (const sentence of sentences) {
-    if ((result + sentence).length > maxChars) break;
-    result += sentence;
-    if (result.length >= 80) break;
-  }
-  if (result.length >= 50) return result.trim();
-  // The first sentence alone is too long: cut at a clause boundary, never inside a name or number.
-  const clauses = text.match(/[^，；：、,;:]+[，；：、,;:]?/gu) ?? [text];
-  result = "";
-  for (const clause of clauses) {
-    if ((result + clause).length + 1 > maxChars) break;
-    result += clause;
-    if (result.length >= 80) break;
-  }
-  return result.length >= 50 ? `${result.replace(/[，；：、,;:]$/u, "")}。` : text;
-}
-
 /** Preserve the validated answer: a later sentence may qualify the first sentence's legal or business effect. */
 export function finalizeCopy(input: TranslateInput, copy: { titleZh: string; summaryZh: string }) {
   return enforceIdentity(input, { titleZh: copy.titleZh, summaryZh: copy.summaryZh.trim().replace(/\s*\n+\s*/g, " ") });

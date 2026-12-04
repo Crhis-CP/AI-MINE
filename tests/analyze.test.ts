@@ -19,7 +19,7 @@ import { analyzeArticle, runAnalysis } from "@amp/backend/editorial/analyze-arti
 import { afterFailure, incompleteCopyCandidates, processArticle, queueProcessing, resumeIncompleteCopy } from "@amp/backend/jobs/content";
 import { articleObserveEnabled, observeQueue } from "../packages/backend/src/pipeline/understand/observe.ts";
 import { QUEUES, stopBoss } from "@amp/backend/jobs/queue";
-import { compactAnswerFirstSummary, enforceIdentity, parseTranslateOutput, PREFILTER_SYSTEM } from "@amp/backend/editorial/writing";
+import { enforceIdentity, parseTranslateOutput, PREFILTER_SYSTEM } from "@amp/backend/editorial/writing";
 import { promptText } from "@amp/backend/editorial/prompts";
 import { config } from "@amp/backend/config";
 import { BudgetExceededError } from "@amp/backend/providers/receipts";
@@ -372,8 +372,6 @@ test("guards: a company the input does not name is not written in; long summarie
   // The identity lexicon: a Chinese rendering of a company the input names in English is no invention.
   const zijin = { title: "Zijin Mining raises copper output", text: "Zijin Mining raised copper output at its mines in the third quarter.", sourceKind: "rss" };
   assert.equal(enforceIdentity(zijin, { titleZh: "紫金矿业提高铜产量", summaryZh: "紫金矿业第三季度提高了旗下矿山的铜产量。" }).identityGuard.outcome, "pass");
-  const long = "第一句交代了谁做了什么以及关键结果，这一句本身已经足够说明核心事件的来龙去脉。".repeat(3) + "第二句补充数字。".repeat(20);
-  assert.ok(compactAnswerFirstSummary(long).length <= 190);
   assert.deepEqual(parseTranslateOutput("title_zh: 标题\nsummary_zh: 第一句。\n第二句。"), { titleZh: "标题", summaryZh: "第一句。\n第二句。", bodyZh: "" });
   assert.equal(
     parseTranslateOutput("title_zh: 标题\nbody_zh: 我们懂你。\n\n来源：X：PixVerse (@PixVerse)").bodyZh,
