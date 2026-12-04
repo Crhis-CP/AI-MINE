@@ -204,6 +204,24 @@ test("pipeline: off does nothing; trial probes and runs isolated; on promotes; a
   const [back] = await sql`SELECT state,promoted_at FROM sources.source_candidates`;
   assert.deepEqual({ ...back }, { state: "trial", promoted_at: null });
   await sql`UPDATE settings SET value=${sql.json("on")} WHERE key='sources.pipeline'`;
+  // The switch turned back while the promotion's source write waits for the source row: the switch wins.
+  await stall();
+  let unlock!: () => void;
+  const gate = new Promise<void>((resolve) => (unlock = resolve));
+  const holder = sql.begin(async (tx) => {
+    await tx`SELECT id FROM sources WHERE id=${source.id} FOR UPDATE`;
+    await gate;
+  });
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const waiting = reviewTrials("on");
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  await sql`UPDATE settings SET value=${sql.json("trial")} WHERE key='sources.pipeline'`;
+  unlock();
+  await holder;
+  assert.deepEqual(await waiting, { waiting: 1 });
+  assert.equal((await sourceDetail(source.id))!.source.participation_mode, "isolated");
+  assert.equal((await sql`SELECT state FROM sources.source_candidates`)[0]!.state, "trial");
+  await sql`UPDATE settings SET value=${sql.json("on")} WHERE key='sources.pipeline'`;
   await stall();
   const ticks = await Promise.all([reviewTrials("on"), reviewTrials("on")]);
   assert.equal(
@@ -213,6 +231,15 @@ test("pipeline: off does nothing; trial probes and runs isolated; on promotes; a
   );
   assert.equal((await sourceDetail(source.id))!.source.participation_mode, "editorial");
   assert.match((await pipelineWeeklyLine(new Date(Date.now() - 7 * day)))!, /已转正 1 个（本周 1 个）/);
+
+  // A stop after the source write committed but before the candidate was saved: the saved pending fingerprint shows
+  // the change is the pipeline's own, so the source stays the pipeline's (and in the budget).
+  const [promotedRow] = await sql<{ source_fingerprint: string }[]>`SELECT source_fingerprint FROM sources.source_candidates`;
+  await sql`UPDATE sources.source_candidates SET pending_fingerprint=source_fingerprint,pending_at=now()-interval '1 minute',
+    source_fingerprint='before-the-write'`;
+  assert.deepEqual(await reviewTrials("on"), {});
+  const [adopted] = await sql`SELECT state,source_fingerprint,pending_fingerprint FROM sources.source_candidates`;
+  assert.deepEqual({ ...adopted }, { state: "promoted", source_fingerprint: promotedRow!.source_fingerprint, pending_fingerprint: null });
 
   // A repair keeps the source's place in the promotion budget.
   await sql`UPDATE sources.source_candidates SET promoted_per_day=2`;
@@ -290,4 +317,12 @@ test("pipeline: off does nothing; trial probes and runs isolated; on promotes; a
     importCandidates({ country: "CL", candidates: [{ ...fresh, region: "CL" }] }, { apply: true }),
   ]);
   assert.deepEqual([raced.reduce((n, r) => n + r.added, 0), raced.reduce((n, r) => n + r.conflicts.length, 0)], [1, 1], JSON.stringify(raced));
+  // The same file imported twice at once: one adds, the other finds it unchanged.
+  const twice = { ...entry, url: `${origin}/doble`, name: "合成重复导入" };
+  const both = await Promise.all([importCandidates(file(twice), { apply: true }), importCandidates(file(twice), { apply: true })]);
+  assert.deepEqual(
+    [both.reduce((n, r) => n + r.added, 0), both.reduce((n, r) => n + r.changed, 0), both.reduce((n, r) => n + r.unchanged, 0)],
+    [1, 0, 1],
+    JSON.stringify(both),
+  );
 });

@@ -40,6 +40,9 @@ type Row = {
   /** The source's person-controlled settings as the pipeline last committed them, and that version's time (see ownSource). */
   source_fingerprint: string | null;
   source_seen_at: Date | null;
+  /** The fingerprint a pipeline write about to commit will leave, and when it started (see pipelineWrite). */
+  pending_fingerprint: string | null;
+  pending_at: Date | null;
   attempts: number;
   trial_started_at: Date | null;
 };
@@ -100,21 +103,28 @@ export async function importCandidates(file: CandidateFile, opts: { apply: boole
       else added++;
       continue;
     }
-    // The receipt is what the database did: an import that lost a race to another country writes nothing.
-    const [written] = await sql<{ created_at: Date; updated_at: Date }[]>`
-      INSERT INTO sources.source_candidates AS t (id,url,country,region,publisher,language,name,hint,hint_hash)
+    // The receipt is what the database did: a row inserted, a row actually changed, or neither (unchanged, or the URL
+    // belongs to another country, which may have won a race since the read above).
+    const inserted = await sql`INSERT INTO sources.source_candidates (id,url,country,region,publisher,language,name,hint,hint_hash)
       VALUES (${id},${c.url.trim()},${file.country},${c.region},${c.publisher},${c.language},${c.name},${sql.json(hint as never)},${hash})
-      ON CONFLICT (id) DO UPDATE SET url=EXCLUDED.url,country=EXCLUDED.country,name=EXCLUDED.name,region=EXCLUDED.region,
-        publisher=EXCLUDED.publisher,language=EXCLUDED.language,hint=EXCLUDED.hint,hint_hash=EXCLUDED.hint_hash,updated_at=now(),
-        state=CASE WHEN t.state IN ('parked','rejected','retired') THEN 'pending' ELSE t.state END,
-        attempts=CASE WHEN t.state IN ('parked','rejected','retired') THEN 0 ELSE t.attempts END,
-        next_probe_at=CASE WHEN t.state IN ('parked','rejected','retired') THEN now() ELSE t.next_probe_at END
-      WHERE t.country=EXCLUDED.country OR t.state='retired'
-      RETURNING created_at,updated_at`;
-    // A new row has both times from this statement; an updated one keeps its older created_at.
-    if (!written) conflicts.push(`${c.url}（已在别国的候选里）`);
-    else if (written.created_at.getTime() === written.updated_at.getTime()) added++;
-    else changed++;
+      ON CONFLICT (id) DO NOTHING RETURNING id`;
+    if (inserted.length) {
+      added++;
+      continue;
+    }
+    const updated = await sql`UPDATE sources.source_candidates SET url=${c.url.trim()},country=${file.country},name=${c.name},region=${c.region},
+        publisher=${c.publisher},language=${c.language},hint=${sql.json(hint as never)},hint_hash=${hash},updated_at=now(),
+        state=CASE WHEN state IN ('parked','rejected','retired') THEN 'pending' ELSE state END,
+        attempts=CASE WHEN state IN ('parked','rejected','retired') THEN 0 ELSE attempts END,
+        next_probe_at=CASE WHEN state IN ('parked','rejected','retired') THEN now() ELSE next_probe_at END
+      WHERE id=${id} AND (country=${file.country} OR state='retired') AND (hint_hash<>${hash} OR state='retired') RETURNING id`;
+    if (updated.length) {
+      changed++;
+      continue;
+    }
+    const [current] = await sql<{ country: string }[]>`SELECT country FROM sources.source_candidates WHERE id=${id}`;
+    if (current && current.country !== file.country) conflicts.push(`${c.url}（已在 ${current.country} 的候选里）`);
+    else unchanged++;
   }
   const listed = new Set(ids);
   const missing = [...existing.values()]
@@ -146,6 +156,12 @@ async function startTrial(row: Row, attempt: Attempt, probe: unknown, repair = f
   const defaults = PUBLISHER_DEFAULTS[row.publisher];
   const id = row.source_id ?? `auto-${row.country.toLowerCase()}-${row.id.slice(1, 11)}`;
   const url = String(attempt.config.feedUrl ?? attempt.config.url);
+  if (!row.source_id) {
+    // A tick that stopped right after creating the source left it unlinked: take it back if only the pipeline touched it.
+    const orphan = await sourceDetail(id);
+    if (orphan && (orphan.history as unknown as { actor: string }[]).every((h) => h.actor === PIPELINE_ACTOR))
+      await remember(row, orphan.source as unknown as SourceRecord, orphan.permission?.permission_version ?? null);
+  }
   if (!row.source_id) {
     const created = await createSource(
       {
@@ -196,8 +212,9 @@ async function startTrial(row: Row, attempt: Attempt, probe: unknown, repair = f
   });
   const saved = (await sourcePreviewState(id)).previews.find((p) => Number(p.id) === Number(preview.preview_id));
   if (!result?.count || saved?.status !== "succeeded" || (changed && !saved.draft_id)) throw Object.assign(new Error("preview"), { code: "blocked_intake" });
-  const after = await updateSource(
-    id,
+  const after = await pipelineWrite(
+    row,
+    source,
     {
       version: source.version,
       // A repaired editorial source keeps its standing; only its configuration changes.
@@ -208,10 +225,13 @@ async function startTrial(row: Row, attempt: Attempt, probe: unknown, repair = f
       ...(changed ? { config_command: "activate_draft" as const, draft_id: Number(saved.draft_id) } : {}),
       reason: repair ? "信源流水线：原配置连续失败，重新探测与预览通过，换用新配置。" : "信源流水线：探测与预览通过，隔离试运行（只采集，不调模型、不公开）。",
     },
-    PIPELINE_ACTOR,
+    {
+      enabled: true,
+      ...(repair ? {} : { participation_mode: "isolated", ...(row.hint.owner_entity_id ? { owner_entity_id: row.hint.owner_entity_id } : {}) }),
+      ...(changed ? { kind: attempt.kind, config: attempt.config } : {}),
+    },
   );
-  if (!after || "pending_config" in after) throw Object.assign(new Error("not activated"), { code: "blocked_intake" });
-  await remember(row, after as unknown as SourceRecord, source.permission_version);
+  if (!after) throw Object.assign(new Error("not activated"), { code: "blocked_intake" });
   if (repair)
     await sql`UPDATE sources.source_candidates SET reason='repaired',lease_until=NULL,
       last_probe=coalesce(last_probe,'{}'::jsonb)||${sql.json(probe as never)},updated_at=now() WHERE id=${row.id}`;
@@ -339,6 +359,7 @@ export function trialVerdict(s: TrialStats): "wait" | "unstable" | "silent" | "u
 
 type OwnedSource = {
   id: string;
+  record: Record<string, unknown>;
   kind: Attempt["kind"];
   config: Record<string, unknown>;
   participation_mode: string;
@@ -379,8 +400,36 @@ async function remember(row: Row, committed: SourceRecord, permissionVersion: un
   row.source_id = committed.id;
   row.source_fingerprint = fingerprintOf(committed, permissionVersion);
   row.source_seen_at = new Date(committed.updated_at);
+  row.pending_fingerprint = row.pending_at = null;
   await sql`UPDATE sources.source_candidates SET source_id=${committed.id},source_fingerprint=${row.source_fingerprint},
-    source_seen_at=${row.source_seen_at},updated_at=now() WHERE id=${row.id}`;
+    source_seen_at=${row.source_seen_at},pending_fingerprint=NULL,pending_at=NULL,updated_at=now() WHERE id=${row.id}`;
+}
+
+/**
+ * A versioned change by the pipeline through the audited updateSource. The fingerprint the change will leave is saved
+ * first, so a stop between the source commit and saving the candidate is recognised as the pipeline's own write (see
+ * ownSource), not taken for a person's. Returns the committed source, or null when the source changed since it was read.
+ */
+async function pipelineWrite(
+  row: Row,
+  source: OwnedSource,
+  input: Parameters<typeof updateSource>[1],
+  expected: Record<string, unknown>,
+): Promise<SourceRecord | null> {
+  const pending = fingerprintOf({ ...source.record, ...expected }, source.permission_version);
+  await sql`UPDATE sources.source_candidates SET pending_fingerprint=${pending},pending_at=now() WHERE id=${row.id}`;
+  let after: Awaited<ReturnType<typeof updateSource>> = null;
+  try {
+    after = await updateSource(source.id, input, PIPELINE_ACTOR);
+  } catch {
+    /* a person's change in between: nothing was written */
+  }
+  if (!after || "pending_config" in after) {
+    await sql`UPDATE sources.source_candidates SET pending_fingerprint=NULL,pending_at=NULL WHERE id=${row.id}`;
+    return null;
+  }
+  await remember(row, after as unknown as SourceRecord, source.permission_version);
+  return after as unknown as SourceRecord;
 }
 
 /**
@@ -395,7 +444,16 @@ async function ownSource(row: Row): Promise<OwnedSource | null> {
   const detail = await sourceDetail(row.source_id!);
   if (!detail || detail.source.archived_at) return null;
   const permissionVersion = detail.permission?.permission_version ?? null;
-  if (row.source_fingerprint && fingerprintOf(detail.source, permissionVersion) !== row.source_fingerprint) return null;
+  const now = fingerprintOf(detail.source, permissionVersion);
+  if (row.source_fingerprint && now !== row.source_fingerprint) {
+    // The pipeline's own write that committed before its candidate was saved: adopt it, dated when the write began.
+    if (!row.pending_fingerprint || now !== row.pending_fingerprint) return null;
+    row.source_fingerprint = now;
+    row.source_seen_at = row.pending_at;
+    row.pending_fingerprint = row.pending_at = null;
+    await sql`UPDATE sources.source_candidates SET source_fingerprint=${now},source_seen_at=${row.source_seen_at},
+      pending_fingerprint=NULL,pending_at=NULL WHERE id=${row.id}`;
+  }
   const history = detail.history as unknown as { created_at: Date; actor: string; action: string }[];
   const person = history.some(
     (h) => h.actor !== PIPELINE_ACTOR && ["source.update", "source.archive", "source.permission", "source.config.activate"].includes(String(h.action)),
@@ -406,6 +464,7 @@ async function ownSource(row: Row): Promise<OwnedSource | null> {
   const s = detail.source;
   return {
     id: s.id,
+    record: s as Record<string, unknown>,
     kind: s.kind as Attempt["kind"],
     config: s.config as Record<string, unknown>,
     participation_mode: String(s.participation_mode),
@@ -420,15 +479,7 @@ async function release(row: Row) {
 
 /** A versioned change by the pipeline; false when the source changed since it was read (the next tick looks again). */
 async function setSource(row: Row, source: OwnedSource, patch: Record<string, unknown>, reason: string): Promise<boolean> {
-  let after: Awaited<ReturnType<typeof updateSource>>;
-  try {
-    after = await updateSource(source.id, { version: source.version, patch, reason }, PIPELINE_ACTOR);
-  } catch {
-    return false;
-  }
-  if (!after || "pending_config" in after) return false;
-  await remember(row, after as unknown as SourceRecord, source.permission_version);
-  return true;
+  return !!(await pipelineWrite(row, source, { version: source.version, patch, reason }, patch));
 }
 
 /**
@@ -509,9 +560,16 @@ async function promotionHeld(): Promise<boolean> {
  * so at no point is there an editorial source the caps did not count. A stop between the two is finished next tick.
  */
 async function finishPromotion(row: Row, source: OwnedSource): Promise<"promoted" | "waiting" | "changed"> {
-  const held = await promotionHeld();
-  if (!held && (await setSource(row, source, { participation_mode: "editorial" }, "信源流水线：试运行达标（稳定、有日期、有矿业内容），转为正式资讯来源。")))
-    return "promoted";
+  let held = await promotionHeld();
+  if (!held && (await setSource(row, source, { participation_mode: "editorial" }, "信源流水线：试运行达标（稳定、有日期、有矿业内容），转为正式资讯来源。"))) {
+    // Read once more after the commit: a switch turned back or a pause set while the source write waited wins, and the
+    // source goes back to isolated before any of its items is taken up.
+    if (!(await promotionHeld())) return "promoted";
+    held = true;
+    const now = await ownSource(row);
+    if (!now || !(await setSource(row, now, { participation_mode: "isolated" }, "信源流水线：转正时开关已关或资讯加工已暂停，撤回转正，继续隔离试运行。")))
+      return "changed";
+  }
   await sql`UPDATE sources.source_candidates SET state='trial',decided_at=NULL,promoted_at=NULL,promoted_per_day=NULL,updated_at=now()
     WHERE id=${row.id} AND state='promoted'`;
   return held ? "waiting" : "changed";

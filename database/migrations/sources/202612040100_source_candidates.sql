@@ -11,6 +11,8 @@
 --   changes when a re-import changes the entry, which makes a parked or rejected candidate due again.
 --   source_fingerprint: a hash of the person-controlled settings of the source as the pipeline last left them; any
 --   difference means a person took the source over; source_seen_at is that committed version's time.
+--   pending_fingerprint / pending_at: the fingerprint a pipeline write about to commit will leave, saved before it, so
+--   a stop between the source commit and saving the candidate is recognised as the pipeline's own change.
 --   promoted_at / promoted_per_day: when the pipeline promoted it (the daily count keeps it whatever happens later) and
 --   the new items a day it brings in (the promotion budget).
 CREATE TABLE sources.source_candidates (
@@ -30,6 +32,8 @@ CREATE TABLE sources.source_candidates (
   source_id text REFERENCES public.sources(id),
   source_fingerprint text,
   source_seen_at timestamptz,
+  pending_fingerprint text,
+  pending_at timestamptz,
   attempts integer NOT NULL DEFAULT 0,
   next_probe_at timestamptz NOT NULL DEFAULT now(),
   lease_until timestamptz,
