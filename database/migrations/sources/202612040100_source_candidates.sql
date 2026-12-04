@@ -10,7 +10,9 @@
 --   hint: the imported entry's optional fields (feed, kind/config, tier, first_party, owner_entity_id, ref); hint_hash
 --   changes when a re-import changes the entry, which makes a parked or rejected candidate due again.
 --   source_fingerprint: a hash of the person-controlled settings of the source as the pipeline last left them; any
---   difference means a person took the source over.
+--   difference means a person took the source over; source_seen_at is that committed version's time.
+--   promoted_at / promoted_per_day: when the pipeline promoted it (the daily count keeps it whatever happens later) and
+--   the new items a day it brings in (the promotion budget).
 CREATE TABLE sources.source_candidates (
   id text PRIMARY KEY,
   url text NOT NULL,
@@ -27,12 +29,15 @@ CREATE TABLE sources.source_candidates (
   reason text,
   source_id text REFERENCES public.sources(id),
   source_fingerprint text,
+  source_seen_at timestamptz,
   attempts integer NOT NULL DEFAULT 0,
   next_probe_at timestamptz NOT NULL DEFAULT now(),
   lease_until timestamptz,
   last_probe jsonb,
   trial_started_at timestamptz,
   decided_at timestamptz,
+  promoted_at timestamptz,
+  promoted_per_day double precision,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );

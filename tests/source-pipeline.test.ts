@@ -196,8 +196,15 @@ test("pipeline: off does nothing; trial probes and runs isolated; on promotes; a
   assert.deepEqual(await reviewTrials("trial"), { waiting: 1 });
   // A tick that started in "on" but finds the switch back at "trial" promotes nothing.
   assert.deepEqual(await reviewTrials("on"), { waiting: 1 });
+  // A tick that stopped between taking a promotion and changing the source: with the switch at "trial" the place is
+  // given back; with "on" the next ticks finish it, once, however many run at the same time.
+  const stall = () => sql`UPDATE sources.source_candidates SET state='promoted',decided_at=now()-interval '11 minutes',promoted_at=now(),promoted_per_day=1`;
+  await stall();
+  assert.deepEqual(await reviewTrials("trial"), { waiting: 1 });
+  const [back] = await sql`SELECT state,promoted_at FROM sources.source_candidates`;
+  assert.deepEqual({ ...back }, { state: "trial", promoted_at: null });
   await sql`UPDATE settings SET value=${sql.json("on")} WHERE key='sources.pipeline'`;
-  // Two ticks at once promote it once.
+  await stall();
   const ticks = await Promise.all([reviewTrials("on"), reviewTrials("on")]);
   assert.equal(
     ticks.reduce((n, t) => n + (t.promoted ?? 0), 0),
@@ -207,14 +214,32 @@ test("pipeline: off does nothing; trial probes and runs isolated; on promotes; a
   assert.equal((await sourceDetail(source.id))!.source.participation_mode, "editorial");
   assert.match((await pipelineWeeklyLine(new Date(Date.now() - 7 * day)))!, /已转正 1 个（本周 1 个）/);
 
-  // A change nobody audited (or one older than the recent history) still shows: the source no longer matches what the
-  // pipeline left, so it is let go.
+  // A repair keeps the source's place in the promotion budget.
+  await sql`UPDATE sources.source_candidates SET promoted_per_day=2`;
+  await sql`UPDATE sources SET health='failing',last_ok_at=now()-interval '3 days' WHERE id=${source.id}`;
+  assert.deepEqual(await repairRunning(), { repaired: 1 });
+  const [kept] = await sql`SELECT state,promoted_per_day,reason FROM sources.source_candidates`;
+  assert.deepEqual({ ...kept }, { state: "promoted", promoted_per_day: 2, reason: "repaired" });
+  await sql`UPDATE sources SET health='ok',last_ok_at=now() WHERE id=${source.id}`;
+
+  // A change nobody audited still shows: the source no longer matches what the pipeline committed, so it is let go.
   await sql`UPDATE sources SET tier='T1' WHERE id=${source.id}`;
   assert.deepEqual(await repairRunning(), {});
   await sql`UPDATE sources SET health='failing',last_ok_at=now()-interval '3 days' WHERE id=${source.id}`;
   assert.deepEqual(await repairRunning(), { released: 1 });
-  await sql`UPDATE sources SET tier='T2',health='ok' WHERE id=${source.id}`;
+  await sql`UPDATE sources SET tier='T2' WHERE id=${source.id}`;
   await sql`UPDATE sources.source_candidates SET state='promoted'`;
+
+  // A person's change set back later, then pushed out of the recent history by other rows: the history no longer reaches
+  // the pipeline's last write, so a person's change cannot be ruled out and the pipeline lets go.
+  for (const tier of ["T1", "T2"]) {
+    const before = (await sourceDetail(source.id))!.source;
+    await updateSource(source.id, { version: new Date(before.updated_at).toISOString(), patch: { tier }, reason: "人工调整" }, "owner:test");
+  }
+  for (let i = 0; i < 20; i++)
+    await sql`INSERT INTO audit_log (actor,action,subject,created_at) VALUES (${PIPELINE_ACTOR},'source.preview',${`source:${source.id}`},now()+make_interval(secs=>${i + 1}))`;
+  assert.deepEqual(await repairRunning(), { released: 1 });
+  await sql`UPDATE sources SET health='ok' WHERE id=${source.id}`;
 
   // A person pauses it: the pipeline lets go and never touches it again.
   const current = (await sourceDetail(source.id))!.source;
@@ -256,6 +281,13 @@ test("pipeline: off does nothing; trial probes and runs isolated; on promotes; a
   // The same URL in another country's file is a conflict, reported and left alone.
   const chile = await importCandidates({ country: "CL", candidates: [{ ...renamed, region: "CL" }] }, { apply: true });
   assert.deepEqual([chile.added, chile.changed, chile.conflicts.length], [0, 0, 1]);
-  const [kept] = await sql<{ country: string; name: string }[]>`SELECT country,name FROM sources.source_candidates WHERE url=${entry.url}`;
-  assert.deepEqual({ ...kept }, { country: "AR", name: renamed.name });
+  const [owner] = await sql<{ country: string; name: string }[]>`SELECT country,name FROM sources.source_candidates WHERE url=${entry.url}`;
+  assert.deepEqual({ ...owner }, { country: "AR", name: renamed.name });
+  // Two countries importing a new URL at the same time: one adds it, the other reports the conflict.
+  const fresh = { ...entry, url: `${origin}/nuevo`, name: "合成同时导入" };
+  const raced = await Promise.all([
+    importCandidates({ country: "AR", candidates: [fresh] }, { apply: true }),
+    importCandidates({ country: "CL", candidates: [{ ...fresh, region: "CL" }] }, { apply: true }),
+  ]);
+  assert.deepEqual([raced.reduce((n, r) => n + r.added, 0), raced.reduce((n, r) => n + r.conflicts.length, 0)], [1, 1], JSON.stringify(raced));
 });

@@ -37,8 +37,9 @@ type Row = {
   state: string;
   reason: string | null;
   source_id: string | null;
-  /** The source's person-controlled settings as the pipeline last left them (see ownSource). */
+  /** The source's person-controlled settings as the pipeline last committed them, and that version's time (see ownSource). */
   source_fingerprint: string | null;
+  source_seen_at: Date | null;
   attempts: number;
   trial_started_at: Date | null;
 };
@@ -94,10 +95,13 @@ export async function importCandidates(file: CandidateFile, opts: { apply: boole
       unchanged++;
       continue;
     }
-    if (before) changed++;
-    else added++;
-    if (!opts.apply) continue;
-    await sql`
+    if (!opts.apply) {
+      if (before) changed++;
+      else added++;
+      continue;
+    }
+    // The receipt is what the database did: an import that lost a race to another country writes nothing.
+    const [written] = await sql<{ created_at: Date; updated_at: Date }[]>`
       INSERT INTO sources.source_candidates AS t (id,url,country,region,publisher,language,name,hint,hint_hash)
       VALUES (${id},${c.url.trim()},${file.country},${c.region},${c.publisher},${c.language},${c.name},${sql.json(hint as never)},${hash})
       ON CONFLICT (id) DO UPDATE SET url=EXCLUDED.url,country=EXCLUDED.country,name=EXCLUDED.name,region=EXCLUDED.region,
@@ -105,15 +109,24 @@ export async function importCandidates(file: CandidateFile, opts: { apply: boole
         state=CASE WHEN t.state IN ('parked','rejected','retired') THEN 'pending' ELSE t.state END,
         attempts=CASE WHEN t.state IN ('parked','rejected','retired') THEN 0 ELSE t.attempts END,
         next_probe_at=CASE WHEN t.state IN ('parked','rejected','retired') THEN now() ELSE t.next_probe_at END
-      WHERE t.country=EXCLUDED.country OR t.state='retired'`;
+      WHERE t.country=EXCLUDED.country OR t.state='retired'
+      RETURNING created_at,updated_at`;
+    // A new row has both times from this statement; an updated one keeps its older created_at.
+    if (!written) conflicts.push(`${c.url}（已在别国的候选里）`);
+    else if (written.created_at.getTime() === written.updated_at.getTime()) added++;
+    else changed++;
   }
   const listed = new Set(ids);
   const missing = [...existing.values()]
     .filter((r) => r.country === file.country && !listed.has(r.id) && ["pending", "parked"].includes(r.state))
     .map((r) => r.id);
+  let retired = opts.retireMissing ? missing.length : 0;
   if (opts.apply && opts.retireMissing && missing.length)
-    await sql`UPDATE sources.source_candidates SET state='retired',updated_at=now() WHERE id=ANY(${missing}) AND state IN ('pending','parked')`;
-  return { country: file.country, added, changed, unchanged, conflicts, retired: opts.retireMissing ? missing.length : 0, apply: opts.apply };
+    retired = (
+      await sql`UPDATE sources.source_candidates SET state='retired',updated_at=now()
+        WHERE id=ANY(${missing}) AND country=${file.country} AND state IN ('pending','parked') RETURNING id`
+    ).length;
+  return { country: file.country, added, changed, unchanged, conflicts, retired, apply: opts.apply };
 }
 
 /** The entry URL as the candidate file wrote it. */
@@ -160,8 +173,8 @@ async function startTrial(row: Row, attempt: Attempt, probe: unknown, repair = f
       { lane: "news", profile: { jurisdiction: row.country, language: row.language } },
     );
     if (!created.created) throw Object.assign(new Error("duplicate"), { code: "duplicate" });
-    row.source_fingerprint = await remember(row.id, id);
     row.source_id = id;
+    await remember(row, created.source as unknown as SourceRecord, (await sourceDetail(id))?.permission?.permission_version ?? null);
   }
   // The same read decides ownership and supplies the version updateSource checks, so a person's change in between fails it.
   const source = await ownSource(row);
@@ -183,7 +196,7 @@ async function startTrial(row: Row, attempt: Attempt, probe: unknown, repair = f
   });
   const saved = (await sourcePreviewState(id)).previews.find((p) => Number(p.id) === Number(preview.preview_id));
   if (!result?.count || saved?.status !== "succeeded" || (changed && !saved.draft_id)) throw Object.assign(new Error("preview"), { code: "blocked_intake" });
-  await updateSource(
+  const after = await updateSource(
     id,
     {
       version: source.version,
@@ -197,9 +210,11 @@ async function startTrial(row: Row, attempt: Attempt, probe: unknown, repair = f
     },
     PIPELINE_ACTOR,
   );
-  row.source_fingerprint = await remember(row.id, id);
+  if (!after || "pending_config" in after) throw Object.assign(new Error("not activated"), { code: "blocked_intake" });
+  await remember(row, after as unknown as SourceRecord, source.permission_version);
   if (repair)
-    await sql`UPDATE sources.source_candidates SET reason='repaired',lease_until=NULL,last_probe=${sql.json(probe as never)},updated_at=now() WHERE id=${row.id}`;
+    await sql`UPDATE sources.source_candidates SET reason='repaired',lease_until=NULL,
+      last_probe=coalesce(last_probe,'{}'::jsonb)||${sql.json(probe as never)},updated_at=now() WHERE id=${row.id}`;
   else
     await sql`UPDATE sources.source_candidates SET state='trial',reason=NULL,trial_started_at=now(),
       lease_until=NULL,last_probe=${sql.json(probe as never)},updated_at=now() WHERE id=${row.id}`;
@@ -322,12 +337,20 @@ export function trialVerdict(s: TrialStats): "wait" | "unstable" | "silent" | "u
   return null;
 }
 
-type OwnedSource = { id: string; kind: Attempt["kind"]; config: Record<string, unknown>; version: string };
-type SourceDetail = NonNullable<Awaited<ReturnType<typeof sourceDetail>>>;
+type OwnedSource = {
+  id: string;
+  kind: Attempt["kind"];
+  config: Record<string, unknown>;
+  participation_mode: string;
+  version: string;
+  permission_version: unknown;
+};
+type SourceRecord = Record<string, unknown> & { id: string; updated_at: Date | string };
+/** sourceDetail's history is the latest audit rows of the source, newest first. */
+const HISTORY_WINDOW = 20;
 
 /** What a person controls on a source; collection bookkeeping (health, cursor, interval, updated_at) is left out. */
-function fingerprintOf(detail: SourceDetail): string {
-  const s = detail.source;
+function fingerprintOf(s: Record<string, unknown>, permissionVersion: unknown): string {
   return sha256(
     stableJson([
       s.enabled,
@@ -346,35 +369,49 @@ function fingerprintOf(detail: SourceDetail): string {
       s.language ?? null,
       s.interval_pinned ?? false,
       !!s.archived_at,
-      detail.permission?.permission_version ?? null,
+      permissionVersion ?? null,
     ]),
   );
 }
 
-/** Links the candidate to its source and stores the source's fingerprint, right after the pipeline changed it. */
-async function remember(candidateId: string, sourceId: string): Promise<string | null> {
-  const detail = await sourceDetail(sourceId);
-  const fingerprint = detail ? fingerprintOf(detail) : null;
-  await sql`UPDATE sources.source_candidates SET source_id=${sourceId},source_fingerprint=${fingerprint},updated_at=now() WHERE id=${candidateId}`;
-  return fingerprint;
+/** Links the candidate to its source and records the source exactly as the pipeline's own write committed it. */
+async function remember(row: Row, committed: SourceRecord, permissionVersion: unknown) {
+  row.source_id = committed.id;
+  row.source_fingerprint = fingerprintOf(committed, permissionVersion);
+  row.source_seen_at = new Date(committed.updated_at);
+  await sql`UPDATE sources.source_candidates SET source_id=${committed.id},source_fingerprint=${row.source_fingerprint},
+    source_seen_at=${row.source_seen_at},updated_at=now() WHERE id=${row.id}`;
 }
 
 /**
  * The candidate's source while only the pipeline has acted on it, with the version to write against; null once anyone
- * else changed, paused, archived or re-licensed it. Two signals: the source no longer matches what the pipeline left
- * (lasting, however old the change) and a recent audited action by someone else. A change after this read makes the
- * versioned updateSource fail, so the pipeline never writes over it.
+ * else changed, paused, archived or re-licensed it. A source is the pipeline's only when all hold:
+ * - it still matches what the pipeline's last write committed (catches any lasting change, audited or not, however old);
+ * - its recent audit rows are all the pipeline's, and they reach back to that write (if more rows came since than the
+ *   window shows, a person's change cannot be ruled out, so the pipeline lets go: this covers a change set back later).
+ * A change after this read makes the versioned updateSource fail, so the pipeline never writes over it.
  */
 async function ownSource(row: Row): Promise<OwnedSource | null> {
   const detail = await sourceDetail(row.source_id!);
   if (!detail || detail.source.archived_at) return null;
-  if (row.source_fingerprint && fingerprintOf(detail) !== row.source_fingerprint) return null;
-  const touched = detail.history.some(
+  const permissionVersion = detail.permission?.permission_version ?? null;
+  if (row.source_fingerprint && fingerprintOf(detail.source, permissionVersion) !== row.source_fingerprint) return null;
+  const history = detail.history as unknown as { created_at: Date; actor: string; action: string }[];
+  const person = history.some(
     (h) => h.actor !== PIPELINE_ACTOR && ["source.update", "source.archive", "source.permission", "source.config.activate"].includes(String(h.action)),
   );
-  if (touched) return null;
+  if (person) return null;
+  const oldest = history.at(-1)?.created_at;
+  if (history.length >= HISTORY_WINDOW && (!row.source_seen_at || !oldest || new Date(oldest) > row.source_seen_at)) return null;
   const s = detail.source;
-  return { id: s.id, kind: s.kind as Attempt["kind"], config: s.config as Record<string, unknown>, version: new Date(s.updated_at).toISOString() };
+  return {
+    id: s.id,
+    kind: s.kind as Attempt["kind"],
+    config: s.config as Record<string, unknown>,
+    participation_mode: String(s.participation_mode),
+    version: new Date(s.updated_at).toISOString(),
+    permission_version: permissionVersion,
+  };
 }
 
 async function release(row: Row) {
@@ -383,18 +420,24 @@ async function release(row: Row) {
 
 /** A versioned change by the pipeline; false when the source changed since it was read (the next tick looks again). */
 async function setSource(row: Row, source: OwnedSource, patch: Record<string, unknown>, reason: string): Promise<boolean> {
+  let after: Awaited<ReturnType<typeof updateSource>>;
   try {
-    await updateSource(source.id, { version: source.version, patch, reason }, PIPELINE_ACTOR);
+    after = await updateSource(source.id, { version: source.version, patch, reason }, PIPELINE_ACTOR);
   } catch {
     return false;
   }
-  row.source_fingerprint = await remember(row.id, source.id);
+  if (!after || "pending_config" in after) return false;
+  await remember(row, after as unknown as SourceRecord, source.permission_version);
   return true;
 }
 
-/** Judges trials; in "on" mode promotes within the daily caps, most official publishers first. */
+/**
+ * Judges trials; in "on" mode promotes within the daily caps, most official publishers first. Also finishes promotions
+ * a stopped tick left half done, and keeps each promoted source's items-a-day estimate at what it actually collects.
+ */
 export async function reviewTrials(mode: PipelineMode) {
-  const rows = await sql<Row[]>`SELECT * FROM sources.source_candidates WHERE state='trial' AND source_id IS NOT NULL ORDER BY trial_started_at`;
+  const rows = await sql<(Row & { promoted_per_day: number | null })[]>`SELECT * FROM sources.source_candidates
+    WHERE state IN ('trial','promoted') AND source_id IS NOT NULL ORDER BY trial_started_at`;
   const stats = rows.length
     ? await recentStats(
         rows.map((r) => r.source_id!),
@@ -405,8 +448,14 @@ export async function reviewTrials(mode: PipelineMode) {
   const count = (key: string) => (out[key] = (out[key] ?? 0) + 1);
   const ready: { row: Row; source: OwnedSource; stats: TrialStats }[] = [];
   for (const row of rows) {
-    const s = stats.get(row.source_id!)!,
-      verdict = trialVerdict(s);
+    const s = stats.get(row.source_id!)!;
+    if (row.state === "promoted") {
+      // The promotion budget follows what promoted sources actually bring in.
+      if (Math.abs(s.per_day - (row.promoted_per_day ?? 0)) >= 0.5)
+        await sql`UPDATE sources.source_candidates SET promoted_per_day=${s.per_day} WHERE id=${row.id} AND state='promoted'`;
+      continue;
+    }
+    const verdict = trialVerdict(s);
     if (verdict === "wait") continue;
     // Checked only when the pipeline is about to act: a person's change ends its say over the source.
     const source = await ownSource(row);
@@ -427,29 +476,52 @@ export async function reviewTrials(mode: PipelineMode) {
       last_probe=coalesce(last_probe,'{}'::jsonb)||${sql.json({ trial: s } as never)} WHERE id=${row.id} AND state='trial'`;
     count(verdict);
   }
-  ready.sort((a, b) => PUBLISHER_DEFAULTS[a.row.publisher].rank - PUBLISHER_DEFAULTS[b.row.publisher].rank || b.stats.per_day - a.stats.per_day);
-  for (const { row, source, stats: s } of ready) {
-    const claim = mode === "on" && !(await runtimeControlSnapshot("news", ["processing"])).paused ? await claimPromotion(row, s) : "waiting";
-    if (claim !== "claimed") {
-      count(claim);
+  // A claim whose source change never happened (the process stopped in between): finish it or give the place back. A
+  // claim is finished within seconds by its own tick, so only claims older than ten minutes are taken over, by one tick.
+  for (const row of rows.filter((r) => r.state === "promoted")) {
+    const source = await ownSource(row);
+    if (!source) {
+      await release(row);
+      count("released");
       continue;
     }
-    // The candidate is claimed first, so a failed or interrupted change leaves an isolated source and a claim to undo,
-    // never an editorial source outside the caps.
-    if (await setSource(row, source, { participation_mode: "editorial" }, "信源流水线：试运行达标（稳定、有日期、有矿业内容），转为正式资讯来源。"))
-      count("promoted");
-    else {
-      await sql`UPDATE sources.source_candidates SET state='trial',decided_at=NULL,updated_at=now() WHERE id=${row.id} AND state='promoted'`;
-      count("changed");
-    }
+    if (source.participation_mode !== "isolated") continue;
+    const [stalled] = await sql`UPDATE sources.source_candidates SET decided_at=now() WHERE id=${row.id} AND state='promoted'
+      AND decided_at < now()-interval '10 minutes' RETURNING id`;
+    if (stalled) count(await finishPromotion(row, source));
+  }
+  ready.sort((a, b) => PUBLISHER_DEFAULTS[a.row.publisher].rank - PUBLISHER_DEFAULTS[b.row.publisher].rank || b.stats.per_day - a.stats.per_day);
+  for (const { row, source, stats: s } of ready) {
+    const claim = mode === "on" && !(await promotionHeld()) ? await claimPromotion(row, s) : "waiting";
+    count(claim === "claimed" ? await finishPromotion(row, source) : claim);
   }
   return out;
 }
 
+/** Promotion waits while the switch is not "on" or news processing is paused. */
+async function promotionHeld(): Promise<boolean> {
+  return (await pipelineMode()) !== "on" || (await runtimeControlSnapshot("news", ["processing"])).paused;
+}
+
 /**
- * Takes one promotion within today's caps (Beijing day; promotions and estimated new items a day), serialized across
- * ticks by a transaction lock and re-reading the switch inside it, so parallel or repeated ticks and a switch turned
- * back to "trial" or "off" cannot pass the caps. Returns "claimed", "waiting" (switch or caps) or "gone".
+ * The second half of a promotion: the claim (claimPromotion) is the decision; the source change follows. The switch and
+ * the pause are read again right before it, and when either now holds, or the source changed, the claim is given back,
+ * so at no point is there an editorial source the caps did not count. A stop between the two is finished next tick.
+ */
+async function finishPromotion(row: Row, source: OwnedSource): Promise<"promoted" | "waiting" | "changed"> {
+  const held = await promotionHeld();
+  if (!held && (await setSource(row, source, { participation_mode: "editorial" }, "信源流水线：试运行达标（稳定、有日期、有矿业内容），转为正式资讯来源。")))
+    return "promoted";
+  await sql`UPDATE sources.source_candidates SET state='trial',decided_at=NULL,promoted_at=NULL,promoted_per_day=NULL,updated_at=now()
+    WHERE id=${row.id} AND state='promoted'`;
+  return held ? "waiting" : "changed";
+}
+
+/**
+ * Takes one promotion within today's caps, serialized across ticks by a transaction lock and re-reading the switch inside
+ * it, so parallel or repeated ticks and a switch turned back cannot pass the caps. Today's count is every promotion made
+ * since Beijing midnight, whatever became of the candidate since; the items-a-day budget is the sum of the promoted
+ * sources' estimates (kept current by reviewTrials). Returns "claimed", "waiting" (switch or caps) or "gone".
  */
 async function claimPromotion(row: Row, s: TrialStats): Promise<"claimed" | "waiting" | "gone"> {
   const { maxPerDay, maxItemsPerDay } = SOURCE_PIPELINE.promotion;
@@ -460,11 +532,12 @@ async function claimPromotion(row: Row, s: TrialStats): Promise<"claimed" | "wai
     await tx`SELECT pg_advisory_xact_lock(hashtext('sources.pipeline.promotion'))`;
     const [mode] = await tx<{ value: unknown }[]>`SELECT value FROM settings WHERE key='sources.pipeline'`;
     if (mode?.value !== "on") return "waiting";
-    const [used] = await tx<{ today: number; per_day: number }[]>`SELECT count(*) FILTER (WHERE decided_at >= ${dayStart})::int AS today,
-      coalesce(sum((last_probe->'trial'->>'per_day')::float8),0)::float8 AS per_day FROM sources.source_candidates WHERE state='promoted'`;
+    const [used] = await tx<{ today: number; per_day: number }[]>`SELECT count(*) FILTER (WHERE promoted_at >= ${dayStart})::int AS today,
+      coalesce(sum(promoted_per_day) FILTER (WHERE state='promoted'),0)::float8 AS per_day FROM sources.source_candidates`;
     if (used!.today >= maxPerDay || used!.per_day + s.per_day > maxItemsPerDay) return "waiting";
-    const done = await tx`UPDATE sources.source_candidates SET state='promoted',reason=NULL,decided_at=now(),updated_at=now(),
-      last_probe=coalesce(last_probe,'{}'::jsonb)||${tx.json({ trial: s } as never)} WHERE id=${row.id} AND state='trial' RETURNING id`;
+    const done = await tx`UPDATE sources.source_candidates SET state='promoted',reason=NULL,decided_at=now(),promoted_at=now(),
+      promoted_per_day=${s.per_day},updated_at=now(),last_probe=coalesce(last_probe,'{}'::jsonb)||${tx.json({ trial: s } as never)}
+      WHERE id=${row.id} AND state='trial' RETURNING id`;
     return done.length ? "claimed" : "gone";
   });
 }
