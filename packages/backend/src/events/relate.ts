@@ -142,19 +142,6 @@ export function validatedRelation(_a: ReportView, _b: ReportView, verdict: Pick<
   return verdict.relation;
 }
 
-/** Stored identity-only answers remain readable without inventing a later value judgement. */
-export const LegacyIdentityAnswerSchema = z.object({
-  decisions: z.array(
-    z.object({
-      id: z.string(),
-      relation: RelationSchema,
-      confidence: z.coerce.number().min(0).max(1),
-      note: z.string().max(400).catch(""),
-      evidence,
-    }),
-  ),
-});
-
 export const BatchSchema = z.object({
   query: z.string().max(400).catch(""),
   decisions: z.array(

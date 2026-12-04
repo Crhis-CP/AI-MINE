@@ -74,15 +74,18 @@ export async function withSearchCapacity<T>(fn: (db: Db) => Promise<T>): Promise
 
 /** Search terms: whitespace separated, lower-cased, LIKE metacharacters escaped. */
 export function searchTerms(q: string): string[] {
-  return q
-    .toLowerCase()
-    .replace(/(\p{Script=Han})(?=[a-z])/gu, "$1 ")
-    .replace(/([a-z][a-z0-9]*)(?=\p{Script=Han})/gu, "$1 ")
-    .split(/\s+/)
-    .map((t) => t.trim())
-    .filter(Boolean)
-    .slice(0, 6)
-    .map((t) => t.replace(/[\\%_]/g, (m) => `\\${m}`));
+  return (
+    q
+      .toLowerCase()
+      .replace(/(\p{Script=Han})(?=[a-z])/gu, "$1 ")
+      // A lone letter before Chinese is one word with it (A股, H股): split off, "a" or "h" would match almost every item.
+      .replace(/(?<![a-z0-9])([a-z0-9]*[a-z][a-z0-9]*)(?=\p{Script=Han})/gu, (run) => (run.length > 1 ? `${run} ` : run))
+      .split(/\s+/)
+      .map((t) => t.trim())
+      .filter(Boolean)
+      .slice(0, 6)
+      .map((t) => t.replace(/[\\%_]/g, (m) => `\\${m}`))
+  );
 }
 
 /** Unfiltered-by-search totals only set the page count; they are reused for 30 seconds per filter. */

@@ -114,7 +114,10 @@ test("story updates preserve the existing report prefix, while corrections omit 
   const [story] =
     await sql`INSERT INTO stories(public_id,title,first_report_at,latest_at) VALUES(${randomUUID()},'Initial synthetic title',now(),now()) RETURNING id`;
   const [fact] = await sql`INSERT INTO facts(public_id,story_id,title) VALUES(${randomUUID()},${story.id},'Synthetic fact') RETURNING id`;
-  for (const index of [1, 2]) {
+  // Titles and the middle report carry no Arabic numerals, so the figure 2 first appears in report 3.
+  const titles = ["合成报道一", "合成报道二", "合成报道三"],
+    summaries = ["合成事实1", "合成进展一", "合成事实2"];
+  for (const index of [1, 2, 3]) {
     const at = new Date(`2026-10-${20 + index}T08:00:00Z`);
     const { articleId } = await upsertMaterial({
       sourceId: source,
@@ -125,9 +128,16 @@ test("story updates preserve the existing report prefix, while corrections omit 
       via: "fetch",
     });
     await sql`INSERT INTO publications(article_id,title,summary,source_id,channel,url,discovered_at,published_at,timeline_at,sort_at,visible_after,eligible)
-      VALUES(${articleId},${`合成报道${index}`},${`合成事实${index}`},${source},'news',${`https://example.invalid/${source}/${index}`},${at},${at},${at},${at},${at},true)`;
+      VALUES(${articleId},${titles[index - 1]!},${summaries[index - 1]!},${source},'news',${`https://example.invalid/${source}/${index}`},${at},${at},${at},${at},${at},true)`;
     await sql`INSERT INTO fact_articles(fact_id,article_id,role,input_revision) VALUES(${fact.id},${articleId},'report',1)`;
-    if (index === 2) {
+    if (index === 1) {
+      // A single report: the story shows that report's own copy; no digest, no request (TASK-0765).
+      const before = provider.hits();
+      assert.equal((await composeStoryDigest(Number(story.id), { now: new Date("2026-11-07T12:00:00Z") })).updated, false);
+      assert.equal(provider.hits(), before);
+      continue;
+    }
+    if (index === 3) {
       // At peak hours (Monday 02:30 UTC) a refresh waits for the next off-peak start and makes no request.
       const before = provider.hits();
       const waiting = await composeStoryDigest(Number(story.id), { now: new Date("2026-11-02T02:30:00Z") });
@@ -138,11 +148,11 @@ test("story updates preserve the existing report prefix, while corrections omit 
     // Saturday noon UTC is off-peak: the refresh is written now.
     assert.equal((await composeStoryDigest(Number(story.id), { now: new Date("2026-11-07T12:00:00Z") })).updated, true);
   }
-  // The second version read both reports, so "2" is stated there; invalid, ungrounded and undated ("第2期") entries were dropped.
+  // The second version read all three reports, so "2" is stated there; invalid, ungrounded and undated ("第2期") entries were dropped.
   const [stored] = await sql<{ digest_detail: unknown }[]>`SELECT digest_detail FROM stories WHERE id=${story.id}`;
   assert.deepEqual(stored!.digest_detail, { keyChanges: [{ item: "合成指引", before: "1", after: "2" }], next: [{ what: "合成节点", when: "2月" }] });
   const versions = await sql<{ digest_detail: unknown }[]>`SELECT digest_detail FROM story_digests WHERE story_id=${story.id} ORDER BY version`;
-  assert.deepEqual(versions[0]!.digest_detail, { keyChanges: [], next: [] }, "the first version only read report 1, which states no 2");
+  assert.deepEqual(versions[0]!.digest_detail, { keyChanges: [], next: [] }, "the first version only read reports 1 and 2, which state no 2");
   const first = requests[0]!.messages.at(-1)!.content,
     second = requests[1]!.messages.at(-1)!.content;
   const reportEnd = first.indexOf("合成事实1") + "合成事实1".length;
