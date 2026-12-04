@@ -21,6 +21,8 @@ export interface SourceHealthRow {
   discoveries: number;
   items: number;
   undated: number;
+  /** Of the undated: a time in the future, usually a source time zone set wrong. */
+  future: number;
   repeated: number;
   detail_attempts: number;
   detail_failures: number;
@@ -74,7 +76,7 @@ export const SOURCE_PROBLEMS = [
     problem: "quality",
     title: "文章质量待核实",
     describe: (s: SourceHealthRow) =>
-      `近 7 天${[s.undated && `缺发布时间 ${s.undated} 篇`, s.repeated && `反复修订 ${s.repeated} 篇`].filter(Boolean).join("、")}`,
+      `近 7 天${[s.undated && `缺发布时间 ${s.undated} 篇${s.future ? `（其中 ${s.future} 篇的时间在未来，多半是时区设错）` : ""}`, s.repeated && `反复修订 ${s.repeated} 篇`].filter(Boolean).join("、")}`,
     action: "核对原站日期和正文是否混入变化内容",
   },
   {
@@ -128,6 +130,7 @@ export async function sourceHealth(now = Date.now()) {
     discoveries: 0,
     items: 0,
     undated: 0,
+    future: 0,
     repeated: 0,
     ever_output: false,
     ...fetchById.get(s.id),
