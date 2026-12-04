@@ -21,6 +21,8 @@ import { promptText, promptVersion } from "../editorial/prompts.ts";
 export const DIGEST_PROMPT_VERSION = promptVersion("story-digest", "story-digest-input");
 
 const SYSTEM = promptText("story-digest");
+/** A story gets its first digest once this many public reports tell it (TASK-0765). */
+export const MIN_DIGEST_REPORTS = 2;
 
 /** Numbers in a value, compared as quantities ("2.10" and "2.1" are the same figure). */
 function figures(text: string): number[] {
@@ -86,6 +88,7 @@ export function storyStatusFor(latestAt: Date | null, now = Date.now()): "active
 
 /**
  * `afterCorrection`: an editor changed a report of this story; rewrite even when older versions lack inputs.
+ * A story with a single report gets no digest (MIN_DIGEST_REPORTS).
  * A refresh of a story that already has a digest can wait: in the provider's peak hours it returns `deferUntil`
  * (the next off-peak start, half price) instead of calling. A story's first digest and corrections never wait.
  */
@@ -106,6 +109,10 @@ export async function composeStoryDigest(
     WHERE f.story_id = ${storyId} AND p.visibility = 'public' AND p.eligible
     ORDER BY p.article_id`;
   if (reports.length === 0) return { updated: false };
+  // One report says it all: the story shows that report's own Chinese title and summary, and a digest would only
+  // restate them at a paid call. The first digest waits for the second report; a story that already has one keeps it
+  // current (corrections and withdrawals included).
+  if (reports.length < MIN_DIGEST_REPORTS && !story.digest) return { updated: false };
   reports.sort((a, b) => a.at.getTime() - b.at.getTime());
   const ids = reports.map((r) => r.id).sort();
   // What this version is written from: the reports and what they currently say (corrections included).
