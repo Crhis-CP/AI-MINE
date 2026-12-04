@@ -4,6 +4,11 @@ export default defineModule({
   apiPaths: [/^\/api\/site\/visit$/],
   adminPages: [
     {
+      path: "admin/overview",
+      file: "web/admin/overview.tsx",
+      id: "routes/admin/overview",
+    },
+    {
       path: "admin/visits",
       file: "web/admin/visits.tsx",
       id: "routes/admin/visits",
