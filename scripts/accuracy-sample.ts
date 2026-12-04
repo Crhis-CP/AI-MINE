@@ -12,7 +12,7 @@
 //   docker compose exec -T api node scripts/accuracy-sample.ts [--days 7] [--n 80] [--until <ISO time>] [--out <dir>]
 // By default the window is the last whole Beijing week; a week already drawn is never drawn over.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -270,6 +270,32 @@ export async function readUnits(db: Sql, since: Date, until: Date): Promise<Unit
   });
 }
 
+/**
+ * Publishes a week's files all at once or not at all: written into a fresh directory beside `dir`, then renamed onto
+ * it, which the file system does atomically and refuses when `dir` already holds a sample. So a run stopped half way
+ * leaves no partial week (only a `.partial-*` directory, ignored and safe to delete) and the next run draws it whole;
+ * a week drawn whole is never replaced, since its case numbers are what the judges' answers point at; and of two runs
+ * at once exactly one publishes.
+ */
+export function publishWeek(dir: string, files: Record<string, string>): void {
+  const taken = () => new Error(`accuracy sample: ${dir} exists; a week is drawn once (move it away to draw again)`);
+  if (existsSync(dir)) throw taken();
+  mkdirSync(path.dirname(dir), { recursive: true });
+  const partial = mkdtempSync(`${dir}.partial-`);
+  try {
+    for (const [name, text] of Object.entries(files)) writeFileSync(path.join(partial, name), text, { flag: "wx" });
+    try {
+      renameSync(partial, dir);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "ENOTEMPTY" || code === "EEXIST" || code === "ENOTDIR") throw taken();
+      throw error;
+    }
+  } finally {
+    if (existsSync(partial)) rmSync(partial, { recursive: true, force: true });
+  }
+}
+
 /** Counts only: what may go on the public board. */
 export function summaryLines(samples: MetricSample[], week: string, since: Date, until: Date, unobserved = 0): string[] {
   return [
@@ -309,15 +335,15 @@ async function main() {
     const samples = METRICS.map((metric) => drawSample(metric, units[metric], n, week));
     const unobserved = units.unobserved;
     const dir = path.join(path.resolve(values.out ?? path.join(tmpdir(), "aimine-eval")), "samples", week);
-    // A sample handed to the judges is never replaced: its case numbers are what their answers point at.
-    if (existsSync(dir)) throw new Error(`accuracy sample: ${dir} exists; a week is drawn once (move it away to draw again)`);
-    mkdirSync(dir, { recursive: true });
-    for (const s of samples)
-      writeFileSync(
-        path.join(dir, `${s.metric}.jsonl`),
-        s.cases.map((c) => JSON.stringify({ ...c, sampled_at: until.toISOString() })).join("\n") + (s.cases.length ? "\n" : ""),
-        { flag: "wx" },
-      );
+    publishWeek(
+      dir,
+      Object.fromEntries(
+        samples.map((s) => [
+          `${s.metric}.jsonl`,
+          s.cases.map((c) => JSON.stringify({ ...c, sampled_at: until.toISOString() })).join("\n") + (s.cases.length ? "\n" : ""),
+        ]),
+      ),
+    );
     console.log([...summaryLines(samples, week, since, until, unobserved), `样本：${dir}/E{1,2,3,4}.jsonl（内部材料，只放私有评测仓库）`].join("\n"));
   } finally {
     await closeDb();

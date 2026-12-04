@@ -4,9 +4,12 @@
 import "./setup.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
-import { type ArticleRow, allocate, drawSample, eventUnits, isoWeek, readUnits, type Unit, weekStart } from "../scripts/accuracy-sample.ts";
+import { type ArticleRow, allocate, drawSample, eventUnits, isoWeek, publishWeek, readUnits, type Unit, weekStart } from "../scripts/accuracy-sample.ts";
 
 after(closeDb);
 
@@ -177,4 +180,34 @@ test("weeks are ISO weeks, and the default window ends at Monday 00:00 Beijing",
   assert.equal(isoWeek(new Date("2026-12-07T15:59:59Z")), "2026W50");
   assert.equal(isoWeek(new Date("2026-12-06T12:00:00Z")), "2026W49");
   assert.equal(isoWeek(new Date("2027-01-01T00:00:00Z")), "2026W53");
+});
+
+test("a week is published whole or not at all, once", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "accuracy-sample-"));
+  const dir = path.join(root, "samples", "2026W49");
+  const files = { "E1.jsonl": "a\n", "E2.jsonl": "b\n", "E3.jsonl": "", "E4.jsonl": "d\n" };
+  // A run stopped half way left a partial directory beside the week: it does not block the next run.
+  mkdirSync(path.join(root, "samples"), { recursive: true });
+  const stale = mkdtempSync(`${dir}.partial-`);
+  writeFileSync(path.join(stale, "E1.jsonl"), "old\n");
+  publishWeek(dir, files);
+  assert.deepEqual(readdirSync(dir).sort(), ["E1.jsonl", "E2.jsonl", "E3.jsonl", "E4.jsonl"]);
+  assert.equal(readFileSync(path.join(dir, "E2.jsonl"), "utf8"), "b\n");
+  // A whole week is never replaced, and the refused run leaves nothing behind.
+  assert.throws(() => publishWeek(dir, { ...files, "E1.jsonl": "other\n" }), /drawn once/);
+  assert.equal(readFileSync(path.join(dir, "E1.jsonl"), "utf8"), "a\n");
+  assert.deepEqual(
+    readdirSync(path.join(root, "samples")).filter((n) => n.includes(".partial-") && n !== path.basename(stale)),
+    [],
+  );
+  // A run that lost the race (the week appeared after its check) is refused by the rename itself: renaming a directory
+  // onto one that holds files fails, so the first whole week stays.
+  const raced = path.join(root, "samples", "2026W50");
+  mkdirSync(raced);
+  writeFileSync(path.join(raced, "E1.jsonl"), "first\n");
+  const late = mkdtempSync(`${raced}.partial-`);
+  writeFileSync(path.join(late, "E1.jsonl"), "second\n");
+  assert.throws(() => renameSync(late, raced), { code: "ENOTEMPTY" });
+  assert.equal(readFileSync(path.join(raced, "E1.jsonl"), "utf8"), "first\n");
+  assert.throws(() => publishWeek(raced, files), /drawn once/);
 });
