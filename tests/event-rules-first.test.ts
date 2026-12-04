@@ -122,8 +122,13 @@ test("a report the rules cannot settle without a call goes to the live engine: h
 test("a visible pick in the copied fact leaves the value question to the live engine", async () => {
   const { original, copy } = await wireCopy();
   await sql`UPDATE publications SET selected=true,eligible=true,visibility='public',visible_after=now()-interval '1 hour' WHERE article_id=${original}`;
-  assert.equal(await groupByRules(copy), null);
-  assert.equal((await sql`SELECT 1 FROM fact_articles WHERE article_id=${copy}`).length, 0, "nothing written");
+  try {
+    assert.equal(await groupByRules(copy), null);
+    assert.equal((await sql`SELECT 1 FROM fact_articles WHERE article_id=${copy}`).length, 0, "nothing written");
+  } finally {
+    // The pick's wording is the shared wire text: left selected, it would be the reading background of later copies.
+    await sql`UPDATE publications SET selected=false WHERE article_id=${original}`;
+  }
 });
 
 test("a person's decision, a regroup request or an existing membership leave the report to the live engine", async () => {
@@ -205,8 +210,12 @@ test("a related pick made public after the judgement costs the value call again:
   const plan = await planByRules(copy);
   assert.ok(plan, "no pick yet: the rules settle it without a call");
   await sql`UPDATE publications SET selected=true,eligible=true,visibility='public',visible_after=now()-interval '1 hour' WHERE article_id=${pick}`;
-  assert.equal(await writeRulesPlan(plan), null);
-  await untouched(copy);
+  try {
+    assert.equal(await writeRulesPlan(plan), null);
+    await untouched(copy);
+  } finally {
+    await sql`UPDATE publications SET selected=false WHERE article_id=${pick}`;
+  }
 });
 
 test("a same-address twin placed in another fact while the write waits ties the report there: the live engine takes it", async () => {
