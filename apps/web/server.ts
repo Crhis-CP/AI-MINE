@@ -6,6 +6,7 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { createServer, request as httpRequest } from "node:http";
 import path from "node:path";
+import { pipeline } from "node:stream";
 import { createRequestListener } from "@react-router/node";
 import { isApiOwned, resolveRedirect } from "@amp/contracts/http-policy";
 import { assertWebEnvironment } from "./runtime-env.ts";
@@ -317,11 +318,18 @@ async function handle(req: import("node:http").IncomingMessage, res: import("nod
     if (ORIGIN_SECRET) delete headers[ORIGIN_SECRET.header];
     const upstream = httpRequest({ hostname: target.hostname, port: target.port, path: raw, method: req.method, headers }, (up) => {
       res.writeHead(up.statusCode ?? 502, up.headers);
-      up.pipe(res);
+      pipeline(up, res, () => {});
+    });
+    res.once("close", () => {
+      if (!res.writableFinished) upstream.destroy();
     });
     upstream.on("error", () => {
-      res.statusCode = 502;
-      res.end("api unavailable");
+      if (res.destroyed) return;
+      if (res.headersSent) res.destroy();
+      else {
+        res.statusCode = 502;
+        res.end("api unavailable");
+      }
     });
     return req.pipe(upstream);
   }
