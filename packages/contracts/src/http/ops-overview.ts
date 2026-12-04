@@ -24,8 +24,11 @@ export const OpsOverview = z.strictObject({
   generated_at: At,
   /** Beijing date of "today" below. */
   today: Day,
-  /** checked is false when the check failed or took too long; items is then empty and says nothing about health. */
-  problems: z.strictObject({ checked: z.boolean(), items: z.array(OpsProblem).max(200) }),
+  /**
+   * The worker's last completed alert check (every ten minutes). checked is false when there is none within thirty
+   * minutes or it could not be read; items is then empty and says nothing about health. checked_at: when it finished.
+   */
+  problems: z.strictObject({ checked: z.boolean(), checked_at: At.nullable(), items: z.array(OpsProblem).max(200) }),
   /** Each part below is null when it could not be read; the rest of the page still stands. */
   balance: z
     .strictObject({

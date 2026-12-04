@@ -1,6 +1,6 @@
 // 运维总览 (TASK-0775): the admin's first page. It answers, in this order, "does anything need me", "how long does the
 // model money last", "is the worker alive" and "what reached readers today and on each recent day". Every problem is
-// the same finding the alerts send to Feishu, read live, so nothing depends on the chat being set up. Counts and plain
+// the same finding the alerts send to Feishu, from the worker's last check, so nothing depends on the chat being set up. Counts and plain
 // words only; the page reads them again every minute while it is in front.
 import { apiFetch } from "@amp/web/extension";
 import { useEffect, useRef } from "react";
@@ -126,7 +126,7 @@ export default function OpsOverviewPage({ loaderData }: { loaderData: Awaited<Re
         text: `后台任务${worker ? "停了" : "没有心跳"}：采集、评分和翻译都没在跑${needs > 1 ? `；另有 ${needs - 1} 件事需要你处理` : ""}`,
       }
     : !o.problems.checked
-      ? { tone: "warn" as const, text: "这次没能检查完，下面的问题列表可能不全；一分钟后自动再试" }
+      ? { tone: "warn" as const, text: "后台检查超过 30 分钟没有完成，下面的问题列表不代表现在的情况" }
       : urgent.length
         ? { tone: "bad" as const, text: `有 ${urgent.length} 件事需要你处理` }
         : { tone: "ok" as const, text: followUps.length ? `没有要你马上处理的事；另有 ${followUps.length} 件待跟进` : "一切正常，没有要你处理的事" };
@@ -202,13 +202,30 @@ export default function OpsOverviewPage({ loaderData }: { loaderData: Awaited<Re
         <Card
           title="需要处理"
           right={
-            <Link to="/admin/runs" className="hover:text-ink">
-              运行详情 →
-            </Link>
+            <>
+              {o.problems.checked_at && (
+                <span>
+                  检查于 <Time at={o.problems.checked_at} />
+                </span>
+              )}
+              <Link to="/admin/runs" className="hover:text-ink">
+                运行详情 →
+              </Link>
+            </>
           }
         >
           {!o.problems.checked ? (
-            <Empty title="这次没能检查完">检查超时或出错，原因记在 api 日志。下次刷新会再试；飞书提醒由后台任务每 10 分钟单独检查，不受影响。</Empty>
+            <Empty title={o.problems.checked_at ? "后台检查已过期" : "还没有后台检查记录"}>
+              问题由后台任务每 10 分钟检查一次（与飞书提醒同一套）。
+              {o.problems.checked_at ? (
+                <>
+                  最近一次完成于 <Time at={o.problems.checked_at} />
+                  ，之后没有再完成；先看上方“后台任务”是否在跑，再看“运行”页的 ops.alerts。
+                </>
+              ) : (
+                "后台任务跑过一轮后这里会列出结果。"
+              )}
+            </Empty>
           ) : !o.problems.items.length ? (
             <Empty title="没有问题">采集、评分、发布、报告、余额都正常。</Empty>
           ) : (

@@ -661,6 +661,30 @@ function findingFingerprint(f: Finding) {
   return JSON.stringify([f.level, f.title, f.impact, f.heals, f.action, detail]);
 }
 
+/** One finding as the ops.alerts run record keeps it for the admin overview: plain words, no detail or error text. */
+export interface CheckedFinding {
+  key: string;
+  level: Level;
+  title: string;
+  impact: string | null;
+  heals: string | null;
+  action: string | null;
+  since: string | null;
+}
+const CHECKED_FINDINGS_MAX = 200;
+
+/**
+ * The worker's last completed check (TASK-0775): when it finished and what it found. null before any completed run;
+ * findings is null for a run recorded before the findings were kept.
+ */
+export async function latestAlertCheck(): Promise<{ at: Date; findings: CheckedFinding[] | null } | null> {
+  const [row] = await sql<{ finished_at: Date | null; started_at: Date; detail: { findings?: unknown } | null }[]>`
+    SELECT finished_at, started_at, detail FROM job_runs WHERE job = 'ops.alerts' AND status = 'ok'
+    ORDER BY started_at DESC, id DESC LIMIT 1`;
+  if (!row) return null;
+  return { at: row.finished_at ?? row.started_at, findings: Array.isArray(row.detail?.findings) ? (row.detail.findings as CheckedFinding[]) : null };
+}
+
 /** Every 10 minutes: new problems and recoveries of the now/today levels go out; digest items wait for 09:00. */
 export async function checkAlerts(now = Date.now()) {
   const intake: { at?: Date | null } = {};
@@ -731,7 +755,18 @@ export async function checkAlerts(now = Date.now()) {
   await sql`INSERT INTO settings (key, value, updated_by) VALUES ('alerts.state', ${sql.json(state as never)}, 'alerts')
             ON CONFLICT (key) DO UPDATE SET value = (settings.value - ${previousKeys}::text[]) || EXCLUDED.value, updated_at = now()`;
   // `opened` (the keys first announced this round) is kept in the ops.alerts run record for autoStopsBetween.
-  return { open: Object.keys(state), sent, opened };
+  // `findings` is everything this round found, as the admin overview shows it (TASK-0775): the worker's own view, which
+  // depends on its configuration (backups, the body reader), so the api never runs the check itself.
+  const findings: CheckedFinding[] = all.slice(0, CHECKED_FINDINGS_MAX).map((f) => ({
+    key: f.key,
+    level: f.level,
+    title: f.title,
+    impact: f.impact ?? null,
+    heals: f.heals ?? null,
+    action: f.action ?? null,
+    since: state[f.key]?.since ?? (f.since && Number.isFinite(f.since.getTime()) ? f.since.toISOString() : null),
+  }));
+  return { open: Object.keys(state), sent, opened, findings };
 }
 
 /**

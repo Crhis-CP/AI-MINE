@@ -1,18 +1,19 @@
 import "./setup.ts";
-// 运维总览 (TASK-0775): the admin's first page shows what is wrong right now (the alert findings, read live), how long
+// 运维总览 (TASK-0775): the admin's first page shows what is wrong (the worker's last alert check, with its time), how long
 // the model money lasts, whether the worker beats, and what reached readers today and on the stored days; it needs a
 // signed-in operator and still answers when a part cannot be read.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { sql, closeDb } from "@amp/backend/db";
 import { config } from "@amp/backend/config";
-import { getBoss, stopBoss } from "@amp/backend/jobs/queue";
+import { getBoss, recordRun, stopBoss } from "@amp/backend/jobs/queue";
+import { checkAlerts } from "@amp/backend/operations/alerts";
 import { beijingDate } from "@amp/contracts/time";
 import { OpsOverview } from "@amp/contracts/http/private";
 import { buildApp } from "./site-app.ts";
 import { opsOverview } from "../modules/site-admin/backend/overview.ts";
 
-before(async () => void (await getBoss())); // the problem check reads the job tables
+before(async () => void (await getBoss())); // the alert check reads the job tables
 const original = { admin: config.devAdmin, host: config.privateHost };
 after(async () => {
   config.devAdmin = original.admin;
@@ -40,9 +41,17 @@ test("money running out shows as a problem with what to do, next to the days lef
     { day: "2026-11-19", sources: { enabled: 38, withNew: 29, silent: {} }, flow: { collected: 100, public: 25, selected: 6, scoredNotPublic: 0 }, sent: true },
   ]);
 
+  // The api never runs the check: before the worker's first completed check there is nothing to show.
+  await sql`DELETE FROM job_runs WHERE job = 'ops.alerts'`;
+  const before = await opsOverview(now);
+  assert.deepEqual(before.problems, { checked: false, checked_at: null, items: [] });
+  // The worker's round, recorded the way its schedule records it.
+  await recordRun("ops.alerts", () => checkAlerts(now));
+
   const o = OpsOverview.parse(await opsOverview(now));
   assert.equal(o.today, beijingDate(now));
   assert.equal(o.problems.checked, true);
+  assert.ok(o.problems.checked_at);
   const low = o.problems.items.find((p) => p.key === "provider.balance.deepseek");
   assert.ok(low, "a low balance is listed among the problems");
   assert.equal(low.level, "today");
@@ -77,6 +86,24 @@ test("money running out shows as a problem with what to do, next to the days lef
   );
 });
 
+test("a check older than thirty minutes, or one recorded before findings were kept, is not shown as current", async () => {
+  const now = Date.now();
+  await sql`DELETE FROM job_runs WHERE job = 'ops.alerts'`;
+  const old = new Date(now - 40 * 60_000);
+  await sql`INSERT INTO job_runs(job, started_at, finished_at, status, detail)
+    VALUES('ops.alerts', ${old}, ${old}, 'ok', ${sql.json({ open: [], sent: [], opened: [], findings: [] } as never)})`;
+  const stale = await opsOverview(now);
+  assert.equal(stale.problems.checked, false);
+  assert.equal(stale.problems.checked_at, old.toISOString());
+  const recent = new Date(now - 60_000);
+  await sql`INSERT INTO job_runs(job, started_at, finished_at, status, detail)
+    VALUES('ops.alerts', ${recent}, ${recent}, 'ok', ${sql.json({ open: [], sent: [], opened: [] } as never)})`;
+  assert.equal((await opsOverview(now)).problems.checked, false, "a run from before the findings were kept says nothing");
+  // A failed round does not hide the last completed one.
+  await sql`INSERT INTO job_runs(job, started_at, finished_at, status, error) VALUES('ops.alerts', ${new Date(now - 30_000)}, ${new Date(now - 30_000)}, 'failed', 'x')`;
+  assert.equal((await opsOverview(now)).problems.checked_at, recent.toISOString());
+});
+
 test("a stale reading is the last known figure, with no days estimated from it", async () => {
   const now = Date.now();
   await setting("models.balance", { deepseek: { yuan: 80, at: new Date(now - 5 * 3600_000).toISOString(), accounts: 1 } });
@@ -96,7 +123,6 @@ test("a part that cannot be read is null on its own; the rest of the overview st
   assert.equal(o.days, null);
   assert.equal(o.balance?.accounts[0]?.yuan, 50);
   assert.ok(o.processes);
-  assert.equal(o.problems.checked, true);
 });
 
 test("the overview is behind sign-in on the admin host", async () => {

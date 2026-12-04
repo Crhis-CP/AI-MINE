@@ -1,45 +1,35 @@
 // 运维总览 (TASK-0775): the admin's first page in one read. Each part is read through the module that owns it, so this
 // file holds no query of its own; one part failing leaves the rest standing and says so instead of showing a zero.
 import { beijingDate, beijingMidnight } from "@amp/contracts/time";
-import type { OpsOverview, OpsProblem } from "@amp/contracts/http/private";
-import { collectFindings, providerName } from "@amp/backend/operations/alerts";
+import { type OpsOverview, OpsProblem } from "@amp/contracts/http/private";
+import { latestAlertCheck, providerName } from "@amp/backend/operations/alerts";
 import { processHeartbeats } from "@amp/backend/operations/heartbeat";
 import { accountDaysLeft, flowBetween, reconcileHistory, recentDailySpend } from "@amp/backend/operations/reconcile";
 
-/** The full check of what is wrong runs every ten minutes in the worker; a page waits for it at most this long. */
-export const PROBLEMS_TIMEOUT_MS = 10_000;
+/** The worker checks every ten minutes; a last completed check older than this says nothing about now. */
+export const CHECK_STALE_MS = 30 * 60_000;
 const LEVEL_ORDER = { now: 0, today: 1, digest: 2 } as const;
 
 const warn = (msg: string, error: unknown) =>
   console.warn(JSON.stringify({ level: "warn", msg, error: (error instanceof Error ? error.message : String(error)).slice(0, 300) }));
 
+/**
+ * What is wrong, as the worker's last completed alert check found it. The api never runs the check itself: some checks
+ * depend on the worker's own configuration (backups, the body reader), and a page refresh must not start a full check.
+ */
 async function problems(now: number): Promise<OpsOverview["problems"]> {
-  let timer: NodeJS.Timeout | undefined;
   try {
-    const found = await Promise.race([
-      collectFindings(now),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("problem check timed out")), PROBLEMS_TIMEOUT_MS);
-      }),
-    ]);
-    const items: OpsProblem[] = found
-      .map((f) => ({
-        key: f.key,
-        level: f.level,
-        title: f.title,
-        impact: f.impact ?? null,
-        heals: f.heals ?? null,
-        action: f.action ?? null,
-        since: f.since && Number.isFinite(f.since.getTime()) ? f.since.toISOString() : null,
-      }))
-      .sort((a, b) => LEVEL_ORDER[a.level] - LEVEL_ORDER[b.level] || (a.since ?? "").localeCompare(b.since ?? ""))
+    const last = await latestAlertCheck();
+    const checkedAt = last ? last.at.toISOString() : null;
+    if (!last?.findings || now - last.at.getTime() > CHECK_STALE_MS) return { checked: false, checked_at: checkedAt, items: [] };
+    const items: OpsProblem[] = last.findings
+      .filter((f): f is OpsProblem => OpsProblem.safeParse(f).success)
+      .sort((x, y) => LEVEL_ORDER[x.level] - LEVEL_ORDER[y.level] || (x.since ?? "").localeCompare(y.since ?? ""))
       .slice(0, 200);
-    return { checked: true, items };
+    return { checked: true, checked_at: checkedAt, items };
   } catch (error) {
-    warn("overview problem check failed", error);
-    return { checked: false, items: [] };
-  } finally {
-    clearTimeout(timer);
+    warn("overview problem check unreadable", error);
+    return { checked: false, checked_at: null, items: [] };
   }
 }
 
