@@ -278,3 +278,20 @@ test("public policy lists read a page of documents with a fixed number of statem
   await underway;
   assert.equal(await readable("AR"), 3);
 });
+
+test("a list page keeps only the entries up to the page asked for, in list order", async () => {
+  const { keepFirst } = await import("../modules/policy/backend/read.ts");
+  type Entry = { key: string; card: { id: string } };
+  const all: Entry[] = Array.from({ length: 500 }, (_, i) => ({ key: `1:2026-0${1 + ((i * 7) % 9)}`, card: { id: `p${(i * 37) % 500}` } }));
+  const order = (a: Entry, b: Entry) => (a.key === b.key ? (a.card.id < b.card.id ? 1 : -1) : a.key < b.key ? 1 : -1);
+  for (const keep of [1, 7, 21, 600]) {
+    const items: Entry[] = [];
+    let peak = 0;
+    for (const entry of all) {
+      keepFirst(items, entry, keep);
+      peak = Math.max(peak, items.length);
+    }
+    assert.ok(peak <= keep, `held ${peak} for a page bound of ${keep}`);
+    assert.deepEqual(items, [...all].sort(order).slice(0, keep));
+  }
+});

@@ -33,3 +33,37 @@ test("a flood of new clients within one minute never locks out a newcomer; memor
   for (let i = 0; i < 1_000; i++) limited(`198.51.100.${i % 250}-${i}`);
   assert.equal(limited("203.0.113.9"), 0, "a reader arriving during the flood is served");
 });
+
+test("each request does bounded work, full table or not (no scan of every tracked client)", () => {
+  let steps = 0;
+  // Count every step through any Map iterator (keys, entries, values and for…of) while the limiter runs.
+  const proto = Map.prototype as unknown as Record<PropertyKey, (this: Map<unknown, unknown>) => Iterator<unknown>>;
+  const names: PropertyKey[] = ["keys", "entries", "values", Symbol.iterator];
+  const originals = names.map((name) => proto[name]!);
+  names.forEach((name, i) => {
+    proto[name] = function () {
+      const iterator = originals[i]!.call(this);
+      const next = iterator.next.bind(iterator);
+      iterator.next = () => {
+        steps++;
+        return next();
+      };
+      return iterator;
+    };
+  });
+  try {
+    let now = 1_000;
+    const limited = publicReadLimiter("synthetic-key", 5, () => now, 1_000);
+    for (let i = 0; i < 5_000; i++) limited(`198.51.${i >> 8}.${i & 255}`);
+    assert.ok(steps <= 5_000 * 3, `a flood within one minute took ${steps} iteration steps`);
+    steps = 0;
+    now = 61_000; // the whole table is now stale
+    for (let i = 0; i < 2_000; i++) limited(`203.0.${i >> 8}.${i & 255}`);
+    assert.ok(steps <= 2_000 * 3, `the minute after took ${steps} iteration steps`);
+    assert.equal(limited("192.0.2.1"), 0, "a newcomer is served");
+  } finally {
+    names.forEach((name, i) => {
+      proto[name] = originals[i]!;
+    });
+  }
+});

@@ -287,6 +287,29 @@ function policyOrder(card: PolicyCard) {
     ? `1:${time.beijing_date ?? time.local_date}:${time.utc ?? ""}`
     : `0:${card.first_public_at.utc ?? card.first_public_at.local_date ?? ""}`;
 }
+/** Newest first: the later order key, then the later ID. */
+function listedBefore(a: { key: string; card: { id: string } }, b: { key: string; card: { id: string } }): boolean {
+  return a.key === b.key ? a.card.id > b.card.id : a.key > b.key;
+}
+
+/**
+ * Keeps `items` as the first `keep` entries in list order: a binary search finds the place and anything past the
+ * last kept entry is skipped, so memory is bounded by the page asked for and each insert costs log(keep) comparisons
+ * (sorting the whole list on every insert made a page far past the end cost N² comparisons).
+ */
+export function keepFirst<T extends { key: string; card: { id: string } }>(items: T[], entry: T, keep: number): void {
+  const n = items.length;
+  if (n >= keep && !listedBefore(entry, items[n - 1]!)) return;
+  let lo = 0,
+    hi = n;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (listedBefore(items[mid]!, entry)) lo = mid + 1;
+    else hi = mid;
+  }
+  items.splice(lo, 0, entry);
+  if (items.length > keep) items.pop();
+}
 export async function listPolicies(q: Filters & { page?: number; page_size?: number; cursor?: string; limit?: number }, cursorMode = false) {
   // A search reads reading text; every other list filters the shared current snapshot.
   const shared = q.q ? null : await currentSnapshot();
@@ -315,10 +338,8 @@ export async function listPolicies(q: Filters & { page?: number; page_size?: num
     total++;
     const key = policyOrder(view.card);
     if (cursor && (key > cursor.key || (key === cursor.key && view.card.id >= cursor.id))) continue;
-    items.push({ card: view.card, key });
+    keepFirst(items, { card: view.card, key }, offset + size + 1);
   }
-  // Sorted once after the scan: sorting on every insert made a page far past the end cost N² comparisons.
-  items.sort((a, b) => (a.key === b.key ? (a.card.id < b.card.id ? 1 : a.card.id > b.card.id ? -1 : 0) : a.key < b.key ? 1 : -1));
   // Navigation decoration writes to the cards; the snapshot's own cards stay as read.
   const selected = items.slice(offset, offset + size).map(({ card }) => ({ ...card })),
     last = selected.at(-1),
