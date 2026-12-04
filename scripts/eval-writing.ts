@@ -4,7 +4,7 @@
 //   node scripts/eval-writing.ts draw [--n 20] [--days 14] [--seed 20261204] [--out <dir>/samples.json]
 //   node scripts/eval-writing.ts run --model <key> --yuan-cap <yuan> [--price miss,hit,out] [--sample f] [--limit n]
 //   node scripts/eval-writing.ts sheet --results <dir> [--seed 20261204]
-// The yuan cap is hard and covers the whole comparison: every request is tagged with the comparison's id, and before
+// The yuan cap is hard and covers the whole comparison: every request is tagged with the comparison's id and its price, and before
 // each one the spend is read back from the receipts (every model, process and earlier run; an attempt without a whole
 // usage counts at the most its request could cost, from the bounds the gateway recorded when sending it) and the
 // request goes only if that spend plus its own most at the peak price still fits. One process at a time runs a
@@ -18,7 +18,7 @@ import { REPO_ROOT } from "@amp/backend/config";
 import { closeDb, initializeDb, sql } from "@amp/backend/db";
 import { evaluationInputFingerprint, loadAnalyzeInput, prepareEvaluationInput, runUnderstand, UNDERSTAND_MAX_TOKENS } from "@amp/backend/editorial/analyze";
 import { runtimeControlSnapshot } from "@amp/backend/operations/lane-controls";
-import { isProviderPeak, MODELS } from "@amp/backend/providers/llm";
+import { isProviderPeak, MODELS, outputAllowance } from "@amp/backend/providers/llm";
 import { SHARED_ANALYSIS_SYSTEM, sharedMaterial } from "../packages/backend/src/editorial/analysis-layout.ts";
 import { firstInputImage, type AnalyzeInputArticle } from "../packages/backend/src/editorial/input.ts";
 import { wordingProblems } from "../packages/backend/src/editorial/wording.ts";
@@ -28,20 +28,20 @@ import { addUsage, draw, emptyUsage, usageOf, type Usage } from "./eval-model-st
 import {
   callBound,
   lastLedger,
+  keyPrice,
   ledgerYuan,
   OFF_PEAK_PRICES,
   PEAK_FACTOR,
+  pricedTag,
   parsePrice,
   parseYuanCap,
   renderWritingSummary,
   requestBytesOf,
   touchesPeak,
-  usageYuan,
   writingSheet,
   writtenCopy,
   writingSummary,
   type LedgerAttempt,
-  type Price,
   type WritingCase,
   type WritingResult,
   type WritingResultFile,
@@ -153,46 +153,19 @@ async function usageSince(receiptIds: number[], mark: number): Promise<Usage> {
   return rows.reduce((total, r) => addUsage(total, usageOf(r.usage, r.latency_ms ?? 0, r.model)), emptyUsage());
 }
 /**
- * Every attempt of every request this comparison tagged (receipts' logical keys end with the attempt tag), with the
- * bounds the gateway recorded in the same transaction that started it (the request body's bytes and max_tokens).
+ * Every attempt of every request this comparison tagged (receipts' logical keys end with its priced tag), each with the
+ * price its key carries and the bounds the gateway recorded in the transaction that started it (the request body's
+ * bytes and max_tokens). Neither depends on any file, so copying the sample elsewhere changes nothing.
  */
-const ledger = (suffix: string) => sql<LedgerAttempt[]>`
-  SELECT a.model, a.status, a.usage, u.quote->'bounds' AS bounds, a.started_at, a.finished_at
-  FROM receipt_attempts a JOIN receipts r ON r.id = a.receipt_id LEFT JOIN ai.usage_attempts u ON u.attempt_id = a.id
-  WHERE r.purpose = 'understand_article' AND right(r.logical_key, ${suffix.length}) = ${suffix}`;
+async function ledger(comparison: string): Promise<LedgerAttempt[]> {
+  const rows = await sql<(Omit<LedgerAttempt, "price"> & { logical_key: string })[]>`
+    SELECT r.logical_key, a.model, a.status, a.usage, u.quote->'bounds' AS bounds, a.started_at, a.finished_at
+    FROM receipt_attempts a JOIN receipts r ON r.id = a.receipt_id LEFT JOIN ai.usage_attempts u ON u.attempt_id = a.id
+    WHERE r.purpose = 'understand_article' AND r.logical_key LIKE ${`%:eval-writing-${comparison}-p%:understand`}`;
+  return rows.map(({ logical_key, ...a }) => ({ ...a, price: keyPrice(logical_key, comparison) }));
+}
 /** An upper bound of the request's bytes in either prompt layout: the system prompt, the material and the step text. */
 const requestBytes = (a: AnalyzeInputArticle) => requestBytesOf([SHARED_ANALYSIS_SYSTEM, sharedMaterial(a).text, UNDERSTAND_SYSTEM, understandUser(a)]);
-
-/**
- * The comparison's prices, fixed when each model first runs in it (prices.json beside the sample): the ledger prices
- * every earlier attempt at them, so a later --price or a changed price table cannot rewrite what was spent. A --price
- * that differs from a model's fixed price is refused, and so is a first price for a model the receipts already show
- * billed in this comparison (its snapshot was left behind, say the sample was copied to another folder).
- */
-function priceSnapshot(
-  file: string,
-  comparison: string,
-  apiModel: string,
-  offered: Price,
-  explicit: boolean,
-  billed: ReadonlySet<string | null>,
-): Record<string, Price> {
-  const snapshot = existsSync(file)
-    ? (json(file) as { format: string; comparison: string; prices: Record<string, Price> })
-    : { format: "writing-bakeoff-prices-v1", comparison, prices: {} };
-  if (snapshot.format !== "writing-bakeoff-prices-v1" || snapshot.comparison !== comparison) throw new Error(`${file} 不是这个比较的价格快照`);
-  const fixed = snapshot.prices[apiModel];
-  if (fixed) {
-    if (explicit && (fixed.miss !== offered.miss || fixed.hit !== offered.hit || fixed.out !== offered.out))
-      throw new Error(`这个比较已按 ${fixed.miss},${fixed.hit},${fixed.out} 给 ${apiModel} 定价；一个比较只用一套价格，要换价请重新抽样`);
-    return snapshot.prices;
-  }
-  if (billed.has(apiModel)) throw new Error(`回执里这个比较已经有 ${apiModel} 的计费，但 ${file} 里没有它的价格：请放回原来的 prices.json，不要重新定价`);
-  snapshot.prices[apiModel] = offered;
-  if (existsSync(file)) save(file, snapshot);
-  else create(file, JSON.stringify(snapshot, null, 2));
-  return snapshot.prices;
-}
 
 const PEAK_MARGIN_MS = 15 * 60_000;
 /**
@@ -225,24 +198,30 @@ async function runModel() {
   if (sample.format !== "writing-bakeoff-samples-v1" || !/^[0-9a-f]{16}$/.test(sample.comparison ?? "")) throw new Error("--sample is not a draw output");
   const limit = values.limit === undefined ? Infinity : Number(values.limit);
   if (!(limit > 0)) throw new Error("--limit must be positive");
-  const tag = `eval-writing-${sample.comparison}`,
-    suffix = `:${tag}:understand`;
+  const comparison = sample.comparison!;
+  const price = offered,
+    tag = pricedTag(comparison, price);
   const lock = await sql.reserve();
   try {
-    const [held] = await lock<{ ok: boolean }[]>`SELECT pg_try_advisory_lock(hashtext(${tag})) AS ok`;
+    const [held] = await lock<{ ok: boolean }[]>`SELECT pg_try_advisory_lock(hashtext(${`eval-writing-${comparison}`})) AS ok`;
     if (!held!.ok) throw new Error("另一个进程正在跑这个比较，等它结束");
     const dir = path.dirname(samplePath);
-    const billed = new Set((await ledger(suffix)).map((a) => a.model));
-    const prices = priceSnapshot(path.join(dir, "prices.json"), sample.comparison!, spec.model, offered, !!values.price, billed);
-    const price = prices[spec.model]!;
-    const priceOf = (m: string | null) => (m ? (prices[m] ?? null) : null);
+    // One price per model and comparison: the first request fixes it in its receipt, and a run at another is refused.
+    const other = (await ledger(comparison)).find(
+      (a) => a.model === spec.model && (!a.price || a.price.miss !== price.miss || a.price.hit !== price.hit || a.price.out !== price.out),
+    );
+    if (other)
+      throw new Error(
+        `这个比较的回执已按 ${other.price ? `${other.price.miss},${other.price.hit},${other.price.out}` : "另一价格"} 给 ${spec.model} 计费；一个比较只用一套价格，要换价请重新抽样`,
+      );
+    const outputTokens = outputAllowance(spec.key, UNDERSTAND_MAX_TOKENS);
     const done = new Set(
       resultFiles(dir)
         .filter((f) => f.model === model)
         .flatMap((f) => f.cases.filter((c) => writtenCopy(c.copy)).map((c) => `${c.articleId}@${c.revision}`)),
     );
     const clock = evaluationClock();
-    const spent = async () => ledgerYuan(await ledger(suffix), priceOf, clock.isPeak);
+    const spent = async () => ledgerYuan(await ledger(comparison), clock.isPeak);
     const controls = await runtimeControlSnapshot("news", ["processing"]);
     if (controls.paused) throw new Error("处理已暂停，评测没有开始");
     const out = path.join(dir, `writing-${model.replace(/[^\w.-]+/g, "_")}-${Date.now()}.json`);
@@ -271,7 +250,8 @@ async function runModel() {
       if (file.stopReason) break;
       const result: WritingResult = { ...c, copy: null, wordingProblems: 0, error: null, receiptIds: [], usage: emptyUsage(), yuan: 0 };
       const mark = await attemptMark();
-      let sent = false;
+      let sent = false,
+        spentBefore = 0;
       try {
         const current = await loadAnalyzeInput(c.articleId);
         if (!current || current.revision !== c.revision) throw new Skip("材料已有新修订");
@@ -282,8 +262,10 @@ async function runModel() {
         } catch (error) {
           throw new Skip(String(error).slice(0, 200));
         }
-        // Reserved at the peak price, whatever the hour: the request may reach the provider later than planned.
-        if ((await spent()).total + PEAK_FACTOR * callBound(requestBytes(prepared.input), UNDERSTAND_MAX_TOKENS, price) > cap) {
+        // Reserved at the peak price, whatever the hour (the request may reach the provider later than planned), with
+        // the output allowance the gateway asks for (a -think model's includes room for reasoning).
+        spentBefore = (await spent()).total;
+        if (spentBefore + PEAK_FACTOR * callBound(requestBytes(prepared.input), outputTokens, price) > cap) {
           stop("yuan_cap");
           break;
         }
@@ -326,7 +308,8 @@ async function runModel() {
       }
       if (sent) {
         result.usage = await usageSince(result.receiptIds, mark);
-        result.yuan = usageYuan(result.usage, price);
+        // What this article added to the comparison's ledger: the same accounting as the cap (one process runs it).
+        result.yuan = (await spent()).total - spentBefore;
       }
       file.cases.push(result);
       save(out, file);

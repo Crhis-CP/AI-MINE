@@ -246,6 +246,9 @@ function isConnectFailure(error: unknown): boolean {
   const code = (error as { cause?: { code?: string } })?.cause?.code ?? (error as { code?: string })?.code;
   return ["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "UND_ERR_CONNECT_TIMEOUT", "ECONNRESET_BEFORE_SEND"].includes(code ?? "");
 }
+/** The max_tokens a chat request asks for: the caller's (1500 by default, at least 512 but for a probe), plus room for reasoning on a -think model. */
+export const outputAllowance = (modelKey: string, maxTokens: number | undefined, probe = false) =>
+  Math.max(maxTokens ?? 1500, probe ? 16 : 512) + (modelKey.endsWith("-think") ? 4000 : 0);
 
 export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): Promise<ChatJsonResult<z.infer<S>>> {
   const catalog = buildModelCatalog(CAPABILITIES, serverModules(), DEFAULTS);
@@ -270,7 +273,7 @@ export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): P
     throw new Error(`Model ${opts.model} is not configured (${spec.baseUrlEnv}, ${spec.apiKeyEnv}${spec.key === "default" ? ", LLM_MODEL" : ""})`);
 
   const temperature = opts.temperature ?? 0.2;
-  const maxTokens = Math.max(opts.maxTokens ?? 1500, opts.registeredProbe ? 16 : 512) + (spec.key.endsWith("-think") ? 4000 : 0);
+  const maxTokens = outputAllowance(spec.key, opts.maxTokens, !!opts.registeredProbe);
   const stepText = typeof opts.user === "string" ? opts.user : JSON.stringify(opts.user);
   // The identity and summary cover the material and acknowledgement too: with a prefix the step message alone can be
   // the same for many materials.

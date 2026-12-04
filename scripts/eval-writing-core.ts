@@ -62,8 +62,22 @@ export interface AttemptBounds {
   input_tokens: unknown;
   output_tokens: unknown;
 }
+/**
+ * The request tag of a comparison at a price: the price goes into every receipt's logical key, so each attempt carries
+ * the price it was reserved at, wherever the sample or result files are later copied.
+ */
+export const pricedTag = (comparison: string, p: Price) => `eval-writing-${comparison}-p${p.miss}_${p.hit}_${p.out}`;
+/** The price a receipt's logical key carries for this comparison, or null when the key is not one of its requests. */
+export function keyPrice(logicalKey: string, comparison: string): Price | null {
+  const m = new RegExp(`:eval-writing-${comparison}-p([^_:]+)_([^_:]+)_([^_:]+):understand$`).exec(logicalKey);
+  if (!m) return null;
+  const [miss, hit, out] = m.slice(1).map(Number) as [number, number, number];
+  return [miss, hit, out].every((n) => Number.isFinite(n) && n >= 0) && hit <= miss ? { miss, hit, out } : null;
+}
 /** One provider attempt of this comparison, as receipt_attempts records it, with the bounds recorded at sending. */
 export interface LedgerAttempt {
+  /** The price its receipt's key carries (keyPrice); null when the key carries none this comparison can read. */
+  price: Price | null;
   model: string | null;
   status: string;
   usage: Record<string, unknown> | null;
@@ -92,19 +106,19 @@ export interface LedgerSpend {
   total: number;
 }
 /**
- * What the comparison has spent, from every attempt the receipts hold for it (any process, any earlier run), at the
- * comparison's price snapshot. A finished attempt with a whole usage counts at it, at the peak price when its time from
+ * What the comparison has spent, from every attempt the receipts hold for it (any process, any earlier run), each at
+ * the price its own receipt carries. A finished attempt with a whole usage counts at it, at the peak price when its time from
  * start to finish touched the provider's peak hours. Any other (pending, unknown, without usage or with part of it)
  * keeps holding what was reserved when it was sent, the most its own request could cost at the peak price, from the
  * bounds recorded then: neither the clock, a later revision of the material nor a restart shrinks it; only a whole
  * usage releases the difference. An attempt without a price or without recorded bounds stops the run.
  */
-export function ledgerYuan(attempts: readonly LedgerAttempt[], priceOf: (model: string | null) => Price | null, isPeak: (at: Date) => boolean): LedgerSpend {
+export function ledgerYuan(attempts: readonly LedgerAttempt[], isPeak: (at: Date) => boolean): LedgerSpend {
   let settled = 0,
     unsettled = 0;
   for (const a of attempts) {
-    const p = priceOf(a.model);
-    if (!p) throw new Error(`没有 ${a.model ?? "未知模型"} 的价格，不能核算这个比较已花的钱`);
+    const p = a.price;
+    if (!p) throw new Error(`有一次 ${a.model ?? "未知模型"} 的请求读不出价格，不能核算这个比较已花的钱`);
     const usage = a.finished_at ? settledUsage(a) : null;
     if (usage) {
       const factor = touchesPeak(new Date(a.started_at), new Date(a.finished_at!), isPeak) ? PEAK_FACTOR : 1;

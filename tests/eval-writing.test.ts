@@ -3,7 +3,7 @@
 // model already wrote and write no analysis.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -11,14 +11,16 @@ import { after, test } from "node:test";
 import { REPO_ROOT } from "@amp/backend/config";
 import { closeDb, sql } from "@amp/backend/db";
 import { stopBoss } from "@amp/backend/jobs/queue";
-import { isProviderPeak } from "@amp/backend/providers/llm";
+import { isProviderPeak, outputAllowance } from "@amp/backend/providers/llm";
 import { emptyUsage } from "../scripts/eval-model-steps-core.ts";
 import {
   callBound,
+  keyPrice,
   ledgerYuan,
   OFF_PEAK_PRICES,
   parsePrice,
   parseYuanCap,
+  pricedTag,
   requestBytesOf,
   touchesPeak,
   usageYuan,
@@ -58,10 +60,15 @@ test("cost: uncached input at the miss rate, cached at the hit rate, output at t
   assert.equal(callBound(1_000, 16_384, pro), (1_000 * 4.5 + 16_384 * 13.5) / 1e6);
   assert.equal(requestBytesOf(["ab", "中\n"]), 4 + 7 + 16_384, "UTF-8 bytes as the JSON body carries them, escapes included");
   // The ledger: a finished attempt with a whole usage at it; anything else at the bounds recorded when it was sent.
-  const priceOf = (m: string | null) => (m ? (OFF_PEAK_PRICES[m] ?? null) : null);
+  // Each request's price rides in its receipt's key.
+  const tagged = `article:a@1:${pricedTag("0123456789abcdef", pro)}:understand`;
+  assert.deepEqual(keyPrice(tagged, "0123456789abcdef"), pro);
+  assert.equal(keyPrice(tagged, "fedcba9876543210"), null, "another comparison's request");
+  assert.equal(keyPrice(tagged.replace("_0.15_", "_9_"), "0123456789abcdef"), null, "a hit price above the miss price");
   const bounds = { input_tokens: 1_000, output_tokens: 16_384 };
   const most = callBound(1_000, 16_384, pro);
   const settled = {
+    price: pro as typeof pro | null,
     model: "deepseek-v4-pro",
     status: "received",
     usage: { prompt_tokens: 10_000, completion_tokens: 2_000 } as Record<string, unknown> | null,
@@ -69,7 +76,7 @@ test("cost: uncached input at the miss rate, cached at the hit rate, output at t
     started_at: "2026-12-05T12:00:00Z",
     finished_at: "2026-12-05T12:00:30Z" as string | null,
   };
-  const total = (attempts: Parameters<typeof ledgerYuan>[0]) => Math.round(ledgerYuan(attempts, priceOf, isProviderPeak).total * 1e6);
+  const total = (attempts: Parameters<typeof ledgerYuan>[0]) => Math.round(ledgerYuan(attempts, isProviderPeak).total * 1e6);
   // Saturday: no peak hours.
   assert.equal(total([settled]), 72_000);
   assert.equal(total([{ ...settled, usage: { ...settled.usage, prompt_cache_hit_tokens: 4_000 } }]), 54_600);
@@ -86,20 +93,20 @@ test("cost: uncached input at the miss rate, cached at the hit rate, output at t
     finished_at: null,
     bounds: { input_tokens: 12_000, output_tokens: 16_384 },
   }));
-  const held = ledgerYuan(unknowns, priceOf, isProviderPeak);
+  const held = ledgerYuan(unknowns, isProviderPeak);
   assert.equal(Math.round(held.unsettled * 1e6), Math.round(6 * 2 * callBound(12_000, 16_384, pro) * 1e6));
   assert.equal(held.settled, 0);
   assert.deepEqual(
-    ledgerYuan(unknowns, priceOf, () => false),
+    ledgerYuan(unknowns, () => false),
     held,
     "the clock does not change what an unfinished attempt holds",
   );
   assert.deepEqual(
-    ledgerYuan(unknowns, priceOf, () => true),
+    ledgerYuan(unknowns, () => true),
     held,
   );
   // A late whole answer releases the difference: settled at its usage.
-  const mixed = ledgerYuan([settled, { ...settled, status: "pending", usage: null }], priceOf, isProviderPeak);
+  const mixed = ledgerYuan([settled, { ...settled, status: "pending", usage: null }], isProviderPeak);
   assert.equal(Math.round(mixed.settled * 1e6), 72_000);
   assert.equal(mixed.unsettled, 2 * most);
   assert.equal(touchesPeak(new Date("2026-12-04T04:00:00Z"), new Date("2026-12-04T05:59:59Z"), isProviderPeak), false);
@@ -115,9 +122,9 @@ test("cost: uncached input at the miss rate, cached at the hit rate, output at t
     { ...settled, usage: { prompt_tokens: 1_000, completion_tokens: 2.5 } },
     { ...settled, usage: { prompt_tokens: 1_000, completion_tokens: 10, prompt_cache_hit_tokens: 1_001 } },
   ])
-    assert.equal(ledgerYuan([odd], priceOf, isProviderPeak).total, 2 * most, JSON.stringify(odd.usage));
-  assert.throws(() => ledgerYuan([{ ...settled, status: "unknown", bounds: null }], priceOf, isProviderPeak), /上界/);
-  assert.throws(() => ledgerYuan([{ ...settled, model: "other" }], priceOf, isProviderPeak), /没有 other 的价格/);
+    assert.equal(ledgerYuan([odd], isProviderPeak).total, 2 * most, JSON.stringify(odd.usage));
+  assert.throws(() => ledgerYuan([{ ...settled, status: "unknown", bounds: null }], isProviderPeak), /上界/);
+  assert.throws(() => ledgerYuan([{ ...settled, price: null }], isProviderPeak), /读不出价格/);
 });
 
 const result = (articleId: string, title: string, model: string): WritingResult => ({
@@ -307,6 +314,7 @@ test("draw takes selected items the content understanding wrote; run calls only 
     assert.equal(provider.hits(), 2, again.stdout);
     // One process at a time runs a comparison.
     const tag = `eval-writing-${sample.comparison}`;
+    const comparisonKey = `%:${tag}-p%:understand`;
     const holder = await sql.reserve();
     try {
       await holder`SELECT pg_advisory_lock(hashtext(${tag}))`;
@@ -321,11 +329,10 @@ test("draw takes selected items the content understanding wrote; run calls only 
     assert.equal(provider.hits(), 3);
     // Every attempt carries the bounds the gateway recorded in the transaction that started it: the request body's
     // bytes (within the run's own estimate before sending, and more than the material) and the output allowance.
-    const suffix = `:${tag}:understand`;
     const recorded = (model: string) => sql<{ id: string; input: number; output: number }[]>`
       SELECT a.id::text, (u.quote->'bounds'->>'input_tokens')::int AS input, (u.quote->'bounds'->>'output_tokens')::int AS output
       FROM receipt_attempts a JOIN receipts r ON r.id = a.receipt_id JOIN ai.usage_attempts u ON u.attempt_id = a.id
-      WHERE right(r.logical_key, ${suffix.length}) = ${suffix} AND a.model = ${model} ORDER BY a.id`;
+      WHERE r.logical_key LIKE ${comparisonKey} AND a.model = ${model} ORDER BY a.id`;
     const material = Buffer.byteLength(sharedMaterial((await loadAnalyzeInput(ids[0]!))!).text);
     const proBounds = await recorded("deepseek-v4-pro");
     assert.equal(proBounds.length, 3);
@@ -345,42 +352,22 @@ test("draw takes selected items the content understanding wrote; run calls only 
     assert.equal(micro(flashFile.spentAfter), micro(0.216 + flashMost));
     assert.equal(micro(flashFile.settledAfter), micro(0.216), "known spend and the unsettled hold are told apart");
     assert.equal(micro(flashFile.unsettledAfter), micro(flashMost));
+    // Each article's own cost in the result is what it added to the same ledger, held amounts included.
+    assert.equal(micro(flashFile.cases.reduce((n: number, c: { yuan: number }) => n + c.yuan, 0)), micro(flashMost));
     // One set of prices per comparison: another --price for a model already priced is refused, before any request.
     await assert.rejects(
       node(["scripts/eval-writing.ts", "run", "--model", "deepseek-v4-pro", "--sample", samples, "--yuan-cap", "5", "--price", "1,0.02,4"], env),
       /一套价格/,
     );
-    const snapshot = JSON.parse(readFileSync(path.join(folder, "prices.json"), "utf8"));
-    assert.deepEqual(snapshot.prices, { "deepseek-v4-pro": pro, "deepseek-flash": flash });
-    // The sample copied to another folder without its snapshot: a model already billed is not priced again.
+    // The sample copied to another folder: the prices ride in the receipts, so another one is still refused there,
+    // and without --price the comparison goes on at its prices (a cap already spent: no request goes).
     const moved = path.join(dir, "moved");
     mkdirSync(moved);
     writeFileSync(path.join(moved, "samples.json"), readFileSync(samples));
-    await assert.rejects(
-      node(
-        [
-          "scripts/eval-writing.ts",
-          "run",
-          "--model",
-          "deepseek-v4-pro",
-          "--sample",
-          path.join(moved, "samples.json"),
-          "--yuan-cap",
-          "5",
-          "--price",
-          "4.5,0.15,6.75",
-        ],
-        env,
-      ),
-      /放回原来的 prices.json/,
-    );
-    assert.ok(!existsSync(path.join(moved, "prices.json")));
-    // With the whole snapshot back, the comparison goes on at its prices (a cap already spent: no request goes).
-    writeFileSync(path.join(moved, "prices.json"), readFileSync(path.join(folder, "prices.json")));
-    const resumedRun = await node(
-      ["scripts/eval-writing.ts", "run", "--model", "deepseek-v4-pro", "--sample", path.join(moved, "samples.json"), "--yuan-cap", "0.001"],
-      env,
-    );
+    const movedRun = (...extra: string[]) =>
+      node(["scripts/eval-writing.ts", "run", "--model", "deepseek-v4-pro", "--sample", path.join(moved, "samples.json"), ...extra], env);
+    await assert.rejects(movedRun("--yuan-cap", "5", "--price", "4.5,0.15,6.75"), /一套价格/);
+    const resumedRun = await movedRun("--yuan-cap", "0.001");
     assert.match(resumedRun.stdout, /已结算 0\.216 元/);
     const latestSpentBefore = async () => {
       await node(["scripts/eval-writing.ts", "run", "--model", "deepseek-flash", "--sample", samples, "--yuan-cap", "5"], env);
@@ -464,6 +451,18 @@ test("a run stopped while its first request is out leaves a readable result, and
   try {
     Object.assign(process.env, env);
     await installUsageFixtureForModel("deepseek-v4-pro");
+    // A -think model asks for 4,000 more output tokens, for reasoning, and is reserved for them: a cap between the most
+    // at the plain allowance and at the think one sends nothing.
+    const thinkOut = outputAllowance("deepseek-flash-think", UNDERSTAND_MAX_TOKENS);
+    assert.equal(thinkOut, UNDERSTAND_MAX_TOKENS + 4_000);
+    const input = (await loadAnalyzeInput(analysisInput.id))!;
+    const est = requestBytesOf([SHARED_ANALYSIS_SYSTEM, sharedMaterial(input).text, UNDERSTAND_SYSTEM, understandUser(input)]);
+    const flash = OFF_PEAK_PRICES["deepseek-flash"]!;
+    const between = (callBound(est, UNDERSTAND_MAX_TOKENS, flash) + callBound(est, thinkOut, flash)).toFixed(6);
+    await node(["scripts/eval-writing.ts", "run", "--model", "deepseek-flash-think", "--sample", samples, "--yuan-cap", between], env);
+    assert.equal(provider.hits(), 0);
+    const thinkRun = readdirSync(folder).find((f) => f.startsWith("writing-deepseek-flash-think-"))!;
+    assert.equal(JSON.parse(readFileSync(path.join(folder, thinkRun), "utf8")).stopReason, "yuan_cap");
     // Peak hours, or the quarter hour before them, send nothing, with the production deferral switch off (as in tests).
     assert.equal(process.env.OFF_PEAK_DEFERRAL, "off");
     for (const at of ["2026-12-04T05:50:00Z", "2026-12-04T07:00:00Z"]) {
@@ -473,30 +472,27 @@ test("a run stopped while its first request is out leaves a readable result, and
       });
       assert.equal(provider.hits(), 0, at);
     }
-    const peakRuns = readdirSync(folder).filter((f) => f.startsWith("writing-"));
+    const proRuns = () => readdirSync(folder).filter((f) => f.startsWith("writing-deepseek-v4-pro-"));
+    const peakRuns = proRuns();
     assert.equal(peakRuns.length, 2);
     for (const f of peakRuns) assert.equal(JSON.parse(readFileSync(path.join(folder, f), "utf8")).stopReason, "peak_hours");
     const stopped = node(["scripts/eval-writing.ts", "run", "--model", "deepseek-v4-pro", "--sample", samples, "--yuan-cap", "5"], env);
     child = stopped.child;
     await assert.rejects(stopped);
     assert.equal(provider.hits(), 1);
-    const files = readdirSync(folder).filter((f) => f.startsWith("writing-") && !peakRuns.includes(f));
+    const files = proRuns().filter((f) => !peakRuns.includes(f));
     assert.equal(files.length, 1, files.join());
     const left = JSON.parse(readFileSync(path.join(folder, files[0]!), "utf8"));
     assert.equal(left.format, "writing-bakeoff-result-v1");
     assert.deepEqual(left.cases, []);
     // The next run reads that file and starts from the receipts, where the request counts at its recorded most.
-    const suffix = `:eval-writing-${sample.comparison}:understand`;
     const [b] = await sql<{ input: number; output: number; status: string }[]>`
       SELECT (u.quote->'bounds'->>'input_tokens')::int AS input, (u.quote->'bounds'->>'output_tokens')::int AS output, a.status
       FROM receipt_attempts a JOIN receipts r ON r.id = a.receipt_id JOIN ai.usage_attempts u ON u.attempt_id = a.id
-      WHERE right(r.logical_key, ${suffix.length}) = ${suffix}`;
+      WHERE r.logical_key LIKE ${`%:eval-writing-${sample.comparison}-p%:understand`}`;
     assert.equal(b!.status, "pending");
     const next = await node(["scripts/eval-writing.ts", "run", "--model", "deepseek-v4-pro", "--sample", samples, "--yuan-cap", "5", "--limit", "1"], env);
-    const latest = readdirSync(folder)
-      .filter((f) => f.startsWith("writing-"))
-      .sort()
-      .at(-1)!;
+    const latest = proRuns().sort().at(-1)!;
     assert.notEqual(latest, files[0], next.stdout);
     const resumed = JSON.parse(readFileSync(path.join(folder, latest), "utf8"));
     assert.equal(Math.round(resumed.spentBefore * 1e6), Math.round(2 * callBound(b!.input, b!.output, OFF_PEAK_PRICES["deepseek-v4-pro"]!) * 1e6));
