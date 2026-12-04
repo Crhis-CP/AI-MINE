@@ -124,9 +124,10 @@ ROOMY = lambda planned: {"passed": True}
 class FakeDocker(rp.Docker):
     """Images by reference; records every command so tests can see what was removed."""
 
-    def __init__(self, images=None, pull=None):
+    def __init__(self, images=None, pull=None, tag_fails=False):
         self.images = dict(images or {})
         self.pull_result = pull
+        self.tag_fails = tag_fails
         self.calls = []
         super().__init__(self.run_command)
 
@@ -146,6 +147,8 @@ class FakeDocker(rp.Docker):
             image = self.images.get(args[-1]) or next((x for x in self.images.values() if x["Id"] == args[-1]), None)
             return done(0, json.dumps(image)) if image else done(1, err="No such image")
         if args[:2] == ["image", "tag"]:
+            if self.tag_fails:
+                return done(1, err="Error response from daemon: tag failed\n")
             self.images[args[3]] = self.images[args[2]]
             return done()
         if args[:2] == ["image", "rm"]:
@@ -244,6 +247,22 @@ class PullTests(unittest.TestCase):
         with self.assertRaisesRegex(rp.Skip, "none held"):
             self.run_pull(FakeDocker({}, (0, pulled())), check=tight)
 
+    def test_tag_failure_is_not_a_sample_and_the_next_run_still_has_the_old_baseline(self):
+        old = pulled(OLD_DIGEST, reference=f"{rp.REPOSITORY}@{OLD_DIGEST}")
+        before = {rp.SHADOW_TAG: old, f"{rp.REPOSITORY}@{OLD_DIGEST}": old}
+        docker = FakeDocker(before, (0, pulled()), tag_fails=True)
+        outcome = self.run_pull(docker)
+        self.assertEqual((outcome["result"], outcome["reason"]), ("tag-failed", "Error response from daemon: tag failed"))
+        self.assertEqual(docker.images, before)  # only the name this pull created is gone; the old shadow is untouched
+        docker.tag_fails = False
+        again = self.run_pull(docker)
+        self.assertEqual((again["result"], again["sample"], again["held_before"]), ("ok", "incremental", [OLD_DIGEST]))
+        # A name that existed before this pull is never taken back.
+        same = pulled()
+        docker = FakeDocker({f"{rp.REPOSITORY}@{MANIFEST_DIGEST}": same}, (0, same), tag_fails=True)
+        self.assertEqual(self.run_pull(docker)["result"], "tag-failed")
+        self.assertIn(f"{rp.REPOSITORY}@{MANIFEST_DIGEST}", docker.images)
+
     def test_plan_must_pull_by_digest(self):
         for change in [{"reference": f"{rp.REPOSITORY}:sha-{SHA}"}, {"manifest_digest": "latest"}, {"rootfs_layers": []},
                        {"total_bytes": -1}, {"manifest_sha256": ""}]:
@@ -263,11 +282,13 @@ class PullTests(unittest.TestCase):
 
 
 class CapacityTests(unittest.TestCase):
-    """The formal preflight (release_capacity.evaluate) must still pass with the shadow's bytes gone."""
+    """What runs after the shadow must still pass without its space: prepare, both formal preflights, the import."""
 
     MANIFEST = {"source": {"sha": SHA, "tree": TREE, "tar_bytes": 40_000_000, "bytes": 12_000_000},
-                "image": {"tar_bytes": 900_000_000, "layer_blob_bytes": 650_000_000, "layer_tar_bytes": 600_000_000, "bytes": 236_000_000}}
+                "image": {"tar_bytes": 900_000_000, "layer_blob_bytes": 650_000_000, "layer_tar_bytes": 600_000_000, "bytes": 236_000_000},
+                "receipt": {"bytes": 4_000}}
     BACKUP = {"dump_bytes": 100_000_000, "program_named_bytes": 80_000_000, "persistent_bytes": 0}
+    DOCKER = Path("/var/lib/docker")
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -275,7 +296,9 @@ class CapacityTests(unittest.TestCase):
         self.manifest.write_text(json.dumps(self.MANIFEST))
         self.planned = plan(manifest_sha256=file_info(self.manifest)["sha256"])
         self.shadow = self.planned["total_bytes"] + self.planned["unpacked_bytes"]
-        self.bundle = 2 * (self.MANIFEST["image"]["bytes"] + self.MANIFEST["source"]["bytes"])
+        self.files = (self.MANIFEST["image"]["bytes"] + self.MANIFEST["source"]["bytes"] + self.MANIFEST["receipt"]["bytes"]
+                      + self.manifest.stat().st_size)
+        self.bundle = 2 * self.files
 
     def tearDown(self):
         self.temp.cleanup()
@@ -284,62 +307,115 @@ class CapacityTests(unittest.TestCase):
         return {"path": "/", "device": device, "total_bytes": 100 * GIB, "free_bytes": available, "available_bytes": available,
                 "inodes_total": 1_000_000, "inodes_available": 900_000}
 
-    def formal_required(self):
-        """What the formal preflight needs with nothing taken away: the bar the shadow must leave intact."""
-        observed = {"root": self.fs("1", 0), "backup": self.fs("1", 0), "memory_available_bytes": 4 * GIB}
-        return max(max(check["required"] for check in rp.release_capacity.evaluate(self.MANIFEST, self.BACKUP, observed, phase)["checks"]
-                       if check["name"] == "disk_available") for phase in rp.PHASES)
+    def formal_required(self, persistent=0, root="1", backup="1"):
+        """Per device, what the formal preflight needs with nothing taken away: the bar the shadow must leave intact."""
+        observed = {"root": self.fs(root, 0), "backup": self.fs(backup, 0), "memory_available_bytes": 4 * GIB}
+        need = {}
+        for phase in rp.PHASES:
+            sample = {**self.BACKUP, "persistent_bytes": persistent}
+            for check in rp.release_capacity.evaluate(self.MANIFEST, sample, observed, phase)["checks"]:
+                if check["name"] == "disk_available":
+                    need[check["device"]] = max(need.get(check["device"], 0), check["required"])
+        return need
 
-    def check(self, devices, docker_device="1"):
-        filesystems = {rp.ROOT: devices[0], rp.BACKUP_ROOT: devices[1], Path("/var/lib/docker"): self.fs(docker_device, devices[2]),
-                       rp.STAGE: devices[0]}
-        observe = lambda path: filesystems[path] if not isinstance(filesystems[path], int) else self.fs("1", filesystems[path])
-        return rp.capacity(self.planned, self.manifest, Path("/var/lib/docker"), observe=observe, memory=lambda: 4 * GIB,
-                           backup=lambda root: dict(self.BACKUP))
+    def run_capacity(self, devices, persistent=0, staged=0):
+        """devices: path -> (device, available)."""
+        filesystems = {path: self.fs(*value) for path, value in devices.items()}
+        return rp.capacity(self.planned, self.manifest, self.DOCKER, lambda: persistent, observe=filesystems.__getitem__,
+                           memory=lambda: 4 * GIB, backup=lambda _: dict(self.BACKUP), staged=lambda: staged)
+
+    def same_disk(self, available, **options):
+        return self.run_capacity({path: ("1", available) for path in (rp.ROOT, rp.BACKUP_ROOT, rp.STAGE, self.DOCKER)}, **options)
 
     def test_a_margin_the_formal_release_passes_with_is_not_enough_for_the_shadow_too(self):
-        required = self.formal_required()
+        required = self.formal_required()["1"]
         tight = required + 35_000_000  # Codex's 6bd41c1c case: the formal release passes, a 100 MB shadow would not
         with self.assertRaisesRegex(rp.Skip, "capacity margin"):
-            self.check([self.fs("1", tight), self.fs("1", tight), tight])
-        roomy = required + self.shadow + self.bundle
-        result = self.check([self.fs("1", roomy), self.fs("1", roomy), roomy])
-        self.assertEqual((result["passed"], result["phases"]), (True, {"before_import": True, "before_backup": True}))
+            self.same_disk(tight)
+        result = self.same_disk(required + self.shadow + self.bundle)
+        self.assertEqual((result["passed"], result["phases"], result["prepare"]), (True, {"before_import": True, "before_backup": True}, True))
 
     def test_the_bundle_not_yet_transferred_is_reserved_too(self):
         # Codex review of #636: the shadow runs before the bundle arrives, and the formal preflight assumes it is there.
-        required = self.formal_required()
-        without_bundle = required + self.shadow
+        required = self.formal_required()["1"]
         with self.assertRaisesRegex(rp.Skip, "capacity margin"):
-            self.check([self.fs("1", without_bundle), self.fs("1", without_bundle), without_bundle])
-        # Staging on another device than Docker: each reservation comes off its own device only.
-        root, docker = self.fs("1", required + self.bundle), self.fs("2", 0)
-        filesystems = {rp.ROOT: root, rp.BACKUP_ROOT: root, rp.STAGE: root, Path("/var/lib/docker"): self.fs("2", rp.DISK_FLOOR + 1_250_000_000 + self.shadow)}
-        result = rp.capacity(self.planned, self.manifest, Path("/var/lib/docker"), observe=filesystems.__getitem__, memory=lambda: 4 * GIB,
-                             backup=lambda _: dict(self.BACKUP))
+            self.same_disk(required + self.shadow)
+        # Docker on another device than root and staging: each reservation comes off its own device only.
+        result = self.run_capacity({rp.ROOT: ("1", required + self.bundle), rp.BACKUP_ROOT: ("1", required + self.bundle),
+                                    rp.STAGE: ("1", required + self.bundle), self.DOCKER: ("2", rp.DISK_FLOOR + 1_250_000_000 + self.shadow)})
         self.assertEqual((result["passed"], result["bundle_reserve_bytes"]), (True, self.bundle))
 
+    def test_persistent_files_are_measured_like_the_formal_release(self):
+        # Codex review of #636: last archive's persistent files 0, this release 560 MB.
+        persistent = 560_000_000
+        old = self.formal_required()["1"] + self.shadow + self.bundle
+        with self.assertRaisesRegex(rp.Skip, "capacity margin"):
+            self.same_disk(old, persistent=persistent)
+        self.assertTrue(self.same_disk(self.formal_required(persistent)["1"] + self.shadow + self.bundle, persistent=persistent)["passed"])
+        # Backup on its own disk: the persistent archive lands there, the shadow and bundle do not.
+        need = self.formal_required(persistent, backup="3")
+        layout = lambda backup: {rp.ROOT: ("1", need["1"] + self.shadow + self.bundle), rp.STAGE: ("1", need["1"] + self.shadow + self.bundle),
+                                 self.DOCKER: ("1", need["1"] + self.shadow + self.bundle), rp.BACKUP_ROOT: ("3", backup)}
+        with self.assertRaisesRegex(rp.Skip, "capacity margin"):
+            self.run_capacity(layout(self.formal_required(0, backup="3")["3"]), persistent=persistent)
+        self.assertTrue(self.run_capacity(layout(need["3"]), persistent=persistent)["passed"])
+
+    def test_prepare_keeps_room_for_its_temporary_basis(self):
+        staged = 900_000_000
+        gate = rp.DISK_FLOOR + 2 * self.files + staged
+        roomy = 50 * GIB
+        layout = lambda stage: {rp.ROOT: ("1", roomy), rp.BACKUP_ROOT: ("1", roomy), self.DOCKER: ("1", roomy), rp.STAGE: ("4", stage)}
+        with self.assertRaisesRegex(rp.Skip, '"prepare": false'):
+            self.run_capacity(layout(gate - 1), staged=staged)
+        self.assertTrue(self.run_capacity(layout(gate), staged=staged)["prepare"])
+        # Staging shares Docker's disk: prepare also loses the shadow, which is already pulled by then.
+        shared = {path: ("1", roomy) for path in (rp.ROOT, rp.BACKUP_ROOT)}
+        with self.assertRaisesRegex(rp.Skip, '"prepare": false'):
+            self.run_capacity({**shared, self.DOCKER: ("5", roomy), rp.STAGE: ("5", gate + self.shadow - 1)}, staged=staged)
+        self.assertTrue(self.run_capacity({**shared, self.DOCKER: ("5", roomy), rp.STAGE: ("5", gate + self.shadow)}, staged=staged)["prepare"])
+
+    def test_staged_basis_bound_is_the_largest_staged_image(self):
+        with tempfile.TemporaryDirectory() as temp:
+            stage = Path(temp)
+            self.assertEqual(rp.staged_image_tar_bytes(stage), 0)
+            for name, size in [("channel-" + "a" * 40 + "/files", 700), ("old", 900)]:
+                (stage / name).mkdir(parents=True)
+                (stage / name / "release-manifest.json").write_text(json.dumps({"image": {"tar_bytes": size}}))
+            self.assertEqual(rp.staged_image_tar_bytes(stage), 900)
+
     def test_docker_on_its_own_device_must_also_keep_the_import(self):
-        required = self.formal_required()
+        required = self.formal_required()["1"]
         retained = self.MANIFEST["image"]["layer_blob_bytes"] + self.MANIFEST["image"]["layer_tar_bytes"]
         root = required + self.bundle
+        layout = lambda docker: {rp.ROOT: ("1", root), rp.BACKUP_ROOT: ("1", root), rp.STAGE: ("1", root), self.DOCKER: ("2", docker)}
         with self.assertRaisesRegex(rp.Skip, "capacity margin"):
-            self.check([self.fs("1", root), self.fs("1", root), rp.DISK_FLOOR + retained], docker_device="2")
-        result = self.check([self.fs("1", root), self.fs("1", root), rp.DISK_FLOOR + retained + self.shadow], docker_device="2")
-        self.assertTrue(result["docker_separate_device_ok"])
+            self.run_capacity(layout(rp.DISK_FLOOR + retained))
+        self.assertTrue(self.run_capacity(layout(rp.DISK_FLOOR + retained + self.shadow))["docker_separate_device_ok"])
 
     def test_unknown_inputs_skip(self):
         big = 50 * GIB
         self.manifest.write_text("{}")
         with self.assertRaisesRegex(rp.Skip, "capacity unknown"):
-            self.check([self.fs("1", big), self.fs("1", big), big])
+            self.same_disk(big)
         self.manifest.write_text(json.dumps(self.MANIFEST))
+
+        def unreadable():
+            raise ValueError("persistent file size unavailable")
+        with self.assertRaisesRegex(rp.Skip, "capacity unknown"):
+            rp.capacity(self.planned, self.manifest, self.DOCKER, unreadable, observe=lambda path: self.fs("1", big),
+                        memory=lambda: 4 * GIB, backup=lambda _: dict(self.BACKUP), staged=lambda: 0)
 
         def no_backup(root):
             raise ValueError("No completed release backup size sample")
         with self.assertRaisesRegex(rp.Skip, "capacity unknown"):
-            rp.capacity(self.planned, self.manifest, Path("/var/lib/docker"), observe=lambda path: self.fs("1", big),
-                        memory=lambda: 4 * GIB, backup=no_backup)
+            rp.capacity(self.planned, self.manifest, self.DOCKER, lambda: 0, observe=lambda path: self.fs("1", big),
+                        memory=lambda: 4 * GIB, backup=no_backup, staged=lambda: 0)
+
+    def test_persistent_measurement_is_the_formal_one(self):
+        source = Path(__file__).with_name("production-release.sh").read_text()
+        body = source[source.index("persistent_bytes() {"):]
+        script = body[body.index("node --input-type=module -e '") + len("node --input-type=module -e '"):]
+        self.assertEqual(script[:script.index("'\n}")], rp.PERSISTENT_SCRIPT)
 
 
 class ReleaseWrapperTests(unittest.TestCase):
@@ -369,6 +445,14 @@ class ReleaseWrapperTests(unittest.TestCase):
             result = subprocess.run(["bash", "-c", script], capture_output=True, text=True, env={"PATH": f"{temp}:/usr/bin:/bin"})
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertEqual(result.stdout.splitlines()[-2:], ['{"result": "failed", "reason": "shadow step did not run"}', "continued"])
+
+    def test_report_times_the_bundle_transfer_on_its_own(self):
+        # Codex review of #636: the report must compare the rsync alone with the shadow pull, not the whole release.
+        source = Path(__file__).with_name("release-one.sh").read_text()
+        rsync = source.index('"$rsync_bin" --checksum')
+        self.assertLess(source.index("transfer_start=$SECONDS"), rsync)
+        self.assertLess(source.index("phase=registry-shadow"), source.index("transfer_start=$SECONDS"))
+        self.assertIn('"$sent" "$transfer_seconds" "$((SECONDS - start))"', source)
 
     def test_main_turns_any_fetch_error_into_a_skipped_plan(self):
         with tempfile.TemporaryDirectory() as temp:

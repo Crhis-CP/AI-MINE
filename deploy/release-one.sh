@@ -65,11 +65,13 @@ if [[ -n ${AIMINE_BASIS_DIR:-} ]]; then
   args+=(--basis "$AIMINE_BASIS_DIR")
 fi
 remote "python3 -B $tools/release-transfer.py prepare ${args[*]}"
+transfer_start=$SECONDS
 "$rsync_bin" --checksum --no-whole-file --copy-dest="$slot/basis" --partial-dir=.rsync-partial \
   --timeout=120 --bwlimit="$limit" --stats --rsync-path='flock -n /opt/aimine/.ops/release.lock rsync' \
   -e "ssh ${ssh_opts[*]}" -- "$local_dir/files/"{image.tar.gz,source.tar.gz,verify-receipt.json,release-manifest.json} "$host:$slot/files/" | tee "$local_dir/transfer.stats"
 sent=$(awk '/^Total bytes sent:/ {gsub(",", "", $4); print $4}' "$local_dir/transfer.stats")
 [[ $sent =~ ^[0-9]+$ ]] || { echo 'Missing rsync transfer count' >&2; exit 1; }
+transfer_seconds=$((SECONDS - transfer_start))
 remote "python3 -B $tools/release-transfer.py verify ${args[*]}"
 phase=deployment
 remote "bash -s -- $slot $sha $source $manifest $tree $tools $selection" <<'REMOTE'
@@ -110,5 +112,5 @@ free=$(remote "python3 -c 'import os; s=os.statvfs(\"/opt/aimine\"); print(s.f_b
 phase=cache
 protected=$(remote "flock -w 900 /opt/aimine/.ops/release.lock python3 -B $tools/release-cache.py $root $sha --ops /opt/aimine/.ops")
 python3 -B "$here/release-cache.py" "$(dirname -- "$local_dir")" "$sha" <<< "$protected"
-printf '已发布 %s，公网版本与冒烟核对通过。\n%s\n传输 %s 字节，历时 %s 秒，发布后可用 %s 字节；下一步由 Owner 核对读者效果。\n镜像仓库影子拉取（只计时，未用于发布）：%s\n' \
-  "$version" "${AIMINE_READER_CHANGE:-读者变化见本次发布说明。}" "$sent" "$((SECONDS - start))" "$free" "$shadow"
+printf '已发布 %s，公网版本与冒烟核对通过。\n%s\n整包传输 %s 字节，用时 %s 秒；全流程历时 %s 秒，发布后可用 %s 字节；下一步由 Owner 核对读者效果。\n镜像仓库影子拉取（只计时，未用于发布）：%s\n' \
+  "$version" "${AIMINE_READER_CHANGE:-读者变化见本次发布说明。}" "$sent" "$transfer_seconds" "$((SECONDS - start))" "$free" "$shadow"

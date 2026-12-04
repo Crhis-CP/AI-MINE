@@ -19,13 +19,13 @@
 
 | 字段 | 意思 |
 |---|---|
-| `result` | `ok` 成功且核对通过；`timeout` 超过 15 分钟；`failed` 拉取报错（`reason` 是 Docker 最后一行输出）；`mismatch` 拉到的层或身份不符（已删掉这次拉的名字）；`skipped` 没拉（`reason`：无镜像记录、扣掉影子后正式发布余量不够、容量读不到、发布锁被占等） |
+| `result` | `ok` 成功且核对通过；`timeout` 超过 15 分钟；`failed` 拉取报错（`reason` 是 Docker 最后一行输出）；`mismatch` 拉到的层或身份不符（已删掉这次拉的名字）；`tag-failed` 打影子标签失败（不算样本，已收回这次新产生的名字，旧影子不动）；`skipped` 没拉（`reason`：无镜像记录、扣掉影子后正式发布余量不够、容量读不到、发布锁被占等） |
 | `sample` | 这次样本是什么：`cold` 服务器上没有影子（冷拉）；`same` 影子就是这次的摘要（命中）；`incremental` 影子正是 CI 估算用的上一版（基线明确）；`other-baseline` 有影子但不是 CI 的基线（跳过了发布、换过机器或上次没核对过） |
 | `held_before` | 拉之前服务器上实际持有的影子摘要 |
-| `capacity` | 扣掉影子大小和尚未传来的整包（两份）后，正式预检两个阶段（`before_import`、`before_backup`）是否仍通过；不通过就跳过，并把旧影子的本地标签和摘要名都删掉，免得它挤掉正式发布的余量 |
+| `capacity` | 扣掉影子大小和尚未传来的整包（两份）后，`release-transfer.py prepare` 的门槛和正式预检两个阶段（`before_import`、`before_backup`，持久文件按正式发布同样实测）是否仍通过；不通过就跳过，并把旧影子的本地标签和摘要名都删掉，免得它挤掉正式发布的余量 |
 | `seconds` | 拉取用时 |
 | `new_bytes` / `total_bytes` | CI 估算的“已有上一版时要新拉的字节”和镜像压缩总大小；`previous` 为空表示按全新估算 |
-| `bundle_bytes` | 同一次发布的整包 `image.tar.gz` 大小，和上一行“传输 … 字节，历时 … 秒”对照 |
+| `bundle_bytes` | 同一次发布的整包 `image.tar.gz` 大小，和上一行“整包传输 … 字节，用时 … 秒”对照（那里只算 rsync 段；全流程用时另列） |
 | `free_before` / `free_after` | 拉前拉后的剩余磁盘 |
 
 影子阶段任何结果都不会让发布失败，拉到的镜像也不给任何容器用。服务器上只留最近一次的影子镜像（本地标签 `amp-registry-shadow:latest`），下次拉取时它就是“已有的上一版”，所以第二次起测到的才是增量。保留清理器不管这个标签；要手动腾空间时可以 `docker image rm amp-registry-shadow:latest` 和 `ghcr.io/crhis-cp/ai-mine@…`，不影响发布和回退。

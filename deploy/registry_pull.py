@@ -131,29 +131,70 @@ def ours(digests):
     return [value for value in digests or [] if value.startswith(REPOSITORY + "@")]
 
 
-def capacity(plan, manifest_file, docker_root, observe=release_capacity.filesystem, memory=release_capacity.memory_available,
-             backup=release_capacity.latest_backup):
-    """The shadow image stays on disk, so the formal release must still pass its own preflight without that space.
+# The same measurement production-release.sh makes before each formal preflight (persistent_bytes there);
+# test_registry_pull checks the two stay identical.
+PERSISTENT_SCRIPT = """
+    import {lstat,readdir} from "node:fs/promises";
+    import path from "node:path";
+    async function size(file) {
+      const item=await lstat(file);
+      if(item.isDirectory()) { let n=1024; for(const name of await readdir(file))n+=await size(path.join(file,name)); return n; }
+      return item.size+1024;
+    }
+    let n=0;
+    for(const file of ["/data/uploads","/data/site/release-notes.json","/data/site/release-notes.json.announcements.json"]) {
+      try { n+=await size(file); } catch(error) { if(error.code!=="ENOENT")throw error; }
+    }
+    console.log(n);
+  """
+
+
+def measured_persistent(docker):
+    result = docker("exec", "amp-worker-1", "node", "--input-type=module", "-e", PERSISTENT_SCRIPT)
+    value = result.stdout.strip()
+    require(result.returncode == 0 and value.isdigit(), "persistent file size unavailable")
+    return int(value)
+
+
+def staged_image_tar_bytes(stage=None):
+    """Upper bound for the temporary basis release-transfer.py prepare budgets: the largest staged image."""
+    stage = stage or STAGE
+    sizes = [json.loads(path.read_text())["image"]["tar_bytes"]
+             for mask in ("channel-*/files/release-manifest.json", "*/release-manifest.json") for path in stage.glob(mask)]
+    require(all(type(size) is int and size > 0 for size in sizes), "staged manifest sizes invalid")
+    return max(sizes, default=0)
+
+
+def capacity(plan, manifest_file, docker_root, persistent, observe=release_capacity.filesystem,
+             memory=release_capacity.memory_available, backup=release_capacity.latest_backup, staged=staged_image_tar_bytes):
+    """The shadow image stays on disk, so everything the release does after it must still pass without that space.
 
     The shadow runs before the bundle is transferred, and the formal preflight assumes the bundle is already on disk.
     So two reservations come off the observed space, on whichever device holds them: the shadow's compressed and
-    unpacked size on Docker's device, and the not-yet-transferred bundle twice (copy plus resumable partial, as
-    release-transfer.py prepare reserves) on the staging device. Then the same release_capacity.evaluate runs for both
-    preflight phases. No shared-snapshot discount. Anything unknown skips."""
+    unpacked size on Docker's device, and the not-yet-transferred bundle twice (copy plus resumable partial) on the
+    staging device. Then, against what is left:
+      - release-transfer.py prepare: floor + twice the four files + the temporary basis (largest staged image);
+      - the formal preflight, both phases, through the same release_capacity.evaluate, with the persistent files
+        measured the way production-release.sh measures them;
+      - Docker on its own device: the import plus floor.
+    No shared-snapshot discount. Anything unknown skips."""
     try:
         require(file_info(manifest_file)["sha256"] == plan["manifest_sha256"], "release manifest is not the planned one")
         manifest = json.loads(manifest_file.read_text())
         shadow = plan["total_bytes"] + plan["unpacked_bytes"]
-        bundle = manifest["image"]["bytes"] + manifest["source"]["bytes"]
+        files = manifest["image"]["bytes"] + manifest["source"]["bytes"] + manifest["receipt"]["bytes"] + manifest_file.stat().st_size
         docker_fs, stage_fs = observe(docker_root), observe(STAGE)
         reserve = {}
-        for device, size in ((docker_fs["device"], shadow), (stage_fs["device"], 2 * bundle)):
+        for device, size in ((docker_fs["device"], shadow), (stage_fs["device"], 2 * files)):
             reserve[device] = reserve.get(device, 0) + size
         less = lambda fs: {**fs, "available_bytes": fs["available_bytes"] - reserve.get(fs["device"], 0)}
+        # prepare runs before the bundle arrives: only the shadow is gone by then.
+        prepare_available = stage_fs["available_bytes"] - (shadow if stage_fs["device"] == docker_fs["device"] else 0)
+        prepare_ok = prepare_available >= DISK_FLOOR + 2 * files + staged()
         observed = {"root": less(observe(ROOT)), "backup": less(observe(BACKUP_ROOT)), "memory_available_bytes": memory()}
-        previous = backup(BACKUP_ROOT)
+        previous = dict(backup(BACKUP_ROOT))
+        previous["persistent_bytes"] = max(persistent(), previous.get("persistent_bytes", 0))
         results = {phase: release_capacity.evaluate(manifest, previous, observed, phase) for phase in PHASES}
-        # Formal preflight assumes Docker lives on the release root; if it does not, the import still lands there.
         retained = manifest["image"]["layer_blob_bytes"] + manifest["image"]["layer_tar_bytes"]
         separate = docker_fs["device"] not in {observed["root"]["device"], observed["backup"]["device"]}
         docker_ok = not separate or less(docker_fs)["available_bytes"] >= DISK_FLOOR + retained
@@ -161,9 +202,9 @@ def capacity(plan, manifest_file, docker_root, observe=release_capacity.filesyst
         raise
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise Skip(f"capacity unknown: {type(error).__name__}: {str(error)[:160]}") from None
-    passed = all(result["passed"] for result in results.values()) and docker_ok
-    summary = {"shadow_bytes": shadow, "bundle_reserve_bytes": 2 * bundle,
-               "phases": {phase: result["passed"] for phase, result in results.items()},
+    passed = prepare_ok and all(result["passed"] for result in results.values()) and docker_ok
+    summary = {"shadow_bytes": shadow, "bundle_reserve_bytes": 2 * files, "persistent_bytes": previous["persistent_bytes"],
+               "prepare": prepare_ok, "phases": {phase: result["passed"] for phase, result in results.items()},
                "docker_separate_device_ok": docker_ok if separate else None, "passed": passed}
     if not passed:
         raise Skip("formal release would lose its capacity margin: " + json.dumps(summary, sort_keys=True))
@@ -224,7 +265,11 @@ def pull(plan, docker, check_capacity, free=lambda: shutil.disk_usage(ROOT).free
     outcome = {**sample, "result": "ok", "seconds": seconds}
     tagged = docker("image", "tag", reference, SHADOW_TAG)
     if tagged.returncode != 0:
-        outcome["keep"] = "tag failed: " + last_line(tagged)
+        # Without the tag the next run cannot find this image as its baseline: not a usable sample. Take back only
+        # the name this pull created; the old shadow and its names stay exactly as they were.
+        if not existed:
+            docker("image", "rm", reference)
+        return {**outcome, "result": "tag-failed", "reason": last_line(tagged), "free_before": before, "free_after": free()}
     else:
         # The previous shadow is no longer needed as a base once the new one is pulled, checked and tagged.
         # Remove only our exact registry names, never by image ID and never with -f: in Docker's classic store
@@ -289,7 +334,7 @@ def main():
                 root = docker("info", "--format", "{{.DockerRootDir}}")
                 if root.returncode != 0 or not root.stdout.strip().startswith("/"):
                     raise Skip("Docker data directory unknown")
-                return capacity(planned, args.manifest, Path(root.stdout.strip()))
+                return capacity(planned, args.manifest, Path(root.stdout.strip()), lambda: measured_persistent(docker))
 
             outcome = locked(LOCK, LOCK_SECONDS, lambda: pull(plan, docker, check))
     except Skip as reason:
