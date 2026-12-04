@@ -41,6 +41,7 @@ import urllib.request
 import zipfile
 
 from release_artifact import digest, file_info, require, verify_bundle
+import release_capacity
 from release_capacity import DISK_FLOOR
 
 REPO = "Crhis-CP/AI-MINE"
@@ -55,6 +56,7 @@ DIGEST = re.compile(r"sha256:[a-f0-9]{64}")
 LIMIT = 4 * 1024 * 1024  # manifest and config bytes
 ROOT = Path("/opt/aimine")
 STAGE = Path("/opt/aimine-release-stage")
+BACKUP_ROOT = Path("/opt/aimine-backup")
 
 
 class Skip(Exception):
@@ -320,7 +322,7 @@ def fetch(sha, out, cache, api=gh, registry=None, clock=time.monotonic):
             "run": run["html_url"], "reference": record["reference"], "blobs": items,
             "blob_bytes": sum(item["size"] for item in items), "small_bytes": sum((out / n).stat().st_size for n in [*SMALL_FILES, RECORD]),
             "downloaded_bytes": sum(counts), "downloaded_blobs": sum(1 for count in counts if count), "cached_blobs": sum(1 for count in counts if not count),
-            "bundle_bytes": image["bytes"], "seconds": round(clock() - started, 1)}
+            "bundle_bytes": image["bytes"], "seconds": round(clock() - started, 1), "release_manifest": manifest}
 
 
 # ---- server ------------------------------------------------------------------------------------------------------
@@ -344,7 +346,53 @@ def private_directory(path):
     require(path.is_dir() and not path.is_symlink(), f"Invalid staging directory: {path.name}")
 
 
-def prepare(stage, sha, plan, active):
+# The measurement production-release.sh makes before its formal preflight (persistent_bytes there); a test keeps
+# the two identical.
+PERSISTENT_SCRIPT = """
+    import {lstat,readdir} from "node:fs/promises";
+    import path from "node:path";
+    async function size(file) {
+      const item=await lstat(file);
+      if(item.isDirectory()) { let n=1024; for(const name of await readdir(file))n+=await size(path.join(file,name)); return n; }
+      return item.size+1024;
+    }
+    let n=0;
+    for(const file of ["/data/uploads","/data/site/release-notes.json","/data/site/release-notes.json.announcements.json"]) {
+      try { n+=await size(file); } catch(error) { if(error.code!=="ENOENT")throw error; }
+    }
+    console.log(n);
+  """
+
+
+def measured_persistent():
+    value = subprocess.check_output(["docker", "exec", "amp-worker-1", "node", "--input-type=module", "-e", PERSISTENT_SCRIPT],
+                                    text=True, timeout=300).strip()
+    require(value.isdigit(), "Persistent file size unavailable")
+    return int(value)
+
+
+def admission(stage, need, manifest, persistent=measured_persistent, observe=release_capacity.filesystem,
+              memory=release_capacity.memory_available, backup=release_capacity.latest_backup):
+    """The layers stay on disk, so after `need` more bytes land on the staging device the formal preflight must still
+    pass, both phases, by the same release_capacity.evaluate with the same persistent-file measurement; and the bundle
+    route must still fit beside them, as the fallback: release-transfer.py prepare's floor plus twice the four files
+    plus one temporary basis. No shared-layer discount. Anything unknown raises, and the bundle route is taken."""
+    stage_fs = observe(stage)
+    less = lambda fs: {**fs, "available_bytes": fs["available_bytes"] - (need if fs["device"] == stage_fs["device"] else 0)}
+    observed = {"root": less(observe(ROOT)), "backup": less(observe(BACKUP_ROOT)), "memory_available_bytes": memory()}
+    previous = dict(backup(BACKUP_ROOT))
+    previous["persistent_bytes"] = max(persistent(), previous.get("persistent_bytes", 0))
+    phases = {phase: release_capacity.evaluate(manifest, previous, observed, phase)["passed"] for phase in ("before_import", "before_backup")}
+    files = sum(manifest[key]["bytes"] for key in ("image", "source", "receipt")) + 64 * 1024
+    bundle = less(stage_fs)["available_bytes"] >= DISK_FLOOR + 2 * files + manifest["image"]["tar_bytes"]
+    result = {"need_bytes": need, "formal_preflight": phases, "bundle_fallback_fits": bundle,
+              "persistent_bytes": previous["persistent_bytes"], "available_bytes": stage_fs["available_bytes"]}
+    if not (all(phases.values()) and bundle):
+        raise Skip("the layers would leave too little room for the formal preflight or the bundle fallback: " + json.dumps(result, sort_keys=True))
+    return result
+
+
+def prepare(stage, sha, plan, active, admit=admission):
     """Before rsync: the running release, the slot, damaged blobs out, and room for what is still missing."""
     require(active != sha[:12], "Requested release is already active")
     require(isinstance(plan.get("blobs"), list) and type(plan.get("small_bytes")) is int and plan["small_bytes"] > 0, "Invalid layer plan")
@@ -371,8 +419,10 @@ def prepare(stage, sha, plan, active):
         missing += item["size"]
         count += 1
     need = missing + plan["small_bytes"]
-    require(shutil.disk_usage(stage).free >= DISK_FLOOR + 2 * need, "Insufficient space for the missing layers and reserve")
-    return {"missing_blobs": count, "missing_bytes": missing, "damaged_removed": damaged}
+    manifest = plan.get("release_manifest")
+    require(isinstance(manifest, dict) and manifest.get("source", {}).get("sha") == sha, "Layer plan has no release manifest")
+    capacity = admit(stage, need, manifest)
+    return {"missing_blobs": count, "missing_bytes": missing, "damaged_removed": damaged, "capacity": capacity}
 
 
 def verify(stage, sha, tree, manifest_sha256, active):

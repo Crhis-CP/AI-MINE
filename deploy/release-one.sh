@@ -172,10 +172,20 @@ free=$(remote "python3 -c 'import os; s=os.statvfs(\"/opt/aimine\"); print(s.f_b
 phase=cache
 protected=$(remote "flock -w 900 /opt/aimine/.ops/release.lock python3 -B $tools/release-cache.py $root $sha --ops /opt/aimine/.ops")
 python3 -B "$here/release-cache.py" "$(dirname -- "$local_dir")" "$sha" <<< "$protected"
-imported=$(remote "python3 -c 'import glob,json,sys; print(json.load(open(sorted(glob.glob(sys.argv[1]))[-1]))[\"seconds\"])' '/opt/aimine/.ops/import-${sha:0:12}-*.json'" || echo '?')
+# The report reads JSON through heredoc scripts: no quoting inside quoting.
+imported=$(remote "python3 - /opt/aimine/.ops/import-${sha:0:12}-" <<'PY' || echo '?'
+import glob,json,sys
+print(json.load(open(sorted(glob.glob(sys.argv[1] + "*.json"))[-1]))["seconds"])
+PY
+)
 if [[ $route == layers ]]; then
-  how=$(python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); print(f"层缓存：发布机下载 {p[\"downloaded_bytes\"]} 字节（{p[\"downloaded_blobs\"]} 个，已缓存 {p[\"cached_blobs\"]} 个）{p[\"seconds\"]} 秒，整包为 {p[\"bundle_bytes\"]} 字节")' "$local_dir/layers.json")
-  how="$how；传给服务器 $sent 字节，传层 ${layers_seconds} 秒；服务器导入 ${imported} 秒"
+  how=$(python3 - "$local_dir/layers.json" "$sent" "$layers_seconds" "$imported" <<'PY'
+import json,sys
+p=json.load(open(sys.argv[1])); sent,seconds,imported=sys.argv[2:]
+print(f"层缓存：发布机下载 {p['downloaded_bytes']} 字节（{p['downloaded_blobs']} 个，已缓存 {p['cached_blobs']} 个）{p['seconds']} 秒，"
+      f"整包为 {p['bundle_bytes']} 字节；传给服务器 {sent} 字节，传层 {seconds} 秒；服务器导入 {imported} 秒")
+PY
+)
 else
   how="整包${fallback:+（层缓存未用：$fallback）}：传输 $sent 字节；服务器导入 ${imported} 秒"
 fi

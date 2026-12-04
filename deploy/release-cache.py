@@ -1,11 +1,12 @@
-"""Remove only known program-bundle files for releases outside the live rollback window, then cached layers no
-remaining release names."""
+"""Remove only known program-bundle files for releases outside the live rollback window, then cached layers that no
+protected release names."""
 import argparse
 import fcntl
 import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 FILES = {"release-manifest.json", "verify-receipt.json", "image.tar.gz", "source.tar.gz"}
@@ -88,24 +89,35 @@ def remove_bundle(directory, sha, local):
     directory.rmdir()
 
 
-def prune_layers(root, local):
-    """Remove cached blobs that no remaining release folder names (TASK-0764). Folders of the live and rollback
-    releases, and of any attempt in progress or not completed, all stay, so their layers stay; any doubt keeps all."""
+IN_FLIGHT_SECONDS = 24 * 3600
+
+
+def prune_layers(root, local, keep, now=None, grace=IN_FLIGHT_SECONDS):
+    """Remove cached blobs that no protected release names (TASK-0764). Protected: the live and two rollback releases
+    and this candidate (keep: their 12-character prefixes), and any release folder touched within `grace`, which may be
+    another candidate still in transfer or awaiting recovery. An abandoned candidate older than that no longer pins its
+    layers; its folder stays as it is. Any doubt about a protected record keeps everything."""
     blobs = root / "blobs" / "sha256"
     if (root / "blobs").is_symlink() or blobs.is_symlink() or not blobs.is_dir():
         return 0
-    keep = set()
+    now = time.time() if now is None else now
+    pins = set()
     try:
         for record in root.glob("*/registry/registry.json" if local else "channel-*/files/registry.json"):
+            folder = record.parent.parent
+            sha = folder.name.removeprefix("channel-")
+            touched = max(p.lstat().st_mtime for p in [folder, *folder.rglob("*")])
+            if sha[:12] not in keep and touched < now - grace:
+                continue
             if record.is_symlink() or not record.is_file():
                 return 0
             value = json.loads(record.read_text())
-            keep |= {value["manifest_digest"], value["config_id"], *(layer["digest"] for layer in value["layers"])}
+            pins |= {value["manifest_digest"], value["config_id"], *(layer["digest"] for layer in value["layers"])}
     except (OSError, ValueError, KeyError, TypeError):
         return 0
     removed = 0
     for path in blobs.iterdir():
-        if re.fullmatch("[a-f0-9]{64}", path.name) and "sha256:" + path.name not in keep:
+        if re.fullmatch("[a-f0-9]{64}", path.name) and "sha256:" + path.name not in pins:
             path.unlink()
             removed += 1
     return removed
@@ -147,11 +159,12 @@ if __name__ == "__main__":
         parser.error("A full release SHA is required")
     history = protected_history(args.ops, args.sha) if args.ops else json.load(sys.stdin)
     clean(args.root, args.sha, history, not args.ops)
+    keep = set(history) | {args.sha[:12]}
     if args.ops:
-        prune_layers(args.root, False)  # the caller holds release.lock, which every import and transfer holds too
+        prune_layers(args.root, False, keep)  # the caller holds release.lock, which every import and transfer holds too
     elif (args.root / "blobs" / ".lock").is_file():
         with os.fdopen(os.open(args.root / "blobs" / ".lock", os.O_RDWR | os.O_NOFOLLOW), "r+") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)  # oci_cache.py fetch downloads under the same lock
-            prune_layers(args.root, True)
+            prune_layers(args.root, True, keep)
     if args.ops:
         print(json.dumps(history))
