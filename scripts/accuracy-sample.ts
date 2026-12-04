@@ -4,8 +4,8 @@
 //   E1 prefilter false block   articles whose latest model prefilter verdict in the window is BLOCK
 //   E2 noise in 全部            articles first shown in 全部 in the window (the list's own conditions)
 //   E3 精选 false select         events whose first pick ever was released in the window
-//   E4 精选 miss                 events never picked before the window's end whose first browsable report came in it,
-//                              with a report scored 45 or more
+//   E4 精选 miss                 events never picked before the window's end whose first report scored 45 or more
+//                              was first shown in it
 // An event counts in one week only (see readUnits).
 // Every case carries `system_answer`: the system's own answer to the handbook question the judges answer for that
 // kind (E1, E2: "should this article be in 全部?"; E3, E4: "should this event be featured?").
@@ -182,6 +182,8 @@ export function eventUnits(rows: (ArticleRow & { event: string })[], answer: boo
   });
 }
 
+/** E4 looks at events with a report scored this much or more (the handbook's near-miss line). */
+const NEAR_MISS_SCORE = 45;
 const missStratum = (articles: CaseArticle[]) => ((articles[0]?.score ?? 0) >= 55 ? "score-55-up" : "score-45-55");
 
 /**
@@ -206,13 +208,14 @@ export type Units = Record<Metric, Unit[]> & {
 };
 
 /**
- * Reads every unit of the four kinds whose week is [since, until), as readers saw them at `until`, on one snapshot.
- * A week holds what happened in it, not what the articles are dated: E2 and E4 by when an article was first shown in
- * 全部 (`first_public_at`), E3 by when a pick was first released (`first_selected_at`), E1 by the prefilter verdict.
+ * Reads every unit of the four kinds whose week is [since, until), as readers can see them at `at` (the run), on one
+ * snapshot. A week holds what happened in it, not what the articles are dated: E2 by when an article was first shown in
+ * 全部 (`first_public_at`), E3 by when a pick was first released (`first_selected_at`), E4 by when a report scored 45
+ * or more was first shown, E1 by the prefilter verdict.
  * An article archived on Sunday whose pick is released on Monday is a pick of Monday's week. Rows from before first
  * public times were recorded have none and belong to no week; they are counted, not guessed.
  */
-export async function readUnits(db: Sql, since: Date, until: Date): Promise<Units> {
+export async function readUnits(db: Sql, since: Date, until: Date, at: Date = until): Promise<Units> {
   return readSnapshot(db, async (tx: Tx) => {
     // E1: the latest judgement in the window of each article, still about the article as stored, answered BLOCK.
     const blocked = await tx<ArticleRow[]>`
@@ -228,12 +231,12 @@ export async function readUnits(db: Sql, since: Date, until: Date): Promise<Unit
       JOIN sources s ON s.id = ar.source_id
       WHERE j.label = 'BLOCK'`;
     // A runtime snapshot: drawn once, right after its week ends, from the database as it is then. What readers see
-    // (visibility, eligibility, picks, the browse floor, scores) is the state at the run, through the readers' own
-    // conditions (publication/timeline.ts scope "all"), with the release gate taken at the week's end. History is used
-    // only to say which week a thing belongs to, from two clocks a row keeps for good: `first_public_at` (first shown in
-    // 全部) and `first_selected_at` (first pick released, kept even if the pick is taken back). This is why a week is
-    // never drawn again later (see main).
-    const shown = sql`${listedCondition(until)} AND p.eligible ${browseFloorCondition(true)} AND p.first_public_at < ${until}`;
+    // (visibility, eligibility, picks and their release gate, the browse floor, scores) is what readers see at the run,
+    // through the readers' own conditions (publication/timeline.ts scope "all") taken at `at`; what they saw at the
+    // week's end cannot be rebuilt, so it is not guessed. History only says which week a thing belongs to, from two
+    // clocks a row keeps for good: `first_public_at` (first shown in 全部) and `first_selected_at` (first pick released,
+    // kept even if the pick is taken back). This is why a week is never drawn again later (see main).
+    const shown = sql`${listedCondition(at)} AND p.eligible ${browseFloorCondition(true)} AND p.first_public_at < ${until}`;
     // E2: what an unsearched 全部 shows (publication/groups.ts scope "all", the browse floor included), first shown in
     // the window.
     const pool = await tx<ArticleRow[]>`
@@ -246,10 +249,11 @@ export async function readUnits(db: Sql, since: Date, until: Date): Promise<Unit
       WHERE p.visibility = 'public' AND p.eligible AND NOT p.first_publication_observed AND p.timeline_at >= ${since} AND p.timeline_at < ${until}`;
     // E3 and E4 count each event in one week only. E3: the week its first pick ever was released, by any report of the
     // event, including one taken back or no longer eligible since. E4: never picked before `until`, and the week its
-    // first report readers can browse was shown, with such a report scored 45 or more. The judges see only the reports
-    // readers can browse now, so a withdrawal or a lost eligibility still hides an article from them; the history that
-    // places the event in a week is read from every report. An event with a report from before first public times were
-    // recorded began before any week the sample knows, and is left out.
+    // first report scored 45 or more was shown in 全部 (such a report is above the browse floor), by any report of the
+    // event, including one withdrawn since: an event is a candidate miss once, in that week. The judges see only the
+    // reports readers can browse now, so a withdrawal or a lost eligibility still hides an article from them, and an
+    // event with no report scored 45 or more left to show them is not drawn. An event with a report from before first
+    // public times were recorded began before any week the sample knows, and is left out.
     const touched = await tx<{ story_id: string | null; article_id: string }[]>`
       SELECT DISTINCT p.story_id::text, p.article_id FROM publications p
       WHERE (p.first_public_at >= ${since} AND p.first_public_at < ${until}) OR (p.first_selected_at >= ${since} AND p.first_selected_at < ${until})`;
@@ -267,6 +271,7 @@ export async function readUnits(db: Sql, since: Date, until: Date): Promise<Unit
     for (const m of members) events.set(m.event, [...(events.get(m.event) ?? []), m]);
     const inWeek = (at: Date | undefined) => !!at && at >= since && at < until;
     const earliest = (dates: (Date | null)[]) => dates.filter((d): d is Date => d !== null).sort((a, b) => a.getTime() - b.getTime())[0];
+    const nearScore = (m: Member) => m.score !== null && Number(m.score) >= NEAR_MISS_SCORE;
     const picked: Member[] = [];
     const nearMiss: Member[] = [];
     for (const group of events.values()) {
@@ -275,7 +280,7 @@ export async function readUnits(db: Sql, since: Date, until: Date): Promise<Unit
       const firstPick = earliest(group.map((m) => m.first_selected_at));
       if (firstPick && firstPick < until) {
         if (inWeek(firstPick)) picked.push(...visible);
-      } else if (inWeek(earliest(visible.map((m) => m.first_public_at))) && visible.some((m) => m.score !== null && Number(m.score) >= 45)) {
+      } else if (inWeek(earliest(group.filter(nearScore).map((m) => m.first_public_at))) && visible.some(nearScore)) {
         nearMiss.push(...visible);
       }
     }
@@ -340,7 +345,7 @@ async function main() {
   const week = isoWeek(new Date(until.getTime() - 1));
   await initializeDb("api");
   try {
-    const units = await readUnits(sql, since, until);
+    const units = await readUnits(sql, since, until, snapshotAt);
     const samples = METRICS.map((metric) => drawSample(metric, units[metric], n, week));
     const dir = path.join(path.resolve(values.out ?? path.join(tmpdir(), "aimine-eval")), "samples", week);
     publishWeek(

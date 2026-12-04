@@ -199,6 +199,34 @@ test("week edges: first browsable report, picks taken back, and a pick released 
   );
 });
 
+test("readers' view at the run, and a candidate miss counted in one week even after its report is withdrawn", async () => {
+  const w1 = new Date("2026-09-06T16:00:00Z");
+  const w2 = new Date("2026-09-13T16:00:00Z");
+  const w3 = new Date("2026-09-20T16:00:00Z");
+  const day = (from: Date, d: number) => new Date(from.getTime() + d * 86_400_000);
+  const minutes = (from: Date, m: number) => new Date(from.getTime() + m * 60_000);
+  const ids = (us: Unit[]) => us.map((u) => u.id).sort();
+  const [{ id: m } = { id: 0 }] = await sql<{ id: number }[]>`INSERT INTO stories(public_id,title) VALUES(${randomUUID()},'合成钼矿并购') RETURNING id`;
+  // Week 1: a report of story m scored 61; an ordinary report shown on Sunday and picked a minute after the week ends.
+  await article("m1", day(w1, 2));
+  await published("m1", day(w1, 2), { score: 61, story: m });
+  await article("sun", day(w1, 6));
+  await published("sun", day(w1, 6), { score: 60 });
+  await pick("sun", minutes(w2, 1));
+  const first = await readUnits(sql, w1, w2, minutes(w2, 15));
+  assert.deepEqual(ids(first.E2), ["m1", "sun"], "readers see the pick at the run, as they saw the report before it");
+  assert.deepEqual(ids(first.E4), ["article-sun", `story-${m}`]);
+
+  // Week 2: m1 withdrawn, and an ordinary follow-up of story m scored 65.
+  await takeBack("m1", { ineligible: true });
+  await article("m2", day(w2, 2));
+  await published("m2", day(w2, 2), { score: 65, story: m });
+  const second = await readUnits(sql, w2, w3, minutes(w3, 15));
+  assert.deepEqual(ids(second.E2), ["m2"]);
+  assert.deepEqual(ids(second.E3), ["article-sun"]);
+  assert.deepEqual(ids(second.E4), [], "story m was a candidate miss in week 1, and its withdrawn report still says so");
+});
+
 test("the draw is fixed per week, independent of row order, proportional by stratum and never empties a stratum", () => {
   const unit = (id: string, stratum: string): Unit => ({ id, stratum, system_answer: false, system_reason: null, articles: [] });
   const units = [...Array.from({ length: 900 }, (_, i) => unit(`a${i}`, "big")), ...Array.from({ length: 10 }, (_, i) => unit(`s${i}`, "small"))];
