@@ -9,9 +9,10 @@
 // kind (E1, E2: "should this article be in 全部?"; E3, E4: "should this event be featured?").
 // It writes no row, calls no model, and runs in one read-only transaction. The cases hold titles of articles never
 // published and the model's reasons: internal material for the private evaluation repository, never a public page.
-//   docker compose exec -T api node scripts/accuracy-sample.ts [--days 7] [--n 80] [--out <dir>]
+//   docker compose exec -T api node scripts/accuracy-sample.ts [--days 7] [--n 80] [--until <ISO time>] [--out <dir>]
+// By default the window is the last whole Beijing week; a week already drawn is never drawn over.
 import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -57,6 +58,17 @@ export interface MetricSample {
 export const DEFAULT_CASES = 80;
 /** Articles shown per event: the judges answer for the event, so the strongest few reports are enough. */
 const EVENT_ARTICLES = 5;
+
+/**
+ * The start of the current week in Beijing (Monday 00:00 UTC+8): the default end of the window, so the default run
+ * samples the last whole week and every run in the same week reads the same window.
+ */
+export function weekStart(now: Date): Date {
+  const beijing = new Date(now.getTime() + 8 * 3_600_000);
+  const sinceMonday = (beijing.getUTCDay() + 6) % 7;
+  const monday = Date.UTC(beijing.getUTCFullYear(), beijing.getUTCMonth(), beijing.getUTCDate() - sinceMonday);
+  return new Date(monday - 8 * 3_600_000);
+}
 
 /** The ISO week the window ends in, as 2026W49: the sample's name in the evaluation repository. */
 export function isoWeek(at: Date): string {
@@ -167,9 +179,16 @@ export async function readUnits(db: Sql, since: Date, until: Date): Promise<Reco
         (${selectedCondition(until)}) AS featured
       FROM publications p JOIN sources s ON s.id = p.source_id
       WHERE ${listedCondition(until)} AND p.eligible AND p.timeline_at >= ${since} AND p.timeline_at < ${until}`;
+    // E3: events with a 精选 article in the window. E4 leaves out every event readers see as featured by `until`,
+    // whenever its pick came: a follow-up in the window of an event featured the week before is not a miss.
     const featuredEvents = new Set(listed.filter((r) => r.featured).map((r) => r.event));
+    const stories = [...new Set(listed.map((r) => r.event).filter((e) => e.startsWith("story-")))].map((e) => Number(e.slice("story-".length)));
+    const featuredBefore = await tx<{ event: string }[]>`
+      SELECT DISTINCT 'story-' || p.story_id::text AS event FROM publications p
+      WHERE p.story_id = ANY(${stories}::bigint[]) AND ${selectedCondition(until)} AND p.timeline_at < ${until}`;
+    const featuredByUntil = new Set([...featuredEvents, ...featuredBefore.map((r) => r.event)]);
     const featured = listed.filter((r) => featuredEvents.has(r.event));
-    const unfeatured = listed.filter((r) => !featuredEvents.has(r.event));
+    const unfeatured = listed.filter((r) => !featuredByUntil.has(r.event));
     const eventMax = new Map<string, number>();
     for (const r of unfeatured) eventMax.set(r.event, Math.max(eventMax.get(r.event) ?? -1, r.score === null ? -1 : Number(r.score)));
     const nearMiss = unfeatured.filter((r) => (eventMax.get(r.event) ?? -1) >= 45);
@@ -201,7 +220,7 @@ async function main() {
   });
   const days = Number(values.days);
   const n = Number(values.n);
-  const until = values.until ? new Date(values.until) : new Date();
+  const until = values.until ? new Date(values.until) : weekStart(new Date());
   if (!Number.isInteger(days) || days < 1 || days > 31 || !Number.isInteger(n) || n < 1 || n > 500 || Number.isNaN(until.getTime())) {
     console.error("usage: accuracy-sample.ts [--days 1..31] [--n 1..500] [--until <ISO time>] [--out <dir>]; nothing read");
     process.exit(2);
@@ -213,11 +232,14 @@ async function main() {
     const units = await readUnits(sql, since, until);
     const samples = METRICS.map((metric) => drawSample(metric, units[metric], n, week));
     const dir = path.join(path.resolve(values.out ?? path.join(tmpdir(), "aimine-eval")), "samples", week);
+    // A sample handed to the judges is never replaced: its case numbers are what their answers point at.
+    if (existsSync(dir)) throw new Error(`accuracy sample: ${dir} exists; a week is drawn once (move it away to draw again)`);
     mkdirSync(dir, { recursive: true });
     for (const s of samples)
       writeFileSync(
         path.join(dir, `${s.metric}.jsonl`),
         s.cases.map((c) => JSON.stringify({ ...c, sampled_at: until.toISOString() })).join("\n") + (s.cases.length ? "\n" : ""),
+        { flag: "wx" },
       );
     console.log([...summaryLines(samples, week, since, until), `样本：${dir}/E{1,2,3,4}.jsonl（内部材料，只放私有评测仓库）`].join("\n"));
   } finally {

@@ -11,16 +11,16 @@
 | E1 预筛误杀 | 窗口内模型预筛最后一次判为 BLOCK 的稿 | 这篇该不该在“全部”里 | 不该 |
 | E2 全部混入 | 窗口内读者在“全部”里看得到的稿（和列表用同一组条件） | 这篇该不该在“全部”里 | 该 |
 | E3 精选错选 | 窗口内有精选稿的事件 | 这件事该不该进精选 | 该 |
-| E4 精选漏选 | 窗口内在“全部”里、没有精选稿、最高分 45 及以上的事件，按最高分分 45～55、55 以上两层 | 这件事该不该进精选 | 不该 |
+| E4 精选漏选 | 窗口内在“全部”里、到截止时还没有任何精选稿（包括窗口之前选的）、最高分 45 及以上的事件，按最高分分 45～55、55 以上两层 | 这件事该不该进精选 | 不该 |
 
-每项默认 80 条，各层按大小分配，每层至少 1 条。每项都记下各层的总体，误差按 `packages/backend/src/pipeline/accuracy/metrics.ts` 的 `measure` 算。抽哪几条由“周次 + 编号”的哈希决定：同一周重跑结果不变，谁也挑不了。
+每项默认 80 条，各层按大小分配，每层至少 1 条。每项都记下各层的总体，误差按 `packages/backend/src/pipeline/accuracy/metrics.ts` 的 `measure` 算。抽哪几条由“周次 + 编号”的哈希决定：谁也挑不了抽哪几条。一周只抽一次：目录已经存在时脚本会拒绝运行，不会覆盖已经交给判定者的样本。
 
 **只读、不调模型、不写数据。** 在一个只读事务里跑，事务内实测 `transaction_read_only` 为 on 才读。
 
 ## 怎么跑（Codex，生产，每周一次，负载低的时段）
 
 ```bash
-docker compose exec -T api node scripts/accuracy-sample.ts                 # 截至现在的近 7 天
+docker compose exec -T api node scripts/accuracy-sample.ts                 # 上一个完整的北京周（周一 0 点到周一 0 点）
 docker compose exec -T api node scripts/accuracy-sample.ts --until 2026-12-08T00:00:00+08:00
 docker compose cp api:/tmp/aimine-eval/samples/<周> .
 ```

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
-import { drawSample, isoWeek, readUnits, type Unit } from "../scripts/accuracy-sample.ts";
+import { drawSample, isoWeek, readUnits, type Unit, weekStart } from "../scripts/accuracy-sample.ts";
 
 after(closeDb);
 
@@ -58,6 +58,13 @@ test("each kind draws from its own population, with the system's answer and stra
   await article("s2a", hoursAgo(16));
   await published("s2a", hoursAgo(16), { score: 60, story: other });
 
+  // An event featured before the window with an unpicked follow-up inside it: neither a pick this week nor a miss.
+  const [{ id: earlier } = { id: 0 }] = await sql<{ id: number }[]>`INSERT INTO stories(public_id,title) VALUES(${randomUUID()},'合成镍矿协议') RETURNING id`;
+  await article("e-old", hoursAgo(24 * 12));
+  await published("e-old", hoursAgo(24 * 12), { score: 75, featured: true, story: earlier });
+  await article("e-new", hoursAgo(17));
+  await published("e-new", hoursAgo(17), { score: 52, story: earlier });
+
   const before = await sql`SELECT (SELECT count(*) FROM analyses)::int AS a, (SELECT count(*) FROM publications)::int AS p`;
   const units = await readUnits(sql, hoursAgo(24 * 7), now);
   assert.deepEqual(await sql`SELECT (SELECT count(*) FROM analyses)::int AS a, (SELECT count(*) FROM publications)::int AS p`, before);
@@ -65,7 +72,7 @@ test("each kind draws from its own population, with the system's answer and stra
   const ids = (us: Unit[]) => us.map((u) => u.id).sort();
   assert.deepEqual(ids(units.E1), ["b1", "b2"]);
   assert.ok(units.E1.every((u) => u.system_answer === false && u.system_reason?.startsWith("理由-")));
-  assert.deepEqual(ids(units.E2), ["lone30", "lone50", "s1a", "s1b", "s2a"], "全部 as readers see it: no floor-capped, late or ineligible article");
+  assert.deepEqual(ids(units.E2), ["e-new", "lone30", "lone50", "s1a", "s1b", "s2a"], "全部 as readers see it: no floor-capped, late or ineligible article");
   assert.ok(units.E2.every((u) => u.system_answer === true));
   assert.deepEqual(ids(units.E3), [`story-${story}`]);
   assert.deepEqual(
@@ -103,7 +110,11 @@ test("the draw is fixed per week, independent of row order, proportional by stra
   assert.equal(drawSample("E1", units.slice(0, 5), 80, "2026W50").cases.length, 5);
 });
 
-test("weeks are ISO weeks", () => {
+test("weeks are ISO weeks, and the default window ends at Monday 00:00 Beijing", () => {
+  assert.equal(weekStart(new Date("2026-12-09T03:00:00Z")).toISOString(), "2026-12-06T16:00:00.000Z");
+  assert.equal(weekStart(new Date("2026-12-06T16:00:00Z")).toISOString(), "2026-12-06T16:00:00.000Z");
+  assert.equal(weekStart(new Date("2026-12-06T15:59:59Z")).toISOString(), "2026-11-29T16:00:00.000Z");
+  assert.equal(isoWeek(new Date(weekStart(new Date("2026-12-09T03:00:00Z")).getTime() - 1)), "2026W49");
   assert.equal(isoWeek(new Date("2026-12-07T15:59:59Z")), "2026W50");
   assert.equal(isoWeek(new Date("2026-12-06T12:00:00Z")), "2026W49");
   assert.equal(isoWeek(new Date("2027-01-01T00:00:00Z")), "2026W53");
