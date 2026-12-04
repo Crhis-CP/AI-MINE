@@ -335,7 +335,8 @@ export function countedEvents(root: string, week: string): { events: Set<string>
   let weeks = 0;
   for (const w of earlier) {
     const file = path.join(samples, w, E4_EVENTS);
-    if (!existsSync(file)) continue;
+    // A drawn week without its list would let its events count again: refuse rather than draw a sample that is off.
+    if (!existsSync(file)) throw new Error(`accuracy sample: ${path.join(samples, w)} has no ${E4_EVENTS}; nothing read`);
     weeks += 1;
     for (const line of readFileSync(file, "utf8").split("\n")) if (line.trim()) events.add(line.trim());
   }

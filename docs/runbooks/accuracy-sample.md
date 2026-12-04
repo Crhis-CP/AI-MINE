@@ -33,6 +33,6 @@ docker compose exec -T api node scripts/accuracy-sample.ts                 # 每
 docker compose cp api:/tmp/aimine-eval/samples/<周> <评测仓库>/samples/
 ```
 
-屏幕上“之前各周已计入 E4 的事件”一行写着读到了几周的 `E4-events.txt`，要和评测仓库里已有的周数一致；对不上就是第一步没放回，删掉新周目录重跑。
+屏幕上“之前各周已计入 E4 的事件”一行写着读到了几周的 `E4-events.txt`，要和评测仓库里已有的周数一致；对不上就是第一步没放回，删掉新周目录重跑。已有的周目录缺 `E4-events.txt` 时脚本直接报错、不出样本；没抽过的周不用补空文件。
 
 样本是内部材料：里面有没发布过的稿件标题和模型理由。只放私有评测仓库 `Crhis-CP/AI-MINE-eval` 的 `samples/<周>/`，公开看板 #348 只贴屏幕上的计数。判定格式和背靠背的规矩见该仓库的 README。

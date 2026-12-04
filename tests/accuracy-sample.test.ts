@@ -267,6 +267,8 @@ test("a revised score does not make an event a candidate miss again: earlier wee
   assert.deepEqual(counted, { events: new Set([`story-${r}`]), weeks: 1 });
   assert.deepEqual(ids((await readUnits(sql, w2, w3, w3, counted.events)).E4), [], "week 1 already counted it");
   assert.deepEqual(countedEvents(root, isoWeek(new Date(w2.getTime() - 1))).weeks, 0, "a week never reads its own or later weeks");
+  mkdirSync(path.join(root, "samples", "2026W30"));
+  assert.throws(() => countedEvents(root, isoWeek(new Date(w3.getTime() - 1))), /has no E4-events\.txt/, "a drawn week without its list stops the run");
 });
 
 test("the draw is fixed per week, independent of row order, proportional by stratum and never empties a stratum", () => {
