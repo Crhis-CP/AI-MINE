@@ -501,26 +501,35 @@ async function checkBudget(tx: Db, service: string, purpose: string): Promise<vo
     throw new BudgetExceededError(service, "stopped", 3600);
   }
   // Out of money (TASK-0780): after the account refused for want of balance, one probe every few minutes goes out, not
-  // every waiting task's own retry (19,966 refused prefilter requests on 2026-12-03). Until an answer arrives after that
-  // refusal, nothing else goes: not before ACCOUNT_PROBE_SECONDS, nor while a probe is still in flight. The claim
-  // transaction holds the service lock, so only one caller takes the probe. An Owner's explicit connection test always
-  // goes; only its answer reopens the service.
+  // every waiting task's own retry (19,966 refused prefilter requests on 2026-12-03). The service is out of money while
+  // the last decisive outcome, in the order the outcomes arrived, is such a refusal; an answer reopens it, any other
+  // failure (401, timeout) decides nothing. While it is out, the next request goes only ACCOUNT_PROBE_SECONDS after the
+  // last one was sent and while none is in flight, however long ago the refusal was. The claim transaction holds the
+  // service lock, so only one caller takes the probe. An Owner's explicit connection test always goes; only its
+  // answer reopens the service.
   if (purpose !== "model_connection_test") {
-    const [refused] = await tx<{ id: string; started_at: Date; age: number }[]>`
-      SELECT a.id::text AS id, a.started_at, extract(epoch FROM now() - a.started_at)::float8 AS age
-      FROM receipt_attempts a
-      WHERE coalesce(a.quota_service,a.service) = ${service} AND a.origin = 'live' AND a.started_at > now() - interval '1 day'
-        AND a.status = 'failed' AND coalesce(a.error, '') ~* ${ACCOUNT_OUT_SQL}
-      ORDER BY a.started_at DESC, a.id DESC LIMIT 1`;
-    if (refused) {
-      const [since] = await tx<{ answered: number; probing: number }[]>`
-        SELECT count(*) FILTER (WHERE a.status = 'received')::int AS answered,
+    // The latest decisive attempt by send time bounds the search (indexed); arrival order decides among those near it.
+    const [latest] = await tx<{ started_at: Date }[]>`
+      SELECT a.started_at FROM receipt_attempts a
+      WHERE coalesce(a.quota_service,a.service) = ${service} AND a.origin = 'live'
+        AND (a.status = 'received' OR (a.status = 'failed' AND coalesce(a.error, '') ~* ${ACCOUNT_OUT_SQL}))
+      ORDER BY a.started_at DESC LIMIT 1`;
+    const [decisive] = latest
+      ? await tx<{ out: boolean }[]>`
+          SELECT a.status = 'failed' AS out FROM receipt_attempts a
+          WHERE coalesce(a.quota_service,a.service) = ${service} AND a.origin = 'live' AND a.started_at > ${latest.started_at}::timestamptz - interval '1 hour'
+            AND (a.status = 'received' OR (a.status = 'failed' AND coalesce(a.error, '') ~* ${ACCOUNT_OUT_SQL}))
+          ORDER BY coalesce(a.finished_at, a.started_at) DESC, a.id DESC LIMIT 1`
+      : [];
+    if (decisive?.out) {
+      const [sent] = await tx<{ age: number | null; probing: number }[]>`
+        SELECT extract(epoch FROM now() - max(a.started_at))::float8 AS age,
           count(*) FILTER (WHERE a.status = 'pending' AND a.started_at > now() - make_interval(secs => ${ACCOUNT_PROBE_SECONDS * 2}))::int AS probing
         FROM receipt_attempts a
-        WHERE coalesce(a.quota_service,a.service) = ${service} AND a.origin = 'live' AND a.started_at >= ${refused.started_at}
-          AND a.id <> ${refused.id}::bigint`;
-      if (!since!.answered && (refused.age < ACCOUNT_PROBE_SECONDS || since!.probing > 0))
-        throw new BudgetExceededError(service, "balance", refused.age < ACCOUNT_PROBE_SECONDS ? Math.max(1, Math.ceil(ACCOUNT_PROBE_SECONDS - refused.age)) : 60);
+        WHERE coalesce(a.quota_service,a.service) = ${service} AND a.origin = 'live' AND a.started_at > now() - interval '1 day'`;
+      const age = sent!.age ?? Number.POSITIVE_INFINITY;
+      if (age < ACCOUNT_PROBE_SECONDS || sent!.probing > 0)
+        throw new BudgetExceededError(service, "balance", age < ACCOUNT_PROBE_SECONDS ? Math.max(1, Math.ceil(ACCOUNT_PROBE_SECONDS - age)) : 60);
     }
   }
   if (c.minute >= budget.per_minute) throw new BudgetExceededError(service, "minute", 60);

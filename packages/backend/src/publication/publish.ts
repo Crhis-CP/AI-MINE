@@ -471,12 +471,25 @@ export function completeJudgement(row: { score?: unknown; title_zh?: string | nu
   const o = output as { scores: unknown; writer?: unknown };
   return o.scores !== null || (typeof o.writer === "string" && o.writer !== "");
 }
-/** The latest judgement, else any earlier one: an item judged once stays judged while a new revision waits for its own. */
-async function hasCompleteJudgement(db: Db, articleId: string, latest: Parameters<typeof completeJudgement>[0]): Promise<boolean> {
-  if (completeJudgement(latest)) return true;
-  const [row] = await db`SELECT 1 FROM analyses a WHERE a.article_id=${articleId} AND (a.score IS NOT NULL OR coalesce(trim(a.title_zh),'') <> ''
-  OR (a.output ? 'scores' AND (a.output->'scores' <> 'null'::jsonb OR coalesce(a.output->>'writer','') <> ''))) LIMIT 1`;
-  return !!row;
+/**
+ * Whether the latest decisive judgement (a finished one, or a BLOCK) admits the item: a judgement finished once stays
+ * while a newer revision waits for its own, but never outlives a later BLOCK, and a prefilter PASS of a new round does
+ * not borrow the scores of an older one (Codex review #639).
+ */
+async function hasCompleteJudgement(db: Db, articleId: string, latest: (Parameters<typeof completeJudgement>[0] & { relevance: string | null }) | undefined) {
+  if (latest && (latest.relevance === "block" || completeJudgement(latest))) return latest.relevance !== "block";
+  const [row] = await db<{ blocked: boolean }[]>`SELECT a.relevance = 'block' AS blocked FROM analyses a WHERE a.article_id=${articleId}
+    AND (a.relevance = 'block' OR a.score IS NOT NULL OR coalesce(trim(a.title_zh),'') <> ''
+      OR (a.output ? 'scores' AND (a.output->'scores' <> 'null'::jsonb OR coalesce(a.output->>'writer','') <> '')))
+    ORDER BY a.input_revision DESC, a.id DESC LIMIT 1`;
+  return row?.blocked === false;
+}
+
+/** A person's decision that stands in for the judgement: 收录, or their own title or summary still in force. */
+function personAdmitted(fields: Record<string, unknown>, state: string | null): boolean {
+  if (fields.relevance === "pass") return true;
+  const own = (value: unknown) => typeof value === "string" && value.trim() !== "";
+  return (own(fields.title) || own(fields.summary)) && state !== "superseded" && state !== "withdrawn";
 }
 
 async function addressWithdrawn(db: Db, articleId: string, identityKey: string | null | undefined): Promise<boolean> {
@@ -613,8 +626,8 @@ export async function publishArticleTx(
   // Nothing is public before it is judged (Owner 2026-12-04, TASK-0780): the prefilter alone, or no judgement at all
   // while paid calls wait, put 174 of 338 items on the site unscored (a state banquet, a Tibetan farming title list).
   // A judgement counts once it went past the scores, scored or not (refused, a tier without threshold); a person's
-  // 收录 choice or own copy stands in for it.
-  const judged = manualScope !== null || manualContent || (await hasCompleteJudgement(tx, articleId, storedAnalysis));
+  // 收录 choice or own title or summary still in force stands in for it (a muted push or a lapsed rewrite does not).
+  const judged = personAdmitted(f, manual.state) || (await hasCompleteJudgement(tx, articleId, storedAnalysis));
   const admitted = scope !== "block" && judged;
   const bodyMode = post
     ? source.site_fulltext &&
@@ -1386,7 +1399,7 @@ export async function repairPublicationTimes(limit = 100) {
 /**
  * Items the old rule put on the site before they were judged (TASK-0780): published again, the judgement gate takes
  * them down until their analysis finishes, and that analysis publishes them again. Nothing is deleted. Items a person
- * admitted or rewrote keep their manual decision and are left alone. Bounded; no model call.
+ * admitted or titled keep their manual decision and are left alone. Bounded; no model call.
  */
 export async function withdrawUnjudgedPublications(limit = 100) {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new Error("Invalid unjudged sweep bound");
@@ -1396,13 +1409,17 @@ export async function withdrawUnjudgedPublications(limit = 100) {
     if (error instanceof RuntimeControlPaused) return { checked: 0, withdrawn: 0, waiting: true };
     throw error;
   }
+  // Same decision as hasCompleteJudgement and personAdmitted. A person's rewrite that lapsed on a new revision is left to
+  // that revision's own publish, which a new revision always gets.
   const rows = await sql<{ article_id: string }[]>`
     SELECT p.article_id FROM publications p JOIN sources s ON s.id=p.source_id
-    WHERE s.lane='news' AND p.visibility<>'withdrawn'
-      AND NOT EXISTS (SELECT 1 FROM analyses a WHERE a.article_id=p.article_id AND (a.score IS NOT NULL OR coalesce(trim(a.title_zh),'') <> ''
-  OR (a.output ? 'scores' AND (a.output->'scores' <> 'null'::jsonb OR coalesce(a.output->>'writer','') <> ''))))
-      AND NOT EXISTS (SELECT 1 FROM editorial_overrides o WHERE o.article_id=p.article_id)
-      AND NOT EXISTS (SELECT 1 FROM publication.manual_copies m WHERE m.article_id=p.article_id AND m.manual_revision_id IS NOT NULL)
+    LEFT JOIN LATERAL (SELECT a.relevance = 'block' AS blocked FROM analyses a WHERE a.article_id=p.article_id
+      AND (a.relevance = 'block' OR a.score IS NOT NULL OR coalesce(trim(a.title_zh),'') <> ''
+        OR (a.output ? 'scores' AND (a.output->'scores' <> 'null'::jsonb OR coalesce(a.output->>'writer','') <> '')))
+      ORDER BY a.input_revision DESC, a.id DESC LIMIT 1) d ON true
+    WHERE s.lane='news' AND p.visibility<>'withdrawn' AND coalesce(d.blocked, true)
+      AND NOT EXISTS (SELECT 1 FROM editorial_overrides o WHERE o.article_id=p.article_id
+        AND (o.fields->>'relevance' = 'pass' OR coalesce(trim(o.fields->>'title'),'') <> '' OR coalesce(trim(o.fields->>'summary'),'') <> ''))
     ORDER BY p.timeline_at DESC,p.article_id LIMIT ${limit}`;
   let withdrawn = 0;
   for (const { article_id } of rows) if ((await publishArticle(article_id))?.visibility === "withdrawn") withdrawn++;

@@ -667,6 +667,44 @@ test("TASK-0780: items the old rule published unjudged are taken down by the swe
   assert.notEqual(back.score, null);
 });
 
+test("TASK-0780 (Codex review #639): only a standing manual 收录 or rewrite replaces the judgement; the latest complete judgement decides; the sweep exempts what publishing exempts", async () => {
+  await sql`UPDATE sources SET site_fulltext = true WHERE id = ${SOURCE}`;
+  const body = "铜矿扩建项目的原始公告，列明产能、地点与建设条件，供读者核对。".repeat(6);
+  const judgement = (id: string, relevance: "pass" | "block", output: Record<string, unknown>) =>
+    sql`INSERT INTO analyses (article_id, input_revision, origin, model, prompt_version, relevance, selected, output)
+      SELECT id, revision, 'model', 'fixture', 'fixture', ${relevance}, false, ${sql.json(output as never)} FROM articles WHERE id=${id}`;
+  // A push mute alone is no 收录.
+  const muted = await article("MUTED", { title: "铜矿扩建公告", language: "zh", bodyText: `MUTED：${body} (${T})` });
+  await confirmedManualEdit(muted, { fields: { silent: true }, reason: "synthetic 静默", version: 0 }, "test");
+  assert.equal((await projection(muted)).visibility, "withdrawn", "muting pushes does not admit an unjudged item");
+  // A person's rewrite that conflicts with a new source revision no longer stands for that revision.
+  const rewritten = await article("REWRITTEN", { title: "铜矿改写公告", language: "zh", bodyText: `REWRITTEN：${body} (${T})` });
+  await confirmedManualEdit(rewritten, { fields: { summary: "人工导读：负责人核对后改写。" }, reason: "synthetic 改写", version: 0 }, "test");
+  assert.equal((await projection(rewritten)).visibility, "public", "a standing rewrite admits");
+  await sql`UPDATE articles SET body_text = ${`REWRITTEN：原文已更新，产能与地点均有改动。${body} (${T})`}, revision = revision + 1 WHERE id = ${rewritten}`;
+  await publishArticle(rewritten);
+  assert.equal((await projection(rewritten)).visibility, "withdrawn", "a rewrite in conflict with the new revision does not admit it");
+  // PASS, then BLOCK, then a third round only prefiltered: the BLOCK stands until that round finishes.
+  const rounds = await article("ROUNDS", { title: "铜矿扩建公告", language: "zh", bodyText: `ROUNDS：${body} (${T})` });
+  await judgement(rounds, "pass", { scores: null, writer: "fixture" });
+  await publishArticle(rounds);
+  assert.equal((await projection(rounds)).visibility, "public");
+  await judgement(rounds, "block", { scores: null, writer: "fixture" });
+  await publishArticle(rounds);
+  assert.equal((await projection(rounds)).visibility, "withdrawn");
+  await judgement(rounds, "pass", { prefilter: { relevance: "pass" } });
+  await publishArticle(rounds);
+  assert.equal((await projection(rounds)).visibility, "withdrawn", "an old PASS does not stand in for an unfinished round after a BLOCK");
+  // The old rule left an unjudged item public with an override row that only records a visibility click.
+  const clicked = await article("CLICKED", { title: "铜矿扩建公告", language: "zh", bodyText: `CLICKED：${body} (${T})` });
+  await publishArticle(clicked);
+  await sql`INSERT INTO editorial_overrides (article_id, visibility, reason, version, updated_by) VALUES (${clicked}, 'public', 'synthetic click', 1, 'test')`;
+  await sql`UPDATE publications SET visibility = 'public' WHERE article_id IN (${clicked}, ${muted})`;
+  const swept = await withdrawUnjudgedPublications(100);
+  assert.ok(swept.withdrawn >= 2);
+  assert.deepEqual([(await projection(clicked)).visibility, (await projection(muted)).visibility], ["withdrawn", "withdrawn"]);
+});
+
 test("BR-PUB-08: judging a selected Chinese original again keeps its last complete projection until the new judgement commits", async () => {
   await sql`UPDATE sources SET site_fulltext = true WHERE id = ${SOURCE}`;
   const body = "铜矿扩建项目的原始公告，列明产能、地点与建设条件，供读者核对。".repeat(6);

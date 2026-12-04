@@ -204,3 +204,80 @@ test("TASK-0780: an out-of-money refusal holds the service to one probe every fe
   const { listBudgets } = await import("@amp/backend/admin/settings");
   assert.equal((await listBudgets()).find((row) => row.service === bucket)!.used_day, 3, "the settings page counts the same way");
 });
+
+test("TASK-0780: arrival order decides whether the balance is back; other failures decide nothing; an old refusal still holds to one probe", async () => {
+  const broke = '{"error":{"message":"Insufficient Balance"}}';
+  const age = (bucket: string, seconds: number) =>
+    sql`UPDATE receipt_attempts SET started_at=started_at-make_interval(secs => ${seconds}), finished_at=finished_at-make_interval(secs => ${seconds}) WHERE quota_service=${bucket}`;
+  const gated = () => {
+    let open!: () => void;
+    let sent!: () => void;
+    const release = new Promise<void>((resolve) => (open = resolve));
+    const started = new Promise<void>((resolve) => (sent = resolve));
+    return { open, started, sent: () => sent(), release };
+  };
+  let calls = 0;
+  const refuse = async () => {
+    calls++;
+    throw new ProviderRejectedError(`synthetic HTTP 402: ${broke}`, 402, false, "provider_refused");
+  };
+  const held = async (p: Promise<unknown>) => {
+    const e = await p.then(
+      () => assert.fail("held"),
+      (error: unknown) => error,
+    );
+    assert.ok(e instanceof BudgetExceededError && /exhausted \(balance\)/.test(e.message), String(e));
+  };
+
+  // A probe six minutes after the refusal fails for another reason (401): the balance is still out, so the three tasks
+  // behind it wait for the next probe instead of going at once.
+  const a = "model:balance-other-failure.invalid";
+  await ensureModelBudget(a);
+  await assert.rejects(paidRequest(request(services[0]!, "a-refused", a), refuse), ProviderRejectedError);
+  await age(a, 360);
+  await assert.rejects(
+    paidRequest(request(services[0]!, "a-probe", a), async () => {
+      calls++;
+      throw new ProviderRejectedError("synthetic HTTP 401: invalid key", 401, false, "provider_refused");
+    }),
+    ProviderRejectedError,
+  );
+  for (const n of [1, 2, 3]) await held(paidRequest(request(services[n % 2]!, `a-after-${n}`, a), refuse));
+  assert.equal(calls, 2);
+  await age(a, 301);
+  await assert.rejects(paidRequest(request(services[0]!, "a-next-probe", a), refuse), ProviderRejectedError);
+  assert.equal(calls, 3, "the next probe goes five minutes after the last one was sent");
+
+  // An answer sent after the refusal but received before it does not reopen the service: the refusal came last.
+  const b = "model:balance-arrival-order.invalid";
+  await ensureModelBudget(b);
+  const refusal = gated();
+  const refused = paidRequest(request(services[0]!, "b-refused", b), async () => {
+    refusal.sent();
+    await refusal.release;
+    calls++;
+    throw new ProviderRejectedError(`synthetic HTTP 402: ${broke}`, 402, false, "provider_refused");
+  });
+  await refusal.started;
+  await paidRequest(request(services[1]!, "b-answered", b), async () => ({ response: { ok: true } }));
+  refusal.open();
+  await assert.rejects(refused, ProviderRejectedError);
+  await held(paidRequest(request(services[0]!, "b-after", b), refuse));
+
+  // A refusal more than a day old with nothing answered since: still one probe at a time.
+  const c = "model:balance-old-refusal.invalid";
+  await ensureModelBudget(c);
+  await assert.rejects(paidRequest(request(services[0]!, "c-refused", c), refuse), ProviderRejectedError);
+  await age(c, 25 * 3600);
+  const probe = gated();
+  const inFlight = paidRequest(request(services[0]!, "c-probe", c), async () => {
+    probe.sent();
+    await probe.release;
+    return { response: { ok: true } };
+  });
+  await probe.started;
+  await held(paidRequest(request(services[1]!, "c-during", c), refuse));
+  probe.open();
+  await inFlight;
+  await paidRequest(request(services[1]!, "c-reopened", c), async () => ({ response: { ok: true } }));
+});
