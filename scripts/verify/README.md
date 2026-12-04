@@ -87,7 +87,7 @@ make verify TASK=TASK-0002
 
 ## 4. 故意违规用例
 
-`node --test scripts/verify/tests/*.test.ts`（`test` 阶段会跑）。每类检查都有一个应当被拦下的例子：越权路径与 PR 给自己打开高危路径（`path-guard.test.ts`）、越界 import 与前端导入数据库驱动（`boundaries.test.ts`）、提交密钥（`secrets.test.ts`，假密钥在运行时拼出来，测试文件本身不命中规则）、工具链违规与工作流形状的 13 条规则（`toolchain.test.ts`，27 个违规用例，另有 11 个换写法绕过规则 3、7、13 的用例）、计划 PR 的放行与拦截（`path-guard.test.ts`）、任务卡号只从“任务卡”一行、分支名或手动输入取（`pr-task.test.ts`）、数据库镜像只从 compose 读（`ci-db.test.ts`）、坏任务卡与告警增加（`tasks-lint.test.ts`）、例外路径之外的上游名称与标识、中文路径与符号链接、改过的模板副本与上游工作流、上游自带的说明文档、放在任何位置的上游品牌素材、构建产物与站点输出里的命中、站点输出的状态码与 MCP 报错（`names.test.ts`，匹配模式从 `names.json` 读，测试文件本身不写出名称）、正式镜像里跑的脚本引了镜像里没装的包（`production-scripts.test.ts`：`scripts/` 第一层的脚本连同它们相对引入的文件，只能引 Node 自带模块与所在目录往上各级 `package.json` 的 `dependencies`，`@amp/backend`、`@amp/industry` 只能引导出清单里的路径；开发依赖、导出清单之外的路径、`import { type X }` 引开发依赖、相对引入的文件里引开发依赖都拦，整句 `import type` 与 JSON 不拦；只在开发机或执行器上跑的四个脚本列为例外，各写一句原因）。契约漂移的用例随 TASK-0005 加入。
+`node --test scripts/verify/tests/*.test.ts`（`test` 阶段会跑）。每类检查都有一个应当被拦下的例子：越权路径与 PR 给自己打开高危路径（`path-guard.test.ts`）、越界 import 与前端导入数据库驱动（`boundaries.test.ts`）、提交密钥（`secrets.test.ts`，假密钥在运行时拼出来，测试文件本身不命中规则）、工具链违规与工作流形状的 14 条规则（`toolchain.test.ts`，27 个违规用例，另有 11 个换写法绕过规则 3、7、13 的用例，第 14 条 `publish-image` 另有一组）、计划 PR 的放行与拦截（`path-guard.test.ts`）、任务卡号只从“任务卡”一行、分支名或手动输入取（`pr-task.test.ts`）、数据库镜像只从 compose 读（`ci-db.test.ts`）、坏任务卡与告警增加（`tasks-lint.test.ts`）、例外路径之外的上游名称与标识、中文路径与符号链接、改过的模板副本与上游工作流、上游自带的说明文档、放在任何位置的上游品牌素材、构建产物与站点输出里的命中、站点输出的状态码与 MCP 报错（`names.test.ts`，匹配模式从 `names.json` 读，测试文件本身不写出名称）、正式镜像里跑的脚本引了镜像里没装的包（`production-scripts.test.ts`：`scripts/` 第一层的脚本连同它们相对引入的文件，只能引 Node 自带模块与所在目录往上各级 `package.json` 的 `dependencies`，`@amp/backend`、`@amp/industry` 只能引导出清单里的路径；开发依赖、导出清单之外的路径、`import { type X }` 引开发依赖、相对引入的文件里引开发依赖都拦，整句 `import type` 与 JSON 不拦；只在开发机或执行器上跑的四个脚本列为例外，各写一句原因）。契约漂移的用例随 TASK-0005 加入。
 
 ## 5. 常见情况
 
@@ -134,11 +134,12 @@ Owner 2026-10-03 决定使用 GitHub Actions：仓库公开，托管 runner 不�
 - Docker 使用 config digest 或 manifest digest 作为镜像身份时，清单分别保留原验证 ID、原始 config 摘要与层清单。`loaded --directory DIR --manifest-sha256 HASH` 校验平台与层；身份不同则流式读取实际保存清单所引用的 config 字节并复算哈希，不在生产额外保存整份 tar。成功只输出当前 canonical ID，供正式入口打标签和记录；相同文件层不能代替配置相同的证明。Actions 制品名含运行 attempt，同一提交重试也不覆盖已有文件。
 - `deploy/release_capacity.py preflight` 在导入前保留 4 GiB 可用磁盘门槛，两次预检均要求 1 GiB `MemAvailable`；第二次 `--phase before_backup` 在镜像、暂存源码及程序包已准备后只预算尚未生成的 dump 和可能新增的目标源码副本。历史压缩包大小加 25% 只是规划余量，每文件系统按同时发生的阶段取最大估计并保留 1 GiB，不把旧样本当增长率或新 dump 上界。`monitor` 每秒记录实际 `statvfs` 与可用内存，退出或父进程结束后停止。预检与采样只新建证据文件；失败不清理镜像、备份或业务数据，不能用估计通过代替真实峰值和恢复验收。
 - **日志是公开的**：仓库公开，运行日志谁都能看，失败阶段的整段日志也一样。工作流不用任何密钥，`make verify` 的各阶段拿不到真实凭据；`compose-smoke` 的日志里会有一次性站点的临时管理员口令，站点随即删掉，无害。以后加阶段或改脚本，输出里也不能出现真实凭据。
+- **推到镜像仓库（TASK-0760）**：推送 main 的完整检查成功后，作业 `publish-image` 下载同一次运行的四文件制品，用 `deploy/registry_publish.py` 按 `release_artifact.py` 的同一套校验核对，再把其中的镜像原样推到 `ghcr.io/crhis-cp/ai-mine:sha-<提交>`（层在推送时压缩），读回核对配置摘要等于 `config_id`、层清单等于 `rootfs_layers`，然后把 `main` 标签移过去。运行摘要页写清单摘要、逐层大小和“已有上一版的机器还要新拉多少”；另传一个不含镜像的小制品 `registry-release-<提交>-attempt-<n>`（`registry.json` 加源码包、回执、清单）。四文件制品不变。这个作业失败时整次运行“全部重跑”，不要只重跑失败的作业（见 `docs/runbooks/registry-release.md`）。
 - **它不是什么**：
   - 2026-10-15以前曾不是平台必过检查；现已按Owner授权成为strict必过检查，旧A阶段结束（规则文件8.5）；
-  - 不构建、签名或推送发布镜像，不部署，不定时运行；
-  - 只有 `contents: read` 权限，不用任何密钥，检出不留凭据。
-- **形状由 `toolchain` 阶段核对**，13 条，每条至少一个违规用例：
+  - 不重新构建、不签名发布镜像，不部署，不定时运行；
+  - `make-verify` 作业只有 `contents: read` 权限，不用任何密钥，检出不留凭据；唯一带写权限的是只在推送 main 时运行的 `publish-image`，只能写镜像仓库。
+- **形状由 `toolchain` 阶段核对**，14 条，每条至少一个违规用例：
   1. `.github/workflows/` 下只有 `verify.yml`；
   2. 只有上面三种触发；
   3. 推送 main 的运行不被取消或替换（并发组逐字核对）；
@@ -151,7 +152,8 @@ Owner 2026-10-03 决定使用 GitHub Actions：仓库公开，托管 runner 不�
   10. 每个作业有超时，运行器写明版本；
   11. 每个作业带“只在公开仓库上跑”的条件；
   12. 不设服务容器与作业容器，数据库由 `ci-db.ts` 起；
-  13. 有一步只跑 `make verify SHA="$HEAD_SHA"`，不接别的命令、不带条件。规则核对的是这一步的写法（换 `shell`、设 `MAKEFLAGS` 之类不在其列），合并仍以回执为准。
+  13. 有一步只跑 `make verify SHA="$HEAD_SHA"`，不接别的命令、不带条件。规则核对的是这一步的写法（换 `shell`、设 `MAKEFLAGS` 之类不在其列），合并仍以回执为准；
+  14. 第 4、5、7、11 条只有一个例外，作业 `publish-image`（TASK-0760），形状逐字核对：`needs: make-verify`；条件是“公开仓库、push 事件、main 分支”，PR 永远跑不到；作业级权限恰好是 `contents: read` 加 `packages: write`；只用锁定 SHA 的 checkout（不留凭据）、只取本次运行 `verified-release` 制品的 download-artifact、upload-artifact；唯一的命令是 `deploy/registry_publish.py publish`，令牌只经这一步的 `REGISTRY_TOKEN: ${{ github.token }}` 传入，别处照旧按第 7 条拦；上传只限 `.verify/registry/` 下四个文件，规则同第 5 条。
 - **Actions 用不了时**：
   - 已结束的M0历史例外（当前不可使用）：当时沿用08-owner-voice DEC-24 ②的做法。云端容器的 focused 回执通过、独立审查没有阻断项，就可以合并，合并后在项目对话里说一声；PR 评论写明缺 `compose-smoke`、原因是 Actions 不可用。Actions 恢复后，在 main 的头上手动运行一次，补出 `scope: full` 的回执，记进 T-0001 验收记录。期限是 M0 退出前。
   - M0 之后：没有这个例外，等 Actions 恢复；focused 回执照旧不能用来合并（规则文件 8.3）。要不要另备一个不依赖 GitHub、能跑 `compose-smoke` 的执行器，M0 退出前写 Q 卡片请 Owner 定。
