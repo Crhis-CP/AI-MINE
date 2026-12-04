@@ -31,9 +31,6 @@ export interface JobData {
 export type QueueName = keyof JobData;
 /** Only durable old jobs may omit the lane; workers resolve it against the actual source/material. */
 export type LegacyJobData<Q extends QueueName> = Omit<JobData[Q], "lane"> & { lane?: JobData[Q]["lane"] };
-/** A discriminated pair preserves the association when a caller selects a queue dynamically. */
-export type JobRequest = { [Q in QueueName]: { name: Q; data: JobData[Q] } }[QueueName];
-
 /** Publication-owned durable changes, acknowledged only at the observed generation. */
 export interface ReportPublicationChange {
   articleId: string;
