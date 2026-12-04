@@ -68,6 +68,15 @@ export function textHits(text: string, rules: NameRules): Hit[] {
   return [...unique.values()].sort((a, b) => a.line - b.line);
 }
 
+/** Hits in a file's bytes: read as latin1 (binary files, and names as their UTF-8 bytes) and as UTF-8 (so text with
+ *  some characters escaped and others written out decodes to the same string a reader sees), each as written and
+ *  with its escapes decoded. */
+export function fileHits(content: Buffer, rules: NameRules): Hit[] {
+  const unique = new Map<string, Hit>();
+  for (const h of [...textHits(content.toString("latin1"), rules), ...textHits(content.toString("utf8"), rules)]) unique.set(`${h.line}\0${h.match}`, h);
+  return [...unique.values()].sort((a, b) => a.line - b.line);
+}
+
 /** The exception that covers a file (the most specific pattern wins), or null. */
 export function exemption(file: string, rules: NameRules): string | null {
   let best: { name: string; length: number } | null = null;
@@ -101,7 +110,7 @@ export function checkNames(root: string, files: readonly string[], rules = loadR
     if (!content) continue;
     const asset = rules.brand[sha256(content)];
     if (asset) problems.push(`${file}: same bytes as the original brand image ${asset} (no exceptions)`);
-    if (!excepted) problems.push(...textHits(content.toString("latin1"), rules).map((h) => `${file}:${h.line}: "${h.match}" ${OUTSIDE}`));
+    if (!excepted) problems.push(...fileHits(content, rules).map((h) => `${file}:${h.line}: "${h.match}" ${OUTSIDE}`));
   }
   return problems;
 }
@@ -115,7 +124,7 @@ export function checkOutputTree(dir: string, root = ROOT, rules = loadRules(root
     const file = path.join(d.parentPath, d.name);
     const shown = path.relative(root, file);
     const content = readFileSync(file);
-    for (const h of textHits(content.toString("latin1"), rules)) problems.push(`${shown}:${h.line}: "${h.match}" in the build output`);
+    for (const h of fileHits(content, rules)) problems.push(`${shown}:${h.line}: "${h.match}" in the build output`);
     const asset = rules.brand[sha256(content)];
     if (asset) problems.push(`${shown}: same bytes as the original brand image ${asset}`);
   }
@@ -279,7 +288,7 @@ export function exceptionCounts(root: string, files: readonly string[], rules = 
     if (!name) continue;
     const content = readTracked(root, file, []);
     if (!content) continue;
-    const lines = new Set(textHits(content.toString("latin1"), rules).map((h) => h.line)).size;
+    const lines = new Set(fileHits(content, rules).map((h) => h.line)).size;
     if (!lines) continue;
     if (!counts.has(name)) counts.set(name, new Map());
     counts.get(name)!.set(file, lines);

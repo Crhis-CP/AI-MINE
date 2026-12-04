@@ -191,6 +191,20 @@ test("the same escaped JSON is a hit in the repository, the build output and a J
   );
 });
 
+test("a JSON string with only some characters escaped is the same hit in all three entries", () => {
+  // As a serializer may write it: the first character of the Chinese name escaped, the rest as UTF-8.
+  const [first, ...rest] = [...HAN] as [string, ...string[]];
+  const body = `{\n  "author": "\\u${first.charCodeAt(0).toString(16).padStart(4, "0")}${rest.join("")}"\n}\n`;
+  assert.ok(!body.includes(HAN));
+  const repoTree = tree({ "apps/web/app/data.json": body });
+  assert.deepEqual(checkNames(repoTree.dir, repoTree.files, rules), [`apps/web/app/data.json:2: "${HAN}" ${OUTSIDE}`]);
+  const build = tree({ "apps/web/build/client/data.json": body });
+  assert.deepEqual(checkOutputTree(path.join(build.dir, "apps/web/build"), build.dir, rules), [
+    `apps/web/build/client/data.json:2: "${HAN}" in the build output`,
+  ]);
+  assert.deepEqual(checkOutputs([{ label: "/api/v1/items (HTTP 200)", text: body }], rules), [`/api/v1/items (HTTP 200), line 2: "${HAN}"`]);
+});
+
 test("the site's outputs are fetched whole with their statuses checked, the changes feed by the snapshot's cursor, every installed MCP probe once, and error results only where allowed", async () => {
   const called: string[] = [];
   const privateHost = "private.brand.test:8443";
