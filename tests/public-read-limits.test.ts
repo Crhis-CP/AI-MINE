@@ -34,14 +34,22 @@ test("a flood of new clients within one minute never locks out a newcomer; memor
   assert.equal(limited("203.0.113.9"), 0, "a reader arriving during the flood is served");
 });
 
-test("a client tracked before the table filled stays limited; the next minute starts empty", () => {
+test("after the table fills, a tracked client and a new network that keeps calling are both limited", () => {
   let now = 1_000;
   const limited = publicReadLimiter("synthetic-key", 3, () => now, 10);
   for (let i = 0; i < 3; i++) assert.equal(limited("192.0.2.1"), 0);
-  for (let i = 0; i < 50; i++) limited(`198.51.100.${i}`);
-  assert.ok(limited("192.0.2.1") > 0, "the flood does not reset a tracked client");
+  // Fill the table, then some: fewer than twice the capacity of new networks in this minute.
+  for (let i = 0; i < 15; i++) assert.equal(limited(`198.51.100.${i}`), 0, "every newcomer's first request is served");
+  assert.ok(limited("192.0.2.1") > 0, "a client tracked before the table filled stays limited");
+  // A network first seen after the table filled is counted from its first request.
+  const late = Array.from({ length: 5 }, () => limited("203.0.113.77"));
+  assert.deepEqual(
+    late.map((wait) => wait > 0),
+    [false, false, false, true, true],
+  );
   now = 61_000;
-  assert.equal(limited("192.0.2.1"), 0);
+  assert.equal(limited("192.0.2.1"), 0, "the next minute starts empty");
+  assert.equal(limited("203.0.113.77"), 0);
 });
 
 test("each request does bounded work, full table or not (no scan of every tracked client)", () => {
