@@ -55,7 +55,7 @@ done
 | 段 | 在哪里 | 做什么 | 失败时 |
 |---|---|---|---|
 | 取层 | 发布机 `oci_cache.py fetch` | 只下载同一次运行的小制品 `registry-release-<提交>-attempt-<n>`（`registry.json` 和三个小文件），按 GitHub 摘要、发布清单、验证回执、运行号逐项核对；再按摘要从 ghcr.io 匿名下载本地缓存 `~/.cache/aimine-release/blobs/sha256/` 里没有的清单、配置和层，边下边算 SHA-256，不符重下一次 | 改走整包（下载 237 MB 制品） |
-| 传层 | rsync | 小文件进 `/opt/aimine-release-stage/channel-<提交>/files/`；层用 `--ignore-existing` 进 `/opt/aimine-release-stage/blobs/sha256/`：文件名就是摘要，服务器已有的不传。限速、续传、`release.lock` 与整包相同。之后服务器逐个重算摘要（`oci_cache.py verify`），坏的删掉 | 改走整包。现役如果是从层缓存导入的、服务器上没有它的整包，整包不带基底传输（约 2 分钟） |
+| 传层 | rsync | 先由服务器 `oci_cache.py prepare` 把关空间：从暂存盘可用空间扣掉要传的新层后，上线前的两段正式预检（`release_capacity`）和整包回退的门槛都得仍然够，否则不传层。小文件进 `/opt/aimine-release-stage/channel-<提交>/files/`；层用 `--ignore-existing` 进 `/opt/aimine-release-stage/blobs/sha256/`：文件名就是摘要，服务器已有的不传。限速、续传、`release.lock` 与整包相同。之后服务器逐个重算摘要（`oci_cache.py verify`），坏的删掉 | 改走整包（空间不够时也是）。现役如果是从层缓存导入的、服务器上没有它的整包，整包不带基底传输（约 2 分钟） |
 | 导入 | 服务器 `production-release.sh` | 开头像整包的 verify 一样先核对小文件和每一层（`oci_cache.py check`）。到导入阶段，也就是核对运行容器、登记现役保护、记下前任镜像之后，`oci_cache.py archive` 把清单、配置和层拼成 Docker 的导出格式流式交给 `docker image load`，再用 `release_artifact.py loaded` 核对配置摘要、层列表、平台。经典存储里镜像 ID 是配置摘要，containerd 存储里是 `registry.json` 记的清单摘要 | 退出码 75，没碰现役：开头核对失败时不写发布日志；导入失败时日志阶段记 `layer_import_failed`。`release-one.sh` 当场改走整包重来，“已有日志就停”只放行全是 `layer_import_failed` 的日志 |
 
 导入记录写在 `/opt/aimine/.ops/import-<提交前 12 位>-<时间>.json`：来源（`layers` 或 `bundle`）、导入秒数、镜像 ID。
