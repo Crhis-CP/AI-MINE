@@ -84,6 +84,21 @@ async function seed() {
   return articleId;
 }
 
+async function secondReport() {
+  const at = new Date("2020-02-01T05:00:00Z"),
+    { articleId } = await upsertMaterial({
+      sourceId: "runtime-report-source",
+      title: "合成矿业报告材料续报",
+      url: "https://example.invalid/runtime-report-2",
+      discoveredAt: at,
+      publishedAt: at,
+      via: "fetch",
+    });
+  await sql`INSERT INTO publications(article_id,title,summary,source_id,channel,url,discovered_at,published_at,timeline_at,sort_at,visible_after,eligible,category)
+    VALUES(${articleId},'合成矿业报告材料续报','只用于隔离测试的续报','runtime-report-source','news','https://example.invalid/runtime-report-2',${at},${at},${at},${at},${at},true,'project_development')`;
+  return articleId;
+}
+
 test("daily is independent of model processing; story digest rejects stale control generations", async () => {
   const articleId = await seed();
   await owner("pause", "news");
@@ -94,6 +109,9 @@ test("daily is independent of model processing; story digest rejects stale contr
   const [story] = await sql`INSERT INTO stories(public_id,title,first_report_at,latest_at) VALUES(${randomUUID()},'Synthetic story',now(),now()) RETURNING id`;
   const [fact] = await sql`INSERT INTO facts(public_id,story_id,title) VALUES(${randomUUID()},${story.id},'Synthetic fact') RETURNING id`;
   await sql`INSERT INTO fact_articles(fact_id,article_id,role) VALUES(${fact.id},${articleId},'report')`;
+  // A story's first digest waits for its second report (TASK-0765).
+  const second = await secondReport();
+  await sql`INSERT INTO fact_articles(fact_id,article_id,role) VALUES(${fact.id},${second},'report')`;
   duringResponse = async () => {
     await owner("pause", "news");
     await owner("resume", "news");

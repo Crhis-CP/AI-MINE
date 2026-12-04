@@ -35,6 +35,7 @@ import { requireRuntimeRunning, assertRuntimeControl, RuntimeControlPaused, Runt
 // Rebuilding only re-reads stored results; it never calls a model.
 import { categoryLedTags } from "@amp/industry/mining-taxonomy";
 import { SITE } from "@amp/industry/site";
+import { SELECTION } from "@amp/industry/selection";
 import { toPublicApiCategory } from "@amp/contracts/taxonomy";
 import { one, sql, type Tx, type Db } from "../db.ts";
 import { fetchItemsByIds } from "./items.ts";
@@ -250,6 +251,14 @@ async function appendLedger(tx: Tx, articleId: string, op: "upsert" | "remove", 
            VALUES (${next}, ${articleId}, ${op}, ${now}, ${visibleAt}, ${payload ? tx.json(payload as never) : null})`;
   return next;
 }
+
+/**
+ * Paid translation follows what readers browse (TASK-0765): the full-text translation and the English title and summary
+ * are written for picks, unscored items and items at or above the browse floor (SELECTION.browseFloor), the same items
+ * an unsearched "all" list shows. Capped noise below it is not translated, as it is not grouped (SELECTION.groupFloor);
+ * a later score at or above the floor publishes the item again and queues it then.
+ */
+export const worthTranslating = (selected: boolean, score: number | null) => selected || score === null || score >= SELECTION.browseFloor;
 
 /** Each listed article's current publication visibility (none when it was never published); read-only (TASK-0594). */
 export async function publicationVisibilities(articleIds: readonly string[]): Promise<Map<string, string>> {
@@ -678,6 +687,7 @@ export async function publishArticleTx(
   // which the worker accepts through this same check (forTranslation).
   const needsTranslation =
     (selected || eligible) &&
+    worthTranslating(selected, score) &&
     visibility === "public" &&
     !!language &&
     admitted &&
@@ -874,7 +884,7 @@ export async function publishArticleTx(
   // Chinese copy. A missing one is queued while the item is fresh; older items come from scripts/en-copy-backfill.ts,
   // so republishing a source never queues its history for paid calls (PIT-112).
   const english = await projectEnglishCopy(tx, articleId, article.language);
-  if (english.missing && englishCopyEnabled() && liveTranslationWindow(article.discovered_at, now))
+  if (english.missing && englishCopyEnabled() && worthTranslating(selected, score) && liveTranslationWindow(article.discovered_at, now))
     await enqueue(QUEUES.translate, { articleId, lane: "news", english: true }, englishCopyJobOptions(articleId, selected, options.now, true), tx);
   const geographyChanged = await projectNewsGeography(tx, article, analysis?.id ?? null, f.geography);
   // Explicit outbound links of this body, for the news/policy navigation; readers apply the public state themselves.
