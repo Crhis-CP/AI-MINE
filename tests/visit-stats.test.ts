@@ -189,6 +189,21 @@ test("reloading one page in a loop counts once per half hour; another page, anot
   );
 });
 
+test("one network sending made-up item addresses cannot fill the day's list of pages", async () => {
+  await sql`TRUNCATE ops.visit_days,ops.visit_pages,ops.visit_referrers,ops.visit_devices,ops.visit_day_keys,ops.visit_month_keys,ops.visit_months,ops.visit_salts`;
+  const start = Date.parse("2026-11-20T04:00:00Z");
+  // 300 invented items over five hours, rotating inside one IPv6 /64 and under the per-minute cap.
+  for (let i = 0; i < 300; i++) hit(new Date(start + i * 60_000), `2001:db8:5:6::${(i + 1).toString(16)}`, CHROME, `/items/fake-${i}`);
+  // A reader afterwards still gets a line for the page they read.
+  assert.equal(hit(new Date(start + 301 * 60_000), "203.0.113.60", CHROME, "/items/real-one"), true);
+  await flushVisits(new Date(start + 302 * 60_000));
+  const rows = await sql<{ path: string; views: number }[]>`SELECT path,views FROM ops.visit_pages WHERE day='2026-11-20'`;
+  const views = new Map(rows.map((r) => [r.path, Number(r.views)]));
+  assert.equal(rows.filter((r) => r.path.startsWith("/items/fake-")).length, 200, "one network adds at most 200 addresses a day");
+  assert.equal(views.get("/items/:id"), 100, "the rest still count, under the route");
+  assert.equal(views.get("/items/real-one"), 1);
+});
+
 test("the beacon answers 204 and counts only reader pages; the overview needs a signed-in operator", async () => {
   await sql`TRUNCATE ops.visit_days,ops.visit_pages,ops.visit_referrers,ops.visit_devices,ops.visit_day_keys,ops.visit_month_keys,ops.visit_months,ops.visit_salts`;
   config.privateHost = "visits.private.test";

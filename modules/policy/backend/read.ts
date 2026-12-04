@@ -299,7 +299,7 @@ export async function listPolicies(q: Filters & { page?: number; page_size?: num
   if (cursor && (cursor.binding !== binding || typeof cursor.key !== "string" || typeof cursor.id !== "string"))
     throw new PolicyReadError(400, "invalid_cursor");
   const offset = cursorMode ? 0 : (page - 1) * size,
-    items: PolicyCard[] = [],
+    items: { card: PolicyCard; key: string }[] = [],
     hash = createHash("sha256");
   let total = 0;
   for await (const view of shared?.views ?? currentViews(ctx, "full")) {
@@ -315,12 +315,12 @@ export async function listPolicies(q: Filters & { page?: number; page_size?: num
     total++;
     const key = policyOrder(view.card);
     if (cursor && (key > cursor.key || (key === cursor.key && view.card.id >= cursor.id))) continue;
-    items.push(view.card);
-    items.sort((a, b) => (policyOrder(a) === policyOrder(b) ? (a.id < b.id ? 1 : a.id > b.id ? -1 : 0) : policyOrder(a) < policyOrder(b) ? 1 : -1));
-    if (items.length > offset + size + 1) items.pop();
+    items.push({ card: view.card, key });
   }
+  // Sorted once after the scan: sorting on every insert made a page far past the end cost N² comparisons.
+  items.sort((a, b) => (a.key === b.key ? (a.card.id < b.card.id ? 1 : a.card.id > b.card.id ? -1 : 0) : a.key < b.key ? 1 : -1));
   // Navigation decoration writes to the cards; the snapshot's own cards stay as read.
-  const selected = items.slice(offset, offset + size).map((card) => ({ ...card })),
+  const selected = items.slice(offset, offset + size).map(({ card }) => ({ ...card })),
     last = selected.at(-1),
     hasMore = items.length > offset + size;
   await decoratePolicyNavigation(selected, ctx);

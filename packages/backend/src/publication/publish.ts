@@ -84,6 +84,7 @@ async function sourceTimeForMaterial(material: { id: string; source_id: string; 
 }
 
 interface ArticleRow {
+  identity_key: string;
   x_post: XPostData | null;
   x_article: { title?: string; text?: string } | null;
   id: string;
@@ -429,6 +430,47 @@ export async function prepareTranslation(articleId: string): Promise<number | nu
   return (await prepareTranslationRun(articleId))?.revision ?? null;
 }
 
+/**
+ * The address part of a material identity ("url:…" or "x:…"), which every source that reports the same address shares;
+ * null for identities that do not name an address. Material identities are per source (content/materials.ts).
+ */
+export function addressIdentity(identityKey: string | null | undefined): string | null {
+  const key = (identityKey ?? "").replace(/^source:[^:]*:(?=(?:url|x):)/, "");
+  return /^(?:url|x):/.test(key) ? key : null;
+}
+
+const addressOf = () => sql`regexp_replace(a.identity_key, '^source:[^:]*:(?=(url|x):)', '')`;
+
+/**
+ * A manual withdrawal follows the address (rule 7): the same address arriving from another source, or from a source
+ * removed and added again under a new ID, is new material with no override of its own and must not reappear.
+ */
+async function addressWithdrawn(db: Db, articleId: string, identityKey: string | null | undefined): Promise<boolean> {
+  const address = addressIdentity(identityKey);
+  if (!address) return false;
+  const [row] = await db<{ held: boolean }[]>`SELECT EXISTS(SELECT 1 FROM editorial_overrides eo JOIN articles a ON a.id=eo.article_id
+    WHERE eo.visibility='withdrawn' AND eo.article_id<>${articleId} AND ${addressOf()}=${address}) AS held`;
+  return row!.held;
+}
+
+/**
+ * After a manual withdrawal or restore of one material, republish the other material at the same address in the same
+ * transaction. A manual action, rarely taken: the scan of every identity is acceptable here (never on a publish).
+ * Returns every sibling and the ones whose publication changed.
+ */
+export async function republishAddressSiblings(tx: Tx, articleId: string): Promise<{ siblings: string[]; changed: string[] }> {
+  const [material] = await tx<{ identity_key: string }[]>`SELECT identity_key FROM articles WHERE id=${articleId}`;
+  const address = addressIdentity(material?.identity_key);
+  if (!address) return { siblings: [], changed: [] };
+  const siblings = (
+    await tx<{ id: string }[]>`SELECT a.id FROM articles a WHERE a.id<>${articleId} AND a.identity_key LIKE ${`%${address.replace(/[\\%_]/g, "\\$&")}`}
+      AND ${addressOf()}=${address} ORDER BY a.id`
+  ).map((r) => r.id);
+  const changed: string[] = [];
+  for (const sibling of siblings) if ((await publishArticleTx(tx, sibling))?.changed) changed.push(sibling);
+  return { siblings, changed };
+}
+
 /** The same check, also saying whether the item is selected as this run judged it. */
 export async function prepareTranslationRun(articleId: string): Promise<{ revision: number; selected: boolean } | null> {
   let prepared: { revision: number; selected: boolean } | null = null;
@@ -450,7 +492,7 @@ export async function publishArticleTx(
   // Settling a representative may update a peer publication, but never locks the peer's material.
   await tx`SELECT pg_advisory_xact_lock(hashtext('withdrawal-membership'))`;
   const [article] = await tx<ArticleRow[]>`
-    SELECT id, revision, source_id, source_date_version, url, title, language, published_at, discovered_at, timeline_at, backfill, body_status,
+    SELECT id, identity_key, revision, source_id, source_date_version, url, title, language, published_at, discovered_at, timeline_at, backfill, body_status,
            body_text, body_html, excerpt, x_post, x_article, grouped_at, grouping_status, grouping_input_revision, selection_adds_value, processing_state, processing_error
     FROM articles WHERE id = ${articleId} FOR UPDATE`;
   if (!article) return null;
@@ -618,7 +660,9 @@ export async function publishArticleTx(
   // 不要把 DEC-35「必须先有完整中文正文」加回这个门槛。
   const readingReady = !!language && (nativeChinese || chineseCopy);
   const withdrawnByGroup = await articleWithdrawalHeld(tx, articleId, membership?.fact_public_id ?? null, membership?.story_public_id ?? null);
-  const operatorWithdrawn = withdrawnByGroup || override?.visibility === "withdrawn" || override?.fields.relevance === "block";
+  // Its own manual visibility, if any, is the more specific decision; otherwise a withdrawal of the same address holds.
+  const withdrawnByAddress = !override?.visibility && (await addressWithdrawn(tx, articleId, article.identity_key));
+  const operatorWithdrawn = withdrawnByGroup || withdrawnByAddress || override?.visibility === "withdrawn" || override?.fields.relevance === "block";
   const visibility =
     !admissionAllowed || operatorWithdrawn || source.participation_mode === "isolated" || !admitted || !hasMaterial || !chineseCopy || !readingReady
       ? "withdrawn"

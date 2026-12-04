@@ -54,6 +54,14 @@ test("memory stays bounded under a flood from many addresses", () => {
   assert.ok(limiter.size <= 101);
 });
 
+test("an IPv6 visitor is counted by its /64, so rotating addresses inside it gains nothing", () => {
+  const limiter = new RateLimiter({ page: 2, api: 2, write: 2, windowMs: 60_000 }, () => 0);
+  assert.equal(limiter.take("2001:db8:1:2::1", "page").ok, true);
+  assert.equal(limiter.take("2001:db8:1:2:ffff:0:0:9", "page").ok, true);
+  assert.equal(limiter.take("2001:0db8:0001:0002::abcd", "page").ok, false, "the same /64 in any spelling");
+  assert.equal(limiter.take("2001:db8:1:3::1", "page").ok, true, "the neighbouring /64 is another visitor");
+});
+
 test("build files are not counted; writes of any kind are; pages and api reads apart", () => {
   assert.equal(bucketFor("GET", "/assets/app-1a2b.js", false, true), null);
   assert.equal(bucketFor("GET", "/", false, false), "page");

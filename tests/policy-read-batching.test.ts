@@ -233,6 +233,15 @@ test("public policy lists read a page of documents with a fixed number of statem
   const large = { list: await counting(list), scope: await counting(scope), records: await counting(records) };
   assert.equal(large.list.value.total, 6);
   assert.deepEqual(new Set(large.list.value.items.map((item) => item.id)), new Set([...first, ...more]));
+  // Pages of two, read in turn, give the one-page order; a page far past the end is empty (sorted once, not per insert).
+  const paged = [];
+  for (let n = 1; n <= 3; n++) paged.push(...(await page({ page: n, page_size: 2 })).items.map((item) => item.id));
+  assert.deepEqual(
+    paged,
+    large.list.value.items.map((item) => item.id),
+  );
+  const beyond = await page({ page: 999_999, page_size: 50 });
+  assert.deepEqual([beyond.items.length, beyond.total, beyond.has_more], [0, 6, false]);
   assert.equal(await readable("AR"), 6);
   assert.equal(large.list.statements, small.list.statements);
   assert.equal(large.scope.statements, small.scope.statements);
