@@ -3,11 +3,11 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { sql, closeDb } from "@amp/backend/db";
 import { upsertMaterial } from "@amp/backend/content/materials";
-import { publishArticle } from "@amp/backend/publication/publish";
 import { archiveSource, updateSource, listSources, fetchNow, requestSourcePreview, runSourcePreview, findDuplicateSource } from "@amp/backend/admin/sources";
 import { collectSource } from "@amp/backend/sources/collect";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { grantDateFixture } from "./source-date-fixture.ts";
+import { publishJudged } from "./judgement-fixture.ts";
 
 after(async () => {
   await stopBoss();
@@ -27,7 +27,7 @@ test("source archive is terminal, fences later material/preview writes and prese
     via: "fetch" as const,
   };
   const stored = await upsertMaterial(material);
-  await publishArticle(stored.articleId);
+  await publishJudged(stored.articleId);
   const before = await sql`SELECT visibility,title FROM publications WHERE article_id=${stored.articleId}`;
   assert.equal(before[0]!.visibility, "public");
   const version = async () => (await sql`SELECT updated_at FROM sources WHERE id=${id}`)[0]!.updated_at.toISOString();

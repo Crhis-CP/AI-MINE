@@ -9,7 +9,6 @@ import { config } from "@amp/backend/config";
 import { upsertMaterial } from "@amp/backend/content/materials";
 import { analyzePromptVersion } from "@amp/backend/editorial/analyze";
 import { analyzeArticle } from "@amp/backend/editorial/analyze-article";
-import { publishArticle } from "@amp/backend/publication/publish";
 import { setVisibility } from "@amp/backend/admin/content";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { prepareGeographyBackfill } from "@amp/backend/jobs/content";
@@ -30,6 +29,7 @@ import { publicItemMetadata } from "@amp/backend/publication/detail";
 import { buildApp } from "./site-app.ts";
 import { publicRoleFixture } from "./public-role-fixture.ts";
 import { installModules, serverModules } from "@amp/backend/modules";
+import { publishJudged } from "./judgement-fixture.ts";
 
 const app = await buildApp(),
   requests: { system: string; user: string }[] = [];
@@ -133,7 +133,7 @@ async function fixture(body: string, geo: unknown = undefined) {
     await sql`INSERT INTO analyses(article_id,input_revision,origin,model,prompt_version,relevance,title_zh,summary_zh,selected,output)
       VALUES(${articleId},1,'model','synthetic-only',${analyzePromptVersion()},'pass',${input.title},'合成测试导读，说明矿业项目与经营活动，仅供本地工程验证。',false,${sql.json({ scores: null, geography: checked })})`;
   }
-  await publishArticle(articleId);
+  await publishJudged(articleId);
   return { articleId, input };
 }
 test("a geography-only correction emits transactionally without changing the article copy or buying a model call", async (t) => {
@@ -161,11 +161,11 @@ test("a geography-only correction emits transactionally without changing the art
       },
     },
   ]);
-  await assert.rejects(publishArticle(f.articleId), /synthetic geography event failure/);
+  await assert.rejects(publishJudged(f.articleId), /synthetic geography event failure/);
   assert.deepEqual((await sql`SELECT jurisdictions FROM publication.news_geography WHERE article_id=${f.articleId}`)[0].jurisdictions, []);
   fail = false;
-  assert.equal((await publishArticle(f.articleId))!.changed, true);
-  assert.equal((await publishArticle(f.articleId))!.changed, false);
+  assert.equal((await publishJudged(f.articleId))!.changed, true);
+  assert.equal((await publishJudged(f.articleId))!.changed, false);
   assert.equal(events, 2);
   assert.deepEqual((await sql`SELECT title,summary,score FROM publications WHERE article_id=${f.articleId}`)[0], before);
   assert.equal(requests.length, calls);
@@ -243,7 +243,7 @@ test("pre-scope evidence is revalidated against current material without trustin
     assert.equal(rejected.state, "unknown");
   }
   await save(evidence);
-  await publishArticle(f.articleId);
+  await publishJudged(f.articleId);
   assert.deepEqual((await publicItemMetadata(f.articleId))?.jurisdictions, ["AR"]);
   assert.equal((await sql`SELECT state FROM publication.news_geography WHERE article_id=${f.articleId}`)[0].state, "partial");
   assert.deepEqual(
@@ -280,7 +280,7 @@ test("the same AI02 call supplies geography and existing receipt reuse does not 
   const count = requests.length;
   await analyzeArticle(f.articleId);
   assert.equal(requests.length, count);
-  await publishArticle(f.articleId);
+  await publishJudged(f.articleId);
   const pool = await loadPool({ channel: "all", category: null, tag: null, jurisdiction: "AR", now: new Date() });
   assert.ok(pool.items.some((i) => i.id === f.articleId));
 });

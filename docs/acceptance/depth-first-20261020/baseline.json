@@ -5,7 +5,7 @@
   "production_release": "1763d0d7602f",
   "production_version_evidence": "direct public health and authenticated SSH docker ps, 2026-10-20T11:24:19Z",
   "upstream": {
-    "repository": "KKKKhazix/AIHOT",
+    "repository": "原工程",
     "default_branch": "main",
     "sha": "a0d1e75b00ede7e503ca948e71a468db964b2df2",
     "commit_time": "2026-10-20T10:18:34Z",

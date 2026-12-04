@@ -39,7 +39,7 @@
 3. 网址 `?category=`、`/feed/category/<代码>.xml`、`/feed/full/category/<代码>.xml`、`/api/site/*`、`/api/v1/*`、`/api/v3/*`、`/api/v1/agent/*` 与 MCP 的分类参数继续接受退役代码；一对一的换成新代码（网页 301 跳转），`company_project` 按两类合并筛选。所有回答只用新代码；筛选回显（`filters.category`）保留请求里的 `company_project`。
 4. 发布投影（`toPublicApiCategory`）把一对一的退役代码换成新代码，`company_project` 在重判前不显示分类；分析原件里的旧代码由脚本改写，改写前后都留记录（`output.categoryReclassification`：原代码、新代码、方式、结构化配方与回执）。公开标签第一个固定为当前分类的中文名，旧名（含 2026-10-05 的改名）不再出现在公开数据里；人工设置的标签与分类一律不动。
 5. 历史稿件由 `scripts/reclassify-categories.ts` 处理：默认只读统计；`--apply-mapped` 只写直接换算、不调模型，并重新发布仍带旧代码或旧名的稿件；`--apply-model --limit N` 只对公开的“企业与项目”和无分类稿件重跑结构化步骤，经同一模型路由、材料许可、处理暂停、请求次数控制与回执，已付费的同输入回执直接复用，可分批反复执行。
-6. 评分类型与展示分类仍是同一套代码；权重表覆盖新九类（`industry/selection.ts`）。“会议观点”用 AIHOT 观点类权重 [1, 3, 1, 4, 1]，并标为评论性：日报不把它算作新进展，当天有其他新事实时只在多源报道时进正文。
+6. 评分类型与展示分类仍是同一套代码；权重表覆盖新九类（`industry/selection.ts`）。“会议观点”用原工程观点类权重 [1, 3, 1, 4, 1]，并标为评论性：日报不把它算作新进展，当天有其他新事实时只在多源报道时进正文。
 7. 公开契约按破坏性变更处理：public OpenAPI 0.2.0 → 0.3.0，后台 0.3.0 → 0.4.0，`/api/v3` 文档 3.0.0 → 3.1.0（路径不变：旧筛选值仍被接受，v3 的 `category.code` 本就是字符串），`reference/public-v1.openapi.json` 2.0.0 → 2.1.0（其分类字段已声明“客户端须容忍新值”）。
 
 ## 后果

@@ -2,7 +2,7 @@
 ✔ SIGTERM during the final paid writing call still commits the complete analysis and publication
 ✔ SIGTERM during successful first score drains slower structure and leaves a retryable job
 ✔ SIGTERM during failed first score drains slower structure and leaves a retryable job
-✔ every prompt in the pack renders, and the site's name replaces AIHOT's
+✔ every prompt in the pack renders, and the site's name replaces 原工程's
 ✔ a selected item: prefilter, two scores, the content understanding and the structure
 ✔ a near-selected item is written like a selected one; below the floor it is translated
 ✔ the prefilter's BLOCK stops everything; UNKNOWN goes on like PASS

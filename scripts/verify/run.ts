@@ -3,9 +3,8 @@ import { checkWebSplit } from "./web-split.ts";
 // make verify (docs/06-agents/01-parallel-development-rules.md §8; ADR-0017): every check that needs no real
 // model, run on a clean checkout of one commit, ending in a receipt bound to that commit. Any executor can run
 // it; a hosted CI is only one of them (.github/workflows/verify.yml runs this same command on GitHub-hosted
-// runners, TASK-0015; ADR-0017's reversal clause). The two jobs of the upstream workflow
-// (scripts/verify/upstream-check.yml) are translated step by step: install, typecheck, build-web, web tests,
-// migrations, smoke, backend tests, compose-smoke.
+// runners, TASK-0015; ADR-0017's reversal clause). Stages: install, typecheck, build-web, web tests,
+// migrations, smoke, backend tests, compose-smoke, and the checks between them.
 //   node scripts/verify/run.ts [--task TASK-nnnn] [--sha <40 hex>] [--only a,b] [--skip a,b] [--allow-dirty]
 //   node scripts/verify/run.ts --quick          npm run check: the fast subset, no receipt
 // Environment (nothing else from the caller's environment reaches the checks, see childEnv):
@@ -231,7 +230,7 @@ const problems = (lines: string[], log: Log, ok: string): Outcome => {
   return lines.length ? fail(lines.length === 1 ? lines[0] : `${lines.length} problems (first: ${lines[0]})`) : pass(ok);
 };
 
-/** Settings the site needs in the smoke check and the backend tests (as the upstream workflow sets them). */
+/** Settings the site needs in the smoke check and the backend tests. */
 function siteEnv(db: Db): Record<string, string> {
   return {
     DATABASE_URL: db.url,
@@ -374,7 +373,7 @@ export const STAGES: Stage[] = [
     name: "names",
     gate: true,
     quick: true,
-    run: async ({ log }) => problems(checkNames(ROOT, trackedFiles()), log, "upstream name and marks only on the exception paths; no upstream brand asset"),
+    run: async ({ log }) => problems(checkNames(ROOT, trackedFiles()), log, "original name and marks only in the licence notices; no original brand image"),
   },
   {
     name: "data-ownership",
@@ -515,7 +514,7 @@ export const STAGES: Stage[] = [
     needsDb: true,
     run: async ({ log, env, db }) => {
       for (const port of [webPort, apiPort]) if (!(await portFree(port))) return fail(`port ${port} is in use (set VERIFY_WEB_PORT / VERIFY_API_PORT)`);
-      // The site runs with collection and model calls off, as in the upstream workflow.
+      // The site runs with collection and model calls off.
       const e = env({ ...siteEnv(db!), COLLECT_ENABLED: "false", MODEL_CALLS_ENABLED: "false" });
       const childEnvs = siteChildEnvironments(e);
       const children: ReturnType<typeof start>[] = [];
@@ -544,7 +543,7 @@ export const STAGES: Stage[] = [
         return problems(
           [...site.problems, ...checkOutputs(outputs)],
           log,
-          `smoke and MCP checks; no upstream name or mark in ${outputs.length} pages and machine outputs`,
+          `smoke and MCP checks; no original name or mark in ${outputs.length} pages and machine outputs`,
         );
       } finally {
         await stopSiteProcesses(children);
@@ -602,7 +601,7 @@ export const STAGES: Stage[] = [
         const x = await run("tar", ["-xf", tar, "-C", dir], { log, env: e });
         rmSync(tar, { force: true });
         if (x !== 0) return fail("could not unpack the export");
-        // A throwaway site: nothing is collected and no model is asked (as the upstream docker job does).
+        // A throwaway site: nothing is collected and no model is asked.
         if ((await run("node", ["scripts/init-env.ts", "--llm-key", "ci-not-a-real-key"], { log, env: e, cwd: dir })) !== 0) return fail("init-env failed");
         const dotenv = path.join(dir, ".env");
         const text = readFileSync(dotenv, "utf8")
