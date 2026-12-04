@@ -7,7 +7,7 @@ import { clearReadingPlansCache, readWatermark } from "../packages/backend/src/p
 import { watermarkCache } from "../packages/backend/src/publication/watermark-cache.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
 
-// Browsing list pages share their source facets and today's count like the grouped list (TASK-0752).
+// Browsing list pages share their source facets and today's count like the grouped list (TASK-0756).
 after(closeDb);
 beforeEach(() => {
   clearReadingPlansCache();

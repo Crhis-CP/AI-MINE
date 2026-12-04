@@ -18,6 +18,10 @@ Owner 2026-11-07要求每天保存读者读得最多的内容和兴趣分布，�
 
 TASK-0623（Owner 2026-11-12选定效果图）：`/admin/visits`重做成深色动态大屏，只改显示，接口与数据不变。今日访客数字滚动、读者兴趣里的国家和地区画在可拖动的点阵地球上（地球组件在核心web的`@amp/web/admin-globe`，与首页地图共用国家坐标表）、近30天访客曲线、近14天浏览量立体柱、带底色条的排行；右上角切换近7天/近30天；页面在前台时每分钟重读一次。地球显示的是读者读了哪些国家的内容，不是读者所在地。系统要求减少动态效果时全部静止。
 
+## 运维总览（TASK-0775）
+
+Owner 2026-12-04 说后台“没有做的很好”，同一天线上因模型余额用完停了，而余额与告警只进飞书。`/admin` 现在打开`/admin/overview`（导航最上方“运维 · 总览”）：一句结论、模型余额够几天、今天新公开与新收到、信源近7天有新内容的个数、后台任务心跳；“需要处理”读worker最近一次完成的告警检查（`ops.alerts`每10分钟，运行记录里另存本轮全部条目，与飞书同一套，带检查时间），按读者受影响／今天要处理／待跟进分组；api从不自己跑检查（部分检查依赖worker本机配置，如备份与正文读取，且刷新页面不应启动全量检查）；“最近每天”读每日对账存下的30天。backend/overview只经引擎的`operations/alerts`、`operations/heartbeat`、`operations/reconcile`出口读取，不写查询；最近一次完成的检查超过30分钟或读不到时标明“后台检查已过期”，不显示成正常；后台任务心跳停了时顶部直接报红；余额、心跳、今日流量、对账任一读不到只空那一块。接口`GET /api/admin/overview`（`OpsOverview`）供负责人与管理员读取，页面开着时每分钟重读。
+
 ## 信源自动扩充流水线（TASK-0770）
 
 Owner 2026-12-04要求信源“采集一批、加一批”地自动扩充，先做阿根廷。backend/source-pipeline的任务`sources.pipeline`（worker，每10分钟）按生产设置`sources.pipeline`（缺省off；trial只试运行；on转正与自修）工作：probe读入口页，按“候选里的配置 → 候选订阅源 → 页面声明的订阅源 → 平台模板 → WordPress订阅 → 猜列表结构”逐个走引擎的正式预览，过合格线即用；run用引擎的`createSource → requestSourcePreview → updateSource`建成隔离信源（操作人`pipeline:sources`），满7天按`sources/evidence`端口的采集与条目数字判定转正、停用或自修，人在后台改过的信源放手。候选存`sources.source_candidates`，由`scripts/source-candidates.ts`从不进仓库的候选文件导入。信源周报经`sourceHealth`挂口多一行流水线进度。设计见`docs/04-architecture/source-pipeline.md`。
