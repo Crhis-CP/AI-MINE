@@ -123,6 +123,16 @@ const EDITABLE = z
   .strict();
 
 /**
+ * identityQueryParams decides how this source's articles are identified, so it is fixed when the source is created
+ * (TASK-0749): changed later, articles already stored, or a collection run still using the old config, would come back
+ * under other identities, as duplicates without their manual decisions. A frozen field leaves no such window.
+ */
+function refuseIdentityChange(before: Record<string, unknown>, after: Record<string, unknown>): void {
+  if (stableJson(before.identityQueryParams ?? null) !== stableJson(after.identityQueryParams ?? null))
+    throw new Conflict("“区分文章的参数”只能在新建信源时设置，之后不能修改：修改会让同一篇稿件的身份改变，产生重复稿件，并与已有的人工决定脱钩。");
+}
+
+/**
  * With `within`, the change (version check, audit, republication queue) runs inside the caller's transaction and commits
  * or rolls back with the caller's other writes (the source pipeline's promotion, TASK-0770).
  */
@@ -146,11 +156,13 @@ export async function updateSource(
       const [draft] = await tx`SELECT config FROM sources.source_config_drafts WHERE id=${input.draft_id ?? null} AND source_id=${id}`;
       if (!draft) throw new Conflict("信源配置草稿不存在");
       patch.config = draft.config as Record<string, unknown>;
+      refuseIdentityChange(before.config as Record<string, unknown>, patch.config);
       const preview = await requireSuccessfulSourcePreview({ id, kind: before.kind as SourceRow["kind"], config: patch.config }, tx, input.preview_id);
       await tx`INSERT INTO sources.source_config_activations(source_id,draft_id,preview_id,config,actor)
         VALUES(${id},${input.draft_id!},${preview.id},${tx.json(patch.config as never)},${actor})`;
     } else if (patch.config && stableJson(patch.config) !== stableJson(before.config)) {
       assertSupportedConfig(before.kind as SourceRow["kind"], patch.config);
+      refuseIdentityChange(before.config as Record<string, unknown>, patch.config);
       const draft = await saveSourceDraft(id, String(before.kind), patch.config, actor, tx);
       return { ...before, draft, pending_config: true };
     }
