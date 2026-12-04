@@ -11,13 +11,16 @@ import { after, test } from "node:test";
 import { REPO_ROOT } from "@amp/backend/config";
 import { closeDb, sql } from "@amp/backend/db";
 import { stopBoss } from "@amp/backend/jobs/queue";
+import { isProviderPeak } from "@amp/backend/providers/llm";
 import { emptyUsage } from "../scripts/eval-model-steps-core.ts";
 import {
   callBound,
   ledgerYuan,
   OFF_PEAK_PRICES,
   parsePrice,
+  parseYuanCap,
   requestBytesOf,
+  touchesPeak,
   usageYuan,
   writingSheet,
   writingSummary,
@@ -46,15 +49,37 @@ test("cost: uncached input at the miss rate, cached at the hit rate, output at t
   assert.equal(usageYuan({ tokensIn: 10_000, cached: 4_000, tokensOut: 2_000 }, pro), (6_000 * 4.5 + 4_000 * 0.15 + 2_000 * 13.5) / 1e6);
   assert.deepEqual(parsePrice("1,0.02,4"), { miss: 1, hit: 0.02, out: 4 });
   assert.throws(() => parsePrice("1,2"), RangeError);
+  assert.throws(() => parsePrice("1,,4"), RangeError, "an empty field is not a zero price");
+  assert.throws(() => parsePrice("1,0.02,Infinity"), RangeError);
+  assert.equal(parseYuanCap("3"), 3);
+  for (const bad of ["Infinity", "", "0", "-1", "1e9999", "3 yuan", undefined]) assert.throws(() => parseYuanCap(bad), RangeError, String(bad));
   assert.equal(callBound(1_000, 16_384, pro), (1_000 * 4.5 + 16_384 * 13.5) / 1e6);
   assert.equal(requestBytesOf(["ab", "中\n"]), 4 + 7 + 16_384, "UTF-8 bytes as the JSON body carries them, escapes included");
   // The ledger: a finished attempt with a whole usage at it; anything else at the bounds recorded when it was sent.
   const priceOf = (m: string | null) => (m ? (OFF_PEAK_PRICES[m] ?? null) : null);
   const bounds = { input_tokens: 1_000, output_tokens: 16_384 };
   const most = callBound(1_000, 16_384, pro);
-  const settled = { model: "deepseek-v4-pro", status: "received", usage: { prompt_tokens: 10_000, completion_tokens: 2_000 }, bounds };
-  assert.equal(Math.round(ledgerYuan([settled], priceOf) * 1e6), 72_000);
-  assert.equal(Math.round(ledgerYuan([{ ...settled, usage: { ...settled.usage, prompt_cache_hit_tokens: 4_000 } }], priceOf) * 1e6), 54_600);
+  const settled = {
+    model: "deepseek-v4-pro",
+    status: "received",
+    usage: { prompt_tokens: 10_000, completion_tokens: 2_000 } as Record<string, unknown> | null,
+    bounds,
+    started_at: "2026-12-05T12:00:00Z",
+    finished_at: "2026-12-05T12:00:30Z" as string | null,
+  };
+  // Saturday: no peak hours.
+  const clock = { now: new Date("2026-12-05T12:10:00Z"), isPeak: isProviderPeak };
+  assert.equal(Math.round(ledgerYuan([settled], priceOf, clock) * 1e6), 72_000);
+  assert.equal(Math.round(ledgerYuan([{ ...settled, usage: { ...settled.usage, prompt_cache_hit_tokens: 4_000 } }], priceOf, clock) * 1e6), 54_600);
+  // An attempt that touched peak hours (Friday 06:00 UTC) counts at the peak price, settled or not.
+  const friday = { ...settled, started_at: "2026-12-04T05:59:59Z", finished_at: "2026-12-04T06:00:30Z" };
+  assert.equal(Math.round(ledgerYuan([friday], priceOf, clock) * 1e6), 2 * 72_000);
+  assert.equal(Math.round(ledgerYuan([{ ...friday, finished_at: "2026-12-04T05:59:59.900Z" }], priceOf, clock) * 1e6), 72_000);
+  const late = { ...settled, status: "pending", started_at: "2026-12-04T05:50:00Z", finished_at: null };
+  assert.equal(ledgerYuan([late], priceOf, { ...clock, now: new Date("2026-12-04T05:55:00Z") }), most);
+  assert.equal(ledgerYuan([late], priceOf, { ...clock, now: new Date("2026-12-04T06:10:00Z") }), 2 * most, "still out when peak began");
+  assert.equal(touchesPeak(new Date("2026-12-04T04:00:00Z"), new Date("2026-12-04T05:59:59Z"), isProviderPeak), false);
+  assert.equal(touchesPeak(new Date("2026-12-04T03:59:00Z"), new Date("2026-12-04T05:00:00Z"), isProviderPeak), true);
   for (const odd of [
     { ...settled, status: "pending" },
     { ...settled, status: "unknown" },
@@ -66,9 +91,9 @@ test("cost: uncached input at the miss rate, cached at the hit rate, output at t
     { ...settled, usage: { prompt_tokens: 1_000, completion_tokens: 2.5 } },
     { ...settled, usage: { prompt_tokens: 1_000, completion_tokens: 10, prompt_cache_hit_tokens: 1_001 } },
   ])
-    assert.equal(ledgerYuan([odd], priceOf), most, JSON.stringify(odd.usage));
-  assert.throws(() => ledgerYuan([{ ...settled, status: "unknown", bounds: null }], priceOf), /上界/);
-  assert.throws(() => ledgerYuan([{ ...settled, model: "other" }], priceOf), /没有 other 的价格/);
+    assert.equal(ledgerYuan([odd], priceOf, clock), most, JSON.stringify(odd.usage));
+  assert.throws(() => ledgerYuan([{ ...settled, status: "unknown", bounds: null }], priceOf, clock), /上界/);
+  assert.throws(() => ledgerYuan([{ ...settled, model: "other" }], priceOf, clock), /没有 other 的价格/);
 });
 
 const result = (articleId: string, title: string, model: string): WritingResult => ({
@@ -134,8 +159,15 @@ test("the blind sheet names no model, keeps the article order and leaves out an 
 
 // The provider stub listens on 127.0.0.1; executors' proxies must not route it.
 const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(HTTP_PROXY|HTTPS_PROXY|ALL_PROXY|EGRESS_PROXY_URL)$/i.test(name)));
+/** Shifts the run's peak-hour clock so that now reads as `at` (isolated test databases only). */
+const shiftTo = (at: string) => String(Date.parse(at) - Date.now());
+// Runs judge peak hours by the clock whatever OFF_PEAK_DEFERRAL says, so they run on a Saturday unless a test says otherwise.
 const node = (args: string[], env: NodeJS.ProcessEnv = {}) =>
-  exec(process.execPath, args, { cwd: REPO_ROOT, env: { ...inherited, MODEL_CALLS_ENABLED: "true", ...env }, timeout: 60_000 });
+  exec(process.execPath, args, {
+    cwd: REPO_ROOT,
+    env: { ...inherited, MODEL_CALLS_ENABLED: "true", EVAL_WRITING_CLOCK_SHIFT_MS: shiftTo("2026-12-05T12:00:00Z"), ...env },
+    timeout: 60_000,
+  });
 
 test("draw takes selected items the content understanding wrote; run calls only the named model within one yuan cap and writes no analysis", async () => {
   const run = tag();
@@ -224,8 +256,9 @@ test("draw takes selected items the content understanding wrote; run calls only 
     const pro = OFF_PEAK_PRICES["deepseek-v4-pro"]!,
       flash = OFF_PEAK_PRICES["deepseek-flash"]!;
     // Pro bills 0.072 yuan a call here (10 000 uncached in, 2 000 out). A request goes only if what the receipts show
-    // spent plus its own most fits: the first (0 + most) and the second (0.072 + most) fit; the third (0.144 + most) not.
-    const cap = (0.072 + worst(pro) + 0.0005).toFixed(6);
+    // spent plus its own most at the peak price fits: the first (0 + 2 most) and the second (0.072 + 2 most) fit; the
+    // third (0.144 + 2 most) not.
+    const cap = (0.072 + 2 * worst(pro) + 0.0005).toFixed(6);
     const first = await node(["scripts/eval-writing.ts", "run", "--model", "deepseek-v4-pro", "--sample", samples, "--yuan-cap", cap], env);
     assert.equal(provider.hits(), 2, first.stdout);
     assert.deepEqual(models, ["deepseek-v4-pro", "deepseek-v4-pro"]);
@@ -363,11 +396,23 @@ test("a run stopped while its first request is out leaves a readable result, and
   try {
     Object.assign(process.env, env);
     await installUsageFixtureForModel("deepseek-v4-pro");
+    // Peak hours, or the quarter hour before them, send nothing, with the production deferral switch off (as in tests).
+    assert.equal(process.env.OFF_PEAK_DEFERRAL, "off");
+    for (const at of ["2026-12-04T05:50:00Z", "2026-12-04T07:00:00Z"]) {
+      await node(["scripts/eval-writing.ts", "run", "--model", "deepseek-v4-pro", "--sample", samples, "--yuan-cap", "5"], {
+        ...env,
+        EVAL_WRITING_CLOCK_SHIFT_MS: shiftTo(at),
+      });
+      assert.equal(provider.hits(), 0, at);
+    }
+    const peakRuns = readdirSync(folder).filter((f) => f.startsWith("writing-"));
+    assert.equal(peakRuns.length, 2);
+    for (const f of peakRuns) assert.equal(JSON.parse(readFileSync(path.join(folder, f), "utf8")).stopReason, "peak_hours");
     const stopped = node(["scripts/eval-writing.ts", "run", "--model", "deepseek-v4-pro", "--sample", samples, "--yuan-cap", "5"], env);
     child = stopped.child;
     await assert.rejects(stopped);
     assert.equal(provider.hits(), 1);
-    const files = readdirSync(folder).filter((f) => f.startsWith("writing-"));
+    const files = readdirSync(folder).filter((f) => f.startsWith("writing-") && !peakRuns.includes(f));
     assert.equal(files.length, 1, files.join());
     const left = JSON.parse(readFileSync(path.join(folder, files[0]!), "utf8"));
     assert.equal(left.format, "writing-bakeoff-result-v1");

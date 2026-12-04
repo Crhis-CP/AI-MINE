@@ -7,9 +7,10 @@
 // The yuan cap is hard and covers the whole comparison: every request is tagged with the comparison's id, and before
 // each one the spend is read back from the receipts (every model, process and earlier run; an attempt without a whole
 // usage counts at the most its request could cost, from the bounds the gateway recorded when sending it) and the
-// request goes only if that spend plus its own most still fits. One
-// process at a time runs a comparison (a database lock); one request at a time; an evaluation never uses a backup model; drawn items carry
-// no image, so one item is one request. Calls are refused in the provider's peak hours, where every price doubles.
+// request goes only if that spend plus its own most at the peak price still fits. One process at a time runs a
+// comparison (a database lock); one request at a time; an evaluation never uses a backup model; drawn items carry no
+// image, so one item is one request. No request goes in the provider's peak hours (every price doubles) or the quarter
+// hour before; an attempt that touched them anyway counts at the peak price.
 import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -17,7 +18,7 @@ import { REPO_ROOT } from "@amp/backend/config";
 import { closeDb, initializeDb, sql } from "@amp/backend/db";
 import { evaluationInputFingerprint, loadAnalyzeInput, prepareEvaluationInput, runUnderstand, UNDERSTAND_MAX_TOKENS } from "@amp/backend/editorial/analyze";
 import { runtimeControlSnapshot } from "@amp/backend/operations/lane-controls";
-import { MODELS, offPeakWait } from "@amp/backend/providers/llm";
+import { isProviderPeak, MODELS } from "@amp/backend/providers/llm";
 import { SHARED_ANALYSIS_SYSTEM, sharedMaterial } from "../packages/backend/src/editorial/analysis-layout.ts";
 import { firstInputImage, type AnalyzeInputArticle } from "../packages/backend/src/editorial/input.ts";
 import { wordingProblems } from "../packages/backend/src/editorial/wording.ts";
@@ -28,9 +29,12 @@ import {
   callBound,
   ledgerYuan,
   OFF_PEAK_PRICES,
+  PEAK_FACTOR,
   parsePrice,
+  parseYuanCap,
   renderWritingSummary,
   requestBytesOf,
+  touchesPeak,
   usageYuan,
   writingSheet,
   writtenCopy,
@@ -152,17 +156,34 @@ async function usageSince(receiptIds: number[], mark: number): Promise<Usage> {
  * bounds the gateway recorded in the same transaction that started it (the request body's bytes and max_tokens).
  */
 const ledger = (suffix: string) => sql<LedgerAttempt[]>`
-  SELECT a.model, a.status, a.usage, u.quote->'bounds' AS bounds
+  SELECT a.model, a.status, a.usage, u.quote->'bounds' AS bounds, a.started_at, a.finished_at
   FROM receipt_attempts a JOIN receipts r ON r.id = a.receipt_id LEFT JOIN ai.usage_attempts u ON u.attempt_id = a.id
   WHERE r.purpose = 'understand_article' AND right(r.logical_key, ${suffix.length}) = ${suffix}`;
 /** An upper bound of the request's bytes in either prompt layout: the system prompt, the material and the step text. */
 const requestBytes = (a: AnalyzeInputArticle) => requestBytesOf([SHARED_ANALYSIS_SYSTEM, sharedMaterial(a).text, UNDERSTAND_SYSTEM, understandUser(a)]);
 
+const PEAK_MARGIN_MS = 15 * 60_000;
+/**
+ * The clock peak hours are judged by: the wall clock, never the production deferral switch (OFF_PEAK_DEFERRAL, which
+ * tests turn off). A test on an isolated database may shift it (EVAL_WRITING_CLOCK_SHIFT_MS) to run at a chosen hour;
+ * a shift cannot lift the cap, since each request is reserved at the peak price and settled at it when it touched peak.
+ */
+function evaluationClock() {
+  const raw = process.env.EVAL_WRITING_CLOCK_SHIFT_MS;
+  let shift = 0;
+  if (raw !== undefined) {
+    if (!/_(test|ci)$/.test(new URL(process.env.DATABASE_URL ?? "postgres://unset/unset").pathname))
+      throw new Error("EVAL_WRITING_CLOCK_SHIFT_MS is for tests on an isolated database");
+    shift = Number(raw);
+    if (!Number.isSafeInteger(shift)) throw new Error("EVAL_WRITING_CLOCK_SHIFT_MS is a whole number of milliseconds");
+  }
+  return { now: () => new Date(), isPeak: (at: Date) => isProviderPeak(new Date(at.getTime() + shift)) };
+}
+
 async function runModel() {
   const model = values.model,
-    cap = Number(values["yuan-cap"]);
+    cap = parseYuanCap(values["yuan-cap"]);
   if (!model || !values["yuan-cap"]) throw new Error("usage: run --model <key> --yuan-cap <yuan> [--price miss,hit,out]");
-  if (!(cap > 0)) throw new Error("--yuan-cap must be a positive number");
   const spec = MODELS[model];
   if (!spec) throw new Error(`Unknown model ${model}`);
   const prices: Record<string, Price> = { ...OFF_PEAK_PRICES, ...(values.price ? { [spec.model]: parsePrice(values.price) } : {}) };
@@ -186,7 +207,8 @@ async function runModel() {
         .filter((f) => f.model === model)
         .flatMap((f) => f.cases.filter((c) => writtenCopy(c.copy)).map((c) => `${c.articleId}@${c.revision}`)),
     );
-    const spent = async () => ledgerYuan(await ledger(suffix), priceOf);
+    const clock = evaluationClock();
+    const spent = async () => ledgerYuan(await ledger(suffix), priceOf, { now: clock.now(), isPeak: clock.isPeak });
     const controls = await runtimeControlSnapshot("news", ["processing"]);
     if (controls.paused) throw new Error("处理已暂停，评测没有开始");
     const out = path.join(dir, `writing-${model.replace(/[^\w.-]+/g, "_")}-${Date.now()}.json`);
@@ -210,7 +232,6 @@ async function runModel() {
     for (const c of sample.cases.filter((c) => !done.has(`${c.articleId}@${c.revision}`)).slice(0, limit)) {
       const now = await runtimeControlSnapshot("news", ["processing"]);
       if (now.paused || now.version !== controls.version) stop("processing_control_changed");
-      else if (offPeakWait()) stop("peak_hours");
       if (file.stopReason) break;
       const result: WritingResult = { ...c, copy: null, wordingProblems: 0, error: null, receiptIds: [], usage: emptyUsage(), yuan: 0 };
       const mark = await attemptMark();
@@ -225,8 +246,16 @@ async function runModel() {
         } catch (error) {
           throw new Skip(String(error).slice(0, 200));
         }
-        if ((await spent()) + callBound(requestBytes(prepared.input), UNDERSTAND_MAX_TOKENS, price) > cap) {
+        // Reserved at the peak price, whatever the hour: the request may reach the provider later than planned.
+        if ((await spent()) + PEAK_FACTOR * callBound(requestBytes(prepared.input), UNDERSTAND_MAX_TOKENS, price) > cap) {
           stop("yuan_cap");
+          break;
+        }
+        // Judged last, by the clock and not the production deferral switch: no request goes in peak hours or in the
+        // quarter hour before them.
+        const at = clock.now();
+        if (touchesPeak(at, new Date(at.getTime() + PEAK_MARGIN_MS), clock.isPeak)) {
+          stop("peak_hours");
           break;
         }
         sent = true;

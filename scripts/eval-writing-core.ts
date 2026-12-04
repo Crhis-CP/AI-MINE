@@ -19,9 +19,25 @@ export const OFF_PEAK_PRICES: Readonly<Record<string, Price>> = {
   "deepseek-v4-pro": { miss: 4.5, hit: 0.15, out: 13.5 },
 };
 export function parsePrice(text: string): Price {
-  const parts = text.split(",").map(Number);
-  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n) || n < 0)) throw new RangeError("--price is miss,hit,out in CNY per million tokens");
-  return { miss: parts[0]!, hit: parts[1]!, out: parts[2]! };
+  const fields = text.split(",").map((f) => f.trim());
+  // Each field a plain non-negative decimal: an empty field is not a zero price.
+  if (fields.length !== 3 || fields.some((f) => !/^\d+(\.\d+)?$/.test(f))) throw new RangeError("--price is miss,hit,out in CNY per million tokens");
+  const [miss, hit, out] = fields.map(Number) as [number, number, number];
+  return { miss, hit, out };
+}
+/** A yuan cap: a finite positive amount (Infinity or an empty value would lift the cap). */
+export function parseYuanCap(text: string | undefined): number {
+  const cap = /^\d+(\.\d+)?$/.test(text?.trim() ?? "") ? Number(text) : Number.NaN;
+  if (!Number.isFinite(cap) || cap <= 0) throw new RangeError("--yuan-cap must be a finite positive number of yuan");
+  return cap;
+}
+/** Peak hours bill every price twice over (providers/peak-hours.ts). */
+export const PEAK_FACTOR = 2;
+const STEP = 15 * 60_000;
+/** Whether any instant from `from` to `to` falls in the provider's peak hours (windows are whole hours, so 15-minute steps see each one). */
+export function touchesPeak(from: Date, to: Date, isPeak: (at: Date) => boolean): boolean {
+  for (let t = from.getTime(); t < to.getTime(); t += STEP) if (isPeak(new Date(t))) return true;
+  return isPeak(to);
 }
 /** What one usage cost: uncached input at the miss rate, cached input at the hit rate, all output (reasoning included). */
 export const usageYuan = (u: Pick<Usage, "tokensIn" | "tokensOut" | "cached">, p: Price) =>
@@ -48,6 +64,8 @@ export interface LedgerAttempt {
   status: string;
   usage: Record<string, unknown> | null;
   bounds: AttemptBounds | null;
+  started_at: Date | string;
+  finished_at: Date | string | null;
 }
 const count = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 /**
@@ -67,13 +85,22 @@ export function settledUsage(a: Pick<LedgerAttempt, "status" | "usage">) {
  * What the comparison has spent, from every attempt the receipts hold for it (any process, any earlier run). A
  * finished attempt with a whole usage counts at it; any other (pending, unknown, without usage or with part of it)
  * counts at the most its own request could cost, from the bounds recorded when it was sent, so neither a later
- * revision of the material nor a restart shrinks it. An attempt without a price or without recorded bounds stops the run.
+ * revision of the material nor a restart shrinks it. An attempt whose time from start to finish (to `now` while it has
+ * not finished) touches the provider's peak hours counts at the peak price. An attempt without a price or without
+ * recorded bounds stops the run.
  */
-export function ledgerYuan(attempts: readonly LedgerAttempt[], priceOf: (model: string | null) => Price | null): number {
+export function ledgerYuan(
+  attempts: readonly LedgerAttempt[],
+  priceOf: (model: string | null) => Price | null,
+  clock: { now: Date; isPeak: (at: Date) => boolean },
+): number {
   let total = 0;
   for (const a of attempts) {
-    const p = priceOf(a.model);
-    if (!p) throw new Error(`没有 ${a.model ?? "未知模型"} 的价格，不能核算这个比较已花的钱`);
+    const listed = priceOf(a.model);
+    if (!listed) throw new Error(`没有 ${a.model ?? "未知模型"} 的价格，不能核算这个比较已花的钱`);
+    const end = a.status === "pending" || a.status === "unknown" || !a.finished_at ? clock.now : new Date(a.finished_at);
+    const factor = touchesPeak(new Date(a.started_at), end, clock.isPeak) ? PEAK_FACTOR : 1;
+    const p = { miss: listed.miss * factor, hit: listed.hit * factor, out: listed.out * factor };
     const usage = settledUsage(a);
     if (usage) {
       total += usageYuan(usage, p);
