@@ -167,7 +167,7 @@ print("OK", len(lock["files"]))
 PY
 ```
 
-- 新增 `NOTICE`，至少包含：上游地址与许可；导入提交 `885b736dc0fd3ef3d4c9c70af2bc3a981a99ff38`、归档 SHA-256、导入日期、导入方式（交接包内归档，不带上游 Git 历史）；“已审阅到的上游提交”（交接包编制时为 `cf8f8d0`，2026-09-30，快照后 12 个提交，差异与处置见 `04-architecture/04-baseline-adoption.md` 6.5）；路径映射指向 `docs/appendix/B-baseline-file-inventory.md`；移植记录表（日期、上游提交、内容、本仓库提交、测试）；同步策略（每周比对、只比对不合并、手工移植、安全修复立即处理）；**一条取代说明**：Owner 2026-09-29 决定以原工程源码为工程起点，取代旧仓库 `docs/codex-task-structure.md:90@main` 的“原工程只借鉴、不得复制代码”规则（ADR-0001）。继承文档里若仍有那句旧规则，以本条为准。
+- 新增 来源登记（2026-12-04 删除），至少包含：上游地址与许可；导入提交 `885b736dc0fd3ef3d4c9c70af2bc3a981a99ff38`、归档 SHA-256、导入日期、导入方式（交接包内归档，不带上游 Git 历史）；“已审阅到的上游提交”（交接包编制时为 `cf8f8d0`，2026-09-30，快照后 12 个提交，差异与处置见 `04-architecture/04-baseline-adoption.md` 6.5）；路径映射指向 `docs/appendix/B-baseline-file-inventory.md`；移植记录表（日期、上游提交、内容、本仓库提交、测试）；同步策略（每周比对、只比对不合并、手工移植、安全修复立即处理）；**一条取代说明**：Owner 2026-09-29 决定以原工程源码为工程起点，取代旧仓库 `docs/codex-task-structure.md:90@main` 的“原工程只借鉴、不得复制代码”规则（ADR-0001）。继承文档里若仍有那句旧规则，以本条为准。
 - 之后“全仓无原工程名称”的检查按路径设例外，以 `04-architecture/04-baseline-adoption.md` 4.6 第 1 条为准（2026-10-02 勘误：原写只允许 `LICENSE`、`NOTICE`、锁文件与 ADR-0001 命中，但下一步整包放入的交接包与模板原件本身就写着原工程）。
 
 ### 步骤 5　放入交接包与模板
@@ -176,7 +176,7 @@ PY
 
 ### 步骤 6　移植上游缺陷修复
 
-`04-architecture/04-baseline-adoption.md` 6.5 的“移植”项（例如 `c3ba0ca`、`a5bd87b`、`ad4a549`、`cf8f8d0`）：手工改写、每项独立提交、提交说明与 PR 描述引用上游提交号、更新 `NOTICE` 的“已审阅到”；**不整提交 cherry-pick**（路径与结构已不同）。这些提交不计入行为变化，且先于行为基线。
+`04-architecture/04-baseline-adoption.md` 6.5 的“移植”项（例如 `c3ba0ca`、`a5bd87b`、`ad4a549`、`cf8f8d0`）：手工改写、每项独立提交、提交说明与 PR 描述引用上游提交号、更新 来源登记（2026-12-04 删除） 的“已审阅到”；**不整提交 cherry-pick**（路径与结构已不同）。这些提交不计入行为变化，且先于行为基线。
 
 ### 步骤 7　在干净环境实际跑通上游原有离线测试，记录基线
 
@@ -249,7 +249,7 @@ npm test
 ### 3.4 M0 结束时的新仓库顶层（其余目录随模块按需建立）
 
 ```text
-AGENTS.md  CLAUDE.md  README.md  LICENSE  NOTICE  NOTICE  lanes.yaml  Makefile
+AGENTS.md  CLAUDE.md  README.md  LICENSE  NOTICE  来源登记（2026-12-04 删除）  lanes.yaml  Makefile
 apps/{web,api,worker,fetcher}      packages/{domains,platform,contracts,api-client,ui,testkit}   tooling/
 industry/  database/migrations/  evals/  e2e/  infra/  deploy/  scripts/{verify,docs-check}/
 docs/（交接包）  tasks/  changes/  原工程文件哈希登记（2026-12-04 删除）
@@ -335,7 +335,7 @@ docs/（交接包）  tasks/  changes/  原工程文件哈希登记（2026-12-04
 
 | # | 检查项 | 验收编号 | 证据 |
 |---|---|---|---|
-| ① | 新仓库已从原工程归档新建（旧仓库只读存档，未从旧仓库导出任何文件）；原工程归档整包与 502 个文件哈希校验通过；首个提交原样导入；原工程文件哈希登记（2026-12-04 删除）与 `NOTICE` 就位；取代“只借鉴”规则的说明已入库 | AC-M0-01 | 校验输出；提交记录；原工程文件哈希登记（2026-12-04 删除） |
+| ① | 新仓库已从原工程归档新建（旧仓库只读存档，未从旧仓库导出任何文件）；原工程归档整包与 502 个文件哈希校验通过；首个提交原样导入；原工程文件哈希登记（2026-12-04 删除）与 来源登记（2026-12-04 删除） 就位；取代“只借鉴”规则的说明已入库 | AC-M0-01 | 校验输出；提交记录；原工程文件哈希登记（2026-12-04 删除） |
 | ② | `make verify` 在独立执行器上通过并出回执；越权路径、越界 import、提交密钥、契约漂移各被拦一次；回执缺 `secret_scan` 或 `audit` 项视为未通过；回执含 `contracts` 与 `migrations` 阶段（契约中心与迁移体系随 T-0004、T-0005 并入 verify） | AC-M0-08；AC-M0-03、AC-M0-04 | 回执 JSON；故意违规用例的失败记录 |
 | ③ | 除 verify 工作流外没有别的工作流，形状由 `toolchain` 阶段核对，不设必过检查（2026-10-03 改，原为 Actions 停用并读回；08-owner-voice DEC-25 ③，TASK-0015）；分支保护按第 2 节步骤 8 设置并读回（不生效如实标注“非平台强制”） | AC-M0-08 | 回执与读回输出 |
 | ④ | 上游原有离线测试的基线结果（含失败项）已记录；上游缺陷修复已作独立提交移植 | AC-M0-09 | `docs/acceptance/<日期>-M0-baseline.md` |

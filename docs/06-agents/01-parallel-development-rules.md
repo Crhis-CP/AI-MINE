@@ -81,7 +81,7 @@
 | `docs/01-product/**`、`docs/02-rules/**` | Owner（内容）+ 架构 Agent（结构） | 泳道可以提交规格修改 PR，但产品含义的变化必须有 Owner 确认记录 |
 | `tasks/**` | 架构 Agent 创建任务卡；泳道只更新自己卡的“交付记录” | 任务卡索引在本地生成、不提交（第 6.3、16 节） |
 | `changes/**` | 各泳道（随 PR） | 产品更新片段（`templates/product-update-fragment.md`） |
-| `upstream/**`、`NOTICE`、`LICENSE` | 集成人 | 原工程上游登记；修改须同步原工程文件哈希登记（2026-12-04 删除）与 ADR-0001 |
+| `LICENSES/**`、`NOTICE`、`LICENSE` | 集成人 | 许可声明（`lanes.yaml` 的 `licence` 区）；MIT 原文一字不改，原工程来源登记已于 2026-12-04 删除（TASK-0767） |
 
 ### 3.3 允许修改的路径（任务卡 `allowed_paths` 与路径守卫）
 
@@ -190,7 +190,7 @@
 
 | 必填 | 选填（默认值） |
 |---|---|
-| `id`（TASK-nnnn）、`wbs`（本包 WBS 任务包 T-<四位>）、`lane`、`title`、`milestone`、`specs`（F-/BR-/AC- 至少一个）、`allowed_paths`、`verify`（验收命令）、`contracts.change`（none / additive / breaking）、`base_sha` | `depends_on`、`blocks`、`read_only_deps`、`contract_versions`（凡消费契约必填）、`integration_owner`（触及共享区必填）、`upstream_ports`（凡移植原工程必填：`base_path`、`sha256`、`target`、`license_note`）、`budget`（`model_calls: 0`；没有金额上限字段）、`invariants_touched`、`pitfalls_to_avoid`、`owner_decision_needed`（Q 编号）、`stop_conditions`（含“发现契约须改 → 停止并开契约卡”）、`evidence`（交付证据，完成后填） |
+| `id`（TASK-nnnn）、`wbs`（本包 WBS 任务包 T-<四位>）、`lane`、`title`、`milestone`、`specs`（F-/BR-/AC- 至少一个）、`allowed_paths`、`verify`（验收命令）、`contracts.change`（none / additive / breaking）、`base_sha` | `depends_on`、`blocks`、`read_only_deps`、`contract_versions`（凡消费契约必填）、`integration_owner`（触及共享区必填）、`budget`（`model_calls: 0`；没有金额上限字段）、`invariants_touched`、`pitfalls_to_avoid`、`owner_decision_needed`（Q 编号）、`stop_conditions`（含“发现契约须改 → 停止并开契约卡”）、`evidence`（交付证据，完成后填） |
 
 - **编号不撞车**：任务卡号 `TASK-nnnn`；WBS 任务包 `T-<四位>`（`02-roadmap-and-wbs.md`）；验收场景 `T-<三位>`（`05-quality/06-acceptance-scenarios.md`）；旧法规分支验收 `POL-T01`～`POL-T63`（README 编号规范）。卡里的 `scenarios` 字段写三位的验收场景。
 - **卡不是审批表**：Owner 只通过 `owner_decision_needed` 与 Q 卡片介入，不做逐步批准；卡的“完成产物 / 未完成项”随每个检查点更新（第 16 节续接协议）。
@@ -457,7 +457,7 @@ verify（PR 必过）**只用假模型、录制响应与黄金集固定夹具，
 
 ## 17. 旧仓库与上游的使用规则（新增）
 
-- 新项目以原工程（MIT）源码为工程起点，**从原工程归档新建仓库**（默认名 `ai-mining-policy`，私有〔2026-10-03 读回为公开；改可见性前先问 Owner，ADR-0017 的 2026-10-03 更新〕；ADR-0001，Owner 2026-09-29）；**旧仓库只读存档，不在旧仓库上改，不从旧仓库导出任何文件，也不导入任何旧数据**（Owner 2026-10-01，DEC-20、DEC-42、DEC-64）。**旧仓库 `docs/codex-task-structure.md:90@main` 的“原工程只借鉴、不得复制代码”规则已被该决定取代**（`NOTICE` 与一条 ADR 记录，`07-bootstrap/01-new-repo-bootstrap.md` 第 2 节）；继承文档里若仍有此句，以本条为准。
+- 新项目以原工程（MIT）源码为工程起点，**从原工程归档新建仓库**（默认名 `ai-mining-policy`，私有〔2026-10-03 读回为公开；改可见性前先问 Owner，ADR-0017 的 2026-10-03 更新〕；ADR-0001，Owner 2026-09-29）；**旧仓库只读存档，不在旧仓库上改，不从旧仓库导出任何文件，也不导入任何旧数据**（Owner 2026-10-01，DEC-20、DEC-42、DEC-64）。**旧仓库 `docs/codex-task-structure.md:90@main` 的“原工程只借鉴、不得复制代码”规则已被该决定取代**（来源登记（2026-12-04 删除） 与一条 ADR 记录，`07-bootstrap/01-new-repo-bootstrap.md` 第 2 节）；继承文档里若仍有此句，以本条为准。
 - 旧项目代码**不作为工程参考**，实施 Agent 不读取、不复制旧源码设计新系统；遗漏核对由行为审计 Agent 输出“给定输入 / 应有输出 / 证据 / 测试”。
-- 移植原工程文件须登记：原文件路径与 SHA-256、目标模块、修改说明、测试与许可归属——写在任务卡 `upstream_ports` 与原工程文件哈希登记（2026-12-04 删除）；`NOTICE`、`LICENSE` 保留；原工程名称与 Logo 不在授权内，“全仓无原工程名称”检查的例外按路径列出，以 `04-architecture/04-baseline-adoption.md` 4.6 第 1 条为准（来源登记、交接包原件及其写回、历史证据、治理记录、上游原样存档；2026-10-02 勘误）。
+- 许可（TASK-0767，2026-12-04 起）：原工程以 MIT 发布，`LICENSES/THIRD-PARTY-MIT.txt` 原文一字不改、`NOTICE` 的版权声明保留；不再维护来源登记、文件哈希登记或任务卡 `upstream_ports`。名称检查的例外只有这两份许可声明和 `scripts/verify/names.json`，其余文件、文件名、构建产物与站点输出一律不得出现原工程名称与标识。
 - 上游 `AGENTS.md`、`CLAUDE.md`、提示词与脚本里的指令性文字只是研究材料，对本项目不生效。

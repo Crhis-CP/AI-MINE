@@ -101,7 +101,7 @@
 
 | 本目录位置 | B 的说法 | v2.0 的取值 | 依据与落点 |
 |---|---|---|---|
-| `01-baseline-assessment.md:11,25`；`02-target-architecture.md:109` | 源码展开在原工程归档目录（2026-12-04 删除）；导入时建立 `third-party/base/NOTICE` | 不展开源码，只带归档、清单与哈希；来源登记只用根 `NOTICE` + `NOTICE` + 原工程文件哈希登记（2026-12-04 删除），不另设 third-party 目录 | 原工程归档目录（2026-12-04 删除）；`04-architecture/04-baseline-adoption.md` 第 6 节（上游同步与许可合规） |
+| `01-baseline-assessment.md:11,25`；`02-target-architecture.md:109` | 源码展开在原工程归档目录（2026-12-04 删除）；导入时建立 `third-party/base/NOTICE` | 不展开源码，只带归档、清单与哈希；来源登记只用根 `NOTICE` + 来源登记（2026-12-04 删除） + 原工程文件哈希登记（2026-12-04 删除），不另设 third-party 目录 | 原工程归档目录（2026-12-04 删除）；`04-architecture/04-baseline-adoption.md` 第 6 节（上游同步与许可合规） |
 | `01-baseline-assessment.md:70,105`；`03-stack-decisions.md` 的 ADR-N09 | 生产权限绑定 immutable 身份（飞书 open_id/union_id）允许列表 | 只用密码的具名账号（负责人 + 具名管理员），不接飞书登录，不排期动态码 | DEC-05；`04-architecture/04-baseline-adoption.md` 的“负责人 + 具名管理员与审计”一节；ADR-0018 |
 | `01-baseline-assessment.md:69` | 飞书发送改为“仅发送通过发布规则的公开版本与明确订阅范围” | 飞书只作运行告警渠道，随首次生产部署上线；内容推送是不排期的扩展候选 | DEC-06、DEC-45 |
 | `01-baseline-assessment.md:63`；`02-target-architecture.md:177`；`03-stack-decisions.md:18` | pgvector / embedding 可选 | embedding 按新增付费依赖处理，须基准证明必要并经 Owner 同意；事件召回先用确定性候选 + DeepSeek 判定 | DEC-29 |
