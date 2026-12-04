@@ -48,22 +48,24 @@ cleanup_tools() {
 }
 trap cleanup_tools EXIT
 scp -q "${ssh_opts[@]}" "$here"/{release-transfer.py,release_artifact.py,release_capacity.py,release-cache.py,selection_env.py,registry_pull.py} "$host:$tools/"
+shadow_basis=
+args=("$sha" "$tree" "$manifest" "$bytes")
+if [[ -n ${AIMINE_BASIS_DIR:-} ]]; then
+  [[ $AIMINE_BASIS_DIR =~ ^/opt/[A-Za-z0-9_./-]+$ && $AIMINE_BASIS_DIR != *..* ]] || { echo 'Invalid active-bundle directory' >&2; exit 2; }
+  args+=(--basis "$AIMINE_BASIS_DIR")
+  shadow_basis="--basis $AIMINE_BASIS_DIR"
+fi
 phase=registry-shadow
 # Shadow only (TASK-0762): time a pull by digest from ghcr.io and check it. The bundle below still deploys;
 # no outcome here stops the release, and nothing it pulls is used by a container.
 python3 -B "$here/registry_pull.py" fetch "$sha" "$local_dir/files" "$local_dir/shadow-plan.json" || true
 if scp -q "${ssh_opts[@]}" "$local_dir/shadow-plan.json" "$host:$tools/shadow-plan.json" &&
   scp -q "${ssh_opts[@]}" "$local_dir/files/release-manifest.json" "$host:$tools/shadow-manifest.json" &&
-  shadow=$(remote "python3 -B $tools/registry_pull.py pull $tools/shadow-plan.json $tools/shadow-manifest.json"); then :; else
+  shadow=$(remote "python3 -B $tools/registry_pull.py pull $tools/shadow-plan.json $tools/shadow-manifest.json $shadow_basis"); then :; else
   shadow='{"result": "failed", "reason": "shadow step did not run"}'
 fi
 printf '%s\n' "$shadow" | tee "$local_dir/shadow.json"
 phase=transfer
-args=("$sha" "$tree" "$manifest" "$bytes")
-if [[ -n ${AIMINE_BASIS_DIR:-} ]]; then
-  [[ $AIMINE_BASIS_DIR =~ ^/opt/[A-Za-z0-9_./-]+$ && $AIMINE_BASIS_DIR != *..* ]] || { echo 'Invalid active-bundle directory' >&2; exit 2; }
-  args+=(--basis "$AIMINE_BASIS_DIR")
-fi
 remote "python3 -B $tools/release-transfer.py prepare ${args[*]}"
 transfer_start=$SECONDS
 "$rsync_bin" --checksum --no-whole-file --copy-dest="$slot/basis" --partial-dir=.rsync-partial \

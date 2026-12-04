@@ -383,6 +383,31 @@ class CapacityTests(unittest.TestCase):
                 (stage / name / "release-manifest.json").write_text(json.dumps({"image": {"tar_bytes": size}}))
             self.assertEqual(rp.staged_image_tar_bytes(stage), 900)
 
+    def test_an_explicit_basis_outside_the_staging_tree_counts(self):
+        # Codex review of #636, round 3: release-one.sh accepts AIMINE_BASIS_DIR outside the staging tree, and
+        # release-transfer.py prepare budgets its real image size.
+        with tempfile.TemporaryDirectory() as temp:
+            stage, basis = Path(temp) / "stage", Path(temp) / "elsewhere"
+            stage.mkdir(); basis.mkdir()
+            (basis / "release-manifest.json").write_text(json.dumps({"image": {"tar_bytes": 2_500_000_000}}))
+            self.assertEqual(rp.staged_image_tar_bytes(stage), 0)
+            staged = rp.staged_image_tar_bytes(stage, basis)
+            self.assertEqual(staged, 2_500_000_000)
+            with self.assertRaisesRegex(ValueError, "explicit basis bundle unreadable"):
+                rp.staged_image_tar_bytes(stage, Path(temp) / "missing")
+        roomy = 50 * GIB
+        gate = rp.DISK_FLOOR + 2 * self.files + staged
+        layout = lambda stage_space: {rp.ROOT: ("1", roomy), rp.BACKUP_ROOT: ("1", roomy), self.DOCKER: ("4", roomy), rp.STAGE: ("4", stage_space)}
+        # Space the formal prepare passes with when the shadow is skipped, but not after the shadow takes its share.
+        with self.assertRaisesRegex(rp.Skip, '"prepare": false'):
+            self.run_capacity(layout(gate + self.shadow - 1), staged=staged)
+        self.assertTrue(self.run_capacity(layout(gate + self.shadow), staged=staged)["prepare"])
+
+    def test_release_one_hands_the_explicit_basis_to_the_shadow(self):
+        source = Path(__file__).with_name("release-one.sh").read_text()
+        self.assertLess(source.index('shadow_basis="--basis $AIMINE_BASIS_DIR"'), source.index("phase=registry-shadow"))
+        self.assertIn("$tools/shadow-manifest.json $shadow_basis", source)
+
     def test_docker_on_its_own_device_must_also_keep_the_import(self):
         required = self.formal_required()["1"]
         retained = self.MANIFEST["image"]["layer_blob_bytes"] + self.MANIFEST["image"]["layer_tar_bytes"]
@@ -435,13 +460,13 @@ class ReleaseWrapperTests(unittest.TestCase):
 
     def test_release_continues_when_the_shadow_step_breaks(self):
         source = Path(__file__).with_name("release-one.sh").read_text()
-        block = source[source.index("phase=registry-shadow"):source.index("phase=transfer\nargs=")]
+        block = source[source.index("phase=registry-shadow"):source.index("phase=transfer\nremote ")]
         with tempfile.TemporaryDirectory() as temp:
             stub = Path(temp) / "python3"
             stub.write_text("#!/bin/sh\nexit 3\n")
             stub.chmod(0o755)
             script = ("set -Eeuo pipefail; trap 'echo trapped; exit 9' ERR; here=/x; sha=s; local_dir=" + temp
-                      + "; ssh_opts=(); host=h; tools=/t\nscp() { return 1; }\nremote() { return 1; }\n" + block + "echo continued")
+                      + "; ssh_opts=(-q); shadow_basis=; host=h; tools=/t\nscp() { return 1; }\nremote() { return 1; }\n" + block + "echo continued")
             result = subprocess.run(["bash", "-c", script], capture_output=True, text=True, env={"PATH": f"{temp}:/usr/bin:/bin"})
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertEqual(result.stdout.splitlines()[-2:], ['{"result": "failed", "reason": "shadow step did not run"}', "continued"])

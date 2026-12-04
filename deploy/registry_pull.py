@@ -156,11 +156,15 @@ def measured_persistent(docker):
     return int(value)
 
 
-def staged_image_tar_bytes(stage=None):
-    """Upper bound for the temporary basis release-transfer.py prepare budgets: the largest staged image."""
+def staged_image_tar_bytes(stage=None, basis=None):
+    """Upper bound for the temporary basis release-transfer.py prepare budgets: the largest staged image, and the
+    operator's explicit active bundle (AIMINE_BASIS_DIR, possibly outside the staging tree) when one is given."""
     stage = stage or STAGE
-    sizes = [json.loads(path.read_text())["image"]["tar_bytes"]
-             for mask in ("channel-*/files/release-manifest.json", "*/release-manifest.json") for path in stage.glob(mask)]
+    manifests = [path for mask in ("channel-*/files/release-manifest.json", "*/release-manifest.json") for path in stage.glob(mask)]
+    if basis is not None:
+        require(basis.is_dir() and not basis.is_symlink() and (basis / "release-manifest.json").is_file(), "explicit basis bundle unreadable")
+        manifests.append(basis / "release-manifest.json")
+    sizes = [json.loads(path.read_text())["image"]["tar_bytes"] for path in manifests]
     require(all(type(size) is int and size > 0 for size in sizes), "staged manifest sizes invalid")
     return max(sizes, default=0)
 
@@ -311,6 +315,7 @@ def main():
     pulling = commands.add_parser("pull")
     pulling.add_argument("plan", type=Path)
     pulling.add_argument("manifest", type=Path, help="this release's release-manifest.json, for the capacity check")
+    pulling.add_argument("--basis", type=Path, help="the operator's explicit active bundle, as given to release-transfer.py")
     args = parser.parse_args()
     if args.command == "fetch":
         try:
@@ -334,7 +339,8 @@ def main():
                 root = docker("info", "--format", "{{.DockerRootDir}}")
                 if root.returncode != 0 or not root.stdout.strip().startswith("/"):
                     raise Skip("Docker data directory unknown")
-                return capacity(planned, args.manifest, Path(root.stdout.strip()), lambda: measured_persistent(docker))
+                return capacity(planned, args.manifest, Path(root.stdout.strip()), lambda: measured_persistent(docker),
+                                staged=lambda: staged_image_tar_bytes(basis=args.basis))
 
             outcome = locked(LOCK, LOCK_SECONDS, lambda: pull(plan, docker, check))
     except Skip as reason:
