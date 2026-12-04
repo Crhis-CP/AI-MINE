@@ -166,9 +166,17 @@ const requestBytes = (a: AnalyzeInputArticle) => requestBytesOf([SHARED_ANALYSIS
 /**
  * The comparison's prices, fixed when each model first runs in it (prices.json beside the sample): the ledger prices
  * every earlier attempt at them, so a later --price or a changed price table cannot rewrite what was spent. A --price
- * that differs from a model's fixed price is refused.
+ * that differs from a model's fixed price is refused, and so is a first price for a model the receipts already show
+ * billed in this comparison (its snapshot was left behind, say the sample was copied to another folder).
  */
-function priceSnapshot(file: string, comparison: string, apiModel: string, offered: Price, explicit: boolean): Record<string, Price> {
+function priceSnapshot(
+  file: string,
+  comparison: string,
+  apiModel: string,
+  offered: Price,
+  explicit: boolean,
+  billed: ReadonlySet<string | null>,
+): Record<string, Price> {
   const snapshot = existsSync(file)
     ? (json(file) as { format: string; comparison: string; prices: Record<string, Price> })
     : { format: "writing-bakeoff-prices-v1", comparison, prices: {} };
@@ -179,6 +187,7 @@ function priceSnapshot(file: string, comparison: string, apiModel: string, offer
       throw new Error(`这个比较已按 ${fixed.miss},${fixed.hit},${fixed.out} 给 ${apiModel} 定价；一个比较只用一套价格，要换价请重新抽样`);
     return snapshot.prices;
   }
+  if (billed.has(apiModel)) throw new Error(`回执里这个比较已经有 ${apiModel} 的计费，但 ${file} 里没有它的价格：请放回原来的 prices.json，不要重新定价`);
   snapshot.prices[apiModel] = offered;
   if (existsSync(file)) save(file, snapshot);
   else create(file, JSON.stringify(snapshot, null, 2));
@@ -223,7 +232,8 @@ async function runModel() {
     const [held] = await lock<{ ok: boolean }[]>`SELECT pg_try_advisory_lock(hashtext(${tag})) AS ok`;
     if (!held!.ok) throw new Error("另一个进程正在跑这个比较，等它结束");
     const dir = path.dirname(samplePath);
-    const prices = priceSnapshot(path.join(dir, "prices.json"), sample.comparison!, spec.model, offered, !!values.price);
+    const billed = new Set((await ledger(suffix)).map((a) => a.model));
+    const prices = priceSnapshot(path.join(dir, "prices.json"), sample.comparison!, spec.model, offered, !!values.price, billed);
     const price = prices[spec.model]!;
     const priceOf = (m: string | null) => (m ? (prices[m] ?? null) : null);
     const done = new Set(

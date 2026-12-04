@@ -3,7 +3,7 @@
 // model already wrote and write no analysis.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -52,6 +52,7 @@ test("cost: uncached input at the miss rate, cached at the hit rate, output at t
   assert.throws(() => parsePrice("1,,4"), RangeError, "an empty field is not a zero price");
   assert.throws(() => parsePrice("1,0.02,Infinity"), RangeError);
   assert.throws(() => parsePrice(`1,0.02,${"9".repeat(320)}`), RangeError, "digits that read as Infinity");
+  assert.throws(() => parsePrice("1,2,4"), /cache-hit/, "the bound prices input at the miss rate");
   assert.equal(parseYuanCap("3"), 3);
   for (const bad of ["Infinity", "", "0", "-1", "1e9999", "3 yuan", undefined]) assert.throws(() => parseYuanCap(bad), RangeError, String(bad));
   assert.equal(callBound(1_000, 16_384, pro), (1_000 * 4.5 + 16_384 * 13.5) / 1e6);
@@ -351,6 +352,36 @@ test("draw takes selected items the content understanding wrote; run calls only 
     );
     const snapshot = JSON.parse(readFileSync(path.join(folder, "prices.json"), "utf8"));
     assert.deepEqual(snapshot.prices, { "deepseek-v4-pro": pro, "deepseek-flash": flash });
+    // The sample copied to another folder without its snapshot: a model already billed is not priced again.
+    const moved = path.join(dir, "moved");
+    mkdirSync(moved);
+    writeFileSync(path.join(moved, "samples.json"), readFileSync(samples));
+    await assert.rejects(
+      node(
+        [
+          "scripts/eval-writing.ts",
+          "run",
+          "--model",
+          "deepseek-v4-pro",
+          "--sample",
+          path.join(moved, "samples.json"),
+          "--yuan-cap",
+          "5",
+          "--price",
+          "4.5,0.15,6.75",
+        ],
+        env,
+      ),
+      /放回原来的 prices.json/,
+    );
+    assert.ok(!existsSync(path.join(moved, "prices.json")));
+    // With the whole snapshot back, the comparison goes on at its prices (a cap already spent: no request goes).
+    writeFileSync(path.join(moved, "prices.json"), readFileSync(path.join(folder, "prices.json")));
+    const resumedRun = await node(
+      ["scripts/eval-writing.ts", "run", "--model", "deepseek-v4-pro", "--sample", path.join(moved, "samples.json"), "--yuan-cap", "0.001"],
+      env,
+    );
+    assert.match(resumedRun.stdout, /已结算 0\.216 元/);
     const latestSpentBefore = async () => {
       await node(["scripts/eval-writing.ts", "run", "--model", "deepseek-flash", "--sample", samples, "--yuan-cap", "5"], env);
       const last = readdirSync(folder)

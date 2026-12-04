@@ -25,6 +25,8 @@ export function parsePrice(text: string): Price {
   const [miss, hit, out] = fields.map(Number) as [number, number, number];
   // A long run of digits passes the format yet reads as Infinity.
   if (![miss, hit, out].every(Number.isFinite)) throw new RangeError("--price is miss,hit,out in CNY per million tokens");
+  // The bound prices every input token at the miss rate, so a cache hit may not cost more than a miss.
+  if (hit > miss) throw new RangeError("--price: the cache-hit price is above the miss price");
   return { miss, hit, out };
 }
 /** A yuan cap: a finite positive amount (Infinity or an empty value would lift the cap). */
