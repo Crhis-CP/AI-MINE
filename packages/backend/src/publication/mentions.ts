@@ -5,6 +5,7 @@
 // because every caller still applies its own visibility condition.
 import { COUNTRY_ALIASES, JURISDICTIONS, jurisdictionDescendants } from "@amp/industry/jurisdictions";
 import { ENTITIES, MINERAL_TAGS, TAG_SYNONYMS } from "@amp/industry/taxonomy";
+import { storedCaseLike } from "./read-predicates.ts";
 const FOLD_DROP = /[\s（）()【】[\]「」『』·・,，.。\-‐‑–—_/]/g;
 const SHORT_LATIN = new Set(["drc", "uk", "eu", "un"]);
 /** Single-character minerals that also sit inside unrelated words. Strip those words, then look. */
@@ -278,7 +279,9 @@ export function termExpands(term: string) {
 /** Bound pattern values for fixed SQL predicates; preserves the existing alias and guarded-character rules. */
 export interface TextMatchValues {
   active: boolean;
+  /** Lower-cased LIKE patterns, compared with LIKE once storedCaseLike() holds and with ILIKE (ilikes) until then. */
   likes: string[];
+  ilikes: string[];
   latin: string[];
   guardRemovals: string[];
   guardLikes: string[];
@@ -287,20 +290,27 @@ export interface TextMatchValues {
   /**
    * LIKE patterns of which every text this matches contains at least one, for the trigram indexes to narrow the rows
    * read before the exact match runs: the like and Latin needles themselves, lower-cased like the stored text. Null
-   * when no such set is known: a guarded needle can match only once its blockers are cut out of the text, and a needle
-   * shorter than a trigram cannot narrow an index lookup.
+   * when no such set is known: a guarded needle can match only once its blockers are cut out of the text, a needle
+   * shorter than a trigram cannot narrow an index lookup, and before storedCaseLike() holds a case-sensitive LIKE could
+   * drop a text that ILIKE matches.
    */
   contains: string[] | null;
 }
 function containsPatterns(needles: Needle[]) {
-  return needles.length && needles.every((n) => n.kind !== "guarded" && [...n.text.trim()].length >= 3) ? needles.map((n) => likePattern(n.text)) : null;
+  return storedCaseLike() && needles.length && needles.every((n) => n.kind !== "guarded" && [...n.text.trim()].length >= 3)
+    ? needles.map((n) => likePattern(n.text))
+    : null;
+}
+function likeValues(patterns: string[]): { likes: string[]; ilikes: string[] } {
+  const none: string[] = [];
+  return storedCaseLike() ? { likes: patterns, ilikes: none } : { likes: none, ilikes: patterns };
 }
 function needleValues(needles: Needle[]): TextMatchValues {
   return {
     active: needles.length > 0,
     contains: containsPatterns(needles),
     bodyPrefix: null,
-    likes: needles.filter((n) => n.kind === "like").map((n) => likePattern(n.text)),
+    ...likeValues(needles.filter((n) => n.kind === "like").map((n) => likePattern(n.text))),
     latin: needles.filter((n) => n.kind === "latin").map((n) => `(^|[^a-z0-9])${escapeReg(n.text.toLowerCase())}([^a-z0-9]|$)`),
     guardRemovals: needles
       .filter((n) => n.kind === "guarded")
@@ -327,7 +337,7 @@ export function readMatcherValues(tag: string | null | undefined, topicTags: str
     return {
       ...needleValues([]),
       active: true,
-      likes: texts.map(likePattern),
+      ...likeValues(texts.map(likePattern)),
       contains: containsPatterns(texts.map((text) => ({ kind: "like", text, blockers: [] }))),
       bodyPrefix: /^[a-z0-9]+$/.test(plain) ? `(^|[^a-z0-9])${plain}` : null,
     };

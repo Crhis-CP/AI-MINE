@@ -1,7 +1,7 @@
 import { legacyText } from "./fixtures/reader-legacy-predicates.ts";
 import { tag } from "./setup.ts";
 import assert from "node:assert/strict";
-import { after, test } from "node:test";
+import { after, before, test } from "node:test";
 import { closeDb, sql, withCustomPlans } from "@amp/backend/db";
 import { loadPool, searchTerms } from "@amp/backend/publication/pool";
 import { listedCondition } from "../packages/backend/src/publication/items.ts";
@@ -10,13 +10,19 @@ import {
   bodyTextMatches,
   poolDirectTextMatches,
   publicationTextMatches,
+  lowerCaseAgrees,
   reportSearchTextMatches,
+  storedCaseChecked,
 } from "../packages/backend/src/publication/read-predicates.ts";
 
-// Search reads compare the stored lower-case text with LIKE, and report searches let the trigram indexes pick the
-// candidate rows first (TASK-0757).
+// Search reads compare the stored lower-case text with LIKE where the database's lower() agrees with JavaScript's, and
+// report searches then let the trigram indexes pick the candidate rows first (TASK-0757). Elsewhere they keep ILIKE.
 const source = `search-like-${tag()}`;
 after(closeDb);
+let caseLike = false;
+before(async () => {
+  caseLike = await storedCaseChecked();
+});
 // Mixed scripts, accents, the dotted capital I, sharp s, final sigma and literal LIKE wildcards are where lower-casing
 // differs most between languages and implementations.
 const texts = [
@@ -31,20 +37,33 @@ const texts = [
 ];
 const now = new Date("2026-10-12T12:00:00+08:00");
 
-test("whatever JavaScript lower-cases, PostgreSQL's lower() leaves as it is", async () => {
-  // Every code point PostgreSQL's lower() changes is one JavaScript changes too. Stored text and patterns are lower-cased
-  // by JavaScript (publish.ts, mentions.ts), so lower() is the identity on both and ILIKE equals LIKE on them.
+test("the process uses LIKE exactly when whatever JavaScript lower-cases, PostgreSQL's lower() leaves as it is", async () => {
+  // Stored text and patterns are lower-cased by JavaScript (publish.ts, mentions.ts). If every code point lower()
+  // changes is one JavaScript changes too, lower() is the identity on both and ILIKE equals LIKE on them.
   const changed = await sql<{ cp: number }[]>`SELECT cp FROM generate_series(1, 1114111) AS cp
     WHERE cp NOT BETWEEN 55296 AND 57343 AND lower(chr(cp)) <> chr(cp)`;
   assert.ok(changed.length > 26, "the database lower-cases beyond ASCII");
   const missed = changed.map(({ cp }) => String.fromCodePoint(cp)).filter((ch) => ch.toLowerCase() === ch);
-  assert.deepEqual(missed, []);
+  assert.equal(caseLike, missed.length === 0, `code points only the database lower-cases: ${missed.join(" ")}`);
+  const values = readMatcherValues(null, null, [], ["rigi"]).term0;
+  assert.deepEqual([values.likes, values.ilikes], caseLike ? [["%rigi%"], []] : [[], ["%rigi%"]]);
   // JavaScript's lower case is final: each character it produces is one it leaves as it is.
   for (let cp = 1; cp <= 0x10ffff; cp++) {
     if (cp >= 0xd800 && cp <= 0xdfff) continue;
     const lower = String.fromCodePoint(cp).toLowerCase();
     for (const ch of lower) if (ch.toLowerCase() !== ch) assert.fail(`U+${cp.toString(16)} lower-cases to ${ch}, which is not final`);
   }
+});
+
+test("a database that lower-cases a code point JavaScript leaves alone keeps ILIKE", async () => {
+  // A stand-in database whose lower() is JavaScript's, optionally with one extra mapping. U+038D is unassigned: Node
+  // leaves it alone, while a macOS libc lower-cases it to U+03CD.
+  const database = (extra: Record<string, string>) =>
+    (async (_strings: TemplateStringsArray, text: string) => [
+      { agrees: [...text].map((ch) => extra[ch] ?? ch.toLowerCase()).join("") === text },
+    ]) as unknown as Parameters<typeof lowerCaseAgrees>[0];
+  assert.equal(await lowerCaseAgrees(database({})), true);
+  assert.equal(await lowerCaseAgrees(database({ "\u038d": "\u03cd" })), false);
 });
 
 test("on stored lower-case text, every reader text predicate keeps the case-insensitive result", async () => {
@@ -78,7 +97,7 @@ test("on stored lower-case text, every reader text predicate keeps the case-inse
       FROM unnest(${texts.map((text) => text.toLowerCase())}::text[]) AS p(search_text)
       CROSS JOIN LATERAL (SELECT p.search_text AS direct, p.search_text AS body) ps`;
     for (const row of rows) {
-      const label = `${JSON.stringify(match.likes.concat(match.latin, match.guardLikes))} / ${row.text}`;
+      const label = `${JSON.stringify([...match.likes, ...match.ilikes, ...match.latin, ...match.guardLikes])} / ${row.text}`;
       assert.equal(row.current, row.previous, label);
       assert.equal(row.direct, row.previous, label);
       assert.equal(row.body, row.previous, label);
@@ -87,8 +106,12 @@ test("on stored lower-case text, every reader text predicate keeps the case-inse
   }
 });
 
-test("terms carry index candidates only when every needle narrows a trigram lookup and no blocker is cut first", () => {
+test("terms carry index candidates only when every needle narrows a trigram lookup and no blocker is cut first", (t) => {
   const term = (q: string) => readMatcherValues(null, null, [], searchTerms(q)).term0;
+  if (!caseLike) {
+    assert.equal(term("rigi").contains, null, "no case-sensitive candidates while ILIKE is kept");
+    return t.skip("this database's lower() changes code points JavaScript leaves alone");
+  }
   assert.deepEqual(term("rigi").contains, ["%rigi%"]);
   assert.deepEqual(term("literal%_link").contains, ["%literal\\%\\_link%"], "wildcards stay literal");
   assert.equal(term("ab").contains, null, "two characters make no trigram");
@@ -148,7 +171,7 @@ test("search results, report groups and source facets keep the same rows, and re
     assert.deepEqual(relevance.items.map((x) => x.id).sort(), expectedRelevance, `${q} by relevance`);
   }
   const match = readMatcherValues(null, null, [], ["unrelatedquarryname"]).term0;
-  for (const relevance of [false, true]) {
+  for (const relevance of caseLike ? [false, true] : []) {
     const plan = await withCustomPlans(async (tx) => {
       // A few test rows make any index look alike: leave the planner only bitmap scans, which need an index condition.
       await tx`SET LOCAL enable_seqscan=off`;
