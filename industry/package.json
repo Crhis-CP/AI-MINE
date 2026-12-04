@@ -33,6 +33,8 @@
     "./policy-instruments": "./policy-instruments.ts",
     "./mining-taxonomy": "./mining-taxonomy.ts",
     "./source-targets": "./source-targets.ts",
+    "./source-candidates": "./source-candidates.ts",
+    "./source-pipeline": "./source-pipeline.ts",
     "./wording": "./wording.ts"
   },
   "dependencies": {

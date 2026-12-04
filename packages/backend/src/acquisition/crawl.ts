@@ -20,7 +20,7 @@ import {
   robotsObservation,
   saveRobots,
 } from "./pacing.ts";
-export { CrawlBlocked, CrawlDeferred, CrawlObsolete } from "./pacing.ts";
+export { CrawlBlocked, CrawlDeferred, CrawlObsolete, hostReadyAt } from "./pacing.ts";
 export { SourceCrawlProfile as CrawlProfile } from "@amp/backend/sources/config-keys";
 type Get = (url: string, options: GuardedFetchOptions) => Promise<GuardedResponse>;
 type Context = {

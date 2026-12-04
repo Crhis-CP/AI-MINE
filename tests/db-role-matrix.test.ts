@@ -196,6 +196,7 @@ test("every real role has exactly the approved table, column, sequence and cross
       "reports.correction_jobs",
       "reports.reconciliation_commands",
       "reports.reconciliation_jobs",
+      "sources.source_candidates",
       "sources.source_config_activations",
       "sources.source_config_drafts",
       "sources.source_policy_current",
