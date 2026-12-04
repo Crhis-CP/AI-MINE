@@ -34,6 +34,7 @@ PULL_SECONDS = 900
 LOCK_SECONDS = 60
 LOCK = Path("/opt/aimine/.ops/release.lock")
 ROOT = Path("/opt/aimine")
+STAGE = Path("/opt/aimine-release-stage")
 BACKUP_ROOT = Path("/opt/aimine-backup")
 PHASES = ("before_import", "before_backup")
 
@@ -134,29 +135,35 @@ def capacity(plan, manifest_file, docker_root, observe=release_capacity.filesyst
              backup=release_capacity.latest_backup):
     """The shadow image stays on disk, so the formal release must still pass its own preflight without that space.
 
-    The same release_capacity.evaluate runs for both preflight phases with the shadow's compressed and unpacked size
-    taken from every observed filesystem on Docker's device. No shared-snapshot discount. Anything unknown skips."""
+    The shadow runs before the bundle is transferred, and the formal preflight assumes the bundle is already on disk.
+    So two reservations come off the observed space, on whichever device holds them: the shadow's compressed and
+    unpacked size on Docker's device, and the not-yet-transferred bundle twice (copy plus resumable partial, as
+    release-transfer.py prepare reserves) on the staging device. Then the same release_capacity.evaluate runs for both
+    preflight phases. No shared-snapshot discount. Anything unknown skips."""
     try:
         require(file_info(manifest_file)["sha256"] == plan["manifest_sha256"], "release manifest is not the planned one")
         manifest = json.loads(manifest_file.read_text())
         shadow = plan["total_bytes"] + plan["unpacked_bytes"]
-        docker_fs = observe(docker_root)
-        observed = {"root": observe(ROOT), "backup": observe(BACKUP_ROOT), "memory_available_bytes": memory()}
-        for key in ("root", "backup"):
-            if observed[key]["device"] == docker_fs["device"]:
-                observed[key] = {**observed[key], "available_bytes": observed[key]["available_bytes"] - shadow}
+        bundle = manifest["image"]["bytes"] + manifest["source"]["bytes"]
+        docker_fs, stage_fs = observe(docker_root), observe(STAGE)
+        reserve = {}
+        for device, size in ((docker_fs["device"], shadow), (stage_fs["device"], 2 * bundle)):
+            reserve[device] = reserve.get(device, 0) + size
+        less = lambda fs: {**fs, "available_bytes": fs["available_bytes"] - reserve.get(fs["device"], 0)}
+        observed = {"root": less(observe(ROOT)), "backup": less(observe(BACKUP_ROOT)), "memory_available_bytes": memory()}
         previous = backup(BACKUP_ROOT)
         results = {phase: release_capacity.evaluate(manifest, previous, observed, phase) for phase in PHASES}
         # Formal preflight assumes Docker lives on the release root; if it does not, the import still lands there.
         retained = manifest["image"]["layer_blob_bytes"] + manifest["image"]["layer_tar_bytes"]
         separate = docker_fs["device"] not in {observed["root"]["device"], observed["backup"]["device"]}
-        docker_ok = not separate or docker_fs["available_bytes"] - shadow >= DISK_FLOOR + retained
+        docker_ok = not separate or less(docker_fs)["available_bytes"] >= DISK_FLOOR + retained
     except Skip:
         raise
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise Skip(f"capacity unknown: {type(error).__name__}: {str(error)[:160]}") from None
     passed = all(result["passed"] for result in results.values()) and docker_ok
-    summary = {"shadow_bytes": shadow, "phases": {phase: result["passed"] for phase, result in results.items()},
+    summary = {"shadow_bytes": shadow, "bundle_reserve_bytes": 2 * bundle,
+               "phases": {phase: result["passed"] for phase, result in results.items()},
                "docker_separate_device_ok": docker_ok if separate else None, "passed": passed}
     if not passed:
         raise Skip("formal release would lose its capacity margin: " + json.dumps(summary, sort_keys=True))
@@ -187,8 +194,13 @@ def pull(plan, docker, check_capacity, free=lambda: shutil.disk_usage(ROOT).free
     except Skip as reason:
         # Not enough margin, or unknown: also give back what the old shadow holds, so it cannot be what
         # makes the formal preflight fail. Only our exact registry names, as below.
-        released = [name for name in held if docker("image", "rm", name).returncode == 0]
-        raise Skip(f"{reason}; released old shadow: {len(released)} of {len(held)}") from None
+        # The local tag is ours too: Docker frees an image only when every name on it is gone. A formal release's
+        # own tags (classic store, same ID) stay, so its image is never removed here.
+        names = [SHADOW_TAG, *held] if previous else []
+        removed = [name for name in names if docker("image", "rm", name).returncode == 0]
+        left = docker.inspect(previous["Id"]) if previous else None
+        state = "none held" if not previous else "image freed" if left is None else "names removed, image still used by other tags"
+        raise Skip(f"{reason}; old shadow: {state} ({len(removed)} of {len(names)} names removed)") from None
     before = free()
     started = clock()
     try:
