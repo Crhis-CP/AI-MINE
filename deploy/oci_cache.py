@@ -391,35 +391,38 @@ def measured_persistent():
 
 
 def leftovers(manifest):
-    """What a failed layer import leaves where the formal preflight puts Docker and source staging (its root
-    filesystem): this attempt's unpacked source, and the image Docker loaded, whole or in part, before the load or the
-    identity check after it failed (production-release.sh exits 75 without touching either). Counted the way
-    release_capacity.evaluate counts an import, without assuming Docker reuses the layers."""
+    """What a failed layer import leaves (production-release.sh exits 75 without touching either), each where it is:
+    this attempt's unpacked source in its stage directory (staging device), and the image Docker loaded, whole or in
+    part, before the load or the identity check after it failed (the root device, where the formal preflight puts
+    Docker). The image is counted the way release_capacity.evaluate counts an import, without assuming Docker reuses
+    the layers."""
     image = manifest["image"]
-    return manifest["source"]["tar_bytes"] + max(image["tar_bytes"], image["layer_blob_bytes"] + image["layer_tar_bytes"])
+    return {"source_bytes": manifest["source"]["tar_bytes"],
+            "image_bytes": max(image["tar_bytes"], image["layer_blob_bytes"] + image["layer_tar_bytes"])}
 
 
 def admission(stage, need, manifest, bundle, room, persistent=measured_persistent, observe=release_capacity.filesystem,
               memory=release_capacity.memory_available, backup=release_capacity.latest_backup):
     """The worst case of the layer route: the layers land (`need` bytes, staging device), the import fails and leaves
-    its `leftovers` (root device), then the bundle (`bundle` bytes, staging device) comes after them. Each amount is
-    taken from its own device, summed when they share one. Then release-transfer.py prepare's own requirement for the
-    bundle (`room`, with the basis it will choose) must hold before the bundle arrives, and the formal preflight, both
-    phases, by the same release_capacity.evaluate and persistent-file measurement, after it. The bundle route alone
-    needs none of this; when it would pass and layers-then-bundle would not, the bundle route is taken. Anything
-    unknown raises, and the bundle route is taken."""
+    its `leftovers` (source on the staging device, image on the root device), then the bundle (`bundle` bytes, staging
+    device) comes after them. Each amount is taken from its own device, summed when they share one, the same at both
+    checks: release-transfer.py prepare's own requirement for the bundle (`room`, with the basis it will choose) before
+    the bundle arrives, and the formal preflight, both phases, by the same release_capacity.evaluate and
+    persistent-file measurement, after it. The bundle route alone needs none of this; when it would pass and
+    layers-then-bundle would not, the bundle route is taken. Anything unknown raises, and the bundle route is taken."""
     stage_fs, root_fs, backup_fs = observe(stage), observe(ROOT), observe(BACKUP_ROOT)
     left = leftovers(manifest)
 
     def less(fs, staged):
-        taken = (staged if fs["device"] == stage_fs["device"] else 0) + (left if fs["device"] == root_fs["device"] else 0)
+        taken = ((staged + left["source_bytes"]) if fs["device"] == stage_fs["device"] else 0) + \
+                (left["image_bytes"] if fs["device"] == root_fs["device"] else 0)
         return {**fs, "available_bytes": fs["available_bytes"] - taken}
     observed = {"root": less(root_fs, need + bundle), "backup": less(backup_fs, need + bundle), "memory_available_bytes": memory()}
     previous = dict(backup(BACKUP_ROOT))
     previous["persistent_bytes"] = max(persistent(), previous.get("persistent_bytes", 0))
     phases = {phase: release_capacity.evaluate(manifest, previous, observed, phase)["passed"] for phase in ("before_import", "before_backup")}
     fits = less(stage_fs, need)["available_bytes"] >= room
-    result = {"need_bytes": need, "leftover_bytes": left, "bundle_bytes": bundle, "formal_preflight_after_fallback": phases,
+    result = {"need_bytes": need, "leftovers": left, "bundle_bytes": bundle, "formal_preflight_after_fallback": phases,
               "bundle_room": room, "bundle_fallback_fits": fits, "persistent_bytes": previous["persistent_bytes"],
               "available_bytes": {"stage": stage_fs["available_bytes"], "root": root_fs["available_bytes"]},
               "same_device": stage_fs["device"] == root_fs["device"]}

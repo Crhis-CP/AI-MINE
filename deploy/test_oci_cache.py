@@ -265,8 +265,9 @@ class Server(Fixture):
         sample = {"dump_bytes": 1_500_000_000, "program_named_bytes": 400_000_000, "persistent_bytes": 10_000_000}
         need, bundle = 195_000_000, 208_000_000
         # A failed import leaves its unpacked source and the image as release_capacity.evaluate counts an import.
-        left = 80_000_000 + max(600_000_000, 195_000_000 + 600_000_000)
-        self.assertEqual(oci_cache.leftovers(manifest), left)
+        source_left, image_left = 80_000_000, max(600_000_000, 195_000_000 + 600_000_000)
+        self.assertEqual(oci_cache.leftovers(manifest), {"source_bytes": source_left, "image_bytes": image_left})
+        left = source_left + image_left
 
         def sample_fs(device, available):
             return {"path": "/", "device": device, "total_bytes": 40 * gib, "free_bytes": available, "available_bytes": available,
@@ -294,11 +295,17 @@ class Server(Fixture):
         passed = admit(required + worst)
         self.assertEqual(passed["formal_preflight_after_fallback"], {"before_import": True, "before_backup": True})
         self.assertTrue(passed["same_device"])
-        # Two devices: the leftovers are the root device's, the layers and the bundle the staging device's.
+        # Two devices: the loaded image is the root device's; the layers, the unpacked source and the bundle the
+        # staging device's.
         with self.assertRaisesRegex(oci_cache.Skip, "formal preflight"):
-            admit(required + left - 1, stage=20 * gib)
-        split = admit(required + left, stage=20 * gib)
+            admit(required + image_left - 1, stage=20 * gib)
+        split = admit(required + image_left, stage=20 * gib)
         self.assertFalse(split["same_device"])
+        # Only the staging device narrow: release-transfer.py's room must still hold after the layers and the failed
+        # attempt's source, though the bundle alone would fit.
+        with self.assertRaisesRegex(oci_cache.Skip, '"bundle_fallback_fits": false'):
+            admit(22 * gib, stage=10 ** 9 + need + source_left - 1, room=10 ** 9)
+        self.assertTrue(admit(22 * gib, stage=10 ** 9 + need + source_left, room=10 ** 9)["bundle_fallback_fits"])
         with self.assertRaisesRegex(oci_cache.Skip, '"bundle_fallback_fits": false'):
             admit(20 * gib, stage=need + 1000, room=1001)  # the staging device is the one release-transfer.py checks
         # release-transfer.py prepare's own requirement (with the basis it chooses), before the bundle arrives: on one
