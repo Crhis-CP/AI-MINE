@@ -1,5 +1,6 @@
 import { defineServerModule } from "@amp/backend/modules";
 import { registerAdminSite } from "./backend/site-http.ts";
+import { registerOpsOverview } from "./backend/overview-http.ts";
 import { registerSourceTargets } from "./backend/targets-http.ts";
 import { registerVisitBeacon, registerVisitOverview } from "./backend/visits-http.ts";
 import { countVisits } from "./backend/visits.ts";
@@ -21,6 +22,7 @@ export default defineServerModule({
       registerAdminSite(app);
       registerSourceTargets(app);
       registerVisitOverview(app);
+      registerOpsOverview(app);
     },
   },
 });
