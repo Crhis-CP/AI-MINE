@@ -70,15 +70,17 @@ function detail(id: string, original: boolean) {
       body: { zh: null, original: "<p>PENDING ORIGINAL: the expansion was approved.</p>", zhKind: null, complete: false },
     };
   if (id === "demand")
-    return demand.made
+    return demand.stage !== "none"
       ? {
           ...base(id),
           readingState: "available",
           hasTranslation: true,
           bodyLanguage: original ? "original" : "zh",
           body: original
-            ? { zh: null, original: "<p>DEMAND ORIGINAL: the expansion was approved.</p>", zhKind: "translation", complete: true }
-            : { zh: "<p>按需译文：扩建已获批准。</p>", original: null, zhKind: "translation", complete: true },
+            ? { zh: null, original: "<p>DEMAND ORIGINAL: the expansion was approved.</p>", zhKind: "translation", complete: demand.stage === "complete" }
+            : demand.stage === "partial"
+              ? { zh: "<p>按需译文：扩建已获批准。</p>", original: null, zhKind: "translation", complete: false }
+              : { zh: "<p>按需译文：扩建已获批准。</p><p>按需译文第二段：产能提高三成。</p>", original: null, zhKind: "translation", complete: true },
         }
       : {
           ...base(id),
@@ -102,7 +104,7 @@ function detail(id: string, original: boolean) {
 }
 
 /** The worker makes this item's translation once the test says a reader opened it (TASK-0768). */
-const demand = { made: false, reads: 0 };
+const demand: { stage: "none" | "partial" | "complete"; reads: number } = { stage: "none", reads: 0 };
 
 const api = createServer((req, res) => {
   const url = new URL(req.url!, "http://fixture");
@@ -258,7 +260,7 @@ test("a pending translation shows the original with a note; a Chinese original s
   }
 });
 
-test("an untranslated item shows the original while its translation is made, then swaps it in", { timeout: 60000 }, async () => {
+test("an untranslated item shows the original while its translation is made, then swaps it in, part and then whole", { timeout: 90000 }, async () => {
   const { context, page, errors } = await open(390);
   try {
     await page.goto(`${origin}/items/demand`);
@@ -266,10 +268,15 @@ test("an untranslated item shows the original while its translation is made, the
     await expect(body.locator("[data-translation-pending]")).toHaveText("中文译文生成中，先为你显示原文。");
     await expect(body.getByText(/DEMAND ORIGINAL/)).toBeVisible();
     const before = demand.reads;
-    demand.made = true;
+    // A long body is saved segment by segment: the first part arrives, then a retry finishes it.
+    demand.stage = "partial";
     await expect(body.getByText("按需译文：扩建已获批准。")).toBeVisible({ timeout: 25000 });
     await expect(body.locator("[data-translation-pending]")).toHaveCount(0);
     await expect(body.getByText(/DEMAND ORIGINAL/)).toHaveCount(0);
+    await expect(body.getByText("译文尚不完整，完整内容请切换到原文。")).toBeVisible();
+    demand.stage = "complete";
+    await expect(body.getByText("按需译文第二段：产能提高三成。")).toBeVisible({ timeout: 25000 });
+    await expect(body.getByText("译文尚不完整，完整内容请切换到原文。")).toHaveCount(0);
     assert.ok(demand.reads > before, "the page read the item again");
     assert.deepEqual(errors, []);
   } finally {
