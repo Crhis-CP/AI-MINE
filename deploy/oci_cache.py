@@ -413,11 +413,10 @@ def admission(stage, need, manifest, fallback, room, persistent=measured_persist
     return result
 
 
-def prepare(stage, sha, plan, active, admit=admission, room=bundle_room, protect=protect_and_prune, basis=None):
-    """Before rsync: the running release, abandoned layers out, the slot, damaged blobs out, and room for what is
-    still missing and for the bundle after it."""
+def prepare(stage, sha, plan, active, admit=admission, room=bundle_room, basis=None):
+    """Before rsync: the running release, the slot, damaged blobs out, and room for what is still missing and for
+    the bundle after it."""
     require(active != sha[:12], "Requested release is already active")
-    history, pruned = protect(stage, sha, active)
     require(isinstance(plan.get("blobs"), list) and type(plan.get("small_bytes")) is int and plan["small_bytes"] > 0, "Invalid layer plan")
     slot = stage / ("channel-" + sha)
     private_directory(slot)
@@ -444,11 +443,12 @@ def prepare(stage, sha, plan, active, admit=admission, room=bundle_room, protect
     need = missing + plan["small_bytes"]
     manifest = plan.get("release_manifest")
     require(isinstance(manifest, dict) and manifest.get("source", {}).get("sha") == sha, "Layer plan has no release manifest")
-    # The bundle fallback sends the image beside the small files (counted once more, as release-one.sh counts them).
-    fallback = manifest["image"]["bytes"] + plan["small_bytes"]
+    # The bundle fallback sends the image beside the small files (counted once more, as release-one.sh counts them),
+    # and the failed attempt's own unpacked source stays in its stage directory (production-release.sh exits 75
+    # without touching it) while the bundle attempt unpacks another.
+    fallback = manifest["image"]["bytes"] + plan["small_bytes"] + manifest["source"]["tar_bytes"]
     capacity = admit(stage, need, manifest, fallback, room(slot, active, basis, fallback))
-    return {"missing_blobs": count, "missing_bytes": missing, "damaged_removed": damaged, "pruned_blobs": pruned,
-            "history": history, "capacity": capacity}
+    return {"missing_blobs": count, "missing_bytes": missing, "damaged_removed": damaged, "capacity": capacity}
 
 
 def verify(stage, sha, tree, manifest_sha256, active):
@@ -514,6 +514,8 @@ def main():
     child.add_argument("sha")
     child.add_argument("out", type=Path)
     child.add_argument("--cache", type=Path, required=True)
+    child = commands.add_parser("protect")
+    child.add_argument("sha")
     child = commands.add_parser("prepare")
     child.add_argument("sha")
     child.add_argument("--basis", type=Path)  # AIMINE_BASIS_DIR, passed to release-transfer.py prepare as well
@@ -532,6 +534,10 @@ def main():
     try:
         if args.command == "fetch":
             print(json.dumps(fetch(args.sha, args.out.absolute(), args.cache.absolute())))
+        elif args.command == "protect":
+            with release_lock():
+                history, pruned = protect_and_prune(STAGE, args.sha, active_release())
+            print(json.dumps({"history": history, "pruned_blobs": pruned}))
         elif args.command == "prepare":
             with release_lock():
                 print(json.dumps(prepare(STAGE, args.sha, json.load(sys.stdin), active_release(), basis=args.basis)))

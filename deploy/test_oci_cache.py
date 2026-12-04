@@ -23,9 +23,8 @@ import release_capacity
 TREE = "b" * 40
 SMALL = [*oci_cache.SMALL_FILES, oci_cache.RECORD]
 ADMIT = lambda stage, need, manifest, fallback, room: {"need_bytes": need}  # admission() has its own tests
-# prepare() on the server, without the live release's tools: admission, release-transfer's room and release-cache's
-# history each have their own tests.
-SERVER = {"admit": ADMIT, "room": lambda slot, active, basis, size: 0, "protect": lambda stage, sha, active: ({}, 0)}
+# prepare() on the server, without the live release's tools: admission and release-transfer's room have their own tests.
+SERVER = {"admit": ADMIT, "room": lambda slot, active, basis, size: 0}
 
 
 def sha256(data):
@@ -314,6 +313,14 @@ class Server(Fixture):
         with patch.object(oci_cache, "tool", return_value=transfer), patch.object(transfer, "STAGE", stage):
             self.assertEqual(oci_cache.bundle_room(slot, self.first[:12], active, 1000), transfer.DISK_FLOOR + 2000 + 9000)
 
+    def test_the_bundle_after_the_layers_counts_the_failed_attempts_unpacked_source(self):
+        seen = []
+        with patch.object(oci_cache, "DISK_FLOOR", 0):
+            oci_cache.prepare(self.stage, self.first, self.proof, "a" * 12,
+                              **{**SERVER, "admit": lambda stage, need, manifest, fallback, room: seen.append(fallback)})
+        manifest = self.proof["release_manifest"]
+        self.assertEqual(seen, [manifest["image"]["bytes"] + self.proof["small_bytes"] + manifest["source"]["tar_bytes"]])
+
     def test_the_persistent_measurement_is_the_one_production_release_makes(self):
         script = Path(__file__).with_name("production-release.sh").read_text()
         self.assertIn("docker exec amp-worker-1 node --input-type=module -e '" + oci_cache.PERSISTENT_SCRIPT + "'", script)
@@ -561,7 +568,7 @@ class Pruning(Fixture):
         three = {**two, "d" * 12: "sha256:" + "3" * 64}
         self.assertEqual(cache.prune(self.cache, True, three, self.first), len(only_second))
 
-    def test_each_layer_preparation_lets_abandoned_candidates_go_even_while_releases_fail(self):
+    def test_every_attempt_lets_abandoned_candidates_go_even_while_releases_fail(self):
         cache = module("release-cache")
         stage = self.root / "stage"
         (stage / "blobs" / "sha256").mkdir(parents=True)
@@ -577,11 +584,31 @@ class Pruning(Fixture):
         history = {"a" * 12: "sha256:" + "1" * 64, "b" * 12: "sha256:" + "2" * 64, "c" * 12: "sha256:" + "3" * 64}
         asked = []
         cache.protected_history = lambda ops, sha: asked.append((ops, sha)) or history
-        with patch.object(oci_cache, "tool", return_value=cache), patch.object(oci_cache, "DISK_FLOOR", 0):
-            plan = oci_cache.prepare(stage, self.first, self.fetch(self.first)[0], "a" * 12, **{**SERVER, "protect": oci_cache.protect_and_prune})
+        with patch.object(oci_cache, "tool", return_value=cache):
+            self.assertEqual(oci_cache.protect_and_prune(stage, self.first, "a" * 12), (history, len(only_second)))
         self.assertEqual(asked, [(oci_cache.ROOT / ".ops", "a" * 12)])  # from the live release back
-        self.assertEqual((plan["pruned_blobs"], plan["history"]), (len(only_second), history))
         self.assertEqual(self.blobs(stage), [])
+
+    def test_old_half_written_blobs_go_and_recent_ones_stay_for_resuming(self):
+        cache = module("release-cache")
+        self.fetch(self.first)
+        now = os.stat(self.cache / self.first).st_mtime
+        day = cache.IN_FLIGHT_SECONDS
+        three = {self.first[:12]: "sha256:" + "1" * 64, "c" * 12: "sha256:" + "2" * 64, "d" * 12: "sha256:" + "3" * 64}
+        sha256 = self.cache / "blobs" / "sha256"
+        old_download, new_download = sha256 / ".download-old", sha256 / ".download-new"
+        server = self.root / "server" / "blobs" / "sha256" / ".rsync-partial"
+        server.mkdir(parents=True)
+        old_partial, new_partial = server / ("e" * 64), server / ("f" * 64)
+        for path in (old_download, new_download, old_partial, new_partial):
+            path.write_bytes(b"half")
+        for path in (old_download, old_partial):
+            os.utime(path, (now - 2 * day, now - 2 * day))
+        before = self.blobs(self.cache)
+        self.assertEqual(cache.prune_layers(self.cache, True, set(three), now=now), 1)
+        self.assertEqual(cache.prune_layers(self.root / "server", False, set(three), now=now), 1)
+        self.assertEqual((old_download.exists(), new_download.exists(), old_partial.exists(), new_partial.exists()), (False, True, False, True))
+        self.assertEqual(self.blobs(self.cache), before)
 
     def test_server_folders_of_either_route_are_removed_only_when_complete(self):
         cache = module("release-cache")
@@ -615,7 +642,8 @@ case $command in
   *mktemp*) echo /opt/aimine-release-stage/channel-tools.abc123 ;;
   "bash -s"*) cat > /dev/null
     if [[ -e $STATE/fail-import ]]; then rm "$STATE/fail-import"; exit 75; fi ;;
-  *"oci_cache.py prepare"*) cat > /dev/null; echo '{"history": {"aaaaaaaaaaaa": "sha256:1"}, "capacity": {}}' ;;
+  *"oci_cache.py protect"*) echo '{"history": {"aaaaaaaaaaaa": "sha256:1"}, "pruned_blobs": 0}' ;;
+  *"oci_cache.py prepare"*) cat > /dev/null; echo '{"capacity": {}}' ;;
   "python3 - "*import-*) cat > /dev/null; echo 12 ;;
   *statvfs*) echo 9000000000 ;;
   *release-cache.py*) echo '{}' ;;
@@ -624,6 +652,7 @@ esac
     RSYNC = r"""#!/usr/bin/env bash
 [[ " $* " != *" --files-from=- "* ]] || cat > /dev/null
 echo "rsync $*" >> "$STATE/ssh.log"
+if [[ " $* " == *" --files-from=- "* && -e $STATE/cut-layers ]]; then exit 20; fi  # killed: no totals printed
 echo "Total bytes sent: 1,234"
 [[ " $* " != *" --files-from=- "* || ! -e $STATE/fail-layers ]] || exit 23  # cut off after sending some
 """
@@ -643,7 +672,7 @@ out = Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True); (out / "image.t
 print(json.dumps({"tree": "t", "manifest_sha256": "m", "source_sha256": "s"}))
 """
 
-    def release(self, fail_import=False, fail_layers=False, **env):
+    def release(self, fail_import=False, fail_layers=False, cut_layers=False, **env):
         here, bin_, state = self.root / "here", self.root / "bin", self.root / "state"
         for folder in (here, bin_, state):
             folder.mkdir(exist_ok=True)
@@ -658,6 +687,8 @@ print(json.dumps({"tree": "t", "manifest_sha256": "m", "source_sha256": "s"}))
             (state / "fail-import").touch()
         if fail_layers:
             (state / "fail-layers").touch()
+        if cut_layers:
+            (state / "cut-layers").touch()
         environment = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "STATE": str(state), "AIMINE_SSH": "prod",
                        "AIMINE_RSYNC": str(bin_ / "rsync-stub"), "AIMINE_RELEASE_CACHE": str(self.root / "cache"), **env}
         return subprocess.run(["bash", str(here / "release-one.sh"), self.first], capture_output=True, text=True, env=environment,
@@ -670,7 +701,7 @@ print(json.dumps({"tree": "t", "manifest_sha256": "m", "source_sha256": "s"}))
         self.assertRegex(result.stdout, "2468 字节，[0-9]+ 秒；服务器导入 12 秒。历时 [0-9]+ 秒，发布后可用 9000000000 字节")
         log = (self.root / "state" / "ssh.log").read_text()
         self.assertNotIn("release-transfer.py", log)
-        # The operator's cache is pruned by the history the server proved, before the transfer.
+        # The operator's cache is pruned by the history the server proved, before any transfer.
         self.assertTrue((self.root / "state" / "local-cache.log").read_text().startswith('{"aaaaaaaaaaaa": "sha256:1"}'))
 
     def test_a_failed_server_import_falls_back_to_the_bundle_and_every_transfer_counts(self):
@@ -687,6 +718,30 @@ print(json.dumps({"tree": "t", "manifest_sha256": "m", "source_sha256": "s"}))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertRegex(result.stdout, "整包（层缓存未用：层传输（传层））：.*传给服务器共 3702 字节（层路线 2468，整包 1234）")
         self.assertEqual((self.root / "state" / "ssh.log").read_text().count("bash -s"), 1)
+
+    def test_a_transfer_killed_before_its_totals_is_reported_as_a_lower_bound(self):
+        result = self.release(cut_layers=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertRegex(result.stdout, "传给服务器共 2468 字节以上，另有 1 次传输中断、没有统计（层路线 1234，整包 1234）")
+
+    def test_success_is_reported_only_at_the_end(self):
+        # Whatever the shell does on an error it does not report (macOS's Bash 3.2 has such cases), an exit 0 before
+        # the final report becomes 1, before and after the tools directory exists.
+        source = Path(__file__).with_name("release-one.sh").read_text()
+        guard = source.index("trap '[[ $? != 0 || -n $finished ]] || exit 1' EXIT")
+        early = source[:source.index("\n", guard)] + "\nexit 0\n"
+        result = subprocess.run(["bash", "-c", early, "release-one.sh", self.first], capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                                env={**os.environ, "AIMINE_SSH": "prod", "AIMINE_RELEASE_CACHE": str(self.root / "cache")})
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("[[ $code != 0 || -n $finished ]] || code=1", source)
+        self.assertEqual(source.count("finished=1"), 1)
+        self.assertLess(source.index("finished=1"), source.index("printf '已发布"))
+
+    def test_no_array_that_can_be_empty_is_expanded(self):
+        # Bash 3.2 (macOS's own) treats an empty "${a[@]}" as unbound under set -u; ssh_opts is never empty.
+        source = Path(__file__).with_name("release-one.sh").read_text()
+        import re
+        self.assertEqual(set(re.findall(r"\$\{([a-z_]+)\[[@*]\]\}", source)) - {"a"}, {"ssh_opts"})
 
     def test_the_bundle_route_on_request(self):
         result = self.release(AIMINE_RELEASE_ROUTE="bundle", AIMINE_BASIS_DIR="/opt/aimine-release-stage/channel-" + "a" * 40 + "/files")

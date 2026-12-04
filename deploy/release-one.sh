@@ -28,15 +28,19 @@ mkdir -p "$local_dir"
 # failure falls back to the bundle. AIMINE_RELEASE_ROUTE=bundle goes straight to the bundle.
 route=${AIMINE_RELEASE_ROUTE:-layers}
 [[ $route == layers || $route == bundle ]] || { echo 'AIMINE_RELEASE_ROUTE is layers or bundle' >&2; exit 2; }
-basis_args=()
+# No arrays that can be empty: macOS's Bash 3.2 treats an empty "${a[@]}" as unbound under set -u.
+basis_opt=
 if [[ -n ${AIMINE_BASIS_DIR:-} ]]; then
   [[ $AIMINE_BASIS_DIR =~ ^/opt/[A-Za-z0-9_./-]+$ && $AIMINE_BASIS_DIR != *..* ]] || { echo 'Invalid active-bundle directory' >&2; exit 2; }
-  basis_args=(--basis "$AIMINE_BASIS_DIR")
+  basis_opt="--basis $AIMINE_BASIS_DIR"
 fi
+# Success is said only at the very end: an exit 0 from anywhere earlier (whatever the shell) is turned into 1.
+finished=
+trap '[[ $? != 0 || -n $finished ]] || exit 1' EXIT
 # Every transfer of this run is counted, from the first: the layers, then the bundle if it takes over.
 fallback=
 fetched=
-layers_sent=0 layers_seconds=0 bundle_sent=0 bundle_seconds=0 bundle_bytes=0 bundle_fetch_seconds=0
+layers_sent=0 layers_lost=0 layers_seconds=0 bundle_sent=0 bundle_lost=0 bundle_seconds=0 bundle_bytes=0 bundle_fetch_seconds=0
 start=$SECONDS
 phase=preview
 trap 'printf "Release stopped in %s (exit %s)\n" "$phase" "$?" >&2' ERR
@@ -62,6 +66,7 @@ tools=$(remote "umask 077; mktemp -d $root/channel-tools.XXXXXXXX")
 cleanup_tools() {
   code=$?
   trap - EXIT
+  [[ $code != 0 || -n $finished ]] || code=1
   remote "flock -w 15 /opt/aimine/.ops/release-channel.lock flock -w 15 /opt/aimine/.ops/release.lock rm -rf -- $tools" || { echo 'Could not remove this attempt’s temporary tools' >&2; exit 1; }
   exit "$code"
 }
@@ -71,21 +76,31 @@ rsync_to() {
   "$rsync_bin" --partial-dir=.rsync-partial --timeout=120 --bwlimit="$limit" --stats --rsync-path='flock -n /opt/aimine/.ops/release.lock rsync' \
     -e "ssh ${ssh_opts[*]}" "$@"
 }
-sent_by() { awk '/^Total bytes sent:/ {gsub(",", "", $4); n += $4} END {print n + 0}' "$1"; }
+# Each rsync's output begins with a "## rsync" line. An interrupted rsync may print no totals: such runs are counted
+# apart, and the byte sum stays a lower bound. Prints "bytes runs-without-totals".
+sent_by() {
+  awk '/^## rsync/ {runs++} /^Total bytes sent:/ {gsub(",", "", $4); n += $4; seen++} END {print n + 0, runs - seen}' "$1"
+}
+# Before any transfer: the server proves the protected history and prunes its layer cache, and the operator's cache
+# follows the same history; on every attempt, whichever route it takes. Failure here only skips the pruning.
+if remote "python3 -B $tools/oci_cache.py protect $sha" > "$local_dir/protect.json"; then
+  python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))["history"]))' "$local_dir/protect.json" |
+    python3 -B "$here/release-cache.py" "$cache_root" "$sha" || echo 'Operator layer cache not pruned this time' >&2
+else
+  echo 'Layer caches not pruned this time' >&2
+fi
 # Called as a condition, so errexit is off inside: every step returns on failure itself.
 layers_transfer() {
   why=准备
-  remote "python3 -B $tools/oci_cache.py prepare $sha ${basis_args[*]}" < "$local_dir/layers.json" > "$local_dir/prepare.json" || return 1
-  # The server pruned its cache from the history it proved; the operator's cache follows the same history.
-  python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))["history"]))' "$local_dir/prepare.json" |
-    python3 -B "$here/release-cache.py" "$cache_root" "$sha" || echo 'Operator layer cache not pruned this time' >&2
+  remote "python3 -B $tools/oci_cache.py prepare $sha $basis_opt" < "$local_dir/layers.json" > "$local_dir/prepare.json" || return 1
   why=传小文件
   layers_start=$SECONDS
+  echo '## rsync' >> "$local_dir/layers.stats"
   rsync_to --checksum -- "$local_dir/registry/"{source.tar.gz,verify-receipt.json,release-manifest.json,registry.json} "$host:$slot/files/" >> "$local_dir/layers.stats" || return 1
   why=传层
   # A file is named by its digest, so a name the server has already holds these bytes; verify hashes them anyway.
   python3 -c 'import json,sys; print("\n".join(b["digest"][7:] for b in json.load(open(sys.argv[1]))["blobs"]))' "$local_dir/layers.json" |
-    rsync_to --ignore-existing --files-from=- -- "$cache_root/blobs/sha256/" "$host:$root/blobs/sha256/" >> "$local_dir/layers.stats" || return 1
+    { echo '## rsync'; rsync_to --ignore-existing --files-from=- -- "$cache_root/blobs/sha256/" "$host:$root/blobs/sha256/"; } >> "$local_dir/layers.stats" || return 1
   layers_seconds=$((SECONDS - layers_start))
   why=服务器核对
   remote "python3 -B $tools/oci_cache.py verify $sha $tree $manifest" || return 1
@@ -103,21 +118,21 @@ PY
 )
   bundle_fetch_seconds=$((SECONDS - fetch_start)) bundle_bytes=$bytes
   phase=transfer
-  args=("$sha" "$tree" "$manifest" "$bytes" "${basis_args[@]}")
-  remote "python3 -B $tools/release-transfer.py prepare ${args[*]}"
+  args="$sha $tree $manifest $bytes $basis_opt"
+  remote "python3 -B $tools/release-transfer.py prepare $args"
   transfer_start=$SECONDS
-  rsync_to --checksum --no-whole-file --copy-dest="$slot/basis" \
-    -- "$local_dir/files/"{image.tar.gz,source.tar.gz,verify-receipt.json,release-manifest.json} "$host:$slot/files/" | tee "$local_dir/transfer.stats"
+  { echo '## rsync'; rsync_to --checksum --no-whole-file --copy-dest="$slot/basis" \
+    -- "$local_dir/files/"{image.tar.gz,source.tar.gz,verify-receipt.json,release-manifest.json} "$host:$slot/files/"; } | tee "$local_dir/transfer.stats"
   bundle_seconds=$((SECONDS - transfer_start))
   grep -q '^Total bytes sent:' "$local_dir/transfer.stats" || { echo 'Missing rsync transfer count' >&2; exit 1; }
-  bundle_sent=$(sent_by "$local_dir/transfer.stats")
-  remote "python3 -B $tools/release-transfer.py verify ${args[*]}"
+  read -r bundle_sent bundle_lost < <(sent_by "$local_dir/transfer.stats")
+  remote "python3 -B $tools/release-transfer.py verify $args"
 }
 if [[ $route == layers ]]; then
   : > "$local_dir/layers.stats"
   layers_start=
   layers_transfer && ok=1 || ok=
-  layers_sent=$(sent_by "$local_dir/layers.stats")  # what reached the server counts even when a later step failed
+  read -r layers_sent layers_lost < <(sent_by "$local_dir/layers.stats")  # counts even when a later step failed
   if [[ -z $ok ]]; then
     [[ -z $layers_start ]] || (( layers_seconds )) || layers_seconds=$((SECONDS - layers_start))
     route=bundle
@@ -197,10 +212,10 @@ PY
 layers_plan=
 [[ -z $fetched ]] || layers_plan=$local_dir/layers.json
 how=$(python3 - "$route" "$fallback" "$layers_plan" "$imported" "$layers_sent" "$layers_seconds" \
-  "$bundle_bytes" "$bundle_fetch_seconds" "$bundle_sent" "$bundle_seconds" <<'PY'
+  "$bundle_bytes" "$bundle_fetch_seconds" "$bundle_sent" "$bundle_seconds" "$((layers_lost + bundle_lost))" <<'PY'
 import json,sys
 route, fallback, plan, imported = sys.argv[1:5]
-layers_sent, layers_seconds, bundle_bytes, bundle_fetch, bundle_sent, bundle_seconds = map(int, sys.argv[5:])
+layers_sent, layers_seconds, bundle_bytes, bundle_fetch, bundle_sent, bundle_seconds, lost = map(int, sys.argv[5:])
 parts = []
 if plan:
     p = json.load(open(plan))
@@ -209,10 +224,12 @@ if plan:
 if route == "bundle":
     parts.append(f"发布机取整包 {bundle_bytes} 字节 {bundle_fetch} 秒")
 split = f"（层路线 {layers_sent}，整包 {bundle_sent}）" if layers_sent and bundle_sent else ""
-parts.append(f"传给服务器共 {layers_sent + bundle_sent} 字节{split}，{layers_seconds + bundle_seconds} 秒；服务器导入 {imported} 秒")
+lower = f"以上，另有 {lost} 次传输中断、没有统计" if lost else ""
+parts.append(f"传给服务器共 {layers_sent + bundle_sent} 字节{lower}{split}，{layers_seconds + bundle_seconds} 秒；服务器导入 {imported} 秒")
 head = "层缓存" if route == "layers" else "整包" + (f"（层缓存未用：{fallback}）" if fallback else "")
 print(head + "：" + "；".join(parts))
 PY
 )
+finished=1
 printf '已发布 %s，公网版本与冒烟核对通过。\n%s\n%s。历时 %s 秒，发布后可用 %s 字节；下一步由 Owner 核对读者效果。\n' \
   "$version" "${AIMINE_READER_CHANGE:-读者变化见本次发布说明。}" "$how" "$((SECONDS - start))" "$free"

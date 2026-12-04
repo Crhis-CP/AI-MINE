@@ -5,13 +5,14 @@ import fcntl
 import json
 import os
 import re
+import stat
 import sys
 import time
 from pathlib import Path
 
 FILES = {"release-manifest.json", "verify-receipt.json", "image.tar.gz", "source.tar.gz"}
 KNOWN = FILES | {"registry.json"}  # a layer-route release has the record instead of the image (TASK-0764)
-LOCAL_TOP = {"files", "registry", "proof.json", "transfer.stats", "layers.json", "layers.log", "layers.stats", "prepare.json", "channel-release.json"}
+LOCAL_TOP = {"files", "registry", "proof.json", "transfer.stats", "layers.json", "layers.log", "layers.stats", "prepare.json", "protect.json", "channel-release.json"}
 SERVER_TOP = {"files", "previous", "basis", "channel-release.json"}
 
 
@@ -98,8 +99,9 @@ def complete(history):
 
 
 def prune(root, local, history, sha):
-    """The entry every caller uses: after a successful release, and before each layer transfer (oci_cache.py prepare
-    and release-one.sh), so abandoned candidates are let go even while releases keep failing."""
+    """The entry every caller uses: after a successful release, and at the start of every release attempt
+    (oci_cache.py protect, then release-one.sh for the operator), so abandoned candidates are let go even while
+    releases keep failing, whichever route they take."""
     return prune_layers(root, local, set(history) | {sha[:12]}) if complete(history) else 0
 
 
@@ -131,6 +133,16 @@ def prune_layers(root, local, keep, now=None, grace=IN_FLIGHT_SECONDS):
         if re.fullmatch("[a-f0-9]{64}", path.name) and "sha256:" + path.name not in pins:
             path.unlink()
             removed += 1
+    # Half-written blobs: an interrupted rsync's partial files on the server, an interrupted download's temporary
+    # files on the operator machine. The caller holds the lock every transfer or download holds, so none is in flight;
+    # a recent one is kept so the next attempt resumes it.
+    partial = blobs / ".rsync-partial" if not local else blobs
+    if partial.is_dir() and not partial.is_symlink():
+        for path in partial.iterdir():
+            info = path.lstat()
+            if (not local or path.name.startswith(".download-")) and stat.S_ISREG(info.st_mode) and info.st_mtime < now - grace:
+                path.unlink()
+                removed += 1
     return removed
 
 
