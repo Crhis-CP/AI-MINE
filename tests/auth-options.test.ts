@@ -71,3 +71,33 @@ test("Feishu identity JSON is validated before allowlist lookup or SQL writes", 
   const [user] = await sql`SELECT email,display_name FROM admin_users WHERE id=${result.userId}`;
   assert.deepEqual({ ...user }, { email: "valid@synthetic.test", display_name: "Synthetic login" });
 });
+
+test("an allowlisted email admits only a member of a configured Feishu organisation", async (t) => {
+  process.env.FEISHU_LOGIN_APP_ID = "synthetic-login-id";
+  process.env.FEISHU_LOGIN_APP_SECRET = "synthetic-login-secret";
+  const before = { unions: config.adminUnionIds, emails: config.adminEmails, tenants: config.adminTenantKeys };
+  config.adminUnionIds = [];
+  config.adminEmails = ["owner@synthetic.test"];
+  config.adminTenantKeys = ["synthetic-home-tenant"];
+  t.after(() => {
+    config.adminUnionIds = before.unions;
+    config.adminEmails = before.emails;
+    config.adminTenantKeys = before.tenants;
+  });
+  let identity: unknown = null;
+  t.mock.method(globalThis, "fetch", async (input: unknown) =>
+    Response.json(String(input).endsWith("/token") ? { access_token: "synthetic-access-token" } : identity),
+  );
+  const attempt = (who: Record<string, unknown>) => {
+    identity = { union_id: `union-${Math.random()}`, email: "owner@synthetic.test", enterprise_email: null, name: "Synthetic", ...who };
+    const value = loginRedirect("/admin");
+    return completeLogin("synthetic-code", new URL(value.url).searchParams.get("state")!, value.stateCookie, undefined);
+  };
+  // Another organisation's administrator gave its own member the Owner's address.
+  await assert.rejects(attempt({ tenant_key: "synthetic-other-tenant" }), /没有后台权限/);
+  await assert.rejects(attempt({}), /没有后台权限/, "no organisation stated");
+  config.adminTenantKeys = [];
+  await assert.rejects(attempt({ tenant_key: "synthetic-home-tenant" }), /没有后台权限/, "with no organisation configured an email never admits");
+  config.adminTenantKeys = ["synthetic-home-tenant"];
+  assert.ok((await attempt({ tenant_key: "synthetic-home-tenant" })).userId);
+});

@@ -80,6 +80,14 @@ export const config = {
     .split(",")
     .map((v) => v.trim().toLowerCase())
     .filter(Boolean),
+  /**
+   * The Feishu organisations (tenant_key) whose members an ADMIN_EMAILS entry may admit. Any organisation's own
+   * administrator can give a member any email address, so an email alone never admits; empty means only union IDs do.
+   */
+  adminTenantKeys: (env.ADMIN_FEISHU_TENANT_KEYS || "")
+    .split(",")
+    .map((v) => v.trim())
+    .filter(Boolean),
 };
 
 export type AnalysisPromptLayout = "shared" | "separate";

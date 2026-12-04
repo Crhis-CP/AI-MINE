@@ -103,6 +103,7 @@ test("all current migration tables and serial sequences have one explicit classi
       "publication.report_group_members",
       "publication.manual_copies",
       "publication.read_watermarks",
+      "sources.source_candidates",
       "sources.source_config_drafts",
       "sources.source_previews",
       "sources.source_config_activations",

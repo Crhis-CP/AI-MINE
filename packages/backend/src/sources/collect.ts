@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { matchesLexicon } from "@amp/industry/source-pipeline";
 import {
   runtimeControlSnapshot,
   assertRuntimeControl,
@@ -37,6 +38,7 @@ import { fetchJsonList, fetchJsonListConditional } from "./json-list.ts";
 import { FetchError, type Candidate, type ListingValidator, type SourceRow } from "./types.ts";
 import { toDateCandidate, previewSourceDate, placeholderClock, midnightClock, dateOnlyObservation } from "./date-extraction.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
+import { identityKeyForUrl } from "../lib/url.ts";
 import { beijingDate } from "@amp/contracts/time";
 
 import { collectPolicyDirectory, DirectoryRoundFailed } from "../acquisition/directory-runtime.ts";
@@ -75,6 +77,8 @@ export function noiseFiltered(c: Candidate, source: SourceRow): boolean {
   const title = c.title.toLowerCase();
   const hay = `${title}\n${(c.excerpt ?? "").toLowerCase()}`;
   if (has(hay, f.keepIfMatches)) return false;
+  // A general list (a ministry's whole news) keeps only the items of the named lexicon (source pipeline, TASK-0770).
+  if (f.requireAnyLexicon && !matchesLexicon(f.requireAnyLexicon, `${c.title}\n${c.excerpt ?? ""}`)) return true;
   return has(title, f.dropMarkersTitleOnly) || has(hay, f.dropMarkers);
 }
 
@@ -95,6 +99,22 @@ export function readListingDays<C extends Candidate>(candidates: C[], source: Pi
   });
 }
 
+/**
+ * A source whose articles differ only by a parameter that looks like tracking (?source=, ?from=) names it in
+ * `identityQueryParams`; its candidates then carry an identity that keeps it, so they are not stored as one article.
+ * Without the setting nothing changes: existing identities, and so existing articles, stay as they are.
+ */
+export function identityWithParams(c: Candidate, source: Pick<SourceRow, "config">): Candidate {
+  const keep = source.config.identityQueryParams;
+  if (!Array.isArray(keep) || !keep.length) return c;
+  const keepFragment = source.config.preserveUrlFragment === true;
+  // An identity the adapter took from the address (RSS with preserveUrlFragment) is rebuilt with the parameters kept;
+  // one of its own (a post or record ID) stays.
+  if (c.identityKey && c.identityKey !== identityKeyForUrl(c.url, { keepFragment })) return c;
+  const identityKey = identityKeyForUrl(c.url, { keepParams: keep.map(String), keepFragment });
+  return identityKey ? { ...c, identityKey } : c;
+}
+
 function rewriteUrl(c: Candidate, source: SourceRow): Candidate {
   const rw = source.config.itemUrlPrefixRewrite;
   if (rw?.from && rw?.to && c.url.startsWith(rw.from)) {
@@ -108,6 +128,14 @@ function rewriteUrl(c: Candidate, source: SourceRow): Candidate {
     };
   }
   return c;
+}
+
+/**
+ * The parameters to keep are applied to the address the source published, before any prefix rewrite: an adapter that
+ * keyed the item by that address (RSS with preserveUrlFragment) is recognised against it, as identityWithParams needs.
+ */
+export function addressedCandidate(c: Candidate, source: SourceRow): Candidate {
+  return rewriteUrl(identityWithParams(c, source), source);
 }
 
 export async function requireDateCollection(source: SourceRow, permissionVersion: number, url: string): Promise<void> {
@@ -260,7 +288,7 @@ async function collectSource(sourceId: string, opts: { force?: boolean; lane?: C
       found = candidates.length;
       candidates = candidates
         .filter((c) => allowed(c.url, source))
-        .map((c) => rewriteUrl(c, source))
+        .map((c) => addressedCandidate(c, source))
         .filter((c) => !noiseFiltered(c, source));
       if (source.config.sortByPublishedAt) candidates.sort((a, b) => (b.publishedAt?.getTime() ?? 0) - (a.publishedAt?.getTime() ?? 0));
 

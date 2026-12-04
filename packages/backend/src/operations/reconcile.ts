@@ -15,6 +15,8 @@ import { articleLinkCoverage } from "../pipeline/entities/store.ts";
 import type { DatelineKind } from "../pipeline/understand/dateline.ts";
 import { articleCheckSummary, articleObserveEnabled, observeQueue } from "../pipeline/understand/observe.ts";
 import { type AccountDaysLeft, accountDaysLeft } from "../providers/account-balance.ts";
+// The admin overview (TASK-0775) reads the model money through this module: the backend package takes no new exports.
+export { accountDaysLeft, recentDailySpend } from "../providers/account-balance.ts";
 import { notPublicAmong, publicationFlow, translationLag } from "../publication/items.ts";
 import { type ShadowHeadline, shadowHeadline } from "../pipeline/events/agreement.ts";
 import { sourceHealth } from "../sources/health.ts";
@@ -150,11 +152,7 @@ export async function reconcile(now = Date.now()): Promise<Reconciliation> {
     }
   }
 
-  const [collected, shown, scored] = await Promise.all([
-    sourceIdsOnLane("news").then((ids) => countDiscovered(ids, start, end)),
-    publicationFlow(start, end),
-    scoredRelevantArticles(start, end),
-  ]);
+  const [{ collected, ...shown }, scored] = await Promise.all([flowBetween(start, end), scoredRelevantArticles(start, end)]);
   const scoredNotPublic = await notPublicAmong(scored);
   // A report needs an hour to be translated before it counts as late.
   const translation = await translationLag(start, new Date(Math.min(end.getTime(), now - 3600_000)));
@@ -175,6 +173,12 @@ export async function reconcile(now = Date.now()): Promise<Reconciliation> {
     shadow: shadow?.rows ? shadow : null,
     articleChecks,
   };
+}
+
+/** New reports found (history imports left out), first shown to readers, and first shown as selected between two times. */
+export async function flowBetween(start: Date, end: Date): Promise<{ collected: number; public: number; selected: number }> {
+  const [collected, shown] = await Promise.all([sourceIdsOnLane("news").then((ids) => countDiscovered(ids, start, end)), publicationFlow(start, end)]);
+  return { collected, public: shown.public, selected: shown.selected };
 }
 
 const percent = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : "0%");
@@ -251,7 +255,13 @@ const HISTORY_SETTING = "reconcile.daily";
 const HISTORY_DAYS = 30;
 
 /** A day as kept in the history: its numbers, and whether the message about them went out. */
-type StoredDay = Reconciliation & { sent: boolean };
+export type StoredDay = Reconciliation & { sent: boolean };
+
+/** The stored days, oldest first, for the admin overview (TASK-0775); an unreadable or missing history is empty. */
+export async function reconcileHistory(): Promise<StoredDay[]> {
+  const [row] = await sql<{ value: StoredDay[] }[]>`SELECT value FROM settings WHERE key = ${HISTORY_SETTING}`;
+  return Array.isArray(row?.value) ? [...row.value].sort((a, b) => a.day.localeCompare(b.day)) : [];
+}
 
 /**
  * Every morning: compute, keep the last thirty days for comparison, and send. The day is stored before sending, marked
