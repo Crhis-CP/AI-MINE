@@ -23,6 +23,8 @@ export function parsePrice(text: string): Price {
   // Each field a plain non-negative decimal: an empty field is not a zero price.
   if (fields.length !== 3 || fields.some((f) => !/^\d+(\.\d+)?$/.test(f))) throw new RangeError("--price is miss,hit,out in CNY per million tokens");
   const [miss, hit, out] = fields.map(Number) as [number, number, number];
+  // A long run of digits passes the format yet reads as Infinity.
+  if (![miss, hit, out].every(Number.isFinite)) throw new RangeError("--price is miss,hit,out in CNY per million tokens");
   return { miss, hit, out };
 }
 /** A yuan cap: a finite positive amount (Infinity or an empty value would lift the cap). */
@@ -81,36 +83,37 @@ export function settledUsage(a: Pick<LedgerAttempt, "status" | "usage">) {
   if (!count(tokensIn) || !count(tokensOut) || !count(cached) || cached > tokensIn) return null;
   return { tokensIn, tokensOut, cached };
 }
+/** The comparison's spend: what finished attempts billed, and the most the others can still bill. */
+export interface LedgerSpend {
+  settled: number;
+  unsettled: number;
+  total: number;
+}
 /**
- * What the comparison has spent, from every attempt the receipts hold for it (any process, any earlier run). A
- * finished attempt with a whole usage counts at it; any other (pending, unknown, without usage or with part of it)
- * counts at the most its own request could cost, from the bounds recorded when it was sent, so neither a later
- * revision of the material nor a restart shrinks it. An attempt whose time from start to finish (to `now` while it has
- * not finished) touches the provider's peak hours counts at the peak price. An attempt without a price or without
- * recorded bounds stops the run.
+ * What the comparison has spent, from every attempt the receipts hold for it (any process, any earlier run), at the
+ * comparison's price snapshot. A finished attempt with a whole usage counts at it, at the peak price when its time from
+ * start to finish touched the provider's peak hours. Any other (pending, unknown, without usage or with part of it)
+ * keeps holding what was reserved when it was sent, the most its own request could cost at the peak price, from the
+ * bounds recorded then: neither the clock, a later revision of the material nor a restart shrinks it; only a whole
+ * usage releases the difference. An attempt without a price or without recorded bounds stops the run.
  */
-export function ledgerYuan(
-  attempts: readonly LedgerAttempt[],
-  priceOf: (model: string | null) => Price | null,
-  clock: { now: Date; isPeak: (at: Date) => boolean },
-): number {
-  let total = 0;
+export function ledgerYuan(attempts: readonly LedgerAttempt[], priceOf: (model: string | null) => Price | null, isPeak: (at: Date) => boolean): LedgerSpend {
+  let settled = 0,
+    unsettled = 0;
   for (const a of attempts) {
-    const listed = priceOf(a.model);
-    if (!listed) throw new Error(`没有 ${a.model ?? "未知模型"} 的价格，不能核算这个比较已花的钱`);
-    const end = a.status === "pending" || a.status === "unknown" || !a.finished_at ? clock.now : new Date(a.finished_at);
-    const factor = touchesPeak(new Date(a.started_at), end, clock.isPeak) ? PEAK_FACTOR : 1;
-    const p = { miss: listed.miss * factor, hit: listed.hit * factor, out: listed.out * factor };
-    const usage = settledUsage(a);
+    const p = priceOf(a.model);
+    if (!p) throw new Error(`没有 ${a.model ?? "未知模型"} 的价格，不能核算这个比较已花的钱`);
+    const usage = a.finished_at ? settledUsage(a) : null;
     if (usage) {
-      total += usageYuan(usage, p);
+      const factor = touchesPeak(new Date(a.started_at), new Date(a.finished_at!), isPeak) ? PEAK_FACTOR : 1;
+      settled += factor * usageYuan(usage, p);
       continue;
     }
     if (!a.bounds || !count(a.bounds.input_tokens) || !count(a.bounds.output_tokens))
       throw new Error("有一次请求没有发出时记下的上界，不能核算这个比较已花的钱");
-    total += callBound(a.bounds.input_tokens, a.bounds.output_tokens, p);
+    unsettled += PEAK_FACTOR * callBound(a.bounds.input_tokens, a.bounds.output_tokens, p);
   }
-  return total;
+  return { settled, unsettled, total: settled + unsettled };
 }
 
 export interface WritingCopy {
@@ -150,6 +153,9 @@ export interface WritingResultFile {
   /** The comparison's spend from the receipts when this run started, and when it ended. */
   spentBefore: number;
   spentAfter: number | null;
+  /** Of spentAfter, what finished attempts billed (known), and what the unfinished still hold at their most. */
+  settledAfter: number | null;
+  unsettledAfter: number | null;
   startedAt: string;
   finishedAt: string | null;
   cases: WritingResult[];
@@ -227,12 +233,24 @@ export function writingSummary(files: readonly WritingResultFile[]) {
     };
   });
 }
-export function renderWritingSummary(rows: ReturnType<typeof writingSummary>): string {
+/** The comparison's spend as the last finished run read it from the receipts, for the summary page. */
+export function lastLedger(files: readonly WritingResultFile[]) {
+  const last = files
+    .filter((f) => f.finishedAt && f.settledAfter !== null && f.unsettledAfter !== null)
+    .sort((a, b) => (a.finishedAt! < b.finishedAt! ? -1 : 1))
+    .at(-1);
+  return last ? { settled: last.settledAfter!, unsettled: last.unsettledAfter!, cap: last.yuanCap, at: last.finishedAt! } : null;
+}
+export function renderWritingSummary(rows: ReturnType<typeof writingSummary>, ledger: ReturnType<typeof lastLedger> = null): string {
   const n = (v: number | null) => (v === null ? "—" : String(Math.round(v * 10) / 10));
   return [
     "# 精选文字比较：客观数字",
     "",
-    "盲评前不要看这一页。费用按非高峰价从回执用量算出。",
+    "盲评前不要看这一页。表里的费用按比较的价格快照从各篇回执用量算出。",
+    "",
+    ledger
+      ? `整个比较按回执（${ledger.at}）：已结算 ${round(ledger.settled)} 元；还没结算的请求最多 ${round(ledger.unsettled)} 元（按高峰价上界占用）；上限 ${ledger.cap} 元。`
+      : "整个比较的回执核账：没有跑完的运行。",
     "",
     "| 模型 | 篇数 | 写成 | 失败 | 总费用（元） | 每篇（元） | 缓存命中 | 每次推理 token | 每次秒数 | 标题字数 | 导读字数 | 禁用词次数 |",
     "|---|---|---|---|---|---|---|---|---|---|---|---|",

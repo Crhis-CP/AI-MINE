@@ -27,6 +27,7 @@ import { createHash } from "node:crypto";
 import { addUsage, draw, emptyUsage, usageOf, type Usage } from "./eval-model-steps-core.ts";
 import {
   callBound,
+  lastLedger,
   ledgerYuan,
   OFF_PEAK_PRICES,
   PEAK_FACTOR,
@@ -162,6 +163,28 @@ const ledger = (suffix: string) => sql<LedgerAttempt[]>`
 /** An upper bound of the request's bytes in either prompt layout: the system prompt, the material and the step text. */
 const requestBytes = (a: AnalyzeInputArticle) => requestBytesOf([SHARED_ANALYSIS_SYSTEM, sharedMaterial(a).text, UNDERSTAND_SYSTEM, understandUser(a)]);
 
+/**
+ * The comparison's prices, fixed when each model first runs in it (prices.json beside the sample): the ledger prices
+ * every earlier attempt at them, so a later --price or a changed price table cannot rewrite what was spent. A --price
+ * that differs from a model's fixed price is refused.
+ */
+function priceSnapshot(file: string, comparison: string, apiModel: string, offered: Price, explicit: boolean): Record<string, Price> {
+  const snapshot = existsSync(file)
+    ? (json(file) as { format: string; comparison: string; prices: Record<string, Price> })
+    : { format: "writing-bakeoff-prices-v1", comparison, prices: {} };
+  if (snapshot.format !== "writing-bakeoff-prices-v1" || snapshot.comparison !== comparison) throw new Error(`${file} 不是这个比较的价格快照`);
+  const fixed = snapshot.prices[apiModel];
+  if (fixed) {
+    if (explicit && (fixed.miss !== offered.miss || fixed.hit !== offered.hit || fixed.out !== offered.out))
+      throw new Error(`这个比较已按 ${fixed.miss},${fixed.hit},${fixed.out} 给 ${apiModel} 定价；一个比较只用一套价格，要换价请重新抽样`);
+    return snapshot.prices;
+  }
+  snapshot.prices[apiModel] = offered;
+  if (existsSync(file)) save(file, snapshot);
+  else create(file, JSON.stringify(snapshot, null, 2));
+  return snapshot.prices;
+}
+
 const PEAK_MARGIN_MS = 15 * 60_000;
 /**
  * The clock peak hours are judged by: the wall clock, never the production deferral switch (OFF_PEAK_DEFERRAL, which
@@ -181,15 +204,13 @@ function evaluationClock() {
 }
 
 async function runModel() {
-  const model = values.model,
-    cap = parseYuanCap(values["yuan-cap"]);
+  const model = values.model;
   if (!model || !values["yuan-cap"]) throw new Error("usage: run --model <key> --yuan-cap <yuan> [--price miss,hit,out]");
+  const cap = parseYuanCap(values["yuan-cap"]);
   const spec = MODELS[model];
   if (!spec) throw new Error(`Unknown model ${model}`);
-  const prices: Record<string, Price> = { ...OFF_PEAK_PRICES, ...(values.price ? { [spec.model]: parsePrice(values.price) } : {}) };
-  const price = prices[spec.model];
-  if (!price) throw new Error(`no price for ${spec.model}: pass --price miss,hit,out (CNY per million tokens, off-peak)`);
-  const priceOf = (m: string | null) => (m ? (prices[m] ?? null) : null);
+  const offered = values.price ? parsePrice(values.price) : OFF_PEAK_PRICES[spec.model];
+  if (!offered) throw new Error(`no price for ${spec.model}: pass --price miss,hit,out (CNY per million tokens, off-peak)`);
   const samplePath = values.sample ?? path.join(DIR, "samples.json");
   const sample = json(samplePath) as { format: string; comparison?: string; cases: WritingCase[] };
   if (sample.format !== "writing-bakeoff-samples-v1" || !/^[0-9a-f]{16}$/.test(sample.comparison ?? "")) throw new Error("--sample is not a draw output");
@@ -202,13 +223,16 @@ async function runModel() {
     const [held] = await lock<{ ok: boolean }[]>`SELECT pg_try_advisory_lock(hashtext(${tag})) AS ok`;
     if (!held!.ok) throw new Error("另一个进程正在跑这个比较，等它结束");
     const dir = path.dirname(samplePath);
+    const prices = priceSnapshot(path.join(dir, "prices.json"), sample.comparison!, spec.model, offered, !!values.price);
+    const price = prices[spec.model]!;
+    const priceOf = (m: string | null) => (m ? (prices[m] ?? null) : null);
     const done = new Set(
       resultFiles(dir)
         .filter((f) => f.model === model)
         .flatMap((f) => f.cases.filter((c) => writtenCopy(c.copy)).map((c) => `${c.articleId}@${c.revision}`)),
     );
     const clock = evaluationClock();
-    const spent = async () => ledgerYuan(await ledger(suffix), priceOf, { now: clock.now(), isPeak: clock.isPeak });
+    const spent = async () => ledgerYuan(await ledger(suffix), priceOf, clock.isPeak);
     const controls = await runtimeControlSnapshot("news", ["processing"]);
     if (controls.paused) throw new Error("处理已暂停，评测没有开始");
     const out = path.join(dir, `writing-${model.replace(/[^\w.-]+/g, "_")}-${Date.now()}.json`);
@@ -218,8 +242,10 @@ async function runModel() {
       price,
       stopReason: null,
       yuanCap: cap,
-      spentBefore: await spent(),
+      spentBefore: (await spent()).total,
       spentAfter: null,
+      settledAfter: null,
+      unsettledAfter: null,
       startedAt: new Date().toISOString(),
       finishedAt: null,
       cases: [],
@@ -247,7 +273,7 @@ async function runModel() {
           throw new Skip(String(error).slice(0, 200));
         }
         // Reserved at the peak price, whatever the hour: the request may reach the provider later than planned.
-        if ((await spent()) + PEAK_FACTOR * callBound(requestBytes(prepared.input), UNDERSTAND_MAX_TOKENS, price) > cap) {
+        if ((await spent()).total + PEAK_FACTOR * callBound(requestBytes(prepared.input), UNDERSTAND_MAX_TOKENS, price) > cap) {
           stop("yuan_cap");
           break;
         }
@@ -296,11 +322,17 @@ async function runModel() {
       save(out, file);
     }
     file.finishedAt = new Date().toISOString();
-    file.spentAfter = await spent();
+    const after = await spent();
+    file.spentAfter = after.total;
+    file.settledAfter = after.settled;
+    file.unsettledAfter = after.unsettled;
     save(out, file);
     const [row] = writingSummary([file]);
     console.log(JSON.stringify({ ...row, stopReason: file.stopReason }));
-    console.log(`result: ${out}\n这次约 ${row!.yuan} 元；整个比较按回执累计 ${Math.round(file.spentAfter * 10000) / 10000}/${cap} 元`);
+    const yuan = (v: number) => Math.round(v * 10000) / 10000;
+    console.log(
+      `result: ${out}\n这次约 ${row!.yuan} 元；整个比较按回执：已结算 ${yuan(after.settled)} 元，未结请求最多 ${yuan(after.unsettled)} 元，上限 ${cap} 元`,
+    );
   } finally {
     await lock`SELECT pg_advisory_unlock_all()`;
     lock.release();
@@ -318,7 +350,7 @@ function sheet() {
   for (const f of outputs) mustBeNew(f);
   create(outputs[0]!, markdown);
   create(outputs[1]!, JSON.stringify(key, null, 2));
-  create(outputs[2]!, renderWritingSummary(writingSummary(files)));
+  create(outputs[2]!, renderWritingSummary(writingSummary(files), lastLedger(files)));
   console.log(
     `sheet: ${outputs[0]} (${key.length} articles, ${missing} left out because a model did not write them); key: ${outputs[1]}; numbers: ${outputs[2]}`,
   );

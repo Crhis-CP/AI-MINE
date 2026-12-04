@@ -51,6 +51,7 @@ test("cost: uncached input at the miss rate, cached at the hit rate, output at t
   assert.throws(() => parsePrice("1,2"), RangeError);
   assert.throws(() => parsePrice("1,,4"), RangeError, "an empty field is not a zero price");
   assert.throws(() => parsePrice("1,0.02,Infinity"), RangeError);
+  assert.throws(() => parsePrice(`1,0.02,${"9".repeat(320)}`), RangeError, "digits that read as Infinity");
   assert.equal(parseYuanCap("3"), 3);
   for (const bad of ["Infinity", "", "0", "-1", "1e9999", "3 yuan", undefined]) assert.throws(() => parseYuanCap(bad), RangeError, String(bad));
   assert.equal(callBound(1_000, 16_384, pro), (1_000 * 4.5 + 16_384 * 13.5) / 1e6);
@@ -67,17 +68,39 @@ test("cost: uncached input at the miss rate, cached at the hit rate, output at t
     started_at: "2026-12-05T12:00:00Z",
     finished_at: "2026-12-05T12:00:30Z" as string | null,
   };
+  const total = (attempts: Parameters<typeof ledgerYuan>[0]) => Math.round(ledgerYuan(attempts, priceOf, isProviderPeak).total * 1e6);
   // Saturday: no peak hours.
-  const clock = { now: new Date("2026-12-05T12:10:00Z"), isPeak: isProviderPeak };
-  assert.equal(Math.round(ledgerYuan([settled], priceOf, clock) * 1e6), 72_000);
-  assert.equal(Math.round(ledgerYuan([{ ...settled, usage: { ...settled.usage, prompt_cache_hit_tokens: 4_000 } }], priceOf, clock) * 1e6), 54_600);
-  // An attempt that touched peak hours (Friday 06:00 UTC) counts at the peak price, settled or not.
+  assert.equal(total([settled]), 72_000);
+  assert.equal(total([{ ...settled, usage: { ...settled.usage, prompt_cache_hit_tokens: 4_000 } }]), 54_600);
+  // A finished attempt that touched peak hours (Friday 06:00 UTC) counts at the peak price.
   const friday = { ...settled, started_at: "2026-12-04T05:59:59Z", finished_at: "2026-12-04T06:00:30Z" };
-  assert.equal(Math.round(ledgerYuan([friday], priceOf, clock) * 1e6), 2 * 72_000);
-  assert.equal(Math.round(ledgerYuan([{ ...friday, finished_at: "2026-12-04T05:59:59.900Z" }], priceOf, clock) * 1e6), 72_000);
-  const late = { ...settled, status: "pending", started_at: "2026-12-04T05:50:00Z", finished_at: null };
-  assert.equal(ledgerYuan([late], priceOf, { ...clock, now: new Date("2026-12-04T05:55:00Z") }), most);
-  assert.equal(ledgerYuan([late], priceOf, { ...clock, now: new Date("2026-12-04T06:10:00Z") }), 2 * most, "still out when peak began");
+  assert.equal(total([friday]), 2 * 72_000);
+  assert.equal(total([{ ...friday, finished_at: "2026-12-04T05:59:59.900Z" }]), 72_000);
+  // An unfinished one holds what was reserved at sending, the most at the peak price, whatever the hour (Codex review of
+  // #628: six unknowns of 12 000 in and 16 384 out held 1.651 yuan at 05:30 and 3.302 at 06:01).
+  const unknowns = Array.from({ length: 6 }, () => ({
+    ...friday,
+    status: "unknown",
+    usage: null,
+    finished_at: null,
+    bounds: { input_tokens: 12_000, output_tokens: 16_384 },
+  }));
+  const held = ledgerYuan(unknowns, priceOf, isProviderPeak);
+  assert.equal(Math.round(held.unsettled * 1e6), Math.round(6 * 2 * callBound(12_000, 16_384, pro) * 1e6));
+  assert.equal(held.settled, 0);
+  assert.deepEqual(
+    ledgerYuan(unknowns, priceOf, () => false),
+    held,
+    "the clock does not change what an unfinished attempt holds",
+  );
+  assert.deepEqual(
+    ledgerYuan(unknowns, priceOf, () => true),
+    held,
+  );
+  // A late whole answer releases the difference: settled at its usage.
+  const mixed = ledgerYuan([settled, { ...settled, status: "pending", usage: null }], priceOf, isProviderPeak);
+  assert.equal(Math.round(mixed.settled * 1e6), 72_000);
+  assert.equal(mixed.unsettled, 2 * most);
   assert.equal(touchesPeak(new Date("2026-12-04T04:00:00Z"), new Date("2026-12-04T05:59:59Z"), isProviderPeak), false);
   assert.equal(touchesPeak(new Date("2026-12-04T03:59:00Z"), new Date("2026-12-04T05:00:00Z"), isProviderPeak), true);
   for (const odd of [
@@ -91,9 +114,9 @@ test("cost: uncached input at the miss rate, cached at the hit rate, output at t
     { ...settled, usage: { prompt_tokens: 1_000, completion_tokens: 2.5 } },
     { ...settled, usage: { prompt_tokens: 1_000, completion_tokens: 10, prompt_cache_hit_tokens: 1_001 } },
   ])
-    assert.equal(ledgerYuan([odd], priceOf, clock), most, JSON.stringify(odd.usage));
-  assert.throws(() => ledgerYuan([{ ...settled, status: "unknown", bounds: null }], priceOf, clock), /上界/);
-  assert.throws(() => ledgerYuan([{ ...settled, model: "other" }], priceOf, clock), /没有 other 的价格/);
+    assert.equal(ledgerYuan([odd], priceOf, isProviderPeak).total, 2 * most, JSON.stringify(odd.usage));
+  assert.throws(() => ledgerYuan([{ ...settled, status: "unknown", bounds: null }], priceOf, isProviderPeak), /上界/);
+  assert.throws(() => ledgerYuan([{ ...settled, model: "other" }], priceOf, isProviderPeak), /没有 other 的价格/);
 });
 
 const result = (articleId: string, title: string, model: string): WritingResult => ({
@@ -120,6 +143,8 @@ const file = (model: string, cases: WritingResult[]): WritingResultFile => ({
   yuanCap: 1,
   spentBefore: 0,
   spentAfter: 0,
+  settledAfter: 0,
+  unsettledAfter: 0,
   startedAt: "",
   finishedAt: "",
   cases,
@@ -313,9 +338,19 @@ test("draw takes selected items the content understanding wrote; run calls only 
     assert.equal(provider.hits(), 6);
     assert.deepEqual(models.slice(3), ["deepseek-flash", "deepseek-flash", "deepseek-flash"]);
     const flashFile = JSON.parse(readFileSync(path.join(folder, readdirSync(folder).find((f) => f.startsWith("writing-deepseek-flash-"))!), "utf8"));
-    const flashMost = (await recorded("deepseek-flash")).reduce((n, b) => n + callBound(b.input, b.output, flash), 0);
+    // Each holds the most its request could cost at the peak price, as reserved when it was sent.
+    const flashMost = (await recorded("deepseek-flash")).reduce((n, b) => n + 2 * callBound(b.input, b.output, flash), 0);
     const micro = (yuan: number) => Math.round(yuan * 1e6);
     assert.equal(micro(flashFile.spentAfter), micro(0.216 + flashMost));
+    assert.equal(micro(flashFile.settledAfter), micro(0.216), "known spend and the unsettled hold are told apart");
+    assert.equal(micro(flashFile.unsettledAfter), micro(flashMost));
+    // One set of prices per comparison: another --price for a model already priced is refused, before any request.
+    await assert.rejects(
+      node(["scripts/eval-writing.ts", "run", "--model", "deepseek-v4-pro", "--sample", samples, "--yuan-cap", "5", "--price", "1,0.02,4"], env),
+      /一套价格/,
+    );
+    const snapshot = JSON.parse(readFileSync(path.join(folder, "prices.json"), "utf8"));
+    assert.deepEqual(snapshot.prices, { "deepseek-v4-pro": pro, "deepseek-flash": flash });
     const latestSpentBefore = async () => {
       await node(["scripts/eval-writing.ts", "run", "--model", "deepseek-flash", "--sample", samples, "--yuan-cap", "5"], env);
       const last = readdirSync(folder)
@@ -341,7 +376,7 @@ test("draw takes selected items the content understanding wrote; run calls only 
       via: "fetch",
     });
     assert.notEqual((await loadAnalyzeInput(ids[0]!))!.revision, old.revision);
-    const unknownSpend = micro(0.144 + callBound(early.input, early.output, pro) + flashMost);
+    const unknownSpend = micro(0.144 + 2 * callBound(early.input, early.output, pro) + flashMost);
     assert.equal(await latestSpentBefore(), unknownSpend);
     assert.equal(provider.hits(), 6, "everything is written; nothing is asked again");
     // A late answer with input but no output is still not a whole usage; one with both settles at it.
@@ -358,7 +393,9 @@ test("draw takes selected items the content understanding wrote; run calls only 
     assert.doesNotMatch(markdown.replace(/deepseek-(v4-pro|flash) 写的/g, ""), /deepseek/, "only the stub's copy names a model");
     const key = JSON.parse(readFileSync(path.join(folder, "sheet-key.json"), "utf8"));
     assert.equal(key.length, 3);
-    assert.match(readFileSync(path.join(folder, "summary.md"), "utf8"), /\| deepseek-v4-pro \| 3 \| 3 \| 0 \| 0\.216 \|/);
+    const summary = readFileSync(path.join(folder, "summary.md"), "utf8");
+    assert.match(summary, /\| deepseek-v4-pro \| 3 \| 3 \| 0 \| 0\.216 \|/);
+    assert.match(summary, /已结算 \d+(\.\d+)? 元；还没结算的请求最多 \d+(\.\d+)? 元/);
   } finally {
     await provider.close();
   }
@@ -431,7 +468,7 @@ test("a run stopped while its first request is out leaves a readable result, and
       .at(-1)!;
     assert.notEqual(latest, files[0], next.stdout);
     const resumed = JSON.parse(readFileSync(path.join(folder, latest), "utf8"));
-    assert.equal(Math.round(resumed.spentBefore * 1e6), Math.round(callBound(b!.input, b!.output, OFF_PEAK_PRICES["deepseek-v4-pro"]!) * 1e6));
+    assert.equal(Math.round(resumed.spentBefore * 1e6), Math.round(2 * callBound(b!.input, b!.output, OFF_PEAK_PRICES["deepseek-v4-pro"]!) * 1e6));
     // The request still out is not sent again while the gateway holds it; its article is retried once it settles.
     assert.equal(provider.hits(), 1);
     assert.match(resumed.cases[0].error, /in flight/);
