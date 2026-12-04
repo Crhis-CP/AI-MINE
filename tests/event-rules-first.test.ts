@@ -8,7 +8,7 @@ import { after, before, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
 import { groupArticle } from "@amp/backend/events/engine";
 import { stopBoss } from "@amp/backend/jobs/queue";
-import { groupByRules, rulesFirstEnabled, rulesFirstRefusal } from "../packages/backend/src/pipeline/events/rules-first.ts";
+import { groupByRules, planByRules, rulesFirstEnabled, rulesFirstRefusal, writeRulesPlan } from "../packages/backend/src/pipeline/events/rules-first.ts";
 import type { EventDecision } from "../packages/backend/src/pipeline/events/rules.ts";
 import { body, fact, hoursAgo, report, shadowSource, unique, WIRE } from "./event-shadow-fixture.ts";
 import { stub } from "./setup.ts";
@@ -147,6 +147,20 @@ test("a target fact whose story was merged away is not written to", async () => 
   await sql`UPDATE stories SET merged_into=${into.storyId} WHERE id=${target.storyId}`;
   assert.equal(await groupByRules(copy), null);
   assert.equal((await sql`SELECT 1 FROM fact_articles WHERE article_id=${copy}`).length, 0);
+});
+
+test("a date correction made after the rules judged the report hands it back and writes nothing", async () => {
+  const { copy } = await wireCopy();
+  const plan = await planByRules(copy);
+  assert.ok(plan, "the rules settle the copy");
+  // An editor corrects the publication date between the judgement and the write: the source-date version moves, the
+  // material revision does not (content/date-correction.ts).
+  await sql`UPDATE articles SET source_date_version=source_date_version+1 WHERE id=${copy}`;
+  assert.equal(await writeRulesPlan(plan), null);
+  assert.equal((await sql`SELECT 1 FROM fact_articles WHERE article_id=${copy}`).length, 0);
+  assert.equal((await sql`SELECT 1 FROM story_signals WHERE article_id=${copy}`).length, 0);
+  const [state] = await sql<{ grouping_status: string }[]>`SELECT grouping_status FROM articles WHERE id=${copy}`;
+  assert.notEqual(state!.grouping_status, "complete");
 });
 
 test("only a same-fact decision by hash, fingerprint or a certain duplicate that needs no call is acted on", () => {

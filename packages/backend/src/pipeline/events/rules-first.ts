@@ -86,55 +86,88 @@ async function pickAppeared(articleId: string, decision: EventDecision, tx: Tx):
   return (await readGroupingSelectionSnapshot(articleId, facts, tx)).some((p) => p.fact_id !== null && facts.includes(p.fact_id));
 }
 
+/** What the rules settled for one report, and the inputs they read; the write checks every input again under the lock. */
+export interface RulesFirstPlan {
+  articleId: string;
+  decision: EventDecision;
+  revision: number;
+  /** The source-date version the judgement read: a date correction since then moves it without a new revision. */
+  dateVersion: number;
+  analysisHash: string;
+  mode: ReturnType<typeof recallMode>;
+  sourceId: string;
+  firstParty: boolean;
+  title: string;
+  observedAt: Date;
+}
+
 /**
- * Group one report by the rules when they settle it without a model call; null hands it to the live engine, which then
- * groups it from the start. A report it does not take returns null; a news pause throws as the live engine's start
- * would (events/engine.ts lets it through and hands any other error to the live engine).
+ * Judge one report by the rules alone. Null when the rules do not settle it without a model call, or the report is not
+ * a first grouping of an editorial report: the live engine then groups it from the start. Writes nothing.
  */
-export async function groupByRules(articleId: string, db: Db = sql): Promise<RulesFirstResult | null> {
+export async function planByRules(articleId: string, db: Db = sql): Promise<RulesFirstPlan | null> {
+  // Read the date version first: a correction after this point is caught by the write, one before it by the material.
+  const before = await readMaterialGrouping(articleId, db);
+  if (!before) return null;
   const [material] = await newsShadowMaterials([articleId], 0, db);
-  if (!material || isHistorical(material)) return null;
+  if (!material || material.revision !== before.revision || isHistorical(material)) return null;
   const source = await readSourceDateContext(material.source_id, db);
   if (source?.participation_mode !== "editorial") return null;
   if ((await confirmedGroupingMaterials([articleId], db)).length) return null;
   if ((await regroupStamp(articleId, db)) !== null || (await manualDecision(db, articleId)) || (await anyMembership(articleId, db))) return null;
 
   const mode = recallMode();
-  const judged = await judgeByRules(material, { liveAt: new Date(), mode }, db);
-  const { analysis, decision } = judged;
+  const { analysis, decision } = await judgeByRules(material, { liveAt: new Date(), mode }, db);
   if (!analysis || rulesFirstRefusal(decision)) return null;
   const output = analysis.output && typeof analysis.output === "object" ? (analysis.output as Record<string, unknown>) : {};
   const fact = output.fact && typeof output.fact === "object" ? (output.fact as Record<string, unknown>) : null;
   // The live engine waits for the full analysis, and judges only one event with a frame without asking the model.
   if ((analysis.origin === "model" && !("scores" in output)) || output.scope !== "single" || !fact) return null;
-  const analysisHash = groupingAnalysisHash(analysis);
+  return {
+    articleId,
+    decision,
+    revision: material.revision,
+    dateVersion: before.source_date_version,
+    analysisHash: groupingAnalysisHash(analysis),
+    mode,
+    sourceId: material.source_id,
+    firstParty: !!source.first_party,
+    title: String(fact.title || analysis.title_zh || material.title).slice(0, 60),
+    observedAt: material.published_at ?? material.discovered_at,
+  };
+}
+
+/**
+ * Write a plan as the live engine's same-fact attach, or return null and write nothing when any input it was judged on
+ * has changed: the material revision, its source-date version, the analysis, a regroup request, a manual decision, a
+ * membership, the target fact or a visible pick. A news pause throws as the live engine's start would.
+ */
+export async function writeRulesPlan(plan: RulesFirstPlan): Promise<RulesFirstResult | null> {
+  const { articleId, decision, analysisHash, mode, observedAt } = plan;
   const factId = decision.targetFactId!,
     storyId = decision.targetStoryId!;
-  const title = String(fact.title || analysis.title_zh || material.title).slice(0, 60);
-  const observedAt = material.published_at ?? material.discovered_at;
-
   return sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(hashtext('withdrawal-membership'))`;
     await requireRuntimeRunning("news", ["processing", "publication"], tx);
     const current = await readMaterialGrouping(articleId, tx);
-    if (!current || current.revision !== material.revision) return null;
+    if (!current || current.revision !== plan.revision || current.source_date_version !== plan.dateVersion) return null;
     if (current.grouping_status === "complete" && current.grouping_input_revision === current.revision) return null;
     if ((await regroupStamp(articleId, tx)) !== null || (await manualDecision(tx, articleId)) || (await anyMembership(articleId, tx))) return null;
     if (groupingAnalysisHash(await readGroupingAnalysis(articleId, current.revision, tx)) !== analysisHash) return null;
     if (!(await targetHolds(decision, tx)) || (await pickAppeared(articleId, decision, tx))) return null;
 
-    const input: GroupRunInput = { revision: current.revision, dateVersion: current.source_date_version, requestStamp: null };
+    const input: GroupRunInput = { revision: plan.revision, dateVersion: plan.dateVersion, requestStamp: null };
     await beginMaterialGrouping(articleId, input.revision, true, tx);
     // As the live engine: a first-party report becomes the fact's primary report when it has none, and names it.
     const [primary] = await tx`SELECT 1 FROM fact_articles WHERE fact_id=${factId} AND role='primary' LIMIT 1`;
-    const role = source.first_party && !primary ? "primary" : "report";
+    const role = plan.firstParty && !primary ? "primary" : "report";
     if (role === "primary") {
-      await tx`UPDATE stories SET title=${title},updated_at=now() WHERE id=${storyId} AND origin<>'manual'`;
-      await tx`UPDATE facts SET title=${title} WHERE id=${factId}`;
+      await tx`UPDATE stories SET title=${plan.title},updated_at=now() WHERE id=${storyId} AND origin<>'manual'`;
+      await tx`UPDATE facts SET title=${plan.title} WHERE id=${factId}`;
     }
     await tx`INSERT INTO fact_articles(fact_id,article_id,role,created_at,input_revision)
       VALUES(${factId},${articleId},${role},${observedAt},${input.revision}) ON CONFLICT(fact_id,article_id) DO NOTHING`;
-    await recordSignal(tx, storyId, articleId, { id: material.source_id }, "editorial", observedAt);
+    await recordSignal(tx, storyId, articleId, { id: plan.sourceId }, "editorial", observedAt);
     const target = decision.candidates.find((c) => c.factId === factId)!;
     const score = target.cosine ?? target.lexical;
     await recordDecision(
@@ -166,4 +199,14 @@ export async function groupByRules(articleId: string, db: Db = sql): Promise<Rul
     await publishArticleTx(tx, articleId);
     return { verdict: "same-fact" as const, factId, storyId, rule: decision.rule };
   });
+}
+
+/**
+ * Group one report by the rules when they settle it without a model call; null hands it to the live engine, which then
+ * groups it from the start. A news pause throws as the live engine's start would (events/engine.ts lets it through and
+ * hands any other error to the live engine).
+ */
+export async function groupByRules(articleId: string, db: Db = sql): Promise<RulesFirstResult | null> {
+  const plan = await planByRules(articleId, db);
+  return plan ? writeRulesPlan(plan) : null;
 }
