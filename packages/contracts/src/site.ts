@@ -120,8 +120,6 @@ export interface ItemDetail extends ItemSummary, XPostDetailFields {
 }
 
 export type GroupReport = import("zod").infer<typeof import("./http/public.ts").GroupReport>;
-type GroupReportCore = GroupReport;
-export type ReportGroupedItemDetail = ItemDetail & ReportGroupDetailFields;
 
 export interface GroupReportsResponse {
   factId: string;
@@ -347,23 +345,6 @@ export interface ReportNavigationEntry {
   title?: string | null;
   count?: number;
 }
-
-/** Unactivated reader variants; these derive fields from the same Zod source as future clients. */
-type SourceDatedItemTime = import("zod").infer<typeof import("./http/public.ts").SourceDatedItemTime>;
-export type SourceDatedItemSummary = ItemSummaryCore & SourceDatedItemTime;
-export type SourceDatedGroupReport = GroupReportCore & SourceDatedItemTime;
-export type SourceDatedStoryReportView = Omit<StoryReportViewCore, "publishedAt"> &
-  SourceDatedItemTime & {
-    publishedAt: SourceDatedItemSummary["publishedAt"];
-  };
-export type SourceDatedReportCitation = ReportCitationCore & SourceTimeProjection;
-export type SourceDatedStoryFactView = Omit<StoryFactViewCore, "firstReportAt" | "representative"> & {
-  firstReportAt: string | null;
-  representative: SourceDatedStoryReportView;
-};
-export type SourceDatedStoryFollowup = Omit<StoryFollowupCore, "representative"> & {
-  representative: StoryFollowupCore["representative"] & SourceDatedItemTime;
-};
 
 export type SearchSuggestions = import("zod").infer<typeof import("./http/public.ts").SearchSuggestions>;
 

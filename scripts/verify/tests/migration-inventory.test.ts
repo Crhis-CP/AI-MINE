@@ -796,6 +796,12 @@ test("all 30 frozen originals keep their identities and hashes; applied history 
         schemas: ["publication"],
         dependsOn: ["0038_publication_source_excerpt.sql", "publication/202611130408_withdrawn_reasons.sql"],
       },
+      {
+        name: "sources/202612040100_source_candidates.sql",
+        module: "sources",
+        schemas: ["sources"],
+        dependsOn: ["0038_publication_source_excerpt.sql", "sources/202611191000_source_jurisdiction_language.sql"],
+      },
     ],
   );
   assert.equal(entries.length, 30);

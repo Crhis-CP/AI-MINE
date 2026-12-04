@@ -132,14 +132,20 @@ function refuseIdentityChange(before: Record<string, unknown>, after: Record<str
     throw new Conflict("“区分文章的参数”只能在新建信源时设置，之后不能修改：修改会让同一篇稿件的身份改变，产生重复稿件，并与已有的人工决定脱钩。");
 }
 
+/**
+ * With `within`, the change (version check, audit, republication queue) runs inside the caller's transaction and commits
+ * or rolls back with the caller's other writes (the source pipeline's promotion, TASK-0770).
+ */
 export async function updateSource(
   id: string,
   input: { patch: unknown; version: string; reason?: string; config_command?: "activate_draft"; draft_id?: number; preview_id?: number },
   actor: string,
   principal?: AdminPrincipal,
+  within?: Tx,
 ) {
   const patch = EDITABLE.parse(input.patch);
-  return sql.begin(async (tx) => {
+  const begin = <T>(run: (tx: Tx) => Promise<T>) => (within ? run(within) : sql.begin(run));
+  return begin(async (tx) => {
     if (principal) await requireOwner(principal, tx);
     await tx`SELECT pg_advisory_xact_lock(23621, hashtext(${id}))`;
     const [before] = await tx`SELECT * FROM sources WHERE id = ${id} FOR UPDATE`;
@@ -519,6 +525,13 @@ export async function fetchNow(id: string, actor: string, principal?: AdminPrinc
 /** The sources on one business line (ADR-0016), for checks of one line that must not count the other line's material. */
 export async function sourceIdsOnLane(lane: SourceRow["lane"]): Promise<string[]> {
   return (await sql<{ id: string }[]>`SELECT id FROM sources WHERE lane = ${lane}`).map((r) => r.id);
+}
+
+/** Each source's participation mode (editorial, hot_signal, isolated), for public reads that check many items at once. */
+export async function sourceParticipationModes(ids: readonly string[], db: Db = sql): Promise<Map<string, string>> {
+  if (!ids.length) return new Map();
+  const rows = await db<{ id: string; participation_mode: string }[]>`SELECT id,participation_mode FROM sources WHERE id=ANY(${[...ids]}::text[])`;
+  return new Map(rows.map((r) => [r.id, r.participation_mode]));
 }
 
 /** Scheduled processing recovery respects sources explicitly paused or archived by an editor. */

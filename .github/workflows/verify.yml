@@ -1,4 +1,5 @@
-# Required check on the final PR commit; read-only executor, no production deployment.
+# Required check on the final PR commit; read-only executor, no production deployment. After a push to main, job
+# publish-image pushes the image that run verified to ghcr.io unchanged (TASK-0760); nothing is deployed from here.
 name: make verify (GitHub Actions)
 
 on:
@@ -90,3 +91,43 @@ jobs:
               echo "::$token::"
             fi
           done
+
+  # A push to main only, after its full verification: push the verified image to ghcr.io unchanged, read it back and
+  # record its digest (TASK-0760). The only job with a write permission and the token; toolchain rule 14 fixes its shape.
+  publish-image:
+    needs: make-verify
+    if: github.event.repository.visibility == 'public' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          # The commit and ten first-parent ancestors: the transfer estimate compares with the nearest one published.
+          fetch-depth: 11
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-release-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: .verify/release
+      - name: Push the verified image to ghcr.io and read it back
+        env:
+          HEAD_SHA: ${{ github.sha }}
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: python3 -B deploy/registry_publish.py publish --directory .verify/release --sha "$HEAD_SHA" --output .verify/registry
+      - name: Registry release files (no image; the image is in ghcr.io)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: registry-release-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: |
+            .verify/registry/source.tar.gz
+            .verify/registry/verify-receipt.json
+            .verify/registry/release-manifest.json
+            .verify/registry/registry.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+          overwrite: false

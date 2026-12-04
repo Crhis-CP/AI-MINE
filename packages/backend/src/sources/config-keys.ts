@@ -6,6 +6,7 @@ import { z } from "zod";
 import { directoryContract } from "./directory-profile.ts";
 import { SourceDateParseInput } from "@amp/contracts/time-assertion";
 import { sha256, stableJson } from "../lib/ids.ts";
+import { LEXICONS } from "@amp/industry/source-pipeline";
 
 export { sourceCheckpointIdentity } from "./directory-profile.ts";
 
@@ -126,7 +127,7 @@ const KEYS: Record<SourceRow["kind"], string[]> = {
 const NESTED: Record<string, string[]> = {
   crawlProfile: ["sensitive", "minimumIntervalSeconds"],
   _amp: ["initialBackfillLimit", "initialBackfillMonths"],
-  ingestNoiseFilter: ["dropMarkers", "dropMarkersTitleOnly", "keepIfMatches"],
+  ingestNoiseFilter: ["dropMarkers", "dropMarkersTitleOnly", "keepIfMatches", "requireAnyLexicon"],
   itemUrlPrefixRewrite: ["from", "to"],
   pageForm: ["selector", "pageField", "firstPage", "maxPages"],
   requireBoolean: ["path", "equals"],
@@ -247,6 +248,8 @@ export function unsupportedConfig(kind: SourceRow["kind"], config: Record<string
   if (detail?.reveal !== undefined && !revealSelectors.safeParse(detail.reveal).success) out.push("detail.reveal");
   if (config.directoryProfile !== undefined && !directoryContract({ kind, config })) out.push("directoryProfile");
   if (config?.crawlProfile !== undefined && !SourceCrawlProfile.safeParse(config.crawlProfile).success) out.push("crawlProfile");
+  const lexicon = (config.ingestNoiseFilter as Record<string, unknown> | undefined)?.requireAnyLexicon;
+  if (lexicon !== undefined && !(typeof lexicon === "string" && lexicon in LEXICONS)) out.push(`ingestNoiseFilter.requireAnyLexicon=${String(lexicon)}`);
   for (const [key, value] of Object.entries(config ?? {})) {
     if (!allowed.has(key)) out.push(key);
     else if (VALUES[key] && !VALUES[key]!.includes(String(value))) out.push(`${key}=${String(value)}`);
