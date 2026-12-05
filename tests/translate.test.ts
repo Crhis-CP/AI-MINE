@@ -431,7 +431,7 @@ for (const finalStatus of ["translated", "partial"] as const)
     }
   });
 
-test("unselected foreign articles are public and wait in the translation queue at a lower priority", async () => {
+test("unselected foreign articles are public and are translated once a reader asks", async () => {
   const { articleId } = await upsertMaterial({
     sourceId: SOURCE,
     url: `${URL_}-unselected`,
@@ -448,15 +448,17 @@ test("unselected foreign articles are public and wait in the translation queue a
   const published = await publishArticle(articleId);
   assert.equal(published?.visibility, "public");
   assert.equal(published?.selected, false);
-  // Every admitted public item is translated (Owner 2026-11-07, TASK-0569): the worker accepts it, and it waits behind
-  // selected items under its own key. The repair does not queue it twice.
+  // Every admitted public item can be translated (Owner 2026-11-07, TASK-0569): the worker accepts it. A non-selected
+  // one is queued once a reader opens it (TASK-0769), neither at publication nor by the repair.
   assert.notEqual(await prepareTranslation(articleId), null);
   await translatePending();
-  const jobs = await sql<{ singleton_key: string; priority: number }[]>`
+  const jobs = () => sql<{ singleton_key: string; priority: number }[]>`
     SELECT singleton_key,priority FROM pgboss.job WHERE name=${QUEUES.translate} AND data->>'articleId'=${articleId}`;
+  assert.equal((await jobs()).length, 0);
+  assert.equal((await translatePending({ opened: [articleId] })).enqueued, 1);
   assert.deepEqual(
-    jobs.map((j) => [j.singleton_key, j.priority]),
-    [[`later:${articleId}`, -2]],
+    (await jobs()).map((j) => [j.singleton_key, j.priority]),
+    [[`demand:${articleId}`, 0]],
   );
 });
 

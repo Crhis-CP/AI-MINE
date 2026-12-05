@@ -406,8 +406,12 @@ export type DeferralReason = "peak" | "quota" | "paused";
  * `reason` says which wait it was (TASK-0676). A queue that gives no acceptance throws, so pg-boss retries this job and
  * it judges again; a key already waiting for the same start already covers it.
  */
-async function deferTranslation(articleId: string, until: Date, reason: DeferralReason) {
-  const queued = await enqueue(QUEUES.translate, { articleId, lane: "news" }, translationDeferralOptions(articleId, until));
+async function deferTranslation(articleId: string, until: Date, reason: DeferralReason, onDemand = false) {
+  const queued = await enqueue(
+    QUEUES.translate,
+    { articleId, lane: "news", ...(onDemand ? { onDemand: true } : {}) },
+    translationDeferralOptions(articleId, until),
+  );
   if (queued === undefined) throw new Error("translation deferral was not accepted by the queue");
   return { state: "deferred_peak", reason, until: until.toISOString() };
 }
@@ -437,8 +441,12 @@ export async function freshItem(articleId: string): Promise<boolean> {
 /** A paused news lane: a translation or English-copy job looks again after this long, without using up its retries. */
 const PAUSE_WAIT_MS = 30 * 60_000;
 
-/** One content.translate job. Exported for tests; the worker registers it below. */
-export async function runTranslationJob(data: { articleId: string }, clock: JobClock = {}) {
+/**
+ * One content.translate job. Exported for tests; the worker registers it below. `onDemand`: a reader opened the item
+ * and is waiting for its translation (TASK-0769), so it goes ahead of the peak-hour and quota waits like a fresh item.
+ */
+export async function runTranslationJob(data: { articleId: string; onDemand?: boolean }, clock: JobClock = {}) {
+  const ahead = async () => data.onDemand === true || (await freshItem(data.articleId));
   const inputRevision = await materialRevision(data.articleId);
   if (inputRevision === undefined) return { state: "missing" };
   try {
@@ -447,17 +455,17 @@ export async function runTranslationJob(data: { articleId: string }, clock: JobC
     // Judged when the job is taken, before any paid step (the quote, the body), and again before every paid segment.
     // A fresh item, selected or not, goes ahead of both waits (TASK-0676); older items are backlog: they wait for the
     // off-peak price and leave a quarter of the model quota to core steps (TASK-0579/0580).
-    const consumed = await backgroundWait(await freshItem(data.articleId), clock.now?.());
-    if (consumed) return await deferTranslation(data.articleId, consumed.until, consumed.reason);
+    const consumed = await backgroundWait(await ahead(), clock.now?.());
+    if (consumed) return await deferTranslation(data.articleId, consumed.until, consumed.reason, data.onDemand);
     let segmentReason: DeferralReason = "peak";
     const beforePaidSegment = async (model: string) => {
-      if (await freshItem(data.articleId)) return null;
+      if (await ahead()) return null;
       const wait = await backgroundWait(false, clock.now?.(), model);
       if (wait) segmentReason = wait.reason;
       return wait?.until ?? null;
     };
     const result = await translateArticle(data.articleId, prepared.revision, { beforePaidSegment });
-    if (result.reason === "deferred_peak" && result.until) return await deferTranslation(data.articleId, result.until, segmentReason);
+    if (result.reason === "deferred_peak" && result.until) return await deferTranslation(data.articleId, result.until, segmentReason, data.onDemand);
     if (result.status === "skipped" && ["no_post_text", "quote_not_permitted", "post_admission_disabled"].includes(result.reason ?? "")) {
       await publishArticle(data.articleId);
       return result;
@@ -481,7 +489,7 @@ export async function runTranslationJob(data: { articleId: string }, clock: JobC
     // A paused lane only postpones the translation. The article is already analysed: afterFailure would set it back
     // to "new" and the sweep would pay for its whole analysis again (TASK-0608).
     if (error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale)
-      return deferTranslation(data.articleId, new Date((clock.now?.() ?? new Date()).getTime() + PAUSE_WAIT_MS), "paused");
+      return deferTranslation(data.articleId, new Date((clock.now?.() ?? new Date()).getTime() + PAUSE_WAIT_MS), "paused", data.onDemand);
     throw error;
   }
 }
