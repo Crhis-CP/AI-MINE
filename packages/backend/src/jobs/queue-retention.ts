@@ -43,6 +43,8 @@ export interface PruneResult {
   /** Eligible rows left and the oldest completion among them; null when they could not be read in time. */
   remaining: number | null;
   oldestCompletedOn: string | null;
+  /** Why the remaining count is unknown when reading it failed for a reason other than a timeout. */
+  remainingError?: string;
 }
 
 const LOCK_NOT_AVAILABLE = "55P03";
@@ -140,7 +142,8 @@ export async function pruneCompletedJobs(now = new Date(), opts: Partial<PruneLi
       result.remaining = Number(row!.n);
       result.oldestCompletedOn = row!.oldest ? new Date(row!.oldest).toISOString() : null;
     } catch (error) {
-      if (!stopFor(error, "other")) throw error;
+      // The deletes are committed; a failed count only leaves the rest unknown, said so on the run's record.
+      if (!stopFor(error, "other")) result.remainingError = (error instanceof Error ? error.message : String(error)).slice(0, 300);
     }
   }
   return result;
