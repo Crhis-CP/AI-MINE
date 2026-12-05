@@ -169,8 +169,18 @@ export interface TranslationScanOptions {
   estimateSystemTokens?: number;
 }
 
+export interface TranslationScanResult {
+  enqueued: number;
+  scanned: number;
+  due: number;
+  dueHtmlChars: number[];
+  estimate: { calls: number; input: number; output: number; cachedPrefix: number };
+  done: boolean;
+  cursor: { version: 1; afterId: string | null };
+}
+
 /** Bounded keyset repair, independent of age. recordRun persists progress; workers recheck eligibility. */
-export async function translatePending(opts: TranslationScanOptions = {}) {
+export async function translatePending(opts: TranslationScanOptions = {}): Promise<TranslationScanResult> {
   const clock = opts.clock ?? Date.now;
   const deadline = opts.chunk?.deadline ?? clock() + (opts.budgetMs ?? 4 * 60_000);
   const estimating = opts.estimateSystemTokens !== undefined;
@@ -183,8 +193,8 @@ export async function translatePending(opts: TranslationScanOptions = {}) {
   if (demand && backfill) throw new RangeError("reader demand is not a backfill");
   // Opened items are scanned in sorted chunks of at most `limit` ids, so every chunk's rows fit in one page: items that
   // stay due without being queued (attempts used up, a job already there) never keep a later opening out. All chunks
-  // share one deadline; a run that runs out of time or is stopped returns where it got to, and the next run given that
-  // cursor goes on after it (Codex #648).
+  // share one deadline; a run that runs out of time or is stopped returns the last id it handled, and the next run
+  // given that cursor goes on after it (Codex #648).
   if (demand && !opts.chunk) {
     const ids = [...new Set(opts.opened!)].sort().filter((id) => opts.afterId == null || id > opts.afterId);
     const total = { enqueued: 0, scanned: 0, due: 0, dueHtmlChars: [] as number[], estimate: { calls: 0, input: 0, output: 0, cachedPrefix: 0 } };
@@ -198,8 +208,8 @@ export async function translatePending(opts: TranslationScanOptions = {}) {
       total.due += part.due;
       total.dueHtmlChars.push(...part.dueHtmlChars);
       for (const key of ["calls", "input", "output", "cachedPrefix"] as const) total.estimate[key] += part.estimate[key];
-      // A chunk cut short is scanned again from its start next time (its queued items are not queued twice).
-      if (!part.done) return { ...total, done: false, cursor: { version: 1 as const, afterId: reached } };
+      // A chunk cut short returns the last id it handled, in this same order: the next run goes on after it.
+      if (!part.done) return { ...total, done: false, cursor: { version: 1 as const, afterId: part.cursor.afterId ?? reached } };
       reached = part_ids[part_ids.length - 1]!;
     }
     return { ...total, done: true, cursor: { version: 1 as const, afterId: null } };
@@ -244,6 +254,11 @@ export async function translatePending(opts: TranslationScanOptions = {}) {
       AND p.article_id > ${afterId ?? ""}
       AND (${bodyPending} OR ${quotePending})
     ORDER BY p.article_id LIMIT ${limit}`;
+  // A demand chunk is handled in the caller's id order (JavaScript's), so its cursor means the same to both layers.
+  if (demand) {
+    const position = new Map(opts.opened!.map((id, i) => [id, i]));
+    rows.sort((a, b) => position.get(a.article_id)! - position.get(b.article_id)!);
+  }
   const recovered = await translationRecoveryScopes(rows);
   let enqueued = 0,
     scanned = 0,

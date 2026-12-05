@@ -309,15 +309,15 @@ test("translation covers every admitted public item: selected at once, the rest 
       [`demand:${id}`],
       "each opened item queued once",
     );
-  // A chunk of two cut short after its first item: the next run reads the chunk again and queues only what is left.
+  // A chunk of two cut short after its first item: the next run, with the same budget, goes on after it.
   const more = [await article(S, { selected: false }), await article(S, { selected: false })];
   for (const id of more) await publishArticle(id, released());
   const [m1, m2] = [...more].sort() as [string, string];
   const cut = await translatePending({ opened: more, limit: 2, budgetMs: 3, clock });
-  assert.deepEqual([cut.enqueued, cut.done, cut.cursor.afterId], [1, false, null]);
+  assert.deepEqual([cut.enqueued, cut.done, cut.cursor.afterId], [1, false, m1]);
   assert.equal((await jobs(m1)).length, 1);
   assert.equal((await jobs(m2)).length, 0);
-  const rest = await translatePending({ opened: more, limit: 2, budgetMs: 100, clock, afterId: cut.cursor.afterId });
+  const rest = await translatePending({ opened: more, limit: 2, budgetMs: 3, clock, afterId: cut.cursor.afterId });
   assert.deepEqual([rest.enqueued, rest.done], [1, true]);
   assert.equal((await jobs(m1)).length, 1, "not queued twice");
 
