@@ -148,11 +148,16 @@ export interface TranslationScanOptions {
    * Reader demand (TASK-0769; modules/site-admin ops.translation-demand): only these items, which readers opened. A
    * non-selected item found within the backfill's reach is queued at once under the reader's key, one job per item
    * per clock hour (demandTranslationJobOptions); selected items are left to the repair, which queued them at
-   * publication. Any number of ids: they are scanned `limit` at a time.
+   * publication. Any number of ids: they are scanned `limit` at a time in id order, within one time budget.
    * Not with `backfillDays`; the repair's stored cursor is neither read nor moved.
    */
   opened?: readonly string[];
+  /** Backfill: start after this id. Reader demand: the cursor a run that ran out of time returned; it goes on after it. */
   afterId?: string | null;
+  /** Milliseconds; `budgetMs` counts from the call. Tests pass a synthetic clock. */
+  clock?: () => number;
+  /** Internal: one demand chunk, sharing its caller's deadline. */
+  chunk?: { deadline: number };
   /** False only counts (dry run): nothing is queued. */
   enqueue?: boolean;
   now?: Date;
@@ -166,7 +171,8 @@ export interface TranslationScanOptions {
 
 /** Bounded keyset repair, independent of age. recordRun persists progress; workers recheck eligibility. */
 export async function translatePending(opts: TranslationScanOptions = {}) {
-  const started = Date.now();
+  const clock = opts.clock ?? Date.now;
+  const deadline = opts.chunk?.deadline ?? clock() + (opts.budgetMs ?? 4 * 60_000);
   const estimating = opts.estimateSystemTokens !== undefined;
   const limit = opts.limit ?? 30;
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) throw new RangeError("translation repair limit must be from 1 to 1000");
@@ -175,20 +181,28 @@ export async function translatePending(opts: TranslationScanOptions = {}) {
     throw new RangeError(`translation backfill days must be from 1 to ${BACKFILL_TRANSLATION_MAX_DAYS}`);
   const demand = opts.opened !== undefined;
   if (demand && backfill) throw new RangeError("reader demand is not a backfill");
-  // Opened items are scanned in chunks of at most `limit` ids, so every chunk's rows fit in one page: items that stay
-  // due without being queued (attempts used up, a job already there) never keep a later opening out (Codex #648).
-  if (demand && opts.opened!.length > limit) {
-    const total = { enqueued: 0, scanned: 0, due: 0, dueHtmlChars: [] as number[], estimate: { calls: 0, input: 0, output: 0, cachedPrefix: 0 }, done: true };
-    for (let i = 0; i < opts.opened!.length; i += limit) {
-      const part = await translatePending({ ...opts, opened: opts.opened!.slice(i, i + limit) });
+  // Opened items are scanned in sorted chunks of at most `limit` ids, so every chunk's rows fit in one page: items that
+  // stay due without being queued (attempts used up, a job already there) never keep a later opening out. All chunks
+  // share one deadline; a run that runs out of time or is stopped returns where it got to, and the next run given that
+  // cursor goes on after it (Codex #648).
+  if (demand && !opts.chunk) {
+    const ids = [...new Set(opts.opened!)].sort().filter((id) => opts.afterId == null || id > opts.afterId);
+    const total = { enqueued: 0, scanned: 0, due: 0, dueHtmlChars: [] as number[], estimate: { calls: 0, input: 0, output: 0, cachedPrefix: 0 } };
+    let reached: string | null = opts.afterId ?? null;
+    for (let i = 0; i < ids.length; i += limit) {
+      if (shutdownSignal.signal.aborted || clock() >= deadline) return { ...total, done: false, cursor: { version: 1 as const, afterId: reached } };
+      const part_ids = ids.slice(i, i + limit);
+      const part = await translatePending({ ...opts, opened: part_ids, afterId: null, chunk: { deadline } });
       total.enqueued += part.enqueued;
       total.scanned += part.scanned;
       total.due += part.due;
       total.dueHtmlChars.push(...part.dueHtmlChars);
       for (const key of ["calls", "input", "output", "cachedPrefix"] as const) total.estimate[key] += part.estimate[key];
-      total.done &&= part.done;
+      // A chunk cut short is scanned again from its start next time (its queued items are not queued twice).
+      if (!part.done) return { ...total, done: false, cursor: { version: 1 as const, afterId: reached } };
+      reached = part_ids[part_ids.length - 1]!;
     }
-    return { ...total, cursor: { version: 1 as const, afterId: null } };
+    return { ...total, done: true, cursor: { version: 1 as const, afterId: null } };
   }
   const days = opts.backfillDays ?? (demand ? BACKFILL_TRANSLATION_MAX_DAYS : LIVE_TRANSLATION_DAYS);
   const since = new Date((opts.now ?? new Date()).getTime() - days * 86_400_000);
@@ -237,7 +251,7 @@ export async function translatePending(opts: TranslationScanOptions = {}) {
   const dueHtmlChars: number[] = [];
   const estimate = { calls: 0, input: 0, output: 0, cachedPrefix: 0 };
   for (const row of rows) {
-    if (shutdownSignal.signal.aborted || Date.now() - started >= (opts.budgetMs ?? 4 * 60_000)) break;
+    if (shutdownSignal.signal.aborted || clock() >= deadline) break;
     const bodyNeeded = row.body_pending && !originalPostCopy(row.post_text === null ? null : { text: row.post_text }, "", { text: row.article_text ?? "" });
     if (row.quote_pending || (bodyNeeded && !stopReason(row, recovered.has(`article:${row.article_id}@${row.revision}`)))) {
       due++;

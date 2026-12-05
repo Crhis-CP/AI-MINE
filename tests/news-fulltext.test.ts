@@ -290,6 +290,37 @@ test("translation covers every admitted public item: selected at once, the rest 
     [`demand:${third}`],
   );
 
+  // All chunks share one time budget. A synthetic clock moves one millisecond each time the scan reads it: a run that
+  // runs out of time returns where it got to and the next run goes on after it; a chunk cut short is read again.
+  const late = [await article(S, { selected: false }), await article(S, { selected: false }), await article(S, { selected: false })];
+  for (const id of late) await publishArticle(id, released());
+  const [l1, l2] = [...late].sort() as [string, string, string];
+  let t = 0;
+  const clock = () => ++t;
+  const run1 = await translatePending({ opened: late, limit: 1, budgetMs: 3, clock });
+  assert.deepEqual([run1.enqueued, run1.done, run1.cursor.afterId], [1, false, l1], "out of time after the first chunk");
+  const run2 = await translatePending({ opened: late, limit: 1, budgetMs: 3, clock, afterId: run1.cursor.afterId });
+  assert.deepEqual([run2.enqueued, run2.done, run2.cursor.afterId], [1, false, l2]);
+  const run3 = await translatePending({ opened: late, limit: 1, budgetMs: 3, clock, afterId: run2.cursor.afterId });
+  assert.deepEqual([run3.enqueued, run3.done, run3.cursor.afterId], [1, true, null]);
+  for (const id of late)
+    assert.deepEqual(
+      (await jobs(id)).map((j) => j.singleton_key),
+      [`demand:${id}`],
+      "each opened item queued once",
+    );
+  // A chunk of two cut short after its first item: the next run reads the chunk again and queues only what is left.
+  const more = [await article(S, { selected: false }), await article(S, { selected: false })];
+  for (const id of more) await publishArticle(id, released());
+  const [m1, m2] = [...more].sort() as [string, string];
+  const cut = await translatePending({ opened: more, limit: 2, budgetMs: 3, clock });
+  assert.deepEqual([cut.enqueued, cut.done, cut.cursor.afterId], [1, false, null]);
+  assert.equal((await jobs(m1)).length, 1);
+  assert.equal((await jobs(m2)).length, 0);
+  const rest = await translatePending({ opened: more, limit: 2, budgetMs: 100, clock, afterId: cut.cursor.afterId });
+  assert.deepEqual([rest.enqueued, rest.done], [1, true]);
+  assert.equal((await jobs(m1)).length, 1, "not queued twice");
+
   // A complete translation of the current text is not asked for again, even in the next hour.
   await sql`INSERT INTO translations (article_id, lang, revision, body_html, complete, origin)
     VALUES (${later}, 'zh', 1, '<p>合成译文</p>', true, 'model') ON CONFLICT (article_id, lang) DO UPDATE SET complete=true, revision=1`;
