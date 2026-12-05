@@ -30,6 +30,7 @@ import { StoryFollowups } from "../features/item/StoryFollowups";
 import { IconArrowLeft, IconCopy, IconExternal, IconMenu, IconShare } from "../components/icons";
 import { ThemeToggle } from "../components/shell/ThemeSwitch";
 import { useDeferredBody, withoutBody, type BodyState } from "../features/item/deferred-body";
+import { translationSeen, useTranslationArrival } from "../features/item/on-demand-translation";
 
 export async function loader({ params, request }: Route.LoaderArgs) {
   const item = await loadOr404(
@@ -239,6 +240,14 @@ export default function ItemPage() {
   // A foreign article whose Chinese translation is still being made opens on its original text (TASK-0569).
   const hasOriginal = !!item.body?.original || !!item.deferredBody?.original;
   const translationPending = item.readingState === "pending" && lang === "original" && hasOriginal && item.body?.zhKind !== "original";
+  // Opening the page asks for the translation; it replaces the original once it is made, and a partial translation
+  // the complete one (TASK-0769).
+  const partialTranslation = lang === "zh" && item.body?.zhKind === "translation" && item.body.complete === false;
+  useTranslationArrival(
+    item.deferredBody?.path ?? null,
+    translationPending || partialTranslation,
+    translationSeen(item.readingState ?? "", item.body?.complete),
+  );
   const chineseOriginal = item.body?.zhKind === "original";
   const bodyLabel = !item.body
     ? null
