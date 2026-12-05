@@ -47,6 +47,19 @@ test("the process uses LIKE exactly when whatever JavaScript lower-cases, Postgr
   assert.equal(caseLike, missed.length === 0, `code points only the database lower-cases: ${missed.join(" ")}`);
   const values = readMatcherValues(null, null, [], ["rigi"]).term0;
   assert.deepEqual([values.likes, values.ilikes], caseLike ? [["%rigi%"], []] : [[], ["%rigi%"]]);
+  // The case-sensitive prefilters are what make guarded and Latin needles cheap; before the check they match every text.
+  const gold = readMatcherValues(null, null, [], ["金"]).term0;
+  assert.ok(gold.guardFirsts.length > 0, "金 has guarded needles");
+  assert.deepEqual([[...new Set(gold.guardFirsts)], gold.caseLike], caseLike ? [["%金%"], true] : [["%"], false]);
+  const copper = readMatcherValues(null, null, [], ["copper"]).term0;
+  assert.ok(copper.latin.length > 0, "copper has Latin needles");
+  assert.equal(copper.latinLikes.length, copper.latin.length);
+  if (caseLike) assert.ok(copper.latinLikes.includes("%copper%"), JSON.stringify(copper.latinLikes));
+  else
+    assert.ok(
+      copper.latinLikes.every((like) => like === "%"),
+      'before the check, "%"',
+    );
   // JavaScript's lower case is final: each character it produces is one it leaves as it is.
   for (let cp = 1; cp <= 0x10ffff; cp++) {
     if (cp >= 0xd800 && cp <= 0xdfff) continue;

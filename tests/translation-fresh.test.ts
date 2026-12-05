@@ -20,6 +20,7 @@ import { runTranslationJob } from "@amp/backend/jobs/content";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { publishArticle } from "@amp/backend/publication/publish";
 import { translatePending } from "@amp/backend/editorial/translate";
+import { loadItemDetail } from "../packages/backend/src/publication/detail.ts";
 import { SOURCE_PURPOSES } from "@amp/contracts/source-policy";
 import { QUOTA_RECHECK_MS } from "../packages/backend/src/editorial/translation-quota.ts";
 import { modelFor } from "../packages/backend/src/editorial/models.ts";
@@ -229,16 +230,26 @@ test("a paused lane postpones even a fresh item, and the deferral says it was pa
   }
 });
 
-test("capped noise below the browse floor gets no paid translation; an item at the floor does (TASK-0765)", async () => {
+test("a fresh public report below the browse floor retains its licensed Chinese body on the detail page", async () => {
   await useHour(0);
-  const noise = await article({ hoursAgo: 1, score: 15 });
+  const id = await article({ hoursAgo: 1, score: 15 });
+  // Not translated until a reader opens it (TASK-0769), then queued once and translated like any other item.
+  const queued = async () =>
+    (await sql<{ singleton_key: string }[]>`SELECT singleton_key FROM pgboss.job WHERE name='content.translate' AND data->>'articleId'=${id}`).map(
+      (j) => j.singleton_key,
+    );
+  await translatePending({ limit: 1000 });
+  assert.deepEqual(await queued(), [], "neither publication nor the repair queues an unopened low-score item");
+  assert.equal((await translatePending({ opened: [id] })).enqueued, 1);
+  assert.deepEqual(await queued(), [`demand:${id}`]);
   const before = hits;
-  await runTranslationJob({ articleId: noise }, at(OFF_PEAK));
-  assert.equal(hits, before, "no paid request for an item readers do not browse");
-  assert.equal(await translation(noise), null);
-  const floor = await article({ hoursAgo: 1, score: 20 });
-  assert.equal(status(await runTranslationJob({ articleId: floor }, at(OFF_PEAK))), "translated");
-  assert.equal(await translation(floor), true);
+  assert.equal(status(await runTranslationJob({ articleId: id, onDemand: true }, at(OFF_PEAK))), "translated");
+  const found = await loadItemDetail(id, OFF_PEAK);
+  assert.equal(found.kind, "found");
+  assert.equal(found.detail.body?.zhKind, "translation");
+  assert.match(found.detail.body?.zh ?? "", /合成中文译文 FRESH-/);
+  await runTranslationJob({ articleId: id }, at(OFF_PEAK));
+  assert.equal(hits - before, 1, "a retry reuses the translation");
 });
 
 test("a translation a reader asked for goes ahead of the peak-hour wait, and the repair resumes it once begun (TASK-0769)", async () => {
