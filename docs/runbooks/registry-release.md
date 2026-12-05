@@ -22,18 +22,20 @@ gh workflow run verify.yml --ref main -f publish=true
 
 这次运行先对该提交重跑完整验证，再把它自己验证过的镜像推上去。等它成功（`gh run list --workflow verify.yml --branch main --event workflow_dispatch` 看结果），再照常运行 `release-one.sh`；发布机的 `oci_cache.py fetch` 同时认 push 和 dispatch 两种运行，取这个提交最新的那个带 `registry-release-<提交>-attempt-<n>` 小制品的。没推过就取不到，自动走整包。
 
+**一次只触发一次**：`publish-image` 按作业串行，GitHub 对同一串行组只留一个排队中的运行，再触发的会把排队的那个顶掉（显示为 cancelled）。所以上一次没跑完前不要再触发；触发后马上记下这次运行的编号（`gh run list --workflow verify.yml --branch main --event workflow_dispatch --limit 1 --json databaseId,headSha,status`），只看这一个运行的结果，被顶掉就重新触发。实际上线以 `registry.json` 记录的运行编号和 attempt 为准（`fetch` 会核对清单里的 `workflow` 与 GitHub 上的运行一致），不按“最近一次”推断。
+
 **上线节奏**：平时的改动攒一批再一起上线；紧急修复照常单独上线。
 
 ## 推上去的是什么
 
 - 标签都只新增、不移动（TASK-0771）：
-  - 推送时：`sha-<完整提交号>` 和同一清单上的 `candidate-<完整提交号>`。`candidate-` 只说明这是按新流程推的候选，不代表已经上线。
+  - 推送时：镜像先推到这一次运行自己的 `build-<完整提交号>-<运行编号>-<attempt>`（已存在就失败，不覆盖），读回核对后，`sha-<完整提交号>` 和 `candidate-<完整提交号>` 没有才加到同一清单上。`candidate-` 只说明这是按新流程推的候选，不代表已经上线。读不到标签列表就不推。
   - `release-<完整提交号>`：每次运行先读现役版本（`/api/health` 的 12 位 `release`），只有它在 `sha-` 标签里唯一匹配一个完整提交时，才给那个版本补打；匹配不到或不唯一只记录。上线要先推，所以每个正式版本最晚在下一次推送时打上。
   - 回填：TASK-0771 以前用老方式推过又上线过的版本写在 `deploy/registry_publish.py` 的 `RELEASED_BEFORE_0771`（起始只有 `7f02ed9b35e0`）。**Codex 上线 TASK-0771 前按生产成功发布日志核对这份名单，有缺先补再上线。** 名单里的版本补打 `release-`，永远不删。
-  - 同一提交整次重跑时，`sha-`/`candidate-` 会指到重跑那次的镜像；之前那次的镜像仍按摘要留在仓库里。
+  - 同一提交重跑时：镜像相同，标签已在，记 `present`；镜像不同（层不可复现时会这样），`sha-`/`candidate-` 不动，仍指第一次的镜像，新镜像只在它自己的 `build-` 标签下，运行摘要“Tag conflicts”一节和 `registry.json` 的 `tags.conflicts` 写明两份摘要。这个提交从此有两份镜像，补打 `release-` 时无法从仓库判断生产导入的是哪一份，所以不打，记在 `release.ambiguous`，由 Codex 按生产发布记录里的摘要手工判断。已有的 `release-` 标签如果指向别的镜像，只记 `failed`，不移动。
 - **没有移动标签**（没有 `main`、`latest`）：两个 main 提交的检查可能同时跑，旧提交也可能最后才跑完或被重跑，共享的标签会被指回旧版。**服务器永远按 `registry.json` 里的摘要拉，不按标签拉。**
 - 镜像不重新构建：就是四文件制品里的 `image.tar.gz`，推送时把层压缩了，所以仓库里的清单摘要和本地导出的不同。身份以**配置摘要**为准：它等于发布清单里的 `config_id`，配置里列着每一层的内容摘要（`rootfs_layers`）。作业推完会从仓库读回核对这两项，不符就失败，不写 `registry.json`。
-- 运行摘要页和小制品 `registry-release-<提交>-attempt-<n>` 里的 `registry.json` 记着：拉取地址（`ghcr.io/crhis-cp/ai-mine@sha256:…`）、配置摘要、逐层压缩大小，以及“已有上一版的机器还要新拉多少字节”。上一版是最近一个已发布的第一父提交：先读一次标签列表，往上最多找 200 个；读不到标签列表时逐个查前 10 个；找不到就按全新计算。层和配置同一口径。“同内容、不同压缩”的层单独计数：这类层说明压缩不稳定，和 TASK-0733 要解决的“层内容不可复现”是两回事。
+- 运行摘要页和小制品 `registry-release-<提交>-attempt-<n>` 里的 `registry.json` 记着：拉取地址（`ghcr.io/crhis-cp/ai-mine@sha256:…`）、配置摘要、逐层压缩大小，以及“已有上一版的机器还要新拉多少字节”。上一版是最近一个已发布的第一父提交：用推送前读的那份标签列表，往上最多找 200 个；找不到就按全新计算。层和配置同一口径。“同内容、不同压缩”的层单独计数：这类层说明压缩不稳定，和 TASK-0733 要解决的“层内容不可复现”是两回事。
 
 ## 出事怎么办
 
@@ -45,7 +47,7 @@ gh workflow run verify.yml --ref main -f publish=true
 
 公开包在 ghcr.io 的存储与流量免费（[GitHub Packages 计费说明](https://docs.github.com/en/billing/concepts/product-billing/github-packages)）。相同的层只存一份。
 
-**清理（TASK-0771）**：带 `release-` 或 `candidate-` 标签的版本全部保留。`publish-image` 打完标签后顺手删掉同时满足以下条件的版本：有标签且全部是 `sha-<40 位提交>`；这些提交都不是现役（从 `https://aiminingpolicy.com/api/health` 读，读不到就整次不删）、不在 `RELEASED_BEFORE_0771`、不是本次刚推的；删之前按版本号重新读一次，摘要和标签都没变；本次删除不超过 200 个。没标签的版本不删。`publish-image` 是作业级串行的（`concurrency: registry-publish`，不取消），两次发布不会同时打标签或清理。这些都是 TASK-0771 之前每次合并推上去、从没上线的临时版本，服务器回退不靠它们（TASK-0764、TASK-0768）。删除用这一步的 `github.token`；删不了不影响已推好的镜像，每条失败都写在运行摘要的“Temporary versions”一节和 `registry.json` 的 `prune` 字段；补打 `release-` 的结果在“Release tags”一节和 `release` 字段。第一次按新流程上线时，Codex 把 dispatch 运行链接、新标签和清理结果（删了几个、失败几个、原因）贴到 #348。
+**清理（TASK-0771）**：带 `release-` 或 `candidate-` 标签的版本全部保留。`publish-image` 打完标签后顺手删掉同时满足以下条件的版本：有标签且全部是 `sha-<40 位提交>`；这些提交都不是现役（从 `https://aiminingpolicy.com/api/health` 读，读不到就整次不删）、不在 `RELEASED_BEFORE_0771`、不是本次刚推的；删之前按版本号重新读一次，摘要和标签都没变；本次最多发出 200 个删除请求（失败的也算）。没标签的版本不删，带 `build-` 的也不删。每个删除请求发出前在作业日志打一行 `prune {"event": "deleting", 版本号, 摘要, 标签}`，有结果后再打一行 `deleted`/`failed`/`unknown`，每次都把 `registry.json` 重写一遍，作业中途被杀也留得下记录。删除请求报错时（404 视为已删，其他 4xx 视为失败）按版本号读回一次：已不存在算删掉，还在算失败，读不到记 `unknown`，摘要里单列，下次运行会重新判断。`publish-image` 是作业级串行的（`concurrency: registry-publish`，不取消），两次发布不会同时打标签或清理。这些都是 TASK-0771 之前每次合并推上去、从没上线的临时版本，服务器回退不靠它们（TASK-0764、TASK-0768）。删除用这一步的 `github.token`；删不了不影响已推好的镜像，每条失败都写在运行摘要的“Temporary versions”一节和 `registry.json` 的 `prune` 字段；补打 `release-` 的结果在“Release tags”一节和 `release` 字段。**第一次会真删之前**，Codex 先把 `RELEASED_BEFORE_0771` 与当时 ghcr.io 的标签列表、生产成功发布日志再对一遍（列表可能在本卡合并后又有变化），有缺先补名单再触发。第一次按新流程上线时，Codex 把 dispatch 运行链接、新标签和清理结果（删了几个、失败几个、结果未知几个、原因）贴到 #348。
 
 ## 第 0 步：只读测速（给 Codex）
 

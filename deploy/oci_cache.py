@@ -270,20 +270,31 @@ def unpack(archive, checksum, target):
                 shutil.copyfileobj(source, output, 1024 * 1024)
 
 
+def listed(api, path, key, pages=10):
+    """Every entry of a paged GitHub list, 100 a page; more than `pages` pages is refused, not cut short."""
+    found = []
+    for page in range(1, pages + 1):
+        batch = api(f"{path}&per_page=100&page={page}" if "?" in path else f"{path}?per_page=100&page={page}")[key]
+        found += batch
+        if len(batch) < 100:
+            return found
+    raise ValueError(f"More than {pages * 100} {key} listed for {path.split('?')[0]}")
+
+
 def fetch(sha, out, cache, api=gh, registry=None, clock=time.monotonic):
     require(re.fullmatch(r"[a-f0-9]{40}", sha), "Expected a full commit SHA")
     started = clock()
     tree = api("git/commits/" + sha)["tree"]["sha"]
     # A release publishes from main verified by hand with publish=true (TASK-0771); before that, every push to main
     # published. Newest first, the first successful full main verification of this commit with a registry record.
-    runs = api("actions/workflows/verify.yml/runs?branch=main&status=success&head_sha=" + sha)
-    candidates = [r for r in runs["workflow_runs"] if r["head_sha"] == sha and r["head_branch"] == "main"
+    runs = listed(api, "actions/workflows/verify.yml/runs?branch=main&status=success&head_sha=" + sha, "workflow_runs")
+    candidates = [r for r in runs if r["head_sha"] == sha and r["head_branch"] == "main"
                   and r["event"] in ("push", "workflow_dispatch") and r["conclusion"] == "success" and r["head_repository"]["full_name"] == REPO]
     require(candidates, "No successful full main verification for this SHA")
     run = matches = None
     for candidate in sorted(candidates, key=lambda r: (r.get("run_started_at") or r.get("created_at") or "", r["id"]), reverse=True):
         name = f"registry-release-{sha}-attempt-{candidate['run_attempt']}"
-        found = [item for item in api(f"actions/runs/{candidate['id']}/artifacts?per_page=100")["artifacts"]
+        found = [item for item in listed(api, f"actions/runs/{candidate['id']}/artifacts", "artifacts")
                  if item["name"] == name and not item["expired"]]
         if found:
             run, matches = candidate, found

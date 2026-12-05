@@ -97,9 +97,10 @@ class FakeRegistry:
         stream.write(self.served[value])
 
 
-def github(release, sha, folder, artifact=True, event="push", push_without_record=False):
+def github(release, sha, folder, artifact=True, event="push", push_without_record=False, later_page=False):
     """gh api for one release: a successful run of main and its small artifact, zipped like GitHub does. With
-    push_without_record, also the push run of the same commit, which published nothing (TASK-0771)."""
+    push_without_record, also the push run of the same commit, which published nothing (TASK-0771). With later_page,
+    the run and its artifact are listed only on the second page, after 100 others."""
     archive = folder.parent / (folder.name + ".zip")
     with zipfile.ZipFile(archive, "w") as package:
         for name in SMALL:
@@ -112,6 +113,12 @@ def github(release, sha, folder, artifact=True, event="push", push_without_recor
         runs.append({**run, "event": "push", "id": 900, "run_started_at": "2026-12-05T09:00:00Z"})
     entries = [{"name": f"registry-release-{sha}-attempt-1", "expired": False, "id": 5, "digest": digest}] if artifact else []
 
+    def paged(path, items, filler):
+        page = int(path.rsplit("page=", 1)[1])
+        if later_page:
+            return [filler(n) for n in range(100)] if page == 1 else items if page == 2 else []
+        return items if page == 1 else []
+
     def api(path, output=None):
         if output is not None:
             output.write_bytes(archive.read_bytes())
@@ -119,8 +126,9 @@ def github(release, sha, folder, artifact=True, event="push", push_without_recor
         if path.startswith("git/commits/"):
             return {"tree": {"sha": TREE}}
         if path.startswith("actions/workflows/"):
-            return {"workflow_runs": runs}
-        return {"artifacts": entries if path.startswith(f"actions/runs/{release['run']}/") else []}
+            return {"workflow_runs": paged(path, runs, lambda n: {**run, "head_sha": f"{n:040x}", "id": 1000 + n})}
+        mine = entries if path.startswith(f"actions/runs/{release['run']}/") else []
+        return {"artifacts": paged(path, mine, lambda n: {"name": f"other-{n}", "expired": False, "id": 2000 + n, "digest": digest})}
     return api
 
 
@@ -139,7 +147,7 @@ class Fixture(unittest.TestCase):
     def fetch(self, sha, registry=None, **options):
         release = self.releases[sha]
         registry = registry or FakeRegistry(release["served"])
-        api = github(release, sha, self.root / "ci" / sha, **{k: v for k, v in options.items() if k in ("artifact", "event", "push_without_record")})
+        api = github(release, sha, self.root / "ci" / sha, **{k: v for k, v in options.items() if k in ("artifact", "event", "push_without_record", "later_page")})
         proof = oci_cache.fetch(sha, self.cache / sha / "registry", self.cache, api=api, registry=registry)
         return proof, registry
 
@@ -169,6 +177,15 @@ class Operator(Fixture):
         api = github(release, self.second, self.root / "ci" / self.second, event="pull_request")
         with self.assertRaisesRegex(ValueError, "No successful full main verification"):
             oci_cache.fetch(self.second, self.cache / self.second / "registry", self.cache, api=api, registry=FakeRegistry(release["served"]))
+
+    def test_a_run_and_artifact_listed_only_on_a_later_page_are_found(self):
+        proof, _ = self.fetch(self.first, later_page=True)
+        self.assertEqual(proof["downloaded_blobs"], 5)
+
+    def test_a_list_longer_than_the_pages_read_is_refused(self):
+        endless = lambda path, output=None: {"artifacts": [{}] * 100}
+        with self.assertRaisesRegex(ValueError, "More than 300 artifacts"):
+            oci_cache.listed(endless, "actions/runs/1/artifacts", "artifacts", pages=3)
 
     def test_a_bad_layer_is_fetched_once_more_then_the_bundle_takes_over(self):
         bad = self.releases[self.first]["record"]["layers"][1]["digest"]

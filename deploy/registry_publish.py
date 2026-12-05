@@ -33,7 +33,6 @@ from release_artifact import file_info, require, verify_bundle
 REGISTRY = "ghcr.io"
 REPOSITORY = "ghcr.io/crhis-cp/ai-mine"
 ANCESTORS = 200  # first-parent ancestors searched for the comparison image, by one tag list (TASK-0771)
-PROBED = 10  # when the tag list cannot be read, ancestors probed one by one, as before
 HEALTH = "https://aiminingpolicy.com/api/health"
 PACKAGE_OWNER, PACKAGE = "Crhis-CP", "ai-mine"
 PRUNE_LIMIT = 200  # versions one run may delete
@@ -57,7 +56,10 @@ class Registry:
         self.authfile, self.run = authfile, run
 
     def skopeo(self, *args):
-        result = self.run(["skopeo", *args[:1], "--authfile", str(self.authfile), *args[1:]], capture_output=True, timeout=1800)
+        try:
+            result = self.run(["skopeo", *args[:1], "--authfile", str(self.authfile), *args[1:]], capture_output=True, timeout=1800)
+        except subprocess.TimeoutExpired as error:
+            raise RegistryError([f"skopeo {args[0]} timed out after {error.timeout} s"]) from None
         if result.returncode != 0:
             raise RegistryError(result.stderr.decode(errors="replace").strip().splitlines()[-1:] or ["skopeo failed"])
         return result.stdout
@@ -122,29 +124,21 @@ def check_published(registry, repository, digest, expected):
     return manifest
 
 
-def previous_image(registry, repository, ancestors):
+def previous_image(registry, repository, ancestors, tags):
     """The nearest ancestor's image, for the transfer estimate only: never a reason to fail. Releases are far apart
-    (TASK-0771), so the tag list is read once and the nearest of ANCESTORS commits with a tag is taken; without the
-    list, the first PROBED ancestors are probed one by one."""
-    misses = []
+    (TASK-0771), so the nearest of ANCESTORS commits with a tag in the registry's tag list is taken."""
+    found = [sha for sha in ancestors if f"sha-{sha}" in tags][:1]
+    if not found:
+        return None, "no image for any of the nearest ancestor commits"
+    sha = found[0]
     try:
-        tags = set(registry.list_tags(repository))
-        ancestors = [sha for sha in ancestors if f"sha-{sha}" in tags][:1]
-        if not ancestors:
-            return None, "no image for any of the nearest ancestor commits"
-    except (RegistryError, ValueError, KeyError, TypeError, json.JSONDecodeError) as error:
-        misses.append(f"tag list: {str(error)[:120]}")
-        ancestors = list(ancestors)[:PROBED]
-    for sha in ancestors:
-        try:
-            raw = registry.raw(f"{repository}:sha-{sha}")
-            manifest = single_manifest(raw, "previous image")
-            config = json.loads(registry.config(f"{repository}@{sha256(raw)}"))
-            return {"sha": sha, "manifest_digest": sha256(raw), "config_id": manifest["config"]["digest"], "layers": manifest["layers"],
-                    "diff_ids": config.get("rootfs", {}).get("diff_ids", [])}, None
-        except (RegistryError, ValueError, KeyError, json.JSONDecodeError) as error:
-            misses.append(f"{sha[:12]}: {str(error)[:120]}")
-    return None, "; ".join(misses)[:600] or "no ancestor commit given"
+        raw = registry.raw(f"{repository}:sha-{sha}")
+        manifest = single_manifest(raw, "previous image")
+        config = json.loads(registry.config(f"{repository}@{sha256(raw)}"))
+        return {"sha": sha, "manifest_digest": sha256(raw), "config_id": manifest["config"]["digest"], "layers": manifest["layers"],
+                "diff_ids": config.get("rootfs", {}).get("diff_ids", [])}, None
+    except (RegistryError, ValueError, KeyError, json.JSONDecodeError) as error:
+        return None, f"{sha[:12]}: {str(error)[:200]}"
 
 
 def transfer_estimate(manifest, diff_ids, previous):
@@ -196,15 +190,30 @@ def publish(directory, sha, tree, manifest_sha256, output, registry, repository=
     manifest = verify_bundle(directory, sha, tree, manifest_sha256)
     expected = manifest["image"]
     require(not output.exists(), "Output directory must be new")
-    previous, previous_error = previous_image(registry, repository, ancestors)
+    # Tags are only added, never moved (TASK-0771): the push goes to a tag of its own for this run attempt, and the
+    # commit's tags are added afterwards only where they are missing. A re-run of the same commit can build another
+    # manifest; then the commit's existing tags stay where they are and the conflict is reported. Without the tag
+    # list nothing can be decided, so nothing is pushed.
+    before = set(registry.list_tags(repository))
+    previous, previous_error = previous_image(registry, repository, ancestors, before)
+    build_tag = f"build-{sha}-{(workflow or {}).get('run_id') or 'local'}-{(workflow or {}).get('run_attempt') or '0'}"
+    require(build_tag not in before, f"Tag {build_tag} already exists")
     with tempfile.TemporaryDirectory(dir=directory.parent) as temporary:
         archive = Path(temporary) / "image.tar"
         expand_image(directory, archive)
-        digest = registry.push_archive(archive, f"{repository}:sha-{sha}", Path(temporary) / "digest")
+        digest = registry.push_archive(archive, f"{repository}:{build_tag}", Path(temporary) / "digest")
     require(DIGEST.fullmatch(digest), "skopeo returned no manifest digest")
     pushed = check_published(registry, repository, digest, expected)
-    # Pushed the new way, not yet released (TASK-0771): release-<commit> waits until the site runs it.
-    add_tag(registry, repository, digest, f"candidate-{sha}")
+    tags = {"added": [], "present": [], "conflicts": []}
+    # Pushed the new way, not yet released: release-<commit> waits until the site runs it.
+    for tag in (f"sha-{sha}", f"candidate-{sha}"):
+        if tag not in before:
+            add_tag(registry, repository, digest, tag)
+            tags["added"].append(tag)
+        elif (existing := sha256(registry.raw(f"{repository}:{tag}"))) == digest:
+            tags["present"].append(tag)
+        else:
+            tags["conflicts"].append({"tag": tag, "existing": existing, "pushed": digest})
     layers, transfer = transfer_estimate(pushed, expected["rootfs_layers"], previous)
     record = {
         "version": 1,
@@ -214,6 +223,8 @@ def publish(directory, sha, tree, manifest_sha256, output, registry, repository=
         "repository": repository,
         "tag": f"sha-{sha}",
         "candidate_tag": f"candidate-{sha}",
+        "build_tag": build_tag,
+        "tags": tags,
         "manifest_digest": digest,
         "reference": f"{repository}@{digest}",
         "config_id": expected["config_id"],
@@ -236,10 +247,18 @@ def add_tag(registry, repository, digest, tag):
     require(sha256(registry.raw(f"{repository}:{tag}")) == digest, f"Tag {tag} names another manifest")
 
 
+def commit_digests(registry, repository, tags, commit):
+    """Every manifest the registry holds for one commit, by its sha-, candidate- and build- tags."""
+    names = [tag for tag in tags if tag in (f"sha-{commit}", f"candidate-{commit}") or tag.startswith(f"build-{commit}-")]
+    return {sha256(registry.raw(f"{repository}:{tag}")) for tag in sorted(names)}
+
+
 def release_tags(registry, repository, live):
     """release-<commit> for the live release when its 12 characters name exactly one pushed commit, and for the
-    commits in RELEASED_BEFORE_0771. A tag already there is left as it is; every failure is recorded, none raises."""
-    result = {"live": live, "tagged": [], "present": [], "missing": [], "failed": [], "unconfirmed": None}
+    commits in RELEASED_BEFORE_0771, but only while the registry holds one manifest for that commit: with two builds
+    of it, which one the site imported cannot be told from here, so nothing is tagged and it is reported. A tag
+    already there is checked against that manifest, never moved; every failure is recorded, none raises."""
+    result = {"live": live, "tagged": [], "present": [], "missing": [], "ambiguous": [], "failed": [], "unconfirmed": None}
     try:
         tags = set(registry.list_tags(repository))
     except (RegistryError, ValueError, KeyError, TypeError) as error:
@@ -257,11 +276,20 @@ def release_tags(registry, repository, live):
         else:
             result["unconfirmed"] = f"live release {live} matches {len(matches)} pushed commits"
     for commit in sorted(wanted):
-        if f"release-{commit}" in tags:
-            result["present"].append(commit)
-            continue
         try:
-            add_tag(registry, repository, sha256(registry.raw(f"{repository}:sha-{commit}")), f"release-{commit}")
+            digests = commit_digests(registry, repository, tags, commit)
+            if len(digests) != 1:
+                result["ambiguous"].append({"commit": commit, "digests": sorted(digests)})
+                continue
+            digest = digests.pop()
+            if f"release-{commit}" in tags:
+                existing = sha256(registry.raw(f"{repository}:release-{commit}"))
+                if existing != digest:
+                    result["failed"].append({"commit": commit, "error": f"release-{commit} names {existing}, the commit's image is {digest}"})
+                else:
+                    result["present"].append(commit)
+                continue
+            add_tag(registry, repository, digest, f"release-{commit}")
             result["tagged"].append(commit)
         except (RegistryError, ValueError) as error:
             result["failed"].append({"commit": commit, "error": f"{type(error).__name__}: {str(error)[:200]}"})
@@ -318,36 +346,70 @@ def temporary_commits(version):
     return set(commits) if tags and len(commits) == len(tags) else None
 
 
-def prune(packages, sha, live, limit=PRUNE_LIMIT):
+def prune(packages, sha, live, limit=PRUNE_LIMIT, journal=lambda result, event: None):
     """Delete the versions earlier merges pushed that no release used (TASK-0771). A version goes only when every tag
-    it has is sha-<commit> (the new way always adds candidate-), none of those commits is the live release, in
-    RELEASED_BEFORE_0771 or this run's, the version reads the same again just before the delete, and the run has
-    not reached `limit`. Nothing goes if the live release is unknown. Every failure is recorded, none raises."""
+    it has is sha-<commit> (the new way always adds candidate- and build-), none of those commits is the live release,
+    in RELEASED_BEFORE_0771 or this run's, and the version reads the same again just before the delete. `limit` counts
+    delete requests sent, whatever came back. Nothing goes if the live release is unknown. `journal` is told before
+    each request and after its outcome (deleted, failed, or unknown when neither the answer nor a read-back settles
+    it), so an interrupted run leaves its record behind. Nothing raises."""
+    empty = {"deleted": [], "failed": [], "unknown": [], "changed": [], "requests": 0, "kept": None}
     if live is None:
-        return {"skipped": "the live release is unknown", "deleted": [], "failed": [], "changed": [], "kept": None}
+        return {"skipped": "the live release is unknown", **empty}
     try:
         versions = packages.versions()
-    except (OSError, ValueError, KeyError, TypeError, urllib.error.URLError) as error:
-        return {"skipped": f"{type(error).__name__}: {str(error)[:200]}", "deleted": [], "failed": [], "changed": [], "kept": None}
-    result = {"skipped": None, "live": live, "deleted": [], "failed": [], "changed": [], "kept": 0}
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        return {"skipped": f"{type(error).__name__}: {str(error)[:200]}", **empty}
+    result = {"skipped": None, "live": live, **empty, "kept": 0}
     for version in versions:
         commits = temporary_commits(version)
         protected = commits is None or any(c.startswith(live) or c in RELEASED_BEFORE_0771 or c == sha for c in commits)
-        if protected or len(result["deleted"]) >= limit:
+        if protected or result["requests"] >= limit:
             result["kept"] += 1
             continue
-        tags = version_tags(version)
+        item = {"id": version.get("id"), "digest": version.get("name"), "tags": version_tags(version)}
         try:
-            again = packages.version(version["id"])
-            if again.get("name") != version.get("name") or sorted(version_tags(again)) != sorted(tags):
-                result["changed"].append({"id": version["id"], "tags": tags})
-                result["kept"] += 1
-                continue
-            packages.delete(version["id"])
-            result["deleted"].append({"id": version["id"], "tags": tags})
-        except (OSError, ValueError, KeyError, TypeError, AttributeError, urllib.error.URLError) as error:
-            result["failed"].append({"id": version.get("id"), "tags": tags, "error": f"{type(error).__name__}: {str(error)[:200]}"})
+            again = packages.version(item["id"])
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            result["failed"].append({**item, "error": f"read before delete: {type(error).__name__}: {str(error)[:200]}"})
+            continue
+        if again.get("name") != item["digest"] or sorted(version_tags(again)) != sorted(item["tags"]):
+            result["changed"].append(item)
+            result["kept"] += 1
+            continue
+        result["requests"] += 1
+        journal(result, {"event": "deleting", **item})
+        outcome, error = delete_version(packages, item["id"])
+        if error:
+            item = {**item, "error": error}
+        result[outcome].append(item)
+        journal(result, {"event": outcome, **item})
     return result
+
+
+def delete_version(packages, version_id):
+    """deleted, failed or unknown. A refusal (4xx other than 404) failed; any other error is settled by reading the
+    version back: gone is deleted, still there failed, unreadable unknown."""
+    try:
+        packages.delete(version_id)
+        return "deleted", None
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return "deleted", None
+        if error.code < 500:
+            return "failed", f"HTTP {error.code}: {str(error)[:200]}"
+        first = f"HTTP {error.code}"
+    except (OSError, ValueError) as error:
+        first = f"{type(error).__name__}: {str(error)[:200]}"
+    try:
+        packages.version(version_id)
+        return "failed", first + "; the version is still there"
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return "deleted", None
+        return "unknown", f"{first}; read back: HTTP {error.code}"
+    except (OSError, ValueError) as error:
+        return "unknown", f"{first}; read back: {type(error).__name__}: {str(error)[:200]}"
 
 
 def release_lines(result):
@@ -358,6 +420,9 @@ def release_lines(result):
         lines.append("- Already tagged release-: " + ", ".join(f"`{commit[:12]}`" for commit in result["present"]))
     if result["unconfirmed"]:
         lines.append(f"- Live release not tagged: {result['unconfirmed']}")
+    if result["ambiguous"]:
+        lines.append("- **Not tagged, more than one image for the commit** (check which one production imported): "
+                     + ", ".join(f"`{item['commit'][:12]}` ({len(item['digests'])})" for item in result["ambiguous"]))
     if result["missing"]:
         lines.append("- Released before TASK-0771 but not in the registry: " + ", ".join(f"`{commit[:12]}`" for commit in result["missing"]))
     if result["failed"]:
@@ -370,13 +435,23 @@ def prune_lines(result):
     lines = ["", "### Temporary versions (TASK-0771)", ""]
     if result["skipped"]:
         return lines + [f"- Not pruned: {result['skipped']}"]
-    lines.append(f"- Deleted {len(result['deleted'])}, kept {result['kept']} (live release `{result['live']}`, every release- and candidate- version and the commits released before TASK-0771 kept)")
+    lines.append(f"- Deleted {len(result['deleted'])} of {result['requests']} delete requests, kept {result['kept']} (live release `{result['live']}`, every release-, candidate- and build- version and the commits released before TASK-0771 kept)")
+    if result["unknown"]:
+        lines.append(f"- **Outcome unknown for {len(result['unknown'])}**: " + ", ".join(f"`{item['id']}` ({item['error']})" for item in result["unknown"]))
     if result["changed"]:
         lines.append(f"- Kept {len(result['changed'])} that changed between the list and the delete: " + ", ".join(f"`{item['id']}`" for item in result["changed"]))
     if result["failed"]:
         lines.append(f"- **Could not delete {len(result['failed'])}**:")
         lines += [f"  - `{item['id']}` {', '.join(item['tags'])}: {item['error']}" for item in result["failed"]]
     return lines
+
+
+def tag_lines(record):
+    conflicts = record.get("tags", {}).get("conflicts") or []
+    if not conflicts:
+        return []
+    return ["", "### Tag conflicts (TASK-0771)", "", "- **Not moved**: this run built another image of the same commit; the existing tags stay:"] + [
+        f"  - `{item['tag']}` names `{item['existing']}`, this run pushed `{item['pushed']}` (under `{record['build_tag']}`)" for item in conflicts]
 
 
 def main():
@@ -404,10 +479,19 @@ def main():
         except (OSError, ValueError, KeyError, TypeError, urllib.error.URLError):
             live = None
         record["release"] = release_tags(registry, REPOSITORY, live)
-        record["prune"] = prune(Packages(token), args.sha, live)
+        record_file = args.output.resolve() / "registry.json"
+
+        def journal(result, event):
+            # One line in the job log and the record on disk before and after every delete request.
+            print("prune " + json.dumps(event, sort_keys=True), flush=True)
+            record["prune"] = result
+            record_file.write_text(json.dumps(record, indent=2) + "\n")
+
+        record_file.write_text(json.dumps(record, indent=2) + "\n")
+        record["prune"] = prune(Packages(token), args.sha, live, journal=journal)
     del token
-    (args.output.resolve() / "registry.json").write_text(json.dumps(record, indent=2) + "\n")
-    lines = summary_lines(record) + release_lines(record["release"]) + prune_lines(record["prune"])
+    record_file.write_text(json.dumps(record, indent=2) + "\n")
+    lines = summary_lines(record) + tag_lines(record) + release_lines(record["release"]) + prune_lines(record["prune"])
     print("\n".join(lines))
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
