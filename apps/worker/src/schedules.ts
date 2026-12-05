@@ -13,7 +13,7 @@ import { computeHotRanking, snapshotHeat } from "@amp/backend/events/hot";
 import { refreshStoryStatuses } from "@amp/backend/events/digest";
 import { linkRelatedStories, recoverPendingGroupings, remergeSingleReportFacts } from "@amp/backend/events/engine";
 import { enqueuePendingReportCorrections, catchUpReports } from "@amp/backend/reports/compose";
-import { dailyRetention } from "@amp/backend/operations/retention";
+import { dailyRetention, hourlyQueueRetention } from "@amp/backend/operations/retention";
 import { submitIndexNow } from "@amp/backend/operations/indexnow";
 import { checkAlerts, readAccountBalances, sendDigest } from "@amp/backend/operations/alerts";
 import { sendReconcile } from "@amp/backend/operations/reconcile";
@@ -51,6 +51,8 @@ export const SCHEDULES: Scheduled[] = [
   { name: "reports.correction-sweep", cron: "*/5 * * * *", run: () => enqueuePendingReportCorrections(20) },
   { name: "reports.catch-up", cron: "*/30 * * * *", missed: "once", run: () => catchUpReports() },
   { name: "ops.retention", cron: "30 3 * * *", missed: "once", run: () => dailyRetention() },
+  // Completed queue jobs past two days, in bounded runs that carry on the next hour (TASK-0772).
+  { name: "ops.queue-retention", cron: "25 * * * *", run: () => hourlyQueueRetention() },
   // IndexNow for new indexable pages (off unless INDEXNOW_SUBMIT_ENABLED).
   { name: "seo.indexnow", cron: "50 5 * * *", missed: "once", run: () => submitIndexNow() },
   // Work a stopped process left half way becomes visible, and unknown paid requests get their one

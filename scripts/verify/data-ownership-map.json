@@ -1077,6 +1077,7 @@
     "packages/backend/src/jobs/publication.ts": "publication",
     "packages/backend/src/jobs/module-queues.ts": "queue",
     "packages/backend/src/jobs/queue.ts": "queue",
+    "packages/backend/src/jobs/queue-retention.ts": "queue",
     "packages/backend/src/jobs/schedule-status.ts": "queue",
     "packages/backend/src/notify/deliver.ts": "ops",
     "packages/backend/src/notify/selected.ts": "ops",
