@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Push the image a full main verification exported to ghcr.io unchanged, then read it back (TASK-0760).
 
+Only for a release (TASK-0771): the job runs when main is verified by hand with publish=true. The image gets the tags
+sha-<commit> and candidate-<commit>; release-<commit> is added only once the site is seen running that commit (a later
+run reads /api/health), and to the commits released before TASK-0771. Tags are only added, never moved. Afterwards the
+versions earlier merges pushed and no release ever used are deleted.
+
 The image is not rebuilt: it is the image.tar.gz of the same run's four-file artifact, checked with
 release_artifact.verify_bundle first. Layers are compressed on the way up, so the registry's manifest
 digest differs from the local export; the config digest (which names every layer's content) must equal the
@@ -20,12 +25,22 @@ import re
 import shutil
 import subprocess
 import tempfile
+import urllib.error
+import urllib.request
 
 from release_artifact import file_info, require, verify_bundle
 
 REGISTRY = "ghcr.io"
 REPOSITORY = "ghcr.io/crhis-cp/ai-mine"
-ANCESTORS = 10  # first-parent ancestors searched for the comparison image
+ANCESTORS = 200  # first-parent ancestors searched for the comparison image, by one tag list (TASK-0771)
+PROBED = 10  # when the tag list cannot be read, ancestors probed one by one, as before
+HEALTH = "https://aiminingpolicy.com/api/health"
+PACKAGE_OWNER, PACKAGE = "Crhis-CP", "ai-mine"
+PRUNE_LIMIT = 200  # versions one run may delete
+COMMIT_TAG = re.compile(r"sha-([a-f0-9]{40})")
+# Commits pushed the old way (a version per merge, tag sha- only) that were then released. Codex checks this list
+# against the production release log before TASK-0771 goes live; these get release-<commit> and are never deleted.
+RELEASED_BEFORE_0771 = frozenset({"7f02ed9b35e041a8deaaeebd45e30df5c73b75dc"})
 SMALL_FILES = ("source.tar.gz", "verify-receipt.json", "release-manifest.json")
 INDEX_TYPES = {"application/vnd.oci.image.index.v1+json", "application/vnd.docker.distribution.manifest.list.v2+json"}
 DIGEST = re.compile(r"sha256:[a-f0-9]{64}")
@@ -56,6 +71,13 @@ class Registry:
     def push_archive(self, archive, reference, digestfile):
         self.skopeo("copy", "--retry-times", "3", "--digestfile", str(digestfile), "docker-archive:" + str(archive), "docker://" + reference)
         return digestfile.read_text().strip()
+
+    def add_tag(self, source, reference):
+        """One more tag on manifest bytes already pushed: nothing is converted or uploaded again."""
+        self.skopeo("copy", "--retry-times", "3", "--preserve-digests", "docker://" + source, "docker://" + reference)
+
+    def list_tags(self, repository):
+        return json.loads(self.skopeo("list-tags", "--retry-times", "3", "docker://" + repository))["Tags"]
 
 
 class RegistryError(Exception):
@@ -101,8 +123,18 @@ def check_published(registry, repository, digest, expected):
 
 
 def previous_image(registry, repository, ancestors):
-    """The nearest ancestor's image, for the transfer estimate only: never a reason to fail."""
+    """The nearest ancestor's image, for the transfer estimate only: never a reason to fail. Releases are far apart
+    (TASK-0771), so the tag list is read once and the nearest of ANCESTORS commits with a tag is taken; without the
+    list, the first PROBED ancestors are probed one by one."""
     misses = []
+    try:
+        tags = set(registry.list_tags(repository))
+        ancestors = [sha for sha in ancestors if f"sha-{sha}" in tags][:1]
+        if not ancestors:
+            return None, "no image for any of the nearest ancestor commits"
+    except (RegistryError, ValueError, KeyError, TypeError, json.JSONDecodeError) as error:
+        misses.append(f"tag list: {str(error)[:120]}")
+        ancestors = list(ancestors)[:PROBED]
     for sha in ancestors:
         try:
             raw = registry.raw(f"{repository}:sha-{sha}")
@@ -171,6 +203,8 @@ def publish(directory, sha, tree, manifest_sha256, output, registry, repository=
         digest = registry.push_archive(archive, f"{repository}:sha-{sha}", Path(temporary) / "digest")
     require(DIGEST.fullmatch(digest), "skopeo returned no manifest digest")
     pushed = check_published(registry, repository, digest, expected)
+    # Pushed the new way, not yet released (TASK-0771): release-<commit> waits until the site runs it.
+    add_tag(registry, repository, digest, f"candidate-{sha}")
     layers, transfer = transfer_estimate(pushed, expected["rootfs_layers"], previous)
     record = {
         "version": 1,
@@ -179,6 +213,7 @@ def publish(directory, sha, tree, manifest_sha256, output, registry, repository=
         "release_manifest_sha256": manifest_sha256,
         "repository": repository,
         "tag": f"sha-{sha}",
+        "candidate_tag": f"candidate-{sha}",
         "manifest_digest": digest,
         "reference": f"{repository}@{digest}",
         "config_id": expected["config_id"],
@@ -194,6 +229,154 @@ def publish(directory, sha, tree, manifest_sha256, output, registry, repository=
         shutil.copyfile(directory / name, output / name)
     (output / "registry.json").write_text(json.dumps(record, indent=2) + "\n")
     return record
+
+
+def add_tag(registry, repository, digest, tag):
+    registry.add_tag(f"{repository}@{digest}", f"{repository}:{tag}")
+    require(sha256(registry.raw(f"{repository}:{tag}")) == digest, f"Tag {tag} names another manifest")
+
+
+def release_tags(registry, repository, live):
+    """release-<commit> for the live release when its 12 characters name exactly one pushed commit, and for the
+    commits in RELEASED_BEFORE_0771. A tag already there is left as it is; every failure is recorded, none raises."""
+    result = {"live": live, "tagged": [], "present": [], "missing": [], "failed": [], "unconfirmed": None}
+    try:
+        tags = set(registry.list_tags(repository))
+    except (RegistryError, ValueError, KeyError, TypeError) as error:
+        result["unconfirmed"] = f"tag list: {str(error)[:200]}"
+        return result
+    commits = {m.group(1) for tag in tags if (m := COMMIT_TAG.fullmatch(tag))}
+    wanted = set(RELEASED_BEFORE_0771 & commits)
+    result["missing"] = sorted(RELEASED_BEFORE_0771 - commits)
+    if live is None:
+        result["unconfirmed"] = "the live release is unknown"
+    else:
+        matches = sorted(commit for commit in commits if commit.startswith(live))
+        if len(matches) == 1:
+            wanted.add(matches[0])
+        else:
+            result["unconfirmed"] = f"live release {live} matches {len(matches)} pushed commits"
+    for commit in sorted(wanted):
+        if f"release-{commit}" in tags:
+            result["present"].append(commit)
+            continue
+        try:
+            add_tag(registry, repository, sha256(registry.raw(f"{repository}:sha-{commit}")), f"release-{commit}")
+            result["tagged"].append(commit)
+        except (RegistryError, ValueError) as error:
+            result["failed"].append({"commit": commit, "error": f"{type(error).__name__}: {str(error)[:200]}"})
+    return result
+
+
+class Packages:
+    """GitHub's package versions REST API with the job's token, held in memory only."""
+
+    def __init__(self, token, owner=PACKAGE_OWNER, package=PACKAGE, opener=urllib.request.urlopen):
+        self.token, self.opener = token, opener
+        self.base = f"https://api.github.com/users/{owner}/packages/container/{package}/versions"
+
+    def request(self, url, method="GET"):
+        request = urllib.request.Request(url, method=method, headers={
+            "Authorization": "Bearer " + self.token, "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"})
+        with self.opener(request, timeout=60) as response:
+            body = response.read()
+        return json.loads(body) if body else None
+
+    def versions(self):
+        found, page = [], 1
+        while True:
+            batch = self.request(f"{self.base}?per_page=100&page={page}")
+            require(isinstance(batch, list), "Unexpected package version list")
+            found += batch
+            if len(batch) < 100:
+                return found
+            page += 1
+
+    def version(self, version_id):
+        return self.request(f"{self.base}/{int(version_id)}")
+
+    def delete(self, version_id):
+        self.request(f"{self.base}/{int(version_id)}", method="DELETE")
+
+
+def live_release(opener=urllib.request.urlopen):
+    with opener(urllib.request.Request(HEALTH, headers={"Accept": "application/json"}), timeout=30) as response:
+        health = json.loads(response.read())
+    require(health.get("ok") is True and re.fullmatch(r"[a-f0-9]{12}", str(health.get("release", ""))), "The live release is unknown")
+    return health["release"]
+
+
+def version_tags(version):
+    return list(((version.get("metadata") or {}).get("container") or {}).get("tags") or [])
+
+
+def temporary_commits(version):
+    """The commits of a version only earlier merges pushed: it has tags and every one is sha-<commit> (two merges
+    with the same image share a version). None for any other version."""
+    tags = version_tags(version)
+    commits = [m.group(1) for tag in tags if (m := COMMIT_TAG.fullmatch(tag))]
+    return set(commits) if tags and len(commits) == len(tags) else None
+
+
+def prune(packages, sha, live, limit=PRUNE_LIMIT):
+    """Delete the versions earlier merges pushed that no release used (TASK-0771). A version goes only when every tag
+    it has is sha-<commit> (the new way always adds candidate-), none of those commits is the live release, in
+    RELEASED_BEFORE_0771 or this run's, the version reads the same again just before the delete, and the run has
+    not reached `limit`. Nothing goes if the live release is unknown. Every failure is recorded, none raises."""
+    if live is None:
+        return {"skipped": "the live release is unknown", "deleted": [], "failed": [], "changed": [], "kept": None}
+    try:
+        versions = packages.versions()
+    except (OSError, ValueError, KeyError, TypeError, urllib.error.URLError) as error:
+        return {"skipped": f"{type(error).__name__}: {str(error)[:200]}", "deleted": [], "failed": [], "changed": [], "kept": None}
+    result = {"skipped": None, "live": live, "deleted": [], "failed": [], "changed": [], "kept": 0}
+    for version in versions:
+        commits = temporary_commits(version)
+        protected = commits is None or any(c.startswith(live) or c in RELEASED_BEFORE_0771 or c == sha for c in commits)
+        if protected or len(result["deleted"]) >= limit:
+            result["kept"] += 1
+            continue
+        tags = version_tags(version)
+        try:
+            again = packages.version(version["id"])
+            if again.get("name") != version.get("name") or sorted(version_tags(again)) != sorted(tags):
+                result["changed"].append({"id": version["id"], "tags": tags})
+                result["kept"] += 1
+                continue
+            packages.delete(version["id"])
+            result["deleted"].append({"id": version["id"], "tags": tags})
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, urllib.error.URLError) as error:
+            result["failed"].append({"id": version.get("id"), "tags": tags, "error": f"{type(error).__name__}: {str(error)[:200]}"})
+    return result
+
+
+def release_lines(result):
+    lines = ["", "### Release tags (TASK-0771)", ""]
+    if result["tagged"]:
+        lines.append("- Tagged release-: " + ", ".join(f"`{commit[:12]}`" for commit in result["tagged"]))
+    if result["present"]:
+        lines.append("- Already tagged release-: " + ", ".join(f"`{commit[:12]}`" for commit in result["present"]))
+    if result["unconfirmed"]:
+        lines.append(f"- Live release not tagged: {result['unconfirmed']}")
+    if result["missing"]:
+        lines.append("- Released before TASK-0771 but not in the registry: " + ", ".join(f"`{commit[:12]}`" for commit in result["missing"]))
+    if result["failed"]:
+        lines.append(f"- **Could not tag {len(result['failed'])}**:")
+        lines += [f"  - `{item['commit'][:12]}`: {item['error']}" for item in result["failed"]]
+    return lines
+
+
+def prune_lines(result):
+    lines = ["", "### Temporary versions (TASK-0771)", ""]
+    if result["skipped"]:
+        return lines + [f"- Not pruned: {result['skipped']}"]
+    lines.append(f"- Deleted {len(result['deleted'])}, kept {result['kept']} (live release `{result['live']}`, every release- and candidate- version and the commits released before TASK-0771 kept)")
+    if result["changed"]:
+        lines.append(f"- Kept {len(result['changed'])} that changed between the list and the delete: " + ", ".join(f"`{item['id']}`" for item in result["changed"]))
+    if result["failed"]:
+        lines.append(f"- **Could not delete {len(result['failed'])}**:")
+        lines += [f"  - `{item['id']}` {', '.join(item['tags'])}: {item['error']}" for item in result["failed"]]
+    return lines
 
 
 def main():
@@ -215,9 +398,16 @@ def main():
     workflow = {key: os.environ.get(env, "") for key, env in [("repository", "GITHUB_REPOSITORY"), ("run_id", "GITHUB_RUN_ID"), ("run_attempt", "GITHUB_RUN_ATTEMPT")]}
     with tempfile.TemporaryDirectory() as private:
         registry = Registry(write_authfile(private, os.environ.get("GITHUB_ACTOR", ""), token))
-        del token
         record = publish(directory, args.sha, tree, manifest_sha256, args.output.resolve(), registry, workflow=workflow, ancestors=ancestors)
-    lines = summary_lines(record)
+        try:
+            live = live_release()
+        except (OSError, ValueError, KeyError, TypeError, urllib.error.URLError):
+            live = None
+        record["release"] = release_tags(registry, REPOSITORY, live)
+        record["prune"] = prune(Packages(token), args.sha, live)
+    del token
+    (args.output.resolve() / "registry.json").write_text(json.dumps(record, indent=2) + "\n")
+    lines = summary_lines(record) + release_lines(record["release"]) + prune_lines(record["prune"])
     print("\n".join(lines))
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:

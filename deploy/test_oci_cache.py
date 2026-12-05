@@ -97,15 +97,19 @@ class FakeRegistry:
         stream.write(self.served[value])
 
 
-def github(release, sha, folder, artifact=True):
-    """gh api for one release: a successful run of main and its small artifact, zipped like GitHub does."""
+def github(release, sha, folder, artifact=True, event="push", push_without_record=False):
+    """gh api for one release: a successful run of main and its small artifact, zipped like GitHub does. With
+    push_without_record, also the push run of the same commit, which published nothing (TASK-0771)."""
     archive = folder.parent / (folder.name + ".zip")
     with zipfile.ZipFile(archive, "w") as package:
         for name in SMALL:
             package.write(folder / name, name)
     digest = "sha256:" + release_artifact.file_info(archive)["sha256"]
-    run = {"head_sha": sha, "head_branch": "main", "event": "push", "conclusion": "success", "id": release["run"], "run_attempt": 1,
-           "head_repository": {"full_name": oci_cache.REPO}, "html_url": "https://example.invalid/run"}
+    run = {"head_sha": sha, "head_branch": "main", "event": event, "conclusion": "success", "id": release["run"], "run_attempt": 1,
+           "head_repository": {"full_name": oci_cache.REPO}, "html_url": "https://example.invalid/run", "run_started_at": "2026-12-05T10:00:00Z"}
+    runs = [run]
+    if push_without_record:
+        runs.append({**run, "event": "push", "id": 900, "run_started_at": "2026-12-05T09:00:00Z"})
     entries = [{"name": f"registry-release-{sha}-attempt-1", "expired": False, "id": 5, "digest": digest}] if artifact else []
 
     def api(path, output=None):
@@ -115,8 +119,8 @@ def github(release, sha, folder, artifact=True):
         if path.startswith("git/commits/"):
             return {"tree": {"sha": TREE}}
         if path.startswith("actions/workflows/"):
-            return {"workflow_runs": [run]}
-        return {"artifacts": entries}
+            return {"workflow_runs": runs}
+        return {"artifacts": entries if path.startswith(f"actions/runs/{release['run']}/") else []}
     return api
 
 
@@ -135,7 +139,7 @@ class Fixture(unittest.TestCase):
     def fetch(self, sha, registry=None, **options):
         release = self.releases[sha]
         registry = registry or FakeRegistry(release["served"])
-        api = github(release, sha, self.root / "ci" / sha, **{k: v for k, v in options.items() if k == "artifact"})
+        api = github(release, sha, self.root / "ci" / sha, **{k: v for k, v in options.items() if k in ("artifact", "event", "push_without_record")})
         proof = oci_cache.fetch(sha, self.cache / sha / "registry", self.cache, api=api, registry=registry)
         return proof, registry
 
@@ -155,6 +159,16 @@ class Operator(Fixture):
         self.assertEqual(sorted(p.name for p in (self.cache / self.second / "registry").iterdir()), sorted(SMALL))
         again, registry = self.fetch(self.second)
         self.assertEqual((again["downloaded_bytes"], registry.requests), (again["artifact_bytes"], []))
+
+    def test_a_release_published_by_hand_is_found_beside_the_push_run_that_published_nothing(self):
+        proof, _ = self.fetch(self.first, event="workflow_dispatch", push_without_record=True)
+        self.assertEqual(proof["downloaded_blobs"], 5)
+        with self.assertRaisesRegex(oci_cache.Skip, "publish it first"):
+            self.fetch(self.second, artifact=False)
+        release = self.releases[self.second]
+        api = github(release, self.second, self.root / "ci" / self.second, event="pull_request")
+        with self.assertRaisesRegex(ValueError, "No successful full main verification"):
+            oci_cache.fetch(self.second, self.cache / self.second / "registry", self.cache, api=api, registry=FakeRegistry(release["served"]))
 
     def test_a_bad_layer_is_fetched_once_more_then_the_bundle_takes_over(self):
         bad = self.releases[self.first]["record"]["layers"][1]["digest"]

@@ -20,8 +20,12 @@ const GROUP = "verify-${{ github.event_name == 'pull_request' && github.event.pu
 const VERIFY_STEP = 'make verify SHA="$HEAD_SHA"';
 // Rule 14 (TASK-0760): the one job that may write, and only to the package registry. Every part is compared as text.
 const PUBLISH_JOB = "publish-image";
-const PUBLISH_CONDITION = `${PUBLIC_ONLY} && github.event_name == 'push' && github.ref == 'refs/heads/main'`;
+const PUBLISH_CONDITION = `${PUBLIC_ONLY} && github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'`;
+// The dispatch input that asks for it (TASK-0771): a boolean, off unless set by hand.
+const PUBLISH_INPUT = { type: "boolean", default: false };
 const PUBLISH_PERMISSIONS = { contents: "read", packages: "write" };
+// Two releases of different commits never tag or prune at the same time, and neither cancels the other (TASK-0771).
+const PUBLISH_CONCURRENCY = { group: "registry-publish", "cancel-in-progress": false };
 const PUBLISH_STEP = 'python3 -B deploy/registry_publish.py publish --directory .verify/release --sha "$HEAD_SHA" --output .verify/registry';
 // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub Actions expression, compared as text
 const PUBLISH_TOKEN = "${{ github.token }}";
@@ -122,7 +126,7 @@ const isMapping = (v: unknown) => Boolean(v) && typeof v === "object" && !Array.
 
 /**
  * Problems with the verify workflow, rule by rule as TASK-0015 lists them: (2) triggered only by pull requests
- * (opened, synchronize, reopened, edited), pushes to main and by hand; (3) a run pushed to main is never
+ * (opened, synchronize, reopened, edited), pushes to main and by hand (inputs task, and publish: boolean, default false); (3) a run pushed to main is never
  * cancelled or replaced; (4) read-only for the whole run; (5) only checkout, setup-node and bounded release artifact upload,
  * pinned to a full commit SHA, and no reusable workflow; (6) checkout keeps no credentials; (7) no secrets
  * and no token, however an expression is written; (8) no `${{ }}` inside a script; (9) nothing allowed to fail
@@ -130,7 +134,8 @@ const isMapping = (v: unknown) => Boolean(v) && typeof v === "object" && !Array.
  * (11) public repository only; (12) no service or job container: the database comes from
  * scripts/verify/ci-db.ts, whose image is docker-compose.yml's; (13) a step runs make verify, alone and
  * unconditionally; (14) one exception to 4, 5, 7 and 11, job publish-image, in a fixed shape: after make-verify,
- * on a push to main only, packages: write, and the token handed to deploy/registry_publish.py alone.
+ * by hand on main with publish set only (TASK-0771), one release at a time (concurrency registry-publish, never cancelled),
+ * packages: write, and the token handed to deploy/registry_publish.py alone.
  * Rule 1 (no other workflow file) is in checkToolchain.
  */
 export function workflowProblems(f: string, text: string): string[] {
@@ -157,8 +162,15 @@ export function workflowProblems(f: string, text: string): string[] {
       const onlyMain = Array.isArray(branches) && branches.length === 1 && branches[0] === "main";
       if (!onlyMain || Object.keys(settings).some((k) => k !== "branches")) bad("push may trigger it only for main (on.push.branches: [main], nothing else)");
     } else if (trigger === "workflow_dispatch") {
-      const inputs = Object.keys(mapping(settings.inputs));
-      if (Object.keys(settings).some((k) => k !== "inputs") || inputs.some((k) => k !== "task")) bad("workflow_dispatch may only take the input task");
+      const inputs = mapping(settings.inputs);
+      if (Object.keys(settings).some((k) => k !== "inputs") || Object.keys(inputs).some((k) => k !== "task" && k !== "publish"))
+        bad("workflow_dispatch may only take the inputs task and publish");
+      if ("publish" in inputs) {
+        const publish = mapping(inputs.publish);
+        const keys = Object.keys(publish).filter((k) => k !== "description" && k !== "required");
+        if (keys.sort().join() !== "default,type" || publish.type !== PUBLISH_INPUT.type || publish.default !== PUBLISH_INPUT.default)
+          bad("workflow_dispatch input publish must be a boolean with default false");
+      }
     } else {
       bad(`trigger ${trigger} is not allowed (only pull_request, push to main and workflow_dispatch)`);
     }
@@ -214,9 +226,12 @@ export function workflowProblems(f: string, text: string): string[] {
       .replace(/^\$\{\{\s*([\s\S]*?)\s*\}\}$/, "$1")
       .trim();
     if (publishing) {
-      if (condition !== PUBLISH_CONDITION) bad(`${at}needs the condition if: ${PUBLISH_CONDITION} (a push to main only, never a pull request)`); // (14)
+      if (condition !== PUBLISH_CONDITION) bad(`${at}needs the condition if: ${PUBLISH_CONDITION} (a release of main by hand only, never a pull request)`); // (14)
     } else if (condition !== PUBLIC_ONLY) bad(`${at}needs the condition if: ${PUBLIC_ONLY} (Actions is free for public repositories only)`); // (11)
-    concurrency(at, job.concurrency); // (3)
+    if (publishing) {
+      if (JSON.stringify(job.concurrency) !== JSON.stringify(PUBLISH_CONCURRENCY))
+        bad(`${at}needs concurrency exactly { group: registry-publish, cancel-in-progress: false } (releases run one at a time)`); // (14)
+    } else concurrency(at, job.concurrency); // (3)
     if ("services" in job) bad(`${at}service containers are not allowed; scripts/verify/ci-db.ts starts the database from docker-compose.yml's image`); // (12)
     if ("container" in job) bad(`${at}a job container is not allowed`); // (12)
     for (const [i, s] of (Array.isArray(job.steps) ? job.steps : []).entries()) {

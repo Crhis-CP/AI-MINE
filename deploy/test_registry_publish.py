@@ -33,10 +33,11 @@ def image(contents, os_name="linux"):
 class FakeRegistry:
     """Holds manifests by digest and tag; push_archive uploads the image it was given."""
 
-    def __init__(self, pushing, tags=None, store=None):
+    def __init__(self, pushing, tags=None, store=None, tag_list=True):
         self.pushing = pushing  # (manifest, config) that a push produces
         self.store = dict(store or {})
         self.tags = dict(tags or {})
+        self.tag_list = tag_list  # False: the tag list cannot be read
         self.calls = []
 
     def _resolve(self, reference):
@@ -60,6 +61,16 @@ class FakeRegistry:
         self.store[digest(manifest)] = (manifest, config)
         self.tags[reference.rsplit(":", 1)[1]] = digest(manifest)
         return digest(manifest)
+
+    def add_tag(self, source, reference):
+        self.calls.append(("add_tag", reference))
+        self.tags[reference.rsplit(":", 1)[1]] = source.rsplit("@", 1)[1]
+
+    def list_tags(self, repository):
+        self.calls.append(("list_tags", repository))
+        if not self.tag_list:
+            raise rp.RegistryError(["unauthorized"])
+        return list(self.tags)
 
     def tag(self, sha):
         return self.tags.get(f"sha-{sha}")
@@ -130,6 +141,21 @@ class TransferEstimate(unittest.TestCase):
         _, transfer = rp.transfer_estimate(json.loads(manifest), expected["rootfs_layers"], rp.previous_image(registry, REPO, [PARENT])[0])
         self.assertEqual((transfer["new_bytes"], transfer["new_layers"]), (0, 0))
 
+    def test_releases_far_apart_the_tag_list_finds_the_nearest_published_ancestor(self):
+        old_manifest, old_config, _ = image([b"base"])
+        far = [f"{n:040x}" for n in range(1, 60)]
+        registry = FakeRegistry(None, tags={f"sha-{far[-1]}": digest(old_manifest), f"release-{far[-1]}": digest(old_manifest)},
+                                store={digest(old_manifest): (old_manifest, old_config)})
+        previous, _ = rp.previous_image(registry, REPO, far)
+        self.assertEqual(previous["sha"], far[-1])
+        self.assertEqual([kind for kind, _ in registry.calls].count("raw"), 1)  # one lookup, not one per ancestor
+        # Without the tag list, only the nearest few are probed, as before.
+        registry = FakeRegistry(None, tags=registry.tags, store=registry.store, tag_list=False)
+        previous, error = rp.previous_image(registry, REPO, far)
+        self.assertIsNone(previous)
+        self.assertIn("tag list", error)
+        self.assertEqual([kind for kind, _ in registry.calls].count("raw"), rp.PROBED)
+
     def test_the_nearest_published_ancestor_is_used(self):
         old_manifest, old_config, _ = image([b"base"])
         registry = FakeRegistry(None, tags={f"sha-{GRANDPARENT}": digest(old_manifest)}, store={digest(old_manifest): (old_manifest, old_config)})
@@ -175,6 +201,11 @@ class Publish(unittest.TestCase):
         self.assertEqual(record["reference"], f"{REPO}@{digest(manifest)}")
         self.assertEqual(record["tag"], f"sha-{SHA}")
         self.assertEqual(registry.tag(SHA), digest(manifest))
+        # Pushed the new way (TASK-0771): the same manifest also under candidate-<commit>, read back by that tag;
+        # release-<commit> waits until the site is seen running it.
+        self.assertEqual((record["candidate_tag"], registry.tags[f"candidate-{SHA}"]), (f"candidate-{SHA}", digest(manifest)))
+        self.assertIn(("raw", f"{REPO}:candidate-{SHA}"), registry.calls)
+        self.assertNotIn(f"release-{SHA}", registry.tags)
         self.assertEqual(registry.tag(PARENT), digest(old_manifest))
         self.assertEqual(record["config_id"], expected["config_id"])
         self.assertEqual(record["transfer"]["previous"]["sha"], PARENT)
@@ -193,7 +224,7 @@ class Publish(unittest.TestCase):
         self.assertEqual(registry.tag(PARENT), digest(new_manifest))
         self.assertEqual(registry.tag(GRANDPARENT), digest(old_manifest))
         self.assertEqual((newer["manifest_digest"], older["manifest_digest"]), (digest(new_manifest), digest(old_manifest)))
-        self.assertEqual([kind for kind, _ in registry.calls if kind not in ("raw", "config")], ["push", "push"])
+        self.assertEqual([kind for kind, _ in registry.calls if kind in ("push", "add_tag")], ["push", "add_tag", "push", "add_tag"])
         # The next commit compares with its own parent, whatever finished last.
         registry.pushing = (new_manifest, new_config)
         nxt = self.run_publish(registry, new_expected, sha=SHA, ancestors=(PARENT, GRANDPARENT), out="next")
@@ -211,9 +242,166 @@ class Publish(unittest.TestCase):
         manifest, config, expected = image([b"base"])
         record = self.run_publish(FakeRegistry((manifest, config)), expected)
         self.assertIsNone(record["transfer"]["previous"])
+        self.assertIn("no image for any", record["previous_error"])
+        record = self.run_publish(FakeRegistry((manifest, config), tag_list=False), expected, out="again")
         self.assertIn("manifest unknown", record["previous_error"])
         self.assertEqual(record["transfer"]["new_bytes"], record["transfer"]["total_bytes"])
         self.assertTrue(any("everything is new" in line for line in rp.summary_lines(record)))
+
+
+class FakePackages:
+    def __init__(self, versions, refuse=(), reread=None):
+        self.list, self.refuse, self.deleted = versions, set(refuse), []
+        self.reread = reread or {}  # id -> the version as a second read finds it
+
+    def versions(self):
+        return self.list
+
+    def version(self, version_id):
+        return self.reread.get(version_id) or next(v for v in self.list if v["id"] == version_id)
+
+    def delete(self, version_id):
+        if version_id in self.refuse:
+            raise OSError("HTTP Error 403: Forbidden")
+        self.deleted.append(version_id)
+
+
+def version(number, *tags, name=None):
+    return {"id": number, "name": name or f"sha256:{number:064x}", "metadata": {"container": {"tags": list(tags)}}}
+
+
+OLD_RELEASE = sorted(rp.RELEASED_BEFORE_0771)[0]
+
+
+class ReleaseTags(unittest.TestCase):
+    def registry(self, commits, extra=()):
+        store, tags = {}, {}
+        for n, commit in enumerate(commits):
+            manifest, config, _ = image([b"base", f"code-{n}".encode()])
+            store[digest(manifest)] = (manifest, config)
+            tags[f"sha-{commit}"] = digest(manifest)
+        for tag, commit in extra:
+            tags[tag] = tags[f"sha-{commit}"]
+        return FakeRegistry(None, tags=tags, store=store)
+
+    def test_the_live_release_is_tagged_only_when_it_names_one_pushed_commit(self):
+        live = "1" * 40
+        registry = self.registry([live, "2" * 40])
+        result = rp.release_tags(registry, REPO, live[:12])
+        self.assertEqual((result["tagged"], result["unconfirmed"]), ([live], None))
+        self.assertEqual(registry.tags[f"release-{live}"], registry.tags[f"sha-{live}"])
+        self.assertIn(("raw", f"{REPO}:release-{live}"), registry.calls, "the new tag is read back")
+        again = rp.release_tags(registry, REPO, live[:12])
+        self.assertEqual((again["tagged"], again["present"]), ([], [live]), "a tag already there is left as it is")
+
+    def test_an_ambiguous_or_unknown_live_release_tags_nothing(self):
+        twins = ["1" * 12 + "a" * 28, "1" * 12 + "b" * 28]
+        registry = self.registry(twins)
+        result = rp.release_tags(registry, REPO, "1" * 12)
+        self.assertEqual(result["tagged"], [])
+        self.assertIn("matches 2 pushed commits", result["unconfirmed"])
+        result = rp.release_tags(registry, REPO, "9" * 12)
+        self.assertIn("matches 0 pushed commits", result["unconfirmed"])
+        result = rp.release_tags(registry, REPO, None)
+        self.assertEqual(result["unconfirmed"], "the live release is unknown")
+        self.assertFalse(any(tag.startswith("release-") for tag in registry.tags))
+        self.assertTrue(any("Live release not tagged" in line for line in rp.release_lines(result)))
+
+    def test_commits_released_before_0771_are_tagged_whatever_is_live(self):
+        self.assertIn("7f02ed9b35e041a8deaaeebd45e30df5c73b75dc", rp.RELEASED_BEFORE_0771)
+        registry = self.registry([OLD_RELEASE, "2" * 40])
+        result = rp.release_tags(registry, REPO, None)
+        self.assertEqual(result["tagged"], [OLD_RELEASE])
+        self.assertEqual(registry.tags[f"release-{OLD_RELEASE}"], registry.tags[f"sha-{OLD_RELEASE}"])
+        missing = rp.release_tags(self.registry(["2" * 40]), REPO, None)
+        self.assertEqual(missing["missing"], [OLD_RELEASE])
+
+    def test_a_failure_is_recorded_not_raised(self):
+        live = "1" * 40
+        registry = self.registry([live])
+        registry.add_tag = lambda source, reference: (_ for _ in ()).throw(rp.RegistryError(["denied"]))
+        result = rp.release_tags(registry, REPO, live[:12])
+        self.assertEqual([item["commit"] for item in result["failed"]], [live])
+        self.assertTrue(any("Could not tag 1" in line for line in rp.release_lines(result)))
+        registry.tag_list = False
+        self.assertIn("unauthorized", rp.release_tags(registry, REPO, live[:12])["unconfirmed"])
+
+
+class Prune(unittest.TestCase):
+    LIVE = "1" * 12
+
+    def test_only_temporary_versions_go(self):
+        packages = FakePackages([
+            version(1, f"sha-{'1' * 40}"),                      # the live release: kept
+            version(2, f"sha-{'2' * 40}"),                      # an earlier merge, never released: deleted
+            version(3, f"sha-{'3' * 40}", f"release-{'3' * 40}"),  # a release: kept
+            version(4, f"sha-{SHA}"),                           # this commit: kept
+            version(5),                                         # untagged: kept
+            version(6, f"sha-{'6' * 40}", "latest"),            # any other tag: kept
+            version(7, f"sha-{'7' * 40}"),                      # deleted
+            version(8, f"sha-{'8' * 40}", f"candidate-{'8' * 40}"),  # pushed the new way, not yet released: kept
+            version(9, f"sha-{OLD_RELEASE}"),                   # released before TASK-0771: kept
+            version(10, f"sha-{'d' * 40}", f"sha-{'e' * 40}"),  # two never-released merges with one image: deleted
+            version(11, f"sha-{'c' * 40}", f"sha-{'1' * 40}"),  # one image, one of its commits live: kept
+        ])
+        result = rp.prune(packages, SHA, self.LIVE)
+        self.assertEqual(packages.deleted, [2, 7, 10])
+        self.assertEqual((result["kept"], result["failed"], result["skipped"]), (8, [], None))
+        self.assertTrue(any("Deleted 3, kept 8" in line for line in rp.prune_lines(result)))
+
+    def test_a_version_that_changed_since_the_list_is_kept(self):
+        packages = FakePackages(
+            [version(2, f"sha-{'2' * 40}"), version(3, f"sha-{'3' * 40}"), version(4, f"sha-{'4' * 40}")],
+            reread={2: version(2, f"sha-{'2' * 40}", f"release-{'2' * 40}"), 3: version(3, f"sha-{'3' * 40}", name="sha256:" + "f" * 64)},
+        )
+        result = rp.prune(packages, SHA, self.LIVE)
+        self.assertEqual(packages.deleted, [4])
+        self.assertEqual([item["id"] for item in result["changed"]], [2, 3])
+        self.assertTrue(any("changed between the list and the delete" in line for line in rp.prune_lines(result)))
+
+    def test_nothing_goes_without_the_live_release(self):
+        packages = FakePackages([version(2, f"sha-{'2' * 40}")])
+        result = rp.prune(packages, SHA, None)
+        self.assertEqual((packages.deleted, result["deleted"]), ([], []))
+        self.assertEqual(result["skipped"], "the live release is unknown")
+        self.assertTrue(any("Not pruned" in line for line in rp.prune_lines(result)))
+
+    def test_a_run_deletes_at_most_the_limit_and_every_failure_is_recorded(self):
+        packages = FakePackages([version(n, f"sha-{n:040x}") for n in range(10, 20)], refuse={11})
+        result = rp.prune(packages, SHA, self.LIVE, limit=4)
+        self.assertEqual(packages.deleted, [10, 12, 13, 14])
+        self.assertEqual([item["id"] for item in result["failed"]], [11])
+        self.assertIn("403", result["failed"][0]["error"])
+        self.assertTrue(any("Could not delete 1" in line for line in rp.prune_lines(result)))
+
+    def test_the_token_goes_in_a_header_and_pages_are_followed(self):
+        token = "t-" + "y" * 30
+        seen = []
+
+        class Response:
+            def __init__(self, body):
+                self.body = body
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return self.body
+
+        def opener(request, timeout):
+            seen.append((request.get_method(), request.full_url, request.get_header("Authorization")))
+            if request.get_method() == "DELETE":
+                return Response(b"")
+            page = int(request.full_url.rsplit("=", 1)[1])
+            return Response(json.dumps([version(n) for n in range(100 if page == 1 else 3)]).encode())
+        packages = rp.Packages(token, opener=opener)
+        self.assertEqual(len(packages.versions()), 103)
+        packages.delete(7)
+        self.assertEqual(seen[-1][:2], ("DELETE", "https://api.github.com/users/Crhis-CP/packages/container/ai-mine/versions/7"))
+        self.assertTrue(all(auth == "Bearer " + token and token not in url for _, url, auth in seen))
 
 
 class Credentials(unittest.TestCase):

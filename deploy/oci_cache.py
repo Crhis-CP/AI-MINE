@@ -274,15 +274,22 @@ def fetch(sha, out, cache, api=gh, registry=None, clock=time.monotonic):
     require(re.fullmatch(r"[a-f0-9]{40}", sha), "Expected a full commit SHA")
     started = clock()
     tree = api("git/commits/" + sha)["tree"]["sha"]
-    runs = api("actions/workflows/verify.yml/runs?event=push&branch=main&status=success&head_sha=" + sha)
-    run = next((r for r in runs["workflow_runs"] if r["head_sha"] == sha and r["head_branch"] == "main"
-                and r["event"] == "push" and r["conclusion"] == "success" and r["head_repository"]["full_name"] == REPO), None)
-    require(run is not None, "No successful full main verification for this SHA")
-    name = f"registry-release-{sha}-attempt-{run['run_attempt']}"
-    matches = [item for item in api(f"actions/runs/{run['id']}/artifacts?per_page=100")["artifacts"]
-               if item["name"] == name and not item["expired"]]
-    if not matches:
-        raise Skip("no registry record for this run (published before TASK-0760, expired, or publish-image did not finish)")
+    # A release publishes from main verified by hand with publish=true (TASK-0771); before that, every push to main
+    # published. Newest first, the first successful full main verification of this commit with a registry record.
+    runs = api("actions/workflows/verify.yml/runs?branch=main&status=success&head_sha=" + sha)
+    candidates = [r for r in runs["workflow_runs"] if r["head_sha"] == sha and r["head_branch"] == "main"
+                  and r["event"] in ("push", "workflow_dispatch") and r["conclusion"] == "success" and r["head_repository"]["full_name"] == REPO]
+    require(candidates, "No successful full main verification for this SHA")
+    run = matches = None
+    for candidate in sorted(candidates, key=lambda r: (r.get("run_started_at") or r.get("created_at") or "", r["id"]), reverse=True):
+        name = f"registry-release-{sha}-attempt-{candidate['run_attempt']}"
+        found = [item for item in api(f"actions/runs/{candidate['id']}/artifacts?per_page=100")["artifacts"]
+                 if item["name"] == name and not item["expired"]]
+        if found:
+            run, matches = candidate, found
+            break
+    if run is None:
+        raise Skip("no registry record for this commit: publish it first (verify.yml on main with publish=true, TASK-0771)")
     require(len(matches) == 1, "Registry artifact ambiguous")
     blobs = cache / "blobs"
     (blobs / "sha256").mkdir(parents=True, exist_ok=True)
