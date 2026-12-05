@@ -231,14 +231,16 @@ test("a fresh item's English title and summary are written at once, even in a pe
   assert.deepEqual(await projected(id), { title_en: `English title ${T}`, summary_en: `English summary ${T}` });
 });
 
-test("capped noise below the browse floor is neither queued, run nor backfilled for an English copy (TASK-0765)", async () => {
+test("a fresh public report below the browse floor gets its English copy once, outside the historical backfill", async () => {
   const id = await article({ score: 15 });
-  assert.deepEqual(await englishJobs(id), [], "publication queues nothing");
-  const before = hits;
-  // A job queued before the score fell, or a retry, stops before the paid call.
-  assert.deepEqual(await runEnglishCopyJob({ articleId: id }, OFF_PEAK), { state: "not_needed" });
-  assert.equal(hits, before);
-  assert.deepEqual(await projected(id), { title_en: null, summary_en: null });
+  assert.deepEqual(await englishJobs(id), [{ singleton_key: `en-later:${id}`, priority: -2 }]);
   const page = await englishCopyBackfillPage(null, 1000);
-  assert.ok(!page.items.some((item) => item.articleId === id), "the backfill leaves it out");
+  assert.ok(!page.items.some((item) => item.articleId === id));
+  const before = hits;
+  assert.deepEqual(await runEnglishCopyJob({ articleId: id }, OFF_PEAK), { state: "written" });
+  const found = await loadItemDetail(id);
+  assert.equal(found.kind, "found");
+  assert.deepEqual(siteItemDetail(found.detail).english, { title: `English title ${T}`, summary: `English summary ${T}` });
+  assert.deepEqual(await runEnglishCopyJob({ articleId: id }, OFF_PEAK), { state: "ready" });
+  assert.equal(hits - before, 1);
 });
