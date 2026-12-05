@@ -121,6 +121,12 @@ test("completed jobs older than two days are removed; failed, cancelled, shadow,
     () => pruneCompletedJobs(new Date()),
   );
   assert.deepEqual([locked.candidates, locked.deleted, locked.stoppedBy, locked.remaining], [3, 0, "locked", 3]);
+  // At its candidate cap and locked out: the rest is left unknown, not counted by another scan.
+  const lockedAtCap = await hold(
+    (tx) => tx`SELECT pg_advisory_xact_lock(hashtext('queue-completed-prune'))`,
+    () => pruneCompletedJobs(new Date(), { batch: 1, batches: 1 }),
+  );
+  assert.deepEqual([lockedAtCap.candidates, lockedAtCap.deleted, lockedAtCap.stoppedBy, lockedAtCap.remaining], [1, 0, "locked", null]);
   // The table locked (the night compaction): the run gives up after its lock timeout.
   const busy = await hold(
     (tx) => tx`LOCK TABLE pgboss.job IN ACCESS EXCLUSIVE MODE`,
@@ -128,11 +134,29 @@ test("completed jobs older than two days are removed; failed, cancelled, shadow,
   );
   assert.deepEqual([busy.deleted, busy.stoppedBy], [0, "busy"]);
 
-  const timed = await pruneCompletedJobs(new Date(), { batch: 1, budgetMs: 0 });
-  assert.deepEqual([timed.deleted, timed.batches, timed.stoppedBy, timed.remaining], [1, 1, "time", 2], "a run stops when its time is spent");
-  assert.equal(timed.oldestCompletedOn, old.toISOString(), "and records how old the rest is");
-  const capped = await pruneCompletedJobs(new Date(), { batch: 2, batches: 1 });
-  assert.deepEqual([capped.candidates, capped.deleted, capped.stoppedBy, capped.remaining], [2, 2, "limit", 0], "the candidate cap holds");
+  // No batch starts once the time is spent, the first one included.
+  const spent = await pruneCompletedJobs(new Date(), { budgetMs: 0 });
+  assert.deepEqual([spent.deleted, spent.batches, spent.stoppedBy, spent.remaining], [0, 0, "time", 3]);
+  assert.equal(spent.oldestCompletedOn, old.toISOString(), "the record says how old the rest is");
+
+  // A failure after a committed batch keeps that batch on the failed run's record.
+  await sql.unsafe(`CREATE TABLE prune_test_seen (n int);
+    CREATE FUNCTION prune_test_refuse() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN
+      IF EXISTS (SELECT 1 FROM prune_test_seen) THEN RAISE EXCEPTION 'synthetic delete refusal'; END IF;
+      INSERT INTO prune_test_seen VALUES (1); RETURN OLD; END$$;
+    CREATE TRIGGER prune_test_refuse BEFORE DELETE ON pgboss.job FOR EACH ROW WHEN (OLD.name = '${name}') EXECUTE FUNCTION prune_test_refuse()`);
+  try {
+    await assert.rejects(pruneCompletedJobs(new Date(), { batch: 1, pauseMs: 0 }), /after 1 committed batches, 1 rows deleted: synthetic delete refusal/);
+  } finally {
+    await sql.unsafe("DROP TRIGGER prune_test_refuse ON pgboss.job; DROP FUNCTION prune_test_refuse(); DROP TABLE prune_test_seen");
+  }
+
+  // A fixed clock: the second batch would start at the deadline, so it does not.
+  const ticks = [0, 0];
+  const timed = await pruneCompletedJobs(new Date(), { batch: 1, budgetMs: 1000, pauseMs: 0, clock: () => ticks.shift() ?? 1000 });
+  assert.deepEqual([timed.deleted, timed.batches, timed.stoppedBy, timed.remaining], [1, 1, "time", 1], "a run stops when its time is spent");
+  const capped = await pruneCompletedJobs(new Date(), { batch: 1, batches: 1 });
+  assert.deepEqual([capped.candidates, capped.deleted, capped.stoppedBy, capped.remaining], [1, 1, "limit", 0], "the candidate cap holds");
   const last = await pruneCompletedJobs(new Date());
   assert.deepEqual([last.deleted, last.stoppedBy, last.remaining], [0, "done", 0], "a further run removes nothing more");
 

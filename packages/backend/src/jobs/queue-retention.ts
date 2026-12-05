@@ -24,8 +24,10 @@ export interface PruneLimits {
   /** Wall time for one run. */
   budgetMs: number;
   pauseMs: number;
+  /** Milliseconds now; tests give a fixed clock. */
+  clock: () => number;
 }
-export const PRUNE_LIMITS: Readonly<PruneLimits> = { batch: 5000, batches: 40, budgetMs: 5 * 60_000, pauseMs: 200 };
+export const PRUNE_LIMITS: Readonly<PruneLimits> = { batch: 5000, batches: 40, budgetMs: 5 * 60_000, pauseMs: 200, clock: Date.now };
 
 /**
  * done: every eligible row found was handled; limit: the run's candidate cap was reached, more may be left; time: the
@@ -62,7 +64,8 @@ export async function pruneCompletedJobs(now = new Date(), opts: Partial<PruneLi
   const limits = { ...PRUNE_LIMITS, ...opts };
   const cap = limits.batch * limits.batches;
   const cutoff = new Date(now.getTime() - COMPLETED_JOB_DAYS * 86400_000);
-  const started = Date.now();
+  const started = limits.clock();
+  const timeLeft = () => limits.clock() - started < limits.budgetMs;
   const result: PruneResult = { candidates: 0, deleted: 0, batches: 0, stoppedBy: "done", remaining: null, oldestCompletedOn: null };
 
   let candidates: Candidate[];
@@ -82,12 +85,11 @@ export async function pruneCompletedJobs(now = new Date(), opts: Partial<PruneLi
 
   let next = 0;
   while (next < candidates.length) {
-    if (result.batches > 0) {
-      if (Date.now() - started >= limits.budgetMs) {
-        result.stoppedBy = "time";
-        break;
-      }
-      await new Promise((resolve) => setTimeout(resolve, limits.pauseMs));
+    if (result.batches > 0) await new Promise((resolve) => setTimeout(resolve, limits.pauseMs));
+    // No batch starts once the run's time is spent, the first one included.
+    if (!timeLeft()) {
+      result.stoppedBy = "time";
+      break;
     }
     const chunk = candidates.slice(next, next + limits.batch);
     let step: "lock" | "other" = "lock";
@@ -105,7 +107,13 @@ export async function pruneCompletedJobs(now = new Date(), opts: Partial<PruneLi
       });
     } catch (error) {
       const stop = stopFor(error, step);
-      if (!stop) throw error;
+      if (!stop) {
+        // The batches already committed stay on the failed run's record (job_runs.error).
+        throw new Error(
+          `completed job pruning failed after ${result.batches} committed batches, ${result.deleted} rows deleted: ${error instanceof Error ? error.message : String(error)}`,
+          { cause: error },
+        );
+      }
       result.stoppedBy = stop;
       break;
     }
@@ -120,8 +128,9 @@ export async function pruneCompletedJobs(now = new Date(), opts: Partial<PruneLi
     result.remaining = left.length;
     const oldest = left.reduce<Date | null>((min, c) => (!min || c.completed_on < min ? c.completed_on : min), null);
     result.oldestCompletedOn = oldest ? new Date(oldest).toISOString() : null;
-  } else {
-    // More may be left beyond the cap: one more bounded scan for the record, given up after 2 s.
+  } else if (result.stoppedBy === "limit" && timeLeft()) {
+    // More may be left beyond the cap: one more bounded scan for the record, given up after 2 s. After any other
+    // stop the table is busy or the time is spent, so the count is left unknown rather than read again.
     try {
       const [row] = await sql.begin(async (tx) => {
         await tx`SET LOCAL lock_timeout = '250ms'`;

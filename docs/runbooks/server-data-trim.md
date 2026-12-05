@@ -14,7 +14,7 @@ Owner 2026-12-05 选了“按推荐全做”。代码部分随上线自动生效
 
 每小时一轮的结果在 `job_runs`（`job = 'ops.queue-retention'`）的 `detail` 里：`candidates`（选出的候选）、`deleted`（删了多少）、`stoppedBy`（`done` 清完；`limit` 到了 20 万候选上限；`time` 到了 5 分钟；`busy` 等锁超时，如夜间压缩；`locked` 另一轮在删；`timeout` 某条语句超过 2 秒）、`remaining` 和 `oldestCompletedOn`（剩多少、最老的完成时间；`limit` 时另数一次，超时则为空）。
 
-按 2026-12-05 03:00 的只读数（存量约 139 万行，每天新到期约 31 万），上线后约 7 小时清完存量；之后每轮应是 `done`，`remaining` 为 0。若连续多轮不是 `done` 且 `remaining` 不降（特别是一直 `timeout`），贴到 #348。20 万行只是行数上限，不是 WAL 上限：上线后前几轮记下 WAL 目录大小和可用空间的变化，贴到 #348；空间按实测算，不以计划中的删除或压缩量预支。分享图缓存的结果仍在每日维护（`ops.retention`）的 `prunedCache` 里。
+按 2026-12-05 03:00 的只读数（存量约 139 万行，每天新到期约 31 万），上线后约 7 小时清完存量；之后每轮应是 `done`，`remaining` 为 0。若连续多轮不是 `done` 且 `remaining` 不降（特别是一直 `timeout`），贴到 #348。一轮遇到意外的数据库错误时状态为 `failed`，`error` 里写着失败前已提交的批数和删除行数；进程被强停时那一行没有状态和 `finished_at`，这一轮删了多少未知（已提交的批次不会回滚），以表里的实际行数为准。20 万行只是行数上限，不是 WAL 上限：上线后前几轮记下 WAL 目录大小和可用空间的变化，贴到 #348；空间按实测算，不以计划中的删除或压缩量预支。分享图缓存的结果仍在每日维护（`ops.retention`）的 `prunedCache` 里。
 
 AI 回答原文的清理推迟到约 2027-01（90 天以前的回执当时为 0 条），届时另开卡、再问 Owner。
 
@@ -37,10 +37,14 @@ AI 回答原文的清理推迟到约 2027-01（90 天以前的回执当时为 0 
 
 **前提**：本卡上线已满 3 天，`ops.queue-retention` 最近几轮都是 `done`（存量已清完）。
 
-**时间**：北京时间 03:00–05:00，避开每小时第 25 分起的清理：在 `job_runs` 里确认本小时那一轮已结束再开始（它最多跑 5 分钟；撞上时它会在 250 毫秒内让开，压缩这边也会因 5 秒锁超时停下）。
+**时间**：北京时间 03:00–05:00，避开每小时第 25 分起的清理：在 `job_runs` 里确认本小时那一轮已结束（`finished_at` 有值）再开始。它最多跑 5 分钟；撞上时它会在 250 毫秒内让开，压缩这边也会因 5 秒锁超时停下。
+
+**全程持 `release.lock`**：从下面的容量和恢复点核对开始，到压缩结束后的健康核验做完，都在服务器上持 `/opt/aimine/.ops/release.lock`（与发布、回退、层缓存清理同一把锁，例如 `flock -w 15 /opt/aimine/.ops/release.lock <命令>`，或在一个持锁的 shell 里做完全部步骤）。否则发布或回退可能同时用掉刚测得的那份磁盘。拿不到锁就停，第二天再试。
+
+**身份**：用对 `pgboss.job_common` 有表所有者权限的维护身份连接（pg-boss 建表用的那个），不要用应用的只读或业务角色。
 
 ```sql
--- 开始前：可用空间不少于该表当前大小加 7.5 GiB 底线；WAL 和恢复点余量照正式预检口径核对
+-- 开始前（已持 release.lock）：可用空间不少于该表当前大小加 7.5 GiB 底线；WAL 和恢复点余量照正式预检口径核对
 SELECT pg_total_relation_size('pgboss.job_common');
 SET lock_timeout = '5s';
 SET statement_timeout = '<距 05:00 的剩余分钟与 30 分钟中较小者>min';
@@ -48,8 +52,9 @@ VACUUM (FULL, ANALYZE, VERBOSE) pgboss.job_common;
 SELECT pg_total_relation_size('pgboss.job_common');
 ```
 
+- **核对真的压缩了**：`VERBOSE` 输出里要有 `vacuuming "pgboss.job_common"` 及其结果；出现 `WARNING: skipping "job_common" --- only table or database owner can vacuum it` 之类的“跳过”提示，或前后大小几乎不变，都**不算完成**，换有权限的身份再来。
 - **取不到锁或超时**：停下，第二天同一时段再试。
 - **影响**：压缩期间，处理、记账和后台任务链凡是碰到任务表都会等待，读者端网站不受影响。
-- **结束后**：检查站点健康、队列已恢复消费；记下前后大小、用时和可用空间，贴到 #348。
+- **结束后（仍持锁）**：检查站点健康、队列已恢复消费；记下前后大小、用时、可用空间和 WAL 目录大小，贴到 #348，然后再放锁。
 
 只压缩这一次，以后靠保留期，表的大小会稳定下来。`receipts`、`receipt_attempts` 本卡不清，所以不压缩。
