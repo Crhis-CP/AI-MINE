@@ -253,14 +253,6 @@ async function appendLedger(tx: Tx, articleId: string, op: "upsert" | "remove", 
   return next;
 }
 
-/**
- * Paid translation follows what readers browse (TASK-0765): the full-text translation and the English title and summary
- * are written for picks, unscored items and items at or above the browse floor (SELECTION.browseFloor), the same items
- * an unsearched "all" list shows. Capped noise below it is not translated, as it is not grouped (SELECTION.groupFloor);
- * a later score at or above the floor publishes the item again and queues it then.
- */
-export const worthTranslating = (selected: boolean, score: number | null) => selected || score === null || score >= SELECTION.browseFloor;
-
 /** Each listed article's current publication visibility (none when it was never published); read-only (TASK-0594). */
 export async function publicationVisibilities(articleIds: readonly string[]): Promise<Map<string, string>> {
   if (!articleIds.length) return new Map();
@@ -396,11 +388,9 @@ export interface EnglishCopyCandidate {
 
 /** A public news item that gets an English copy, with its current input; null when it gets none. Worker only. */
 export async function englishCopyCandidate(articleId: string, db: Db = sql): Promise<EnglishCopyCandidate | null> {
-  const [row] = await db<(EnglishCopyRow & { revision: number; source_id: string; selected: boolean; score: string | number | null })[]>`
-    SELECT p.title, p.summary, p.original_title, p.is_original_post, p.visibility, p.eligible, p.selected, p.score, p.source_id, a.language, a.revision
+  const [row] = await db<(EnglishCopyRow & { revision: number; source_id: string; selected: boolean })[]>`
+    SELECT p.title, p.summary, p.original_title, p.is_original_post, p.visibility, p.eligible, p.selected, p.source_id, a.language, a.revision
     FROM publications p JOIN articles a ON a.id=p.article_id WHERE p.article_id=${articleId} AND p.channel='news'`;
-  // Queued, retried and backfilled jobs all pass here before the paid call: capped noise is not translated (TASK-0765).
-  if (row && !worthTranslating(row.selected, row.score === null ? null : Number(row.score))) return null;
   const input = row ? englishSource(row) : null;
   return row && input ? { articleId, revision: row.revision, sourceId: row.source_id, selected: row.selected, input } : null;
 }
@@ -770,12 +760,12 @@ export async function publishArticleTx(
   if (!quotedTranslation && storedPostView && !quoteNeedsTranslation) storedPostView.quoteRecipe = null;
   const noMainText = originalPostCopy(post, article.url) !== null;
   // Full-text translation covers every admitted public editorial item, not only the selected ones (Owner 2026-11-07,
-  // TASK-0569). Selected items are queued at once; the rest wait in the same queue at a lower priority and off-peak.
-  // The live pipeline queues a non-selected item only while it is fresh; older ones come from the bounded backfill,
-  // which the worker accepts through this same check (forTranslation).
+  // TASK-0569). Selected items are queued here at once. A non-selected item is translated when a reader opens it
+  // (TASK-0769: about two in three were never opened, so paying for them up front bought nothing): the page view asks
+  // within a minute (translatePending's `opened`), and the bounded backfill may still ask for older ones. The worker
+  // accepts all of them through this same check (forTranslation).
   const needsTranslation =
     (selected || eligible) &&
-    worthTranslating(selected, score) &&
     visibility === "public" &&
     !!language &&
     admitted &&
@@ -788,13 +778,10 @@ export async function publishArticleTx(
       quoteNeedsTranslation) &&
     source.participation_mode === "editorial" &&
     (!override?.visibility || override.visibility === "public");
-  // A selection candidate still waiting for its grouping is queued once the grouping settles it (publish runs again
-  // then), so a soon-selected item does not also get a low-priority job.
-  const selectionSettled =
-    !selectionCandidate || (article.grouping_status === "complete" && article.grouping_input_revision === article.revision && !waitingForCoverage);
+  // A selection candidate still waiting for its grouping is queued once the grouping selects it (publish runs again then).
   if (needsTranslation) {
     if (forTranslation) forTranslation(article.revision, selected);
-    else if (selected || (selectionSettled && liveTranslationWindow(article.discovered_at, now)))
+    else if (selected)
       await enqueue(
         QUEUES.translate,
         { articleId, lane: "news" },
@@ -972,7 +959,7 @@ export async function publishArticleTx(
   // Chinese copy. A missing one is queued while the item is fresh; older items come from scripts/en-copy-backfill.ts,
   // so republishing a source never queues its history for paid calls (PIT-112).
   const english = await projectEnglishCopy(tx, articleId, article.language);
-  if (english.missing && englishCopyEnabled() && worthTranslating(selected, score) && liveTranslationWindow(article.discovered_at, now))
+  if (english.missing && englishCopyEnabled() && liveTranslationWindow(article.discovered_at, now))
     await enqueue(QUEUES.translate, { articleId, lane: "news", english: true }, englishCopyJobOptions(articleId, selected, options.now, true), tx);
   const geographyChanged = await projectNewsGeography(tx, article, analysis?.id ?? null, f.geography);
   // Explicit outbound links of this body, for the news/policy navigation; readers apply the public state themselves.
