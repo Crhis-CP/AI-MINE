@@ -776,6 +776,23 @@ print(json.dumps({"tree": "t", "manifest_sha256": "m", "source_sha256": "s"}))
         # The operator's cache is pruned by the history the server proved, before any transfer.
         self.assertTrue((self.root / "state" / "local-cache.log").read_text().startswith('{"aaaaaaaaaaaa": "sha256:1"}'))
 
+    def test_a_second_release_on_this_machine_stops_before_touching_anything(self):
+        """While one release-one.sh runs, another (of the same commit) changes no shared file and reaches no server;
+        once the first has ended it runs normally (TASK-0773)."""
+        import fcntl
+        (self.root / "cache").mkdir()
+        with open(self.root / "cache" / ".release-one.lock", "a") as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            result = self.release(fail_import=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Another release-one.sh is running", result.stderr)
+            self.assertFalse((self.root / "state" / "ssh.log").exists())
+            self.assertFalse((self.root / "state" / "bundle-args").exists())
+            self.assertFalse((self.root / "cache" / self.first).exists())
+        result = self.release(fail_import=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / "state" / "bundle-args").read_text().split()[2:], ["--run", "47", "--attempt", "2"])
+
     def test_a_failed_server_import_falls_back_to_the_bundle_and_every_transfer_counts(self):
         result = self.release(fail_import=True)
         self.assertEqual(result.returncode, 0, result.stderr)

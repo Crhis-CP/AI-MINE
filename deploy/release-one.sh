@@ -23,6 +23,20 @@ root=/opt/aimine-release-stage
 slot=$root/channel-$sha
 cache_root=${AIMINE_RELEASE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/aimine-release}
 local_dir=$cache_root/$sha
+# One release-one.sh at a time on this machine (TASK-0773): calls for one commit share layers.json, proof.json and
+# files/, and a second call could swap the run the first one chose. Taken before any shared file or the server is
+# touched. The lock belongs to the open file (fd 9), so it ends with this process however it ends; a second call
+# stops here, and may simply be run again once the first has finished. The file sits beside the release folders,
+# whose names are commits, so release-cache.py passes it by.
+mkdir -p "$cache_root"
+exec 9>> "$cache_root/.release-one.lock"
+python3 -c '
+import fcntl, sys
+try:
+    fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.exit("Another release-one.sh is running on this machine; run this again once it has finished")
+' || exit 1
 mkdir -p "$local_dir"
 # layers (TASK-0764): download only the image layers the cache lacks and send only those the server lacks; any
 # failure falls back to the bundle. AIMINE_RELEASE_ROUTE=bundle goes straight to the bundle.
