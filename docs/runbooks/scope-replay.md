@@ -30,7 +30,7 @@ docker compose exec -T api node scripts/scope-replay.ts --days 30  # 1 到 45 �
 屏幕上只有计数，大致是这样（数字是示例）：
 
 ```text
-规则层预筛回放（scope-rules@1，只读事务：是，生成于 2026-12-08T01:00:00.000Z，近 14 天）
+规则层预筛回放（scope-rules@2，只读事务：是，生成于 2026-12-08T01:00:00.000Z，近 14 天）
 模型预筛判过：21000 篇（PASS 12000、BLOCK 8500、UNKNOWN 500）
   general-department：规则挡 3100，模型也挡 3090，模型放 8，模型 UNKNOWN 2；一致 99.7%（95% 下界 99.5%）
   adjacent-department：规则挡 1500，模型也挡 1450，模型放 45，模型 UNKNOWN 5；一致 96.7%（95% 下界 96.0%）
