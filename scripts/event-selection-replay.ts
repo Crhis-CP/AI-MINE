@@ -306,12 +306,15 @@ export const MAX_CONTESTED = 200;
 /** Unanimous non-picks are drawn only from events this strong, where a miss would matter. */
 const CONTROL_FLOOR = 55;
 
-/** One case of a judging set: an event as the judges see it, with nothing of what the system or any rule decided. */
+export type CaseStratum = "contested" | "agreed-picked" | "agreed-left";
+
+/**
+ * One case of a judging set: an event as the judges see it, with nothing of what the system or any rule decided, not
+ * even its stratum (a control's stratum is the answer everyone gave).
+ */
 export interface RuleCase {
   case: string;
   id: string;
-  stratum: "contested" | "agreed-picked" | "agreed-left";
-  population: number;
   articles: { article_id: string; source: string; title: string; excerpt: string | null; url: string }[];
   window_end: string;
   snapshot_at: string;
@@ -323,13 +326,20 @@ export interface RuleCase {
  * shuffled the same way and carry no score, system answer or rule decision, so the judges answer blind; their agreed
  * answers become labels for choosing the rule (readLabels), never weekly error counts.
  */
-export function drawCases(events: readonly ReplayEvent[], set: string, at: Date, base: EventRule = EVENT_RULE_START): RuleCase[] {
+/** Kept apart from the cases, for the replay's own files only: which stratum each case came from, and how large it was. */
+export interface CaseKey {
+  case: string;
+  stratum: CaseStratum;
+  population: number;
+}
+
+export function drawCases(events: readonly ReplayEvent[], set: string, at: Date, base: EventRule = EVENT_RULE_START): { cases: RuleCase[]; key: CaseKey[] } {
   const rules = GRID.aggregates.flatMap((aggregate) =>
     BAND.thresholds.flatMap((threshold) => GRID.bonuses.map((bonus) => ({ ...base, aggregate, threshold, bonus }))),
   );
   const key = (id: string) => createHash("sha256").update(`${set}:${id}`).digest("hex");
   const byKey = (a: ReplayEvent, b: ReplayEvent) => (key(a.id) < key(b.id) ? -1 : 1);
-  const strata: Record<RuleCase["stratum"], ReplayEvent[]> = { contested: [], "agreed-picked": [], "agreed-left": [] };
+  const strata: Record<CaseStratum, ReplayEvent[]> = { contested: [], "agreed-picked": [], "agreed-left": [] };
   for (const e of events) {
     const decisions = new Set([e.current, ...rules.map((r) => eventScore(e.reports, r).selected)]);
     if (decisions.size > 1) strata.contested.push(e);
@@ -337,29 +347,29 @@ export function drawCases(events: readonly ReplayEvent[], set: string, at: Date,
     else if ((eventScore(e.reports, { ...base, aggregate: "best", bonus: 0 }).base ?? 0) >= CONTROL_FLOOR) strata["agreed-left"].push(e);
   }
   const take = { contested: MAX_CONTESTED, "agreed-picked": CONTROLS, "agreed-left": CONTROLS };
-  const drawn = (Object.keys(strata) as RuleCase["stratum"][]).flatMap((stratum) =>
+  const drawn = (Object.keys(strata) as CaseStratum[]).flatMap((stratum) =>
     [...strata[stratum]]
       .sort(byKey)
       .slice(0, take[stratum])
       .map((e) => ({ e, stratum, population: strata[stratum].length })),
   );
-  return drawn
-    .sort((a, b) => byKey(a.e, b.e))
-    .map(({ e, stratum, population }, i) => ({
-      case: `${set}-${String(i + 1).padStart(4, "0")}`,
+  const ordered = drawn.sort((a, b) => byKey(a.e, b.e)).map((d, i) => ({ ...d, case: `${set}-${String(i + 1).padStart(4, "0")}` }));
+  return {
+    key: ordered.map(({ case: c, stratum, population }) => ({ case: c, stratum, population })),
+    cases: ordered.map(({ e, case: c }) => ({
+      case: c,
       id: e.id,
-      stratum,
-      population,
       articles: e.reports.slice(0, 5).map((r) => ({ article_id: r.articleId, source: r.source, title: r.title, excerpt: r.excerpt, url: r.url })),
       window_end: at.toISOString(),
       snapshot_at: at.toISOString(),
-    }));
+    })),
+  };
 }
 
 /** Counts only, for the public board. */
-export function caseLines(cases: readonly RuleCase[]): string[] {
-  const n = (stratum: RuleCase["stratum"]) => cases.filter((c) => c.stratum === stratum);
-  const of = (stratum: RuleCase["stratum"]) => `${n(stratum).length}/${n(stratum)[0]?.population ?? 0}`;
+export function caseLines(cases: readonly CaseKey[]): string[] {
+  const n = (stratum: CaseStratum) => cases.filter((c) => c.stratum === stratum);
+  const of = (stratum: CaseStratum) => `${n(stratum).length}/${n(stratum)[0]?.population ?? 0}`;
   return [
     `  判定集 ${cases.length} 件：规则之间或与现行判得不一样 ${of("contested")}，都选的抽 ${of("agreed-picked")}，都不选（55 分以上）的抽 ${of("agreed-left")}`,
   ];
@@ -457,9 +467,14 @@ async function main() {
     if (values.cases) {
       // Named by the Beijing date of the run: the set's directory in rule-samples/ and rule-judgements/.
       const set = `R${new Date(until.getTime() + 8 * 3_600_000).toISOString().slice(0, 10).replace(/-/g, "")}`;
-      const cases = drawCases(events, set, until);
+      const { cases, key } = drawCases(events, set, until);
+      // The judges get cases.jsonl only; the strata stay with the replay's own report (replays/), never beside the cases.
       writeFileSync(path.join(dir, "cases.jsonl"), cases.map((c) => `${JSON.stringify(c)}\n`).join(""), { mode: 0o600, flag: "wx" });
-      lines.push(...caseLines(cases), `判定集：${dir}/cases.jsonl → 私有评测仓库 ${RULE_SAMPLES}/${set}/cases.jsonl`);
+      writeFileSync(path.join(dir, "cases-key.json"), JSON.stringify(key, null, 2), { mode: 0o600, flag: "wx" });
+      lines.push(
+        ...caseLines(key),
+        `判定集：${dir}/cases.jsonl → 私有评测仓库 ${RULE_SAMPLES}/${set}/cases.jsonl；分层 cases-key.json 留在 replays/，判完再看`,
+      );
     }
     console.log(lines.join("\n"));
   } finally {

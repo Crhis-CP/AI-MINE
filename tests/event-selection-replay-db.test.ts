@@ -247,40 +247,48 @@ test("the judging set takes every contested event and a few unanimous ones, blin
     })),
   });
   const events = [
-    ev("contested-63", false, 63), // picked at a line of 62 or 63, not above
-    ev("contested-sys", true, 61), // picked by the system, by no rule in the band
-    ...Array.from({ length: 20 }, (_, i) => ev(`picked-${i}`, true, 80)),
-    ...Array.from({ length: 20 }, (_, i) => ev(`left-${i}`, false, 56)),
+    ev("e-63", false, 63), // picked at a line of 62 or 63, not above
+    ev("e-sys", true, 61), // picked by the system, by no rule in the band
+    ...Array.from({ length: 20 }, (_, i) => ev(`p-${i}`, true, 80)),
+    ...Array.from({ length: 20 }, (_, i) => ev(`l-${i}`, false, 56)),
     ev("weak", false, 40), // too weak to be a control
   ];
-  const cases = drawCases(events, "R20261206", at);
-  assert.deepEqual(drawCases([...events].reverse(), "R20261206", at), cases, "repeatable, whatever the order");
-  const by = (stratum: string) => cases.filter((c) => c.stratum === stratum);
+  const { cases, key } = drawCases(events, "R20261206", at);
+  assert.deepEqual(drawCases([...events].reverse(), "R20261206", at), { cases, key }, "repeatable, whatever the order");
+  assert.deepEqual(
+    key.map((k) => k.case),
+    cases.map((c) => c.case),
+  );
+  const idOf = new Map(cases.map((c) => [c.case, c.id]));
+  const by = (stratum: string) => key.filter((k) => k.stratum === stratum);
   assert.deepEqual(
     by("contested")
-      .map((c) => c.id)
+      .map((k) => idOf.get(k.case))
       .sort(),
-    ["contested-63", "contested-sys"],
+    ["e-63", "e-sys"],
   );
   assert.equal(by("agreed-picked").length, CONTROLS);
   assert.equal(by("agreed-left").length, CONTROLS);
-  assert.ok(by("agreed-picked").every((c) => c.population === 20) && by("agreed-left").every((c) => c.population === 20));
+  assert.ok(by("agreed-picked").every((k) => k.population === 20) && by("agreed-left").every((k) => k.population === 20));
   assert.ok(!cases.some((c) => c.id === "weak"));
   assert.deepEqual(
     cases.map((c) => c.case),
     cases.map((_, i) => `R20261206-${String(i + 1).padStart(4, "0")}`),
   );
   assert.notDeepEqual(
-    cases.map((c) => c.stratum),
-    [...cases.map((c) => c.stratum)].sort(),
+    key.map((k) => k.stratum),
+    [...key.map((k) => k.stratum)].sort(),
     "strata are shuffled together",
   );
-  const blind = JSON.stringify(cases);
-  for (const word of ["score", "current", "system", "rule", "tier"]) assert.ok(!blind.includes(`"${word}`), `no ${word} for the judges`);
+  // Blind: a case carries the event and its reports, nothing else.
+  for (const c of cases) assert.deepEqual(Object.keys(c).sort(), ["articles", "case", "id", "snapshot_at", "window_end"]);
   assert.deepEqual(Object.keys(cases[0]!.articles[0]!).sort(), ["article_id", "excerpt", "source", "title", "url"]);
+  const blind = JSON.stringify(cases);
+  for (const word of ["agreed", "contested", "population", "stratum", "score", "current", "system", "tier"])
+    assert.ok(!blind.includes(word), `no ${word} for the judges`);
   assert.equal(cases[0]!.window_end, at.toISOString());
-  assert.match(caseLines(cases).join(""), /判定集 32 件：规则之间或与现行判得不一样 2\/2，都选的抽 15\/20，都不选（55 分以上）的抽 15\/20/);
-  assert.ok(!caseLines(cases).join("").includes("合成标题"), "counts only on the public board");
+  assert.match(caseLines(key).join(""), /判定集 32 件：规则之间或与现行判得不一样 2\/2，都选的抽 15\/20，都不选（55 分以上）的抽 15\/20/);
+  assert.ok(!caseLines(key).join("").includes("合成标题"), "counts only on the public board");
 });
 
 test("a label holds only while the reports it was given on are all still up and none came after its week", () => {
