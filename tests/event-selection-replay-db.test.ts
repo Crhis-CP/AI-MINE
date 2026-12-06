@@ -10,7 +10,20 @@ import path from "node:path";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
 import { EVENT_RULE_START } from "../packages/backend/src/pipeline/selection/event-score.ts";
-import { type Label, labelHolds, readEvents, readLabels, renderReport, replay, summaryLines, tally } from "../scripts/event-selection-replay.ts";
+import {
+  CONTROLS,
+  caseLines,
+  drawCases,
+  type Label,
+  labelHolds,
+  type ReplayEvent,
+  readEvents,
+  readLabels,
+  renderReport,
+  replay,
+  summaryLines,
+  tally,
+} from "../scripts/event-selection-replay.ts";
 
 after(closeDb);
 
@@ -97,6 +110,11 @@ test("events in the window with all their reports, what the system picked, and n
   );
   assert.equal(unobserved, 1);
 
+  assert.deepEqual(
+    events.find((e) => e.id === "article-pk")!.reports.map((r) => [r.title, r.url]),
+    [["标题-pk", "https://example.invalid/pk"]],
+    "the judges' material: the title and the link",
+  );
   const ow = events.find((e) => e.id === `story-${owned}`)!;
   assert.deepEqual(
     ow.reports.map((r) => r.participant),
@@ -181,6 +199,88 @@ test("labels are the answers both judges agree on, by each judge's last line, an
     ]),
   );
   assert.deepEqual(readLabels(path.join(root, "nothing-here")), new Map());
+
+  // A judging set drawn from a replay: its agreed answers are labels too, read from its own directories; on the same
+  // event the later material stands, and a set answered both ways against a week drops the event.
+  write("rule-samples/R20261210/cases.jsonl", [
+    { case: "R20261210-0001", id: "story-1", window_end: "2026-12-10T04:00:00.000Z", articles: shown("a1", "a2", "a3") },
+    { case: "R20261210-0002", id: "story-3", window_end: "2026-12-10T04:00:00.000Z", articles: shown("c1") },
+    { case: "R20261210-0003", id: "story-9", window_end: "2026-12-10T04:00:00.000Z", articles: shown("z1") },
+  ]);
+  write("rule-judgements/R20261210/cases.claude.jsonl", [
+    { case: "R20261210-0001", answer: true },
+    { case: "R20261210-0002", answer: false },
+    { case: "R20261210-0003", answer: false },
+  ]);
+  write("rule-judgements/R20261210/cases.codex.jsonl", [
+    { case: "R20261210-0001", answer: true },
+    { case: "R20261210-0002", answer: false },
+    { case: "R20261210-0003", answer: false },
+  ]);
+  write("rule-samples/not-a-set/cases.jsonl", [{ case: "X-0001", id: "story-8", window_end: w49, articles: [] }]);
+  write("rule-judgements/not-a-set/cases.claude.jsonl", [{ case: "X-0001", answer: true }]);
+  write("rule-judgements/not-a-set/cases.codex.jsonl", [{ case: "X-0001", answer: true }]);
+  assert.deepEqual(
+    readLabels(root),
+    new Map([
+      ["story-1", { answer: true, windowEnd: new Date("2026-12-10T04:00:00.000Z"), articles: ["a1", "a2", "a3"] }],
+      ["story-9", { answer: false, windowEnd: new Date("2026-12-10T04:00:00.000Z"), articles: ["z1"] }],
+    ]),
+  );
+});
+
+test("the judging set takes every contested event and a few unanimous ones, blind and repeatable", () => {
+  const at = new Date("2026-12-06T04:00:00Z");
+  const ev = (id: string, current: boolean, ...scores: number[]): ReplayEvent => ({
+    id,
+    current,
+    reports: scores.map((score, i) => ({
+      articleId: `${id}-${i}`,
+      participant: `source:${id}-${i}`,
+      source: "合成媒体",
+      tier: "T2",
+      title: `合成标题-${id}-${i}`,
+      excerpt: "摘要",
+      url: `https://example.invalid/${id}/${i}`,
+      score,
+      firstPublicAt: new Date(at.getTime() - 3_600_000 * (i + 1)),
+    })),
+  });
+  const events = [
+    ev("contested-63", false, 63), // picked at a line of 62 or 63, not above
+    ev("contested-sys", true, 61), // picked by the system, by no rule in the band
+    ...Array.from({ length: 20 }, (_, i) => ev(`picked-${i}`, true, 80)),
+    ...Array.from({ length: 20 }, (_, i) => ev(`left-${i}`, false, 56)),
+    ev("weak", false, 40), // too weak to be a control
+  ];
+  const cases = drawCases(events, "R20261206", at);
+  assert.deepEqual(drawCases([...events].reverse(), "R20261206", at), cases, "repeatable, whatever the order");
+  const by = (stratum: string) => cases.filter((c) => c.stratum === stratum);
+  assert.deepEqual(
+    by("contested")
+      .map((c) => c.id)
+      .sort(),
+    ["contested-63", "contested-sys"],
+  );
+  assert.equal(by("agreed-picked").length, CONTROLS);
+  assert.equal(by("agreed-left").length, CONTROLS);
+  assert.ok(by("agreed-picked").every((c) => c.population === 20) && by("agreed-left").every((c) => c.population === 20));
+  assert.ok(!cases.some((c) => c.id === "weak"));
+  assert.deepEqual(
+    cases.map((c) => c.case),
+    cases.map((_, i) => `R20261206-${String(i + 1).padStart(4, "0")}`),
+  );
+  assert.notDeepEqual(
+    cases.map((c) => c.stratum),
+    [...cases.map((c) => c.stratum)].sort(),
+    "strata are shuffled together",
+  );
+  const blind = JSON.stringify(cases);
+  for (const word of ["score", "current", "system", "rule", "tier"]) assert.ok(!blind.includes(`"${word}`), `no ${word} for the judges`);
+  assert.deepEqual(Object.keys(cases[0]!.articles[0]!).sort(), ["article_id", "excerpt", "source", "title", "url"]);
+  assert.equal(cases[0]!.window_end, at.toISOString());
+  assert.match(caseLines(cases).join(""), /判定集 32 件：规则之间或与现行判得不一样 2\/2，都选的抽 15\/20，都不选（55 分以上）的抽 15\/20/);
+  assert.ok(!caseLines(cases).join("").includes("合成标题"), "counts only on the public board");
 });
 
 test("a label holds only while the reports it was given on are all still up and none came after its week", () => {
@@ -191,6 +291,8 @@ test("a label holds only while the reports it was given on are all still up and 
     source: "s",
     tier: "media",
     title: "t",
+    excerpt: null,
+    url: "https://example.invalid/t",
     score: 60,
     firstPublicAt: new Date(at),
   });
