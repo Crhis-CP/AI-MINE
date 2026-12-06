@@ -291,7 +291,7 @@ class ChannelTests(unittest.TestCase):
                         self.assertRaisesRegex(ValueError, "Expected regular file"):
                     t.main()
 
-    def test_cache_only_removes_completed_bundles_outside_three_distinct_versions(self):
+    def test_cache_only_removes_completed_bundles_outside_the_live_and_rollback_versions(self):
         c = module("release-cache")
         shas = [str(n) * 40 for n in range(1, 6)]
         ids = ["sha256:" + str(n) * 64 for n in range(1, 6)]
@@ -317,12 +317,13 @@ class ChannelTests(unittest.TestCase):
                         (ops / f"release-{sha[:12]}-attempt.json").write_text(json.dumps({"sha": sha, "phase": "deployed_origin_verified", "backup": str(backup)}))
                 (folders[0] / "unknown-file").touch()
                 keep = c.protected_history(ops, shas[-1])
-                self.assertEqual(keep, {sha[:12]: image for sha, image in zip(shas[2:], ids[2:])})
+                # The live release and one rollback (TASK-0792).
+                self.assertEqual(keep, {sha[:12]: image for sha, image in zip(shas[3:], ids[3:])})
                 # Before a layer transfer the live release is known only by its 12-character prefix: the same history.
                 self.assertEqual(c.protected_history(ops, shas[-1][:12]), keep)
                 self.assertEqual(c.protected_history(ops, shas[-1][:11] + "f"), {})
                 c.clean(root, shas[-1], keep, local)
-                self.assertEqual([f.exists() for f in folders], [True, False, True, True, True])
+                self.assertEqual([f.exists() for f in folders], [True, False, False, True, True])
 
     def test_fetch_binds_four_names_to_independent_archive_digest(self):
         fetch = module("fetch-release")

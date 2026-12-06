@@ -107,10 +107,110 @@ class RetentionTests(unittest.TestCase):
             self.assertEqual((newer / "database.dump").read_bytes(), before)
             self.assertEqual(len(list(root.iterdir())), 2)
 
-    def test_missing_second_recovery_point_aborts_before_any_deletion(self):
-        with tempfile.TemporaryDirectory() as temporary:
+    def test_one_rollback_window_keeps_its_point_and_releases_the_older_rollback(self):
+        # TASK-0792 (Owner 2026-12-06): the live release and one rollback; the point that restored the release before
+        # that rollback is no longer necessary and is removed with the rest, after the same full re-check.
+        with tempfile.TemporaryDirectory() as temporary, patch.object(m, "docker", side_effect=lambda *args: args[-1]):
+            root, ops = Path(temporary) / "backups", Path(temporary) / "ops"
+            root.mkdir(); ops.mkdir()
+            rollback = self.backup(root, 10, ident(2), ident(1), persistent=True)
+            older = self.backup(root, 11, ident(3), ident(2))
+            history = m.plan(*fixture(), [], [ident(2), ident(3)], NOW)["history"]
+            self.assertEqual(history, [ident(1), ident(2)])
+            window = m.recovery_window(root, history)
+            self.assertEqual([p["directory"] for p in window["keep"]], [rollback.name])
+            self.assertEqual([p["directory"] for p in window["remove"]], [older.name])
+            self.assertEqual(m.remove_expired_recovery(root, window, ops / "result.json"), [older.name])
+            self.assertTrue((rollback / "persistent-files.tar.gz").exists()); self.assertFalse(older.exists())
+
+    def test_held_history_point_survives_after_the_older_rollback_was_removed_by_hand(self):
+        # TASK-0792, Codex review 6212993573: the older rollback's point was deleted by hand; another, older point exists
+        # outside the window. Only a directory-specific Owner approval may remove it, so it is held and reported.
+        with tempfile.TemporaryDirectory() as temporary, patch.object(m, "docker", side_effect=lambda *args: args[-1]):
+            root, ops = Path(temporary) / "backups", Path(temporary) / "ops"
+            root.mkdir(); ops.mkdir()
+            rollback = self.backup(root, 10, ident(2), ident(1), persistent=True)
+            held = self.backup(root, 12, ident(5), ident(4))
+            stale = self.backup(root, 13, ident(6), ident(5))
+            (root / m.HOLD_FILE).write_text(json.dumps({"directories": [held.name]}))
+            window = m.recovery_window(root, [ident(1), ident(2)])
+            self.assertEqual([p["directory"] for p in window["keep"]], [rollback.name])
+            self.assertEqual([p["directory"] for p in window["retained_held"]], [held.name])
+            self.assertEqual([p["directory"] for p in window["remove"]], [stale.name])
+            references, blocked = m.backup_references(root, {p["directory"] for p in window["remove"]})
+            self.assertEqual(blocked, [])
+            self.assertIn(ident(5), references.values())  # the held point's program images stay protected
+            self.assertEqual(m.remove_expired_recovery(root, window, ops / "result.json"), [stale.name])
+            self.assertTrue(held.exists() and rollback.exists())
+            # A retry after a partial first run plans again from the same hold and never touches the held point.
+            again = m.recovery_window(root, [ident(1), ident(2)])
+            self.assertEqual(again["remove"], [])
+            self.assertEqual(m.remove_expired_recovery(root, again, ops / "retry.json"), [])
+            self.assertTrue(held.exists())
+
+    def test_partial_failure_retry_and_mid_run_hold_never_remove_a_held_point(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(m, "docker", side_effect=lambda *args: args[-1]):
             root = Path(temporary) / "backups"; root.mkdir()
             self.backup(root, 10, ident(2), ident(1))
+            held = self.backup(root, 11, ident(4), ident(3))
+            first, second = self.backup(root, 12, ident(5), ident(4)), self.backup(root, 13, ident(6), ident(5))
+            (root / m.HOLD_FILE).write_text(json.dumps({"directories": [held.name]}))
+            window = m.recovery_window(root, [ident(1), ident(2)])
+            real = m.shutil.rmtree
+            def flaky(path, *args, **kwargs):
+                if Path(path).name == second.name: raise OSError("disk busy")
+                return real(path, *args, **kwargs)
+            with patch.object(m.shutil, "rmtree", side_effect=flaky), self.assertRaises(OSError):
+                m.remove_expired_recovery(root, window, root.parent / "first.json")
+            self.assertFalse(first.exists()); self.assertTrue(second.exists() and held.exists())
+            self.assertEqual(json.loads((root.parent / "first.json").read_text())["failure"]["directory"], second.name)
+            retry = m.recovery_window(root, [ident(1), ident(2)])
+            self.assertEqual([p["directory"] for p in retry["remove"]], [second.name])
+            self.assertEqual(m.remove_expired_recovery(root, retry, root.parent / "retry.json"), [second.name])
+            self.assertTrue(held.exists())
+            # A directory added to the hold while a run is deleting stops the run before it is touched.
+            late = self.backup(root, 14, ident(7), ident(6))
+            plan = m.recovery_window(root, [ident(1), ident(2)])
+            self.assertEqual([p["directory"] for p in plan["remove"]], [late.name])
+            def hold_now(path, *args, **kwargs): raise AssertionError("must not delete")
+            original = m.recheck_recovery_window
+            def recheck_then_hold(r, w):
+                original(r, w); (root / m.HOLD_FILE).write_text(json.dumps({"directories": [held.name, late.name]}))
+            with patch.object(m, "recheck_recovery_window", side_effect=recheck_then_hold), patch.object(m.shutil, "rmtree", side_effect=hold_now):
+                with self.assertRaisesRegex(RuntimeError, "hold changed during cleanup"): m.remove_expired_recovery(root, plan, root.parent / "late.json")
+            self.assertTrue(late.exists())
+
+    def test_more_than_one_seed_is_rejected(self):
+        with patch.object(sys, "argv", ["release-retention.py", "--seed", ident(2), "--seed", ident(3)]), patch.object(m, "execute") as run:
+            with self.assertRaises(SystemExit): m.main()
+            run.assert_not_called()
+
+    def test_invalid_or_changed_recovery_hold_stops_the_whole_cleanup(self):
+        bad = ["not json", json.dumps(["release-x"]), json.dumps({"directories": ["../x"]}), json.dumps({"directories": ["release-missing"]}),
+               json.dumps({"directories": [], "extra": 1}), json.dumps({"directories": ["a", "a"]}),
+               '{"directories": ["release-00000000000b"], "directories": []}']
+        for body in bad:
+            with self.subTest(body=body), tempfile.TemporaryDirectory() as temporary, patch.object(m, "docker", side_effect=lambda *args: args[-1]):
+                root = Path(temporary)
+                self.backup(root, 10, ident(2), ident(1)); old = self.backup(root, 11, ident(3), ident(2))
+                (root / m.HOLD_FILE).write_text(body)
+                with self.assertRaisesRegex(ValueError, "hold"): m.recovery_window(root, [ident(1), ident(2)])
+                self.assertTrue(old.exists())
+        with tempfile.TemporaryDirectory() as temporary, patch.object(m, "docker", side_effect=lambda *args: args[-1]):
+            root = Path(temporary)
+            self.backup(root, 10, ident(2), ident(1)); old = self.backup(root, 11, ident(3), ident(2))
+            (root / m.HOLD_FILE).write_text(json.dumps({"directories": []}))
+            window = m.recovery_window(root, [ident(1), ident(2)])
+            self.assertEqual([p["directory"] for p in window["remove"]], [old.name])
+            (root / m.HOLD_FILE).write_text(json.dumps({"directories": [old.name]}))  # held after planning
+            with self.assertRaisesRegex(RuntimeError, "hold changed"): m.remove_expired_recovery(root, window, root / "never.json")
+            self.assertTrue(old.exists()); self.assertFalse((root / "never.json").exists())
+
+    def test_missing_rollback_recovery_point_aborts_before_any_deletion(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "backups"; root.mkdir()
+            # Only an older release's point exists; the one rollback kept (ident 2) has none.
+            self.backup(root, 11, ident(3), ident(2))
             old = self.backup(root, 12, ident(5), ident(3))
             args = argparse.Namespace(apply=True, automatic=False, seed=[ident(2), ident(3)], state_dir=temporary, backup_dir=str(root))
             with patch.object(m, "inventory", return_value=fixture()), patch.object(m, "health", return_value="a" * 12), patch.object(m.time, "time", return_value=NOW), patch.object(m, "quality_blockers", return_value=[]), patch.object(m, "retry_pending"), patch.object(m, "docker", side_effect=lambda *args: args[-1]) as docker:
@@ -204,7 +304,8 @@ class RetentionTests(unittest.TestCase):
         containers, images = fixture()
         containers.append({"name": "/amp-setup-1", "image": ident(7), "running": False})
         result = m.plan(containers, images, [], [ident(2), ident(3)], NOW)
-        self.assertEqual({x["id"] for x in result["candidates"]}, {ident(4), ident(5), ident(6)})
+        # One rollback is kept (TASK-0792): the second-oldest release (ident 3) is no longer protected.
+        self.assertEqual({x["id"] for x in result["candidates"]}, {ident(3), ident(4), ident(5), ident(6)})
         images[ident(5)]["tags"].append("other-project:hold")
         self.assertNotIn(ident(5), {x["id"] for x in m.plan(containers, images, [], [ident(2), ident(3)], NOW)["candidates"]})
 
@@ -264,11 +365,11 @@ class RetentionTests(unittest.TestCase):
                 item["image"] = ident(6)
         images[ident(5)]["created"] = "2026-10-12T11:00:00Z"
         result = m.plan(containers, images, [ident(1), ident(2), ident(3)], [], NOW)
-        self.assertEqual(result["history"], [ident(6), ident(1), ident(2)])
+        self.assertEqual(result["history"], [ident(6), ident(1)])
         self.assertNotIn(ident(5), {x["id"] for x in result["candidates"]})
 
     def test_unhealthy_mixed_recent_and_missing_rollback_fail_closed(self):
-        for kind in ["missing", "mixed", "stopped", "recent", "no-rollback", "one-rollback", "lost-rollback"]:
+        for kind in ["missing", "mixed", "stopped", "recent", "no-rollback", "lost-rollback"]:
             with self.subTest(kind=kind):
                 containers, images = fixture()
                 seeds = [ident(2), ident(3)]
@@ -277,7 +378,6 @@ class RetentionTests(unittest.TestCase):
                 if kind == "stopped": containers[0]["running"] = False
                 if kind == "recent": containers[0]["started"] = m.dt.datetime.fromtimestamp(NOW - 10, m.dt.timezone.utc).isoformat()
                 if kind == "no-rollback": seeds = []
-                if kind == "one-rollback": seeds = [ident(2)]
                 if kind == "lost-rollback": del images[ident(2)]
                 with self.assertRaises(RuntimeError): m.plan(containers, images, [], seeds, NOW)
 
@@ -289,7 +389,7 @@ class RetentionTests(unittest.TestCase):
                 item["image"] = ident(7)
         containers.append({"name": "/amp-api-1", "image": ident(1), "running": True, "started": "2026-10-10T00:00:00Z"})
         result = m.plan(containers, images, [], [ident(2), ident(3)], NOW)
-        self.assertEqual(result["history"], [ident(1), ident(2), ident(3)])
+        self.assertEqual(result["history"], [ident(1), ident(2)])
         self.assertNotIn(ident(7), {x["id"] for x in result["candidates"]})
         for item in containers:
             if item["name"] == "/amp-private-api-1": item["running"] = True
@@ -308,7 +408,7 @@ class RetentionTests(unittest.TestCase):
     def run_execute(self, apply, automatic=False, drift=False, dangling=False, quality_pending=False):
         containers, images = fixture()
         # Exactly one delete candidate, to make command-boundary assertions unambiguous.
-        del images[ident(4)], images[ident(6)], images[ident(7)]
+        del images[ident(3)], images[ident(4)], images[ident(6)], images[ident(7)]
         calls = []
         managed = m.provenance(images, {})
         if dangling: images[ident(5)]["tags"] = []
@@ -403,13 +503,13 @@ class RetentionTests(unittest.TestCase):
                     patch.object(m.time, "time", return_value=NOW), patch("runpy.run_path", return_value=m.__dict__), \
                     patch.object(sys, "path", sys.path.copy()), patch.object(sys, "argv", ["-", tools, ident(6), "a" * 12]):
                 exec(compile(code, "formal-observe-previous", "exec"), {})
-                self.assertEqual(json.loads(state_path.read_text())["history"], [ident(6), ident(1), ident(2)])
+                self.assertEqual(json.loads(state_path.read_text())["history"], [ident(6), ident(1)])
                 # A second actual release is observed before the timer/ten-minute cleanup interval.
                 for container in containers:
                     if container["name"] in m.APP_NAMES: container["image"] = ident(7)
                 sys.argv[2] = ident(7)
                 exec(compile(code, "formal-observe-previous", "exec"), {})
-                self.assertEqual(json.loads(state_path.read_text())["history"], [ident(7), ident(6), ident(1)])
+                self.assertEqual(json.loads(state_path.read_text())["history"], [ident(7), ident(6)])
                 before = state_path.read_bytes()
                 sys.argv[2] = ident(8)  # Staged/failed candidate exists, but it is not running.
                 with self.assertRaisesRegex(RuntimeError, "predecessor changed"):
@@ -537,7 +637,7 @@ class RetentionTests(unittest.TestCase):
                     patch.object(m, "healthy_interval", return_value=21600), patch.object(m, "retry_pending"), patch.object(m, "OPS", ops):
                 m.execute(args)
                 observed = json.loads(state_path.read_text())
-                self.assertEqual(observed["history"], [ident(6), ident(1), ident(2)])
+                self.assertEqual(observed["history"], [ident(6), ident(1)])
                 self.assertEqual(observed["cleaned_at"], 0)
                 self.assertEqual(calls, [], "pending only records the healthy observation")
                 self.assertFalse(Path(args.backup_dir).exists(), "pending must not require or scan backups")
@@ -564,8 +664,9 @@ class RetentionTests(unittest.TestCase):
                 self.assertIn("image_upper_bound_bytes", receipt)
                 (ops / "retention-armed").write_text(receipt["plan_sha256"])
                 m.execute(args)
-                self.assertEqual(json.loads(state_path.read_text())["history"], [ident(7), ident(6), ident(1)])
-                self.assertEqual({p.name for p in backups.iterdir()}, {ece.name, prior.name})
+                self.assertEqual(json.loads(state_path.read_text())["history"], [ident(7), ident(6)])
+                # One rollback (ident 6): its point stays; the point that restored ident 1 is now outside the window.
+                self.assertEqual({p.name for p in backups.iterdir()}, {ece.name})
                 self.assertEqual((ece / "database.dump").read_bytes(), original)
                 self.assertFalse(expired.exists())
 
