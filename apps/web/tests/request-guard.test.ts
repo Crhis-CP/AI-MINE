@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { createServer, type IncomingMessage } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -193,6 +193,11 @@ let lastApiHeaders: Record<string, unknown> = {};
 const api = createServer((req, res) => {
   apiHits += 1;
   lastApiHeaders = req.headers;
+  if (req.url?.startsWith("/api/lifecycle/cancel-")) {
+    if (req.url.endsWith("-after")) res.write("first chunk");
+    api.emit("pending-reader", res);
+    return;
+  }
   res.setHeader("Content-Type", "application/json");
   res.end("{}");
 });
@@ -310,4 +315,27 @@ test("only the CDN may fetch from outside: no secret, 403; the api never sees th
   assert.equal(lastApiHeaders["x-forwarded-for"], "203.0.113.72", "the api sees the visitor the CDN named");
   const own = await fetch(`${origin}/api/site/news`, { headers: { host: "example.com" }, redirect: "manual" });
   assert.equal(own.status, 200, "the server's own check from a private address");
+});
+
+test("closing the reader cancels its API request before headers or during the response body", async () => {
+  for (const stage of ["before", "after"]) {
+    const opened = once(api, "pending-reader", { signal: AbortSignal.timeout(5000) });
+    const reader = new AbortController();
+    const pending = get(`/api/lifecycle/cancel-${stage}`, "203.0.113.80", { signal: reader.signal });
+    const [up] = (await opened) as [ServerResponse];
+    try {
+      const closed = once(up, "close", { signal: AbortSignal.timeout(5000) });
+      if (stage === "after") {
+        const body = (await pending).body!.getReader();
+        assert.equal((await body.read()).done, false);
+        body.releaseLock();
+      }
+      reader.abort();
+      if (stage === "before") await assert.rejects(pending, { name: "AbortError" });
+      await closed;
+    } finally {
+      reader.abort();
+      up.destroy();
+    }
+  }
 });
