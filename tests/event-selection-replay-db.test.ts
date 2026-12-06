@@ -14,6 +14,7 @@ import {
   CONTROLS,
   caseLines,
   drawCases,
+  drawnEvents,
   type Label,
   labelHolds,
   type ReplayEvent,
@@ -289,6 +290,16 @@ test("the judging set takes every contested event and a few unanimous ones, blin
   assert.equal(cases[0]!.window_end, at.toISOString());
   assert.match(caseLines(key).join(""), /判定集 32 件：规则之间或与现行判得不一样 2\/2，都选的抽 15\/20，都不选（55 分以上）的抽 15\/20/);
   assert.ok(!caseLines(key).join("").includes("合成标题"), "counts only on the public board");
+
+  // Events drawn into an earlier set are not drawn again.
+  const root = mkdtempSync(path.join(tmpdir(), "event-sets-"));
+  mkdirSync(path.join(root, "rule-samples", "R20261205"), { recursive: true });
+  writeFileSync(path.join(root, "rule-samples", "R20261205", "cases.jsonl"), `${JSON.stringify({ case: "R20261205-0001", id: "e-63" })}\n`);
+  const later = drawCases(events, "R20261213", at, undefined, drawnEvents(root));
+  assert.deepEqual(
+    later.key.filter((k) => k.stratum === "contested").map((k) => later.cases.find((c) => c.case === k.case)!.id),
+    ["e-sys"],
+  );
 });
 
 test("a label holds only while the reports it was given on are all still up and none came after its week", () => {

@@ -333,7 +333,13 @@ export interface CaseKey {
   population: number;
 }
 
-export function drawCases(events: readonly ReplayEvent[], set: string, at: Date, base: EventRule = EVENT_RULE_START): { cases: RuleCase[]; key: CaseKey[] } {
+export function drawCases(
+  events: readonly ReplayEvent[],
+  set: string,
+  at: Date,
+  base: EventRule = EVENT_RULE_START,
+  drawnBefore: ReadonlySet<string> = new Set(),
+): { cases: RuleCase[]; key: CaseKey[] } {
   const rules = GRID.aggregates.flatMap((aggregate) =>
     BAND.thresholds.flatMap((threshold) => GRID.bonuses.map((bonus) => ({ ...base, aggregate, threshold, bonus }))),
   );
@@ -341,6 +347,8 @@ export function drawCases(events: readonly ReplayEvent[], set: string, at: Date,
   const byKey = (a: ReplayEvent, b: ReplayEvent) => (key(a.id) < key(b.id) ? -1 : 1);
   const strata: Record<CaseStratum, ReplayEvent[]> = { contested: [], "agreed-picked": [], "agreed-left": [] };
   for (const e of events) {
+    // An event already in an earlier set is judged there (or being judged): never twice.
+    if (drawnBefore.has(e.id)) continue;
     const decisions = new Set([e.current, ...rules.map((r) => eventScore(e.reports, r).selected)]);
     if (decisions.size > 1) strata.contested.push(e);
     else if (e.current) strata["agreed-picked"].push(e);
@@ -364,6 +372,19 @@ export function drawCases(events: readonly ReplayEvent[], set: string, at: Date,
       snapshot_at: at.toISOString(),
     })),
   };
+}
+
+/** Every event already drawn into a judging set of the evaluation repository, judged or not. */
+export function drawnEvents(root: string): Set<string> {
+  const dir = path.join(root, RULE_SAMPLES);
+  const ids = new Set<string>();
+  if (!existsSync(dir)) return ids;
+  for (const set of readdirSync(dir).filter((d) => RULE_SET.test(d))) {
+    const file = path.join(dir, set, "cases.jsonl");
+    if (!existsSync(file)) continue;
+    for (const line of readFileSync(file, "utf8").split("\n")) if (line.trim()) ids.add(String((JSON.parse(line) as { id: unknown }).id));
+  }
+  return ids;
 }
 
 /** Counts only, for the public board. */
@@ -467,7 +488,8 @@ async function main() {
     if (values.cases) {
       // Named by the Beijing date of the run: the set's directory in rule-samples/ and rule-judgements/.
       const set = `R${new Date(until.getTime() + 8 * 3_600_000).toISOString().slice(0, 10).replace(/-/g, "")}`;
-      const { cases, key } = drawCases(events, set, until);
+      const drawnBefore = values.labels ? drawnEvents(path.resolve(values.labels)) : new Set<string>();
+      const { cases, key } = drawCases(events, set, until, EVENT_RULE_START, drawnBefore);
       // The judges get cases.jsonl only; the strata stay with the replay's own report (replays/), never beside the cases.
       writeFileSync(path.join(dir, "cases.jsonl"), cases.map((c) => `${JSON.stringify(c)}\n`).join(""), { mode: 0o600, flag: "wx" });
       writeFileSync(path.join(dir, "cases-key.json"), JSON.stringify(key, null, 2), { mode: 0o600, flag: "wx" });
