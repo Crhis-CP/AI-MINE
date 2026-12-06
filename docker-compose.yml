@@ -11,7 +11,7 @@ x-app: &app
   environment: &app-env
     NODE_ENV: production
     AMP_RELEASE: ${AMP_RELEASE:-dev}
-    DATABASE_URL: postgres://amp:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD 未设置，先运行 node scripts/init-env.ts}@db:5432/amp
+    DATABASE_URL: postgres://amp:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD 未设置：新装先运行 node scripts/init-env.ts；已有数据库写入库里现有的密码（从未设过则为 amp）}@db:5432/amp
     AMP_DATA_DIR: /data
     API_BASE_URL: http://api:3001
     LOCAL_ROUTER_URL: http://web:3000
@@ -30,7 +30,7 @@ services:
     networks: [db]
     environment:
       POSTGRES_USER: amp
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD 未设置，先运行 node scripts/init-env.ts}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD 未设置：新装先运行 node scripts/init-env.ts；已有数据库写入库里现有的密码（从未设过则为 amp）}
       POSTGRES_DB: amp
     volumes:
       - db:/var/lib/postgresql/data

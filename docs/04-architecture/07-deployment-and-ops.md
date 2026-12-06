@@ -73,6 +73,12 @@
 
 当前版本化编排已落地数据库隔离：`db` 仅连接内部网络 `db`；`setup/api/worker` 同时连接 `default` 与 `db`，`web/caddy` 仅连接 `default`。实际生效由发布后的网络验收确认，下表继续保留完整分段设计。
 
+首次上线这项隔离（TASK-0683）时，发布方按下列顺序做，否则会在切换后失败：
+
+1. **切换前**确认生产 `.env` 里 `POSTGRES_PASSWORD` 已设置且非空，并且等于库里现有的密码（从未设过则为 `amp`）。编排对它用 `:?` 必填，发布脚本在切换之后才第一次解析编排，缺了会在切换后报错，回滚同样解析失败。`docker exec` 走本机套接字免密，测不出密码不一致；要用 TCP 登录核对，例如 `docker compose run --rm --no-deps setup node -e "…连 DATABASE_URL 执行 SELECT 1…"`。
+2. 先用新编排重建 setup/api/worker（它们同时接 `default` 与 `db`），再重建 `db`。先动 `db` 会让旧的 api/worker 连不上。
+3. **跨这次改动回滚**：旧编排没有 `db` 网络，旧 api/worker 只在 `amp_default` 上，找不到已移到 `amp_db` 的 `db`。回滚前先执行 `docker network connect --alias db amp_default amp-db-1`，回滚完成后再按需断开。
+
 纵深防御，也是 SSRF 的第二道闸（`06-security-and-access.md` 6.3）：
 
 | 网络 | 成员 | 出网 |
