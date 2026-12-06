@@ -37,15 +37,16 @@ const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 
 // Computed on main at d6d455a (the card's base), before the switch existed, from the rule files this card leaves
 // unchanged (industry/prompts/selection-score.md, prefilter.md and every file analysis-shared.md includes). A later
-// card that edits a classic prompt on purpose updates these with it; nothing else may move them.
+// card that edits a classic prompt on purpose updates these with it; nothing else may move them. TASK-0639 (Argentina's
+// six provinces in the jurisdiction dictionary) moved the shared versions, the shared system hash and structure.
 const CLASSIC = {
   shared: {
-    prefilter: "prefilter-shared@aa4cb4ab1b",
-    score: "selection-score-shared@a195d5bf17+weights@20542a669a",
-    understand: "understand-shared@67013426b1",
-    summarize: "summarize-article-shared@0fb433b2f0",
-    wording: "mend-wording-shared@92bbeecad5",
-    structure: "structure-shared@d1b6dd90cf",
+    prefilter: "prefilter-shared@ad2688121e",
+    score: "selection-score-shared@868be169a7+weights@20542a669a",
+    understand: "understand-shared@d2289f0826",
+    summarize: "summarize-article-shared@9cf03d8cd9",
+    wording: "mend-wording-shared@24524b7c76",
+    structure: "structure-shared@54d80f2f85",
   },
   separate: {
     prefilter: "prefilter@f1a5eca242",
@@ -53,17 +54,17 @@ const CLASSIC = {
     understand: "understand@020b743696",
     summarize: "summarize-article+summarize-article-empty+identity-context@443eeceb36",
     wording: "mend-wording@ce7f633f0f",
-    structure: "structure@d2f901c571",
+    structure: "structure@028c59dcbc",
   },
   systems: {
-    shared: "940918c94cd77c4e0626af2e08d128bba3f39df48f5445590e994bfb2c29cab7",
+    shared: "da1de76c41112752d614813713b4118960f736af2db6e4c82d7da9528b4d59f0",
     score: "c7ffd384dcd001bc1e199b2d25ddc5d65a4644e1f8eba26d19d8368dc67d7fbf",
     prefilter: "95396960e6ad8e0e35f77318232a08dfb54a2a4006b73adf4cd1e3fc4bc35f86",
   },
 } as const;
 // The global rule set's selection versions, as the card's delivery record gives them to the release.
 const GLOBAL = {
-  shared: { prefilter: "prefilter-four-layers-shared@4cbc95fcc9", score: "selection-score-global-shared@d3b4cb6ac0+weights@20542a669a" },
+  shared: { prefilter: "prefilter-four-layers-shared@d4450c7ab6", score: "selection-score-global-shared@aaacc831de+weights@20542a669a" },
   separate: { prefilter: "prefilter-four-layers@82a70b39f8", score: "selection-score-global@6780f69e09+weights@20542a669a" },
 } as const;
 // The values SELECTION_CONFIRMED_VERSION names (TASK-0710: the score standard, not the whole shared prompt), as the

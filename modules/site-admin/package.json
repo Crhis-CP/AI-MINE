@@ -9,7 +9,9 @@
     "./information": "./backend/information.ts",
     "./targets": "./backend/target-catalogue.ts",
     "./coverage": "./backend/coverage.ts",
-    "./export": "./backend/source-export.ts"
+    "./export": "./backend/source-export.ts",
+    "./source-pipeline": "./backend/source-pipeline/run.ts",
+    "./source-pipeline/probe": "./backend/source-pipeline/probe.ts"
   },
   "dependencies": {
     "@amp/contracts": "*",
@@ -19,6 +21,7 @@
     "react-router": "8.5.3",
     "zod": "4.6.7",
     "@amp/backend": "*",
+    "cheerio": "1.2.0",
     "fastify": "5.12.8",
     "@amp/metals": "*"
   },

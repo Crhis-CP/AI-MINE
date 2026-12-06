@@ -297,11 +297,15 @@ async function liveMemberships(ids: string[], db: Db): Promise<Membership[]> {
   const out: Membership[] = [];
   for (let i = 0; i < ids.length; i += 5000) {
     const part = ids.slice(i, i + 5000);
+    // Filter this batch once. Joining first can make PostgreSQL probe the whole array once per fact.
     out.push(
-      ...(await db<Membership[]>`SELECT fa.article_id,fa.fact_id,f.story_id,f.title AS fact_title,fa.input_revision,fa.manual
-        FROM fact_articles fa JOIN facts f ON f.id=fa.fact_id JOIN stories st ON st.id=f.story_id AND st.merged_into IS NULL
-        WHERE fa.article_id=ANY(${part}::text[]) AND fa.role IN ('primary','report')
-          AND (fa.manual OR NOT EXISTS (SELECT 1 FROM regroup_pending rp WHERE rp.article_id=fa.article_id))`),
+      ...(await db<Membership[]>`WITH members AS MATERIALIZED (
+          SELECT fa.article_id,fa.fact_id,fa.input_revision,fa.manual FROM fact_articles fa
+          WHERE fa.article_id=ANY(${part}::text[]) AND fa.role IN ('primary','report')
+            AND (fa.manual OR NOT EXISTS (SELECT 1 FROM regroup_pending rp WHERE rp.article_id=fa.article_id))
+        )
+        SELECT m.article_id,m.fact_id,f.story_id,f.title AS fact_title,m.input_revision,m.manual FROM members m
+        JOIN facts f ON f.id=m.fact_id JOIN stories st ON st.id=f.story_id AND st.merged_into IS NULL`),
     );
   }
   return out;

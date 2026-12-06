@@ -14,7 +14,7 @@
 | E06 | `geo-and-holdout.py/json`，22:29后 | 秘鲁作用地、长时延样本、国别状态分母及24组留出候选元数据；未标注/未评测 |
 | E07 | `output/playwright/optimization-plan-readonly/` | HeadlessChrome155、1280×720，22:26—22:30；AR筛选/返回、Lindero事件与原文 |
 | E08 | `docs/acceptance/depth-first-20261020/content-and-reading-review.md`；TASK-0367当前记录 | 历史输入污染、截句、日期和返回修复；不能当本轮独立留出集 |
-| E09 | AIHOT固定a0d1e75b的docs/grouping.md、publication/stories.ts，GitHub compare到b3998dc6 | 两周召回/事实故事关系/评测与100条限制；当前上游差异。线上实际SHA未知 |
+| E09 | 原工程固定a0d1e75b的docs/grouping.md、publication/stories.ts，GitHub compare到b3998dc6 | 两周召回/事实故事关系/评测与100条限制；当前上游差异。线上实际SHA未知 |
 | E12 | `sample-originals-export.py`、`sample-originals.private.json` | 32份受许可检查的材料快照，8诊断/24待复核留出；一份无正文，保留空值；hash与修订校验通过 |
 | E11 | `cost-latency.py/json`，22:44:16 | 较晚滚动窗口的live来源检查和物理请求时延，不与22:25窗口加总 |
 | E10 | DeepSeek、LME、原始新闻及官方公告链接，详见下文 | 当前官方产品说明和公开材料；价格网页不等于本站账单或正式报价 |

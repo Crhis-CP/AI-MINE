@@ -31,15 +31,25 @@ def basis_for(active, explicit):
     for folder in candidates:
         if folder and folder.is_dir() and not folder.is_symlink() and (folder / "release-manifest.json").is_file():
             manifest = json.loads((folder / "release-manifest.json").read_text())
-            if manifest["source"]["sha"][:12] == active:
+            # A layer-route release keeps only the small files here; it is no rsync basis.
+            if manifest["source"]["sha"][:12] == active and (explicit or (folder / FILES["image"]).exists()):
                 require(file_info(folder / FILES["image"])["sha256"] == manifest["image"]["sha256"], "Current image archive checksum mismatch")
                 return folder, manifest["image"]
-    raise ValueError("Current verified bundle missing; supply its existing directory with AIMINE_BASIS_DIR")
+    require(not explicit, "AIMINE_BASIS_DIR is not the running release's verified bundle")
+    # The running release came from the layer cache (TASK-0764), so no bundle of it is here: rsync sends it whole.
+    return None, None
+
+
+def room(directory, active, explicit, size):
+    """The space prepare requires before an rsync of `size` bytes: the reserve, twice the files (rsync's temporary
+    copy), and the working basis this transfer would create from the running release's bundle."""
+    prior, image = basis_for(active, explicit)
+    temp_bytes = 0 if prior is None or (directory / "basis" / FILES["image"]).exists() else image["tar_bytes"]
+    return DISK_FLOOR + 2 * size + temp_bytes, prior, image
 
 
 def prepare(directory, active, args):
-    prior, image = basis_for(active, args.basis)
-    source = prior / FILES["image"]
+    required, prior, image = room(directory, active, args.basis, args.bytes)
     payload = directory / "files"
     basis = directory / "basis"
     previous = directory / "previous"
@@ -53,8 +63,11 @@ def prepare(directory, active, args):
     for part in (basis, payload):
         part.mkdir(mode=0o700, exist_ok=True)
     archived = basis / FILES["image"]
-    temp_bytes = 0 if archived.exists() else image["tar_bytes"]
-    require(shutil.disk_usage(directory).free >= DISK_FLOOR + 2 * args.bytes + temp_bytes, "Insufficient space for delta and reserve")
+    require(shutil.disk_usage(directory).free >= required, "Insufficient space for delta and reserve")
+    if prior is None:
+        print("No bundle of the running release " + active + " on the server: sending the whole bundle")
+        return
+    source = prior / FILES["image"]
     if not archived.exists():
         if image.get("encoding") == "gzip-per-member-v1":
             os.link(source, archived)

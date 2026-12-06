@@ -4,6 +4,8 @@ export default defineWebModule({
   admin: {
     content: [{ to: "/admin/sources/targets", label: "原表对账" }],
     groups: [
+      // 运维总览 (TASK-0775): the first thing to look at, above everything else.
+      { group: "运维", items: [{ to: "/admin/overview", label: "总览", end: true }] },
       {
         group: "站点管理",
         items: [

@@ -1,6 +1,7 @@
 // Pure rules for first-party visit statistics (TASK-0571): which beacons count as a reader page view, the page's
 // route, the referring host and the device class. No database, no clock, no I/O, so each rule is unit-tested alone.
 import { createHmac } from "node:crypto";
+import { visitorNetwork } from "@amp/contracts/http-policy";
 
 export type VisitDevice = "phone" | "tablet" | "desktop";
 
@@ -139,41 +140,8 @@ export function deviceClass(userAgent: string): VisitDevice {
   return "desktop";
 }
 
-/**
- * The network a visitor is on, for counting people rather than connections (TASK-0622). An IPv4 address is kept
- * whole. An IPv6 address is cut to its first 64 bits: phones and laptops change the rest every few hours or on every
- * reconnection (privacy addresses), which made one reader look like a new visitor each time. An IPv4 address written
- * the IPv6 way (::ffff:203.0.113.7) is the IPv4 address.
- */
-export function visitorNetwork(address: string): string {
-  const value = address
-    .trim()
-    .toLowerCase()
-    .replace(/^\[|\]$/g, "")
-    .replace(/%.*$/, "");
-  if (!value.includes(":")) return value;
-  const [head = "", tail] = value.split("::", 2);
-  const left = head ? head.split(":") : [];
-  const right = tail ? tail.split(":") : [];
-  // A dotted quad at the end stands for two groups.
-  const width = left.length + right.length + ((right.at(-1) ?? left.at(-1) ?? "").includes(".") ? 1 : 0);
-  const groups = tail === undefined ? left : [...left, ...Array<string>(Math.max(0, 8 - width)).fill("0"), ...right];
-  if (groups.length < 4 || groups.some((group) => !/^[0-9a-f]{1,4}$/.test(group) && !group.includes("."))) return value;
-  // An IPv4 address carried in IPv6 (::ffff:a.b.c.d, also written ::ffff:hhhh:hhhh) is that IPv4 address, however
-  // it is spelled: the same reader must not be one visitor by one spelling and another by the other (TASK-0629).
-  const dotted = groups.at(-1)!.includes(".") ? groups.at(-1)! : null;
-  const full = dotted ? groups.length === 7 : groups.length === 8;
-  if (full && groups.slice(0, 5).every((group) => /^0{1,4}$/.test(group)) && groups[5] === "ffff") {
-    if (dotted) return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(dotted) ? dotted : value;
-    const high = Number.parseInt(groups[6]!, 16),
-      low = Number.parseInt(groups[7]!, 16);
-    return `${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`;
-  }
-  return `${groups
-    .slice(0, 4)
-    .map((group) => group.replace(/^0+(?=.)/, ""))
-    .join(":")}::/64`;
-}
+// The network a visitor is on (TASK-0622): shared with both servers' rate limits, so it lives with the HTTP policy.
+export { visitorNetwork };
 
 /**
  * The device behind a browser string, as coarsely as the operating system and the device class (TASK-0622). The full

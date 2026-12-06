@@ -287,6 +287,35 @@ function policyOrder(card: PolicyCard) {
     ? `1:${time.beijing_date ?? time.local_date}:${time.utc ?? ""}`
     : `0:${card.first_public_at.utc ?? card.first_public_at.local_date ?? ""}`;
 }
+type Listed = { key: string; card: { id: string } };
+/** List order, newest first: the later order key, then the later ID. */
+function listOrder(a: Listed, b: Listed): number {
+  return a.key === b.key ? (a.card.id < b.card.id ? 1 : a.card.id > b.card.id ? -1 : 0) : a.key < b.key ? 1 : -1;
+}
+
+/**
+ * Collects the first `keep` entries in list order with bounded memory and O(n log keep) total work: entries are
+ * appended, and whenever the buffer reaches twice the bound (plus a small slack) it is sorted and cut back to `keep`.
+ * Memory never exceeds 2·keep + 64 entries, and nothing is ever shifted inside the array, so a page far past the end
+ * with input in reverse order costs one append per entry and one final sort (`take` returns the sorted result).
+ */
+export function firstListed<T extends Listed>(keep: number, items: T[] = []) {
+  const cut = () => {
+    items.sort(listOrder);
+    if (items.length > keep) items.length = keep;
+  };
+  return {
+    items,
+    add(entry: T): void {
+      items.push(entry);
+      if (items.length >= 2 * keep + 64) cut();
+    },
+    take(): T[] {
+      cut();
+      return items;
+    },
+  };
+}
 export async function listPolicies(q: Filters & { page?: number; page_size?: number; cursor?: string; limit?: number }, cursorMode = false) {
   // A search reads reading text; every other list filters the shared current snapshot.
   const shared = q.q ? null : await currentSnapshot();
@@ -299,7 +328,7 @@ export async function listPolicies(q: Filters & { page?: number; page_size?: num
   if (cursor && (cursor.binding !== binding || typeof cursor.key !== "string" || typeof cursor.id !== "string"))
     throw new PolicyReadError(400, "invalid_cursor");
   const offset = cursorMode ? 0 : (page - 1) * size,
-    items: PolicyCard[] = [],
+    first = firstListed<{ card: PolicyCard; key: string }>(offset + size + 1),
     hash = createHash("sha256");
   let total = 0;
   for await (const view of shared?.views ?? currentViews(ctx, "full")) {
@@ -315,12 +344,11 @@ export async function listPolicies(q: Filters & { page?: number; page_size?: num
     total++;
     const key = policyOrder(view.card);
     if (cursor && (key > cursor.key || (key === cursor.key && view.card.id >= cursor.id))) continue;
-    items.push(view.card);
-    items.sort((a, b) => (policyOrder(a) === policyOrder(b) ? (a.id < b.id ? 1 : a.id > b.id ? -1 : 0) : policyOrder(a) < policyOrder(b) ? 1 : -1));
-    if (items.length > offset + size + 1) items.pop();
+    first.add({ card: view.card, key });
   }
   // Navigation decoration writes to the cards; the snapshot's own cards stay as read.
-  const selected = items.slice(offset, offset + size).map((card) => ({ ...card })),
+  const items = first.take();
+  const selected = items.slice(offset, offset + size).map(({ card }) => ({ ...card })),
     last = selected.at(-1),
     hasMore = items.length > offset + size;
   await decoratePolicyNavigation(selected, ctx);

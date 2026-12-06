@@ -124,4 +124,4 @@ Found a mistake, or know a source worth adding? Use the site's [feedback page](h
 
 Thanks to everyone who curates sources, reports problems, and improves code and documentation. The project uses AI tools to help develop, test and review; changes are recorded in commits and pull requests.
 
-The code is under the [MIT licence](LICENSE). Copyright, licences and provenance of included code and assets are listed in [NOTICE](NOTICE) and [UPSTREAM.md](UPSTREAM.md). Rights to news originals, images and attachments belong to their owners.
+The code is under the [MIT licence](LICENSE). Copyright, licences and provenance of included code and assets are listed in [NOTICE](NOTICE). Rights to news originals, images and attachments belong to their owners.

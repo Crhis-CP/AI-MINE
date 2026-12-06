@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
 import { upsertMaterial } from "@amp/backend/content/materials";
 import { ACCOUNT_WAIT_SECONDS, afterFailure, reviveAccountFailures } from "@amp/backend/jobs/content";
-import { accountOutOfMoney, providerRejection } from "../packages/backend/src/providers/provider-errors.ts";
+import { ACCOUNT_OUT_SQL, accountOutOfMoney, providerRejection } from "../packages/backend/src/providers/provider-errors.ts";
 import { ProviderRejectedError } from "@amp/backend/providers/receipts";
 
 after(closeDb);
@@ -23,6 +23,8 @@ test("only an out-of-money refusal is told apart: a wrong key or a ban is not cu
   );
   assert.equal(accountOutOfMoney('dashscope HTTP 400: {"code":"PrepaidBillOverdue","message":"x"}'), true);
   assert.equal(accountOutOfMoney("zhipu HTTP 429: 账户已欠费，请充值"), true);
+  assert.equal(accountOutOfMoney("Budget for deepseek exhausted (balance)"), true, "our own hold after such a refusal (TASK-0780)");
+  assert.equal(accountOutOfMoney("Budget for deepseek exhausted (day)"), false);
   for (const other of [
     'deepseek HTTP 401: {"code":"invalid_api_key","message":"Authentication Fails"}',
     "deepseek HTTP 403: forbidden",
@@ -32,6 +34,26 @@ test("only an out-of-money refusal is told apart: a wrong key or a ban is not cu
     "",
   ])
     assert.equal(accountOutOfMoney(other), false, String(other));
+});
+
+test("the SQL test reads stored messages the same way, our own balance hold included (TASK-0780)", async () => {
+  for (const [message, expected] of [
+    ["Budget for deepseek exhausted (balance)", true],
+    ["Budget for deepseek exhausted (day)", false],
+    [providerRejection("deepseek", 402, BODY).message, true],
+    ["deepseek HTTP 401: forbidden", false],
+    // Dajiala's balance code, as receipts stored it before the message said 余额不足 (Codex review #639).
+    ["dajiala post_history code 20001:", true],
+    ["dajiala article_detail code 20001: 账户余额不足", true],
+    ["dajiala post_history code 20001: 余额不足", true],
+    ["dajiala post_history code 20002: invalid", false],
+    ["dajiala post_history code 200011: other", false],
+    ["dajiala post_history: rate limited", false],
+  ] as const) {
+    const [row] = await sql<{ out: boolean }[]>`SELECT ${message} ~* ${ACCOUNT_OUT_SQL} AS out`;
+    assert.equal(row!.out, expected, message);
+    assert.equal(accountOutOfMoney(message), expected, message);
+  }
 });
 
 test("while the account is empty an article waits without using attempts; after a top-up it goes on, and earlier failures revive", async () => {

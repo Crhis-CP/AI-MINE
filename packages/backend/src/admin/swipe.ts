@@ -17,8 +17,6 @@ import { selectionCommand, SelectionConflict } from "./selectbench-state.ts";
 export const SWIPE_DECK = 40;
 /** What a deck is made of; a short group's seats go to the items closest to the line. */
 export const SWIPE_SEATS = { split: 6, blocked: 10, recheck: 4 } as const;
-/** “Close to the line”: the mean score within this many points of the threshold that applied. */
-export const SWIPE_NEAR = 5;
 /** “The two scores disagree”: this many points apart. */
 export const SWIPE_SPLIT = 10;
 /** Fresh cards come from what was analysed in the last two days. */

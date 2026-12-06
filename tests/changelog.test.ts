@@ -334,8 +334,8 @@ test("a release note registered again by a later release shows once, at its late
 test("the 2026-11-14 and 2026-11-15 entries read as one update at its latest time, without the changelog's own change (Owner 2026-11-21)", () => {
   const read = (name: string) => JSON.parse(readFileSync(new URL(`../industry/${name}`, import.meta.url), "utf8"));
   const edits: ChangelogCopyEdit[] = read("changelog-copy-edits.json");
-  // The note registered at 02:24 on 2026-11-15 is the pending note as it stands; its rewrite is the edit of that moment.
-  const note = read("release-note.json").note;
+  // Use the words registered at 02:24, so the historical rewrite is checked even after a new release note is prepared.
+  const note = JSON.parse(readFileSync(new URL("./fixtures/changelog/release-2026-11-15.json", import.meta.url), "utf8"));
   const rewrite = publishedNoteRewrite(note, edits);
   assert.deepEqual([rewrite?.date, rewrite?.time], ["2026-11-15", "02:24"]);
   const registered = { latestVersion: "2026-11-15T02:24", releases: [{ ...note, date: "2026-11-15", time: "02:24" }] };
@@ -380,8 +380,6 @@ test("entries keep to the standard's length: ordinary ones 1–3 lines, major up
       `${entry.at} ${entry.kind ?? "(kind registered in production)"}: ${entry.body.length} lines, at most ${most}`,
     );
   }
-  // The 2026-11-15 rewrite is the published note's: its kind (更新) is known and holds it to three lines.
-  assert.equal(noteRewrite?.date, "2026-11-15");
 });
 
 test("a changelog film's own words read as reader copy: no technical words, each scene's change kept short", async () => {
