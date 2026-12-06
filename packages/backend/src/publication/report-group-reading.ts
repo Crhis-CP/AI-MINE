@@ -5,6 +5,7 @@ import { sql, type Db } from "../db.ts";
 import { readerAnchor } from "./source-time.ts";
 import { queryBinding, decodeCursor, encodeCursor, InvalidCursorError } from "../lib/cursor.ts";
 import { shortHash } from "../lib/ids.ts";
+import { createHash } from "node:crypto";
 import { withSearchCapacity } from "./pool.ts";
 import { fetchItemsByIds, publicTimeMetadata, toFeedItemSummary } from "./items.ts";
 import { readReportReadingRows } from "./groups.ts";
@@ -67,31 +68,60 @@ async function plans(q: ReadingGroupQuery, now: Date, db: Db) {
     if (members) members.push(row);
     else grouped.set(key, [row]);
   }
-  const list: Plan[] = [...grouped].map(([key, members]) => {
+  const list: Plan[] = [];
+  for (const [key, members] of grouped) {
+    // Most cards hold one report: it is its own representative and anchor.
+    if (members.length === 1) {
+      const only = members[0]!;
+      list.push({ key, anchor: only.sort_at.getTime(), members, representative: only, reportGroup: null });
+      continue;
+    }
     const representative = pickRepresentative(members);
-    return {
+    list.push({
       key,
       anchor: Math.min(...members.map((m) => m.sort_at.getTime())),
       members,
       representative,
-      reportGroup: key.startsWith("r") && members.length > 1 ? reportInfo(key.slice(1), members, representative) : null,
-    };
-  });
+      reportGroup: key.startsWith("r") ? reportInfo(key.slice(1), members, representative) : null,
+    });
+  }
   if (q.q && q.tab === "relevance") {
     // Each group's best match, computed once rather than in every comparison.
     const rank = new Map(list.map((g) => [g, [Math.max(...g.members.map((m) => m.rel)), Math.max(...g.members.map((m) => m.tie))]]));
     list.sort((a, b) => rank.get(b)![0]! - rank.get(a)![0]! || rank.get(b)![1]! - rank.get(a)![1]! || b.anchor - a.anchor || b.key.localeCompare(a.key));
   } else list.sort((a, b) => b.anchor - a.anchor || b.key.localeCompare(a.key));
-  const revision = shortHash(list.map((g) => [g.key, ...g.members.map((m) => `${m.id}:${m.revision}`)].join(",")).join("|"), 16);
-  // Per-day card counts depend on the whole list only, so they are computed with it, not on every page read.
+  const revision = listRevision(list);
+  // Per-day card counts depend on the whole list only, so they are computed with it, not on every page read. Cards of
+  // one Beijing day share one date string, computed once.
   const dayCounts: Record<string, number> = {};
+  const days = new Map<number, string>();
   for (const g of list) {
-    const day = beijingDate(g.anchor);
+    const index = Math.floor((g.anchor + BEIJING_OFFSET_MS) / DAY_MS);
+    let day = days.get(index);
+    if (day === undefined) {
+      day = beijingDate(g.anchor);
+      days.set(index, day);
+    }
     dayCounts[day] = (dayCounts[day] ?? 0) + 1;
   }
   return { list, revision, reportTotal: rows.length, validUntil, dayCounts };
 }
 type Plans = Awaited<ReturnType<typeof plans>>;
+const BEIJING_OFFSET_MS = 8 * 3600_000,
+  DAY_MS = 86_400_000;
+
+/**
+ * The cursor revision: a short hash of every card key with its members' ids and revisions, the text
+ * `key,id:rev,id:rev|key,…`. Hashed piece by piece rather than joined into one string first; the digest is the same.
+ */
+export function listRevision(list: { key: string; members: { id: string; revision: number }[] }[]) {
+  const hash = createHash("sha256");
+  list.forEach((g, i) => {
+    hash.update(i ? `|${g.key}` : g.key);
+    for (const m of g.members) hash.update(`,${m.id}:${m.revision}`);
+  });
+  return hash.digest("hex").slice(0, 16);
+}
 
 /**
  * Every list page, its later pages and the reports under a card read the whole grouped list of their scope; computing it
