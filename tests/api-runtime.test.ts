@@ -84,12 +84,19 @@ test("the unified process serves public reads and hashes feedback without disclo
   for (const value of Object.values(secrets)) assert.ok(!publicBody.includes(value));
   const feedback = await fetch(`${app.url}/api/site/feedback`, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-real-ip": "203.0.113.42", "user-agent": "Firefox", "idempotency-key": randomUUID() },
+    // The web process forwards the visitor in X-Forwarded-For (trusted); a bare X-Real-IP no longer decides the source (TASK-0686).
+    headers: {
+      "content-type": "application/json",
+      "x-forwarded-for": "203.0.113.42",
+      "x-real-ip": "198.51.100.7",
+      "user-agent": "Firefox",
+      "idempotency-key": randomUUID(),
+    },
     body: JSON.stringify({ content: marker }),
   });
   assert.equal(feedback.status, 201);
   const { id } = (await feedback.json()) as { id: number };
-  const expected = createHmac("sha256", secrets.PUBLIC_RATE_LIMIT_SECRET).update("203.0.113.42|Firefox").digest("base64url").slice(0, 24);
+  const expected = createHmac("sha256", secrets.PUBLIC_RATE_LIMIT_SECRET).update("203.0.113.42").digest("base64url").slice(0, 24);
   assert.equal((await sql`SELECT source_hash FROM feedback WHERE id=${id}`)[0].source_hash, expected);
   await sql`DELETE FROM feedback.submissions WHERE feedback_id=${id}`;
   await sql`DELETE FROM feedback WHERE id=${id}`;
