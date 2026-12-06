@@ -709,3 +709,79 @@ export async function pipelineWeeklyLine(since: Date): Promise<string | null> {
   const why = reasons.map((r) => `${REASON_ZH[r.reason] ?? r.reason} ${r.n}`).join("、");
   return `信源流水线：候选 ${row!.total} 个，试运行 ${row!.trial} 个，已转正 ${row!.promoted} 个（本周 ${row!.promoted_week} 个）；未通过探测 ${row!.parked} 个${why ? `（${why}）` : ""}`;
 }
+
+const CANDIDATE_STATES = ["pending", "trial", "promoted", "parked", "rejected", "released", "retired"] as const;
+export type CandidateState = (typeof CANDIDATE_STATES)[number];
+/** Why a candidate is parked or a trial was rejected, in the Owner's words. */
+export function candidateReasonZh(reason: string | null): string {
+  if (!reason) return "未写原因";
+  return REASON_ZH[reason] ?? { unstable: "试运行不稳定", silent: "试运行没有新内容", undated: "试运行缺发布时间" }[reason] ?? reason;
+}
+
+/**
+ * 运维总览's source part (TASK-0776): the news sources running now by use and fetch health, the same per country next to
+ * that country's candidates, and where the pipeline stands. Counts only; the source list has the detail.
+ */
+export async function sourceStandings(now = Date.now()) {
+  const weekAgo = new Date(now - 7 * 86400_000);
+  const [running, candidates, decided, mode] = await Promise.all([
+    sql<{ jurisdiction: string | null; mode: string; health: string; n: number }[]>`
+      SELECT jurisdiction,participation_mode AS mode,health,count(*)::int AS n
+      FROM sources WHERE enabled AND lane='news' AND archived_at IS NULL AND kind NOT IN ('external','mp_account')
+      GROUP BY 1,2,3`,
+    sql<{ country: string; state: CandidateState; reason: string | null; n: number }[]>`
+      SELECT country,state,reason,count(*)::int AS n FROM sources.source_candidates GROUP BY 1,2,3`,
+    sql<{ state: string; n: number }[]>`
+      SELECT state,count(*)::int AS n FROM sources.source_candidates
+      WHERE state IN ('promoted','rejected') AND decided_at>=${weekAgo} GROUP BY 1`,
+    pipelineMode(),
+  ]);
+  const uses = { editorial: 0, hot_signal: 0, isolated: 0 };
+  const health = { ok: 0, failing: 0, other: 0 };
+  type Country = { country: string | null; running: number; ok: number; failing: number; trial: number; pending: number; parked: number };
+  const countries = new Map<string | null, Country>();
+  const country = (code: string | null) => {
+    let row = countries.get(code);
+    if (!row) countries.set(code, (row = { country: code, running: 0, ok: 0, failing: 0, trial: 0, pending: 0, parked: 0 }));
+    return row;
+  };
+  for (const r of running) {
+    if (r.mode in uses) uses[r.mode as keyof typeof uses] += r.n;
+    // A province (AR-A) counts under its country.
+    const c = country(r.jurisdiction?.split("-")[0] || null);
+    // Isolated sources are collected but never judged or shown: they count as trials, not as running sources.
+    if (r.mode === "isolated") {
+      c.trial += r.n;
+      continue;
+    }
+    c.running += r.n;
+    const fetch = r.health === "ok" ? "ok" : r.health === "failing" ? "failing" : "other";
+    health[fetch] += r.n;
+    if (fetch === "ok") c.ok += r.n;
+    if (fetch === "failing") c.failing += r.n;
+  }
+  const states = Object.fromEntries(CANDIDATE_STATES.map((s) => [s, 0])) as Record<CandidateState, number>;
+  const parked = new Map<string, number>();
+  for (const r of candidates) {
+    states[r.state] += r.n;
+    if (r.state === "pending") country(r.country).pending += r.n;
+    if (r.state === "parked") {
+      country(r.country).parked += r.n;
+      const why = candidateReasonZh(r.reason);
+      parked.set(why, (parked.get(why) ?? 0) + r.n);
+    }
+  }
+  const week = Object.fromEntries(decided.map((d) => [d.state, d.n]));
+  return {
+    uses,
+    health,
+    countries: [...countries.values()].sort((a, b) => b.running - a.running || b.trial - a.trial || b.pending + b.parked - a.pending - a.parked),
+    pipeline: {
+      mode,
+      states,
+      parked_reasons: [...parked].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count),
+      promoted_week: week.promoted ?? 0,
+      rejected_week: week.rejected ?? 0,
+    },
+  };
+}
