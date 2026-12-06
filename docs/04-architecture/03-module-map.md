@@ -70,12 +70,12 @@
 
 ## 4. 正在重写的三块（DEC-79）
 
-一次只推进一块（DEC-79 2026-12-04 补充）：现在做**资讯的事件归组**，读者端和法规线写入侧排队，暂停新写、只修问题。资讯归组的切换路线与放行条件见 `tasks/TASK-0740.md`。
+同一时间只写一块的代码（DEC-79 2026-12-04 补充，2026-12-06 修订）：**资讯的事件归组**在第 3 步等影子数据（切换路线与放行条件见 `tasks/TASK-0740.md`），**读者端**已开工、一页一页切换（路线见 `tasks/TASK-0790.md`），法规线写入侧排队，暂停新写、只修问题。
 
 | 块 | 现在的位置（遗留区，只修不扩） | 新代码的位置 |
 |---|---|---|
-| 读者端页面（排队） | `apps/web/app/routes`、`apps/web/app/features`、`apps/web/app/components` | `apps/web/reader` |
-| 资讯的事件归组（进行中） | `packages/backend/src/events/group.ts`、`packages/backend/src/events/merge.ts`、`packages/backend/src/events/recovery.ts` | `packages/backend/src/pipeline`（已开始：公司库、单篇核对、事件影子规则、新旧排序规则，都是纯函数，尚未接入线上） |
+| 读者端页面（进行中，一页一页切换） | `apps/web/app/routes`、`apps/web/app/features`、`apps/web/app/components` | `apps/web/reader` |
+| 资讯的事件归组（第 3 步，等影子数据） | `packages/backend/src/events/group.ts`、`packages/backend/src/events/merge.ts`、`packages/backend/src/events/recovery.ts` | `packages/backend/src/pipeline`（已开始：公司库、单篇核对、事件影子规则、新旧排序规则，都是纯函数，尚未接入线上） |
 | 法规线写入侧（排队） | `modules/policy/backend/domain`、`modules/policy/backend/jobs.ts`、`modules/policy/backend/provider.ts`（状态机、取原件、提取、全文、解读、视觉、模型网关） | `modules/policy/backend/pipeline`（现在只有说明文件）；新旧两侧共用的确定性代码在 `modules/policy/backend/core`（从旧目录原样移来；另有附件目录与 PDF 文字层两条新纯函数，尚未接入线上）。读取接口与 `modules/policy/backend/publication` 保留 |
 
 规则：新区不引用遗留区；遗留区的引用方只减不增；切换和删旧分两次发布。数据库表是新旧代码共同的约定，只做增量迁移。清单在 `scripts/verify/legacy-zones.json`，由检查强制。读者端这一块连间接引用也算：新页面经任何一串引用碰到旧页面代码都不行；构建检查 `scripts/verify/web-split.ts` 再核对一遍新页面实际打包进浏览器的模块。
