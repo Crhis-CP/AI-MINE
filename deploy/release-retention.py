@@ -20,6 +20,8 @@ APP_NAMES = {"/amp-web-1", "/amp-public-api-1", "/amp-private-api-1", "/amp-work
 UNIFIED_APP_NAMES = {"/amp-web-1", "/amp-api-1", "/amp-worker-1"}
 REPOS = {"amp-app", "amp-release", "amp-rollback", "amp-retained"}
 IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}\Z")
+# The live release and one rollback, with that rollback's recovery point (Owner 2026-12-06, TASK-0792; was two rollbacks).
+KEEP_RELEASES = 2
 SOCKET = "unix:///var/run/docker.sock"
 # Deployment locations and the public host; defaults are the reference production values (DEC-78).
 ROOT = os.environ.get("AIMINE_ROOT", "/opt/aimine")
@@ -308,7 +310,7 @@ def recheck_recovery_window(root, window):
     root = Path(root).absolute()
     if root.is_symlink() or sorted(p.name for p in root.iterdir()) != window["root_entries"]:
         raise RuntimeError("Recovery inventory changed; no backup removed")
-    # Validate the entire planned set before the first deletion, including both required rollbacks.
+    # Validate the entire planned set before the first deletion, including the required rollback.
     for point in [*window["keep"], *window["remove"]]:
         directory = root / point["directory"]
         if directory.is_symlink() or {p.name: file_signature(p) for p in directory.iterdir()} != point["files"]:
@@ -352,9 +354,9 @@ def quality_blockers(release, path=None):
 
 def plan(containers, images, previous, seeds, now, managed=None, backup_images=()):
     current = current_release(containers, now)
-    history = list(dict.fromkeys([current, *previous, *seeds]))[:3]
-    if len(history) != 3 or any(not IMAGE_ID.fullmatch(x) or x not in images for x in history):
-        raise RuntimeError("Current and two rollback images must exist before cleanup")
+    history = list(dict.fromkeys([current, *previous, *seeds]))[:KEEP_RELEASES]
+    if len(history) != KEEP_RELEASES or any(not IMAGE_ID.fullmatch(x) or x not in images for x in history):
+        raise RuntimeError("Current and rollback images must exist before cleanup")
     protected = set(history) | {x["image"] for x in containers} | set(backup_images)
     candidates = []
     for key, item in images.items():
@@ -393,7 +395,7 @@ def observe_current(state_path, *, apply=False, expected_image=None, expected_re
         raise RuntimeError("Healthy running release identity unavailable")
     if (expected_image is not None and current != expected_image) or (expected_release is not None and release != expected_release):
         raise RuntimeError("Running predecessor changed before history observation")
-    history = list(dict.fromkeys([current, *previous]))[:3]
+    history = list(dict.fromkeys([current, *previous]))[:KEEP_RELEASES]
     managed = provenance(images, state.get("managed_images", {}))
     observed = {**state, "history": history, "managed_images": managed}
     if history != previous or managed != state.get("managed_images", {}):
@@ -582,7 +584,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--automatic", action="store_true")
-    parser.add_argument("--seed", action="append", default=[], help="Initial exact rollback image ID (up to two)")
+    parser.add_argument("--seed", action="append", default=[], help="Initial exact rollback image ID (the first is used: one rollback is kept)")
     parser.add_argument("--state-dir", default="/var/lib/aimine-maintenance")
     parser.add_argument("--backup-dir", default=BACKUP_ROOT)
     args = parser.parse_args()
