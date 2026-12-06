@@ -13,7 +13,8 @@ fi
 host=${AIMINE_SSH:?set the production SSH alias}
 [[ $host =~ ^[A-Za-z0-9][A-Za-z0-9_.@-]*$ ]] || { echo 'Invalid SSH target' >&2; exit 2; }
 ssh_opts=(-o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=8)
-remote() { ssh "${ssh_opts[@]}" -- "$host" "$@"; }
+# ssh, scp and rsync get no fd 9: a lingering ssh master (ControlPersist) must not keep this release's lock.
+remote() { ssh "${ssh_opts[@]}" -- "$host" "$@" 9>&-; }
 rsync_bin=${AIMINE_RSYNC:-rsync}
 limit=${AIMINE_BWLIMIT:-2000}
 [[ $limit =~ ^[1-9][0-9]{0,3}$ ]] && (( limit <= 2000 )) || { echo 'Expected 1–2000 KiB/s' >&2; exit 2; }
@@ -23,6 +24,20 @@ root=/opt/aimine-release-stage
 slot=$root/channel-$sha
 cache_root=${AIMINE_RELEASE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/aimine-release}
 local_dir=$cache_root/$sha
+# One release-one.sh at a time on this machine (TASK-0773): calls for one commit share layers.json, proof.json and
+# files/, and a second call could swap the run the first one chose. Taken before any shared file or the server is
+# touched. The lock belongs to the open file (fd 9), so it ends with this process however it ends; a second call
+# stops here, and may simply be run again once the first has finished. The file sits beside the release folders,
+# whose names are commits, so release-cache.py passes it by.
+mkdir -p "$cache_root"
+exec 9>> "$cache_root/.release-one.lock"
+python3 -c '
+import fcntl, sys
+try:
+    fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.exit("Another release-one.sh is running on this machine; run this again once it has finished")
+' || exit 1
 mkdir -p "$local_dir"
 # layers (TASK-0764): download only the image layers the cache lacks and send only those the server lacks; any
 # failure falls back to the bundle. AIMINE_RELEASE_ROUTE=bundle goes straight to the bundle.
@@ -49,11 +64,12 @@ phase=fetch
 if [[ $route == layers ]]; then
   if python3 -B "$here/oci_cache.py" fetch "$sha" "$local_dir/registry" --cache "$cache_root" > "$local_dir/layers.json" 2> "$local_dir/layers.log"; then
     fetched=1
-    read -r tree manifest source bytes < <(python3 - "$local_dir/layers.json" <<'PY'
+    read -r tree manifest source bytes run_id run_attempt < <(python3 - "$local_dir/layers.json" <<'PY'
 import json,sys
-p=json.load(open(sys.argv[1])); print(p['tree'], p['manifest_sha256'], p['source_sha256'], p['blob_bytes']+p['small_bytes'])
+p=json.load(open(sys.argv[1])); print(p['tree'], p['manifest_sha256'], p['source_sha256'], p['blob_bytes']+p['small_bytes'], p['run_id'], p['run_attempt'])
 PY
 )
+    [[ $run_id =~ ^[0-9]+$ && $run_attempt =~ ^[0-9]+$ ]] || { echo 'Layer route chose no run' >&2; exit 1; }
   else
     route=bundle
     fallback="发布机取层：$(tail -n 1 "$local_dir/layers.log")"
@@ -71,10 +87,10 @@ cleanup_tools() {
   exit "$code"
 }
 trap cleanup_tools EXIT
-scp -q "${ssh_opts[@]}" "$here"/{release-transfer.py,release_artifact.py,release_capacity.py,release-cache.py,selection_env.py,oci_cache.py} "$host:$tools/"
+scp -q "${ssh_opts[@]}" "$here"/{release-transfer.py,release_artifact.py,release_capacity.py,release-cache.py,selection_env.py,oci_cache.py} "$host:$tools/" 9>&-
 rsync_to() {
   "$rsync_bin" --partial-dir=.rsync-partial --timeout=120 --bwlimit="$limit" --stats --rsync-path='flock -n /opt/aimine/.ops/release.lock rsync' \
-    -e "ssh ${ssh_opts[*]}" "$@"
+    -e "ssh ${ssh_opts[*]}" "$@" 9>&-
 }
 # Each rsync's output begins with a "## rsync" line. An interrupted rsync may print no totals: such runs are counted
 # apart, and the byte sum stays a lower bound. Prints "bytes runs-without-totals".
@@ -108,7 +124,11 @@ layers_transfer() {
 bundle_transfer() {
   phase=fetch
   local fetch_start=$SECONDS transfer_start
-  python3 -B "$here/fetch-release.py" "$sha" "$local_dir/files" > "$local_dir/proof.json"
+  # Once the layer route chose a run, the bundle is that run's: the same image the server reserved room for and the
+  # registry will tag (TASK-0773). Without a choice, fetch-release.py applies the same rule.
+  local bind=
+  [[ -z $fetched ]] || bind="--run $run_id --attempt $run_attempt"
+  python3 -B "$here/fetch-release.py" "$sha" "$local_dir/files" $bind > "$local_dir/proof.json"
   read -r tree manifest source bytes < <(python3 - "$local_dir" <<'PY'
 import json,sys
 from pathlib import Path

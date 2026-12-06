@@ -271,14 +271,16 @@ def unpack(archive, checksum, target):
 
 
 def listed(api, path, key, pages=10):
-    """Every entry of a paged GitHub list, 100 a page; more than `pages` pages is refused, not cut short."""
+    """Every entry of a paged GitHub list, 100 a page, at most `pages` pages: one more page is read to tell exactly
+    pages * 100 entries from more, which are refused, not cut short."""
     found = []
-    for page in range(1, pages + 1):
+    for page in range(1, pages + 2):
         batch = api(f"{path}&per_page=100&page={page}" if "?" in path else f"{path}?per_page=100&page={page}")[key]
+        require(page <= pages or not batch, f"More than {pages * 100} {key} listed for {path.split('?')[0]}")
         found += batch
         if len(batch) < 100:
             return found
-    raise ValueError(f"More than {pages * 100} {key} listed for {path.split('?')[0]}")
+    return found
 
 
 def fetch(sha, out, cache, api=gh, registry=None, clock=time.monotonic):
@@ -331,14 +333,22 @@ def fetch(sha, out, cache, api=gh, registry=None, clock=time.monotonic):
         for item in items[1:]:
             counts.append(ensure(blobs, item["digest"], item["size"], lambda value, stream: registry.fetch("blobs", value, stream)))
         check(files, blobs, sha, tree, manifest_sha256)
+        # An earlier download of this commit is kept when it is these exact files; one from another run (a retry that
+        # chose a newer published run) or a damaged one is replaced (TASK-0773).
+        for leftover in out.parent.glob(f"{out.name}.replaced-*"):
+            shutil.rmtree(leftover)
         if out.exists():
-            require(sorted(p.name for p in out.iterdir()) == sorted([*SMALL_FILES, RECORD])
-                    and all((out / n).read_bytes() == (files / n).read_bytes() for n in [*SMALL_FILES, RECORD]),
-                    "An earlier download of this release differs")
+            same = (sorted(p.name for p in out.iterdir()) == sorted([*SMALL_FILES, RECORD])
+                    and all((out / n).read_bytes() == (files / n).read_bytes() for n in [*SMALL_FILES, RECORD]))
+            if not same:
+                stale = out.with_name(f"{out.name}.replaced-{os.getpid()}")
+                out.rename(stale)
+                files.rename(out)
+                shutil.rmtree(stale)
         else:
             files.rename(out)
     return {"route": "layers", "sha": sha, "tree": tree, "manifest_sha256": manifest_sha256, "source_sha256": manifest["source"]["sha256"],
-            "run": run["html_url"], "reference": record["reference"], "blobs": items,
+            "run": run["html_url"], "run_id": str(run["id"]), "run_attempt": str(run["run_attempt"]), "reference": record["reference"], "blobs": items,
             "blob_bytes": sum(item["size"] for item in items), "small_bytes": sum((out / n).stat().st_size for n in [*SMALL_FILES, RECORD]),
             "artifact_bytes": artifact_bytes, "downloaded_bytes": artifact_bytes + sum(counts), "downloaded_blobs": sum(1 for count in counts if count), "cached_blobs": sum(1 for count in counts if not count),
             "bundle_bytes": image["bytes"], "seconds": round(clock() - started, 1), "release_manifest": manifest}
