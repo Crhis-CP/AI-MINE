@@ -16,7 +16,7 @@ const counted = new Proxy(db, {
   apply(target, self, args) {
     const text = Array.isArray(args[0]) && Object.hasOwn(args[0], "raw") ? args[0].join("?") : "";
     if (measuring && text.includes("AS manual_revision_label")) peak = Math.max(peak, ++active);
-    if (measuring && text.includes("WHERE p.story_id=") && text.includes("p.summary AS machine_summary")) coverageReads++;
+    if (measuring && text.includes("p.representative_priority") && text.includes("WHERE p.story_id=")) coverageReads++;
     const result = Reflect.apply(target, self, args);
     if (measuring && text.includes("g.jurisdictions FROM publications")) return Promise.resolve(result).finally(() => active--);
     return result;

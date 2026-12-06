@@ -223,10 +223,7 @@ async function itemGroup(factId: number, story: ItemDetail["story"], now: Date):
   };
 }
 
-/**
- * Current public event members: first-party representation and the latest distinct fact stay separate. Members are
- * read with only what folding copies and choosing the two reports need; the chosen reports are then read in full.
- */
+/** The request's coverage read of a story, shared by every detail of that request (TASK-0698). */
 function requestEventCoverage(storyId: number, now: Date, machine: boolean, cache?: DetailReadCache) {
   const key = `${storyId}:${machine}`;
   let pending = cache?.get(key);
@@ -237,6 +234,10 @@ function requestEventCoverage(storyId: number, now: Date, machine: boolean, cach
   return pending;
 }
 
+/**
+ * Current public event members: first-party representation and the latest distinct fact stay separate. Members are
+ * read with only what folding copies and choosing the two reports need; the chosen reports are then read in full.
+ */
 async function eventCoverage(storyId: number, now: Date, machine: boolean): Promise<NonNullable<ItemDetail["eventCoverage"]> | null> {
   type Member = CopyCandidate & RepresentativeRow & { fact_id: number | null; sort_at: Date };
   const [rows, lines] = await Promise.all([
