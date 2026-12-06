@@ -806,19 +806,19 @@ test("all 30 frozen originals keep their identities and hashes; applied history 
         name: "ai-gateway/202612061000_receipt_attempts_live_started.sql",
         module: "ai-gateway",
         schemas: ["ai"],
-        dependsOn: ["0038_publication_source_excerpt.sql", "ai-gateway/202610180700_model_service_circuits.sql"],
+        dependsOn: ["0038_publication_source_excerpt.sql", "ai-gateway/202611121000_swipe_calibration.sql"],
       },
       {
         name: "events/202612061010_grouping_decisions_created.sql",
         module: "events",
         schemas: ["events"],
-        dependsOn: ["0038_publication_source_excerpt.sql", "events/202611071400_report_group_check_outcome.sql"],
+        dependsOn: ["0038_publication_source_excerpt.sql", "events/202611192005_engine_switches.sql"],
       },
       {
         name: "content/202612061020_articles_analyzed_retry.sql",
         module: "content",
         schemas: ["content"],
-        dependsOn: ["0038_publication_source_excerpt.sql", "content/202611061201_news_links_body_hook.sql"],
+        dependsOn: ["0038_publication_source_excerpt.sql", "content/202611192000_article_content_hash_index.sql"],
       },
     ],
   );

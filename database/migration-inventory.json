@@ -622,15 +622,15 @@
     },
     {
       "name": "ai-gateway/202612061000_receipt_attempts_live_started.sql",
-      "dependsOn": ["ai-gateway/202610180700_model_service_circuits.sql"]
+      "dependsOn": ["ai-gateway/202611121000_swipe_calibration.sql"]
     },
     {
       "name": "events/202612061010_grouping_decisions_created.sql",
-      "dependsOn": ["events/202611071400_report_group_check_outcome.sql"]
+      "dependsOn": ["events/202611192005_engine_switches.sql"]
     },
     {
       "name": "content/202612061020_articles_analyzed_retry.sql",
-      "dependsOn": ["content/202611061201_news_links_body_hook.sql"]
+      "dependsOn": ["content/202611192000_article_content_hash_index.sql"]
     }
   ]
 }
