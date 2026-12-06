@@ -112,7 +112,7 @@ Owner 2026-10-03 决定使用 GitHub Actions：仓库公开，托管 runner 不�
 - **什么时候跑**：
   - PR 打开、有新推送、重新打开、改了描述（任务卡号取自描述，改了要重跑）；
   - 推送到 main，也就是每次合并；
-  - 在 Actions 页面手动运行，可以填任务卡号 `task`。
+  - 在 Actions 页面手动运行，可以填任务卡号 `task`；对 main 手动运行并勾选 `publish`（布尔，默认不勾）就是一次上线前的发布（TASK-0771）。
 - **并发**：同一 PR 有新运行时取消旧的。推送 main 的运行按提交分组，不取消，也不会被下一次合并替换：每次合并都有自己的 `main-<sha12>` 回执。
 - **只在公开仓库上跑**：作业条件是 `github.event.repository.visibility == 'public'`。仓库改成私有，作业直接跳过，不计费；这时它不再算已授权的执行者，直到 Owner 重新确认。改可见性之前先问 Owner。
 - **跑哪个提交**：PR 的最终提交，不是 GitHub 合成的合并提交，带完整历史，用来与 main 比较。这个 SHA 经环境变量传给 `make verify SHA=…`，检出错了直接拒绝运行；回执绑定的就是它。
@@ -134,11 +134,11 @@ Owner 2026-10-03 决定使用 GitHub Actions：仓库公开，托管 runner 不�
 - Docker 使用 config digest 或 manifest digest 作为镜像身份时，清单分别保留原验证 ID、原始 config 摘要与层清单。`loaded --directory DIR --manifest-sha256 HASH` 校验平台与层；身份不同则流式读取实际保存清单所引用的 config 字节并复算哈希，不在生产额外保存整份 tar。成功只输出当前 canonical ID，供正式入口打标签和记录；相同文件层不能代替配置相同的证明。Actions 制品名含运行 attempt，同一提交重试也不覆盖已有文件。
 - `deploy/release_capacity.py preflight` 在导入前保留 4 GiB 可用磁盘门槛，两次预检均要求 1 GiB `MemAvailable`；第二次 `--phase before_backup` 在镜像、暂存源码及程序包已准备后只预算尚未生成的 dump 和可能新增的目标源码副本。历史压缩包大小加 25% 只是规划余量，每文件系统按同时发生的阶段取最大估计并保留 1 GiB，不把旧样本当增长率或新 dump 上界。`monitor` 每秒记录实际 `statvfs` 与可用内存，退出或父进程结束后停止。预检与采样只新建证据文件；失败不清理镜像、备份或业务数据，不能用估计通过代替真实峰值和恢复验收。
 - **日志是公开的**：仓库公开，运行日志谁都能看，失败阶段的整段日志也一样。工作流不用任何密钥，`make verify` 的各阶段拿不到真实凭据；`compose-smoke` 的日志里会有一次性站点的临时管理员口令，站点随即删掉，无害。以后加阶段或改脚本，输出里也不能出现真实凭据。
-- **推到镜像仓库（TASK-0760）**：推送 main 的完整检查成功后，作业 `publish-image` 下载同一次运行的四文件制品，用 `deploy/registry_publish.py` 按 `release_artifact.py` 的同一套校验核对，再把其中的镜像原样推到 `ghcr.io/crhis-cp/ai-mine:sha-<提交>`（层在推送时压缩），读回核对配置摘要等于 `config_id`、层清单等于 `rootfs_layers`。不设移动标签（两个 main 提交的检查可能交错完成）。运行摘要页写清单摘要、逐层大小和“已有最近一个已发布父提交的机器还要新拉多少”；另传一个不含镜像的小制品 `registry-release-<提交>-attempt-<n>`（`registry.json` 加源码包、回执、清单）。四文件制品不变。这个作业失败时整次运行“全部重跑”，不要只重跑失败的作业（见 `docs/runbooks/registry-release.md`）。
+- **推到镜像仓库（TASK-0760、TASK-0771）**：只在上线时推。对 main 手动运行并带 `publish=true` 的完整检查成功后，作业 `publish-image` 下载同一次运行的四文件制品，用 `deploy/registry_publish.py` 按 `release_artifact.py` 的同一套校验核对，再把其中的镜像原样推到这次运行自己的 `ghcr.io/crhis-cp/ai-mine:build-<提交>-<运行编号>-<attempt>`（层在推送时压缩），读回核对配置摘要等于 `config_id`、层清单等于 `rootfs_layers`，再给同一清单加 `sha-<提交>`、`candidate-<提交>`（已有就不动，同一提交重跑出不同镜像时记冲突）；然后给现役版本（`/api/health` 唯一匹配时）和 `RELEASED_BEFORE_0771` 里的版本补打 `release-<提交>`（这个提交在仓库里有两份镜像时不打，只记录）；最后删掉以前每次合并推上去、只有 `sha-` 标签、从没上线的临时版本（现役、名单里的和本次不删，读不到现役就不删，删前重读，单次最多 200 个删除请求，每个请求前后都写日志和记录，结果逐条写进摘要）。作业串行（`concurrency: registry-publish`，不取消）。推送 main 照常跑完整检查、传四文件制品，但不推镜像。不设移动标签（两个 main 提交的检查可能交错完成）。运行摘要页写清单摘要、逐层大小和“已有最近一个已发布父提交的机器还要新拉多少”；另传一个不含镜像的小制品 `registry-release-<提交>-attempt-<n>`（`registry.json` 加源码包、回执、清单）。四文件制品不变。这个作业失败时整次运行“全部重跑”，不要只重跑失败的作业（见 `docs/runbooks/registry-release.md`）。
 - **它不是什么**：
   - 2026-10-15以前曾不是平台必过检查；现已按Owner授权成为strict必过检查，旧A阶段结束（规则文件8.5）；
   - 不重新构建、不签名发布镜像，不部署，不定时运行；
-  - `make-verify` 作业只有 `contents: read` 权限，不用任何密钥，检出不留凭据；唯一带写权限的是只在推送 main 时运行的 `publish-image`，只能写镜像仓库。
+  - `make-verify` 作业只有 `contents: read` 权限，不用任何密钥，检出不留凭据；唯一带写权限的是只在对 main 手动发布（`publish=true`）时运行的 `publish-image`，只能写镜像仓库。
 - **形状由 `toolchain` 阶段核对**，14 条，每条至少一个违规用例：
   1. `.github/workflows/` 下只有 `verify.yml`；
   2. 只有上面三种触发；
@@ -153,7 +153,7 @@ Owner 2026-10-03 决定使用 GitHub Actions：仓库公开，托管 runner 不�
   11. 每个作业带“只在公开仓库上跑”的条件；
   12. 不设服务容器与作业容器，数据库由 `ci-db.ts` 起；
   13. 有一步只跑 `make verify SHA="$HEAD_SHA"`，不接别的命令、不带条件。规则核对的是这一步的写法（换 `shell`、设 `MAKEFLAGS` 之类不在其列），合并仍以回执为准；
-  14. 第 4、5、7、11 条只有一个例外，作业 `publish-image`（TASK-0760），形状逐字核对：`needs: make-verify`；条件是“公开仓库、push 事件、main 分支”，PR 永远跑不到；作业级权限恰好是 `contents: read` 加 `packages: write`；只用锁定 SHA 的 checkout（不留凭据）、只取本次运行 `verified-release` 制品的 download-artifact、upload-artifact；唯一的命令是 `deploy/registry_publish.py publish`，令牌只经这一步的 `REGISTRY_TOKEN: ${{ github.token }}` 传入，别处照旧按第 7 条拦；上传只限 `.verify/registry/` 下四个文件，规则同第 5 条。
+  14. 第 4、5、7、11 条只有一个例外，作业 `publish-image`（TASK-0760），形状逐字核对：`needs: make-verify`；条件是“公开仓库、手动运行且 `inputs.publish` 为真、main 分支”，PR 和推送 main 都跑不到（TASK-0771；输入 `publish` 只能是默认 false 的布尔值，第 2 条核对）；作业级权限恰好是 `contents: read` 加 `packages: write`；只用锁定 SHA 的 checkout（不留凭据）、只取本次运行 `verified-release` 制品的 download-artifact、upload-artifact；唯一的命令是 `deploy/registry_publish.py publish`，令牌只经这一步的 `REGISTRY_TOKEN: ${{ github.token }}` 传入，别处照旧按第 7 条拦；上传只限 `.verify/registry/` 下四个文件，规则同第 5 条；作业级 `concurrency` 恰好是 `{ group: registry-publish, cancel-in-progress: false }`（TASK-0771）。
 - **Actions 用不了时**：
   - 已结束的M0历史例外（当前不可使用）：当时沿用08-owner-voice DEC-24 ②的做法。云端容器的 focused 回执通过、独立审查没有阻断项，就可以合并，合并后在项目对话里说一声；PR 评论写明缺 `compose-smoke`、原因是 Actions 不可用。Actions 恢复后，在 main 的头上手动运行一次，补出 `scope: full` 的回执，记进 T-0001 验收记录。期限是 M0 退出前。
   - M0 之后：没有这个例外，等 Actions 恢复；focused 回执照旧不能用来合并（规则文件 8.3）。要不要另备一个不依赖 GitHub、能跑 `compose-smoke` 的执行器，M0 退出前写 Q 卡片请 Owner 定。

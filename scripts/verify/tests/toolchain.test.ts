@@ -332,15 +332,18 @@ test("rules 3, 7 and 13 hold however the workflow is written", () => {
   assert.deepEqual(workflowProblems(WORKFLOW, env("${{ format('no secrets, no github token {0}', github.sha) }}")), []);
 });
 
-// Rule 14 (TASK-0760): job publish-image, in its one shape, may write packages and hand the token to the publish script.
+// Rule 14 (TASK-0760, TASK-0771): job publish-image, in its one shape, may write packages and hand the token to the publish script.
 const SHA_DOWNLOAD = "9000827ccba6bdab643e8b6fd33ac0654aef8333";
 const PUBLISH_STEP = 'python3 -B deploy/registry_publish.py publish --directory .verify/release --sha "$HEAD_SHA" --output .verify/registry';
 const PUBLISH_JOB = [
   "  publish-image:",
   "    needs: make-verify",
-  "    if: github.event.repository.visibility == 'public' && github.event_name == 'push' && github.ref == 'refs/heads/main'",
+  "    if: github.event.repository.visibility == 'public' && github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'",
   "    runs-on: ubuntu-24.04",
   "    timeout-minutes: 30",
+  "    concurrency:",
+  "      group: registry-publish",
+  "      cancel-in-progress: false",
   "    permissions:",
   "      contents: read",
   "      packages: write",
@@ -368,6 +371,9 @@ const PUBLISH_JOB = [
 ].join("\n");
 const PUBLISHING = WORKFLOW_TEXT + PUBLISH_JOB;
 const publishJob = (what: string) => `${WORKFLOW}: job publish-image: ${what}`;
+const PUBLISH_CONDITION_PROBLEM = publishJob(
+  "needs the condition if: github.event.repository.visibility == 'public' && github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' (a release of main by hand only, never a pull request)",
+);
 function publishEdit(from: string, to: string): string {
   assert.ok(PUBLISH_JOB.includes(from), `publish fixture has no ${JSON.stringify(from)}`);
   return WORKFLOW_TEXT + PUBLISH_JOB.replace(from, to);
@@ -375,6 +381,21 @@ function publishEdit(from: string, to: string): string {
 
 test("rule 14: publish-image in its shape passes", () => {
   assert.deepEqual(workflowProblems(WORKFLOW, PUBLISHING), []);
+});
+
+test("rule 2: the publish input is a boolean that stays off unless set by hand (TASK-0771)", () => {
+  const withInput = (lines: string[]) => PUBLISHING.replace("        type: string\n", `        type: string\n${lines.map((l) => `      ${l}\n`).join("")}`);
+  assert.deepEqual(
+    workflowProblems(WORKFLOW, withInput(["publish:", "  description: release only", "  required: false", "  type: boolean", "  default: false"])),
+    [],
+  );
+  const BAD = `${WORKFLOW}: workflow_dispatch input publish must be a boolean with default false`;
+  assert.deepEqual(workflowProblems(WORKFLOW, withInput(["publish:", "  type: boolean", "  default: true"])), [BAD]);
+  assert.deepEqual(workflowProblems(WORKFLOW, withInput(["publish:", "  type: string", "  default: false"])), [BAD]);
+  assert.deepEqual(workflowProblems(WORKFLOW, withInput(["publish:", "  type: boolean", "  default: false", "  options: [x]"])), [BAD]);
+  assert.deepEqual(workflowProblems(WORKFLOW, withInput(["ref:", "  type: string"])), [
+    `${WORKFLOW}: workflow_dispatch may only take the inputs task and publish`,
+  ]);
 });
 
 test("rule 14: publish-image cannot be widened, run on pull requests or pass the token anywhere else", () => {
@@ -386,13 +407,31 @@ test("rule 14: publish-image cannot be widened, run on pull requests or pass the
   const cases: Array<[what: string, text: string, problems: string[]]> = [
     [
       "it runs on pull requests too",
-      publishEdit(" && github.event_name == 'push' && github.ref == 'refs/heads/main'", ""),
-      [
-        publishJob(
-          "needs the condition if: github.event.repository.visibility == 'public' && github.event_name == 'push' && github.ref == 'refs/heads/main' (a push to main only, never a pull request)",
-        ),
-      ],
+      publishEdit(" && github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'", ""),
+      [PUBLISH_CONDITION_PROBLEM],
     ],
+    [
+      "every push to main publishes again",
+      publishEdit("github.event_name == 'workflow_dispatch' && inputs.publish", "github.event_name == 'push'"),
+      [PUBLISH_CONDITION_PROBLEM],
+    ],
+    ["a dispatch publishes without being asked", publishEdit(" && inputs.publish", ""), [PUBLISH_CONDITION_PROBLEM]],
+    ...(
+      [
+        ["it has no concurrency of its own", "    concurrency:\n      group: registry-publish\n      cancel-in-progress: false\n", ""],
+        [
+          "two releases share the main run's group",
+          "group: registry-publish",
+          "group: verify-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.sha }}",
+        ],
+        ["a newer release cancels the running one", "cancel-in-progress: false", "cancel-in-progress: true"],
+        ["releases of different commits run side by side", "group: registry-publish", "group: registry-publish-${{ github.sha }}"],
+      ] as const
+    ).map(([what, from, to]): [string, string, string[]] => [
+      what,
+      publishEdit(from, to),
+      [publishJob("needs concurrency exactly { group: registry-publish, cancel-in-progress: false } (releases run one at a time)")],
+    ]),
     ["it does not wait for make-verify", publishEdit("    needs: make-verify\n", ""), [publishJob("must run after make-verify (needs: make-verify)")]],
     [
       "it may write contents",
