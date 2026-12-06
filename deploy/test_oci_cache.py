@@ -702,6 +702,7 @@ class Report(Fixture):
     """release-one.sh from start to finish with ssh, scp, rsync, curl and the Python tools replaced by stubs."""
 
     SSH = r"""#!/usr/bin/env bash
+{ true >&9; } 2>/dev/null && echo "$0" >> "$STATE/fd9-leaked" || true
 while [[ $1 != -- ]]; do shift; done
 command=$3
 echo "$command" >> "$STATE/ssh.log"
@@ -717,6 +718,7 @@ case $command in
 esac
 """
     RSYNC = r"""#!/usr/bin/env bash
+{ true >&9; } 2>/dev/null && echo "$0" >> "$STATE/fd9-leaked" || true
 [[ " $* " != *" --files-from=- "* ]] || cat > /dev/null
 echo "rsync $*" >> "$STATE/ssh.log"
 if [[ " $* " == *" --files-from=- "* && -e $STATE/cut-layers ]]; then exit 20; fi  # killed: no totals printed
@@ -742,6 +744,8 @@ out = Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True); (out / "image.t
 print(json.dumps({"tree": "t", "manifest_sha256": "m", "source_sha256": "s"}))
 """
 
+    FD9 = '{ true >&9; } 2>/dev/null && echo "$0" >> "$STATE/fd9-leaked" || true\n'
+
     def release(self, fail_import=False, fail_layers=False, cut_layers=False, fail_fetch=False, **env):
         here, bin_, state = self.root / "here", self.root / "bin", self.root / "state"
         for folder in (here, bin_, state):
@@ -750,7 +754,7 @@ print(json.dumps({"tree": "t", "manifest_sha256": "m", "source_sha256": "s"}))
         (here / "oci_cache.py").write_text(self.FETCH)
         (here / "fetch-release.py").write_text(self.BUNDLE)
         (here / "release-cache.py").write_text("import os, sys; open(os.environ['STATE'] + '/local-cache.log', 'a').write(sys.stdin.read())\n")
-        for name, body in {"ssh": self.SSH, "scp": "#!/usr/bin/env bash\n", "rsync-stub": self.RSYNC, "curl": self.CURL % self.first[:12]}.items():
+        for name, body in {"ssh": self.SSH, "scp": "#!/usr/bin/env bash\n" + self.FD9, "rsync-stub": self.RSYNC, "curl": self.CURL % self.first[:12]}.items():
             (bin_ / name).write_text(body)
             (bin_ / name).chmod(0o755)
         if fail_import:
@@ -792,6 +796,8 @@ print(json.dumps({"tree": "t", "manifest_sha256": "m", "source_sha256": "s"}))
         result = self.release(fail_import=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.root / "state" / "bundle-args").read_text().split()[2:], ["--run", "47", "--attempt", "2"])
+        # ssh, scp and rsync never hold the lock: a lingering ssh master would keep it after the release ended.
+        self.assertFalse((self.root / "state" / "fd9-leaked").exists())
 
     def test_a_failed_server_import_falls_back_to_the_bundle_and_every_transfer_counts(self):
         result = self.release(fail_import=True)

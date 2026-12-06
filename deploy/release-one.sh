@@ -13,7 +13,8 @@ fi
 host=${AIMINE_SSH:?set the production SSH alias}
 [[ $host =~ ^[A-Za-z0-9][A-Za-z0-9_.@-]*$ ]] || { echo 'Invalid SSH target' >&2; exit 2; }
 ssh_opts=(-o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=8)
-remote() { ssh "${ssh_opts[@]}" -- "$host" "$@"; }
+# ssh, scp and rsync get no fd 9: a lingering ssh master (ControlPersist) must not keep this release's lock.
+remote() { ssh "${ssh_opts[@]}" -- "$host" "$@" 9>&-; }
 rsync_bin=${AIMINE_RSYNC:-rsync}
 limit=${AIMINE_BWLIMIT:-2000}
 [[ $limit =~ ^[1-9][0-9]{0,3}$ ]] && (( limit <= 2000 )) || { echo 'Expected 1–2000 KiB/s' >&2; exit 2; }
@@ -86,10 +87,10 @@ cleanup_tools() {
   exit "$code"
 }
 trap cleanup_tools EXIT
-scp -q "${ssh_opts[@]}" "$here"/{release-transfer.py,release_artifact.py,release_capacity.py,release-cache.py,selection_env.py,oci_cache.py} "$host:$tools/"
+scp -q "${ssh_opts[@]}" "$here"/{release-transfer.py,release_artifact.py,release_capacity.py,release-cache.py,selection_env.py,oci_cache.py} "$host:$tools/" 9>&-
 rsync_to() {
   "$rsync_bin" --partial-dir=.rsync-partial --timeout=120 --bwlimit="$limit" --stats --rsync-path='flock -n /opt/aimine/.ops/release.lock rsync' \
-    -e "ssh ${ssh_opts[*]}" "$@"
+    -e "ssh ${ssh_opts[*]}" "$@" 9>&-
 }
 # Each rsync's output begins with a "## rsync" line. An interrupted rsync may print no totals: such runs are counted
 # apart, and the byte sum stays a lower bound. Prints "bytes runs-without-totals".
