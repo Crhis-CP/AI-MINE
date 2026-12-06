@@ -123,6 +123,51 @@ class RetentionTests(unittest.TestCase):
             self.assertEqual(m.remove_expired_recovery(root, window, ops / "result.json"), [older.name])
             self.assertTrue((rollback / "persistent-files.tar.gz").exists()); self.assertFalse(older.exists())
 
+    def test_held_history_point_survives_after_the_older_rollback_was_removed_by_hand(self):
+        # TASK-0792, Codex review 6212993573: the older rollback's point was deleted by hand; another, older point exists
+        # outside the window. Only a directory-specific Owner approval may remove it, so it is held and reported.
+        with tempfile.TemporaryDirectory() as temporary, patch.object(m, "docker", side_effect=lambda *args: args[-1]):
+            root, ops = Path(temporary) / "backups", Path(temporary) / "ops"
+            root.mkdir(); ops.mkdir()
+            rollback = self.backup(root, 10, ident(2), ident(1), persistent=True)
+            held = self.backup(root, 12, ident(5), ident(4))
+            stale = self.backup(root, 13, ident(6), ident(5))
+            (root / m.HOLD_FILE).write_text(json.dumps({"directories": [held.name]}))
+            window = m.recovery_window(root, [ident(1), ident(2)])
+            self.assertEqual([p["directory"] for p in window["keep"]], [rollback.name])
+            self.assertEqual([p["directory"] for p in window["retained_held"]], [held.name])
+            self.assertEqual([p["directory"] for p in window["remove"]], [stale.name])
+            references, blocked = m.backup_references(root, {p["directory"] for p in window["remove"]})
+            self.assertEqual(blocked, [])
+            self.assertIn(ident(5), references.values())  # the held point's program images stay protected
+            self.assertEqual(m.remove_expired_recovery(root, window, ops / "result.json"), [stale.name])
+            self.assertTrue(held.exists() and rollback.exists())
+            # A retry after a partial first run plans again from the same hold and never touches the held point.
+            again = m.recovery_window(root, [ident(1), ident(2)])
+            self.assertEqual(again["remove"], [])
+            self.assertEqual(m.remove_expired_recovery(root, again, ops / "retry.json"), [])
+            self.assertTrue(held.exists())
+
+    def test_invalid_or_changed_recovery_hold_stops_the_whole_cleanup(self):
+        bad = ["not json", json.dumps(["release-x"]), json.dumps({"directories": ["../x"]}), json.dumps({"directories": ["release-missing"]}),
+               json.dumps({"directories": [], "extra": 1}), json.dumps({"directories": ["a", "a"]})]
+        for body in bad:
+            with self.subTest(body=body), tempfile.TemporaryDirectory() as temporary, patch.object(m, "docker", side_effect=lambda *args: args[-1]):
+                root = Path(temporary)
+                self.backup(root, 10, ident(2), ident(1)); old = self.backup(root, 11, ident(3), ident(2))
+                (root / m.HOLD_FILE).write_text(body)
+                with self.assertRaisesRegex(ValueError, "hold"): m.recovery_window(root, [ident(1), ident(2)])
+                self.assertTrue(old.exists())
+        with tempfile.TemporaryDirectory() as temporary, patch.object(m, "docker", side_effect=lambda *args: args[-1]):
+            root = Path(temporary)
+            self.backup(root, 10, ident(2), ident(1)); old = self.backup(root, 11, ident(3), ident(2))
+            (root / m.HOLD_FILE).write_text(json.dumps({"directories": []}))
+            window = m.recovery_window(root, [ident(1), ident(2)])
+            self.assertEqual([p["directory"] for p in window["remove"]], [old.name])
+            (root / m.HOLD_FILE).write_text(json.dumps({"directories": [old.name]}))  # held after planning
+            with self.assertRaisesRegex(RuntimeError, "hold changed"): m.remove_expired_recovery(root, window, root / "never.json")
+            self.assertTrue(old.exists()); self.assertFalse((root / "never.json").exists())
+
     def test_missing_rollback_recovery_point_aborts_before_any_deletion(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "backups"; root.mkdir()

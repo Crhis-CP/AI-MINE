@@ -280,11 +280,39 @@ def completed_recovery(directory):
             "files": files, "metadata": metadata}
 
 
+HOLD_FILE = "retention-hold.json"
+
+
+def read_hold(root):
+    """Recovery directories Codex holds outside the window until the Owner authorises that exact directory (TASK-0792).
+
+    A shorter window is not a deletion approval for points that already existed. Absent means no hold; anything else
+    that is not exactly {"directories": [existing directory names]} stops the whole cleanup.
+    """
+    path = Path(root) / HOLD_FILE
+    if not path.exists() and not path.is_symlink():
+        return []
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 65536:
+        raise ValueError("Invalid recovery hold file")
+    try:
+        value = json.loads(path.read_text())
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ValueError("Invalid recovery hold file") from error
+    names = value.get("directories") if isinstance(value, dict) and set(value) == {"directories"} else None
+    if not isinstance(names, list) or not all(isinstance(x, str) and x and "/" not in x and x not in {".", ".."} for x in names) or len(set(names)) != len(names):
+        raise ValueError("Invalid recovery hold file")
+    missing = [x for x in names if not (Path(root) / x).is_dir() or (Path(root) / x).is_symlink()]
+    if missing:
+        raise ValueError("Recovery hold names a missing directory: " + ", ".join(missing))
+    return sorted(names)
+
+
 def recovery_window(root, history):
     root = Path(root).absolute()
     if root.is_symlink() or not root.is_dir():
         raise ValueError("Backup root unavailable")
     completed, uncertain = [], []
+    hold = read_hold(root)
     names = sorted(p.name for p in root.iterdir())
     for directory in sorted(root.iterdir()):
         if not directory.is_dir() and not directory.is_symlink():
@@ -302,16 +330,24 @@ def recovery_window(root, history):
         # Only compare dates after proving the same predecessor and complete matching recovery files.
         keep.append(max(matches, key=lambda point: (point["backup_time_ns"], point["files"]["database.dump"][3], point["directory"])))
     selected = {point["directory"] for point in keep}
-    return {"root_entries": names, "keep": keep, "remove": [point for point in completed if point["directory"] not in selected],
-            "retained_uncertain": uncertain}
+    held = [point for point in completed if point["directory"] in hold and point["directory"] not in selected]
+    return {"root_entries": names, "hold": hold, "keep": keep,
+            "remove": [point for point in completed if point["directory"] not in selected and point["directory"] not in hold],
+            "retained_held": held, "retained_uncertain": uncertain}
 
 
 def recheck_recovery_window(root, window):
     root = Path(root).absolute()
     if root.is_symlink() or sorted(p.name for p in root.iterdir()) != window["root_entries"]:
         raise RuntimeError("Recovery inventory changed; no backup removed")
+    try:
+        hold = read_hold(root)
+    except (OSError, ValueError) as error:
+        raise RuntimeError("Recovery hold changed; no backup removed") from error
+    if hold != window.get("hold", []):
+        raise RuntimeError("Recovery hold changed; no backup removed")
     # Validate the entire planned set before the first deletion, including the required rollback.
-    for point in [*window["keep"], *window["remove"]]:
+    for point in [*window["keep"], *window.get("retained_held", []), *window["remove"]]:
         directory = root / point["directory"]
         if directory.is_symlink() or {p.name: file_signature(p) for p in directory.iterdir()} != point["files"]:
             raise RuntimeError("Recovery point changed; no backup removed")
@@ -477,7 +513,8 @@ def execute(args):
     result["recovery_window"] = window
     result["before_used_bytes"] = shutil.disk_usage("/").used
     summary = {"release": release, "kept": result["history"], "candidate_images": result["candidates"],
-               "expired_recovery": [p["directory"] for p in window["remove"]]}
+               "expired_recovery": [p["directory"] for p in window["remove"]],
+               "retained_held": window.get("hold", [])}
     # Bind the first cleanup to exactly the reviewed identities and recovery contents.
     summary["candidate_images"] = sorted(summary["candidate_images"], key=lambda x: x["id"])
     proof = [summary, [(p["directory"], p["metadata"].get("backup-sha256.txt")) for p in window["remove"]]]
