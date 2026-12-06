@@ -5,6 +5,7 @@
     "lead-continues-when-it-developed",
     "place-headquarters-is-not-the-event",
     "company-named-in-headline",
-    "name-first-mention-bracketed"
+    "name-first-mention-bracketed",
+    "place-province-without-country-name"
   ]
 }
