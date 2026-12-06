@@ -283,6 +283,14 @@ def completed_recovery(directory):
 HOLD_FILE = "retention-hold.json"
 
 
+def unique_keys(pairs):
+    """A hand-edited hold with a repeated key would silently keep only the last list."""
+    keys = [key for key, _ in pairs]
+    if len(set(keys)) != len(keys):
+        raise json.JSONDecodeError("Duplicate key", "", 0)
+    return dict(pairs)
+
+
 def read_hold(root):
     """Recovery directories Codex holds outside the window until the Owner authorises that exact directory (TASK-0792).
 
@@ -295,7 +303,7 @@ def read_hold(root):
     if path.is_symlink() or not path.is_file() or path.stat().st_size > 65536:
         raise ValueError("Invalid recovery hold file")
     try:
-        value = json.loads(path.read_text())
+        value = json.loads(path.read_text(), object_pairs_hook=unique_keys)
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise ValueError("Invalid recovery hold file") from error
     names = value.get("directories") if isinstance(value, dict) and set(value) == {"directories"} else None
@@ -361,8 +369,11 @@ def remove_expired_recovery(root, window, evidence_path):
     save(evidence_path, evidence)  # Metadata proof survives deletion; environment contents are never copied.
     for point in window["remove"]:
         try:
+            # Hold edits belong under release.lock; re-read anyway so a directory held mid-run is never removed.
+            if read_hold(root) != window.get("hold", []):
+                raise RuntimeError("Recovery hold changed during cleanup; stopped")
             shutil.rmtree(Path(root) / point["directory"])
-        except OSError as error:
+        except (OSError, ValueError, RuntimeError) as error:
             evidence["failure"] = {"directory": point["directory"], "reason": str(error)}
             save(evidence_path, evidence)
             raise
@@ -529,7 +540,10 @@ def execute(args):
                 blocks[key] = (count, entry.st_nlink, entry.st_blocks * 512)
         estimate = sum(size for count, links, size in blocks.values() if count == links)
         image_bytes = sum(images[x["id"]].get("size", 0) for x in result["candidates"])
+        held = [{"directory": p["directory"], "previous_image": p["resolved_previous_image"], "files": sorted(p["files"]),
+                 "backup_sha256": p["metadata"].get("backup-sha256.txt")} for p in window.get("retained_held", [])]
         print(json.dumps({"status": "dry-run", "estimated_recovery_bytes": estimate, "image_upper_bound_bytes": image_bytes,
+                          "retained_held_points": held,
                           "plan_sha256": digest, **summary}), flush=True)
         return
     if args.automatic or window["remove"]:
@@ -621,10 +635,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--automatic", action="store_true")
-    parser.add_argument("--seed", action="append", default=[], help="Initial exact rollback image ID (the first is used: one rollback is kept)")
+    parser.add_argument("--seed", action="append", default=[], help="Initial exact rollback image ID (exactly one: one rollback is kept)")
     parser.add_argument("--state-dir", default="/var/lib/aimine-maintenance")
     parser.add_argument("--backup-dir", default=BACKUP_ROOT)
     args = parser.parse_args()
+    if len(args.seed) > 1:
+        parser.error("--seed takes one rollback image: only the live release and one rollback are kept (TASK-0792)")
     if args.apply:
         # Same lock used by production release operations. Never hold the app's database locks.
         with os.fdopen(os.open(OPS / "release.lock", os.O_RDWR | os.O_NOFOLLOW), "r+") as lock:

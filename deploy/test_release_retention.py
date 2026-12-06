@@ -148,9 +148,47 @@ class RetentionTests(unittest.TestCase):
             self.assertEqual(m.remove_expired_recovery(root, again, ops / "retry.json"), [])
             self.assertTrue(held.exists())
 
+    def test_partial_failure_retry_and_mid_run_hold_never_remove_a_held_point(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(m, "docker", side_effect=lambda *args: args[-1]):
+            root = Path(temporary) / "backups"; root.mkdir()
+            self.backup(root, 10, ident(2), ident(1))
+            held = self.backup(root, 11, ident(4), ident(3))
+            first, second = self.backup(root, 12, ident(5), ident(4)), self.backup(root, 13, ident(6), ident(5))
+            (root / m.HOLD_FILE).write_text(json.dumps({"directories": [held.name]}))
+            window = m.recovery_window(root, [ident(1), ident(2)])
+            real = m.shutil.rmtree
+            def flaky(path, *args, **kwargs):
+                if Path(path).name == second.name: raise OSError("disk busy")
+                return real(path, *args, **kwargs)
+            with patch.object(m.shutil, "rmtree", side_effect=flaky), self.assertRaises(OSError):
+                m.remove_expired_recovery(root, window, root.parent / "first.json")
+            self.assertFalse(first.exists()); self.assertTrue(second.exists() and held.exists())
+            self.assertEqual(json.loads((root.parent / "first.json").read_text())["failure"]["directory"], second.name)
+            retry = m.recovery_window(root, [ident(1), ident(2)])
+            self.assertEqual([p["directory"] for p in retry["remove"]], [second.name])
+            self.assertEqual(m.remove_expired_recovery(root, retry, root.parent / "retry.json"), [second.name])
+            self.assertTrue(held.exists())
+            # A directory added to the hold while a run is deleting stops the run before it is touched.
+            late = self.backup(root, 14, ident(7), ident(6))
+            plan = m.recovery_window(root, [ident(1), ident(2)])
+            self.assertEqual([p["directory"] for p in plan["remove"]], [late.name])
+            def hold_now(path, *args, **kwargs): raise AssertionError("must not delete")
+            original = m.recheck_recovery_window
+            def recheck_then_hold(r, w):
+                original(r, w); (root / m.HOLD_FILE).write_text(json.dumps({"directories": [held.name, late.name]}))
+            with patch.object(m, "recheck_recovery_window", side_effect=recheck_then_hold), patch.object(m.shutil, "rmtree", side_effect=hold_now):
+                with self.assertRaisesRegex(RuntimeError, "hold changed during cleanup"): m.remove_expired_recovery(root, plan, root.parent / "late.json")
+            self.assertTrue(late.exists())
+
+    def test_more_than_one_seed_is_rejected(self):
+        with patch.object(sys, "argv", ["release-retention.py", "--seed", ident(2), "--seed", ident(3)]), patch.object(m, "execute") as run:
+            with self.assertRaises(SystemExit): m.main()
+            run.assert_not_called()
+
     def test_invalid_or_changed_recovery_hold_stops_the_whole_cleanup(self):
         bad = ["not json", json.dumps(["release-x"]), json.dumps({"directories": ["../x"]}), json.dumps({"directories": ["release-missing"]}),
-               json.dumps({"directories": [], "extra": 1}), json.dumps({"directories": ["a", "a"]})]
+               json.dumps({"directories": [], "extra": 1}), json.dumps({"directories": ["a", "a"]}),
+               '{"directories": ["release-00000000000b"], "directories": []}']
         for body in bad:
             with self.subTest(body=body), tempfile.TemporaryDirectory() as temporary, patch.object(m, "docker", side_effect=lambda *args: args[-1]):
                 root = Path(temporary)
