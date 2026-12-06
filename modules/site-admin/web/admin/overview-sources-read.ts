@@ -30,8 +30,8 @@ export function troubledSources(problems: OpsOverview["problems"]): TroubledSour
     const [scope, problem] = p.key.split(".", 2);
     if (scope !== "sources" || !problem) continue;
     const id = p.key.slice(`sources.${problem}.`.length);
-    let source = sources.get(id);
-    if (!source) sources.set(id, (source = { id, name: /「(.+)」/.exec(p.title)?.[1] ?? id, problems: [] }));
+    const source = sources.get(id) ?? { id, name: /「(.+)」/.exec(p.title)?.[1] ?? id, problems: [] };
+    sources.set(id, source);
     if (!source.problems.some((q) => q.problem === problem)) source.problems.push({ problem, label: SOURCE_PROBLEMS[problem] ?? problem });
   }
   const list = [...sources.values()];

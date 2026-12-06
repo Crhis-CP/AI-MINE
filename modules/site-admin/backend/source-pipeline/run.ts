@@ -743,8 +743,8 @@ export async function sourceStandings(now = Date.now()) {
   type Country = { country: string | null; running: number; ok: number; failing: number; trial: number; pending: number; parked: number };
   const countries = new Map<string | null, Country>();
   const country = (code: string | null) => {
-    let row = countries.get(code);
-    if (!row) countries.set(code, (row = { country: code, running: 0, ok: 0, failing: 0, trial: 0, pending: 0, parked: 0 }));
+    const row = countries.get(code) ?? { country: code, running: 0, ok: 0, failing: 0, trial: 0, pending: 0, parked: 0 };
+    countries.set(code, row);
     return row;
   };
   for (const r of running) {
