@@ -86,11 +86,18 @@ test("image decoding holds no transaction; a second image waits at most three se
     const started = performance.now();
     await assert.rejects(submitFeedback({ ...blocked, screenshot: { mime: "image/png", data: bytes } }), (e) => (e as { status: number }).status === 403);
     assert.ok(performance.now() - started < 2000, "a banned request does not wait for the occupied decoder");
-    await assert.rejects(submitFeedback({ ...request(), screenshot: { mime: "image/png", data: bytes } }), (e) => {
+    const busy = request();
+    await assert.rejects(submitFeedback({ ...busy, screenshot: { mime: "image/png", data: bytes } }), (e) => {
       const error = e as { status: number; code: string; retryAfter: number };
       return error.status === 503 && error.code === "busy" && error.retryAfter === 10;
     });
     assert.equal(calls, 1);
+    const busySource = feedbackSourceHash(busy.ip, busy.userAgent);
+    assert.equal(
+      (await sql`SELECT attempts FROM feedback.submission_state WHERE source_hash=${busySource}`)[0]?.attempts.length ?? 0,
+      0,
+      "a busy decoder spends no attempt",
+    );
   } finally {
     release();
     await first;
@@ -114,6 +121,44 @@ test("a ban lifted after precheck retries with a prepared image and records one 
   const result = await submitFeedback(input);
   assert.ok((await sql`SELECT screenshot_key FROM feedback WHERE id=${result.id}`)[0]!.screenshot_key);
   assert.equal((await sql`SELECT attempts FROM feedback.submission_state WHERE source_hash=${source}`)[0]!.attempts.length, 1);
+});
+
+test("a busy decoder on the retry after a lifted ban spends no attempt either", async (t) => {
+  const { feedbackSourceHash } = await import("@amp/backend/operations/feedback"),
+    bytes = await image().png().toBuffer(),
+    input = { ...request(), screenshot: { mime: "image/png", data: bytes } },
+    source = feedbackSourceHash(input.ip, input.userAgent),
+    begin = sql.begin,
+    metadata = sharp.prototype.metadata;
+  let release!: () => void, reached!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve)),
+    entered = new Promise<void>((resolve) => (reached = resolve));
+  // Another reader's image holds the only decoder slot.
+  t.mock.method(sharp.prototype, "metadata", async function (this: ReturnType<typeof sharp>) {
+    reached();
+    await gate;
+    return metadata.call(this);
+  });
+  const occupant = submitFeedback({ ...request(), screenshot: { mime: "image/png", data: bytes } });
+  try {
+    await entered;
+    // Banned at the precheck (no image prepared), lifted before the transaction: the retry needs the busy decoder.
+    await sql`INSERT INTO feedback_bans(source_hash) VALUES(${source})`;
+    let first = true;
+    t.mock.method(sql, "begin", async (...args: unknown[]) => {
+      if (first) {
+        first = false;
+        await sql`DELETE FROM feedback_bans WHERE source_hash=${source}`;
+      }
+      return Reflect.apply(begin, sql, args);
+    });
+    await assert.rejects(submitFeedback(input), (e) => (e as { code: string }).code === "busy");
+    assert.equal((await sql`SELECT attempts FROM feedback.submission_state WHERE source_hash=${source}`)[0]?.attempts.length ?? 0, 0);
+    assert.equal((await sql`SELECT count(*)::int n FROM feedback WHERE source_hash=${source}`)[0]!.n, 0);
+  } finally {
+    release();
+    await occupant;
+  }
 });
 
 test("forged MIME, SVG, empty/truncated data and excessive pixels never enter the inbox", async () => {

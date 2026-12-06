@@ -100,7 +100,8 @@ export async function submitFeedback(input: FeedbackInput): Promise<{ id: number
     try {
       screenshot = await feedbackImage(input.screenshot);
     } catch (error) {
-      if (!(error instanceof FeedbackRejected)) throw error;
+      // A busy decoder is the server's state, not the image's: reject before the transaction claims an attempt (#525).
+      if (!(error instanceof FeedbackRejected) || error.code === "busy") throw error;
       imageError = error;
     }
     prepared = true;
