@@ -72,6 +72,44 @@ export const OpsOverview = z.strictObject({
     )
     .max(30)
     .nullable(),
+  /**
+   * 信源 (TASK-0776): the news sources running now and where adding new ones stands; null when it could not be read.
+   * Sources with problems right now are the problems items whose key starts with "sources." (the worker's check).
+   */
+  sources: z
+    .strictObject({
+      /** Enabled news sources by use: editorial (judged and shown), hot_signal (heat only), isolated (collected only: trials). */
+      uses: z.strictObject({ editorial: count, hot_signal: count, isolated: count }),
+      /** Of the editorial and hot-signal ones, by the last fetches: ok, failing (failed several times in a row), other (degraded, paused, not fetched yet). */
+      health: z.strictObject({ ok: count, failing: count, other: count }),
+      /** Per country (the jurisdiction's country code; null when a source has none), most running first. */
+      countries: z
+        .array(
+          z.strictObject({
+            country: z.string().nullable(),
+            name: z.string(),
+            running: count,
+            ok: count,
+            failing: count,
+            /** Isolated sources: collected only, waiting to show they deliver. */
+            trial: count,
+            /** Candidates waiting to be probed, and candidates whose probe did not pass (retried later). */
+            pending: count,
+            parked: count,
+          }),
+        )
+        .max(300),
+      /** The automatic source pipeline (TASK-0770). mode: off (nothing probed), trial (probe and run trials, promote nothing), on. */
+      pipeline: z.strictObject({
+        mode: z.enum(["off", "trial", "on"]),
+        states: z.strictObject({ pending: count, trial: count, promoted: count, parked: count, rejected: count, released: count, retired: count }),
+        /** Why candidates are parked, in plain words, most first. */
+        parked_reasons: z.array(z.strictObject({ label: z.string(), count })).max(30),
+        promoted_week: count,
+        rejected_week: count,
+      }),
+    })
+    .nullable(),
 });
 export type OpsOverview = z.infer<typeof OpsOverview>;
 export type OpsProblem = z.infer<typeof OpsProblem>;

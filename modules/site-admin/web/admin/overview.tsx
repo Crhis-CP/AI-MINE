@@ -1,5 +1,5 @@
 // 运维总览 (TASK-0775): the admin's first page. It answers, in this order, "does anything need me", "how long does the
-// model money last", "is the worker alive" and "what reached readers today and on each recent day". Every problem is
+// model money last", "is the worker alive", "are the sources running" and "what reached readers today and on each recent day". Every problem is
 // the same finding the alerts send to Feishu, from the worker's last check, so nothing depends on the chat being set up. Counts and plain
 // words only; the page reads them again every minute while it is in front.
 import { apiFetch } from "@amp/web/extension";
@@ -13,6 +13,7 @@ import { adminGet } from "@amp/web/admin-extension.server";
 import { AdminPage, Badge, Card, Dot, Empty, Stat, Time } from "@amp/web/admin-ui";
 import { num } from "@amp/web/admin-format";
 import { overviewVerdict } from "./overview-verdict.ts";
+import { SourcesCard } from "./overview-sources.tsx";
 
 type Overview = z.infer<typeof privateSchemas.OpsOverview>;
 type Problem = Overview["problems"]["items"][number];
@@ -157,14 +158,18 @@ export default function OpsOverviewPage({ loaderData }: { loaderData: Awaited<Re
           hint={o.flow_today ? `新收到 ${num(o.flow_today.collected)} 条，新进精选 ${num(o.flow_today.selected)} 条` : "暂时读不到"}
         />
         <Stat
-          label="信源（近 7 天有新内容）"
-          value={latest ? `${num(latest.sources_with_new)} / ${num(latest.sources_enabled)}` : "—"}
-          tone={counts?.sources ? "warn" : undefined}
+          label="在跑的资讯信源"
+          value={o.sources ? num(o.sources.uses.editorial + o.sources.uses.hot_signal) : "—"}
+          tone={o.sources?.health.failing || counts?.sources ? "warn" : undefined}
           hint={
-            <>
-              {latest ? `${monthDay(latest.day)} 对账` : o.days ? "还没有对账记录" : "暂时读不到"}
-              {counts?.sources ? `；${counts.sources} 个连续失败` : ""}
-            </>
+            o.sources ? (
+              <>
+                抓取正常 {num(o.sources.health.ok)}，连续失败 {num(o.sources.health.failing)}
+                {latest ? `；近 7 天有新内容 ${num(latest.sources_with_new)}（${monthDay(latest.day)} 对账）` : ""}
+              </>
+            ) : (
+              "暂时读不到"
+            )
           }
         />
         <Stat
@@ -306,18 +311,20 @@ export default function OpsOverviewPage({ loaderData }: { loaderData: Awaited<Re
         </div>
       </div>
 
+      <SourcesCard sources={o.sources} problems={o.problems} />
+
       <Card title="最近每天" className="mt-5" pad={false} scrollable right="来自每日对账，北京时间">
         {recent.length ? (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px] text-[13px]">
-              <caption className="sr-only">最近每天新收到、新公开、新进精选的条数和有新内容的信源数</caption>
+              <caption className="sr-only">最近每天新收到、新公开、新进精选的条数，和截至当天近 7 天有新内容的信源数</caption>
               <thead className="text-left text-[12px] text-ink-4">
                 <tr>
                   <th className="px-4 py-2 font-normal">日期</th>
                   <th className="px-3 py-2 font-normal">新收到</th>
                   <th className="px-3 py-2 font-normal">新公开</th>
                   <th className="px-3 py-2 text-right font-normal">新进精选</th>
-                  <th className="px-4 py-2 text-right font-normal">有新内容的信源</th>
+                  <th className="px-4 py-2 text-right font-normal">近 7 天有新内容的信源</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
