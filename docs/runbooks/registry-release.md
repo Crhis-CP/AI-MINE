@@ -81,7 +81,7 @@ done
 
 导入记录写在 `/opt/aimine/.ops/import-<提交前 12 位>-<时间>.json`：来源（`layers` 或 `bundle`）、导入秒数、镜像 ID。
 
-**层缓存的清理**：每次发布一开始，无论走哪条路（服务器 `oci_cache.py protect` 持 `release.lock`，从现役往回证明保护历史，发布机随后按同一份历史）清一次，发布成功后 `release-cache.py` 再清一次，所以连续失败时过期的候选也会被放掉。现役和两个回退版本不能全部证明时（例如日志不全），一律不清层。发布成功后 `release-cache.py` 先按原规则删掉回退窗口外的发布目录，再删掉没有受保护发布目录（`<提交>/registry/registry.json` 或 `channel-<提交>/files/registry.json`）引用的层。受保护的是现役、两个回退版本、本次候选，以及 24 小时内动过的发布目录（可能还在传输或等恢复）；更早失败后没再重试的候选目录留着，但不再保住它的层，以后真要再发它会重新下载缺的层。读不懂任何一个受保护的 `registry.json` 时一个也不删。超过 24 小时的半截文件（服务器 `.rsync-partial/`、发布机 `.download-*`）一并删掉，更新的留着续传。服务器上清理和导入、传输都在 `release.lock` 下互斥；发布机上清理和下载共用 `blobs/.lock`。
+**层缓存的清理**：每次发布一开始，无论走哪条路（服务器 `oci_cache.py protect` 持 `release.lock`，从现役往回证明保护历史，发布机随后按同一份历史）清一次，发布成功后 `release-cache.py` 再清一次，所以连续失败时过期的候选也会被放掉。现役和回退版本不能都证明时（例如日志不全），一律不清层。发布成功后 `release-cache.py` 先按原规则删掉回退窗口外的发布目录，再删掉没有受保护发布目录（`<提交>/registry/registry.json` 或 `channel-<提交>/files/registry.json`）引用的层。受保护的是现役、一个回退版本（TASK-0792，原为两个）、本次候选，以及 24 小时内动过的发布目录（可能还在传输或等恢复）；更早失败后没再重试的候选目录留着，但不再保住它的层，以后真要再发它会重新下载缺的层。读不懂任何一个受保护的 `registry.json` 时一个也不删。超过 24 小时的半截文件（服务器 `.rsync-partial/`、发布机 `.download-*`）一并删掉，更新的留着续传。服务器上清理和导入、传输都在 `release.lock` 下互斥；发布机上清理和下载共用 `blobs/.lock`。
 
 **发布机证书**：python.org 装的 Python 在 macOS 上可能没有根证书，此时脚本自动改用系统的 `/etc/ssl/cert.pem`。若报告仍写证书错误，设 `SSL_CERT_FILE=/etc/ssl/cert.pem` 再试；不影响整包路线。
 

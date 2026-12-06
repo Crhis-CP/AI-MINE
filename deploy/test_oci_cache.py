@@ -608,14 +608,15 @@ class Pruning(Fixture):
         self.fetch(self.second)
         only_second = self.abandon_second(cache)
         before = set(self.blobs(self.cache))
-        two = {self.first[:12]: "sha256:" + "1" * 64, "c" * 12: "sha256:" + "2" * 64}
-        self.assertEqual(cache.prune(self.cache, True, two, self.first), 0)
+        # Only the live release proved, no rollback (TASK-0792 keeps the live release and one rollback).
+        alone = {self.first[:12]: "sha256:" + "1" * 64}
+        self.assertEqual(cache.prune(self.cache, True, alone, self.first), 0)
         self.assertEqual(cache.prune(self.cache, True, {}, self.first), 0)
         self.assertEqual(set(self.blobs(self.cache)), before)
         # Both command-line forms: the operator's (history on stdin) and the server's (history proved from --ops).
         (self.cache / "blobs" / ".lock").touch()
         subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("release-cache.py")), str(self.cache), self.first],
-                       input=json.dumps(two), text=True, check=True, capture_output=True)
+                       input=json.dumps(alone), text=True, check=True, capture_output=True)
         self.assertEqual(set(self.blobs(self.cache)), before)
         server = self.root / "server"
         (server / "blobs" / "sha256").mkdir(parents=True)
@@ -631,9 +632,9 @@ class Pruning(Fixture):
         subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("release-cache.py")), str(server), self.first, "--ops", str(self.root / "ops")],
                        text=True, check=True, capture_output=True)
         self.assertEqual(set(self.blobs(server)), only_second)
-        # Once the live release and both rollbacks are proved, the abandoned candidate's own layers go.
-        three = {**two, "d" * 12: "sha256:" + "3" * 64}
-        self.assertEqual(cache.prune(self.cache, True, three, self.first), len(only_second))
+        # Once the live release and its rollback are proved, the abandoned candidate's own layers go.
+        two = {**alone, "c" * 12: "sha256:" + "2" * 64}
+        self.assertEqual(cache.prune(self.cache, True, two, self.first), len(only_second))
 
     def test_every_attempt_lets_abandoned_candidates_go_even_while_releases_fail(self):
         cache = module("release-cache")

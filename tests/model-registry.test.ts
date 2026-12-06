@@ -91,6 +91,9 @@ after(async () => {
 test("vault is authenticated and bound to the connection; protected key cannot enter public or isolated processes", () => {
   const sealed = sealModelSecret(secret, "connection:secret-version");
   assert.equal(openModelSecret(sealed, "connection:secret-version"), secret);
+  const tag = Buffer.from(sealed.tag, "base64");
+  assert.equal(tag.length, 16);
+  assert.throws(() => openModelSecret({ ...sealed, tag: tag.subarray(0, 12).toString("base64") }, "connection:secret-version"));
   assert.throws(() => openModelSecret(sealed, "other"));
   assert.throws(() => openModelSecret({ ...sealed, ciphertext: Buffer.alloc(32).toString("base64") }, "connection:secret-version"));
   assert.deepEqual(publicApiCredentialNames({ MODEL_REGISTRY_ENCRYPTION_KEY: "fake" }), ["MODEL_REGISTRY_ENCRYPTION_KEY"]);
