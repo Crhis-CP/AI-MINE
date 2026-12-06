@@ -52,6 +52,8 @@ interface DetailRow extends ItemRow {
 }
 
 export type DetailResult = { kind: "found"; detail: ItemDetail; row: DetailRow } | { kind: "not_found" };
+/** One request's event coverage reads, by story and mode (TASK-0698): kept for the request only, never across requests. */
+export type DetailReadCache = Map<string, Promise<ItemDetail["eventCoverage"]>>;
 
 /** A body picture's link ("查看配图…", linkBodyImages) does not name the heading it sits in. */
 const PICTURE_LINK = /<a\b(?:[^>"']|"[^"]*"|'[^']*')*>查看配图[^<]*<\/a>/g;
@@ -89,7 +91,7 @@ async function loadRow(id: string): Promise<DetailRow | null> {
  * Public detail (rules.hasItemPage): items the lists leave out (low relevance, merged duplicates, no
  * Chinese summary yet) keep a noindex page; withdrawn and hot_signal items are a 404.
  */
-export async function loadItemDetail(id: string, now = new Date(), machine = false): Promise<DetailResult> {
+export async function loadItemDetail(id: string, now = new Date(), machine = false, coverage?: DetailReadCache): Promise<DetailResult> {
   const row = await loadRow(id);
   if (!row || !hasItemPage({ visibility: row.visibility, sourceMode: row.source_mode })) return { kind: "not_found" };
 
@@ -129,7 +131,7 @@ export async function loadItemDetail(id: string, now = new Date(), machine = fal
     return relatedRows.map(({ internal_id, ...story }) => ({ ...story, title: admissionAffected.has(internal_id) ? summary.title : story.title }));
   })();
   const groupRead = row.fact_id ? itemGroup(row.fact_id, summary.story, now) : Promise.resolve(null);
-  const coverageRead = row.story_id ? eventCoverage(row.story_id, now, machine) : Promise.resolve(null);
+  const coverageRead = row.story_id ? requestEventCoverage(row.story_id, now, machine, coverage) : Promise.resolve(null);
   const policiesRead = relatedPoliciesForNews(id);
   // A read that fails must not leave the others' rejections unobserved.
   for (const read of [relatedRead, groupRead, coverageRead, policiesRead]) read.catch(() => {});
@@ -219,6 +221,17 @@ async function itemGroup(factId: number, story: ItemDetail["story"], now: Date):
     additionalSourceCount: Math.max(0, new Set(members.map((m) => m.source_id)).size - 1),
     developmentCount: Number(dev?.n ?? 0),
   };
+}
+
+/** The request's coverage read of a story, shared by every detail of that request (TASK-0698). */
+function requestEventCoverage(storyId: number, now: Date, machine: boolean, cache?: DetailReadCache) {
+  const key = `${storyId}:${machine}`;
+  let pending = cache?.get(key);
+  if (!pending) {
+    pending = eventCoverage(storyId, now, machine);
+    cache?.set(key, pending);
+  }
+  return pending;
 }
 
 /**
