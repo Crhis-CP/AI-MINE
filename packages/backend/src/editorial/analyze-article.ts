@@ -18,6 +18,7 @@ import { promptVersionsFor } from "./analysis-layout.ts";
 import {
   type AnalysisRun,
   type AnalyzeInputArticle,
+  analysisFingerprintOf,
   analysisVersionOf,
   awaitsMaterial,
   checkAnalysisRunning,
@@ -208,6 +209,7 @@ export async function analyzeArticle(articleId: string, opts: StepOpts = {}, aft
       fact: out.fact,
       geography: out.geography,
       company_context: out.company_context,
+      analysisFingerprint: analysisFingerprintOf(input, layout),
     };
     const committed = await commitProcessingResult(
       articleId,

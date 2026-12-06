@@ -98,10 +98,10 @@ test("actual classification, publication and public exits agree on nine keys and
   assert.notEqual(separate.structure, promptVersion("structure"));
   // The production default (ANALYSIS_PROMPT_LAYOUT=shared): the same rules in one shared system prompt, its own versions.
   const shared = promptVersionsFor("shared");
-  assert.equal(shared.prefilter, "prefilter-shared@aa4cb4ab1b");
+  assert.equal(shared.prefilter, "prefilter-shared@ad2688121e");
   assert.equal(
     shared.score,
-    "selection-score-shared@a195d5bf17+weights@20542a669a",
+    "selection-score-shared@868be169a7+weights@20542a669a",
     "the score rules as the shared layout sends them (recorded on receipts); SELECTION_CONFIRMED_VERSION names the score standard instead (TASK-0710)",
   );
   for (const step of Object.keys(shared) as Array<keyof typeof shared>) assert.notEqual(shared[step], separate[step], step);
