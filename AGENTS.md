@@ -18,7 +18,7 @@ AI矿策（<https://aiminingpolicy.com>）给矿业从业者提供矿业资讯�
 - **Codex**：发布、线上核对与只读查询，以及 Claude 写好任务卡指派的实现。生产环境只有 Codex 动。
 - 交接只在协作看板 [Issue #348](https://github.com/Crhis-CP/AI-MINE/issues/348)：开工前读最新一条【Claude→Codex】。消息格式与细则见 `docs/06-agents/03-claude-codex-collaboration.md`，它与下面这条冲突处以下面为准。
 - **现行协同与发布边界**（2026-12-04 起，覆盖协同文件里的旧条款）：
-  - 各自只推自己的分支（Claude `claude/`，Codex `codex/`），不替对方同步或推送分支。
+  - 各自只推自己的分支（Claude `claude/`，Codex `codex/`）。例外：Codex 的 PR 落后 main 时，Claude 用 GitHub 的“同步分支”（普通合并，不变基、不强推）同步后审合（2026-12-06）。
   - 所有 PR 由 Claude 审、Claude 合，不逐个等 Codex 审；Codex 的 PR 也由 Claude 审后合并（Owner 2026-12-06）。
   - 高风险五类由 Claude 另起不带作者结论的独立审查（独立会话或代码审查工具）审过再合：删除或改写生产数据、数据库迁移、安全鉴权与权限、发布脚本与服务器配置（`deploy/**`、`.github/workflows/**`）、增加花费的改动。
   - 每次发布前 Codex 对“生产现役提交..本次 main 提交”的全部差异审一轮，没有 P0/P1 才发布；问题报 #348，Claude 修或回退，Codex 只复核修复部分。
