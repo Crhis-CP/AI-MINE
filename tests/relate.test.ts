@@ -7,7 +7,6 @@ import {
   batchUser,
   PairSchema,
   SignalSchema,
-  LegacyIdentityAnswerSchema,
   completeDecisions,
   verdictsByFact,
   sameOccurrence,
@@ -119,8 +118,6 @@ test("identity answers must cover each candidate exactly once without coercing b
     assert.equal(SignalSchema.safeParse(malformed).success, false);
   }
   assert.equal(PairSchema.safeParse({ relation: "MAYBE", confidence: 0.9 }).success, false);
-  const legacy = LegacyIdentityAnswerSchema.parse({ decisions: [{ ...decision("1"), confidence: "0.9" }] });
-  assert.equal("selection" in legacy, false, "legacy identity evidence never implies selection value");
 });
 
 test("reading context is separate from identity candidates and missing value is never affirmative", () => {

@@ -1,6 +1,6 @@
 # 系统地图与术语
 
-最后核对：2026-11-19。一页看懂“什么在哪、数据怎么流、哪些词有多个意思”。本页只写现状；[2026-11-19 之前的版本](03-module-map.archive-20261119.md)和[重建期的设计原文](03-module-map.archive-20261001.md)留作历史记录。
+最后核对：2026-12-04。一页看懂“什么在哪、数据怎么流、哪些词有多个意思”。本页只写现状；[2026-11-19 之前的版本](03-module-map.archive-20261119.md)和[重建期的设计原文](03-module-map.archive-20261001.md)留作历史记录。
 
 本页里带反引号的路径都由检查核对：写着的必须存在，标了“（未建）”的必须还不存在。
 
@@ -15,7 +15,7 @@
 | `packages/contracts` | HTTP 响应的校验结构、队列载荷、共享类型。 |
 | `modules/policy` | 法规线：取原件、切条款、解读、发布、读者页。 |
 | `modules/metals` | 金属价格：来源解析、保存、价格页。 |
-| `modules/site-admin` | 后台杂项：站点资料、访问统计、信源对账与导出。 |
+| `modules/site-admin` | 后台杂项：站点资料、访问统计、信源对账与导出；信源自动扩充流水线（`modules/site-admin/backend/source-pipeline/`，见 `source-pipeline.md`）。 |
 | `industry` | 矿业数据：分类、法域、评分权重与门槛、提示词、信源目录。 |
 | `site` | 站名文案、出刊时刻、模型预设、模块安装清单。 |
 | `database` | 增量迁移（`database/migrations`）与角色授权登记（`database/roles`）。 |
@@ -70,11 +70,13 @@
 
 ## 4. 正在重写的三块（DEC-79）
 
+一次只推进一块（DEC-79 2026-12-04 补充）：现在做**资讯的事件归组**，读者端和法规线写入侧排队，暂停新写、只修问题。资讯归组的切换路线与放行条件见 `tasks/TASK-0740.md`。
+
 | 块 | 现在的位置（遗留区，只修不扩） | 新代码的位置 |
 |---|---|---|
-| 读者端页面 | `apps/web/app/routes`、`apps/web/app/features`、`apps/web/app/components` | `apps/web/reader` |
-| 资讯流水线的编排与归组 | `packages/backend/src/editorial/analyze-article.ts`（一篇稿子从评分到落库的编排）、`packages/backend/src/events/group.ts`、`packages/backend/src/events/merge.ts`、`packages/backend/src/events/recovery.ts` | `packages/backend/src/pipeline`（已开始：公司库、单篇核对、事件影子规则、新旧排序规则，都是纯函数，尚未接入线上） |
-| 法规线写入侧 | `modules/policy/backend/domain`、`modules/policy/backend/jobs.ts`、`modules/policy/backend/provider.ts`（状态机、取原件、提取、全文、解读、视觉、模型网关） | `modules/policy/backend/pipeline`（现在只有说明文件）；新旧两侧共用的确定性代码在 `modules/policy/backend/core`（从旧目录原样移来；另有附件目录与 PDF 文字层两条新纯函数，尚未接入线上）。读取接口与 `modules/policy/backend/publication` 保留 |
+| 读者端页面（排队） | `apps/web/app/routes`、`apps/web/app/features`、`apps/web/app/components` | `apps/web/reader` |
+| 资讯的事件归组（进行中） | `packages/backend/src/events/group.ts`、`packages/backend/src/events/merge.ts`、`packages/backend/src/events/recovery.ts` | `packages/backend/src/pipeline`（已开始：公司库、单篇核对、事件影子规则、新旧排序规则，都是纯函数，尚未接入线上） |
+| 法规线写入侧（排队） | `modules/policy/backend/domain`、`modules/policy/backend/jobs.ts`、`modules/policy/backend/provider.ts`（状态机、取原件、提取、全文、解读、视觉、模型网关） | `modules/policy/backend/pipeline`（现在只有说明文件）；新旧两侧共用的确定性代码在 `modules/policy/backend/core`（从旧目录原样移来；另有附件目录与 PDF 文字层两条新纯函数，尚未接入线上）。读取接口与 `modules/policy/backend/publication` 保留 |
 
 规则：新区不引用遗留区；遗留区的引用方只减不增；切换和删旧分两次发布。数据库表是新旧代码共同的约定，只做增量迁移。清单在 `scripts/verify/legacy-zones.json`，由检查强制。读者端这一块连间接引用也算：新页面经任何一串引用碰到旧页面代码都不行；构建检查 `scripts/verify/web-split.ts` 再核对一遍新页面实际打包进浏览器的模块。
 
@@ -90,7 +92,7 @@
 
 旧读者专用的这几个文件、`apps/web/app/i18n` 与外壳文件记在 `legacy-zones.json` 读者区的 `oldOnly` 里：新页面直接或经别的文件用到它们，检查都会拦；构建检查也核对新页面打包进浏览器的模块里没有它们。两套页面共用的文件（`apps/web/app/lib` 里后台专用以外的文件、`apps/web/app/i18n`、`app.css`、`root.tsx`）改动时会改到现行页面，`scripts/verify/product-update.ts` 把它们算作读者页面文件，要附更新说明或写明读者体验为何不变。只给新页面用的样式放 `apps/web/reader/styles`。
 
-提示词步骤不在重写范围内，新代码继续调用：`packages/backend/src/editorial/analyze.ts`（各步骤、版本、输入构造）与 `packages/backend/src/events/relate.ts`（关系判定）。事件归组对外只有一个入口 `packages/backend/src/events/engine.ts`，生产代码都经它调用，切换新实现时只改这一个文件。
+一篇稿子从评分到落库的编排 `packages/backend/src/editorial/analyze-article.ts` 不再重写（2026-12-04），是现行代码。提示词步骤也不在重写范围内，新代码继续调用：`packages/backend/src/editorial/analyze.ts`（各步骤、版本、输入构造）与 `packages/backend/src/events/relate.ts`（关系判定）。事件归组对外只有一个入口 `packages/backend/src/events/engine.ts`，生产代码都经它调用，切换新实现时只改这一个文件。第一个切换口已接上（TASK-0741，默认关）：设置键 `events.engine` 为 `"rules"` 时，规则认得出、又不需要任何模型调用的转载稿由 `packages/backend/src/pipeline/events/rules-first.ts` 直接并入，其余照走现网；新旧两边共用的归组写入在 `packages/backend/src/events/grouping-store.ts`（从旧归组原样搬出，删旧时留下）。开关与打开前的核对见 `docs/runbooks/event-engine.md`。
 
 保留不动：数据库与已有数据、`packages/backend/src/providers` 的记账、抓取器、`deploy/production-release.sh`、登录与后台、对外接口的地址和字段。
 

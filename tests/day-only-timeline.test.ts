@@ -13,11 +13,11 @@ import { config } from "@amp/backend/config";
 import { closeDb, sql } from "@amp/backend/db";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { collectSource } from "./crawl-fixture.ts";
-import { publishArticle } from "@amp/backend/publication/publish";
 import { loadPool } from "@amp/backend/publication/pool";
 import { setVisibility } from "@amp/backend/admin/content";
 import { beijingDate } from "@amp/contracts/time";
 import { grantDateFixture } from "./source-date-fixture.ts";
+import { publishJudged } from "./judgement-fixture.ts";
 
 const T = tag();
 const LIST = `test-dayonly-${T}`;
@@ -75,7 +75,7 @@ after(async () => {
 async function collect(sourceId: string) {
   assert.equal((await collectSource(sourceId, { force: true })).status, "ok");
   await sql`UPDATE articles SET body_text = ${BODY}, body_status = 'ok' WHERE source_id = ${sourceId} AND body_text IS NULL`;
-  for (const { id } of await sql<{ id: string }[]>`SELECT id FROM articles WHERE source_id = ${sourceId}`) await publishArticle(id);
+  for (const { id } of await sql<{ id: string }[]>`SELECT id FROM articles WHERE source_id = ${sourceId}`) await publishJudged(id);
 }
 const row = async (title: string) =>
   (
@@ -159,7 +159,7 @@ test("the correction script lists by default, writes only with --apply, refuses 
   const kept = await row(`存量两个月前 ${T}`);
   await sql`UPDATE articles SET published_at = NULL, published_at_claim = NULL, timeline_at = discovered_at, backfill = false, backfill_reason = NULL
     WHERE id IN ${sql([late.id, kept.id])}`;
-  for (const id of [late.id, kept.id]) await publishArticle(id);
+  for (const id of [late.id, kept.id]) await publishJudged(id);
   const [{ version }] = await sql<{ version: number }[]>`SELECT coalesce(max(version), 0) AS version FROM editorial_overrides WHERE article_id = ${kept.id}`;
   await setVisibility(kept.id, { visibility: "withdrawn", reason: "合成：人工下架", version }, "test");
   const script = fileURLToPath(new URL("../scripts/retime-day-only.ts", import.meta.url));

@@ -13,13 +13,14 @@ import { config } from "@amp/backend/config";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { readSourceDateContext } from "@amp/backend/admin/sources";
 import { upsertMaterial } from "@amp/backend/content/materials";
-import { publishArticle, repairPublicationTimes } from "@amp/backend/publication/publish";
+import { repairPublicationTimes } from "@amp/backend/publication/publish";
 import { loadItemDetail, publicItemMetadata } from "@amp/backend/publication/detail";
 import { observeSourceDate, placeholderClock } from "../packages/backend/src/sources/date-extraction.ts";
 import { readerAnchor } from "../packages/backend/src/publication/source-time.ts";
 import { fetchItemsByIds, toFeedItemSummary } from "../packages/backend/src/publication/items.ts";
 import { collectSource } from "./crawl-fixture.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
+import { publishJudged } from "./judgement-fixture.ts";
 
 after(async () => {
   await stopBoss();
@@ -91,7 +92,7 @@ test("a feed stamping every entry with the same midnight is collected as dates, 
     assert.equal(row.published_at.toISOString(), new Date(`${day}T00:00:00+08:00`).toISOString(), "the start of that day in Beijing, never 08:00");
     assert.ok(row.excerpt.includes("00:00:00 +0000") && row.excerpt.includes(row.time.raw), "the evidence keeps what the source printed");
   }
-  await publishArticle(rows[0]!.id);
+  await publishJudged(rows[0]!.id);
   assert.deepEqual((({ precision, local_date, utc }) => ({ precision, local_date, utc }))((await timeOf(rows[0]!.id))!), {
     precision: "date",
     local_date: isoDay(1),
@@ -131,7 +132,7 @@ async function stored(sourceId: string, raw: string) {
     permissionVersion: 1,
     expectedSourceDateVersion: 0,
   });
-  await publishArticle(material.articleId);
+  await publishJudged(material.articleId);
   return material.articleId;
 }
 

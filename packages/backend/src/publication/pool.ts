@@ -3,7 +3,8 @@ import { originalPostReadVersion } from "../lib/original-post-admission.ts";
 import { sharedSearch } from "../lib/cache.ts";
 import { attachSourcePolicies } from "./reader-context.ts";
 // Public pool (/all) with numeric pages, and search in its two orderings.
-import { loadReportGroupedPage } from "./report-group-reading.ts";
+import { loadReportGroupedPage, readWatermark } from "./report-group-reading.ts";
+import { watermarkCache } from "./watermark-cache.ts";
 import type { ReportGroupedPoolResponse as PoolResponse, TimelineFilters } from "@amp/contracts/site";
 import { addDays, isValidDate, beijingDate, beijingMidnight } from "@amp/contracts/time";
 import { one, sql, withCustomPlans, type Db } from "../db.ts";
@@ -74,15 +75,18 @@ export async function withSearchCapacity<T>(fn: (db: Db) => Promise<T>): Promise
 
 /** Search terms: whitespace separated, lower-cased, LIKE metacharacters escaped. */
 export function searchTerms(q: string): string[] {
-  return q
-    .toLowerCase()
-    .replace(/(\p{Script=Han})(?=[a-z])/gu, "$1 ")
-    .replace(/([a-z][a-z0-9]*)(?=\p{Script=Han})/gu, "$1 ")
-    .split(/\s+/)
-    .map((t) => t.trim())
-    .filter(Boolean)
-    .slice(0, 6)
-    .map((t) => t.replace(/[\\%_]/g, (m) => `\\${m}`));
+  return (
+    q
+      .toLowerCase()
+      .replace(/(\p{Script=Han})(?=[a-z])/gu, "$1 ")
+      // A lone letter before Chinese is one word with it (A股, H股): split off, "a" or "h" would match almost every item.
+      .replace(/(?<![a-z0-9])([a-z0-9]*[a-z][a-z0-9]*)(?=\p{Script=Han})/gu, (run) => (run.length > 1 ? `${run} ` : run))
+      .split(/\s+/)
+      .map((t) => t.trim())
+      .filter(Boolean)
+      .slice(0, 6)
+      .map((t) => t.replace(/[\\%_]/g, (m) => `\\${m}`))
+  );
 }
 
 /** Unfiltered-by-search totals only set the page count; they are reused for 30 seconds per filter. */
@@ -336,7 +340,14 @@ async function queryPool(
             query.jurisdictionRecipe ?? "",
           ),
     ]);
-  const early = q ? null : side();
+  // Browsing (no search, the live clock) reads them from the whole scope on every page: they are shared like the
+  // grouped list itself (watermark-cache.ts), and also end at the next Beijing midnight, when "today" moves.
+  const sharedSide = () =>
+    poolSideCache.read(originalPostReadVersion(JSON.stringify([sideKey(query), today])), now, sql, async () => {
+      const value = await side();
+      return { value, rows: 1 + (value[1]?.length ?? 0), validUntil: beijingMidnight(addDays(today, 1)).getTime() };
+    });
+  const early = q ? null : query.now ? side() : sharedSide();
   early?.catch(() => {});
   const negotiated = grouping
     ? await (q ? withSearchCapacity : withCustomPlans)((db) =>
@@ -394,6 +405,22 @@ async function queryPool(
     freshness: (meta.updated_at ?? now).toISOString(),
     generatedAt: now.toISOString(),
   };
+}
+
+const poolSideCache = watermarkCache<[{ today_count: number; updated_at: Date | null }, { id: string; name: string; count: number }[] | null]>({
+  watermark: readWatermark,
+  ttlMs: 5_000,
+  maxEntries: 200,
+  maxRows: 50_000,
+});
+/** Every filter the side reads depend on; the page, the search (never shared) and the clock are not among them. */
+function sideKey(query: PoolQuery) {
+  const { page: _page, q: _q, tab: _tab, now: _now, ...filters } = query;
+  return Object.fromEntries(Object.entries(filters).sort(([a], [b]) => a.localeCompare(b)));
+}
+/** Tests: forget every shared side read. */
+export function clearPoolSideCache() {
+  poolSideCache.clear();
 }
 
 /** Source facets share the same bound aliases, dates and geography without changing the source-independent count scope. */

@@ -40,6 +40,8 @@ export { LaneControl, LaneControlsResponse, LaneControlActionRequest } from "./r
 export { MonthlyUsageReport, MonthlyUsageEntry, MonthlyUsageList, UsageMonth, UsageTotals } from "./usage-monthly.ts";
 import { usageMonthlySchemas, usageMonthlyRoutes } from "./usage-monthly.ts";
 import { visitSchemas, visitRoutes } from "./visits.ts";
+import { opsOverviewSchemas, opsOverviewRoutes } from "./ops-overview.ts";
+export { OpsOverview, OpsProblem } from "./ops-overview.ts";
 import { policyAdminSchemas, policyAdminRoutes } from "./policy-admin.ts";
 export { AdminPolicyDocument, AdminPolicyList, AdminPolicyQuery, AdminPolicyPublicationChange } from "./policy-admin.ts";
 export { VisitOverview, VisitDevice, ReaderInterest } from "./visits.ts";
@@ -236,6 +238,7 @@ export const schemas = {
   ...usageProtectionSchemas,
   ...usageMonthlySchemas,
   ...visitSchemas,
+  ...opsOverviewSchemas,
   ...modelRegistrySchemas,
   ...modelFallbackSchemas,
   ...runtimeControlSchemas,
@@ -279,6 +282,7 @@ export const routes = {
   ...usageProtectionRoutes,
   ...usageMonthlyRoutes,
   ...visitRoutes,
+  ...opsOverviewRoutes,
   ...modelRegistryRoutes,
   ...modelFallbackRoutes,
   ...runtimeControlRoutes,

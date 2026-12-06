@@ -5,13 +5,15 @@ import { sql, type Db } from "../db.ts";
 import { readerAnchor } from "./source-time.ts";
 import { queryBinding, decodeCursor, encodeCursor, InvalidCursorError } from "../lib/cursor.ts";
 import { shortHash } from "../lib/ids.ts";
+import { createHash } from "node:crypto";
 import { withSearchCapacity } from "./pool.ts";
 import { fetchItemsByIds, publicTimeMetadata, toFeedItemSummary } from "./items.ts";
 import { readReportReadingRows } from "./groups.ts";
 import { pickRepresentative, type RepresentativeRow } from "./representative.ts";
 import { loadTimelineFactGroups } from "./timeline.ts";
-import { currentReportMemberships } from "./report-groups.ts";
+import { currentReportMemberships, timedReportMemberships } from "./report-groups.ts";
 import { loadStoryProgress } from "./story-progress.ts";
+import { watermarkCache } from "./watermark-cache.ts";
 
 export interface ReadingGroupQuery extends PoolQuery {
   scope?: "all" | "selected";
@@ -53,7 +55,7 @@ function reportInfo(id: string, members: ReadingRow[], representative: ReadingRo
 }
 async function plans(q: ReadingGroupQuery, now: Date, db: Db) {
   const rows = await readReportReadingRows(q, now, db),
-    membership = await currentReportMemberships(
+    { members: membership, validUntil } = await timedReportMemberships(
       rows.map((r) => r.id),
       db,
       now,
@@ -62,30 +64,97 @@ async function plans(q: ReadingGroupQuery, now: Date, db: Db) {
   for (const row of rows) {
     const groupId = row.foldable && !row.own_fact ? membership.get(row.id)?.groupId : null;
     const key = groupId ? `r${groupId}` : row.foldable && row.own_fact && row.fact_id !== null ? `f${row.fact_id}` : `a${row.id}`;
-    grouped.set(key, [...(grouped.get(key) ?? []), row]);
+    const members = grouped.get(key);
+    if (members) members.push(row);
+    else grouped.set(key, [row]);
   }
-  const list: Plan[] = [...grouped].map(([key, members]) => {
+  const list: Plan[] = [];
+  for (const [key, members] of grouped) {
+    // Most cards hold one report: it is its own representative and anchor.
+    if (members.length === 1) {
+      const only = members[0]!;
+      list.push({ key, anchor: only.sort_at.getTime(), members, representative: only, reportGroup: null });
+      continue;
+    }
     const representative = pickRepresentative(members);
-    return {
+    list.push({
       key,
       anchor: Math.min(...members.map((m) => m.sort_at.getTime())),
       members,
       representative,
-      reportGroup: key.startsWith("r") && members.length > 1 ? reportInfo(key.slice(1), members, representative) : null,
-    };
-  });
-  list.sort(
-    (a, b) =>
-      (q.q && q.tab === "relevance"
-        ? Math.max(...b.members.map((m) => m.rel)) - Math.max(...a.members.map((m) => m.rel)) ||
-          Math.max(...b.members.map((m) => m.tie)) - Math.max(...a.members.map((m) => m.tie))
-        : 0) ||
-      b.anchor - a.anchor ||
-      b.key.localeCompare(a.key),
-  );
-  const revision = shortHash(list.map((g) => [g.key, ...g.members.map((m) => `${m.id}:${m.revision}`)].join(",")).join("|"), 16);
-  return { list, revision, reportTotal: rows.length };
+      reportGroup: key.startsWith("r") ? reportInfo(key.slice(1), members, representative) : null,
+    });
+  }
+  if (q.q && q.tab === "relevance") {
+    // Each group's best match, computed once rather than in every comparison.
+    const rank = new Map(list.map((g) => [g, [Math.max(...g.members.map((m) => m.rel)), Math.max(...g.members.map((m) => m.tie))]]));
+    list.sort((a, b) => rank.get(b)![0]! - rank.get(a)![0]! || rank.get(b)![1]! - rank.get(a)![1]! || b.anchor - a.anchor || b.key.localeCompare(a.key));
+  } else list.sort((a, b) => b.anchor - a.anchor || b.key.localeCompare(a.key));
+  const revision = listRevision(list);
+  // Per-day card counts depend on the whole list only, so they are computed with it, not on every page read. Cards of
+  // one Beijing day share one date string, computed once.
+  const dayCounts: Record<string, number> = {};
+  const days = new Map<number, string>();
+  for (const g of list) {
+    const index = Math.floor((g.anchor + BEIJING_OFFSET_MS) / DAY_MS);
+    let day = days.get(index);
+    if (day === undefined) {
+      day = beijingDate(g.anchor);
+      days.set(index, day);
+    }
+    dayCounts[day] = (dayCounts[day] ?? 0) + 1;
+  }
+  return { list, revision, reportTotal: rows.length, validUntil, dayCounts };
 }
+type Plans = Awaited<ReturnType<typeof plans>>;
+const BEIJING_OFFSET_MS = 8 * 3600_000,
+  DAY_MS = 86_400_000;
+
+/**
+ * The cursor revision: a short hash of every card key with its members' ids and revisions, the text
+ * `key,id:rev,id:rev|key,…`. Hashed piece by piece rather than joined into one string first; the digest is the same.
+ */
+export function listRevision(list: { key: string; members: { id: string; revision: number }[] }[]) {
+  const hash = createHash("sha256");
+  list.forEach((g, i) => {
+    hash.update(i ? `|${g.key}` : g.key);
+    for (const m of g.members) hash.update(`,${m.id}:${m.revision}`);
+  });
+  return hash.digest("hex").slice(0, 16);
+}
+
+/**
+ * Every list page, its later pages and the reports under a card read the whole grouped list of their scope; computing it
+ * takes the full scope (all of 全部动态 on every request). A computed list is shared under the rule in watermark-cache.ts
+ * for five seconds at most, and also ends at the next instant a member's release or a source permission or grant expiry
+ * could change a report group (timedReportMemberships). Reads with an explicit clock (tests, replays), searches and
+ * single-group reads are computed each time.
+ */
+export async function readWatermark(now: Date, db: Db): Promise<{ version: string; releaseAt: number }> {
+  const [row] = await db<{ version: string | null; release_at: Date | null }[]>`
+    SELECT (SELECT version::text FROM publication.read_watermarks WHERE lane='news') AS version,
+      (SELECT min(p.visible_after) FROM publications p WHERE p.selected AND p.visibility='public' AND p.visible_after>${now}) AS release_at`;
+  return { version: row?.version ?? "", releaseAt: row?.release_at ? row.release_at.getTime() : Number.POSITIVE_INFINITY };
+}
+const plansCache = watermarkCache<Plans>({ watermark: readWatermark, ttlMs: 5_000, maxEntries: 50, maxRows: 300_000 });
+
+function cacheablePlans(q: ReadingGroupQuery) {
+  return q.now === undefined && !q.q?.trim() && !q.reportGroupId;
+}
+
+async function sharedPlans(q: ReadingGroupQuery, now: Date, db: Db): Promise<Plans> {
+  if (!cacheablePlans(q)) return plans(q, now, db);
+  return plansCache.read(binding(q), now, db, async () => {
+    const value = await plans(q, now, db);
+    return { value, rows: value.reportTotal, validUntil: value.validUntil };
+  });
+}
+
+/** Tests: forget every computed list. */
+export function clearReadingPlansCache() {
+  plansCache.clear();
+}
+
 function binding(q: ReadingGroupQuery) {
   const { now: _now, cursor: _cursor, offset: _offset, limit: _limit, page: _page, revision: _revision, take: _take, ...filters } = q;
   return queryBinding({ ...filters, readingGroups: "reports-v1" });
@@ -93,7 +162,7 @@ function binding(q: ReadingGroupQuery) {
 
 export async function loadReportGroupedPage(q: ReadingGroupQuery, now: Date, db: Db = sql) {
   const read = async (db: Db) => {
-    const { list, revision, reportTotal } = await plans(q, now, db),
+    const { list, revision, reportTotal, dayCounts } = await sharedPlans(q, now, db),
       bind = binding(q);
     let offset = q.offset ?? 0;
     if (q.cursor) {
@@ -132,11 +201,6 @@ export async function loadReportGroupedPage(q: ReadingGroupQuery, now: Date, db:
         },
       ];
     });
-    const dayCounts: Record<string, number> = {};
-    for (const g of list) {
-      const day = beijingDate(g.anchor);
-      dayCounts[day] = (dayCounts[day] ?? 0) + 1;
-    }
     return {
       cards,
       total: list.length,
@@ -156,7 +220,7 @@ export interface ReportGroupReportsInput extends ReadingGroupQuery {
 export type ReportGroupReportsResult = { kind: "ok"; body: ReportGroupReportsResponse } | { kind: "not_found" } | { kind: "changed" };
 export async function loadReportGroupReports(q: ReportGroupReportsInput, now = new Date()): Promise<ReportGroupReportsResult> {
   const read = async (db: Db): Promise<ReportGroupReportsResult> => {
-    const { list } = await plans(q, now, db),
+    const { list } = await sharedPlans(q, now, db),
       group = list.find((g) => g.key === `r${q.reportGroupId}`);
     if (!group) return { kind: "not_found" };
     const members = [...group.members].sort((a, b) => b.timeline_at.getTime() - a.timeline_at.getTime() || a.id.localeCompare(b.id));

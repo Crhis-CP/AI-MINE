@@ -20,8 +20,8 @@ import {
   type PickRow,
 } from "../scripts/rules-live-compare.ts";
 
-const CLASSIC = { prefilter: "prefilter-shared@aa4cb4ab1b", score: "selection-score-shared@a195d5bf17+weights@20542a669a" };
-const GLOBAL = { prefilter: "prefilter-four-layers-shared@4cbc95fcc9", score: "selection-score-global-shared@d3b4cb6ac0+weights@20542a669a" };
+const CLASSIC = { prefilter: "prefilter-shared@ad2688121e", score: "selection-score-shared@868be169a7+weights@20542a669a" };
+const GLOBAL = { prefilter: "prefilter-four-layers-shared@d4450c7ab6", score: "selection-score-global-shared@aaacc831de+weights@20542a669a" };
 const REST = "understand-shared@0000000001+summarize-article-shared@0000000002+mend-wording-shared@0000000003+structure-shared@0000000004";
 const full = (v: { prefilter: string; score: string }) => `${v.prefilter}+${v.score}+${REST}`;
 /** An X post's judgement stores the post prompts' version after the six steps. */
@@ -217,7 +217,7 @@ test("the report lists the titles and sources selected under the new rules, and 
   assert.match(report, /\| 2026-11-16 \| 刚果（金）延长钴出口配额 \| 合成来源（T1） \| 71\.3 \| 还没有 \|/);
   assert.ok(!report.includes("智利提高铜矿权益金") && !report.includes("原规则下入选的一条"));
   assert.match(renderReport(summary, picks, { generatedAt: "x", titles: 10 }), /\| 智利提高铜矿权益金 ／ 议会表决 \| 合成来源（T1） \| 71\.3 \| 是 \|/);
-  assert.match(report, /- 新规则·版本1：预筛 `prefilter-four-layers-shared@4cbc95fcc9`，评分 `selection-score-global-shared@d3b4cb6ac0\+weights@20542a669a`/);
+  assert.match(report, /- 新规则·版本1：预筛 `prefilter-four-layers-shared@d4450c7ab6`，评分 `selection-score-global-shared@aaacc831de\+weights@20542a669a`/);
   assert.match(report, /没有费用记录或不是人民币的调用单独计数，不当作 0/);
   assert.match(renderReport(summarize([], []), [], { generatedAt: "x", titles: 10 }), /查询范围内没有分析记录/);
 });

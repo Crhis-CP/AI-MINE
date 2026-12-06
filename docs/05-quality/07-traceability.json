@@ -8534,7 +8534,7 @@
   },
   {
    "id": "INV-07",
-   "title": "旧文（资讯线，照 AIHOT：新信源首次导入的、标记为回填的、发现时已晚于来源时间 48 小时以",
+   "title": "旧文（资讯线，照原工程：新信源首次导入的、标记为回填的、发现时已晚于来源时间 48 小时以",
    "main_layer": "L2",
    "status": "rewritten",
    "t_ids": [
@@ -8751,7 +8751,7 @@
   },
   {
    "id": "INV-19",
-   "title": "精选与热点沿用 AIHOT 机制并矿业化（Owner 2026-10-01，DEC-10、DEC",
+   "title": "精选与热点沿用原工程机制并矿业化（Owner 2026-10-01，DEC-10、DEC",
    "main_layer": "L4",
    "status": "rewritten",
    "t_ids": [
@@ -8792,7 +8792,7 @@
   },
   {
    "id": "INV-21",
-   "title": "资讯线报告的出刊时间与时间窗沿用 AIHOT（北京时间：日报每天 08:00 出刊、覆盖前一日 ",
+   "title": "资讯线报告的出刊时间与时间窗沿用原工程（北京时间：日报每天 08:00 出刊、覆盖前一日 ",
    "main_layer": "L2",
    "status": "rewritten",
    "t_ids": [
@@ -12716,7 +12716,7 @@
   },
   {
    "id": "T-145",
-   "title": "旧文判据（照 AIHOT）",
+   "title": "旧文判据（照原工程）",
    "layer": "L2",
    "level": "N",
    "f_ids": [
@@ -13026,7 +13026,7 @@
   },
   {
    "id": "T-158",
-   "title": "精选校准与留出集检查（沿用 AIHOT 的办法）",
+   "title": "精选校准与留出集检查（沿用原工程的办法）",
    "layer": "L5 评审",
    "level": "I/N",
    "f_ids": [
@@ -13117,7 +13117,7 @@
     "T-040"
    ],
    "rem_ids": [],
-   "refs": "ADR-0001；04-aihot-adoption 4.3、4.6、4.8；03-testing-standards §1.1"
+   "refs": "ADR-0001；04-baseline-adoption 4.3、4.6、4.8；03-testing-standards §1.1"
   },
   {
    "id": "AC-M0-02",
@@ -13248,7 +13248,7 @@
     "T-087"
    ],
    "rem_ids": [],
-   "refs": "04-aihot-adoption 4.4；03-testing-standards §1.1"
+   "refs": "04-baseline-adoption 4.4；03-testing-standards §1.1"
   },
   {
    "id": "AC-M0-08",
@@ -13289,7 +13289,7 @@
    ],
    "t_ids": [],
    "rem_ids": [],
-   "refs": "appendix/B-aihot-file-inventory.md B.10；D16-quality-019"
+   "refs": "appendix/B-baseline-file-inventory.md B.10；D16-quality-019"
   },
   {
    "id": "AC-M0-10",
@@ -14292,7 +14292,7 @@
    "rem_ids": [
     "REM-R08"
    ],
-   "refs": "DEC-10、DEC-64；AI-03；AC-OUT-21、AC-OUT-23；BR-SEL-09；路线图 T-0323；AIQ-05；BR-SEL-02、BR-SEL-07、BR-SEL-08；AIHOT docs/selection.md"
+   "refs": "DEC-10、DEC-64；AI-03；AC-OUT-21、AC-OUT-23；BR-SEL-09；路线图 T-0323；AIQ-05；BR-SEL-02、BR-SEL-07、BR-SEL-08；原工程 docs/selection.md"
   },
   {
    "id": "AC-M2-04",
@@ -17034,7 +17034,7 @@
   },
   {
    "id": "REM-R10",
-   "name": "日周月报复用已公开事件，保留更正与下架传播（v2.1：选材沿用 AIHOT，取自精选候选，DEC-65）",
+   "name": "日周月报复用已公开事件，保留更正与下架传播（v2.1：选材沿用原工程，取自精选候选，DEC-65）",
    "ac_ids": [
     "AC-M2-05"
    ],
@@ -18899,7 +18899,7 @@
   },
   {
    "id": "BR-ENR-15",
-   "title": "质量维度分开：关注度评分沿用 AIHOT 机制，与证据、热度互不替代",
+   "title": "质量维度分开：关注度评分沿用原工程机制，与证据、热度互不替代",
    "file": "02-rules/01-business-rules.md",
    "status": "covered",
    "t_ids": [
@@ -20490,7 +20490,7 @@
   },
   {
    "id": "BR-SEL-02",
-   "title": "精选：预筛 + 两次独立评分 + 按信源分级的门槛（沿用 AIHOT；矿业版评分标准是草案，待 ",
+   "title": "精选：预筛 + 两次独立评分 + 按信源分级的门槛（沿用原工程；矿业版评分标准是草案，待 ",
    "file": "02-rules/01-business-rules.md",
    "status": "covered",
    "t_ids": [
@@ -20550,7 +20550,7 @@
   },
   {
    "id": "BR-SEL-05",
-   "title": "热点榜：按事件、48 小时、多个独立信源、前 10（沿用 AIHOT）",
+   "title": "热点榜：按事件、48 小时、多个独立信源、前 10（沿用原工程）",
    "file": "02-rules/01-business-rules.md",
    "status": "covered",
    "t_ids": [
@@ -20579,7 +20579,7 @@
   },
   {
    "id": "BR-SEL-07",
-   "title": "评分的显示：学 AIHOT——“AI 评分 · NN”小标签；没有评分什么都不显示",
+   "title": "评分的显示：学原工程——“AI 评分 · NN”小标签；没有评分什么都不显示",
    "file": "02-rules/01-business-rules.md",
    "status": "covered",
    "t_ids": [
@@ -21325,7 +21325,7 @@
   },
   {
    "id": "BR-TIME-06",
-   "title": "旧文不刷屏：照 AIHOT 判定",
+   "title": "旧文不刷屏：照原工程判定",
    "file": "02-rules/04-time-semantics.md",
    "status": "covered",
    "t_ids": [
@@ -21383,7 +21383,7 @@
   },
   {
    "id": "BR-TIME-09",
-   "title": "报告的出刊时间与时间窗：沿用 AIHOT（北京时间；跨过刊期边界的归入下一期候选池，不设“补录”",
+   "title": "报告的出刊时间与时间窗：沿用原工程（北京时间；跨过刊期边界的归入下一期候选池，不设“补录”",
    "file": "02-rules/04-time-semantics.md",
    "status": "covered",
    "t_ids": [
@@ -21486,7 +21486,7 @@
   },
   {
    "id": "BR-TIME-14",
-   "title": "排序：照 AIHOT 按时间线倒序",
+   "title": "排序：照原工程按时间线倒序",
    "file": "02-rules/04-time-semantics.md",
    "status": "covered",
    "t_ids": [
@@ -21502,7 +21502,7 @@
   },
   {
    "id": "BR-TIME-15",
-   "title": "没有可靠来源日期的新闻材料照 AIHOT 公开；判为未来的来源时间不采用；法规文书另有规则",
+   "title": "没有可靠来源日期的新闻材料照原工程公开；判为未来的来源时间不采用；法规文书另有规则",
    "file": "02-rules/04-time-semantics.md",
    "status": "covered",
    "t_ids": [

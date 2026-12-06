@@ -138,6 +138,7 @@ test("receipt schemas stay in explicit private registration without global leaka
     "usageMonthlyList",
     "usageMonthlyDetail",
     "adminVisits",
+    "adminOpsOverview",
     "modelRegistry",
     "createModelConnection",
     "updateModelConnection",

@@ -615,6 +615,10 @@
     {
       "name": "publication/202611192006_event_rank.sql",
       "dependsOn": ["publication/202611130408_withdrawn_reasons.sql"]
+    },
+    {
+      "name": "sources/202612040100_source_candidates.sql",
+      "dependsOn": ["sources/202611191000_source_jurisdiction_language.sql"]
     }
   ]
 }

@@ -17,8 +17,8 @@ after(async () => {
   await closeDb();
 });
 
-const CLASSIC = "prefilter-shared@aa4cb4ab1b+selection-score-shared@a195d5bf17+weights@20542a669a+understand-shared@0000000001";
-const GLOBAL = "prefilter-four-layers-shared@4cbc95fcc9+selection-score-global-shared@d3b4cb6ac0+weights@20542a669a+understand-shared@0000000001";
+const CLASSIC = "prefilter-shared@ad2688121e+selection-score-shared@868be169a7+weights@20542a669a+understand-shared@0000000001";
+const GLOBAL = "prefilter-four-layers-shared@d4450c7ab6+selection-score-global-shared@aaacc831de+weights@20542a669a+understand-shared@0000000001";
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000);
 /** Rows of every table the replay reads, plus the receipt attempts, to show it wrote nothing. */
 const census = async () => {
@@ -74,7 +74,7 @@ test("the replay counts the stored judgements, SelectBench runs, swipe answers a
   const incomplete = async (article: string, revision: number, version: string, output: Record<string, unknown>, selected: boolean | null) =>
     sql`INSERT INTO analyses(article_id,input_revision,origin,prompt_version,relevance,selected,output,created_at)
       VALUES(${article},${revision},'model',${version},'pass',${selected},${sql.json(output as never)},${at})`;
-  const PREFILTER_ONLY = "prefilter-four-layers-shared@4cbc95fcc9";
+  const PREFILTER_ONLY = "prefilter-four-layers-shared@d4450c7ab6";
   await incomplete(a4, 2, PREFILTER_ONLY, { prefilter: { label: "PASS", reason: "合成" } }, false);
   await incomplete(a2, 3, GLOBAL, { stale_after_response: true, output_applied: false }, null);
   // Case 7 (a second label set below): judged completely only under classic; under global only the two non-judgements.
@@ -92,13 +92,13 @@ test("the replay counts the stored judgements, SelectBench runs, swipe answers a
   ] as const)
     await sql`INSERT INTO selectbench_results(run_id,model,case_id,title,gold,decision) VALUES(${run},'m1',${`owner-20261105-00${n}`},'合成','select',${decision})`;
   await sql`INSERT INTO receipts(logical_key,service,purpose,subject,status,request)
-    VALUES(${`eval-replay-${T}`},'fixture','score_article','evaluation:synthetic','completed',${sql.json({ promptVersion: "selection-score-global-shared@d3b4cb6ac0" })})`;
+    VALUES(${`eval-replay-${T}`},'fixture','score_article','evaluation:synthetic','completed',${sql.json({ promptVersion: "selection-score-global-shared@aaacc831de" })})`;
   // Before the gold was labelled (2026-11-05 Beijing time): not counted. A production receipt is not counted either.
   await sql`INSERT INTO receipts(logical_key,service,purpose,subject,status,request,created_at)
-    VALUES(${`eval-replay-old-${T}`},'fixture','score_article','evaluation:synthetic','completed',${sql.json({ promptVersion: "selection-score-global-shared@d3b4cb6ac0" })},
+    VALUES(${`eval-replay-old-${T}`},'fixture','score_article','evaluation:synthetic','completed',${sql.json({ promptVersion: "selection-score-global-shared@aaacc831de" })},
       '2026-11-04T23:59:00+08:00')`;
   await sql`INSERT INTO receipts(logical_key,service,purpose,subject,status,request)
-    VALUES(${`eval-replay-live-${T}`},'fixture','score_article',${`content:${a1}`},'completed',${sql.json({ promptVersion: "selection-score-global-shared@d3b4cb6ac0" })})`;
+    VALUES(${`eval-replay-live-${T}`},'fixture','score_article',${`content:${a1}`},'completed',${sql.json({ promptVersion: "selection-score-global-shared@aaacc831de" })})`;
 
   // Swipe: two cards of a deck dealt from global analyses; one starred but kept (missed), one answered then taken back.
   const day = "2026-11-12";
@@ -149,8 +149,8 @@ test("the replay counts the stored judgements, SelectBench runs, swipe answers a
   assert.deepEqual(
     report.gold.stored.map((s) => [s.ruleset, s.key]),
     [
-      ["global", "prefilter-four-layers-shared@4cbc95fcc9 | selection-score-global-shared@d3b4cb6ac0+weights@20542a669a"],
-      ["classic", "prefilter-shared@aa4cb4ab1b | selection-score-shared@a195d5bf17+weights@20542a669a"],
+      ["global", "prefilter-four-layers-shared@d4450c7ab6 | selection-score-global-shared@aaacc831de+weights@20542a669a"],
+      ["classic", "prefilter-shared@ad2688121e | selection-score-shared@868be169a7+weights@20542a669a"],
     ],
     "the prefilter-only row makes no rules version of its own",
   );
@@ -166,7 +166,7 @@ test("the replay counts the stored judgements, SelectBench runs, swipe answers a
     [[run, "m1", "global", 3, 1, 2, 1, 1]],
   );
   assert.deepEqual(report.gold.global, { status: "available", from: ["analyses", "selectbench"], scored: 3 });
-  assert.deepEqual(report.gold.evaluationReceipts, [{ purpose: "score_article", version: "selection-score-global-shared@d3b4cb6ac0", receipts: 1 }]);
+  assert.deepEqual(report.gold.evaluationReceipts, [{ purpose: "score_article", version: "selection-score-global-shared@aaacc831de", receipts: 1 }]);
 
   assert.deepEqual(report.swipe.total, { cards: 2, unanswered: 1, days: 1, answered: 1, no: 0, yes: 0, star: 1, missed: 1, extra: 0, widened: 0 });
   assert.deepEqual(

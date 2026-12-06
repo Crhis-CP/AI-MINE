@@ -122,14 +122,30 @@ const EDITABLE = z
   .partial()
   .strict();
 
+/**
+ * identityQueryParams decides how this source's articles are identified, so it is fixed when the source is created
+ * (TASK-0749): changed later, articles already stored, or a collection run still using the old config, would come back
+ * under other identities, as duplicates without their manual decisions. A frozen field leaves no such window.
+ */
+function refuseIdentityChange(before: Record<string, unknown>, after: Record<string, unknown>): void {
+  if (stableJson(before.identityQueryParams ?? null) !== stableJson(after.identityQueryParams ?? null))
+    throw new Conflict("“区分文章的参数”只能在新建信源时设置，之后不能修改：修改会让同一篇稿件的身份改变，产生重复稿件，并与已有的人工决定脱钩。");
+}
+
+/**
+ * With `within`, the change (version check, audit, republication queue) runs inside the caller's transaction and commits
+ * or rolls back with the caller's other writes (the source pipeline's promotion, TASK-0770).
+ */
 export async function updateSource(
   id: string,
   input: { patch: unknown; version: string; reason?: string; config_command?: "activate_draft"; draft_id?: number; preview_id?: number },
   actor: string,
   principal?: AdminPrincipal,
+  within?: Tx,
 ) {
   const patch = EDITABLE.parse(input.patch);
-  return sql.begin(async (tx) => {
+  const begin = <T>(run: (tx: Tx) => Promise<T>) => (within ? run(within) : sql.begin(run));
+  return begin(async (tx) => {
     if (principal) await requireOwner(principal, tx);
     await tx`SELECT pg_advisory_xact_lock(23621, hashtext(${id}))`;
     const [before] = await tx`SELECT * FROM sources WHERE id = ${id} FOR UPDATE`;
@@ -140,11 +156,13 @@ export async function updateSource(
       const [draft] = await tx`SELECT config FROM sources.source_config_drafts WHERE id=${input.draft_id ?? null} AND source_id=${id}`;
       if (!draft) throw new Conflict("信源配置草稿不存在");
       patch.config = draft.config as Record<string, unknown>;
+      refuseIdentityChange(before.config as Record<string, unknown>, patch.config);
       const preview = await requireSuccessfulSourcePreview({ id, kind: before.kind as SourceRow["kind"], config: patch.config }, tx, input.preview_id);
       await tx`INSERT INTO sources.source_config_activations(source_id,draft_id,preview_id,config,actor)
         VALUES(${id},${input.draft_id!},${preview.id},${tx.json(patch.config as never)},${actor})`;
     } else if (patch.config && stableJson(patch.config) !== stableJson(before.config)) {
       assertSupportedConfig(before.kind as SourceRow["kind"], patch.config);
+      refuseIdentityChange(before.config as Record<string, unknown>, patch.config);
       const draft = await saveSourceDraft(id, String(before.kind), patch.config, actor, tx);
       return { ...before, draft, pending_config: true };
     }
@@ -507,6 +525,13 @@ export async function fetchNow(id: string, actor: string, principal?: AdminPrinc
 /** The sources on one business line (ADR-0016), for checks of one line that must not count the other line's material. */
 export async function sourceIdsOnLane(lane: SourceRow["lane"]): Promise<string[]> {
   return (await sql<{ id: string }[]>`SELECT id FROM sources WHERE lane = ${lane}`).map((r) => r.id);
+}
+
+/** Each source's participation mode (editorial, hot_signal, isolated), for public reads that check many items at once. */
+export async function sourceParticipationModes(ids: readonly string[], db: Db = sql): Promise<Map<string, string>> {
+  if (!ids.length) return new Map();
+  const rows = await db<{ id: string; participation_mode: string }[]>`SELECT id,participation_mode FROM sources WHERE id=ANY(${[...ids]}::text[])`;
+  return new Map(rows.map((r) => [r.id, r.participation_mode]));
 }
 
 /** Scheduled processing recovery respects sources explicitly paused or archived by an editor. */
