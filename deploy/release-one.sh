@@ -49,11 +49,12 @@ phase=fetch
 if [[ $route == layers ]]; then
   if python3 -B "$here/oci_cache.py" fetch "$sha" "$local_dir/registry" --cache "$cache_root" > "$local_dir/layers.json" 2> "$local_dir/layers.log"; then
     fetched=1
-    read -r tree manifest source bytes < <(python3 - "$local_dir/layers.json" <<'PY'
+    read -r tree manifest source bytes run_id run_attempt < <(python3 - "$local_dir/layers.json" <<'PY'
 import json,sys
-p=json.load(open(sys.argv[1])); print(p['tree'], p['manifest_sha256'], p['source_sha256'], p['blob_bytes']+p['small_bytes'])
+p=json.load(open(sys.argv[1])); print(p['tree'], p['manifest_sha256'], p['source_sha256'], p['blob_bytes']+p['small_bytes'], p['run_id'], p['run_attempt'])
 PY
 )
+    [[ $run_id =~ ^[0-9]+$ && $run_attempt =~ ^[0-9]+$ ]] || { echo 'Layer route chose no run' >&2; exit 1; }
   else
     route=bundle
     fallback="发布机取层：$(tail -n 1 "$local_dir/layers.log")"
@@ -108,7 +109,11 @@ layers_transfer() {
 bundle_transfer() {
   phase=fetch
   local fetch_start=$SECONDS transfer_start
-  python3 -B "$here/fetch-release.py" "$sha" "$local_dir/files" > "$local_dir/proof.json"
+  # Once the layer route chose a run, the bundle is that run's: the same image the server reserved room for and the
+  # registry will tag (TASK-0773). Without a choice, fetch-release.py applies the same rule.
+  local bind=
+  [[ -z $fetched ]] || bind="--run $run_id --attempt $run_attempt"
+  python3 -B "$here/fetch-release.py" "$sha" "$local_dir/files" $bind > "$local_dir/proof.json"
   read -r tree manifest source bytes < <(python3 - "$local_dir" <<'PY'
 import json,sys
 from pathlib import Path

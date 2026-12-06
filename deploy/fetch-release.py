@@ -1,7 +1,17 @@
 #!/usr/bin/env python3
-"""Download the four files for an exact successful push of main; validate GitHub's archive digest first."""
+"""Download the four files of an exact successful full verification of main; validate GitHub's archive digest first.
+
+Which run (TASK-0773): a push to main and a release run by hand (verify.yml with publish=true, TASK-0771) both verify
+fully and upload the four files, and two runs of one commit may hold different images. The bundle must be the image
+the layer route chose, the server reserved room for, and the registry will tag release-<commit>:
+- with --run and --attempt (release-one.sh passes the layer route's choice), exactly that run and attempt, or nothing;
+- otherwise the layer route's rule: the newest run that pushed an image (an unexpired registry-release artifact), with
+  its own four files, or nothing;
+- when no run pushed one, the newest push of main. A run by hand that pushed nothing is never used.
+"""
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -18,6 +28,20 @@ def api(path):
     return json.loads(subprocess.check_output(["gh", "api", "repos/" + REPO + "/" + path]))
 
 
+def listed(api, path, key, pages=10):
+    """Every entry of a paged GitHub list, 100 a page, at most `pages` pages: one more page is read to tell exactly
+    pages * 100 entries from more, which are refused, not cut short. Kept here, not imported from oci_cache.py, so the
+    bundle route does not depend on the layer route's code."""
+    found = []
+    for page in range(1, pages + 2):
+        batch = api(f"{path}&per_page=100&page={page}" if "?" in path else f"{path}?per_page=100&page={page}")[key]
+        require(page <= pages or not batch, f"More than {pages * 100} {key} listed for {path.split('?')[0]}")
+        found += batch
+        if len(batch) < 100:
+            return found
+    return found
+
+
 def unpack(path, dest, checksum):
     require("sha256:" + file_info(path)["sha256"] == checksum, "GitHub artifact digest mismatch")
     names = [*FILES.values(), "release-manifest.json"]
@@ -28,18 +52,66 @@ def unpack(path, dest, checksum):
                 shutil.copyfileobj(source, target, 1024 * 1024)
 
 
-def fetch(sha, directory):
+def newest_first(runs):
+    return sorted(runs, key=lambda r: (r.get("run_started_at") or r.get("created_at") or "", r["id"]), reverse=True)
+
+
+def artifact(sha, run, prefix):
+    """The run's unexpired artifact of this attempt with that prefix: one, none (None), or an error when ambiguous."""
+    name = f"{prefix}-{sha}-attempt-{run['run_attempt']}"
+    found = [item for item in listed(api, f"actions/runs/{run['id']}/artifacts", "artifacts") if item["name"] == name and not item["expired"]]
+    require(len(found) <= 1, f"Artifact {name} ambiguous")
+    return found[0] if found else None
+
+
+def choose(sha, candidates, run_id=None, attempt=None):
+    """The run and its four-file artifact (see the module docstring), and whether it pushed an image."""
+    if run_id is not None:
+        bound = [r for r in candidates if str(r["id"]) == str(run_id) and str(r["run_attempt"]) == str(attempt)]
+        require(bound, f"Run {run_id} attempt {attempt} is not a successful full main verification of this SHA")
+        item = artifact(sha, bound[0], "verified-release")
+        require(item is not None, f"The four files of run {run_id} attempt {attempt} are missing or expired")
+        return bound[0], item, artifact(sha, bound[0], "registry-release") is not None
+    for run in newest_first(candidates):
+        if artifact(sha, run, "registry-release") is not None:
+            item = artifact(sha, run, "verified-release")
+            require(item is not None, f"The four files of run {run['id']}, which pushed this commit's image, are missing or expired")
+            return run, item, True
+    for run in newest_first([r for r in candidates if r["event"] == "push"]):
+        item = artifact(sha, run, "verified-release")
+        if item is not None:
+            return run, item, False
+    raise ValueError("No unexpired four files for this SHA: run verify.yml on main with publish=true first (TASK-0771)")
+
+
+def place(files, directory, sha, tree, checksum):
+    """Keep the directory when it already holds these exact files; otherwise replace it with the files just verified:
+    a retry with the same run reuses it, a retry that chose another run (another manifest) or a damaged one replaces it."""
+    for leftover in directory.parent.glob(f"{directory.name}.replaced-*"):  # an earlier replacement cut short
+        shutil.rmtree(leftover)
+    if directory.exists():
+        try:
+            verify_bundle(directory, sha, tree, checksum)
+            return "reused"
+        except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
+            stale = directory.with_name(f"{directory.name}.replaced-{os.getpid()}")
+            directory.rename(stale)
+            files.rename(directory)
+            shutil.rmtree(stale)
+            return "replaced"
+    files.rename(directory)
+    return "new"
+
+
+def fetch(sha, directory, run_id=None, attempt=None):
     require(re.fullmatch(r"[a-f0-9]{40}", sha), "Expected a full commit SHA")
+    require((run_id is None) == (attempt is None), "--run and --attempt go together")
     tree = api("git/commits/" + sha)["tree"]["sha"]
-    runs = api("actions/workflows/verify.yml/runs?event=push&branch=main&status=success&head_sha=" + sha)
-    run = next((r for r in runs["workflow_runs"] if r["head_sha"] == sha and r["head_branch"] == "main"
-                and r["event"] == "push" and r["conclusion"] == "success" and r["head_repository"]["full_name"] == REPO), None)
-    require(run is not None, "No successful full main verification for this SHA")
-    name = f"verified-release-{sha}-attempt-{run['run_attempt']}"
-    entries = api(f"actions/runs/{run['id']}/artifacts")["artifacts"]
-    matches = [item for item in entries if item["name"] == name and not item["expired"]]
-    require(len(matches) == 1, "Exact successful run artifact missing, expired or ambiguous")
-    item = matches[0]
+    runs = listed(api, "actions/workflows/verify.yml/runs?branch=main&status=success&head_sha=" + sha, "workflow_runs")
+    candidates = [r for r in runs if r["head_sha"] == sha and r["head_branch"] == "main" and r["event"] in ("push", "workflow_dispatch")
+                  and r["conclusion"] == "success" and r["head_repository"]["full_name"] == REPO]
+    require(candidates, "No successful full main verification for this SHA")
+    run, item, published = choose(sha, candidates, run_id, attempt)
     directory.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=directory.parent) as temporary:
         tmp = Path(temporary)
@@ -53,16 +125,17 @@ def fetch(sha, directory):
         manifest = verify_bundle(files, sha, tree, checksum)
         require(manifest["workflow"] == {"repository": REPO, "run_id": str(run["id"]), "run_attempt": str(run["run_attempt"])},
                 "Manifest workflow does not match GitHub")
-        if directory.exists():
-            verify_bundle(directory, sha, tree, checksum)
-        else:
-            files.rename(directory)
-    return {"sha": sha, "tree": tree, "manifest_sha256": checksum, "source_sha256": manifest["source"]["sha256"], "run": run["html_url"]}
+        directory_state = place(files, directory, sha, tree, checksum)
+    return {"sha": sha, "tree": tree, "manifest_sha256": checksum, "source_sha256": manifest["source"]["sha256"], "run": run["html_url"],
+            "run_id": str(run["id"]), "run_attempt": str(run["run_attempt"]), "event": run["event"], "published": published,
+            "bound": run_id is not None, "directory": directory_state}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sha")
     parser.add_argument("directory", type=Path)
+    parser.add_argument("--run", help="the run the layer route chose (TASK-0773)")
+    parser.add_argument("--attempt")
     args = parser.parse_args()
-    print(json.dumps(fetch(args.sha, args.directory)))
+    print(json.dumps(fetch(args.sha, args.directory, args.run, args.attempt)))

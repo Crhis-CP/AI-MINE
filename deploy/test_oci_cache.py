@@ -183,9 +183,21 @@ class Operator(Fixture):
         self.assertEqual(proof["downloaded_blobs"], 5)
 
     def test_a_list_longer_than_the_pages_read_is_refused(self):
-        endless = lambda path, output=None: {"artifacts": [{}] * 100}
+        def lister(total):
+            return lambda path, output=None: {"artifacts": [{}] * max(0, min(100, total - 100 * (int(path.rsplit("=", 1)[1]) - 1)))}
+        self.assertEqual(len(oci_cache.listed(lister(300), "actions/runs/1/artifacts", "artifacts", pages=3)), 300)
         with self.assertRaisesRegex(ValueError, "More than 300 artifacts"):
-            oci_cache.listed(endless, "actions/runs/1/artifacts", "artifacts", pages=3)
+            oci_cache.listed(lister(301), "actions/runs/1/artifacts", "artifacts", pages=3)
+
+    def test_the_proof_names_the_run_and_an_earlier_download_from_another_run_is_replaced(self):
+        proof, _ = self.fetch(self.first)
+        self.assertEqual((proof["run_id"], proof["run_attempt"]), ("7", "1"))
+        out = self.cache / self.first / "registry"
+        (out / oci_cache.RECORD).write_text("{}")  # what another run (or a cut-off copy) left
+        (self.cache / self.first / "registry.replaced-1").mkdir()  # an earlier replacement cut short
+        self.fetch(self.first)
+        self.assertEqual(json.loads((out / oci_cache.RECORD).read_text()), self.releases[self.first]["record"])
+        self.assertEqual(sorted(p.name for p in (self.cache / self.first).iterdir()), ["registry"])
 
     def test_a_bad_layer_is_fetched_once_more_then_the_bundle_takes_over(self):
         bad = self.releases[self.first]["record"]["layers"][1]["digest"]
@@ -714,20 +726,23 @@ echo "Total bytes sent: 1,234"
     CURL = """#!/usr/bin/env bash
 echo '{"ok": true, "db": "ok", "release": "%s"}'
 """
-    FETCH = """import json, sys
+    FETCH = """import json, os, sys
 from pathlib import Path
+if os.path.exists(os.environ["STATE"] + "/fail-fetch"):
+    sys.exit("registry unreachable")
 out = Path(sys.argv[3]); out.mkdir(parents=True, exist_ok=True)
-print(json.dumps({"tree": "t", "manifest_sha256": "m", "source_sha256": "s", "blob_bytes": 900, "small_bytes": 100,
+print(json.dumps({"tree": "t", "manifest_sha256": "m", "source_sha256": "s", "blob_bytes": 900, "small_bytes": 100, "run_id": "47", "run_attempt": "2",
                   "artifact_bytes": 40, "downloaded_bytes": 340, "downloaded_blobs": 1, "cached_blobs": 2, "seconds": 4, "bundle_bytes": 5000,
                   "blobs": [{"digest": "sha256:" + "d" * 64}]}))
 """
-    BUNDLE = """import json, sys
+    BUNDLE = """import json, os, sys
 from pathlib import Path
+open(os.environ["STATE"] + "/bundle-args", "a").write(" ".join(sys.argv[1:]) + "\\n")
 out = Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True); (out / "image.tar.gz").write_bytes(b"x" * 10)
 print(json.dumps({"tree": "t", "manifest_sha256": "m", "source_sha256": "s"}))
 """
 
-    def release(self, fail_import=False, fail_layers=False, cut_layers=False, **env):
+    def release(self, fail_import=False, fail_layers=False, cut_layers=False, fail_fetch=False, **env):
         here, bin_, state = self.root / "here", self.root / "bin", self.root / "state"
         for folder in (here, bin_, state):
             folder.mkdir(exist_ok=True)
@@ -744,6 +759,8 @@ print(json.dumps({"tree": "t", "manifest_sha256": "m", "source_sha256": "s"}))
             (state / "fail-layers").touch()
         if cut_layers:
             (state / "cut-layers").touch()
+        if fail_fetch:
+            (state / "fail-fetch").touch()
         environment = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "STATE": str(state), "AIMINE_SSH": "prod",
                        "AIMINE_RSYNC": str(bin_ / "rsync-stub"), "AIMINE_RELEASE_CACHE": str(self.root / "cache"), **env}
         return subprocess.run(["bash", str(here / "release-one.sh"), self.first], capture_output=True, text=True, env=environment,
@@ -767,12 +784,21 @@ print(json.dumps({"tree": "t", "manifest_sha256": "m", "source_sha256": "s"}))
         log = (self.root / "state" / "ssh.log").read_text()
         self.assertEqual(log.count("bash -s"), 2)
         self.assertIn("release-transfer.py verify", log)
+        # The bundle is the run the layer route chose (TASK-0773).
+        self.assertEqual((self.root / "state" / "bundle-args").read_text().split()[2:], ["--run", "47", "--attempt", "2"])
 
     def test_a_layer_transfer_cut_off_still_counts_what_it_sent(self):
         result = self.release(fail_layers=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertRegex(result.stdout, "整包（层缓存未用：层传输（传层））：.*传给服务器共 3702 字节（层路线 2468，整包 1234）")
         self.assertEqual((self.root / "state" / "ssh.log").read_text().count("bash -s"), 1)
+        self.assertEqual((self.root / "state" / "bundle-args").read_text().split()[2:], ["--run", "47", "--attempt", "2"])
+
+    def test_without_layers_fetched_the_bundle_chooses_its_run_by_the_same_rule(self):
+        result = self.release(fail_fetch=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("层缓存未用：发布机取层：registry unreachable", result.stdout)
+        self.assertEqual((self.root / "state" / "bundle-args").read_text().split()[2:], [])
 
     def test_a_transfer_killed_before_its_totals_is_reported_as_a_lower_bound(self):
         result = self.release(cut_layers=True)
@@ -805,6 +831,7 @@ print(json.dumps({"tree": "t", "manifest_sha256": "m", "source_sha256": "s"}))
         log = (self.root / "state" / "ssh.log").read_text()
         self.assertNotIn("oci_cache.py prepare", log)
         self.assertIn("release-transfer.py prepare " + self.first, log)
+        self.assertEqual((self.root / "state" / "bundle-args").read_text().split()[2:], [])
         self.assertIn("--basis /opt/aimine-release-stage/channel-" + "a" * 40 + "/files", log)
 
     def test_the_same_explicit_basis_reaches_the_layer_preparation(self):

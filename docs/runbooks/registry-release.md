@@ -39,6 +39,7 @@ gh workflow run verify.yml --ref main -f publish=true
 
 ## 出事怎么办
 
+- **整包退路（TASK-0773）**：层路线失败时 `release-one.sh` 改走整包。取层已成功时，整包只用层路线选定的那一次运行、同一 attempt 的四文件制品（`fetch-release.py --run --attempt`），服务器预留的空间和日后补打的 `release-` 都是这份镜像；那份过期就失败，不换别的运行。取层本身失败时按同一规则选：最新的推过镜像的运行；一次都没推过时只用 push 运行，没勾 `publish` 的手动运行不用。合并 7 天后才上线、push 的制品已过期也不影响，只要上线前 `publish=true` 跑过。发布机上同一提交的本地目录换了运行会整体替换，不再因清单不同而中止。实际用的哪次，看 `proof.json` 的 `run_id`、`run_attempt`、`bound`。
 - **`publish-image` 失败**：这次手动运行会显示失败，现有发布脚本 `fetch-release.py` 只认成功的运行。处理：在 Actions 页面对这次运行选“重跑全部作业”（Re-run all jobs）。**不要选“只重跑失败的作业”**：制品名里带运行 attempt，只重跑失败作业会让 attempt 加一而四文件制品还是上一个 attempt 的，现有发布脚本和本作业都会找不到制品。
 - **推送报权限错误**：仓库设置里 Actions 的工作流权限、或包设置里“管理 Actions 访问”没有给本仓库写权限。由 Owner 在包设置里给 `Crhis-CP/AI-MINE` 加写权限（不花钱）。
 - **服务器匿名拉不到**：包是私有的。由 Owner 在 GitHub 个人主页 → Packages → `ai-mine` → Package settings → Change visibility 改为 Public。镜像只含公开仓库的代码，不含密钥与部署信息。
