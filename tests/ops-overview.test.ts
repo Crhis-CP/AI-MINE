@@ -189,6 +189,9 @@ test("the source part counts running sources by use and fetch health, each count
   await candidate(4, "parked", "unreachable");
   await candidate(5, "rejected", "silent", new Date(now - 86_400_000));
   await candidate(6, "promoted", null, new Date(now - 10 * 86_400_000));
+  // Promoted three days ago, then taken over by a person: still this week's promotion.
+  await sql`INSERT INTO sources.source_candidates(id, url, country, region, publisher, name, hint_hash, state, decided_at, promoted_at)
+    VALUES('ov-zz-c7', 'https://c7.zz.invalid/news', 'ZZ', 'ZZ', 'media', '候选 7', 'h', 'released', ${new Date(now - 60_000)}, ${new Date(now - 3 * 86_400_000)})`;
 
   const o = OpsOverview.parse(await opsOverview(now));
   const s = o.sources!;
@@ -201,7 +204,7 @@ test("the source part counts running sources by use and fetch health, each count
   const grew = (key: keyof typeof s.pipeline.states) => s.pipeline.states[key] - before.pipeline.states[key];
   assert.deepEqual([grew("pending"), grew("parked"), grew("rejected"), grew("promoted")], [2, 2, 1, 1]);
   assert.equal(s.pipeline.rejected_week - before.pipeline.rejected_week, 1);
-  assert.equal(s.pipeline.promoted_week, before.pipeline.promoted_week, "a promotion ten days ago is not this week's");
+  assert.equal(s.pipeline.promoted_week - before.pipeline.promoted_week, 1, "the released one counts; a promotion ten days ago does not");
   assert.ok(s.pipeline.parked_reasons.some((r) => r.label === "需要人工写采集配置"));
   await sql`DELETE FROM sources.source_candidates WHERE country = 'ZZ'`;
   await sql`DELETE FROM sources WHERE id LIKE 'ov-zz-%'`;
@@ -214,13 +217,15 @@ test("the sources with problems are read from the worker's check, most serious f
     item("sources.quality.ar-mining", "编辑内容信源「矿业部」文章质量待核实"),
     item("hot.late", "热点榜超过 20 分钟没有更新"),
     item("sources.failing.auto-AR-x1.v2", "编辑内容信源「萨尔塔」连续抓取失败"),
+    item("sources.details.ar-mining", "编辑内容信源「矿业部」详情补全失败"),
   ];
   assert.deepEqual(
-    troubledSources({ checked: true, checked_at: at, items }).map((s) => [s.problem, s.id, s.label]),
+    troubledSources({ checked: true, checked_at: at, items }).map((s) => [s.id, s.name, s.problems.map((p) => p.label)]),
     [
-      ["failing", "auto-AR-x1.v2", "连续抓取失败"],
-      ["quality", "ar-mining", "文章质量待核实"],
+      ["auto-AR-x1.v2", "萨尔塔", ["连续抓取失败"]],
+      ["ar-mining", "矿业部", ["详情补全失败", "文章质量待核实"]],
     ],
+    "one source with two problems is listed once",
   );
   assert.deepEqual(troubledSources({ checked: false, checked_at: at, items }), []);
 });

@@ -83,11 +83,15 @@ export function SourcesCard({ sources, problems }: { sources: Overview["sources"
               ) : (
                 <ul className="space-y-1.5 text-[13px]">
                   {troubled.slice(0, SHOWN_TROUBLED).map((s) => (
-                    <li key={`${s.problem}.${s.id}`} className="flex items-baseline gap-2">
-                      <Badge tone={s.problem === "failing" || s.problem === "unstable" ? "bad" : "muted"}>{s.label}</Badge>
-                      <Link to={`/admin/sources/${encodeURIComponent(s.id)}`} className="min-w-0 truncate text-ink-2 hover:text-ink" title={s.title}>
-                        {s.title}
+                    <li key={s.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                      <Link to={`/admin/sources/${encodeURIComponent(s.id)}`} className="min-w-0 truncate text-ink-2 hover:text-ink" title={s.name}>
+                        {s.name}
                       </Link>
+                      {s.problems.map((p) => (
+                        <Badge key={p.problem} tone={p.problem === "failing" || p.problem === "unstable" ? "bad" : "muted"}>
+                          {p.label}
+                        </Badge>
+                      ))}
                     </li>
                   ))}
                   {troubled.length > SHOWN_TROUBLED && (

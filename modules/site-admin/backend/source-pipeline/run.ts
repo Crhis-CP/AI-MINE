@@ -731,9 +731,11 @@ export async function sourceStandings(now = Date.now()) {
       GROUP BY 1,2,3`,
     sql<{ country: string; state: CandidateState; reason: string | null; n: number }[]>`
       SELECT country,state,reason,count(*)::int AS n FROM sources.source_candidates GROUP BY 1,2,3`,
-    sql<{ state: string; n: number }[]>`
-      SELECT state,count(*)::int AS n FROM sources.source_candidates
-      WHERE state IN ('promoted','rejected') AND decided_at>=${weekAgo} GROUP BY 1`,
+    // A promotion stays counted after a person takes the source over (released keeps promoted_at, not decided_at).
+    sql<{ promoted: number; rejected: number }[]>`
+      SELECT count(*) FILTER(WHERE promoted_at>=${weekAgo})::int AS promoted,
+        count(*) FILTER(WHERE state='rejected' AND decided_at>=${weekAgo})::int AS rejected
+      FROM sources.source_candidates`,
     pipelineMode(),
   ]);
   const uses = { editorial: 0, hot_signal: 0, isolated: 0 };
@@ -771,7 +773,7 @@ export async function sourceStandings(now = Date.now()) {
       parked.set(why, (parked.get(why) ?? 0) + r.n);
     }
   }
-  const week = Object.fromEntries(decided.map((d) => [d.state, d.n]));
+  const week = decided[0]!;
   return {
     uses,
     health,
@@ -780,8 +782,8 @@ export async function sourceStandings(now = Date.now()) {
       mode,
       states,
       parked_reasons: [...parked].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count),
-      promoted_week: week.promoted ?? 0,
-      rejected_week: week.rejected ?? 0,
+      promoted_week: week.promoted,
+      rejected_week: week.rejected,
     },
   };
 }

@@ -12,20 +12,29 @@ export const SOURCE_PROBLEMS: Record<string, string> = {
   presentation: "正文展示待处理",
 };
 export interface TroubledSource {
-  problem: string;
-  label: string;
   id: string;
-  title: string;
+  /** The source's name as the alert wrote it, or its id. */
+  name: string;
+  /** Its problems, most serious first; one source with several problems is listed once. */
+  problems: { problem: string; label: string }[];
 }
-/** The sources the worker's last check found a problem with, most serious kind first; empty when the check is not current. */
+const rank = (problem: string) => {
+  const at = Object.keys(SOURCE_PROBLEMS).indexOf(problem);
+  return at < 0 ? 99 : at;
+};
+/** The sources the worker's last check found a problem with, most serious first; empty when the check is not current. */
 export function troubledSources(problems: OpsOverview["problems"]): TroubledSource[] {
   if (!problems.checked) return [];
-  const order = Object.keys(SOURCE_PROBLEMS);
-  return problems.items
-    .flatMap((p) => {
-      const [scope, problem] = p.key.split(".", 2);
-      if (scope !== "sources" || !problem) return [];
-      return [{ problem, label: SOURCE_PROBLEMS[problem] ?? problem, id: p.key.slice(`sources.${problem}.`.length), title: p.title }];
-    })
-    .sort((a, b) => (order.indexOf(a.problem) + 1 || 99) - (order.indexOf(b.problem) + 1 || 99));
+  const sources = new Map<string, TroubledSource>();
+  for (const p of problems.items) {
+    const [scope, problem] = p.key.split(".", 2);
+    if (scope !== "sources" || !problem) continue;
+    const id = p.key.slice(`sources.${problem}.`.length);
+    let source = sources.get(id);
+    if (!source) sources.set(id, (source = { id, name: /「(.+)」/.exec(p.title)?.[1] ?? id, problems: [] }));
+    if (!source.problems.some((q) => q.problem === problem)) source.problems.push({ problem, label: SOURCE_PROBLEMS[problem] ?? problem });
+  }
+  const list = [...sources.values()];
+  for (const s of list) s.problems.sort((a, b) => rank(a.problem) - rank(b.problem));
+  return list.sort((a, b) => rank(a.problems[0]!.problem) - rank(b.problems[0]!.problem) || b.problems.length - a.problems.length);
 }
