@@ -4,6 +4,9 @@ export const STALE_ON_DISCOVERY_MS = 48 * 3600 * 1000;
 // Source times more than an hour in the future are not trusted.
 export const FUTURE_TOLERANCE_MS = 3600 * 1000;
 
+/** Reasons decideTimeline sets by itself; any other backfill reason was given explicitly and is kept on a re-decision. */
+export const AUTOMATIC_BACKFILL_REASONS: readonly string[] = ["unknown-publication-time", "future-publication-time", "stale-on-discovery"];
+
 export interface TimelineDecision {
   publishedAt: Date | null;
   timelineAt: Date;
@@ -14,10 +17,13 @@ export interface TimelineDecision {
 /** The one timeline rule shared by every entrance. */
 export function decideTimeline(claimed: Date | null | undefined, discoveredAt: Date, explicitBackfill?: string | null): TimelineDecision {
   let publishedAt: Date | null = claimed && Number.isFinite(claimed.getTime()) ? claimed : null;
-  if (publishedAt && publishedAt.getTime() > discoveredAt.getTime() + FUTURE_TOLERANCE_MS) publishedAt = null;
+  // A time in the future is untrusted like a missing one, but recorded apart: a whole source of them is usually a
+  // wrong time zone, which the source health report names (sources/health.ts).
+  const future = !!publishedAt && publishedAt.getTime() > discoveredAt.getTime() + FUTURE_TOLERANCE_MS;
+  if (future) publishedAt = null;
   let backfillReason: string | null = null;
   if (explicitBackfill) backfillReason = explicitBackfill;
-  else if (!publishedAt) backfillReason = "unknown-publication-time";
+  else if (!publishedAt) backfillReason = future ? "future-publication-time" : "unknown-publication-time";
   else if (publishedAt && discoveredAt.getTime() - publishedAt.getTime() > STALE_ON_DISCOVERY_MS) backfillReason = "stale-on-discovery";
   const backfill = backfillReason !== null;
   const timelineAt = backfill && publishedAt ? publishedAt : discoveredAt;

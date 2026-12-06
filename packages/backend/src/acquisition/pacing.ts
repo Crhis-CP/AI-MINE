@@ -178,3 +178,11 @@ export async function crawlClock() {
   const [row] = await sql<{ now: Date }[]>`SELECT pg_catalog.clock_timestamp() AS now`;
   return row!.now;
 }
+
+/** When a new request to this URL's host may start under its pacing and cool-down (the epoch when it may start now). */
+export async function hostReadyAt(url: string): Promise<Date> {
+  const host = new URL(url).hostname.toLowerCase();
+  const [h] = await sql<{ at: Date }[]>`SELECT greatest(next_slot,cooldown_until,last_finished+make_interval(secs=>min_interval_ms/1000.0)) AS at
+    FROM acquisition.crawl_hosts WHERE host=${host}`;
+  return h?.at ?? new Date(0);
+}

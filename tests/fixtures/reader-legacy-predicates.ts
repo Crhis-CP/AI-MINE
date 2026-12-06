@@ -5,7 +5,7 @@ import type { TextMatchValues, ReadMatcherValues } from "../../packages/backend/
 type Fragment = ReturnType<typeof sql>;
 export function legacyText(column: Fragment, values: TextMatchValues) {
   const parts = [
-    ...values.likes.map((pattern) => sql`${column} ILIKE ${pattern}`),
+    ...[...values.likes, ...values.ilikes].map((pattern) => sql`${column} ILIKE ${pattern}`),
     ...values.latin.map((pattern) => sql`${column} ~* ${pattern}`),
     ...values.guardLikes.map((pattern, i) => sql`regexp_replace(${column},${values.guardRemovals[i]!},'','gi') ILIKE ${pattern}`),
   ];

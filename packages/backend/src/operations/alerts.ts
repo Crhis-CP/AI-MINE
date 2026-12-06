@@ -1,4 +1,4 @@
-import { accountOutOfMoney } from "../providers/provider-errors.ts";
+import { ACCOUNT_OUT_SQL, accountOutOfMoney } from "../providers/provider-errors.ts";
 import { BALANCE_FLOOR_YUAN, BALANCE_WARN_DAYS, lowBalances } from "../providers/account-balance.ts";
 // The worker schedules the reading through this module: the backend package takes no new exports.
 export { readAccountBalances } from "../providers/account-balance.ts";
@@ -619,6 +619,7 @@ async function providerFindings(observeCheck?: (key: string) => void, now = Date
            (count(a.id) FILTER (WHERE a.started_at > now() - interval '1 hour'))::int AS hour, count(a.id)::int AS day
     FROM budgets b
     JOIN receipt_attempts a ON coalesce(a.quota_service,a.service) = b.service AND a.origin = 'live' AND a.started_at > now() - interval '1 day'
+      AND (a.status <> 'failed' OR coalesce(a.error, '') !~* ${ACCOUNT_OUT_SQL})
     WHERE b.per_minute > 0 AND b.per_hour > 0 AND b.per_day > 0
     GROUP BY 1, 2, 3
     HAVING count(a.id) FILTER (WHERE a.started_at > now() - interval '1 hour') >= b.per_hour * 0.8 OR count(a.id) >= b.per_day * 0.8`;
@@ -659,6 +660,48 @@ function findingFingerprint(f: Finding) {
   if (f.key.startsWith("sources.failing.")) detail = detail?.replace(/连续失败 \d+ 次/, "连续失败");
   if (/^sources\.(unstable|details)\./.test(f.key)) detail = undefined;
   return JSON.stringify([f.level, f.title, f.impact, f.heals, f.action, detail]);
+}
+
+/** One finding as the ops.alerts run record keeps it for the admin overview: plain words, no detail or error text. */
+export interface CheckedFinding {
+  key: string;
+  level: Level;
+  title: string;
+  impact: string | null;
+  heals: string | null;
+  action: string | null;
+  since: string | null;
+}
+const CHECKED_FINDINGS_MAX = 200;
+
+/** A round's findings as kept, most urgent first, so a cut at the limit drops follow-ups, never an alert (#626 review). */
+export function checkedFindings(all: readonly Finding[], state: Record<string, { since?: string }> = {}): CheckedFinding[] {
+  const urgency = { now: 0, today: 1, digest: 2 } as const;
+  return all
+    .map((f, i) => ({ f, i }))
+    .sort((a, b) => urgency[a.f.level] - urgency[b.f.level] || a.i - b.i)
+    .slice(0, CHECKED_FINDINGS_MAX)
+    .map(({ f }) => ({
+      key: f.key,
+      level: f.level,
+      title: f.title,
+      impact: f.impact ?? null,
+      heals: f.heals ?? null,
+      action: f.action ?? null,
+      since: state[f.key]?.since ?? (f.since && Number.isFinite(f.since.getTime()) ? f.since.toISOString() : null),
+    }));
+}
+
+/**
+ * The worker's last completed check (TASK-0775): when it finished and what it found. null before any completed run;
+ * findings is null for a run recorded before the findings were kept.
+ */
+export async function latestAlertCheck(): Promise<{ at: Date; findings: CheckedFinding[] | null } | null> {
+  const [row] = await sql<{ finished_at: Date | null; started_at: Date; detail: { findings?: unknown } | null }[]>`
+    SELECT finished_at, started_at, detail FROM job_runs WHERE job = 'ops.alerts' AND status = 'ok'
+    ORDER BY started_at DESC, id DESC LIMIT 1`;
+  if (!row) return null;
+  return { at: row.finished_at ?? row.started_at, findings: Array.isArray(row.detail?.findings) ? (row.detail.findings as CheckedFinding[]) : null };
 }
 
 /** Every 10 minutes: new problems and recoveries of the now/today levels go out; digest items wait for 09:00. */
@@ -731,7 +774,10 @@ export async function checkAlerts(now = Date.now()) {
   await sql`INSERT INTO settings (key, value, updated_by) VALUES ('alerts.state', ${sql.json(state as never)}, 'alerts')
             ON CONFLICT (key) DO UPDATE SET value = (settings.value - ${previousKeys}::text[]) || EXCLUDED.value, updated_at = now()`;
   // `opened` (the keys first announced this round) is kept in the ops.alerts run record for autoStopsBetween.
-  return { open: Object.keys(state), sent, opened };
+  // `findings` is everything this round found, as the admin overview shows it (TASK-0775): the worker's own view, which
+  // depends on its configuration (backups, the body reader), so the api never runs the check itself.
+  const findings = checkedFindings(all, state);
+  return { open: Object.keys(state), sent, opened, findings };
 }
 
 /**
