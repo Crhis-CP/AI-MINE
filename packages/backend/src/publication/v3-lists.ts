@@ -8,9 +8,9 @@ import type { FeedItemSummary, ItemSummary, ReportGroupedTimelineCard } from "@a
 import { canonicalCategoryFilter, type CategoryFilterKey } from "@amp/contracts/taxonomy";
 import { validNewsJurisdiction } from "@amp/industry/jurisdictions";
 import { CATEGORY_LABELS, MINERAL_TAGS } from "@amp/industry/taxonomy";
-import { sql } from "../db.ts";
 import { decodeCursor, encodeCursor, InvalidCursorError } from "../lib/cursor.ts";
 import { loadNewsMap, loadSiteStats } from "../site/stats.ts";
+import { humanRevisedIds } from "./detail.ts";
 import { loadDevelopments } from "./groups.ts";
 import { loadPool } from "./pool.ts";
 import { loadTimeline } from "./timeline.ts";
@@ -86,16 +86,7 @@ type AiLabel = ListItem["ai_label"];
  * current manual copy of its material carries a label or a body. One read for the whole list.
  */
 export async function v3AiLabels(ids: readonly string[]): Promise<(id: string) => AiLabel> {
-  const edited = ids.length
-    ? new Set(
-        (
-          await sql<{ id: string }[]>`
-            SELECT DISTINCT a.id FROM articles a
-            JOIN publication.manual_copies m ON m.article_id = a.id AND m.material_revision = a.revision AND m.state IN ('active','needs_review')
-            WHERE a.id = ANY(${[...ids]}::text[]) AND (coalesce(m.label, '') <> '' OR coalesce(m.body_html, '') <> '')`
-        ).map((row) => row.id),
-      )
-    : new Set<string>();
+  const edited = await humanRevisedIds(ids);
   return (id) => (edited.has(id) ? "ai_assisted_human_edited" : "ai_generated");
 }
 
