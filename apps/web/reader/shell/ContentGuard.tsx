@@ -12,13 +12,15 @@
 // - 全部动态 (a paged list) keeps the reader's place: leaving it by a link, back or forward, or closing the tab saves
 //   the card at the top of the screen, and coming back puts that card where it was once the visit's check is done
 //   (TASK-0906), unless the reader has scrolled or pressed something by then.
-// Not here yet, added with the home page (TASK-0907): the live list's "↑ 有新资讯". Policy pages and module pages are
-// left alone, as before.
+// - On a live list (精选, the first page of 全部动态, 热点; TASK-0587) new arrivals simply appear: at once near the top of
+//   the page, fading in; further down behind "↑ 有新资讯", which scrolls up to them (TASK-0907).
+// Policy pages and module pages are left alone, as before.
 import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigation, useNavigationType, useRevalidator } from "react-router";
 import { schemas as publicSchemas } from "@amp/contracts/http/public";
 import { apiFetch } from "../../app/lib/http.ts";
 import { basePath, fill, localeOf, wordsFor } from "../i18n/locale.ts";
+import { arrivalKeys, LIVE_TOP, liveList, markArrivals } from "../lib/live.ts";
 import { type ListSnapshot, readSnapshot, restoreAnchor, saveSnapshot } from "../lib/restore.ts";
 import { useShellData } from "./data.ts";
 
@@ -94,6 +96,10 @@ export function ContentGuard({ children }: { children: ReactNode }) {
   const [checkedVisit, setCheckedVisit] = useState<typeof visit | null>(null);
   const navigation = useNavigation();
   const pagedList = section === "/all";
+  const live = liveList(section, location.search);
+  // Arrivals held behind "↑ 有新资讯" while the reader is further down a live list.
+  const [arrivalsAbove, setArrivalsAbove] = useState(false);
+  const revealing = useRef(false);
   const interaction = useRef(0);
   const position = useRef<{ key: string; snapshot: ListSnapshot<null>; interaction: number } | null>(null);
 
@@ -153,6 +159,7 @@ export function ContentGuard({ children }: { children: ReactNode }) {
     removed.current = 0;
     setRemovedCount(0);
     setArrivalsWaiting(false);
+    setArrivalsAbove(false);
     setStatus("idle");
     if (!guarded) return;
     const controller = new AbortController();
@@ -220,6 +227,15 @@ export function ContentGuard({ children }: { children: ReactNode }) {
         }
         seen.current = next;
         if (reread && pendingArrivals.current === null) setHeld(null);
+        if (live && pendingArrivals.current !== null) {
+          // A live list shows them: at once near the top, behind "↑ 有新资讯" further down.
+          if (window.scrollY < LIVE_TOP) await revealRef.current();
+          else setArrivalsAbove(true);
+          if (controller.signal.aborted) return;
+          setArrivalsWaiting(false);
+          setStatus(removed.current > 0 ? "notice" : "idle");
+          return;
+        }
         setArrivalsWaiting(pendingArrivals.current !== null);
         setStatus(removed.current > 0 || pendingArrivals.current !== null ? "notice" : "idle");
       } catch {
@@ -245,7 +261,40 @@ export function ContentGuard({ children }: { children: ReactNode }) {
       window.removeEventListener("pageshow", check);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [guarded, section, routeKey, savedPage, visit, navigationType]);
+  }, [guarded, section, routeKey, savedPage, live, visit, navigationType]);
+
+  // Shows the arrivals the server has in place, and lets the new cards fade in.
+  const reveal = async () => {
+    if (revealing.current) return;
+    revealing.current = true;
+    try {
+      const before = arrivalKeys();
+      setHeld(null);
+      await reval.current.revalidate();
+      if (pendingArrivals.current && seen.current) seen.current = { ...seen.current, arrivals: pendingArrivals.current };
+      pendingArrivals.current = null;
+      setArrivalsAbove(false);
+      requestAnimationFrame(() => markArrivals(before));
+    } finally {
+      revealing.current = false;
+    }
+  };
+  const revealRef = useRef(reveal);
+  revealRef.current = reveal;
+  // Scrolling back near the top shows what arrived meanwhile.
+  useEffect(() => {
+    if (!arrivalsAbove) return;
+    const near = () => {
+      if (window.scrollY < LIVE_TOP) void revealRef.current();
+    };
+    window.addEventListener("scroll", near, { passive: true });
+    return () => window.removeEventListener("scroll", near);
+  }, [arrivalsAbove]);
+  const toTop = () => {
+    const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: smooth ? "smooth" : "instant" });
+    if (!smooth) void revealRef.current();
+  };
 
   const loadLatest = async () => {
     const position = window.scrollY;
@@ -285,6 +334,15 @@ export function ContentGuard({ children }: { children: ReactNode }) {
             </button>
           )}
         </div>
+      )}
+      {guarded && live && arrivalsAbove && (
+        <button
+          type="button"
+          onClick={toTop}
+          className="fixed left-1/2 top-[calc(env(safe-area-inset-top)+60px)] z-40 -translate-x-1/2 rounded-full bg-accent px-4 py-2 text-[13.5px] font-semibold text-accent-contrast shadow-lg lg:top-20"
+        >
+          {words.newAbove}
+        </button>
       )}
       <HeldItems.Provider value={held?.routeKey === routeKey ? held.ids : null}>
         <section key={generation} aria-label={words.reading} aria-busy={guarded && (status === "checking" || status === "withdrawn")}>

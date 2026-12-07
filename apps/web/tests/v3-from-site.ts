@@ -3,9 +3,9 @@
 // follow packages/backend/src/publication/v3.ts and v3-detail-reader.ts (TASK-0797/0900); reader-item.test.ts holds
 // the real mapping to the old page's output with answers the backend itself wrote. The result is parsed, so a field
 // the contract does not allow fails the test that made it.
-import { V3ItemDetail } from "@amp/contracts/http/v3";
+import { V3Feed, V3ItemDetail, V3Timeline } from "@amp/contracts/http/v3";
 import { normalizeSourceTime } from "@amp/contracts/time-assertion";
-import { CATEGORY_LABELS } from "@amp/industry/taxonomy";
+import { CATEGORY_LABELS, MINERAL_TAGS } from "@amp/industry/taxonomy";
 
 // biome-ignore lint/suspicious/noExplicitAny: a test's synthetic site answer is whatever subset its page reads.
 type Site = Record<string, any>;
@@ -202,5 +202,133 @@ export function v3FromSite(site: Site, now = new Date()) {
           additional_source_count: site.reportGroup.additionalSourceCount,
         }
       : null,
+  });
+}
+
+// ── The list reads (TASK-0907): a site list card as v3 lists it (packages/backend/src/publication/v3-lists.ts v3ListCard).
+
+const MINERAL_SET = new Set(MINERAL_TAGS as readonly string[]);
+
+/** A site feed card's report as a v3 list item. */
+// biome-ignore lint/suspicious/noExplicitAny: a test's synthetic card is whatever subset its page reads.
+export function v3ListItemFromSite(item: any) {
+  const x = item.x ?? null;
+  const tags: string[] = item.tags ?? [];
+  return {
+    id: item.id,
+    title: item.title,
+    guide: item.summary ?? null,
+    reason: item.reason ?? null,
+    category: item.category ? { code: item.category, label: (CATEGORY_LABELS as Record<string, string>)[item.category] ?? item.category } : null,
+    tags,
+    minerals: (MINERAL_TAGS as readonly string[]).filter((m) => MINERAL_SET.has(m) && tags.includes(m)).map((m) => ({ code: m, label: m })),
+    publisher_name: item.source.name,
+    published_time: item.sourceTime ?? null,
+    first_public_at: item.firstPublicAt ?? null,
+    timeline_at: item.timelineAt,
+    featured: !!item.selected,
+    score: item.score === null || item.score === undefined ? null : Math.round(item.score * 10) / 10,
+    attribution: item.attribution
+      ? {
+          publishers: item.attribution.publishers,
+          license: item.attribution.license ?? null,
+          notice: item.attribution.notice ?? null,
+          legal_url: item.attribution.legalUrl ?? null,
+        }
+      : null,
+    social_post: x
+      ? {
+          author_name: x.authorName,
+          handle: x.handle,
+          avatar_url: x.avatarUrl ?? null,
+          avatar_srcset: x.avatarSrcSet ?? null,
+          // biome-ignore lint/suspicious/noExplicitAny: the post's media as the test wrote them.
+          media: (x.media ?? []).map((m: any) => ({
+            kind: m.kind,
+            url: m.url,
+            full_url: m.fullUrl ?? null,
+            width: m.width ?? null,
+            height: m.height ?? null,
+            alt: m.alt ?? null,
+            poster: m.poster ?? null,
+            srcset: m.srcSet ?? null,
+          })),
+          quoted: x.quoted ? { author_name: x.quoted.authorName, handle: x.quoted.handle } : null,
+        }
+      : null,
+    english: item.english ?? null,
+    ai_label: item.manualRevisionLabel ? "ai_assisted_human_edited" : "ai_generated",
+  };
+}
+
+// biome-ignore lint/suspicious/noExplicitAny: a test's synthetic card is whatever subset its page reads.
+export function v3ListCardFromSite(card: any) {
+  const group = card.group ?? null,
+    reportGroup = card.reportGroup ?? null,
+    progress = card.storyProgress ?? null;
+  return {
+    key: card.key,
+    anchor_at: card.anchorAt,
+    item: v3ListItemFromSite(card.item),
+    fact_group: group
+      ? {
+          id: group.factId,
+          member_ids: group.memberIds ?? null,
+          story: group.story ? { id: group.story.publicId, title: group.story.title } : null,
+          additional_source_count: group.additionalSourceCount,
+          report_count: group.reportCount,
+          development_count: group.developmentCount,
+          latest_development: group.latestDevelopment
+            ? { id: group.latestDevelopment.factId, title: group.latestDevelopment.title, at: group.latestDevelopment.at }
+            : null,
+        }
+      : null,
+    report_group: reportGroup
+      ? {
+          id: reportGroup.id,
+          member_ids: reportGroup.memberIds,
+          report_count: reportGroup.reportCount,
+          additional_source_count: reportGroup.additionalSourceCount,
+        }
+      : null,
+    story_progress: progress
+      ? {
+          story: { id: progress.story.publicId, title: progress.story.title },
+          development_count: progress.developmentCount,
+          position: progress.position,
+          previous: progress.previous ?? null,
+          latest: progress.latest ?? null,
+          background_count: progress.backgroundCount ?? 0,
+        }
+      : null,
+  };
+}
+
+/** The v3 timeline for a synthetic site timeline; `featuredStarted` answers for an empty unfiltered first page. */
+export function v3TimelineFromSite(site: Site, featuredStarted: boolean | null = null, now = new Date()) {
+  return V3Timeline.parse({
+    content_version: "test",
+    generated_at: site.generatedAt ?? now.toISOString(),
+    cards: (site.cards ?? []).map(v3ListCardFromSite),
+    next_cursor: site.nextCursor ?? null,
+    refresh_at: site.refreshAt ?? null,
+    day_counts: site.dayCounts ?? {},
+    featured_started: (site.cards ?? []).length === 0 ? featuredStarted : null,
+  });
+}
+
+/** The v3 feed for a synthetic site pool page. */
+export function v3FeedFromSite(site: Site, now = new Date()) {
+  return V3Feed.parse({
+    content_version: "test",
+    generated_at: site.generatedAt ?? now.toISOString(),
+    cards: (site.cards ?? []).map(v3ListCardFromSite),
+    page: site.page ?? 1,
+    page_count: site.pageCount ?? 1,
+    total: site.total ?? (site.cards ?? []).length,
+    today_count: site.todayCount ?? 0,
+    report_total: site.reportTotal ?? null,
+    facets: site.facets ?? null,
+    freshness: site.freshness ?? now.toISOString(),
   });
 }

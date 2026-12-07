@@ -234,7 +234,7 @@ test("an IPv6 visitor is its /64 network: the part a phone changes on its own do
 });
 
 test("a country page counts only for a country that has one, the list the web app uses (TASK-0634)", () => {
-  const web = readFileSync(new URL("../apps/web/app/features/region/home-country.ts", import.meta.url), "utf8");
+  const web = readFileSync(new URL("../apps/web/app/lib/home-country.ts", import.meta.url), "utf8");
   const listed = /HOME_COUNTRIES[^=]*=\s*\[([^\]]*)\]/.exec(web)?.[1];
   assert.ok(listed, "HOME_COUNTRIES read");
   assert.deepEqual(

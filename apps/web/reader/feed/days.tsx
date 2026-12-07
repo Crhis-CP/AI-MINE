@@ -116,12 +116,15 @@ export function TimelineSlot({
   children,
   fresh = false,
   delay = 0,
+  dataKey,
   words,
 }: {
   card: Card;
   children: ReactNode;
   fresh?: boolean;
   delay?: number;
+  /** The card's key on the timeline, where its place is saved by it. */
+  dataKey?: string;
   words: FeedWords;
 }) {
   const at = card.anchor_at;
@@ -130,6 +133,7 @@ export function TimelineSlot({
   const dateOnly = isDateOnlyInstant(at) && !(time?.utc && Date.parse(time.utc) === Date.parse(at) && time.precision !== "date");
   return (
     <li
+      data-card-key={dataKey}
       className={`group/slot grid grid-cols-[minmax(0,1fr)] border-b border-line-soft py-3.5 last:border-b-0 lg:grid-cols-[64px_22px_minmax(0,1fr)] lg:border-b-0 lg:py-0 lg:pb-3 lg:last:pb-0 ${fresh ? "animate-fade-up" : ""}`}
       style={fresh ? { animationDelay: `${delay}ms` } : undefined}
     >

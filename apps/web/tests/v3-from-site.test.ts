@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { v3FromSite } from "./v3-from-site.ts";
+import { v3FeedFromSite, v3FromSite } from "./v3-from-site.ts";
 
 // The envelope, the reading blocks (empty under every source's permission) and the dictionary lists are the
 // backend's own reads; the reading page shows none of them.
@@ -18,5 +18,16 @@ test("the stand-in v3 detail equals the backend's for every recorded article", (
     const recorded = JSON.parse(readFileSync(new URL(name, dir), "utf8")) as { site: Record<string, unknown>; v3: Record<string, unknown> };
     const made = v3FromSite(recorded.site) as Record<string, unknown>;
     for (const key of Object.keys(recorded.v3)) if (!NOT_SHOWN.has(key)) assert.deepEqual(made[key], recorded.v3[key], `${name} ${key}`);
+  }
+});
+
+test("the stand-in v3 list equals the backend's for every recorded list (TASK-0907)", () => {
+  const lists = JSON.parse(readFileSync(new URL("./fixtures/reader-feed/lists.json", import.meta.url), "utf8")) as Record<
+    string,
+    { site: Record<string, unknown>; v3: Record<string, unknown> }
+  >;
+  for (const [name, { site, v3 }] of Object.entries(lists)) {
+    const made = v3FeedFromSite(site) as Record<string, unknown>;
+    for (const key of ["cards", "page", "page_count", "total", "today_count", "report_total", "facets"]) assert.deepEqual(made[key], v3[key], `${name} ${key}`);
   }
 });

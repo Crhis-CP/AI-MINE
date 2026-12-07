@@ -9,7 +9,7 @@ import { useSearchParams } from "react-router";
 import { type NewsMapWindow, SiteNewsMap } from "@amp/contracts/http/public";
 import dotsUrl from "@amp/industry/brand/world-dots.svg?url&no-inline";
 import frame from "@amp/industry/brand/world-dots.json";
-import { WORLD_POINTS as POINTS } from "./world-points";
+import { WORLD_POINTS as POINTS } from "../../lib/world-points.ts";
 import { PillTabs } from "../../components/ui/Tabs";
 import { IntentLink as Link } from "../../components/ui/IntentLink";
 import { useNavigate } from "../../i18n/navigation";

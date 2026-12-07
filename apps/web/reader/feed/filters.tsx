@@ -44,7 +44,7 @@ function loadChoices(): Promise<Choice[]> {
   return shared;
 }
 
-function useJurisdictionChoices(): { choices: Choice[] | null; failed: boolean } {
+export function useJurisdictionChoices(): { choices: Choice[] | null; failed: boolean } {
   const [choices, setChoices] = useState<Choice[] | null>(null),
     [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -70,7 +70,7 @@ function useJurisdictionChoices(): { choices: Choice[] | null; failed: boolean }
 }
 
 /** A place's name in the page's language: countries by the browser's English names, other places by the dictionary's. */
-function useRegionName(locale: Locale): (place: { code: string; label: string; kind?: string }) => string {
+export function useRegionName(locale: Locale): (place: { code: string; label: string; kind?: string }) => string {
   const names = useMemo(
     () => (locale === "en" && typeof Intl.DisplayNames === "function" ? new Intl.DisplayNames(["en"], { type: "region" }) : null),
     [locale],

@@ -18,6 +18,7 @@ import { fetchWithHost } from "../http-probe.ts";
 import { securityHeaders } from "../request-guard.ts";
 import { webEnvironment } from "../runtime-env.ts";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
+import { v3TimelineFromSite } from "./v3-from-site.ts";
 
 const BUILD = (group: string) => fileURLToPath(new URL(`../build/${group}`, import.meta.url));
 const SITE_URL = "https://example.com";
@@ -53,10 +54,21 @@ const api = createServer((req, res) => {
   if (url.pathname === "/api/site/content-version") return res.end(JSON.stringify({ version: "1", withdrawalVersion: fixture.withdrawals }));
   if (url.pathname === "/api/site/stats") return res.end(JSON.stringify({ selected: 1 }));
   if (url.pathname === "/api/auth/options") return res.end(JSON.stringify({ password: false, feishu: true }));
-  if (url.pathname === "/api/site/timeline") {
+  // The old home page reads the site's timeline, the rewrite v3's (TASK-0907): the same list.
+  if (url.pathname === "/api/site/timeline" || url.pathname === "/api/v3/timeline") {
     fixture.timelineReads++;
     if (fixture.timelineFails) return fail();
-    return res.end(JSON.stringify({ ...TIMELINE, cards: fixture.cards ? TIMELINE.cards : [], refreshAt: fixture.refreshAt }));
+    const site = { ...TIMELINE, cards: fixture.cards ? TIMELINE.cards : [], refreshAt: fixture.refreshAt };
+    return res.end(JSON.stringify(url.pathname === "/api/site/timeline" ? site : v3TimelineFromSite(site, true)));
+  }
+  // Every report asked about has gone: a withdrawal re-reads the page.
+  if (url.pathname === "/api/site/items/availability") return res.end(JSON.stringify({}));
+  if (url.pathname === "/api/site/jurisdictions") return res.end(JSON.stringify([]));
+  if (url.pathname === "/api/v3/news-map") {
+    const now = new Date().toISOString();
+    return res.end(
+      JSON.stringify({ content_version: "1", generated_at: now, window: url.searchParams.get("window") ?? "7d", from: now, to: now, countries: [] }),
+    );
   }
   res.statusCode = 404;
   res.end(JSON.stringify({ code: "not_found" }));
@@ -219,7 +231,7 @@ test("the rewrite's home page may be shared briefly; its data, searches, errors 
   await off.stop();
 });
 
-test("the rewrite's home page lists the featured reports as text, and says so plainly when there are none", async () => {
+test("the rewrite's home page lists the featured reports, and says so plainly when there are none", async () => {
   const card = TIMELINE.cards[0]!;
   const html = await (await fetch(`${impls.new.origin}/`)).text();
   assert.ok(html.includes(card.item.title) && html.includes(card.item.source.name), "card title and source");
@@ -231,9 +243,9 @@ test("the rewrite's home page lists the featured reports as text, and says so pl
   );
   assert.match(html, /<search><form [^>]*action="\/all" method="get">/);
   assert.match(html, /<a aria-current="page"[^>]*href="\/"[^>]*>.*?精选/);
-  assert.doesNotMatch(html, /href="\/items\//, "no link to an item page the rewrite does not have yet");
-  // The list is the first page of a timeline over several days, so the heading carries no date.
-  assert.match(html, /<h1[^>]*>最新精选<\/h1>/);
+  assert.ok(html.includes(`href="/items/${card.item.id}"`), "each card opens its item page");
+  // The list is the first page of a timeline over several days, so the heading carries no date (TASK-0907: as on the old page).
+  assert.match(html, /<h1[^>]*>精选<\/h1>/);
   // Each language names itself in search and points at the other, Chinese standing for the rest.
   const links = (page: string) =>
     [...page.matchAll(/<link rel="(canonical|alternate)"(?: hrefLang="([^"]+)")? href="([^"]+)"/g)].map((m) => m.slice(1).join(" "));
@@ -243,8 +255,8 @@ test("the rewrite's home page lists the featured reports as text, and says so pl
   const empty = await (await fetch(`${impls.new.origin}/`)).text();
   const english = await (await fetch(`${impls.new.origin}/en`)).text();
   fixture.cards = true;
-  assert.ok(empty.includes("还没有精选内容。") && !empty.includes(card.item.title));
-  assert.ok(english.includes("Nothing has been featured yet.") && english.includes('<html lang="en"'));
+  assert.ok(empty.includes("这个筛选下还没有精选内容") && !empty.includes(card.item.title));
+  assert.ok(english.includes("No picks under this filter yet") && english.includes('<html lang="en"'));
   assert.ok(
     english.includes('href="/en/all"') &&
       english.includes('action="/en/all"') &&
@@ -325,8 +337,8 @@ test("in a browser the rewrite hydrates without errors, sets the theme and count
   await expect.poll(() => beacons.length).toBe(start + 1);
   assert.deepEqual(beacons.at(-1), { path: "/", referrer: null });
   assert.equal(await page.evaluate(() => document.documentElement.getAttribute("data-theme")), "dark");
-  // TASK-0793: a withdrawal while the page is open. The skeleton home page lists no item IDs to ask about, so the
-  // content guard cannot tell what went and re-reads the page (as the old shell does).
+  // TASK-0793: a withdrawal while the page is open. The reports it lists are asked about; they went, so the page is
+  // read again (TASK-0907: the home page lists its reports now).
   const reads = fixture.timelineReads;
   fixture.withdrawals = "2";
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));

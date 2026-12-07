@@ -145,22 +145,25 @@ const SIZES = {
 } as const;
 
 export type PillLink = { key: string; label: ReactNode; to: string; resetScroll?: boolean };
+export type PillChoice = { key: string; label: ReactNode };
 
 /**
- * The site's switch control as links: a grey pill track with a white thumb that glides to the chosen option. Scrolls
- * sideways when it runs out of room.
+ * The site's switch control: a grey pill track with a white thumb that glides to the chosen option. Links when the
+ * options lead somewhere, otherwise tabs that call `onSelect`. Scrolls sideways when it runs out of room.
  */
 export function PillTabs({
   items,
   active,
+  onSelect,
   layoutId,
   size = "md",
   label,
   locale,
   words,
 }: {
-  items: PillLink[];
+  items: PillLink[] | PillChoice[];
   active: string;
+  onSelect?: (key: string) => void;
   layoutId: string;
   size?: keyof typeof SIZES;
   label?: string;
@@ -184,7 +187,7 @@ export function PillTabs({
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     observer.observe(outer);
-    const track = el.querySelector("nav");
+    const track = el.querySelector("[data-pill-track]");
     if (track) observer.observe(track);
     el.addEventListener("scroll", measure, { passive: true });
     return () => {
@@ -201,6 +204,8 @@ export function PillTabs({
     });
   };
   const name = label ?? words.options;
+  const links = items.some((t) => "to" in t);
+  const Track = links ? "nav" : "div";
   return (
     <div ref={wrapper} className="flex max-w-full items-center gap-1">
       {scroll.overflow && (
@@ -215,27 +220,32 @@ export function PillTabs({
         </button>
       )}
       <div ref={viewport} className="scrollbar-none min-w-0 max-w-full overflow-x-auto">
-        <nav
+        <Track
           data-pill-track=""
           aria-label={label}
+          role={links ? undefined : "tablist"}
           className="inline-flex w-max gap-0.5 rounded-full bg-bg-sunk p-[3px] ring-1 ring-inset ring-line-soft dark:bg-bg-muted/60"
         >
           {items.map((t) => {
             const on = t.key === active;
-            return (
-              <Link
-                key={t.key}
-                to={localizedPath(t.to, locale)}
-                preventScrollReset={!t.resetScroll}
-                aria-current={on ? "page" : undefined}
-                className={`relative inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-full font-medium outline-offset-1 transition-colors duration-150 active:scale-[0.98] ${SIZES[size]} ${on ? "text-ink" : "text-ink-3 hover:text-ink"}`}
-              >
+            const cls = `relative inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-full font-medium outline-offset-1 transition-colors duration-150 active:scale-[0.98] ${SIZES[size]} ${on ? "text-ink" : "text-ink-3 hover:text-ink"}`;
+            const inner = (
+              <>
                 {on && <Thumb id={layoutId} />}
                 <span className="relative inline-flex items-center gap-1">{t.label}</span>
+              </>
+            );
+            return "to" in t ? (
+              <Link key={t.key} to={localizedPath(t.to, locale)} preventScrollReset={!t.resetScroll} aria-current={on ? "page" : undefined} className={cls}>
+                {inner}
               </Link>
+            ) : (
+              <button key={t.key} type="button" role="tab" aria-selected={on} onClick={() => onSelect?.(t.key)} className={cls}>
+                {inner}
+              </button>
             );
           })}
-        </nav>
+        </Track>
       </div>
       {scroll.overflow && (
         <button

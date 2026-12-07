@@ -24,7 +24,10 @@ type Development = z.infer<typeof V3StoryDevelopments>["developments"][number];
 /** The list's filters by their v3 names. */
 export type GroupFilters = Partial<
   Record<"category" | "tag" | "topic" | "jurisdiction" | "q" | "tab" | "source" | "mineral" | "on" | "from" | "to" | "featured", string | null>
->;
+> & {
+  /** Which reports a group lists: every public one (全部动态) or the featured ones (精选, from three months back). */
+  scope?: "all" | "selected";
+};
 /** What each v3 list applies: a fact's reports and an event's developments the category, tag and topic; a reading group every list filter. */
 const FACT_KEYS = ["category", "tag", "topic"] as const;
 const GROUP_KEYS = ["category", "tag", "topic", "jurisdiction", "q", "tab", "source", "mineral", "on", "from", "to", "featured"] as const;
@@ -35,8 +38,8 @@ function query(filters: GroupFilters | undefined, keys: readonly (keyof GroupFil
     const value = filters?.[key];
     if (value) sp.set(key, value);
   }
-  // The old list read every group in the list's whole scope, featured or not.
-  if (scope && filters) sp.set("scope", "all");
+  // The old lists read each group in the list's own scope: 全部动态 every report, 精选 the featured ones.
+  if (scope && filters) sp.set("scope", filters.scope ?? "all");
   if (cursor) sp.set("cursor", cursor);
   return sp;
 }

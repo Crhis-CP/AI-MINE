@@ -13,7 +13,7 @@ import { zh } from "../i18n/zh";
 import { Link, useNavigate } from "../i18n/navigation";
 import { DayList } from "../features/feed/DayList";
 import { useRegionName } from "../features/feed/jurisdictions";
-import { HOME_COUNTRIES, WORLD, writeHomeCountry } from "../features/region/home-country";
+import { HOME_COUNTRIES, WORLD, writeHomeCountry } from "../lib/home-country.ts";
 
 export async function loader({ params, request }: Route.LoaderArgs) {
   const code = params.code!;
