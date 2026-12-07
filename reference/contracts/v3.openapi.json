@@ -8139,6 +8139,48 @@
             },
             "type": "array"
           },
+          "legal_url": {
+            "anyOf": [
+              {
+                "format": "uri",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "license": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "anyOf": [
+                      {
+                        "format": "uri",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "url"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "license_note": {
             "type": [
               "string",
@@ -8326,6 +8368,86 @@
                 "type": "null"
               }
             ]
+          },
+          "reading_page": {
+            "additionalProperties": false,
+            "properties": {
+              "body": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "complete": {
+                        "type": "boolean"
+                      },
+                      "original": {
+                        "type": "boolean"
+                      },
+                      "zh": {
+                        "type": "boolean"
+                      },
+                      "zh_kind": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "translation",
+                              "original"
+                            ],
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "zh",
+                      "original",
+                      "zh_kind",
+                      "complete"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "mode": {
+                "enum": [
+                  "full",
+                  "summary_only"
+                ],
+                "type": "string"
+              },
+              "quote_translated": {
+                "type": "boolean"
+              },
+              "state": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "available",
+                      "pending",
+                      "restricted",
+                      "unavailable"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "state",
+              "mode",
+              "body",
+              "quote_translated"
+            ],
+            "type": "object"
           },
           "reading_status": {
             "enum": [
@@ -8682,6 +8804,12 @@
               "null"
             ]
           },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "thread_id": {
             "type": [
               "string",
@@ -8977,6 +9105,10 @@
           "notice",
           "ai_metadata",
           "author",
+          "tags",
+          "license",
+          "legal_url",
+          "reading_page",
           "english",
           "indexable",
           "discovered_at",
@@ -13929,6 +14061,48 @@
                       },
                       "type": "array"
                     },
+                    "legal_url": {
+                      "anyOf": [
+                        {
+                          "format": "uri",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "license": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "url": {
+                              "anyOf": [
+                                {
+                                  "format": "uri",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "url"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "license_note": {
                       "type": [
                         "string",
@@ -14119,6 +14293,86 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "reading_page": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "body": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "complete": {
+                                  "type": "boolean"
+                                },
+                                "original": {
+                                  "type": "boolean"
+                                },
+                                "zh": {
+                                  "type": "boolean"
+                                },
+                                "zh_kind": {
+                                  "anyOf": [
+                                    {
+                                      "enum": [
+                                        "translation",
+                                        "original"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "zh",
+                                "original",
+                                "zh_kind",
+                                "complete"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "mode": {
+                          "enum": [
+                            "full",
+                            "summary_only"
+                          ],
+                          "type": "string"
+                        },
+                        "quote_translated": {
+                          "type": "boolean"
+                        },
+                        "state": {
+                          "anyOf": [
+                            {
+                              "enum": [
+                                "available",
+                                "pending",
+                                "restricted",
+                                "unavailable"
+                              ],
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "mode",
+                        "body",
+                        "quote_translated"
+                      ],
+                      "type": "object"
                     },
                     "reading_status": {
                       "enum": [
@@ -14475,6 +14729,12 @@
                         "null"
                       ]
                     },
+                    "tags": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
                     "thread_id": {
                       "type": [
                         "string",
@@ -14770,6 +15030,10 @@
                     "notice",
                     "ai_metadata",
                     "author",
+                    "tags",
+                    "license",
+                    "legal_url",
+                    "reading_page",
                     "english",
                     "indexable",
                     "discovered_at",
