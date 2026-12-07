@@ -10,6 +10,7 @@ import { chromium, expect, type Browser } from "@playwright/test";
 import { schemas } from "@amp/contracts/http/public";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
 import { webEnvironment } from "../runtime-env.ts";
+import { v3Origin } from "./v3-proxy.ts";
 
 let browser: Browser,
   web: ChildProcess,
@@ -119,7 +120,7 @@ before(async () => {
       SITE_URL: `http://127.0.0.1:${port}`,
       PRIVATE_HOST: "private.localhost",
       TRUST_PROXY: "false",
-      API_BASE_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}`,
+      API_BASE_URL: await v3Origin(`http://127.0.0.1:${(api.address() as AddressInfo).port}`),
     }),
     stdio: ["ignore", "pipe", "pipe"],
   });

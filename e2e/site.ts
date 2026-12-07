@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { schemas as publicSchemas } from "@amp/contracts/http/public";
 import { LoginNonce } from "@amp/contracts/http/private";
+import { V3Feed, V3NewsMap, V3Timeline } from "@amp/contracts/http/v3";
 import { isCategoryKey, isChannelKey } from "@amp/contracts/taxonomy";
 import { webEnvironment } from "../apps/web/runtime-env.ts";
 import { isPrivateApiPath } from "../apps/web/api-target.ts";
@@ -72,6 +73,28 @@ export async function startBrowserSite(logFile: string) {
           }),
         ),
       );
+    // The rewritten 全部动态 and home page read the public v3 lists (TASK-0908): empty, as the site lists above.
+    const v3 = { content_version: "e2e", generated_at: FIXED_TIME };
+    if (url.pathname === "/api/v3/feed")
+      return res.end(
+        JSON.stringify(
+          V3Feed.parse({
+            ...v3,
+            cards: [],
+            page: 1,
+            page_count: 0,
+            total: 0,
+            today_count: 0,
+            report_total: null,
+            facets: null,
+            freshness: FIXED_TIME,
+          }),
+        ),
+      );
+    if (url.pathname === "/api/v3/timeline")
+      return res.end(JSON.stringify(V3Timeline.parse({ ...v3, cards: [], next_cursor: null, refresh_at: null, day_counts: {}, featured_started: null })));
+    if (url.pathname === "/api/v3/news-map")
+      return res.end(JSON.stringify(V3NewsMap.parse({ ...v3, window: query.get("window") ?? "7d", from: FIXED_TIME, to: FIXED_TIME, countries: [] })));
     if (url.pathname === "/api/site/timeline")
       return res.end(
         JSON.stringify(

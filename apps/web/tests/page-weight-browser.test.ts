@@ -20,6 +20,11 @@ let browser: Browser,
 const now = new Date().toISOString();
 /** A phrase only the English phrase list holds (the Chinese key is shown on Chinese pages). */
 const ENGLISH_ONLY = PHRASES.暂时无法确认最新内容;
+/**
+ * A line of the old reader's English phrase book that no rewritten page says (TASK-0908): the rewritten pages carry
+ * their own two small word tables, never the old book.
+ */
+const OLD_BOOK_ONLY = PHRASES["部分信源的采集暂时落后，先不和 6 小时前比较"];
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
 const card = (id: string) => ({
   id,
@@ -215,18 +220,20 @@ test("the logo cut the theme hides is never downloaded; the shown one loads", as
 });
 
 test("Chinese pages carry no English phrase list; the English interface still shows its phrases", async () => {
+  // 全部动态 is a rewritten page (TASK-0908): its words are its own small tables in both languages, and it never
+  // downloads the old reader's phrase book, in either language. The old pages keep their lazy English list.
   const zh = await visit("/all");
   try {
     assert.ok(zh.scripts.length > 3);
-    assert.ok(!zh.scripts.some((text) => text.includes(ENGLISH_ONLY)), "a Chinese page downloaded the English phrases");
+    assert.ok(!zh.scripts.some((text) => text.includes(OLD_BOOK_ONLY)), "a rewritten page downloaded the old phrase book");
     await expect(zh.page.locator('button[aria-label="回到顶部"]')).toHaveCount(1);
-    // Switching language in the page fetches the list first, then shows the English page (no reload).
+    // Switching language in the page shows the English page without a reload.
     await zh.page.evaluate(() => Object.assign(window, { stayed: true }));
     await zh.page.locator('a[hreflang="en"]:visible').first().click();
     await expect(zh.page).toHaveURL(/\/en\/all$/);
     await expect(zh.page.locator('button[aria-label="Back to top"]')).toHaveCount(1);
     assert.equal(await zh.page.evaluate(() => (window as unknown as { stayed?: boolean }).stayed), true);
-    assert.ok(zh.scripts.some((text) => text.includes(ENGLISH_ONLY)));
+    assert.ok(!zh.scripts.some((text) => text.includes(OLD_BOOK_ONLY)));
     assert.deepEqual(zh.errors, []);
   } finally {
     await zh.context.close();
@@ -234,10 +241,7 @@ test("Chinese pages carry no English phrase list; the English interface still sh
   // Opened directly, an English page is rendered in English by the server and stays so once the browser takes over.
   const en = await visit("/en/all");
   try {
-    assert.ok(
-      en.scripts.some((text) => text.includes(ENGLISH_ONLY)),
-      "the English page has its phrases",
-    );
+    assert.ok(!en.scripts.some((text) => text.includes(OLD_BOOK_ONLY)), "a rewritten page downloaded the old phrase book");
     await expect(en.page.locator("html")).toHaveAttribute("lang", "en");
     await expect(en.page.locator('button[aria-label="Back to top"]')).toHaveCount(1);
     await expect
@@ -253,5 +257,14 @@ test("Chinese pages carry no English phrase list; the English interface still sh
     assert.deepEqual(en.blocked, []);
   } finally {
     await en.context.close();
+  }
+  // An old page (热点榜) still leaves the English phrase list out of its Chinese document.
+  const old = await visit("/hot");
+  try {
+    assert.ok(old.scripts.length > 3);
+    assert.ok(!old.scripts.some((text) => text.includes(ENGLISH_ONLY)), "a Chinese page downloaded the English phrases");
+    assert.deepEqual(old.errors, []);
+  } finally {
+    await old.context.close();
   }
 });

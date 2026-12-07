@@ -825,10 +825,11 @@ for (const change of ["unavailable", "summary-only"] as const) {
     await isolateBrowser(context, [origin]);
     const page = await context.newPage();
     await openQualifiedReader(page);
-    // The article page is the rewrite's (TASK-0904): a press on its link from this list loads it as a whole document,
-    // which a shared cache may answer with a copy made a few seconds before the article was taken down or cut to a
-    // summary (TASK-0672). That copy carries the versions it was made under; the page's first check finds them moved
-    // and reads the article again, so the full text in that copy is not left on screen.
+    // An article page opened as a whole document (from an old page, a link from elsewhere or a reload) may be answered
+    // by a shared cache with a copy made a few seconds before the article was taken down or cut to a summary
+    // (TASK-0672). That copy carries the versions it was made under; the page's first check finds them moved and reads
+    // the article again, so the full text in that copy is not left on screen. (Since TASK-0908 the list here is the
+    // rewrite's too, so a press on its link is an in-page navigation; the document is opened directly instead.)
     phase = "stale copy: fetch";
     const copy = await page.request.get(`${origin}/items/fixture-a`);
     assert.equal(copy.status(), 200);
@@ -844,8 +845,7 @@ for (const change of ["unavailable", "summary-only"] as const) {
     });
     phase = "stale copy: open";
     const reread = page.waitForRequest((request) => new URL(request.url()).pathname === "/items/fixture-a.data" && !request.headers()["sec-purpose"]);
-    await page.locator('[data-item-id="fixture-a"] h3 a').first().click();
-    await expect(page).toHaveURL(`${origin}/items/fixture-a`);
+    await page.goto(`${origin}/items/fixture-a`);
     phase = "stale copy: asked";
     await reread;
     assert.ok(reused, "the cached copy was what opened");
@@ -881,9 +881,11 @@ for (const scenario of ["arrivals", "revision check", "reader scroll during chec
     });
     await isolateBrowser(context, [origin]);
     const page = await context.newPage();
-    const path = "/all?channel=firstParty&category=commodity_market&page=4";
+    // The rewritten 全部动态 (TASK-0908) lists reading groups, always counted as groups, and moves the retired
+    // channel switch's address to its address today (TASK-0906).
+    const path = "/all?category=commodity_market&page=4";
     await openQualifiedReader(page, path);
-    await expect(page.getByText("第 4 页 · 共 81 条动态", { exact: true })).toBeVisible();
+    await expect(page.getByText("第 4 页 · 共 81 组动态", { exact: true })).toBeVisible();
     const link = page.locator('[data-item-id="fixture-a"] h3 a');
     await page.keyboard.press("PageDown");
     await page.waitForTimeout(200);
@@ -911,8 +913,8 @@ for (const scenario of ["arrivals", "revision check", "reader scroll during chec
     await expect(page).toHaveURL(`${origin}/items/fixture-a`);
     // The router can update the address before the detail subtree replaces the list.
     await expect(page.getByRole("heading", { level: 1, name: detail.title, exact: true })).toBeVisible();
-    // The article page is a whole document from the other reader build (TASK-0904): its server HTML shows the heading
-    // before its scripts run, and a press before then does nothing. The reading finishes loading only once they run.
+    // The reading finishes loading only once the page's scripts run (TASK-0904: an article opened as a whole document
+    // shows its server HTML first, and a press before then does nothing).
     await expect(page.getByRole("region", { name: "阅读内容", exact: true })).toHaveAttribute("aria-busy", "false");
     await page.getByRole("button", { name: "收藏", exact: true }).click();
     await expect(page.getByRole("button", { name: "取消收藏", exact: true })).toBeVisible();
@@ -936,7 +938,7 @@ for (const scenario of ["arrivals", "revision check", "reader scroll during chec
     }
     await page.getByRole("button", { name: "返回", exact: true }).click();
     await expect(page).toHaveURL(`${origin}${path}`);
-    await expect(page.getByText("第 4 页 · 共 83 条动态", { exact: true })).toBeVisible();
+    await expect(page.getByText("第 4 页 · 共 83 组动态", { exact: true })).toBeVisible();
     let expectedTop = top;
     if (scenario === "reader scroll during check") {
       await expect(page.getByRole("region", { name: "阅读内容", exact: true })).toHaveAttribute("aria-busy", "true");
@@ -1644,7 +1646,8 @@ test("report reading groups preserve filters, source links, unread members and r
           .at(-1)!,
         "http://fixture",
       );
-      for (const [key, value] of filters) assert.equal(allCall.searchParams.get(key), value, key);
+      // A single day wins over a range, as on the old page's list (TASK-0906): the group reads the day it lists.
+      for (const [key, value] of filters) assert.equal(allCall.searchParams.get(key), key === "from" || key === "to" ? null : value, key);
       assert.equal(allCall.searchParams.get("scope"), "all");
       await expect(page.getByRole("link", { name: "打开原文", exact: true })).toHaveAttribute("href", "https://example.invalid/fixture-c");
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

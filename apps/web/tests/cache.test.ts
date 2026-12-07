@@ -1368,8 +1368,14 @@ test("until the first pick exists the unfiltered home page shows the newest item
       assert.ok(links.some((link) => link.attrs.includes(`href="/all?category=${category}"`)));
       assert.ok(!links.some((link) => link.attrs.includes('href="/?')));
     }
-    // Any filter (category, tag or channel) keeps the picks feed and does not read 全部动态.
-    for (const query of [`category=${category}`, "tag=%E9%93%9C", "channel=news"]) {
+    // The old channel switch is gone (TASK-0907): its address moves to the unfiltered page and reads nothing.
+    before = poolCalls.length;
+    const channel = await fetch(`${origin}/?channel=news`, { redirect: "manual" });
+    assert.equal(channel.status, 301);
+    assert.equal(new URL(channel.headers.get("location")!, origin).pathname + new URL(channel.headers.get("location")!, origin).search, "/");
+    assert.equal(poolCalls.length, before);
+    // Any filter (category or tag) keeps the picks feed and does not read 全部动态.
+    for (const query of [`category=${category}`, "tag=%E9%93%9C"]) {
       before = poolCalls.length;
       const filtered = await fetch(`${origin}/?${query}`);
       assert.equal(filtered.status, 200, query);

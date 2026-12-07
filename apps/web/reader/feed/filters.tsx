@@ -1,11 +1,10 @@
 // The news lists' filters and search (TASK-0906), the old lists' markup and words (app/features/feed/Filters.tsx,
 // jurisdictions.ts, app/components/shell/PhoneBar.tsx): the desktop head with the categories, the country and the
 // advanced filters; the phone bar with the scope switch, the filter sheet and the chips of what is chosen; the search
-// field. Addresses are Chinese site paths until a link puts them in the page's language.
-// Not here yet: the phone search layer (app/features/search). Until it is rewritten, the phone's search button and the
-// bar's search pill open 全部动态 with its own search field focused (`search=1`, the old fallback address).
+// field. Addresses are Chinese site paths until a link puts them in the page's language. The phone's search button and
+// the bar's search pill open the phone search layer (reader/search, TASK-0908).
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Form, Link, useLocation, useNavigate, useNavigation, useSearchParams } from "react-router";
+import { Form, Link, useLocation, useNavigation, useSearchParams } from "react-router";
 import { SITE } from "@amp/industry/site";
 import { CATEGORY_LABELS } from "@amp/industry/taxonomy";
 import { schemas as publicSchemas } from "@amp/contracts/http/public";
@@ -16,6 +15,7 @@ import { addRecentSearch } from "../../app/lib/local-state.ts";
 import { fill, type Locale, localizedPath, wordsFor } from "../i18n/locale.ts";
 import { Sheet } from "../item/tools.tsx";
 import { type ItemWords, jurisdictionLabel, tagLabel } from "../item/words.ts";
+import { useOpenSearch } from "../search/overlay.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { ThemeToggle } from "../shell/ThemeToggle.tsx";
 import { Wordmark } from "../shell/Wordmark.tsx";
@@ -309,12 +309,19 @@ function PhoneBar({ leading, center, actions, locale }: { leading: ReactNode; ce
   );
 }
 
-/** The phone's search button: 全部动态 with its search field focused (the phone search layer is not rewritten yet). */
+/** The phone's search button: opens the search layer; without scripts, 全部动态 at its search address. */
 export function SearchIconLink({ words, locale }: { words: FeedWords; locale: Locale }) {
   const [params] = useSearchParams();
+  const openSearch = useOpenSearch();
   return (
     <Link
       to={localizedPath(hrefWith("/all", params, { search: "1" }), locale)}
+      onClick={(event) => {
+        if (openSearch && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+          event.preventDefault();
+          openSearch(params.get("q") ?? "", event.currentTarget);
+        }
+      }}
       aria-label={words.search}
       className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-bg-sunk hover:text-ink"
     >
@@ -343,16 +350,24 @@ export function FeedBar({
 }) {
   const [params] = useSearchParams();
   const location = useLocation();
-  const navigate = useNavigate();
   const [sheetKey, setSheetKey] = useState<string | null>(null);
   const { choices: regions } = useJurisdictionChoices();
   const regionName = useRegionName(locale);
   const sheet = sheetKey === location.key;
   const setSheet = (open: boolean) => setSheetKey(open ? location.key : null);
+  const search = useOpenSearch();
+  const legacyOpened = useRef(false);
   const query = params.get("q");
   const active = category ?? "all";
   const filtered = active !== "all" || ["jurisdiction", "tag", "source", "mineral", "on", "from", "to"].some((key) => params.get(key));
   const to = (path: string) => localizedPath(path, locale);
+  // The search address (`search=1`, what the search button links to without scripts) opens the layer on phones.
+  useEffect(() => {
+    if (!legacyOpened.current && params.get("search") === "1" && matchMedia("(max-width: 960px)").matches && search) {
+      legacyOpened.current = true;
+      search(query ?? "");
+    }
+  }, [params, search, query]);
   useEffect(() => {
     const media = matchMedia("(min-width: 961px)");
     const close = () => {
@@ -436,7 +451,7 @@ export function FeedBar({
               type="button"
               aria-label={fill(words.editSearch, { query })}
               className="flex h-9 min-w-0 items-center gap-2 rounded-full bg-bg-sunk px-3 text-left text-[15px]"
-              onClick={() => navigate(to(hrefWith("/all", params, { search: "1" })))}
+              onClick={(event) => search?.(query, event.currentTarget)}
             >
               <Icon name="search" size={16} className="shrink-0" />
               <span className="truncate">{query}</span>

@@ -11,6 +11,7 @@ import { chromium, expect, type Browser } from "@playwright/test";
 import { countryOfZone } from "../app/lib/zones.ts";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
 import { webEnvironment } from "../runtime-env.ts";
+import { v3Origin } from "./v3-proxy.ts";
 
 let browser: Browser,
   web: ChildProcess,
@@ -126,7 +127,7 @@ before(async () => {
       WEB_HOST: "127.0.0.1",
       PRIVATE_HOST: "private.localhost",
       TRUST_PROXY: "false",
-      API_BASE_URL: base,
+      API_BASE_URL: await v3Origin(base),
     }),
     stdio: ["ignore", "pipe", "pipe"],
   });
