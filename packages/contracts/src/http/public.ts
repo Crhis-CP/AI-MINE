@@ -3,6 +3,7 @@ import { v3Schemas, v3Routes, V3Problem } from "./v3.ts";
 import { siteInformationSchemas, siteInformationRoutes } from "./site-information.ts";
 export { SiteInformation, OfficialMetalLink } from "./site-information.ts";
 import { z } from "zod";
+import { postMediaSourceSet, postMediaUrl } from "./media.ts";
 import { SourceTimeProjection } from "../time-assertion.ts";
 import { isValidDate } from "../time.ts";
 import { CATEGORY_FILTER_KEYS, CATEGORY_KEYS, CHANNEL_KEYS } from "../taxonomy.ts";
@@ -73,18 +74,6 @@ export const SourceAttribution = z.strictObject({
  */
 export const EnglishCopy = z.strictObject({ title: z.string().min(1), summary: z.string().min(1) });
 
-const postMediaUrl = z.union([z.url({ protocol: /^https?$/ }), z.string().regex(/^\/(?!\/)[^\\\s]*$/)]);
-const postMediaSourceSet = z.string().refine(
-  (value) =>
-    value.split(",").every((candidate) => {
-      const [url, descriptor, ...extra] = candidate.trim().split(/\s+/);
-      if (extra.length || !postMediaUrl.safeParse(url).success) return false;
-      if (descriptor === undefined) return true;
-      const match = /^(\d+(?:\.\d+)?)(w|x)$/.exec(descriptor);
-      return !!match && Number(match[1]) > 0 && Number.isFinite(Number(match[1])) && (match[2] === "x" || /^\d+$/.test(match[1]));
-    }),
-  "Expected safe media URLs with optional positive width or density descriptors",
-);
 /** These views contain only permitted public fields; parsing never grants source or media rights. */
 export const MediaView = z.strictObject({
   kind: z.enum(["image", "video"]),

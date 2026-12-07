@@ -15,6 +15,8 @@ import { loadPool } from "./pool.ts";
 import { loadTopicTags } from "./topics.ts";
 import { v1Items, selectedSnapshot, selectedChanges, effectiveWatermark, pendingReleaseCount } from "./v1.ts";
 import { readingFor, readingPage } from "./v3-reading.ts";
+import { readItemReportGroup } from "./report-group-reading.ts";
+import { v3ReaderFields } from "./v3-detail-reader.ts";
 export * from "./v3-collections.ts";
 
 export class V3ReadError extends Error {
@@ -131,9 +133,10 @@ export async function v3Item(id: string, detail = false, now = new Date(), cover
   if (!detail) return card;
   const readingZh = readingFor(found, "zh"),
     readingOriginal = item.body?.original ? readingFor(found, "original") : null;
+  const [envelope, reportGroup] = await Promise.all([v3Envelope(now), readItemReportGroup(id, now)]);
   return {
     ...card,
-    ...(await v3Envelope(now)),
+    ...envelope,
     times: parsedTime.success ? [parsedTime.data] : [],
     reading_zh: readingZh,
     reading_original: readingOriginal,
@@ -151,6 +154,7 @@ export async function v3Item(id: string, detail = false, now = new Date(), cover
     })),
     notice: item.attribution?.notice ?? null,
     ai_metadata: { provider: SITE.name, content_id: id },
+    ...v3ReaderFields(item, reportGroup),
   };
 }
 export async function v3Items(q: z.infer<typeof V3ItemsQuery>, now = new Date()) {
