@@ -23,9 +23,10 @@ test("every English line of the news lists is the old phrase book's English for 
     en: Object.fromEntries(flat(en[name])),
   }));
   for (const [key, chinese] of Object.entries(FEED_WORDS_ZH)) {
-    // One Chinese line can have two English ones in the old tables (筛选 is both "Filter" and "Apply"): any of them.
+    // One Chinese line can have two English ones in the old tables (筛选 is both "Filter" and "Apply"; 取消 is "Clear" on
+    // the map and "Cancel" in the phrase book): any of them.
     const candidates = new Set(tables.flatMap((table) => table.zh.filter(([, value]) => value === chinese).map(([name]) => table.en[name]!)));
-    if (!candidates.size && phrases[chinese] !== undefined) candidates.add(phrases[chinese]);
+    if (phrases[chinese] !== undefined) candidates.add(phrases[chinese]);
     assert.ok(candidates.size > 0, `${key}: the old reader has no English for ${chinese}`);
     const english = FEED_WORDS_EN[key as keyof typeof FEED_WORDS_EN];
     assert.ok(candidates.has(english), `${key}: ${english} is not among ${[...candidates].join(" | ")}`);

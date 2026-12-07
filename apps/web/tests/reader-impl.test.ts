@@ -153,7 +153,8 @@ test("READER_IMPL picks the build; unset, empty and unreadable values serve the 
     [impls.new, "new"],
   ] as const) {
     assert.match(web.logs(), new RegExp(`"msg":"web started","port":\\d+,"pid":\\d+,"reader":"${reader}"`));
-    const html = await (await fetch(`${web.origin}/`)).text();
+    // A page that is not switched one at a time (TASK-0908: the home page is).
+    const html = await (await fetch(`${web.origin}/hot`)).text();
     assert.equal(html.includes('<meta name="amp-reader" content="new"/>'), reader === "new", reader);
   }
   assert.match(wrong.logs(), /READER_IMPL must be old or new; serving the default pages/);
@@ -354,8 +355,8 @@ test("in a browser the rewrite hydrates without errors, sets the theme and count
   // Only the page that does not exist and the icons the API serves in production; every built file loaded.
   for (const path of missing) assert.match(path, /^\/(?:no-such-page|favicon\.ico|icon-\d+\.png|apple-icon\.png|manifest\.webmanifest)$/);
 
-  // TASK-0791: the home page is not one of the pages switched one at a time, so a press on the site name leaves the
-  // rewrite's build as a whole-document load (a marker set on this document is gone), never an in-page navigation.
+  // TASK-0791: a press stays in the page only between pages switched one at a time (TASK-0908: the home page is one);
+  // a press to any other page leaves the rewrite's build as a whole-document load (a marker set on this document is gone).
   await page.evaluate(() => Object.assign(window, { __sameDocument: true }));
   // TASK-0793: on a phone the shell's top row carries the site's mark home and the light/dark button; the tab bar
   // lights 精选 on the home page.
@@ -363,6 +364,10 @@ test("in a browser the rewrite hydrates without errors, sets the theme and count
   await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute("data-theme"))).toBe("light");
   await page.locator("[data-shell-home]:visible").click();
   await page.waitForURL(`${impls.new.origin}/`);
+  await page.waitForLoadState("networkidle");
+  assert.equal(await page.evaluate(() => (window as { __sameDocument?: boolean }).__sameDocument), true);
+  await page.locator('a[href="/hot"]:visible').first().click();
+  await page.waitForURL(`${impls.new.origin}/hot`);
   await page.waitForLoadState("networkidle");
   assert.equal(await page.evaluate(() => (window as { __sameDocument?: boolean }).__sameDocument), undefined);
   assert.deepEqual(problems, []);

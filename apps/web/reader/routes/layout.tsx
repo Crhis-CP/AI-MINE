@@ -11,6 +11,7 @@ import { useVisitBeacon } from "../../app/lib/visit-beacon.ts";
 import { leavesBuild } from "../../reader-impl.ts";
 import { localeOf, localizedPath, wordsFor } from "../i18n/locale.ts";
 import { readSite } from "../lib/api.server.ts";
+import { SearchProvider } from "../search/overlay.tsx";
 import { BackToTop, NavigationProgress } from "../shell/Chrome.tsx";
 import { ContentGuard } from "../shell/ContentGuard.tsx";
 import { NO_FILINGS, type ServedVersion, type ShellData } from "../shell/data.ts";
@@ -68,26 +69,28 @@ export const clientMiddleware: Route.ClientMiddlewareFunction[] = [
 function Shell({ children }: { children: ReactNode }) {
   const words = wordsFor(localeOf(useLocation().pathname));
   return (
-    <div className="flex min-h-dvh flex-col bg-bg text-ink">
-      <NavigationProgress />
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-control focus:bg-surface focus:px-3 focus:py-2"
-      >
-        {words.skip}
-      </a>
-      <SiteHeader />
-      <main id="main" className="site-main min-w-0 flex-1 pb-[calc(72px+env(safe-area-inset-bottom))] lg:pb-0 lg:pt-7">
-        <div className="site-frame">
-          <PhoneFallbackBar />
-          {children}
-          <MobileFooter />
-        </div>
-      </main>
-      <SiteFooter />
-      <MobileTabBar />
-      <BackToTop />
-    </div>
+    <SearchProvider>
+      <div className="flex min-h-dvh flex-col bg-bg text-ink">
+        <NavigationProgress />
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-control focus:bg-surface focus:px-3 focus:py-2"
+        >
+          {words.skip}
+        </a>
+        <SiteHeader />
+        <main id="main" className="site-main min-w-0 flex-1 pb-[calc(72px+env(safe-area-inset-bottom))] lg:pb-0 lg:pt-7">
+          <div className="site-frame">
+            <PhoneFallbackBar />
+            {children}
+            <MobileFooter />
+          </div>
+        </main>
+        <SiteFooter />
+        <MobileTabBar />
+        <BackToTop />
+      </div>
+    </SearchProvider>
   );
 }
 

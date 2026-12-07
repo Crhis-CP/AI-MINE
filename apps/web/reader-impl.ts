@@ -32,6 +32,9 @@ export const READER_PAGES = {
   // The article page and its original reading (/items/:id/original) are one page: they switch together, so the
   // 中文/原文 switch never crosses builds (TASK-0901).
   item: /^\/(?:en\/)?items\/[^/]+(?:\/original)?\/?$/,
+  // 精选 and 全部动态 switch together (TASK-0908): the phone's scope switch between them never crosses builds.
+  home: /^\/(?:en\/?)?$/,
+  all: /^\/(?:en\/)?all\/?$/,
 } as const satisfies Record<string, RegExp>;
 export type ReaderPage = keyof typeof READER_PAGES;
 
@@ -39,7 +42,7 @@ export type ReaderPage = keyof typeof READER_PAGES;
  * The pages the public host serves from the rewrite while READER_IMPL is unset. Adding a page here is that page's
  * cutover; apps/web/tests/reader-routes.test.ts refuses a page the rewrite does not route.
  */
-export const NEW_READER_PAGES: readonly ReaderPage[] = ["item"];
+export const NEW_READER_PAGES: readonly ReaderPage[] = ["item", "home", "all"];
 
 /** The page an address belongs to, or null. A single-fetch data address (`.data`, `/_.data`) belongs to its page. */
 export function readerPageOf(pathname: string): ReaderPage | null {

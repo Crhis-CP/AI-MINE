@@ -485,7 +485,11 @@ test("links and forms on English pages keep the /en prefix", { timeout: 90000 },
     const article = page.locator('[data-item-id="en-a"]');
     await expect(article.getByRole("link", { name: "Markets & prices", exact: true })).toHaveAttribute("href", "/en/all?category=commodity_market");
     await expect(article.getByRole("link", { name: "#合成矿种" })).toHaveAttribute("href", `/en/all?tag=${encodeURIComponent("合成矿种")}`);
-    await expect(page.getByRole("link", { name: "合成热点事件" })).toHaveAttribute("href", "/en/story/en-story");
+    // The hotspot strip reads the board (/api/site/hot) since TASK-0906, so its event is the board's.
+    await expect(page.locator('section[aria-labelledby="hot-topics"]').getByRole("link", { name: story.title }).first()).toHaveAttribute(
+      "href",
+      "/en/story/en-story",
+    );
     await expect(page.getByRole("navigation", { name: "Pagination" }).getByRole("link", { name: "2", exact: true })).toHaveAttribute("href", "/en/all?page=2");
     await expect(page.locator('form[role="search"]').first()).toHaveAttribute("action", "/en/all");
     await page.goto(`${origin}/en/items/en-item`);

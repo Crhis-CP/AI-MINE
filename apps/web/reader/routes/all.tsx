@@ -211,11 +211,6 @@ export default function AllPage({ loaderData }: Route.ComponentProps) {
   return (
     <div className="pb-6 [--phone-bar-offset:48px] lg:[--phone-bar-offset:0px]">
       <FeedBar base="/all" category={f.category} jurisdiction={f.jurisdiction} facets={feed.facets} words={words} itemWords={iw} locale={locale} />
-      {params.get("search") === "1" && (
-        <div className="py-2 lg:hidden">
-          <SearchField variant="bar" autoFocus defaultValue={f.q ?? ""} keep={keep} words={words} locale={locale} />
-        </div>
-      )}
       <FeedToolbar
         title={title ?? allTitle(locale)}
         base="/all"

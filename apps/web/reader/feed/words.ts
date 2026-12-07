@@ -194,6 +194,18 @@ const ZH = {
   world: "全球（不指定）",
   worldFirst: "首页先看全球。",
   nothing: "{country}近期没有收录动态，下面是全球精选。",
+  // The phone search layer (app/features/search/SearchPanel.tsx).
+  searchCancel: "取消",
+  recentSearches: "最近搜索",
+  clearRecentFailed: "浏览器暂时无法清除记录，请稍后重试。",
+  clearRecent: "清除记录",
+  searchNavFailed: "主题与热点暂时无法读取。",
+  searchNavRetry: "重试导航",
+  byTopic: "按主题找",
+  discussed: "正在热议",
+  findBy: "按内容查找",
+  byMiningTopic: "按矿业主题找",
+  seeHot: "查看热点榜",
 };
 type Key = keyof typeof ZH;
 
@@ -381,6 +393,17 @@ const EN: Record<Key, string> = {
   world: "Worldwide (none)",
   worldFirst: "The home page opens with worldwide news.",
   nothing: "No recent items for {country}; worldwide picks are below.",
+  searchCancel: "Cancel",
+  recentSearches: "Recent searches",
+  clearRecentFailed: "The browser can't clear the history right now; please try again later.",
+  clearRecent: "Clear history",
+  searchNavFailed: "Topics and trending are unavailable right now. ",
+  searchNavRetry: "Retry",
+  byTopic: "Browse by topic",
+  discussed: "Being discussed",
+  findBy: "Find by content",
+  byMiningTopic: "Browse by mining topic",
+  seeHot: "See Trending",
 };
 
 export type FeedWords = Record<Key, string>;
