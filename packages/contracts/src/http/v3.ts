@@ -112,14 +112,17 @@ const V3Media = z.strictObject({
   poster: postMediaUrl.nullable(),
   srcset: postMediaSourceSet.nullable(),
 });
-/** A social post's author, media and quoted post; its own text is the reading. Parsing never grants media rights. */
+/**
+ * A social post's author, media and the quoted post's author and link. Its own text and the quoted text are in the
+ * reading blocks, which carry the redistribution permission; they are never repeated here. Parsing never grants media rights.
+ */
 const V3SocialPost = z.strictObject({
   author_name: text,
   handle: text,
   avatar_url: postMediaUrl.nullable(),
   avatar_srcset: postMediaSourceSet.nullable(),
   media: z.array(V3Media),
-  quoted: z.strictObject({ author_name: text, handle: text, text, url: link, translation: text.nullable() }).nullable(),
+  quoted: z.strictObject({ author_name: text, handle: text, url: link }).nullable(),
 });
 const V3CoverageItem = z.strictObject({
   id,

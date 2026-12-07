@@ -23,9 +23,9 @@ export function v3SocialPost(post: XPostDetailView | null | undefined) {
     avatar_url: post.avatarUrl,
     avatar_srcset: post.avatarSrcSet ?? null,
     media: post.media.map(media),
-    quoted: post.quoted
-      ? { author_name: post.quoted.authorName, handle: post.quoted.handle, text: post.quoted.text, url: post.quoted.url, translation: post.quoted.translation }
-      : null,
+    // The quoted text and its translation stay in the reading blocks (postQuoteHtml), which are emptied when the
+    // source does not allow redistribution; repeating them here would publish restricted text (Codex #670).
+    quoted: post.quoted ? { author_name: post.quoted.authorName, handle: post.quoted.handle, url: post.quoted.url } : null,
   };
 }
 

@@ -140,8 +140,9 @@ test("social post, fact group and report group map one to one, and the result sa
       { kind: "image", url: "/media/a.jpg", full_url: "/media/a-full.jpg", width: 800, height: 600, alt: "图", poster: null, srcset: "/media/a.jpg 800w" },
       { kind: "video", url: "https://video.example/v.mp4", full_url: null, width: null, height: null, alt: null, poster: "/media/p.jpg", srcset: null },
     ],
-    quoted: { author_name: "Gov", handle: "gov", text: "quoted text", url: "https://x.com/gov/status/1", translation: "引用译文" },
+    quoted: { author_name: "Gov", handle: "gov", url: "https://x.com/gov/status/1" },
   });
+  assert.doesNotMatch(JSON.stringify(fields), /quoted text|引用译文/, "quoted text only travels in the reading blocks, under their permission");
   assert.deepEqual(fields.fact_group, {
     id: "f1",
     story: { id: "s1", title: "事件" },
@@ -156,6 +157,13 @@ test("social post, fact group and report group map one to one, and the result sa
   assert.equal(fields.english, null);
   assert.equal(fields.manual_revision_label, "已人工修订");
   V3ItemDetail.pick(Object.fromEntries(READER_KEYS.map((k) => [k, true])) as Record<(typeof READER_KEYS)[number], true>).parse(fields);
+  assert.throws(
+    () =>
+      V3ItemDetail.pick({ social_post: true }).parse({
+        social_post: { ...fields.social_post, quoted: { ...fields.social_post!.quoted, text: "restricted", translation: null } },
+      }),
+    "the schema has no place for quoted text outside the permission-gated reading",
+  );
   assert.throws(
     () => V3ItemDetail.pick({ social_post: true }).parse({ social_post: { ...fields.social_post, avatar_url: "//evil.example/a.jpg" } }),
     "a protocol-relative media address is refused as on /api/site",

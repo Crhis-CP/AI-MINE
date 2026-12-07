@@ -22678,15 +22678,6 @@
                           "handle": {
                             "type": "string"
                           },
-                          "text": {
-                            "type": "string"
-                          },
-                          "translation": {
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          },
                           "url": {
                             "format": "uri",
                             "type": "string"
@@ -22695,9 +22686,7 @@
                         "required": [
                           "author_name",
                           "handle",
-                          "text",
-                          "url",
-                          "translation"
+                          "url"
                         ],
                         "type": "object"
                       },
@@ -24361,15 +24350,6 @@
                           "handle": {
                             "type": "string"
                           },
-                          "text": {
-                            "type": "string"
-                          },
-                          "translation": {
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          },
                           "url": {
                             "format": "uri",
                             "type": "string"
@@ -24378,9 +24358,7 @@
                         "required": [
                           "author_name",
                           "handle",
-                          "text",
-                          "url",
-                          "translation"
+                          "url"
                         ],
                         "type": "object"
                       },
@@ -34862,15 +34840,6 @@
                                     "handle": {
                                       "type": "string"
                                     },
-                                    "text": {
-                                      "type": "string"
-                                    },
-                                    "translation": {
-                                      "type": [
-                                        "string",
-                                        "null"
-                                      ]
-                                    },
                                     "url": {
                                       "format": "uri",
                                       "type": "string"
@@ -34879,9 +34848,7 @@
                                   "required": [
                                     "author_name",
                                     "handle",
-                                    "text",
-                                    "url",
-                                    "translation"
+                                    "url"
                                   ],
                                   "type": "object"
                                 },
