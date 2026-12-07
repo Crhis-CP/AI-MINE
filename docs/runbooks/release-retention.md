@@ -38,7 +38,7 @@ Docker29可能仅按OCI清单摘要登记导入的镜像，配置摘要不一定
 
 ## 维护准入与范围
 
-`deploy/release-retention.py`默认干跑。首次用经核对的完整`sha256:`镜像ID作为`--seed`（只用第一个）；之后从`/var/lib/aimine-maintenance/state.json`读取历史，必须有当前加一个必要回退版本（TASK-0792 之前是两个；旧状态文件里的第三版自动落到窗口外）。全部容器引用（含停止容器）、创建未满24小时和带其他项目标签的镜像继续保留。`amp-app:latest`本身不提供额外豁免；它指向现役、回退或容器所需镜像时仍受相应保护。保留目录中的前任镜像、候选镜像及程序快照引用继续保护；未知或无法解析的保留引用仍阻止镜像清理。
+`deploy/release-retention.py`默认干跑。首次用经核对的完整`sha256:`镜像ID作为`--seed`（只给一个：上一版；给两个会被拒绝）；之后从`/var/lib/aimine-maintenance/state.json`读取历史，必须有当前加一个必要回退版本（TASK-0792 之前是两个；旧状态文件里的第三版自动落到窗口外）。全部容器引用（含停止容器）、创建未满24小时和带其他项目标签的镜像继续保留。`amp-app:latest`本身不提供额外豁免；它指向现役、回退或容器所需镜像时仍受相应保护。保留目录中的前任镜像、候选镜像及程序快照引用继续保护；未知或无法解析的保留引用仍阻止镜像清理。
 
 **保留名单（TASK-0792，Codex 复审 6212993573）**：窗口缩短不等于窗口外已有的旧恢复点获得了删除授权。备份根目录下可选 `retention-hold.json`，格式恰为 `{"directories": ["<恢复点目录名>", ...]}`，由 Codex 在发布机上写。名单内目录不进删除清单，在干跑和执行回执里单列 `retained_held`；它引用的程序归档与镜像照常受保护。文件不是这个格式、列了不存在或是链接的目录、或规划后删除前名单有任何变化，整次不清。只有 Codex 能从名单移除目录，且须有与该目录身份和明细（目录名、`backup-sha256.txt`、恢复版本）匹配的 Owner 原话授权。首次在新规则下清理前，名单写入 11 月 14 日恢复 `d6d455aead36` 的那份目录。改名单须持 `release.lock`；维护器删除每个目录前还会重读一次名单，名单有变即停。干跑输出 `retained_held_points`（目录、前任镜像、文件清单、`backup-sha256.txt`）供核对。`--seed` 只接受一个回退镜像。层缓存不读名单：名单内恢复点的镜像只靠 Docker 里的镜像本身受保护，首次启用前确认该镜像仍在 Docker 中，否则维护器会以“Retained backup image references must be resolved”整次停下。
 
@@ -50,7 +50,7 @@ Docker29可能仅按OCI清单摘要登记导入的镜像，配置摘要不一定
 
 写入`pending`后、停止worker前，从已核验的暂存源码安装新维护器，避免异常退出后仍由旧规则清理。业务回退保留这一保护；原本没有质量记录时，失败尝试仍保持待验收。采样未启动或提前结束会阻止暂停；源站已健康后的采样失败单独记为`deployed_capacity_evidence_missing`并返回非零，保留健康网站及待验收状态。
 
-安装脚本到`/usr/local/lib/aimine-maintenance/release-retention.py`，service/timer到`/etc/systemd/system/`，权限分别0755、0644，root所有。先干跑核对保护及候选清单，通过上述门槛后再`--apply --seed <上一版ID> --seed <再上一版ID>`，然后`systemctl daemon-reload`与`systemctl enable --now aimine-release-retention.timer`。安装不重启Docker或应用。
+安装脚本到`/usr/local/lib/aimine-maintenance/release-retention.py`，service/timer到`/etc/systemd/system/`，权限分别0755、0644，root所有。先干跑核对保护及候选清单，通过上述门槛后再`--apply --seed <上一版ID>`，然后`systemctl daemon-reload`与`systemctl enable --now aimine-release-retention.timer`。安装不重启Docker或应用。
 
 timer每15分钟检查应用是否同镜像、数据库与入口是否运行，全部须持续至少10分钟且本机HTTP健康检查直接通过。通过恢复引用和质量门槛后，发现新版本、新受管身份或距上次清理满一天才执行。失败保留证据并在下轮复核，不回滚或暂停业务；十分钟健康不等于质量验收。
 
