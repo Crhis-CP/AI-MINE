@@ -3,9 +3,9 @@
 // reads it from the site's own reading answer under the site's full-text permission (item/body.ts), as the old page
 // does. /items/:id shows the Chinese reading, /items/:id/original the original; both are this module.
 // The other sources of the report, the event's coverage and follow-ups and a social post's parts are TASK-0902
-// (item/related.tsx, item/post.tsx). Still to come before this page can be switched (READER_PAGES.item): sharing,
-// the outline, the reading toolbar and the reading face (TASK-0903).
-import { useEffect } from "react";
+// (item/related.tsx, item/post.tsx); sharing, the outline, the phone's toolbar and sheet and the reading face are
+// TASK-0903 (item/tools.tsx).
+import { useEffect, useState } from "react";
 import { data, Link, useLocation, useNavigate } from "react-router";
 import type { z } from "zod";
 import { SITE } from "@amp/industry/site";
@@ -33,7 +33,8 @@ import {
 import { PostAuthor, PostMedia, QuotedPost } from "../item/post.tsx";
 import { readingView } from "../item/reading.ts";
 import { GroupSources, RelatedCoverage, StoryFollowups } from "../item/related.tsx";
-import { type ItemWords, itemWords, tagLabel } from "../item/words.ts";
+import { Menu, MenuItem, ReaderToolbar, ReadingFaceToggle, SharePoster, Sheet, shareOrCopy, useCurrentSection } from "../item/tools.tsx";
+import { type ItemWords, itemWords, jurisdictionLabel, tagLabel } from "../item/words.ts";
 import { readSite } from "../lib/api.server.ts";
 import { breadcrumbLd, pageMeta, siteAddress, titled } from "../lib/meta.ts";
 import { ThemeToggle } from "../shell/ThemeToggle.tsx";
@@ -112,7 +113,7 @@ function sourceDateOf(item: Item, words: ItemWords) {
 }
 
 export default function ItemPage({ loaderData }: Route.ComponentProps) {
-  const { item } = loaderData;
+  const { item, base } = loaderData;
   const { pathname, search } = useLocation();
   const locale = localeOf(pathname);
   const words = itemWords(locale);
@@ -161,6 +162,29 @@ export default function ItemPage({ loaderData }: Route.ComponentProps) {
   const to = (target: string) => localizedPath(target, locale);
   const relativeOrStated = (iso: string) => (Date.parse(iso) <= Date.now() ? df.relativeTime(iso) : words.asStated);
 
+  // The article's address in this page's language: what is shared from the English interface opens in English.
+  const shareUrl = `${base}${to(`/items/${item.id}`)}`;
+  const [toast, setToast] = useState<string | null>(null);
+  const itemKey = `${item.id}:${item.revision}`;
+  const [sheetState, setSheetState] = useState<{ key: string; view: "outline" | "actions" | "poster" } | null>(null);
+  const sheet = sheetState?.key === itemKey ? sheetState.view : null;
+  const setSheet = (view: "outline" | "actions" | "poster" | null) => setSheetState(view ? { key: itemKey, view } : null);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 1600);
+    return () => clearTimeout(timer);
+  }, [toast]);
+  const share = async () => {
+    if ((await shareOrCopy(item.title, shareUrl)) === "copied") setToast(words.linkCopied);
+  };
+  const outlineEntries = text?.outline ?? [];
+  const showOutline = outlineEntries.length >= 3;
+  const [readingAnchor, goToSection] = useCurrentSection(
+    outlineEntries.map((entry) => entry.id),
+    showOutline && !!bodyHtml,
+    itemKey,
+  );
+
   const back = () => {
     if (window.history.state?.idx > 0) navigate(-1);
     else navigate(to(item.featured ? "/" : "/all"));
@@ -186,6 +210,45 @@ export default function ItemPage({ loaderData }: Route.ComponentProps) {
         {words.openOriginal} <Icon name="external" size={13} />
       </a>
       <StarButton id={item.id} size={32} words={words} />
+      {bodyHtml && <ReadingFaceToggle words={words} />}
+      <Menu label={words.share} trigger={<Icon name="share" size={16} />}>
+        {(close) => (
+          <>
+            <MenuItem
+              icon={<Icon name="share" size={15} />}
+              onSelect={() => {
+                close();
+                void share();
+              }}
+            >
+              {words.shareLink}
+            </MenuItem>
+            <MenuItem
+              icon={<Icon name="share" size={15} />}
+              onSelect={() => {
+                close();
+                setSheet("poster");
+              }}
+            >
+              {words.shareImage}
+            </MenuItem>
+            <MenuItem
+              icon={<Icon name="copy" size={15} />}
+              onSelect={async () => {
+                close();
+                try {
+                  await navigator.clipboard.writeText(shareUrl);
+                  setToast(words.linkCopied);
+                } catch {
+                  // The clipboard is unavailable: nothing to say beyond the menu closing, as on the old page.
+                }
+              }}
+            >
+              {words.copyLink}
+            </MenuItem>
+          </>
+        )}
+      </Menu>
     </div>
   );
   const verdict = (item.featured || item.score !== null) && (
@@ -244,6 +307,30 @@ export default function ItemPage({ loaderData }: Route.ComponentProps) {
       )}
     </RailSection>
   );
+  const outline = showOutline && (
+    <RailSection title={words.contents}>
+      <nav aria-label={words.contents}>
+        <ol className="-ml-px space-y-0.5 border-l border-line">
+          {outlineEntries.map((o) => (
+            <li key={o.id}>
+              <a
+                href={`#${o.id}`}
+                aria-current={readingAnchor === o.id ? "location" : undefined}
+                onClick={(event) => {
+                  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+                  event.preventDefault();
+                  goToSection(o.id);
+                }}
+                className={`-ml-px block border-l py-1 text-[13.5px] leading-snug transition-colors hover:border-accent hover:text-ink ${readingAnchor === o.id ? "border-accent text-accent" : "border-transparent text-ink-3"} ${o.level > 2 ? "pl-5" : "pl-3"}`}
+              >
+                {o.text}
+              </a>
+            </li>
+          ))}
+        </ol>
+      </nav>
+    </RailSection>
+  );
   const notes = (
     <>
       {item.reason && !summaryOnly ? (
@@ -276,6 +363,14 @@ export default function ItemPage({ loaderData }: Route.ComponentProps) {
         {backButton}
         <span className="flex-1" />
         <ThemeToggle words={shellWords} compact />
+        <button
+          type="button"
+          aria-label={words.moreActions}
+          onClick={() => setSheet("actions")}
+          className="grid size-10 place-items-center rounded-full text-ink-3"
+        >
+          <Icon name="menu" size={20} />
+        </button>
       </div>
 
       <ArticleLayout
@@ -283,12 +378,14 @@ export default function ItemPage({ loaderData }: Route.ComponentProps) {
           <>
             {backButton}
             {facts}
+            {outline}
           </>
         }
         right={
           <>
             {actions}
             {notes}
+            <div className="space-y-8 2xl:hidden">{outline}</div>
           </>
         }
       >
@@ -460,7 +557,9 @@ export default function ItemPage({ loaderData }: Route.ComponentProps) {
                       {policy.title}
                     </Link>
                     {(policy.jurisdiction || policy.document_number) && (
-                      <p className="mt-1 text-[13px] text-ink-4">{[policy.jurisdiction, policy.document_number].filter(Boolean).join(" · ")}</p>
+                      <p className="mt-1 text-[13px] text-ink-4">
+                        {[policy.jurisdiction && jurisdictionLabel(policy.jurisdiction, locale), policy.document_number].filter(Boolean).join(" · ")}
+                      </p>
                     )}
                   </li>
                 ))}
@@ -496,6 +595,91 @@ export default function ItemPage({ loaderData }: Route.ComponentProps) {
           )}
         </article>
       </ArticleLayout>
+      <ReaderToolbar
+        id={item.id}
+        originalUrl={item.original_url}
+        onShare={() => setSheet("actions")}
+        onOutline={showOutline ? () => setSheet("outline") : undefined}
+        words={words}
+      />
+      <Sheet
+        open={sheet !== null}
+        onClose={() => setSheet(null)}
+        title={sheet === "outline" ? words.articleContents : sheet === "poster" ? words.shareImage : words.moreActions}
+        words={words}
+      >
+        {sheet === "poster" ? (
+          <SharePoster key={itemKey} id={item.id} title={item.title} words={words} />
+        ) : sheet === "outline" ? (
+          <nav aria-label={words.phoneContents}>
+            <ol>
+              {outlineEntries.map((entry) => (
+                <li key={entry.id}>
+                  <a
+                    href={`#${entry.id}`}
+                    aria-current={readingAnchor === entry.id ? "location" : undefined}
+                    className={`flex min-h-12 items-center gap-3 rounded-control py-2 text-[16px] transition-colors hover:bg-bg-sunk ${readingAnchor === entry.id ? "bg-accent-soft text-accent" : ""} ${entry.level > 2 ? "pl-6" : "px-2"}`}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      setSheet(null);
+                      requestAnimationFrame(() => goToSection(entry.id));
+                    }}
+                  >
+                    <span className="flex-1">{entry.text}</span>
+                    {readingAnchor === entry.id && <span className="text-[13px] text-accent">{words.readingHere}</span>}
+                  </a>
+                </li>
+              ))}
+            </ol>
+          </nav>
+        ) : (
+          <div className="space-y-1">
+            <button
+              type="button"
+              className="flex min-h-12 w-full items-center gap-3 rounded-control px-2 text-[16px] hover:bg-bg-sunk"
+              onClick={() => setSheet("poster")}
+            >
+              <Icon name="share" size={20} />
+              {words.shareImage}
+            </button>
+            <button
+              type="button"
+              className="flex min-h-12 w-full items-center gap-3 rounded-control px-2 text-[16px] hover:bg-bg-sunk"
+              onClick={() => {
+                setSheet(null);
+                void share();
+              }}
+            >
+              <Icon name="share" size={20} />
+              {words.shareLink}
+            </button>
+            <button
+              type="button"
+              className="flex min-h-12 w-full items-center gap-3 rounded-control px-2 text-[16px] hover:bg-bg-sunk"
+              onClick={async () => {
+                setSheet(null);
+                try {
+                  await navigator.clipboard.writeText(shareUrl);
+                  setToast(words.linkCopied);
+                } catch {
+                  setToast(words.copyFailed);
+                }
+              }}
+            >
+              <Icon name="copy" size={20} />
+              {words.copyLink}
+            </button>
+          </div>
+        )}
+      </Sheet>
+      {toast && (
+        <div
+          role="status"
+          className="fixed bottom-[calc(80px+env(safe-area-inset-bottom))] left-1/2 z-50 -translate-x-1/2 rounded-full bg-ink px-4 py-2 text-[14px] text-bg shadow-[var(--shadow-pop)] lg:bottom-8"
+        >
+          {toast}
+        </div>
+      )}
     </div>
   );
 }

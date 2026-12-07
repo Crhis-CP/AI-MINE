@@ -1,6 +1,7 @@
 // The reading page's words in both interface languages (TASK-0901): the old page's Chinese lines and the English the
 // old phrase book gives them (app/i18n/phrases.ts, zh.ts/en.ts `list`); apps/web/tests/reader-item-copy.test.ts
 // holds each English line to the phrase book while the old reader exists.
+import { JURISDICTIONS } from "@amp/industry/jurisdictions";
 import { CATEGORY_LABELS } from "@amp/industry/taxonomy";
 import type { Locale } from "../i18n/locale.ts";
 
@@ -106,6 +107,31 @@ const ZH = {
   postImage: "原帖图片",
   mediaUnavailable: "媒体暂不可用，打开原文查看",
   playVideo: "在原文播放视频",
+  // Share, outline, toolbar and reading face (TASK-0903).
+  share: "分享",
+  shareLink: "分享链接",
+  shareImage: "分享图片",
+  copyLink: "复制链接",
+  linkCopied: "链接已复制",
+  copyFailed: "暂时无法复制，请使用浏览器分享。",
+  contents: "本文目录",
+  articleContents: "文章目录",
+  phoneContents: "手机文章目录",
+  readingHere: "正在读",
+  close: "关闭",
+  readingTools: "阅读工具",
+  saved: "已收藏",
+  outline: "目录",
+  useSans: "正文改用黑体",
+  useSerif: "正文改用宋体",
+  sans: "黑体",
+  serif: "宋体",
+  posterFailed: "图片暂时无法加载，请重试或分享文章链接。",
+  posterAlt: "{title}的分享图片",
+  posterPreparing: "正在准备图片…",
+  saveImage: "保存图片",
+  shareFailed: "暂时无法分享，请先保存图片。",
+  longPress: "也可长按图片保存，再发送给朋友。",
 } as const;
 
 type Key = keyof typeof ZH;
@@ -212,6 +238,31 @@ const EN: Record<Key, string> = {
   postImage: "Post image",
   mediaUnavailable: "Media unavailable; open the original",
   playVideo: "Play the video on the original",
+  // Share, outline, toolbar and reading face (TASK-0903).
+  share: "Share",
+  shareLink: "Share link",
+  shareImage: "Share image",
+  copyLink: "Copy link",
+  linkCopied: "Link copied",
+  copyFailed: "Can't copy right now; use the browser's share instead.",
+  contents: "Contents",
+  articleContents: "Article contents",
+  phoneContents: "Article contents (phone)",
+  readingHere: "Reading",
+  close: "Close",
+  readingTools: "Reading tools",
+  saved: "Saved",
+  outline: "Contents",
+  useSans: "Use sans serif for the text",
+  useSerif: "Use serif (宋体) for the text",
+  sans: "Sans",
+  serif: "Serif (宋体)",
+  posterFailed: "The image can't load right now; retry or share the article link.",
+  posterAlt: "Share image for {title}",
+  posterPreparing: "Preparing the image…",
+  saveImage: "Save image",
+  shareFailed: "Can't share right now; save the image first.",
+  longPress: "You can also long-press the image to save it and send it to friends.",
 };
 
 export type ItemWords = Record<Key, string>;
@@ -239,4 +290,13 @@ const CATEGORY_BY_NAME = new Map(Object.entries(CATEGORY_LABELS as Record<string
 /** A tag as the interface shows it: a category's Chinese name is its English name on the English interface (useTagLabel). */
 export function tagLabel(tag: string, locale: Locale): string {
   return (locale === "en" ? CATEGORY_EN[CATEGORY_BY_NAME.get(tag) ?? ""] : undefined) ?? tag;
+}
+
+/**
+ * A related policy's jurisdiction (the dictionary's Chinese name) in the page's language: the dictionary's English
+ * name on the English interface (the old page looked the name up in its phrase book, which lacks the provinces).
+ */
+export function jurisdictionLabel(label: string, locale: Locale): string {
+  if (locale !== "en") return label;
+  return JURISDICTIONS.find((row) => row.name_zh === label)?.name_en ?? label;
 }
