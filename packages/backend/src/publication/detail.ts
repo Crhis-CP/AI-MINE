@@ -431,3 +431,16 @@ export async function selectedDeliveryCandidate(id: string, db: Db = sql): Promi
       AND p.visible_after IS NOT NULL AND s.lane='news' AND s.participation_mode='editorial'`;
   return row ?? null;
 }
+
+/**
+ * The reports among `ids` whose current material has a person's revision (a manual copy with a label or a body): the
+ * item card's `ai_label` rule (v3Item), read once for a whole list (TASK-0905).
+ */
+export async function humanRevisedIds(ids: readonly string[]): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  const rows = await sql<{ id: string }[]>`
+    SELECT DISTINCT a.id FROM articles a
+    JOIN publication.manual_copies m ON m.article_id = a.id AND m.material_revision = a.revision AND m.state IN ('active','needs_review')
+    WHERE a.id = ANY(${[...ids]}::text[]) AND (coalesce(m.label, '') <> '' OR coalesce(m.body_html, '') <> '')`;
+  return new Set(rows.map((row) => row.id));
+}

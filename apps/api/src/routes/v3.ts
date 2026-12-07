@@ -28,9 +28,14 @@ import {
   v3Topic,
   v3Topics,
   v3Version,
+  v3Timeline,
+  v3Feed,
+  v3NewsMap,
+  v3StoryDevelopments,
   SnapshotRequiredError,
 } from "@amp/backend/publication/v1";
 import { InvalidCursorError } from "@amp/backend/lib/cursor";
+import { SearchBusyError } from "@amp/backend/publication/pool";
 import {
   listPolicies,
   policyDetail,
@@ -113,7 +118,8 @@ export function registerV3(app: FastifyInstance) {
           policy_scope?: string;
         };
         if (query.cursor) query.cursor = unwrapCursor(query.cursor);
-        if (query.page) query.page = unwrapCursor(query.page);
+        // The featured snapshot's page is a signed cursor; 全部动态's page is a page number (TASK-0905).
+        if (query.page && route.schema.operationId === "v3Snapshot") query.page = unwrapCursor(query.page);
         let value: unknown;
         switch (route.schema.operationId) {
           case "v3Version":
@@ -155,6 +161,19 @@ export function registerV3(app: FastifyInstance) {
             break;
           case "v3Hot":
             value = await v3Hot();
+            break;
+          case "v3Timeline":
+            value = await v3Timeline(query as never);
+            break;
+          case "v3Feed":
+            value = await v3Feed(query as never);
+            break;
+          case "v3NewsMap":
+            value = await v3NewsMap(query as never);
+            break;
+          case "v3StoryDevelopments":
+            value = await v3StoryDevelopments(id, query as never);
+            if (!value) return problem(404, "not_found", "当前事件不可查看");
             break;
           case "v3Snapshot":
             value = await v3Snapshot(query as never);
@@ -278,6 +297,7 @@ export function registerV3(app: FastifyInstance) {
             "当前法规版本不可查看，请核对读取条件",
           );
         if (error instanceof InvalidCursorError) return problem(400, "invalid_cursor", "游标无效或与筛选条件不一致");
+        if (error instanceof SearchBusyError) return problem(503, "service_unavailable", "搜索繁忙，请稍后重试");
         if (error instanceof SnapshotRequiredError) return problem(409, "snapshot_required", "同步水位不可用，请重新读取精选快照");
         request.log.error({ err: error }, "public v3 read failed");
         return problem(503, "service_unavailable", "内容暂时无法读取，请稍后重试");

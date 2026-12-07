@@ -2,16 +2,22 @@
 // old page makes on /api/site (loadGroupReports, loadReportGroupReports, loadStoryFollowups) with the item page's
 // own filters (none: every channel, every category, all reports), renamed to v3 fields. No new query.
 import type { z } from "zod";
-import type { V3GroupReportsQuery } from "@amp/contracts/http/v3";
+import type { V3FactReportsQuery, V3ReportGroupReportsQuery } from "@amp/contracts/http/v3";
 import type { GroupReport } from "@amp/contracts/site";
 import { decodeCursor, encodeCursor, InvalidCursorError } from "../lib/cursor.ts";
 import { loadGroupReports, loadReportGroupReports } from "./groups.ts";
 import { loadStoryFollowups } from "./followups.ts";
 import { v3Envelope, V3ReadError } from "./v3.ts";
+import { v3ListFilters } from "./v3-lists.ts";
 
 const NO_FILTERS = { channel: "all", category: null, tag: null, topic: null, topicTags: null, scope: "all" } as const;
 const CURSOR = "v3-group";
-type Query = z.infer<typeof V3GroupReportsQuery>;
+type Query = z.infer<typeof V3FactReportsQuery> | z.infer<typeof V3ReportGroupReportsQuery>;
+/**
+ * The filters of the list the group was opened from (TASK-0905), as the site group reads take them. None given is the
+ * reading page's read: every channel, every category, all reports. An absent scope reads as "all" in both group reads.
+ */
+const listFilters = async (q: Query) => ({ ...NO_FILTERS, ...(await v3ListFilters(q)), scope: ("scope" in q && q.scope) || "all" });
 
 /** The list's own cursor and the revision it was read at travel together, bound to the group they page. */
 function readCursor(kind: "fact" | "report-group", id: string, cursor: string | undefined) {
@@ -37,9 +43,9 @@ const report = (r: GroupReport) => ({
 });
 const changed = () => new V3ReadError(409, "group_changed", "这组报道已更新，请重新读取第一页");
 
-export async function v3FactReports(id: string, q: Query, now = new Date()) {
+export async function v3FactReports(id: string, q: z.infer<typeof V3FactReportsQuery>, now = new Date()) {
   const page = readCursor("fact", id, q.cursor);
-  const result = await loadGroupReports({ factPublicId: id, ...NO_FILTERS, cursor: page.cursor, take: q.limit, revision: page.revision }, now);
+  const result = await loadGroupReports({ factPublicId: id, ...(await listFilters(q)), cursor: page.cursor, take: q.limit, revision: page.revision }, now);
   if (result.kind === "not_found") return null;
   if (result.kind === "changed") throw changed();
   const body = result.body;
@@ -52,11 +58,20 @@ export async function v3FactReports(id: string, q: Query, now = new Date()) {
   };
 }
 
-export async function v3ReportGroupReports(id: string, q: Query, now = new Date()) {
+export async function v3ReportGroupReports(id: string, q: z.infer<typeof V3ReportGroupReportsQuery>, now = new Date()) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
   const page = readCursor("report-group", id, q.cursor);
   const result = await loadReportGroupReports(
-    { ...NO_FILTERS, readingGroups: "reports-v1", reportGroupId: id, q: null, tab: "time", cursor: page.cursor, take: q.limit, revision: page.revision },
+    {
+      ...(await listFilters(q)),
+      readingGroups: "reports-v1",
+      reportGroupId: id,
+      q: q.q ?? null,
+      tab: q.tab ?? "time",
+      cursor: page.cursor,
+      take: q.limit,
+      revision: page.revision,
+    },
     now,
   );
   if (result.kind === "not_found") return null;

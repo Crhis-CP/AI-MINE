@@ -911,7 +911,11 @@ for (const scenario of ["arrivals", "revision check", "reader scroll during chec
     await expect(page).toHaveURL(`${origin}/items/fixture-a`);
     // The router can update the address before the detail subtree replaces the list.
     await expect(page.getByRole("heading", { level: 1, name: detail.title, exact: true })).toBeVisible();
+    // The article page is a whole document from the other reader build (TASK-0904): its server HTML shows the heading
+    // before its scripts run, and a press before then does nothing. The reading finishes loading only once they run.
+    await expect(page.getByRole("region", { name: "阅读内容", exact: true })).toHaveAttribute("aria-busy", "false");
     await page.getByRole("button", { name: "收藏", exact: true }).click();
+    await expect(page.getByRole("button", { name: "取消收藏", exact: true })).toBeVisible();
     await page.reload();
     await expect(page.getByRole("region", { name: "阅读内容", exact: true })).toHaveAttribute("aria-busy", "false");
     await page.getByRole("button", { name: "取消收藏", exact: true }).click();
