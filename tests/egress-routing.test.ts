@@ -115,3 +115,15 @@ test("redirects preserve public headers but never forward credentials to another
   );
   mock.assertNoPendingInterceptors();
 });
+
+test("redirect-limit diagnostics can be stored without retaining the request URL", async () => {
+  config.allowPrivateNetworkFetch = true;
+  config.egressProxyUrl = null;
+  const origin = "https://redirect.invalid";
+  const path = "/private-document?key=fixture-value";
+  const start = mock.get(origin);
+  start.intercept({ path }).reply(302, "", { headers: { location: "/next" } });
+  start.intercept({ path: "/next" }).reply(302, "", { headers: { location: "/final" } });
+  await assert.rejects(guardedFetch(origin + path, { maxRedirects: 1 }), { message: "Too many redirects" });
+  mock.assertNoPendingInterceptors();
+});
