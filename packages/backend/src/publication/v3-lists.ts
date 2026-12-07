@@ -205,12 +205,13 @@ export function v3ListCard(card: ReportGroupedTimelineCard, label: (id: string) 
 }
 
 /** 首页 精选时间线: /api/site/timeline?readingGroups=reports-v1 under the same filters. */
-export async function v3Timeline(q: z.infer<typeof V3TimelineQuery>, now = new Date()) {
+export async function v3Timeline(q: z.infer<typeof V3TimelineQuery>, at?: Date) {
   const filters = await v3ListFilters(q);
   const first = unfiltered(filters) && !q.cursor;
+  // A fixed clock (tests, replays) reads the list at that time, unshared; the live clock reads the shared list.
   const [timeline, envelope] = await Promise.all([
-    loadTimeline({ ...filters, readingGroups: "reports-v1", cursor: q.cursor ?? null, limit: q.limit }),
-    v3Envelope(now),
+    loadTimeline({ ...filters, readingGroups: "reports-v1", cursor: q.cursor ?? null, limit: q.limit, ...(at ? { now: at } : {}) }),
+    v3Envelope(at ?? new Date()),
   ]);
   // The hotspot board is the site's web form (/api/site/hot, AC-OUT-22). "Featured started" is asked only when the
   // page would otherwise be empty, as the old home page does (DEC-13); a failed read is unknown.
@@ -233,13 +234,13 @@ export async function v3Timeline(q: z.infer<typeof V3TimelineQuery>, now = new D
 }
 
 /** 全部动态: /api/site/pool?readingGroups=reports-v1 under the same filters, search and page. */
-export async function v3Feed(q: z.infer<typeof V3FeedQuery>, now = new Date()) {
+export async function v3Feed(q: z.infer<typeof V3FeedQuery>, at?: Date) {
   const filters = await v3ListFilters(q);
   const lean = q.lean === "true";
   const search = q.q ?? null;
   const [pool, envelope] = await Promise.all([
-    loadPool({ ...filters, readingGroups: "reports-v1", q: search, tab: q.tab, page: q.page, ...(lean ? { lean } : {}) }),
-    v3Envelope(now),
+    loadPool({ ...filters, readingGroups: "reports-v1", q: search, tab: q.tab, page: q.page, ...(lean ? { lean } : {}), ...(at ? { now: at } : {}) }),
+    v3Envelope(at ?? new Date()),
   ]);
   const cards = (pool.cards ?? []) as ReportGroupedTimelineCard[],
     label = await v3AiLabels(cards.map((card) => card.item.id));

@@ -33,8 +33,6 @@ export function fill(line: string, values: Record<string, string | number>): str
 const WORDS = {
   zh: {
     skip: "跳到正文",
-    picks: "最新精选",
-    empty: "还没有精选内容。",
     notFound: "这里没有内容",
     notFoundBody: "你访问的页面不存在，或内容已不再公开。",
     unavailable: "暂时无法加载",
@@ -69,11 +67,10 @@ const WORDS = {
     removed: "有 {count} 条内容已撤回，已从列表移除",
     arrivals: "有新的矿业动态",
     loadLatest: "加载最新",
+    newAbove: "↑ 有新资讯",
   },
   en: {
     skip: "Skip to content",
-    picks: "Latest featured",
-    empty: "Nothing has been featured yet.",
     notFound: "Nothing here",
     notFoundBody: "This page does not exist, or its content is no longer public.",
     unavailable: "Temporarily unavailable",
@@ -107,6 +104,7 @@ const WORDS = {
     removed: "{count} withdrawn items were removed from this list",
     arrivals: "New mining news",
     loadLatest: "Load latest",
+    newAbove: "↑ New stories",
   },
 } as const satisfies Record<Locale, Record<string, string>>;
 

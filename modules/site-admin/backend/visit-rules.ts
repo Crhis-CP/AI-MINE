@@ -49,7 +49,7 @@ const STATIC = new Set([
  * Order matters: the first match wins.
  */
 /**
- * The countries with a page (TASK-0634), the same list as apps/web/app/features/region/home-country.ts HOME_COUNTRIES
+ * The countries with a page (TASK-0634), the same list as apps/web/app/lib/home-country.ts HOME_COUNTRIES
  * (a test keeps the two equal). Any other code is the not-found page and is not counted.
  */
 export const COUNTRY_PAGES: readonly string[] = ["CN", "AR"];

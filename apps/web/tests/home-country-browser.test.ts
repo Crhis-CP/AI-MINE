@@ -8,7 +8,7 @@ import { once } from "node:events";
 import { spawn, type ChildProcess } from "node:child_process";
 import type { AddressInfo } from "node:net";
 import { chromium, expect, type Browser } from "@playwright/test";
-import { countryOfZone } from "../app/features/region/zones.ts";
+import { countryOfZone } from "../app/lib/zones.ts";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
 import { webEnvironment } from "../runtime-env.ts";
 

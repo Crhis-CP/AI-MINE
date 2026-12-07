@@ -172,6 +172,7 @@ export const FeedCard = memo(function FeedCard({
   quoted,
   filters,
   showTags = false,
+  read: readOverride,
   words,
   itemWords,
   locale,
@@ -183,6 +184,8 @@ export const FeedCard = memo(function FeedCard({
   filters?: GroupFilters;
   /** Category and tags under the text (全部动态, topics, search). */
   showTags?: boolean;
+  /** Overrides whether the card reads as read (the timeline's "只看未读" shows every card as unread). */
+  read?: boolean;
   words: FeedWords;
   itemWords: ItemWords;
   locale: Locale;
@@ -197,7 +200,8 @@ export const FeedCard = memo(function FeedCard({
   const summary = copy?.summary ?? item.guide;
   const contentLang = english && !copy ? "zh-CN" : undefined;
   const reasonLang = copy ? "zh-CN" : undefined;
-  const read = useIsRead(item.id);
+  const markedRead = useIsRead(item.id);
+  const read = readOverride ?? markedRead;
   const time = item.published_time;
   const dateOnly = isDateOnlyInstant(at) && !(time?.utc && Date.parse(time.utc) === Date.parse(at) && time.precision !== "date");
   const showSources = reportGroup

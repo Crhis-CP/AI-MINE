@@ -5,11 +5,15 @@
 // while the old reader exists.
 import type { MetaDescriptor } from "react-router";
 import { SITE } from "@amp/industry/site";
+import { LOGO_PATH } from "../../app/lib/icons.ts";
 import { basePath, type Locale, localizedPath } from "../i18n/locale.ts";
 
 /** The English interface's description in search results (TASK-0590), as in app/lib/seo.ts. */
 export const SITE_DESCRIPTION_EN =
   "AI-MINE follows global metal mining: companies and projects, markets and technology, laws and policies by country, and metal prices, with story timelines and daily, weekly and monthly reports.";
+
+/** The home page's title in English, the old phrase book's for SITE.homeTitle (reader-feed-copy.test.ts holds it there). */
+export const HOME_TITLE_EN = "AI-MINE (AI Mining Policy) — Global mining news, policy and metal prices";
 
 /** The address crawlers read. Server only: loaders pass it to the page. */
 export function siteAddress(): string {
@@ -26,6 +30,8 @@ export type PageMeta = {
   base: string;
   locale: Locale;
   title: string;
+  /** The title as it is, without the site's name after it (the home page's title already names the site). */
+  rawTitle?: boolean;
   description?: string | null;
   /** The page's Chinese address; the English one is derived. */
   path: string;
@@ -45,7 +51,7 @@ export function pageMeta(input: PageMeta): MetaDescriptor[] {
   const url = english ? enUrl : zhUrl;
   const image = input.image ? (input.image.startsWith("http") ? input.image : `${base}${input.image}`) : `${base}/og/site.png`;
   const tags: MetaDescriptor[] = [
-    { title: titled(input.title) },
+    { title: input.rawTitle ? input.title : titled(input.title) },
     { name: "description", content: description },
     { tagName: "link", rel: "canonical", href: url },
     { property: "og:site_name", content: SITE.webName },
@@ -80,4 +86,32 @@ export function breadcrumbLd(base: string, items: Array<{ name: string; path: st
     "@type": "BreadcrumbList",
     itemListElement: items.map((it, i) => ({ "@type": "ListItem", position: i + 1, name: it.name, item: `${base}${it.path}` })),
   };
+}
+
+/** The publisher, on the home page. */
+export function organizationLd(base: string) {
+  const founder = SITE.organization.founder;
+  return {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: SITE.webName,
+    alternateName: SITE.organization.name,
+    url: base,
+    logo: `${base}${LOGO_PATH}`,
+    ...(founder
+      ? {
+          founder: {
+            "@type": "Person",
+            name: founder.name,
+            ...(founder.description ? { description: founder.description } : {}),
+            ...(founder.url ? { sameAs: [founder.url] } : {}),
+          },
+        }
+      : {}),
+  };
+}
+
+/** The site's name for search results, on the home page (the Chinese name as its alternate). */
+export function websiteLd(base: string) {
+  return { "@context": "https://schema.org", "@type": "WebSite", name: SITE.webName, alternateName: SITE.name, url: `${base}/` };
 }

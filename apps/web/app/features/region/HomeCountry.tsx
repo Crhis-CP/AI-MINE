@@ -11,7 +11,15 @@ import { fmt, useLocale, useT } from "../../i18n";
 import { countryNewsPath, readMap } from "../feed/WorldMap";
 import { useJurisdictionChoices, useRegionName } from "../feed/jurisdictions";
 import { useReaderItemScope } from "../feed/ContentVersionGuard";
-import { type HomeCountry as Choice, HOME_COUNTRIES, WORLD, readHomeProvince, resolveHomeCountry, writeHomeCountry, writeHomeProvince } from "./home-country";
+import {
+  type HomeCountry as Choice,
+  HOME_COUNTRIES,
+  WORLD,
+  readHomeProvince,
+  resolveHomeCountry,
+  writeHomeCountry,
+  writeHomeProvince,
+} from "../../lib/home-country.ts";
 
 type Item = z.infer<typeof publicSchemas.ReportGroupedPoolResponse>["items"][number];
 type Local = { code: string; province: string | null; items: Item[]; near: Set<string>; week: number | null; from: string | null };
