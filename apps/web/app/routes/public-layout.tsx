@@ -1,5 +1,5 @@
 import { SearchProvider } from "../features/search/SearchOverlay";
-import { createContext, Outlet, useLocation, useNavigation, type ShouldRevalidateFunction } from "react-router";
+import { createContext, Outlet, redirectDocument, useLocation, useNavigation, type ShouldRevalidateFunction } from "react-router";
 import { useEffect, type ReactNode } from "react";
 import type { Route } from "./+types/public-layout";
 import { ContentVersionGuard } from "../features/feed/ContentVersionGuard";
@@ -20,6 +20,7 @@ import { SiteMeta, schemas as publicSchemas } from "@amp/contracts/http/public";
 import { NO_FILINGS } from "../components/shell/Filings";
 import { localeOf, useT, useTr } from "../i18n";
 import { useVisitBeacon } from "../lib/visit-beacon";
+import { leavesBuild } from "../../reader-impl.ts";
 
 /** The content and withdrawal versions this page was read at (TASK-0679 R1); null when they could not be read. */
 export type ServedVersion = { version: string; withdrawalVersion: string } | null;
@@ -40,6 +41,17 @@ export const middleware: Route.MiddlewareFunction[] = [
       markDegraded();
     }
     return next();
+  },
+];
+
+/**
+ * A page the rewritten reader answers (apps/web/reader-impl.ts, TASK-0791) is loaded as a whole document: this build
+ * has its own route for it and would otherwise read the rewrite's data into the old page.
+ */
+export const clientMiddleware: Route.ClientMiddlewareFunction[] = [
+  ({ request }) => {
+    const to = new URL(request.url);
+    if (leavesBuild("old", window.location.pathname, to.pathname)) throw redirectDocument(to.pathname + to.search);
   },
 ];
 
