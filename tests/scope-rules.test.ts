@@ -68,3 +68,19 @@ test("department lists: general, adjacent (measured on its own), and commerce le
   assert.deepEqual(verdictOf("福建省应急管理厅 · 通知公告", "泉州市泉港区着力夯实防震减灾救灾基层基础"), { verdict: "block", rule: "adjacent-department" });
   assert.deepEqual(verdictOf("福建省商务厅 · 要闻", "香港举行2026年度勋衔颁授典礼"), { verdict: "model", signal: null });
 });
+
+test("an adjacent department's rule texts go to the model: they bind mines without naming them", () => {
+  // Synthetic titles shaped like the 2026-12-05 replay's disagreements.
+  for (const title of [
+    "生态环境部修订发布《建设项目生态环境影响评价分类管理名录（2027年版）》",
+    "《合成省突发事件应对条例》",
+    "【规范性文件】关于《合成产业园区环评联动改革试点实施方案》的政策解读",
+    "合成部办公厅关于印发2026年度合成行业标准制修订工作计划的通知",
+    "合成管理部公告：批准11项行业标准",
+    "【合成部】合成部修订发布《建设项目生态环境影响评价分类管...",
+  ])
+    assert.equal(verdictOf("贵州省生态环境厅 · 要闻", title).verdict, "model", title);
+  // News and activities from the same columns are still blocked; general departments are unchanged.
+  assert.deepEqual(verdictOf("贵州省生态环境厅 · 要闻", "合成市开展冬季大气污染防治专项检查"), { verdict: "block", rule: "adjacent-department" });
+  assert.deepEqual(verdictOf("黑龙江省市场监督管理局 · 要闻", "《合成地方标准》立项公示"), { verdict: "block", rule: "general-department" });
+});

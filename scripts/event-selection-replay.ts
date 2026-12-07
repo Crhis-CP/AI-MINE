@@ -3,9 +3,11 @@
 // against what the system picked and, when the private evaluation repository is given, against the labels Claude and
 // Codex agreed on. It writes no row, calls no model, and reads one read-only REPEATABLE READ snapshot.
 // Runbook: docs/runbooks/event-selection-replay.md.
-//   docker compose exec -T api node scripts/event-selection-replay.ts [--days 14] [--labels <eval repo>] [--out <dir>]
+//   docker compose exec -T api node scripts/event-selection-replay.ts [--days 14] [--labels <eval repo>] [--out <dir>] [--cases]
+// --cases also writes the blind judging set of the events the rules disagree on (drawCases), for both judges.
 // Prints counts only. The events a rule decides differently (public titles, unpublished ones too) go to
 // <out>/event-selection-replay-<time>-<random>/report.{md,json} (0700 directory, 0600 files): internal material for the private evaluation repository.
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -20,6 +22,9 @@ export interface ReplayReport extends EventReport {
   title: string;
   source: string;
   tier: string;
+  /** What the judges read besides the title, as in the weekly sample: the summary, else the source's own excerpt. */
+  excerpt: string | null;
+  url: string;
 }
 export interface ReplayEvent {
   /** `story-<id>`, or `article-<id>` for a report in no story: the same ids the weekly samples use. */
@@ -50,6 +55,8 @@ export async function readEvents(db: Sql, since: Date, until: Date): Promise<{ e
       source: string;
       tier: string;
       title: string;
+      excerpt: string | null;
+      url: string;
       score: string | null;
       first_public_at: Date | null;
       first_selected_at: Date | null;
@@ -58,7 +65,7 @@ export async function readEvents(db: Sql, since: Date, until: Date): Promise<{ e
     };
     const rows: Row[] = await tx<Row[]>`
       SELECT coalesce('story-' || p.story_id::text, 'article-' || p.article_id) AS event, p.article_id, p.source_id, s.owner_entity_id, s.name AS source, s.tier,
-        coalesce(p.original_title, p.title) AS title, p.score::text AS score, p.first_public_at, p.first_selected_at,
+        coalesce(p.original_title, p.title) AS title, coalesce(p.summary, p.source_excerpt) AS excerpt, p.url, p.score::text AS score, p.first_public_at, p.first_selected_at,
         p.first_publication_observed AS observed,
         coalesce(${listedCondition(until)} AND p.eligible ${browseFloorCondition(true)} AND p.first_public_at < ${until}, false) AS visible
       FROM publications p JOIN sources s ON s.id = p.source_id
@@ -83,6 +90,8 @@ export async function readEvents(db: Sql, since: Date, until: Date): Promise<{ e
           source: r.source,
           tier: r.tier,
           title: r.title,
+          excerpt: r.excerpt,
+          url: r.url,
           score: r.score === null ? null : Number(r.score),
           firstPublicAt: r.first_public_at,
         }))
@@ -97,6 +106,16 @@ export async function readEvents(db: Sql, since: Date, until: Date): Promise<{ e
   });
 }
 
+/** Weekly sample directories, `2026W49`. */
+const WEEK = /^\d{4}W\d{2}$/;
+/**
+ * Judging sets drawn from a replay (drawCases), one directory per run, `R20261206`: cases in rule-samples/<set>/,
+ * answers in rule-judgements/<set>/, apart from samples/ and judgements/ so the weekly error counts never take them in.
+ */
+export const RULE_SAMPLES = "rule-samples";
+export const RULE_JUDGEMENTS = "rule-judgements";
+const RULE_SET = /^R\d{8}$/;
+
 /** A label as it was given: the agreed answer, the week's end, and the reports the judges were shown. */
 export interface Label {
   answer: boolean;
@@ -105,18 +124,19 @@ export interface Label {
 }
 
 /**
- * The 精选 labels in the private evaluation repository: for each E3 and E4 case both Claude and Codex judged (each
- * judge's last line for the case), the answer when the two agree, by event id, with the material it was given on. An
- * event labelled both ways in different weeks is left out; labelled the same way twice, the later week's label stands.
- * Cases the two did not agree on are not labels.
+ * The 精选 labels in the private evaluation repository: for each case both Claude and Codex judged (each judge's last
+ * line for the case), the answer when the two agree, by event id, with the material it was given on. Cases come from
+ * the weekly E3 and E4 samples and from the judging sets drawn from a replay (rule-samples/). An event answered both
+ * ways is left out; answered the same way twice, the label on the later material stands. Cases the two did not agree
+ * on are not labels.
  */
 export function readLabels(root: string): Map<string, Label> {
-  const samples = path.join(root, "samples");
-  const weeks = existsSync(samples)
-    ? readdirSync(samples)
-        .filter((w) => /^\d{4}W\d{2}$/.test(w))
-        .sort()
-    : [];
+  const dirs = (dir: string, name: RegExp) =>
+    existsSync(dir)
+      ? readdirSync(dir)
+          .filter((d) => name.test(d))
+          .sort()
+      : [];
   const lines = (file: string) =>
     existsSync(file)
       ? readFileSync(file, "utf8")
@@ -124,29 +144,45 @@ export function readLabels(root: string): Map<string, Label> {
           .filter((l) => l.trim())
           .map((l) => JSON.parse(l) as Record<string, unknown>)
       : [];
+  // Each set of cases and where its two judges' answers are: the weekly E3 and E4 samples, then the judging sets drawn
+  // from a replay (rule-samples/, see drawCases), whose answers sit apart so the weekly error counts never take them in.
+  const sets = [
+    ...dirs(path.join(root, "samples"), WEEK).flatMap((week) =>
+      ["E3", "E4"].map((metric) => ({
+        cases: path.join(root, "samples", week, `${metric}.jsonl`),
+        judged: (judge: string) => path.join(root, "judgements", week, `${metric}.${judge}.jsonl`),
+      })),
+    ),
+    ...dirs(path.join(root, RULE_SAMPLES), RULE_SET).map((set) => ({
+      cases: path.join(root, RULE_SAMPLES, set, "cases.jsonl"),
+      judged: (judge: string) => path.join(root, RULE_JUDGEMENTS, set, `cases.${judge}.jsonl`),
+    })),
+  ];
+  const agreed: (Label & { id: string })[] = [];
+  for (const set of sets) {
+    const cases = new Map(lines(set.cases).map((c) => [String(c.case), c]));
+    const answers = (judge: string) => {
+      const last = new Map<string, boolean>();
+      for (const j of lines(set.judged(judge))) {
+        if (typeof j.answer === "boolean") last.set(String(j.case), j.answer);
+      }
+      return last;
+    };
+    const claude = answers("claude");
+    const codex = answers("codex");
+    for (const [c, answer] of claude) {
+      const sample = cases.get(c);
+      if (sample === undefined || codex.get(c) !== answer) continue;
+      const articles = Array.isArray(sample.articles) ? sample.articles.map((a) => String((a as Record<string, unknown>).article_id)) : [];
+      agreed.push({ id: String(sample.id), answer, windowEnd: new Date(String(sample.window_end)), articles });
+    }
+  }
+  // The latest material speaks for an event; an event answered both ways is no label at all.
   const labels = new Map<string, Label>();
   const conflicting = new Set<string>();
-  for (const week of weeks) {
-    for (const metric of ["E3", "E4"]) {
-      const cases = new Map(lines(path.join(samples, week, `${metric}.jsonl`)).map((c) => [String(c.case), c]));
-      const answers = (judge: string) => {
-        const last = new Map<string, boolean>();
-        for (const j of lines(path.join(root, "judgements", week, `${metric}.${judge}.jsonl`))) {
-          if (typeof j.answer === "boolean") last.set(String(j.case), j.answer);
-        }
-        return last;
-      };
-      const claude = answers("claude");
-      const codex = answers("codex");
-      for (const [c, answer] of claude) {
-        const sample = cases.get(c);
-        if (sample === undefined || codex.get(c) !== answer) continue;
-        const id = String(sample.id);
-        if (labels.has(id) && labels.get(id)!.answer !== answer) conflicting.add(id);
-        const articles = Array.isArray(sample.articles) ? sample.articles.map((a) => String((a as Record<string, unknown>).article_id)) : [];
-        labels.set(id, { answer, windowEnd: new Date(String(sample.window_end)), articles });
-      }
-    }
+  for (const { id, ...label } of agreed.sort((a, b) => (a.windowEnd.getTime() || 0) - (b.windowEnd.getTime() || 0))) {
+    if (labels.has(id) && labels.get(id)!.answer !== label.answer) conflicting.add(id);
+    labels.set(id, label);
   }
   for (const id of conflicting) labels.delete(id);
   return labels;
@@ -261,6 +297,108 @@ export function replay(
   };
 }
 
+/** The rules a judging set has to tell apart: both aggregates, every bonus, the lines from the current lowest to highest. */
+export const BAND = { thresholds: [62, 63, 64, 65, 66] };
+/** Unanimous events drawn as controls, per side: enough to see whether "everyone agrees" still hides errors. */
+export const CONTROLS = 15;
+/** At most this many contested events in one set; past it the set draws them by hash and says so. */
+export const MAX_CONTESTED = 200;
+/**
+ * Unanimous non-picks are drawn only from events this strong, where a miss would matter. A judging set meant to find
+ * misses no line catches (an event of a must-pick category scored low) draws more of them from lower down
+ * (--controls, --control-floor).
+ */
+export const CONTROL_FLOOR = 55;
+
+export type CaseStratum = "contested" | "agreed-picked" | "agreed-left";
+
+/**
+ * One case of a judging set: an event as the judges see it, with nothing of what the system or any rule decided, not
+ * even its stratum (a control's stratum is the answer everyone gave).
+ */
+export interface RuleCase {
+  case: string;
+  id: string;
+  articles: { article_id: string; source: string; title: string; excerpt: string | null; url: string }[];
+  window_end: string;
+  snapshot_at: string;
+}
+
+/**
+ * The judging set of a replay: every event the system and the rules in BAND do not all decide alike, and CONTROLS
+ * events on each side they all agree on, drawn by a hash of the set and the event so a run is repeatable. Cases are
+ * shuffled the same way and carry no score, system answer or rule decision, so the judges answer blind; their agreed
+ * answers become labels for choosing the rule (readLabels), never weekly error counts.
+ */
+/** Kept apart from the cases, for the replay's own files only: which stratum each case came from, and how large it was. */
+export interface CaseKey {
+  case: string;
+  stratum: CaseStratum;
+  population: number;
+}
+
+export function drawCases(
+  events: readonly ReplayEvent[],
+  set: string,
+  at: Date,
+  base: EventRule = EVENT_RULE_START,
+  drawnBefore: ReadonlySet<string> = new Set(),
+  controls: { perSide: number; floor: number } = { perSide: CONTROLS, floor: CONTROL_FLOOR },
+): { cases: RuleCase[]; key: CaseKey[] } {
+  const rules = GRID.aggregates.flatMap((aggregate) =>
+    BAND.thresholds.flatMap((threshold) => GRID.bonuses.map((bonus) => ({ ...base, aggregate, threshold, bonus }))),
+  );
+  const key = (id: string) => createHash("sha256").update(`${set}:${id}`).digest("hex");
+  const byKey = (a: ReplayEvent, b: ReplayEvent) => (key(a.id) < key(b.id) ? -1 : 1);
+  const strata: Record<CaseStratum, ReplayEvent[]> = { contested: [], "agreed-picked": [], "agreed-left": [] };
+  for (const e of events) {
+    // An event already in an earlier set is judged there (or being judged): never twice.
+    if (drawnBefore.has(e.id)) continue;
+    const decisions = new Set([e.current, ...rules.map((r) => eventScore(e.reports, r).selected)]);
+    if (decisions.size > 1) strata.contested.push(e);
+    else if (e.current) strata["agreed-picked"].push(e);
+    else if ((eventScore(e.reports, { ...base, aggregate: "best", bonus: 0 }).base ?? 0) >= controls.floor) strata["agreed-left"].push(e);
+  }
+  const take = { contested: MAX_CONTESTED, "agreed-picked": controls.perSide, "agreed-left": controls.perSide };
+  const drawn = (Object.keys(strata) as CaseStratum[]).flatMap((stratum) =>
+    [...strata[stratum]]
+      .sort(byKey)
+      .slice(0, take[stratum])
+      .map((e) => ({ e, stratum, population: strata[stratum].length })),
+  );
+  const ordered = drawn.sort((a, b) => byKey(a.e, b.e)).map((d, i) => ({ ...d, case: `${set}-${String(i + 1).padStart(4, "0")}` }));
+  return {
+    key: ordered.map(({ case: c, stratum, population }) => ({ case: c, stratum, population })),
+    cases: ordered.map(({ e, case: c }) => ({
+      case: c,
+      id: e.id,
+      articles: e.reports.slice(0, 5).map((r) => ({ article_id: r.articleId, source: r.source, title: r.title, excerpt: r.excerpt, url: r.url })),
+      window_end: at.toISOString(),
+      snapshot_at: at.toISOString(),
+    })),
+  };
+}
+
+/** Every event already drawn into a judging set of the evaluation repository, judged or not. */
+export function drawnEvents(root: string): Set<string> {
+  const dir = path.join(root, RULE_SAMPLES);
+  const ids = new Set<string>();
+  if (!existsSync(dir)) return ids;
+  for (const set of readdirSync(dir).filter((d) => RULE_SET.test(d))) {
+    const file = path.join(dir, set, "cases.jsonl");
+    if (!existsSync(file)) continue;
+    for (const line of readFileSync(file, "utf8").split("\n")) if (line.trim()) ids.add(String((JSON.parse(line) as { id: unknown }).id));
+  }
+  return ids;
+}
+
+/** Counts only, for the public board. */
+export function caseLines(cases: readonly CaseKey[]): string[] {
+  const n = (stratum: CaseStratum) => cases.filter((c) => c.stratum === stratum);
+  const of = (stratum: CaseStratum) => `${n(stratum).length}/${n(stratum)[0]?.population ?? 0}`;
+  return [`  判定集 ${cases.length} 件：规则之间或与现行判得不一样 ${of("contested")}，都选的抽 ${of("agreed-picked")}，都不选的抽 ${of("agreed-left")}`];
+}
+
 const ruleName = (r: Pick<EventRule, "aggregate" | "threshold" | "bonus">) =>
   `${r.aggregate === "best" ? "最高分" : "前两篇均分"}、线 ${r.threshold}、多源加 ${r.bonus}`;
 const errors = (t: Tally) => (t.labelled ? `；已标注 ${t.labelled} 件中错选 ${t.falseSelect}、漏选 ${t.miss}` : "");
@@ -318,9 +456,13 @@ async function main() {
       aggregate: { type: "string", default: EVENT_RULE_START.aggregate },
       threshold: { type: "string", default: String(EVENT_RULE_START.threshold) },
       bonus: { type: "string", default: String(EVENT_RULE_START.bonus) },
+      cases: { type: "boolean", default: false },
+      controls: { type: "string", default: String(CONTROLS) },
+      "control-floor": { type: "string", default: String(CONTROL_FLOOR) },
     },
   });
   const days = Number(values.days);
+  const controls = { perSide: Number(values.controls), floor: Number(values["control-floor"]) };
   const focus: EventRule = { ...EVENT_RULE_START, aggregate: values.aggregate as Aggregate, threshold: Number(values.threshold), bonus: Number(values.bonus) };
   if (
     !Number.isInteger(days) ||
@@ -328,10 +470,14 @@ async function main() {
     days > 45 ||
     !GRID.aggregates.includes(focus.aggregate) ||
     !Number.isFinite(focus.threshold) ||
-    !Number.isFinite(focus.bonus)
+    !Number.isFinite(focus.bonus) ||
+    !Number.isInteger(controls.perSide) ||
+    controls.perSide < 0 ||
+    controls.perSide > 200 ||
+    !Number.isFinite(controls.floor)
   ) {
     console.error(
-      "usage: event-selection-replay.ts [--days 1..45] [--labels <eval repo>] [--out <dir>] [--aggregate best|top-two] [--threshold n] [--bonus n]; nothing read",
+      "usage: event-selection-replay.ts [--days 1..45] [--labels <eval repo>] [--out <dir>] [--aggregate best|top-two] [--threshold n] [--bonus n] [--cases [--controls 0..200] [--control-floor n]]; nothing read",
     );
     process.exit(2);
   }
@@ -348,7 +494,21 @@ async function main() {
     const dir = mkdtempSync(path.join(out, `event-selection-replay-${until.toISOString().replace(/[:.]/g, "-")}-`));
     writeFileSync(path.join(dir, "report.json"), JSON.stringify(report, null, 2), { mode: 0o600, flag: "wx" });
     writeFileSync(path.join(dir, "report.md"), renderReport(report), { mode: 0o600, flag: "wx" });
-    console.log([...summaryLines(report), `报告：${dir}/report.{md,json}（内部材料，只放私有评测仓库 replays/）`].join("\n"));
+    const lines = [...summaryLines(report), `报告：${dir}/report.{md,json}（内部材料，只放私有评测仓库 replays/）`];
+    if (values.cases) {
+      // Named by the Beijing date of the run: the set's directory in rule-samples/ and rule-judgements/.
+      const set = `R${new Date(until.getTime() + 8 * 3_600_000).toISOString().slice(0, 10).replace(/-/g, "")}`;
+      const drawnBefore = values.labels ? drawnEvents(path.resolve(values.labels)) : new Set<string>();
+      const { cases, key } = drawCases(events, set, until, EVENT_RULE_START, drawnBefore, controls);
+      // The judges get cases.jsonl only; the strata stay with the replay's own report (replays/), never beside the cases.
+      writeFileSync(path.join(dir, "cases.jsonl"), cases.map((c) => `${JSON.stringify(c)}\n`).join(""), { mode: 0o600, flag: "wx" });
+      writeFileSync(path.join(dir, "cases-key.json"), JSON.stringify(key, null, 2), { mode: 0o600, flag: "wx" });
+      lines.push(
+        ...caseLines(key),
+        `判定集：${dir}/cases.jsonl → 私有评测仓库 ${RULE_SAMPLES}/${set}/cases.jsonl；分层 cases-key.json 留在 replays/，判完再看`,
+      );
+    }
+    console.log(lines.join("\n"));
   } finally {
     await closeDb();
   }
