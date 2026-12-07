@@ -288,8 +288,17 @@ test("the judging set takes every contested event and a few unanimous ones, blin
   for (const word of ["agreed", "contested", "population", "stratum", "score", "current", "system", "tier"])
     assert.ok(!blind.includes(word), `no ${word} for the judges`);
   assert.equal(cases[0]!.window_end, at.toISOString());
-  assert.match(caseLines(key).join(""), /判定集 32 件：规则之间或与现行判得不一样 2\/2，都选的抽 15\/20，都不选（55 分以上）的抽 15\/20/);
+  assert.match(caseLines(key).join(""), /判定集 32 件：规则之间或与现行判得不一样 2\/2，都选的抽 15\/20，都不选的抽 15\/20/);
   assert.ok(!caseLines(key).join("").includes("合成标题"), "counts only on the public board");
+
+  // More controls, from lower down: the weak event becomes a control, and each side takes up to the number asked.
+  const wide = drawCases(events, "R20261206", at, undefined, new Set(), { perSide: 30, floor: 40 });
+  assert.equal(wide.key.filter((k) => k.stratum === "agreed-picked").length, 20);
+  assert.deepEqual(
+    wide.key.filter((k) => k.stratum === "agreed-left").map((k) => k.population),
+    Array(21).fill(21),
+  );
+  assert.ok(wide.cases.some((c) => c.id === "weak"));
 
   // Events drawn into an earlier set are not drawn again.
   const root = mkdtempSync(path.join(tmpdir(), "event-sets-"));

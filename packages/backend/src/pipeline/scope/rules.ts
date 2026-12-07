@@ -6,7 +6,7 @@
 import { COUNTRY_TAGS, ENTITIES, MINERAL_TAGS } from "@amp/industry/taxonomy";
 
 /** Stored with every replay row, so a later list change never mixes with an earlier count. */
-export const SCOPE_RULES_VERSION = "scope-rules@1";
+export const SCOPE_RULES_VERSION = "scope-rules@2";
 
 /** What the rule layer says: block without asking the model, or leave the article to the model. */
 export type ScopeRule = "general-department" | "adjacent-department" | "routine-admin";
@@ -80,6 +80,16 @@ const ADJACENT_DEPARTMENTS = [
   "科学技术",
   "科技厅",
 ];
+
+/**
+ * A rule text from an adjacent department: a named regulation, catalogue, plan or standard, or a standards programme.
+ * Such texts bind every industry they cover, mines included, without naming mining in the title (the national
+ * environmental-impact catalogue, a provincial emergency law, a standards list), and the handbook keeps cross-industry
+ * rules binding miners in scope (section 2). scope-rules@1 blocked them; on the 2026-12-05 replay all three model PASS
+ * verdicts against its adjacent-department blocks were such texts, while they were 12 of 300 sampled blocks the model
+ * agreed with. A title cut short before the closing bracket still counts. They go back to the model (TASK-0781).
+ */
+const RULE_TEXT = /《[^》]*(?:条例|办法|规定|名录|细则|方案|标准|规范|意见|决定|规划|清单|法)|(?:印发|发布|修订|出台|公布)《|行业标准|标准制修订|规范性文件/;
 
 /** Party, personnel and housekeeping notices: blocked from any source when no mining signal is anywhere in them. */
 const ROUTINE_ADMIN =
@@ -213,7 +223,10 @@ export function scopeVerdict(m: ScopeMaterial): ScopeVerdict {
   if (signal) return { verdict: "model", signal };
   const department = departmentKind(m.sourceName);
   if (department === "general") return { verdict: "block", rule: "general-department" };
-  if (department === "adjacent") return { verdict: "block", rule: "adjacent-department" };
+  if (department === "adjacent") {
+    const ruleText = RULE_TEXT.exec(m.title);
+    return ruleText ? { verdict: "model", signal: ruleText[0] } : { verdict: "block", rule: "adjacent-department" };
+  }
   if (ROUTINE_ADMIN.test(m.title)) return { verdict: "block", rule: "routine-admin" };
   return { verdict: "model", signal: null };
 }
