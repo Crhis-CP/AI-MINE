@@ -8,6 +8,7 @@ import type { FeedItemSummary, ItemSummary, ReportGroupedTimelineCard } from "@a
 import { canonicalCategoryFilter, type CategoryFilterKey } from "@amp/contracts/taxonomy";
 import { validNewsJurisdiction } from "@amp/industry/jurisdictions";
 import { CATEGORY_LABELS, MINERAL_TAGS } from "@amp/industry/taxonomy";
+import { sql } from "../db.ts";
 import { decodeCursor, encodeCursor, InvalidCursorError } from "../lib/cursor.ts";
 import { loadNewsMap, loadSiteStats } from "../site/stats.ts";
 import { loadDevelopments } from "./groups.ts";
@@ -79,8 +80,27 @@ export const unfiltered = (f: V3ListFilters) =>
 const score = (value: number | null) => (value === null ? null : Math.round(value * 10) / 10);
 const minerals = (tags: readonly string[]) => MINERAL_TAGS.filter((mineral) => tags.includes(mineral)).map((mineral) => ({ code: mineral, label: mineral }));
 
+type AiLabel = ListItem["ai_label"];
+/**
+ * The AI label of each listed report, as the item card reads it (v3Item): AI assisted and revised by a person when a
+ * current manual copy of its material carries a label or a body. One read for the whole list.
+ */
+export async function v3AiLabels(ids: readonly string[]): Promise<(id: string) => AiLabel> {
+  const edited = ids.length
+    ? new Set(
+        (
+          await sql<{ id: string }[]>`
+            SELECT DISTINCT a.id FROM articles a
+            JOIN publication.manual_copies m ON m.article_id = a.id AND m.material_revision = a.revision AND m.state IN ('active','needs_review')
+            WHERE a.id = ANY(${[...ids]}::text[]) AND (coalesce(m.label, '') <> '' OR coalesce(m.body_html, '') <> '')`
+        ).map((row) => row.id),
+      )
+    : new Set<string>();
+  return (id) => (edited.has(id) ? "ai_assisted_human_edited" : "ai_generated");
+}
+
 /** A site feed card's report as a v3 list item: the same values, renamed. */
-export function v3ListItem(item: FeedItemSummary): ListItem {
+export function v3ListItem(item: FeedItemSummary, ai_label: AiLabel): ListItem {
   const x = item.x ?? null;
   return {
     id: item.id,
@@ -124,11 +144,12 @@ export function v3ListItem(item: FeedItemSummary): ListItem {
         }
       : null,
     english: item.english ?? null,
+    ai_label,
   };
 }
 
 /** A development's representative (the site's item summary, which carries no post view or English copy). */
-function v3SummaryItem(item: ItemSummary): ListItem {
+function v3SummaryItem(item: ItemSummary, ai_label: AiLabel): ListItem {
   return {
     id: item.id,
     title: item.title,
@@ -146,17 +167,18 @@ function v3SummaryItem(item: ItemSummary): ListItem {
     attribution: null,
     social_post: null,
     english: null,
+    ai_label,
   };
 }
 
-export function v3ListCard(card: ReportGroupedTimelineCard): ListCard {
+export function v3ListCard(card: ReportGroupedTimelineCard, label: (id: string) => AiLabel): ListCard {
   const group = card.group,
     reportGroup = card.reportGroup ?? null,
     progress = card.storyProgress ?? null;
   return {
     key: card.key,
     anchor_at: card.anchorAt,
-    item: v3ListItem(card.item),
+    item: v3ListItem(card.item, label(card.item.id)),
     fact_group: group
       ? {
           id: group.factId,
@@ -208,9 +230,10 @@ export async function v3Timeline(q: z.infer<typeof V3TimelineQuery>, now = new D
           () => null,
         )
       : null;
+  const label = await v3AiLabels(timeline.cards.map((card) => card.item.id));
   return {
     ...envelope,
-    cards: (timeline.cards as ReportGroupedTimelineCard[]).map(v3ListCard),
+    cards: (timeline.cards as ReportGroupedTimelineCard[]).map((card) => v3ListCard(card, label)),
     next_cursor: timeline.nextCursor,
     refresh_at: timeline.refreshAt,
     day_counts: timeline.dayCounts,
@@ -227,9 +250,11 @@ export async function v3Feed(q: z.infer<typeof V3FeedQuery>, now = new Date()) {
     loadPool({ ...filters, readingGroups: "reports-v1", q: search, tab: q.tab, page: q.page, ...(lean ? { lean } : {}) }),
     v3Envelope(now),
   ]);
+  const cards = (pool.cards ?? []) as ReportGroupedTimelineCard[],
+    label = await v3AiLabels(cards.map((card) => card.item.id));
   return {
     ...envelope,
-    cards: (pool.cards ?? []).map((card) => v3ListCard(card as ReportGroupedTimelineCard)),
+    cards: cards.map((card) => v3ListCard(card, label)),
     page: pool.page,
     page_count: pool.pageCount,
     total: pool.total,
@@ -261,6 +286,7 @@ export async function v3StoryDevelopments(id: string, q: z.infer<typeof V3StoryD
   if (result.kind === "not_found") return null;
   if (result.kind === "changed") throw new V3ReadError(409, "group_changed", "这组进展已更新，请重新读取第一页");
   const body = result.body;
+  const label = await v3AiLabels(body.developments.map((d) => d.representative.id));
   return {
     ...(await v3Envelope(now)),
     story: { id: body.story.publicId, title: body.story.title },
@@ -269,7 +295,7 @@ export async function v3StoryDevelopments(id: string, q: z.infer<typeof V3StoryD
       fact_id: d.factId,
       title: d.title,
       occurred_at: d.occurredAt,
-      representative: v3SummaryItem(d.representative),
+      representative: v3SummaryItem(d.representative, label(d.representative.id)),
       report_count: d.reportCount,
     })),
     next_cursor: body.nextCursor ? encodeCursor(DEVELOPMENTS, { s: id, c: body.nextCursor, r: body.revision }) : null,

@@ -54,7 +54,10 @@ async function fixture() {
 }
 const f = await fixture();
 const FILTERS = { channel: "all" as const, category: null, tag: f.key, topic: null, topicTags: null };
-const mapped = (cards: unknown[] | undefined) => (cards ?? []).map((card) => v3ListCard(card as ReportGroupedTimelineCard));
+// The second report carries a person's revision of its current material: its list item says so (DEC-38).
+await sql`INSERT INTO publication.manual_copies(article_id,material_revision,body_html,label,state) SELECT ${f.ids[1]!},revision,'<p>人工修订正文</p>','人工修订','active' FROM articles WHERE id=${f.ids[1]!}`;
+const label = (id: string) => (id === f.ids[1] ? ("ai_assisted_human_edited" as const) : ("ai_generated" as const));
+const mapped = (cards: unknown[] | undefined) => (cards ?? []).map((card) => v3ListCard(card as ReportGroupedTimelineCard, label));
 
 test("全部动态 equals the site pool under the same filters, page and search, renamed", async () => {
   const site = await loadPool({ ...FILTERS, readingGroups: "reports-v1", q: null, tab: "time", page: 1, now });
@@ -78,6 +81,13 @@ test("全部动态 equals the site pool under the same filters, page and search,
   assert.equal(card.item.category?.code, "operations_output");
   assert.ok(card.item.category?.label);
   assert.equal(card.item.featured, true);
+  assert.equal(card.item.ai_label, "ai_generated");
+  const edited = v3.cards.find((c) => c.item.id === f.ids[1]);
+  if (edited) assert.equal(edited.item.ai_label, "ai_assisted_human_edited");
+  assert.ok(
+    v3.cards.every((c) => c.item.ai_label),
+    "every list item carries its AI label",
+  );
 
   const featured = V3Feed.parse(await v3Feed({ tag: f.key, tab: "time", page: 1, featured: "true" }, now));
   const siteFeatured = await loadPool({ ...FILTERS, selected: true, readingGroups: "reports-v1", q: null, tab: "time", page: 1, now });
@@ -154,7 +164,16 @@ test("the news map equals the site map, and the routes answer with v3 problems",
     const page = await get(`/api/v3/feed?tag=${encodeURIComponent(f.key)}&page=2`);
     assert.equal(page.statusCode, 200, page.body);
     assert.equal(JSON.parse(page.body).page, 2, "a page number is not a signed cursor");
-    for (const url of ["/api/v3/feed?from=2026-12-02&to=2026-12-01", "/api/v3/feed?tab=other", "/api/v3/timeline?limit=41", "/api/v3/news-map?window=2d"]) {
+    for (const url of [
+      // A filter the group read cannot apply is refused, not silently ignored.
+      "/api/v3/facts/x/reports?jurisdiction=CL",
+      "/api/v3/facts/x/reports?q=copper",
+      `/api/v3/stories/${f.storyId}/developments?source=s1`,
+      "/api/v3/feed?from=2026-12-02&to=2026-12-01",
+      "/api/v3/feed?tab=other",
+      "/api/v3/timeline?limit=41",
+      "/api/v3/news-map?window=2d",
+    ]) {
       const response = await get(url);
       assert.equal(response.statusCode, 400, url);
       assert.equal(JSON.parse(response.body).code, "invalid_request");

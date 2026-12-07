@@ -26383,6 +26383,13 @@
       "V3ListItem": {
         "additionalProperties": false,
         "properties": {
+          "ai_label": {
+            "enum": [
+              "ai_generated",
+              "ai_assisted_human_edited"
+            ],
+            "type": "string"
+          },
           "attribution": {
             "anyOf": [
               {
@@ -26926,13 +26933,21 @@
           "score",
           "attribution",
           "social_post",
-          "english"
+          "english",
+          "ai_label"
         ],
         "type": "object"
       },
       "V3ListItemInput": {
         "additionalProperties": false,
         "properties": {
+          "ai_label": {
+            "enum": [
+              "ai_generated",
+              "ai_assisted_human_edited"
+            ],
+            "type": "string"
+          },
           "attribution": {
             "anyOf": [
               {
@@ -27475,7 +27490,8 @@
           "score",
           "attribution",
           "social_post",
-          "english"
+          "english",
+          "ai_label"
         ],
         "type": "object"
       },
@@ -35880,109 +35896,6 @@
             "name": "topic",
             "required": false,
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "jurisdiction",
-            "required": false,
-            "schema": {
-              "maxLength": 16,
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "q",
-            "required": false,
-            "schema": {
-              "maxLength": 200,
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "tab",
-            "required": false,
-            "schema": {
-              "enum": [
-                "time",
-                "relevance"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "source",
-            "required": false,
-            "schema": {
-              "pattern": "^[a-zA-Z0-9_-]{1,120}$",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "mineral",
-            "required": false,
-            "schema": {
-              "maxLength": 80,
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "on",
-            "required": false,
-            "schema": {
-              "format": "date",
-              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "from",
-            "required": false,
-            "schema": {
-              "format": "date",
-              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "to",
-            "required": false,
-            "schema": {
-              "format": "date",
-              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "featured",
-            "required": false,
-            "schema": {
-              "enum": [
-                "true",
-                "false"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "scope",
-            "required": false,
-            "schema": {
-              "enum": [
-                "all",
-                "selected"
-              ],
               "type": "string"
             }
           },
@@ -46670,97 +46583,6 @@
             "name": "topic",
             "required": false,
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "jurisdiction",
-            "required": false,
-            "schema": {
-              "maxLength": 16,
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "q",
-            "required": false,
-            "schema": {
-              "maxLength": 200,
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "tab",
-            "required": false,
-            "schema": {
-              "enum": [
-                "time",
-                "relevance"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "source",
-            "required": false,
-            "schema": {
-              "pattern": "^[a-zA-Z0-9_-]{1,120}$",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "mineral",
-            "required": false,
-            "schema": {
-              "maxLength": 80,
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "on",
-            "required": false,
-            "schema": {
-              "format": "date",
-              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "from",
-            "required": false,
-            "schema": {
-              "format": "date",
-              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "to",
-            "required": false,
-            "schema": {
-              "format": "date",
-              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "featured",
-            "required": false,
-            "schema": {
-              "enum": [
-                "true",
-                "false"
-              ],
               "type": "string"
             }
           },

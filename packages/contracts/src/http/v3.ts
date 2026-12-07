@@ -419,6 +419,8 @@ export const V3ListItem = z.strictObject({
     .nullable(),
   social_post: V3ListSocialPost.nullable(),
   english: z.strictObject({ title: text.min(1), summary: text.min(1) }).nullable(),
+  /** Same as the item card's: AI generated, or AI assisted and revised by a person (DEC-38). */
+  ai_label: z.enum(["ai_generated", "ai_assisted_human_edited"]),
 });
 const V3ListFactGroup = z.strictObject({
   id: text,
@@ -502,12 +504,17 @@ export const V3NewsMap = z.strictObject({
   to: instant,
   countries: z.array(z.strictObject({ code: text, label: text, count: z.int().nonnegative(), previous: z.int().nonnegative() })),
 });
-/** The list filters an expanded group keeps (TASK-0905): none given reads the group as the reading page does. */
+/**
+ * The list filters an expanded group keeps (TASK-0905), each only where the site read applies it: a fact's reports and an
+ * event's developments take category, tag and topic; a reading group takes every list filter and the search. None given
+ * reads the group as the reading page does. A filter the read cannot apply is refused, never silently ignored.
+ */
 const groupScope = { scope: z.enum(["all", "selected"]).optional(), tab: z.enum(["time", "relevance"]).optional() };
-export const V3GroupListQuery = V3GroupReportsQuery.extend({ ...feedFilters, ...groupScope }).refine(dates, "日期条件冲突");
+export const V3FactReportsQuery = V3GroupReportsQuery.extend(listFilters).omit({ jurisdiction: true });
+export const V3ReportGroupReportsQuery = V3GroupReportsQuery.extend({ ...feedFilters, ...groupScope }).refine(dates, "日期条件冲突");
 export const V3StoryDevelopmentsQuery = z
-  .strictObject({ cursor: text.min(1).optional(), limit: z.coerce.number().int().min(1).max(20).default(10), ...feedFilters, ...groupScope })
-  .refine(dates, "日期条件冲突");
+  .strictObject({ cursor: text.min(1).optional(), limit: z.coerce.number().int().min(1).max(20).default(10), ...listFilters, scope: groupScope.scope })
+  .omit({ jurisdiction: true });
 /** The event's developments, oldest first, each by its representative report under the list's filters. */
 export const V3StoryDevelopments = z.strictObject({
   ...envelope,
@@ -554,8 +561,8 @@ export const v3Routes = {
   v3Event: route("v3Event", "/events/:id", V3Event),
   v3Story: route("v3Story", "/stories/:id", V3Story),
   v3StoryFollowups: route("v3StoryFollowups", "/stories/:id/followups", V3StoryFollowups),
-  v3FactReports: route("v3FactReports", "/facts/:id/reports", V3GroupReports, V3GroupListQuery),
-  v3ReportGroupReports: route("v3ReportGroupReports", "/report-groups/:id/reports", V3GroupReports, V3GroupListQuery),
+  v3FactReports: route("v3FactReports", "/facts/:id/reports", V3GroupReports, V3FactReportsQuery),
+  v3ReportGroupReports: route("v3ReportGroupReports", "/report-groups/:id/reports", V3GroupReports, V3ReportGroupReportsQuery),
   v3Hot: route("v3Hot", "/hot", V3Hot),
   v3Timeline: route("v3Timeline", "/timeline", V3Timeline, V3TimelineQuery),
   v3Feed: route("v3Feed", "/feed", V3Feed, V3FeedQuery),
