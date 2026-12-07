@@ -121,20 +121,50 @@ after(async () => {
   await new Promise<void>((resolve) => api.close(() => resolve()));
 });
 
-/** What a reader sees: the article column, the facts rail and the notes rail (less the outline, still to come). */
+/** What a reader sees: the article column, the facts rail (with the outline) and the notes rail, and the phone toolbar. */
 async function readPage(page: Page) {
   return page.evaluate(() => {
     const text = (el: Element | null | undefined) => (el as HTMLElement | null)?.innerText.replace(/\s+/g, " ").trim() ?? null;
     const [left, right] = [...document.querySelectorAll("aside")].filter((el) => el.className.includes("hidden") && el.className.includes(":block"));
-    const sections = (rail: Element | undefined) =>
-      [...(rail?.querySelectorAll(":scope > div > section") ?? [])].filter((s) => !/^(本文目录|Contents)/.test(text(s.querySelector("h2")) ?? "")).map(text);
+    const sections = (rail: Element | undefined) => [...(rail?.querySelectorAll(":scope > div > section") ?? [])].map(text);
     return {
       article: text(document.querySelector("article")),
       facts: sections(left),
       notes: sections(right),
       bodyLink: (document.querySelector("article a[href^='https://news.example.org']") as HTMLAnchorElement | null)?.href ?? null,
+      toolbar: text(document.querySelector("nav.fixed")),
     };
   });
+}
+
+/** The tools a reader opens: the share menu on wide screens; the phone's more-actions and outline sheets. */
+async function readTools(page: Page, width: number) {
+  const opened: Record<string, string | null> = {};
+  const sheet = async (name: string) => {
+    const dialog = page.locator("dialog[open]");
+    await dialog.waitFor();
+    opened[name] = (await dialog.innerText()).replace(/\s+/g, " ").trim();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" }).catch(() => page.locator("dialog[open]").waitFor({ state: "hidden" }));
+  };
+  if (width >= 1024) {
+    const menu = page.locator("aside [aria-haspopup=menu]").first();
+    await menu.click();
+    opened.menu = (await page.locator("[role=menu]").first().innerText()).replace(/\s+/g, " ").trim();
+    await page.keyboard.press("Escape");
+    await page.locator("[role=menu]").waitFor({ state: "detached" });
+    opened.face = await page.locator("aside button[aria-pressed]").last().getAttribute("aria-label");
+    return opened;
+  }
+  await page.locator("[data-phone-bar] button").last().click();
+  await sheet("actions");
+  const outline = page.locator("nav.fixed button", { hasText: /^(目录|Contents)$/ });
+  if (await outline.count()) {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await outline.click();
+    await sheet("outline");
+  }
+  return opened;
 }
 
 /**
@@ -188,12 +218,15 @@ async function compareAt(t: { after: (fn: () => Promise<void>) => void }, width:
   page.on("pageerror", (error) => errors.push(error.message));
   for (const address of ADDRESSES) {
     await open(page, `${webs.old.origin}${address}`);
-    const old = await readPage(page);
+    const old = { ...(await readPage(page)), tools: await readTools(page, width) };
     await open(page, `${webs.new.origin}${address}`);
-    const rewritten = await readPage(page);
+    const rewritten = { ...(await readPage(page)), tools: await readTools(page, width) };
     // The old English page labels the source date in Chinese (its label skips the phrase book); the rewrite says Published.
     if (address.startsWith("/en/")) old.facts = old.facts.map((line) => line?.replace(/^Source (.*?) 发布时间/, "Source $1 Published") ?? null);
     assert.deepEqual(rewritten, old, `${address} at ${width}px`);
+    // The tools were opened and read, not skipped: the share entries, and the outline of the long pieces.
+    assert.match((width >= 1024 ? rewritten.tools.menu : rewritten.tools.actions) ?? "", /分享链接|Share link/, address);
+    if (width < 1024 && /fx-(translated|pending)/.test(address)) assert.ok(rewritten.tools.outline, address);
     if (width === 390) continue;
     assert.deepEqual(await headOf(`${webs.new.origin}${address}`), await headOf(`${webs.old.origin}${address}`), `${address} head`);
   }

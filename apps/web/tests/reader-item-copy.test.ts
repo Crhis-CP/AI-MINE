@@ -6,11 +6,12 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
+import { JURISDICTIONS } from "@amp/industry/jurisdictions";
 import { CATEGORY_LABELS } from "@amp/industry/taxonomy";
 import { en } from "../app/i18n/en.ts";
 import { PHRASES } from "../app/i18n/phrases.ts";
 import { zh } from "../app/i18n/zh.ts";
-import { CATEGORY_EN, ITEM_WORDS_EN, ITEM_WORDS_ZH, tagLabel } from "../reader/item/words.ts";
+import { CATEGORY_EN, ITEM_WORDS_EN, ITEM_WORDS_ZH, jurisdictionLabel, tagLabel } from "../reader/item/words.ts";
 import { breadcrumbLd, pageMeta } from "../reader/lib/meta.ts";
 
 const file = (value: string) => fileURLToPath(new URL(value, import.meta.url));
@@ -33,6 +34,18 @@ test("a category tag reads in English on the English interface; other tags and t
     assert.equal(tagLabel(label, "zh"), label);
   }
   assert.equal(tagLabel("锂", "en"), "锂");
+});
+
+test("a related policy's jurisdiction reads in the dictionary's English on the English interface", () => {
+  for (const row of JURISDICTIONS) {
+    assert.equal(jurisdictionLabel(row.name_zh, "en"), row.name_en, row.id);
+    assert.equal(jurisdictionLabel(row.name_zh, "zh"), row.name_zh, row.id);
+  }
+  // The old page's phrase book agrees wherever it has the name (it lacks the provinces and shortens two).
+  const phrases = PHRASES as Record<string, string>;
+  const differs = JURISDICTIONS.filter((row) => phrases[row.name_zh] !== undefined && phrases[row.name_zh] !== row.name_en).map((row) => row.id);
+  assert.ok(differs.length <= 2, differs.join(","));
+  assert.equal(jurisdictionLabel("某地", "en"), "某地");
 });
 
 test("search and share tags are the old helper's, in both languages, indexable or not", async () => {
