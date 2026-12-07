@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { beijingDate } from "@amp/contracts/time";
 import { isDateOnlyInstant, NO_TIME } from "../app/lib/format.ts";
 import { webEnvironment } from "../runtime-env.ts";
+import { v3Origin } from "./v3-proxy.ts";
 
 const today = beijingDate(new Date());
 const dayStart = new Date(`${today}T00:00:00+08:00`).toISOString();
@@ -154,7 +155,8 @@ let logs = "";
 before(async () => {
   api.listen(0, "127.0.0.1");
   await once(api, "listening");
-  const apiBase = `http://127.0.0.1:${(api.address() as AddressInfo).port}`;
+  // The article page reads the public v3 detail (TASK-0904): the pass-through answers it from the same synthetic item.
+  const apiBase = await v3Origin(`http://127.0.0.1:${(api.address() as AddressInfo).port}`);
   web = spawn(process.execPath, [fileURLToPath(new URL("../server.ts", import.meta.url))], {
     env: webEnvironment({
       ...process.env,

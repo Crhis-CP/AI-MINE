@@ -16,6 +16,7 @@ import { releaseBoundCache } from "../app/lib/api.server.ts";
 import { webEnvironment } from "../runtime-env.ts";
 import { fetchWithHost } from "../http-probe.ts";
 import { browserExecutable } from "./browser.ts";
+import { v3Origin } from "./v3-proxy.ts";
 
 const PRIVATE_HOST = "private.localhost:8443";
 const privateHeaders = { Host: PRIVATE_HOST };
@@ -737,7 +738,7 @@ const api = createServer((req, res) => {
   if (url.pathname === "/api/site/hot") return res.end(JSON.stringify({ entries: [] }));
   if (url.pathname === "/api/site/echo-routing") return res.end(JSON.stringify({ target: "public", path: req.url }));
   if (url.pathname === "/api/site/echo-client") return res.end(JSON.stringify({ forwarded: req.headers["x-forwarded-for"], real: req.headers["x-real-ip"] }));
-  if (url.pathname === "/api/site/items/long-lived") return res.end(JSON.stringify({ id: "long-lived", title: "t" }));
+  if (url.pathname === "/api/site/items/long-lived") return res.end(JSON.stringify({ ...footerItem, id: "long-lived", title: "t" }));
   if (url.pathname === "/api/site/items/footer-page") return res.end(JSON.stringify(footerItem));
   if (url.pathname === "/api/site/stories/merged") {
     // As the API answers a merged story: a 308 to the surviving story's own address (TASK-0714: the web follows it).
@@ -762,7 +763,7 @@ before(async () => {
       SITE_URL: process.env.SITE_URL || "http://localhost:3000",
       PRIVATE_HOST: "private.localhost",
       TRUST_PROXY: "false",
-      API_BASE_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}`,
+      API_BASE_URL: await v3Origin(`http://127.0.0.1:${(api.address() as AddressInfo).port}`),
     }),
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -1130,7 +1131,7 @@ test("TASK-0672 PAGE_CACHE_SECONDS=0 turns the shared page cache off", async (t)
         SITE_URL: process.env.SITE_URL || "http://localhost:3000",
         PRIVATE_HOST: "private.localhost",
         TRUST_PROXY: "false",
-        API_BASE_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}`,
+        API_BASE_URL: await v3Origin(`http://127.0.0.1:${(api.address() as AddressInfo).port}`),
       }),
       PAGE_CACHE_SECONDS: "0",
     },
@@ -1807,7 +1808,7 @@ test("actual Vite SSR admits only the configured private Host for login", async 
         SITE_URL: "http://public.preview.test",
         PRIVATE_HOST: "private.preview.test",
         WEB_ROUTE_GROUP: "private",
-        API_BASE_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}`,
+        API_BASE_URL: await v3Origin(`http://127.0.0.1:${(api.address() as AddressInfo).port}`),
       }),
       stdio: ["ignore", "pipe", "pipe"],
     },

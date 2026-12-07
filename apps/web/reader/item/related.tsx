@@ -14,7 +14,7 @@ import { fill, type Locale, localizedPath } from "../i18n/locale.ts";
 import { Icon } from "../shell/icons.tsx";
 import type { ItemWords } from "./words.ts";
 
-type Item = z.infer<typeof V3ItemDetail>;
+type Item = Omit<z.infer<typeof V3ItemDetail>, "content_version" | "generated_at">;
 type Report = z.infer<typeof V3GroupReports>["reports"][number];
 type Followup = z.infer<typeof V3StoryFollowups>["items"][number];
 
