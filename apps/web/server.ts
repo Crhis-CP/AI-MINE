@@ -12,7 +12,7 @@ import { isApiOwned, resolveRedirect } from "@amp/contracts/http-policy";
 import { assertWebEnvironment } from "./runtime-env.ts";
 import { apiBaseFor, apiForwardHeaders } from "./api-target.ts";
 import { webHostPolicy } from "./host-policy.ts";
-import { DEFAULT_READER_IMPL, READER_BUILD, type ReaderImpl, readerImplSetting } from "./reader-impl.ts";
+import { NEW_READER_PAGES, READER_BUILD, type ReaderImpl, readerBuildFor, readerRouting } from "./reader-impl.ts";
 import { DEFAULT_PAGE_CACHE_SECONDS, type PageState, pageCacheSetting, READER_PAGE_MARK, withPageState } from "./app/lib/cache.server.ts";
 import {
   bucketFor,
@@ -67,10 +67,16 @@ if (CLIENT_HEADER || ORIGIN_SECRET)
   setInterval(() => console.log(JSON.stringify({ level: "info", msg: "origin check", window: "1h", ...tally.take() })), 3_600_000).unref();
 const SECURITY_HEADERS = securityHeaders(process.env.SITE_URL);
 let sharedAddressWarned = false;
-/** Which reader pages the public host serves (DEC-79): fixed for the life of the process. */
-const READER_SETTING = readerImplSetting();
-if (READER_SETTING === null) console.warn(JSON.stringify({ level: "warn", msg: `READER_IMPL must be old or new; using ${DEFAULT_READER_IMPL}` }));
-const READER: ReaderImpl = READER_SETTING ?? DEFAULT_READER_IMPL;
+/**
+ * Which reader pages the public host serves (DEC-79, TASK-0791): fixed for the life of the process. "pages" serves
+ * NEW_READER_PAGES from the rewrite and every other page from the old reader; "old" and "new" serve one build.
+ */
+const READER_SETTING = readerRouting();
+if (READER_SETTING === null) console.warn(JSON.stringify({ level: "warn", msg: "READER_IMPL must be old or new; serving the default pages" }));
+const ROUTING = READER_SETTING ?? (readerRouting({}) as ReaderImpl | "pages");
+const MIXED = ROUTING === "pages" && NEW_READER_PAGES.length > 0;
+/** The build that answers every public address not switched page by page. */
+const READER: ReaderImpl = ROUTING === "pages" ? "old" : ROUTING;
 const CLIENT_DIR = {
   public: path.resolve(import.meta.dirname, `build/${READER_BUILD[READER]}/client`),
   private: path.resolve(import.meta.dirname, "build/private/client"),
@@ -120,10 +126,13 @@ const loadOldReader = () => import("./build/public/server/index.js");
 // @ts-expect-error generated build
 const loadNewReader = () => import("./build/reader/server/index.js");
 const publicBuild = await (READER === "new" ? loadNewReader : loadOldReader)();
+/** The rewrite's build while pages are switched one at a time; only then are both public builds loaded. */
+const pageBuild = MIXED ? await loadNewReader() : null;
 // @ts-expect-error generated build
 const privateBuild = await import("./build/private/server/index.js");
 const ssr = {
   public: createRequestListener({ build: publicBuild, mode: "production" }),
+  page: pageBuild && createRequestListener({ build: pageBuild, mode: "production" }),
   private: createRequestListener({ build: privateBuild, mode: "production" }),
 };
 /** The path of the request being rendered: page metadata reads it to name the page's language (TASK-0590). */
@@ -342,7 +351,9 @@ async function handle(req: import("node:http").IncomingMessage, res: import("nod
   }
   const page: PageState = { degraded: false };
   pageCache(req, res, group, page);
-  return renderingPath.run(pathname, () => withPageState(page, () => ssr[group](req, res)));
+  // A switched page (and its `.data`) comes from the rewrite; its browser loads other pages as whole documents.
+  const listener = group === "public" && ssr.page && readerBuildFor(pathname, ROUTING) === "new" ? ssr.page : ssr[group];
+  return renderingPath.run(pathname, () => withPageState(page, () => listener(req, res)));
 }
 
 process.on("unhandledRejection", (reason) => {
@@ -355,7 +366,14 @@ server.headersTimeout = 30_000;
 server.requestTimeout = 120_000;
 server.listen(PORT, HOST, () =>
   console.log(
-    JSON.stringify({ level: "info", msg: "web started", port: (server.address() as import("node:net").AddressInfo).port, pid: process.pid, reader: READER }),
+    JSON.stringify({
+      level: "info",
+      msg: "web started",
+      port: (server.address() as import("node:net").AddressInfo).port,
+      pid: process.pid,
+      reader: READER,
+      newPages: MIXED ? NEW_READER_PAGES : [],
+    }),
   ),
 );
 

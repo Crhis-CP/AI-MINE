@@ -8,7 +8,7 @@ import type { RouteConfigEntry } from "@react-router/dev/routes";
 import { matchRoutes, type RouteObject } from "react-router";
 import { isApiOwned } from "@amp/contracts/http-policy";
 import oldReaderRoutes from "../app/routes.ts";
-import { DEFAULT_READER_IMPL } from "../reader-impl.ts";
+import { DEFAULT_READER_IMPL, leavesBuild, NEW_READER_PAGES, type READER_PAGES, readerBuildFor, readerPageOf, readerRouting } from "../reader-impl.ts";
 import rewrittenReaderRoutes from "../reader/routes.ts";
 
 const read = (file: string) => readFileSync(new URL(`../../../${file}`, import.meta.url), "utf8");
@@ -51,4 +51,51 @@ test("the rewritten reader becomes the default only once it serves every page th
   if (DEFAULT_READER_IMPL === "new") assert.deepEqual(missing, [], "the rewritten reader lacks pages the release opens");
   // Today the rewrite has only its home page: the guard has something to refuse.
   else assert.ok(missing.length > 0 && !missing.includes("/"), missing.join(" "));
+});
+
+// Page by page (TASK-0791): which build answers an address, and which presses leave a build as whole-document loads.
+const SAMPLE: Record<keyof typeof READER_PAGES, string> = { item: "/items/abc123" };
+
+test("every switchable page is a page of both readers once listed, and answers only its own addresses", () => {
+  for (const [page, address] of Object.entries(SAMPLE)) {
+    assert.equal(readerPageOf(address), page);
+    assert.equal(readerPageOf(`/en${address}`), page);
+    assert.equal(readerPageOf(`${address}/`), page);
+    assert.equal(readerPageOf(`${address}.data`), page, "a page's single-fetch data goes where its page goes");
+    assert.ok(served(oldReaderRoutes, address), `old reader lacks ${address}`);
+  }
+  for (const address of ["/", "/_.data", "/items", "/items/abc123/original", "/items/abc123/original.data", "/story/abc", "/en/hot"])
+    assert.equal(readerPageOf(address), null, address);
+  for (const page of NEW_READER_PAGES) assert.ok(served(rewrittenReaderRoutes, SAMPLE[page]), `the rewrite does not route ${page} yet`);
+});
+
+test("READER_IMPL unset switches only the listed pages; old and new are whole-site; an unreadable value is reported", () => {
+  assert.equal(readerRouting({}), DEFAULT_READER_IMPL === "new" ? "new" : "pages");
+  assert.equal(readerRouting({ READER_IMPL: " " }), readerRouting({}));
+  assert.equal(readerRouting({ READER_IMPL: "old" }), "old");
+  assert.equal(readerRouting({ READER_IMPL: "new" }), "new");
+  assert.equal(readerRouting({ READER_IMPL: "newest" }), null);
+  for (const address of ["/", "/items/abc123", "/items/abc123.data", "/hot"]) {
+    assert.equal(readerBuildFor(address, "old", ["item"]), "old");
+    assert.equal(readerBuildFor(address, "new", []), "new");
+  }
+  assert.equal(readerBuildFor("/items/abc123", "pages", ["item"]), "new");
+  assert.equal(readerBuildFor("/en/items/abc123.data", "pages", ["item"]), "new");
+  assert.equal(readerBuildFor("/items/abc123/original", "pages", ["item"]), "old");
+  assert.equal(readerBuildFor("/", "pages", ["item"]), "old");
+  assert.equal(readerBuildFor("/items/abc123", "pages", []), "old");
+});
+
+test("a press into the other build's page loads a whole document; refreshing the page being shown never does", () => {
+  const listed = (address: string) => readerBuildFor(address, "pages") === "new";
+  for (const [from, to] of [
+    ["/", "/hot"],
+    ["/", "/items/abc123"],
+    ["/items/abc123", "/items/other"],
+    ["/items/abc123", "/"],
+  ] as const) {
+    assert.equal(leavesBuild("old", from, to), listed(to), `old ${from} → ${to}`);
+    assert.equal(leavesBuild("new", from, to), !listed(to), `new ${from} → ${to}`);
+  }
+  for (const build of ["old", "new"] as const) for (const at of ["/", "/items/abc123"]) assert.equal(leavesBuild(build, at, at), false);
 });
