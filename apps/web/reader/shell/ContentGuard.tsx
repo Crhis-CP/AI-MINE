@@ -135,22 +135,23 @@ export function ContentGuard({ children }: { children: ReactNode }) {
           const ids = [...new Set([...screen, ...(own ? [own] : [])])].filter((id) => READER_ID.test(id));
           const answer = ids.length ? await availability(ids, controller.signal) : null;
           if (controller.signal.aborted) return;
-          // Cards stay only while public (saved items also as a summary).
+          // Cards stay only while public (saved items also as a summary). A page with nothing to ask about (no item IDs on
+          // screen and no article) cannot tell what went, so it is re-read, as before.
           const gone = answer
             ? [...screen].filter((id) => answer.has(id) && answer.get(id) !== "public" && !(savedPage && answer.get(id) === "summary-only"))
-            : [];
+            : null;
           const ownState = own ? answer?.get(own) : undefined;
           const confirmed = article.current?.visit === visit ? article.current.state : null;
           const ownChanged = ownState !== undefined && (ownState === "unavailable" || (confirmed === null ? ownState !== "public" : ownState !== confirmed));
           if (own && ownState) article.current = { visit, state: ownState };
-          if (gone.length || ownChanged) {
+          if (gone === null || gone.length || ownChanged) {
             if (screen.size) setHeld({ routeKey, ids: screen });
-            setStatus(gone.length || ownState === "unavailable" ? "withdrawn" : "checking");
+            setStatus(gone?.length || ownState === "unavailable" ? "withdrawn" : "checking");
             await reval.current.revalidate();
             if (controller.signal.aborted) return;
             reread = true;
             setGeneration((n) => n + 1);
-            removed.current += gone.length;
+            removed.current += gone?.length ?? 0;
             setRemovedCount(removed.current);
           }
           next = { ...next, withdrawals: now.withdrawals };
