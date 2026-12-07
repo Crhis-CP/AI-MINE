@@ -802,6 +802,24 @@ test("all 30 frozen originals keep their identities and hashes; applied history 
         schemas: ["sources"],
         dependsOn: ["0038_publication_source_excerpt.sql", "sources/202611191000_source_jurisdiction_language.sql"],
       },
+      {
+        name: "ai-gateway/202612061000_receipt_attempts_live_started.sql",
+        module: "ai-gateway",
+        schemas: ["ai"],
+        dependsOn: ["0038_publication_source_excerpt.sql", "ai-gateway/202611121000_swipe_calibration.sql"],
+      },
+      {
+        name: "events/202612061010_grouping_decisions_created.sql",
+        module: "events",
+        schemas: ["events"],
+        dependsOn: ["0038_publication_source_excerpt.sql", "events/202611192005_engine_switches.sql"],
+      },
+      {
+        name: "content/202612061020_articles_analyzed_retry.sql",
+        module: "content",
+        schemas: ["content"],
+        dependsOn: ["0038_publication_source_excerpt.sql", "content/202611192000_article_content_hash_index.sql"],
+      },
     ],
   );
   assert.equal(entries.length, 30);

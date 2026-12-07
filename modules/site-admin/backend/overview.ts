@@ -5,6 +5,8 @@ import { type OpsOverview, OpsProblem } from "@amp/contracts/http/private";
 import { latestAlertCheck, providerName } from "@amp/backend/operations/alerts";
 import { processHeartbeats } from "@amp/backend/operations/heartbeat";
 import { accountDaysLeft, flowBetween, reconcileHistory, recentDailySpend } from "@amp/backend/operations/reconcile";
+import { JURISDICTIONS } from "@amp/industry/jurisdictions";
+import { sourceStandings } from "./source-pipeline/run.ts";
 
 /** The worker checks every ten minutes; a last completed check older than this says nothing about now. */
 export const CHECK_STALE_MS = 30 * 60_000;
@@ -33,6 +35,9 @@ async function problems(now: number): Promise<OpsOverview["problems"]> {
   }
 }
 
+const NAMES = new Map(JURISDICTIONS.map((j) => [j.id, j.name_zh]));
+const countryName = (code: string | null) => (code === null ? "未登记国家" : (NAMES.get(code) ?? code));
+
 /** One part of the page: its failure is logged and the part is null, never the whole page down or shown as zero. */
 const part = <T>(name: string, read: Promise<T>): Promise<T | null> =>
   read.catch((error: unknown) => {
@@ -42,7 +47,7 @@ const part = <T>(name: string, read: Promise<T>): Promise<T | null> =>
 
 export async function opsOverview(now = Date.now()): Promise<OpsOverview> {
   const today = beijingDate(now);
-  const [found, balance, processes, flowToday, history] = await Promise.all([
+  const [found, balance, processes, flowToday, history, sourcesPart] = await Promise.all([
     problems(now),
     part(
       "balance",
@@ -76,6 +81,23 @@ export async function opsOverview(now = Date.now()): Promise<OpsOverview> {
         })),
       ),
     ),
+    part(
+      "sources",
+      sourceStandings(now).then((s) => ({
+        ...s,
+        countries: s.countries.slice(0, 300).map((c) => ({ ...c, name: countryName(c.country) })),
+        pipeline: { ...s.pipeline, parked_reasons: s.pipeline.parked_reasons.slice(0, 30) },
+      })),
+    ),
   ]);
-  return { generated_at: new Date(now).toISOString(), today, problems: found, balance, processes, flow_today: flowToday, days: history };
+  return {
+    generated_at: new Date(now).toISOString(),
+    today,
+    problems: found,
+    balance,
+    processes,
+    flow_today: flowToday,
+    days: history,
+    sources: sourcesPart,
+  };
 }
