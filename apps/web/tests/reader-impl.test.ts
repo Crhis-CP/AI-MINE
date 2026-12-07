@@ -223,6 +223,10 @@ test("the rewrite's home page lists the featured reports as text, and says so pl
   const html = await (await fetch(`${impls.new.origin}/`)).text();
   assert.ok(html.includes(card.item.title) && html.includes(card.item.source.name), "card title and source");
   assert.ok(html.includes(FILINGS.icp) && html.includes("https://beian.miit.gov.cn/"), "footer filing number and its official link");
+  // TASK-0793: the full shell, its links in the page's language.
+  assert.ok(html.includes('aria-label="主导航"') && html.includes('aria-label="底部导航"') && html.includes("AI 辅助整理，请以原文为准"), "header, tab bar, footer");
+  assert.match(html, /<form role="search"[^>]*action="\/all" method="get">/);
+  assert.match(html, /<a aria-current="page"[^>]*href="\/"[^>]*>.*?精选/);
   assert.doesNotMatch(html, /href="\/items\//, "no link to an item page the rewrite does not have yet");
   // The list is the first page of a timeline over several days, so the heading carries no date.
   assert.match(html, /<h1[^>]*>最新精选<\/h1>/);
@@ -237,6 +241,7 @@ test("the rewrite's home page lists the featured reports as text, and says so pl
   fixture.cards = true;
   assert.ok(empty.includes("还没有精选内容。") && !empty.includes(card.item.title));
   assert.ok(english.includes("Nothing has been featured yet.") && english.includes('<html lang="en"'));
+  assert.ok(english.includes('href="/en/all"') && english.includes('action="/en/all"') && /<a hrefLang="zh-CN" lang="zh-CN" aria-label="切换到中文"[^>]*href="\/"/.test(english), "English links stay in English");
   assert.deepEqual(links(english).slice(0, 1), ["canonical  https://example.com/en"]);
 });
 
@@ -324,7 +329,11 @@ test("in a browser the rewrite hydrates without errors, sets the theme and count
   // TASK-0791: the home page is not one of the pages switched one at a time, so a press on the site name leaves the
   // rewrite's build as a whole-document load (a marker set on this document is gone), never an in-page navigation.
   await page.evaluate(() => Object.assign(window, { __sameDocument: true }));
-  await page.locator("header a").first().click();
+  // TASK-0793: on a phone the shell's top row carries the site's mark home and the light/dark button; the tab bar
+  // lights 精选 on the home page.
+  await page.locator("[data-theme-toggle]:visible").click();
+  await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute("data-theme"))).toBe("light");
+  await page.locator("[data-shell-home]:visible").click();
   await page.waitForURL(`${impls.new.origin}/`);
   await page.waitForLoadState("networkidle");
   assert.equal(await page.evaluate(() => (window as { __sameDocument?: boolean }).__sameDocument), undefined);
