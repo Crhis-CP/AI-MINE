@@ -54,6 +54,11 @@ const api = createServer((req, res) => {
   reads.push(url.pathname);
   if (url.pathname === "/api/site/meta") return send({ changelogVersion: null, filings: { icp: null, publicSecurity: null, newsLicense: null } });
   if (url.pathname === "/api/site/content-version") return send({ version: "1", withdrawalVersion: "1" });
+  // v3 refuses a single day together with a range (V3FeedQuery `dates`).
+  if (url.pathname === "/api/v3/feed" && url.searchParams.has("on") && (url.searchParams.has("from") || url.searchParams.has("to"))) {
+    res.statusCode = 400;
+    return send({ code: "invalid_request", message: "日期条件冲突", request_id: "fixture" });
+  }
   if (url.pathname === "/api/site/pool" || url.pathname === "/api/v3/feed") {
     const found = byConditions.get(keyOf(url.searchParams));
     if (found) return send(url.pathname === "/api/site/pool" ? found.site : found.v3);
@@ -220,6 +225,10 @@ test("old links move (the channel switch is dropped, a retired category goes to 
   const retired = await fetch(`${webs.new.origin}/en/all?category=safety_incident`, { redirect: "manual" });
   assert.equal(retired.status, 301);
   assert.equal(retired.headers.get("location"), "/en/all?category=safety_environment");
+  // A single day overrides a range, as on the old page: the list is read for the day alone.
+  const day = await fetch(`${webs.new.origin}/all?on=2026-12-05&from=2026-12-01`);
+  assert.equal(day.status, 200);
+  await day.arrayBuffer();
   const dates = await fetch(`${webs.new.origin}/all?from=2026-12-05&to=2026-12-01`);
   assert.equal(dates.status, 400);
   assert.match(await dates.text(), /开始日期不能晚于结束日期/);

@@ -80,19 +80,21 @@ export async function loader({ request }: Route.LoaderArgs) {
     if (category) params.set("category", category);
     throw redirect(`${url.pathname}${url.search}`, 301);
   }
-  const f = filtersOf(params);
+  const asked = filtersOf(params);
   const base = siteAddress();
   // Legacy deep-paging parameters (deep, anchorAt) still open a normal page.
   const page = Math.max(Number.parseInt(params.get("page") ?? "1", 10) || 1, 1);
-  const invalidDate = (["on", "from", "to"] as const).some((name) => !!f[name] && !isValidDate(f[name]!));
-  if (invalidDate || (f.from && f.to && f.from > f.to))
+  const invalidDate = (["on", "from", "to"] as const).some((name) => !!asked[name] && !isValidDate(asked[name]!));
+  if (invalidDate || (asked.from && asked.to && asked.from > asked.to))
     return data(
-      { feed: null, filters: f, base, hot: null, quoted: {}, policies: null, policyFailed: false, filterError: invalidDate ? "date" : "range" } as const,
+      { feed: null, filters: asked, base, hot: null, quoted: {}, policies: null, policyFailed: false, filterError: invalidDate ? "date" : "range" } as const,
       {
         status: 400,
         headers: readerPageHeaders(),
       },
     );
+  // A single day overrides a range, as the site's list reads it (and v3 refuses both together).
+  const f = asked.on ? { ...asked, from: null, to: null } : asked;
   const query = {
     page: page > 1 ? page : undefined,
     category: f.category ?? undefined,
