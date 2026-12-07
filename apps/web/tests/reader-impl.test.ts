@@ -29,7 +29,7 @@ const TIMELINE = publicSchemas.ReportGroupedTimelineResponse.parse(
 );
 
 /** What the synthetic API answers; each test sets what it needs and puts it back. */
-const fixture = { metaFails: false, timelineFails: false, cards: true, refreshAt: null as string | null };
+const fixture = { metaFails: false, timelineFails: false, cards: true, refreshAt: null as string | null, withdrawals: "1", timelineReads: 0 };
 const beacons: Array<{ path: string; referrer: string | null }> = [];
 const api = createServer((req, res) => {
   const url = new URL(req.url!, "http://fixture");
@@ -50,10 +50,11 @@ const api = createServer((req, res) => {
     res.end(JSON.stringify({ code: "internal" }));
   };
   if (url.pathname === "/api/site/meta") return fixture.metaFails ? fail() : res.end(JSON.stringify({ changelogVersion: null, filings: FILINGS }));
-  if (url.pathname === "/api/site/content-version") return res.end(JSON.stringify({ version: "1", withdrawalVersion: "1" }));
+  if (url.pathname === "/api/site/content-version") return res.end(JSON.stringify({ version: "1", withdrawalVersion: fixture.withdrawals }));
   if (url.pathname === "/api/site/stats") return res.end(JSON.stringify({ selected: 1 }));
   if (url.pathname === "/api/auth/options") return res.end(JSON.stringify({ password: false, feishu: true }));
   if (url.pathname === "/api/site/timeline") {
+    fixture.timelineReads++;
     if (fixture.timelineFails) return fail();
     return res.end(JSON.stringify({ ...TIMELINE, cards: fixture.cards ? TIMELINE.cards : [], refreshAt: fixture.refreshAt }));
   }
@@ -143,7 +144,7 @@ test("READER_IMPL picks the build; unset, empty and unreadable values serve the 
     const html = await (await fetch(`${web.origin}/`)).text();
     assert.equal(html.includes('<meta name="amp-reader" content="new"/>'), reader === "new", reader);
   }
-  assert.match(wrong.logs(), /READER_IMPL must be old or new; using old/);
+  assert.match(wrong.logs(), /READER_IMPL must be old or new; serving the default pages/);
   assert.doesNotMatch(empty.logs(), /READER_IMPL must be/);
   await empty.stop();
   await wrong.stop();
@@ -223,6 +224,13 @@ test("the rewrite's home page lists the featured reports as text, and says so pl
   const html = await (await fetch(`${impls.new.origin}/`)).text();
   assert.ok(html.includes(card.item.title) && html.includes(card.item.source.name), "card title and source");
   assert.ok(html.includes(FILINGS.icp) && html.includes("https://beian.miit.gov.cn/"), "footer filing number and its official link");
+  // TASK-0793: the full shell, its links in the page's language.
+  assert.ok(
+    html.includes('aria-label="主导航"') && html.includes('aria-label="底部导航"') && html.includes("AI 辅助整理，请以原文为准"),
+    "header, tab bar, footer",
+  );
+  assert.match(html, /<search><form [^>]*action="\/all" method="get">/);
+  assert.match(html, /<a aria-current="page"[^>]*href="\/"[^>]*>.*?精选/);
   assert.doesNotMatch(html, /href="\/items\//, "no link to an item page the rewrite does not have yet");
   // The list is the first page of a timeline over several days, so the heading carries no date.
   assert.match(html, /<h1[^>]*>最新精选<\/h1>/);
@@ -237,6 +245,12 @@ test("the rewrite's home page lists the featured reports as text, and says so pl
   fixture.cards = true;
   assert.ok(empty.includes("还没有精选内容。") && !empty.includes(card.item.title));
   assert.ok(english.includes("Nothing has been featured yet.") && english.includes('<html lang="en"'));
+  assert.ok(
+    english.includes('href="/en/all"') &&
+      english.includes('action="/en/all"') &&
+      /<a hrefLang="zh-CN" lang="zh-CN" aria-label="切换到中文"[^>]*href="\/"/.test(english),
+    "English links stay in English",
+  );
   assert.deepEqual(links(english).slice(0, 1), ["canonical  https://example.com/en"]);
 });
 
@@ -311,6 +325,13 @@ test("in a browser the rewrite hydrates without errors, sets the theme and count
   await expect.poll(() => beacons.length).toBe(start + 1);
   assert.deepEqual(beacons.at(-1), { path: "/", referrer: null });
   assert.equal(await page.evaluate(() => document.documentElement.getAttribute("data-theme")), "dark");
+  // TASK-0793: a withdrawal while the page is open. The skeleton home page lists no item IDs to ask about, so the
+  // content guard cannot tell what went and re-reads the page (as the old shell does).
+  const reads = fixture.timelineReads;
+  fixture.withdrawals = "2";
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect.poll(() => fixture.timelineReads).toBeGreaterThan(reads);
+  fixture.withdrawals = "1";
   await page.goto(`${impls.new.origin}/no-such-page`, { waitUntil: "networkidle" });
   await expect(page.getByRole("heading", { name: "这里没有内容" })).toBeVisible();
   // A page view would have been sent by now: the beacon goes out as soon as the page has hydrated.
@@ -320,4 +341,17 @@ test("in a browser the rewrite hydrates without errors, sets the theme and count
   assert.deepEqual(blocked, []);
   // Only the page that does not exist and the icons the API serves in production; every built file loaded.
   for (const path of missing) assert.match(path, /^\/(?:no-such-page|favicon\.ico|icon-\d+\.png|apple-icon\.png|manifest\.webmanifest)$/);
+
+  // TASK-0791: the home page is not one of the pages switched one at a time, so a press on the site name leaves the
+  // rewrite's build as a whole-document load (a marker set on this document is gone), never an in-page navigation.
+  await page.evaluate(() => Object.assign(window, { __sameDocument: true }));
+  // TASK-0793: on a phone the shell's top row carries the site's mark home and the light/dark button; the tab bar
+  // lights 精选 on the home page.
+  await page.locator("[data-theme-toggle]:visible").click();
+  await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute("data-theme"))).toBe("light");
+  await page.locator("[data-shell-home]:visible").click();
+  await page.waitForURL(`${impls.new.origin}/`);
+  await page.waitForLoadState("networkidle");
+  assert.equal(await page.evaluate(() => (window as { __sameDocument?: boolean }).__sameDocument), undefined);
+  assert.deepEqual(problems, []);
 });

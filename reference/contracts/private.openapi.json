@@ -9109,6 +9109,239 @@
               }
             ]
           },
+          "sources": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "countries": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "country": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "failing": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "ok": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "parked": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "pending": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "running": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "trial": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "country",
+                        "name",
+                        "running",
+                        "ok",
+                        "failing",
+                        "trial",
+                        "pending",
+                        "parked"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 300,
+                    "type": "array"
+                  },
+                  "health": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "failing": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "ok": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "other": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "ok",
+                      "failing",
+                      "other"
+                    ],
+                    "type": "object"
+                  },
+                  "pipeline": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "mode": {
+                        "enum": [
+                          "off",
+                          "trial",
+                          "on"
+                        ],
+                        "type": "string"
+                      },
+                      "parked_reasons": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "count": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "label",
+                            "count"
+                          ],
+                          "type": "object"
+                        },
+                        "maxItems": 30,
+                        "type": "array"
+                      },
+                      "promoted_week": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "rejected_week": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "states": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "parked": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "pending": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "promoted": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "rejected": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "released": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "retired": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "trial": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "pending",
+                          "trial",
+                          "promoted",
+                          "parked",
+                          "rejected",
+                          "released",
+                          "retired"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "mode",
+                      "states",
+                      "parked_reasons",
+                      "promoted_week",
+                      "rejected_week"
+                    ],
+                    "type": "object"
+                  },
+                  "uses": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "editorial": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "hot_signal": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "isolated": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "editorial",
+                      "hot_signal",
+                      "isolated"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "uses",
+                  "health",
+                  "countries",
+                  "pipeline"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "today": {
             "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
             "type": "string"
@@ -9121,7 +9354,8 @@
           "balance",
           "processes",
           "flow_today",
-          "days"
+          "days",
+          "sources"
         ],
         "type": "object"
       },
@@ -9368,6 +9602,239 @@
               }
             ]
           },
+          "sources": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "countries": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "country": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "failing": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "ok": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "parked": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "pending": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "running": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "trial": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "country",
+                        "name",
+                        "running",
+                        "ok",
+                        "failing",
+                        "trial",
+                        "pending",
+                        "parked"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 300,
+                    "type": "array"
+                  },
+                  "health": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "failing": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "ok": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "other": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "ok",
+                      "failing",
+                      "other"
+                    ],
+                    "type": "object"
+                  },
+                  "pipeline": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "mode": {
+                        "enum": [
+                          "off",
+                          "trial",
+                          "on"
+                        ],
+                        "type": "string"
+                      },
+                      "parked_reasons": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "count": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "label",
+                            "count"
+                          ],
+                          "type": "object"
+                        },
+                        "maxItems": 30,
+                        "type": "array"
+                      },
+                      "promoted_week": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "rejected_week": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "states": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "parked": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "pending": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "promoted": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "rejected": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "released": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "retired": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "trial": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "pending",
+                          "trial",
+                          "promoted",
+                          "parked",
+                          "rejected",
+                          "released",
+                          "retired"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "mode",
+                      "states",
+                      "parked_reasons",
+                      "promoted_week",
+                      "rejected_week"
+                    ],
+                    "type": "object"
+                  },
+                  "uses": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "editorial": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "hot_signal": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "isolated": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "editorial",
+                      "hot_signal",
+                      "isolated"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "uses",
+                  "health",
+                  "countries",
+                  "pipeline"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "today": {
             "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
             "type": "string"
@@ -9380,7 +9847,8 @@
           "balance",
           "processes",
           "flow_today",
-          "days"
+          "days",
+          "sources"
         ],
         "type": "object"
       },

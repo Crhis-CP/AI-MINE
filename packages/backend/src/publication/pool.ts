@@ -3,7 +3,7 @@ import { originalPostReadVersion } from "../lib/original-post-admission.ts";
 import { sharedSearch } from "../lib/cache.ts";
 import { attachSourcePolicies } from "./reader-context.ts";
 // Public pool (/all) with numeric pages, and search in its two orderings.
-import { loadReportGroupedPage, readWatermark } from "./report-group-reading.ts";
+import { loadReportGroupedPage, readWatermark, startReadingPlansWarming } from "./report-group-reading.ts";
 import { watermarkCache } from "./watermark-cache.ts";
 import type { ReportGroupedPoolResponse as PoolResponse, TimelineFilters } from "@amp/contracts/site";
 import { addDays, isValidDate, beijingDate, beijingMidnight } from "@amp/contracts/time";
@@ -311,18 +311,18 @@ async function queryPool(
 
   const grouping = query.readingGroups === "reports-v1";
   const today = beijingDate(now);
-  const readMeta = async () =>
+  const readMeta = async (at: Date) =>
     one(
       await sql<{ today_count: number; updated_at: Date | null }[]>`
     SELECT (SELECT count(*) FROM publications p
-      WHERE ${listedCondition(now)} AND p.eligible AND p.timeline_at >= ${beijingMidnight(today)} ${filters} ${jurisdictionCondition(query.jurisdiction ?? null, query.jurisdictionCodes, query.jurisdictionRecipe ?? "", names)}) AS today_count,
+      WHERE ${listedCondition(at)} AND p.eligible AND p.timeline_at >= ${beijingMidnight(today)} ${filters} ${jurisdictionCondition(query.jurisdiction ?? null, query.jurisdictionCodes, query.jurisdictionRecipe ?? "", names)}) AS today_count,
       (SELECT max(p.updated_at) FROM publications p WHERE p.eligible) AS updated_at`,
     );
   // Freshness and source facets do not depend on the page: browsing reads them alongside it, while a search keeps
   // them behind its capacity admission, as before.
-  const side = () =>
+  const side = (at = now) =>
     Promise.all([
-      readMeta(),
+      readMeta(at),
       query.lean
         ? null
         : loadPoolSourceFacets(
@@ -335,18 +335,20 @@ async function queryPool(
               query.jurisdictionRecipe ?? newsJurisdictionScope(query.jurisdiction).jurisdictionRecipe,
             ),
             matchers,
-            now,
+            at,
             query.jurisdictionCodes ?? [],
             query.jurisdictionRecipe ?? "",
           ),
     ]);
   // Browsing (no search, the live clock) reads them from the whole scope on every page: they are shared like the
   // grouped list itself (watermark-cache.ts), and also end at the next Beijing midnight, when "today" moves.
-  const sharedSide = () =>
-    poolSideCache.read(originalPostReadVersion(JSON.stringify([sideKey(query), today])), now, sql, async () => {
-      const value = await side();
-      return { value, rows: 1 + (value[1]?.length ?? 0), validUntil: beijingMidnight(addDays(today, 1)).getTime() };
-    });
+  // Kept warm like the grouped list (startListWarming); a value is only ever for the day in its key.
+  const sideValue = async (at: Date) => {
+    if (beijingDate(at) !== today) throw new Error("the side reads of another day");
+    const value = await side(at);
+    return { value, rows: 1 + (value[1]?.length ?? 0), validUntil: beijingMidnight(addDays(today, 1)).getTime() };
+  };
+  const sharedSide = () => poolSideCache.read(originalPostReadVersion(JSON.stringify([sideKey(query), today])), now, sql, () => sideValue(now), sideValue);
   const early = q ? null : query.now ? side() : sharedSide();
   early?.catch(() => {});
   const negotiated = grouping
@@ -418,6 +420,17 @@ function sideKey(query: PoolQuery) {
   const { page: _page, q: _q, tab: _tab, now: _now, ...filters } = query;
   return Object.fromEntries(Object.entries(filters).sort(([a], [b]) => a.localeCompare(b)));
 }
+/**
+ * Keep recently opened list pages ready (TASK-0799): their grouped lists (startReadingPlansWarming) and side reads are
+ * computed again in the background before their five seconds end. The API process starts this; returns the stop.
+ */
+export function startListWarming(): () => void {
+  const stops = [startReadingPlansWarming(), poolSideCache.warm({ windowMs: 180_000, maxKeys: 4, leadMs: 1_000, intervalMs: 500, run: (fn) => fn(sql) })];
+  return () => {
+    for (const stop of stops) stop();
+  };
+}
+
 /** Tests: forget every shared side read. */
 export function clearPoolSideCache() {
   poolSideCache.clear();

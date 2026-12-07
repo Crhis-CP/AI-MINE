@@ -1,68 +1,92 @@
-// The frame around every page of the rewritten reader: skip link, site name, main column and the footer with the
-// filing numbers. Plan 3.2 replaces it with the full shell (navigation, search, the content-version guard). It counts
-// a page view for the admin's 访问概况; its error page does not, so a 404 is never counted.
-import { isRouteErrorResponse, Link, Outlet, type ShouldRevalidateFunction, useLocation, useRouteError, useRouteLoaderData } from "react-router";
+// The frame around every page of the rewritten reader (TASK-0793): the desktop header with the sections, search,
+// language and light/dark switches; on phones the top row and the tab bar; the footers with the filing numbers; and
+// the content guard around the page. It counts a page view for the admin's 访问概况; its error page does not, so a
+// 404 is never counted. Shell parts live in reader/shell and use nothing of the old reader (legacy-zones.json).
 import type { ReactNode } from "react";
+import { createContext, isRouteErrorResponse, Link, Outlet, redirectDocument, type ShouldRevalidateFunction, useLocation, useRouteError } from "react-router";
 import { SITE } from "@amp/industry/site";
-import { type SiteFilings, SiteMeta } from "@amp/contracts/http/public";
+import { schemas as publicSchemas, SiteMeta } from "@amp/contracts/http/public";
 import { markDegraded } from "../../app/lib/cache.server.ts";
 import { useVisitBeacon } from "../../app/lib/visit-beacon.ts";
+import { leavesBuild } from "../../reader-impl.ts";
 import { localeOf, localizedPath, wordsFor } from "../i18n/locale.ts";
 import { readSite } from "../lib/api.server.ts";
+import { BackToTop, NavigationProgress } from "../shell/Chrome.tsx";
+import { ContentGuard } from "../shell/ContentGuard.tsx";
+import { NO_FILINGS, type ServedVersion, type ShellData } from "../shell/data.ts";
+import { MobileFooter, SiteFooter } from "../shell/Footer.tsx";
+import { SiteHeader } from "../shell/Header.tsx";
+import { MobileTabBar, PhoneFallbackBar } from "../shell/Phone.tsx";
 import type { Route } from "./+types/layout";
 
-const NO_FILINGS: SiteFilings = { icp: null, publicSecurity: null, newsLicense: null };
+const servedVersion = createContext<ServedVersion>(null);
 
-/** Filing numbers that could not be read are left out, never invented, and the page is then kept out of every cache. */
-export async function loader({ request }: Route.LoaderArgs): Promise<{ filings: SiteFilings }> {
+/**
+ * A page document reads the content and withdrawal versions before any of its data and carries them, so the browser
+ * re-reads the page only when they have moved since (TASK-0679 R1). Read first, a race can only leave them older than
+ * the data: one extra read, never a missed withdrawal. Data requests (in-site navigation) do not need them.
+ */
+export const middleware: Route.MiddlewareFunction[] = [
+  async ({ request, context }, next) => {
+    if (new URL(request.url).pathname.endsWith(".data")) return next();
+    try {
+      context.set(servedVersion, (await readSite(request, "/api/site/content-version", publicSchemas.ContentVersion)).body);
+    } catch {
+      // The browser then re-reads once; the page itself stays out of every cache.
+      markDegraded();
+    }
+    return next();
+  },
+];
+
+/** Filing numbers and the update version that could not be read are left out, never invented, and the page is then kept out of every cache. */
+export async function loader({ request, context }: Route.LoaderArgs): Promise<ShellData> {
+  const contentVersion = context.get(servedVersion);
   try {
-    return { filings: (await readSite(request, "/api/site/meta", SiteMeta)).body.filings };
+    const meta = (await readSite(request, "/api/site/meta", SiteMeta)).body;
+    return { filings: meta.filings, changelogVersion: meta.changelogVersion, contentVersion };
   } catch {
     markDegraded();
-    return { filings: NO_FILINGS };
+    return { filings: NO_FILINGS, changelogVersion: null, contentVersion };
   }
 }
 
 export const shouldRevalidate: ShouldRevalidateFunction = () => false;
 
-function Frame({ children }: { children: ReactNode }) {
-  const locale = localeOf(useLocation().pathname);
-  const words = wordsFor(locale);
-  const filings = useRouteLoaderData<typeof loader>("public-layout")?.filings ?? NO_FILINGS;
+/**
+ * Pages served page by page (apps/web/reader-impl.ts, TASK-0791): an address the old reader answers is loaded as a
+ * whole document, so this build never reads the old reader's data or shows its own unfinished page in its place.
+ */
+export const clientMiddleware: Route.ClientMiddlewareFunction[] = [
+  ({ request }) => {
+    const to = new URL(request.url);
+    if (leavesBuild("new", window.location.pathname, to.pathname)) throw redirectDocument(to.pathname + to.search);
+  },
+];
+
+/** Phones (≤ 960px): one centred column, the tab bar below. Desktop: the page fills the frame under the header. */
+function Shell({ children }: { children: ReactNode }) {
+  const words = wordsFor(localeOf(useLocation().pathname));
   return (
     <div className="flex min-h-dvh flex-col bg-bg text-ink">
+      <NavigationProgress />
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-control focus:bg-surface focus:px-3 focus:py-2"
       >
         {words.skip}
       </a>
-      <header className="border-b border-line px-4 py-3">
-        <Link to={localizedPath("/", locale)} className="text-[17px] font-bold text-ink">
-          {SITE.name}
-        </Link>
-      </header>
-      <main id="main" className="mx-auto w-full max-w-3xl flex-1 px-4 py-6">
-        {children}
+      <SiteHeader />
+      <main id="main" className="site-main min-w-0 flex-1 pb-[calc(72px+env(safe-area-inset-bottom))] lg:pb-0 lg:pt-7">
+        <div className="site-frame">
+          <PhoneFallbackBar />
+          {children}
+          <MobileFooter />
+        </div>
       </main>
-      <footer className="flex flex-wrap gap-x-4 gap-y-1 border-t border-line px-4 py-4 text-[12px] text-ink-4">
-        {filings.icp && (
-          <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">
-            {filings.icp}
-          </a>
-        )}
-        {filings.publicSecurity && (
-          <a href={`https://beian.mps.gov.cn/#/query/webSearch?code=${filings.publicSecurity.code}`} target="_blank" rel="noopener noreferrer">
-            {filings.publicSecurity.text}
-          </a>
-        )}
-        {filings.newsLicense && (
-          <span>
-            {words.license}
-            {filings.newsLicense}
-          </span>
-        )}
-      </footer>
+      <SiteFooter />
+      <MobileTabBar />
+      <BackToTop />
     </div>
   );
 }
@@ -70,9 +94,11 @@ function Frame({ children }: { children: ReactNode }) {
 export default function Layout() {
   useVisitBeacon();
   return (
-    <Frame>
-      <Outlet />
-    </Frame>
+    <Shell>
+      <ContentGuard>
+        <Outlet />
+      </ContentGuard>
+    </Shell>
   );
 }
 
@@ -82,7 +108,7 @@ export function ErrorBoundary() {
   const words = wordsFor(locale);
   const notFound = isRouteErrorResponse(error) && error.status === 404;
   return (
-    <Frame>
+    <Shell>
       <title>{`${notFound ? words.notFound : words.unavailable} · ${SITE.webName}`}</title>
       <meta name="robots" content="noindex" />
       <h1 className="text-[20px] font-bold">{notFound ? words.notFound : words.unavailable}</h1>
@@ -92,6 +118,6 @@ export function ErrorBoundary() {
           {words.home}
         </Link>
       </p>
-    </Frame>
+    </Shell>
   );
 }

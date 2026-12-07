@@ -16,13 +16,17 @@ LOCAL_TOP = {"files", "registry", "proof.json", "transfer.stats", "layers.json",
 SERVER_TOP = {"files", "previous", "basis", "channel-release.json"}
 
 
+# The live release and one rollback (Owner 2026-12-06, TASK-0792; was two rollbacks), as in release-retention.py.
+KEEP_RELEASES = 2
+
+
 def protected_history(ops, sha):
-    """Read the live version and two distinct rollback identities from successful release evidence."""
+    """Read the live version and its rollback identity from successful release evidence (TASK-0792: one rollback)."""
     history = {}
     prefix = sha[:12]
     first = True
     seen = set()
-    while len(set(history.values())) < 3 and prefix not in seen:
+    while len(set(history.values())) < KEEP_RELEASES and prefix not in seen:
         seen.add(prefix)
         good = []
         for journal in ops.glob(f"release-{prefix}-*.json"):
@@ -94,8 +98,8 @@ IN_FLIGHT_SECONDS = 24 * 3600
 
 
 def complete(history):
-    """Layers are pruned only while the live release and two rollbacks are all proved; otherwise nothing is."""
-    return isinstance(history, dict) and len(set(history.values())) >= 3
+    """Layers are pruned only while the live release and its rollback are both proved; otherwise nothing is."""
+    return isinstance(history, dict) and len(set(history.values())) >= KEEP_RELEASES
 
 
 def prune(root, local, history, sha):
@@ -106,7 +110,7 @@ def prune(root, local, history, sha):
 
 
 def prune_layers(root, local, keep, now=None, grace=IN_FLIGHT_SECONDS):
-    """Remove cached blobs that no protected release names (TASK-0764). Protected: the live and two rollback releases
+    """Remove cached blobs that no protected release names (TASK-0764). Protected: the live and rollback releases
     and this candidate (keep: their 12-character prefixes), and any release folder touched within `grace`, which may be
     another candidate still in transfer or awaiting recovery. An abandoned candidate older than that no longer pins its
     layers; its folder stays as it is. Any doubt about a protected record keeps everything."""

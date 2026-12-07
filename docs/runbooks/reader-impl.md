@@ -4,22 +4,29 @@
 
 | 取值 | 公开站显示 |
 |---|---|
-| 不填或空 | 代码里的默认值 `DEFAULT_READER_IMPL`（`apps/web/reader-impl.ts`，目前是 `old`） |
-| `old` | 现行页面 |
+| 不填或空 | 一页一页切换（TASK-0791）：`NEW_READER_PAGES`（`apps/web/reader-impl.ts`）里列出的页面由新页面回答，其余是现行页面；目前清单里只有文章页（`item`：`/items/:id`、`/items/:id/original`，含 `/en`，TASK-0904） |
+| `old` | 全部现行页面（退回用） |
 | `new` | 重写中的新页面；还没重写的地址一律显示“页面不存在” |
 | 其他值 | 按默认值运行，启动日志里有一条 `READER_IMPL must be old or new` 的提醒 |
 
+## 一页一页切换（TASK-0790、TASK-0791）
+
+- 读者端改为一页一页换：每换一页，是一张任务卡把这一页加进 `NEW_READER_PAGES`，随普通发布生效。能换的页面和它回答的地址登记在同一个文件的 `READER_PAGES`。
+- 清单非空时 web 进程同时装两套构建，按地址分派；页面的 `.data` 跟着页面走。两套页面之间的站内跳转一律整页加载（两边布局里的 `clientMiddleware`），同一地址的刷新不离开。
+- 退回：`.env` 写 `READER_IMPL=old` 并重建 web 容器（下面第 2 步），所有页面回到现行版本，不发布。只退一页要发布：从清单里删掉它。
+- 启动日志 `"msg":"web started"` 一行的 `"newPages"` 列出这次进程由新页面回答的页面。
+
 ## 什么时候设
 
-- **正式切换（计划 3.10）之前，生产环境不设这个变量。** 新页面只在预览槽里设成 `new` 给 Owner 看。
-- 正式切换是一次普通发布：代码里的默认值改成 `new`。此后 `.env` 里写 `READER_IMPL=old` 只用来退回。
+- **生产环境平时不设这个变量**，按清单一页一页切换。新页面只在预览槽里设成 `new` 给 Owner 看；预览里离开新页面已有页面的跳转是整页加载。
+- 全部页面换完、旧页面删掉之前，`.env` 里写 `READER_IMPL=old` 只用来退回。
 - 发布脚本不写这个变量，发布也不会改动 `.env` 里已有的值。
 
 ## 怎么设、怎么确认、怎么退回
 
 1. 在服务器的 `.env` 里写一行 `READER_IMPL=new`（或 `old`）。
 2. 重建 web 容器：`docker compose up -d --no-deps --force-recreate web`。单纯 `docker restart` 不会重读 `.env`，取值在容器创建时就定了。
-3. 确认：web 启动日志里 `"msg":"web started"` 那一行末尾的 `"reader"` 字段是期望的值；用 `new` 时，首页源代码里有 `<meta name="amp-reader" content="new">`。
+3. 确认：web 启动日志里 `"msg":"web started"` 那一行的 `"reader"` 字段是期望的值；用 `new` 时，首页源代码里有 `<meta name="amp-reader" content="new">`。
 4. 退回：把 `.env` 里这一行删掉或改回 `old`，再做一次第 2 步。不需要发布，也没有写入任何数据。
 
 切换的那一刻，已经打开的页面在下一次站内点击时可能出错一次，刷新即恢复；CDN 里的旧页面最多再留 30 秒（`PAGE_CACHE_SECONDS`）。

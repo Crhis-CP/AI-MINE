@@ -20,6 +20,8 @@ APP_NAMES = {"/amp-web-1", "/amp-public-api-1", "/amp-private-api-1", "/amp-work
 UNIFIED_APP_NAMES = {"/amp-web-1", "/amp-api-1", "/amp-worker-1"}
 REPOS = {"amp-app", "amp-release", "amp-rollback", "amp-retained"}
 IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}\Z")
+# The live release and one rollback, with that rollback's recovery point (Owner 2026-12-06, TASK-0792; was two rollbacks).
+KEEP_RELEASES = 2
 SOCKET = "unix:///var/run/docker.sock"
 # Deployment locations and the public host; defaults are the reference production values (DEC-78).
 ROOT = os.environ.get("AIMINE_ROOT", "/opt/aimine")
@@ -278,11 +280,47 @@ def completed_recovery(directory):
             "files": files, "metadata": metadata}
 
 
+HOLD_FILE = "retention-hold.json"
+
+
+def unique_keys(pairs):
+    """A hand-edited hold with a repeated key would silently keep only the last list."""
+    keys = [key for key, _ in pairs]
+    if len(set(keys)) != len(keys):
+        raise json.JSONDecodeError("Duplicate key", "", 0)
+    return dict(pairs)
+
+
+def read_hold(root):
+    """Recovery directories Codex holds outside the window until the Owner authorises that exact directory (TASK-0792).
+
+    A shorter window is not a deletion approval for points that already existed. Absent means no hold; anything else
+    that is not exactly {"directories": [existing directory names]} stops the whole cleanup.
+    """
+    path = Path(root) / HOLD_FILE
+    if not path.exists() and not path.is_symlink():
+        return []
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 65536:
+        raise ValueError("Invalid recovery hold file")
+    try:
+        value = json.loads(path.read_text(), object_pairs_hook=unique_keys)
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ValueError("Invalid recovery hold file") from error
+    names = value.get("directories") if isinstance(value, dict) and set(value) == {"directories"} else None
+    if not isinstance(names, list) or not all(isinstance(x, str) and x and "/" not in x and x not in {".", ".."} for x in names) or len(set(names)) != len(names):
+        raise ValueError("Invalid recovery hold file")
+    missing = [x for x in names if not (Path(root) / x).is_dir() or (Path(root) / x).is_symlink()]
+    if missing:
+        raise ValueError("Recovery hold names a missing directory: " + ", ".join(missing))
+    return sorted(names)
+
+
 def recovery_window(root, history):
     root = Path(root).absolute()
     if root.is_symlink() or not root.is_dir():
         raise ValueError("Backup root unavailable")
     completed, uncertain = [], []
+    hold = read_hold(root)
     names = sorted(p.name for p in root.iterdir())
     for directory in sorted(root.iterdir()):
         if not directory.is_dir() and not directory.is_symlink():
@@ -300,16 +338,24 @@ def recovery_window(root, history):
         # Only compare dates after proving the same predecessor and complete matching recovery files.
         keep.append(max(matches, key=lambda point: (point["backup_time_ns"], point["files"]["database.dump"][3], point["directory"])))
     selected = {point["directory"] for point in keep}
-    return {"root_entries": names, "keep": keep, "remove": [point for point in completed if point["directory"] not in selected],
-            "retained_uncertain": uncertain}
+    held = [point for point in completed if point["directory"] in hold and point["directory"] not in selected]
+    return {"root_entries": names, "hold": hold, "keep": keep,
+            "remove": [point for point in completed if point["directory"] not in selected and point["directory"] not in hold],
+            "retained_held": held, "retained_uncertain": uncertain}
 
 
 def recheck_recovery_window(root, window):
     root = Path(root).absolute()
     if root.is_symlink() or sorted(p.name for p in root.iterdir()) != window["root_entries"]:
         raise RuntimeError("Recovery inventory changed; no backup removed")
-    # Validate the entire planned set before the first deletion, including both required rollbacks.
-    for point in [*window["keep"], *window["remove"]]:
+    try:
+        hold = read_hold(root)
+    except (OSError, ValueError) as error:
+        raise RuntimeError("Recovery hold changed; no backup removed") from error
+    if hold != window.get("hold", []):
+        raise RuntimeError("Recovery hold changed; no backup removed")
+    # Validate the entire planned set before the first deletion, including the required rollback.
+    for point in [*window["keep"], *window.get("retained_held", []), *window["remove"]]:
         directory = root / point["directory"]
         if directory.is_symlink() or {p.name: file_signature(p) for p in directory.iterdir()} != point["files"]:
             raise RuntimeError("Recovery point changed; no backup removed")
@@ -323,8 +369,11 @@ def remove_expired_recovery(root, window, evidence_path):
     save(evidence_path, evidence)  # Metadata proof survives deletion; environment contents are never copied.
     for point in window["remove"]:
         try:
+            # Hold edits belong under release.lock; re-read anyway so a directory held mid-run is never removed.
+            if read_hold(root) != window.get("hold", []):
+                raise RuntimeError("Recovery hold changed during cleanup; stopped")
             shutil.rmtree(Path(root) / point["directory"])
-        except OSError as error:
+        except (OSError, ValueError, RuntimeError) as error:
             evidence["failure"] = {"directory": point["directory"], "reason": str(error)}
             save(evidence_path, evidence)
             raise
@@ -352,9 +401,9 @@ def quality_blockers(release, path=None):
 
 def plan(containers, images, previous, seeds, now, managed=None, backup_images=()):
     current = current_release(containers, now)
-    history = list(dict.fromkeys([current, *previous, *seeds]))[:3]
-    if len(history) != 3 or any(not IMAGE_ID.fullmatch(x) or x not in images for x in history):
-        raise RuntimeError("Current and two rollback images must exist before cleanup")
+    history = list(dict.fromkeys([current, *previous, *seeds]))[:KEEP_RELEASES]
+    if len(history) != KEEP_RELEASES or any(not IMAGE_ID.fullmatch(x) or x not in images for x in history):
+        raise RuntimeError("Current and rollback images must exist before cleanup")
     protected = set(history) | {x["image"] for x in containers} | set(backup_images)
     candidates = []
     for key, item in images.items():
@@ -393,7 +442,7 @@ def observe_current(state_path, *, apply=False, expected_image=None, expected_re
         raise RuntimeError("Healthy running release identity unavailable")
     if (expected_image is not None and current != expected_image) or (expected_release is not None and release != expected_release):
         raise RuntimeError("Running predecessor changed before history observation")
-    history = list(dict.fromkeys([current, *previous]))[:3]
+    history = list(dict.fromkeys([current, *previous]))[:KEEP_RELEASES]
     managed = provenance(images, state.get("managed_images", {}))
     observed = {**state, "history": history, "managed_images": managed}
     if history != previous or managed != state.get("managed_images", {}):
@@ -475,7 +524,8 @@ def execute(args):
     result["recovery_window"] = window
     result["before_used_bytes"] = shutil.disk_usage("/").used
     summary = {"release": release, "kept": result["history"], "candidate_images": result["candidates"],
-               "expired_recovery": [p["directory"] for p in window["remove"]]}
+               "expired_recovery": [p["directory"] for p in window["remove"]],
+               "retained_held": window.get("hold", [])}
     # Bind the first cleanup to exactly the reviewed identities and recovery contents.
     summary["candidate_images"] = sorted(summary["candidate_images"], key=lambda x: x["id"])
     proof = [summary, [(p["directory"], p["metadata"].get("backup-sha256.txt")) for p in window["remove"]]]
@@ -490,7 +540,10 @@ def execute(args):
                 blocks[key] = (count, entry.st_nlink, entry.st_blocks * 512)
         estimate = sum(size for count, links, size in blocks.values() if count == links)
         image_bytes = sum(images[x["id"]].get("size", 0) for x in result["candidates"])
+        held = [{"directory": p["directory"], "previous_image": p["resolved_previous_image"], "files": sorted(p["files"]),
+                 "backup_sha256": p["metadata"].get("backup-sha256.txt")} for p in window.get("retained_held", [])]
         print(json.dumps({"status": "dry-run", "estimated_recovery_bytes": estimate, "image_upper_bound_bytes": image_bytes,
+                          "retained_held_points": held,
                           "plan_sha256": digest, **summary}), flush=True)
         return
     if args.automatic or window["remove"]:
@@ -582,10 +635,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--automatic", action="store_true")
-    parser.add_argument("--seed", action="append", default=[], help="Initial exact rollback image ID (up to two)")
+    parser.add_argument("--seed", action="append", default=[], help="Initial exact rollback image ID (exactly one: one rollback is kept)")
     parser.add_argument("--state-dir", default="/var/lib/aimine-maintenance")
     parser.add_argument("--backup-dir", default=BACKUP_ROOT)
     args = parser.parse_args()
+    if len(args.seed) > 1:
+        parser.error("--seed takes one rollback image: only the live release and one rollback are kept (TASK-0792)")
     if args.apply:
         # Same lock used by production release operations. Never hold the app's database locks.
         with os.fdopen(os.open(OPS / "release.lock", os.O_RDWR | os.O_NOFOLLOW), "r+") as lock:
