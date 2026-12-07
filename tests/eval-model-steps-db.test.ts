@@ -196,10 +196,13 @@ const translateText = (html: string, word: string) =>
 test("translation replay compares with the stored DeepSeek segments and writes no translation or checkpoint", async () => {
   const run = tag();
   const source = `eval-translate-${run}`;
+  // The run tag in the body has no digits: a random “…5m” or “…5bn…” was read as 5 million or 5 billion by the number check while the fake
+  // translation kept only the 5, so the comparison failed now and then (TASK-0794).
+  const word = run.replace(/\d/g, (d) => "abcdefghij"[Number(d)]!);
   await sql`INSERT INTO sources(id, name, kind, site_fulltext) VALUES (${source}, 'Translation comparison fixture', 'rss', true)`;
   await ensureModelSourceFixture(source, ["https://fixture.invalid/source"]);
   const html = sanitizeBody(
-    `<p>Lundin Mining output rose 12% to 300 tonnes in 2025, see <a href="https://fixture.invalid/r">the report</a> ${run}.</p><p>Second paragraph about 4 mines ${run}.</p>`,
+    `<p>Lundin Mining output rose 12% to 300 tonnes in 2025, see <a href="https://fixture.invalid/r">the report</a> ${word}.</p><p>Second paragraph about 4 mines ${word}.</p>`,
   );
   const { articleId } = await upsertMaterial({
     sourceId: source,
