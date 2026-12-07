@@ -1,0 +1,240 @@
+{
+  "/api/site/groups/fx-feed-fact-a/reports": {
+    "factId": "fx-feed-fact-a",
+    "revision": "8dfe4dc493",
+    "reports": [
+      {
+        "id": "fx-feed-01",
+        "title": "智利铜矿动态 fx-feed-01",
+        "summary": "智利一座铜矿公布新进展。",
+        "source": {
+          "id": "fx-feed-a",
+          "name": "矿业周刊",
+          "kind": "rss",
+          "firstParty": false
+        },
+        "timelineAt": "2026-12-06T09:50:00.000Z",
+        "sourceTime": null,
+        "originalUrl": "https://news.example.org/fx-feed-01",
+        "selected": true
+      },
+      {
+        "id": "fx-feed-03",
+        "title": "智利铜矿动态 fx-feed-03",
+        "summary": "智利一座铜矿公布新进展。",
+        "source": {
+          "id": "fx-feed-b",
+          "name": "Mining Daily（RSS）",
+          "kind": "rss",
+          "firstParty": false
+        },
+        "timelineAt": "2026-12-06T09:30:00.000Z",
+        "sourceTime": null,
+        "originalUrl": "https://news.example.org/fx-feed-03",
+        "selected": false
+      }
+    ],
+    "nextCursor": null
+  },
+  "/api/site/stories/00000000-0000-4000-8000-000000000906/developments": {
+    "story": {
+      "publicId": "00000000-0000-4000-8000-000000000906",
+      "title": "智利铜矿扩产"
+    },
+    "revision": "1b12c1fbaa",
+    "developments": [
+      {
+        "factId": "fx-feed-fact-a",
+        "title": "宣布扩产",
+        "occurredAt": null,
+        "reportCount": 2,
+        "representative": {
+          "id": "fx-feed-03",
+          "revision": 1,
+          "title": "智利铜矿动态 fx-feed-03",
+          "originalTitle": null,
+          "summary": "智利一座铜矿公布新进展。",
+          "reason": null,
+          "source": {
+            "id": "fx-feed-b",
+            "name": "Mining Daily（RSS）",
+            "kind": "rss",
+            "firstParty": false
+          },
+          "links": {
+            "original": "https://news.example.org/fx-feed-03"
+          },
+          "publishedAt": null,
+          "sourceTime": null,
+          "firstPublicAt": "2026-12-06T09:30:00.000Z",
+          "discoveredAt": "2026-12-06T09:30:00.000Z",
+          "timelineAt": "2026-12-06T09:30:00.000Z",
+          "category": "exploration_resource",
+          "tags": ["铜"],
+          "score": 63,
+          "selected": false,
+          "channel": "news",
+          "story": {
+            "publicId": "00000000-0000-4000-8000-000000000906",
+            "title": "智利铜矿扩产"
+          }
+        }
+      },
+      {
+        "factId": "fx-feed-fact-b",
+        "title": "扩产进展",
+        "occurredAt": null,
+        "reportCount": 1,
+        "representative": {
+          "id": "fx-feed-04",
+          "revision": 1,
+          "title": "智利铜矿动态 fx-feed-04",
+          "originalTitle": null,
+          "summary": "智利一座铜矿公布新进展。",
+          "reason": null,
+          "source": {
+            "id": "fx-feed-a",
+            "name": "矿业周刊",
+            "kind": "rss",
+            "firstParty": false
+          },
+          "links": {
+            "original": "https://news.example.org/fx-feed-04"
+          },
+          "publishedAt": null,
+          "sourceTime": null,
+          "firstPublicAt": "2026-12-06T09:20:00.000Z",
+          "discoveredAt": "2026-12-06T09:20:00.000Z",
+          "timelineAt": "2026-12-06T09:20:00.000Z",
+          "category": "operations_output",
+          "tags": ["锂", "电池金属"],
+          "score": 64,
+          "selected": false,
+          "channel": "news",
+          "story": {
+            "publicId": "00000000-0000-4000-8000-000000000906",
+            "title": "智利铜矿扩产"
+          }
+        }
+      }
+    ],
+    "nextCursor": null
+  },
+  "/api/v3/facts/fx-feed-fact-a/reports": {
+    "content_version": "fixture",
+    "generated_at": "2026-12-07T00:00:00.000Z",
+    "group_id": "fx-feed-fact-a",
+    "revision": "8dfe4dc493",
+    "reports": [
+      {
+        "id": "fx-feed-01",
+        "title": "智利铜矿动态 fx-feed-01",
+        "guide": "智利一座铜矿公布新进展。",
+        "publisher": {
+          "id": "fx-feed-a",
+          "name": "矿业周刊",
+          "first_party": false
+        },
+        "source_kind": "rss",
+        "published_time": null,
+        "timeline_at": "2026-12-06T09:50:00.000Z",
+        "original_url": "https://news.example.org/fx-feed-01",
+        "featured": true
+      },
+      {
+        "id": "fx-feed-03",
+        "title": "智利铜矿动态 fx-feed-03",
+        "guide": "智利一座铜矿公布新进展。",
+        "publisher": {
+          "id": "fx-feed-b",
+          "name": "Mining Daily（RSS）",
+          "first_party": false
+        },
+        "source_kind": "rss",
+        "published_time": null,
+        "timeline_at": "2026-12-06T09:30:00.000Z",
+        "original_url": "https://news.example.org/fx-feed-03",
+        "featured": false
+      }
+    ],
+    "next_cursor": null
+  },
+  "/api/v3/stories/00000000-0000-4000-8000-000000000906/developments": {
+    "content_version": "fixture",
+    "generated_at": "2026-12-07T00:00:00.000Z",
+    "story": {
+      "id": "00000000-0000-4000-8000-000000000906",
+      "title": "智利铜矿扩产"
+    },
+    "revision": "1b12c1fbaa",
+    "developments": [
+      {
+        "fact_id": "fx-feed-fact-a",
+        "title": "宣布扩产",
+        "occurred_at": null,
+        "representative": {
+          "id": "fx-feed-03",
+          "title": "智利铜矿动态 fx-feed-03",
+          "guide": "智利一座铜矿公布新进展。",
+          "reason": null,
+          "category": {
+            "code": "exploration_resource",
+            "label": "勘探资源"
+          },
+          "tags": ["铜"],
+          "minerals": [
+            {
+              "code": "铜",
+              "label": "铜"
+            }
+          ],
+          "publisher_name": "Mining Daily（RSS）",
+          "published_time": null,
+          "first_public_at": "2026-12-06T09:30:00.000Z",
+          "timeline_at": "2026-12-06T09:30:00.000Z",
+          "featured": false,
+          "score": 63,
+          "attribution": null,
+          "social_post": null,
+          "english": null,
+          "ai_label": "ai_generated"
+        },
+        "report_count": 2
+      },
+      {
+        "fact_id": "fx-feed-fact-b",
+        "title": "扩产进展",
+        "occurred_at": null,
+        "representative": {
+          "id": "fx-feed-04",
+          "title": "智利铜矿动态 fx-feed-04",
+          "guide": "智利一座铜矿公布新进展。",
+          "reason": null,
+          "category": {
+            "code": "operations_output",
+            "label": "生产经营"
+          },
+          "tags": ["锂", "电池金属"],
+          "minerals": [
+            {
+              "code": "锂",
+              "label": "锂"
+            }
+          ],
+          "publisher_name": "矿业周刊",
+          "published_time": null,
+          "first_public_at": "2026-12-06T09:20:00.000Z",
+          "timeline_at": "2026-12-06T09:20:00.000Z",
+          "featured": false,
+          "score": 64,
+          "attribution": null,
+          "social_post": null,
+          "english": null,
+          "ai_label": "ai_generated"
+        },
+        "report_count": 1
+      }
+    ],
+    "next_cursor": null
+  }
+}

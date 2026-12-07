@@ -1,0 +1,112 @@
+{
+  "/api/site/hot": {
+    "computedAt": "2026-12-07T07:00:00.000Z",
+    "ruleVersion": "fixture",
+    "windowHours": 72,
+    "entries": [
+      {
+        "rank": 1,
+        "story": {
+          "publicId": "00000000-0000-4000-8000-000000000906",
+          "title": "智利铜矿扩产引发关注"
+        },
+        "heat": 87.6,
+        "trend": "up",
+        "representative": {
+          "id": "fx-feed-01",
+          "url": "https://news.example.org/fx-feed-01",
+          "sourceName": "矿业周刊"
+        }
+      },
+      {
+        "rank": 2,
+        "story": {
+          "publicId": null,
+          "title": "秘鲁矿区运输受阻"
+        },
+        "heat": 41.2,
+        "trend": "new",
+        "representative": {
+          "id": "fx-feed-05",
+          "url": "https://news.example.org/fx-feed-05",
+          "sourceName": "矿业周刊"
+        }
+      },
+      {
+        "rank": 3,
+        "story": {
+          "publicId": null,
+          "title": "锂价回落"
+        },
+        "heat": 0,
+        "trend": "unknown",
+        "representative": null
+      }
+    ]
+  },
+  "/api/site/policies": {
+    "content_version": "fixture",
+    "generated_at": "2026-12-07T00:00:00.000Z",
+    "items": [],
+    "page": 1,
+    "page_size": 5,
+    "total": 0,
+    "has_more": false
+  },
+  "/api/site/items/fx-feed-23": {
+    "id": "fx-feed-23",
+    "x": {
+      "authorName": "Codelco",
+      "handle": "codelco",
+      "avatarUrl": "/media/fx-avatar.jpg",
+      "avatarSrcSet": "/media/fx-avatar.jpg 1x",
+      "quoted": {
+        "authorName": "Ministerio de Minería",
+        "handle": "mineriacl",
+        "text": "La producción subirá.",
+        "translation": "产量将上升。",
+        "url": "https://x.com/mineriacl/status/1"
+      },
+      "media": [
+        {
+          "kind": "image",
+          "url": "/media/fx-a.jpg",
+          "fullUrl": "/media/fx-a-full.jpg",
+          "width": 800,
+          "height": 600,
+          "alt": "矿区",
+          "poster": null,
+          "srcSet": "/media/fx-a.jpg 800w"
+        },
+        {
+          "kind": "video",
+          "url": "https://video.example/fx.mp4",
+          "width": null,
+          "height": null,
+          "alt": null,
+          "poster": null
+        }
+      ]
+    }
+  },
+  "/api/site/jurisdictions": [
+    {
+      "code": "CL",
+      "label": "智利",
+      "kind": "country",
+      "news_scope": true,
+      "policy_scope": false,
+      "news_count": 12,
+      "policy_count": 0
+    },
+    {
+      "code": "PE",
+      "label": "秘鲁",
+      "kind": "country",
+      "news_scope": true,
+      "policy_scope": false,
+      "news_count": 3,
+      "policy_count": 0
+    }
+  ]
+}

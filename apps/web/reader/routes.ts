@@ -9,6 +9,7 @@ import { layout, type RouteConfig, route } from "@react-router/dev/routes";
 export default [
   layout("routes/layout.tsx", { id: "public-layout" }, [
     route("en?", "routes/home.tsx"),
+    route("en?/all", "routes/all.tsx"),
     // One module, two addresses: the Chinese reading and the original (TASK-0901), as in app/routes.ts.
     route("en?/items/:id", "routes/item.tsx", { id: "item" }),
     route("en?/items/:id/original", "routes/item.tsx", { id: "item-original" }),

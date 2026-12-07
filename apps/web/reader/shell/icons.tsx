@@ -94,6 +94,28 @@ const PATHS = {
     </>
   ),
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  // The news lists (TASK-0906).
+  chevronLeft: <path d="m14 6-6 6 6 6" />,
+  trendUp: (
+    <>
+      <path d="M3 17l6-6 4 4 8-8" />
+      <path d="M15 7h6v6" />
+    </>
+  ),
+  trendDown: (
+    <>
+      <path d="M3 7l6 6 4-4 8 8" />
+      <path d="M15 17h6v-6" />
+    </>
+  ),
+  minus: <path d="M5 12h14" />,
+  filter: (
+    <>
+      <path d="M3 7h6m4 0h8M3 17h10m4 0h4" />
+      <circle cx="11" cy="7" r="2" />
+      <circle cx="15" cy="17" r="2" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type Glyph = keyof typeof PATHS;
