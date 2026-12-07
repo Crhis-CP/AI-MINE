@@ -39,6 +39,7 @@ gh workflow run verify.yml --ref main -f publish=true
 
 ## 出事怎么办
 
+- **整包退路（TASK-0773）**：层路线失败时 `release-one.sh` 改走整包。取层已成功时，整包只用层路线选定的那一次运行、同一 attempt 的四文件制品（`fetch-release.py --run --attempt`），服务器预留的空间和日后补打的 `release-` 都是这份镜像；那份过期就失败，不换别的运行。取层本身失败时按同一规则选：最新的推过镜像的运行；一次都没推过时只用 push 运行，没勾 `publish` 的手动运行不用。合并 7 天后才上线、push 的制品已过期也不影响，只要上线前 `publish=true` 跑过。发布机上同一提交的本地目录换了运行会整体替换，不再因清单不同而中止。实际用的哪次，看 `proof.json` 的 `run_id`、`run_attempt`、`bound`。同一台发布机上同一时间只能跑一个 `release-one.sh`（不论提交）：它开头持有 `<缓存>/.release-one.lock`，第二个调用在碰任何共享文件和服务器之前就停，报“Another release-one.sh is running”，等前一个结束再跑即可；锁随进程结束自动释放，崩溃也不会留死锁。ssh、scp、rsync 都不继承这把锁，开了 `ControlPersist` 的后台 ssh 主连接也不会让它在发布结束后还被占着。
 - **`publish-image` 失败**：这次手动运行会显示失败，现有发布脚本 `fetch-release.py` 只认成功的运行。处理：在 Actions 页面对这次运行选“重跑全部作业”（Re-run all jobs）。**不要选“只重跑失败的作业”**：制品名里带运行 attempt，只重跑失败作业会让 attempt 加一而四文件制品还是上一个 attempt 的，现有发布脚本和本作业都会找不到制品。
 - **推送报权限错误**：仓库设置里 Actions 的工作流权限、或包设置里“管理 Actions 访问”没有给本仓库写权限。由 Owner 在包设置里给 `Crhis-CP/AI-MINE` 加写权限（不花钱）。
 - **服务器匿名拉不到**：包是私有的。由 Owner 在 GitHub 个人主页 → Packages → `ai-mine` → Package settings → Change visibility 改为 Public。镜像只含公开仓库的代码，不含密钥与部署信息。
@@ -80,7 +81,7 @@ done
 
 导入记录写在 `/opt/aimine/.ops/import-<提交前 12 位>-<时间>.json`：来源（`layers` 或 `bundle`）、导入秒数、镜像 ID。
 
-**层缓存的清理**：每次发布一开始，无论走哪条路（服务器 `oci_cache.py protect` 持 `release.lock`，从现役往回证明保护历史，发布机随后按同一份历史）清一次，发布成功后 `release-cache.py` 再清一次，所以连续失败时过期的候选也会被放掉。现役和两个回退版本不能全部证明时（例如日志不全），一律不清层。发布成功后 `release-cache.py` 先按原规则删掉回退窗口外的发布目录，再删掉没有受保护发布目录（`<提交>/registry/registry.json` 或 `channel-<提交>/files/registry.json`）引用的层。受保护的是现役、两个回退版本、本次候选，以及 24 小时内动过的发布目录（可能还在传输或等恢复）；更早失败后没再重试的候选目录留着，但不再保住它的层，以后真要再发它会重新下载缺的层。读不懂任何一个受保护的 `registry.json` 时一个也不删。超过 24 小时的半截文件（服务器 `.rsync-partial/`、发布机 `.download-*`）一并删掉，更新的留着续传。服务器上清理和导入、传输都在 `release.lock` 下互斥；发布机上清理和下载共用 `blobs/.lock`。
+**层缓存的清理**：每次发布一开始，无论走哪条路（服务器 `oci_cache.py protect` 持 `release.lock`，从现役往回证明保护历史，发布机随后按同一份历史）清一次，发布成功后 `release-cache.py` 再清一次，所以连续失败时过期的候选也会被放掉。现役和回退版本不能都证明时（例如日志不全），一律不清层。发布成功后 `release-cache.py` 先按原规则删掉回退窗口外的发布目录，再删掉没有受保护发布目录（`<提交>/registry/registry.json` 或 `channel-<提交>/files/registry.json`）引用的层。受保护的是现役、一个回退版本（TASK-0792，原为两个）、本次候选，以及 24 小时内动过的发布目录（可能还在传输或等恢复）；更早失败后没再重试的候选目录留着，但不再保住它的层，以后真要再发它会重新下载缺的层。读不懂任何一个受保护的 `registry.json` 时一个也不删。超过 24 小时的半截文件（服务器 `.rsync-partial/`、发布机 `.download-*`）一并删掉，更新的留着续传。服务器上清理和导入、传输都在 `release.lock` 下互斥；发布机上清理和下载共用 `blobs/.lock`。
 
 **发布机证书**：python.org 装的 Python 在 macOS 上可能没有根证书，此时脚本自动改用系统的 `/etc/ssl/cert.pem`。若报告仍写证书错误，设 `SSL_CERT_FILE=/etc/ssl/cert.pem` 再试；不影响整包路线。
 

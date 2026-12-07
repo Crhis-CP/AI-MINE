@@ -1,7 +1,8 @@
 import "./setup.ts";
 // 运维总览 (TASK-0775): the admin's first page shows what is wrong (the worker's last alert check, with its time), how long
 // the model money lasts, whether the worker beats, and what reached readers today and on the stored days; it needs a
-// signed-in operator and still answers when a part cannot be read.
+// signed-in operator and still answers when a part cannot be read. The source part (TASK-0776) counts the running sources
+// and the candidates per country.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { sql, closeDb } from "@amp/backend/db";
@@ -9,6 +10,7 @@ import { config } from "@amp/backend/config";
 import { getBoss, recordRun, stopBoss } from "@amp/backend/jobs/queue";
 import { checkAlerts, checkedFindings } from "@amp/backend/operations/alerts";
 import { overviewVerdict } from "../modules/site-admin/web/admin/overview-verdict.ts";
+import { troubledSources } from "../modules/site-admin/web/admin/overview-sources-read.ts";
 import { beijingDate } from "@amp/contracts/time";
 import { OpsOverview } from "@amp/contracts/http/private";
 import { buildApp } from "./site-app.ts";
@@ -163,4 +165,67 @@ test("the overview is behind sign-in on the admin host", async () => {
   assert.equal(response.statusCode, 200, response.body);
   assert.equal(response.headers["cache-control"], "no-store");
   OpsOverview.parse(response.json());
+});
+
+test("the source part counts running sources by use and fetch health, each country next to its candidates", async () => {
+  const now = Date.now();
+  await sql`DELETE FROM sources.source_candidates WHERE country = 'ZZ'`;
+  await sql`DELETE FROM sources WHERE id LIKE 'ov-zz-%'`;
+  const before = (await opsOverview(now)).sources!;
+  const source = (id: string, jurisdiction: string, mode: string, health: string, enabled = true) =>
+    sql`INSERT INTO sources(id, name, kind, config, jurisdiction, participation_mode, health, enabled)
+      VALUES(${id}, ${`合成信源 ${id}`}, 'rss', ${sql.json({ feedUrl: `https://${id}.invalid/feed` })}, ${jurisdiction}, ${mode}, ${health}, ${enabled})`;
+  await source("ov-zz-1", "ZZ", "editorial", "ok");
+  await source("ov-zz-2", "ZZ-A", "editorial", "failing"); // a province counts under its country
+  await source("ov-zz-3", "ZZ", "hot_signal", "unknown");
+  await source("ov-zz-4", "ZZ", "isolated", "ok"); // a trial: collected only
+  await source("ov-zz-5", "ZZ", "editorial", "ok", false); // switched off: not counted
+  const candidate = (n: number, state: string, reason: string | null, decidedAt: Date | null = null) =>
+    sql`INSERT INTO sources.source_candidates(id, url, country, region, publisher, name, hint_hash, state, reason, decided_at)
+      VALUES(${`ov-zz-c${n}`}, ${`https://c${n}.zz.invalid/news`}, 'ZZ', 'ZZ', 'government', ${`候选 ${n}`}, 'h', ${state}, ${reason}, ${decidedAt})`;
+  await candidate(1, "pending", null);
+  await candidate(2, "pending", null);
+  await candidate(3, "parked", "no_config");
+  await candidate(4, "parked", "unreachable");
+  await candidate(5, "rejected", "silent", new Date(now - 86_400_000));
+  await candidate(6, "promoted", null, new Date(now - 10 * 86_400_000));
+  // Promoted three days ago, then taken over by a person: still this week's promotion.
+  await sql`INSERT INTO sources.source_candidates(id, url, country, region, publisher, name, hint_hash, state, decided_at, promoted_at)
+    VALUES('ov-zz-c7', 'https://c7.zz.invalid/news', 'ZZ', 'ZZ', 'media', '候选 7', 'h', 'released', ${new Date(now - 60_000)}, ${new Date(now - 3 * 86_400_000)})`;
+
+  const o = OpsOverview.parse(await opsOverview(now));
+  const s = o.sources!;
+  assert.deepEqual(s.uses, { editorial: before.uses.editorial + 2, hot_signal: before.uses.hot_signal + 1, isolated: before.uses.isolated + 1 });
+  assert.deepEqual(s.health, { ok: before.health.ok + 1, failing: before.health.failing + 1, other: before.health.other + 1 });
+  assert.deepEqual(
+    s.countries.find((c) => c.country === "ZZ"),
+    { country: "ZZ", name: "ZZ", running: 3, ok: 1, failing: 1, trial: 1, pending: 2, parked: 2 },
+  );
+  const grew = (key: keyof typeof s.pipeline.states) => s.pipeline.states[key] - before.pipeline.states[key];
+  assert.deepEqual([grew("pending"), grew("parked"), grew("rejected"), grew("promoted")], [2, 2, 1, 1]);
+  assert.equal(s.pipeline.rejected_week - before.pipeline.rejected_week, 1);
+  assert.equal(s.pipeline.promoted_week - before.pipeline.promoted_week, 1, "the released one counts; a promotion ten days ago does not");
+  assert.ok(s.pipeline.parked_reasons.some((r) => r.label === "需要人工写采集配置"));
+  await sql`DELETE FROM sources.source_candidates WHERE country = 'ZZ'`;
+  await sql`DELETE FROM sources WHERE id LIKE 'ov-zz-%'`;
+});
+
+test("the sources with problems are read from the worker's check, most serious first, and not while it is stale", () => {
+  const at = new Date().toISOString();
+  const item = (key: string, title: string) => ({ key, level: "digest" as const, title, impact: null, heals: null, action: null, since: null });
+  const items = [
+    item("sources.quality.ar-mining", "编辑内容信源「矿业部」文章质量待核实"),
+    item("hot.late", "热点榜超过 20 分钟没有更新"),
+    item("sources.failing.auto-AR-x1.v2", "编辑内容信源「萨尔塔」连续抓取失败"),
+    item("sources.details.ar-mining", "编辑内容信源「矿业部」详情补全失败"),
+  ];
+  assert.deepEqual(
+    troubledSources({ checked: true, checked_at: at, items }).map((s) => [s.id, s.name, s.problems.map((p) => p.label)]),
+    [
+      ["auto-AR-x1.v2", "萨尔塔", ["连续抓取失败"]],
+      ["ar-mining", "矿业部", ["详情补全失败", "文章质量待核实"]],
+    ],
+    "one source with two problems is listed once",
+  );
+  assert.deepEqual(troubledSources({ checked: false, checked_at: at, items }), []);
 });
