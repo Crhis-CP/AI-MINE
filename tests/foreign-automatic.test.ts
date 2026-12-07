@@ -4,6 +4,7 @@ import { test, type TestContext } from "node:test";
 import { gate } from "./setup.ts";
 import { shutdownSignal } from "@amp/backend/jobs/queue";
 import { foreignFixture } from "./foreign-automatic-fixture.ts";
+import { translatePending } from "@amp/backend/editorial/translate";
 
 const mixed = [
   ["MIXED_EN", "A copper project named 铜 is not yet approved. The English report states conditions and exceptions."],
@@ -43,8 +44,7 @@ test("foreign material is public once it has a Chinese title and guide; a full t
       marker,
       title: `Copper processing ${marker}`,
       label: "PASS",
-      // Unselected items sit above the browse floor (20): capped noise below it is not translated (TASK-0765).
-      score: i === 1 ? 80 : 30,
+      score: i === 1 ? 80 : 10,
       body:
         `${marker}_FIRST: A self-authored copper processing example. `.repeat(8) +
         "</p><p>" +
@@ -92,8 +92,10 @@ test("foreign material is public once it has a Chinese title and guide; a full t
   await f.reader.inject("/feed.xml");
   assert.equal(f.calls.filter((call) => call.step === "translate").length, before, "reader requests never progress the held translation");
   release.open();
-  // Every admitted public item is translated (Owner 2026-11-07, TASK-0569): the selected one at once, the other at a
-  // lower priority in the same queue. The withdrawn one is never translated.
+  // Every admitted public item is translated (Owner 2026-11-07, TASK-0569): the selected one at once, the other when a
+  // reader opens it (TASK-0769). The withdrawn one is never translated, even when opened.
+  const opened = rows.filter((row) => !row.selected).map((row) => row.id);
+  assert.equal((await translatePending({ opened })).enqueued, opened.length - 1, "readers opened both; the withdrawn one is not asked for");
   await f.until("translations complete", async () => {
     for (const row of (await f.rows()).filter((row) => row.id !== withdrawn.id)) {
       const res = await f.reader.inject(`/api/site/items/${row.id}`);

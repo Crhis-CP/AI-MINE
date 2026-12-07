@@ -415,7 +415,7 @@
       ],
       "expected_behavior": "详情保留只显示日期；列表按新时间线规则显示时刻或破折号，取消旧更新/本站公开徽标。",
       "result": "intentional_change",
-      "reason": "现行 BR-TIME 明确沿用 AIHOT 时间轨；旧 fallback 徽标不再是保留目标。",
+      "reason": "现行 BR-TIME 明确沿用原工程时间轨；旧 fallback 徽标不再是保留目标。",
       "spec_evidence": [
         {
           "ref": "6996788c58347fa2483edc8e7d9e916292b20885",

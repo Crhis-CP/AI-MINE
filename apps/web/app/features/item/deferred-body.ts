@@ -52,7 +52,9 @@ export function useDeferredBody<T extends BodyFields & { id: string; deferredBod
 ): { item: T; state: BodyState; retry: () => void } {
   const path = item.deferredBody?.path ?? null;
   const revision = item.revision;
-  const key = path ? `${item.id}:${revision}:${path}` : null;
+  // A translation made or finished while the page is open (TASK-0769) keeps the revision: the key also changes when
+  // the API starts holding the Chinese text or its text becomes complete, so the reloaded page reads the body again.
+  const key = path ? `${item.id}:${revision}:${path}:${item.deferredBody?.zh ? "zh" : "-"}:${item.body?.complete === true}` : null;
   const [loaded, setLoaded] = useState<{ key: string; fields: BodyFields } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);

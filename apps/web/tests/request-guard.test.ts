@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { createServer, type IncomingMessage } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -52,6 +52,14 @@ test("memory stays bounded under a flood from many addresses", () => {
   now += 60_000;
   limiter.take("192.0.2.1", "page");
   assert.ok(limiter.size <= 101);
+});
+
+test("an IPv6 visitor is counted by its /64, so rotating addresses inside it gains nothing", () => {
+  const limiter = new RateLimiter({ page: 2, api: 2, write: 2, windowMs: 60_000 }, () => 0);
+  assert.equal(limiter.take("2001:db8:1:2::1", "page").ok, true);
+  assert.equal(limiter.take("2001:db8:1:2:ffff:0:0:9", "page").ok, true);
+  assert.equal(limiter.take("2001:0db8:0001:0002::abcd", "page").ok, false, "the same /64 in any spelling");
+  assert.equal(limiter.take("2001:db8:1:3::1", "page").ok, true, "the neighbouring /64 is another visitor");
 });
 
 test("build files are not counted; writes of any kind are; pages and api reads apart", () => {
@@ -185,6 +193,11 @@ let lastApiHeaders: Record<string, unknown> = {};
 const api = createServer((req, res) => {
   apiHits += 1;
   lastApiHeaders = req.headers;
+  if (req.url?.startsWith("/api/lifecycle/cancel-")) {
+    if (req.url.endsWith("-after")) res.write("first chunk");
+    api.emit("pending-reader", res);
+    return;
+  }
   res.setHeader("Content-Type", "application/json");
   res.end("{}");
 });
@@ -302,4 +315,27 @@ test("only the CDN may fetch from outside: no secret, 403; the api never sees th
   assert.equal(lastApiHeaders["x-forwarded-for"], "203.0.113.72", "the api sees the visitor the CDN named");
   const own = await fetch(`${origin}/api/site/news`, { headers: { host: "example.com" }, redirect: "manual" });
   assert.equal(own.status, 200, "the server's own check from a private address");
+});
+
+test("closing the reader cancels its API request before headers or during the response body", async () => {
+  for (const stage of ["before", "after"]) {
+    const opened = once(api, "pending-reader", { signal: AbortSignal.timeout(5000) });
+    const reader = new AbortController();
+    const pending = get(`/api/lifecycle/cancel-${stage}`, "203.0.113.80", { signal: reader.signal });
+    const [up] = (await opened) as [ServerResponse];
+    try {
+      const closed = once(up, "close", { signal: AbortSignal.timeout(5000) });
+      if (stage === "after") {
+        const body = (await pending).body!.getReader();
+        assert.equal((await body.read()).done, false);
+        body.releaseLock();
+      }
+      reader.abort();
+      if (stage === "before") await assert.rejects(pending, { name: "AbortError" });
+      await closed;
+    } finally {
+      reader.abort();
+      up.destroy();
+    }
+  }
 });

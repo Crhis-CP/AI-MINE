@@ -28,9 +28,9 @@ import {
 import { readGold, reportDir } from "../scripts/eval-replay.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const CLASSIC = "prefilter-shared@aa4cb4ab1b+selection-score-shared@a195d5bf17+weights@20542a669a+understand-shared@0000000001";
+const CLASSIC = "prefilter-shared@ad2688121e+selection-score-shared@868be169a7+weights@20542a669a+understand-shared@0000000001";
 const CLASSIC_POST = `${CLASSIC}+summarize-short-post`;
-const GLOBAL = "prefilter-four-layers-shared@4cbc95fcc9+selection-score-global-shared@d3b4cb6ac0+weights@20542a669a+understand-shared@0000000001";
+const GLOBAL = "prefilter-four-layers-shared@d4450c7ab6+selection-score-global-shared@aaacc831de+weights@20542a669a+understand-shared@0000000001";
 
 /** Five synthetic cases: 1 and 2 select, 3 and 4 reject, 5 either. */
 const CASES: GoldCase[] = [
@@ -106,7 +106,7 @@ test("stored judgements: one baseline per rules version, never mixed; within a v
       ["classic", 2, 1, 0, 0, 1, [], []],
     ],
   );
-  assert.equal(out[1]!.key, "prefilter-shared@aa4cb4ab1b | selection-score-shared@a195d5bf17+weights@20542a669a");
+  assert.equal(out[1]!.key, "prefilter-shared@ad2688121e | selection-score-shared@868be169a7+weights@20542a669a");
   assert.equal(globalBaseline(out, []).status, "available");
   assert.deepEqual(
     globalBaseline(
@@ -202,7 +202,7 @@ test("the printed lines and the report carry counts and gold case numbers only: 
       stored,
       selectbench: [],
       global: globalBaseline(stored, []),
-      evaluationReceipts: [{ purpose: "score_article", version: "selection-score-global-shared@d3b4cb6ac0", receipts: 4 }],
+      evaluationReceipts: [{ purpose: "score_article", version: "selection-score-global-shared@aaacc831de", receipts: 4 }],
     },
     swipe: swipeReport(cards, answers),
     grouping: {

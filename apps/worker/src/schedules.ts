@@ -13,7 +13,7 @@ import { computeHotRanking, snapshotHeat } from "@amp/backend/events/hot";
 import { refreshStoryStatuses } from "@amp/backend/events/digest";
 import { linkRelatedStories, recoverPendingGroupings, remergeSingleReportFacts } from "@amp/backend/events/engine";
 import { enqueuePendingReportCorrections, catchUpReports } from "@amp/backend/reports/compose";
-import { dailyRetention } from "@amp/backend/operations/retention";
+import { dailyRetention, hourlyQueueRetention } from "@amp/backend/operations/retention";
 import { submitIndexNow } from "@amp/backend/operations/indexnow";
 import { checkAlerts, readAccountBalances, sendDigest } from "@amp/backend/operations/alerts";
 import { sendReconcile } from "@amp/backend/operations/reconcile";
@@ -22,7 +22,7 @@ import { backupConfigured, runBackup } from "@amp/backend/operations/backup";
 import { sourceHealthWeekly, usageWeekly, usageMonthly, refreshOperationalSnapshots, usageProtectionTick } from "@amp/backend/operations/reports";
 import { markStalePendingReceipts } from "@amp/backend/providers/receipts";
 import { markStaleDeliveries } from "@amp/backend/notify/deliver";
-import { repairNewsLinks, repairPublicationTimes } from "@amp/backend/jobs/publication";
+import { repairNewsLinks, repairPublicationTimes, withdrawUnjudgedPublications } from "@amp/backend/jobs/publication";
 import { scheduleOrderRepair } from "@amp/backend/jobs/events";
 
 const collecting = process.env.COLLECT_ENABLED !== "false";
@@ -31,6 +31,8 @@ export const SCHEDULES: Scheduled[] = [
   { name: "sources.preview-recovery", cron: "*/5 * * * *", run: () => recoverSourcePreviews(100) },
   { name: "ops.read-snapshots", cron: "*/2 * * * *", run: refreshOperationalSnapshots },
   { name: "publication.source-time", cron: "* * * * *", run: () => repairPublicationTimes(100) },
+  // Takes down items published before they were judged (TASK-0780); their analysis publishes them again. No model call.
+  { name: "publication.unjudged", cron: "* * * * *", run: () => withdrawUnjudgedPublications(100) },
   // Reads the outbound links of reports whose links are not read yet (the backfill after TASK-0567, then body changes).
   { name: "publication.news-links", cron: "* * * * *", run: () => repairNewsLinks() },
   { name: "content.sweep", cron: "*/5 * * * *", run: sweepUnprocessed },
@@ -49,6 +51,8 @@ export const SCHEDULES: Scheduled[] = [
   { name: "reports.correction-sweep", cron: "*/5 * * * *", run: () => enqueuePendingReportCorrections(20) },
   { name: "reports.catch-up", cron: "*/30 * * * *", missed: "once", run: () => catchUpReports() },
   { name: "ops.retention", cron: "30 3 * * *", missed: "once", run: () => dailyRetention() },
+  // Completed queue jobs past two days, in bounded runs that carry on the next hour (TASK-0772).
+  { name: "ops.queue-retention", cron: "25 * * * *", run: () => hourlyQueueRetention() },
   // IndexNow for new indexable pages (off unless INDEXNOW_SUBMIT_ENABLED).
   { name: "seo.indexnow", cron: "50 5 * * *", missed: "once", run: () => submitIndexNow() },
   // Work a stopped process left half way becomes visible, and unknown paid requests get their one

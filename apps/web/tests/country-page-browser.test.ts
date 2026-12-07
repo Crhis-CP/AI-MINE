@@ -329,3 +329,37 @@ test("policy-only withdrawal and correction refresh on focus and timer with a fi
     await context.close();
   }
 });
+
+test("a focus during a pending country policy read picks up a withdrawal", { timeout: 25_000 }, async () => {
+  const context = await browser.newContext({ serviceWorkers: "block" });
+  const captured = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  try {
+    await isolateBrowser(context, [origin]);
+    const page = await context.newPage();
+    let reads = 0;
+    await page.route("**/api/site/policies?**", async (route) => {
+      if (++reads !== 1) return route.continue();
+      const beforeWithdrawal = await route.fetch();
+      captured.resolve();
+      await release.promise;
+      await route.fulfill({ response: beforeWithdrawal });
+    });
+    await page.goto(`${origin}/country/AR`);
+    const link = page.locator("a[href='/policies/demo-law-0']");
+    await expect(link).toBeVisible();
+    await captured.promise;
+    policyWithdrawn = "demo-law-0";
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event("focus"));
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    release.resolve();
+    await expect(link).toHaveCount(0);
+    assert.equal(reads, 2, "overlapping refresh signals share one follow-up read");
+  } finally {
+    release.resolve();
+    await context.close();
+    policyWithdrawn = null;
+  }
+});

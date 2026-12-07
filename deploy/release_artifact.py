@@ -195,6 +195,14 @@ def saved_oci_manifest(directory, expected):
             return descriptor["digest"]
 
 
+def registry_manifest(directory, manifest_sha256, expected):
+    record = json.loads((directory / "registry.json").read_text())
+    require(record.get("release_manifest_sha256") == manifest_sha256 and record.get("config_id") == expected["config_id"],
+            "Registry record is not for this release")
+    require(re.fullmatch(r"sha256:[a-f0-9]{64}", record.get("manifest_digest", "")), "Registry manifest digest required")
+    return record["manifest_digest"]
+
+
 def loaded_image(directory, manifest_sha256):
     path = directory / "release-manifest.json"
     require(file_info(path)["sha256"] == manifest_sha256, "Manifest hash mismatch")
@@ -203,7 +211,10 @@ def loaded_image(directory, manifest_sha256):
     try:
         image = image_info(expected["config_id"])
     except subprocess.CalledProcessError:
-        image = image_info(saved_oci_manifest(directory, expected))
+        # containerd's store names an image by its manifest: the bundle's own export, or for an import from the
+        # layer cache (TASK-0764, no image.tar.gz) the registry manifest that oci_cache.py checked byte for byte.
+        bundled = (directory / FILES["image"]).exists() or not (directory / "registry.json").exists()
+        image = image_info(saved_oci_manifest(directory, expected) if bundled else registry_manifest(directory, manifest_sha256, expected))
     require(image["Os"] == expected["os"] and image["Architecture"] == expected["architecture"], "Loaded image platform mismatch")
     require(image["RootFS"]["Layers"] == expected["rootfs_layers"], "Loaded image layer inventory mismatch")
     if image["Id"] != expected["config_id"]:
@@ -213,7 +224,8 @@ def loaded_image(directory, manifest_sha256):
     return image["Id"]
 
 
-def verify_bundle(directory, sha, tree, manifest_sha256):
+def verify_bundle(directory, sha, tree, manifest_sha256, with_image=True):
+    """The four files; with_image=False checks the other three when the image comes from the layer cache (TASK-0764)."""
     require(re.fullmatch(r"[a-f0-9]{64}", manifest_sha256), "Externally checked manifest hash required")
     manifest_file = directory / "release-manifest.json"
     require(file_info(manifest_file)["sha256"] == manifest_sha256, "Manifest hash mismatch")
@@ -221,6 +233,8 @@ def verify_bundle(directory, sha, tree, manifest_sha256):
     require(manifest.get("version") == 1, "Unknown artifact manifest")
     for key, name in FILES.items():
         require(manifest[key].get("file") == name, "Unexpected artifact path")
+        if key == "image" and not with_image:
+            continue
         actual = file_info(directory / name)
         require(all(manifest[key].get(field) == value for field, value in actual.items()), f"Artifact bytes changed: {name}")
     source, image = manifest["source"], manifest["image"]

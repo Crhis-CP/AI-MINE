@@ -148,7 +148,7 @@ async function fetchOnce(input: string, opts: GuardedFetchOptions, attempt?: { r
     if (opts.followRedirects !== false && [301, 302, 303, 307, 308].includes(res.status) && res.headers.get("location")) {
       // Release the connection even when the next URL is refused or the redirect limit is reached.
       await res.body?.cancel();
-      if (hop >= maxRedirects) throw new Error(`Too many redirects for ${input}`);
+      if (hop >= maxRedirects) throw new Error("Too many redirects");
       const next = new URL(res.headers.get("location")!, url);
       if (originBound && next.origin !== initialOrigin) throw new Error("Blocked cross-origin redirect for a protected request");
       url = await check(next.toString());
