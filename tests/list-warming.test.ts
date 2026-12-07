@@ -112,3 +112,34 @@ test("only keys read within the window are kept, at most the most recent few, an
     stop();
   }
 });
+
+test("a reader joining a background computation that fails computes for itself", async () => {
+  let version = "1";
+  const cache = watermarkCache<string>({
+    watermark: async () => ({ version, releaseAt: Number.POSITIVE_INFINITY }),
+    ttlMs: 60_000,
+    maxEntries: 10,
+    maxRows: 100,
+  });
+  let fail: (error: Error) => void = () => {};
+  let started = false;
+  const background = () =>
+    new Promise<WatermarkComputed<string>>((_, reject) => {
+      started = true;
+      fail = reject;
+    });
+  const own = async (): Promise<WatermarkComputed<string>> => ({ value: `own@${version}`, rows: 1 });
+  const stop = cache.warm({ windowMs: 5_000, maxKeys: 4, leadMs: 100, intervalMs: 20, run: (fn) => fn(db) });
+  try {
+    await cache.read("all", new Date(), db, own, background);
+    // The watermark moves: warming starts the background computation, which blocks and then fails.
+    version = "2";
+    while (!started) await sleep(10);
+    const reading = cache.read("all", new Date(), db, own, background);
+    await sleep(10);
+    fail(new Error("background failed"));
+    assert.equal(await reading, "own@2");
+  } finally {
+    stop();
+  }
+});

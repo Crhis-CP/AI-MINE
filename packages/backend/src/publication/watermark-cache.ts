@@ -144,8 +144,9 @@ export function watermarkCache<T>({ watermark, ttlMs, maxEntries, maxRows }: { w
       if (hit && holds(hit, version, at)) return hit.value;
       const joined = pending.get(`${key}:${version}`);
       if (joined) {
-        const shared = await joined;
-        return holds(shared, version, at) ? shared.value : (await compute()).value;
+        // A shared computation that fails (e.g. a background one) leaves this request to compute for itself.
+        const shared = await joined.catch(() => null);
+        return shared && holds(shared, version, at) ? shared.value : (await compute()).value;
       }
       return (await start(key, at, version, releaseAt, compute)).value;
     },
