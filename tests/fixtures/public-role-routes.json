@@ -1478,11 +1478,61 @@
       {
         "url": "/api/site/report-groups/99999999-9999-4999-8999-999999999999/reports",
         "status": 404,
-        "equals": { "code": "not_found" }
+        "equals": {
+          "code": "not_found"
+        }
       },
       {
         "url": "/api/site/report-groups/not-a-uuid/reports",
         "status": 400
+      }
+    ]
+  },
+  {
+    "route": "GET /api/v3/stories/:id/followups",
+    "fixture": "直接SQL夹具：事件/事实/热度/关联与别名（TASK-0798，与 /api/site/stories/:publicId/followups 同一读）",
+    "cases": [
+      {
+        "url": "/api/v3/stories/$STORY/followups",
+        "status": 200,
+        "contains": ["PR9"],
+        "array": "items"
+      }
+    ]
+  },
+  {
+    "route": "GET /api/v3/facts/:id/reports",
+    "fixture": "facts.pr9-fact-1包含pr9-editorial-public-full与pr9-second-report两个独立来源的报道（TASK-0798，与 /api/site/groups/:factId/reports 同一读）",
+    "cases": [
+      {
+        "url": "/api/v3/facts/pr9-fact-1/reports",
+        "status": 200,
+        "contains": ["PR9"],
+        "array": "reports"
+      },
+      {
+        "url": "/api/v3/facts/pr9-no-such-fact/reports",
+        "status": 404,
+        "equals": {
+          "code": "not_found"
+        }
+      }
+    ]
+  },
+  {
+    "route": "GET /api/v3/report-groups/:id/reports",
+    "noDataReason": "本夹具不含新报道阅读组；查询不存在的组返回404，非UUID也是404（v3 不区分格式错误与不存在），有数据读取由public-v3-group-lists.test.ts覆盖",
+    "cases": [
+      {
+        "url": "/api/v3/report-groups/99999999-9999-4999-8999-999999999999/reports",
+        "status": 404,
+        "equals": {
+          "code": "not_found"
+        }
+      },
+      {
+        "url": "/api/v3/report-groups/not-a-uuid/reports",
+        "status": 404
       }
     ]
   }

@@ -19996,6 +19996,477 @@
         ],
         "type": "object"
       },
+      "V3GroupReports": {
+        "additionalProperties": false,
+        "properties": {
+          "content_version": {
+            "type": "string"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "group_id": {
+            "type": "string"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reports": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "featured": {
+                  "type": "boolean"
+                },
+                "guide": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "maxLength": 80,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9_-]+$",
+                  "type": "string"
+                },
+                "original_url": {
+                  "format": "uri",
+                  "type": "string"
+                },
+                "published_time": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "basis": {
+                          "maxLength": 500,
+                          "type": "string"
+                        },
+                        "beijing_date": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "condition_text": {
+                          "anyOf": [
+                            {
+                              "maxLength": 2000,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "local_date": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "local_time": {
+                          "anyOf": [
+                            {
+                              "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "meaning": {
+                          "enum": [
+                            "published",
+                            "updated",
+                            "registered",
+                            "public_inspection",
+                            "formally_published",
+                            "signed",
+                            "effective",
+                            "applicable",
+                            "deadline",
+                            "compiled",
+                            "expires",
+                            "event",
+                            "discovered",
+                            "site_public",
+                            "uploaded",
+                            "checked",
+                            "repealed"
+                          ],
+                          "type": "string"
+                        },
+                        "meaning_label": {
+                          "type": "string"
+                        },
+                        "precision": {
+                          "default": "date",
+                          "enum": [
+                            "unknown",
+                            "date",
+                            "minute",
+                            "second"
+                          ],
+                          "type": "string"
+                        },
+                        "raw": {
+                          "maxLength": 300,
+                          "type": "string"
+                        },
+                        "timezone": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "utc": {
+                          "anyOf": [
+                            {
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "meaning",
+                        "raw",
+                        "local_date",
+                        "local_time",
+                        "timezone",
+                        "utc",
+                        "precision",
+                        "basis",
+                        "condition_text",
+                        "meaning_label",
+                        "label",
+                        "beijing_date"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "publisher": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "first_party": {
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "first_party"
+                  ],
+                  "type": "object"
+                },
+                "source_kind": {
+                  "enum": [
+                    "rss",
+                    "web_list",
+                    "json_list",
+                    "mp_account",
+                    "external"
+                  ],
+                  "type": "string"
+                },
+                "timeline_at": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "guide",
+                "publisher",
+                "source_kind",
+                "published_time",
+                "timeline_at",
+                "original_url",
+                "featured"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "revision": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "content_version",
+          "generated_at",
+          "group_id",
+          "revision",
+          "reports",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
+      "V3GroupReportsInput": {
+        "additionalProperties": false,
+        "properties": {
+          "content_version": {
+            "type": "string"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "group_id": {
+            "type": "string"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reports": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "featured": {
+                  "type": "boolean"
+                },
+                "guide": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "maxLength": 80,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9_-]+$",
+                  "type": "string"
+                },
+                "original_url": {
+                  "format": "uri",
+                  "type": "string"
+                },
+                "published_time": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "basis": {
+                          "maxLength": 500,
+                          "type": "string"
+                        },
+                        "beijing_date": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "condition_text": {
+                          "anyOf": [
+                            {
+                              "maxLength": 2000,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "local_date": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "local_time": {
+                          "anyOf": [
+                            {
+                              "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "meaning": {
+                          "enum": [
+                            "published",
+                            "updated",
+                            "registered",
+                            "public_inspection",
+                            "formally_published",
+                            "signed",
+                            "effective",
+                            "applicable",
+                            "deadline",
+                            "compiled",
+                            "expires",
+                            "event",
+                            "discovered",
+                            "site_public",
+                            "uploaded",
+                            "checked",
+                            "repealed"
+                          ],
+                          "type": "string"
+                        },
+                        "meaning_label": {
+                          "type": "string"
+                        },
+                        "precision": {
+                          "default": "date",
+                          "enum": [
+                            "unknown",
+                            "date",
+                            "minute",
+                            "second"
+                          ],
+                          "type": "string"
+                        },
+                        "raw": {
+                          "maxLength": 300,
+                          "type": "string"
+                        },
+                        "timezone": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "utc": {
+                          "anyOf": [
+                            {
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "meaning",
+                        "raw",
+                        "local_date",
+                        "local_time",
+                        "timezone",
+                        "utc",
+                        "basis",
+                        "condition_text",
+                        "meaning_label",
+                        "label",
+                        "beijing_date"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "publisher": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "first_party": {
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "first_party"
+                  ],
+                  "type": "object"
+                },
+                "source_kind": {
+                  "enum": [
+                    "rss",
+                    "web_list",
+                    "json_list",
+                    "mp_account",
+                    "external"
+                  ],
+                  "type": "string"
+                },
+                "timeline_at": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "guide",
+                "publisher",
+                "source_kind",
+                "published_time",
+                "timeline_at",
+                "original_url",
+                "featured"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "revision": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "content_version",
+          "generated_at",
+          "group_id",
+          "revision",
+          "reports",
+          "next_cursor"
+        ],
+        "type": "object"
+      },
       "V3Hot": {
         "additionalProperties": false,
         "properties": {
@@ -27003,6 +27474,415 @@
         ],
         "type": "object"
       },
+      "V3StoryFollowups": {
+        "additionalProperties": false,
+        "properties": {
+          "content_version": {
+            "type": "string"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "fact_id": {
+                  "type": "string"
+                },
+                "item": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "guide": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "maxLength": 80,
+                      "minLength": 1,
+                      "pattern": "^[A-Za-z0-9_-]+$",
+                      "type": "string"
+                    },
+                    "published_time": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "basis": {
+                              "maxLength": 500,
+                              "type": "string"
+                            },
+                            "beijing_date": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "condition_text": {
+                              "anyOf": [
+                                {
+                                  "maxLength": 2000,
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "label": {
+                              "type": "string"
+                            },
+                            "local_date": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "local_time": {
+                              "anyOf": [
+                                {
+                                  "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "meaning": {
+                              "enum": [
+                                "published",
+                                "updated",
+                                "registered",
+                                "public_inspection",
+                                "formally_published",
+                                "signed",
+                                "effective",
+                                "applicable",
+                                "deadline",
+                                "compiled",
+                                "expires",
+                                "event",
+                                "discovered",
+                                "site_public",
+                                "uploaded",
+                                "checked",
+                                "repealed"
+                              ],
+                              "type": "string"
+                            },
+                            "meaning_label": {
+                              "type": "string"
+                            },
+                            "precision": {
+                              "default": "date",
+                              "enum": [
+                                "unknown",
+                                "date",
+                                "minute",
+                                "second"
+                              ],
+                              "type": "string"
+                            },
+                            "raw": {
+                              "maxLength": 300,
+                              "type": "string"
+                            },
+                            "timezone": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "utc": {
+                              "anyOf": [
+                                {
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "meaning",
+                            "raw",
+                            "local_date",
+                            "local_time",
+                            "timezone",
+                            "utc",
+                            "precision",
+                            "basis",
+                            "condition_text",
+                            "meaning_label",
+                            "label",
+                            "beijing_date"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "publisher_name": {
+                      "type": "string"
+                    },
+                    "timeline_at": {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "guide",
+                    "publisher_name",
+                    "timeline_at",
+                    "published_time"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "fact_id",
+                "item"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "story_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "content_version",
+          "generated_at",
+          "story_id",
+          "items",
+          "more"
+        ],
+        "type": "object"
+      },
+      "V3StoryFollowupsInput": {
+        "additionalProperties": false,
+        "properties": {
+          "content_version": {
+            "type": "string"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "fact_id": {
+                  "type": "string"
+                },
+                "item": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "guide": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "maxLength": 80,
+                      "minLength": 1,
+                      "pattern": "^[A-Za-z0-9_-]+$",
+                      "type": "string"
+                    },
+                    "published_time": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "basis": {
+                              "maxLength": 500,
+                              "type": "string"
+                            },
+                            "beijing_date": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "condition_text": {
+                              "anyOf": [
+                                {
+                                  "maxLength": 2000,
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "label": {
+                              "type": "string"
+                            },
+                            "local_date": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "local_time": {
+                              "anyOf": [
+                                {
+                                  "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "meaning": {
+                              "enum": [
+                                "published",
+                                "updated",
+                                "registered",
+                                "public_inspection",
+                                "formally_published",
+                                "signed",
+                                "effective",
+                                "applicable",
+                                "deadline",
+                                "compiled",
+                                "expires",
+                                "event",
+                                "discovered",
+                                "site_public",
+                                "uploaded",
+                                "checked",
+                                "repealed"
+                              ],
+                              "type": "string"
+                            },
+                            "meaning_label": {
+                              "type": "string"
+                            },
+                            "precision": {
+                              "default": "date",
+                              "enum": [
+                                "unknown",
+                                "date",
+                                "minute",
+                                "second"
+                              ],
+                              "type": "string"
+                            },
+                            "raw": {
+                              "maxLength": 300,
+                              "type": "string"
+                            },
+                            "timezone": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "utc": {
+                              "anyOf": [
+                                {
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "meaning",
+                            "raw",
+                            "local_date",
+                            "local_time",
+                            "timezone",
+                            "utc",
+                            "basis",
+                            "condition_text",
+                            "meaning_label",
+                            "label",
+                            "beijing_date"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "publisher_name": {
+                      "type": "string"
+                    },
+                    "timeline_at": {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "guide",
+                    "publisher_name",
+                    "timeline_at",
+                    "published_time"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "fact_id",
+                "item"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "story_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "content_version",
+          "generated_at",
+          "story_id",
+          "items",
+          "more"
+        ],
+        "type": "object"
+      },
       "V3StoryInput": {
         "additionalProperties": false,
         "properties": {
@@ -32199,6 +33079,427 @@
                     "generated_at",
                     "items",
                     "relations"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response",
+            "headers": {
+              "Cache-Control": {
+                "description": "每次请求重新确认当前公开资格；不保存响应副本。",
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "description": "当前公开表示的弱实体标签；不包含每次请求的生成时刻。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Default Response",
+            "headers": {
+              "Cache-Control": {
+                "description": "每次请求重新确认当前公开资格；不保存响应副本。",
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "description": "当前公开表示的弱实体标签；不包含每次请求的生成时刻。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "308": {
+            "description": "Default Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V3Problem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V3Problem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V3Problem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V3Problem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V3Problem"
+                }
+              }
+            },
+            "description": "Default Response",
+            "headers": {
+              "Cache-Control": {
+                "description": "每次请求重新确认当前公开资格；不保存响应副本。",
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "建议等待的秒数。",
+                "schema": {
+                  "pattern": "^[0-9]+$",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V3Problem"
+                }
+              }
+            },
+            "description": "Default Response",
+            "headers": {
+              "Cache-Control": {
+                "description": "每次请求重新确认当前公开资格；不保存响应副本。",
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "建议等待的秒数。",
+                "schema": {
+                  "pattern": "^[0-9]+$",
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v3/facts/{id}/reports": {
+      "get": {
+        "operationId": "v3FactReports",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 40,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 160,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "content_version": {
+                      "type": "string"
+                    },
+                    "generated_at": {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                      "type": "string"
+                    },
+                    "group_id": {
+                      "type": "string"
+                    },
+                    "module_notice": {
+                      "$ref": "#/components/schemas/ModuleNotice"
+                    },
+                    "next_cursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "reports": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "featured": {
+                            "type": "boolean"
+                          },
+                          "guide": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "id": {
+                            "maxLength": 80,
+                            "minLength": 1,
+                            "pattern": "^[A-Za-z0-9_-]+$",
+                            "type": "string"
+                          },
+                          "original_url": {
+                            "format": "uri",
+                            "type": "string"
+                          },
+                          "published_time": {
+                            "anyOf": [
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "basis": {
+                                    "maxLength": 500,
+                                    "type": "string"
+                                  },
+                                  "beijing_date": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "condition_text": {
+                                    "anyOf": [
+                                      {
+                                        "maxLength": 2000,
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "local_date": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "local_time": {
+                                    "anyOf": [
+                                      {
+                                        "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?$",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "meaning": {
+                                    "enum": [
+                                      "published",
+                                      "updated",
+                                      "registered",
+                                      "public_inspection",
+                                      "formally_published",
+                                      "signed",
+                                      "effective",
+                                      "applicable",
+                                      "deadline",
+                                      "compiled",
+                                      "expires",
+                                      "event",
+                                      "discovered",
+                                      "site_public",
+                                      "uploaded",
+                                      "checked",
+                                      "repealed"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "meaning_label": {
+                                    "type": "string"
+                                  },
+                                  "precision": {
+                                    "default": "date",
+                                    "enum": [
+                                      "unknown",
+                                      "date",
+                                      "minute",
+                                      "second"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "raw": {
+                                    "maxLength": 300,
+                                    "type": "string"
+                                  },
+                                  "timezone": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "utc": {
+                                    "anyOf": [
+                                      {
+                                        "format": "date-time",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "meaning",
+                                  "raw",
+                                  "local_date",
+                                  "local_time",
+                                  "timezone",
+                                  "utc",
+                                  "precision",
+                                  "basis",
+                                  "condition_text",
+                                  "meaning_label",
+                                  "label",
+                                  "beijing_date"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "publisher": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "first_party": {
+                                "type": "boolean"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "first_party"
+                            ],
+                            "type": "object"
+                          },
+                          "source_kind": {
+                            "enum": [
+                              "rss",
+                              "web_list",
+                              "json_list",
+                              "mp_account",
+                              "external"
+                            ],
+                            "type": "string"
+                          },
+                          "timeline_at": {
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "guide",
+                          "publisher",
+                          "source_kind",
+                          "published_time",
+                          "timeline_at",
+                          "original_url",
+                          "featured"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "revision": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "content_version",
+                    "generated_at",
+                    "group_id",
+                    "revision",
+                    "reports",
+                    "next_cursor"
                   ],
                   "type": "object"
                 }
@@ -39922,6 +41223,427 @@
         }
       }
     },
+    "/api/v3/report-groups/{id}/reports": {
+      "get": {
+        "operationId": "v3ReportGroupReports",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 40,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 160,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "content_version": {
+                      "type": "string"
+                    },
+                    "generated_at": {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                      "type": "string"
+                    },
+                    "group_id": {
+                      "type": "string"
+                    },
+                    "module_notice": {
+                      "$ref": "#/components/schemas/ModuleNotice"
+                    },
+                    "next_cursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "reports": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "featured": {
+                            "type": "boolean"
+                          },
+                          "guide": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "id": {
+                            "maxLength": 80,
+                            "minLength": 1,
+                            "pattern": "^[A-Za-z0-9_-]+$",
+                            "type": "string"
+                          },
+                          "original_url": {
+                            "format": "uri",
+                            "type": "string"
+                          },
+                          "published_time": {
+                            "anyOf": [
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "basis": {
+                                    "maxLength": 500,
+                                    "type": "string"
+                                  },
+                                  "beijing_date": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "condition_text": {
+                                    "anyOf": [
+                                      {
+                                        "maxLength": 2000,
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "local_date": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "local_time": {
+                                    "anyOf": [
+                                      {
+                                        "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?$",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "meaning": {
+                                    "enum": [
+                                      "published",
+                                      "updated",
+                                      "registered",
+                                      "public_inspection",
+                                      "formally_published",
+                                      "signed",
+                                      "effective",
+                                      "applicable",
+                                      "deadline",
+                                      "compiled",
+                                      "expires",
+                                      "event",
+                                      "discovered",
+                                      "site_public",
+                                      "uploaded",
+                                      "checked",
+                                      "repealed"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "meaning_label": {
+                                    "type": "string"
+                                  },
+                                  "precision": {
+                                    "default": "date",
+                                    "enum": [
+                                      "unknown",
+                                      "date",
+                                      "minute",
+                                      "second"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "raw": {
+                                    "maxLength": 300,
+                                    "type": "string"
+                                  },
+                                  "timezone": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "utc": {
+                                    "anyOf": [
+                                      {
+                                        "format": "date-time",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "meaning",
+                                  "raw",
+                                  "local_date",
+                                  "local_time",
+                                  "timezone",
+                                  "utc",
+                                  "precision",
+                                  "basis",
+                                  "condition_text",
+                                  "meaning_label",
+                                  "label",
+                                  "beijing_date"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "publisher": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "first_party": {
+                                "type": "boolean"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "first_party"
+                            ],
+                            "type": "object"
+                          },
+                          "source_kind": {
+                            "enum": [
+                              "rss",
+                              "web_list",
+                              "json_list",
+                              "mp_account",
+                              "external"
+                            ],
+                            "type": "string"
+                          },
+                          "timeline_at": {
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "guide",
+                          "publisher",
+                          "source_kind",
+                          "published_time",
+                          "timeline_at",
+                          "original_url",
+                          "featured"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "revision": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "content_version",
+                    "generated_at",
+                    "group_id",
+                    "revision",
+                    "reports",
+                    "next_cursor"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response",
+            "headers": {
+              "Cache-Control": {
+                "description": "每次请求重新确认当前公开资格；不保存响应副本。",
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "description": "当前公开表示的弱实体标签；不包含每次请求的生成时刻。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Default Response",
+            "headers": {
+              "Cache-Control": {
+                "description": "每次请求重新确认当前公开资格；不保存响应副本。",
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "description": "当前公开表示的弱实体标签；不包含每次请求的生成时刻。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "308": {
+            "description": "Default Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V3Problem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V3Problem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V3Problem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V3Problem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V3Problem"
+                }
+              }
+            },
+            "description": "Default Response",
+            "headers": {
+              "Cache-Control": {
+                "description": "每次请求重新确认当前公开资格；不保存响应副本。",
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "建议等待的秒数。",
+                "schema": {
+                  "pattern": "^[0-9]+$",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V3Problem"
+                }
+              }
+            },
+            "description": "Default Response",
+            "headers": {
+              "Cache-Control": {
+                "description": "每次请求重新确认当前公开资格；不保存响应副本。",
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "建议等待的秒数。",
+                "schema": {
+                  "pattern": "^[0-9]+$",
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v3/reports": {
       "get": {
         "operationId": "v3Reports",
@@ -41060,6 +42782,376 @@
                     "events",
                     "timeline",
                     "sources"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response",
+            "headers": {
+              "Cache-Control": {
+                "description": "每次请求重新确认当前公开资格；不保存响应副本。",
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "description": "当前公开表示的弱实体标签；不包含每次请求的生成时刻。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Default Response",
+            "headers": {
+              "Cache-Control": {
+                "description": "每次请求重新确认当前公开资格；不保存响应副本。",
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "description": "当前公开表示的弱实体标签；不包含每次请求的生成时刻。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "308": {
+            "description": "Default Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V3Problem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V3Problem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V3Problem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V3Problem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V3Problem"
+                }
+              }
+            },
+            "description": "Default Response",
+            "headers": {
+              "Cache-Control": {
+                "description": "每次请求重新确认当前公开资格；不保存响应副本。",
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "建议等待的秒数。",
+                "schema": {
+                  "pattern": "^[0-9]+$",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V3Problem"
+                }
+              }
+            },
+            "description": "Default Response",
+            "headers": {
+              "Cache-Control": {
+                "description": "每次请求重新确认当前公开资格；不保存响应副本。",
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "建议等待的秒数。",
+                "schema": {
+                  "pattern": "^[0-9]+$",
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v3/stories/{id}/followups": {
+      "get": {
+        "operationId": "v3StoryFollowups",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 160,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "content_version": {
+                      "type": "string"
+                    },
+                    "generated_at": {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                      "type": "string"
+                    },
+                    "items": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "fact_id": {
+                            "type": "string"
+                          },
+                          "item": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "guide": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "id": {
+                                "maxLength": 80,
+                                "minLength": 1,
+                                "pattern": "^[A-Za-z0-9_-]+$",
+                                "type": "string"
+                              },
+                              "published_time": {
+                                "anyOf": [
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "basis": {
+                                        "maxLength": 500,
+                                        "type": "string"
+                                      },
+                                      "beijing_date": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "condition_text": {
+                                        "anyOf": [
+                                          {
+                                            "maxLength": 2000,
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "label": {
+                                        "type": "string"
+                                      },
+                                      "local_date": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "local_time": {
+                                        "anyOf": [
+                                          {
+                                            "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?$",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "meaning": {
+                                        "enum": [
+                                          "published",
+                                          "updated",
+                                          "registered",
+                                          "public_inspection",
+                                          "formally_published",
+                                          "signed",
+                                          "effective",
+                                          "applicable",
+                                          "deadline",
+                                          "compiled",
+                                          "expires",
+                                          "event",
+                                          "discovered",
+                                          "site_public",
+                                          "uploaded",
+                                          "checked",
+                                          "repealed"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "meaning_label": {
+                                        "type": "string"
+                                      },
+                                      "precision": {
+                                        "default": "date",
+                                        "enum": [
+                                          "unknown",
+                                          "date",
+                                          "minute",
+                                          "second"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "raw": {
+                                        "maxLength": 300,
+                                        "type": "string"
+                                      },
+                                      "timezone": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "utc": {
+                                        "anyOf": [
+                                          {
+                                            "format": "date-time",
+                                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "meaning",
+                                      "raw",
+                                      "local_date",
+                                      "local_time",
+                                      "timezone",
+                                      "utc",
+                                      "precision",
+                                      "basis",
+                                      "condition_text",
+                                      "meaning_label",
+                                      "label",
+                                      "beijing_date"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "publisher_name": {
+                                "type": "string"
+                              },
+                              "timeline_at": {
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "title",
+                              "guide",
+                              "publisher_name",
+                              "timeline_at",
+                              "published_time"
+                            ],
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "fact_id",
+                          "item"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "module_notice": {
+                      "$ref": "#/components/schemas/ModuleNotice"
+                    },
+                    "more": {
+                      "type": "boolean"
+                    },
+                    "story_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "content_version",
+                    "generated_at",
+                    "story_id",
+                    "items",
+                    "more"
                   ],
                   "type": "object"
                 }
