@@ -389,6 +389,135 @@ export const V3PolicyReportQuery = V3CursorQuery.extend({
   jurisdiction: text.optional(),
   theme: text.optional(),
 });
+// ── TASK-0905: the reader's list pages (首页, 全部动态) as /api/v3 reads. Each is the site read the old pages make, renamed
+// to v3 fields and narrowed to what a list shows: a list card never needs the per-item detail read V3ItemCard takes.
+// The hotspot board is not here: its heat and trend stay in the site's web form only (AC-OUT-22), so the reader reads
+// /api/site/hot for it, and /api/v3/hot keeps the ranks-only machine form.
+const V3ListSocialPost = V3SocialPost.extend({ quoted: z.strictObject({ author_name: text, handle: text }).nullable() });
+/** One report as a list shows it: no body, no detail-only fields. */
+export const V3ListItem = z.strictObject({
+  id,
+  title: text,
+  guide: text.nullable(),
+  reason: text.nullable(),
+  category: Labeled.nullable(),
+  tags: z.array(text),
+  minerals: z.array(Labeled),
+  publisher_name: text,
+  published_time: TimeAssertion.nullable(),
+  first_public_at: instant.nullable(),
+  timeline_at: instant,
+  featured: z.boolean(),
+  score: z.number().min(0).max(100).nullable(),
+  attribution: z
+    .strictObject({
+      publishers: z.array(Attribution),
+      license: z.strictObject({ name: text, url: link.nullable() }).nullable(),
+      notice: text.nullable(),
+      legal_url: link.nullable(),
+    })
+    .nullable(),
+  social_post: V3ListSocialPost.nullable(),
+  english: z.strictObject({ title: text.min(1), summary: text.min(1) }).nullable(),
+});
+const V3ListFactGroup = z.strictObject({
+  id: text,
+  /** Public featured members under the same filters; null when the list does not name them. */
+  member_ids: z.array(text).nullable(),
+  story: V3StoryRef.nullable(),
+  additional_source_count: z.int().nonnegative(),
+  report_count: z.int().nonnegative(),
+  development_count: z.int().nonnegative(),
+  latest_development: z.strictObject({ id: text, title: text, at: instant }).nullable(),
+});
+const V3ListReportGroup = z.strictObject({
+  id: z.uuid(),
+  member_ids: z.array(text.min(1)).min(1),
+  report_count: z.int().positive(),
+  additional_source_count: z.int().nonnegative(),
+});
+const V3StoryProgress = z.strictObject({
+  story: V3StoryRef,
+  development_count: z.int().positive(),
+  position: z.int().positive(),
+  previous: z.strictObject({ title: text, at: instant }).nullable(),
+  latest: z.strictObject({ title: text, at: instant }).nullable(),
+  background_count: z.int().nonnegative(),
+});
+export const V3ListCard = z.strictObject({
+  key: text,
+  anchor_at: instant,
+  item: V3ListItem,
+  fact_group: V3ListFactGroup.nullable(),
+  report_group: V3ListReportGroup.nullable(),
+  story_progress: V3StoryProgress.nullable(),
+});
+const listFilters = {
+  category: z.enum(CATEGORY_FILTER_KEYS).optional(),
+  tag: text.trim().min(1).max(60).optional(),
+  topic: text.optional(),
+  jurisdiction: text.max(16).optional(),
+};
+const feedFilters = {
+  ...listFilters,
+  q: text.trim().min(1).max(200).optional(),
+  tab: z.enum(["time", "relevance"]).default("time"),
+  source: text.regex(/^[a-zA-Z0-9_-]{1,120}$/).optional(),
+  mineral: text.max(80).optional(),
+  on: z.iso.date().optional(),
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+  featured: z.enum(["true", "false"]).optional(),
+};
+export const V3TimelineQuery = z.strictObject({ cursor: text.min(1).optional(), limit: z.coerce.number().int().min(1).max(40).default(20), ...listFilters });
+export const V3Timeline = z.strictObject({
+  ...envelope,
+  cards: z.array(V3ListCard),
+  next_cursor: text.nullable(),
+  /** When a report waiting in this scope becomes public: the page may be reused until then at most. */
+  refresh_at: instant.nullable(),
+  day_counts: z.record(text, z.int().nonnegative()),
+  /** Unfiltered first page with no cards only: whether any report was ever featured; null otherwise or when unknown. */
+  featured_started: z.boolean().nullable(),
+});
+export const V3FeedQuery = z
+  .strictObject({ page: z.coerce.number().int().min(1).default(1), lean: z.enum(["true"]).optional(), ...feedFilters })
+  .refine(dates, "日期条件冲突");
+export const V3Feed = z.strictObject({
+  ...envelope,
+  cards: z.array(V3ListCard),
+  page: z.int().positive(),
+  page_count: z.int().nonnegative(),
+  total: z.int().nonnegative(),
+  today_count: z.int().nonnegative(),
+  report_total: z.int().nonnegative().nullable(),
+  facets: z.strictObject({ sources: z.array(z.strictObject({ id: text, name: text, count: z.int().nonnegative() })), minerals: z.array(text) }).nullable(),
+  freshness: instant,
+});
+export const V3NewsMapQuery = z.strictObject({ window: z.enum(["1d", "7d", "30d"]).default("7d") });
+export const V3NewsMap = z.strictObject({
+  ...envelope,
+  window: z.enum(["1d", "7d", "30d"]),
+  from: instant,
+  to: instant,
+  countries: z.array(z.strictObject({ code: text, label: text, count: z.int().nonnegative(), previous: z.int().nonnegative() })),
+});
+/** The list filters an expanded group keeps (TASK-0905): none given reads the group as the reading page does. */
+const groupScope = { scope: z.enum(["all", "selected"]).optional(), tab: z.enum(["time", "relevance"]).optional() };
+export const V3GroupListQuery = V3GroupReportsQuery.extend({ ...feedFilters, ...groupScope }).refine(dates, "日期条件冲突");
+export const V3StoryDevelopmentsQuery = z
+  .strictObject({ cursor: text.min(1).optional(), limit: z.coerce.number().int().min(1).max(20).default(10), ...feedFilters, ...groupScope })
+  .refine(dates, "日期条件冲突");
+/** The event's developments, oldest first, each by its representative report under the list's filters. */
+export const V3StoryDevelopments = z.strictObject({
+  ...envelope,
+  story: V3StoryRef,
+  revision: text,
+  developments: z.array(
+    z.strictObject({ fact_id: text, title: text, occurred_at: instant.nullable(), representative: V3ListItem, report_count: z.int().nonnegative() }),
+  ),
+  next_cursor: text.nullable(),
+});
 const response = (body: z.ZodObject) => ({
   200: body.safeExtend({ module_notice: ModuleNotice.optional() }),
   304: z.undefined(),
@@ -425,9 +554,13 @@ export const v3Routes = {
   v3Event: route("v3Event", "/events/:id", V3Event),
   v3Story: route("v3Story", "/stories/:id", V3Story),
   v3StoryFollowups: route("v3StoryFollowups", "/stories/:id/followups", V3StoryFollowups),
-  v3FactReports: route("v3FactReports", "/facts/:id/reports", V3GroupReports, V3GroupReportsQuery),
-  v3ReportGroupReports: route("v3ReportGroupReports", "/report-groups/:id/reports", V3GroupReports, V3GroupReportsQuery),
+  v3FactReports: route("v3FactReports", "/facts/:id/reports", V3GroupReports, V3GroupListQuery),
+  v3ReportGroupReports: route("v3ReportGroupReports", "/report-groups/:id/reports", V3GroupReports, V3GroupListQuery),
   v3Hot: route("v3Hot", "/hot", V3Hot),
+  v3Timeline: route("v3Timeline", "/timeline", V3Timeline, V3TimelineQuery),
+  v3Feed: route("v3Feed", "/feed", V3Feed, V3FeedQuery),
+  v3NewsMap: route("v3NewsMap", "/news-map", V3NewsMap, V3NewsMapQuery),
+  v3StoryDevelopments: route("v3StoryDevelopments", "/stories/:id/developments", V3StoryDevelopments, V3StoryDevelopmentsQuery),
   v3Snapshot: route(
     "v3Snapshot",
     "/featured/snapshot",
@@ -499,6 +632,12 @@ export const v3Schemas = {
   V3Events,
   V3Story,
   V3Hot,
+  V3ListItem,
+  V3ListCard,
+  V3Timeline,
+  V3Feed,
+  V3NewsMap,
+  V3StoryDevelopments,
   V3Saved,
   V3Snapshot,
   V3Changes,

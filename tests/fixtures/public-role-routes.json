@@ -1501,6 +1501,59 @@
     ]
   },
   {
+    "route": "GET /api/v3/timeline",
+    "fixture": "story9101的两个事实、三个精选报道与已发布独立条目，命中聚合卡片（TASK-0905，与 /api/site/timeline 同一读）",
+    "cases": [
+      {
+        "url": "/api/v3/timeline",
+        "status": 200,
+        "contains": ["PR9"],
+        "array": "cards"
+      }
+    ]
+  },
+  {
+    "route": "GET /api/v3/feed",
+    "fixture": "公开eligible投影及联表正文/译文（TASK-0905，与 /api/site/pool 同一读）；body-only关键词uniquebodyneedle强制读取pool_search",
+    "cases": [
+      {
+        "url": "/api/v3/feed",
+        "status": 200,
+        "contains": ["PR9"],
+        "array": "cards"
+      },
+      {
+        "url": "/api/v3/feed?q=uniquebodyneedle&tab=relevance",
+        "status": 200,
+        "array": "cards",
+        "contains": ["pr9-editorial-public-full"]
+      }
+    ]
+  },
+  {
+    "route": "GET /api/v3/news-map",
+    "fixture": "同一公开法域字典及PR9新闻计数，按归档时间窗口（TASK-0905，与 /api/site/news-map 同一读）",
+    "cases": [
+      {
+        "url": "/api/v3/news-map?window=30d",
+        "status": 200,
+        "contains": ["window", "countries"]
+      }
+    ]
+  },
+  {
+    "route": "GET /api/v3/stories/:id/developments",
+    "fixture": "直接SQL夹具：事件/事实/热度/关联与别名（TASK-0905，与 /api/site/stories/:publicId/developments 同一读）",
+    "cases": [
+      {
+        "url": "/api/v3/stories/$STORY/developments",
+        "status": 200,
+        "contains": ["PR9"],
+        "array": "developments"
+      }
+    ]
+  },
+  {
     "route": "GET /api/v3/facts/:id/reports",
     "fixture": "facts.pr9-fact-1包含pr9-editorial-public-full与pr9-second-report两个独立来源的报道（TASK-0798，与 /api/site/groups/:factId/reports 同一读）",
     "cases": [
