@@ -387,6 +387,21 @@ export async function reportPublicInputs(ids: string[]) {
       AND s.lane='news' AND s.participation_mode='editorial' ORDER BY p.article_id`;
 }
 
+/**
+ * The summaries of the given reports that a reader may see now, by report: public, eligible, not withdrawn by an
+ * operator, a selected one past its release time, and not an original post (whose summary has its own grant). The hot
+ * board shows one for a story without its own text (TASK-0765). One statement for the whole board.
+ */
+export async function representativeSummaries(ids: string[]): Promise<Map<string, string>> {
+  if (!ids.length) return new Map();
+  const rows = await sql<{ article_id: string; summary: string }[]>`
+    SELECT p.article_id, p.summary FROM publications p
+    WHERE p.article_id = ANY(${ids}::text[]) AND p.channel = 'news' AND p.visibility = 'public'
+      AND p.eligible AND NOT p.operator_withdrawn AND NOT p.is_original_post AND (NOT p.selected OR p.visible_after <= now())
+      AND p.summary IS NOT NULL AND p.summary <> ''`;
+  return new Map(rows.map((row) => [row.article_id, row.summary]));
+}
+
 /** Explicit story/event holds also cover non-page signal posts. Automatic absence of a page is not a manual withdrawal. */
 export async function heldReportSignals(rows: Array<{ article_id: string; story_public_id: string; fact_public_id: string | null }>) {
   if (!rows.length) return new Set<string>();
@@ -484,7 +499,7 @@ export async function readReportReadingRows(q: ReadingGroupQuery, now: Date, db:
     ReadingRow[]
   >`SELECT p.article_id AS id,p.revision,p.source_id,p.fact_id,f.public_id AS fact_public_id,p.sort_at,p.timeline_at,p.body_mode,p.score,p.representative_priority,
       EXISTS(SELECT 1 FROM fact_articles fa WHERE fa.fact_id=p.fact_id AND fa.article_id=p.article_id AND fa.role IN ('primary','report')) AS own_fact,
-      ${foldableSelectionCondition()} AS foldable,(${searchPartScore(scores)})+(${searchTitleScore(scores)}) AS rel,
+      ${foldableSelectionCondition()} AS foldable,CASE WHEN ${q.tab === "relevance"} THEN (${searchPartScore(scores)})+(${searchTitleScore(scores)}) ELSE 0 END AS rel,
       (CASE WHEN p.selected AND p.seat THEN 1000 ELSE 0 END)+coalesce(p.score,0) AS tie
     FROM publications p LEFT JOIN pool_search ps ON ps.article_id=p.article_id LEFT JOIN facts f ON f.id=p.fact_id
     WHERE ${listedCondition(now)} AND p.eligible AND NOT p.operator_withdrawn ${browseFloorCondition(!terms.length && !q.selected && q.scope !== "selected" && !q.reportGroupId)}

@@ -1,12 +1,12 @@
 # 新 AI矿策目标架构与模块边界
 
-状态：建议基线 v1.0；尚未创建或实现新项目。目标是保留产品认知、采用AIHOT有价值源码、重建矿业领域。本文与[数据模型](04-data-model.md)、[状态机](05-workflows-and-state-machines.md)、[AI边界](06-ai-and-agent-runtime.md)共用同一模块划分。
+状态：建议基线 v1.0；尚未创建或实现新项目。目标是保留产品认知、采用原工程有价值源码、重建矿业领域。本文与[数据模型](04-data-model.md)、[状态机](05-workflows-and-state-machines.md)、[AI边界](06-ai-and-agent-runtime.md)共用同一模块划分。
 
 ## 1. 架构结论
 
 采用 TypeScript monorepo、React Router SSR前端、Fastify API、模块化后端、持久后台任务、隔离抓取进程、PostgreSQL和对象存储。单个领域模块有明确应用端口、自己的持久化与测试；前端只通过HTTP契约访问API。模块可以由不同开发Agent独立实现，部署单元按故障和资源边界划分，不按Agent数量划分。
 
-AIHOT已经采用其中大部分基础栈，沿用它有源码复用价值。新建设的重点是数据身份、政策法域、证据、双业务任务调度、真实审核与反馈、版本一致发布和边界可执行检查。只换框架不会自动消除历史包袱；把所有旧业务塞进一个新的backend包同样会产生耦合。
+原工程已经采用其中大部分基础栈，沿用它有源码复用价值。新建设的重点是数据身份、政策法域、证据、双业务任务调度、真实审核与反馈、版本一致发布和边界可执行检查。只换框架不会自动消除历史包袱；把所有旧业务塞进一个新的backend包同样会产生耦合。
 
 “Agent时代”在这里意味着：规范可以机器校验、模块可局部理解、测试可独立运行、契约能提前mock、任务不会竞争同一文件、集成失败可定位责任。用户所举未来模型名称只是能力演进方向，不是已核实的模型可用性或实现依赖。
 
@@ -106,7 +106,7 @@ packages/
   testkit/                   # 许可可用fixture、provider stub、契约mock
 config/mining/               # 版本化分类/国家/矿种/词表/页面文案/recipe
 migrations/                  # 单一编号分配者，按schema分组，机器校验
-third-party/aihot/           # LICENSE/NOTICE、固定commit、导入映射
+third-party/base/           # LICENSE/NOTICE、固定commit、导入映射
 scripts/                     # build/test/check/release明确入口，无隐藏生产副作用
 docs/modules/               # 每模块输入、输出、不变量、反例和运行命令
 docs/decisions/             # 少量能改变决定的ADR

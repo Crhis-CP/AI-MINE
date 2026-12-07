@@ -1,5 +1,8 @@
 import { environmentValue } from "../config.ts";
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
+
+const GCM_TAG_BYTES = 16;
+
 export class ModelStorageUnavailable extends Error {
   readonly statusCode = 503;
   constructor() {
@@ -26,7 +29,7 @@ export function sealModelSecret(secret: string, context: string): SealedModelSec
   if (!secret || /[\r\n\0]/.test(secret)) throw new Error("密钥格式无效");
   const key = masterKey(),
     iv = randomBytes(12),
-    cipher = createCipheriv("aes-256-gcm", key, iv);
+    cipher = createCipheriv("aes-256-gcm", key, iv, { authTagLength: GCM_TAG_BYTES });
   cipher.setAAD(Buffer.from(context));
   const ciphertext = Buffer.concat([cipher.update(secret, "utf8"), cipher.final()]);
   return {
@@ -38,7 +41,7 @@ export function sealModelSecret(secret: string, context: string): SealedModelSec
 }
 export function openModelSecret(sealed: SealedModelSecret, context: string): string {
   try {
-    const decipher = createDecipheriv("aes-256-gcm", masterKey(), Buffer.from(sealed.iv, "base64"));
+    const decipher = createDecipheriv("aes-256-gcm", masterKey(), Buffer.from(sealed.iv, "base64"), { authTagLength: GCM_TAG_BYTES });
     decipher.setAAD(Buffer.from(context));
     decipher.setAuthTag(Buffer.from(sealed.tag, "base64"));
     return Buffer.concat([decipher.update(Buffer.from(sealed.ciphertext, "base64")), decipher.final()]).toString("utf8");

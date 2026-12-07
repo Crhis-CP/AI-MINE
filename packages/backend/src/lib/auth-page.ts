@@ -1,4 +1,4 @@
-// MIT attribution and fixed source revision: UPSTREAM.md. Match path segments, never article prose.
+// Licence: NOTICE. Match path segments, never article prose.
 const AUTH_PATH = /(?:^|\/)(?:login|log-in|signin|sign-in|register|signup|sign-up|authorize|oauth2?|sso|auth)(?:\/|$)/i;
 
 export function isSignInUrl(url: string): boolean {

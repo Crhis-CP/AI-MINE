@@ -45,6 +45,8 @@ function base(): { url: string; key: string } {
 function outcomeOf(json: { code?: number; msg?: string; cost_money?: number }, label: string): CallOutcome["cost"] {
   const code = Number(json.code ?? 0);
   if (code === -1) throw new ProviderRejectedError(`dajiala ${label}: rate limited`, 429, true);
+  // 20001 is the balance running out, msg or not: say so in words the balance checks read (provider-errors.ts, TASK-0780).
+  if (code === 20001) throw new ProviderRejectedError(`dajiala ${label} code 20001: 余额不足 ${json.msg ?? ""}`.trim(), code, false);
   if (code !== 0) throw new ProviderRejectedError(`dajiala ${label} code ${code}: ${json.msg ?? ""}`.trim(), code, false);
   return typeof json.cost_money === "number" ? { amount: json.cost_money, currency: "CNY", basis: "actual" } : null;
 }

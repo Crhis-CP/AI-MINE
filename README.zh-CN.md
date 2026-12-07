@@ -125,4 +125,4 @@ npm run check
 
 感谢参与来源整理、问题反馈、代码和文档改进的人。项目使用 AI 工具辅助开发、测试和审查，具体变更记录在提交与 Pull Request 中。
 
-代码使用 [MIT 许可](LICENSE)。所包含代码及素材的版权、许可和来源登记见 [NOTICE](NOTICE) 与 [UPSTREAM.md](UPSTREAM.md)。新闻原文、图片和附件的使用权限由各自权利人决定。
+代码使用 [MIT 许可](LICENSE)。所包含代码及素材的版权、许可和来源登记见 [NOTICE](NOTICE)。新闻原文、图片和附件的使用权限由各自权利人决定。

@@ -1,12 +1,8 @@
 AI矿策 (AI Mining Policy)
 Copyright (c) 2026 Chirs Codex. Licensed under the MIT License (LICENSE).
 
-This project is built on AIHOT (https://github.com/KKKKhazix/AIHOT, commit 885b736).
-Portions derived from AIHOT: Copyright (c) 2026 数字生命卡兹克, licensed under the MIT License
-(LICENSES/AIHOT-MIT.txt, kept verbatim). See UPSTREAM.md.
-
-The name "AIHOT" and the AIHOT logo are not licensed under the MIT License. This project does not
-use them as its name or marks.
+Portions of this software are derived from software Copyright (c) 2026 数字生命卡兹克, licensed under the
+MIT License; that licence is kept verbatim in LICENSES/THIRD-PARTY-MIT.txt.
 
 This repository also contains third-party material under its own terms:
 

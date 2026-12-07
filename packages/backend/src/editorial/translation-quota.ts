@@ -4,6 +4,7 @@
 // So backlog translation pays only while both windows still have at least a quarter of their limit unused (half until
 // TASK-0676); otherwise it waits and judges again. A fresh item, selected or not, is never held back here.
 import { sql } from "../db.ts";
+import { ACCOUNT_OUT_SQL } from "../providers/provider-errors.ts";
 import { modelService } from "../providers/model-fallback-admission.ts";
 import { modelFor } from "./models.ts";
 
@@ -37,9 +38,9 @@ async function quotaPastShare(service: string): Promise<boolean> {
   const [quota] = await sql<{ per_hour: number; per_day: number; hour: number; day: number }[]>`
     SELECT b.per_hour, b.per_day,
       (SELECT count(*)::int FROM receipt_attempts a WHERE coalesce(a.quota_service, a.service) = b.service AND a.origin = 'live'
-        AND a.started_at > now() - interval '1 hour') AS hour,
+        AND a.started_at > now() - interval '1 hour' AND (a.status <> 'failed' OR coalesce(a.error, '') !~* ${ACCOUNT_OUT_SQL})) AS hour,
       (SELECT count(*)::int FROM receipt_attempts a WHERE coalesce(a.quota_service, a.service) = b.service AND a.origin = 'live'
-        AND a.started_at > now() - interval '1 day') AS day
+        AND a.started_at > now() - interval '1 day' AND (a.status <> 'failed' OR coalesce(a.error, '') !~* ${ACCOUNT_OUT_SQL})) AS day
     FROM budgets b WHERE b.service = ${service}`;
   if (!quota) return false;
   return (

@@ -125,4 +125,4 @@ Cualquiera puede desplegar el proyecto. La información propia de cada despliegu
 
 Gracias a todas las personas que seleccionan fuentes, informan de problemas y mejoran el código y la documentación. El proyecto usa herramientas de IA para ayudar a desarrollar, probar y revisar; los cambios quedan registrados en los commits y las pull requests.
 
-El código se publica bajo la [licencia MIT](LICENSE). Los derechos de autor, las licencias y la procedencia del código y los recursos incluidos figuran en [NOTICE](NOTICE) y [UPSTREAM.md](UPSTREAM.md). Los derechos sobre los originales de las noticias, las imágenes y los adjuntos pertenecen a sus titulares.
+El código se publica bajo la [licencia MIT](LICENSE). Los derechos de autor, las licencias y la procedencia del código y los recursos incluidos figuran en [NOTICE](NOTICE). Los derechos sobre los originales de las noticias, las imágenes y los adjuntos pertenecen a sus titulares.
