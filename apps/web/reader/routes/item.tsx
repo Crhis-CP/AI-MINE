@@ -2,9 +2,9 @@
 // v3 detail (/api/v3/items/:id) on the server. The text itself is never in the server HTML (TASK-0673): the browser
 // reads it from the site's own reading answer under the site's full-text permission (item/body.ts), as the old page
 // does. /items/:id shows the Chinese reading, /items/:id/original the original; both are this module.
-// Still to come before this page can be switched (READER_PAGES.item): the other sources of the report and the
-// event's coverage and follow-ups, a social post's author, media and quoted post (TASK-0902); sharing, the outline,
-// the reading toolbar and the reading face (TASK-0903).
+// The other sources of the report, the event's coverage and follow-ups and a social post's parts are TASK-0902
+// (item/related.tsx, item/post.tsx). Still to come before this page can be switched (READER_PAGES.item): sharing,
+// the outline, the reading toolbar and the reading face (TASK-0903).
 import { useEffect } from "react";
 import { data, Link, useLocation, useNavigate } from "react-router";
 import type { z } from "zod";
@@ -30,7 +30,9 @@ import {
   SelectedBadge,
   StarButton,
 } from "../item/parts.tsx";
+import { PostAuthor, PostMedia, QuotedPost } from "../item/post.tsx";
 import { readingView } from "../item/reading.ts";
+import { GroupSources, RelatedCoverage, StoryFollowups } from "../item/related.tsx";
 import { type ItemWords, itemWords, tagLabel } from "../item/words.ts";
 import { readSite } from "../lib/api.server.ts";
 import { breadcrumbLd, pageMeta, siteAddress, titled } from "../lib/meta.ts";
@@ -119,11 +121,12 @@ export default function ItemPage({ loaderData }: Route.ComponentProps) {
   const navigate = useNavigate();
   const original = isOriginal(pathname);
   const view = readingView(item.reading_page, original, !!item.social_post);
-  const path = view.deferred ? sitePath(item.id, original) : null;
+  // The browser reads the site's answer for the body, and for a quoted post's text, which v3 leaves out.
+  const path = view.deferred || item.social_post?.quoted ? sitePath(item.id, original) : null;
   // What the page's data says the text is: a translation made or finished while the page is open changes it (TASK-0769).
   const key = path ? `${item.id}:${item.revision}:${path}:${view.body?.zh ? "zh" : "-"}:${view.body?.complete === true}` : null;
   const { text, state: bodyState, retry } = useBodyText(path, item.revision, key);
-  const bodyLoading = bodyState !== "ready";
+  const bodyLoading = view.deferred && bodyState !== "ready";
   useEffect(() => {
     markRead(item.id);
   }, [item.id]);
@@ -327,6 +330,7 @@ export default function ItemPage({ loaderData }: Route.ComponentProps) {
             {copy.title}
           </h1>
           {originalTitle && <p className="mt-2.5 text-[15px] leading-relaxed text-ink-4">{originalTitle}</p>}
+          {item.social_post && <PostAuthor post={item.social_post} words={words} />}
 
           <p className="mt-2 text-[13px] text-ink-4">
             {words.publicHere} {firstPublicAt ? <time dateTime={firstPublicAt}>{fullDateTime(firstPublicAt)}</time> : words.timeNotRecorded}
@@ -345,6 +349,8 @@ export default function ItemPage({ loaderData }: Route.ComponentProps) {
               <p className="text-[16px] leading-[1.75] text-ink-2">{item.reason}</p>
             </section>
           )}
+
+          <GroupSources item={item} words={words} locale={locale} />
 
           {!bodyHtml && !bodyLoading && (
             <section className="mt-7 rounded-control bg-bg-sunk px-4 py-3 text-[14.5px] leading-relaxed text-ink-3" aria-label={words.bodyStatus}>
@@ -399,6 +405,9 @@ export default function ItemPage({ loaderData }: Route.ComponentProps) {
             </section>
           )}
 
+          {item.social_post && <PostMedia key={`${item.id}:${item.revision}`} media={item.social_post.media} href={item.original_url} words={words} />}
+          {item.social_post?.quoted && text?.quoted && <QuotedPost quoted={item.social_post.quoted} text={text.quoted} language={lang} words={words} />}
+
           <p id="article-source" className="mt-8 scroll-mt-16 text-[14px] text-ink-4">
             {words.sourceColon}
             <a href={item.original_url} target="_blank" rel="noopener noreferrer" className="text-ink-3 hover:text-accent">
@@ -413,6 +422,7 @@ export default function ItemPage({ loaderData }: Route.ComponentProps) {
             {item.manual_revision_label ? words.aiNoticeEdited : ""}
             {words.aiNoticeEnd}
           </p>
+          <RelatedCoverage item={item} words={words} locale={locale} />
           <Link to={localizedPath(feedbackPath(pathname, search), locale)} className="mt-4 inline-block text-[14px] text-accent">
             {words.reportError}
           </Link>
@@ -467,6 +477,8 @@ export default function ItemPage({ loaderData }: Route.ComponentProps) {
               ))}
             </div>
           )}
+
+          <StoryFollowups item={item} words={words} locale={locale} />
 
           {related.length > 0 && (
             <section className="mt-8">

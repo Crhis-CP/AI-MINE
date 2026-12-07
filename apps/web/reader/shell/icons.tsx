@@ -69,6 +69,8 @@ const PATHS = {
   arrowUp: <path d="M12 19V5M6 11l6-6 6 6" />,
   // The reading page (TASK-0901).
   arrowLeft: <path d="M19 12H5M11 18l-6-6 6-6" />,
+  arrowUpRight: <path d="M7 17L17 7M8 7h9v9" />,
+  chevronRight: <path d="M9 6l6 6-6 6" />,
   arrowRight: <path d="M5 12h14M13 6l6 6-6 6" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
   external: (

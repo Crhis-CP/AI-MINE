@@ -13,7 +13,9 @@ import { apiFetch } from "../../app/lib/http.ts";
 export type BodyText = { zh: string | null; original: string | null; zhKind: "translation" | "original" | null; complete: boolean };
 export type OutlineEntry = { id: string; text: string; level: number };
 export type BodyState = "ready" | "loading" | "failed";
-type Loaded = { body: BodyText; outline: OutlineEntry[]; revision: number };
+/** A social post's quoted text and its translation, read with the body (they carry the source's permission). */
+export type QuotedText = { text: string; translation: string | null };
+type Loaded = { body: BodyText | null; outline: OutlineEntry[]; revision: number; quoted: QuotedText | null };
 
 /** The site address of this page's text: the Chinese address reads the Chinese reading, /original the original one. */
 export function sitePath(id: string, original: boolean): string {
@@ -22,24 +24,31 @@ export function sitePath(id: string, original: boolean): string {
 
 function readLoaded(value: unknown): Loaded | null {
   if (!value || typeof value !== "object") return null;
-  const { body, outline, revision } = value as Record<string, unknown>;
-  if (typeof revision !== "number" || !Array.isArray(outline) || !body || typeof body !== "object") return null;
-  const { zh, original, zhKind, complete } = body as Record<string, unknown>;
+  const { body, outline, revision, x } = value as Record<string, unknown>;
+  if (typeof revision !== "number" || !Array.isArray(outline) || (body !== null && typeof body !== "object")) return null;
   const text = (v: unknown) => v === null || typeof v === "string";
-  if (!text(zh) || !text(original)) return null;
-  const entries = outline.filter(
-    (entry): entry is OutlineEntry =>
-      !!entry && typeof entry === "object" && typeof (entry as OutlineEntry).id === "string" && typeof (entry as OutlineEntry).text === "string",
-  );
-  return {
-    body: {
+  let read: BodyText | null = null;
+  if (body) {
+    const { zh, original, zhKind, complete } = body as Record<string, unknown>;
+    if (!text(zh) || !text(original)) return null;
+    read = {
       zh: zh as string | null,
       original: original as string | null,
       zhKind: zhKind === "translation" || zhKind === "original" ? zhKind : null,
       complete: complete === true,
-    },
+    };
+  }
+  const entries = outline.filter(
+    (entry): entry is OutlineEntry =>
+      !!entry && typeof entry === "object" && typeof (entry as OutlineEntry).id === "string" && typeof (entry as OutlineEntry).text === "string",
+  );
+  const quote = x && typeof x === "object" ? (x as { quoted?: unknown }).quoted : null;
+  const { text: quotedText, translation } = (quote && typeof quote === "object" ? quote : {}) as Record<string, unknown>;
+  return {
+    body: read,
     outline: entries.map((entry) => ({ id: entry.id, text: entry.text, level: typeof entry.level === "number" ? entry.level : 2 })),
     revision,
+    quoted: typeof quotedText === "string" ? { text: quotedText, translation: typeof translation === "string" ? translation : null } : null,
   };
 }
 
@@ -51,7 +60,7 @@ export function useBodyText(
   path: string | null,
   revision: number,
   key: string | null,
-): { text: { body: BodyText; outline: OutlineEntry[] } | null; state: BodyState; retry: () => void } {
+): { text: { body: BodyText | null; outline: OutlineEntry[]; quoted: QuotedText | null } | null; state: BodyState; retry: () => void } {
   const [loaded, setLoaded] = useState<{ key: string; value: Loaded } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -90,7 +99,7 @@ export function useBodyText(
   }, [key, path, revision, attempt]);
   const retry = () => setAttempt((n) => n + 1);
   if (!key) return { text: null, state: "ready", retry };
-  if (loaded?.key === key) return { text: { body: loaded.value.body, outline: loaded.value.outline }, state: "ready", retry };
+  if (loaded?.key === key) return { text: { body: loaded.value.body, outline: loaded.value.outline, quoted: loaded.value.quoted }, state: "ready", retry };
   return { text: null, state: failed === key ? "failed" : "loading", retry };
 }
 

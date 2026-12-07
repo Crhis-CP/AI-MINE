@@ -25,10 +25,77 @@
     "score": 88.4,
     "selected": true,
     "channel": "news",
-    "story": null,
+    "story": {
+      "publicId": "00000000-0000-4000-8000-000000000901",
+      "title": "智利铜矿扩产"
+    },
     "readingMode": "full",
     "readingState": "available",
-    "eventCoverage": null,
+    "eventCoverage": {
+      "representative": {
+        "id": "fx-translated",
+        "revision": 1,
+        "title": "智利铜矿扩产 fx-translated",
+        "originalTitle": "Original title fx-translated",
+        "summary": "智利一座大型铜矿宣布扩产计划，预计明年投产。",
+        "reason": "全球前十铜矿扩产，影响明年供应。",
+        "source": {
+          "id": "fx-source",
+          "name": "矿业周刊",
+          "kind": "rss",
+          "firstParty": false
+        },
+        "links": {
+          "original": "https://news.example.org/fx-translated"
+        },
+        "publishedAt": null,
+        "sourceTime": null,
+        "firstPublicAt": "2026-12-01T03:30:00.000Z",
+        "discoveredAt": "2026-12-01T02:30:00.000Z",
+        "timelineAt": "2026-12-01T02:30:00.000Z",
+        "category": "operations_output",
+        "tags": ["生产运营", "铜"],
+        "score": 88.4,
+        "selected": true,
+        "channel": "news",
+        "story": {
+          "publicId": "00000000-0000-4000-8000-000000000901",
+          "title": "智利铜矿扩产"
+        }
+      },
+      "latest": {
+        "id": "fx-pending",
+        "revision": 1,
+        "title": "智利铜矿扩产 fx-pending",
+        "originalTitle": "Original title fx-pending",
+        "summary": "智利一座大型铜矿宣布扩产计划，预计明年投产。",
+        "reason": null,
+        "source": {
+          "id": "fx-source",
+          "name": "矿业周刊",
+          "kind": "rss",
+          "firstParty": false
+        },
+        "links": {
+          "original": "https://news.example.org/fx-pending"
+        },
+        "publishedAt": null,
+        "sourceTime": null,
+        "firstPublicAt": "2026-12-02T09:00:00.000Z",
+        "discoveredAt": "2026-12-02T08:00:00.000Z",
+        "timelineAt": "2026-12-02T08:00:00.000Z",
+        "category": "operations_output",
+        "tags": ["铜"],
+        "score": 64.2,
+        "selected": false,
+        "channel": "news",
+        "story": {
+          "publicId": "00000000-0000-4000-8000-000000000901",
+          "title": "智利铜矿扩产"
+        }
+      },
+      "reportCount": 3
+    },
     "manualRevisionLabel": "人工修订 12-01",
     "companyContext": [
       {
@@ -80,9 +147,23 @@
         "level": 2
       }
     ],
-    "relatedStories": [],
+    "relatedStories": [
+      {
+        "publicId": "00000000-0000-4000-8000-000000000901",
+        "title": "智利铜矿扩产"
+      }
+    ],
     "indexable": true,
-    "group": null,
+    "group": {
+      "factId": "fx-fact-a",
+      "story": {
+        "publicId": "00000000-0000-4000-8000-000000000901",
+        "title": "智利铜矿扩产"
+      },
+      "reportCount": 2,
+      "additionalSourceCount": 1,
+      "developmentCount": 0
+    },
     "english": {
       "title": "Chile copper mine expands",
       "summary": "A large Chilean copper mine plans to expand output next year."
@@ -117,10 +198,77 @@
     "score": 88.4,
     "selected": true,
     "channel": "news",
-    "story": null,
+    "story": {
+      "publicId": "00000000-0000-4000-8000-000000000901",
+      "title": "智利铜矿扩产"
+    },
     "readingMode": "full",
     "readingState": "available",
-    "eventCoverage": null,
+    "eventCoverage": {
+      "representative": {
+        "id": "fx-translated",
+        "revision": 1,
+        "title": "智利铜矿扩产 fx-translated",
+        "originalTitle": "Original title fx-translated",
+        "summary": "智利一座大型铜矿宣布扩产计划，预计明年投产。",
+        "reason": "全球前十铜矿扩产，影响明年供应。",
+        "source": {
+          "id": "fx-source",
+          "name": "矿业周刊",
+          "kind": "rss",
+          "firstParty": false
+        },
+        "links": {
+          "original": "https://news.example.org/fx-translated"
+        },
+        "publishedAt": null,
+        "sourceTime": null,
+        "firstPublicAt": "2026-12-01T03:30:00.000Z",
+        "discoveredAt": "2026-12-01T02:30:00.000Z",
+        "timelineAt": "2026-12-01T02:30:00.000Z",
+        "category": "operations_output",
+        "tags": ["生产运营", "铜"],
+        "score": 88.4,
+        "selected": true,
+        "channel": "news",
+        "story": {
+          "publicId": "00000000-0000-4000-8000-000000000901",
+          "title": "智利铜矿扩产"
+        }
+      },
+      "latest": {
+        "id": "fx-pending",
+        "revision": 1,
+        "title": "智利铜矿扩产 fx-pending",
+        "originalTitle": "Original title fx-pending",
+        "summary": "智利一座大型铜矿宣布扩产计划，预计明年投产。",
+        "reason": null,
+        "source": {
+          "id": "fx-source",
+          "name": "矿业周刊",
+          "kind": "rss",
+          "firstParty": false
+        },
+        "links": {
+          "original": "https://news.example.org/fx-pending"
+        },
+        "publishedAt": null,
+        "sourceTime": null,
+        "firstPublicAt": "2026-12-02T09:00:00.000Z",
+        "discoveredAt": "2026-12-02T08:00:00.000Z",
+        "timelineAt": "2026-12-02T08:00:00.000Z",
+        "category": "operations_output",
+        "tags": ["铜"],
+        "score": 64.2,
+        "selected": false,
+        "channel": "news",
+        "story": {
+          "publicId": "00000000-0000-4000-8000-000000000901",
+          "title": "智利铜矿扩产"
+        }
+      },
+      "reportCount": 3
+    },
     "manualRevisionLabel": "人工修订 12-01",
     "companyContext": [
       {
@@ -172,9 +320,23 @@
         "level": 2
       }
     ],
-    "relatedStories": [],
+    "relatedStories": [
+      {
+        "publicId": "00000000-0000-4000-8000-000000000901",
+        "title": "智利铜矿扩产"
+      }
+    ],
     "indexable": true,
-    "group": null,
+    "group": {
+      "factId": "fx-fact-a",
+      "story": {
+        "publicId": "00000000-0000-4000-8000-000000000901",
+        "title": "智利铜矿扩产"
+      },
+      "reportCount": 2,
+      "additionalSourceCount": 1,
+      "developmentCount": 0
+    },
     "english": {
       "title": "Chile copper mine expands",
       "summary": "A large Chilean copper mine plans to expand output next year."
@@ -246,12 +408,12 @@
     },
     "first_public_basis": "live",
     "reading_status": "full_translation",
-    "event_ids": [],
-    "story_id": null,
+    "event_ids": ["00000000-0000-4000-8000-000000000901"],
+    "story_id": "00000000-0000-4000-8000-000000000901",
     "thread_id": null,
     "featured": true,
     "score": 88.4,
-    "independent_source_count": 1,
+    "independent_source_count": 2,
     "ai_label": "ai_assisted_human_edited",
     "license_note": null,
     "content_version": "fixture",
@@ -331,10 +493,54 @@
     "discovered_at": "2026-12-01T02:30:00.000Z",
     "manual_revision_label": "人工修订 12-01",
     "social_post": null,
-    "story": null,
-    "related_stories": [],
-    "coverage": null,
-    "fact_group": null,
+    "story": {
+      "id": "00000000-0000-4000-8000-000000000901",
+      "title": "智利铜矿扩产"
+    },
+    "related_stories": [
+      {
+        "id": "00000000-0000-4000-8000-000000000901",
+        "title": "智利铜矿扩产"
+      }
+    ],
+    "coverage": {
+      "representative": {
+        "id": "fx-translated",
+        "title": "智利铜矿扩产 fx-translated",
+        "guide": "智利一座大型铜矿宣布扩产计划，预计明年投产。",
+        "publisher": {
+          "id": "fx-source",
+          "name": "矿业周刊",
+          "first_party": false
+        },
+        "published_time": null,
+        "discovered_at": "2026-12-01T02:30:00.000Z"
+      },
+      "latest": {
+        "id": "fx-pending",
+        "title": "智利铜矿扩产 fx-pending",
+        "guide": "智利一座大型铜矿宣布扩产计划，预计明年投产。",
+        "publisher": {
+          "id": "fx-source",
+          "name": "矿业周刊",
+          "first_party": false
+        },
+        "published_time": null,
+        "discovered_at": "2026-12-02T08:00:00.000Z"
+      },
+      "report_count": 3
+    },
+    "fact_group": {
+      "id": "fx-fact-a",
+      "story": {
+        "id": "00000000-0000-4000-8000-000000000901",
+        "title": "智利铜矿扩产"
+      },
+      "additional_source_count": 1,
+      "report_count": 2,
+      "development_count": 0,
+      "latest_development": null
+    },
     "report_group": null
   }
 }

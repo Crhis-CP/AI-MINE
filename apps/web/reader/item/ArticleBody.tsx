@@ -1,21 +1,21 @@
 // The article text (TASK-0901): the permitted, sanitised HTML the site answers, with its pictures opening in a
 // viewer (arrows, swipe, Escape). The old page's ArticleBody, its words from the reading page's word list.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { lazyBodyImages } from "../../app/lib/body-images.ts";
 import { fill } from "../i18n/locale.ts";
 import { Icon } from "../shell/icons.tsx";
 import type { ItemWords } from "./words.ts";
 
 type Picture = { src: string; alt: string; fallbackSrc: string };
-/** Enhance only the permitted, sanitised body already returned by the site API. */
-export function ArticleBody({ html, words }: { html: string; words: ItemWords }) {
+/** Enhance only the permitted, sanitised body already returned by the site API, or a post's own pictures (children). */
+export function ArticleBody({ html = "", children, words }: { html?: string; children?: ReactNode; words: ItemWords }) {
   const root = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const [viewer, setViewer] = useState<{ pictures: Picture[]; index: number } | null>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => {
     const body = root.current;
-    if (!body || !html) return;
+    if (!body || (!html && !children)) return;
     const pictures = () =>
       [...body.querySelectorAll<HTMLImageElement>("img")].filter((image) => !image.closest("a") && (!image.naturalWidth || image.naturalWidth >= 120));
     const enhanced = new Map<HTMLImageElement, { role: string | null; tabindex: string | null; label: string | null; cursor: string }>();
@@ -69,7 +69,7 @@ export function ArticleBody({ html, words }: { html: string; words: ItemWords })
         image.style.cursor = previous.cursor;
       }
     };
-  }, [html, words]);
+  }, [html, children, words]);
   const opened = viewer !== null;
   useEffect(() => {
     const element = dialog.current;
@@ -89,8 +89,12 @@ export function ArticleBody({ html, words }: { html: string; words: ItemWords })
   return (
     <>
       {/* HTML is sanitised by the publication layer; no extra material is fetched here. */}
-      {/* biome-ignore lint/security/noDangerouslySetInnerHtml: the site's sanitised article HTML, as on the old page. */}
-      <div ref={root} className="prose" dangerouslySetInnerHTML={{ __html: body }} />
+      {children ? (
+        <div ref={root}>{children}</div>
+      ) : (
+        // biome-ignore lint/security/noDangerouslySetInnerHtml: the site's sanitised article HTML, as on the old page.
+        <div ref={root} className="prose" dangerouslySetInnerHTML={{ __html: body }} />
+      )}
       <dialog
         ref={dialog}
         aria-label={words.articleImage}

@@ -17,11 +17,14 @@ import { V3ItemDetail } from "@amp/contracts/http/v3";
 import { webEnvironment } from "../runtime-env.ts";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
 
-const CASES = ["fx-translated", "fx-pending", "fx-chinese", "fx-summary-only", "fx-no-body"] as const;
+const CASES = ["fx-translated", "fx-pending", "fx-chinese", "fx-summary-only", "fx-no-body", "fx-post"] as const;
 type Answers = { site: Record<string, unknown>; siteOriginal: Record<string, unknown>; v3: unknown };
 const answers = new Map<string, Answers>(
   CASES.map((id) => [id, JSON.parse(readFileSync(new URL(`./fixtures/reader-item/${id}.json`, import.meta.url), "utf8")) as Answers]),
 );
+/** The lists beside the page (TASK-0902): the site's for the old page, v3's for the new one, by address. */
+const lists = JSON.parse(readFileSync(new URL("./fixtures/reader-item/lists.json", import.meta.url), "utf8")) as Record<string, unknown>;
+const listReads: string[] = [];
 for (const [id, value] of answers) {
   V3ItemDetail.parse(value.v3);
   assert.ok(value.site && value.siteOriginal, id);
@@ -45,6 +48,10 @@ const api = createServer((req, res) => {
     bodyReads.push(url.pathname);
     const found = answers.get(site[1]!)!;
     return send(site[2] ? found.siteOriginal : found.site);
+  }
+  if (url.pathname in lists) {
+    listReads.push(url.pathname);
+    return send(lists[url.pathname]);
   }
   const v3 = /^\/api\/v3\/items\/([^/]+)$/.exec(url.pathname);
   if (v3 && answers.has(v3[1]!)) return send(answers.get(v3[1]!)!.v3);
@@ -147,7 +154,20 @@ async function headOf(url: string) {
 async function open(page: Page, url: string) {
   await page.goto(url, { waitUntil: "load" });
   await page.waitForFunction(() => !document.querySelector("[data-body-pending]"), undefined, { timeout: 10_000 });
+  // Open every list a reader can open in the column, and bring the event's follow-ups into view so they are read.
+  for (const toggle of await page.locator("article button[aria-expanded=false]").all()) await toggle.click();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.waitForFunction(
+    () => {
+      const article = document.querySelector("article");
+      return !!article && !article.querySelector(".skeleton, [role=status]") && !/加载事件进展|Load event developments/.test(article.textContent ?? "");
+    },
+    undefined,
+    { timeout: 10_000 },
+  );
 }
+
+const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
 
 const ADDRESSES = CASES.flatMap((id) => [`/items/${id}`, `/items/${id}/original`, `/en/items/${id}`]);
 
@@ -160,6 +180,9 @@ async function compareAt(t: { after: (fn: () => Promise<void>) => void }, width:
   const context = await browser.newContext({ viewport: { width, height: 1000 } });
   t.after(() => context.close());
   await isolateBrowser(context, [webs.old.origin, webs.new.origin]);
+  // The post's own picture is there, so both pages show it. (A picture that fails before the old page comes alive keeps
+  // its broken frame there; the rewrite shows its fallback, as the last test reads.)
+  await context.route("**/media/**", (route) => route.fulfill({ contentType: "image/png", body: PIXEL }));
   const page = await context.newPage();
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -187,9 +210,15 @@ test("the server HTML has the title and guide but never the text; the browser re
   }
   const page = await browser.newPage();
   bodyReads.length = 0;
+  listReads.length = 0;
   await open(page, `${webs.new.origin}/items/fx-translated/original`);
   assert.match(await page.locator("article").innerText(), /The mine produced 300,000 tonnes last year\./);
   assert.ok(bodyReads.includes("/api/site/items/fx-translated/original"), bodyReads.join(","));
+  // The lists beside it come from the public v3 lists, never from the site's.
+  assert.deepEqual(listReads.sort(), ["/api/v3/facts/fx-fact-a/reports", "/api/v3/stories/00000000-0000-4000-8000-000000000901/followups"]);
+  // A post picture that is missing gives way to the way out to the original, even when it failed before hydration.
+  await open(page, `${webs.new.origin}/items/fx-post`);
+  assert.equal(await page.locator("article").getByText("媒体暂不可用，打开原文查看").count(), 2);
   await page.close();
 });
 

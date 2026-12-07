@@ -1,0 +1,139 @@
+{
+  "/api/site/groups/fx-fact-a/reports": {
+    "factId": "fx-fact-a",
+    "revision": "6e8d9e3db6",
+    "reports": [
+      {
+        "id": "fx-other",
+        "title": "智利铜矿扩产 fx-other",
+        "summary": "智利一座大型铜矿宣布扩产计划，预计明年投产。",
+        "source": {
+          "id": "fx-source-2",
+          "name": "Mining Daily（RSS）",
+          "kind": "rss",
+          "firstParty": false
+        },
+        "timelineAt": "2026-12-01T05:00:00.000Z",
+        "sourceTime": null,
+        "originalUrl": "https://news.example.org/fx-other",
+        "selected": false
+      },
+      {
+        "id": "fx-translated",
+        "title": "智利铜矿扩产 fx-translated",
+        "summary": "智利一座大型铜矿宣布扩产计划，预计明年投产。",
+        "source": {
+          "id": "fx-source",
+          "name": "矿业周刊",
+          "kind": "rss",
+          "firstParty": false
+        },
+        "timelineAt": "2026-12-01T02:30:00.000Z",
+        "sourceTime": null,
+        "originalUrl": "https://news.example.org/fx-translated",
+        "selected": true
+      }
+    ],
+    "nextCursor": null
+  },
+  "/api/site/stories/00000000-0000-4000-8000-000000000901/followups": {
+    "items": [
+      {
+        "factId": "fx-fact-b",
+        "representative": {
+          "id": "fx-pending",
+          "title": "智利铜矿扩产 fx-pending",
+          "summary": "智利一座大型铜矿宣布扩产计划，预计明年投产。",
+          "source": {
+            "name": "矿业周刊"
+          },
+          "timelineAt": "2026-12-02T08:00:00.000Z",
+          "sourceTime": null
+        }
+      },
+      {
+        "factId": "fx-fact-a",
+        "representative": {
+          "id": "fx-translated",
+          "title": "智利铜矿扩产 fx-translated",
+          "summary": "智利一座大型铜矿宣布扩产计划，预计明年投产。",
+          "source": {
+            "name": "矿业周刊"
+          },
+          "timelineAt": "2026-12-01T02:30:00.000Z",
+          "sourceTime": null
+        }
+      }
+    ],
+    "more": false
+  },
+  "/api/v3/facts/fx-fact-a/reports": {
+    "content_version": "fixture",
+    "generated_at": "2026-12-07T00:00:00.000Z",
+    "group_id": "fx-fact-a",
+    "revision": "6e8d9e3db6",
+    "reports": [
+      {
+        "id": "fx-other",
+        "title": "智利铜矿扩产 fx-other",
+        "guide": "智利一座大型铜矿宣布扩产计划，预计明年投产。",
+        "publisher": {
+          "id": "fx-source-2",
+          "name": "Mining Daily（RSS）",
+          "first_party": false
+        },
+        "source_kind": "rss",
+        "published_time": null,
+        "timeline_at": "2026-12-01T05:00:00.000Z",
+        "original_url": "https://news.example.org/fx-other",
+        "featured": false
+      },
+      {
+        "id": "fx-translated",
+        "title": "智利铜矿扩产 fx-translated",
+        "guide": "智利一座大型铜矿宣布扩产计划，预计明年投产。",
+        "publisher": {
+          "id": "fx-source",
+          "name": "矿业周刊",
+          "first_party": false
+        },
+        "source_kind": "rss",
+        "published_time": null,
+        "timeline_at": "2026-12-01T02:30:00.000Z",
+        "original_url": "https://news.example.org/fx-translated",
+        "featured": true
+      }
+    ],
+    "next_cursor": null
+  },
+  "/api/v3/stories/00000000-0000-4000-8000-000000000901/followups": {
+    "content_version": "fixture",
+    "generated_at": "2026-12-07T00:00:00.000Z",
+    "story_id": "00000000-0000-4000-8000-000000000901",
+    "items": [
+      {
+        "fact_id": "fx-fact-b",
+        "item": {
+          "id": "fx-pending",
+          "title": "智利铜矿扩产 fx-pending",
+          "guide": "智利一座大型铜矿宣布扩产计划，预计明年投产。",
+          "publisher_name": "矿业周刊",
+          "timeline_at": "2026-12-02T08:00:00.000Z",
+          "published_time": null
+        }
+      },
+      {
+        "fact_id": "fx-fact-a",
+        "item": {
+          "id": "fx-translated",
+          "title": "智利铜矿扩产 fx-translated",
+          "guide": "智利一座大型铜矿宣布扩产计划，预计明年投产。",
+          "publisher_name": "矿业周刊",
+          "timeline_at": "2026-12-01T02:30:00.000Z",
+          "published_time": null
+        }
+      }
+    ],
+    "more": false
+  }
+}
