@@ -138,6 +138,22 @@ const V3CoverageItem = z.strictObject({
  */
 const V3ItemReaderFields = {
   author: text.nullable(),
+  /** The report's topic tags as the site files them (TASK-0900); `minerals` stays the mineral subset. */
+  tags: z.array(text),
+  /** The source's licence and legal page, beside `attributions` (its publishers) and `notice` (TASK-0900). */
+  license: z.strictObject({ name: text, url: link.nullable() }).nullable(),
+  legal_url: link.nullable(),
+  /**
+   * What the reading page can show, without any text (TASK-0900): the reading state and mode, which body languages
+   * the site holds, whether the Chinese one is a translation or the Chinese original and whether it is complete, and
+   * whether a quoted post has a translation. The text itself is read by the site page only (site full-text permission).
+   */
+  reading_page: z.strictObject({
+    state: z.enum(["available", "pending", "restricted", "unavailable"]).nullable(),
+    mode: z.enum(["full", "summary_only"]),
+    body: z.strictObject({ zh: z.boolean(), original: z.boolean(), zh_kind: z.enum(["translation", "original"]).nullable(), complete: z.boolean() }).nullable(),
+    quote_translated: z.boolean(),
+  }),
   /** English title and guide for the English interface (TASK-0595); null until written. */
   english: z.strictObject({ title: text.min(1), summary: text.min(1) }).nullable(),
   /** false: search engines are asked not to index the page. */

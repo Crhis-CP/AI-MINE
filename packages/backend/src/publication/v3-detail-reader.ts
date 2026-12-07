@@ -42,6 +42,15 @@ export function v3ReaderFields(item: ItemDetail, reportGroup: ReportGroupInfo | 
   const group = item.group;
   return {
     author: item.author,
+    tags: item.tags,
+    license: item.attribution?.license ?? null,
+    legal_url: item.attribution?.legalUrl ?? null,
+    reading_page: {
+      state: item.readingState ?? null,
+      mode: item.readingMode === "summary-only" ? ("summary_only" as const) : ("full" as const),
+      body: item.body ? { zh: !!item.body.zh, original: !!item.body.original, zh_kind: item.body.zhKind, complete: item.body.complete } : null,
+      quote_translated: !!item.x?.quoted?.translation,
+    },
     english: item.english ?? null,
     indexable: item.indexable,
     discovered_at: item.discoveredAt,

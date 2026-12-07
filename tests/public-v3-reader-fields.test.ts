@@ -26,6 +26,10 @@ const READER_KEYS = [
   "coverage",
   "fact_group",
   "report_group",
+  "tags",
+  "license",
+  "legal_url",
+  "reading_page",
 ] as const;
 
 async function seed(id: string, at: string, opts: { author?: string; indexable?: boolean; english?: boolean; firstParty?: boolean } = {}) {
@@ -106,6 +110,16 @@ test("social post, fact group and report group map one to one, and the result sa
     indexable: true,
     discoveredAt: "2026-10-01T00:00:00.000Z",
     manualRevisionLabel: "已人工修订",
+    tags: ["锂", "阿根廷"],
+    readingState: "pending",
+    readingMode: "full",
+    body: { zh: null, original: "<p>Original body.</p>", zhKind: null, complete: false },
+    attribution: {
+      publishers: [{ name: "Mining Co", url: "https://mining.example/" }],
+      license: { name: "CC BY 4.0", url: "https://creativecommons.org/licenses/by/4.0/" },
+      notice: null,
+      legalUrl: "https://mining.example/legal",
+    },
     x: {
       authorName: "Mining Co",
       handle: "miningco",
@@ -156,6 +170,17 @@ test("social post, fact group and report group map one to one, and the result sa
   assert.deepEqual(fields.related_stories, [{ id: "s2", title: "相关事件" }]);
   assert.equal(fields.english, null);
   assert.equal(fields.manual_revision_label, "已人工修订");
+  // TASK-0900: what the reading page shows around the body, never the body text itself.
+  assert.deepEqual(fields.tags, ["锂", "阿根廷"]);
+  assert.deepEqual(fields.license, { name: "CC BY 4.0", url: "https://creativecommons.org/licenses/by/4.0/" });
+  assert.equal(fields.legal_url, "https://mining.example/legal");
+  assert.deepEqual(fields.reading_page, {
+    state: "pending",
+    mode: "full",
+    body: { zh: false, original: true, zh_kind: null, complete: false },
+    quote_translated: true,
+  });
+  assert.doesNotMatch(JSON.stringify(fields), /Original body/, "body text only travels to the site page");
   V3ItemDetail.pick(Object.fromEntries(READER_KEYS.map((k) => [k, true])) as Record<(typeof READER_KEYS)[number], true>).parse(fields);
   assert.throws(
     () =>
