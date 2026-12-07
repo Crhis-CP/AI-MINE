@@ -1,7 +1,7 @@
 import type { ReportGroupInfo, ReportGroupedTimelineCard, ReportGroupReportsResponse } from "@amp/contracts/site";
 import type { PoolQuery } from "./pool.ts";
 import { beijingDate } from "@amp/contracts/time";
-import { sql, type Db } from "../db.ts";
+import { sql, withCustomPlans, type Db } from "../db.ts";
 import { readerAnchor } from "./source-time.ts";
 import { queryBinding, decodeCursor, encodeCursor, InvalidCursorError } from "../lib/cursor.ts";
 import { shortHash } from "../lib/ids.ts";
@@ -144,10 +144,20 @@ function cacheablePlans(q: ReadingGroupQuery) {
 
 async function sharedPlans(q: ReadingGroupQuery, now: Date, db: Db): Promise<Plans> {
   if (!cacheablePlans(q)) return plans(q, now, db);
-  return plansCache.read(binding(q), now, db, async () => {
-    const value = await plans(q, now, db);
+  const compute = async (at: Date, db: Db) => {
+    const value = await plans(q, at, db);
     return { value, rows: value.reportTotal, validUntil: value.validUntil };
-  });
+  };
+  return plansCache.read(binding(q), now, db, () => compute(now, db), compute);
+}
+
+/**
+ * Keep the grouped lists readers opened in the last three minutes ready (TASK-0799): each is computed again in the
+ * background shortly before its five seconds end, or as soon as the watermark moves, so the next reader takes it ready.
+ * At most four lists; the API process starts this, tests and the worker do not.
+ */
+export function startReadingPlansWarming(): () => void {
+  return plansCache.warm({ windowMs: 180_000, maxKeys: 4, leadMs: 1_000, intervalMs: 500, run: withCustomPlans });
 }
 
 /** Tests: forget every computed list. */
