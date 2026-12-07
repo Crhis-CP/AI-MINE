@@ -41,13 +41,16 @@ import { ThemeToggle } from "../shell/ThemeToggle.tsx";
 import { Icon } from "../shell/icons.tsx";
 import type { Route } from "./+types/item";
 
-type Item = z.infer<typeof V3ItemDetail>;
+type Item = Omit<z.infer<typeof V3ItemDetail>, "content_version" | "generated_at">;
 
 /** /items/:id/original: the original reading; any other address of this module is the Chinese one. */
 const isOriginal = (pathname: string) => /\/original\/?$/.test(pathname);
 
 export async function loader({ params, request }: Route.LoaderArgs) {
-  const { body: item } = await readSite(request, `/api/v3/items/${encodeURIComponent(params.id)}`, V3ItemDetail);
+  const { body } = await readSite(request, `/api/v3/items/${encodeURIComponent(params.id)}`, V3ItemDetail);
+  // The answer's stamp (when it was read, which content version) is not the article: left out, the same article
+  // renders the same page, so its inline data and their hashes in the page's security policy stay put (TASK-0672).
+  const { content_version: _version, generated_at: _read, ...item } = body;
   // The HTML may be shared briefly (TASK-0672); its data is read fresh. v3 answers no-store, which is about the API's
   // own answer, not the page: the old page sets the same headers without passing the API's on.
   return data({ item, base: siteAddress() }, { headers: readerPageHeaders() });
@@ -104,6 +107,15 @@ function creditOf(item: Item): { credit: Credit; sole: { name: string; url: stri
   const publishers = item.attributions;
   const sole = publishers.length === 1 && publishers[0]!.name.trim() === item.publisher.name.trim() ? publishers[0]! : null;
   return { credit: { publishers, license: item.license, notice: item.notice, legalUrl: item.legal_url }, sole };
+}
+
+/** Whether the page before this one in the tab is one of the site's own (a page load from it, not a direct visit). */
+function cameFromSite() {
+  try {
+    return window.history.length > 1 && !!document.referrer && new URL(document.referrer).origin === window.location.origin;
+  } catch {
+    return false;
+  }
 }
 
 /** The source's own date, with "发布时间" in the page's language (other meanings keep their recorded label). */
@@ -187,6 +199,9 @@ export default function ItemPage({ loaderData }: Route.ComponentProps) {
 
   const back = () => {
     if (window.history.state?.idx > 0) navigate(-1);
+    // Opened from a page of the old reader, this page is a whole document of its own (reader-impl.ts leavesBuild):
+    // its history starts here, but the reader came from the site's page before it, so go back to that one.
+    else if (cameFromSite()) window.history.back();
     else navigate(to(item.featured ? "/" : "/all"));
   };
   const backButton = (

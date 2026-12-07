@@ -10,6 +10,7 @@ import type { AddressInfo } from "node:net";
 import { chromium, expect, type Browser, type Page, type Route } from "@playwright/test";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
 import { webEnvironment } from "../runtime-env.ts";
+import { v3Origin } from "./v3-proxy.ts";
 
 let origin = "",
   web: ChildProcess,
@@ -455,7 +456,7 @@ before(async () => {
       WEB_HOST: "127.0.0.1",
       PRIVATE_HOST: "private.localhost",
       TRUST_PROXY: "false",
-      API_BASE_URL: base,
+      API_BASE_URL: await v3Origin(base),
       PRIVATE_API_BASE_URL: base,
     }),
     stdio: ["ignore", "pipe", "pipe"],
@@ -624,7 +625,8 @@ test("mobile controls, content refresh, saved withdrawal and system theme work i
   await expect(page.getByRole("link", { name: "合成相关法规" })).toHaveAttribute("href", "/policies/policy-fixture");
   const readingTools = page.getByRole("navigation", { name: "阅读工具" });
   await expect(readingTools.getByRole("link", { name: "打开原文" })).toHaveAttribute("href", "https://example.invalid/source");
-  const historyPosition = await page.evaluate(() => history.state.idx);
+  // The article page is a document of its own (TASK-0904): its history count is what an outline jump could grow.
+  const historyPosition = await page.evaluate(() => history.length);
   await readingTools.getByRole("button", { name: "目录", exact: true }).click();
   const outlineDialog = page.getByRole("dialog", { name: "文章目录" });
   await expect(outlineDialog.getByRole("button", { name: "关闭", exact: true })).toBeFocused();
@@ -639,7 +641,7 @@ test("mobile controls, content refresh, saved withdrawal and system theme work i
   await page.getByRole("navigation", { name: "手机文章目录" }).getByRole("link", { name: "正文第一节" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page).toHaveURL(/#section-one$/);
-  assert.equal(await page.evaluate(() => history.state.idx), historyPosition, "outline navigation does not insert a back-history entry");
+  assert.equal(await page.evaluate(() => history.length), historyPosition, "outline navigation does not insert a back-history entry");
   await readingTools.getByRole("button", { name: "目录", exact: true }).click();
   await page.getByRole("navigation", { name: "手机文章目录" }).getByRole("link", { name: "正文第二节" }).click();
   await expect(page).toHaveURL(/#section-two$/);
@@ -823,32 +825,30 @@ for (const change of ["unavailable", "summary-only"] as const) {
     await isolateBrowser(context, [origin]);
     const page = await context.newPage();
     await openQualifiedReader(page);
-    // The copy a press on the link fetched (it may be reused for a few seconds); then the article is taken down or
-    // cut to a summary, so the full text in that copy may no longer be shown.
+    // The article page is the rewrite's (TASK-0904): a press on its link from this list loads it as a whole document,
+    // which a shared cache may answer with a copy made a few seconds before the article was taken down or cut to a
+    // summary (TASK-0672). That copy carries the versions it was made under; the page's first check finds them moved
+    // and reads the article again, so the full text in that copy is not left on screen.
     phase = "stale copy: fetch";
-    const copy = await page.request.get(`${origin}/items/fixture-a.data`);
+    const copy = await page.request.get(`${origin}/items/fixture-a`);
     assert.equal(copy.status(), 200);
     const body = await copy.body(),
       contentType = copy.headers()["content-type"]!;
     withdrawnAs = change;
     withdrawn = true;
-    // The click is answered with that copy once, as a browser reusing its press-time prefetch would (routed answers
-    // bypass the browser cache here, so the reuse is played directly); everything after it reaches the server.
     let reused = false;
-    await page.route("**/items/fixture-a.data*", (route) => {
-      if (reused || route.request().headers()["sec-purpose"]) return route.continue();
+    await page.route(`${origin}/items/fixture-a`, (route) => {
+      if (reused || route.request().resourceType() !== "document") return route.continue();
       reused = true;
       return route.fulfill({ status: 200, contentType, body });
     });
-    const asked = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/site/items/availability");
     phase = "stale copy: open";
+    const reread = page.waitForRequest((request) => new URL(request.url()).pathname === "/items/fixture-a.data" && !request.headers()["sec-purpose"]);
     await page.locator('[data-item-id="fixture-a"] h3 a').first().click();
     await expect(page).toHaveURL(`${origin}/items/fixture-a`);
-    // The page's first check asks about the article itself and, as it may no longer show that copy, reads it again.
     phase = "stale copy: asked";
-    const reread = page.waitForRequest((request) => new URL(request.url()).pathname === "/items/fixture-a.data" && !request.headers()["sec-purpose"]);
-    assert.ok(new URL((await asked).url()).searchParams.get("ids")?.split(",").includes("fixture-a"), "the article itself is asked about");
     await reread;
+    assert.ok(reused, "the cached copy was what opened");
     if (change === "unavailable") await expect(page.getByRole("heading", { level: 1, name: detail.title, exact: true })).toHaveCount(0);
   });
 }
@@ -1049,11 +1049,13 @@ for (const width of [390, 1440]) {
     await title.click();
     await expect(page).toHaveURL(`${origin}/items/fixture-a`);
     if (width === 1440) {
-      const position = await page.evaluate(() => history.state.idx);
+      // The jump adds no step to Back. (The rewritten article page is a document of its own, TASK-0904: its history
+      // count, not the old router's index, is what a jump could grow.)
+      const position = await page.evaluate(() => history.length);
       const current = page.getByRole("navigation", { name: "本文目录" }).getByRole("link", { name: "正文第二节" });
       await current.click();
       await expect(current).toHaveAttribute("aria-current", "location");
-      assert.equal(await page.evaluate(() => history.state.idx), position);
+      assert.equal(await page.evaluate(() => history.length), position);
       await expect
         .poll(() =>
           page.evaluate(() => {
@@ -1302,7 +1304,8 @@ for (const width of [390, 1440])
     const context = await browser.newContext({ viewport: { width, height: 844 }, reducedMotion: "reduce" });
     try {
       await isolateBrowser(context, [origin]);
-      await context.addInitScript(() => localStorage.setItem("amp-read-items", JSON.stringify(["fixture-a"])));
+      // Once per test, not on every page load: the rewritten article page is a document of its own (TASK-0904).
+      await context.addInitScript(() => localStorage.getItem("amp-read-items") ?? localStorage.setItem("amp-read-items", JSON.stringify(["fixture-a"])));
       const page = await context.newPage();
       await page.goto(origin);
       const toggle = () => page.getByRole("button", { name: "只看未读", exact: true }).filter({ visible: true });
@@ -1314,6 +1317,8 @@ for (const width of [390, 1440])
       await page.screenshot({ path: `.verify/group-unread-${width}.png` });
       await page.getByRole("link", { name: "新到的矿业动态", exact: true }).click();
       await expect(page.getByRole("heading", { name: "新到的矿业动态", exact: true })).toBeVisible();
+      // The article counts as read once its page is running (the rewritten page is a document of its own, TASK-0904).
+      await expect.poll(() => page.evaluate(() => localStorage.getItem("amp-read-items") ?? "")).toContain("fixture-b");
       await page.goBack();
       await expect(page.getByText("没有未读的精选内容", { exact: true })).toBeVisible();
       await expect(toggle()).toHaveAttribute("aria-pressed", "true");
@@ -1581,7 +1586,10 @@ test("report reading groups preserve filters, source links, unread members and r
       errors: string[] = [];
     try {
       const blocked = await isolateBrowser(context, [origin]);
-      await context.addInitScript(() => localStorage.setItem("amp-read-items", JSON.stringify(["fixture-a", "fixture-c"])));
+      // Once per test, not on every page load: the rewritten article page is a document of its own (TASK-0904).
+      await context.addInitScript(
+        () => localStorage.getItem("amp-read-items") ?? localStorage.setItem("amp-read-items", JSON.stringify(["fixture-a", "fixture-c"])),
+      );
       const page = await context.newPage();
       page.on("pageerror", (error) => errors.push(error.message));
       await page.goto(origin);
@@ -1603,6 +1611,8 @@ test("report reading groups preserve filters, source links, unread members and r
       assert.equal(homeCall.searchParams.get("from"), addCalendarMonths(beijingDate(now), -3));
       await page.getByRole("link", { name: "新到的矿业动态", exact: true }).click();
       await expect(page.getByRole("heading", { name: "新到的矿业动态", exact: true })).toBeVisible();
+      // The article counts as read once its page is running (the rewritten page is a document of its own, TASK-0904).
+      await expect.poll(() => page.evaluate(() => localStorage.getItem("amp-read-items") ?? "")).toContain("fixture-b");
       await page.goBack();
       await expect(page.getByText("没有未读的精选内容", { exact: true })).toBeVisible();
       const date = beijingDate(now),
@@ -1636,8 +1646,9 @@ test("report reading groups preserve filters, source links, unread members and r
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await page.screenshot({ path: `.verify/report-reading-${width}.png` });
       await page.getByRole("link", { name: "同源补充报道", exact: true }).click();
-      // The list has save buttons too: press the article's own, once it is open.
-      await expect(page).toHaveURL(/\/items\//);
+      // The list has save buttons too: press the article's own, once it is open and running (the rewritten article
+      // page is a whole document load, TASK-0904).
+      await page.waitForURL(/\/items\//, { waitUntil: "networkidle" });
       await page.getByRole("button", { name: "收藏", exact: true }).filter({ visible: true }).first().click();
       await expect(page.getByRole("button", { name: "取消收藏", exact: true }).filter({ visible: true }).first()).toBeVisible();
       await page.getByRole("link", { name: "原文", exact: true }).click();

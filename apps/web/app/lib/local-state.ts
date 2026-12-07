@@ -77,16 +77,27 @@ function onStorage(event: StorageEvent) {
   // Clear the snapshot once, before notifying all cards. Each key is parsed at most once.
   emit(event.key ?? undefined);
 }
+// A page restored from the back-forward cache missed the storage events of the pages read in between (the article
+// pages of the other reader build are whole documents, TASK-0904): read everything again, as after a cleared store.
+function onPageShow(event: PageTransitionEvent) {
+  if (event.persisted) onStorage(new StorageEvent("storage", { key: null }));
+}
 function subscribeKey(key: string) {
   return (listener: () => void) => {
     let callbacks = listeners.get(key);
     if (!callbacks) listeners.set(key, (callbacks = new Set()));
     callbacks.add(listener);
-    if (subscribers++ === 0) window.addEventListener("storage", onStorage);
+    if (subscribers++ === 0) {
+      window.addEventListener("storage", onStorage);
+      window.addEventListener("pageshow", onPageShow);
+    }
     return () => {
       callbacks.delete(listener);
       if (callbacks.size === 0) listeners.delete(key);
-      if (--subscribers === 0) window.removeEventListener("storage", onStorage);
+      if (--subscribers === 0) {
+        window.removeEventListener("storage", onStorage);
+        window.removeEventListener("pageshow", onPageShow);
+      }
     };
   };
 }

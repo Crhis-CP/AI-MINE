@@ -4,7 +4,7 @@
 
 | 取值 | 公开站显示 |
 |---|---|
-| 不填或空 | 一页一页切换（TASK-0791）：`NEW_READER_PAGES`（`apps/web/reader-impl.ts`）里列出的页面由新页面回答，其余是现行页面；清单目前为空 |
+| 不填或空 | 一页一页切换（TASK-0791）：`NEW_READER_PAGES`（`apps/web/reader-impl.ts`）里列出的页面由新页面回答，其余是现行页面；目前清单里只有文章页（`item`：`/items/:id`、`/items/:id/original`，含 `/en`，TASK-0904） |
 | `old` | 全部现行页面（退回用） |
 | `new` | 重写中的新页面；还没重写的地址一律显示“页面不存在” |
 | 其他值 | 按默认值运行，启动日志里有一条 `READER_IMPL must be old or new` 的提醒 |

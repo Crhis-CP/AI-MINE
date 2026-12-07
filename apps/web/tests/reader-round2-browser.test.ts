@@ -8,6 +8,7 @@ import type { AddressInfo } from "node:net";
 import { chromium, expect, type Browser, type Route } from "@playwright/test";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
 import { webEnvironment } from "../runtime-env.ts";
+import { v3Origin } from "./v3-proxy.ts";
 let origin = "",
   web: ChildProcess,
   browser: Browser;
@@ -192,7 +193,7 @@ before(async () => {
       WEB_HOST: "127.0.0.1",
       PRIVATE_HOST: "private.localhost",
       TRUST_PROXY: "false",
-      API_BASE_URL: base,
+      API_BASE_URL: await v3Origin(base),
       PRIVATE_API_BASE_URL: base,
     }),
     stdio: ["ignore", "pipe", "pipe"],
@@ -422,8 +423,11 @@ test("SPA feedback carries the current filtered page and item correction URL wit
   assert.match(feedbackKeys[0]!, /^[0-9a-f-]{36}$/);
   assert.equal(feedbackKeys[0], feedbackKeys[1], "unknown-response retry keeps the same idempotency key");
   assert.ok(submitted.includes(origin + path));
-  await page.goto(`${origin}/items/none?view=detail`);
+  // The article page is the rewrite's own document (TASK-0904): press its link once the page is running.
+  await page.goto(`${origin}/items/none?view=detail`, { waitUntil: "networkidle" });
   await page.getByRole("link", { name: "内容有误？告诉我们" }).click();
+  // It leads out of the rewrite: the feedback page is a whole document load; write once it is running.
+  await page.waitForURL(/\/feedback\?/, { waitUntil: "networkidle" });
   await expect(page.getByLabel("关联页面")).toHaveCount(0);
   await page.getByLabel("想说点什么？").fill("另一条本地合成反馈，验证修改后新提交。");
   await page.getByRole("button", { name: /提交|发送/ }).click();
