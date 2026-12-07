@@ -229,7 +229,7 @@ test("the rewrite's home page lists the featured reports as text, and says so pl
     html.includes('aria-label="主导航"') && html.includes('aria-label="底部导航"') && html.includes("AI 辅助整理，请以原文为准"),
     "header, tab bar, footer",
   );
-  assert.match(html, /<form role="search"[^>]*action="\/all" method="get">/);
+  assert.match(html, /<search><form [^>]*action="\/all" method="get">/);
   assert.match(html, /<a aria-current="page"[^>]*href="\/"[^>]*>.*?精选/);
   assert.doesNotMatch(html, /href="\/items\//, "no link to an item page the rewrite does not have yet");
   // The list is the first page of a timeline over several days, so the heading carries no date.

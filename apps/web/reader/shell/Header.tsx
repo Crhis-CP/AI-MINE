@@ -118,38 +118,39 @@ function MoreMenu({ locale, words }: { locale: Locale; words: Words }) {
  */
 function HeaderSearch({ locale, words }: { locale: Locale; words: Words }) {
   return (
-    <form
-      action={localizedPath("/all", locale)}
-      method="get"
-      role="search"
-      className="group relative"
-      onSubmit={(event) => {
-        const input = event.currentTarget.elements.namedItem("q") as HTMLInputElement | null;
-        const query = input?.value.trim() ?? "";
-        if (!query) {
-          event.preventDefault();
-          input?.focus();
-          return;
-        }
-        if (input) input.value = query;
-        addRecentSearch(query);
-      }}
-    >
-      <label htmlFor="header-search" className="sr-only">
-        {words.search}
-      </label>
-      <Icon name="search" size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-4 group-focus-within:text-ink-3" />
-      <input
-        id="header-search"
-        name="q"
-        type="search"
-        maxLength={200}
-        autoComplete="off"
-        enterKeyHint="search"
-        placeholder={words.searchHint}
-        className="h-10 w-[150px] rounded-control border border-line bg-surface pl-9 pr-3 text-[13.5px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink-4 hover:border-line-strong focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)] xl:w-[220px]"
-      />
-    </form>
+    <search>
+      <form
+        action={localizedPath("/all", locale)}
+        method="get"
+        className="group relative"
+        onSubmit={(event) => {
+          const input = event.currentTarget.elements.namedItem("q") as HTMLInputElement | null;
+          const query = input?.value.trim() ?? "";
+          if (!query) {
+            event.preventDefault();
+            input?.focus();
+            return;
+          }
+          if (input) input.value = query;
+          addRecentSearch(query);
+        }}
+      >
+        <label htmlFor="header-search" className="sr-only">
+          {words.search}
+        </label>
+        <Icon name="search" size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-4 group-focus-within:text-ink-3" />
+        <input
+          id="header-search"
+          name="q"
+          type="search"
+          maxLength={200}
+          autoComplete="off"
+          enterKeyHint="search"
+          placeholder={words.searchHint}
+          className="h-10 w-[150px] rounded-control border border-line bg-surface pl-9 pr-3 text-[13.5px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink-4 hover:border-line-strong focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)] xl:w-[220px]"
+        />
+      </form>
+    </search>
   );
 }
 
