@@ -303,8 +303,12 @@ export const BAND = { thresholds: [62, 63, 64, 65, 66] };
 export const CONTROLS = 15;
 /** At most this many contested events in one set; past it the set draws them by hash and says so. */
 export const MAX_CONTESTED = 200;
-/** Unanimous non-picks are drawn only from events this strong, where a miss would matter. */
-const CONTROL_FLOOR = 55;
+/**
+ * Unanimous non-picks are drawn only from events this strong, where a miss would matter. A judging set meant to find
+ * misses no line catches (an event of a must-pick category scored low) draws more of them from lower down
+ * (--controls, --control-floor).
+ */
+export const CONTROL_FLOOR = 55;
 
 export type CaseStratum = "contested" | "agreed-picked" | "agreed-left";
 
@@ -339,6 +343,7 @@ export function drawCases(
   at: Date,
   base: EventRule = EVENT_RULE_START,
   drawnBefore: ReadonlySet<string> = new Set(),
+  controls: { perSide: number; floor: number } = { perSide: CONTROLS, floor: CONTROL_FLOOR },
 ): { cases: RuleCase[]; key: CaseKey[] } {
   const rules = GRID.aggregates.flatMap((aggregate) =>
     BAND.thresholds.flatMap((threshold) => GRID.bonuses.map((bonus) => ({ ...base, aggregate, threshold, bonus }))),
@@ -352,9 +357,9 @@ export function drawCases(
     const decisions = new Set([e.current, ...rules.map((r) => eventScore(e.reports, r).selected)]);
     if (decisions.size > 1) strata.contested.push(e);
     else if (e.current) strata["agreed-picked"].push(e);
-    else if ((eventScore(e.reports, { ...base, aggregate: "best", bonus: 0 }).base ?? 0) >= CONTROL_FLOOR) strata["agreed-left"].push(e);
+    else if ((eventScore(e.reports, { ...base, aggregate: "best", bonus: 0 }).base ?? 0) >= controls.floor) strata["agreed-left"].push(e);
   }
-  const take = { contested: MAX_CONTESTED, "agreed-picked": CONTROLS, "agreed-left": CONTROLS };
+  const take = { contested: MAX_CONTESTED, "agreed-picked": controls.perSide, "agreed-left": controls.perSide };
   const drawn = (Object.keys(strata) as CaseStratum[]).flatMap((stratum) =>
     [...strata[stratum]]
       .sort(byKey)
@@ -391,9 +396,7 @@ export function drawnEvents(root: string): Set<string> {
 export function caseLines(cases: readonly CaseKey[]): string[] {
   const n = (stratum: CaseStratum) => cases.filter((c) => c.stratum === stratum);
   const of = (stratum: CaseStratum) => `${n(stratum).length}/${n(stratum)[0]?.population ?? 0}`;
-  return [
-    `  判定集 ${cases.length} 件：规则之间或与现行判得不一样 ${of("contested")}，都选的抽 ${of("agreed-picked")}，都不选（55 分以上）的抽 ${of("agreed-left")}`,
-  ];
+  return [`  判定集 ${cases.length} 件：规则之间或与现行判得不一样 ${of("contested")}，都选的抽 ${of("agreed-picked")}，都不选的抽 ${of("agreed-left")}`];
 }
 
 const ruleName = (r: Pick<EventRule, "aggregate" | "threshold" | "bonus">) =>
@@ -454,9 +457,12 @@ async function main() {
       threshold: { type: "string", default: String(EVENT_RULE_START.threshold) },
       bonus: { type: "string", default: String(EVENT_RULE_START.bonus) },
       cases: { type: "boolean", default: false },
+      controls: { type: "string", default: String(CONTROLS) },
+      "control-floor": { type: "string", default: String(CONTROL_FLOOR) },
     },
   });
   const days = Number(values.days);
+  const controls = { perSide: Number(values.controls), floor: Number(values["control-floor"]) };
   const focus: EventRule = { ...EVENT_RULE_START, aggregate: values.aggregate as Aggregate, threshold: Number(values.threshold), bonus: Number(values.bonus) };
   if (
     !Number.isInteger(days) ||
@@ -464,10 +470,14 @@ async function main() {
     days > 45 ||
     !GRID.aggregates.includes(focus.aggregate) ||
     !Number.isFinite(focus.threshold) ||
-    !Number.isFinite(focus.bonus)
+    !Number.isFinite(focus.bonus) ||
+    !Number.isInteger(controls.perSide) ||
+    controls.perSide < 0 ||
+    controls.perSide > 200 ||
+    !Number.isFinite(controls.floor)
   ) {
     console.error(
-      "usage: event-selection-replay.ts [--days 1..45] [--labels <eval repo>] [--out <dir>] [--aggregate best|top-two] [--threshold n] [--bonus n] [--cases]; nothing read",
+      "usage: event-selection-replay.ts [--days 1..45] [--labels <eval repo>] [--out <dir>] [--aggregate best|top-two] [--threshold n] [--bonus n] [--cases [--controls 0..200] [--control-floor n]]; nothing read",
     );
     process.exit(2);
   }
@@ -489,7 +499,7 @@ async function main() {
       // Named by the Beijing date of the run: the set's directory in rule-samples/ and rule-judgements/.
       const set = `R${new Date(until.getTime() + 8 * 3_600_000).toISOString().slice(0, 10).replace(/-/g, "")}`;
       const drawnBefore = values.labels ? drawnEvents(path.resolve(values.labels)) : new Set<string>();
-      const { cases, key } = drawCases(events, set, until, EVENT_RULE_START, drawnBefore);
+      const { cases, key } = drawCases(events, set, until, EVENT_RULE_START, drawnBefore, controls);
       // The judges get cases.jsonl only; the strata stay with the replay's own report (replays/), never beside the cases.
       writeFileSync(path.join(dir, "cases.jsonl"), cases.map((c) => `${JSON.stringify(c)}\n`).join(""), { mode: 0o600, flag: "wx" });
       writeFileSync(path.join(dir, "cases-key.json"), JSON.stringify(key, null, 2), { mode: 0o600, flag: "wx" });
