@@ -118,7 +118,7 @@ test("an event's developments equal the site read and page with a cursor bound t
   const site = await loadDevelopments({ storyPublicId: f.storyId, ...FILTERS, tag: null, cursor: null, take: 10, revision: null, scope: "all" }, now);
   assert.equal(site.kind, "ok");
   if (site.kind !== "ok") return;
-  const all = V3StoryDevelopments.parse(await v3StoryDevelopments(f.storyId, { limit: 10, scope: "all", tab: undefined }, now));
+  const all = V3StoryDevelopments.parse(await v3StoryDevelopments(f.storyId, { limit: 10, scope: "all" }, now));
   assert.deepEqual(
     all.developments.map((d) => [d.fact_id, d.representative.id, d.report_count]),
     site.body.developments.map((d) => [d.factId, d.representative.id, d.reportCount]),
