@@ -7,5 +7,11 @@ import { layout, type RouteConfig, route } from "@react-router/dev/routes";
 
 // The layout id stays "public-layout": scripts/verify/web-split.ts recognises a public build by it.
 export default [
-  layout("routes/layout.tsx", { id: "public-layout" }, [route("en?", "routes/home.tsx"), route("*", "routes/not-found.tsx")]),
+  layout("routes/layout.tsx", { id: "public-layout" }, [
+    route("en?", "routes/home.tsx"),
+    // One module, two addresses: the Chinese reading and the original (TASK-0901), as in app/routes.ts.
+    route("en?/items/:id", "routes/item.tsx", { id: "item" }),
+    route("en?/items/:id/original", "routes/item.tsx", { id: "item-original" }),
+    route("*", "routes/not-found.tsx"),
+  ]),
 ] satisfies RouteConfig;

@@ -29,7 +29,9 @@ export function readerImplSetting(env: Readonly<Record<string, string | undefine
 
 /** The pages that can be switched one at a time: the addresses each answers, with or without /en and a final slash. */
 export const READER_PAGES = {
-  item: /^\/(?:en\/)?items\/[^/]+\/?$/,
+  // The article page and its original reading (/items/:id/original) are one page: they switch together, so the
+  // 中文/原文 switch never crosses builds (TASK-0901).
+  item: /^\/(?:en\/)?items\/[^/]+(?:\/original)?\/?$/,
 } as const satisfies Record<string, RegExp>;
 export type ReaderPage = keyof typeof READER_PAGES;
 

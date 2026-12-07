@@ -1,7 +1,6 @@
 // The shell's stroke icons (TASK-0793), drawn inline so they cost no request. The same drawings as the old reader's
 // icons; each later page adds the ones it uses.
 import type { ReactNode, SVGProps } from "react";
-import type { IconName } from "./nav.ts";
 
 type Props = SVGProps<SVGSVGElement> & { size?: number };
 
@@ -68,17 +67,42 @@ const PATHS = {
   moon: <path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z" />,
   chevronDown: <path d="M6 9l6 6 6-6" />,
   arrowUp: <path d="M12 19V5M6 11l6-6 6 6" />,
-} satisfies Record<IconName | "search" | "sun" | "moon" | "chevronDown" | "arrowUp", ReactNode>;
+  // The reading page (TASK-0901).
+  arrowLeft: <path d="M19 12H5M11 18l-6-6 6-6" />,
+  arrowRight: <path d="M5 12h14M13 6l6 6-6 6" />,
+  close: <path d="M6 6l12 12M18 6L6 18" />,
+  external: (
+    <>
+      <path d="M14 4h6v6M20 4l-9 9" />
+      <path d="M19 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1h5" />
+    </>
+  ),
+  share: (
+    <>
+      <circle cx="18" cy="5.5" r="2.5" />
+      <circle cx="6" cy="12" r="2.5" />
+      <circle cx="18" cy="18.5" r="2.5" />
+      <path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1" />
+    </>
+  ),
+  copy: (
+    <>
+      <rect x="8" y="8" width="12" height="12" rx="2" />
+      <path d="M16 8V5a1 1 0 00-1-1H5a1 1 0 00-1 1v10a1 1 0 001 1h3" />
+    </>
+  ),
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+} satisfies Record<string, ReactNode>;
 
 export type Glyph = keyof typeof PATHS;
 
-export function Icon({ name, size = 18, ...rest }: Props & { name: Glyph }) {
+export function Icon({ name, size = 18, filled = false, ...rest }: Props & { name: Glyph; filled?: boolean }) {
   return (
     <svg
       width={size}
       height={size}
       viewBox="0 0 24 24"
-      fill="none"
+      fill={filled ? "currentColor" : "none"}
       stroke="currentColor"
       strokeWidth={1.7}
       strokeLinecap="round"
