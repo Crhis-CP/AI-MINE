@@ -64,9 +64,17 @@ test("every switchable page is a page of both readers once listed, and answers o
     assert.equal(readerPageOf(`${address}.data`), page, "a page's single-fetch data goes where its page goes");
     assert.ok(served(oldReaderRoutes, address), `old reader lacks ${address}`);
   }
-  for (const address of ["/", "/_.data", "/items", "/items/abc123/original", "/items/abc123/original.data", "/story/abc", "/en/hot"])
+  // An article's original reading belongs to the article page (TASK-0901).
+  for (const address of ["/items/abc123/original", "/en/items/abc123/original/", "/items/abc123/original.data"])
+    assert.equal(readerPageOf(address), "item", address);
+  for (const address of ["/", "/_.data", "/items", "/items/abc123/other", "/items/abc123/original/x", "/story/abc", "/en/hot"])
     assert.equal(readerPageOf(address), null, address);
   for (const page of NEW_READER_PAGES) assert.ok(served(rewrittenReaderRoutes, SAMPLE[page]), `the rewrite does not route ${page} yet`);
+  // Every address of a switchable page is one the rewrite routes, so switching it never sends a reader to a 404.
+  for (const address of ["/items/abc123", "/items/abc123/original", "/en/items/abc123", "/en/items/abc123/original"]) {
+    assert.ok(served(rewrittenReaderRoutes, address), `the rewrite does not route ${address}`);
+    assert.ok(served(oldReaderRoutes, address), `the old reader does not route ${address}`);
+  }
 });
 
 test("READER_IMPL unset switches only the listed pages; old and new are whole-site; an unreadable value is reported", () => {
@@ -81,7 +89,7 @@ test("READER_IMPL unset switches only the listed pages; old and new are whole-si
   }
   assert.equal(readerBuildFor("/items/abc123", "pages", ["item"]), "new");
   assert.equal(readerBuildFor("/en/items/abc123.data", "pages", ["item"]), "new");
-  assert.equal(readerBuildFor("/items/abc123/original", "pages", ["item"]), "old");
+  assert.equal(readerBuildFor("/items/abc123/original", "pages", ["item"]), "new");
   assert.equal(readerBuildFor("/", "pages", ["item"]), "old");
   assert.equal(readerBuildFor("/items/abc123", "pages", []), "old");
 });
@@ -92,6 +100,7 @@ test("a press into the other build's page loads a whole document; refreshing the
     ["/", "/hot"],
     ["/", "/items/abc123"],
     ["/items/abc123", "/items/other"],
+    ["/items/abc123", "/items/abc123/original"],
     ["/items/abc123", "/"],
   ] as const) {
     assert.equal(leavesBuild("old", from, to), listed(to), `old ${from} → ${to}`);
