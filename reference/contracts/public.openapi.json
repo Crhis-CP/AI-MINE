@@ -21422,6 +21422,12 @@
             "minItems": 1,
             "type": "array"
           },
+          "author": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "category": {
             "anyOf": [
               {
@@ -21502,11 +21508,513 @@
           "content_version": {
             "type": "string"
           },
+          "coverage": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "latest": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "discovered_at": {
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                        "type": "string"
+                      },
+                      "guide": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "id": {
+                        "maxLength": 80,
+                        "minLength": 1,
+                        "pattern": "^[A-Za-z0-9_-]+$",
+                        "type": "string"
+                      },
+                      "published_time": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "basis": {
+                                "maxLength": 500,
+                                "type": "string"
+                              },
+                              "beijing_date": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "condition_text": {
+                                "anyOf": [
+                                  {
+                                    "maxLength": 2000,
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "local_date": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "local_time": {
+                                "anyOf": [
+                                  {
+                                    "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?$",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "meaning": {
+                                "enum": [
+                                  "published",
+                                  "updated",
+                                  "registered",
+                                  "public_inspection",
+                                  "formally_published",
+                                  "signed",
+                                  "effective",
+                                  "applicable",
+                                  "deadline",
+                                  "compiled",
+                                  "expires",
+                                  "event",
+                                  "discovered",
+                                  "site_public",
+                                  "uploaded",
+                                  "checked",
+                                  "repealed"
+                                ],
+                                "type": "string"
+                              },
+                              "meaning_label": {
+                                "type": "string"
+                              },
+                              "precision": {
+                                "default": "date",
+                                "enum": [
+                                  "unknown",
+                                  "date",
+                                  "minute",
+                                  "second"
+                                ],
+                                "type": "string"
+                              },
+                              "raw": {
+                                "maxLength": 300,
+                                "type": "string"
+                              },
+                              "timezone": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "utc": {
+                                "anyOf": [
+                                  {
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "meaning",
+                              "raw",
+                              "local_date",
+                              "local_time",
+                              "timezone",
+                              "utc",
+                              "precision",
+                              "basis",
+                              "condition_text",
+                              "meaning_label",
+                              "label",
+                              "beijing_date"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "publisher": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "first_party": {
+                            "type": "boolean"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "first_party"
+                        ],
+                        "type": "object"
+                      },
+                      "title": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "title",
+                      "guide",
+                      "publisher",
+                      "published_time",
+                      "discovered_at"
+                    ],
+                    "type": "object"
+                  },
+                  "report_count": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "representative": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "discovered_at": {
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                        "type": "string"
+                      },
+                      "guide": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "id": {
+                        "maxLength": 80,
+                        "minLength": 1,
+                        "pattern": "^[A-Za-z0-9_-]+$",
+                        "type": "string"
+                      },
+                      "published_time": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "basis": {
+                                "maxLength": 500,
+                                "type": "string"
+                              },
+                              "beijing_date": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "condition_text": {
+                                "anyOf": [
+                                  {
+                                    "maxLength": 2000,
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "local_date": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "local_time": {
+                                "anyOf": [
+                                  {
+                                    "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?$",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "meaning": {
+                                "enum": [
+                                  "published",
+                                  "updated",
+                                  "registered",
+                                  "public_inspection",
+                                  "formally_published",
+                                  "signed",
+                                  "effective",
+                                  "applicable",
+                                  "deadline",
+                                  "compiled",
+                                  "expires",
+                                  "event",
+                                  "discovered",
+                                  "site_public",
+                                  "uploaded",
+                                  "checked",
+                                  "repealed"
+                                ],
+                                "type": "string"
+                              },
+                              "meaning_label": {
+                                "type": "string"
+                              },
+                              "precision": {
+                                "default": "date",
+                                "enum": [
+                                  "unknown",
+                                  "date",
+                                  "minute",
+                                  "second"
+                                ],
+                                "type": "string"
+                              },
+                              "raw": {
+                                "maxLength": 300,
+                                "type": "string"
+                              },
+                              "timezone": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "utc": {
+                                "anyOf": [
+                                  {
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "meaning",
+                              "raw",
+                              "local_date",
+                              "local_time",
+                              "timezone",
+                              "utc",
+                              "precision",
+                              "basis",
+                              "condition_text",
+                              "meaning_label",
+                              "label",
+                              "beijing_date"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "publisher": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "first_party": {
+                            "type": "boolean"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "first_party"
+                        ],
+                        "type": "object"
+                      },
+                      "title": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "title",
+                      "guide",
+                      "publisher",
+                      "published_time",
+                      "discovered_at"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "representative",
+                  "latest",
+                  "report_count"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "discovered_at": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "english": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "summary": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "title": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "title",
+                  "summary"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "event_ids": {
             "items": {
               "type": "string"
             },
             "type": "array"
+          },
+          "fact_group": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "additional_source_count": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "development_count": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "latest_development": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "at": {
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "at"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "report_count": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "story": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "story",
+                  "additional_source_count",
+                  "report_count",
+                  "development_count",
+                  "latest_development"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "featured": {
             "type": "boolean"
@@ -21655,6 +22163,9 @@
             "minimum": 0,
             "type": "integer"
           },
+          "indexable": {
+            "type": "boolean"
+          },
           "insecure_transport": {
             "type": "boolean"
           },
@@ -21690,6 +22201,12 @@
             "type": "array"
           },
           "license_note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "manual_revision_label": {
             "type": [
               "string",
               "null"
@@ -21926,6 +22443,67 @@
             },
             "type": "array"
           },
+          "related_stories": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "title"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "report_group": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "additional_source_count": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "id": {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "type": "string"
+                  },
+                  "member_ids": {
+                    "items": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "report_count": {
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "member_ids",
+                  "report_count",
+                  "additional_source_count"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "revision": {
             "maximum": 9007199254740991,
             "minimum": 0,
@@ -21943,8 +22521,221 @@
               }
             ]
           },
+          "social_post": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "author_name": {
+                    "type": "string"
+                  },
+                  "avatar_srcset": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "avatar_url": {
+                    "anyOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "format": "uri",
+                            "type": "string"
+                          },
+                          {
+                            "pattern": "^\\/(?!\\/)[^\\\\\\s]*$",
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "handle": {
+                    "type": "string"
+                  },
+                  "media": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "alt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "full_url": {
+                          "anyOf": [
+                            {
+                              "anyOf": [
+                                {
+                                  "format": "uri",
+                                  "type": "string"
+                                },
+                                {
+                                  "pattern": "^\\/(?!\\/)[^\\\\\\s]*$",
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "height": {
+                          "anyOf": [
+                            {
+                              "minimum": 0,
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "kind": {
+                          "enum": [
+                            "image",
+                            "video"
+                          ],
+                          "type": "string"
+                        },
+                        "poster": {
+                          "anyOf": [
+                            {
+                              "anyOf": [
+                                {
+                                  "format": "uri",
+                                  "type": "string"
+                                },
+                                {
+                                  "pattern": "^\\/(?!\\/)[^\\\\\\s]*$",
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "srcset": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "url": {
+                          "anyOf": [
+                            {
+                              "format": "uri",
+                              "type": "string"
+                            },
+                            {
+                              "pattern": "^\\/(?!\\/)[^\\\\\\s]*$",
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "width": {
+                          "anyOf": [
+                            {
+                              "minimum": 0,
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "url",
+                        "full_url",
+                        "width",
+                        "height",
+                        "alt",
+                        "poster",
+                        "srcset"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "quoted": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "author_name": {
+                            "type": "string"
+                          },
+                          "handle": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "format": "uri",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "author_name",
+                          "handle",
+                          "url"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "author_name",
+                  "handle",
+                  "avatar_url",
+                  "avatar_srcset",
+                  "media",
+                  "quoted"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "source_id": {
             "type": "string"
+          },
+          "story": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "title"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "story_id": {
             "type": [
@@ -22245,7 +23036,18 @@
           "company_notes",
           "related_policies",
           "notice",
-          "ai_metadata"
+          "ai_metadata",
+          "author",
+          "english",
+          "indexable",
+          "discovered_at",
+          "manual_revision_label",
+          "social_post",
+          "story",
+          "related_stories",
+          "coverage",
+          "fact_group",
+          "report_group"
         ],
         "type": "object"
       },
@@ -22295,6 +23097,12 @@
             },
             "minItems": 1,
             "type": "array"
+          },
+          "author": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "category": {
             "anyOf": [
@@ -22376,11 +23184,511 @@
           "content_version": {
             "type": "string"
           },
+          "coverage": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "latest": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "discovered_at": {
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                        "type": "string"
+                      },
+                      "guide": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "id": {
+                        "maxLength": 80,
+                        "minLength": 1,
+                        "pattern": "^[A-Za-z0-9_-]+$",
+                        "type": "string"
+                      },
+                      "published_time": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "basis": {
+                                "maxLength": 500,
+                                "type": "string"
+                              },
+                              "beijing_date": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "condition_text": {
+                                "anyOf": [
+                                  {
+                                    "maxLength": 2000,
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "local_date": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "local_time": {
+                                "anyOf": [
+                                  {
+                                    "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?$",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "meaning": {
+                                "enum": [
+                                  "published",
+                                  "updated",
+                                  "registered",
+                                  "public_inspection",
+                                  "formally_published",
+                                  "signed",
+                                  "effective",
+                                  "applicable",
+                                  "deadline",
+                                  "compiled",
+                                  "expires",
+                                  "event",
+                                  "discovered",
+                                  "site_public",
+                                  "uploaded",
+                                  "checked",
+                                  "repealed"
+                                ],
+                                "type": "string"
+                              },
+                              "meaning_label": {
+                                "type": "string"
+                              },
+                              "precision": {
+                                "default": "date",
+                                "enum": [
+                                  "unknown",
+                                  "date",
+                                  "minute",
+                                  "second"
+                                ],
+                                "type": "string"
+                              },
+                              "raw": {
+                                "maxLength": 300,
+                                "type": "string"
+                              },
+                              "timezone": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "utc": {
+                                "anyOf": [
+                                  {
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "meaning",
+                              "raw",
+                              "local_date",
+                              "local_time",
+                              "timezone",
+                              "utc",
+                              "basis",
+                              "condition_text",
+                              "meaning_label",
+                              "label",
+                              "beijing_date"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "publisher": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "first_party": {
+                            "type": "boolean"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "first_party"
+                        ],
+                        "type": "object"
+                      },
+                      "title": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "title",
+                      "guide",
+                      "publisher",
+                      "published_time",
+                      "discovered_at"
+                    ],
+                    "type": "object"
+                  },
+                  "report_count": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "representative": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "discovered_at": {
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                        "type": "string"
+                      },
+                      "guide": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "id": {
+                        "maxLength": 80,
+                        "minLength": 1,
+                        "pattern": "^[A-Za-z0-9_-]+$",
+                        "type": "string"
+                      },
+                      "published_time": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "basis": {
+                                "maxLength": 500,
+                                "type": "string"
+                              },
+                              "beijing_date": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "condition_text": {
+                                "anyOf": [
+                                  {
+                                    "maxLength": 2000,
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "local_date": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "local_time": {
+                                "anyOf": [
+                                  {
+                                    "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?$",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "meaning": {
+                                "enum": [
+                                  "published",
+                                  "updated",
+                                  "registered",
+                                  "public_inspection",
+                                  "formally_published",
+                                  "signed",
+                                  "effective",
+                                  "applicable",
+                                  "deadline",
+                                  "compiled",
+                                  "expires",
+                                  "event",
+                                  "discovered",
+                                  "site_public",
+                                  "uploaded",
+                                  "checked",
+                                  "repealed"
+                                ],
+                                "type": "string"
+                              },
+                              "meaning_label": {
+                                "type": "string"
+                              },
+                              "precision": {
+                                "default": "date",
+                                "enum": [
+                                  "unknown",
+                                  "date",
+                                  "minute",
+                                  "second"
+                                ],
+                                "type": "string"
+                              },
+                              "raw": {
+                                "maxLength": 300,
+                                "type": "string"
+                              },
+                              "timezone": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "utc": {
+                                "anyOf": [
+                                  {
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "meaning",
+                              "raw",
+                              "local_date",
+                              "local_time",
+                              "timezone",
+                              "utc",
+                              "basis",
+                              "condition_text",
+                              "meaning_label",
+                              "label",
+                              "beijing_date"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "publisher": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "first_party": {
+                            "type": "boolean"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "first_party"
+                        ],
+                        "type": "object"
+                      },
+                      "title": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "title",
+                      "guide",
+                      "publisher",
+                      "published_time",
+                      "discovered_at"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "representative",
+                  "latest",
+                  "report_count"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "discovered_at": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "english": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "summary": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "title": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "title",
+                  "summary"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "event_ids": {
             "items": {
               "type": "string"
             },
             "type": "array"
+          },
+          "fact_group": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "additional_source_count": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "development_count": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "latest_development": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "at": {
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "at"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "report_count": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "story": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "story",
+                  "additional_source_count",
+                  "report_count",
+                  "development_count",
+                  "latest_development"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "featured": {
             "type": "boolean"
@@ -22528,6 +23836,9 @@
             "minimum": 0,
             "type": "integer"
           },
+          "indexable": {
+            "type": "boolean"
+          },
           "insecure_transport": {
             "type": "boolean"
           },
@@ -22563,6 +23874,12 @@
             "type": "array"
           },
           "license_note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "manual_revision_label": {
             "type": [
               "string",
               "null"
@@ -22798,6 +24115,67 @@
             },
             "type": "array"
           },
+          "related_stories": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "title"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "report_group": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "additional_source_count": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "id": {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "type": "string"
+                  },
+                  "member_ids": {
+                    "items": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "report_count": {
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "member_ids",
+                  "report_count",
+                  "additional_source_count"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "revision": {
             "maximum": 9007199254740991,
             "minimum": 0,
@@ -22815,8 +24193,221 @@
               }
             ]
           },
+          "social_post": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "author_name": {
+                    "type": "string"
+                  },
+                  "avatar_srcset": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "avatar_url": {
+                    "anyOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "format": "uri",
+                            "type": "string"
+                          },
+                          {
+                            "pattern": "^\\/(?!\\/)[^\\\\\\s]*$",
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "handle": {
+                    "type": "string"
+                  },
+                  "media": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "alt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "full_url": {
+                          "anyOf": [
+                            {
+                              "anyOf": [
+                                {
+                                  "format": "uri",
+                                  "type": "string"
+                                },
+                                {
+                                  "pattern": "^\\/(?!\\/)[^\\\\\\s]*$",
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "height": {
+                          "anyOf": [
+                            {
+                              "minimum": 0,
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "kind": {
+                          "enum": [
+                            "image",
+                            "video"
+                          ],
+                          "type": "string"
+                        },
+                        "poster": {
+                          "anyOf": [
+                            {
+                              "anyOf": [
+                                {
+                                  "format": "uri",
+                                  "type": "string"
+                                },
+                                {
+                                  "pattern": "^\\/(?!\\/)[^\\\\\\s]*$",
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "srcset": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "url": {
+                          "anyOf": [
+                            {
+                              "format": "uri",
+                              "type": "string"
+                            },
+                            {
+                              "pattern": "^\\/(?!\\/)[^\\\\\\s]*$",
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "width": {
+                          "anyOf": [
+                            {
+                              "minimum": 0,
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "url",
+                        "full_url",
+                        "width",
+                        "height",
+                        "alt",
+                        "poster",
+                        "srcset"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "quoted": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "author_name": {
+                            "type": "string"
+                          },
+                          "handle": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "format": "uri",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "author_name",
+                          "handle",
+                          "url"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "author_name",
+                  "handle",
+                  "avatar_url",
+                  "avatar_srcset",
+                  "media",
+                  "quoted"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "source_id": {
             "type": "string"
+          },
+          "story": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "title"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "story_id": {
             "type": [
@@ -23115,7 +24706,18 @@
           "company_notes",
           "related_policies",
           "notice",
-          "ai_metadata"
+          "ai_metadata",
+          "author",
+          "english",
+          "indexable",
+          "discovered_at",
+          "manual_revision_label",
+          "social_post",
+          "story",
+          "related_stories",
+          "coverage",
+          "fact_group",
+          "report_group"
         ],
         "type": "object"
       },
@@ -31979,6 +33581,12 @@
                       "minItems": 1,
                       "type": "array"
                     },
+                    "author": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "category": {
                       "anyOf": [
                         {
@@ -32059,11 +33667,513 @@
                     "content_version": {
                       "type": "string"
                     },
+                    "coverage": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "latest": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "discovered_at": {
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                                  "type": "string"
+                                },
+                                "guide": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "id": {
+                                  "maxLength": 80,
+                                  "minLength": 1,
+                                  "pattern": "^[A-Za-z0-9_-]+$",
+                                  "type": "string"
+                                },
+                                "published_time": {
+                                  "anyOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "basis": {
+                                          "maxLength": 500,
+                                          "type": "string"
+                                        },
+                                        "beijing_date": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "condition_text": {
+                                          "anyOf": [
+                                            {
+                                              "maxLength": 2000,
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "label": {
+                                          "type": "string"
+                                        },
+                                        "local_date": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "local_time": {
+                                          "anyOf": [
+                                            {
+                                              "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?$",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "meaning": {
+                                          "enum": [
+                                            "published",
+                                            "updated",
+                                            "registered",
+                                            "public_inspection",
+                                            "formally_published",
+                                            "signed",
+                                            "effective",
+                                            "applicable",
+                                            "deadline",
+                                            "compiled",
+                                            "expires",
+                                            "event",
+                                            "discovered",
+                                            "site_public",
+                                            "uploaded",
+                                            "checked",
+                                            "repealed"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "meaning_label": {
+                                          "type": "string"
+                                        },
+                                        "precision": {
+                                          "default": "date",
+                                          "enum": [
+                                            "unknown",
+                                            "date",
+                                            "minute",
+                                            "second"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "raw": {
+                                          "maxLength": 300,
+                                          "type": "string"
+                                        },
+                                        "timezone": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "utc": {
+                                          "anyOf": [
+                                            {
+                                              "format": "date-time",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "meaning",
+                                        "raw",
+                                        "local_date",
+                                        "local_time",
+                                        "timezone",
+                                        "utc",
+                                        "precision",
+                                        "basis",
+                                        "condition_text",
+                                        "meaning_label",
+                                        "label",
+                                        "beijing_date"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "publisher": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "first_party": {
+                                      "type": "boolean"
+                                    },
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "name",
+                                    "first_party"
+                                  ],
+                                  "type": "object"
+                                },
+                                "title": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "title",
+                                "guide",
+                                "publisher",
+                                "published_time",
+                                "discovered_at"
+                              ],
+                              "type": "object"
+                            },
+                            "report_count": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "representative": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "discovered_at": {
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                                  "type": "string"
+                                },
+                                "guide": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "id": {
+                                  "maxLength": 80,
+                                  "minLength": 1,
+                                  "pattern": "^[A-Za-z0-9_-]+$",
+                                  "type": "string"
+                                },
+                                "published_time": {
+                                  "anyOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "basis": {
+                                          "maxLength": 500,
+                                          "type": "string"
+                                        },
+                                        "beijing_date": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "condition_text": {
+                                          "anyOf": [
+                                            {
+                                              "maxLength": 2000,
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "label": {
+                                          "type": "string"
+                                        },
+                                        "local_date": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "local_time": {
+                                          "anyOf": [
+                                            {
+                                              "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?$",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "meaning": {
+                                          "enum": [
+                                            "published",
+                                            "updated",
+                                            "registered",
+                                            "public_inspection",
+                                            "formally_published",
+                                            "signed",
+                                            "effective",
+                                            "applicable",
+                                            "deadline",
+                                            "compiled",
+                                            "expires",
+                                            "event",
+                                            "discovered",
+                                            "site_public",
+                                            "uploaded",
+                                            "checked",
+                                            "repealed"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "meaning_label": {
+                                          "type": "string"
+                                        },
+                                        "precision": {
+                                          "default": "date",
+                                          "enum": [
+                                            "unknown",
+                                            "date",
+                                            "minute",
+                                            "second"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "raw": {
+                                          "maxLength": 300,
+                                          "type": "string"
+                                        },
+                                        "timezone": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "utc": {
+                                          "anyOf": [
+                                            {
+                                              "format": "date-time",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "meaning",
+                                        "raw",
+                                        "local_date",
+                                        "local_time",
+                                        "timezone",
+                                        "utc",
+                                        "precision",
+                                        "basis",
+                                        "condition_text",
+                                        "meaning_label",
+                                        "label",
+                                        "beijing_date"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "publisher": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "first_party": {
+                                      "type": "boolean"
+                                    },
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "name",
+                                    "first_party"
+                                  ],
+                                  "type": "object"
+                                },
+                                "title": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "title",
+                                "guide",
+                                "publisher",
+                                "published_time",
+                                "discovered_at"
+                              ],
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "representative",
+                            "latest",
+                            "report_count"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "discovered_at": {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                      "type": "string"
+                    },
+                    "english": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "summary": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "title": {
+                              "minLength": 1,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "title",
+                            "summary"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "event_ids": {
                       "items": {
                         "type": "string"
                       },
                       "type": "array"
+                    },
+                    "fact_group": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "additional_source_count": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "development_count": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "latest_development": {
+                              "anyOf": [
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "at": {
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                                      "type": "string"
+                                    },
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "title": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "title",
+                                    "at"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "report_count": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "story": {
+                              "anyOf": [
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "title": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "title"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "story",
+                            "additional_source_count",
+                            "report_count",
+                            "development_count",
+                            "latest_development"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "featured": {
                       "type": "boolean"
@@ -32212,6 +34322,9 @@
                       "minimum": 0,
                       "type": "integer"
                     },
+                    "indexable": {
+                      "type": "boolean"
+                    },
                     "insecure_transport": {
                       "type": "boolean"
                     },
@@ -32247,6 +34360,12 @@
                       "type": "array"
                     },
                     "license_note": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "manual_revision_label": {
                       "type": [
                         "string",
                         "null"
@@ -32486,6 +34605,67 @@
                       },
                       "type": "array"
                     },
+                    "related_stories": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "report_group": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "additional_source_count": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "id": {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                              "type": "string"
+                            },
+                            "member_ids": {
+                              "items": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "minItems": 1,
+                              "type": "array"
+                            },
+                            "report_count": {
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "member_ids",
+                            "report_count",
+                            "additional_source_count"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "revision": {
                       "maximum": 9007199254740991,
                       "minimum": 0,
@@ -32503,8 +34683,221 @@
                         }
                       ]
                     },
+                    "social_post": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "author_name": {
+                              "type": "string"
+                            },
+                            "avatar_srcset": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "avatar_url": {
+                              "anyOf": [
+                                {
+                                  "anyOf": [
+                                    {
+                                      "format": "uri",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "pattern": "^\\/(?!\\/)[^\\\\\\s]*$",
+                                      "type": "string"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "handle": {
+                              "type": "string"
+                            },
+                            "media": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "alt": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "full_url": {
+                                    "anyOf": [
+                                      {
+                                        "anyOf": [
+                                          {
+                                            "format": "uri",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "pattern": "^\\/(?!\\/)[^\\\\\\s]*$",
+                                            "type": "string"
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "height": {
+                                    "anyOf": [
+                                      {
+                                        "minimum": 0,
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "kind": {
+                                    "enum": [
+                                      "image",
+                                      "video"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "poster": {
+                                    "anyOf": [
+                                      {
+                                        "anyOf": [
+                                          {
+                                            "format": "uri",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "pattern": "^\\/(?!\\/)[^\\\\\\s]*$",
+                                            "type": "string"
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "srcset": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "url": {
+                                    "anyOf": [
+                                      {
+                                        "format": "uri",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "pattern": "^\\/(?!\\/)[^\\\\\\s]*$",
+                                        "type": "string"
+                                      }
+                                    ]
+                                  },
+                                  "width": {
+                                    "anyOf": [
+                                      {
+                                        "minimum": 0,
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "url",
+                                  "full_url",
+                                  "width",
+                                  "height",
+                                  "alt",
+                                  "poster",
+                                  "srcset"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "quoted": {
+                              "anyOf": [
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "author_name": {
+                                      "type": "string"
+                                    },
+                                    "handle": {
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "format": "uri",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "author_name",
+                                    "handle",
+                                    "url"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "author_name",
+                            "handle",
+                            "avatar_url",
+                            "avatar_srcset",
+                            "media",
+                            "quoted"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "source_id": {
                       "type": "string"
+                    },
+                    "story": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "title": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "title"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "story_id": {
                       "type": [
@@ -32805,7 +35198,18 @@
                     "company_notes",
                     "related_policies",
                     "notice",
-                    "ai_metadata"
+                    "ai_metadata",
+                    "author",
+                    "english",
+                    "indexable",
+                    "discovered_at",
+                    "manual_revision_label",
+                    "social_post",
+                    "story",
+                    "related_stories",
+                    "coverage",
+                    "fact_group",
+                    "report_group"
                   ],
                   "type": "object"
                 }

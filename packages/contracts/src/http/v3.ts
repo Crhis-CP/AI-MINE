@@ -2,6 +2,7 @@ import { ReportReading } from "./report-reading.ts";
 import { z } from "zod";
 import { ModuleNotice } from "./module-outputs.ts";
 import { TimeAssertion } from "../time-assertion.ts";
+import { postMediaSourceSet, postMediaUrl } from "./media.ts";
 import { CATEGORY_FILTER_KEYS } from "../taxonomy.ts";
 import {
   Policy,
@@ -100,6 +101,75 @@ export const V3ReadingPage = z.strictObject({
   redistribution: z.enum(["allowed", "restricted"]),
   limitation: text.nullable(),
 });
+const V3StoryRef = z.strictObject({ id: text, title: text });
+const V3Media = z.strictObject({
+  kind: z.enum(["image", "video"]),
+  url: postMediaUrl,
+  full_url: postMediaUrl.nullable(),
+  width: z.number().nonnegative().nullable(),
+  height: z.number().nonnegative().nullable(),
+  alt: text.nullable(),
+  poster: postMediaUrl.nullable(),
+  srcset: postMediaSourceSet.nullable(),
+});
+/**
+ * A social post's author, media and the quoted post's author and link. Its own text and the quoted text are in the
+ * reading blocks, which carry the redistribution permission; they are never repeated here. Parsing never grants media rights.
+ */
+const V3SocialPost = z.strictObject({
+  author_name: text,
+  handle: text,
+  avatar_url: postMediaUrl.nullable(),
+  avatar_srcset: postMediaSourceSet.nullable(),
+  media: z.array(V3Media),
+  quoted: z.strictObject({ author_name: text, handle: text, url: link }).nullable(),
+});
+const V3CoverageItem = z.strictObject({
+  id,
+  title: text,
+  guide: text.nullable(),
+  publisher: z.strictObject({ id: text, name: text, first_party: z.boolean() }),
+  published_time: TimeAssertion.nullable(),
+  discovered_at: instant,
+});
+/**
+ * What the reading page shows beside the reading (TASK-0797, additive): the item detail only, never the list card.
+ * A value the site cannot know is null or empty, never invented.
+ */
+const V3ItemReaderFields = {
+  author: text.nullable(),
+  /** English title and guide for the English interface (TASK-0595); null until written. */
+  english: z.strictObject({ title: text.min(1), summary: text.min(1) }).nullable(),
+  /** false: search engines are asked not to index the page. */
+  indexable: z.boolean(),
+  discovered_at: instant,
+  manual_revision_label: text.nullable(),
+  social_post: V3SocialPost.nullable(),
+  story: V3StoryRef.nullable(),
+  related_stories: z.array(V3StoryRef),
+  /** The event's representative report and its newest development, when the event has at least two reports. */
+  coverage: z.strictObject({ representative: V3CoverageItem, latest: V3CoverageItem, report_count: z.int().nonnegative() }).nullable(),
+  /** The fact this report belongs to: other public sources of it and the developments of its event. */
+  fact_group: z
+    .strictObject({
+      id: text,
+      story: V3StoryRef.nullable(),
+      additional_source_count: z.int().nonnegative(),
+      report_count: z.int().nonnegative(),
+      development_count: z.int().nonnegative(),
+      latest_development: z.strictObject({ id: text, title: text, at: instant }).nullable(),
+    })
+    .nullable(),
+  /** The reading group (reports of one fact folded together), when the report has one. */
+  report_group: z
+    .strictObject({
+      id: z.uuid(),
+      member_ids: z.array(text.min(1)).min(1),
+      report_count: z.int().positive(),
+      additional_source_count: z.int().nonnegative(),
+    })
+    .nullable(),
+};
 export const V3ItemDetail = V3ItemCard.extend({
   ...envelope,
   times: z.array(TimeAssertion),
@@ -109,6 +179,7 @@ export const V3ItemDetail = V3ItemCard.extend({
   related_policies: z.array(z.strictObject({ id, title: text, jurisdiction: text.nullable(), document_number: text.nullable() })),
   notice: text.nullable(),
   ai_metadata: Metadata,
+  ...V3ItemReaderFields,
 });
 export const V3EventCard = z.strictObject({
   id,
