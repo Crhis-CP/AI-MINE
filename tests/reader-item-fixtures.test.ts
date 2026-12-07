@@ -3,7 +3,7 @@
 // English copy, company notes, an editor's revision), a report whose translation is pending, a Chinese original, a
 // summary-only report and a report without a body. Each file holds the site's two reading answers
 // (/api/site/items/:id and /original, with the reading group) and /api/v3/items/:id. The test fails when the reads
-// answer differently from the files; UPDATE_READER_FIXTURES=1 writes them again.
+// answer differently from the files; UPDATE_READER_FIXTURES=1 writes them again (then `npx biome format --write` them).
 import "./setup.ts";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -81,6 +81,12 @@ test("the article page fixtures are what the site and v3 reads answer for the se
     const text = `${JSON.stringify({ site, siteOriginal, v3: { ...v3, content_version: "fixture", generated_at: "2026-12-07T00:00:00.000Z" } }, null, 2)}\n`;
     const file = new URL(`${id}.json`, DIR);
     if (process.env.UPDATE_READER_FIXTURES === "1") writeFileSync(file, text);
-    else assert.equal(text, readFileSync(file, "utf8"), `${id}: the reading answers changed; run with UPDATE_READER_FIXTURES=1 and check the page`);
+    // Compared as data: the repository's formatter lays the files out its own way.
+    else
+      assert.deepStrictEqual(
+        JSON.parse(text),
+        JSON.parse(readFileSync(file, "utf8")),
+        `${id}: the reading answers changed; run with UPDATE_READER_FIXTURES=1 and check the page`,
+      );
   }
 });
