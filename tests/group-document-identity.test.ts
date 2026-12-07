@@ -23,13 +23,15 @@ const offPeak = new Date("2026-11-07T12:00:00Z");
 const T = tag();
 process.env.EMBEDDINGS_ENABLED = "false";
 
-/** content: the document rules below; apart: every pair unrelated; same: every pair the same occurrence. */
+/** content: judge by the fixture's subject; apart: every pair unrelated; same: every pair the same occurrence. */
 let mode: "content" | "apart" | "same" = "content";
 const LAW = "生态环境法典";
+const SELECTED_PROJECT = "北岭铜矿项目";
 
 function relationOf(query: string, candidate: string): { relation: string; confidence: number } {
   if (mode === "apart") return { relation: "UNRELATED", confidence: 0.95 };
   if (mode === "same") return { relation: "SAME_OCCURRENCE", confidence: 0.95 };
+  if (query.includes(SELECTED_PROJECT) && candidate.includes(SELECTED_PROJECT)) return { relation: "SAME_OCCURRENCE", confidence: 0.95 };
   if (query.includes("实施办法") || candidate.includes("实施办法")) return { relation: "UNRELATED", confidence: 0.9 };
   if (query.includes(LAW) && candidate.includes(LAW))
     // Entry into force is a development; a repost is the adoption itself, answered below the old 0.8 bar.
@@ -326,15 +328,17 @@ test("reports naming the same party and amount in different words are judged tog
 
 test("three selected reports of one fact are one 精选 entry; the per-article selected flag stays on each", async () => {
   const at = new Date(Date.now() - 3600_000);
-  const party = `Resol${Array.from({ length: 6 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join("")}`;
-  mode = "same";
+  // Same company, amount and wording keep another project in the recall pool.
+  const projectTitle = (project: string) => `力拓批准1.44亿美元投资推进${project}`;
+  const previous = await article({ name: "另一个项目的媒体", title: projectTitle("南谷铜矿项目"), summary: "南谷露天矿扩建。", publishedAt: at });
+  assert.equal((await groupArticle(previous)).verdict, "new-story");
   const ids: string[] = [];
   for (const [i, name] of ["壬媒体", "癸媒体", "子媒体"].entries()) {
-    const id = await article({ name, title: `力拓批准1.44亿美元投资推进${party}铜矿项目${"甲乙丙"[i]}`, summary: `${randomText()}。`, publishedAt: at });
+    const id = await article({ name, title: `${projectTitle(SELECTED_PROJECT)}${"甲乙丙"[i]}`, summary: "北岭新建选矿厂。", publishedAt: at });
     assert.equal((await groupArticle(id)).verdict, i === 0 ? "new-story" : "same-fact");
     ids.push(id);
   }
-  mode = "content";
+  assert.notDeepEqual(await factOf(ids[0]!), await factOf(previous), "the other project keeps its own fact");
   const rows = await sql<{ article_id: string; fact_id: number; selected: boolean; seat: boolean }[]>`
     SELECT article_id, fact_id, selected, seat FROM publications WHERE article_id IN ${sql(ids)}`;
   assert.equal(new Set(rows.map((r) => Number(r.fact_id))).size, 1, "all three in one fact");
