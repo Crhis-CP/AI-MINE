@@ -12,6 +12,9 @@ import {
   v3Hot,
   v3Item,
   v3ItemReading,
+  v3FactReports,
+  v3ReportGroupReports,
+  v3StoryFollowups,
   v3Items,
   v3Jurisdictions,
   V3Moved,
@@ -137,6 +140,18 @@ export function registerV3(app: FastifyInstance) {
             break;
           case "v3Story":
             value = await v3Story(id);
+            break;
+          case "v3StoryFollowups":
+            value = await v3StoryFollowups(id);
+            if (!value) return problem(404, "not_found", "当前事件不可查看");
+            break;
+          case "v3FactReports":
+            value = await v3FactReports(id, query as never);
+            if (!value) return problem(404, "not_found", "这组报道当前不可查看");
+            break;
+          case "v3ReportGroupReports":
+            value = await v3ReportGroupReports(id, query as never);
+            if (!value) return problem(404, "not_found", "这组报道当前不可查看");
             break;
           case "v3Hot":
             value = await v3Hot();

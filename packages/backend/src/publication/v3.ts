@@ -18,6 +18,7 @@ import { readingFor, readingPage } from "./v3-reading.ts";
 import { readItemReportGroup } from "./report-group-reading.ts";
 import { v3ReaderFields } from "./v3-detail-reader.ts";
 export * from "./v3-collections.ts";
+export * from "./v3-group-lists.ts";
 
 export class V3ReadError extends Error {
   readonly status: number;

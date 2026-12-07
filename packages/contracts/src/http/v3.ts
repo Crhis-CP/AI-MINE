@@ -181,6 +181,39 @@ export const V3ItemDetail = V3ItemCard.extend({
   ai_metadata: Metadata,
   ...V3ItemReaderFields,
 });
+/** One report in a list beside the reading page (TASK-0798): the same public fields a list card shows, no body. */
+const V3ListReport = z.strictObject({
+  id,
+  title: text,
+  guide: text.nullable(),
+  publisher: z.strictObject({ id: text, name: text, first_party: z.boolean() }),
+  source_kind: z.enum(["rss", "web_list", "json_list", "mp_account", "external"]),
+  published_time: TimeAssertion.nullable(),
+  timeline_at: instant,
+  original_url: link,
+  featured: z.boolean(),
+});
+/** Other public sources of one fact, or of one reading group, newest first; a cursor binds the list's revision. */
+export const V3GroupReports = z.strictObject({
+  ...envelope,
+  group_id: text,
+  revision: text,
+  reports: z.array(V3ListReport),
+  next_cursor: text.nullable(),
+});
+/** The event's other developments, newest first, each by its representative report. */
+export const V3StoryFollowups = z.strictObject({
+  ...envelope,
+  story_id: text,
+  items: z.array(
+    z.strictObject({
+      fact_id: text,
+      item: z.strictObject({ id, title: text, guide: text.nullable(), publisher_name: text, timeline_at: instant, published_time: TimeAssertion.nullable() }),
+    }),
+  ),
+  more: z.boolean(),
+});
+export const V3GroupReportsQuery = z.strictObject({ cursor: text.min(1).optional(), limit: z.coerce.number().int().min(1).max(40).default(20) });
 export const V3EventCard = z.strictObject({
   id,
   revision: z.int().nonnegative(),
@@ -375,6 +408,9 @@ export const v3Routes = {
   v3Events: route("v3Events", "/events", V3Events, V3EventsQuery),
   v3Event: route("v3Event", "/events/:id", V3Event),
   v3Story: route("v3Story", "/stories/:id", V3Story),
+  v3StoryFollowups: route("v3StoryFollowups", "/stories/:id/followups", V3StoryFollowups),
+  v3FactReports: route("v3FactReports", "/facts/:id/reports", V3GroupReports, V3GroupReportsQuery),
+  v3ReportGroupReports: route("v3ReportGroupReports", "/report-groups/:id/reports", V3GroupReports, V3GroupReportsQuery),
   v3Hot: route("v3Hot", "/hot", V3Hot),
   v3Snapshot: route(
     "v3Snapshot",
@@ -437,6 +473,8 @@ export const v3Schemas = {
   V3ItemCard,
   V3Items,
   V3ItemDetail,
+  V3GroupReports,
+  V3StoryFollowups,
   V3Reading,
   V3ReadingBlock,
   V3ReadingPage,
