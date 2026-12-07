@@ -8,8 +8,13 @@ import { serverModules } from "../modules.ts";
 import { anonymizeExpiredFeedback } from "../admin/feedback.ts";
 import { pruneShadowDecisions } from "../pipeline/events/shadow.ts";
 import { pruneAnalysisChecks } from "../pipeline/understand/observe.ts";
+import { pruneCompletedJobs } from "../jobs/queue-retention.ts";
 
-/** Derived caches (proxied images and share cards) are rebuilt on demand; drop ones older than a month. */
+/**
+ * Derived caches are rebuilt on demand: proxied images are kept a month, share cards a week (TASK-0772: a card is
+ * rendered again in about a tenth of a second, and a month of them took 1.2 GB on the server).
+ */
+export const SHARE_CARD_CACHE_DAYS = 7;
 async function pruneCache(dir: string, maxAgeMs: number, now: number): Promise<number> {
   let removed = 0;
   const walk = async (d: string): Promise<void> => {
@@ -52,7 +57,7 @@ export async function dailyRetention(now = new Date()) {
   const monthMs = 30 * 86400_000;
   const prunedCache =
     (await pruneCache(path.join(config.dataDir, "imgcache"), monthMs, now.getTime())) +
-    (await pruneCache(path.join(config.dataDir, "ogcache"), monthMs, now.getTime()));
+    (await pruneCache(path.join(config.dataDir, "ogcache"), SHARE_CARD_CACHE_DAYS * 86400_000, now.getTime()));
   const anonymizedFeedback = await anonymizeExpiredFeedback(now);
   // The event rules' shadow rows (events.shadow_decisions), through the events module that owns them.
   let deletedShadowDecisions = 0;
@@ -86,4 +91,12 @@ export async function dailyRetention(now = new Date()) {
     deletedShadowDecisions,
     deletedAnalysisChecks,
   };
+}
+
+/**
+ * Hourly: completed queue jobs older than two days (TASK-0772). Each run is bounded and the next one carries on; the
+ * run record (job_runs.detail) shows what was removed, why the run stopped and, when work is left, how much and how old.
+ */
+export function hourlyQueueRetention(now = new Date()) {
+  return pruneCompletedJobs(now);
 }

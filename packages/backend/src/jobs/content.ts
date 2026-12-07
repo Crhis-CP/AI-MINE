@@ -46,7 +46,6 @@ import { translationQuotaWait } from "../editorial/translation-quota.ts";
 import { ACCOUNT_OUT_SQL, accountOutOfMoney } from "../providers/provider-errors.ts";
 import { BudgetExceededError, ProviderRejectedError, ReceiptBusyError, ReceiptUnknownError } from "../providers/receipts.ts";
 import { translateArticle } from "../editorial/translate.ts";
-import { isChineseOriginal } from "../editorial/translation-readiness.ts";
 import { ModelOutputError } from "../providers/llm.ts";
 import { OFF_PEAK_WAIT, offPeakWait } from "../providers/peak-hours.ts";
 import { articleMaterialTooShort, originalPostInputBlocked } from "../lib/original-post-admission.ts";
@@ -277,9 +276,8 @@ export async function processArticle(articleId: string, opts: { attemptTag?: str
     return { state: "skipped" };
   }
   try {
-    // A Chinese original is public on its excerpt once the prefilter has not blocked it (BR-ENR-06).
-    const early = isChineseOriginal(normalizeSourceLanguage(found.language)) ? () => publishArticle(articleId) : undefined;
-    const result = await analyzeArticle(articleId, { attemptTag: opts.attemptTag, expectedRevision: found.revision }, early);
+    // Nothing is public before its judgement is complete (TASK-0780): no early publish after the prefilter.
+    const result = await analyzeArticle(articleId, { attemptTag: opts.attemptTag, expectedRevision: found.revision });
     if (!result) return { state: "missing" };
     if (result.stale) return { state: "stale" }; // the newer revision has its own job
     // Only a title or a feed summary: the article page first; extraction queues the analysis again.
@@ -302,7 +300,7 @@ export async function processArticle(articleId: string, opts: { attemptTag?: str
     return { state: result.output.relevance };
   } catch (error) {
     if (error instanceof AnalysisInterruptedError || shutdownSignal.signal.aborted) throw error;
-    // A model outage or paused paid calls do not hold a Chinese original back; a BLOCK already given keeps it out.
+    // A BLOCK already given takes it down; an item not judged yet stays off the site until it is (TASK-0780).
     await publishArticle(articleId);
     if (error instanceof ReceiptUnknownError) {
       // The provider may have billed this request: stop. Requeueing alone meets the same unknown receipt; the
@@ -356,7 +354,7 @@ export async function afterFailure(articleId: string, error: unknown, expectedRe
       !config.modelCallsEnabled
     ) {
       // Not the article's fault: the same request is in flight, the budget window is full, or model calls are
-      // switched off. A Chinese original stays public meanwhile and is judged once calls are back on.
+      // switched off. It waits, unpublished if never judged, and is judged once calls are back on.
       const seconds = isModelRouteWaiting(error)
         ? modelRouteWaitSeconds(error)
         : error instanceof BudgetExceededError
@@ -408,8 +406,12 @@ export type DeferralReason = "peak" | "quota" | "paused";
  * `reason` says which wait it was (TASK-0676). A queue that gives no acceptance throws, so pg-boss retries this job and
  * it judges again; a key already waiting for the same start already covers it.
  */
-async function deferTranslation(articleId: string, until: Date, reason: DeferralReason) {
-  const queued = await enqueue(QUEUES.translate, { articleId, lane: "news" }, translationDeferralOptions(articleId, until));
+async function deferTranslation(articleId: string, until: Date, reason: DeferralReason, onDemand = false) {
+  const queued = await enqueue(
+    QUEUES.translate,
+    { articleId, lane: "news", ...(onDemand ? { onDemand: true } : {}) },
+    translationDeferralOptions(articleId, until),
+  );
   if (queued === undefined) throw new Error("translation deferral was not accepted by the queue");
   return { state: "deferred_peak", reason, until: until.toISOString() };
 }
@@ -439,8 +441,12 @@ export async function freshItem(articleId: string): Promise<boolean> {
 /** A paused news lane: a translation or English-copy job looks again after this long, without using up its retries. */
 const PAUSE_WAIT_MS = 30 * 60_000;
 
-/** One content.translate job. Exported for tests; the worker registers it below. */
-export async function runTranslationJob(data: { articleId: string }, clock: JobClock = {}) {
+/**
+ * One content.translate job. Exported for tests; the worker registers it below. `onDemand`: a reader opened the item
+ * and is waiting for its translation (TASK-0769), so it goes ahead of the peak-hour and quota waits like a fresh item.
+ */
+export async function runTranslationJob(data: { articleId: string; onDemand?: boolean }, clock: JobClock = {}) {
+  const ahead = async () => data.onDemand === true || (await freshItem(data.articleId));
   const inputRevision = await materialRevision(data.articleId);
   if (inputRevision === undefined) return { state: "missing" };
   try {
@@ -449,17 +455,17 @@ export async function runTranslationJob(data: { articleId: string }, clock: JobC
     // Judged when the job is taken, before any paid step (the quote, the body), and again before every paid segment.
     // A fresh item, selected or not, goes ahead of both waits (TASK-0676); older items are backlog: they wait for the
     // off-peak price and leave a quarter of the model quota to core steps (TASK-0579/0580).
-    const consumed = await backgroundWait(await freshItem(data.articleId), clock.now?.());
-    if (consumed) return await deferTranslation(data.articleId, consumed.until, consumed.reason);
+    const consumed = await backgroundWait(await ahead(), clock.now?.());
+    if (consumed) return await deferTranslation(data.articleId, consumed.until, consumed.reason, data.onDemand);
     let segmentReason: DeferralReason = "peak";
     const beforePaidSegment = async (model: string) => {
-      if (await freshItem(data.articleId)) return null;
+      if (await ahead()) return null;
       const wait = await backgroundWait(false, clock.now?.(), model);
       if (wait) segmentReason = wait.reason;
       return wait?.until ?? null;
     };
     const result = await translateArticle(data.articleId, prepared.revision, { beforePaidSegment });
-    if (result.reason === "deferred_peak" && result.until) return await deferTranslation(data.articleId, result.until, segmentReason);
+    if (result.reason === "deferred_peak" && result.until) return await deferTranslation(data.articleId, result.until, segmentReason, data.onDemand);
     if (result.status === "skipped" && ["no_post_text", "quote_not_permitted", "post_admission_disabled"].includes(result.reason ?? "")) {
       await publishArticle(data.articleId);
       return result;
@@ -483,7 +489,7 @@ export async function runTranslationJob(data: { articleId: string }, clock: JobC
     // A paused lane only postpones the translation. The article is already analysed: afterFailure would set it back
     // to "new" and the sweep would pay for its whole analysis again (TASK-0608).
     if (error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale)
-      return deferTranslation(data.articleId, new Date((clock.now?.() ?? new Date()).getTime() + PAUSE_WAIT_MS), "paused");
+      return deferTranslation(data.articleId, new Date((clock.now?.() ?? new Date()).getTime() + PAUSE_WAIT_MS), "paused", data.onDemand);
     throw error;
   }
 }

@@ -68,10 +68,12 @@ import {
 } from "./writing.ts";
 import { CATEGORY_TAGS, ENTITIES, ITEM_TYPES, normalizeTags } from "./vocabulary.ts";
 import { promptText, promptVersion } from "./prompts.ts";
-import { geographyMaterial, validateGeography, type NewsGeography } from "./geography.ts";
+import { EARLIER_GEOGRAPHY_DICTIONARIES, geographyMaterial, validateGeography, type NewsGeography } from "./geography.ts";
 import {
+  analysisFingerprint,
   MEND_CONFIG,
   promptVersionsFor,
+  promptVersionsWithDictionary,
   scoreConfirmationVersion,
   scoreStandardVersion,
   scoreSystem,
@@ -124,6 +126,30 @@ const POST_SUMMARIZE_PROMPT_VERSION = () =>
   promptVersion("summarize-short-post", "summarize-short-post-quoted", "summarize-long-post", "summarize-long-post-quoted", "identity-context");
 export const analysisVersionOf = (a: Pick<AnalyzeInputArticle, "xPost">, layout: AnalysisPromptLayout = analysisPromptLayout()) =>
   a.xPost ? `${analyzePromptVersion(layout)}+${POST_SUMMARIZE_PROMPT_VERSION()}` : analyzePromptVersion(layout);
+/** The analysis rules of this input without the jurisdiction dictionary (TASK-0653), stored in each new analysis's output. */
+export const analysisFingerprintOf = (a: Pick<AnalyzeInputArticle, "xPost">, layout: AnalysisPromptLayout = analysisPromptLayout()) =>
+  analysisFingerprint(layout, a.xPost ? POST_SUMMARIZE_PROMPT_VERSION() : null);
+/**
+ * Whether a stored analysis was made under the current analysis rules, a change of the jurisdiction dictionary aside
+ * (TASK-0653; an original post's copy must have been written under the current rules). The same full version; else the
+ * same dictionary-free fingerprint when the analysis stored one; else, for an analysis stored before fingerprints, the
+ * full version this input had under an earlier dictionary with every other rule as now. A change of any rule other than
+ * the dictionary — score, prefilter, writing, structure wording, layout, rule set — still fails all three.
+ */
+export function analysisRulesCurrent(
+  stored: { prompt_version: string | null; output: unknown },
+  a: Pick<AnalyzeInputArticle, "xPost">,
+  layout: AnalysisPromptLayout = analysisPromptLayout(),
+): boolean {
+  if (!stored.prompt_version) return false;
+  if (stored.prompt_version === analysisVersionOf(a, layout)) return true;
+  const fingerprint = (stored.output as { analysisFingerprint?: unknown } | null)?.analysisFingerprint;
+  if (typeof fingerprint === "string") return fingerprint === analysisFingerprintOf(a, layout);
+  const post = a.xPost ? `+${POST_SUMMARIZE_PROMPT_VERSION()}` : "";
+  return EARLIER_GEOGRAPHY_DICTIONARIES.some(
+    (dictionary) => stored.prompt_version === `${Object.values(promptVersionsWithDictionary(layout, dictionary)).join("+")}${post}`,
+  );
+}
 
 // ── Scoring ───────────────────────────────────────────────────────────────────────────────
 
@@ -376,6 +402,7 @@ export type StepOpts = {
   /** Evaluation only (scripts/eval-model-steps.ts): another model for this one step; production keeps its route. */
   prefilterModel?: string;
   structureModel?: string;
+  understandModel?: string;
   runtimeControl?: RuntimeControlSnapshot;
   fallbackInput?: NewsFallbackInput;
   /** The prompt layout of every step; defaults to the configured one (ANALYSIS_PROMPT_LAYOUT). */
@@ -395,7 +422,7 @@ const subjectOf = (a: AnalyzeInputArticle) => `article:${a.id}@${a.revision}`;
 const tagged = (attemptTag: string | undefined, step: string) => [attemptTag, step].filter(Boolean).join(":") || undefined;
 /** The writing steps' tag: a rewrite gets its own receipt, so the empty answer it replaces is not reused. */
 const writingTag = (opts: StepOpts, step: string) => tagged(opts.attemptTag, opts.copyAttempt ? `copy-${opts.copyAttempt}:${step}` : step);
-const stepModel = (override: string | undefined, opts: StepOpts, step: "prefilter" | "structure") => {
+const stepModel = (override: string | undefined, opts: StepOpts, step: "prefilter" | "structure" | "understand") => {
   if (override === undefined) return modelFor(step);
   if (opts.usagePurpose !== "evaluation") throw new Error("A per-step model override is for evaluation only");
   return override;
@@ -617,9 +644,12 @@ export async function runCategoryStructure(
   return { category: toPublicApiCategory(s.category), model: s.model, receiptId: s.receiptId, reused: s.reused };
 }
 
+/** The content understanding's output allowance (max_tokens): the most a request of it can be billed for output. */
+export const UNDERSTAND_MAX_TOKENS = 16_384;
+
 /** The content understanding; null when the model's content filter declines the material. */
 export async function runUnderstand(a: AnalyzeInputArticle, opts: StepOpts): Promise<AnalysisRun["writing"]> {
-  const model = await modelFor("understand");
+  const model = await stepModel(opts.understandModel, opts, "understand");
   const layout = layoutOf(opts);
   const quoted = a.xPost?.quoted?.text
     ? `\n【引用说明】资料正文中“[引用 ${a.xPost.quoted.handle ? `@${a.xPost.quoted.handle}` : "原帖"}]：”之后是作者转发/引用的他人内容，不是作者本人的产出。`
@@ -659,7 +689,7 @@ export async function runUnderstand(a: AnalyzeInputArticle, opts: StepOpts): Pro
         : undefined,
       schema: UnderstandSchema,
       temperature: 0.2,
-      maxTokens: 16_384,
+      maxTokens: UNDERSTAND_MAX_TOKENS,
       timeoutMs: 180_000,
       attemptTag: writingTag(opts, "understand"),
       runtimeControl: opts.runtimeControl,

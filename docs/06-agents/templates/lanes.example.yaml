@@ -144,9 +144,9 @@ shared:
   - id: changes
     paths: ["changes/**"]
     lanes: all                                       # 产品更新片段，随 PR
-  - id: upstream
-    paths: ["upstream/**", UPSTREAM.md, NOTICE, LICENSE]
-    integrator_only: true                            # 修改须同步 upstream/aihot.lock.json 与 ADR-0001
+  - id: licence
+    paths: ["LICENSES/**", NOTICE, LICENSE]
+    integrator_only: true                            # 许可原文一字不改（MIT 要求保留版权与许可声明）
 
 # 豁免 path-guard 的生成物（由命令生成，漂移检查保证与源一致）
 generated:

@@ -5,6 +5,7 @@ import { sql, type Db } from "../db.ts";
 import { readerAnchor } from "./source-time.ts";
 import { queryBinding, decodeCursor, encodeCursor, InvalidCursorError } from "../lib/cursor.ts";
 import { shortHash } from "../lib/ids.ts";
+import { createHash } from "node:crypto";
 import { withSearchCapacity } from "./pool.ts";
 import { fetchItemsByIds, publicTimeMetadata, toFeedItemSummary } from "./items.ts";
 import { readReportReadingRows } from "./groups.ts";
@@ -12,6 +13,7 @@ import { pickRepresentative, type RepresentativeRow } from "./representative.ts"
 import { loadTimelineFactGroups } from "./timeline.ts";
 import { currentReportMemberships, timedReportMemberships } from "./report-groups.ts";
 import { loadStoryProgress } from "./story-progress.ts";
+import { watermarkCache } from "./watermark-cache.ts";
 
 export interface ReadingGroupQuery extends PoolQuery {
   scope?: "all" | "selected";
@@ -66,122 +68,91 @@ async function plans(q: ReadingGroupQuery, now: Date, db: Db) {
     if (members) members.push(row);
     else grouped.set(key, [row]);
   }
-  const list: Plan[] = [...grouped].map(([key, members]) => {
+  const list: Plan[] = [];
+  for (const [key, members] of grouped) {
+    // Most cards hold one report: it is its own representative and anchor.
+    if (members.length === 1) {
+      const only = members[0]!;
+      list.push({ key, anchor: only.sort_at.getTime(), members, representative: only, reportGroup: null });
+      continue;
+    }
     const representative = pickRepresentative(members);
-    return {
+    list.push({
       key,
       anchor: Math.min(...members.map((m) => m.sort_at.getTime())),
       members,
       representative,
-      reportGroup: key.startsWith("r") && members.length > 1 ? reportInfo(key.slice(1), members, representative) : null,
-    };
-  });
-  list.sort(
-    (a, b) =>
-      (q.q && q.tab === "relevance"
-        ? Math.max(...b.members.map((m) => m.rel)) - Math.max(...a.members.map((m) => m.rel)) ||
-          Math.max(...b.members.map((m) => m.tie)) - Math.max(...a.members.map((m) => m.tie))
-        : 0) ||
-      b.anchor - a.anchor ||
-      b.key.localeCompare(a.key),
-  );
-  const revision = shortHash(list.map((g) => [g.key, ...g.members.map((m) => `${m.id}:${m.revision}`)].join(",")).join("|"), 16);
-  return { list, revision, reportTotal: rows.length, validUntil };
+      reportGroup: key.startsWith("r") ? reportInfo(key.slice(1), members, representative) : null,
+    });
+  }
+  if (q.q && q.tab === "relevance") {
+    // Each group's best match, computed once rather than in every comparison.
+    const rank = new Map(list.map((g) => [g, [Math.max(...g.members.map((m) => m.rel)), Math.max(...g.members.map((m) => m.tie))]]));
+    list.sort((a, b) => rank.get(b)![0]! - rank.get(a)![0]! || rank.get(b)![1]! - rank.get(a)![1]! || b.anchor - a.anchor || b.key.localeCompare(a.key));
+  } else list.sort((a, b) => b.anchor - a.anchor || b.key.localeCompare(a.key));
+  const revision = listRevision(list);
+  // Per-day card counts depend on the whole list only, so they are computed with it, not on every page read. Cards of
+  // one Beijing day share one date string, computed once.
+  const dayCounts: Record<string, number> = {};
+  const days = new Map<number, string>();
+  for (const g of list) {
+    const index = Math.floor((g.anchor + BEIJING_OFFSET_MS) / DAY_MS);
+    let day = days.get(index);
+    if (day === undefined) {
+      day = beijingDate(g.anchor);
+      days.set(index, day);
+    }
+    dayCounts[day] = (dayCounts[day] ?? 0) + 1;
+  }
+  return { list, revision, reportTotal: rows.length, validUntil, dayCounts };
 }
 type Plans = Awaited<ReturnType<typeof plans>>;
+const BEIJING_OFFSET_MS = 8 * 3600_000,
+  DAY_MS = 86_400_000;
+
+/**
+ * The cursor revision: a short hash of every card key with its members' ids and revisions, the text
+ * `key,id:rev,id:rev|key,…`. Hashed piece by piece rather than joined into one string first; the digest is the same.
+ */
+export function listRevision(list: { key: string; members: { id: string; revision: number }[] }[]) {
+  const hash = createHash("sha256");
+  list.forEach((g, i) => {
+    hash.update(i ? `|${g.key}` : g.key);
+    for (const m of g.members) hash.update(`,${m.id}:${m.revision}`);
+  });
+  return hash.digest("hex").slice(0, 16);
+}
 
 /**
  * Every list page, its later pages and the reports under a card read the whole grouped list of their scope; computing it
- * takes the full scope (all of 全部动态 on every request). A computed list is reused only for a request whose time falls
- * inside the list's validity: from the instant it was computed for, until the earliest of PLANS_TTL_MS later, the next
- * held pick's release, and the next instant a member's release or a source permission or grant expiry could change a
- * report group (timedReportMemberships); and only while the news read watermark (bumped in the same transaction as any
- * publication, report-group, source permission or withdrawal change) is the one it was computed under. Identical
- * requests arriving together share one computation under the same rule: a request that arrives after that computation's
- * validity ends computes its own. Reads with an explicit clock (tests, replays), searches and single-group reads are
- * computed each time.
+ * takes the full scope (all of 全部动态 on every request). A computed list is shared under the rule in watermark-cache.ts
+ * for five seconds at most, and also ends at the next instant a member's release or a source permission or grant expiry
+ * could change a report group (timedReportMemberships). Reads with an explicit clock (tests, replays), searches and
+ * single-group reads are computed each time.
  */
-const PLANS_TTL_MS = 5_000;
-const PLANS_MAX_ROWS = 300_000;
-interface PlansEntry {
-  /** The instant the list was computed for, and the first instant it may no longer hold. */
-  from: number;
-  until: number;
-  version: string;
-  rows: number;
-  value: Plans;
-}
-const plansCache = new Map<string, PlansEntry>();
-const plansPending = new Map<string, Promise<PlansEntry>>();
-let plansCachedRows = 0;
-
-function cacheablePlans(q: ReadingGroupQuery) {
-  return q.now === undefined && !q.q?.trim() && !q.reportGroupId;
-}
-
-async function readWatermark(now: Date, db: Db): Promise<{ version: string; releaseAt: number }> {
+export async function readWatermark(now: Date, db: Db): Promise<{ version: string; releaseAt: number }> {
   const [row] = await db<{ version: string | null; release_at: Date | null }[]>`
     SELECT (SELECT version::text FROM publication.read_watermarks WHERE lane='news') AS version,
       (SELECT min(p.visible_after) FROM publications p WHERE p.selected AND p.visibility='public' AND p.visible_after>${now}) AS release_at`;
   return { version: row?.version ?? "", releaseAt: row?.release_at ? row.release_at.getTime() : Number.POSITIVE_INFINITY };
 }
+const plansCache = watermarkCache<Plans>({ watermark: readWatermark, ttlMs: 5_000, maxEntries: 50, maxRows: 300_000 });
 
-function holds(entry: PlansEntry, version: string, at: number) {
-  return entry.version === version && entry.from <= at && at < entry.until;
-}
-
-function storePlans(key: string, entry: PlansEntry) {
-  const previous = plansCache.get(key);
-  if (previous) {
-    plansCache.delete(key);
-    plansCachedRows -= previous.rows;
-  }
-  // Oldest first: a scope read again moves to the end.
-  for (const [oldest, old] of plansCache) {
-    if (plansCache.size < 50 && plansCachedRows + entry.rows <= PLANS_MAX_ROWS) break;
-    plansCache.delete(oldest);
-    plansCachedRows -= old.rows;
-  }
-  if (entry.rows > PLANS_MAX_ROWS) return;
-  plansCache.set(key, entry);
-  plansCachedRows += entry.rows;
+function cacheablePlans(q: ReadingGroupQuery) {
+  return q.now === undefined && !q.q?.trim() && !q.reportGroupId;
 }
 
 async function sharedPlans(q: ReadingGroupQuery, now: Date, db: Db): Promise<Plans> {
   if (!cacheablePlans(q)) return plans(q, now, db);
-  const { version, releaseAt } = await readWatermark(now, db);
-  const key = binding(q),
-    at = now.getTime();
-  const hit = plansCache.get(key);
-  if (hit && holds(hit, version, at)) return hit.value;
-  const pendingKey = `${key}:${version}`;
-  const pending = plansPending.get(pendingKey);
-  if (pending) {
-    const shared = await pending;
-    return holds(shared, version, at) ? shared.value : plans(q, now, db);
-  }
-  const load = plans(q, now, db).then((value) => ({
-    from: at,
-    until: Math.min(at + PLANS_TTL_MS, releaseAt, value.validUntil),
-    version,
-    rows: value.reportTotal,
-    value,
-  }));
-  plansPending.set(pendingKey, load);
-  try {
-    const entry = await load;
-    storePlans(key, entry);
-    return entry.value;
-  } finally {
-    plansPending.delete(pendingKey);
-  }
+  return plansCache.read(binding(q), now, db, async () => {
+    const value = await plans(q, now, db);
+    return { value, rows: value.reportTotal, validUntil: value.validUntil };
+  });
 }
 
 /** Tests: forget every computed list. */
 export function clearReadingPlansCache() {
   plansCache.clear();
-  plansPending.clear();
-  plansCachedRows = 0;
 }
 
 function binding(q: ReadingGroupQuery) {
@@ -191,7 +162,7 @@ function binding(q: ReadingGroupQuery) {
 
 export async function loadReportGroupedPage(q: ReadingGroupQuery, now: Date, db: Db = sql) {
   const read = async (db: Db) => {
-    const { list, revision, reportTotal } = await sharedPlans(q, now, db),
+    const { list, revision, reportTotal, dayCounts } = await sharedPlans(q, now, db),
       bind = binding(q);
     let offset = q.offset ?? 0;
     if (q.cursor) {
@@ -230,11 +201,6 @@ export async function loadReportGroupedPage(q: ReadingGroupQuery, now: Date, db:
         },
       ];
     });
-    const dayCounts: Record<string, number> = {};
-    for (const g of list) {
-      const day = beijingDate(g.anchor);
-      dayCounts[day] = (dayCounts[day] ?? 0) + 1;
-    }
     return {
       cards,
       total: list.length,

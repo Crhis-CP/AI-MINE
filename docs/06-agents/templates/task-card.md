@@ -35,7 +35,6 @@ blocks: []
 read_only_deps: []              # 只读依赖的路径或模块公开接口
 contract_versions: {}           # {契约包名: 内容哈希}；凡消费契约必填，verify 发现 main 上哈希已变即报“消费者基于过期契约”
 integration_owner: ""           # 触及共享区（公共类型、根配置、锁文件、组合根逻辑）必填，写集成人与批准记录
-upstream_ports: []              # 凡移植 AIHOT 文件必填：[{aihot_path, sha256, target, license_note}]，同步登记 upstream/aihot.lock.json
 budget:                         # 防越权：默认只用假模型与录制夹具
   model_calls: 0                # 开发/验收允许的真实模型最大调用次数（即样本量，不是金额；不设月度金额上限，没有 cny_limit 字段）；默认 0
 invariants_touched: []          # INV-<nn>

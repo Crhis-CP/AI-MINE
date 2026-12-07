@@ -37,6 +37,22 @@ export function translationJobOptions(articleId: string, selected: boolean, at?:
 }
 
 /**
+ * Translations readers asked for: one job per item per clock hour (pg-boss throttles by slot, so two jobs can be a
+ * minute apart across the hour, never more than two in any 60 minutes). An item the worker refuses is not asked again
+ * each minute.
+ */
+export const DEMAND_TRANSLATION_SLOT_SECONDS = 3600;
+
+/**
+ * Queue options for a translation a reader asked for by opening the item (TASK-0769): at the selected priority, at
+ * once, under a key of its own, so a backlog job waiting for the off-peak start does not hold it back. A second job for
+ * the same item finds the translation begun or done and pays for nothing twice (saved segments and receipts).
+ */
+export function demandTranslationJobOptions(articleId: string) {
+  return { singletonKey: `demand:${articleId}`, singletonSeconds: DEMAND_TRANSLATION_SLOT_SECONDS, priority: PRIORITY.selected };
+}
+
+/**
  * The enqueue-time wait above is not enough on its own (TASK-0579, Codex review #362): a backlog or a retry can pick a
  * waiting job up in a peak hour, and a long body's segments can run into one. So the worker judges again when it takes
  * the job and before every paid segment: an item that does not go ahead at that moment waits for the next off-peak

@@ -50,6 +50,7 @@ const acceptLanguage = z
 
 // Rules applied in collect.ts to every kind read through collectSource.
 const COLLECTED = [
+  "identityQueryParams",
   "policyProfile",
   "directoryProfile",
   "crawlProfile",
@@ -256,6 +257,15 @@ export function unsupportedConfig(kind: SourceRow["kind"], config: Record<string
       for (const sub of Object.keys(value)) if (!NESTED[key]!.includes(sub)) out.push(`${key}.${sub}`);
     }
   }
+  if (
+    config.identityQueryParams !== undefined &&
+    !z
+      .array(z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/))
+      .min(1)
+      .max(20)
+      .safeParse(config.identityQueryParams).success
+  )
+    out.push("identityQueryParams");
   if (
     config.includeValues !== undefined &&
     !z.strictObject({ path: z.string().min(1), values: z.array(z.string()).min(1).max(100) }).safeParse(config.includeValues).success

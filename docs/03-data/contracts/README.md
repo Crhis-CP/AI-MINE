@@ -13,7 +13,7 @@
 | # | 变化 | 落点 |
 |---|---|---|
 | 1 | **私有接口：预算改为用量与熔断**：`/budget*` 取消，改为 `/usage`、`/usage/reports`、`/usage/unknown-receipts/{id}`、`/breakers`、`/usage-config` 与 `/lane-controls`；`CostSummary` 改名 `UsageSummary`（去 `limit`、`warning_threshold`、`remaining` 与保底额）；新增 `BreakerState`、`UsageControlConfig`；LaneControl 持有者去掉 `budget`；含熔断指标预警（达到阈值 70%）状态 | G-25、§3 第 20 行、§4、§5.2、X-07、X-19、X-20、X-27 |
-| 2 | **精选、热点与条目评分沿用 AIHOT**：`ItemCard.score`；`HotRanking`（公开只给名次）与 `SiteHotRanking`（网页含热度值）；`featured/snapshot`、`featured/changes`；`availability` 与 `not_enabled` 废弃；错误码增 `snapshot_required` | G-22、§4、§5.1、§9、X-28 |
+| 2 | **精选、热点与条目评分沿用原工程**：`ItemCard.score`；`HotRanking`（公开只给名次）与 `SiteHotRanking`（网页含热度值）；`featured/snapshot`、`featured/changes`；`availability` 与 `not_enabled` 废弃；错误码增 `snapshot_required` | G-22、§4、§5.1、§9、X-28 |
 | 3 | **旧站地址一概不兼容**：删除 `/rss.xml` 与旧 RSS 的 301、旧站 ID 别名 308、适配层与迁移响应头；不存在的地址一律 404；`first_public_basis` 去 `legacy_snapshot_min` | G-23、G-18、§3、§9 |
 | 4 | **许可**：新建信源九项一律“允许”（`owner_declared`），删“权限待审定”批量确认端点，权限修改只剩逐源收紧与放宽；`guide_only_reason` 释义改写；第十项仍默认关闭 | §4 `SourcePermission`、§5.2 信源、X-13、X-29 |
 | 5 | **合规展示**：`Settings` 增公安联网备案号与新闻许可证信息 | G-24、§4 `Settings` |
@@ -72,7 +72,7 @@ B 的 README 称它“覆盖核心浏览”，但照它生成客户端，读者�
 | G-19 | **金额整数微元**：`UsageSummary`（原 `CostSummary`）及账本、回执类 DTO 的金额字段由 B 的字符串小数改为整数微元（1 元 = 1,000,000 微元，字段名带 `_micros` 后缀，`currency` 恒为 `CNY`）；显示换算只在页面层；不得用浮点 | BR-COST-14；T-069、T-140 |
 | G-20 | **撤回代次**：站点接口 `GET /api/site/version` 增 `suppression_epoch`（不透明字符串，客户端只比较是否相等）；公开 API v3 的 `/version` 与 OpenAPI 公开文档不含该字段；B 的 `policy_epoch` 一律删除 | DEC-48；读者站通则 10；T-129；契约 §2.2 |
 | G-21 | **健康与探针**：新增公开新鲜度探针 `GET /api/v3/freshness`（只读、经限流、不触达复杂查询）；约定发布标识响应头（名称 M0 定，旧站为 `X-GMPI-Release`）；`/healthz`、`/readyz` 不属于公网契约，不进 OpenAPI | DEC-06；D15-secops-007；`04-architecture/07-deployment-and-ops.md` §6.2、§6.3；契约 §2.13 |
-| G-22 | **精选、热点与条目评分**（沿用 AIHOT，v2.1）：`ItemCard` / `ItemDetail` 增 `score`（integer 0–100 或 null：两次评分的平均值，向下取整；没有评分为 null，不出现 0）；`featured` 为是否入选精选；公开 `GET /hot` 响应 `HotRanking`，其 `HotEntry` 只含名次（无 `heat`、趋势、徽标），网页形态 `SiteHotRanking` 另带 `heat`、`trend`、`trend_pct`、`badges` 等（仅 `/api/site/hot`）；新增 `GET /featured/snapshot`、`GET /featured/changes`；错误码增 `snapshot_required`（409）；**删除** `availability` 字段与 `not_enabled` 取值（数据不足时 200 与空列表）；`ReportCard.item_count`、`coverage_note` 按 DEC-65（取材于精选候选） | DEC-10、DEC-64、DEC-65；契约 §3.2、§3.5、§3.6；BR-SEL-05、BR-SEL-07 |
+| G-22 | **精选、热点与条目评分**（沿用原工程，v2.1）：`ItemCard` / `ItemDetail` 增 `score`（integer 0–100 或 null：两次评分的平均值，向下取整；没有评分为 null，不出现 0）；`featured` 为是否入选精选；公开 `GET /hot` 响应 `HotRanking`，其 `HotEntry` 只含名次（无 `heat`、趋势、徽标），网页形态 `SiteHotRanking` 另带 `heat`、`trend`、`trend_pct`、`badges` 等（仅 `/api/site/hot`）；新增 `GET /featured/snapshot`、`GET /featured/changes`；错误码增 `snapshot_required`（409）；**删除** `availability` 字段与 `not_enabled` 取值（数据不足时 200 与空列表）；`ReportCard.item_count`、`coverage_note` 按 DEC-65（取材于精选候选） | DEC-10、DEC-64、DEC-65；契约 §3.2、§3.5、§3.6；BR-SEL-05、BR-SEL-07 |
 | G-23 | **旧站地址一概不兼容**：不为旧站任何地址做兼容、重定向或适配；删除一切旧路径别名（`/rss.xml`、旧 RSS 地址）、旧站 ID 别名 308、适配层与迁移响应头（`Deprecation`、`Sunset`）、410 专门响应；不存在的地址一律 404（接口类为统一错误体 `not_found`）；`gone`（410）只用于本站对象已下架或合并后没有去向 | DEC-21；契约 §5.1 |
 | G-24 | **页脚合规**：`Settings` 增 `public_security_filing {number, url}`（公安联网备案号）与 `news_license {number, category, valid_until}`（互联网新闻信息服务许可证）；与 `icp_filing` 同取自受保护的运行时配置，不经私有 `settings` 编辑；生产环境备案号任一未配置则公开站不得开放 | DEC-39、DEC-40；契约 §3.6；BR-SITE-03 |
 | G-25 | **用量与熔断私有资源**：取消 `GET /budget`、`POST /budget/actions`、`PUT /budget/limits`、`POST /budget/unknown-receipts/{id}`；改为 `GET /usage`（`UsageSummary`）、`GET /usage/reports`、`GET /usage/reports/{month}`、`POST /usage/unknown-receipts/{id}`、`GET /breakers`、`GET /breakers/{id}`、`POST /breakers/{id}/recover`（仅负责人）、`GET/PUT /usage-config`（`UsageControlConfig`，仅负责人，高风险）、`GET /lane-controls`、`POST /lane-controls/actions`；暂停记录 `holder` 取 `owner` / `deploy` / `system`（去 `budget`）；`UsageSummary` 不含 `limit`、`warning_threshold`、`remaining`、保底额与调剂额；熔断指标另有预警（达到阈值 70%）状态 | DEC-08、DEC-09；BR-COST-17～20；ENT-54、ENT-82、ENT-83；`interface-behavior.md` §2.11 |
@@ -135,7 +135,7 @@ B 的 README 称它“覆盖核心浏览”，但照它生成客户端，读者�
 | `Policy` | 改造 | `legal_status`/`status_basis` → `legal_state`（分维：`nature`、`legislative_stage`、`publication`、`enforcement`、`applicability`、`deadlines`、`repeal`，每维可为 `unknown` 并带 `basis`、`evidence_ids`，枚举取值与旧分支实现一致，DEC-36）；`jurisdiction_path` → `jurisdictions`；增 `nature`、`themes`（七主题键，由 `impacts` 汇总）、`change_kind`、`impacts`（`PolicyImpact[]`，无 `horizon`、无数值分）、`main_points`（`{text, clause_ref, evidence_ids}`）、`gaps`（待核实事项，≤5 条）、`guide`（法规动态导读，≤2000）、`relationships`、`related_items`、`thread_id`、`attributions`、`ai_label`、`ai_metadata`；`attachment_inventory` 放宽 http 并增 `rights`、`blocked_capacity`；`reading` 改为状态摘要；**相关性判定、质量资格 QualityRelease、解读候选与核验输出不进公开 DTO**（BR-POL-10、BR-POL-11） |
 | `PolicyCard` | 改造 | 增 `original_title`、`authority`、`nature`、`themes`、`change_kind`、`sort_time`、`sort_kind`、`first_public_at`、`first_public_basis`、`source_checked_at`、`is_backfill`、`legal_brief`、`summary`（一句摘要）、`applicability_summary`、`thread_id`；`legal_status` 删除 |
 | `Topic` | 改造 | `kind` 改 `country/mineral/company/project/policy`；增 `slug` |
-| `ReportCard` | 改造 | `kind`→`type`；增 `period_key`、`summary`、`status`、`coverage_note`；`item_count` 为本期实际刊载条数，报告取材于精选候选（DEC-65）；`period_key`：资讯日报 = 出刊日、周报 = 所覆盖的 ISO 周、月报 = 所覆盖的自然月，`period_start` / `period_end` 为带时分的覆盖窗口（日报 [D-1 08:00, D 08:00)，沿用 AIHOT，BR-TIME-09），`issued_at` 为出刊时间 |
+| `ReportCard` | 改造 | `kind`→`type`；增 `period_key`、`summary`、`status`、`coverage_note`；`item_count` 为本期实际刊载条数，报告取材于精选候选（DEC-65）；`period_key`：资讯日报 = 出刊日、周报 = 所覆盖的 ISO 周、月报 = 所覆盖的自然月，`period_start` / `period_end` 为带时分的覆盖窗口（日报 [D-1 08:00, D 08:00)，沿用原工程，BR-TIME-09），`issued_at` 为出刊时间 |
 | `Report` | 改造 | 删 `content_version`/`policy_epoch` 之外增 `attributions`、`ai_label`；法规周月增 `coverage` |
 | `Topics` | 保留 | 随 `Topic` |
 | `Reports` | 改造 | 增 `status: available/empty` |
@@ -172,8 +172,8 @@ B 的 README 称它“覆盖核心浏览”，但照它生成客户端，读者�
 | 资源 | 路径（公开 / 站点） | DTO | 说明 |
 |---|---|---|---|
 | 事件列表 | `GET /api/v3/events` | `EventCard[]` | 筛选同 `items` |
-| 热点 | `GET /api/v3/hot`、`/api/site/hot` | `HotRanking`（公开：只给名次）/ `SiteHotRanking`（站点：含热度值） | 沿用 AIHOT；数据不足时 200 与空 `entries`（DEC-10；G-22） |
-| 精选同步 | `GET /api/v3/featured/snapshot`、`/api/v3/featured/changes` | `FeaturedSnapshot`、`FeaturedChanges` | 沿用 AIHOT 的 selected snapshot / changes；水位失效 409 `snapshot_required`（契约 §3.5） |
+| 热点 | `GET /api/v3/hot`、`/api/site/hot` | `HotRanking`（公开：只给名次）/ `SiteHotRanking`（站点：含热度值） | 沿用原工程；数据不足时 200 与空 `entries`（DEC-10；G-22） |
+| 精选同步 | `GET /api/v3/featured/snapshot`、`/api/v3/featured/changes` | `FeaturedSnapshot`、`FeaturedChanges` | 沿用原工程的 selected snapshot / changes；水位失效 409 `snapshot_required`（契约 §3.5） |
 | 主题详情 | `GET /api/v3/topics/{id}`、`/api/site/topics/{kind}/{slug}` | `Topic` + 条目与事件 | B 只有列表 |
 | 发展线 | `GET /api/v3/stories/{id}`、`/api/site/stories/{id}` | `Story` | |
 | 政策线 | `GET /api/v3/policy-threads/{id}` | `PolicyThread` | |
@@ -246,11 +246,11 @@ B 的 README 称它“覆盖核心浏览”，但照它生成客户端，读者�
 5. B 包的 `tools/build_contracts.py` 不进入新仓库；B 包的 `tools/validate_package.py` 与 `requirements-validation.txt` 同样不带入（它依赖第三方库、会改写自己的证据文件）。本包自带的 `tools/validate_package.py` 只用标准库，仅用于交接包自检。
 6. 变更流程：业务契约文档 `../02-public-api-contract.md` 先改 → Zod → 生成物；禁止手改生成物，禁止同时维护手写 OpenAPI、TypeScript interface 与 Zod 三套不比对的定义。
 
-## 9. AIHOT 底座改造项（与契约直接相关）
+## 9. 原工程底座改造项（与契约直接相关）
 
-“现状”列写的是 AIHOT 快照里的路径与做法（例如 `/api/v1/*`），**不是 v2.1 路径**；v2.1 一律改为 `/api/v3/*`、`/api/site/*`、`/api/admin/*`，见“改造”列。
+“现状”列写的是原工程快照里的路径与做法（例如 `/api/v1/*`），**不是 v2.1 路径**；v2.1 一律改为 `/api/v3/*`、`/api/site/*`、`/api/admin/*`，见“改造”列。
 
-| 底座位置 | AIHOT 现状（旧路径，待改造） | 改造 |
+| 底座位置 | 原工程现状（旧路径，待改造） | 改造 |
 |---|---|---|
 | `apps/api/src/routes/v1.ts` | `/api/v1/items`、`hot-topics`、`stories/:publicId`、`dailies*`、`selected/snapshot`、`selected/changes`、`codex-resets*` | 改为 `/api/v3` 资源（`items`、`hot`（只给名次，不含热度值）、`stories/{id}`、`reports`…）；`selected/snapshot`、`selected/changes` 沿用并改名 `featured/snapshot`、`featured/changes`（精选随切换前完成；不沿用 `fields=minimal`，它去掉署名与原文链接）；`Item.score` 沿用（无评分为 null）；`codex-resets*` 删除（DEC-64） |
 | `apps/api/src/routes/site.ts` | 20 多个站点端点 | 按契约 §4.2 表保留、改造或删除 |
@@ -260,7 +260,7 @@ B 的 README 称它“覆盖核心浏览”，但照它生成客户端，读者�
 | `apps/api/src/routes/static.ts` | 站点地图只收“已入选或人工标记”；sitemap `s-maxage=300` | 收录策略改读页面类型表；去掉共享缓存时长；`robots.txt` 路径改 v3 |
 | `apps/api/src/routes/feedback.ts` | 字段 `content/email/pageUrl/screenshot`，返回 201，`bodyLimit` 12MB | 字段改 `message/contact/page_url/screenshot`；返回 `201 {ok,id}`；加幂等键；体积上限按 2MB 截图加编码余量收紧 |
 | `apps/api/src/routes/feeds.ts` | RSS 描述、时间、guid 规则 | 按 `non-json-outputs.md` §2 |
-| `apps/api/src/routes/mcp.ts` | 5 个工具、无署名与再分发判断 | 工具扩到法规线；前置署名与 AI 标识；正文只对再分发允许的来源返回；`get_hot` 只返回名次、不返回热度值（沿用 AIHOT） |
+| `apps/api/src/routes/mcp.ts` | 5 个工具、无署名与再分发判断 | 工具扩到法规线；前置署名与 AI 标识；正文只对再分发允许的来源返回；`get_hot` 只返回名次、不返回热度值（沿用原工程） |
 | `apps/api/src/app.ts` | `trustProxy: true` | 改为 1 跳或具体代理地址，绝不用 `true`（D15-secops-010，限流键依赖它） |
 
 ## 10. 验证方法与边界
