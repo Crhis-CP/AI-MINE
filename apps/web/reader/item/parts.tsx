@@ -78,8 +78,8 @@ const TIERS = [
   { min: 0, className: "text-ink-4 ring-line-soft" },
 ];
 
-/** "AI 评分 · 63.4": one decimal, tinted by tier (85+ warm red, 70+ accent, the rest quiet). */
-export function ScoreLabel({ score, words }: { score: number | null; words: ItemWords }) {
+/** "AI 评分 · 63.4": one decimal, tinted by tier (85+ warm red, 70+ accent, the rest quiet); `compact` keeps only the number (phone lists). */
+export function ScoreLabel({ score, words, compact = false }: { score: number | null; words: ItemWords; compact?: boolean }) {
   if (score === null) return null;
   const value = Math.round(score * 10) / 10;
   const text = value.toFixed(1);
@@ -91,8 +91,12 @@ export function ScoreLabel({ score, words }: { score: number | null; words: Item
       aria-label={fill(words.scoreLabel, { text })}
       className={`inline-flex h-[20px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2 ring-1 ring-inset ${tier.className}`}
     >
-      <span className="text-[11px] font-medium leading-none opacity-80">{words.aiScore}</span>
-      <span className="h-2.5 w-px bg-current opacity-25" aria-hidden="true" />
+      {!compact && (
+        <>
+          <span className="text-[11px] font-medium leading-none opacity-80">{words.aiScore}</span>
+          <span className="h-2.5 w-px bg-current opacity-25" aria-hidden="true" />
+        </>
+      )}
       <span className="mono text-[12.5px] font-bold leading-none tabular-nums">{text}</span>
     </span>
   );

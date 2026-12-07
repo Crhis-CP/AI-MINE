@@ -4,6 +4,7 @@
 import { Links, Meta, Outlet, Scripts, ScrollRestoration, useLocation, useRouteLoaderData } from "react-router";
 import { SITE } from "@amp/industry/site";
 import { ICON_LINKS } from "../app/lib/icons.ts";
+import { useHydratedFlag } from "../app/lib/hydration.ts";
 import { THEME_BOOT_SCRIPT, useAppearanceSync } from "../app/lib/local-state.ts";
 import { localeOf } from "./i18n/locale.ts";
 import type { Route } from "./+types/root";
@@ -58,6 +59,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
+  // Entrance motion (the switches' gliding thumb) plays only for parts mounted after the first hydration.
+  useHydratedFlag();
   useAppearanceSync();
   return <Outlet />;
 }

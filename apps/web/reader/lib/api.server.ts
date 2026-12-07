@@ -16,13 +16,15 @@ export async function readSite<T>(
   path: string,
   schema: { parse(value: unknown): T },
   query: Query = {},
+  /** How long the read may take; a side read (the policy matches of a search) gives up sooner than the page. */
+  timeoutMs = 15_000,
 ): Promise<{ body: T; upstream: Headers }> {
   return loadOr404(
     async () => {
       const result = await apiFetch(path, {
         params: { query },
         headers: { accept: "application/json", "x-amp-ssr": "1" },
-        signal: AbortSignal.any([request.signal, AbortSignal.timeout(15_000)]),
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(timeoutMs)]),
         baseUrl: apiBaseFor(),
       });
       return { body: await contractResult(result, schema), upstream: result.headers };

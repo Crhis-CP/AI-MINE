@@ -9,13 +9,17 @@
 // - A moved arrival version is accepted silently on a page just opened by a link; otherwise it waits behind
 //   "有新的矿业动态 · 加载最新", and a withdrawal re-read keeps showing only the cards that were on screen
 //   (`useHeldItems`, which list pages apply), so nothing new slips in unasked.
-// Not here yet, added with the first list page that needs them: the live list's "↑ 有新资讯" and the position
-// restore of 全部动态. Policy pages and module pages are left alone, as before.
-import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useNavigationType, useRevalidator } from "react-router";
+// - 全部动态 (a paged list) keeps the reader's place: leaving it by a link, back or forward, or closing the tab saves
+//   the card at the top of the screen, and coming back puts that card where it was once the visit's check is done
+//   (TASK-0906), unless the reader has scrolled or pressed something by then.
+// Not here yet, added with the home page (TASK-0907): the live list's "↑ 有新资讯". Policy pages and module pages are
+// left alone, as before.
+import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigation, useNavigationType, useRevalidator } from "react-router";
 import { schemas as publicSchemas } from "@amp/contracts/http/public";
 import { apiFetch } from "../../app/lib/http.ts";
 import { basePath, fill, localeOf, wordsFor } from "../i18n/locale.ts";
+import { type ListSnapshot, readSnapshot, restoreAnchor, saveSnapshot } from "../lib/restore.ts";
 import { useShellData } from "./data.ts";
 
 type Availability = "public" | "summary-only" | "unavailable";
@@ -87,6 +91,60 @@ export function ContentGuard({ children }: { children: ReactNode }) {
   const [arrivalsWaiting, setArrivalsWaiting] = useState(false);
   const [held, setHeld] = useState<{ routeKey: string; ids: Set<string> } | null>(null);
   const [generation, setGeneration] = useState(0);
+  const [checkedVisit, setCheckedVisit] = useState<typeof visit | null>(null);
+  const navigation = useNavigation();
+  const pagedList = section === "/all";
+  const interaction = useRef(0);
+  const position = useRef<{ key: string; snapshot: ListSnapshot<null>; interaction: number } | null>(null);
+
+  // Any press, wheel or key after arriving means the reader has moved on: the saved place is not forced on them.
+  useEffect(() => {
+    const interrupt = () => interaction.current++;
+    const events = ["pointerdown", "wheel", "touchstart", "keydown"] as const;
+    for (const event of events) window.addEventListener(event, interrupt, { capture: true, passive: true });
+    return () => {
+      for (const event of events) window.removeEventListener(event, interrupt, true);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const snapshot = pagedList ? readSnapshot<null>(location.key) : null;
+    position.current = snapshot ? { key: location.key, snapshot, interaction: interaction.current } : null;
+  }, [location.key, pagedList]);
+  useEffect(() => {
+    if (pagedList && navigation.state === "loading" && navigation.location?.key !== location.key && status !== "withdrawn")
+      saveSnapshot(location.key, null, "[data-item-id]");
+  }, [pagedList, navigation.state, navigation.location, location.key, status]);
+  useEffect(() => {
+    if (!pagedList) return;
+    const save = (flush = false) => {
+      if (status !== "withdrawn") saveSnapshot(location.key, null, "[data-item-id]", flush);
+    };
+    const click = (event: MouseEvent) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+      if (!link || link.target === "_blank" || link.hasAttribute("download")) return;
+      const to = new URL(link.href, window.location.href);
+      if (to.origin === window.location.origin && to.pathname + to.search !== routeKey) save();
+    };
+    const pop = () => save();
+    const hide = () => save(true);
+    document.addEventListener("click", click, true);
+    window.addEventListener("popstate", pop);
+    window.addEventListener("pagehide", hide);
+    return () => {
+      document.removeEventListener("click", click, true);
+      window.removeEventListener("popstate", pop);
+      window.removeEventListener("pagehide", hide);
+    };
+  }, [pagedList, location.key, routeKey, status]);
+  useLayoutEffect(() => {
+    const pending = position.current;
+    if (!pending || pending.key !== location.key || checkedVisit !== visit || revalidator.state !== "idle" || status === "checking" || status === "withdrawn")
+      return;
+    position.current = null;
+    if (pending.interaction !== interaction.current) return;
+    return restoreAnchor(pending.snapshot.anchor, pending.snapshot.scrollY, pending.snapshot.keyboardFocus);
+  }, [location.key, visit, checkedVisit, revalidator.state, status]);
 
   useEffect(() => {
     // A new page starts without the last page's notices; what still applies is found again by its first check.
@@ -167,7 +225,10 @@ export function ContentGuard({ children }: { children: ReactNode }) {
       } catch {
         if (!controller.signal.aborted) setStatus("failed");
       } finally {
-        if (!controller.signal.aborted) checkedFor.current = visit;
+        if (!controller.signal.aborted) {
+          checkedFor.current = visit;
+          setCheckedVisit(visit);
+        }
         pending = false;
       }
     };

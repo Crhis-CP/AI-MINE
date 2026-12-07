@@ -19,7 +19,7 @@ const localSrcSet = (value?: string | null) =>
     .filter((candidate) => localImage(candidate.trim().split(/\s+/)[0]))
     .join(",") || undefined;
 
-export function PostAuthor({ post, words }: { post: Post; words: ItemWords }) {
+export function PostAuthor({ post, words }: { post: Pick<Post, "avatar_url" | "avatar_srcset" | "author_name" | "handle">; words: ItemWords }) {
   return (
     <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-ink-3">
       {localImage(post.avatar_url) && (
