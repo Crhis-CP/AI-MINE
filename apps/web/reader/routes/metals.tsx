@@ -214,7 +214,8 @@ function MetalRow({ prices, words, locale, metal, quote, chosen, open }: View & 
           <Marks prices={prices} words={words} locale={locale} metal={metal} quote={quote} />
         </span>
       </span>
-      <Sparkline points={trendPoints(quote)} className="max-lg:w-14 max-[359px]:hidden" />
+      {/* Left out where the list is the narrow column beside the big chart (961–1279px), so the name keeps its room. */}
+      <Sparkline points={trendPoints(quote)} className="max-lg:w-14 max-[359px]:hidden lg:max-xl:hidden" />
       <span className="flex w-[94px] shrink-0 flex-col items-end gap-1 lg:w-auto lg:flex-row lg:items-center lg:gap-3">
         <span
           className={`text-[17px] leading-[22px] tabular-nums lg:min-w-[104px] lg:text-right ${quote.value === null ? "text-ink-4" : "font-semibold text-ink"}`}

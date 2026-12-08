@@ -533,6 +533,57 @@ for (const width of [1440, 390])
       }
     });
 
+test("between a phone and a wide desktop every metal keeps its name, price and change in view", { timeout: 90_000 }, async () => {
+  // Codex review of TASK-0941: at 961–1024px the list is the narrow column of two and the name had no room left.
+  for (const locale of ["zh", "en"] as const)
+    for (const width of [768, 844, 961, 1024, 1100, 1279, 1280]) {
+      const { context, page, errors } = await open(width, locale);
+      try {
+        await page.goto(`${webs.new.origin}${locale === "en" ? "/en" : ""}/metals`);
+        await page.locator("[data-metal-row]").first().waitFor();
+        const rows = await page.evaluate(() =>
+          [...document.querySelectorAll("[data-metal-row]")].map((row) => {
+            const box = row.getBoundingClientRect();
+            const inside = (selector: string) => {
+              const el = row.querySelector(selector) as HTMLElement;
+              const part = el.getBoundingClientRect();
+              return part.width > 0 && part.left >= box.left - 1 && part.right <= box.right + 1 && el.scrollWidth <= el.clientWidth + 1;
+            };
+            const name = row.querySelector("[data-metal-name]") as HTMLElement;
+            return {
+              name: name.innerText,
+              lines: Math.round(name.getBoundingClientRect().height / 22),
+              fits: inside("[data-metal-name]") && inside("[data-price]"),
+            };
+          }),
+        );
+        assert.ok(rows.length > 0);
+        for (const row of rows) {
+          assert.ok(row.fits, `${locale} ${width}: ${row.name} is cut or pushed out of its row`);
+          assert.ok(row.lines <= (locale === "zh" ? 1 : 2), `${locale} ${width}: ${row.name} breaks into ${row.lines} lines`);
+        }
+        assert.ok(
+          (await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) <= 1,
+          `${locale} ${width}: no sideways scroll`,
+        );
+        if (width === 1280 && locale === "zh") {
+          // Choosing is like switching a tab: the address carries the choice, the history gains no entry, so one
+          // step back leaves the page for where the reader came from.
+          const before = await page.evaluate(() => history.length);
+          for (const index of [1, 2]) {
+            await page.locator("[data-metal-row]").nth(index).click();
+            await page.waitForFunction((n) => document.querySelectorAll("[data-metal-row]")[n]?.getAttribute("aria-current") === "true", index);
+          }
+          assert.match(new URL(page.url()).search, /^\?m=/);
+          assert.equal(await page.evaluate(() => history.length), before);
+        }
+        assert.deepEqual(errors, []);
+      } finally {
+        await context.close();
+      }
+    }
+});
+
 test("every price and conversion of the old page is on the new one", { timeout: 90_000 }, async () => {
   state.scenario = "prices";
   for (const locale of ["zh", "en"] as const) {
