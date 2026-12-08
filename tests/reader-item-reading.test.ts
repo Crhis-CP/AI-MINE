@@ -47,7 +47,7 @@ test("the page's body projection matches the site's for every combination", () =
             author: null,
           } as unknown as ItemDetail;
           const site = siteItemDetail(detail, original);
-          const view = readingView(v3ReaderFields(detail, null).reading_page, original, !!detail.x);
+          const view = readingView(v3ReaderFields(detail, null, null).reading_page, original, !!detail.x);
           const label = JSON.stringify({ readingState, body, post, original });
           assert.equal(view.hasTranslation, site.hasTranslation, label);
           assert.equal(view.bodyLanguage, site.bodyLanguage, label);

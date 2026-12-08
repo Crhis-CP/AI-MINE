@@ -205,6 +205,7 @@
       "quote_translated": false
     },
     "english": null,
+    "source_excerpt": null,
     "indexable": false,
     "discovered_at": "2026-12-04T01:00:00.000Z",
     "manual_revision_label": null,

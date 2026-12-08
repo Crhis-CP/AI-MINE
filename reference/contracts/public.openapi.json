@@ -23538,6 +23538,12 @@
               }
             ]
           },
+          "source_excerpt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "source_id": {
             "type": "string"
           },
@@ -23876,6 +23882,7 @@
           "legal_url",
           "reading_page",
           "english",
+          "source_excerpt",
           "indexable",
           "discovered_at",
           "manual_revision_label",
@@ -25342,6 +25349,12 @@
               }
             ]
           },
+          "source_excerpt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "source_id": {
             "type": "string"
           },
@@ -25678,6 +25691,7 @@
           "legal_url",
           "reading_page",
           "english",
+          "source_excerpt",
           "indexable",
           "discovered_at",
           "manual_revision_label",
@@ -39373,6 +39387,12 @@
                         }
                       ]
                     },
+                    "source_excerpt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "source_id": {
                       "type": "string"
                     },
@@ -39711,6 +39731,7 @@
                     "legal_url",
                     "reading_page",
                     "english",
+                    "source_excerpt",
                     "indexable",
                     "discovered_at",
                     "manual_revision_label",

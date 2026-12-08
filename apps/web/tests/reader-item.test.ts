@@ -18,9 +18,11 @@ import { webEnvironment } from "../runtime-env.ts";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
 
 const CASES = ["fx-translated", "fx-pending", "fx-chinese", "fx-summary-only", "fx-no-body", "fx-post"] as const;
+/** A report without a guide (TASK-0911): the two pages label its source excerpt differently, so it has its own test. */
+const EXCERPT = "fx-excerpt";
 type Answers = { site: Record<string, unknown>; siteOriginal: Record<string, unknown>; v3: unknown };
 const answers = new Map<string, Answers>(
-  CASES.map((id) => [id, JSON.parse(readFileSync(new URL(`./fixtures/reader-item/${id}.json`, import.meta.url), "utf8")) as Answers]),
+  [...CASES, EXCERPT].map((id) => [id, JSON.parse(readFileSync(new URL(`./fixtures/reader-item/${id}.json`, import.meta.url), "utf8")) as Answers]),
 );
 /** The lists beside the page (TASK-0902): the site's for the old page, v3's for the new one, by address. */
 const lists = JSON.parse(readFileSync(new URL("./fixtures/reader-item/lists.json", import.meta.url), "utf8")) as Record<string, unknown>;
@@ -107,7 +109,7 @@ before(async () => {
     assert.ok(existsSync(fileURLToPath(new URL(`../build/${group}/server/index.js`, import.meta.url))), `apps/web/build/${group} is missing: build first`);
   api.listen(0, "127.0.0.1");
   await once(api, "listening");
-  webs = { old: await startWeb({}), new: await startWeb({ READER_IMPL: "new" }) };
+  webs = { old: await startWeb({ READER_IMPL: "old" }), new: await startWeb({ READER_IMPL: "new" }) };
   browser = await chromium.launch({
     headless: true,
     executablePath: browserExecutable(),
@@ -252,6 +254,29 @@ test("the server HTML has the title and guide but never the text; the browser re
   // A post picture that is missing gives way to the way out to the original, even when it failed before hydration.
   await open(page, `${webs.new.origin}/items/fx-post`);
   assert.equal(await page.locator("article").getByText("媒体暂不可用，打开原文查看").count(), 2);
+  await page.close();
+});
+
+test("a report without a guide shows the source's excerpt in its place, as the source's words, on both pages", async () => {
+  const excerpt = "A large Chilean copper mine said it would expand output.";
+  const v3 = answers.get(EXCERPT)!.v3 as { guide: string; source_excerpt: string | null };
+  assert.equal(v3.guide, "");
+  assert.equal(v3.source_excerpt, excerpt);
+  assert.equal((answers.get(EXCERPT)!.site as { summary: string }).summary, excerpt);
+  const html = await (await fetch(`${webs.new.origin}/items/${EXCERPT}`)).text();
+  assert.match(html, new RegExp(`<meta name="description" content="${excerpt}"`), "the excerpt describes the page, as on the old one");
+  const page = await browser.newPage();
+  for (const [web, label] of [
+    [webs.old, "AI 导读"],
+    [webs.new, "原文摘录"],
+  ] as const) {
+    await open(page, `${web.origin}/items/${EXCERPT}`);
+    const article = await page.locator("article").innerText();
+    assert.match(article, new RegExp(`${label}\\s+${excerpt}`), web.origin);
+  }
+  await open(page, `${webs.new.origin}/en/items/${EXCERPT}`);
+  assert.match(await page.locator("article").innerText(), new RegExp(`Passages from the original\\s+${excerpt}`));
+  assert.doesNotMatch(await page.locator("article").innerText(), /AI summary/);
   await page.close();
 });
 

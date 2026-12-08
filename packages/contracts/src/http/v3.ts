@@ -156,6 +156,12 @@ const V3ItemReaderFields = {
   }),
   /** English title and guide for the English interface (TASK-0595); null until written. */
   english: z.strictObject({ title: text.min(1), summary: text.min(1) }).nullable(),
+  /**
+   * Passages from the original that the reading page shows where `guide` is empty (TASK-0911): the source's own
+   * excerpt, only where the source allows the site to show its text, as the old page's summary fallback. Never a
+   * machine guide, so a client labels it as the source's words; null when there is a guide or nothing may be shown.
+   */
+  source_excerpt: text.nullable(),
   /** false: search engines are asked not to index the page. */
   indexable: z.boolean(),
   discovered_at: instant,

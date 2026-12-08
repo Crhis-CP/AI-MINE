@@ -2,7 +2,7 @@
 // made by the real reads from seeded items: a translated report (both languages, featured, scored, English copy,
 // company notes, an editor's revision, a second source, one development of a two-development event), a report whose
 // translation is pending (the event's other development), a Chinese original, a summary-only report, a report without
-// a body and a social post. Each item file holds the site's two reading answers (/api/site/items/:id and /original,
+// a body, a social post and a report without a guide (TASK-0911). Each item file holds the site's two reading answers (/api/site/items/:id and /original,
 // with the reading group) and /api/v3/items/:id; lists.json the lists beside the page from both exits. The test fails
 // when the reads answer differently from the files; UPDATE_READER_FIXTURES=1 writes them again (then
 // `npx biome format --write` them).
@@ -108,7 +108,10 @@ test("the article page fixtures are what the site and v3 reads answer for the se
     await sql`UPDATE publications SET story_id=${story!.id},fact_id=${fact.id} WHERE article_id=${id}`;
     await sql`INSERT INTO fact_articles(fact_id,article_id,manual) VALUES(${fact.id},${id},true)`;
   }
-  for (const id of ["fx-translated", "fx-pending", "fx-chinese", "fx-summary-only", "fx-no-body", "fx-post"]) {
+  // TASK-0911: a report the model has not guided yet; the site shows the source's own excerpt in its place.
+  await seed("fx-excerpt", "2026-12-06T03:00:00Z", { lang: "en", body: EN_BODY });
+  await sql`UPDATE publications SET summary=NULL, source_excerpt='A large Chilean copper mine said it would expand output.' WHERE article_id='fx-excerpt'`;
+  for (const id of ["fx-translated", "fx-pending", "fx-chinese", "fx-summary-only", "fx-no-body", "fx-post", "fx-excerpt"]) {
     const found = await loadItemDetail(id);
     if (found.kind !== "found") throw new Error(`${id} not found`);
     const reportGroup = await readItemReportGroup(id);
@@ -147,7 +150,7 @@ test("the article page fixtures are what the site and v3 reads answer for the se
         },
       } as ItemDetail;
       XPostDetailFields.parse({ x: detail.x });
-      Object.assign(v3, v3ReaderFields(detail, reportGroup));
+      Object.assign(v3, v3ReaderFields(detail, reportGroup, v3.guide || null));
     }
     const site = { ...siteItemDetail(detail), reportGroup };
     const siteOriginal = { ...siteItemDetail(detail, true), reportGroup };
