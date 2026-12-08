@@ -13,6 +13,8 @@ export default [
     // One module, two addresses: the Chinese reading and the original (TASK-0901), as in app/routes.ts.
     route("en?/items/:id", "routes/item.tsx", { id: "item" }),
     route("en?/items/:id/original", "routes/item.tsx", { id: "item-original" }),
+    // 法规政策动态 (TASK-0924): the home and its filtered lists; the reports and the detail pages follow (0925, 0927).
+    route("en?/policies", "routes/policies.tsx"),
     route("*", "routes/not-found.tsx"),
   ]),
 ] satisfies RouteConfig;

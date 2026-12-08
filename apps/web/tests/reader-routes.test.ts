@@ -54,7 +54,7 @@ test("the rewritten reader becomes the default only once it serves every page th
 });
 
 // Page by page (TASK-0791): which build answers an address, and which presses leave a build as whole-document loads.
-const SAMPLE: Record<keyof typeof READER_PAGES, string> = { item: "/items/abc123", home: "/", all: "/all" };
+const SAMPLE: Record<keyof typeof READER_PAGES, string> = { item: "/items/abc123", home: "/", all: "/all", policies: "/policies" };
 
 test("every switchable page is a page of both readers once listed, and answers only its own addresses", () => {
   for (const [page, address] of Object.entries(SAMPLE)) {
@@ -70,11 +70,37 @@ test("every switchable page is a page of both readers once listed, and answers o
     assert.equal(readerPageOf(address), "item", address);
   // The home page (TASK-0908): with or without /en and a final slash, and its single-fetch data.
   for (const address of ["/", "/en", "/en/", "/_.data", "/en.data"]) assert.equal(readerPageOf(address), "home", address);
-  for (const address of ["//", "/enx", "/allx", "/all/x", "/items", "/items/abc123/other", "/items/abc123/original/x", "/story/abc", "/en/hot"])
+  // The policy home (TASK-0924) only: a document, its history and the reports are other pages.
+  for (const address of ["/policies", "/en/policies/", "/policies.data"]) assert.equal(readerPageOf(address), "policies", address);
+  for (const address of [
+    "//",
+    "/enx",
+    "/allx",
+    "/all/x",
+    "/items",
+    "/items/abc123/other",
+    "/items/abc123/original/x",
+    "/story/abc",
+    "/en/hot",
+    "/policies/abc",
+    "/policies/reports",
+    "/policiesx",
+  ])
     assert.equal(readerPageOf(address), null, address);
   for (const page of NEW_READER_PAGES) assert.ok(served(rewrittenReaderRoutes, SAMPLE[page]), `the rewrite does not route ${page} yet`);
   // Every address of a switchable page is one the rewrite routes, so switching it never sends a reader to a 404.
-  for (const address of ["/items/abc123", "/items/abc123/original", "/en/items/abc123", "/en/items/abc123/original", "/", "/en", "/all", "/en/all"]) {
+  for (const address of [
+    "/items/abc123",
+    "/items/abc123/original",
+    "/en/items/abc123",
+    "/en/items/abc123/original",
+    "/",
+    "/en",
+    "/all",
+    "/en/all",
+    "/policies",
+    "/en/policies",
+  ]) {
     assert.ok(served(rewrittenReaderRoutes, address), `the rewrite does not route ${address}`);
     assert.ok(served(oldReaderRoutes, address), `the old reader does not route ${address}`);
   }
