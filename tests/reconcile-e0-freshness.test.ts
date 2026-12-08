@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { after, beforeEach, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
 import { stopBoss } from "@amp/backend/jobs/queue";
-import { type Freshness, freshnessOf, type Reconciliation, reconcile, reconcileLines } from "@amp/backend/operations/reconcile";
+import { type Freshness, freshnessOf, JUDGEMENT_STEPS, type Reconciliation, reconcile, reconcileLines } from "@amp/backend/operations/reconcile";
 import { normalizeSourceTime } from "@amp/contracts/time-assertion";
 import { accountOutHours } from "../packages/backend/src/providers/receipts.ts";
 import { freshnessRows } from "../packages/backend/src/publication/items.ts";
@@ -20,24 +20,26 @@ const H = 3600_000;
 const DAY = "2026-11-18";
 const DAY_START = Date.parse("2026-11-17T16:00:00Z");
 
-async function attempt(
-  key: string,
-  fields: { service?: string; quota?: string | null; status: string; cost?: number; currency?: string; at: Date; error?: string },
-) {
-  const [r] = await sql<
-    { id: number }[]
-  >`INSERT INTO receipts(logical_key,service,purpose,status) VALUES(${key},${fields.service ?? "deepseek"},'test','completed') RETURNING id`;
-  await sql`INSERT INTO receipt_attempts(receipt_id,attempt,service,quota_service,origin,status,cost,currency,error,started_at)
-    VALUES(${r!.id},1,${fields.service ?? "deepseek"},${fields.quota === undefined ? "deepseek" : fields.quota},'live',${fields.status},${fields.cost ?? null},${fields.currency ?? (fields.cost === undefined ? null : "CNY")},${fields.error ?? null},${fields.at})`;
+async function attempt(key: string, fields: { status: string; cost?: number; at: Date; error?: string; lane?: "news" | "policy"; step?: string }) {
+  const [r] = await sql<{ id: number }[]>`INSERT INTO receipts(logical_key,service,purpose,status) VALUES(${key},'deepseek','test','completed') RETURNING id`;
+  const [a] = await sql<{ id: number }[]>`INSERT INTO receipt_attempts(receipt_id,attempt,service,quota_service,origin,status,cost,currency,error,started_at)
+    VALUES(${r!.id},1,'deepseek','deepseek','live',${fields.status},${fields.cost ?? null},${fields.cost === undefined ? null : "CNY"},${fields.error ?? null},${fields.at})
+    RETURNING id`;
+  await sql`INSERT INTO ai.usage_attempts(attempt_id,receipt_id,logical_key,lane,capability,source_ids,reserved_micros,state,quote,occurred_at)
+    VALUES(${a!.id},${r!.id},${key},${fields.lane ?? "news"},${fields.step ?? "score_article"},'{}',0,'reserved','{}',${fields.at})`;
 }
 
-test("the hours an account was out of money: failed live calls refused for want of money, nothing else", async () => {
+test("the hours a news report's judgement was refused for want of money; other lanes, other steps and other errors do not count", async () => {
+  await sql`DELETE FROM ai.usage_attempts WHERE logical_key LIKE 'out-%'`;
   await sql`DELETE FROM receipts WHERE purpose = 'test'`;
-  const at = new Date(DAY_START + 5 * H);
-  await attempt("out-1", { status: "failed", at, error: "deepseek HTTP 402: Insufficient Balance" });
-  await attempt("out-2", { status: "failed", at: new Date(DAY_START + 7 * H), error: "deepseek HTTP 500: busy" });
-  await attempt("out-3", { status: "received", cost: 1, at: new Date(DAY_START + 9 * H) });
-  const hours = await accountOutHours(new Date(DAY_START), new Date(DAY_START + 24 * H));
+  const at = (h: number) => new Date(DAY_START + h * H);
+  const broke = "deepseek HTTP 402: Insufficient Balance";
+  await attempt("out-1", { status: "failed", at: at(5), error: broke });
+  await attempt("out-2", { status: "failed", at: at(7), error: "deepseek HTTP 500: busy" });
+  await attempt("out-3", { status: "received", cost: 1, at: at(9) });
+  await attempt("out-4", { status: "failed", at: at(11), error: broke, lane: "policy", step: "policy_triage" });
+  await attempt("out-5", { status: "failed", at: at(13), error: broke, step: "translate_body" });
+  const hours = await accountOutHours(at(0), at(24), { lane: "news", capabilities: JUDGEMENT_STEPS });
   assert.deepEqual([...hours], [DAY_START + 5 * H]);
 });
 

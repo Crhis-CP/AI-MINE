@@ -84,6 +84,9 @@ export type ArticleCheckCounts =
       failedJobs: number | null;
     };
 
+/** The model steps a news report waits on before it may be published (TASK-0780): only these being out of money excuses lateness. */
+export const JUDGEMENT_STEPS = ["prefilter_article", "score_article", "understand_article"] as const;
+
 /** Items are late when they reach readers more than this after the source published (the Owner's two days). */
 export const FRESH_MS = 48 * 3600_000;
 
@@ -249,7 +252,10 @@ export async function reconcile(now = Date.now()): Promise<Reconciliation> {
           const from = addDays(day, -6),
             weekStart = beijingMidnight(from);
           // A report public this week may have waited since long before it; two weeks of empty-account hours cover it.
-          const [rows, hours] = await Promise.all([freshnessRows(weekStart, end), accountOutHours(new Date(weekStart.getTime() - 14 * 86400_000), end)]);
+          const [rows, hours] = await Promise.all([
+            freshnessRows(weekStart, end),
+            accountOutHours(new Date(weekStart.getTime() - 14 * 86400_000), end, { lane: "news", capabilities: JUDGEMENT_STEPS }),
+          ]);
           return freshnessOf(rows, hours, from, day);
         })().catch(warn("freshness"))
       : undefined;
