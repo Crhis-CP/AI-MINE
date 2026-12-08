@@ -79,7 +79,7 @@ function Shell({ children }: { children: ReactNode }) {
           {words.skip}
         </a>
         <SiteHeader />
-        <main id="main" className="site-main min-w-0 flex-1 pb-[calc(72px+env(safe-area-inset-bottom))] lg:pb-0 lg:pt-7">
+        <main id="main" className="site-main min-w-0 flex-1 pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-0 lg:pt-7">
           <div className="site-frame">
             <PhoneFallbackBar />
             {children}

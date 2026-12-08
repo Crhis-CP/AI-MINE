@@ -256,7 +256,7 @@ export function Sheet({ open, onClose, title, words, children }: { open: boolean
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
-      className="fixed inset-x-0 bottom-0 top-auto m-0 mx-auto max-h-[88dvh] w-full max-w-[640px] overflow-hidden rounded-t-2xl border border-line bg-surface p-0 text-ink shadow-xl transition-transform duration-200 backdrop:bg-black/35 sm:inset-y-0 sm:my-auto sm:max-w-[520px] sm:rounded-2xl motion-reduce:transition-none"
+      className="fixed inset-x-0 bottom-0 top-auto m-0 mx-auto max-h-[88dvh] w-full max-w-[640px] overflow-hidden rounded-t-[var(--radius-sheet)] border border-line bg-surface p-0 text-ink shadow-[var(--shadow-pop)] transition-transform duration-300 ease-[var(--ease-ios)] backdrop:bg-black/35 sm:inset-y-0 sm:my-auto sm:max-w-[520px] sm:rounded-[var(--radius-sheet)] motion-reduce:transition-none"
     >
       <div
         className="touch-none px-4 pb-2 pt-2"
@@ -327,18 +327,18 @@ export function ReaderToolbar({
       window.removeEventListener("scroll", scroll);
     };
   }, []);
-  const tool = "flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[11px] text-ink-3 active:text-accent";
+  const tool = "press flex flex-col items-center justify-center gap-0.5 rounded-full text-[10.5px] text-ink-3 active:text-accent";
   return (
     <nav
       aria-label={words.readingTools}
-      className={`fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur transition-transform duration-200 focus-within:translate-y-0 lg:hidden motion-reduce:transition-none ${hidden ? "translate-y-full" : ""}`}
+      className={`pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(10px,calc(env(safe-area-inset-bottom)-10px))] transition-transform duration-300 ease-[var(--ease-ios)] focus-within:translate-y-0 lg:hidden motion-reduce:transition-none ${hidden ? "translate-y-full" : ""}`}
     >
       {error && (
-        <p role="alert" className="px-4 py-2 text-[13px] text-hot">
+        <p role="alert" className="glass pointer-events-auto mx-auto mb-2 max-w-[480px] rounded-card px-4 py-2 text-[13px] text-hot">
           {error}
         </p>
       )}
-      <div className={`mx-auto grid max-w-[640px] ${onOutline ? "grid-cols-4" : "grid-cols-3"}`}>
+      <div className={`glass pointer-events-auto mx-auto grid h-[60px] max-w-[480px] rounded-full p-1 ${onOutline ? "grid-cols-4" : "grid-cols-3"}`}>
         <button
           type="button"
           aria-label={starred ? words.unsave : words.save}

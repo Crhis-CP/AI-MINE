@@ -1,0 +1,135 @@
+/* ---------------------------------------------------------------------------
+   The new reader's own layer over the site tokens (TASK-0910): the feel of Apple's Human Interface Guidelines
+   in the site's warm paper and brand gold (DEC-78). The standard, and why each value is what it is, is in
+   docs/design/reader-ios-quality.md. Only pages built from apps/web/reader link this sheet; the old pages keep
+   app.css as it is until they are rewritten.
+
+   - Grouped surfaces: the page is a shade deeper than its cards, so cards read as raised without a drawn border;
+     separators are hairlines.
+   - Concentric corners: a card's corner is its inner tile's corner plus the gap between them.
+   - Materials: frosted glass only on the bars that float over content (tab bar, reading tools, top bars), never
+     on content itself. Solid when the reader asks for less transparency or more contrast.
+   - Motion: one critically damped curve for everything that moves; presses answer at once; still when motion is
+     reduced (app.css already shortens every transition then).
+   --------------------------------------------------------------------------- */
+
+:root {
+  --radius-mark: 6px;
+  --radius-control: 10px;
+  --radius-tile: 10px;
+  --radius-card: 18px;
+  --radius-panel: 22px;
+  --radius-sheet: 28px;
+
+  /* The curve UIKit uses for sheets and bars; the site's own curve name points at it, so every existing
+     transition in the new pages moves the same way. */
+  --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-out-quart: var(--ease-ios);
+
+  /* Grouped background: the page sits a little below the cards (iOS systemGroupedBackground). */
+  --bg: #f4f1eb;
+  --bg-sunk: #ece8e0;
+  --daybar: #ece8e0;
+  --line: rgba(60, 48, 30, 0.13);
+  --line-strong: rgba(60, 48, 30, 0.22);
+  --line-soft: rgba(60, 48, 30, 0.08);
+
+  --shadow-card: 0 0 0 0.5px rgba(60, 48, 30, 0.07), 0 1px 2px rgba(34, 30, 25, 0.04);
+  --shadow-card-hover: 0 0 0 0.5px rgba(60, 48, 30, 0.08), 0 6px 20px rgba(34, 30, 25, 0.08);
+  --shadow-pop: 0 0 0 0.5px rgba(60, 48, 30, 0.1), 0 12px 40px rgba(34, 30, 25, 0.16);
+
+  /* Glass for the bars that float over content. */
+  --glass: rgba(255, 255, 255, 0.72);
+  --glass-edge: rgba(60, 48, 30, 0.12);
+  --glass-shine: rgba(255, 255, 255, 0.7);
+  --glass-shadow: 0 8px 28px rgba(34, 30, 25, 0.14), 0 1px 3px rgba(34, 30, 25, 0.06);
+}
+
+/* Dark: a deeper base with lifted cards (iOS base and elevated levels), so depth reads without borders. */
+[data-theme="dark"] {
+  --bg: #141310;
+  --bg-sunk: #1a1815;
+  --daybar: #1a1815;
+  --surface: #211f1b;
+  --surface-2: #25231f;
+  --raised: #2c2925;
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.14);
+  --line-soft: rgba(255, 255, 255, 0.06);
+  --shadow-card: 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+  --shadow-card-hover: 0 0 0 0.5px rgba(255, 255, 255, 0.1);
+  --shadow-pop: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 16px 44px rgba(0, 0, 0, 0.55);
+  --glass: rgba(40, 37, 33, 0.66);
+  --glass-edge: rgba(255, 255, 255, 0.1);
+  --glass-shine: rgba(255, 255, 255, 0.08);
+  --glass-shadow: 0 10px 32px rgba(0, 0, 0, 0.5);
+}
+
+/* Increased contrast: drawn borders come back and separators darken (HIG "Increase Contrast"). */
+@media (prefers-contrast: more) {
+  :root {
+    --line: rgba(60, 48, 30, 0.3);
+    --line-strong: rgba(60, 48, 30, 0.45);
+    --line-soft: rgba(60, 48, 30, 0.22);
+    --shadow-card: 0 0 0 1px rgba(60, 48, 30, 0.35);
+    --glass: rgba(255, 255, 255, 0.96);
+    --glass-edge: rgba(60, 48, 30, 0.4);
+  }
+  [data-theme="dark"] {
+    --line: rgba(255, 255, 255, 0.24);
+    --line-strong: rgba(255, 255, 255, 0.34);
+    --line-soft: rgba(255, 255, 255, 0.18);
+    --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.3);
+    --glass: rgba(33, 31, 27, 0.97);
+    --glass-edge: rgba(255, 255, 255, 0.35);
+  }
+}
+
+/* A card is a raised surface on the grouped page: no drawn border, a hairline edge in its shadow instead. The card
+   utilities are app.css's; a second @utility of the same name would not reach their lg: forms, so this is a plain
+   rule over both (outside a layer, so it follows them). */
+.card,
+.lg\:card,
+.card-hover:hover,
+.lg\:card-hover:hover {
+  border-color: transparent;
+}
+
+/* The material for floating bars: frosted, slightly saturated, a light top edge and a soft lift. */
+@utility glass {
+  background-color: var(--glass);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  box-shadow:
+    inset 0 0.5px 0 var(--glass-shine),
+    0 0 0 0.5px var(--glass-edge),
+    var(--glass-shadow);
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* Something pressed sinks a little at once and springs back (tab bar, tools, list rows). */
+@utility press {
+  transition:
+    transform 260ms var(--ease-ios),
+    opacity 260ms var(--ease-ios);
+  &:active {
+    transform: scale(0.96);
+    transition-duration: 80ms;
+  }
+}
+
+@layer base {
+  /* Headings: tighter tracking for Latin display sizes, balanced line breaks; paragraphs avoid lone last words. */
+  h1,
+  h2 {
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+}
