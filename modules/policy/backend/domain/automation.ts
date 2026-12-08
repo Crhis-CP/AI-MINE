@@ -2,7 +2,7 @@ import { runtimeControlSnapshot } from "@amp/backend/operations/lane-controls";
 import { directoryMaterialState } from "@amp/backend/sources/collect";
 import { CrawlDeferred } from "@amp/backend/acquisition/crawl";
 import { readSourceDateContext, sourceIdsOnLane } from "@amp/backend/admin/sources";
-import { policyMaterialReference, policyMaterialReferences } from "@amp/backend/content/materials";
+import { materialDiscoveredVia, policyMaterialReference, policyMaterialReferences } from "@amp/backend/content/materials";
 import { latestSuccessfulRunResult } from "@amp/backend/admin/runs";
 import { config } from "@amp/backend/config";
 import { sql } from "@amp/backend/db";
@@ -85,7 +85,8 @@ export async function advancePolicyMaterial(
     material = await policyMaterialReference(job.materialId, job.sourceId);
   if (!source?.enabled || source.lane !== "policy" || !material) return save(row, "acquire", "unavailable", null, 60);
   const target = await directoryMaterialState(source, job.materialId);
-  if (!target.current) return save(row, "acquire", "not_current", "来源当前目录未列出；保留原件和历史", 10080);
+  if (!target.current && !(await materialDiscoveredVia(job.materialId, source.id, "news_link")))
+    return save(row, "acquire", "not_current", "来源当前目录未列出；保留原件和历史", 10080);
   const configured = policyProfile(source);
   if (!configured) return save(row, "acquire", "needs_configuration", "缺少明确的官方原件取得配置", 60);
   const processingRecipe = currentPolicyProcessingRecipe();
@@ -230,6 +231,25 @@ export async function advancePolicyMaterial(
   );
 }
 
+/**
+ * A material the source's current directory lists, or one found through a public news report's link to an official
+ * original the source's single-object pattern accepts (新闻反查, TASK-0923): those are never in the directory listing,
+ * and capture still checks the identity pattern and the source permission before anything is archived.
+ */
+async function materialCurrent(source: NonNullable<Awaited<ReturnType<typeof readSourceDateContext>>>, materialId: string) {
+  if ((await directoryMaterialState(source, materialId)).current) return true;
+  return materialDiscoveredVia(materialId, source.id, "news_link");
+}
+
+/** Queue a material found through a news link (TASK-0923) for acquisition now; an existing workflow is left alone. */
+export async function queueNewsLinkedMaterial(sourceId: string, materialId: string) {
+  const reference = await policyMaterialReference(materialId, sourceId);
+  if (!reference) return false;
+  const rows = await sql`INSERT INTO policy.material_workflows(source_id,material_id,material_revision)
+    VALUES(${sourceId},${materialId},${reference.materialRevision}) ON CONFLICT(source_id,material_id) DO NOTHING RETURNING material_id`;
+  return rows.length > 0;
+}
+
 /** Bounded discovery repair; content owns the rows, job_runs owns the round-robin cursor. */
 export async function discoverPolicyWorkflows(limit = 50) {
   const previous = (await latestSuccessfulRunResult("policy.pipeline.sweep")) as { cursor?: { materialId: string; sourceId: string } } | null;
@@ -240,7 +260,7 @@ export async function discoverPolicyWorkflows(limit = 50) {
   const rows = await policyMaterialReferences(await sourceIdsOnLane("policy"), cursor, limit);
   for (const row of rows) {
     const source = await readSourceDateContext(row.sourceId);
-    if (!source || !(await directoryMaterialState(source, row.materialId)).current) continue;
+    if (!source || !(await materialCurrent(source, row.materialId))) continue;
     await sql`INSERT INTO policy.material_workflows(source_id,material_id,material_revision)
     VALUES(${row.sourceId},${row.materialId},${row.materialRevision}) ON CONFLICT(source_id,material_id) DO UPDATE
     SET stage='acquire',next_check_at=now(),updated_at=now()

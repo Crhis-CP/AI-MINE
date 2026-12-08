@@ -1,8 +1,8 @@
 # 法规线新写入侧（计划 2.13）
 
-> **排队中，暂停新写**（DEC-79 2026-12-04 补充）：三块重写改为一次一块，顺序资讯归组 → 读者端 → 法规线写入侧。轮到之前这里不加代码，旧写入侧只修问题。
+> **已开工**（TASK-0920 路线，2026-12-08）：DEC-79 一次一块的顺序轮到法规线。新写入侧的代码放这里，旧写入侧（`../domain/**`、`../jobs.ts`）只做接线所需的最小改动。
 
-这里放法规线重写后的写入侧：取得原件之后的提取、条款、变化与发布前判定。现在只有这份说明，还没有代码；分区见上级 README“代码分区”。
+这里放法规线重写后的写入侧：取得原件之后的提取、条款、变化与发布前判定。现有代码：`news-originals.ts`（新闻反查官方原文，TASK-0923：公开资讯正文链到的官方原件，凡某法规信源的单份原件规则能认的，经内容模块记为该信源的材料，`via` 为 `news_link`；本身不写 SQL，不调用模型）。分区见上级 README“代码分区”。
 
 - **可以引用**：`../core/` 里的确定性代码、`../publication/policy-provisions-project.ts`、`../pilot.ts`，以及法规模块已经在用的引擎入口（`@amp/backend/...`）。其中几个文件会间接带进旧代码，见下一条。
 - **不引用旧写入侧**：`../domain/**`、`../jobs.ts`、`../provider.ts`。直接引用会被 `scripts/verify/legacy-zones.ts`（遗留区 `policy-write`）拦下，但检查只看直接引用；一个文件不在遗留区引用方名单上，只说明它不直接引用旧写入侧。间接路线：`core/provision-store.ts` 直接引用旧的正文提取，只为它的配方名 `EXTRACTION_RECIPE`（两个读缓存的函数用），`../publication/policy-provisions-project.ts`、`../publication/policy-regate.ts` 经它碰到；`core/originals.ts`、`core/metadata.ts`、`core/public-state.ts`、`core/automation-profile.ts`、`core/identity-fields.ts` 经引擎里的法规转发 `packages/backend/src/policy/fallback-quality.ts` 间接碰到 `domain/fallback-quality.ts`，读取接口 `../read.ts`、`../relations.ts`、`../reports.ts`、`../compare.ts`、`../http.ts` 经 `core/public-state.ts` 也走这条路，`../publication/policies-project.ts` 经 `core/metadata.ts` 也是。路线明细和开工前要定的事见上级 README“代码分区”。不要经 `structurePolicyRevision`（现在 `../domain/structure.ts`）取正文。
