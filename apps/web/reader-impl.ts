@@ -35,6 +35,8 @@ export const READER_PAGES = {
   // 精选 and 全部动态 switch together (TASK-0908): the phone's scope switch between them never crosses builds.
   home: /^\/(?:en\/?)?$/,
   all: /^\/(?:en\/)?all\/?$/,
+  // 法规政策动态 (TASK-0924): the home and its lists only; reports and documents switch with their own pages.
+  policies: /^\/(?:en\/)?policies\/?$/,
 } as const satisfies Record<string, RegExp>;
 export type ReaderPage = keyof typeof READER_PAGES;
 
