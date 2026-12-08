@@ -67,7 +67,6 @@ test("the helper does not broaden D7 or impose required-key and private/worker p
   const allowed = [
     "PUBLIC_RATE_LIMIT_SECRET",
     "INDEXNOW_KEY",
-    "IMG_PROXY_SIGN_SECRET",
     "DATABASE_URL",
     "DATABASE_URL_PUBLIC_READ",
     "DATABASE_URL_FEEDBACK_WRITE",

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { TimeAssertion } from "../time-assertion.ts";
 import { ProblemResponse } from "./common.ts";
+import { isoWeekRange } from "../time.ts";
 
 const text = z.string().min(1),
   id = text.max(80).regex(/^[A-Za-z0-9_-]+$/),
@@ -483,10 +484,25 @@ const filters = {
   stage: PolicyStage.optional(),
   from: z.iso.date().optional(),
   to: z.iso.date().optional(),
+  /**
+   * One ISO week in Beijing time (TASK-0924): documents published that week, or first made public that week with an
+   * earlier or unknown publication date, the same membership as the weekly report.
+   */
+  week: z
+    .string()
+    .regex(/^\d{4}-W\d{2}$/)
+    .refine((value) => isoWeekRange(value) !== null, "invalid week")
+    .optional(),
 };
 const dateOrder = (v: { from?: string; to?: string }) => !v.from || !v.to || v.from <= v.to;
 export const PolicyListQuery = z
-  .strictObject({ ...filters, page: z.coerce.number().int().positive().default(1), page_size: z.coerce.number().int().min(1).max(50).default(20) })
+  .strictObject({
+    ...filters,
+    /** `importance` (TASK-0924): AI-judged importance first, documents not judged yet between 3 and 2, then the date. */
+    order: z.enum(["date", "importance"]).optional(),
+    page: z.coerce.number().int().positive().default(1),
+    page_size: z.coerce.number().int().min(1).max(50).default(20),
+  })
   .refine(dateOrder, "invalid date interval");
 export const PolicyCursorQuery = z
   .strictObject({ ...filters, cursor: text.optional(), limit: z.coerce.number().int().min(1).max(100).default(20) })

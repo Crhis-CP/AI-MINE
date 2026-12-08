@@ -990,3 +990,18 @@ export async function releasedTranslationScopes(scopes: string[]): Promise<Set<s
       .map((row) => row.scope),
   );
 }
+
+/**
+ * The hours in which a live call of one lane's given steps was refused for want of money (ACCOUNT_OUT_SQL), as epoch
+ * milliseconds of the hour's start (TASK-0782). Scoped to the steps a report waits on before it can be published, so a
+ * refusal elsewhere (another lane, a translation) never excuses a slow report (Codex review #699).
+ */
+export async function accountOutHours(start: Date, end: Date, scope: { lane: "news" | "policy"; capabilities: readonly string[] }): Promise<Set<number>> {
+  const rows = await sql<{ hour: Date }[]>`
+    SELECT DISTINCT pg_catalog.date_trunc('hour', ra.started_at) AS hour
+    FROM receipt_attempts ra JOIN ai.usage_attempts ua ON ua.attempt_id = ra.id
+    WHERE ra.origin = 'live' AND ra.status = 'failed' AND ra.started_at >= ${start} AND ra.started_at < ${end}
+      AND coalesce(ra.error, '') ~* ${ACCOUNT_OUT_SQL}
+      AND ua.lane = ${scope.lane} AND ua.capability = ANY(${scope.capabilities as string[]}::text[])`;
+  return new Set(rows.map((r) => r.hour.getTime()));
+}

@@ -75,7 +75,6 @@ test("the unified process serves public reads and hashes feedback without disclo
   delete env.API_ROLE;
   assert.equal(env.SESSION_SECRET, secrets.SESSION_SECRET);
   assert.equal(env.ADMIN_PASSWORD, secrets.ADMIN_PASSWORD);
-  assert.equal(env.IMG_PROXY_SIGN_SECRET, undefined);
   const app = await apiProcess(t, env, ENTRY_ARGS);
   await app.ready();
   assert.equal((await fetch(`${app.url}/api/site/meta`)).status, 200);
@@ -108,7 +107,6 @@ test("the unified process serves public reads and hashes feedback without disclo
 test("the unified production process authenticates, retains CSRF and closes its connections", async (t) => {
   const env = environment();
   assert.ok(env.PUBLIC_RATE_LIMIT_SECRET);
-  assert.equal(env.IMG_PROXY_SIGN_SECRET, undefined);
   const app = await apiProcess(t, env, ENTRY_ARGS);
   await app.ready();
   assert.deepEqual(await (await fetch(`${app.url}/api/auth/options`)).json(), { password: true, feishu: false });

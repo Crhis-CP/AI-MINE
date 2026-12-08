@@ -5,7 +5,7 @@ import { z } from "zod";
 import { CrawlDeferred, CrawlObsolete } from "@amp/backend/acquisition/crawl";
 import { publishPolicyPublication } from "./publication/policies-publish.ts";
 import { config } from "@amp/backend/config";
-import { policyArchiveEnabled, policyModelStagesEnabled, policyVisionEnabled } from "./pilot.ts";
+import { policyArchiveEnabled, policyModelStagesEnabled, policyNewsTipsEnabled, policyVisionEnabled } from "./pilot.ts";
 // Pure off-peak helper (packages/backend/src/providers/peak-hours.ts), re-exported by the existing gateway entry.
 import { offPeakWait } from "@amp/backend/providers/llm";
 import { latestSuccessfulRunResult } from "@amp/backend/admin/runs";
@@ -55,9 +55,10 @@ export async function sweepPolicyMaterials() {
   const previous = collecting ? null : z.object({ cursor: z.object({ materialId: z.string(), sourceId: z.string() }) }).safeParse(last);
   const newsCursor = z.object({ news: z.object({ cursor: z.object({ updatedAt: z.string(), articleId: z.string() }) }) }).safeParse(last);
   // 新闻反查官方原文 (TASK-0923): official originals linked by public news become materials before discovery reads them.
-  const news = collecting
-    ? await collectNewsOriginals(newsCursor.success ? newsCursor.data.news.cursor : NEWS_ORIGINALS_START)
-    : { cursor: newsCursor.success ? newsCursor.data.news.cursor : NEWS_ORIGINALS_START };
+  const news =
+    collecting && policyNewsTipsEnabled()
+      ? await collectNewsOriginals(newsCursor.success ? newsCursor.data.news.cursor : NEWS_ORIGINALS_START)
+      : { cursor: newsCursor.success ? newsCursor.data.news.cursor : NEWS_ORIGINALS_START };
   for (const material of "materials" in news ? news.materials : []) await queueNewsLinkedMaterial(material.sourceId, material.materialId);
   // A successful paused sweep must not erase the discovery checkpoint used on resume.
   const discovery = collecting

@@ -24,7 +24,6 @@ export SITE_URL="${SITE_URL:-http://127.0.0.1:3000}"
 export API_BASE_URL="${API_BASE_URL:-http://127.0.0.1:3001}"
 export PUBLIC_RATE_LIMIT_SECRET="${PUBLIC_RATE_LIMIT_SECRET:-baseline-public-secret-0123456789abcdef}"
 export SESSION_SECRET="${SESSION_SECRET:-baseline-session-secret-0123456789abcdef}"
-export IMG_PROXY_SIGN_SECRET="${IMG_PROXY_SIGN_SECRET:-baseline-img-secret-0123456789abcdef}"
 
 # Test results only (names, outcome, totals) without timings, so two runs of the same code compare equal.
 strip_timings() { grep -E '^(✔|✖|﹣|ℹ) ' | sed -E -e 's/ \([0-9.]+m?s\)$//' -e '/^ℹ duration_ms/d'; }
