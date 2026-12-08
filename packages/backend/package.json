@@ -39,7 +39,6 @@
     "./lib/text": "./src/lib/text.ts",
     "./lib/url": "./src/lib/url.ts",
     "./media/images": "./src/media/images.ts",
-    "./media/imgproxy": "./src/media/imgproxy.ts",
     "./notify/deliver": "./src/notify/deliver.ts",
     "./operations/alerts": "./src/operations/alerts.ts",
     "./operations/backup": "./src/operations/backup.ts",
