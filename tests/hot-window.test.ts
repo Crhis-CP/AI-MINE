@@ -14,7 +14,7 @@ test("the hot window is 72 hours on every day of the week", () => {
   }
 });
 
-test("the rule version names the 72-hour window and the uncapped list", () => {
-  assert.equal(HOT_RULE_VERSION, "heat-v4-72h-halflife24h-all");
+test("the rule version names the 72-hour window, the uncapped list and the TASK-0931/0932 rules", () => {
+  assert.equal(HOT_RULE_VERSION, "heat-v6-72h-halflife24h-all-trend-net-of-decay-wire-is-issuer");
   assert.ok(HOT_MAX_ENTRIES >= 50, "the list is bounded only against runaway data");
 });
