@@ -2,10 +2,10 @@
 // Past fixes of this kind: #270 (cleaning boundaries), the noscript/CDATA advisories (sanitize-advisories.test.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { linkBodyImages, sanitizeBody, trimTrailingChrome } from "@amp/backend/content/sanitize";
+import { linkBodyImages, sanitizeBody, trimTrailingChrome, unwrapProxyUrl } from "@amp/backend/content/sanitize";
 import * as cheerio from "cheerio";
 import fc from "fast-check";
-import { anyHtml, holds, tidyHtml } from "./prop-arbitraries.ts";
+import { anyHtml, articleUrl, holds, tidyHtml } from "./prop-arbitraries.ts";
 
 const BASE = "https://source.invalid/base/page.html";
 const TAGS = new Set(
@@ -163,6 +163,28 @@ test("DR-78: after linkBodyImages no picture, nested link or video poster is lef
     assert.equal($("video[poster]").length, 0, out);
     assert.equal(linkBodyImages(out), out);
   });
+});
+
+// The image proxy is gone (TASK-0980), stored bodies and other sites' pages still carry its addresses.
+test("a picture address wrapped by the old image proxy is read back as the picture's own address", () => {
+  const wrapper = fc.record({
+    origin: fc.constantFrom("", "https://aiminingpolicy.com", "http://old.example.org"),
+    before: fc.constantFrom("", "mode=card&", "mode=image-720&exp=1790000000&"),
+    after: fc.constantFrom("", "&mode=card", "&exp=1790000000&sig=0123456789abcdef"),
+    escaped: fc.boolean(),
+  });
+  holds(fc.tuple(articleUrl, wrapper), ([picture, { origin, before, after, escaped }]) => {
+    const query = `${before}u=${encodeURIComponent(picture)}${after}`;
+    const wrapped = `${origin}/api/img-proxy?${escaped ? query.replace(/&/g, "&amp;") : query}`;
+    assert.equal(unwrapProxyUrl(wrapped), picture);
+    assert.equal(unwrapProxyUrl(picture), picture);
+    assert.match(sanitizeBody(`<p><img src="${wrapped.replace(/&(?!amp;)/g, "&amp;")}"></p>`, BASE), /^<p><img src="[^"]*"><\/p>$/);
+    assert.doesNotMatch(sanitizeBody(`<p><img src="${wrapped.replace(/&(?!amp;)/g, "&amp;")}"></p>`, BASE), /img-proxy/);
+  });
+  for (const u of ["javascript:alert(1)", "data:text/html,x", "/relative.png", ""]) {
+    const wrapped = `/api/img-proxy?u=${encodeURIComponent(u)}`;
+    assert.equal(unwrapProxyUrl(wrapped), wrapped, "only a web address is taken out of the wrapper");
+  }
 });
 
 test("trimTrailingChrome never empties a body, and trimming again changes nothing", () => {
