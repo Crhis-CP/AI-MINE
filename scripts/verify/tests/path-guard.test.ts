@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { ROOT } from "../lib.ts";
 import { parse } from "yaml";
 import { cardFromBranch, pathGuard } from "../path-guard.ts";
-import { repo, scratch } from "./helpers.ts";
+import { repo, scratch, write } from "./helpers.ts";
 
 const lanes = readFileSync(path.join(ROOT, "lanes.yaml"), "utf8");
 const card = (allowed: string[], lane = "web") =>
@@ -192,4 +192,39 @@ test("a card that is neither on the base nor added by the PR still fails (a mist
   const [base, head] = repo(dir, [{ "lanes.yaml": lanes }, { "tasks/TASK-0077.md": plan }]);
   const r = pathGuard(base, head, "TASK-0078", dir);
   assert.deepEqual(r, { status: "fail", lines: ["tasks/TASK-0078.md is not on the base commit; merge the plan PR with the card first"] });
+});
+
+test("a migration already on the base is never changed or deleted, even when the card lists it (TASK-0960)", () => {
+  const dir = scratch();
+  const open = card(["database/migrations/**", "modules/*/migrations/**"], "architect");
+  const [base, edited] = repo(dir, [
+    { "lanes.yaml": lanes, "tasks/TASK-0042.md": open, "database/migrations/core/0001_a.sql": "select 1;\n", "modules/policy/migrations/0001_p.sql": "select 1;\n" },
+    { "database/migrations/core/0001_a.sql": "select 2;\n", "database/migrations/core/0002_b.sql": "select 3;\n" },
+  ]);
+  assert.deepEqual(pathGuard(base, edited, "TASK-0042", dir), {
+    status: "fail",
+    lines: ["database/migrations/core/0001_a.sql: a migration already on the base is never changed or deleted; add a new migration instead"],
+  });
+  execFileSync("git", ["rm", "-q", "modules/policy/migrations/0001_p.sql"], { cwd: dir });
+  assert.deepEqual(pathGuard(base, null, "TASK-0042", dir).lines, [
+    "database/migrations/core/0001_a.sql: a migration already on the base is never changed or deleted; add a new migration instead",
+    "modules/policy/migrations/0001_p.sql: a migration already on the base is never changed or deleted; add a new migration instead",
+  ]);
+});
+
+test("npm run check guards the working tree, untracked files included, and finds the card from the change (TASK-0960)", () => {
+  const dir = scratch();
+  const [base] = repo(dir, [{ "lanes.yaml": lanes, "README.md": "x\n" }]);
+  write(dir, { "tasks/TASK-0042.md": card(["apps/web/app/features/**"]), "apps/web/app/features/feed.tsx": "export {};\n" });
+  assert.deepEqual(pathGuard(base, null, null, dir), {
+    status: "pass",
+    lines: ["2 changed files within TASK-0042 (lane web; the card arrives in this change)"],
+  });
+  write(dir, { "biome-touched.ts": "export {};\n", "README.md": "y\n" });
+  assert.deepEqual(pathGuard(base, null, null, dir).lines.sort(), [
+    "README.md: not in the task card's allowed_paths",
+    "biome-touched.ts: not in the task card's allowed_paths",
+  ]);
+  write(dir, { "tasks/TASK-0043.md": card(["**"]).replace("TASK-0042", "TASK-0043") });
+  assert.match(pathGuard(base, null, null, dir).lines.at(-1) ?? "", /no task card/);
 });
