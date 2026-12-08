@@ -107,6 +107,8 @@ test("yesterday's flow, the silent sources by reason, translation lag and accoun
     "信源：开着 5 个，近 7 天有新内容的 1 个，没有新内容的 4 个（连续抓取失败 1；历史太短，还看不出规律 2；来源本身没更新 1）",
     "评过分、合格但没有公开：1 条",
     "译文：该有中文译文的外文稿 5 条，还没有的 3 条（60%）",
+    // None of the nine public reports has a judgement: all of them are E0 (TASK-0782).
+    "⚠️ 未判断就公开（E0）：9 条在网站上还没走完筛选和评分；每分钟的扫尾会撤下，明天还在就要查",
     "模型余额 deepseek：90 元，按近 7 天的用量约够 3 天",
     "模型余额 qwen：最新余额没读到，上次读到的是 40 元（11月18日 06:00），这个读数已过期",
   ]);

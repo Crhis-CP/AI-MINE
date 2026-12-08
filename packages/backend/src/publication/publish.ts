@@ -1383,6 +1383,23 @@ export async function repairPublicationTimes(limit = 100) {
 }
 
 /**
+ * Rows of news items on the site without a decisive judgement that admits them and without a person's decision standing
+ * in for one: what the old rule published before judging (TASK-0780). The sweep takes them down; the daily
+ * reconciliation counts them as E0 (TASK-0782), so both read the same definition.
+ */
+const unjudgedPublic = () => sql`FROM publications p JOIN sources s ON s.id=p.source_id
+    LEFT JOIN LATERAL (SELECT coalesce(a.relevance,'') = 'block' AS blocked FROM analyses a WHERE a.article_id=p.article_id
+      AND (a.relevance = 'block' OR a.score IS NOT NULL OR coalesce(trim(a.title_zh),'') <> ''
+        OR (a.output ? 'scores' AND (a.output->'scores' <> 'null'::jsonb OR coalesce(a.output->>'writer','') <> '')))
+      ORDER BY a.input_revision DESC, a.id DESC LIMIT 1) d ON true
+    WHERE s.lane='news' AND p.visibility<>'withdrawn' AND coalesce(d.blocked, true)
+      AND NOT EXISTS (SELECT 1 FROM editorial_overrides o JOIN articles ar ON ar.id=o.article_id
+        JOIN publication.manual_copies mc ON mc.article_id=o.article_id AND mc.material_revision=ar.revision AND mc.state <> 'conflict'
+        WHERE o.article_id=p.article_id
+          AND (o.fields->>'relevance' = 'pass' OR ((coalesce(trim(o.fields->>'title'),'') <> '' OR coalesce(trim(o.fields->>'summary'),'') <> '')
+            AND mc.state NOT IN ('superseded','withdrawn'))))`;
+
+/**
  * Items the old rule put on the site before they were judged (TASK-0780): published again, the judgement gate takes
  * them down until their analysis finishes, and that analysis publishes them again. Nothing is deleted. Items a person
  * admitted or titled keep their manual decision and are left alone. Bounded; no model call.
@@ -1399,19 +1416,15 @@ export async function withdrawUnjudgedPublications(limit = 100) {
   // revision was last published (manual_copies): not in conflict with the source. One that lapsed since, or was never
   // checked against this revision, is published again here, which records its state and takes it down if it lapsed.
   const rows = await sql<{ article_id: string }[]>`
-    SELECT p.article_id FROM publications p JOIN sources s ON s.id=p.source_id
-    LEFT JOIN LATERAL (SELECT coalesce(a.relevance,'') = 'block' AS blocked FROM analyses a WHERE a.article_id=p.article_id
-      AND (a.relevance = 'block' OR a.score IS NOT NULL OR coalesce(trim(a.title_zh),'') <> ''
-        OR (a.output ? 'scores' AND (a.output->'scores' <> 'null'::jsonb OR coalesce(a.output->>'writer','') <> '')))
-      ORDER BY a.input_revision DESC, a.id DESC LIMIT 1) d ON true
-    WHERE s.lane='news' AND p.visibility<>'withdrawn' AND coalesce(d.blocked, true)
-      AND NOT EXISTS (SELECT 1 FROM editorial_overrides o JOIN articles ar ON ar.id=o.article_id
-        JOIN publication.manual_copies mc ON mc.article_id=o.article_id AND mc.material_revision=ar.revision AND mc.state <> 'conflict'
-        WHERE o.article_id=p.article_id
-          AND (o.fields->>'relevance' = 'pass' OR ((coalesce(trim(o.fields->>'title'),'') <> '' OR coalesce(trim(o.fields->>'summary'),'') <> '')
-            AND mc.state NOT IN ('superseded','withdrawn'))))
+    SELECT p.article_id ${unjudgedPublic()}
     ORDER BY p.timeline_at DESC,p.article_id LIMIT ${limit}`;
   let withdrawn = 0;
   for (const { article_id } of rows) if ((await publishArticle(article_id))?.visibility === "withdrawn") withdrawn++;
   return { checked: rows.length, withdrawn, waiting: false };
+}
+
+/** E0 (TASK-0782): how many news items are on the site now that the unjudged sweep would take down. */
+export async function countUnjudgedPublications(): Promise<number> {
+  const [row] = await sql<{ n: number }[]>`SELECT count(*)::int AS n ${unjudgedPublic()}`;
+  return row!.n;
 }
