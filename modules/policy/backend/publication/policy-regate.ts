@@ -41,7 +41,10 @@ export type RegateReport = {
 };
 
 const triageHold = (hold: unknown) =>
-  !!hold && typeof hold === "object" && typeof (hold as { recipe?: unknown }).recipe === "string" && (hold as { recipe: string }).recipe.includes("+policy-triage-");
+  !!hold &&
+  typeof hold === "object" &&
+  typeof (hold as { recipe?: unknown }).recipe === "string" &&
+  (hold as { recipe: string }).recipe.includes("+policy-triage-");
 const bump = (map: Record<string, number>, key: string) => {
   map[key] = (map[key] ?? 0) + 1;
 };
