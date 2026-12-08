@@ -46,6 +46,9 @@ export const OpsOverview = z.strictObject({
             stale: z.boolean(),
             /** Whole days a fresh reading lasts at the recent daily spend; null when stale or without spend. */
             days: count.nullable(),
+            /** Of the balance, money given by the provider and money topped up (TASK-1000); null when the provider does not split it. */
+            granted: z.number().nullable(),
+            topped_up: z.number().nullable(),
           }),
         )
         .max(20),
@@ -71,6 +74,36 @@ export const OpsOverview = z.strictObject({
       }),
     )
     .max(30)
+    .nullable(),
+  /**
+   * 模型花费 (TASK-1000): each provider whose balance is read (DeepSeek), its last 14 Beijing days, oldest first. platform:
+   * what the provider charged, measured from its balance going down between readings (every 30 minutes); null on a day
+   * without a comparable reading; complete when the day is over and no reading followed a gap. ledger: what we recorded for
+   * the calls to its models (tokens × the registered price), with the calls and tokens. null when it could not be read.
+   */
+  model_spend: z
+    .array(
+      z.strictObject({
+        service: z.string(),
+        name: z.string(),
+        days: z
+          .array(
+            z.strictObject({
+              day: Day,
+              platform: z.strictObject({ spent: z.number().nonnegative(), topped_up: z.number().nonnegative(), complete: z.boolean() }).nullable(),
+              ledger: z.strictObject({
+                spent: z.number().nonnegative(),
+                calls: count,
+                cache_hit_tokens: count,
+                cache_miss_tokens: count,
+                output_tokens: count,
+              }),
+            }),
+          )
+          .max(31),
+      }),
+    )
+    .max(20)
     .nullable(),
   /**
    * 信源 (TASK-0776): the news sources running now and where adding new ones stands; null when it could not be read.

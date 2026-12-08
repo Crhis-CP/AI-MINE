@@ -16,7 +16,7 @@ import type { DatelineKind } from "../pipeline/understand/dateline.ts";
 import { articleCheckSummary, articleObserveEnabled, observeQueue } from "../pipeline/understand/observe.ts";
 import { type AccountDaysLeft, accountDaysLeft } from "../providers/account-balance.ts";
 // The admin overview (TASK-0775) reads the model money through this module: the backend package takes no new exports.
-export { accountDaysLeft, recentDailySpend } from "../providers/account-balance.ts";
+export { accountDaysLeft, modelSpendDays, recentDailySpend } from "../providers/account-balance.ts";
 import { notPublicAmong, publicationFlow, translationLag } from "../publication/items.ts";
 import { type ShadowHeadline, shadowHeadline } from "../pipeline/events/agreement.ts";
 import { sourceHealth } from "../sources/health.ts";

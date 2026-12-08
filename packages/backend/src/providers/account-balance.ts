@@ -1,13 +1,20 @@
 // How much money is left in the model account (TASK-0631). Read from the provider's own balance page for accounts that
 // offer one, so the Owner hears "about three days left" before the account runs dry instead of after (TASK-0630).
+import { beijingDate } from "@amp/contracts/time";
 import { sql } from "../db.ts";
 import { credential } from "../config.ts";
 import { MODELS } from "./llm.ts";
 import { registeredModelKey, resolveRegisteredModel } from "./model-registry.ts";
 
+/** One account's money as the provider reports it; granted and topped-up are null when the provider does not split it. */
+export interface BalanceParts {
+  total: number;
+  granted: number | null;
+  topped: number | null;
+}
 /** Providers whose balance can be read with the same key that pays for the calls. The request is free. */
-const READERS: Record<string, { host: string; url: string; read: (json: unknown) => number | null }> = {
-  deepseek: { host: "api.deepseek.com", url: "https://api.deepseek.com/user/balance", read: deepseekBalance },
+const READERS: Record<string, { host: string; url: string; read: (json: unknown) => BalanceParts | null }> = {
+  deepseek: { host: "api.deepseek.com", url: "https://api.deepseek.com/user/balance", read: deepseekBalanceParts },
 };
 
 export const BALANCE_SETTING = "models.balance";
@@ -27,16 +34,30 @@ export interface BalanceReading {
   at: string;
   /** How many accounts (distinct keys) were read; absent in readings from before TASK-0641. */
   accounts?: number;
+  /**
+   * All accounts added up, and of it the granted and topped-up money (TASK-1000). The sum is what the next reading is
+   * compared with to see what the provider charged in between; granted/topped are null when the provider does not split.
+   */
+  sum?: number;
+  granted?: number | null;
+  topped?: number | null;
 }
 export type BalanceState = Record<string, BalanceReading>;
 
-/** DeepSeek: {"is_available":true,"balance_infos":[{"currency":"CNY","total_balance":"110.00",...}]}. Only CNY is counted. */
-export function deepseekBalance(json: unknown): number | null {
+const AMOUNT = /^-?\d+(\.\d+)?$/;
+/**
+ * DeepSeek: {"is_available":true,"balance_infos":[{"currency":"CNY","total_balance":"110.00","granted_balance":"10.00",
+ * "topped_up_balance":"100.00"}]}. Only CNY is counted.
+ */
+export function deepseekBalanceParts(json: unknown): BalanceParts | null {
   const infos = (json as { balance_infos?: unknown })?.balance_infos;
   if (!Array.isArray(infos)) return null;
-  const cny = infos.filter((i) => i?.currency === "CNY" && /^-?\d+(\.\d+)?$/.test(String(i?.total_balance)));
-  return cny.length ? cny.reduce((sum, i) => sum + Number(i.total_balance), 0) : null;
+  const cny = infos.filter((i) => i?.currency === "CNY" && AMOUNT.test(String(i?.total_balance)));
+  if (!cny.length) return null;
+  const part = (field: string) => (cny.every((i) => AMOUNT.test(String(i?.[field]))) ? cny.reduce((sum, i) => sum + Number(i[field]), 0) : null);
+  return { total: cny.reduce((sum, i) => sum + Number(i.total_balance), 0), granted: part("granted_balance"), topped: part("topped_up_balance") };
 }
+export const deepseekBalance = (json: unknown): number | null => deepseekBalanceParts(json)?.total ?? null;
 
 const hostOf = (url: string | null | undefined) => {
   try {
@@ -83,8 +104,12 @@ export async function readAccountBalances(options: { fetch?: Fetch; now?: number
   const ask = options.fetch ?? (fetch as unknown as Fetch);
   const now = options.now ?? Date.now();
   const found: BalanceState = {};
+  const [before] = await sql<{ value: BalanceState }[]>`SELECT value FROM settings WHERE key = 'models.balance'`;
   for (const [service, keys] of await keysInUse()) {
     let yuan = Number.POSITIVE_INFINITY;
+    let sum = 0;
+    let granted: number | null = 0;
+    let topped: number | null = 0;
     let complete = true;
     for (const key of keys) {
       try {
@@ -94,17 +119,36 @@ export async function readAccountBalances(options: { fetch?: Fetch; now?: number
         });
         const left = res.ok ? READERS[service]!.read(await res.json()) : null;
         if (left === null) complete = false;
-        else yuan = Math.min(yuan, left);
+        else {
+          yuan = Math.min(yuan, left.total);
+          sum += left.total;
+          granted = granted === null || left.granted === null ? null : granted + left.granted;
+          topped = topped === null || left.topped === null ? null : topped + left.topped;
+        }
       } catch {
         complete = false;
       }
     }
     // A provider is updated only when every account in use answered; otherwise its reading ages and becomes unknown.
-    if (complete && keys.size) found[service] = { yuan: Math.round(yuan * 100) / 100, at: new Date(now).toISOString(), accounts: keys.size };
+    if (complete && keys.size)
+      found[service] = {
+        yuan: cents(yuan),
+        at: new Date(now).toISOString(),
+        accounts: keys.size,
+        sum: cents(sum),
+        granted: granted === null ? null : cents(granted),
+        topped: topped === null ? null : cents(topped),
+      };
   }
-  if (Object.keys(found).length)
-    await sql`INSERT INTO settings(key, value) VALUES('models.balance', ${sql.json(found as never)})
-      ON CONFLICT(key) DO UPDATE SET value = settings.value || EXCLUDED.value`;
+  if (Object.keys(found).length) {
+    const days = await recordBalanceDays(before?.value ?? {}, found, now);
+    await sql.begin(async (tx) => {
+      await tx`INSERT INTO settings(key, value) VALUES('models.balance', ${sql.json(found as never)})
+        ON CONFLICT(key) DO UPDATE SET value = settings.value || EXCLUDED.value`;
+      await tx`INSERT INTO settings(key, value) VALUES('models.balance_days', ${sql.json(days as never)})
+        ON CONFLICT(key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`;
+    });
+  }
   return found;
 }
 
@@ -156,6 +200,9 @@ export interface AccountDaysLeft {
   stale: boolean;
   /** Whole days a fresh reading lasts at the recent daily spend; null without spend on record, and for a stale reading. */
   days: number | null;
+  /** Of the reading, granted and topped-up money; null for readings that do not split it (and those from before TASK-1000). */
+  granted?: number | null;
+  topped_up?: number | null;
 }
 
 /**
@@ -168,7 +215,124 @@ export async function accountDaysLeft(now = Date.now()): Promise<AccountDaysLeft
   return Object.entries(row?.value ?? {})
     .map(([service, reading]) => {
       const stale = !(now - Date.parse(reading.at) < BALANCE_FRESH_MS);
-      return { service, yuan: reading.yuan, at: reading.at, stale, days: !stale && daily && daily > 0 ? Math.floor(reading.yuan / daily) : null };
+      return {
+        service,
+        yuan: reading.yuan,
+        at: reading.at,
+        stale,
+        days: !stale && daily && daily > 0 ? Math.floor(reading.yuan / daily) : null,
+        // Split only for a single account: with several, the balance shown is the poorest one's, not the sum. Readings
+        // from before TASK-1000 have no split and carry no such fields.
+        ...("granted" in reading || "topped" in reading
+          ? {
+              granted: (reading.accounts ?? 1) === 1 ? (reading.granted ?? null) : null,
+              topped_up: (reading.accounts ?? 1) === 1 ? (reading.topped ?? null) : null,
+            }
+          : {}),
+      };
     })
     .sort((a, b) => a.service.localeCompare(b.service));
+}
+
+const cents = (yuan: number) => Math.round(yuan * 100) / 100;
+
+/**
+ * 平台扣款 (TASK-1000): what the provider charged each Beijing day, measured from its own balance. Every reading is
+ * compared with the one before: the balance going down is money charged, going up is a top-up. Kept 31 days.
+ */
+export const BALANCE_DAYS_SETTING = "models.balance_days";
+const BALANCE_DAYS_KEPT = 31;
+/** Two readings further apart than this leave a gap: what was charged in between still counts, but the day is not complete. */
+const READING_GAP_MS = 2 * 3600_000;
+export interface BalanceDay {
+  /** Yuan charged (the balance going down) and topped up (going up) between readings that ended on this day. */
+  spent: number;
+  topped: number;
+  /** Readings compared with the one before; a day is complete when none of them followed a gap or a change of accounts. */
+  readings: number;
+  gaps: number;
+}
+export type BalanceDays = Record<string, Record<string, BalanceDay>>;
+
+async function recordBalanceDays(before: BalanceState, now: BalanceState, at: number): Promise<BalanceDays> {
+  const [row] = await sql<{ value: BalanceDays }[]>`SELECT value FROM settings WHERE key = 'models.balance_days'`;
+  return addBalanceReadings(row?.value ?? {}, before, now, at);
+}
+
+/** Pure: the day ledger after comparing each provider's new reading with its previous one. */
+export function addBalanceReadings(ledger: BalanceDays, before: BalanceState, now: BalanceState, at: number): BalanceDays {
+  const day = beijingDate(at);
+  const oldest = beijingDate(at - (BALANCE_DAYS_KEPT - 1) * 86_400_000);
+  const out: BalanceDays = {};
+  for (const [service, days] of Object.entries(ledger)) out[service] = Object.fromEntries(Object.entries(days).filter(([d]) => d >= oldest));
+  for (const [service, reading] of Object.entries(now)) {
+    const prev = before[service];
+    const days = out[service] ?? {};
+    out[service] = days;
+    const entry = days[day] ?? { spent: 0, topped: 0, readings: 0, gaps: 0 };
+    days[day] = entry;
+    const comparable =
+      prev && typeof prev.sum === "number" && typeof reading.sum === "number" && (prev.accounts ?? 1) === (reading.accounts ?? 1) && Date.parse(prev.at) < at;
+    if (!comparable) {
+      entry.gaps++;
+      continue;
+    }
+    const change = cents(prev.sum! - reading.sum!);
+    if (change > 0) entry.spent = cents(entry.spent + change);
+    else if (change < 0) entry.topped = cents(entry.topped - change);
+    entry.readings++;
+    if (at - Date.parse(prev.at) > READING_GAP_MS) entry.gaps++;
+  }
+  return out;
+}
+
+export interface ModelSpendDay {
+  day: string;
+  /** From the provider's balance; null on a day with no comparable reading. complete: no gap that day (and the day is over). */
+  platform: { spent: number; topped_up: number; complete: boolean } | null;
+  /** From our own record of every call to this provider's models: tokens × the registered price. */
+  ledger: { spent: number; calls: number; cache_hit_tokens: number; cache_miss_tokens: number; output_tokens: number };
+}
+
+/** The model names of a provider's calls in our record (DeepSeek's are deepseek-…). */
+const MODEL_PREFIX: Record<string, string> = { deepseek: "deepseek" };
+
+/**
+ * The last `days` Beijing days of one provider, oldest first: what the provider charged by its balance, next to what we
+ * recorded for the calls to its models. Live calls only; replays and imports are not charged again.
+ */
+export async function modelSpendDays(service: string, days = 14, now = Date.now()): Promise<ModelSpendDay[]> {
+  const prefix = MODEL_PREFIX[service];
+  const today = beijingDate(now);
+  const list = Array.from({ length: days }, (_, i) => beijingDate(now - (days - 1 - i) * 86_400_000));
+  const since = new Date(Date.parse(`${list[0]}T00:00:00+08:00`));
+  const [ledgerRow] = await sql<{ value: BalanceDays }[]>`SELECT value FROM settings WHERE key = 'models.balance_days'`;
+  const rows = prefix
+    ? await sql<{ day: string; calls: number; spent: string | null; hit: string | null; miss: string | null; output: string | null }[]>`
+        SELECT pg_catalog.to_char(started_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD') AS day, count(*)::int AS calls,
+          sum(cost) FILTER (WHERE currency = 'CNY' AND cost_basis IN ('actual','estimated'))::text AS spent,
+          sum((usage->>'prompt_cache_hit_tokens')::bigint)::text AS hit,
+          sum((usage->>'prompt_cache_miss_tokens')::bigint)::text AS miss,
+          sum((usage->>'completion_tokens')::bigint)::text AS output
+        FROM receipt_attempts
+        WHERE origin = 'live' AND started_at >= ${since} AND model LIKE ${`${prefix}%`}
+        GROUP BY 1`
+    : [];
+  const byDay = new Map(rows.map((r) => [r.day, r]));
+  const platform = ledgerRow?.value?.[service] ?? {};
+  return list.map((day) => {
+    const p = platform[day];
+    const r = byDay.get(day);
+    return {
+      day,
+      platform: p && p.readings > 0 ? { spent: p.spent, topped_up: p.topped, complete: p.gaps === 0 && day < today } : null,
+      ledger: {
+        spent: cents(Number(r?.spent ?? 0)),
+        calls: r?.calls ?? 0,
+        cache_hit_tokens: Number(r?.hit ?? 0),
+        cache_miss_tokens: Number(r?.miss ?? 0),
+        output_tokens: Number(r?.output ?? 0),
+      },
+    };
+  });
 }

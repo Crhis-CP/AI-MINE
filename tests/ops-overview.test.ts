@@ -15,10 +15,14 @@ import { beijingDate } from "@amp/contracts/time";
 import { OpsOverview } from "@amp/contracts/http/private";
 import { buildApp } from "./site-app.ts";
 import { opsOverview } from "../modules/site-admin/backend/overview.ts";
+import { addBalanceReadings, readAccountBalances } from "../packages/backend/src/providers/account-balance.ts";
+import { agrees, spendSummary } from "../modules/site-admin/web/admin/overview-spend-read.ts";
 
 before(async () => void (await getBoss())); // the alert check reads the job tables
 const original = { admin: config.devAdmin, host: config.privateHost };
 after(async () => {
+  // Leave no settings behind for the other suites that read them (reconcile, balance).
+  await sql`DELETE FROM settings WHERE key IN ('reconcile.daily', 'models.balance', 'models.balance_days', 'heartbeat.worker', 'heartbeat.api')`;
   config.devAdmin = original.admin;
   config.privateHost = original.host;
   await stopBoss();
@@ -61,7 +65,7 @@ test("money running out shows as a problem with what to do, next to the days lef
   assert.match(low.title, /余额只剩 ¥4\.00/);
   assert.match(low.action ?? "", /充值/);
   assert.deepEqual(o.balance!.accounts, [
-    { service: "deepseek", name: o.balance!.accounts[0]!.name, yuan: 4, at: o.balance!.accounts[0]!.at, stale: false, days: 2 },
+    { service: "deepseek", name: o.balance!.accounts[0]!.name, yuan: 4, at: o.balance!.accounts[0]!.at, stale: false, days: 2, granted: null, topped_up: null },
   ]);
   assert.equal(o.balance!.daily_spend, 2);
   assert.deepEqual(
@@ -228,4 +232,69 @@ test("the sources with problems are read from the worker's check, most serious f
     "one source with two problems is listed once",
   );
   assert.deepEqual(troubledSources({ checked: false, checked_at: at, items }), []);
+});
+
+test("what DeepSeek charged each day is measured from its balance: down is a charge, up is a top-up, a gap is marked", () => {
+  const at = (h: number) => Date.parse("2026-12-08T00:00:00+08:00") + h * 3600_000;
+  const reading = (sum: number, h: number, accounts = 1) => ({ deepseek: { yuan: sum, sum, accounts, at: new Date(at(h)).toISOString() } });
+  let ledger = addBalanceReadings({ deepseek: { "2026-10-01": { spent: 9, topped: 0, readings: 1, gaps: 0 } } }, {}, reading(100, 1), at(1));
+  assert.deepEqual(
+    ledger.deepseek,
+    { "2026-12-08": { spent: 0, topped: 0, readings: 0, gaps: 1 } },
+    "the first reading has nothing to compare; old days are dropped",
+  );
+  ledger = addBalanceReadings(ledger, reading(100, 1), reading(97.5, 1.5), at(1.5));
+  ledger = addBalanceReadings(ledger, reading(97.5, 1.5), reading(597.5, 2), at(2)); // ¥500 topped up
+  ledger = addBalanceReadings(ledger, reading(597.5, 2), reading(596.25, 5), at(5)); // three hours apart: a gap
+  assert.deepEqual(ledger.deepseek!["2026-12-08"], { spent: 3.75, topped: 500, readings: 3, gaps: 2 });
+  ledger = addBalanceReadings(ledger, reading(596.25, 5), reading(590, 5.5, 2), at(5.5));
+  assert.equal(ledger.deepseek!["2026-12-08"]!.spent, 3.75, "a change of accounts is not a charge");
+});
+
+test("the balance job keeps the day ledger, and the overview shows it next to our record of the calls", async () => {
+  const now = Date.now();
+  process.env.LLM_BASE_URL = "https://api.deepseek.com/v1";
+  process.env.LLM_API_KEY = "sk-test-spend";
+  process.env.LLM_MODEL = "deepseek-flash";
+  await sql`DELETE FROM settings WHERE key IN ('models.balance', 'models.balance_days')`;
+  const answer = (total: string, granted: string) => async () => ({
+    ok: true,
+    json: async () => ({
+      balance_infos: [{ currency: "CNY", total_balance: total, granted_balance: granted, topped_up_balance: String(Number(total) - Number(granted)) }],
+    }),
+  });
+  await readAccountBalances({ now: now - 60 * 60_000, fetch: answer("50.00", "2.00") });
+  await readAccountBalances({ now: now - 30 * 60_000, fetch: answer("48.80", "0.80") });
+  const [receipt] = await sql<{ id: string }[]>`INSERT INTO receipts(logical_key, service, model, purpose, status)
+    VALUES(${`ov-spend-${now}`}, 'llm', 'deepseek-flash', 'analyze', 'received') RETURNING id::text`;
+  await sql`INSERT INTO receipt_attempts(receipt_id, attempt, service, model, status, usage, cost, currency, cost_basis, started_at)
+    VALUES(${receipt!.id}, 1, 'llm', 'deepseek-flash', 'received',
+      ${sql.json({ prompt_cache_hit_tokens: 9000, prompt_cache_miss_tokens: 1000, completion_tokens: 500 } as never)}, 1.18, 'CNY', 'estimated', ${new Date(now - 45 * 60_000)})`;
+
+  const o = OpsOverview.parse(await opsOverview(now));
+  const deepseek = o.model_spend!.find((p) => p.service === "deepseek")!;
+  assert.equal(deepseek.days.length, 14);
+  const today = deepseek.days.find((d) => d.day === beijingDate(now - 30 * 60_000))!;
+  assert.deepEqual(today.platform, { spent: 1.2, topped_up: 0, complete: false });
+  assert.ok(today.ledger.spent >= 1.18 && today.ledger.calls >= 1 && today.ledger.cache_hit_tokens >= 9000);
+  assert.equal(o.balance!.accounts[0]!.granted, 0.8);
+  assert.equal(o.balance!.accounts[0]!.topped_up, 48);
+  await sql`DELETE FROM receipts WHERE id = ${receipt!.id}`;
+});
+
+test("our record agrees with the charge within 5% or ¥0.30; the week needs seven days with a charge", () => {
+  const day = (d: string, platform: number | null, ledger: number, complete = true) => ({
+    day: d,
+    platform: platform === null ? null : { spent: platform, topped_up: 0, complete },
+    ledger: { spent: ledger, calls: 10, cache_hit_tokens: 80, cache_miss_tokens: 20, output_tokens: 5 },
+  });
+  assert.equal(agrees(day("2026-12-01", 10, 10.4)), true);
+  assert.equal(agrees(day("2026-12-01", 10, 11)), false);
+  assert.equal(agrees(day("2026-12-01", 1, 1.25)), true, "small days are compared in yuan");
+  assert.equal(agrees(day("2026-12-01", 10, 20, false)), null, "an incomplete day is not judged");
+  const days = ["01", "02", "03", "04", "05", "06", "07", "08"].map((n) => day(`2026-12-${n}`, 2, 2.1));
+  const s = spendSummary(days, "2026-12-08");
+  assert.deepEqual(s.week, { platform: 14, complete: true, ledger: 14.7, calls: 70, hit_rate: 0.8 });
+  assert.equal(s.today!.day, "2026-12-08");
+  assert.equal(spendSummary([day("2026-12-07", null, 1), ...days.slice(1)], "2026-12-08").week.platform, null);
 });

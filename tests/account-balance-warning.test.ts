@@ -48,7 +48,7 @@ test("the balance is asked with the key in use and kept; a provider that does no
     },
   });
   assert.deepEqual(asked, [{ url: "https://api.deepseek.com/user/balance", auth: "Bearer sk-test-balance" }]);
-  assert.deepEqual(read, { deepseek: { yuan: 25, at: new Date(NOW).toISOString(), accounts: 1 } });
+  assert.deepEqual(read, { deepseek: { yuan: 25, at: new Date(NOW).toISOString(), accounts: 1, sum: 25, granted: 0, topped: 25 } });
   for (const broken of [async () => ({ ok: false, json: async () => ({}) }), async () => Promise.reject(new Error("timeout"))])
     assert.deepEqual(await readAccountBalances({ now: NOW + 60_000, fetch: broken }), {});
   const [kept] = await sql<{ value: unknown }[]>`SELECT value FROM settings WHERE key = ${BALANCE_SETTING}`;
