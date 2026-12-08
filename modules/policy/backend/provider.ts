@@ -12,7 +12,7 @@ import { modelFor } from "@amp/backend/editorial/models";
 import { sha256, stableJson } from "@amp/backend/lib/ids";
 import { PolicyModelStagesDisabled, policyModelStagesEnabled, policyVisionEnabled } from "./pilot.ts";
 
-const Purpose = z.enum(["policy_fulltext", "policy_group", "policy_interpret", "policy_verify", "policy_vision"]);
+const Purpose = z.enum(["policy_fulltext", "policy_group", "policy_interpret", "policy_triage", "policy_verify", "policy_vision"]);
 export type PolicyPurpose = z.infer<typeof Purpose>;
 const Reference = z.strictObject({ id: z.string().min(1), version: z.string().min(1) });
 export type PolicyInputReference = z.infer<typeof Reference>;
