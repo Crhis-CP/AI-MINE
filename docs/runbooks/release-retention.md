@@ -141,7 +141,7 @@ Owner 看过预览并明确批准后，执行 `deploy/release-one.sh <完整提�
 
 维护器删除恢复点、或以自动模式（timer）清理时，必须有授权。授权有两种，范围和检查完全相同，区别只在“点一次头管多久”。
 
-**长期授权（TASK-0981）。** 规则是“发布后只留现役和最近一次回退，其余受管旧版本自动清”。它落到服务器上是一份显式文件 `.ops/retention-standing.json`。只有 Owner 本人明确同意这条长期规则之后，运维人员才可以创建它，并把 Owner 那句话所在的记录地址写进 `evidence`。维护器只读这份文件，不创建、不修改：
+**长期授权（TASK-0981）。** 规则是“发布后只留现役和最近一次回退，其余受管旧版本自动清”。它落到服务器上是一份显式文件 `.ops/retention-standing.json`。Owner 已于 2026-12-08 同意这条长期规则（`docs/00-decision-ledger.md`“发布后的旧版本自动清”一段），运维人员据此创建它，并把 Owner 那句话所在的记录地址写进 `evidence`；Owner 撤回同意时当即删掉这份文件。维护器只读这份文件，不创建、不修改：
 
 ```json
 {"policy": "live-plus-one-rollback", "keep_releases": 2, "authorized_at": "2026-12-08T20:01:28Z", "evidence": "https://github.com/…/issues/348#issuecomment-…"}
