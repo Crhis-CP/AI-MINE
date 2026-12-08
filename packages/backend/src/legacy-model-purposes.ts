@@ -18,7 +18,7 @@ const news = new Set([
   "report_monthly",
   "translate_body",
 ]);
-const policy = new Set(["policy_fulltext", "policy_group", "policy_interpret", "policy_vision", "policy_verify"]);
+const policy = new Set(["policy_fulltext", "policy_group", "policy_interpret", "policy_triage", "policy_vision", "policy_verify"]);
 export const legacyModelPurposes = Object.freeze([...news, ...policy]);
 export function legacyModelLane(purpose: string): "news" | "policy" | null {
   return news.has(purpose) ? "news" : policy.has(purpose) ? "policy" : null;

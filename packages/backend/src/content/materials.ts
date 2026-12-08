@@ -73,7 +73,8 @@ export interface MaterialInput extends MaterialSourceDateInput {
   xPost?: XPostData | null;
   raw?: unknown;
   collectionDetail?: { rules: string; checkedAt: string };
-  via: "fetch" | "ingest" | "import";
+  /** news_link: an official original a public news report links, matched to a policy source (TASK-0923). */
+  via: "fetch" | "ingest" | "import" | "news_link";
   discoveredAt?: Date;
   /** Explicit backfill: first import of a new source, or a report flagged as backfill. */
   backfill?: string | null;
@@ -248,6 +249,9 @@ async function upsertIn(db: Db, m: MaterialInput, presentation = false): Promise
   // discovery only: its title and summary are its own rendering, and taking them made the article flip
   // between the two sources' versions on every fetch. Only the article's own source revises it.
   if (existing!.source_id !== m.sourceId) return unchanged;
+  // A news report's link to an official original (TASK-0923) carries no title or body of its own: the URL stands in
+  // for the title until the original is archived, so it must never revise a material the source already lists.
+  if (m.via === "news_link") return unchanged;
   // What the row will hold after this report: a listing without body keeps the stored (extracted) body.
   const nextPost = m.xPost === undefined ? existing!.x_post : m.xPost;
   const article = nextPost && nextPost.tweetId === existing!.x_post?.tweetId ? existing!.x_article : null;
@@ -409,6 +413,12 @@ export async function policyMaterialReference(materialId: string, sourceId: stri
     FROM articles a JOIN article_discoveries d ON d.article_id=a.id
     WHERE a.id=${materialId} AND d.source_id=${sourceId} GROUP BY a.id,d.source_id`;
   return row ?? null;
+}
+
+/** Whether a source discovered this material through the given route (TASK-0923: a news link outside its directory). */
+export async function materialDiscoveredVia(materialId: string, sourceId: string, via: MaterialInput["via"], db: Db = sql): Promise<boolean> {
+  const [row] = await db`SELECT 1 FROM article_discoveries WHERE article_id=${materialId} AND source_id=${sourceId} AND via=${via} LIMIT 1`;
+  return !!row;
 }
 
 /** Keep the real stored discovery/revision stable while policy records its provenance. */

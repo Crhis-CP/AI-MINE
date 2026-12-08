@@ -820,6 +820,12 @@ test("all 30 frozen originals keep their identities and hashes; applied history 
         schemas: ["content"],
         dependsOn: ["0038_publication_source_excerpt.sql", "content/202611192000_article_content_hash_index.sql"],
       },
+      {
+        name: "policy/202612081500_policy_triage.sql",
+        module: "policy",
+        schemas: ["policy"],
+        dependsOn: ["0038_publication_source_excerpt.sql", "policy/202611051000_policy_provisions.sql"],
+      },
     ],
   );
   assert.equal(entries.length, 30);

@@ -69,7 +69,21 @@ export function verifyReply(input: Payload, verdict: (claim: Payload) => string 
     }),
   };
 }
+/** 法规初筛 (TASK-0921): a mining instrument of importance 4, citing the first part word for word when there is one. */
+export function triageReply(input: Payload, verdict = "mining_instrument") {
+  const mining = verdict === "mining_instrument";
+  return {
+    verdict,
+    importance: mining ? 4 : null,
+    title_zh: "合成矿业规章",
+    summary_zh: mining ? "合成说明：规定矿业门槛。" : null,
+    themes: mining ? ["mineral_rights"] : [],
+    evidence: input.parts.length ? [{ part: input.parts[0].ref, quote: input.parts[0].text.slice(0, 200) }] : [],
+    reason_zh: "合成provider判断",
+  };
+}
 export function answer(input: Payload): Payload {
+  if (input.document && !input.phase) return triageReply(input);
   if (!input.phase) return fulltextReply(input);
   if (input.phase === "interpret") return interpretReply(input);
   return verifyReply(input);

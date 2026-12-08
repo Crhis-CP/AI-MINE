@@ -16,7 +16,8 @@ export function currentPolicyProcessingRecipe() {
       policyVisionRecipe(),
       FULLTEXT_CANDIDATE_RECIPE,
       "interpretation-changes-1",
-      ...["policy-fulltext", "policy-interpret", "policy-verify"].map((name) => [name, promptVersion(name)]),
+      "triage-1",
+      ...["policy-fulltext", "policy-interpret", "policy-triage", "policy-verify"].map((name) => [name, promptVersion(name)]),
     ]),
   );
 }

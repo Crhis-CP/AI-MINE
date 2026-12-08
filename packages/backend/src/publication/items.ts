@@ -367,6 +367,19 @@ export async function readPublicNewsLinking(url: string, limit: number, db: Db =
     ORDER BY p.timeline_at DESC,p.article_id DESC LIMIT ${limit}`;
 }
 
+/**
+ * News whose stored links were read after the cursor, oldest first (TASK-0923 新闻反查官方原文): the policy line looks
+ * among them for official originals its sources would accept. Only rows already read (urls not null). Not filtered on
+ * the report's public state: a report that becomes public later keeps its links' timestamp and would be passed by the
+ * cursor, and the official original is judged on its own (source pattern, permission, identity, gate), never shown as
+ * news. The timestamp travels as Postgres text with microseconds; a JS Date would cut it to milliseconds and re-read the row.
+ */
+export async function readNewsLinksAfter(after: { updatedAt: string; articleId: string }, limit: number, db: Db = sql) {
+  return db<{ article_id: string; updated_at: string; urls: string[] }[]>`SELECT l.article_id,l.updated_at::text AS updated_at,l.urls
+    FROM publication.news_links l WHERE l.urls IS NOT NULL AND (l.updated_at,l.article_id)>(${after.updatedAt}::text::timestamptz,${after.articleId})
+    ORDER BY l.updated_at,l.article_id LIMIT ${Math.min(Math.max(limit, 1), 1000)}`;
+}
+
 /** Public news whose links have not been read yet (the publication.news-links repair has them queued). */
 export async function readPublicNewsLinksPending(db: Db = sql) {
   const rows = await db<{ id: string }[]>`SELECT p.article_id AS id

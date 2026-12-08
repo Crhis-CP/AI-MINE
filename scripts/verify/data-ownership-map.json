@@ -326,6 +326,10 @@
       "module": "policy",
       "access": "business"
     },
+    "policy.triage_results": {
+      "module": "policy",
+      "access": "business"
+    },
     "publication.policy_provision_sets": {
       "module": "publication",
       "access": "business"
@@ -976,6 +980,7 @@
     "modules/policy/backend/admin.ts": "publication",
     "modules/policy/backend/compare.ts": "publication",
     "modules/policy/backend/core/metadata.ts": "policy",
+    "modules/policy/backend/core/triage-answer.ts": "policy",
     "modules/policy/backend/core/originals.ts": "policy",
     "modules/policy/backend/core/provision-store.ts": "policy",
     "modules/policy/backend/core/public-state.ts": "policy",
@@ -991,6 +996,7 @@
     "modules/policy/backend/domain/receipt-recovery.ts": "policy",
     "modules/policy/backend/domain/relationship-links.ts": "publication",
     "modules/policy/backend/domain/translation-memory.ts": "policy",
+    "modules/policy/backend/domain/triage.ts": "policy",
     "modules/policy/backend/domain/vision-store.ts": "policy",
     "modules/policy/backend/publication/policies-publish.ts": "publication",
     "modules/policy/backend/publication/policy-provisions-project.ts": "publication",
