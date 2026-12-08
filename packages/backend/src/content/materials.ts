@@ -249,6 +249,9 @@ async function upsertIn(db: Db, m: MaterialInput, presentation = false): Promise
   // discovery only: its title and summary are its own rendering, and taking them made the article flip
   // between the two sources' versions on every fetch. Only the article's own source revises it.
   if (existing!.source_id !== m.sourceId) return unchanged;
+  // A news report's link to an official original (TASK-0923) carries no title or body of its own: the URL stands in
+  // for the title until the original is archived, so it must never revise a material the source already lists.
+  if (m.via === "news_link") return unchanged;
   // What the row will hold after this report: a listing without body keeps the stored (extracted) body.
   const nextPost = m.xPost === undefined ? existing!.x_post : m.xPost;
   const article = nextPost && nextPost.tweetId === existing!.x_post?.tweetId ? existing!.x_article : null;

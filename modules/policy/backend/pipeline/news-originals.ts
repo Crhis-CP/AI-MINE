@@ -1,12 +1,12 @@
 /**
- * 新闻反查官方原文 (TASK-0923): public news reports often link the official original of a legal instrument (a gazette
+ * 新闻反查官方原文 (TASK-0923): news reports often link the official original of a legal instrument (a gazette
  * resolution, a ministry decree). Each link a policy source's own single-object pattern accepts becomes a material of
  * that source (via "news_link"), so the policy pipeline archives, gates and triages the original exactly like one its
  * directory listed. The report itself never enters the policy column. No model, no fetch here: only stored links.
  */
 import { evaluateSourcePolicy, readCurrentSourcePolicy, readSourceDateContext, sourceIdsOnLane } from "@amp/backend/admin/sources";
 import { upsertMaterial } from "@amp/backend/content/materials";
-import { readPublicNewsLinksAfter } from "@amp/backend/publication/news-links";
+import { readNewsLinksAfter } from "@amp/backend/publication/news-links";
 import { runtimeControlSnapshot } from "@amp/backend/operations/lane-controls";
 import { policyProfile } from "../core/automation-profile.ts";
 
@@ -64,7 +64,7 @@ async function admitted(sourceId: string, url: string) {
  * failure on one URL is counted and skipped; the cursor still moves, the link stays in the report for a later repair.
  */
 export async function collectNewsOriginals(after: NewsOriginalsCursor, limit = NEWS_ORIGINALS_REPORTS): Promise<NewsOriginalsResult> {
-  const reports = await readPublicNewsLinksAfter(after, limit);
+  const reports = await readNewsLinksAfter(after, limit);
   const last = reports.at(-1);
   const result: NewsOriginalsResult = {
     cursor: last ? { updatedAt: last.updated_at, articleId: last.article_id } : after,

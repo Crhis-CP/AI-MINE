@@ -1,4 +1,4 @@
-// 新闻反查官方原文 (TASK-0923): an official original a public news report links becomes a material of the policy source
+// 新闻反查官方原文 (TASK-0923): an official original a news report links becomes a material of the policy source
 // whose single-object pattern accepts it; it is queued for acquisition and is current even outside the source directory.
 import "./setup.ts";
 import assert from "node:assert/strict";
@@ -37,13 +37,16 @@ test("a linked official original becomes a news_link material of the matching po
   const f = await fixture();
   const linked = "https://source.invalid/laws/linked-by-news";
   await report([linked, "https://elsewhere.invalid/laws/x", "https://news.example.invalid/other"]);
-  await report(["https://source.invalid/laws/private-report"], "withdrawn");
+  // A report not public yet (or no longer): its links count too, since a later change of its public state does not
+  // move the links' timestamp and the cursor would pass it for good. The original is judged on its own.
+  const notPublic = "https://source.invalid/laws/not-public-report";
+  await report([notPublic], "withdrawn");
   const first = await collectNewsOriginals(NEWS_ORIGINALS_START);
-  assert.equal(first.reports, 1, "only the public report is read");
-  assert.equal(first.created, 1);
-  assert.deepEqual(first.bySource, { [f.sourceId]: 1 });
+  assert.equal(first.reports, 2);
+  assert.equal(first.created, 2);
+  assert.deepEqual(first.bySource, { [f.sourceId]: 2 });
   assert.deepEqual(await discoveries(linked), [{ source_id: f.sourceId, via: "news_link" }]);
-  assert.equal((await discoveries("https://source.invalid/laws/private-report")).length, 0, "a withdrawn report links nothing");
+  assert.deepEqual(await discoveries(notPublic), [{ source_id: f.sourceId, via: "news_link" }]);
   assert.equal((await discoveries("https://elsewhere.invalid/laws/x")).length, 0, "no source accepts another site");
   // Queued for acquisition at once.
   assert.equal(await queueNewsLinkedMaterial(f.sourceId, first.materials[0]!.materialId), true);
@@ -52,13 +55,18 @@ test("a linked official original becomes a news_link material of the matching po
   // From the start again: idempotent, no second material.
   const again = await collectNewsOriginals(NEWS_ORIGINALS_START);
   assert.equal(again.created, 0);
-  assert.equal(again.matched, 1);
+  assert.equal(again.matched, 2);
   // From the returned cursor: nothing new to read.
   assert.equal((await collectNewsOriginals(first.cursor)).reports, 0);
-  // The material the source already listed only gains a discovery, it is not created again.
+  // The material the source already listed only gains a discovery: not created again, title and revision untouched.
+  const before = await sql`SELECT title,revision,content_hash FROM articles WHERE source_id=${f.sourceId} AND url=${f.url}`;
   await report([f.url]);
   const listed = await collectNewsOriginals(first.cursor);
   assert.equal(listed.created, 0);
+  assert.deepEqual(
+    (await sql`SELECT title,revision,content_hash FROM articles WHERE source_id=${f.sourceId} AND url=${f.url}`).map((r) => ({ ...r })),
+    before.map((r) => ({ ...r })),
+  );
   assert.deepEqual(await discoveries(f.url), [
     { source_id: f.sourceId, via: "fetch" },
     { source_id: f.sourceId, via: "news_link" },
@@ -71,10 +79,10 @@ test("in a directory-managed source, a news-linked material is current; one its 
   const linked = "https://source.invalid/laws/directory-outside";
   await report([linked]);
   const result = await collectNewsOriginals(NEWS_ORIGINALS_START);
-  // Every public report linking an address this source accepts gave it a material: this one and the earlier test's
-  // two (its linked original and the first fixture's own law, both under the same synthetic pattern).
+  // Every report linking an address this source accepts gave it a material: this one and the earlier test's three
+  // (its two linked originals and the first fixture's own law, all under the same synthetic pattern).
   const linkedIds = result.materials.filter((m) => m.sourceId === f.sourceId).map((m) => m.materialId);
-  assert.equal(linkedIds.length, 3);
+  assert.equal(linkedIds.length, 4);
   await sql`DELETE FROM policy.material_workflows`;
   await discoverPolicyWorkflows(100);
   const rows = await sql<{ material_id: string }[]>`SELECT material_id FROM policy.material_workflows WHERE source_id=${f.sourceId}`;
