@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useTr, useDateFormat } from "../../i18n";
 import type { HeatPoint } from "@amp/contracts/site";
 import { useEntrance } from "../../lib/hydration";
+import { smoothArea, smoothLine } from "../hot/smooth";
 
 const HOUR = 3600 * 1000;
 const W = 742;
@@ -61,15 +62,23 @@ export function HeatChart({ points }: { points: HeatPoint[] }) {
       }
     }
     if (run.length) runs.push(run);
-    const line = runs.map((r) => r.map((s, i) => `${i ? "L" : "M"}${x(s.t).toFixed(1)} ${y(s.p.heat).toFixed(1)}`).join(" ")).join(" ");
+    // Each run is one smooth line through its hours (smooth.ts): no saw between reports, values unchanged.
+    const line = runs.map((r) => smoothLine(r.map((s) => [x(s.t), y(s.p.heat)] as const))).join(" ");
     const area = runs
-      .map((r) => {
-        const a = r.map((s, i) => `${i ? "L" : "M"}${x(s.t).toFixed(1)} ${y(s.p.heat).toFixed(1)}`).join(" ");
-        if (r.length === 1) return "";
-        return `${a} L${x(r[r.length - 1]!.t).toFixed(1)} ${base} L${x(r[0]!.t).toFixed(1)} ${base} Z`;
-      })
+      .map((r) =>
+        r.length === 1
+          ? ""
+          : smoothArea(
+              r.map((s) => [x(s.t), y(s.p.heat)] as const),
+              base,
+            ),
+      )
       .join(" ");
-    const labels = [0, 1 / 3, 2 / 3, 1].map((f) => t0 + Math.round((f * span) / HOUR) * HOUR);
+    // Four labels on evenly spaced whole hours; a short range gets fewer, never two crowded together (TASK-0930).
+    const hours = Math.round(span / HOUR),
+      every = Math.max(1, Math.ceil(hours / 3));
+    const labels = Array.from({ length: Math.floor(hours / every) + 1 }, (_, i) => t0 + i * every * HOUR).filter((t) => t0 + span - t >= every * HOUR * 0.75);
+    labels.push(t0 + span);
     return { seen, last, peak, change, ticks, x, y, base, line, area, labels };
   }, [series]);
   if (!geometry) {
