@@ -37,7 +37,7 @@ import { argentineLifecycle, type ArLifecycle } from "../core/ar-lifecycle.ts";
 import { readCachedPolicyText } from "../core/provision-store.ts";
 import { projectPolicyProvisions } from "./policy-provisions-project.ts";
 import { policyTriageEnforced } from "../pilot.ts";
-import { gateWithTriage, readPolicyTriage, withTriageFacts } from "../domain/triage.ts";
+import { gateWithTriage, readLatestPolicyTriage, withTriageFacts } from "../domain/triage.ts";
 
 export async function setPolicyPublicationState(id: string, input: { withdrawn?: boolean; paused?: boolean; reason: string; actor: string }) {
   if (!input.reason.trim() || !input.actor.trim()) throw new Error("Publication control needs reason and actor");
@@ -126,7 +126,7 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
   const officialText = await readCachedPolicyText(snapshot.revisionId);
   // 法规初筛 (TASK-0921): once enforced, a stored model answer replaces the gate's keyword reading of mining relevance
   // (structural refusals stand). In the shadow (POLICY_TRIAGE_ENFORCE off) the answer is stored but publication ignores it.
-  const triage = policyTriageEnforced() ? await readPolicyTriage(snapshot.revisionId) : null;
+  const triage = policyTriageEnforced() ? await readLatestPolicyTriage(snapshot.revisionId) : null;
   const gate = gateWithTriage(
     classifyInstrument({
       title: meta.originalTitle,

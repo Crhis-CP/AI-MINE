@@ -174,8 +174,10 @@ export async function advancePolicyMaterial(
     if (result.status === "paused") return save(row, "triage", "pending", "处理已暂停", interval);
     if (["waiting_control", "waiting_receipt", "provider_unavailable"].includes(result.status)) return save(row, "triage", "pending", result.status, 1);
     // Changed underneath: archive again. Other failures wait for the receipt recovery or a recheck, unpublished.
-    if (result.status === "stale" || result.status === "no_original") return save(row, "acquire", "pending", result.status, 0);
-    if (result.status !== "triaged" && result.status !== "not_needed") return save(row, "triage", result.status, "初筛未完成，等待回执核对", interval);
+    if (result.status === "stale") return save(row, "acquire", "pending", result.status, 0);
+    // No stored body to read (or the original is unreadable now): nothing to triage, so the keyword gate decides as
+    // before; the next recheck tries again at the normal interval rather than looping.
+    if (!["triaged", "not_needed", "no_original"].includes(result.status)) return save(row, "triage", result.status, "初筛未完成，等待回执核对", interval);
     const basic = await ports.publish({ expressionId: row.expression_id });
     if (basic.status === "pending" && basic.reason === "paused") return save(row, "publish", "pending", "公开已暂停", 1);
     if (basic.status === "pending" && (basic.reason === "withdrawn" || basic.reason === "not_instrument"))

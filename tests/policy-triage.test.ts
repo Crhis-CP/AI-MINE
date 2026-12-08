@@ -12,7 +12,7 @@ import { capturePolicyMaterial } from "../modules/policy/backend/domain/capture.
 import { readPolicyWorkflow, advancePolicyMaterial, discoverPolicyWorkflows, type PolicyAutomationPorts } from "../modules/policy/backend/domain/automation.ts";
 import { policyQueues } from "../modules/policy/backend/jobs.ts";
 import { classifyInstrument } from "../modules/policy/backend/core/instrument-gate.ts";
-import { triageShadowReport } from "../modules/policy/backend/publication/policy-regate.ts";
+import { regatePolicyDocuments, triageShadowReport } from "../modules/policy/backend/publication/policy-regate.ts";
 import {
   checkTriage,
   gateWithTriage,
@@ -159,6 +159,9 @@ test("the answer replaces only the keyword reading of mining relevance; structur
   assert.equal(gateWithTriage(housing, triage("not_instrument")).reason, "not_normative");
   assert.equal(triageWantsComplete(triage("mining_instrument")), true);
   assert.equal(triageWantsComplete({ ...triage("mining_instrument"), importance: 2 }), false);
+  assert.equal(triageWantsComplete(triage("not_mining")), false);
+  assert.equal(triageWantsComplete(triage("uncertain")), true, "an undecided answer keeps the earlier path");
+  assert.equal(triageWantsComplete(null), true, "no answer keeps the earlier path");
 });
 
 test("with the model stages off nothing is triaged and the keyword gate publishes as before", async (t) => {
@@ -194,6 +197,11 @@ test("a never-public document waits for triage; “not mining” keeps it hidden
     JOIN publication.policy_ids i ON i.public_id=d.id WHERE i.kind='material' AND i.internal_id=${job.materialId}`;
   assert.equal(doc!.automatic_excluded, true);
   assert.match(doc!.instrument_gate_hold.recipe, /policy-triage-1\//, "the hold names the triage, so it can be found and undone");
+  // The re-gate agrees with the publisher once enforced: --apply does not lift the triage hold.
+  await regatePolicyDocuments({ mode: "apply" });
+  const [still] = await sql`SELECT d.automatic_excluded FROM publication.policy_documents d
+    JOIN publication.policy_ids i ON i.public_id=d.id WHERE i.kind='material' AND i.internal_id=${job.materialId}`;
+  assert.equal(still!.automatic_excluded, true);
   // A recheck of the unchanged original reuses the stored answer.
   await advancePolicyMaterial(job, "acquire", ports, { root, collectionEnabled: true });
   assert.equal(triageCalls(), before + 1);
@@ -229,7 +237,7 @@ test("a mining instrument is published; importance below 3 stops at basic facts,
   }
 });
 
-test("an answer whose quote is not in the text is uncertain: the keyword decision stands and nothing goes to the complete interpretation", async () => {
+test("an answer whose quote is not in the text is uncertain: the keyword decision stands and the complete interpretation runs as before", async () => {
   reset();
   quote = () => "invented sentence that the original never says";
   const { f, job, ports, visible, row } = await setup();
@@ -238,7 +246,7 @@ test("an answer whose quote is not in the text is uncertain: the keyword decisio
   const [stored] = await sql`SELECT verdict FROM policy.triage_results WHERE revision_id=${(await row())!.document_revision_id}`;
   assert.equal(stored!.verdict, "uncertain");
   assert.equal(await visible(), true, "the keyword gate passes this synthetic mining decree");
-  assert.deepEqual([(await row())?.stage, (await row())?.status], ["acquire", "triaged"]);
+  assert.deepEqual([(await row())?.stage, (await row())?.status], ["fulltext", "pending"], "an undecided triage never costs the interpretation");
   const card = (await listPolicies({ page: 1, page_size: 100 })).items.find((item) => item.original_url === f.url)!;
   assert.equal(card.summary, null, "an uncertain answer adds nothing to the card");
   assert.equal(card.importance ?? null, null);
@@ -305,4 +313,17 @@ test("shadow (POLICY_TRIAGE_ENFORCE off): triage is stored but publication is ex
   await advancePolicyMaterial(job, "acquire", ports, { root, collectionEnabled: true });
   assert.equal(triageCalls(), before + 1);
   assert.equal(await visible(), false);
+});
+
+test("a revision triage did not run for keeps the earlier path to the complete interpretation", async (t) => {
+  reset();
+  const { job, ports, row } = await setup();
+  config.modelCallsEnabled = false;
+  t.after(() => {
+    config.modelCallsEnabled = true;
+  });
+  const before = triageCalls();
+  await advancePolicyMaterial(job, "acquire", ports, { root, collectionEnabled: true });
+  assert.equal(triageCalls(), before);
+  assert.deepEqual([(await row())?.stage, (await row())?.status], ["fulltext", "pending"], "not parked as a finished low-importance triage");
 });

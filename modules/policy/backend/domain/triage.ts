@@ -173,21 +173,39 @@ export function withTriageFacts(policy: Policy, triage: TriageResult | null, ori
     importance: triage.importance,
   };
 }
-/** Whether a triaged revision goes on to the complete interpretation. */
-export const triageWantsComplete = (triage: TriageResult | null) => triage?.verdict === "mining_instrument" && (triage.importance ?? 0) >= TRIAGE_COMPLETE_FROM;
+/**
+ * Whether a revision the keyword gate let through goes on to the complete interpretation. Only a definite answer narrows
+ * it: no answer (triage did not run) and an uncertain answer (including a failed format or quote check) keep the earlier
+ * path, so nothing loses its interpretation because the triage could not decide.
+ */
+export const triageWantsComplete = (triage: TriageResult | null) =>
+  !triage || triage.verdict === "uncertain" || (triage.verdict === "mining_instrument" && (triage.importance ?? 0) >= TRIAGE_COMPLETE_FROM);
 
+/** The answer bought under the current recipe: decides whether a new answer is bought. */
 export async function readPolicyTriage(revisionId: string, db: Db = sql): Promise<TriageResult | null> {
   const [row] = await db<{ result: TriageResult }[]>`SELECT result FROM policy.triage_results WHERE revision_id=${revisionId} AND recipe=${triageRecipe()}`;
+  return row?.result ?? null;
+}
+/**
+ * The newest stored answer for a revision under any recipe: what publication and routing use, so a prompt change does
+ * not drop every decision back to the keyword gate until each revision is triaged again.
+ */
+export async function readLatestPolicyTriage(revisionId: string, db: Db = sql): Promise<TriageResult | null> {
+  const [row] = await db<{ result: TriageResult }[]>`
+    SELECT result FROM policy.triage_results WHERE revision_id=${revisionId} ORDER BY created_at DESC,recipe DESC LIMIT 1`;
   return row?.result ?? null;
 }
 
 /** The keyword gate for an archived revision, read the same way publication reads it. */
 async function keywordGate(input: { expressionId: string; revisionId: string; sourceId: string }) {
+  return (await keywordView(input))?.gate ?? null;
+}
+async function keywordView(input: { expressionId: string; revisionId: string; sourceId: string }) {
   const meta = await readPolicyMetadataObservation(input.expressionId);
   if (!meta || meta.documentRevisionId !== input.revisionId) return null;
   const [expression] = await sql<{ language: string }[]>`SELECT language FROM policy.expressions WHERE id=${input.expressionId}`;
   const text = await readCachedPolicyText(input.revisionId);
-  return classifyInstrument({
+  const gate = classifyInstrument({
     title: meta.originalTitle,
     number: meta.documentNumber,
     issuer: meta.authority,
@@ -196,6 +214,44 @@ async function keywordGate(input: { expressionId: string; revisionId: string; so
     language: expression?.language ?? null,
     sourceId: input.sourceId,
   });
+  return { gate, title: meta.originalTitle };
+}
+export type TriagedRevision = {
+  sourceId: string;
+  materialId: string;
+  expressionId: string;
+  revisionId: string;
+  title: string;
+  keyword: InstrumentGateResult;
+  triage: TriageResult;
+};
+/**
+ * Every current workflow revision with a stored answer, beside the keyword gate's reading of it (for the shadow report),
+ * and how many revisions wait in the triage stage. Read-only.
+ */
+export async function listTriagedRevisions(): Promise<{ revisions: TriagedRevision[]; waiting: number }> {
+  const rows = await sql<{ source_id: string; material_id: string; expression_id: string; revision_id: string; result: TriageResult | null }[]>`
+    SELECT w.source_id,w.material_id,w.expression_id,w.document_revision_id AS revision_id,
+      (SELECT t.result FROM policy.triage_results t WHERE t.revision_id=w.document_revision_id ORDER BY t.created_at DESC,t.recipe DESC LIMIT 1) AS result
+    FROM policy.material_workflows w WHERE w.expression_id IS NOT NULL AND w.document_revision_id IS NOT NULL
+    ORDER BY w.source_id,w.material_id`;
+  const [waiting] = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM policy.material_workflows WHERE stage='triage'`;
+  const revisions: TriagedRevision[] = [];
+  for (const row of rows) {
+    if (!row.result) continue;
+    const view = await keywordView({ expressionId: row.expression_id, revisionId: row.revision_id, sourceId: row.source_id });
+    if (!view) continue;
+    revisions.push({
+      sourceId: row.source_id,
+      materialId: row.material_id,
+      expressionId: row.expression_id,
+      revisionId: row.revision_id,
+      title: view.title,
+      keyword: view.gate,
+      triage: row.result,
+    });
+  }
+  return { revisions, waiting: waiting?.n ?? 0 };
 }
 /**
  * Whether this revision still needs a triage answer: none stored under the current recipe, and the keyword gate did not
@@ -208,7 +264,7 @@ export async function policyTriageNeeded(input: { expressionId: string; revision
 }
 /** Whether a revision goes on to the complete interpretation: only a triaged mining instrument of enough importance. */
 export async function policyTriageWantsComplete(revisionId: string) {
-  return triageWantsComplete(await readPolicyTriage(revisionId));
+  return triageWantsComplete(await readLatestPolicyTriage(revisionId));
 }
 
 type Proof = NonNullable<Awaited<ReturnType<typeof readPolicyResponse>>>;
@@ -257,7 +313,9 @@ export async function runPolicyTriage(expressionId: string, options: { root: Abo
   const inputHash = sha256(stableJson([recipe, snapshot.revisionId, payload])),
     stageId = sha256(stableJson(["policy-triage", inputHash])),
     manifestId = sha256(stableJson(["policy-triage-revision", snapshot.revisionId]));
-  const main = snapshot.resources.find((resource) => resource.url === snapshot.manifest.identity.officialUrl) ?? snapshot.resources[0];
+  const official = snapshot.resources.find((resource) => resource.url === snapshot.manifest.identity.officialUrl);
+  // A metadata-only landing page is stored without a body; the manifest then names the first resource that has one.
+  const main = official?.sha256 ? official : snapshot.resources.find((resource) => resource.sha256);
   if (!main?.sha256) return done("no_original");
   const input: PreparedPolicyInput = {
     usageObject: { kind: "policy", id: snapshot.versionId },
@@ -308,9 +366,12 @@ export async function runPolicyTriage(expressionId: string, options: { root: Abo
       }
       if (!proof || !matches(proof)) return done("invalid_receipt_proof");
     }
-    const triage = checkTriage(decode(proof), parts, recipe);
+    const decoded = decode(proof);
+    const triage = checkTriage(decoded, parts, recipe);
+    // An honest “uncertain” is an accepted answer; only a reply the check had to downgrade is settled as rejected.
+    const accepted = triage.verdict !== "uncertain" || TriageReply.safeParse(decoded).data?.verdict === "uncertain";
     const saved = await withCurrentPolicyOriginal(run, async (tx) => {
-      const settled = await settlePolicyResponse(tx, { receiptId: proof!.receiptId, attemptId: proof!.attemptId }, triage.verdict !== "uncertain");
+      const settled = await settlePolicyResponse(tx, { receiptId: proof!.receiptId, attemptId: proof!.attemptId }, accepted);
       if (!settled) return false;
       await tx`INSERT INTO policy.triage_results(revision_id,recipe,expression_id,verdict,importance,result,receipt_id)
         VALUES(${snapshot.revisionId},${recipe},${expressionId},${triage.verdict},${triage.importance},${tx.json(triage as never)},${proof!.receiptId})

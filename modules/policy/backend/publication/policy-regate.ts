@@ -10,7 +10,8 @@ import { readCachedPolicyText } from "../core/provision-store.ts";
 import { observedPolicyDocumentType } from "../core/metadata.ts";
 import { applyInstrumentGate } from "./policies-publish.ts";
 import { audit } from "@amp/backend/admin/auth";
-import { gateWithTriage, readPolicyTriage } from "../domain/triage.ts";
+import { gateWithTriage, listTriagedRevisions, readLatestPolicyTriage, triageWantsComplete } from "../domain/triage.ts";
+import { policyTriageEnforced } from "../pilot.ts";
 
 const ACTOR = "system:policy-regate";
 type Row = {
@@ -102,7 +103,9 @@ export async function regatePolicyDocuments(options: { mode: "dry-run" | "apply"
       report.skipped.withdrawn++;
       continue;
     }
-    const gate: InstrumentGateResult = await gateStoredDocument(row);
+    // Once the 法规初筛 is enforced the publisher reads its answer; the re-gate must agree, or --apply would undo it.
+    const keyword = await gateStoredDocument(row);
+    const gate: InstrumentGateResult = policyTriageEnforced() ? gateWithTriage(keyword, await readLatestPolicyTriage(row.native_revision_id)) : keyword;
     if (gate.publishable) {
       report.passing++;
       if (row.instrument_gate_hold) report.release++;
@@ -135,7 +138,7 @@ export async function regatePolicyDocuments(options: { mode: "dry-run" | "apply"
 }
 
 export type TriageShadowSample = {
-  policyId: string;
+  policyId: string | null;
   sourceId: string;
   title: string;
   titleZh: string | null;
@@ -145,35 +148,31 @@ export type TriageShadowSample = {
   reason: string;
 };
 export type TriageShadowReport = {
-  documents: number;
+  /** Current revisions with a stored answer, and revisions still waiting in the triage stage. */
   triaged: number;
   waiting: number;
   byVerdict: Record<string, number>;
   byImportance: Record<string, number>;
-  /** Public now (the keyword gate passes and no hold), hidden once POLICY_TRIAGE_ENFORCE is on. */
+  /** Public now (not withdrawn, not excluded) and passing the keyword gate, hidden once POLICY_TRIAGE_ENFORCE is on. */
   wouldHide: number;
-  /** Refused now by the keyword gate's “与矿业无关”, released once enforced. */
+  /** Refused now by the keyword gate's “与矿业无关” (public or never published), released once enforced. */
   wouldRelease: number;
-  /** Mining instruments of importance ≥3 (the complete interpretation runs for these). */
+  /** Answers that send a revision to the complete interpretation (mining instrument of importance ≥3, or uncertain). */
   complete: number;
   samples: { hide: TriageShadowSample[]; release: TriageShadowSample[]; important: TriageShadowSample[] };
 };
 
 /**
- * The 法规初筛 shadow report (TASK-0921): what POLICY_TRIAGE_ENFORCE would change, read from the stored triage answers of
- * every document's newest edition. Read-only: no model, no write. Withdrawn documents and model exclusions are left out.
+ * The 法规初筛 shadow report (TASK-0921): what POLICY_TRIAGE_ENFORCE would change. Driven by the current workflow
+ * revisions that have a stored answer, so never-published documents the keyword gate refused are counted too.
+ * Read-only: no model, no write. Withdrawn documents are left out.
  */
 export async function triageShadowReport(options: { samples?: number } = {}): Promise<TriageShadowReport> {
   const limit = options.samples ?? 50;
-  const rows = await sql<Row[]>`
-    SELECT DISTINCT ON (e.policy_id) e.policy_id,e.source_id,e.source_language,e.native_revision_id,coalesce(e.basic_card,e.complete_card) AS card,
-      d.withdrawn,d.automatic_excluded,d.instrument_gate_hold
-    FROM publication.policy_editions e JOIN publication.policy_documents d ON d.id=e.policy_id
-    ORDER BY e.policy_id,e.released_at DESC,e.id DESC`;
+  const { revisions, waiting } = await listTriagedRevisions();
   const report: TriageShadowReport = {
-    documents: 0,
     triaged: 0,
-    waiting: 0,
+    waiting,
     byVerdict: {},
     byImportance: {},
     wouldHide: 0,
@@ -181,30 +180,30 @@ export async function triageShadowReport(options: { samples?: number } = {}): Pr
     complete: 0,
     samples: { hide: [], release: [], important: [] },
   };
-  for (const row of rows) {
-    if (row.withdrawn || (row.automatic_excluded && !row.instrument_gate_hold)) continue;
-    report.documents++;
-    const keyword = await gateStoredDocument(row);
-    const triage = await readPolicyTriage(row.native_revision_id);
-    if (!triage) {
-      if (keyword.publishable || keyword.reason === "not_mining") report.waiting++;
-      continue;
-    }
+  for (const item of revisions) {
+    const [doc] = await sql<{ id: string; withdrawn: boolean; automatic_excluded: boolean }[]>`
+      SELECT d.id,d.withdrawn,d.automatic_excluded FROM publication.policy_documents d
+      WHERE d.id IN (SELECT policy_id FROM publication.policy_editions WHERE native_expression_id=${item.expressionId}
+        UNION SELECT public_id FROM publication.policy_ids WHERE kind='material' AND internal_id=${item.materialId})
+      LIMIT 1`;
+    if (doc?.withdrawn) continue;
+    const { keyword, triage } = item;
     report.triaged++;
     bump(report.byVerdict, triage.verdict);
     if (triage.importance) bump(report.byImportance, String(triage.importance));
     const enforced = gateWithTriage(keyword, triage);
     const sample: TriageShadowSample = {
-      policyId: row.policy_id,
-      sourceId: row.source_id,
-      title: row.card?.original_title ?? "",
+      policyId: doc?.id ?? null,
+      sourceId: item.sourceId,
+      title: item.title,
       titleZh: triage.title_zh,
       verdict: triage.verdict,
       importance: triage.importance,
       keyword: `${keyword.reason}（${INSTRUMENT_GATE_REASON_ZH[keyword.reason]}）`,
       reason: triage.reason_zh,
     };
-    if (keyword.publishable && !enforced.publishable) {
+    const publicNow = !!doc && !doc.automatic_excluded && keyword.publishable;
+    if (publicNow && !enforced.publishable) {
       report.wouldHide++;
       if (report.samples.hide.length < limit) report.samples.hide.push(sample);
     }
@@ -212,10 +211,8 @@ export async function triageShadowReport(options: { samples?: number } = {}): Pr
       report.wouldRelease++;
       if (report.samples.release.length < limit) report.samples.release.push(sample);
     }
-    if (triage.verdict === "mining_instrument" && (triage.importance ?? 0) >= 3) {
-      report.complete++;
-      if ((triage.importance ?? 0) >= 4 && report.samples.important.length < limit) report.samples.important.push(sample);
-    }
+    if (enforced.publishable && triageWantsComplete(triage)) report.complete++;
+    if ((triage.importance ?? 0) >= 4 && report.samples.important.length < limit) report.samples.important.push(sample);
   }
   return report;
 }
