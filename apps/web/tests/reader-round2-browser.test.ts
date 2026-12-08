@@ -486,10 +486,11 @@ test("the public web entry proxies the v3 specification and its guide links to w
   const spec = await fetch(`${origin}/openapi-v3.json`);
   assert.equal(spec.status, 200);
   assert.deepEqual(await spec.json(), { openapi: "3.1.0", info: { title: "Fixture v3" }, paths: { "/api/v3/items": {} } });
+  // The Agent page (TASK-1011) links the specification and offers the daily brief; the v1 item list is not shown.
   const guide = await fetch(`${origin}/agent?tab=api`);
   assert.equal(guide.status, 200);
   const html = await guide.text();
-  assert.match(html, /href="\/openapi-v3\.json"/);
-  assert.match(html, /\/api\/v3\/items\?view=featured/);
+  assert.match(html, /href="[^"]*\/openapi-v3\.json"/);
+  assert.match(html, /\/api\/v1\/agent\/brief/);
   assert.doesNotMatch(html, /\/api\/v1\/items/);
 });

@@ -1,15 +1,7 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import { requestNotice, serverModules } from "@amp/backend/modules";
 import type { z } from "zod";
-import {
-  agentRoutes,
-  AgentLatestQuery,
-  AgentBriefQuery,
-  AgentSearchQuery,
-  AgentHotQuery,
-  AgentStoryQuery,
-  AgentEmptyQuery,
-} from "@amp/contracts/http/agent";
+import { agentRoutes, AgentLatestQuery, AgentBriefQuery, AgentSearchQuery, AgentHotQuery, AgentStoryQuery, AgentEmptyQuery } from "@amp/contracts/http/agent";
 import { V1_CACHE_CONTROL } from "@amp/contracts/http-policy";
 import { canonicalCategoryFilter } from "@amp/contracts/taxonomy";
 import {

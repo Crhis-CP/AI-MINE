@@ -17,6 +17,8 @@ export default [
     route("en?/policies", "routes/policies.tsx"),
     // 金属价格 (TASK-0941), the metals module's page rewritten here.
     route("en?/metals", "routes/metals.tsx"),
+    // Agent 接入 (TASK-1011): pick what to follow, copy one sentence for your own AI.
+    route("en?/agent", "routes/agent.tsx"),
     route("*", "routes/not-found.tsx"),
   ]),
 ] satisfies RouteConfig;

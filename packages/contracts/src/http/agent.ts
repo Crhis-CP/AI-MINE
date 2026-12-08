@@ -92,6 +92,16 @@ export const AgentBriefQuery = z.strictObject({
   window: z.enum(["24h", "7d"]).default("24h"),
   limit: integer(30, "10"),
 });
+/** The address of a brief with only the choices that differ from the defaults; the page, the guide and tests build it here. */
+export function briefPath(q: { countries?: readonly string[]; metals?: readonly string[]; mode?: "selected" | "all"; law?: boolean; window?: "24h" | "7d" }) {
+  const parts: string[] = [];
+  if (q.countries?.length) parts.push(`country=${q.countries.join(",")}`);
+  if (q.metals?.length) parts.push(`metal=${q.metals.join(",")}`);
+  if (q.mode === "all") parts.push("mode=all");
+  if (q.law === false) parts.push("law=0");
+  if (q.window === "7d") parts.push("window=7d");
+  return `/api/v1/agent/brief${parts.length ? `?${parts.join("&")}` : ""}`;
+}
 export const AgentHotQuery = z.strictObject({ limit: integer(10, "10") });
 export const AgentStoryQuery = z.strictObject({ limit: integer(50, "20") });
 export const AgentStoryParams = z.strictObject({ publicId: z.string().min(1).max(128) });

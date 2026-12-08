@@ -54,7 +54,14 @@ test("the rewritten reader becomes the default only once it serves every page th
 });
 
 // Page by page (TASK-0791): which build answers an address, and which presses leave a build as whole-document loads.
-const SAMPLE: Record<keyof typeof READER_PAGES, string> = { item: "/items/abc123", home: "/", all: "/all", policies: "/policies", metals: "/metals" };
+const SAMPLE: Record<keyof typeof READER_PAGES, string> = {
+  item: "/items/abc123",
+  home: "/",
+  all: "/all",
+  policies: "/policies",
+  metals: "/metals",
+  agent: "/agent",
+};
 
 test("every switchable page is a page of both readers once listed, and answers only its own addresses", () => {
   for (const [page, address] of Object.entries(SAMPLE)) {
@@ -79,6 +86,8 @@ test("every switchable page is a page of both readers once listed, and answers o
     "/all/x",
     "/metalsx",
     "/metals/copper",
+    "/agentx",
+    "/agent/x",
     "/items",
     "/items/abc123/other",
     "/items/abc123/original/x",
@@ -107,6 +116,8 @@ test("every switchable page is a page of both readers once listed, and answers o
     "/en/policies",
     "/metals",
     "/en/metals",
+    "/agent",
+    "/en/agent",
   ]) {
     assert.ok(served(rewrittenReaderRoutes, address), `the rewrite does not route ${address}`);
     assert.ok(served(oldReaderRoutes, address), `the old reader does not route ${address}`);
