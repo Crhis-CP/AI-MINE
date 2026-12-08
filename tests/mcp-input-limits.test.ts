@@ -23,14 +23,14 @@ test("public MCP rejects structural amplification before schema validation", asy
       payload: { jsonrpc: "2.0", id: 1, method, params },
     });
   for (const args of [
-    Object.fromEntries(Array.from({ length: 17 }, (_, index) => [`unknown${index}`, index])),
-    { q: { nested: Array.from({ length: 17 }, () => null) } },
+    Object.fromEntries(Array.from({ length: 21 }, (_, index) => [`unknown${index}`, index])),
+    { q: { nested: Array.from({ length: 21 }, () => null) } },
   ]) {
     const response = await request("tools/call", { name: T.search, arguments: args });
     assert.equal(response.statusCode, 200);
     const result = rpc(response.body).result;
     assert.equal(result.isError, true);
-    assert.match(result.content[0].text, /element.*16|16.*element/i, "the SDK must reject before expanding schema errors");
+    assert.match(result.content[0].text, /element.*20|20.*element/i, "the SDK must reject before expanding schema errors");
   }
   const healthy = await request("tools/list", {});
   assert.equal(healthy.statusCode, 200);

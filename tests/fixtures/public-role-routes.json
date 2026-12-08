@@ -48,6 +48,17 @@
     "noDataReason": "协议入口；stateless legacy GET 返回405，真实数据查询另由只读tools/call POST验证"
   },
   {
+    "route": "GET /api/mcp/server-card",
+    "cases": [
+      {
+        "url": "/api/mcp/server-card",
+        "status": 200,
+        "contains": ["server-card.schema.json", "streamable-http", "/api/mcp"]
+      }
+    ],
+    "noDataReason": "由站点配置生成的服务器名片（SEP-2127），无数据库内容分支"
+  },
+  {
     "route": "GET /api/site/changelog",
     "cases": [
       {

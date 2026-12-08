@@ -214,13 +214,10 @@ export function reportAnswer(result: NonNullable<Awaited<ReturnType<typeof machi
   );
 }
 
-export interface BriefQuery {
+export interface BriefQuery extends BriefFilter {
   countries: string[];
   metals: AgentMetal[];
-  mode: "selected" | "all";
   law: boolean;
-  window: AgentWindow;
-  limit: number;
 }
 type PolicyItem = Awaited<ReturnType<typeof listPolicies>>["items"][number];
 export interface Brief {
@@ -242,17 +239,28 @@ export function briefLaw(card: PolicyItem): boolean {
   if (card.importance) return card.importance >= 3;
   return card.jurisdictions.some((j) => j.kind !== "subdivision") && ["law", "regulation", "amendment", "treaty"].includes(card.nature.code);
 }
+/** What a brief filters news by; the MCP latest tool and the RSS feeds take the same choices (TASK-1012). */
+export interface BriefFilter {
+  countries: readonly string[];
+  metals: readonly AgentMetal[];
+  mode: "selected" | "all";
+  window: AgentWindow;
+  limit: number;
+  category?: CategoryFilterKey | null;
+}
 /**
- * The daily brief (TASK-1010): news for any of the countries, narrowed to any of the metals, and the laws newly
- * published in those countries. One read per country (at most five); the metals go in as one topic filter.
+ * News for any of the countries, narrowed to any of the metals, newest first: one read per country (at most five);
+ * the metals go in as one topic filter.
  */
-const BRIEF_LAW_READ = 1000;
-export async function loadBrief(q: BriefQuery, now = new Date(), load = { items: v1Items, policies: listPolicies }): Promise<Brief> {
-  const topicTags = q.metals.length ? q.metals.map((metal) => AGENT_METALS[metal]) : undefined;
+export async function briefNews(f: BriefFilter, now = new Date(), load = v1Items) {
+  const topicTags = f.metals.length ? f.metals.map((metal) => AGENT_METALS[metal]) : undefined;
   const reads = await Promise.all(
-    (q.countries.length ? q.countries : [undefined]).map((jurisdiction) =>
+    (f.countries.length ? f.countries : [undefined]).map((jurisdiction) =>
       // By source time, the order the merge below sorts by, so no country's newest are cut before the merge.
-      load.items({ mode: q.mode, window: q.window, category: null, q: null, by: "published", cursor: null, limit: q.limit, jurisdiction, topicTags }, now),
+      load(
+        { mode: f.mode, window: f.window, category: f.category ?? null, q: null, by: "published", cursor: null, limit: f.limit, jurisdiction, topicTags },
+        now,
+      ),
     ),
   );
   const seen = new Set<string>(),
@@ -260,6 +268,22 @@ export async function loadBrief(q: BriefQuery, now = new Date(), load = { items:
       .flatMap((read) => read.items)
       .filter((item) => !seen.has(item.id) && !!seen.add(item.id))
       .sort((a, b) => Date.parse(b.publishedAt ?? b.discoveredAt) - Date.parse(a.publishedAt ?? a.discoveredAt) || (a.id < b.id ? -1 : 1));
+  return { items: news.slice(0, f.limit), more: news.length > f.limit || reads.some((read) => read.page.hasMore) };
+}
+/** "阿根廷、智利 · 铜、锂", or 全球 with no country. */
+export function briefScope(countries: readonly string[], metals: readonly AgentMetal[]) {
+  return [
+    countries.length ? countries.map(countryName).join("、") : "全球",
+    ...(metals.length ? [metals.map((metal) => AGENT_METALS[metal]).join("、")] : []),
+  ].join(" · ");
+}
+/**
+ * The daily brief (TASK-1010): news for any of the countries, narrowed to any of the metals, and the laws newly
+ * published in those countries. One read per country (at most five); the metals go in as one topic filter.
+ */
+const BRIEF_LAW_READ = 1000;
+export async function loadBrief(q: BriefQuery, now = new Date(), load = { items: v1Items, policies: listPolicies }): Promise<Brief> {
+  const read = await briefNews(q, now, load.items);
   let laws: Brief["laws"] = null;
   if (q.law)
     try {
@@ -283,8 +307,8 @@ export async function loadBrief(q: BriefQuery, now = new Date(), load = { items:
     }
   return {
     query: q,
-    news: news.slice(0, q.limit),
-    newsMore: news.length > q.limit || reads.some((read) => read.page.hasMore),
+    news: read.items,
+    newsMore: read.more,
     laws,
     generatedAt: now.toISOString(),
   };
@@ -327,10 +351,12 @@ export function briefQuery(p: {
 }
 export function briefAnswer(brief: Brief) {
   const q = brief.query,
-    scope = [
-      q.countries.length ? q.countries.map(countryName).join("、") : "全球",
-      ...(q.metals.length ? [q.metals.map((metal) => AGENT_METALS[metal]).join("、")] : []),
-    ].join(" · ");
+    category = q.category
+      ? categoryFilterKeys(q.category)
+          .map((key) => CATEGORY_LABELS[key])
+          .join("、")
+      : null,
+    scope = briefScope(q.countries, q.metals) + (category ? ` · ${category}` : "");
   const data: string[] = [],
     laws = Array.isArray(brief.laws) ? brief.laws : [];
   if (brief.news.length)
@@ -418,6 +444,8 @@ export function agentGuide() {
     "| limit | 资讯最多几条，默认10 | 1～30 |",
     "",
     "不选country和metal就是全球。没有定时任务功能的，等用户问起时再读同一个地址。",
+    "",
+    `同样的选择也能用在：MCP 工具 ${T.latest}（country、metal 传数组，include_laws 加法规）；RSS ${siteUrl("/feed.xml?country=AR&metal=cu,li")}（/feed/all.xml、/feed/full.xml 同样）。`,
     "",
     "## 按问题选择入口",
     "",

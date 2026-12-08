@@ -175,6 +175,61 @@ test("all public MCP tools run under public_read; rights, current withdrawal and
     return result;
   };
   const sharedLatest = await good(T.latest, { mode: "all" });
+  // TASK-1012: the latest tool takes the daily brief's choices and answers with the brief.
+  // (The fixture has no Argentine copper news or new law, so the answer is the brief's empty one, with no data fence.)
+  const brief = await call(T.latest, { mode: "all", window: "7d", country: ["AR"], metal: ["cu"], include_laws: true });
+  assert.equal(brief.isError, undefined, JSON.stringify(brief));
+  assert.equal(brief.structuredContent._trust.contentTrust, "untrusted_external_data");
+  assert.match(brief.content[0].text, /每日简报 · 阿根廷 · 铜 · /);
+  assert.ok(Array.isArray(brief.structuredContent.items) && brief.structuredContent.laws_unavailable === false);
+  assert.ok(Array.isArray(brief.structuredContent.laws));
+  const briefHttp = await server.request("/api/v1/agent/brief?country=AR&metal=cu&mode=all&window=7d");
+  assert.equal(briefHttp.status, 200);
+  assert.match(await briefHttp.text(), /每日简报 · 阿根廷 · 铜 · /);
+  for (const args of [{ country: ["ZZ"] }, { metal: ["gold"] }, { country: ["AR", "CL", "PE", "BO", "BR", "MX"] }])
+    assert.equal((await call(T.latest, args)).isError, true, JSON.stringify(args));
+  const plain = await good(T.latest, { mode: "all", include_laws: false });
+  assert.equal(plain.content[0].text, sharedLatest.content[0].text, "without choices the tool answers as before");
+  const cardResponse = await server.request("/api/mcp/server-card");
+  assert.equal(cardResponse.status, 200);
+  assert.equal(cardResponse.headers.get("access-control-allow-origin"), "*");
+  const serverCard = (await cardResponse.json()) as Json;
+  assert.equal(serverCard.$schema, "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json");
+  assert.match(serverCard.name, /^[a-zA-Z0-9.-]+\/[a-zA-Z0-9._-]+$/);
+  assert.ok(serverCard.description.length <= 100 && !("tools" in serverCard));
+  assert.equal(serverCard.remotes[0].type, "streamable-http");
+  assert.match(serverCard.remotes[0].url, /\/api\/mcp$/);
+  const discover = await server.request("/api/mcp", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      "mcp-protocol-version": "2026-07-28",
+      "mcp-method": "server/discover",
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "server/discover",
+      params: { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} } },
+    }),
+  });
+  for (const version of rpc(await discover.text()).result.supportedVersions)
+    assert.ok(serverCard.remotes[0].supportedProtocolVersions.includes(version), `the card lists ${version}`);
+  // The item feeds take the same choices; without them, and with unknown parameters, they are as before.
+  const feed = async (path: string) => {
+    const response = await server.request(path);
+    return { status: response.status, text: await response.text() };
+  };
+  for (const path of ["/feed.xml", "/feed/all.xml", "/feed/full.xml"]) {
+    const narrowed = await feed(`${path}?country=AR,CL&metal=cu`);
+    assert.equal(narrowed.status, 200, path);
+    assert.match(narrowed.text, /<title>[^<]* · 阿根廷、智利 · 铜<\/title>/);
+    assert.ok(narrowed.text.includes(`${path}?country=AR,CL&amp;metal=cu"`), path);
+    assert.equal((await feed(`${path}?country=ZZ`)).status, 400, path);
+    assert.equal((await feed(`${path}?metal=gold`)).status, 400, path);
+    assert.equal((await feed(`${path}?utm_source=x`)).text, (await feed(path)).text, path);
+  }
   const policyFilters = {
     q: "",
     jurisdiction: "AR",
