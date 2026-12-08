@@ -1,6 +1,6 @@
 // How much money is left in the model account (TASK-0631). Read from the provider's own balance page for accounts that
 // offer one, so the Owner hears "about three days left" before the account runs dry instead of after (TASK-0630).
-import { beijingDate } from "@amp/contracts/time";
+import { addDays, beijingDate, beijingMidnight } from "@amp/contracts/time";
 import { sql } from "../db.ts";
 import { credential } from "../config.ts";
 import { MODELS } from "./llm.ts";
@@ -244,13 +244,21 @@ export const BALANCE_DAYS_SETTING = "models.balance_days";
 const BALANCE_DAYS_KEPT = 31;
 /** Two readings further apart than this leave a gap: what was charged in between still counts, but the day is not complete. */
 const READING_GAP_MS = 2 * 3600_000;
+/**
+ * A reading taken this soon after Beijing midnight still closes the day before: the half-hourly job runs a few seconds
+ * after :00, so the 23:30–00:00 charge belongs to the day it was made on, where our own record of the calls puts it.
+ */
+const MIDNIGHT_GRACE_MS = 5 * 60_000;
 export interface BalanceDay {
-  /** Yuan charged (the balance going down) and topped up (going up) between readings that ended on this day. */
+  /** Yuan charged (the balance going down) and topped up (going up) between readings, on the day they were made. */
   spent: number;
   topped: number;
-  /** Readings compared with the one before; a day is complete when none of them followed a gap or a change of accounts. */
+  /** Readings compared with the one before on this day; gaps: intervals that touched it and could not be placed on it. */
   readings: number;
   gaps: number;
+  /** Epoch ms: where the first interval placed on this day starts and the last one ends, to see that the whole day is covered. */
+  from?: number;
+  to?: number;
 }
 export type BalanceDays = Record<string, Record<string, BalanceDay>>;
 
@@ -259,9 +267,15 @@ async function recordBalanceDays(before: BalanceState, now: BalanceState, at: nu
   return addBalanceReadings(row?.value ?? {}, before, now, at);
 }
 
-/** Pure: the day ledger after comparing each provider's new reading with its previous one. */
+const blankDay = (): BalanceDay => ({ spent: 0, topped: 0, readings: 0, gaps: 0 });
+
+/**
+ * Pure: the day ledger after comparing each provider's new reading with its previous one. The change between two
+ * readings is placed on the Beijing day they were made on (MIDNIGHT_GRACE_MS). An interval that crosses midnight
+ * further than that, is longer than READING_GAP_MS, or compares different accounts cannot be split between days: every
+ * day it touches is marked with a gap, so none of them is shown as complete.
+ */
 export function addBalanceReadings(ledger: BalanceDays, before: BalanceState, now: BalanceState, at: number): BalanceDays {
-  const day = beijingDate(at);
   const oldest = beijingDate(at - (BALANCE_DAYS_KEPT - 1) * 86_400_000);
   const out: BalanceDays = {};
   for (const [service, days] of Object.entries(ledger)) out[service] = Object.fromEntries(Object.entries(days).filter(([d]) => d >= oldest));
@@ -269,21 +283,41 @@ export function addBalanceReadings(ledger: BalanceDays, before: BalanceState, no
     const prev = before[service];
     const days = out[service] ?? {};
     out[service] = days;
-    const entry = days[day] ?? { spent: 0, topped: 0, readings: 0, gaps: 0 };
-    days[day] = entry;
+    const entry = (day: string) => {
+      const found = days[day] ?? blankDay();
+      days[day] = found;
+      return found;
+    };
+    const start = prev ? Date.parse(prev.at) : Number.NaN;
+    const startDay = Number.isFinite(start) && start < at ? beijingDate(start) : beijingDate(at);
+    const day = beijingDate(Math.max(Number.isFinite(start) ? start : at, at - MIDNIGHT_GRACE_MS));
+    const markGaps = () => {
+      for (let d = startDay; d <= beijingDate(at); d = addDays(d, 1)) if (d >= oldest) entry(d).gaps++;
+    };
     const comparable =
-      prev && typeof prev.sum === "number" && typeof reading.sum === "number" && (prev.accounts ?? 1) === (reading.accounts ?? 1) && Date.parse(prev.at) < at;
+      prev && typeof prev.sum === "number" && typeof reading.sum === "number" && (prev.accounts ?? 1) === (reading.accounts ?? 1) && start < at;
     if (!comparable) {
-      entry.gaps++;
+      markGaps();
       continue;
     }
     const change = cents(prev.sum! - reading.sum!);
-    if (change > 0) entry.spent = cents(entry.spent + change);
-    else if (change < 0) entry.topped = cents(entry.topped - change);
-    entry.readings++;
-    if (at - Date.parse(prev.at) > READING_GAP_MS) entry.gaps++;
+    const target = entry(day);
+    if (change > 0) target.spent = cents(target.spent + change);
+    else if (change < 0) target.topped = cents(target.topped - change);
+    target.readings++;
+    if (at - start > READING_GAP_MS || startDay !== day) markGaps();
+    else {
+      target.from = Math.min(target.from ?? start, start);
+      target.to = Math.max(target.to ?? at, at);
+    }
   }
   return out;
+}
+
+/** A past day whose charge is known whole: no gap, and placed intervals that reach from its midnight to the next. */
+export function balanceDayComplete(day: string, entry: BalanceDay, today: string): boolean {
+  if (day >= today || entry.gaps > 0 || entry.readings === 0 || entry.from === undefined || entry.to === undefined) return false;
+  return entry.from <= beijingMidnight(day).getTime() + MIDNIGHT_GRACE_MS && entry.to >= beijingMidnight(addDays(day, 1)).getTime();
 }
 
 export interface ModelSpendDay {
@@ -325,7 +359,7 @@ export async function modelSpendDays(service: string, days = 14, now = Date.now(
     const r = byDay.get(day);
     return {
       day,
-      platform: p && p.readings > 0 ? { spent: p.spent, topped_up: p.topped, complete: p.gaps === 0 && day < today } : null,
+      platform: p && p.readings > 0 ? { spent: p.spent, topped_up: p.topped, complete: balanceDayComplete(day, p, today) } : null,
       ledger: {
         spent: cents(Number(r?.spent ?? 0)),
         calls: r?.calls ?? 0,

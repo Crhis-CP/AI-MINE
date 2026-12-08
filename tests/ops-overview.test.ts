@@ -15,7 +15,7 @@ import { beijingDate } from "@amp/contracts/time";
 import { OpsOverview } from "@amp/contracts/http/private";
 import { buildApp } from "./site-app.ts";
 import { opsOverview } from "../modules/site-admin/backend/overview.ts";
-import { addBalanceReadings, readAccountBalances } from "../packages/backend/src/providers/account-balance.ts";
+import { addBalanceReadings, balanceDayComplete, readAccountBalances, type BalanceDays } from "../packages/backend/src/providers/account-balance.ts";
 import { agrees, spendSummary } from "../modules/site-admin/web/admin/overview-spend-read.ts";
 
 before(async () => void (await getBoss())); // the alert check reads the job tables
@@ -237,6 +237,12 @@ test("the sources with problems are read from the worker's check, most serious f
 test("what DeepSeek charged each day is measured from its balance: down is a charge, up is a top-up, a gap is marked", () => {
   const at = (h: number) => Date.parse("2026-12-08T00:00:00+08:00") + h * 3600_000;
   const reading = (sum: number, h: number, accounts = 1) => ({ deepseek: { yuan: sum, sum, accounts, at: new Date(at(h)).toISOString() } });
+  const totals = (d: { spent: number; topped: number; readings: number; gaps: number }) => ({
+    spent: d.spent,
+    topped: d.topped,
+    readings: d.readings,
+    gaps: d.gaps,
+  });
   let ledger = addBalanceReadings({ deepseek: { "2026-10-01": { spent: 9, topped: 0, readings: 1, gaps: 0 } } }, {}, reading(100, 1), at(1));
   assert.deepEqual(
     ledger.deepseek,
@@ -246,9 +252,46 @@ test("what DeepSeek charged each day is measured from its balance: down is a cha
   ledger = addBalanceReadings(ledger, reading(100, 1), reading(97.5, 1.5), at(1.5));
   ledger = addBalanceReadings(ledger, reading(97.5, 1.5), reading(597.5, 2), at(2)); // ¥500 topped up
   ledger = addBalanceReadings(ledger, reading(597.5, 2), reading(596.25, 5), at(5)); // three hours apart: a gap
-  assert.deepEqual(ledger.deepseek!["2026-12-08"], { spent: 3.75, topped: 500, readings: 3, gaps: 2 });
+  assert.deepEqual(totals(ledger.deepseek!["2026-12-08"]!), { spent: 3.75, topped: 500, readings: 3, gaps: 2 });
   ledger = addBalanceReadings(ledger, reading(596.25, 5), reading(590, 5.5, 2), at(5.5));
   assert.equal(ledger.deepseek!["2026-12-08"]!.spent, 3.75, "a change of accounts is not a charge");
+});
+
+test("a day is complete only when its readings cover it from midnight to midnight; the last half hour stays on its day", () => {
+  const at = (h: number) => Date.parse("2026-12-07T00:00:00+08:00") + h * 3600_000 + 5_000; // the job runs 5 s after :00/:30
+  const reading = (sum: number, h: number) => ({ deepseek: { yuan: sum, sum, accounts: 1, at: new Date(at(h)).toISOString() } });
+  const run = (from: number, to: number, start: BalanceDays = {}) => {
+    let ledger = start;
+    for (let h = from; h < to; h += 0.5) ledger = addBalanceReadings(ledger, reading(1000 - h * 2, h), reading(1000 - (h + 0.5) * 2, h + 0.5), at(h + 0.5));
+    return ledger;
+  };
+  // The whole of 12-07 read every half hour, from just after its midnight to just after the next one.
+  const full = run(0, 24.5).deepseek!;
+  assert.equal(full["2026-12-07"]!.spent, 48, "23:30–00:00 is charged to 12-07, not to 12-08");
+  assert.equal(balanceDayComplete("2026-12-07", full["2026-12-07"]!, "2026-12-08"), true);
+  assert.equal(balanceDayComplete("2026-12-08", full["2026-12-08"]!, "2026-12-09"), false, "12-08 has only its first half hour");
+  assert.equal(balanceDayComplete("2026-12-07", full["2026-12-07"]!, "2026-12-07"), false, "today is never complete");
+
+  // The job stopped at 10:00 on 12-07 and is not back yet: 12-07 has no gap recorded but does not reach midnight.
+  const stopped = run(0, 10).deepseek!;
+  assert.equal(stopped["2026-12-07"]!.gaps, 0);
+  assert.equal(balanceDayComplete("2026-12-07", stopped["2026-12-07"]!, "2026-12-08"), false);
+
+  // It comes back at 10:00 on 12-08: the one long interval marks both days, and neither is complete.
+  const back = addBalanceReadings(run(0, 10), reading(980, 10), reading(900, 34), at(34)).deepseek!;
+  assert.equal(back["2026-12-07"]!.gaps, 1);
+  assert.equal(back["2026-12-08"]!.gaps, 1);
+  assert.equal(balanceDayComplete("2026-12-07", back["2026-12-07"]!, "2026-12-09"), false);
+
+  // A reading that crosses midnight by more than a few minutes cannot be split: both days are marked.
+  const late = addBalanceReadings(
+    {},
+    reading(500, 23.5),
+    { deepseek: { yuan: 499, sum: 499, accounts: 1, at: new Date(at(24) + 10 * 60_000).toISOString() } },
+    at(24) + 10 * 60_000,
+  ).deepseek!;
+  assert.equal(late["2026-12-07"]!.gaps, 1);
+  assert.equal(late["2026-12-08"]!.gaps, 1);
 });
 
 test("the balance job keeps the day ledger, and the overview shows it next to our record of the calls", async () => {
