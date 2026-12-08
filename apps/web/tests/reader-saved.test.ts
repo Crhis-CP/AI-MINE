@@ -621,6 +621,27 @@ test("nothing saved, reads that fail, and a list the browser cannot read each sa
           await context.close();
         }
       }
+      // Only saves that are not public any more: the page says so instead of an empty list; once they are removed,
+      // it is the empty page, not a blank one.
+      {
+        reset();
+        Object.assign(state, { policies: "withdrawn" });
+        const { context, page, errors } = await open(width, locale, [
+          { type: "policy", id: POLICY.id, savedAt: new Date(Date.now() - 86_400_000).toISOString() },
+        ]);
+        try {
+          await page.goto(address, { waitUntil: "load" });
+          await page.locator('[data-saved-gone="1"]').waitFor();
+          assert.equal(await page.locator("[data-saved-empty], [data-saved-row]").count(), 0);
+          await page.locator("[data-saved-gone] button").click();
+          await page.locator("[data-saved-empty]").waitFor();
+          assert.equal(await page.locator("[data-saved-gone]").count(), 0);
+          assert.equal(await page.evaluate(() => localStorage.getItem("amp-starred-items")), "[]");
+          assert.deepEqual(errors, []);
+        } finally {
+          await context.close();
+        }
+      }
       // A saved list the browser cannot read is never overwritten: nothing is listed, and the backup says why it cannot go out.
       {
         reset();

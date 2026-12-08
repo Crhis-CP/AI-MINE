@@ -391,7 +391,8 @@ export default function Starred() {
               <Waiting />
               <Waiting />
             </ul>
-          ) : shown.length === 0 ? (
+          ) : groups.length === 0 && gone.length === 0 && unknown.length === 0 ? (
+            // Nothing to draw and nothing to report: also after the last unavailable save was removed.
             <Empty words={words} locale={locale} />
           ) : (
             groups.map((group, index) => (
