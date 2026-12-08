@@ -4,6 +4,7 @@ import { ModuleNotice } from "./module-outputs.ts";
 import { TimeAssertion } from "../time-assertion.ts";
 import { postMediaSourceSet, postMediaUrl } from "./media.ts";
 import { CATEGORY_FILTER_KEYS } from "../taxonomy.ts";
+import { AgentBriefQuery } from "./agent.ts";
 import {
   Policy,
   PolicyCard,
@@ -547,6 +548,20 @@ const route = (operationId: string, suffix: string, body: z.ZodObject, querystri
   url: `/api/v3${suffix}`,
   schema: { operationId, querystring, ...(suffix.includes(":id") ? { params: z.strictObject({ id: text.min(1).max(160) }) } : {}), response: response(body) },
 });
+/**
+ * The daily brief an agent reads as Markdown (/api/v1/agent/brief, TASK-1010), as data for the /agent page's preview
+ * (TASK-1011): the same read and the same choices, narrowed to what the preview shows.
+ */
+export const V3Brief = z.strictObject({
+  ...envelope,
+  news: z.array(z.strictObject({ id, title: text, source: text, published_at: instant.nullable(), url: link })),
+  /** null when laws were not asked for (law=0). */
+  laws: z
+    .array(z.strictObject({ id: text, title: text, authority: text, jurisdictions: z.array(text), published: text, important: z.boolean(), url: link }))
+    .nullable(),
+  /** The policy read failed: the news is still the brief's, and "no laws" must not be said. */
+  laws_unavailable: z.boolean(),
+});
 export const v3Routes = {
   v3Version: route("v3Version", "/version", V3Version),
   v3Items: route("v3Items", "/items", V3Items, V3ItemsQuery),
@@ -570,6 +585,7 @@ export const v3Routes = {
   v3FactReports: route("v3FactReports", "/facts/:id/reports", V3GroupReports, V3FactReportsQuery),
   v3ReportGroupReports: route("v3ReportGroupReports", "/report-groups/:id/reports", V3GroupReports, V3ReportGroupReportsQuery),
   v3Hot: route("v3Hot", "/hot", V3Hot),
+  v3Brief: route("v3Brief", "/brief", V3Brief, AgentBriefQuery),
   v3Timeline: route("v3Timeline", "/timeline", V3Timeline, V3TimelineQuery),
   v3Feed: route("v3Feed", "/feed", V3Feed, V3FeedQuery),
   v3NewsMap: route("v3NewsMap", "/news-map", V3NewsMap, V3NewsMapQuery),

@@ -288,6 +288,36 @@ export async function loadBrief(q: BriefQuery, now = new Date(), load = { items:
     generatedAt: now.toISOString(),
   };
 }
+/** The brief as data for the /agent page's preview (/api/v3/brief, TASK-1011): the same read, narrowed to what it shows. */
+export function briefData(brief: Brief) {
+  return {
+    news: brief.news.map((item) => ({
+      id: item.id,
+      title: item.title,
+      source: item.source.name,
+      published_at: item.publishedAt ?? item.discoveredAt,
+      url: item.attribution.url,
+    })),
+    laws: Array.isArray(brief.laws)
+      ? brief.laws.map((card) => ({
+          id: card.id,
+          title: card.title,
+          authority: card.authority.name,
+          jurisdictions: card.jurisdictions.map((j) => j.label),
+          published: card.published_time.label,
+          important: !!card.importance && card.importance >= 4,
+          url: siteUrl(`/policies/${card.id}`),
+        }))
+      : null,
+    laws_unavailable: brief.laws === "unavailable",
+  };
+}
+/** The choices of a brief address, checked: null when a country is not one of the site's. */
+export function briefQuery(p: { country?: string; metal?: string; mode: "selected" | "all"; law: "0" | "1"; window: AgentWindow; limit: string }): BriefQuery | null {
+  const countries = p.country ? p.country.split(",") : [];
+  if (!countries.every(isBriefCountry)) return null;
+  return { countries, metals: (p.metal ? p.metal.split(",") : []) as AgentMetal[], mode: p.mode, law: p.law === "1", window: p.window, limit: Number(p.limit) };
+}
 /** The address of a brief, in the order the page writes it; the page and the guide build the same address. */
 export function briefPath(q: Partial<BriefQuery>) {
   const params = new URLSearchParams();

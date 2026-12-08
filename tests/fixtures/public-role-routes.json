@@ -1213,6 +1213,27 @@
     "fixture": "PR9事实进展与当前公开代表稿"
   },
   {
+    "route": "GET /api/v3/brief",
+    "cases": [
+      {
+        "url": "/api/v3/brief",
+        "status": 200,
+        "array": "news",
+        "equals": { "laws_unavailable": false }
+      },
+      {
+        "url": "/api/v3/brief?law=0",
+        "status": 200,
+        "equals": { "laws": null }
+      },
+      {
+        "url": "/api/v3/brief?country=XX",
+        "status": 400
+      }
+    ],
+    "fixture": "现有公开资讯夹具；与 /api/v1/agent/brief 同一读法（TASK-1011）"
+  },
+  {
     "route": "GET /api/v3/hot",
     "cases": [
       {
