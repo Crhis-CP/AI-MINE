@@ -10,6 +10,7 @@ import { readCachedPolicyText } from "../core/provision-store.ts";
 import { observedPolicyDocumentType } from "../core/metadata.ts";
 import { applyInstrumentGate } from "./policies-publish.ts";
 import { audit } from "@amp/backend/admin/auth";
+import { gateWithTriage, readPolicyTriage } from "../domain/triage.ts";
 
 const ACTOR = "system:policy-regate";
 type Row = {
@@ -129,6 +130,92 @@ export async function regatePolicyDocuments(options: { mode: "dry-run" | "apply"
         if (!doc || doc.withdrawn) return;
         await applyInstrumentGate(tx, row.policy_id, doc, gate, ACTOR);
       });
+  }
+  return report;
+}
+
+export type TriageShadowSample = {
+  policyId: string;
+  sourceId: string;
+  title: string;
+  titleZh: string | null;
+  verdict: string;
+  importance: number | null;
+  keyword: string;
+  reason: string;
+};
+export type TriageShadowReport = {
+  documents: number;
+  triaged: number;
+  waiting: number;
+  byVerdict: Record<string, number>;
+  byImportance: Record<string, number>;
+  /** Public now (the keyword gate passes and no hold), hidden once POLICY_TRIAGE_ENFORCE is on. */
+  wouldHide: number;
+  /** Refused now by the keyword gate's “与矿业无关”, released once enforced. */
+  wouldRelease: number;
+  /** Mining instruments of importance ≥3 (the complete interpretation runs for these). */
+  complete: number;
+  samples: { hide: TriageShadowSample[]; release: TriageShadowSample[]; important: TriageShadowSample[] };
+};
+
+/**
+ * The 法规初筛 shadow report (TASK-0921): what POLICY_TRIAGE_ENFORCE would change, read from the stored triage answers of
+ * every document's newest edition. Read-only: no model, no write. Withdrawn documents and model exclusions are left out.
+ */
+export async function triageShadowReport(options: { samples?: number } = {}): Promise<TriageShadowReport> {
+  const limit = options.samples ?? 50;
+  const rows = await sql<Row[]>`
+    SELECT DISTINCT ON (e.policy_id) e.policy_id,e.source_id,e.source_language,e.native_revision_id,coalesce(e.basic_card,e.complete_card) AS card,
+      d.withdrawn,d.automatic_excluded,d.instrument_gate_hold
+    FROM publication.policy_editions e JOIN publication.policy_documents d ON d.id=e.policy_id
+    ORDER BY e.policy_id,e.released_at DESC,e.id DESC`;
+  const report: TriageShadowReport = {
+    documents: 0,
+    triaged: 0,
+    waiting: 0,
+    byVerdict: {},
+    byImportance: {},
+    wouldHide: 0,
+    wouldRelease: 0,
+    complete: 0,
+    samples: { hide: [], release: [], important: [] },
+  };
+  for (const row of rows) {
+    if (row.withdrawn || (row.automatic_excluded && !row.instrument_gate_hold)) continue;
+    report.documents++;
+    const keyword = await gateStoredDocument(row);
+    const triage = await readPolicyTriage(row.native_revision_id);
+    if (!triage) {
+      if (keyword.publishable || keyword.reason === "not_mining") report.waiting++;
+      continue;
+    }
+    report.triaged++;
+    bump(report.byVerdict, triage.verdict);
+    if (triage.importance) bump(report.byImportance, String(triage.importance));
+    const enforced = gateWithTriage(keyword, triage);
+    const sample: TriageShadowSample = {
+      policyId: row.policy_id,
+      sourceId: row.source_id,
+      title: row.card?.original_title ?? "",
+      titleZh: triage.title_zh,
+      verdict: triage.verdict,
+      importance: triage.importance,
+      keyword: `${keyword.reason}（${INSTRUMENT_GATE_REASON_ZH[keyword.reason]}）`,
+      reason: triage.reason_zh,
+    };
+    if (keyword.publishable && !enforced.publishable) {
+      report.wouldHide++;
+      if (report.samples.hide.length < limit) report.samples.hide.push(sample);
+    }
+    if (!keyword.publishable && enforced.publishable) {
+      report.wouldRelease++;
+      if (report.samples.release.length < limit) report.samples.release.push(sample);
+    }
+    if (triage.verdict === "mining_instrument" && (triage.importance ?? 0) >= 3) {
+      report.complete++;
+      if ((triage.importance ?? 0) >= 4 && report.samples.important.length < limit) report.samples.important.push(sample);
+    }
   }
   return report;
 }

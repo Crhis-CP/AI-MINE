@@ -12,6 +12,7 @@ import { capturePolicyMaterial } from "../modules/policy/backend/domain/capture.
 import { readPolicyWorkflow, advancePolicyMaterial, discoverPolicyWorkflows, type PolicyAutomationPorts } from "../modules/policy/backend/domain/automation.ts";
 import { policyQueues } from "../modules/policy/backend/jobs.ts";
 import { classifyInstrument } from "../modules/policy/backend/core/instrument-gate.ts";
+import { triageShadowReport } from "../modules/policy/backend/publication/policy-regate.ts";
 import {
   checkTriage,
   gateWithTriage,
@@ -49,6 +50,7 @@ Object.assign(process.env, {
   LLM_MODEL: "synthetic-model",
   COLLECT_ENABLED: "true",
   COLLECT_POLICY_ENABLED: "true",
+  POLICY_TRIAGE_ENFORCE: "true",
 });
 config.modelCallsEnabled = true;
 await installUsageFixtureForModel("default", sql);
@@ -271,4 +273,36 @@ test("triage does not wait for the provider's off-peak window; fulltext still do
   assert.equal((await row())?.stage, "fulltext");
   const fulltext = (await queues.find((q) => q.name === "policy.fulltext")!.run([job])) as Payload;
   assert.equal(fulltext.status, "deferred");
+});
+
+test("shadow (POLICY_TRIAGE_ENFORCE off): triage is stored but publication is exactly the keyword gate's; the report shows what enforcing would hide", async (t) => {
+  reset();
+  verdict = "not_mining";
+  process.env.POLICY_TRIAGE_ENFORCE = "false";
+  t.after(() => {
+    process.env.POLICY_TRIAGE_ENFORCE = "true";
+  });
+  const { f, job, ports, visible, row } = await setup();
+  await advancePolicyMaterial(job, "acquire", ports, { root, collectionEnabled: true });
+  assert.equal(await visible(), true, "published at once, as the keyword gate decides");
+  assert.deepEqual([(await row())?.stage, (await row())?.status], ["triage", "pending"]);
+  const before = triageCalls();
+  await advancePolicyMaterial(job, "triage", ports, { root, collectionEnabled: true });
+  assert.equal(triageCalls(), before + 1);
+  assert.equal(await visible(), true, "the stored “not mining” answer changes nothing public");
+  const card = (await listPolicies({ page: 1, page_size: 100 })).items.find((item) => item.original_url === f.url)!;
+  assert.equal(card.title, "Official mining decree");
+  assert.equal(card.importance ?? null, null);
+  assert.deepEqual([(await row())?.stage, (await row())?.status], ["acquire", "triaged"], "no complete interpretation for a “not mining” answer");
+  const [id] = await sql`SELECT public_id FROM publication.policy_ids WHERE kind='material' AND internal_id=${job.materialId}`;
+  const report = await triageShadowReport({ samples: 1000 });
+  const sample = report.samples.hide.find((item) => item.policyId === id!.public_id);
+  assert.ok(sample, "listed among what enforcing would hide");
+  assert.equal(sample.verdict, "not_mining");
+  assert.equal((await sql`SELECT count(*)::int AS n FROM publication.policy_documents WHERE id=${id!.public_id} AND automatic_excluded`)[0]!.n, 0);
+  // Enforcing then decides on the next recheck, without buying the answer again.
+  process.env.POLICY_TRIAGE_ENFORCE = "true";
+  await advancePolicyMaterial(job, "acquire", ports, { root, collectionEnabled: true });
+  assert.equal(triageCalls(), before + 1);
+  assert.equal(await visible(), false);
 });

@@ -16,7 +16,7 @@ import { policyRelationshipCandidates } from "./relationship-links.ts";
 import { runPolicyInterpretation } from "./interpretation-runtime.ts";
 import type { ExtractionProfile } from "../core/extraction-parse.ts";
 import { structurePolicyRevision } from "./structure.ts";
-import { policyModelStagesEnabled, policyVisionEnabled } from "../pilot.ts";
+import { policyModelStagesEnabled, policyTriageEnforced, policyVisionEnabled } from "../pilot.ts";
 import { policyTriageNeeded, policyTriageWantsComplete, runPolicyTriage } from "./triage.ts";
 
 export const POLICY_STAGES = ["acquire", "triage", "fulltext", "vision", "interpret", "publish"] as const;
@@ -119,21 +119,23 @@ export async function advancePolicyMaterial(
       await (ports.structure ?? structurePolicyRevision)(capture.expressionId, profile.extraction).catch(() => {
         // A changed head or an unreadable original leaves the revision unstructured; the next recheck retries.
       });
-    // 法规初筛 (TASK-0921): with the model stages on, a revision the keyword gate did not already refuse is triaged before
-    // it is projected again. A never-public document so waits for the answer; a public one keeps its edition meanwhile.
+    // 法规初筛 (TASK-0921): with the model stages on, a revision the keyword gate did not already refuse is triaged.
+    // Enforced (POLICY_TRIAGE_ENFORCE), a never-public document waits for the answer before it is projected; a public one
+    // keeps its edition meanwhile. In the shadow, publication goes on exactly as before and the triage only follows it.
     const triage = ports.triage ?? defaultTriage;
-    if (
+    const triageNow =
       capture.fulltextAllowed &&
       config.modelCallsEnabled &&
       policyModelStagesEnabled() &&
-      (await triage.needed({ expressionId: capture.expressionId, revisionId: capture.revisionId, sourceId: job.sourceId }))
-    )
-      return save(row, "triage", "pending", null, 0);
+      (await triage.needed({ expressionId: capture.expressionId, revisionId: capture.revisionId, sourceId: job.sourceId }));
+    if (triageNow && policyTriageEnforced()) return save(row, "triage", "pending", null, 0);
     const basic = await ports.publish({ expressionId: capture.expressionId });
     if (basic.status === "pending" && basic.reason === "paused" && !capture.fulltextAllowed) return save(row, "publish", "pending", "公开已暂停", 1);
     if (basic.status === "pending" && basic.reason === "withdrawn") return save(row, "acquire", basic.reason, null, interval);
-    // Not a final, mining-related legal instrument (TASK-0576): archived and rechecked, never sent to a paid stage.
-    if (basic.status === "pending" && basic.reason === "not_instrument") return save(row, "acquire", "not_instrument", basic.detail ?? null, interval);
+    // Not a final, mining-related legal instrument (TASK-0576): archived and rechecked, never sent to a paid stage. The
+    // shadow still triages a keyword “not mining” refusal, so the report can show what enforcing would release.
+    if (basic.status === "pending" && basic.reason === "not_instrument")
+      return triageNow ? save(row, "triage", "pending", null, 0) : save(row, "acquire", "not_instrument", basic.detail ?? null, interval);
     if (!capture.fulltextAllowed) return save(row, "acquire", "permission", "全文用途未获准，保留独立基本事实", interval);
     if (!changed && finished.has(previousStatus)) {
       const result = await ports.publish({ expressionId: capture.expressionId, ...(row.fulltext_run_id ? { fulltextRunId: row.fulltext_run_id } : {}) });
@@ -150,6 +152,7 @@ export async function advancePolicyMaterial(
       !["collection_paused", "paused", "needs_configuration", "unavailable", "not_current", "structured"].includes(previousStatus)
     )
       return save(row, "acquire", previousStatus, row.reason, interval);
+    if (triageNow) return save(row, "triage", "pending", null, 0);
     // Only a triaged mining instrument of enough importance buys the complete interpretation (TASK-0921).
     if (!(await triage.wantsComplete(capture.revisionId))) return save(row, "acquire", "triaged", TRIAGE_BASIC_ONLY, interval);
     return save(row, "fulltext", "pending", null, 0);
