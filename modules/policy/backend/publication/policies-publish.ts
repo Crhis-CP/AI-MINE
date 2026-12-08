@@ -36,6 +36,7 @@ import { classifyInstrument, INSTRUMENT_GATE_REASON_ZH, type InstrumentGateResul
 import { argentineLifecycle, type ArLifecycle } from "../core/ar-lifecycle.ts";
 import { readCachedPolicyText } from "../core/provision-store.ts";
 import { projectPolicyProvisions } from "./policy-provisions-project.ts";
+import { gateWithTriage, readPolicyTriage } from "../domain/triage.ts";
 
 export async function setPolicyPublicationState(id: string, input: { withdrawn?: boolean; paused?: boolean; reason: string; actor: string }) {
   if (!input.reason.trim() || !input.actor.trim()) throw new Error("Publication control needs reason and actor");
@@ -122,15 +123,19 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
   const processingNotice = await policyProcessingNotice(input.expressionId);
   // The instrument gate (TASK-0576): only final, mining-related legal instruments get any edition, basic or complete.
   const officialText = await readCachedPolicyText(snapshot.revisionId);
-  const gate = classifyInstrument({
-    title: meta.originalTitle,
-    number: meta.documentNumber,
-    issuer: meta.authority,
-    excerpt: officialText.slice(0, 8000),
-    documentType: meta.documentType,
-    language: snapshot.language,
-    sourceId: snapshot.sourceId,
-  });
+  // 法规初筛 (TASK-0921): a stored model answer replaces the gate's keyword reading of mining relevance; structural refusals stand.
+  const gate = gateWithTriage(
+    classifyInstrument({
+      title: meta.originalTitle,
+      number: meta.documentNumber,
+      issuer: meta.authority,
+      excerpt: officialText.slice(0, 8000),
+      documentType: meta.documentType,
+      language: snapshot.language,
+      sourceId: snapshot.sourceId,
+    }),
+    await readPolicyTriage(snapshot.revisionId),
+  );
   const lifecycle = gate.publishable ? argentineFacts(meta, officialText) : null;
   const excerptAllowed = await allowed("public_excerpt", false);
   const factsKey = {

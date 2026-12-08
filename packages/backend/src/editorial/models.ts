@@ -77,6 +77,12 @@ export const CAPABILITIES = {
     default: DEFAULTS.policy_interpret ?? "default",
     purposes: ["policy_interpret"],
   },
+  policy_triage: {
+    label: "法规初筛（是不是矿业法律文书、重要程度、中文标题与一句话）",
+    env: "POLICY_TRIAGE_MODEL",
+    default: DEFAULTS.policy_triage ?? DEFAULTS.policy_interpret ?? "default",
+    purposes: ["policy_triage"],
+  },
   policy_vision: {
     label: "法规附件逐页视觉处理（须明确配置）",
     env: "POLICY_VISION_MODEL",

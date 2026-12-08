@@ -17,8 +17,9 @@ import { runPolicyInterpretation } from "./interpretation-runtime.ts";
 import type { ExtractionProfile } from "../core/extraction-parse.ts";
 import { structurePolicyRevision } from "./structure.ts";
 import { policyModelStagesEnabled, policyVisionEnabled } from "../pilot.ts";
+import { policyTriageNeeded, policyTriageWantsComplete, runPolicyTriage } from "./triage.ts";
 
-export const POLICY_STAGES = ["acquire", "fulltext", "vision", "interpret", "publish"] as const;
+export const POLICY_STAGES = ["acquire", "triage", "fulltext", "vision", "interpret", "publish"] as const;
 export type PolicyStage = (typeof POLICY_STAGES)[number];
 export type PolicyJob = { lane: "policy"; sourceId: string; materialId: string; crawlSessionId?: string; directoryHash?: string };
 export type PublishResult =
@@ -31,7 +32,15 @@ export interface PolicyAutomationPorts {
   interpret?: typeof runPolicyInterpretation;
   vision?: (expressionId: string, profile: ExtractionProfile, options: { root: AbortSignal; maxRequests: number }) => Promise<{ status: string }>;
   structure?: (expressionId: string, profile: ExtractionProfile) => Promise<unknown>;
+  /** 法规初筛 (TASK-0921): whether a revision still needs an answer, the paid step, and whether it goes on to the complete interpretation. */
+  triage?: {
+    needed: typeof policyTriageNeeded;
+    run: typeof runPolicyTriage;
+    wantsComplete: typeof policyTriageWantsComplete;
+  };
 }
+const TRIAGE_BASIC_ONLY = "初筛重要程度不足或无法判断，停在基本事实";
+const defaultTriage = { needed: policyTriageNeeded, run: runPolicyTriage, wantsComplete: policyTriageWantsComplete };
 type Workflow = {
   source_id: string;
   material_id: string;
@@ -47,7 +56,7 @@ type Workflow = {
   next_check_at: Date;
 };
 const runnable = new Set(["pending", "partial", "provider_unavailable", "waiting_receipt"]);
-const finished = new Set(["published", "semantic_verified", "semantic_failed", "excluded", "uncertain"]);
+const finished = new Set(["published", "triaged", "semantic_verified", "semantic_failed", "excluded", "uncertain"]);
 export async function readPolicyWorkflow(sourceId: string, materialId: string) {
   const [row] = await sql<
     Workflow[]
@@ -110,6 +119,16 @@ export async function advancePolicyMaterial(
       await (ports.structure ?? structurePolicyRevision)(capture.expressionId, profile.extraction).catch(() => {
         // A changed head or an unreadable original leaves the revision unstructured; the next recheck retries.
       });
+    // 法规初筛 (TASK-0921): with the model stages on, a revision the keyword gate did not already refuse is triaged before
+    // it is projected again. A never-public document so waits for the answer; a public one keeps its edition meanwhile.
+    const triage = ports.triage ?? defaultTriage;
+    if (
+      capture.fulltextAllowed &&
+      config.modelCallsEnabled &&
+      policyModelStagesEnabled() &&
+      (await triage.needed({ expressionId: capture.expressionId, revisionId: capture.revisionId, sourceId: job.sourceId }))
+    )
+      return save(row, "triage", "pending", null, 0);
     const basic = await ports.publish({ expressionId: capture.expressionId });
     if (basic.status === "pending" && basic.reason === "paused" && !capture.fulltextAllowed) return save(row, "publish", "pending", "公开已暂停", 1);
     if (basic.status === "pending" && basic.reason === "withdrawn") return save(row, "acquire", basic.reason, null, interval);
@@ -131,18 +150,36 @@ export async function advancePolicyMaterial(
       !["collection_paused", "paused", "needs_configuration", "unavailable", "not_current", "structured"].includes(previousStatus)
     )
       return save(row, "acquire", previousStatus, row.reason, interval);
+    // Only a triaged mining instrument of enough importance buys the complete interpretation (TASK-0921).
+    if (!(await triage.wantsComplete(capture.revisionId))) return save(row, "acquire", "triaged", TRIAGE_BASIC_ONLY, interval);
     return save(row, "fulltext", "pending", null, 0);
   }
   if (!row.expression_id) return save(row, "acquire", "pending", null, 0);
   if ((await processingControl(row.expression_id)).paused) return save(row, "acquire", "paused", null, interval);
-  if (["fulltext", "vision", "interpret"].includes(stage) && !config.modelCallsEnabled) return save(row, stage, "pending", "模型调用已暂停", 1);
+  if (["triage", "fulltext", "vision", "interpret"].includes(stage) && !config.modelCallsEnabled) return save(row, stage, "pending", "模型调用已暂停", 1);
   // Already queued model work observes the policy model switch at execution and waits without buying anything.
-  if (["fulltext", "vision", "interpret"].includes(stage) && !policyModelStagesEnabled()) return save(row, stage, "pending", "模型阶段未启用", interval);
+  if (["triage", "fulltext", "vision", "interpret"].includes(stage) && !policyModelStagesEnabled())
+    return save(row, stage, "pending", "模型阶段未启用", interval);
   const stop = async (nextStage: PolicyStage, status: string, reason: string) => {
     const result = await save(row, nextStage, status, reason, interval);
     await ports.publish({ expressionId: row.expression_id! });
     return result;
   };
+  if (stage === "triage") {
+    const triage = ports.triage ?? defaultTriage;
+    const result = await triage.run(row.expression_id, { root: options.root });
+    if (result.status === "paused") return save(row, "triage", "pending", "处理已暂停", interval);
+    if (["waiting_control", "waiting_receipt", "provider_unavailable"].includes(result.status)) return save(row, "triage", "pending", result.status, 1);
+    // Changed underneath: archive again. Other failures wait for the receipt recovery or a recheck, unpublished.
+    if (result.status === "stale" || result.status === "no_original") return save(row, "acquire", "pending", result.status, 0);
+    if (result.status !== "triaged" && result.status !== "not_needed") return save(row, "triage", result.status, "初筛未完成，等待回执核对", interval);
+    const basic = await ports.publish({ expressionId: row.expression_id });
+    if (basic.status === "pending" && basic.reason === "paused") return save(row, "publish", "pending", "公开已暂停", 1);
+    if (basic.status === "pending" && (basic.reason === "withdrawn" || basic.reason === "not_instrument"))
+      return save(row, "acquire", basic.reason, basic.detail ?? null, interval);
+    if (row.document_revision_id && (await triage.wantsComplete(row.document_revision_id))) return save(row, "fulltext", "pending", null, 0);
+    return save(row, "acquire", "triaged", TRIAGE_BASIC_ONLY, interval);
+  }
   if (stage === "fulltext") {
     const result = await (ports.fulltext ?? runPolicyFulltext)(row.expression_id, profile.extraction, { root: options.root, maxRequests: 2 });
     if (["paused", "waiting_control"].includes(result.status)) return save(row, "fulltext", "pending", "运行控制暂停或变化，等待复核", 1);

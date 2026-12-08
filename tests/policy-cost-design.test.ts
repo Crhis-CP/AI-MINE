@@ -278,6 +278,12 @@ test("paid stages wait for the provider's off-peak window; archive is unaffected
   const scanPorts: PolicyAutomationPorts = {
     publish: publishPolicyPublication,
     capture: (sourceId, materialId) => capturePolicyMaterial(sourceId, materialId, f.get),
+    // Triage itself is covered in policy-triage.test.ts; this scan goes straight on to fulltext.
+    triage: {
+      needed: async () => false,
+      run: async () => ({ status: "not_needed", triage: null, requestsAttempted: 0 }),
+      wantsComplete: async () => true,
+    },
     fulltext: async () => ({ status: "incomplete", revisionId: "synthetic", gaps: ["no_text_layer"], requests: [] }),
     vision: async () => {
       visionCalls++;
