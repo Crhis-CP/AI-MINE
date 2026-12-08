@@ -32,6 +32,18 @@ test("a week holds what was published in it and what was first shown in it with 
   assert.equal(inPolicyWeek(card("2026-11-20", "2026-12-06T16:30:00Z"), "2026-W50"), true, "shown Monday 00:30 Beijing time");
   assert.equal(inPolicyWeek(card("2026-12-14", "2026-12-09T02:00:00Z"), "2026-W50"), false, "a later publication date belongs to its own week");
   assert.equal(inPolicyWeek(card("2026-12-01", "2026-12-02T02:00:00Z"), "2026-W50"), false, "last week's document");
+  // A source time with a clock is read on the Beijing calendar, as the weekly report reads it: Sunday 23:30 in Buenos
+  // Aires (UTC−3) is Monday 10:30 in Beijing.
+  const clocked = (local: string, utc: string) => ({
+    ...day(local),
+    precision: "minute" as const,
+    local_time: "23:30",
+    timezone: "America/Argentina/Buenos_Aires",
+    utc,
+  });
+  const sundayNight = card("2026-12-06", "2026-12-07T03:00:00Z", { sort_time: clocked("2026-12-06", "2026-12-07T02:30:00Z") });
+  assert.equal(inPolicyWeek(sundayNight, "2026-W50"), true, "Sunday night in Buenos Aires is Monday in Beijing");
+  assert.equal(inPolicyWeek(sundayNight, "2026-W49"), false);
   assert.equal(
     inPolicyWeek(card("2026-11-20", "2026-12-09T02:00:00Z", { first_public_basis: "unknown" }), "2026-W50"),
     false,

@@ -10,6 +10,18 @@ type Card = z.infer<typeof PolicyCard>;
 export const policyListDate = (card: Card) => card.sort_time?.local_date ?? card.published_time.local_date ?? null;
 
 /**
+ * The calendar day a document's publication or change falls on for the weekly calendar, by the weekly report's rule
+ * (publication/policy-report-plan.ts dayOf): a date-only source keeps its own date; a source time with a clock is read
+ * on the Beijing calendar (AGENTS.md 12), so a Sunday-night change in Buenos Aires belongs to Monday's week; a
+ * conditional, unknown or other kind of date places nothing.
+ */
+export function policyWeekDay(card: Card): string | null {
+  const time = card.sort_time ?? card.published_time;
+  if (time.condition_text || time.precision === "unknown" || !["published", "updated", "formally_published"].includes(time.meaning)) return null;
+  return time.precision === "date" ? time.local_date : time.utc ? beijingDate(time.utc) : null;
+}
+
+/**
  * Published in the week (Beijing calendar), or first made public in the week with an earlier or unknown publication
  * date: what a reader had not seen before that week. The weekly report (publication/policy-report-plan.ts) labels the
  * same two cases period_change and backfill / source_date_unknown. An imported document's first public time is not
@@ -18,7 +30,7 @@ export const policyListDate = (card: Card) => card.sort_time?.local_date ?? card
 export function inPolicyWeek(card: Card, week: string): boolean {
   const range = isoWeekRange(week);
   if (!range) return false;
-  const day = policyListDate(card);
+  const day = policyWeekDay(card);
   if (day && day >= range.start && day <= range.end) return true;
   if (card.first_public_basis !== "live" || !card.first_public_at.utc) return false;
   const shown = beijingDate(card.first_public_at.utc);
