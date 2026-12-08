@@ -7,6 +7,7 @@ import { upsertMaterial } from "@amp/backend/content/materials";
 import { computeHotRanking } from "@amp/backend/events/hot";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { confirmGroupingFixture } from "./grouping-fixture.ts";
+import { normalizeSourceTime } from "@amp/contracts/time-assertion";
 
 after(async () => {
   await stopBoss();
@@ -71,11 +72,11 @@ for (const change of ["withdrawal", "isolated", "regroup-pending", "standalone"]
     assert.equal(await ranking(f.storyId), undefined, "one remaining independent participant must not keep an event on the hot list");
   });
 
-async function addReport(storyId: number, factId: number, hoursAgo: number, tier = "T2") {
+async function addReport(storyId: number, factId: number, hoursAgo: number, tier = "T2", base = now) {
   const source = randomUUID(),
-    at = new Date(now.getTime() - hoursAgo * 3600000),
+    at = new Date(base.getTime() - hoursAgo * 3600000),
     url = `https://example.invalid/${source}`;
-  await sql`INSERT INTO sources(id,name,kind,tier,participation_mode,created_at,last_ok_at) VALUES(${source},'合成比较来源','rss',${tier},'editorial','2020-01-01',${now})`;
+  await sql`INSERT INTO sources(id,name,kind,tier,participation_mode,created_at,last_ok_at) VALUES(${source},'合成比较来源','rss',${tier},'editorial','2020-01-01',${base})`;
   const { articleId } = await upsertMaterial({
     sourceId: source,
     url,
@@ -100,6 +101,47 @@ test("trend comparison includes attention 72 to 78 hours ago instead of incorrec
   const row = await ranking(f.storyId);
   assert.equal(row!.participantCount, 2);
   assert.equal(row!.trend, "up");
+});
+// TASK-0931: six quiet hours take 16% off any heat (24-hour half-life). That is time passing, not a story cooling: on
+// 2026-12-08, 30 of 44 listed events read "down 16%" and nothing else. The trend is now measured net of that decay.
+test("the trend is net of time's own decay: quiet for hours is steady, quiet for a day is cooling, a new source is a rise", async () => {
+  const story = async (hoursAgo: number) => {
+    const f = await fixture(new Date(now.getTime() - (hoursAgo - 1) * 3600000));
+    await sql`UPDATE sources SET last_ok_at=${now} WHERE id=ANY(${f.ids.map((item) => item.source)}::text[])`;
+    return f;
+  };
+  const quiet = await story(10),
+    cold = await story(30),
+    joined = await story(10);
+  await addReport(joined.storyId, joined.factId, 1);
+  const result = await computeHotRanking(now);
+  const [row] = await sql`SELECT entries FROM hot_rankings WHERE id=${result.id}`;
+  const entry = (id: number) => (row!.entries as Array<{ storyId: number; trend: string; trendPct: number | null }>).find((e) => e.storyId === id)!;
+  assert.equal(entry(quiet.storyId).trend, "flat", "no report in the last ten hours: steady, not down 16%");
+  assert.ok(Math.abs(entry(quiet.storyId).trendPct!) < 1);
+  assert.equal(entry(cold.storyId).trend, "down", "no report for more than a day: cooling");
+  assert.equal(entry(joined.storyId).trend, "up", "a new source joined in the last six hours");
+});
+// TASK-0931: on 2026-12-08 No. 9 was a company's own release plus PR Newswire carrying it: one voice counted as two.
+test("a press-release wire counts as the issuer, wires together count once, and the board needs an independent source", async () => {
+  const wire = (id: string, name: string) => sql`UPDATE sources SET name=${name} WHERE id=${id}`;
+  const issuer = (id: string) => sql`UPDATE sources SET first_party=true WHERE id=${id}`;
+  const release = await fixture();
+  await issuer(release.ids[0]!.source);
+  await wire(release.ids[1]!.source, "PR Newswire · 矿业");
+  assert.equal(await ranking(release.storyId), undefined, "the issuer and its wire alone do not make an event hot");
+
+  const covered = await fixture();
+  await issuer(covered.ids[0]!.source);
+  await wire(covered.ids[1]!.source, "GlobeNewswire");
+  await addReport(covered.storyId, covered.factId, 2);
+  const row = await ranking(covered.storyId);
+  assert.equal(row!.participantCount, 2, "issuer and wire are one participant, the trade paper another");
+
+  const wires = await fixture(now, 3);
+  await wire(wires.ids[0]!.source, "PR Newswire · 矿业");
+  await wire(wires.ids[1]!.source, "Business Wire");
+  assert.equal((await ranking(wires.storyId))!.participantCount, 2, "two wires with no issuer source count once");
 });
 test("a single authoritative follow-up cannot replace the most widely reported fact in the hot link", async () => {
   const f = await fixture();
@@ -220,6 +262,78 @@ test("unchanged evidence does not rewrite every observation and charts exclude w
   );
 });
 
+// TASK-0930: the hourly snapshot only begins once a story exists, so a story formed after its first reports used to be
+// charted from mid-air, or only for its last few hours. The charts now read every hour from the evidence, on the board's
+// 72-hour rule; an hour the snapshot marked incomplete stays a gap. The public board checks against the present: real clock.
+test("heat charts are drawn from the evidence on the board's own rule, from before the first snapshot, with incomplete hours as gaps", async () => {
+  const { loadHot } = await import("@amp/backend/publication/stories");
+  const { publicHeatSeries } = await import("../packages/backend/src/events/participation-read.ts");
+  const real = new Date(),
+    hour = (t: number) => Math.floor(t / 3600000) * 3600000;
+  const f = await fixture(real);
+  await addReport(f.storyId, f.factId, 60.5, "T2", real);
+  await computeHotRanking(real);
+  const [snapshots] = await sql`SELECT count(*)::int AS n FROM story_heat_hourly WHERE story_id=${f.storyId}`;
+  assert.equal(snapshots!.n, 0, "no hourly snapshot was ever taken of this story");
+
+  const series = await publicHeatSeries(f.storyId, real);
+  assert.equal(series[0]!.hour.getTime(), hour(real.getTime() - 60.5 * 3600000), "the story page line starts the hour before the first report");
+  assert.equal(series[0]!.heat, 0);
+  assert.equal(series.at(-1)!.hour.getTime(), hour(real.getTime()));
+  assert.equal(series.at(-1)!.participants, 3, "a report 60 hours old still counts, as on the 72-hour board");
+  assert.equal(series.length, Math.round((hour(real.getTime()) - series[0]!.hour.getTime()) / 3600000) + 1, "one point for every hour");
+
+  const [identity] = await sql`SELECT public_id::text AS id FROM stories WHERE id=${f.storyId}`;
+  const entry = (await loadHot()).entries.find((e) => e.story.publicId === identity!.id)!;
+  assert.equal(entry.spark.length, 25);
+  assert.ok(
+    entry.spark.every((v) => v !== null && v > 0),
+    "the board's line covers the whole day, including the hour 24 hours before",
+  );
+  assert.equal(entry.spark.at(-1), series.at(-1)!.heat, "the board's line ends at the story page's value for the same hour");
+
+  const gap = new Date(hour(real.getTime()) - 2 * 3600000);
+  await sql`INSERT INTO story_heat_hourly(story_id,hour,heat,participants,complete) VALUES(${f.storyId},${gap},1,1,false)`;
+  const gapped = await publicHeatSeries(f.storyId, real);
+  assert.equal(gapped.length, series.length - 1);
+  assert.ok(!gapped.some((point) => point.hour.getTime() === gap.getTime()), "an incomplete hour is left out, not drawn");
+});
+
+// TASK-0932: a date-only report is stored at its day's first moment (00:00 Beijing). For heat it counts from when it was
+// first seen, within that day; the public board re-checks the same clock, so the ranking stays shown. The case sits on the
+// window's edge: stored 73 hours back, first seen 71 hours back, it is in the 72-hour window on both sides.
+test("a date-only report counts for heat from when it was first seen, and the public board agrees, even across the window's edge", async () => {
+  const { loadHot } = await import("@amp/backend/publication/stories");
+  const real = new Date();
+  const f = await fixture(real);
+  const stored = new Date(real.getTime() - 73 * 3600000),
+    seen = new Date(stored.getTime() + 2 * 3600000),
+    day = stored.toISOString().slice(0, 10);
+  const time = normalizeSourceTime(
+    {
+      meaning: "published",
+      raw: day,
+      local_date: day,
+      local_time: null,
+      timezone: null,
+      utc: null,
+      precision: "date",
+      basis: "合成原文日期",
+      condition_text: null,
+    },
+    { instantBasis: null, timezoneEvidence: null },
+  );
+  const dated = f.ids[0]!.articleId;
+  await sql`UPDATE story_signals SET observed_at=${stored} WHERE article_id=${dated}`;
+  await sql`UPDATE publications SET source_time=${sql.json(time as never)},discovered_at=${seen} WHERE article_id=${dated}`;
+  await computeHotRanking(real);
+  const [identity] = await sql`SELECT public_id::text AS id FROM stories WHERE id=${f.storyId}`;
+  const entry = (await loadHot()).entries.find((e) => e.story.publicId === identity!.id);
+  assert.ok(entry, "the public board's check uses the same clock as the ranking, so the entry is shown");
+  assert.equal(entry!.participantCount, 2, "the date-only report still counts: it was first seen 71 hours back");
+  const expected = Math.round((0.5 ** (71 / 24) + 0.5 ** (1 / 24)) * 100) / 10;
+  assert.equal(entry!.heat, expected, "it counts from when it was first seen, not from its day's first moment");
+});
 test("publication pause stops a new ranking and resuming allows the same evidence to be processed", async () => {
   const { changeSystemLaneControl, RuntimeControlPaused } = await import("../packages/backend/src/operations/lane-controls.ts");
   const control = { lane: "news" as const, switches: ["publication" as const], reason: "Synthetic publication hold", actor: "synthetic" };
