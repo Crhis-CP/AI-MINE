@@ -177,7 +177,10 @@ export function pathGuard(base: string, head: string | null, task: string | null
   if (!task)
     return {
       status: "fail",
-      lines: [...rewritten, "no task card: name it with --task TASK-nnnn (make verify TASK=TASK-nnnn), use a branch agent/<lane>/TASK-nnnn-<slug>, or change exactly one tasks/TASK-nnnn.md"],
+      lines: [
+        ...rewritten,
+        "no task card: name it with --task TASK-nnnn (make verify TASK=TASK-nnnn), use a branch agent/<lane>/TASK-nnnn-<slug>, or change exactly one tasks/TASK-nnnn.md",
+      ],
     };
   const lanes = parse(lanesText) as Lanes;
   const baseText = tryGit(["show", `${base}:tasks/${task}.md`], root);
