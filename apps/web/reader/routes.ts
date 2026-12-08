@@ -13,6 +13,8 @@ export default [
     // One module, two addresses: the Chinese reading and the original (TASK-0901), as in app/routes.ts.
     route("en?/items/:id", "routes/item.tsx", { id: "item" }),
     route("en?/items/:id/original", "routes/item.tsx", { id: "item-original" }),
+    // 金属价格 (TASK-0941), the metals module's page rewritten here.
+    route("en?/metals", "routes/metals.tsx"),
     route("*", "routes/not-found.tsx"),
   ]),
 ] satisfies RouteConfig;

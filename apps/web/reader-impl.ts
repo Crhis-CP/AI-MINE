@@ -35,6 +35,8 @@ export const READER_PAGES = {
   // 精选 and 全部动态 switch together (TASK-0908): the phone's scope switch between them never crosses builds.
   home: /^\/(?:en\/?)?$/,
   all: /^\/(?:en\/)?all\/?$/,
+  // 金属价格 (TASK-0941): one address; what is chosen on it is in the query.
+  metals: /^\/(?:en\/)?metals\/?$/,
 } as const satisfies Record<string, RegExp>;
 export type ReaderPage = keyof typeof READER_PAGES;
 

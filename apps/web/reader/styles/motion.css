@@ -1,0 +1,65 @@
+/* Motion the rewritten pages share (docs/design/reader-design-principles.md, 动效): a drawing appears once when its data
+   does, and the newest value breathes. CSS only; app.css ends every animation at once when motion is reduced. */
+
+/* A line draws itself from left to right. The path carries pathLength="1". */
+@keyframes reader-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.draw-in {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: reader-draw 1.4s var(--ease-ios) 0.1s forwards;
+}
+
+/* A whole drawing (line, fill and grid together) is uncovered from left to right. */
+@keyframes reader-wipe {
+  from {
+    clip-path: inset(-12px 100% -12px 0);
+  }
+  to {
+    clip-path: inset(-12px -12px -12px 0);
+  }
+}
+.wipe-in {
+  animation: reader-wipe 1.4s var(--ease-ios) 0.1s both;
+}
+
+/* What accompanies the line (its fill, its points) follows it in. */
+@keyframes reader-fade {
+  from {
+    opacity: 0;
+  }
+}
+.fade-late {
+  animation: reader-fade 0.8s ease 0.9s both;
+}
+
+/* The newest point: a ring widening and fading out, again and again. */
+@keyframes reader-ping {
+  from {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  to {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
+.ping {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: reader-ping 2s var(--ease-ios) infinite;
+}
+
+/* A panel that opens in place under what was pressed. */
+@keyframes reader-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.rise-in {
+  animation: reader-rise 0.45s var(--ease-ios) both;
+}
