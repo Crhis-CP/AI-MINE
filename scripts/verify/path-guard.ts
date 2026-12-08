@@ -174,7 +174,11 @@ export function pathGuard(base: string, head: string | null, task: string | null
     .filter((f) => matchesAny(f, IMMUTABLE))
     .map((f) => `${f}: a migration already on the base is never changed or deleted; add a new migration instead`);
   task ??= cardFromChanges(changed);
-  if (!task) return { status: "fail", lines: [...rewritten, "no task card: name it with TASK=TASK-nnnn, use a branch agent/<lane>/TASK-nnnn-<slug>, or change exactly one tasks/TASK-nnnn.md"] };
+  if (!task)
+    return {
+      status: "fail",
+      lines: [...rewritten, "no task card: name it with TASK=TASK-nnnn, use a branch agent/<lane>/TASK-nnnn-<slug>, or change exactly one tasks/TASK-nnnn.md"],
+    };
   const lanes = parse(lanesText) as Lanes;
   const baseText = tryGit(["show", `${base}:tasks/${task}.md`], root);
   const cardFile = path.join(root, "tasks", `${task}.md`);

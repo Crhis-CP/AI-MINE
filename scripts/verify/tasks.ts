@@ -46,7 +46,8 @@ export function checkCard(file: string, text: string, k: Known): string[] {
   if (!isStringList(c.verify)) bad("verify needs at least one acceptance command");
   const change = (c.contracts as { change?: unknown } | undefined)?.change;
   if (!CONTRACT_CHANGES.includes(String(change))) bad("contracts.change must be none, additive or breaking");
-  if (c.base_sha !== undefined && (typeof c.base_sha !== "string" || !/^[0-9a-f]{40}$/.test(c.base_sha))) bad("base_sha, when given, must be a full 40-character commit");
+  if (c.base_sha !== undefined && (typeof c.base_sha !== "string" || !/^[0-9a-f]{40}$/.test(c.base_sha)))
+    bad("base_sha, when given, must be a full 40-character commit");
   if (c.status !== undefined && !STATUSES.includes(String(c.status))) bad(`status must be one of ${STATUSES.join(", ")}`);
   const calls = (c.budget as { model_calls?: unknown } | undefined)?.model_calls;
   if (calls !== undefined && !(Number.isInteger(calls) && (calls as number) >= 0)) bad("budget.model_calls must be a whole number ≥ 0");

@@ -13,7 +13,10 @@ test("a claim holds the slot until its [已合], or until its PR is no longer op
   assert.deepEqual(openSlot([c(1, "[合并中] #659"), c(5, "[已合] #659（main 4bbcf31f）")], open), { free: true });
   // 2026-12-06: #659 claimed at 20:17 and #654 merged over it; the reader still sees #659 after an unrelated [已合].
   assert.equal((openSlot([c(1, "[合并中] #659"), c(2, "[已合] #654")], open) as { pr: number }).pr, 659);
-  assert.deepEqual(openSlot([c(1, "[合并中] #659")], (pr) => pr !== 659), { free: true });
+  assert.deepEqual(
+    openSlot([c(1, "[合并中] #659")], (pr) => pr !== 659),
+    { free: true },
+  );
   assert.equal((openSlot([c(1, "[合并中] #686"), c(3, "[已合] #686"), c(4, "[合并中] #687")], open) as { pr: number }).pr, 687);
   assert.deepEqual(openSlot([c(1, "回 7464224990：同意 #659 优先。[合并中] 漏看了")], open), { free: true });
 });

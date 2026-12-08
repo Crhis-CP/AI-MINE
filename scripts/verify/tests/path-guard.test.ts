@@ -198,7 +198,12 @@ test("a migration already on the base is never changed or deleted, even when the
   const dir = scratch();
   const open = card(["database/migrations/**", "modules/*/migrations/**"], "architect");
   const [base, edited] = repo(dir, [
-    { "lanes.yaml": lanes, "tasks/TASK-0042.md": open, "database/migrations/core/0001_a.sql": "select 1;\n", "modules/policy/migrations/0001_p.sql": "select 1;\n" },
+    {
+      "lanes.yaml": lanes,
+      "tasks/TASK-0042.md": open,
+      "database/migrations/core/0001_a.sql": "select 1;\n",
+      "modules/policy/migrations/0001_p.sql": "select 1;\n",
+    },
     { "database/migrations/core/0001_a.sql": "select 2;\n", "database/migrations/core/0002_b.sql": "select 3;\n" },
   ]);
   assert.deepEqual(pathGuard(base, edited, "TASK-0042", dir), {
