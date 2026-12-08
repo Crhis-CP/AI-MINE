@@ -367,6 +367,19 @@ export async function readPublicNewsLinking(url: string, limit: number, db: Db =
     ORDER BY p.timeline_at DESC,p.article_id DESC LIMIT ${limit}`;
 }
 
+/**
+ * Public news whose stored links were read after the cursor, oldest first (TASK-0923 新闻反查官方原文): the policy line
+ * looks among them for official originals its sources would accept. Only rows already read (urls not null).
+ */
+export async function readPublicNewsLinksAfter(after: { updatedAt: string; articleId: string }, limit: number, db: Db = sql) {
+  return db<
+    { article_id: string; updated_at: string; urls: string[] }[]
+  >`SELECT l.article_id,to_char(l.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_at,l.urls
+    FROM publication.news_links l JOIN publications p ON p.article_id=l.article_id JOIN sources s ON s.id=p.source_id
+    WHERE l.urls IS NOT NULL AND (l.updated_at,l.article_id)>(${after.updatedAt}::text::timestamptz,${after.articleId}) AND ${newsLinkPublic()}
+    ORDER BY l.updated_at,l.article_id LIMIT ${Math.min(Math.max(limit, 1), 1000)}`;
+}
+
 /** Public news whose links have not been read yet (the publication.news-links repair has them queued). */
 export async function readPublicNewsLinksPending(db: Db = sql) {
   const rows = await db<{ id: string }[]>`SELECT p.article_id AS id

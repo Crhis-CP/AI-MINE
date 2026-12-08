@@ -11,10 +11,12 @@ import { offPeakWait } from "@amp/backend/providers/llm";
 import { latestSuccessfulRunResult } from "@amp/backend/admin/runs";
 import { runtimeControlSnapshot } from "@amp/backend/operations/lane-controls";
 import { ensureQueue, recordRun, shutdownSignal } from "@amp/backend/jobs/queue";
+import { collectNewsOriginals, NEWS_ORIGINALS_START } from "./pipeline/news-originals.ts";
 import {
   advancePolicyMaterial,
   deferPolicyWorkflow,
   discoverPolicyWorkflows,
+  queueNewsLinkedMaterial,
   duePolicyWorkflows,
   policyWorkflowFailed,
   readPolicyWorkflow,
@@ -49,9 +51,14 @@ export async function sweepPolicyMaterials() {
         ? !publication.paused
         : config.modelCallsEnabled && policyModelStagesEnabled() && !processing.paused && (stage !== "vision" || policyVisionEnabled()),
   );
-  const previous = collecting
-    ? null
-    : z.object({ cursor: z.object({ materialId: z.string(), sourceId: z.string() }) }).safeParse(await latestSuccessfulRunResult("policy.pipeline.sweep"));
+  const last = await latestSuccessfulRunResult("policy.pipeline.sweep");
+  const previous = collecting ? null : z.object({ cursor: z.object({ materialId: z.string(), sourceId: z.string() }) }).safeParse(last);
+  const newsCursor = z.object({ news: z.object({ cursor: z.object({ updatedAt: z.string(), articleId: z.string() }) }) }).safeParse(last);
+  // 新闻反查官方原文 (TASK-0923): official originals linked by public news become materials before discovery reads them.
+  const news = collecting
+    ? await collectNewsOriginals(newsCursor.success ? newsCursor.data.news.cursor : NEWS_ORIGINALS_START)
+    : { cursor: newsCursor.success ? newsCursor.data.news.cursor : NEWS_ORIGINALS_START };
+  for (const material of "materials" in news ? news.materials : []) await queueNewsLinkedMaterial(material.sourceId, material.materialId);
   // A successful paused sweep must not erase the discovery checkpoint used on resume.
   const discovery = collecting
     ? await discoverPolicyWorkflows()
@@ -65,7 +72,7 @@ export async function sweepPolicyMaterials() {
     if (!queue) throw new Error("Unknown policy task stage");
     if (await enqueueOn(queue, job, { singletonKey: `${row.source_id}:${row.material_id}` })) enqueued++;
   }
-  return { ...discovery, enqueued };
+  return { ...discovery, enqueued, news: "materials" in news ? { ...news, materials: news.materials.length } : news };
 }
 /** Stages that can buy a model response. Archive (acquire) and publication never call a model and never wait. */
 export const POLICY_MODEL_STAGES: readonly PolicyStage[] = ["fulltext", "vision", "interpret"];

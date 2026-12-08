@@ -73,7 +73,8 @@ export interface MaterialInput extends MaterialSourceDateInput {
   xPost?: XPostData | null;
   raw?: unknown;
   collectionDetail?: { rules: string; checkedAt: string };
-  via: "fetch" | "ingest" | "import";
+  /** news_link: an official original a public news report links, matched to a policy source (TASK-0923). */
+  via: "fetch" | "ingest" | "import" | "news_link";
   discoveredAt?: Date;
   /** Explicit backfill: first import of a new source, or a report flagged as backfill. */
   backfill?: string | null;
@@ -409,6 +410,12 @@ export async function policyMaterialReference(materialId: string, sourceId: stri
     FROM articles a JOIN article_discoveries d ON d.article_id=a.id
     WHERE a.id=${materialId} AND d.source_id=${sourceId} GROUP BY a.id,d.source_id`;
   return row ?? null;
+}
+
+/** Whether a source discovered this material through the given route (TASK-0923: a news link outside its directory). */
+export async function materialDiscoveredVia(materialId: string, sourceId: string, via: MaterialInput["via"], db: Db = sql): Promise<boolean> {
+  const [row] = await db`SELECT 1 FROM article_discoveries WHERE article_id=${materialId} AND source_id=${sourceId} AND via=${via} LIMIT 1`;
+  return !!row;
 }
 
 /** Keep the real stored discovery/revision stable while policy records its provenance. */
