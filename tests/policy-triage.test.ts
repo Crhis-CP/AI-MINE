@@ -205,11 +205,18 @@ test("a mining instrument is published; importance below 3 stops at basic facts,
   ] as const) {
     reset();
     importance = level;
-    const { job, ports, visible, row } = await setup();
+    const { f, job, ports, visible, row } = await setup();
     await advancePolicyMaterial(job, "acquire", ports, { root, collectionEnabled: true });
     await advancePolicyMaterial(job, "triage", ports, { root, collectionEnabled: true });
     assert.equal(await visible(), true);
     assert.equal((await row())?.stage, stage);
+    // TASK-0922: the card carries the Chinese title, the one-line summary, the themes and the importance.
+    const card = (await listPolicies({ page: 1, page_size: 100 })).items.find((item) => item.original_url === f.url)!;
+    assert.equal(card.title, "合成矿业规章");
+    assert.equal(card.original_title, "Official mining decree");
+    assert.equal(card.summary, "合成说明：规定矿业门槛。");
+    assert.deepEqual(card.themes, [{ code: "mineral_rights", label: "矿权" }]);
+    assert.equal(card.importance, level);
     if (level === 2) {
       assert.equal((await row())?.status, "triaged");
       // The unchanged recheck republishes and stays at basic facts without a new request.
@@ -223,13 +230,16 @@ test("a mining instrument is published; importance below 3 stops at basic facts,
 test("an answer whose quote is not in the text is uncertain: the keyword decision stands and nothing goes to the complete interpretation", async () => {
   reset();
   quote = () => "invented sentence that the original never says";
-  const { job, ports, visible, row } = await setup();
+  const { f, job, ports, visible, row } = await setup();
   await advancePolicyMaterial(job, "acquire", ports, { root, collectionEnabled: true });
   await advancePolicyMaterial(job, "triage", ports, { root, collectionEnabled: true });
   const [stored] = await sql`SELECT verdict FROM policy.triage_results WHERE revision_id=${(await row())!.document_revision_id}`;
   assert.equal(stored!.verdict, "uncertain");
   assert.equal(await visible(), true, "the keyword gate passes this synthetic mining decree");
   assert.deepEqual([(await row())?.stage, (await row())?.status], ["acquire", "triaged"]);
+  const card = (await listPolicies({ page: 1, page_size: 100 })).items.find((item) => item.original_url === f.url)!;
+  assert.equal(card.summary, null, "an uncertain answer adds nothing to the card");
+  assert.equal(card.importance ?? null, null);
 });
 
 test("a public document stays public while its triage waits, and the answer then decides", async () => {

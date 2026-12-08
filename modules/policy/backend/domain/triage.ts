@@ -23,7 +23,8 @@ import {
   ProviderRejectedError,
 } from "@amp/backend/providers/receipts";
 import { RuntimeControlPaused, RuntimeControlStale, runtimeControlSnapshot } from "@amp/backend/operations/lane-controls";
-import { PolicyTheme } from "@amp/contracts/http/public";
+import { PolicyTheme, type Policy } from "@amp/contracts/http/public";
+import { POLICY_THEME_LABELS } from "../reader-copy.ts";
 import { createPolicyGateway, PolicyInputChangedError, type PreparedPolicyInput } from "../provider.ts";
 import { readPolicyOriginal } from "../core/originals.ts";
 import { readCachedPolicyText } from "../core/provision-store.ts";
@@ -156,6 +157,20 @@ export function gateWithTriage(gate: InstrumentGateResult, triage: TriageResult 
     reason: triage.verdict === "not_mining" ? "not_mining" : "not_normative",
     detail,
     recipe,
+  };
+}
+/**
+ * What a triaged mining instrument adds to its public projection (TASK-0922): the Chinese title (a Chinese original keeps
+ * its own), the one-line summary, the themes and the importance. Anything else, or no answer, leaves the projection as is.
+ */
+export function withTriageFacts(policy: Policy, triage: TriageResult | null, originalIsChinese: boolean): Policy {
+  if (triage?.verdict !== "mining_instrument") return policy;
+  return {
+    ...policy,
+    title: originalIsChinese || !triage.title_zh ? policy.title : triage.title_zh,
+    summary: policy.summary ?? triage.summary_zh,
+    themes: policy.themes.length ? policy.themes : triage.themes.map((code) => ({ code, label: POLICY_THEME_LABELS[code] })),
+    importance: triage.importance,
   };
 }
 /** Whether a triaged revision goes on to the complete interpretation. */

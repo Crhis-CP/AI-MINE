@@ -36,7 +36,7 @@ import { classifyInstrument, INSTRUMENT_GATE_REASON_ZH, type InstrumentGateResul
 import { argentineLifecycle, type ArLifecycle } from "../core/ar-lifecycle.ts";
 import { readCachedPolicyText } from "../core/provision-store.ts";
 import { projectPolicyProvisions } from "./policy-provisions-project.ts";
-import { gateWithTriage, readPolicyTriage } from "../domain/triage.ts";
+import { gateWithTriage, readPolicyTriage, withTriageFacts } from "../domain/triage.ts";
 
 export async function setPolicyPublicationState(id: string, input: { withdrawn?: boolean; paused?: boolean; reason: string; actor: string }) {
   if (!input.reason.trim() || !input.actor.trim()) throw new Error("Publication control needs reason and actor");
@@ -124,6 +124,7 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
   // The instrument gate (TASK-0576): only final, mining-related legal instruments get any edition, basic or complete.
   const officialText = await readCachedPolicyText(snapshot.revisionId);
   // 法规初筛 (TASK-0921): a stored model answer replaces the gate's keyword reading of mining relevance; structural refusals stand.
+  const triage = await readPolicyTriage(snapshot.revisionId);
   const gate = gateWithTriage(
     classifyInstrument({
       title: meta.originalTitle,
@@ -134,7 +135,7 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
       language: snapshot.language,
       sourceId: snapshot.sourceId,
     }),
-    await readPolicyTriage(snapshot.revisionId),
+    triage,
   );
   const lifecycle = gate.publishable ? argentineFacts(meta, officialText) : null;
   const excerptAllowed = await allowed("public_excerpt", false);
@@ -158,6 +159,8 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
       gate.recipe,
       lifecycle,
       "policy-public-3",
+      // A triage answer is part of the projection (TASK-0922); untriaged editions keep their earlier hash.
+      ...(triage ? [triage] : []),
     ]),
   );
   const write = async (db: Db) => {
@@ -327,6 +330,9 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
     // Program-read facts of the recognised instrument (no model): nature, stage, Argentine procedure and cited targets.
     const rule = await ruleRelationships(db, editionId, gate, lifecycle, Policy.parse(basic), snapshot.sourceId, excerptAllowed);
     Object.assign(basic, withInstrumentFacts(Policy.parse(basic), { gate, lifecycle, ...rule, today: new Date().toISOString().slice(0, 10) }));
+    // 法规初筛 (TASK-0922): the Chinese title, one-line summary, themes and importance of a triaged mining instrument.
+    Object.assign(basic, withTriageFacts(Policy.parse(basic), triage, !!meta.titleZh));
+    if (full && triage?.verdict === "mining_instrument") full.importance = triage.importance;
     const preferred = (await readSourceProfile(snapshot.sourceId, db))?.language ?? null;
     await db`INSERT INTO publication.policy_editions(id,content_hash,policy_id,native_expression_id,native_revision_id,source_id,permission_version,policy_version_id,source_language,preferred_source_language,
    expression_ids,revision_ids,public_resources,basic_card,basic_detail,complete_card,complete_detail,reading,quality_id,discovered_at,original_content_key)
