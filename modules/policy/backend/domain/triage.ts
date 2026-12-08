@@ -353,7 +353,13 @@ export async function runPolicyTriage(expressionId: string, options: { root: Abo
       const gateway = createPolicyGateway({
         runtimeControl,
         root: options.root,
-        resolve: async (ref, purpose) => (purpose === "policy_triage" && ref.id === stageId && ref.version === recipe ? input : null),
+        resolve: async (ref, purpose) => {
+          if (purpose !== "policy_triage" || ref.id !== stageId || ref.version !== recipe) return null;
+          // Re-checked on every resolve, right before sending: a pause, a control change, a new original or a withdrawn
+          // permission stops the request before it is paid for (as the fulltext resolver does).
+          await withCurrentPolicyOriginal(run, async () => {});
+          return input;
+        },
       });
       requestsAttempted++;
       try {
