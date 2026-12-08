@@ -37,7 +37,7 @@ import { argentineLifecycle, type ArLifecycle } from "../core/ar-lifecycle.ts";
 import { readCachedPolicyText } from "../core/provision-store.ts";
 import { projectPolicyProvisions } from "./policy-provisions-project.ts";
 import { policyTriageEnforced } from "../pilot.ts";
-import { gateWithTriage, readLatestPolicyTriage, withTriageFacts } from "../domain/triage.ts";
+import { gateWithTriage, readLatestPolicyTriage, withTriageFacts } from "../core/triage-answer.ts";
 
 export async function setPolicyPublicationState(id: string, input: { withdrawn?: boolean; paused?: boolean; reason: string; actor: string }) {
   if (!input.reason.trim() || !input.actor.trim()) throw new Error("Publication control needs reason and actor");
@@ -333,7 +333,12 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
     const rule = await ruleRelationships(db, editionId, gate, lifecycle, Policy.parse(basic), snapshot.sourceId, excerptAllowed);
     Object.assign(basic, withInstrumentFacts(Policy.parse(basic), { gate, lifecycle, ...rule, today: new Date().toISOString().slice(0, 10) }));
     // 法规初筛 (TASK-0922): the Chinese title, one-line summary, themes and importance of a triaged mining instrument.
-    Object.assign(basic, withTriageFacts(Policy.parse(basic), triage, !!meta.titleZh));
+    // Field by field (not Object.assign): the facts touch only these four fields of the projection.
+    const facts = withTriageFacts(Policy.parse(basic), triage, !!meta.titleZh);
+    basic.title = facts.title;
+    basic.summary = facts.summary;
+    basic.themes = facts.themes;
+    basic.importance = facts.importance;
     if (full && triage?.verdict === "mining_instrument") full.importance = triage.importance;
     const preferred = (await readSourceProfile(snapshot.sourceId, db))?.language ?? null;
     await db`INSERT INTO publication.policy_editions(id,content_hash,policy_id,native_expression_id,native_revision_id,source_id,permission_version,policy_version_id,source_language,preferred_source_language,

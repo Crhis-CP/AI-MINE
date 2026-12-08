@@ -23,25 +23,43 @@ import {
   ProviderRejectedError,
 } from "@amp/backend/providers/receipts";
 import { RuntimeControlPaused, RuntimeControlStale, runtimeControlSnapshot } from "@amp/backend/operations/lane-controls";
-import { PolicyTheme, type Policy } from "@amp/contracts/http/public";
-import { POLICY_THEME_LABELS } from "../reader-copy.ts";
+import { PolicyTheme } from "@amp/contracts/http/public";
 import { createPolicyGateway, PolicyInputChangedError, type PreparedPolicyInput } from "../provider.ts";
 import { readPolicyOriginal } from "../core/originals.ts";
 import { readCachedPolicyText } from "../core/provision-store.ts";
-import { classifyInstrument, type InstrumentGateResult } from "../core/instrument-gate.ts";
-import { readPolicyMetadataObservation } from "../core/metadata.ts";
+import {
+  gateWithTriage,
+  keywordGate,
+  listTriagedRevisions,
+  readLatestPolicyTriage,
+  TRIAGE_COMPLETE_FROM,
+  TRIAGE_VERDICTS,
+  triageWantsComplete,
+  withTriageFacts,
+  type TriagedRevision,
+  type TriageResult,
+  type TriageVerdict,
+} from "../core/triage-answer.ts";
 import { processingControl, withCurrentPolicyOriginal, PolicyRunStaleError } from "./fulltext-store.ts";
 
+export {
+  gateWithTriage,
+  listTriagedRevisions,
+  readLatestPolicyTriage,
+  TRIAGE_COMPLETE_FROM,
+  TRIAGE_VERDICTS,
+  triageWantsComplete,
+  withTriageFacts,
+  type TriagedRevision,
+  type TriageResult,
+  type TriageVerdict,
+};
 export const TRIAGE_PROMPT = "policy-triage";
 export const triageRecipe = () => `policy-triage-1/${promptVersion(TRIAGE_PROMPT)}`;
 /** Characters of the program-extracted text head sent with the title (the gate reads the same head). */
 export const TRIAGE_HEAD_CHARS = 6000;
 const PART_CHARS = 600;
-/** Lowest importance that goes on to the complete interpretation (fulltext, interpret, verify). */
-export const TRIAGE_COMPLETE_FROM = 3;
 
-export const TRIAGE_VERDICTS = ["mining_instrument", "not_mining", "not_instrument", "uncertain"] as const;
-export type TriageVerdict = (typeof TRIAGE_VERDICTS)[number];
 const line = (max: number) =>
   z
     .string()
@@ -66,16 +84,6 @@ export const TriageReply = z
   });
 export type TriageReply = z.infer<typeof TriageReply>;
 export type TriagePart = { ref: string; text: string };
-export type TriageResult = {
-  verdict: TriageVerdict;
-  importance: number | null;
-  title_zh: string | null;
-  summary_zh: string | null;
-  themes: z.infer<typeof PolicyTheme>[];
-  evidence: { part: string; quote: string }[];
-  reason_zh: string;
-  recipe: string;
-};
 export type TriageDocument = {
   jurisdiction: string | null;
   authority: string | null;
@@ -141,117 +149,10 @@ export function checkTriage(value: unknown, parts: TriagePart[], recipe: string)
   return { ...reply, themes: [...new Set(reply.themes)], recipe };
 }
 
-/**
- * The keyword gate as amended by a triage answer. Structural refusals (draft, notice, personnel, individual act,
- * unknown kind, missing number) always stand; an uncertain or missing answer leaves the keyword decision unchanged.
- */
-export function gateWithTriage(gate: InstrumentGateResult, triage: TriageResult | null): InstrumentGateResult {
-  if (!triage || triage.verdict === "uncertain" || (gate.reason !== "instrument" && gate.reason !== "not_mining")) return gate;
-  const detail = `AI 初筛：${triage.reason_zh}`,
-    recipe = `${gate.recipe}+${triage.recipe}`;
-  if (triage.verdict === "mining_instrument") return { ...gate, mining: true, publishable: true, reason: "instrument", detail, recipe };
-  return {
-    ...gate,
-    mining: false,
-    publishable: false,
-    reason: triage.verdict === "not_mining" ? "not_mining" : "not_normative",
-    detail,
-    recipe,
-  };
-}
-/**
- * What a triaged mining instrument adds to its public projection (TASK-0922): the Chinese title (a Chinese original keeps
- * its own), the one-line summary, the themes and the importance. Anything else, or no answer, leaves the projection as is.
- */
-export function withTriageFacts(policy: Policy, triage: TriageResult | null, originalIsChinese: boolean): Policy {
-  if (triage?.verdict !== "mining_instrument") return policy;
-  return {
-    ...policy,
-    title: originalIsChinese || !triage.title_zh ? policy.title : triage.title_zh,
-    summary: policy.summary ?? triage.summary_zh,
-    themes: policy.themes.length ? policy.themes : triage.themes.map((code) => ({ code, label: POLICY_THEME_LABELS[code] })),
-    importance: triage.importance,
-  };
-}
-/**
- * Whether a revision the keyword gate let through goes on to the complete interpretation. Only a definite answer narrows
- * it: no answer (triage did not run) and an uncertain answer (including a failed format or quote check) keep the earlier
- * path, so nothing loses its interpretation because the triage could not decide.
- */
-export const triageWantsComplete = (triage: TriageResult | null) =>
-  !triage || triage.verdict === "uncertain" || (triage.verdict === "mining_instrument" && (triage.importance ?? 0) >= TRIAGE_COMPLETE_FROM);
-
 /** The answer bought under the current recipe: decides whether a new answer is bought. */
 export async function readPolicyTriage(revisionId: string, db: Db = sql): Promise<TriageResult | null> {
   const [row] = await db<{ result: TriageResult }[]>`SELECT result FROM policy.triage_results WHERE revision_id=${revisionId} AND recipe=${triageRecipe()}`;
   return row?.result ?? null;
-}
-/**
- * The newest stored answer for a revision under any recipe: what publication and routing use, so a prompt change does
- * not drop every decision back to the keyword gate until each revision is triaged again.
- */
-export async function readLatestPolicyTriage(revisionId: string, db: Db = sql): Promise<TriageResult | null> {
-  const [row] = await db<{ result: TriageResult }[]>`
-    SELECT result FROM policy.triage_results WHERE revision_id=${revisionId} ORDER BY created_at DESC,recipe DESC LIMIT 1`;
-  return row?.result ?? null;
-}
-
-/** The keyword gate for an archived revision, read the same way publication reads it. */
-async function keywordGate(input: { expressionId: string; revisionId: string; sourceId: string }) {
-  return (await keywordView(input))?.gate ?? null;
-}
-async function keywordView(input: { expressionId: string; revisionId: string; sourceId: string }) {
-  const meta = await readPolicyMetadataObservation(input.expressionId);
-  if (!meta || meta.documentRevisionId !== input.revisionId) return null;
-  const [expression] = await sql<{ language: string }[]>`SELECT language FROM policy.expressions WHERE id=${input.expressionId}`;
-  const text = await readCachedPolicyText(input.revisionId);
-  const gate = classifyInstrument({
-    title: meta.originalTitle,
-    number: meta.documentNumber,
-    issuer: meta.authority,
-    excerpt: text.slice(0, 8000),
-    documentType: meta.documentType,
-    language: expression?.language ?? null,
-    sourceId: input.sourceId,
-  });
-  return { gate, title: meta.originalTitle };
-}
-export type TriagedRevision = {
-  sourceId: string;
-  materialId: string;
-  expressionId: string;
-  revisionId: string;
-  title: string;
-  keyword: InstrumentGateResult;
-  triage: TriageResult;
-};
-/**
- * Every current workflow revision with a stored answer, beside the keyword gate's reading of it (for the shadow report),
- * and how many revisions wait in the triage stage. Read-only.
- */
-export async function listTriagedRevisions(): Promise<{ revisions: TriagedRevision[]; waiting: number }> {
-  const rows = await sql<{ source_id: string; material_id: string; expression_id: string; revision_id: string; result: TriageResult | null }[]>`
-    SELECT w.source_id,w.material_id,w.expression_id,w.document_revision_id AS revision_id,
-      (SELECT t.result FROM policy.triage_results t WHERE t.revision_id=w.document_revision_id ORDER BY t.created_at DESC,t.recipe DESC LIMIT 1) AS result
-    FROM policy.material_workflows w WHERE w.expression_id IS NOT NULL AND w.document_revision_id IS NOT NULL
-    ORDER BY w.source_id,w.material_id`;
-  const [waiting] = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM policy.material_workflows WHERE stage='triage'`;
-  const revisions: TriagedRevision[] = [];
-  for (const row of rows) {
-    if (!row.result) continue;
-    const view = await keywordView({ expressionId: row.expression_id, revisionId: row.revision_id, sourceId: row.source_id });
-    if (!view) continue;
-    revisions.push({
-      sourceId: row.source_id,
-      materialId: row.material_id,
-      expressionId: row.expression_id,
-      revisionId: row.revision_id,
-      title: view.title,
-      keyword: view.gate,
-      triage: row.result,
-    });
-  }
-  return { revisions, waiting: waiting?.n ?? 0 };
 }
 /**
  * Whether this revision still needs a triage answer: none stored under the current recipe, and the keyword gate did not

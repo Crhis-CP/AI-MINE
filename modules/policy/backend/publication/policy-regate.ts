@@ -10,7 +10,7 @@ import { readCachedPolicyText } from "../core/provision-store.ts";
 import { observedPolicyDocumentType } from "../core/metadata.ts";
 import { applyInstrumentGate } from "./policies-publish.ts";
 import { audit } from "@amp/backend/admin/auth";
-import { gateWithTriage, listTriagedRevisions, readLatestPolicyTriage, triageWantsComplete } from "../domain/triage.ts";
+import { gateWithTriage, listTriagedRevisions, readLatestPolicyTriage, triageWantsComplete } from "../core/triage-answer.ts";
 import { policyTriageEnforced } from "../pilot.ts";
 
 const ACTOR = "system:policy-regate";
