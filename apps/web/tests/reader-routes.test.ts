@@ -54,7 +54,7 @@ test("the rewritten reader becomes the default only once it serves every page th
 });
 
 // Page by page (TASK-0791): which build answers an address, and which presses leave a build as whole-document loads.
-const SAMPLE: Record<keyof typeof READER_PAGES, string> = { item: "/items/abc123", home: "/", all: "/all", metals: "/metals" };
+const SAMPLE: Record<keyof typeof READER_PAGES, string> = { item: "/items/abc123", home: "/", all: "/all", policies: "/policies", metals: "/metals" };
 
 test("every switchable page is a page of both readers once listed, and answers only its own addresses", () => {
   for (const [page, address] of Object.entries(SAMPLE)) {
@@ -70,6 +70,8 @@ test("every switchable page is a page of both readers once listed, and answers o
     assert.equal(readerPageOf(address), "item", address);
   // The home page (TASK-0908): with or without /en and a final slash, and its single-fetch data.
   for (const address of ["/", "/en", "/en/", "/_.data", "/en.data"]) assert.equal(readerPageOf(address), "home", address);
+  // The policy home (TASK-0924) only: a document, its history and the reports are other pages.
+  for (const address of ["/policies", "/en/policies/", "/policies.data"]) assert.equal(readerPageOf(address), "policies", address);
   for (const address of [
     "//",
     "/enx",
@@ -82,6 +84,9 @@ test("every switchable page is a page of both readers once listed, and answers o
     "/items/abc123/original/x",
     "/story/abc",
     "/en/hot",
+    "/policies/abc",
+    "/policies/reports",
+    "/policiesx",
   ])
     assert.equal(readerPageOf(address), null, address);
   for (const page of NEW_READER_PAGES) assert.ok(served(rewrittenReaderRoutes, SAMPLE[page]), `the rewrite does not route ${page} yet`);
@@ -98,6 +103,8 @@ test("every switchable page is a page of both readers once listed, and answers o
     "/en",
     "/all",
     "/en/all",
+    "/policies",
+    "/en/policies",
     "/metals",
     "/en/metals",
   ]) {
