@@ -16,7 +16,7 @@ AI矿策（<https://aiminingpolicy.com>）给矿业从业者提供矿业资讯�
 - **Codex** 管上线、线上核对、服务器操作与只读查询，以及 Claude 指派的实现卡。生产环境只有 Codex 动。
 - 交接只走 #348，留言第一行写 `[Claude→Codex]` 或 `[Codex→Claude]`。交接写清目标、准确版本号、通过标准和停止条件；数字写出处，SQL 先用 `scripts/check-handoff-sql.ts` 在测试库核对。
 - 各推各的分支（`claude/`、`codex/`）；Codex 的 PR 落后 main 时 Claude 用 GitHub“同步分支”（普通合并）同步后审合。
-- main 一次只合一个 PR：同步前跑 `node scripts/dev/merge-slot.ts --claim <PR号>`（有人在合会告诉你等），合完 `--done <PR号>`。
+- main 一次只合一个 PR：CI 绿了先 `node scripts/dev/merge-slot.ts --queue <PR号>` 排队；轮到时 `--claim <PR号>`（有人在合或排在前面会让你等），同步、合完 `--done <PR号>`。
 
 ## 上线保险（不因精简而放松）
 
