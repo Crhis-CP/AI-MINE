@@ -17,7 +17,10 @@ import { articleCheckSummary, articleObserveEnabled, observeQueue } from "../pip
 import { type AccountDaysLeft, accountDaysLeft } from "../providers/account-balance.ts";
 // The admin overview (TASK-0775) reads the model money through this module: the backend package takes no new exports.
 export { accountDaysLeft, recentDailySpend } from "../providers/account-balance.ts";
-import { notPublicAmong, publicationFlow, translationLag } from "../publication/items.ts";
+import { type FreshnessRow, freshnessRows, notPublicAmong, publicationFlow, translationLag } from "../publication/items.ts";
+import { countUnjudgedPublications } from "../publication/publish.ts";
+import { type PlatformBill, platformBills } from "../providers/balance-ledger.ts";
+import { accountOutHours, recordedSpend } from "../providers/receipts.ts";
 import { type ShadowHeadline, shadowHeadline } from "../pipeline/events/agreement.ts";
 import { sourceHealth } from "../sources/health.ts";
 
@@ -49,6 +52,15 @@ export interface Reconciliation {
   translation: { due: number; missing: number };
   /** Each model account's latest reading; for a fresh one, the days it lasts at the recent daily spend. */
   balance: AccountDaysLeft[];
+  /**
+   * The platform's bill against our receipts, per paid service (TASK-0782). Absent in days stored before it existed;
+   * empty when nothing was read or billed.
+   */
+  bill?: BillCheck[];
+  /** E0: news items on the site now without a judgement that admits them (publish.ts countUnjudgedPublications); null when unreadable. */
+  unjudgedPublic?: number | null;
+  /** On Mondays, the week before: how long after the source items reached readers (TASK-0782). */
+  freshness?: Freshness | null;
   /** The event rules in shadow (pipeline/events/agreement.ts); null when they wrote nothing that day or could not be read. */
   shadow?: ShadowHeadline | null;
   /** The per-article shadow, which changes nothing readers see. Absent in days stored before it existed. */
@@ -77,6 +89,112 @@ export type ArticleCheckCounts =
       /** Failed jobs the shadow's queue still keeps (pg-boss keeps finished jobs a week); null when the queue was not read. */
       failedJobs: number | null;
     };
+
+/** Off by more than this share of the platform's figure, and by more than BILL_TOLERANCE_YUAN, the two do not agree. */
+export const BILL_TOLERANCE_SHARE = 0.05;
+export const BILL_TOLERANCE_YUAN = 0.5;
+
+export interface BillCheck {
+  service: string;
+  /** Yuan the platform took (balance drops); null when its readings do not cover the day. */
+  platform: number | null;
+  /** Yuan our receipts say. */
+  ours: number;
+  /** Calls whose outcome we do not know: billed or not, they are not in `ours`. */
+  unknownCalls: number;
+  /** Yuan put on the account that day; a drop in the same half hour as a top-up is hidden by it. */
+  topped: number;
+  verdict: "match" | "mismatch" | "unread";
+  /** Why the platform's side is missing (verdict unread). */
+  gap: string | null;
+}
+
+/** The platform's bill against ours, per service that either side knows of. Pure. */
+export function compareBills(platform: Record<string, PlatformBill>, ours: Record<string, { yuan: number; unknownCalls: number }>): BillCheck[] {
+  const services = [...new Set([...Object.keys(platform), ...Object.keys(ours)])].sort();
+  const out: BillCheck[] = [];
+  for (const service of services) {
+    const p = platform[service];
+    const o = ours[service] ?? { yuan: 0, unknownCalls: 0 };
+    // A provider whose balance cannot be read has nothing to compare; it is left out rather than shown unread every day.
+    if (!p) continue;
+    const yuan = Math.round(o.yuan * 100) / 100;
+    if (p.spent === null) {
+      out.push({ service, platform: null, ours: yuan, unknownCalls: o.unknownCalls, topped: p.topped, verdict: "unread", gap: p.gap });
+      continue;
+    }
+    const off = Math.abs(p.spent - yuan);
+    const verdict = off > BILL_TOLERANCE_YUAN && off > p.spent * BILL_TOLERANCE_SHARE ? "mismatch" : "match";
+    out.push({ service, platform: p.spent, ours: yuan, unknownCalls: o.unknownCalls, topped: p.topped, verdict, gap: null });
+  }
+  return out;
+}
+
+/** Items are late when they reach readers more than this after the source published (the Owner's two days). */
+export const FRESH_MS = 48 * 3600_000;
+
+export interface Freshness {
+  /** First and last Beijing day of the week. */
+  from: string;
+  to: string;
+  /** News items first public that week. */
+  total: number;
+  /** Their source gave no date. */
+  unknownTime: number;
+  onTime: number;
+  /** Late, by why: old material brought in on purpose; found by us more than two days after the source; waiting on an empty model account; slow on our side. */
+  late: { imported: number; foundLate: number; balance: number; slow: number };
+  /** On time among those that count (source time known; neither imported nor waiting on money), null when none count. */
+  share: number | null;
+  /** Median hours from source to readers among those that count. */
+  medianHours: number | null;
+}
+
+/** The week's lateness, from its rows and the hours the model account was empty. Pure. */
+export function freshnessOf(rows: readonly FreshnessRow[], outHours: ReadonlySet<number>, from: string, to: string): Freshness {
+  const late = { imported: 0, foundLate: 0, balance: 0, slow: 0 };
+  let unknownTime = 0,
+    onTime = 0;
+  const counted: number[] = [];
+  const waitedOnMoney = (a: Date, b: Date) => {
+    for (let h = Math.floor(a.getTime() / 3600_000) * 3600_000; h < b.getTime(); h += 3600_000) if (outHours.has(h)) return true;
+    return false;
+  };
+  for (const r of rows) {
+    if (!r.sourceAt) {
+      unknownTime++;
+      continue;
+    }
+    const delay = r.publicAt.getTime() - r.sourceAt.getTime();
+    if (delay <= FRESH_MS) {
+      onTime++;
+      if (!r.imported) counted.push(delay);
+      continue;
+    }
+    if (r.imported) late.imported++;
+    else if (r.discoveredAt.getTime() - r.sourceAt.getTime() > FRESH_MS) {
+      late.foundLate++;
+      counted.push(delay);
+    } else if (waitedOnMoney(r.discoveredAt, r.publicAt)) late.balance++;
+    else {
+      late.slow++;
+      counted.push(delay);
+    }
+  }
+  counted.sort((a, b) => a - b);
+  const countedOnTime = counted.filter((d) => d <= FRESH_MS).length;
+  const mid = counted.length ? (counted[(counted.length - 1) >> 1]! + counted[counted.length >> 1]!) / 2 : null;
+  return {
+    from,
+    to,
+    total: rows.length,
+    unknownTime,
+    onTime,
+    late,
+    share: counted.length ? countedOnTime / counted.length : null,
+    medianHours: mid === null ? null : Math.round((mid / 3600_000) * 10) / 10,
+  };
+}
 
 /** The shadow's numbers, each read through the module that owns it; any failure is logged and told in one line. */
 async function articleCheckCounts(start: Date, end: Date): Promise<ArticleCheckCounts> {
@@ -163,6 +281,27 @@ export async function reconcile(now = Date.now()): Promise<Reconciliation> {
     return null;
   });
   const articleChecks = await articleCheckCounts(start, end);
+  // The three external checks never hold up the message either: unreadable, each is left out and logged.
+  const warn = (what: string) => (error: unknown) => {
+    console.warn(JSON.stringify({ level: "warn", msg: `${what} unreadable`, error: (error instanceof Error ? error.message : String(error)).slice(0, 300) }));
+    return null;
+  };
+  const bill = await Promise.all([platformBills(day), recordedSpend(start, end)])
+    .then(([platform, ours]) => compareBills(platform, ours))
+    .catch(warn("model bill"));
+  const unjudgedPublic = await countUnjudgedPublications().catch(warn("unjudged publications"));
+  // Monday's message carries the week that ended on Sunday.
+  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+  const freshness =
+    weekday === 0
+      ? await (async () => {
+          const from = addDays(day, -6),
+            weekStart = beijingMidnight(from);
+          // A report public this week may have waited since long before it; two weeks of empty-account hours cover it.
+          const [rows, hours] = await Promise.all([freshnessRows(weekStart, end), accountOutHours(new Date(weekStart.getTime() - 14 * 86400_000), end)]);
+          return freshnessOf(rows, hours, from, day);
+        })().catch(warn("freshness"))
+      : undefined;
 
   return {
     day,
@@ -172,6 +311,9 @@ export async function reconcile(now = Date.now()): Promise<Reconciliation> {
     balance,
     shadow: shadow?.rows ? shadow : null,
     articleChecks,
+    bill: bill ?? undefined,
+    unjudgedPublic,
+    ...(freshness !== undefined ? { freshness } : {}),
   };
 }
 
@@ -226,6 +368,35 @@ function articleCheckLines(c: Reconciliation["articleChecks"]): string[] {
   return lines;
 }
 
+const yuan = (n: number) => `${n.toFixed(2)} 元`;
+
+/** The platform's bill against ours, one line a service; a mismatch says what to do. */
+function billLine(b: BillCheck): string {
+  const name = b.service === "deepseek" ? "DeepSeek" : b.service;
+  const unknown = b.unknownCalls ? `；另有 ${b.unknownCalls} 次调用不知道是否扣费，没算进我们的数` : "";
+  const topped = b.topped > 0 ? `；当天充值 ${yuan(b.topped)}，充值那半小时的扣费看不出来，平台数可能偏少` : "";
+  if (b.verdict === "unread") return `模型账单 ${name}：平台扣了多少今天算不出（${b.gap ?? "余额读数不全"}），我们记账 ${yuan(b.ours)}${unknown}`;
+  const off = b.platform! - b.ours;
+  const share = b.platform! > 0 ? `，差 ${Math.round((Math.abs(off) / b.platform!) * 100)}%` : "";
+  if (b.verdict === "match") return `模型账单 ${name}：平台扣 ${yuan(b.platform!)}，我们记账 ${yuan(b.ours)}，对得上${unknown}${topped}`;
+  return `⚠️ 模型账单 ${name} 对不上：平台扣 ${yuan(b.platform!)}，我们记账 ${yuan(b.ours)}，${off > 0 ? "平台多扣" : "我们多记"} ${yuan(Math.abs(off))}${share}；请到${b.service === "deepseek" ? " DeepSeek 开放平台的用量页" : "服务商后台"}核对单价和调用次数${unknown}${topped}`;
+}
+
+/** The week's lateness in two lines: the share on time, then where the late ones came from. */
+function freshnessLines(f: Freshness): string[] {
+  const when = `${Number(f.from.slice(5, 7))}月${Number(f.from.slice(8))}日～${Number(f.to.slice(5, 7))}月${Number(f.to.slice(8))}日`;
+  if (!f.total) return [`时效周报（${when}）：这周没有新公开的资讯`];
+  const lateTotal = f.late.imported + f.late.foundLate + f.late.balance + f.late.slow;
+  const share =
+    f.share === null
+      ? "没有可算的稿"
+      : `${Math.round(f.share * 1000) / 10}% 在原发布后两天内上站（目标 95%）${f.medianHours === null ? "" : `，一般晚 ${f.medianHours} 小时`}`;
+  return [
+    `时效周报（${when}）：新公开 ${f.total} 条，${share}`,
+    `晚于两天的 ${lateTotal} 条：我们发现时已过两天 ${f.late.foundLate}，发现及时但处理慢 ${f.late.slow}，模型欠费积压 ${f.late.balance}（不算），新信源首次导入旧稿 ${f.late.imported}（不算）；来源没写日期 ${f.unknownTime} 条不算`,
+  ];
+}
+
 /** The message, in the Owner's words: what readers got, what did not arrive, what needs money. */
 export function reconcileLines(r: Reconciliation): string[] {
   const silentTotal = SILENCE_REASONS.reduce((n, reason) => n + r.sources.silent[reason], 0);
@@ -242,7 +413,17 @@ export function reconcileLines(r: Reconciliation): string[] {
       : "译文：昨天没有需要翻译的外文稿",
   );
   lines.push(...articleCheckLines(r.articleChecks));
+  if (r.unjudgedPublic !== undefined)
+    lines.push(
+      r.unjudgedPublic === null
+        ? "未判断就公开（E0）：今天没读到"
+        : r.unjudgedPublic === 0
+          ? "未判断就公开（E0）：0 条"
+          : `⚠️ 未判断就公开（E0）：${r.unjudgedPublic} 条在网站上还没走完筛选和评分；每分钟的扫尾会撤下，明天还在就要查`,
+    );
   lines.push(...r.balance.map(balanceLine));
+  lines.push(...(r.bill ?? []).map(billLine));
+  if (r.freshness) lines.push(...freshnessLines(r.freshness));
   if (r.shadow)
     lines.push(
       `事件新规则试运行（读者看不到）：归组 ${r.shadow.rows} 篇，其中按规则试判 ${r.shadow.judged} 篇；判为同一件事 ${r.shadow.sameFact} 篇，与现在的归组一致 ${r.shadow.agree} 篇；` +

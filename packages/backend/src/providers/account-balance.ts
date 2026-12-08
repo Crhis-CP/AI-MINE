@@ -4,6 +4,7 @@ import { sql } from "../db.ts";
 import { credential } from "../config.ts";
 import { MODELS } from "./llm.ts";
 import { registeredModelKey, resolveRegisteredModel } from "./model-registry.ts";
+import { recordReadings } from "./balance-ledger.ts";
 
 /** Providers whose balance can be read with the same key that pays for the calls. The request is free. */
 const READERS: Record<string, { host: string; url: string; read: (json: unknown) => number | null }> = {
@@ -83,6 +84,8 @@ export async function readAccountBalances(options: { fetch?: Fetch; now?: number
   const ask = options.fetch ?? (fetch as unknown as Fetch);
   const now = options.now ?? Date.now();
   const found: BalanceState = {};
+  // Each account's own reading also goes into the ledger the platform's daily bill is read from (TASK-0782).
+  const ledger: { service: string; key: string; yuan: number }[] = [];
   for (const [service, keys] of await keysInUse()) {
     let yuan = Number.POSITIVE_INFINITY;
     let complete = true;
@@ -94,7 +97,10 @@ export async function readAccountBalances(options: { fetch?: Fetch; now?: number
         });
         const left = res.ok ? READERS[service]!.read(await res.json()) : null;
         if (left === null) complete = false;
-        else yuan = Math.min(yuan, left);
+        else {
+          yuan = Math.min(yuan, left);
+          ledger.push({ service, key, yuan: left });
+        }
       } catch {
         complete = false;
       }
@@ -105,6 +111,12 @@ export async function readAccountBalances(options: { fetch?: Fetch; now?: number
   if (Object.keys(found).length)
     await sql`INSERT INTO settings(key, value) VALUES('models.balance', ${sql.json(found as never)})
       ON CONFLICT(key) DO UPDATE SET value = settings.value || EXCLUDED.value`;
+  // The ledger never costs the warning: a failure is logged and the next round reads again.
+  await recordReadings(ledger, new Date(now)).catch((error: unknown) =>
+    console.warn(
+      JSON.stringify({ level: "warn", msg: "balance ledger not updated", error: (error instanceof Error ? error.message : String(error)).slice(0, 300) }),
+    ),
+  );
   return found;
 }
 

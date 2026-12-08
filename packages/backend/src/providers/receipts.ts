@@ -990,3 +990,31 @@ export async function releasedTranslationScopes(scopes: string[]): Promise<Set<s
       .map((row) => row.scope),
   );
 }
+
+/**
+ * What our own receipts say each paid service cost between two times (TASK-0782): yuan of the live attempts that came
+ * back with a bill, and the attempts whose outcome is not known (a call may have been billed without a reply). By the
+ * service whose account paid (quota_service, as the balance is read), attempts started inside the window.
+ */
+export async function recordedSpend(start: Date, end: Date): Promise<Record<string, { yuan: number; unknownCalls: number; otherCurrency: number }>> {
+  const rows = await sql<{ service: string; yuan: string | null; unknown: number; other: number }[]>`
+    SELECT coalesce(quota_service, service) AS service,
+           sum(cost) FILTER (WHERE status = 'received' AND currency = 'CNY')::text AS yuan,
+           count(*) FILTER (WHERE status IN ('unknown', 'pending'))::int AS unknown,
+           count(*) FILTER (WHERE status = 'received' AND cost IS NOT NULL AND coalesce(currency, '') <> 'CNY')::int AS other
+    FROM receipt_attempts
+    WHERE origin = 'live' AND started_at >= ${start} AND started_at < ${end}
+    GROUP BY 1`;
+  return Object.fromEntries(rows.map((r) => [r.service, { yuan: Number(r.yuan ?? 0), unknownCalls: r.unknown, otherCurrency: r.other }]));
+}
+
+/**
+ * The hours in which a live call was refused for want of money (ACCOUNT_OUT_SQL), as epoch milliseconds of the hour's
+ * start (TASK-0782): a report stuck behind such an hour waited for a top-up, which the Owner does not count as lateness.
+ */
+export async function accountOutHours(start: Date, end: Date): Promise<Set<number>> {
+  const rows = await sql<{ hour: Date }[]>`
+    SELECT DISTINCT date_trunc('hour', started_at) AS hour FROM receipt_attempts
+    WHERE origin = 'live' AND status = 'failed' AND started_at >= ${start} AND started_at < ${end} AND coalesce(error, '') ~* ${ACCOUNT_OUT_SQL}`;
+  return new Set(rows.map((r) => r.hour.getTime()));
+}

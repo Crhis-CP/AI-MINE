@@ -8,7 +8,8 @@ import type { ReadMatcherValues } from "./mentions.ts";
 // items through these functions; visibility, release gate and body licences are applied here.
 import { categoryFilterKeys, isCategoryFilterKey, toPublicApiCategory, type CategoryFilterKey, type ChannelKey } from "@amp/contracts/taxonomy";
 import { LEGACY_MINING_CATEGORY_KEYS, LEGACY_MINING_CATEGORY_TARGETS, isLegacyMiningCategoryKey } from "@amp/contracts/mining-taxonomy";
-import { addCalendarMonths, beijingDate, beijingMidnight } from "@amp/contracts/time";
+import { addCalendarMonths, addDays, beijingDate, beijingMidnight } from "@amp/contracts/time";
+import { AUTOMATIC_BACKFILL_REASONS } from "../content/timeline.ts";
 import type { FeedItemSummary, ItemSummary, SourceKind } from "@amp/contracts/site";
 import { sql, type Db, type Tx } from "../db.ts";
 import { SELECTION } from "@amp/industry/selection";
@@ -681,4 +682,33 @@ export async function translationLag(start: Date, cutoff: Date): Promise<{ due: 
       AND a.language IS NOT NULL AND split_part(a.language, '-', 1) <> 'zh'
       AND p.first_public_at >= ${start} AND p.first_public_at < ${cutoff}`;
   return row!;
+}
+
+/** A news item first public in a window, with the times its lateness is read from (TASK-0782 timeliness report). */
+export interface FreshnessRow {
+  /** When the source says it published: its stated moment, or the end of its stated day; null when it gave neither. */
+  sourceAt: Date | null;
+  discoveredAt: Date;
+  publicAt: Date;
+  /** Old material brought in on purpose: a new source's first week, or a history import a person asked for. */
+  imported: boolean;
+}
+
+/** End of a source's stated day when it gave no clock: the most lenient reading, so a date-only item is never called late by the hour. */
+function sourceMoment(value: unknown): Date | null {
+  const time = publicSourceTime(value);
+  if (!time) return null;
+  if (time.utc && time.meaning !== "registered") return new Date(time.utc);
+  return time.precision === "date" && time.local_date ? beijingMidnight(addDays(time.local_date, 1)) : null;
+}
+
+/** News items first shown to readers between two times, with source, discovery and public times. */
+export async function freshnessRows(start: Date, end: Date): Promise<FreshnessRow[]> {
+  const rows = await sql<{ source_time: unknown; discovered_at: Date; first_public_at: Date; imported: boolean }[]>`
+    SELECT ${CURRENT_SOURCE_TIME()} AS source_time, a.discovered_at, p.first_public_at,
+           (a.discovered_at < s.created_at + interval '7 days'
+             OR (a.backfill AND coalesce(a.backfill_reason, '') <> ALL(${AUTOMATIC_BACKFILL_REASONS as string[]}::text[]))) AS imported
+    FROM publications p JOIN articles a ON a.id = p.article_id JOIN sources s ON s.id = p.source_id
+    WHERE s.lane = 'news' AND p.first_public_at >= ${start} AND p.first_public_at < ${end}`;
+  return rows.map((r) => ({ sourceAt: sourceMoment(r.source_time), discoveredAt: r.discovered_at, publicAt: r.first_public_at, imported: r.imported }));
 }
