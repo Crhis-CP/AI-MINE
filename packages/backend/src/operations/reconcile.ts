@@ -14,12 +14,12 @@ import { queueOperationalSnapshot } from "../jobs/operational-snapshot.ts";
 import { articleLinkCoverage } from "../pipeline/entities/store.ts";
 import type { DatelineKind } from "../pipeline/understand/dateline.ts";
 import { articleCheckSummary, articleObserveEnabled, observeQueue } from "../pipeline/understand/observe.ts";
-import { type AccountDaysLeft, accountDaysLeft } from "../providers/account-balance.ts";
+import { type AccountDaysLeft, accountDaysLeft, platformBills } from "../providers/account-balance.ts";
 // The admin overview (TASK-0775) reads the model money through this module: the backend package takes no new exports.
 export { accountDaysLeft, recentDailySpend } from "../providers/account-balance.ts";
 import { type FreshnessRow, freshnessRows, notPublicAmong, publicationFlow, translationLag } from "../publication/items.ts";
 import { countUnjudgedPublications } from "../publication/publish.ts";
-import { type PlatformBill, platformBills } from "../providers/balance-ledger.ts";
+import type { PlatformBill } from "../providers/balance-ledger.ts";
 import { accountOutHours, recordedSpend } from "../providers/receipts.ts";
 import { type ShadowHeadline, shadowHeadline } from "../pipeline/events/agreement.ts";
 import { sourceHealth } from "../sources/health.ts";

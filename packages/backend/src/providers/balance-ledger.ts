@@ -2,10 +2,9 @@
 // (api.deepseek.com/user/balance), so its bill is read off the balance itself: every drop between two half-hourly
 // readings is money the platform took, every rise is a top-up. Summed per Beijing day, the drops are what the platform
 // charged that day; the daily reconciliation compares them with our own receipts so a wrong price, a call we did not
-// record or a charge we do not know of shows the next morning. Read-only towards the provider; no model call.
+// record or a charge we do not know of shows the next morning. Rules only (pure); reads and writes are in account-balance.ts.
 import { createHash } from "node:crypto";
 import { addDays, beijingDate, beijingMidnight } from "@amp/contracts/time";
-import { sql } from "../db.ts";
 
 export const LEDGER_SETTING = "models.balance_ledger";
 /** Days of ledger kept: a month of comparisons and some slack. */
@@ -101,28 +100,4 @@ export function platformBill(accounts: Record<string, AccountLedger> | undefined
   }
   if (!counted) gap = "那天没有余额读数";
   return { spent: gap ? null : spent / 100, topped: topped / 100, gap };
-}
-
-/** Put the readings of one round into the ledger; one row, updated under a lock so two rounds never interleave. */
-export async function recordReadings(readings: ReadonlyArray<{ service: string; key: string; yuan: number }>, at: Date): Promise<void> {
-  if (!readings.length) return;
-  await sql.begin(async (tx) => {
-    await tx`INSERT INTO settings(key, value) VALUES(${LEDGER_SETTING}, '{}'::jsonb) ON CONFLICT(key) DO NOTHING`;
-    const [row] = await tx<{ value: Ledger }[]>`SELECT value FROM settings WHERE key = ${LEDGER_SETTING} FOR UPDATE`;
-    const ledger: Ledger = row?.value && typeof row.value === "object" ? row.value : {};
-    for (const r of readings) {
-      const service = ledger[r.service] ?? {};
-      ledger[r.service] = service;
-      const id = accountId(r.key);
-      service[id] = addReading(service[id], r.yuan, at);
-    }
-    await tx`UPDATE settings SET value = ${tx.json(ledger as never)}, updated_at = now() WHERE key = ${LEDGER_SETTING}`;
-  });
-}
-
-/** The platform's bill of a day for every service in the ledger. */
-export async function platformBills(day: string): Promise<Record<string, PlatformBill>> {
-  const [row] = await sql<{ value: Ledger }[]>`SELECT value FROM settings WHERE key = ${LEDGER_SETTING}`;
-  const ledger = row?.value && typeof row.value === "object" ? row.value : {};
-  return Object.fromEntries(Object.entries(ledger).map(([service, accounts]) => [service, platformBill(accounts, day)]));
 }

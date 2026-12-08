@@ -1014,7 +1014,7 @@ export async function recordedSpend(start: Date, end: Date): Promise<Record<stri
  */
 export async function accountOutHours(start: Date, end: Date): Promise<Set<number>> {
   const rows = await sql<{ hour: Date }[]>`
-    SELECT DISTINCT date_trunc('hour', started_at) AS hour FROM receipt_attempts
+    SELECT DISTINCT pg_catalog.date_trunc('hour', started_at) AS hour FROM receipt_attempts
     WHERE origin = 'live' AND status = 'failed' AND started_at >= ${start} AND started_at < ${end} AND coalesce(error, '') ~* ${ACCOUNT_OUT_SQL}`;
   return new Set(rows.map((r) => r.hour.getTime()));
 }
