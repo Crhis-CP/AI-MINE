@@ -21,7 +21,7 @@ const ICP = /^\p{Script=Han}{1,2}ICP[备证]\d{5,12}号(?:-\d{1,3})?$/u;
 // 京公网安备00000000000000号: the digits are the code the national query page takes.
 const PUBLIC_SECURITY = /^\p{Script=Han}{1,2}公网安备(\d{10,20})号$/u;
 // Licence numbers differ by issuer; accept letters, digits and the usual separators only.
-const NEWS_LICENSE = /^[\p{Script=Han}A-Za-z0-9（）()-]{4,60}$/u;
+const NEWS_LICENSE = /^[\p{Script=Han}A-Za-z0-9（）()\-]{4,60}$/u;
 
 export type FilingProblem = { variable: string; reason: "invalid" | "missing" };
 
