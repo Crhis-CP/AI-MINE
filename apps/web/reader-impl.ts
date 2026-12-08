@@ -37,6 +37,8 @@ export const READER_PAGES = {
   all: /^\/(?:en\/)?all\/?$/,
   // 法规政策动态 (TASK-0924): the home and its lists only; reports and documents switch with their own pages.
   policies: /^\/(?:en\/)?policies\/?$/,
+  // 金属价格 (TASK-0941): one address; what is chosen on it is in the query.
+  metals: /^\/(?:en\/)?metals\/?$/,
 } as const satisfies Record<string, RegExp>;
 export type ReaderPage = keyof typeof READER_PAGES;
 

@@ -54,7 +54,7 @@ test("the rewritten reader becomes the default only once it serves every page th
 });
 
 // Page by page (TASK-0791): which build answers an address, and which presses leave a build as whole-document loads.
-const SAMPLE: Record<keyof typeof READER_PAGES, string> = { item: "/items/abc123", home: "/", all: "/all", policies: "/policies" };
+const SAMPLE: Record<keyof typeof READER_PAGES, string> = { item: "/items/abc123", home: "/", all: "/all", policies: "/policies", metals: "/metals" };
 
 test("every switchable page is a page of both readers once listed, and answers only its own addresses", () => {
   for (const [page, address] of Object.entries(SAMPLE)) {
@@ -77,6 +77,8 @@ test("every switchable page is a page of both readers once listed, and answers o
     "/enx",
     "/allx",
     "/all/x",
+    "/metalsx",
+    "/metals/copper",
     "/items",
     "/items/abc123/other",
     "/items/abc123/original/x",
@@ -88,6 +90,9 @@ test("every switchable page is a page of both readers once listed, and answers o
   ])
     assert.equal(readerPageOf(address), null, address);
   for (const page of NEW_READER_PAGES) assert.ok(served(rewrittenReaderRoutes, SAMPLE[page]), `the rewrite does not route ${page} yet`);
+  // 金属价格 (TASK-0941) is written and routed but not switched yet: unset READER_IMPL still answers it from the old reader.
+  assert.equal(readerBuildFor("/metals", "pages"), NEW_READER_PAGES.includes("metals") ? "new" : "old");
+  assert.equal(readerBuildFor("/en/metals.data", "new"), "new");
   // Every address of a switchable page is one the rewrite routes, so switching it never sends a reader to a 404.
   for (const address of [
     "/items/abc123",
@@ -100,6 +105,8 @@ test("every switchable page is a page of both readers once listed, and answers o
     "/en/all",
     "/policies",
     "/en/policies",
+    "/metals",
+    "/en/metals",
   ]) {
     assert.ok(served(rewrittenReaderRoutes, address), `the rewrite does not route ${address}`);
     assert.ok(served(oldReaderRoutes, address), `the old reader does not route ${address}`);
