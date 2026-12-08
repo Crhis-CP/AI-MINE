@@ -143,4 +143,4 @@
 
 ## 评分规则组与线上对比
 
-`selection-score-global.md`和`prefilter-four-layers.md`（3.1 规则，TASK-0643 起草）自 TASK-0670 起是生产缺省的 `global` 规则组（Owner 2026-11-13 晚：先上线，再用真实数据对比，不行再回撤）；上线后每天用 `scripts/rules-live-compare.ts`（只读、不调用模型）按天、按规则版本对比。回放工具 `scripts/rules-replay.ts` 保留为可选工具（“现行”指 `classic`，“候选”缺省为 `global`），不再是上线前置，默认不运行。现行门槛、权重和评分次数见2.5节。2026-10-22 的 A/B/AR 隔离评分实验已按 DEC-76 作废，脚本和两份实验提示词于 TASK-0730 删除；当时的做法留在 `docs/acceptance/selection-country-20261022/README.md`。
+`selection-score-global.md`和`prefilter-four-layers.md`（3.1 规则，TASK-0643 起草）自 TASK-0670 起是生产缺省的 `global` 规则组（Owner 2026-11-13 晚：先上线，再用真实数据对比，不行再回撤）；上线后每天用 `scripts/rules-live-compare.ts`（只读、不调用模型）按天、按规则版本对比。回放工具 `scripts/rules-replay.ts` 保留为可选工具（“现行”指 `classic`，“候选”缺省为 `global`），不再是上线前置，默认不运行。现行门槛、权重和评分次数见2.5节。2026-10-22 的 A/B/AR 隔离评分实验已按 DEC-76 作废，脚本和两份实验提示词于 TASK-0730 删除；当时的做法留在 `https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/acceptance/selection-country-20261022/README.md`。

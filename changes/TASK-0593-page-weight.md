@@ -12,4 +12,4 @@ reader_unchanged:
   reason: 标识的样子、位置和大小都没变，只是被主题或屏幕宽度隐藏的那份图片文件不再下载；当前显示的那份照常出现。
 ---
 
-内部优化，读者看到的页面、文字和排版都不变。本地测量（手机限速 1.6 Mbps）：页面可以点击的时间缩短约 0.3 秒，带 8 张图的文章缩短约 0.5 秒；测量方法和前后数字见 `docs/acceptance/speed-20261108/local-measurements.md`。
+内部优化，读者看到的页面、文字和排版都不变。本地测量（手机限速 1.6 Mbps）：页面可以点击的时间缩短约 0.3 秒，带 8 张图的文章缩短约 0.5 秒；测量方法和前后数字见 `https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/acceptance/speed-20261108/local-measurements.md`。
