@@ -1,0 +1,298 @@
+{
+  "fixes": [
+    { "pr": 35, "merged": "2026-10-03", "title": "TASK-0019：用语法树修复模块边界检查漏项", "guards": ["scripts/verify/tests/boundaries.test.ts"] },
+    {
+      "pr": 36,
+      "merged": "2026-10-03",
+      "title": "TASK-0019：修复数据库派生能力撤销与 SQL 片段重初始化",
+      "none": "the code it fixed (packages/backend/src/module-db.ts) and its test were removed later"
+    },
+    {
+      "pr": 37,
+      "merged": "2026-10-03",
+      "title": "TASK-0019：修复大型对象查询与读写流的数据库生命周期",
+      "none": "the code it fixed (packages/backend/src/module-db.ts) and its test were removed later"
+    },
+    {
+      "pr": 38,
+      "merged": "2026-10-03",
+      "title": "TASK-0019：修复队列缓存跨代污染与过期数据库能力",
+      "guards": ["tests/queue-bootstrap.test.ts", "tests/queue-quality.test.ts"]
+    },
+    {
+      "pr": 39,
+      "merged": "2026-10-03",
+      "title": "TASK-0019：修复配置静态盲区、同步范围规范并汇总质量复核",
+      "guards": ["scripts/verify/tests/role-config.test.ts"]
+    },
+    { "pr": 85, "merged": "2026-10-04", "title": "TASK-0007 修复主站读者组件样式遗漏与桌面筛选裁剪", "guards": ["apps/web/tests/cache.test.ts"] },
+    {
+      "pr": 102,
+      "merged": "2026-10-04",
+      "title": "fix: 回执确认绑定操作者观察的尝试版本",
+      "guards": ["tests/receipt-observed-version.test.ts", "tests/receipts.test.ts", "tests/unknown-release-race.test.ts"]
+    },
+    { "pr": 136, "merged": "2026-10-05", "title": "让旧外文稿补漏越过阻塞批次并在重启后续扫", "guards": ["tests/translate.test.ts"] },
+    {
+      "pr": 163,
+      "merged": "2026-10-06",
+      "title": "TASK-0034 实施：手机上每个公开页面的页脚显示 ICP 备案号；输错的地址回到读者外壳的 404 页",
+      "guards": ["apps/web/tests/cache.test.ts"]
+    },
+    {
+      "pr": 207,
+      "merged": "2026-10-13",
+      "title": "fix: complete audit remediation and coordinated reader operations",
+      "guards": ["tests/directory-scans.test.ts", "tests/metal-prices-cbr.test.ts", "tests/usage-protection.test.ts"]
+    },
+    {
+      "pr": 218,
+      "merged": "2026-10-13",
+      "title": "fix: 补齐更新日志、反馈表单及金属日价取件",
+      "guards": ["scripts/verify/tests/release-notes.test.ts", "tests/metal-prices-relay.test.ts", "tests/receipt-truncation.test.ts"]
+    },
+    { "pr": 226, "merged": "2026-10-14", "title": "fix: 仅澄清日报截稿时间 TASK-0348", "guards": ["apps/web/tests/report-quiet-browser.test.ts"] },
+    {
+      "pr": 240,
+      "merged": "2026-10-15",
+      "title": "fix: 初次内容检查保留点击目标 TASK-0367",
+      "guards": ["apps/web/tests/reader-browser.test.ts", "apps/web/tests/report-quiet-browser.test.ts", "apps/web/tests/story-saved-share-browser.test.ts"]
+    },
+    {
+      "pr": 249,
+      "merged": "2026-10-16",
+      "title": "修复资讯未知请求恢复与日报误报 TASK-0367",
+      "guards": ["apps/web/tests/story-saved-share-browser.test.ts", "tests/alerts.test.ts", "tests/receipts.test.ts"]
+    },
+    {
+      "pr": 251,
+      "merged": "2026-10-16",
+      "title": "修正公开更新说明的读者边界 TASK-0367",
+      "none": "wording of a public release note only; no code path changed"
+    },
+    {
+      "pr": 261,
+      "merged": "2026-10-18",
+      "title": "修复升级后的精选一致性、自动归组恢复与来源接入",
+      "guards": ["tests/grouping-recipe-recovery.test.ts", "tests/selected-seats.test.ts", "tests/source-intake.test.ts"]
+    },
+    {
+      "pr": 262,
+      "merged": "2026-10-19",
+      "title": "TASK-0367 修复文章积压、抓取规则恢复与超大正文处理",
+      "guards": ["tests/crawl-queues.test.ts", "tests/crawl-robots-recovery.test.ts", "tests/extract-oversize.test.ts"]
+    },
+    {
+      "pr": 263,
+      "merged": "2026-10-19",
+      "title": "fix: 收口归组、恢复与全站升级验收（TASK-0367）",
+      "guards": ["apps/web/tests/day-header-year.test.ts", "tests/report-alerts.test.ts", "tests/source-tier-selection.test.ts"]
+    },
+    {
+      "pr": 264,
+      "merged": "2026-10-19",
+      "title": "fix: 收敛重复精选并恢复遗留译文补全",
+      "guards": ["tests/grouping-recipe-recovery.test.ts", "tests/grouping-selection-flow.test.ts", "tests/translate.test.ts"]
+    },
+    { "pr": 265, "merged": "2026-10-19", "title": "fix(editorial): 恢复仍有分段预算的部分译文 (TASK-0367)", "guards": ["tests/translate.test.ts"] },
+    {
+      "pr": 266,
+      "merged": "2026-10-20",
+      "title": "fix(release): 复用验证制品并补齐容量、恢复和质量门槛",
+      "guards": ["deploy/test_release_artifact.py", "deploy/test_release_capacity.py", "scripts/verify/tests/release-artifact.test.ts"]
+    },
+    {
+      "pr": 267,
+      "merged": "2026-10-20",
+      "title": "feat: 声明历史报告增量修订契约 TASK-0378",
+      "guards": ["deploy/test_release_capacity.py", "scripts/verify/tests/receipt-observation.test.ts", "scripts/verify/tests/report-revision-contract.test.ts"]
+    },
+    {
+      "pr": 268,
+      "merged": "2026-10-20",
+      "title": "feat: 全站历史修订、恢复与连续阅读升级 TASK-0367",
+      "guards": ["tests/backup-error-secrets.test.ts", "tests/editorial-narrative-input.test.ts", "tests/report-reconciliation-model.test.ts"]
+    },
+    {
+      "pr": 270,
+      "merged": "2026-10-20",
+      "title": "fix: 修复恢复依赖、MCP输入限制及正文清洗边界",
+      "guards": ["deploy/test_release_recovery_bindings.py", "tests/mcp-input-limits.test.ts", "tests/sanitize-advisories.test.ts"]
+    },
+    { "pr": 271, "merged": "2026-10-21", "title": "fix: 按两个必要回退滚动清理发布备份", "guards": ["deploy/test_release_retention.py"] },
+    { "pr": 272, "merged": "2026-10-21", "title": "fix(deploy): 校验 Docker29 导入镜像的不可变身份", "guards": ["deploy/test_release_artifact.py"] },
+    { "pr": 273, "merged": "2026-10-21", "title": "fix(web): 保持筛选列表返回位置并补法规停更提示", "guards": ["apps/web/tests/reader-browser.test.ts"] },
+    {
+      "pr": 275,
+      "merged": "2026-10-21",
+      "title": "fix: 保留实际回退历史和已核实来源日期",
+      "guards": ["deploy/test_release_retention.py", "tests/collection-resume.test.ts", "tests/source-date-dedupe.test.ts"]
+    },
+    {
+      "pr": 279,
+      "merged": "2026-10-23",
+      "title": "修复国别筛选、采集等待和历史费用口径",
+      "guards": ["apps/web/tests/source-wait-record.test.ts", "tests/news-geography.test.ts", "tests/source-health-report.test.ts"]
+    },
+    {
+      "pr": 284,
+      "merged": "2026-10-23",
+      "title": "fix: preserve cost evidence and complete delivery recovery and history",
+      "guards": ["tests/historical-background-read.test.ts", "tests/historical-background.test.ts", "tests/usage-price-windows.test.ts"]
+    },
+    {
+      "pr": 286,
+      "merged": "2026-10-23",
+      "title": "fix: restore historical report backfill and quiet unchanged source alerts",
+      "guards": ["tests/metal-price-check-state.test.ts", "tests/report-catch-up-recovery.test.ts", "tests/report-dependency-order.test.ts"]
+    },
+    {
+      "pr": 288,
+      "merged": "2026-10-23",
+      "title": "fix: unify mining selection and country classification",
+      "guards": ["tests/mention-filter.test.ts", "tests/mining-taxonomy.test.ts"]
+    },
+    {
+      "pr": 290,
+      "merged": "2026-10-24",
+      "title": "fix: 完善模块恢复保护并稳定Flash缓存输入",
+      "guards": ["tests/model-cache-inputs.test.ts", "tests/module-operations.test.ts", "tests/news-geography.test.ts"]
+    },
+    {
+      "pr": 292,
+      "merged": "2026-10-24",
+      "title": "fix: update vulnerable validation and HTTP runtimes",
+      "none": "dependency upgrade; the audit step of make verify watches for the next advisory"
+    },
+    {
+      "pr": 294,
+      "merged": "2026-10-24",
+      "title": "fix: 优先发布保留现役评分并清理读者日志",
+      "guards": ["apps/web/tests/reader-browser.test.ts", "scripts/verify/tests/product-update.test.ts", "scripts/verify/tests/release-notes.test.ts"]
+    },
+    {
+      "pr": 295,
+      "merged": "2026-10-24",
+      "title": "fix: 清理读者日志并准确区分补刊与恢复",
+      "guards": ["scripts/verify/tests/product-update.test.ts", "tests/alerts.test.ts", "tests/report-alerts.test.ts"]
+    },
+    { "pr": 299, "merged": "2026-10-25", "title": "fix(reports): 缺资料旧刊保持等待，不让补刊巡检反复失败", "guards": ["tests/report-schedule.test.ts"] },
+    { "pr": 300, "merged": "2026-10-25", "title": "fix(contracts): 保留公开接口文档的常量约束与具名定义", "guards": ["tests/module-notice-contract.test.ts"] },
+    { "pr": 301, "merged": "2026-10-25", "title": "fix(editorial): 按当前原文重验已核实旧版本的地理证明", "guards": ["tests/news-geography.test.ts"] },
+    {
+      "pr": 304,
+      "merged": "2026-10-25",
+      "title": "fix(changelog): 纯内部页面调整不再被迫写公开更新",
+      "guards": ["scripts/verify/tests/product-update.test.ts"]
+    },
+    {
+      "pr": 312,
+      "merged": "2026-10-25",
+      "title": "修复国别精选漏推与发送等待后的当前内容复核",
+      "guards": ["tests/deliveries.test.ts", "tests/delivery-recovery.test.ts"]
+    },
+    { "pr": 314, "merged": "2026-10-25", "title": "补齐国家精选查询遗漏并排除失效资格", "guards": ["tests/country-selected-api.test.ts"] },
+    {
+      "pr": 332,
+      "merged": "2026-10-26",
+      "title": "fix: 协调信源日周提醒并避免质量假恢复",
+      "guards": ["scripts/verify/tests/unknown-rekeys.test.ts", "tests/source-notification-resolution.test.ts", "tests/source-weekly-baseline.test.ts"]
+    },
+    {
+      "pr": 336,
+      "merged": "2026-10-29",
+      "title": "修复报道比较因引文校验失败而重复付费",
+      "guards": ["tests/receipts.test.ts", "tests/report-group-events.test.ts", "tests/usage-protection.test.ts"]
+    },
+    {
+      "pr": 350,
+      "merged": "2026-11-06",
+      "title": "读者端按线上核查修复：日报不再显示补入记录、英文界面完整、事件页信息对得上；举一反三与协作约定（TASK-0565）",
+      "guards": ["apps/web/tests/english-interface-browser.test.ts", "tests/placeholder-clock.test.ts", "tests/report-reader-revisions.test.ts"]
+    },
+    {
+      "pr": 352,
+      "merged": "2026-11-07",
+      "title": "法规页按线上核查修复（主题、标题、地区、卡片、文书页提速、英文、法规周月报）；更新日志 2026.11 改版前后对比图（TASK-0566）",
+      "guards": ["apps/web/tests/changelog-page.test.ts", "apps/web/tests/policy-reader-browser.test.ts", "tests/policy-reader-text.test.ts"]
+    },
+    {
+      "pr": 357,
+      "merged": "2026-11-07",
+      "title": "读者端修复：手机地图看全部资讯、电脑顶部搜索、每页深浅色切换、国家快捷筛选、更新日志时间（TASK-0568）",
+      "guards": ["apps/web/tests/changelog-page.test.ts", "apps/web/tests/reader-fixes-browser.test.ts", "tests/changelog.test.ts"]
+    },
+    {
+      "pr": 398,
+      "merged": "2026-11-09",
+      "title": "资讯信源修复与扩充：修好 4 个、新增 17 个、4 个已有信源补所属机构，附生产导入清单（TASK-0588）",
+      "guards": ["scripts/verify/tests/seed-inventory.test.ts"]
+    },
+    {
+      "pr": 410,
+      "merged": "2026-11-10",
+      "title": "信源剩余项按生产事实修订：AMM 新建、Torex 所属机构、目录与生产对齐、去掉 cnmn 重复入口（TASK-0602）",
+      "guards": ["scripts/verify/tests/seed-inventory.test.ts"]
+    },
+    {
+      "pr": 421,
+      "merged": "2026-11-11",
+      "title": "选“金”不再看到金刚石钻探；铜牌价、铜牌号重新算铜；0594 回归测试固定顺序（TASK-0604）",
+      "guards": ["tests/analyze.test.ts", "tests/tag-grounding.test.ts"]
+    },
+    {
+      "pr": 426,
+      "merged": "2026-11-12",
+      "title": "全项目审查后的确定修复：后台请求标识、手机搜索弹窗样式、英文页残留中文、无用代码、过时文档（TASK-0606）",
+      "none": "small clean-ups from a whole-project review (request id, styles, leftover text, unused code); none had a test"
+    },
+    {
+      "pr": 516,
+      "merged": "2026-11-13",
+      "title": "修复首屏加载时“更多”菜单意外收起，保留反馈导航",
+      "guards": ["apps/web/tests/reader-round2-browser.test.ts"]
+    },
+    {
+      "pr": 521,
+      "merged": "2026-11-13",
+      "title": "fix(sources): 许可保存时原子核对机构与归档状态（TASK-0666）",
+      "guards": ["tests/source-policy-guard.test.ts"]
+    },
+    {
+      "pr": 571,
+      "merged": "2026-11-19",
+      "title": "地基第一批（合批）：修复主干检查、流程减负、规则重写、遗留区清单、验收样例、第一批清理",
+      "guards": ["scripts/verify/tests/entry-paths.test.ts", "scripts/verify/tests/legacy-zones.test.ts", "tests/acceptance-news.test.ts"]
+    },
+    {
+      "pr": 589,
+      "merged": "2026-11-20",
+      "title": "事件排序加每小时修复：把近 72 小时活跃的事实整片重算一遍，补上重合并、事件合并、编辑拆分、撤稿和改日期之后过时的排序（同一开关，默认关，读者看不到变化）",
+      "guards": ["tests/event-order-repair.test.ts"]
+    },
+    {
+      "pr": 595,
+      "merged": "2026-11-21",
+      "title": "评测回放：报告改写到系统临时目录，修复生产镜像里写报告被拒（读者看不到变化）",
+      "guards": ["tests/eval-replay.test.ts"]
+    },
+    {
+      "pr": 609,
+      "merged": "2026-12-04",
+      "title": "TASK-0744 发布时间在未来的稿件单独隔离，并在信源健康里提示时区可能设错",
+      "guards": ["tests/date-archive-recovery.test.ts"]
+    },
+    {
+      "pr": 621,
+      "merged": "2026-12-04",
+      "title": "TASK-0770 信源自动扩充流水线：候选导入 → 自动探测 → 隔离试运行 → 达标转正 → 自修，先从阿根廷开始",
+      "guards": ["scripts/verify/tests/migration-inventory.test.ts", "tests/db-role-matrix.test.ts", "tests/source-pipeline.test.ts"]
+    },
+    {
+      "pr": 655,
+      "merged": "2026-12-06",
+      "title": "TASK-0796 列表页分组重算提速：单篇卡片直接定代表，修订号分段计算，每日计数按天复用日期",
+      "guards": ["tests/report-group-revision.test.ts"]
+    }
+  ]
+}
