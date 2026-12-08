@@ -374,7 +374,10 @@ export default function ItemPage({ loaderData }: Route.ComponentProps) {
     <div className="mx-auto max-w-[var(--page-max-reading)] pb-8">
       {body && <ReadingProgress />}
 
-      <div data-phone-bar="" className="sticky top-0 z-30 -mx-4 flex h-12 items-center gap-1.5 border-b border-line-soft bg-bg/95 px-4 backdrop-blur lg:hidden">
+      <div
+        data-phone-bar=""
+        className="sticky top-0 z-30 -mx-4 flex h-12 items-center gap-1.5 border-b border-line-soft bg-bg/80 px-4 backdrop-blur-xl backdrop-saturate-150 lg:hidden"
+      >
         {backButton}
         <span className="flex-1" />
         <ThemeToggle words={shellWords} compact />

@@ -47,7 +47,7 @@ export function BackToTop() {
       tabIndex={shown ? undefined : -1}
       aria-hidden={shown ? undefined : true}
       onClick={() => window.scrollTo({ top: 0, behavior: scrollBehavior() })}
-      className={`fixed bottom-[calc(70px+env(safe-area-inset-bottom))] right-4 z-30 flex size-11 items-center justify-center rounded-full border border-line bg-surface text-ink-2 shadow-[var(--shadow-soft)] transition-all duration-200 hover:text-ink motion-reduce:transition-none lg:bottom-6 lg:right-6 ${
+      className={`glass fixed bottom-[calc(84px+env(safe-area-inset-bottom))] right-4 z-30 flex size-11 items-center justify-center rounded-full text-ink-2 transition-all duration-200 hover:text-ink motion-reduce:transition-none lg:bottom-6 lg:right-6 ${
         shown ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-2 opacity-0"
       }`}
     >
