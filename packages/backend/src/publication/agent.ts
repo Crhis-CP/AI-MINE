@@ -245,11 +245,13 @@ export function briefLaw(card: PolicyItem): boolean {
  * The daily brief (TASK-1010): news for any of the countries, narrowed to any of the metals, and the laws newly
  * published in those countries. One read per country (at most five); the metals go in as one topic filter.
  */
+const BRIEF_LAW_READ = 1000;
 export async function loadBrief(q: BriefQuery, now = new Date(), load = { items: v1Items, policies: listPolicies }): Promise<Brief> {
   const topicTags = q.metals.length ? q.metals.map((metal) => AGENT_METALS[metal]) : undefined;
   const reads = await Promise.all(
     (q.countries.length ? q.countries : [undefined]).map((jurisdiction) =>
-      load.items({ mode: q.mode, window: q.window, category: null, q: null, by: "timeline", cursor: null, limit: q.limit, jurisdiction, topicTags }, now),
+      // By source time, the order the merge below sorts by, so no country's newest are cut before the merge.
+      load.items({ mode: q.mode, window: q.window, category: null, q: null, by: "published", cursor: null, limit: q.limit, jurisdiction, topicTags }, now),
     ),
   );
   const seen = new Set<string>(),
@@ -261,7 +263,13 @@ export async function loadBrief(q: BriefQuery, now = new Date(), load = { items:
   if (q.law)
     try {
       const from = beijingDate(new Date(now.getTime() - (q.window === "24h" ? 1 : 7) * 86400000).toISOString());
-      const lists = await Promise.all((q.countries.length ? q.countries : [undefined]).map((jurisdiction) => load.policies({ jurisdiction, from, limit: 50 })));
+      // The whole window, not a first page: the list is newest first, and the brief filters and ranks by importance
+      // (the read scans the snapshot either way). A window with more documents than this is logged, not cut silently.
+      const lists = await Promise.all(
+        (q.countries.length ? q.countries : [undefined]).map((jurisdiction) => load.policies({ jurisdiction, from, page_size: BRIEF_LAW_READ })),
+      );
+      if (lists.some((list) => "has_more" in list && list.has_more))
+        console.error(JSON.stringify({ level: "warn", msg: "agent brief laws window exceeds read", read: BRIEF_LAW_READ }));
       const ids = new Set<string>();
       laws = lists
         .flatMap((list) => list.items)
@@ -313,19 +321,27 @@ export function briefAnswer(brief: Brief) {
         "",
       ]),
     );
-  const empty = !brief.news.length && !laws.length;
+  const empty = !brief.news.length && !laws.length,
+    unknownLaws = brief.laws === "unavailable",
+    news = q.mode === "selected" ? "精选资讯" : "资讯";
   return agentAnswer(
     [
       `# ${SITE.name} 每日简报 · ${scope} · ${WINDOW[q.window]}`,
       "",
+      // A failed policy read is not "no new laws": only the news is said to be empty then.
       empty
-        ? `${WINDOW[q.window]}没有符合条件的${q.mode === "selected" ? "精选资讯" : "资讯"}${q.law ? "和新法规" : ""}。`
+        ? `${WINDOW[q.window]}没有符合条件的${news}${q.law && !unknownLaws ? "和新法规" : ""}。`
         : `截至北京时间 ${stamp(brief.generatedAt)}。${brief.newsMore ? "资讯后面还有，可加大limit或换成7d。" : ""}`,
-      ...(brief.laws === "unavailable" ? ["法律法规暂时读不到，这次只有资讯；请如实告诉用户，不要说今天没有新法规。"] : []),
+      ...(unknownLaws ? [`法律法规暂时读不到，这次${brief.news.length ? "只有资讯" : "也无法确认有没有新法规"}；请如实告诉用户，不要说没有新法规。`] : []),
     ],
     empty ? null : data,
     empty
-      ? ["如实告诉用户今天没有符合条件的内容，不要用其他来源或训练记忆补。可以建议放宽国家、金属或改看全部动态。", NO_INTERNALS]
+      ? [
+          unknownLaws
+            ? "如实告诉用户：这段时间没有符合条件的资讯，法规暂时查不到、稍后再看；不要说没有新法规，也不要用其他来源或训练记忆补。"
+            : "如实告诉用户这段时间没有符合条件的内容，不要用其他来源或训练记忆补。可以建议放宽国家、金属或改看全部动态。",
+          NO_INTERNALS,
+        ]
       : [
           "整理成简报发给用户：先一句话说今天最值得注意的事，再分“资讯”“法律法规”两部分列出，每条一两句说清发生了什么，附本站链接。",
           "法规只说已公布的事实；标了“重要”的放前面。不要把资讯说成法规，也不要编造没有给出的影响分析。",

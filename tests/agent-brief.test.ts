@@ -63,10 +63,10 @@ test("one news read per country with the metals as one topic filter; merged, ded
     policies: async () => assert.fail("laws were not asked for"),
   });
   assert.deepEqual(
-    seen.map((q) => [q.jurisdiction, q.topicTags, q.mode, q.window]),
+    seen.map((q) => [q.jurisdiction, q.topicTags, q.mode, q.window, q.by]),
     [
-      ["AR", ["铜", "锂"], "selected", "24h"],
-      ["CL", ["铜", "锂"], "selected", "24h"],
+      ["AR", ["铜", "锂"], "selected", "24h", "published"],
+      ["CL", ["铜", "锂"], "selected", "24h", "published"],
     ],
   );
   assert.deepEqual(
@@ -83,6 +83,7 @@ test("laws: triaged 3+ or untriaged national laws, most important first; a faile
     items,
     policies: async (q) => {
       assert.equal(q.from, "2026-12-08");
+      assert.ok((q.page_size ?? 0) >= 500, "the whole window is read before filtering and ranking");
       return {
         items: [
           law("province-notice", {
@@ -112,6 +113,11 @@ test("laws: triaged 3+ or untriaged national laws, most important first; a faile
   assert.equal(failed.laws, "unavailable");
   assert.match(briefAnswer(failed), /法律法规暂时读不到/);
   assert.match(briefAnswer(failed), /标题 a/);
+  // No news and the laws unknown: the news is empty, the laws are not said to be.
+  const unknown = briefAnswer(await loadBrief({ ...base }, NOW, { items: async () => page([]), policies: async () => Promise.reject(new Error("down")) }));
+  assert.match(unknown, /没有符合条件的精选资讯。/);
+  assert.match(unknown, /无法确认有没有新法规/);
+  assert.doesNotMatch(unknown, /和新法规。|如实告诉用户这段时间没有符合条件的内容/);
 });
 
 test("an empty brief says so instead of filling in, and the address and skill file name the same choices", async () => {
