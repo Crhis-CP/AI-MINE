@@ -33,13 +33,15 @@ export type RegateReport = {
   /** Failing documents that are (or would be) newly hidden, and gate holds that are (or would be) lifted. */
   hide: number;
   release: number;
-  skipped: { withdrawn: number; modelExcluded: number };
+  skipped: { withdrawn: number; modelExcluded: number; triageHold: number };
   bySource: Record<string, number>;
   byKind: Record<string, number>;
   byReason: Record<string, number>;
   samples: RegateSample[];
 };
 
+const triageHold = (hold: unknown) =>
+  !!hold && typeof hold === "object" && typeof (hold as { recipe?: unknown }).recipe === "string" && (hold as { recipe: string }).recipe.includes("+policy-triage-");
 const bump = (map: Record<string, number>, key: string) => {
   map[key] = (map[key] ?? 0) + 1;
 };
@@ -72,7 +74,7 @@ export async function regatePolicyDocuments(options: { mode: "dry-run" | "apply"
     failing: 0,
     hide: 0,
     release: 0,
-    skipped: { withdrawn: 0, modelExcluded: 0 },
+    skipped: { withdrawn: 0, modelExcluded: 0, triageHold: 0 },
     bySource: {},
     byKind: {},
     byReason: {},
@@ -101,6 +103,12 @@ export async function regatePolicyDocuments(options: { mode: "dry-run" | "apply"
     }
     if (row.withdrawn) {
       report.skipped.withdrawn++;
+      continue;
+    }
+    // A hold the 法规初筛 set may belong to a newer revision than the newest public edition read here; only the publisher
+    // (which reads the current revision) or --restore lifts it, never a re-gate of the older edition.
+    if (triageHold(row.instrument_gate_hold)) {
+      report.skipped.triageHold++;
       continue;
     }
     // Once the 法规初筛 is enforced the publisher reads its answer; the re-gate must agree, or --apply would undo it.
