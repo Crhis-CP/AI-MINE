@@ -69,7 +69,11 @@ export function HeatChart({ points }: { points: HeatPoint[] }) {
         return `${a} L${x(r[r.length - 1]!.t).toFixed(1)} ${base} L${x(r[0]!.t).toFixed(1)} ${base} Z`;
       })
       .join(" ");
-    const labels = [0, 1 / 3, 2 / 3, 1].map((f) => t0 + Math.round((f * span) / HOUR) * HOUR);
+    // Four labels on evenly spaced whole hours; a short range gets fewer, never two crowded together (TASK-0930).
+    const hours = Math.round(span / HOUR),
+      every = Math.max(1, Math.ceil(hours / 3));
+    const labels = Array.from({ length: Math.floor(hours / every) + 1 }, (_, i) => t0 + i * every * HOUR).filter((t) => t0 + span - t >= every * HOUR * 0.75);
+    labels.push(t0 + span);
     return { seen, last, peak, change, ticks, x, y, base, line, area, labels };
   }, [series]);
   if (!geometry) {

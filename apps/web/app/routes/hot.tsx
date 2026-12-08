@@ -324,7 +324,7 @@ export default function HotPage() {
                     No.{pad(others[0]!.rank)}–{pad(others[others.length - 1]!.rank)}
                   </span>
                 </h2>
-                <span className="hidden text-[13px] text-ink-4 lg:block">{tr("参与者 · 24 小时走势 · 热度指数")}</span>
+                <span className="hidden text-[13px] text-ink-4 lg:block">{tr("来源 · 24 小时走势 · 热度指数")}</span>
               </div>
               <ol className="card divide-y divide-line-soft overflow-hidden">
                 {others.map((e) => (

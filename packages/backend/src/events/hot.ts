@@ -1,5 +1,6 @@
 import { requireRuntimeRunning, assertRuntimeControl } from "../operations/lane-controls.ts";
 import { projectParticipation, participationHash } from "./participation-read.ts";
+import { HEAT_WINDOW_HOURS, HEAT_HALF_LIFE_HOURS } from "./heat-rule.ts";
 import { reportEventEvidence, currentFactMembers } from "./report-context.ts";
 import { reportFactEvidence } from "../publication/groups.ts";
 import { pickRepresentative } from "../publication/representative.ts";
@@ -14,13 +15,13 @@ export const HOT_RULE_VERSION = "heat-v4-72h-halflife24h-all";
  * The window is 72 hours every day (Owner 2026-11-13, TASK-0642: “周一到周日全部同时的”; until then 48 hours, 72 only on
  * Beijing Saturday to Monday, TASK-0599). The half-life stays 24 hours, so older reports still count for less.
  */
-const WINDOW_HOURS = 72;
+const WINDOW_HOURS = HEAT_WINDOW_HOURS;
 /**
  * Every qualified event is listed (Owner 2026-11-13: “反正全部”), never padded. The bound only guards against runaway
  * data. It IS reached in production (2026-11-21: exactly 50 returned, the last at the two-source minimum), so reader copy says "up to 50 by heat", never "all that qualify".
  */
 export const HOT_MAX_ENTRIES = 50;
-const HALF_LIFE_HOURS = 24;
+const HALF_LIFE_HOURS = HEAT_HALF_LIFE_HOURS;
 const MIN_PARTICIPANTS = 2;
 /** Evidence is read this much further back than the window, for the comparison six hours earlier. */
 const LOOKBACK_MARGIN_HOURS = 6;

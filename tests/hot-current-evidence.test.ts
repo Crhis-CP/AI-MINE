@@ -71,11 +71,11 @@ for (const change of ["withdrawal", "isolated", "regroup-pending", "standalone"]
     assert.equal(await ranking(f.storyId), undefined, "one remaining independent participant must not keep an event on the hot list");
   });
 
-async function addReport(storyId: number, factId: number, hoursAgo: number, tier = "T2") {
+async function addReport(storyId: number, factId: number, hoursAgo: number, tier = "T2", base = now) {
   const source = randomUUID(),
-    at = new Date(now.getTime() - hoursAgo * 3600000),
+    at = new Date(base.getTime() - hoursAgo * 3600000),
     url = `https://example.invalid/${source}`;
-  await sql`INSERT INTO sources(id,name,kind,tier,participation_mode,created_at,last_ok_at) VALUES(${source},'合成比较来源','rss',${tier},'editorial','2020-01-01',${now})`;
+  await sql`INSERT INTO sources(id,name,kind,tier,participation_mode,created_at,last_ok_at) VALUES(${source},'合成比较来源','rss',${tier},'editorial','2020-01-01',${base})`;
   const { articleId } = await upsertMaterial({
     sourceId: source,
     url,
@@ -218,6 +218,43 @@ test("unchanged evidence does not rewrite every observation and charts exclude w
     comparableHeatSeries(hours, [old]),
     "an expanded source set does not masquerade as a rise in the comparable chart",
   );
+});
+
+// TASK-0930: the hourly snapshot only begins once a story exists, so a story formed after its first reports used to be
+// charted from mid-air, or only for its last few hours. The charts now read every hour from the evidence, on the board's
+// 72-hour rule; an hour the snapshot marked incomplete stays a gap. The public board checks against the present: real clock.
+test("heat charts are drawn from the evidence on the board's own rule, from before the first snapshot, with incomplete hours as gaps", async () => {
+  const { loadHot } = await import("@amp/backend/publication/stories");
+  const { publicHeatSeries } = await import("../packages/backend/src/events/participation-read.ts");
+  const real = new Date(),
+    hour = (t: number) => Math.floor(t / 3600000) * 3600000;
+  const f = await fixture(real);
+  await addReport(f.storyId, f.factId, 60.5, "T2", real);
+  await computeHotRanking(real);
+  const [snapshots] = await sql`SELECT count(*)::int AS n FROM story_heat_hourly WHERE story_id=${f.storyId}`;
+  assert.equal(snapshots!.n, 0, "no hourly snapshot was ever taken of this story");
+
+  const series = await publicHeatSeries(f.storyId, real);
+  assert.equal(series[0]!.hour.getTime(), hour(real.getTime() - 60.5 * 3600000), "the story page line starts the hour before the first report");
+  assert.equal(series[0]!.heat, 0);
+  assert.equal(series.at(-1)!.hour.getTime(), hour(real.getTime()));
+  assert.equal(series.at(-1)!.participants, 3, "a report 60 hours old still counts, as on the 72-hour board");
+  assert.equal(series.length, Math.round((hour(real.getTime()) - series[0]!.hour.getTime()) / 3600000) + 1, "one point for every hour");
+
+  const [identity] = await sql`SELECT public_id::text AS id FROM stories WHERE id=${f.storyId}`;
+  const entry = (await loadHot()).entries.find((e) => e.story.publicId === identity!.id)!;
+  assert.equal(entry.spark.length, 25);
+  assert.ok(
+    entry.spark.every((v) => v !== null && v > 0),
+    "the board's line covers the whole day, including the hour 24 hours before",
+  );
+  assert.equal(entry.spark.at(-1), series.at(-1)!.heat, "the board's line ends at the story page's value for the same hour");
+
+  const gap = new Date(hour(real.getTime()) - 2 * 3600000);
+  await sql`INSERT INTO story_heat_hourly(story_id,hour,heat,participants,complete) VALUES(${f.storyId},${gap},1,1,false)`;
+  const gapped = await publicHeatSeries(f.storyId, real);
+  assert.equal(gapped.length, series.length - 1);
+  assert.ok(!gapped.some((point) => point.hour.getTime() === gap.getTime()), "an incomplete hour is left out, not drawn");
 });
 
 test("publication pause stops a new ranking and resuming allows the same evidence to be processed", async () => {

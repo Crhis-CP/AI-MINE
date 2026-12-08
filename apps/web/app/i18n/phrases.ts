@@ -566,7 +566,7 @@ export const PHRASES = {
   热度前三: "Top three by heat",
   其余热点: "Other trending events",
   继续看: "Keep reading ",
-  "参与者 · 24 小时走势 · 热度指数": "Participants · 24-hour trend · heat index",
+  "来源 · 24 小时走势 · 热度指数": "Sources · 24-hour trend · heat index",
   "热度是怎么算的？": "How is heat calculated? ",
   了解榜单: "About the ranking",
   收起: "Collapse",

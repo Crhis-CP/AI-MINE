@@ -4,6 +4,7 @@ import { publicParticipationSources } from "../sources/participants.ts";
 import { publicMaterialVersions } from "../content/grouping.ts";
 import type { reportEventEvidence } from "./report-context.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
+import { HEAT_HALF_LIFE_HOURS, HEAT_WINDOW_HOURS } from "./heat-rule.ts";
 
 export type QualifiedSignal = {
   story_id: number;
@@ -102,10 +103,16 @@ export async function publicParticipation(storyIds: number[], at: Date, from?: D
     return [{ ...row, source_behind }];
   });
 }
-/** Use one participant cohort across the entire plot, excluding sources added after its observation window began. */
+const HOUR = 3600000;
+
+/**
+ * Hourly heat from the signals, on the ranking's own rule (72-hour window, 24-hour half-life). One participant cohort is
+ * used across the entire plot: sources added after its observation window began are left out, so an expanded source set
+ * does not masquerade as a rise.
+ */
 export function comparableHeatSeries(hours: Date[], signals: QualifiedSignal[]) {
   if (!hours.length) return [];
-  const since = hours[0]!.getTime() - 48 * 3600000;
+  const since = hours[0]!.getTime() - HEAT_WINDOW_HOURS * HOUR;
   const late = new Set(signals.filter((row) => row.source_since.getTime() > since).map((row) => row.participant_key));
   const times = new Map<string, number[]>();
   for (const row of signals)
@@ -114,31 +121,57 @@ export function comparableHeatSeries(hours: Date[], signals: QualifiedSignal[]) 
     let heat = 0,
       participants = 0;
     for (const list of times.values()) {
-      const valid = list.filter((time) => time <= hour.getTime() && time > hour.getTime() - 48 * 3600000);
+      const valid = list.filter((time) => time <= hour.getTime() && time > hour.getTime() - HEAT_WINDOW_HOURS * HOUR);
       if (!valid.length) continue;
-      heat += 0.5 ** ((hour.getTime() - Math.max(...valid)) / 3600000 / 24);
+      heat += 0.5 ** ((hour.getTime() - Math.max(...valid)) / HOUR / HEAT_HALF_LIFE_HOURS);
       participants++;
     }
     return { hour, heat: Math.round(heat * 100) / 10, participants };
   });
   return points.some((point) => point.heat > 0) ? points : [];
 }
-export async function publicHeatSeriesMany(storyIds: number[], now = new Date(), days = 7) {
-  if (!storyIds.length) return new Map<number, ReturnType<typeof comparableHeatSeries>>();
-  const rows = await sql<
-    { story_id: number; hour: Date }[]
-  >`SELECT story_id,hour FROM story_heat_hourly WHERE story_id=ANY(${storyIds}::bigint[]) AND complete AND hour>${new Date(now.getTime() - days * 86400000)} AND hour<=${now} ORDER BY hour`;
-  const from = rows[0]?.hour;
-  const signals = from ? await publicParticipation(storyIds, now, new Date(from.getTime() - 48 * 3600000)) : [];
-  return new Map(
-    storyIds.map((id) => [
+
+/**
+ * Hourly heat of each story over the last `days` (TASK-0930). Every hour is computed from the signals, which carry the
+ * source's time, so a chart no longer starts only when the hourly snapshot first saw the story (it used to begin mid-air,
+ * or show a few hours at the far right, for a story formed after its first reports). An hour the snapshot marked
+ * incomplete (a participant's source was behind) is still left out, as a gap. `fullRange` keeps every hour of the range,
+ * zero before the first report (the board's 24-hour lines); otherwise a series runs from the hour before its first report
+ * to its last hour with heat (the story page).
+ */
+export async function publicHeatSeriesMany(storyIds: number[], now = new Date(), days = 7, fullRange = false) {
+  const out = new Map<number, ReturnType<typeof comparableHeatSeries>>();
+  if (!storyIds.length) return out;
+  const end = Math.floor(now.getTime() / HOUR) * HOUR,
+    start = end - days * 24 * HOUR;
+  const [signals, incomplete] = await Promise.all([
+    publicParticipation(storyIds, now, new Date(start - HEAT_WINDOW_HOURS * HOUR)),
+    sql<{ story_id: number; hour: Date }[]>`
+      SELECT story_id,hour FROM story_heat_hourly WHERE story_id=ANY(${storyIds}::bigint[]) AND NOT complete AND hour>=${new Date(start)} AND hour<=${now}`,
+  ]);
+  for (const id of storyIds) {
+    const own = signals.filter((row) => Number(row.story_id) === Number(id));
+    if (!own.length) {
+      out.set(id, []);
+      continue;
+    }
+    const first = Math.min(...own.map((row) => row.observed_at.getTime()));
+    const from = fullRange ? start : Math.max(start, Math.floor(first / HOUR) * HOUR);
+    const hours: Date[] = [];
+    for (let t = from; t <= end; t += HOUR) hours.push(new Date(t));
+    let series = comparableHeatSeries(hours, own);
+    if (!fullRange) {
+      let last = series.length - 1;
+      while (last >= 0 && series[last]!.heat === 0) last--;
+      series = series.slice(0, last + 1);
+    }
+    const gaps = new Set(incomplete.filter((row) => Number(row.story_id) === Number(id)).map((row) => row.hour.getTime()));
+    out.set(
       id,
-      comparableHeatSeries(
-        rows.filter((row) => row.story_id === id).map((row) => row.hour),
-        signals.filter((row) => row.story_id === id),
-      ),
-    ]),
-  );
+      series.filter((point) => !gaps.has(point.hour.getTime())),
+    );
+  }
+  return out;
 }
 export async function publicHeatSeries(storyId: number, now = new Date(), days = 7) {
   return (await publicHeatSeriesMany([storyId], now, days)).get(storyId) ?? [];
