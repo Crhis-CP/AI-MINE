@@ -476,7 +476,7 @@ function List({
     <>
       <nav aria-label={words.breadcrumb} className="mt-5 flex flex-wrap items-center gap-1 px-1 text-[13px] text-ink-3">
         {crumbs.map((crumb, i) => (
-          <span key={`${crumb.label}-${i}`} className="flex items-center gap-1">
+          <span key={`${crumb.to ?? ""}|${crumb.label}`} className="flex items-center gap-1">
             {i > 0 && <Icon name="chevronRight" size={12} className="text-ink-4" />}
             {crumb.to ? (
               <Link to={crumb.to} className="hover:text-accent">
