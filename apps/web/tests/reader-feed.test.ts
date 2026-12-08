@@ -117,7 +117,7 @@ before(async () => {
     assert.ok(existsSync(fileURLToPath(new URL(`../build/${group}/server/index.js`, import.meta.url))), `apps/web/build/${group} is missing: build first`);
   api.listen(0, "127.0.0.1");
   await once(api, "listening");
-  webs = { old: await startWeb({}), new: await startWeb({ READER_IMPL: "new" }) };
+  webs = { old: await startWeb({ READER_IMPL: "old" }), new: await startWeb({ READER_IMPL: "new" }) };
   browser = await chromium.launch({
     headless: true,
     executablePath: browserExecutable(),

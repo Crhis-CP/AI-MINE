@@ -1,0 +1,289 @@
+{
+  "site": {
+    "id": "fx-excerpt",
+    "revision": 1,
+    "title": "智利铜矿扩产 fx-excerpt",
+    "originalTitle": "Original title fx-excerpt",
+    "summary": "A large Chilean copper mine said it would expand output.",
+    "reason": null,
+    "source": {
+      "id": "fx-source",
+      "name": "矿业周刊",
+      "kind": "rss",
+      "firstParty": false
+    },
+    "links": {
+      "original": "https://news.example.org/fx-excerpt"
+    },
+    "publishedAt": null,
+    "sourceTime": null,
+    "firstPublicAt": "2026-12-06T04:00:00.000Z",
+    "discoveredAt": "2026-12-06T03:00:00.000Z",
+    "timelineAt": "2026-12-06T03:00:00.000Z",
+    "category": "operations_output",
+    "tags": [],
+    "score": null,
+    "selected": false,
+    "channel": "news",
+    "story": null,
+    "readingMode": "full",
+    "readingState": "pending",
+    "eventCoverage": null,
+    "manualRevisionLabel": null,
+    "companyContext": [],
+    "relatedPolicies": [],
+    "attribution": {
+      "publishers": [
+        {
+          "name": "矿业周刊",
+          "url": "https://news.example.org/fx-excerpt"
+        }
+      ],
+      "license": null,
+      "notice": null,
+      "legalUrl": null
+    },
+    "author": null,
+    "language": "en",
+    "body": {
+      "zh": null,
+      "original": "<h2 id=\"sec-1\">Background</h2><p>The mine produced 300,000 tonnes last year.</p><h2 id=\"sec-2\">Plan</h2><p>The expansion adds a new concentrator.</p><h2 id=\"sec-3\">Outlook</h2><p>Output should rise in 2027.</p>",
+      "zhKind": null,
+      "complete": false
+    },
+    "outline": [
+      {
+        "id": "sec-1",
+        "text": "Background",
+        "level": 2
+      },
+      {
+        "id": "sec-2",
+        "text": "Plan",
+        "level": 2
+      },
+      {
+        "id": "sec-3",
+        "text": "Outlook",
+        "level": 2
+      }
+    ],
+    "relatedStories": [],
+    "indexable": true,
+    "group": null,
+    "hasTranslation": false,
+    "bodyLanguage": "original",
+    "reportGroup": null
+  },
+  "siteOriginal": {
+    "id": "fx-excerpt",
+    "revision": 1,
+    "title": "智利铜矿扩产 fx-excerpt",
+    "originalTitle": "Original title fx-excerpt",
+    "summary": "A large Chilean copper mine said it would expand output.",
+    "reason": null,
+    "source": {
+      "id": "fx-source",
+      "name": "矿业周刊",
+      "kind": "rss",
+      "firstParty": false
+    },
+    "links": {
+      "original": "https://news.example.org/fx-excerpt"
+    },
+    "publishedAt": null,
+    "sourceTime": null,
+    "firstPublicAt": "2026-12-06T04:00:00.000Z",
+    "discoveredAt": "2026-12-06T03:00:00.000Z",
+    "timelineAt": "2026-12-06T03:00:00.000Z",
+    "category": "operations_output",
+    "tags": [],
+    "score": null,
+    "selected": false,
+    "channel": "news",
+    "story": null,
+    "readingMode": "full",
+    "readingState": "available",
+    "eventCoverage": null,
+    "manualRevisionLabel": null,
+    "companyContext": [],
+    "relatedPolicies": [],
+    "attribution": {
+      "publishers": [
+        {
+          "name": "矿业周刊",
+          "url": "https://news.example.org/fx-excerpt"
+        }
+      ],
+      "license": null,
+      "notice": null,
+      "legalUrl": null
+    },
+    "author": null,
+    "language": "en",
+    "body": {
+      "zh": null,
+      "original": "<h2 id=\"sec-1\">Background</h2><p>The mine produced 300,000 tonnes last year.</p><h2 id=\"sec-2\">Plan</h2><p>The expansion adds a new concentrator.</p><h2 id=\"sec-3\">Outlook</h2><p>Output should rise in 2027.</p>",
+      "zhKind": null,
+      "complete": false
+    },
+    "outline": [
+      {
+        "id": "sec-1",
+        "text": "Background",
+        "level": 2
+      },
+      {
+        "id": "sec-2",
+        "text": "Plan",
+        "level": 2
+      },
+      {
+        "id": "sec-3",
+        "text": "Outlook",
+        "level": 2
+      }
+    ],
+    "relatedStories": [],
+    "indexable": true,
+    "group": null,
+    "hasTranslation": false,
+    "bodyLanguage": "original",
+    "reportGroup": null
+  },
+  "v3": {
+    "id": "fx-excerpt",
+    "revision": 1,
+    "content_kind": "news",
+    "title": "智利铜矿扩产 fx-excerpt",
+    "original_title": "Original title fx-excerpt",
+    "guide": "",
+    "reason": null,
+    "category": {
+      "code": "operations_output",
+      "label": "生产经营"
+    },
+    "jurisdictions": [],
+    "minerals": [],
+    "publisher": {
+      "id": "fx-source",
+      "name": "矿业周刊"
+    },
+    "source_id": "fx-source",
+    "original_url": "https://news.example.org/fx-excerpt",
+    "insecure_transport": false,
+    "attributions": [
+      {
+        "name": "矿业周刊",
+        "url": "https://news.example.org/fx-excerpt"
+      }
+    ],
+    "published_time": {
+      "meaning": "published",
+      "raw": "",
+      "local_date": null,
+      "local_time": null,
+      "timezone": null,
+      "utc": null,
+      "precision": "unknown",
+      "basis": "本站尚未确认这个时间",
+      "condition_text": null,
+      "meaning_label": "来源发布",
+      "label": "日期待核实",
+      "beijing_date": null
+    },
+    "updated_time": null,
+    "first_public_at": {
+      "meaning": "site_public",
+      "raw": "2026-12-06T04:00:00.000Z",
+      "local_date": "2026-12-06",
+      "local_time": "04:00:00.000",
+      "timezone": "UTC",
+      "utc": "2026-12-06T04:00:00.000Z",
+      "precision": "second",
+      "basis": "本站首次公开记录",
+      "condition_text": null,
+      "meaning_label": "本站公开",
+      "label": "本站公开于 2026-12-06 12:00",
+      "beijing_date": "2026-12-06"
+    },
+    "first_public_basis": "live",
+    "reading_status": "translating",
+    "event_ids": [],
+    "story_id": null,
+    "thread_id": null,
+    "featured": false,
+    "score": null,
+    "independent_source_count": 1,
+    "ai_label": "ai_generated",
+    "license_note": null,
+    "content_version": "fixture",
+    "generated_at": "2026-12-07T00:00:00.000Z",
+    "times": [],
+    "reading_zh": {
+      "mode": null,
+      "state": "guide_only",
+      "guide_only_reason": "summary_only_permission",
+      "completeness": "unavailable",
+      "completed_blocks": 0,
+      "total_blocks": 0,
+      "blocks": [],
+      "next_cursor": null,
+      "attribution": "来源原文",
+      "limitation": "全文站外再分发未获许可，请到本站或原文阅读。",
+      "language": "zh",
+      "document_revision_id": "fx-excerpt-1",
+      "expression_id": "fx-excerpt-1-zh",
+      "redistribution": "restricted"
+    },
+    "reading_original": {
+      "mode": "original",
+      "state": "guide_only",
+      "guide_only_reason": "summary_only_permission",
+      "completeness": "partial",
+      "completed_blocks": 6,
+      "total_blocks": 6,
+      "blocks": [],
+      "next_cursor": null,
+      "attribution": "来源原文",
+      "limitation": "全文站外再分发未获许可，请到本站或原文阅读。",
+      "language": "en",
+      "document_revision_id": "fx-excerpt-1",
+      "expression_id": "fx-excerpt-1-original",
+      "redistribution": "restricted"
+    },
+    "company_notes": [],
+    "related_policies": [],
+    "notice": null,
+    "ai_metadata": {
+      "provider": "AI矿策",
+      "content_id": "fx-excerpt"
+    },
+    "author": null,
+    "tags": [],
+    "license": null,
+    "legal_url": null,
+    "reading_page": {
+      "state": "pending",
+      "mode": "full",
+      "body": {
+        "zh": false,
+        "original": true,
+        "zh_kind": null,
+        "complete": false
+      },
+      "quote_translated": false
+    },
+    "english": null,
+    "source_excerpt": "A large Chilean copper mine said it would expand output.",
+    "indexable": true,
+    "discovered_at": "2026-12-06T03:00:00.000Z",
+    "manual_revision_label": null,
+    "social_post": null,
+    "story": null,
+    "related_stories": [],
+    "coverage": null,
+    "fact_group": null,
+    "report_group": null
+  }
+}

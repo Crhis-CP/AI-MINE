@@ -149,6 +149,8 @@ export function v3FromSite(site: Site, now = new Date()) {
       quote_translated: !!post?.quoted?.translation,
     },
     english: site.english ?? null,
+    // The stand-in takes the site summary as the guide, so it never has a source excerpt of its own.
+    source_excerpt: null,
     indexable: site.indexable ?? true,
     discovered_at: site.discoveredAt,
     manual_revision_label: site.manualRevisionLabel ?? null,

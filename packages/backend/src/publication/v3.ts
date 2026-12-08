@@ -156,7 +156,7 @@ export async function v3Item(id: string, detail = false, now = new Date(), cover
     })),
     notice: item.attribution?.notice ?? null,
     ai_metadata: { provider: SITE.name, content_id: id },
-    ...v3ReaderFields(item, reportGroup),
+    ...v3ReaderFields(item, reportGroup, row.machine_summary),
   };
 }
 export async function v3Items(q: z.infer<typeof V3ItemsQuery>, now = new Date()) {

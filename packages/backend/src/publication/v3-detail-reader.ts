@@ -38,7 +38,12 @@ const coverageItem = (item: ItemSummary) => ({
   discovered_at: item.discoveredAt,
 });
 
-export function v3ReaderFields(item: ItemDetail, reportGroup: ReportGroupInfo | null) {
+/**
+ * `machineSummary` is the report's own guide (publications.summary). Without one, the website detail's summary is the
+ * source excerpt it falls back to under the source's site full-text permission (ITEM_COLUMNS), which the page shows
+ * as the source's words (TASK-0911).
+ */
+export function v3ReaderFields(item: ItemDetail, reportGroup: ReportGroupInfo | null, machineSummary: string | null) {
   const group = item.group;
   return {
     author: item.author,
@@ -52,6 +57,7 @@ export function v3ReaderFields(item: ItemDetail, reportGroup: ReportGroupInfo | 
       quote_translated: !!item.x?.quoted?.translation,
     },
     english: item.english ?? null,
+    source_excerpt: machineSummary ? null : item.summary || null,
     indexable: item.indexable,
     discovered_at: item.discoveredAt,
     manual_revision_label: item.manualRevisionLabel ?? null,

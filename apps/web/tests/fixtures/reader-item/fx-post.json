@@ -294,6 +294,7 @@
       "quote_translated": true
     },
     "english": null,
+    "source_excerpt": null,
     "indexable": true,
     "discovered_at": "2026-12-06T01:00:00.000Z",
     "manual_revision_label": null,

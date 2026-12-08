@@ -4,7 +4,7 @@
     "title": "资讯先打分再上站，外文稿译好自动换中文",
     "body": [
       "新收录的资讯先判断是否与矿业相关并打出评分，再出现在网站上，与矿业无关的内容不再混进全部动态。",
-      "打开一篇中文译文还在生成的外文资讯，先看中文导读和原文；译文生成后，页面自动换成中文，不用刷新。",
+      "打开一篇中文译文还在生成的外文资讯，先看中文导读和原文；译文生成后，页面自动换成中文，不用刷新。还没有 AI 导读的资讯，文章页先显示原文摘录。",
       "阿根廷六个产矿省的新资讯会标到所在省份，首页可以选省份优先看；首页、全部动态和文章页换上更细致的界面，手机底部导航改为悬浮的半透明胶囊。"
     ]
   },
@@ -12,6 +12,7 @@
     "changes/TASK-0780-judged-before-public.md",
     "changes/TASK-0769-translation-on-open.md",
     "changes/TASK-0639-argentina-provinces.md",
-    "changes/TASK-0910-reader-ios-quality.md"
+    "changes/TASK-0910-reader-ios-quality.md",
+    "changes/TASK-0911-guide-less-excerpt.md"
   ]
 }

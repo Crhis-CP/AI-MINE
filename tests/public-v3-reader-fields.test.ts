@@ -30,6 +30,7 @@ const READER_KEYS = [
   "license",
   "legal_url",
   "reading_page",
+  "source_excerpt",
 ] as const;
 
 async function seed(id: string, at: string, opts: { author?: string; indexable?: boolean; english?: boolean; firstParty?: boolean } = {}) {
@@ -51,8 +52,8 @@ async function both(id: string) {
 }
 
 /** The old page's fields, renamed to v3's: what the rewritten page must find to show the same thing. */
-function expected(site: ItemDetail & { reportGroup: Awaited<ReturnType<typeof readItemReportGroup>> }) {
-  return v3ReaderFields(site, site.reportGroup);
+function expected(site: ItemDetail & { reportGroup: Awaited<ReturnType<typeof readItemReportGroup>> }, machineSummary: string | null = "当前导读") {
+  return v3ReaderFields(site, site.reportGroup, machineSummary);
 }
 
 test("detail carries the reader fields with the old page's values; the list card does not", async () => {
@@ -144,7 +145,7 @@ test("social post, fact group and report group map one to one, and the result sa
     },
   } as unknown as ItemDetail;
   const reportGroup = { id: "7b0c2f6e-3d2a-4c55-9b7e-1f6f7a9e0c11", memberIds: ["a", "b"], reportCount: 3, additionalSourceCount: 1 };
-  const fields = v3ReaderFields(detail, reportGroup);
+  const fields = v3ReaderFields(detail, reportGroup, "导读");
   assert.deepEqual(fields.social_post, {
     author_name: "Mining Co",
     handle: "miningco",
@@ -193,4 +194,34 @@ test("social post, fact group and report group map one to one, and the result sa
     () => V3ItemDetail.pick({ social_post: true }).parse({ social_post: { ...fields.social_post, avatar_url: "//evil.example/a.jpg" } }),
     "a protocol-relative media address is refused as on /api/site",
   );
+});
+
+// TASK-0911: five public reports had no guide in production (#348 7515084575). The old page showed the source's
+// excerpt in its place, under the source's site full-text permission; v3 keeps `guide` the machine's own and carries
+// the excerpt beside it, so the new page can show it under the source's name.
+test("a report without a guide carries the permitted source excerpt beside an empty guide", async () => {
+  const open = `${source}-x-open`,
+    closed = `${source}-x-closed`,
+    closedSource = `${source}-closed`;
+  await sql`INSERT INTO sources(id,name,kind,participation_mode,site_fulltext) VALUES(${closedSource},'不许全文','rss','editorial',false) ON CONFLICT DO NOTHING`;
+  await sql`INSERT INTO sources(id,name,kind,participation_mode,site_fulltext) VALUES(${source},'合成来源','rss','editorial',true) ON CONFLICT DO NOTHING`;
+  await seed(open, "2026-10-04T00:00:00Z");
+  await seed(closed, "2026-10-05T00:00:00Z");
+  await sql`UPDATE articles SET source_id=${closedSource} WHERE id=${closed}`;
+  await sql`UPDATE publications SET source_id=${closedSource} WHERE article_id=${closed}`;
+  await sql`UPDATE publications SET summary=NULL, source_excerpt='来源自己的摘录。' WHERE article_id IN (${open},${closed})`;
+
+  const a = await both(open);
+  assert.equal(a.v3.guide, "", "the guide stays the machine's own");
+  assert.equal(a.v3.source_excerpt, "来源自己的摘录。");
+  assert.equal(a.site.summary, "来源自己的摘录。", "the same text the old page showed");
+  assert.deepEqual(Object.fromEntries(READER_KEYS.map((k) => [k, a.v3[k]])), expected(a.site, null));
+
+  const b = await both(closed);
+  assert.equal(b.v3.guide, "");
+  assert.equal(b.v3.source_excerpt, null, "no excerpt where the source does not allow its text");
+  assert.equal(b.site.summary ?? null, null);
+
+  const card = await v3Item(open, false, now);
+  assert.ok(!("source_excerpt" in card!), "the list card stays as it was");
 });

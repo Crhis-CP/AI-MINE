@@ -60,10 +60,15 @@ export function headers({ loaderHeaders }: Route.HeadersArgs) {
   return loaderHeaders;
 }
 
-/** The title and guide in the page's language: the English copy on the English interface when there is one (TASK-0595). */
-function readerCopy(item: Pick<Item, "title" | "guide" | "english">, locale: Locale) {
+/**
+ * The title and guide in the page's language: the English copy on the English interface when there is one (TASK-0595).
+ * A report without a guide shows the source's permitted excerpt in its place, as the old page did, marked as the
+ * source's words rather than an AI guide (TASK-0911).
+ */
+function readerCopy(item: Pick<Item, "title" | "guide" | "english" | "source_excerpt">, locale: Locale) {
   const copy = locale === "en" ? item.english : null;
-  return { title: copy?.title ?? item.title, summary: copy?.summary ?? (item.guide || null) };
+  const guide = copy?.summary ?? (item.guide || null);
+  return { title: copy?.title ?? item.title, summary: guide ?? item.source_excerpt, excerpt: !guide && !!item.source_excerpt };
 }
 
 export function meta({ loaderData, location }: Route.MetaArgs) {
@@ -453,7 +458,9 @@ export default function ItemPage({ loaderData }: Route.ComponentProps) {
           <Attribution value={credit} publishers={!sole} words={words} />
           {copy.summary && (
             <section className="mt-7 xl:mt-8">
-              <div className="mb-2 text-[13px] font-semibold text-accent">{summaryOnly ? words.summary : words.aiGuide}</div>
+              <div className="mb-2 text-[13px] font-semibold text-accent">
+                {copy.excerpt ? words.sourceExcerpt : summaryOnly ? words.summary : words.aiGuide}
+              </div>
               <p className="reading-serif max-w-[38em] text-[18px] leading-[1.7] text-ink xl:text-[20px] xl:leading-[1.7]">{copy.summary}</p>
             </section>
           )}
