@@ -30,7 +30,10 @@ const WEEK = [
   card("pol_week_b", "萨尔塔省矿业环境评估程序", { importance: 3, jurisdictions: province, summary: null }),
 ];
 const LAST_WEEK = [card("pol_last_a", "锂出口登记办法", { importance: 4 }), card("pol_last_b", "矿区用地审批通知", { importance: null })];
-const ALL = Array.from({ length: 45 }, (_, i) => card(`pol_all_${String(i).padStart(2, "0")}`, `文书 ${i}`, { importance: null }));
+// The first three show no theme on their card; the first of them has one in another language version (its theme's answer).
+const ALL = Array.from({ length: 45 }, (_, i) =>
+  card(`pol_all_${String(i).padStart(2, "0")}`, `文书 ${i}`, { importance: null, ...(i < 3 ? { themes: [] } : {}) }),
+);
 
 const state = { week: "normal" as "normal" | "empty" | "failed" };
 const reads: string[] = [];
@@ -77,6 +80,7 @@ const api = createServer((req, res) => {
       return send(listing(state.week === "empty" ? [] : current ? WEEK : LAST_WEEK, page, size));
     }
     if (q.get("theme") && size === 1) return send(listing([], 1, 1, { mineral_rights: 4, tax_finance: 2 }[q.get("theme")!] ?? 0));
+    if (q.get("theme")) return send(listing(q.get("theme") === "mineral_rights" ? [ALL[0]!] : [], page, size));
     if (q.get("jurisdiction") === "AR") return send(listing(ALL.slice(0, 3), page, size));
     return send(listing(ALL, page, size));
   }
@@ -126,7 +130,11 @@ before(async () => {
       await once(child, "exit");
     },
   };
-  browser = await chromium.launch({ headless: true, executablePath: browserExecutable(), args: ["--disable-background-networking", "--disable-component-update"] });
+  browser = await chromium.launch({
+    headless: true,
+    executablePath: browserExecutable(),
+    args: ["--disable-background-networking", "--disable-component-update"],
+  });
 });
 after(async () => {
   await browser?.close();
@@ -239,6 +247,13 @@ test("any list condition makes the page the filtered list: a country's topics, c
   assert.equal(await page.locator('[data-policy-choice="nature"] a', { hasText: "法律" }).getAttribute("href"), "/policies?theme=all&nature=law");
   await page.context().close();
 
+  // 未归入主题: no theme on the card shown and in no theme's answer, which reads every language version.
+  ({ page, status } = await open(1280, "/policies?theme=none"));
+  assert.equal(status, 200);
+  assert.deepEqual(await page.$$eval("[data-policy-card]", (els) => els.map((el) => el.getAttribute("data-policy-card"))), ["pol_all_01", "pol_all_02"]);
+  assert.equal(await page.locator("[data-policy-heading]").textContent(), "未归入主题");
+  await page.context().close();
+
   ({ page, status } = await open(1280, "/policies?week=2026-W99"));
   assert.equal(status, 400);
   assert.match(await page.locator("[data-policies]").innerText(), /筛选参数有误/);
@@ -248,10 +263,7 @@ test("any list condition makes the page the filtered list: a country's topics, c
   reads.length = 0;
   ({ page, status } = await open(1280, `/policies?week=${isoWeekLabel(beijingDate(Date.now()))}&order=importance`));
   assert.equal(status, 200);
-  assert.deepEqual(
-    await page.$$eval("[data-policy-card]", (els) => els.map((el) => el.getAttribute("data-policy-card"))),
-    ["pol_week_a", "pol_week_b"],
-  );
+  assert.deepEqual(await page.$$eval("[data-policy-card]", (els) => els.map((el) => el.getAttribute("data-policy-card"))), ["pol_week_a", "pol_week_b"]);
   assert.ok(reads.some((r) => r.startsWith("/api/site/policies?") && r.includes("order=importance")));
   await page.context().close();
 });

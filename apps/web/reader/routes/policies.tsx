@@ -90,14 +90,22 @@ export async function loader({ request }: Route.LoaderArgs) {
   const onlyPlace = !!query.jurisdiction && !theme && LIST_KEYS.every((key) => key === "jurisdiction" || !params.has(key));
   let listing: Promise<Listing>;
   if (noTheme) {
-    // Documents not given a theme yet: every card of the filter, without a theme on the card shown (bounded).
+    // Documents not given a theme yet: none on the card shown and none in any theme's answer. The API matches a theme on
+    // every current language version of a document, not only the card shown, so a theme's answer can hold a document
+    // whose shown card has no theme (as the old page does, Codex review #352). Bounded: past 20 pages the list fails.
+    const every = async (q: Record<string, string | number | undefined>) => {
+      const first = await list({ ...q, page: 1, page_size: 50 });
+      const pages = Math.ceil(first.total / 50);
+      if (pages > 20) throw new Error("too many documents to list without a theme");
+      const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => list({ ...q, page: i + 2, page_size: 50 })));
+      return { first, items: [first, ...rest].flatMap((p) => p.items) };
+    };
     listing = (async () => {
-      const first = await list({ ...filters, page: 1, page_size: 50 });
-      const pages = Math.min(Math.ceil(first.total / 50), 20);
-      const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => list({ ...filters, page: i + 2, page_size: 50 })));
-      const items = [first, ...rest].flatMap((p) => p.items).filter((card) => card.themes.length === 0);
+      const [all, ...themed] = await Promise.all([every(filters), ...THEMES.map((key) => every({ ...filters, theme: key }))]);
+      const withTheme = new Set(themed.flatMap((answer) => answer.items.map((card) => card.id)));
+      const items = all.items.filter((card) => card.themes.length === 0 && !withTheme.has(card.id));
       return {
-        ...first,
+        ...all.first,
         items: items.slice((query.page - 1) * PAGE_SIZE, query.page * PAGE_SIZE),
         page: query.page,
         page_size: PAGE_SIZE,
