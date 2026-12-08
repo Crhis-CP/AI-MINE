@@ -291,7 +291,7 @@
 | `event_org` 事件组织 | news | AI-07、AI-08、AI-09（启用后）、AI-16（启用后） |
 | `synth_eval` 报告综合 | news | AI-13 |
 | `policy_fulltext` 法规全文处理 | policy | AI-17、AI-23 |
-| `policy_interpret` 法规解读与核验 | policy | AI-18、AI-19、AI-20、AI-21、AI-22（启用后） |
+| `policy_interpret` 法规解读与核验 | policy | AI-18、AI-19、AI-20、AI-21、AI-22（启用后）；法规初筛 `policy_triage`（TASK-0921） |
 | `source_research` 信源研究 | 按所服务的业务线记账 | AI-14、AI-15 |
 
 用途维度另分生产 / 研究 / 评测 / 试验；研究、评测、试验同样记账，无单独额度，要求“最小必要样本”（BR-COST-15）。

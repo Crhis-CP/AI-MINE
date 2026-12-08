@@ -404,6 +404,18 @@
             },
             "type": "array"
           },
+          "importance": {
+            "anyOf": [
+              {
+                "maximum": 5,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "instrument_number": {
             "type": [
               "string",
@@ -1423,6 +1435,18 @@
             "minLength": 1,
             "pattern": "^[A-Za-z0-9_-]+$",
             "type": "string"
+          },
+          "importance": {
+            "anyOf": [
+              {
+                "maximum": 5,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "instrument_number": {
             "type": [
@@ -19793,6 +19817,18 @@
                         "$ref": "#/components/schemas/PolicyImpact"
                       },
                       "type": "array"
+                    },
+                    "importance": {
+                      "anyOf": [
+                        {
+                          "maximum": 5,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "instrument_number": {
                       "type": [
