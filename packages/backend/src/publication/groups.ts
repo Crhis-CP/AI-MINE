@@ -284,13 +284,15 @@ export interface ReportInputRow {
   selection_candidate: boolean;
   visible_after: Date | null;
   source_time?: unknown;
+  /** When collection first saw the report: times a date-only report for the hot ranking (TASK-0932). */
+  discovered_at?: Date;
   source_date_version?: number;
   source_time_current?: boolean;
 }
 const REPORT_INPUT_COLUMNS =
   () => sql`p.article_id AS id,p.revision,p.title,p.summary,p.url,p.category,p.tags,p.score,p.first_party,p.body_mode,p.representative_priority,
   p.source_id,s.name AS source_name,s.kind AS source_kind,p.fact_id,f.public_id AS fact_public_id,f.story_id,st.public_id::text AS story_public_id,
-  p.timeline_at,p.selected,p.selection_candidate,p.visible_after,p.source_time,p.source_date_version`;
+  p.timeline_at,p.selected,p.selection_candidate,p.visible_after,p.source_time,p.source_date_version,p.discovered_at`;
 
 /** A date-only source belongs to the next day's issue, without inventing a publication clock. */
 export function sourceReportIssue(value: unknown): string | null {
@@ -452,9 +454,11 @@ export async function publicParticipationBindings(ids: string[]) {
       selected: boolean;
       visible_after: Date | null;
       admission_allowed: boolean;
+      source_time: unknown;
+      discovered_at: Date;
     }[]
   >`
-    SELECT p.article_id AS id,p.revision,p.source_id,p.fact_id,f.story_id,p.visibility,p.eligible,p.operator_withdrawn,p.selected,p.visible_after,${originalPostAdmissionCondition()} AS admission_allowed
+    SELECT p.article_id AS id,p.revision,p.source_id,p.fact_id,f.story_id,p.visibility,p.eligible,p.operator_withdrawn,p.selected,p.visible_after,${originalPostAdmissionCondition()} AS admission_allowed,p.source_time,p.discovered_at
     FROM publications p LEFT JOIN facts f ON f.id=p.fact_id WHERE p.article_id=ANY(${ids}::text[])`;
 }
 

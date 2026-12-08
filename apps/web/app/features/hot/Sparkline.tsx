@@ -1,4 +1,5 @@
 import { useTr } from "../../i18n";
+import { type Point, smoothArea, smoothLine } from "./smooth";
 // The small 24-hour heat line beside a hot-list entry. Hours without a comparable snapshot break the
 // line rather than being drawn as zero; with fewer than three observed hours nothing is drawn. `area`
 // lays a faint wash of the line's colour under it (the lead card); the size comes from the class, and
@@ -25,15 +26,16 @@ export function Sparkline({
   const step = (W - pad * 2) / Math.max(1, values.length - 1);
   const x = (i: number) => pad + i * step;
   const y = (v: number) => pad + (1 - v / max) * (H - pad * 2);
-  const runs: string[] = [];
-  let run: string[] = [];
+  // Runs of observed hours, each drawn as one smooth line (smooth.ts); a gap stays a gap.
+  const runs: Point[][] = [];
+  let run: Point[] = [];
   values.forEach((v, i) => {
     if (v === null) {
-      if (run.length) runs.push(run.join(" "));
+      if (run.length) runs.push(run);
       run = [];
-    } else run.push(`${x(i).toFixed(1)},${y(v).toFixed(1)}`);
+    } else run.push([x(i), y(v)]);
   });
-  if (run.length) runs.push(run.join(" "));
+  if (run.length) runs.push(run);
   let last = values.length - 1;
   while (last >= 0 && values[last] === null) last--;
   const gaps = seen.length < values.length;
@@ -45,15 +47,11 @@ export function Sparkline({
       role="img"
       aria-label={`${tr("近 24 小时热度走势")}${gaps ? tr("，部分时段缺少可比数据") : ""}`}
     >
-      {area &&
-        runs.map((pts) => {
-          const xs = pts.split(" ").map((p) => p.split(",")[0]);
-          return <polygon key={`a${pts}`} points={`${xs[0]},${H} ${pts} ${xs[xs.length - 1]},${H}`} fill="currentColor" opacity="0.08" />;
-        })}
+      {area && runs.map((pts) => <path key={`a${pts[0]![0]}`} d={smoothArea(pts, H)} fill="currentColor" opacity="0.08" />)}
       {runs.map((pts) => (
-        <polyline
-          key={pts}
-          points={pts}
+        <path
+          key={pts[0]![0]}
+          d={smoothLine(pts)}
           fill="none"
           stroke="currentColor"
           strokeWidth={stretch ? 2 : 1.5}

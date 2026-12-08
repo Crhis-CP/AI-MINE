@@ -453,7 +453,8 @@ const SPARK_HOURS = 24;
 async function sparklines(storyIds: number[], at: Date): Promise<Map<number, Array<number | null>>> {
   const end = Math.floor(at.getTime() / 3600000) * 3600000;
   const start = end - SPARK_HOURS * 3600000;
-  const series = await publicHeatSeriesMany(storyIds, at, 1);
+  // Every slot from 24 hours before to the ranking's hour, zero before a story's first report (TASK-0930).
+  const series = await publicHeatSeriesMany(storyIds, at, SPARK_HOURS / 24, true);
   const rows = [...series].flatMap(([story_id, points]) => points.map((point) => ({ story_id, ...point })));
   const out = new Map<number, Array<number | null>>(storyIds.map((id) => [id, Array.from({ length: SPARK_HOURS + 1 }, () => null)]));
   for (const r of rows) {

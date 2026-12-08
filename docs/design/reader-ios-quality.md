@@ -2,6 +2,8 @@
 
 Chris 2026-12-08 要求前端学习苹果 iOS 的 UI 质感。本文把 Apple Human Interface Guidelines（HIG）的要点落成本站可执行的规则。新版读者页面（`apps/web/reader`）照此写；值在 `apps/web/reader/styles/ios.css`，旧页面（`app.css`）不动，随逐页重写自然跟上。品牌不变：暖纸色底、品牌金强调色（DEC-78）、Instrument Sans + 系统中文字体。
 
+设计原则（Owner 2026-12-08 的八条标准、字号只用六种、少用小字说明、四种情况、动效与多语言）在 `reader-design-principles.md`；本文只管取值，两份冲突时以那一份的原则为准。
+
 来源（2026-12 读取）：HIG Typography、Materials、Color、Dark Mode、Layout、Motion、Accessibility；iOS 26 Liquid Glass 说明。
 
 ## 1. 层级：内容层与控件层
