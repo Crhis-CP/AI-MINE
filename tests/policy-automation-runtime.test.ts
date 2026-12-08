@@ -50,12 +50,6 @@ const publish: PolicyAutomationPorts["publish"] = async (input) => {
   return publishPolicyPublication(input);
 };
 const root = new AbortController().signal;
-/** The stage tests below exercise archive, fulltext and vision mechanics; triage itself is covered in policy-triage.test.ts. */
-const noTriage: PolicyAutomationPorts["triage"] = {
-  needed: async () => false,
-  run: async () => ({ status: "not_needed", triage: null, requestsAttempted: 0 }),
-  wantsComplete: async () => true,
-};
 
 test("pg-boss lane jobs progress acquired HTML through actual fulltext receipts and verified interpretation before calling publication", async () => {
   const f = await fixture();
@@ -80,15 +74,13 @@ test("pg-boss lane jobs progress acquired HTML through actual fulltext receipts 
   assert.equal(visible?.summary, null);
   assert.ok(final.fulltext_run_id);
   assert.ok(published.some((input) => input.fulltextRunId === final.fulltext_run_id));
-  // One triage (TASK-0921), one translation and one change-based interpretation; code verifies every claim, so no verify or group call.
-  assert.equal(requests.length, 3);
-  assert.equal((await sql`SELECT verdict FROM policy.triage_results WHERE revision_id=${final.document_revision_id}`)[0]?.verdict, "mining_instrument");
+  // One translation and one change-based interpretation; code verifies every claim, so no verify or group call.
+  assert.equal(requests.length, 2);
   const rows = await sql`SELECT job,detail FROM job_runs WHERE job LIKE 'policy.pipeline.%' AND status='ok'`;
   assert.ok(rows.some((row) => row.job === "policy.pipeline.fulltext"));
   assert.ok(rows.some((row) => row.job === "policy.pipeline.interpret"));
   assert.equal((await sql`SELECT processing_state FROM articles WHERE id=${f.materialId}`)[0].processing_state, "new");
   await boss.offWork("policy.acquire");
-  await boss.offWork("policy.triage");
   await boss.offWork("policy.fulltext");
   await boss.offWork("policy.vision");
   await boss.offWork("policy.interpret");
@@ -190,7 +182,6 @@ test("unknown paid outcomes stay blocked across unchanged reacquisition, while a
   let attempts = 0;
   const ports: PolicyAutomationPorts = {
     publish,
-    triage: noTriage,
     capture: (sourceId, materialId) => capturePolicyMaterial(sourceId, materialId, f.get),
     fulltext: async () => {
       attempts++;
@@ -219,7 +210,6 @@ test("vision partial resumes independently, extracted returns to fulltext and re
   });
   const ports: PolicyAutomationPorts = {
     publish,
-    triage: noTriage,
     capture: (sourceId, materialId) => capturePolicyMaterial(sourceId, materialId, f.get),
     fulltext: async () => ({ status: "incomplete", revisionId: "synthetic", gaps: ["catalogue"], requests: [] }),
     vision: async () => ({ status: ++visionCalls === 1 ? "partial" : "extracted" }),
@@ -249,7 +239,7 @@ test("official landing-page metadata binds the linked PDF, and missing actual vi
     response.body = Buffer.from(response.body.toString().replace("</html>", `<a class="original" href="${url}">Original</a></html>`));
     return response;
   };
-  const ports: PolicyAutomationPorts = { publish, triage: noTriage, capture: (sourceId, materialId) => capturePolicyMaterial(sourceId, materialId, get) };
+  const ports: PolicyAutomationPorts = { publish, capture: (sourceId, materialId) => capturePolicyMaterial(sourceId, materialId, get) };
   await discoverPolicyWorkflows();
   const before = requests.length;
   for (const stage of ["acquire", "fulltext", "vision"] as const) await advancePolicyMaterial(job, stage, ports, { root, collectionEnabled: true });
@@ -264,7 +254,6 @@ test("collection and model switches leave resumable work without making a new ne
   let modelCalls = 0;
   const ports: PolicyAutomationPorts = {
     publish,
-    triage: noTriage,
     capture: (sourceId, materialId) => capturePolicyMaterial(sourceId, materialId, f.get),
     fulltext: async () => {
       modelCalls++;
@@ -296,7 +285,6 @@ test("provider and receipt waits resume their original stage without changing th
     let attempts = 0;
     const ports: PolicyAutomationPorts = {
       publish,
-      triage: noTriage,
       capture: (s, m) => capturePolicyMaterial(s, m, f.get),
       fulltext: async () => {
         attempts++;
@@ -322,7 +310,7 @@ test("the bounded discovery sweep wakes completed old recipes without forging an
   const f = await fixture(),
     job = { lane: "policy" as const, sourceId: f.sourceId, materialId: f.materialId };
   await discoverPolicyWorkflows();
-  const ports: PolicyAutomationPorts = { publish, triage: noTriage, capture: (s, m) => capturePolicyMaterial(s, m, f.get) };
+  const ports: PolicyAutomationPorts = { publish, capture: (s, m) => capturePolicyMaterial(s, m, f.get) };
   await advancePolicyMaterial(job, "acquire", ports, { root, collectionEnabled: true });
   const before = await readPolicyWorkflow(f.sourceId, f.materialId);
   await sql`UPDATE policy.material_workflows SET status='published',stage='acquire',processing_recipe_hash='older-recipe',next_check_at=now()+interval '10 days' WHERE source_id=${f.sourceId} AND material_id=${f.materialId}`;

@@ -36,8 +36,6 @@ import { classifyInstrument, INSTRUMENT_GATE_REASON_ZH, type InstrumentGateResul
 import { argentineLifecycle, type ArLifecycle } from "../core/ar-lifecycle.ts";
 import { readCachedPolicyText } from "../core/provision-store.ts";
 import { projectPolicyProvisions } from "./policy-provisions-project.ts";
-import { policyTriageEnforced } from "../pilot.ts";
-import { gateWithTriage, readLatestPolicyTriage, withTriageFacts } from "../core/triage-answer.ts";
 
 export async function setPolicyPublicationState(id: string, input: { withdrawn?: boolean; paused?: boolean; reason: string; actor: string }) {
   if (!input.reason.trim() || !input.actor.trim()) throw new Error("Publication control needs reason and actor");
@@ -124,21 +122,15 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
   const processingNotice = await policyProcessingNotice(input.expressionId);
   // The instrument gate (TASK-0576): only final, mining-related legal instruments get any edition, basic or complete.
   const officialText = await readCachedPolicyText(snapshot.revisionId);
-  // 法规初筛 (TASK-0921): once enforced, a stored model answer replaces the gate's keyword reading of mining relevance
-  // (structural refusals stand). In the shadow (POLICY_TRIAGE_ENFORCE off) the answer is stored but publication ignores it.
-  const triage = policyTriageEnforced() ? await readLatestPolicyTriage(snapshot.revisionId) : null;
-  const gate = gateWithTriage(
-    classifyInstrument({
-      title: meta.originalTitle,
-      number: meta.documentNumber,
-      issuer: meta.authority,
-      excerpt: officialText.slice(0, 8000),
-      documentType: meta.documentType,
-      language: snapshot.language,
-      sourceId: snapshot.sourceId,
-    }),
-    triage,
-  );
+  const gate = classifyInstrument({
+    title: meta.originalTitle,
+    number: meta.documentNumber,
+    issuer: meta.authority,
+    excerpt: officialText.slice(0, 8000),
+    documentType: meta.documentType,
+    language: snapshot.language,
+    sourceId: snapshot.sourceId,
+  });
   const lifecycle = gate.publishable ? argentineFacts(meta, officialText) : null;
   const excerptAllowed = await allowed("public_excerpt", false);
   const factsKey = {
@@ -161,8 +153,6 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
       gate.recipe,
       lifecycle,
       "policy-public-3",
-      // A triage answer is part of the projection (TASK-0922); untriaged editions keep their earlier hash.
-      ...(triage ? [triage] : []),
     ]),
   );
   const write = async (db: Db) => {
@@ -332,14 +322,6 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
     // Program-read facts of the recognised instrument (no model): nature, stage, Argentine procedure and cited targets.
     const rule = await ruleRelationships(db, editionId, gate, lifecycle, Policy.parse(basic), snapshot.sourceId, excerptAllowed);
     Object.assign(basic, withInstrumentFacts(Policy.parse(basic), { gate, lifecycle, ...rule, today: new Date().toISOString().slice(0, 10) }));
-    // 法规初筛 (TASK-0922): the Chinese title, one-line summary, themes and importance of a triaged mining instrument.
-    // Field by field (not Object.assign): the facts touch only these four fields of the projection.
-    const facts = withTriageFacts(Policy.parse(basic), triage, !!meta.titleZh);
-    basic.title = facts.title;
-    basic.summary = facts.summary;
-    basic.themes = facts.themes;
-    basic.importance = facts.importance;
-    if (full && triage?.verdict === "mining_instrument") full.importance = triage.importance;
     const preferred = (await readSourceProfile(snapshot.sourceId, db))?.language ?? null;
     await db`INSERT INTO publication.policy_editions(id,content_hash,policy_id,native_expression_id,native_revision_id,source_id,permission_version,policy_version_id,source_language,preferred_source_language,
    expression_ids,revision_ids,public_resources,basic_card,basic_detail,complete_card,complete_detail,reading,quality_id,discovered_at,original_content_key)

@@ -372,7 +372,7 @@ export async function readPolicyResponse(receipt: { receiptId: number; attemptId
     FROM receipts r JOIN receipt_attempts a ON a.receipt_id=r.id AND a.id=r.response_attempt_id AND a.attempt=r.attempts
     LEFT JOIN ai.model_attempt_snapshots ms ON ms.attempt_id=a.id
     WHERE r.id=${receipt.receiptId} AND a.id::text=${receipt.attemptId} AND a.status='received' AND a.response=r.response
-      AND r.purpose IN ('policy_fulltext','policy_group','policy_interpret','policy_triage','policy_verify','policy_vision') AND r.origin='live' AND a.origin='live'`;
+      AND r.purpose IN ('policy_fulltext','policy_group','policy_interpret','policy_verify','policy_vision') AND r.origin='live' AND a.origin='live'`;
   return row ? { ...row, knownUsage: knownTranslationUsage(row.usage) } : null;
 }
 
@@ -426,7 +426,7 @@ export async function readPolicyResponseForReceipt(receiptId: number) {
 /** Same immutable derived input after a restart/control renewal; the consumer still verifies every input hash. */
 export async function readPolicyStageResponses(stageId: string) {
   const rows = await sql<{ receiptId: number; attemptId: string }[]>`SELECT id AS "receiptId",response_attempt_id::text AS "attemptId" FROM receipts
-    WHERE purpose IN ('policy_group','policy_interpret','policy_triage','policy_verify','policy_vision') AND origin='live' AND response_attempt_id IS NOT NULL
+    WHERE purpose IN ('policy_group','policy_interpret','policy_verify','policy_vision') AND origin='live' AND response_attempt_id IS NOT NULL
       AND request->'manifest'->'upstream_artifacts' @> ${sql.json([{ kind: "policy_stage_input", id: stageId }])}::jsonb ORDER BY id DESC`;
   return (await Promise.all(rows.map((row) => readPolicyResponse(row)))).filter((row) => row !== null);
 }
@@ -434,7 +434,7 @@ export async function readPolicyStageResponses(stageId: string) {
 export async function settlePolicyResponse(db: Db, receipt: { receiptId: number; attemptId: string | null }, accepted: boolean | null) {
   const [row] = await db<{ usage: Record<string, unknown> | null }[]>`SELECT a.usage FROM receipts r JOIN receipt_attempts a ON a.id=r.response_attempt_id
     WHERE r.id=${receipt.receiptId} AND a.id::text=${receipt.attemptId} AND a.receipt_id=r.id AND a.attempt=r.attempts
-      AND r.purpose IN ('policy_fulltext','policy_group','policy_interpret','policy_triage','policy_verify','policy_vision') AND a.status='received' AND a.response=r.response FOR UPDATE OF r,a`;
+      AND r.purpose IN ('policy_fulltext','policy_group','policy_interpret','policy_verify','policy_vision') AND a.status='received' AND a.response=r.response FOR UPDATE OF r,a`;
   if (!row) return null;
   if (accepted) await completeReceipt(db, receipt.receiptId);
   else if (accepted === false) await db`UPDATE receipts SET status='failed',error='policy candidate rejected',updated_at=now() WHERE id=${receipt.receiptId}`;

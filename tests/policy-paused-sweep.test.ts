@@ -73,8 +73,8 @@ test("collection, processing and publication independently filter their own stag
   for (const stage of POLICY_STAGES) await workflow(stage);
   const scenarios: { paused: RuntimeSwitch[]; expected: string[] }[] = [
     { paused: ["processing"], expected: ["policy.acquire", "policy.publish"] },
-    { paused: ["collection"], expected: ["policy.fulltext", "policy.interpret", "policy.publish", "policy.triage", "policy.vision"] },
-    { paused: ["publication"], expected: ["policy.acquire", "policy.fulltext", "policy.interpret", "policy.triage", "policy.vision"] },
+    { paused: ["collection"], expected: ["policy.fulltext", "policy.interpret", "policy.publish", "policy.vision"] },
+    { paused: ["publication"], expected: ["policy.acquire", "policy.fulltext", "policy.interpret", "policy.vision"] },
     { paused: ["collection", "processing", "publication"], expected: [] },
   ];
   for (const scenario of scenarios) {

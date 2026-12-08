@@ -160,7 +160,6 @@ test("every real role has exactly the approved table, column, sequence and cross
       "policy.quality_releases",
       "policy.revision_provisions",
       "policy.revision_structures",
-      "policy.triage_results",
       "policy.versions",
       "policy.vision_pages",
       "policy.vision_runs",

@@ -568,15 +568,6 @@
         "worker": ["SELECT", "INSERT"]
       }
     },
-    "policy.triage_results": {
-      "module": "policy",
-      "access": "business",
-      "publicColumns": [],
-      "permissions": {
-        "private_ops": ["SELECT"],
-        "worker": ["SELECT", "INSERT"]
-      }
-    },
     "policy.revision_provisions": {
       "module": "policy",
       "access": "business",

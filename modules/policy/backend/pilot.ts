@@ -11,16 +11,11 @@
  *   calls only in the provider's off-peak hours. MODEL_CALLS_ENABLED alone never starts these stages.
  * - POLICY_VISION_ENABLED=true is additionally required before a scanned original (no text layer) goes to the vision
  *   model. Without it such a revision is marked needs_manual and nothing is rendered or sent (法规线成本设计).
- * - POLICY_TRIAGE_ENFORCE=true lets the stored 法规初筛 answers (TASK-0921) decide publication: hide what the model judged
- *   not a mining instrument, release what the keyword gate wrongly refused, and add the Chinese title and importance.
- *   Off (the default) is the shadow: triage runs and is stored, publication stays exactly as the keyword gate decides,
- *   and `node scripts/policy-regate.ts --triage-shadow` reports what enforcing would change.
  */
 import { environmentValue, sourceCollectionEnabled } from "@amp/backend/config";
 
 export const policyPilotEnabled = () => environmentValue("POLICY_PILOT_ENABLED") === "true";
 export const policyModelStagesEnabled = () => environmentValue("POLICY_MODEL_STAGES_ENABLED") === "true";
-export const policyTriageEnforced = () => environmentValue("POLICY_TRIAGE_ENFORCE") === "true";
 export const policyVisionEnabled = () => policyModelStagesEnabled() && environmentValue("POLICY_VISION_ENABLED") === "true";
 /** Archive may run: the general and policy collection switches are on and the operator has resumed the pilot. */
 export const policyArchiveEnabled = () => sourceCollectionEnabled("policy") && policyPilotEnabled();

@@ -177,7 +177,7 @@ Owner 原话：“预算无上限，但是不要浪费”（Q-05，已答复）�
 | `event_org` 事件组织 | news | AI-07、AI-08、AI-09、AI-16（启用后） |
 | `synth_eval` 报告综合 | news | AI-13 |
 | `policy_fulltext` 法规全文处理 | policy | AI-17、AI-23 |
-| `policy_interpret` 法规解读与核验 | policy | AI-18、AI-19、AI-20、AI-21、AI-22（启用后）；法规初筛 `policy_triage`（TASK-0921） |
+| `policy_interpret` 法规解读与核验 | policy | AI-18、AI-19、AI-20、AI-21、AI-22（启用后） |
 | `source_research` 信源研究 | 研究 | AI-14、AI-15 |
 
 - **记账不是额度**：账本按业务线（lane）、能力、信源、用途（production / eval / trial / research）分别记账；记账类别只用于用量报告的汇总分组。生产、研究、评测、试验一视同仁，没有“保底额、调剂额”，也没有“单列免限”的用途。
@@ -261,7 +261,6 @@ v1.0 把路由做成“能力→主/备模型”两列、可在运营台页面�
 | `policy_group` | （新增） | AI-19 | policy | policy_interpret |
 | `policy_interpret` | （新增） | AI-18、AI-20 | policy | policy_interpret |
 | `policy_verify` | （新增） | AI-21 | policy | policy_interpret |
-| `policy_triage` | （新增，TASK-0921） | 法规初筛：是不是矿业法律文书、重要程度 1～5、中文标题与一句话；每个修订一次，不等半价时段；重要程度 ≥3 才进 AI-17 起的完整解读 | policy | policy_interpret |
 | `research` | （新增，旧站没有自动研究实现） | AI-14、AI-15 | 研究 | source_research |
 
 **recipe = 一次真实调用覆盖哪几个字段组。** v2.1 的默认 recipe `news_intake_v1` **沿用原工程的分步骨架**（原工程 `docs/selection.md`：预筛 → 评分 → 写标题摘要 → 结构化 → 归组）：预筛 → 评分（独立两次）与结构化并行 → 按评分结果分层写作 → 逐段翻译（见 2.1）。**评分永远是独立的两次调用**——评分标准的输入故意不含来源名、分级与旧分数，所以不能与其他字段组合并；写作档位（完整写法 / 简版）由评分结果在调用前决定，所以写作排在评分之后。预筛与结构化在评测证明不降低质量且净成本更低时，可以合并成一次调用（PIT-030：无评测证据不新增也不合并常规模型阶段）。旧站现网的“一次合并调用（结构 + 分类 + 阶段 + 中文标题导读 + 首段译文）+ 逐段翻译”没有独立 AI 二审，分数固定为 0（`services/live_pipeline/translation_model.py:24-47@main`），那是旧站的做法，不是新项目的起点（DEC-64）；B 也要求相同材料的分类、实体、中文导读一次结构化完成，这一点仍可通过上述合并优化实现，但评分不并入。能力的输出字段、理由码、提示词必写清单、后置校验与门槛，在 recipe 里全部保留。

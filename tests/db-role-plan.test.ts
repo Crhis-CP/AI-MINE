@@ -214,7 +214,6 @@ test("all current migration tables and serial sequences have one explicit classi
       "acquisition.crawl_checkpoints",
       "policy.revision_structures",
       "policy.revision_provisions",
-      "policy.triage_results",
       "publication.policy_provision_sets",
       "publication.policy_revision_provisions",
       "entities.entities",

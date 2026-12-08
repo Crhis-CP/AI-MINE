@@ -120,8 +120,6 @@ export const PolicyCard = z
     legal_brief: legalBrief,
     interpretation_state: PolicyInterpretationState,
     summary: z.string().max(300).nullable(),
-    /** 法规初筛 (TASK-0921/0922): AI-judged importance 1–5 for a mining instrument; absent or null when not triaged. */
-    importance: z.number().int().min(1).max(5).nullable().optional(),
     applicability_summary: z.string().nullable(),
     thread_id: id.nullable(),
     original_url: url,

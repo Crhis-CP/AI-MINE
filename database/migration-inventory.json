@@ -631,10 +631,6 @@
     {
       "name": "content/202612061020_articles_analyzed_retry.sql",
       "dependsOn": ["content/202611192000_article_content_hash_index.sql"]
-    },
-    {
-      "name": "policy/202612081500_policy_triage.sql",
-      "dependsOn": ["policy/202611051000_policy_provisions.sql"]
     }
   ]
 }
