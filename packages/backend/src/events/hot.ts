@@ -10,7 +10,7 @@ import { pickRepresentative } from "../publication/representative.ts";
 import { sql } from "../db.ts";
 import { tierRank, type HotEntry } from "./hot-read.ts";
 
-export const HOT_RULE_VERSION = "heat-v4-72h-halflife24h-all";
+export const HOT_RULE_VERSION = "heat-v6-72h-halflife24h-all-trend-net-of-decay-wire-is-issuer";
 /**
  * The window is 72 hours every day (Owner 2026-11-13, TASK-0642: “周一到周日全部同时的”; until then 48 hours, 72 only on
  * Beijing Saturday to Monday, TASK-0599). The half-life stays 24 hours, so older reports still count for less.
@@ -25,6 +25,13 @@ const HALF_LIFE_HOURS = HEAT_HALF_LIFE_HOURS;
 const MIN_PARTICIPANTS = 2;
 /** Evidence is read this much further back than the window, for the comparison six hours earlier. */
 const LOOKBACK_MARGIN_HOURS = 6;
+/**
+ * What six hours of time alone leave of the heat (0.84): the trend compares against this, so a story nobody has reported
+ * on since is steady, not "down 16%" (TASK-0931; on 2026-12-08, 30 of 44 listed events showed that drop and nothing else).
+ */
+const SIX_HOUR_DECAY = 0.5 ** (LOOKBACK_MARGIN_HOURS / HEAT_HALF_LIFE_HOURS);
+/** A story whose newest participation is older than this is cooling: nobody has taken it up again for a day. */
+const COOLING_HOURS = 24;
 
 /** The window for a ranking computed at `at`: 72 hours, whatever the day (kept as a function for the readers of old rankings). */
 export function hotWindowHours(_at: Date): number {
@@ -46,10 +53,14 @@ interface HeatRow {
   heat_prev_obs: number;
   /** Participants with a source whose collection was behind: their newest evidence may be missing. */
   behind_participants: number;
+  /** The newest participation in the window. */
+  last_signal_at: Date | null;
   uncomparable: number;
   recent6h: number;
   editorial_participants: number;
   signal_participants: number;
+  /** Reporting sources that are neither the issuer's own channel nor a press-release wire (TASK-0931). */
+  independent_participants: number;
 }
 
 interface SourceClock {
@@ -96,6 +107,7 @@ async function heatRows(at: Date, behind: string[] = [], storyIds?: number[], su
     kind: row.kind,
     observed_at: row.observed_at.toISOString(),
     source_since: row.source_since.toISOString(),
+    independent: row.independent,
   }));
   const prev = new Date(at.getTime() - LOOKBACK_MARGIN_HOURS * 3600000);
   const windowHours = hotWindowHours(at);
@@ -112,8 +124,9 @@ async function heatRows(at: Date, behind: string[] = [], storyIds?: number[], su
         coalesce(bool_or(kind='editorial') FILTER(WHERE observed_at>${nowFrom}),false) AS editorial,
         max(observed_at) FILTER(WHERE observed_at<=${prev}) AS last_prev,
         bool_or(source_id=ANY(${behind}::text[])) AS behind,
-        bool_or(source_since>${prevFrom}) AS late
-      FROM pg_catalog.jsonb_to_recordset(${sql.json(input)}) AS cs(story_id bigint,participant_key text,source_id text,kind text,observed_at timestamptz,source_since timestamptz)
+        bool_or(source_since>${prevFrom}) AS late,
+        bool_or(independent) FILTER(WHERE observed_at>${nowFrom}) AS independent
+      FROM pg_catalog.jsonb_to_recordset(${sql.json(input)}) AS cs(story_id bigint,participant_key text,source_id text,kind text,observed_at timestamptz,source_since timestamptz,independent boolean)
       WHERE observed_at>${prevFrom} AND observed_at<=${at}
       GROUP BY story_id,participant_key
     ), agg AS (
@@ -124,13 +137,15 @@ async function heatRows(at: Date, behind: string[] = [], storyIds?: number[], su
         coalesce(sum(${decayNow}) FILTER(WHERE last_at IS NOT NULL AND ${comparable}),0) AS heat_obs,
         coalesce(sum(${decayPrev}) FILTER(WHERE last_prev IS NOT NULL AND ${comparable}),0) AS heat_prev_obs,
         count(*) FILTER(WHERE last_at IS NOT NULL AND behind) AS behind_participants,
+        max(last_at) AS last_signal_at,
         count(*) FILTER(WHERE behind OR late) AS uncomparable,
         count(*) FILTER(WHERE first_at>${prev}) AS recent6h,
         count(*) FILTER(WHERE last_at IS NOT NULL AND editorial) AS editorial_participants,
-        count(*) FILTER(WHERE last_at IS NOT NULL AND NOT editorial) AS signal_participants
+        count(*) FILTER(WHERE last_at IS NOT NULL AND NOT editorial) AS signal_participants,
+        count(*) FILTER(WHERE last_at IS NOT NULL AND independent) AS independent_participants
       FROM obs GROUP BY story_id HAVING count(*) FILTER(WHERE last_at IS NOT NULL)>0
     ) SELECT a.story_id,st.public_id::text AS public_id,st.title,st.first_report_at,st.latest_at,
-      a.participants,a.heat,a.heat_prev,a.heat_obs,a.heat_prev_obs,a.behind_participants,a.uncomparable,a.recent6h,a.editorial_participants,a.signal_participants
+      a.participants,a.heat,a.heat_prev,a.heat_obs,a.heat_prev_obs,a.behind_participants,a.last_signal_at,a.uncomparable,a.recent6h,a.editorial_participants,a.signal_participants,a.independent_participants
       FROM agg a JOIN stories st ON st.id=a.story_id WHERE st.merged_into IS NULL`;
 }
 
@@ -147,7 +162,9 @@ export async function computeHotRanking(at = new Date()): Promise<{ id: number; 
   const evidence = [...new Map(qualified.map((row) => [`${row.story_id}:${row.article_id}`, row])).values()];
   const behind = behindSources(await sourceClocks(), at.getTime(), true);
   const allRows = await heatRows(at, behind, undefined, evidence);
-  const rows = allRows.filter((r) => Number(r.participants) >= MIN_PARTICIPANTS && Number(r.editorial_participants) >= 1);
+  // At least two participants, one of them an independent reporting source: an issuer and the wire that carried its
+  // release are one voice (TASK-0931).
+  const rows = allRows.filter((r) => Number(r.participants) >= MIN_PARTICIPANTS && Number(r.independent_participants) >= 1);
   rows.sort((a, b) => Number(b.heat) - Number(a.heat) || (b.latest_at?.getTime() ?? 0) - (a.latest_at?.getTime() ?? 0));
 
   const entries: HotEntry[] = [];
@@ -177,10 +194,12 @@ export async function computeHotRanking(at = new Date()): Promise<{ id: number; 
     const reporting = participants.filter((p) => p.kind === "editorial").sort((x, y) => y.at.getTime() - x.at.getTime());
     const heat = heatIndex(Number(r.heat));
     // The change against six hours before compares only participants whose sources were observed
-    // throughout; with none of the earlier ones observed there is no comparison.
+    // throughout; with none of the earlier ones observed there is no comparison. It is measured against what time
+    // alone would have left (SIX_HOUR_DECAY), so only new participation reads as a rise (TASK-0931).
     const prevAll = heatIndex(Number(r.heat_prev));
     const [cur, prev] = Number(r.uncomparable) > 0 ? [heatIndex(Number(r.heat_obs)), heatIndex(Number(r.heat_prev_obs))] : [heat, prevAll];
-    const pct = prev > 0 ? (cur - prev) / prev : null;
+    const pct = prev > 0 ? cur / (prev * SIX_HOUR_DECAY) - 1 : null;
+    const cooling = !!r.last_signal_at && at.getTime() - r.last_signal_at.getTime() > COOLING_HOURS * 3600000;
     const firstAt = r.first_report_at ?? reports[0]!.timeline_at;
     const isNew = at.getTime() - firstAt.getTime() < 6 * 3600 * 1000;
     const surge = Number(r.recent6h) >= 3 && Number(r.recent6h) / Number(r.participants) >= 0.5;
@@ -195,7 +214,7 @@ export async function computeHotRanking(at = new Date()): Promise<{ id: number; 
       storyPublicId: r.public_id,
       title: rep.title,
       heat,
-      trend: prevAll <= 0 ? "new" : pct === null ? "unknown" : pct > 0.1 ? "up" : pct < -0.1 ? "down" : "flat",
+      trend: prevAll <= 0 ? "new" : pct === null ? "unknown" : pct > 0.1 ? "up" : cooling ? "down" : "flat",
       trendPct: pct === null ? null : Math.round(pct * 1000) / 10,
       badges,
       evidenceHash: participationHash(

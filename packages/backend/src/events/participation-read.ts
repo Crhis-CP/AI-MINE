@@ -4,7 +4,8 @@ import { publicParticipationSources } from "../sources/participants.ts";
 import { publicMaterialVersions } from "../content/grouping.ts";
 import type { reportEventEvidence } from "./report-context.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
-import { HEAT_HALF_LIFE_HOURS, HEAT_WINDOW_HOURS } from "./heat-rule.ts";
+import { HEAT_HALF_LIFE_HOURS, HEAT_RETIME_MARGIN_MS, HEAT_WINDOW_HOURS, heatTime } from "./heat-rule.ts";
+import { publicSourceTime } from "../publication/source-time.ts";
 
 export type QualifiedSignal = {
   story_id: number;
@@ -61,7 +62,7 @@ export async function publicParticipation(storyIds: number[], at: Date, from?: D
     QualifiedSignal[]
   >`SELECT story_id,article_id,participant_key,source_id,kind,observed_at,qualified_fact_id,material_revision,source_date_version::text,publication_revision,source_since
     FROM story_signals WHERE story_id=ANY(${storyIds}::bigint[]) AND qualified_at IS NOT NULL AND observed_at<=${at}
-      ${from ? sql`AND observed_at>${from}` : sql``}`;
+      ${from ? sql`AND observed_at>${new Date(from.getTime() - HEAT_RETIME_MARGIN_MS)}` : sql``}`;
   const ids = [...new Set(rows.map((row) => row.article_id))];
   const [bindings, sources, materials] = await Promise.all([
     publicParticipationBindings(ids),
@@ -96,11 +97,17 @@ export async function publicParticipation(storyIds: number[], at: Date, from?: D
       )
     )
       return [];
+    // The same clock as the ranking's evidence (reportEventEvidence): a date-only report counts from when it was first seen.
+    const observed_at =
+      row.kind === "editorial" && publication
+        ? heatTime(row.observed_at, publicSourceTime(publication.source_time)?.precision === "date", publication.discovered_at)
+        : row.observed_at;
+    if (observed_at.getTime() > at.getTime() || (from && observed_at.getTime() <= from.getTime())) return [];
     const source_behind =
       source.enabled &&
       ["rss", "web_list", "json_list"].includes(source.kind) &&
       (!source.last_ok_at || source.last_ok_at.getTime() < at.getTime() - Math.max(source.interval_minutes * 3, 90) * 60000);
-    return [{ ...row, source_behind }];
+    return [{ ...row, observed_at, source_behind }];
   });
 }
 const HOUR = 3600000;

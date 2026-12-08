@@ -31,7 +31,10 @@ export const PHRASES = {
   我的: "Me",
   "部分信源的采集暂时落后，先不和 6 小时前比较": "Some sources are behind on collection, so no comparison with 6 hours ago yet",
   暂不比较: "No comparison yet",
-  "较 6 小时前": "vs 6 hours ago",
+  "扣除时间自然衰减后，较 6 小时前": "vs 6 hours ago, net of the natural decay of time",
+  "6 小时内没有新的报道": "No new reports in 6 hours",
+  "24 小时没有新的报道": "No new reports in 24 hours",
+  降温: "Cooling",
   持平: "Steady",
   当前热度: "Current heat",
   可比范围峰值: "Peak in comparable range",
@@ -570,12 +573,12 @@ export const PHRASES = {
   "热度是怎么算的？": "How is heat calculated? ",
   了解榜单: "About the ranking",
   收起: "Collapse",
-  "热度来自参与同一事件的独立账号与机构，重复采集只算一次，并按 24 小时半衰期衰减。它衡量讨论活跃程度，不是报道质量评分。":
-    "Heat comes from independent accounts and organisations taking part in the same event; repeated collection counts once, and it decays with a 24-hour half-life. It measures how active the discussion is, not the quality of the reporting.",
-  "榜单每天统计过去 72 小时。至少两家独立来源报道才上榜，按热度最多列出 50 件，不够也不凑数。趋势只比较持续覆盖的同一组信源；它反映我们的监测范围，不代表全网人数。缺少可比历史时，不展示趋势线。":
-    "The ranking covers the past 72 hours, every day. An event needs at least two independent sources; up to 50 events are listed by heat, and the list is never padded. The trend only compares the same set of continuously covered sources; it reflects our monitoring range, not the whole web. Without comparable history, no trend line is shown.",
-  "信源名单只展示可公开阅读的报道来源；讨论参与者还包括只计入热度的账号与机构。同一机构的多个渠道可能合并计数，因此参与者不一定多于信源数。点击事件可查看各方报道与观点。":
-    "The source list only shows publicly readable reports; discussion participants also include accounts and organisations that only count toward heat. Several channels of one organisation may be counted together, so participants are not always more than sources. Select an event to see each side's reports and views.",
+  "热度来自参与同一事件的独立账号与机构，重复采集只算一次，并按 24 小时半衰期衰减；只写日期的来源从我们第一次看到它时算起。它衡量讨论活跃程度，不是报道质量评分。":
+    "Heat comes from independent accounts and organisations taking part in the same event; repeated collection counts once, and it decays with a 24-hour half-life; a source that gives only a date counts from when we first saw it. It measures how active the discussion is, not the quality of the reporting.",
+  "榜单每天统计过去 72 小时。至少两家独立来源报道才上榜，按热度最多列出 50 件，不够也不凑数。趋势和 6 小时前比，先扣除时间带来的自然衰减：有新的来源加入才算升温，没有新报道算持平，一天没有新报道算降温。趋势只比较持续覆盖的同一组信源；它反映我们的监测范围，不代表全网人数。缺少可比历史时，不展示趋势线。":
+    "The ranking covers the past 72 hours, every day. An event needs at least two independent sources; up to 50 events are listed by heat, and the list is never padded. The trend compares with six hours earlier after taking out the natural decay of time: it rises only when new sources join, stays steady without new reports, and cools after a day without them. It only compares the same set of continuously covered sources; it reflects our monitoring range, not the whole web. Without comparable history, no trend line is shown.",
+  "信源名单只展示可公开阅读的报道来源；讨论参与者还包括只计入热度的账号与机构。同一机构的多个渠道可能合并计数，新闻稿转发平台和发稿方本身算一家，因此参与者不一定多于信源数。点击事件可查看各方报道与观点。":
+    "The source list only shows publicly readable reports; discussion participants also include accounts and organisations that only count toward heat. Several channels of one organisation may be counted together, and a press-release wire counts as the issuer itself, so participants are not always more than sources. Select an event to see each side's reports and views.",
   正文: "Text",
   相关事件: "Related event",
   "正文 · AI 翻译": "Text · AI translation",
