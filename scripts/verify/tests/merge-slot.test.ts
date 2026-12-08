@@ -1,4 +1,4 @@
-// The merge slot reader (scripts/dev/merge-slot.ts, TASK-0960): the newest open "[合并中]" holds main.
+// The merge slot reader (scripts/dev/merge-slot.ts, TASK-0960): the earliest open "[合并中]" holds main.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { openSlot } from "../../dev/merge-slot.ts";
@@ -19,4 +19,14 @@ test("a claim holds the slot until its [已合], or until its PR is no longer op
   );
   assert.equal((openSlot([c(1, "[合并中] #686"), c(3, "[已合] #686"), c(4, "[合并中] #687")], open) as { pr: number }).pr, 687);
   assert.deepEqual(openSlot([c(1, "回 7464224990：同意 #659 优先。[合并中] 漏看了")], open), { free: true });
+});
+
+test("two claims posted at once: the earlier holds the slot, and a [让出] releases the later", () => {
+  const open = () => true;
+  const both = [c(1, "[合并中] #701"), c(1, "[合并中] #702")].map((x, i) => ({ ...x, id: i + 1 }));
+  assert.equal((openSlot(both, open) as { pr: number }).pr, 701);
+  assert.equal((openSlot([...both, c(2, "[让出] #702（#701 先占了合并位）")], open) as { pr: number }).pr, 701);
+  assert.deepEqual(openSlot([...both, c(2, "[让出] #702"), c(3, "[已合] #701")], open), { free: true });
+  // a PR that claimed again after giving way queues behind nobody once the slot is free
+  assert.equal((openSlot([...both, c(2, "[让出] #702"), c(3, "[已合] #701"), c(4, "[合并中] #702")], open) as { pr: number }).pr, 702);
 });

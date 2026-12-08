@@ -2,7 +2,9 @@
 // posts "[合并中] #N" before syncing, and "[已合] #N" after. Reading that by eye failed (2026-12-06 #654 was merged
 // over #659's open slot), so this reads it instead. Needs the gh CLI signed in; runs on a developer machine only.
 //   node scripts/dev/merge-slot.ts                  → free, or who holds the slot
-//   node scripts/dev/merge-slot.ts --claim 695 "…"  → posts "[合并中] #695 …" when the slot is free
+//   node scripts/dev/merge-slot.ts --claim 695 "…"  → posts "[合并中] #695 …" when the slot is free, then reads the
+//                                                    board again: two claims posted at once both see it free, and the
+//                                                    earlier one wins; the later posts "[让出] #695" and exits 1
 //   node scripts/dev/merge-slot.ts --done 695 "…"   → posts "[已合] #695 …"
 import { execFileSync } from "node:child_process";
 
@@ -18,19 +20,27 @@ export interface BoardComment {
 export type Slot = { free: true } | { free: false; pr: number; since: string; url?: string };
 
 const CLAIM = /^\s*\[合并中\][^#\n]*#(\d+)/;
-const DONE = /^\s*\[已合\][^#\n]*#(\d+)/;
+const DONE = /^\s*\[(?:已合|让出)\][^#\n]*#(\d+)/;
 
-/** The open claim: the newest "[合并中] #N" with no later "[已合] #N" and whose PR is still open. */
+/**
+ * Who holds the slot: of the "[合并中] #N" claims with no later "[已合] #N" or "[让出] #N" and whose PR is still open,
+ * the earliest (first come, first served; same second → lower comment id).
+ */
 export function openSlot(comments: BoardComment[], isOpen: (pr: number) => boolean): Slot {
-  const done = new Set<number>();
-  for (const c of [...comments].sort((a, b) => b.created_at.localeCompare(a.created_at))) {
-    const merged = c.body.match(DONE);
-    if (merged) done.add(Number(merged[1]));
+  const released = new Set<number>();
+  const open: BoardComment[] = [];
+  const newestFirst = [...comments].sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id);
+  for (const c of newestFirst) {
+    const done = c.body.match(DONE);
+    if (done) released.add(Number(done[1]));
     const claim = c.body.match(CLAIM);
-    if (!claim) continue;
-    const pr = Number(claim[1]);
-    if (done.has(pr) || !isOpen(pr)) continue;
-    return { free: false, pr, since: c.created_at, url: c.html_url };
+    if (!claim || released.has(Number(claim[1]))) continue;
+    released.add(Number(claim[1])); // an older claim of the same PR is superseded by this one
+    open.push(c);
+  }
+  for (const c of open.reverse()) {
+    const pr = Number(c.body.match(CLAIM)![1]);
+    if (isOpen(pr)) return { free: false, pr, since: c.created_at, url: c.html_url };
   }
   return { free: true };
 }
@@ -60,6 +70,12 @@ if (import.meta.main) {
   } else if (slot.free) {
     if (verb === "--claim") {
       post(`[合并中] #${Number(n)}${note.length ? ` ${note.join(" ")}` : ""}`);
+      const after = openSlot(recentComments(), prOpen);
+      if (!after.free && after.pr !== Number(n)) {
+        post(`[让出] #${Number(n)}（#${after.pr} 先占了合并位）`);
+        console.log(`lost: #${after.pr} claimed first; posted [让出] #${Number(n)}`);
+        process.exit(1);
+      }
       console.log(`free: posted [合并中] #${Number(n)}`);
     } else console.log("free: no open [合并中] on #348");
   } else {
