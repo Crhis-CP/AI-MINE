@@ -14,13 +14,12 @@ import { queueOperationalSnapshot } from "../jobs/operational-snapshot.ts";
 import { articleLinkCoverage } from "../pipeline/entities/store.ts";
 import type { DatelineKind } from "../pipeline/understand/dateline.ts";
 import { articleCheckSummary, articleObserveEnabled, observeQueue } from "../pipeline/understand/observe.ts";
-import { type AccountDaysLeft, accountDaysLeft, platformBills } from "../providers/account-balance.ts";
+import { type AccountDaysLeft, accountDaysLeft } from "../providers/account-balance.ts";
 // The admin overview (TASK-0775) reads the model money through this module: the backend package takes no new exports.
 export { accountDaysLeft, recentDailySpend } from "../providers/account-balance.ts";
 import { type FreshnessRow, freshnessRows, notPublicAmong, publicationFlow, translationLag } from "../publication/items.ts";
 import { countUnjudgedPublications } from "../publication/publish.ts";
-import type { PlatformBill } from "../providers/balance-ledger.ts";
-import { accountOutHours, recordedSpend } from "../providers/receipts.ts";
+import { accountOutHours } from "../providers/receipts.ts";
 import { type ShadowHeadline, shadowHeadline } from "../pipeline/events/agreement.ts";
 import { sourceHealth } from "../sources/health.ts";
 
@@ -52,11 +51,6 @@ export interface Reconciliation {
   translation: { due: number; missing: number };
   /** Each model account's latest reading; for a fresh one, the days it lasts at the recent daily spend. */
   balance: AccountDaysLeft[];
-  /**
-   * The platform's bill against our receipts, per paid service (TASK-0782). Absent in days stored before it existed;
-   * empty when nothing was read or billed.
-   */
-  bill?: BillCheck[];
   /** E0: news items on the site now without a judgement that admits them (publish.ts countUnjudgedPublications); null when unreadable. */
   unjudgedPublic?: number | null;
   /** On Mondays, the week before: how long after the source items reached readers (TASK-0782). */
@@ -89,46 +83,6 @@ export type ArticleCheckCounts =
       /** Failed jobs the shadow's queue still keeps (pg-boss keeps finished jobs a week); null when the queue was not read. */
       failedJobs: number | null;
     };
-
-/** Off by more than this share of the platform's figure, and by more than BILL_TOLERANCE_YUAN, the two do not agree. */
-export const BILL_TOLERANCE_SHARE = 0.05;
-export const BILL_TOLERANCE_YUAN = 0.5;
-
-export interface BillCheck {
-  service: string;
-  /** Yuan the platform took (balance drops); null when its readings do not cover the day. */
-  platform: number | null;
-  /** Yuan our receipts say. */
-  ours: number;
-  /** Calls whose outcome we do not know: billed or not, they are not in `ours`. */
-  unknownCalls: number;
-  /** Yuan put on the account that day; a drop in the same half hour as a top-up is hidden by it. */
-  topped: number;
-  verdict: "match" | "mismatch" | "unread";
-  /** Why the platform's side is missing (verdict unread). */
-  gap: string | null;
-}
-
-/** The platform's bill against ours, per service that either side knows of. Pure. */
-export function compareBills(platform: Record<string, PlatformBill>, ours: Record<string, { yuan: number; unknownCalls: number }>): BillCheck[] {
-  const services = [...new Set([...Object.keys(platform), ...Object.keys(ours)])].sort();
-  const out: BillCheck[] = [];
-  for (const service of services) {
-    const p = platform[service];
-    const o = ours[service] ?? { yuan: 0, unknownCalls: 0 };
-    // A provider whose balance cannot be read has nothing to compare; it is left out rather than shown unread every day.
-    if (!p) continue;
-    const yuan = Math.round(o.yuan * 100) / 100;
-    if (p.spent === null) {
-      out.push({ service, platform: null, ours: yuan, unknownCalls: o.unknownCalls, topped: p.topped, verdict: "unread", gap: p.gap });
-      continue;
-    }
-    const off = Math.abs(p.spent - yuan);
-    const verdict = off > BILL_TOLERANCE_YUAN && off > p.spent * BILL_TOLERANCE_SHARE ? "mismatch" : "match";
-    out.push({ service, platform: p.spent, ours: yuan, unknownCalls: o.unknownCalls, topped: p.topped, verdict, gap: null });
-  }
-  return out;
-}
 
 /** Items are late when they reach readers more than this after the source published (the Owner's two days). */
 export const FRESH_MS = 48 * 3600_000;
@@ -281,14 +235,11 @@ export async function reconcile(now = Date.now()): Promise<Reconciliation> {
     return null;
   });
   const articleChecks = await articleCheckCounts(start, end);
-  // The three external checks never hold up the message either: unreadable, each is left out and logged.
+  // The two external checks never hold up the message either: unreadable, each is left out and logged.
   const warn = (what: string) => (error: unknown) => {
     console.warn(JSON.stringify({ level: "warn", msg: `${what} unreadable`, error: (error instanceof Error ? error.message : String(error)).slice(0, 300) }));
     return null;
   };
-  const bill = await Promise.all([platformBills(day), recordedSpend(start, end)])
-    .then(([platform, ours]) => compareBills(platform, ours))
-    .catch(warn("model bill"));
   const unjudgedPublic = await countUnjudgedPublications().catch(warn("unjudged publications"));
   // Monday's message carries the week that ended on Sunday.
   const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
@@ -311,7 +262,6 @@ export async function reconcile(now = Date.now()): Promise<Reconciliation> {
     balance,
     shadow: shadow?.rows ? shadow : null,
     articleChecks,
-    bill: bill ?? undefined,
     unjudgedPublic,
     ...(freshness !== undefined ? { freshness } : {}),
   };
@@ -368,20 +318,6 @@ function articleCheckLines(c: Reconciliation["articleChecks"]): string[] {
   return lines;
 }
 
-const yuan = (n: number) => `${n.toFixed(2)} 元`;
-
-/** The platform's bill against ours, one line a service; a mismatch says what to do. */
-function billLine(b: BillCheck): string {
-  const name = b.service === "deepseek" ? "DeepSeek" : b.service;
-  const unknown = b.unknownCalls ? `；另有 ${b.unknownCalls} 次调用不知道是否扣费，没算进我们的数` : "";
-  const topped = b.topped > 0 ? `；当天充值 ${yuan(b.topped)}，充值那半小时的扣费看不出来，平台数可能偏少` : "";
-  if (b.verdict === "unread") return `模型账单 ${name}：平台扣了多少今天算不出（${b.gap ?? "余额读数不全"}），我们记账 ${yuan(b.ours)}${unknown}`;
-  const off = b.platform! - b.ours;
-  const share = b.platform! > 0 ? `，差 ${Math.round((Math.abs(off) / b.platform!) * 100)}%` : "";
-  if (b.verdict === "match") return `模型账单 ${name}：平台扣 ${yuan(b.platform!)}，我们记账 ${yuan(b.ours)}，对得上${unknown}${topped}`;
-  return `⚠️ 模型账单 ${name} 对不上：平台扣 ${yuan(b.platform!)}，我们记账 ${yuan(b.ours)}，${off > 0 ? "平台多扣" : "我们多记"} ${yuan(Math.abs(off))}${share}；请到${b.service === "deepseek" ? " DeepSeek 开放平台的用量页" : "服务商后台"}核对单价和调用次数${unknown}${topped}`;
-}
-
 /** The week's lateness in two lines: the share on time, then where the late ones came from. */
 function freshnessLines(f: Freshness): string[] {
   const when = `${Number(f.from.slice(5, 7))}月${Number(f.from.slice(8))}日～${Number(f.to.slice(5, 7))}月${Number(f.to.slice(8))}日`;
@@ -422,7 +358,6 @@ export function reconcileLines(r: Reconciliation): string[] {
           : `⚠️ 未判断就公开（E0）：${r.unjudgedPublic} 条在网站上还没走完筛选和评分；每分钟的扫尾会撤下，明天还在就要查`,
     );
   lines.push(...r.balance.map(balanceLine));
-  lines.push(...(r.bill ?? []).map(billLine));
   if (r.freshness) lines.push(...freshnessLines(r.freshness));
   if (r.shadow)
     lines.push(

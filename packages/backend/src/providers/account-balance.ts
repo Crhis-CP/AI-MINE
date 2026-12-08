@@ -4,7 +4,6 @@ import { sql } from "../db.ts";
 import { credential } from "../config.ts";
 import { MODELS } from "./llm.ts";
 import { registeredModelKey, resolveRegisteredModel } from "./model-registry.ts";
-import { type Ledger, LEDGER_SETTING, type PlatformBill, accountId, addReading, platformBill } from "./balance-ledger.ts";
 
 /** Providers whose balance can be read with the same key that pays for the calls. The request is free. */
 const READERS: Record<string, { host: string; url: string; read: (json: unknown) => number | null }> = {
@@ -84,8 +83,6 @@ export async function readAccountBalances(options: { fetch?: Fetch; now?: number
   const ask = options.fetch ?? (fetch as unknown as Fetch);
   const now = options.now ?? Date.now();
   const found: BalanceState = {};
-  // Each account's own reading also goes into the ledger the platform's daily bill is read from (TASK-0782).
-  const ledger: { service: string; key: string; yuan: number }[] = [];
   for (const [service, keys] of await keysInUse()) {
     let yuan = Number.POSITIVE_INFINITY;
     let complete = true;
@@ -97,10 +94,7 @@ export async function readAccountBalances(options: { fetch?: Fetch; now?: number
         });
         const left = res.ok ? READERS[service]!.read(await res.json()) : null;
         if (left === null) complete = false;
-        else {
-          yuan = Math.min(yuan, left);
-          ledger.push({ service, key, yuan: left });
-        }
+        else yuan = Math.min(yuan, left);
       } catch {
         complete = false;
       }
@@ -111,12 +105,6 @@ export async function readAccountBalances(options: { fetch?: Fetch; now?: number
   if (Object.keys(found).length)
     await sql`INSERT INTO settings(key, value) VALUES('models.balance', ${sql.json(found as never)})
       ON CONFLICT(key) DO UPDATE SET value = settings.value || EXCLUDED.value`;
-  // The ledger never costs the warning: a failure is logged and the next round reads again.
-  await recordReadings(ledger, new Date(now)).catch((error: unknown) =>
-    console.warn(
-      JSON.stringify({ level: "warn", msg: "balance ledger not updated", error: (error instanceof Error ? error.message : String(error)).slice(0, 300) }),
-    ),
-  );
   return found;
 }
 
@@ -183,29 +171,4 @@ export async function accountDaysLeft(now = Date.now()): Promise<AccountDaysLeft
       return { service, yuan: reading.yuan, at: reading.at, stale, days: !stale && daily && daily > 0 ? Math.floor(reading.yuan / daily) : null };
     })
     .sort((a, b) => a.service.localeCompare(b.service));
-}
-
-// The ledger's reads and writes live here, with the balance they come from (TASK-0782); the rules are in balance-ledger.ts.
-/** Put the readings of one round into the ledger; one row, updated under a lock so two rounds never interleave. */
-export async function recordReadings(readings: ReadonlyArray<{ service: string; key: string; yuan: number }>, at: Date): Promise<void> {
-  if (!readings.length) return;
-  await sql.begin(async (tx) => {
-    await tx`INSERT INTO settings(key, value) VALUES(${LEDGER_SETTING}, '{}'::jsonb) ON CONFLICT(key) DO NOTHING`;
-    const [row] = await tx<{ value: Ledger }[]>`SELECT value FROM settings WHERE key = ${LEDGER_SETTING} FOR UPDATE`;
-    const ledger: Ledger = row?.value && typeof row.value === "object" ? row.value : {};
-    for (const r of readings) {
-      const service = ledger[r.service] ?? {};
-      ledger[r.service] = service;
-      const id = accountId(r.key);
-      service[id] = addReading(service[id], r.yuan, at);
-    }
-    await tx`UPDATE settings SET value = ${tx.json(ledger as never)}, updated_at = now() WHERE key = ${LEDGER_SETTING}`;
-  });
-}
-
-/** The platform's bill of a day for every service in the ledger. */
-export async function platformBills(day: string): Promise<Record<string, PlatformBill>> {
-  const [row] = await sql<{ value: Ledger }[]>`SELECT value FROM settings WHERE key = ${LEDGER_SETTING}`;
-  const ledger = row?.value && typeof row.value === "object" ? row.value : {};
-  return Object.fromEntries(Object.entries(ledger).map(([service, accounts]) => [service, platformBill(accounts, day)]));
 }
