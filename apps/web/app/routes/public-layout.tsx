@@ -18,6 +18,7 @@ import { ErrorBoundary as PageError } from "../root";
 import { WEB_MODULES } from "@amp/site/modules/web";
 import { SiteMeta, schemas as publicSchemas } from "@amp/contracts/http/public";
 import { NO_FILINGS } from "../components/shell/Filings";
+import { NewsScope } from "../components/shell/NewsScope";
 import { localeOf, useT, useTr } from "../i18n";
 import { useVisitBeacon } from "../lib/visit-beacon";
 import { leavesBuild } from "../../reader-impl.ts";
@@ -116,6 +117,8 @@ function SiteShell({ children }: { children: ReactNode }) {
                 </Link>
               }
             />
+            {/* 资讯's three readings (TASK-0946); phones have the switch in the pages' own top bars. */}
+            <NewsScope className="mb-5 hidden lg:block" />
             {children}
             <MobileFooter />
           </div>

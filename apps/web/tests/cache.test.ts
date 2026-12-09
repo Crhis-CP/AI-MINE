@@ -1533,12 +1533,12 @@ test("金属价格 renders registry-driven quotes, exact decimal text, footnotes
   const more = await (await fetch(`${origin}/more`)).text();
   const body = more.slice(more.indexOf('id="main"'), more.indexOf('aria-label="底部导航"'));
   assert.match(body, /href="\/metals"[^>]*>[\s\S]{0,400}金属价格/);
-  // Right below 收藏, in the desktop header and on the “更多” page (Owner 2026-10-05).
+  // Right below 收藏 on the “更多” page (Owner 2026-10-05). In the desktop header it is the fourth of the five
+  // sections, after 日报, and 收藏 is the bookmark beside the menu (Owner 2026-12-08, TASK-0946).
   const hrefs = (s: string) => [...s.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
-  for (const links of [hrefs(siteNav(html)), hrefs(body)]) {
-    assert.ok(links.includes("/starred"), links.join(" "));
-    assert.equal(links[links.indexOf("/starred") + 1], "/metals", links.join(" "));
-  }
+  assert.equal(hrefs(body)[hrefs(body).indexOf("/starred") + 1], "/metals", hrefs(body).join(" "));
+  assert.deepEqual(hrefs(siteNav(html)), ["/", "/policies", "/daily", "/metals", "/topics"]);
+  assert.match(html, /<a(?=[^>]*href="\/starred")(?=[^>]*data-saved-link)[^>]*>/);
 });
 
 test("policy pages distinguish basic facts, complete interpretations, unknown dates, honest emptiness and failures", async () => {
@@ -1593,11 +1593,14 @@ test("installed policy pages retain menu positions and mark thread pages as part
   const sidebar = siteNav(html);
   assert.match(sidebar, /<a(?=[^>]*href="\/policies")(?=[^>]*aria-current="page")[^>]*>/);
   const links = [...sidebar.matchAll(/href="([^"]+)"/g)].map((match) => match[1]);
-  assert.equal(links[links.indexOf("/daily") + 1], "/policies");
-  assert.equal(links[links.indexOf("/starred") + 1], "/metals");
+  // 法律法规 stands right after 资讯, in the header and in the phone tab bar, where it has a tab of its own (TASK-0946).
+  assert.equal(links[links.indexOf("/") + 1], "/policies");
+  assert.equal(links[links.indexOf("/daily") + 1], "/metals");
   assert.equal(links.filter((path) => path === "/policies").length, 1);
   const tabs = html.slice(html.indexOf('aria-label="底部导航"'));
-  assert.match(tabs.slice(0, tabs.indexOf("</nav>")), /<a(?=[^>]*href="\/more")(?=[^>]*aria-current="page")[^>]*>/);
+  const phoneTabs = tabs.slice(0, tabs.indexOf("</nav>"));
+  assert.match(phoneTabs, /<a(?=[^>]*href="\/policies")(?=[^>]*aria-current="page")[^>]*>/);
+  assert.equal([...phoneTabs.matchAll(/aria-current="page"/g)].length, 1);
 });
 
 test("policy reading retains pages on failure, aligns original nodes and removes stale interpretation on withdrawal or revision", async () => {

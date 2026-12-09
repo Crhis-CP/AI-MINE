@@ -1,18 +1,19 @@
-// The desktop header (direction C "survey map", DEC-78, Owner 2026-11-05): the lockup, the content
-// sections in one row, a "更多" menu for the rest, then a search field and the appearance switch, over slowly
-// drifting gold contour lines. Phones keep their own header and the tab bar (≤ 960px).
+// The desktop header (direction C "survey map", DEC-78, Owner 2026-11-05): the lockup, the five content sections in
+// one row, then a search field, the bookmark that is 收藏 and a "更多" menu for the rest (the pages about the site,
+// the language and the appearance; TASK-0946), over slowly drifting gold contour lines. Phones keep their own
+// header and the tab bar (≤ 960px).
 import { useEffect, useRef } from "react";
 import { Link as PlainLink, useLocation } from "react-router";
-import { basePath, otherLanguagePath, useLocale, useT, useTr } from "../../i18n";
+import { otherLanguagePath, useLocale, useT, useTr } from "../../i18n";
 import { SITE } from "@amp/industry/site";
 import { UnreadMark } from "../../features/changelog/UnreadMark";
 import { Form } from "../../i18n/navigation";
 import { addRecentSearch } from "../../lib/local-state";
 import { feedbackPath } from "../../lib/feedback-origin";
-import { IconChevronDown, IconSearch } from "../icons";
+import { IconBookmark, IconMore, IconSearch } from "../icons";
 import { Wordmark } from "../Logo";
 import { IntentLink as Link } from "../ui/IntentLink";
-import { SIDEBAR, tabIsActive, type NavItem } from "./nav";
+import { SAVED, SIDEBAR, tabIsActive, type NavItem } from "./nav";
 import { ThemeToggle } from "./ThemeSwitch";
 
 const [CONTENT, ...REST] = SIDEBAR;
@@ -28,8 +29,7 @@ const CONTOURS = Array.from({ length: 7 }, (_, k) => {
 
 function useHref(item: NavItem) {
   const { pathname, search } = useLocation();
-  // The phone tab 精选 also covers 全部动态; in the desktop row each has its own entry, so 精选 matches exactly.
-  const active = item.to === "/" ? basePath(pathname) === "/" : tabIsActive(item, pathname);
+  const active = tabIsActive(item, pathname);
   return { to: item.to === "/feedback" ? feedbackPath(pathname, search) : item.to, active };
 }
 
@@ -100,17 +100,20 @@ function MoreMenu() {
     };
   }, []);
   return (
-    <details ref={ref} className="group relative shrink-0">
+    <details ref={ref} data-more-menu="" className="group relative shrink-0">
       <summary
-        className={`flex h-10 cursor-pointer list-none items-center gap-1 px-2.5 text-[14.5px] xl:px-3 xl:text-[15px] [&::-webkit-details-marker]:hidden ${
-          active ? "font-semibold text-ink shadow-[inset_0_-2px_0_var(--accent)]" : "rounded-control font-medium text-ink-3 hover:bg-bg-sunk hover:text-ink"
+        aria-label={t.shell.more}
+        title={t.shell.more}
+        className={`relative flex size-10 cursor-pointer list-none items-center justify-center rounded-full [&::-webkit-details-marker]:hidden ${
+          active ? "bg-accent-soft text-accent" : "text-ink-3 hover:bg-bg-sunk hover:text-ink group-open:bg-bg-sunk group-open:text-ink"
         }`}
       >
-        {t.shell.more}
-        <UnreadMark />
-        <IconChevronDown size={14} className="transition-transform duration-150 group-open:rotate-180" />
+        <IconMore size={20} />
+        <span className="absolute right-1.5 top-1.5 flex">
+          <UnreadMark />
+        </span>
       </summary>
-      <div className="absolute right-0 top-[calc(100%+6px)] z-40 w-56 rounded-card border border-line bg-raised p-1.5 shadow-[var(--shadow-pop)]">
+      <div className="absolute right-0 top-[calc(100%+6px)] z-40 w-60 rounded-card border border-line bg-raised p-1.5 shadow-[var(--shadow-pop)]">
         {REST.map((section) => (
           <div key={section.title} className="[&+&]:mt-1.5 [&+&]:border-t [&+&]:border-line-soft [&+&]:pt-1.5">
             {REST.length > 1 && <div className="px-2.5 pb-1 pt-1 text-[12px] text-ink-4">{tr.maybe(section.title)}</div>}
@@ -119,8 +122,37 @@ function MoreMenu() {
             ))}
           </div>
         ))}
+        <div className="mt-1.5 border-t border-line-soft pt-1.5">
+          <div className="flex h-11 items-center justify-between gap-3 pl-2.5 pr-1 text-[15px] text-ink-2">
+            <span>{t.shell.language}</span>
+            <LanguageSwitch />
+          </div>
+          <div className="flex h-11 items-center justify-between gap-3 pl-2.5 pr-1 text-[15px] text-ink-2">
+            <span>{t.shell.appearance}</span>
+            <ThemeToggle />
+          </div>
+        </div>
       </div>
     </details>
+  );
+}
+
+/** 收藏, as a bookmark: filled while its page is open. */
+function SavedLink() {
+  const { to, active } = useHref(SAVED);
+  const t = useT();
+  const name = t.nav[SAVED.to] ?? SAVED.label;
+  return (
+    <Link
+      to={to}
+      aria-label={name}
+      title={name}
+      aria-current={active ? "page" : undefined}
+      data-saved-link=""
+      className={`flex size-10 shrink-0 items-center justify-center rounded-full ${active ? "bg-accent-soft text-accent" : "text-ink-3 hover:bg-bg-sunk hover:text-ink"}`}
+    >
+      <IconBookmark size={20} filled={active} />
+    </Link>
   );
 }
 
@@ -178,7 +210,8 @@ function LanguageSwitch() {
       hrefLang={locale === "en" ? "zh-CN" : "en"}
       lang={locale === "en" ? "zh-CN" : "en"}
       aria-label={t.shell.switchToLabel}
-      className="flex h-10 items-center rounded-control border border-line bg-surface px-3 text-[13.5px] font-semibold text-ink-3 hover:text-ink"
+      data-language-switch=""
+      className="flex h-9 items-center rounded-full bg-bg-sunk px-3.5 text-[13.5px] font-semibold text-ink-2 hover:text-ink"
     >
       {t.shell.switchTo}
     </PlainLink>
@@ -206,12 +239,13 @@ export function SiteHeader() {
               <TopLink key={item.to} item={item} />
             ))}
           </div>
-          {REST.length > 0 && <MoreMenu />}
         </nav>
-        <div className="flex shrink-0 items-center gap-2.5">
-          <HeaderSearch />
-          <LanguageSwitch />
-          <ThemeToggle />
+        <div className="flex shrink-0 items-center gap-1.5">
+          <span className="mr-1 flex">
+            <HeaderSearch />
+          </span>
+          <SavedLink />
+          <MoreMenu />
         </div>
       </div>
     </header>

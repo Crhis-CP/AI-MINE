@@ -1,3 +1,4 @@
+import { NewsScope } from "../components/shell/NewsScope";
 import { PhoneBar } from "../components/shell/PhoneBar";
 import { useTr, useDateFormat } from "../i18n";
 import { scrollBehavior } from "../lib/motion";
@@ -273,6 +274,8 @@ export default function HotPage() {
           </button>
         }
       />
+      {/* 资讯's switch on phones (desktops have it from the layout, TASK-0946). */}
+      <NewsScope className="pb-2.5 pt-0.5 lg:hidden" />
       <header className="hidden flex-wrap items-end justify-between gap-x-6 gap-y-2 pb-5 pt-1 lg:flex">
         <div>
           <div className="flex items-center gap-2 text-[13px] font-semibold tracking-[0.08em] text-hot">

@@ -224,6 +224,7 @@ export function FeedBar({
   const cat = useCategoryLabel();
   const tagLabel = useTagLabel();
   const homeLabel = useT().shell.home;
+  const hotLabel = useT().shell.scopes["/hot"] ?? "/hot";
   const [params] = useSearchParams();
   const location = useLocation();
   const [sheetKey, setSheetKey] = useState<string | null>(null);
@@ -330,18 +331,7 @@ export function FeedBar({
               <IconSearch size={16} className="shrink-0" />
               <span className="truncate">{query}</span>
             </button>
-          ) : (
-            <PillTabs
-              size="sm"
-              layoutId="feed-scope"
-              label={tf.scope}
-              active={base === "/" ? "featured" : "all"}
-              items={[
-                { key: "featured", label: tf.picks, to: scope("/") },
-                { key: "all", label: tf.all, to: scope("/all") },
-              ]}
-            />
-          )
+          ) : null
         }
         actions={
           <>
@@ -359,6 +349,21 @@ export function FeedBar({
           </>
         }
       />
+      {/* The switch inside 资讯 (TASK-0946), in its own row under the bar: three readings do not fit beside the bar's buttons. */}
+      {!query && (
+        <div data-feed-scope="" className="pb-2.5 pt-0.5 lg:hidden">
+          <PillTabs
+            layoutId="feed-scope"
+            label={tf.scope}
+            active={base === "/" ? "featured" : "all"}
+            items={[
+              { key: "featured", label: tf.picks, to: scope("/") },
+              { key: "all", label: tf.all, to: scope("/all") },
+              { key: "hot", label: hotLabel, to: "/hot" },
+            ]}
+          />
+        </div>
+      )}
       {chips.length > 0 && (
         <div className="flex flex-wrap gap-2 py-2 lg:hidden">
           {chips.map((chip) => (

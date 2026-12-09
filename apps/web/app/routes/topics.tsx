@@ -14,7 +14,7 @@ export async function loader({ request }: { request: Request }) {
 
 export function meta() {
   return pageMeta({
-    title: "主题",
+    title: "分类",
     description: "按国家与地区、金属、矿企聚合的金属矿业主题页：智利、刚果（金）、铜、锂、紫金矿业、必和必拓等。",
     descriptionEn: "Metal mining topics by country and region, metal and mining company: Chile, DR Congo, copper, lithium, Zijin Mining, BHP and more.",
     path: "/topics",
@@ -51,7 +51,7 @@ export default function TopicsPage() {
   const most = Math.max(1, ...shown.map((t) => t.recent));
   return (
     <div className="pb-10">
-      <PhoneBar back={{ to: "/more", label: tr("我的") }} title={tr("主题")} />
+      <PhoneBar back={{ to: "/more", label: tr("我的") }} title={tr("分类")} />
       <header className="pb-2 pt-5 lg:pt-1">
         <h1 data-page-title="" className="text-[24px] font-semibold leading-[1.3] text-ink">
           {tr("按主题看矿业")}

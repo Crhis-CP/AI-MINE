@@ -12,7 +12,7 @@ import { CATEGORY_KEYS, type CategoryFilterKey } from "@amp/contracts/taxonomy";
 import type { z } from "zod";
 import { apiFetch } from "../../app/lib/http.ts";
 import { addRecentSearch } from "../../app/lib/local-state.ts";
-import { fill, type Locale, localizedPath, wordsFor } from "../i18n/locale.ts";
+import { fill, type Locale, localizedPath, scopeLabel, wordsFor } from "../i18n/locale.ts";
 import { Sheet } from "../item/tools.tsx";
 import { type ItemWords, jurisdictionLabel, tagLabel } from "../item/words.ts";
 import { useOpenSearch } from "../search/overlay.tsx";
@@ -302,7 +302,7 @@ function PhoneBar({ leading, center, actions, locale }: { leading: ReactNode; ce
         <div className="flex min-w-0 max-w-[calc(100vw-184px)] items-center justify-center">{center}</div>
         <div className="flex min-w-0 items-center justify-end">
           {actions}
-          <ThemeToggle words={wordsFor(locale)} compact />
+          <ThemeToggle words={wordsFor(locale)} />
         </div>
       </div>
     </header>
@@ -456,20 +456,7 @@ export function FeedBar({
               <Icon name="search" size={16} className="shrink-0" />
               <span className="truncate">{query}</span>
             </button>
-          ) : (
-            <PillTabs
-              size="sm"
-              layoutId="feed-scope"
-              label={words.scope}
-              active={base === "/" ? "featured" : "all"}
-              locale={locale}
-              words={words}
-              items={[
-                { key: "featured", label: words.picks, to: scope("/") },
-                { key: "all", label: words.all, to: scope("/all") },
-              ]}
-            />
-          )
+          ) : null
         }
         actions={
           <>
@@ -487,6 +474,23 @@ export function FeedBar({
           </>
         }
       />
+      {/* The switch inside 资讯 (TASK-0946), in its own row under the bar: three readings do not fit beside the bar's buttons. */}
+      {!query && (
+        <div data-feed-scope="" className="pb-2.5 pt-0.5 lg:hidden">
+          <PillTabs
+            layoutId="feed-scope"
+            label={words.scope}
+            active={base === "/" ? "featured" : "all"}
+            locale={locale}
+            words={words}
+            items={[
+              { key: "featured", label: words.picks, to: scope("/") },
+              { key: "all", label: words.all, to: scope("/all") },
+              { key: "hot", label: scopeLabel("/hot", locale), to: "/hot" },
+            ]}
+          />
+        </div>
+      )}
       {chips.length > 0 && (
         <div className="flex flex-wrap gap-2 py-2 lg:hidden">
           {chips.map((chip) => (

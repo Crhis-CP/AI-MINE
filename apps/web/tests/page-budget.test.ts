@@ -133,7 +133,10 @@ test("the changelog film's player and Three.js load only on press: no page links
   const changelog = firstLoad(built, "routes/changelog", readPublic);
   // TASK-0905: 232521 after the public v3 list reads, which every page's first load carries because the shared public
   // contract module spreads the v3 schemas; keeping v3 out of the reader's client bundle is the follow-up, not a looser page.
-  assert.ok(changelog.jsGzip <= 233_000, `the changelog's first scripts: ${changelog.jsGzip} gzip bytes`);
+  // TASK-0946: 233573 (232968 on main before it, 2026-12-09) with the five-section navigation in the shell every page
+  // carries: the 收藏 bookmark, the language and appearance rows of the "更多" menu and the switch inside 资讯; the
+  // header's own language button and tooltip variant of the theme button were removed with it.
+  assert.ok(changelog.jsGzip <= 234_000, `the changelog's first scripts: ${changelog.jsGzip} gzip bytes`);
   // The server's render never holds it.
   for (const group of ["public", "private", "reader"])
     for (const file of readdirSync(path.join(BUILD, group, "server"), { recursive: true })

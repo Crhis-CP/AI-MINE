@@ -134,7 +134,7 @@ export function meta({ loaderData }: Route.MetaArgs) {
   const path = page > 1 ? `/topics/${topic.slug}/page/${page}` : `/topics/${topic.slug}`;
   const crumbs = breadcrumbLd([
     { name: SITE.name, path: "/" },
-    { name: "主题", path: "/topics" },
+    { name: "分类", path: "/topics" },
     { name: topic.name, path: `/topics/${topic.slug}` },
   ]);
   return pageMeta({
@@ -183,7 +183,7 @@ export default function TopicPage() {
   const last = first + items.length - 1;
   return (
     <div className="pb-6 [--phone-bar-offset:48px] lg:[--phone-bar-offset:0px]">
-      <PhoneBar back={{ to: "/topics", label: tr("全部主题") }} title={topic.name} />
+      <PhoneBar back={{ to: "/topics", label: tr("全部分类") }} title={topic.name} />
       <header className="pb-4 pt-5 lg:pt-1">
         <div className="flex items-start justify-between gap-4">
           <h1 data-page-title="" className="flex items-center gap-2.5 text-[22px] font-bold leading-[1.35] text-ink">
@@ -191,7 +191,7 @@ export default function TopicPage() {
             {topic.name}
           </h1>
           <span className="hidden pt-2 lg:block">
-            <MoreLink to="/topics">{tr("全部主题")}</MoreLink>
+            <MoreLink to="/topics">{tr("全部分类")}</MoreLink>
           </span>
         </div>
         <p className="mt-1 max-w-[640px] text-[14px] leading-relaxed text-ink-3">{topic.definition}</p>

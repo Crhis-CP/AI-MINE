@@ -44,7 +44,7 @@ test("installed reader additions reach their existing page consumers without rep
   assert.deepEqual(seen, ["/more"], "metadata request receives the module's document context");
   const { SIDEBAR, MORE_PATHS } = await server.ssrLoadModule(file("../app/components/shell/nav.ts"));
   assert.ok(SIDEBAR.some((group: { title: string }) => group.title === "合成扩展导航"));
-  assert.ok(SIDEBAR.some((group: { items: { to: string }[] }) => group.items.some((item) => item.to === "/all")));
+  assert.ok(SIDEBAR.some((group: { items: { to: string }[] }) => group.items.some((item) => item.to === "/daily")));
   assert.ok(MORE_PATHS.includes("/fixture-tool"));
   const { default: More } = await server.ssrLoadModule(file("../app/routes/more.tsx"));
   const render = (Component: typeof More) => {
