@@ -556,9 +556,7 @@ export const V3Brief = z.strictObject({
   ...envelope,
   news: z.array(z.strictObject({ id, title: text, source: text, published_at: instant.nullable(), url: link })),
   /** null when laws were not asked for (law=0). */
-  laws: z
-    .array(z.strictObject({ id: text, title: text, authority: text, published: text, important: z.boolean(), url: link }))
-    .nullable(),
+  laws: z.array(z.strictObject({ id: text, title: text, authority: text, published: text, important: z.boolean(), url: link })).nullable(),
   /** The policy read failed: the news is still the brief's, and "no laws" must not be said. */
   laws_unavailable: z.boolean(),
 });
