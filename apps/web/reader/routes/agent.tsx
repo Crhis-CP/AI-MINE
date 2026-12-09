@@ -191,7 +191,7 @@ function PhoneBar({ locale, back }: { locale: Locale; back: string }) {
         </Link>
       )}
       <span className="flex-1" />
-      <ThemeToggle words={wordsFor(locale)} compact />
+      <ThemeToggle words={wordsFor(locale)} />
     </div>
   );
 }
