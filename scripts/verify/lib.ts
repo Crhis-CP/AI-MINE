@@ -1,4 +1,4 @@
-// Shared helpers for the verify entry point (docs/06-agents/01-parallel-development-rules.md §8): commands
+// Shared helpers for the verify entry point (scripts/verify/README.md): commands
 // whose output goes to a stage log, git queries, the path patterns of lanes.yaml and the task cards, and
 // hashing. Node built-ins only.
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";

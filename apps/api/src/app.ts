@@ -70,7 +70,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     const path = (req.raw.url ?? "").split("?")[0] ?? "/";
     // The reverse proxy logs every request; the process only notes the slow and the failed.
     const ms = Math.round(reply.elapsedTime);
-    if (reply.statusCode >= 500 || (ms >= 1000 && path !== "/api/mcp" && !path.startsWith("/api/img-proxy"))) {
+    if (reply.statusCode >= 500 || (ms >= 1000 && path !== "/api/mcp")) {
       req.log.warn({ method: req.method, path, status: reply.statusCode, ms }, "request");
     }
     for (const module of serverModules()) {
@@ -140,11 +140,9 @@ export async function buildApp(): Promise<FastifyInstance> {
     return reply.header("Cache-Control", "no-store").send({ ok: true, db: "ok", ms: Date.now() - started, release: process.env.AMP_RELEASE ?? "dev" });
   });
 
-  // Two routes stay closed and are not registered; registering either again needs the Owner's approval.
-  // The signed image proxy (routes/media.ts, DR-78): pages and feeds link to a picture on the source's
-  // site, and no source is authorised to show its pictures here (Q-68). The external push entrance
-  // (routes/ingest.ts, F-ACQ-07, a candidate): enabling it also moves it off the public port (adoption 4.5
-  // row 7).
+  // The external push entrance (routes/ingest.ts, F-ACQ-07, a candidate) stays closed and is not registered;
+  // registering it needs the Owner's approval, and enabling it also moves it off the public port (adoption
+  // 4.5 row 7).
 
   registerAdmin(app);
   for (const module of serverModules()) await module.admin?.http?.(app);

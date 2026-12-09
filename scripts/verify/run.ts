@@ -1,6 +1,6 @@
 import { rehearsalEvidence } from "../../deploy/check-local-release.ts";
 import { checkWebSplit } from "./web-split.ts";
-// make verify (docs/06-agents/01-parallel-development-rules.md §8; ADR-0017): every check that needs no real
+// make verify (scripts/verify/README.md; ADR-0017): every check that needs no real
 // model, run on a clean checkout of one commit, ending in a receipt bound to that commit. Any executor can run
 // it; a hosted CI is only one of them (.github/workflows/verify.yml runs this same command on GitHub-hosted
 // runners, TASK-0015; ADR-0017's reversal clause). Stages: install, typecheck, build-web, web tests,
@@ -240,7 +240,6 @@ function siteEnv(db: Db): Record<string, string> {
     API_PORT: String(apiPort),
     SESSION_SECRET: randomBytes(24).toString("hex"),
     PUBLIC_RATE_LIMIT_SECRET: randomBytes(24).toString("hex"),
-    IMG_PROXY_SIGN_SECRET: randomBytes(24).toString("hex"),
   };
 }
 
@@ -391,9 +390,11 @@ export const STAGES: Stage[] = [
   {
     name: "path-guard",
     gate: true,
-    run: async ({ log, base, head, task }) => {
+    quick: true,
+    run: async ({ log, base, head, task, quick }) => {
       if (!base) return { status: "skipped", note: "no base ref to compare with (set VERIFY_BASE)" };
-      const r = pathGuard(base, head, task);
+      // npm run check: the working tree as it is, so a file outside the card shows before the commit, not after CI.
+      const r = pathGuard(base, quick ? null : head, task);
       for (const l of r.lines) log.line(l);
       return { status: r.status, note: r.lines.length === 1 ? r.lines[0] : `${r.lines.length} lines in the log` };
     },
@@ -692,6 +693,7 @@ export const STAGES: Stage[] = [
   {
     name: "tasks",
     gate: true,
+    quick: true,
     run: async ({ log }) => {
       const r = checkTasks();
       return problems(r.problems, log, `${r.cards} task cards`);

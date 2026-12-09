@@ -13,6 +13,7 @@ import { encodeCursor, decodeCursor, queryBinding } from "@amp/backend/lib/curso
 import { decoratePolicyNavigation, decoratePolicyRelationships, readPolicyThread } from "./relations.ts";
 import { readerCard, readerPolicy } from "./reader-copy.ts";
 import { policyArchiveEnabled } from "./pilot.ts";
+import { importanceRank, inPolicyWeek, policyListDate } from "./week.ts";
 
 export class PolicyReadError extends Error {
   readonly status: number;
@@ -263,9 +264,9 @@ function fullChineseMatches(view: View, query: string) {
   }
   return false;
 }
-type Filters = { q?: string; jurisdiction?: string; theme?: string; nature?: string; stage?: string; from?: string; to?: string };
+type Filters = { q?: string; jurisdiction?: string; theme?: string; nature?: string; stage?: string; from?: string; to?: string; week?: string };
 function matches(card: PolicyCard, q: Filters) {
-  const date = card.sort_time?.local_date ?? card.published_time.local_date;
+  const date = policyListDate(card);
   return (
     (!q.q ||
       [card.title, card.original_title, card.instrument_number, card.authority.name, card.summary]
@@ -277,7 +278,8 @@ function matches(card: PolicyCard, q: Filters) {
     (!q.nature || card.nature.code === q.nature) &&
     (!q.stage || card.legal_brief.stage === q.stage) &&
     (!q.from || (!!date && date >= q.from)) &&
-    (!q.to || (!!date && date <= q.to))
+    (!q.to || (!!date && date <= q.to)) &&
+    (!q.week || inPolicyWeek(card, q.week))
   );
 }
 /** Known source publication/change dates first; unknown dates remain a separate trailing group. */
@@ -316,13 +318,19 @@ export function firstListed<T extends Listed>(keep: number, items: T[] = []) {
     },
   };
 }
-export async function listPolicies(q: Filters & { page?: number; page_size?: number; cursor?: string; limit?: number }, cursorMode = false) {
+/** The list key under `order=importance` (TASK-0924): importance rank first, then the date order; still newest first. */
+const importanceOrder = (card: PolicyCard) => `${String(importanceRank(card)).padStart(2, "0")}:${policyOrder(card)}`;
+export async function listPolicies(
+  q: Filters & { order?: "date" | "importance"; page?: number; page_size?: number; cursor?: string; limit?: number },
+  cursorMode = false,
+) {
   // A search reads reading text; every other list filters the shared current snapshot.
   const shared = q.q ? null : await currentSnapshot();
   const ctx = shared?.ctx ?? context(),
     page = q.page ?? 1,
     size = q.page_size ?? q.limit ?? 20,
-    { page: _p, page_size: _s, cursor: _c, limit: _l, ...filters } = q;
+    { page: _p, page_size: _s, cursor: _c, limit: _l, order, ...filters } = q,
+    orderOf = order === "importance" && !cursorMode ? importanceOrder : policyOrder;
   const binding = queryBinding(filters),
     cursor = q.cursor ? decodeCursor<{ key: string; id: string; binding: string }>("pol-list", q.cursor) : null;
   if (cursor && (cursor.binding !== binding || typeof cursor.key !== "string" || typeof cursor.id !== "string"))
@@ -342,7 +350,7 @@ export async function listPolicies(q: Filters & { page?: number; page_size?: num
       continue;
     hash.update(stableJson(view.card));
     total++;
-    const key = policyOrder(view.card);
+    const key = orderOf(view.card);
     if (cursor && (key > cursor.key || (key === cursor.key && view.card.id >= cursor.id))) continue;
     first.add({ card: view.card, key });
   }
