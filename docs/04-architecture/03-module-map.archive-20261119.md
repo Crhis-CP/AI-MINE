@@ -1,6 +1,6 @@
 # 模块划分与边界
 
-本页描述当前代码结构及仍保留的兼容边界。架构取舍以DEC-70、ADR-0028和TASK-0367为准；[旧设计原文](03-module-map.archive-20261001.md)保留作历史记录。代码检查、独立完整验证、正式发布和线上验收分别记录。
+本页描述当前代码结构及仍保留的兼容边界。架构取舍以DEC-70、ADR-0028和TASK-0367为准；[旧设计原文](https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/04-architecture/03-module-map.archive-20261001.md)保留作历史记录。代码检查、独立完整验证、正式发布和线上验收分别记录。
 
 ## 1. 运行服务与代码归属
 

@@ -41,8 +41,9 @@ export async function startApi(env: Readonly<Record<string, string | undefined>>
   }
   // Existing operational readers use this persisted heartbeat key across upgrades.
   const timers = [startHeartbeat(`private-api:${config.apiPort}`), startWorkerWatchdog()];
-  // Recently opened list pages are kept ready between readers (TASK-0799).
-  const stopListWarming = startListWarming();
+  // Recently opened list pages are kept ready between readers (TASK-0799). Off unless LIST_WARMING=on: with few readers
+  // it recomputes every few seconds and cost production far more database time than it saved (#348 7534253513).
+  const stopListWarming = env.LIST_WARMING === "on" ? startListWarming() : () => {};
   let stopping = false;
   const shutdown = async () => {
     if (stopping) return;

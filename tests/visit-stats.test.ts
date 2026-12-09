@@ -9,7 +9,15 @@ import { beijingDate, addDays } from "@amp/contracts/time";
 import { VisitOverview } from "@amp/contracts/http/private";
 import { installModules, serverModules } from "@amp/backend/modules";
 import { buildApp } from "./site-app.ts";
-import { countVisits, flushVisits, recordVisit, visitOverview, visitWriteStats } from "../modules/site-admin/backend/visits.ts";
+import {
+  countVisits,
+  flushVisits,
+  fromBrowser,
+  PAGES_PER_CLIENT_PER_DAY,
+  recordVisit,
+  visitOverview,
+  visitWriteStats,
+} from "../modules/site-admin/backend/visits.ts";
 
 const CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
@@ -24,7 +32,15 @@ after(async () => {
 
 const at = (iso: string) => new Date(iso);
 const hit = (now: Date, address: string, userAgent: string, path: string, extra: { referrer?: string; headers?: Record<string, string> } = {}) =>
-  recordVisit({ path, address, userAgent, referrer: extra.referrer ?? null, headers: extra.headers ?? {}, ownHosts: OWN, now });
+  recordVisit({
+    path,
+    address,
+    userAgent,
+    referrer: extra.referrer ?? null,
+    headers: { "sec-fetch-site": "same-origin", ...extra.headers },
+    ownHosts: OWN,
+    now,
+  });
 const rows = async (table: string) => (await sql.unsafe(`SELECT * FROM ops.${table} ORDER BY 1,2`)) as Record<string, unknown>[];
 const count = async (table: string, where = "true") => Number((await sql.unsafe(`SELECT count(*)::int AS n FROM ops.${table} WHERE ${where}`))[0]!.n);
 const salts = async () =>
@@ -34,7 +50,7 @@ test("daily visitors use the day's salt, monthly visitors the month's; the count
   // Beijing 2026-11-03 10:00.
   const d1 = at("2026-11-03T02:00:00Z");
   assert.equal(hit(d1, "203.0.113.7", CHROME, "/items/abc"), true);
-  // The same page again within REPEAT_MINUTES is the same view (TASK-0638); a query never makes it another page.
+  // The same page again the same day is the same view (TASK-1001); a query never makes it another page.
   assert.equal(hit(d1, "203.0.113.7", CHROME, "/items/abc?from=list"), false);
   assert.equal(hit(d1, "203.0.113.7", CHROME, "/en/all"), true);
   assert.equal(hit(d1, "198.51.100.9", IPHONE, "/", { referrer: "https://www.baidu.com/s?wd=%E9%94%82" }), true);
@@ -50,6 +66,11 @@ test("daily visitors use the day's salt, monthly visitors the month's; the count
   assert.deepEqual(
     (await rows("visit_days")).map((r) => [beijingDate(r.day as Date), r.page_views, r.english_views, r.visitors]),
     [["2026-11-03", 4, 1, null]],
+  );
+  assert.deepEqual(
+    (await rows("visit_days")).map((r) => [r.repeat_views, r.machine_views]),
+    [[1, 1]],
+    "the repeat and the crawler are kept as counts, not views; a prefetch or a non-reader page is neither",
   );
   assert.deepEqual(
     (await sql`SELECT path,route,views FROM ops.visit_pages ORDER BY path`).map((r) => [r.path, r.route, r.views]),
@@ -159,13 +180,15 @@ test("daily visitors use the day's salt, monthly visitors the month's; the count
   assert.deepEqual(overview.referrers.month, [{ host: "baidu.com", views: 1 }]);
 });
 
-test("reloading one page in a loop counts once per half hour; another page, another client or a later visit counts", async () => {
+test("a page counts once per client and day: reloads, a loop or coming back later add nothing; another page, client or day counts", async () => {
   await sql`TRUNCATE ops.visit_days,ops.visit_pages,ops.visit_referrers,ops.visit_devices,ops.visit_day_keys,ops.visit_month_keys,ops.visit_months,ops.visit_salts`;
   const start = Date.parse("2026-11-12T04:00:00Z");
   // Every 6 seconds for two hours, as the 2026-11-12 /feedback counts looked.
   let counted = 0;
   for (let t = 0; t < 2 * 3600_000; t += 6_000) if (hit(new Date(start + t), "203.0.113.50", CHROME, "/feedback")) counted += 1;
-  assert.equal(counted, 4, "minutes 0, 30, 60 and 90");
+  assert.equal(counted, 1, "one view however often it is reloaded");
+  assert.equal(hit(new Date(start + 5 * 3600_000), "203.0.113.50", CHROME, "/feedback"), false, "coming back the same evening");
+  assert.equal(hit(new Date(start + 5 * 3600_000), "203.0.113.50", CHROME, "/en/feedback"), false, "the English page is the same page");
   const at10 = new Date(start + 10 * 60_000);
   assert.equal(hit(at10, "203.0.113.50", CHROME, "/all"), true, "another page");
   assert.equal(hit(at10, "203.0.113.51", CHROME, "/feedback"), true, "another reader");
@@ -176,6 +199,7 @@ test("reloading one page in a loop counts once per half hour; another page, anot
   // Past Beijing midnight the same page counts again, so the new day has this visitor.
   const midnight = Date.parse("2026-11-12T15:59:00Z");
   assert.equal(hit(new Date(midnight), "203.0.113.52", CHROME, "/feedback"), true);
+  await flushVisits(new Date(midnight)); // written on its own day, so the day's visitors are kept
   assert.equal(hit(new Date(midnight + 60_000), "203.0.113.52", CHROME, "/feedback"), true, "a new day");
   await flushVisits(new Date(midnight + 2 * 60_000));
   assert.equal(await count("visit_day_keys", "day = '2026-11-13'"), 1, "the visitor of the new day");
@@ -183,10 +207,45 @@ test("reloading one page in a loop counts once per half hour; another page, anot
     (await sql`SELECT path,views FROM ops.visit_pages WHERE day = '2026-11-12' ORDER BY path`).map((r) => [r.path, r.views]),
     [
       ["/all", 1],
-      ["/feedback", 7],
+      ["/feedback", 4],
       ["/items/:id/original", 2],
     ],
   );
+  // No page of a day has more views than the day has readers' page views, and none more than its visitors.
+  const [{ most, visitors }] =
+    (await sql`SELECT max(p.views)::int AS most,(SELECT count(*)::int FROM ops.visit_day_keys k WHERE k.day = '2026-11-12') AS visitors
+    FROM ops.visit_pages p WHERE p.day = '2026-11-12'`) as unknown as [{ most: number; visitors: number }];
+  assert.ok(most <= visitors, `${most} views of one page, ${visitors} visitors`);
+});
+
+test("a client opening more than a hundred pages in a day reads like a machine; a script that names Chrome without its headers is not a page", async () => {
+  await sql`TRUNCATE ops.visit_days,ops.visit_pages,ops.visit_referrers,ops.visit_devices,ops.visit_day_keys,ops.visit_month_keys,ops.visit_months,ops.visit_salts`;
+  const start = Date.parse("2026-11-14T02:00:00Z");
+  let counted = 0;
+  for (let i = 0; i < 150; i++) if (hit(new Date(start + i * 60_000), "203.0.113.70", CHROME, `/items/read-${i}`)) counted += 1;
+  assert.equal(counted, PAGES_PER_CLIENT_PER_DAY);
+  assert.equal(hit(new Date(start + 151 * 60_000), "203.0.113.71", CHROME, "/items/read-0"), true, "another reader still counts");
+  assert.equal(hit(new Date(start), "203.0.113.72", CHROME, "/items/x", { headers: { "sec-fetch-site": undefined as unknown as string } }), false);
+  assert.equal(fromBrowser(CHROME, {}), false, "a recent Chrome always sends Sec-Fetch-Site");
+  assert.equal(fromBrowser(CHROME, { "sec-fetch-site": "same-origin" }), true);
+  assert.equal(fromBrowser(IPHONE, {}), true, "older Safari does not send it");
+  assert.equal(fromBrowser("Mozilla/5.0 (Linux; Android 9) AppleWebKit/537.36 Chrome/57.0 Mobile Safari/537.36 MicroMessenger/7.0", {}), true);
+  assert.equal(fromBrowser("Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0", {}), false);
+  await flushVisits(new Date(start + 152 * 60_000));
+});
+
+test("a batch holding only beacons that were not page views writes their counts and nothing else", async () => {
+  await sql`TRUNCATE ops.visit_days,ops.visit_pages,ops.visit_referrers,ops.visit_devices,ops.visit_day_keys,ops.visit_month_keys,ops.visit_months,ops.visit_salts`;
+  const now = at("2026-11-15T03:00:00Z");
+  const failed = visitWriteStats.failedWrites;
+  assert.equal(hit(now, "203.0.113.80", "curl/8.0", "/items/a"), false);
+  assert.equal(hit(now, "203.0.113.81", CHROME, "/items/a", { headers: { "sec-fetch-site": undefined as unknown as string } }), false);
+  await flushVisits(at("2026-11-15T03:01:00Z"));
+  assert.equal(visitWriteStats.failedWrites, failed);
+  const [day] = await sql`SELECT page_views,repeat_views,machine_views FROM ops.visit_days WHERE day='2026-11-15'`;
+  assert.deepEqual({ ...day }, { page_views: 0, repeat_views: 0, machine_views: 2 });
+  assert.equal(await count("visit_pages"), 0);
+  assert.equal(await count("visit_devices"), 0);
 });
 
 test("one network sending made-up item addresses cannot fill the day's list of pages", async () => {
@@ -228,7 +287,8 @@ test("the beacon answers 204 and counts only reader pages; the overview needs a 
   for (const response of [
     await beacon({ path: "/items/abc", referrer: "https://www.google.com/" }),
     await beacon({ path: "/en/policies" }),
-    await beacon({ path: "/items/abc" }, { "x-forwarded-for": "198.51.100.21", "user-agent": CHROME }),
+    await beacon({ path: "/items/abc" }, { "x-forwarded-for": "198.51.100.21", "user-agent": CHROME, "sec-fetch-site": "same-origin" }),
+    await beacon({ path: "/hot" }, { "x-forwarded-for": "198.51.100.22", "user-agent": CHROME }),
     await beacon({ path: "/" }, { "user-agent": "curl/8.5.0" }),
     await beacon({ path: "/" }, { "sec-purpose": "prefetch" }),
     await beacon({ path: "/" }, { "sec-fetch-site": "cross-site" }),

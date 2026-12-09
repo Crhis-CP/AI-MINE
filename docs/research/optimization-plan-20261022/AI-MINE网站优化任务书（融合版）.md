@@ -1,4 +1,4 @@
-> 本任务书已由[2026-10-23第一阶段任务书](phase-one-task-book-20261023.md)替代；保留作历史业务决定及成果追溯，不再作为并行执行清单。
+> 本任务书已由[2026-10-23第一阶段任务书](https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/research/optimization-plan-20261022/phase-one-task-book-20261023.md)替代；保留作历史业务决定及成果追溯，不再作为并行执行清单。
 
 # AI-MINE网站深度优化任务书：保留现有成果，补齐阿根廷完整服务
 
@@ -8,7 +8,7 @@
 
 本任务书合并《AI-MINE优化规划：问题核实、方案取舍与验收标准》和《AI-MINE网站优化任务书》，并吸收已完成的诊断、第一阶段交付及后续明确决定，作为后续范围和交接的统一入口。旧方案与本文件不一致时，以本文件及最新明确指令为准。
 
-已核实的原始文字记录和案例继续使用，不重复整理录音；智能纪要只作索引。材料中的讨论、候选方案和技术猜测不能当作已经确认的事实或实施授权。既有证据见[诊断附录](README.md)和[案例证据](evidence.md)。
+已核实的原始文字记录和案例继续使用，不重复整理录音；智能纪要只作索引。材料中的讨论、候选方案和技术猜测不能当作已经确认的事实或实施授权。既有证据见[诊断附录](https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/research/optimization-plan-20261022/README.md)和[案例证据](https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/research/optimization-plan-20261022/evidence.md)。
 
 **本次要求是深化现有产品。** 保留已经有效的功能和矿业内容标准，将关键问题解决到实际运行和用户使用层面。技术选择应服务于这些目标，并说明选择依据及成本。
 
@@ -23,7 +23,7 @@
 
 ### 当前执行边界与优先顺序
 
-Owner于2026年10月23日明确实施本计划；最新任务映射与证据见[本轮交付记录](../../acceptance/argentina-service-20261023/README.md)。品牌域名、精选订阅均纳入研究；法规先比较国家层面及Catamarca、Salta、Jujuy，不直接恢复流水线。原任务书中的已完成实现保留，只修证实缺口。
+Owner于2026年10月23日明确实施本计划；最新任务映射与证据见[本轮交付记录](https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/acceptance/argentina-service-20261023/README.md)。品牌域名、精选订阅均纳入研究；法规先比较国家层面及Catamarca、Salta、Jujuy，不直接恢复流水线。原任务书中的已完成实现保留，只修证实缺口。
 
 已授权的首批重点是国别筛选、摘要信息损失、采集等待和费用口径。复用已经实现并验证的成果，先补尚缺证据与实际应用环节，不重新开发同一功能。评分方案B已获方向认可，先完成独立验证；现行五轴权重、双评分和60/65/76门槛保持不变。
 
@@ -43,9 +43,9 @@ Owner于2026年10月23日明确实施本计划；最新任务映射与证据见[
 | 费用口径 | 已删除用当前价格填补历史缺账的做法，保留实际、估算、未知及真实零费用区别 | 缓存与峰谷精确计价、账单对账、合格内容分母和总运行费用 |
 | 评分方案B | 方向已认可，静态规则审阅已完成；生效标准未改 | 冻结独立样本、盲标与真实模型对照；静态审阅不等于选稿质量提升 |
 
-本次续接已实现隔离A/B/AR对照、独立候选导出与国别提名预览，新增15组官方候选供Owner和另一人互盲判断；未接通网站国别精选或正式群发。[续接交付记录](../../acceptance/selection-country-20261022/README.md)区分工程验证与真实质量，后者仍待完成。
+本次续接已实现隔离A/B/AR对照、独立候选导出与国别提名预览，新增15组官方候选供Owner和另一人互盲判断；未接通网站国别精选或正式群发。[续接交付记录](https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/acceptance/selection-country-20261022/README.md)区分工程验证与真实质量，后者仍待完成。
 
-隔离评测工具PR280已合并为6d08c14b，准确提交make-verify已成功；没有真实质量通过结论。首批代码交付已合入[PR #279](https://github.com/Crhis-CP/AI-MINE/pull/279)，已有本地及准确版本完整验证记录；未部署。详见[第一阶段交付记录](../../acceptance/phase-one-20261022/README.md)、[摘要更正预览](summary-correction-preview.md)、[评分审阅稿](selection-standard-review.md)。生产健康、实际内容质量、真实群接收及连续7天观察分别取证。
+隔离评测工具PR280已合并为6d08c14b，准确提交make-verify已成功；没有真实质量通过结论。首批代码交付已合入[PR #279](https://github.com/Crhis-CP/AI-MINE/pull/279)，已有本地及准确版本完整验证记录；未部署。详见[第一阶段交付记录](https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/acceptance/phase-one-20261022/README.md)、[摘要更正预览](https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/research/optimization-plan-20261022/summary-correction-preview.md)、[评分审阅稿](https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/research/optimization-plan-20261022/selection-standard-review.md)。生产健康、实际内容质量、真实群接收及连续7天观察分别取证。
 
 ## 二、第一阶段：完善现有资讯产品
 
@@ -197,7 +197,7 @@ Owner于2026年10月23日明确实施本计划；最新任务映射与证据见[
 
 前端和性能优化贯穿第一阶段，品牌及候选域名可以并行准备。每批优先交付可实际使用、能够验证的成果。
 
-开发Agent沿用[任务说明](agent-tasks.md)的模块边界与复现方法，按最新代码拆分任务卡。依赖顺序为：版本及样本基线→国别语义/摘要事实→评分与国别精选→目标路由→群接收验证；来源恢复与费用核算可独立推进；事件历史与后台只改证实缺口。涉及公开契约先单独处理，生产动作不因任务卡含历史授权而自动执行。
+开发Agent沿用[任务说明](https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/research/optimization-plan-20261022/agent-tasks.md)的模块边界与复现方法，按最新代码拆分任务卡。依赖顺序为：版本及样本基线→国别语义/摘要事实→评分与国别精选→目标路由→群接收验证；来源恢复与费用核算可独立推进；事件历史与后台只改证实缺口。涉及公开契约先单独处理，生产动作不因任务卡含历史授权而自动执行。
 
 剩余工作按包估算：样本和基线约2—3人日（独立标注排期另计）；地理缺证与历史更正约1—3人日；评分B验证准备约1—2人日（真实评测另计）；国别精选设计及实现需先核对现有契约后估算，路由和恢复约3—5人日；事件试点约3—5人日；费用进一步核算约1—2人日；性能采样约1—2人日、每项证实缺陷另约0.5—2人日；集成复核约2—3人日，另7天日历观察。来源按适配复杂度逐站估，法规可行性样本约3—5人日。以上为排期参考，不将已交付修复重复计入，也不作总工期承诺。
 
@@ -242,7 +242,7 @@ Owner于2026年10月23日明确实施本计划；最新任务映射与证据见[
 
 样本覆盖重要监管、普通通知、重复报道、多国事件、容易混淆的项目和原站已发布但系统未取得的内容。调整集与独立验证集按事件家族隔离，同一事件转载、近似报道放在同一组。已用于定位、审阅或调参的材料不能再次作为独立样本。现存24组候选还需独立审查分组、补原站未入库项及盲标，不视为已有人工金标。
 
-两位标注者先独立判断，至少一位未参与调参，保存分歧、理由及裁决；开发Agent自评不能代替人工内容验收。样本量按错误类型与所需置信程度说明，小样本只报探索性结果。沿用[验收协议](acceptance.md)中首批约120个事件家族的工作量设计，实际数量、排除理由及不足如实登记。
+两位标注者先独立判断，至少一位未参与调参，保存分歧、理由及裁决；开发Agent自评不能代替人工内容验收。样本量按错误类型与所需置信程度说明，小样本只报探索性结果。沿用[验收协议](https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/research/optimization-plan-20261022/acceptance.md)中首批约120个事件家族的工作量设计，实际数量、排除理由及不足如实登记。
 
 故障回放覆盖429/5xx/超时、许可暂不可取、网页改版、正文或日期失败、worker中断、已发响应丢失、确定未发送前中断、人工暂停、撤回、跨月和历史补采。分别记录输入、注入位置、自动动作、是否需要人工及最终结果。保留当前正确的限速、许可、费用未知处置与人工优先机制。
 
@@ -262,17 +262,17 @@ Owner于2026年10月23日明确实施本计划；最新任务映射与证据见[
 
 | 内容 | 依据及使用方法 |
 |---|---|
-| 原始要求与可复核诊断 | 用户《问题核实、方案取舍与验收标准》及[原始文字记录](https://zijinmining.feishu.cn/docx/JiDddu28EoLf0PxtIP0cPbfrnPO)；[诊断附录](README.md)第2节保留录音位置，[证据附录](evidence.md)列真实案例 |
+| 原始要求与可复核诊断 | 用户《问题核实、方案取舍与验收标准》及[原始文字记录](https://zijinmining.feishu.cn/docx/JiDddu28EoLf0PxtIP0cPbfrnPO)；[诊断附录](https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/research/optimization-plan-20261022/README.md)第2节保留录音位置，[证据附录](https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/research/optimization-plan-20261022/evidence.md)列真实案例 |
 | 产品组织与实施任务 | 本次上传《AI-MINE网站优化任务书》：国别贯穿、从全部候选形成国别精选、阿根廷优先、时间线、后台、法规与行情；以本融合版消除与旧建议的冲突 |
 | 后续明确决定 | 首批四项优先；成本不设累计金额上限；评分B先独立验证；当前不生产部署、不正式群发、不采购 |
-| 可复用成果 | [第一阶段交付记录](../../acceptance/phase-one-20261022/README.md)、[规则独立审阅](../../acceptance/phase-one-20261022/selection-independent-review.md)、[摘要预览](summary-correction-preview.md)；按状态复用，不重新排期已完成代码 |
-| 复现与执行细则 | [验收协议](acceptance.md)、[开发Agent任务说明](agent-tasks.md)；其中诊断数值是历史快照，实施前按对应判断补测，不能直接作为未来基线 |
+| 可复用成果 | [第一阶段交付记录](https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/acceptance/phase-one-20261022/README.md)、[规则独立审阅](https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/acceptance/phase-one-20261022/selection-independent-review.md)、[摘要预览](https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/research/optimization-plan-20261022/summary-correction-preview.md)；按状态复用，不重新排期已完成代码 |
+| 复现与执行细则 | [验收协议](https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/research/optimization-plan-20261022/acceptance.md)、[开发Agent任务说明](https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/research/optimization-plan-20261022/agent-tasks.md)；其中诊断数值是历史快照，实施前按对应判断补测，不能直接作为未来基线 |
 
 所有待验证判断须对应具体补证动作。账单缺失影响实付成本结论；独立标注缺失影响质量结论；目标网络和真机缺失影响访问体验结论；群接收回执缺失影响实际送达结论。这些缺项不阻止已证实缺陷的独立修复。
 
 ## 最新补充：精选订阅与正式验收
 
-全部资讯继续可查阅。研究阿根廷经营变化精选、全球精选摘要、项目持续跟踪三种服务，提供样刊、频率、权益及内容/维护成本对比，准备3—5位目标用户的访谈和任务方案。未实施邀约，不假造用户反馈，不预设价格或上线日，不开发支付系统。品牌最多3组候选，域名当次可用性和首年/续费分别核验，旧链接与用户识别连续性列入切换方案。详细结果见[第二阶段研究](phase-two-research.md)。
+全部资讯继续可查阅。研究阿根廷经营变化精选、全球精选摘要、项目持续跟踪三种服务，提供样刊、频率、权益及内容/维护成本对比，准备3—5位目标用户的访谈和任务方案。未实施邀约，不假造用户反馈，不预设价格或上线日，不开发支付系统。品牌最多3组候选，域名当次可用性和首年/续费分别核验，旧链接与用户识别连续性列入切换方案。详细结果见[第二阶段研究](https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/research/optimization-plan-20261022/phase-two-research.md)。
 
 正式样本首批约120个互斥事件家族，调整与留出各60，每套至少15组独立来自原站；先冻结连续30天目录与排除理由。两份独立标签、分歧和完整输入许可缺一不执行真实评测。现有15组只做探索，TASK0401最多105次物理请求不扩大。独立集上重要覆盖改善、精选准确性和完整处理率不下降、已知重大事实错误不复现，否则保留当前规则。
 
