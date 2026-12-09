@@ -283,6 +283,109 @@ test("news arriving while the page is open waits behind “↑ 有新资讯” f
   }
 });
 
+test("five sections, the bookmark and the menu; the news is named once and switched inside, in both builds (TASK-0946)", { timeout: 120_000 }, async () => {
+  /** The navigation as a reader finds it: what is shown, where it leads and what is lit. */
+  const shell = (page: Page) =>
+    page.evaluate(() => {
+      const shown = (el: Element) => el.checkVisibility() && (el as HTMLElement).getClientRects().length > 0;
+      const links = (root: Element | null) =>
+        [...(root?.querySelectorAll("a[href]") ?? [])]
+          .filter(shown)
+          .map((a) => `${(a.textContent ?? "").trim()} ${a.getAttribute("href")}${a.getAttribute("aria-current") === "page" ? " *" : ""}`);
+      const saved = document.querySelector("header [data-saved-link]");
+      return {
+        header: links(document.querySelector("header [data-site-nav]")),
+        saved: saved && shown(saved) ? `${saved.getAttribute("aria-label")} ${saved.getAttribute("href")}` : null,
+        scope: links([...document.querySelectorAll("[data-news-scope]")].find(shown) ?? null),
+        phoneBar: links(document.querySelector("[data-feed-scope]")).filter((line) => /\/(all|hot)?( \*)?$/.test(line) && !/^ /.test(line)),
+        tabs: [...document.querySelectorAll("body > div nav")]
+          .filter((nav) => shown(nav) && getComputedStyle(nav).position === "fixed")
+          .flatMap((nav) => links(nav)),
+        footer: links(document.querySelector("footer [data-footer-language]")?.parentElement ?? null).at(-1) ?? null,
+        toggles: [...document.querySelectorAll("[data-theme-toggle]")].filter(shown).length,
+      };
+    });
+  for (const [name, web] of Object.entries(webs)) {
+    const wide = await newContext(1440);
+    const page = await wide.newPage();
+    try {
+      await open(page, `${web.origin}/`, { country: false, all: false });
+      const zh = await shell(page);
+      assert.deepEqual(zh.header, ["资讯 / *", "法律法规 /policies", "日报 /daily", "金属价格 /metals", "分类 /topics"], name);
+      assert.equal(zh.saved, "收藏 /starred", name);
+      assert.deepEqual(zh.scope, ["精选 / *", "全部 /all", "热点榜 /hot"], name);
+      assert.equal(zh.footer, "English /en", name);
+      assert.equal(zh.toggles, 0, `${name}: appearance is a row of the menu`);
+      // The menu: the remaining pages, then the language and the appearance.
+      const menu = page.locator("header details[data-more-menu]");
+      assert.equal(await menu.locator("summary").getAttribute("aria-label"), "更多", name);
+      await menu.locator("summary").click();
+      assert.deepEqual(
+        await menu.locator("a").evaluateAll((all) => all.map((a) => `${(a.textContent ?? "").trim()} ${a.getAttribute("href")}`)),
+        ["Agent 接入 /agent", "关于 /about", "更新日志 /changelog", "反馈 /feedback?from=%2F", "English /en"],
+        name,
+      );
+      assert.deepEqual(await menu.locator("div > div > span:first-child").allInnerTexts(), ["语言", "外观"], name);
+      const toggle = menu.locator("[data-theme-toggle]");
+      const label = await toggle.getAttribute("aria-label");
+      await toggle.click();
+      await page.waitForFunction((theme) => document.documentElement.dataset.theme === theme, label === "切换到深色" ? "dark" : "light");
+      await page.keyboard.press("Escape");
+      assert.equal(await menu.getAttribute("open"), null, `${name}: Escape closes the menu`);
+      // 全部 keeps 资讯 lit and moves the switch; English names everything in English and stays under /en.
+      await open(page, `${web.origin}/all`, { country: false, all: false });
+      const all = await shell(page);
+      assert.equal(all.header[0], "资讯 / *", name);
+      assert.deepEqual(all.scope, ["精选 /", "全部 /all *", "热点榜 /hot"], name);
+      await open(page, `${web.origin}/en`, { country: false, all: false });
+      const en = await shell(page);
+      assert.deepEqual(
+        en.header,
+        ["News /en *", "Laws & regulations /en/policies", "Daily brief /en/daily", "Metal prices /en/metals", "Topics /en/topics"],
+        name,
+      );
+      assert.equal(en.saved, "Saved /en/starred", name);
+      assert.deepEqual(en.scope, ["Picks /en *", "All /en/all", "Trending /en/hot"], name);
+      assert.equal(en.footer, "中文 /", name);
+      assert.ok(
+        (await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) <= 1,
+        `${name}: no sideways scroll at 1440`,
+      );
+    } finally {
+      await wide.close();
+    }
+    const phone = await newContext(390);
+    const small = await phone.newPage();
+    try {
+      await open(small, `${web.origin}/`, { country: false, all: false });
+      const zh = await shell(small);
+      assert.deepEqual(zh.tabs, ["资讯 / *", "法律法规 /policies", "日报 /daily", "金属价格 /metals", "我的 /more"], name);
+      // On phones the list carries the switch in a row under its top bar; the strip above the page is for desktops.
+      assert.deepEqual(zh.scope, [], name);
+      assert.deepEqual(zh.phoneBar, ["精选 / *", "全部 /all", "热点榜 /hot"], name);
+      assert.equal(zh.toggles, 1, name);
+      // Every control of the top bar and of the switch can be pressed: none covers another (at 390 and at 344).
+      for (const width of [390, 344]) {
+        await small.setViewportSize({ width, height: 844 });
+        const covered = await small.evaluate(() => {
+          const boxes = [...document.querySelectorAll("[data-phone-bar] a, [data-phone-bar] button, [data-feed-scope] a")].map((el) =>
+            el.getBoundingClientRect(),
+          );
+          const apart = (a: DOMRect, b: DOMRect) => a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1;
+          return boxes.some((a, i) => a.right > innerWidth + 1 || boxes.some((b, j) => i < j && !apart(a, b)));
+        });
+        assert.equal(covered, false, `${name}: the phone bar and the switch at ${width}px`);
+      }
+      assert.ok(
+        (await small.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) <= 1,
+        `${name}: no sideways scroll at 390`,
+      );
+    } finally {
+      await phone.close();
+    }
+  }
+});
+
 test("old links move: a search goes to 全部动态, the channel switch is dropped, a retired category goes to its successor", async () => {
   const search = await fetch(`${webs.new.origin}/en?q=lithium`, { redirect: "manual" });
   assert.equal(search.status, 302);

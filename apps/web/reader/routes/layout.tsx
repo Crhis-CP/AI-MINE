@@ -17,6 +17,7 @@ import { ContentGuard } from "../shell/ContentGuard.tsx";
 import { NO_FILINGS, type ServedVersion, type ShellData } from "../shell/data.ts";
 import { MobileFooter, SiteFooter } from "../shell/Footer.tsx";
 import { SiteHeader } from "../shell/Header.tsx";
+import { NewsScope } from "../shell/NewsScope.tsx";
 import { MobileTabBar, PhoneFallbackBar } from "../shell/Phone.tsx";
 import type { Route } from "./+types/layout";
 
@@ -82,6 +83,7 @@ function Shell({ children }: { children: ReactNode }) {
         <main id="main" className="site-main min-w-0 flex-1 pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-0 lg:pt-7">
           <div className="site-frame">
             <PhoneFallbackBar />
+            <NewsScope className="mb-5 hidden lg:block" />
             {children}
             <MobileFooter />
           </div>

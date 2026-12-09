@@ -601,8 +601,10 @@ test("mobile controls, content refresh, saved withdrawal and system theme work i
   await expect(tabs.getByRole("link")).toHaveCount(5);
   await expect(tabs.getByRole("link", { name: "金属价格", exact: true })).toBeVisible();
   await expect(tabs.getByRole("link", { name: "我的", exact: true })).toBeVisible();
-  await expect(tabs.getByRole("link", { name: "精选", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("navigation", { name: "底部导航" }).getByRole("link", { name: "热点榜" })).toBeVisible();
+  // TASK-0946: one tab for the news; the hot ranking is the third reading inside it, in a row under the list's top bar.
+  await expect(tabs.getByRole("link", { name: "资讯", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(tabs.getByRole("link", { name: "法律法规", exact: true })).toBeVisible();
+  await expect(page.locator("[data-feed-scope]").getByRole("link", { name: "热点榜", exact: true })).toHaveAttribute("href", "/hot");
   const mobileCard = page.locator('[data-item-id="fixture-a"]');
   await expect(mobileCard.locator("header time")).toBeVisible();
   const rowBounds = await mobileCard.boundingBox();
@@ -1356,7 +1358,9 @@ test("phone feed scope and sheet preserve mining filters and close on desktop re
     });
     await page.goto(origin);
     const bar = page.locator("[data-phone-bar]");
-    await expect(bar.getByRole("navigation", { name: "看精选或全部" })).toBeVisible();
+    // The switch has a row of its own under the bar since it has three readings (TASK-0946).
+    const scopeRow = page.locator("[data-feed-scope]");
+    await expect(scopeRow.getByRole("navigation", { name: "看精选、全部或热点榜" })).toBeVisible();
     await expect(page.getByRole("combobox", { name: "国家 / 地区" })).toBeHidden();
     await page.screenshot({ path: ".verify/feed-phone-bar-390.png" });
     filterPhase = "choose jurisdiction";
@@ -1393,9 +1397,9 @@ test("phone feed scope and sheet preserve mining filters and close on desktop re
     await expect(sheet).not.toBeVisible();
     await expect(page.getByRole("link", { name: "取消筛选：项目建设", exact: true })).toBeVisible();
     filterPhase = "switch feed scope";
-    await bar.getByRole("navigation", { name: "看精选或全部" }).getByRole("link", { name: "全部", exact: true }).click();
+    await scopeRow.getByRole("navigation", { name: "看精选、全部或热点榜" }).getByRole("link", { name: "全部", exact: true }).click();
     await expect(page).toHaveURL(/\/all\?/);
-    await expect(bar.getByRole("navigation", { name: "看精选或全部" }).getByRole("link", { name: "全部", exact: true })).toHaveAttribute(
+    await expect(scopeRow.getByRole("navigation", { name: "看精选、全部或热点榜" }).getByRole("link", { name: "全部", exact: true })).toHaveAttribute(
       "aria-current",
       "page",
     );

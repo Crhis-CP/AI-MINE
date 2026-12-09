@@ -1,17 +1,20 @@
-// Site navigation, one place for the desktop sidebar, the mobile tab bar and the mobile personal page.
-import { withSubject } from "@amp/industry/site";
+// Site navigation, one place for the desktop header, the mobile tab bar and the mobile personal page.
+// Five sections (TASK-0946, docs/design/reader-design-principles.md 导航): 资讯, 法律法规, 日报, 金属价格, 分类. 资讯 is the
+// picks, every update and the hot ranking, switched inside it (NEWS_SCOPES); 收藏 is the header's bookmark; the rest is
+// behind "更多". The policy and metals sections are added by their modules, which say where they stand.
 import { WEB_MODULES } from "@amp/site/modules/web";
 import type { ModuleNavigation } from "../../../modules";
 import { basePath } from "../../i18n";
-import { IconUser, IconBolt, IconBookmark, IconDoc, IconFlame, IconGrid, IconHeart, IconHistory, IconList, IconMessage, IconPlug } from "../icons";
+import { IconUser, IconBolt, IconBookmark, IconDoc, IconGrid, IconHeart, IconHistory, IconMessage, IconPlug } from "../icons";
 
 export type NavItem = ModuleNavigation;
 export const MODULE_NAVIGATION = WEB_MODULES.flatMap((module) => module.navigation ?? []);
 
-function withModuleNavigation(items: NavItem[]): NavItem[] {
+/** The core entries with the modules' own put after the entry each names (`sidebarAfter`), or at the end. */
+function withModuleNavigation(items: NavItem[], additions: NavItem[] = MODULE_NAVIGATION): NavItem[] {
   const result = [...items];
   const tails = new Map<string, string>();
-  for (const item of MODULE_NAVIGATION) {
+  for (const item of additions) {
     const anchor = item.sidebarAfter ? (tails.get(item.sidebarAfter) ?? item.sidebarAfter) : undefined;
     const index = anchor ? result.findIndex((entry) => entry.to === anchor) : -1;
     result.splice(index < 0 ? result.length : index + 1, 0, item);
@@ -20,17 +23,19 @@ function withModuleNavigation(items: NavItem[]): NavItem[] {
   return result;
 }
 
+const NEWS: NavItem = { to: "/", label: "资讯", icon: IconBolt, end: true };
+const DAILY: NavItem = { to: "/daily", label: "日报", icon: IconDoc };
+
+/** The three readings of the news inside 资讯, in the order of the switch. */
+export const NEWS_SCOPES = ["/", "/all", "/hot"] as const;
+
+/** 收藏: a bookmark at the end of the desktop header; on phones a row of 我的. */
+export const SAVED: NavItem = { to: "/starred", label: "收藏", icon: IconBookmark };
+
 export const SIDEBAR: Array<{ title: string; items: NavItem[] }> = [
   {
     title: "内容",
-    items: withModuleNavigation([
-      { to: "/", label: "精选", icon: IconBolt, end: true },
-      { to: "/all", label: `全部${withSubject("动态")}`, icon: IconList },
-      { to: "/hot", label: "热点榜", icon: IconFlame },
-      { to: "/daily", label: withSubject("日报"), icon: IconDoc },
-      { to: "/topics", label: "主题", icon: IconGrid },
-      { to: "/starred", label: "收藏", icon: IconBookmark },
-    ]),
+    items: withModuleNavigation([NEWS, DAILY, { to: "/topics", label: "分类", icon: IconGrid }]),
   },
   {
     title: "更多",
@@ -45,10 +50,10 @@ export const SIDEBAR: Array<{ title: string; items: NavItem[] }> = [
 ];
 
 export const TABBAR: NavItem[] = [
-  { to: "/", label: "精选", icon: IconBolt, end: true },
-  { to: "/hot", label: "热点榜", icon: IconFlame },
-  { to: "/daily", label: "日报", icon: IconDoc },
-  ...WEB_MODULES.flatMap((module) => module.tabs ?? []),
+  ...withModuleNavigation(
+    [NEWS, DAILY],
+    WEB_MODULES.flatMap((module) => module.tabs ?? []),
+  ),
   { to: "/more", label: "我的", icon: IconUser },
 ];
 const tabRoutes = new Set<string>();
@@ -77,7 +82,9 @@ export const MORE_PATHS = [
 
 export function tabIsActive(item: NavItem, path: string): boolean {
   const pathname = basePath(path);
-  if (item.end) return pathname === item.to || (item.to === "/" && pathname === "/all");
+  // 资讯 is the picks, every update and the hot ranking.
+  if (item.end)
+    return pathname === item.to || (item.to === "/" && NEWS_SCOPES.some((scope) => scope !== "/" && (pathname === scope || pathname.startsWith(`${scope}/`))));
   if (item.to === "/more")
     return !TABBAR.some((tab) => tab.to !== "/more" && tabIsActive(tab, pathname)) && MORE_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   if (item.to === "/daily") return /^\/(daily|weekly|monthly)(\/|$)/.test(pathname);

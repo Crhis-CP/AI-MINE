@@ -586,9 +586,9 @@ test("the page tells search engines and the cache what it is, as the old page do
     assert.deepEqual(head(html), head(oldHtml), "the same description, picture and addresses as the old page");
     assert.ok(head(html).length >= 4);
     const title = (text: string) => /<title>(.*?)<\/title>/.exec(text)![1]!;
-    // The Chinese page is named 分类 now (the old one 主题); the English one keeps its name.
-    if (path === "/topics") assert.ok(title(html).startsWith("分类 · ") && title(oldHtml).startsWith("主题 · "));
-    else assert.equal(title(html), title(oldHtml));
+    // Both are named 分类, as the navigation names the section (TASK-0946).
+    assert.equal(title(html), title(oldHtml));
+    if (path === "/topics") assert.ok(title(html).startsWith("分类 · "));
     // Everything is in the document as sent: a reader without scripts, and a crawler, see every topic and count.
     for (const part of ['data-topic="chile"', 'data-topic="synthetic-miner"', "2,035", 'style="width:75%', 'href="#companies"'])
       assert.ok(html.includes(part), part);
