@@ -54,7 +54,7 @@ export type ReaderPage = keyof typeof READER_PAGES;
  * The pages the public host serves from the rewrite while READER_IMPL is unset. Adding a page here is that page's
  * cutover; apps/web/tests/reader-routes.test.ts refuses a page the rewrite does not route.
  */
-export const NEW_READER_PAGES: readonly ReaderPage[] = ["item", "home", "all", "agent"];
+export const NEW_READER_PAGES: readonly ReaderPage[] = ["item", "home", "all", "agent", "metals", "about", "starred", "topics"];
 
 /** The page an address belongs to, or null. A single-fetch data address (`.data`, `/_.data`) belongs to its page. */
 export function readerPageOf(pathname: string): ReaderPage | null {

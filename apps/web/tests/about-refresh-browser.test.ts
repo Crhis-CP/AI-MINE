@@ -105,13 +105,22 @@ test("about refreshes while visible, resumes on focus and recovers from honest f
   await page.clock.install();
   // SSR figures precede hydration; wait for the browser code before advancing its interval.
   await page.goto(`${origin}/about`, { waitUntil: "networkidle" });
-  const figures = page.locator('section[aria-labelledby="how"]'),
-    source = figures.getByRole("listitem").first();
-  await expect(source).toContainText(/1\s*个来源/);
+  // The rewritten page (TASK-0942): the number of sources is the first of the four figures; the latest picks and the
+  // names of the sources followed have a card each.
+  const about = page.locator("[data-about]"),
+    source = about.locator('[data-figure="sources"] [data-figure-value]'),
+    tracked = about.locator("[data-about-tracking]");
+  await expect(source).toHaveText("1");
   count = 2;
   await page.clock.fastForward(30_001);
-  await expect(source).toContainText(/2\s*个来源/);
-  await expect(figures.getByRole("link", { name: /最近精选.*合成精选2/ }).filter({ visible: true })).toBeVisible();
+  await expect(source).toHaveText("2");
+  await expect(
+    about
+      .locator("[data-about-picks]")
+      .getByRole("link", { name: /合成精选2/ })
+      .filter({ visible: true }),
+  ).toBeVisible();
+  await expect(tracked).toContainText("合成来源1");
   await page.evaluate(() => Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" }));
   const hiddenCalls = statsCalls;
   count = 3;
@@ -121,27 +130,33 @@ test("about refreshes while visible, resumes on focus and recovers from honest f
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
     document.dispatchEvent(new Event("visibilitychange"));
   });
-  await expect(source).toContainText(/3\s*个来源/);
+  await expect(source).toHaveText("3");
   count = 4;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(source).toContainText(/4\s*个来源/);
+  await expect(source).toHaveText("4");
   await page.setViewportSize({ width: 1440, height: 1000 });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  // An honest failure: no figure, no source name and no pick is left standing; the reader is told and can retry.
   unavailable = true;
   await page.clock.fastForward(30_001);
-  await expect(figures.getByRole("status")).toBeVisible();
-  await expect(source).not.toContainText(/4\s*个来源/);
-  await expect(figures.locator("canvas")).toHaveCount(0);
+  const failed = about.locator("[data-about-unavailable]");
+  await expect(failed).toBeVisible();
+  await expect(failed).toHaveAttribute("role", "status");
+  await expect(about.locator("[data-figure]")).toHaveCount(0);
+  await expect(tracked).toHaveCount(0);
+  await expect(about.locator("[data-about-picks]")).toHaveCount(0);
+  // An empty site: zeros as published, and no made-up source names or picks.
   unavailable = false;
   count = 0;
-  await figures.getByRole("button", { name: "重试", exact: true }).click();
-  await expect(figures.getByRole("status")).toHaveCount(0);
-  await expect(source).toContainText(/0\s*个来源/);
-  await expect(figures.locator("canvas"), "no synthetic source lines are drawn for an empty sample").toHaveCount(0);
+  await failed.getByRole("button", { name: "重试", exact: true }).click();
+  await expect(failed).toHaveCount(0);
+  await expect(source).toHaveText("0");
+  await expect(about.locator("[data-about-picks]"), "no picks are made up for an empty site").toHaveCount(0);
+  await expect(about, "no source names are made up for an empty sample").not.toContainText("合成来源");
   count = 1;
   await page.clock.fastForward(30_001);
-  await expect(source).toContainText(/1\s*个来源/);
-  await expect(figures.locator("canvas")).toBeVisible();
+  await expect(source).toHaveText("1");
+  await expect(tracked).toContainText("合成来源0");
   assert.deepEqual(errors, []);
   assert.deepEqual(blocked, []);
 });
