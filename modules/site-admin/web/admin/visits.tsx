@@ -477,6 +477,15 @@ export default function Visits({ loaderData: o }: { loaderData: Overview }) {
                 每分钟自动更新
               </span>
               <span>· {o.since ? `统计自 ${o.since} 起` : "还没有访问记录"} · 只有汇总数字，没有任何访客信息</span>
+              {(() => {
+                const t = o.days.at(-1);
+                return t && (t.repeat_views > 0 || t.machine_views > 0) ? (
+                  <span>
+                    · 今天没算进来：同一页重复打开 <span className="num">{number(t.repeat_views)}</span> 次，机器{" "}
+                    <span className="num">{number(t.machine_views)}</span> 次
+                  </span>
+                ) : null;
+              })()}
             </p>
           </div>
           <Switch value={span} onChange={setSpan} />
