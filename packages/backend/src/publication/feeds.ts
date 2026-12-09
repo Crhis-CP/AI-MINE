@@ -20,6 +20,8 @@ import { readAllFactApiItems } from "./timeline.ts";
 import { attachSourcePolicies } from "./reader-context.ts";
 import { publicPostSummary } from "./post-view.ts";
 import { machineItemDetail } from "./detail.ts";
+import { briefNews, briefScope, type BriefFilter } from "./agent.ts";
+import { briefPath } from "@amp/contracts/http/agent";
 
 // A stored translation is shown by its revision, source text and manifest, never by the current prompt (TASK-0711).
 
@@ -215,11 +217,29 @@ function feedScope(kind: ItemFeedKind, category: CategoryFilterKey | null, now: 
       AND (${category}::text IS NULL OR coalesce(p.published_at, p.discovered_at) >= ${new Date(now.getTime() - 7 * 86400_000)})))`;
 }
 
-export async function itemFeed(kind: ItemFeedKind, category: CategoryFilterKey | null, now = new Date(), notice?: FeedNotice | null): Promise<string> {
+/** A feed narrowed to countries and metals (TASK-1012): the same choices as an agent's daily brief. */
+export type FeedFilter = Pick<BriefFilter, "countries" | "metals">;
+const FILTERED_READ = 300;
+
+export async function itemFeed(
+  kind: ItemFeedKind,
+  category: CategoryFilterKey | null,
+  now = new Date(),
+  notice?: FeedNotice | null,
+  filter?: FeedFilter | null,
+): Promise<string> {
   const includeContent = kind === "selected-full";
   const replacements = kind === "all" ? [] : await admissionReplacementSeats(now);
-  const allIds =
-    kind === "all"
+  // Narrowed, the feed's items are the brief's for the last 7 days (the public read decides what is public); the
+  // feed's own scope below still applies to every one of them, so the read takes more than the 50 it shows and the
+  // scope picks the newest 50 that pass it, instead of cutting first and showing fewer.
+  const filtered =
+    filter && (filter.countries.length || filter.metals.length)
+      ? (await briefNews({ ...filter, mode: kind === "all" ? "all" : "selected", window: "7d", limit: FILTERED_READ }, now)).items.map((item) => item.id)
+      : null;
+  const allIds = filtered
+    ? filtered
+    : kind === "all"
       ? (
           await readAllFactApiItems(sql, {
             category: null,
@@ -300,6 +320,15 @@ export async function itemFeed(kind: ItemFeedKind, category: CategoryFilterKey |
   } else {
     const m = FEEDS[kind === "selected" ? "selected" : kind === "selected-full" ? "selectedFull" : "all"];
     meta = { title: m.title, description: m.description, homePath: m.homePath, selfPath: m.path, ttl: m.pollHintMinutes };
+    if (filtered && filter) {
+      const scope = briefScope(filter.countries, filter.metals);
+      meta = {
+        ...meta,
+        title: `${m.title} · ${scope}`,
+        description: `${m.description}（只含${scope}，近 7 天）`,
+        selfPath: `${m.path}${briefPath(filter).slice(briefPath({}).length)}`,
+      };
+    }
   }
   return channel(
     meta,
