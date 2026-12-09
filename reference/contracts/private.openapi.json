@@ -8895,6 +8895,12 @@
                             }
                           ]
                         },
+                        "granted": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
                         "name": {
                           "type": "string"
                         },
@@ -8903,6 +8909,12 @@
                         },
                         "stale": {
                           "type": "boolean"
+                        },
+                        "topped_up": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
                         },
                         "yuan": {
                           "type": "number"
@@ -8914,7 +8926,9 @@
                         "yuan",
                         "at",
                         "stale",
-                        "days"
+                        "days",
+                        "granted",
+                        "topped_up"
                       ],
                       "type": "object"
                     },
@@ -9035,6 +9049,119 @@
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
             "type": "string"
+          },
+          "model_spend": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "days": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "day": {
+                            "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+                            "type": "string"
+                          },
+                          "ledger": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "cache_hit_tokens": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "cache_miss_tokens": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "calls": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "output_tokens": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "spent": {
+                                "minimum": 0,
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "spent",
+                              "calls",
+                              "cache_hit_tokens",
+                              "cache_miss_tokens",
+                              "output_tokens"
+                            ],
+                            "type": "object"
+                          },
+                          "platform": {
+                            "anyOf": [
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "complete": {
+                                    "type": "boolean"
+                                  },
+                                  "spent": {
+                                    "minimum": 0,
+                                    "type": "number"
+                                  },
+                                  "topped_up": {
+                                    "minimum": 0,
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "spent",
+                                  "topped_up",
+                                  "complete"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "day",
+                          "platform",
+                          "ledger"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 31,
+                      "type": "array"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "service": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "service",
+                    "name",
+                    "days"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "problems": {
             "additionalProperties": false,
@@ -9355,6 +9482,7 @@
           "processes",
           "flow_today",
           "days",
+          "model_spend",
           "sources"
         ],
         "type": "object"
@@ -9388,6 +9516,12 @@
                             }
                           ]
                         },
+                        "granted": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
                         "name": {
                           "type": "string"
                         },
@@ -9396,6 +9530,12 @@
                         },
                         "stale": {
                           "type": "boolean"
+                        },
+                        "topped_up": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
                         },
                         "yuan": {
                           "type": "number"
@@ -9407,7 +9547,9 @@
                         "yuan",
                         "at",
                         "stale",
-                        "days"
+                        "days",
+                        "granted",
+                        "topped_up"
                       ],
                       "type": "object"
                     },
@@ -9528,6 +9670,119 @@
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
             "type": "string"
+          },
+          "model_spend": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "days": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "day": {
+                            "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+                            "type": "string"
+                          },
+                          "ledger": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "cache_hit_tokens": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "cache_miss_tokens": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "calls": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "output_tokens": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "spent": {
+                                "minimum": 0,
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "spent",
+                              "calls",
+                              "cache_hit_tokens",
+                              "cache_miss_tokens",
+                              "output_tokens"
+                            ],
+                            "type": "object"
+                          },
+                          "platform": {
+                            "anyOf": [
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "complete": {
+                                    "type": "boolean"
+                                  },
+                                  "spent": {
+                                    "minimum": 0,
+                                    "type": "number"
+                                  },
+                                  "topped_up": {
+                                    "minimum": 0,
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "spent",
+                                  "topped_up",
+                                  "complete"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "day",
+                          "platform",
+                          "ledger"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 31,
+                      "type": "array"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "service": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "service",
+                    "name",
+                    "days"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "problems": {
             "additionalProperties": false,
@@ -9848,6 +10103,7 @@
           "processes",
           "flow_today",
           "days",
+          "model_spend",
           "sources"
         ],
         "type": "object"

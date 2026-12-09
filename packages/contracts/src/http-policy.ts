@@ -106,7 +106,7 @@ export const API_OWNED_PATTERNS: RegExp[] = [
   /^\/feed(\.xml|\/.*)?$/,
   /^\/(rss|rss\.xml|atom\.xml)$/,
   /^\/openapi-v(?:1|3)\.json$/,
-  /^\/(llms\.txt|robots\.txt|sitemap\.xml|manifest\.webmanifest)$/,
+  /^\/(llms\.txt|skill\.md|robots\.txt|sitemap\.xml|manifest\.webmanifest)$/,
   /^\/sitemaps\//,
   /^\/\.well-known\//,
   /^\/(favicon\.ico|icon\.png|icon-(?:96|144|192|maskable)\.png|apple-icon\.png|apple-touch-icon(?:-precomposed)?\.png|logo\.svg)$/,

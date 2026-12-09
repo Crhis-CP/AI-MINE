@@ -319,6 +319,7 @@ if (process.argv.includes("--routes")) {
           "/api/site/topics",
           "/api/site/topics/{slug}",
           "/api/v1/agent",
+          "/api/v1/agent/brief",
           "/api/v1/agent/daily",
           "/api/v1/agent/daily/{date}",
           "/api/v1/agent/hot",

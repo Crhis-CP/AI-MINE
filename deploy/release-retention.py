@@ -361,17 +361,19 @@ def recheck_recovery_window(root, window):
             raise RuntimeError("Recovery point changed; no backup removed")
 
 
-def remove_expired_recovery(root, window, evidence_path):
+def remove_expired_recovery(root, window, evidence_path, authorization=None, digest=None):
     if not shutil.rmtree.avoids_symlink_attacks:
         raise RuntimeError("Safe directory removal is unavailable")
     recheck_recovery_window(root, window)
-    evidence = {"at": dt.datetime.now(dt.timezone.utc).isoformat(), "plan": window, "removed": []}
+    evidence = {"at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                "authorization": {**authorization, "plan_sha256": digest} if authorization else None, "plan": window, "removed": []}
     save(evidence_path, evidence)  # Metadata proof survives deletion; environment contents are never copied.
     for point in window["remove"]:
         try:
             # Hold edits belong under release.lock; re-read anyway so a directory held mid-run is never removed.
             if read_hold(root) != window.get("hold", []):
                 raise RuntimeError("Recovery hold changed during cleanup; stopped")
+            still_authorized(authorization)
             shutil.rmtree(Path(root) / point["directory"])
         except (OSError, ValueError, RuntimeError) as error:
             evidence["failure"] = {"directory": point["directory"], "reason": str(error)}
@@ -380,6 +382,102 @@ def remove_expired_recovery(root, window, evidence_path):
         evidence["removed"].append(point["directory"])
         save(evidence_path, evidence)
     return evidence["removed"]
+
+STANDING_FILE = "retention-standing.json"
+# What a standing authorisation covers. Changing the scope or the number of releases kept changes these, so an
+# authorisation written for the old rule stops matching and has to be given again.
+STANDING_POLICY = "live-plus-one-rollback"
+
+
+class StandingAuthorizationError(ValueError):
+    """The standing authorisation file is present and cannot be accepted."""
+
+
+def standing_authorization(ops=None):
+    """The Owner's standing approval of this cleanup rule, placed on the server by the operator (TASK-0981).
+
+    Returns None when the file is absent (each plan then needs its own reviewed digest), the audit record when it
+    is valid, and raises StandingAuthorizationError naming the fault otherwise. An invalid file never falls back to
+    a digest: a damaged approval is a reason to stop, not to look for another one. The maintainer never writes it.
+    """
+    path = Path(ops or OPS) / STANDING_FILE
+    if not path.exists() and not path.is_symlink():
+        return None
+    try:
+        # One descriptor for the checks and the read, so the file judged is the file read.
+        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError as error:
+        raise StandingAuthorizationError("not a readable regular file") from error
+    try:
+        info = os.fstat(descriptor)
+        if not stat.S_ISREG(info.st_mode):
+            raise StandingAuthorizationError("not a regular file")
+        if info.st_size > 4096:
+            raise StandingAuthorizationError("larger than 4096 bytes")
+        if info.st_uid != os.geteuid():
+            raise StandingAuthorizationError("not owned by the maintenance user")
+        if info.st_mode & 0o022:
+            raise StandingAuthorizationError("writable by group or others")
+        raw = os.read(descriptor, 4097)
+    except OSError as error:
+        raise StandingAuthorizationError("not a readable regular file") from error
+    finally:
+        os.close(descriptor)
+    if len(raw) > 4096:
+        raise StandingAuthorizationError("larger than 4096 bytes")
+    try:
+        value = json.loads(raw.decode(), object_pairs_hook=unique_keys)
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise StandingAuthorizationError("not a JSON object with unique keys") from error
+    if not isinstance(value, dict) or set(value) != {"policy", "keep_releases", "authorized_at", "evidence"}:
+        raise StandingAuthorizationError("keys must be exactly policy, keep_releases, authorized_at, evidence")
+    if value["policy"] != STANDING_POLICY:
+        raise StandingAuthorizationError("policy is not " + STANDING_POLICY)
+    if type(value["keep_releases"]) is not int or value["keep_releases"] != KEEP_RELEASES:
+        raise StandingAuthorizationError("keep_releases does not match this program")
+    at = value["authorized_at"]
+    try:
+        moment = dt.datetime.fromisoformat(at.replace("Z", "+00:00")) if isinstance(at, str) else None
+    except ValueError:
+        moment = None
+    if moment is None or moment.tzinfo is None:
+        raise StandingAuthorizationError("authorized_at is not a time with a zone")
+    if moment.timestamp() > time.time():
+        raise StandingAuthorizationError("authorized_at is in the future")
+    # A file dated ahead of its own writing would start to count by itself once the clock passed that time.
+    if moment.timestamp() > info.st_mtime:
+        raise StandingAuthorizationError("authorized_at is later than the file itself; write the file again")
+    evidence = value["evidence"]
+    if not isinstance(evidence, str) or not re.fullmatch(r"https://[!-~]{1,500}", evidence):
+        raise StandingAuthorizationError("evidence is not an https address")
+    return {"mode": "standing", "file_sha256": hashlib.sha256(raw).hexdigest(), "policy": STANDING_POLICY,
+            "keep_releases": KEEP_RELEASES, "authorized_at": at, "evidence": evidence}
+
+
+def still_authorized(authorization):
+    """Before each removal under a standing authorisation: the file must still say what it said at the start."""
+    if not authorization or authorization["mode"] != "standing":
+        return
+    try:
+        now = standing_authorization()
+    except StandingAuthorizationError:
+        now = None
+    if now != authorization:
+        raise RuntimeError("Standing authorisation changed; stopped")
+
+
+def plan_authorization(digest, removes_recovery, previous_digest):
+    """The reviewed digest of this very plan, written to retention-armed by the operator.
+
+    A digest approved earlier still lets later image-only cleanups run, as before; it never grows into a standing
+    authorisation and never unlocks a plan that removes a recovery point.
+    """
+    armed = OPS / "retention-armed"
+    approved = armed.read_text().strip() if armed.is_file() and not armed.is_symlink() and armed.stat().st_size <= 128 else ""
+    if re.fullmatch("[a-f0-9]{64}", approved) and (approved == digest or (not removes_recovery and approved == previous_digest)):
+        return {"mode": "plan", "approved": approved}
+    return None
+
 
 def quality_blockers(release, path=None):
     path = path or str(OPS / "release-quality-gate.json")
@@ -542,30 +640,42 @@ def execute(args):
         image_bytes = sum(images[x["id"]].get("size", 0) for x in result["candidates"])
         held = [{"directory": p["directory"], "previous_image": p["resolved_previous_image"], "files": sorted(p["files"]),
                  "backup_sha256": p["metadata"].get("backup-sha256.txt")} for p in window.get("retained_held", [])]
+        try:
+            mode = "standing" if standing_authorization() else "plan-required"
+        except StandingAuthorizationError:
+            mode = "invalid"
         print(json.dumps({"status": "dry-run", "estimated_recovery_bytes": estimate, "image_upper_bound_bytes": image_bytes,
-                          "retained_held_points": held,
+                          "retained_held_points": held, "authorization": mode,
                           "plan_sha256": digest, **summary}), flush=True)
         return
-    if args.automatic or window["remove"]:
-        armed = OPS / "retention-armed"
-        approved = armed.read_text().strip() if armed.is_file() and not armed.is_symlink() and armed.stat().st_size <= 128 else ""
-        previous_program_approval = not window["remove"] and approved == state.get("armed_dry_run")
-        if not re.fullmatch("[a-f0-9]{64}", approved) or (approved != digest and not previous_program_approval):
+    # A standing authorisation that is present and wrong stops every apply, also one that would need no approval.
+    try:
+        authorization = standing_authorization()
+    except StandingAuthorizationError as error:
+        print(json.dumps({"status": "blocked", "reason": "standing_authorization_invalid", "detail": str(error),
+                          "next": "Correct or remove " + STANDING_FILE + "; nothing was cleaned"}), flush=True)
+        return
+    if not authorization and (args.automatic or window["remove"]):
+        authorization = plan_authorization(digest, bool(window["remove"]), state.get("armed_dry_run"))
+        if not authorization:
             print(json.dumps({"status": "blocked", "reason": "owner_reviewed_dry_run_required", "next": "Review the dry-run plan before authorizing cleanup"}), flush=True)
             return
+    result["authorization"] = authorization
+    result["plan_sha256"] = digest
     # All destructive work starts only after a complete plan and a second live observation.
     fresh, fresh_images = inventory()
     if (current_release(fresh, time.time()) != result["current"] or health() != result["release"] or quality_blockers(result["release"]) or
             any(image not in fresh_images for image in {*result["history"], *backups.values()})):
         raise RuntimeError("Release/quality/recovery images changed before cleanup")
     recheck_recovery_window(args.backup_dir, window)
+    still_authorized(authorization)
     state_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     # Persist the newly observed healthy release BEFORE removing any older release.
     for image in result["history"]:
         docker("image", "tag", image, "amp-retained:" + image[7:19])
     save(state_path, {**state, "history": result["history"], "managed_images": managed, "cleaned_at": 0})
     evidence_path = OPS / ("backup-retention-" + str(time.time_ns()) + ".json") if window["remove"] else None
-    result["removed_recovery_directories"] = remove_expired_recovery(args.backup_dir, window, evidence_path) if evidence_path else []
+    result["removed_recovery_directories"] = remove_expired_recovery(args.backup_dir, window, evidence_path, authorization, digest) if evidence_path else []
     result["recovery_evidence"] = str(evidence_path) if evidence_path else None
     failures = []
     removed = []
@@ -579,6 +689,7 @@ def execute(args):
             raise RuntimeError("Release changed during cleanup; stopped without touching containers")
         if item["id"] not in {x["id"] for x in fresh["candidates"]}:
             continue
+        still_authorized(authorization)
         for tag in item["tags"]:
             # Never remove a tag that was moved to a different staged release.
             if docker("image", "inspect", "--format", "{{.Id}}", tag) != item["id"]:
@@ -611,6 +722,7 @@ def execute(args):
         raise RuntimeError("Backup image references changed before cache cleanup")
     if current_release(fresh, time.time()) != result["current"]:
         raise RuntimeError("Release changed before cache cleanup")
+    still_authorized(authorization)
     cache = docker("builder", "prune", "--all", "--force", "--filter", "until=24h", "--keep-storage", "2GB")
     result.update(removed=removed, failures=failures, cache=cache[-2000:], after_used_bytes=shutil.disk_usage("/").used)
     fresh, final_images = inventory()
@@ -623,12 +735,15 @@ def execute(args):
     save(state_path.parent / "last-result.json", result)
     if failures:
         raise RuntimeError("Some old image references could not be removed; retained for retry")
-    if args.automatic:
-        state["armed_dry_run"] = approved
+    if args.automatic and authorization and authorization["mode"] == "plan":
+        state["armed_dry_run"] = authorization["approved"]
     save(state_path, {**state, "history": result["history"], "managed_images": managed, "cleaned_at": now})
     print(json.dumps({"status": "cleaned", "release": release, "removed_images": removed,
                       "removed_recovery": result["removed_recovery_directories"], "cache": cache.splitlines()[-1:],
-                      "released_bytes": result["before_used_bytes"] - result["after_used_bytes"]}), flush=True)
+                      "released_bytes": result["before_used_bytes"] - result["after_used_bytes"],
+                      "authorization": authorization, "plan_sha256": digest,
+                      "retained_held": window.get("hold", []),
+                      "retained_uncertain": [item["directory"] for item in window["retained_uncertain"]]}), flush=True)
 
 
 def main():

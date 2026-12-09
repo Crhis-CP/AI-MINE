@@ -1,7 +1,7 @@
 // The document of the rewritten reader (DEC-79). It carries what every reader page needs before any page code: the
 // release id the client error recovery compares, the theme set before the first paint, icons, feed and manifest
 // links, and a mark naming this implementation, so a preview or the start log can be checked against the page.
-import { Links, Meta, Outlet, Scripts, ScrollRestoration, useLocation, useRouteLoaderData } from "react-router";
+import { Links, Meta, Outlet, Scripts, ScrollRestoration, type ShouldRevalidateFunctionArgs, useLocation, useRouteLoaderData } from "react-router";
 import { SITE } from "@amp/industry/site";
 import { ICON_LINKS } from "../app/lib/icons.ts";
 import { useHydratedFlag } from "../app/lib/hydration.ts";
@@ -23,6 +23,15 @@ export function loader() {
     return /^[A-Za-z0-9_.-]{1,120}$/.test(value) ? [{ name, content: value }] : [];
   });
   return { release: process.env.AMP_RELEASE || "dev", ...(verification.length ? { verification } : {}) };
+}
+
+/**
+ * What the loader answers is fixed for the life of the process, so a change of the query on the same page (a filter,
+ * a metal chosen on /metals) reads nothing here; a page whose own loader also stays put then asks the server nothing
+ * (TASK-0941). Any other navigation keeps the default.
+ */
+export function shouldRevalidate({ currentUrl, nextUrl, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
+  return currentUrl.pathname === nextUrl.pathname && currentUrl.search !== nextUrl.search ? false : defaultShouldRevalidate;
 }
 
 export const links: Route.LinksFunction = () => [
