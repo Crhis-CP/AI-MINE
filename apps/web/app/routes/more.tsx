@@ -8,10 +8,10 @@ import { Link as PlainLink, useLocation } from "react-router";
 import { Link } from "../i18n/navigation";
 import { feedbackPath } from "../lib/feedback-origin";
 import { pageMeta } from "../lib/seo";
-import { MODULE_NAVIGATION } from "../components/shell/nav";
+import { MODULE_NAVIGATION, TABBAR } from "../components/shell/nav";
 import { ThemeSwitch } from "../components/shell/ThemeSwitch";
 import { FilingLinks, useSiteFilings } from "../components/shell/Filings";
-import { IconBookmark, IconChevronRight, IconFlame, IconGrid, IconHeart, IconHistory, IconMessage, IconMoon, IconPlug } from "../components/icons";
+import { IconBookmark, IconChevronRight, IconGrid, IconHeart, IconHistory, IconMessage, IconMoon, IconPlug } from "../components/icons";
 import { WEB_MODULES } from "@amp/site/modules/web";
 
 /** Shared caches may keep this page for five minutes. */
@@ -28,27 +28,26 @@ const tools = WEB_MODULES.flatMap((module) => module.tools ?? []);
 const toolPaths = new Set(tools.map((tool) => tool.to));
 const agentWays = WEB_MODULES.flatMap((module) => module.agentWays ?? []);
 
+const tabPaths = new Set(TABBAR.map((tab) => tab.to));
+/** A module's section that has no tab of its own is reached from here. */
+const moduleRows = (content: boolean): Row[] =>
+  MODULE_NAVIGATION.filter((item) => (item.moreSection === "内容") === content && !toolPaths.has(item.to) && !tabPaths.has(item.to)).map(
+    ({ to, label, icon: Icon }) => ({ to, label, icon: <Icon size={18} /> }),
+  );
+
 /**
- * Three plain groups (UI update, Owner 2026-11-05): what to read, how it looks, and about the site.
+ * Three plain groups (UI update, Owner 2026-11-05): what to read, how it looks, and about the site. What has a tab
+ * of its own (资讯 with its hot ranking, 法律法规, 日报) is not repeated here (TASK-0946).
  * 金属价格 stays right below 收藏 (Owner 2026-10-05).
  */
 const GROUPS: Array<{ title: string; rows: Row[] }> = [
   {
     title: "内容",
     rows: [
-      ...MODULE_NAVIGATION.filter((item) => item.moreSection === "内容" && !toolPaths.has(item.to)).map(({ to, label, icon: Icon }) => ({
-        to,
-        label,
-        icon: <Icon size={18} />,
-      })),
-      { to: "/hot", label: "热点榜", icon: <IconFlame size={18} /> },
-      { to: "/topics", label: "主题索引", icon: <IconGrid size={18} /> },
+      ...moduleRows(true),
+      { to: "/topics", label: "分类", icon: <IconGrid size={18} /> },
       { to: "/starred", label: "收藏", icon: <IconBookmark size={18} /> },
-      ...MODULE_NAVIGATION.filter((item) => item.moreSection !== "内容" && !toolPaths.has(item.to)).map(({ to, label, icon: Icon }) => ({
-        to,
-        label,
-        icon: <Icon size={18} />,
-      })),
+      ...moduleRows(false),
       ...tools,
     ],
   },
@@ -117,6 +116,23 @@ export default function MorePage() {
             {g.title === "阅读设置" && (
               <>
                 <li className="flex h-[58px] items-center gap-3 px-4 text-[16px] font-medium text-ink">
+                  <span className="w-[18px] text-center text-[13px] font-semibold text-ink-3" aria-hidden="true">
+                    {locale === "en" ? "中" : "En"}
+                  </span>
+                  <span className="flex-1">{t.shell.language}</span>
+                  {/* The language switch leaves the language, so its address is not re-localised. */}
+                  <PlainLink
+                    to={otherLanguagePath(location.pathname, location.search, locale)}
+                    hrefLang={locale === "en" ? "zh-CN" : "en"}
+                    lang={locale === "en" ? "zh-CN" : "en"}
+                    aria-label={t.shell.switchToLabel}
+                    data-language-switch=""
+                    className="flex h-10 items-center rounded-control border border-line bg-surface px-3.5 text-[15px] font-semibold text-ink-2 active:bg-bg-sunk"
+                  >
+                    {t.shell.switchTo}
+                  </PlainLink>
+                </li>
+                <li className="flex h-[58px] items-center gap-3 px-4 text-[16px] font-medium text-ink">
                   <span className="text-ink-3">
                     <IconMoon size={18} />
                   </span>
@@ -178,16 +194,6 @@ export default function MorePage() {
           RSS
         </a>
         <FilingLinks filings={filings} linkClassName="hover:text-ink-2" />
-        {/* The language switch leaves the language, so its address is not re-localised. */}
-        <PlainLink
-          to={otherLanguagePath(location.pathname, location.search, locale)}
-          hrefLang={locale === "en" ? "zh-CN" : "en"}
-          lang={locale === "en" ? "zh-CN" : "en"}
-          aria-label={t.shell.switchToLabel}
-          className="font-semibold text-ink-3 hover:text-ink-2"
-        >
-          {t.shell.switchTo}
-        </PlainLink>
       </div>
     </div>
   );

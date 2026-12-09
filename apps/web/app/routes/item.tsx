@@ -447,7 +447,7 @@ export default function ItemPage() {
       <div data-phone-bar="" className="sticky top-0 z-30 -mx-4 flex h-12 items-center gap-1.5 border-b border-line-soft bg-bg/95 px-4 backdrop-blur lg:hidden">
         {backButton}
         <span className="flex-1" />
-        <ThemeToggle compact />
+        <ThemeToggle />
         <button
           type="button"
           aria-label={tr("更多操作")}

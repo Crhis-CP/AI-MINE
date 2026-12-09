@@ -73,7 +73,7 @@ export interface AdminModuleNavigation {
 export interface WebModule {
   name: string;
   navigation?: ModuleNavigation[];
-  /** Optional phone tabs appear after the core reading tabs and before the personal page. */
+  /** Optional phone tabs: after the tab each names (`sidebarAfter`), else after the core reading tabs; always before the personal page. */
   tabs?: ModuleNavigation[];
   starred?: () => Promise<{ default: ComponentType }>;
   sidebar?: { section: string; items: ModuleNavigation[] };

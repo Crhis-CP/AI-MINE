@@ -95,6 +95,14 @@ const PATHS = {
     </>
   ),
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  // The header's "更多" (TASK-0946).
+  more: (
+    <>
+      <circle cx="5" cy="12" r="1.4" fill="currentColor" />
+      <circle cx="12" cy="12" r="1.4" fill="currentColor" />
+      <circle cx="19" cy="12" r="1.4" fill="currentColor" />
+    </>
+  ),
   // The news lists (TASK-0906).
   chevronLeft: <path d="m14 6-6 6 6 6" />,
   trendUp: (

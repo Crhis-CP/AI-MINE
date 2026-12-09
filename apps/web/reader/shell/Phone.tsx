@@ -24,7 +24,7 @@ export function PhoneFallbackBar() {
       >
         <Wordmark size={17} />
       </Link>
-      <ThemeToggle words={words} compact />
+      <ThemeToggle words={words} />
     </div>
   );
 }

@@ -479,7 +479,7 @@ test("links and forms on English pages keep the /en prefix", { timeout: 90000 },
   try {
     await page.goto(`${origin}/en/more`);
     const more = page.getByRole("main");
-    await expect(more.getByRole("link", { name: "Trending", exact: true })).toHaveAttribute("href", "/en/hot");
+    await expect(more.getByRole("link", { name: "Topics", exact: true })).toHaveAttribute("href", "/en/topics");
     await expect(more.getByRole("link", { name: "切换到中文" })).toHaveAttribute("href", "/more");
     await page.goto(`${origin}/en/all`);
     const article = page.locator('[data-item-id="en-a"]');
@@ -504,7 +504,12 @@ test("links and forms on English pages keep the /en prefix", { timeout: 90000 },
     await expect(page.getByRole("heading", { name: INDEX.weekly[0].title })).toBeVisible();
     // From the Chinese weekly, the language switch opens the same weekly in English.
     await page.goto(`${origin}/weekly/2026-W44`);
-    const english = page.getByRole("link", { name: "Switch to English" });
+    // TASK-0946: the language is a row of the header's "更多" menu, and the footer names the other language too.
+    const menu = page.getByRole("banner").locator("details[data-more-menu]");
+    await menu.locator("summary").click();
+    await expect(menu.getByRole("link", { name: "Switch to English" })).toHaveAttribute("href", "/en/weekly/2026-W44");
+    await page.keyboard.press("Escape");
+    const english = page.getByRole("contentinfo").getByRole("link", { name: "English", exact: true });
     await expect(english).toHaveAttribute("href", "/en/weekly/2026-W44");
     await english.click();
     await expect(page).toHaveURL(`${origin}/en/weekly/2026-W44`);
