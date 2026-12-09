@@ -76,6 +76,7 @@ export function TrendChart({
     setAt(Math.max(0, Math.min(points.length - 1, next)));
   };
   const middle = shown ? (shown.mark.from + shown.mark.x) / 2 : 0;
+  const tipAt = `${Math.max(0, Math.min(100, (middle / FRAME.width) * 100)).toFixed(2)}%`;
   const ticks = timeTicks(points, geometry);
   const grid = valueTicks(min, max);
   return (
@@ -161,8 +162,10 @@ export function TrendChart({
         {shown && (
           <span
             data-trend-tip=""
-            className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-control bg-ink px-2.5 py-1.5 text-[13px] leading-[18px] text-bg tabular-nums"
-            style={{ left: `${Math.max(14, Math.min(86, (middle / FRAME.width) * 100))}%`, top: `calc(${top(shown.mark.y)} - 12px)` }}
+            className="pointer-events-none absolute z-10 whitespace-nowrap rounded-control bg-ink px-2.5 py-1.5 text-[13px] leading-[18px] text-bg tabular-nums"
+            // Shifted back by the same share of its own width as its place along the plot: centred over the middle,
+            // flush with the plot's edge at either end, so a long reading is never cut off by a narrow screen.
+            style={{ left: tipAt, translate: `-${tipAt} -100%`, top: `calc(${top(shown.mark.y)} - 12px)` }}
           >
             {label(shown.point)} · {price(shown.point)}
           </span>

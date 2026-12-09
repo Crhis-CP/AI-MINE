@@ -1,4 +1,5 @@
-// The /metals presentation helpers and a stationary touch on the production page.
+// The /metals presentation helpers and a stationary touch on the production page: the old page, which READER_IMPL=old
+// brings back (TASK-0942). The same checks on the new page are in apps/web/tests/reader-metals.test.ts.
 // Contract-checked synthetic prices only; no database or external network.
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -153,7 +154,7 @@ test("a trend line shows only stored periods, offers only ranges that add someth
   assert.equal(trendStepped([{ start: "2026-09-01", end: "2026-09-30", label: "9月", value: 1 }]), true);
 });
 
-// Build @amp/web first; this drives the real /metals route without a test-only product export.
+// Build @amp/web first; this drives the real (old) /metals route without a test-only product export.
 test("metal-price captions remain readable on touch and pointer charts", { timeout: 45000 }, async () => {
   const fixture = prices(),
     quote = fixture.metals[0]!.quotes[2]!;
@@ -226,6 +227,7 @@ test("metal-price captions remain readable on touch and pointer charts", { timeo
         WEB_HOST: "127.0.0.1",
         PRIVATE_HOST: "private.localhost",
         TRUST_PROXY: "false",
+        READER_IMPL: "old",
         API_BASE_URL: base,
         PRIVATE_API_BASE_URL: base,
       }),
