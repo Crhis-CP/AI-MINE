@@ -63,3 +63,96 @@
 .rise-in {
   animation: reader-rise 0.45s var(--ease-ios) both;
 }
+
+/* Beads running along a path (the About page's flow): a dashed stroke whose offset moves by one bead spacing, or by
+   one gold bead's period, for ever. The path sets where the offset starts and ends and how long one round takes. */
+@keyframes reader-flow {
+  from {
+    stroke-dashoffset: var(--flow-from);
+  }
+  to {
+    stroke-dashoffset: var(--flow-to);
+  }
+}
+.flow-beads {
+  animation: reader-flow 1s linear infinite;
+}
+
+/* A row of chips drifting sideways for ever: two copies side by side, each moving one whole copy. It stops under
+   the pointer or the keyboard so a name can be read. */
+@keyframes reader-marquee {
+  to {
+    transform: translateX(-100%);
+  }
+}
+.marquee > * {
+  animation: reader-marquee var(--marquee-time, 90s) linear infinite;
+}
+.marquee-back > * {
+  animation-direction: reverse;
+}
+.marquee:hover > *,
+.marquee:focus-within > * {
+  animation-play-state: paused;
+}
+
+/* A bead that has just appeared in its column. */
+@keyframes reader-pop {
+  from {
+    transform: scale(0);
+  }
+}
+.pop-in {
+  animation: reader-pop 0.5s var(--ease-ios) both;
+}
+
+/* Where the gold beads arrive: a quiet ring leaving the card, again and again. */
+@keyframes reader-ping-soft {
+  from {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  to {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+.ping-soft {
+  animation: reader-ping-soft 2.6s var(--ease-ios) infinite;
+}
+
+/* The empty saved page: a bookmark drops onto the top card, rests, and fades, again and again. */
+@keyframes reader-bookmark-drop {
+  0%,
+  12% {
+    transform: translateY(-70px) scale(0.6);
+    opacity: 0;
+  }
+  30% {
+    transform: translateY(0) scale(1.2);
+    opacity: 1;
+  }
+  38%,
+  88% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+    opacity: 0;
+  }
+}
+.bookmark-drop {
+  animation: reader-bookmark-drop 3.6s var(--ease-ios) infinite;
+}
+
+/* A ranking's bar grows from its start to its length (the topic directory's countries). */
+@keyframes reader-bar {
+  from {
+    transform: scaleX(0);
+  }
+}
+.bar-grow {
+  transform-origin: left;
+  animation: reader-bar 1s var(--ease-ios) both;
+}
