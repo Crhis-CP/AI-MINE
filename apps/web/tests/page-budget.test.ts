@@ -136,6 +136,8 @@ test("the changelog film's player and Three.js load only on press: no page links
   // TASK-0946: 233573 (232968 on main before it, 2026-12-09) with the five-section navigation in the shell every page
   // carries: the 收藏 bookmark, the language and appearance rows of the "更多" menu and the switch inside 资讯; the
   // header's own language button and tooltip variant of the theme button were removed with it.
+  // TASK-1011: 233652 with the /agent page's brief schema (/api/v3/brief, already trimmed to the fields it shows), about
+  // 80 bytes on top of TASK-0946 and inside its limit; the follow-up above stays the way to win the space back.
   assert.ok(changelog.jsGzip <= 234_000, `the changelog's first scripts: ${changelog.jsGzip} gzip bytes`);
   // The server's render never holds it.
   for (const group of ["public", "private", "reader"])
