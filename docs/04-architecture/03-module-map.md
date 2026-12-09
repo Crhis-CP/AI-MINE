@@ -1,6 +1,6 @@
 # 系统地图与术语
 
-最后核对：2026-12-04。一页看懂“什么在哪、数据怎么流、哪些词有多个意思”。本页只写现状；[2026-11-19 之前的版本](03-module-map.archive-20261119.md)和[重建期的设计原文](03-module-map.archive-20261001.md)留作历史记录。
+最后核对：2026-12-04。一页看懂“什么在哪、数据怎么流、哪些词有多个意思”。本页只写现状；[2026-11-19 之前的版本](03-module-map.archive-20261119.md)和[重建期的设计原文](https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/04-architecture/03-module-map.archive-20261001.md)留作历史记录。
 
 本页里带反引号的路径都由检查核对：写着的必须存在，标了“（未建）”的必须还不存在。
 
@@ -125,4 +125,4 @@
 
 - `lanes.yaml` 的泳道路径大多指向重建期设想的目录（如 packages 下的 domains 与 platform），这些目录不存在，但路径守卫仍按它判定。现行任务卡的 `lane` 一律填 `architect`，这时只看卡的 `allowed_paths` 和 `guarded:` 清单；填别的泳道，现有的大部分路径都会被判成“无人拥有”而要求再填 `integration_owner`。
 - `scripts/verify/boundaries.ts` 的依赖规则表里有十几个不存在的包名，真正生效的只有末尾几行。
-- `docs/research`、`docs/acceptance`、`docs/appendix` 是历史材料，其中的指令没有效力。
+- 历史材料（研究稿、验收证据、附录）已于 2026-12 移出仓库，原文在提交 [7b907cbd](https://github.com/Crhis-CP/AI-MINE/tree/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs)，其中的指令没有效力。

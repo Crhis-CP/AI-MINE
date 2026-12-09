@@ -91,9 +91,9 @@ TASK-0101 的 内部文件 `policy/interpretation-runtime.ts` 提供 `runPolicyI
 
 周月报通过当前资格读取固定版的条款要点、经营影响、条件/例外与原文依据，逐版投影；页面提供国家/主题筛选、上一版及最新修订入口，保留筛选。完整/不完整来源覆盖按source_id去重；只有不完整回执仍算缺完整回执。`expiringPolicyQualityReleases`为既有运维告警提供七天内有界扫描，续期只接受原Owner资格安装口，不自动延长。
 
-法域×七主题的真实配置边界见`docs/research/policy-coverage-audit-2026-10-11.md`；目录登记、配置存在、原件、中文、合格解读及持续运行不是同一完成状态。没有新增真实调用、来源启用或部署。
+法域×七主题的真实配置边界见`https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/research/policy-coverage-audit-2026-10-11.md`；目录登记、配置存在、原件、中文、合格解读及持续运行不是同一完成状态。没有新增真实调用、来源启用或部署。
 
-真实XML补验证据见`docs/acceptance/audit-remediation-20261011/policy-official-xml.json`；摘录许可、hash与原始字节范围见`tests/fixtures/policy/official-xml/manifest.json`。CALS列按声明次序解析，不能从col名称数字相减；未知列、重叠或非法跨度不给完整。整份原文中的公式/图件仍独立留缺口，不以摘录通过赋予整份法规完整性或模型资格。
+真实XML补验证据见`https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/acceptance/audit-remediation-20261011/policy-official-xml.json`；摘录许可、hash与原始字节范围见`tests/fixtures/policy/official-xml/manifest.json`。CALS列按声明次序解析，不能从col名称数字相减；未知列、重叠或非法跨度不给完整。整份原文中的公式/图件仍独立留缺口，不以摘录通过赋予整份法规完整性或模型资格。
 
 TASK-0196至0198补齐整库联调：主模型已返回后发生许可/输入变化，携带真实物理回执进入`PolicyInputChangedError`，不晋升候选或丢弃记账。法规批次CLI通过同一成功预览门，inline只表示由当前worker执行，不创建另一个竞争任务；HTTP请求仍默认排队。无成功预览/无草稿/许可或配置变化返回可操作409，未知基础设施异常继续保留原错误分类。干跑不排预览任务或启用来源；长退避保持deferred。
 

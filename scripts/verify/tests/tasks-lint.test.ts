@@ -182,7 +182,7 @@ test("live and accepted task states require usable evidence references", () => {
       assert.match(checkCard("TASK-0042.md", card(text + evidence), k).join("\n"), /requires evidence/);
     for (const ref of ["docs/missing-proof.md", "tasks", "../outside.md", "https://", credential.href])
       assert.ok(checkCard("TASK-0042.md", card(`${text}\nevidence: [${JSON.stringify(ref)}]`), k).length, ref);
-    for (const ref of ["docs/acceptance/release-polish-20261014/README.md", "https://example.com/release/42"])
+    for (const ref of ["docs/00-decision-ledger.md", "https://example.com/release/42"])
       assert.deepEqual(checkCard("TASK-0042.md", card(`${text}\nevidence: [${JSON.stringify(ref)}]`), k), []);
   }
   assert.deepEqual(checkCard("TASK-0042.md", card(`${valid}\nstatus: locally_verified\nevidence: []`), k), []);

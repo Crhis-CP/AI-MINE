@@ -89,7 +89,7 @@
 ### G02 · P2 · 任务索引漏37张卡，部分上线状态停留在旧结论
 
 **影响与触发：** 按AGENTS入口续接的Agent会漏看近期任务或重复修已交付能力。审计前main有299卡而索引262行，缺0315至0351。 checkTasks只检查卡，不比对INDEX；TASK0318/0341/0342等仍有待实施/未上线表述，而后续发布记录已确认相应范围。
-**依据与边界：** [tasks/INDEX.md:3](https://github.com/Crhis-CP/AI-MINE/blob/154246979cd69a865f9d074c2b9974df7db9a405/tasks/INDEX.md#L3)；[scripts/verify/tasks.ts:95](https://github.com/Crhis-CP/AI-MINE/blob/154246979cd69a865f9d074c2b9974df7db9a405/scripts/verify/tasks.ts#L95)；[tasks/TASK-0318.md:24](https://github.com/Crhis-CP/AI-MINE/blob/154246979cd69a865f9d074c2b9974df7db9a405/tasks/TASK-0318.md#L24)；[docs/acceptance/release-polish-20261014/README.md:3](https://github.com/Crhis-CP/AI-MINE/blob/154246979cd69a865f9d074c2b9974df7db9a405/docs/acceptance/release-polish-20261014/README.md#L3)。规格：PIT-073, PIT-079。验证层级：`enumerated`；未取得本次整合/线上/质量验收。
+**依据与边界：** [tasks/INDEX.md:3](https://github.com/Crhis-CP/AI-MINE/blob/154246979cd69a865f9d074c2b9974df7db9a405/tasks/INDEX.md#L3)；[scripts/verify/tasks.ts:95](https://github.com/Crhis-CP/AI-MINE/blob/154246979cd69a865f9d074c2b9974df7db9a405/scripts/verify/tasks.ts#L95)；[tasks/TASK-0318.md:24](https://github.com/Crhis-CP/AI-MINE/blob/154246979cd69a865f9d074c2b9974df7db9a405/tasks/TASK-0318.md#L24)；[https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/acceptance/release-polish-20261014/README.md:3](https://github.com/Crhis-CP/AI-MINE/blob/154246979cd69a865f9d074c2b9974df7db9a405/docs/acceptance/release-polish-20261014/README.md#L3)。规格：PIT-073, PIT-079。验证层级：`enumerated`；未取得本次整合/线上/质量验收。
 **修复与验收：** 主干用已有生成器更新索引并校验ID/标题/状态/依赖漂移；避免最后提交号形成自引用循环。历史快照保留，补当前证据回链；只按已验收范围升状态。 验收：干净checkout仅凭台账→卡→验收摘要可判断状态；漏卡或状态漂移应被检测；索引重复生成稳定。
 
 ### G03 · P2 · 完整验证阶段通过不等于所有PIT预防控制已接入
@@ -101,7 +101,7 @@
 ### G04 · P3 · 历史验收原始证据缺少可跨工作树定位的脱敏清单
 
 **影响与触发：** 换机器或工作树后难以找到原始验收。保留.verify不入库本身正确，不代表没有上线。 发布记录把原始证据定位为发布工作区.verify，旧整改matrix仍是production_verified=false，缺统一稳定回链。
-**依据与边界：** [docs/acceptance/release-polish-20261014/README.md:27](https://github.com/Crhis-CP/AI-MINE/blob/154246979cd69a865f9d074c2b9974df7db9a405/docs/acceptance/release-polish-20261014/README.md#L27)；[docs/acceptance/audit-remediation-20261011/remediation-matrix.json:1](https://github.com/Crhis-CP/AI-MINE/blob/154246979cd69a865f9d074c2b9974df7db9a405/docs/acceptance/audit-remediation-20261011/remediation-matrix.json#L1)；[.gitignore:19](https://github.com/Crhis-CP/AI-MINE/blob/154246979cd69a865f9d074c2b9974df7db9a405/.gitignore#L19)。规格：PIT-073。验证层级：`static_confirmed`；未取得本次整合/线上/质量验收。
+**依据与边界：** [https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/acceptance/release-polish-20261014/README.md:27](https://github.com/Crhis-CP/AI-MINE/blob/154246979cd69a865f9d074c2b9974df7db9a405/docs/acceptance/release-polish-20261014/README.md#L27)；[https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/acceptance/audit-remediation-20261011/remediation-matrix.json:1](https://github.com/Crhis-CP/AI-MINE/blob/154246979cd69a865f9d074c2b9974df7db9a405/docs/acceptance/audit-remediation-20261011/remediation-matrix.json#L1)；[.gitignore:19](https://github.com/Crhis-CP/AI-MINE/blob/154246979cd69a865f9d074c2b9974df7db9a405/.gitignore#L19)。规格：PIT-073。验证层级：`static_confirmed`；未取得本次整合/线上/质量验收。
 **修复与验收：** 增加脱敏manifest：版本/tree、run URL、制品摘要、时间/环境/范围、文件hash、受控存储定位及关闭的问题ID；不把生产原始内容复制进Git。 验收：另一个干净worktree可定位验证摘要和受控原始证据；索引不含账号、消息原文或密钥。
 
 ### G05 · P2 · 本地固定版本pnpm普通命令会改写包管理器锁元数据
@@ -178,7 +178,7 @@
 
 ## 历史修复复利资产
 
-旧[整改矩阵](../../../acceptance/audit-remediation-20261011/remediation-matrix.json)的50个ID已原样别名导入台账，仍保留原reported_implemented和当时production_verified=false。除以下抽样外，未逐项重新复现，不能批量重新开问题或批量关闭。原[107条PIT](../../02-pitfalls.md)保持不改；它们是历史教训数，不是当前漏洞数。
+旧[整改矩阵](https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/acceptance/audit-remediation-20261011/remediation-matrix.json)的50个ID已原样别名导入台账，仍保留原reported_implemented和当时production_verified=false。除以下抽样外，未逐项重新复现，不能批量重新开问题或批量关闭。原[107条PIT](../../02-pitfalls.md)保持不改；它们是历史教训数，不是当前漏洞数。
 
 | 抽样领域 | 可复用实现/回归入口 | 当前判断及局限 |
 |---|---|---|
@@ -187,15 +187,15 @@
 | 默认中文与当前修订绑定 | `tests/translate.test.ts`；`tests/body-images.test.ts` | 旧译文不冒充当前正文的回归存在；不等于全部真实外文都已完成翻译。 |
 | 下架后的报告与RSS派生内容 | `tests/report-withdrawal.test.ts`；`tests/reader-rss-round2.test.ts` | 历史显式引用/快讯撤回已有保护；F02是未被显式引用的模型输入依赖缺口，不能由既有通过推导它也覆盖。 |
 | 账号生命周期与单连接权限 | `tests/account-lifecycle.test.ts`；`packages/backend/src/admin/account-access.ts` | 具名登录、强制改密、并发单连接与撤权回归存在；未进行本轮安全扫描或生产身份测试。 |
-| 数据归属及完整门禁 | `scripts/verify/data-ownership.ts`；`docs/acceptance/release-polish-20261014/README.md` | 本轮quick ownership通过；历史200项失败不能作为现状。保留UNKNOWN仍未证明，不等于生产角色权限完全落地。 |
+| 数据归属及完整门禁 | `scripts/verify/data-ownership.ts`；`https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/acceptance/release-polish-20261014/README.md` | 本轮quick ownership通过；历史200项失败不能作为现状。保留UNKNOWN仍未证明，不等于生产角色权限完全落地。 |
 | 来源日期冲突、日期精度修复 | `tests/source-date-automatic.test.ts`；`tests/labeled-publication-date.test.ts` | 修复与回归存在；本次只核代码/断言，不追加当前生产供稿证明。 |
 | 已评分无精选的安静日报 | `tests/report-quiet.test.ts`；`tasks/TASK-0334.md` | 代码及隔离回归存在；根分支5c922cb的旧发布记录记两期线上验证；主干卡未回链。不是F05模型失败或截稿后归期问题。 |
 | 反馈飞书完整转发与防重 | `tests/feedback-forward.test.ts`；`packages/backend/src/operations/feedback-forward.ts` | 实现及合成带图/联系方式/未知结果回归存在；历史真实验收仅纯文字，带图及联系方式线上未验收。 |
 | 明确截断响应的已付费结果复用 | `tests/receipt-truncation.test.ts`；`tasks/TASK-0344.md` | 主干有同配置五次尝试一次请求、显式输出预算改变才重发的回归；最新发布记录记自然归组及长文恢复保留。 |
 | 反馈最少字数提示 | `apps/web/app/routes/feedback.tsx`；`tasks/TASK-0347.md` | 已合入主干并有本地桌面/手机记录；不把前一轮隐藏关联页面的上线证据当该提示的专门生产验收。 |
-| 金属日价与发布更新日志 | `docs/acceptance/release-polish-20261014/README.md`；`scripts/verify/product-update.ts` | 最新发布摘要记录12条真实报价、电脑/390px展示与更新日志；首次手动入库不替代自然定时取价。 |
+| 金属日价与发布更新日志 | `https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/acceptance/release-polish-20261014/README.md`；`scripts/verify/product-update.ts` | 最新发布摘要记录12条真实报价、电脑/390px展示与更新日志；首次手动入库不替代自然定时取价。 |
 
-历史纯文字反馈及安静日报的补记目前位于[原分支已提交发布记录](https://github.com/Crhis-CP/AI-MINE/blob/5c922cb47773804c392538f192dda3b825c2c909/docs/acceptance/release-20261012/live-release-20261014.md)；最新日价/更新日志记录见[主干发布摘要](../../../acceptance/release-polish-20261014/README.md)。这些是过去观察，未以本轮线上实测冒名。
+历史纯文字反馈及安静日报的补记目前位于[原分支已提交发布记录](https://github.com/Crhis-CP/AI-MINE/blob/5c922cb47773804c392538f192dda3b825c2c909/docs/acceptance/release-20261012/live-release-20261014.md)；最新日价/更新日志记录见[主干发布摘要](https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/acceptance/release-polish-20261014/README.md)。这些是过去观察，未以本轮线上实测冒名。
 
 ## 验证、恢复资料与后续分工
 
