@@ -687,6 +687,17 @@
     ]
   },
   {
+    "route": "GET /skill.md",
+    "noDataReason": "由站点配置生成的说明，无数据库内容分支",
+    "cases": [
+      {
+        "url": "/skill.md",
+        "status": 200,
+        "contains": ["name: aiminingpolicy", "/api/v1/agent/brief?country=AR&metal=cu,li", "## 每天定时取简报"]
+      }
+    ]
+  },
+  {
     "route": "GET /logo.svg",
     "noDataReason": "静态品牌资源，无数据库内容分支",
     "cases": [
@@ -1393,6 +1404,30 @@
       }
     ],
     "fixture": "现有公开资讯、事件与刊期夹具；与MCP共用答案"
+  },
+  {
+    "route": "GET /api/v1/agent/brief",
+    "cases": [
+      {
+        "url": "/api/v1/agent/brief",
+        "status": 200,
+        "contains": ["PR9", "每日简报", "回答提示"]
+      },
+      {
+        "url": "/api/v1/agent/brief?country=AR,CL&metal=cu,li&mode=all&law=0&window=7d",
+        "status": 200,
+        "contains": ["阿根廷、智利 · 铜、锂", "回答提示"]
+      },
+      {
+        "url": "/api/v1/agent/brief?country=XX",
+        "status": 400
+      },
+      {
+        "url": "/api/v1/agent/brief?metal=cu,cu",
+        "status": 400
+      }
+    ],
+    "fixture": "现有公开资讯夹具；国家与金属筛选、法规段与无效参数分支"
   },
   {
     "route": "GET /api/v1/agent/latest",

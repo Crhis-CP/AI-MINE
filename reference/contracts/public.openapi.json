@@ -16735,6 +16735,37 @@
           "heatOnlySources": {
             "type": "number"
           },
+          "hours": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "collected": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "selected": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "start": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "start",
+                "collected",
+                "selected"
+              ],
+              "type": "object"
+            },
+            "maxItems": 24,
+            "minItems": 24,
+            "type": "array"
+          },
           "items": {
             "type": "number"
           },
@@ -16837,6 +16868,37 @@
           },
           "heatOnlySources": {
             "type": "number"
+          },
+          "hours": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "collected": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "selected": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "start": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "start",
+                "collected",
+                "selected"
+              ],
+              "type": "object"
+            },
+            "maxItems": 24,
+            "minItems": 24,
+            "type": "array"
           },
           "items": {
             "type": "number"
@@ -33675,6 +33737,135 @@
     "/api/v1/agent": {
       "get": {
         "operationId": "agentGuide",
+        "responses": {
+          "200": {
+            "content": {
+              "text/markdown": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMarkdown"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "304": {
+            "description": "Default Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem response"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem response"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem response"
+          }
+        }
+      }
+    },
+    "/api/v1/agent/brief": {
+      "get": {
+        "operationId": "agentBrief",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "country",
+            "required": false,
+            "schema": {
+              "pattern": "^(?:[A-Z]{2})(?:,(?:[A-Z]{2})){0,4}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "metal",
+            "required": false,
+            "schema": {
+              "pattern": "^(?:cu|au|ag|zn|pb|li|ni|co|mo|iron-ore|fe|bauxite|al|ree|w|sb|sn|mn|cr|pgm)(?:,(?:cu|au|ag|zn|pb|li|ni|co|mo|iron-ore|fe|bauxite|al|ree|w|sb|sn|mn|cr|pgm)){0,4}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "default": "selected",
+              "enum": [
+                "selected",
+                "all"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "law",
+            "required": false,
+            "schema": {
+              "default": "1",
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "window",
+            "required": false,
+            "schema": {
+              "default": "24h",
+              "enum": [
+                "24h",
+                "7d"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": "10",
+              "pattern": "^\\d+$",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {

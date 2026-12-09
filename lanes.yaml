@@ -1,4 +1,4 @@
-# lanes.yaml —— 泳道与路径所有权（新仓库根目录；本文件是 06-agents/templates/lanes.example.yaml 的落地版本）
+# lanes.yaml —— 泳道与路径所有权
 #
 # 取代“GitHub 团队 + CODEOWNERS”的写权方案：个人账户仓库建不出 @org/team，所有 Agent 也可能共用同一个账号，
 # 所以写权靠“仓库内声明 + make verify 的 path-guard 阶段”机器检查，不靠平台身份（规则文件第 3.1–3.4 节）。
@@ -178,7 +178,6 @@ guarded:
   - "industry/prompts/**"                           # 评分与分析提示词：改一个字就会重新花模型费
   - industry/selection.ts
   - AGENTS.md
-  - docs/06-agents/templates/root-AGENTS.md
 
 # 豁免 path-guard 的生成物（由命令生成，漂移检查保证与源一致）
 generated:

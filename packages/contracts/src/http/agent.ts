@@ -19,6 +19,79 @@ export const AgentSearchQuery = z.strictObject({
     .trim()
     .refine((s) => [...s].length >= 2 && [...s].length <= 200),
 });
+/**
+ * Metal codes for agent addresses: ASCII so a copied address stays readable (no %E9%93%9C), mapped one-to-one to the
+ * site's mineral tags (industry/taxonomy MINERAL_TAGS; tests/agent-brief.test.ts keeps the lists equal). The codes are
+ * a list of their own so the public pages, which carry the query schema, do not also carry the names.
+ */
+export const AGENT_METAL_CODES = [
+  "cu",
+  "au",
+  "ag",
+  "zn",
+  "pb",
+  "li",
+  "ni",
+  "co",
+  "mo",
+  "iron-ore",
+  "fe",
+  "bauxite",
+  "al",
+  "ree",
+  "w",
+  "sb",
+  "sn",
+  "mn",
+  "cr",
+  "pgm",
+] as const;
+export type AgentMetal = (typeof AGENT_METAL_CODES)[number];
+export const AGENT_METALS: Record<AgentMetal, string> = {
+  cu: "铜",
+  au: "金",
+  ag: "银",
+  zn: "锌",
+  pb: "铅",
+  li: "锂",
+  ni: "镍",
+  co: "钴",
+  mo: "钼",
+  "iron-ore": "铁矿石",
+  fe: "铁",
+  bauxite: "铝土矿",
+  al: "铝",
+  ree: "稀土",
+  w: "钨",
+  sb: "锑",
+  sn: "锡",
+  mn: "锰",
+  cr: "铬",
+  pgm: "铂族金属",
+};
+export const AGENT_BRIEF_MAX = { country: 5, metal: 5 } as const;
+/** Splits a comma list from an agent address; an absent value is no filter. */
+export const agentList = (value: string | undefined): string[] => (value ? value.split(",") : []);
+/** A comma list of distinct values, each matching `part`, at most `max` of them. */
+const csv = (max: number, part: string, description: string) =>
+  z
+    .string()
+    .regex(new RegExp(`^(?:${part})(?:,(?:${part})){0,${max - 1}}$`))
+    .refine((value) => new Set(agentList(value)).size === agentList(value).length)
+    .describe(description)
+    .optional();
+/**
+ * The daily brief an outside agent reads on its own schedule (TASK-1010). Every choice is in the address, so the
+ * server keeps no subscription: countries are alternatives, metals are alternatives, and both together narrow.
+ */
+export const AgentBriefQuery = z.strictObject({
+  country: csv(AGENT_BRIEF_MAX.country, "[A-Z]{2}", "国家或地区的两位代码，逗号分隔，最多5个，如 AR,CL。"),
+  metal: csv(AGENT_BRIEF_MAX.metal, AGENT_METAL_CODES.join("|"), "金属代码，逗号分隔，最多5个，如 cu,li。"),
+  mode: z.enum(["selected", "all"]).default("selected"),
+  law: z.enum(["0", "1"]).default("1"),
+  window: z.enum(["24h", "7d"]).default("24h"),
+  limit: integer(30, "10"),
+});
 export const AgentHotQuery = z.strictObject({ limit: integer(10, "10") });
 export const AgentStoryQuery = z.strictObject({ limit: integer(50, "20") });
 export const AgentStoryParams = z.strictObject({ publicId: z.string().min(1).max(128) });
@@ -59,6 +132,7 @@ function route(operationId: string, path: string, querystring: z.ZodObject = Age
 export const agentRoutes = {
   agentGuide: route("agentGuide", ""),
   agentLatest: route("agentLatest", "/latest", AgentLatestQuery),
+  agentBrief: route("agentBrief", "/brief", AgentBriefQuery),
   agentSearch: route("agentSearch", "/search", AgentSearchQuery),
   agentHot: route("agentHot", "/hot", AgentHotQuery),
   agentStory: route("agentStory", "/stories/:publicId", AgentStoryQuery, AgentStoryParams),
