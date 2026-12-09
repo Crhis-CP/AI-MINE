@@ -21,9 +21,33 @@ export const AgentSearchQuery = z.strictObject({
 });
 /**
  * Metal codes for agent addresses: ASCII so a copied address stays readable (no %E9%93%9C), mapped one-to-one to the
- * site's mineral tags (industry/taxonomy MINERAL_TAGS; tests/agent-brief.test.ts keeps the two lists equal).
+ * site's mineral tags (industry/taxonomy MINERAL_TAGS; tests/agent-brief.test.ts keeps the lists equal). The codes are
+ * a list of their own so the public pages, which carry the query schema, do not also carry the names.
  */
-export const AGENT_METALS = {
+export const AGENT_METAL_CODES = [
+  "cu",
+  "au",
+  "ag",
+  "zn",
+  "pb",
+  "li",
+  "ni",
+  "co",
+  "mo",
+  "iron-ore",
+  "fe",
+  "bauxite",
+  "al",
+  "ree",
+  "w",
+  "sb",
+  "sn",
+  "mn",
+  "cr",
+  "pgm",
+] as const;
+export type AgentMetal = (typeof AGENT_METAL_CODES)[number];
+export const AGENT_METALS: Record<AgentMetal, string> = {
   cu: "铜",
   au: "金",
   ag: "银",
@@ -44,8 +68,7 @@ export const AGENT_METALS = {
   mn: "锰",
   cr: "铬",
   pgm: "铂族金属",
-} as const;
-export type AgentMetal = keyof typeof AGENT_METALS;
+};
 export const AGENT_BRIEF_MAX = { country: 5, metal: 5 } as const;
 /** Splits a comma list from an agent address; an absent value is no filter. */
 export const agentList = (value: string | undefined): string[] => (value ? value.split(",") : []);
@@ -63,7 +86,7 @@ const csv = (max: number, part: string, description: string) =>
  */
 export const AgentBriefQuery = z.strictObject({
   country: csv(AGENT_BRIEF_MAX.country, "[A-Z]{2}", "国家或地区的两位代码，逗号分隔，最多5个，如 AR,CL。"),
-  metal: csv(AGENT_BRIEF_MAX.metal, Object.keys(AGENT_METALS).join("|"), "金属代码，逗号分隔，最多5个，如 cu,li。"),
+  metal: csv(AGENT_BRIEF_MAX.metal, AGENT_METAL_CODES.join("|"), "金属代码，逗号分隔，最多5个，如 cu,li。"),
   mode: z.enum(["selected", "all"]).default("selected"),
   law: z.enum(["0", "1"]).default("1"),
   window: z.enum(["24h", "7d"]).default("24h"),

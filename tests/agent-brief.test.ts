@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AGENT_METALS, AgentBriefQuery, agentList } from "@amp/contracts/http/agent";
+import { AGENT_METAL_CODES, AGENT_METALS, AgentBriefQuery, agentList } from "@amp/contracts/http/agent";
 import { MINERAL_TAGS } from "@amp/industry/taxonomy";
 import { agentSkill, briefAnswer, briefLaw, briefPath, loadBrief, type BriefQuery } from "../packages/backend/src/publication/agent.ts";
 import type { V1ItemsQuery, V1ItemsResult } from "../packages/backend/src/publication/v1.ts";
@@ -44,6 +44,7 @@ const base: BriefQuery = { countries: [], metals: [], mode: "selected", law: tru
 
 test("metal codes cover exactly the site's mineral tags, and the query accepts only listed, distinct values", () => {
   assert.deepEqual(Object.values(AGENT_METALS).sort(), [...MINERAL_TAGS].sort());
+  assert.deepEqual(Object.keys(AGENT_METALS), [...AGENT_METAL_CODES]);
   assert.ok(AgentBriefQuery.safeParse({ country: "AR,CL", metal: "cu,iron-ore,li" }).success);
   for (const bad of [{ country: "ar" }, { country: "AR,AR" }, { country: "AR,CL,PE,CN,AU,CA" }, { metal: "copper" }, { metal: "cu," }, { law: "yes" }])
     assert.equal(AgentBriefQuery.safeParse(bad).success, false, JSON.stringify(bad));
