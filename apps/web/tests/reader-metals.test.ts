@@ -15,7 +15,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { type Browser, chromium, expect, type Page } from "@playwright/test";
 import { MetalPrices } from "@amp/contracts/http/public";
-import { chartGeometry, priceText, rangeStats, trendPoints, trendWindow } from "../reader/metals/quotes.ts";
+import { chartGeometry, priceText, rangeStats, trendPoints, trendRanges, trendWindow } from "../reader/metals/quotes.ts";
 import { metalWords } from "../reader/metals/words.ts";
 import { webEnvironment } from "../runtime-env.ts";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
@@ -172,6 +172,29 @@ const PRICES = MetalPrices.parse({
   officialLinks: [{ name: "合成入口", note: "合成入口说明", url: "https://source.invalid/official" }],
 });
 type Prices = typeof PRICES;
+/** Four hundred days of a daily gold price with two decimals: last year's days keep their year, the longest reading there is. */
+const LONG_DAILY = Array.from({ length: 400 }, (_, index) => ({
+  period: day(iso(Date.UTC(2026, 11, 7) - (399 - index) * 86400_000)),
+  value: (10000.12 + index).toFixed(2),
+}));
+const LONG = MetalPrices.parse({
+  ...PRICES,
+  metals: PRICES.metals.map((metal) =>
+    metal.key === "gold"
+      ? {
+          ...metal,
+          quotes: [
+            quote("cochilco.gold", "cochilco", "国际 · 合成金价", LONG_DAILY.at(-1)!.value, "美元/盎司", "USD", {
+              decimals: 2,
+              period: LONG_DAILY.at(-1)!.period,
+              change: { percent: "0.0", previous: LONG_DAILY.at(-2)! },
+              history: LONG_DAILY,
+            }),
+          ],
+        }
+      : metal,
+  ),
+});
 const EMPTY = MetalPrices.parse({
   ...PRICES,
   latest: [{ tag: "日", label: null, stale: false, extras: [] }],
@@ -180,7 +203,7 @@ const EMPTY = MetalPrices.parse({
   notes: [{ ref: null, text: "合成的普通说明。", link: null }],
 });
 
-const state = { scenario: "prices" as "prices" | "empty" | "unavailable" };
+const state = { scenario: "prices" as "prices" | "long" | "empty" | "unavailable" };
 const reads: string[] = [];
 const api = createServer((req, res) => {
   const url = new URL(req.url!, "http://fixture");
@@ -201,7 +224,7 @@ const api = createServer((req, res) => {
       res.statusCode = 500;
       return send({ code: "internal" });
     }
-    return send(state.scenario === "empty" ? EMPTY : PRICES);
+    return send(state.scenario === "empty" ? EMPTY : state.scenario === "long" ? LONG : PRICES);
   }
   res.statusCode = 404;
   send({ code: "not_found", message: "not found", request_id: "fixture" });
@@ -532,6 +555,106 @@ for (const width of [1440, 390])
         await context.close();
       }
     });
+
+// What tests/metal-prices-web.test.ts holds for the old page, on the new one: a finger that rests without moving gets a
+// reading, and the longest reading (last year's date, a five-figure price with decimals) is whole at the chart's edge.
+test("a finger resting on the trend reads the period under it; the longest reading stays whole at the edge", { timeout: 90_000 }, async () => {
+  state.scenario = "long";
+  const gold = quoteOf(LONG, "cochilco.gold");
+  const all = trendPoints(gold);
+  const year = trendWindow(all, trendRanges(all).find((range) => range.key === "1y")!.days);
+  assert.ok(year.length > 300 && year.length < all.length, "a year of days, fewer than everything published");
+  const first = year[0]!;
+  const last = year.at(-1)!;
+  assert.ok(first.label.startsWith("2025年"), "the first day of the year shown is last year's, so its label keeps the year");
+  const reading = (point: typeof first) => `${point.label.replace(/^2026年/, "")} · ${priceText(point.raw, 2)}`;
+  /** The reading is inside the window and inside every ancestor that cuts off what overflows it. */
+  const whole = (page: Page, detail: string) =>
+    page.evaluate((selector) => {
+      const tip = document.querySelector(`${selector} [data-trend-tip]`)!;
+      const box = tip.getBoundingClientRect();
+      const cut: string[] = [];
+      if (box.left < 0 || box.right > document.documentElement.clientWidth) cut.push("window");
+      for (let node = tip.parentElement; node; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        if (!/hidden|clip|auto|scroll/.test(style.overflowX)) continue;
+        const within = node.getBoundingClientRect();
+        if (box.left < within.left - 0.5 || box.right > within.right + 0.5) cut.push(node.tagName.toLowerCase());
+      }
+      return { cut, wraps: tip.scrollWidth > tip.clientWidth + 1 || box.height > 40 };
+    }, detail);
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    locale: "zh-CN",
+    timezoneId: "Asia/Shanghai",
+    reducedMotion: "reduce",
+  });
+  const blocked = await isolateBrowser(context, [webs.new.origin]);
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.setDefaultTimeout(5000);
+  page.on("pageerror", (error) => errors.push(error.message));
+  const desktop = await open(1280, "zh");
+  try {
+    const detail = detailOf(390);
+    const tip = page.locator(`${detail} [data-trend-tip]`);
+    const session = await context.newCDPSession(page);
+    for (const width of [390, 360]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`${webs.new.origin}/metals?m=gold&r=1y`, { waitUntil: "networkidle" });
+      await expect.poll(async () => (await page.locator(`${detail} [data-trend-line]`).getAttribute("d"))!.match(/[ML]/g)!.length).toBe(year.length);
+      // The page has taken over: the keyboard reads the latest period, and leaving clears it.
+      await page.locator(`${detail} [data-trend-plot]`).focus();
+      await page.keyboard.press("End");
+      await expect(tip).toHaveText(reading(last));
+      await page.keyboard.press("Escape");
+      await expect(tip).toHaveCount(0);
+      await page.evaluate((selector) => {
+        const plot = document.querySelector(`${selector} [data-trend-plot]`)!;
+        plot.setAttribute("data-test-moves", "0");
+        plot.addEventListener("pointermove", () => plot.setAttribute("data-test-moves", String(Number(plot.getAttribute("data-test-moves")) + 1)));
+      }, detail);
+      for (const [edge, point] of [
+        ["left", first],
+        ["right", last],
+      ] as const) {
+        const box = await inView(page, `${detail} [data-trend-plot]`);
+        const x = edge === "left" ? box.x + 0.1 : box.x + box.width - 0.1;
+        try {
+          await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: box.y + box.height / 2 }] });
+          await expect(tip, `${width}px, a touch at the ${edge} edge that does not move`).toHaveText(reading(point));
+          await expect(page.locator(`${detail} [data-trend-plot]`)).toHaveAttribute("data-test-moves", "0");
+          assert.equal(await page.locator(`${detail} [data-trend-at]`).count(), 1, "the pressed period has its own marker");
+          assert.deepEqual(await whole(page, detail), { cut: [], wraps: false }, `${width}px, ${edge} edge: the whole date and price show`);
+        } finally {
+          await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        }
+      }
+      assert.equal(
+        await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+        0,
+        `${width}px: the reading does not widen the page`,
+      );
+    }
+    // With a pointer on a wide screen: the same reading at the left edge, gone when the pointer leaves.
+    const wide = detailOf(1280);
+    await desktop.page.goto(`${webs.new.origin}/metals?m=gold&r=1y`, { waitUntil: "networkidle" });
+    const box = await inView(desktop.page, `${wide} [data-trend-plot]`);
+    await desktop.page.mouse.move(box.x + 0.1, box.y + box.height / 2);
+    await expect(desktop.page.locator(`${wide} [data-trend-tip]`)).toHaveText(reading(first));
+    assert.deepEqual(await whole(desktop.page, wide), { cut: [], wraps: false });
+    await desktop.page.mouse.move(box.x + box.width / 2, box.y - 30);
+    await expect(desktop.page.locator(`${wide} [data-trend-tip]`)).toHaveCount(0);
+    assert.deepEqual([...errors, ...desktop.errors], []);
+    assert.deepEqual([...blocked, ...desktop.blocked], []);
+  } finally {
+    state.scenario = "prices";
+    await context.close();
+    await desktop.context.close();
+  }
+});
 
 test("between a phone and a wide desktop every metal keeps its name, price and change in view", { timeout: 90_000 }, async () => {
   // Codex review of TASK-0941: at 961–1024px the list is the narrow column of two and the name had no room left.
