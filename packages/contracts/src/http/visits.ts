@@ -55,7 +55,10 @@ export const VisitOverview = z.strictObject({
     last_month: Figures,
   }),
   /** The last 30 Beijing days, oldest first, today last. */
-  days: z.array(z.strictObject({ day: Day, visitors: count.nullable(), page_views: count, english_views: count })).max(30),
+  /** repeat_views and machine_views: beacons that were not page views (TASK-1001): the same page again that day, and machines. */
+  days: z
+    .array(z.strictObject({ day: Day, visitors: count.nullable(), page_views: count, english_views: count, repeat_views: count, machine_views: count }))
+    .max(30),
   /** The last 12 Beijing months, oldest first, this month last. */
   months: z.array(z.strictObject({ month: Month, visitors: count.nullable(), page_views: count })).max(12),
   pages: z.strictObject({ week: z.array(Page).max(20), month: z.array(Page).max(20) }),

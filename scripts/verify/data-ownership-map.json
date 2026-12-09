@@ -1,6 +1,10 @@
 {
   "version": 1,
-  "basis": ["tasks/TASK-0004.md D12-D13", "docs/appendix/B-baseline-file-inventory.md B.7.1-B.7.2", "docs/04-architecture/04-baseline-adoption.md 3.1"],
+  "basis": [
+    "tasks/TASK-0004.md D12-D13",
+    "https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/appendix/B-baseline-file-inventory.md B.7.1-B.7.2",
+    "docs/04-architecture/04-baseline-adoption.md 3.1"
+  ],
   "grantCatalogueSha256": "74744f16abc35748b4cdc4bd1300c2ca9a84f30cbe376a70f3c402eccd7fe2d2",
   "moduleAliases": {
     "identity": "platform/identity",

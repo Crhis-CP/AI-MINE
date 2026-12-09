@@ -187,7 +187,7 @@ TASK-0148新闻备用输入通过内部`providers/news-fallback.ts`在主请求�
 
 来源归档为终态，持久检查点只随入口/分页身份变化重置。组级撤回保存独立操作记录及成员投影，后加入成员受到同一hold保护；指定恢复只释放该记录，保留单篇和其他组级限制。报告撤回不连带撤回成员，报告更正通过持久队列和修订快照传播，模型网关逐来源核许可、复用回执、阻止未知费用重购。公开事件及热榜在综述需更新时仅用当前合格代表材料，人工保存内容不因公开撤回而被覆写。反馈以提交键及payload哈希去重，同键异内容冲突。
 
-验证与已知边界见 `docs/acceptance/audit-remediation-20261011/pipeline-round2-status.json`，不代表生产上线。
+验证与已知边界见 `https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/acceptance/audit-remediation-20261011/pipeline-round2-status.json`，不代表生产上线。
 
 ### 独立复核收尾
 

@@ -635,6 +635,10 @@
     {
       "name": "policy/202612081500_policy_triage.sql",
       "dependsOn": ["policy/202611051000_policy_provisions.sql"]
+    },
+    {
+      "name": "platform/ops/202612081900_visit_skipped.sql",
+      "dependsOn": ["platform/ops/202611071000_visit_stats.sql"]
     }
   ]
 }
