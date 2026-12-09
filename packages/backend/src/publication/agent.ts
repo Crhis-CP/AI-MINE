@@ -304,7 +304,6 @@ export function briefData(brief: Brief) {
           id: card.id,
           title: card.title,
           authority: card.authority.name,
-          jurisdictions: card.jurisdictions.map((j) => j.label),
           published: card.published_time.label,
           important: !!card.importance && card.importance >= 4,
           url: siteUrl(`/policies/${card.id}`),

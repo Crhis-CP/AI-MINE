@@ -11961,12 +11961,6 @@
                               "important": {
                                 "type": "boolean"
                               },
-                              "jurisdictions": {
-                                "items": {
-                                  "type": "string"
-                                },
-                                "type": "array"
-                              },
                               "published": {
                                 "type": "string"
                               },
@@ -11982,7 +11976,6 @@
                               "id",
                               "title",
                               "authority",
-                              "jurisdictions",
                               "published",
                               "important",
                               "url"
