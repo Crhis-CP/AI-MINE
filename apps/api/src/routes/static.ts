@@ -10,7 +10,7 @@ import { CATEGORY_KEYS } from "@amp/contracts/taxonomy";
 import { REPO_ROOT, config } from "@amp/backend/config";
 import { applyPublicHeaders, sendTextWithEtag } from "../http/respond.ts";
 import { sitemapXml, SitemapPageNotFound } from "@amp/backend/publication/sitemap";
-import { llmsTxt, loadLlmsAvailability } from "@amp/backend/publication/llms";
+import { agentSkill, llmsTxt, loadLlmsAvailability } from "@amp/backend/publication/llms";
 
 const REF = path.join(REPO_ROOT, "reference");
 const BRAND = path.join(REPO_ROOT, "industry/brand");
@@ -148,6 +148,16 @@ export function registerStatic(app: FastifyInstance) {
       etagPrefix: "llms",
       cacheControl: "public, s-maxage=3600, stale-while-revalidate=86400",
       contentType: "text/plain; charset=utf-8",
+    });
+  });
+
+  // One address an agent can be told to read and follow (TASK-1010); the same text as /api/v1/agent with a SKILL.md header.
+  app.get("/skill.md", (req, reply) => {
+    applyPublicHeaders(reply, { cors: true });
+    return sendTextWithEtag(req, reply, agentSkill(), {
+      etagPrefix: "skill",
+      cacheControl: "public, max-age=300, must-revalidate",
+      contentType: "text/markdown; charset=utf-8",
     });
   });
 
