@@ -2285,7 +2285,10 @@ test("访问概况 renders the overview contract as the dark screen: figures, gl
     assert.match(html, />129</);
     assert.match(html, />731</);
     assert.match(html, /67(?:<!-- -->)?%/);
-    assert.match(html, /今天没算进来：同一页重复打开 (?:<!-- -->)?<span class="num">41<\/span>(?:<!-- -->)? 次，机器(?:<!-- -->)? (?:<!-- -->)?<span class="num">6<\/span>/);
+    assert.match(
+      html,
+      /今天没算进来：同一页重复打开 (?:<!-- -->)?<span class="num">41<\/span>(?:<!-- -->)? 次，机器(?:<!-- -->)? (?:<!-- -->)?<span class="num">6<\/span>/,
+    );
     assert.equal(res.headers.get("Cache-Control"), "private, no-store");
     const reader = await fetch(origin + "/admin/visits");
     assert.notEqual(reader.status, 200, "the public host never serves the admin page");
