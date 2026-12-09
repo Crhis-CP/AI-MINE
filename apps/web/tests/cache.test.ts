@@ -2089,7 +2089,9 @@ test("six private groups reuse existing capabilities and old bookmarks have only
 // TASK-0571: 访问概况 renders the overview contract — cards, both 30-day series, months, pages, sources, devices.
 const visitDays = Array.from({ length: 30 }, (_, i) => {
   const day = new Date(Date.UTC(2026, 9, 9 + i)).toISOString().slice(0, 10);
-  return { day, visitors: i < 20 ? null : 100 + i, page_views: i < 20 ? 0 : 300 + i, english_views: i < 20 ? 0 : 7 };
+  // TASK-1001: beacons that were not page views, per day; today's two show in the page header.
+  const skipped = i === 29 ? { repeat_views: 41, machine_views: 6 } : { repeat_views: 0, machine_views: 0 };
+  return { day, visitors: i < 20 ? null : 100 + i, page_views: i < 20 ? 0 : 300 + i, english_views: i < 20 ? 0 : 7, ...skipped };
 });
 const visitOverviewFixture = {
   generated_at: "2026-11-07T02:00:00Z",
@@ -2283,6 +2285,7 @@ test("访问概况 renders the overview contract as the dark screen: figures, gl
     assert.match(html, />129</);
     assert.match(html, />731</);
     assert.match(html, /67(?:<!-- -->)?%/);
+    assert.match(html, /今天没算进来：同一页重复打开 (?:<!-- -->)?<span class="num">41<\/span>(?:<!-- -->)? 次，机器(?:<!-- -->)? (?:<!-- -->)?<span class="num">6<\/span>/);
     assert.equal(res.headers.get("Cache-Control"), "private, no-store");
     const reader = await fetch(origin + "/admin/visits");
     assert.notEqual(reader.status, 200, "the public host never serves the admin page");
