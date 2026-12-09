@@ -1,17 +1,7 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import { requestNotice, serverModules } from "@amp/backend/modules";
 import type { z } from "zod";
-import {
-  agentRoutes,
-  agentList,
-  AgentLatestQuery,
-  AgentBriefQuery,
-  AgentSearchQuery,
-  AgentHotQuery,
-  AgentStoryQuery,
-  AgentEmptyQuery,
-  type AgentMetal,
-} from "@amp/contracts/http/agent";
+import { agentRoutes, AgentLatestQuery, AgentBriefQuery, AgentSearchQuery, AgentHotQuery, AgentStoryQuery, AgentEmptyQuery } from "@amp/contracts/http/agent";
 import { V1_CACHE_CONTROL } from "@amp/contracts/http-policy";
 import { canonicalCategoryFilter } from "@amp/contracts/taxonomy";
 import {
@@ -25,7 +15,7 @@ import {
   reportAnswer,
   loadBrief,
   briefAnswer,
-  isBriefCountry,
+  briefQuery,
 } from "@amp/backend/publication/llms";
 import { v1Items } from "@amp/backend/publication/v1";
 import { v1HotTopics, resolveStory, v1Story } from "@amp/backend/publication/stories";
@@ -62,19 +52,9 @@ export function registerAgent(app: FastifyInstance) {
             q = { ...p, category: canonicalCategoryFilter(p.category), limit: Number(p.limit) };
           text = latestAnswer(await v1Items({ ...q, by: "timeline", q: null, cursor: null }), q);
         } else if (name === "agentBrief") {
-          const p = query(req, AgentBriefQuery),
-            countries = agentList(p.country);
-          if (!countries.every(isBriefCountry)) throw new QueryError("国家代码无效，请使用接入说明里列出的两位代码。");
-          text = briefAnswer(
-            await loadBrief({
-              countries,
-              metals: agentList(p.metal) as AgentMetal[],
-              mode: p.mode,
-              law: p.law === "1",
-              window: p.window,
-              limit: Number(p.limit),
-            }),
-          );
+          const q = briefQuery(query(req, AgentBriefQuery));
+          if (!q) throw new QueryError("国家代码无效，请使用接入说明里列出的两位代码。");
+          text = briefAnswer(await loadBrief(q));
         } else if (name === "agentSearch") {
           const q = query(req, AgentSearchQuery);
           text = searchAnswer(await searchItems(q.q, q.window, canonicalCategoryFilter(q.category), Number(q.limit)), q);

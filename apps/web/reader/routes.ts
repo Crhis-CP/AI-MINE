@@ -17,6 +17,8 @@ export default [
     route("en?/policies", "routes/policies.tsx"),
     // 金属价格 (TASK-0941), the metals module's page rewritten here.
     route("en?/metals", "routes/metals.tsx"),
+    // Agent 接入 (TASK-1011): pick what to follow, copy one sentence for your own AI.
+    route("en?/agent", "routes/agent.tsx"),
     // 关于 (TASK-0943): the figures, the flow, the last 24 hours, the latest picks and who is followed.
     route("en?/about", "routes/about.tsx"),
     // 收藏 (TASK-0944): everything saved on this device, and its backup.

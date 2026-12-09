@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AGENT_METAL_CODES, AGENT_METALS, AgentBriefQuery, agentList } from "@amp/contracts/http/agent";
+import { AGENT_METAL_CODES, AGENT_METALS, AgentBriefQuery, agentList, briefPath } from "@amp/contracts/http/agent";
 import { MINERAL_TAGS } from "@amp/industry/taxonomy";
-import { agentSkill, briefAnswer, briefLaw, briefPath, loadBrief, type BriefQuery } from "../packages/backend/src/publication/agent.ts";
+import { agentSkill, briefAnswer, briefLaw, loadBrief, type BriefQuery } from "../packages/backend/src/publication/agent.ts";
 import type { V1ItemsQuery, V1ItemsResult } from "../packages/backend/src/publication/v1.ts";
 
 const NOW = new Date("2026-12-09T00:30:00Z");

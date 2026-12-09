@@ -1476,15 +1476,17 @@ test("reader links prefetch on press rather than hover, and failed copy never cl
       });
       document.execCommand = () => false;
     });
-    const copy = page.getByRole("button", { name: /复制/ }).first();
+    // The Agent page is the rewritten reader's (TASK-1011): it says so in a status line under the button.
+    const copy = page.getByRole("button", { name: "复制这句话", exact: true });
+    const said = page.getByRole("status").filter({ hasText: /复制/ });
     await copy.click();
-    await expect(copy).toHaveAccessibleName("复制失败，请手动选择");
+    await expect(said).toHaveText("没能复制，请长按上面的文字自己复制");
     assert.equal(await page.locator("textarea").count(), 0);
     await page.evaluate(() => {
       document.execCommand = () => true;
     });
     await copy.click();
-    await expect(copy).toHaveAccessibleName("已复制");
+    await expect(said).toHaveText("已复制，去发给你的 AI 吧");
     assert.deepEqual(blocked, []);
   } finally {
     await context.close();
@@ -1568,17 +1570,13 @@ test("phone page bars return through reading history and fall back to the parent
     await expect(page).toHaveURL(`${origin}/more`);
     await page.getByRole("link", { name: "Agent 接入", exact: true }).filter({ visible: true }).click();
     await expect(page).toHaveURL(`${origin}/agent`);
+    // The Agent page is a document of the rewritten reader (TASK-1011); its own bar goes back to where the reader was.
     await expect(bar.getByRole("button", { name: "返回", exact: true })).toBeVisible();
-    await page.evaluate(() => window.scrollTo(0, 1200));
-    await expect(bar.getByText("Agent 接入", { exact: true })).toHaveAttribute("aria-hidden", "false");
-    await expect
-      .poll(() => page.getByRole("tablist", { name: "接入方式" }).evaluate((e) => e.parentElement!.getBoundingClientRect().top))
-      .toBeGreaterThanOrEqual(47);
-    await page.getByRole("link", { name: /反馈/ }).filter({ visible: true }).first().click();
-    await expect(page).toHaveURL(/\/feedback(?:\?|$)/);
-    await bar.getByRole("button", { name: "返回", exact: true }).click();
-    await expect(page).toHaveURL(`${origin}/agent`);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await bar.getByRole("button", { name: "返回", exact: true }).click();
+    await expect(page).toHaveURL(`${origin}/more`);
+    await page.goto(`${origin}/agent`);
+    await expect(bar.getByRole("link", { name: "我的", exact: true })).toHaveAttribute("href", "/more");
     assert.deepEqual(blocked, []);
   } finally {
     await context.close();

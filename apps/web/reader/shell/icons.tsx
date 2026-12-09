@@ -6,6 +6,7 @@ type Props = SVGProps<SVGSVGElement> & { size?: number };
 
 const PATHS = {
   bolt: <path d="M13 2.5L4.5 13.5H11l-1 8L19.5 10.5H13z" />,
+  check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   list: (
     <>
       <path d="M8 6h13M8 12h13M8 18h13" />

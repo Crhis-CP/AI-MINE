@@ -39,6 +39,8 @@ export const READER_PAGES = {
   policies: /^\/(?:en\/)?policies\/?$/,
   // 金属价格 (TASK-0941): one address; what is chosen on it is in the query.
   metals: /^\/(?:en\/)?metals\/?$/,
+  // Agent 接入 (TASK-1011): one page of its own, no list or reading page links into another build.
+  agent: /^\/(?:en\/)?agent\/?$/,
   // 关于 (TASK-0943).
   about: /^\/(?:en\/)?about\/?$/,
   // 收藏 (TASK-0944): one address; the kind shown is in the query.
@@ -52,7 +54,7 @@ export type ReaderPage = keyof typeof READER_PAGES;
  * The pages the public host serves from the rewrite while READER_IMPL is unset. Adding a page here is that page's
  * cutover; apps/web/tests/reader-routes.test.ts refuses a page the rewrite does not route.
  */
-export const NEW_READER_PAGES: readonly ReaderPage[] = ["item", "home", "all"];
+export const NEW_READER_PAGES: readonly ReaderPage[] = ["item", "home", "all", "agent"];
 
 /** The page an address belongs to, or null. A single-fetch data address (`.data`, `/_.data`) belongs to its page. */
 export function readerPageOf(pathname: string): ReaderPage | null {

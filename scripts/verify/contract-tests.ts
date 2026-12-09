@@ -333,6 +333,7 @@ if (process.argv.includes("--routes")) {
           "/api/v1/policies",
           "/api/v1/policies/{id}",
           "/api/v1/policies/{id}/history",
+          "/api/v3/brief",
           "/api/v3/changelog",
           "/api/v3/events",
           "/api/v3/events/{id}",

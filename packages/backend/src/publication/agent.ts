@@ -10,6 +10,7 @@ import type { v1HotTopics, v1Story } from "./stories.ts";
 import type { machineReport, v1Daily } from "./reports.ts";
 import { serverModules } from "../modules.ts";
 import { AGENT_METALS, type AgentMetal } from "@amp/contracts/http/agent";
+export { briefPath } from "@amp/contracts/http/agent";
 import { COUNTRIES } from "@amp/industry/jurisdictions";
 import { listPolicies } from "./policies.ts";
 
@@ -288,16 +289,41 @@ export async function loadBrief(q: BriefQuery, now = new Date(), load = { items:
     generatedAt: now.toISOString(),
   };
 }
-/** The address of a brief, in the order the page writes it; the page and the guide build the same address. */
-export function briefPath(q: Partial<BriefQuery>) {
-  const params = new URLSearchParams();
-  if (q.countries?.length) params.set("country", q.countries.join(","));
-  if (q.metals?.length) params.set("metal", q.metals.join(","));
-  if (q.mode === "all") params.set("mode", "all");
-  if (q.law === false) params.set("law", "0");
-  if (q.window === "7d") params.set("window", "7d");
-  const query = params.toString().replaceAll("%2C", ",");
-  return `/api/v1/agent/brief${query ? `?${query}` : ""}`;
+/** The brief as data for the /agent page's preview (/api/v3/brief, TASK-1011): the same read, narrowed to what it shows. */
+export function briefData(brief: Brief) {
+  return {
+    news: brief.news.map((item) => ({
+      id: item.id,
+      title: item.title,
+      source: item.source.name,
+      published_at: item.publishedAt ?? item.discoveredAt,
+      url: item.attribution.url,
+    })),
+    laws: Array.isArray(brief.laws)
+      ? brief.laws.map((card) => ({
+          id: card.id,
+          title: card.title,
+          authority: card.authority.name,
+          published: card.published_time.label,
+          important: !!card.importance && card.importance >= 4,
+          url: siteUrl(`/policies/${card.id}`),
+        }))
+      : null,
+    laws_unavailable: brief.laws === "unavailable",
+  };
+}
+/** The choices of a brief address, checked: null when a country is not one of the site's. */
+export function briefQuery(p: {
+  country?: string;
+  metal?: string;
+  mode: "selected" | "all";
+  law: "0" | "1";
+  window: AgentWindow;
+  limit: string;
+}): BriefQuery | null {
+  const countries = p.country ? p.country.split(",") : [];
+  if (!countries.every(isBriefCountry)) return null;
+  return { countries, metals: (p.metal ? p.metal.split(",") : []) as AgentMetal[], mode: p.mode, law: p.law === "1", window: p.window, limit: Number(p.limit) };
 }
 export function briefAnswer(brief: Brief) {
   const q = brief.query,
