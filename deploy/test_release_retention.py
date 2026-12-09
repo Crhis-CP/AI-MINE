@@ -1,7 +1,9 @@
 import argparse
+import contextlib
 import importlib.util
 import hashlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -405,7 +407,7 @@ class RetentionTests(unittest.TestCase):
                                        "started": m.dt.datetime.fromtimestamp(NOW - 10, m.dt.timezone.utc).isoformat()})
                 with self.assertRaises(RuntimeError): m.plan(containers, images, [], [ident(2), ident(3)], NOW)
 
-    def run_execute(self, apply, automatic=False, drift=False, dangling=False, quality_pending=False):
+    def run_execute(self, apply, automatic=False, drift=False, dangling=False, quality_pending=False, ops=None, hook=None, error=None):
         containers, images = fixture()
         # Exactly one delete candidate, to make command-boundary assertions unambiguous.
         del images[ident(3)], images[ident(4)], images[ident(6)], images[ident(7)]
@@ -414,6 +416,7 @@ class RetentionTests(unittest.TestCase):
         if dangling: images[ident(5)]["tags"] = []
         def docker(*args):
             calls.append(args)
+            if hook: hook(args)
             if args[:2] == ("image", "inspect"): return ident(6) if drift else ident(5)
             if args[:2] == ("image", "rm"):
                 if args[-1] == ident(5): del images[ident(5)]
@@ -423,13 +426,14 @@ class RetentionTests(unittest.TestCase):
             args = argparse.Namespace(apply=apply, automatic=automatic, seed=[ident(2), ident(3)], state_dir=directory, backup_dir=directory + "/backups")
             if automatic or dangling:
                 Path(directory, "state.json").write_text(json.dumps({"history": [ident(1), ident(2), ident(3)], "managed_images": managed, "cleaned_at": NOW - 1}))
-            with patch.object(m, "inventory", return_value=(containers, images)), patch.object(m, "health", return_value="a" * 12), patch.object(m.time, "time", return_value=NOW), patch.object(m, "docker", side_effect=docker), patch.object(m, "backup_references", return_value=({}, [])), patch.object(m, "quality_blockers", return_value=["pending"] if quality_pending else []), patch.object(m, "recovery_window", return_value={"keep": [], "remove": [], "retained_uncertain": []}) as window, patch.object(m, "recheck_recovery_window"), patch.object(m, "remove_expired_recovery", return_value=[]):
-                if drift:
-                    with self.assertRaises(RuntimeError): m.execute(args)
+            with patch.object(m, "inventory", return_value=(containers, images)), patch.object(m, "health", return_value="a" * 12), patch.object(m.time, "time", return_value=NOW), patch.object(m, "docker", side_effect=docker), patch.object(m, "backup_references", return_value=({}, [])), patch.object(m, "quality_blockers", return_value=["pending"] if quality_pending else []), patch.object(m, "recovery_window", return_value={"keep": [], "remove": [], "retained_uncertain": []}) as window, patch.object(m, "recheck_recovery_window"), patch.object(m, "remove_expired_recovery", return_value=[]), \
+                    patch.object(m, "OPS", ops) if ops else contextlib.nullcontext():
+                if drift or error:
+                    with self.assertRaisesRegex(RuntimeError, error or ""): m.execute(args)
                 else: m.execute(args)
             state = list(Path(directory).iterdir())
             if not apply and not automatic: self.assertEqual(state, [])
-            if apply and not drift and not quality_pending:
+            if apply and not drift and not quality_pending and not error:
                 self.assertEqual(json.loads(Path(directory, "state.json").read_text())["managed_images"], managed)
             if quality_pending:
                 if apply: self.assertEqual(json.loads(Path(directory, "state.json").read_text())["history"], [ident(1)])
@@ -614,6 +618,236 @@ class RetentionTests(unittest.TestCase):
         self.assertNotEqual(second["plan_sha256"], first["plan_sha256"])
         self.assertEqual(run(True, True)["reason"], "owner_reviewed_dry_run_required")
         self.assertTrue((expired / "database.dump").exists())
+
+    def standing(self, ops, raw=None, mode=0o600, **changes):
+        """Write the standing authorisation as the operator would; `changes` replaces fields, None drops one."""
+        value = {"policy": "live-plus-one-rollback", "keep_releases": m.KEEP_RELEASES, "authorized_at": "2026-10-01T08:00:00Z",
+                 "evidence": "https://example.invalid/issues/348#issuecomment-1", **changes}
+        path = ops / m.STANDING_FILE
+        text = raw if raw is not None else json.dumps({k: v for k, v in value.items() if v is not None})
+        path.write_bytes(text if isinstance(text, bytes) else text.encode())
+        path.chmod(mode)
+        return path
+
+    def test_standing_authorization_cleans_each_new_expired_point_without_a_new_digest(self):
+        for automatic in (False, True):
+            with self.subTest(automatic=automatic):
+                run, marker, state, expired = self.approval_plan()
+                granted = self.standing(marker.parent)
+                self.assertEqual(run()["authorization"], "standing")
+                cleaned = run(True, automatic)
+                self.assertEqual((cleaned["status"], cleaned["authorization"]["mode"]), ("cleaned", "standing"))
+                self.assertRegex(cleaned["plan_sha256"], "^[0-9a-f]{64}$")
+                self.assertFalse(expired.exists())
+                self.assertFalse(marker.exists(), "the maintainer never arms itself")
+                self.assertNotIn("armed_dry_run", json.loads(state.read_text()), "a standing run leaves no digest behind to reuse")
+                record = {"mode": "standing", "file_sha256": m.hashlib.sha256(granted.read_bytes()).hexdigest(), "policy": "live-plus-one-rollback",
+                          "keep_releases": m.KEEP_RELEASES, "authorized_at": "2026-10-01T08:00:00Z",
+                          "evidence": "https://example.invalid/issues/348#issuecomment-1"}
+                self.assertEqual(cleaned["authorization"], record, "the journal line alone shows which file allowed the run")
+                evidence = json.loads(next(marker.parent.glob("backup-retention-*.json")).read_text())
+                self.assertEqual(evidence["authorization"], {**record, "plan_sha256": cleaned["plan_sha256"]})
+                self.assertIn(expired.name, evidence["removed"])
+                self.assertEqual(evidence["removed"], cleaned["removed_recovery"])
+                last = json.loads((state.parent / "last-result.json").read_text())
+                self.assertEqual((last["authorization"]["mode"], last["plan_sha256"]), ("standing", cleaned["plan_sha256"]))
+                # The next release leaves another point outside the window: no one has to review a digest for it.
+                new = self.backup(expired.parent, 40, ident(5), ident(4))
+                again_due = lambda: state.write_text(json.dumps({**json.loads(state.read_text()), "cleaned_at": 0}))  # as a new release does
+                again_due()
+                again = run(True, automatic)
+                self.assertEqual((again["status"], again["removed_recovery"]), ("cleaned", [new.name]))
+                self.assertNotEqual(again["plan_sha256"], cleaned["plan_sha256"])
+                granted.unlink()
+                newest = self.backup(expired.parent, 50, ident(6), ident(5))
+                again_due()
+                self.assertEqual(run(True, automatic)["reason"], "owner_reviewed_dry_run_required", "withdrawn: back to one digest per plan")
+                self.assertTrue((newest / "database.dump").is_file())
+
+    def test_invalid_standing_authorization_stops_cleanup_even_beside_an_approved_digest(self):
+        whole = json.dumps({"policy": "live-plus-one-rollback", "keep_releases": m.KEEP_RELEASES, "authorized_at": "2026-10-01T08:00:00Z",
+                            "evidence": "https://example.invalid/x"})
+        faults = {
+            "another policy": ("policy is not", {"policy": "keep-nothing"}),
+            "another count": ("keep_releases", {"keep_releases": m.KEEP_RELEASES + 1}),
+            "count as text": ("keep_releases", {"keep_releases": str(m.KEEP_RELEASES)}),
+            "count as boolean": ("keep_releases", {"keep_releases": True}),
+            "count as a fraction": ("keep_releases", {"keep_releases": float(m.KEEP_RELEASES)}),
+            "missing key": ("keys must be exactly", {"evidence": None}),
+            "extra key": ("keys must be exactly", {"scope": "everything"}),
+            "time without zone": ("authorized_at is not a time with a zone", {"authorized_at": "2026-10-01T08:00:00"}),
+            "time in the future": ("in the future", {"authorized_at": "2099-01-01T00:00:00Z"}),
+            "time not a time": ("authorized_at is not a time", {"authorized_at": "yesterday"}),
+            "time not text": ("authorized_at is not a time", {"authorized_at": 1791000000}),
+            "evidence not https": ("evidence", {"evidence": "http://example.invalid/x"}),
+            "evidence with a space": ("evidence", {"evidence": "https://example.invalid/ x"}),
+            "evidence not text": ("evidence", {"evidence": ["https://example.invalid/x"]}),
+            "repeated key": ("unique keys", {"raw": whole.replace('{"policy"', '{"policy": "keep-nothing", "policy"')}),
+            "not an object": ("keys must be exactly", {"raw": '["live-plus-one-rollback"]'}),
+            "not JSON": ("not a JSON object", {"raw": "live-plus-one-rollback"}),
+            "empty": ("not a JSON object", {"raw": ""}),
+            "not UTF-8 text": ("not a JSON object", {"raw": whole.encode().replace(b"x", b"\xff")}),
+            "too large": ("larger than 4096 bytes", {"raw": whole + " " * 4096}),
+            "group writable": ("writable by group or others", {"mode": 0o620}),
+            "world writable": ("writable by group or others", {"mode": 0o602}),
+        }
+        for name, (detail, fault) in faults.items():
+            with self.subTest(fault=name):
+                run, marker, _, expired = self.approval_plan()
+                self.standing(marker.parent, **fault)
+                dry = run()
+                self.assertEqual(dry["authorization"], "invalid")
+                marker.write_text(dry["plan_sha256"])  # Even the right digest does not stand in for a damaged approval.
+                for automatic in (False, True):
+                    blocked = run(True, automatic)
+                    self.assertEqual((blocked["status"], blocked["reason"]), ("blocked", "standing_authorization_invalid"), blocked)
+                    self.assertIn(detail, blocked["detail"])
+                    self.assertTrue((expired / "database.dump").is_file())
+        for name in ("symlink", "directory", "another owner"):
+            with self.subTest(fault=name):
+                run, marker, _, expired = self.approval_plan()
+                path = marker.parent / m.STANDING_FILE
+                if name == "symlink":
+                    real = self.standing(marker.parent)
+                    real.rename(marker.parent / "elsewhere.json")
+                    path.symlink_to(marker.parent / "elsewhere.json")
+                elif name == "directory":
+                    path.mkdir()
+                else:
+                    self.standing(marker.parent)
+                with patch.object(m.os, "geteuid", return_value=os.geteuid() + 1) if name == "another owner" else contextlib.nullcontext():
+                    marker.write_text(run()["plan_sha256"])
+                    for automatic in (False, True):
+                        blocked = run(True, automatic)
+                        self.assertEqual(blocked["reason"], "standing_authorization_invalid")
+                        self.assertIn({"symlink": "not a readable regular file", "directory": "not a regular file", "another owner": "not owned"}[name], blocked["detail"])
+                self.assertTrue((expired / "database.dump").is_file())
+
+    def test_standing_authorization_dated_after_its_own_file_never_starts_to_count(self):
+        run, marker, _, expired = self.approval_plan()
+        granted = self.standing(marker.parent, authorized_at="2026-10-05T00:00:00Z")  # before the test clock, after the file below
+        os.utime(granted, (NOW - 30 * 86400, NOW - 30 * 86400))
+        blocked = run(True, True)
+        self.assertEqual(blocked["reason"], "standing_authorization_invalid")
+        self.assertIn("later than the file itself", blocked["detail"])
+        os.utime(granted, (NOW, NOW))  # written again, after the moment it names
+        self.assertEqual(run(True, True)["status"], "cleaned")
+        self.assertFalse(expired.exists())
+
+    def test_invalid_standing_authorization_also_stops_an_apply_that_needs_no_approval(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            ops = Path(temporary)
+            self.standing(ops, policy="keep-nothing")
+            import io
+            from contextlib import redirect_stdout
+            output = io.StringIO()
+            with redirect_stdout(output):
+                calls = self.run_execute(True, ops=ops)
+            self.assertEqual(json.loads(output.getvalue().splitlines()[-1])["reason"], "standing_authorization_invalid")
+            self.assertFalse(any(call[:2] in (("image", "rm"), ("builder", "prune"), ("image", "tag")) for call in calls))
+
+    def test_unreadable_digest_file_fails_as_before_when_no_standing_authorization_exists(self):
+        run, marker, _, expired = self.approval_plan()
+        marker.write_bytes(b"\xff" * 64)
+        with self.assertRaises(UnicodeDecodeError):
+            run(True, True)
+        self.assertTrue((expired / "database.dump").is_file())
+
+    def test_standing_authorization_withdrawn_between_removals_stops_at_once(self):
+        # Between two recovery points.
+        run, marker, _, expired = self.approval_plan()
+        granted = self.standing(marker.parent)
+        remove, removed = m.shutil.rmtree, []
+
+        def first_then_withdraw(path, *args, **kwargs):
+            remove(path, *args, **kwargs)
+            removed.append(Path(path).name)
+            granted.unlink(missing_ok=True)
+
+        with patch.object(m.shutil, "rmtree", side_effect=first_then_withdraw) as rmtree:
+            rmtree.avoids_symlink_attacks = True
+            with self.assertRaisesRegex(RuntimeError, "Standing authorisation changed; stopped"):
+                run(True, True)
+        self.assertEqual(len(removed), 1)
+        self.assertTrue((expired / "database.dump").is_file() or removed == [expired.name])
+        left = sorted(p.name for p in expired.parent.iterdir())
+        self.assertEqual(len(left), 2, "the point after the withdrawal and the rollback's own point both remain")
+        evidence = json.loads(next(marker.parent.glob("backup-retention-*.json")).read_text())
+        self.assertEqual((evidence["removed"], evidence["failure"]["reason"]), (removed, "Standing authorisation changed; stopped"))
+        # Before the first image, and before the build cache.
+        for moment, never in ((("image", "tag"), {("image", "rm"), ("builder", "prune")}), (("image", "rm"), {("builder", "prune")})):
+            with self.subTest(moment=moment), tempfile.TemporaryDirectory() as temporary:
+                ops = Path(temporary)
+                granted = self.standing(ops)
+                calls = self.run_execute(True, ops=ops, hook=lambda args: granted.unlink(missing_ok=True) if args[:2] == moment else None,
+                                         error="Standing authorisation changed; stopped")
+                self.assertTrue(any(call[:2] == moment for call in calls))
+                self.assertFalse(any(call[:2] in never for call in calls))
+
+    def test_standing_authorization_lifts_no_other_check(self):
+        run, marker, state, expired = self.approval_plan()
+        self.standing(marker.parent)
+        with patch.object(m, "quality_blockers", return_value=["Current release quality acceptance is pending"]):
+            self.assertEqual(run(True, True)["status"], "blocked")
+        with patch.object(m, "healthy_interval", return_value=21599):
+            self.assertEqual(run(True, True)["status"], "waiting")
+        self.assertTrue(expired.exists())
+        (expired.parent / m.HOLD_FILE).write_text(json.dumps({"directories": [expired.name]}))
+        held = run(True, True)
+        self.assertEqual((held["status"], held["retained_held"]), ("cleaned", [expired.name]))
+        self.assertNotIn(expired.name, held["removed_recovery"])
+        self.assertTrue((expired / "database.dump").is_file(), "a held point stays under a standing authorisation")
+        (expired.parent / m.HOLD_FILE).unlink()
+        stray = expired.parent / "release-unfinished"
+        stray.mkdir()
+        (stray / "previous-image.txt").write_text(ident(3))
+        state.write_text(json.dumps({**json.loads(state.read_text()), "cleaned_at": 0}))
+        kept = run(True, True)
+        self.assertEqual((kept["removed_recovery"], kept["retained_uncertain"]), ([expired.name], [stray.name]))
+        self.assertTrue(stray.is_dir(), "what cannot be proved complete is kept and reported")
+        newest = self.backup(expired.parent, 40, ident(5), ident(4))
+        state.write_text(json.dumps({**json.loads(state.read_text()), "cleaned_at": 0}))
+        with patch.object(m, "backup_references", return_value=({}, ["Backup image cannot be resolved: x"])):
+            with self.assertRaisesRegex(RuntimeError, "must be resolved before cleanup"):
+                run(True, True)
+        with patch.object(m, "current_release", side_effect=[ident(1), ident(1), ident(1), ident(9)]):
+            with self.assertRaisesRegex(RuntimeError, "changed before cleanup"):
+                run(True, True)
+        self.assertTrue((newest / "database.dump").is_file())
+
+    def test_standing_authorization_withdrawn_or_edited_mid_run_removes_nothing(self):
+        for change in ("withdrawn", "edited", "damaged"):
+            with self.subTest(change=change):
+                run, marker, _, expired = self.approval_plan()
+                granted = self.standing(marker.parent)
+                recheck = m.recheck_recovery_window
+                calls = []
+
+                def late(root, window):
+                    recheck(root, window)
+                    if not calls:
+                        calls.append(1)
+                        if change == "withdrawn":
+                            granted.unlink()
+                        else:
+                            self.standing(marker.parent, **({"evidence": "https://example.invalid/other"} if change == "edited" else {"raw": "{"}))
+
+                with patch.object(m, "recheck_recovery_window", side_effect=late):
+                    with self.assertRaisesRegex(RuntimeError, "Standing authorisation changed; stopped"):
+                        run(True, True)
+                self.assertTrue((expired / "database.dump").is_file())
+                self.assertEqual(list(marker.parent.glob("backup-retention-*.json")), [])
+
+    def test_a_digest_approval_is_recorded_as_such_and_never_becomes_standing(self):
+        run, marker, state, expired = self.approval_plan()
+        marker.write_text(run()["plan_sha256"])
+        self.assertEqual(run()["authorization"], "plan-required")
+        cleaned = run(True, True)
+        self.assertEqual((cleaned["status"], cleaned["authorization"]), ("cleaned", {"mode": "plan", "approved": cleaned["plan_sha256"]}))
+        evidence = json.loads(next(marker.parent.glob("backup-retention-*.json")).read_text())
+        self.assertEqual(evidence["authorization"], {"mode": "plan", "approved": cleaned["plan_sha256"], "plan_sha256": cleaned["plan_sha256"]})
+        self.assertEqual(json.loads(state.read_text())["armed_dry_run"], cleaned["plan_sha256"])
+        self.assertFalse((marker.parent / m.STANDING_FILE).exists())
 
     def test_pending_running_release_is_kept_in_the_next_accepted_recovery_window(self):
         containers, images = fixture()
