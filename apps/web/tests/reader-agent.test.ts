@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AgentBriefQuery } from "@amp/contracts/http/agent";
-import { briefAddress, choicesOf, choicesSearch, DEFAULT_CHOICES, sentence } from "../reader/agent/choices.ts";
+import { briefAddress, choicesOf, choicesSearch, DEFAULT_CHOICES, feedAddress, sentence } from "../reader/agent/choices.ts";
 import { agentWords } from "../reader/agent/words.ts";
 
 const BASE = "https://aiminingpolicy.com";
@@ -21,6 +21,13 @@ test("the page address round-trips the choices and drops what the brief would re
   // Whatever the address held, the brief address it builds is one the API accepts.
   const query = Object.fromEntries(new URL(briefAddress(BASE, messy)).searchParams);
   assert.ok(AgentBriefQuery.safeParse(query).success, JSON.stringify(query));
+});
+
+test("the RSS card's address carries the same countries, metals and picks-or-everything (TASK-1013)", () => {
+  assert.equal(feedAddress(BASE, DEFAULT_CHOICES), `${BASE}/feed.xml`);
+  const c = choicesOf(new URLSearchParams("country=AR,CL&metal=cu&mode=all&law=0&at=18"));
+  assert.equal(feedAddress(BASE, c), `${BASE}/feed/all.xml?country=AR,CL&metal=cu`);
+  assert.equal(feedAddress(BASE, { ...c, mode: "selected", countries: [] }), `${BASE}/feed.xml?metal=cu`);
 });
 
 test("the sentence names the time, the address and the choices in both languages", () => {
