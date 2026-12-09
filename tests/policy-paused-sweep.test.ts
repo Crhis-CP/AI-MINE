@@ -130,3 +130,17 @@ test("already queued acquisition still observes a later pause at execution, with
   assert.equal((await sql`SELECT count(*)::int AS n FROM receipt_attempts`)[0].n, 0);
   assert.ok(await latestSuccessfulRunResult("policy.pipeline.acquire"));
 });
+
+test("POLICY_NEWS_TIPS=off stops reading news links as tips and keeps their cursor; the sweep runs as before", async () => {
+  const cursor = { updatedAt: "2026-12-01T00:00:00.000000Z", articleId: "kept" };
+  await recordRun("policy.pipeline.sweep", async () => ({ scanned: 0, enqueued: 0, news: { cursor } }));
+  process.env.POLICY_NEWS_TIPS = "off";
+  try {
+    const off = (await sweep()) as { news: Record<string, unknown> };
+    assert.deepEqual(off.news, { cursor }, "nothing read, the cursor kept for when tips are on again");
+  } finally {
+    delete process.env.POLICY_NEWS_TIPS;
+  }
+  const on = (await sweep()) as { news: { reports?: number; cursor: unknown } };
+  assert.equal(typeof on.news.reports, "number", "on by default");
+});

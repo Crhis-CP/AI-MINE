@@ -222,6 +222,14 @@ test("real public role reads gated policies; revocation, expiry, version selecti
     assert.equal((await app.request(`/api/site/policies/${c.id}`)).status, 410);
     assert.equal((await app.request(`/api/site/policies/${c.id}/history`)).status, 410);
     assert.equal(PolicyListResponse.parse(await (await app.request("/api/site/policies")).json()).total, 2);
+    // 本周重要法规 (TASK-0924): the fixture documents are published 2026-10-08 (ISO week 41).
+    const week = PolicyListResponse.parse(await (await app.request("/api/site/policies?week=2026-W41&order=importance")).json());
+    assert.deepEqual(
+      new Set(week.items.map((p) => p.id)),
+      new Set(PolicyListResponse.parse(await (await app.request("/api/site/policies")).json()).items.map((p) => p.id)),
+    );
+    assert.equal(PolicyListResponse.parse(await (await app.request("/api/site/policies?week=2026-W40")).json()).total, 0);
+    assert.equal((await app.request("/api/site/policies?week=2026-W60")).status, 400);
     const redactedReport = PolicyReport.parse(await (await app.request(`/api/site/policies/reports/${report.id}?edition=1`)).json());
     assert.equal(redactedReport.item_count, 2);
     assert.ok(!JSON.stringify(redactedReport).includes(c.id));

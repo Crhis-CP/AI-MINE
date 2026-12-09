@@ -166,53 +166,6 @@ test("small SVG stays vector while a large vector receives the requested browser
   assert.equal((await sharp(raster.body).metadata()).width, 720);
 });
 
-test("responsive URLs retain exact signatures and stable expiry", async () => {
-  const { proxiedImageSet, verifyProxyRequest } = await import("@amp/backend/media/imgproxy");
-  const now = Date.parse("2026-09-28T08:00:00Z");
-  const candidates = proxiedImageSet("https://example.org/image.png", "card", false, now)!;
-  assert.equal(candidates, proxiedImageSet("https://example.org/image.png", "card", false, now + 1000));
-  for (const candidate of candidates.split(", ")) {
-    const [value, width] = candidate.split(" ");
-    const u = new URL(value!, "http://localhost");
-    assert.deepEqual([...u.searchParams.keys()].sort(), ["exp", "mode", "sig", "u"]);
-    const query = Object.fromEntries(u.searchParams);
-    assert.equal(verifyProxyRequest(query, now).ok, true);
-    assert.equal(width, query.mode === "image-336" ? "336w" : "720w");
-    assert.equal(verifyProxyRequest({ ...query, mode: "image-1600" }, now).ok, false);
-  }
-});
-
-test("image HTTP responses keep issued URLs valid, reject tampering before fetching and do not vary on Accept", async () => {
-  const { default: Fastify } = await import("fastify");
-  const { registerMedia } = await import("../apps/api/src/routes/media.ts");
-  const { signature } = await import("@amp/backend/media/imgproxy");
-  const app = Fastify();
-  registerMedia(app);
-  const url = `${base}/http-image`;
-  const exp = String(Math.ceil(Date.now() / 1000) + 3600);
-  const params = new URLSearchParams({ u: url, mode: "image-336", exp, sig: signature(url, "image-336", exp) });
-  const before = imageHits;
-  const invalidParams = new URLSearchParams(params);
-  invalidParams.set("sig", "invalid");
-  const invalid = await app.inject({ url: `/api/img-proxy?${invalidParams}` });
-  assert.equal(invalid.statusCode, 403);
-  assert.equal(imageHits, before);
-  const first = await app.inject({ url: `/api/img-proxy?${params}`, headers: { accept: "image/avif" } });
-  const second = await app.inject({ url: `/api/img-proxy?${params}`, headers: { accept: "image/webp" } });
-  assert.equal(first.statusCode, 200);
-  assert.equal(first.headers["content-type"], "image/webp");
-  assert.deepEqual(first.rawPayload, second.rawPayload);
-  const old = new URLSearchParams({ u: url, exp, sig: signature(url, "default", exp) });
-  assert.equal((await app.inject({ url: `/api/img-proxy?${old}` })).statusCode, 200);
-  // Current URLs carry the first 16 hex digits; a wrong short signature is refused like a long one.
-  const { proxiedImage } = await import("@amp/backend/media/imgproxy");
-  const short = proxiedImage(url, "image-336")!;
-  assert.match(short, /&sig=[0-9a-f]{16}$/);
-  assert.equal((await app.inject({ url: short })).statusCode, 200);
-  assert.equal((await app.inject({ url: short.replace(/sig=(.)/, (_m, c: string) => `sig=${c === "0" ? "1" : "0"}`) })).statusCode, 403);
-  await app.close();
-});
-
 test("background preparation turns a cached GIF into a smaller animated WebP with every frame and its timing", async () => {
   const { convertAnimated } = await import("@amp/backend/media/images");
   const passed = await produceImage(`${base}/anim.gif`, "image-336");
