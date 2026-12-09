@@ -61,8 +61,13 @@ async function querySiteStats(now: Date): Promise<SiteStats> {
   return sql.begin("isolation level repeatable read read only", async (db) => {
     const dayAgo = new Date(now.getTime() - 24 * 3600_000);
     const replacements = await admissionReplacementSeats(now, db);
-    const [[row], kinds, sample, latest] = await Promise.all([
-      db<Array<Omit<SiteStats, "sourceKinds" | "day" | "sampleSources" | "latest"> & { collected: number; selectedDay: number }>>`
+    // Hour by hour: how many arrived after each of the last 24 hour marks (`since[0]` is an hour before the snapshot,
+    // `since[23]` is `dayAgo`), in one pass each; an hour's own count is the difference between two marks. The newest
+    // mark has no upper bound, as `day` has none, so the hours add up to `day` exactly. Written out mark by mark so
+    // the data-ownership check reads plain SQL.
+    const since = Array.from({ length: 24 }, (_, index) => new Date(now.getTime() - (index + 1) * 3600_000));
+    const [[row], kinds, sample, latest, collectedHours, selectedHours] = await Promise.all([
+      db<Array<Omit<SiteStats, "sourceKinds" | "day" | "hours" | "sampleSources" | "latest"> & { collected: number; selectedDay: number }>>`
       SELECT (SELECT count(*) FROM sources WHERE enabled AND lane = 'news')::int AS sources,
              (SELECT count(*) FROM sources WHERE enabled AND lane = 'news' AND participation_mode = 'hot_signal')::int AS "heatOnlySources",
              (SELECT count(*) FROM publications p WHERE p.visibility <> 'withdrawn' AND ${originalPostAdmissionCondition()})::int AS items,
@@ -77,7 +82,35 @@ async function querySiteStats(now: Date): Promise<SiteStats> {
       WHERE enabled AND lane='news' ORDER BY id`,
       db<{ id: string; title: string; source: string }[]>`SELECT p.article_id AS id,p.title,s.name AS source
       FROM publications p JOIN sources s ON s.id=p.source_id WHERE ${selectedCondition(now)} AND (p.seat OR p.article_id=ANY(${replacements}::text[])) ORDER BY p.sort_at DESC,p.article_id DESC LIMIT 8`,
+      db<Array<Record<string, number>>>`SELECT
+        count(*) FILTER (WHERE p.discovered_at > ${since[0]!})::int AS h0, count(*) FILTER (WHERE p.discovered_at > ${since[1]!})::int AS h1, count(*) FILTER (WHERE p.discovered_at > ${since[2]!})::int AS h2,
+        count(*) FILTER (WHERE p.discovered_at > ${since[3]!})::int AS h3, count(*) FILTER (WHERE p.discovered_at > ${since[4]!})::int AS h4, count(*) FILTER (WHERE p.discovered_at > ${since[5]!})::int AS h5,
+        count(*) FILTER (WHERE p.discovered_at > ${since[6]!})::int AS h6, count(*) FILTER (WHERE p.discovered_at > ${since[7]!})::int AS h7, count(*) FILTER (WHERE p.discovered_at > ${since[8]!})::int AS h8,
+        count(*) FILTER (WHERE p.discovered_at > ${since[9]!})::int AS h9, count(*) FILTER (WHERE p.discovered_at > ${since[10]!})::int AS h10, count(*) FILTER (WHERE p.discovered_at > ${since[11]!})::int AS h11,
+        count(*) FILTER (WHERE p.discovered_at > ${since[12]!})::int AS h12, count(*) FILTER (WHERE p.discovered_at > ${since[13]!})::int AS h13, count(*) FILTER (WHERE p.discovered_at > ${since[14]!})::int AS h14,
+        count(*) FILTER (WHERE p.discovered_at > ${since[15]!})::int AS h15, count(*) FILTER (WHERE p.discovered_at > ${since[16]!})::int AS h16, count(*) FILTER (WHERE p.discovered_at > ${since[17]!})::int AS h17,
+        count(*) FILTER (WHERE p.discovered_at > ${since[18]!})::int AS h18, count(*) FILTER (WHERE p.discovered_at > ${since[19]!})::int AS h19, count(*) FILTER (WHERE p.discovered_at > ${since[20]!})::int AS h20,
+        count(*) FILTER (WHERE p.discovered_at > ${since[21]!})::int AS h21, count(*) FILTER (WHERE p.discovered_at > ${since[22]!})::int AS h22, count(*) FILTER (WHERE p.discovered_at > ${since[23]!})::int AS h23
+      FROM publications p WHERE p.visibility <> 'withdrawn' AND ${originalPostAdmissionCondition()} AND p.discovered_at > ${dayAgo}`,
+      db<Array<Record<string, number>>>`SELECT
+        count(*) FILTER (WHERE p.timeline_at > ${since[0]!})::int AS h0, count(*) FILTER (WHERE p.timeline_at > ${since[1]!})::int AS h1, count(*) FILTER (WHERE p.timeline_at > ${since[2]!})::int AS h2,
+        count(*) FILTER (WHERE p.timeline_at > ${since[3]!})::int AS h3, count(*) FILTER (WHERE p.timeline_at > ${since[4]!})::int AS h4, count(*) FILTER (WHERE p.timeline_at > ${since[5]!})::int AS h5,
+        count(*) FILTER (WHERE p.timeline_at > ${since[6]!})::int AS h6, count(*) FILTER (WHERE p.timeline_at > ${since[7]!})::int AS h7, count(*) FILTER (WHERE p.timeline_at > ${since[8]!})::int AS h8,
+        count(*) FILTER (WHERE p.timeline_at > ${since[9]!})::int AS h9, count(*) FILTER (WHERE p.timeline_at > ${since[10]!})::int AS h10, count(*) FILTER (WHERE p.timeline_at > ${since[11]!})::int AS h11,
+        count(*) FILTER (WHERE p.timeline_at > ${since[12]!})::int AS h12, count(*) FILTER (WHERE p.timeline_at > ${since[13]!})::int AS h13, count(*) FILTER (WHERE p.timeline_at > ${since[14]!})::int AS h14,
+        count(*) FILTER (WHERE p.timeline_at > ${since[15]!})::int AS h15, count(*) FILTER (WHERE p.timeline_at > ${since[16]!})::int AS h16, count(*) FILTER (WHERE p.timeline_at > ${since[17]!})::int AS h17,
+        count(*) FILTER (WHERE p.timeline_at > ${since[18]!})::int AS h18, count(*) FILTER (WHERE p.timeline_at > ${since[19]!})::int AS h19, count(*) FILTER (WHERE p.timeline_at > ${since[20]!})::int AS h20,
+        count(*) FILTER (WHERE p.timeline_at > ${since[21]!})::int AS h21, count(*) FILTER (WHERE p.timeline_at > ${since[22]!})::int AS h22, count(*) FILTER (WHERE p.timeline_at > ${since[23]!})::int AS h23
+      FROM publications p WHERE ${selectedCondition(now)} AND (p.seat OR p.article_id=ANY(${replacements}::text[])) AND p.timeline_at > ${dayAgo}`,
     ]);
+    /** Counts per hour, oldest first, from the counts after each mark. */
+    const perHour = ([after]: Array<Record<string, number>>) =>
+      Array.from({ length: 24 }, (_, index) => {
+        const mark = 23 - index;
+        return after![`h${mark}`]! - (mark ? after![`h${mark - 1}`]! : 0);
+      });
+    const collectedBy = perHour(collectedHours),
+      selectedBy = perHour(selectedHours);
     const { collected, selectedDay, ...totals } = row!;
     const value: SiteStats = {
       ...totals,
@@ -93,6 +126,11 @@ async function querySiteStats(now: Date): Promise<SiteStats> {
         .slice(0, 180)
         .map(({ view }) => view),
       day: { collected, selected: selectedDay },
+      hours: Array.from({ length: 24 }, (_, index) => ({
+        start: new Date(now.getTime() - (24 - index) * 3600_000).toISOString(),
+        collected: collectedBy[index]!,
+        selected: selectedBy[index]!,
+      })),
       latest,
     };
     return value;

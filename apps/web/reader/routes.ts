@@ -19,6 +19,12 @@ export default [
     route("en?/metals", "routes/metals.tsx"),
     // Agent 接入 (TASK-1011): pick what to follow, copy one sentence for your own AI.
     route("en?/agent", "routes/agent.tsx"),
+    // 关于 (TASK-0943): the figures, the flow, the last 24 hours, the latest picks and who is followed.
+    route("en?/about", "routes/about.tsx"),
+    // 收藏 (TASK-0944): everything saved on this device, and its backup.
+    route("en?/starred", "routes/starred.tsx"),
+    // 分类 (TASK-0945): countries as ranked bars, metals as element tiles, companies as a name list.
+    route("en?/topics", "routes/topics.tsx"),
     route("*", "routes/not-found.tsx"),
   ]),
 ] satisfies RouteConfig;

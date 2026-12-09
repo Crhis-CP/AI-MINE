@@ -41,6 +41,12 @@ export const READER_PAGES = {
   metals: /^\/(?:en\/)?metals\/?$/,
   // Agent 接入 (TASK-1011): one page of its own, no list or reading page links into another build.
   agent: /^\/(?:en\/)?agent\/?$/,
+  // 关于 (TASK-0943).
+  about: /^\/(?:en\/)?about\/?$/,
+  // 收藏 (TASK-0944): one address; the kind shown is in the query.
+  starred: /^\/(?:en\/)?starred\/?$/,
+  // 分类 (TASK-0945): the directory only; a topic's own page (/topics/:slug) is not rewritten yet.
+  topics: /^\/(?:en\/)?topics\/?$/,
 } as const satisfies Record<string, RegExp>;
 export type ReaderPage = keyof typeof READER_PAGES;
 

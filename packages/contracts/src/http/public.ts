@@ -22,6 +22,15 @@ export const SiteStats = z.strictObject({
   selected: z.number(),
   dailies: z.number(),
   day: z.strictObject({ collected: z.number(), selected: z.number() }),
+  /**
+   * The same last 24 hours hour by hour, oldest first (TASK-0943: the About page draws when the day's news came in).
+   * Each hour ends where the next begins and the last ends at the snapshot, so the hours add up to `day` exactly.
+   * `collected` counts by discovery time and `selected` by timeline time, as `day` does. Optional and additive.
+   */
+  hours: z
+    .array(z.strictObject({ start: z.iso.datetime(), collected: z.int().nonnegative(), selected: z.int().nonnegative() }))
+    .length(24)
+    .optional(),
   sampleSources: z
     .array(z.strictObject({ name: z.string(), kind: z.string(), heatOnly: z.boolean() }))
     .max(180)
