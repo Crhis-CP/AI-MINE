@@ -197,7 +197,7 @@ export function buildMcpServer(): McpServer {
       ].join("\n"),
       // The largest tool input (latest: seven fields and two lists of at most five, counted key by key and item by item)
       // has 17 elements; reject broad/nested structures before schema validation.
-      maxToolInputElements: 20,
+      maxToolInputElements: 17,
     },
   );
 
@@ -205,7 +205,7 @@ export function buildMcpServer(): McpServer {
     T.latest,
     {
       description: toolDescription(
-        `Get the latest ${SITE.name} items for a 24-hour or 7-day briefing. Prefer selected mode unless the user explicitly asks for every public item. Give country and metal codes for a brief on what the user follows, and include_laws for newly published laws there. Do not use this for named-topic search or multi-source event context.`,
+        `Get the latest ${SITE.name} items for a 24-hour or 7-day briefing. Prefer selected mode unless the user explicitly asks for every public item. Give country and metal codes for a brief on what the user follows, and include_laws for newly published laws there; any of the three reads like the daily brief, by source publication time. Do not use this for named-topic search or multi-source event context.`,
       ),
       inputSchema: LATEST_INPUT,
       annotations: ANNOTATIONS,
@@ -222,7 +222,18 @@ export function buildMcpServer(): McpServer {
           law: args.include_laws,
         });
         const { news: _summary, ...laws } = briefData(brief);
-        return ok(briefAnswer(brief), { schemaVersion: 1, items: brief.news, ...laws }, true);
+        // The brief's read is by source time (as /api/v1/agent/brief); query says so, in the same place as the plain read.
+        const query = {
+          mode: args.mode,
+          window: args.window,
+          by: "published",
+          category: canonicalCategoryFilter(args.category),
+          country: brief.query.countries,
+          metal: brief.query.metals,
+          include_laws: !!args.include_laws,
+          limit: args.limit,
+        };
+        return ok(briefAnswer(brief), { schemaVersion: 1, query, items: brief.news, ...laws }, true);
       }
       const query = {
         mode: args.mode,
@@ -491,7 +502,9 @@ export function serverCard() {
     version: PUBLIC_VERSIONS.mcp,
     description: `${SITE.name}：全球金属矿业的中文资讯、日报和各国新公布的法律法规。匿名、只读。`,
     websiteUrl: config.siteUrl,
-    remotes: [{ type: "streamable-http", url: `${config.siteUrl}/api/mcp`, supportedProtocolVersions: ["2026-07-28", ...SUPPORTED_PROTOCOL_VERSIONS] }],
+    remotes: [
+      { type: "streamable-http", url: `${config.siteUrl}/api/mcp`, supportedProtocolVersions: [...new Set(["2026-07-28", ...SUPPORTED_PROTOCOL_VERSIONS])] },
+    ],
   };
 }
 

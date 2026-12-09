@@ -183,6 +183,22 @@ test("all public MCP tools run under public_read; rights, current withdrawal and
   assert.match(brief.content[0].text, /每日简报 · 阿根廷 · 铜 · /);
   assert.ok(Array.isArray(brief.structuredContent.items) && brief.structuredContent.laws_unavailable === false);
   assert.ok(Array.isArray(brief.structuredContent.laws));
+  assert.deepEqual(
+    { by: brief.structuredContent.query.by, country: brief.structuredContent.query.country, metal: brief.structuredContent.query.metal },
+    { by: "published", country: ["AR"], metal: ["cu"] },
+    "the brief's read says it is by source time, where the plain read's query is",
+  );
+  // The largest call the tool takes (every field, both lists full) is within the element limit.
+  const fullest = await call(T.latest, {
+    mode: "all",
+    window: "7d",
+    limit: 10,
+    category: "policy_regulation",
+    country: ["AR", "CL", "PE", "BO", "BR"],
+    metal: ["cu", "au", "ag", "li", "ni"],
+    include_laws: true,
+  });
+  assert.equal(fullest.isError, undefined, JSON.stringify(fullest));
   const briefHttp = await server.request("/api/v1/agent/brief?country=AR&metal=cu&mode=all&window=7d");
   assert.equal(briefHttp.status, 200);
   assert.match(await briefHttp.text(), /每日简报 · 阿根廷 · 铜 · /);
@@ -214,6 +230,8 @@ test("all public MCP tools run under public_read; rights, current withdrawal and
       params: { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} } },
     }),
   });
+  const cardVersions: string[] = serverCard.remotes[0].supportedProtocolVersions;
+  assert.equal(new Set(cardVersions).size, cardVersions.length, "the card lists each version once");
   for (const version of rpc(await discover.text()).result.supportedVersions)
     assert.ok(serverCard.remotes[0].supportedProtocolVersions.includes(version), `the card lists ${version}`);
   // The item feeds take the same choices; without them, and with unknown parameters, they are as before.
@@ -229,6 +247,9 @@ test("all public MCP tools run under public_read; rights, current withdrawal and
     assert.equal((await feed(`${path}?country=ZZ`)).status, 400, path);
     assert.equal((await feed(`${path}?metal=gold`)).status, 400, path);
     assert.equal((await feed(`${path}?utm_source=x`)).text, (await feed(path)).text, path);
+    // A template left empty is no filter; case and a repeated parameter are forgiven.
+    assert.equal((await feed(`${path}?country=&metal=&utm_source=x`)).text, (await feed(path)).text, path);
+    assert.equal((await feed(`${path}?country=ar&country=cl&metal=CU`)).text, narrowed.text, path);
   }
   const policyFilters = {
     q: "",

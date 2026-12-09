@@ -219,6 +219,7 @@ function feedScope(kind: ItemFeedKind, category: CategoryFilterKey | null, now: 
 
 /** A feed narrowed to countries and metals (TASK-1012): the same choices as an agent's daily brief. */
 export type FeedFilter = Pick<BriefFilter, "countries" | "metals">;
+const FILTERED_READ = 300;
 
 export async function itemFeed(
   kind: ItemFeedKind,
@@ -230,10 +231,11 @@ export async function itemFeed(
   const includeContent = kind === "selected-full";
   const replacements = kind === "all" ? [] : await admissionReplacementSeats(now);
   // Narrowed, the feed's items are the brief's for the last 7 days (the public read decides what is public); the
-  // feed's own scope below still applies to every one of them.
+  // feed's own scope below still applies to every one of them, so the read takes more than the 50 it shows and the
+  // scope picks the newest 50 that pass it, instead of cutting first and showing fewer.
   const filtered =
     filter && (filter.countries.length || filter.metals.length)
-      ? (await briefNews({ ...filter, mode: kind === "all" ? "all" : "selected", window: "7d", limit: 50 }, now)).items.map((item) => item.id)
+      ? (await briefNews({ ...filter, mode: kind === "all" ? "all" : "selected", window: "7d", limit: FILTERED_READ }, now)).items.map((item) => item.id)
       : null;
   const allIds = filtered
     ? filtered

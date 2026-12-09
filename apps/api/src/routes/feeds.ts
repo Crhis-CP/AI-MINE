@@ -1,5 +1,7 @@
 // RSS routes. Unknown query parameters are accepted and never change content; country and metal (TASK-1012) narrow
-// the item feeds with the daily brief's codes, and a value outside them is a 400 rather than an unfiltered feed.
+// the three item feeds (/feed.xml, /feed/all.xml, /feed/full.xml) with the daily brief's codes, and a value outside
+// them is a 400 rather than an unfiltered feed. An empty value is no filter; case and repeated parameters are forgiven.
+// The category feeds keep ignoring both, like any other query parameter.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { RSS_CACHE_CONTROL } from "@amp/contracts/http-policy";
 import { dailyFeed, policyFeed, isFeedCategory, itemFeed, type FeedFilter, type ItemFeedKind } from "@amp/backend/publication/feeds";
@@ -21,8 +23,14 @@ const FeedFilterQuery = AgentBriefQuery.pick({ country: true, metal: true });
 /** undefined: a country or metal that is not one of the brief's codes. */
 function feedFilter(req: FastifyRequest): FeedFilter | null | undefined {
   const raw = req.query as Record<string, unknown>;
-  if (raw.country === undefined && raw.metal === undefined) return null;
-  const parsed = FeedFilterQuery.safeParse({ country: raw.country, metal: raw.metal });
+  const value = (v: unknown, upper: boolean) => {
+    const text = (Array.isArray(v) ? v.join(",") : typeof v === "string" ? v : "").replace(/\s+/g, "");
+    return text ? (upper ? text.toUpperCase() : text.toLowerCase()) : undefined;
+  };
+  const country = value(raw.country, true),
+    metal = value(raw.metal, false);
+  if (country === undefined && metal === undefined) return null;
+  const parsed = FeedFilterQuery.safeParse({ country, metal });
   if (!parsed.success) return undefined;
   const countries = agentList(parsed.data.country);
   return countries.every(isBriefCountry) ? { countries, metals: agentList(parsed.data.metal) as AgentMetal[] } : undefined;
