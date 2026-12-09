@@ -19580,7 +19580,17 @@
                   "minimum": 0,
                   "type": "integer"
                 },
+                "machine_views": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
                 "page_views": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "repeat_views": {
                   "maximum": 9007199254740991,
                   "minimum": 0,
                   "type": "integer"
@@ -19602,7 +19612,9 @@
                 "day",
                 "visitors",
                 "page_views",
-                "english_views"
+                "english_views",
+                "repeat_views",
+                "machine_views"
               ],
               "type": "object"
             },
@@ -20458,7 +20470,17 @@
                   "minimum": 0,
                   "type": "integer"
                 },
+                "machine_views": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
                 "page_views": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "repeat_views": {
                   "maximum": 9007199254740991,
                   "minimum": 0,
                   "type": "integer"
@@ -20480,7 +20502,9 @@
                 "day",
                 "visitors",
                 "page_views",
-                "english_views"
+                "english_views",
+                "repeat_views",
+                "machine_views"
               ],
               "type": "object"
             },
