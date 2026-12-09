@@ -14,6 +14,7 @@ import { AdminPage, Badge, Card, Dot, Empty, Stat, Time } from "@amp/web/admin-u
 import { num } from "@amp/web/admin-format";
 import { overviewVerdict } from "./overview-verdict.ts";
 import { SourcesCard } from "./overview-sources.tsx";
+import { SpendCard } from "./overview-spend.tsx";
 
 type Overview = z.infer<typeof privateSchemas.OpsOverview>;
 type Problem = Overview["problems"]["items"][number];
@@ -272,6 +273,12 @@ export default function OpsOverviewPage({ loaderData }: { loaderData: Awaited<Re
                           lasts(a.days)
                         )}
                       </span>
+                      {a.topped_up !== null && a.granted !== null && (
+                        <span className="block text-[12px] text-ink-4">
+                          充值 ¥{num(a.topped_up, 2)}
+                          {a.granted ? `，赠送 ¥${num(a.granted, 2)}` : ""}
+                        </span>
+                      )}
                     </span>
                   </li>
                 ))}
@@ -310,6 +317,8 @@ export default function OpsOverviewPage({ loaderData }: { loaderData: Awaited<Re
           </Card>
         </div>
       </div>
+
+      <SpendCard spend={o.model_spend} today={o.today} />
 
       <SourcesCard sources={o.sources} problems={o.problems} />
 
