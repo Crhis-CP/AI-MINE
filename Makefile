@@ -1,4 +1,4 @@
-# Entry points (docs/06-agents/01-parallel-development-rules.md §8.1; ADR-0017). Commit after `npm run check`;
+# Entry points (scripts/verify/README.md; ADR-0017). Commit after `npm run check`;
 # merge on a `make verify` receipt for the PR's final commit, from any executor. A hosted CI is only one of
 # them: GitHub Actions runs this same target (.github/workflows/verify.yml; TASK-0015), as the required make-verify check.
 #   make verify [TASK=TASK-nnnn] [SHA=<40 hex>]    every check, a receipt in .verify/receipts/

@@ -15,11 +15,14 @@
  *   not a mining instrument, release what the keyword gate wrongly refused, and add the Chinese title and importance.
  *   Off (the default) is the shadow: triage runs and is stored, publication stays exactly as the keyword gate decides,
  *   and `node scripts/policy-regate.ts --triage-shadow` reports what enforcing would change.
+ * - POLICY_NEWS_TIPS=off stops 新闻反查官方原文 (TASK-0923): the policy line no longer reads the news line's stored links
+ *   as tips. On by default; the rest of the policy line runs the same either way, and the news line is never touched.
  */
 import { environmentValue, sourceCollectionEnabled } from "@amp/backend/config";
 
 export const policyPilotEnabled = () => environmentValue("POLICY_PILOT_ENABLED") === "true";
 export const policyModelStagesEnabled = () => environmentValue("POLICY_MODEL_STAGES_ENABLED") === "true";
+export const policyNewsTipsEnabled = () => environmentValue("POLICY_NEWS_TIPS") !== "off";
 export const policyTriageEnforced = () => environmentValue("POLICY_TRIAGE_ENFORCE") === "true";
 export const policyVisionEnabled = () => policyModelStagesEnabled() && environmentValue("POLICY_VISION_ENABLED") === "true";
 /** Archive may run: the general and policy collection switches are on and the operator has resumed the pilot. */

@@ -1,4 +1,4 @@
-// Stage `path-guard` (docs/06-agents/01-parallel-development-rules.md §3.3; lanes.yaml): every file a PR
+// Stage `path-guard` (AGENTS.md; lanes.yaml): every file a PR
 // changes must be in its task card's allowed_paths and inside what the card's lane may write:
 //   - the lane's own paths (`owns`, the per_module paths of its modules, the prompts and evals of its
 //     AI capabilities);
@@ -15,6 +15,13 @@
 // that opens them must already be on the base, so a PR cannot open them for itself. A PR that only adds its
 // card (every file under tasks/) still passes as a plan PR (TASK-0015); that is how a card for guarded work
 // lands first.
+//
+// A migration file that is already on the base is never modified or deleted, whatever the card says (TASK-0960:
+// this was a line of text only). `npm run check` runs the stage against the working tree (TASK-0960: a missing
+// allowed_paths entry used to surface only after a twenty-minute CI run), taking the card from the one task card
+// the change touches when the branch name does not say.
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { parse } from "yaml";
 import { git, matchesAny, ROOT, tryGit } from "./lib.ts";
 
@@ -68,8 +75,10 @@ export const DEFAULT_GUARDED = [
   "industry/prompts/**",
   "industry/selection.ts",
   "AGENTS.md",
-  "docs/06-agents/templates/root-AGENTS.md",
 ];
+
+/** Migrations: once on the base, a file here is never changed or deleted (a merged migration may already have run). */
+export const IMMUTABLE = ["database/migrations/**", "modules/*/migrations/**"];
 
 /** Reads a task card's YAML front matter (between the first two `---` lines). */
 export function parseCard(text: string): Record<string, unknown> {
@@ -124,14 +133,20 @@ export function judge(file: string, card: Card, lanes: Lanes): string | null {
 }
 
 /** A PR whose card is not on the base: a plan PR when it adds that card and changes nothing outside tasks/. */
-function planPr(changed: string[], head: string, task: string, root: string): GuardResult {
+function planPr(changed: string[], cardText: string | null, task: string): GuardResult {
   const card = `tasks/${task}.md`;
-  if (!changed.includes(card) || tryGit(["cat-file", "-e", `${head}:${card}`], root) === null) {
+  if (!changed.includes(card) || cardText === null) {
     return { status: "fail", lines: [`${card} is not on the base commit; merge the plan PR with the card first`] };
   }
   const outside = changed.filter((f) => !f.startsWith("tasks/"));
   if (outside.length) return { status: "fail", lines: outside.map((f) => `${f}: a plan PR (${card} is new) may change only tasks/`) };
   return { status: "pass", lines: [`plan PR: adds ${card} and changes only task cards (${changed.length} files)`] };
+}
+
+/** The one task card a change touches (`tasks/TASK-nnnn.md`), or null when it touches none or several. */
+export function cardFromChanges(changed: string[]): string | null {
+  const cards = [...new Set(changed.map((f) => f.match(/^tasks\/(TASK-\d{4})\.md$/)?.[1]).filter((c): c is string => Boolean(c)))];
+  return cards.length === 1 ? cards[0] : null;
 }
 
 /** The task card named by the branch (`agent/<lane>/TASK-nnnn-<slug>`), or null. */
@@ -145,16 +160,33 @@ export type GuardResult = { status: "pass" | "fail" | "skipped"; lines: string[]
  * The stage: changed files between `base` and `head` against lanes.yaml as it is on `base` and the task card:
  * the card as the change leaves it for ordinary paths, the card as it is on `base` for guarded paths.
  */
-export function pathGuard(base: string, head: string, task: string | null, root = ROOT): GuardResult {
+export function pathGuard(base: string, head: string | null, task: string | null, root = ROOT): GuardResult {
   const lanesText = tryGit(["show", `${base}:lanes.yaml`], root);
   if (lanesText === null) return { status: "skipped", lines: ["the base commit has no lanes.yaml (bootstrap: nothing to guard against yet)"] };
-  const changed = git(["diff", "--name-only", "-z", "--no-renames", base, head], root).split("\0").filter(Boolean);
+  // head null: the working tree, untracked files included (npm run check).
+  const range = head ? [base, head] : [base];
+  const list = (args: string[]) => git(args, root).split("\0").filter(Boolean);
+  const changed = [
+    ...new Set([...list(["diff", "--name-only", "-z", "--no-renames", ...range]), ...(head ? [] : list(["ls-files", "-z", "--others", "--exclude-standard"]))]),
+  ];
   if (!changed.length) return { status: "pass", lines: ["no changes against the base"] };
-  if (!task) return { status: "fail", lines: ["no task card: name it with TASK=TASK-nnnn or use a branch agent/<lane>/TASK-nnnn-<slug>"] };
+  const rewritten = list(["diff", "--name-only", "-z", "--no-renames", "--diff-filter=MD", ...range])
+    .filter((f) => matchesAny(f, IMMUTABLE))
+    .map((f) => `${f}: a migration already on the base is never changed or deleted; add a new migration instead`);
+  task ??= cardFromChanges(changed);
+  if (!task)
+    return {
+      status: "fail",
+      lines: [
+        ...rewritten,
+        "no task card: name it with --task TASK-nnnn (make verify TASK=TASK-nnnn), use a branch agent/<lane>/TASK-nnnn-<slug>, or change exactly one tasks/TASK-nnnn.md",
+      ],
+    };
   const lanes = parse(lanesText) as Lanes;
   const baseText = tryGit(["show", `${base}:tasks/${task}.md`], root);
-  const headText = tryGit(["show", `${head}:tasks/${task}.md`], root);
-  if (baseText === null && changed.every((f) => f.startsWith("tasks/"))) return planPr(changed, head, task, root);
+  const cardFile = path.join(root, "tasks", `${task}.md`);
+  const headText = head ? tryGit(["show", `${head}:tasks/${task}.md`], root) : existsSync(cardFile) ? readFileSync(cardFile, "utf8") : null;
+  if (baseText === null && changed.every((f) => f.startsWith("tasks/"))) return planPr(changed, headText, task);
   if (headText === null) {
     return {
       status: "fail",
@@ -184,6 +216,7 @@ export function pathGuard(base: string, head: string, task: string | null, root 
         : `${f}: ${why}`,
     ];
   });
+  lines.unshift(...rewritten);
   return {
     status: lines.length ? "fail" : "pass",
     lines: lines.length

@@ -17709,6 +17709,15 @@
           },
           {
             "in": "query",
+            "name": "week",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-W\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "cursor",
             "required": false,
             "schema": {

@@ -4,12 +4,14 @@ import { beijingDate, beijingMidnight } from "@amp/contracts/time";
 import { type OpsOverview, OpsProblem } from "@amp/contracts/http/private";
 import { latestAlertCheck, providerName } from "@amp/backend/operations/alerts";
 import { processHeartbeats } from "@amp/backend/operations/heartbeat";
-import { accountDaysLeft, flowBetween, reconcileHistory, recentDailySpend } from "@amp/backend/operations/reconcile";
+import { accountDaysLeft, flowBetween, modelSpendDays, reconcileHistory, recentDailySpend } from "@amp/backend/operations/reconcile";
 import { JURISDICTIONS } from "@amp/industry/jurisdictions";
 import { sourceStandings } from "./source-pipeline/run.ts";
 
 /** The worker checks every ten minutes; a last completed check older than this says nothing about now. */
 export const CHECK_STALE_MS = 30 * 60_000;
+/** Days of model spend shown; the balance day ledger keeps 31. */
+const SPEND_DAYS = 14;
 const LEVEL_ORDER = { now: 0, today: 1, digest: 2 } as const;
 
 const warn = (msg: string, error: unknown) =>
@@ -47,7 +49,7 @@ const part = <T>(name: string, read: Promise<T>): Promise<T | null> =>
 
 export async function opsOverview(now = Date.now()): Promise<OpsOverview> {
   const today = beijingDate(now);
-  const [found, balance, processes, flowToday, history, sourcesPart] = await Promise.all([
+  const [found, balance, processes, flowToday, history, sourcesPart, spend] = await Promise.all([
     problems(now),
     part(
       "balance",
@@ -60,6 +62,8 @@ export async function opsOverview(now = Date.now()): Promise<OpsOverview> {
           at: new Date(a.at).toISOString(),
           stale: a.stale,
           days: a.days === null ? null : Math.max(0, a.days),
+          granted: a.granted ?? null,
+          topped_up: a.topped_up ?? null,
         })),
       })),
     ),
@@ -89,6 +93,16 @@ export async function opsOverview(now = Date.now()): Promise<OpsOverview> {
         pipeline: { ...s.pipeline, parked_reasons: s.pipeline.parked_reasons.slice(0, 30) },
       })),
     ),
+    part(
+      "model spend",
+      accountDaysLeft(now).then((accounts) =>
+        Promise.all(
+          accounts
+            .slice(0, 20)
+            .map(async (a) => ({ service: a.service, name: providerName(a.service), days: await modelSpendDays(a.service, SPEND_DAYS, now) })),
+        ),
+      ),
+    ),
   ]);
   return {
     generated_at: new Date(now).toISOString(),
@@ -98,6 +112,7 @@ export async function opsOverview(now = Date.now()): Promise<OpsOverview> {
     processes,
     flow_today: flowToday,
     days: history,
+    model_spend: spend,
     sources: sourcesPart,
   };
 }
