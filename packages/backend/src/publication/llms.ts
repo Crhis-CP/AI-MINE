@@ -1,4 +1,17 @@
-export { agentGuide, latestAnswer, searchItems, searchAnswer, hotAnswer, storyAnswer, dailyAnswer, reportAnswer } from "./agent.ts";
+export {
+  agentGuide,
+  agentSkill,
+  latestAnswer,
+  searchItems,
+  searchAnswer,
+  hotAnswer,
+  storyAnswer,
+  dailyAnswer,
+  reportAnswer,
+  loadBrief,
+  briefAnswer,
+  isBriefCountry,
+} from "./agent.ts";
 // /llms.txt — generated from the site's own configuration; only real, available resources are listed.
 import { SITE, withSubject } from "@amp/industry/site";
 import { CATEGORY_KEYS } from "@amp/contracts/taxonomy";
@@ -50,6 +63,8 @@ export function llmsTxt(opts: {
   lines.push("## 给 Agent 的数据接口", "");
   lines.push("所有接口匿名只读、无需 API Key。", "");
   lines.push(...extra("access"));
+  lines.push(`- [Agent技能说明 skill.md](${u("/skill.md")}): 读一遍就会用；含每天定时取简报的方法`);
+  lines.push(`- [每日简报](${u("/api/v1/agent/brief")}): 可按国家（country=AR,CL）、金属（metal=cu,li）筛选，附新公布的法律法规；匿名只读，适合定时读取`);
   lines.push(`- [Agent中文阅读说明](${u("/api/v1/agent")}): 只会读取网页的Agent从这里开始；资讯、搜索、热点、事件和报告返回与MCP共用的中文答案。`);
   const clients = extra("guideClients");
   if (clients.length) lines.push(`- ${clients.join("、")}使用同一份Agent阅读说明。`);
