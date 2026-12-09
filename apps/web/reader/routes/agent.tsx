@@ -18,6 +18,7 @@ import {
   choicesOf,
   choicesSearch,
   countryName,
+  feedAddress,
   FIRST_COUNTRIES,
   FIRST_METALS,
   metalName,
@@ -444,7 +445,7 @@ export default function AgentPage({ loaderData }: Route.ComponentProps) {
       <h2 className="mt-12 text-[22px] font-bold">{words.others}</h2>
       <div className="mt-4 grid grid-cols-1 gap-3 lg:mt-5 lg:grid-cols-3 lg:gap-5">
         <OtherWay title={words.mcpTitle} body={words.mcpBody} address={`${base}/api/mcp`} action="copy" words={words} copy={copy} />
-        <OtherWay title={words.rssTitle} body={words.rssBody} address={`${base}/feed.xml`} action="copy" words={words} copy={copy} />
+        <OtherWay title={words.rssTitle} body={words.rssBody} address={feedAddress(base, c)} action="copy" words={words} copy={copy} />
         <OtherWay title={words.apiTitle} body={words.apiBody} address={`${base}/openapi-v3.json`} action="open" words={words} copy={copy} />
       </div>
       <p className="mt-6 text-[13px] text-ink-3">

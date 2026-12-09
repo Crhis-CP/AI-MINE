@@ -74,6 +74,11 @@ export function choicesSearch(c: Choices): string {
   return parts.length ? `?${parts.join("&")}` : "";
 }
 export const briefAddress = (base: string, c: Choices) => `${base}${briefPath(c)}`;
+/** The RSS feed for the same countries, metals and picks-or-everything (TASK-1013): what the brief reads, as a feed. */
+export function feedAddress(base: string, c: Choices): string {
+  const query = [c.countries.length ? `country=${c.countries.join(",")}` : "", c.metals.length ? `metal=${c.metals.join(",")}` : ""].filter(Boolean);
+  return `${base}${c.mode === "all" ? "/feed/all.xml" : "/feed.xml"}${query.length ? `?${query.join("&")}` : ""}`;
+}
 
 /** The one sentence a reader sends to their AI. */
 export function sentence(c: Choices, words: AgentWords, locale: Locale, base: string): string {
