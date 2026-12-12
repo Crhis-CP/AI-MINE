@@ -224,7 +224,10 @@ test("phones and tablets show the news map, and a country opens all its news of 
     // The country stays marked on 全部动态 by name and can be taken off there; 精选 for the same country is one tap
     // away in the phone bar (TASK-0587).
     await expect(page.getByRole("link", { name: "取消筛选：智利" })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "看精选或全部" }).getByRole("link", { name: "精选" })).toHaveAttribute("href", "/?jurisdiction=CL");
+    await expect(page.getByRole("navigation", { name: "看精选、全部或热点榜" }).getByRole("link", { name: "精选" })).toHaveAttribute(
+      "href",
+      "/?jurisdiction=CL",
+    );
   } finally {
     await context.close();
   }
@@ -322,7 +325,7 @@ test("a tap on the light/dark switch while the page is still loading is not lost
   }
 });
 
-test("every phone page has the light/dark switch at the top, and the desktop one names itself", { timeout: 90000 }, async () => {
+test("every phone page has the light/dark switch at the top; on desktops it is the 外观 row of the 更多 menu", { timeout: 90000 }, async () => {
   const { context, page, errors } = await open(390, true);
   try {
     // Pages with their own top bar, and pages that get the shell's top row instead.
@@ -362,11 +365,17 @@ test("every phone page has the light/dark switch at the top, and the desktop one
   const desktop = await open(1280);
   try {
     await desktop.page.goto(`${origin}/hot`);
-    const toggle = desktop.page.getByRole("banner").getByRole("button", { name: /^切换到(深色|浅色)$/ });
-    await toggle.hover();
-    await desktop.page.screenshot({ path: ".verify/reader-fixes-header-1280.png", clip: { x: 0, y: 0, width: 1280, height: 140 } });
-    const name = await toggle.getAttribute("aria-label");
-    await expect(desktop.page.getByRole("banner").getByText(name!, { exact: true })).toBeVisible();
+    // TASK-0946: the header keeps search, the 收藏 bookmark and "更多"; language and appearance are rows of that menu.
+    const menu = desktop.page.getByRole("banner").locator("[data-more-menu]");
+    await expect(desktop.page.locator("[data-theme-toggle]").filter({ visible: true })).toHaveCount(0);
+    await menu.locator("summary").click();
+    const toggle = menu.getByRole("button", { name: /^切换到(深色|浅色)$/ });
+    await expect(toggle).toBeVisible();
+    await expect(menu.getByText("外观", { exact: true })).toBeVisible();
+    await desktop.page.screenshot({ path: ".verify/reader-fixes-header-1280.png", clip: { x: 0, y: 0, width: 1280, height: 400 } });
+    const before = await toggle.getAttribute("aria-label");
+    await toggle.click();
+    await expect(desktop.page.locator("html")).toHaveAttribute("data-theme", before === "切换到深色" ? "dark" : "light");
     assert.equal(await desktop.page.locator("[data-phone-fallback-bar]").isVisible(), false);
   } finally {
     await desktop.context.close();
@@ -395,7 +404,7 @@ test("a chosen country can be read as 精选 or 全部, keeping the other condit
         await expect(page).toHaveURL(`${origin}/all?category=commodity_market&jurisdiction=PE`);
       } else {
         await expect(page.getByRole("link", { name: "取消筛选：秘鲁" })).toBeVisible();
-        await expect(page.getByRole("navigation", { name: "看精选或全部" }).getByRole("link", { name: "精选" })).toHaveAttribute(
+        await expect(page.getByRole("navigation", { name: "看精选、全部或热点榜" }).getByRole("link", { name: "精选" })).toHaveAttribute(
           "href",
           "/?category=commodity_market&jurisdiction=PE",
         );
@@ -446,7 +455,7 @@ test("foldables, small and large phones, landscape and tablets: no sideways scro
       // The 精选 | 全部 switch for the chosen country is on screen and fully inside it.
       await page.goto(`${origin}/all?jurisdiction=PE`);
       const picks = page
-        .locator("[data-country-scope], nav[aria-label='看精选或全部']")
+        .locator("[data-country-scope], nav[aria-label='看精选、全部或热点榜']")
         .filter({ visible: true })
         .getByRole("link", { name: "精选", exact: true })
         .first();

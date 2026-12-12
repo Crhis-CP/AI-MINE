@@ -1,10 +1,25 @@
-export { agentGuide, latestAnswer, searchItems, searchAnswer, hotAnswer, storyAnswer, dailyAnswer, reportAnswer } from "./agent.ts";
+export {
+  agentGuide,
+  agentSkill,
+  latestAnswer,
+  searchItems,
+  searchAnswer,
+  hotAnswer,
+  storyAnswer,
+  dailyAnswer,
+  reportAnswer,
+  loadBrief,
+  briefAnswer,
+  isBriefCountry,
+  briefQuery,
+  briefData,
+} from "./agent.ts";
 // /llms.txt — generated from the site's own configuration; only real, available resources are listed.
 import { SITE, withSubject } from "@amp/industry/site";
 import { CATEGORY_KEYS } from "@amp/contracts/taxonomy";
 import { siteUrl } from "./links.ts";
 import { sql } from "../db.ts";
-import { MCP_TOOLS } from "@amp/contracts/mcp";
+import { MCP_TOOLS, MCP_TOOL_NAMES } from "@amp/contracts/mcp";
 import { serverModules, type LlmsLines } from "../modules.ts";
 
 /** Discovery only needs to know whether an entry exists, not count its entire history. */
@@ -18,7 +33,7 @@ export async function loadLlmsAvailability(): Promise<{ hasDailies: boolean; has
 }
 
 export const PUBLIC_VERSIONS = {
-  mcp: "2.1.0",
+  mcp: "2.2.0",
   v1OpenApi: "2.0.0",
 };
 
@@ -50,14 +65,20 @@ export function llmsTxt(opts: {
   lines.push("## 给 Agent 的数据接口", "");
   lines.push("所有接口匿名只读、无需 API Key。", "");
   lines.push(...extra("access"));
+  lines.push(`- [Agent技能说明 skill.md](${u("/skill.md")}): 读一遍就会用；含每天定时取简报的方法`);
+  lines.push(`- [每日简报](${u("/api/v1/agent/brief")}): 可按国家（country=AR,CL）、金属（metal=cu,li）筛选，附新公布的法律法规；匿名只读，适合定时读取`);
   lines.push(`- [Agent中文阅读说明](${u("/api/v1/agent")}): 只会读取网页的Agent从这里开始；资讯、搜索、热点、事件和报告返回与MCP共用的中文答案。`);
   const clients = extra("guideClients");
   if (clients.length) lines.push(`- ${clients.join("、")}使用同一份Agent阅读说明。`);
   lines.push(...extra("ways"));
-  lines.push(`- [MCP Server](${u("/api/mcp")}): 远程 Streamable HTTP，版本 ${PUBLIC_VERSIONS.mcp}；提供 ${tools.join("、")} ${tools.length} 个只读工具`);
+  lines.push(
+    `- [MCP Server](${u("/api/mcp")}): 远程 Streamable HTTP，版本 ${PUBLIC_VERSIONS.mcp}；提供 ${tools.join("、")} ${tools.length} 个只读工具；${MCP_TOOL_NAMES.latest} 可按国家、金属取简报`,
+  );
+  lines.push(`- [MCP Server Card](${u("/api/mcp/server-card")}): 连接前可读的服务器名片（SEP-2127）`);
   lines.push(`- [精选摘要 RSS](${u("/feed.xml")}): 最新 50 条精选摘要，保留标题、站内阅读与原文入口`);
   lines.push(`- [精选全文 RSS](${u("/feed/full.xml")}): 与精选摘要相同的最新 50 条；只对明确允许再分发的来源内联正文`);
   lines.push(`- [全部动态 RSS](${u("/feed/all.xml")}): 最近 7 天公开动态，按真实发布时间倒序`);
+  lines.push(`- [按国家和金属的 RSS](${u("/feed.xml?country=AR&metal=cu,li")}): 以上三个资讯 RSS 都可加 country、metal，代码与每日简报相同`);
   lines.push(`- [法规政策 RSS](${u("/feed/policies.xml")}): 最近50份当前可公开文书的摘要、发布日期与官方原文；不提供正文再分发`);
   if (opts.hasDailies) lines.push(`- [${daily} RSS](${u("/feed/daily.xml")}): 每天 08:00 北京时间发布的${daily}，保留最近 30 期`);
   lines.push(`- [分类 RSS](${u(`/feed/category/${CATEGORY_KEYS[0]}.xml`)}): 按分类订阅精选，slug 支持 ${CATEGORY_KEYS.join(" / ")}`);
@@ -70,7 +91,7 @@ export function llmsTxt(opts: {
   lines.push(...extra("api"));
   lines.push(`- [公开 API v3 · 法规列表与搜索](${u("/api/v3/policies")}): 支持法域、主题、日期与游标；详情 /api/v3/policies/{id}，只消费当前公开资格内的数据`);
   lines.push(`- [OpenAPI v3 规范](${u("/openapi-v3.json")}): 上述 API 的机器可读规范；正文阅读和法规报告等完整端点见此规范`);
-  lines.push(`- [Agent 接入指南](${u("/agent")}): MCP / RSS / REST API 接入说明`);
+  lines.push(`- [Agent 接入](${u("/agent")}): 选国家和金属，复制一句话给你的 AI，每天来取简报`);
   lines.push(`- [使用规则](${u("/terms")})`);
   lines.push(`- [隐私说明](${u("/privacy")})`, "");
   lines.push("## 网站主要页面", "");

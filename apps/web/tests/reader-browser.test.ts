@@ -539,7 +539,8 @@ async function openQualifiedReader(page: Page, path = "/all", expectedVersion = 
     await expect(page.getByRole("button", { name: "加载最新", exact: true })).toHaveCount(0);
     if (deepTimeline) await expect(page.getByRole("heading", { name: "新到的矿业动态" }).first()).toBeVisible();
     else {
-      await expect(page.getByRole("heading", { name: "可核对的矿业动态" })).toBeVisible();
+      if (path === "/starred") await expect(page.locator('[data-saved-row="item:fixture-a"]')).toContainText("可核对的矿业动态");
+      else await expect(page.getByRole("heading", { name: "可核对的矿业动态" })).toBeVisible();
       await expect(page.getByRole("heading", { name: "新到的矿业动态" })).toHaveCount(0);
     }
     phase = `baseline ${path}: ready`;
@@ -601,8 +602,10 @@ test("mobile controls, content refresh, saved withdrawal and system theme work i
   await expect(tabs.getByRole("link")).toHaveCount(5);
   await expect(tabs.getByRole("link", { name: "金属价格", exact: true })).toBeVisible();
   await expect(tabs.getByRole("link", { name: "我的", exact: true })).toBeVisible();
-  await expect(tabs.getByRole("link", { name: "精选", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("navigation", { name: "底部导航" }).getByRole("link", { name: "热点榜" })).toBeVisible();
+  // TASK-0946: one tab for the news; the hot ranking is the third reading inside it, in a row under the list's top bar.
+  await expect(tabs.getByRole("link", { name: "资讯", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(tabs.getByRole("link", { name: "法律法规", exact: true })).toBeVisible();
+  await expect(page.locator("[data-feed-scope]").getByRole("link", { name: "热点榜", exact: true })).toHaveAttribute("href", "/hot");
   const mobileCard = page.locator('[data-item-id="fixture-a"]');
   await expect(mobileCard.locator("header time")).toBeVisible();
   const rowBounds = await mobileCard.boundingBox();
@@ -678,19 +681,22 @@ test("mobile controls, content refresh, saved withdrawal and system theme work i
   await expect(page.getByRole("heading", { name: "新到的矿业动态" })).toBeVisible();
   await expect(page.getByRole("button", { name: "加载最新" })).toHaveCount(0);
   await openQualifiedReader(page, "/starred", "2");
-  await expect(page.getByText("已读", { exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "可核对的矿业动态" })).toBeVisible();
+  // The saved page is the rewritten one (TASK-0942): a row per save; an unread one carries a dot, a read one nothing.
+  const savedRow = page.locator('[data-saved-row="item:fixture-a"]');
+  await expect(savedRow).toContainText("可核对的矿业动态");
+  await expect(savedRow.getByRole("img", { name: "未读" })).toHaveCount(0);
   await page.route("**/api/site/items/saved?**", (route) => route.fulfill({ status: 503, contentType: "application/json", body: "{}" }));
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(page.getByText("部分收藏暂时无法更新", { exact: false })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "可核对的矿业动态" })).toBeVisible();
+  await expect(page.locator("[data-saved-stale]")).toBeVisible();
+  await expect(savedRow).toContainText("可核对的矿业动态");
   await page.unroute("**/api/site/items/saved?**");
-  await page.getByRole("button", { name: "重试", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "可核对的矿业动态" })).toBeVisible();
+  await page.locator("[data-saved-stale]").getByRole("button", { name: "重试", exact: true }).click();
+  await expect(page.locator("[data-saved-stale]")).toHaveCount(0);
+  await expect(savedRow).toContainText("可核对的矿业动态");
   withdrawn = true;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(page.getByText("1 条收藏当前不可查看，已停止展示。", { exact: false })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "可核对的矿业动态" })).toHaveCount(0);
+  await expect(page.locator('[data-saved-gone="1"]')).toContainText("1 条收藏当前不可查看。");
+  await expect(savedRow).toHaveCount(0);
   phase = "theme navigation";
   await page.goto(`${origin}/more`);
   await page.getByRole("radio", { name: "跟随系统" }).filter({ visible: true }).click();
@@ -1124,8 +1130,12 @@ test("saved references import/export and partial refresh preserve usable content
           }),
         });
       });
+      // The saved page is the rewritten one (TASK-0942): a row per save, backup and import in one place.
       await page.goto(`${origin}/starred`);
-      await expect(page.getByRole("heading", { name: "可核对的矿业动态", exact: true })).toBeVisible();
+      const row = (id: string) => page.locator(`[data-saved-row="item:${id}"]`);
+      const staleNote = page.locator("[data-saved-stale]");
+      await expect(row("fixture-a")).toContainText("可核对的矿业动态");
+      await page.getByRole("button", { name: "备份与迁移" }).click();
       await page.getByLabel("导入收藏文件").setInputFiles({
         name: "saved.json",
         mimeType: "application/json",
@@ -1139,10 +1149,12 @@ test("saved references import/export and partial refresh preserve usable content
         ),
       });
       await expect(page.getByRole("status").filter({ hasText: "新增收藏 1 条、已读记录 1 条" })).toBeVisible();
-      await expect(page.getByRole("heading", { name: "收藏 imported", exact: true })).toBeVisible();
-      await expect(page.getByText("已读", { exact: true })).toBeVisible();
+      await expect(row("imported")).toContainText("收藏 imported");
+      // The imported read record takes the unread dot off that row; a save never opened keeps its dot.
+      await expect(row("fixture-a").getByRole("img", { name: "未读" })).toHaveCount(0);
+      await expect(row("imported").getByRole("img", { name: "未读" })).toHaveCount(1);
       const downloadPromise = page.waitForEvent("download");
-      await page.getByRole("button", { name: "导出收藏与已读记录" }).click();
+      await page.getByRole("button", { name: "导出备份文件" }).click();
       const download = await downloadPromise;
       const bundle = JSON.parse(readFileSync((await download.path())!, "utf8"));
       assert.equal(bundle.starred.length, 102);
@@ -1151,13 +1163,15 @@ test("saved references import/export and partial refresh preserve usable content
       assert.deepEqual(Object.keys(bundle.starred[0]).sort(), ["id", "savedAt", "type"]);
       mode = "partial";
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-      await expect(page.getByText("部分收藏暂时无法更新", { exact: false })).toBeVisible();
-      await expect(page.getByRole("heading", { name: "可核对的矿业动态", exact: true })).toHaveCount(0);
-      await expect(page.getByRole("heading", { name: "收藏 saved100", exact: true })).toBeVisible();
+      await expect(staleNote).toContainText("部分收藏暂时无法更新");
+      await expect(row("fixture-a")).toHaveCount(0);
+      await expect(page.locator('[data-saved-gone="1"]')).toBeVisible();
+      await expect(row("saved100")).toContainText("收藏 saved100");
       mode = "failed";
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-      await expect(page.getByText("部分收藏暂时无法更新", { exact: false })).toBeVisible();
-      await expect(page.getByRole("heading", { name: "可核对的矿业动态", exact: true })).toHaveCount(0);
+      await expect(staleNote).toContainText("部分收藏暂时无法更新");
+      await expect(row("fixture-a"), "a failed check does not bring back what was withdrawn").toHaveCount(0);
+      await expect(row("saved100")).toContainText("收藏 saved100");
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
       assert.deepEqual(blocked, []);
     } finally {
@@ -1356,7 +1370,9 @@ test("phone feed scope and sheet preserve mining filters and close on desktop re
     });
     await page.goto(origin);
     const bar = page.locator("[data-phone-bar]");
-    await expect(bar.getByRole("navigation", { name: "看精选或全部" })).toBeVisible();
+    // The switch has a row of its own under the bar since it has three readings (TASK-0946).
+    const scopeRow = page.locator("[data-feed-scope]");
+    await expect(scopeRow.getByRole("navigation", { name: "看精选、全部或热点榜" })).toBeVisible();
     await expect(page.getByRole("combobox", { name: "国家 / 地区" })).toBeHidden();
     await page.screenshot({ path: ".verify/feed-phone-bar-390.png" });
     filterPhase = "choose jurisdiction";
@@ -1393,9 +1409,9 @@ test("phone feed scope and sheet preserve mining filters and close on desktop re
     await expect(sheet).not.toBeVisible();
     await expect(page.getByRole("link", { name: "取消筛选：项目建设", exact: true })).toBeVisible();
     filterPhase = "switch feed scope";
-    await bar.getByRole("navigation", { name: "看精选或全部" }).getByRole("link", { name: "全部", exact: true }).click();
+    await scopeRow.getByRole("navigation", { name: "看精选、全部或热点榜" }).getByRole("link", { name: "全部", exact: true }).click();
     await expect(page).toHaveURL(/\/all\?/);
-    await expect(bar.getByRole("navigation", { name: "看精选或全部" }).getByRole("link", { name: "全部", exact: true })).toHaveAttribute(
+    await expect(scopeRow.getByRole("navigation", { name: "看精选、全部或热点榜" }).getByRole("link", { name: "全部", exact: true })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -1472,15 +1488,17 @@ test("reader links prefetch on press rather than hover, and failed copy never cl
       });
       document.execCommand = () => false;
     });
-    const copy = page.getByRole("button", { name: /复制/ }).first();
+    // The Agent page is the rewritten reader's (TASK-1011): it says so in a status line under the button.
+    const copy = page.getByRole("button", { name: "复制这句话", exact: true });
+    const said = page.getByRole("status").filter({ hasText: /复制/ });
     await copy.click();
-    await expect(copy).toHaveAccessibleName("复制失败，请手动选择");
+    await expect(said).toHaveText("没能复制，请长按上面的文字自己复制");
     assert.equal(await page.locator("textarea").count(), 0);
     await page.evaluate(() => {
       document.execCommand = () => true;
     });
     await copy.click();
-    await expect(copy).toHaveAccessibleName("已复制");
+    await expect(said).toHaveText("已复制，去发给你的 AI 吧");
     assert.deepEqual(blocked, []);
   } finally {
     await context.close();
@@ -1496,20 +1514,38 @@ test("about flow uses supplied sources and headlines on desktop and phone, with 
         errors: string[] = [];
       page.on("pageerror", (e) => errors.push(e.message));
       await page.goto(`${origin}/about`);
-      const canvas = page.locator("canvas");
-      await expect(canvas).toBeVisible();
-      await expect(page.getByRole("link", { name: /最近精选.*可核对的矿业动态/ }).filter({ visible: true })).toHaveAttribute("href", "/items/fixture-a");
-      assert.equal(await canvas.evaluate((e) => e.tabIndex), -1);
+      // The rewritten page (TASK-0942): the flow is a drawing of beads moved by CSS, one for the width; the
+      // names of the sources followed and the latest picks are the API's own.
+      const flow = page.locator("[data-about-how] [data-flow]").filter({ visible: true });
+      await expect(flow).toHaveCount(1);
+      assert.equal(await flow.getAttribute("aria-hidden"), "true", "the drawing is not read out or focused; the four figures say it");
+      await expect(
+        page
+          .locator("[data-about-picks]")
+          .getByRole("link", { name: /可核对的矿业动态/ })
+          .filter({ visible: true }),
+      ).toHaveAttribute("href", "/items/fixture-a");
+      for (const name of ["合成矿业公告", "合成行业信号"]) await expect(page.locator("[data-about-tracking]")).toContainText(name);
+      await expect(page.locator('[data-figure="sources"] [data-figure-value]')).toHaveText("2");
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-      await expect.poll(() => canvas.evaluate((e) => (e as HTMLCanvasElement).width)).toBeGreaterThan(300);
-      if (width === 1440) {
-        const first = await canvas.evaluate((e) => (e as HTMLCanvasElement).toDataURL());
-        await expect.poll(() => canvas.evaluate((e) => (e as HTMLCanvasElement).toDataURL())).not.toBe(first);
-      }
-      const light = await canvas.evaluate((e) => (e as HTMLCanvasElement).toDataURL());
+      assert.ok((await flow.boundingBox())!.height > 40);
+      // The beads move unless the reader asked for less motion.
+      const moving = () =>
+        flow.evaluate(
+          (svg) =>
+            svg
+              .getAnimations({ subtree: true })
+              .filter((animation) => animation.playState === "running" && Number(animation.effect?.getComputedTiming().duration) > 100).length,
+        );
+      if (width === 1440) await expect.poll(moving).toBeGreaterThan(0);
+      else assert.equal(await moving(), 0, "reduced motion: the beads stand still");
+      // Light and dark each have their own bead and gold.
+      const paint = () => page.evaluate(() => ["--bead", "--gold"].map((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()));
+      const light = await paint();
+      assert.ok(light.every(Boolean), light.join(" "));
       await page.emulateMedia({ colorScheme: "dark" });
       await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-      await expect.poll(() => canvas.evaluate((e) => (e as HTMLCanvasElement).toDataURL())).not.toBe(light);
+      await expect.poll(paint).not.toEqual(light);
       await page.screenshot({ path: `.verify/about-flow-${width}.png` });
       assert.deepEqual(errors, []);
       assert.deepEqual(blocked, []);
@@ -1558,23 +1594,22 @@ test("phone page bars return through reading history and fall back to the parent
     const blocked = await isolateBrowser(context, [origin]),
       page = await context.newPage();
     await page.goto(`${origin}/starred`);
-    const bar = page.locator("[data-phone-bar]");
-    await expect(bar.getByRole("button", { name: "我的", exact: true })).toBeVisible();
-    await bar.getByRole("button", { name: "我的", exact: true }).click();
+    // The rewritten saved page (TASK-0942) draws no bar of its own: the way back to 我的 is the tab lit under it.
+    const mine = page.getByRole("navigation", { name: "底部导航" }).getByRole("link", { name: "我的" });
+    await expect(mine).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("[data-phone-fallback-bar]")).toBeVisible();
+    await mine.click();
     await expect(page).toHaveURL(`${origin}/more`);
+    const bar = page.locator("[data-phone-bar]");
     await page.getByRole("link", { name: "Agent 接入", exact: true }).filter({ visible: true }).click();
     await expect(page).toHaveURL(`${origin}/agent`);
+    // The Agent page is a document of the rewritten reader (TASK-1011); its own bar goes back to where the reader was.
     await expect(bar.getByRole("button", { name: "返回", exact: true })).toBeVisible();
-    await page.evaluate(() => window.scrollTo(0, 1200));
-    await expect(bar.getByText("Agent 接入", { exact: true })).toHaveAttribute("aria-hidden", "false");
-    await expect
-      .poll(() => page.getByRole("tablist", { name: "接入方式" }).evaluate((e) => e.parentElement!.getBoundingClientRect().top))
-      .toBeGreaterThanOrEqual(47);
-    await page.getByRole("link", { name: /反馈/ }).filter({ visible: true }).first().click();
-    await expect(page).toHaveURL(/\/feedback(?:\?|$)/);
-    await bar.getByRole("button", { name: "返回", exact: true }).click();
-    await expect(page).toHaveURL(`${origin}/agent`);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await bar.getByRole("button", { name: "返回", exact: true }).click();
+    await expect(page).toHaveURL(`${origin}/more`);
+    await page.goto(`${origin}/agent`);
+    await expect(bar.getByRole("link", { name: "我的", exact: true })).toHaveAttribute("href", "/more");
     assert.deepEqual(blocked, []);
   } finally {
     await context.close();

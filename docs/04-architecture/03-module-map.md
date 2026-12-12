@@ -1,6 +1,6 @@
 # 系统地图与术语
 
-最后核对：2026-12-04。一页看懂“什么在哪、数据怎么流、哪些词有多个意思”。本页只写现状；[2026-11-19 之前的版本](03-module-map.archive-20261119.md)和[重建期的设计原文](03-module-map.archive-20261001.md)留作历史记录。
+最后核对：2026-12-04。一页看懂“什么在哪、数据怎么流、哪些词有多个意思”。本页只写现状；[2026-11-19 之前的版本](03-module-map.archive-20261119.md)和[重建期的设计原文](https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/04-architecture/03-module-map.archive-20261001.md)留作历史记录。
 
 本页里带反引号的路径都由检查核对：写着的必须存在，标了“（未建）”的必须还不存在。
 
@@ -70,13 +70,13 @@
 
 ## 4. 正在重写的三块（DEC-79）
 
-同一时间只写一块的代码（DEC-79 2026-12-04 补充，2026-12-06 修订）：**资讯的事件归组**在第 3 步等影子数据（切换路线与放行条件见 `tasks/TASK-0740.md`），**读者端**已开工、一页一页切换（路线见 `tasks/TASK-0790.md`），法规线写入侧排队，暂停新写、只修问题。
+同一时间只写一块的代码（DEC-79 2026-12-04 补充，2026-12-06 修订）：**资讯的事件归组**在第 3 步等影子数据（切换路线与放行条件见 `tasks/TASK-0740.md`），**读者端**已开工、一页一页切换（路线见 `tasks/TASK-0790.md`），**法规线写入侧**已开工（路线见 `tasks/TASK-0920.md`）。
 
 | 块 | 现在的位置（遗留区，只修不扩） | 新代码的位置 |
 |---|---|---|
 | 读者端页面（进行中，一页一页切换） | `apps/web/app/routes`、`apps/web/app/features`、`apps/web/app/components` | `apps/web/reader` |
 | 资讯的事件归组（第 3 步，等影子数据） | `packages/backend/src/events/group.ts`、`packages/backend/src/events/merge.ts`、`packages/backend/src/events/recovery.ts` | `packages/backend/src/pipeline`（已开始：公司库、单篇核对、事件影子规则、新旧排序规则，都是纯函数，尚未接入线上） |
-| 法规线写入侧（排队） | `modules/policy/backend/domain`、`modules/policy/backend/jobs.ts`、`modules/policy/backend/provider.ts`（状态机、取原件、提取、全文、解读、视觉、模型网关） | `modules/policy/backend/pipeline`（现在只有说明文件）；新旧两侧共用的确定性代码在 `modules/policy/backend/core`（从旧目录原样移来；另有附件目录与 PDF 文字层两条新纯函数，尚未接入线上）。读取接口与 `modules/policy/backend/publication` 保留 |
+| 法规线写入侧（已开工，TASK-0920） | `modules/policy/backend/domain`、`modules/policy/backend/jobs.ts`、`modules/policy/backend/provider.ts`（状态机、取原件、提取、全文、解读、视觉、模型网关） | `modules/policy/backend/pipeline`（现在只有说明文件）；新旧两侧共用的确定性代码在 `modules/policy/backend/core`（从旧目录原样移来；另有附件目录与 PDF 文字层两条新纯函数，尚未接入线上）。读取接口与 `modules/policy/backend/publication` 保留 |
 
 规则：新区不引用遗留区；遗留区的引用方只减不增；切换和删旧分两次发布。数据库表是新旧代码共同的约定，只做增量迁移。清单在 `scripts/verify/legacy-zones.json`，由检查强制。读者端这一块连间接引用也算：新页面经任何一串引用碰到旧页面代码都不行；构建检查 `scripts/verify/web-split.ts` 再核对一遍新页面实际打包进浏览器的模块。
 
@@ -125,4 +125,4 @@
 
 - `lanes.yaml` 的泳道路径大多指向重建期设想的目录（如 packages 下的 domains 与 platform），这些目录不存在，但路径守卫仍按它判定。现行任务卡的 `lane` 一律填 `architect`，这时只看卡的 `allowed_paths` 和 `guarded:` 清单；填别的泳道，现有的大部分路径都会被判成“无人拥有”而要求再填 `integration_owner`。
 - `scripts/verify/boundaries.ts` 的依赖规则表里有十几个不存在的包名，真正生效的只有末尾几行。
-- `docs/research`、`docs/acceptance`、`docs/appendix` 是历史材料，其中的指令没有效力。
+- 历史材料（研究稿、验收证据、附录）已于 2026-12 移出仓库，原文在提交 [7b907cbd](https://github.com/Crhis-CP/AI-MINE/tree/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs)，其中的指令没有效力。

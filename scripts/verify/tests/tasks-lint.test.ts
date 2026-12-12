@@ -28,14 +28,22 @@ test("a complete card passes", () => {
   assert.deepEqual(checkCard("TASK-0042.md", card(valid), k), []);
 });
 
+test("the bookkeeping fields wbs, milestone, specs and base_sha may be left out (TASK-0960)", () => {
+  const minimal = valid
+    .split("\n")
+    .filter((l) => !/^(wbs|milestone|specs|base_sha):/.test(l))
+    .join("\n");
+  assert.deepEqual(checkCard("TASK-0042.md", card(minimal), k), []);
+});
+
 test("missing and invalid fields are each reported", () => {
   const bad = card(
     [
       "id: TASK-0042",
-      "wbs: T-9999",
+      "wbs: T-99999",
       "lane: marketing",
       "milestone: M9",
-      "specs: [AC-XX-99]",
+      "specs: []",
       "allowed_paths: []",
       "contracts: { change: maybe }",
       "base_sha: main",
@@ -43,15 +51,15 @@ test("missing and invalid fields are each reported", () => {
     ].join("\n"),
   );
   assert.deepEqual(checkCard("TASK-0042.md", bad, k), [
-    "TASK-0042.md: wbs T-9999 is not in docs/06-agents/02-roadmap-and-wbs.md",
+    "TASK-0042.md: wbs, when given, must be a work package T-nnnn",
     "TASK-0042.md: lane marketing is not in lanes.yaml",
     "TASK-0042.md: title is missing",
-    "TASK-0042.md: milestone must be M0–M5",
-    "TASK-0042.md: spec AC-XX-99 does not appear anywhere in docs/",
+    "TASK-0042.md: milestone, when given, must be M0–M5",
+    "TASK-0042.md: specs, when given, must be a list of IDs",
     "TASK-0042.md: allowed_paths needs at least one path",
     "TASK-0042.md: verify needs at least one acceptance command",
     "TASK-0042.md: contracts.change must be none, additive or breaking",
-    "TASK-0042.md: base_sha must be a full 40-character commit",
+    "TASK-0042.md: base_sha, when given, must be a full 40-character commit",
     "TASK-0042.md: cny_limit was removed (BR-COST-15): budgets count calls, not money",
   ]);
   assert.deepEqual(checkCard("TASK-0043.md", card(valid), k), ["TASK-0043.md: id must be TASK-nnnn and match the file name (got TASK-0042)"]);
@@ -174,7 +182,7 @@ test("live and accepted task states require usable evidence references", () => {
       assert.match(checkCard("TASK-0042.md", card(text + evidence), k).join("\n"), /requires evidence/);
     for (const ref of ["docs/missing-proof.md", "tasks", "../outside.md", "https://", credential.href])
       assert.ok(checkCard("TASK-0042.md", card(`${text}\nevidence: [${JSON.stringify(ref)}]`), k).length, ref);
-    for (const ref of ["docs/acceptance/release-polish-20261014/README.md", "https://example.com/release/42"])
+    for (const ref of ["docs/00-decision-ledger.md", "https://example.com/release/42"])
       assert.deepEqual(checkCard("TASK-0042.md", card(`${text}\nevidence: [${JSON.stringify(ref)}]`), k), []);
   }
   assert.deepEqual(checkCard("TASK-0042.md", card(`${valid}\nstatus: locally_verified\nevidence: []`), k), []);
@@ -184,9 +192,7 @@ test("the local index lists every card and its state, without depending on commi
   const root = mkdtempSync(path.join(os.tmpdir(), "aimine-task-index-"));
   try {
     mkdirSync(path.join(root, "tasks"));
-    mkdirSync(path.join(root, "docs/06-agents"), { recursive: true });
     writeFileSync(path.join(root, "lanes.yaml"), "lanes: {web: {}}\n");
-    writeFileSync(path.join(root, "docs/06-agents/02-roadmap-and-wbs.md"), "T-0001 AC-M0-08\n");
     writeFileSync(path.join(root, "tasks/TASK-0042.md"), card(valid));
     // No committed index to keep in step: the check needs only the cards.
     assert.deepEqual(checkTasks(root).problems, []);

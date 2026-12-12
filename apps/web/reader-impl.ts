@@ -35,6 +35,18 @@ export const READER_PAGES = {
   // 精选 and 全部动态 switch together (TASK-0908): the phone's scope switch between them never crosses builds.
   home: /^\/(?:en\/?)?$/,
   all: /^\/(?:en\/)?all\/?$/,
+  // 法规政策动态 (TASK-0924): the home and its lists only; reports and documents switch with their own pages.
+  policies: /^\/(?:en\/)?policies\/?$/,
+  // 金属价格 (TASK-0941): one address; what is chosen on it is in the query.
+  metals: /^\/(?:en\/)?metals\/?$/,
+  // Agent 接入 (TASK-1011): one page of its own, no list or reading page links into another build.
+  agent: /^\/(?:en\/)?agent\/?$/,
+  // 关于 (TASK-0943).
+  about: /^\/(?:en\/)?about\/?$/,
+  // 收藏 (TASK-0944): one address; the kind shown is in the query.
+  starred: /^\/(?:en\/)?starred\/?$/,
+  // 分类 (TASK-0945): the directory only; a topic's own page (/topics/:slug) is not rewritten yet.
+  topics: /^\/(?:en\/)?topics\/?$/,
 } as const satisfies Record<string, RegExp>;
 export type ReaderPage = keyof typeof READER_PAGES;
 
@@ -42,7 +54,7 @@ export type ReaderPage = keyof typeof READER_PAGES;
  * The pages the public host serves from the rewrite while READER_IMPL is unset. Adding a page here is that page's
  * cutover; apps/web/tests/reader-routes.test.ts refuses a page the rewrite does not route.
  */
-export const NEW_READER_PAGES: readonly ReaderPage[] = ["item", "home", "all"];
+export const NEW_READER_PAGES: readonly ReaderPage[] = ["item", "home", "all", "agent", "metals", "about", "starred", "topics"];
 
 /** The page an address belongs to, or null. A single-fetch data address (`.data`, `/_.data`) belongs to its page. */
 export function readerPageOf(pathname: string): ReaderPage | null {

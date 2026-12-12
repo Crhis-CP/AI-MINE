@@ -1,4 +1,4 @@
-// TASK-0572: a domestic 元/吨 quote on /metals keeps its published price first and shows “约 X 美元/吨” under it with
+// TASK-0572 (on the rewritten page since TASK-0942): a domestic 元/吨 quote on /metals keeps its published price first and shows “约 X 美元/吨” under it with
 // the date of the RMB central parity used; a quote without a parity shows no conversion, and other units are untouched.
 // Chinese and /en, desktop 1440 and phone 390. Production web, synthetic read-only API; no external network or database.
 import assert from "node:assert/strict";
@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { spawn, type ChildProcess } from "node:child_process";
 import type { AddressInfo } from "node:net";
-import { chromium, expect, type Browser } from "@playwright/test";
+import { chromium, type Browser } from "@playwright/test";
 import { MetalPrices } from "@amp/contracts/http/public";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
 import { webEnvironment } from "../runtime-env.ts";
@@ -213,42 +213,58 @@ for (const width of [1440, 390])
       try {
         const response = await page.goto(`${origin}${copy.path}`);
         assert.equal(response?.status(), 200);
-        // A domestic quote leading its card: the published 元/吨 price, then the conversion with its parity date.
-        const lithium = page.locator('[data-metal="lithium"]');
-        const lead = (await lithium.innerText()).replace(/\s+/g, " ");
-        let at = -1;
-        for (const part of copy.lithium) {
-          const next = lead.indexOf(part);
-          assert.ok(next > at, `“${part}” follows in order in: ${lead}`);
-          at = next;
-        }
-        // Copper leads with the international daily price; its domestic quotes are inside the card.
-        const copper = page.locator('[data-metal="copper"]');
-        await copper.locator("summary").click();
-        await expect(copper.locator("details")).toHaveAttribute("open", "");
-        await expect(copper.locator("[data-converted]").last()).toBeVisible();
-        const text = (await copper.innerText()).replace(/\s+/g, " ");
-        // From the ten-day quote's price on: its unit, then the conversion and the parity date, before anything else.
-        const ten = text.slice(text.indexOf(copy.copper[0]));
-        let from = -1;
-        for (const part of copy.copper) {
-          const next = ten.indexOf(part);
-          assert.ok(next > from, `“${part}” follows in order in: ${ten}`);
-          from = next;
-        }
-        for (const part of copy.weekly) assert.ok(text.includes(part), part);
-        // Exactly the two domestic copper quotes are converted; the international one in 美元/吨 is not.
-        assert.equal(await copper.locator("[data-converted]").count(), 2);
-        assert.ok(text.indexOf("9,876.5") < text.indexOf("91,470"));
+        // The rewritten page (TASK-0942): the list gives each metal's published price; the chosen metal is shown in
+        // full beside the list on a desktop and under its own row on a phone, and the conversion is there.
+        const detail = width >= 961 ? "[data-detail-panel]" : "[data-inline-detail]";
+        const flat = (text: string) => text.replace(/\s+/g, " ");
+        const shown = async (metal: string, quote?: string) => {
+          await page.locator(`${detail} [data-metal-detail="${metal}"]${quote ? `[data-quote="${quote}"]` : ""}`).waitFor();
+          return flat(await page.locator(`${detail} [data-metal-detail]`).innerText());
+        };
+        const choose = async (metal: string) => {
+          await page.locator(`[data-metal="${metal}"] [data-metal-row]`).click();
+          return shown(metal);
+        };
+        const ordered = (text: string, parts: readonly string[]) => {
+          let at = -1;
+          for (const part of parts) {
+            const next = text.indexOf(part, at + 1);
+            assert.ok(next > at, `“${part}” follows in order in: ${text}`);
+            at = next;
+          }
+        };
+        // A domestic quote leading its metal: the row has the published 元/吨 price and nothing converted; chosen, the
+        // published price comes first, then the conversion with its parity date.
+        const row = flat(await page.locator('[data-metal="lithium"] [data-metal-row]').innerText());
+        assert.ok(row.includes("36,800") && row.includes("元/吨") && !copy.approx.test(row), row);
+        ordered(await choose("lithium"), copy.lithium);
+        assert.equal(await page.locator(`${detail} [data-converted]`).count(), 1);
+        // Copper leads with the international daily price, which is not converted; its domestic quotes are listed under it.
+        const copper = await choose("copper");
+        assert.equal(await page.locator(`${detail} [data-converted]`).count(), 0);
+        assert.ok(copper.indexOf("9,876.5") >= 0 && copper.indexOf("9,876.5") < copper.indexOf("91,470"), copper);
+        // The ten-day quote, opened: from its price on, its unit, then the conversion and the parity date.
+        await page.locator(`${detail} [data-other="nbs.copper"] a`).click();
+        const ten = await shown("copper", "nbs.copper");
+        ordered(ten.slice(ten.indexOf(copy.copper[0])), copy.copper);
+        assert.equal(await page.locator(`${detail} [data-converted]`).count(), 1);
+        // The weekly quote, opened: its own conversion and parity date. Exactly these two copper quotes are converted.
+        await page.locator(`${detail} [data-other="mofcom.copper"] a`).click();
+        const weekly = await shown("copper", "mofcom.copper");
+        for (const part of copy.weekly) assert.ok(weekly.includes(part), `${part} in: ${weekly}`);
+        assert.equal(await page.locator(`${detail} [data-converted]`).count(), 1);
         // No parity in the window: the zinc price stands alone. Gold stays in 美元/盎司 with no conversion.
-        const zinc = (await page.locator('[data-metal="zinc"]').innerText()).replace(/\s+/g, " ");
+        const zinc = await choose("zinc");
         assert.ok(zinc.includes("22,500") && !copy.approx.test(zinc), zinc);
-        const gold = page.locator('[data-metal="gold"]');
-        assert.equal(await gold.locator("[data-converted]").count(), 0);
-        assert.match((await gold.innerText()).replace(/\s+/g, " "), /3,990\.12 美元\/盎司/);
-        // Nothing runs off the side, with the card open (on a phone it takes the whole row).
+        assert.equal(await page.locator(`${detail} [data-converted]`).count(), 0);
+        const gold = await choose("gold");
+        assert.equal(await page.locator(`${detail} [data-converted]`).count(), 0);
+        assert.ok(gold.includes("3,990.12") && gold.includes("美元/盎司") && !copy.approx.test(gold), gold);
+        // Back to a converted quote for the width checks below.
+        await choose("lithium");
+        // Nothing runs off the side with a converted quote open (on a phone it opens under its row).
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "no sideways scroll");
-        for (const line of await page.locator("[data-converted]").all()) {
+        for (const line of await page.locator(`${detail} [data-converted]`).all()) {
           const box = (await line.boundingBox())!;
           assert.ok(box.x >= 0 && box.x + box.width <= width + 1, `the conversion stays inside ${width}px (${box.x}+${box.width})`);
         }

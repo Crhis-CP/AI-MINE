@@ -105,7 +105,7 @@ export function PhoneBar({
           </div>
           <div className="flex min-w-0 items-center justify-end">
             {actions}
-            <ThemeToggle compact />
+            <ThemeToggle />
           </div>
         </div>
       </header>
@@ -130,7 +130,7 @@ export function PhoneFallbackBar({ home }: { home: ReactNode }) {
   return (
     <div data-phone-fallback-bar="" className="-mx-2.5 flex h-12 items-center justify-between lg:hidden">
       {home}
-      <ThemeToggle compact />
+      <ThemeToggle />
     </div>
   );
 }

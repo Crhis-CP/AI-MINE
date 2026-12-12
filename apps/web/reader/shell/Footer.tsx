@@ -1,11 +1,12 @@
 // The page footers (PG-00 §1, DEC-78, INV-46). Desktop: the lockup and the AI notice, the secondary links with the
 // correction and takedown entry, the filing numbers and the copyright. Phones: the filing numbers under the page,
 // except on 我的, which has a fuller footer of its own. A number not configured for the deployment is not shown.
+// The desktop footer also offers the other language (TASK-0946), as the header's "更多" menu does.
 import { Link, useLocation } from "react-router";
 import type { SiteFilings } from "@amp/contracts/http/public";
 import { SITE } from "@amp/industry/site";
 import { feedbackPath } from "../../app/lib/feedback-origin.ts";
-import { basePath, localeOf, localizedPath, type Words, wordsFor } from "../i18n/locale.ts";
+import { basePath, localeOf, localizedPath, otherLanguagePath, type Words, wordsFor } from "../i18n/locale.ts";
 import { hasFilings, useShellData } from "./data.ts";
 import { Wordmark } from "./Wordmark.tsx";
 
@@ -64,6 +65,9 @@ export function SiteFooter() {
           </Link>
           <Link to={localizedPath(feedbackPath(pathname, search), locale)} className={link}>
             {words.corrections}
+          </Link>
+          <Link to={otherLanguagePath(pathname, search, locale)} hrefLang={words.otherLang} lang={words.otherLang} data-footer-language="" className={link}>
+            {words.switchTo}
           </Link>
         </nav>
         <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1">

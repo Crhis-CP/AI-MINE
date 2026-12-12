@@ -28,6 +28,8 @@ Owner 2026-12-04 说后台“没有做的很好”，同一天线上因模型余
 
 总览里的“信源”一块（TASK-0776）：在跑的资讯信源按用途（编辑内容、热度信号、试运行）与抓取状况（正常、连续失败、其他）计数；现在有问题的信源取自同一次告警检查（键`sources.<问题>.<信源>`，`web/admin/overview-sources-read.ts`）；按国家（信源`jurisdiction`的国家码，省级码算进本国）列出在跑、抓取正常、连续失败、试运行，以及该国候选的待探测与没通过；流水线开关、候选各状态数、没通过的原因和近7天转正与淘汰。这些计数由`backend/source-pipeline/run.ts`的`sourceStandings`读出（它本就归信源模块）。
 
+总览里的“模型花费”（TASK-1000）：DeepSeek 只提供余额接口，没有按天花费的接口，所以worker每30分钟读余额时与上一次比较，下降记为当天扣款、上升记为充值，存`models.balance_days`（31天）；页面把它与我们按每次调用 token × 登记价格记的账（`receipt_attempts`，`deepseek…`模型的线上调用）逐日并排，差超过5%且超过¥0.30标“对不上”。
+
 ## 信源自动扩充流水线（TASK-0770）
 
 Owner 2026-12-04要求信源“采集一批、加一批”地自动扩充，先做阿根廷。backend/source-pipeline的任务`sources.pipeline`（worker，每10分钟）按生产设置`sources.pipeline`（缺省off；trial只试运行；on转正与自修）工作：probe读入口页，按“候选里的配置 → 候选订阅源 → 页面声明的订阅源 → 平台模板 → WordPress订阅 → 猜列表结构”逐个走引擎的正式预览，过合格线即用；run用引擎的`createSource → requestSourcePreview → updateSource`建成隔离信源（操作人`pipeline:sources`），满7天按`sources/evidence`端口的采集与条目数字判定转正、停用或自修，人在后台改过的信源放手。候选存`sources.source_candidates`，由`scripts/source-candidates.ts`从不进仓库的候选文件导入。信源周报经`sourceHealth`挂口多一行流水线进度。设计见`docs/04-architecture/source-pipeline.md`。

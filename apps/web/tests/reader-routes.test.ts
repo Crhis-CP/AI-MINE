@@ -54,7 +54,17 @@ test("the rewritten reader becomes the default only once it serves every page th
 });
 
 // Page by page (TASK-0791): which build answers an address, and which presses leave a build as whole-document loads.
-const SAMPLE: Record<keyof typeof READER_PAGES, string> = { item: "/items/abc123", home: "/", all: "/all" };
+const SAMPLE: Record<keyof typeof READER_PAGES, string> = {
+  item: "/items/abc123",
+  home: "/",
+  all: "/all",
+  policies: "/policies",
+  metals: "/metals",
+  agent: "/agent",
+  about: "/about",
+  starred: "/starred",
+  topics: "/topics",
+};
 
 test("every switchable page is a page of both readers once listed, and answers only its own addresses", () => {
   for (const [page, address] of Object.entries(SAMPLE)) {
@@ -70,11 +80,71 @@ test("every switchable page is a page of both readers once listed, and answers o
     assert.equal(readerPageOf(address), "item", address);
   // The home page (TASK-0908): with or without /en and a final slash, and its single-fetch data.
   for (const address of ["/", "/en", "/en/", "/_.data", "/en.data"]) assert.equal(readerPageOf(address), "home", address);
-  for (const address of ["//", "/enx", "/allx", "/all/x", "/items", "/items/abc123/other", "/items/abc123/original/x", "/story/abc", "/en/hot"])
+  // The policy home (TASK-0924) only: a document, its history and the reports are other pages.
+  for (const address of ["/policies", "/en/policies/", "/policies.data"]) assert.equal(readerPageOf(address), "policies", address);
+  for (const address of [
+    "//",
+    "/enx",
+    "/allx",
+    "/all/x",
+    "/metalsx",
+    "/metals/copper",
+    "/agentx",
+    "/agent/x",
+    "/aboutx",
+    "/starredx",
+    "/starred/all",
+    "/topicsx",
+    "/topics/copper",
+    "/en/topics/copper/page/2",
+    "/about/us",
+    "/items",
+    "/items/abc123/other",
+    "/items/abc123/original/x",
+    "/story/abc",
+    "/en/hot",
+    "/policies/abc",
+    "/policies/reports",
+    "/policiesx",
+  ])
     assert.equal(readerPageOf(address), null, address);
   for (const page of NEW_READER_PAGES) assert.ok(served(rewrittenReaderRoutes, SAMPLE[page]), `the rewrite does not route ${page} yet`);
+  // 金属价格 (TASK-0941) is written and routed but not switched yet: unset READER_IMPL still answers it from the old reader.
+  assert.equal(readerBuildFor("/metals", "pages"), NEW_READER_PAGES.includes("metals") ? "new" : "old");
+  assert.equal(readerBuildFor("/en/metals.data", "new"), "new");
+  // 关于 (TASK-0943) likewise: written and routed, switched by a card of its own.
+  assert.equal(readerBuildFor("/about", "pages"), NEW_READER_PAGES.includes("about") ? "new" : "old");
+  assert.equal(readerBuildFor("/en/about.data", "new"), "new");
+  // 收藏 (TASK-0944) likewise.
+  assert.equal(readerBuildFor("/starred", "pages"), NEW_READER_PAGES.includes("starred") ? "new" : "old");
+  assert.equal(readerBuildFor("/en/starred.data", "new"), "new");
+  // 分类 (TASK-0945) likewise; a topic's own page stays with the old reader whatever the directory does.
+  assert.equal(readerBuildFor("/topics", "pages"), NEW_READER_PAGES.includes("topics") ? "new" : "old");
+  assert.equal(readerBuildFor("/en/topics.data", "new"), "new");
+  assert.equal(readerBuildFor("/topics/copper", "pages"), "old");
   // Every address of a switchable page is one the rewrite routes, so switching it never sends a reader to a 404.
-  for (const address of ["/items/abc123", "/items/abc123/original", "/en/items/abc123", "/en/items/abc123/original", "/", "/en", "/all", "/en/all"]) {
+  for (const address of [
+    "/items/abc123",
+    "/items/abc123/original",
+    "/en/items/abc123",
+    "/en/items/abc123/original",
+    "/",
+    "/en",
+    "/all",
+    "/en/all",
+    "/policies",
+    "/en/policies",
+    "/metals",
+    "/en/metals",
+    "/agent",
+    "/en/agent",
+    "/about",
+    "/en/about",
+    "/starred",
+    "/en/starred",
+    "/topics",
+    "/en/topics",
+  ]) {
     assert.ok(served(rewrittenReaderRoutes, address), `the rewrite does not route ${address}`);
     assert.ok(served(oldReaderRoutes, address), `the old reader does not route ${address}`);
   }

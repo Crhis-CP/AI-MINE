@@ -9,6 +9,10 @@ import { v1Items, type V1ItemsResult } from "./v1.ts";
 import type { v1HotTopics, v1Story } from "./stories.ts";
 import type { machineReport, v1Daily } from "./reports.ts";
 import { serverModules } from "../modules.ts";
+import { AGENT_METALS, type AgentMetal } from "@amp/contracts/http/agent";
+export { briefPath } from "@amp/contracts/http/agent";
+import { COUNTRIES } from "@amp/industry/jurisdictions";
+import { listPolicies } from "./policies.ts";
 
 export type AgentWindow = "24h" | "7d";
 export type AgentVia = "http" | "mcp";
@@ -210,6 +214,194 @@ export function reportAnswer(result: NonNullable<Awaited<ReturnType<typeof machi
   );
 }
 
+export interface BriefQuery extends BriefFilter {
+  countries: string[];
+  metals: AgentMetal[];
+  law: boolean;
+}
+type PolicyItem = Awaited<ReturnType<typeof listPolicies>>["items"][number];
+export interface Brief {
+  query: BriefQuery;
+  news: V1ItemsResult["items"];
+  newsMore: boolean;
+  /** null: laws were not asked for; "unavailable": the policy read failed and the news still goes out. */
+  laws: PolicyItem[] | null | "unavailable";
+  generatedAt: string;
+}
+const countryName = (code: string) => COUNTRIES.find((row) => row.id === code)?.name_zh ?? code;
+export const isBriefCountry = (code: string) => COUNTRIES.some((row) => row.id === code);
+/**
+ * A law in the brief: one the policy triage judged 3 or more (TASK-0921), or, while it has not judged it, a national
+ * or international law or regulation. A provincial gazette's untriaged notices (most of what it publishes is not about
+ * mining) stay on the policy pages, where they are filtered and ranked.
+ */
+export function briefLaw(card: PolicyItem): boolean {
+  if (card.importance) return card.importance >= 3;
+  return card.jurisdictions.some((j) => j.kind !== "subdivision") && ["law", "regulation", "amendment", "treaty"].includes(card.nature.code);
+}
+/** What a brief filters news by; the MCP latest tool and the RSS feeds take the same choices (TASK-1012). */
+export interface BriefFilter {
+  countries: readonly string[];
+  metals: readonly AgentMetal[];
+  mode: "selected" | "all";
+  window: AgentWindow;
+  limit: number;
+  category?: CategoryFilterKey | null;
+}
+/**
+ * News for any of the countries, narrowed to any of the metals, newest first: one read per country (at most five);
+ * the metals go in as one topic filter.
+ */
+export async function briefNews(f: BriefFilter, now = new Date(), load = v1Items) {
+  const topicTags = f.metals.length ? f.metals.map((metal) => AGENT_METALS[metal]) : undefined;
+  const reads = await Promise.all(
+    (f.countries.length ? f.countries : [undefined]).map((jurisdiction) =>
+      // By source time, the order the merge below sorts by, so no country's newest are cut before the merge.
+      load(
+        { mode: f.mode, window: f.window, category: f.category ?? null, q: null, by: "published", cursor: null, limit: f.limit, jurisdiction, topicTags },
+        now,
+      ),
+    ),
+  );
+  const seen = new Set<string>(),
+    news = reads
+      .flatMap((read) => read.items)
+      .filter((item) => !seen.has(item.id) && !!seen.add(item.id))
+      .sort((a, b) => Date.parse(b.publishedAt ?? b.discoveredAt) - Date.parse(a.publishedAt ?? a.discoveredAt) || (a.id < b.id ? -1 : 1));
+  return { items: news.slice(0, f.limit), more: news.length > f.limit || reads.some((read) => read.page.hasMore) };
+}
+/** "阿根廷、智利 · 铜、锂", or 全球 with no country. */
+export function briefScope(countries: readonly string[], metals: readonly AgentMetal[]) {
+  return [
+    countries.length ? countries.map(countryName).join("、") : "全球",
+    ...(metals.length ? [metals.map((metal) => AGENT_METALS[metal]).join("、")] : []),
+  ].join(" · ");
+}
+/**
+ * The daily brief (TASK-1010): news for any of the countries, narrowed to any of the metals, and the laws newly
+ * published in those countries. One read per country (at most five); the metals go in as one topic filter.
+ */
+const BRIEF_LAW_READ = 1000;
+export async function loadBrief(q: BriefQuery, now = new Date(), load = { items: v1Items, policies: listPolicies }): Promise<Brief> {
+  const read = await briefNews(q, now, load.items);
+  let laws: Brief["laws"] = null;
+  if (q.law)
+    try {
+      const from = beijingDate(new Date(now.getTime() - (q.window === "24h" ? 1 : 7) * 86400000).toISOString());
+      // The whole window, not a first page: the list is newest first, and the brief filters and ranks by importance
+      // (the read scans the snapshot either way). A window with more documents than this is logged, not cut silently.
+      const lists = await Promise.all(
+        (q.countries.length ? q.countries : [undefined]).map((jurisdiction) => load.policies({ jurisdiction, from, page_size: BRIEF_LAW_READ })),
+      );
+      if (lists.some((list) => "has_more" in list && list.has_more))
+        console.error(JSON.stringify({ level: "warn", msg: "agent brief laws window exceeds read", read: BRIEF_LAW_READ }));
+      const ids = new Set<string>();
+      laws = lists
+        .flatMap((list) => list.items)
+        .filter((card) => briefLaw(card) && !ids.has(card.id) && !!ids.add(card.id))
+        .sort((a, b) => (b.importance ?? 0) - (a.importance ?? 0))
+        .slice(0, 10);
+    } catch (error) {
+      console.error(JSON.stringify({ level: "error", msg: "agent brief laws unavailable", error: String(error).slice(0, 300) }));
+      laws = "unavailable";
+    }
+  return {
+    query: q,
+    news: read.items,
+    newsMore: read.more,
+    laws,
+    generatedAt: now.toISOString(),
+  };
+}
+/** The brief as data for the /agent page's preview (/api/v3/brief, TASK-1011): the same read, narrowed to what it shows. */
+export function briefData(brief: Brief) {
+  return {
+    news: brief.news.map((item) => ({
+      id: item.id,
+      title: item.title,
+      source: item.source.name,
+      published_at: item.publishedAt ?? item.discoveredAt,
+      url: item.attribution.url,
+    })),
+    laws: Array.isArray(brief.laws)
+      ? brief.laws.map((card) => ({
+          id: card.id,
+          title: card.title,
+          authority: card.authority.name,
+          published: card.published_time.label,
+          important: !!card.importance && card.importance >= 4,
+          url: siteUrl(`/policies/${card.id}`),
+        }))
+      : null,
+    laws_unavailable: brief.laws === "unavailable",
+  };
+}
+/** The choices of a brief address, checked: null when a country is not one of the site's. */
+export function briefQuery(p: {
+  country?: string;
+  metal?: string;
+  mode: "selected" | "all";
+  law: "0" | "1";
+  window: AgentWindow;
+  limit: string;
+}): BriefQuery | null {
+  const countries = p.country ? p.country.split(",") : [];
+  if (!countries.every(isBriefCountry)) return null;
+  return { countries, metals: (p.metal ? p.metal.split(",") : []) as AgentMetal[], mode: p.mode, law: p.law === "1", window: p.window, limit: Number(p.limit) };
+}
+export function briefAnswer(brief: Brief) {
+  const q = brief.query,
+    category = q.category
+      ? categoryFilterKeys(q.category)
+          .map((key) => CATEGORY_LABELS[key])
+          .join("、")
+      : null,
+    scope = briefScope(q.countries, q.metals) + (category ? ` · ${category}` : "");
+  const data: string[] = [],
+    laws = Array.isArray(brief.laws) ? brief.laws : [];
+  if (brief.news.length)
+    data.push(`## ${q.mode === "selected" ? "精选资讯" : "资讯"}（${brief.news.length}条）`, "", ...itemLines({ items: brief.news } as V1ItemsResult));
+  if (laws.length)
+    data.push(
+      `## 新公布的法律法规（${laws.length}份）`,
+      "",
+      ...laws.flatMap((card, i) => [
+        `${i + 1}. ${link(card.title, siteUrl(`/policies/${card.id}`))}${card.importance && card.importance >= 4 ? "（重要）" : ""}`,
+        `   ${card.jurisdictions.map((j) => j.label).join("、")} · ${card.authority.name} · ${card.published_time.label}`,
+        ...(card.summary ? [`   ${card.summary}`] : []),
+        `   官方原文：${card.original_url}`,
+        "",
+      ]),
+    );
+  const empty = !brief.news.length && !laws.length,
+    unknownLaws = brief.laws === "unavailable",
+    news = q.mode === "selected" ? "精选资讯" : "资讯";
+  return agentAnswer(
+    [
+      `# ${SITE.name} 每日简报 · ${scope} · ${WINDOW[q.window]}`,
+      "",
+      // A failed policy read is not "no new laws": only the news is said to be empty then.
+      empty
+        ? `${WINDOW[q.window]}没有符合条件的${news}${q.law && !unknownLaws ? "和新法规" : ""}。`
+        : `截至北京时间 ${stamp(brief.generatedAt)}。${brief.newsMore ? "资讯后面还有，可加大limit或换成7d。" : ""}`,
+      ...(unknownLaws ? [`法律法规暂时读不到，这次${brief.news.length ? "只有资讯" : "也无法确认有没有新法规"}；请如实告诉用户，不要说没有新法规。`] : []),
+    ],
+    empty ? null : data,
+    empty
+      ? [
+          unknownLaws
+            ? "如实告诉用户：这段时间没有符合条件的资讯，法规暂时查不到、稍后再看；不要说没有新法规，也不要用其他来源或训练记忆补。"
+            : "如实告诉用户这段时间没有符合条件的内容，不要用其他来源或训练记忆补。可以建议放宽国家、金属或改看全部动态。",
+          NO_INTERNALS,
+        ]
+      : [
+          "整理成简报发给用户：先一句话说今天最值得注意的事，再分“资讯”“法律法规”两部分列出，每条一两句说清发生了什么，附本站链接。",
+          "法规只说已公布的事实；标了“重要”的放前面。不要把资讯说成法规，也不要编造没有给出的影响分析。",
+          ...BRIEF_HINTS.slice(1),
+        ],
+  );
+}
+
 /** Entry point for clients that can fetch a page but do not speak MCP. */
 export function agentGuide() {
   const modules = serverModules(),
@@ -217,6 +409,7 @@ export function agentGuide() {
     unavailable = modules.flatMap((module) => module.agent?.unavailable ?? []),
     requests = modules.flatMap((module) => module.agent?.requests ?? []);
   const rows = [
+    ["每日简报（可选国家、金属，含新法规）", agentUrl("/brief?country=AR&metal=cu,li")],
     ["今天的重要动态", agentUrl("/latest")],
     ["最近一周", agentUrl("/latest?window=7d")],
     ["全部公开动态", agentUrl("/latest?mode=all")],
@@ -234,6 +427,25 @@ export function agentGuide() {
     "",
     `${SITE.name}整理全球矿业资讯。以下地址都是匿名只读GET，不需要密钥，返回中文Markdown；程序同步继续使用JSON接口。`,
     ...(abilities.length ? [`扩展读取：${abilities.map((ability) => ability.title).join("、")}。`] : []),
+    "",
+    "## 每天定时取简报",
+    "",
+    `用户想每天收到矿业新闻时，按他关心的内容拼一个简报地址，用你自己的定时任务每天读一次，整理后发给他。例如：${agentUrl("/brief?country=AR&metal=cu,li")}`,
+    "",
+    "| 参数 | 含义 | 可选值 |",
+    "|---|---|---|",
+    `| country | 国家或地区，可多选，最多5个，任一即可 | ${COUNTRIES.map((row) => `${row.id} ${row.name_zh}`).join("、")} |`,
+    `| metal | 金属，可多选，最多5个，任一即可；和country同时给时两者都要满足 | ${Object.entries(AGENT_METALS)
+      .map(([code, label]) => `${code} ${label}`)
+      .join("、")} |`,
+    "| mode | selected 只看精选（默认），all 全部动态 | selected、all |",
+    "| law | 是否附上所选国家新公布的法律法规，默认附上 | 1、0 |",
+    "| window | 时间范围，默认过去24小时 | 24h、7d |",
+    "| limit | 资讯最多几条，默认10 | 1～30 |",
+    "",
+    "不选country和metal就是全球。没有定时任务功能的，等用户问起时再读同一个地址。",
+    "",
+    `同样的选择也能用在：MCP 工具 ${T.latest}（country、metal 传数组，include_laws 加法规）；RSS ${siteUrl("/feed.xml?country=AR&metal=cu,li")}（/feed/all.xml、/feed/full.xml 同样）。`,
     "",
     "## 按问题选择入口",
     "",
@@ -260,4 +472,13 @@ export function agentGuide() {
     ...requests.map((line) => `- ${line}`),
     "",
   ].join("\n");
+}
+
+/**
+ * /skill.md: the same guide in the Agent Skills layout (a SKILL.md with name and description), so an agent that is
+ * told "read this and follow it" or that installs skills from an address gets one entry for everything.
+ */
+export function agentSkill() {
+  const description = `查全球矿业新闻、各国矿业法律法规、矿业日报和热点（${SITE.name}，${siteUrl("")}）。用户问矿业动态、某国矿业政策、某种金属的新闻，或要每天定时收到矿业简报时使用。匿名只读，不需要密钥。`;
+  return `---\nname: ${SITE.mcpPrefix}\ndescription: ${description}\n---\n\n${agentGuide()}`;
 }

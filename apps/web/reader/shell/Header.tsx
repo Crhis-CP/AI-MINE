@@ -1,6 +1,7 @@
-// The desktop header (direction C "survey map", DEC-78): the lockup, the content sections in one row, a "更多" menu
-// for the rest, then a search field, the language switch and the light/dark button, over slowly drifting contour
-// lines. Phones (≤ 960px) have the top row of PhoneFallbackBar and the tab bar instead.
+// The desktop header (direction C "survey map", DEC-78; five sections since TASK-0946): the lockup, the sections in
+// one row, then a search field, the 收藏 bookmark and a "更多" menu with the remaining pages, the language and the
+// light/dark switch, over slowly drifting contour lines. Phones (≤ 960px) have the top row of PhoneFallbackBar and
+// the tab bar instead.
 import { useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router";
 import { SITE } from "@amp/industry/site";
@@ -9,7 +10,7 @@ import { addRecentSearch, useChangelogUnread } from "../../app/lib/local-state.t
 import { type Locale, localeOf, localizedPath, navLabel, otherLanguagePath, type Words, wordsFor } from "../i18n/locale.ts";
 import { useShellData } from "./data.ts";
 import { Icon } from "./icons.tsx";
-import { CONTENT_NAV, headerIsActive, MORE_NAV, type NavEntry } from "./nav.ts";
+import { CONTENT_NAV, MORE_NAV, type NavEntry, SAVED, tabIsActive } from "./nav.ts";
 import { ThemeToggle } from "./ThemeToggle.tsx";
 import { Wordmark } from "./Wordmark.tsx";
 
@@ -38,7 +39,7 @@ export function UnreadMark({ words }: { words: Words }) {
 }
 
 function TopLink({ entry, locale }: { entry: NavEntry; locale: Locale }) {
-  const active = headerIsActive(entry, useLocation().pathname);
+  const active = tabIsActive(entry, useLocation().pathname);
   return (
     <Link
       to={useTarget(entry, locale)}
@@ -51,7 +52,7 @@ function TopLink({ entry, locale }: { entry: NavEntry; locale: Locale }) {
 }
 
 function MenuLink({ entry, locale, words }: { entry: NavEntry; locale: Locale; words: Words }) {
-  const active = headerIsActive(entry, useLocation().pathname);
+  const active = tabIsActive(entry, useLocation().pathname);
   return (
     <Link
       to={useTarget(entry, locale)}
@@ -67,12 +68,29 @@ function MenuLink({ entry, locale, words }: { entry: NavEntry; locale: Locale; w
   );
 }
 
+/** The same page in the other interface language. */
+function LanguageSwitch({ locale, words }: { locale: Locale; words: Words }) {
+  const { pathname, search } = useLocation();
+  return (
+    <Link
+      to={otherLanguagePath(pathname, search, locale)}
+      hrefLang={words.otherLang}
+      lang={words.otherLang}
+      aria-label={words.switchToLabel}
+      data-language-switch=""
+      className="flex h-9 items-center rounded-full bg-bg-sunk px-3.5 text-[13.5px] font-semibold text-ink-2 hover:text-ink"
+    >
+      {words.switchTo}
+    </Link>
+  );
+}
+
 /** "更多" as a native disclosure: usable without scripts; closes on navigation, outside presses and Escape. */
 function MoreMenu({ locale, words }: { locale: Locale; words: Words }) {
   const ref = useRef<HTMLDetailsElement>(null);
   const { pathname, search } = useLocation();
   const shownAt = useRef(pathname + search);
-  const active = MORE_NAV.some((entry) => headerIsActive(entry, pathname));
+  const active = MORE_NAV.some((entry) => tabIsActive(entry, pathname));
   useEffect(() => {
     if (shownAt.current === pathname + search) return;
     shownAt.current = pathname + search;
@@ -94,21 +112,55 @@ function MoreMenu({ locale, words }: { locale: Locale; words: Words }) {
       document.removeEventListener("keydown", close);
     };
   }, []);
+  const row = "flex h-11 items-center justify-between gap-3 pl-2.5 pr-1 text-[15px] text-ink-2";
   return (
-    <details ref={ref} className="group relative shrink-0">
+    <details ref={ref} data-more-menu="" className="group relative shrink-0">
       <summary
-        className={`flex h-10 cursor-pointer list-none items-center gap-1 px-2.5 text-[14.5px] xl:px-3 xl:text-[15px] [&::-webkit-details-marker]:hidden ${active ? LIT : UNLIT}`}
+        aria-label={words.more}
+        title={words.more}
+        className={`relative flex size-10 cursor-pointer list-none items-center justify-center rounded-full [&::-webkit-details-marker]:hidden ${
+          active ? "bg-accent-soft text-accent" : "text-ink-3 hover:bg-bg-sunk hover:text-ink group-open:bg-bg-sunk group-open:text-ink"
+        }`}
       >
-        {words.more}
-        <UnreadMark words={words} />
-        <Icon name="chevronDown" size={14} className="transition-transform duration-150 group-open:rotate-180" />
+        <Icon name="more" size={20} />
+        <span className="absolute right-1.5 top-1.5 flex">
+          <UnreadMark words={words} />
+        </span>
       </summary>
-      <div className="absolute right-0 top-[calc(100%+6px)] z-40 w-56 rounded-card border border-line bg-raised p-1.5 shadow-[var(--shadow-pop)]">
+      <div className="absolute right-0 top-[calc(100%+6px)] z-40 w-60 rounded-card border border-line bg-raised p-1.5 shadow-[var(--shadow-pop)]">
         {MORE_NAV.map((entry) => (
           <MenuLink key={entry.to} entry={entry} locale={locale} words={words} />
         ))}
+        <div className="mt-1.5 border-t border-line-soft pt-1.5">
+          <div className={row}>
+            <span>{words.language}</span>
+            <LanguageSwitch locale={locale} words={words} />
+          </div>
+          <div className={row}>
+            <span>{words.appearance}</span>
+            <ThemeToggle words={words} />
+          </div>
+        </div>
       </div>
     </details>
+  );
+}
+
+/** 收藏, as a bookmark: filled while its page is open. */
+function SavedLink({ locale }: { locale: Locale }) {
+  const active = tabIsActive(SAVED, useLocation().pathname);
+  const name = navLabel(SAVED.to, locale);
+  return (
+    <Link
+      to={useTarget(SAVED, locale)}
+      aria-label={name}
+      title={name}
+      aria-current={active ? "page" : undefined}
+      data-saved-link=""
+      className={`flex size-10 shrink-0 items-center justify-center rounded-full ${active ? "bg-accent-soft text-accent" : "text-ink-3 hover:bg-bg-sunk hover:text-ink"}`}
+    >
+      <Icon name="bookmark" size={20} filled={active} />
+    </Link>
   );
 }
 
@@ -154,22 +206,6 @@ function HeaderSearch({ locale, words }: { locale: Locale; words: Words }) {
   );
 }
 
-/** The same page in the other interface language. */
-function LanguageSwitch({ locale, words }: { locale: Locale; words: Words }) {
-  const { pathname, search } = useLocation();
-  return (
-    <Link
-      to={otherLanguagePath(pathname, search, locale)}
-      hrefLang={words.otherLang}
-      lang={words.otherLang}
-      aria-label={words.switchToLabel}
-      className="flex h-10 items-center rounded-control border border-line bg-surface px-3 text-[13.5px] font-semibold text-ink-3 hover:text-ink"
-    >
-      {words.switchTo}
-    </Link>
-  );
-}
-
 export function SiteHeader() {
   const locale = localeOf(useLocation().pathname);
   const words = wordsFor(locale);
@@ -192,12 +228,11 @@ export function SiteHeader() {
               <TopLink key={entry.to} entry={entry} locale={locale} />
             ))}
           </div>
-          <MoreMenu locale={locale} words={words} />
         </nav>
-        <div className="flex shrink-0 items-center gap-2.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           <HeaderSearch locale={locale} words={words} />
-          <LanguageSwitch locale={locale} words={words} />
-          <ThemeToggle words={words} />
+          <SavedLink locale={locale} />
+          <MoreMenu locale={locale} words={words} />
         </div>
       </div>
     </header>

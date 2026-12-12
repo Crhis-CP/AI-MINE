@@ -367,15 +367,15 @@ test("the native desktop more menu stays open through hydration and closes on la
   const page = await context.newPage();
   try {
     await page.goto(`${origin}/all`, { waitUntil: "commit" });
-    const nav = page.getByRole("navigation", { name: "主导航" });
-    const menu = nav.locator("details");
-    await nav.getByText("更多", { exact: true }).click();
+    // The "更多" menu stands at the end of the header, after search and the 收藏 bookmark (TASK-0946).
+    const menu = page.getByRole("banner").locator("details[data-more-menu]");
+    await menu.locator("summary").click();
     await expect(menu).toHaveAttribute("open", "");
     release();
     // This fixture has only finite local requests; finish the deliberately held client assets before asserting.
     await page.waitForLoadState("networkidle");
     await expect(menu).toHaveAttribute("open", "");
-    await nav.getByRole("link", { name: "反馈", exact: true }).click();
+    await menu.getByRole("link", { name: "反馈", exact: true }).click();
     await expect(page).toHaveURL(`${origin}/feedback?from=%2Fall`);
     await expect(menu).not.toHaveAttribute("open", "");
   } finally {
@@ -391,9 +391,9 @@ test("SPA feedback carries the current filtered page and item correction URL wit
   const path = "/all?q=%E9%93%9C&source=mine";
   await page.goto(origin + path);
   // On desktop 反馈 sits in the header's 更多 menu (DEC-78 top navigation).
-  const nav = page.getByRole("navigation", { name: "主导航" });
-  await nav.getByText("更多", { exact: true }).click();
-  await nav.getByRole("link", { name: "反馈", exact: true }).click();
+  const menu = page.getByRole("banner").locator("details[data-more-menu]");
+  await menu.locator("summary").click();
+  await menu.getByRole("link", { name: "反馈", exact: true }).click();
   await expect(page.getByLabel("关联页面")).toHaveCount(0);
   const content = page.getByLabel("想说点什么？");
   const send = page.getByRole("button", { name: "发送反馈", exact: true });
@@ -486,10 +486,11 @@ test("the public web entry proxies the v3 specification and its guide links to w
   const spec = await fetch(`${origin}/openapi-v3.json`);
   assert.equal(spec.status, 200);
   assert.deepEqual(await spec.json(), { openapi: "3.1.0", info: { title: "Fixture v3" }, paths: { "/api/v3/items": {} } });
+  // The Agent page (TASK-1011) links the specification and offers the daily brief; the v1 item list is not shown.
   const guide = await fetch(`${origin}/agent?tab=api`);
   assert.equal(guide.status, 200);
   const html = await guide.text();
-  assert.match(html, /href="\/openapi-v3\.json"/);
-  assert.match(html, /\/api\/v3\/items\?view=featured/);
+  assert.match(html, /href="[^"]*\/openapi-v3\.json"/);
+  assert.match(html, /\/api\/v1\/agent\/brief/);
   assert.doesNotMatch(html, /\/api\/v1\/items/);
 });

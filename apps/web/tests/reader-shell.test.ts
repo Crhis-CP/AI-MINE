@@ -7,8 +7,9 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 import { zh } from "../app/i18n/zh.ts";
-import { basePath, fill, localizedPath, navLabel, otherLanguagePath } from "../reader/i18n/locale.ts";
-import { CONTENT_NAV, headerIsActive, hidesTabBar, MORE_NAV, MORE_PATHS, TABS, tabIsActive } from "../reader/shell/nav.ts";
+import { en } from "../app/i18n/en.ts";
+import { basePath, fill, localizedPath, navLabel, otherLanguagePath, scopeLabel } from "../reader/i18n/locale.ts";
+import { CONTENT_NAV, hidesTabBar, MORE_NAV, MORE_PATHS, NEWS_SCOPES, newsScopeOf, SAVED, TABS, tabIsActive } from "../reader/shell/nav.ts";
 
 const file = (value: string) => fileURLToPath(new URL(value, import.meta.url));
 const server = await createServer({ configFile: false, server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
@@ -17,6 +18,8 @@ type OldEntry = { to: string; label: string; end?: boolean; activePaths?: string
 const old = (await server.ssrLoadModule(file("../app/components/shell/nav.ts"))) as {
   SIDEBAR: Array<{ title: string; items: OldEntry[] }>;
   TABBAR: OldEntry[];
+  SAVED: OldEntry;
+  NEWS_SCOPES: readonly string[];
   MORE_PATHS: string[];
   tabIsActive: (item: OldEntry, path: string) => boolean;
 };
@@ -26,6 +29,7 @@ const ADDRESSES = [
   "/all",
   "/all?q=lithium",
   "/hot",
+  "/hot/copper",
   "/daily",
   "/daily/2026-12-01",
   "/daily/archive",
@@ -67,7 +71,49 @@ test("the header row, the 更多 menu and the tab bar list the old shell's secti
     old.TABBAR.map((item) => item.to),
   );
   assert.deepEqual(new Set(MORE_PATHS), new Set(old.MORE_PATHS));
-  for (const entry of [...CONTENT_NAV, ...MORE_NAV, ...TABS]) assert.equal(navLabel(entry.to, "zh"), zh.nav[entry.to], entry.to);
+  assert.equal(SAVED.to, old.SAVED.to);
+  for (const entry of [...CONTENT_NAV, ...MORE_NAV, ...TABS, SAVED]) {
+    assert.equal(navLabel(entry.to, "zh"), zh.nav[entry.to], entry.to);
+    assert.equal(navLabel(entry.to, "en"), en.nav[entry.to], entry.to);
+  }
+});
+
+test("five sections stand in the header and five tabs on phones; 收藏 is the bookmark, not a section (TASK-0946)", () => {
+  assert.deepEqual(
+    CONTENT_NAV.map((entry) => navLabel(entry.to, "zh")),
+    ["资讯", "法律法规", "日报", "金属价格", "分类"],
+  );
+  assert.deepEqual(
+    TABS.map((entry) => navLabel(entry.to, "zh")),
+    ["资讯", "法律法规", "日报", "金属价格", "我的"],
+  );
+  assert.ok(![...CONTENT_NAV, ...MORE_NAV, ...TABS].some((entry) => entry.to === SAVED.to));
+  // Every page that had an entry of its own is still one press away: a section, the bookmark, the menu or the switch inside 资讯.
+  const reachable = new Set<string>([...CONTENT_NAV, ...MORE_NAV, SAVED].map((entry) => entry.to).concat(NEWS_SCOPES));
+  for (const to of ["/", "/all", "/hot", "/daily", "/policies", "/topics", "/starred", "/metals", "/agent", "/about", "/changelog", "/feedback"])
+    assert.ok(reachable.has(to), to);
+});
+
+test("资讯 is the picks, every update and the hot ranking: one switch, named as in the old shell", () => {
+  assert.deepEqual([...NEWS_SCOPES], [...old.NEWS_SCOPES]);
+  for (const scope of NEWS_SCOPES) {
+    assert.equal(scopeLabel(scope, "zh"), zh.shell.scopes[scope], scope);
+    assert.equal(scopeLabel(scope, "en"), en.shell.scopes[scope], scope);
+  }
+  assert.deepEqual(["/", "/en", "/all", "/en/all", "/hot", "/en/hot", "/daily", "/allx", "/topics"].map(newsScopeOf), [
+    "/",
+    "/",
+    "/all",
+    "/all",
+    "/hot",
+    "/hot",
+    null,
+    null,
+    null,
+  ]);
+  const news = CONTENT_NAV[0]!;
+  for (const path of ["/", "/en", "/all", "/en/all", "/hot", "/en/hot"]) assert.ok(tabIsActive(news, path), path);
+  for (const path of ["/daily", "/policies", "/starred", "/items/a"]) assert.ok(!tabIsActive(news, path), path);
 });
 
 test("every tab is lit on the same addresses as before, in both languages; the tab bar is left out on the same pages", () => {
@@ -80,9 +126,13 @@ test("every tab is lit on the same addresses as before, in both languages; the t
       assert.equal(hidesTabBar(path), oldHides(pathname), path);
     }
   }
-  // In the header 精选 is lit only on the home page; 全部动态 has its own entry.
-  const picks = CONTENT_NAV[0]!;
-  assert.deepEqual([headerIsActive(picks, "/"), headerIsActive(picks, "/en"), headerIsActive(picks, "/all")], [true, true, false]);
+  // The header lights its sections by the same rule; 分类 and 收藏 are lit on their own pages only.
+  for (const entry of CONTENT_NAV) {
+    const tab = old.SIDEBAR[0]!.items.find((item) => item.to === entry.to)!;
+    for (const address of ADDRESSES)
+      assert.equal(tabIsActive(entry, address.split("?")[0]!), old.tabIsActive(tab, address.split("?")[0]!), `${entry.to} on ${address}`);
+  }
+  assert.deepEqual([tabIsActive(SAVED, "/starred"), tabIsActive(SAVED, "/en/starred"), tabIsActive(SAVED, "/")], [true, true, false]);
 });
 
 test("addresses keep their language; the language switch keeps the page and its query", () => {

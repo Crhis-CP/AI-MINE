@@ -232,7 +232,7 @@ async function openReaderPage(page: Page, path: string) {
     await expect(page.getByRole("status").filter({ hasText: "暂时无法确认最新内容" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "加载最新", exact: true })).toHaveCount(0);
     if (path.startsWith("/story/")) await expect(page.getByRole("heading", { name: story.title, exact: true })).toBeVisible();
-    else if (path === "/starred") await expect(page.getByRole("region", { name: "事件收藏" }).getByRole("link").first()).toBeVisible();
+    else if (path === "/starred") await expect(page.locator("[data-saved-row] a").first()).toBeVisible();
     else await expect(page.getByRole("article").getByRole("button", { name: "复制链接", exact: true })).toBeVisible();
   } finally {
     release();
@@ -258,32 +258,41 @@ test("story references resolve current merged identities, clear text on failure/
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("amp-starred-items")!));
   assert.deepEqual(Object.keys(saved[0]).sort(), ["id", "savedAt", "type"]);
   assert.equal(saved[0].type, "story");
+  // The saved page is the rewritten one (TASK-0942): one list of everything saved, notices above it.
   await openReaderPage(page, "/starred");
-  const list = page.getByRole("region", { name: "事件收藏" });
-  await expect(list.getByRole("link", { name: "事件收藏当前标题" })).toBeVisible();
+  const list = page.locator("[data-saved-list]"),
+    stored = () => page.evaluate(() => JSON.parse(localStorage.getItem("amp-starred-items")!));
+  await expect(list.getByRole("link", { name: /事件收藏当前标题/ })).toBeVisible();
   await expect(page.getByRole("region", { name: "阅读内容", exact: true })).toHaveAttribute("aria-busy", "false");
   mode = "merged";
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(list.getByRole("link", { name: "合并后的当前事件" })).toHaveAttribute("href", `/story/${canonical}`);
-  assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem("amp-starred-items")!)))[0].id, original);
+  const merged = list.getByRole("link", { name: /合并后的当前事件/ });
+  await expect(merged).toHaveAttribute("href", `/story/${canonical}`);
+  await expect(merged).toContainText("已并入这个事件");
+  assert.equal((await stored())[0].id, original);
   hold = true;
   held = [];
   mode = "failed";
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect.poll(() => held.length).toBe(1);
+  // The last confirmed title may stay for two seconds of a re-check (TASK-0619), then it is taken down.
   await expect(list.getByText("合并后的当前事件", { exact: true })).toHaveCount(0);
   await expect(list.getByText("事件当前摘要", { exact: true })).toHaveCount(0);
   hold = false;
   for (const finish of held) finish();
   held = [];
-  await expect(list.getByRole("button", { name: "重试事件收藏" })).toBeVisible();
-  assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem("amp-starred-items")!))).length, 1);
+  const unread = list.locator('[data-saved-unknown="1"]');
+  await expect(unread).toContainText("1 条收藏暂时读不到。");
+  await expect(list.getByRole("link", { name: /合并后的当前事件|事件收藏当前标题/ })).toHaveCount(0);
+  assert.equal((await stored()).length, 1);
   mode = "withdrawn";
-  await list.getByRole("button", { name: "重试事件收藏" }).click();
-  await expect(list.getByText("此事件当前不可查看。", { exact: true })).toBeVisible();
-  await list.getByRole("button", { name: "移除事件收藏" }).click();
-  await expect(list).toHaveCount(0);
-  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("amp-starred-items")!)), []);
+  await unread.getByRole("button", { name: "重试", exact: true }).click();
+  const gone = list.locator('[data-saved-gone="1"]');
+  await expect(gone).toContainText("1 条收藏当前不可查看。");
+  await gone.getByRole("button", { name: "移除它们", exact: true }).click();
+  await expect(gone).toHaveCount(0);
+  await expect(page.locator("[data-saved-empty]")).toBeVisible();
+  assert.deepEqual(await stored(), []);
   assert.deepEqual(blocked, []);
 });
 
@@ -303,7 +312,7 @@ test("saved event revalidation is periodic and has at most three concurrent requ
     ),
   );
   await openReaderPage(page, "/starred");
-  const list = page.getByRole("region", { name: "事件收藏" });
+  const list = page.locator("[data-saved-list] [data-saved-row]");
   await expect(list.getByRole("link")).toHaveCount(7);
   await expect(page.getByRole("region", { name: "阅读内容", exact: true })).toHaveAttribute("aria-busy", "false");
   hold = true;

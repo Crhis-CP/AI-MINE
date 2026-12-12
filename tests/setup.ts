@@ -19,7 +19,6 @@ process.env.AMP_CREDENTIALS_DIR = "/nonexistent-test-credentials";
 process.env.ORIGINAL_POST_ADMISSION_ENABLED = "false";
 process.env.PUBLIC_RATE_LIMIT_SECRET ??= "test-public-rate-limit-secret-0123456789";
 process.env.SESSION_SECRET ??= "test-session-secret-0123456789";
-process.env.IMG_PROXY_SIGN_SECRET ??= "test-img-secret-0123456789";
 process.env.FEISHU_CONTENT_PUSH_ENABLED = "false";
 process.env.INDEXNOW_SUBMIT_ENABLED = "false";
 process.env.LOG_LEVEL ??= "error";

@@ -385,7 +385,7 @@ export default function ItemPage({ loaderData }: Route.ComponentProps) {
       >
         {backButton}
         <span className="flex-1" />
-        <ThemeToggle words={shellWords} compact />
+        <ThemeToggle words={shellWords} />
         <button
           type="button"
           aria-label={words.moreActions}

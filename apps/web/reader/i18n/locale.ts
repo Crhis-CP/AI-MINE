@@ -56,6 +56,9 @@ const WORDS = {
     switchTo: "English",
     switchToLabel: "Switch to English",
     otherLang: "en",
+    language: "语言",
+    appearance: "外观",
+    newsScope: "资讯",
     backToTop: "回到顶部",
     toLight: "切换到浅色",
     toDark: "切换到深色",
@@ -93,6 +96,9 @@ const WORDS = {
     switchTo: "中文",
     switchToLabel: "切换到中文",
     otherLang: "zh-CN",
+    language: "Language",
+    appearance: "Appearance",
+    newsScope: "News",
     backToTop: "Back to top",
     toLight: "Switch to light",
     toDark: "Switch to dark",
@@ -117,12 +123,10 @@ export function wordsFor(locale: Locale): Words {
 /** Section names by address, as the old shell names them (app/i18n zh.ts and en.ts `nav`). */
 const NAV: Record<Locale, Record<string, string>> = {
   zh: {
-    "/": "精选",
-    "/all": "全部矿业动态",
-    "/hot": "热点榜",
-    "/daily": "矿业日报",
-    "/policies": "法规政策动态",
-    "/topics": "主题",
+    "/": "资讯",
+    "/daily": "日报",
+    "/policies": "法律法规",
+    "/topics": "分类",
     "/starred": "收藏",
     "/metals": "金属价格",
     "/agent": "Agent 接入",
@@ -132,11 +136,9 @@ const NAV: Record<Locale, Record<string, string>> = {
     "/more": "我的",
   },
   en: {
-    "/": "Picks",
-    "/all": "All mining news",
-    "/hot": "Trending",
+    "/": "News",
     "/daily": "Daily brief",
-    "/policies": "Policy & regulation",
+    "/policies": "Laws & regulations",
     "/topics": "Topics",
     "/starred": "Saved",
     "/metals": "Metal prices",
@@ -150,4 +152,14 @@ const NAV: Record<Locale, Record<string, string>> = {
 
 export function navLabel(to: string, locale: Locale): string {
   return NAV[locale][to] ?? to;
+}
+
+/** The three readings of the news inside 资讯 (shell/nav.ts NEWS_SCOPES), as the old shell names them (`shell.scopes`). */
+const SCOPES: Record<Locale, Record<string, string>> = {
+  zh: { "/": "精选", "/all": "全部", "/hot": "热点榜" },
+  en: { "/": "Picks", "/all": "All", "/hot": "Trending" },
+};
+
+export function scopeLabel(to: string, locale: Locale): string {
+  return SCOPES[locale][to] ?? to;
 }

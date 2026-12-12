@@ -136,6 +136,8 @@ function syntheticPrices() {
   if (priceMode === "stale") {
     data.sources[0]!.status = "stale";
     data.latest[0]!.stale = true;
+    // As the API does it: the stale period is the one the daily quotes carry, which is how a quote is known to be behind.
+    data.latest[0]!.label = "合成报价期";
   }
   if (priceMode === "empty" || priceMode === "partial") {
     const stopped = new Set(priceMode === "empty" ? data.sources.map((source) => source.key) : ["乙"]);
@@ -1450,40 +1452,50 @@ test("金属价格 renders registry-driven quotes, exact decimal text, footnotes
     html = await res.text();
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("Cache-Control"), "public, max-age=300, s-maxage=300, must-revalidate");
-  // One card per metal: the headline quote (most frequent source with a price) up front, the others behind “另有 N 个报价”.
-  const grid = html.slice(html.indexOf("data-metal-grid"), html.indexOf('id="metals-sources"'));
-  const text = grid.replace(/<[^>]+>/g, "");
-  const card = (key: string) => {
-    const start = grid.indexOf(`data-metal="${key}"`);
-    return grid.slice(start, grid.indexOf("</li>", grid.indexOf("</details>", start)));
+  // The rewritten page (TASK-0942): one row per metal with its headline quote (the most frequent source with a
+  // price); the chosen metal, the first unless the address names one, is shown in full with its other quotes.
+  const strip = (part: string) => part.replace(/<[^>]+>/g, "");
+  const list = html.slice(html.indexOf("data-metal-list"), html.indexOf("data-detail-panel"));
+  const panel = html.slice(html.indexOf("data-detail-panel"), html.indexOf("data-metal-sources"));
+  const text = strip(list + panel);
+  const row = (key: string) => {
+    const start = list.indexOf(`data-metal="${key}"`);
+    return list.slice(start, list.indexOf("</li>", start));
   };
   assert.ok(!html.includes("<table"));
-  assert.ok(text.includes("对比 合成跨期基期"));
+  assert.ok(text.includes("比 合成跨期基期"));
   assert.doesNotMatch(text, /较上周|较上一旬|较上月|较上一交易日|紧挨/);
-  for (const value of ["合成甲", "合成乙", "合成报价 a", "甲", "乙", "合成规格", "108,770.0", "64.60", "+1.0%", "−1.6%", "0.0%", "暂缺"])
-    assert.ok(text.includes(value), value);
-  const first = card("first"),
-    second = card("second");
-  // The daily quote leads; the monthly one is listed inside the card.
-  assert.ok(first.indexOf("108,770.0") < first.indexOf("<details"), "the daily quote is the headline");
-  assert.ok(first.indexOf("64.60") > first.indexOf("<details"), "the monthly quote is among the other quotes");
-  assert.match(first.replace(/<[^>]+>/g, ""), /另有 1 个报价/);
-  assert.ok(second.indexOf("200.0") < second.indexOf("<details") && second.indexOf("暂缺") > second.indexOf("<details"));
-  assert.match(grid, /text-hot[^>]*>\+1.0%/);
-  assert.match(grid, /text-ok[^>]*>−1.6%/);
-  assert.match(grid, /text-ink-3[^>]*>0.0%/);
-  assert.match(grid, /合成报价期/);
-  assert.doesNotMatch(grid, /2026-/);
+  for (const value of ["合成甲", "合成乙", "合成报价 a", "合成规格", "108,770.0", "64.60", "1.0%", "1.6%", "0.0%"]) assert.ok(text.includes(value), value);
+  const first = row("first"),
+    second = row("second");
+  // The daily quote leads its row and the detail; the monthly one is among the other quotes under it.
+  assert.ok(strip(first).includes("108,770.0") && !strip(first).includes("64.60"), "the daily quote is the headline");
+  assert.ok(panel.indexOf("108,770.0") < panel.indexOf("data-other-quotes"), "the detail leads with the headline quote");
+  assert.ok(panel.indexOf("64.60") > panel.indexOf("data-other-quotes"), "the monthly quote is among the other quotes");
+  assert.match(panel, /data-other="b"/);
+  assert.ok(strip(second).includes("200.0") && !strip(second).includes("暂缺"), "a quote without a price never leads");
+  // Up, down and unchanged are told apart by a word and an arrow, not by colour alone.
+  assert.match(first, /data-change="\+1.0%"/);
+  assert.match(second, /data-change="0.0%"/);
+  assert.match(panel, /data-change="−1.6%"/);
+  for (const word of ["上涨", "下跌", "持平"]) assert.ok(text.includes(word), word);
+  assert.match(list, /合成报价期/);
+  assert.doesNotMatch(list, /2026-/);
+  // The second metal, chosen by the address: its quote without a price is listed as missing, not left out.
+  const chosen = await (await fetch(`${origin}/metals?m=second`)).text();
+  const chosenPanel = chosen.slice(chosen.indexOf("data-detail-panel"), chosen.indexOf("data-metal-sources"));
+  assert.match(chosenPanel, /data-metal-detail="second"/);
+  assert.ok(chosenPanel.indexOf("200.0") < chosenPanel.indexOf("data-other-quotes") && chosenPanel.indexOf("暂缺") > chosenPanel.indexOf("data-other-quotes"));
   // Footnotes travel with their quote (source, spec and the linked note) instead of numbered references.
   assert.ok(!html.includes('href="#n1"'));
-  assert.match(first.replace(/<[^>]+>/g, ""), /来源：合成来源甲[\s\S]*合成规格[\s\S]*合成脚注见合成许可/);
-  assert.match(first, /href="https:\/\/source.invalid\/license"[^>]*target="_blank"/);
+  assert.match(strip(panel), /来源：合成来源甲[\s\S]*合成规格[\s\S]*合成脚注见合成许可/);
+  assert.match(panel, /href="https:\/\/source.invalid\/license"[^>]*target="_blank"/);
   assert.match(html, /id="n1"/);
   // Attribution stays in view: every source with its release and the linked note it carries.
   const sources = html.slice(html.indexOf('id="metals-sources"'), html.indexOf('id="metals-notes"'));
   assert.match(sources, /href="https:\/\/source.invalid\/release"[^>]*>合成来源甲/);
   assert.match(sources, /href="https:\/\/source.invalid\/license"[^>]*target="_blank"/);
-  assert.ok(html.includes("合成旧期") && html.includes("合成普通说明"));
+  assert.ok(strip(html.slice(html.indexOf('id="metals-notes"'), html.indexOf("</article>"))).includes("合成普通说明"));
   assert.ok(!html.slice(html.indexOf("data-metals"), html.indexOf("</article>")).includes("{link}"));
   const links = [...html.matchAll(/<a href="(https:\/\/source.invalid\/official-\d+)"[^>]*>([\s\S]*?)<\/a>/g)];
   assert.equal(links.length, syntheticPrices().officialLinks.length);
@@ -1505,8 +1517,10 @@ test("金属价格 renders registry-driven quotes, exact decimal text, footnotes
         assert.ok(body.includes("108,770.0"));
       }
       if (mode === "partial") {
-        assert.ok(body.includes("暂无可显示的报价"));
-        assert.ok(body.includes("暂缺"));
+        // The source that stopped is marked so in the source list; its quotes are listed as missing.
+        const stopped = body.slice(body.indexOf('data-source="乙"'));
+        assert.ok(stopped.slice(0, stopped.indexOf("</li>")).includes("暂缺"));
+        assert.ok(!body.includes("暂无可显示的报价"));
         assert.ok(body.includes("108,770.0"));
       }
       if (mode === "empty") {
@@ -1533,12 +1547,12 @@ test("金属价格 renders registry-driven quotes, exact decimal text, footnotes
   const more = await (await fetch(`${origin}/more`)).text();
   const body = more.slice(more.indexOf('id="main"'), more.indexOf('aria-label="底部导航"'));
   assert.match(body, /href="\/metals"[^>]*>[\s\S]{0,400}金属价格/);
-  // Right below 收藏, in the desktop header and on the “更多” page (Owner 2026-10-05).
+  // Right below 收藏 on the “更多” page (Owner 2026-10-05). In the desktop header it is the fourth of the five
+  // sections, after 日报, and 收藏 is the bookmark beside the menu (Owner 2026-12-08, TASK-0946).
   const hrefs = (s: string) => [...s.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
-  for (const links of [hrefs(siteNav(html)), hrefs(body)]) {
-    assert.ok(links.includes("/starred"), links.join(" "));
-    assert.equal(links[links.indexOf("/starred") + 1], "/metals", links.join(" "));
-  }
+  assert.equal(hrefs(body)[hrefs(body).indexOf("/starred") + 1], "/metals", hrefs(body).join(" "));
+  assert.deepEqual(hrefs(siteNav(html)), ["/", "/policies", "/daily", "/metals", "/topics"]);
+  assert.match(html, /<a(?=[^>]*href="\/starred")(?=[^>]*data-saved-link)[^>]*>/);
 });
 
 test("policy pages distinguish basic facts, complete interpretations, unknown dates, honest emptiness and failures", async () => {
@@ -1593,11 +1607,14 @@ test("installed policy pages retain menu positions and mark thread pages as part
   const sidebar = siteNav(html);
   assert.match(sidebar, /<a(?=[^>]*href="\/policies")(?=[^>]*aria-current="page")[^>]*>/);
   const links = [...sidebar.matchAll(/href="([^"]+)"/g)].map((match) => match[1]);
-  assert.equal(links[links.indexOf("/daily") + 1], "/policies");
-  assert.equal(links[links.indexOf("/starred") + 1], "/metals");
+  // 法律法规 stands right after 资讯, in the header and in the phone tab bar, where it has a tab of its own (TASK-0946).
+  assert.equal(links[links.indexOf("/") + 1], "/policies");
+  assert.equal(links[links.indexOf("/daily") + 1], "/metals");
   assert.equal(links.filter((path) => path === "/policies").length, 1);
   const tabs = html.slice(html.indexOf('aria-label="底部导航"'));
-  assert.match(tabs.slice(0, tabs.indexOf("</nav>")), /<a(?=[^>]*href="\/more")(?=[^>]*aria-current="page")[^>]*>/);
+  const phoneTabs = tabs.slice(0, tabs.indexOf("</nav>"));
+  assert.match(phoneTabs, /<a(?=[^>]*href="\/policies")(?=[^>]*aria-current="page")[^>]*>/);
+  assert.equal([...phoneTabs.matchAll(/aria-current="page"/g)].length, 1);
 });
 
 test("policy reading retains pages on failure, aligns original nodes and removes stale interpretation on withdrawal or revision", async () => {
@@ -1617,7 +1634,11 @@ test("policy reading retains pages on failure, aligns original nodes and removes
     await page.getByRole("button", { name: "收藏法规", exact: true }).click();
     await expect(page.getByRole("button", { name: "已收藏法规", exact: true })).toBeVisible();
     await page.goto(`${origin}/starred`);
-    await expect(page.getByRole("region", { name: "法规收藏" })).toContainText("【合成预览】融资信息报告规则");
+    // The saved page is the rewritten one (TASK-0942): the regulation is a row of the one list, marked 法规, and leads back to it.
+    const savedPolicy = page.locator('[data-saved-row="policy:policy-complete-fixture"]');
+    await expect(savedPolicy).toContainText("【合成预览】融资信息报告规则");
+    await expect(savedPolicy).toContainText("法规");
+    await expect(savedPolicy.getByRole("link")).toHaveAttribute("href", "/policies/policy-complete-fixture");
     await page.goto(`${origin}/policies/policy-complete-fixture`);
     await expect(page.getByText(/已载入 1 \/ 2/)).toBeVisible();
     await page.getByRole("button", { name: "对照原文", exact: true }).click();
@@ -1715,7 +1736,7 @@ test("metal prices refresh only while visible, recover on focus and keep the las
     });
     await expect(page.locator("[data-metals]")).toContainText("124,888.9");
     assert.equal(calls, beforeHidden + 1, "becoming visible refreshes immediately");
-    await page.getByRole("link", { name: "浏览矿业市场动态 →" }).click();
+    await page.getByRole("link", { name: /^浏览矿业市场动态/ }).click();
     await expect(page.locator("[data-metals]")).toHaveCount(0);
     const beforeLeaving = calls;
     await page.clock.fastForward(300_001);
@@ -2089,7 +2110,9 @@ test("six private groups reuse existing capabilities and old bookmarks have only
 // TASK-0571: 访问概况 renders the overview contract — cards, both 30-day series, months, pages, sources, devices.
 const visitDays = Array.from({ length: 30 }, (_, i) => {
   const day = new Date(Date.UTC(2026, 9, 9 + i)).toISOString().slice(0, 10);
-  return { day, visitors: i < 20 ? null : 100 + i, page_views: i < 20 ? 0 : 300 + i, english_views: i < 20 ? 0 : 7 };
+  // TASK-1001: beacons that were not page views, per day; today's two show in the page header.
+  const skipped = i === 29 ? { repeat_views: 41, machine_views: 6 } : { repeat_views: 0, machine_views: 0 };
+  return { day, visitors: i < 20 ? null : 100 + i, page_views: i < 20 ? 0 : 300 + i, english_views: i < 20 ? 0 : 7, ...skipped };
 });
 const visitOverviewFixture = {
   generated_at: "2026-11-07T02:00:00Z",
@@ -2283,6 +2306,10 @@ test("访问概况 renders the overview contract as the dark screen: figures, gl
     assert.match(html, />129</);
     assert.match(html, />731</);
     assert.match(html, /67(?:<!-- -->)?%/);
+    assert.match(
+      html,
+      /今天没算进来：同一页重复打开 (?:<!-- -->)?<span class="num">41<\/span>(?:<!-- -->)? 次，机器(?:<!-- -->)? (?:<!-- -->)?<span class="num">6<\/span>/,
+    );
     assert.equal(res.headers.get("Cache-Control"), "private, no-store");
     const reader = await fetch(origin + "/admin/visits");
     assert.notEqual(reader.status, 200, "the public host never serves the admin page");
