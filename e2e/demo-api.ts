@@ -4,7 +4,9 @@
 //   node e2e/demo-api.ts            # http://127.0.0.1:3001
 //   DEMO_API_PORT=3101 node e2e/demo-api.ts
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { isCategoryKey, isChannelKey } from "@amp/contracts/taxonomy";
+import { V3FeedQuery, V3NewsMapQuery, V3TimelineQuery } from "@amp/contracts/http/v3";
+import { canonicalCategoryFilter, isCategoryKey, isChannelKey } from "@amp/contracts/taxonomy";
+import type { z } from "zod";
 import {
   demoContentVersion,
   demoDailyArchive,
@@ -23,12 +25,17 @@ import {
   demoStats,
   demoSuggestions,
   demoTimeline,
+  demoV3Feed,
+  demoV3NewsMap,
+  demoV3Timeline,
   demoItemDetail,
   demoStory,
   DEMO_ITEMS,
 } from "./demo-reader.ts";
 import { demoReviewComparison, demoReviewHistory, demoReviewPolicy, demoReviewReading } from "./demo-policy.ts";
 import { demoTopic, demoTopics } from "./demo-topics.ts";
+import { v3FromSite } from "../apps/web/tests/v3-from-site.ts";
+import { FIXED_TIME } from "./time.ts";
 import { readFileSync } from "node:fs";
 import {
   type ChangelogCopyEdit,
@@ -63,6 +70,21 @@ function send(res: ServerResponse, status: number, body: unknown) {
   res.setHeader("content-type", "application/json; charset=utf-8");
   res.setHeader("cache-control", "no-store");
   res.end(JSON.stringify(body));
+}
+
+/**
+ * A v3 list read (the rewritten home page and 全部动态): the query is checked by the contract the real API uses, so a
+ * request the real API refuses is refused here too, in the same problem shape. A retired category reads as its
+ * successor, as on the real API. The demo has no topic lists and never issues a cursor, so both are refused.
+ */
+function sendV3<Q extends z.ZodType>(res: ServerResponse, params: URLSearchParams, query: Q, answer: (q: z.output<Q>) => unknown) {
+  const problem = (message: string) => send(res, 400, { code: "invalid_request", message, request_id: "demo" });
+  const parsed = query.safeParse(Object.fromEntries(params));
+  if (!parsed.success) return problem("查询条件不符合接口契约");
+  const q = parsed.data as z.output<Q> & { category?: string; topic?: string; cursor?: string };
+  if (q.topic) return problem("演示接口没有主题列表");
+  if (q.cursor) return problem("游标无效");
+  return send(res, 200, answer(q.category ? { ...q, category: canonicalCategoryFilter(q.category) ?? q.category } : q));
 }
 
 /** Answers the public reader reads the demo pages need; everything else is a plain 404, never a write. */
@@ -130,6 +152,12 @@ export function demoReaderApi(req: IncomingMessage, res: ServerResponse) {
       return send(res, 200, demoTopics);
     case "/api/site/policies/scope":
       return send(res, 200, demoPolicyScope);
+    case "/api/v3/timeline":
+      return sendV3(res, q, V3TimelineQuery, demoV3Timeline);
+    case "/api/v3/feed":
+      return sendV3(res, q, V3FeedQuery, demoV3Feed);
+    case "/api/v3/news-map":
+      return sendV3(res, q, V3NewsMapQuery, (query) => demoV3NewsMap(query.window));
   }
   const daily = url.pathname.match(/^\/api\/site\/reports\/daily\/(?:(navigation|months)\/)?([\d-]+)$/);
   if (daily) {
@@ -165,6 +193,9 @@ export function demoReaderApi(req: IncomingMessage, res: ServerResponse) {
   }
   const story = url.pathname.startsWith("/api/site/stories/") ? demoStory(decodeURIComponent(url.pathname.slice("/api/site/stories/".length))) : null;
   if (story) return send(res, 200, story);
+  // The rewritten article page reads the v3 detail; the demo's site detail stands for it, as in the web tests.
+  const v3Item = url.pathname.startsWith("/api/v3/items/") ? demoItemDetail(decodeURIComponent(url.pathname.slice("/api/v3/items/".length))) : null;
+  if (v3Item) return send(res, 200, { ...v3FromSite(v3Item, new Date(FIXED_TIME)), content_version: demoContentVersion.version });
   const detail = url.pathname.startsWith("/api/site/items/") ? demoItemDetail(decodeURIComponent(url.pathname.slice("/api/site/items/".length))) : null;
   if (detail) return send(res, 200, detail);
   return send(res, 404, { code: "not_in_demo" });
