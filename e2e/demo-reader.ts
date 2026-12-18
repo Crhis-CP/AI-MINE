@@ -31,6 +31,11 @@ import type {
   StoryDetail,
   StoryReportView,
 } from "@amp/contracts/site";
+import { V3Feed, type V3FeedQuery, V3NewsMap, V3Timeline, type V3TimelineQuery } from "@amp/contracts/http/v3";
+import type { ReportGroupedTimelineCard } from "@amp/contracts/site";
+import { beijingDate } from "@amp/contracts/time";
+import type { z } from "zod";
+import { v3ListCard } from "../packages/backend/src/publication/v3-lists.ts";
 import { FIXED_TIME } from "./time.ts";
 import { compareProvisions, splitProvisions } from "../modules/policy/backend/core/provisions.ts";
 import { normalizeSourceTime } from "@amp/contracts/time-assertion";
@@ -148,17 +153,22 @@ export const DEMO_ITEMS = SEEDS.map(summary);
 export const demoMeta = SiteMeta.parse({ changelogVersion: null, filings: { icp: null, publicSecurity: null, newsLicense: null } });
 export const demoContentVersion = ContentVersion.parse({ version: "demo-1", withdrawalVersion: "demo-1" });
 
+type DemoItem = (typeof DEMO_ITEMS)[number];
+
+/** A demo item as a list card: the royalty pick names its other sources, the guidance pick its place on the story's line. */
+const demoCard = (item: DemoItem) => ({
+  key: item.id,
+  anchorAt: item.timelineAt,
+  item,
+  group:
+    item.id === "demo-royalty"
+      ? { factId: "demo-fact-royalty", story: null, additionalSourceCount: 2, reportCount: 3, developmentCount: 1, memberIds: [item.id] }
+      : null,
+  ...(item.id === GUIDANCE_REPRESENTATIVE ? { storyProgress: demoGuidanceProgress() } : {}),
+});
+
 export function demoTimeline(filters: { channel: string; category: string | null }) {
-  const cards = DEMO_ITEMS.filter((item) => !filters.category || item.category === filters.category).map((item) => ({
-    key: item.id,
-    anchorAt: item.timelineAt,
-    item,
-    group:
-      item.id === "demo-royalty"
-        ? { factId: "demo-fact-royalty", story: null, additionalSourceCount: 2, reportCount: 3, developmentCount: 1, memberIds: [item.id] }
-        : null,
-    ...(item.id === GUIDANCE_REPRESENTATIVE ? { storyProgress: demoGuidanceProgress() } : {}),
-  }));
+  const cards = DEMO_ITEMS.filter((item) => !filters.category || item.category === filters.category).map(demoCard);
   return ReportGroupedTimelineResponse.parse({
     filters: { channel: filters.channel, category: filters.category, tag: null, topic: null, jurisdiction: null },
     cards,
@@ -199,16 +209,18 @@ const DEMO_COUNTRY_TITLES: Record<string, [string, string][]> = {
     ["演示：西部某省发布锂矿探矿权挂牌结果", "演示省厅公告"],
   ],
 };
+/** The synthetic items of one country or province, newest first; none for a place the demo has no titles for. */
+const demoLocalItems = (jurisdiction: string): DemoItem[] =>
+  (DEMO_COUNTRY_TITLES[jurisdiction] ?? []).map(([title, source], i) => ({
+    ...DEMO_ITEMS[0]!,
+    id: `demo-${jurisdiction}-${i}`,
+    title,
+    source: { name: source },
+    timelineAt: new Date(Date.parse(FIXED_TIME) - (i * 3 + 1) * 3600_000).toISOString(),
+  }));
+
 export function demoPool(filters: { channel: string; category: string | null; q: string | null; tab: "time" | "relevance"; jurisdiction?: string | null }) {
-  const local = filters.jurisdiction
-    ? (DEMO_COUNTRY_TITLES[filters.jurisdiction] ?? []).map(([title, source], i) => ({
-        ...DEMO_ITEMS[0]!,
-        id: `demo-${filters.jurisdiction}-${i}`,
-        title,
-        source: { name: source },
-        timelineAt: new Date(Date.parse(FIXED_TIME) - (i * 3 + 1) * 3600_000).toISOString(),
-      }))
-    : null;
+  const local = filters.jurisdiction ? demoLocalItems(filters.jurisdiction) : null;
   const items = local ?? DEMO_ITEMS.filter((item) => !filters.category || item.category === filters.category);
   return PoolResponse.parse({
     filters: { channel: filters.channel, category: filters.category, tag: null, topic: null, q: filters.q, tab: filters.tab },
@@ -320,9 +332,82 @@ export function demoNewsMap(window: "1d" | "7d" | "30d", now = new Date()) {
   return { window, from: new Date(now.getTime() - days * 86_400_000).toISOString(), to: now.toISOString(), countries };
 }
 
+// ---------------------------------------------------------------------------
+// The rewritten home page and 全部动态 (apps/web/reader) read the public v3 lists. These are the same demo items and
+// cards as the site lists above, renamed by the mapping the real API uses (v3ListCard) and parsed through the v3
+// contracts, so the demo never grows a second set of content and a contract change fails here first.
+// ---------------------------------------------------------------------------
+
+type DemoFeedQuery = z.infer<typeof V3FeedQuery>;
+type DemoTimelineQuery = z.infer<typeof V3TimelineQuery>;
+type DemoListFilters = Pick<DemoFeedQuery, "category" | "tag" | "jurisdiction" | "q" | "source" | "mineral" | "on" | "from" | "to" | "featured">;
+
+const DEMO_ENVELOPE = { content_version: demoContentVersion.version, generated_at: FIXED_TIME };
+/** The home page's country block shows this many rows; a lean read returns no more (TASK-0714). */
+const DEMO_LEAN_SIZE = 5;
+/** Demo sources have a name only: an id per name, in the order the items first name them, for the source filter. */
+const DEMO_SOURCE_IDS = new Map([...new Set(DEMO_ITEMS.map((item) => item.source.name))].map((name, i) => [name, `demo-source-${i + 1}`]));
+
+/** The demo items a list request asks for, newest first: a place has its own items, everything else is the seven demo reports. */
+function demoListItems(f: DemoListFilters): DemoItem[] {
+  const words = f.q?.toLowerCase().split(/\s+/).filter(Boolean) ?? [];
+  return (f.jurisdiction ? demoLocalItems(f.jurisdiction) : DEMO_ITEMS).filter((item) => {
+    const day = beijingDate(item.timelineAt);
+    const text = `${item.title} ${item.summary} ${item.source.name} ${item.tags.join(" ")}`.toLowerCase();
+    return (
+      (!f.category || item.category === f.category) &&
+      (!f.tag || item.tags.includes(f.tag)) &&
+      (!f.mineral || item.tags.includes(f.mineral)) &&
+      (!f.source || DEMO_SOURCE_IDS.get(item.source.name) === f.source) &&
+      (f.featured === undefined || item.selected === (f.featured === "true")) &&
+      (!f.on || day === f.on) &&
+      (!f.from || day >= f.from) &&
+      (!f.to || day <= f.to) &&
+      words.every((word) => text.includes(word))
+    );
+  });
+}
+
+const demoV3Cards = (items: DemoItem[]) => items.map((item) => v3ListCard(demoCard(item) as ReportGroupedTimelineCard, () => "ai_generated"));
+
+/** /api/v3/timeline: the picks under the request's filters, on one page (the demo never issues a cursor). */
+export function demoV3Timeline(q: DemoTimelineQuery) {
+  const cards = demoV3Cards(demoListItems({ category: q.category, tag: q.tag, jurisdiction: q.jurisdiction, featured: "true" }).slice(0, q.limit));
+  const day_counts: Record<string, number> = {};
+  for (const card of cards) day_counts[beijingDate(card.anchor_at)] = (day_counts[beijingDate(card.anchor_at)] ?? 0) + 1;
+  // The demo always has picks, so "featured started" is never asked (it goes with an empty unfiltered first page only).
+  return V3Timeline.parse({ ...DEMO_ENVELOPE, cards, next_cursor: null, refresh_at: null, day_counts, featured_started: null });
+}
+
+/** /api/v3/feed: every demo report under the request's filters and search; one page holds them all. */
+export function demoV3Feed(q: DemoFeedQuery) {
+  const items = demoListItems(q);
+  const lean = q.lean === "true";
+  const today = beijingDate(FIXED_TIME);
+  const sources = [...DEMO_SOURCE_IDS].map(([name, id]) => ({ id, name, count: DEMO_ITEMS.filter((item) => item.source.name === name).length }));
+  return V3Feed.parse({
+    ...DEMO_ENVELOPE,
+    cards: q.page === 1 ? demoV3Cards(lean ? items.slice(0, DEMO_LEAN_SIZE) : items) : [],
+    page: q.page,
+    page_count: items.length > 0 ? 1 : 0,
+    total: items.length,
+    today_count: items.filter((item) => beijingDate(item.timelineAt) === today).length,
+    report_total: items.length,
+    facets: lean ? null : { sources, minerals: [...new Set(DEMO_ITEMS.flatMap((item) => item.tags))] },
+    freshness: FIXED_TIME,
+  });
+}
+
+/** /api/v3/news-map: the site map's counts, dated at the demo's fixed time so a circle's list holds the demo items. */
+export function demoV3NewsMap(window: "1d" | "7d" | "30d") {
+  return V3NewsMap.parse({ ...DEMO_ENVELOPE, ...demoNewsMap(window, new Date(FIXED_TIME)) });
+}
+
 /** One demo article page per demo card: synthetic body, outline and source link, so the reading page can be reviewed. */
 export function demoItemDetail(id: string) {
-  const item = DEMO_ITEMS.find((i) => i.id === id) ?? guidanceReportItem(id);
+  // A country block's item is `demo-<place>-<n>`: its page opens too, so no demo card links to a missing page.
+  const place = id.match(/^demo-([A-Z]{2}(?:-[A-Z0-9]+)?)-\d+$/)?.[1];
+  const item = DEMO_ITEMS.find((i) => i.id === id) ?? guidanceReportItem(id) ?? (place ? demoLocalItems(place).find((i) => i.id === id) : undefined);
   if (!item) return null;
   return {
     ...item,
