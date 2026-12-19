@@ -8,12 +8,14 @@ id: TASK-0000
 lane: architect                 # lanes.yaml 里的泳道
 title: 动词开头，一句话说清交付的行为
 allowed_paths: [path/to/file.ts, tests/xxx.test.ts, tasks/TASK-0000.md]   # PR 改动的每个文件都要在这里
-verify: [npm run check]         # 验收命令：干净环境可重复，不连外网、不调真实模型
+verify: [node scripts/dev/doctor.ts --check]  # 包含 npm run check，另补本任务的离线验证
 contracts: {change: none}       # none | additive | breaking（breaking 要 ADR 和 Owner 决定）
 integration_owner: root         # 改共享区（公共类型、根配置等）时必填
 budget: {model_calls: 0}        # 允许的真实模型调用次数，默认 0
 ---
 ```
+
+开工前读 [开发工作流](../Agent.md)，运行 `node scripts/dev/doctor.ts`。不可逆删除、高风险迁移、付费和正式对外发布须经 Owner 当次确认。
 
 ## 背景
 
