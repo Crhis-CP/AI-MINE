@@ -14,6 +14,11 @@ export function heavyJobs(diskGiB: number, availableGiB: number, cores: number, 
   return 2;
 }
 
+// The repository verifier launches many browser processes when a web build is already present.
+export function parallelWebRisk(hasBuild: boolean, jobs: number, ramGiB: number) {
+  return hasBuild && (jobs < 2 || ramGiB <= 16);
+}
+
 export function npmCheckArgs(pin: string, installed: string) {
   if (!/^npm@\d+\.\d+\.\d+$/.test(pin)) throw new Error("请检查 package.json 中锁定的 npm 版本。");
   const prefix = pin === `npm@${installed}` ? [] : ["exec", "--offline", "--yes", "--package", pin, "--", "npm"];
@@ -70,6 +75,18 @@ function main(args: string[]) {
     return 1;
   }
   console.log(`重任务建议上限 ${jobs} 个，检查按顺序执行。`);
+  // An old checkout can still have tsc on disk while individual workspaces lack required packages.
+  const dependencies = spawnSync("npm", ["ls", "--workspaces", "--include-workspace-root", "--depth=0", "--offline"], {
+    cwd: ROOT,
+    env,
+    stdio: "ignore",
+    timeout: 30000,
+  });
+  if (dependencies.status !== 0 || !existsSync(join(ROOT, "node_modules/.bin/tsc"))) {
+    console.error("未能确认各工作区的直接依赖或本地编译器。先核对 npm ls，再按锁文件在独立目录还原并复检。");
+    return 1;
+  }
+  console.log("各工作区的直接依赖检查通过。");
   if (!args.length) return 0;
   const baseline = checkBase(process.env.VERIFY_BASE);
   if (!baseline) {
@@ -77,8 +94,8 @@ function main(args: string[]) {
     return 1;
   }
   env.VERIFY_BASE = baseline;
-  if (!existsSync(join(ROOT, "node_modules/.bin/tsc"))) {
-    console.error("项目依赖未就绪，请先在独立工作区按锁文件还原依赖。");
+  if (parallelWebRisk(existsSync(join(ROOT, "apps/web/build")), jobs, totalmem() / GiB)) {
+    console.error("已有网页构建，原检查会并行启动多个浏览器。按 Agent.md 在同版干净副本中先做检查，再构建并串行跑全部网页测试。");
     return 1;
   }
   // Lower the priority of this check and its children only.

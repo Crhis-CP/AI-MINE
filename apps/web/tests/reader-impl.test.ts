@@ -18,7 +18,7 @@ import { fetchWithHost } from "../http-probe.ts";
 import { securityHeaders } from "../request-guard.ts";
 import { webEnvironment } from "../runtime-env.ts";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
-import { v3TimelineFromSite } from "./v3-from-site.ts";
+import { v3FeedFromSite, v3TimelineFromSite } from "./v3-from-site.ts";
 
 const BUILD = (group: string) => fileURLToPath(new URL(`../build/${group}`, import.meta.url));
 const SITE_URL = "https://example.com";
@@ -30,7 +30,7 @@ const TIMELINE = publicSchemas.ReportGroupedTimelineResponse.parse(
 );
 
 /** What the synthetic API answers; each test sets what it needs and puts it back. */
-const fixture = { metaFails: false, timelineFails: false, cards: true, refreshAt: null as string | null, withdrawals: "1", timelineReads: 0 };
+const fixture = { metaFails: false, timelineFails: false, cards: true, refreshAt: null as string | null, withdrawals: "1", timelineReads: 0, countryReads: 0 };
 const beacons: Array<{ path: string; referrer: string | null }> = [];
 const api = createServer((req, res) => {
   const url = new URL(req.url!, "http://fixture");
@@ -64,6 +64,10 @@ const api = createServer((req, res) => {
   // Every report asked about has gone: a withdrawal re-reads the page.
   if (url.pathname === "/api/site/items/availability") return res.end(JSON.stringify({}));
   if (url.pathname === "/api/site/jurisdictions") return res.end(JSON.stringify([]));
+  if (url.pathname === "/api/v3/feed" && url.searchParams.get("jurisdiction") === "AR" && url.searchParams.get("lean") === "true") {
+    fixture.countryReads++;
+    return res.end(JSON.stringify(v3FeedFromSite({ cards: [] })));
+  }
   if (url.pathname === "/api/v3/news-map") {
     const now = new Date().toISOString();
     return res.end(
@@ -319,7 +323,8 @@ test("in a browser the rewrite hydrates without errors, sets the theme and count
     args: ["--disable-background-networking", "--disable-component-update"],
   });
   t.after(() => browser.close());
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: "dark" });
+  // Exercise the country feed even on CI machines whose default time zone has no country block.
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: "dark", timezoneId: "America/Argentina/Buenos_Aires" });
   const blocked = await isolateBrowser(context, [impls.new.origin]);
   const page = await context.newPage();
   const problems: string[] = [];
@@ -334,7 +339,9 @@ test("in a browser the rewrite hydrates without errors, sets the theme and count
     if (response.status() >= 400) missing.add(new URL(response.url()).pathname);
   });
   const start = beacons.length;
+  const countryReads = fixture.countryReads;
   await page.goto(`${impls.new.origin}/`, { waitUntil: "networkidle" });
+  await expect.poll(() => fixture.countryReads).toBeGreaterThan(countryReads);
   await expect.poll(() => beacons.length).toBe(start + 1);
   assert.deepEqual(beacons.at(-1), { path: "/", referrer: null });
   assert.equal(await page.evaluate(() => document.documentElement.getAttribute("data-theme")), "dark");

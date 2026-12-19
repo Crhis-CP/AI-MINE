@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { checkBase, heavyJobs, npmCheckArgs } from "../scripts/dev/doctor.ts";
+import { checkBase, heavyJobs, npmCheckArgs, parallelWebRisk } from "../scripts/dev/doctor.ts";
 import { checkEntryPaths } from "../scripts/verify/entry-paths.ts";
 
 test("重任务给系统留出空间，资源不足时停止，繁忙时串行", () => {
@@ -14,6 +14,13 @@ test("重任务给系统留出空间，资源不足时停止，繁忙时串行",
   assert.equal(heavyJobs(40, 8, 2, 1), 1);
   assert.equal(heavyJobs(40, 8, 10, 7), 1);
   assert.equal(heavyJobs(40, 8, 10, 1), 2);
+});
+
+test("已有构建时避免在小内存或繁忙机器上同时启动大量浏览器", () => {
+  assert.equal(parallelWebRisk(true, 2, 16), true);
+  assert.equal(parallelWebRisk(true, 1, 32), true);
+  assert.equal(parallelWebRisk(false, 1, 16), false);
+  assert.equal(parallelWebRisk(true, 2, 32), false);
 });
 
 test("沿用项目的检查，版本不符只允许从本机取指定的 npm", () => {
