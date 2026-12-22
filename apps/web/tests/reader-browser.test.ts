@@ -1505,6 +1505,79 @@ test("reader links prefetch on press rather than hover, and failed copy never cl
   }
 });
 
+test("the Agent page shows whole addresses, keeps the choices across languages and says beside the button that a copy failed", { timeout: 60000 }, async () => {
+  for (const width of [360, 1440]) {
+    const context = await browser.newContext({ viewport: { width, height: 800 }, locale: "zh-CN", reducedMotion: "reduce" });
+    try {
+      const blocked = await isolateBrowser(context, [origin]);
+      const page = await context.newPage(),
+        reads: string[] = [];
+      page.on("request", (request) => new URL(request.url()).pathname.endsWith(".data") && reads.push(request.url()));
+      await page.goto(`${origin}/agent`);
+      const copy = page.getByRole("button", { name: "复制地址：RSS 和自动化", exact: true }),
+        shown = page.getByText(/\/feed(?:\/all)?\.xml/);
+      for (const name of ["阿根廷", "中国", "智利", "秘鲁", "刚果（金）", "铜", "金", "锂", "镍", "稀土"])
+        await page.getByRole("button", { name, exact: true }).click();
+      const query = "?country=AR,CN,CL,PE,CD&metal=cu,au,li,ni,ree";
+      // With its scheme: a reader who copies it by hand gets an address that works.
+      await expect(shown).toHaveText(new RegExp(`^https?://.+/feed\\.xml\\${query}$`));
+      assert.ok(await shown.evaluate((node) => node.scrollWidth <= node.clientWidth), `the RSS address is whole at ${width}`);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+
+      // A refused copy says so where the reader is looking, not only up at step 2.
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: () => Promise.reject(new Error("fixture denied")) } });
+        document.execCommand = () => false;
+      });
+      await copy.scrollIntoViewIfNeeded();
+      await copy.click();
+      const said = page.getByRole("status").filter({ hasText: "没能复制" });
+      await expect(said).toHaveCount(1);
+      await expect(said).toBeInViewport();
+      const [row, message] = [await shown.locator("xpath=..").boundingBox(), await said.boundingBox()];
+      const gap = row && message ? message.y - (row.y + row.height) : Number.NaN;
+      assert.ok(gap >= 0 && gap < 24, `the message is right under the address at ${width}: ${gap}`);
+      await page.evaluate(() => {
+        document.execCommand = () => true;
+      });
+      await copy.click();
+      await expect(said).toHaveCount(0);
+
+      // The page's own address and the links built from it carry the choices; a reload in the other language keeps them.
+      await expect(page).toHaveURL(`${origin}/agent${query}`);
+      const other = page.locator("[data-footer-language]");
+      await expect(other).toHaveAttribute("href", `/en/agent${query}`);
+      assert.deepEqual(reads, [], "a choice reads no page data again");
+      await other.evaluate((node: HTMLElement) => node.click());
+      await expect(page).toHaveURL(`${origin}/en/agent${query}`);
+      await page.reload();
+      await expect(page.getByRole("button", { name: "Argentina", exact: true })).toHaveAttribute("aria-pressed", "true");
+      await expect(shown).toHaveText(new RegExp(`/feed\\.xml\\${query}$`));
+
+      // A tap while the other language is still loading does not call the switch off.
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await page.route("**/agent.data*", async (route) => {
+        await held;
+        await route.continue();
+      });
+      await page.locator("[data-footer-language]").evaluate((node: HTMLElement) => node.click());
+      await page.getByRole("button", { name: "Argentina", exact: true }).click();
+      release();
+      await expect(page).toHaveURL(`${origin}/agent${query}`);
+      // Back returns to the choices that address had, not to the latest ones.
+      await page.getByRole("button", { name: "阿根廷", exact: true }).click();
+      await expect(page).toHaveURL(`${origin}/agent${query.replace("AR,", "")}`);
+      await page.goBack();
+      await expect(page).toHaveURL(`${origin}/en/agent${query}`);
+      await expect(page.getByRole("button", { name: "Argentina", exact: true })).toHaveAttribute("aria-pressed", "true");
+      assert.deepEqual(blocked, []);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
 test("about flow uses supplied sources and headlines on desktop and phone, with theme-aware reduced motion", { timeout: 60000 }, async () => {
   for (const width of [390, 1440]) {
     const context = await browser.newContext({ viewport: { width, height: 1000 }, locale: "zh-CN", reducedMotion: width === 390 ? "reduce" : "no-preference" });
