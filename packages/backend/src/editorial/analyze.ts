@@ -26,6 +26,7 @@ import { CATEGORY_KEYS, toPublicApiCategory, type CategoryKey } from "@amp/contr
 export { toPublicApiCategory };
 import { CATEGORY_LABELS } from "@amp/industry/taxonomy";
 import { wordingProblems } from "./wording.ts";
+import { type FigureChange, settleFigures } from "../pipeline/understand/figure-copy.ts";
 import { attentionScore, meetsThreshold, NOISE_TYPES, SELECTION, scoreMean, scoreSettled, type ScoreAxes } from "@amp/industry/selection";
 import { analysisPromptLayout, config, isProduction, selectionRuleset, type AnalysisPromptLayout, type SelectionRuleset } from "../config.ts";
 import { sql } from "../db.ts";
@@ -54,6 +55,7 @@ import {
   finalizeCopy,
   looksZh,
   bodyWithin,
+  MAX_BODY_CHARS,
   SCORE_BODY_CHARS,
   missingEvidence,
   parseTranslateOutput,
@@ -355,6 +357,8 @@ export interface AnalysisRun {
     itemType?: string;
     authorRole?: string;
     identityGuard?: IdentityGuard;
+    /** Figures the program settled against the source after the writer (settleWritingFigures). */
+    figureChanges?: FigureChange[];
     /** Private writer output; never a summary or a complete translate-body manifest. */
     postTranslation?: { textZh: string; recipe: string };
     receiptIds: number[];
@@ -790,6 +794,14 @@ export async function mendWording(
     (`${c.titleZh} ${c.summaryZh} ${c.reasonZh ?? ""}`.match(/\d+(?:[.,]\d+)*/g) ?? []).sort().join(" ");
   if (!mended.titleZh || !mended.summaryZh || numbers(mended) !== numbers(w) || wordingProblems(mended).length >= problems.length) return { ...w, ...paid };
   return { ...w, ...mended, identityGuard: copy.identityGuard ?? w.identityGuard, ...paid };
+}
+
+/** The model's copy with its amounts settled against the material it was written from: no model, no cost. Post text and Chinese originals are not touched. */
+export function settleWritingFigures(a: AnalyzeInputArticle, w: NonNullable<AnalysisRun["writing"]>): NonNullable<AnalysisRun["writing"]> {
+  if (w.kind !== "understand" && w.kind !== "summarize") return w;
+  const texts = [a.title, a.xPost ? postEvidenceText(a.xPost) : usableSourceText(a.bodyText, a.excerpt).slice(0, MAX_BODY_CHARS)];
+  const { copy, changes } = settleFigures(w, { texts, language: a.language ?? null });
+  return changes.length ? { ...w, ...copy, figureChanges: changes } : w;
 }
 
 /** The gateway retains responses, so a full translated copy must be allowed before it is requested. */

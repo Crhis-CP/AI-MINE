@@ -58,7 +58,7 @@ const judged = (over: Partial<JudgedArticle> = {}): JudgedArticle => ({
 });
 
 test("the record names the versions of all four checks", () => {
-  assert.equal(ARTICLE_CHECK_RECIPE, "entity-linker-v1/entity-names-v1/figures-v1/dateline-v1");
+  assert.equal(ARTICLE_CHECK_RECIPE, "entity-linker-v1/entity-names-v1/figures-v2/dateline-v1");
 });
 
 test("one release: companies, name rewrites, figures and the dateline country", async () => {

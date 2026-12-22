@@ -65,7 +65,8 @@ export interface Reconciliation {
  * The per-article shadow's numbers for a day (pipeline/understand/observe.ts), or `unreadable` when reading them failed,
  * which never costs the rest of the message. `judged`: articles with a checkable judgement that day; `checked`: those
  * with a check; `linked`: those with at least one company found; `library`: entities in the library (0: not seeded).
- * Only the soft figure class is counted: the hard one is left out until a labelled sample shows how often it is right
+ * Of the figure findings the soft class is counted, and the articles with a misscaled amount are named (175亿 for "175
+ * millones", TASK-1030); the rest of the hard class is left out until a labelled sample shows how often it is right
  * (design L, review F7).
  */
 export type ArticleCheckCounts =
@@ -79,6 +80,8 @@ export type ArticleCheckCounts =
       library: number;
       softFlags: number;
       softArticles: number;
+      /** Articles whose copy has the source's digits at another scale; absent in days stored before it was counted. */
+      misscaled?: string[];
       datelines: Record<DatelineKind, number>;
       /** Failed jobs the shadow's queue still keeps (pg-boss keeps finished jobs a week); null when the queue was not read. */
       failedJobs: number | null;
@@ -176,6 +179,7 @@ async function articleCheckCounts(start: Date, end: Date): Promise<ArticleCheckC
       library: coverage.library,
       softFlags: checks.softFlags,
       softArticles: checks.softArticles,
+      misscaled: checks.misscaled,
       datelines: checks.datelines,
       failedJobs,
     };
@@ -297,7 +301,7 @@ const CHECKED_SHARE = 0.9;
 /**
  * The per-article shadow in a few lines, counts only. With the switch off it says so, so a stopped check never looks
  * like one that broke; with it on, a check that falls behind the day's judgements or leaves failed jobs is pointed out.
- * The soft figure class is what the check is unsure of; the hard class stays out of the message (design L, review F7).
+ * The soft figure class is what the check is unsure of; of the hard class only misscaled amounts are told.
  */
 function articleCheckLines(c: Reconciliation["articleChecks"]): string[] {
   if (!c) return [];
@@ -316,6 +320,8 @@ function articleCheckLines(c: Reconciliation["articleChecks"]): string[] {
     ];
     lines.push(`单篇核对需要看一下：${what.join("；")}，见后台“运行”页和 worker 日志`);
   }
+  if (c.misscaled?.length)
+    lines.push(`金额可能差了量级，需要对照原文改：${c.misscaled.length} 条（${c.misscaled.slice(0, 5).join("、")}${c.misscaled.length > 5 ? " 等" : ""}）`);
   if (c.checked)
     lines.push(
       `数字核对（只标记，不改稿）：程序拿不准的数字或日期 ${c.softFlags} 处（${c.softArticles} 条）`,
