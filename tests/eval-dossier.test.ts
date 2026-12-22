@@ -274,7 +274,8 @@ test("a bad line is named by its number", () => {
 
 // ---- with a database and a local provider stub ---------------------------------------------------------------------
 
-const SATURDAY: Clock = { now: () => new Date("2026-12-26T12:00:00Z"), isPeak: isProviderPeak };
+/** A Saturday evening. No hour is a peak one here: attempts carry the real time this file ran, which may be one. */
+const SATURDAY: Clock = { now: () => new Date("2026-12-26T12:00:00Z"), isPeak: () => false };
 const usage = { prompt_tokens: 4_000, completion_tokens: 1_000, prompt_tokens_details: { cached_tokens: 0 } };
 const asJson = (content: string, model: string, finish_reason = "stop") => ({ model, choices: [{ message: { content }, finish_reason }], usage });
 /** The contender a request comes from: flash with reasoning off, flash, or pro. */
@@ -552,6 +553,34 @@ test("a source closed to models and an article taken down since the freeze are s
   );
 });
 
+test("a text DeepSeek turns down every time neither stops a run nor holds up the others; an answer counts under whichever address it came", async () => {
+  const q = await questions("down", 6);
+  let turnedDown: string[] = [];
+  await withProvider(
+    (_hit, req) => {
+      const body = JSON.parse(req.body);
+      return contender(body) === PRO && turnedDown.some((text) => req.body.includes(text))
+        ? new Reply(400, { error: { message: "Content Exists Risk" } })
+        : asJson(good, body.model);
+    },
+    async (provider) => {
+      const { items } = await freeze({ items: q.file, out: q.out("samples.json") });
+      turnedDown = [0, 1, 3].map((n) => `item-${items[n]!.item.split("-").at(-1)}-`);
+      const step = async (name: string, address: string, limit?: number) => {
+        process.env.DEEPSEEK_BASE_URL = `${provider.url}/${address}`;
+        const hits = provider.hits(),
+          r = await run({ sample: q.out("samples.json"), out: q.out(`${name}.jsonl`), limit, clock: SATURDAY });
+        return [r.stopReason, r.asked, r.left, provider.hits() - hits];
+      };
+      assert.deepEqual(await step("first", "v1", 4), [null, 1, 5, 4 * 3], "two in a row, and one more after an answer");
+      assert.deepEqual(await step("second", "v2"), ["repeated_error", 3, 3, 2 * 3 + 3], "the two not asked yet come first");
+      turnedDown = [];
+      assert.deepEqual(await step("third", "v1"), [null, 6, 0, 3]);
+      assert.deepEqual(await step("fourth", "v2"), [null, 6, 0, 0]);
+    },
+  );
+});
+
 test("an answer nobody can read is final and its contender's; one broken off, lost or refused is nobody's, and may be asked again", async () => {
   const q = await questions("fail", 5);
   let mode: "ok" | "unreadable" | "broken off" | "lost" | "refused" = "unreadable",
@@ -592,16 +621,16 @@ test("an answer nobody can read is final and its contender's; one broken off, lo
       assert.deepEqual([broken.asked, broken.left, broken.sent, broken.failures.length], [1, 4, 3, 1]);
       assert.deepEqual(broken.lines, unreadable.lines);
 
-      // Only the strong model is asked about the second item again; that request and the one about the third are lost.
+      // The second item now comes last. The strong model's answers to the third and the fourth are lost.
       mode = "lost";
       const lost = await step("lost");
-      assert.deepEqual([lost.stopReason, lost.asked, lost.sent, lost.failures.length], ["repeated_error", 1, 1 + 3, 2]);
+      assert.deepEqual([lost.stopReason, lost.asked, lost.sent, lost.failures.length], ["repeated_error", 1, 3 + 3, 2]);
       assert.deepEqual(lost.lines, unreadable.lines);
       assert.ok(lost.spent.unsettled > 0, "a lost answer may have been billed: it holds the most it could cost");
 
       mode = "ok";
       const next = await step("next", 4);
-      assert.deepEqual([next.asked, next.left, next.sent], [2, 3, 3]);
+      assert.deepEqual([next.asked, next.left, next.sent], [2, 3, 1], "only the strong model is asked about the second item again");
       assert.equal(next.failures.length, 2, "the two lost requests are not sent again while their outcome is unknown");
 
       // The last requests of this file, for the same reason.
@@ -616,9 +645,16 @@ test("an answer nobody can read is final and its contender's; one broken off, lo
 
 test("the command line freezes, and turns result files into a sheet and a reading", async () => {
   const q = await questions("cli", 1);
+  // The same article under another number asks nothing new.
+  writeFileSync(q.file, ["cli-1", "cli-2"].map((item) => JSON.stringify({ ...q.list[0]!, item })).join("\n"));
   const node = (...args: string[]) => exec(process.execPath, ["scripts/eval-dossier.ts", ...args], { cwd: REPO_ROOT, timeout: 60_000 });
   const frozen = await node("freeze", "--items", q.file, "--out", q.out("samples.json"));
-  assert.match(frozen.stdout, /题目 1 道（单篇 1，多篇报道的大事 0），跳过 0 道[\s\S]*要发 3 次请求[\s\S]*硬上限 18 元/);
+  assert.match(frozen.stdout, /题目 1 道（单篇 1，多篇报道的大事 0），跳过 1 道[\s\S]*要发 3 次请求[\s\S]*硬上限 18 元/);
+  const { items: asked, skipped } = JSON.parse(readFileSync(q.out("samples.json"), "utf8")) as Sample;
+  assert.deepEqual(
+    skipped.map((s) => s.reason),
+    [`材料和 ${asked[0]!.item} 一模一样`],
+  );
   const jsonl = (name: string, rows: unknown[]) => {
     writeFileSync(q.out(name), rows.map((r) => `${JSON.stringify(r)}\n`).join(""));
     return q.out(name);

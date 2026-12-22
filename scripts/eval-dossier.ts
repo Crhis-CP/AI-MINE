@@ -203,6 +203,9 @@ export async function freeze(opts: { items: string; out: string; seed?: string }
   for (const { item, kind, articles: ids } of seededOrder(items, opts.seed ?? "20261222", (i) => i.item)) {
     try {
       const { request, hash, revisions } = await material(ids);
+      // One request has one receipt: the same material under two numbers is one question.
+      const same = sample.items.find((i) => i.request === hash);
+      if (same) throw new Skip(`材料和 ${same.item} 一模一样`);
       const [row] =
         kind === "article"
           ? await sql<{ geography: { assignments?: { code: string; role: string; quote: string }[] } | null }[]>`
@@ -230,7 +233,7 @@ export async function freeze(opts: { items: string; out: string; seed?: string }
   }
   sample.comparison = sha256(`${text}:${sample.frozenAt}`).slice(0, 16);
   sample.estimate = Math.round([...perArm.values()].reduce((a, b) => a + b, 0) * 100) / 100;
-  writeFileSync(opts.out, JSON.stringify(sample, null, 1), { flag: "wx", mode: 0o600 });
+  writeFileSync(opts.out, JSON.stringify(sample, null, 1), { flag: "wx" });
   console.log(
     [
       `题目 ${sample.items.length} 道（单篇 ${sample.items.filter((i) => i.kind === "article").length}，多篇报道的大事 ${sample.items.filter((i) => i.kind === "event").length}），跳过 ${sample.skipped.length} 道，正文共 ${chars} 字`,
@@ -267,7 +270,10 @@ interface Held {
   usage: Record<string, unknown> | null;
   latency_ms: number | null;
 }
-/** By item and contender; of two receipts the later one counts, since only a request that came to nothing is made again. */
+/**
+ * By item and contender. Under another address the same request has another receipt: the one that came to something counts,
+ * else one that is still out, else the last.
+ */
 async function heldRequests(comparison: string, item: string | null = null): Promise<Map<string, Held>> {
   const rows = await sql<(Held & { logical_key: string; subject: string })[]>`
     SELECT r.id, r.logical_key, r.subject, r.status, a.usage, a.latency_ms,
@@ -276,7 +282,13 @@ async function heldRequests(comparison: string, item: string | null = null): Pro
     WHERE r.purpose = ${PURPOSE} AND r.logical_key LIKE ${`%:${TOOL}-${comparison}-%`}
       AND (${item}::text IS NULL OR r.subject = ${item && subjectOf(item)})
     ORDER BY r.id`;
-  return new Map(rows.map(({ logical_key, subject, ...held }) => [`${subject}\n${keyTag(logical_key, comparison, TOOL, "")?.runModel}`, held]));
+  const known = new Map<string, Held>(),
+    rank = (held: Held | undefined) => (cameTo(held) ? 2 : isOut(held) ? 1 : 0);
+  for (const { logical_key, subject, ...held } of rows) {
+    const key = `${subject}\n${keyTag(logical_key, comparison, TOOL, "")?.runModel}`;
+    if (rank(held) >= rank(known.get(key))) known.set(key, held);
+  }
+  return known;
 }
 /** Sent, and nobody knows yet what came of it. */
 const isOut = (held: Held | undefined) => held?.status === "pending" || held?.status === "unknown";
@@ -299,8 +311,8 @@ function cameTo(held: Held | undefined): { answer: Answer | null; error: string 
 /** No request goes in peak hours or the quarter hour before them; the longest call allowed is ten minutes. */
 const PEAK_MARGIN_MS = 15 * 60_000,
   CALL_TIMEOUT_MS = 10 * 60_000;
-/** The same contender failing on so many items in a row stops the run: answers nobody can read, or no answer at all. */
-const UNREADABLE_IN_A_ROW = 3,
+/** The same contender failing on so many items in a row stops the run: over their texts (an unreadable answer, a request turned down) or without an answer. */
+const TEXT_FAILURES_IN_A_ROW = 3,
   FAILURES_IN_A_ROW = 2;
 export interface Clock {
   now(): Date;
@@ -341,7 +353,7 @@ export async function run(opts: { sample: string; out: string; cap?: number | nu
     if (!account || account.stale) throw new Error("读不到 DeepSeek 账户的最新余额，没有开始");
     if (account.yuan - Math.max(0, cap - before) < BALANCE_WARN_DAYS * ((await recentDailySpend()) ?? 0))
       throw new Error(`账户余额扣掉这次的上限，不够线上再用 ${BALANCE_WARN_DAYS} 天：没有开始，先在看板上告诉 Claude`);
-    writeFileSync(opts.out, "", { flag: "wx", mode: 0o600 });
+    writeFileSync(opts.out, "", { flag: "wx" });
     const write = (line: ResultLine) => appendFileSync(opts.out, `${JSON.stringify(line)}\n`);
     const inARow = new Map<string, number>();
     const skipped = [...sample.skipped],
@@ -398,9 +410,10 @@ export async function run(opts: { sample: string; out: string; cap?: number | nu
       }
       if (!read) failures.push(`${item}（${armLabel(arm.key)}）：${messageOf(error)}`);
       if (error instanceof ProviderRejectedError && [401, 402, 403, 429].includes(error.status ?? 0)) stop("provider_refused");
-      const times = (inARow.get(arm.key) ?? 0) + 1;
+      const overText = !!read || (error instanceof ProviderRejectedError && [400, 422].includes(error.status ?? 0)),
+        times = (inARow.get(arm.key) ?? 0) + 1;
       inARow.set(arm.key, times);
-      if (times >= (read ? UNREADABLE_IN_A_ROW : FAILURES_IN_A_ROW)) stop("repeated_error");
+      if (times >= (overText ? TEXT_FAILURES_IN_A_ROW : FAILURES_IN_A_ROW)) stop("repeated_error");
     };
     const lineOf = (arm: Arm, item: string, reports: readonly Report[]): ResultLine | null => {
       const held = of(item, arm),
@@ -418,7 +431,10 @@ export async function run(opts: { sample: string; out: string; cap?: number | nu
       };
     };
 
-    for (const c of sample.items.slice(0, limit)) {
+    // What an earlier run asked in vain comes last: an item that fails every time holds up no other.
+    const inVain = (c: FrozenItem) => ARMS.some((a) => of(c.item, a) && !cameTo(of(c.item, a))),
+      items = sample.items.slice(0, limit);
+    for (const c of [...items.filter((c) => !inVain(c)), ...items.filter(inVain)]) {
       const open = ARMS.filter((a) => !cameTo(of(c.item, a)));
       // After a stop only stored answers are still written, so a run that reached its cap leaves every answer it has.
       if (stopReason && open.length === ARMS.length) continue;
