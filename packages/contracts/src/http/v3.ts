@@ -555,8 +555,10 @@ const route = (operationId: string, suffix: string, body: z.ZodObject, querystri
 export const V3Brief = z.strictObject({
   ...envelope,
   news: z.array(z.strictObject({ id, title: text, source: text, published_at: instant.nullable(), url: link })),
-  /** null when laws were not asked for (law=0). */
+  /** null when laws were not asked for (law=0). The first ten; `laws_total` counts them all. */
   laws: z.array(z.strictObject({ id: text, title: text, authority: text, published: text, important: z.boolean(), url: link })).nullable(),
+  /** Laws the brief lists for these choices; null when they were not asked for or could not be read. */
+  laws_total: z.number().int().min(0).nullable(),
   /** The policy read failed: the news is still the brief's, and "no laws" must not be said. */
   laws_unavailable: z.boolean(),
 });

@@ -4,7 +4,12 @@ import "./setup.ts";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
-import { collectNewsOriginals, NEWS_ORIGINALS_START } from "../modules/policy/backend/pipeline/news-originals.ts";
+import {
+  collectNewsOriginals,
+  NEWS_ORIGINALS_RETRIES,
+  NEWS_ORIGINALS_START,
+  type NewsOriginalsRetry,
+} from "../modules/policy/backend/pipeline/news-originals.ts";
 import { discoverPolicyWorkflows, queueNewsLinkedMaterial } from "../modules/policy/backend/domain/automation.ts";
 import { fixture } from "./policy-automation-fixture.ts";
 
@@ -24,6 +29,12 @@ async function report(urls: string[], visibility: "public" | "withdrawn" = "publ
     VALUES(${id},${`Title ${id}`},${NEWS},'news',${`https://news.example.invalid/${id}`},${at},${at},${at},${at},${visibility},true,false,${[]},${id})`;
   await sql`UPDATE publication.news_links SET article_revision=1,urls=${urls},updated_at=clock_timestamp() WHERE article_id=${id}`;
   return id;
+}
+/** A cursor past every report stored so far: the test reads only its own. */
+async function cursorNow() {
+  const [row] = await sql<{ updated_at: string; article_id: string }[]>`SELECT updated_at::text AS updated_at,article_id FROM publication.news_links
+    WHERE urls IS NOT NULL ORDER BY publication.news_links.updated_at DESC,article_id DESC LIMIT 1`;
+  return row ? { updatedAt: row.updated_at, articleId: row.article_id } : NEWS_ORIGINALS_START;
 }
 const discoveries = async (url: string) =>
   (
@@ -91,4 +102,75 @@ test("in a directory-managed source, a news-linked material is current; one its 
     linkedIds.sort(),
     "the directory-listed check passes the news-linked material and still refuses the unlisted fetched one",
   );
+});
+
+test("a link that could not be recorded is retried after the cursor has moved on, until it is stored", async () => {
+  const f = await fixture();
+  const broken = `https://source.invalid/laws/broken-${f.sourceId}`,
+    fine = `https://source.invalid/laws/fine-${f.sourceId}`;
+  const start = await cursorNow();
+  await report([broken, fine]);
+  await sql.unsafe(`CREATE OR REPLACE FUNCTION test_refuse_material() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN IF NEW.url LIKE '%/laws/broken-%' THEN RAISE EXCEPTION 'synthetic storage failure'; END IF; RETURN NEW; END $$;
+    CREATE TRIGGER test_refuse_material BEFORE INSERT ON articles FOR EACH ROW EXECUTE FUNCTION test_refuse_material()`);
+  const mine = (rows: NewsOriginalsRetry[]) => rows.filter((row) => row.sourceId === f.sourceId);
+  const t0 = new Date("2026-12-01T00:00:00Z"),
+    later = (minutes: number) => new Date(t0.getTime() + minutes * 60_000);
+  try {
+    const first = await collectNewsOriginals(start, { now: t0 });
+    assert.notDeepEqual(first.cursor, start, "the other links of the batch are not held up");
+    assert.equal(first.bySource[f.sourceId], 1);
+    assert.deepEqual(
+      mine(first.retry).map((row) => row.url),
+      [broken],
+    );
+    // Not due yet: kept as it is, not tried.
+    const early = await collectNewsOriginals(first.cursor, { retry: first.retry, now: later(1) });
+    assert.equal(early.failed, 0);
+    assert.deepEqual(early.retry, first.retry);
+    // Due and still failing: waits longer.
+    const second = await collectNewsOriginals(first.cursor, { retry: first.retry, now: later(6) });
+    assert.equal(mine(second.retry)[0]!.attempts, 2);
+    assert.ok(mine(second.retry)[0]!.nextAt > mine(first.retry)[0]!.nextAt);
+    // The fault is gone: the next batch finds it, though the cursor passed its report long ago.
+    await sql`DROP TRIGGER test_refuse_material ON articles`;
+    const third = await collectNewsOriginals(second.cursor, { retry: second.retry, now: later(60) });
+    assert.deepEqual(third.retry, []);
+    assert.equal(third.bySource[f.sourceId], 1);
+    assert.ok((await discoveries(broken)).some((row) => row.source_id === f.sourceId && row.via === "news_link"));
+  } finally {
+    await sql`DROP TRIGGER IF EXISTS test_refuse_material ON articles`;
+  }
+});
+
+test("a full retry list holds the cursor instead of dropping links; a link that never succeeds is given up and counted", async () => {
+  const f = await fixture();
+  const start = await cursorNow();
+  await report([`https://source.invalid/laws/held-${f.sourceId}`]);
+  const now = new Date("2026-12-01T00:00:00Z"),
+    waiting = Array.from({ length: NEWS_ORIGINALS_RETRIES }, (_, i) => ({
+      sourceId: f.sourceId,
+      url: `https://source.invalid/laws/waiting-${i}`,
+      attempts: 1,
+      nextAt: "2026-12-02T00:00:00.000Z",
+    }));
+  const held = await collectNewsOriginals(start, { retry: waiting, now });
+  assert.deepEqual(held.cursor, start);
+  assert.equal(held.retry.length, NEWS_ORIGINALS_RETRIES);
+  assert.equal(held.reports, 0);
+  assert.equal((await collectNewsOriginals(start, { now })).bySource[f.sourceId], 1, "read as soon as there is room");
+  // Its source no longer takes it (disabled, or its rule changed): attempts run out, the row leaves, and it is counted.
+  const gone = await collectNewsOriginals(await cursorNow(), {
+    retry: [{ sourceId: "no-such-source", url: "https://source.invalid/laws/x", attempts: 11, nextAt: now.toISOString() }],
+    now,
+  });
+  assert.deepEqual([gone.retry.length, gone.abandoned], [0, 1]);
+});
+
+test("with no policy source able to take a link, the cursor waits for one", async () => {
+  const start = await cursorNow();
+  await report(["https://source.invalid/laws/no-source-yet"]);
+  await sql`UPDATE sources SET enabled=false WHERE lane='policy'`;
+  const none = await collectNewsOriginals(start);
+  assert.deepEqual([none.cursor, none.reports], [start, 0]);
 });
