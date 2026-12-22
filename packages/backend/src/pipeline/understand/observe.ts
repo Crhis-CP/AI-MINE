@@ -168,12 +168,13 @@ export interface ArticleCheckSummary {
   judged: number;
   /** Those of them with a check, each with the revision of its latest checked judgement there. */
   articles: Array<{ articleId: string; revision: number }>;
-  /** Soft figure findings of those latest checks, and how many articles have one. Of the hard class only misscaled amounts are named, below. */
+  /** Soft figure findings of those latest checks but the misscaled amounts, and how many articles have one. Misscaled amounts of either class are named, below. */
   softFlags: number;
   softArticles: number;
   /**
    * Articles whose copy still has the source's digits at another scale (175亿 for "175 millones") after the program settled
-   * what it could (figure-copy.ts): each needs a person to correct it.
+   * what it could (figure-copy.ts): each needs a person to look at it. Of either class: with an image beside the text, or
+   * another currency, the program leaves the amount alone and the check calls it soft.
    */
   misscaled: string[];
   /** Datelines found at the top of those articles, by who issued the text. */
@@ -228,10 +229,10 @@ export async function articleCheckSummary(start: Date, end: Date): Promise<Artic
     if (!row.checked || counted.has(row.article_id)) continue;
     counted.add(row.article_id);
     summary.articles.push({ articleId: row.article_id, revision: row.input_revision! });
-    const soft = list(row.figures).filter((finding) => finding?.class === "soft").length;
+    const soft = list(row.figures).filter((finding) => finding?.class === "soft" && finding.problem !== "scale_mismatch").length;
     summary.softFlags += soft;
     if (soft) summary.softArticles++;
-    if (list(row.figures).some((finding) => finding?.problem === "scale_mismatch" && finding.class === "hard")) summary.misscaled.push(row.article_id);
+    if (list(row.figures).some((finding) => finding?.problem === "scale_mismatch")) summary.misscaled.push(row.article_id);
     const kind = list(row.geography).find((note) => note?.kind === "dateline")?.dateline;
     if (kind === "release_wire" || kind === "news_agency" || kind === "unmarked") summary.datelines[kind]++;
   }
