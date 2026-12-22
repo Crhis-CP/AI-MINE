@@ -130,7 +130,7 @@ test("one article that fails is reported and does not hold up the others", async
   await sql.unsafe(`CREATE FUNCTION places_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic failure'; END $$;
     CREATE TRIGGER places_fail BEFORE UPDATE ON publication.news_geography FOR EACH ROW WHEN (NEW.article_id='${bad}') EXECUTE FUNCTION places_fail()`);
   try {
-    await assert.rejects(repairNewsPlaces(1), /1 articles failed, 1 read/);
+    await assert.rejects(repairNewsPlaces(1), new RegExp(`1 articles failed, 1 read; first ${bad}: .*synthetic failure`));
   } finally {
     await sql.unsafe("DROP TRIGGER places_fail ON publication.news_geography; DROP FUNCTION places_fail()");
   }

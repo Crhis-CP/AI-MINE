@@ -80,7 +80,7 @@ const sameCodes = (a: readonly string[], b: readonly string[]) => a.length === b
 export async function repairNewsPlaces(batch = 50, budgetMs = 10_000) {
   if (!Number.isSafeInteger(batch) || batch < 1 || batch > 500) throw new Error("Invalid news place repair bound");
   const started = Date.now(),
-    errors: unknown[] = [];
+    errors: Error[] = [];
   let read = 0,
     after = "";
   for (let more = true; more; ) {
@@ -97,11 +97,11 @@ export async function repairNewsPlaces(batch = 50, budgetMs = 10_000) {
         await sql.begin((tx) => repairPlaces(tx, id));
         read++;
       } catch (error) {
-        errors.push(error);
+        errors.push(new Error(`${id}: ${error instanceof Error ? error.message : String(error)}`, { cause: error }));
       }
     }
   }
-  if (errors.length) throw new AggregateError(errors, `News places: ${errors.length} articles failed, ${read} read`);
+  if (errors.length) throw new AggregateError(errors, `News places: ${errors.length} articles failed, ${read} read; first ${errors[0]!.message}`);
   return { read };
 }
 
