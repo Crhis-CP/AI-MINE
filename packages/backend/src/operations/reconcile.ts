@@ -301,7 +301,7 @@ const CHECKED_SHARE = 0.9;
 /**
  * The per-article shadow in a few lines, counts only. With the switch off it says so, so a stopped check never looks
  * like one that broke; with it on, a check that falls behind the day's judgements or leaves failed jobs is pointed out.
- * The soft figure class is what the check is unsure of; of the hard class only misscaled amounts are told.
+ * The soft figure class is what the check is unsure of; misscaled amounts of either class are named instead of counted.
  */
 function articleCheckLines(c: Reconciliation["articleChecks"]): string[] {
   if (!c) return [];
@@ -321,7 +321,9 @@ function articleCheckLines(c: Reconciliation["articleChecks"]): string[] {
     lines.push(`单篇核对需要看一下：${what.join("；")}，见后台“运行”页和 worker 日志`);
   }
   if (c.misscaled?.length)
-    lines.push(`金额可能差了量级，需要对照原文改：${c.misscaled.length} 条（${c.misscaled.slice(0, 5).join("、")}${c.misscaled.length > 5 ? " 等" : ""}）`);
+    lines.push(
+      `金额可能差了量级，请对照原文看一眼，错了再改：${c.misscaled.length} 条（${c.misscaled.slice(0, 5).join("、")}${c.misscaled.length > 5 ? " 等" : ""}）`,
+    );
   if (c.checked)
     lines.push(
       `数字核对（只标记，不改稿）：程序拿不准的数字或日期 ${c.softFlags} 处（${c.softArticles} 条）`,
