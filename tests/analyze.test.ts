@@ -79,6 +79,7 @@ const MARKERS = [
   "TITLEONLY",
   "EMPTYCASE",
   "STFAIL",
+  "FIGSCALE",
   "WMEND",
   "WNUMBER",
   "WIDENTITY",
@@ -190,6 +191,7 @@ const provider = await stub(async (_hit, req) => {
       subjects: ["zijin", "unknown-co"],
       fact: { title: `事实 ${marker}`, subject: "某公司", action: "发布", object: "模型", occurredAt: null },
     });
+  if (marker === "FIGSCALE") return answer(`title_zh: 收购 ${marker} 锂项目被否决\nsummary_zh: 该交易价值US$ 175亿美元，进度 90,6%。`);
   const empty = emptySummaries.get(marker) ?? 0;
   if (empty > 0) {
     emptySummaries.set(marker, empty - 1);
@@ -213,6 +215,8 @@ Object.assign(process.env, {
 before(async () => {
   for (const model of ["qwen3.7-flash", "glm-5.3-flash-selection", "glm-5.3-flash", "deepseek-flash", "qwen3.8-flash"])
     await installUsageFixtureForModel(model);
+  // The file makes more than a minute's worth of stubbed requests in under a minute on a fast machine.
+  await sql`UPDATE budgets SET per_minute = 1000 WHERE service IN ('dashscope', 'zhipu', 'deepseek')`;
 });
 beforeEach(async () => {
   // Each scenario owns its source; a deliberate repeat breaker in one scenario must not suppress another.
@@ -363,6 +367,23 @@ test("a content-filter refusal of the content understanding is translated instea
   assert.deepEqual(
     calls("SENSITIVE").filter((s) => s === "understand" || s === "summarize"),
     ["understand", "summarize"],
+  );
+});
+
+test("an amount the writer put at the wrong scale is stored as the source has it, with no further model call", async () => {
+  const id = await article("FIGSCALE", {
+    language: "es",
+    bodyText: `FIGSCALE: una operación valuada en US$ 175 millones, con un avance de 90,6% y una deuda de US$ 13.011.503. (${T})`.repeat(2),
+  });
+  const result = await analyzeArticle(id);
+  assert.equal(result!.output!.summaryZh, "该交易价值1.75亿美元，进度 90.6%。");
+  assert.deepEqual((await row(id)).output.figureChanges, [
+    { field: "summary", from: "US$ 175亿美元", to: "1.75亿美元" },
+    { field: "summary", from: "90,6", to: "90.6" },
+  ]);
+  assert.deepEqual(
+    calls("FIGSCALE").filter((s) => s !== "score"),
+    ["prefilter", "structure", "summarize"],
   );
 });
 

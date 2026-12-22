@@ -50,6 +50,19 @@ export const FIGURE_PAIRS: FigurePair[] = [
   { name: "half a billion", copy: "投资5亿美元", source: "a half a billion dollar investment" },
   { name: "two million tonnes", copy: "储量200万吨", source: "two million tonnes of ore" },
   { name: "dos millones", copy: "储量200万吨", source: "dos millones de toneladas", language: "es" },
+  // A range writes its scale once
+  { name: "7-9 million", copy: "年处理矿石700万至900万吨", source: "to process 7-9 million metric tons of ore" },
+  { name: "entre 15 y 20 millones", copy: "每年多支出1500万至2000万美元", source: "equivale a entre 15 y 20 millones de dólares", language: "es" },
+  {
+    name: "a range is still held to its scale",
+    copy: "年处理矿石7000万至9000万吨",
+    source: "to process 7-9 million metric tons of ore",
+    flags: ["7000万至9000万吨 scale_mismatch hard", "7000万至9000万吨 scale_mismatch hard"],
+  },
+  { name: "hyphenated billion", copy: "收购要约393亿澳元", source: "a sweetened A$39.3-billion takeover bid" },
+  { name: "spaces group thousands", copy: "年产5万吨铜", source: "produire annuellement 50 000 tonnes de cuivre", language: "fr" },
+  { name: "千克 is a unit", copy: "申报6080千克", source: "with 6,080 kilograms declared" },
+  { name: "Mt kept as written", copy: "铁矿石325-340 Mt", source: "guidance is 325-340 Mt for iron ore" },
   // Units carrying the scale letter
   { name: "Mt", copy: "年产120万吨", source: "to produce 1.2Mt a year" },
   { name: "koz", copy: "黄金产量25万盎司", source: "gold output of 250koz" },

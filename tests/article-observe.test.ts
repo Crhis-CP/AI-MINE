@@ -140,7 +140,7 @@ test("a committed judgement is checked once: one check row and its links, and th
     article_id: id,
     input_revision: 1,
     lane: "news",
-    recipe: "entity-linker-v1/entity-names-v1/figures-v1/dateline-v1",
+    recipe: "entity-linker-v1/entity-names-v1/figures-v2/dateline-v1",
     mode: "observed",
     verdict: "hard",
     figures: [
@@ -318,6 +318,7 @@ test("the daily summary takes the latest check of each article judged in the win
     ],
     softFlags: 1,
     softArticles: 1,
+    misscaled: [],
     datelines: { release_wire: 0, news_agency: 1, unmarked: 1 },
   });
   await sql`INSERT INTO entities.article_links (article_id, input_revision, entity_id, lane, role, method, alias, segment, linker_version)

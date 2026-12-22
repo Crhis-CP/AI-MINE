@@ -16,6 +16,8 @@ export interface AnalyzeInputArticle {
   id: string;
   revision: number;
   title: string;
+  /** The source language of the material; read only to settle how it writes numbers (settleFigures), never sent to a model. */
+  language?: string | null;
   url: string;
   author: string | null;
   publishedAt: Date | null;
@@ -50,6 +52,7 @@ export async function loadAnalyzeInput(articleId: string, db: Db = sql): Promise
       id: string;
       revision: number;
       title: string;
+      language: string | null;
       url: string;
       author: string | null;
       published_at: Date | null;
@@ -72,7 +75,7 @@ export async function loadAnalyzeInput(articleId: string, db: Db = sql): Promise
       translation_zh: string | null;
     }[]
   >`
-    SELECT a.source_id, a.id, a.revision, a.title, a.url, a.author, a.published_at, a.source_date_version, a.discovered_at, a.body_text, a.body_html, a.excerpt, a.body_status, a.x_post, a.x_article, a.media,
+    SELECT a.source_id, a.id, a.revision, a.title, a.language, a.url, a.author, a.published_at, a.source_date_version, a.discovered_at, a.body_text, a.body_html, a.excerpt, a.body_status, a.x_post, a.x_article, a.media,
            s.name AS source_name, s.kind AS source_kind, s.tier, s.first_party, s.tags AS source_tags, s.owner_entity_id, s.config,
            tr.body_text AS translation_zh
     FROM articles a JOIN sources s ON s.id = a.source_id
@@ -94,6 +97,7 @@ export async function loadAnalyzeInput(articleId: string, db: Db = sql): Promise
     id: row.id,
     revision: row.revision,
     title: row.title,
+    language: row.language,
     url: row.url,
     author: row.author,
     publishedAt: row.published_at,
@@ -182,7 +186,8 @@ export const firstInputImage = (a: AnalyzeInputArticle) =>
   [...(a.xPost?.media ?? []), ...(a.xPost?.quoted?.media ?? []), ...(a.media ?? [])].find((m) => m.kind === "image" && m.url);
 
 /** Bind only post fields consumed by model renderers/images; display-only edits cannot invalidate a paid input. */
-export function analysisInputIdentity(a: AnalyzeInputArticle) {
+export function analysisInputIdentity({ language: _unsent, ...a }: AnalyzeInputArticle) {
+  // The language is not shown to a model, so it is no part of what an answer was made from (stored sample hashes keep).
   if (!a.xPost) return a;
   const post = a.xPost,
     counted = post.media ?? a.media ?? [];
