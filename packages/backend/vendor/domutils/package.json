@@ -10,7 +10,7 @@
     }
   },
   "dependencies": {
-    "domhandler": "6.0.1",
+    "domhandler": "5.0.3",
     "domutils-upstream": "npm:domutils@4.1.2"
   }
 }
