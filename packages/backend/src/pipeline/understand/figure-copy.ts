@@ -86,7 +86,7 @@ export function settleFigures(
     /** Whether the source has this very digit string: then it is a copy of the source's writing, in the source's style. */
     const verbatim = (digits: string) => new RegExp(`(?<![\\d.,])${digits.replace(/[\u00a0\u202f]/g, " ").replace(/[.]/g, "\\.")}(?![.,]?\\d)`).test(original);
     const unclear: string[] = [];
-    let spelledOut: boolean | undefined;
+    const spelledOut = SPELLED_OUT.test(original);
 
     let out = text.replace(MONEY, (whole: string, ...rest: unknown[]) => {
       const g = rest.at(-1) as Record<string, string | undefined>;
@@ -112,7 +112,7 @@ export function settleFigures(
       const foreign = !!g.foreign || g.cn === "百万";
       if (supported.length) return supported.length === 1 && (foreign || (g.pre && g.post)) ? write(supported[0]!) : whole;
       // Not in the source at this scale. One digit alone (3亿 against "30 million") may be a coincidence.
-      if (significant(digits) < 2 || (spelledOut ??= SPELLED_OUT.test(original))) return whole;
+      if (significant(digits) < 2 || spelledOut) return whole;
       const meant = distinct(
         values.flatMap((value) =>
           comparable
