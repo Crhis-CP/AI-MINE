@@ -127,6 +127,57 @@ const CASES: Array<{ name: string; source: string; language?: string; copy: stri
     copy: "收入12亿美元，高于1.2亿美元",
     settled: "收入12亿美元，高于1.2亿美元",
   },
+  // Amounts the writer may have worked out: the digits match another source amount by chance (review of #723)
+  {
+    name: "a difference beside the amount it shares digits with",
+    source: "Revenue was $3.2 billion, up from $2.88 billion a year earlier.",
+    language: "en",
+    copy: "营收32亿美元，同比增加3.2亿美元。",
+    settled: "营收32亿美元，同比增加3.2亿美元。",
+  },
+  ...["同比增加3.2亿美元。", "较上年多出3.2亿美元。", "每年节省3.2亿美元。", "付款后剩余3.2亿美元。", "两笔合计3.2亿美元。", "租金3.2亿美元/年。"].map(
+    (copy) => ({
+      name: `worked out: ${copy}`,
+      source: "Revenue was $3.2 billion, up from $2.88 billion a year earlier.",
+      language: "en",
+      copy,
+      settled: copy,
+    }),
+  ),
+  {
+    name: "the copy already gives the source's amount, rounded",
+    source: "The plant costs $3.21 billion.",
+    language: "en",
+    copy: "工厂造价约32亿美元。首期投入3.2亿美元。",
+    settled: "工厂造价约32亿美元。首期投入3.2亿美元。",
+  },
+  {
+    name: "a table in thousands holds the amount",
+    source: "The $2.5 billion company. In US$ 000: capital expenditure 250,312.",
+    language: "en",
+    copy: "资本开支2.5亿美元。",
+    settled: "资本开支2.5亿美元。",
+  },
+  {
+    name: "a unit that is not read",
+    source: "un proyecto de US$2.500 millones con un crédito de 250 MMUSD y 35,5% de avance",
+    copy: "获得贷款2.5亿美元。",
+    settled: "获得贷款2.5亿美元。",
+  },
+  {
+    name: "a language whose scale words are not read",
+    source: "proyek US$2.5 billion, pinjaman US$250 juta",
+    language: "id",
+    copy: "获得贷款2.5亿美元。",
+    settled: "获得贷款2.5亿美元。",
+  },
+  {
+    name: "a word about change in another clause does not matter",
+    source: "Output rose. The plant costs $3.2 billion.",
+    language: "en",
+    copy: "产量增加，工厂造价3.2亿美元。",
+    settled: "产量增加，工厂造价32亿美元。",
+  },
   { name: "another currency", source: "un crédito de 2.500 millones de pesos", copy: "投资2.5亿美元", settled: "投资2.5亿美元" },
   { name: "one end of a range", source: "entre US$15 y US$20 millones", copy: "投资1500万至2000万美元", settled: "投资1500万至2000万美元" },
   {
@@ -174,6 +225,26 @@ test("when the source has the digits at several scales, the sentence is left out
   assert.equal(only.copy.summaryZh, "总额2.5亿美元。");
 });
 
+test("the sentence is left out also when its digits were copied in the source's style", () => {
+  const source = { texts: ["Una planta de US$28,9 mil millones y un préstamo de US$28,9 millones, con un avance de 90,6%."], language: "es" };
+  const { copy, changes } = settleFigures({ titleZh: "", summaryZh: "项目推进。投资28,9亿美元。进度90,6%。", reasonZh: null }, source);
+  assert.equal(copy.summaryZh, "项目推进。进度90.6%。");
+  assert.deepEqual(changes, [
+    { field: "summary", from: "28,9亿美元", to: null },
+    { field: "summary", from: "90,6", to: "90.6" },
+  ]);
+  // Nothing else in the field: it stays, with no trace of the mark that stood behind the figure.
+  assert.equal(settleFigures({ titleZh: "", summaryZh: "投资28,9亿美元。", reasonZh: null }, source).copy.summaryZh, "投资28.9亿美元。");
+});
+
+test("an amount that may come from the image is changed only when three digits agree", () => {
+  const settled = (text: string, summaryZh: string, image: boolean) =>
+    settleFigures({ titleZh: "", summaryZh, reasonZh: null }, { texts: [text], language: "en", image }).copy.summaryZh;
+  assert.equal(settled("The $2.5 billion plant.", "图中贷款2.5亿美元。", true), "图中贷款2.5亿美元。");
+  assert.equal(settled("The $2.5 billion plant.", "工厂造价2.5亿美元。", false), "工厂造价25亿美元。");
+  assert.equal(settled("The $175 million deal.", "交易额175亿美元。", true), "交易额1.75亿美元。");
+});
+
 test("only copy a model wrote is settled", () => {
   const article = {
     id: "a",
@@ -193,6 +264,11 @@ test("only copy a model wrote is settled", () => {
   assert.equal(written.summaryZh, "价值1.75亿美元。");
   assert.deepEqual(written.figureChanges, [{ field: "summary", from: "175亿美元", to: "1.75亿美元" }]);
   assert.equal(settleWritingFigures(article, { ...writing, kind: "verbatim" }).summaryZh, "价值175亿美元。");
+  // Whether the writer saw the image reaches the rule for it.
+  const plant = { ...article, language: "en", bodyText: "The $2.5 billion plant." };
+  const loan = { ...writing, kind: "understand" as const, summaryZh: "贷款2.5亿美元。" };
+  assert.equal(settleWritingFigures(plant, { ...loan, sawImage: true }).summaryZh, "贷款2.5亿美元。");
+  assert.equal(settleWritingFigures(plant, loan).summaryZh, "贷款25亿美元。");
 });
 
 test("an amount in the tail of a long body counts: the writer was shown it", () => {
