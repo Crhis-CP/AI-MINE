@@ -186,4 +186,9 @@ test("a week belongs to the month its window ends in; a file signed by another j
   assert.throws(() => parseCandidate("grouping:key@1"), /expected/);
   writeFileSync(path.join(root, "judgements/2026W49/E3.codex.jsonl"), jsonl(answers({ "E3-1": { claude: true } })));
   assert.throws(() => readWeekly(root), /signed claude, the file is codex's/);
+  // The Owner's batch is held to the same rule: a row there signed by someone else is refused, not left out.
+  writeFileSync(path.join(root, "judgements/2026W49/E3.codex.jsonl"), jsonl(answers({ "E3-1": { codex: true } })));
+  assert.equal(readWeekly(root).length, 2);
+  writeFileSync(path.join(root, "gold/2026-12/batch1.owner.jsonl"), jsonl(answers({ "E3-2": { owner: true }, "E3-3": { codex: false } })));
+  assert.throws(() => readWeekly(root), /batch1\.owner\.jsonl: a row is signed codex, the file is the owner's/);
 });

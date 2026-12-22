@@ -96,12 +96,19 @@ export interface WeeklyReading {
 export function readWeekly(evalDir: string): WeeklyReading[] {
   const months = new Map<string, { weeks: Set<string>; cases: Map<MeasureKey, YesNoCase[]>; answers: Map<MeasureKey, YesNoAnswer[]> }>();
   // The Owner judges a monthly batch drawn from several samples (gold/<batch>/<name>.owner.jsonl): each answer
-  // counts in the sample that holds its case.
+  // counts in the sample that holds its case. A row there signed by anyone else is refused, as in judgeFiles: a
+  // copied file whose signature was not changed must not pass as a report without the Owner's answers.
   const owner = directories(path.join(evalDir, "gold")).flatMap((batch) =>
     readdirSync(path.join(evalDir, "gold", batch))
       .filter((name) => name.endsWith(`.${OWNER}.jsonl`))
       .sort()
-      .flatMap((name) => readLines(path.join(evalDir, "gold", batch, name), JudgementRow).filter((row) => row.judge === OWNER)),
+      .flatMap((name) => {
+        const file = path.join(evalDir, "gold", batch, name);
+        const rows = readLines(file, JudgementRow);
+        const other = rows.find((row) => row.judge !== OWNER);
+        if (other) throw new Error(`${file}: a row is signed ${other.judge}, the file is the ${OWNER}'s`);
+        return rows;
+      }),
   );
   for (const week of directories(path.join(evalDir, "samples"))) {
     for (const measure of Object.keys(MEASURES) as MeasureKey[]) {
