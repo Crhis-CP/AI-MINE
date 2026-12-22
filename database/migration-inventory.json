@@ -639,6 +639,10 @@
     {
       "name": "platform/ops/202612081900_visit_skipped.sql",
       "dependsOn": ["platform/ops/202611071000_visit_stats.sql"]
+    },
+    {
+      "name": "entities/202612222000_relations.sql",
+      "dependsOn": ["entities/202611192001_entity_library.sql"]
     }
   ]
 }

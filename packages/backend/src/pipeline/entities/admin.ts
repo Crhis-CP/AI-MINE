@@ -3,9 +3,14 @@
 // the worker only reads), each in one transaction with its audit row. A merge only points the loser at the winner:
 // spellings and article links are not rewritten, the index resolves the loser to the winner, so an undo gives back
 // exactly the earlier mapping. Text already published is not touched by either; only later work uses the new mapping.
+// And changes to how entities belong together: a person adds a relation, revokes a wrong one or says when one ended;
+// no row is deleted, and after any of the three the seed adds nothing more of that kind to that entity (relations.ts).
 // No caller yet: the back-office page comes later (design L, PR-J).
 import { audit } from "../../admin/auth.ts";
 import { sql } from "../../db.ts";
+import type { RelationKind } from "./model.ts";
+import { COMPANY_OR_ASSET } from "./relations.ts";
+import { relationsForEdit } from "./store.ts";
 
 export type MergeRefusal =
   | "same_entity"
@@ -128,5 +133,123 @@ export async function undoMerge(input: { mergeId: number; reason: string; actor:
       tx,
     );
     return { restored };
+  });
+}
+
+export type RelationRefusal = "missing" | "retired" | "wrong_kind" | "exists" | "only_one" | "circular" | "no_reason" | "relation_missing" | "already_closed";
+
+const RELATION_REFUSALS: Record<RelationRefusal, string> = {
+  missing: "实体不存在",
+  retired: "已停用或已合并的实体不能再加关系",
+  wrong_kind: "归属和运营只能从矿山指向公司，上级项目只能从矿山指向矿山，母公司只能从公司指向公司，矿种只给矿山",
+  exists: "同一条关系已经在库里",
+  only_one: "所在地、上级项目、母公司同时只能有一个，先撤销或结束原来的那条（跨国界的矿，所在地可以各国一条）",
+  circular: "这样会绕成一圈：对方本身就属于它",
+  no_reason: "请写明原因",
+  relation_missing: "关系不存在",
+  already_closed: "这条关系已经撤销或结束",
+};
+
+export class RelationRefused extends Error {
+  readonly reason: RelationRefusal;
+  constructor(reason: RelationRefusal) {
+    super(RELATION_REFUSALS[reason]);
+    this.name = "RelationRefused";
+    this.reason = reason;
+  }
+}
+
+/** Which kinds of entity a relation may join; null where the kind carries a code instead of pointing at an entity. */
+const JOINS: Record<RelationKind, { from: "asset" | "company" | "any"; to: "asset" | "company" | null }> = {
+  owned_by: { from: "asset", to: "company" },
+  operated_by: { from: "asset", to: "company" },
+  part_of: { from: "asset", to: "asset" },
+  parent: { from: "company", to: "company" },
+  located_in: { from: "any", to: null },
+  mineral: { from: "asset", to: null },
+};
+
+/** Kinds an entity has one of at a time; a mine on a border has one place in each country. */
+const SINGLE: ReadonlySet<RelationKind> = new Set(["part_of", "parent", "located_in"]);
+
+/** Whether a span that starts on `start` begins before one that ends on `end`; an open side always does. */
+const before = (start: string | null | undefined, end: string | null | undefined) => !start || !end || start < end;
+
+/** Adds one relation as a person's own. `object` is an entity id, or the code for located_in and mineral. */
+export async function addRelation(input: {
+  entityId: string;
+  kind: RelationKind;
+  object: string;
+  sourceUrl: string;
+  checkedOn: string;
+  share?: number;
+  effectiveOn?: string;
+  expiresOn?: string;
+  reason: string;
+  actor: string;
+}): Promise<{ relationId: number }> {
+  const { entityId, kind, object, sourceUrl, checkedOn, actor } = input;
+  const reason = input.reason.trim();
+  if (!reason) throw new RelationRefused("no_reason");
+  const target = COMPANY_OR_ASSET.has(kind) ? object : null;
+  return sql.begin(async (tx) => {
+    const rows = await tx<{ id: string; kind: string; status: string; merged_into: string | null }[]>`
+      SELECT id, kind, status, merged_into FROM entities.entities WHERE id = ANY(${target ? [entityId, target] : [entityId]}::text[]) ORDER BY id FOR SHARE`;
+    // One change to relations at a time, so the checks below hold when the row goes in; the seed takes the same lock.
+    await tx`SELECT pg_advisory_xact_lock(hashtext('entity-relations'))`;
+    const from = rows.find((r) => r.id === entityId),
+      to = target ? rows.find((r) => r.id === target) : null;
+    if (!from || to === undefined) throw new RelationRefused("missing");
+    if ([from, to].some((r) => r && (r.status !== "active" || r.merged_into))) throw new RelationRefused("retired");
+    const joins = JOINS[kind];
+    if ((joins.from !== "any" && from.kind !== joins.from) || (to && to.kind !== joins.to) || entityId === target) throw new RelationRefused("wrong_kind");
+    const active = (await relationsForEdit(tx)).filter((r) => r.kind === kind && r.status === "active");
+    // Rows that hold at some time the new one would.
+    const beside = active
+      .filter((r) => r.entityId === entityId && before(r.effectiveOn, input.expiresOn) && before(input.effectiveOn, r.expiresOn))
+      .map((r) => (r.targetId ?? r.value)!);
+    if (beside.includes(object)) throw new RelationRefused("exists");
+    const clash = kind === "located_in" ? beside.some((place) => place.slice(0, 2) === object.slice(0, 2)) : beside.length > 0;
+    if (SINGLE.has(kind) && clash) throw new RelationRefused("only_one");
+    if (target && (kind === "part_of" || kind === "parent")) {
+      const above = new Set([target]);
+      for (const id of above) for (const r of active) if (r.entityId === id && r.targetId) above.add(r.targetId);
+      if (above.has(entityId)) throw new RelationRefused("circular");
+    }
+    const [row] = await tx<{ id: number }[]>`
+      INSERT INTO entities.relations (entity_id, kind, target_id, value, share, source_url, checked_on, effective_on, expires_on, origin, updated_by)
+      VALUES (${entityId}, ${kind}, ${target}, ${target ? null : object}, ${input.share ?? null}, ${sourceUrl}, ${checkedOn}::date,
+        ${input.effectiveOn ?? null}::date, ${input.expiresOn ?? null}::date, 'admin', ${actor}) RETURNING id`;
+    await audit(actor, "entities.relation.add", `entity:${entityId}`, reason, null, { relationId: row!.id, kind, object, sourceUrl }, undefined, tx);
+    return { relationId: row!.id };
+  });
+}
+
+/** Marks a relation as never true (a wrong row), or, with `endedOn`, as true until that day. Either happens once. */
+export async function closeRelation(input: { relationId: number; endedOn?: string; reason: string; actor: string }): Promise<void> {
+  const { relationId, endedOn, actor } = input;
+  const reason = input.reason.trim();
+  if (!reason) throw new RelationRefused("no_reason");
+  await sql.begin(async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock(hashtext('entity-relations'))`;
+    const [row] = await tx<{ entity_id: string; kind: string; object: string; status: string; ended: boolean }[]>`
+      SELECT entity_id, kind, coalesce(target_id, value) AS object, status, expires_on IS NOT NULL AS ended
+      FROM entities.relations WHERE id = ${relationId} FOR UPDATE`;
+    if (!row) throw new RelationRefused("relation_missing");
+    if (row.status !== "active" || (endedOn && row.ended)) throw new RelationRefused("already_closed");
+    if (endedOn) await tx`UPDATE entities.relations SET expires_on = ${endedOn}::date, updated_at = now(), updated_by = ${actor} WHERE id = ${relationId}`;
+    else
+      await tx`UPDATE entities.relations SET status = 'revoked', revoked_at = now(), revoked_by = ${actor}, revoked_reason = ${reason},
+        updated_at = now(), updated_by = ${actor} WHERE id = ${relationId}`;
+    await audit(
+      actor,
+      endedOn ? "entities.relation.end" : "entities.relation.revoke",
+      `entity:${row.entity_id}`,
+      reason,
+      { relationId, kind: row.kind, object: row.object },
+      endedOn ? { expiresOn: endedOn } : { status: "revoked" },
+      undefined,
+      tx,
+    );
   });
 }

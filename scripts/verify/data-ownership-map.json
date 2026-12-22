@@ -770,6 +770,10 @@
       "module": "entities",
       "access": "business"
     },
+    "entities.relations": {
+      "module": "entities",
+      "access": "business"
+    },
     "entities.merges": {
       "module": "entities",
       "access": "business"
