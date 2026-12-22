@@ -42,7 +42,11 @@ npx --no-install playwright screenshot --channel chrome --viewport-size "1440,10
 - 打开一个不存在的地址（如 `/no-such-page`），应该是 404 页面，不是空白或报错堆栈。
 - 改了筛选、搜索或表单的，试一个空结果或非法输入，页面应当给出诚实的空状态，不显示假数据。
 
-## 4. 收尾和汇报
+## 4. 整页重做时，请没参与的人走一遍
+
+另起一个没参与制作的评审，只给它页面和界面标准（`docs/design/reader-design-principles.md` 第 3 节），让它以第一次来的读者身份走一遍。最多两轮，先修最影响使用的。小修不做这一步。
+
+## 5. 收尾和汇报
 
 ```bash
 pkill -f "e2e/demo-api.ts"; pkill -f "react-router dev --port 3000"
