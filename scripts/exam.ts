@@ -14,13 +14,13 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
-import { beijingDate } from "@amp/contracts/time";
 import {
   latestAnswers,
   OWNER,
   type PartitionReading,
   readPartition,
   readYesNo,
+  sampleMonth,
   type YesNoAnswer,
   type YesNoCase,
   type YesNoReading,
@@ -109,7 +109,7 @@ export function readWeekly(evalDir: string): WeeklyReading[] {
       if (!existsSync(file)) continue;
       const rows = readLines(file, SampleRow);
       if (!rows.length) continue;
-      const month = beijingDate(Date.parse(rows[0]!.window_end) - 1).slice(0, 7);
+      const month = sampleMonth(rows[0]!.window_end);
       const entry = months.get(month) ?? { weeks: new Set(), cases: new Map(), answers: new Map() };
       months.set(month, entry);
       entry.weeks.add(week);

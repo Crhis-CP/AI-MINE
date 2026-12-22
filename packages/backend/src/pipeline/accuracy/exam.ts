@@ -7,10 +7,16 @@
 // A reading never waits for a missing party. What two judges or the Owner decided is the reading a verdict may rest
 // on; what one judge alone has answered so far is shown beside it as provisional, read as if that judge were right,
 // and never backs a verdict.
+import { beijingDate } from "@amp/contracts/time";
 import { type Interval, type JudgedCase, measure, wilson } from "./metrics.ts";
 
 /** The Owner's answer settles a case alone; any other judge needs a second one who agrees. */
 export const OWNER = "owner";
+
+/** The Beijing month a weekly sample is read under: the month its window's last instant falls in (the end itself is exclusive). */
+export function sampleMonth(windowEnd: string): string {
+  return beijingDate(Date.parse(windowEnd) - 1).slice(0, 7);
+}
 
 /**
  * The last row a judge wrote for a unit stands: a judge corrects an answer by adding a row (the evaluation
