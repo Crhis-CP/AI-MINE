@@ -4,7 +4,7 @@
 // the page itself is the same for every reader and can be cached. Design: docs/design (reader standard), mock-ups of
 // 2026-12-08 in the project's agent-access folder.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { data, Link, useLocation } from "react-router";
+import { data, Link, type ShouldRevalidateFunctionArgs, useLocation, useNavigate } from "react-router";
 import { AGENT_BRIEF_MAX, type AgentMetal } from "@amp/contracts/http/agent";
 import { readerPageHeaders } from "../../app/lib/api.server.ts";
 import { copyText } from "../../app/lib/clipboard.ts";
@@ -36,6 +36,11 @@ export function loader({ request }: Route.LoaderArgs) {
 
 export function headers({ loaderHeaders }: Route.HeadersArgs) {
   return loaderHeaders;
+}
+
+/** A choice changes only the address's query, and nothing on the server depends on it: nothing is read again. */
+export function shouldRevalidate({ currentUrl, nextUrl, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
+  return currentUrl.pathname === nextUrl.pathname && currentUrl.search !== nextUrl.search ? false : defaultShouldRevalidate;
 }
 
 export function meta({ loaderData, location }: Route.MetaArgs) {
@@ -197,22 +202,22 @@ function PhoneBar({ locale, back }: { locale: Locale; back: string }) {
   );
 }
 
-/** Copies text and says so where a screen reader hears it; a refused clipboard says how to copy by hand. */
+/** Copies text and says which copy was made or refused, so that the answer shows beside the button that was pressed. */
 function useCopy() {
   const [copied, setCopied] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const copy = (text: string, key: string) =>
     copyText(text).then(
       () => {
-        setFailed(false);
+        setFailed(null);
         setCopied(key);
         clearTimeout(timer.current);
         timer.current = setTimeout(() => setCopied(null), 2400);
       },
       () => {
         setCopied(null);
-        setFailed(true);
+        setFailed(key);
       },
     );
   return { copied, failed, copy };
@@ -292,8 +297,9 @@ function OtherWay({
     <div className="card flex min-w-0 flex-col gap-2 rounded-panel p-6">
       <h3 className="text-[17px] font-semibold">{title}</h3>
       <p className="text-[15px] text-ink-2">{body}</p>
-      <div className="mt-auto flex h-11 items-center gap-2 rounded-tile bg-bg pl-3.5 pr-1">
-        <span className="mono min-w-0 flex-1 truncate text-[13px] text-ink-2">{address.replace(/^https?:\/\//, "")}</span>
+      {/* The whole address, on as many lines as it takes: a reader checks their choices in it, or selects it by hand. */}
+      <div className="mt-auto flex min-h-11 items-center gap-2 rounded-tile bg-bg pl-3.5 pr-1">
+        <span className="mono min-w-0 flex-1 select-all py-2 text-[13px] text-ink-2 [overflow-wrap:anywhere]">{address.replace(/^https?:\/\//, "")}</span>
         {action === "copy" ? (
           <button
             type="button"
@@ -309,6 +315,11 @@ function OtherWay({
           </a>
         )}
       </div>
+      {action === "copy" && (
+        <p role="status" className={`text-[13px] text-ink-3 ${copy.failed === address ? "" : "-mt-2"}`}>
+          {copy.failed === address ? words.copyFailed : ""}
+        </p>
+      )}
     </div>
   );
 }
@@ -320,11 +331,12 @@ export default function AgentPage({ loaderData }: Route.ComponentProps) {
   const { base } = loaderData;
   const [c, setChoices] = useState<Choices>(loaderData.choices);
   const set = (patch: Partial<Choices>) => setChoices((before) => ({ ...before, ...patch }));
-  // The address follows the choices without a navigation: nothing on the server depends on them.
+  // The address follows the choices through the router, so the links built from it (the other language, 反馈) carry them.
+  const navigate = useNavigate();
   useEffect(() => {
     const search = choicesSearch(c);
-    if (search !== window.location.search) window.history.replaceState(window.history.state, "", `${window.location.pathname}${search}`);
-  }, [c]);
+    if (search !== location.search) void navigate({ search }, { replace: true, preventScrollReset: true });
+  }, [c, location.search, navigate]);
   const line = useMemo(() => sentence(c, words, locale, base), [c, words, locale, base]);
   const address = briefAddress(base, c);
   const [before, after] = [line.slice(0, line.indexOf(address)), line.slice(line.indexOf(address) + address.length)];
@@ -420,7 +432,7 @@ export default function AgentPage({ loaderData }: Route.ComponentProps) {
               {words.copy}
             </button>
             <p role="status" className="mt-2 min-h-[18px] text-center text-[13px] text-ink-3">
-              {copy.failed ? words.copyFailed : copy.copied === "sentence" ? words.copied : ""}
+              {copy.failed === "sentence" ? words.copyFailed : copy.copied === "sentence" ? words.copied : ""}
             </p>
             <p className="mt-2 flex flex-wrap gap-x-3.5 gap-y-1 text-[15px] text-ink-3">
               {words.fits.map((name) => (

@@ -14,25 +14,27 @@ const reviewLabel = {
   changes_requested: "改后再审",
   rejected: "未通过",
 };
-/** The 2026-10-10 written approval, visible after login. It is not a password stand-in. */
-export function SelectionActivationRecord({ version, configured }: { version: string | null; configured: boolean }) {
-  const approved = version === APPROVED_STANDARD;
+/** Which standard scores now, as the server answers it. The thresholds are never written here, so they cannot go stale. */
+export function SelectionActivationRecord({ current }: { current: SelectionStandardsData["current"] | null }) {
+  if (!current)
+    return (
+      <Card title="启用记录">
+        <Empty>暂时读不到正在使用的评分标准。</Empty>
+      </Card>
+    );
+  const { T1, T1_5, T2 } = current.thresholds;
   return (
     <Card title="启用记录">
-      <p className="text-[15px] font-medium text-ink">已按 2026-10-10 通过启用</p>
-      <p className="mt-2 text-sm leading-relaxed text-ink-2">
-        版本 {APPROVED_STANDARD}。先定内容类型，五个方面各打 0 到 10 分，按类型加权成 0 到
-        100。同一标准独立打两次分，两次之和达到门槛的两倍就入选。显示的分数是两次平均后向下取整。没有分数的条目不显示分数。
+      <p className="text-[15px] font-medium text-ink">
+        {current.configuredForCurrent ? "正式站当前加载的就是这一版，已经按它打分。" : "正式站的生效配置还没有指向这一版。"}
       </p>
       <p className="mt-2 text-sm leading-relaxed text-ink-2">
-        门槛起点是一手 60、官方账号与准官方 65、媒体与个人 76。三处压分保留：转载同稿、没有实质内容的战略合作、没有放大验证的工艺突破。
+        版本 <span className="break-all">{current.standardVersion}</span>。先定内容类型，五个方面各打 0 到 10 分，按类型加权成 0 到
+        100，例行消息这类噪声另有封顶。第一次分数离门槛较远时只打一次，靠近门槛的再独立打一次，平均分达到门槛就入选。显示的分数是平均分，保留一位小数。没有分数的条目不显示分数。
       </p>
+      <p className="mt-2 text-sm leading-relaxed text-ink-2">{`现在的门槛：官方一手 ${T1}、官方账号与准官方 ${T1_5}、媒体与个人 ${T2}。`}</p>
       <p className="mt-2 text-sm leading-relaxed text-ink-2">
-        {configured && approved
-          ? "正式站当前加载的就是这一版，已经按它打分。"
-          : approved
-            ? "本页读到的就是这一版。正式站的生效配置还没有指向它。"
-            : `本页现在读到的版本是 ${version ?? "尚未读到"}，还不是 2026-10-10 通过的那一版。`}
+        沿革：2026-10-10 第一版通过启用，门槛 60、65、76；2026-11-05 负责人确认改为 62、64、66；2026-11-13 起改按全球影响力打分，门槛不变。
       </p>
     </Card>
   );
@@ -126,7 +128,7 @@ export function SelectionStandardsReadOnly({ data }: { data: SelectionStandardsD
         {latest?.note && <p className="mt-3 text-sm text-ink-2">审阅意见：{latest.note}</p>}
       </Card>
       <Card title="评分方式与当前门槛">
-        <p className="text-sm text-ink-2">同一评分标准独立打两次分，两次之和不低于门槛的两倍才入选。</p>
+        <p className="text-sm text-ink-2">第一次分数离门槛较远时只打一次，靠近门槛的用同一标准再独立打一次；平均分达到门槛才入选。</p>
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
           {[
             ["T1", "官方一手"],
