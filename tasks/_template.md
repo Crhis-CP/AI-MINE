@@ -1,6 +1,6 @@
 # 任务卡模板
 
-复制为 `tasks/TASK-nnnn.md`（编号递增、不复用），随实现同一个 PR 提交；动到受保护路径（`lanes.yaml` 的 `guarded:`）时卡先单独合并。`npm run check` 会检查字段和卡外文件。
+复制为 `tasks/TASK-nnnn.md`（编号不复用：Codex 用 0800–0899；Claude 从 0900 起，每条线领十个；建卡前先查 main 和打开的 PR），随实现同一个 PR 提交；动到受保护路径（`lanes.yaml` 的 `guarded:`）时卡先单独合并。`npm run check` 会检查字段和卡外文件。
 
 ```yaml
 ---

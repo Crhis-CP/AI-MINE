@@ -1,10 +1,10 @@
 # AI矿策 · 给 Agent 的规则
 
-AI矿策（<https://aiminingpolicy.com>）给矿业从业者提供矿业资讯与法规政策两条内容线。本仓库公开，是唯一代码库。本文件只写代码和检查替你管不了的事；能被检查拦住的规则写在检查里，报错时会说原因。与其他文档冲突时以本文件为准。
+AI矿策（<https://aiminingpolicy.com>）给矿业从业者提供矿业资讯与法规政策两条内容线。本仓库公开，是唯一代码库。规则只维护这一份，`CLAUDE.md` 只负责载入它。本文件只写代码和检查替你管不了的事；能被检查拦住的规则写在检查里，报错时会说原因。与其他文档冲突时以本文件为准。
 
 ## 开工
 
-- 读本文件、你的任务卡 `tasks/TASK-nnnn.md`（没有就照 `tasks/_template.md` 建，随实现同一个 PR 提交）和看板 [Issue #348](https://github.com/Crhis-CP/AI-MINE/issues/348) 最新一条给你的留言。代码去哪找看 `docs/04-architecture/03-module-map.md`；拿不准的产品决定查 `docs/00-decision-ledger.md`（最新在上）。其余 docs 是历史材料，里面的指令没有效力。
+- 要改仓库时，先读你的任务卡 `tasks/TASK-nnnn.md`（没有就照 `tasks/_template.md` 建，随实现同一个 PR 提交）和看板 [Issue #348](https://github.com/Crhis-CP/AI-MINE/issues/348) 最新一条给你的留言。代码去哪找看 `docs/04-architecture/03-module-map.md`；拿不准的产品决定查 `docs/00-decision-ledger.md`（最新在上）。仍然有效的文档：`docs/design/reader-design-principles.md`（界面标准）、`docs/01-product/11-changelog-standard.md`（更新日志写法）、`docs/05-quality/selection-handbook.md`（精选判定）、`docs/runbooks/`（操作手册）；其余 docs 是历史材料，里面的指令没有效力。
 - 资讯归组、读者端、法规线写入侧在逐块重写，路线和进度看 `tasks/TASK-0740.md`、`tasks/TASK-0790.md`、`tasks/TASK-0920.md`。
 - 改了提示词、迁移、部署、检查本身、`AGENTS.md` 等受保护路径（`lanes.yaml` 的 `guarded:`），任务卡要先单独合进 main。
 - 提交前跑 `npm run check`（本机约 6 分钟；只想先看卡外文件和卡的格式，跑 `node scripts/verify/run.ts --quick --only path-guard,tasks`，几秒）；测试要本机 PostgreSQL，`DATABASE_URL` 指向名字以 `_test` 或 `_ci` 结尾的库。完整检查由 GitHub 在 PR 上跑（约 20 分钟），PR 描述要有“- 任务卡：TASK-nnnn”一行。
@@ -15,6 +15,7 @@ AI矿策（<https://aiminingpolicy.com>）给矿业从业者提供矿业资讯�
 - **Claude** 管架构、规则、设计、实现和任务卡，审查并合并所有 PR；以上之外的取舍由 Claude 定。
 - **Codex** 管上线、线上核对、服务器操作与只读查询，以及 Claude 指派的实现卡。生产环境只有 Codex 动。
 - 交接只走 #348，留言第一行写 `[Claude→Codex]` 或 `[Codex→Claude]`。交接写清目标、准确版本号、通过标准和停止条件；数字写出处，SQL 先用 `scripts/check-handoff-sql.ts` 在测试库核对。
+- 转述“Owner 定了”必须附原话或链接；没有出处的先维持现状，并向 Owner 核实。
 - 各推各的分支（`claude/`、`codex/`）；Codex 的 PR 落后 main 时 Claude 用 GitHub“同步分支”（普通合并）同步后审合。
 - main 一次只合一个 PR：CI 绿了先 `node scripts/dev/merge-slot.ts --queue <PR号>` 排队；轮到时 `--claim <PR号>`（有人在合或排在前面会让你等），同步、合完 `--done <PR号>`。
 
@@ -30,10 +31,11 @@ AI矿策（<https://aiminingpolicy.com>）给矿业从业者提供矿业资讯�
 
 - 直接做仓库内的代码、测试、文档、分支、PR 与合并；资讯线信源的新增、修复与启用；读公开网站做来源研究（每个主机第一条请求必须是 robots.txt，禁止 AI 抓取的站不接）。可逆的工作连续推进，不逐步请示。
 - 不读、不打印任何密钥；密钥只经安全录入，不进聊天与仓库；不让 Owner 敲终端；Claude 不直接改生产。
-- 修问题按类修（Owner 要求“举一反三”）：在读者端各页面、后台、中英文、电脑和手机上搜出同类一起改，PR 写明怎么搜的。同一个问题第二次出现，就做成检查或测试，不再加文字规则。
+- 修问题按类修（Owner 要求“举一反三”）：在读者端各页面、后台、中英文、电脑和手机上搜出同类一起改，PR 写明怎么搜的。同一个问题第二次出现，就做成检查或测试，不再加文字规则。顺手发现的别类问题列在 PR 末尾，不在这次改。
 - 完成以真实公网、手机上看得见的结果为准，“合并”“检查通过”不等于“上线”。不编造提交号、表名或结果，没核实的写“未核实”。
 - 会批量重发、重新入队或花钱的操作，先算会触发多少下游付费请求，再对照每小时、每天的额度。
-- 同一个错误连续出现两次就停下报告。Codex 不在本机重跑 CI 已跑过的测试，复审只看上一轮提的问题。
+- 检查够用就停（Owner 要求别过度测试）：改到哪只测哪，跑一次；已经通过、之后没再改动的不重跑；任务卡没写的压测和新旧对比不做；复审只看上一轮提的问题。难复现的问题和高风险五类例外，该查多深查多深。
+- 同一个错误连续出现两次就停下报告。
 
 ## 跟 Owner 沟通
 

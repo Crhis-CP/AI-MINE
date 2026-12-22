@@ -1,6 +1,7 @@
 // README screenshots from the real production web build and the local demo API (synthetic data, no filing numbers).
 //   npm run build --workspace @amp/web && node e2e/demo-shots.ts [outDir]
 // Default outDir: docs/assets/reader-preview. Desktop 1440×1000, phone 390×844, light/dark by colour-scheme preference.
+// A page that answers an error or shows none of the demo content fails the run: no picture of an empty page is kept.
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { existsSync, mkdirSync } from "node:fs";
@@ -11,6 +12,7 @@ import { openLog, ROOT, start } from "../scripts/verify/lib.ts";
 import { stopSiteProcesses } from "../scripts/verify/site-processes.ts";
 import { browserExecutable } from "./browser.ts";
 import { startDemoReaderApi } from "./demo-api.ts";
+import { DEMO_ITEMS } from "./demo-reader.ts";
 
 const SHOTS = [
   { file: "reader-light.png", path: "/", viewport: { width: 1440, height: 1000 }, scheme: "light" },
@@ -19,6 +21,9 @@ const SHOTS = [
   { file: "about-flow-dark.png", path: "/about", viewport: { width: 1440, height: 1000 }, scheme: "dark" },
   { file: "reader-en.png", path: "/en", viewport: { width: 1440, height: 1000 }, scheme: "light" },
 ] as const;
+
+/** The newest demo pick's title: the home pages list it and the about page names it among the latest reports. */
+const DEMO_TITLE = DEMO_ITEMS[0]!.title;
 
 async function freePort() {
   const server = createServer();
@@ -63,7 +68,19 @@ export async function takeDemoShots(outDir = path.join(ROOT, "docs/assets/reader
     }
     for (const shot of SHOTS) {
       const page = await browser.newPage({ viewport: shot.viewport, colorScheme: shot.scheme, reducedMotion: "reduce", locale: "zh-CN" });
-      await page.goto(origin + shot.path, { waitUntil: "networkidle" });
+      const response = await page.goto(origin + shot.path, { waitUntil: "networkidle" });
+      if (!response?.ok()) throw new Error(`${shot.file}: ${shot.path} answered ${response?.status() ?? "nothing"}, not a page to keep`);
+      // Somewhere on the page, drawn: the phone and desktop layouts each hide the other's copy of a card.
+      const shown = await page
+        .getByText(DEMO_TITLE)
+        .filter({ visible: true })
+        .first()
+        .waitFor({ timeout: 5000 })
+        .then(
+          () => true,
+          () => false,
+        );
+      if (!shown) throw new Error(`${shot.file}: ${shot.path} shows no demo content (looked for “${DEMO_TITLE}”), so the picture would be an empty page`);
       await page.screenshot({ path: path.join(outDir, shot.file) });
       await page.close();
     }
