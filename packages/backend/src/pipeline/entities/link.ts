@@ -142,7 +142,9 @@ export function buildIndex(entities: readonly EntityRow[], statements: readonly 
     const target = statement.status === "active" ? resolve(statement.entityId) : null;
     if (!target) continue;
     const asset = active.get(target)!.kind === "asset";
-    if (asset && statement.property === "alias") spelled.push([target, statement.value, statement.scope, statement.caseSensitive]);
+    // A company's names count too: a mine's name inside one is the company's (findHits).
+    if (statement.property === "alias" || statement.property === "ticker")
+      spelled.push([asset, target, statement.property, statement.value, statement.scope, statement.caseSensitive]);
     if (statement.property === "alias") {
       remember(statement.value, target);
       const scope = statement.scope ?? "text";

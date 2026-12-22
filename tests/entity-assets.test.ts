@@ -129,7 +129,11 @@ test("the version changes with the catalogue and with nothing else", () => {
   const { assetVersion } = buildIndex(rows, spellings);
   assert.match(assetVersion, /^entity-assets-v1:[0-9a-f]{12}$/);
   assert.equal(buildIndex([...rows].reverse(), [...spellings].reverse()).assetVersion, assetVersion, "the order of rows does not matter");
-  assert.equal(buildIndex([...rows, asset("firm", { kind: "company" })], [...spellings, alias("firm", "Firm")]).assetVersion, assetVersion);
+  // A company's name decides too: "Alfa" inside "Alfa Holding" is the company, so the same text gets another answer.
+  const withFirm = buildIndex([...rows, asset("firm", { kind: "company" })], [...spellings, alias("firm", "Alfa Fungurume Holding")]);
+  const text = "Alfa Fungurume Holding signs";
+  assert.notDeepEqual(assetsNamed(withFirm, text), assetsNamed(buildIndex(rows, spellings), text));
+  assert.notEqual(withFirm.assetVersion, assetVersion);
   assert.notEqual(buildIndex(rows, [...spellings, alias("a", "Alpha")]).assetVersion, assetVersion);
   assert.notEqual(buildIndex(rows, spellings, [part]).assetVersion, assetVersion);
 });
