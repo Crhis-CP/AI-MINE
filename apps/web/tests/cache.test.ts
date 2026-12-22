@@ -319,7 +319,8 @@ const protectedApi = async (req: IncomingMessage, res: ServerResponse) => {
             contentHash: hash,
             prefilterVersion: "prefilter@synthetic",
             thresholdVersion: hash,
-            thresholds: { T1: 60, T1_5: 65, T2: 76 },
+            // Not the real numbers: the page must show what it is served, never figures of its own.
+            thresholds: { T1: 61, T1_5: 63, T2: 67 },
             text: "合成评分标准",
             prefilterText: "合成预筛",
             deploymentConfirmedVersion: null,
@@ -2004,6 +2005,9 @@ test("retired search pages stay absent while canonical admin navigation includes
     assert.match(selectbenchHtml, /再抽一批不会清掉已经记下的判断/);
     assert.match(selectbenchHtml, /标完只是记下来，供以后改预筛规则，不会立刻把稿公开或撤下/);
     assert.doesNotMatch(selectbenchHtml, /不该丢|不该留|判得对/);
+    // The activation record states the thresholds in force, from the same answer as the card below it (TASK-1017).
+    assert.match(selectbenchHtml, /现在的门槛：官方一手 61、官方账号与准官方 63、媒体与个人 67。/);
+    assert.doesNotMatch(selectbenchHtml, /门槛起点是/);
     const runPage = await fetchWithHost(origin + "/admin/selectbench/example", PRIVATE_HOST);
     assert.equal(runPage.status, 302);
     assert.equal(runPage.headers.get("Location"), "/admin/selectbench");

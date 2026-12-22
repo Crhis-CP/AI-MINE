@@ -63,7 +63,7 @@ export default function SelectBench({ loaderData: d }: { loaderData: Awaited<Ret
             execute("audit-label", { decision: input.decision, note: input.note, expectedRevision: input.expectedRevision }, { articleId: item.articleId })
           }
         />
-        <SelectionActivationRecord version={d.standards?.current.standardVersion ?? null} configured={!!d.standards?.current.configuredForCurrent} />
+        <SelectionActivationRecord current={d.standards?.current ?? null} />
         {d.standards && <SelectionStandardsReadOnly data={d.standards} />}
         {!d.control.enabled ? (
           <Card title="精选够不够格">
