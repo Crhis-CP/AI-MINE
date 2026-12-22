@@ -529,7 +529,8 @@ const parseDate = (value: string | null | undefined): { y: number; m: number | n
 };
 const isoDate = (d: SourceDate) => `${d.y ?? "????"}-${String(d.m).padStart(2, "0")}-${String(d.d).padStart(2, "0")}`;
 
-const WORD_LANGUAGES = new Set(["zh", "en", "es", "pt", "fr"]);
+/** The languages whose number and scale words are read. */
+export const WORD_LANGUAGES = new Set(["zh", "en", "es", "pt", "fr"]);
 
 /**
  * Check the copy's figures against the source. A figure matches a source candidate when they agree to the copy's own
