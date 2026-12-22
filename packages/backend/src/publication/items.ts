@@ -10,6 +10,7 @@ import { categoryFilterKeys, isCategoryFilterKey, toPublicApiCategory, type Cate
 import { LEGACY_MINING_CATEGORY_KEYS, LEGACY_MINING_CATEGORY_TARGETS, isLegacyMiningCategoryKey } from "@amp/contracts/mining-taxonomy";
 import { addCalendarMonths, addDays, beijingDate, beijingMidnight } from "@amp/contracts/time";
 import { AUTOMATIC_BACKFILL_REASONS } from "../content/timeline.ts";
+import type { XPostData } from "../content/materials.ts";
 import type { FeedItemSummary, ItemSummary, SourceKind } from "@amp/contracts/site";
 import { sql, type Db, type Tx } from "../db.ts";
 import { SELECTION } from "@amp/industry/selection";
@@ -413,6 +414,28 @@ export async function readPublicNewsLinkCandidates(officialUrl: string, among: s
 /** The current body of each article, share-locked until the caller's transaction ends (link projection repair). */
 export async function newsLinkBodies(ids: string[], tx: Tx) {
   return tx<{ id: string; revision: number; body_html: string | null }[]>`SELECT id,revision,body_html FROM articles
+    WHERE id=ANY(${ids}::text[]) ORDER BY id FOR SHARE`;
+}
+
+export interface NewsGeographyArticle {
+  id: string;
+  revision: number;
+  url: string;
+  title: string;
+  body_text: string | null;
+  body_html: string | null;
+  excerpt: string | null;
+  body_status: string;
+  x_post: XPostData | null;
+  x_article: { title?: string; text?: string } | null;
+}
+
+/**
+ * The current text of each article, share-locked until the caller's transaction ends (place role repair). Publishing
+ * holds the article row while it writes the geography projection, so the same lock keeps the two apart.
+ */
+export async function newsGeographyArticles(ids: string[], tx: Tx) {
+  return tx<NewsGeographyArticle[]>`SELECT id,revision,url,title,body_text,body_html,excerpt,body_status,x_post,x_article FROM articles
     WHERE id=ANY(${ids}::text[]) ORDER BY id FOR SHARE`;
 }
 

@@ -343,11 +343,14 @@ export async function machineItemDetail(id: string, language: "zh" | "original" 
   };
 }
 
-/** Current source-time and geography evidence, projected without raw source metadata. */
+/**
+ * Current source-time and geography evidence, projected without raw source metadata. The roles of the places count only
+ * for the projection they were read for (places_at), and an empty list only when the answer was that no place is named.
+ */
 export async function publicItemMetadata(id: string, db: Db = sql) {
-  const [meta] = await db<{ source_time: unknown; jurisdictions: string[] | null }[]>`
-    SELECT ${CURRENT_SOURCE_TIME()} AS source_time,
-      g.jurisdictions FROM publications p JOIN articles a ON a.id=p.article_id JOIN sources s ON s.id=p.source_id
+  const [meta] = await db<{ source_time: unknown; jurisdictions: string[] | null; places: { code: string; roles: string[] }[] | null }[]>`
+    SELECT ${CURRENT_SOURCE_TIME()} AS source_time,g.jurisdictions,
+      CASE WHEN g.places_at=g.updated_at AND (g.state='none' OR g.places<>'[]'::jsonb) THEN g.places END AS places FROM publications p JOIN articles a ON a.id=p.article_id JOIN sources s ON s.id=p.source_id
       LEFT JOIN publication.news_geography g ON g.article_id=p.article_id AND g.article_revision=a.revision AND g.analysis_id IS NOT DISTINCT FROM p.analysis_id AND g.recipe=ANY(${compatibleGeographyRecipes()}::text[])
       WHERE p.article_id=${id} AND ${originalPostAdmissionCondition()}`;
   return meta ?? null;
