@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AGENT_METAL_CODES, AGENT_METALS, AgentBriefQuery, agentList, briefPath } from "@amp/contracts/http/agent";
 import { MINERAL_TAGS } from "@amp/industry/taxonomy";
-import { agentSkill, briefAnswer, briefLaw, loadBrief, type BriefQuery } from "../packages/backend/src/publication/agent.ts";
+import { agentSkill, briefAnswer, briefData, briefLaw, loadBrief, type BriefQuery } from "../packages/backend/src/publication/agent.ts";
 import type { V1ItemsQuery, V1ItemsResult } from "../packages/backend/src/publication/v1.ts";
 
 const NOW = new Date("2026-12-09T00:30:00Z");
@@ -119,6 +119,54 @@ test("laws: triaged 3+ or untriaged national laws, most important first; a faile
   assert.match(unknown, /没有符合条件的精选资讯。/);
   assert.match(unknown, /无法确认有没有新法规/);
   assert.doesNotMatch(unknown, /和新法规。|如实告诉用户这段时间没有符合条件的内容/);
+});
+
+test("laws past the tenth are listed, not cut silently; an amending decision is kept without a score; what is left out is counted", async () => {
+  const province = { jurisdictions: [{ code: "AR-A", label: "萨尔塔省", kind: "subdivision" }] };
+  const at = (day: string) => ({ sort_time: { local_date: day } });
+  const load = (cards: never[]) => ({ items: async () => page([]), policies: async () => ({ items: cards }) as never });
+  // Eleven scored laws ahead of a provincial amendment nobody scored: the plan's case S20 (TASK-1047).
+  const scored = Array.from({ length: 11 }, (_, i) => law(`scored-${i}`, { importance: 4, ...at("2026-12-08") }));
+  const brief = await loadBrief({ ...base, countries: ["AR"] }, NOW, {
+    ...load([
+      ...scored,
+      law("older-national", at("2026-12-07")),
+      law("national", at("2026-12-08")),
+      law("low", { importance: 1 }),
+      law("notice", { ...province, nature: { code: "notice", label: "通知" } }),
+      law("amendment", { ...province, nature: { code: "amendment", label: "修改决定" } }),
+    ]),
+  });
+  const ids = (brief.laws as { id: string }[]).map((card) => card.id);
+  assert.equal(ids.length, 14);
+  assert.deepEqual(ids.slice(11), ["national", "older-national", "amendment"], "the site's order of importance, newest first");
+  const text = briefAnswer(brief);
+  assert.match(text, /## 新公布的法律法规（14份）/);
+  for (const id of ids) assert.match(text, new RegExp(`/policies/${id}\\)`), id);
+  assert.match(text, /另有1份文书还没有判断重要程度，没有列入.*\/policies/);
+  // The page's preview keeps ten and says how many there are.
+  const data = briefData(brief, 10);
+  assert.equal(data.laws?.length, 10);
+  assert.equal(data.laws_total, 14);
+  assert.equal(briefData(brief).laws?.length, 14);
+
+  // Several countries: the merged list keeps the order, one country's documents do not push out another's.
+  const merged = await loadBrief({ ...base, countries: ["AR", "CL"] }, NOW, {
+    items: async () => page([]),
+    policies: async (q) =>
+      ({ items: Array.from({ length: 12 }, (_, i) => law(`${q.jurisdiction}-${i}`, at(q.jurisdiction === "CL" ? "2026-12-09" : "2026-12-08"))) }) as never,
+  });
+  assert.equal((merged.laws as unknown[]).length, 24);
+  assert.equal((merged.laws as { id: string }[])[0]!.id, "CL-0");
+
+  // A window with more than the brief can carry says so, with the full list's address.
+  const many = await loadBrief({ ...base }, NOW, load(Array.from({ length: 60 }, (_, i) => law(`m-${i}`, {}))));
+  assert.equal((many.laws as unknown[]).length, 50);
+  assert.equal(briefData(many).laws_total, 60);
+  assert.match(briefAnswer(many), /符合条件的法规共60份，这里列出50份.*\/policies/);
+  // Nothing listed but something unscored: the brief does not say there was nothing at all.
+  const only = briefAnswer(await loadBrief({ ...base }, NOW, load([law("n", { ...province, nature: { code: "notice", label: "通知" } })])));
+  assert.match(only, /另有1份文书/);
 });
 
 test("an empty brief says so instead of filling in, and the address and skill file name the same choices", async () => {
