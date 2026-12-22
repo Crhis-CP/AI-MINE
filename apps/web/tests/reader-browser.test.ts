@@ -1519,7 +1519,8 @@ test("the Agent page shows whole addresses, keeps the choices across languages a
       for (const name of ["阿根廷", "中国", "智利", "秘鲁", "刚果（金）", "铜", "金", "锂", "镍", "稀土"])
         await page.getByRole("button", { name, exact: true }).click();
       const query = "?country=AR,CN,CL,PE,CD&metal=cu,au,li,ni,ree";
-      await expect(shown).toHaveText(new RegExp(`/feed\\.xml\\${query}$`));
+      // With its scheme: a reader who copies it by hand gets an address that works.
+      await expect(shown).toHaveText(new RegExp(`^https?://.+/feed\\.xml\\${query}$`));
       assert.ok(await shown.evaluate((node) => node.scrollWidth <= node.clientWidth), `the RSS address is whole at ${width}`);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
 
@@ -1552,6 +1553,24 @@ test("the Agent page shows whole addresses, keeps the choices across languages a
       await page.reload();
       await expect(page.getByRole("button", { name: "Argentina", exact: true })).toHaveAttribute("aria-pressed", "true");
       await expect(shown).toHaveText(new RegExp(`/feed\\.xml\\${query}$`));
+
+      // A tap while the other language is still loading does not call the switch off.
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await page.route("**/agent.data*", async (route) => {
+        await held;
+        await route.continue();
+      });
+      await page.locator("[data-footer-language]").evaluate((node: HTMLElement) => node.click());
+      await page.getByRole("button", { name: "Argentina", exact: true }).click();
+      release();
+      await expect(page).toHaveURL(`${origin}/agent${query}`);
+      // Back returns to the choices that address had, not to the latest ones.
+      await page.getByRole("button", { name: "阿根廷", exact: true }).click();
+      await expect(page).toHaveURL(`${origin}/agent${query.replace("AR,", "")}`);
+      await page.goBack();
+      await expect(page).toHaveURL(`${origin}/en/agent${query}`);
+      await expect(page.getByRole("button", { name: "Argentina", exact: true })).toHaveAttribute("aria-pressed", "true");
       assert.deepEqual(blocked, []);
     } finally {
       await context.close();

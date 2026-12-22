@@ -4,7 +4,7 @@
 // the page itself is the same for every reader and can be cached. Design: docs/design (reader standard), mock-ups of
 // 2026-12-08 in the project's agent-access folder.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { data, Link, type ShouldRevalidateFunctionArgs, useLocation, useNavigate } from "react-router";
+import { data, Link, type ShouldRevalidateFunctionArgs, useLocation, useNavigate, useNavigation } from "react-router";
 import { AGENT_BRIEF_MAX, type AgentMetal } from "@amp/contracts/http/agent";
 import { readerPageHeaders } from "../../app/lib/api.server.ts";
 import { copyText } from "../../app/lib/clipboard.ts";
@@ -30,8 +30,8 @@ import { Icon } from "../shell/icons.tsx";
 import { ThemeToggle } from "../shell/ThemeToggle.tsx";
 import type { Route } from "./+types/agent";
 
-export function loader({ request }: Route.LoaderArgs) {
-  return data({ base: siteAddress(), choices: choicesOf(new URL(request.url).searchParams) }, { headers: readerPageHeaders() });
+export function loader() {
+  return data({ base: siteAddress() }, { headers: readerPageHeaders() });
 }
 
 export function headers({ loaderHeaders }: Route.HeadersArgs) {
@@ -299,7 +299,7 @@ function OtherWay({
       <p className="text-[15px] text-ink-2">{body}</p>
       {/* The whole address, on as many lines as it takes: a reader checks their choices in it, or selects it by hand. */}
       <div className="mt-auto flex min-h-11 items-center gap-2 rounded-tile bg-bg pl-3.5 pr-1">
-        <span className="mono min-w-0 flex-1 select-all py-2 text-[13px] text-ink-2 [overflow-wrap:anywhere]">{address.replace(/^https?:\/\//, "")}</span>
+        <span className="mono min-w-0 flex-1 select-all py-2 text-[13px] text-ink-2 [overflow-wrap:anywhere]">{address}</span>
         {action === "copy" ? (
           <button
             type="button"
@@ -329,14 +329,18 @@ export default function AgentPage({ loaderData }: Route.ComponentProps) {
   const locale = localeOf(location.pathname);
   const words = agentWords(locale);
   const { base } = loaderData;
-  const [c, setChoices] = useState<Choices>(loaderData.choices);
-  const set = (patch: Partial<Choices>) => setChoices((before) => ({ ...before, ...patch }));
-  // The address follows the choices through the router, so the links built from it (the other language, 反馈) carry them.
+  // The page's address is the only place the choices are kept: Back, a reload and the links built from the address (the
+  // other language, 反馈) all agree with what is shown.
+  const c = useMemo(() => choicesOf(new URLSearchParams(location.search)), [location.search]);
   const navigate = useNavigate();
-  useEffect(() => {
-    const search = choicesSearch(c);
-    if (search !== location.search) void navigate({ search }, { replace: true, preventScrollReset: true });
-  }, [c, location.search, navigate]);
+  const leavingTo = useNavigation().location?.pathname;
+  const set = (patch: Partial<Choices>) => {
+    // On the way to another page or language, a late tap must not call that navigation off.
+    if (leavingTo && leavingTo !== location.pathname) return;
+    // Read from the browser, which is already up to date when a tap in another row comes before the page has drawn the first.
+    const now = choicesOf(new URLSearchParams(window.location.search));
+    void navigate({ search: choicesSearch({ ...now, ...patch }) }, { replace: true, preventScrollReset: true });
+  };
   const line = useMemo(() => sentence(c, words, locale, base), [c, words, locale, base]);
   const address = briefAddress(base, c);
   const [before, after] = [line.slice(0, line.indexOf(address)), line.slice(line.indexOf(address) + address.length)];
