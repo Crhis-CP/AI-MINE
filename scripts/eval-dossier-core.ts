@@ -20,6 +20,8 @@ export type Arm = (typeof ARMS)[number];
 export const BASE_ARM = ARMS[0].key;
 /** What production stored for the article (title and body, today's structure step); free, shown for reference only. */
 export const STORED_ARM = "stored";
+/** The day DeepSeek's page was last read and agreed with OFF_PEAK_PRICES (eval-writing-core.ts). */
+export const PRICES_CHECKED = "2026-12-22";
 export const armLabel = (key: string) => (key === STORED_ARM ? "线上现存的结果（参考）" : (ARMS.find((a) => a.key === key)?.label ?? key));
 
 /**
@@ -332,21 +334,28 @@ interface Truth {
   wrong: Set<string> | null;
   judges: number;
 }
-/** Judges together: a role any of them accepts is not an error, and a figure is wrong when each who read it says so. */
+/** The last label each judge gave an item. */
+const latestLabels = (labels: readonly Label[]) => [...new Map(labels.map((l) => [`${l.judge}\n${l.item}`, l])).values()];
+/**
+ * Judges together: a role any of them accepts is not an error, a country that one of them left out (it was not on the
+ * sheet) may be left out, and a figure is wrong when each who read it says so.
+ */
 export function settleLabels(labels: readonly Label[]): Map<string, Truth> {
-  const latest = new Map(labels.map((l) => [`${l.judge}\n${l.item}`, l]));
-  const truths = new Map<string, Truth>();
-  for (const l of latest.values()) {
-    const t = truths.get(l.item);
-    if (!t) {
-      truths.set(l.item, { places: new Map(Object.entries(l.places).map(([c, r]) => [c, new Set(r)])), wrong: l.wrong && new Set(l.wrong), judges: 1 });
-      continue;
-    }
-    for (const [code, roles] of Object.entries(l.places)) t.places.set(code, new Set([...(t.places.get(code) ?? []), ...roles]));
-    if (l.wrong) t.wrong = t.wrong ? new Set(l.wrong.filter((id) => t.wrong!.has(id))) : new Set(l.wrong);
-    t.judges++;
-  }
-  return truths;
+  const byItem = Map.groupBy(latestLabels(labels), (l) => l.item);
+  return new Map(
+    [...byItem].map(([item, own]) => {
+      const codes = new Set(own.flatMap((l) => Object.keys(l.places))),
+        read = own.flatMap((l) => (l.wrong ? [l.wrong] : []));
+      return [
+        item,
+        {
+          places: new Map([...codes].map((code) => [code, new Set(own.flatMap((l): Given[] => l.places[code] ?? ["none"]))])),
+          wrong: read.length ? new Set(read[0]!.filter((id) => read.every((ids) => ids.includes(id)))) : null,
+          judges: own.length,
+        },
+      ];
+    }),
+  );
 }
 
 export interface ArmReading {
@@ -375,29 +384,35 @@ export interface Pair {
   gain: number;
   low: number;
   high: number;
-  /** Wrong figures of each, on the items whose figures were read. */
+  /** Figures of both that were read, and the wrong ones of each. */
+  read: number;
   wrong: number;
   againstWrong: number;
 }
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
-/** TASK-1044 的放行线：全对的比例高出 10 个百分点以上（95% 区间不含 0），写错的数字不比现用模型多。 */
-export const passes = (p: Pair) => p.gain >= 0.1 && p.low > 0 && p.wrong <= p.againstWrong;
+/** TASK-1044 的放行线：全对的比例高出 10 个百分点以上（95% 区间不含 0），数字判过，写错的不比现用模型多。 */
+export const passes = (p: Pair) => p.gain >= 0.1 && p.low > 0 && p.read > 0 && p.wrong <= p.againstWrong;
 
 export function readResults(items: readonly Item[], lines: readonly ResultLine[], labels: readonly Label[], kind?: Item["kind"]) {
   const truths = settleLabels(labels),
     results = byItem(lines),
     judged = items.filter((i) => (!kind || i.kind === kind) && complete(results.get(i.item)) && truths.has(i.item));
-  for (const l of labels) {
-    const all = results.get(l.item);
-    if (!complete(all) || !l.wrong) continue;
-    const ids = new Set(claimsOf([...all!.values()]).map((c) => c.id)),
-      odd = l.wrong.find((id) => !ids.has(id));
-    if (odd) throw new Error(`${l.item}：判定里的 ${odd} 不在表上`);
+  for (const { item, candidates } of judged) {
+    // Each judge answered the whole sheet: every country on it, and no figure that is not.
+    const all = [...results.get(item)!.values()],
+      codes = new Set([...candidates, ...all.flatMap((line) => [...keptPlaces(line).keys()])]),
+      ids = new Set(claimsOf(all).map((c) => c.id));
+    for (const l of latestLabels(labels).filter((l) => l.item === item)) {
+      const missing = [...codes].find((code) => !l.places[code]),
+        odd = l.wrong?.find((id) => !ids.has(id));
+      if (missing) throw new Error(`${item}：${l.judge} 的判定里缺 ${missing}`);
+      if (odd) throw new Error(`${item}：${l.judge} 判定里的 ${odd} 不在表上`);
+    }
   }
-  const marks = new Map<string, Map<string, { right: boolean; wrong: number }>>();
+  const marks = new Map<string, Map<string, { right: boolean; read: number; wrong: number }>>();
   const arms = [STORED_ARM, ...ARMS.map((a) => a.key)].map((arm): ArmReading => {
     const r = { missed: 0, extra: 0, swapped: 0, unanswered: 0, refused: 0, read: 0, wrong: 0 },
-      own = new Map<string, { right: boolean; wrong: number }>(),
+      own = new Map<string, { right: boolean; read: number; wrong: number }>(),
       costs: number[] = [],
       seconds: number[] = [];
     for (const { item } of judged) {
@@ -406,7 +421,6 @@ export function readResults(items: readonly Item[], lines: readonly ResultLine[]
         truth = truths.get(item)!;
       if (!line) continue;
       const given = keptPlaces(line);
-      for (const code of given.keys()) if (!truth.places.has(code)) throw new Error(`${item}：判定里缺 ${code}`);
       let bad = 0;
       for (const [code, accepted] of truth.places) {
         const role = given.get(code)?.role ?? "none";
@@ -418,15 +432,17 @@ export function readResults(items: readonly Item[], lines: readonly ResultLine[]
       }
       if (!line.answer) r.unanswered++;
       r.refused += (line.checks?.places.filter((ok) => !ok).length ?? 0) + (line.checks?.figures.filter((v) => v === "wrong" || v === "no_quote").length ?? 0);
-      let wrong = 0;
+      let read = 0,
+        wrong = 0;
       if (truth.wrong) {
         const ids = new Map(claimsOf([...all.values()]).map((c) => [c.key, c.id]));
         const mine = keptFigures(line).map((f) => ids.get(claimKey(f))!);
-        r.read += mine.length;
+        read = mine.length;
         wrong = mine.filter((id) => truth.wrong!.has(id)).length;
+        r.read += read;
         r.wrong += wrong;
       }
-      own.set(item, { right: !!line.answer && !bad, wrong });
+      own.set(item, { right: !!line.answer && !bad, read, wrong });
       const price = OFF_PEAK_PRICES[arm.replace(/-think$/, "")];
       if (line.usage && price) costs.push(usageYuan(line.usage, price));
       if (line.seconds !== null) seconds.push(line.seconds);
@@ -457,8 +473,20 @@ export function readResults(items: readonly Item[], lines: readonly ResultLine[]
       onlyAgainst = both.filter((i) => !own.get(i)!.right && other.get(i)!.right).length,
       gain = n ? (onlyArm - onlyAgainst) / n : 0,
       margin = n ? (1.96 * Math.sqrt(Math.max(0, onlyArm + onlyAgainst - (onlyArm - onlyAgainst) ** 2 / n))) / n : 0,
-      sum = (m: typeof own) => both.reduce((s, i) => s + m.get(i)!.wrong, 0);
-    return { arm, against, items: n, onlyArm, onlyAgainst, gain, low: gain - margin, high: gain + margin, wrong: sum(own), againstWrong: sum(other) };
+      sum = (m: typeof own, what: "read" | "wrong") => both.reduce((s, i) => s + m.get(i)![what], 0);
+    return {
+      arm,
+      against,
+      items: n,
+      onlyArm,
+      onlyAgainst,
+      gain,
+      low: gain - margin,
+      high: gain + margin,
+      read: sum(own, "read") + sum(other, "read"),
+      wrong: sum(own, "wrong"),
+      againstWrong: sum(other, "wrong"),
+    };
   };
   const [today, think, strong] = ARMS.map((x) => x.key) as [string, string, string];
   const pairs = [pair(think, today), pair(strong, today), pair(strong, think), pair(STORED_ARM, today)];
@@ -485,7 +513,7 @@ export function renderReading(items: readonly Item[], lines: readonly ResultLine
     "|---|---|---|---|---|---|---|",
     ...r.pairs.map(
       (p) =>
-        `| ${armLabel(p.arm)} 比 ${armLabel(p.against)} | ${p.items} | ${p.onlyArm} | ${p.onlyAgainst} | ${points(p.gain)}（${points(p.low)}～${points(p.high)}） | ${p.wrong} / ${p.againstWrong} | ${p.arm === STORED_ARM || p.against !== BASE_ARM ? "—" : passes(p) ? "是" : "否"} |`,
+        `| ${armLabel(p.arm)} 比 ${armLabel(p.against)} | ${p.items} | ${p.onlyArm} | ${p.onlyAgainst} | ${points(p.gain)}（${points(p.low)}～${points(p.high)}） | ${p.wrong} / ${p.againstWrong} | ${p.arm === STORED_ARM || p.against !== BASE_ARM ? "—" : passes(p) ? "是" : p.read ? "否" : "数字还没判"} |`,
     ),
     "",
   ];
@@ -494,7 +522,7 @@ export function renderReading(items: readonly Item[], lines: readonly ResultLine
     "",
     `判定者：${total.judges.join("、") || "无"}；两方都判过的 ${total.twice} 题。${total.judges.length < 2 ? "**只有一方判过，是临时读数，不贴公开看板。**" : ""}`,
     "",
-    "过线：国家和角色全对的比例比现用模型高 10 个百分点以上，95% 区间不含 0，写错的数字不比现用模型多。看总表，分表只作参考。",
+    "过线：国家和角色全对的比例比现用模型高 10 个百分点以上，95% 区间不含 0，数字判过，写错的不比现用模型多。看总表，分表只作参考。",
     "",
     ...table("全部", total),
     ...table("单篇", readResults(items, lines, labels, "article")),

@@ -1,6 +1,6 @@
 // TASK-1044 强模型同题对比: the question, the program checks, the blind sheet and the reading (pure); and, with an
 // isolated database and a local DeepSeek stub, a run that asks the three contenders the same thing, stays under the
-// approved money, pays nothing twice, waits out peak hours and writes no analysis.
+// approved money, pays nothing twice, waits out peak hours, leaves the site's spend known and writes no analysis.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -8,12 +8,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import { promisify } from "node:util";
+import { readCurrentSourcePolicy, saveSourcePolicy } from "@amp/backend/admin/sources";
 import { REPO_ROOT } from "@amp/backend/config";
 import { upsertMaterial } from "@amp/backend/content/materials";
 import { closeDb, sql } from "@amp/backend/db";
 import { loadAnalyzeInput } from "@amp/backend/editorial/analyze";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { isProviderPeak } from "@amp/backend/providers/llm";
+import { evaluateUsageProtection } from "../packages/backend/src/providers/usage-protection.ts";
 import {
   AnswerSchema,
   APPROVED_YUAN,
@@ -37,8 +39,8 @@ import {
 import { freeze, run, useDeepSeekAccount, type Clock, type Sample } from "../scripts/eval-dossier.ts";
 import { keyTag, OFF_PEAK_PRICES, pricedTag, usageYuan } from "../scripts/eval-writing-core.ts";
 import { boundEvaluationFixture } from "./bound-eval-fixture.ts";
-import { DROP_RESPONSE, Reply, stub, tag } from "./setup.ts";
-import { installUsageFixtureForModel } from "./usage-protection-fixture.ts";
+import { DROP_RESPONSE, gate, Reply, stub, tag } from "./setup.ts";
+import { installUsageFixtureForModel, installUsageProtectionFixture } from "./usage-protection-fixture.ts";
 
 const exec = promisify(execFile);
 const dir = mkdtempSync(path.join(tmpdir(), "eval-dossier-"));
@@ -224,7 +226,7 @@ test("the reading counts an item right only when every country has its role, and
   assert.equal(arm(PRO).yuanPerItem, usageYuan(usage, OFF_PEAK_PRICES["deepseek-v4-pro"]!));
   assert.equal(arm(THINK).yuanPerItem, usageYuan(usage, OFF_PEAK_PRICES["deepseek-flash"]!), "the -think preset bills as flash");
   const pair = r.pairs.find((p) => p.arm === THINK)!;
-  assert.deepEqual([pair.onlyArm, pair.onlyAgainst, pair.gain, pair.wrong, pair.againstWrong], [3, 1, 0.5, 1, 0]);
+  assert.deepEqual([pair.onlyArm, pair.onlyAgainst, pair.gain, pair.read, pair.wrong, pair.againstWrong], [3, 1, 0.5, 2, 1, 0]);
   const strong = r.pairs.find((p) => p.arm === PRO && p.against === THINK)!;
   assert.deepEqual([strong.items, strong.onlyArm, strong.onlyAgainst, strong.gain], [4, 1, 1, 0]);
   assert.equal(passes(pair), false, "one more wrong figure");
@@ -232,25 +234,34 @@ test("the reading counts an item right only when every country has its role, and
   const text = renderReading(items, results, labels);
   assert.match(text, /只有一方判过，是临时读数/);
   assert.match(text, /\| 强模型 比 现用模型 \| 4 \| 2 \| 0 \| \+50（/);
-  // A country a contender gave must have been judged.
+  // A judge answers the whole sheet: a country that a contender gave, and one that only the title names.
   assert.throws(() => readResults(items, results, [label("a2", { PE: "direct" })]), /判定里缺 US/);
+  assert.throws(() => readResults(items, results, [...labels, label("a1", { CL: "direct", CA: "linked" }, [], "codex")]), /codex 的判定里缺 PE/);
   assert.throws(() => readResults(items, results, [label("a1", { CL: "direct", CA: "linked", PE: "none" }, ["f3"])]), /f3 不在表上/);
 });
 
-test("the pass line: ten points more right with the interval above zero, and no more wrong figures", () => {
-  const p = { arm: PRO, against: BASE, items: 160, onlyArm: 30, onlyAgainst: 10, gain: 0.125, low: 0.05, high: 0.2, wrong: 3, againstWrong: 3 };
+test("the pass line: ten points more right with the interval above zero, and figures read with no more of them wrong", () => {
+  const p = { arm: PRO, against: BASE, items: 160, onlyArm: 30, onlyAgainst: 10, gain: 0.125, low: 0.05, high: 0.2, read: 300, wrong: 3, againstWrong: 3 };
   assert.equal(passes(p), true);
   assert.equal(passes({ ...p, gain: 0.09 }), false);
   assert.equal(passes({ ...p, low: 0 }), false);
   assert.equal(passes({ ...p, wrong: 4 }), false);
+  assert.equal(passes({ ...p, read: 0, wrong: 0, againstWrong: 0 }), false);
+  const unread = labels.map((l) => ({ ...l, wrong: null }));
+  assert.match(renderReading(items, results, unread), /\| 强模型 比 现用模型 \|.*\| 数字还没判 \|/);
 });
 
 test("two judges: a role either accepts is right, a figure is wrong only when both say so, the later label of one replaces the earlier", () => {
-  const second = [label("a1", { CL: "direct", CA: "none", PE: "none" }, [], "codex"), label("a2", { PE: "direct|linked", US: "linked" }, [], "codex")];
+  const second = [
+    label("a1", { CL: "direct", CA: "none", PE: "none" }, [], "codex"),
+    label("a2", { PE: "direct|linked", US: "linked" }, [], "codex"),
+    label("a3", { AR: "direct", BR: "linked" }, [], "codex"),
+  ];
   const r = readResults(items, results, [label("a1", { CL: "none", CA: "none", PE: "none" }), ...labels, ...second]);
-  assert.deepEqual([r.items, r.twice, r.judges], [4, 2, ["claude", "codex"]]);
+  assert.deepEqual([r.items, r.twice, r.judges], [4, 3, ["claude", "codex"]]);
   const arm = (key: string) => r.arms.find((a) => a.arm === key)!;
-  // Canada may be left out of a1; Peru may be either end of a2; the United States may be there.
+  // Canada may be left out of a1; Peru may be either end of a2, and the United States may be there; Brazil, which one
+  // judge added to a3 and nobody gave, may be left out.
   assert.equal(arm(BASE).right, 3);
   assert.equal(arm(PRO).right, 4);
   assert.equal(arm(THINK).figures.wrong, 0);
@@ -265,7 +276,7 @@ test("a bad line is named by its number", () => {
 
 const SATURDAY: Clock = { now: () => new Date("2026-12-26T12:00:00Z"), isPeak: isProviderPeak };
 const usage = { prompt_tokens: 4_000, completion_tokens: 1_000, prompt_tokens_details: { cached_tokens: 0 } };
-const asJson = (content: string, model: string) => ({ model, choices: [{ message: { content }, finish_reason: "stop" }], usage });
+const asJson = (content: string, model: string, finish_reason = "stop") => ({ model, choices: [{ message: { content }, finish_reason }], usage });
 /** The contender a request comes from: flash with reasoning off, flash, or pro. */
 const contender = (body: { model: string; thinking?: { type: string } }) =>
   body.thinking?.type === "disabled" ? BASE : body.model === "deepseek-flash" ? THINK : PRO;
@@ -308,12 +319,13 @@ const balance = (
   at = new Date(),
 ) => sql`INSERT INTO settings(key, value) VALUES ('models.balance', ${sql.json({ deepseek: { yuan, at: at.toISOString() } })})
   ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
-async function withProvider<T>(answer: Parameters<typeof stub>[0], work: (provider: Awaited<ReturnType<typeof stub>>) => Promise<T>) {
+async function withProvider<T>(answer: Parameters<typeof stub>[0], work: (provider: Awaited<ReturnType<typeof stub>>) => Promise<T>, registered = true) {
   const provider = await stub(answer),
     before = { DEEPSEEK_BASE_URL: process.env.DEEPSEEK_BASE_URL, DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY };
   Object.assign(process.env, { DEEPSEEK_BASE_URL: `${provider.url}/v1`, DEEPSEEK_API_KEY: "test-key" });
   try {
-    for (const { key } of ARMS) await installUsageFixtureForModel(key);
+    if (registered) for (const { key } of ARMS) await installUsageFixtureForModel(key);
+    else await installUsageProtectionFixture();
     await balance(1_000);
     return await work(provider);
   } finally {
@@ -380,11 +392,21 @@ test("three contenders get the same request; the cap stops before the money is o
       assert.equal(again.spent.total.toFixed(4), (3 * (2 * 0.008 + 0.0315)).toFixed(4));
       assert.equal(sheetOf(q.list, lines).length, 3);
       await assert.rejects(run({ sample: samples, out: q.out("again.jsonl"), clock: SATURDAY }), /已存在/);
+      // What was answered never goes near the gateway again, where another address would make it a new request.
+      process.env.DEEPSEEK_BASE_URL = `${provider.url}/v2`;
+      const moved = await run({ sample: samples, out: q.out("moved.jsonl"), clock: SATURDAY });
+      assert.deepEqual([moved.asked, provider.hits()], [3, 9]);
+      assert.deepEqual(linesOf(q.out("moved.jsonl")), lines);
+      // Another prompt, model, limit or price since the freeze is another comparison.
+      writeFileSync(q.out("other.json"), JSON.stringify({ ...sample, recipe: "other" } satisfies Sample));
+      await assert.rejects(run({ sample: q.out("other.json"), out: q.out("other.jsonl"), clock: SATURDAY }), /价格改过/);
       // The money was approved once: questions frozen again start from what was spent already.
       await freeze({ items: q.file, out: q.out("refrozen.json") });
       const refrozen = await run({ sample: q.out("refrozen.json"), out: q.out("refrozen.jsonl"), cap: 0.86, clock: SATURDAY });
       assert.deepEqual([refrozen.stopReason, refrozen.asked, provider.hits()], ["yuan_cap", 0, 9]);
       assert.equal(refrozen.spent.total, again.spent.total);
+      await freeze({ items: q.file, out: q.out("thrice.json") });
+      await assert.rejects(run({ sample: q.out("thrice.json"), out: q.out("thrice.jsonl"), cap: 0.3, clock: SATURDAY }), /已花 0\.14 元.*没有开始/);
       await assert.rejects(run({ sample: samples, out: q.out("more.jsonl"), cap: APPROVED_YUAN + 1, clock: SATURDAY }), /先问 Owner/);
     },
   );
@@ -396,7 +418,7 @@ test("three contenders get the same request; the cap stops before the money is o
   assert.ok(receipts.every((r) => r.purpose === "evaluation"));
 });
 
-test("nothing is sent in peak hours or just before them, over the estimate, beside another process, or on changed material", async () => {
+test("nothing is sent in peak hours or just before them, over the estimate, at an old price, beside another process, or on changed material", async () => {
   const q = await questions("quiet", 2);
   await withProvider(
     (_hit, req) => asJson(good, JSON.parse(req.body).model),
@@ -410,6 +432,8 @@ test("nothing is sent in peak hours or just before them, over the estimate, besi
       }
       writeFileSync(q.out("dear.json"), JSON.stringify({ ...sample, estimate: APPROVED_YUAN + 0.5 } satisfies Sample));
       await assert.rejects(run({ sample: q.out("dear.json"), out: q.out("dear.jsonl"), clock: SATURDAY }), /没有开始/);
+      const later = { now: () => new Date("2027-02-06T12:00:00Z"), isPeak: isProviderPeak };
+      await assert.rejects(run({ sample: samples, out: q.out("old.jsonl"), clock: later }), /官方价格是 2026-12-22 核对的，过了 45 天/);
       const holder = await sql.reserve();
       try {
         await holder`SELECT pg_advisory_lock(hashtext('eval-dossier'))`;
@@ -441,25 +465,111 @@ test("nothing is sent in peak hours or just before them, over the estimate, besi
         via: "fetch",
       });
       const r = await run({ sample: samples, out: q.out("changed.jsonl"), clock: SATURDAY });
-      assert.deepEqual([r.asked, r.left], [1, 0]);
+      assert.deepEqual([r.asked, r.left, r.skipped], [1, 0, [{ item: "quiet-1", reason: "材料在定题之后改过" }]]);
       assert.equal(provider.hits(), 3);
       assert.ok(!linesOf(q.out("changed.jsonl")).some((l) => l.item === "quiet-1"));
     },
   );
 });
 
-test("an answer nobody can read counts against its contender; a lost or refused request counts against nobody and stops the run", async () => {
-  const q = await questions("fail", 4);
-  let mode: "ok" | "unreadable" | "lost" | "refused" = "unreadable";
+test("an answer slower than its permit counts all the same, and unregistered models leave the site's spend known", async (t) => {
+  // A permit lasts five minutes and an answer may take ten: the clock moves on once all three requests are out.
+  t.mock.timers.enable({ apis: ["Date"], now: SATURDAY.now() });
+  const q = await questions("slow", 1),
+    allOut = gate();
   await withProvider(
-    (_hit, req) => {
-      const body = JSON.parse(req.body);
-      if (contender(body) !== PRO || mode === "ok") return asJson(good, body.model);
-      return mode === "unreadable"
-        ? asJson("抱歉", body.model)
-        : mode === "lost"
-          ? DROP_RESPONSE
-          : new Reply(402, { error: { message: "Insufficient Balance" } });
+    async (hit, req) => {
+      if (hit === ARMS.length) {
+        t.mock.timers.tick(6 * 60_000);
+        allOut.open();
+      }
+      await allOut.promise;
+      return asJson(good, JSON.parse(req.body).model);
+    },
+    async () => {
+      await freeze({ items: q.file, out: q.out("samples.json") });
+      const r = await run({ sample: q.out("samples.json"), out: q.out("results.jsonl"), clock: SATURDAY });
+      assert.deepEqual([r.asked, r.left, r.failures], [1, 0, []]);
+      assert.equal(linesOf(q.out("results.jsonl")).filter((l) => l.answer).length, 3);
+      const spend = await sql`SELECT a.model, u.state, u.settled_micros::int AS micros FROM ai.usage_attempts u JOIN receipt_attempts a ON a.id = u.attempt_id
+        JOIN receipts r ON r.id = a.receipt_id WHERE r.subject = 'evaluation:dossier:slow-1' ORDER BY micros`;
+      assert.deepEqual(
+        spend.map((s) => [s.model, s.state, s.micros]),
+        [
+          ["deepseek-flash", "settled", 8_000],
+          ["deepseek-flash", "settled", 8_000],
+          ["deepseek-v4-pro", "settled", 31_500],
+        ],
+      );
+      assert.deepEqual((await evaluateUsageProtection()).missing, []);
+    },
+    false,
+  );
+});
+
+test("a source closed to models and an article taken down since the freeze are skipped; they stop nothing", async () => {
+  const q = await questions("closed", 4),
+    takeDown = (id: string) => sql`INSERT INTO editorial_overrides (article_id, visibility, reason, version, updated_by)
+      VALUES (${id}, 'withdrawn', 'synthetic', 1, 'test') ON CONFLICT (article_id) DO NOTHING`;
+  let answering: string | null = null;
+  await withProvider(
+    async (_hit, req) => {
+      if (answering) await takeDown(answering);
+      return asJson(good, JSON.parse(req.body).model);
+    },
+    async (provider) => {
+      const { items } = await freeze({ items: q.file, out: q.out("samples.json") });
+      const [one, two, three] = items.map((i) => i.articles[0]!);
+      for (const id of [one!, two!]) {
+        const [article] = await sql<{ source_id: string }[]>`SELECT source_id FROM articles WHERE id = ${id}`,
+          policy = (await readCurrentSourcePolicy(article!.source_id))!;
+        await saveSourcePolicy(
+          article!.source_id,
+          {
+            policy: { ...policy, permissions: { ...policy.permissions, external_model: "deny" } },
+            expectedVersion: policy.permission_version,
+            reason: "synthetic",
+          },
+          "test",
+        );
+      }
+      await takeDown(three!);
+      const r = await run({ sample: q.out("samples.json"), out: q.out("results.jsonl"), clock: SATURDAY });
+      assert.deepEqual([r.stopReason, r.asked, r.left, r.failures, provider.hits()], [null, 1, 0, [], 3]);
+      assert.deepEqual(
+        r.skipped.map((s) => s.reason.split("：")[0]),
+        ["来源现在不许交给模型", "来源现在不许交给模型", "稿件已被人工下架或拦下"],
+      );
+      assert.equal((await freeze({ items: q.file, out: q.out("again.json") })).items.length, 1);
+      // Taken down while its three answers were being written: paid for, but not used.
+      const late = await questions("late", 1);
+      answering = late.list[0]!.articles[0]!;
+      await freeze({ items: late.file, out: late.out("samples.json") });
+      const unused = await run({ sample: late.out("samples.json"), out: late.out("results.jsonl"), clock: SATURDAY });
+      assert.deepEqual([unused.asked, unused.failures, provider.hits()], [0, [], 6]);
+      assert.deepEqual([unused.skipped.map((s) => s.reason), linesOf(late.out("results.jsonl"))], [["稿件已被人工下架或拦下"], []]);
+    },
+  );
+});
+
+test("an answer nobody can read is final and its contender's; one broken off, lost or refused is nobody's, and may be asked again", async () => {
+  const q = await questions("fail", 5);
+  let mode: "ok" | "unreadable" | "broken off" | "lost" | "refused" = "unreadable",
+    beforeRefusal = 2;
+  const othersOut = gate();
+  await withProvider(
+    async (_hit, req) => {
+      const { model, ...body } = JSON.parse(req.body);
+      const strong = contender({ model, ...body }) === PRO;
+      if (mode === "refused") {
+        // Once refused, the gateway sends nothing more for some minutes: the other two are out first.
+        if (strong) await othersOut.promise;
+        else if (!--beforeRefusal) othersOut.open();
+      }
+      if (!strong || mode === "ok") return asJson(good, model);
+      if (mode === "lost") return DROP_RESPONSE;
+      if (mode === "refused") return new Reply(402, { error: { message: "Insufficient Balance" } });
+      return mode === "unreadable" ? asJson("抱歉", model) : asJson('{"what":"停', model, "insufficient_system_resource");
     },
     async (provider) => {
       const samples = q.out("samples.json");
@@ -467,32 +577,39 @@ test("an answer nobody can read counts against its contender; a lost or refused 
       const step = async (name: string, limit?: number) => {
         const hits = provider.hits(),
           r = await run({ sample: samples, out: q.out(`${name}.jsonl`), limit, clock: SATURDAY });
-        return { ...r, sent: provider.hits() - hits, lines: linesOf(q.out(`${name}.jsonl`)) };
+        return { ...r, sent: provider.hits() - hits, lines: linesOf(q.out(`${name}.jsonl`)).filter((l) => l.arm === PRO) };
       };
       const unreadable = await step("unreadable", 1);
-      assert.deepEqual([unreadable.asked, unreadable.sent, unreadable.stopReason], [1, 3, null]);
-      const bad = unreadable.lines.find((l) => l.arm === PRO)!;
-      assert.equal(bad.answer, null);
-      assert.match(bad.error!, /unusable output/);
-      assert.equal(bad.usage?.tokensOut, 1_000, "it was paid for");
+      assert.deepEqual([unreadable.asked, unreadable.sent, unreadable.stopReason, unreadable.failures], [1, 3, null, []]);
+      const [bad] = unreadable.lines;
+      assert.equal(bad!.answer, null);
+      assert.match(bad!.error!, /No JSON object/);
+      assert.equal(bad!.usage?.tokensOut, 1_000, "it was paid for");
 
-      // The first item's unreadable answer is asked again; that and the next item's request are lost.
+      // The first item is not asked again; DeepSeek breaks off its own answer to the second.
+      mode = "broken off";
+      const broken = await step("broken", 2);
+      assert.deepEqual([broken.asked, broken.left, broken.sent, broken.failures.length], [1, 4, 3, 1]);
+      assert.deepEqual(broken.lines, unreadable.lines);
+
+      // Only the strong model is asked about the second item again; that request and the one about the third are lost.
       mode = "lost";
       const lost = await step("lost");
-      assert.deepEqual([lost.stopReason, lost.asked, lost.sent, lost.failures.length], ["repeated_error", 0, 1 + 3, 2]);
-      assert.ok(!lost.lines.some((l) => l.arm === PRO));
+      assert.deepEqual([lost.stopReason, lost.asked, lost.sent, lost.failures.length], ["repeated_error", 1, 1 + 3, 2]);
+      assert.deepEqual(lost.lines, unreadable.lines);
       assert.ok(lost.spent.unsettled > 0, "a lost answer may have been billed: it holds the most it could cost");
 
       mode = "ok";
-      const next = await step("next", 3);
-      assert.deepEqual([next.asked, next.left, next.sent], [1, 3, 3]);
+      const next = await step("next", 4);
+      assert.deepEqual([next.asked, next.left, next.sent], [2, 3, 3]);
       assert.equal(next.failures.length, 2, "the two lost requests are not sent again while their outcome is unknown");
 
+      // The last requests of this file, for the same reason.
       mode = "refused";
       const refused = await step("refused");
-      assert.deepEqual([refused.stopReason, refused.asked, refused.sent], ["provider_refused", 1, 3]);
+      assert.deepEqual([refused.stopReason, refused.asked, refused.sent], ["provider_refused", 2, 3]);
       assert.equal(refused.spent.unsettled, lost.spent.unsettled, "a refusal is not billed");
-      assert.equal(refused.lines.filter((l) => l.arm === PRO).length, 1);
+      assert.equal(refused.lines.length, 2);
     },
   );
 });
