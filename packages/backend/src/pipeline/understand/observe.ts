@@ -168,9 +168,14 @@ export interface ArticleCheckSummary {
   judged: number;
   /** Those of them with a check, each with the revision of its latest checked judgement there. */
   articles: Array<{ articleId: string; revision: number }>;
-  /** Soft figure findings of those latest checks, and how many articles have one. The hard class is not summed here. */
+  /** Soft figure findings of those latest checks, and how many articles have one. Of the hard class only misscaled amounts are named, below. */
   softFlags: number;
   softArticles: number;
+  /**
+   * Articles whose copy still has the source's digits at another scale (175亿 for "175 millones") after the program settled
+   * what it could (figure-copy.ts): each needs a person to correct it.
+   */
+  misscaled: string[];
   /** Datelines found at the top of those articles, by who issued the text. */
   datelines: Record<DatelineKind, number>;
 }
@@ -211,6 +216,7 @@ export async function articleCheckSummary(start: Date, end: Date): Promise<Artic
     articles: [],
     softFlags: 0,
     softArticles: 0,
+    misscaled: [],
     datelines: { release_wire: 0, news_agency: 0, unmarked: 0 },
   };
   const list = (value: unknown) => (Array.isArray(value) ? (value as Array<Record<string, unknown> | null>) : []);
@@ -225,6 +231,7 @@ export async function articleCheckSummary(start: Date, end: Date): Promise<Artic
     const soft = list(row.figures).filter((finding) => finding?.class === "soft").length;
     summary.softFlags += soft;
     if (soft) summary.softArticles++;
+    if (list(row.figures).some((finding) => finding?.problem === "scale_mismatch" && finding.class === "hard")) summary.misscaled.push(row.article_id);
     const kind = list(row.geography).find((note) => note?.kind === "dateline")?.dateline;
     if (kind === "release_wire" || kind === "news_agency" || kind === "unmarked") summary.datelines[kind]++;
   }

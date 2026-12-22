@@ -209,6 +209,7 @@ test("the per-article shadow tells the day's judged and checked articles before 
     lines({ ...counts, linked: 0, library: 0 }).at(-4),
     "单篇核对（只记录，读者看不到）：昨天判断 125 条，核对了 120 条，认出至少一家公司的 0 条（0%）；公司库还没导入，认出的公司没有存下",
   );
+  assert.equal(lines({ ...counts, misscaled: ["a", "b", "c", "d", "e", "f"] }).at(-4), "金额可能差了量级，需要对照原文改：6 条（a、b、c、d、e 等）");
   // Switched on but far behind the day's judgements, with failed jobs: said so, with where to look.
   assert.deepEqual(lines({ ...counts, checked: 30, linked: 20, failedJobs: 5 }).slice(-5, -3), [
     "单篇核对（只记录，读者看不到）：昨天判断 125 条，核对了 30 条，认出至少一家公司的 20 条（67%）",
@@ -243,7 +244,7 @@ test("yesterday's per-article checks are read through their owners: judged and c
   await judge("reconcile-check-d", daysAgo(10), YESTERDAY, [{ class: "soft" }], [{ kind: "dateline", dateline: "unmarked" }]);
   await judge("reconcile-check-a", YESTERDAY, YESTERDAY, [{ class: "soft" }, { class: "hard" }], [{ kind: "dateline", dateline: "release_wire" }]);
   // Judged yesterday and checked this morning, before the reconciliation ran.
-  await judge("reconcile-check-b", YESTERDAY, TODAY, [{ class: "hard" }], []);
+  await judge("reconcile-check-b", YESTERDAY, TODAY, [{ class: "hard", problem: "scale_mismatch" }], []);
   // Judged yesterday and not checked.
   await judge("reconcile-check-e", YESTERDAY, null, [], []);
   await judge("reconcile-check-c", TODAY, TODAY, [{ class: "soft" }], [{ kind: "dateline", dateline: "news_agency" }]);
@@ -261,6 +262,7 @@ test("yesterday's per-article checks are read through their owners: judged and c
       library: seedRows().entities.length,
       softFlags: 1,
       softArticles: 1,
+      misscaled: ["reconcile-check-b"],
       datelines: { release_wire: 1, news_agency: 0, unmarked: 0 },
     });
     // This test database has no queue tables unless a queue was started: then the count is not read.
@@ -268,7 +270,8 @@ test("yesterday's per-article checks are read through their owners: judged and c
     const text = reconcileLines(r);
     assert.ok(text.includes("单篇核对（只记录，读者看不到）：昨天判断 3 条，核对了 2 条，认出至少一家公司的 1 条（50%）"));
     assert.ok(text.some((line) => line.startsWith("单篇核对需要看一下：开关开着，昨天判断的 3 条只核对了 2 条")));
-    assert.ok(text.includes("数字核对（只标记，不改稿）：程序拿不准的数字或日期 1 处（1 条）"), "the hard findings stay out of the message");
+    assert.ok(text.includes("数字核对（只标记，不改稿）：程序拿不准的数字或日期 1 处（1 条）"), "the other hard findings stay out of the message");
+    assert.ok(text.includes("金额可能差了量级，需要对照原文改：1 条（reconcile-check-b）"));
   } finally {
     await sql`DELETE FROM entities.article_links WHERE article_id LIKE 'reconcile-check-%'`;
     await sql`DELETE FROM enrichment.analysis_checks WHERE article_id LIKE 'reconcile-check-%'`;

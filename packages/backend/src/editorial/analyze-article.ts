@@ -31,6 +31,7 @@ import {
   runSummarize,
   runUnderstand,
   SCORE_CALLS,
+  settleWritingFigures,
   type StepOpts,
   UNDERSTAND_FLOOR,
   waitsForPage,
@@ -77,7 +78,7 @@ async function finishAnalysis(
     const original = originalPostCopy(a.xPost, a.url);
     const writing: NonNullable<AnalysisRun["writing"]> = original
       ? { kind: "verbatim", model: null, titleZh: original.title, summaryZh: original.summary ?? "", reasonZh: null, tags: null, receiptIds: [], reused: true }
-      : await mendWording(a, (near ? await runUnderstand(a, opts) : null) ?? (await runSummarize(a, opts)), opts);
+      : settleWritingFigures(a, await mendWording(a, (near ? await runUnderstand(a, opts) : null) ?? (await runSummarize(a, opts)), opts));
     return { prefilter, scores, writing, structure: s.value };
   } finally {
     // A score/writing error or deploy must not let the job finish while a paid structure request
@@ -204,6 +205,7 @@ export async function analyzeArticle(articleId: string, opts: StepOpts = {}, aft
       ...(input.xPost && out.summaryZh && (w?.kind === "summarize" || w?.kind === "understand") ? { postSummaryKind: "summary" } : {}),
       ...(w?.postTranslation ? { postTranslation: { ...w.postTranslation, inputRevision: input.revision, receiptId: w.receiptIds[0] } } : {}),
       ...(w?.identityGuard?.outcome === "fallback" ? { identityGuard: w.identityGuard } : {}),
+      ...(w?.figureChanges ? { figureChanges: w.figureChanges } : {}),
       ...(copyAttempt ? { copyAttempt } : {}),
       scope: out.scope,
       fact: out.fact,

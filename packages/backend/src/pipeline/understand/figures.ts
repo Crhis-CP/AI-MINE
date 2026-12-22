@@ -6,7 +6,7 @@
 import { MONTH_PATTERN, monthNumber, RELATIVE_DAY, RELATIVE_YEAR } from "./calendar.ts";
 
 /** Names this check by what it does and when it last changed; stored beside each result. */
-export const FIGURES_RECIPE = "figures-v1";
+export const FIGURES_RECIPE = "figures-v2";
 
 export type FigureKind = "amount" | "number" | "percent" | "date" | "year";
 export interface FigureFinding {
@@ -75,8 +75,33 @@ export function chineseNumber(text: string): number | null {
   return total + section + (digit ?? 0);
 }
 
-/** Every value a source's digit string can mean: 1,234.5 and 1.234,5 are both 1234.5; 1,234 may be 1234 or 1.234. */
-export function readingsOf(token: string): number[] {
+/** Which mark a text groups thousands with: "comma" writes 1,234.5; "dot" writes 1.234,5 (most Spanish, Portuguese). */
+export type NumberStyle = "comma" | "dot";
+
+const SCALE_OR_PERCENT = "(?=\\s?(?:%|mil\\b|mill|mil[hm]|bil|bn\\b))";
+const DOT_THOUSANDS = new RegExp(
+  `(?<![\\d.,])(?:[1-9]\\d{0,2}(?:\\.\\d{3}){2,}(?![\\d.]\\d|\\d)|[1-9]\\d{0,2}(?:\\.\\d{3})+,\\d|\\d+,\\d{1,2}${SCALE_OR_PERCENT}|[1-9]\\d{0,2}\\.\\d{2}0(?![.,]?\\d))`,
+  "iu",
+);
+const COMMA_THOUSANDS = new RegExp(
+  `(?<![\\d.,])(?:[1-9]\\d{0,2}(?:,\\d{3}){2,}(?![\\d,]\\d|\\d)|[1-9]\\d{0,2}(?:,\\d{3})+\\.\\d|\\d+\\.\\d{1,2}${SCALE_OR_PERCENT}|[1-9]\\d{0,2},\\d{2}0(?![.,]?\\d))`,
+  "iu",
+);
+/**
+ * How a source writes its numbers. "4.400 millones" is 4.4 billion in a Chilean report and could be 4.4 million in a
+ * Mexican one, so the text itself decides: figures that can be read one way only (13.011.503, 90,6%, 13,011,503, 90.6%)
+ * or that end in a zero no decimal would carry (4.400). English and Chinese always group with commas. Null when the
+ * text shows neither or both; every reading then stays open.
+ */
+export function numberStyle(text: string, language: string | null): NumberStyle | null {
+  const code = language?.toLowerCase().split(/[-_]/)[0];
+  if (code === "en" || code === "zh") return "comma";
+  const dot = DOT_THOUSANDS.test(text);
+  return dot === COMMA_THOUSANDS.test(text) ? null : dot ? "dot" : "comma";
+}
+
+/** Every value a source's digit string can mean: 1,234.5 and 1.234,5 are both 1234.5; 1,234 may be 1234 or 1.234 until the text's style settles it. */
+export function readingsOf(token: string, style: NumberStyle | null = null): number[] {
   const commas = token.split(",").length - 1,
     dots = token.split(".").length - 1;
   if (!commas && !dots) return [Number(token)];
@@ -86,23 +111,25 @@ export function readingsOf(token: string): number[] {
     return [Number(token.split(grouping).join("").replace(decimal, "."))];
   }
   const parts = token.split(commas ? "," : ".");
+  const grouped = /^[1-9]\d{0,2}$/.test(parts[0]!) && parts.slice(1).every((p) => p.length === 3);
+  const groupsHere = style === null || style === (commas ? "comma" : "dot");
   const out: number[] = [];
-  if (parts.length === 2) out.push(Number(parts.join(".")));
-  if (parts[0]!.length <= 3 && parts.slice(1).every((p) => p.length === 3)) out.push(Number(parts.join("")));
+  if (parts.length === 2 && (!grouped || style === null || !groupsHere)) out.push(Number(parts.join(".")));
+  if (grouped && (groupsHere || parts.length > 2)) out.push(Number(parts.join("")));
   return out.filter(Number.isFinite);
 }
 
 /** Scale words and letters after a source's number, most specific first. `also` keeps the unscaled reading too. */
-const SCALES: { pattern: RegExp; scale: number; also?: boolean }[] = [
-  { pattern: /^\s?(?:mil millones|mil milhões|mil milhoes|millardos?)(?![\p{L}])/iu, scale: 1e9 },
-  { pattern: /^\s?(?:trillions?|billón|billones|trilhão|trilhões|trilhoes)(?![\p{L}])/iu, scale: 1e12 },
-  { pattern: /^\s?(?:billions?|bn|bln|milliards?|bilhão|bilhões|bilhoes|млрд)(?![\p{L}])/iu, scale: 1e9 },
-  { pattern: /^\s?(?:millions?|mn|mln|millón|millon|millones|milhão|milhões|milhoes|млн)(?![\p{L}])/iu, scale: 1e6 },
+export const SCALES: { pattern: RegExp; scale: number; also?: boolean }[] = [
+  { pattern: /^[\s-]?(?:mil millones|mil milhões|mil milhoes|millardos?)(?![\p{L}])/iu, scale: 1e9 },
+  { pattern: /^[\s-]?(?:trillions?|billón|billones|trilhão|trilhões|trilhoes)(?![\p{L}])/iu, scale: 1e12 },
+  { pattern: /^[\s-]?(?:billions?|bn|bln|milliards?|bilhão|bilhões|bilhoes|млрд)(?![\p{L}])/iu, scale: 1e9 },
+  { pattern: /^[\s-]?(?:millions?|mn|mln|millón|millon|millones|milhão|milhões|milhoes|млн)(?![\p{L}])/iu, scale: 1e6 },
   { pattern: /^\s?(?:thousands?|mil|mille|тыс)(?![\p{L}])/iu, scale: 1e3 },
   // Units that carry the scale letter: 1.2Mt, 250koz, 30Mlb, 2.5Mtpa. Lower-case mt is often metric tonnes.
-  { pattern: /^\s?M(?:t|tpa|tpy|oz|lbs?|wmt|dmt|bbl)(?![\p{L}])/u, scale: 1e6 },
+  { pattern: /^\s?M(?:t|tpa|tpy|oz|lbs?|wmt|dmt|bbl)(?![\p{L}])/u, scale: 1e6, also: true },
   { pattern: /^\s?m(?:t|tpa|tpy)(?![\p{L}])/u, scale: 1e6, also: true },
-  { pattern: /^\s?k(?:t|tpa|tpy|oz|lbs?|wmt|dmt|bbl)(?![\p{L}])/u, scale: 1e3 },
+  { pattern: /^\s?k(?:t|tpa|tpy|oz|lbs?|wmt|dmt|bbl)(?![\p{L}])/u, scale: 1e3, also: true },
   // A letter alone: $300M, US$2.5B, 40k. Without a currency, m may be metres; the plain reading stays.
   { pattern: /^(?:B|b)(?![\p{L}])/u, scale: 1e9 },
   { pattern: /^(?:M|MM|m|mm)(?![\p{L}])/u, scale: 1e6, also: true },
@@ -144,14 +171,15 @@ const METRIC = "公吨|吨|千克|公斤|克|公里|千米|米|公顷|平方公�
 const PHYSICAL = `${METRIC}|盎司|磅|桶|兆瓦|吉瓦|千瓦|瓦|英亩|英里|英尺`;
 const ARABIC = "\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?";
 const CN_RUN = "[零〇一二两三四五六七八九十百千万亿]{2,}";
-const CN_SCALE = "[十百千]?万亿|[十百千]?[万亿]|千";
+// 千克, 千米 and 千瓦 are units: 6080千克 is 6,080 kilograms.
+const CN_SCALE = "[十百千]?万亿|[十百千]?[万亿]|千(?![克米瓦])";
 const COPY_NUMBER = new RegExp(
-  `(?<![A-Za-z\\d.,:：])(?<a>${ARABIC}|${CN_RUN})(?<as>${CN_SCALE})?(?:\\s*(?:-|—|–|~|～|至|到)\\s*(?<b>${ARABIC}|${CN_RUN})(?<bs>${CN_SCALE})?)?\\s*(?<pct>%|％|个百分点)?(?<unit>(?:${CURRENCY}|${PHYSICAL})(?:/(?:吨|年|天|盎司|磅))?)?`,
+  `(?<![A-Za-z\\d.,:：])(?<a>${ARABIC}|${CN_RUN})(?:\\s?(?<as>${CN_SCALE}))?(?:\\s*(?:-|—|–|~|～|至|到)\\s*(?<b>${ARABIC}|${CN_RUN})(?:\\s?(?<bs>${CN_SCALE}))?)?\\s*(?<pct>%|％|个百分点)?(?<unit>(?:${CURRENCY}|${PHYSICAL})(?:/(?:吨|年|天|盎司|磅))?)?`,
   "gu",
 );
 const APPROX_BEFORE = /(?:约|近|逾|超过|超|大约|将近|接近|至少|不到|不足|高达|约合|多达)\s*$/;
 const APPROX_AFTER = /^(?:多|余|以上|以下|左右|上下|出头)/;
-const CN_SCALES: Record<string, number> = { 千: 1e3, 万: 1e4, 十万: 1e5, 百万: 1e6, 千万: 1e7, 亿: 1e8, 十亿: 1e9, 百亿: 1e10, 千亿: 1e11, 万亿: 1e12 };
+export const CN_SCALES: Record<string, number> = { 千: 1e3, 万: 1e4, 十万: 1e5, 百万: 1e6, 千万: 1e7, 亿: 1e8, 十亿: 1e9, 百亿: 1e10, 千亿: 1e11, 万亿: 1e12 };
 const CURRENCY_EVIDENCE: Record<string, RegExp> = {
   美元: /US\$|USD|\$|dollars?|dólar(?:es)?|美元/i,
   美金: /US\$|USD|\$|dollars?|dólar(?:es)?|美元/i,
@@ -202,7 +230,7 @@ const roundUnit = (value: number) => {
   return 10 ** Math.min(digits.match(/0*$/)![0].length, digits.length - 2);
 };
 /** Precision of a figure the copy writes: its last decimal, or the round part of a whole number. */
-function precision(digits: string, scale: number, percent: boolean): number {
+export function precision(digits: string, scale: number, percent: boolean): number {
   const decimals = digits.includes(".") ? digits.split(".")[1]!.length : 0;
   if (decimals) return 10 ** -decimals * scale;
   return percent ? scale : roundUnit(Number(digits.replace(/,/g, ""))) * scale;
@@ -319,8 +347,39 @@ interface SourceDate {
   m: number;
   d: number;
 }
+/** The currencies told apart when an amount is matched; a bare $ or "pesos" does not say whose, so it matches any. */
+export type Currency = "USD" | "CAD" | "AUD" | "BRL" | "HKD" | "EUR" | "GBP" | "PEN" | "CNY" | "pesos";
+const CURRENCY_BEFORE: [RegExp, Currency][] = [
+  [/(?:US\$|U\$S|USD)\s?$/i, "USD"],
+  [/(?:C\$|CA\$|CAD)\s?$/, "CAD"],
+  [/(?:A\$|AU\$|AUD)\s?$/, "AUD"],
+  [/(?:R\$|BRL)\s?$/, "BRL"],
+  [/(?:HK\$|HKD)\s?$/, "HKD"],
+  [/(?:€|EUR)\s?$/, "EUR"],
+  [/(?:£|GBP)\s?$/, "GBP"],
+  [/(?:S\/\.?|PEN)\s?$/, "PEN"],
+  [/(?:RMB|CNY|人民币)\s?$/, "CNY"],
+];
+const CURRENCY_AFTER: [RegExp, Currency][] = [
+  [/^\s?(?:de |d'|of )?(?:US dollars?|USD|d[oó]lares (?:estadounidenses|americanos)|dollars américains|美元)/iu, "USD"],
+  [/^\s?(?:de |d'|of )?(?:euros?|EUR|欧元)/iu, "EUR"],
+  [/^\s?(?:de |d')?(?:soles|PEN)(?![\p{L}])/iu, "PEN"],
+  [/^\s?(?:yuan|renminbi|RMB|CNY|人民币|元)/iu, "CNY"],
+  [/^\s?(?:de |d')?(?:reais|BRL)(?![\p{L}])/iu, "BRL"],
+  [/^\s?(?:de |d')?pesos(?![\p{L}])/iu, "pesos"],
+];
+/** The currency an amount states, from the text right before its digits and right after its scale; undefined when it does not say. */
+export const currencyOf = (before: string, after: string): Currency | undefined =>
+  (CURRENCY_BEFORE.find(([pattern]) => pattern.test(before)) ?? CURRENCY_AFTER.find(([pattern]) => pattern.test(after)))?.[1];
+
+const MONEY_BEFORE = /(?:[$€£¥₮]|\b(?:USD|CAD|AUD|EUR|GBP|CNY|RMB|BRL|ZAR|RUB|JPY|HKD|PEN|KZT|MNT|COP|CLP|MXN|ARS)|S\/\.?|人民币)\s?$/i;
+const MONEY_AFTER =
+  /^[\s-]?(?:de |d['’]|of )?(?:(?:US|U\.S\.|Canadian|Australian) )?(?:dollars?|d[oó]lares|euros?|pounds sterling|yuan|renminbi|pesos|soles|reais|rand|rubles?|roubles?|tenge|USD|CAD|AUD|EUR|GBP|CNY|RMB|BRL|ZAR|RUB|PEN|CLP|MXN|ARS|COP)(?![\p{L}])/iu;
+/** Whether the text says a number is money, not tonnes or ounces that happen to have the same digits. */
+const isMoney = (before: string, after: string) => MONEY_BEFORE.test(before) || MONEY_AFTER.test(after);
+
 interface SourceFigures {
-  numbers: { value: number; scaled: boolean; text: string }[];
+  numbers: { value: number; scaled: boolean; text: string; currency?: Currency; money?: boolean }[];
   years: Set<number>;
   dates: SourceDate[];
   months: Set<number>;
@@ -352,7 +411,10 @@ const ORDINAL: Record<string, number> = {
 const validDate = (m: number, d: number) => m >= 1 && m <= 12 && d >= 1 && d <= 31;
 const fullYear = (y: string) => (y.length === 2 ? 2000 + Number(y) : Number(y));
 
-function sourceFigures(texts: readonly string[], sourceDate: SourceDate | null, mask: readonly string[]): SourceFigures {
+/** The scale a range writes once, at its far end: 7-9 million tons, entre 15 y 20 millones, US$10 to US$12 billion. */
+const RANGE_END = /^\s?(?:-|–|—|to|and|or|a|y|e|o|à|et|ou)\s?(?:US\$|[CAR]?\$|€|£)?\s?\d+(?:[.,]\d+)*/iu;
+
+function sourceFigures(texts: readonly string[], sourceDate: SourceDate | null, mask: readonly string[], language: string | null): SourceFigures {
   let text = texts.join("\n").normalize("NFKC");
   for (const name of mask) if (name) text = text.split(name.normalize("NFKC")).join(" ".repeat(name.normalize("NFKC").length));
   const out: SourceFigures = { numbers: [], years: new Set(), dates: [], months: new Set(), quarters: new Set(), halves: new Set(), text };
@@ -401,18 +463,35 @@ function sourceFigures(texts: readonly string[], sourceDate: SourceDate | null, 
     out.months.add(sourceDate.m);
     if (sourceDate.y) out.years.add(sourceDate.y);
   }
-  // Digit strings, each read every way it can be, with the scale words or letters that follow it.
+  // Digit strings, each read every way the text's own style leaves open, with the scale words or letters that follow.
+  const style = numberStyle(text, language);
   for (const m of text.matchAll(/(?<![\p{L}\d])(\d+(?:[.,]\d+)*)/gu)) {
     const after = text.slice(m.index! + m[0].length, m.index! + m[0].length + 24);
     const before = text.slice(Math.max(0, m.index! - 4), m.index!);
     const currency = /(?:US|[CAR]|HK)?\$\s?$|[€£¥]\s?$/.test(before);
-    const scale = SCALES.find((s) => s.pattern.test(after));
-    const scaleText = scale ? after.match(scale.pattern)![0] : "";
-    for (const reading of readingsOf(m[1]!)) {
-      if (scale) out.numbers.push({ value: reading * scale.scale, scaled: true, text: m[0] + scaleText });
-      if (!scale || (scale.also && !currency)) out.numbers.push({ value: reading, scaled: false, text: m[0] });
+    const range = after.match(RANGE_END);
+    const scale =
+      SCALES.find((s) => s.pattern.test(after)) ?? (range ? SCALES.find((s) => !s.also && s.pattern.test(after.slice(range[0].length))) : undefined);
+    const shared = !!scale && !scale.pattern.test(after);
+    const scaleText = scale ? (shared ? range![0] : "") + (shared ? after.slice(range![0].length) : after).match(scale.pattern)![0] : "";
+    const sign = text.slice(Math.max(0, m.index! - 5), m.index!),
+      unit = text.slice(m.index! + m[0].length + scaleText.length, m.index! + m[0].length + scaleText.length + 32);
+    const paid = currencyOf(sign, unit);
+    const kind = { ...(paid ? { currency: paid } : {}), ...(isMoney(sign, unit) ? { money: true } : {}) };
+    for (const reading of readingsOf(m[1]!, style)) {
+      if (scale) out.numbers.push({ value: reading * scale.scale, scaled: true, text: m[0] + scaleText, ...kind });
+      if (!scale || shared || (scale.also && !currency)) out.numbers.push({ value: reading, scaled: false, text: m[0] });
       if (/^\s?(?:basis points|bps)\b/i.test(after)) out.numbers.push({ value: reading / 100, scaled: false, text: m[0] + after.split(/\s(?=\S*$)/)[0] });
     }
+  }
+  // Thousands grouped with a space: 50 000 tonnes, USD 104 100 millones.
+  for (const m of text.matchAll(/(?<![\p{L}\d.,])([1-9]\d{0,2}(?: \d{3})+)(?:[.,](\d+))?(?!\d)/gu)) {
+    const after = text.slice(m.index! + m[0].length, m.index! + m[0].length + 24);
+    const scale = SCALES.find((s) => !s.also && s.pattern.test(after));
+    const scaleText = scale ? after.match(scale.pattern)![0] : "";
+    const money = isMoney(text.slice(Math.max(0, m.index! - 5), m.index!), after.slice(scaleText.length));
+    const value = Number(`${m[1]!.split(" ").join("")}${m[2] ? `.${m[2]}` : ""}`);
+    out.numbers.push({ value: value * (scale?.scale ?? 1), scaled: !!scale, text: m[0] + scaleText, ...(money ? { money } : {}) });
   }
   for (const m of text.matchAll(WORDED)) {
     const after = text.slice(m.index! + m[0].length);
@@ -423,14 +502,21 @@ function sourceFigures(texts: readonly string[], sourceDate: SourceDate | null, 
   // unscaled digits of "2.5 billion" back as a reading.
   if (/\p{Script=Han}/u.test(text))
     for (const figure of copyFigures("summary", text, []))
-      if (figure.value !== undefined && figure.kind !== "year") out.numbers.push({ value: figure.value, scaled: !!figure.scaled, text: figure.token });
+      if (figure.value !== undefined && figure.kind !== "year")
+        out.numbers.push({ value: figure.value, scaled: !!figure.scaled, text: figure.token, ...(figure.currency ? { money: true } : {}) });
   return out;
 }
 
 // ---- Comparing ------------------------------------------------------------------------------------------------
 
+/** The numbers of a source as the check reads them, with the style they were read in (figure-copy.ts settles the copy by them). */
+export function sourceNumbers(texts: readonly string[], language: string | null) {
+  const found = sourceFigures(texts, null, [], language);
+  return { numbers: found.numbers, text: found.text, style: numberStyle(found.text, language) };
+}
+
 /** A source value supports a copy value when it rounds or truncates to it at the copy's own precision. */
-function supports(source: number, copy: number, unit: number, approx: boolean): boolean {
+export function supports(source: number, copy: number, unit: number, approx: boolean): boolean {
   const wanted = Math.round(copy / unit),
     q = source / unit;
   if (Math.round(q) === wanted || Math.trunc(q + 1e-9) === wanted) return true;
@@ -459,7 +545,7 @@ const WORD_LANGUAGES = new Set(["zh", "en", "es", "pt", "fr"]);
 export function checkFigures(copy: FigureCopy, source: FigureSource, mask: readonly string[] = []): FigureCheck {
   const own = parseDate(source.sourceDate);
   const sourceDate = own?.m && own.d ? { y: own.y, m: own.m, d: own.d } : null;
-  const found = sourceFigures(source.texts, sourceDate, mask);
+  const found = sourceFigures(source.texts, sourceDate, mask, source.language);
   const relativeDay = RELATIVE_DAY.test(found.text);
   const relativeYear = RELATIVE_YEAR.test(found.text);
   const language = source.language?.toLowerCase().split(/[-_]/)[0] ?? "";
