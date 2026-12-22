@@ -100,6 +100,27 @@ const CASES: Array<{ name: string; source: string; language?: string; copy: stri
     settled: "投资2.5亿美元",
   },
   {
+    name: "ore with the same digits is no amount (the money may come from an image)",
+    source: "a reserve of 12 million tonnes",
+    language: "en",
+    copy: "项目投资1.2亿美元。",
+    settled: "项目投资1.2亿美元。",
+  },
+  {
+    name: "ore with the same digits beside the amount",
+    source: "a reserve of 12 million tonnes and a US$1.2 billion plant",
+    language: "en",
+    copy: "投资1.2亿美元。",
+    settled: "投资12亿美元。",
+  },
+  {
+    name: "the currency named after the amount",
+    source: "a 175 million dollar deal",
+    language: "en",
+    copy: "交易额17.5亿美元。",
+    settled: "交易额1.75亿美元。",
+  },
+  {
     name: "both amounts are the source's",
     source: "revenue of $1.2 billion, up from $120 million",
     language: "en",
@@ -172,6 +193,35 @@ test("only copy a model wrote is settled", () => {
   assert.equal(written.summaryZh, "价值1.75亿美元。");
   assert.deepEqual(written.figureChanges, [{ field: "summary", from: "175亿美元", to: "1.75亿美元" }]);
   assert.equal(settleWritingFigures(article, { ...writing, kind: "verbatim" }).summaryZh, "价值175亿美元。");
+});
+
+test("an amount in the tail of a long body counts: the writer was shown it", () => {
+  const body = `A US$12 million loan. ${"The mine kept working. ".repeat(3_000)} The plant will cost US$120 million.`;
+  assert.ok(body.length > 60_000);
+  const article = {
+    id: "a",
+    revision: 1,
+    title: "Plant",
+    language: "en",
+    url: "https://example.com",
+    author: null,
+    publishedAt: null,
+    bodyText: body,
+    excerpt: null,
+    media: [],
+    source: { name: "s", kind: "rss", tier: "T1", firstParty: false },
+  };
+  const writing = {
+    kind: "summarize" as const,
+    model: "m",
+    titleZh: "工厂",
+    summaryZh: "工厂耗资1.2亿美元。",
+    reasonZh: null,
+    tags: null,
+    receiptIds: [],
+    reused: false,
+  };
+  assert.equal(settleWritingFigures(article, writing), writing);
 });
 
 test("a text's own figures say how it groups thousands", () => {

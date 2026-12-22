@@ -3,7 +3,7 @@
 // converts on its own and lands on the wrong scale: "US$ 175 millones" became "175亿美元", a hundred times too much
 // (2026-12-17). The rules here change a figure only when the source itself says what it should be:
 //   1. an amount left in a foreign scale word or in 百万 is written in 万/亿 with its currency in Chinese;
-//   2. an amount the source does not support, whose digits it does have at one other scale, takes the source's value;
+//   2. an amount the source does not support, whose digits it does have as money at one other scale, takes the source's value;
 //      when the source has them at several scales nobody can tell which was meant, and the sentence is left out;
 //   3. a number copied from a text that groups with dots (90,6%, 95.000 吨) is written as Chinese readers read it.
 // Anything else stays as written, for the figure check (figures.ts) to flag. Pure.
@@ -117,7 +117,7 @@ export function settleFigures(
         values.flatMap((value) =>
           comparable
             .filter((n) => {
-              if (!n.scaled || n.value <= 0 || value <= 0) return false;
+              if (!n.money || !n.scaled || n.value <= 0 || value <= 0) return false;
               const k = Math.round(Math.log10(n.value / value));
               return k !== 0 && Math.abs(k) <= 6 && supports(n.value / 10 ** k, value, step(value), false);
             })

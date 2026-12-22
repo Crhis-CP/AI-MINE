@@ -796,10 +796,15 @@ export async function mendWording(
   return { ...w, ...mended, identityGuard: copy.identityGuard ?? w.identityGuard, ...paid };
 }
 
+/** The shared material's body_tail is at most 4,000 UTF-8 bytes, so never more characters than this. */
+const BODY_TAIL_CHARS = 4_000;
+
 /** The model's copy with its amounts settled against the material it was written from: no model, no cost. Post text and Chinese originals are not touched. */
 export function settleWritingFigures(a: AnalyzeInputArticle, w: NonNullable<AnalysisRun["writing"]>): NonNullable<AnalysisRun["writing"]> {
   if (w.kind !== "understand" && w.kind !== "summarize") return w;
-  const texts = [a.title, a.xPost ? postEvidenceText(a.xPost) : usableSourceText(a.bodyText, a.excerpt).slice(0, MAX_BODY_CHARS)];
+  // At least all the writer read: either layout shows the start of a long body, and the shared one its end too.
+  const body = a.xPost ? postEvidenceText(a.xPost) : usableSourceText(a.bodyText, a.excerpt);
+  const texts = [a.title, ...(body.length > MAX_BODY_CHARS ? [body.slice(0, MAX_BODY_CHARS), body.slice(-BODY_TAIL_CHARS)] : [body])];
   const { copy, changes } = settleFigures(w, { texts, language: a.language ?? null });
   return changes.length ? { ...w, ...copy, figureChanges: changes } : w;
 }

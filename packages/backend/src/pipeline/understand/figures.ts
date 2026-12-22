@@ -372,8 +372,14 @@ const CURRENCY_AFTER: [RegExp, Currency][] = [
 export const currencyOf = (before: string, after: string): Currency | undefined =>
   (CURRENCY_BEFORE.find(([pattern]) => pattern.test(before)) ?? CURRENCY_AFTER.find(([pattern]) => pattern.test(after)))?.[1];
 
+const MONEY_BEFORE = /(?:[$€£¥₮]|\b(?:USD|CAD|AUD|EUR|GBP|CNY|RMB|BRL|ZAR|RUB|JPY|HKD|PEN|KZT|MNT|COP|CLP|MXN|ARS)|S\/\.?|人民币)\s?$/i;
+const MONEY_AFTER =
+  /^[\s-]?(?:de |d['’]|of )?(?:(?:US|U\.S\.|Canadian|Australian) )?(?:dollars?|d[oó]lares|euros?|pounds sterling|yuan|renminbi|pesos|soles|reais|rand|rubles?|roubles?|tenge|USD|CAD|AUD|EUR|GBP|CNY|RMB|BRL|ZAR|RUB|PEN|CLP|MXN|ARS|COP)(?![\p{L}])/iu;
+/** Whether the text says a number is money, not tonnes or ounces that happen to have the same digits. */
+const isMoney = (before: string, after: string) => MONEY_BEFORE.test(before) || MONEY_AFTER.test(after);
+
 interface SourceFigures {
-  numbers: { value: number; scaled: boolean; text: string; currency?: Currency }[];
+  numbers: { value: number; scaled: boolean; text: string; currency?: Currency; money?: boolean }[];
   years: Set<number>;
   dates: SourceDate[];
   months: Set<number>;
@@ -468,9 +474,12 @@ function sourceFigures(texts: readonly string[], sourceDate: SourceDate | null, 
       SCALES.find((s) => s.pattern.test(after)) ?? (range ? SCALES.find((s) => !s.also && s.pattern.test(after.slice(range[0].length))) : undefined);
     const shared = !!scale && !scale.pattern.test(after);
     const scaleText = scale ? (shared ? range![0] : "") + (shared ? after.slice(range![0].length) : after).match(scale.pattern)![0] : "";
-    const money = currencyOf(text.slice(Math.max(0, m.index! - 5), m.index!), after.slice(scaleText.length));
+    const sign = text.slice(Math.max(0, m.index! - 5), m.index!),
+      unit = text.slice(m.index! + m[0].length + scaleText.length, m.index! + m[0].length + scaleText.length + 32);
+    const paid = currencyOf(sign, unit);
+    const kind = { ...(paid ? { currency: paid } : {}), ...(isMoney(sign, unit) ? { money: true } : {}) };
     for (const reading of readingsOf(m[1]!, style)) {
-      if (scale) out.numbers.push({ value: reading * scale.scale, scaled: true, text: m[0] + scaleText, ...(money ? { currency: money } : {}) });
+      if (scale) out.numbers.push({ value: reading * scale.scale, scaled: true, text: m[0] + scaleText, ...kind });
       if (!scale || shared || (scale.also && !currency)) out.numbers.push({ value: reading, scaled: false, text: m[0] });
       if (/^\s?(?:basis points|bps)\b/i.test(after)) out.numbers.push({ value: reading / 100, scaled: false, text: m[0] + after.split(/\s(?=\S*$)/)[0] });
     }
@@ -479,8 +488,10 @@ function sourceFigures(texts: readonly string[], sourceDate: SourceDate | null, 
   for (const m of text.matchAll(/(?<![\p{L}\d.,])([1-9]\d{0,2}(?: \d{3})+)(?:[.,](\d+))?(?!\d)/gu)) {
     const after = text.slice(m.index! + m[0].length, m.index! + m[0].length + 24);
     const scale = SCALES.find((s) => !s.also && s.pattern.test(after));
+    const scaleText = scale ? after.match(scale.pattern)![0] : "";
+    const money = isMoney(text.slice(Math.max(0, m.index! - 5), m.index!), after.slice(scaleText.length));
     const value = Number(`${m[1]!.split(" ").join("")}${m[2] ? `.${m[2]}` : ""}`);
-    out.numbers.push({ value: value * (scale?.scale ?? 1), scaled: !!scale, text: m[0] + (scale ? after.match(scale.pattern)![0] : "") });
+    out.numbers.push({ value: value * (scale?.scale ?? 1), scaled: !!scale, text: m[0] + scaleText, ...(money ? { money } : {}) });
   }
   for (const m of text.matchAll(WORDED)) {
     const after = text.slice(m.index! + m[0].length);
@@ -491,7 +502,8 @@ function sourceFigures(texts: readonly string[], sourceDate: SourceDate | null, 
   // unscaled digits of "2.5 billion" back as a reading.
   if (/\p{Script=Han}/u.test(text))
     for (const figure of copyFigures("summary", text, []))
-      if (figure.value !== undefined && figure.kind !== "year") out.numbers.push({ value: figure.value, scaled: !!figure.scaled, text: figure.token });
+      if (figure.value !== undefined && figure.kind !== "year")
+        out.numbers.push({ value: figure.value, scaled: !!figure.scaled, text: figure.token, ...(figure.currency ? { money: true } : {}) });
   return out;
 }
 
