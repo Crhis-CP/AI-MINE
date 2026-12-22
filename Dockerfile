@@ -31,6 +31,7 @@ COPY site/package.json site/package.json
 COPY modules/metals/package.json modules/metals/package.json
 COPY modules/policy/package.json modules/policy/package.json
 COPY modules/site-admin/package.json modules/site-admin/package.json
+COPY packages/backend/vendor packages/backend/vendor
 # Source edits reuse the installed workspace dependencies; installation scripts stay disabled by .npmrc.
 RUN npm ci --no-audit --no-fund ${NPM_REGISTRY:+--registry=$NPM_REGISTRY} \
  && npm cache clean --force

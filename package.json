@@ -23,6 +23,7 @@
   "dependencies": {
     "@amp/backend": "*",
     "@amp/industry": "*",
+    "domutils": "file:packages/backend/vendor/domutils",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -51,6 +52,7 @@
     "modules/*"
   ],
   "overrides": {
+    "domutils": "$domutils",
     "fflate": "0.7.5",
     "parse5": "8.1.1"
   }
