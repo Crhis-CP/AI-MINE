@@ -51,6 +51,7 @@
     "modules/*"
   ],
   "overrides": {
-    "fflate": "0.7.5"
+    "fflate": "0.7.5",
+    "parse5": "8.1.1"
   }
 }
