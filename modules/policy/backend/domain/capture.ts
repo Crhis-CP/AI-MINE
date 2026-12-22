@@ -16,6 +16,7 @@ import { acquirePolicyOriginal } from "./acquire.ts";
 import { policyProfile, type PolicyAutomationProfile } from "../core/automation-profile.ts";
 import { decodeOriginal } from "../core/extraction-parse.ts";
 import { loadPolicyDocument, PolicyIdentityMismatch, readPolicyIdentityFields, type PolicyIdentityFields } from "../core/identity-fields.ts";
+import { recheckAttachments } from "../pipeline/attachment-recheck.ts";
 import type { PolicyMetadataObservation } from "../core/metadata.ts";
 import { lookupPolicyOriginalExpression, readPolicyOriginal, recordPolicyOriginal } from "../core/originals.ts";
 
@@ -34,14 +35,14 @@ async function capturePolicyMaterial(sourceId: string, materialId: string, get: 
   if (!new RegExp(profile.officialRole.singleObjectPattern, "u").test(material.url)) return { status: "identity" as const };
   const target = new URL(material.url);
   if (target.protocol !== "https:" || target.username || target.password) return { status: "identity" as const };
-  const allowed = async (capability: "fetch" | "store_metadata" | "process_locally" | "store_fulltext", url: string) =>
+  const allowed = async (capability: "fetch" | "store_metadata" | "process_locally" | "store_fulltext", url: string, attachment = false) =>
     (
       await evaluateSourcePolicy({
         source_id: sourceId,
         expected_permission_version: permission.permission_version,
         lane: "policy",
         capability,
-        resource: { url, document_type: profile.identity.documentType?.value ?? null, attachment: false },
+        resource: { url, document_type: profile.identity.documentType?.value ?? null, attachment },
       })
     ).decision === "allow";
   for (const capability of ["fetch", "store_metadata", "process_locally"] as const)
@@ -117,16 +118,39 @@ async function capturePolicyMaterial(sourceId: string, materialId: string, get: 
   const fulltextAllowed =
     (await allowed("store_fulltext", officialUrl)) && (await allowed("fetch", officialUrl)) && (await allowed("process_locally", officialUrl));
   // Unchanged content costs nothing downstream: when the identity fields, body text and links equal the archived
-  // head's, keep that revision instead of recording volatile page bytes (generation stamps, nonces) or refetching
-  // attachments. Rechecks of unchanged documents therefore create no revision, extraction, structure or version.
-  const unchanged = fulltextAllowed && expectedHead ? await unchangedPolicyHead(head, input, permission.permission_version, fields.fingerprint, profile) : null;
+  // head's, and so do the bytes of its attachments, keep that revision instead of recording volatile page bytes
+  // (generation stamps, nonces). Rechecks of unchanged documents create no revision, extraction, structure or version.
+  const samePage = fulltextAllowed && expectedHead ? await unchangedPolicyHead(head, input, permission.permission_version, fields.fingerprint, profile) : null;
+  // Files read by the check are handed to the acquisition below, not requested again.
+  const files = new Map<string, GuardedResponse>();
+  const attachmentCheck = samePage
+    ? await recheckAttachments(samePage.resources, {
+        maxBytes: profile.extraction.maxBytes,
+        documentType: input.identity.documentType,
+        allowed: async (url) => (await allowed("fetch", url, true)) && (await allowed("store_fulltext", url, true)),
+        get: async (url, options) => {
+          const file = await get(url, options);
+          files.set(url, file);
+          return file;
+        },
+      })
+    : null;
+  // One file replaced, another unreadable now: the new revision carries the archived copy of the unreadable one, which
+  // the check names as unconfirmed, rather than losing it or holding the replaced file back.
+  if (attachmentCheck?.status === "changed")
+    for (const resource of samePage!.resources) {
+      const { url, body, mediaType } = resource;
+      if (body && attachmentCheck.failed.includes(url))
+        files.set(url, { status: 200, url, headers: new Headers(mediaType ? { "content-type": mediaType } : {}), body, text: () => body.toString() });
+    }
+  const unchanged = attachmentCheck?.status === "changed" ? null : (samePage?.original ?? null);
   const original = unchanged
     ? unchanged
     : fulltextAllowed
       ? await acquirePolicyOriginal(
           { ...input, expectedHead },
           profile.extraction,
-          async (url, options) => (url === material.url ? response : get(url, options)),
+          async (url, options) => (url === material.url ? response : (files.get(url) ?? get(url, options))),
           runtime,
         )
       : await recordPolicyOriginal(
@@ -163,6 +187,7 @@ async function capturePolicyMaterial(sourceId: string, materialId: string, get: 
       sourceConfigHash,
       profileHash,
       officialRole: profile.officialRole,
+      ...(attachmentCheck ? { attachmentCheck } : {}),
       fields: {
         originalTitle: title,
         ...(number ? { documentNumber: number } : {}),
@@ -188,7 +213,7 @@ async function capturePolicyMaterial(sourceId: string, materialId: string, get: 
   return { status: "captured" as const, ...original, fulltextAllowed, profileHash, unchanged: !!unchanged };
 }
 
-/** The archived head, when its identity, permission and content fingerprint equal the page just read. */
+/** The archived head and its resources, when its identity, permission and content fingerprint equal the page just read. */
 async function unchangedPolicyHead(
   head: { instrumentId: string; versionId: string; expressionId: string; revisionId: string | null },
   input: { sourceId: string; officialTitle: string; identity: Record<string, unknown> },
@@ -218,12 +243,15 @@ async function unchangedPolicyHead(
     return null;
   }
   return {
-    instrumentId: head.instrumentId,
-    versionId: head.versionId,
-    expressionId: head.expressionId,
-    revisionId: snapshot.revisionId,
-    created: false,
-    state: snapshot.manifest.state,
+    original: {
+      instrumentId: head.instrumentId,
+      versionId: head.versionId,
+      expressionId: head.expressionId,
+      revisionId: snapshot.revisionId,
+      created: false,
+      state: snapshot.manifest.state,
+    },
+    resources: snapshot.manifest.resources.map((resource, index) => ({ ...resource, body: snapshot.resources[index]!.body })),
   };
 }
 

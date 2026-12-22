@@ -12,7 +12,7 @@ import { serverModules } from "../modules.ts";
 import { AGENT_METALS, type AgentMetal } from "@amp/contracts/http/agent";
 export { briefPath } from "@amp/contracts/http/agent";
 import { COUNTRIES } from "@amp/industry/jurisdictions";
-import { listPolicies } from "./policies.ts";
+import { importanceRank, listPolicies, policyListDate } from "./policies.ts";
 
 export type AgentWindow = "24h" | "7d";
 export type AgentVia = "http" | "mcp";
@@ -226,17 +226,24 @@ export interface Brief {
   newsMore: boolean;
   /** null: laws were not asked for; "unavailable": the policy read failed and the news still goes out. */
   laws: PolicyItem[] | null | "unavailable";
+  /** How many laws met the brief's rule (`laws` holds at most BRIEF_LAWS of them), and how many it left out unjudged. */
+  lawsTotal: number;
+  lawsUnjudged: number;
   generatedAt: string;
 }
 const countryName = (code: string) => COUNTRIES.find((row) => row.id === code)?.name_zh ?? code;
 export const isBriefCountry = (code: string) => COUNTRIES.some((row) => row.id === code);
+/** An official correction or repeal of an earlier document: what a reader was told before no longer holds. */
+const briefCorrection = (card: PolicyItem) => card.change_kind?.code === "correction" || card.change_kind?.code === "repeal";
 /**
  * A law in the brief: one the policy triage judged 3 or more (TASK-0921), or, while it has not judged it, a national
- * or international law or regulation. A provincial gazette's untriaged notices (most of what it publishes is not about
- * mining) stay on the policy pages, where they are filtered and ranked.
+ * or international law or regulation, or a correction, repeal or amendment from anywhere (TASK-1047). A provincial
+ * gazette's other untriaged notices (most of what it publishes is not about mining) stay on the policy pages, where
+ * they are filtered and ranked; the brief says how many.
  */
 export function briefLaw(card: PolicyItem): boolean {
   if (card.importance) return card.importance >= 3;
+  if (briefCorrection(card) || card.change_kind?.code === "substantive_change" || card.nature.code === "amendment") return true;
   return card.jurisdictions.some((j) => j.kind !== "subdivision") && ["law", "regulation", "amendment", "treaty"].includes(card.nature.code);
 }
 /** What a brief filters news by; the MCP latest tool and the RSS feeds take the same choices (TASK-1012). */
@@ -282,9 +289,16 @@ export function briefScope(countries: readonly string[], metals: readonly AgentM
  * published in those countries. One read per country (at most five); the metals go in as one topic filter.
  */
 const BRIEF_LAW_READ = 1000;
+/** Laws one brief carries: the first ones in full, the rest as a line each. More than this is counted, never cut silently. */
+const BRIEF_LAWS = 50;
+export const BRIEF_LAWS_FIRST = 10;
+/** The site's order of importance, with a correction nobody judged yet just below the important ones (4 and 5). */
+const briefLawRank = (card: PolicyItem) => (!card.importance && briefCorrection(card) ? 35 : importanceRank(card));
 export async function loadBrief(q: BriefQuery, now = new Date(), load = { items: v1Items, policies: listPolicies }): Promise<Brief> {
   const read = await briefNews(q, now, load.items);
-  let laws: Brief["laws"] = null;
+  let laws: Brief["laws"] = null,
+    lawsTotal = 0,
+    lawsUnjudged = 0;
   if (q.law)
     try {
       const from = beijingDate(new Date(now.getTime() - (q.window === "24h" ? 1 : 7) * 86400000).toISOString());
@@ -296,11 +310,13 @@ export async function loadBrief(q: BriefQuery, now = new Date(), load = { items:
       if (lists.some((list) => "has_more" in list && list.has_more))
         console.error(JSON.stringify({ level: "warn", msg: "agent brief laws window exceeds read", read: BRIEF_LAW_READ }));
       const ids = new Set<string>();
-      laws = lists
-        .flatMap((list) => list.items)
-        .filter((card) => briefLaw(card) && !ids.has(card.id) && !!ids.add(card.id))
-        .sort((a, b) => (b.importance ?? 0) - (a.importance ?? 0))
-        .slice(0, 10);
+      const cards = lists.flatMap((list) => list.items).filter((card) => !ids.has(card.id) && !!ids.add(card.id)),
+        listed = cards
+          .filter(briefLaw)
+          .sort((a, b) => briefLawRank(b) - briefLawRank(a) || (policyListDate(b) ?? "").localeCompare(policyListDate(a) ?? "") || (a.id < b.id ? -1 : 1));
+      laws = listed.slice(0, BRIEF_LAWS);
+      lawsTotal = listed.length;
+      lawsUnjudged = cards.filter((card) => !card.importance && !briefLaw(card)).length;
     } catch (error) {
       console.error(JSON.stringify({ level: "error", msg: "agent brief laws unavailable", error: String(error).slice(0, 300) }));
       laws = "unavailable";
@@ -310,11 +326,16 @@ export async function loadBrief(q: BriefQuery, now = new Date(), load = { items:
     news: read.items,
     newsMore: read.more,
     laws,
+    lawsTotal,
+    lawsUnjudged,
     generatedAt: now.toISOString(),
   };
 }
-/** The brief as data for the /agent page's preview (/api/v3/brief, TASK-1011): the same read, narrowed to what it shows. */
-export function briefData(brief: Brief) {
+/**
+ * The brief as data: for the /agent page's preview (/api/v3/brief, TASK-1011) the first ten laws, for the MCP tool all
+ * the brief carries. `laws_total` says how many there are.
+ */
+export function briefData(brief: Brief, lawLimit = BRIEF_LAWS) {
   return {
     news: brief.news.map((item) => ({
       id: item.id,
@@ -324,7 +345,7 @@ export function briefData(brief: Brief) {
       url: item.attribution.url,
     })),
     laws: Array.isArray(brief.laws)
-      ? brief.laws.map((card) => ({
+      ? brief.laws.slice(0, lawLimit).map((card) => ({
           id: card.id,
           title: card.title,
           authority: card.authority.name,
@@ -333,6 +354,7 @@ export function briefData(brief: Brief) {
           url: siteUrl(`/policies/${card.id}`),
         }))
       : null,
+    laws_total: Array.isArray(brief.laws) ? brief.lawsTotal : null,
     laws_unavailable: brief.laws === "unavailable",
   };
 }
@@ -349,6 +371,7 @@ export function briefQuery(p: {
   if (!countries.every(isBriefCountry)) return null;
   return { countries, metals: (p.metal ? p.metal.split(",") : []) as AgentMetal[], mode: p.mode, law: p.law === "1", window: p.window, limit: Number(p.limit) };
 }
+const lawChange = (card: PolicyItem) => (card.change_kind?.code === "correction" ? "（更正）" : card.change_kind?.code === "repeal" ? "（废止）" : "");
 export function briefAnswer(brief: Brief) {
   const q = brief.query,
     category = q.category
@@ -366,11 +389,10 @@ export function briefAnswer(brief: Brief) {
       `## 新公布的法律法规（${laws.length}份）`,
       "",
       ...laws.flatMap((card, i) => [
-        `${i + 1}. ${link(card.title, siteUrl(`/policies/${card.id}`))}${card.importance && card.importance >= 4 ? "（重要）" : ""}`,
+        `${i + 1}. ${link(card.title, siteUrl(`/policies/${card.id}`))}${card.importance && card.importance >= 4 ? "（重要）" : ""}${lawChange(card)}`,
         `   ${card.jurisdictions.map((j) => j.label).join("、")} · ${card.authority.name} · ${card.published_time.label}`,
-        ...(card.summary ? [`   ${card.summary}`] : []),
-        `   官方原文：${card.original_url}`,
-        "",
+        // Past the first ones, a line each: every law is in the brief, and the brief stays short enough to read.
+        ...(i >= BRIEF_LAWS_FIRST ? [] : [...(card.summary ? [`   ${card.summary}`] : []), `   官方原文：${card.original_url}`, ""]),
       ]),
     );
   const empty = !brief.news.length && !laws.length,
@@ -385,6 +407,8 @@ export function briefAnswer(brief: Brief) {
         ? `${WINDOW[q.window]}没有符合条件的${news}${q.law && !unknownLaws ? "和新法规" : ""}。`
         : `截至北京时间 ${stamp(brief.generatedAt)}。${brief.newsMore ? "资讯后面还有，可加大limit或换成7d。" : ""}`,
       ...(unknownLaws ? [`法律法规暂时读不到，这次${brief.news.length ? "只有资讯" : "也无法确认有没有新法规"}；请如实告诉用户，不要说没有新法规。`] : []),
+      ...(brief.lawsTotal > laws.length ? [`符合条件的法规共${brief.lawsTotal}份，这里列出${laws.length}份，完整清单：${siteUrl("/policies")}`] : []),
+      ...(brief.lawsUnjudged ? [`另有${brief.lawsUnjudged}份文书还没有判断重要程度，没有列入，完整清单：${siteUrl("/policies")}`] : []),
     ],
     empty ? null : data,
     empty
@@ -396,7 +420,7 @@ export function briefAnswer(brief: Brief) {
         ]
       : [
           "整理成简报发给用户：先一句话说今天最值得注意的事，再分“资讯”“法律法规”两部分列出，每条一两句说清发生了什么，附本站链接。",
-          "法规只说已公布的事实；标了“重要”的放前面。不要把资讯说成法规，也不要编造没有给出的影响分析。",
+          "法规只说已公布的事实；标了“重要”“更正”“废止”的放前面，其余可以只列标题和链接，不要略去份数。不要把资讯说成法规，也不要编造没有给出的影响分析。",
           ...BRIEF_HINTS.slice(1),
         ],
   );
