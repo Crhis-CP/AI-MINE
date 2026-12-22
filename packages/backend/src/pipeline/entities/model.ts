@@ -1,7 +1,8 @@
 // The entity library's rows and results, shaped like the tables of schema `entities` (one field per column,
 // camelCase, timestamps left out) so the store can hand rows straight to the pure functions. Companies were kept
 // in four lists apart (tag vocabulary, name glossary, scoring names, prompt names); the library is the one place
-// that says which spellings name which company and what its one Chinese name is.
+// that says which spellings name which company and what its one Chinese name is. Mines, projects and smelters are
+// entities of kind asset.
 
 export type EntityKind = "company" | "organization" | "asset";
 export type EntityOrigin = "taxonomy" | "glossary" | "seed" | "admin";
@@ -44,6 +45,13 @@ export interface StatementRow {
   caseSensitive: boolean;
   origin: EntityOrigin | "history";
   status: RowStatus;
+}
+
+/** How two entities belong together. part_of: an asset inside a larger one (Josemaría in the Vicuña district). */
+export interface RelationRow {
+  entityId: string;
+  kind: "part_of";
+  targetId: string;
 }
 
 export type LinkRole = "subject" | "mention" | "publisher";

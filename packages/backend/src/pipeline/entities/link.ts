@@ -4,15 +4,20 @@
 // (industry/taxonomy.ts) a Chinese hit only counts where the lexicon also matches a Han character, so 大力拓展 is
 // not 力拓. The lexicon's Latin alternatives are not used: as plain regexes they match "Vale lembrar" and
 // "Former Barrick executive", which the scope rules and passing patterns below exist to tell apart.
+// Mines, projects and smelters (kind asset) are found the same way, with two rules of their own: a mine word right
+// beside a doubtful spelling settles it (mina Candelaria, Spence铜矿), and a company word right after any spelling
+// makes it a company's name, not the asset (Marimaca Copper Corp).
+import { createHash } from "node:crypto";
 import { IDENTITY_LEXICON } from "@amp/industry/taxonomy";
-import type { AliasScope, EntityLink, EntityRow, StatementRow } from "./model.ts";
+import type { AliasScope, EntityLink, EntityRow, RelationRow, StatementRow } from "./model.ts";
 import { aliasKey, hasHan, lookupKey, tokenize } from "./normalize.ts";
 
 /** Names the linker's rules; stored with every link it writes. Change it when linkText decides differently. */
-export const LINKER_VERSION = "entity-linker-v1";
+export const LINKER_VERSION = "entity-linker-v2";
 
 interface AliasEntry {
   entityId: string;
+  asset: boolean;
   scope: AliasScope;
   caseSensitive: boolean;
   /** Latin aliases: the folded words and the words as written. */
@@ -37,6 +42,10 @@ export interface EntityIndex {
   readonly owners: ReadonlyMap<string, string>;
   /** `lookupKey` of every spelling and name → the entities it may stand for. */
   readonly lookup: ReadonlyMap<string, ReadonlySet<string>>;
+  /** The asset an asset is a part of (Josemaría → Vicuña), both as active ids. */
+  readonly partOf: ReadonlyMap<string, string>;
+  /** Names the asset rules and every spelling and part-of row they ran on: equal strings give equal answers. */
+  readonly assetVersion: string;
 }
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -69,7 +78,36 @@ function tickerPattern(value: string): RegExp | null {
   return m ? new RegExp(`\\b${escapeRegExp(m[1]!)}\\s*[:：]\\s*${escapeRegExp(m[2]!)}(?![A-Za-z0-9])`, "g") : null;
 }
 
-export function buildIndex(entities: readonly EntityRow[], statements: readonly StatementRow[]): EntityIndex {
+// Words that name a mine, project or plant, right beside a spelling. Metals and pit words may stand between.
+const METAL =
+  "(?:copper|gold|silver|lithium|iron(?: ore)?|nickel|cobalt|zinc|lead|tin|tungsten|uranium|bauxite|coal|graphite|platinum|palladium|pgm|rare earths?|manganese|molybdenum|potash|phosphate|mineral sands|polymetallic|cobre|oro|plata|litio|hierro|n[ií]quel|zinc|plomo|esta[ñn]o|uranio|carb[óo]n|ouro|prata|l[íi]tio|min[ée]rio de ferro|cuivre|or|fer)";
+const MINE_WORD_BEFORE = new RegExp(
+  `(?<![A-Za-zÀ-ɏ0-9])(?:minas?|minera|proyecto|projeto|projet|project|yacimiento|faena|tajo|rajo|mine|unidad|fundici[óo]n|refiner[íi]a|planta|salar|dep[óo]sito|jazida|gisement)(?:\\s+(?:minero|minera|cupr[íi]fero|aur[íi]fero))?(?:\\s+(?:de|do|d['’]))?(?:\\s+${METAL})?(?:\\s+(?:y|e|and|et)\\s+${METAL})?(?:\\s+(?:de|do|da|del|of))?\\s+["“'‘«]?$`,
+  "iu",
+);
+const MINE_WORD_AFTER = new RegExp(
+  `^["”'’»]?(?:['’]s)?\\s*(?:[（(][^（()）]{1,40}[）)]\\s*)?(?:(?:(?:open[- ]?(?:pit|cut)|underground|flagship|high[- ]grade|giant|${METAL})(?:\\s*[-/,–]\\s*|\\s+)(?:and\\s+)?){0,4}(?:mines?|projects?|deposits?|smelter|refinery|operations?|pit|concentrator|tailings|orebody|steelworks|mill)(?![A-Za-zÀ-ɏ0-9])|(?:的|旗下|大型|露天|地下|高品位|世界级|多金属|伴生|斑岩|硬岩|砂岩|稀土|石墨|铂族|金属|铝土|钾肥|[铜金银锂铁镍钴锌铅锡钨铀钛钼锰铂钯煤铌钽锑铬盐磷-]){0,6}(?:矿(?!业|产|石|价|企)|项目|冶炼厂|精炼厂|炼厂|盐湖|选厂|选矿厂|尾矿|钢厂|铝厂))`,
+  "iu",
+);
+/**
+ * Right after a spelling and with no mine word to follow, these make the whole a company's name: Marimaca Copper Corp,
+ * Lobo Marte矿业. Case matters: "mining" in running text says nothing.
+ */
+const COMPANY_WORD_AFTER =
+  /^(?:\s+(?:Copper|Gold|Silver|Lithium|Nickel|Iron|Zinc|Uranium|Platinum|Metals?|Minerals?|Mining|Resources|Exploration|Holdings|Corp|Corporation|Inc|Ltd|Limited|Plc|PLC|plc)(?![A-Za-z])|(?:矿业|铝业|资源(?!量)|矿产(?!资源量|量)|金属(?!量)|集团|股份|控股))/;
+
+/** What the text around an asset's spelling says: a company's name, a mine or plant, or nothing. */
+function assetContext(text: string, start: number, end: number): "company" | "mine" | null {
+  const after = text.slice(end, end + 90);
+  if (MINE_WORD_AFTER.test(after)) return "mine";
+  if (COMPANY_WORD_AFTER.test(after)) return "company";
+  return MINE_WORD_BEFORE.test(text.slice(Math.max(0, start - 60), start)) ? "mine" : null;
+}
+
+/** The rules that decide which assets a text names (assets.ts, assetContext); change it when they do. */
+const ASSET_RULES = "entity-assets-v1";
+
+export function buildIndex(entities: readonly EntityRow[], statements: readonly StatementRow[], relations: readonly RelationRow[] = []): EntityIndex {
   const rows = new Map(entities.map((row) => [row.id, row]));
   const resolve = (id: string): string | null => {
     let row = rows.get(id);
@@ -85,6 +123,7 @@ export function buildIndex(entities: readonly EntityRow[], statements: readonly 
   const domains: Array<{ entityId: string; domain: string }> = [];
   const owners = new Map<string, string>();
   const lookup = new Map<string, Set<string>>();
+  const spelled: unknown[][] = [];
   const remember = (spelling: string, entityId: string) => {
     const key = lookupKey(spelling);
     if (!key) return;
@@ -102,19 +141,22 @@ export function buildIndex(entities: readonly EntityRow[], statements: readonly 
   for (const statement of statements) {
     const target = statement.status === "active" ? resolve(statement.entityId) : null;
     if (!target) continue;
+    const asset = active.get(target)!.kind === "asset";
+    if (asset && statement.property === "alias") spelled.push([target, statement.value, statement.scope, statement.caseSensitive]);
     if (statement.property === "alias") {
       remember(statement.value, target);
       const scope = statement.scope ?? "text";
       if (scope === "lookup") continue;
       if (hasHan(statement.value)) {
         const guard = LEXICON.has(statement.entityId) && guardedByLexicon(statement.entityId, statement.value) ? statement.entityId : null;
-        han.push({ entityId: target, scope, caseSensitive: false, keys: [], raws: [], tail: "", han: hanPattern(statement.value), guard });
+        han.push({ entityId: target, asset, scope, caseSensitive: false, keys: [], raws: [], tail: "", han: hanPattern(statement.value), guard });
         continue;
       }
       const words = tokenize(statement.value);
       if (!words.length) continue;
       const entry = {
         entityId: target,
+        asset,
         scope,
         caseSensitive: statement.caseSensitive,
         keys: words.map((w) => w.key),
@@ -142,7 +184,16 @@ export function buildIndex(entities: readonly EntityRow[], statements: readonly 
       owners.set(aliasKey(statement.value), target);
     }
   }
-  return { entities: active, resolve, latin, han, tickers, domains, owners, lookup };
+  const partOf = new Map<string, string>();
+  for (const relation of relations) {
+    const part = resolve(relation.entityId);
+    const whole = resolve(relation.targetId);
+    if (part && whole && part !== whole) partOf.set(part, whole);
+  }
+  const parts = [...partOf].map(([part, whole]) => [part, whole]);
+  const signature = JSON.stringify([...spelled, ...parts].map((row) => JSON.stringify(row)).sort());
+  const assetVersion = `${ASSET_RULES}:${createHash("sha256").update(signature).digest("hex").slice(0, 12)}`;
+  return { entities: active, resolve, latin, han, tickers, domains, owners, lookup, partOf, assetVersion };
 }
 
 export interface Hit {
@@ -159,7 +210,8 @@ export interface Hit {
 const NAME_GAP = /^[\s\-‐‑‒–—.'’·・]{1,3}$/;
 
 /**
- * Every spelling of a known entity in `text`, overlaps settled longest first. `lookup` aliases never match;
+ * Every spelling of a known entity in `text`, overlaps settled longest first, among assets and among the rest apart
+ * (so an asset hit may contain a company hit). `lookup` aliases never match;
  * `anchored` hits are returned and the caller decides whether the article anchors them.
  */
 export function findHits(index: EntityIndex, text: string): Hit[] {
@@ -180,7 +232,10 @@ export function findHits(index: EntityIndex, text: string): Hit[] {
       if (!same) continue;
       const start = words[i]!.start;
       const end = words[i + n - 1]!.end + (entry.tail && text.startsWith(entry.tail, words[i + n - 1]!.end) ? entry.tail.length : 0);
-      found.push({ entityId: entry.entityId, alias: text.slice(start, end), start, end, scope: entry.scope === "anchored" ? "anchored" : "text" });
+      const scope = entry.scope === "anchored" ? "anchored" : "text";
+      const context = entry.asset ? assetContext(text, start, end) : null;
+      if (context === "company") continue;
+      found.push({ entityId: entry.entityId, alias: text.slice(start, end), start, end, scope: context === "mine" ? "text" : scope });
     }
   }
   const guards = new Map<string, Array<[number, number]>>();
@@ -194,7 +249,9 @@ export function findHits(index: EntityIndex, text: string): Hit[] {
       }
       // Short Chinese names are also ordinary words; an unguarded one needs an anchor even if it was stored as text.
       const scope = entry.scope === "anchored" || (!entry.guard && [...m[0]].length < 3) ? "anchored" : "text";
-      found.push({ entityId: entry.entityId, alias: m[0], start, end, scope });
+      const context = entry.asset ? assetContext(text, start, end) : null;
+      if (context === "company") continue;
+      found.push({ entityId: entry.entityId, alias: m[0], start, end, scope: context === "mine" ? "text" : scope });
     }
   }
   for (const ticker of index.tickers) {
@@ -203,9 +260,16 @@ export function findHits(index: EntityIndex, text: string): Hit[] {
   }
 
   found.sort((a, b) => b.end - b.start - (a.end - a.start) || a.start - b.start);
-  const kept: Hit[] = [];
-  for (const hit of found) if (!kept.some((k) => k.start < hit.end && hit.start < k.end)) kept.push(hit);
-  return kept.sort((a, b) => a.start - b.start);
+  const isAsset = (hit: Hit) => index.entities.get(hit.entityId)?.kind === "asset";
+  const settle = (hits: readonly Hit[]) => {
+    const kept: Hit[] = [];
+    for (const hit of hits) if (!kept.some((k) => k.start < hit.end && hit.start < k.end)) kept.push(hit);
+    return kept;
+  };
+  // A mine never takes a company's place: "Codelco Andina" names both, and a mine's name inside a company's is the company's.
+  const others = settle(found.filter((hit) => !isAsset(hit)));
+  const assets = settle(found.filter((hit) => isAsset(hit) && !others.some((o) => o.start <= hit.start && hit.end <= o.end)));
+  return [...others, ...assets].sort((a, b) => a.start - b.start || a.end - b.end);
 }
 
 /** The roles that make 前 mean "former" in Chinese (前高管), not "before" (前三季度). */
@@ -330,7 +394,9 @@ export function linkTextWithHits(index: EntityIndex, input: LinkInput): { links:
       const inSegment = own.filter((hit) => hit.segment === segment);
       return inSegment.length ? mentionsOf(inSegment[0]!.text, inSegment).filter((m) => !inPassing(inSegment[0]!.text, m, input.language)) : [];
     });
-    const subject = named ? named.has(entityId) && plain.length > 0 : plain.some(({ hits: [hit] }) => hit!.segment === "title" || hit!.start < leadEnd);
+    // The structure step names companies only, so an asset's role is always read from where the text names it.
+    const byModel = named && index.entities.get(entityId)?.kind !== "asset" ? named : null;
+    const subject = byModel ? byModel.has(entityId) && plain.length > 0 : plain.some(({ hits: [hit] }) => hit!.segment === "title" || hit!.start < leadEnd);
     const first = own[0]!;
     links.push({
       entityId,
