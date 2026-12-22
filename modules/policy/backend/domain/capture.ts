@@ -17,7 +17,7 @@ import { policyProfile, type PolicyAutomationProfile } from "../core/automation-
 import { decodeOriginal } from "../core/extraction-parse.ts";
 import { loadPolicyDocument, PolicyIdentityMismatch, readPolicyIdentityFields, type PolicyIdentityFields } from "../core/identity-fields.ts";
 import { recheckAttachments } from "../pipeline/attachment-recheck.ts";
-import type { PolicyMetadataObservation } from "../core/metadata.ts";
+import { type PolicyMetadataObservation, readPolicyMetadataObservation } from "../core/metadata.ts";
 import { lookupPolicyOriginalExpression, readPolicyOriginal, recordPolicyOriginal } from "../core/originals.ts";
 
 type Get = (url: string, options: GuardedFetchOptions) => Promise<GuardedResponse>;
@@ -127,6 +127,7 @@ async function capturePolicyMaterial(sourceId: string, materialId: string, get: 
     ? await recheckAttachments(samePage.resources, {
         maxBytes: profile.extraction.maxBytes,
         documentType: input.identity.documentType,
+        last: (await readPolicyMetadataObservation(samePage.original.expressionId))?.provenance.attachmentCheck?.failed,
         allowed: async (url) => (await allowed("fetch", url, true)) && (await allowed("store_fulltext", url, true)),
         get: async (url, options) => {
           const file = await get(url, options);

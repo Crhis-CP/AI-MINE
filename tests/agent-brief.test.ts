@@ -121,11 +121,11 @@ test("laws: triaged 3+ or untriaged national laws, most important first; a faile
   assert.doesNotMatch(unknown, /和新法规。|如实告诉用户这段时间没有符合条件的内容/);
 });
 
-test("laws past the tenth are listed, not cut silently; an official correction is kept without a score; what is left out is counted", async () => {
+test("laws past the tenth are listed, not cut silently; an amending decision is kept without a score; what is left out is counted", async () => {
   const province = { jurisdictions: [{ code: "AR-A", label: "萨尔塔省", kind: "subdivision" }] };
   const at = (day: string) => ({ sort_time: { local_date: day } });
   const load = (cards: never[]) => ({ items: async () => page([]), policies: async () => ({ items: cards }) as never });
-  // Eleven scored laws ahead of the provincial correction nobody scored: the plan's case S20 (TASK-1047).
+  // Eleven scored laws ahead of a provincial amendment nobody scored: the plan's case S20 (TASK-1047).
   const scored = Array.from({ length: 11 }, (_, i) => law(`scored-${i}`, { importance: 4, ...at("2026-12-08") }));
   const brief = await loadBrief({ ...base, countries: ["AR"] }, NOW, {
     ...load([
@@ -134,27 +134,21 @@ test("laws past the tenth are listed, not cut silently; an official correction i
       law("national", at("2026-12-08")),
       law("low", { importance: 1 }),
       law("notice", { ...province, nature: { code: "notice", label: "通知" } }),
-      law("correction", { ...province, nature: { code: "notice", label: "通知" }, change_kind: { code: "correction", label: "更正" } }),
       law("amendment", { ...province, nature: { code: "amendment", label: "修改决定" } }),
     ]),
   });
   const ids = (brief.laws as { id: string }[]).map((card) => card.id);
-  assert.equal(ids.length, 15);
-  assert.deepEqual(
-    ids.slice(11),
-    ["correction", "national", "older-national", "amendment"],
-    "corrections first, then the site's order of importance, newest first",
-  );
+  assert.equal(ids.length, 14);
+  assert.deepEqual(ids.slice(11), ["national", "older-national", "amendment"], "the site's order of importance, newest first");
   const text = briefAnswer(brief);
-  assert.match(text, /## 新公布的法律法规（15份）/);
+  assert.match(text, /## 新公布的法律法规（14份）/);
   for (const id of ids) assert.match(text, new RegExp(`/policies/${id}\\)`), id);
-  assert.match(text, /法规 correction\]\(.*（更正）/);
   assert.match(text, /另有1份文书还没有判断重要程度，没有列入.*\/policies/);
   // The page's preview keeps ten and says how many there are.
   const data = briefData(brief, 10);
   assert.equal(data.laws?.length, 10);
-  assert.equal(data.laws_total, 15);
-  assert.equal(briefData(brief).laws?.length, 15);
+  assert.equal(data.laws_total, 14);
+  assert.equal(briefData(brief).laws?.length, 14);
 
   // Several countries: the merged list keeps the order, one country's documents do not push out another's.
   const merged = await loadBrief({ ...base, countries: ["AR", "CL"] }, NOW, {
