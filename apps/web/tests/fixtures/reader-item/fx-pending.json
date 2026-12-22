@@ -326,6 +326,7 @@
       "label": "生产经营"
     },
     "jurisdictions": [],
+    "places": null,
     "minerals": [
       {
         "code": "铜",

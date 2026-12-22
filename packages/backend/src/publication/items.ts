@@ -431,12 +431,14 @@ export interface NewsGeographyArticle {
 }
 
 /**
- * The current text of each article, share-locked until the caller's transaction ends (place role repair). Publishing
- * holds the article row while it writes the geography projection, so the same lock keeps the two apart.
+ * One article's current text, share-locked until the caller's transaction ends (place role repair). Publishing holds
+ * the article row while it writes the geography projection, so the same lock keeps the two apart. One article at a time:
+ * publishing can hold several articles, and a second one locked here could deadlock with it.
  */
-export async function newsGeographyArticles(ids: string[], tx: Tx) {
-  return tx<NewsGeographyArticle[]>`SELECT id,revision,url,title,body_text,body_html,excerpt,body_status,x_post,x_article FROM articles
-    WHERE id=ANY(${ids}::text[]) ORDER BY id FOR SHARE`;
+export async function newsGeographyArticle(id: string, tx: Tx): Promise<NewsGeographyArticle | null> {
+  const [row] = await tx<NewsGeographyArticle[]>`SELECT id,revision,url,title,body_text,body_html,excerpt,body_status,x_post,x_article FROM articles
+    WHERE id=${id} FOR SHARE`;
+  return row ?? null;
 }
 
 /** Beijing day bounds apply to the timeline; source dates and their precision remain unchanged. */

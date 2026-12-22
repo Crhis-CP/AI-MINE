@@ -4,7 +4,7 @@ import { readAnalyzedGeography, validateGeography, type NewsGeography } from "..
 import { manualRevisionState } from "../editorial/manual-revisions.ts";
 import { narrativeText } from "../editorial/narrative.ts";
 import { withXArticle } from "../lib/text.ts";
-import { newsGeographyArticles, type NewsGeographyArticle } from "./items.ts";
+import { newsGeographyArticle, type NewsGeographyArticle } from "./items.ts";
 
 type GeographyArticle = Pick<NewsGeographyArticle, "id" | "revision" | "title" | "body_text" | "excerpt" | "body_status"> & Partial<NewsGeographyArticle>;
 
@@ -74,40 +74,48 @@ const sameCodes = (a: readonly string[], b: readonly string[]) => a.length === b
  * Bounded maintenance: gives roles to rows that have none for their current projection (rows from before TASK-1042, or
  * written by an older release after a rollback), from the stored analysis; no model call. It never touches the countries:
  * when the answer read again no longer gives the stored state and countries, the roles stay unknown until the article is
- * published again. Every row read is marked, so a run always ends.
+ * published again. Every row read is marked, so a run always ends; an article that fails is passed over, and the run
+ * reports it once the rest is done.
  */
 export async function repairNewsPlaces(batch = 50, budgetMs = 10_000) {
   if (!Number.isSafeInteger(batch) || batch < 1 || batch > 500) throw new Error("Invalid news place repair bound");
-  const started = Date.now();
-  let read = 0;
-  while (Date.now() - started < budgetMs) {
-    const ids = (
-      await sql<{ article_id: string }[]>`SELECT article_id FROM publication.news_geography WHERE places_at IS DISTINCT FROM updated_at
-        ORDER BY article_id LIMIT ${batch}`
-    ).map((row) => row.article_id);
-    if (!ids.length) break;
-    await sql.begin(async (tx) => {
-      const articles = await newsGeographyArticles(ids, tx);
-      const stored = new Map(
-        (
-          await tx<{ article_id: string; article_revision: number; analysis_id: number | null; state: string; jurisdictions: string[] }[]>`
-            SELECT article_id,article_revision,analysis_id,state,jurisdictions FROM publication.news_geography WHERE article_id=ANY(${ids}::text[])`
-        ).map((row) => [row.article_id, row]),
-      );
-      for (const article of articles) {
-        const row = stored.get(article.id)!;
-        let places: ReturnType<typeof placeRoles> | null = null;
-        if (row.article_revision === article.revision) {
-          const manual = await manualRevisionState(article.id, article.revision, `${article.title}\n${article.body_text ?? ""}`, tx);
-          const result = await currentGeography(tx, article, row.analysis_id, manual.fields.geography);
-          if (result.state === row.state && sameCodes(result.codes, row.jurisdictions)) places = placeRoles(result.assignments);
-        }
-        await writePlaces(tx, article.id, places);
+  const started = Date.now(),
+    errors: unknown[] = [];
+  let read = 0,
+    after = "";
+  for (let more = true; more; ) {
+    const rows = await sql<{ article_id: string }[]>`SELECT article_id FROM publication.news_geography
+      WHERE places_at IS DISTINCT FROM updated_at AND article_id>${after} ORDER BY article_id LIMIT ${batch}`;
+    more = rows.length === batch;
+    for (const { article_id: id } of rows) {
+      if (Date.now() - started >= budgetMs) {
+        more = false;
+        break;
       }
-    });
-    read += ids.length;
-    if (ids.length < batch) break;
+      after = id;
+      try {
+        await sql.begin((tx) => repairPlaces(tx, id));
+        read++;
+      } catch (error) {
+        errors.push(error);
+      }
+    }
   }
+  if (errors.length) throw new AggregateError(errors, `News places: ${errors.length} articles failed, ${read} read`);
   return { read };
+}
+
+async function repairPlaces(tx: Tx, id: string): Promise<void> {
+  const article = await newsGeographyArticle(id, tx);
+  const [row] = await tx<{ article_revision: number; analysis_id: number | null; state: string; jurisdictions: string[] }[]>`
+    SELECT article_revision,analysis_id,state,jurisdictions FROM publication.news_geography WHERE article_id=${id}`;
+  if (!article || !row) return;
+  let places: ReturnType<typeof placeRoles> | null = null;
+  if (row.article_revision === article.revision) {
+    const manual = await manualRevisionState(id, article.revision, `${article.title}\n${article.body_text ?? ""}`, tx);
+    const result = await currentGeography(tx, article, row.analysis_id, manual.fields.geography);
+    if (result.state === row.state && sameCodes(result.codes, row.jurisdictions)) places = placeRoles(result.assignments);
+  }
+  await writePlaces(tx, id, places);
 }
 export { cachedNewsJurisdictionCounts, currentNewsJurisdictionCounts } from "./items.ts";
