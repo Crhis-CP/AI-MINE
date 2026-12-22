@@ -357,6 +357,8 @@ export interface AnalysisRun {
     itemType?: string;
     authorRole?: string;
     identityGuard?: IdentityGuard;
+    /** Whether the writer was shown the article's image beside its text. */
+    sawImage?: boolean;
     /** Figures the program settled against the source after the writer (settleWritingFigures). */
     figureChanges?: FigureChange[];
     /** Private writer output; never a summary or a complete translate-body manifest. */
@@ -700,7 +702,7 @@ export async function runUnderstand(a: AnalyzeInputArticle, opts: StepOpts): Pro
     });
   };
   // A model that is known not to read images gets the text only.
-  const image = (await modelSpecFor(model))?.vision === false ? null : await firstImagePart(a);
+  let image = (await modelSpecFor(model))?.vision === false ? null : await firstImagePart(a);
   let res: Awaited<ReturnType<typeof call>>;
   try {
     res = await call(image);
@@ -708,6 +710,7 @@ export async function runUnderstand(a: AnalyzeInputArticle, opts: StepOpts): Pro
     if (isContentFilter(error)) return null;
     // The model refused the image (download, format): the text is written without it.
     if (!image || !(error instanceof ProviderRejectedError) || error.retryable) throw error;
+    image = null;
     try {
       res = await call(null);
     } catch (retryError) {
@@ -727,6 +730,7 @@ export async function runUnderstand(a: AnalyzeInputArticle, opts: StepOpts): Pro
     itemType: d.itemType,
     authorRole: d.authorRole,
     identityGuard: copy.identityGuard,
+    ...(image ? { sawImage: true } : {}),
     receiptIds: [res.receiptId],
     reused: res.reused,
   };
@@ -805,7 +809,7 @@ export function settleWritingFigures(a: AnalyzeInputArticle, w: NonNullable<Anal
   // At least all the writer read: either layout shows the start of a long body, and the shared one its end too.
   const body = a.xPost ? postEvidenceText(a.xPost) : usableSourceText(a.bodyText, a.excerpt);
   const texts = [a.title, ...(body.length > MAX_BODY_CHARS ? [body.slice(0, MAX_BODY_CHARS), body.slice(-BODY_TAIL_CHARS)] : [body])];
-  const { copy, changes } = settleFigures(w, { texts, language: a.language ?? null });
+  const { copy, changes } = settleFigures(w, { texts, language: a.language ?? null, image: w.sawImage });
   return changes.length ? { ...w, ...copy, figureChanges: changes } : w;
 }
 
