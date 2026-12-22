@@ -222,12 +222,15 @@ def completed_recovery(directory):
     if not re.fullmatch(r"[a-f0-9]{7,40}", old.get("release", "")):
         raise ValueError("Predecessor release unavailable")
     programs = {name for name in files if name.endswith("-program.tar.gz")}
+    # auto_update.py replaces nothing but the image, so the predecessor's image is its whole program (TASK-1050).
+    image_only = json.loads(metadata.get("recovery-point.json", "{}")).get("programs") == "image"
     roles = programs - {"host-program.tar.gz"}
-    if roles not in [{"api-program.tar.gz", "web-program.tar.gz", "worker-program.tar.gz"},
-                     {"public-api-program.tar.gz", "private-api-program.tar.gz", "web-program.tar.gz", "worker-program.tar.gz"}]:
+    if programs if image_only else roles not in [{"api-program.tar.gz", "web-program.tar.gz", "worker-program.tar.gz"},
+                                                 {"public-api-program.tar.gz", "private-api-program.tar.gz", "web-program.tar.gz", "worker-program.tar.gz"}]:
         raise ValueError("Incomplete predecessor programs")
     payloads = programs | {"database.dump"}
-    if "host-program.tar.gz" not in programs or not files.get("environment", [0, 0, 0])[2] or not metadata.get("database-restore-list.txt", "").strip():
+    if ((not image_only and "host-program.tar.gz" not in programs) or not files.get("environment", [0, 0, 0])[2]
+            or not metadata.get("database-restore-list.txt", "").strip()):
         raise ValueError("Incomplete host/database recovery point")
     if "persistent-files.tar.gz" in files:
         payloads.add("persistent-files.tar.gz")

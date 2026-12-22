@@ -44,7 +44,8 @@ def latest_backup(root):
         raise ValueError("No completed release backup size sample; capacity remains unknown")
     dump = max(candidates, key=lambda path: path.stat().st_mtime_ns)
     programs = [path for path in dump.parent.glob("*-program.tar.gz") if path.is_file() and not path.is_symlink()]
-    if not programs:
+    point = dump.with_name("recovery-point.json")
+    if not programs and not (point.is_file() and json.loads(point.read_text()).get("programs") == "image"):
         raise ValueError("Previous program archive sizes unavailable")
     unique = {(path.stat().st_dev, path.stat().st_ino): path.stat() for path in programs}
     return {"path": str(dump.parent), "dump_bytes": dump.stat().st_size,
@@ -118,6 +119,10 @@ def preflight(root, backup_root, manifest_file, record, phase, persistent_bytes=
         result["observed"] = {"root": filesystem(root), "backup": filesystem(backup_root), "memory_available_bytes": memory_available()}
         result["previous_backup"] = latest_backup(backup_root)
         result["previous_backup"]["persistent_bytes"] = max(persistent_bytes, result["previous_backup"]["persistent_bytes"])
+        if not result["previous_backup"]["program_named_bytes"]:
+            # auto_update.py saves no program archives. Identical ones are linked, so two copies at most exist at once,
+            # and neither is larger than all of the image's compressed layers.
+            result["previous_backup"]["program_named_bytes"] = 2 * manifest["image"]["layer_blob_bytes"] + manifest["source"]["tar_bytes"]
         result.update(evaluate(manifest, result["previous_backup"], result["observed"], phase))
     except (OSError, ValueError, KeyError, TypeError) as error:
         result["error"] = str(error)
