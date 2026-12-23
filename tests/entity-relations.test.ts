@@ -9,7 +9,7 @@ import { closeDb, sql } from "@amp/backend/db";
 import { addRelation, closeRelation, mergeEntities, RelationRefused } from "../packages/backend/src/pipeline/entities/admin.ts";
 import { assetRoot } from "../packages/backend/src/pipeline/entities/assets.ts";
 import type { RelationRow } from "../packages/backend/src/pipeline/entities/model.ts";
-import { addableRelations, COMPANY_OR_ASSET, currentRelations } from "../packages/backend/src/pipeline/entities/relations.ts";
+import { addableRelations, COMPANY_OR_ASSET, currentRelations, personFirst, withoutOverruled } from "../packages/backend/src/pipeline/entities/relations.ts";
 import { seedRows } from "../packages/backend/src/pipeline/entities/seed.ts";
 import { articleLinkCoverage, loadEntityIndex, seedEntityLibrary } from "../packages/backend/src/pipeline/entities/store.ts";
 
@@ -90,6 +90,20 @@ test("the seed adds only absent facts, and nothing of a kind a person has settle
     [],
     "merges and retirements count",
   );
+});
+
+test("once two entities are one, what a person did on either wins over the seed's row for the other", () => {
+  const revoked = row({ status: "revoked" });
+  const ended = row({ targetId: "sold", expiresOn: "2026-01-01" });
+  const partner = row({ targetId: "partner" });
+  const again = row({ origin: "admin" });
+  assert.deepEqual(withoutOverruled([revoked, row({}), ended, row({ targetId: "sold" }), partner]), [revoked, ended, partner]);
+  assert.deepEqual(withoutOverruled([revoked, again]), [revoked, again], "a person may enter it anew");
+
+  const part = (targetId: string, extra: Partial<RelationRow> = {}) => row({ kind: "part_of", targetId, ...extra });
+  const place = (value: string, extra: Partial<RelationRow> = {}) => row({ kind: "located_in", targetId: null, value, ...extra });
+  const mine = [part("x", { origin: "admin" }), place("CL-AN", { origin: "admin" }), place("AR"), partner, again];
+  assert.deepEqual(personFirst([part("y"), place("CL"), ...mine]), mine, "one larger asset, one place in each country, any number of owners");
 });
 
 test("the table refuses a relation without a page or with the wrong shape for its kind", async () => {
@@ -192,6 +206,10 @@ test("a person's relation is refused when it repeats one, joins the wrong kinds 
   await assert.rejects(add({ object: "escondida" }), refused("wrong_kind"));
   await assert.rejects(add({ object: "nobody" }), refused("missing"));
   await assert.rejects(add({ reason: "  " }), refused("no_reason"));
+  // Who controls whom may turn round: only a circle that holds on some day is refused.
+  await add({ entityId: "bhp", kind: "parent", object: "zijin", expiresOn: "2025-01-01" });
+  await assert.rejects(add({ entityId: "zijin", kind: "parent", object: "bhp", effectiveOn: "2024-12-31" }), refused("circular"));
+  await add({ entityId: "zijin", kind: "parent", object: "bhp", effectiveOn: "2025-01-01" });
 });
 
 test("what a person undid on an entity is not brought back through one merged into it", async () => {
@@ -202,6 +220,10 @@ test("what a person undid on an entity is not brought back through one merged in
   const loaded = await loadEntityIndex();
   assert.equal(assetRoot(loaded.index, "josemaria"), "josemaria");
   assert.ok(!loaded.relations.some((r) => r.entityId === "valeriano"), "relations carry the winner's id");
+  // Filo del Sol's own row says Vicuña too, and it was loaded before the merge.
+  assert.equal(assetRoot(loaded.index, "filo-del-sol"), "vicuna");
+  await mergeEntities({ loserId: "filo-del-sol", winnerId: "josemaria", reason: "测试", actor: "test" });
+  assert.equal(assetRoot((await loadEntityIndex()).index, "josemaria"), "josemaria");
   // spence stands for caserones once merged into it, so what spence belonged to is caserones' one larger asset.
   await addRelation({ ...base, entityId: "spence", kind: "part_of", object: "centinela" });
   await mergeEntities({ loserId: "spence", winnerId: "caserones", reason: "测试", actor: "test" });

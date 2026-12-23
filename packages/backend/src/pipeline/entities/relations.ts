@@ -10,6 +10,25 @@ export function currentRelations(rows: readonly RelationRow[], day: string): Rel
   return rows.filter((r) => r.status === "active" && (r.effectiveOn === null || r.effectiveOn <= day) && (r.expiresOn === null || day < r.expiresOn));
 }
 
+/**
+ * Rows with the ids of their merge winners, less the seed's rows a person has overruled: once two entities are one, a
+ * fact a person revoked or ended on either no longer stands on the seed's row for the other.
+ */
+export function withoutOverruled(rows: readonly RelationRow[]): RelationRow[] {
+  const undone = new Set(rows.filter((r) => r.status === "revoked" || r.expiresOn !== null).map((r) => relationFact(r)));
+  return rows.filter((r) => r.origin !== "seed" || r.status === "revoked" || r.expiresOn !== null || !undone.has(relationFact(r)));
+}
+
+/** Kinds an entity has one of at a time; a mine on a border has one place in each country. */
+export const SINGLE: ReadonlySet<RelationKind> = new Set(["part_of", "parent", "located_in"]);
+
+/** Of rows that hold on one day: where a merge brought together two of a SINGLE kind, a person's stands, not the seed's. */
+export function personFirst(rows: readonly RelationRow[]): RelationRow[] {
+  const slot = (r: RelationRow) => `${r.entityId} ${r.kind} ${r.kind === "located_in" ? r.value!.slice(0, 2) : ""}`;
+  const taken = new Set(rows.filter((r) => r.origin === "admin" && SINGLE.has(r.kind)).map(slot));
+  return rows.filter((r) => r.origin === "admin" || !taken.has(slot(r)));
+}
+
 /** What a stored row says about whether the seed may add beside it. */
 export type StoredRelation = Pick<RelationRow, "entityId" | "kind" | "targetId" | "value" | "expiresOn" | "origin" | "status">;
 

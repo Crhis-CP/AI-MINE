@@ -7,7 +7,7 @@ import { type Db, sql } from "../../db.ts";
 import { buildIndex, type EntityIndex, LINKER_VERSION, mergeResolver } from "./link.ts";
 import type { EntityLink, EntityRow, RelationRow, StatementRow } from "./model.ts";
 import { aliasKey } from "./normalize.ts";
-import { addableRelations, currentRelations, relationFact, type StoredRelation } from "./relations.ts";
+import { addableRelations, currentRelations, personFirst, relationFact, type StoredRelation, withoutOverruled } from "./relations.ts";
 import { type SeedRows, seedRows } from "./seed.ts";
 
 export interface LoadedIndex {
@@ -92,7 +92,7 @@ export async function loadEntityIndex(db: Db = sql, now = Date.now()): Promise<L
     status: r.status,
     mergedInto: r.merged_into,
   }));
-  const relations = currentRelations(withSeed(stored?.relations ? await storedRelations(db) : [], mergeResolver(entityRows)), day);
+  const relations = personFirst(currentRelations(withSeed(stored?.relations ? await storedRelations(db) : [], mergeResolver(entityRows)), day));
   const index = buildIndex(
     entityRows,
     statements.map((r) => ({
@@ -113,14 +113,16 @@ export async function loadEntityIndex(db: Db = sql, now = Date.now()): Promise<L
 
 /**
  * The stored relations and those the next seed load would add, so relations never depend on when it runs, with every id
- * that of its merge winner; a row that names a retired entity, or that a merge turned on itself, is left out.
+ * that of its merge winner; a row that names a retired entity, that a merge turned on itself, or that a person has
+ * overruled on either side of a merge, is left out.
  */
 function withSeed(stored: readonly RelationRow[], resolve: (id: string) => string | null): RelationRow[] {
-  return [...stored, ...addableRelations(seedRows().relations, stored, resolve)].flatMap((r) => {
+  const rows = [...stored, ...addableRelations(seedRows().relations, stored, resolve)].flatMap((r) => {
     const entityId = resolve(r.entityId),
       targetId = r.targetId && resolve(r.targetId);
     return entityId && (r.targetId === null || targetId) && entityId !== targetId ? [{ ...r, entityId, targetId }] : [];
   });
+  return withoutOverruled(rows);
 }
 
 /** withSeed over the database as `tx` sees it, for a change that is checked against it (admin.ts addRelation). */

@@ -8,8 +8,8 @@
 // No caller yet: the back-office page comes later (design L, PR-J).
 import { audit } from "../../admin/auth.ts";
 import { sql } from "../../db.ts";
-import type { RelationKind } from "./model.ts";
-import { COMPANY_OR_ASSET } from "./relations.ts";
+import type { RelationKind, RelationRow } from "./model.ts";
+import { COMPANY_OR_ASSET, SINGLE } from "./relations.ts";
 import { relationsForEdit } from "./store.ts";
 
 export type MergeRefusal =
@@ -169,11 +169,20 @@ const JOINS: Record<RelationKind, { from: "asset" | "company" | "any"; to: "asse
   mineral: { from: "asset", to: null },
 };
 
-/** Kinds an entity has one of at a time; a mine on a border has one place in each country. */
-const SINGLE: ReadonlySet<RelationKind> = new Set(["part_of", "parent", "located_in"]);
-
+type Day = string | null | undefined;
 /** Whether a span that starts on `start` begins before one that ends on `end`; an open side always does. */
-const before = (start: string | null | undefined, end: string | null | undefined) => !start || !end || start < end;
+const before = (start: Day, end: Day) => !start || !end || start < end;
+
+/** Whether, on some day from `start` until `end`, `id` is `whole` or belongs to it, however many steps up. */
+function belongsTo(rows: readonly RelationRow[], id: string, whole: string, start: Day, end: Day, seen: readonly string[] = []): boolean {
+  if (id === whole) return true;
+  return rows.some((r) => {
+    if (r.entityId !== id || !r.targetId || seen.includes(id)) return false;
+    const from = before(start, r.effectiveOn) ? (r.effectiveOn ?? start) : start;
+    const until = before(end, r.expiresOn) ? (end ?? r.expiresOn) : r.expiresOn;
+    return before(from, until) && belongsTo(rows, r.targetId, whole, from, until, [...seen, id]);
+  });
+}
 
 /** Adds one relation as a person's own. `object` is an entity id, or the code for located_in and mineral. */
 export async function addRelation(input: {
@@ -211,11 +220,8 @@ export async function addRelation(input: {
     if (beside.includes(object)) throw new RelationRefused("exists");
     const clash = kind === "located_in" ? beside.some((place) => place.slice(0, 2) === object.slice(0, 2)) : beside.length > 0;
     if (SINGLE.has(kind) && clash) throw new RelationRefused("only_one");
-    if (target && (kind === "part_of" || kind === "parent")) {
-      const above = new Set([target]);
-      for (const id of above) for (const r of active) if (r.entityId === id && r.targetId) above.add(r.targetId);
-      if (above.has(entityId)) throw new RelationRefused("circular");
-    }
+    if (target && (kind === "part_of" || kind === "parent") && belongsTo(active, target, entityId, input.effectiveOn, input.expiresOn))
+      throw new RelationRefused("circular");
     const [row] = await tx<{ id: number }[]>`
       INSERT INTO entities.relations (entity_id, kind, target_id, value, share, source_url, checked_on, effective_on, expires_on, origin, updated_by)
       VALUES (${entityId}, ${kind}, ${target}, ${target ? null : object}, ${input.share ?? null}, ${sourceUrl}, ${checkedOn}::date,
