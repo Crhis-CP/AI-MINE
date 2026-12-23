@@ -63,6 +63,8 @@ after(async () => {
 });
 
 const today = beijingDate(Date.now());
+/** Still ahead whatever the day: the page stops listing a deadline once it has passed. */
+const DEADLINE = beijingDate(Date.now() + 90 * 86400_000);
 /** The page of the site: what the workflow publishes for this document, with the full interpretation qualified. */
 async function published(input: FixtureDocument) {
   const f = await documentFixture(input);
@@ -136,6 +138,7 @@ async function parity(input: FixtureDocument) {
   assert.deepEqual(readerLines(briefAlone(exam.policy, today), today), lines);
   return { ...exam, lines };
 }
+const zhDay = (day: string) => day.replace(/^(\d+)-0?(\d+)-0?(\d+)$/, "$1年$2月$3日");
 const text = (lines: readonly ReaderLine[]) => lines.map((line) => `${line.section}｜${line.text}`).join("\n");
 
 /** A decree whose every paragraph is its own: what the site has translated before, it does not ask for again. */
@@ -145,7 +148,7 @@ const decree = (number: string): FixtureDocument => ({
   body: `Ciudad de Buenos Aires, 03/11/2026. Decreto ${number}
 ARTÍCULO 1°.- Por el Decreto ${number}, sustitúyese el artículo 22 de la Ley N° 24.196 de Inversiones Mineras por el siguiente: "Las provincias no podrán percibir regalías mineras superiores al tres por ciento (3%)".
 ARTÍCULO 2°.- El Decreto ${number} entrará en vigencia el 2026-11-15.
-ARTÍCULO 3°.- Las empresas mineras alcanzadas por el Decreto ${number} presentarán la declaración jurada hasta el 2026-12-31.`,
+ARTÍCULO 3°.- Las empresas mineras alcanzadas por el Decreto ${number} presentarán la declaración jurada hasta el ${DEADLINE}.`,
   language: "es",
   jurisdiction: "AR",
   type: "decreto",
@@ -182,9 +185,9 @@ function fullReply(input: Payload): Payload {
       },
     ],
   };
-  const filing = quoted("presentarán la declaración jurada hasta el 2026-12-31");
+  const filing = quoted(`presentarán la declaración jurada hasta el ${DEADLINE}`);
   reply.legal_state.deadlines = [
-    { time: time("2026-12-31", "deadline"), text: "提交宣誓声明", scope: "矿业企业", occurrence: "planned", condition: "已取得资格", evidence_ids: filing },
+    { time: time(DEADLINE, "deadline"), text: "提交宣誓声明", scope: "矿业企业", occurrence: "planned", condition: "已取得资格", evidence_ids: filing },
   ];
   reply.gaps = ["省级细则尚未公布。"];
   return reply;
@@ -195,7 +198,7 @@ test("a decree with the full interpretation reads the same in the exam as on the
   const { record, lines } = await parity(decree("900/2026"));
   assert.equal(record.complete, true, record.state);
   const page = text(lines);
-  for (const words of ["要点｜矿业规定要点", "谁要做什么｜", "2026年11月15日生效", "2026年12月31日", "要留意的｜省级细则尚未公布"])
+  for (const words of ["要点｜矿业规定要点", "谁要做什么｜", "2026年11月15日生效", zhDay(DEADLINE), "要留意的｜省级细则尚未公布"])
     assert.ok(page.includes(words), `${words}\n${page}`);
 });
 
