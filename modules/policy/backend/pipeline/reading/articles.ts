@@ -8,7 +8,7 @@
  * the one before it still says its number, but a reference that is taken for one has every article behind it counted
  * under the wrong one.
  */
-import { ANNEX_GOES_ON, ANNEX_NUMBER, beginsAnnex, headingOf } from "../../core/provisions.ts";
+import { ANNEX_GOES_ON, ANNEX_NUMBER, beginsAnnex, headingOf, ZH_GOES_ON_BEHIND } from "../../core/provisions.ts";
 import type { LayoutBlock } from "./layout.ts";
 
 const NUMERAL = String.raw`[零〇一二两三四五六七八九十百千\d０-９]+`,
@@ -27,24 +27,29 @@ const NUMERAL = String.raw`[零〇一二两三四五六七八九十百千\d０-�
     ].join("|"),
     "gu",
   ),
-  /** What goes on to the word "附件" or "ANEXO" behind it, "具体样式见附件", "el presente ANEXO"; a date does not. */
-  GLUED = /(?:(?!日)\p{Script=Han}|(?<!\p{L})\p{Ll}+\s*)$/u,
+  /** What goes on to the word "附件" or "ANEXO" behind it, "具体样式见附件", "el presente ANEXO", "la Resolución N° 5/2020 ANEXO I"; a date does not. */
+  GLUED =
+    /(?:(?!日)\p{Script=Han}|(?<!\p{L})\p{Ll}+\s*|(?<!\p{L})(?:el|la|los|las|del|al|de|su)\s+\p{Lu}[^,;:]{0,60}?N[°º]\s*[\d.]+(?:\/\d{2,4})?\s+(?:[-–—]\s*)?)$/u,
   /**
    * The words behind it: nothing in them ends a sentence but a full stop at the end. One behind a number or a letter
-   * ends none: "1. OBJETO", "RESOLUCIÓN S.M. N° 45/2026", and what stands in brackets belongs to the title.
+   * ends none, nor does an abbreviation: "1. OBJETO", "RESOLUCIÓN S.M. N° 45/2026", "del Art. 7°". What stands in brackets
+   * belongs to the title. Before or behind a comma stands no title: "Anexo I de la Ley N° 8.200, Artículo 1°".
    */
   TITLE_WORDS =
-    /^(?!\s*[,，])(?:\s*[.:：]{1,2})?(?:[^.;:。；：，！!？?《》()（）]|\.(?<=\d\.(?=\d)|(?<![\p{L}\d])(?:\d{1,3}|[IVXLC]{1,5}|\p{Lu}|N[Rr][Oo])\.)|《[^《》]{2,80}》|[(（][^()（）]{0,200}(?:[)）]|$)|[)）]){0,300}(?:\.\s*)?$/u,
+    /^(?!\s*[,，]|[\s\S]*[,，]\s*$)(?:\s*[.:：]{1,2})?(?:[^.;:。；：，！!？?《》()（）]|\.(?<=\d\.(?=\d)|(?<![\p{L}\d])(?:\d{1,3}|[IVXLC]{1,5}|\p{Lu}|N[Rr][Oo]|[Aa][Rr][Tt]|[Ii][Nn][Cc]|[Rr]es|[Dd]ec)\.)|《[^《》]{2,80}》|[(（][^()（）]{0,200}(?:[)）]|$)|[)）]){0,300}(?:\.\s*)?$/u,
   /** Whether they hold a name: "附件1所列…" goes on to a sentence. */
-  NAME = new RegExp(String.raw`^(?!\s*${ANNEX_GOES_ON}).*?(?:\p{Script=Han}{2}|\p{L}{4})`, "su"),
+  NAME = new RegExp(String.raw`^(?!\s*${ANNEX_GOES_ON}|(?!：)(?:${ZH_GOES_ON_BEHIND})).*?(?:\p{Script=Han}{2}|\p{L}{4})`, "su"),
   /** What a title begins behind, if nothing else says that it is one. */
   OPENING = /(?:^|[.。！!？?]["”’»)）\]]*)\s*$/u,
+  /** The date below a signature: "2025年6月18日", "Salta, 18 de junio de 2025". */
+  DATED = /(?:[\d一二三四五六七八九十]\s*日|(?<!\p{L})de\s+\d{4})\s*$/u,
   INTRODUCED = /[:：]\s*$/u,
   INTRODUCES = /^\s*[:：–—-]/u,
   /** What stands behind the number of an annex in its title: a mark, a space or nothing. */
   PARTED = /^(?:\s*[.:：、–—-]{1,2}|(?=\s|$))/u,
   ANNEX_LINE = new RegExp(String.raw`^\s*(?:[(（[【]\s*)?${ANNEX}\s*[)）\]】]?${PARTED.source.slice(1)}`, "u"),
-  SENTENCE_END = /[.。！!？?]["”’»)）\]]*\s*$/u,
+  /** Behind it a sentence of its own can stand in brackets. */
+  SENTENCE_END = /[.。！!？?]["”’»)）\]]*(?:\s*[(（][^()（）]{1,100}[)）])?\s*$/u,
   ABBREVIATIONS = "conf|cfr?|v|ver|arts?|incs?|cit|op|p[áa]gs?|n[úu]m|nro|sgtes?|ss|concs?|cc|ap|dec|res|disp",
   /** "conf. Art. 19 - …": the full stop of an abbreviation. */
   ABBREVIATED = new RegExp(String.raw`(?<!\p{L})(?:${ABBREVIATIONS})\.\s*$`, "iu"),
@@ -52,16 +57,21 @@ const NUMERAL = String.raw`[零〇一二两三四五六七八九十百千\d０-�
   FIRST_END = new RegExp(String.raw`[。！!？?:：]|(?<!(?<!\p{L})(?:${ABBREVIATIONS}|(?<!(?:anexo|t[íi]tulo|secci[óo]n)\s+)\p{L}))\.["”’»)）\]]*\s`, "iu"),
   /** A word that can be the last one of a sentence whose full stop was not read. */
   LAST_WORD = /(?<!\p{Script=Latin})(?:\p{L}{4,}|[\d０-９]+[°ºª]?|[ivxlc]+|\p{Script=Han}+)\s+$/iu,
-  /** What only names the article behind it: "del Art. 22", "el citado Artículo 5°", "按照《某某办法》附件1第一条", "违反第一条". */
+  /** What only names the article behind it: "del Art. 22", "el citado Artículo 5°", "按照《某某办法》附件1第一条", "违反第一条", "标准与第一条不一致的". */
   CITING = new RegExp(
     [
       `(?<!\\p{L})(?:${["al", "de", "del", "el", "la", "los", "las", "en", "por", "con", "como", "según", "segun", "conforme", "mediante"].flatMap((word) => [word, word.toUpperCase()]).join("|")}|[aeoy]|(?:pre)?citad[oa]s?|referid[oa]s?|mencionad[oa]s?|dich[oa]s?)\\s+$`,
       String.raw`(?:(?:依照|按照|依据|根据|遵照|参照|比照|违反|符合)|见(?=\s*《))\s*(?:《[^《》]{1,80}》\s*(?:[(（][^()（）]{0,60}[)）])?\s*)?(?:附\s*[件表录][\p{L}\d]{0,3})?\s*$`,
+      "[与和及或同按依以由对将在从自至到于除]$",
+      "[本该](?:办法|规定|细则|条例|规程|规则|标准|制度|方案|通知|决定|意见|公告|法)$",
     ].join("|"),
     "u",
   ),
-  /** A bracket that has not closed yet: "（根据《某某条例》第十条制定）". */
-  BRACKET = /[(（][^()（）]*$/u,
+  /**
+   * Behind it stands the article of a law that is named if no space parts the number from its words: a bracket that has not
+   * closed yet, "（根据《某某条例》第十条制定）", or the name of that law in a sentence, "附件1的标准低于《某某条例》第一条标准的".
+   */
+  NAMED_IF_GLUED = /[(（][^()（）]*$|附\s*[件表录](?![^。；《》]*[:：]\s*《[^《》]*》$)[^。；《》]{0,60}《[^《》]{1,80}》$/u,
   /** What goes on from the number of an article to what is said about it: "第八条的规定", "第八条执行。". */
   REFERS = new RegExp(
     String.raw`^(?:[的之、，。；：）》]|所[称列述指]|第\s*${NUMERAL}\s*[款项]|(?:[至及和或与]者?|以及)\s*第|(?:规定|要求|明确)的|(?:规定|要求|执行|办理|处理|处罚)[，。；）])`,
@@ -86,7 +96,13 @@ type Place = { block: number; at: number };
  * introduce; `plain`, at that of another or behind the end of a sentence; `named`, with a name, further on in an article
  * than its first sentence; or `within` a sentence that can as well only name it.
  */
-type Title = Place & { isAnnex: boolean; hasName: boolean; stands: "apart" | "plain" | "named" | "within" };
+type Title = Place & {
+  isAnnex: boolean;
+  hasName: boolean;
+  /** The words before it go on to it: "en su ANEXO I", "la Resolución N° 5/2020 ANEXO I". */
+  isCited: boolean;
+  stands: "apart" | "plain" | "named" | "within";
+};
 /** What may be the beginning of an article. `isFull`: it is written as a beginning is, "ARTÍCULO 2°.-", "Art. 2° La" or "第二条 ". */
 type Written = {
   number: number;
@@ -137,9 +153,10 @@ function titlesOf(text: string, { block, at }: Place, above: string, isLast: boo
     const words = text.slice(index + mark.length, next),
       before = text.slice(Math.max(0, index - 40), index),
       isAnnex = groups!.annex !== undefined,
-      isGlued = GLUED.test(before) || (mark.startsWith("Anexo") && /\p{Ll}\s*$/u.test(before)),
+      isCited = GLUED.test(before),
+      isGlued = isCited || (mark.startsWith("Anexo") && /\p{Ll}\s*$/u.test(before)),
       isFirst = !before.trim() && index <= 40,
-      isOpening = (OPENING.test(before) && !ABBREVIATED.test(before)) || (!isAnnex && INTRODUCED.test(before)),
+      isOpening = (OPENING.test(before) && !ABBREVIATED.test(before)) || (isAnnex ? DATED : INTRODUCED).test(before),
       hasName = NAME.test(words),
       // "…印发附件：某某办法", "Ana López Anexo I - Régimen": behind such a mark stands the name of an annex. "附件1《某某条例》第一条" names an article of that law.
       isIntroduced = INTRODUCES.test(words),
@@ -150,6 +167,7 @@ function titlesOf(text: string, { block, at }: Place, above: string, isLast: boo
         at: at + index,
         isAnnex,
         hasName,
+        isCited,
         stands: isFirst && !INTRODUCED.test(above) ? "apart" : isFirst || isOpening ? "plain" : isNamed ? "named" : "within",
       };
     isRight &&= TITLE_WORDS.test(words);
@@ -232,13 +250,13 @@ function headsOf(blocks: readonly LayoutBlock[]): Head[] {
         written = isNamed ? null : writtenAs(text.slice(index, index + 300), at > 0),
         // A sentence that names an article ends with "ARTÍCULO 2°." as well.
         isHeading = written !== null && (/^\.[-–—]$/u.test(written.mark ?? "") || (style === `${written.word}${written.mark}` && !style.endsWith("."))),
-        isTitled = annex !== undefined && (annex.stands !== "within" || (isHeading && !annex.hasName));
-      if (written && (written.isFull || !at || !BRACKET.test(before.slice(-200)))) {
+        isTitled = annex !== undefined && (annex.stands !== "within" || (isHeading && !annex.hasName && !annex.isCited));
+      if (written && (written.isFull || !at || !NAMED_IF_GLUED.test(before.slice(-200)))) {
         // "…de la Resolución N° 12 CAPÍTULO III. CAPÍTULO I OBJETO": what stands before a plain title belongs to the sentence.
         const first = titles.findIndex((title) => isPlain(title) || title.isAnnex),
           chapters = first < 0 ? [] : titles.slice(first).filter(({ isAnnex }) => !isAnnex),
           isBelow = (chapters.length > 0 && (isPlain(titles[first]!) || chapters.some(isPlain))) || (annex?.hasName && isPlain(annex) && /\s$/u.test(before));
-        const behind = isBelow ? "sentence" : behindWhat(before, isTitled || annex?.hasName === false);
+        const behind = isBelow ? "sentence" : behindWhat(at ? text.slice(Math.max(0, at - 200), at) : before, isTitled || annex?.hasName === false);
         if ((!at || behind === "sentence") && written.word !== "第") style = `${written.word}${written.mark}`;
         heads.push({
           block,
@@ -302,7 +320,7 @@ function beginsAnew(head: Head, last: Head, title: Title, behind: readonly Head[
     head.chapters.length > 0 ||
     title.block < head.block ||
     (head.isTitled && (title.hasName || (head.behind === "mark" && isPlain(title))));
-  return isWritten && (title.stands !== "within" || head.isHeading) && steps <= LEFT_OUT;
+  return isWritten && (title.stands !== "within" || (head.isHeading && !title.isCited)) && steps <= LEFT_OUT;
 }
 
 /**

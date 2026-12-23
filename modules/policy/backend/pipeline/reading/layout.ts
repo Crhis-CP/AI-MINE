@@ -11,6 +11,7 @@
  *
  * Coordinates are the page as displayed: origin top left, y grows downwards, in PDF points.
  */
+import { isAnnexTitle } from "../../core/provisions.ts";
 import { edgeLines } from "./edges.ts";
 
 export type Run = { text: string; x: number; y: number; width: number; size: number };
@@ -43,8 +44,9 @@ type Element = { line: Line; beside?: "head" | "counting"; table?: undefined } |
 const HAN = /[\p{Script=Han}　-〿＀-￯]/u;
 const FINISHED = /[.;:。；：！？!?…]["”’»)）\]】]*$/u;
 /** How a clause, item or heading of a legal text begins. Case matters: a wrapped "artículo 5°" is a reference. */
-const MARKER =
-  /^(?:(?:ART[ÍI]CULO|Art[íi]culo|ART\.|Art\.|T[ÍI]TULO|T[íi]tulo|CAP[ÍI]TULO|Cap[íi]tulo|SECCI[ÓO]N|Secci[óo]n|ANEXO|Anexo|ARTICLE|Article|SECTION|Section|CHAPTER|Chapter|ANNEX|Annex|SCHEDULE|Schedule)(?![\p{L}])|第\s*[零〇一二三四五六七八九十百千\d]+\s*[编章节条]|附\s*[件表录](?!\p{Script=Han}|\s*[\d一二三四五六七八九十]{1,3}\s*[，；。、和及与所的中规执])|[（(](?:[一二三四五六七八九十]{1,3}|\d{1,3}|[a-zñ]{1,2}|[ivxlc]{1,5})[)）]|[一二三四五六七八九十]{1,3}、|(?:\d{1,3}|[A-Za-zñ]|[ivxlc]{1,5})(?:[)）]|\.-?(?=\s|\p{Script=Han}|$)|、|．)|\d{1,2}(?:\.\d{1,2}){1,4}\.?(?=\s|\p{Script=Han})|[•·▪◦‣–—-]\s)/u;
+const CLAUSE =
+  /^(?:(?:ART[ÍI]CULO|Art[íi]culo|ART\.|Art\.|T[ÍI]TULO|T[íi]tulo|CAP[ÍI]TULO|Cap[íi]tulo|SECCI[ÓO]N|Secci[óo]n|ANEXO|Anexo|ARTICLE|Article|SECTION|Section|CHAPTER|Chapter|ANNEX|Annex|SCHEDULE|Schedule)(?![\p{L}])|第\s*[零〇一二三四五六七八九十百千\d]+\s*[编章节条]|[（(](?:[一二三四五六七八九十]{1,3}|\d{1,3}|[a-zñ]{1,2}|[ivxlc]{1,5})[)）]|[一二三四五六七八九十]{1,3}、|(?:\d{1,3}|[A-Za-zñ]|[ivxlc]{1,5})(?:[)）]|\.-?(?=\s|\p{Script=Han}|$)|、|．)|\d{1,2}(?:\.\d{1,2}){1,4}\.?(?=\s|\p{Script=Han})|[•·▪◦‣–—-]\s)/u;
+const isMarker = (text: string): boolean => CLAUSE.test(text) || (/^[(（[【]?\s*附/u.test(text) && isAnnexTitle(text));
 
 const near = (a: number, b: number, tolerance: number) => Math.abs(a - b) <= tolerance;
 const overlap = (a0: number, a1: number, b0: number, b1: number) => Math.min(a1, b1) - Math.max(a0, b0);
@@ -80,7 +82,7 @@ export function joinText(before: string, after: string, whole = ""): string {
 export const spaceBetween = (before: string, after: string): string => (joinText(before.slice(-1), after.slice(0, 1)).length > 2 ? " " : "");
 
 /** Whether a text that breaks off goes on in the next one: it is not finished, and the next does not begin a clause. */
-export const continues = (before: string, after: string) => !FINISHED.test(before.trimEnd()) && !MARKER.test(after.trimStart());
+export const continues = (before: string, after: string) => !FINISHED.test(before.trimEnd()) && !isMarker(after.trimStart());
 
 /** Runs in the order the page draws them, which for generated documents is the reading order, also inside table cells. */
 function linesOf(runs: readonly Run[], page: number): Line[] {
@@ -131,7 +133,7 @@ function runningOn(parts: readonly Part[]): { share: number; starts: Set<number>
     if (!before) continue;
     const figure = /^[^\p{L}]*\d/u.test(part.text),
       goesOn = HAN.test(part.text[0]!) ? before.x1 > edge - 2 * before.size : /^[^\p{L}]*\p{Ll}/u.test(part.text);
-    if (!figure && goesOn && !FINISHED.test(before.text) && !MARKER.test(part.text)) on++;
+    if (!figure && goesOn && !FINISHED.test(before.text) && !isMarker(part.text)) on++;
     else {
       starts.add(i);
       if (!figure) anew++;
@@ -462,7 +464,7 @@ function startsParagraph(
   if (line.row || (cell && line.x0 < cell.to - 0.5 * line.size)) return true;
   const before = cell ? { ...above, x0: cell.to, text: above.text.slice(cell.at + 1) } : above,
     size = Math.max(before.size, line.size),
-    marker = MARKER.test(line.text),
+    marker = isMarker(line.text),
     finished = FINISHED.test(before.text);
   if (Math.abs(before.size - line.size) > 0.12 * size) return true;
   const right = rightEdge(before, columnsOf.get(before.page)!),
@@ -484,7 +486,7 @@ function startsParagraph(
   if (before.page !== line.page) return marker ? line.x0 < before.x0 - 0.5 * size : finished && !/^\p{Ll}/u.test(line.text);
   if (line.y - before.y > (pitch + 0.3) * size) return true;
   // Hanging text under "a)" and the first-line indent of the paragraph before are the paragraph's own shape.
-  const item = open.count === 1 && MARKER.test(before.text) && !/^(?:ART|Art|第)/u.test(before.text);
+  const item = open.count === 1 && isMarker(before.text) && !/^(?:ART|Art|第)/u.test(before.text);
   // Chinese paragraphs begin two characters in, also when the one before happened to fill its last line.
   if (han && finished && open.count === 1 && !item && near(line.x0, before.x0, 0.5 * size) && line.x0 - left > 1.2 * size) return true;
   if (line.x0 > before.x0 + 1.2 * size) return !item;

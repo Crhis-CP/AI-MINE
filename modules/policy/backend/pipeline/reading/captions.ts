@@ -3,6 +3,8 @@
  * head or the foot of a recognised page they stand between the two halves of a sentence. A sentence may go on with the
  * same words, "表1所列的标准执行" or "Tabla 2 del Anexo I, que se actualizará": what follows them tells the two apart.
  */
+import { ZH_LIKELY_GOES_ON } from "../../core/provisions.ts";
+
 const PICTURES =
   "fig(?:\\.|ura|ure)?|cuadro|tabla|table|gr[áa]fico|ilustraci[óo]n|esquema|(?:dia|organi|flujo|crono)grama|mapa|map|plano|l[áa]mina|croquis|imagen|image|foto(?:graf[íi]a)?|planilla|vista\\s+(?:general|panor[áa]mica|a[ée]rea|satelital|lateral|frontal|en\\s+planta)|(?:corte|perfil)\\s+(?:transversal|longitudinal|geol[óo]gico|topogr[áa]fico)";
 /** "Figura N° 2", "Figura 1a", "Tabla A-1", "Continuación Cuadro I", "图1-1", "续表二", "（图3）". */
@@ -21,6 +23,7 @@ const OF_PICTURE =
   /^(?!.*(?:不[小大低少高]于|以[上下内]|标[注明示]|注明|应当?|[必须需]|盖|签|[份套]|复印|扫描|电子|纸质)).*(?:比例|坐标|单位|局部|续|示意|放大|\d\s*:\s*\d)/u;
 /** "附图 某某矿区地形地质图": the word, and behind it a title of the same kind. */
 const ATTACHED = /^附([图表])\s+[^,;:。]{2,40}\1$/u;
+const ZH_TITLE = new RegExp(`^(?!${ZH_LIKELY_GOES_ON})\\p{Script=Han}`, "u");
 const UNNUMBERED = new RegExp(`^(?:${PICTURES})(?!\\p{L})`, "iu");
 
 export function isCaption(words: string): boolean {
@@ -37,7 +40,7 @@ export function isCaption(words: string): boolean {
       !title ||
       /^(?:[.:–—-]|、(?!附?[图表])|\((?:cont|续))/iu.test(title) ||
       (/^\p{Lu}/u.test(title) && !/;/u.test(title)) ||
-      (/^(?![所中的为是列规和及与至或以之内外上下])\p{Script=Han}/u.test(title) && !/[,;。]/u.test(title))
+      (ZH_TITLE.test(title) && !/[,;。]/u.test(title))
     );
   }
   const named = /^\p{Lu}/u.test(text) ? UNNUMBERED.exec(text) : null;

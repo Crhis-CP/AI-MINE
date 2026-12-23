@@ -7,6 +7,7 @@
  * What was fetched is told apart by what the files say themselves: the words that link them, the heading they begin
  * with, the file number on their pages. Nothing stands in for an annex silently that may be something else.
  */
+import { ANNEX_GOES_ON, ZH_LIKELY_GOES_ON } from "../../core/provisions.ts";
 import { standsIn } from "./likeness.ts";
 
 export type Annex = {
@@ -108,7 +109,11 @@ const ZH_BEHIND = /([\p{Script=Han}]{0,4})(?:附后|附于[文本]?后)/gu;
 const ZH_ENTRY = new RegExp(`(?:^|\\s)(?:附\\s*件\\s*)?(${ZH_NUMERAL})\\s*[.、:]\\s*(?!\\d)`, "gu");
 const ZH_LIST_HEAD = /^附\s*件?\s*:\s*/u;
 const ZH_BULLET = /^[·•▪■◆●*–—-]+\s*/u;
-const ZH_HEADING = new RegExp(`^附\\s*([件表录图])\\s*(?:(${ZH_NUMERAL})|(?!${ZH_NUMERAL}))\\s*[:.、]?\\s*((?![所中的规由为是和及与或至、])[^。;,]*)$`, "u");
+/** "附件1", and its name behind a mark, a space or nothing: "附件1：某某办法", "附件1 中央财政…". A sentence goes on otherwise: "附件1中的标准". */
+const ZH_HEADING = new RegExp(
+  `^附\\s*([件表录图])\\s*(?:(${ZH_NUMERAL})|(?!${ZH_NUMERAL}))(?:\\s*(?:[:.]|、(?!\\s*[附\\d]))\\s*|\\s+(?!${ANNEX_GOES_ON})|(?!${ZH_LIKELY_GOES_ON}))((?!\\s)[^。;,]*)$`,
+  "u",
+);
 const isZhHeading = (text: string) => text.length <= 60 && ZH_HEADING.test(text);
 const ZH_CLOSING: Closing = {
   ends: /^(?:相关(?:链接|阅读|稿件|文件|解读|附件|信息|报道)|[上下]一[篇条]|扫一扫)/u,

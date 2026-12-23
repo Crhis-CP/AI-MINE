@@ -67,6 +67,10 @@ test("right behind its number an article begins with any word but one that only 
       "第三方机构应当独立核查。",
       "至少每年检查一次。",
       "前期工作经费列入预算。",
+      "中止勘查的，应当报告。",
+      "第一类矿山应当配备备用电源。",
+      "规费按年缴纳。",
+      "至迟在三十日内答复。",
     ],
     refers = [
       "规定的条件不适用。",
@@ -77,8 +81,11 @@ test("right behind its number an article begins with any word but one that only 
       "及第九条不适用。",
       "前款除外。",
       "项下的费用除外。",
+      "中部分内容已经失效。",
+      "中国务院有关部门的职责不变。",
+      "第（二）项除外。",
     ],
-    numbers = "一二三四五六七八";
+    numbers = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二"];
   assert.deepEqual(
     splitProvisions(
       starts.map((words, n) => `第${numbers[n]}条${words}`),
@@ -350,6 +357,9 @@ test("the title of an annex: with a number, a mark or alone; with only a space b
     ["附件 中外合作勘查办法", "附件"],
     ["附件1中央和省级收益管理办法", "附件-1"],
     ["附件（一）所有权人登记办法", "附件-一"],
+    ["附件一 一般示例废物管理办法", "附件-一"],
+    ["附件 一般示例废物管理办法", "附件"],
+    ["附件1 中牟县采矿权出让办法", "附件-1"],
   ] as const)
     assert.deepEqual(
       keys(["第一条 予以批准。", "第二条 自公布之日起施行。", title, "第一条 目的。", "第二条 范围。"], "zh-CN"),
@@ -358,11 +368,17 @@ test("the title of an annex: with a number, a mark or alone; with only a space b
     );
   // A sentence that goes on with the word is none, also above the first article; the annex counts for itself, so nothing
   // is said about the numbers before it.
-  for (const named of ["附件所列的样式填写", "附件中的表格填写", "附件1所附的说明执行"]) {
+  for (const named of ["附件所列的样式填写", "附件中的表格填写", "附件1所附的说明执行", "附件1中有关标准执行", "附件1、附件2执行", "附件1和附件2执行"]) {
     assert.deepEqual(keys(["第一条 应当按照", named, "第二条 自公布之日起施行。"], "zh-CN"), ["1", "2"]);
     assert.deepEqual(keys(["申请人应当按照", named, "第一条 予以批准。", "第二条 自公布之日起施行。"], "zh-CN"), ["1", "2"]);
   }
-  for (const named of ["Anexo de la presente", "ANEXO I que integra la presente", "Anexo I del presente acto"]) {
+  for (const named of [
+    "Anexo de la presente",
+    "ANEXO I que integra la presente",
+    "Anexo I del presente acto",
+    "Anexo I de la Resolución N° 5/2026,",
+    "Anexo I de la Resolución N° 5/2026 por el siguiente:",
+  ]) {
     assert.deepEqual(keys(["ARTÍCULO 1°.- Apruébase el", named, "ARTÍCULO 2°.- Comuníquese."], "es"), ["1", "2"]);
     assert.deepEqual(keys(["VISTO el Reglamento que figura como", named, "ARTÍCULO 1°.- Apruébase.", "ARTÍCULO 2°.- Comuníquese."], "es"), ["1", "2"]);
   }
