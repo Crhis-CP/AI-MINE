@@ -1,6 +1,6 @@
 // The library's first rows, built from what the code already says about companies: the tag vocabulary
 // (ENTITIES, PUBLISHER_DOMAINS), the name glossary, and seed-data.ts for the rest; and the mines, projects and
-// smelters of asset-data.ts. The company lists stay where they are, because they are part of prompt bytes and
+// smelters of asset-data.ts with the relations of relation-data.ts. The company lists stay where they are, because they are part of prompt bytes and
 // reader filters; the library copies them once and grows in the database from there.
 import { NAME_GLOSSARY } from "@amp/industry/name-glossary";
 import { ENTITIES, PUBLISHER_DOMAINS } from "@amp/industry/taxonomy";
@@ -8,6 +8,8 @@ import { guardedByLexicon } from "./link.ts";
 import type { AliasScope, EntityOrigin, EntityRow, RelationRow, StatementRow } from "./model.ts";
 import { aliasKey, hasHan } from "./normalize.ts";
 import { SEED_ASSETS } from "./asset-data.ts";
+import { SEED_RELATIONS, SEED_RELATIONS_CHECKED } from "./relation-data.ts";
+import { COMPANY_OR_ASSET } from "./relations.ts";
 import { ALIAS_RULES, type AliasSpec, EXTRA_ALIASES, EXTRA_COMPANIES, GLOSSARY_IDS, TICKERS } from "./seed-data.ts";
 
 export interface SeedRows {
@@ -77,17 +79,31 @@ export function seedRows(): SeedRows {
   for (const [id, aliases] of Object.entries(EXTRA_ALIASES)) for (const alias of aliases) statement(id, "alias", alias, "seed");
   for (const [id, symbols] of Object.entries(TICKERS)) for (const symbol of symbols) statement(id, "ticker", symbol, "seed");
 
-  const relations: RelationRow[] = [];
-  for (const { id, nameZh, nameOriginal, aliases, partOf } of SEED_ASSETS) {
+  for (const { id, nameZh, nameOriginal, aliases } of SEED_ASSETS) {
     entity({ id, nameZh: nameZh ?? null, nameOriginal, showOriginal: !hasHan(nameOriginal), origin: "seed" }, "asset");
     for (const alias of aliases) statement(id, "alias", alias, "seed");
-    if (partOf) relations.push({ entityId: id, kind: "part_of", targetId: partOf });
   }
+  const relations = SEED_RELATIONS.map(([entityId, kind, object, sourceUrl, share]): RelationRow => {
+    const points = COMPANY_OR_ASSET.has(kind);
+    return {
+      entityId,
+      kind,
+      targetId: points ? object : null,
+      value: points ? null : object,
+      share: share ?? null,
+      sourceUrl,
+      checkedOn: SEED_RELATIONS_CHECKED,
+      effectiveOn: null,
+      expiresOn: null,
+      origin: "seed",
+      status: "active",
+    };
+  });
 
   const ids = new Set(entities.map((e) => e.id));
   const stray = statements.find((s) => !ids.has(s.entityId));
   if (stray) throw new Error(`seed statement for unknown entity ${stray.entityId}`);
-  const unknown = relations.find((r) => !ids.has(r.targetId));
-  if (unknown) throw new Error(`seed relation of ${unknown.entityId} to unknown entity ${unknown.targetId}`);
+  const unknown = relations.find((r) => !ids.has(r.entityId) || (r.targetId !== null && !ids.has(r.targetId)));
+  if (unknown) throw new Error(`seed relation ${unknown.entityId} ${unknown.kind} ${unknown.targetId ?? unknown.value} names an unknown entity`);
   return { entities, statements, relations };
 }

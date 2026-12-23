@@ -26,7 +26,7 @@ const CEILINGS = {
 } as const;
 const CSS_CEILING = 21_000;
 
-const client = (group: "public" | "private") => path.join(BUILD, group, "client");
+const client = (group: "public" | "private" | "reader") => path.join(BUILD, group, "client");
 function manifest(group: "public" | "private"): Manifest {
   const assets = path.join(client(group), "assets");
   assert.ok(existsSync(assets), `no ${group} build: run npm run build --workspace @amp/web first`);
@@ -82,6 +82,14 @@ test("the home, article and hot pages stay under their first-load ceilings", (t)
 test("the phone search layer is its own chunk, loaded on first open", () => {
   const assets = readdirSync(path.join(client("public"), "assets"));
   assert.equal(assets.filter((file) => /^SearchPanel-[\w-]+\.js$/.test(file)).length, 1);
+});
+
+test("no reader page downloads the table of API routes, which only the server uses", () => {
+  for (const group of ["public", "reader"] as const) {
+    const assets = path.join(client(group), "assets");
+    const carrying = readdirSync(assets).filter((file) => file.endsWith(".js") && readFileSync(path.join(assets, file), "utf8").includes("operationId"));
+    assert.deepEqual(carrying, [], `${group}: see \`routes\` in packages/contracts/src/http/public.ts`);
+  }
 });
 
 test("regulation and changelog styles travel with their pages; admin styles stay in the admin build", () => {

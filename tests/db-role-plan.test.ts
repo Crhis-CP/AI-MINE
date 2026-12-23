@@ -220,6 +220,7 @@ test("all current migration tables and serial sequences have one explicit classi
       "entities.entities",
       "entities.statements",
       "entities.merges",
+      "entities.relations",
       "entities.article_links",
       "enrichment.analysis_checks",
       "events.shadow_decisions",
@@ -241,6 +242,7 @@ test("all current migration tables and serial sequences have one explicit classi
       "sources.source_config_activations_id_seq",
       "entities.statements_id_seq",
       "entities.merges_id_seq",
+      "entities.relations_id_seq",
       "events.engine_switches_id_seq",
     ].sort(),
   );

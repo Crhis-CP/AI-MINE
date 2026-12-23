@@ -670,6 +670,7 @@ const response = (body: z.ZodObject) => ({
   429: V3Problem,
   503: V3Problem,
 });
+/* @__NO_SIDE_EFFECTS__ */ // so that pages can leave the route table out: see `routes` in public.ts
 const route = (operationId: string, suffix: string, body: z.ZodObject, querystring: z.ZodType = z.strictObject({})) => ({
   method: "GET" as const,
   url: `/api/v3${suffix}`,

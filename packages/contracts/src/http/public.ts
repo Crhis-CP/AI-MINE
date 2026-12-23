@@ -634,7 +634,11 @@ export const schemas = {
   MetalPrices,
   Problem,
 };
-export const routes = {
+/**
+ * Built in a call marked pure, with the modules' route helpers marked the same way: the pages use only the schemas, and
+ * without the marks a bundler keeps the whole table in every page's download (apps/web/tests/page-budget.test.ts).
+ */
+export const routes = /* @__PURE__ */ (() => ({
   siteTopics: {
     method: "GET" as const,
     url: "/api/site/topics",
@@ -738,4 +742,4 @@ export const routes = {
     url: "/api/site/metal-prices",
     schema: { operationId: "siteMetalPrices", response: { 200: MetalPrices, 304: z.undefined(), 503: ProblemResponse } },
   },
-};
+}))();
