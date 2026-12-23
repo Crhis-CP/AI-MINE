@@ -448,6 +448,21 @@ test("a page left open while the site moved on to another release comes afresh w
   await done();
 });
 
+test("an iPhone that stops at iOS 16, with no AbortSignal.any, reads what is kept as any other, in both readers", { timeout: 30_000 }, async () => {
+  const on = async (url: string) => {
+    const opened = await open(390);
+    await opened.page.addInitScript(() => void Reflect.deleteProperty(AbortSignal, "any"));
+    await opened.page.goto(url, { waitUntil: "load" });
+    return opened;
+  };
+  const [board, list] = await Promise.all([on(address("zh")), on(`${webs.old.origin}/starred`)]);
+  await expect.poll(() => columns(board.page)).toMatchObject({ changed: [1, MOVED.publicId] });
+  await expect(list.page.getByText(ARTICLE.title)).toBeVisible();
+  // Nor does the check for what was withdrawn give up.
+  await expect(board.page.getByText(wordsFor("zh").checkFailed)).toHaveCount(0);
+  await Promise.all([board.done(), list.done()]);
+});
+
 test("reads that fail say so and are tried again; what was read stays, and what is tracked is never lost", { timeout: 30_000 }, async () => {
   for (const [width, locale] of [
     [1440, "zh"],

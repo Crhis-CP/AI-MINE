@@ -19,7 +19,7 @@ const ZH = {
   today: (clock: string) => `今天 ${clock}`,
   yesterday: "昨天",
   onDay: (day: string) => ` ${day}`,
-  lanes: { changed: "有新变化", soon: "快到时间", waiting: "等结果", done: "已处理" } satisfies Record<Lane, string>,
+  lanes: { changed: "有新变化", soon: "快到时间", waiting: "等下文", done: "已处理" } satisfies Record<Lane, string>,
   none: {
     changed: "没有还没看的变化",
     soon: "30 天内没有写明的日子",
