@@ -496,8 +496,12 @@ async function relatedStories(storyId: number, now = new Date()) {
   });
 }
 
-/** `heat: false` leaves the hourly series out for an answer that does not carry it (/api/v3), which saves its read. */
-export async function loadStoryDetail(storyId: number, now = new Date(), { heat: withHeat = true } = {}): Promise<StoryDetail | null> {
+/**
+ * `heat: false` leaves the hourly series out for an answer that does not carry it (/api/v3), which saves its read.
+ * `officials` is how many official reports to give, newest first: they are taken from every report of the story, so one
+ * older than the hundred `timeline` carries is still among them.
+ */
+export async function loadStoryDetail(storyId: number, now = new Date(), { heat: withHeat = true, officials = 12 } = {}): Promise<StoryDetail | null> {
   const content = await storyContent(storyId, now);
   if (!content) return null;
   const { s, reports, developments } = content;
@@ -541,7 +545,7 @@ export async function loadStoryDetail(storyId: number, now = new Date(), { heat:
     developments: developments.map((d) => ({ ...d, representative: reportView(d.representative) })),
     officialReports: reports
       .filter((r) => r.first_party)
-      .slice(0, 12)
+      .slice(0, officials)
       .map(reportView),
     timeline: reports.slice(0, 100).map(reportView),
     background,

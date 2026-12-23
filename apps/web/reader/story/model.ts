@@ -14,6 +14,18 @@ export type Story = Omit<z.infer<typeof V3Story>, "content_version" | "generated
 export type Step = Story["developments"][number];
 export type Report = Story["reports"][number];
 
+/**
+ * Every report the page has: the newest hundred, then the official ones that came out before them. What is counted of the
+ * newest hundred (who is reporting, reports by day) reads `reports` alone.
+ */
+export const listedReports = ({ reports, earlier_official_reports }: Pick<Story, "reports" | "earlier_official_reports">): Report[] => [
+  ...reports,
+  ...earlier_official_reports,
+];
+/** What officials and the parties published themselves, newest first. */
+export const officialReports = (story: Pick<Story, "reports" | "earlier_official_reports">): Report[] =>
+  listedReports(story).filter((report) => report.publisher.first_party);
+
 const DAY_MS = 86_400_000;
 
 /** A stated change with the report it rests on. */
@@ -22,10 +34,11 @@ export type Change = Pick<Story["key_changes"][number], "item" | "before" | "aft
  * What changed, the latest first. A change no report states is left out: it is the digest's own reading, not something
  * the reader could check. Only when the answer leaves older reports out can one stand without its report.
  */
-export function statedChanges({ key_changes, reports, report_count }: Pick<Story, "key_changes" | "reports" | "report_count">): Change[] {
-  return key_changes
-    .map(({ report_id, ...change }) => ({ ...change, report: reports.find((report) => report.id === report_id) ?? null }))
-    .filter(({ report }) => report !== null || report_count > reports.length)
+export function statedChanges(story: Pick<Story, "key_changes" | "reports" | "earlier_official_reports" | "report_count">): Change[] {
+  const listed = listedReports(story);
+  return story.key_changes
+    .map(({ report_id, ...change }) => ({ ...change, report: listed.find((report) => report.id === report_id) ?? null }))
+    .filter(({ report }) => report !== null || story.report_count > listed.length)
     .sort((a, b) => (b.report?.at ?? "").localeCompare(a.report?.at ?? ""));
 }
 

@@ -95,6 +95,8 @@ function report(r: StoryReportView) {
 /** The fields of an event's page, from the site's own read of it. */
 function storyFields(d: StoryDetail) {
   const steps = byDay(d.developments);
+  const listed = new Set(d.timeline.map((r) => r.id)),
+    earlierOfficial = d.officialReports.filter((r) => !listed.has(r.id));
   return {
     status: d.status,
     latest: standing(steps, d.latest),
@@ -103,7 +105,7 @@ function storyFields(d: StoryDetail) {
     official_count: d.officialCount ?? d.officialReports.length,
     first_report_at: d.firstReportAt!,
     latest_at: d.latestAt!,
-    key_changes: (d.keyChanges ?? []).map((change) => ({ ...change, report_id: statedIn(change, d.timeline) })),
+    key_changes: (d.keyChanges ?? []).map((change) => ({ ...change, report_id: statedIn(change, [...d.timeline, ...earlierOfficial]) })),
     next: (d.next ?? []).map((next) => milestone(next, d.digestUpdatedAt)),
     summary_kind: d.digest ? ("digest" as const) : d.summary ? ("stated" as const) : null,
     summary_updated_at: d.digest ? d.digestUpdatedAt : null,
@@ -118,6 +120,7 @@ function storyFields(d: StoryDetail) {
       representative_id: step.representative.id,
     })),
     reports: d.timeline.map(report),
+    earlier_official_reports: earlierOfficial.map(report),
     background: (d.background ?? []).map(({ relation, item }) => ({
       relation: relation === "SAME_OCCURRENCE" ? ("same_occurrence" as const) : ("same_story" as const),
       id: item.id,
@@ -159,12 +162,16 @@ export function storyAnswer(id: string, detail: StoryDetail, revision: number) {
   };
 }
 
+/** Official reports an answer carries at most, those among `reports` included. */
+const OFFICIALS_LISTED = 100;
 /** One event as its page shows it. */
 export async function v3Story(id: string, now = new Date()) {
   const resolved = await resolveStory(id);
   if (resolved.kind === "merged") throw new V3Moved(resolved.target);
   const [detail, revision] =
-    resolved.kind === "found" ? await Promise.all([loadStoryDetail(resolved.storyId, now, { heat: false }), publicStoryVersion(resolved.storyId)]) : [null, 0];
+    resolved.kind === "found"
+      ? await Promise.all([loadStoryDetail(resolved.storyId, now, { heat: false, officials: OFFICIALS_LISTED }), publicStoryVersion(resolved.storyId)])
+      : [null, 0];
   if (!detail) throw new V3ReadError(404, "not_found");
   return { ...(await v3Envelope()), ...storyAnswer(id, detail, revision) };
 }
@@ -218,6 +225,8 @@ export async function v3Stories(asked: string[], now = new Date()) {
 
 /** Events quiet for longer than this have left the lists; what they once announced is no longer news to wait for. */
 const CALENDAR_ACTIVE_DAYS = 120;
+/** Events read at once for the calendar, at least. */
+const CALENDAR_BATCH = 20;
 
 /**
  * What comes next, by the day the reports name: events with a featured report only, so the calendar reads the same
@@ -238,18 +247,24 @@ export async function v3Milestones(q: z.infer<typeof V3MilestonesQuery>, now = n
       return starts.length ? [{ id: Number(row.id), start: starts.sort()[0]! }] : [];
     })
     .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : b.id - a.id));
-  // Every event kept adds at least one entry, so the soonest `limit` events hold the soonest `limit` entries.
-  const summaries = await readStorySummaries(
-    dated.slice(0, q.limit).map((row) => row.id),
-    now,
-  );
-  const items = [...summaries.values()]
-    .flatMap((story) =>
-      story.next.flatMap((next) => {
-        const entry = milestone(next, story.digestUpdatedAt);
-        return within(entry.day) ? [{ ...entry, day: entry.day!, event: { id: story.publicId, title: story.title }, latest: story.latestAt.getTime() }] : [];
-      }),
-    )
+  const entriesOf = (story: StorySummary) =>
+    story.next.flatMap((next) => {
+      const entry = milestone(next, story.digestUpdatedAt);
+      return within(entry.day) ? [{ ...entry, day: entry.day!, event: { id: story.publicId, title: story.title }, latest: story.latestAt.getTime() }] : [];
+    });
+  // An event whose digest waits for a rewrite, or that has no public report left, adds no entry, so the next events are
+  // read in its place. One that stays adds at least one: with `limit` of them, no event still unread holds a sooner entry.
+  const batch = Math.max(q.limit, CALENDAR_BATCH);
+  const kept: ReturnType<typeof entriesOf>[] = [];
+  for (let from = 0; from < dated.length && kept.length < q.limit; from += batch) {
+    const summaries = await readStorySummaries(
+      dated.slice(from, from + batch).map((row) => row.id),
+      now,
+    );
+    kept.push(...[...summaries.values()].map(entriesOf).filter((entries) => entries.length > 0));
+  }
+  const items = kept
+    .flat()
     .sort((a, b) => (a.day.start < b.day.start ? -1 : a.day.start > b.day.start ? 1 : b.latest - a.latest))
     .slice(0, q.limit)
     .map(({ latest: _latest, ...item }) => item);

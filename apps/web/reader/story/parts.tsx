@@ -8,7 +8,19 @@ import { useEntryState } from "../lib/entry-state.ts";
 import { BeadRow, StateDot } from "../parts/beads.tsx";
 import { DatesAhead } from "../parts/dates.tsx";
 import { Icon } from "../shell/icons.tsx";
-import { type Change, laterEvent, type Moment, outletName, outlets, type Report, reportedAt, reportTime, type Story, statedTime } from "./model.ts";
+import {
+  type Change,
+  laterEvent,
+  type Moment,
+  officialReports,
+  outletName,
+  outlets,
+  type Report,
+  reportedAt,
+  reportTime,
+  type Story,
+  statedTime,
+} from "./model.ts";
 import { useStoryView } from "./view.tsx";
 
 /** The page's anchors. The first four are the old page's, so links shared before still land on their section. */
@@ -389,7 +401,7 @@ const OFFICIALS_SHOWN = 5;
 /** The original documents, numbered; the rest open in the list of reports. */
 export function Evidence({ story, onAll, className }: { story: Story; onAll: () => void; className?: string }) {
   const { words, contentLang, to } = useStoryView();
-  const officials = story.reports.filter((report) => report.publisher.first_party);
+  const officials = officialReports(story);
   return (
     <Section id={SECTION.evidence} title={words.evidence} className={className}>
       {officials.length ? (

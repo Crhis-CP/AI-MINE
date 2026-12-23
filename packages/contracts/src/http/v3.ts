@@ -327,7 +327,7 @@ export const V3Story = z.strictObject({
   sources: z.array(Attribution),
   // What the event page shows (TASK-1043).
   ...V3StoryState,
-  /** `report_id` is the report (`reports[].id`) that states the new value, the first to do so; null when none listed does. */
+  /** `report_id` is the listed report (`reports[].id`, `earlier_official_reports[].id`) that states the new value, the first to do so; null when none does. */
   key_changes: z.array(V3KeyChange.extend({ report_id: id.nullable() })),
   /** Whose words `summary` is: the AI digest of the reports, or a stated summary of the fact. Null when there is neither. */
   summary_kind: z.enum(["digest", "stated"]).nullable(),
@@ -338,6 +338,8 @@ export const V3Story = z.strictObject({
   developments: z.array(V3StoryStep.extend({ representative_id: id })),
   /** Newest first, copies of one report once; at most 100. */
   reports: z.array(V3StoryReport),
+  /** The official ones that came out before those, newest first: empty unless the event has more reports than `reports` carries. */
+  earlier_official_reports: z.array(V3StoryReport),
   /** Earlier public reports of the same matter, confirmed as its background. */
   background: z.array(
     z.strictObject({

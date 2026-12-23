@@ -30252,6 +30252,12 @@
             },
             "type": "array"
           },
+          "earlier_official_reports": {
+            "items": {
+              "$ref": "#/components/schemas/V3StoryReport"
+            },
+            "type": "array"
+          },
           "events": {
             "items": {
               "$ref": "#/components/schemas/V3EventCard"
@@ -30703,6 +30709,7 @@
           "excerpt",
           "developments",
           "reports",
+          "earlier_official_reports",
           "background",
           "related",
           "activity"
@@ -32095,6 +32102,12 @@
             },
             "type": "array"
           },
+          "earlier_official_reports": {
+            "items": {
+              "$ref": "#/components/schemas/V3StoryReportInput"
+            },
+            "type": "array"
+          },
           "events": {
             "items": {
               "$ref": "#/components/schemas/V3EventCardInput"
@@ -32545,6 +32558,7 @@
           "excerpt",
           "developments",
           "reports",
+          "earlier_official_reports",
           "background",
           "related",
           "activity"
@@ -49810,6 +49824,12 @@
                       },
                       "type": "array"
                     },
+                    "earlier_official_reports": {
+                      "items": {
+                        "$ref": "#/components/schemas/V3StoryReport"
+                      },
+                      "type": "array"
+                    },
                     "events": {
                       "items": {
                         "$ref": "#/components/schemas/V3EventCard"
@@ -50264,6 +50284,7 @@
                     "excerpt",
                     "developments",
                     "reports",
+                    "earlier_official_reports",
                     "background",
                     "related",
                     "activity"

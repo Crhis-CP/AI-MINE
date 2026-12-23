@@ -217,6 +217,27 @@ test("a change names the report it rests on, however the digest worded the value
   );
 });
 
+test("official reports older than the hundred an answer lists still come with it, and a change may rest on one", async () => {
+  const f = await story([
+    { fact: 0, source: 1, hoursAgo: 200, title: "合成通告：罚款上限由100万美元提至300万美元", firstParty: true },
+    { fact: 0, source: 1, hoursAgo: 190, title: "合成通告：企业确认外溢", firstParty: true },
+    ...Array.from({ length: 100 }, (_, n) => ({ fact: 1, source: n % 3 === 0 ? 0 : 2, hoursAgo: 100 - n / 2, title: `合成报道第${n + 1}篇` })),
+  ]);
+  const page = await read(f.publicId);
+  assert.deepEqual([page.report_count, page.official_count, page.reports.length], [102, 2, 100]);
+  assert.ok(page.reports.every((r) => !r.publisher.first_party));
+  assert.deepEqual(
+    page.earlier_official_reports.map((r) => [r.id, r.publisher.first_party, r.fact_id]),
+    [f.ids[1], f.ids[0]].map((id) => [id, true, f.facts[0]!.public_id]),
+    "newest first, under the step they report",
+  );
+  assert.deepEqual(
+    page.key_changes.map((c) => c.report_id),
+    [f.ids[0]],
+  );
+  assert.deepEqual((await read((await story()).publicId)).earlier_official_reports, [], "none is said twice");
+});
+
 test("the batch read says of each event what its page says: current, waiting for a rewrite, touched by a withdrawal, fenced by a post's grant", async () => {
   const current = await story(),
     waiting = await story(),
@@ -319,6 +340,17 @@ test("the calendar lists dated next steps of events with a featured report, soon
   const starts = calendar.items.map((item) => item.day.start);
   assert.deepEqual(starts, [...starts].sort());
   assert.deepEqual((await list({ days: 75, limit: 1 })).items, calendar.items.slice(0, 1), "the soonest ones, whatever the limit");
+  // Events whose digests wait for a rewrite announce nothing, however many come first: the soonest of the others is listed.
+  const waiting = await Promise.all(
+    Array.from({ length: 21 }, () =>
+      story(
+        REPORTS.slice(3, 4).map((r) => ({ ...r, fact: 0, source: 0 })),
+        { detail: next("合成等待重写", "12月22日") },
+      ),
+    ),
+  );
+  await sql`UPDATE stories SET updated_at=digest_updated_at + interval '1 minute' WHERE id=ANY(${waiting.map((f) => f.id)})`;
+  assert.deepEqual((await list({ days: 75, limit: 1 })).items, calendar.items.slice(0, 1));
   assert.ok((await list({ days: 180 + 10, limit: 100 })).items.some((item) => item.what === "合成太远"));
 });
 

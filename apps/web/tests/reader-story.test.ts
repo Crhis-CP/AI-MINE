@@ -50,7 +50,7 @@ test("a change names the report that states it, the latest first; one that no re
   const reports = [reportOn("2026-12-20T02:00:00Z"), reportOn("2026-12-10T02:00:00Z")];
   const key_changes = [change("早", reports[1]!.id), change("没有出处", null), change("晚", reports[0]!.id)];
   assert.deepEqual(
-    statedChanges({ key_changes, reports, report_count: 2 }).map((c) => [c.item, c.report?.at]),
+    statedChanges({ key_changes, reports, earlier_official_reports: [], report_count: 2 }).map((c) => [c.item, c.report?.at]),
     [
       ["晚", "2026-12-20T02:00:00Z"],
       ["早", "2026-12-10T02:00:00Z"],
@@ -58,8 +58,15 @@ test("a change names the report that states it, the latest first; one that no re
   );
   // With older reports left out of the answer, the one that stated it may be among those.
   assert.deepEqual(
-    statedChanges({ key_changes, reports, report_count: 412 }).map((c) => c.item),
+    statedChanges({ key_changes, reports, earlier_official_reports: [], report_count: 412 }).map((c) => c.item),
     ["晚", "早", "没有出处"],
+  );
+  // An official one is carried however old it is.
+  assert.deepEqual(
+    statedChanges({ key_changes, reports: reports.slice(0, 1), earlier_official_reports: reports.slice(1), report_count: 412 }).map(
+      (c) => c.report?.at ?? null,
+    ),
+    ["2026-12-20T02:00:00Z", "2026-12-10T02:00:00Z", null],
   );
 });
 
@@ -280,10 +287,10 @@ const full = {
   related: [{ publicId: "related-story", title: "合成相关事件：邻近矿山同期检修", status: "watching", latestAt: hoursAgo(50), relation: "related" }],
   heat: Array.from({ length: 60 }, (_, i) => ({ hour: hoursAgo(60 - i), heat: 20 + i })),
 };
-const withRepresentatives = (story: typeof full) => ({
+const withRepresentatives = (story: typeof full & { officialReports?: ReturnType<typeof report>[] }) => ({
   ...story,
   developments: story.developments.map((d) => ({ ...d, representative: story.timeline.find((r) => r.factId === d.factId) })),
-  officialReports: story.timeline.filter((r) => r.source.firstParty),
+  officialReports: story.officialReports ?? story.timeline.filter((r) => r.source.firstParty),
 });
 /** One report, and nobody has written it up. */
 const bare = {
@@ -332,7 +339,7 @@ const quiet = {
     { publicId: "later-story", title: "合成相关事件：锌矿获批开工", status: "active", latestAt: hoursAgo(4), relation: "related" },
   ],
 };
-/** A crowded one: the answer carries the newest hundred of 412 reports, of forty steps; a hearing of three days is next. */
+/** A crowded one: the answer carries the newest hundred of 412 reports, of forty steps, and one official report older than those; a hearing of three days is next. */
 const HEARING = { start: beijingDay(5), end: beijingDay(7), by: false };
 const crowd = {
   ...full,
@@ -350,6 +357,7 @@ const crowd = {
     reportCount: 10,
   })),
   timeline: Array.from({ length: 100 }, (_, i) => report(`crowd-${i}`, `c${i % 40}`, `合成媒体 ${i % 20}`, 3 + i * 6)),
+  officialReports: [report("crowd-official", "c39", "合成监管机构", 24 * 26, true)],
 };
 const stories: Record<string, unknown> = Object.fromEntries(
   [full, bare, quiet, crowd].map((story) => [story.publicId, withRepresentatives(story as typeof full)]),
@@ -549,6 +557,12 @@ test("a crowded event shows a few of everything and the way to the rest, and say
   await page.getByRole("tab", { name: "412 篇报道" }).click();
   await expect(page.locator("#event-storyline")).toContainText("共 412 篇，这里列最近 100 篇。");
   assert.ok((await page.locator("main *").count()) < 900, "a crowded page stays light");
+  // The official report is older than the hundred listed: the original documents and their filter still have it.
+  await expect(page.locator("#event-evidence")).toContainText("合成报道标题 crowd-official");
+  await page.locator("#event-storyline select").selectOption("official");
+  await expect(page.locator("#event-storyline ol > li")).toHaveCount(1);
+  await expect(page.locator("#event-storyline")).toContainText("合成报道标题 crowd-official");
+  await expect(page.locator("#event-storyline")).not.toContainText("这里列最近");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "nothing runs off the side");
 });
 

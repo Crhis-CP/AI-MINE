@@ -10,7 +10,7 @@ import { useReveal } from "../lib/reveal.ts";
 import { beads } from "../parts/beads.tsx";
 import { nearestIn, ScrubPlot, ScrubTip, useScrub } from "../parts/scrub.tsx";
 import { Icon } from "../shell/icons.tsx";
-import { type DayStrip, dayStrip, outletName, type Report, reportTime, type Step, type Story, stepReports } from "./model.ts";
+import { type DayStrip, dayStrip, listedReports, officialReports, outletName, type Report, reportTime, type Step, type Story, stepReports } from "./model.ts";
 import { Byline, Calm, SECTION, Section, TEXT_BUTTON, useMarks } from "./parts.tsx";
 import { useStoryView } from "./view.tsx";
 
@@ -210,8 +210,8 @@ function StepRow({
   onToggle: () => void;
 }) {
   const { words, contentLang, day, to } = useStoryView();
-  const reports = stepReports(story.reports, step);
-  const lead = story.reports.find((report) => report.id === step.representative_id) ?? reports[0];
+  const reports = stepReports(listedReports(story), step);
+  const lead = reports.find((report) => report.id === step.representative_id) ?? reports[0];
   // The whole row is the target: its padding reaches into the gap between two steps, never past the middle of it.
   const row = "group -my-[9px] flex w-full items-start gap-4 py-[9px] text-left";
   const title = (
@@ -334,25 +334,23 @@ function Reports({ story, state }: { story: Story; state: TimelineState }) {
   const [shown, setShown] = useEntryState(`reports:${state.filter}:${state.day ?? ""}`, REPORTS_SHOWN);
   const [open, setOpen] = useEntryState<string[]>("open-reports", []);
   const { list: rows, revealFrom } = useReveal<HTMLOListElement>();
-  const official = story.reports.filter((report) => report.publisher.first_party).length,
-    featured = story.reports.filter((report) => report.featured).length;
-  const kept = story.reports.filter(
-    (report) =>
-      (state.filter === "all" || (state.filter === "official" ? report.publisher.first_party : report.featured)) &&
-      (state.day === null || beijingDate(report.at) === state.day),
-  );
+  const official = officialReports(story),
+    featured = story.reports.filter((report) => report.featured);
+  const kept = { all: story.reports, official, featured }[state.filter].filter((report) => state.day === null || beijingDate(report.at) === state.day);
   const ordered = oldestFirst ? [...kept].reverse() : kept;
   const list = ordered.slice(0, shown),
     more = Math.min(REPORTS_MORE, ordered.length - list.length);
   const partial = story.report_count > story.reports.length;
   const choices = [
     { key: "all", label: (partial ? words.newest : words.all)(story.reports.length), none: false },
-    { key: "official", label: words.official(official), none: official === 0 },
-    { key: "featured", label: words.featured(featured), none: featured === 0 },
+    { key: "official", label: words.official(official.length), none: official.length === 0 },
+    { key: "featured", label: words.featured(featured.length), none: featured.length === 0 },
   ] as const;
   return (
     <>
-      {partial && <p className="num mb-3 text-[15px] leading-[22px] text-ink-3">{words.listed(story.reports.length, story.report_count)}</p>}
+      {partial && state.filter !== "official" && (
+        <p className="num mb-3 text-[15px] leading-[22px] text-ink-3">{words.listed(story.reports.length, story.report_count)}</p>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative inline-flex min-h-11 items-center gap-1.5 rounded-full bg-surface pl-4 pr-3 text-[15px] font-semibold text-ink-2 ring-1 ring-inset ring-line has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent">

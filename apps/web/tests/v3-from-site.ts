@@ -348,7 +348,9 @@ export function v3StoryFromSite(site: Site, now = new Date()) {
   const developments = ((site.developments ?? []) as Site[])
     .map((step) => ({ ...step, day: occurrenceDay(step.occurredAt ?? null, step.firstReportAt ?? latest) }) as Site)
     .sort((a, b) => b.day.localeCompare(a.day));
-  const states = (value: string) => [...timeline].reverse().find((r) => `${r.title} ${r.summary ?? ""}`.includes(value))?.id ?? null;
+  const officials: Site[] = site.officialReports ?? timeline.filter((r) => r.source?.firstParty),
+    earlierOfficials = officials.filter((r) => !timeline.some((other) => other.id === r.id));
+  const states = (value: string) => [...timeline, ...earlierOfficials].reverse().find((r) => `${r.title} ${r.summary ?? ""}`.includes(value))?.id ?? null;
   // biome-ignore lint/suspicious/noExplicitAny: the site's reports as the test wrote them.
   const report = (r: any) => ({
     id: r.id,
@@ -361,7 +363,6 @@ export function v3StoryFromSite(site: Site, now = new Date()) {
     fact_id: r.factId ?? null,
     original_url: r.originalUrl ?? r.links?.original ?? "https://source.invalid/",
   });
-  const officials: Site[] = site.officialReports ?? timeline.filter((r) => r.source?.firstParty);
   return V3Story.parse({
     content_version: "test",
     generated_at: now.toISOString(),
@@ -396,6 +397,7 @@ export function v3StoryFromSite(site: Site, now = new Date()) {
       representative_id: step.representative.id,
     })),
     reports: timeline.map(report),
+    earlier_official_reports: earlierOfficials.map(report),
     // biome-ignore lint/suspicious/noExplicitAny: the site's background as the test wrote it.
     background: (site.background ?? []).map(({ relation, item }: any) => ({
       relation: relation === "SAME_OCCURRENCE" ? "same_occurrence" : "same_story",
