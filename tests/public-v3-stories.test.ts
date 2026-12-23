@@ -140,7 +140,7 @@ test("an event's v3 read is its site page under v3 names, and credits the same s
     hot_rank: site.whyHot.rank,
   });
   // The credits were once collected from every report's own card, one item read each.
-  const event = await v3EventDetail(f.publicId);
+  const event = await v3EventDetail(f.publicId, now);
   assert.deepEqual(v3.sources, [...new Map(event.items.flatMap((item) => item.attributions).map((source) => [source.url, source])).values()]);
   assert.equal(v3.events[0]!.member_count, event.items.length);
   const { content_version: _version, generated_at: _at, items: _items, relations: _relations, ...card } = event;
