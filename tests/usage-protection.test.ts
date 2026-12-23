@@ -1,9 +1,9 @@
 import { boundEvaluationFixture } from "./bound-eval-fixture.ts";
 import { readCurrentBody } from "@amp/backend/content/materials";
 import { prepareNewsFallback } from "../packages/backend/src/providers/news-fallback.ts";
-import { stub } from "./setup.ts";
+import { DROP_RESPONSE, stub } from "./setup.ts";
 import { z } from "zod";
-import { chatJson, environmentModelMetadata } from "../packages/backend/src/providers/llm.ts";
+import { chatJson, environmentModelMetadata, type ChatJsonOptions } from "../packages/backend/src/providers/llm.ts";
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import defaults from "../industry/usage-controls.json" with { type: "json" };
@@ -19,7 +19,7 @@ import {
   settleUsageAttempt,
   usageConfiguration,
 } from "../packages/backend/src/providers/usage-protection.ts";
-import { priceQuote } from "../packages/backend/src/providers/usage-pricing.ts";
+import { priceQuote, type Price } from "../packages/backend/src/providers/usage-pricing.ts";
 import { reconcileMonthlyUsage, usageMonthly } from "../packages/backend/src/operations/usage-monthly.ts";
 import { deliverUsageProtectionEvents } from "../packages/backend/src/operations/usage-protection.ts";
 import {
@@ -715,6 +715,78 @@ test("historical accounting gaps remain visible without pausing fresh requests o
   const overview = await readUsageProtection();
   assert.ok(overview.missing.length);
   assert.equal(overview.breakers.filter((b) => b.trigger === "daily_total" && b.state === "open").length, 0);
+});
+test("an evaluation of a model without a registered price is accounted for at the official one it states; a registered price comes first", async () => {
+  await install();
+  let lost = false;
+  const provider = await stub(() =>
+    lost
+      ? DROP_RESPONSE
+      : {
+          choices: [{ message: { content: '{"ok":true}' }, finish_reason: "stop" }],
+          usage: { prompt_tokens: 1_000, completion_tokens: 100, prompt_tokens_details: { cached_tokens: 400 } },
+        },
+  );
+  Object.assign(process.env, { DEEPSEEK_BASE_URL: provider.url, DEEPSEEK_API_KEY: "fake-env-key" });
+  try {
+    const { service, model, configuration_hash } = environmentModelMetadata("deepseek-v4-pro")!;
+    const official: Price = {
+      service,
+      model,
+      configuration_hash,
+      currency: "CNY",
+      input_per_million_micros: "4500000",
+      cache_hit_input_per_million_micros: "150000",
+      output_per_million_micros: "13500000",
+      per_request_micros: null,
+      max_request_micros: null,
+      image_input_token_bound: null,
+      protocol_input_token_allowance: 0,
+      basis_url: "https://price.synthetic.invalid",
+      observed_on: date(-1),
+      valid_until: date(10),
+    };
+    const ask = (user: string, opts: Partial<Pick<ChatJsonOptions<z.ZodType>, "usagePurpose" | "evaluationPrice">> = {}) =>
+      chatJson({
+        model: "deepseek-v4-pro",
+        lane: "news",
+        purpose: "fixture_evaluation",
+        subject: `fixture:${user}`,
+        promptVersion: "synthetic",
+        system: "",
+        user,
+        schema: z.strictObject({ ok: z.literal(true) }),
+        usagePurpose: "evaluation",
+        evaluationPrice: official,
+        ...opts,
+      });
+    const usage = async (user: string) => {
+      const [row] =
+        await sql`SELECT state,settled_micros::int AS settled,reserved_micros::int AS reserved,quote->'price_version' AS version FROM ai.usage_attempts u JOIN receipts r ON r.id=u.receipt_id WHERE r.subject=${`fixture:${user}`}`;
+      return row!;
+    };
+    await assert.rejects(ask("production", { usagePurpose: "production" }), /Only an evaluation/);
+    assert.equal(provider.hits(), 0);
+    // 600 tokens read anew, 400 from the cache, 100 written.
+    await ask("stated");
+    assert.deepEqual([(await usage("stated")).state, (await usage("stated")).settled], ["settled", 2_700 + 60 + 1_350]);
+    // A lost answer keeps the most it may have cost, and does not leave the month's spend unknown.
+    lost = true;
+    await assert.rejects(ask("lost"), ReceiptUnknownError);
+    lost = false;
+    assert.equal((await usage("lost")).state, "unknown");
+    assert.ok((await usage("lost")).reserved > 1_500 * 13.5);
+    assert.deepEqual((await evaluateUsageProtection()).missing, []);
+    await price("0", service, model, configuration_hash);
+    await ask("registered");
+    assert.deepEqual([(await usage("registered")).version, (await usage("registered")).settled], [1, 1_000 * 2 + 100 * 4]);
+    // An old price is no price: the gap shows, as it does for any call without one.
+    await sql`TRUNCATE ai.usage_prices`;
+    await ask("expired", { evaluationPrice: { ...official, observed_on: date(-20), valid_until: date(-2) } });
+    assert.equal((await evaluateUsageProtection()).missing.length, 1);
+  } finally {
+    await provider.close();
+  }
 });
 test("eight-decimal unit price is preserved exactly; rounding happens only on the final micro amount", async () => {
   await install();

@@ -78,7 +78,8 @@ export function renderNames(index: EntityIndex, text: string, ctx?: { linked?: R
   for (const hit of admitted) {
     if (hit.start < cursor || hit.scope === "ticker") continue;
     const entity = index.entities.get(hit.entityId);
-    if (!entity?.nameZh) continue;
+    // The one-name rule is about companies: a mine's name is left as the writer put it.
+    if (!entity?.nameZh || entity.kind === "asset") continue;
     const first = !named.has(entity.id);
     named.add(entity.id);
 
@@ -130,7 +131,6 @@ export function renderNames(index: EntityIndex, text: string, ctx?: { linked?: R
 
 /** The one Chinese name of the company a spelling stands for; null when unknown, ambiguous or without one. */
 export function companyName(index: EntityIndex, spelling: string): string | null {
-  const ids = index.lookup.get(lookupKey(spelling));
-  if (ids?.size !== 1) return null;
-  return index.entities.get([...ids][0]!)?.nameZh ?? null;
+  const companies = [...(index.lookup.get(lookupKey(spelling)) ?? [])].filter((id) => index.entities.get(id)?.kind !== "asset");
+  return companies.length === 1 ? (index.entities.get(companies[0]!)?.nameZh ?? null) : null;
 }
