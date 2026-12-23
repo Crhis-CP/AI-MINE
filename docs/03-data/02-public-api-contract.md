@@ -391,6 +391,14 @@
 | `GET /policies/scope` | — | `PolicyScopeList` | 切换前完成（M3，法规线） |
 | `GET /policies/reports`、`GET /policies/reports/{id}` | 列表：`type=policy_weekly / policy_monthly`、`cursor`、`limit`；详情：`edition`（报告修订号，读取较早快照）、`jurisdiction`、`theme`、`cursor`、`limit`（续读绑定该修订，PG-21） | `ReportCard[]`、`Report` + `coverage` | 切换前完成（M3，法规线） |
 | `GET /policy-threads/{id}` | — | `PolicyThread` | 切换前完成（M3，法规线） |
+| `GET /policies/changes` | `jurisdiction`、`theme`、`days`、`months` | `V3LawChanges`：最近最要紧的一件、最近这些天、再往前按月；每份带“原来、现在” | TASK-1070 |
+| `GET /policies/dates` | `jurisdiction`、`theme`、`projects`、`limit` | `V3LawDates`：接下来的日子，各附官方引文 | TASK-1070 |
+| `GET /policies/rule-sets`、`GET /policies/rule-sets/{id}` | 列表：`jurisdiction`、`q`；详情：`on`（看这一天怎么规定） | `V3LawRuleSets`、`V3LawRuleSet` | TASK-1070 |
+| `GET /policies/documents` | `jurisdiction`、`theme`、`q`、`status`、`month`、`page`、`page_size` | `V3LawDocuments`：全部矿业文书 | TASK-1070 |
+| `GET /policies/{id}/brief` | — | `V3LawBrief`：一份文件的要点；人工下架的 410 | TASK-1070 |
+| `GET /policies/progress` | `ids`（逗号隔开，最多 60 个；文件和一套规定可以混着问） | `V3LawProgress`：追踪用，走过哪几步、接下来哪天要紧，和 `GET /stories` 同一个样子；每一步的编号固定不变，新来的排在前面；没有的和撤下的列在 `unavailable_ids` | TASK-1070 |
+
+前五行的每份内容都带 `basis`：`register` 逐条对过官方原文（`industry/laws/`），`automatic` 合格的自动解读，`basic` 只有基本信息、不带“原来、现在”。
 
 文档：`GET /openapi-v3.json`（由 Zod 生成，不手写）；说明页：读者站“Agent 接入”（PG-12；只写新接口的真实用法，不提及任何旧站接口，不得出现“V1、V2 继续兼容”一类承诺）。MCP、RSS、站点地图、`robots.txt`、`llms.txt`、分享图见 §4.4 与 `contracts/non-json-outputs.md`。
 

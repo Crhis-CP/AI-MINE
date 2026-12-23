@@ -9,6 +9,7 @@ import { policyArchiveEnabled } from "./backend/pilot.ts";
 import { expiringPolicyQualityReleases } from "./backend/domain/quality.ts";
 import { resumePolicyAfterReceipt } from "./backend/domain/receipt-recovery.ts";
 import { sourceTargetOriginalEvidence } from "./backend/core/target-evidence.ts";
+import { lawFindings, lawLlms, lawSitemap } from "./backend/laws/read.ts";
 
 const queues = policyQueues();
 const acquisition = queues.find((queue) => queue.name === "policy.acquire")!;
@@ -38,7 +39,9 @@ export default defineServerModule({
     },
     receiptReleased: (receipt, db) => resumePolicyAfterReceipt(receipt.request, db),
   },
-  alerts: qualityExpiryFindings,
+  alerts: async (now) => (await Promise.all([qualityExpiryFindings(now), lawFindings(now)])).flat(),
+  llms: lawLlms,
+  sitemap: { entries: lawSitemap },
   sourceEvidence: sourceTargetOriginalEvidence,
   schedules: [
     { name: "policy.pipeline.sweep", cron: "* * * * *", run: sweepPolicyMaterials },
