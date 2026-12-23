@@ -35,6 +35,7 @@ const COUNTER = new RegExp(
   [
     `第\\s*(?:${CHINESE}|${FIGURES}+)\\s*[编章节条款项目]`,
     String.raw`(?<!\p{L})(?:art(?:[íi]culo|icle)?|section)(?!\p{L})\.?\s*(?:n[°º.]+\s*)?\d{1,4}`,
+    String.raw`[（(]\s*(?:${CHINESE}|${FIGURES}{1,2})\s*[)）]`,
     String.raw`(?<!\p{L})(?:t[íi]tulo|cap[íi]tulo|secci[óo]n|anexo)\s+(?:n[°º.]+\s*)?(?:\d{1,3}|${ROMAN})(?![\p{L}\d])`,
     String.raw`^[^\S\n]*(?:[（(]\s*(?:(?:${CHINESE}|${FIGURES}{1,4})|[a-zñ]|${ROMAN})\s*[)）]|(?:${CHINESE}|${FIGURES}{1,4})[)）、.．]|(?:[a-zñ]|${ROMAN})(?:[)）]|[.．](?=\s)))(?!\d)`,
   ].join("|"),

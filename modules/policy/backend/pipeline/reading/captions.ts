@@ -22,7 +22,9 @@ const UNNUMBERED = new RegExp(`^(?:${PICTURES})(?!\\p{L})`, "iu");
 export function isCaption(words: string): boolean {
   const text = words.normalize("NFKC").trim();
   if (text.length > 160) return false;
-  if (TOLD.test(text) || ATTACHED.test(text)) return true;
+  // Without what is told of the scale behind it.
+  const name = text.replace(UNIT, "");
+  if (TOLD.test(text) || ATTACHED.test(name)) return true;
   const numbered = NUMBERED.exec(text);
   if (numbered) {
     const title = text.slice(numbered[0].length).replace(UNIT, "");
@@ -37,6 +39,5 @@ export function isCaption(words: string): boolean {
   const named = /^\p{Lu}/u.test(text) ? UNNUMBERED.exec(text) : null;
   if (named && /^\s*:\s*\S.*[^.;]$/u.test(text.slice(named[0].length))) return true;
   // Without a number a name says little: only a short line that begins with a capital, or ends in 图, and has no stop in it.
-  const name = text.replace(UNIT, "");
   return text.length <= 80 && !/[,;:.。、]/u.test(name) && (named !== null || /^\p{Script=Han}{2,30}图$/u.test(name));
 }

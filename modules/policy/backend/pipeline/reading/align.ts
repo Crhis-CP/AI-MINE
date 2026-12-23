@@ -88,6 +88,15 @@ export function sideBySide(a: readonly Sign[], b: readonly Sign[], body: number,
     gaps.push(gap, [a0, a1, b0, b1]);
     [i0, j0] = [a1, b1];
   }
+  // Of the words both have at a place the first or the last sign can have been laid on a like one further off: "a)" on the "a" before it.
+  const beside = (i: number, step: 1 | -1): void => {
+    const j = inB[i]!,
+      [one, two] = [a[i + step], b[j + step]];
+    if (j < 0 || !one || one.is !== two?.is || inB[i + step]! >= 0 || inA[j + step]! >= 0) return;
+    if (one.line === a[i]!.line && two.line === b[j]!.line) pair(i + step, j + step);
+  };
+  for (let i = 0; i < body - 1; i++) beside(i, 1);
+  for (let i = body - 1; i > 0; i--) beside(i, -1);
 
   /** What is not paired yet, with a mark of its own where it was not in one piece. */
   const rest = (text: string, pairs: Int32Array, mark: string) => {

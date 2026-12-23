@@ -73,6 +73,9 @@ export function joinText(before: string, after: string, whole = ""): string {
   return divided && rest ? left + right : `${left} ${right}`;
 }
 
+/** The space two texts need between them in one line. */
+export const spaceBetween = (before: string, after: string): string => (joinText(before.slice(-1), after.slice(0, 1)).length > 2 ? " " : "");
+
 /** Whether a text that breaks off goes on in the next one: it is not finished, and the next does not begin a clause. */
 export const continues = (before: string, after: string) => !FINISHED.test(before.trimEnd()) && !MARKER.test(after.trimStart());
 

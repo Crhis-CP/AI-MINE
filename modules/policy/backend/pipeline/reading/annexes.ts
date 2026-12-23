@@ -324,14 +324,22 @@ const repeats = (file: readonly AnnexBlock[], body: readonly AnnexBlock[]) =>
     file.map((block) => block.text).join("\n"),
   );
 /** "解读", "政策问答（二）", "答记者问": what explains a text, not a text. */
-const EXPLANATION = "(?:(?:政策|文件)?(?:解读|图解|问答)(?:材料|文章|稿)?|答记者问)\\s*(?:\\(?[一二三四五六七八九十\\d]{1,2}\\)?)?$";
-/** What a file calls itself that explains a document or an annex, whose name it bears: "某某办法解读", "关于《某某办法》的说明", "Resumen del Anexo I". */
+const EXPLAINING = "解读|图解|问答|答记者问|读懂|宣传(?:手?册|单|折?页|海报|材料|片|提纲)|宣讲|释义",
+  EXPLANATION = `(?:政策|文件|专家)?\\s*\\(?(?:${EXPLAINING})(?:材料|文章|稿|说明)?\\)?\\s*(?:之?\\(?[一二三四五六七八九十\\d]{1,2}\\)?)?$`;
+/** Words that say of an annex that it is this one, "Texto del Anexo I" or "Ir al Anexo I", and not something about it. */
+const ES_PART_OF =
+  "acceso|acceder|acceda|ir|enlaces?|links?|v[íi]nculos?|textos?|contenidos?|copias?|archivos?|documentos?|descargas?|versi[óo]n|continuaci[óo]n|partes?|hojas?|p[áa]ginas?|cuerpo|planillas?|formularios?|modelos?|cuadros?|tablas?|planos?|mapas?|escalas?|listas?|listados?|n[óo]minas?|cap[íi]tulos?|secci[óo]n(?:es)?|apartados?|puntos?";
+/**
+ * What a file calls itself that explains a document or an annex, whose name it bears: "某某办法的解读说明", "专家解读：某某办法",
+ * "关于《某某办法》的说明", "Resumen", "Explicación del Anexo I". What stands in 《》 is the name of the other one.
+ */
 const GUIDE = new RegExp(
   [
-    "^(?:《[^》]{2,80}》\\s*)?(?:(?:政策|文件)?(?:解读|图解|问答)|一图读懂)",
-    EXPLANATION,
+    // The first line of a file can be a sentence that has these words, and no title.
+    `^(?=[^。;]{2,80}$)(?:《[^》]{2,80}》|[^《])*?(?:${EXPLAINING})`,
     "(?:起草|编制|制定|修订|》\\s*的?)说明$",
-    "^(?:preguntas\\s+frecuentes|gu[íi]a|infograf[íi]a|gacetilla|comunicado|instructivo|presentaci[óo]n|resumen|s[íi]ntesis)\\b",
+    "^(?:preguntas\\s+frecuentes|gu[íi]a|infograf[íi]a|gacetilla|comunicado|instructivo|presentaci[óo]n|resumen|s[íi]ntesis|explicaci[óo]n|aclaraci[óo]n(?:es)?|comentarios?|folleto|cartilla|notas?\\s+(?:aclaratorias?|explicativas?|de\\s+prensa))(?!\\p{L})",
+    `^(?=[^.;]{4,100}$)(?!(?:(?:ver|descargar|bajar|abrir)\\s+)?(?:(?:el|la|los|las)\\s+)?(?:${ES_PART_OF})(?!\\p{L}))\\p{L}[^\\d:]*?\\s(?:del?|al?|sobre|para)\\s+(?:el\\s+|los\\s+)?anexos?(?!\\p{L})`,
   ].join("|"),
   "iu",
 );

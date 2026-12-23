@@ -443,6 +443,221 @@ test("words the readings differ in are marked in both, however each of them divi
     assert.ok(texts({ blocks }).includes(stamp));
   }
 });
+test("what stands at one place and reads otherwise is in doubt, however little of it the two readings have in common", () => {
+  const flat = (text: string) => text.replace(/\s+/gu, ""),
+    wrong: string[] = [];
+  /** Two readings, what both ways to read is to be shown of and nothing concluded from, and what they agree on. */
+  for (const [what, used, other, disputed, agreed] of [
+    [
+      "an item left out, another word in what introduces it",
+      [
+        "第九条 采矿权人应当编制闭坑计划。",
+        "第十条 有下列情形之一的，不得批准转让：（一）矿区范围存在争议的；（二）未缴清占用费的。",
+        "第十一条 本办法自公布之日起施行。",
+      ],
+      ["第九条 采矿权人应当编制闭坑计划。", "第十条 有下列情形之一的，可以批准转让：（二）未缴清占用费的。", "第十一条 本办法自公布之日起施行。"],
+      ["第十条 有下列情形之一的，不得批准转让：", "第十条 有下列情形之一的，可以批准转让："],
+      ["（一）矿区范围存在争议的；", "（二）未缴清占用费的。"],
+    ],
+    [
+      "an item left out, another word in what introduces it",
+      [
+        "ARTÍCULO 9.- El titular presentará el plan de cierre.",
+        "ARTÍCULO 10.- Se prohíbe la cesión del derecho: a) cuando el área esté en litigio; b) cuando se adeude el canon.",
+        "ARTÍCULO 11.- Comuníquese y archívese.",
+      ],
+      [
+        "ARTÍCULO 9.- El titular presentará el plan de cierre.",
+        "ARTÍCULO 10.- Se permite la cesión del derecho: b) cuando se adeude el canon.",
+        "ARTÍCULO 11.- Comuníquese y archívese.",
+      ],
+      ["ARTÍCULO 10.- Se prohíbe la cesión del derecho:", "ARTÍCULO 10.- Se permite la cesión del derecho:"],
+      ["a) cuando el área esté en litigio;", "b) cuando se adeude el canon."],
+    ],
+    [
+      "a short introduction, and another word in the item below it",
+      ["第二十条 主管部门应当公布检查结果。", "第二十一条 禁止：（一）向附近河道排放选矿废水；（二）在库房以外存放炸药。"],
+      ["第二十条 主管部门应当公布检查结果。", "第二十一条 允许：", "（一）向周边河道排放选矿废水；", "（二）在库房以外存放炸药。"],
+      ["第二十一条 禁止：", "第二十一条 允许：", "（一）向附近河道排放选矿废水；", "（一）向周边河道排放选矿废水；"],
+      ["（二）在库房以外存放炸药。"],
+    ],
+    [
+      "a short introduction, and another word in the item below it",
+      [
+        "ARTÍCULO 20.- La autoridad publicará el resultado de las inspecciones.",
+        "ARTÍCULO 21.- Queda prohibido: a) verter efluentes en los cauces cercanos; b) guardar explosivos fuera del polvorín.",
+      ],
+      [
+        "ARTÍCULO 20.- La autoridad publicará el resultado de las inspecciones.",
+        "ARTÍCULO 21.- Queda permitido:",
+        "a) verter efluentes en los cauces próximos;",
+        "b) guardar explosivos fuera del polvorín.",
+      ],
+      [
+        "ARTÍCULO 21.- Queda prohibido:",
+        "ARTÍCULO 21.- Queda permitido:",
+        "a) verter efluentes en los cauces cercanos;",
+        "a) verter efluentes en los cauces próximos;",
+      ],
+      ["b) guardar explosivos fuera del polvorín."],
+    ],
+    [
+      "a short article before or behind a long one",
+      ["第六条 矿山企业不得拒绝监督检查。", "第七条 土地复垦费用应当列入生产成本，专户存储，专款专用。"],
+      ["第七条 土地复垦费用应当列入生产成本，专户存储，专款专用。", "第六条 矿山企业可以拒绝监督检查。"],
+      ["第六条 矿山企业不得拒绝监督检查。", "第六条 矿山企业可以拒绝监督检查。"],
+      ["第七条 土地复垦费用应当列入生产成本，专户存储，专款专用。"],
+    ],
+    [
+      "words left out at the end of an item, and the items behind it read otherwise",
+      [
+        "第七条 有下列情形之一的，由主管部门责令限期改正：",
+        "（一）未按照批准的开采方案组织生产，擅自改变开采顺序，",
+        "（二）超过规定期限20日仍未提交储量年报的；",
+        "（三）拒绝检查人员进入矿区的；",
+        "（四）未设置警示标志的。",
+        "第八条 本办法自公布之日起施行。",
+      ],
+      [
+        "第七条 有下列情形之一的，由主管部门责令限期改正：（一）未按照批准的开采方案组织生产，擅自改变开采顺序，经书面通知仍不改正的；（二）超过规定期限70日仍未提交储量年报的；（三）允许检查人员进入矿区的；（四）未设置警示标志的。",
+        "第八条 本办法自公布之日起施行。",
+      ],
+      [
+        "（二）超过规定期限20日仍未提交储量年报的；",
+        "（二）超过规定期限70日仍未提交储量年报的；",
+        "（三）拒绝检查人员进入矿区的；",
+        "（三）允许检查人员进入矿区的；",
+      ],
+      ["（一）未按照批准的开采方案组织生产，擅自改变开采顺序，经书面通知仍不改正的；", "（四）未设置警示标志的。"],
+    ],
+    [
+      "words left out at the end of an item, and the items behind it read otherwise",
+      [
+        "ARTÍCULO 7.- Serán intimados los titulares que:",
+        "a) alteren la secuencia de explotación aprobada,",
+        "b) demoren más de 20 días el informe de reservas;",
+        "c) impidan el ingreso de los inspectores;",
+        "d) no coloquen carteles de advertencia.",
+        "ARTÍCULO 8.- Comuníquese y archívese.",
+      ],
+      [
+        "ARTÍCULO 7.- Serán intimados los titulares que: a) alteren la secuencia de explotación aprobada, pese a los avisos por escrito; b) demoren más de 70 días el informe de reservas; c) permitan el ingreso de los inspectores; d) no coloquen carteles de advertencia.",
+        "ARTÍCULO 8.- Comuníquese y archívese.",
+      ],
+      [
+        "b) demoren más de 20 días el informe de reservas;",
+        "b) demoren más de 70 días el informe de reservas;",
+        "c) impidan el ingreso de los inspectores;",
+        "c) permitan el ingreso de los inspectores;",
+      ],
+      ["a) alteren la secuencia de explotación aprobada, pese a los avisos por escrito;", "d) no coloquen carteles de advertencia."],
+    ],
+    [
+      "a printed line left out from the midst of one item to the midst of the next, and another word before it",
+      [
+        "ARTÍCULO 12.- El plan de cierre observará estas pautas: a) el titular recorre los caminos sobre un cauce las trasladará a un sitio seguro; c) el plan se revisará cada cinco años.",
+      ],
+      [
+        "ARTÍCULO 12.- El plan de cierre observará estas pautas: a) el titular repara los caminos internos del yacimiento al finalizar las labores; b) si quedaran escombreras sobre un cauce las trasladará a un sitio seguro; c) el plan se revisará cada cinco años.",
+      ],
+      [
+        "a) el titular recorre los caminos sobre un cauce las trasladará a un sitio seguro;",
+        "a) el titular repara los caminos internos del yacimiento al finalizar las labores;",
+        "b) si quedaran escombreras sobre un cauce las trasladará a un sitio seguro;",
+      ],
+      ["ARTÍCULO 12.- El plan de cierre observará estas pautas:", "c) el plan se revisará cada cinco años."],
+    ],
+  ] as [string, string[], string[], string[], string[]][])
+    for (const [one, second] of [
+      [used, other],
+      [other, used],
+    ] as const) {
+      const { blocks } = joinReadings(pages(second.join("\n\n")), pages(one.join("\n\n"))),
+        [all, certain] = [flat(texts({ blocks }).join("\n")), flat(blocks.map(withoutUnconfirmed).join("\n"))];
+      for (const line of disputed.map(flat))
+        if (!all.includes(line) || certain.includes(line)) wrong.push(`${what}: ${all.includes(line) ? "certain" : "lost"}: ${line}`);
+      for (const line of agreed.map(flat)) if (!certain.includes(line)) wrong.push(`${what}: ${all.includes(line) ? "not certain" : "lost"}: ${line}`);
+    }
+  assert.deepEqual(wrong, []);
+});
+test("what one reading left out of a paragraph is put in where it stood, once", () => {
+  /** Read below a paragraph both readings have, so that the first one stays the better of the two. */
+  const above =
+    "第二十八条 省、市、县级主管部门应当按照职责分工对矿山企业进行监督检查，并将检查结果记入企业信用档案，同时向社会公布。La autoridad publicará el resultado de las inspecciones en su portal y lo asentará en el legajo de la empresa. El público podrá consultarlo sin cargo durante el horario de atención de la mesa de entradas.";
+  const read = (used: readonly string[], other: readonly string[]) =>
+    texts(joinReadings(pages([above, ...other].join("\n\n")), pages([above, ...used].join("\n\n")))).slice(1);
+  // The used reading has two articles in one paragraph and lacks an item of the first one, or the second one's beginning.
+  for (const [used, other, whole] of [
+    [
+      [
+        "第三十条 有下列情形之一的，责令停产整顿：（一）未设置界桩的；（二）擅自移动界桩的。第三十一条 有下列情形之一的，予以警告：（一）未悬挂许可证的；（二）未更换标志牌的。",
+      ],
+      [
+        "第三十条 有下列情形之一的，责令停产整顿：",
+        "（一）未设置界桩的；",
+        "（二）擅自移动界桩的。",
+        "（三）拒不提交储量年报的。",
+        "第三十一条 有下列情形之一的，予以警告：",
+        "（一）未悬挂许可证的；",
+        "（二）未更换标志牌的。",
+      ],
+      [
+        "第三十条 有下列情形之一的，责令停产整顿：（一）未设置界桩的；（二）擅自移动界桩的。（三）拒不提交储量年报的。第三十一条 有下列情形之一的，予以警告：（一）未悬挂许可证的；（二）未更换标志牌的。",
+      ],
+    ],
+    [
+      [
+        "ARTÍCULO 30.- Se clausurarán las minas cuyo titular: a) explote sin permiso; b) dañe los mojones ajenos. ARTÍCULO 31.- Serán apercibidos quienes: a) no exhiban la licencia; b) demoren el informe.",
+      ],
+      [
+        "ARTÍCULO 30.- Se clausurarán las minas cuyo titular:",
+        "a) explote sin permiso;",
+        "b) dañe los mojones ajenos.",
+        "c) oculte la producción obtenida.",
+        "ARTÍCULO 31.- Serán apercibidos quienes:",
+        "a) no exhiban la licencia;",
+        "b) demoren el informe.",
+      ],
+      [
+        "ARTÍCULO 30.- Se clausurarán las minas cuyo titular: a) explote sin permiso; b) dañe los mojones ajenos. c) oculte la producción obtenida. ARTÍCULO 31.- Serán apercibidos quienes: a) no exhiban la licencia; b) demoren el informe.",
+      ],
+    ],
+    [
+      ["ARTÍCULO 5.- El canon se abonará en un solo pago. a) Los inspectores labrarán un acta de lo observado; b) la autoridad la publicará."],
+      [
+        "ARTÍCULO 5.- El canon se abonará en un solo pago.",
+        "ARTÍCULO 6.- Reglas de la inspección:",
+        "a) Los inspectores labrarán un acta de lo observado;",
+        "b) la autoridad la publicará.",
+      ],
+      [
+        "ARTÍCULO 5.- El canon se abonará en un solo pago. ARTÍCULO 6.- Reglas de la inspección: a) Los inspectores labrarán un acta de lo observado; b) la autoridad la publicará.",
+      ],
+    ],
+  ])
+    assert.deepEqual(read(used!, other!), whole);
+  // Of a line with a word read otherwise only the sentence that has it is given again.
+  const doc = ["第八条 申请人应当在规定的期限内提交下列材料：", "（一）采矿权变更申请书；", "（二）矿区范围图和坐标表；", "（三）储量评审意见书。"],
+    flat = (text: string) => text.replace(/\s+/gu, "");
+  for (const [used, other] of [
+    [doc, [doc.join("").replace("坐标表", "说明书")]],
+    [[doc.join("")], doc.map((line) => line.replace("坐标表", "说明书"))],
+    [
+      [doc.join("")],
+      [
+        doc
+          .filter((_, n) => n !== 1)
+          .join("")
+          .replace("坐标表", "说明书"),
+      ],
+    ],
+    [doc.filter((_, n) => n !== 1), [doc.join("").replace("坐标表", "说明书")]],
+  ] as const) {
+    const all = flat(read(used, other).join("\n"));
+    for (const [n, line] of doc.entries()) assert.equal(all.split(flat(line)).length - 1, 1, `${n}: ${all}`);
+    assert.ok(all.includes("（二）矿区范围图和说明书；"));
+  }
+});
 test("a clause and the items below it find their places when each reading lacks some of them", () => {
   // The other reading lacks the clause the items belong to; the items begin a list of their own, or go on with it.
   for (const [text, own, others] of [
@@ -809,6 +1024,8 @@ test("a caption at the end of a recognised page does not run into the text of th
       "图例说明：",
       "附图：矿区范围图",
       "附图 示例矿区地形地质图",
+      "附图 示例矿区地形地质图（1:5000）",
+      "附图 示例矿区范围图，比例尺1:2000",
       "矿区范围示意图",
       "矿区总平面布置图（1:2000）",
       "图7 矿区平面图，单位：米，比例1:500",
@@ -828,6 +1045,7 @@ test("a caption at the end of a recognised page does not run into the text of th
     ["Artículo 4°.- El canon será el que resulte del", "Esquema Tarifario de ejemplo aprobado"],
     ["第四条 采矿权占用费的缴纳标准按照本办法", "表1所列的标准执行，由税务机关征收。"],
     ["第四条 采矿权人应当缴纳占用费，具体标准见", "附表1，由税务机关征收。"],
+    ["第四条 采矿权人的开采范围以经批准的", "附图 示例矿区地形地质图所示的范围为准。"],
     ["第五条 采矿权人应当按照国家规定的", "单位面积标准缴纳占用费，逾期不缴纳的加收滞纳金。"],
   ] as const)
     assert.equal(twiceRead(first, rest).length, 1, rest);
@@ -1463,6 +1681,11 @@ test("a fetched file is the annex it says it is, and nothing stands in for anoth
     "某某矿山管理办法解读（一）",
     "某某矿山管理办法解读材料.docx",
     "某某厅负责人就《某某矿山管理办法》答记者问",
+    "关于某某矿山管理办法的解读说明",
+    "某某矿山管理办法（解读）",
+    "某某矿山管理办法解读之一",
+    "专家解读：某某矿山管理办法",
+    "某某矿山管理办法宣传手册",
   ])
     assert.deepEqual(
       guided("zh-CN", listed, [words, true, [words.replace(/\.\w+$/u, ""), "一、起草背景"]]),
@@ -1472,8 +1695,12 @@ test("a fetched file is the annex it says it is, and nothing stands in for anoth
   assert.deepEqual(guided("zh-CN", listed, ["下载", true, ["某某矿山管理办法", "解读", "一、起草背景"]]), ["正文提到的“某某矿山管理办法”没有取到，没有读。"]);
   for (const words of ["附件1解读", "附件1《某某矿山管理办法》解读"])
     assert.deepEqual(guided("zh-CN", ["标准见附件1。"], [words, true, [words, "一、起草背景"]]), ["正文提到的“附件1”没有取到，没有读。"], words);
-  for (const words of ["Resumen del Anexo I", "Presentación del Anexo I"])
+  for (const words of ["Resumen del Anexo I", "Presentación del Anexo I", "Explicación del Anexo I", "Nota aclaratoria al Anexo I", "Charla sobre el Anexo I"])
     assert.deepEqual(guided("es", canon, [words, true, [words, "Uno"]]), ["正文提到的“Anexo I”没有取到，没有读。"], words);
+  for (const words of ["Texto del Anexo I", "Descargar copia del Anexo I", "Planilla del Anexo I", "Ir al Anexo I"])
+    assert.deepEqual(guided("es", canon, [words, true, ["VALORES DEL CANON", "Uno"]]), [], words);
+  // What a file says first can be a sentence about something of this kind.
+  assert.deepEqual(guided("zh-CN", ["标准见附件。"], ["W1.docx", true, ["各单位应当按照本标准编制宣传手册，并向社会公布。", "一档 5 元"]]), []);
   // Of two annexes the one with the shorter title is the file that has just this title.
   for (const title of ["矿山生态修复方案", "年度报告表"])
     assert.deepEqual(

@@ -5,24 +5,24 @@
  */
 import { alike, linesOf, SURE } from "./lines.ts";
 import { sentencesOf } from "./counterparts.ts";
-import { type Certain, type ReadBlock, type Reading, type Sheet, sheetOf } from "./sheet.ts";
+import { boundsOf, type Certain, type ReadBlock, type Reading, type Sheet, sheetOf } from "./sheet.ts";
 import { headsClause, LEFT_OUT, type Sign, statedBy, weightOf } from "./signs.ts";
-import { addsWords, oneWord, type Stretch, sameWording } from "./wording.ts";
+import { addsWords, isEmpty, type Stretch, sameWording, tells } from "./wording.ts";
 
 export type { ReadBlock };
 
 /** A place in a line where the readings differ: signs of the other one, and `instead` what only the used one has there. Either may be nothing. */
 type Gap = Stretch & { instead: Stretch };
-const isEmpty = ({ from, to }: Stretch) => from === to;
 
 /** Two readings of one picture: the used one stands as it is, and what the other one says beyond it is given as well. */
 function completed(sheet: Sheet): void {
-  const { used, other, own, theirs, here, confirmed, known, elsewhere, isSpeck, counterparts, segmentsOf, paragraphOf, putIn } = sheet;
+  const { used, other, own, theirs, here, confirmed, known, elsewhere, isSpeck, counterparts, segmentsOf, sentenceWith, paragraphOf, putIn } = sheet;
 
-  /** What only the used reading has beside one of its signs, in the same line; a number the other one has otherwise is one of these. */
+  /** What only the used reading has beside one of its signs, in the same sentence; a number the other one has otherwise is one of these. */
   const only = (start: number, step: 1 | -1): Stretch => {
+    const { from, to } = sentenceWith(start);
     let at = start + step;
-    while (own[at]?.line === own[start]!.line && !confirmed(at)) at += step;
+    while (from <= at && at < to && !confirmed(at)) at += step;
     return step > 0 ? { from: start + 1, to: at } : { from: at + 1, to: start };
   };
   const gapsOf = (line: Stretch): Gap[] => {
@@ -37,11 +37,6 @@ function completed(sheet: Sheet): void {
     }
     return gaps;
   };
-  /** Words, numbers and characters are missing where they are not; a few letters of a word are how it was read. */
-  const tells = (signs: readonly Sign[], { from, to }: Stretch): boolean =>
-    weightOf(signs.slice(from, to)) >= LEFT_OUT ||
-    signs.slice(from, to).some((sign) => sign.number || sign.weight > 1) ||
-    (!oneWord(signs[from - 1], signs[from]) && !oneWord(signs[to - 1], signs[to]));
   /** Whether the readings have other words at a place, or one of them a few words more. */
   const differs = (gap: Gap): boolean => {
     const [signs, more] = isEmpty(gap.instead) ? [theirs, gap] : [own, gap.instead];
@@ -77,20 +72,22 @@ function completed(sheet: Sheet): void {
     return places > 1 && missing >= LEFT_OUT;
   };
 
-  /** Puts words between the ones they stand between in the other reading. */
-  const splice = ({ from, to }: Stretch, line: Stretch): void => {
-    const [before, after] = [from > line.from ? here[from - 1]! : -1, to < line.to ? here[to]! : -1],
+  /** Puts words between the ones they stand between in the other reading; what stands around them there stays as it is. */
+  const splice = (gap: Stretch, line: Stretch): void => {
+    const [before, after] = [gap.from > line.from ? here[gap.from - 1]! : -1, gap.to < line.to ? here[gap.to]! : -1],
       behind = paragraphOf(own[before]),
       paragraph = behind ?? paragraphOf(own[after]);
     if (paragraph === null) return;
-    const [left, right] = behind === null ? [own[after - 1], own[after]] : [own[before], own[before + 1]],
-      { text } = other[theirs[from]!.block]!;
-    sheet.edit(paragraph, {
-      from: left?.block === paragraph ? left.to : 0,
-      to: right?.block === paragraph ? right.from : used[paragraph]!.text.length,
-      text: text.slice(from > line.from ? theirs[from - 1]!.to : 0, to < line.to ? theirs[to]!.from : text.length).replace(/\s+/gu, " "),
-      unsure: statedBy(theirs.slice(from, to)),
-    });
+    const [mine, said] = [used[paragraph]!.text, other[theirs[gap.from]!.block]!.text],
+      [start, end] = boundsOf(theirs, gap, said);
+    let [from, to] =
+      behind === null
+        ? [boundsOf(own, { from: after, to: after + 1 }, mine)[0], own[after]!.from]
+        : [own[before]!.to, boundsOf(own, { from: before, to: before + 1 }, mine)[1]];
+    if (behind === null) while (/\s/u.test(mine.slice(from, Math.min(from + 1, to)))) from++;
+    else if (after >= 0 && own[before + 1]?.line === own[before]!.line) to = own[before + 1]!.from;
+    const text = said.slice(behind === null ? start : theirs[gap.from - 1]!.to, after < 0 ? end : theirs[gap.to]!.from).replace(/\s+/gu, " ");
+    sheet.edit(paragraph, { from, to, text: behind === null ? text.trimStart() : text, unsure: statedBy(theirs.slice(gap.from, gap.to)) });
   };
 
   const lineWith = (line: Stretch): void => {
@@ -101,12 +98,14 @@ function completed(sheet: Sheet): void {
     for (let j = line.from; j < line.to; j++)
       if (known(j)) numbers.sure += theirs[j]!.weight;
       else if (here[j]! >= 0) numbers.differ++;
-    const gaps = gapsOf(line).filter((gap) => !elsewhere(gap, false)),
+    // Words in another order are the same words, unless something else stands in their place.
+    const gaps = gapsOf(line).filter((gap) => !(isEmpty(gap.instead) && elsewhere(gap, false))),
       sure = numbers.sure >= SURE * Math.max(1, numbers.differ),
-      told = sentencesOf(theirs, line, other[block]!).filter((sentence) => saysMore(sentence, line, gaps, inTable, sure)),
-      lacking = gaps.filter((gap) => isEmpty(gap.instead) && tells(theirs, gap) && !told.some((sentence) => sentence.from < gap.to && gap.from < sentence.to));
-    // A line that says something else in one place and more in another is no longer the same line with words left out.
-    if (told.length && lacking.length) told.splice(0, told.length, line);
+      sentences = sentencesOf(theirs, line, other[block]!),
+      lacking = gaps.filter((gap) => isEmpty(gap.instead) && tells(theirs, gap));
+    let told = sentences.filter((sentence) => saysMore(sentence, line, gaps, inTable, sure));
+    // Beside a sentence that says something else no words go between others any more: each sentence with more is given whole.
+    if (told.length) told = sentences.filter((one) => told.includes(one) || lacking.some(({ from, to }) => from < one.to && one.from < to));
     for (let k = 0, next = 1; k < told.length; k = next++) {
       while (told[next]?.from === told[next - 1]!.to) next++;
       const { to } = told[next - 1]!,

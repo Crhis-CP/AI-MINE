@@ -6,7 +6,7 @@ import { sideBySide } from "./align.ts";
 import { type Entry, isUnplaced, linesBefore, type Which } from "./clauses.ts";
 import { counterpartsOf } from "./counterparts.ts";
 import { isPageNumber } from "./edges.ts";
-import { joinText, type LayoutBlock } from "./layout.ts";
+import { joinText, type LayoutBlock, spaceBetween } from "./layout.ts";
 import { headsClause, LEFT_OUT, type Sign, signsOf, statedBy, weightOf } from "./signs.ts";
 import type { Stretch } from "./wording.ts";
 
@@ -31,6 +31,18 @@ const flagged = (block: LayoutBlock, recognised: boolean, unsure: readonly strin
   ...(disputed.length ? { disputed: [...new Set(disputed)] } : {}),
 });
 
+/** Where words of one line begin in its text and where they end, with the punctuation that belongs to them. */
+export function boundsOf(signs: readonly Sign[], { from, to }: Stretch, text: string): [start: number, end: number] {
+  const [first, final, before, after] = [signs[from]!, signs[to - 1]!, signs[from - 1], signs[to]];
+  // Between two sentences a bracket or a quotation mark that opens belongs to the one behind it.
+  const opening = (at: number, sign: Sign) => sign.from - /["“«(（【《¿¡]*\s*$/u.exec(text.slice(at, sign.from))![0].length,
+    end = text.indexOf("\n", final.to);
+  return [
+    before?.line === first.line ? opening(before.to, first) : text.lastIndexOf("\n", first.from) + 1,
+    after?.line === final.line ? opening(final.to, after) : end < 0 ? text.length : end,
+  ];
+}
+
 export type Sheet = ReturnType<typeof sheetOf>;
 export function sheetOf(used: Reading, other: readonly LayoutBlock[], certain: Certain) {
   const own = signsOf([...used.blocks, ...used.furniture.map((text) => ({ text }))]),
@@ -46,6 +58,8 @@ export function sheetOf(used: Reading, other: readonly LayoutBlock[], certain: C
 
   /** Signs of the used reading that stand for words which the other one has in another order. */
   const taken = new Uint8Array(own.length);
+  /** Signs that the other reading has in its version of the sentence, though the lines the two stand in are not the same. */
+  const shared = new Uint8Array(own.length);
   /** Whether a line, a sentence or a cell of the used reading begins at a sign. */
   const begins = (i: number): boolean => {
     const [before, sign] = [own[i - 1], own[i]];
@@ -88,19 +102,11 @@ export function sheetOf(used: Reading, other: readonly LayoutBlock[], certain: C
     return weightOf(theirs.slice(piece.from, piece.to)) < 2 && !number;
   };
   /** Words of one line of the other reading as they are written there, with the punctuation that belongs to them. */
-  const textOf = ({ from, to }: Stretch): string => {
-    const [first, final, before, after] = [theirs[from]!, theirs[to - 1]!, theirs[from - 1], theirs[to]],
-      { text } = other[first.block]!;
-    let start = text.lastIndexOf("\n", first.from) + 1,
-      end = text.indexOf("\n", final.to);
-    if (end < 0) end = text.length;
-    // Between two sentences a bracket or a quotation mark that opens belongs to the one behind it.
-    const opening = (at: number, sign: Sign) => sign.from - /["“«(（【《¿¡]*\s*$/u.exec(text.slice(at, sign.from))![0].length;
-    if (before?.line === first.line) start = opening(before.to, first);
-    if (after?.line === final.line) end = opening(final.to, after);
-    return text.slice(start, end).trim();
+  const textOf = (piece: Stretch): string => {
+    const { text } = other[theirs[piece.from]!.block]!;
+    return text.slice(...boundsOf(theirs, piece, text)).trim();
   };
-  const { counterparts, segmentsOf } = counterpartsOf({
+  const { counterparts, without, segmentsOf, sentenceWith } = counterpartsOf({
     used: used.blocks,
     other,
     own,
@@ -143,11 +149,13 @@ export function sheetOf(used: Reading, other: readonly LayoutBlock[], certain: C
    * there, and the block it stands behind.
    */
   let put = { near: -2, others: [] as Entry[], order: [] as Which[], place: -1 };
-  /** Finds the place of a piece among what only the used reading has there, unless the piece is another version `of` a block. */
-  const placed = (piece: Stretch, text: string, of: number | null): { place: number; unplaced: boolean } => {
+  /**
+   * Finds the place of a piece among what only the used reading has there, unless the piece is another version `of` a
+   * block: behind which block, or `within` one, before the sentence with which both readings go on there.
+   */
+  const placed = (piece: Stretch, text: string, of: number | null): { place: number; within: number | null; unplaced: boolean } => {
     const { beside, only, parts, next } = around(piece),
-      // The block both readings go on with stands behind all of it.
-      beyond = parts.filter(([block]) => block !== beside && block !== next?.block),
+      beyond = parts.filter(([block]) => block !== beside),
       lines = beyond.map(([block, signs]) => entryOf(signs, used.blocks[block]!.text)),
       entry = entryOf(theirs.slice(piece.from, piece.to), text);
     if (put.near !== lastKnown[piece.from]) put = { near: lastKnown[piece.from]!, others: [], order: [], place: beside };
@@ -160,24 +168,29 @@ export function sheetOf(used: Reading, other: readonly LayoutBlock[], certain: C
           : beyond.slice(taken).filter(([block]) => block <= of).length,
       place = of ?? (more ? beyond[taken + more - 1]![0] : put.place);
     put = { ...put, others: [...others, entry], order: [...order, ...Array.from({ length: more }, (): Which => 0), 1], place };
-    if (of !== null || certain) return { place, unplaced: false };
+    if (of !== null || certain) return { place, within: null, unplaced: false };
+    const following = next && place === next.block ? sentenceWith(only.to).from : -1,
+      within = following >= only.from ? following : null;
     const open = known.at(-1)?.open ? known.findLast(({ sign }) => headsClause(sign))?.sign : undefined,
       [mine, said] = [lines, others].map((entries) => entries.map(({ sign }) => sign)) as [Sign[], Sign[]];
     for (const [k, sign] of mine.entries())
       if (isUnplaced(sign, mine.slice(0, k), [entry.sign], open)) disputed[sign.block]!.push(used.blocks[sign.block]!.text);
-    return { place, unplaced: isUnplaced(entry.sign, said, mine, open) };
+    return { place, within, unplaced: isUnplaced(entry.sign, said, mine, open) };
   };
+  /** The paragraph a sign of the used reading stands in: nothing is put into a table, and a page header is not used at all. */
+  const paragraphOf = (sign: Sign | undefined): number | null => (sign && used.blocks[sign.block] && !used.blocks[sign.block]!.html ? sign.block : null);
   /**
-   * Gives words of the other reading a block of their own: behind the block they are another version of, or where they
-   * stand there, in the order the clauses count in. Nothing may be concluded from two versions of the same words, nor
-   * from a line when nobody can say which clause it belongs to.
+   * Gives words of the other reading a block of their own, or a sentence its place between two others of a paragraph:
+   * behind the block they are another version of, or where they stand there, in the order the clauses count in. Nothing
+   * may be concluded from two versions of the same words, nor from a line when nobody can say which clause it belongs to.
    */
-  const putIn = (piece: Stretch): void => {
+  const putPiece = (piece: Stretch): void => {
     const first = theirs[piece.from]!,
       source = other[first.block]!,
       words = wholeBlock(piece) ? source : { text: textOf(piece) },
       { only } = around(piece),
-      { versions, doubts } = counterparts(piece);
+      { versions, doubts, again, inBoth } = counterparts(piece);
+    for (const [i] of inBoth) shared[i] = 1;
     const places = [...here.subarray(piece.from, piece.to)].filter((i) => i >= 0 && used.blocks[own[i]!.block]),
       // "a)" and "b)" are two clauses, and a line at another place may be another line.
       twin = versions.findLast((one) => {
@@ -185,23 +198,43 @@ export function sheetOf(used: Reading, other: readonly LayoutBlock[], certain: C
         if (headsClause(x) && headsClause(y) && x.is !== y.is) return false;
         return (one.from < only.to && only.from < one.to) || places.some((i) => one.from <= i && i < one.to);
       });
-    const { place, unplaced } = placed(piece, words.text, twin ? own[twin.from]!.block : places.length ? own[places.at(-1)!]!.block : null),
+    const { place, within, unplaced } = placed(piece, words.text, twin ? own[twin.from]!.block : places.length ? own[places.at(-1)!]!.block : null),
       blocks = behind.get(place) ?? [];
     if (blocks.at(-1)?.text === words.text) return;
     for (const { from, to } of doubts) disputed[own[from]!.block]!.push(used.blocks[own[from]!.block]!.text.slice(own[from]!.from, own[to - 1]!.to));
     const page = used.blocks[Math.max(place, 0)]?.page ?? source.page,
-      unsure = certain === "other" ? [] : statedBy(theirs.slice(piece.from, piece.to).filter((_, n) => !known(piece.from + n)));
+      there = new Set(inBoth.map(([, j]) => j)),
+      unsure = certain === "other" ? [] : statedBy(theirs.slice(piece.from, piece.to).filter((_, n) => !known(piece.from + n) && !there.has(piece.from + n)));
+    const isSentence = !source.html && (headsClause(first) || /[.;:。；：]\s*$/u.test(words.text));
+    if (within !== null && isSentence && !twin && !again && paragraphOf(own[within]) !== null) {
+      const { text } = used.blocks[place]!,
+        [at] = boundsOf(own, { from: within, to: within + 1 }, text),
+        line = words.text.replace(/\s+/gu, " ").trim();
+      edits[place]!.push({ from: at, to: at, text: spaceBetween(text.slice(0, at), line) + line + spaceBetween(line, text.slice(at)), unsure });
+      if (doubts.length || unplaced) disputed[place]!.push(line);
+      return;
+    }
     behind.set(place, [
       ...blocks,
-      { ...flagged({ ...words, page }, certain !== "other", unsure, doubts.length || unplaced ? [words.text] : []), ...(twin ? { again: true } : {}) },
+      {
+        ...flagged({ ...words, page }, certain !== "other", unsure, doubts.length || unplaced ? [words.text] : []),
+        ...(twin || again ? { again: true } : {}),
+      },
     ]);
+  };
+
+  /** Puts in what the used reading does not have there in the same words, sentence by sentence. */
+  const putIn = (piece: Stretch): void => {
+    const { rest, inBoth } = without(piece);
+    for (const [i] of inBoth) shared[i] = 1;
+    for (const part of rest) putPiece(part);
   };
 
   const signs = Map.groupBy(own.keys(), (i) => own[i]!.block);
   /** A block of the used reading with the words put in, and with the numbers nothing confirms. */
   const checked = (block: LayoutBlock, k: number): ReadBlock => {
     const changes = edits[k]!.sort((a, b) => a.from - b.from),
-      unsure = (signs.get(k) ?? []).filter((i) => !confirmed(i) && !changes.some((edit) => edit.from <= own[i]!.from && own[i]!.to <= edit.to));
+      unsure = (signs.get(k) ?? []).filter((i) => !confirmed(i) && !shared[i] && !changes.some((edit) => edit.from <= own[i]!.from && own[i]!.to <= edit.to));
     let text = "",
       at = 0;
     for (const { from, to, text: words } of changes) {
@@ -235,9 +268,9 @@ export function sheetOf(used: Reading, other: readonly LayoutBlock[], certain: C
     isSpeck,
     counterparts,
     segmentsOf,
+    sentenceWith,
     putIn,
-    /** The paragraph a sign of the used reading stands in: nothing is put into a table, and a page header is not used at all. */
-    paragraphOf: (sign: Sign | undefined): number | null => (sign && used.blocks[sign.block] && !used.blocks[sign.block]!.html ? sign.block : null),
+    paragraphOf,
     edit: (paragraph: number, change: Edit): void => void edits[paragraph]!.push(change),
     result: (): ReadBlock[] => [
       ...(behind.get(-1) ?? []),

@@ -5,10 +5,11 @@
  * word: letters that are the same in print, an article more or less. Of all else the reader gets both versions, and
  * nothing is concluded from either.
  */
-import { type Sign, written } from "./signs.ts";
+import { LEFT_OUT, type Sign, weightOf, written } from "./signs.ts";
 
 /** Signs of a reading in a row, without the last one. */
 export type Stretch = { from: number; to: number };
+export const isEmpty = ({ from, to }: Stretch): boolean => from >= to;
 
 const isHan = (sign: Sign | undefined) => sign?.weight === 2 && !sign.number;
 /** Letters of one word stand together. */
@@ -82,6 +83,12 @@ export function sameWording(own: readonly Sign[], one: Stretch, theirs: readonly
     else if (!isFilling(word)) return false;
   return at === shorter.length;
 }
+
+/** Whether words, numbers or characters are missing where a reading does not have these; a few letters of a word are how it was read. */
+export const tells = (signs: readonly Sign[], { from, to }: Stretch): boolean =>
+  weightOf(signs.slice(from, to)) >= LEFT_OUT ||
+  signs.slice(from, to).some((sign) => sign.number || sign.weight > 1) ||
+  (!oneWord(signs[from - 1], signs[from]) && !oneWord(signs[to - 1], signs[to]));
 
 /** So many words that only one reading has are a part of the text the other one left out; two Chinese characters are a word here. */
 const PART = 3;

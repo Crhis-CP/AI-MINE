@@ -33,7 +33,7 @@ function clauseNumbers(sign: Sign | undefined): { figure?: number; letter?: numb
 }
 const LETTERED = LEVELS.length - 1;
 /** Whether it is only a number, as the items of a list have, and not the word for a clause with it. */
-const isItem = (sign: Sign) => sign.level! >= LEVELS.length - 5;
+export const isItem = (sign: Sign): boolean => sign.level! >= LEVELS.length - 5;
 /** Whether a clause has the number a list begins with: 1, a, i. */
 const isFirst = (sign: Sign) => {
   const { figure, letter, roman } = clauseNumbers(sign);
