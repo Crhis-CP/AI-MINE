@@ -77,7 +77,10 @@ class CapacityTests(unittest.TestCase):
                 (point / "recovery-point.json").write_text(json.dumps({"programs": "image"}))
                 result = capacity.preflight(root, root, manifest, root / "2.json", "before_backup")
             self.assertTrue(result["passed"], result)
-            self.assertEqual(result["previous_backup"]["program_named_bytes"], 830 * MIB)
+            self.assertEqual(result["program_estimate_bytes"], (2 * 200 + 50) * MIB * 5 // 4)
+            # oci_cache.py asks these two directly, without the preflight.
+            direct = capacity.evaluate(MANIFEST, capacity.latest_backup(root), OBSERVED, "before_import")
+            self.assertEqual(direct["program_estimate_bytes"], result["program_estimate_bytes"])
 
     @unittest.skipUnless(Path("/proc/self/stat").exists(), "Actual monitor sampling requires Linux /proc; full Docker verification runs this test")
     def test_monitor_writes_actual_samples_and_exits_on_term(self):
