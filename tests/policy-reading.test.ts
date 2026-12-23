@@ -798,6 +798,161 @@ test("an article of another law that a sentence names begins no article, in line
     ["Artículo 3", "Artículo 4"],
   );
 });
+test("the articles of an annex count from 1 again, however its title runs into them; none of them is counted in the text before it", () => {
+  const decree = {
+      zh: ["第一条 批准《某省采矿权出让管理办法》。", "第二条 本决定自公布之日起施行。"],
+      es: ["ARTÍCULO 1°.- Apruébase el Reglamento que como Anexo I integra la presente.", "ARTÍCULO 2°.- Comuníquese, publíquese y archívese."],
+    },
+    annex = {
+      zh: ["第一条 为了规范采矿权出让，制定本办法。", "第二条 依照第一条 出让的，应当公开进行。", "第三条 受让人应当在三十日内缴纳首期价款。"],
+      es: [
+        "ARTÍCULO 1°.- El Registro Minero será público y gratuito.",
+        "ARTÍCULO 2°.- El titular pedirá la inscripción dentro de los treinta días.",
+        "ARTÍCULO 3°.- La falta de inscripción prevista en el artículo 2° será sancionada con multa.",
+      ],
+    };
+  for (const [language, key, ...title] of [
+    ["zh", "附件", "附件：某省采矿权出让管理办法"],
+    ["zh", "附件", "附件：《某省采矿权出让管理办法》"],
+    ["zh", "附件", "附件 某省采矿权出让管理办法（试行）"],
+    ["zh", "附件", "附件：2026年度稀土开采总量控制方案"],
+    ["zh", "附件-1", "附件1 某省采矿权出让管理办法 第一章 总则"],
+    ["zh", "附件", "附件", "某省采矿权出让管理办法"],
+    ["zh", "附件", "附件", "某省采矿权出让管理办法", "第一章 总则"],
+    ["zh", "附件", "附件：某省采矿权出让管理办法 目录 第一章 总则 第二章 登记 第三章 出让 第四章 法律责任 第五章 附则 第一章 总则"],
+    ["es", "anexo-I", "ANEXO I: REGLAMENTO DEL REGISTRO MINERO"],
+    ["es", "anexo-I", "ANEXO I - REGLAMENTO DEL REGISTRO MINERO (texto ordenado)"],
+    ["es", "anexo", "ANEXO REGLAMENTO DEL REGISTRO MINERO"],
+    ["es", "anexo", "ANEXO RÉGIMEN DE FOMENTO MINERO"],
+    ["es", "anexo", "ANEXO ÚNICO: REGLAMENTO DE LA LEY N° 8.164 DE PROMOCIÓN DE LA ACTIVIDAD MINERA Y DESARROLLO DE PROVEEDORES LOCALES."],
+    ["es", "anexo-I", "ANEXO I REGLAMENTO DEL REGISTRO MINERO CAPÍTULO I. DISPOSICIONES GENERALES."],
+    ["es", "anexo-I", "ANEXO I", "REGLAMENTO DEL REGISTRO MINERO"],
+    ["es", "anexo-I", "ANEXO I", "REGLAMENTO DEL REGISTRO MINERO", "CAPÍTULO I. OBJETO"],
+  ] as const) {
+    const [main, articles] = [decree[language], annex[language]],
+      signed = language === "zh" ? "某省自然资源厅 2026年3月1日" : "Ing. María Pérez - Secretaria de Minería";
+    for (const [layout, paragraphs] of Object.entries({
+      "one paragraph": [[...main, ...title, ...articles].join(" ")],
+      "the title with the first article": [...main, [...title, articles[0]].join(" "), ...articles.slice(1)],
+      "the title above the first article": [...main, ...title.slice(0, -1), `${title.at(-1)} ${articles[0]}`, ...articles.slice(1)],
+      "a paragraph a page": [main.join(" "), [...title, ...articles].join(" ")],
+      "the title behind the last article": [main[0], [main[1], ...title].join(" "), ...articles],
+      "the title behind the names": [...main, [signed, ...title].join(" "), articles.join(" ")],
+      "only one article": [...main, [...title, articles[0]].join(" ")],
+      lines: [...main, signed, ...title, ...articles],
+    })) {
+      const page = pages(paragraphs.join("\n\n")),
+        { blocks } = joinReadings(page, page),
+        { provisions } = splitProvisions(texts({ blocks }), { language });
+      assert.deepEqual(
+        provisions.map((one) => one.key),
+        ["1", "2", ...(layout === "only one article" ? [1] : [1, 2, 3]).map((n) => `${key}/${n}`)],
+        `${title.join(" / ")}, ${layout}`,
+      );
+      for (const [n, provision] of provisions.slice(2).entries())
+        assert.ok(articles[n]!.endsWith(provision.text), `${title.join(" / ")}, ${layout}: ${provision.text}`);
+      assert.ok(!blocks.some((block) => block.disputed), layout);
+    }
+  }
+  // Two annexes, each with its own count; what only names an annex begins none.
+  const two = pages(
+    [
+      ...decree.es,
+      "ANEXO I REGLAMENTO",
+      ...annex.es.slice(0, 2),
+      "ANEXO II: RÉGIMEN DE MULTAS SEGÚN EL ANEXO I",
+      ...annex.es.slice(1).map((line, n) => line.replace(/\d/u, `${n + 1}`)),
+    ].join(" "),
+  );
+  assert.deepEqual(
+    splitProvisions(texts(joinReadings(two, two)), { language: "es" }).provisions.map((one) => one.key),
+    ["1", "2", "anexo-I/1", "anexo-I/2", "anexo-II/1", "anexo-II/2"],
+  );
+});
+test("a sentence that only names an annex or a chapter begins none, also where its full stop was not read", () => {
+  for (const [language, main, annex] of [
+    [
+      "es",
+      [
+        "ARTÍCULO 1°.- El régimen se rige por la Resolución N° 12/2026 ANEXO III.",
+        "ARTÍCULO 2°.- El cuadro de tasas figura en la Tabla ANEXO I",
+        "ARTÍCULO 3°.- Los límites son los del Decreto Anexo IV",
+        "ARTÍCULO 4°.- Apruébase el Reglamento (ANEXO II), que como ANEXO II forma parte de la presente.",
+        "ARTÍCULO 5°.- Las multas son las de la Ley N° 100 ANEXO II.",
+      ],
+      [
+        "ANEXO II: RÉGIMEN DE INSPECCIÓN Y MODIFICACIONES AL CAPÍTULO I",
+        "ARTÍCULO 1°.- La inspección será anual.",
+        "ARTÍCULO 2°.- El acta se labrará en el lugar.",
+      ],
+    ],
+    [
+      "zh-CN",
+      [
+        "第一条 式样见附件1。",
+        "第二条 收费标准依照《收费目录》（附件2）执行。",
+        "第三条 附件3所列矿种除外。具体名单见附件。",
+        "第四条 批准《某省矿山检查办法》（见附件1）。",
+      ],
+      ["附件1：某省矿山检查办法", "第一条 每年检查一次。", "第二条 检查应当制作笔录。"],
+    ],
+  ] as const)
+    for (const lines of [main, [...main, ...annex]]) {
+      const page = pages(lines.join(" ")),
+        { blocks } = joinReadings(page, page);
+      assert.deepEqual(texts({ blocks }), lines);
+      assert.deepEqual(
+        splitProvisions(lines, { language }).provisions.map((one) => one.key),
+        [...main.map((_, n) => `${n + 1}`), ...(lines === main ? [] : [1, 2].map((n) => `${language === "es" ? "anexo-II" : "附件-1"}/${n}`))],
+      );
+    }
+});
+test("a table of contents of hundreds of chapters is gone through in a moment, whatever stands behind it", () => {
+  const start = performance.now();
+  for (const contents of ["CAPÍTULO I. OBJETO ", "ANEXO I CAPÍTULO I ", "第一章 总则 ", "附件1 第一章 "])
+    for (const behind of [
+      "; ARTÍCULO 1°.- Objeto. ARTÍCULO 2°.- Alcance.",
+      "；第一条 目的。第二条 范围。",
+      "ARTÍCULO 1°.- Objeto. ARTÍCULO 2°.- Alcance.",
+      "第一条 目的。第二条 范围。",
+    ]) {
+      const page = pages(`${contents.repeat(600)}${behind}`);
+      assert.ok(joinReadings(page, page).blocks.length);
+    }
+  assert.ok(performance.now() - start < 10_000);
+});
+test("titles with a stop behind their number, articles that begin like a comment and new words for an article are read for what they are", () => {
+  const titled = pages(
+    "CAPÍTULO I. OBJETO. ARTÍCULO 1°.- Créase el registro. CAPÍTULO II.- INSCRIPCIÓN ARTÍCULO 2°.- El registro será público. CAPÍTULO III: SANCIONES ARTÍCULO 3°.- La multa será de diez unidades.",
+  );
+  assert.deepEqual(
+    splitProvisions(texts(joinReadings(titled, titled)), { language: "es" }).provisions.map((one) => [one.path, one.text]),
+    [
+      [["CAPÍTULO I. OBJETO."], "Créase el registro."],
+      [["CAPÍTULO II.- INSCRIPCIÓN"], "El registro será público."],
+      [["CAPÍTULO III: SANCIONES"], "La multa será de diez unidades."],
+    ],
+  );
+  const lines = ["第八条 主管部门应当告知听证权利。", "第九条 要求听证的，应当在五日内提出。第八条明确了告知的方式。", "第十条 明确受理的，应当在十日内举行。"],
+    page = pages(lines.join(""));
+  assert.deepEqual(texts(joinReadings(page, page)), lines);
+  // The words an article is to have stand below it under its own number, without quotation marks.
+  const amended = [
+    "ARTÍCULO 1°.- Créase el registro.",
+    "ARTÍCULO 2°.- Sustitúyese el artículo 2° de la Ley N° 100, que quedará redactado así:",
+    "ARTÍCULO 2°.- La multa será de diez unidades.",
+    "ARTÍCULO 3°.- Comuníquese.",
+  ];
+  for (const paragraphs of [amended, [amended.slice(0, 2).join(" "), ...amended.slice(2)]]) {
+    const read = pages(paragraphs.join("\n\n")),
+      { blocks } = joinReadings(read, read);
+    assert.deepEqual(articlesOf(blocks), [
+      ["Artículo 1", "Créase el registro."],
+      ["Artículo 2", `${amended[1]!.slice(14)}\n${amended[2]}`],
+      ["Artículo 3", "Comuníquese."],
+    ]);
+  }
+});
 test("where one reading misread the number of an article, that one and those behind it keep their own", () => {
   const laws = {
     es: [

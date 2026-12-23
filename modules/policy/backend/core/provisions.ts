@@ -86,12 +86,17 @@ const ES_ORDINALS: Record<string, number> = {
 };
 /** Latin multiplicatives used for inserted articles: 5 bis comes after 5 and before 5 ter. */
 const LATIN_SUFFIX: Record<string, number> = { bis: 2, ter: 3, quater: 4, quinquies: 5, sexies: 6, septies: 7, octies: 8, novies: 9, nonies: 9, decies: 10 };
-/** Accent-tolerant alternation, longest first so “decimotercero” is not read as “decimo”. */
-const accentAlternation = (words: string[]) =>
-  [...words]
+/** Accent-tolerant alternation, longest first so “decimotercero” is not read as “decimo”, in small letters, with a capital and in capitals. */
+const accentAlternation = (words: string[]) => {
+  const accented = [...words]
     .sort((a, b) => b.length - a.length)
-    .map((word) => word.replace(/[aeiou]/g, (v) => ({ a: "[aá]", e: "[eé]", i: "[ií]", o: "[oó]", u: "[uúü]" })[v]!))
-    .join("|");
+    .map((word) => word.replace(/[aeiou]/g, (v) => ({ a: "[aá]", e: "[eé]", i: "[ií]", o: "[oó]", u: "[uúü]" })[v]!));
+  return [
+    ...accented,
+    ...accented.map((word) => word.replace(/^(?:\[.*?\]|.)/, (first) => first.toUpperCase())),
+    ...accented.map((word) => word.toUpperCase()),
+  ].join("|");
+};
 
 type Heading = { number: number; rank: number; suffix: string; label: string; rest: string };
 type Family = {
@@ -110,7 +115,7 @@ const ZH_LEVEL: Record<string, number> = { 编: 0, 章: 1, 节: 2 };
 
 // Capitalised headings only: a wrapped lower-case “artículo 5 de la Ley …” is a reference, not a new article.
 const esProvision = new RegExp(
-  `^(Art[íi]culo|ART[ÍI]CULO|Art\\.|ART\\.)${SP}*(?:N(?:[°º]|ro\\.?)${SP}*)?(\\d+|${accentAlternation(Object.keys(ES_ORDINALS))}|${accentAlternation(Object.keys(ES_ORDINALS)).toUpperCase()})${SP}*(?:[°º]|o\\b|\\.[°º])?${SP}*(?:[-_]?(${Object.keys(LATIN_SUFFIX).join("|")}|${Object.keys(LATIN_SUFFIX).join("|").toUpperCase()})\\b)?([\\s\\S]*)$`,
+  `^(Art[íi]culo|ART[ÍI]CULO|Art\\.|ART\\.)${SP}*(?:N(?:[°º]|ro\\.?)${SP}*)?(\\d+|${accentAlternation(Object.keys(ES_ORDINALS))})${SP}*(?:[°º]|o\\b|\\.[°º])?${SP}*(?:[-_]?(${Object.keys(LATIN_SUFFIX).join("|")}|${Object.keys(LATIN_SUFFIX).join("|").toUpperCase()})\\b)?([\\s\\S]*)$`,
   "u",
 );
 const esContext =
@@ -122,7 +127,23 @@ const enContext = /^(PART|Part|CHAPTER|Chapter|DIVISION|Division)\s+([IVXLC]+|\d
 const EN_LEVEL: Record<string, number> = { part: 0, chapter: 1, division: 2 };
 
 const annexLine =
-  /^(附件|附表|ANEXO|Anexo|ANNEX|Annex|SCHEDULE|Schedule)(?:\s*([0-9０-９]+|[一二三四五六七八九十]+|[IVXLC]+|[A-Z])(?![A-Za-z]))?\s*([:：.\-–—]?)\s*(.{0,60})$/u;
+  /^(附件|附表|(?:ANEXO|Anexo|ANNEX|Annex|SCHEDULE|Schedule)(?!\p{L}))(?:\s*(?:([0-9０-９]{1,3}(?![0-9０-９A-Za-z])|[一二三四五六七八九十]+(?![A-Za-z])|[IVXLC]+(?!\p{L})|[A-Z](?!\p{L}))|(?:[ÚU]NICO|[ÚU]nico)(?!\p{L})))?\s*([:：.\-–—]?)\s*(.*)$/u;
+type Annex = { word: string; number: string | undefined; name: string };
+/**
+ * The heading of an annex: its word with a number, with its name behind a mark, or alone on its line. With only a space
+ * between ("附件 某某办法"), or a long name, it can as well be a part of a sentence, unless the articles count from 1 again
+ * below it.
+ */
+function annexOf(line: string, next: number | undefined): Annex | null {
+  const [, word, number, mark, name] = (annexLine.exec(line) ?? []) as [string?, string?, string?, string?, string?];
+  if (word === undefined || /[。；;]$/.test(name!)) return null;
+  const isShown = next === 1 || (name!.length <= 60 && Boolean(number || mark || !name!.trim())),
+    // A title in capitals can have a full stop at its end.
+    isSentence = name!.endsWith(".") && !(next === 1 && name === name!.toUpperCase());
+  return isShown && !isSentence ? { word, number, name: name!.trim() } : null;
+}
+/** Whether the articles below a line are counted as those of an annex when the next one has this number. */
+export const beginsAnnex = (line: string, next: number | undefined): boolean => annexOf(normalizeProvisionText(line), next) !== null;
 
 /** Separators between the number and the text (“.-”, “:”, “—”, the Spanish “°.-”) are not part of the text. */
 const separators = /^[\s　.:：\-–—_°º)]+/u;
@@ -263,21 +284,32 @@ function splitLines(lines: string[], language?: string | null): { split: Provisi
     annex = "",
     last: { number: number; rank: number } | null = null;
   const used = new Map<string, number>();
-  const headings = lines.map((line) => (QUOTED.test(line) ? null : family.provision(line))),
-    numbers = headings.flatMap((heading) => (heading ? [heading.number] : []));
-  let passed = 0;
-  /** Whether a heading skips numbers that come right behind it: its own was misread, or is that of an article of another law. */
-  const isAstray = (number: number): boolean => {
+  const headings = lines.map((line) => (QUOTED.test(line) ? null : family.provision(line)));
+  const annexes: (Annex | null)[] = [];
+  for (let at = lines.length - 1, next: number | undefined; at >= 0; at--) {
+    annexes[at] = annexOf(lines[at]!, next);
+    next = annexes[at] ? undefined : (headings[at]?.number ?? next);
+  }
+  /** The numbers of the headings behind a line, as far as they are of the same count: an annex has its own. */
+  const numbersBehind = (at: number): number[] => {
+    const numbers: number[] = [];
+    for (let i = at + 1; i < lines.length && numbers.length < NEXT_HEADINGS && !annexes[i]; i++) if (headings[i]) numbers.push(headings[i]!.number);
+    return numbers;
+  };
+  /**
+   * Whether a heading skips numbers that come right behind it: its own was misread, or is that of an article of another
+   * law. One of them alone can as well be the reference, unless it is the very next number.
+   */
+  const isAstray = (number: number, at: number): boolean => {
     const from = last?.number ?? 0,
-      next = numbers.slice(passed, passed + NEXT_HEADINGS),
-      isSkipped = (one: number | undefined) => one !== undefined && from < one && one < number;
-    return isSkipped(next[0]) && next.filter(isSkipped).length > next.filter((one) => one > number).length;
+      next = numbersBehind(at),
+      skipped = next.filter((one) => from < one && one < number);
+    return skipped[0] === next[0] && (next[0] === from + 1 || skipped.length > 1) && skipped.length > next.filter((one) => one > number).length;
   };
   // A chapter or annex number line may carry its title on the next line, in capitals (“CAPÍTULO II” / “RÉGIMEN …”).
   let titled: { level: number; text: string } | null = null;
   for (const [at, line] of lines.entries()) {
     const heading = headings[at]!;
-    if (heading) passed++;
     if (titled && !heading && line.length <= 100 && /\p{Lu}/u.test(line) && line === line.toUpperCase()) {
       titled.text = `${titled.text} ${line}`;
       titled = null;
@@ -285,11 +317,11 @@ function splitLines(lines: string[], language?: string | null): { split: Provisi
       continue;
     }
     titled = null;
-    const annexMatch = open.length ? annexLine.exec(line) : null;
-    if (annexMatch && (annexMatch[2] || annexMatch[3] || !annexMatch[4]!.trim()) && !/[。；;.]$/.test(annexMatch[4]!)) {
-      annex = `${fold(annexMatch[1]!).replace("附表", "附件")}${annexMatch[2] ? `-${annexMatch[2]}` : ""}`;
+    const begun = open.length ? annexes[at] : null;
+    if (begun) {
+      annex = `${fold(begun.word).replace("附表", "附件")}${begun.number ? `-${begun.number}` : ""}`;
       path = [{ level: -1, text: line }];
-      titled = annexMatch[4]!.trim() ? null : path[0]!;
+      titled = begun.name ? null : path[0]!;
       last = null;
       owners.push(-1);
       continue;
@@ -301,7 +333,7 @@ function splitLines(lines: string[], language?: string | null): { split: Provisi
       owners.push(-1);
       continue;
     }
-    if (heading && (!last || heading.number > last.number || (heading.number === last.number && heading.rank > last.rank)) && !isAstray(heading.number)) {
+    if (heading && (!last || heading.number > last.number || (heading.number === last.number && heading.rank > last.rank)) && !isAstray(heading.number, at)) {
       last = { number: heading.number, rank: heading.rank };
       let key = `${annex ? `${annex}/` : ""}${heading.number}${heading.suffix}`;
       const seen = used.get(key) ?? 0;

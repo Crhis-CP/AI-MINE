@@ -239,6 +239,55 @@ test("a line with a number the text does not go on from is no provision: an arti
     labels(["第一条 应当备案。", "第四条 自公布之日起施行。", "第一条 表格一式两份。", "第二条 由申请人填写。"], "zh-CN").map(([label]) => label),
     ["第一条", "第四条"],
   );
+  // One of the numbers behind it alone can as well be that of the other law.
+  assert.deepEqual(
+    labels(["ARTÍCULO 19.- La falta de pago se rige por la Ley N° 100:", "ARTÍCULO 11.- Los plazos son los del Código."], "es").map(([label]) => label),
+    ["Artículo 19"],
+  );
+});
+test("the title of an annex: with a number, a mark or alone; with only a space before its name when the articles count from 1 below it", () => {
+  const keys = (lines: string[], language: string) => splitProvisions(lines, { language }).provisions.map((p) => p.key);
+  for (const [title, key] of [
+    ["ANEXO RÉGIMEN DE FOMENTO", "anexo"],
+    ["ANEXO REGLAMENTO", "anexo"],
+    ["ANEXO I REGLAMENTO", "anexo-I"],
+    ["ANEXO B", "anexo-B"],
+    ["ANEXO: CÓDIGO DE CONDUCTA", "anexo"],
+    ["ANEXO ÚNICO", "anexo"],
+    ["ANEXO I - REGLAMENTO DE LA LEY N° 8.164 DE PROMOCIÓN DE LA ACTIVIDAD MINERA Y DESARROLLO DE PROVEEDORES LOCALES.", "anexo-I"],
+  ] as const)
+    assert.deepEqual(
+      keys(["ARTÍCULO 1°.- Apruébase.", "ARTÍCULO 2°.- Comuníquese.", title, "ARTÍCULO 1°.- Objeto.", "ARTÍCULO 2°.- Alcance."], "es"),
+      ["1", "2", `${key}/1`, `${key}/2`],
+      title,
+    );
+  for (const [title, key] of [
+    ["附件 2026年度总量控制方案", "附件"],
+    ["附件：2026年度总量控制方案", "附件"],
+    ["附件 某省采矿权出让管理办法", "附件"],
+    ["附件2 某省采矿权出让管理办法", "附件-2"],
+  ] as const)
+    assert.deepEqual(
+      keys(["第一条 予以批准。", "第二条 自公布之日起施行。", title, "第一条 目的。", "第二条 范围。"], "zh-CN"),
+      ["1", "2", `${key}/1`, `${key}/2`],
+      title,
+    );
+  // A sentence that goes on with the word is none; the annex counts for itself, so nothing is said about the numbers before it.
+  assert.deepEqual(keys(["第一条 应当按照", "附件所列的样式填写", "第二条 自公布之日起施行。"], "zh-CN"), ["1", "2"]);
+  assert.deepEqual(keys(["ARTÍCULO 1°.- Apruébase el", "Anexo de la presente", "ARTÍCULO 2°.- Comuníquese."], "es"), ["1", "2"]);
+  assert.deepEqual(keys(["第一条 予以批准。", "第三条 自公布之日起施行。", "附件", "第一条 目的。", "第二条 范围。", "第三条 解释。"], "zh-CN"), [
+    "1",
+    "3",
+    "附件/1",
+    "附件/2",
+    "附件/3",
+  ]);
+  // "Artículo Único" is the only one of a decree that approves an annex.
+  assert.deepEqual(keys(["Artículo Único.- Apruébase el Reglamento.", "ANEXO I", "Artículo Primero.- Objeto.", "Artículo Segundo.- Alcance."], "es"), [
+    "1",
+    "anexo-I/1",
+    "anexo-I/2",
+  ]);
 });
 
 test("English act: Section N with titles, Part context, letter suffixes; removed and added sections", () => {
