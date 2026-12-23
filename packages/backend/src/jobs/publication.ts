@@ -64,3 +64,4 @@ export async function registerPublicationJobs(boss: PgBoss) {
 
 export { repairPublicationTimes, withdrawUnjudgedPublications } from "../publication/publish.ts";
 export { repairNewsLinks } from "../publication/news-link-index.ts";
+export { repairNewsPlaces } from "../publication/news-geography.ts";

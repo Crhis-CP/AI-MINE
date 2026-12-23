@@ -49,6 +49,8 @@ DELETE FROM settings WHERE key = 'observe.articles';
 
 公司库的第一批行来自代码：38 家公司（连同写法、股票代码和网站共 171 条），和 409 座矿山、项目、盐湖、冶炼厂、钢厂（TASK-1046，连同写法共 530 条）。导入只增不改：已有的行不动，以后哪次发布给代码种子加了公司或矿，再跑一次只补新增的。TASK-1046 发布后要再跑一次：没补之前，认出的矿存不下来，公司不受影响。
 
+关系（矿山归谁、谁在运营、在哪国哪省、属于哪个更大的项目）由同一条命令导入 `entities.relations`，目前 471 条，每条带公开出处。人新增、撤销或写明结束过的那一类关系，再导入时不会往里加，输出里记在 `kept`。这张表随迁移 `entities/202612222000_relations.sql` 新建：按角色分开登录的生产库，迁移后**马上**照上文重新授权一次，要赶在下一次备份和这次导入之前：没授权时备份账号读不了新表，备份会失败，导入命令也会报没有权限、什么都不写；核对照常认公司，但看不到人工改过的关系，每日对账会提醒。只是还没导入的话不影响核对，用的是代码里同一份关系。
+
 ```bash
 docker compose exec -T api node scripts/entities-seed.ts           # 预演：只数，不写
 docker compose exec -T api node scripts/entities-seed.ts --apply   # 导入
@@ -56,7 +58,7 @@ docker compose exec -T api node scripts/entities-seed.ts --apply   # 导入
 
 用 api 容器，因为公司库只有后台账号（private_ops）能写，worker 只能读。没导入之前核对照常运行：公司按代码里同一份清单在内存里认，但认出的公司存不下来，每日对账会写“公司库还没导入”。
 
-矿山名录在 `packages/backend/src/pipeline/entities/asset-data.ts`，每条带一个点到它名字的公开网页。改名录时：和普通词、地名、公司、别处的矿同名的写法标 `anchored`（紧挨着“矿、项目、mine、mina”一类字样才算），两座矿真同名、旁边的字也分不清的就不收；一座矿属于更大的项目时写 `partOf`。
+矿山名录在 `packages/backend/src/pipeline/entities/asset-data.ts`，每条带一个点到它名字的公开网页。改名录时：和普通词、地名、公司、别处的矿同名的写法标 `anchored`（紧挨着“矿、项目、mine、mina”一类字样才算），两座矿真同名、旁边的字也分不清的就不收；归属、所在地和“属于哪个更大的项目”写在 `relation-data.ts`，出处要有一句话直接说到这件事；正在出售、还没交割的不算换了主人。
 
 ## 可选：免费回填历史
 

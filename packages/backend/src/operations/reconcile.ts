@@ -78,6 +78,8 @@ export type ArticleCheckCounts =
       checked: number;
       linked: number;
       library: number;
+      /** Whether the worker may read entities.relations; absent in days stored before that table existed. */
+      relationsReadable?: boolean;
       softFlags: number;
       softArticles: number;
       /** Articles whose copy has the source's digits at another scale; absent in days stored before it was counted. */
@@ -177,6 +179,7 @@ async function articleCheckCounts(start: Date, end: Date): Promise<ArticleCheckC
       checked: checks.articles.length,
       linked: coverage.linked,
       library: coverage.library,
+      relationsReadable: coverage.relationsReadable,
       softFlags: checks.softFlags,
       softArticles: checks.softArticles,
       misscaled: checks.misscaled,
@@ -313,6 +316,7 @@ function articleCheckLines(c: Reconciliation["articleChecks"]): string[] {
       `单篇核对（只记录，读者看不到）：昨天判断 ${c.judged} 条，核对了 ${c.checked} 条，认出至少一家公司的 ${c.linked} 条（${percent(c.linked, c.checked)}）${c.library ? "" : "；公司库还没导入，认出的公司没有存下"}`,
     );
   const behind = c.checked < c.judged * CHECKED_SHARE;
+  if (c.relationsReadable === false) lines.push("矿山关系表还没给 worker 授权：迁移后要重新执行一次角色授权，见 docs/runbooks/article-observe.md");
   if (behind || c.failedJobs) {
     const what = [
       ...(behind ? [`开关开着，昨天判断的 ${c.judged} 条只核对了 ${c.checked} 条`] : []),

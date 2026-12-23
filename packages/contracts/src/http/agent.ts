@@ -126,6 +126,7 @@ export const AgentMonthParams = z.strictObject({
 export const AgentEmptyQuery = z.strictObject({});
 export const AgentMarkdown = z.string();
 
+/* @__NO_SIDE_EFFECTS__ */ // so that pages can leave the route table out: see `routes` in public.ts
 function route(operationId: string, path: string, querystring: z.ZodObject = AgentEmptyQuery, params?: z.ZodObject) {
   return {
     method: "GET" as const,
