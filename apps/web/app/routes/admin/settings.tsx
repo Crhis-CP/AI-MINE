@@ -11,7 +11,8 @@ import { useAdminAction, useAdminMe } from "../../features/admin/action";
 import { bj, num } from "../../features/admin/format";
 import { AdminPage, Badge, Button, Card, DataTable, Input, ReasonDialog, Select } from "../../features/admin/ui";
 import { RuntimeControls } from "../../features/admin/RuntimeControls";
-import { LaneControlsResponse } from "@amp/contracts/http/private";
+import { AutoUpdate } from "../../features/admin/AutoUpdate";
+import { AutoUpdateActionResponse, AutoUpdateResponse, LaneControlsResponse } from "@amp/contracts/http/private";
 import { MonthlyUsageList } from "@amp/contracts/http/private";
 import { NotifyTargetScope, NotifyTargetScopes } from "@amp/contracts/http/private";
 import { MonthlyUsage } from "../../features/admin/MonthlyUsage";
@@ -22,6 +23,7 @@ interface Settings {
   scopes: z.infer<typeof NotifyTargetScopes>["items"] | null;
   protection: z.infer<typeof privateSchemas.UsageProtectionOverview> | null;
   runtime: z.infer<typeof LaneControlsResponse> | null;
+  update: z.infer<typeof AutoUpdateResponse>["update"] | "unreadable";
   monthly: z.infer<typeof MonthlyUsageList>["items"] | null;
   targets: Array<{
     key: string;
@@ -50,8 +52,11 @@ interface Settings {
 export async function loader({ request }: Route.LoaderArgs) {
   const path = "/api/admin/usage-protection",
     apiBase = apiBaseFor();
-  const [settings, runtime, monthly, protection, scopes, countries] = await Promise.all([
-    adminGet<Omit<Settings, "runtime" | "monthly" | "protection" | "scopes" | "countries">>(request, "/api/admin/settings").catch(() => null),
+  const [settings, update, runtime, monthly, protection, scopes, countries] = await Promise.all([
+    adminGet<Omit<Settings, "runtime" | "update" | "monthly" | "protection" | "scopes" | "countries">>(request, "/api/admin/settings").catch(() => null),
+    adminGet<unknown>(request, "/api/admin/auto-update")
+      .then((value) => AutoUpdateResponse.parse(value).update)
+      .catch(() => "unreadable" as const),
     adminGet<unknown>(request, "/api/admin/lane-controls")
       .then((value) => LaneControlsResponse.parse(value))
       .catch(() => null),
@@ -77,6 +82,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     targets: settings?.targets ?? [],
     budgets: settings?.budgets ?? [],
     settingsUnavailable: settings == null,
+    update,
     runtime,
     monthly,
     protection,
@@ -197,10 +203,24 @@ function TargetCountry({ scope, canManage, countries }: { scope: z.infer<typeof 
 }
 
 export default function SettingsAdmin({ loaderData: s }: Route.ComponentProps) {
-  const { run } = useAdminAction();
+  const { run, pending } = useAdminAction();
   const me = useAdminMe();
   return (
     <AdminPage title="设置" subtitle="通知目的地、付费请求上限和费用保护都从已保存的记录读取，以及资讯线与法规线各自的暂停。不用改服务器。">
+      {s.update && (
+        <AutoUpdate
+          update={s.update}
+          canManage={!!me.owner}
+          busy={pending === "auto-update"}
+          onAction={(action) =>
+            run("POST", "/api/admin/auto-update/actions", action, {
+              label: "auto-update",
+              parse: AutoUpdateActionResponse.parse,
+              success: action.action === "pause" ? "自动更新已暂停" : "自动更新已恢复",
+            })
+          }
+        />
+      )}
       <RuntimeControls
         initial={s.runtime}
         canManage={!!me.owner}

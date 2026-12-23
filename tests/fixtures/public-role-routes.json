@@ -33,7 +33,7 @@
         }
       }
     ],
-    "noDataReason": "数据库存活探针只执行SELECT1，无业务行分支"
+    "noDataReason": "数据库存活探针只执行SELECT1；update一段在请求之外读settings，公开登录读不到那一行，所以不出现"
   },
   {
     "route": "GET /api/mcp",

@@ -148,13 +148,15 @@ export function databaseConfig(processRole: ProcessRole, env: Environment = proc
 
 // Match the transitional backend's numeric parsing, pooling and prepared-statement behaviour.
 const numberType = (oid: number) => ({ to: oid, from: [oid], serialize: (value: unknown) => String(value), parse: (value: string) => Number(value) });
-const connection = (url: string, max: number) =>
+const connection = (url: string, max: number, glance = false) =>
   postgres(url, {
     max,
     idle_timeout: 600,
     connect_timeout: 10,
     onnotice: () => {},
-    connection: { jit: "off" },
+    // The driver asks every new connection for its array types, and nobody catches the error of that query: the limits would end the process.
+    fetch_types: !glance,
+    connection: { jit: "off", ...(glance && { default_transaction_read_only: true, statement_timeout: 2_000, lock_timeout: 250 }) },
     types: { int8: numberType(20), numeric: numberType(1700) },
   });
 export type Database = ReturnType<typeof connection>;
@@ -165,25 +167,33 @@ export function createDatabaseAccess(processRole: ProcessRole, env: Environment 
   const pools = new Map<string, Database>();
   let closed = false;
   if (!config.split && PROCESS_DATABASE_ROLES[processRole].length) warn("没有按角色分登录：当前使用单一 DATABASE_URL（过渡配置）");
+  const handle = (role: QueryRole, kind: "pool" | "glance"): Database => {
+    if (closed) throw new Error("Database access is closed");
+    if ((role as DatabaseRole) === "backup") throw new Error("The backup role is reserved for pg_dump");
+    const url = config.urlFor(role);
+    const key = `${kind} ${url}`;
+    let sql = pools.get(key);
+    if (!sql) {
+      try {
+        sql = kind === "pool" ? connection(url, role === "ops_read" ? Math.min(2, config.poolMax) : config.poolMax) : connection(url, 1, true);
+      } catch {
+        // Driver option errors can echo raw URL/PG* values. Do not retain the error as a cause either.
+        throw new Error("Invalid PostgreSQL connection configuration");
+      }
+      pools.set(key, sql);
+    }
+    return sql;
+  };
   return {
     processRole: config.processRole,
     split: config.split,
-    dbFor(role: QueryRole): Database {
-      if (closed) throw new Error("Database access is closed");
-      if ((role as DatabaseRole) === "backup") throw new Error("The backup role is reserved for pg_dump");
-      const url = config.urlFor(role);
-      let sql = pools.get(url);
-      if (!sql) {
-        try {
-          sql = connection(url, role === "ops_read" ? Math.min(2, config.poolMax) : config.poolMax);
-        } catch {
-          // Driver option errors can echo raw URL/PG* values. Do not retain the error as a cause either.
-          throw new Error("Invalid PostgreSQL connection configuration");
-        }
-        pools.set(url, sql);
-      }
-      return sql;
-    },
+    dbFor: (role: QueryRole): Database => handle(role, "pool"),
+    /**
+     * One connection beside the pool for a look behind the scenes that no request waits for: it only reads, and what is stuck gives
+     * up by itself. Use it without a transaction: when PostgreSQL goes away in the middle of one, the driver (postgres.js 3.4) still
+     * writes its ROLLBACK, to a socket that is gone, and that ends the process.
+     */
+    glanceFor: (role: QueryRole): Database => handle(role, "glance"),
     queueUrl(): string {
       if (closed) throw new Error("Database access is closed");
       switch (config.processRole) {

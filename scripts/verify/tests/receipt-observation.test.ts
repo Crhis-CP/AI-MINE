@@ -150,6 +150,8 @@ test("receipt schemas stay in explicit private registration without global leaka
     "changeModelFallback",
     "laneControls",
     "laneControlAction",
+    "autoUpdate",
+    "autoUpdateAction",
     "createSource",
     "archiveSource",
     "sourceDetail",

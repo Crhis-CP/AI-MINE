@@ -15,6 +15,7 @@ import { sourceHealth, sourceQualityClearance, SOURCE_PROBLEMS } from "../source
 import { serverModules } from "../modules.ts";
 import { manualReviewExceptions } from "@amp/backend/admin/content";
 import { laneControlFindings, runtimeControlSnapshot } from "./lane-controls.ts";
+import { autoUpdateFindings } from "./auto-update.ts";
 import { addDays, beijingDate, beijingMidnight, beijingTime, isoWeekLabel } from "@amp/contracts/time";
 import { sourceIdsOnLane } from "../admin/sources.ts";
 import { bodyReaderConfiguration, sourceCollectionEnabled } from "../config.ts";
@@ -293,6 +294,10 @@ export async function collectFindings(
   observeCheck?: (key: string) => void,
 ): Promise<Finding[]> {
   const out: Finding[] = await laneControlFindings(now);
+  for (const finding of await autoUpdateFindings(now, () => observeCheck?.("auto-update"))) {
+    moduleChecks.set(finding, "auto-update");
+    out.push(finding);
+  }
   for (const item of await manualReviewExceptions())
     out.push({
       key: `manual-review:${item.article_id}`,
@@ -743,6 +748,11 @@ export async function checkAlerts(now = Date.now()) {
   }
   for (const key of Object.keys(state)) {
     if (found.some((f) => f.key === key)) continue;
+    // Told once: a version that was taken back does not recover.
+    if (key.startsWith("auto-update.returned.")) {
+      delete state[key];
+      continue;
+    }
     // This configuration check has its own observation, independent of extension failures.
     if (key === READER_CONFIGURATION) {
       if (checked.has(`${key}.disabled`)) {
