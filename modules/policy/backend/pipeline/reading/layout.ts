@@ -17,8 +17,11 @@ export type Run = { text: string; x: number; y: number; width: number; size: num
 /** A thin straight line: horizontal when y0 = y1, vertical when x0 = x1. */
 export type Rule = { x0: number; y0: number; x1: number; y1: number };
 export type LayoutPage = { page: number; width: number; height: number; runs: Run[]; rules: Rule[] };
-/** `html` only for a table; its text is exactly the text of that markup. `beside`: it may be a running head, which cuts no sentence. */
-export type LayoutBlock = { page: number; text: string; html?: string; beside?: true };
+/**
+ * `html` only for a table; its text is exactly the text of that markup. `beside`: it may be a running head, which cuts no
+ * sentence. `astray`: it begins with the number of an article that the text does not go on from.
+ */
+export type LayoutBlock = { page: number; text: string; html?: string; beside?: true; astray?: true };
 
 type Line = {
   text: string;

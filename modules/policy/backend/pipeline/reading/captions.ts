@@ -16,8 +16,9 @@ const TOLD =
 /** What a title says at its end of the figures or the picture below it: "，单位：元", "（局部）", "，单位：米，比例1:500", ", escala 1:2.000". */
 const UNIT =
   /(?:\s*\((?!以下)[^()]{1,30}\)|[,;]?\s*(?:(?:金额|计量)?单位\s*:\s*[^,;。()]{1,12}|(?:比例尺?\s*:?\s*|escala\s*:?\s*|esc\.\s*)?1\s*:\s*[\d.,]+))+$/iu;
-/** What only a title says in brackets; "矿区范围图（一式三份）" is one of the papers an applicant files. */
-const OF_PICTURE = /比例|坐标|单位|局部|续|示意|放大|\d\s*:\s*\d/u;
+/** What only a title says in brackets; "矿区范围图（一式三份）" and "（比例尺不小于1:2000）" are of the papers an applicant files. */
+const OF_PICTURE =
+  /^(?!.*(?:不[小大低少高]于|以[上下内]|标[注明示]|注明|应当?|[必须需]|盖|签|[份套]|复印|扫描|电子|纸质)).*(?:比例|坐标|单位|局部|续|示意|放大|\d\s*:\s*\d)/u;
 /** "附图 某某矿区地形地质图": the word, and behind it a title of the same kind. */
 const ATTACHED = /^附([图表])\s+[^,;:。]{2,40}\1$/u;
 const UNNUMBERED = new RegExp(`^(?:${PICTURES})(?!\\p{L})`, "iu");

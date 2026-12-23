@@ -89,7 +89,13 @@ function completed(sheet: Sheet): void {
     if (behind === null) while (/\s/u.test(mine.slice(from, Math.min(from + 1, to)))) from++;
     else if (after >= 0 && own[before + 1]?.line === own[before]!.line) to = own[before + 1]!.from;
     const text = said.slice(behind === null ? start : theirs[gap.from - 1]!.to, after < 0 ? end : theirs[gap.to]!.from).replace(/\s+/gu, " ");
-    sheet.edit(paragraph, { from, to, text: behind === null ? text.trimStart() : text, unsure: statedBy(theirs.slice(gap.from, gap.to)) });
+    sheet.edit(paragraph, {
+      from,
+      to,
+      text: behind === null ? text.trimStart() : text,
+      unsure: statedBy(theirs.slice(gap.from, gap.to)),
+      parts: sheet.beginsArticle(gap.from),
+    });
   };
 
   const lineWith = (line: Stretch): void => {
@@ -171,6 +177,7 @@ function corrected(sheet: Sheet, certain: "used" | "other"): void {
       to: end,
       text: text.slice(drawn ? theirs[from]!.from : (before?.to ?? 0), after?.from ?? text.length).replace(/\s+/gu, " "),
       unsure: [],
+      parts: sheet.beginsArticle(from),
     });
     return true;
   };

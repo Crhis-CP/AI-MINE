@@ -187,6 +187,16 @@ export function counterpartsOf({ used, other, own, theirs, here, was, confirmed,
     const [x, y] = [own[one.from]!, theirs[sentence.from]!];
     return !(headsClause(x) && headsClause(y) && x.is !== y.is);
   };
+  /** The sentence of the used reading that is the same article as one of the other but for its number. */
+  const otherwiseNumbered = (sentence: Stretch): Stretch | undefined => {
+    const wordsOf = ({ from, to }: Stretch) => ({ from: from + 1, to });
+    return laidOn(sentence).find(
+      (one) =>
+        !isOneClause(sentence, one) &&
+        isArticle(own[one.from]!) &&
+        (readsTheSame(sentence, one) || (!isEmpty(wordsOf(sentence)) && sameWording(own, wordsOf(one), theirs, wordsOf(sentence)))),
+    );
+  };
   /** The sentences of the used reading that one of the other is another version of. */
   const versionsOf = (sentence: Stretch): Stretch[] =>
     laidOn(sentence).filter((one) => isOneClause(sentence, one) && readsLike(sentence, one) && isOneLine(sentence, one));
@@ -434,5 +444,5 @@ export function counterpartsOf({ used, other, own, theirs, here, was, confirmed,
     return out;
   };
 
-  return { counterparts, without, leads, pairsAt, segmentsOf, sentenceWith };
+  return { counterparts, without, leads, lineAt, otherwiseNumbered, pairsAt, segmentsOf, sentenceWith };
 }

@@ -208,6 +208,39 @@ test("Spanish variants: Art. N°, ordinal words, único, accents and a lower-cas
   );
 });
 
+test("a line with a number the text does not go on from is no provision: an article of another law, or a misread number", () => {
+  const labels = (lines: string[], language: string) => splitProvisions(lines, { language }).provisions.map((p) => [p.label, p.text]);
+  assert.deepEqual(
+    labels(
+      [
+        "ARTÍCULO 3.- Sustitúyese el artículo 22 de la Ley N° 100:",
+        "ARTÍCULO 22.- El pago será trimestral.",
+        "ARTÍCULO 4.- El registro será público.",
+        "ARTÍCULO 5.- Comuníquese.",
+      ],
+      "es",
+    ),
+    [
+      ["Artículo 3", "Sustitúyese el artículo 22 de la Ley N° 100:\nARTÍCULO 22.- El pago será trimestral."],
+      ["Artículo 4", "El registro será público."],
+      ["Artículo 5", "Comuníquese."],
+    ],
+  );
+  assert.deepEqual(
+    labels(["第三条 应当备案。", "第八条 应当监测。", "第五条 应当公开。", "第六条 自公布之日起施行。"], "zh-CN").map(([label]) => label),
+    ["第三条", "第五条", "第六条"],
+  );
+  // An excerpt skips numbers and goes on from there; an annex that is not named begins anew.
+  assert.deepEqual(
+    labels(["第三条 应当备案。", "第十二条 应当监测。", "第十三条 应当公开。", "第三十条 自公布之日起施行。"], "zh-CN").map(([label]) => label),
+    ["第三条", "第十二条", "第十三条", "第三十条"],
+  );
+  assert.deepEqual(
+    labels(["第一条 应当备案。", "第四条 自公布之日起施行。", "第一条 表格一式两份。", "第二条 由申请人填写。"], "zh-CN").map(([label]) => label),
+    ["第一条", "第四条"],
+  );
+});
+
 test("English act: Section N with titles, Part context, letter suffixes; removed and added sections", () => {
   const v1 = splitProvisions(fixture("en-royalty-act-v1.txt"), { language: "en" }),
     v2 = splitProvisions(fixture("en-royalty-act-v2.txt"), { language: "en" });

@@ -324,7 +324,7 @@ const repeats = (file: readonly AnnexBlock[], body: readonly AnnexBlock[]) =>
     file.map((block) => block.text).join("\n"),
   );
 /** "解读", "政策问答（二）", "答记者问": what explains a text, not a text. */
-const EXPLAINING = "解读|图解|问答|答记者问|读懂|宣传(?:手?册|单|折?页|海报|材料|片|提纲)|宣讲|释义",
+const EXPLAINING = "解读|图解|问答|答记者问|常见问题|政策说明|读懂|宣传(?:手?册|单|折?页|海报|材料|片|提纲)|宣讲|释义",
   EXPLANATION = `(?:政策|文件|专家)?\\s*\\(?(?:${EXPLAINING})(?:材料|文章|稿|说明)?\\)?\\s*(?:之?\\(?[一二三四五六七八九十\\d]{1,2}\\)?)?$`;
 /** What is said about an annex. Any other words before its number are the annex, "Nuevo texto del Anexo I" or "Hacer clic para acceder al Anexo I". */
 const ES_ABOUT =
@@ -351,7 +351,7 @@ const EXPLAINS = new RegExp(
   [
     `^附\\s*[件表录图]\\s*${ZH_NUMERAL}\\s*(?:《[^》]{2,80}》)?\\s*的?${EXPLANATION}`,
     `^附\\s*[件表录图]\\s*${ZH_NUMERAL}(?:《[^》]{2,80}》)?(?:的[^。;]{0,20}|(?:有关|相关)(?:情况|问题)的?)?(?:说明|解释|介绍)$`,
-    `^anexos?\\s+(?:n[°º.]+\\s*)?${ES_NUMERAL}\\s*[-–—:(,.]?\\s*(?:resumen|resumid[oa]|s[íi]ntesis|explicaci[óo]n|explicad[oa]|comentad[oa]|preguntas(?:\\s+(?:frecuentes|y\\s+respuestas))?|faqs?|infograf[íi]a|v[íi]deo|folleto|cartilla)\\s*\\)?$`,
+    `^anexos?\\s+(?:n[°º.]+\\s*)?${ES_NUMERAL}\\s*[-–—:(,.]?\\s*(?:resumen|resumid[oa]|s[íi]ntesis|explicaci[óo]n|explicad[oa]|comentad[oa]|preguntas(?:\\s+(?:frecuentes|y\\s+respuestas))?|faqs?|infograf[íi]a|v[íi]deo|folleto|cartilla|(?:gu[íi]a|notas?|material(?:es)?)\\s+explicativ[oa]s?)\\s*\\)?$`,
   ].join("|"),
   "iu",
 );

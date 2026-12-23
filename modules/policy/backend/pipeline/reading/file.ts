@@ -85,7 +85,7 @@ const cautious = (who: string, blocks: readonly ReadBlock[]): Pick<FileReading, 
   return { caution: `${who}的文字由机器识别，可能有错，请以官方原件为准。${twice}` };
 };
 /** The paragraphs as they are kept: once sentences are joined over the pages it no longer matters what stood between their parts. */
-const settled = (blocks: readonly ReadBlock[]): ReadBlock[] => blocks.map(({ beside: _, again: __, ...block }) => block);
+const settled = (blocks: readonly ReadBlock[]): ReadBlock[] => blocks.map(({ beside: _, again: __, astray: ___, ...block }) => block);
 const nothing = (reason: string): FileReading => ({ blocks: [], lost: [reason], aside: [] });
 const waiting: FileReading = { blocks: [], lost: [], aside: [], waits: true };
 

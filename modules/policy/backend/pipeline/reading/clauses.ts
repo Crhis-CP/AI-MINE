@@ -54,26 +54,6 @@ export function canBelongTo(line: Sign, clause: Sign): boolean {
   return !headsClause(line) || line.level! > clause.level! || (clause.level === LETTERED && isItem(line) && line.level !== LETTERED);
 }
 
-const NUMERAL = String.raw`[零〇一二三四五六七八九十百千\d]+`,
-  ARTICLE = String.raw`(?:ART[ÍI]CULO|Art[íi]culo|ART\.|Art\.)\s*(?:N[°º]\s*)?\d{1,4}`,
-  REFERENCE = String.raw`\s*[的规款项中至、，。；：及和或与所前后第]`;
-/** Where an article or a chapter begins in the midst of a line: written as only its beginning is, or behind the end of a sentence. */
-const CLAUSE_WITHIN = new RegExp(
-  [
-    String.raw`(?<![:：]\s*["“«]?\s*)(?:第\s*${NUMERAL}\s*条(?:之${NUMERAL})?(?=\s)(?!${REFERENCE})|(?<!\p{L})${ARTICLE}\s*[°ºo]?\s*(?:[Bb][Ii][Ss]|[Tt][Ee][Rr])?\s*[°º]?\s*[.:]?\s*[-–—])`,
-    String.raw`(?<=[.;。；]["”’»)）\]]*\s*)(?:第\s*${NUMERAL}\s*[编章节条](?!${REFERENCE})|${ARTICLE}\s*[°º.:]|(?:T[ÍI]TULO|CAP[ÍI]TULO|SECCI[ÓO]N)\s+(?:[IVXLC]+|\d+)(?!\p{L}))`,
-  ].join("|"),
-  "gu",
-);
-/** A line that holds several articles as one for each of them; what stands between quotation marks is the text of another law. */
-export function byClauses(line: string): string[] {
-  const cuts = [...line.matchAll(CLAUSE_WITHIN)].flatMap(({ index }) => {
-    const before = line.slice(0, index);
-    return before.trim() && before.split(/[“«]/u).length <= before.split(/[”»]/u).length ? [index] : [];
-  });
-  return [0, ...cuts].map((from, k) => line.slice(from, cuts[k]).trim());
-}
-
 /** A line where both readings have some of their own: what it begins with, whether that is all of it, whether a list has to follow it, and whether it goes on with the line before it. */
 export type Entry = { sign: Sign; bare: boolean; open: boolean; goesOn?: boolean };
 /** What speaks against an order of the lines, and how much. */

@@ -8,6 +8,7 @@ import { sha256 } from "@amp/backend/lib/ids";
 import * as cheerio from "cheerio";
 import { type ExtractionProfile, readingNotices } from "../modules/policy/backend/core/extraction-parse.ts";
 import { withoutUnconfirmed } from "../modules/policy/backend/core/numbers.ts";
+import { splitProvisions } from "../modules/policy/backend/core/provisions.ts";
 import { proseFragments } from "../modules/policy/backend/domain/processing-fragments.ts";
 import { joinReadings } from "../modules/policy/backend/pipeline/reading/agreement.ts";
 import { missingAnnexes, spokenAnnexes } from "../modules/policy/backend/pipeline/reading/annexes.ts";
@@ -742,6 +743,135 @@ test("every article of a page that was read as one paragraph begins a line; what
     assert.deepEqual(texts(joinReadings(page, page)), lines);
   }
 });
+/** The articles a joined text is split into, and what each of them says. */
+const articlesOf = (blocks: readonly { text: string }[], language = "es") =>
+  splitProvisions(
+    blocks.map((block) => block.text),
+    { language },
+  ).provisions.map((one) => [one.label, one.text] as const);
+test("an article of another law that a sentence names begins no article, in lines or in one paragraph", () => {
+  for (const [language, lines, space] of [
+    [
+      "es",
+      [
+        "VISTO el Expediente N° 1.234/2025 y en uso de las facultades conferidas por el Artículo 128 - inciso 2) de la Constitución Provincial, EL MINISTRO RESUELVE:",
+        "ARTÍCULO 1.- La reducción se otorgará en los términos del Art. 22 - inciso b) de la Ley N° 24.196.",
+        "ARTÍCULO 2.- Rigen las normas siguientes: Ley N° 24.196; Art. 3° y concordantes; ARTÍCULO 215 – CÓDIGO DE MINERÍA (conf. Art. 7° - Ley N° 19.549).",
+        "ARTÍCULO 3.- Los plazos son los del Código de Minería. Art. 28°. Texto ordenado.",
+        "ARTÍCULO 4.- Sustitúyese el artículo 5 de la Ley N° 100 por el siguiente: Artículo 5.- El pago será trimestral.",
+        "ARTÍCULO 5.- La presente rige desde su publicación.",
+      ],
+      " ",
+    ],
+    [
+      "zh-CN",
+      [
+        "矿山监督管理办法",
+        "第一条 依照《中华人民共和国矿产资源法》第三十九条 对无证开采的予以处罚。",
+        "第二条 《条例》对此已有规定。第二十条明确了禁采区的范围。第三条所称矿山企业，包括选矿厂。",
+        "第三条 违反第八条的，处一万元罚款；第四条 情形除外。",
+        "第四条 本办法自公布之日起施行。",
+      ],
+      "",
+    ],
+  ] as const) {
+    const labels = lines.slice(1).map((_, n) => (language === "es" ? `Artículo ${n + 1}` : `第${"一二三四五"[n]}条`));
+    for (const page of [pages(lines.join("\n\n")), pages(lines.join(space)), pages(lines.slice(0, 3).join("\n\n"), lines.slice(3).join("\n\n"))]) {
+      const { blocks } = joinReadings(page, page);
+      assert.deepEqual(texts({ blocks }), lines);
+      assert.deepEqual(
+        articlesOf(blocks, language).map(([label]) => label),
+        labels,
+      );
+    }
+  }
+  // A sentence that is given in two versions stands on a line of its own.
+  const lines = [
+    "ARTÍCULO 3.- Rigen las normas siguientes: Ley N° 24.196; Art. 19° de la Ley N° 24.585; Decreto N° 2.686/93.",
+    "ARTÍCULO 4.- El titular presentará la declaración jurada anual.",
+  ];
+  const { blocks } = joinReadings(pages(lines.join("\n\n")), pages(lines.join("\n\n").replace("24.585", "24.535")));
+  assert.equal(blocks[1]!.text, "… Art. 19° de la Ley N° 24.585;");
+  assert.deepEqual(blocks[1]!.disputed, ["Art. 19° de la Ley N° 24.585;"]);
+  assert.deepEqual(
+    articlesOf(blocks).map(([label]) => label),
+    ["Artículo 3", "Artículo 4"],
+  );
+});
+test("where one reading misread the number of an article, that one and those behind it keep their own", () => {
+  const laws = {
+    es: [
+      "La empresa pagará el canon por adelantado. El plazo es improrrogable.",
+      "La autoridad resolverá dentro de los treinta días. El silencio se tendrá por negativa.",
+      "El titular informará la producción de cada mes. La falta se sancionará con multa.",
+      "Queda prohibida la cesión sin autorización. Los gastos estarán a cargo del titular.",
+      "El inspector labrará un acta de lo observado. Una copia quedará en la mina.",
+      "La presente rige desde su publicación. Comuníquese y archívese.",
+    ],
+    zh: [
+      "采矿权人应当每年提交储量年报。逾期不提交的，予以通报。",
+      "主管部门应当在二十日内作出决定。情况复杂的，可以延长十日。",
+      "矿山企业应当对边坡进行监测。监测记录保存三年。",
+      "任何单位不得擅自改变开采方式。确需改变的，应当重新报批。",
+      "施工单位应当设置界桩和标志牌。费用由责任单位承担。",
+      "本办法自公布之日起施行。原办法同时废止。",
+    ],
+  };
+  const lineOf = (language: "es" | "zh", n: number, body: string) =>
+    language === "es" ? `ARTÍCULO ${n}.- ${body}` : `第${"零一二三四五六七八九"[n]}条 ${body}`;
+  for (const language of ["es", "zh"] as const)
+    for (const [n, wrong] of [
+      [1, 7],
+      [2, 1],
+      [3, 8],
+      [3, 4],
+      [4, 1],
+      [5, 6],
+      [6, 9],
+    ] as const) {
+      const right = laws[language].map((body, k) => lineOf(language, k + 1, body)),
+        misread = laws[language].map((body, k) => lineOf(language, k + 1 === n ? wrong : k + 1, body));
+      const asPages = (lines: readonly string[], how: string) =>
+        how === "lines"
+          ? pages(lines.join("\n\n"))
+          : how === "one"
+            ? pages(lines.join(" "))
+            : pages(lines.slice(0, n - 1).join("\n\n"), lines.slice(n - 1).join("\n\n"));
+      for (const how of ["lines", "one", ...(n > 1 ? ["page"] : [])])
+        for (const [one, two] of [
+          [right, misread],
+          [misread, right],
+        ] as const) {
+          const { blocks } = joinReadings(asPages(one, how), asPages(two, how)),
+            found = new Map(articlesOf(blocks, language === "es" ? "es" : "zh-CN")),
+            where = `${language} ${how} ${n} → ${wrong}`;
+          assert.equal(found.size, laws[language].length, where);
+          for (const [k, body] of laws[language].entries())
+            for (const sentence of body.match(/[^.。]+[.。]/gu)!)
+              assert.ok(found.get(language === "es" ? `Artículo ${k + 1}` : `第${"一二三四五六"[k]}条`)?.includes(sentence.trim()), `${where}: ${sentence}`);
+          // Which of the two is right only the numbers around it say: nothing is concluded from the sentence.
+          const [first] = laws[language][n - 1]!.split(/(?<=[.。])/u);
+          for (const block of blocks.filter(({ text }) => text.includes(first!)))
+            assert.ok(
+              block.disputed?.some((words) => words.includes(first!.slice(0, -1))),
+              where,
+            );
+        }
+    }
+  // When neither number goes with those around it nobody knows whose words these are.
+  const numbered = (at3: number) => laws.es.map((body, k) => lineOf("es", k === 2 ? at3 : k + 1, body)).join("\n\n"),
+    { blocks } = joinReadings(pages(numbered(8)), pages(numbered(9)));
+  assert.deepEqual(
+    articlesOf(blocks).map(([label]) => label),
+    [1, 2, 4, 5, 6].map((n) => `Artículo ${n}`),
+  );
+  for (const sentence of ["El titular informará la producción de cada mes", "La falta se sancionará con multa"])
+    for (const block of blocks.filter(({ text }) => text.includes(sentence)))
+      assert.ok(
+        block.disputed?.some((words) => words.includes(sentence)),
+        sentence,
+      );
+});
 test("what is left of an article whose first line one reading skipped stands under that article, and nothing else does", () => {
   const [zh, zhItems] = [
       [
@@ -787,6 +917,31 @@ test("what is left of an article whose first line one reading skipped stands und
         assert.deepEqual(byArticle(texts({ blocks: read })), byArticle(whole));
         assert.deepEqual(byArticle(read.map(withoutUnconfirmed)), byArticle(whole));
       }
+  // The two halves of its line ran together, so it is no version of any one sentence the used reading has.
+  const [before, after] = [
+      [
+        "ARTÍCULO 25.- La empresa cumplirá estas condiciones:",
+        "a) el fondo será administrado por la empresa y auditado por la Secretaría;",
+        "b) los pozos y las trincheras abiertas se cegarán al terminar la exploración.",
+      ],
+      "ARTÍCULO 27.- La denegatoria deberá expresar sus fundamentos por escrito.",
+    ],
+    rest = "La autoridad remitirá el plan de cierre al municipio en 3 días y dará aviso. El plazo podrá prorrogarse por única vez.",
+    { blocks } = joinReadings(
+      pages(
+        [...before, `ARTÍCULO 26.- Quien oculte información será excluido del procedimiento e honorarios y será dado de baja del padrón. ${rest}`, after].join(
+          "\n\n",
+        ),
+      ),
+      pages(
+        [
+          before.join(" "),
+          `inscripto en el registro. El perito que falsee una valuación perderá sus honorarios y será dado de baja del padrón. ${rest}`,
+          after,
+        ].join("\n\n"),
+      ),
+    );
+  assert.ok(new Map(articlesOf(blocks)).get("Artículo 26")!.endsWith(rest));
 });
 test("a sentence that may belong to another article is in doubt there, and one that only one reading has at a place is not lost", () => {
   const of = (used: readonly string[], other: readonly string[]) =>
@@ -866,6 +1021,40 @@ test("of two clauses that say much the same each reading may leave out one: both
     for (const [one, two] of [
       [1, 2],
       [2, 1],
+    ])
+      assert.deepEqual(
+        texts({
+          blocks: belowIt(
+            lines.filter((_, n) => n !== one),
+            lines.filter((_, n) => n !== two),
+          ),
+        }),
+        lines,
+      );
+  // Two articles can begin with the same words, too: they are no article under two numbers.
+  for (const lines of [
+    [
+      "ARTÍCULO 34.- La empresa presentará el informe anual de reservas.",
+      "ARTÍCULO 35.- Serán pasibles de sanción quienes:",
+      "a) omitan la señalización;",
+      "b) demoren el informe.",
+      "ARTÍCULO 36.- Serán pasibles de sanción quienes:",
+      "a) retiren los mojones;",
+      "b) cedan la concesión.",
+    ],
+    [
+      "第三十四条 矿山企业应当每年提交储量年报。",
+      "第三十五条 有下列情形之一的，处以罚款：",
+      "（一）未悬挂许可证的；",
+      "（二）未更换标志牌的。",
+      "第三十六条 有下列情形之一的，处以罚款：",
+      "（一）擅自移动界桩的；",
+      "（二）未封闭废弃井口的。",
+    ],
+  ])
+    for (const [one, two] of [
+      [1, 4],
+      [4, 1],
     ])
       assert.deepEqual(
         texts({
@@ -1293,6 +1482,9 @@ test("a caption at the end of a recognised page does not run into the text of th
     ["第四条 采矿权人的开采范围以经批准的", "附图 示例矿区地形地质图所示的范围为准。"],
     ["第五条 采矿权人应当按照国家规定的", "单位面积标准缴纳占用费，逾期不缴纳的加收滞纳金。"],
     ["第六条 申请人应当向登记机关提交采矿权申请登记书和", "矿区范围图（一式三份）"],
+    ["第六条 申请人应当向登记机关提交采矿权申请登记书和", "矿区范围图（比例尺不小于1:2000）"],
+    ["第六条 申请人应当向登记机关提交采矿权申请登记书和", "矿区地形地质图（比例尺1:2000，加盖公章）"],
+    ["第六条 申请人应当向登记机关提交采矿权申请登记书和", "开采设计平面图（标注拐点坐标）"],
   ] as const)
     assert.equal(twiceRead(first, rest).length, 1, rest);
   assert.equal(twiceRead("Áreas de reserva\n\nMapa 1. Áreas de reserva", "El titular deberá respetarlas.").length, 3);
@@ -1943,7 +2135,16 @@ test("a fetched file is the annex it says it is, and nothing stands in for anoth
       words,
     );
   assert.deepEqual(guided("zh-CN", listed, ["下载", true, ["某某矿山管理办法", "解读", "一、起草背景"]]), ["正文提到的“某某矿山管理办法”没有取到，没有读。"]);
-  for (const words of ["附件1解读", "附件1《某某矿山管理办法》解读", "附件1的说明", "关于附件1的说明", "附件1有关问题的说明", "对附件1的解释"])
+  for (const words of [
+    "附件1解读",
+    "附件1《某某矿山管理办法》解读",
+    "附件1的说明",
+    "关于附件1的说明",
+    "附件1有关问题的说明",
+    "对附件1的解释",
+    "附件1政策说明",
+    "附件1常见问题",
+  ])
     assert.deepEqual(guided("zh-CN", ["标准见附件1。"], [words, true, [words, "一、起草背景"]]), ["正文提到的“附件1”没有取到，没有读。"], words);
   for (const words of [
     "Resumen del Anexo I",
@@ -1953,6 +2154,7 @@ test("a fetched file is the annex it says it is, and nothing stands in for anoth
     "Charla sobre el Anexo I",
     "Anexo I explicado",
     "Anexo I (resumen)",
+    "Anexo I - Guía explicativa",
     "FAQ Anexo I",
   ])
     assert.deepEqual(guided("es", canon, [words, true, [words, "Uno"]]), ["正文提到的“Anexo I”没有取到，没有读。"], words);

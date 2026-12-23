@@ -6,7 +6,8 @@
  * Artículo N / Art. N° / ARTÍCULO N (bis, ter …, ordinal words, único) with Título/Capítulo/Sección context, and
  * English Article/Section N with Part/Chapter context. Annex headings (附件/ANEXO/Annex/Schedule) after the first
  * provision start their own numbering namespace. A number that does not move forward is a cross reference inside
- * the text, and a line that opens with a quotation mark is quoted amending text, never a provision of this document.
+ * the text, and so is one that skips some while the text goes on with those right behind it; a line that opens with a
+ * quotation mark is quoted amending text, never a provision of this document.
  */
 import { createHash } from "node:crypto";
 
@@ -224,6 +225,16 @@ function chooseFamily(lines: string[], language?: string | null): Family | null 
   return FAMILIES[hinted >= 0 && scores[hinted] === best ? hinted : scores.indexOf(best)]!;
 }
 
+/** The number of the article a line begins with, and what follows it; null when it begins with none. */
+export function headingOf(line: string): { number: number; rank: number; rest: string } | null {
+  if (QUOTED.test(line)) return null;
+  for (const family of FAMILIES) {
+    const heading = family.provision(line);
+    if (heading) return heading;
+  }
+  return null;
+}
+
 /** A short title line: no sentence punctuation or comma, at most eight words, and the body starts a new sentence. */
 function titleOf(rest: string, next: string | undefined, numbering: ProvisionNumbering) {
   if (numbering === "zh" || !rest || !next || rest.length > 80 || /[.;:,。；：，]$/u.test(rest) || rest.includes(",")) return null;
@@ -239,6 +250,8 @@ export function splitProvisions(input: string | readonly string[], options: { la
   return splitLines(lines, options.language).split;
 }
 
+/** So many headings behind one say whether the text goes on from its number. */
+const NEXT_HEADINGS = 3;
 /** The split plus, for every normalized line, the ordinal of the provision that owns it (-1: preamble/heading lines). */
 function splitLines(lines: string[], language?: string | null): { split: ProvisionSplit; owners: number[] } {
   const owners: number[] = [];
@@ -250,10 +263,21 @@ function splitLines(lines: string[], language?: string | null): { split: Provisi
     annex = "",
     last: { number: number; rank: number } | null = null;
   const used = new Map<string, number>();
+  const headings = lines.map((line) => (QUOTED.test(line) ? null : family.provision(line))),
+    numbers = headings.flatMap((heading) => (heading ? [heading.number] : []));
+  let passed = 0;
+  /** Whether a heading skips numbers that come right behind it: its own was misread, or is that of an article of another law. */
+  const isAstray = (number: number): boolean => {
+    const from = last?.number ?? 0,
+      next = numbers.slice(passed, passed + NEXT_HEADINGS),
+      isSkipped = (one: number | undefined) => one !== undefined && from < one && one < number;
+    return isSkipped(next[0]) && next.filter(isSkipped).length > next.filter((one) => one > number).length;
+  };
   // A chapter or annex number line may carry its title on the next line, in capitals (“CAPÍTULO II” / “RÉGIMEN …”).
   let titled: { level: number; text: string } | null = null;
-  for (const line of lines) {
-    const heading = QUOTED.test(line) ? null : family.provision(line);
+  for (const [at, line] of lines.entries()) {
+    const heading = headings[at]!;
+    if (heading) passed++;
     if (titled && !heading && line.length <= 100 && /\p{Lu}/u.test(line) && line === line.toUpperCase()) {
       titled.text = `${titled.text} ${line}`;
       titled = null;
@@ -277,7 +301,7 @@ function splitLines(lines: string[], language?: string | null): { split: Provisi
       owners.push(-1);
       continue;
     }
-    if (heading && (!last || heading.number > last.number || (heading.number === last.number && heading.rank > last.rank))) {
+    if (heading && (!last || heading.number > last.number || (heading.number === last.number && heading.rank > last.rank)) && !isAstray(heading.number)) {
       last = { number: heading.number, rank: heading.rank };
       let key = `${annex ? `${annex}/` : ""}${heading.number}${heading.suffix}`;
       const seen = used.get(key) ?? 0;
