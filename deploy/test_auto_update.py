@@ -7,6 +7,7 @@ import base64
 import configparser
 import contextlib
 import hashlib
+import http.server
 import io
 import json
 import os
@@ -17,6 +18,8 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import threading
+import time
 import unittest
 from unittest import mock
 
@@ -61,7 +64,8 @@ class World:
         self.images = {}
         self.containers = {}
         self.serial = 0
-        self.database_up = True
+        self.database_up = True  # A version flawed with "database" takes it down for as long as it runs.
+        self.stuck = set()  # Services whose container neither stops nor goes away.
         self.migrations = {"content/1.sql": "1" * 64}
         self.known = {OLD[:12]: dict(self.migrations), NEW[:12]: {**self.migrations, "content/2.sql": "2" * 64},
                       NEXT[:12]: {**self.migrations, "content/2.sql": "2" * 64}}
@@ -75,8 +79,9 @@ class World:
         self.stop_at = None  # a command during which `systemctl stop` arrives
         self.on_command = None
         self.article = True
-        self.timer = False
+        self.units = {}  # systemd: name -> "enabled" | "disabled"; what is missing was never installed
         self.while_pulling = None  # What happens during a long download.
+        self.while_migrating = None
         self.full = False  # A version that writes the disk full: nothing can be written while it runs, unless something is given back.
         self.programs = {}  # image -> a folder with what it carries
         self.add_image(OLD)
@@ -114,6 +119,10 @@ class World:
         apis = [box for box in self.of("api") if box["running"]]
         return boxes[0]["release"] if len(boxes) == 1 and len(apis) == 1 and boxes[0]["release"] == apis[0]["release"] else None
 
+    def answers(self):
+        """PostgreSQL does."""
+        return self.database_up and not any(self.flaw(release, "database") for _, release in self.running())
+
     def running(self):
         return sorted((box["service"], box["release"]) for role in ("api", "web", "worker") for box in self.of(role) if box["running"])
 
@@ -122,7 +131,13 @@ class World:
     def command(self, words, given, into):
         """(exit code, stdout)"""
         if words[0] == "systemctl":
-            self.timer = self.timer or words[1] == "enable" and "aimine-auto-update.timer" in words
+            timers = [word for word in words[2:] if word.endswith(".timer")]
+            if words[1] in ("enable", "disable"):
+                self.units.update({name: words[1] + "d" for name in timers})
+            if words[1] == "is-enabled":
+                return (0 if self.units.get(timers[0]) == "enabled" else 1), self.units.get(timers[0], "not-found")
+            if words[1] == "is-active":
+                return (0, "active") if self.units.get(timers[0]) == "enabled" else (3, "inactive")
             return 0, ""
         if words[0] == "tar":
             return 0, "uploads/a.pdf\n"
@@ -159,6 +174,8 @@ class World:
         key = self.find(words[2])
         if not key:
             return 1, ""
+        if words[1] == "{{.Created}}":
+            return 0, self.images[key].get("created", "2026-12-20T00:00:00.123456789Z")
         return 0, key if words[1] == "{{.Id}}" else json.dumps(self.images[key]["tags"])
 
     def do_image_rm(self, words, *_):
@@ -188,7 +205,7 @@ class World:
 
     def do_stop(self, words, *_):
         for key in words[2:]:
-            self.containers[key]["running"] = False
+            self.containers[key]["running"] = self.containers[key]["service"] in self.stuck
         return 0, ""
 
     def do_restart(self, words, *_):
@@ -198,7 +215,7 @@ class World:
 
     def do_rm(self, words, *_):
         for word in words[1:]:
-            for key in [key for key, box in self.containers.items() if word in (key, box["name"])]:
+            for key in [key for key, box in self.containers.items() if word in (key, box["name"]) and box["service"] not in self.stuck]:
                 self.orphans = self.orphans or self.flaw(self.containers[key]["release"], "connections")
                 del self.containers[key]
         return 0, ""
@@ -226,7 +243,7 @@ class World:
         if "register-release-notes.ts" in " ".join(words):
             return 0, "{}"
         words = [word for word in words if word != "-i"]
-        if not self.database_up or self.containers[words[0]]["service"] != "db":
+        if not self.answers() or self.containers[words[0]]["service"] != "db":
             return 2, ""
         if words[1] == "pg_isready":
             return 0, ""
@@ -236,7 +253,7 @@ class World:
         if words[1] == "pg_restore":
             return 0, "; Archive\n"
         if words[1] == "pkill":
-            assert not self.running(), "a working service would lose its connections"
+            assert not [box for box in self.running() if box[0] not in self.stuck], "a working service would lose its connections"
             found, self.orphans = self.orphans, False
             return 0 if found else 1, ""
         if self.orphans or any(self.flaw(box["release"], "connections") for role in ("api", "web", "worker") for box in self.of(role) if box["running"]):
@@ -310,7 +327,7 @@ class FakeUpdater(Updater):
         with mock.patch.object(auto_update, "__file__", str(self.home / "source/deploy/auto_update.py")):
             self.set_up(mode)
 
-    def run(self, *command, timeout=60, given=b"", source=None, into=None, check=True, meanwhile=None):
+    def run(self, *command, timeout=60, given=b"", source=None, into=None, check=True, meanwhile=None, every=0):
         self.check_stop()
         world = self.world
         number = len(world.commands)
@@ -320,7 +337,9 @@ class FakeUpdater(Updater):
         if world.on_command:
             world.on_command(world.commands[-1])
         world.time += 0.2
-        if meanwhile and world.while_pulling:
+        if meanwhile and "scripts/migrate.ts" in command and world.while_migrating:
+            world.while_migrating(meanwhile)
+        elif meanwhile and world.while_pulling:
             world.while_pulling()
             meanwhile()
         code, out = world.command(list(command), given, into)
@@ -338,10 +357,13 @@ class FakeUpdater(Updater):
         if not release or world.flaw(release, "start"):
             return 0, b""
         if path == "/api/health":
-            ok = world.database_up and not world.orphans and not world.flaw(release, "health")
+            ok = world.answers() and not world.orphans and not world.flaw(release, "health")
             return (200 if ok else 503), json.dumps({"ok": ok, "db": "ok" if ok else "down", "release": release}).encode()
         if world.flaw(release, "pages") and path == "/policies":
             return 302, b""
+        if world.flaw(release, "hangs"):
+            world.time += 15
+            return 0, b""
         if world.flaw(release, "article") and path.startswith("/items/"):
             return 500, b""
         if path == "/new":
@@ -525,7 +547,8 @@ class FetchTests(unittest.TestCase):
             if isinstance(item, Exception):
                 raise item
             stream = io.BytesIO(item)
-            return contextlib.nullcontext(stream)
+            stream.headers = {}
+            return stream
         opener.open = answer
         with mock.patch.object(auto_update.urllib.request, "build_opener", return_value=opener):
             return Updater(root="/nowhere").fetch("server-release"), asked
@@ -543,11 +566,44 @@ class FetchTests(unittest.TestCase):
         error = auto_update.urllib.error.HTTPError("u", 404, "no", {}, None)
         self.assertIsNone(self.fetch(b'{"token":"t"}', error)[0])
         for code, answers in (("unreachable", [OSError("down")]), ("unreachable", [b'{"token":"t"}', auto_update.urllib.error.HTTPError("u", 302, "x", {}, None)]),
-                              ("unreachable", [b'{"token":"t"}', b"x" * 70000]), ("malformed", [b'{"token":"t"}', b'{"layers":[]}']),
+                              ("unreachable", [auto_update.http.client.BadStatusLine("x")]), ("unreachable", [b"[" * 60000]),
+                              ("malformed", [b'{"token":"t"}', b"x" * 70000]), ("malformed", [b'{"token":"t"}', b"[" * 60000]),
+                              ("malformed", [b'{"token":"t"}', b'{"layers":[]}']), ("malformed", [b'{"token":"t"}', b'{"layers":[7,null]}']),
                               ("malformed", [b'{"token":"t"}', self.manifest((auto_update.BUNDLE_TYPE, b"b"), (auto_update.RECORD_TYPE, b"r"))])):
             with self.assertRaises(Problem) as caught:
                 self.fetch(*answers)
             self.assertEqual(caught.exception.code, code)
+
+
+class ReadBodyTests(unittest.TestCase):
+    """A real answer over a real socket: urllib's own timeout starts anew with every byte."""
+
+    def test_an_answer_is_whole_in_time_or_an_error(self):
+        class Site(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Length", {"/cut": "20"}.get(self.path, "10"))
+                self.end_headers()
+                with contextlib.suppress(OSError):
+                    for _ in range(10):
+                        self.wfile.write(b"x")
+                        self.wfile.flush()
+                        time.sleep(0.1 if self.path == "/drip" else 0)
+
+            def log_message(self, *_):
+                pass
+        with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            opener = auto_update.urllib.request.build_opener(auto_update.urllib.request.ProxyHandler({}))
+
+            def read(path, limit=100):
+                with opener.open(f"http://127.0.0.1:{server.server_port}{path}", timeout=5) as response:
+                    return auto_update.read_body(response, limit, 0.3)
+            self.assertEqual((read("/"), read("/", 4)), (b"x" * 10, b"xxxx"))
+            for path, words in (("/cut", "cut short"), ("/drip", "too slow")):
+                with self.assertRaisesRegex(ValueError, words):
+                    read(path)
+            server.shutdown()
 
 
 class TickTests(Case):
@@ -583,7 +639,13 @@ class TickTests(Case):
         self.assertEqual((self.status["phase"], self.status["live"]), ("idle", OLD[:12]))
         self.world.registry["server-release"] = Problem("unreachable", "down")
         self.tick()
-        self.assertEqual(self.status["phase"], "blocked")
+        self.assertEqual((self.status["phase"], self.status["note"], self.status["behind_since"]), ("idle", "down", None))
+        since = self.tick(61).view["behind_since"]
+        self.assertEqual((self.status["phase"], self.status["reason"]), ("blocked", "unreachable"))
+        self.assertEqual((self.tick(600).view["behind_since"], bool(since)), (since, True), "carried from run to run, so the site can tell how long")
+        del self.world.registry["server-release"]
+        self.tick()
+        self.assertEqual((self.status["phase"], self.status["note"], self.status["behind_since"]), ("idle", None, None))
         self.assert_on(OLD)
 
     def stays(self, code, minutes=70, **changes):
@@ -840,6 +902,125 @@ class RollBackTests(Case):
         self.tick(61)
         self.assert_on(NEW)
 
+    def while_watching(self, change, look=5):
+        """`change` happens once, at this look of the watch over the new version."""
+        looks = []
+
+        def on_command(line):
+            if "pg_isready" in line:
+                looks.append(self.world.time)
+                if len(looks) == look:
+                    change()
+        self.world.on_command = on_command
+        self.publish(self.release())
+        self.tick()
+        self.tick(61)
+        return looks[look - 1]
+
+    def test_a_version_that_takes_the_database_down_goes_back(self):
+        """Seen in the review: a database that is away proved nothing, so the version that kept it away was never taken back."""
+        since = self.while_watching(lambda: self.world.broken.update({NEW[:12]: ["database"]}))
+        self.assertTrue(self.world.answers(), "it comes back as soon as that version is gone")
+        self.assert_on(OLD)
+        self.assertIn("数据库", self.status["last"]["reason"])
+        self.assertLess(self.world.time - since, 12 * 60)
+
+    def test_nothing_unsigned_drives_a_healthy_version_out(self):
+        """Seen in the review: whoever could write behind a tag could end the watch over a good version with a few odd bytes."""
+        for odd in (RecursionError(), auto_update.http.client.IncompleteRead(b""), OSError("down"), (b"[" * 60000, b"{}"), (b"", b"")):
+            with self.subTest(repr(odd)[:40]):
+                self.setUp()
+                self.while_watching(lambda odd=odd: self.world.registry.update({"server-revoke": odd}), 1)
+                self.assert_on(NEW)
+                self.assertEqual(self.status["last"]["outcome"], "installed")
+                self.tick(61)
+                self.assertTrue(self.status["note"], "but it is said")
+
+    def test_readers_get_the_old_version_back_although_its_worker_hangs(self):
+        """Seen in the review: one container Docker could not end, and the site was not brought back either."""
+        self.world.broken[NEW[:12]] = ["heartbeat"]
+        self.while_watching(lambda: self.world.stuck.add("worker"), 2)
+        self.assertEqual([box for box in self.world.running() if box[0] != "worker"], [("api", OLD[:12]), ("web", OLD[:12])])
+        self.assertEqual((self.status["phase"], self.status["ill_since"]), ("error", None))
+        served = [box for role in ("api", "web") for box in self.world.of(role)]
+        self.ticks(3)
+        self.assertEqual([box for role in ("api", "web") for box in self.world.of(role)], served, "readers are not bothered again")
+        self.world.stuck.clear()
+        self.tick()
+        self.assert_on(OLD)
+        self.assertEqual(self.status["last"]["outcome"], "rolled_back")
+
+    def test_pages_that_hang_do_not_keep_the_site_away_for_long(self):
+        for hung_from_the_start in (True, False):
+            with self.subTest(hung_from_the_start):
+                self.setUp()
+                self.world.broken[NEW[:12]] = ["hangs"] if hung_from_the_start else []
+                switched = []
+                self.world.on_command = lambda line: switched.append(self.world.time) if " up -d" in line else None
+                since = self.while_watching(lambda: self.world.broken.update({NEW[:12]: ["hangs"]})) if not hung_from_the_start else None
+                if hung_from_the_start:
+                    self.publish(self.release())
+                    self.tick()
+                    self.tick(61)
+                self.assert_on(OLD)
+                self.assertLess(self.world.time - (since or switched[0]), 5 * 60)
+
+    def test_a_database_change_that_locks_readers_out_is_broken_off(self):
+        """Seen in the review: it was given its full fifteen minutes, with every page of the old version waiting for a lock."""
+        def locked(meanwhile):
+            self.world.broken[OLD[:12]] = ["hangs"]
+            try:
+                for _ in range(90):
+                    self.world.time += 10
+                    meanwhile()
+            finally:
+                self.world.broken[OLD[:12]] = []
+        self.world.while_migrating = locked
+        self.publish(self.release())
+        self.tick()
+        self.tick(61)
+        self.assert_on(OLD)
+        self.assertIn("锁住", self.status["last"]["reason"])
+
+        def slow(meanwhile):
+            for number in range(80):
+                self.world.broken[OLD[:12]] = ["hangs"] if number % 5 == 4 else []
+                self.world.time += 10
+                meanwhile()
+            self.world.broken[OLD[:12]] = []
+        self.setUp()
+        self.world.while_migrating = slow
+        self.install_new()
+
+    def test_it_goes_back_although_the_records_cannot_be_read_or_written(self):
+        state = self.world.root / ".ops/auto-update/state.json"
+        self.world.broken[NEW[:12]] = ["heartbeat"]
+        self.while_watching(lambda: state.write_text("{"), 2)
+        self.assert_on(OLD)
+        InterruptTests.stop_while_watching(self)
+        state = self.world.root / ".ops/auto-update/state.json"
+        state.write_text("{")
+        self.world.boot = "boot-2"
+        self.tick()
+        self.assert_on(OLD)
+        self.assertEqual((state.read_text(), self.tick().view["reason"]), ("{", "state"), "what a person has to look at stays as it is")
+
+    def test_a_disk_that_stays_full_is_said_so(self):
+        self.install_new()
+        real = auto_update.write_json
+
+        def write_json(path, value):
+            if path.name == "state.json" and path.parent.name == "auto-update":
+                raise OSError(28, "No space left on device")
+            real(path, value)
+        with mock.patch.object(auto_update, "write_json", write_json), self.assertRaisesRegex(Problem, "硬盘写不进去"):
+            FakeUpdater(self.world).rollback()
+        self.assertEqual(self.world.running(), [(role, OLD[:12]) for role in auto_update.ROLES])
+        self.tick()
+        self.assert_on(OLD)
+        self.tick(61)
+        self.assert_on(OLD)
+
     def test_a_version_that_never_settles_goes_back(self):
         self.publish(self.release())
         self.tick()
@@ -1072,9 +1253,62 @@ class RevokeTests(Case):
         self.publish(self.revoke())
         self.tick()
         self.assert_on(NEW)
+        self.assertTrue(self.status["recalled"], "it stays, and is spoken of")
+        self.assertIn("自动退不了", self.status["note"])
         self.publish(self.revoke(sha=OLD, run_id=201))
         self.tick()
         self.assert_on(NEW)
+
+    def test_a_persons_pause_comes_first(self):
+        """Seen in the review: a signed revocation changed a site whose keeper had said stop."""
+        for where in ("server", "console"):
+            with self.subTest(where):
+                self.setUp()
+                self.install_new()
+                if where == "server":
+                    FakeUpdater(self.world).pause("维护")
+                else:
+                    self.world.settings["auto_update.control"] = json.dumps({"paused": True})
+                self.publish(self.revoke())
+                self.ticks(2)
+                self.assert_on(NEW)
+                self.assertEqual((self.status["recalled"], "暂停" in self.status["note"]), (True, True))
+                self.world.settings.pop("auto_update.control", None)
+                FakeUpdater(self.world).resume()
+                self.tick()
+                self.assert_on(OLD)
+                self.assertFalse(self.status.get("recalled"))
+
+    def test_a_pause_stops_a_download(self):
+        self.publish(self.release())
+        self.world.while_pulling = FakeUpdater(self.world).pause
+        self.tick()
+        self.assertEqual((self.status["phase"], self.status["reason"]), ("paused", "paused"))
+        self.assertNotIn(digest_of("image " + NEW), self.world.images)
+
+    def test_nothing_goes_on_top_of_a_version_that_was_taken_back(self):
+        """Seen in the review: the next version, built on it, went in first, and the revocation had nothing left to act on."""
+        self.install_new()
+        self.publish(self.release(sha=NEXT, basis=NEW, run_id=101))
+        self.tick()
+        self.assertEqual(self.status["phase"], "waiting")
+        real = FakeUpdater.revoke_live
+        with mock.patch.object(FakeUpdater, "revoke_live", lambda updater, state, live: self.publish(self.revoke()) and False):
+            self.tick(56)  # Signed at the very moment the version on top of it was about to go in.
+            self.tick()
+        self.assert_on(NEW)
+        self.assertEqual(self.status["reason"], "recalled")
+        self.assertIs(FakeUpdater.revoke_live, real)
+        self.tick()
+        self.assert_on(OLD)
+
+    def test_an_older_revocation_that_arrives_late_still_counts(self):
+        self.install_new()
+        self.publish(self.revoke(sha=NEXT, run_id=205))
+        self.tick()
+        self.publish(self.revoke(run_id=204))
+        self.tick()
+        self.assert_on(OLD)
 
     def test_an_expired_revocation_does_not_go_back(self):
         self.install_new()
@@ -1153,6 +1387,8 @@ class RecoveryPointTests(Case):
 
 
 class CommandTests(Case):
+    moments, prepare = InterruptTests.moments, InterruptTests.prepare
+
     def updater(self):
         return FakeUpdater(self.world)
 
@@ -1164,7 +1400,7 @@ class CommandTests(Case):
         self.ticks(2)
         self.assert_on(OLD)
         with self.assertRaises(Problem):
-            self.updater().rollback()
+            self.updater().rollback(OLD[:12])
 
     def test_confirm_lets_one_irreversible_version_through(self):
         self.publish(self.release(irreversible=["content/2.sql"]))
@@ -1184,16 +1420,69 @@ class CommandTests(Case):
         self.tick(61)
         self.assert_on(NEW)
 
-    def test_handover_closes_the_attempt_and_pauses(self):
+    def test_rollback_goes_one_version_back_and_never_two(self):
+        """Seen in the review: stopping an installation already led back, and then the version before that was taken as well."""
+        self.install_new()
+        self.publish(self.release(sha=NEXT, basis=NEW, run_id=101))
+        self.tick()
+
+        def stop_in_the_middle(line):
+            if "scripts/migrate.ts" in line:
+                self.world.stop_at = len(self.world.commands) - 1
+        self.world.on_command = stop_in_the_middle
+        self.tick(61)
+        self.world.on_command = self.world.stop_at = None
+        self.assert_on(NEW)
+        updater = self.updater()
+        updater.rollback()
+        self.assert_on(NEW)
+        self.assertIn(f"rollback {NEW[:12]}", updater.lines[-1])
+        self.updater().rollback(NEW[:12])
+        self.assert_on(OLD)
+
+    def test_handover_leaves_a_whole_site_wherever_it_comes_in(self):
+        """Seen in the review: it closed the record of a half-made switch, and nobody was left to bring the site back."""
+        for number, _ in self.moments():
+            with self.subTest(number=number):
+                self.prepare()
+                self.world.kill = (len(self.world.commands) + number, "before")
+                with self.assertRaises(Killed):
+                    self.tick(61)
+                self.world.kill = None
+                self.updater().handover()
+                on = env_value((self.world.root / ".env").read_text(), "AMP_RELEASE")
+                self.assert_on(NEW if on == NEW[:12] else OLD)
+                self.assertEqual(self.world.units["aimine-auto-update.timer"], "disabled", "a reboot must not bring it back")
+                self.ticks(2)
+                self.assert_on(NEW if on == NEW[:12] else OLD)
+        self.updater().resume()
+        self.assertEqual(self.world.units["aimine-auto-update.timer"], "enabled")
+        self.assertFalse((self.world.root / ".ops/auto-update/PAUSE").exists())
+
+    def test_handover_that_cannot_tidy_up_says_what_is_left(self):
+        self.world.broken[NEW[:12]] = ["health"]
         self.publish(self.release())
         self.tick()
-        self.world.kill = (len(self.world.commands) + 60, "before")
-        with self.assertRaises(Killed):
-            self.tick(61)
-        self.world.kill = None
+        self.world.on_command = lambda line: self.world.stuck.add("worker") if "scripts/apply-release-controls.ts" in line else None
+        self.tick(61)
+        self.world.on_command = None
+        self.world.of("worker")[0]["release"] = NEW[:12]
+        with self.assertRaisesRegex(Problem, "再运行一次 handover.*网站现在：worker 还是别的版本"):
+            self.updater().handover()
+        self.assertTrue((self.world.root / ".ops/auto-update/attempt.json").exists())
+        self.world.stuck.clear()
         self.updater().handover()
-        self.assertFalse((self.world.root / ".ops/auto-update/attempt.json").exists())
-        self.assertTrue((self.world.root / ".ops/auto-update/PAUSE").exists())
+        self.assert_on(OLD)
+
+    def test_the_mode_needs_a_proof_by_the_installed_program(self):
+        updater = self.updater()
+        updater.tools_home = HERE
+        updater.mode("shadow")
+        with self.assertRaisesRegex(Problem, "演练"):
+            updater.mode("on")
+        updater.save_state({"version": 1, "proved": file_hash(HERE / "auto_update.py")})
+        updater.mode("on")
+        self.assertEqual(updater.config(), {"mode": "on", "hold_minutes": 60, "observe_minutes": 15})
 
     def test_handover_while_watching_leaves_the_way_back(self):
         InterruptTests.stop_while_watching(self)
@@ -1205,7 +1494,11 @@ class CommandTests(Case):
     def test_handover_copes_with_a_file_it_cannot_read(self):
         home = self.world.root / ".ops/auto-update"
         (home / "attempt.json").write_text('{"phase": "swi')
+        self.world.of("web")[0]["running"] = False
         self.assertEqual(self.tick().view["reason"], "state")
+        self.assertIn("web 没在运行", self.status["message"])
+        self.assertTrue(self.status["ill_since"])
+        self.world.of("web")[0]["running"] = True
         self.updater().handover()
         self.assertEqual(len(list(home.glob("attempt-unreadable-*.json"))), 1)
         self.updater().resume()
@@ -1269,7 +1562,7 @@ class SetUpTests(Case):
         self.assertFalse(before & self.services, "the proof rebuilds all three services")
         self.assertEqual((self.mode, self.status["reason"]), ("on", "shadow"))
         self.assertIn("演练退回通过", "\n".join(updater.lines))
-        self.assertRegex(self.world.commands[-1], "^systemctl enable --now .*retention.timer aimine-auto-update.timer$")
+        self.assertEqual(self.world.units, {"aimine-auto-update.timer": "enabled", "aimine-release-retention.timer": "enabled"})
         self.tick()
         self.tick(61)
         self.assert_on(NEW)
@@ -1288,7 +1581,8 @@ class SetUpTests(Case):
         self.tick()
         self.tick(61)
         self.assert_on(NEW)
-        self.assertEqual(self.world.images[digest_of("image " + NEW)]["tags"], ["amp-release:" + NEW[:12]])
+        tools = f"amp-release:tools-{digest_of('image ' + NEW)[7:19]}"
+        self.assertEqual(self.world.images[digest_of("image " + NEW)]["tags"], [tools, "amp-release:" + NEW[:12]], "the retention timer clears away what only has tags of ours")
 
     def test_the_site_only_goes_away_when_there_is_something_to_prove(self):
         self.set_up("shadow")
@@ -1299,6 +1593,23 @@ class SetUpTests(Case):
             stream.write("# a later version of the updater\n")
         self.set_up("on")
         self.assertFalse(self.services & proved)
+
+    def test_newer_tools_are_not_replaced_by_the_live_versions_older_ones(self):
+        self.carry(digest_of("image " + NEW))
+        self.world.images[self.world.add_image(NEW)]["created"] = "2026-12-22T00:00:00.1Z"
+        self.set_up(tools=digest_of("image " + NEW))
+        with self.assertRaisesRegex(Problem, "旧"):
+            self.set_up()
+        self.set_up(tools=digest_of("image " + OLD))  # Named by a person: then it is meant.
+        self.set_up()
+
+    def test_it_says_when_nothing_will_happen_yet(self):
+        self.world.units["aimine-release-retention.timer"] = "disabled"
+        FakeUpdater(self.world).pause("维护")
+        said = "\n".join(self.set_up().lines)
+        self.assertIn("暂停着的（服务器）", said)
+        self.assertEqual(self.world.units, {"aimine-auto-update.timer": "enabled", "aimine-release-retention.timer": "disabled"}, "what a person turned off stays off")
+        self.assertIn("清理旧版本的定时器", said)
 
     def test_cut_short_anywhere_the_site_comes_back_by_itself(self):
         """Seen in the review: a closed laptop in the middle of the proof left no site, and nothing that would bring it back."""
@@ -1317,7 +1628,7 @@ class SetUpTests(Case):
                     ended += 1
                     self.world.kill = self.world.stop_at = None
                     self.assertNotEqual(self.mode, "on")
-                    if self.world.timer:
+                    if self.world.units.get("aimine-auto-update.timer") == "enabled":
                         self.ticks(2)
                     self.assertEqual(self.world.running(), [(role, OLD[:12]) for role in auto_update.ROLES])
                     self.set_up()
@@ -1345,7 +1656,7 @@ class SetUpTests(Case):
         with self.assertRaises(Problem) as caught:
             self.set_up(**options)
         self.assertIn(words, str(caught.exception))
-        self.assertEqual((self.world.containers, self.world.timer), (before, False))
+        self.assertEqual((self.world.containers, self.world.units), (before, {}))
         self.assertFalse((self.folder / "tools").exists())
 
     def test_it_touches_nothing_on_a_server_that_is_not_ready(self):
@@ -1375,11 +1686,14 @@ class SetUpTests(Case):
         with self.assertRaises(Problem) as caught:
             self.set_up()
         self.assertIn("没有启用", str(caught.exception))
-        self.assertEqual((self.mode, self.world.timer), ("shadow", True))
+        self.assertEqual((self.mode, self.world.units), ("shadow", {"aimine-auto-update.timer": "enabled"}))
         self.assertEqual(self.status["phase"], "error")
         self.assertEqual(self.tick().view["phase"], "error")
         with self.assertRaises(Problem):
-            FakeUpdater(self.world).rollback()
+            FakeUpdater(self.world).rollback()  # There is nothing to go back to; it only tries the same once more.
+        rebuilt = self.services
+        self.ticks(3)
+        self.assertEqual(self.services, rebuilt, "rebuilt three times without getting well: not taken away every five minutes")
         self.world.broken, self.world.on_command = {}, None
         self.tick()
         self.assert_on(OLD)
@@ -1413,9 +1727,39 @@ class VerifierTests(unittest.TestCase):
         self.assertEqual(answer["ok"], done.returncode == 0)
         return answer
 
+    def setUp(self):
+        """Signed on GitHub for these tests by a temporary workflow on a branch of this repository: all of it real, only the wrong workflow."""
+        sample = json.loads((HERE / "fixtures/auto-update/signed.json").read_text())
+        self.raw, self.bundle = (base64.b64decode(sample[part]) for part in ("record", "bundle"))
+
     def test_only_a_signature_over_these_bytes_counts(self):
         for bundle in (b"", b"{}", b"[]", b"null"):
             self.assertIs(self.answer(b"{}", bundle)["ok"], False)
+        self.assertIs(self.answer(self.raw, self.bundle)["ok"], True)
+        middle = len(self.raw) // 2
+        for record in (self.raw + b" ", self.raw[:-1], self.raw[:middle] + bytes([self.raw[middle] ^ 1]) + self.raw[middle + 1:], b""):
+            self.assertEqual(self.answer(record, self.bundle), {"ok": False, "reason": "SIGNATURE_ERROR"})
+
+    def test_another_trust_root_or_a_log_entry_of_something_else_is_no_signature(self):
+        root = json.loads((HERE / "sigstore-root.json").read_text())
+        for part in ("certificateAuthorities", "ctlogs", "tlogs"):
+            self.assertIs(self.answer(self.raw, self.bundle, json.dumps({**root, part: []}).encode())["ok"], False, part)
+        bundle = json.loads(self.bundle)
+        del bundle["verificationMaterial"]["tlogEntries"]
+        self.assertIs(self.answer(self.raw, json.dumps(bundle).encode())["ok"], False)
+
+    def test_a_valid_signature_of_another_workflow_is_refused(self):
+        answer, record = self.answer(self.raw, self.bundle), auto_update.parse_record(self.raw, "release")
+        with self.assertRaises(Problem) as caught:
+            auto_update.check_claims(answer, self.raw, record)
+        self.assertEqual(caught.exception.code, "identity")
+        self.assertRegex(str(caught.exception), "san、9、14、18、20")
+        signer, claims = auto_update.expected_claims(record)
+        branch = "refs/heads/claude/project-thread-e9h5ye"
+        ours = f"{auto_update.REPOSITORY}/.github/workflows/tmp-auto-update-sample.yml@{branch}"
+        self.assertEqual(answer["san"], ours)
+        # Everything else is what the updater expects: the repository, its owner, the commit, the run and the runner.
+        self.assertEqual({**answer["claims"], "9": signer, "14": "refs/heads/main", "18": signer, "20": "workflow_dispatch"}, {**answer["claims"], **claims})
 
 
 if __name__ == "__main__":

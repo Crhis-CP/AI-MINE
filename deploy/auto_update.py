@@ -14,6 +14,7 @@ import contextlib
 import datetime as dt
 import fcntl
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -39,7 +40,8 @@ REGISTRY, PACKAGE = "ghcr.io", "crhis-cp/ai-mine"
 IMAGE_HOSTS = (("ghcr.nju.edu.cn", 20 * 60), (REGISTRY, 3 * 3600))
 TAGS = {"release": "server-release", "revoke": "server-revoke"}
 RECORD_TYPE = "application/vnd.aimine.instruction.v1+json"
-BUNDLE_TYPE = "application/vnd.dev.sigstore.bundle.v0.3+json"
+BUNDLE_TYPE = "application/vnd.dev.sigstore.bundle+json"
+INSTRUCTION_BYTES = 64 * 1024
 MANIFEST_TYPE = "application/vnd.oci.image.manifest.v1+json"
 
 # Who may sign. Every value is compared for equality with the certificate; the numeric ids survive a renamed or
@@ -50,6 +52,7 @@ WORKFLOWS = {"release": "verify.yml", "revoke": "release-revoke.yml"}
 
 CORE_PAGES = ("/", "/all", "/policies", "/api/v1/items?limit=1")  # Only what will always exist: a release brings the rest itself.
 HEARTBEAT_SECONDS = 180
+DATABASE_AWAY = "数据库没有应答"
 GIB = 1024**3
 DISK_FLOOR = 15 * GIB // 2
 MEMORY_FLOOR = GIB
@@ -111,6 +114,11 @@ def stamp(seconds):
     return dt.datetime.fromtimestamp(seconds, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def local(seconds):
+    """For people: whoever reads these messages goes by Beijing time."""
+    return dt.datetime.fromtimestamp(seconds, dt.timezone(dt.timedelta(hours=8))).strftime("%m-%d %H:%M") + "（北京时间）"
+
+
 def moment(text):
     return dt.datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc).timestamp()
 
@@ -123,10 +131,24 @@ def boot_id():
     return Path("/proc/sys/kernel/random/boot_id").read_text().strip()
 
 
+def read_body(response, limit, seconds):
+    """At most `limit` bytes and for at most so long: a timeout on the connection alone never ends an answer that drips."""
+    size = response.headers.get("Content-Length") or ""
+    most = min(limit, int(size)) if size.isdigit() else limit
+    end, body = clock() + seconds, b""
+    while len(body) < most and (part := response.read1(most - len(body))):
+        body += part
+        if clock() > end:
+            raise ValueError("too slow")
+    if size.isdigit() and len(body) < most:
+        raise ValueError("cut short")
+    return body
+
+
 def write_file(path, data, mode=0o600, owner=None):
     """All of it or nothing, also across a power cut."""
     path = Path(path)
-    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    temporary = path.with_name(f".{path.name}.tmp")  # One name: what a power cut leaves behind is gone with the next write.
     with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, mode), "wb") as stream:
         stream.write(data if isinstance(data, bytes) else data.encode())
         os.fchmod(stream.fileno(), mode)
@@ -220,7 +242,7 @@ def parse_record(raw, kind):
 
     try:
         record = json.loads(raw.decode("utf-8"), object_pairs_hook=once)
-    except ValueError as error:
+    except (ValueError, RecursionError) as error:
         raise Problem("record", "发布单不是合格的 JSON") from error
     if isinstance(record, dict) and type(record.get("updater")) is int and record["updater"] > PROTOCOL:
         raise Problem("host", "要先更新服务器上的更新程序，才能装最新签发的版本")  # Its fields may be ones this version does not know.
@@ -309,7 +331,8 @@ def order(record):
 class Updater:
     interval = 30  # Seconds between two looks while observing; the rehearsal shortens it.
     limit = 45 * 60  # A new version that has not settled by then goes back, counted from the switch.
-    patience = 120  # Seconds a version gets to become healthy. The site is away meanwhile; it takes a few on any day.
+    patience = 120  # Seconds a version may be ill, after the switch or while it is watched. The site is away meanwhile; starting takes a few.
+    away = 600  # Seconds the database may be gone in all while a version is watched. Going back needs no database, and may be what frees it.
 
     def __init__(self, root=None, backups=None, host=None, tools=None, maintenance="/var/lib/aimine-maintenance"):
         self.root = Path(root or os.environ.get("AIMINE_ROOT", "/opt/aimine"))
@@ -325,6 +348,7 @@ class Updater:
         self.shielded = False  # Going back is never interrupted half-way by a polite signal.
         self.scratch = "/run" if os.access("/run", os.W_OK) else None  # In memory: on a full disk a command's answer would come out empty.
         self.view = {}
+        self.served = 0.0
         self.told = 0.0
         self.telling = False
 
@@ -354,8 +378,8 @@ class Updater:
             self.beat()
             time.sleep(min(left, 1))
 
-    def run(self, *command, timeout=60, given=b"", source=None, into=None, check=True, meanwhile=None):
-        """One command in its own process group; when its time is up, everything it started goes with it."""
+    def run(self, *command, timeout=60, given=b"", source=None, into=None, check=True, meanwhile=None, every=LOOK_SECONDS):
+        """One command in its own process group; when its time is up, or `meanwhile` objects, everything it started goes with it."""
         self.check_stop()
         with tempfile.TemporaryFile(dir=self.scratch) as out, tempfile.TemporaryFile(dir=self.scratch) as err, tempfile.TemporaryFile(dir=self.scratch) as feed:
             feed.write(given)
@@ -369,7 +393,7 @@ class Updater:
                         break
                     except subprocess.TimeoutExpired:
                         self.check_stop()
-                        if meanwhile and clock() - looked > LOOK_SECONDS:
+                        if meanwhile and clock() - looked > every:
                             meanwhile()
                             looked = clock()
                         if time.monotonic() > end:
@@ -422,7 +446,8 @@ class Updater:
         with contextlib.suppress(Problem):  # A container that will not stop is removed all the same.
             self.docker("stop", "-t", str(grace), *ids, timeout=grace + 60, check=False)
         for _ in range(3):
-            self.docker("rm", "-f", *ids, timeout=120, check=False)
+            with contextlib.suppress(Problem):
+                self.docker("rm", "-f", *ids, timeout=60, check=False)
             left = self.docker("ps", "-aq", "--no-trunc").stdout.split()
             ids = [item for item in ids if item in left]
             if not ids:
@@ -475,40 +500,37 @@ class Updater:
             opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
             request = urllib.request.Request(f"http://{address}{path}", headers={"Host": self.host})
             with opener.open(request, timeout=15) as response:
-                return response.status, response.read(limit)
+                return response.status, read_body(response, limit, 15)
         except urllib.error.HTTPError as error:
             return error.code, b""
-        except (OSError, ValueError, Problem):
+        except (OSError, ValueError, http.client.HTTPException, Problem):
             return 0, b""
 
     def fetch(self, tag):
-        """The two files behind one tag of the public registry; None when nothing was ever published there."""
+        """The two files behind one tag of the public registry; None when nothing was ever published there. Nobody has to sign
+        to put bytes behind a tag, so whatever they are, they end as a Problem and nothing else."""
         def ask(url, headers):
             opener = urllib.request.build_opener(NoRedirect())
-            end = time.monotonic() + 90
-            with opener.open(urllib.request.Request(url, headers=headers), timeout=30) as response:
-                body = b""
-                while part := response.read(16 * 1024):
-                    body += part
-                    if len(body) > 64 * 1024 or time.monotonic() > end:
-                        raise ValueError("too large or too slow")
-                return body
+            with opener.open(urllib.request.Request(url, headers=headers), timeout=20) as response:
+                return read_body(response, INSTRUCTION_BYTES + 1, 60)
 
         try:
             token = json.loads(ask(f"https://{REGISTRY}/token?service={REGISTRY}&scope=repository:{PACKAGE}:pull", {}))["token"]
-            manifest = json.loads(ask(f"https://{REGISTRY}/v2/{PACKAGE}/manifests/{tag}", {"Authorization": f"Bearer {token}", "Accept": MANIFEST_TYPE}))
+            manifest = ask(f"https://{REGISTRY}/v2/{PACKAGE}/manifests/{tag}", {"Authorization": f"Bearer {token}", "Accept": MANIFEST_TYPE})
         except urllib.error.HTTPError as error:
             if error.code == 404:
                 return None
             raise Problem("unreachable", "暂时读不到发布指令") from error
-        except (OSError, ValueError, KeyError, TypeError) as error:
+        except (OSError, ValueError, KeyError, TypeError, RecursionError, http.client.HTTPException) as error:
             raise Problem("unreachable", "暂时读不到发布指令") from error
         try:
-            layers = manifest["layers"]
+            if len(manifest) > INSTRUCTION_BYTES:
+                raise ValueError("too large")
+            layers = json.loads(manifest)["layers"]
             if [layer["mediaType"] for layer in layers] != [RECORD_TYPE, BUNDLE_TYPE]:
                 raise ValueError("unexpected contents")
             record, bundle = (base64.b64decode(layer["data"], validate=True) for layer in layers)
-        except (ValueError, KeyError, TypeError) as error:
+        except (ValueError, KeyError, TypeError, RecursionError) as error:
             raise Problem("malformed", "发布指令的格式不对，已忽略") from error
         return record, bundle
 
@@ -540,8 +562,17 @@ class Updater:
     def state(self):
         return read_json(self.home / "state.json", {"version": 1})
 
+    def state_for_return(self):
+        """The way back must not wait for a person to repair this file. What is learned on it is then not written over the file."""
+        try:
+            return self.state()
+        except Problem as error:
+            self.log(str(error))
+            return {"version": 1, "unreadable": True}
+
     def save_state(self, state):
-        write_json(self.home / "state.json", state)
+        if not state.get("unreadable"):
+            write_json(self.home / "state.json", state)
 
     def attempt(self):
         return read_json(self.home / "attempt.json")
@@ -621,6 +652,10 @@ class Updater:
                       value=json.dumps(value, ensure_ascii=False))
         self.telling = False
 
+    def since(self, name, holds):
+        """Since when something has been so, carried from run to run; the site turns it into a reminder. None while it is not."""
+        self.view[name] = (self.view.get(name) or stamp(now())) if holds else None
+
     def paused(self, state):
         """Any of the stops is enough, and each is lifted only where it was set."""
         try:
@@ -659,14 +694,15 @@ class Updater:
         return sorted(box["service"] for box in boxes) == sorted(services) and all(
             box["running"] and box["release"] == [version["release"]] and self.image_id(box["image"]) == version["image"] for box in boxes)
 
-    def health(self, release):
-        status, body = self.get("/api/health", 4096)
+    def health(self, release=None):
+        """Whether the site and its database answer, and as this release if one is named."""
+        status, body = self.get("/api/health", 64 * 1024)
         try:
             value = json.loads(body) if status == 200 else {}
-        except ValueError:
+        except (ValueError, RecursionError):
             value = {}
         self.health_body = body if status == 200 else json.dumps({"ok": False, "db": "unknown", "release": release}).encode()
-        return value.get("ok") is True and value.get("db") == "ok" and value.get("release") == release
+        return isinstance(value, dict) and value.get("ok") is True and value.get("db") == "ok" and release in (None, value.get("release"))
 
     def wait_healthy(self, release, patience=None):
         end = clock() + (self.patience if patience is None else patience)
@@ -675,6 +711,16 @@ class Updater:
                 return False
             self.sleep(2)
         return True
+
+    def trouble(self):
+        """For messages: what of the site does not run or is not well right now, or None."""
+        try:
+            release = env_value(self.env_text(), "AMP_RELEASE")
+            running = {box["service"]: box["release"] for box in self.containers(*ROLES) if box["running"]}
+        except (Problem, OSError) as error:
+            return str(error)
+        wrong = [f"{name} {'还是别的版本' if name in running else '没在运行'}" for name in ROLES if running.get(name) != [release]]
+        return "，".join(wrong) or (None if self.health() else "健康检查没有通过")
 
     def article(self):
         """A story the list shows right now: articles are taken down by hand, so a remembered address could be gone rightly."""
@@ -693,26 +739,29 @@ class Updater:
                 expected[page] = status
         return {"pages": expected, "article": self.article() is not None}
 
-    def wrong_pages(self, expected):
-        wrong = [page for page, status in expected["pages"].items() if self.get(page)[0] != status]
+    def wrong_page(self, expected):
+        """The first that does not answer as before, or None: a version whose pages all hang is not asked for each of them."""
+        for page, status in expected["pages"].items():
+            if self.get(page)[0] != status:
+                return page
         if expected["article"]:
             article = self.article()
             if not article or self.get(article)[0] != 200:
-                wrong.append("文章页")
-        return wrong
+                return "文章页"
+        return None
 
     # --- instructions --------------------------------------------------------------------------------------------
 
-    def read_instructions(self, state, image):
-        """Take in what is new behind the two tags. Only what could be understood counts as read."""
+    def read_instructions(self, state, image, kinds=tuple(TAGS)):
+        """Take in what is new behind the tags. Only what could be understood counts as read, and nothing there ends the run."""
         problem = None
-        for kind, tag in TAGS.items():
+        for kind in kinds:
             try:
-                self.take_in(state, image, kind, self.fetch(tag))
+                self.take_in(state, image, kind, self.fetch(TAGS[kind]))
                 state.setdefault("read_at", {})[kind] = now()
-            except Problem as error:
-                self.log(f"{tag}：{error}")
-                problem = problem or error
+            except Exception as error:
+                self.log(f"{TAGS[kind]}：{error!r}")
+                problem = problem or (error if isinstance(error, Problem) else Problem("malformed", "发布指令读不懂，已忽略"))
         return problem
 
     def take_in(self, state, image, kind, found):
@@ -735,16 +784,16 @@ class Updater:
                 state["refused"] = [*state.get("refused", []), digest][-20:]
                 self.save_state(state)
             raise
+        if kind == "revoke":  # Before the order is looked at: two runs may cross, and what was taken back stays taken back.
+            for item in [*record["earlier"], {name: record[name] for name in ("sha", "run_id", "expires_at")}]:
+                if item not in state.setdefault("revocations", []):
+                    state["revocations"] = [*state["revocations"], item][-200:]
         if known and order(record) <= known["order"]:
             if order(record) == known["order"] and sha256(raw) != known["sha256"]:
                 raise Problem("refused", "同一次运行给出了两份不同的发布指令，都不采用")
             return
         state[kind] = {"digest": digest, "sha256": sha256(raw), "order": order(record), "record": record, "seen_at": now(), "outcome": None,
                        "tries": 0, "not_before": 0, "confirmed": False, "raw": base64.b64encode(raw).decode(), "bundle": base64.b64encode(bundle).decode()}
-        if kind == "revoke":
-            for item in [*record["earlier"], {name: record[name] for name in ("sha", "run_id", "expires_at")}]:
-                if item not in state.setdefault("revocations", []):
-                    state["revocations"] = [*state["revocations"], item][-200:]
         self.save_state(state)
         self.log(f"收到新的{'发布' if kind == 'release' else '作废'}指令：{record['sha'][:12]}")
 
@@ -781,8 +830,10 @@ class Updater:
             return Problem("paused", f"自动更新已暂停（{where}）")
         if config["mode"] != "on":
             return Problem("shadow", "只看不装：自动更新还没有启用")
+        if self.revocable(state, live):
+            return Problem("recalled", "线上这一版刚被作废，先退回它")
         if now() < found["not_before"]:
-            return Problem("retry", f"上次没装成，{stamp(found['not_before'])} 之后再试")
+            return Problem("retry", f"上次没装成，{local(found['not_before'])}之后再试")
         return None
 
     # --- the image ----------------------------------------------------------------------------------------------
@@ -808,6 +859,9 @@ class Updater:
         self.read_instructions(state, live["image"])
         if self.revocable(state, live) or self.revoked(state, found["record"]["sha"], found["record"]["run_id"]):
             raise Problem("revoked", "下载途中收到作废指令，先停下载")
+        where = self.paused(state)
+        if where:
+            raise Problem("paused", f"自动更新已暂停（{where}），先停下载")
         if state["release"]["digest"] != found["digest"]:
             raise Problem("superseded", "下载途中来了更新的一版，换成下载那一版")
 
@@ -823,7 +877,7 @@ class Updater:
             try:
                 self.docker("pull", "--quiet", reference, timeout=seconds, meanwhile=lambda: self.look_out(state, live, found))
             except Problem as error:
-                if error.code in ("revoked", "superseded"):
+                if error.code in ("revoked", "superseded", "paused"):
                     raise
                 self.log(f"从 {host} 下载没有成功：{error}")
                 continue
@@ -943,7 +997,6 @@ class Updater:
 
     def drain(self, attempt):
         self.say("installing", "正在让后台任务收尾")
-        self.remove(self.containers("reader", project="amp-preview"))
         self.journal(attempt, "drain_worker")
         ids = [box["id"] for box in self.containers("worker") if box["running"]]
         if ids:
@@ -1045,7 +1098,7 @@ class Updater:
             if found["tries"] >= TRIES:
                 found["outcome"] = "failed"
             self.save_state(state)
-        self.close(attempt, "aborted", str(error) or type(error).__name__)
+        self.close(attempt, "aborted", str(error) or ("被叫停" if isinstance(error, Stopped) else type(error).__name__))
         self.shielded = False
 
     def write_env(self, lines):
@@ -1065,9 +1118,17 @@ class Updater:
             self.sleep(2)
         raise Problem("start", "、".join(services) + " 没有按预期启动")
 
-    def one_off(self, script, *options, timeout):
+    def one_off(self, script, *options, timeout, **watching):
         self.remove_named(SETUP)
-        self.compose("run", "--rm", "--no-deps", "--pull", "never", "--name", SETUP, *options, "setup", "node", script, timeout=timeout)
+        self.compose("run", "--rm", "--no-deps", "--pull", "never", "--name", SETUP, *options, "setup", "node", script, timeout=timeout, **watching)
+
+    def still_served(self, attempt):
+        """The previous version answers readers while the database is being changed. A change that locks them out is broken off."""
+        expected = attempt["pages"]["pages"]
+        if all(self.get(page)[0] == expected[page] for page in CORE_PAGES if page in expected):
+            self.served = clock()
+        elif clock() - self.served > 60:
+            raise Problem("locked", "数据库改动把网站锁住了一分钟以上，先停下")
 
     def switch(self, attempt):
         attempt.update(switched_at=stamp(now()), boot=boot_id())
@@ -1080,22 +1141,24 @@ class Updater:
         if attempt["selection"]:
             lines[KEYS[2]] = [f"{KEYS[2]}={attempt['selection']}\n"]
         self.write_env(lines)
+        self.remove(self.containers("reader", project="amp-preview"))  # As the manual release does: it reads this database.
         self.journal(attempt, "migrate")
-        self.one_off("scripts/migrate.ts", timeout=900)
+        self.served = clock()
+        self.one_off("scripts/migrate.ts", timeout=900, meanwhile=lambda: self.still_served(attempt), every=10)
         self.one_off("scripts/apply-release-controls.ts", "-e", "AMP_RELEASE_LOCK_HELD=1", timeout=180)
         self.journal(attempt, "activate")
         self.replace(attempt, ("api", "web"))
         if not self.wait_healthy(attempt["release"]):
             raise Problem("unhealthy", "新版本启动后健康检查没有通过")
-        wrong = self.wrong_pages(attempt["pages"])
+        wrong = self.wrong_page(attempt["pages"])
         if wrong:
-            raise Problem("pages", "新版本有页面打不开：" + "、".join(wrong))
+            raise Problem("pages", f"新版本有页面打不开：{wrong}")
         self.replace(attempt, ("worker",))
 
     def sample(self, attempt):
-        """What is wrong right now; None when all is well; "database" when PostgreSQL itself is away, which proves nothing."""
+        """What is wrong right now, or None. DATABASE_AWAY by itself proves nothing against the new version."""
         if not self.database_up():
-            return "database"
+            return DATABASE_AWAY
         boxes = self.containers(*ROLES)
         if any(box["restarts"] >= 3 for box in boxes):
             raise Problem("restarts", "新版本反复重启")
@@ -1110,31 +1173,36 @@ class Updater:
             return "数据库连接用完了"
         if len(answer) != 2 or answer[0] != attempt["release"] or not -60 <= int(answer[1]) <= HEARTBEAT_SECONDS:
             return "后台任务没有心跳"
-        wrong = self.wrong_pages(attempt["pages"])
-        return "页面打不开：" + "、".join(wrong) if wrong else None
+        wrong = self.wrong_page(attempt["pages"])
+        return f"页面打不开：{wrong}" if wrong else None
 
     def observe(self, state, attempt):
-        """This installed program is the judge, never the new version itself."""
+        """This installed program is the judge, never the new version itself. Time is counted, not looks: one at pages that hang is long."""
         self.phase(attempt, "observe")
         minutes = self.config()["observe_minutes"]
-        need, good, bad, looks = -(-minutes * 60 // self.interval), 0, 0, 0
+        good = bad = away = looks = 0
         self.say("observing", f"{attempt['release']} 已装上，再盯 {minutes} 分钟")
-        while good < need:
+        while good < minutes * 60:
+            began = clock()
             self.sleep(self.interval)
-            looks += 1
             fault = self.sample(attempt)
+            spent, looks = max(self.interval, clock() - began), looks + 1
             if fault is None:
-                good, bad = good + 1, 0
-            elif fault != "database":
-                good, bad = 0, bad + 1
+                good, bad = good + min(spent, 2 * self.interval), 0
+            elif fault == DATABASE_AWAY:
+                good, away = 0, away + spent
+            else:
+                good, bad = 0, bad + spent
             if fault:
                 self.log(f"观察第 {looks} 次：{fault}")
-            if bad >= 6:
-                raise Problem("unstable", f"新版本连续 {bad} 次检查不过：{fault}")
-            if fault and fault != "database" and now() - moment(attempt["switched_at"]) > self.limit:
+            if bad >= max(self.patience, 3 * self.interval):
+                raise Problem("unstable", f"新版本连续 {bad / 60:.0f} 分钟检查不过：{fault}")
+            if away > self.away:
+                raise Problem("database", f"装上新版本以后，数据库前后有 {away / 60:.0f} 分钟没有应答")
+            if fault and now() - moment(attempt["switched_at"]) > self.limit:
                 raise Problem("unsettled", "新版本一直没有稳定下来")
             if looks % 4 == 0:
-                self.read_instructions(state, attempt["old"]["image"])
+                self.read_instructions(state, attempt["old"]["image"], ("revoke",))
                 if self.revoked(state, attempt["sha"], attempt["run_id"]):
                     raise Problem("revoked", "这一版刚被作废")
 
@@ -1154,6 +1222,8 @@ class Updater:
         self.settle_changelog(attempt["release"], attempt["sha"])
         self.close(attempt, "installed")
         self.shielded = False
+        self.since("ill_since", False)
+        self.since("behind_since", False)
         self.say("idle", f"已更新到 {attempt['release']}", live=attempt["release"], candidate=None)
 
     def settle_changelog(self, release, sha=None):
@@ -1190,14 +1260,9 @@ class Updater:
         self.say("rolling_back", f"正在退回 {old['release']}：{attempt['reason']}")
         try:
             self.journal(attempt, "rollback")
-            settled = self.runs(old) and self.env_restored(old)
-            if not settled or not self.health(old["release"]) and attempt.get("rebuilds", 0) < 3:
-                attempt["rebuilds"] = attempt.get("rebuilds", 0) + 1
-                with contextlib.suppress(OSError):
-                    self.phase(attempt, "rolling_back")
-                with contextlib.suppress(OSError, Problem):
-                    self.keep_logs(attempt)
-                self.rebuild(old)
+            with contextlib.suppress(OSError, Problem):
+                self.keep_logs(attempt)
+            self.restore(attempt)
             if old["healthy"] and not self.wait_healthy(old["release"]):
                 # Rebuilt three times and still ill with its database up: only a repair helps, and it is not read before this ends.
                 ill = attempt.get("rebuilds", 0) >= 3 and self.database_up()
@@ -1207,33 +1272,56 @@ class Updater:
                 raise Problem("rollback", "旧版本没有完整运行起来")
         except Exception as error:
             self.journal(attempt, "recovery_failed")
-            self.say("error", f"退回还没有完成：{error}；每 5 分钟会再试一次，请人来看")
+            self.since("ill_since", not self.health())
+            self.say("error", f"退回还没有完成：{error}；定时器每 5 分钟会再试一次，请人来看")
             self.shielded = False
-            raise Problem("rollback", str(error)) from error
+            raise Problem("rollback", f"退回还没有完成：{error}") from error
         self.journal(attempt, "recovered_previous_version")
-        self.after_roll_back(state, attempt)
+        self.since("ill_since", ill)
+        try:
+            self.after_roll_back(state, attempt)
+        except OSError as error:
+            self.say("error", f"网站已经退回 {old['release']}，但硬盘写不进去，记录没有做完；腾出空间后会自动接着做")
+            self.shielded = False
+            raise Problem("rollback", "网站已经退回，但硬盘写不进去，记录没有做完；腾出空间后再运行一次") from error
         if ill:
             self.say("error", f"已退回 {old['release']}，但它现在也不健康，重建了三次都没好；请马上看，修好后以它为基线签发的新版本会照常安装")
         self.shielded = False
 
-    def rebuild(self, old, grace=60):
+    def restore(self, attempt, grace=60, first=False):
+        """Rebuild what is not as the old version had it. Readers' part is left alone once it answers, or was rebuilt three
+        times without getting well: every further time would only take it away again."""
+        old, tried = attempt["old"], attempt.get("rebuilds", 0)
+        site = first or not (self.env_restored(old) and self.runs(old, ("api", "web")) and (tried >= 3 or self.health(old["release"])))
+        if site or not self.runs(old, ("worker",)):
+            attempt["rebuilds"] = tried + 1
+            with contextlib.suppress(OSError):
+                self.phase(attempt, attempt["phase"])
+            self.rebuild(old, grace, site)
+            attempt["rebuilt"] = attempt.get("rebuilt", False) or site
+
+    def rebuild(self, old, grace=60, site=True):
         """The worker goes first, while the site may still answer, then all the rest: it may hold the migration lock or every
         database connection. Only then is the reserve given back, when what filled the disk no longer runs."""
         self.remove_named(SETUP)
-        self.remove(self.containers("setup", oneoff="True"))
-        self.remove(self.containers("worker"), grace)
-        self.remove(self.containers("api", "web"))
-        (self.home / "reserve").unlink(missing_ok=True)
-        try:
-            self.end_orphans()
-        except Problem as error:
-            self.log(f"数据库现在连不上，先换回旧程序：{error}")
-        self.write_env(old["env"])
-        if self.image_id(old["tag"]) != old["image"]:
-            self.docker("tag", old["image"], old["tag"])
-        self.replace(old, ("api", "web"))
-        if old["healthy"]:
-            self.wait_healthy(old["release"])  # The worker starts either way; the caller judges.
+        for boxes, patience in ((self.containers("setup", oneoff="True"), 10), (self.containers("worker"), grace)):
+            try:
+                self.remove(boxes, patience)
+            except Problem as error:  # Readers need neither of them. The worker is tried again below, and by every later run.
+                self.log(f"有后台容器停不掉，先把网站换回去：{error}")
+        if site:
+            self.remove(self.containers("api", "web"))
+            (self.home / "reserve").unlink(missing_ok=True)
+            try:
+                self.end_orphans()
+            except Problem as error:
+                self.log(f"数据库现在连不上，先换回旧程序：{error}")
+            self.write_env(old["env"])
+            if self.image_id(old["tag"]) != old["image"]:
+                self.docker("tag", old["image"], old["tag"])
+            self.replace(old, ("api", "web"))
+            if old["healthy"]:
+                self.wait_healthy(old["release"])  # The worker starts either way; the caller judges.
         self.replace(old, ("worker",))
 
     def env_restored(self, old):
@@ -1286,12 +1374,14 @@ class Updater:
             except (OSError, Problem, ValueError) as error:
                 self.log(f"退回后的收尾有一步没做成（不影响网站）：{error}")
         self.close(attempt, "rolled_back", reason)
+        self.since("behind_since", True)
         what = f"已从 {attempt['release']} 退回" if attempt.get("installed_at") else f"{attempt['release']} 没有装成，已退回"
         self.say("idle", f"{what} {attempt['old']['release']}：{reason}", live=attempt["old"]["release"], candidate=None)
 
     def named_elsewhere(self, image):
         """Another recovery point needs it, from a manual release on top of this version for one; the retention timer stops at a missing image."""
-        return any(path.read_text().strip() == image for path in self.backups.glob("release-*/*-image.txt"))
+        names = {path.read_text().strip() for path in self.backups.glob("release-*/*-image.txt")}
+        return image in names or any(self.image_id(name) == image for name in names)
 
     def restore_gate(self, previous):
         gate = self.ops / "release-quality-gate.json"
@@ -1322,69 +1412,80 @@ class Updater:
 
     # --- one run ----------------------------------------------------------------------------------------------
 
-    def recover(self, state):
-        """An attempt that did not end: undo it, or, if it was only being watched, watch once more."""
-        with self.release_lock(600):
-            attempt = self.attempt()
-            if not attempt:
-                return
-            release = env_value(self.env_text(), "AMP_RELEASE")
-            if release not in (attempt["release"], attempt["old"]["release"]):
-                self.close(attempt, "handover", "服务器已经换成别的版本，不再收拾")
-                return
-            phase = attempt["phase"]
-            self.log(f"上次停在 {phase}，先收拾好")
-            if phase == "proof":
-                self.prove(state, attempt)
-            elif phase in ("drain", "backup", "recheck"):
-                self.abort(state, attempt, Problem("interrupted", "上次安装在切换前被打断"))
-            elif phase == "finish":
-                self.finish(state, attempt)
-            elif phase == "observe" and attempt["boot"] == boot_id() and not attempt.get("observed_again"):
-                attempt["observed_again"] = True
-                self.carry_on(state, attempt)
-            else:
-                why = {"observe": "观察期内服务器重启过，或者连续两次没有观察完", "switch": "切换到一半时被打断"}
-                self.roll_back(state, attempt, why.get(phase, "继续上次没有完成的退回"))
+    def settle(self, state, attempt, watch=True):
+        """An attempt that did not end: undo it, or, if it was only being watched, watch once more. Needs release.lock."""
+        release = env_value(self.env_text(), "AMP_RELEASE")
+        if release not in (attempt["release"], attempt["old"]["release"]):
+            self.close(attempt, "handover", "服务器已经换成别的版本，不再收拾")
+            return
+        phase = attempt["phase"]
+        self.log(f"上次停在 {phase}，先收拾好")
+        if phase == "proof":
+            self.prove(state, attempt)
+        elif phase in ("drain", "backup", "recheck"):
+            self.abort(state, attempt, Problem("interrupted", "上次安装在切换前被打断"))
+        elif phase == "finish":
+            self.finish(state, attempt)
+        elif phase == "observe" and watch and attempt["boot"] == boot_id() and not attempt.get("observed_again"):
+            attempt["observed_again"] = True
+            self.carry_on(state, attempt)
+        else:
+            why = {"observe": "观察期内服务器重启过，或者连续两次没有观察完", "switch": "切换到一半时被打断"}
+            self.roll_back(state, attempt, why.get(phase, "继续上次没有完成的退回"))
 
     def revocable(self, state, live):
-        """A signed revocation takes back a version this program installed less than a day ago, and nothing else."""
+        """The version this program installed less than a day ago, if a signed revocation names it and its predecessor is still here."""
         installed = read_json(self.home / "installed.json")
         if (installed and installed["release"] == live["release"] and now() - moment(installed["installed_at"]) <= REVOKE_SECONDS
-                and self.revoked(state, installed["sha"], installed["run_id"], only_fresh=True)):
+                and self.revoked(state, installed["sha"], installed["run_id"], only_fresh=True) and self.image_id(installed["old"]["image"])):
             return installed
         return None
 
     def revoke_live(self, state, live):
-        installed = self.revocable(state, live)
-        if not installed:
-            return False
-        with self.release_lock(600):
-            if self.live()["release"] != installed["release"] or not self.image_id(installed["old"]["image"]):
-                return False
-            self.roll_back(state, installed, "这一版被远程作废")
-        return True
+        """Takes such a version back. One that has to stay, because a person paused or there is no way back, is spoken of in every run."""
+        installed, where = self.revocable(state, live), self.paused(state)
+        if installed and not where:
+            with self.release_lock(600):
+                if self.live()["release"] != installed["release"]:
+                    return False
+                self.roll_back(state, installed, "这一版被远程作废")
+            return True
+        known = read_json(self.home / "installed.json", {})
+        run_id = known["run_id"] if known.get("release") == live["release"] else 0
+        self.view["recalled"] = any(item["sha"][:12] == live["release"] and item["run_id"] > run_id for item in state.get("revocations", []))
+        if self.view["recalled"]:
+            why = (f"自动更新暂停着（{where}），没有动它；要退回就运行 rollback，或者解除暂停" if installed else
+                   "自动退不了（只退自动更新最近装上、不满一天、旧镜像还在的那一版），请尽快签发修好的一版")
+            self.view["note"] = "；".join(filter(None, [self.view.get("note"), f"线上这一版已经被作废，但{why}"]))
+        return False
 
     def tick(self):
-        state = self.state()
         if self.attempt():
-            self.recover(state)
+            state = self.state_for_return()
+            with self.release_lock(600):
+                attempt = self.attempt()
+                if attempt:
+                    self.settle(state, attempt)
             return
-        history = self.home / "history.jsonl"
-        with contextlib.suppress(OSError, ValueError, IndexError):  # For show only.
-            self.view["last"] = json.loads(history.read_text().splitlines()[-1])
+        state = self.state()
+        self.view["last"] = self.last_line()  # For show only.
         self.paused(state)  # Kept, so that the last known answer still counts when the database cannot be asked.
         live = self.live()
         self.view.update(live=live["release"], candidate=None)
         problem = self.read_instructions(state, live["image"])
         self.save_state(state)
-        ill = None if self.wait_healthy(live["release"], 10) else "线上这一版现在不健康"
-        self.view.update(note="；".join(str(item) for item in (ill, problem) if item) or None, read_at=stamp(min([state.get("read_at", {}).get(kind, 0) for kind in TAGS])))
+        ill = not self.wait_healthy(live["release"], 10)
+        self.since("ill_since", ill)
+        read_at = min(state.get("read_at", {}).get(kind, 0) for kind in TAGS)
+        self.view.update(note="；".join(str(item) for item in (ill and "线上这一版现在不健康", problem) if item) or None, read_at=stamp(read_at))
         if self.revoke_live(state, live):
             return
+        # A registry that is away for a moment is no news. For longer, or when the newest instruction cannot be used, it is.
+        unread = problem if problem and (problem.code != "unreachable" or now() - read_at > 3600) else None
         found = state.get("release")
         if not found:
-            self.say(*(("blocked", str(problem)) if problem else ("idle", "还没有收到过发布指令")))
+            self.since("behind_since", unread)
+            self.say(*(("blocked", str(unread)) if unread else ("idle", "还没有收到过发布指令")), reason=unread and unread.code)
             return
         record = found["record"]
         ready = found["seen_at"] + self.config()["hold_minutes"] * 60
@@ -1395,8 +1496,12 @@ class Updater:
         against = self.reason_against(state, live)
         self.save_state(state)
         if against:
-            phase = {"current": "idle", "paused": "paused"}.get(against.code, "blocked")
-            self.say(phase, str(against), reason=against.code, **({"candidate": None} if against.code == "current" else {}))
+            if against.code == "current":
+                self.view["candidate"] = None
+            settled = against.code in ("current", "revoked")  # Nothing better is known of. That is no answer when the newest cannot be read.
+            against = unread if settled and unread else against
+            self.since("behind_since", not settled and against.code != "shadow" or unread)
+            self.say({"current": "idle", "paused": "paused"}.get(against.code, "blocked"), str(against), reason=against.code)
             return
         self.view["reason"] = None
         if self.image_id(f"amp-release:{record['sha'][:12]}") not in (record["image"]["digest"], record["image"]["config"]):
@@ -1408,7 +1513,7 @@ class Updater:
                     return
                 raise
         if now() < ready:
-            self.say("waiting", f"{record['sha'][:12]} 已下载，{stamp(ready)} 之后安装；在那之前可以暂停或作废")
+            self.say("waiting", f"{record['sha'][:12]} 已下载，{local(ready)}之后安装；在那之前可以暂停或作废")
             return
         self.install(state)
 
@@ -1420,6 +1525,9 @@ class Updater:
 
     def once(self):
         """One run of the timer. Whatever goes wrong ends as a line people can see."""
+        with contextlib.suppress(Problem):
+            before = read_json(self.home / "status.json", {})
+            self.view.update({name: before.get(name) for name in ("ill_since", "behind_since")})
         try:
             with self.alone():
                 self.tick()
@@ -1429,13 +1537,18 @@ class Updater:
                 self.log(str(error))
                 return 0
             if error.code != "rollback":  # Said already, where it happened.
-                self.say("blocked", str(error), reason=error.code)
+                trouble = self.trouble()
+                self.since("ill_since", trouble)
+                self.since("behind_since", True)
+                self.say("paused" if error.code == "paused" else "blocked", f"{error}{'。网站现在也不正常：' + trouble if trouble else ''}", reason=error.code)
             return 1
         except Stopped:
             self.log("收到停止信号，已经停在安全的地方")
             return 0
         except Exception as error:
-            self.say("error", f"更新程序内部出错（{type(error).__name__}），没有继续", reason="internal")
+            self.since("behind_since", True)
+            what = f"{type(error).__name__}{f'：{error.strerror}' if isinstance(error, OSError) else ''}"
+            self.say("error", f"更新程序内部出错（{what}），没有继续", reason="internal")
             raise
 
     # --- commands for a person on the server ------------------------------------------------------------------
@@ -1447,32 +1560,59 @@ class Updater:
     def status(self):
         value = read_json(self.home / "status.json", {})
         config, pause = self.config(), self.home / "PAUSE"
-        self.log(f"状态（{value.get('at', '还没有运行过')}）：{value.get('message', '')}")
+        timer = self.run("systemctl", "is-active", "aimine-auto-update.timer", check=False).stdout.strip()
+        self.log(f"状态（{value.get('at', '还没有运行过')}）：{'；'.join(filter(None, [value.get('message'), value.get('note')]))}")
+        self.log(f"定时器：{'开着' if timer == 'active' else '关着，不会自己做任何事'}")
         self.log(f"模式：{'自动安装' if config['mode'] == 'on' else '只看不装'}，等待 {config['hold_minutes']} 分钟，观察 {config['observe_minutes']} 分钟")
         self.log(f"服务器上的暂停：{pause.read_text().strip() if pause.is_file() else '没有'}")
         self.log(f"没做完的安装：{(self.attempt() or {}).get('phase', '没有')}")
+        self.log(f"网站：{self.trouble() or '正常'}")
         self.log(f"线上版本：{self.live()['release']}")
 
     def pause(self, reason="人工暂停"):
         write_file(self.home / "PAUSE", f"{stamp(now())} {reason}\n")
-        self.log("已暂停：不再下载和安装新版本。正在进行的安装会照常做完或退回。恢复用 resume。")
+        self.log("已暂停：下载会停下，还没切换的不会再切换，收到作废指令也不动网站。已经切换的那一次照常观察完，不正常就退回。恢复用 resume。")
 
     def resume(self):
         (self.home / "PAUSE").unlink(missing_ok=True)
-        self.log("服务器上的暂停已解除。后台设的暂停要在后台解除。")
+        self.run("systemctl", "enable", "--now", "aimine-auto-update.timer")
+        self.log("服务器上的暂停已解除，定时器开着。后台设的暂停要在后台解除。")
 
-    def rollback(self):
+    def mode(self, to):
+        """Only a program that has shown on this server that it can go back may install by itself."""
+        with self.alone(30):
+            if to == "on" and self.state().get("proved") != sha256((self.tools_home / "auto_update.py").read_bytes()):
+                raise Problem("mode", "现在装着的更新程序还没有在这台服务器上演练过退回，先运行 install")
+            write_json(self.home / "config.json", {**self.config(), "mode": to})
+        self.log("从现在起自动安装签发的新版本。" if to == "on" else "从现在起只看不装。")
+
+    def rollback(self, release=None):
         """A person takes back the version this program installed last. No time limit, unlike the signed revocation."""
         self.quiet()
         with self.alone(30), self.release_lock(30):
-            attempt = self.attempt() or read_json(self.home / "installed.json")
+            attempt, live = self.attempt(), env_value(self.env_text(), "AMP_RELEASE")
             if attempt and attempt["phase"] == "proof":
-                raise Problem("rollback", "安装时的演练还没做完，定时器会把它做完，不用退回")
-            if not attempt or env_value(self.env_text(), "AMP_RELEASE") not in (attempt["release"], attempt["old"]["release"]):
-                raise Problem("rollback", "线上这一版不是自动更新装的，这个命令退不了；请走人工发布")
+                self.prove(self.state_for_return(), attempt)
+                return
+            if not attempt:
+                last = self.last_line() or {}
+                if last.get("from") == live != last["release"] and release != live:
+                    # The version this person saw coming is gone already, maybe because quiet() just stopped it. One more step back is another decision.
+                    self.log(f"线上已经是 {live}：{last['release']} 没有留下来（{last['reason']}），这次没有再动。连 {live} 也要退掉的话，运行 rollback {live}")
+                    return
+                attempt = read_json(self.home / "installed.json", {})
+                if attempt.get("release") != live:
+                    raise Problem("rollback", "线上这一版不是自动更新装的，这个命令退不了；请走人工发布")
+            elif live not in (attempt["release"], attempt["old"]["release"]):
+                raise Problem("rollback", "服务器已经换成别的版本，这个命令退不了；请走人工发布")
             if not self.image_id(attempt["old"]["image"]):
                 raise Problem("rollback", "上一版的镜像已经不在服务器上，这个命令退不了；请走人工发布")
-            self.roll_back(self.state(), attempt, "有人在服务器上要求退回")
+            self.roll_back(self.state_for_return(), attempt, "有人在服务器上要求退回")
+
+    def last_line(self):
+        with contextlib.suppress(OSError, ValueError, IndexError):
+            return json.loads((self.home / "history.jsonl").read_text().splitlines()[-1])
+        return None
 
     def confirm(self, release):
         """Lets one version with irreversible database changes through. If it fails, the old program may not run on what is left."""
@@ -1486,8 +1626,9 @@ class Updater:
         self.log(f"已确认 {release} 的数据库改动：{'、'.join(found['record']['irreversible']) or '没有退不回去的'}")
 
     def handover(self):
-        """The person takes over: nothing automatic touches the server until `resume`."""
-        self.run("systemctl", "stop", "aimine-auto-update.timer", check=False)
+        """The person takes over: nothing automatic touches the server until `resume`. What was under way is brought to an end
+        first, because a site left between two versions is nothing to hand to anybody."""
+        self.run("systemctl", "disable", "--now", "aimine-auto-update.timer", check=False)
         self.pause("人工接手")
         self.quiet()
         with self.alone(30), self.release_lock(30):
@@ -1496,20 +1637,25 @@ class Updater:
             except Problem:  # Unreadable: kept for whoever looks into it, out of the way of the next run.
                 attempt = None
                 os.replace(self.home / "attempt.json", self.home / f"attempt-unreadable-{time.time_ns()}.json")
-            if attempt:
-                if attempt["phase"] != "proof" and env_value(self.env_text(), "AMP_RELEASE") == attempt["release"]:
-                    # The new version stays, so `rollback` and a revocation have to find the way back from it.
-                    write_json(self.home / "installed.json", {**attempt, "installed_at": attempt.get("installed_at") or stamp(now())})
+                self.log("上一次安装的记录读不懂，已经挪到一边，没法替你收拾。下面写着网站现在的样子")
+            if attempt and attempt["phase"] == "observe" and env_value(self.env_text(), "AMP_RELEASE") == attempt["release"]:
+                # It runs and only was being watched, so it stays, and `rollback` and a revocation have to find the way back from it.
+                write_json(self.home / "installed.json", {**attempt, "installed_at": stamp(now())})
                 self.close(attempt, "handover", "人工接手")
-        self.log(f"自动更新已停下并交出控制。线上：{env_value(self.env_text(), 'AMP_RELEASE')}。"
-                 + (f"接手前停在 {attempt['phase']}（{attempt['old']['release']} → {attempt['release']}），请先看后台任务在不在运行。" if attempt else ""))
-        self.log("交还时：systemctl start aimine-auto-update.timer，再运行 resume。")
+            elif attempt:
+                try:
+                    self.settle(self.state_for_return(), attempt, watch=False)
+                except Problem as error:
+                    raise Problem("handover", f"接手前没能把上一次安装收拾完：{error}。定时器已经关掉，不会自己再试：排除原因后再运行一次 handover，"
+                                              f"或者照手册“手工退回”做。网站现在：{self.trouble() or '正常'}") from error
+        self.log(f"自动更新已停下并交出控制，重启服务器也不会自己开始。线上：{env_value(self.env_text(), 'AMP_RELEASE')}。网站现在：{self.trouble() or '正常'}")
+        self.log("交还时运行 resume。")
 
     def set_up(self, mode="on", tools=None):
         """Put the updater and the retention timer in place, prove here that going back works, switch the timer on.
 
-        Run it again to renew the tools or to change the mode. The programs come out of the live version's own image; a
-        live version older than this program has none, and then a person names the image to take them from, by its digest.
+        Run it again to renew the tools. The programs come out of the live version's own image; a live version older than
+        this program has none, and then a person names the image to take them from, by its digest.
         The proof rebuilds the version that is live already with rebuild(), the very function roll_back() uses; the site
         is away while its two containers start again.
         """
@@ -1520,6 +1666,7 @@ class Updater:
             self.unpack(tools)
             self.hand_on(mode)
             return
+        origin = read_json(source / "origin.json")
         if "--pull" not in self.docker("compose", "run", "--help").stdout:
             raise Problem("install", "服务器上的 Docker Compose 太旧，不支持 run --pull")
         for name in ("docker-compose.yml", "deploy/Caddyfile"):
@@ -1539,8 +1686,11 @@ class Updater:
                 if not self.wait_healthy(live["release"], 30):
                     raise Problem("install", "线上现在不健康，先修好再装")
                 self.log(f"线上是 {live['release']}，核对无误，开始安装更新程序")
-                self.place(source / "deploy")
                 write_json(self.home / "config.json", {**self.config(), "mode": "shadow"})
+                cleaning = self.run("systemctl", "is-enabled", "aimine-release-retention.timer", check=False).stdout.strip()
+                self.place(source / "deploy")
+                state["tools"] = origin
+                self.save_state(state)
                 if state.get("proved") != program:
                     self.log("演练退回：用退回时的同一套动作，把线上这一版原样重建一次。先等后台任务收尾（最多 8 分钟，这时网站照常），再重启网站")
                     attempt = {"version": 1, "id": stamp(now()), "release": live["release"], "old": {**live, "healthy": True}, "program": program}
@@ -1552,9 +1702,15 @@ class Updater:
             state["refused"] = []  # What an older tool could not read deserves another look.
             self.save_state(state)
             self.tick()
-            self.run("systemctl", "enable", "--now", "aimine-release-retention.timer", "aimine-auto-update.timer")
+            if cleaning in ("disabled", "masked"):
+                self.log("定期清理旧版本的定时器被人关着，没有替你打开；要开就运行 systemctl enable --now aimine-release-retention.timer")
+            else:
+                self.run("systemctl", "enable", "--now", "aimine-release-retention.timer")
+            where = self.paused(state)
+            self.run("systemctl", "enable", "--now", "aimine-auto-update.timer")
             write_json(self.home / "config.json", {**self.config(), "mode": mode})
-        self.log(f"装好了。{'从现在起自动安装签发的新版本' if mode == 'on' else '目前只看不装'}。停用：先运行 handover，再 systemctl disable aimine-auto-update.timer")
+        self.log(f"装好了。{'从现在起自动安装签发的新版本' if mode == 'on' else '目前只看不装'}。"
+                 + (f"注意：现在是暂停着的（{where}），解除之前不会安装。" if where else "") + "停用：运行 handover")
 
     def unpack(self, tools=None):
         """The programs, and beside them the two host files as the live version has them. All from images: /opt/aimine is only
@@ -1567,12 +1723,22 @@ class Updater:
             if tools and not self.image_id(tools):
                 self.log("正在下载工具所在的镜像")
                 self.docker("pull", "--quiet", tools, timeout=3600)
+            image = self.image_id(tools or live)
+            if not image:
+                raise Problem("install", "工具所在的镜像读不到，再运行一次")
+            created = self.docker("image", "inspect", "--format", "{{.Created}}", image).stdout.strip()[:19]
+            if not tools and created < (self.state().get("tools") or {}).get("created", ""):
+                raise Problem("install", "线上这一版自带的更新程序比现在装着的旧，没有换；真要换回旧的，用 --from 指明镜像")
             shutil.rmtree(folder, ignore_errors=True)
             (folder / "live").mkdir(mode=0o700, parents=True)
             self.copy_out(live, folder / "live", "docker-compose.yml", "deploy/Caddyfile")
-            self.copy_out(tools or live, folder, "deploy")
+            self.copy_out(image, folder, "deploy")
+            write_json(folder / "origin.json", {"image": image, "created": created})
+            if tools and "@" in tools:  # Under a tag of our own the retention timer knows it as ours, and clears it away when nothing needs it.
+                self.docker("tag", image, f"amp-release:tools-{image[7:19]}")
+                self.docker("image", "rm", "--no-prune", tools, check=False)
         if not (folder / "deploy/auto_update.py").is_file():
-            raise Problem("install", "线上这一版里还没有自动更新程序：先用人工通道换上含它的版本，或者用 --from 指定含它的镜像")
+            raise Problem("install", f"{'这个镜像' if tools else '线上这一版'}里还没有自动更新程序：先用人工通道换上含它的版本，或者用 --from 指定含它的镜像")
 
     def copy_out(self, image, folder, *names):
         self.remove_named(FILES)
@@ -1593,14 +1759,13 @@ class Updater:
         """Rebuild what is live, as going back would. Whatever cuts this short, the next run of the timer takes it up again."""
         self.shielded, old = True, attempt["old"]
         try:
-            if first or not self.runs(old) or not self.health(old["release"]):
-                self.rebuild(old, grace=480 if first else 60)
-                attempt["rebuilt"] = True
-                self.phase(attempt, "proof")
+            self.restore(attempt, 480 if first else 60, first)
+            self.phase(attempt, "proof")
             if not self.wait_healthy(old["release"]):
                 raise Problem("rollback", "原样重建之后健康检查没有通过")
         except Exception as error:
-            self.say("error", f"安装时的演练没有做完：{error}；每 5 分钟会再试一次，请马上看一下网站")
+            self.since("ill_since", self.trouble())
+            self.say("error", f"安装时的演练没有做完：{error}；定时器每 5 分钟会再试一次，请马上看一下网站")
             self.shielded = False
             raise Problem("rollback", f"安装时的演练没有做完：{error}。自动更新没有启用，定时器每 5 分钟会再试着把网站拉起来，请马上看一下") from error
         if attempt.get("rebuilt"):
@@ -1632,10 +1797,11 @@ def main(argv=None):
     commands.add_parser("tick", help="定时器调用：看一次有没有新版本，该装就装")
     commands.add_parser("status", help="现在的状态")
     commands.add_parser("pause", help="暂停").add_argument("reason", nargs="?", default="人工暂停")
-    commands.add_parser("resume", help="解除服务器上的暂停")
-    commands.add_parser("rollback", help="退回自动更新装上的这一版")
+    commands.add_parser("resume", help="解除服务器上的暂停，把定时器打开")
+    commands.add_parser("mode", help="自动安装，还是只看不装").add_argument("to", choices=["on", "shadow"])
+    commands.add_parser("rollback", help="退回自动更新装上的这一版").add_argument("release", nargs="?", help="刚退回过一次、还要再退一版时，写明要退掉的是哪一版")
     commands.add_parser("confirm", help="允许安装含退不回去的数据库改动的一版").add_argument("release", help="版本号前 12 位")
-    commands.add_parser("handover", help="人工接手：停下自动更新，关掉没做完的安装")
+    commands.add_parser("handover", help="人工接手：先把没做完的安装收拾好，再停下自动更新")
     placing = commands.add_parser("install", help="安装或更换这套程序")
     placing.add_argument("--mode", choices=["on", "shadow"], default="on")
     placing.add_argument("--from", dest="tools", metavar="镜像@sha256:…", help="线上那一版还没有这套程序时，从这个镜像里取")
