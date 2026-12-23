@@ -647,6 +647,10 @@
     {
       "name": "entities/202612222000_relations.sql",
       "dependsOn": ["entities/202611192001_entity_library.sql"]
+    },
+    {
+      "name": "events/202612230900_story_questions.sql",
+      "dependsOn": ["events/202612061010_grouping_decisions_created.sql"]
     }
   ]
 }

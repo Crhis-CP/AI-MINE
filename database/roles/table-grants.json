@@ -1627,6 +1627,15 @@
         "worker": ["SELECT", "INSERT", "UPDATE", "DELETE"]
       }
     },
+    "events.story_questions": {
+      "module": "events",
+      "access": "business",
+      "publicColumns": [],
+      "permissions": {
+        "private_ops": ["SELECT"],
+        "worker": ["SELECT", "INSERT", "UPDATE"]
+      }
+    },
     "events.fact_timing": {
       "module": "events",
       "access": "business",
