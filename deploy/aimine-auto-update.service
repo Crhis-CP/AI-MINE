@@ -1,0 +1,17 @@
+[Unit]
+Description=AI-MINE automatic update (installs the newest signed release, goes back when it misbehaves)
+Documentation=https://github.com/Crhis-CP/AI-MINE/blob/main/docs/runbooks/auto-update.md
+Wants=docker.service network-online.target
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/aimine/release.env
+ExecStart=/usr/bin/python3 -B /usr/local/lib/aimine-maintenance/auto_update.py tick
+# A stop is a request to the program alone: it leaves or undoes what it is doing, which needs the commands it started.
+KillMode=mixed
+TimeoutStartSec=6h
+TimeoutStopSec=15min
+UMask=0077
+StandardOutput=journal
+StandardError=journal
