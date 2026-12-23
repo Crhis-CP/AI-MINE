@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import * as cheerio from "cheerio";
 import { buildPolicyFulltextPlan, POLICY_PLAN_LIMITS } from "../modules/policy/backend/domain/processing-plan.ts";
 import type { PolicyExtraction } from "../modules/policy/backend/core/extraction-parse.ts";
+import { tableHtml } from "../modules/policy/backend/pipeline/reading/layout.ts";
 
 const context = { sourceId: "policy-fixture", expressionId: "expression-fixture", language: "es", identityHash: "1".repeat(64), recipeVersion: "test-1" };
 const extraction = (texts: string[]): PolicyExtraction => ({
@@ -96,6 +98,21 @@ test("long tables preserve all rows, merged cells, headers, units and decisive f
   const blocked = buildPolicyFulltextPlan(input, context);
   assert.equal(blocked.status, "blocked_capacity");
   assert.deepEqual(blocked.requests, []);
+});
+
+test("the rows of a long table stay apart in every part it is cut into", () => {
+  const rows = Array.from({ length: 80 }, (_, i) => [{ text: `${i + 1}. Concesión de ejemplo` }, { text: `$ 1.${500 + i}` }]);
+  const input = extraction(["tabla"]);
+  input.resources[0]!.nodes[0]!.html = tableHtml(rows);
+  const plan = buildPolicyFulltextPlan(input, context);
+  assert.equal(plan.status, "planned");
+  if (plan.status !== "planned") return;
+  assert.ok(plan.parts.length > 1);
+  // "$ 1.500" and the "2." of the next row would read as one amount.
+  assert.deepEqual(
+    plan.parts.flatMap((part) => cheerio.load(part.source, null, false).root().text().split("\n")),
+    rows.map((row) => row.map((cell) => cell.text).join("\t")),
+  );
 });
 
 test("unclosed extraction, missing evidence, duplicate and unordered nodes yield no executable request", () => {

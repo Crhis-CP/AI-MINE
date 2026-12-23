@@ -647,6 +647,10 @@
     {
       "name": "entities/202612222000_relations.sql",
       "dependsOn": ["entities/202611192001_entity_library.sql"]
+    },
+    {
+      "name": "policy/202612230200_file_recognitions.sql",
+      "dependsOn": ["policy/202612081500_policy_triage.sql"]
     }
   ]
 }

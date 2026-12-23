@@ -1,5 +1,5 @@
 import { enterModelCircuit, recordModelHealth, modelCircuitKey, type CircuitPermit } from "./circuit.ts";
-import { providerRejection } from "./provider-errors.ts";
+import { isConnectFailure, providerRejection } from "./provider-errors.ts";
 import { PRESETS, DEFAULTS } from "@amp/site/models";
 import { modelBudgetService, registeredQuotaAliases } from "./model-budget.ts";
 import { modelOutputContract } from "./model-fallback-contract.ts";
@@ -244,10 +244,6 @@ export function escapeControlCharsInStrings(json: string): string {
   return out;
 }
 
-function isConnectFailure(error: unknown): boolean {
-  const code = (error as { cause?: { code?: string } })?.cause?.code ?? (error as { code?: string })?.code;
-  return ["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "UND_ERR_CONNECT_TIMEOUT", "ECONNRESET_BEFORE_SEND"].includes(code ?? "");
-}
 /** The max_tokens a chat request asks for: the caller's (1500 by default, at least 512 but for a probe), plus room for reasoning on a -think model. */
 export const outputAllowance = (modelKey: string, maxTokens: number | undefined, probe = false) =>
   Math.max(maxTokens ?? 1500, probe ? 16 : 512) + (modelKey.endsWith("-think") ? 4000 : 0);
@@ -295,7 +291,7 @@ export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): P
   const spec: ModelSpec | null = registered ? { ...registered, baseUrlEnv: "", apiKeyEnv: "" } : (MODELS[opts.model] ?? null);
   if (!spec) throw new Error(`Unknown model ${opts.model}`);
   if (step?.vision && (!spec.vision || "messages" in (spec.extra ?? {}) || "model" in (spec.extra ?? {})))
-    throw new Error("Policy vision requires explicit image capability and immutable input messages");
+    throw new Error("This step sends pictures: it needs a model that reads them and leaves the messages as they are");
   if (!config.modelCallsEnabled) throw new Error("Model calls are disabled (MODEL_CALLS_ENABLED=false)");
   const baseUrl = registered?.baseUrl ?? credential("models", spec.baseUrlEnv);
   const apiKey = registered?.apiKey ?? credential("models", spec.apiKeyEnv);
@@ -310,8 +306,7 @@ export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): P
   // the same for many materials.
   const userText = chatUserText(opts);
   const layout = opts.prefix ? { layout: "prefix-v1" } : {};
-  const requestBody = JSON.stringify(body),
-    imageTransport = opts.purpose === "policy_vision" ? { transportHash: sha256(requestBody), transportBytes: Buffer.byteLength(requestBody) } : {};
+  const requestBody = JSON.stringify(body);
 
   if (typeof body.model !== "string" || !body.model) throw new Error("Model transport requires an explicit requested model");
   const configurationHash = registered ? modelConfigurationHash(registered.config) : environmentConfiguration(spec, baseUrl).configuration_hash;
@@ -392,7 +387,6 @@ export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): P
     legacyModel: spec.model,
     legacyIdentity: {
       ...receiptScope,
-      ...imageTransport,
       ...(registered ? registeredIdentity : {}),
       ...(opts.policyContext ? { policy: opts.policyContext } : {}),
       ...layout,
@@ -408,7 +402,6 @@ export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): P
       ...receiptScope,
       transportHash: sha256(requestBody),
       ...registeredIdentity,
-      ...imageTransport,
       ...(opts.policyContext ? { policy: opts.policyContext } : {}),
       ...layout,
       model: spec.model,
@@ -426,7 +419,6 @@ export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): P
       ...(opts.usagePurpose ? { usage_purpose: opts.usagePurpose } : {}),
       ...(opts.lane ? { lane: opts.lane } : {}),
       ...registeredSummary,
-      ...imageTransport,
       ...(opts.policyContext ?? {}),
       ...layout,
       ...(opts.prefix ? { prefixHash: sha256(`${opts.prefix.material}\n\n${opts.prefix.acknowledgement}`), stepHash: sha256(stepText) } : {}),

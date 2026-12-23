@@ -26,7 +26,7 @@ export function proseFragments(source: string, html: boolean, limit: number): Po
     if (!$) return text.slice(from, to);
     const root = $.root().clone();
     let offset = 0;
-    const visit = (node: AnyNode) => {
+    const visit = (node: AnyNode, opened: number) => {
       if (isText(node)) {
         const end = offset + node.data.length;
         node.data = node.data.slice(Math.max(0, from - offset), Math.max(0, Math.min(end, to) - offset));
@@ -34,11 +34,17 @@ export function proseFragments(source: string, html: boolean, limit: number): Po
         if (!node.data) $(node).remove();
       } else if (isTag(node)) {
         const start = offset;
-        [...node.children].forEach(visit);
+        if (!$(node).text()) {
+          // A line break has no text of its own. Standing exactly at a cut it goes once, with the text before it in the
+          // same element, or with the text after it where it opens that element.
+          if (start > opened ? start <= from || start > to : start < from || start >= to) $(node).remove();
+          return;
+        }
+        for (const child of [...node.children]) visit(child, start);
         if (offset <= from || start >= to) $(node).remove();
       }
     };
-    [...root.contents()].forEach(visit);
+    for (const node of [...root.contents()]) visit(node, 0);
     // Numbers follow original sibling positions, including repeated text and explicit value resets.
     root.find("ol").each((_, list) => {
       const number = $(list).children("li").first().attr("data-policy-item-number");

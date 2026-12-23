@@ -10,8 +10,8 @@ import { currentPolicyProcessingRecipe } from "./recipe.ts";
 import { policyProfile } from "../core/automation-profile.ts";
 import { capturePolicyMaterial } from "./capture.ts";
 import { runPolicyFulltext } from "./fulltext-runtime.ts";
-import { processingControl } from "./fulltext-store.ts";
-import { runPolicyVision } from "./vision-runtime.ts";
+import { processingControl } from "../core/processing-control.ts";
+import { recogniseOriginal, type RecognitionRun } from "../pipeline/reading/recognition.ts";
 import { policyRelationshipCandidates } from "./relationship-links.ts";
 import { runPolicyInterpretation } from "./interpretation-runtime.ts";
 import type { ExtractionProfile } from "../core/extraction-parse.ts";
@@ -30,7 +30,11 @@ export interface PolicyAutomationPorts {
   capture?: typeof capturePolicyMaterial;
   fulltext?: typeof runPolicyFulltext;
   interpret?: typeof runPolicyInterpretation;
-  vision?: (expressionId: string, profile: ExtractionProfile, options: { root: AbortSignal; maxRequests: number }) => Promise<{ status: string }>;
+  recognise?: (
+    expressionId: string,
+    profile: ExtractionProfile,
+    options: { root: AbortSignal; maxRequests: number; mainOnly?: boolean },
+  ) => Promise<Pick<RecognitionRun, "status">>;
   structure?: (expressionId: string, profile: ExtractionProfile) => Promise<unknown>;
   /** 法规初筛 (TASK-0921): whether a revision still needs an answer, the paid step, and whether it goes on to the complete interpretation. */
   triage?: {
@@ -39,7 +43,8 @@ export interface PolicyAutomationPorts {
     wantsComplete: typeof policyTriageWantsComplete;
   };
 }
-const TRIAGE_BASIC_ONLY = "初筛重要程度不足或无法判断，停在基本事实";
+const TRIAGE_BASIC_ONLY = "初筛重要程度不足、无法判断，或是较早的文书，停在基本事实";
+const NOT_RECOGNISED = "有扫描件或图片，文字识别没有开启，需人工处理";
 const defaultTriage = { needed: policyTriageNeeded, run: runPolicyTriage, wantsComplete: policyTriageWantsComplete };
 type Workflow = {
   source_id: string;
@@ -115,11 +120,11 @@ export async function advancePolicyMaterial(
     row.processing_recipe_hash = processingRecipe;
     const changed = previousRevision !== capture.revisionId || previousProfile !== profileHash || recipeChanged;
     if (changed) row.fulltext_run_id = null;
-    // Structure (no model): provisions of the archived original, stored before publication projects them.
-    if (capture.fulltextAllowed)
-      await (ports.structure ?? structurePolicyRevision)(capture.expressionId, profile.extraction).catch(() => {
-        // A changed head or an unreadable original leaves the revision unstructured; the next recheck retries.
-      });
+    // Structure (no model): provisions of the archived original, stored before publication projects them. A changed head
+    // or an unreadable original leaves the revision unstructured; the next recheck retries.
+    const structure = capture.fulltextAllowed
+      ? await (ports.structure ?? structurePolicyRevision)(capture.expressionId, profile.extraction).catch(() => null)
+      : null;
     // 法规初筛 (TASK-0921): with the model stages on, a revision the keyword gate did not already refuse is triaged.
     // Enforced (POLICY_TRIAGE_ENFORCE), a never-public document waits for the answer before it is projected; a public one
     // keeps its edition meanwhile. In the shadow, publication goes on exactly as before and the triage only follows it.
@@ -129,6 +134,10 @@ export async function advancePolicyMaterial(
       config.modelCallsEnabled &&
       policyModelStagesEnabled() &&
       (await triage.needed({ expressionId: capture.expressionId, revisionId: capture.revisionId, sourceId: job.sourceId }));
+    // What a scan is about is not known before its words are: they are recognised first, and its attachments only after
+    // the triage.
+    if (triageNow && structure === "unrecognised" && policyVisionEnabled() && !(await processingControl(capture.expressionId)).paused)
+      return save(row, "vision", "pending", null, 0);
     if (triageNow && policyTriageEnforced()) return save(row, "triage", "pending", null, 0);
     const basic = await ports.publish({ expressionId: capture.expressionId });
     if (basic.status === "pending" && basic.reason === "paused" && !capture.fulltextAllowed) return save(row, "publish", "pending", "公开已暂停", 1);
@@ -147,8 +156,11 @@ export async function advancePolicyMaterial(
     if (control.paused) return save(row, "acquire", "paused", null, interval);
     // Until the interpretation budget is decided the pilot stops after archive and structure; rechecks keep archiving.
     if (!policyModelStagesEnabled()) return save(row, "acquire", "structured", "模型阶段未启用；仅存档与结构化", interval);
+    // Left for a person because nothing could be recognised; the operator has allowed it since.
+    const recognisable = previousStatus === "needs_manual" && policyVisionEnabled();
     if (
       !changed &&
+      !recognisable &&
       !runnable.has(previousStatus) &&
       !["collection_paused", "paused", "needs_configuration", "unavailable", "not_current", "structured"].includes(previousStatus)
     )
@@ -194,19 +206,53 @@ export async function advancePolicyMaterial(
       return save(row, "interpret", "pending", null, 0);
     }
     if (result.status === "incomplete" && "runId" in result) return save(row, "fulltext", "partial", null, 0);
-    // A scan without a text layer needs vision; it stays manual unless the operator explicitly enabled vision.
-    if (result.status === "incomplete" && row.reason !== "vision_extracted" && !policyVisionEnabled())
-      return stop("acquire", "needs_manual", "扫描件或版面需人工处理；未启用视觉识别");
-    if (result.status === "incomplete" && row.reason !== "vision_extracted") return save(row, "vision", "pending", null, 0);
+    // Scans, pictures and Word files are recognised, which costs money, only where the operator allowed it.
+    if ("waits" in result && result.waits)
+      return policyVisionEnabled() ? save(row, "vision", "pending", null, 0) : stop("acquire", "needs_manual", NOT_RECOGNISED);
     return stop(runnable.has(result.status) ? "fulltext" : "acquire", result.status, "全文尚未通过完整性要求");
   }
   if (stage === "vision") {
-    if (!policyVisionEnabled()) return stop("acquire", "needs_manual", "扫描件或版面需人工处理；未启用视觉识别");
-    const vision = await (ports.vision ?? runPolicyVision)(row.expression_id, profile.extraction, { root: options.root, maxRequests: 2 });
-    if (["paused", "waiting_control"].includes(vision.status)) return save(row, "vision", "pending", "运行控制暂停或变化，等待复核", 1);
-    if (vision.status === "partial") return save(row, "vision", "partial", null, 0);
-    if (vision.status === "extracted") return save(row, "fulltext", "pending", "vision_extracted", 0);
-    return stop(runnable.has(vision.status) ? "vision" : "acquire", vision.status === "not_required" ? "incomplete" : vision.status, "原件版面或图件尚未完整");
+    // Before the triage only the document itself is recognised: what turns out not to be about mining costs nothing more.
+    const beforeTriage =
+      row.document_revision_id !== null &&
+      (await (ports.triage ?? defaultTriage).needed({ expressionId: row.expression_id, revisionId: row.document_revision_id, sourceId: job.sourceId }));
+    if (!policyVisionEnabled()) return beforeTriage ? save(row, "acquire", "pending", null, 0) : stop("acquire", "needs_manual", NOT_RECOGNISED);
+    const { status } = await (ports.recognise ?? recogniseOriginal)(row.expression_id, profile.extraction, {
+      root: options.root,
+      maxRequests: 2,
+      mainOnly: beforeTriage,
+    });
+    if (beforeTriage && (status === "recognised" || status === "not_required")) {
+      // The words are those of the archived original. Taking it from its source once more could bring other bytes, and
+      // with them another payment, so it goes to the triage as it is.
+      await (ports.structure ?? structurePolicyRevision)(row.expression_id, profile.extraction).catch(() => null);
+      return save(row, "triage", "pending", null, 0);
+    }
+    switch (status) {
+      case "partial":
+        return save(row, "vision", "partial", null, 0);
+      case "recognised":
+        return save(row, "fulltext", "pending", null, 0);
+      case "not_required":
+        // Everything that can be recognised is; what still keeps the text incomplete is something else.
+        return stop("acquire", "incomplete", "原件还有没取到或读不出的部分");
+      case "stale":
+        return save(row, "acquire", "pending", status, 0);
+      case "paused":
+      case "waiting_control":
+        return save(row, "vision", "pending", "运行控制暂停或变化，等待复核", 1);
+      case "needs_configuration":
+        return stop("acquire", "needs_manual", "有扫描件或图片，没有可用的文字识别账户，需人工处理");
+      case "daily_limit":
+        return save(row, "vision", "pending", "今天识别的页数已到上限，稍后继续", 60);
+      case "provider_unavailable":
+        return save(row, "vision", status, "文字识别服务暂时不可用，稍后再试", 30);
+      // A request whose outcome is not known yet is settled by the receipt recovery; nothing is paid again before.
+      case "blocked_unknown":
+        return save(row, "vision", "waiting_receipt", "上一次识别有没有计费还不清楚，等待核对", 30);
+      case "waiting_receipt":
+        return save(row, "vision", status, "同一个文件正在识别", 1);
+    }
   }
   if (stage === "interpret") {
     if (!row.fulltext_run_id) return save(row, "fulltext", "pending", null, 0);

@@ -8,7 +8,8 @@ import { config } from "@amp/backend/config";
 import { readPolicyResponse } from "@amp/backend/providers/receipts";
 import { recordPolicyOriginal, readPolicyOriginal } from "../modules/policy/backend/core/originals.ts";
 import { runPolicyFulltext } from "../modules/policy/backend/domain/fulltext-runtime.ts";
-import { setPolicyProcessingPaused, readPolicyFulltextRun } from "../modules/policy/backend/domain/fulltext-store.ts";
+import { setPolicyProcessingPaused } from "../modules/policy/backend/core/processing-control.ts";
+import { readPolicyFulltextRun } from "../modules/policy/backend/domain/fulltext-store.ts";
 import type { PolicyOriginalInput } from "../modules/policy/backend/core/types.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
 
@@ -174,12 +175,19 @@ test("pause while paid work is in flight leaves receipts but no promoted checkpo
   assert.equal(requests.length - before, 1);
 });
 
-test("open extraction gaps never reach the paid gateway", async () => {
+test("open extraction gaps never reach the paid gateway; a list of attachments nobody closed is none", async () => {
   const f = await original(),
     before = requests.length;
-  const missing = await recordPolicyOriginal({ ...f.value, expectedHead: f.record.revisionId, catalogueClosed: false });
-  assert.equal((await runPolicyFulltext(missing.expressionId, profile, { root })).status, "incomplete");
+  const [page] = f.value.resources;
+  const broken = await recordPolicyOriginal({
+    ...f.value,
+    expectedHead: f.record.revisionId,
+    resources: [{ ...page!, body: Buffer.from("<article><p>Permit applies at \uFFFD kg.</p></article>") }],
+  });
+  assert.equal((await runPolicyFulltext(broken.expressionId, profile, { root })).status, "incomplete");
   assert.equal(requests.length, before);
+  const open = await recordPolicyOriginal({ ...f.value, expectedHead: broken.revisionId, catalogueClosed: false });
+  assert.equal((await runPolicyFulltext(open.expressionId, profile, { root })).status, "program_validated");
 });
 
 test("received parts without usage remain reusable and their cost stays unknown", async () => {

@@ -94,6 +94,11 @@ async function keysInUse(): Promise<Map<string, Set<string>>> {
   return out;
 }
 
+/** The key that pays a provider's other services with the models' account, the environment's first; null when none is in use. */
+export async function accountKey(service: string): Promise<string | null> {
+  return [...((await keysInUse()).get(service) ?? [])][0] ?? null;
+}
+
 type Fetch = (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<{ ok: boolean; json: () => Promise<unknown> }>;
 
 /**
@@ -330,6 +335,8 @@ export interface ModelSpendDay {
 
 /** The model names of a provider's calls in our record (DeepSeek's are deepseek-…). */
 const MODEL_PREFIX: Record<string, string> = { deepseek: "deepseek" };
+/** What else the same account pays for; these requests name no model. */
+const OTHER_SERVICES: Record<string, string[]> = { deepseek: ["deepseek-ocr"] };
 
 /**
  * The last `days` Beijing days of one provider, oldest first: what the provider charged by its balance, next to what we
@@ -349,7 +356,7 @@ export async function modelSpendDays(service: string, days = 14, now = Date.now(
           sum((usage->>'prompt_cache_miss_tokens')::bigint)::text AS miss,
           sum((usage->>'completion_tokens')::bigint)::text AS output
         FROM receipt_attempts
-        WHERE origin = 'live' AND started_at >= ${since} AND model LIKE ${`${prefix}%`}
+        WHERE origin = 'live' AND started_at >= ${since} AND (model LIKE ${`${prefix}%`} OR service = ANY(${OTHER_SERVICES[service] ?? []}::text[]))
         GROUP BY 1`
     : [];
   const byDay = new Map(rows.map((r) => [r.day, r]));

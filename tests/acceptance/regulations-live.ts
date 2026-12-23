@@ -1,13 +1,12 @@
 // The policy line as it runs today, behind the abilities the regulations cases ask for (ruleset `live`). It calls the
 // production functions and changes none of them. Two of the live rules sit inside functions that read and write the
 // database, with no pure piece to call alone, so this adapter needs the throwaway test database (tests/setup.ts):
-// - the attachment list: domain/acquire.ts sets the archived manifest's catalogueClosed only for an HTML or XML page
-//   whose source declares an attachment selector; publication/policies-publish.ts turns a false flag into the gap
-//   "附件清单尚未完整。". The adapter archives the original with acquirePolicyOriginal and reads that flag; it does not
-//   run the publication;
-// - the PDF: domain/extraction.ts (parseResource, not exported) marks every PDF resource incomplete, which sends it to
-//   the vision stage or to a person (domain/automation.ts). The adapter runs extractPolicyOriginal on the archived
-//   original and reads the resource's state and gaps.
+// - the attachment list: pipeline/reading/annexes.ts finds the annexes a document's own words name, and
+//   core/extraction-parse.ts readingNotices says which of them were not read; publication/policies-publish.ts shows a
+//   reader exactly those lines. The adapter archives the original with acquirePolicyOriginal, extracts it and looks for
+//   a line about attachments; it does not run the publication;
+// - the PDF: pipeline/reading/file.ts reads a page's text layer and asks for recognition only where there is none. The
+//   adapter runs extractPolicyOriginal on the archived original and reads the resource's state and gaps.
 // Fetches go to a stub that serves only the fixture's address; there is no network and no model call. The public
 // record is pure: the same projection the publication builds for a basic-facts edition (basicPolicy, then
 // withInstrumentFacts with the instrument gate and the Argentine procedure read from the text), without the parts that
@@ -16,11 +15,10 @@
 import { sql } from "@amp/backend/db";
 import { normalizeSourceTime, SourceDateEvidence } from "@amp/contracts/time-assertion";
 import { classifyInstrument } from "../../modules/policy/backend/core/instrument-gate.ts";
-import { readPolicyOriginal } from "../../modules/policy/backend/core/originals.ts";
-import type { ExtractionProfile } from "../../modules/policy/backend/core/extraction-parse.ts";
+import { type ExtractionProfile, readingNotices } from "../../modules/policy/backend/core/extraction-parse.ts";
 import type { PolicyMetadataObservation } from "../../modules/policy/backend/core/metadata.ts";
 import { acquirePolicyOriginal } from "../../modules/policy/backend/domain/acquire.ts";
-import { extractPolicyOriginal } from "../../modules/policy/backend/domain/extraction.ts";
+import { extractPolicyOriginal } from "../../modules/policy/backend/pipeline/reading/extraction.ts";
 import { basicPolicy, type PublicIds, withInstrumentFacts } from "../../modules/policy/backend/publication/policies-project.ts";
 import { argentineFacts } from "../../modules/policy/backend/publication/policies-publish.ts";
 import { grantDateFixture } from "../source-date-fixture.ts";
@@ -114,7 +112,7 @@ export function livePublicRecord(instrument: InstrumentFixture) {
   basic.expressions[0]!.language = instrument.language;
   return withInstrumentFacts(basic, {
     gate,
-    lifecycle: argentineFacts(meta, instrument.text),
+    lifecycle: argentineFacts(meta, { text: instrument.text, confirmed: instrument.text }),
     relationships: [],
     evidence: [],
     today: DAY,
@@ -161,15 +159,10 @@ async function archive(original: OriginalFixture, serial: number) {
       };
     },
   );
-  const snapshot = await readPolicyOriginal(saved.expressionId);
   const extraction = await extractPolicyOriginal(saved.expressionId, profile);
   const resource = extraction.resources.find((r) => r.url === original.url);
-  if (!snapshot || !resource) throw new Error(`${original.id} was not archived`);
-  return {
-    catalogueClosed: snapshot.manifest.catalogueClosed,
-    documentGaps: extraction.gaps,
-    resource,
-  };
+  if (!resource) throw new Error(`${original.id} was not archived`);
+  return { notices: readingNotices(extraction), resource };
 }
 
 /** Runs the live write side over the originals once; the effects then answer from those results. Needs the test database. */
@@ -185,11 +178,8 @@ export async function liveRegulations(originals: readonly OriginalFixture[]): Pr
     ruleset: "live",
     publicRecord: livePublicRecord,
     attachmentList(original) {
-      const { catalogueClosed, documentGaps } = of(original);
-      return {
-        closed: catalogueClosed,
-        why: `archived manifest catalogueClosed=${catalogueClosed}; extraction gaps: ${documentGaps.join("；") || "none"}`,
-      };
+      const { notices } = of(original);
+      return { closed: !notices.some((line) => line.includes("附件")), why: `lines a reader sees: ${notices.join("；") || "none"}` };
     },
     pdfText(original) {
       const { resource } = of(original);

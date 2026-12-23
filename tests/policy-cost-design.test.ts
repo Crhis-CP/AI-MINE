@@ -221,6 +221,38 @@ test("deterministic verification: quotes, clause references and numbers are deci
     verdicts(numbers).every(([, verdict]) => verdict === "passes"),
     "5 appears in the cited quote",
   );
+  // A scanned part whose “5 per cent” only one of the two readings has: nobody can say whether it is right.
+  const scanned = { parts: plan.parts.map((part) => ({ ...part, recognised: true as const, unsure: ["5percent"] })) };
+  assert.deepEqual(
+    deterministicDecisions(numbers, scanned, units).decisions.flatMap((d) => (d.verdict === "passes" ? [] : [[d.path, d.verdict, d.reason]])),
+    [["main_points.0", "fails", "number_in_one_reading_only"]],
+  );
+  // A month or a number word is a number too, though the claim writes it in digits.
+  const dated = structuredClone(numbers);
+  dated.main_points[0]!.text = "3月31日前按5%缴纳";
+  dated.evidence[0]!.quote = "royalty at 5 per cent before 31 March, within sixty days";
+  const checked = (...unsure: string[]) =>
+    deterministicDecisions(dated, { parts: plan.parts.map((part) => ({ ...part, recognised: true as const, unsure })) }, units).decisions.find(
+      (d) => d.path === "main_points.0",
+    )!;
+  assert.deepEqual([checked("march").verdict, checked("march").reason], ["fails", "number_in_one_reading_only"]);
+  assert.deepEqual([checked("sixty").verdict, checked("sixty").reason], ["fails", "number_in_one_reading_only"]);
+  assert.equal(checked("7").verdict, "undecided");
+  // A sentence that the two readings have in other words carries nothing, however little of it is quoted.
+  const disputed = (...sentences: string[]) =>
+    deterministicDecisions(candidate, { parts: plan.parts.map((part) => ({ ...part, recognised: true as const, disputed: sentences })) }, units)
+      .decisions.filter((d) => d.verdict === "fails")
+      .map((d) => d.reason);
+  assert.deepEqual([...new Set(disputed(source[1]!.replace("must pay", "must\n pay")))], ["words_in_one_reading_only"]);
+  assert.deepEqual(disputed(source[3]!), []);
+  // A quote that begins in the middle of a number does not make a sure number of the rest.
+  const cut = structuredClone(dated);
+  cut.main_points[0]!.text = "每年缴纳250000";
+  cut.evidence[0]!.quote = "250,000 a year";
+  const parts = plan.parts.map((part) => ({ ...part, format: "text" as const, source: "a fee of 1,250,000 a year", recognised: true as const }));
+  const verdict = (...unsure: string[]) =>
+    deterministicDecisions(cut, { parts: parts.map((part) => ({ ...part, unsure })) }, units).decisions.find((d) => d.path === "main_points.0")!.verdict;
+  assert.equal(verdict("1,250,000"), "undecided");
   numbers.main_points[0]!.text = "费率为6%";
   assert.deepEqual(
     verdicts(numbers).find(([path]) => path === "main_points.0"),
@@ -270,11 +302,11 @@ test("paid stages wait for the provider's off-peak window; archive is unaffected
   assert.notEqual(((await offPeak.run([job])) as Payload).status, "deferred");
   await sql`DELETE FROM policy.material_workflows WHERE material_id=${material}`;
 
-  // A scan (fulltext incomplete without a text layer) is marked needs_manual; vision never runs unless enabled.
+  // A scan is marked needs_manual; nothing is recognised unless that is switched on.
   delete process.env.POLICY_VISION_ENABLED;
   const f = await automationFixture(),
     scan = { lane: "policy" as const, sourceId: f.sourceId, materialId: f.materialId };
-  let visionCalls = 0;
+  let recognitions = 0;
   const scanPorts: PolicyAutomationPorts = {
     publish: publishPolicyPublication,
     capture: (sourceId, materialId) => capturePolicyMaterial(sourceId, materialId, f.get),
@@ -284,15 +316,15 @@ test("paid stages wait for the provider's off-peak window; archive is unaffected
       run: async () => ({ status: "not_needed", triage: null, requestsAttempted: 0 }),
       wantsComplete: async () => true,
     },
-    fulltext: async () => ({ status: "incomplete", revisionId: "synthetic", gaps: ["no_text_layer"], requests: [] }),
-    vision: async () => {
-      visionCalls++;
-      return { status: "extracted" };
+    fulltext: async () => ({ status: "incomplete", revisionId: "synthetic", gaps: ["no_text_layer"], requests: [], waits: true }),
+    recognise: async () => {
+      recognitions++;
+      return { status: "recognised" };
     },
   };
   await sql`INSERT INTO policy.material_workflows(source_id,material_id,material_revision) VALUES(${f.sourceId},${f.materialId},1) ON CONFLICT DO NOTHING`;
   for (const stage of ["acquire", "fulltext", "vision"] as const) await advancePolicyMaterial(scan, stage, scanPorts, { root, collectionEnabled: true });
   const row = (await readPolicyWorkflow(f.sourceId, f.materialId))!;
   assert.deepEqual([row.stage, row.status], ["acquire", "needs_manual"]);
-  assert.equal(visionCalls, 0);
+  assert.equal(recognitions, 0);
 });

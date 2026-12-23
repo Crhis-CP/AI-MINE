@@ -1,0 +1,1267 @@
+// How official files become paragraphs and tables (TASK-1062): the text layer of a PDF, a web page, what a document
+// recognition says, two readings of it held against each other, and a whole document with its attachments. Pure, on
+// made-up text and the synthetic files of tests/fixtures/policy; no network, no model.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { sha256 } from "@amp/backend/lib/ids";
+import * as cheerio from "cheerio";
+import { type ExtractionProfile, readingNotices } from "../modules/policy/backend/core/extraction-parse.ts";
+import { proseFragments } from "../modules/policy/backend/domain/processing-fragments.ts";
+import { joinReadings } from "../modules/policy/backend/pipeline/reading/agreement.ts";
+import { missingAnnexes, spokenAnnexes } from "../modules/policy/backend/pipeline/reading/annexes.ts";
+import { readDocument, type SourceFile } from "../modules/policy/backend/pipeline/reading/document.ts";
+import { type FileRecognition, fileRecognition } from "../modules/policy/backend/pipeline/reading/file.ts";
+import { carriesWords, readPage } from "../modules/policy/backend/pipeline/reading/html.ts";
+import { fileKind } from "../modules/policy/backend/pipeline/reading/kind.ts";
+import { likeness } from "../modules/policy/backend/pipeline/reading/likeness.ts";
+import { type LayoutPage, layoutBlocks, type Rule, type Run } from "../modules/policy/backend/pipeline/reading/layout.ts";
+import { type RecognisedPage, readRecognition } from "../modules/policy/backend/pipeline/reading/recognised.ts";
+
+const pages = (...texts: string[]): RecognisedPage[] => texts.map((text, index) => ({ index, text, finish_reason: "stop" }));
+const area = (ref: string, box: string, words = "") => `<｜ref｜>${ref}<｜/ref｜><｜box｜>[[${box}]]<｜/box｜>\n${words}\n`;
+const texts = (read: { blocks: { text: string }[] }) => read.blocks.map((block) => block.text);
+
+test("areas that are named give their words: headings, clauses and tables stay, headers, page numbers and pictures go", () => {
+  const header = area("header", "50, 20, 950, 40", "某某省公报 第三期"),
+    last = "第三条 本规定由某某省自然资源厅负责解释。";
+  const [page, next] = readRecognition(
+    pages(
+      [
+        header,
+        area("title", "200, 80, 800, 110", "# 某某省矿山试验规定"),
+        area("text", "100, 150, 900, 200", "第一条 本规定自2027年3月1日起施行。"),
+        area("table", "100, 250, 900, 400", "<table><tr><td>档次</td><td>金额</td></tr><tr><td>一档</td><td>\\(\\geq 200\\)万元</td></tr></table>"),
+        area("image", "700, 800, 800, 850"),
+        area("page_number", "480, 960, 520, 980", "— 7 —"),
+      ].join(""),
+      [header, area("text", "100, 100, 900, 200", "第二条 省级主管部门负责监督管理。"), area("footer", "100, 920, 900, 960", last)].join(""),
+    ),
+  );
+  assert.deepEqual(texts(page!), ["某某省公报 第三期", "某某省矿山试验规定", "第一条 本规定自2027年3月1日起施行。", "档次\t金额\n一档\t≥200万元"]);
+  // The header is said once; what is called a footer and stands on one page only is text, here the last clause.
+  assert.deepEqual(texts(next!), ["第二条 省级主管部门负责监督管理。", last]);
+  assert.equal(cheerio.load(page!.blocks[3]!.html!)("td").length, 4);
+  assert.ok(page!.picture > 0 && page!.picture < 0.01);
+  assert.ok(page!.whole);
+});
+
+test("areas that are the words themselves are put together by where they stand", () => {
+  const line = (words: string, y: number, right = 900) => area(words, `100, ${y}, ${right}, ${y + 14}`);
+  const read = readRecognition(
+    pages(
+      line("La autoridad minera provincial otorgará los permisos dentro de los", 100) +
+        line("treinta días de presentada la solicitud.", 120, 560) +
+        line("ARTÍCULO 2°.- El canon se fija en $ 1.500 por hectárea.", 140, 760),
+    ),
+  );
+  assert.deepEqual(texts(read[0]!), [
+    "La autoridad minera provincial otorgará los permisos dentro de los treinta días de presentada la solicitud.",
+    "ARTÍCULO 2°.- El canon se fija en $ 1.500 por hectárea.",
+  ]);
+});
+
+test("plain pages: marks and formulas become the characters of the page, lines that ran to the edge are one paragraph", () => {
+  const read = readRecognition(
+    pages(
+      [
+        "## CAPÍTULO I",
+        "",
+        "La presente ley N\\(^{\\circ}\\) 99.001 fija una regalía de \\(3\\%\\) sobre el valor boca",
+        "de mina, con un tope de $ 5.000 y un piso de $ 1.000.",
+        "",
+        "| Mineral | Tasa |",
+        "|---|---|",
+        "| **Litio** | 3% |",
+        "| Cobre \\| oro | 1,5% |",
+        "",
+        "Página 1 de 2",
+      ].join("\n"),
+    ),
+  );
+  assert.deepEqual(texts(read[0]!), [
+    "CAPÍTULO I",
+    "La presente ley N° 99.001 fija una regalía de 3% sobre el valor boca de mina, con un tope de $ 5.000 y un piso de $ 1.000.",
+    "Mineral\tTasa\nLitio\t3%\nCobre | oro\t1,5%",
+  ]);
+});
+
+test("text taken out of a file keeps one paragraph a line, however long", () => {
+  const read = readRecognition(
+    pages("某某矿山安全办法\n为了规范试验矿山的安全管理，制定本办法。\n第一条 试验矿山应当每年检查两次\n第二条 本办法由某某局解释。"),
+  );
+  assert.deepEqual(texts(read[0]!), [
+    "某某矿山安全办法",
+    "为了规范试验矿山的安全管理，制定本办法。",
+    "第一条 试验矿山应当每年检查两次",
+    "第二条 本办法由某某局解释。",
+  ]);
+});
+
+test("a number counts only where both readings have it at the same place", () => {
+  /** The numbers of one page that a second reading of it does not confirm; of a line that it reads otherwise both ways are given. */
+  const unsure = (one: string, second: string) => joinReadings(pages(second), pages(one)).blocks.flatMap((block) => block.unsure ?? []);
+  const words = "第二条 罚款 5 万元，期限 30 日，自2027年3月1日起施行，合计 1,250,000 元。";
+  assert.deepEqual(unsure(words, words.replaceAll(" ", "")), []);
+  assert.deepEqual(unsure(words.replace("5 万", "3 万"), words), ["3万", "5万"]);
+  assert.deepEqual(unsure(words.replace("2027", "2028"), words), ["2028", "2027"]);
+  // Both numbers are in both readings, but not where they belong.
+  assert.deepEqual(unsure("采矿权占用费每年5万元，探矿权占用费每年3万元。", "采矿权占用费每年3万元，探矿权占用费每年5万元。"), ["5万", "3万", "3万", "5万"]);
+  assert.deepEqual(unsure("铜\t5\t10\n铝\t6\t12\n锌\t7\t14", "铜 5 10\n铝 6 12\n锌 7 74"), ["14", "74"]);
+  // For a long paragraph no other one can stand: it is given once, and the number is marked.
+  const long =
+    "矿山企业应当在每年第一季度向所在地县级以上人民政府自然资源主管部门提交上一年度的开采情况报告，并对报告的真实性负责；逾期不提交的，由主管部门责令限期改正，处5万元罚款，并向社会公布。";
+  assert.deepEqual(
+    joinReadings(pages(long.replace("5万", "3万")), pages(long)).blocks.map((block) => [block.text, block.unsure]),
+    [[long, ["5万"]]],
+  );
+  // The number of a clause is no quantity; the numerals of the text are.
+  assert.deepEqual(unsure("第九条 有效期三年", "第九条 有效期五年"), ["三", "五"]);
+  const ninth = "第九条 采矿权人应当在每年3月底前向登记机关提交上一年度的开采情况报告。";
+  assert.deepEqual(unsure(ninth, ninth.replace("第九条", "第八条")), []);
+  // Numbers in words are numbers, however they are written; one letter misread leaves the word unconfirmed.
+  for (const [one, second, flagged] of [
+    ["处人民币伍万元罚款。", "处人民币叁万元罚款。", ["伍万", "叁万"]],
+    ["每平方公里每年缴纳壹佰元。", "每平方公里每年缴纳叁佰元。", ["壹佰", "叁佰"]],
+    ["期限为半年。", "期限为一年。", ["半", "一"]],
+    ["La tasa es de medio por ciento del valor.", "La tasa es de medio por mil del valor.", ["medioporciento", "mediopormil"]],
+    ["El plazo de la concesión es de un año desde la notificación.", "El plazo de la concesión es de dos años desde la notificación.", ["un", "dos"]],
+    ["El plazo de pago es de veinticuatro meses.", "El plazo de pago es de velnticuatro meses.", ["veinticuatro"]],
+    ["Salta, 3 de noviembre de 2026. VISTO el expediente.", "Salta, 3 de noviernbre de 2026. VISTO el expediente.", ["noviembre"]],
+    // Ordinals, halves and multiples, and the numeral that says which annex or chapter is meant.
+    ["Vence el vigésimo día de cada período.", "Vence el trigésimo día de cada período.", ["vigesimo", "trigesimo"]],
+    ["Vence el decimoquinto día hábil de cada mes.", "Vence el decimotercer día hábil de cada mes.", ["decimoquinto", "decimotercer"]],
+    ["La multa será equivalente al doble del canon anual.", "La multa será equivalente al triple del canon anual.", ["doble", "triple"]],
+    ["Se requiere el voto de dos terceras partes del consejo.", "Se requiere el voto de dos quintas partes del consejo.", ["dosterceras", "dosquintas"]],
+    ["Los requisitos constan en el Anexo II de la presente.", "Los requisitos constan en el Anexo III de la presente.", ["ii", "iii"]],
+    ["占用费减半征收。", "占用费减免征收。", ["半"]],
+    ["应当于每年上半年完成填报。", "应当于每年下半年完成填报。", ["上半", "下半"]],
+    ["应当于每年3月底前缴纳。", "应当于每年3月初前缴纳。", ["底", "初"]],
+  ] as const)
+    assert.deepEqual(unsure(one, second), flagged, one);
+  assert.ok(unsure("El plazo es de dos años y medio desde la notificación.", "El plazo es de dos años desde la notificación.").includes("ymedio"));
+  // Months, number words and what a share is of are part of the number.
+  const canon = "El pago vence el 31 de marzo de 2027, dentro de los sesenta días, y el canon es del tres por ciento (3 %) del valor.";
+  assert.deepEqual(unsure(canon, canon.toUpperCase()), []);
+  const otherwise = unsure(canon, canon.replace("marzo", "mayo").replace("sesenta", "setenta").replace("(3 %)", "(3 ‰)"));
+  for (const number of ["marzo", "mayo", "sesenta", "setenta", "3%", "3‰"]) assert.ok(otherwise.includes(number), number);
+  assert.deepEqual(unsure(canon, canon.replace("por ciento", "por mil")), ["tresporciento", "trespormil"]);
+  assert.ok(likeness("本规定自公布之日起施行。", "本规定自公布之日起施行") === 1);
+});
+
+test("what only one of two readings has is put in where it stands there, and none of its numbers counts", () => {
+  const read = (used: string, other: string) => joinReadings(pages(other), pages(used)).blocks.map((block) => [block.text, block.unsure ?? []]);
+  const clauses = [
+    "第四条 采矿权人应当每年报告开采情况，并对报告的真实性负责，不得隐瞒或者虚报。",
+    "第五条 违反本办法第三条规定的，处五万元以上十万元以下罚款。",
+    "第六条 违反本办法第四条规定的，处十万元以上二十万元以下罚款。",
+    "第七条 本办法由某某省自然资源厅负责解释，自2027年3月1日起施行，有效期五年。",
+  ];
+  // A whole clause, though the next one reads almost the same; which reading left it out does not matter.
+  const without = clauses.filter((_, i) => i !== 1).join("\n\n");
+  const full = clauses.map((text, i) => [text, i === 1 ? ["三", "五万", "十万"] : []]);
+  assert.deepEqual(read(without, clauses.join("\n\n")), full);
+  assert.deepEqual(
+    read(clauses.join("\n\n"), without),
+    clauses.map((text, i) => [text, i === 1 ? ["三", "五万", "十万"] : []]),
+  );
+  // The header of the page is said once.
+  const headed = joinReadings(
+    pages(`某某省人民政府公报 2027年第3期\n\n${clauses.join("\n\n")}`),
+    pages(area("header", "100, 20, 900, 50", "某某省人民政府公报 2027年第3期") + area("text", "100, 100, 900, 900", clauses.join("\n\n"))),
+  );
+  assert.deepEqual(texts(headed), ["某某省人民政府公报 2027年第3期", ...clauses]);
+  // Another reading that goes on where the first one ends adds to it.
+  assert.deepEqual(read("矿山企业应当提交年度报告，并缴纳费用。", "矿山企业应当提交年度报告，并缴纳费用。逾期不缴的，每日加收滞纳金。"), [
+    ["矿山企业应当提交年度报告，并缴纳费用。逾期不缴的，每日加收滞纳金。", []],
+  ]);
+});
+test("a letter misread is no other clause; a word that is another one or is missing gives both ways to read the line", () => {
+  const read = (used: string, other: string) => joinReadings(pages(other), pages(used)).blocks;
+  for (const [used, other] of [
+    ["采矿权人应当在三十日内向登记机关提出申请。", "采矿权人应当在三十日内向登纪机关提出申请。"],
+    ["申请人应当对材料的真实性负责。", "申请人应当对材料的真宝性负责。"],
+    ["El titular presentará el informe anual ante la autoridad de aplicación.", "El titular presentará cl informe anuol ante la autorldad de aplicación."],
+    ["Sustitúyese el artículo 9° de la Ley N° 90.001 por el siguiente:", "Sustitúyese el artículo 9º de la Ley No 90.001 por el siguiente:"],
+    ["La Provincia adhiere al régimen argentino de inversiones.", "La Provincia adhiere al régimen argentina de inversiones."],
+  ] as const)
+    for (const [one, second] of [
+      [used, other],
+      [other, used],
+    ] as const)
+      assert.deepEqual(
+        read(one, second).map((block) => [block.text, block.unsure ?? []]),
+        [[one, []]],
+      );
+  for (const [one, second] of [
+    ["采矿权人不得将采矿权转让给他人。", "采矿权人得将采矿权转让给他人。"],
+    ["逾期不改正的，处三万元罚款。", "逾期改正的，处三万元罚款。"],
+    ["金矿每平方公里每年一千元。", "银矿每平方公里每年一千元。"],
+    ["由省级人民政府自然资源主管部门审批。", "由市级人民政府自然资源主管部门审批。"],
+    ["La concesión no necesita renovarse cada año.", "La concesión necesita renovarse cada año."],
+    ["b) La falta de presentación del informe anual;", "b) La falta de presentación del informe final;"],
+    ["El canon de exploración se paga por año adelantado.", "El canon de explotación se paga por año adelantado."],
+    ["El titular podrá pedir la prórroga con el informe anual.", "El titular podrá pedir la prórroga sin el informe anual."],
+  ] as const)
+    for (const [used, other] of [
+      [one, second],
+      [second, one],
+    ] as const)
+      assert.deepEqual(
+        read(used, other).map((block) => [block.text, block.again ?? false]),
+        [
+          [used, false],
+          [other, true],
+        ],
+      );
+});
+test("two readings that each leave out another clause or a row give all of them, in their order", () => {
+  const clauses = [
+      "第一条 申请人隐瞒情况或者提供虚假材料的，三年内不得再次申请。",
+      "第二条 省级主管部门负责本行政区域内矿产资源的监督管理。",
+      "第三条 违反前款规定的，处五万元以上十万元以下罚款。",
+      "第四条 矿山企业应当按照批准的方案治理恢复矿山地质环境。",
+      "第五条 本办法自2027年3月1日起施行，有效期五年。",
+    ],
+    without = (...left: number[]) => clauses.filter((_, i) => !left.includes(i)).join("\n\n");
+  // Beside each other or not: no reading's clause is taken for the other's, and none is written over.
+  for (const [used, other] of [
+    [2, 3],
+    [3, 2],
+    [2, 0],
+    [0, 4],
+  ] as const)
+    assert.deepEqual(texts(joinReadings(pages(without(other)), pages(without(used)))), clauses, `${used} ${other}`);
+  const rows = ["Mineral Regalía", "Cobre 3%", "Oro 5%", "Plata 4%", "Litio 2%"],
+    table = (some: string[]) =>
+      `<table>${some
+        .map(
+          (row) =>
+            `<tr>${row
+              .split(" ")
+              .map((cell) => `<td>${cell}</td>`)
+              .join("")}</tr>`,
+        )
+        .join("")}</table>`,
+    laid = pages(`La regalía minera se liquida según la escala.\n\n${table(rows.filter((row) => !row.startsWith("Oro")))}\n\nComuníquese y archívese.`);
+  const read = joinReadings(pages(`La regalía minera se liquida según la escala.\n${rows.join("\n")}\nComuníquese y archívese.`), laid);
+  assert.ok(read.blocks.some((block) => block.text.includes("Oro 5%") && block.unsure?.includes("5%")));
+});
+test("whichever line each reading leaves out, every line is in the result, whole", () => {
+  const rows = (some: readonly string[]) =>
+    `<table>${some
+      .map(
+        (row) =>
+          `<tr>${row
+            .split("\t")
+            .map((cell) => `<td>${cell}</td>`)
+            .join("")}</tr>`,
+      )
+      .join("")}</table>`;
+  // Lines that read almost like their neighbours, begin with the same words, or stand twice under two articles.
+  const law = [
+      "ARTÍCULO 1°.- Las Exportaciones Estratégicas de Largo Plazo gozan de los siguientes beneficios:",
+      "a) Exención del canon de exploración por el término de tres años.",
+      "b) Exención del canon de explotación por el término de cinco años.",
+      "c) Devolución del impuesto pagado por la compra de bienes de capital.",
+      "La autoridad de aplicación podrá prorrogar el plazo por única vez, por resolución fundada.",
+      "ARTÍCULO 2°.- El titular que no presente el informe anual será sancionado con multa de 100 a 500 UVA.",
+      "La autoridad de aplicación podrá prorrogar el plazo por única vez, por resolución fundada.",
+      "ARTÍCULO 3°.- El titular que no pague el canon anual será sancionado con multa de 500 a 900 UVA.",
+      "a. Anualmente, antes del 31 de marzo.",
+      "b. Trimestralmente, si la autoridad lo dispone.",
+      "ARTÍCULO 4°.- Comuníquese, publíquese y archívese.",
+    ],
+    rules = [
+      "第一条 为了规范试验矿山的安全管理，制定本办法。",
+      "第二条 探矿权人应当按年度缴纳探矿权占用费，逾期不缴的，由县级主管部门责令限期缴纳。",
+      "第三条 采矿权人应当按年度缴纳采矿权占用费，逾期不缴的，由县级主管部门责令限期缴纳。",
+      "（一）金属矿每平方公里每年一千元；",
+      "（二）非金属矿每平方公里每年八百元；",
+      "主管部门应当将缴纳情况向社会公布。",
+      "第四条 有下列情形之一的，处五万元以上十万元以下罚款：",
+      "（一）未按照规定报告开采情况的；",
+      "（二）未按照规定治理恢复环境的；",
+      "主管部门应当将缴纳情况向社会公布。",
+      "第五条 本办法自2027年3月1日起施行。",
+    ],
+    fees = ["矿种\t每年", "金属矿\t1000元", "非金属矿\t900元", "煤矿\t800元", "铁矿\t700元", "砂石\t500元", "建材\t500元"],
+    // The same sanction under two articles, with one amount and with two.
+    fines = [
+      "第四条 矿山企业未按规定报送年度报告的，由县级主管部门责令限期改正。",
+      "逾期不改正的，处三万元罚款。",
+      "第五条 矿山企业未按规定治理恢复地质环境的，由县级主管部门责令限期改正。",
+      "逾期不改正的，处十万元罚款。",
+      "第六条 矿山企业未按规定汇交地质资料的，由县级主管部门责令限期改正。",
+      "逾期不改正的，处三万元罚款。",
+      "第七条 本办法自2027年3月1日起施行。",
+    ],
+    penalties = [
+      "ARTÍCULO 20.- El titular que no presente el informe anual será intimado por la autoridad de aplicación.",
+      "El incumplimiento será sancionado con multa de 100 UMA.",
+      "ARTÍCULO 21.- El titular que no presente el plan de cierre será intimado por la autoridad de aplicación.",
+      "El incumplimiento será sancionado con multa de 500 UMA.",
+      "ARTÍCULO 22.- El titular que no repare el daño ambiental será intimado por la autoridad de aplicación.",
+      "El incumplimiento será sancionado con multa de 100 UMA.",
+      "ARTÍCULO 23.- Comuníquese, publíquese y archívese.",
+    ],
+    amendments = [
+      "ARTÍCULO 7°.- Sustitúyese el artículo 15 de la Ley de Procedimientos Mineros N° 90.001 (t.o. 1976) por el siguiente:",
+      "ARTÍCULO 8°.- Sustitúyese el artículo 16 de la Ley de Procedimientos Mineros N° 90.001 (t.o. 1976) por el siguiente:",
+      "ARTÍCULO 9°.- Sustitúyese el artículo 18 de la Ley de Procedimientos Mineros N° 90.001 (t.o. 1976) por el siguiente:",
+      "ARTÍCULO 10.- Derógase el artículo 19 de la Ley de Procedimientos Mineros N° 90.001 (t.o. 1976).",
+    ],
+    canon = ["Clase\tCanon", "Primera categoría\t100 UMA", "Segunda categoría\t50 UMA", "Tercera categoría\t20 UMA", "Cateo\t10 UMA"],
+    terms = ["事项\t时限", "探矿权新立\t40个工作日", "探矿权延续\t30个工作日", "采矿权新立\t40个工作日", "采矿权延续\t30个工作日"];
+  const flat = (text: string) => text.replace(/\s+/gu, ""),
+    lines = (some: readonly string[]) => some.join("\n\n");
+  const wrong: string[] = [];
+  for (const [text, shape] of [
+    [law, lines],
+    [rules, lines],
+    [fines, lines],
+    [penalties, lines],
+    [amendments, lines],
+    [fees, rows],
+    [canon, rows],
+    [terms, rows],
+  ] as const)
+    for (const i of text.keys())
+      for (const j of text.keys()) {
+        if (i === j) continue;
+        const without = (left: number) => shape(text.filter((_, at) => at !== left)),
+          read = texts(joinReadings(pages(without(j)), pages(without(i))));
+        const all = flat(read.join("\n"));
+        for (const line of new Set(text)) {
+          const times = (words: string) => words.split(flat(line)).length - 1;
+          if (times(all) < times(flat(text.join("\n")))) wrong.push(`${i} and ${j} left out, lost: ${line}`);
+        }
+        // Of a line that stands both above and below a clause nobody can say which one a reading left out with the clause.
+        const beside = [text[Math.min(i, j) - 1], text[Math.max(i, j) + 1]],
+          open = Math.abs(i - j) === 1 && beside.some((line) => line === text[i] || line === text[j]);
+        if (shape === lines && !open && read.join("\n") !== text.join("\n"))
+          wrong.push(`${i} and ${j} left out, not in their order: ${read.map((line) => text.indexOf(line)).join(" ")}`);
+      }
+  assert.deepEqual(wrong, []);
+});
+test("two readings that go through the columns of a page in different ways are the same text", () => {
+  const left = [
+      "ARTÍCULO 1°.- Fíjase el canon minero anual en la suma",
+      "que determine la autoridad de aplicación, según la",
+      "superficie de cada pertenencia de 100 hectáreas.",
+    ],
+    right = [
+      "ARTÍCULO 2°.- El pago vence el 31 de marzo de cada",
+      "año y se acredita ante la escribanía de minas dentro",
+      "de los 10 días hábiles siguientes.",
+    ];
+  const read = joinReadings(pages(left.map((line, i) => `${line} ${right[i]}`).join("\n")), pages(`${left.join(" ")}\n\n${right.join(" ")}`));
+  assert.deepEqual(
+    read.blocks.map((block) => [block.text, block.unsure ?? []]),
+    [
+      [left.join(" "), []],
+      [right.join(" "), []],
+    ],
+  );
+});
+test("a long text is compared in a moment, even one that says the same again and again", () => {
+  const words = Array.from({ length: 12_000 }, (_, i) => `palabra${(i * 7919) % 1009}`),
+    started = performance.now();
+  const read = joinReadings(pages(words.join(" ")), pages(words.join(" ").replace("palabra7919", "palabra")), true);
+  assert.equal(read.blocks.length, 1);
+  assert.ok(performance.now() - started < 5_000);
+});
+
+test("two readings of a scan: the better one is used, what they disagree on is given both ways, a sentence goes on over the page", () => {
+  const laid = pages(
+    area("text", "100, 100, 900, 200", "第一条 矿山企业应当在2027年6月30日前提交报告，逾期的处三万元罚款；情节严重的，"),
+    area("text", "100, 100, 900, 200", "责令停产整顿。\n\n第二条 本规定自公布之日起施行。"),
+  );
+  const plain = pages("第一条 矿山企业应当在2027年6月30日前提交报告，逾期的处五万元罚款；情节严重的，", "责令停产整顿。\n\n第二条 本规定自公布之日起施行。");
+  const read = joinReadings(plain, laid);
+  assert.deepEqual(read.unread, []);
+  assert.deepEqual(texts(read), [
+    "第一条 矿山企业应当在2027年6月30日前提交报告，逾期的处三万元罚款；情节严重的，责令停产整顿。",
+    "第一条 矿山企业应当在2027年6月30日前提交报告，逾期的处五万元罚款；",
+    "第二条 本规定自公布之日起施行。",
+  ]);
+  assert.deepEqual(
+    read.blocks.map((block) => [block.page, block.recognised, block.unsure ?? []]),
+    [
+      [1, true, ["三万"]],
+      [1, true, ["五万"]],
+      [2, true, []],
+    ],
+  );
+  // With one reading alone nothing confirms its numbers.
+  assert.deepEqual(joinReadings(null, laid).blocks[0]!.unsure, ["2027", "6", "30", "三万"]);
+});
+
+test("a caption at the end of a recognised page does not run into the text of the next one", () => {
+  const twice = pages("图1 示例矿区位置", "本办法自2027年3月1日起施行。");
+  assert.deepEqual(texts(joinReadings(twice, twice)), ["图1 示例矿区位置", "本办法自2027年3月1日起施行。"]);
+  for (const caption of [
+    "附图一：某某矿区范围",
+    "图：某某矿区范围",
+    "（图3）某某矿区范围",
+    "表二 采矿权占用费标准",
+    "Imagen 1. Área de la concesión",
+    "Croquis de ubicación",
+  ]) {
+    const both = pages(caption, "采矿权人应当按年度缴纳采矿权占用费。");
+    assert.deepEqual(texts(joinReadings(both, both)), [caption, "采矿权人应当按年度缴纳采矿权占用费。"]);
+  }
+  // A sentence still goes on over the page, past a caption at the foot of the one or at the head of the other.
+  const twiceRead = (...of: string[]) => texts(joinReadings(pages(...of), pages(...of)));
+  assert.deepEqual(twiceRead("第一条 采矿权人应当按年度缴纳采矿权", "占用费，逾期不缴的处以罚款。"), [
+    "第一条 采矿权人应当按年度缴纳采矿权占用费，逾期不缴的处以罚款。",
+  ]);
+  const [es, esRest] = [
+      "Artículo 3°.- El titular presentará el informe de las labores realizadas en la zona",
+      "delimitada por las coordenadas de la solicitud.",
+    ],
+    [zh, zhRest] = ["第三条 采矿权人应当在规定的期限内提交开采范围内的", "资源储量年度变化情况，逾期不提交的不予受理。"];
+  for (const [first, rest, caption] of [
+    ...[
+      "Figura 1. Ubicación del área",
+      "TABLA N° 2",
+      "Tabla A-1. Valores",
+      "Ilustración 2. Corte geológico",
+      "Continuación Tabla 2",
+      "Fuente: Secretaría de Minería",
+      "Escala 1:50.000",
+      "Figura 1 Ubicación del área, departamento de ejemplo",
+      "Figura 2a. Corte del área",
+      "Organigrama del organismo",
+    ].map((caption) => [es, esRest, caption] as const),
+    ...[
+      "图1-1 矿区范围图",
+      "续表1",
+      "表1（续）",
+      "单位：万元",
+      "注1：以上金额均为人民币",
+      "图例：1—露天采场",
+      "图例",
+      "矿区范围示意图",
+      "表3 占用费标准，单位：元",
+    ].map((caption) => [zh, zhRest, caption] as const),
+  ]) {
+    const whole = /\p{Script=Han}/u.test(first) ? first + rest : `${first} ${rest}`;
+    assert.deepEqual(twiceRead(first, `${caption}\n\n${rest}`), [whole, caption]);
+    assert.deepEqual(twiceRead(`${first}\n\n${caption}`, rest), [whole, caption]);
+  }
+  // The same words may be the rest of the sentence, and a heading above a picture is no half of one.
+  for (const [first, rest] of [
+    [`${es} indicada en la`, "tabla 2 del presente, conforme a los valores que se detallan en ella."],
+    ["Artículo 4°.- Los valores del canon son los que se consignan en la", "Tabla 2 del Anexo I, que se actualizará cada año."],
+    ["Artículo 4°.- Los valores del canon son los que se consignan en la", "Tabla 2."],
+    ["Artículo 4°.- El canon será el que resulte del", "Esquema Tarifario de ejemplo aprobado"],
+    ["第四条 采矿权占用费的缴纳标准按照本办法", "表1所列的标准执行，由税务机关征收。"],
+    ["第四条 采矿权人应当缴纳占用费，具体标准见", "附表1，由税务机关征收。"],
+    ["第五条 采矿权人应当按照国家规定的", "单位面积标准缴纳占用费，逾期不缴纳的加收滞纳金。"],
+  ] as const)
+    assert.equal(twiceRead(first, rest).length, 1, rest);
+  assert.equal(twiceRead("Áreas de reserva\n\nMapa 1. Áreas de reserva", "El titular deberá respetarlas.").length, 3);
+});
+test("a page that broke off or that the two readings do not agree on is not used, and is named", () => {
+  const words = "某某省自然资源厅决定对试验区内的探矿权实行统一登记，具体办法另行公布。";
+  const cut: RecognisedPage = { index: 1, text: "第二条 本", finish_reason: "length" };
+  const read = joinReadings([...pages(words), cut], [...pages(words), cut]);
+  assert.deepEqual([texts(read), read.unread], [[words], [{ page: 2, why: "cut_off" }]]);
+  const strange = joinReadings(pages(words), pages("完全不同的另一段文字，说的是别的事情，与上一段没有任何相同之处，长度也差不多。"));
+  assert.deepEqual([strange.blocks, strange.unread], [[], [{ page: 1, why: "unreliable" }]]);
+  const map = joinReadings(pages("附图一"), pages(area("image", "0, 0, 1000, 700")));
+  assert.deepEqual(map.unread, [{ page: 1, why: "picture" }]);
+});
+
+test("text taken out of a Word file is certain; its printed pages are used where they show numbers Word only draws", () => {
+  const body = ["为了规范试验矿山的安全管理，制定本办法。", "试验矿山应当每年检查两次，费用不超过5万元。", "本办法由某某局解释。"];
+  const direct = pages(body.join("\n"));
+  const same = joinReadings(direct, pages(`${body[0]}\n\n${body[1]}`, body[2]!), true);
+  assert.deepEqual(
+    same.blocks,
+    body.map((text) => ({ page: 1, text })),
+  );
+  const numbered = joinReadings(direct, pages(`第一条 ${body[0]}\n\n第二条 ${body[1]!.replace("5", "8")}`, `第三条 ${body[2]}`), true);
+  // The misread digit gives way to the file's own; only the numbers of the clauses come from the picture.
+  assert.deepEqual(
+    numbered.blocks.map((block) => [block.text, block.unsure ?? [], block.recognised]),
+    body.map((text, i) => [`第${"一二三"[i]}条 ${text}`, [], true]),
+  );
+});
+
+test("a file is what its bytes say, whatever the server calls it", () => {
+  const utf16 = (name: string) => Buffer.from(name, "utf16le");
+  const ole = (stream: string) => Buffer.concat([Buffer.from("d0cf11e0a1b11ae1", "hex"), Buffer.alloc(100), utf16(stream)]);
+  const zip = (entry: string) => Buffer.concat([Buffer.from("504b0304", "hex"), Buffer.alloc(26), Buffer.from(entry)]);
+  const cases: [Buffer, string | null, string][] = [
+    [Buffer.from("%PDF-1.7"), "text/html", "pdf"],
+    [Buffer.from("ffd8ffe000104a464946", "hex"), "application/octet-stream", "image"],
+    [ole("WordDocument"), "application/pdf", "word"],
+    [ole("Workbook"), null, "sheet"],
+    [zip("word/document.xml"), null, "word"],
+    [zip("xl/workbook.xml"), null, "sheet"],
+    [zip("readme.txt"), "application/zip", "archive"],
+    [Buffer.from("<!DOCTYPE html><html></html>"), null, "page"],
+    [Buffer.from("texto"), "text/html; charset=utf-8", "page"],
+    [Buffer.from("texto"), "text/plain", "unknown"],
+  ];
+  for (const [body, mediaType, kind] of cases) assert.equal(fileKind(body, mediaType), kind);
+});
+
+/** A line of text on a page of 600 × 800 points; `right` stretches it to the margin, as a line that was wrapped. */
+const line = (text: string, y: number, { x = 60, size = 11, right }: { x?: number; size?: number; right?: number } = {}): Run => ({
+  text,
+  x,
+  y,
+  width: right ? right - x : text.length * size * 0.5,
+  size,
+});
+const sheet = (page: number, runs: Run[], rules: Rule[] = []): LayoutPage => ({ page, width: 600, height: 800, runs, rules });
+
+test("lines of a PDF become paragraphs: clauses begin anew, divided words are whole again, running heads and page numbers go", () => {
+  const blocks = layoutBlocks(
+    [
+      [
+        line("ARTÍCULO 1°.- La empresa presentará el informe técnico-", 100, { right: 540 }),
+        line("económico y el plan de explo-", 114, { right: 540 }),
+        line("ración dentro de los treinta días de", 128, { right: 540 }),
+      ],
+      [line("notificada.", 100), line("ARTÍCULO 2°.- El canon es de $ 1.500", 114, { right: 540 }), line("por hectárea.", 128)],
+      [line("ARTÍCULO 3°.- Comuníquese el informe técnico-económico.", 100)],
+    ].map((text, i) => sheet(i + 1, [line("BOLETÍN DE EJEMPLO", 40), ...text, line(String(i + 7), 770, { x: 300 })])),
+  );
+  assert.deepEqual(blocks, [
+    { page: 1, text: "BOLETÍN DE EJEMPLO" },
+    { page: 1, text: "ARTÍCULO 1°.- La empresa presentará el informe técnico-económico y el plan de exploración dentro de los treinta días de notificada." },
+    { page: 2, text: "ARTÍCULO 2°.- El canon es de $ 1.500 por hectárea." },
+    { page: 3, text: "ARTÍCULO 3°.- Comuníquese el informe técnico-económico." },
+  ]);
+});
+
+test("only what repeats word for word or counts the pages is left out, however alike the lines at the edge look", () => {
+  const read = (tops: string[], bottoms: string[] = [], texts: string[] = []) =>
+    layoutBlocks(
+      tops.map((top, i) =>
+        sheet(i + 1, [
+          line(top, 60),
+          line(texts[i] ?? `Texto de la página ${"abcdef"[i]}.`, 300),
+          ...(bottoms[i] === undefined ? [] : [line(bottoms[i], 770, { x: 250 })]),
+        ]),
+      ),
+    ).map((block) => block.text);
+  for (const tops of [
+    ["Anexo 1", "Anexo 2", "Anexo 3", "Anexo 4"],
+    ["第1条 甲", "第2条 甲", "第3条 甲", "第4条 甲"],
+    ["Canon: $ 1", "Canon: $ 2", "Canon: $ 3", "Canon: $ 4"],
+    ["Total 1.500", "Total 2.300", "Total 900.100", "Total 7.000"],
+    ["Canon 2027", "Canon 2028", "Canon 2029", "Canon 2030"],
+    ["Zona 1", "Zona 2", "Zona 3", "Zona 4"],
+    ["Vence el 31 de marzo de 2027", "Vence el 31 de marzo de 2028", "Vence el 31 de marzo de 2029", "Vence el 31 de marzo de 2030"],
+  ])
+    assert.deepEqual(
+      read(tops).filter((text) => !text.startsWith("Texto")),
+      tops,
+    );
+  // The first row of a table that goes on from page to page: its label and its number stand apart.
+  for (const [label, values] of [
+    ["Canon", ["2027", "2028", "2029", "2030"]],
+    ["Zona", ["1", "2", "3", "4"]],
+    ["ANEXO", ["I", "II", "III", "IV"]],
+    ["缴纳年度", ["2027", "2028", "2029", "2030"]],
+  ] as const) {
+    const drawn = layoutBlocks(
+      values.map((value, i) =>
+        sheet(i + 1, [line(label, 60), line(value, 60, { x: 320 }), line("Categoría primera", 80), line(`$ ${i + 1}.500`, 80, { x: 320 })]),
+      ),
+    ).map((block) => block.text);
+    for (const value of values)
+      assert.ok(
+        drawn.some((text) => text.replace(/\s+/gu, " ") === `${label} ${value}`),
+        `${label} ${value}`,
+      );
+  }
+  // The number of the file is said once, the count of the pages not at all.
+  assert.deepEqual(
+    read(["IF-2027-9-APN Página 1 de 4", "IF-2027-9-APN Página 2 de 4", "IF-2027-9-APN Página 3 de 4", "IF-2027-9-APN Página 4 de 4"]).length,
+    5,
+  );
+  // A lone numeral counts the pages at their foot; at the head of a page it is as likely the number of an annex.
+  assert.deepEqual(read(Array(4).fill("Digesto de ejemplo"), ["I", "II", "III", "IV"]).length, 5);
+  assert.deepEqual(read(["I", "II", "III", "IV"]).length, 8);
+  assert.deepEqual(read(["II", "Uno.", "Dos.", "Tres."])[0], "II");
+  // Said once, and never in the middle of a sentence that goes on over the page.
+  assert.deepEqual(
+    read(["Portada.", ...Array(3).fill("ANEXO ÚNICO")], Array(4).fill("Casa de Gobierno"), ["El plazo es de", "diez días.", "Fin.", "Nada más."]),
+    ["Portada.", "El plazo es de diez días.", "ANEXO ÚNICO", "Fin.", "Nada más.", "Casa de Gobierno"],
+  );
+});
+test("columns that a page draws row by row are read one after the other, a table without rules row by row", () => {
+  const left = [
+    "ARTÍCULO 1°.- Fíjase el canon",
+    "minero anual en la suma que",
+    "determine la autoridad de",
+    "aplicación de cada provincia,",
+    "según la superficie de cada",
+    "pertenencia y el mineral que",
+    "se declare en la solicitud del",
+    "titular, sin excepción.",
+  ];
+  const right = [
+    "ARTÍCULO 2°.- El pago vence el",
+    "31 de marzo de cada año y se",
+    "acredita ante la escribanía de",
+    "minas dentro de los diez días",
+    "hábiles siguientes, bajo pena",
+    "de caducidad del derecho que",
+    "se hubiera otorgado por la",
+    "autoridad minera provincial.",
+  ];
+  const rows = left.flatMap((text, i) => [line(text, 120 + 14 * i, { right: 280 }), line(right[i]!, 120 + 14 * i, { x: 320, right: 540 })]);
+  assert.deepEqual(
+    layoutBlocks([sheet(1, [line("RESOLUCIÓN DE EJEMPLO SOBRE EL CANON MINERO DE LA PROVINCIA PARA EL AÑO", 90, { right: 540 }), ...rows])]).map(
+      ({ text }) => text,
+    ),
+    ["RESOLUCIÓN DE EJEMPLO SOBRE EL CANON MINERO DE LA PROVINCIA PARA EL AÑO", left.join(" "), right.join(" ")],
+  );
+  const table = Array.from({ length: 9 }, (_, i) => [
+    line(`Mineral ${i + 1}`, 120 + 14 * i, { right: 140 }),
+    line(`$ ${i + 1}.500`, 120 + 14 * i, { x: 320, right: 360 }),
+  ]).flat();
+  assert.ok(layoutBlocks([sheet(1, table)]).some(({ text }) => text === "Mineral 3\t$ 3.500"));
+  // Two short columns of clauses: a few of them begin side by side by chance.
+  const clauses = [
+      "ARTÍCULO 2°.- Los titulares deberán",
+      "presentar ante la autoridad minera:",
+      "a) El plan de inversiones firmado por",
+      "un profesional matriculado;",
+      "b) La declaración de los trabajos ya",
+      "realizados durante el año anterior;",
+      "c) El comprobante del pago del canon",
+      "correspondiente a cada pertenencia.",
+      "La autoridad de aplicación controlará",
+      "la documentación y podrá pedir otra",
+      "cuando la presentada no alcance.",
+    ],
+    beside = [
+      "No se computarán a tal fin las tasas",
+      "que el titular pague a la provincia.",
+      "ARTÍCULO 3°.- El plazo del artículo",
+      "anterior es improrrogable y corre en",
+      "días hábiles administrativos.",
+      "ARTÍCULO 4°.- La falta de pago será",
+      "sancionada con la caducidad de la",
+      "concesión, previa intimación.",
+      "ARTÍCULO 5°.- La presente norma rige",
+      "desde el día de su publicación.",
+      "ARTÍCULO 6°.- Comuníquese.",
+    ];
+  const drawn = layoutBlocks([
+    sheet(
+      1,
+      clauses.flatMap((text, i) => [line(text, 90 + 12 * i, { x: 50 }), line(beside[i]!, 90 + 12 * i, { x: 289 })]),
+    ),
+  ]);
+  assert.equal(drawn.map(({ text }) => text).join(" "), [...clauses, ...beside].join(" "));
+});
+test("a table without rules keeps every fine with what it is for, however long its cells", () => {
+  const fines = [
+    ["Falta de informe anual de producción", "Multa de 10 UVA por hectárea"],
+    ["Falta de pago del canon anual", "Multa de 25 UVA por hectárea"],
+    ["Trabajos sin declaración ambiental", "Multa de 90 UVA por hectárea"],
+    ["Ocupación de área no concedida", "Multa de 70 UVA por hectárea"],
+    ["Obstrucción de una inspección", "Multa de 40 UVA por hectárea"],
+    ["Falta de cerco en labores viejas", "Multa de 15 UVA por hectárea"],
+    ["Venta sin guía de tránsito minero", "Multa de 60 UVA por hectárea"],
+    ["Datos falsos en la solicitud", "Multa de 80 UVA por hectárea"],
+    ["Abandono sin plan de cierre", "Multa de 99 UVA por hectárea"],
+  ];
+  const drawn = (rows: string[][], at: number[]) =>
+    layoutBlocks([
+      sheet(
+        1,
+        rows.flatMap((row, i) => row.map((text, k) => line(text, 100 + 16 * i, { x: at[k]!, size: 10 }))),
+      ),
+    ]).map(({ text }) => text);
+  assert.deepEqual(
+    drawn(fines, [60, 330]),
+    fines.map((row) => row.join("\t")),
+  );
+  // A fine that begins with its figure begins like the rest of a line; the offence beside it begins anew each time.
+  const figures = fines.map(([what, fine]) => [what!, fine!.replace("Multa de ", "")]);
+  assert.deepEqual(
+    drawn(figures, [60, 330]),
+    figures.map((row) => row.join("\t")),
+  );
+  const three = fines.map((row, i) => [`Clase ${i + 1}`, ...row]);
+  assert.deepEqual(
+    drawn(three, [60, 130, 370]),
+    three.map((row) => row.join("\t")),
+  );
+});
+test("a table without rules whose rows are counted keeps every fine with what it is for", () => {
+  const rows = [
+    ["N°", "Infracción", "Multa"],
+    ["1", "Falta de presentación del informe", "50 a 200 UMA, según la gravedad"],
+    ["", "anual de producción", "de la falta"],
+    ["2", "Inicio de trabajos sin la", "500 UMA y clausura preventiva"],
+    ["", "declaración de impacto ambiental", "del establecimiento"],
+    ["3", "Ocupación de un área que no", "300 UMA por cada hectárea"],
+    ["", "le fue concedida", "ocupada sin título"],
+    ["4", "Transporte de mineral sin la", "2% del valor boca de mina"],
+    ["", "guía correspondiente", "del mineral transportado"],
+  ];
+  const drawn = layoutBlocks([
+    sheet(
+      1,
+      rows.flatMap((cells, i) => cells.flatMap((text, k) => (text ? [line(text, 100 + 14 * i, { x: [50, 80, 330][k]!, size: 10 })] : []))),
+    ),
+  ]);
+  assert.deepEqual(
+    drawn.map(({ text }) => text),
+    rows.map((cells) => cells.filter(Boolean).join("\t")),
+  );
+});
+test("a page of thousands of lines is read in a moment", () => {
+  const runs = Array.from({ length: 2_500 }, (_, i) => line(`Punto ${i} de la lista de coordenadas`, 40 + i * 0.29, { x: 60 + (i % 5) * 100, size: 4 }));
+  const start = performance.now();
+  layoutBlocks([sheet(1, runs)]);
+  assert.ok(performance.now() - start < 5_000);
+});
+test("a ruled table keeps every amount in its row", () => {
+  const across = [100, 130, 170].map((y) => ({ x0: 60, x1: 540, y0: y, y1: y })),
+    down = [60, 300, 540].map((x) => ({ x0: x, x1: x, y0: 100, y1: 170 }));
+  const runs = [
+    line("Concepto", 115, { x: 70 }),
+    line("Monto", 115, { x: 310 }),
+    line("Canon minero de", 145, { x: 70 }),
+    line("exploración", 157, { x: 70 }),
+    line("$ 1.500", 145, { x: 310 }),
+    line("Total de la tabla", 200),
+  ];
+  const [table, after] = layoutBlocks([sheet(1, runs, [...across, ...down])]);
+  assert.equal(table!.text, "Concepto\tMonto\nCanon minero de exploración\t$ 1.500");
+  assert.equal(cheerio.load(table!.html!).root().text(), table!.text);
+  assert.equal(after!.text, "Total de la tabla");
+});
+
+const page = (html: string, omit?: string) => {
+  const $ = cheerio.load(html);
+  return readPage($, $("#body")[0]!, { url: "https://gazette.invalid/x/", ...(omit ? { omit } : {}) });
+};
+test("the body of a page: bare words, nested styling and empty lines become paragraphs, a table and a list stay whole", () => {
+  const read = page(
+    `<div id="body">Texto suelto <b>con <i>estilo</i></b> y cierre.<div><span>Primera línea<br>segunda línea</span><br><br>Párrafo aparte.</div>
+    <table><tr><td>Mineral</td><td>Tasa</td></tr><tr><td>Litio</td><td>3%</td></tr></table>
+    <ol start="3"><li>Tercero</li><li>Cuarto</li></ol><script>x()</script><div class="related">Otras noticias</div><p>&nbsp;</p></div>`,
+    ".related",
+  );
+  assert.deepEqual(texts(read), [
+    "Texto suelto con estilo y cierre.",
+    "Primera línea\nsegunda línea",
+    "Párrafo aparte.",
+    "Mineral\tTasa\nLitio\t3%",
+    "Tercero\nCuarto",
+  ]);
+  assert.match(read.blocks[4]!.html, /^<ol start="3">/u);
+  assert.deepEqual(read.gaps, []);
+  // The text is exactly the text of the markup, so a quote found in one is found in the other.
+  for (const block of read.blocks) assert.equal(cheerio.load(block.html).root().text(), block.text);
+  assert.match(page('<div id="body"><p>Norma</p><iframe src="/anexo"></iframe></div>').gaps.join(), /没有读到/u);
+});
+
+test("a page nested hundreds of elements deep is read in a moment", () => {
+  const depth = 800,
+    $ = cheerio.load(`<main>${"<div><p>Uno</p><p>Dos</p><p>Tres</p>".repeat(depth)}cuatro${"</div>".repeat(depth)}</main>`),
+    started = performance.now();
+  const read = readPage($, $("main")[0]!, { url: "https://source.invalid/" });
+  assert.deepEqual([read.blocks.length, read.blocks.at(-1)?.text, read.gaps], [3 * depth + 1, "cuatro", []]);
+  assert.ok(performance.now() - started < 2_000);
+});
+test("a picture is asked about unless it says itself that it is an icon, a button or a spacer", () => {
+  const carries = (tag: string) => {
+    const $ = cheerio.load(tag);
+    return carriesWords($("img")[0]!);
+  };
+  for (const tag of [
+    '<img src="/file/upload/2026/a1.jpg">',
+    '<img src="/imagenes/getImagen/2026/8394_fmt.jpg">',
+    '<img src="./W020260922.png" width="600">',
+    '<img src="/download/2026/scan.png">',
+  ])
+    assert.equal(carries(tag), true, tag);
+  for (const tag of [
+    '<img src="/icons/a.gif">',
+    '<img src="../images/pdf_download.png">',
+    '<img src="/images/logo.png">',
+    '<img src="/a/x9.png" width="16">',
+    '<img src="/a/x9.png" style="height: 24px">',
+    '<a href="/files/annex.pdf"><img src="/a/x9.png"></a>',
+  ])
+    assert.equal(carries(tag), false, tag);
+  const read = page('<div id="body"><p>Texto<img src="/a/scan.jpg"><img src="/a/scan.jpg"><img src="data:image/png;base64,AAAA"></p></div>');
+  assert.deepEqual([read.pictures, read.lostPictures, read.gaps], [["https://gazette.invalid/a/scan.jpg"], 1, []]);
+});
+
+test("an annex is the document's own, another document's or neither, by the words around it", () => {
+  for (const [language, blocks, own, inBody, unplaced] of [
+    ["zh-CN", ["现将《示例办法》印发给你们，见附件1。", "附件：1. 示例办法", "2. 申请表.docx", "某某厅"], ["附件1 示例办法", "附件2 申请表"], [], []],
+    ["zh-CN", ["附件：1.评价指标 2.信息表"], ["附件1 评价指标", "附件2 信息表"], [], []],
+    ["zh-CN", ["附件：标准文本"], ["标准文本"], [], []],
+    ["zh-CN", ["按照《甲细目》《乙细目》（附件1、2）规定的范围汇交，格式见附件四。"], ["附件1", "附件2", "附件3", "附件4"], [], []],
+    ["zh-CN", ["《别的办法》附件3、公告2027年第5号附件4和某发〔2027〕1号）附件5同时废止。"], [], [], []],
+    ["zh-CN", ["申请表及附件应当齐全。", "附件2027年度计划另行印发。"], [], [], []],
+    ["zh-CN", ["附件", "示例表格", "申请人应当填写名称、代码、联系人和电话。"], [], [""], []],
+    // A heading with nothing under it but its title, a date, an office or a note is not the annex.
+    ["zh-CN", ["附件", "示例表格"], ["示例表格"], [], []],
+    ["zh-CN", ["收费标准见附件1，名单见附件2。", "附件1", "附件2", "2027年3月1日"], ["附件1", "附件2"], [], []],
+    [
+      "zh-CN",
+      ["附件1：申请表", "附件2：收费标准", "（此件公开发布。联系人：矿业权管理处，联系电话：010-00000000，传真同号）"],
+      ["附件1 申请表", "附件2 收费标准"],
+      [],
+      [],
+    ],
+    [
+      "zh-CN",
+      ["附件2：收费标准", "某某省自然资源厅", "相关链接：", "某某厅负责人解读《关于某某工作的通知》全文和有关背景情况介绍"],
+      ["附件1", "附件2 收费标准"],
+      [],
+      [],
+    ],
+    ["zh-CN", ["附：1.收费标准", "2.申请表", "某某厅"], ["附件1 收费标准", "附件2 申请表"], [], []],
+    ["zh-CN", ["附：收费标准"], ["收费标准"], [], []],
+    ["zh-CN", ["附件 :", "· 1. 成果细目.docx", "· 2. 原始细目.docx"], ["附件1 成果细目", "附件2 原始细目"], [], []],
+    ["zh-CN", ["附件", "1. 示例办法", "2. 申请表"], ["附件1 示例办法", "附件2 申请表"], [], []],
+    ["zh-CN", ["技术要求见附件Ⅰ、附件Ⅱ。"], ["附件1", "附件2"], [], []],
+    ["zh-CN", ["填报附件1，3月1日前报送，并交申请表及附件3份。"], ["附件1"], [], []],
+    // What a decision changes is the annex of the document it amends; what else its sentence names may be too.
+    ["zh-CN", ["将《某某办法》附件3中的“5万元”修改为“3万元”，附件4删去。"], [], [], []],
+    ["zh-CN", ["将附件1中“收费标准”一栏的“5元”修改为“3元”。", "删去附件2。"], [], [], []],
+    ["zh-CN", ["附件2所列事项改为备案管理。"], ["附件1", "附件2"], [], []],
+    ["zh-CN", ["依照《某某办法》附件1执行，附件2不再执行，表格见附件3。"], ["附件1", "附件2", "附件3"], [], []],
+    ["zh-CN", ["依照《某某办法》附件1执行，附件2不再执行。"], [], [], ["附件2"]],
+    ["zh-CN", ["按照某某厅2025年印发的收费办法的附件一中规定的标准执行。", "按照某发〔2027〕1号文件附件3执行。"], [], [], []],
+    ["zh-CN", ["收费标准见附表1，矿区范围见附图，分级方法按照附录A执行。"], [], [], ["附表1", "附图", "附录A"]],
+    ["zh-CN", ["企业名单附后。", "收到本通知后执行。"], [], [], ["企业名单附后"]],
+    ["zh-CN", ["企业名单附后。", "第三批试点企业名单"], [], [], []],
+    ["es", ["Apruébase el Anexo I (IF-2027-111-APN) que forma parte integrante de la presente resolución."], ["Anexo I"], [], []],
+    ["es", ["Apruébanse los Anexos I (IF-2027-111-APN) y II (IF-2027-222-APN), que integran el presente decreto."], ["Anexo I", "Anexo II"], [], []],
+    ["es", ["Los requisitos detallados en el Anexo I de la presente medida."], ["Anexo I"], [], []],
+    ["es", ["Las planillas que obran en el Anexo II de la presente resolución."], ["Anexo 1", "Anexo II"], [], []],
+    ["es", ["El modelo que, como Anexo I, se acompaña a la presente."], ["Anexo I"], [], []],
+    ["es", ["El listado que como ANEXO (IF-2027-111-APN-X#MEC) se adjunta."], ["Anexo (IF-2027-111)"], [], []],
+    ["es", ["El reglamento forma parte del presente como Anexo I."], ["Anexo I"], [], []],
+    ["es", ["NOTA: El/los Anexo/s que integra/n este(a) Resolución se publican en la edición web."], ["Anexo"], [], []],
+    ["es", ["El anexo aprobado por el artículo 1° de esta resolución."], ["Anexo"], [], []],
+    ["es", ["Sustitúyese el Anexo II del Decreto N° 99/2027.", "El artículo 3° del Anexo II regula la ampliación."], [], [], []],
+    ["es", ["Conforme el artículo 3° del Anexo I aprobado por el Decreto N° 99/27 y el Anexo I al Acuerdo N° 18."], [], [], []],
+    ["es", ["El anexo de esa medida, el Anexo Único (IF-2020-1-APN) integrante de dicha resolución y la ley, cuyo anexo fue sustituido."], [], [], []],
+    ["es", ["El canon se paga según el Anexo III."], [], [], ["Anexo III"]],
+    ["es", ["ANEXO I", "CAPÍTULO PRIMERO", "Artículo 1°.- Podrán inscribirse las personas humanas y jurídicas."], [], ["1"], []],
+    ["es", ["ANEXO I REGLAMENTO DEL REGISTRO", "Artículo 1°.- Podrán inscribirse las personas humanas y jurídicas."], [], ["1"], []],
+    [
+      "es",
+      ["Apruébase el Anexo I y el Anexo II que forman parte de la presente.", "ANEXO I", "ANEXO II", "Publicado el 12/11/2027"],
+      ["Anexo I", "Anexo II"],
+      [],
+      [],
+    ],
+    [
+      "es",
+      [
+        "Apruébase el Anexo I que forma parte de la presente.",
+        "ANEXO I",
+        "NOTA: El/los Anexo/s que integra/n este(a) Resolución se publican en la edición web.",
+      ],
+      ["Anexo I"],
+      [],
+      [],
+    ],
+    // What is named behind an annex says whose it is only when nothing but ties stand between them.
+    ["es", ["Apruébase el Reglamento que como Anexo I (IF-2027-111-APN) sustituye al aprobado por la Resolución N° 50/2020."], ["Anexo I"], [], []],
+    ["es", ["Apruébase el Anexo I (IF-2027-111-APN), en reemplazo del aprobado por la Resolución N° 50/2020."], ["Anexo I"], [], []],
+    ["es", ["Apruébanse los requisitos del Anexo I (IF-2027-111-APN) para la inscripción prevista en la Ley N° 24.196."], ["Anexo I"], [], []],
+    ["es", ["Los formularios que como Anexo I se agregan para el registro creado por la Ley N° 24.196."], ["Anexo I"], [], []],
+    ["es", ["Apruébase el Anexo I (IF-2027-111-APN), de acuerdo con la Ley N° 24.196."], ["Anexo I"], [], []],
+    ["es", ["Sustitúyese el Anexo I de la Resolución N° 50/2020 por el Anexo I (IF-2027-111-APN)."], ["Anexo I"], [], []],
+    [
+      "es",
+      ["Sustitúyese el anexo al artículo 1º de la resolución 30 del 27 de diciembre de 2018 por el anexo (IF-2027-111-APN) que integra la presente."],
+      ["Anexo (IF-2027-111)"],
+      [],
+      [],
+    ],
+    ["es", ["Se consignan en el Anexo I que se aprueba y forma parte de la presente."], ["Anexo I"], [], []],
+    ["es", ["Apruébanse los Anexos I a III que integran esta resolución N° 5/2027."], ["Anexo I", "Anexo 2", "Anexo III"], [], []],
+    ["es", ["EL ANEXO A LA PRESENTE CONTIENE LOS REQUISITOS.", "La Ley N° 24.196 y sus Anexos."], ["Anexo"], [], []],
+    ["es", ["Que el informe obra como Anexo de la Ley Nro. 24.196.", "Que el Anexo II (IF-2027-222-APN) obra en el expediente."], [], [], ["Anexo II"]],
+    [
+      "es",
+      ["Fíjanse los valores de la planilla anexa al presente artículo.", "La planilla anexa al artículo 2° de la Ley N° 24.196."],
+      [],
+      [],
+      ["planilla anexa"],
+    ],
+    ["en", ["See Attachment 2 for the form."], ["Attachment 1", "Attachment 2"], [], []],
+  ] as const) {
+    const spoken = spokenAnnexes(
+      blocks.map((text) => ({ text })),
+      language,
+    );
+    assert.deepEqual([spoken.own.map(({ name }) => name), spoken.inBody, spoken.unplaced.map(({ name }) => name)], [own, inBody, unplaced], blocks[0]);
+  }
+});
+test("what is told of an annex that is not there names it, and nothing is told of one that is", () => {
+  const told = (language: string, blocks: string[], files: [words: string, taken: boolean, text?: string[]][] = [], also: string[] = []) =>
+    missingAnnexes(
+      blocks.map((text) => ({ text })),
+      language,
+      files.map(([words, taken, text]) => ({ words, taken, text: (text ?? []).map((line) => ({ text: line })) })),
+      also,
+    );
+  const list = ["附件：1. 示例办法", "2. 申请表", "3. 说明"];
+  assert.deepEqual(told("zh-CN", list), ["正文提到的“附件1 示例办法”“附件2 申请表”“附件3 说明”没有取到，没有读。"]);
+  // The one that is missing is named, also beside a file that is there.
+  assert.deepEqual(
+    told("zh-CN", list, [
+      ["1.示例办法", true],
+      ["附件3说明.pdf", true],
+      ["2.申请表", false],
+    ]),
+    ["正文提到的“附件2 申请表”没有取到，没有读。"],
+  ); // prettier-ignore
+  assert.deepEqual(
+    told("zh-CN", list, [
+      ["1.示例办法", true],
+      ["W0202.pdf", true],
+    ]),
+    ["正文提到的“附件2 申请表”“附件3 说明”没有找到对应的文件，可能没有读全。"],
+  ); // prettier-ignore
+  // Where no file says which annex it is, each may be any of them.
+  assert.deepEqual(
+    told("zh-CN", list, [
+      ["W01.pdf", true],
+      ["W02.pdf", true],
+    ]),
+    ["正文提到 3 份附件，本站只取到 2 份，其余没有读。"],
+  ); // prettier-ignore
+  assert.deepEqual(
+    told("zh-CN", list, [
+      ["W01.pdf", true],
+      ["W02.pdf", true],
+      ["W03.pdf", true],
+    ]),
+    [],
+  ); // prettier-ignore
+  assert.deepEqual(told("es", ["El detalle obra en el Anexo que forma parte del presente decreto.", "VER ANEXO"], [["VER ANEXO", false]]), [
+    "正文提到的“Anexo”没有取到，没有读。",
+  ]);
+  // A linked file nobody fetched is told also where the text has no word of an annex, whatever else was fetched.
+  for (const others of [[], [["图解.pdf", true, ["甲"]]]] as [string, boolean, string[]][][])
+    assert.deepEqual(told("zh-CN", ["目录已经公布。"], [["矿种目录.xlsx", false], ...others]), ["正文里链接的“矿种目录”没有取回，没有读。"]);
+  // Nor does another file stand in for an annex whose own link led to nothing; a link that says nothing may be the annex's.
+  const canon = ["Apruébanse los nuevos valores del canon que como Anexo I forman parte integrante de la presente resolución."];
+  for (const [language, blocks, files, words] of [
+    [
+      "zh-CN",
+      ["现将占用费标准印发给你们。", "附件：占用费标准"],
+      [
+        ["附件", false],
+        ["矿山规程.pdf", true, ["甲"]],
+      ],
+      "正文提到的“占用费标准”没有取到，没有读。",
+    ],
+    [
+      "es",
+      canon,
+      [
+        ["Anexo", false],
+        ["Preguntas frecuentes", true, ["Uno"]],
+      ],
+      "正文提到的“Anexo I”没有取到，没有读。",
+    ],
+    [
+      "es",
+      canon,
+      [
+        ["Descargar", false],
+        ["Preguntas frecuentes", true, ["Uno"]],
+      ],
+      "正文提到的“Anexo I”没有取到，没有读。",
+    ],
+    [
+      "es",
+      canon,
+      [
+        ["Descargar", false],
+        ["Normas del registro", true, ["Uno"]],
+      ],
+      "正文提到的“Anexo I”没有找到对应的文件，可能没有读全。",
+    ],
+    [
+      "zh-CN",
+      ["具体标准见附件1。申报表请点击下载。"],
+      [
+        ["申报表", false],
+        ["占用费标准.pdf", true, ["甲"]],
+      ],
+      "正文里链接的“申报表”没有取回，没有读。",
+    ],
+  ] as [string, string[], [string, boolean, string[]?][], string][])
+    assert.deepEqual(told(language, blocks, files), [words], files[0]![0]);
+  assert.deepEqual(told("zh-CN", ["收费标准见附表1。"]), ["正文还提到“附表1”，没有找到对应的内容，可能没有读全。"]);
+  assert.deepEqual(told("zh-CN", ["收费标准见附表1。", "附件：1. 标准"], [["1. 标准", true, ["附表1 收费标准", "一档 5 元"]]]), []);
+  assert.deepEqual(told("zh-CN", ["收费标准见附表1。"], [], ["附表1 收费标准"]), []);
+});
+test("a fetched file is the annex it says it is, and nothing stands in for another one", () => {
+  const body = ["现将有关事项通知如下：各单位应当在三月一日之前完成填报工作。", "申请表见附件1，名单见附件2。"],
+    told = (files: [words: string, text: string[]][], blocks = body, language = "zh-CN") =>
+      missingAnnexes(
+        blocks.map((text) => ({ text })),
+        language,
+        files.map(([words, text]) => ({ words, taken: true, text: text.map((line) => ({ text: line })) })),
+      );
+  // Beside a file that says its number, one that says nothing is as likely something else; the notice's own PDF is no annex.
+  assert.deepEqual(
+    told([
+      ["附件1.申请表.docx", ["申请人"]],
+      ["下载.pdf", ["甲"]],
+    ]),
+    ["正文提到的“附件2”没有找到对应的文件，可能没有读全。"],
+  );
+  assert.deepEqual(
+    told([
+      ["附件1.申请表.docx", ["申请人"]],
+      ["关于填报工作的通知.pdf", body],
+    ]),
+    ["正文提到的“附件2”没有取到，没有读。"],
+  );
+  assert.deepEqual(told([["关于填报工作的通知.pdf", body]]), ["正文提到的“附件1”“附件2”没有取到，没有读。"]);
+  // A file is known by the heading it begins with, and may hold them all; an annex has annexes of its own.
+  assert.deepEqual(told([["W0202.pdf", ["附件2", "名单", "甲公司"]]]), ["正文提到的“附件1”没有取到，没有读。"]);
+  assert.deepEqual(told([["附件.pdf", ["附件1", "申请表", "申请人", "附件2", "名单", "甲公司"]]]), []);
+  for (const words of ["附件1.办法.doc", "W1.doc"])
+    assert.deepEqual(told([[words, ["附件1", "某某办法", "附件1", "申请表", "附件2", "承诺书"]]]), ["正文提到的“附件2”没有取到，没有读。"]);
+  // An annex whose own link led to nothing is not there, whatever else was fetched; a link without an address may be the one that did.
+  const linked = (one: { blind?: boolean }) =>
+    missingAnnexes(
+      body.map((text) => ({ text })),
+      "zh-CN",
+      [
+        { words: "附件1.申请表.xlsx", taken: false, ...one },
+        { words: "附件2.名单.xlsx", taken: false, ...one },
+        ...["甲", "乙"].map((text) => ({ words: "下载.pdf", taken: true, text: [{ text }] })),
+      ],
+    );
+  assert.deepEqual([linked({}), linked({ blind: true })], [["正文提到的“附件1”“附件2”没有取到，没有读。"], []]);
+  // Nor is it a guide to the notice, another norm, or the notice's own scan with a letter read wrong here and there.
+  const canon = [
+    "Apruébase el canon minero que como Anexo I forma parte de la presente resolución de la autoridad de aplicación.",
+    "La presente rige desde el día de su publicación en el Boletín Oficial de la Provincia de Ejemplo.",
+  ];
+  for (const [file, blocks, language, name] of [
+    [["政策解读.pdf", ["政策解读", "一、起草背景"]], body.slice(0, 1).concat("标准见附件1。"), "zh-CN", "附件1"],
+    [["下载.docx", ["《关于填报工作的通知》解读", "一、起草背景"]], body.slice(0, 1).concat("标准见附件1。"), "zh-CN", "附件1"],
+    [["res-30-2020.pdf", ["RESOLUCIÓN N° 30/2020", "Artículo 1°.- Fíjase el canon."]], canon, "es", "Anexo I"],
+    [["Descargar.pdf", canon.map((text) => text.replace("autoridad", "autoridacl").replace("Oficial", "Oficia1"))], canon, "es", "Anexo I"],
+  ] as [[string, string[]], string[], string, string][])
+    assert.deepEqual(told([file], blocks, language), [`正文提到的“${name}”没有取到，没有读。`], file[0]);
+  // A regulation says much of what the resolution approving it says, and is its annex all the same.
+  assert.deepEqual(
+    told(
+      [
+        [
+          "7187829.pdf",
+          ["REGLAMENTO DEL CANON MINERO", "La autoridad de aplicación de la Provincia de Ejemplo publicará en el Boletín Oficial el canon minero."],
+        ],
+      ],
+      canon,
+      "es",
+    ),
+    [],
+  );
+  // By its title, too: of two that fit, the longer.
+  const draft = "某某矿山安全生产许可证实施办法（征求意见稿）";
+  assert.deepEqual(told([["W2.doc", [`关于《${draft}》的说明`, "一、背景"]]], [`附件：1.${draft}`, `2.关于《${draft}》的说明`]), [
+    `正文提到的“附件1 ${draft}”没有取到，没有读。`,
+  ]);
+  assert.deepEqual(told([["申请表.docx", []]], ["附件：1.申请表", "2.收费标准"]), ["正文提到的“附件2 收费标准”没有取到，没有读。"]);
+  // The number of its file stands on every page of an Argentine annex.
+  assert.deepEqual(
+    told(
+      [["7187829.pdf", ["Requisitos", "IF-2027-222-APN-SM#MEC Página 1 de 3"]]],
+      ["Apruébanse los Anexos I (IF-2027-111-APN) y II (IF-2027-222-APN)."],
+      "es",
+    ),
+    ["正文提到的“Anexo I”没有取到，没有读。"],
+  ); // prettier-ignore
+});
+const fixtureFile = (name: string) => readFileSync(new URL(`./fixtures/policy/${name}`, import.meta.url));
+const limits: ExtractionProfile = {
+  bodySelector: ".article",
+  attachmentSelector: null,
+  maxBytes: 1_000_000,
+  maxResources: 10,
+  maxPages: 50,
+  maxTextBytes: 1_000_000,
+};
+const home = "https://gazette.invalid/notice/";
+const source = (name: string, body: Buffer, mediaType: string | null = null): SourceFile => ({
+  url: home + name,
+  sha256: sha256(body),
+  body,
+  mediaType,
+  reason: null,
+  attachment: true,
+  state: "acquired",
+});
+const notice = (html: string): SourceFile => ({
+  ...source("1", Buffer.from(`<div class="article">${html}</div>`), "text/html; charset=utf-8"),
+  attachment: false,
+});
+const document = (resources: SourceFile[], known: Record<string, FileRecognition> = {}, profile: Partial<ExtractionProfile> = {}, language = "zh-CN") =>
+  readDocument({ revisionId: "synthetic", language, resources }, { ...limits, ...profile }, ({ sha256: hash }) => known[hash] ?? null);
+
+test("a document says which of its annexes were not taken, and is read all the same", async () => {
+  const main = { ...source("annex-unlisted.html", fixtureFile("annex-unlisted.html"), "text/html; charset=utf-8"), attachment: false };
+  const none = await document([main]);
+  assert.equal(none.state, "extracted");
+  assert.deepEqual(readingNotices(none), ["正文提到的“附件1 示例办法”“附件2 申请表”没有取到，没有读。"]);
+  const one = await document([main, { ...source("annex-2.pdf", fixtureFile("text.pdf")), url: "https://gazette.invalid/files/annex-2.pdf" }]);
+  assert.deepEqual(readingNotices(one), ["正文提到的“附件1 示例办法”没有取到，没有读。"]);
+  assert.equal(one.resources[1]!.title, "附件2 申请表");
+  assert.deepEqual([...new Set(one.resources[1]!.nodes.map((node) => node.page))], [1, 2]);
+});
+
+test("a scan holds its document until it is recognised; what the recognition refuses is left out and named", async () => {
+  const main = notice('<p>现将示例办法印发给你们。</p><p><a href="scan.pdf">示例办法</a></p>'),
+    scan = source("scan.pdf", fixtureFile("scan.pdf"));
+  const waiting = await document([main, scan]);
+  assert.equal(waiting.state, "incomplete");
+  assert.deepEqual([waiting.resources[1]!.waits, waiting.resources[1]!.nodes.length], [true, 0]);
+  assert.equal(waiting.resources[0]!.state, "extracted", "the document itself is read already");
+  assert.deepEqual(readingNotices(waiting), ["附件“示例办法”要先识别文字才能读，还没有识别。"]);
+
+  const words = ["第一条 示例矿山应当在2027年6月30日前提交报告，逾期的处三万元罚款。", "第二条 本办法自2027年3月1日起施行。"];
+  const answered = { pages: pages(...words), inputTokens: 900 };
+  const read = await document([main, scan], {
+    [scan.sha256!]: fileRecognition(answered, { pages: pages(words[0]!.replace("三万", "五万"), words[1]!), inputTokens: 900 }),
+  });
+  assert.equal(read.state, "extracted");
+  assert.deepEqual(
+    read.resources[1]!.nodes.map(({ page: at, recognised, unsure }) => [at, recognised, unsure ?? []]),
+    [
+      [1, true, ["五万"]],
+      [1, true, ["三万"]],
+      [2, true, []],
+    ],
+  );
+  assert.deepEqual(readingNotices(read), ["附件“示例办法”的文字由机器识别，可能有错，请以官方原件为准。两遍识别不一样的地方，两种读法都列了出来。"]);
+
+  for (const [refusal, reason] of [
+    ["protected", "设有打开密码，读不了。"],
+    ["timeout", "太长，文字识别没能完成，没有读。"],
+  ] as const) {
+    const refused = await document([main, scan], { [scan.sha256!]: fileRecognition({ refusal }, null) });
+    assert.deepEqual([refused.state, refused.resources[1]!.state], ["extracted", "left_out"]);
+    assert.deepEqual(readingNotices(refused), [`附件“示例办法”第 1–2 页是扫描件或图片，${reason}`]);
+  }
+});
+
+test("a file nobody reads, a file too long or too large and a file inside a file are each said once", async () => {
+  const main = notice("<p>示例通知。</p>");
+  const sheetFile = source("tabla.xlsx", Buffer.concat([Buffer.from("504b0304", "hex"), Buffer.alloc(26), Buffer.from("xl/workbook.xml")]));
+  assert.deepEqual(readingNotices(await document([main, sheetFile])), ["附件“tabla.xlsx”是 Excel 表格，没有读。"]);
+  const text = source("text.pdf", fixtureFile("text.pdf"));
+  assert.deepEqual(readingNotices(await document([main, text], {}, { maxPages: 1 })), ["附件“text.pdf”共 2 页，超过单份 1 页的上限，没有读。"]);
+  assert.deepEqual(readingNotices(await document([main, text], {}, { maxBytes: 500 })), ["附件“text.pdf”文件太大，没有读。"]);
+  assert.deepEqual(readingNotices(await document([main, source("e.pdf", fixtureFile("embedded-file.pdf"))])), ["附件“e.pdf”里另外嵌有 1 个文件，没有读。"]);
+  const many = await document([main, ...["a", "b", "c", "d", "e"].map((name) => ({ ...sheetFile, url: `${home}${name}.xlsx` }))]);
+  const lines = readingNotices(many);
+  assert.equal(lines.length, 4);
+  assert.equal(lines[3], "另有 2 处没有读或由机器识别，请以官方原文为准。");
+  // The document itself is never read in part.
+  const long = await document([{ ...text, attachment: false }], {}, { maxPages: 1 });
+  assert.deepEqual([long.state, long.resources[0]!.nodes.length], ["incomplete", 0]);
+});
+
+/** A PDF of 600 by 800 points a page with the given drawing operators; /F is Helvetica. */
+function pdfOf(...contents: string[]): Buffer {
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    `<< /Type /Pages /Kids [${contents.map((_, i) => `${4 + 2 * i} 0 R`).join(" ")}] /Count ${contents.length} >>`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    ...contents.flatMap((content, i) => [
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F 3 0 R >> >> /Contents ${5 + 2 * i} 0 R >>`,
+      `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    ]),
+  ];
+  let body = "%PDF-1.7\n";
+  const at = objects.map((object, i) => {
+    const offset = body.length;
+    body += `${i + 1} 0 obj\n${object}\nendobj\n`;
+    return offset;
+  });
+  const table = at.map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("");
+  return Buffer.from(
+    `${body}xref\n0 ${at.length + 1}\n0000000000 65535 f \n${table}trailer\n<< /Size ${at.length + 1} /Root 1 0 R >>\nstartxref\n${body.length}\n%%EOF\n`,
+    "latin1",
+  );
+}
+/** Words at a place, running in the direction of (a, b). */
+const words = (text: string, x: number, y: number, a = 1, b = 0) => `BT /F 11 Tf ${a} ${b} ${-b} ${a} ${x} ${y} Tm (${text}) Tj ET`;
+test("a page is read the way its words run; what stands another way round or is drawn is told", async () => {
+  const lines = ["ARTICULO 1.- El canon minero anual es de $ 1.500 por pertenencia.", "ARTICULO 2.- El plazo de pago vence el 31 de marzo de 2027."];
+  for (const page of [
+    lines.map((text, i) => words(text, 60 + 30 * i, 100, 0, 1)),
+    lines.map((text, i) => words(text, 540 - 30 * i, 700, 0, -1)),
+    lines.map((text, i) => words(text, 540, 100 + 30 * i, -1, 0)),
+  ]) {
+    const read = await document([{ ...source("lado.pdf", pdfOf(page.join("\n"))), attachment: false }], {}, {}, "es");
+    assert.deepEqual([read.resources[0]!.nodes.map((node) => node.text), readingNotices(read)], [lines, []]);
+  }
+  const upright = lines.map((text, i) => words(text, 60, 700 - 30 * i));
+  const stamped = await document(
+    [{ ...source("sello.pdf", pdfOf([...upright, words("Registro 88", 30, 200, 0, 1)].join("\n"))), attachment: false }],
+    {},
+    {},
+    "es",
+  );
+  assert.deepEqual([stamped.state, readingNotices(stamped)], ["extracted", ["正文第 1 页有横放、倒置或斜放的文字，没有读。"]]);
+  // A map of slanting lines has no words to miss, a frame of straight ones is no map, and an empty file is no document.
+  const map = Array.from({ length: 250 }, (_, i) => `${60 + i} 100 m ${300 - i} ${400 + (i % 7)} l S`).join("\n");
+  const frame = Array.from({ length: 250 }, (_, i) => `60 ${100 + i} m 540 ${100 + i} l S`).join("\n");
+  const mapped = await document([{ ...source("plano.pdf", pdfOf([...upright, map].join("\n"))), attachment: false }], {}, {}, "es");
+  assert.deepEqual([mapped.state, readingNotices(mapped)], ["extracted", ["正文第 1 页有图（可能是地图或示意图），图里的内容没有读。"]]);
+  assert.deepEqual(readingNotices(await document([{ ...source("marco.pdf", pdfOf([...upright, frame].join("\n"))), attachment: false }], {}, {}, "es")), []);
+  const blank = await document([{ ...source("blanco.pdf", pdfOf("")), attachment: false }]);
+  assert.deepEqual([blank.state, blank.resources[0]!.gaps], ["incomplete", ["正文里没有读到文字。"]]);
+});
+test("a page with text and a large picture is held until the picture is recognised, a small seal is not", async () => {
+  const file = { ...source("text-image.pdf", fixtureFile("text-image.pdf")), attachment: false };
+  assert.equal((await document([file], {}, {}, "en")).resources[0]!.waits, true);
+  const own = readFileSync(new URL("./fixtures/policy/text-image.pdf", import.meta.url), "latin1").match(/\(([^)]{8,})\) Tj/u)![1]!;
+  const seen = { pages: pages(`${own}\n\nWords that only the picture shows.`, "Page two"), inputTokens: 900 };
+  const read = await document([file], { [file.sha256!]: fileRecognition(seen, seen) }, {}, "en");
+  assert.equal(read.state, "extracted");
+  const added = read.resources[0]!.nodes.filter((node) => node.recognised).map((node) => node.text);
+  assert.deepEqual(added, ["Words that only the picture shows."], "what the text layer has is not told twice");
+});
+
+test("a text cut into parts keeps every word and every line break exactly once", () => {
+  const markup =
+    "<p><span><b>Artículo uno. </b></span><span>Texto primero.<br><br></span><b><br>Texto segundo.</b><i></i> Texto tercero,<br>con más palabras.<br></p>" +
+    "<ol><li>Primero.<br></li><li><br>Segundo.</li></ol>";
+  const count = (value: string, what: RegExp) => (value.match(what) ?? []).length;
+  const whole = cheerio.load(markup, null, false);
+  for (let limit = 40; limit <= 260; limit += 10) {
+    const parts = proseFragments(markup, true, limit);
+    assert.equal(parts.map((part) => cheerio.load(part.source, null, false).root().text()).join(""), whole.root().text(), `words at ${limit}`);
+    assert.equal(
+      parts.reduce((sum, part) => sum + count(part.source, /<br>/gu), 0),
+      count(markup, /<br>/gu),
+      `line breaks at ${limit}`,
+    );
+  }
+});

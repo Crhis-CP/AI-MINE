@@ -4,11 +4,13 @@
 // graded another page than the one the site shows would be worth nothing. Synthetic pages and replies; no network.
 import { stub } from "./setup.ts";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
 import { config } from "@amp/backend/config";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { sha256 } from "@amp/backend/lib/ids";
+import { readAnswer, type RecognitionMode, requestRecognition } from "@amp/backend/providers/deepseek-ocr";
 import { chatRequestBody } from "@amp/backend/providers/llm";
 import type { Policy } from "@amp/contracts/http/public";
 import { beijingDate } from "@amp/contracts/time";
@@ -20,11 +22,13 @@ import { installPolicyQualityRelease } from "../modules/policy/backend/domain/qu
 import { policyInterpretationQualityRecipe } from "../modules/policy/backend/domain/references.ts";
 import { readerRecord } from "../modules/policy/backend/exam-chain.ts";
 import { type ReaderLine, readerLines } from "../modules/policy/backend/pipeline/exam/reader-text.ts";
+import { fileRecognition } from "../modules/policy/backend/pipeline/reading/file.ts";
 import { publishPolicyPublication } from "../modules/policy/backend/publication/policies-publish.ts";
 import { listPolicies, policyDetail } from "../modules/policy/backend/read.ts";
 import { readerPolicy } from "../modules/policy/backend/reader-copy.ts";
 import { documentFixture, type FixtureDocument } from "./policy-automation-fixture.ts";
 import { answer, interpretReply, triageReply } from "./policy-automation-provider.ts";
+import { recognition, recognitionService } from "./policy-recognition-fixture.ts";
 import { installUsageFixtureForModel } from "./usage-protection-fixture.ts";
 
 type Payload = ReturnType<typeof JSON.parse>;
@@ -62,6 +66,8 @@ after(async () => {
 });
 
 const today = beijingDate(Date.now());
+/** The day their source lists the documents under: the site interprets new ones only, the exam also old ones. */
+const listed = beijingDate(Date.now() - 2 * 86_400_000);
 /** The page of the site: what the workflow publishes for this document, with the full interpretation qualified. */
 async function published(input: FixtureDocument) {
   const f = await documentFixture(input);
@@ -99,14 +105,17 @@ async function published(input: FixtureDocument) {
   return { f, status: row.status, requests, policy: card ? await policyDetail(card.id, {}) : null };
 }
 /** The page of the exam: the same original through the chain, answered by the same replies. */
-async function sat(f: Awaited<ReturnType<typeof documentFixture>>, input: FixtureDocument) {
+async function sat(f: Awaited<ReturnType<typeof documentFixture>>) {
   const record = await readerRecord(
-    { url: f.url, body: f.body, mediaType: f.mediaType, listedOn: input.date ?? null },
+    { url: f.url, body: f.body, mediaType: f.mediaType, listedOn: f.listedOn, files: f.files },
     {
       today,
       triageEnforced: true,
       sources: [{ id: f.sourceId, collect: { config: { policyProfile: f.profile } } as never }],
-      bodyIsAll: input.declaresAttachments !== false,
+      recognise: async (file) => {
+        const read = async (mode: RecognitionMode) => readAnswer((await requestRecognition(file.body, mode, "synthetic-only")).response)!;
+        return fileRecognition(await read("text_recognition"), await read("rich_layout_recognition"));
+      },
     },
     async ({ purpose: _purpose, attempt: _attempt, ...request }) =>
       respond(chatRequestBody({ key: "default", model: "synthetic-model", jsonMode: true }, request) as unknown as Asked),
@@ -127,7 +136,7 @@ const words = (requests: readonly Asked[]) =>
 async function parity(input: FixtureDocument) {
   asked = [];
   const site = await published(input);
-  const exam = await sat(site.f, input);
+  const exam = await sat(site.f);
   assert.deepEqual(words(exam.requests), words(site.requests), "the model is asked the same things in the same words");
   assert.equal(!!exam.policy, !!site.policy, `both show it or neither: ${exam.record.state} / ${site.status}`);
   if (!site.policy || !exam.policy) return { ...exam, lines: [] };
@@ -135,6 +144,7 @@ async function parity(input: FixtureDocument) {
   assert.deepEqual(said(exam.policy), said(site.policy));
   return { ...exam, lines: said(site.policy) };
 }
+const fixtureFile = (name: string) => readFileSync(new URL(`./fixtures/policy/${name}`, import.meta.url));
 const text = (lines: readonly ReaderLine[]) => lines.map((line) => `${line.section}｜${line.text}`).join("\n");
 
 /** A decree whose every paragraph is its own: what the site has translated before, it does not ask for again. */
@@ -148,7 +158,7 @@ ARTÍCULO 3°.- Las empresas mineras alcanzadas por el Decreto ${number} present
   language: "es",
   jurisdiction: "AR",
   type: "decreto",
-  date: "2026-11-04",
+  date: listed,
 });
 const time = (raw: string, meaning: "effective" | "deadline" | "published") =>
   normalizeSourceTime(
@@ -204,7 +214,6 @@ test("a law the 初筛 finds of little weight stops at the basic facts, with its
     ...decree("27.801"),
     title: "Ley 27.801 RÉGIMEN DE INVERSIONES MINERAS. Modificación",
     type: "ley",
-    declaresAttachments: false,
     body: `El Senado y Cámara de Diputados de la Nación Argentina reunidos en Congreso, etc. sancionan con fuerza de Ley:
 ARTÍCULO 1°.- Sustitúyese el artículo 22 de la Ley N° 24.196 por el siguiente: "Las provincias no podrán percibir regalías mineras superiores al tres por ciento (3%)".
 ARTÍCULO 2°.- Comuníquese al Poder Ejecutivo nacional.
@@ -219,7 +228,7 @@ En uso de las facultades conferidas por el artículo 99, inciso 3, de la CONSTIT
   for (const words of [
     "国会通过（Sancionada） 2026-10-28",
     "行政颁布（Promulgada） 2026-11-03",
-    "公报公布 2026-11-04",
+    `公报公布 ${listed}`,
     "修订 Ley N° 24.196",
     "合成说明：规定矿业门槛。",
   ])
@@ -235,7 +244,7 @@ test("a Chinese notice needs no translation and reads the same", async () => {
     language: "zh-CN",
     jurisdiction: "CN",
     type: "规范性文件",
-    date: "2026-11-20",
+    date: listed,
   });
   assert.equal(record.complete, true, record.state);
   assert.equal(requests.length, 2, "the 初筛 and the interpretation");
@@ -257,4 +266,37 @@ test("an interpretation that code refuses leaves both at the basic facts", async
   const { record } = await parity(decree("902/2026"));
   assert.equal(record.complete, false);
   assert.match(record.state, /解读没有通过程序检查/);
+});
+
+test("annexes are read the same: a text layer as it is, a scan through its recognition, a table file named as unread", async (t) => {
+  const service = recognitionService((request) =>
+    recognition(request.mode, [
+      "ANEXO DE EJEMPLO. El titular minero abonará un canon de $ 1.500 por hectárea.",
+      "El plazo de presentación es de 45 días hábiles.",
+    ]),
+  );
+  process.env.POLICY_VISION_ENABLED = "true";
+  t.after(() => {
+    delete process.env.POLICY_VISION_ENABLED;
+    service.close();
+  });
+  replies = answer;
+  const { record, requests, lines } = await parity({
+    ...decree("903/2026"),
+    files: [
+      { name: "anexo-1.pdf", body: fixtureFile("text.pdf"), mediaType: "application/pdf" },
+      { name: "anexo-2.pdf", body: fixtureFile("scan.pdf"), mediaType: "application/pdf" },
+      {
+        name: "anexo-3.xlsx",
+        body: Buffer.concat([Buffer.from("504b0304", "hex"), Buffer.alloc(26), Buffer.from("xl/workbook.xml")]),
+        mediaType: "application/octet-stream",
+      },
+    ],
+  });
+  assert.equal(record.complete, true, record.state);
+  assert.match(JSON.stringify(requests), /45 días hábiles/u);
+  const page = text(lines);
+  for (const words of ["附件“anexo-3.xlsx”是 Excel 表格，没有读。", "附件“anexo-2.pdf”的文字由机器识别，可能有错，请以官方原件为准。"])
+    assert.ok(page.includes(words), `${words}\n${page}`);
+  assert.equal(service.asked.length, 4, "both ways on the site, both ways in the exam");
 });

@@ -8,15 +8,10 @@ import { closeDb, sql as db, initializeDb } from "@amp/backend/db";
 import { createPolicyGateway, type PreparedPolicyInput } from "../modules/policy/backend/provider.ts";
 import { readPolicyResponse } from "../packages/backend/src/providers/receipts.ts";
 import { markReceiptsCompleted } from "../packages/backend/src/providers/llm.ts";
-import {
-  policyModelEvidence,
-  policyModelQualification,
-  policyModelQualificationKey,
-  policyVisionContentHash,
-} from "../modules/policy/backend/domain/model-evidence.ts";
+import { policyModelEvidence, policyModelQualification, policyModelQualificationKey } from "../modules/policy/backend/domain/model-evidence.ts";
 import { installPolicyQualityRelease, matchingPolicyQuality } from "../modules/policy/backend/domain/quality.ts";
 import { policyInterpretationQualityRecipe } from "../modules/policy/backend/domain/references.ts";
-import { sha256, stableJson } from "../packages/backend/src/lib/ids.ts";
+import { sha256 } from "../packages/backend/src/lib/ids.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
 const root = await initializeDb("test");
 const response = () => ({
@@ -127,19 +122,21 @@ test("actual physical response snapshots separate the same model name at distinc
   assert.equal(a.hits() + b.hits(), before);
 });
 
-test("qualification-only fields preserve the pre-existing vision content hash and never make missing evidence complete", () => {
-  const base = { receiptId: 1, attemptId: "11", service: "llm", requestedModel: "same", reportedModel: "same" };
-  const old = { status: "extracted", resources: [], modelEvidence: [base], publication_authorized: false, semantic_verified: false };
-  const current = { ...old, modelEvidence: [{ ...base, configurationHash: sha256("actual snapshot"), connectionId: null, connectionRevision: null }] };
-  assert.equal(policyVisionContentHash(current), sha256(stableJson(old)));
-  assert.equal(
-    policyVisionContentHash({ ...current, modelEvidence: [{ ...current.modelEvidence[0]!, configurationHash: sha256("other snapshot") }] }),
-    sha256(stableJson(old)),
-  );
+test("the configuration a model answered under tells two qualifications apart, and missing evidence is never complete", () => {
+  const current = {
+    receiptId: 1,
+    attemptId: "11",
+    service: "llm",
+    requestedModel: "same",
+    reportedModel: "same",
+    configurationHash: sha256("actual snapshot"),
+    connectionId: null,
+    connectionRevision: null,
+  };
   assert.notDeepEqual(
-    policyModelQualification(current.modelEvidence).models,
-    policyModelQualification([{ ...current.modelEvidence[0]!, configurationHash: sha256("other snapshot") }]).models,
+    policyModelQualification([current]).models,
+    policyModelQualification([{ ...current, configurationHash: sha256("other snapshot") }]).models,
   );
   assert.equal(policyModelQualification([]).modelEvidenceComplete, false);
-  assert.equal(policyModelQualification([{ ...current.modelEvidence[0]!, reportedModel: null }]).modelEvidenceComplete, false);
+  assert.equal(policyModelQualification([{ ...current, reportedModel: null }]).modelEvidenceComplete, false);
 });

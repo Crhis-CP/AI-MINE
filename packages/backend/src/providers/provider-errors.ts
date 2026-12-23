@@ -57,3 +57,9 @@ export function providerRejection(service: string, status: number, body: string)
     failureKind: retryable ? ("provider_outage" as const) : ("provider_refused" as const),
   };
 }
+
+/** The connection was never made, so nothing was sent and nothing can be charged. */
+export function isConnectFailure(error: unknown): boolean {
+  const code = (error as { cause?: { code?: string } })?.cause?.code ?? (error as { code?: string })?.code;
+  return ["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "UND_ERR_CONNECT_TIMEOUT", "ECONNRESET_BEFORE_SEND"].includes(code ?? "");
+}

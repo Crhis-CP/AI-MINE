@@ -27,6 +27,7 @@ export const PolicyAutomationProfile = z
     recheckMinutes: z.number().int().positive(),
     extraction: z.strictObject({
       bodySelector: text.nullable(),
+      omitSelector: text.optional(),
       attachmentSelector: text.nullable(),
       attachmentReferencePattern: text.max(300).optional(),
       maxBytes: z.number().int().positive(),

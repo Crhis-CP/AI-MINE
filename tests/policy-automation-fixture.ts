@@ -5,7 +5,8 @@ import { updateMaterialSourceDate } from "../packages/backend/src/content/date-e
 import { observeSourceDate } from "../packages/backend/src/sources/date-extraction.ts";
 import type { PolicyAutomationProfile } from "../modules/policy/backend/core/automation-profile.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
-const discovered = new Date("2026-01-02T03:04:05Z");
+/** Recent, because what is older than a month is archived but not interpreted (domain/triage.ts), and in a week that is over, so that a report can cover it. */
+export const discovered = new Date(Date.now() - 8 * 86_400_000);
 let serial = 0;
 export async function fixture() {
   const sourceId = `automation-${++serial}`,
@@ -66,8 +67,8 @@ export interface FixtureDocument {
   type: string;
   /** The day the source's own list gives for it. */
   date?: string;
-  /** False for a source that says nothing about where its documents keep their annexes, as most do. */
-  declaresAttachments?: boolean;
+  /** Attachments, each linked at the end of the text by its file name. */
+  files?: readonly { name: string; body: Buffer; mediaType: string }[];
 }
 /** A source of the given language and country whose page shows this title, number and body. */
 export async function documentFixture(input: FixtureDocument) {
@@ -80,7 +81,6 @@ export async function documentFixture(input: FixtureDocument) {
       jurisdiction: { ...f.profile.identity.jurisdiction, value: input.jurisdiction },
       documentType: { ...f.profile.identity.documentType!, value: input.type },
     },
-    extraction: { ...f.profile.extraction, ...(input.declaresAttachments === false ? { attachmentSelector: null } : {}) },
   };
   await sql`UPDATE sources SET config=${sql.json({ policyProfile: profile })} WHERE id=${f.sourceId}`;
   if (input.date) {
@@ -92,17 +92,24 @@ export async function documentFixture(input: FixtureDocument) {
   const paragraphs = input.body
     .split("\n")
     .map((line) => `<p>${line}</p>`)
+    .concat((input.files ?? []).map(({ name }) => `<p><a class="attachment" href="/laws/${name}">${name}</a></p>`))
     .join("");
   const mediaType = "text/html;charset=utf-8";
   const body = Buffer.from(
     `<html><span class="formal">Official decree</span><span class="number">${input.number}</span><h1>${input.title}</h1><article>${paragraphs}</article></html>`,
   );
-  const get = async (address: string) => ({
-    status: 200,
-    url: address,
-    headers: new Headers({ "content-type": mediaType }),
+  const get = async (address: string) => {
+    const file = input.files?.find(({ name }) => address === new URL(name, f.url).toString()),
+      bytes = file?.body ?? body;
+    return { status: 200, url: address, headers: new Headers({ "content-type": file?.mediaType ?? mediaType }), body: bytes, text: () => bytes.toString() };
+  };
+  return {
+    ...f,
+    profile,
+    get,
     body,
-    text: () => body.toString(),
-  });
-  return { ...f, profile, get, body, mediaType };
+    mediaType,
+    listedOn: input.date ?? null,
+    files: (input.files ?? []).map(({ name, body: bytes }) => ({ name, body: bytes })),
+  };
 }

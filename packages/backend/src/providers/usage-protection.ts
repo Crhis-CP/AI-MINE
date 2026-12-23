@@ -465,7 +465,7 @@ async function usageCoverageGap(db: Db, configuration: Configuration, now: Date,
   const [missing] = await db<
     { n: number }[]
   >`SELECT count(*)::int AS n FROM receipt_attempts a JOIN receipts r ON r.id=a.receipt_id LEFT JOIN ai.usage_attempts u ON u.attempt_id=a.id
- WHERE a.origin='live' AND a.started_at>=${since} AND a.status<>'failed' AND (u.attempt_id IS NULL OR (u.state='unknown' AND u.quote->'price'='null'::jsonb))
+ WHERE a.origin='live' AND a.started_at>=${since} AND a.status<>'failed' AND (u.attempt_id IS NULL OR (u.state='unknown' AND u.quote->'price'='null'::jsonb AND u.quote->'cost_reported' IS NULL))
  AND (${context === undefined} OR (r.request->>'lane'=${context?.lane ?? null} AND (
    (${context?.object?.id ?? null}::text IS NOT NULL AND ((r.request->'usage_object'->>'kind'=${context?.object?.kind ?? null} AND r.request->'usage_object'->>'id'=${context?.object?.id ?? null}) OR (${context?.object?.kind ?? null}='article' AND (r.subject=${context?.object ? `article:${context.object.id}` : null} OR r.subject LIKE ${context?.object ? `article:${context.object.id}#%` : null}))))
    OR (${(context?.sourceIds.length ?? 0) > 0} AND r.purpose=${context?.capability ?? null} AND r.request->'sourceIds' ?| ${context?.sourceIds ?? []}::text[])
@@ -484,6 +484,7 @@ export async function admitUsage(
     configurationHash?: string | null;
     bounds?: UsageBounds;
     registeredPricing?: { input: string; output: string; basis: string };
+    costAtMostMicros?: number;
     statedPrice?: Price;
   },
   now = new Date(),
@@ -517,7 +518,8 @@ export async function admitUsage(
   // whole site unknown, and with it every spending notice silent (usageCoverageGap).
   if (!priced.quote && input.statedPrice)
     priced = refreshUsageQuote({ price_id: null, price_version: 0, price: input.statedPrice, reserved_micros: "0", bounds: input.bounds ?? null }, now);
-  if (!priced.quote) {
+  const reported = input.costAtMostMicros !== undefined;
+  if (!priced.quote && !reported) {
     await usageEvent(
       db,
       `usage-price-missing:${beijingDate(now)}:${sha256(stableJson([input.service, input.model, priced.missing]))}`,
@@ -527,7 +529,14 @@ export async function admitUsage(
       c.capability,
     );
   }
-  const quote: UsageQuote = priced.quote ?? { price_id: null, price_version: 0, price: null, reserved_micros: "0", bounds: input.bounds ?? null };
+  const quote: UsageQuote = priced.quote ?? {
+    price_id: null,
+    price_version: 0,
+    price: null,
+    reserved_micros: String(input.costAtMostMicros ?? 0),
+    bounds: input.bounds ?? null,
+    ...(reported ? { cost_reported: true } : {}),
+  };
   return {
     reservation: {
       context: c,

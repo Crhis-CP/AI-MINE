@@ -30,11 +30,11 @@ import { audit } from "@amp/backend/admin/auth";
 import { sha256, stableJson } from "@amp/backend/lib/ids";
 import { policyInterpretationQualityRecipe } from "../domain/references.ts";
 import { preparePolicyRelationships, savePolicyRelationships } from "../domain/relationship-links.ts";
-import { basicPolicy, policyCard, readingBlock, withInstrumentFacts, type PolicyDocumentFacts, type PublicIds } from "./policies-project.ts";
+import { basicPolicy, listedAttachment, policyCard, readingBlock, withInstrumentFacts, type PolicyDocumentFacts, type PublicIds } from "./policies-project.ts";
 import { completePolicy } from "../domain/complete-projection.ts";
 import { classifyInstrument, INSTRUMENT_GATE_REASON_ZH, type InstrumentGateResult } from "../core/instrument-gate.ts";
 import { argentineLifecycle, type ArLifecycle } from "../core/ar-lifecycle.ts";
-import { readCachedPolicyText } from "../core/provision-store.ts";
+import { readStoredReading } from "../core/provision-store.ts";
 import { projectPolicyProvisions } from "./policy-provisions-project.ts";
 import { policyTriageEnforced } from "../pilot.ts";
 import { gateWithTriage, readLatestPolicyTriage, withTriageFacts } from "../core/triage-answer.ts";
@@ -123,7 +123,8 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
     : snapshot.revisionId;
   const processingNotice = await policyProcessingNotice(input.expressionId);
   // The instrument gate (TASK-0576): only final, mining-related legal instruments get any edition, basic or complete.
-  const officialText = await readCachedPolicyText(snapshot.revisionId);
+  const reading = await readStoredReading(snapshot.revisionId),
+    officialText = reading.text;
   // 法规初筛 (TASK-0921): once enforced, a stored model answer replaces the gate's keyword reading of mining relevance
   // (structural refusals stand). In the shadow (POLICY_TRIAGE_ENFORCE off) the answer is stored but publication ignores it.
   const triage = policyTriageEnforced() ? await readLatestPolicyTriage(snapshot.revisionId) : null;
@@ -139,7 +140,7 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
     }),
     triage,
   );
-  const lifecycle = gate.publishable ? argentineFacts(meta, officialText) : null;
+  const lifecycle = gate.publishable ? argentineFacts(meta, reading) : null;
   const excerptAllowed = await allowed("public_excerpt", false);
   const factsKey = {
     title: meta.originalTitle,
@@ -163,6 +164,8 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
       "policy-public-3",
       // A triage answer is part of the projection (TASK-0922); untriaged editions keep their earlier hash.
       ...(triage ? [triage] : []),
+      // So is what the reading says of itself (TASK-1062), where it changes what the edition would say without it.
+      ...(reading.notices && (reading.notices.length || !snapshot.manifest.catalogueClosed) ? [{ reading: reading.notices }] : []),
     ]),
   );
   const write = async (db: Db) => {
@@ -239,17 +242,12 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
         undefined,
         db,
       );
-      if (visible.decision === "allow")
-        basic.attachment_inventory.push({
-          title: new URL(resource.url).pathname.split("/").at(-1) || "附件",
-          url: resource.url,
-          decisive: resource.required,
-          rights: "public",
-          status: resource.state === "acquired" ? "complete" : resource.state === "blocked_capacity" ? "blocked_capacity" : "missing",
-        });
+      if (visible.decision === "allow") basic.attachment_inventory.push(listedAttachment(resource, reading));
     }
+    // The reading names every attachment the document speaks of and does not have; before there is one, the list may be open.
+    const unread = reading.notices ?? (snapshot.manifest.catalogueClosed ? [] : ["附件清单尚未完整。"]);
     const gaps = [
-      ...(!snapshot.manifest.catalogueClosed ? ["附件清单尚未完整。"] : []),
+      ...unread,
       ...basic.attachment_inventory.filter((a) => a.decisive && a.status !== "complete").map((a) => `决定性附件尚未取得：${a.title}`),
       ...(processingNotice ? [processingNotice] : []),
     ];
@@ -319,7 +317,7 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
     }
     let full: Policy | null = null;
     if (complete && candidate && loaded) {
-      const projected = completePolicy(basic, candidate, loaded.run, evidenceIds, annotationIds, meta.discoveredAt);
+      const projected = completePolicy(basic, candidate, loaded.run, evidenceIds, annotationIds, meta.discoveredAt, reading.notices ?? []);
       if (projected.success) full = projected.data;
     }
     // Never reuse a model guide as a basic-facts summary. Basic remains the independently captured metadata projection.
@@ -450,9 +448,12 @@ export function argentinePublicationDate(meta: Pick<PolicyDocumentFacts, "public
   return fromUrl ? `${fromUrl[1]}-${fromUrl[2]}-${fromUrl[3]}` : null;
 }
 /** Argentine procedure from the gazette text (rules only); other jurisdictions get none here. */
-export function argentineFacts(meta: Pick<PolicyDocumentFacts, "jurisdiction" | "publicationDate" | "officialUrl">, text: string): ArLifecycle | null {
+export function argentineFacts(
+  meta: Pick<PolicyDocumentFacts, "jurisdiction" | "publicationDate" | "officialUrl">,
+  reading: { text: string; confirmed: string },
+): ArLifecycle | null {
   if (meta.jurisdiction !== "AR") return null;
-  return argentineLifecycle({ text, publicationDate: argentinePublicationDate(meta) });
+  return argentineLifecycle({ text: reading.confirmed, whole: reading.text, publicationDate: argentinePublicationDate(meta) });
 }
 
 /** Amendment and repeal targets the text states (at most ten), each with the words that state it. */

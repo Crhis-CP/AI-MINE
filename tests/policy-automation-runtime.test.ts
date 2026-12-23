@@ -4,7 +4,8 @@ import { policyInterpretationQualityRecipe } from "../modules/policy/backend/dom
 import { stub } from "./setup.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { after, test } from "node:test";
+import { after, test, type TestContext } from "node:test";
+import { beijingDate, isoWeekLabel } from "@amp/contracts/time";
 import { closeDb, sql } from "@amp/backend/db";
 import { config } from "@amp/backend/config";
 import { getBoss, stopBoss, recordRun } from "@amp/backend/jobs/queue";
@@ -13,10 +14,16 @@ import { listPolicies, policyDetail, policyReading } from "../modules/policy/bac
 import { installPolicyQualityRelease } from "../modules/policy/backend/domain/quality.ts";
 import { sha256 } from "../packages/backend/src/lib/ids.ts";
 import { capturePolicyMaterial } from "../modules/policy/backend/domain/capture.ts";
-import { readPolicyWorkflow, advancePolicyMaterial, discoverPolicyWorkflows, type PolicyAutomationPorts } from "../modules/policy/backend/domain/automation.ts";
+import {
+  readPolicyWorkflow,
+  advancePolicyMaterial,
+  discoverPolicyWorkflows,
+  type PolicyAutomationPorts,
+  type PolicyStage,
+} from "../modules/policy/backend/domain/automation.ts";
 import { loadPolicyInterpretation } from "../modules/policy/backend/domain/interpretation-runtime.ts";
 import { registerPolicyJobs, sweepPolicyMaterials } from "../modules/policy/backend/jobs.ts";
-import { fixture } from "./policy-automation-fixture.ts";
+import { discovered, fixture } from "./policy-automation-fixture.ts";
 import { answer } from "./policy-automation-provider.ts";
 const requests: unknown[] = [];
 const provider = await stub(async (_hit, req) => {
@@ -50,7 +57,7 @@ const publish: PolicyAutomationPorts["publish"] = async (input) => {
   return publishPolicyPublication(input);
 };
 const root = new AbortController().signal;
-/** The stage tests below exercise archive, fulltext and vision mechanics; triage itself is covered in policy-triage.test.ts. */
+/** The stage tests below exercise the mechanics of archive, full text and recognition; triage itself is covered in policy-triage.test.ts. */
 const noTriage: PolicyAutomationPorts["triage"] = {
   needed: async () => false,
   run: async () => ({ status: "not_needed", triage: null, requestsAttempted: 0 }),
@@ -146,7 +153,7 @@ test("pg-boss lane jobs progress acquired HTML through actual fulltext receipts 
   const { policyReport } = await import("../modules/policy/backend/reports.ts");
   const draft = planPolicyReport(
     "weekly",
-    "2026-W01",
+    isoWeekLabel(beijingDate(discovered.getTime())),
     await policyPublicVersions(),
     [],
     { name: "Synthetic report", url: "https://source.invalid/" },
@@ -208,52 +215,132 @@ test("unknown paid outcomes stay blocked across unchanged reacquisition, while a
   assert.equal((await readPolicyWorkflow(f.sourceId, f.materialId))?.status, "pending");
 });
 
-test("vision partial resumes independently, extracted returns to fulltext and remaining catalogue gaps stop the loop", async (t) => {
-  const f = await fixture(),
-    job = { lane: "policy" as const, sourceId: f.sourceId, materialId: f.materialId };
-  await discoverPolicyWorkflows();
-  let visionCalls = 0;
+const withRecognition = (t: TestContext) => {
   process.env.POLICY_VISION_ENABLED = "true";
   t.after(() => {
     delete process.env.POLICY_VISION_ENABLED;
   });
+};
+
+test("recognition is resumed until it is done and goes back to the full text; what is missing after it stops the loop", async (t) => {
+  const f = await fixture(),
+    job = { lane: "policy" as const, sourceId: f.sourceId, materialId: f.materialId };
+  await discoverPolicyWorkflows();
+  withRecognition(t);
+  const asked: (boolean | undefined)[] = [];
   const ports: PolicyAutomationPorts = {
     publish,
     triage: noTriage,
     capture: (sourceId, materialId) => capturePolicyMaterial(sourceId, materialId, f.get),
-    fulltext: async () => ({ status: "incomplete", revisionId: "synthetic", gaps: ["catalogue"], requests: [] }),
-    vision: async () => ({ status: ++visionCalls === 1 ? "partial" : "extracted" }),
+    fulltext: async () => ({
+      status: "incomplete",
+      revisionId: "synthetic",
+      gaps: ["scan"],
+      requests: [],
+      ...(asked.length < 2 ? { waits: true as const } : {}),
+    }),
+    recognise: async (_id, _profile, { mainOnly }) => ({ status: asked.push(mainOnly) === 1 ? "partial" : "recognised" }),
   };
   for (const stage of ["acquire", "fulltext", "vision", "vision", "fulltext"] as const)
     await advancePolicyMaterial(job, stage, ports, { root, collectionEnabled: true });
-  assert.equal(visionCalls, 2);
+  assert.deepEqual(asked, [false, false], "after the triage the attachments are recognised with the rest");
   assert.equal((await readPolicyWorkflow(f.sourceId, f.materialId))?.status, "incomplete");
   await advancePolicyMaterial(job, "acquire", ports, { root, collectionEnabled: true });
-  assert.equal(visionCalls, 2);
+  assert.equal(asked.length, 2);
 });
 
-test("official landing-page metadata binds the linked PDF, and missing actual visual configuration stops without a text-model fallback", async (t) => {
-  process.env.POLICY_VISION_ENABLED = "true";
-  t.after(() => {
-    delete process.env.POLICY_VISION_ENABLED;
-  });
+test("a scan is recognised before the triage, and only the document itself; without the switch it waits for a person", async (t) => {
   const f = await fixture(),
     job = { lane: "policy" as const, sourceId: f.sourceId, materialId: f.materialId };
+  await discoverPolicyWorkflows();
+  let triaged = false,
+    recognised = false;
+  const asked: (boolean | undefined)[] = [],
+    stages: string[] = [],
+    structured: string[] = [];
+  const ports: PolicyAutomationPorts = {
+    publish,
+    triage: {
+      needed: async () => !triaged,
+      run: async () => {
+        triaged = true;
+        return { status: "not_needed", triage: null, requestsAttempted: 0 };
+      },
+      wantsComplete: async () => true,
+    },
+    capture: (sourceId, materialId) => capturePolicyMaterial(sourceId, materialId, f.get),
+    structure: async (expressionId) => {
+      structured.push(expressionId);
+      return recognised ? null : "unrecognised";
+    },
+    fulltext: async () => ({ status: "incomplete", revisionId: "synthetic", gaps: ["scan"], requests: [], waits: true }),
+    recognise: async (_id, _profile, { mainOnly }) => {
+      asked.push(mainOnly);
+      recognised = true;
+      return { status: "recognised" };
+    },
+  };
+  const turn = async () => {
+    const { stage } = (await readPolicyWorkflow(f.sourceId, f.materialId))!;
+    stages.push(stage);
+    await advancePolicyMaterial(job, stage, ports, { root, collectionEnabled: true });
+  };
+  withRecognition(t);
+  for (let i = 0; i < 5; i++) await turn();
+  // It is not fetched again in between: other bytes would be another payment.
+  assert.deepEqual(stages, ["acquire", "vision", "triage", "fulltext", "vision"]);
+  assert.deepEqual(asked, [true, false]);
+  assert.equal(structured.length, 2, "its provisions are read once its words are known");
+  delete process.env.POLICY_VISION_ENABLED;
+  await turn();
+  const row = await readPolicyWorkflow(f.sourceId, f.materialId);
+  assert.deepEqual([row?.stage, row?.status], ["acquire", "needs_manual"]);
+  assert.equal(asked.length, 2, "nothing more is recognised once the switch is off");
+  await turn();
+  assert.equal((await readPolicyWorkflow(f.sourceId, f.materialId))?.status, "needs_manual");
+  process.env.POLICY_VISION_ENABLED = "true";
+  await turn();
+  assert.equal((await readPolicyWorkflow(f.sourceId, f.materialId))?.stage, "fulltext", "once it is allowed again the document goes on by itself");
+});
+
+/** The fixture's page names a PDF as the original. */
+async function linkedPdf(file: string) {
+  const f = await fixture(),
+    url = `${f.url}.pdf`,
+    pdf = readFileSync(`tests/fixtures/policy/${file}`);
   f.profile.originalLinkSelector = "a.original";
   await sql`UPDATE sources SET config=${sql.json({ policyProfile: f.profile })} WHERE id=${f.sourceId}`;
-  const pdf = readFileSync("tests/fixtures/policy/text.pdf"),
-    url = `${f.url}.pdf`;
   const get = async (address: string) => {
     if (address === url) return { status: 200, url, headers: new Headers({ "content-type": "application/pdf" }), body: pdf, text: () => "" };
     const response = await f.get(address);
     response.body = Buffer.from(response.body.toString().replace("</html>", `<a class="original" href="${url}">Original</a></html>`));
     return response;
   };
-  const ports: PolicyAutomationPorts = { publish, triage: noTriage, capture: (sourceId, materialId) => capturePolicyMaterial(sourceId, materialId, get) };
   await discoverPolicyWorkflows();
-  const before = requests.length;
-  for (const stage of ["acquire", "fulltext", "vision"] as const) await advancePolicyMaterial(job, stage, ports, { root, collectionEnabled: true });
-  assert.equal((await readPolicyWorkflow(f.sourceId, f.materialId))?.status, "needs_configuration");
+  const ports: PolicyAutomationPorts = { publish, triage: noTriage, capture: (sourceId, materialId) => capturePolicyMaterial(sourceId, materialId, get) };
+  const run = async (...stages: PolicyStage[]) => {
+    for (const stage of stages)
+      await advancePolicyMaterial({ lane: "policy", sourceId: f.sourceId, materialId: f.materialId }, stage, ports, { root, collectionEnabled: true });
+    return (await readPolicyWorkflow(f.sourceId, f.materialId))!;
+  };
+  return { run };
+}
+
+test("official landing-page metadata binds the linked PDF, whose text layer is read like a page", async () => {
+  const { run } = await linkedPdf("text.pdf"),
+    before = requests.length;
+  const row = await run("acquire", "fulltext");
+  assert.deepEqual([row.stage, row.status], ["interpret", "pending"]);
+  assert.match(JSON.stringify(requests.slice(before)), /"phase"|"parts"/u);
+});
+
+test("a scan stops for a person when no account pays for recognition, and no model is asked about it", async (t) => {
+  withRecognition(t);
+  const { run } = await linkedPdf("scan.pdf"),
+    before = requests.length;
+  const row = await run("acquire", "fulltext", "vision");
+  assert.deepEqual([row.stage, row.status], ["acquire", "needs_manual"]);
+  assert.match(row.reason ?? "", /没有可用的文字识别账户/);
   assert.equal(requests.length, before);
 });
 

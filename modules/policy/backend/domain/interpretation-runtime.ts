@@ -14,7 +14,8 @@ import {
 } from "@amp/backend/providers/receipts";
 import { SourcePolicyConflict } from "@amp/backend/admin/sources";
 import { promptText, promptVersion } from "@amp/backend/editorial/prompts";
-import { readPolicyFulltextRun, assertPolicyRunCurrent, PolicyRunStaleError, type FulltextRun } from "./fulltext-store.ts";
+import { PolicyRunStaleError } from "../core/processing-control.ts";
+import { readPolicyFulltextRun, assertPolicyRunCurrent, type FulltextRun } from "./fulltext-store.ts";
 import { validatePolicyFulltextCandidate } from "./fulltext-candidate.ts";
 import { provenFulltextCandidates } from "./translation-memory.ts";
 import {
@@ -90,18 +91,6 @@ async function currentFulltext(runId: string) {
   if (proven.unknown) throw new StageBlocked("blocked_unknown");
   if (proven.unproven) throw new StageBlocked("invalid_fulltext_proof");
   const models: ModelEvidence[] = proven.proofs.map((proof) => policyModelEvidence(proof));
-  if (loaded.run.plan.context.visualRunId) {
-    const { loadPolicyVisionProof } = await import("./vision-runtime.ts"),
-      visual = await loadPolicyVisionProof(loaded.run.plan.context.visualRunId);
-    if (
-      !visual ||
-      visual.revisionId !== loaded.run.snapshot.revisionId ||
-      visual.contentHash !== loaded.run.plan.context.visualContentHash ||
-      !loaded.run.plan.context.recipeVersion.endsWith(`/vision:${visual.recipe}`)
-    )
-      throw new StageBlocked("invalid_fulltext_proof");
-    models.push(...visual.modelEvidence);
-  }
   const fulltext = validatePolicyFulltextCandidate(loaded.run.plan, proven.candidates);
   if (fulltext.status !== "program_validated") throw new StageBlocked("fulltext_incomplete");
   return { run: loaded.run, fulltext, models };

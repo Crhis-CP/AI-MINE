@@ -4,13 +4,12 @@
 //
 //   node scripts/policy-exam.ts --eval <private repo> --batch ar-20261222 --check
 //       no model: are the originals the ones the paper was written from, are the quoted words in them, and how far does
-//       each document come before a model is asked
+//       each document come before a model is asked. With --work also in the scans and pictures a sitting had recognised
 //   node scripts/policy-exam.ts --eval <private repo> --batch ar-20261222 --work <dir> --yuan-cap 5
 //       a sitting. Every answer is kept in --work, so the same command goes on where it stopped and pays for nothing twice
 //
 //   --document <id>   only this document (repeatable)      --rounds <n>      other than the paper's own number
 //   --exhaustive      goes on after a round that failed    --out <dir>       report and answers, in the private repo
-//   --body-is-all     takes a page for the whole document even where nothing says whether it has annexes (a trial)
 //   --triage shadow   the keyword gate alone decides what is shown, as POLICY_TRIAGE_ENFORCE=false does
 //   --model <key>     the site's own model and key, LLM_* (default), or a preset such as deepseek-v4-pro
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -20,7 +19,7 @@ import { credential } from "@amp/backend/config";
 import { promptText, promptVersion } from "@amp/backend/editorial/prompts";
 import { stableJson } from "@amp/backend/lib/ids";
 import { MODELS } from "@amp/backend/providers/llm";
-import { type ChainCall, finishedJson, readerRecord } from "../modules/policy/backend/exam-chain.ts";
+import { type ChainCall, type ChainOptions, finishedJson, readerRecord } from "../modules/policy/backend/exam-chain.ts";
 import { originalText } from "../modules/policy/backend/pipeline/exam/original-text.ts";
 import { INVIGILATOR_PROMPT } from "../modules/policy/backend/pipeline/exam/invigilator.ts";
 import { checkOriginals, checkQuotes, type Paper, type PaperDocument, readPaper } from "../modules/policy/backend/pipeline/exam/paper.ts";
@@ -28,16 +27,16 @@ import { readerLines } from "../modules/policy/backend/pipeline/exam/reader-text
 import { recordedRows, renderSitting } from "../modules/policy/backend/pipeline/exam/report.ts";
 import { type ExamPage, sit } from "../modules/policy/backend/pipeline/exam/sitting.ts";
 import { readerPolicy } from "../modules/policy/backend/reader-copy.ts";
-import { examClient, ExamStopped, type Prices } from "./policy-exam-core.ts";
+import { examClient, ExamStopped, keptRecognition, type Prices } from "./policy-exam-core.ts";
 
 /** Yuan per million tokens at double hours, by the provider's own name for the model; official price page 2026-12-22. */
 const PRICES: Record<string, Prices> = { "deepseek-flash": { input: 2, output: 8 }, "deepseek-v4-pro": { input: 9, output: 27 } };
 const BASE_URL = "https://api.deepseek.com";
 
 const USAGE = `用法：
-  node scripts/policy-exam.ts --eval <私有评测仓库> --batch <题卷> --check
+  node scripts/policy-exam.ts --eval <私有评测仓库> --batch <题卷> --check [--work <目录>]
   node scripts/policy-exam.ts --eval <私有评测仓库> --batch <题卷> --work <目录> --yuan-cap <元> [--document <文书>]… [--rounds <n>]
-    [--exhaustive] [--out <目录>] [--body-is-all] [--triage enforce|shadow] [--model default|deepseek-flash|deepseek-v4-pro]`;
+    [--exhaustive] [--out <目录>] [--triage enforce|shadow] [--model default|deepseek-flash|deepseek-v4-pro]`;
 
 const { values } = parseArgs({
   options: {
@@ -50,7 +49,6 @@ const { values } = parseArgs({
     rounds: { type: "string" },
     exhaustive: { type: "boolean", default: false },
     out: { type: "string" },
-    "body-is-all": { type: "boolean", default: false },
     triage: { type: "string", default: "enforce" },
     model: { type: "string", default: "default" },
   },
@@ -83,25 +81,33 @@ async function main() {
   if (!root || !batch || !["enforce", "shadow"].includes(values.triage)) throw new Error(USAGE);
   const { paper, read } = openPaper(root, batch);
   checkOriginals(paper, read);
-  const page = async (document: PaperDocument, call: ChainCall): Promise<ExamPage> => {
+  const page = async (document: PaperDocument, call: ChainCall, recognise: ChainOptions["recognise"]): Promise<ExamPage> => {
     const body = document.files.find((file) => file.role === "body")!;
+    const files = document.files
+      .filter((file) => file !== body)
+      .map((file) => ({ name: path.basename(file.path), body: read(file)!, picture: file.role === "image" }));
     const record = await readerRecord(
-      { url: document.url, body: read(body)!, mediaType: "text/html; charset=utf-8", listedOn: document.published_on },
-      { today: paper.day, triageEnforced: values.triage === "enforce", bodyIsAll: values["body-is-all"] },
+      { url: document.url, body: read(body)!, mediaType: "text/html; charset=utf-8", listedOn: document.published_on, files },
+      { today: paper.day, triageEnforced: values.triage === "enforce", recognise },
       call,
     );
     return record.policy ? { shown: true, lines: readerLines(readerPolicy(record.policy)), state: record.state } : { shown: false, state: record.state };
   };
 
   if (values.check) {
+    const recognised = (hash: string) => (values.work ? keptRecognition(path.join(values.work, "answers"), hash) : null);
     const texts = new Map<string, string | null>();
-    for (const file of paper.documents.flatMap((document) => document.files)) texts.set(file.sha256, await originalText(read(file)!));
+    for (const file of paper.documents.flatMap((document) => document.files)) texts.set(file.sha256, await originalText(read(file)!, recognised(file.sha256)));
     const { checked, byEye } = checkQuotes(paper, (_, file) => texts.get(file.sha256)!);
     console.log(`${paper.title}\n${paper.documents.length} 份文书、${paper.items.length} 道题，指纹 ${paper.fingerprint}`);
-    console.log(`原件和题卷一致。引文 ${checked} 处在原件里逐字找到，${byEye} 处在图片、扫描件或旧版 Word 里，只能用眼看。`);
+    console.log(`原件和题卷一致。引文 ${checked} 处在原件里逐字找到，${byEye} 处在还没有识别过的图片、扫描件或 Word 里，只能用眼看。`);
     console.log("不问模型时，每份文书走到哪一步：");
     for (const document of paper.documents) {
-      const { shown, state } = await page(document, async () => null);
+      const { shown, state } = await page(
+        document,
+        async () => null,
+        async (file) => recognised(file.sha256),
+      );
       console.log(`  ${document.document}\t${shown ? "看得到" : "看不到"}\t${state.replace(/\s+/gu, " ").slice(0, 160)}`);
     }
     return;
@@ -116,9 +122,12 @@ async function main() {
   if (!prices) throw new Error(`不知道 ${spec.model} 的单价，花费封不了顶；先把官方单价登记到 scripts/policy-exam.ts`);
   const apiKey = credential("models", spec.apiKeyEnv);
   if (!apiKey) throw new Error(`环境里没有 ${spec.apiKeyEnv}`);
+  const baseUrl = credential("models", spec.baseUrlEnv) || BASE_URL;
+  // The files of the papers are recognised with the same key, and only DeepSeek itself offers that.
+  if (new URL(baseUrl).origin !== BASE_URL) throw new Error(`扫描件要用 DeepSeek 官方接口识别，用的是同一把钥匙；${spec.baseUrlEnv} 现在不是官方接口`);
   const client = examClient({
     spec,
-    baseUrl: credential("models", spec.baseUrlEnv) || BASE_URL,
+    baseUrl,
     apiKey,
     prices,
     yuanCap: cap,
@@ -131,8 +140,10 @@ async function main() {
       {
         // A translation is bought once and used in every round, as the site's translation memory does.
         page: (document, round) =>
-          page(document, ({ purpose, attempt, ...request }) =>
-            client.ask(request, purpose === "policy_fulltext" ? `translation/${attempt}` : `r${round}/${attempt}`),
+          page(
+            document,
+            ({ purpose, attempt, ...request }) => client.ask(request, purpose === "policy_fulltext" ? `translation/${attempt}` : `r${round}/${attempt}`),
+            client.recognise,
           ),
         ask: async (payload, asking) => finishedJson(await client.ask({ system, user: stableJson(payload), maxTokens: 4096 }, `invigilator/${asking}`)),
       },
@@ -140,7 +151,7 @@ async function main() {
     );
     const report = renderSitting(paper, sitting, [
       `模型 ${spec.model}（应考和监考用同一个）；监考提示词 ${promptVersion(INVIGILATOR_PROMPT)}。`,
-      `初筛${values.triage === "enforce" ? "说了算" : "只看不管，收不收由关键词定"}；附件清单${values["body-is-all"] ? "当作已经列全（试考，不算数）" : "和线上一样，没有规则能列全的就停在基本事实"}。`,
+      `初筛${values.triage === "enforce" ? "说了算" : "只看不管，收不收由关键词定"}；扫描件、图片和 Word 附件由文字识别来读，每份文件识别两遍、只买一次。`,
       `这个目录里的回答累计最多花了 ${client.spent().yuan.toFixed(2)} 元（按高峰价算），这一次新买 ${client.spent().bought} 个。`,
     ]);
     if (values.out) {

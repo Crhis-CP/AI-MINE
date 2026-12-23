@@ -9,7 +9,7 @@ import { grantDateFixture } from "./source-date-fixture.ts";
 import { publicRoleFixture, publicServer } from "./public-role-fixture.ts";
 import { capturePolicyMaterial } from "../modules/policy/backend/domain/capture.ts";
 import { readPolicyOriginal } from "../modules/policy/backend/core/originals.ts";
-import { extractPolicyOriginal } from "../modules/policy/backend/domain/extraction.ts";
+import { extractPolicyOriginal } from "../modules/policy/backend/pipeline/reading/extraction.ts";
 import { buildPolicyFulltextPlan, type PolicyPart } from "../modules/policy/backend/domain/processing-plan.ts";
 import { beginPolicyFulltext, finishPolicyFulltext } from "../modules/policy/backend/domain/fulltext-store.ts";
 import type { Candidate } from "../modules/policy/backend/domain/interpretation-schema.ts";
