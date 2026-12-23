@@ -1,0 +1,38 @@
+# Temporary, on this branch only and never merged: the publishing rehearsal on the newest main line, before it is reviewed.
+name: tmp rehearsal of the newest main line
+
+on:
+  push:
+    branches: [claude/project-thread-e9h5ye]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  LIVE: bea759d604220f15a9c1483b1f436c6e40d0bc1b=ghcr.io/crhis-cp/ai-mine@sha256:de04dc7aba42133a78c1f3ff072d7f3b49f5549942a7194c66e40d9b5cfff0f7
+
+jobs:
+  rehearse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: "53308e8dafe0ed34d35688418f53c84dd0eab744"
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-release-53308e8dafe0ed34d35688418f53c84dd0eab744-attempt-1
+          run-id: "51412325943"
+          github-token: ${{ github.token }}
+          path: .verify/release
+      - name: The image main's own check exercised
+        run: |
+          id=$(sudo docker load --quiet --input .verify/release/image.tar.gz | grep -o 'sha256:[0-9a-f]*')
+          echo "loaded $id"
+          sudo docker tag "$id" "rehearsal-candidate:53308e8dafe0"
+          sudo docker images
+      - name: Install, back, again, a version whose worker dies, a first installation
+        run: sudo python3 -B deploy/rehearse_update.py --basis "$LIVE" --candidate "53308e8dafe0ed34d35688418f53c84dd0eab744=rehearsal-candidate:53308e8dafe0" good back again worker-dies first-install
