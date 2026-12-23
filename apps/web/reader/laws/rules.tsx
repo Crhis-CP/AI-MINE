@@ -14,7 +14,7 @@ import { Section } from "../parts/section.tsx";
 import { lawPath, ruleAnchor } from "./address.ts";
 import { Axis } from "./axis.tsx";
 import { Row, useOpenRows } from "./blocks.tsx";
-import { axisPlaces, dollars, generalDocuments, lapsedOn, placeOn, projectsOf, type RuleSet, ruleOn } from "./model.ts";
+import { axisPlaces, dollars, generalDocuments, lapsedOn, localOn, placeOn, projectsOf, type RuleSet, ruleOn, standingOn } from "./model.ts";
 import { Announced, Aside, DocumentLink, Facts, INLINE_LINK, Lapsed, PageTitle, Quote, Wording } from "./parts.tsx";
 import { useLawView } from "./view.tsx";
 
@@ -173,7 +173,7 @@ const RuleRow = memo(
     const { step, now, missing, lapsed, since, fresh, next } = ruleOn(rule, on, today);
     const was = fresh && since?.before_state === "earlier" ? since.before : null;
     const drafts = on >= today ? rule.proposed.filter(({ change }) => change !== "restated") : [];
-    const local = rule.local.filter((own) => own.on <= on);
+    const local = localOn(rule.local, on);
     return (
       <Row
         anchor={ruleAnchor(rule.id)}
@@ -280,16 +280,17 @@ export function Rules({ set, day: chosenDay, onDay, onJump, className = "" }: Pa
   });
   const read = held ? scrub.now : chosen;
   const on = places[read]!.date,
-    // A day of the reader's own, between two changes: the rules of the change before it.
-    asked = read === chosen && chosenDay > on ? chosenDay : null;
+    // A day of the reader's own, between two of the row: the rules are read as of that day all the same.
+    asked = read === chosen && chosenDay > on ? chosenDay : null,
+    standing = asked && standingOn(set.groups, asked, today);
   const fresh = set.groups.reduce((sum, { rules }) => sum + rules.filter((rule) => ruleOn(rule, on, today).fresh).length, 0);
   // How long they stood: to the day before the next change, or to this day.
   const following = places[read + 1],
     until = following?.rules ? dateBeside(addDays(following.date, -1), on) : null;
-  const stood = asked
-    ? until
-      ? words.sameFrom(date(on), until)
-      : words.sameSince(date(on))
+  const stood = standing
+    ? standing.to
+      ? words.sameFrom(date(standing.from), dateBeside(standing.to, standing.from))
+      : words.sameSince(date(standing.from))
     : on === today
       ? fresh > 0 && words.freshNow(fresh)
       : [
@@ -371,7 +372,7 @@ export function Rules({ set, day: chosenDay, onDay, onJump, className = "" }: Pa
               <RuleRow
                 key={rule.id}
                 rule={rule}
-                on={on}
+                on={asked ?? on}
                 urls={urls}
                 open={opened.isOpen(rule.id)}
                 onToggle={() => opened.toggle(rule.id)}

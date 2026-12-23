@@ -29,7 +29,21 @@ import { addDays } from "@amp/contracts/time";
 import { filtersOf, lawsPath, oldListPath } from "../reader/laws/address.ts";
 import { documentGroups, type LawEntry, monthBeads, nextNote, periodName, setsByCountry } from "../reader/laws/lists.ts";
 import { wordsFor } from "../reader/i18n/locale.ts";
-import { axisPlaces, changedWords, daysAhead, placeName, placeOn, ruleOn, rulesBegin, sinceStep, usedIn } from "../reader/laws/model.ts";
+import {
+  axisPlaces,
+  changedWords,
+  daysAhead,
+  localOn,
+  placeName,
+  placeOn,
+  type RuleSet,
+  ruleOn,
+  rulesBegin,
+  setOutline,
+  sinceStep,
+  standingOn,
+  usedIn,
+} from "../reader/laws/model.ts";
 import { articleOf, findWords, locate, type TextBlock } from "../reader/laws/text-model.ts";
 import { titleParts } from "../reader/laws/title.server.ts";
 import { lawWords } from "../reader/laws/words.ts";
@@ -212,6 +226,45 @@ test("the row of days has today on it, in order, and a day between two changes b
   assert.ok(places.every(({ x }, i) => x > 0 && x < 1 && (i === 0 || x > places[i - 1]!.x)));
   assert.equal(placeOn(places, "2025-06-01"), 0);
   assert.equal(placeOn(places, "2020-01-01"), -1);
+});
+
+test("between two days of the row a province's own rule may begin, or a term run out: the day picked is read as it was", () => {
+  const own = step("2026-06-08", "省里另定", { until: "2028-06-07" });
+  const on = (day: string) => localOn([own], day).length;
+  assert.deepEqual([on("2026-06-07"), on("2026-06-08"), on("2028-06-07"), on("2028-06-08")], [0, 1, 1, 0]);
+  const rule = (steps: LawStep[], local: LawStep[] = []) => ({ id: "x", item: "x", about: null, at: null, proposed: [], steps, local });
+  // The first document's term is overtaken by the second, whose own has run out with nothing after it.
+  const steps = [step("2025-07-01", "五年", { until: "2026-08-31" }), step("2026-06-15", "十年", { until: "2026-11-30" })];
+  const standing = (day: string) => standingOn([{ title: "x", title_en: "x", rules: [rule(steps, [own])] }], day, TODAY);
+  assert.deepEqual(standing("2025-12-01"), { from: "2025-07-01", to: "2026-06-07" });
+  assert.deepEqual(standing("2026-06-10"), { from: "2026-06-08", to: "2026-06-14" });
+  assert.deepEqual(standing("2026-07-01"), { from: "2026-06-15", to: "2026-11-30" });
+  assert.deepEqual(standing("2026-12-10"), { from: "2026-12-01", to: null }, "the province's own ends in 2028: nothing is said of the time until then");
+  // Of the days ahead only what is known: a change announced, and a term over by the day asked about.
+  steps.push(step("2028-09-01", "二十年"));
+  assert.deepEqual(standing("2028-06-01"), { from: "2026-12-01", to: null });
+  assert.deepEqual(standing("2028-07-01"), { from: "2028-06-08", to: "2028-08-31" });
+});
+
+test("the copied text says what a province has of its own, also where nothing is laid down for the whole country", () => {
+  const place = { code: "CN-XJ", label: "新疆维吾尔自治区", label_en: "Xinjiang", parent: { code: "CN", label: "中国", label_en: "China" } };
+  const own = step("2026-06-08", "省里另定", { place, clause: "第十条" } as Partial<LawStep>);
+  const rule = (item: string, steps: LawStep[]) => ({ id: item, item, about: null, at: null, proposed: [], steps, local: [own] });
+  const set = {
+    as_of: TODAY,
+    set: { id: "x", name: "用地", name_en: "Land", place: place.parent, summary: "一句话。" },
+    groups: [{ title: "期限", title_en: "Terms", rules: [rule("一期多久", [step("2025-07-01", "五年")]), rule("多久能再报", [])] }],
+  } as unknown as RuleSet;
+  const copied = (on: string) => setOutline(set, on, zh, "https://x.test", { date: (day) => day, place: ({ label }) => label, english: false }).split("\n");
+  assert.deepEqual(copied("2026-06-07").slice(3, -2), ["", "期限", "· 一期多久：五年（2025-07-01）"]);
+  assert.deepEqual(copied(TODAY).slice(3, -2), [
+    "",
+    "期限",
+    "· 一期多久：五年（2025-07-01）",
+    "  新疆维吾尔自治区：省里另定（2026-06-08 第十条）",
+    "· 多久能再报",
+    "  新疆维吾尔自治区：省里另定（2026-06-08 第十条）",
+  ]);
 });
 
 test("the words a rule did not have before are marked, none is lost, and another wording is left as it is", () => {
@@ -674,6 +727,9 @@ test("a set of rules reads as it did on the day the address names, and turns to 
   const row = page.locator(`#rule-${rule.id}`);
   await expect(row).toContainText(was.before!);
   await expect(row).not.toContainText(was.now!);
+  // Of a day past everything announced nothing is known: the page reads as it does now.
+  await page.goto(`${web.origin}/policies/rules/${set.set.id}?on=2099-01-01`);
+  await expect(page.getByRole("heading", { name: zh.rulesNow, exact: true })).toBeVisible();
   await page.goto(`${web.origin}/policies/rules/${set.set.id}`);
   await expect(row).toContainText(rule.steps.filter(({ on }) => on <= TODAY).at(-1)!.now!);
   const days = page.getByRole("slider");
@@ -690,6 +746,27 @@ test("a set of rules reads as it did on the day the address names, and turns to 
   await days.focus();
   await page.keyboard.press("End");
   await expect(page).toHaveURL(`${web.origin}/policies/rules/${set.set.id}`);
+});
+
+test("a day between two changes is read as of that day: a province's own rule stands from the day it began", async (t) => {
+  const { items } = await asked("/api/v3/policies/rule-sets", V3LawRuleSets);
+  const page = await pageAt(t, WIDE);
+  let seen = 0;
+  for (const { id } of items) {
+    const { groups, changed_on } = await asked(`/api/v3/policies/rule-sets/${id}`, V3LawRuleSet);
+    const between = ({ on }: LawStep) => on > changed_on[0]!.date && on < TODAY && !changed_on.some(({ date }) => date === on);
+    const rule = groups.flatMap(({ rules }) => rules).find(({ local }) => local.some(between));
+    const own = rule?.local.find(between);
+    if (!rule || !own) continue;
+    seen++;
+    const row = page.locator(`#rule-${rule.id}`);
+    await page.goto(`${web.origin}/policies/rules/${id}?on=${own.on}`);
+    await expect(row).toContainText(own.now!);
+    await page.goto(`${web.origin}/policies/rules/${id}?on=${addDays(own.on, -1)}`);
+    await expect(row).toBeVisible();
+    await expect(row).not.toContainText(own.now!);
+  }
+  if (!seen) t.diagnostic("no province's own rule begins between two changes: nothing to look at");
 });
 
 test("the days of a set are pressed where they stand at the top of the screen, or any day is picked by its date", async (t) => {

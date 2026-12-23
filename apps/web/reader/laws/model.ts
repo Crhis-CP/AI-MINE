@@ -1,6 +1,7 @@
 // What the law pages work out from the answers (TASK-1071). Pure functions, so tests can hold them to real documents;
 // what is in force, what came of a rule and which days are ahead is the API's to say (modules/policy/backend/laws).
 import type { LawChange, LawDay, LawDuty, LawListed, LawPlace, LawRuleState, LawStatus, LawStep, V3LawBrief, V3LawRuleSet } from "@amp/contracts/http/laws";
+import { addDays } from "@amp/contracts/time";
 import { dayLabel, type StatedNext } from "../lib/dates.ts";
 import { plain } from "../lib/held.ts";
 import type { LawWords } from "./words.ts";
@@ -317,6 +318,26 @@ const yearBefore = (day: string) => `${Number(day.slice(0, 4)) - 1}${day.slice(4
 /** The day a wording ran out with its document's term, once it has; nothing newer has been found in its place. */
 export const lapsedOn = (until: string | null, day: string): string | null => (until !== null && until < day ? until : null);
 
+/** What the provinces have of their own for a rule on a day. */
+export const localOn = (local: readonly LawStep[], day: string): LawStep[] => local.filter(({ on, until }) => on <= day && !lapsedOn(until, day));
+
+/**
+ * From when to when the rules read as they do on a day. Between two days of the row a province's own may begin, or a
+ * document's term run out with nothing in its place. `to` is null where no change is known to follow: that a term ends
+ * years from now says nothing of what the rules will be until then.
+ */
+export function standingOn(groups: RuleSet["groups"], day: string, today: string): { from: string; to: string | null } {
+  const runs = groups.flatMap(({ rules }) => rules).flatMap(({ steps, local }) => [steps, ...local.map((own) => [own])]);
+  const begun = runs.flat().map(({ on }) => on);
+  const ended = runs.flatMap((run) => run.flatMap(({ until }, i) => (until === null || (run[i + 1] && run[i + 1]!.on <= until) ? [] : [addDays(until, 1)])));
+  const turns = [...begun, ...ended].sort();
+  const next = turns.find((turn) => turn > day);
+  return {
+    from: turns.findLast((turn) => turn <= day) ?? day,
+    to: next && (next <= today || begun.includes(next)) ? addDays(next, -1) : null,
+  };
+}
+
 /** What a rule was on a day. */
 export interface RuleOn {
   /** The step in force, with its document and its official words; null where there was none, or none was found. */
@@ -382,13 +403,15 @@ export function setOutline(
   url: string,
   view: { date: (date: string) => string; place: (place: LawPlace) => string; english: boolean },
 ): string {
+  const source = ({ document, clause }: LawStep) => [document.label, clause].filter(Boolean).join(" ");
   const lines = groups.flatMap(({ title, title_en, rules }) => {
     const said = rules.flatMap((rule) => {
       const { now, step, lapsed, next } = ruleOn(rule, on, as_of);
-      const source = step ? [step.document.label, step.clause].filter(Boolean).join(" ") : null;
-      const aside = [source, lapsed && words.lapsed(view.date(lapsed))].filter(Boolean).join(" · ");
+      const aside = [step && source(step), lapsed && words.lapsed(view.date(lapsed))].filter(Boolean).join(" · ");
       const coming = next ? `${words.stop}${words.from(view.date(next.on))} ${next.now ?? words.missingRule.removed}` : "";
-      return now === null ? [] : [`· ${rule.item}${words.colon}${now}${aside && words.aside(aside)}${coming}`];
+      const local = localOn(rule.local, on).map((own) => `  ${view.place({ ...own.place, parent: null })}${words.colon}${own.now}${words.aside(source(own))}`);
+      if (now === null) return local.length ? [`· ${rule.item}`, ...local] : [];
+      return [`· ${rule.item}${words.colon}${now}${aside && words.aside(aside)}${coming}`, ...local];
     });
     return said.length ? [`\n${view.english ? title_en : title}`, ...said] : [];
   });

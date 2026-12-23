@@ -30,8 +30,10 @@ const DAY = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
 export async function loader({ params, request }: Route.LoaderArgs) {
   const { body } = await readSite(request, `/api/v3/policies/rule-sets/${encodeURIComponent(params.id)}`, held(V3LawRuleSet));
   const { content_version: version, generated_at: _read, ...set } = body;
-  const on = new URL(request.url).searchParams.get("on");
-  return data({ set, version, on: on && DAY.test(on) ? on : null, title: titleParts(set.set.name), base: siteAddress() }, { headers: readerPageHeaders() });
+  const asked = new URL(request.url).searchParams.get("on");
+  // Past both today and the last change announced nothing is known of the rules: such a day is no day to read them on.
+  const on = asked && DAY.test(asked) && [set.as_of, ...set.changed_on.map(({ date }) => date)].some((known) => asked <= known) ? asked : null;
+  return data({ set, version, on, title: titleParts(set.set.name), base: siteAddress() }, { headers: readerPageHeaders() });
 }
 
 export function headers({ loaderHeaders }: Route.HeadersArgs) {
