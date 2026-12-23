@@ -60,6 +60,7 @@ import { ensureQueue, QUEUES } from "../jobs/queue.ts";
 import { enqueueJob as enqueue } from "../jobs/module-queues.ts";
 import { publishArticleTx } from "../publication/publish.ts";
 import { mergeStoryInto } from "./merge.ts";
+import { keptApart, separated, separatedPairs } from "../pipeline/events/story-merges.ts";
 import { pickRepresentative } from "../publication/representative.ts";
 import {
   type DecisionCandidate,
@@ -1130,6 +1131,9 @@ export async function consolidate(storyIds: number[], opts: { dryRun?: boolean }
   const [anchor, ...others] = roots as [StoryRoot, ...StoryRoot[]];
   const out: Consolidation[] = [];
   for (const other of others) {
+    // Two stories a person took apart (an undone merge) are not put to the judge again: only a person merges them.
+    // Read for each pair in turn, since a merge made in this loop moves where a story lives.
+    if (await keptApart(sql, anchor.storyId, other.storyId)) continue;
     const base = {
       from: other.storyId,
       into: anchor.storyId,
@@ -1367,8 +1371,17 @@ export async function remergeSingleReportFacts(opts: { maxCalls?: number; dryRun
     .slice(0, REMERGE_MAX_PAIRS);
   const moved = new Set<number>(),
     grown = new Set<number>();
+  // Two stories a person took apart are not brought together report by report either: no judgement, no move. Read
+  // anew after every move: a move may redirect the story it emptied, and the pair then lives on under the other address.
+  let apart = await separatedPairs();
+  const move = async (...args: Parameters<typeof moveSingleReport>) => {
+    const done = await moveSingleReport(...args);
+    if (done) apart = await separatedPairs();
+    return done;
+  };
   for (const { single, partner } of ordered) {
     if (moved.has(single.fact_id) || grown.has(single.fact_id) || moved.has(partner.fact_id)) continue;
+    if (separated(apart, single.story_id, partner.story_id)) continue;
     try {
       const [own] = await candidateViews([{ factId: single.fact_id, storyId: single.story_id, factTitle: single.fact_title, score: 1 }]);
       const [target] = await candidateViews(
@@ -1381,7 +1394,7 @@ export async function remergeSingleReportFacts(opts: { maxCalls?: number; dryRun
       // Certain duplicates (same title or document, same day, near-identical) move without a model call.
       if (certainDuplicate(partner.score, own.report, target.report)) {
         const rule = { relation: "SAME_OCCURRENCE" as Relation, confidence: 1, receiptId: null, score: partner.score };
-        if (opts.dryRun || (await moveSingleReport(single, own, target, rule, control))) {
+        if (opts.dryRun || (await move(single, own, target, rule, control))) {
           out.merged.push({ articleId: single.article_id, fromFactId: single.fact_id, intoFactId: target.factId });
           out.ruled = (out.ruled ?? 0) + 1;
           moved.add(single.fact_id);
@@ -1401,7 +1414,7 @@ export async function remergeSingleReportFacts(opts: { maxCalls?: number; dryRun
       if (verdict.reused) out.calls--;
       const same = verdict.relation === "SAME_OCCURRENCE" && firmlyTied(verdict.relation, verdict.confidence);
       if (!same || opts.dryRun) await completeReceipt(sql, verdict.receiptId);
-      if (same && (opts.dryRun || (await moveSingleReport(single, own, target, { ...verdict, score: partner.score }, control)))) {
+      if (same && (opts.dryRun || (await move(single, own, target, { ...verdict, score: partner.score }, control)))) {
         out.merged.push({ articleId: single.article_id, fromFactId: single.fact_id, intoFactId: target.factId });
         moved.add(single.fact_id);
         grown.add(target.factId);
@@ -1450,6 +1463,8 @@ async function moveSingleReport(
       WHERE fa.fact_id = ${target.factId} AND fa.article_id = ${target.report.articleId!} AND f.story_id = ${target.storyId}
         AND fa.role IN ('primary', 'report') AND st.merged_into IS NULL`;
     if (!live) return null;
+    // Asked once more under the membership lock: an undo, or an earlier move of this run, may have come in since the pair was picked.
+    if (single.story_id !== target.storyId && (await keptApart(tx, single.story_id, target.storyId))) return null;
     await captureEventWithdrawal(tx, single.article_id);
     const [primary] = await tx`SELECT 1 FROM fact_articles WHERE fact_id = ${target.factId} AND role = 'primary'`;
     await tx`DELETE FROM fact_articles WHERE fact_id = ${single.fact_id} AND article_id = ${single.article_id}`;

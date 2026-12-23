@@ -26,6 +26,7 @@ import { computeHotRanking } from "../events/hot.ts";
 import { latestHotRanking } from "../events/hot-read.ts";
 import { audit, previousAuditedCommand } from "./auth.ts";
 import { Conflict } from "./sources.ts";
+import { StoryMergeRefused, type StoryMergeRefusal, storyMergeLog, undoStoryMerge } from "../pipeline/events/story-merges.ts";
 
 export async function searchContent(q: string) {
   const term = q.trim();
@@ -86,6 +87,8 @@ export async function contentChain(id: string) {
     override: override[0] ?? null,
     ledger,
     membership,
+    // The merges the report's stories took part in: what "undo this merge" goes by.
+    storyMerges: await storyMergeLog([...new Set(membership.flatMap((m) => (m.story_id === null ? [] : [Number(m.story_id)])))]),
     decisions,
     deliveries,
     history,
@@ -344,6 +347,31 @@ export async function mergeStories(fromId: number, intoId: number, reason: strin
   const found = await sql<{ id: number }[]>`SELECT id FROM stories WHERE id IN (${fromId}, ${intoId})`;
   if (found.length < 2) throw new Error("story not found");
   throw new Conflict("两个事件都必须是未合并的事件");
+}
+
+const MERGE_UNDO_REFUSED: Record<Exclude<StoryMergeRefusal, "merge_missing">, string> = {
+  no_reason: "撤销合并须填写原因",
+  already_undone: "这次合并已经撤销过",
+  moved_on: "被并入的事件现在不在这次合并的目标事件里，无法按这条记录撤销",
+  survivor_merged: "目标事件后来又并入了别的事件，请先撤销那一次合并",
+  nothing_to_restore: "这次合并挪过来的事实已不在目标事件里，或已经没有报道（被人工挪到别处的报道不会自动放回），没有可还原的内容",
+  survivor_emptied: "目标事件自己的报道都已移走，撤销后它会变成没有报道的空事件",
+};
+
+/**
+ * Undoes one story merge by its record: the merged story stands on its own again with the facts the merge moved, and
+ * the two are not merged again automatically. Null when there is no such merge.
+ */
+export async function undoStoryMergeAsAdmin(mergeId: string, reason: string, actor: string) {
+  // The number as written, digits only: "0x10" and "1e2" name no merge.
+  if (!/^[1-9]\d{0,14}$/.test(mergeId)) return null;
+  try {
+    return await undoStoryMerge({ mergeId: Number(mergeId), reason, actor });
+  } catch (error) {
+    if (!(error instanceof StoryMergeRefused)) throw error;
+    if (error.refusal === "merge_missing") return null;
+    throw new Conflict(MERGE_UNDO_REFUSED[error.refusal]);
+  }
 }
 
 /** Minimal current exceptions for operations; no source body or human draft is exposed. */

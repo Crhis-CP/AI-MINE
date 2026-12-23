@@ -798,6 +798,10 @@
       "module": "events",
       "access": "business"
     },
+    "events.story_merges": {
+      "module": "events",
+      "access": "business"
+    },
     "events.fact_timing": {
       "module": "events",
       "access": "business"
@@ -1207,6 +1211,7 @@
     "packages/backend/src/pipeline/events/agreement.ts": "events",
     "packages/backend/src/pipeline/events/order-repair.ts": "events",
     "packages/backend/src/pipeline/events/converge.ts": "events",
+    "packages/backend/src/pipeline/events/story-merges.ts": "events",
     "packages/backend/src/pipeline/rank/project.ts": "publication",
     "packages/backend/src/pipeline/rank/read.ts": "publication"
   }
