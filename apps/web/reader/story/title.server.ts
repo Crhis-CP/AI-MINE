@@ -25,8 +25,18 @@ const NAME_EM = 10;
 const width = (text: string): number =>
   [...text].reduce((sum, char) => sum + (/[\p{Script=Han}（）《》“”，：、]/u.test(char) ? 1 : /\p{Lu}/u.test(char) ? 0.7 : char === " " ? 0.25 : 0.56), 0);
 
-/** Words the dictionary lacks and splits: a metal's mine, a comparison, a currency, the battery maker. */
-const WHOLE = /[铜金银铁锂镍钴锌铅锡钨锰铬钼铝铀煤铂钯锑]矿|[快慢高低早晚优大小多少强弱]于|兰特|比索|宁德时代/g;
+/** Words the dictionary lacks and splits: a metal's mine, a comparison, a currency, a name, what laws are full of. */
+const WHOLE = new RegExp(
+  [
+    "[铜金银铁锂镍钴锌铅锡钨锰铬钼铝铀煤铂钯锑]矿",
+    "[快慢高低早晚优大小多少强弱]于",
+    "每[个家份座处项]|年底前|上一年|没停工|单独占|汇进来|出矿口",
+    "[新老旧](?:标准|办法|程序|规程|细则|电源|矿山|铁路)",
+    "非煤矿山?|征求意见|不动产权证书",
+    "兰特|比索|宁德时代|何塞玛丽亚|维库尼亚|奥拉罗斯|菲尼克斯",
+  ].join("|"),
+  "g",
+);
 function wordsOf(title: string): Array<{ segment: string; isWordLike: boolean }> {
   const whole = [...title.matchAll(WHOLE)].map((match) => ({ from: match.index, to: match.index + match[0].length }));
   const words: Array<{ segment: string; isWordLike: boolean }> = [];

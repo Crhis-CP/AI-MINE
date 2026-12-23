@@ -1,20 +1,17 @@
-// The saved articles and regulations (TASK-0944), beside the tracked events on one page since TASK-1043: newest first
-// under 今天 / 本周 / 更早, with a switch by kind when both kinds are saved. Only what the API confirms now is shown;
-// references that are not public any more are counted and removed together; a failed read says so and can be tried again.
-// Pressing a bookmark takes the save away and leaves the row where it is, hollow, until the page is left: a wrong press
-// is put right by pressing again.
+// The saved articles (TASK-0944), beside what is tracked on one page since TASK-1043: newest first under 今天 / 本周 /
+// 更早. Only what the API confirms now is shown; references that are not public any more are counted and removed together;
+// a failed read says so and can be tried again. Pressing a bookmark takes the save away and leaves the row where it is,
+// hollow, until the page is left: a wrong press is put right by pressing again.
 import { useRef, useState } from "react";
 import { Link } from "react-router";
-import { markRead, removeStar, toggleStar, useReadSet, useStarred } from "../../app/lib/local-state.ts";
+import { type LocalStarredItem, markRead, removeStar, toggleStar, useReadSet, useStarred } from "../../app/lib/local-state.ts";
 import { fill, type Locale, localizedPath } from "../i18n/locale.ts";
 import { BANNER_BUTTON, Banner } from "../parts/banner.tsx";
 import { ACTION } from "../parts/phone-actions.tsx";
 import { Icon } from "../shell/icons.tsx";
-import { groupSaved, KINDS, type Kind, keyOf, kindCounts, type Saved, savedArticles } from "./list.ts";
+import { groupSaved, savedArticles } from "./list.ts";
 import { type Entry, useSavedContent } from "./reads.ts";
 import { type SavedWords, savedWords, storeMessage } from "./words.ts";
-
-const TAG = "mr-1 inline-block rounded-[6px] bg-accent-soft px-1.5 font-semibold text-accent";
 
 function Row({
   saved,
@@ -25,7 +22,7 @@ function Row({
   locale,
   onToggle,
 }: {
-  saved: Saved;
+  saved: LocalStarredItem;
   entry: Extract<Entry, { state: "ready" }>;
   kept: boolean;
   unread: boolean;
@@ -33,9 +30,9 @@ function Row({
   locale: Locale;
   onToggle: () => void;
 }) {
-  const title = entry.kind === "item" && locale === "en" ? (entry.englishTitle ?? entry.title) : entry.title;
+  const title = locale === "en" ? (entry.englishTitle ?? entry.title) : entry.title;
   return (
-    <li className="flex items-center gap-3 border-t border-line-soft first:border-t-0" data-saved-row={keyOf(saved)} data-kept={kept}>
+    <li className="flex items-center gap-3 border-t border-line-soft first:border-t-0" data-saved-row={saved.id} data-kept={kept}>
       {unread && kept ? (
         <span role="img" aria-label={words.unread} className="size-2 flex-none rounded-full bg-[var(--gold)]" />
       ) : (
@@ -43,19 +40,11 @@ function Row({
       )}
       <Link
         to={localizedPath(entry.to, locale)}
-        onClick={saved.type === "item" ? () => markRead(saved.id) : undefined}
+        onClick={() => markRead(saved.id)}
         className={`group min-w-0 flex-1 py-3.5 transition-opacity ${kept ? "" : "opacity-50"}`}
       >
         <span className="line-clamp-2 text-[17px] font-semibold leading-[22px] text-ink group-hover:text-accent">{title}</span>
-        <span className="mt-1 block truncate text-[13px] leading-[18px] text-ink-3">
-          {/* A real space after the tag: read aloud or copied, the kind and the source are two words. */}
-          {words.tags[saved.type] && (
-            <>
-              <span className={TAG}>{words.tags[saved.type]}</span>{" "}
-            </>
-          )}
-          {entry.kind === "item" ? entry.source : entry.authority}
-        </span>
+        <span className="mt-1 block truncate text-[13px] leading-[18px] text-ink-3">{entry.source}</span>
       </Link>
       <button
         type="button"
@@ -121,74 +110,46 @@ export function ArticlesWaiting() {
   );
 }
 
-/** `asked`: the kind the address names, or null for both. */
-export function Articles({ asked, locale }: { asked: Kind | null; locale: Locale }) {
+export function Articles({ locale }: { locale: Locale }) {
   const words = savedWords(locale);
   const saved = savedArticles(useStarred());
   const read = useReadSet();
   const [error, setError] = useState<string | null>(null);
   // Every reference seen during this visit, as it was first seen: a save taken away stays in its place, and one
   // put back does not jump to the top.
-  const seen = useRef(new Map<string, Saved>());
-  for (const ref of saved) if (!seen.current.has(keyOf(ref))) seen.current.set(keyOf(ref), ref);
+  const seen = useRef(new Map<string, LocalStarredItem>());
+  for (const ref of saved) if (!seen.current.has(ref.id)) seen.current.set(ref.id, ref);
   const shown = [...seen.current.values()];
-  const kept = new Set(saved.map(keyOf));
+  const kept = new Set(saved.map((ref) => ref.id));
   const { entries, busy, stale, retry } = useSavedContent(shown);
 
-  const counts = kindCounts(saved);
-  const present = KINDS.filter((kind) => counts[kind] > 0);
-  const kind = asked && counts[asked] > 0 ? asked : null;
-  const inKind = (ref: Saved) => !kind || ref.type === kind;
-  const stateOf = (state: Entry["state"]) => saved.filter((ref) => inKind(ref) && entries.get(keyOf(ref))?.state === state);
+  const stateOf = (state: Entry["state"]) => saved.filter((ref) => entries.get(ref.id)?.state === state);
   const gone = stateOf("gone");
   const unknown = stateOf("unknown");
   // A row is drawn for what is readable now, and for what is still being read; what is not public or not readable
   // is counted above the list instead, since nothing can be said about it but that.
-  const groups = groupSaved(shown.filter(inKind), new Date())
-    .map((group) => ({
-      ...group,
-      refs: group.refs.filter((ref) => entries.get(keyOf(ref))?.state === "ready" || (!entries.has(keyOf(ref)) && kept.has(keyOf(ref)))),
-    }))
+  const groups = groupSaved(shown, new Date())
+    .map((group) => ({ ...group, refs: group.refs.filter(({ id }) => entries.get(id)?.state === "ready" || (!entries.has(id) && kept.has(id))) }))
     .filter((group) => group.refs.length > 0);
-  const toggle = (ref: Saved) => {
-    const result = kept.has(keyOf(ref)) ? removeStar(ref.id, ref.type) : toggleStar({ id: ref.id, type: ref.type });
+  const toggle = ({ id }: LocalStarredItem) => {
+    const result = kept.has(id) ? removeStar(id) : toggleStar({ id });
     setError(result.ok ? null : storeMessage(result.message, locale));
   };
-  const removeAll = (refs: Saved[]) => {
+  const removeAll = (refs: LocalStarredItem[]) => {
     let failure: string | null = null;
-    for (const ref of refs) {
-      const result = removeStar(ref.id, ref.type);
+    for (const { id } of refs) {
+      const result = removeStar(id);
       if (!result.ok) failure = storeMessage(result.message, locale);
     }
     setError(failure);
-  };
-  const choice = (key: Kind | "all", label: string, count: number) => {
-    const on = key === (kind ?? "all");
-    return (
-      <Link
-        key={key}
-        to={localizedPath(`/starred?k=${key === "all" ? "saved" : key}`, locale)}
-        preventScrollReset
-        aria-current={on ? "page" : undefined}
-        className={`num inline-flex min-h-11 items-center rounded-full px-4 text-[15px] ${on ? "bg-accent-soft font-semibold text-accent-ink" : "text-ink-3 hover:text-ink"}`}
-      >
-        {fill(label, { count })}
-      </Link>
-    );
   };
   // Nothing to draw and nothing to report: also after the last unavailable save was removed.
   const empty = groups.length === 0 && gone.length === 0 && unknown.length === 0;
   return (
     <div className={empty ? "" : "lg:max-w-[960px]"} aria-busy={busy} data-saved-list="">
       <p role="status" className="sr-only">
-        {busy && shown.some((ref) => !entries.has(keyOf(ref))) ? words.loading : ""}
+        {busy && shown.some((ref) => !entries.has(ref.id)) ? words.loading : ""}
       </p>
-      {present.length > 1 && (
-        <nav aria-label={words.kindLabel} data-saved-kinds="" className="-ml-1 mb-3 flex flex-wrap gap-1">
-          {choice("all", words.all, saved.length)}
-          {present.map((each) => choice(each, words.kinds[each], counts[each]))}
-        </nav>
-      )}
       {error && (
         <p role="alert" className="mb-3 text-[15px] leading-[22px] text-hot">
           {error}
@@ -234,20 +195,20 @@ export function Articles({ asked, locale }: { asked: Kind | null; locale: Locale
             </h2>
             <ul className="card py-1 pl-4 pr-1 lg:pl-5 lg:pr-2">
               {group.refs.map((ref) => {
-                const entry = entries.get(keyOf(ref));
+                const entry = entries.get(ref.id);
                 return entry?.state === "ready" ? (
                   <Row
-                    key={keyOf(ref)}
+                    key={ref.id}
                     saved={ref}
                     entry={entry}
-                    kept={kept.has(keyOf(ref))}
-                    unread={ref.type === "item" && !read.has(ref.id)}
+                    kept={kept.has(ref.id)}
+                    unread={!read.has(ref.id)}
                     words={words}
                     locale={locale}
                     onToggle={() => toggle(ref)}
                   />
                 ) : (
-                  <Waiting key={keyOf(ref)} />
+                  <Waiting key={ref.id} />
                 );
               })}
             </ul>

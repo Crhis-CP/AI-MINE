@@ -79,7 +79,7 @@ async function readQuotes(cards: Card[], signal: AbortSignal): Promise<Record<st
 async function readEvents(cards: Card[], known: EventLines, today: string, signal: AbortSignal): Promise<EventLines> {
   const ids = eventsOf(cards).filter((id) => !known.lines[known.moved[id] ?? id]);
   if (!ids.length) return NO_EVENTS;
-  const { stories } = await readStories(ids, signal);
+  const { found: stories } = await readStories(ids, signal);
   const found: EventLines = { lines: {}, moved: {} };
   for (const [id, story] of stories) {
     found.lines[story.id] = eventLine(story, today);

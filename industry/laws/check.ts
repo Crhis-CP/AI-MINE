@@ -138,14 +138,18 @@ interface Claim {
   slack?: number;
 }
 
-/** 底账中文里的数和日子。文号、条款号是出处不是内容，不在这里核。 */
-export function claimsIn(text: string): Claim[] {
-  const claims: Claim[] = [];
-  let rest = text
+/** 去掉文号、条款号：那是出处，不是内容。 */
+const contentOf = (text: string) =>
+  text
     .replace(/\d+\/\d{4}/g, " ")
     .replace(/第\s?[\d.]+(?:\s?[、至到～-]\s?[\d.]+)*\s?(?:条|款|项|号|章|编|目)(?:之\d+)?/g, " ")
     .replace(/〔\d{4}〕\s?\d+\s?号/g, " ")
     .replace(/附件\s?\d+/g, " ");
+
+/** 底账中文里的数和日子。 */
+export function claimsIn(text: string): Claim[] {
+  const claims: Claim[] = [];
+  let rest = contentOf(text);
   rest = rest.replace(/(\d{4})年(?:(\d{1,2})月(?:(\d{1,2})日)?)?|(\d{1,2})月(\d{1,2})日/g, (raw, y, m, d, m2, d2) => {
     if (m || m2) claims.push({ raw, day: { y: y ? Number(y) : null, m: Number(m ?? m2), d: d || d2 ? Number(d ?? d2) : null } });
     else claims.push({ raw, value: Number(y) });
@@ -170,6 +174,10 @@ export interface Allowed {
   derived: Readonly<Record<string, string>>;
 }
 
+/** 中文里照这个写法写的每一处：前后不能还连着别的数。 */
+const spotsOf = (figure: string) => new RegExp(`(?<![\\d.,])${figure.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\d|[.,]\\d)`, "gu");
+const BARE = /^[\d.,]+$/;
+
 /** 返回找不到出处的那些写法；空数组就是都有出处。 */
 export function unsourced(text: string, allowed: Allowed): string[] {
   const numbers = numbersInSource(allowed.quotes);
@@ -178,7 +186,12 @@ export function unsourced(text: string, allowed: Allowed): string[] {
     ...allowed.days.map((day) => ({ y: Number(day.slice(0, 4)), m: Number(day.slice(5, 7)), d: Number(day.slice(8, 10)) })),
   ];
   const missing: string[] = [];
-  for (const claim of claimsIn(text)) {
+  // derived 里连着单位写的（“2 年”），只管这样写的那几处；同一句里的“2 亿美元”照样要在引文里找到。
+  const told = Object.keys(allowed.derived)
+    .filter((key) => !BARE.test(key))
+    .sort((a, b) => b.length - a.length)
+    .reduce((rest, key) => rest.replace(spotsOf(key), " "), text);
+  for (const claim of claimsIn(told)) {
     if (Object.keys(allowed.derived).some((key) => key === claim.raw || key.replace(/\s/g, "") === claim.raw.replace(/\s/g, ""))) continue;
     if (claim.day) {
       const { y, m, d } = claim.day;
@@ -219,6 +232,53 @@ export function quoted(original: string, quote: string): boolean {
   return true;
 }
 
+/** 说条件、例外的词。 */
+const CONDITION =
+  /除外|另有|但是|^但|不适用|原则上|前提|经[^，。；]{0,20}(?:同意|论证|评估|批准|确认)|符合[^，。；]{2,30}的$|\b(?:salvo|excepto|except[uú]\w+|excepción|siempre que|siempre y cuando|en la medida|sin perjuicio|a condición|previ[ao]s?|no obstante|acreditando|únicamente|s[oó]lo)\b/i;
+/** 另起一句，说的还是上一句的条件。 */
+const GOES_ON = /^(?:但|前款|上述|sin perjuicio|no obstante|se except|quedan? except)/i;
+/** 引文里写了，中文里也该有着落的：左边是原文的词，右边是中文里认得的说法。 */
+const ALSO_SAID: readonly (readonly [RegExp, RegExp])[] = [
+  [/除外|不适用|\b(?:salvo|excepto|except[uú]\w+|excepción)\b/i, /除|不[算用罚受管含包适]|例外|才|以外/],
+  [/同意|\bconformidad previa\b/i, /同意/],
+  [/论证/, /论证/],
+  [/原则上/, /原则|一般/],
+  [/\b(?:siempre que|siempre y cuando|en la medida|a condición)\b/i, /才|要|前提|的话|只|得|能|必须|证明|符合/],
+];
+/**
+ * 条件和例外最容易漏在两处：引文停在半句，后半句的条件没引；引了，中文没提。把两种都列出来让人看一眼。
+ * 只是提醒，不算错：和这一条无关的，看过就行。条件写在别的条文、别的文件里的，这里看不出来。
+ */
+export function conditionsToCheck(original: string, { quote, text }: { quote: string; text: string }): string[] {
+  const sentences = original.replace(/\s+/g, " ").split(/(?<=。)|(?<=[.;]) (?=[A-ZÁÉÍÓÚ“"(])/u);
+  let end = 0;
+  const pieces = sentences.flatMap((sentence, at) =>
+    sentence.split(/(?<=[，；：,;:])/u).map((words) => {
+      const from = end;
+      end += flatten(words).length;
+      return { words: words.trim(), at, from, to: end };
+    }),
+  );
+  const whole = flatten(original);
+  let from = 0;
+  const parts = quote.split(/\s…\s/).flatMap((part) => {
+    const start = whole.indexOf(flatten(part), from);
+    if (start < 0) return [];
+    from = start + 1;
+    return [{ from: start, to: start + flatten(part).length }];
+  });
+  const covered = (piece: { from: number; to: number }) =>
+    parts.reduce((sum, part) => sum + Math.max(0, Math.min(piece.to, part.to) - Math.max(piece.from, part.from)), 0);
+  const read = new Set(pieces.filter((piece) => covered(piece) > 0).map((piece) => piece.at));
+  for (const at of [...read]) if (GOES_ON.test(sentences[at + 1]?.trim() ?? "")) read.add(at + 1);
+  return [
+    ...pieces
+      .filter((piece) => read.has(piece.at) && CONDITION.test(piece.words) && covered(piece) * 2 < piece.to - piece.from)
+      .map((piece) => `没引：${piece.words}`),
+    ...(text ? ALSO_SAID.flatMap(([source, said]) => (source.test(quote) && !said.test(text) ? [`引了，中文没提：${quote.match(source)![0]}`] : [])) : []),
+  ];
+}
+
 /** 一份文件里所有带引文的条目，连同它们的中文。 */
 export function quotesOf(document: LawDocument) {
   const join = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join("；");
@@ -232,10 +292,10 @@ export function quotesOf(document: LawDocument) {
     ...(document.duties ?? []).map((duty, i) => ({
       where: `谁要做什么 ${i + 1}`,
       quote: duty.quote,
-      text: join(duty.action, duty.when, duty.otherwise),
+      text: join(duty.who, duty.action, duty.when, duty.otherwise),
       from: duty.in,
     })),
-    ...(document.ahead ?? []).map((date, i) => ({ where: `接下来的日子 ${i + 1}`, quote: date.quote, text: date.what, from: date.in })),
+    ...(document.ahead ?? []).map((date, i) => ({ where: `接下来的日子 ${i + 1}`, quote: date.quote, text: join(date.who, date.what), from: date.in })),
     ...(document.why ? [{ where: "为什么改", quote: document.why.quote, text: document.why.text, from: document.why.in }] : []),
     ...(document.comment_how
       ? [{ where: "怎么提意见", quote: document.comment_how.quote, text: document.comment_how.text, from: document.comment_how.in }]
@@ -243,6 +303,9 @@ export function quotesOf(document: LawDocument) {
     ...(document.starts ? [{ where: "从哪天起施行", quote: document.starts.quote, text: "", from: document.starts.in }] : []),
   ];
 }
+
+/** 页面已经照 modality 在前面写了“必须”“可以”“不得”“不用”；做什么那一句再写一遍，读出来就是“必须要……”。 */
+const SAID_TWICE = /^(?:必须|可以|不得|不能|不用|不必|无须|一般要|要(?!求)|应(?!急)|须|需|禁止|允许|能)/;
 
 /** 底账自己的毛病，每条说清是哪份文件的哪一处；空数组就是没有。 */
 export function registerProblems(files: readonly LawFile[], places: ReadonlySet<string>): string[] {
@@ -274,19 +337,43 @@ export function registerProblems(files: readonly LawFile[], places: ReadonlySet<
     if (document.headline.length > 42) say(id, `一句话结论 ${document.headline.length} 字，最多 42 字`);
     if ((document.summary ?? "").length > 300) say(id, "摘要超过 300 字");
     for (const [name, value] of Object.entries(document.dates)) if (value && !day.test(value)) say(id, `日期 ${name} 写法不对`);
-    if (document.kind === "draft" && !document.dates.comment_until && !document.open?.length) say(id, "征求意见稿要有截止日，没写就在“还没弄清”里说明");
+    if (document.kind === "draft" && !document.dates.comment_until && !document.open?.length) say(id, "征求意见稿要有截止日，没写就在“要留意的”里说明");
     const { added } = document;
     if (added ? !day.test(added) || added < document.dates.published || added <= LAW_FIRST_BATCH : document.dates.published > LAW_FIRST_BATCH)
       say(id, `added 写补进底账的那天；${LAW_FIRST_BATCH} 以后补的都要写，首批的不写`);
     if (document.comment_how && !document.dates.comment_until) say(id, "写了怎么提意见，却没有征求意见的截止日");
     for (const name of document.sets ?? []) if (!sets.some((set) => set.id === name)) say(id, `没有这套规定 ${name}`);
     for (const repeal of document.repeals ?? []) if (repeal.document && !known.has(repeal.document)) say(id, `废止的 ${repeal.document} 不在底账里`);
+    for (const { rule, what, kind } of document.ahead ?? []) {
+      if (rule && !rules.has(rule)) say(id, `“${what}”说的规则 ${rule} 不在底账里`);
+      if (!rule && document.kind === "rule" && kind !== "comment") say(id, `“${what}”要写明说的是哪条规则：读者点这个日子，直接到那一条`);
+    }
+    for (const from of new Set((document.changes ?? []).flatMap((change) => change.from ?? [])))
+      if (from > document.checked.on && from !== document.dates.effective && !document.ahead?.some((date) => date.day === from))
+        say(id, `${from} 才起用的规定，这一天也要写进 ahead：不然“接下来”里看不到`);
     const derived = document.derived ?? {};
     const days = [...Object.values(document.dates).filter((value) => value != null), ...Object.keys(derived).filter((key) => day.test(key))];
     for (const row of quotesOf(document)) {
       if (row.quote.trim().length < 8) say(id, `${row.where} 没有引文`);
       const missing = unsourced(row.text, { quotes: row.quote, days, derived });
       if (missing.length) say(id, `${row.where} 里这些数在引文里找不到：${missing.join("、")}`);
+    }
+    for (const { action } of document.duties ?? [])
+      if (SAID_TWICE.test(action)) say(id, `“${action}”开头又写了一遍必须、可以、不得：页面已经照 modality 写在前面`);
+    // 读者打开“原文没直接写的几处”，看到的是一个数、它在哪、怎么来的：页面上要找得到，还要认得出是哪一个。
+    const told = [
+      ...quotesOf(document).map((row) => row.text),
+      ...(document.changes ?? []).map((change) => change.before ?? ""),
+      ...(document.open ?? []),
+      document.headline,
+      document.summary ?? "",
+    ].map(contentOf);
+    for (const figure of Object.keys(derived)) {
+      if (day.test(figure)) continue;
+      const after = new Set(told.flatMap((text) => [...text.matchAll(spotsOf(figure))].map((at) => text.slice(at.index + figure.length).trimStart()[0])));
+      if (!after.size) say(id, `derived 里的“${figure}”，中文里没有这个写法`);
+      else if (BARE.test(figure) && after.size > 1)
+        say(id, `derived 里的“${figure}”，中文里说的不止一样（后面接着${[...after].join("、")}）：连单位一起写，例如“2 年”`);
     }
     for (const change of document.changes ?? []) {
       if (change.rule) {
@@ -362,7 +449,7 @@ function startProblems({ id, dates, starts, derived = {} }: LawDocument): string
   return problems;
 }
 
-/** 读者会看到“原来怎样没查到”的，文件的“还没弄清”里要说明旧条文没取到。草案接现行的那一步，地方的只接同一个地方的。 */
+/** 读者会看到“原来怎样没查到”的，文件的“要留意的”里要说明旧条文没取到。草案接现行的那一步，地方的只接同一个地方的。 */
 function oldTextProblems(documents: readonly LawDocument[]): string[] {
   const dayOf = (document: LawDocument, change: LawChange) => change.from ?? document.dates.effective ?? document.dates.published;
   const written = documents.flatMap((document) =>
@@ -384,7 +471,7 @@ function oldTextProblems(documents: readonly LawDocument[]): string[] {
         ),
     );
     return lost.length
-      ? [`${document.id}：${lost.map((change) => change.item ?? change.rule).join("、")} 改了，却接不上旧条文；没取到的在“还没弄清”里说明`]
+      ? [`${document.id}：${lost.map((change) => change.item ?? change.rule).join("、")} 改了，却接不上旧条文；没取到的在“要留意的”里说明`]
       : [];
   });
 }

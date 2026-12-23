@@ -15,8 +15,15 @@ export default [
     route("en?/items/:id/original", "routes/item.tsx", { id: "item-original" }),
     // 一件事 (TASK-1043): what changed, how it got here, what comes next, and what it rests on.
     route("en?/story/:id", "routes/story.tsx"),
-    // 法规政策动态 (TASK-0924): the home and its filtered lists; the reports and the detail pages follow (0925, 0927).
-    route("en?/policies", "routes/policies.tsx"),
+    // 法律法规 (TASK-1071): what is new in the laws.
+    route("en?/policies", "routes/laws.tsx"),
+    // The rules as they stand, and every document; both before :id, which would take their names for a document's.
+    route("en?/policies/rules", "routes/rules.tsx"),
+    route("en?/policies/all", "routes/documents.tsx"),
+    // 一套规定 (TASK-1071): every rule as it stands, and on any day it changed.
+    route("en?/policies/rules/:id", "routes/rule-set.tsx"),
+    // 一份法律法规文件 (TASK-1071): what it changed, who must do what, the rules it belongs to.
+    route("en?/policies/:id", "routes/law.tsx"),
     // 金属价格 (TASK-0941), the metals module's page rewritten here.
     route("en?/metals", "routes/metals.tsx"),
     // Agent 接入 (TASK-1011): pick what to follow, copy one sentence for your own AI.

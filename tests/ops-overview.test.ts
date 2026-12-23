@@ -310,9 +310,10 @@ test("the balance job keeps the day ledger, and the overview shows it next to ou
   await readAccountBalances({ now: now - 30 * 60_000, fetch: answer("48.80", "0.80") });
   const [receipt] = await sql<{ id: string }[]>`INSERT INTO receipts(logical_key, service, model, purpose, status)
     VALUES(${`ov-spend-${now}`}, 'llm', 'deepseek-flash', 'analyze', 'received') RETURNING id::text`;
+  // At the moment of the second reading: a quarter of an hour before it is yesterday, just after midnight in Beijing.
   await sql`INSERT INTO receipt_attempts(receipt_id, attempt, service, model, status, usage, cost, currency, cost_basis, started_at)
     VALUES(${receipt!.id}, 1, 'llm', 'deepseek-flash', 'received',
-      ${sql.json({ prompt_cache_hit_tokens: 9000, prompt_cache_miss_tokens: 1000, completion_tokens: 500 } as never)}, 1.18, 'CNY', 'estimated', ${new Date(now - 45 * 60_000)})`;
+      ${sql.json({ prompt_cache_hit_tokens: 9000, prompt_cache_miss_tokens: 1000, completion_tokens: 500 } as never)}, 1.18, 'CNY', 'estimated', ${new Date(now - 30 * 60_000)})`;
 
   const o = OpsOverview.parse(await opsOverview(now));
   const deepseek = o.model_spend!.find((p) => p.service === "deepseek")!;
