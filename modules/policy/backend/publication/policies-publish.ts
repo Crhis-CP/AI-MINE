@@ -30,7 +30,7 @@ import { audit } from "@amp/backend/admin/auth";
 import { sha256, stableJson } from "@amp/backend/lib/ids";
 import { policyInterpretationQualityRecipe } from "../domain/references.ts";
 import { preparePolicyRelationships, savePolicyRelationships } from "../domain/relationship-links.ts";
-import { basicPolicy, policyCard, readingBlock, withInstrumentFacts, type PublicIds } from "./policies-project.ts";
+import { basicPolicy, policyCard, readingBlock, withInstrumentFacts, type PolicyDocumentFacts, type PublicIds } from "./policies-project.ts";
 import { completePolicy } from "../domain/complete-projection.ts";
 import { classifyInstrument, INSTRUMENT_GATE_REASON_ZH, type InstrumentGateResult } from "../core/instrument-gate.ts";
 import { argentineLifecycle, type ArLifecycle } from "../core/ar-lifecycle.ts";
@@ -330,7 +330,10 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
     basic.relationships = [];
     basic.evidence = [];
     // Program-read facts of the recognised instrument (no model): nature, stage, Argentine procedure and cited targets.
-    const rule = await ruleRelationships(db, editionId, gate, lifecycle, Policy.parse(basic), snapshot.sourceId, excerptAllowed);
+    const cited = citedTargets(gate, lifecycle, basic.original_title),
+      citedIds: string[] = [];
+    for (const i of cited.keys()) citedIds.push(await policyPublicId("evidence", `${editionId}:rule:${i}`, db));
+    const rule = citedRelationships(cited, citedIds, Policy.parse(basic), snapshot.sourceId, excerptAllowed);
     Object.assign(basic, withInstrumentFacts(Policy.parse(basic), { gate, lifecycle, ...rule, today: new Date().toISOString().slice(0, 10) }));
     // 法规初筛 (TASK-0922): the Chinese title, one-line summary, themes and importance of a triaged mining instrument.
     // Field by field (not Object.assign): the facts touch only these four fields of the projection.
@@ -439,30 +442,21 @@ export async function applyInstrumentGate(
   return false;
 }
 
-type MetadataObservation = NonNullable<Awaited<ReturnType<typeof readPolicyMetadataObservation>>>;
 /** The gazette edition's date of an Argentine item: the source's own parsed date, else the date in a national gazette item address. */
-export function argentinePublicationDate(meta: Pick<MetadataObservation, "publicationDate" | "officialUrl">) {
+export function argentinePublicationDate(meta: Pick<PolicyDocumentFacts, "publicationDate" | "officialUrl">) {
   const source = meta.publicationDate;
   if (source?.origin === "source" && source.interpretation === "parsed" && source.time.local_date && !source.time.condition_text) return source.time.local_date;
   const fromUrl = meta.officialUrl.match(/^https:\/\/www\.boletinoficial\.gob\.ar\/detalleAviso\/[a-z]+\/\d+\/(\d{4})(\d{2})(\d{2})$/);
   return fromUrl ? `${fromUrl[1]}-${fromUrl[2]}-${fromUrl[3]}` : null;
 }
 /** Argentine procedure from the gazette text (rules only); other jurisdictions get none here. */
-export function argentineFacts(meta: Pick<MetadataObservation, "jurisdiction" | "publicationDate" | "officialUrl">, text: string): ArLifecycle | null {
+export function argentineFacts(meta: Pick<PolicyDocumentFacts, "jurisdiction" | "publicationDate" | "officialUrl">, text: string): ArLifecycle | null {
   if (meta.jurisdiction !== "AR") return null;
   return argentineLifecycle({ text, publicationDate: argentinePublicationDate(meta) });
 }
 
-/** Amendment and repeal targets the text states, as relations with their own quoted evidence; the target is resolved when read. */
-async function ruleRelationships(
-  db: Db,
-  editionId: string,
-  gate: InstrumentGateResult,
-  lifecycle: ArLifecycle | null,
-  basic: Policy,
-  sourceId: string,
-  excerptAllowed: boolean,
-) {
+/** Amendment and repeal targets the text states (at most ten), each with the words that state it. */
+export function citedTargets(gate: InstrumentGateResult, lifecycle: ArLifecycle | null, originalTitle: string) {
   const cited: { relation: "updates" | "repeals"; citation: string; quote: string; locator: string }[] = [];
   for (const target of lifecycle?.targets ?? [])
     cited.push({
@@ -472,27 +466,37 @@ async function ruleRelationships(
       locator: target.partial ? "原文修改条款（部分条文）" : "原文修改条款",
     });
   if (gate.kind === "zh_amendment_decision" && gate.change)
-    for (const name of new Set(basic.original_title.match(/《[^》]{2,60}》/g) ?? []))
-      cited.push({ relation: gate.change === "repeal" ? "repeals" : "updates", citation: name, quote: basic.original_title, locator: "标题" });
-  const relationships: Policy["relationships"] = [];
-  const evidence: Policy["evidence"] = [];
-  for (const [i, item] of cited.slice(0, 10).entries()) {
-    const id = await policyPublicId("evidence", `${editionId}:rule:${i}`, db);
-    evidence.push({
-      evidence_id: id,
-      source: {
-        source_id: sourceId,
-        publisher: basic.authority,
-        title_original: basic.original_title,
-        original_url: basic.original_url,
-        insecure_transport: basic.original_url.startsWith("http:"),
-        published_time: basic.published_time,
-      },
-      locator: item.locator,
-      excerpt: excerptAllowed ? item.quote.slice(0, 200) : null,
-      relation: "supports",
-    });
-    relationships.push({ relation: item.relation, target_policy_id: null, target_citation: item.citation, evidence_ids: [id] });
-  }
+    for (const name of new Set(originalTitle.match(/《[^》]{2,60}》/g) ?? []))
+      cited.push({ relation: gate.change === "repeal" ? "repeals" : "updates", citation: name, quote: originalTitle, locator: "标题" });
+  return cited.slice(0, 10);
+}
+/** The cited targets as relations with their own quoted evidence; the target is resolved when read. */
+export function citedRelationships(
+  cited: ReturnType<typeof citedTargets>,
+  evidenceIds: readonly string[],
+  basic: Policy,
+  sourceId: string,
+  excerptAllowed: boolean,
+) {
+  const evidence: Policy["evidence"] = cited.map((item, i) => ({
+    evidence_id: evidenceIds[i]!,
+    source: {
+      source_id: sourceId,
+      publisher: basic.authority,
+      title_original: basic.original_title,
+      original_url: basic.original_url,
+      insecure_transport: basic.original_url.startsWith("http:"),
+      published_time: basic.published_time,
+    },
+    locator: item.locator,
+    excerpt: excerptAllowed ? item.quote.slice(0, 200) : null,
+    relation: "supports",
+  }));
+  const relationships: Policy["relationships"] = cited.map((item, i) => ({
+    relation: item.relation,
+    target_policy_id: null,
+    target_citation: item.citation,
+    evidence_ids: [evidenceIds[i]!],
+  }));
   return { relationships, evidence };
 }

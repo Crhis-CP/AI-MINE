@@ -1,6 +1,6 @@
 import { POLICY_THEME_LABELS } from "../reader-copy.ts";
 import { Policy } from "@amp/contracts/http/public";
-import type { FulltextRun } from "./fulltext-store.ts";
+import type { PolicyPart } from "./processing-plan.ts";
 import type { Candidate } from "./interpretation-schema.ts";
 import { natureLabels, policyBackfill } from "../publication/policies-project.ts";
 
@@ -24,7 +24,7 @@ function refs(value: unknown, map: Record<string, string>): unknown {
 export function completePolicy(
   basic: Policy,
   candidate: Candidate,
-  run: FulltextRun,
+  run: { plan: { parts: readonly PolicyPart[] }; snapshot: { sourceId: string } },
   evidenceIds: Record<string, string>,
   annotationIds: Record<string, string> = {},
   discoveredAt: string | null = null,

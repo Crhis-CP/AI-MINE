@@ -45,7 +45,7 @@
       "legacy": ["modules/policy/backend/domain/**", "modules/policy/backend/jobs.ts", "modules/policy/backend/provider.ts"],
       "next": ["modules/policy/backend/pipeline/**"],
       "importers": [
-        "modules/policy/backend/core/provision-store.ts",
+        "modules/policy/backend/exam-chain.ts",
         "modules/policy/backend/publication/policies-publish.ts",
         "modules/policy/server.ts",
         "packages/backend/src/policy/fallback-quality.ts",

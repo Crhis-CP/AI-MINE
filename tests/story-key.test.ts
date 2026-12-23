@@ -19,7 +19,7 @@ import {
   TWIN_WINDOW_HOURS,
   twinKey,
 } from "../packages/backend/src/pipeline/events/story-key.ts";
-import { readPartitionSets } from "../scripts/exam.ts";
+import { readSets } from "../scripts/exam.ts";
 import { readCards, replay } from "../scripts/story-key-replay.ts";
 
 const seed = seedRows();
@@ -338,7 +338,9 @@ test("the replay reads a partition set without its labels and writes groupings t
     `${result.cards.map((c) => JSON.stringify({ item: c.id, group: groups.get(c.id) === `alone:${c.id}` && [...groups.values()].filter((g) => g === groups.get(c.id)).length === 1 ? null : groups.get(c.id) })).join("\n")}\n`;
   writeFileSync(path.join(root, "twins.jsonl"), lines(result.twins));
   writeFileSync(path.join(root, "asked-yes.jsonl"), lines(result.askedYes));
-  const [set] = readPartitionSets(root, [
+  const {
+    partitions: [set],
+  } = readSets(root, [
     { set: "grouping", batch: "b1", name: "twins", file: path.join(root, "twins.jsonl") },
     { set: "grouping", batch: "b1", name: "asked-yes", file: path.join(root, "asked-yes.jsonl") },
   ]);
