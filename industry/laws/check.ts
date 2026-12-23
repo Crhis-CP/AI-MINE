@@ -4,7 +4,7 @@
  * 2. 引文逐字出现在官方原文里。
  * 站点运行时不用这个文件。
  */
-import { LAW_FIRST_BATCH, type LawDocument, type LawFile, type LawSet } from "./index.ts";
+import { LAW_FIRST_BATCH, type LawChange, type LawDocument, type LawFile, type LawSet } from "./index.ts";
 
 const CN_DIGITS: Record<string, number> = { 〇: 0, "○": 0, 零: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 const CN_UNITS: Record<string, number> = { 十: 10, 百: 100, 千: 1000 };
@@ -327,11 +327,14 @@ export function registerProblems(files: readonly LawFile[], places: ReadonlySet<
 function historyProblems(sets: readonly LawSet[], documents: readonly LawDocument[]): string[] {
   const problems: string[] = [];
   const place = new Map(sets.flatMap((set) => set.groups.flatMap((group) => group.rules.map((rule) => [rule.id, set.place] as const))));
-  const steps = new Map<string, { on: string; document: LawDocument }[]>();
+  const steps = new Map<string, { on: string; document: LawDocument; change: LawChange }[]>();
   for (const document of documents)
     for (const change of document.changes ?? []) {
       if (!change.rule || document.kind === "draft" || document.place !== place.get(change.rule)) continue;
-      steps.set(change.rule, [...(steps.get(change.rule) ?? []), { on: change.from ?? document.dates.effective ?? document.dates.published, document }]);
+      steps.set(change.rule, [
+        ...(steps.get(change.rule) ?? []),
+        { on: change.from ?? document.dates.effective ?? document.dates.published, document, change },
+      ]);
     }
   const ended = new Map(
     documents.flatMap((document) =>
@@ -344,8 +347,15 @@ function historyProblems(sets: readonly LawSet[], documents: readonly LawDocumen
   );
   for (const [rule, list] of steps) {
     list.sort((a, b) => (a.on < b.on ? -1 : 1));
-    for (const [i, step] of list.entries())
-      if (list[i + 1]?.on === step.on) problems.push(`${rule}：${step.document.id} 和 ${list[i + 1]!.document.id} 同一天都写了这条，分不出先后`);
+    for (const [i, { on, document, change }] of list.entries()) {
+      if (list[i + 1]?.on === on) problems.push(`${rule}：${document.id} 和 ${list[i + 1]!.document.id} 同一天都写了这条，分不出先后`);
+      const earlier = list.slice(0, i);
+      if (change.change === "new" && earlier.at(-1)?.change.now)
+        problems.push(`${rule}：${document.id} 写成“以前没有”，可是 ${earlier.at(-1)!.document.id} 写过这条`);
+      const old = [...earlier.map((step) => step.change.quote), change.before_from?.quote ?? ""].map(flatten);
+      if (["new", "changed"].includes(change.change) && change.quote.split(/\s…\s/).every((part) => old.some((quote) => quote.includes(flatten(part)))))
+        problems.push(`${rule}：${document.id} 写成“改了”，引文却和更早的一字不差；没变的写 restated，变了的引变了的那几句`);
+    }
     const last = list.at(-1)!;
     const end = ended.get(last.document.id);
     if (end) problems.push(`${rule}：最后写它的 ${last.document.id} 已在 ${end} 废止，废止它的那份没说这条怎么办`);

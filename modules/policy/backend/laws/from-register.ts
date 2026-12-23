@@ -136,9 +136,13 @@ export function registerEntry(document: LawDocument, index: RegisterIndex, today
   };
 }
 
+/** 写这一步的文件有效到哪天。 */
+const untilOf = (step: Step) => step.document.dates.expires ?? null;
+
 /** 一条规定的一步，给“现在的规定”用。 */
 export const lawStep = (step: Step): LawStep => ({
   on: step.on,
+  until: untilOf(step),
   change: step.change.change,
   now: step.change.now,
   ...beforeOf(step),
@@ -157,6 +161,7 @@ export function ruleFact(history: RuleHistory, day: string) {
     rule: history.rule.id,
     item: history.rule.item,
     now: current?.change.now ?? null,
+    until: current && untilOf(current),
     changed_on: changed?.on ?? null,
     before: changed?.before.text ?? null,
     before_state: changed?.before.state ?? ("unknown" as const),

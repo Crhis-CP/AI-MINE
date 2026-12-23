@@ -123,7 +123,8 @@ export const LawDay = z.strictObject({
 export const V3LawDates = z.strictObject({ ...envelope, items: z.array(LawDay), total: count });
 
 /** 速查卡上的一条：现在怎么规定、最近一次改动是哪天、原来怎样。 */
-export const LawFact = z.strictObject({ rule: id, item: text, now: z.string().nullable(), changed_on: day.nullable(), ...before });
+const until = day.nullable().describe("写它的那份文件有效到哪天，没写期限是 null；过了这天又没有新的一份，就不能当现行规定");
+export const LawFact = z.strictObject({ rule: id, item: text, now: z.string().nullable(), until, changed_on: day.nullable(), ...before });
 export const LawSetCard = z.strictObject({
   ...LawSetRef.shape,
   place: LawPlace,
@@ -149,6 +150,7 @@ export const V3LawRuleSets = z.strictObject({
 /** 一条规定的一步：哪天起、写成什么、哪份文件第几条、官方原话。 */
 export const LawStep = z.strictObject({
   on: day,
+  until,
   change,
   now: z.string().nullable(),
   ...before,

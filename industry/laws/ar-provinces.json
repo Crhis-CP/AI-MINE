@@ -5,7 +5,7 @@
       "place": "AR-A",
       "name": "萨尔塔省矿产特许费",
       "name_en": "Salta mining royalties",
-      "summary": "在萨尔塔采矿，每季度按出矿口价值的 3% 交给省里。锂矿大多在这个省，这笔钱里有 20% 分给各市县。",
+      "summary": "在萨尔塔采矿，每季度按出矿口价值的 3% 交给省里。这笔钱有一部分分给各市县，产矿的分得最多。",
       "groups": [
         {
           "title": "交多少、什么时候交",
@@ -75,7 +75,8 @@
       "url": "https://boletinoficialsalta.gob.ar/instrumento.php?cXdlcnR5dGFibGE9THw4MjI5cXdlcnR5",
       "dates": {
         "signed": "2020-12-17",
-        "published": "2021-01-06"
+        "published": "2021-01-06",
+        "effective": "2021-01-06"
       },
       "checked": {
         "on": "2026-12-23",
@@ -83,14 +84,22 @@
       },
       "importance": 4,
       "themes": ["tax_finance"],
-      "headline": "在萨尔塔采矿，按出矿口价值交 3%，一季度一交",
+      "headline": "在萨尔塔采矿，不分矿种都按出矿口价值交 3%",
       "changes": [
         {
           "rule": "salta-rate",
-          "change": "restated",
-          "now": "出矿口价值的 3%，只收现金",
-          "clause": "第9、12条",
-          "quote": "El importe de la regalía minera será del tres por ciento (3%) sobre el valor de boca-mina” del mineral extraído, transportado o acumulado y previo a cualquier proceso de transformación … El pago de la regalía minera deberá efectuarse en dinero efectivo."
+          "change": "changed",
+          "now": "不分矿种，都是出矿口价值的 3%，交现款",
+          "before": "按矿种和产量定：铜铁锰铝每季度超过 1250 吨的部分 5%，铅银等超过 500 吨的部分 5%，硼砂等超过 300 吨的部分 10%，食盐 6%，其他 3%",
+          "before_from": {
+            "title": "萨尔塔省第6.294号法律",
+            "url": "https://boletinoficialsalta.gob.ar/instrumento.php?cXdlcnR5dGFibGE9THw2Mjk0cXdlcnR5",
+            "clause": "第7条",
+            "quote": "Sulfato de Sodio. Azufre. Boratos. Carbonato de sodio. Diatomita. Perlita. Granul. Volcán. Hasta 300 Tn. Trimestrales: Exento Excedente: 10% 2) Cloruro de Sodio: De 0 hasta 500 Tn. Trimestrales: 6% - Más de 500 Tn. 6%. 3) Hierro, Cobre, Manganeso y Aluminio: Hasta 1.250 Tn. Trimestrales: exento. - Excedente: 5% 4) Plomo, Plata y otros metalíferos: Hasta 500 Tn. Trimestrales: exento. -Excedente: 5%. 5) Canteras y otros minerales no especificados: 3%."
+          },
+          "note": "研究用的样品、《矿业法典》第214条说的矿权不用交。旧法有几档写得更高，但萨尔塔加入了全国矿业投资法，按那部法省里最多收 3%。",
+          "clause": "第3、9、12条",
+          "quote": "Exceptúase del pago de la Regalía Minera a la extracción de sustancias minerales destinadas a la investigación o estudios especiales, en cantidades adecuadas y perfectamente justificadas, y a las concesiones mineras regladas por el artículo 214 del Código de Minería … El importe de la regalía minera será del tres por ciento (3%) sobre el valor de boca-mina” del mineral extraído, transportado o acumulado y previo a cualquier proceso de transformación … Leyes Nacionales 24.196 y 25.161, a las cuales esta Provincia adhirió … El pago de la regalía minera deberá efectuarse en dinero efectivo."
         },
         {
           "rule": "salta-declare",
@@ -108,17 +117,32 @@
         },
         {
           "rule": "salta-fine",
-          "change": "restated",
-          "now": "少交的罚 20% 到 90%；造假逃费的罚 1 到 5 倍；不申报的不能续矿业登记",
-          "clause": "第19、20、21条",
-          "quote": "una multa graduable de un veinte por ciento (20%) hasta el noventa por ciento (90%) del valor de la regalía minera omitida … una multa equivalente de una hasta cinco veces el valor de la regalía minera omitida … perderá todo derecho a su reinscripción en el Registro Minero de la Provincia"
+          "change": "changed",
+          "now": "少交的罚 20% 到 90%；造假逃费的罚 1 到 5 倍；晚交的另计利息；不申报、不照规定交的，补上以前不能续矿业登记",
+          "before": "造假的罚应交额的 100%；晚交的每月加收 10%；不照规定交的，补上以前不能续矿业登记",
+          "before_from": {
+            "title": "萨尔塔省第6.294号法律",
+            "url": "https://boletinoficialsalta.gob.ar/instrumento.php?cXdlcnR5dGFibGE9THw2Mjk0cXdlcnR5",
+            "clause": "第15、17、18条",
+            "quote": "una multa equivalente del cien por ciento (100%) del valor correcto de la regalía a pagar … dará lugar a la aplicación de un recargo mensual del diez por ciento (10%) … perderá todo derecho a su reinscripción en el Registro de Productores Mineros de la Provincia, hasta que regularice la deuda y/o la información requerida"
+          },
+          "clause": "第17、19至21条",
+          "quote": "devengarán desde sus respectivos vencimientos y hasta el día de su efectivo pago o regularización, sin necesidad de interpelación alguna, un interés resarcitorio directo mensual o fracción diaria … una multa graduable de un veinte por ciento (20%) hasta el noventa por ciento (90%) del valor de la regalía minera omitida … una multa equivalente de una hasta cinco veces el valor de la regalía minera omitida … perderá todo derecho a su reinscripción en el Registro Minero de la Provincia, hasta que regularice la deuda y/o dé cumplimiento con la información requerida"
         },
         {
           "rule": "salta-share",
-          "change": "restated",
-          "now": "20%：产矿的市县 11.25%，同一个县里不产矿的 6.25%，其他的 2.5%",
-          "clause": "第25条",
-          "quote": "Veinte por ciento (20%) para los Municipios, que se distribuirá de la siguiente forma: 11,25% para el Municipio donde se origine la producción minera, 6,25% para Municipios no productores que se encuentran dentro del departamento productor y 2,5% para los Municipios ubicados en departamentos no productores"
+          "change": "changed",
+          "now": "20%：产矿的市县 11.25%，同一个县里不产矿的 6.25%，其他县的 2.5%",
+          "before": "50% 归产矿的市县，另外 50% 进省里的矿业促进基金",
+          "before_from": {
+            "title": "萨尔塔省第6.294号法律",
+            "url": "https://boletinoficialsalta.gob.ar/instrumento.php?cXdlcnR5dGFibGE9THw2Mjk0cXdlcnR5",
+            "clause": "第12条",
+            "quote": "50% al Fondo Especial de Promoción Minera y 50% a la Municipalidad donde se origine la producción"
+          },
+          "note": "这部法施行以前就在采、已经交满 1 年特许费的矿照旧：产矿的市县拿 50%。",
+          "clause": "第25、26条",
+          "quote": "Veinte por ciento (20%) para los Municipios, que se distribuirá de la siguiente forma: 11,25% para el Municipio donde se origine la producción minera, 6,25% para Municipios no productores que se encuentran dentro del departamento productor y 2,5% para los Municipios ubicados en departamentos no productores … con anterioridad a la fecha de entrada en vigencia de la presente Ley, cuenten con extracción de sustancias minerales, con la concesión de explotación otorgada, hayan pagado las regalías mineras por un plazo mínimo de un (1) año … Cincuenta por ciento (50%), para la Municipalidad donde se origine la producción."
         }
       ],
       "ahead": [
@@ -191,7 +215,12 @@
         {
           "title": "萨尔塔省第6.294号法律"
         }
-      ]
+      ],
+      "summary": "2021 年换下 1984 年的旧法：以前按矿种和产量分档，现在都是 3%；罚得更重；新矿的钱，产矿市县分到的比以前少。申报和交钱的日子没变。",
+      "derived": {
+        "2021": "2021 年 1 月 6 日刊登，第33条：自刊登起生效",
+        "1984": "第6.294号法律 1984 年 11 月 28 日刊登"
+      }
     },
     {
       "id": "ar-a-decreto-890-2025",
@@ -206,7 +235,9 @@
       "url": "https://boletinoficialsalta.gob.ar/instrumento.php?cXdlcnR5dGFibGE9RHw4OTAvMjVxd2VydHk=",
       "dates": {
         "signed": "2025-12-16",
-        "published": "2025-12-18"
+        "published": "2025-12-18",
+        "effective": "2025-01-01",
+        "expires": "2025-12-31"
       },
       "checked": {
         "on": "2026-12-23",
@@ -214,19 +245,28 @@
       },
       "importance": 1,
       "themes": ["tax_finance"],
-      "headline": "2025 年萨尔塔的特许费，产矿的市县按人口和产量分",
+      "headline": "萨尔塔把特许费分给市县，人口改按 2022 年普查算",
       "changes": [
         {
           "rule": "salta-share-how",
-          "change": "restated",
-          "now": "产矿市县的 11.25%：6.25% 按人口、5% 按产量分",
-          "clause": "第1条",
-          "quote": "del 11,25% (once con veinticinco centésimas por ciento), se distribuirá de la siguiente manera: a) 6,25% (seis con veinticinco centésimas por ciento) en función de la Población … b) 5%. (cinco por ciento) en función de la Producción"
+          "change": "changed",
+          "now": "产矿市县的 11.25%：6.25% 按人口、5% 按产量分；人口用 2022 年普查",
+          "before": "产矿市县的 11.25%：6.25% 按人口、5% 按产量分；人口用 2010 年普查",
+          "before_from": {
+            "title": "萨尔塔省第686/2024号省长令",
+            "url": "https://boletinoficialsalta.gob.ar/instrumento.php?cXdlcnR5dGFibGE9RHw2ODYvMjRxd2VydHk=",
+            "clause": "第1、4条",
+            "quote": "del 11,25% (once con veinticinco centésimas por ciento), se distribuirá de la siguiente manera: a) 6,25% (seis con veinticinco centésimas por ciento) en función de la Población … b) 5% (cinco por ciento) en función de la Producción … se tomará como base el Censo Poblacional del año 2010"
+          },
+          "note": "不产矿的：同一个县的 6.25%，5% 按人口、1.25% 反着分，人越少分得越多；其他县的 2.5% 都按人口。",
+          "clause": "第1至4条",
+          "quote": "del 11,25% (once con veinticinco centésimas por ciento), se distribuirá de la siguiente manera: a) 6,25% (seis con veinticinco centésimas por ciento) en función de la Población … b) 5%. (cinco por ciento) en función de la Producción … Municipios No Productores que se encuentran dentro del Departamento Productor 6,25% (seis con veinticinco centésimas por ciento), se distribuirá conforme las siguientes pautas: a) 5% (cinco por ciento) en función de la población y b) 1,25% (uno con veinticinco centésimas por ciento) en función inversa a la población … Municipios ubicados en Departamentos No Productores 2,5% (dos con cinco centésimas por ciento), se hará en función a la Población … se tomará como base el Censo Poblacional del año 2022"
         }
       ],
       "derived": {
         "2025": "第5条：1º de enero de 2025 y hasta el 31 de diciembre"
-      }
+      },
+      "summary": "管 2025 年全年。企业要交的不变，只影响各市县分到多少。"
     },
     {
       "id": "ar-a-decreto-815-2026",
@@ -239,9 +279,18 @@
       "original_title": "Decreto N° 815/26 - Ley Nº 8229. Instituye régimen de distribución de montos recaudados en concepto de regalías mineras",
       "language": "es",
       "url": "https://boletinoficialsalta.gob.ar/instrumento.php?cXdlcnR5dGFibGE9RHw4MTUvMjZxd2VydHk=",
+      "attachments": [
+        {
+          "id": "anexo",
+          "title": "附件 各市县分到的比例",
+          "url": "https://boletinoficialsalta.gob.ar/anexos2/SA100054596.pdf"
+        }
+      ],
       "dates": {
         "signed": "2026-12-04",
-        "published": "2026-12-11"
+        "published": "2026-12-11",
+        "effective": "2026-01-01",
+        "expires": "2026-12-31"
       },
       "checked": {
         "on": "2026-12-23",
@@ -250,17 +299,17 @@
       "importance": 2,
       "themes": ["tax_finance", "labour_community"],
       "headline": "2026 年萨尔塔的矿产特许费照旧分：产矿的市县拿 11.25%",
-      "summary": "管 2026 年全年，分法和去年一样，只换了各市县的具体比例。企业要交的不变。",
+      "summary": "管 2026 年全年，分法和去年一样，只换了各市县的具体比例，写在附件里。企业要交的不变。",
       "changes": [
         {
           "rule": "salta-share-how",
           "change": "restated",
           "now": "产矿市县的 11.25%：6.25% 按人口、5% 按产量分；人口用 2022 年普查",
-          "clause": "第1、4条",
-          "quote": "del 11,25% (once con veinticinco centésimas por ciento), se distribuirá de la siguiente manera: a) 6,25% (seis con veinticinco centésimas por ciento) en función de la Población … b) 5% (cinco por ciento) en función de la Producción … se tomará como base el Censo Poblacional del año 2022"
+          "note": "不产矿的：同一个县的 6.25%，5% 按人口、1.25% 反着分，人越少分得越多；其他县的 2.5% 都按人口。",
+          "clause": "第1至4条",
+          "quote": "del 11,25% (once con veinticinco centésimas por ciento), se distribuirá de la siguiente manera: a) 6,25% (seis con veinticinco centésimas por ciento) en función de la Población … b) 5% (cinco por ciento) en función de la Producción … Municipios No Productores que se encuentran dentro del Departamento Productor 6,25% (seis con veinticinco centésimas por ciento), se distribuirá conforme a las siguientes pautas: a) 5% (cinco por ciento) en función de la población y b) 1,25% (uno con veinticinco centésimas por ciento) en función inversa a la población … Municipios ubicados en Departamentos No Productores 2,5% (dos con cinco centésimas por ciento), se hará en función a la Población … se tomará como base el Censo Poblacional del año 2022"
         }
       ],
-      "open": ["每个市县具体分多少写在附件里，我们没有取到。"],
       "derived": {
         "2026": "第5条：1º de enero de 2026 y hasta el 31 de diciembre"
       }
@@ -279,7 +328,6 @@
       "dates": {
         "signed": "2026-12-14",
         "published": "2026-12-16",
-        "effective": "2026-12-16",
         "comment_until": "2027-01-08"
       },
       "checked": {

@@ -163,9 +163,17 @@
       "original_title": "Ley 24.196 - Régimen de Inversiones para la Actividad Minera",
       "language": "es",
       "url": "https://servicios.infoleg.gob.ar/infolegInternet/anexos/0-4999/594/texact.htm",
+      "attachments": [
+        {
+          "id": "original",
+          "title": "1993 年通过时的原文",
+          "url": "https://www.argentina.gob.ar/normativa/nacional/norma-594/texto"
+        }
+      ],
       "dates": {
         "signed": "1993-04-28",
-        "published": "1993-05-24"
+        "published": "1993-05-24",
+        "effective": "1993-06-02"
       },
       "checked": {
         "on": "2026-12-23",
@@ -173,21 +181,31 @@
       },
       "importance": 4,
       "themes": ["investment_company", "tax_finance", "trade_transport"],
-      "headline": "矿业投资的基本优惠：税负 30 年不加，进口设备免税",
+      "headline": "矿业投资的基本优惠：税负 30 年稳定，进口设备免税",
       "changes": [
         {
           "rule": "invest-who",
-          "change": "restated",
+          "change": "changed",
           "now": "在阿根廷定居或注册、自己做矿业的；矿业服务商只能用进口免税这一项",
-          "clause": "第2条",
-          "quote": "las personas físicas domiciliadas en la República Argentina y las personas jurídicas constituidas en ella … que desarrollen por cuenta propia actividades mineras … Las personas o entidades prestadoras de servicios mineros y los organismos públicos del sector minero … podrán acogerse, exclusivamente, a los beneficios del artículo 21"
+          "before": "在阿根廷定居或注册、做矿业的；没提矿业服务商",
+          "before_from": {
+            "title": "法律 24.196（1993 年的原文）",
+            "url": "https://www.argentina.gob.ar/normativa/nacional/norma-594/texto",
+            "clause": "第2条",
+            "quote": "Podrán acogerse al presente Régimen de Inversiones las personas físicas domiciliadas en la República Argentina y las personas jurídicas constituidas en ella … que desarrollen actividades mineras en el país o se establezcan en el mismo con ese propósito."
+          },
+          "from": "2001-06-02",
+          "note": "矿所在的省要先加入这部法。因故意犯罪被定罪的、欠着税或社保的，不能登记。",
+          "clause": "第2至4条",
+          "quote": "las personas físicas domiciliadas en la República Argentina y las personas jurídicas constituidas en ella … que desarrollen por cuenta propia actividades mineras … Las personas o entidades prestadoras de servicios mineros y los organismos públicos del sector minero … podrán acogerse, exclusivamente, a los beneficios del artículo 21 … (Artículo sustituido por art. 1° de la Ley N° 25.429 B.O. 1/6/2001) … No podrán acogerse al presente Régimen: a) Las personas físicas condenadas por cualquier tipo de delito doloso … b) Las personas físicas y jurídicas que al tiempo de la inscripción, tuviesen deudas firmes exigibles e impagas de carácter fiscal o previsional … será de aplicación en todas las provincias que componen el Territorio Nacional que hayan adherido expresamente al mismo"
         },
         {
           "rule": "invest-stable",
           "change": "restated",
           "now": "30 年，从提交可行性研究那天算起",
-          "clause": "第8条",
-          "quote": "gozarán de estabilidad fiscal por el término de treinta (30) años contados a partir de la fecha de presentación de su estudio de factibilidad"
+          "note": "不在保证里的：增值税等间接税、社保缴费。有期限的老优惠到期、有期限的税延期，也不算加税。",
+          "clause": "第8、9条",
+          "quote": "gozarán de estabilidad fiscal por el término de treinta (30) años contados a partir de la fecha de presentación de su estudio de factibilidad … 4.2. La prórroga de la vigencia de las normas sancionadas por tiempo determinado … 4.3. La caducidad de exenciones, excepciones u otras medidas dictadas por tiempo determinado … 4.5. Los aportes y contribuciones con destino al Sistema Unico de Seguridad Social y los impuestos indirectos … Las disposiciones del presente Título no alcanzan al Impuesto al Valor Agregado"
         },
         {
           "rule": "invest-exploration",
@@ -198,38 +216,54 @@
         },
         {
           "rule": "invest-depreciation",
-          "change": "restated",
-          "now": "机器设备分 3 年摊完；道路水电等第 1 年摊 60%，后 2 年摊 40%",
+          "change": "changed",
+          "now": "可以选：机器设备分 3 年摊完；道路水电等第 1 年摊 60%，后 2 年摊 40%",
+          "before": "也是这个摊法，但不能选别的；条文里没写每年最多摊多少",
+          "before_from": {
+            "title": "法律 24.196（1993 年的原文）",
+            "url": "https://www.argentina.gob.ar/normativa/nacional/norma-594/texto",
+            "clause": "第13条",
+            "quote": "tendrán el siguiente régimen de amortización en el Impuesto a las Ganancias: … El sesenta por ciento (60 %) del monto total de la unidad de infraestructura, en el ejercicio fiscal en el que se produzca la habilitación respectiva, y el cuarenta por ciento (40 %) restante en partes iguales en los dos (2) años siguientes. … se amortizarán un tercio por año a partir de la puesta en funcionamiento."
+          },
+          "from": "2001-06-02",
+          "note": "选了就要用在全部矿业投资上；每年摊的不能超过当年的矿业利润，没摊完的挪到以后；摊的年数不能超过设备寿命。",
           "clause": "第13条",
-          "quote": "el sesenta por ciento (60%) del monto total de la unidad de infraestructura, en el ejercicio fiscal en el que se produzca la habilitación respectiva, y el cuarenta por ciento (40%) restante en parte iguales en los dos (2) años siguientes … maquinarias, equipos, vehículos e instalaciones, no comprendidas en el apartado anterior: un tercio por año a partir de la puesta en funcionamiento"
+          "quote": "gozarán del régimen optativo de amortización en el impuesto a las ganancias … el sesenta por ciento (60%) del monto total de la unidad de infraestructura, en el ejercicio fiscal en el que se produzca la habilitación respectiva, y el cuarenta por ciento (40%) restante en parte iguales en los dos (2) años siguientes … maquinarias, equipos, vehículos e instalaciones, no comprendidas en el apartado anterior: un tercio por año a partir de la puesta en funcionamiento … deberá aplicarse —sin excepción— a todas las inversiones de capital … no podrá superar, en cada ejercicio fiscal, el importe de la utilidad imponible, generada por el desarrollo de actividades mineras … podrá imputarse a los ejercicios siguientes … no podrá exceder el término de sus respectivas vidas útiles … (Artículo sustituido por art. 3° de la Ley N° 25.429 B.O. 1/6/2001)"
         },
         {
           "rule": "invest-vat",
-          "change": "restated",
+          "change": "new",
           "now": "满 12 个月还没抵完的，退还",
+          "from": "2001-06-02",
+          "note": "只管勘探。这笔税用第24.402号法律的办法贷过款的，不能再退。",
           "clause": "第14条之二",
-          "quote": "que luego de transcurridos doce (12) períodos fiscales contados a partir de aquel en que resultó procedente su cómputo … les serán devueltos"
+          "quote": "las empresas que realicen tareas de exploración minera … que luego de transcurridos doce (12) períodos fiscales contados a partir de aquel en que resultó procedente su cómputo … les serán devueltos … no podrá realizarse cuando los referidos créditos fiscales hayan sido financiados mediante el régimen establecido por la ley 24.402 … incorporados por art. 8 de la Ley N° 25.429 B.O. 1/6/2001"
         },
         {
           "rule": "invest-import",
           "change": "restated",
-          "now": "设备、零部件、备件和列入清单的原料，免进口税和统计费；增值税照交",
-          "clause": "第21条",
-          "quote": "estarán exentos del pago de los derechos a la importación y de todo otro derecho, impuesto especial, gravamen correlativo o tasa de estadística, con exclusión de las demás tasas retributivas de servicios, por la introducción de bienes de capital, equipos especiales o parte o elementos componentes de dichos bienes, y de los insumos determinados por la autoridad de aplicación"
+          "now": "设备、零部件、备件和列入清单的原料，免进口税和统计费；服务收费不免，增值税按一般规定交",
+          "clause": "第9、21条",
+          "quote": "Impuesto al Valor Agregado, el que a los fines de la actividad minera se ajustará al tratamiento impositivo general … estarán exentos del pago de los derechos a la importación y de todo otro derecho, impuesto especial, gravamen correlativo o tasa de estadística, con exclusión de las demás tasas retributivas de servicios, por la introducción de bienes de capital, equipos especiales o parte o elementos componentes de dichos bienes, y de los insumos determinados por la autoridad de aplicación … se extenderán a los repuestos y accesorios necesarios"
         },
         {
           "rule": "invest-royalty",
           "change": "restated",
           "now": "出矿口价值的 3%",
           "clause": "第22条",
-          "quote": "no podrán cobrar un porcentaje superior al tres por ciento (3%) sobre el valor “boca mina” del mineral extraído"
+          "quote": "no podrán cobrar un porcentaje superior al tres por ciento (3 %) sobre el valor 'boca mina' del mineral extraído",
+          "in": "original"
         }
       ],
       "derived": {
         "1": "ejercicio fiscal en el que se produzca la habilitación 即投用那一年",
         "3": "un tercio por año 即每年三分之一",
-        "12": "增值税按月申报，doce períodos fiscales 即 12 个月"
-      }
+        "12": "增值税按月申报，doce períodos fiscales 即 12 个月",
+        "1993-06-02": "法律没写生效日，按公布满 8 天后算（当时的《民法典》第2条）",
+        "2001-06-02": "第25.429号法律 2001 年 6 月 1 日公布，第11条：从公布第二天起生效",
+        "2001": "第25.429号法律，2001 年 6 月 1 日公布"
+      },
+      "summary": "1993 年立法，2001 年大改过一次：加上了勘探增值税退税，加速折旧改成可以自己选，矿业服务商也能免税进口设备。"
     },
     {
       "id": "ar-spm-89-2019",
@@ -272,9 +306,9 @@
         {
           "rule": "invest-import-used",
           "change": "restated",
-          "now": "可以，要有合格机构出具的能用证明",
+          "now": "可以，要有合格机构的能用证明，拿不出的报关后 60 天内补；零部件可以是翻新的，要有翻新证明",
           "clause": "第4条",
-          "quote": "En caso de que se solicite la importación de bienes de capital y equipos especiales usados, deberá acompañarse la certificación de aptitud para uso minero expedida por entidad pública o privada, nacional o extranjera"
+          "quote": "deberá acompañarse la certificación de aptitud para uso minero expedida por entidad pública o privada, nacional o extranjera, en este último caso debidamente legalizada, y técnicamente idónea en la materia. En los casos que no se cuente con la certificación indicada al momento de la solicitud, podrá tramitarse la autorización acompañando una declaración jurada con compromiso de presentar el certificado correspondiente en un plazo que no podrá exceder de SESENTA (60) días desde la oficialización de la mercadería. Solo se aceptará la importación de partes, elementos, componentes de bienes de capital, repuestos o accesorios nuevos o usados reacondicionados en tanto se acredite tal condición mediante certificado de reacondicionamiento"
         }
       ],
       "derived": {
@@ -390,10 +424,19 @@
       "changes": [
         {
           "rule": "invest-audit",
-          "change": "new",
-          "now": "每年定检查计划，看账也到现场；正在查的也适用",
-          "clause": "第1、3、4条",
-          "quote": "Apruébase el Manual de Procedimientos de Auditoría de la ley 24.196 … Autorízace a la Dirección Nacional de Inversiones Mineras a elaborar un Programa Anual de Auditorías de la ley 24.196 … resultará de aplicación a los trámites de fiscalización en curso"
+          "change": "changed",
+          "now": "每年定检查计划，先看材料，再到现场",
+          "before": "以前也查，没有统一的查法",
+          "before_from": {
+            "title": "矿业秘书处第21/2026号决议的说明部分",
+            "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/339843/20260325",
+            "clause": "说明部分",
+            "quote": "la experiencia de gestión recogida en la ejecución de las auditorías que esta secretaría desarrolla … evidencia la necesidad de contar con una herramienta de abordaje integral"
+          },
+          "note": "正在查的案子也按这份办（决议第4条）",
+          "clause": "附件第1.2、3.2节",
+          "quote": "el estudio previo de la documentación obrante en cada expediente; las inspecciones in situ … aprobará previo al inicio de cada ejercicio fiscal el “Programa Anual de Auditorías”",
+          "in": "anexo"
         }
       ],
       "derived": {
@@ -430,7 +473,7 @@
       "importance": 4,
       "themes": ["investment_company", "tax_finance", "trade_transport"],
       "headline": "矿业投资优惠的细则整份重写，审批都有了期限",
-      "summary": "1993 年的细则换成新的：税负稳定 60 个工作日内批，勘探退税两道各 30 个工作日，进口申报 5 个工作日内转给海关。",
+      "summary": "1993 年的细则换成新的：税负稳定 60 个工作日内批，勘探退税两道各 30 个工作日，进口申报 5 个工作日内转给海关。离矿 500 公里以内的加工厂也能享受。",
       "changes": [
         {
           "rule": "invest-stable-days",
@@ -452,6 +495,7 @@
           "rule": "invest-import-how",
           "change": "changed",
           "now": "每次进口交一份“矿业用途声明”，由矿业秘书处转给海关",
+          "note": "配套程序出来以后才真正开始用，见第73/2026号决议",
           "clause": "附件第21条d项",
           "quote": "los importadores deberán presentar, por cada bien o conjunto de bienes, una declaración jurada ante la Autoridad de Aplicación en la que se consigne el destino minero de los bienes … remitirá la declaración jurada a la DIRECCIÓN GENERAL DE ADUANAS",
           "in": "anexo"
@@ -467,7 +511,7 @@
         {
           "rule": "invest-import-used",
           "change": "changed",
-          "now": "可以；合格机构或独立专业人员证明能用就行。零部件和备件原则上要新的",
+          "now": "可以；合格机构或独立专业人员证明能用就行。零部件、备件和消耗品要新的，特批除外",
           "clause": "附件第21条c项",
           "quote": "podrán ser nuevos, usados o reacondicionados. Para el supuesto en que fueren usados o reacondicionados, su aptitud para el uso minero deberá estar certificada por entidad pública o privada, nacional o extranjera que sea técnicamente idónea o por un profesional independiente con título habilitante. Las partes, elementos o componentes de dichos bienes, repuestos, accesorios, insumos y demás bienes … deberán ser nuevos, salvo expresa autorización",
           "in": "anexo"
@@ -476,8 +520,9 @@
           "rule": "invest-report",
           "change": "changed",
           "now": "所得税申报截止后 30 个工作日内网上交，附独立专业人员的经济和财务报告",
+          "note": "2025 财年以前的，不用附这份报告",
           "clause": "附件第18条",
-          "quote": "dentro de los TREINTA (30) días hábiles administrativos contados a partir del vencimiento del plazo para la presentación de la declaración jurada del Impuesto a las Ganancias, una declaración jurada a través de la plataforma de Trámites a Distancia (TAD), acompañada de un informe económico-financiero suscripto por un profesional independiente",
+          "quote": "dentro de los TREINTA (30) días hábiles administrativos contados a partir del vencimiento del plazo para la presentación de la declaración jurada del Impuesto a las Ganancias, una declaración jurada a través de la plataforma de Trámites a Distancia (TAD), acompañada de un informe económico-financiero suscripto por un profesional independiente … Respecto de las declaraciones juradas correspondientes a ejercicios fiscales anteriores al ejercicio 2025, no se requerirá la elaboración del informe económico-financiero",
           "in": "anexo"
         },
         {
@@ -494,6 +539,15 @@
           "now": "次年3月31日前更新登记",
           "clause": "附件第2条之二",
           "quote": "Cualquier adecuación deberá comunicarse hasta el 31 de marzo del año calendario siguiente al de la modificación",
+          "in": "anexo"
+        },
+        {
+          "item": "离矿多远的加工厂也能享受",
+          "change": "changed",
+          "now": "离矿 500 公里以内，矿石至少 50% 来自国内的这些矿；缺基础设施的地方可以特批再远",
+          "note": "比原来放宽，细则的理由部分这么说，没写原来是多少",
+          "clause": "附件第5条",
+          "quote": "Se considerarán regionalmente integrados con las explotaciones mineras los procesos de tratamiento de minerales instalados dentro del radio de QUINIENTOS KILÓMETROS (500 km) de los yacimientos ubicados en territorio nacional, que les provean no menos del CINCUENTA POR CIENTO (50 %) en peso de sus insumos minerales … podrá extender sin límite el radio determinado en el presente artículo cuando no existiere la infraestructura necesaria",
           "in": "anexo"
         }
       ],
@@ -546,11 +600,18 @@
       "headline": "2004 年的勘探退税老程序废止，两家部门各管一段",
       "changes": [
         {
-          "item": "已经在办的退税申请",
+          "item": "2004 年的联合程序",
+          "change": "removed",
+          "now": null,
+          "clause": "第1条",
+          "quote": "Abrogar la Resolución General Conjunta N° 1.641 de la ex ADMINISTRACIÓN FEDERAL DE INGRESOS PÚBLICOS y N° 11 de la SECRETARÍA DE MINERÍA"
+        },
+        {
+          "item": "按旧程序提交过、要更正申报的",
           "change": "restated",
-          "now": "照旧用“增值税返还—特别制度”2.0 版程序办完",
+          "now": "还用原来的“增值税返还—特别制度”2.0 版程序更正",
           "clause": "第3条",
-          "quote": "continuarán tramitándose mediante la utilización del programa aplicativo denominado “RECUPERO DE IVA - REGÍMENES ESPECIALES - Versión 2.0”"
+          "quote": "las declaraciones juradas rectificativas que deban realizarse respecto de solicitudes de devolución que hubieran sido iniciadas conforme con lo dispuesto por la norma conjunta que se abroga por la presente, continuarán tramitándose mediante la utilización del programa aplicativo denominado “RECUPERO DE IVA - REGÍMENES ESPECIALES - Versión 2.0”"
         }
       ],
       "repeals": [
@@ -560,7 +621,8 @@
       ],
       "derived": {
         "2004": "被废止的联合决议签于 2004年2月24日"
-      }
+      },
+      "summary": "税务局和矿业秘书处以后各发各的办法。按旧程序提交过的申请，要更正申报的，还用原来的软件。"
     },
     {
       "id": "ar-rg-5879-2026",
@@ -604,7 +666,7 @@
         },
         {
           "item": "退税能怎么用",
-          "change": "new",
+          "change": "changed",
           "now": "抵自己的其他税、抵社保费，或者退现金",
           "clause": "附件三B章a项",
           "quote": "podrán ser utilizados únicamente para: 1. Cancelar deudas por impuestos propios (artículo 17). 2. Cancelar deudas por aportes y contribuciones de la seguridad social (artículo 18). 3. Solicitar la devolución (artículo 20).",
@@ -623,7 +685,8 @@
         "12": "diciembre",
         "2026": "第3条：período de solicitud de recupero marzo 2026",
         "12 月": "diciembre"
-      }
+      },
+      "open": ["以前的办法（2004 年第1.641号联合决议和第1.761号决议）没取到：退下来的税以前能不能抵别的税、抵社保费，没查到。"]
     },
     {
       "id": "ar-sm-64-2026",
@@ -647,8 +710,8 @@
       },
       "importance": 1,
       "themes": ["investment_company"],
-      "headline": "8 份过时的矿业决议作废，不影响企业现有权利",
-      "summary": "包括社会矿业计划的拨款办法、矿业发展战略计划和进口审查小组。",
+      "headline": "8 份过时的矿业决议作废，已签的协议照旧执行",
+      "summary": "包括给省市拨款的办法、矿业发展战略计划和进口审查小组。按它们签过的协议继续执行，钱怎么花的照样要报账。",
       "changes": [
         {
           "item": "8 份旧决议",
@@ -656,11 +719,44 @@
           "now": null,
           "clause": "第1条",
           "quote": "Deróganse las resoluciones 55 del 21 de mayo de 2008 y 134 del 14 de noviembre de 2008"
+        },
+        {
+          "item": "以前签过的协议",
+          "change": "restated",
+          "now": "继续执行，照样要报账，该追回的钱照追",
+          "clause": "第2条",
+          "quote": "no afectará los derechos y obligaciones nacidos de los convenios suscriptos bajo la vigencia de las normas derogadas. Dichos compromisos continuarán su ejecución, rendición de cuentas y, en su caso, acciones de recupero"
         }
       ],
       "derived": {
         "8": "第1条列出的 8 份：55/2008、134/2008、36/2020、47/2020、138/2020、255/2021、50/2022、53/2022"
-      }
+      },
+      "repeals": [
+        {
+          "title": "矿业秘书处第55/2008号决议"
+        },
+        {
+          "title": "矿业秘书处第134/2008号决议"
+        },
+        {
+          "title": "矿业秘书处第36/2020号决议"
+        },
+        {
+          "title": "矿业秘书处第47/2020号决议"
+        },
+        {
+          "title": "矿业秘书处第138/2020号决议"
+        },
+        {
+          "title": "矿业秘书处第255/2021号决议"
+        },
+        {
+          "title": "矿业秘书处第50/2022号决议"
+        },
+        {
+          "title": "矿业秘书处第53/2022号决议"
+        }
+      ]
     },
     {
       "id": "ar-sm-66-2026",
@@ -692,23 +788,31 @@
       "importance": 2,
       "themes": ["tax_finance"],
       "headline": "勘探退税要交两边：税务局填表，矿业秘书处交材料",
-      "summary": "环评要先批下来，钱要全部付清，才能退。以前已经提交的，可以撤回改用新系统。",
+      "summary": "钱付清、环评先批下来，才能退。以前已经提交的按老办法办完，也可以撤回，改用新系统重新申请。",
       "changes": [
         {
           "rule": "invest-vat-how",
           "change": "changed",
-          "now": "先在税务局 SIR 系统填表，再到网上办事平台把发票和付款凭证交给矿业秘书处",
+          "now": "先在税务局 SIR 系统申请（一年最多 4 次），再到网上办事平台把发票和付款凭证交给矿业秘书处",
           "clause": "附件第3、4条",
-          "quote": "se iniciará en el Sistema Integral de Recupero (en adelante, SIR) … el beneficiario deberá iniciar un expediente electrónico ante la Secretaría de Minería mediante la Plataforma de Trámites a Distancia … Las facturas correspondientes a los bienes y servicios adquiridos … Las órdenes y comprobantes de pago",
+          "quote": "El trámite del pedido de devolución se iniciará en el Sistema Integral de Recupero (en adelante, SIR) … el beneficiario deberá iniciar un expediente electrónico ante la Secretaría de Minería mediante la Plataforma de Trámites a Distancia … Las facturas correspondientes a los bienes y servicios adquiridos … Las órdenes y comprobantes de pago que acrediten el pago total",
           "in": "anexo"
         },
         {
           "item": "能退的前提",
           "change": "changed",
-          "now": "环评先批了、款付清了、勘探权在自己名下",
+          "now": "登记以后花的钱，已经付清；那段时间没被停过优惠；探矿权或采矿权在自己名下；环评在勘探前就批了",
           "clause": "附件第2条",
-          "quote": "Se haya acreditado el pago total de los gastos referidos … El beneficiario sea titular del proyecto minero … El proyecto minero cuente con la aprobación del Informe de Impacto Ambiental … otorgada con carácter previo a las actividades exploratorias",
+          "quote": "hayan sido generados con posterioridad a la fecha de notificación del acto administrativo de inscripción en el Régimen de Inversiones Mineras. … no haya estado suspendido en el goce de los beneficios … Se haya acreditado el pago total de los gastos referidos … El beneficiario sea titular del proyecto minero … Ser titular de permisos exclusivos de exploración vigentes … Ser titular de concesiones de explotación … El proyecto minero cuente con la aprobación del Informe de Impacto Ambiental … otorgada con carácter previo a las actividades exploratorias",
           "in": "anexo"
+        }
+      ],
+      "derived": {
+        "4": "一年最多 4 次来自税务局第5879/2026号决议附件三，这份没改"
+      },
+      "repeals": [
+        {
+          "title": "矿业秘书处第83/2004号决议第2条"
         }
       ]
     },
@@ -741,36 +845,45 @@
       },
       "importance": 3,
       "themes": ["investment_company"],
-      "headline": "矿业投资登记全部上网；服务商 60% 的收入要来自矿业",
-      "summary": "建了新的登记系统（RIM），按项目登记。大型投资激励的项目也可以登记，但同一项优惠只能用一边的。",
+      "headline": "矿业投资登记换了新程序：一个项目一份材料，停 2 年可能注销",
+      "summary": "登记进新的系统（RIM）。大型投资激励的项目也可以登记，但同一项优惠以那边为准。正在办的手续按新程序走，已经交上去的申报照旧规办。",
       "changes": [
         {
           "rule": "invest-register",
           "change": "changed",
-          "now": "全部在网上办事平台（TAD）办，按项目登记在矿业投资登记册（RIM）",
-          "clause": "第2条，附件第1条",
-          "quote": "Todo trámite vinculado con el Régimen de la Ley de Inversiones Mineras deberá realizarse a través de la Plataforma de Trámites a Distancia (TAD)",
+          "now": "在网上办事平台（TAD）办，进新的矿业投资登记系统（RIM）；一个项目交一份材料",
+          "clause": "附件第1、3条",
+          "quote": "Todo trámite vinculado con el Régimen de la Ley de Inversiones Mineras deberá realizarse a través de la Plataforma de Trámites a Distancia (TAD) … a los fines de su inscripción en el Registro de Inversiones Mineras de la ley 24.196 y sus modificatorias deberán presentar la siguiente documentación: a) Informe técnico del Proyecto Minero: deberá confeccionarse un informe por cada proyecto de su titularidad",
           "in": "anexo"
         },
         {
           "rule": "invest-service",
-          "change": "changed",
+          "change": "restated",
           "now": "矿业服务收入至少占 60%，每年3月31日前交会计师证明",
+          "note": "比例和截止日都没变，2018 年的登记程序就这么要求",
           "clause": "附件第14条",
           "quote": "sobre la facturación total por todo concepto, al menos el sesenta por ciento (60%) corresponde a la prestación de tales servicios … La declaración jurada deberá presentarse hasta el 31 de marzo del año siguiente junto con una certificación contable",
           "in": "anexo"
         },
         {
           "rule": "invest-with-rigi",
-          "change": "new",
+          "change": "changed",
           "now": "可以同时登记；两边都有的优惠，用大型投资激励那边的",
+          "before": "同类的优惠不能两边都拿，不同类的可以一起用",
+          "before_from": {
+            "title": "第27.742号法律",
+            "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/310189/20240708",
+            "clause": "第208条",
+            "quote": "Los beneficios previstos en el RIGI no podrán ser acumulados con incentivos de la misma naturaleza existentes en otros regímenes promocionales preexistentes … con los que se podrán combinar incentivos de distinta naturaleza"
+          },
+          "note": "不同类的优惠照旧可以一起用",
           "clause": "附件第10条",
-          "quote": "Los beneficios previstos en el RIGI para el proyecto adherido tendrán carácter prioritario y prevalecerán sobre los beneficios equivalentes contemplados en la ley 24.196",
+          "quote": "la inscripción del Vehículo de Proyecto Único (VPU) en el Registro de Inversiones Mineras … quedará limitada a lo dispuesto en el artículo 208 de la ley 27.742 … Los beneficios previstos en el RIGI para el proyecto adherido tendrán carácter prioritario y prevalecerán sobre los beneficios equivalentes contemplados en la ley 24.196",
           "in": "anexo"
         },
         {
           "item": "停着的项目",
-          "change": "new",
+          "change": "changed",
           "now": "连续 2 年没有投资也没有生产，可能被注销登记",
           "clause": "附件第12条",
           "quote": "Proyecto que no registra inversiones ni producción … Cuando el proyecto se encuentre inactivo por el término de dos (2) o más años consecutivos la Dirección Nacional de Inversiones Mineras podrá dar de baja el proyecto",
@@ -786,6 +899,27 @@
           "clause": "附件第13、14条",
           "quote": "deberán comunicarlas a la Autoridad de Aplicación hasta el 31 de marzo del año siguiente … La declaración jurada deberá presentarse hasta el 31 de marzo del año siguiente",
           "in": "anexo"
+        }
+      ],
+      "derived": {
+        "2018": "原来的登记程序是 2018年12月27日第30/2018号决议的附件（第1条把它换掉）；60% 和 3月31日见第21/2026号决议附件第6页的引述"
+      },
+      "open": ["原来的登记程序（第30/2018号决议的附件）没取到全文，除了服务商的 60%，别的地方改了多少不清楚。"],
+      "repeals": [
+        {
+          "title": "第30/2018号决议的附件和第4条"
+        },
+        {
+          "title": "工业、商业和矿业秘书处第191/1996号决议"
+        },
+        {
+          "title": "矿业政策秘书处第6/2019号决议"
+        },
+        {
+          "title": "矿业秘书处第118/2020号决议"
+        },
+        {
+          "title": "矿业秘书处第195/2021号决议"
         }
       ]
     },
@@ -824,12 +958,13 @@
       "importance": 4,
       "themes": ["trade_transport", "tax_finance"],
       "headline": "矿业设备免税进口不用再等许可，交声明就行",
-      "summary": "以前先拿许可、180 天内用掉。现在交“矿业用途声明”，5 个工作日内审完转海关，只要登记还在就一直有效。",
+      "summary": "以前先拿许可、180 天内用掉。现在交“矿业用途声明”，5 个工作日内审完转海关，登记还在就一直有效。海关的配套规定 2026年10月20日起生效，之前交的申请照旧办法办。",
       "changes": [
         {
           "rule": "invest-import-how",
           "change": "changed",
           "now": "每次进口交一份“矿业用途声明”，最多 30 项；登记有效，声明就一直有效",
+          "from": "2026-10-20",
           "clause": "附件一第5、9条",
           "quote": "una declaración jurada de destino minero por cada operación de importación, la cual podrá comprender hasta un máximo de treinta (30) ítems … La declaración jurada mantendrá su vigencia y validez mientras el beneficiario conserve su inscripción en el registro",
           "in": "anexo1"
@@ -838,22 +973,25 @@
           "rule": "invest-import-days",
           "change": "changed",
           "now": "5 个工作日",
+          "from": "2026-10-20",
           "clause": "附件一第7条",
           "quote": "verificará, dentro del plazo de cinco (5) días hábiles administrativos de ingresada la solicitud, la información declarada",
           "in": "anexo1"
         },
         {
           "rule": "invest-import-used",
-          "change": "changed",
-          "now": "可以，要有合格机构或独立专业人员的证明；一时拿不出，放行后 60 天内补",
-          "clause": "附件一第13条",
-          "quote": "siempre que su aptitud para el destino minero declarado se encuentre debidamente acreditada mediante una certificación de aptitud para uso minero … podrá acompañarla dentro del plazo de sesenta (60) días corridos contados desde la oficialización",
+          "change": "restated",
+          "now": "可以，要有合格机构或独立专业人员的证明，拿不出的报关后 60 天内补；零部件和备件要新的，特批除外",
+          "from": "2026-10-20",
+          "clause": "附件一第13、15条",
+          "quote": "mediante una certificación de aptitud para uso minero, emitida por entidad pública o privada, nacional o extranjera, o profesional independiente con título habilitante, técnicamente idóneos en la materia … podrá acompañarla dentro del plazo de sesenta (60) días corridos contados desde la oficialización de la destinación definitiva de importación … siempre que resulten necesarios para la ejecución del proyecto minero declarado y sean nuevos. Excepcionalmente la Dirección Nacional de Inversiones Mineras, podrá autorizar la importación de partes, elementos o componentes o repuestos reacondicionados",
           "in": "anexo1"
         },
         {
           "rule": "invest-import-life",
           "change": "changed",
           "now": "地下设备和车辆 8 年，露天设备和选厂 10 年，机车、发电机和大型钻机 15 年",
+          "from": "2026-10-20",
           "clause": "附件一第24条",
           "quote": "a) quince (15) años para locomotoras, locotractores diésel, vagones, generadores eléctricos estacionarios y móviles, grúas móviles y equipos de perforación de gran porte; b) diez (10) años para equipos de perforación, carga, transporte y flota auxiliar destinados a minería de superficie, bienes de capital de plantas de beneficio y elaboración primaria y aeronaves; c) ocho (8) años para equipos destinados a minería subterránea, camionetas",
           "in": "anexo1"
@@ -889,8 +1027,13 @@
         }
       ],
       "derived": {
-        "180": "第89/2019号决议第8条"
-      }
+        "180": "第89/2019号决议第8条",
+        "2026-10-20": "第4条：要等海关出配套规定才用；海关第5909/2026号决议从这天起生效"
+      },
+      "open": [
+        "新办法还要等网上办事平台改好才能用。平台哪天改好没找到官方说明，这里按海关配套规定生效那天算。",
+        "以前也有一张设备年限表（第89/2019号决议附件三），没取到，不知道各类设备的年限改了没有。"
+      ]
     },
     {
       "id": "ar-rg-5909-2026",
@@ -927,8 +1070,15 @@
       "changes": [
         {
           "item": "报关时怎么用声明",
-          "change": "new",
+          "change": "changed",
           "now": "填声明的编号，系统自动核对，不用交纸质件；一项货物只能对应一份声明",
+          "before": "用事先批下来的进口许可报关",
+          "before_from": {
+            "title": "税务局第5.909号决议第4条",
+            "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/348497/20261005",
+            "clause": "第4条",
+            "quote": "Las autorizaciones de importación de bienes con destino minero emitidas con anterioridad a la fecha señalada en el párrafo precedente y que se encuentren vigentes … quedarán excluidas del presente procedimiento"
+          },
           "clause": "附件第1、2、4点",
           "quote": "no requiriéndose la presentación física de la misma … el declarante deberá indicar el código identificador de la declaración jurada de destino minero … Solamente podrá comprometerse una declaración jurada de destino minero por ítem",
           "in": "anexo"

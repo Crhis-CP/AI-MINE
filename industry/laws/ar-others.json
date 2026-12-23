@@ -35,16 +35,17 @@
         {
           "item": "最低投多少",
           "change": "new",
-          "now": "微型 15 万、小型 60 万、中型一档 350 万、中型二档 900 万美元",
-          "clause": "第181条",
-          "quote": "dólares estadounidenses ciento cincuenta mil (USD 150.000) … dólares estadounidenses seiscientos mil (USD 600.000) … dólares estadounidenses tres millones quinientos mil (USD3.500.000) … dólares estadounidenses nueve millones (USD 9.000.000)"
+          "now": "微型 15 万、小型 60 万、中型一档 350 万、中型二档 900 万美元；高能效设备不设门槛",
+          "clause": "第180、181条",
+          "quote": "bienes de alta eficiencia energética, mallas antigranizo para el sector agropecuario y en bienes semovientes, serán susceptibles de promoción, independientemente del monto de la inversión involucrada … dólares estadounidenses ciento cincuenta mil (USD 150.000) … dólares estadounidenses seiscientos mil (USD 600.000) … dólares estadounidenses tres millones quinientos mil (USD3.500.000) … dólares estadounidenses nueve millones (USD 9.000.000)"
         },
         {
           "item": "加速折旧",
           "change": "new",
-          "now": "机器设备分 2 年摊完；工程按使用年限的 60% 摊",
+          "now": "机器设备 2 年摊完，高能效设备 1 年；工程按使用年限的 60% 摊；矿山按产量摊的，按 1.6 倍摊",
+          "note": "所得税法第78条管的就是矿山、采石场和森林",
           "clause": "第182条",
-          "quote": "en dos (2) cuotas anuales, iguales y consecutivas; b) Para inversiones en obras: como mínimo en la cantidad de cuotas anuales, iguales y consecutivas que surja de considerar su vida útil reducida al sesenta por ciento (60%) de la estimada"
+          "quote": "en dos (2) cuotas anuales, iguales y consecutivas; b) Para inversiones en obras: como mínimo en la cantidad de cuotas anuales, iguales y consecutivas que surja de considerar su vida útil reducida al sesenta por ciento (60%) de la estimada; c) En equipos de riego agrícola y/o equipos de alta eficiencia energética: en una (1) cuota … Por las inversiones en bienes a los que se refiere el artículo 78 de la Ley del Impuesto a las Ganancias … la que surge de multiplicar por un coeficiente de uno coma seis (1,6) al valor unitario de agotamiento"
         },
         {
           "item": "增值税退税",
@@ -54,9 +55,9 @@
           "quote": "podrán computarse a los efectos de su devolución prevista en este régimen, luego de transcurridos tres (3) períodos fiscales mensuales"
         },
         {
-          "item": "和大型投资激励一起用",
+          "item": "和别的投资激励一起用",
           "change": "new",
-          "now": "同一笔投资只能用一边的",
+          "now": "同一笔投资已经用了大型投资激励或别的激励制度的，不能再用这个",
           "clause": "第184条f项",
           "quote": "Las personas jurídicas que accedan a los beneficios previstos en el Título VII - Régimen de Incentivo para Grandes Inversiones (RIGI) … y/o a cualquier otro régimen de incentivos, por las mismas inversiones productivas"
         }
@@ -210,8 +211,8 @@
       },
       "importance": 3,
       "themes": ["land_construction"],
-      "headline": "何塞玛丽亚铜矿获准接入电网，要新建 167 公里高压线",
-      "summary": "批给 260 兆瓦用电。省、市和邻近矿企的反对意见都被驳回；新线 90% 的运力由这个矿优先用。",
+      "headline": "何塞玛丽亚铜矿获准接入电网，要新建约 167 公里高压线",
+      "summary": "批给 260 兆瓦用电。省、市和邻近矿企的反对意见都被驳回；新线最多 90% 的运力由这个矿优先用。",
       "changes": [
         {
           "item": "能用多少电",
@@ -230,14 +231,28 @@
         {
           "item": "谁优先用新线",
           "change": "new",
-          "now": "这个矿优先用 90% 的运力，用 25 年",
+          "now": "最多 90% 的运力由这个矿优先用，从投运起 25 年",
           "clause": "第5、8条",
-          "quote": "por hasta el NOVENTA POR CIENTO (90%) de la capacidad de transporte de la mencionada ampliación … tendrá una duración de VEINTICINCO (25) años"
+          "quote": "por hasta el NOVENTA POR CIENTO (90%) de la capacidad de transporte de la mencionada ampliación … tendrá una duración de VEINTICINCO (25) años -vida útil del proyecto de demanda asociado-, a partir de la habilitación comercial"
+        },
+        {
+          "item": "谁优先用老线",
+          "change": "new",
+          "now": "新圣胡安到罗德奥的老线，剩余运力占全线 71%，其中 90% 由这个矿优先用",
+          "clause": "第4、8条",
+          "quote": "prioridad de uso frente a terceros del NOVENTA POR CIENTO (90%) de la capacidad de transporte remanente que, según los cálculos de la COMPAÑÍA ADMINISTRADORA DEL MERCADO MAYORISTA ELÉCTRICO S.A. (CAMMESA), alcanza al SETENTA Y UNO POR CIENTO (71%) de la capacidad total de la línea Nueva San Juan - Rodeo"
+        },
+        {
+          "item": "没批的",
+          "change": "new",
+          "now": "罗德奥变电站新变压器的优先使用权，没批",
+          "clause": "第7条",
+          "quote": "no se considera factible otorgar la prioridad de uso de la capacidad disponible frente a terceros solicitada por VICUÑA ARGENTINA S.A."
         },
         {
           "item": "反对意见",
           "change": "new",
-          "now": "全部驳回，包括圣胡安省电力局、三个市和巴里克等矿企",
+          "now": "全部驳回，包括圣胡安省电力监管局、拉里奥哈省能源秘书处、三个市和巴里克等矿企",
           "clause": "第1条",
           "quote": "Rechazar las oposiciones planteadas por el ENTE PROVINCIAL DE LA ELECTRICIDAD DE SAN JUAN, la SECRETARÍA DE ENERGÍA DE LA RIOJA, la MUNICIPALIDAD DE CALINGASTA, la MUNICIPALIDAD DE JÁCHAL, la MUNICIPALIDAD DE IGLESIA, el Sr. MARIO ALBERTO HERRERO, GOLDEN MINING S.A., CASPOSO ARGENTINA LTD SUCURSAL ARGENTINA, BARRICK EXPLORACIONES ARGENTINAS S.A."
         }
@@ -309,15 +324,22 @@
       },
       "importance": 1,
       "themes": ["trade_transport", "labour_community"],
-      "headline": "接送矿工的天然气客车，发动机前置后置都行",
-      "summary": "行李舱也可以不装。其他安全要求照旧。",
+      "headline": "专门接送矿工的客车，行李舱可以不装",
+      "summary": "只管专门接送矿区、油气区和其他生产区员工的车。其他安全要求照旧，行李不能散放、不能挡过道。",
       "changes": [
         {
           "item": "矿区员工客车",
-          "change": "new",
-          "now": "烧压缩天然气的，发动机前置后置都行，行李舱可以不装",
+          "change": "changed",
+          "now": "行李舱可以不装，装了也不限最小容积；烧压缩天然气的，发动机前置后置都行",
+          "before": "行李舱按每名乘客 0.1 立方米算最小容积",
+          "before_from": {
+            "title": "交通秘书处第90/2026号决议的说明部分",
+            "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/351038/20261130",
+            "clause": "说明部分",
+            "quote": "inferior al volumen mínimo previsto por la normativa vigente … el parámetro de CERO COMA UNO METROS CÚBICOS (0,1 m3) por pasajero previsto en el Manual"
+          },
           "clause": "第1条",
-          "quote": "propulsados a gas natural comprimido (GNC) podrán ser con motorización delantera o trasera. La instalación de bodegas será optativa"
+          "quote": "propulsados a gas natural comprimido (GNC) podrán ser con motorización delantera o trasera. La instalación de bodegas será optativa y, en caso de contar con ellas, no estará sujeta a un requisito mínimo de volumen"
         }
       ],
       "derived": {

@@ -178,6 +178,15 @@ test("一条规定的先后由各份文件排出来，“原来”接着前一�
     [["每年 300 比索", "每年 200 比索"]],
   );
   assert.equal(ruleSetView(reading, "absent"), null);
+  // 写它的文件有有效期的，一步和速查卡都带上哪天到期：过了那天又没有新的一份，读的人才知道不能当现行规定。
+  const ending = SAMPLE.documents.map((row) => (row.id === "raise" ? { ...row, dates: { ...row.dates, expires: "2026-12-31" } } : row));
+  const lapsing = read({ ...SAMPLE, documents: ending.filter((row) => row.id !== "replace") }, "2027-01-05").reading;
+  assert.deepEqual(
+    ruleSetView(lapsing, "fees")!.groups[0]!.rules[0]!.steps.map((step) => step.until),
+    [null, "2026-12-31"],
+  );
+  const [card] = ruleSetsView(lapsing, Q.sets()).items;
+  assert.deepEqual([card!.facts[0]!.now, card!.facts[0]!.until], ["每年 200 比索", "2026-12-31"]);
 });
 
 test("“今天”往后拨：征求意见到期、开始施行、被废止，状态和单子跟着变", () => {

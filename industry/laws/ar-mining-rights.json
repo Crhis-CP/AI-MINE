@@ -182,7 +182,7 @@
       "importance": 5,
       "themes": ["mineral_rights", "safety_environment"],
       "headline": "阿根廷探矿、采矿权的总规定",
-      "summary": "1886 年立法，1997 年重新整理。矿归各省所有，全国用同一套规则。",
+      "summary": "1886 年立法，1997 年重新整理。矿在哪个省就归哪个省，联邦直管的地方归国家；全国用同一套规则。",
       "changes": [
         {
           "rule": "permit-size",
@@ -208,23 +208,26 @@
         {
           "rule": "permit-release",
           "change": "restated",
-          "now": "满 300 天和满 700 天，各退掉超过 4 个单位那部分的一半",
+          "now": "满 300 天，退掉超过 4 个单位那部分的一半；满 700 天，剩下的里头除去 4 个单位，再退一半",
+          "note": "没按时申请退的，由矿业部门自己划，另罚一笔和年费一样多的钱。",
           "clause": "第30条",
-          "quote": "Al cumplirse TRESCIENTOS (300) días del término, se desafectará una extensión equivalente a la mitad de la superficie que exceda de CUATRO (4) unidades de medida. Al cumplirse SETECIENTOS (700) días se desafectará una extensión equivalente a la mitad de la superficie remanente"
+          "quote": "Al cumplirse TRESCIENTOS (300) días del término, se desafectará una extensión equivalente a la mitad de la superficie que exceda de CUATRO (4) unidades de medida. Al cumplirse SETECIENTOS (700) días se desafectará una extensión equivalente a la mitad de la superficie remanente de la reducción anterior, excluidas también las CUATRO (4) unidades. … liberando las zonas a su criterio, y aplique al titular del permiso una multa igual al canon abonado"
         },
         {
           "rule": "permit-start",
           "change": "restated",
-          "now": "批准后 30 天内要开工；不开工或中途停工，许可会被收回",
+          "now": "批准后 30 天内要开工；不开工、中途停工，或者没做到计划里最少的工作量，许可会被收回",
+          "note": "有正当理由、矿业部门同意的，可以推迟或者暂停。",
           "clause": "第30、41条",
-          "quote": "El término del permiso comenzará a correr TREINTA (30) días después de aquel en que se haya otorgado. Dentro de ese plazo deberán quedar instalados los trabajos de exploración … La autoridad revocará el permiso de exploración o cateo"
+          "quote": "El término del permiso comenzará a correr TREINTA (30) días después de aquel en que se haya otorgado. Dentro de ese plazo deberán quedar instalados los trabajos de exploración … sino por causa justificada y con aprobación de la autoridad minera … La autoridad revocará el permiso de exploración o cateo … a) No instalar los trabajos de exploración … b) Suspender esos trabajos después de emprendidos; c) No cumplir el programa mínimo de trabajos"
         },
         {
           "rule": "permit-again",
           "change": "restated",
           "now": "至少隔 1 年",
+          "note": "管的是同一个人、合伙人和代持人，接着申请同一片地方。",
           "clause": "第30条",
-          "quote": "debiendo mediar entre la publicación de la caducidad de uno y la solicitud de otro un plazo no menor de UN (1) año"
+          "quote": "No se otorgarán a una misma persona, ni a sus socios, ni por interpósita persona, permisos sucesivos sobre una misma zona o parte de ella, debiendo mediar entre la publicación de la caducidad de uno y la solicitud de otro un plazo no menor de UN (1) año"
         },
         {
           "rule": "fee-large",
@@ -279,8 +282,9 @@
           "rule": "spend-tax",
           "change": "restated",
           "now": "除了年费，不加别的税",
+          "note": "服务性的收费和办事用的印花费不在内。",
           "clause": "第214条",
-          "quote": "Durante los CINCO (5) primeros años de la concesión, contados a partir del registro, no se impondrá sobre la propiedad de las minas otra contribución que la establecida en el artículo precedente ni sobre sus productos"
+          "quote": "Durante los CINCO (5) primeros años de la concesión, contados a partir del registro, no se impondrá sobre la propiedad de las minas otra contribución que la establecida en el artículo precedente ni sobre sus productos … Quedan excluidos de esta exención las tasas por retribución de servicios y el sellado de actuación"
         },
         {
           "rule": "eia-first",
@@ -293,8 +297,9 @@
           "rule": "eia-days",
           "change": "restated",
           "now": "60 个工作日内明确答复",
-          "clause": "第254条",
-          "quote": "La autoridad de aplicación se expedirá aprobando o rechazando en forma expresa el Informe de Impacto Ambiental en un plazo no mayor de SESENTA (60) días hábiles desde que el interesado lo presente."
+          "note": "报告被认为不够的，收到通知后 30 个工作日内可以重交；重交以后，30 个工作日内答复。",
+          "clause": "第254、255条",
+          "quote": "La autoridad de aplicación se expedirá aprobando o rechazando en forma expresa el Informe de Impacto Ambiental en un plazo no mayor de SESENTA (60) días hábiles desde que el interesado lo presente. … el responsable podrá efectuar una nueva presentación dentro de un plazo de TREINTA (30) días hábiles de notificado. La autoridad de aplicación en el término de TREINTA (30) días hábiles se expedirá aprobando o rechazando el informe en forma expresa"
         },
         {
           "rule": "eia-update",
@@ -325,11 +330,11 @@
       "open": ["最少投多少有两个数：第217条写年费的 300 倍，第218条写少于 500 倍会被收回。以省矿业部门的答复为准。"],
       "derived": {
         "1": "una anualidad 即一年",
-        "2": "bianual 即两年一次；第216条 DOS (2) meses",
+        "2": "bianual 即两年一次（布宜诺斯艾利斯省 1997 年第968号令写的是“cada dos (2) años”）；第216条 DOS (2) meses",
         "1886": "第1919号法律，1886年11月25日通过",
         "1997": "1997年第456号总统令整理文本",
         "1 万": "20 个单位 × 每个 500 公顷",
-        "每 2 年": "bianual 即两年一次"
+        "每 2 年": "bianual 即两年一次；布宜诺斯艾利斯省 1997 年第968号令写的是“cada dos (2) años”"
       }
     },
     {
@@ -429,8 +434,15 @@
         },
         {
           "rule": "fee-update",
-          "change": "new",
+          "change": "changed",
           "now": "由矿业秘书处按物价指数更新",
+          "before": "金额写在法律里，要涨得改法律",
+          "before_from": {
+            "title": "第27.111号法律",
+            "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/119079/20150126",
+            "clause": "第2条",
+            "quote": "Sustitúyese el artículo 215 del Código de Minería por el siguiente … El canon queda fijado en la siguiente forma y escala"
+          },
           "clause": "第123条",
           "quote": "cuyos montos se actualizarán mediante resolución dictada por la Secretaría de Minería de la Nación, o el organismo que la reemplace, conforme la variación interanual del Índice de Precios al Consumidor (IPC)"
         },
@@ -675,8 +687,8 @@
       },
       "importance": 4,
       "themes": ["mineral_rights", "tax_finance"],
-      "headline": "2027 年采矿年费上调 33.1%，每个矿区 23,624 比索",
-      "summary": "按过去 12 个月的物价涨幅算。锂、硼和大型分散矿每个矿区 100 公顷，按 10 倍交。",
+      "headline": "2027 年采矿年费涨到每个矿区 23,624 比索",
+      "summary": "按过去 12 个月的物价涨幅 33.1% 调整。锂、硼和大型分散矿每个矿区 100 公顷，按 10 倍交。",
       "why": {
         "text": "物价 12 个月涨了 33.1%，年费跟着涨。",
         "quote": "treinta y tres con un décimo por ciento (33,1%)"
@@ -709,13 +721,14 @@
       ],
       "derived": {
         "10": "矿业法典第76条",
-        "12": "第90/2023号决议第2条：DOCE (12) meses",
+        "12": "12 个月见第90/2023号决议第2条（DOCE (12) meses）；多出的约 12 比索：17,740.09×1.331=23,612.06，公布的是 23,624.04",
         "100": "矿业法典第76条",
         "2027": "公布后下一个年度",
         "2027-01-01": "公布后下一个年度起用（第3条、第90/2023号决议第3条）",
         "23,624": "23,624.04 取整",
         "2026-12-10": "公布次日生效（第3条）"
-      }
+      },
+      "open": ["第一类矿公布的数，比拿上一年的数按 33.1% 算出来的多约 12 比索，原文没有解释，这里以公布的为准。"]
     }
   ]
 }

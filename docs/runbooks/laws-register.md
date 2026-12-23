@@ -2,7 +2,7 @@
 
 底账在 `industry/laws/`：一套规定一个 JSON，里面是这套规定的每一条，和写过它的每份官方文件（原来怎样、现在怎样、第几条、官方原文）。没归进哪套规定的放 `ar-others.json` 这类文件。“现在怎么规定”“这条规定改过几次”都由各份文件的生效日排出来，不另存一份。读取代码在 `modules/policy/backend/laws/`，公开地址见 `docs/03-data/02-public-api-contract.md` §4.1。
 
-对读者公开的开关是 `industry/laws/index.ts` 的 `LAW_REGISTER_PUBLIC`。Owner 点头以前是 `false`，公开接口里没有底账的内容。
+对读者公开的开关是 `industry/laws/index.ts` 的 `LAW_REGISTER_PUBLIC`。Owner 2026-12-23 定了新页面上线时公开；第二方对完、页面切换以前是 `false`，公开接口里没有底账的内容。
 
 ## 补一份文件
 
@@ -10,7 +10,9 @@
 2. **写进所属那套规定的 JSON**，字段见 `industry/laws/index.ts` 的 `LawDocument`。要紧的几条：
    - 引文从原文逐字抄，中间跳过的地方写“ … ”；出自附件的写 `in`。
    - 中文里的每个数、每个日子都要能在引文里找到。是算出来的（例如“公布后第 9 天起生效”），把算法写进 `derived`。
-   - “原来”只在三种情况下有：前面的文件写过同一条（自动接上，不用再写）；找到了旧条文（写 `before` 和 `before_from`）；原文自己说了旧数。都没有就留空，在 `open` 写“旧条文没取到”。以前根本没有这条规定，写 `"change": "new"`。
+   - “原来”只在三种情况下有：前面的文件写过同一条（自动接上，不用再写）；找到了旧条文（写 `before` 和 `before_from`）；原文自己说了旧数。都没有就留空，在 `open` 写“旧条文没取到”。
+   - 写“改了”（`changed`）或“以前没有”（`new`）以前，先找上一版官方条文比一遍。一字没变的写 `restated`；有前身、只是没取到的写 `changed`，不填 `before`，读者看到的是“原来怎样没查到”；确实头一回有的才写 `new`。
+   - 生效日、到期日照下面“日子怎么算”。原文和法律都没说从哪天起，`effective` 就不填。
    - 征求意见稿写 `"kind": "draft"` 和意见截止日，意见怎么提、发到哪里写进 `comment_how`。它不改变“现在怎么规定”。只管一个项目的写 `"kind": "project"`。
    - 编号写成 `ar-decreto-105-2026` 这样，用了就不再改：它就是读者看到的网址，追踪的人也靠它认。
    - 写 `added`：哪天补进来的，写了就不再改。追踪这套规定的人靠它知道有新的一份，公布得早、补得晚也看得到。
@@ -24,6 +26,19 @@
 
 4. **改 `coverage.json`**：这个地方的官方文件查到了哪一天。没查全的不要写日期，页面会照实说。
 5. **请第二方对一遍**：另一个会话只拿官方原件，不看作者的结论。只有基本信息、没写“变了什么”的不用。
+
+## 日子怎么算
+
+算出来的日子都把算法写进 `derived`。
+
+| 情形 | 算法 | 依据 |
+|---|---|---|
+| 阿根廷法律没写哪天生效 | 公布日的第 9 天（公布后第八天的次日） | 《民商法典》第5条；2015 年 8 月以前是旧《民法典》第2条，内容一样 |
+| 阿根廷写“公布次日生效” | 公布日加 1 天 | |
+| 阿根廷写“N 个工作日后” | 从公布次日数起，去掉周末和全国假日；各省自己的假日不在内，在 `open` 说明 | |
+| 中国写“自某日起施行，有效期 N 年” | 施行那天算第一天，满 N 年的前一天到期 | |
+
+文件写了有效期的，填 `expires`。过了那天、又没有新的一份写同一条规定，页面会标明“已到期”，不再当现行规定；所以到期前要去官网查有没有新的一份。`node scripts/laws-check.ts` 会列出 60 天内到期、还没人接上的。
 
 ## 定期核一遍
 
@@ -51,7 +66,7 @@ node scripts/laws-check.ts --live ar-me-1154-2026     # 只核一份；公报偶
 
 | 地方 | 用哪里 | 要注意 |
 |---|---|---|
-| 阿根廷全国 | 公报 `www.boletinoficial.gob.ar/detalleAviso/primera/<编号>/<年月日>`；老法律用 `servicios.infoleg.gob.ar` 的修订后全文 | 公报的附件要从正文页下载；robots.txt 不让取 `/segunda` |
+| 阿根廷全国 | 公报 `www.boletinoficial.gob.ar/detalleAviso/primera/<编号>/<年月日>` 是给读者点的地址；取文字用 `www.argentina.gob.ar/normativa/nacional/norma-<编号>/texto`（当初公布的）和 `/actualizacion`（改到最新的） | 公报和 `servicios.infoleg.gob.ar` 从 2026-12-23 起对程序访问回 403，不换标识绕；已经存下的原件照样能核。`argentina.gob.ar` 每次隔 10 秒，不取 PDF。公报的 robots.txt 不让取 `/segunda` |
 | 萨尔塔 | `boletinoficialsalta.gob.ar` | |
 | 圣克鲁斯 | `boletinoficial.santacruz.gob.ar` | |
 | 中国全国 | `www.gov.cn`、`www.mem.gov.cn`、`www.chinamine-safety.gov.cn`、`fgk.chinatax.gov.cn`、`www.cgs.gov.cn`（自然资源部文件的转载） | `www.cgs.gov.cn` 不让取 .doc、.pdf；转载的要在 `open` 里说明是哪里转载的 |

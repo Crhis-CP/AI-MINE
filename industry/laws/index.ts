@@ -183,5 +183,5 @@ export const LAW_COVERAGE = Object.freeze(coverage as readonly LawCoverage[]);
  */
 export const LAW_KNOWN = Object.freeze(known as readonly { url: string; note: string }[]);
 
-/** 底账对读者公开了没有。Owner 点头以前是 false：接口只给数据库里的内容，底账只在测试和本机演示里用。 */
+/** 底账对读者公开了没有。Owner 2026-12-23 定了新页面上线时公开；第二方对完、页面切换以前是 false：接口只给数据库里的内容，底账只在测试和本机演示里用。 */
 export const LAW_REGISTER_PUBLIC: boolean = false;

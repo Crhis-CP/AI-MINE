@@ -175,6 +175,14 @@ test("改错一个数、一个日子、漏了出处，都说得出是哪份文�
     clash.some((line) => line.includes("分不出先后")),
     clash.join("\n"),
   );
+  // 前面有人写过的不能说成“以前没有”；引文和更早的一字不差，就不是“改了”。
+  const by = (document: LawDocument) => document.changes!.find((row) => row.rule === "rigi-apply-by")!;
+  const first = LAW_DOCUMENTS.find((document) => document.id === "ar-ley-27742")!;
+  assert.deepEqual(
+    wrong(target.id, (document) => (by(document).change = "new")),
+    [`rigi-apply-by：${target.id} 写成“以前没有”，可是 ${first.id} 写过这条`],
+  );
+  assert.ok(wrong(target.id, (document) => (by(document).quote = by(first).quote)).some((line) => line.includes("引文却和更早的一字不差")));
 });
 
 test("认得中文、西语里各种写法的数和日子", () => {

@@ -1,7 +1,7 @@
 /**
  * 核对法规底账（industry/laws）：不连数据库，不调模型。办法见 docs/runbooks/laws-register.md。
  *
- *   node scripts/laws-check.ts                          数和日子都有出处、先后排得出
+ *   node scripts/laws-check.ts                          数和日子都有出处、先后排得出；列出快到期、还没人接上的
  *   node scripts/laws-check.ts --live [编号 …]           再打开官方网页，看引文是不是还逐字在
  *   node scripts/laws-check.ts --text 编号 文件 [附件编号]  用手里的官方原文核对一份：网页存的 .html，或从 PDF、Word 转出的 .txt
  */
@@ -15,6 +15,7 @@ import { JURISDICTIONS } from "@amp/industry/jurisdictions";
 import { LAW_DOCUMENTS, LAW_FILES, LAW_SETS, type LawDocument } from "@amp/industry/laws";
 import { flatten, quoted, quotesOf, registerProblems } from "../industry/laws/check.ts";
 import { officialText } from "../modules/policy/backend/laws/official-text.ts";
+import { indexRegister, LAW_REGISTER } from "../modules/policy/backend/laws/register.ts";
 
 /** 正文里的引文；写明出自附件的，和另一份文件里的旧条文，另外核。 */
 const missing = (document: LawDocument, text: string, attachment?: string) =>
@@ -68,6 +69,11 @@ const problems = registerProblems(LAW_FILES, new Set(JURISDICTIONS.map((row) => 
 for (const problem of problems) console.log(`✗ ${problem}`);
 console.log(`底账 ${LAW_SETS.length} 套规定、${LAW_DOCUMENTS.length} 份文件：${problems.length ? `${problems.length} 处要改` : "数、日子和先后都对得上"}`);
 if (problems.length) process.exitCode = 1;
+const soon = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
+for (const { rule, steps } of indexRegister(LAW_REGISTER).rules.values()) {
+  const { id, dates } = steps.at(-1)?.document ?? { id: "", dates: { published: "" } };
+  if (dates.expires && dates.expires <= soon) console.log(`⏰ ${rule.id}：写它的 ${id} 到 ${dates.expires} 到期，还没有新的一份`);
+}
 if (mode === "--text") {
   const [id = "", file = "", attachment] = rest;
   const text = officialText(readFileSync(file), null);

@@ -82,7 +82,8 @@
       "url": "https://servicios.infoleg.gob.ar/infolegInternet/anexos/170000-174999/174117/norma.htm",
       "dates": {
         "signed": "2010-09-30",
-        "published": "2010-10-28"
+        "published": "2010-10-28",
+        "effective": "2010-11-06"
       },
       "checked": {
         "on": "2026-12-23",
@@ -95,7 +96,7 @@
         {
           "rule": "glacier-which",
           "change": "new",
-          "now": "所有冰川，不论大小；有存水作用的冰缘区也算",
+          "now": "所有冰川，不论大小；能调节水量的冰缘区也算",
           "clause": "第2条",
           "quote": "se entiende por glaciar toda masa de hielo perenne estable o que fluye lentamente … cualquiera sea su forma, dimensión y estado de conservación … se entiende por ambiente periglacial en la alta montaña, al área con suelos congelados que actúa como regulador del recurso hídrico"
         },
@@ -124,17 +125,30 @@
           "rule": "glacier-assessment",
           "change": "new",
           "now": "没被禁止的活动，开工前要做环评，按规模再做战略环评",
+          "note": "救援、走路或滑雪去做的科考、不用机动设备的户外运动，不用做。",
           "clause": "第7条",
-          "quote": "estarán sujetas a un procedimiento de evaluación de impacto ambiental y evaluación ambiental estratégica, según corresponda conforme a su escala de intervención"
+          "quote": "estarán sujetas a un procedimiento de evaluación de impacto ambiental y evaluación ambiental estratégica, según corresponda conforme a su escala de intervención … en forma previa a su autorización y ejecución … a) De rescate, derivado de emergencias; b) Científicas, realizadas a pie o sobre esquíes … c) Deportivas, incluyendo andinismo, escalada y deportes no motorizados"
         },
         {
           "rule": "glacier-fine",
           "change": "new",
-          "now": "100 到 10 万份国家公务员最低一级的基本工资；还可以停工、吊销批准",
-          "clause": "第11条",
-          "quote": "Multa de CIEN (100) a CIEN MIL (100.000) sueldos básicos de la categoría inicial de la administración pública nacional; c) Suspensión o revocación de las autorizaciones"
+          "now": "各省自己定，不能低于这里的；省里没定的，罚 100 到 10 万份国家公务员最低一级的基本工资，还可以停工、吊销批准",
+          "note": "5 年内再犯，罚款和停工时间可以加到 3 倍。",
+          "clause": "第11、12条",
+          "quote": "serán las que se fijen en cada una de las jurisdicciones … las que no podrán ser inferiores a las aquí establecidas. Las jurisdicciones que no cuenten con un régimen de sanciones aplicarán supletoriamente las siguientes sanciones … Multa de CIEN (100) a CIEN MIL (100.000) sueldos básicos de la categoría inicial de la administración pública nacional; c) Suspensión o revocación de las autorizaciones … podrán triplicarse. Se considerará reincidente al que, dentro del término de CINCO (5) años anteriores"
+        },
+        {
+          "item": "法律通过时已经在开的矿",
+          "change": "new",
+          "now": "180 天内做一次环境审计；查出对冰川或冰缘区有明显影响的，可以叫停或者让它搬走",
+          "clause": "第15条",
+          "quote": "Las actividades descritas en el artículo 6º, en ejecución al momento de la sanción de la presente ley, deberán, en un plazo máximo de CIENTO OCHENTA (180) días de promulgada la presente, someterse a una auditoría ambiental … En caso de verificarse impacto significativo sobre glaciares o ambiente periglacial … pudiendo ordenar el cese o traslado de la actividad"
         }
-      ]
+      ],
+      "derived": {
+        "2010-11-06": "法律没写生效日，按公布满 8 天后算（当时的《民法典》第2条）",
+        "3": "第12条 podrán triplicarse，即加到三倍"
+      }
     },
     {
       "id": "ar-ley-27804",
@@ -204,9 +218,9 @@
         {
           "rule": "glacier-assessment",
           "change": "changed",
-          "now": "都要先做环评；省里认为规模大的，再做战略环评；要征求公众意见",
+          "now": "都要先做环评；省里认为规模大的，再做战略环评；要征求公众意见。救援、徒步科考和户外运动除外",
           "clause": "第6条",
-          "quote": "estarán sujetas a un procedimiento de evaluación de impacto ambiental en forma previa a su autorización y ejecución, conforme a la normativa vigente. Cuando, a criterio de la autoridad con competencia ambiental de la jurisdicción respectiva, la escala y grado de intervención lo justifique, se llevará también a cabo una evaluación ambiental estratégica. Las evaluaciones deberán garantizar una instancia de participación ciudadana"
+          "quote": "estarán sujetas a un procedimiento de evaluación de impacto ambiental en forma previa a su autorización y ejecución, conforme a la normativa vigente. Cuando, a criterio de la autoridad con competencia ambiental de la jurisdicción respectiva, la escala y grado de intervención lo justifique, se llevará también a cabo una evaluación ambiental estratégica. Las evaluaciones deberán garantizar una instancia de participación ciudadana … Se exceptúa de la exigencia del procedimiento de evaluación de impacto ambiental a las siguientes actividades: a) De rescate, derivado de emergencias; b) Científicas, realizadas a pie … c) Deportivas"
         }
       ],
       "duties": [
@@ -227,8 +241,8 @@
         }
       ],
       "open": [
-        "法律没有写怎样才算“明显改变”，也没有给各省查清冰川的期限。",
-        "拉潘帕省等起诉说这次修改违宪，最高法院还没有决定。圣克鲁斯省的叫停令 2026年6月已被撤销，全国照常有效。这一条来自阿根廷媒体报道，没有取到裁定原文，查到 2026年12月23日。"
+        "怎样才算“明显改变”，法律只指向《环境总法》（第25.675号法律）第27条，没有另给标准，也没有给各省查清冰川的期限。",
+        "法院对这次修改有没有裁定，没有取到裁定原文，这里没写。"
       ],
       "derived": {
         "2026-05-03": "法律没写生效日，按公布满 8 天后算（《民商法典》第5条）"

@@ -229,9 +229,9 @@
         {
           "rule": "rigi-apply-by",
           "change": "new",
-          "now": "2026年7月8日",
+          "now": "2026年7月8日；政府可以再延 1 次，最多 1 年",
           "clause": "第168条",
-          "quote": "El plazo para adherirse al RIGI será de dos (2) años, contados a partir de la entrada en vigencia del presente régimen."
+          "quote": "El plazo para adherirse al RIGI será de dos (2) años, contados a partir de la entrada en vigencia del presente régimen. El Poder Ejecutivo nacional podrá prorrogar por única vez la vigencia del plazo para acogerse al RIGI por un período de hasta un (1) año a contar desde el vencimiento del plazo anterior."
         },
         {
           "rule": "rigi-answer",
@@ -286,9 +286,10 @@
         {
           "rule": "rigi-local-share",
           "change": "new",
-          "now": "付给供应商的钱里，至少 20% 给本地供应商",
+          "now": "付给供应商的钱里，至少 20% 给本地供应商；本地没有合适的货，或价格、质量不合市场的除外",
+          "note": "建设和生产期间都要保持",
           "clause": "第176条l项",
-          "quote": "equivalente como mínimo al veinte por ciento (20%) de la totalidad del monto de inversión destinado al pago de proveedores correspondiente al Proyecto, siempre y cuando la oferta de proveedores locales se encuentre disponible y en condiciones de mercado en cuanto a precio y calidad"
+          "quote": "equivalente como mínimo al veinte por ciento (20%) de la totalidad del monto de inversión destinado al pago de proveedores correspondiente al Proyecto, siempre y cuando la oferta de proveedores locales se encuentre disponible y en condiciones de mercado en cuanto a precio y calidad. Dicho porcentaje mínimo deberá mantenerse durante las etapas de construcción y operación."
         },
         {
           "rule": "rigi-income-tax",
@@ -328,7 +329,7 @@
         {
           "rule": "rigi-import",
           "change": "new",
-          "now": "新设备、备件、零部件免进口税",
+          "now": "新设备、备件、零部件、消耗品，以及临时进口的货，免进口税",
           "clause": "第190条",
           "quote": "Las importaciones de bienes de capital nuevos, repuestos, partes, componentes y mercaderías de consumo, así como las importaciones temporarias efectuadas por los VPU adheridos al RIGI, se encontrarán exentas de derechos de importación"
         },
@@ -343,9 +344,9 @@
           "rule": "rigi-fx",
           "change": "new",
           "now": "投产满 2 年 20%，满 3 年 40%，满 4 年 100%",
+          "note": "战略出口项目：满 1 年 20%，满 2 年 40%，满 3 年 100%",
           "clause": "第198条",
-          "quote": "Veinte por ciento (20%) luego de transcurrido dos (2) años contados desde la fecha de puesta en marcha del VPU; b) Cuarenta por ciento (40%) luego de transcurrido tres (3) años contados desde la fecha de puesta en marcha del VPU; c) Ciento por ciento (100%) luego de transcurrido cuatro (4) años contados desde la fecha de puesta en marcha del VPU.",
-          "note": "战略出口项目各提前一年"
+          "quote": "Veinte por ciento (20%) luego de transcurrido dos (2) años contados desde la fecha de puesta en marcha del VPU; b) Cuarenta por ciento (40%) luego de transcurrido tres (3) años contados desde la fecha de puesta en marcha del VPU; c) Ciento por ciento (100%) luego de transcurrido cuatro (4) años contados desde la fecha de puesta en marcha del VPU. … (i) Veinte por ciento (20%) luego de transcurrido un (1) año contado desde la fecha de puesta en marcha del VPU; (ii) Cuarenta por ciento (40%) luego de transcurrido dos (2) años contados desde la fecha de puesta en marcha del VPU; (iii) Ciento por ciento (100%) luego de transcurrido tres (3) años contados desde la fecha de puesta en marcha del VPU."
         },
         {
           "rule": "rigi-stable",
@@ -366,9 +367,9 @@
         {
           "who": "加入的省",
           "modality": "must_not",
-          "action": "对项目公司新增地方税，或加重现有的地方税",
+          "action": "对项目公司新增地方税，或加重现有的地方税；按实际服务收的费除外",
           "clause": "第225条",
-          "quote": "las provincias, la Ciudad Autónoma de Buenos Aires y los municipios que adhieran al RIGI no podrán imponer a los VPU nuevos gravámenes locales, salvo las tasas retributivas por servicios efectivamente prestados"
+          "quote": "no podrán imponer a los VPU nuevos gravámenes locales, salvo las tasas retributivas por servicios efectivamente prestados. … cuando se modifique el hecho imponible, la base imponible, la alícuota, las deducciones, las exenciones y/o desgravaciones y/o cualquier otro aspecto de los tributos existentes a dicha fecha, que en los hechos implique una mayor carga fiscal"
         },
         {
           "who": "项目公司",
@@ -438,9 +439,9 @@
         {
           "rule": "rigi-strategic",
           "change": "changed",
-          "now": "总共 20 亿美元，每期至少 10 亿；头 2 年投 20%",
+          "now": "总共 20 亿美元，每期至少 10 亿；前 2 期都投够后，后面不再要求；头 2 年投 20%",
           "clause": "附件一第32、40条",
-          "quote": "DÓLARES ESTADOUNIDENSES DOS MIL MILLONES (USD 2.000.000.000.-) … el que no podrá ser inferior a DÓLARES ESTADOUNIDENSES MIL MILLONES (USD 1.000.000.000) … Porcentaje del monto mínimo a completar en los DOS (2) primeros años … igual o superior al VEINTE POR CIENTO (20%)",
+          "quote": "DÓLARES ESTADOUNIDENSES DOS MIL MILLONES (USD 2.000.000.000.-) … el que no podrá ser inferior a DÓLARES ESTADOUNIDENSES MIL MILLONES (USD 1.000.000.000) … Si se cumpliera con la inversión del monto de DÓLARES ESTADOUNIDENSES MIL MILLONES (USD 1.000.000.000.-) para cada una de las DOS (2) primeras Etapas, no será necesario acreditar inversiones mínimas en las Etapas sucesivas. … Porcentaje del monto mínimo a completar en los DOS (2) primeros años … igual o superior al VEINTE POR CIENTO (20%)",
           "in": "anexo"
         },
         {
@@ -492,18 +493,43 @@
           "in": "anexo"
         },
         {
+          "rule": "rigi-depreciation",
+          "change": "changed",
+          "now": "设备最快 2 年摊完；基础设施按寿命的 60% 摊；矿山按产量摊的，可以按 1.6 倍摊",
+          "clause": "附件一第69条",
+          "quote": "la cuota de amortización será, hasta agotarse íntegramente el costo impositivo del bien de que se trate, la que surge de multiplicar por un coeficiente de UNO COMA SEIS (1,6) al valor unitario de agotamiento",
+          "in": "anexo"
+        },
+        {
+          "rule": "rigi-dividend-later",
+          "change": "changed",
+          "now": "3.5%；7 年从加入当年的财政年度结束时起算",
+          "clause": "附件一第72条",
+          "quote": "aplica a cualquier dividendo o utilidad distribuida por el VPU -como consecuencia del Proyecto Único- luego de transcurridos SIETE (7) años desde el cierre del período fiscal correspondiente a la fecha de adhesión al RIGI",
+          "in": "anexo"
+        },
+        {
+          "rule": "rigi-import",
+          "change": "changed",
+          "now": "列为资本货物（设备类）或信息通信产品的新设备、备件、零部件才免；别的货物要特批；原料不免",
+          "clause": "附件一第83条",
+          "quote": "corresponden a los productos identificados como BK y BIT según el Anexo I del Decreto Nº 557/23 -o el que en el futuro lo sustituya-. Ello, sin perjuicio de otros bienes que, sin encontrarse comprendidos en el referido anexo, el VPU solicite y fueran excepcionalmente autorizados por la Autoridad de Aplicación … El beneficio arancelario en caso de los VPU adheridos, no resulta aplicable a los insumos.",
+          "in": "anexo"
+        },
+        {
           "rule": "rigi-fx-count",
           "change": "new",
           "now": "只算项目公司自己汇进来的",
+          "note": "央行可以要求：汇进来的不少于要换出去的，才能到官方市场换汇；付利息、分红不受限",
           "clause": "附件一第100条c项",
-          "quote": "que el importe total de divisas ingresadas del exterior y liquidadas en el mercado de cambios por parte del VPU adherido sea, al momento de cada acceso, mayor o igual a los importes en divisas demandadas a esa fecha para el Proyecto Único",
-          "in": "anexo",
-          "note": "汇进来的钱不少于要换出去的，才能到官方市场换汇"
+          "quote": "que el importe total de divisas ingresadas del exterior y liquidadas en el mercado de cambios por parte del VPU adherido sea, al momento de cada acceso, mayor o igual a los importes en divisas demandadas a esa fecha para el Proyecto Único, incluyendo el acceso que se solicita. Ello no podrá disponerse respecto de los pagos de intereses de endeudamientos financieros y/o pago de dividendos habilitados",
+          "in": "anexo"
         }
       ],
       "derived": {
-        "2": "bienales 即两年一次",
-        "每 2 年": "bienales 即两年一次"
+        "2": "“每 2 年”是原文的 bienales；“最快 2 年摊完”来自第27.742号法律第183条，细则没改",
+        "60": "第27.742号法律第183条的比例，细则没改",
+        "3.5": "第27.742号法律第185条的税率，细则没改"
       }
     },
     {
@@ -567,22 +593,44 @@
       "importance": 2,
       "themes": ["investment_company"],
       "sets": ["ar-rigi"],
-      "headline": "RIGI 细则第一次修改：讲清楚供应商能免税进口什么",
-      "summary": "改了 16 处，多数是补充说明和改正笔误；对矿业项目影响较大的是供应商免税进口的货物要在阿根廷加工过。",
+      "headline": "RIGI 供应商免税进口的成品，写明只限设备和信息通信产品",
+      "summary": "改了 16 处，多数是补充说明和改正写法。另一处实在的变化：供应商预先进口、最后没签成合同的，补税时不再加收。",
       "changes": [
         {
-          "item": "供应商免税进口的材料",
+          "item": "供应商免税进口的成品",
           "change": "changed",
-          "now": "要在阿根廷加工成另一种货物，才能卖给项目公司",
+          "now": "只限列为资本货物（设备类）或信息通信产品的成品",
+          "before": "税则附件一里的成品",
+          "before_from": {
+            "title": "第749/2024号总统令",
+            "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/312707/20240823",
+            "clause": "附件一第8条b项",
+            "quote": "los bienes finales contemplados en el Anexo antes referido, destinados a la concreción de un Proyecto RIGI"
+          },
           "clause": "第2条",
-          "quote": "En ningún caso, el proveedor adherido al RIGI podrá proveer al VPU insumos o bienes intermedios importados que no hayan sido sometidos a un proceso de transformación que otorgue al bien provisto una nueva forma resultante, entendiéndose por tal el salto de partida arancelaria."
+          "quote": "los bienes finales identificados como ‘Bien de Capital (BK)’ y/o ‘Bien de Informática y Telecomunicaciones (BIT)’, contemplados en el Anexo I antes referido, destinados a la concreción de un Proyecto RIGI"
         },
         {
-          "item": "预先进口、合同没谈成",
+          "item": "供应商预先进口、最后没签成合同",
           "change": "changed",
-          "now": "360 天内签不下合同，要在之后 60 天内再出口，否则补税",
+          "now": "360 天内没签成（可以再延一次），之后 60 天内再出口；不然只补税，不再加收",
+          "before": "期限一样；不再出口的，补税还要加收 100%",
+          "before_from": {
+            "title": "第749/2024号总统令",
+            "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/312707/20240823",
+            "clause": "附件一第13条",
+            "quote": "bajo apercibimiento de abonar los tributos que graven la importación para consumo calculados al momento de la desafectación, con un incremento del CIENTO POR CIENTO (100%)"
+          },
           "clause": "第3条",
-          "quote": "Si dichas contrataciones no se concretaran en el plazo de TRESCIENTOS SESENTA (360) días corridos computados desde la fecha de su libramiento, prorrogable por idéntico plazo, el proveedor importador deberá proceder a la reexportación de la mercadería dentro de los SESENTA (60) días corridos siguientes"
+          "quote": "Si dichas contrataciones no se concretaran en el plazo de TRESCIENTOS SESENTA (360) días corridos computados desde la fecha de su libramiento, prorrogable por idéntico plazo, el proveedor importador deberá proceder a la reexportación de la mercadería dentro de los SESENTA (60) días corridos siguientes bajo apercibimiento de abonar los tributos que graven la importación para consumo calculados, al momento de la desafectación, de conformidad con el cálculo previsto en el artículo 15"
+        },
+        {
+          "rule": "rigi-import",
+          "change": "restated",
+          "now": "列为资本货物（设备类）或信息通信产品的新设备、备件、零部件才免；别的货物要特批；原料不免",
+          "note": "只改了说法：“别的货物”原来写成“附件以外的”，现在写成“附件里的”",
+          "clause": "第9条",
+          "quote": "corresponden a los productos identificados como BK y BIT según el Anexo I del Decreto Nº 557/23 -o el que en el futuro lo sustituya-. Ello, sin perjuicio de otros bienes del referido Anexo I que el VPU solicite y fueran excepcionalmente autorizados"
         }
       ],
       "derived": {
@@ -804,7 +852,7 @@
       "importance": 4,
       "themes": ["investment_company"],
       "sets": ["ar-rigi"],
-      "headline": "林孔锂矿获批加入 RIGI，第一个矿业项目，投约 23 亿美元",
+      "headline": "林孔锂矿获批加入 RIGI，能算进门槛的投资约 23 亿美元",
       "summary": "萨尔塔省林孔盐湖，直接提锂，年产 5.3 万吨电池级碳酸锂；按“长期战略出口项目”批的，条件更优惠。",
       "changes": [
         {
@@ -817,10 +865,10 @@
         {
           "item": "申报投资",
           "change": "new",
-          "now": "约 22.99 亿美元",
+          "now": "约 22.99 亿美元能算进门槛；总投资约 27.44 亿",
           "clause": "理由部分",
-          "quote": "la inversión en activos computables será de dólares estadounidenses dos mil doscientos noventa y nueve millones (USD 2.299.000.000)",
-          "note": "公司申报、能算进最低投资额的部分"
+          "quote": "implicará una inversión total, a partir de la entrada en vigencia del RIGI, de dólares estadounidenses dos mil setecientos cuarenta y cuatro millones (USD 2.744.000.000), y que, de esa inversión total, la inversión en activos computables será de dólares estadounidenses dos mil doscientos noventa y nueve millones (USD 2.299.000.000)",
+          "note": "公司申报的数。“门槛”是这个制度的最低投资额，不是所有花费都能算"
         },
         {
           "item": "头 2 年投多少",
@@ -965,7 +1013,7 @@
       "importance": 3,
       "themes": ["investment_company"],
       "sets": ["ar-rigi"],
-      "headline": "翁布雷穆埃尔托西锂矿获批加入 RIGI，投约 2.17 亿美元",
+      "headline": "翁布雷穆埃尔托西锂矿获批加入 RIGI，能算进门槛的投资约 2.17 亿美元",
       "summary": "卡塔马卡省翁布雷穆埃尔托盐湖，年产 1.2 万吨碳酸锂当量。",
       "changes": [
         {
@@ -978,10 +1026,10 @@
         {
           "item": "申报投资",
           "change": "new",
-          "now": "约 2.17 亿美元",
+          "now": "约 2.17 亿美元能算进门槛",
           "clause": "理由部分",
           "quote": "implicará una inversión total en activos computables, a partir del 1° de enero de 2025 de doscientos diecisiete millones noventa mil doscientos sesenta y seis dólares estadounidenses (USD 217.090.266)",
-          "note": "公司申报、能算进最低投资额的部分"
+          "note": "公司申报的数。“门槛”是这个制度的最低投资额，不是所有花费都能算"
         },
         {
           "item": "头 2 年投多少",
@@ -1045,7 +1093,7 @@
       "importance": 4,
       "themes": ["investment_company"],
       "sets": ["ar-rigi"],
-      "headline": "洛斯阿苏莱斯铜矿获批加入 RIGI，投约 23.5 亿美元",
+      "headline": "洛斯阿苏莱斯铜矿获批加入 RIGI，能算进门槛的投资约 23.5 亿美元",
       "summary": "圣胡安省卡林加斯塔，离智利边境约 6 公里，建矿山和工厂生产阴极铜。",
       "changes": [
         {
@@ -1058,10 +1106,10 @@
         {
           "item": "申报投资",
           "change": "new",
-          "now": "约 23.54 亿美元",
+          "now": "约 23.54 亿美元能算进门槛；总投资约 26.72 亿",
           "clause": "理由部分",
-          "quote": "la suma de dos mil trescientos cincuenta y tres millones seiscientos veinticuatro mil ciento cuarenta y un dólares estadounidenses con siete centavos (USD 2.353.624.141,07) corresponden a inversiones en activos computables",
-          "note": "公司申报、能算进最低投资额的部分"
+          "quote": "implicará una inversión total de dos mil seiscientos setenta y dos millones ciento setenta y un mil doscientos siete dólares estadounidenses (USD 2.672.171.207), y que, de esa inversión total, la suma de dos mil trescientos cincuenta y tres millones seiscientos veinticuatro mil ciento cuarenta y un dólares estadounidenses con siete centavos (USD 2.353.624.141,07) corresponden a inversiones en activos computables",
+          "note": "公司申报的数。“门槛”是这个制度的最低投资额，不是所有花费都能算"
         },
         {
           "item": "头 2 年投多少",
@@ -1246,7 +1294,7 @@
       "importance": 3,
       "themes": ["investment_company"],
       "sets": ["ar-rigi"],
-      "headline": "瓜尔卡马约深部金银矿获批加入 RIGI，投约 5.2 亿美元",
+      "headline": "瓜尔卡马约深部金银矿获批加入 RIGI，能算进门槛的投资约 5.2 亿美元",
       "summary": "圣胡安省，勘探并开发老矿下面的深部碳酸盐矿体，建处理厂。",
       "changes": [
         {
@@ -1259,10 +1307,10 @@
         {
           "item": "申报投资",
           "change": "new",
-          "now": "约 5.2 亿美元",
+          "now": "约 5.2 亿美元能算进门槛",
           "clause": "理由部分",
           "quote": "implicará una inversión total en activos computables de quinientos diecinueve millones seiscientos cuarenta y siete mil seiscientos treinta y cinco dólares estadounidenses (USD 519.647.635)",
-          "note": "公司申报、能算进最低投资额的部分"
+          "note": "公司申报的数。“门槛”是这个制度的最低投资额，不是所有花费都能算"
         },
         {
           "item": "头 2 年投多少",
@@ -1391,23 +1439,30 @@
         {
           "rule": "rigi-import",
           "change": "changed",
-          "now": "新设备、备件、零部件免进口税；原料不免",
+          "now": "列为资本货物（设备类）或信息通信产品的才免；别的货物特批要附独立工程师证明；原料不免",
           "clause": "第13条",
-          "quote": "resulta aplicable a las importaciones de bienes de capital nuevos, repuestos, partes y componentes que se relacionen directamente con el Plan de Inversiones aprobado … El beneficio arancelario en caso de los VPU adheridos no resulta aplicable a los insumos"
+          "quote": "resulta aplicable a las importaciones de bienes de capital nuevos, repuestos, partes y componentes que se relacionen directamente con el Plan de Inversiones aprobado y se correspondan con productos identificados como BK o BIT … a cuyo efecto el VPU deberá acreditar mediante certificación expedida por ingeniero independiente que demuestre la esencialidad técnica y la disponibilidad operativa de estos para el cumplimiento del Proyecto RIGI. El beneficio arancelario en caso de los VPU adheridos no resulta aplicable a los insumos"
         },
         {
           "rule": "rigi-depreciation",
           "change": "changed",
-          "now": "设备最快 2 年摊完；矿山按产量摊的，可以按 1.6 倍加快",
+          "now": "设备最快 2 年摊完；矿山按产量摊的，可以按 1.6 倍摊；和矿连成一体的加工厂、基础设施，经批准也能这样摊",
           "clause": "第11条",
-          "quote": "la cuota de amortización será, hasta agotarse íntegramente el costo impositivo del bien de que se trate, la que surge de multiplicar por un coeficiente de UNO COMA SEIS (1,6) al valor unitario de agotamiento"
+          "quote": "la cuota de amortización será, hasta agotarse íntegramente el costo impositivo del bien de que se trate, la que surge de multiplicar por un coeficiente de UNO COMA SEIS (1,6) al valor unitario de agotamiento … La Autoridad de Aplicación podrá autorizar la utilización de la franquicia en cuestión, conforme lo previsto en el párrafo precedente, para la realización de obras de infraestructura, plantas de procesamiento y/o de tratamiento … conformen un conjunto inescindible y funcional respecto de la concesión y/o derechos de explotación"
+        },
+        {
+          "rule": "rigi-dividend",
+          "change": "restated",
+          "now": "7%；普通税率以后降得更低的，按低的算",
+          "clause": "第12条",
+          "quote": "la alícuota a aplicar será del SIETE POR CIENTO (7 %) o, en los términos de lo dispuesto en el tercer párrafo del artículo 202 de esa misma ley, la que resulte más favorable"
         },
         {
           "rule": "rigi-dividend-later",
           "change": "changed",
-          "now": "3.5%；7 年从加入那个财政年度结束时起算",
+          "now": "3.5%；7 年从加入当年的财政年度结束时起算；专用分支汇出去的利润也按这个算",
           "clause": "第12条",
-          "quote": "la alícuota prevista en el primer párrafo del artículo 185 de la Ley N° 27.742 aplica a cualquier dividendo, utilidad asimilable o remesa distribuida por el VPU -como consecuencia del Proyecto Único- luego de transcurridos SIETE (7) años desde el cierre del período fiscal correspondiente a la fecha de adhesión al RIGI"
+          "quote": "la alícuota prevista en el primer párrafo del artículo 185 de la Ley N° 27.742 aplica a cualquier dividendo, utilidad asimilable o remesa distribuida por el VPU -como consecuencia del Proyecto Único- luego de transcurridos SIETE (7) años desde el cierre del período fiscal correspondiente a la fecha de adhesión al RIGI … también resultará de aplicación cuando se trate de la remisión de dividendos y/o utilidades al exterior … deban ser efectuadas, por la sociedad titular de la Sucursal Dedicada"
         },
         {
           "rule": "rigi-fx-count",
@@ -1415,6 +1470,20 @@
           "now": "加上直接股东、联合体成员和专用分支的总公司汇进来的",
           "clause": "第14条",
           "quote": "se computarán también como divisas ingresadas del exterior y liquidadas en el mercado de cambios por parte del VPU adherido a aquellas divisas provenientes de aportes de no residentes o endeudamientos financieros externos -incluyendo emisiones de valores negociables- que ingresen y liquiden los integrantes, miembros o partes contratantes de uniones transitorias … así como las sociedades accionistas o socias del VPU, y la sociedad titular del VPU Sucursal Dedicada"
+        },
+        {
+          "item": "供应商免税进口的材料",
+          "change": "changed",
+          "now": "加工成另一种货物，或用进项目的基础设施工程；用进工程的，进口部分不超过合同总价的 50%，批准的除外",
+          "before": "要加工成另一种货物，才能卖给项目公司",
+          "before_from": {
+            "title": "第749/2024号总统令",
+            "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/312707/20240823",
+            "clause": "附件一第8条",
+            "quote": "En ningún caso, el proveedor adherido al RIGI podrá proveer al VPU insumos o bienes intermedios importados que no hayan sido sometidos a un proceso de transformación que otorgue al bien provisto una nueva forma resultante, entendiéndose por tal, el salto de partida arancelaria."
+          },
+          "clause": "第3条",
+          "quote": "entendiéndose por tal el salto de partida arancelaria o su integración en la obra de infraestructura esencial para el Proyecto RIGI. En este último supuesto, el valor de los bienes importados no podrá exceder el CINCUENTA POR CIENTO (50 %) del valor total del contrato de provisión de la respectiva obra de infraestructura. … o cuando, mediante justificación fundada, se autorice la superación del límite previsto en el párrafo anterior"
         }
       ],
       "ahead": [
@@ -1492,7 +1561,7 @@
       "importance": 3,
       "themes": ["investment_company"],
       "sets": ["ar-rigi"],
-      "headline": "贝拉德罗金矿扩建获批加入 RIGI，投约 3.8 亿美元",
+      "headline": "贝拉德罗金矿扩建获批加入 RIGI，能算进门槛的投资约 3.8 亿美元",
       "summary": "圣胡安省伊格莱西亚，在产金银矿，扩建第 8、9 期堆浸场。",
       "changes": [
         {
@@ -1505,10 +1574,10 @@
         {
           "item": "申报投资",
           "change": "new",
-          "now": "约 3.8 亿美元",
+          "now": "约 3.8 亿美元能算进门槛",
           "clause": "理由部分",
           "quote": "implicará una inversión total en activos computables, a partir del 8 de julio de 2024, de trescientos ochenta millones ciento dieciséis mil setenta y nueve dólares estadounidenses con noventa y uno centavos (USD 380.116.079,91)",
-          "note": "公司申报、能算进最低投资额的部分"
+          "note": "公司申报的数。“门槛”是这个制度的最低投资额，不是所有花费都能算"
         },
         {
           "item": "头 2 年投多少",
@@ -1571,7 +1640,7 @@
       "importance": 3,
       "themes": ["investment_company"],
       "sets": ["ar-rigi"],
-      "headline": "菲尼克斯锂矿扩建获批加入 RIGI，投约 2.51 亿美元",
+      "headline": "菲尼克斯锂矿扩建获批加入 RIGI，能算进门槛的投资约 2.51 亿美元",
       "summary": "卡塔马卡省翁布雷穆埃尔托盐湖，碳酸锂年产能再加 9,500 吨。",
       "changes": [
         {
@@ -1584,10 +1653,10 @@
         {
           "item": "申报投资",
           "change": "new",
-          "now": "约 2.51 亿美元",
+          "now": "约 2.51 亿美元能算进门槛",
           "clause": "理由部分",
           "quote": "implicará una inversión total en activos computables de doscientos cincuenta y un millones trescientos veintiún mil cuatrocientos noventa y cuatro dólares estadounidenses (USD 251.321.494)",
-          "note": "公司申报、能算进最低投资额的部分"
+          "note": "公司申报的数。“门槛”是这个制度的最低投资额，不是所有花费都能算"
         },
         {
           "item": "头 2 年投多少",
@@ -1679,8 +1748,7 @@
       "aliases": [],
       "dates": {
         "signed": "2026-04-23",
-        "published": "2026-04-27",
-        "effective": "2026-04-23"
+        "published": "2026-04-27"
       },
       "checked": {
         "on": "2026-12-23",
@@ -1698,6 +1766,13 @@
           "now": "结汇后 5 个工作日内转进项目账户，并单独记账",
           "clause": "第1.2点",
           "quote": "El monto registrado a favor del VPU no supere la parte de los fondos liquidados transferidos a una cuenta bancaria en el país a nombre del VPU dentro de los 5 (cinco) días hábiles de su liquidación en el mercado de cambios, debiendo registrarse contablemente como afectados al proyecto incluido en el RIGI."
+        },
+        {
+          "item": "以前已经结汇的",
+          "change": "new",
+          "now": "2026年4月23日及以前结汇的，5 个工作日内补转进项目账户，或证明当时已用在项目上并记了账，也能算",
+          "clause": "第1.2点",
+          "quote": "También podrá computarse la parte de los fondos que se hubieran liquidado hasta la fecha de la presente, en la medida que sean transferidos a una cuenta bancaria en el país a nombre del VPU dentro de los próximos 5 (cinco) días hábiles o se demuestre que efectivamente fueron destinados al desarrollo del proyecto incluido en el RIGI con anterioridad a la presente y se encuentran registrados contablemente como afectados al proyecto"
         }
       ],
       "duties": [
@@ -1733,7 +1808,7 @@
       "importance": 3,
       "themes": ["investment_company"],
       "sets": ["ar-rigi"],
-      "headline": "迪亚布利略斯金银矿获批加入 RIGI，投约 4.82 亿美元",
+      "headline": "迪亚布利略斯金银矿获批加入 RIGI，能算进门槛的投资约 4.82 亿美元",
       "summary": "萨尔塔省和卡塔马卡省交界处，建年处理 315 万吨的金银选厂。",
       "changes": [
         {
@@ -1746,10 +1821,10 @@
         {
           "item": "申报投资",
           "change": "new",
-          "now": "约 4.82 亿美元",
+          "now": "约 4.82 亿美元能算进门槛",
           "clause": "理由部分",
           "quote": "implicará una inversión total en activos computables de cuatrocientos ochenta y un millones setecientos mil dólares estadounidenses (USD 481.700.000)",
-          "note": "公司申报、能算进最低投资额的部分"
+          "note": "公司申报的数。“门槛”是这个制度的最低投资额，不是所有花费都能算"
         },
         {
           "item": "头 2 年投多少",
@@ -1808,7 +1883,7 @@
       "importance": 3,
       "themes": ["investment_company"],
       "sets": ["ar-rigi"],
-      "headline": "圣豪尔赫铜矿获批加入 RIGI，投约 6.13 亿美元",
+      "headline": "圣豪尔赫铜矿获批加入 RIGI，能算进门槛的投资约 6.13 亿美元",
       "summary": "门多萨省乌斯帕亚塔，露天铜矿，年处理 1,000 万吨矿石。",
       "changes": [
         {
@@ -1821,10 +1896,10 @@
         {
           "item": "申报投资",
           "change": "new",
-          "now": "约 6.13 亿美元",
+          "now": "约 6.13 亿美元能算进门槛",
           "clause": "理由部分",
           "quote": "implicará una inversión total en activos computables de seiscientos trece millones cuatrocientos treinta mil doscientos treinta y cuatro dólares estadounidenses (USD 613.430.234)",
-          "note": "公司申报、能算进最低投资额的部分"
+          "note": "公司申报的数。“门槛”是这个制度的最低投资额，不是所有花费都能算"
         },
         {
           "item": "头 2 年投多少",
@@ -1926,7 +2001,7 @@
       "importance": 4,
       "themes": ["investment_company"],
       "sets": ["ar-rigi"],
-      "headline": "考查里—奥拉罗斯锂矿扩建获批加入 RIGI，投约 11.7 亿美元",
+      "headline": "考查里—奥拉罗斯锂矿扩建获批加入 RIGI，能算进门槛的投资约 11.7 亿美元",
       "summary": "胡胡伊省苏斯克斯，年产量再加 4.5 万吨碳酸锂当量。",
       "changes": [
         {
@@ -1939,10 +2014,10 @@
         {
           "item": "申报投资",
           "change": "new",
-          "now": "约 11.67 亿美元",
+          "now": "约 11.67 亿美元能算进门槛",
           "clause": "理由部分",
           "quote": "implicará una inversión total en activos computables de mil ciento sesenta y seis millones seiscientos setenta y siete mil setecientos veintiséis dólares estadounidenses (USD 1.166.677.726)",
-          "note": "公司申报、能算进最低投资额的部分"
+          "note": "公司申报的数。“门槛”是这个制度的最低投资额，不是所有花费都能算"
         },
         {
           "item": "头 2 年投多少",
@@ -2032,7 +2107,7 @@
       "instrument": "经济部决议",
       "number": "1153/2026",
       "authority": "阿根廷经济部",
-      "title": "批准“3Q 锂矿扩建”加入大型投资激励制度",
+      "title": "批准“3Q 锂矿直接提锂项目”加入大型投资激励制度",
       "original_title": "Resolución 1153/2026 (RESOL-2026-1153-APN-MEC)",
       "language": "es",
       "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/345075/20260729",
@@ -2047,7 +2122,7 @@
       "importance": 3,
       "themes": ["investment_company"],
       "sets": ["ar-rigi"],
-      "headline": "3Q 锂矿扩建获批加入 RIGI，投约 5.94 亿美元",
+      "headline": "3Q 锂矿直接提锂项目获批加入 RIGI，能算进门槛的投资约 5.94 亿美元",
       "summary": "卡塔马卡省三峡谷盐湖（3Q），直接提锂，年产 4 万吨碳酸锂。",
       "changes": [
         {
@@ -2060,10 +2135,10 @@
         {
           "item": "申报投资",
           "change": "new",
-          "now": "约 5.94 亿美元",
+          "now": "约 5.94 亿美元能算进门槛",
           "clause": "理由部分",
           "quote": "implica una inversión total en activos computables de quinientos noventa y cuatro millones ciento treinta y seis mil dólares estadounidenses (USD 594.136.000)",
-          "note": "公司申报、能算进最低投资额的部分"
+          "note": "公司申报的数。“门槛”是这个制度的最低投资额，不是所有花费都能算"
         },
         {
           "item": "头 2 年投多少",
@@ -2084,14 +2159,14 @@
         {
           "day": "2027-11-30",
           "kind": "invest",
-          "what": "3Q 锂矿扩建投够最低投资额的截止日",
+          "what": "3Q 锂矿直接提锂项目投够最低投资额的截止日",
           "who": "Liex",
           "clause": "第4条",
           "quote": "la fecha límite para el cumplimiento del monto de inversión mínima en activos computables es el día 30 de noviembre de 2027"
         }
       ],
       "project": {
-        "name": "3Q 锂矿扩建",
+        "name": "3Q 锂矿直接提锂项目",
         "place": "AR-K",
         "company": "Liex",
         "minerals": ["锂"],
@@ -2125,7 +2200,7 @@
       "importance": 5,
       "themes": ["investment_company"],
       "sets": ["ar-rigi"],
-      "headline": "维库尼亚铜矿获批加入 RIGI，投约 90 亿美元",
+      "headline": "维库尼亚铜矿获批加入 RIGI，能算进门槛的投资约 90 亿美元",
       "summary": "圣胡安省何塞玛丽亚和菲洛德尔索尔两个矿体，分 2 期建到 2031 年；按长期战略出口项目批的。",
       "changes": [
         {
@@ -2138,10 +2213,10 @@
         {
           "item": "申报投资",
           "change": "new",
-          "now": "约 90.25 亿美元，分 2 期",
+          "now": "约 90.25 亿美元能算进门槛，分 2 期；总投资约 97.37 亿",
           "clause": "理由部分",
-          "quote": "de los cuales las inversiones en activos computables serán de nueve mil veinticuatro millones setecientos treinta y dos mil doscientos ochenta y un dólares estadounidenses (USD 9.024.732.281), a ejecutarse en dos (2) etapas",
-          "note": "公司申报、能算进最低投资额的部分"
+          "quote": "implicará una inversión total de nueve mil setecientos treinta y siete millones catorce mil dólares estadounidenses (USD 9.737.014.000), de los cuales las inversiones en activos computables serán de nueve mil veinticuatro millones setecientos treinta y dos mil doscientos ochenta y un dólares estadounidenses (USD 9.024.732.281), a ejecutarse en dos (2) etapas",
+          "note": "公司申报的数。“门槛”是这个制度的最低投资额，不是所有花费都能算"
         },
         {
           "item": "头 2 年投多少",
@@ -2247,7 +2322,7 @@
       "importance": 3,
       "themes": ["investment_company"],
       "sets": ["ar-rigi"],
-      "headline": "萨尔德奥罗锂矿二期获批加入 RIGI，投约 2.08 亿美元",
+      "headline": "萨尔德奥罗锂矿二期获批加入 RIGI，能算进门槛的投资约 2.08 亿美元",
       "summary": "翁布雷穆埃尔托盐湖，萨尔塔省和卡塔马卡省交界处，建年产约 2.3 万吨的碳酸锂厂。",
       "changes": [
         {
@@ -2260,10 +2335,10 @@
         {
           "item": "申报投资",
           "change": "new",
-          "now": "约 2.08 亿美元",
+          "now": "约 2.08 亿美元能算进门槛",
           "clause": "理由部分",
           "quote": "implicará una inversión total en activos computables de doscientos siete millones novecientos treinta y seis mil cuatrocientos veintisiete dólares estadounidenses con veinte céntimos (USD 207.936.427,20)",
-          "note": "公司申报、能算进最低投资额的部分"
+          "note": "公司申报的数。“门槛”是这个制度的最低投资额，不是所有花费都能算"
         },
         {
           "item": "头 2 年投多少",
@@ -2328,9 +2403,9 @@
         {
           "item": "境外再保险费",
           "change": "new",
-          "now": "保险公司可以换汇付出去，前提是钱由项目公司从境外借来",
+          "now": "保险公司可以换汇付出去；钱要由项目公司转来，来自它在境外借的款、发的债，或登记在它名下的借款",
           "clause": "第1点",
-          "quote": "las entidades podrán a partir del 10/08/26 dar acceso al mercado de cambios para realizar … pagos de primas y servicios auxiliares asociados a la contratación de reaseguros en el exterior por parte de aseguradores locales … se hayan originado en la liquidación en el mercado de cambios por parte del VPU de endeudamientos financieros con el exterior"
+          "quote": "El acceso de la aseguradora local se concrete con fondos transferidos a la cuenta bancaria local de la aseguradora por el VPU. … se hayan originado en la liquidación en el mercado de cambios por parte del VPU de endeudamientos financieros con el exterior y/o emisiones de títulos de deuda … También se admitirá que los fondos se hayan originado en endeudamientos que encuadren en lo dispuesto en el punto 1. de la Comunicación A 8426"
         }
       ]
     },
@@ -2358,14 +2433,21 @@
       "themes": ["investment_company", "trade_transport"],
       "sets": ["ar-rigi"],
       "headline": "更新老铁路也能申请 RIGI，光做维修不行",
-      "summary": "运矿的铁路投资可以申请：新建、更新、改造都算，只做保养维修不算。",
+      "summary": "铁路投资可以申请：新建、更新、改造都算，只做保养维修不算。改造老铁路要让运力有可核实的增加，才算扩建。",
       "changes": [
         {
           "item": "铁路项目",
           "change": "new",
           "now": "新建、更新、改造铁路都算基础设施投资",
           "clause": "第1条",
-          "quote": "En el caso de la infraestructura ferroviaria, se considera construcción la ejecución de infraestructura nueva, la renovación, sustitución, transformación o desarrollo de la infraestructura existente y de la infraestructura accesoria necesaria"
+          "quote": "En el caso de la infraestructura ferroviaria, se considera construcción la ejecución de infraestructura nueva, la renovación, sustitución, transformación o desarrollo de la infraestructura existente y de la infraestructura accesoria necesaria para el correcto funcionamiento de la logística y del transporte ferroviario"
+        },
+        {
+          "item": "改造老铁路怎样算扩建",
+          "change": "new",
+          "now": "运力有可核实的增加才算，要用客观的技术参数算出来",
+          "clause": "第2条",
+          "quote": "se entenderá que existe un incremento de la capacidad productiva instalada cuando las inversiones ejecutadas produzcan un aumento verificable de la capacidad de transporte de la infraestructura ferroviaria preexistente. A estos efectos, el incremento de la capacidad de transporte deberá determinarse cuantitativamente sobre la base de parámetros técnicos objetivos"
         }
       ]
     },
@@ -2528,7 +2610,7 @@
       "importance": 4,
       "themes": ["investment_company"],
       "sets": ["ar-rigi"],
-      "headline": "阿瓜里卡铜矿获批加入 RIGI，投约 33.1 亿美元",
+      "headline": "阿瓜里卡铜矿获批加入 RIGI，能算进门槛的投资约 33.1 亿美元",
       "summary": "卡塔马卡省，铜金银钼矿，计划 2027 年 11 月开工、2031 年 10 月投产。",
       "changes": [
         {
@@ -2541,10 +2623,10 @@
         {
           "item": "申报投资",
           "change": "new",
-          "now": "约 33.1 亿美元",
+          "now": "约 33.11 亿美元能算进门槛；总投资约 63.94 亿",
           "clause": "理由部分",
-          "quote": "implica una inversión total en activos computables de tres mil trescientos diez millones quinientos setenta y cuatro mil ciento sesenta y cinco dólares estadounidenses (USD 3.310.574.165) … estimando el inicio de la etapa de construcción para el 1° de noviembre de 2027 y el inicio de operación para el 1° de octubre del 2031",
-          "note": "公司申报、能算进最低投资额的部分"
+          "quote": "implica una inversión total en activos computables de tres mil trescientos diez millones quinientos setenta y cuatro mil ciento sesenta y cinco dólares estadounidenses (USD 3.310.574.165) y una inversión total de seis mil trescientos noventa y tres millones seiscientos treinta y un mil novecientos noventa y cinco dólares estadounidenses (USD 6.393.631.995), estimando el inicio de la etapa de construcción para el 1° de noviembre de 2027 y el inicio de operación para el 1° de octubre del 2031",
+          "note": "公司申报的数。“门槛”是这个制度的最低投资额，不是所有花费都能算"
         },
         {
           "item": "头 2 年投多少",
@@ -2714,8 +2796,7 @@
       "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/351048/20261130",
       "dates": {
         "signed": "2026-11-26",
-        "published": "2026-11-30",
-        "effective": "2026-11-26"
+        "published": "2026-11-30"
       },
       "checked": {
         "on": "2026-12-23",
@@ -2725,7 +2806,7 @@
       "themes": ["tax_finance"],
       "sets": ["ar-rigi"],
       "headline": "间接股东替 RIGI 项目汇进来的外汇也能登记了",
-      "summary": "落实 1366/2026 号总统令。11 月 19 日以前已经结汇的，补转进项目账户或证明钱用在项目上，也能算。",
+      "summary": "落实 1366/2026 号总统令。间接股东 11月19日及以前已经结汇的，补转进项目账户，或证明已用在项目上，也能算。",
       "changes": [
         {
           "item": "谁汇的钱能登记到项目名下",
@@ -2742,11 +2823,11 @@
           }
         },
         {
-          "item": "已经结汇的怎么补",
+          "item": "以前已经结汇的",
           "change": "new",
-          "now": "11月19日以前结汇的，补转进项目账户或证明已用在项目上，也能算",
+          "now": "间接股东 2026年11月19日及以前结汇的，5 个工作日内补转进项目账户，或证明已用在项目上并记了账，也能算",
           "clause": "第1点",
-          "quote": "también podrá computarse la parte de los fondos que hubieran liquidado hasta 19/11/26 por aquellos comprendidos en los incisos d) a e) del punto 14.4.3.1."
+          "quote": "en la medida que sean transferidos a una cuenta bancaria en el país a nombre del VPU dentro de los próximos 5 (cinco) días hábiles o se demuestre que efectivamente fueron destinados al desarrollo del proyecto incluido en el RIGI con anterioridad a la mencionada fecha y se encuentran registrados contablemente como afectados al proyecto. En la medida que se cumplan los requisitos enunciados en el párrafo precedente también podrá computarse la parte de los fondos que hubieran liquidado hasta 19/11/26 por aquellos comprendidos en los incisos d) a e)"
         }
       ]
     },
