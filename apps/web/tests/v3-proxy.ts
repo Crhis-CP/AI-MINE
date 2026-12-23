@@ -4,6 +4,7 @@
 //   /api/v3/items/:id                    ← /api/site/items/:id?readingGroups=reports-v1   (v3-from-site.ts)
 //   /api/v3/facts/:id/reports            ← /api/site/groups/:id/reports?scope=all
 //   /api/v3/report-groups/:id/reports    ← /api/site/report-groups/:id/reports
+//   /api/v3/stories/:id                  ← /api/site/stories/:id   (v3-from-site.ts; a merged event's 308 goes along)
 //   /api/v3/stories/:id/followups        ← /api/site/stories/:id/followups
 // The list pages (TASK-0908):
 //   /api/v3/timeline                     ← /api/site/timeline (featured_started from /api/site/stats on an empty first page)
@@ -15,7 +16,7 @@
 import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from "node:http";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
-import { v3FeedFromSite, v3FromSite, v3ListItemFromSite, v3TimelineFromSite } from "./v3-from-site.ts";
+import { v3FeedFromSite, v3FromSite, v3ListItemFromSite, v3StoryFromSite, v3TimelineFromSite } from "./v3-from-site.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: synthetic answers are whatever the test wrote.
 type Json = any;
@@ -104,6 +105,7 @@ const ROUTES: Array<[RegExp, Route]> = [
       }),
     },
   ],
+  [/^\/api\/v3\/stories\/([^/]+)$/, { site: (m) => `/api/site/stories/${m[1]}`, convert: (body) => v3StoryFromSite(body) }],
   [
     /^\/api\/v3\/stories\/([^/]+)\/developments$/,
     {
@@ -211,7 +213,12 @@ export async function startV3Proxy(target: string) {
         answer.on("end", () => {
           const raw = Buffer.concat(chunks);
           if (answer.statusCode !== 200) {
-            res.writeHead(answer.statusCode ?? 502, { "content-type": answer.headers["content-type"] ?? "application/json" });
+            // A merged event answers with its new address, which v3 gives as its own.
+            const moved = answer.headers.location?.replace("/api/site/", "/api/v3/");
+            res.writeHead(answer.statusCode ?? 502, {
+              "content-type": answer.headers["content-type"] ?? "application/json",
+              ...(moved ? { location: moved } : {}),
+            });
             return res.end(raw);
           }
           const reply = (site: Json, extra: Json) => {

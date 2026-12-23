@@ -66,9 +66,25 @@ node scripts/exam.ts --eval <路径> --candidate grouping/20261216-20261222:stor
 
 报告里多出一行，和底线、现状并排。候选规则不许读判定者的标签；`--candidate` 指了不存在的题库会失败。
 
+### 故事键的重放（TASK-1041）
+
+故事键（`packages/backend/src/pipeline/events/story-key.ts`）找“可能是同一件事”的两个事件。`scripts/story-key-replay.ts` 拿一套归组题重放它：只读 `items.jsonl`、`recorded.story.jsonl` 和 `originals.jsonl`（每张卡的原文标题，没有这份文件就没有“同稿”线索），不读标签。
+
+```bash
+node scripts/story-key-replay.ts --eval <路径> --set grouping/20261216-20261222 --out /tmp/story-key
+```
+
+它写三份文件，并打印接在 `scripts/exam.ts` 后面的 `--candidate` 参数：
+
+- `<批次>.twins.jsonl`：系统的事件编号，加上把“同稿”并起来。这是不问模型就能确定的部分。
+- `<批次>.asked-yes.jsonl`：系统的事件编号，加上把每个问题都当成“是”并起来。它的“拆开”一栏是线索够得着的上限；“并错”一栏是判定必须拒绝的问题数，不是系统会犯的错。
+- `<批次>.pairs.jsonl`：问题本身，含标题里的专名，只留在本机或私有仓库。
+
+重放用仓库里的公司库和矿山名录（代码里的那一份，不连数据库）。名录或线索规则改了以后，同一套题的问题数会变：重放一次，把新旧两次的读数都留在私有仓库，报告标明线索版本（现在是 `story-key-v2`）。
+
 ## 加一套归组题
 
-1. 从公开接口或只读查询取一批卡，**整批都要**（一周的全部精选卡，不挑），写 `items.jsonl`；系统当时的排法另写 `recorded.<名称>.jsonl`，不混进给判定者看的文件。
+1. 从公开接口或只读查询取一批卡，**整批都要**（一周的全部精选卡，不挑），写 `items.jsonl`；系统当时的排法另写 `recorded.<名称>.jsonl`，不混进给判定者看的文件。每张卡的原文标题另写 `originals.jsonl`（`item`、`original_title`），重放故事键要用。
 2. 写 `set.json`：题库名、批次、`kind: "partition"`、标题，记下总体、来源和快照时间。
 3. 两个判定者各自只看 `items.jsonl`，照手册第 6 节给每张卡写事件标签，先提交自己的再看对方的。
 4. 跑一遍命令，把报告存进私有仓库的 `reports/`。

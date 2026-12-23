@@ -8,7 +8,17 @@ import type { RouteConfigEntry } from "@react-router/dev/routes";
 import { matchRoutes, type RouteObject } from "react-router";
 import { isApiOwned } from "@amp/contracts/http-policy";
 import oldReaderRoutes from "../app/routes.ts";
-import { DEFAULT_READER_IMPL, leavesBuild, NEW_READER_PAGES, type READER_PAGES, readerBuildFor, readerPageOf, readerRouting } from "../reader-impl.ts";
+import {
+  DEFAULT_READER_IMPL,
+  leavesBuild,
+  NEW_READER_PAGES,
+  pagesSentBack,
+  pagesServed,
+  type READER_PAGES,
+  readerBuildFor,
+  readerPageOf,
+  readerRouting,
+} from "../reader-impl.ts";
 import rewrittenReaderRoutes from "../reader/routes.ts";
 
 const read = (file: string) => readFileSync(new URL(`../../../${file}`, import.meta.url), "utf8");
@@ -64,6 +74,7 @@ const SAMPLE: Record<keyof typeof READER_PAGES, string> = {
   about: "/about",
   starred: "/starred",
   topics: "/topics",
+  story: "/story/abc",
 };
 
 test("every switchable page is a page of both readers once listed, and answers only its own addresses", () => {
@@ -101,7 +112,8 @@ test("every switchable page is a page of both readers once listed, and answers o
     "/items",
     "/items/abc123/other",
     "/items/abc123/original/x",
-    "/story/abc",
+    "/story",
+    "/story/abc/x",
     "/en/hot",
     "/policies/abc",
     "/policies/reports",
@@ -144,6 +156,8 @@ test("every switchable page is a page of both readers once listed, and answers o
     "/en/starred",
     "/topics",
     "/en/topics",
+    "/story/abc",
+    "/en/story/abc",
   ]) {
     assert.ok(served(rewrittenReaderRoutes, address), `the rewrite does not route ${address}`);
     assert.ok(served(oldReaderRoutes, address), `the old reader does not route ${address}`);
@@ -156,6 +170,21 @@ test("READER_IMPL unset switches only the listed pages; old and new are whole-si
   assert.equal(readerRouting({ READER_IMPL: "old" }), "old");
   assert.equal(readerRouting({ READER_IMPL: "new" }), "new");
   assert.equal(readerRouting({ READER_IMPL: "newest" }), null);
+  // One page, or a few, sent back by name (TASK-1043): the rest stay as released, and a name that is no page is reported.
+  assert.equal(readerRouting({ READER_IMPL: "old:story" }), "pages");
+  assert.deepEqual(pagesSentBack({ READER_IMPL: "old:story" }), ["story"]);
+  assert.deepEqual(pagesSentBack({ READER_IMPL: " old: home, story " }), ["home", "story"]);
+  for (const value of [undefined, "", "old", "new", "newest"]) assert.deepEqual(pagesSentBack({ READER_IMPL: value }), [], String(value));
+  for (const value of ["old:", "old:stories", "old:story,hot", "old:toString"]) {
+    assert.equal(pagesSentBack({ READER_IMPL: value }), null, value);
+    assert.equal(readerRouting({ READER_IMPL: value }), null, value);
+  }
+  assert.deepEqual(
+    pagesServed(["story"]),
+    NEW_READER_PAGES.filter((page) => page !== "story"),
+  );
+  assert.equal(readerBuildFor("/en/story/abc.data", "pages", pagesServed(["story"])), "old");
+  assert.equal(readerBuildFor("/items/abc123", "pages", pagesServed(["story"])), "new");
   for (const address of ["/", "/items/abc123", "/items/abc123.data", "/hot"]) {
     assert.equal(readerBuildFor(address, "old", ["item"]), "old");
     assert.equal(readerBuildFor(address, "new", []), "new");
@@ -180,4 +209,8 @@ test("a press into the other build's page loads a whole document; refreshing the
     assert.equal(leavesBuild("new", from, to), !listed(to), `new ${from} → ${to}`);
   }
   for (const build of ["old", "new"] as const) for (const at of ["/", "/items/abc123"]) assert.equal(leavesBuild(build, at, at), false);
+  // A page sent back alone: the rewrite's client, told of it, loads it whole; so does the old client on its way to it.
+  assert.equal(leavesBuild("new", "/", "/story/abc"), false);
+  assert.equal(leavesBuild("new", "/", "/story/abc", pagesServed(["story"])), true);
+  assert.equal(leavesBuild("old", "/hot", "/story/abc"), true);
 });

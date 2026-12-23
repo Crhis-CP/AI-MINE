@@ -234,9 +234,9 @@ test("a story page shows a date-only report and update by date, not as hours ago
   const res = await fetch(`${origin}/story/s-day`);
   assert.equal(res.status, 200);
   const visible = (await res.text()).replace(/<script[\s\S]*?<\/script>/g, "");
-  assert.match(visible, /9月24日(<!-- -->)?更新/, "the header says the day it was updated");
-  assert.doesNotMatch(visible, /小时前更新|天前更新/, "no hours counted from the day's start");
-  assert.match(visible, /<time[^>]*datetime="2026-09-24"[^>]*>—<\/time>/i, "the report's time column shows a dash");
+  assert.match(visible, /<time[^>]*datetime="2026-09-24"[^>]*>9月24日 更新<\/time>/i, "the header says the day it was updated");
+  assert.doesNotMatch(visible, /小时前|天前/, "no hours counted from the day's start");
+  assert.match(visible, /<time[^>]*datetime="2026-09-24"[^>]*>9月24日<\/time>/i, "the report shows its day alone");
   assert.doesNotMatch(visible, />\s*00:00\s*</, "never the day's start as a time");
 });
 
