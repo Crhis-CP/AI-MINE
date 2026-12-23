@@ -1246,7 +1246,7 @@ class Updater:
     def observe(self, state, attempt):
         """This installed program is the judge, never the new version itself. Time is counted, not looks: one at pages that hang is long."""
         self.phase(attempt, "observe")
-        minutes = self.config()["observe_minutes"]
+        minutes, since = self.config()["observe_minutes"], now()
         good = bad = late = away = looks = 0
         # It answered well a moment ago; what was wrong with the version before is not said of this one.
         self.ill(False)
@@ -1272,7 +1272,7 @@ class Updater:
                 raise Problem("unstable", f"新版本连续 {(bad or late) / 60:.0f} 分钟检查不过：{fault}")
             if away > self.away:
                 raise Problem("database", f"装上新版本以后，数据库前后有 {away / 60:.0f} 分钟没有应答")
-            if fault and now() - moment(attempt["switched_at"]) > self.limit:
+            if fault and now() - since > self.limit:
                 raise Problem("unsettled", "新版本一直没有稳定下来")
             if looks % 4 == 0:
                 self.read_instructions(state, attempt["old"]["image"], ("revoke",))
@@ -1280,10 +1280,10 @@ class Updater:
                     raise Problem("revoked", "这一版刚被作废")
 
     def finish(self, state, attempt):
+        """The records of a version whose last look, a moment ago, was good. Until they are complete it counts as being watched:
+        whatever cuts this short, the next run watches it once more, or goes back."""
         self.shielded = True
-        self.phase(attempt, "finish")
         folder = Path(attempt["backup"])
-        well = self.wait_healthy(attempt["release"])
         write_file(folder / "health.json", self.health_body)
         write_file(folder / "disk-after.txt", self.run("df", "-B1", "/", check=False).stdout)
         attempt.setdefault("installed_at", stamp(now()))
@@ -1295,7 +1295,7 @@ class Updater:
         self.settle_changelog(attempt["release"], attempt["sha"])
         self.close(attempt, "installed")
         self.shielded = False
-        self.ill(not well)
+        self.ill(False)
         self.since("behind_since", False)
         self.say("idle", f"已更新到 {attempt['release']}", live=attempt["release"], candidate=None)
 
@@ -1384,6 +1384,11 @@ class Updater:
                     raise
                 site = False  # The other version's worker goes all the same: it may be what fills the disk.
         if site or not self.runs(old, ("worker",)):
+            image = None
+            with contextlib.suppress(Problem):
+                image = self.image_id(old["image"])
+            if not image and {box["service"] for box in self.containers(*SITE) if box["running"]} == set(SITE):  # It is not taken away for one that cannot start.
+                raise Problem("image", f"读不到 {old['release']} 的镜像，先不动还在跑的网站；镜像回来以后会接着退")
             attempt["rebuilds"] = tried + 1
             with contextlib.suppress(OSError):
                 self.phase(attempt, attempt["phase"])
@@ -1523,8 +1528,6 @@ class Updater:
             self.prove(state, attempt)
         elif phase in ("drain", "backup", "recheck"):
             self.abort(state, attempt, Problem("interrupted", "上次安装在切换前被打断"))
-        elif phase == "finish":
-            self.finish(state, attempt)
         elif phase == "observe" and watch and attempt["boot"] == boot_id() and not attempt.get("observed_again"):
             attempt["observed_again"] = True
             self.carry_on(state, attempt)

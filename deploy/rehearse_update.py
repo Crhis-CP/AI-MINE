@@ -38,7 +38,7 @@ SIGNED = HERE / "fixtures/auto-update/signed.json"
 RELEASED = ("4bbcf31f4f080c49fde2a440d7ecd08ccc746eef=ghcr.io/crhis-cp/ai-mine@sha256:ad71edb13b36eb98c5c2078aeaa434207e47a71d5584013fd60e318e672cd616",
             "bea759d604220f15a9c1483b1f436c6e40d0bc1b=ghcr.io/crhis-cp/ai-mine@sha256:de04dc7aba42133a78c1f3ff072d7f3b49f5549942a7194c66e40d9b5cfff0f7")
 STEPS = ["good", "jobs", "back", "again", "unhealthy", "worker-dies", "eats-connections", "locks-readers-out", "database-away", "kill-drain", "kill-backup",
-         "kill-migrate", "kill-activate", "kill-observe", "kill-rollback", "stop-switch", "reboot", "revoked", "handover", "first-install"]
+         "kill-migrate", "kill-activate", "kill-observe", "kill-finish", "kill-rollback", "stop-switch", "reboot", "revoked", "handover", "first-install"]
 
 
 class Rehearsal(Updater):
@@ -347,6 +347,12 @@ class Stage:
 
     def kill_observe(self):
         self.killed("kill-observe", lambda state: state.get("phase") == "observe")
+
+    def kill_finish(self):
+        """Among the last records: the next run watches it once more, and then it counts as installed."""
+        installed, before = ROOT / ".ops/auto-update/installed.json", self.live
+        self.killed("kill-finish", lambda state: state.get("id") and auto_update.read_json(installed, {}).get("id") == state["id"])
+        expect(self.live != before and auto_update.read_json(installed).get("observed_again"), "it has to stay, and only after another watch")
 
     def kill_rollback(self):
         self.killed("kill-rollback", lambda state: state.get("phase") == "rolling_back" and f"{PROJECT}-web-1" not in sh("docker", "ps", "-a", "--format", "{{.Names}}"),

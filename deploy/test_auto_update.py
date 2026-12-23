@@ -1428,21 +1428,61 @@ class RollBackTests(Case):
         self.assertEqual((row["phase"], row["reason"]), ("error", "internal"))
         self.assertRegex(row["message"], "硬盘满了.*网站现在也不正常")
 
-    def test_a_version_that_falls_ill_before_the_last_record_is_not_called_well(self):
-        """Seen in the fourth review: cut short there, the next run took the site for well without having asked."""
-        def die(line):
-            if "df -B1" in line:
-                self.world.on_command = None
+    def test_an_installation_cut_short_at_its_last_records_is_watched_once_more(self):
+        """By then it may have fallen ill, and nothing else would ever take it back."""
+        def cut(line):
+            if full and "df -B1" in line:
+                self.world.fill()
+            elif "register-release-notes.ts" in line and NEW in line:
                 raise Killed()
+        for full, fault in ((False, None), (False, "health"), (False, "pages"), (True, "health")):
+            with self.subTest(full=full, fault=fault):
+                self.setUp()
+                self.publish(self.release())
+                self.tick()
+                self.world.on_command = cut
+                with self.assertRaises(OSError if full else Killed):
+                    self.tick(61)
+                self.world.on_command = None
+                self.world.broken[NEW[:12]] = [fault] if fault else []
+                self.tick()
+                self.assert_on(OLD if fault else NEW)
+                self.assertEqual((self.status["last"]["outcome"], self.status["ill_since"]), ("rolled_back" if fault else "installed", None))
+                self.assertEqual((self.world.root / ".ops/auto-update/installed.json").exists(), not fault)
+
+    def test_what_runs_stays_when_the_version_before_cannot_start(self):
+        """Its image belongs to no container any more, so somebody who makes room by hand takes it along."""
+        old, kept = digest_of("image " + OLD), {}
+
+        def clean(line):
+            if "pg_isready" in line and old in self.world.images:
+                kept[old] = self.world.images.pop(old)
+                self.world.broken[NEW[:12]] = ["health"]
         self.publish(self.release())
         self.tick()
-        self.world.on_command = die
-        with self.assertRaises(Killed):
-            self.tick(61)
-        self.world.broken[NEW[:12]] = ["health"]
+        self.world.on_command = lambda line: self.world.web() == NEW[:12] and clean(line)
+        self.tick(61)
+        self.world.on_command = None
+        self.assertEqual((self.world.web(), self.status["phase"]), (NEW[:12], "error"))
+        self.assertIn("先不动还在跑的网站", self.status["message"])
+        self.world.images.update(kept)
         self.tick()
-        self.assertEqual((self.status["phase"], bool(self.status["ill_since"])), ("idle", True))
-        self.assertIn("不健康", self.status["note"])
+        self.assert_on(OLD)
+
+    def test_a_lost_answer_about_the_image_keeps_no_site_away(self):
+        """Nothing runs that could be taken away, so there is nothing to ask first."""
+        real = FakeUpdater.image_id
+
+        def image_id(updater, reference):
+            if reference == digest_of("image " + OLD) and self.world.web() is None:
+                raise Problem("timeout", "docker does not answer")
+            return real(updater, reference)
+        self.world.broken[NEW[:12]] = ["web"]
+        self.publish(self.release())
+        self.tick()
+        with mock.patch.object(FakeUpdater, "image_id", image_id):
+            self.tick(61)
+        self.assert_on(OLD)
 
     def test_an_old_version_that_fell_ill_meanwhile_can_still_be_repaired(self):
         self.world.broken[NEW[:12]] = ["health"]
