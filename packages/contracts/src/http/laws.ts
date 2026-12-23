@@ -258,27 +258,32 @@ export const V3LawBrief = z.strictObject({
   derived: z.array(z.strictObject({ value: text, how: text })).describe("推算出来的日期和数，怎么推的"),
 });
 
-/** 一份文件、一套规定走过的一步。编号固定不变：读者上次看到哪一步由浏览器记着，排在它前面的就是新的。 */
+/**
+ * 一份文件、一套规定走过的一步，和 V3StoryStep 同名同义。编号固定不变：读者上次看到哪一步由浏览器记着，排在它前面的就是新的；
+ * 补进来的旧文件排在它自己的日子上，靠 first_public_at 认出来。
+ */
 const progressStep = z.strictObject({
   fact_id: id,
   title: text,
   day: day.describe("发生的那天"),
-  first_report_at: z.iso.datetime({ offset: true }).describe("读者最早能在这里看到它的时候"),
+  first_public_at: z.iso.datetime({ offset: true }).describe("读者最早能在这里看到它的时候；补进来的旧文件比发生的那天晚"),
+  document: id.nullable().describe("是哪份文件带来的，它的页上写着；这份文件自己走的一步是 null"),
 });
 /** 追踪的一份文件或一套规定；和 V3StoryCard 同一个样子，追踪的看板不用分两套。 */
 export const LawProgress = z.strictObject({
   id,
   kind: z.enum(["document", "rule_set"]),
   title: text,
+  title_en: z.string().nullable().describe("一套规定的英文名；文件是 null"),
   label: z.string().nullable().describe("文件的叫法，如“总统令 868/2026”；一套规定是 null"),
   place: LawPlace,
   status: LawStatus.nullable().describe("一套规定是 null"),
   original_changed: original_changed.describe("这份文件的官方原文换过内容，正在重新核对；一套规定看它有没有这样的文件"),
   latest: z.string().nullable().describe("走到哪了，一句话：最新的一步；只有一步的给摘要"),
-  latest_at: progressStep.shape.first_report_at,
+  latest_at: progressStep.shape.first_public_at,
   next: z.array(z.strictObject({ what: text, when: text, day: z.strictObject({ start: day, end: day.nullable(), by: z.boolean() }) })),
   development_count: z.int().positive(),
-  developments: z.array(progressStep).min(1).max(12).describe("最近十二步，新的在前"),
+  developments: z.array(progressStep).min(1).max(12).describe("最近十二步，按发生的日子，新的在前"),
   first_development: progressStep.nullable().describe("第一步；已经在上面的是 null"),
 });
 export const V3LawProgress = z.strictObject({

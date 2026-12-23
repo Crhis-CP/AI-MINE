@@ -243,8 +243,20 @@ test("追踪：一步一个固定编号，新来的排在前面；文件和一�
     steps("2026-10-11", "law").map(([, id]) => id),
     ["amended_raise", "published"],
   );
-  const [set] = ask("2026-12-23", ["fees"]).items;
-  assert.deepEqual([set!.kind, set!.title, set!.status, set!.latest], ["rule_set", "示例年费", null, "总统令 replace/2026：结论 replace"]);
+  const [set, raised] = ask("2026-12-23", ["fees", "raise"]).items;
+  assert.deepEqual(
+    [set!.kind, set!.title, set!.title_en, set!.status, set!.latest],
+    ["rule_set", "示例年费", "Sample fees", null, "总统令 replace/2026：结论 replace"],
+  );
+  // 每一步都说得出是哪份文件带来的；一份文件自己走的一步不写。
+  const from = (item: typeof set) => item!.developments.map((step) => step.document);
+  assert.deepEqual(
+    [from(raised), from(set).slice(0, 2)],
+    [
+      ["replace", "draft", null, null],
+      ["replace", "mine"],
+    ],
+  );
   // 只管一个项目的日子不算整套规定的；征求意见的截止日、开始施行的日子算。
   assert.deepEqual(
     set!.next.map((next) => [next.when, next.what]),
@@ -253,10 +265,13 @@ test("追踪：一步一个固定编号，新来的排在前面；文件和一�
       ["2027年2月1日", "开始施行"],
     ],
   );
-  // 补进来的旧文件：公布得早，来得晚，排在读者看过的那一步前面。
-  const found = doc("found", "2026-11-01", { added: "2026-12-29", sets: ["fees"] });
-  const more = steps("2026-12-29", "fees", { ...SAMPLE, documents: [...SAMPLE.documents, found] });
-  assert.deepEqual([more[0], more[1]![1]], [["2026-11-01", "published_found", "总统令 found/2026：结论 found"], "published_replace"]);
+  // 补进来的旧文件：排在它自己的日子上，写着哪天才来，浏览器靠这个认出它是新来的。
+  const found = doc("found", "2026-11-25", { added: "2026-12-29", sets: ["fees"] });
+  const more = ask("2026-12-29", ["fees"], { ...SAMPLE, documents: [...SAMPLE.documents, found] }).items[0]!;
+  assert.deepEqual([more.developments[0]!.fact_id, more.latest_at], ["published_replace", "2026-12-19T16:00:00.000Z"]);
+  const late = more.developments.find((step) => step.document === "found")!;
+  assert.deepEqual([late.day, late.first_public_at, late.title], ["2026-11-25", "2026-12-28T16:00:00.000Z", "总统令 found/2026：结论 found"]);
+  assert.ok(more.developments.indexOf(late) > 0);
   // 超过十二步的只列最近十二步，另给第一步。
   const many = Array.from({ length: 13 }, (_, i) => doc(`n${i + 10}`, `2026-09-${i + 10}`, { sets: ["fees"] }));
   const long = ask("2026-12-23", ["fees"], { ...SAMPLE, documents: [...SAMPLE.documents, ...many] }).items[0]!;

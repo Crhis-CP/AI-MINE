@@ -1,7 +1,7 @@
 /**
  * 追踪用：一份文件、一套规定走过哪几步，接下来哪天要紧。和 /stories 同一个样子，追踪的看板不用分两套。
  * 每一步的编号固定不变：读者上次看到哪一步由浏览器自己记着，排在它前面的就是新的。
- * 所以按“什么时候能在这里看到”排，不按发生的日子：补进来的旧文件也会排到前面，不会悄悄塞进中间。
+ * 补进来的旧文件排在它自己的日子上，浏览器看“什么时候能在这里看到”认出它是新来的。
  */
 import type { LawDocument, LawSet } from "@amp/industry/laws";
 import type { LawProgress } from "@amp/contracts/http/laws";
@@ -12,12 +12,13 @@ import { laterStep, type RegisterIndex } from "./register.ts";
 import { lawPlace, type LawEntry } from "./shape.ts";
 import { daysBetween } from "./state.ts";
 
-/** 发生的一步；since 是我们哪天才有它的，比发生的日子晚才算数。 */
+/** 发生的一步；since 是我们哪天才有它的，比发生的日子晚才算数；document 是带来它的那份文件。 */
 interface Happening {
   id: string;
   title: string;
   day: string;
   since: string | null;
+  document: string | null;
 }
 const LISTED = 12;
 const dayText = (day: string) => `${Number(day.slice(0, 4))}年${Number(day.slice(5, 7))}月${Number(day.slice(8, 10))}日`;
@@ -33,7 +34,7 @@ function ownSteps(entry: LawEntry, index: RegisterIndex, today: string): Happeni
   const { since } = entry;
   const steps: Happening[] = [];
   const add = (id: string, title: string, day: string | null, over = false) => {
-    if (day && (over ? day < today : day <= today)) steps.push({ id, title, day, since });
+    if (day && (over ? day < today : day <= today)) steps.push({ id, title, day, since, document: null });
   };
   add("published", kind === "draft" ? "公布征求意见稿" : "公布", published);
   if (waited(published, effective)) add("effective", "开始施行", effective);
@@ -41,7 +42,7 @@ function ownSteps(entry: LawEntry, index: RegisterIndex, today: string): Happeni
   for (const [day, own] of Map.groupBy(apart, (step) => step.on)) add(`from_${day}`, `${names(own.map(itemOf))}开始执行`, day);
   add("closed", "征求意见截止", comment_until, true);
   if (!ended || (expires && expires < ended)) add("expired", "有效期满", expires, true);
-  return steps.length ? steps : [{ id: "listed", title: "收进本站", day: since ?? today, since }];
+  return steps.length ? steps : [{ id: "listed", title: "收进本站", day: since ?? today, since, document: null }];
 }
 
 /** 别的文件对它做的：废止、改了几条、出了正式文件、又有新的征求意见稿、同一个项目又有一份。 */
@@ -51,7 +52,13 @@ function laterSteps(document: LawDocument, index: RegisterIndex, today: string):
     .filter((other) => other.dates.published <= today)
     .map((other) => {
       const { label, headline } = documentRef(other, index);
-      const step = (id: string, title: string): Happening => ({ id: `${id}_${other.id}`, title, day: other.dates.published, since: other.added ?? null });
+      const step = (id: string, title: string): Happening => ({
+        id: `${id}_${other.id}`,
+        title,
+        day: other.dates.published,
+        since: other.added ?? null,
+        document: other.id,
+      });
       if (end?.by === other) return step("repealed", `被${spaced(label)}废止${waited(other.dates.published, end.on) ? `，${dayText(end.on)}起` : ""}`);
       if (other.kind === "draft") return step("draft", `有了新的征求意见稿：${headline}`);
       if (document.kind === "draft") return step("final", `正式文件公布：${headline}`);
@@ -67,6 +74,7 @@ const setSteps = (entries: readonly LawEntry[], index: RegisterIndex, today: str
       ...step,
       id: `${step.id}_${entry.listed.id}`,
       title: `${entry.ref.label}：${step.id === "published" ? entry.ref.headline : step.title}`,
+      document: entry.listed.id,
     })),
   );
 
@@ -74,11 +82,17 @@ type State = Pick<LawProgress, "latest" | "latest_at" | "next" | "development_co
 function stateOf(happenings: readonly Happening[], days: LawEntry["days"], summary: string | null): State {
   const seen = ({ day, since }: Happening) => (since && since > day ? since : day);
   const steps = happenings
-    .toSorted((a, b) => (seen(a) === seen(b) ? (a.day === b.day ? (a.id < b.id ? -1 : 1) : a.day > b.day ? -1 : 1) : seen(a) > seen(b) ? -1 : 1))
-    .map((step) => ({ fact_id: step.id, title: step.title, day: step.day, first_report_at: beijingMidnight(seen(step)).toISOString() }));
+    .toSorted((a, b) => (a.day === b.day ? (seen(a) === seen(b) ? (a.id < b.id ? -1 : 1) : seen(a) > seen(b) ? -1 : 1) : a.day > b.day ? -1 : 1))
+    .map((step) => ({
+      fact_id: step.id,
+      title: step.title,
+      day: step.day,
+      first_public_at: beijingMidnight(seen(step)).toISOString(),
+      document: step.document,
+    }));
   return {
     latest: steps.length > 1 ? steps[0]!.title : summary,
-    latest_at: steps[0]!.first_report_at,
+    latest_at: steps[0]!.first_public_at,
     // 事由里已经写明是截止还是开始，日子前后不再加“前”；附条件的日子只在它自己那一页写。
     next: days
       .filter((day) => day.condition === null)
@@ -98,6 +112,7 @@ function documentProgress(entry: LawEntry, { index, today }: Laws["reading"]): L
     id: listed.id,
     kind: "document",
     title: listed.headline,
+    title_en: null,
     label: listed.label,
     place: listed.place,
     status: listed.status,
@@ -114,6 +129,7 @@ function setProgress(set: LawSet, { index, today, entries }: Laws["reading"]): L
     id: set.id,
     kind: "rule_set",
     title: set.name,
+    title_en: set.name_en,
     label: null,
     place: lawPlace(set.place),
     status: null,
