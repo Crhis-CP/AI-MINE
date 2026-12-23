@@ -134,9 +134,21 @@
               "words": ["年度计划"]
             },
             {
+              "id": "invest-stable-report",
+              "item": "税负稳定的公司还要报",
+              "full": "拿到税负稳定的公司每年还要报",
+              "words": ["稳定期", "estabilidad fiscal"]
+            },
+            {
               "id": "invest-change",
               "item": "公司或项目有变动",
               "full": "公司或项目有变动要报"
+            },
+            {
+              "id": "invest-unfiled",
+              "item": "漏交申报会怎样",
+              "full": "漏交年度申报会怎样",
+              "words": ["停优惠", "注销登记", "年度申报"]
             },
             {
               "id": "invest-audit",
@@ -580,13 +592,14 @@
           "rule": "invest-plan",
           "change": "changed",
           "now": "财年结束后 30 个工作日内报；计划可以自己改，年报里说明",
-          "before": "细则没写哪天报；计划也可以自己改，改动最迟次年3月31日和登记更新一起报",
+          "before": "每年3月31日前报当年的计划",
           "before_from": {
-            "title": "旧细则，第2686/1993号令",
-            "url": "https://www.argentina.gob.ar/normativa/nacional/norma-9373/texto",
-            "clause": "第2、25条",
-            "quote": "Las comunicaciones sobre las modificaciones anuales deberán ser presentadas hasta el 31 de marzo del año siguiente … éste podrá introducir libremente modificaciones a dicho programa sin necesidad de autorización, pero deberá informarlas a la autoridad de aplicación anualmente, en la misma oportunidad que se establece en el Artículo 2, párrafo cuarto"
+            "title": "第59/2025号决议附件（2025年7月换过一次的登记程序）",
+            "url": "https://www.argentina.gob.ar/normativa/nacional/norma-415457/texto",
+            "clause": "第9条b项",
+            "quote": "Anualmente, y hasta el 31 de marzo de cada año deberán presentar a la Autoridad de Aplicación la declaración jurada que establece el artículo 25 de la ley 24.196 y sus modificatorias respecto de las tareas e inversiones que proyectan realizar para el año en curso"
           },
+          "note": "计划可以自己改，原来就有（旧细则第25条）。",
           "clause": "附件第25条",
           "quote": "deberá ser presentada, anualmente, dentro de los TREINTA (30) días hábiles administrativos contados desde el cierre del ejercicio fiscal inmediato anterior … podrá introducir libremente modificaciones al programa de inversión proyectado sin necesidad de autorización previa, pero deberá informarlas",
           "in": "anexo"
@@ -991,6 +1004,37 @@
           },
           "clause": "附件第11、13条",
           "quote": "deberán comunicar a la Autoridad de Aplicación, las modificaciones de su denominación, tipo societario o reorganización, fusiones, escisiones, disoluciones y/o liquidaciones societarias … Las modificaciones detalladas en el presente capítulo deberán informarse tan pronto como se produzcan o, a más tardar, en el plazo establecido en el artículo 2° bis … deberán comunicarlas a la Autoridad de Aplicación hasta el 31 de marzo del año siguiente",
+          "in": "anexo"
+        },
+        {
+          "rule": "invest-unfiled",
+          "change": "changed",
+          "now": "连续满 2 年缺一份或几份年度申报的，可以先停优惠；通知后 10 个工作日内不补也不答复的，可能被注销登记",
+          "before": "连续超过 2 年、所有年度申报都没交的，才停优惠；10 个工作日内不补也不答复，可能被注销，这点一样",
+          "before_from": {
+            "title": "第59/2025号决议附件（2025年7月换过一次的登记程序）",
+            "url": "https://www.argentina.gob.ar/normativa/nacional/norma-415457/texto",
+            "clause": "第12条a项",
+            "quote": "ha omitido por un periodo superior a dos (2) años consecutivos la presentación de todas las declaraciones juradas previstas en el artículo 9° del presente anexo se dispondrá la suspensión preventiva en el goce de los beneficios otorgados por la ley hasta que subsanen las omisiones detectadas … se le otorgará un plazo de diez (10) días hábiles administrativos para subsanar la omisión o manifestar si cesó su intención de continuar en el registro. Vencido el plazo sin recibirse respuesta … se podrá disponer la baja en el registro"
+          },
+          "note": "说的是自己做矿的公司，矿业服务商漏交的另有规定（附件第20条）。用免税进口的设备还没解除限制的，不直接注销，先立案查。",
+          "clause": "附件第19条a项",
+          "quote": "Cuando se verifique que un beneficiario inscripto ha omitido, por un periodo igual o superior a dos (2) años consecutivos, la presentación de una o varias de las declaraciones juradas previstas en el artículo 13 del presente anexo, podrá disponer la suspensión preventiva en el goce de los beneficios previstos en la ley 24.196 y sus modificatorias hasta que subsane dicha falta. La suspensión preventiva le será notificada, otorgándole un plazo de diez (10) días hábiles administrativos para regularizar su situación o manifestar su voluntad de no continuar en el Registro de Inversiones Mineras. Vencido dicho plazo sin que se hubiera recibido respuesta, y siempre que el beneficiario no hubiese hecho uso del beneficio previsto en el artículo 21 de la ley 24.196 y sus modificatorias o, habiéndolo hecho, hubiera desafectado los bienes importados al amparo de dicho régimen, podrá disponerse su baja en el registro. Caso contrario, corresponderá iniciar las actuaciones sumariales que correspondan",
+          "in": "anexo"
+        },
+        {
+          "rule": "invest-stable-report",
+          "change": "changed",
+          "now": "所得税申报截止后 30 个工作日内，报上一财年的税负",
+          "before": "每年3月31日前报上一财年的税负",
+          "before_from": {
+            "title": "第59/2025号决议附件（2025年7月换过一次的登记程序）",
+            "url": "https://www.argentina.gob.ar/normativa/nacional/norma-415457/texto",
+            "clause": "第9条c项",
+            "quote": "Anualmente y hasta el 31 de marzo del año siguiente, las empresas que hubieran obtenido el beneficio de estabilidad fiscal contemplado en el artículo 8° de la ley 24.196 y sus modificatorias, deberán presentar una declaración jurada informando la carga tributaria correspondiente al ejercicio fiscal anterior"
+          },
+          "clause": "附件第13条d项",
+          "quote": "Anualmente y dentro de los treinta (30) días hábiles administrativos contados a partir del vencimiento del plazo para la presentación de la declaración jurada del Impuesto a las Ganancias ante la ARCA, las empresas que hubieran obtenido el beneficio de estabilidad fiscal contemplado en el artículo 8° de la ley 24.196 y sus modificatorias, deberán presentar una declaración jurada en la que informen la carga tributaria correspondiente al ejercicio fiscal inmediato anterior",
           "in": "anexo"
         },
         {
