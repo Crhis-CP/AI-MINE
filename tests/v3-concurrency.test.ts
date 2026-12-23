@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { createDatabaseAccess } from "@amp/backend/db";
 import { v3Item, v3Snapshot } from "../packages/backend/src/publication/v3.ts";
-import { v3Events } from "../packages/backend/src/publication/v3-collections.ts";
+import { v3EventDetail, v3Events } from "../packages/backend/src/publication/v3-collections.ts";
 import { selectedSnapshot } from "../packages/backend/src/publication/v1.ts";
 import { installTestConnections } from "./direct-db-fixture.ts";
 
@@ -48,14 +48,15 @@ before(async () => {
     }
   }
 });
-async function measure<T>(read: () => Promise<T>) {
+/** `details`: the most report details read at once; `coverages`: how often an event's coverage was read for them. */
+async function measure<T>(read: () => Promise<T>, expected = { details: 4, coverages: 2 }) {
   active = peak = coverageReads = 0;
   measuring = true;
   try {
     const value = await read();
     assert.equal(active, 0);
-    assert.equal(peak, 4);
-    assert.equal(coverageReads, 2, "one coverage read for each event within this request");
+    assert.equal(peak, expected.details);
+    assert.equal(coverageReads, expected.coverages, "one coverage read for each event within this request");
     return value;
   } finally {
     measuring = false;
@@ -70,8 +71,14 @@ test("thirty selected cards keep every field, limit reads to four, and share eve
   assert.deepEqual(first.items, expected);
   assert.equal(first.count, 30);
   await measure(() => v3Snapshot({ limit: 30 }));
-  const events = await measure(() => v3Events({ limit: 30, view: "all" }));
-  assert.equal(events.items.length, 2, "nested event lists share the four-detail ceiling");
+  // A list of events reads none of their reports; one event reads its own, under the same ceiling.
+  const events = await measure(() => v3Events({ limit: 30, view: "all" }), { details: 0, coverages: 0 });
+  assert.deepEqual(
+    events.items.map((event) => event.member_count),
+    [15, 15],
+  );
+  const event = await measure(() => v3EventDetail(events.items[0]!.id), { details: 4, coverages: 1 });
+  assert.equal(event.items.length, 15);
   await db`UPDATE publications SET visibility='withdrawn' WHERE article_id=${ids[0]!}`;
   const next = await v3Snapshot({ limit: 30 });
   assert.equal(next.count, 29);

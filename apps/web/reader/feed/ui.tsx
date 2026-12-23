@@ -107,13 +107,13 @@ export function EmptyState({ title, children, action }: { title: ReactNode; chil
 const thumbs = new Map<string, { left: number; width: number; at: number }>();
 
 function placeOf(el: HTMLElement) {
-  const tab = el.parentElement!.getBoundingClientRect();
+  const tab = el.getBoundingClientRect();
   const track = el.closest("[data-pill-track]")?.getBoundingClientRect();
   return { left: tab.left - (track?.left ?? 0), width: tab.width, at: Date.now() };
 }
 
 /** The white thumb inside the chosen option: in place without scripts, gliding over from the last one when the choice moves. */
-function Thumb({ id }: { id: string }) {
+function Thumb({ id, inset }: { id: string; inset: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const entrance = useEntrance();
   useLayoutEffect(() => {
@@ -135,10 +135,12 @@ function Thumb({ id }: { id: string }) {
       thumbs.set(id, placeOf(el));
     };
   }, [id, entrance]);
-  return <span ref={ref} className="absolute inset-0 rounded-full bg-surface shadow-[var(--shadow-thumb)] ring-1 ring-line dark:bg-raised" />;
+  return <span ref={ref} className={`absolute ${inset} rounded-full bg-surface shadow-[var(--shadow-thumb)] ring-1 ring-line dark:bg-raised`} />;
 }
 
 const SIZES = {
+  // As tall as a finger needs, edge to edge: the track's margin is inside each option (TASK-1043).
+  lg: "h-11 px-[17px] text-[15px]",
   md: "h-9 px-4 text-[14px]",
   sm: "h-8 px-3.5 text-[13px]",
   xs: "h-7 px-3 text-[12.5px]",
@@ -224,14 +226,14 @@ export function PillTabs({
           data-pill-track=""
           aria-label={label}
           role={links ? undefined : "tablist"}
-          className="inline-flex w-max gap-0.5 rounded-full bg-bg-sunk p-[3px] ring-1 ring-inset ring-line-soft dark:bg-bg-muted/60"
+          className={`inline-flex w-max rounded-full bg-bg-sunk ring-1 ring-inset ring-line-soft dark:bg-bg-muted/60 ${size === "lg" ? "" : "gap-0.5 p-[3px]"}`}
         >
           {items.map((t) => {
             const on = t.key === active;
             const cls = `relative inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-full font-medium outline-offset-1 transition-colors duration-150 active:scale-[0.98] ${SIZES[size]} ${on ? "text-ink" : "text-ink-3 hover:text-ink"}`;
             const inner = (
               <>
-                {on && <Thumb id={layoutId} />}
+                {on && <Thumb id={layoutId} inset={size === "lg" ? "inset-[3px]" : "inset-0"} />}
                 <span className="relative inline-flex items-center gap-1">{t.label}</span>
               </>
             );

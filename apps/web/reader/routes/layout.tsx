@@ -8,7 +8,7 @@ import { SITE } from "@amp/industry/site";
 import { schemas as publicSchemas, SiteMeta } from "@amp/contracts/http/public";
 import { markDegraded } from "../../app/lib/cache.server.ts";
 import { useVisitBeacon } from "../../app/lib/visit-beacon.ts";
-import { leavesBuild } from "../../reader-impl.ts";
+import { leavesBuild, pagesServed } from "../../reader-impl.ts";
 import { localeOf, localizedPath, wordsFor } from "../i18n/locale.ts";
 import { readSite } from "../lib/api.server.ts";
 import { SearchProvider } from "../search/overlay.tsx";
@@ -55,6 +55,9 @@ export async function loader({ request, context }: Route.LoaderArgs): Promise<Sh
 
 export const shouldRevalidate: ShouldRevalidateFunction = () => false;
 
+/** The pages this server sends back to the old reader one by one (reader/root.tsx names them in the document). */
+const sentBack = () => document.querySelector('meta[name="amp-reader-sent-back"]')?.getAttribute("content")?.split(" ") ?? [];
+
 /**
  * Pages served page by page (apps/web/reader-impl.ts, TASK-0791): an address the old reader answers is loaded as a
  * whole document, so this build never reads the old reader's data or shows its own unfinished page in its place.
@@ -62,7 +65,7 @@ export const shouldRevalidate: ShouldRevalidateFunction = () => false;
 export const clientMiddleware: Route.ClientMiddlewareFunction[] = [
   ({ request }) => {
     const to = new URL(request.url);
-    if (leavesBuild("new", window.location.pathname, to.pathname)) throw redirectDocument(to.pathname + to.search);
+    if (leavesBuild("new", window.location.pathname, to.pathname, pagesServed(sentBack()))) throw redirectDocument(to.pathname + to.search);
   },
 ];
 
@@ -107,22 +110,34 @@ export default function Layout() {
   );
 }
 
+const ERROR_ACTION = "press inline-flex min-h-12 items-center justify-center rounded-full px-6 text-[17px] font-semibold";
+
+/** What a page shows when it could not be read or is not there: one sentence, and the way on. */
 export function ErrorBoundary() {
   const error = useRouteError();
-  const locale = localeOf(useLocation().pathname);
+  const { pathname, search } = useLocation();
+  const locale = localeOf(pathname);
   const words = wordsFor(locale);
   const notFound = isRouteErrorResponse(error) && error.status === 404;
   return (
     <Shell>
       <title>{`${notFound ? words.notFound : words.unavailable} · ${SITE.webName}`}</title>
       <meta name="robots" content="noindex" />
-      <h1 className="text-[20px] font-bold">{notFound ? words.notFound : words.unavailable}</h1>
-      <p className="mt-2 text-[13.5px] text-ink-3">{notFound ? words.notFoundBody : words.unavailableBody}</p>
-      <p className="mt-6">
-        <Link reloadDocument to={localizedPath("/", locale)} className="text-accent-ink underline">
-          {words.home}
-        </Link>
-      </p>
+      <div className="mx-auto max-w-[520px] px-2 py-14 text-center lg:py-24">
+        <h1 className="text-[22px] font-bold leading-[30px]">{notFound ? words.notFound : words.unavailable}</h1>
+        <p className="mt-2 text-[15px] leading-6 text-ink-3">{notFound ? words.notFoundBody : words.unavailableBody}</p>
+        <div className="mt-7 flex flex-wrap justify-center gap-3">
+          {!notFound && (
+            // The same address read afresh: it works before the page's scripts do, and whatever they were holding is dropped.
+            <a href={pathname + search} className={`${ERROR_ACTION} bg-accent text-accent-contrast`}>
+              {words.retry}
+            </a>
+          )}
+          <Link reloadDocument to={localizedPath("/", locale)} className={`${ERROR_ACTION} bg-surface text-ink shadow-[var(--shadow-card)]`}>
+            {words.home}
+          </Link>
+        </div>
+      </div>
     </Shell>
   );
 }

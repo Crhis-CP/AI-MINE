@@ -4,16 +4,17 @@
 
 | 取值 | 公开站显示 |
 |---|---|
-| 不填或空 | 一页一页切换（TASK-0791）：`NEW_READER_PAGES`（`apps/web/reader-impl.ts`）里列出的页面由新页面回答，其余是现行页面；目前清单里有文章页（`item`：`/items/:id`、`/items/:id/original`，含 `/en`，TASK-0904）、首页（`home`：`/`、`/en`）和全部动态（`all`：`/all`、`/en/all`），后两页一起切（TASK-0908），Agent 接入（`agent`：`/agent`，TASK-1011），以及金属价格（`metals`：`/metals`）、关于（`about`：`/about`）、收藏（`starred`：`/starred`）、分类（`topics`：`/topics`，不含单个主题的页面），四页一起切（TASK-0942） |
+| 不填或空 | 一页一页切换（TASK-0791）：`NEW_READER_PAGES`（`apps/web/reader-impl.ts`）里列出的页面由新页面回答，其余是现行页面；目前清单里有文章页（`item`：`/items/:id`、`/items/:id/original`，含 `/en`，TASK-0904）、首页（`home`：`/`、`/en`）和全部动态（`all`：`/all`、`/en/all`），后两页一起切（TASK-0908），Agent 接入（`agent`：`/agent`，TASK-1011），以及金属价格（`metals`：`/metals`）、关于（`about`：`/about`）、收藏（`starred`：`/starred`）、分类（`topics`：`/topics`，不含单个主题的页面），四页一起切（TASK-0942），和一件事的页面（`story`：`/story/:id`，TASK-1043） |
 | `old` | 全部现行页面（退回用） |
+| `old:<页>` 或 `old:<页>,<页>` | 只把写到的页退回现行页面，其余照清单（TASK-1043）。页名是 `READER_PAGES` 里的名字，如 `old:story`、`old:home,story` |
 | `new` | 重写中的新页面；还没重写的地址一律显示“页面不存在” |
-| 其他值 | 按默认值运行，启动日志里有一条 `READER_IMPL must be old or new` 的提醒 |
+| 其他值（含写错的页名） | 按默认值运行，启动日志里有一条 `READER_IMPL must be old, new or old:<page>,<page>` 的提醒 |
 
 ## 一页一页切换（TASK-0790、TASK-0791）
 
 - 读者端改为一页一页换：每换一页，是一张任务卡把这一页加进 `NEW_READER_PAGES`，随普通发布生效。能换的页面和它回答的地址登记在同一个文件的 `READER_PAGES`。
 - 清单非空时 web 进程同时装两套构建，按地址分派；页面的 `.data` 跟着页面走。两套页面之间的站内跳转一律整页加载（两边布局里的 `clientMiddleware`），同一地址的刷新不离开。
-- 退回：`.env` 写 `READER_IMPL=old` 并重建 web 容器（下面第 2 步），所有页面回到现行版本，不发布。只退一页要发布：从清单里删掉它。
+- 退回：`.env` 写 `READER_IMPL=old` 并重建 web 容器（下面第 2 步），所有页面回到现行版本；只有一页有问题就写 `READER_IMPL=old:story` 这样，只退那一页，其他页不受影响。两种都不用发布。退回的页名同时写在新页面的 `<meta name="amp-reader-sent-back">` 里，新页面据此把去那一页的点击改成整页加载。
 - 启动日志 `"msg":"web started"` 一行的 `"newPages"` 列出这次进程由新页面回答的页面。
 
 ## 什么时候设
@@ -24,9 +25,9 @@
 
 ## 怎么设、怎么确认、怎么退回
 
-1. 在服务器的 `.env` 里写一行 `READER_IMPL=new`（或 `old`）。
+1. 在服务器的 `.env` 里写一行 `READER_IMPL=new`（或 `old`，或只退几页的 `old:story`）。
 2. 重建 web 容器：`docker compose up -d --no-deps --force-recreate web`。单纯 `docker restart` 不会重读 `.env`，取值在容器创建时就定了。
-3. 确认：web 启动日志里 `"msg":"web started"` 那一行的 `"reader"` 字段是期望的值；用 `new` 时，首页源代码里有 `<meta name="amp-reader" content="new">`。
+3. 确认：web 启动日志里 `"msg":"web started"` 那一行的 `"reader"` 字段是期望的值，只退几页时看 `"newPages"` 里没有它们；用 `new` 时，首页源代码里有 `<meta name="amp-reader" content="new">`。
 4. 退回：把 `.env` 里这一行删掉或改回 `old`，再做一次第 2 步。不需要发布，也没有写入任何数据。
 
 切换的那一刻，已经打开的页面在下一次站内点击时可能出错一次，刷新即恢复；CDN 里的旧页面最多再留 30 秒（`PAGE_CACHE_SECONDS`）。

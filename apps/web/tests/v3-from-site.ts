@@ -3,7 +3,8 @@
 // follow packages/backend/src/publication/v3.ts and v3-detail-reader.ts (TASK-0797/0900); reader-item.test.ts holds
 // the real mapping to the old page's output with answers the backend itself wrote. The result is parsed, so a field
 // the contract does not allow fails the test that made it.
-import { V3Feed, V3ItemDetail, V3Timeline } from "@amp/contracts/http/v3";
+import { V3Feed, V3ItemDetail, V3Story, V3Timeline } from "@amp/contracts/http/v3";
+import { occurrenceDay } from "@amp/contracts/time";
 import { normalizeSourceTime } from "@amp/contracts/time-assertion";
 import { CATEGORY_LABELS, MINERAL_TAGS } from "@amp/industry/taxonomy";
 
@@ -333,5 +334,94 @@ export function v3FeedFromSite(site: Site, now = new Date()) {
     report_total: site.reportTotal ?? null,
     facets: site.facets ?? null,
     freshness: site.freshness ?? now.toISOString(),
+  });
+}
+
+// ── An event (TASK-1043): a site story detail as v3 answers it (packages/backend/src/publication/v3-stories.ts).
+// tests/public-v3-stories.test.ts holds this to the real mapping, except what the backend reads out of the reports'
+// words: the day a milestone names, which a test states as `day` when its page needs one, and the report a change rests
+// on, here simply the first that gives the new value word for word.
+
+/** The v3 event for a synthetic site story; a report the test left without an original gets an address that leads nowhere. */
+export function v3StoryFromSite(site: Site, now = new Date()) {
+  const timeline: Site[] = site.timeline ?? [];
+  const latest = site.latestAt ?? now.toISOString();
+  const developments = ((site.developments ?? []) as Site[])
+    .map((step) => ({ ...step, day: occurrenceDay(step.occurredAt ?? null, step.firstReportAt ?? latest) }) as Site)
+    .sort((a, b) => b.day.localeCompare(a.day));
+  const officials: Site[] = site.officialReports ?? timeline.filter((r) => r.source?.firstParty),
+    earlierOfficials = officials.filter((r) => !timeline.some((other) => other.id === r.id));
+  const states = (value: string) => [...timeline, ...earlierOfficials].reverse().find((r) => `${r.title} ${r.summary ?? ""}`.includes(value))?.id ?? null;
+  // biome-ignore lint/suspicious/noExplicitAny: the site's reports as the test wrote them.
+  const report = (r: any) => ({
+    id: r.id,
+    title: r.title,
+    summary: r.summary ?? null,
+    publisher: { id: r.source?.id ?? "source", name: r.source?.name ?? "", first_party: !!r.source?.firstParty },
+    at: r.publishedAt ?? r.timelineAt ?? latest,
+    published_time: r.sourceTime ?? null,
+    featured: !!r.selected,
+    fact_id: r.factId ?? null,
+    original_url: r.originalUrl ?? r.links?.original ?? "https://source.invalid/",
+  });
+  return V3Story.parse({
+    content_version: "test",
+    generated_at: now.toISOString(),
+    id: site.publicId,
+    title: site.title,
+    summary: site.digest ?? site.summary ?? null,
+    // What older v3 clients read; the page does not.
+    events: [],
+    timeline: [],
+    sources: [],
+    status: site.status ?? "active",
+    latest: (developments.length > 1 ? null : site.latest) ?? developments[0]?.title ?? null,
+    report_count: site.reportCount ?? timeline.length,
+    source_count: site.sourceCount ?? new Set(timeline.map((r) => r.source?.name)).size,
+    official_count: site.officialCount ?? officials.length,
+    first_report_at: site.firstReportAt ?? latest,
+    latest_at: latest,
+    // biome-ignore lint/suspicious/noExplicitAny: the site's changes as the test wrote them.
+    key_changes: (site.keyChanges ?? []).map((change: any) => ({ ...change, report_id: states(change.after) })),
+    // biome-ignore lint/suspicious/noExplicitAny: the site's milestones as the test wrote them.
+    next: (site.next ?? []).map((next: any) => ({ what: next.what, when: next.when, day: next.day ?? null })),
+    summary_kind: site.digest ? "digest" : site.summary ? "stated" : null,
+    summary_updated_at: site.digest ? (site.digestUpdatedAt ?? null) : null,
+    excerpt: site.excerpt ? { text: site.excerpt.text, publisher_name: site.excerpt.sourceName } : null,
+    developments: developments.map((step) => ({
+      fact_id: step.factId,
+      title: step.title,
+      day: step.day,
+      occurred_at: step.occurredAt ?? null,
+      first_report_at: step.firstReportAt ?? latest,
+      report_count: step.reportCount ?? 1,
+      representative_id: step.representative.id,
+    })),
+    reports: timeline.map(report),
+    earlier_official_reports: earlierOfficials.map(report),
+    // biome-ignore lint/suspicious/noExplicitAny: the site's background as the test wrote it.
+    background: (site.background ?? []).map(({ relation, item }: any) => ({
+      relation: relation === "SAME_OCCURRENCE" ? "same_occurrence" : "same_story",
+      id: item.id,
+      title: item.title,
+      summary: item.summary ?? null,
+      publisher_name: item.source.name,
+      published_time: item.sourceTime ?? null,
+      original_url: item.originalUrl,
+    })),
+    // biome-ignore lint/suspicious/noExplicitAny: the site's related events as the test wrote them.
+    related: (site.related ?? []).map((other: any) => ({
+      id: other.publicId,
+      title: other.title,
+      relation: other.relation ?? "related",
+      latest_at: other.latestAt ?? null,
+    })),
+    activity: {
+      outlets_48h: site.whyHot?.participants48h ?? 0,
+      new_outlets_6h: site.whyHot?.newParticipants6h ?? 0,
+      reports_24h: site.whyHot?.recentReports24h ?? 0,
+      observation_complete: site.whyHot?.observationComplete ?? true,
+      hot_rank: site.whyHot?.rank ?? null,
+    },
   });
 }
