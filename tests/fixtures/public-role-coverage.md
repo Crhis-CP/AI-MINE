@@ -12,7 +12,7 @@
 
 数据库内容端点检查具体PR9标记、非空数组、图像签名或数值，覆盖三类报告、正文独有搜索、事件别名、真实snapshot分页与changes游标；更新release状态由独立夹具管理员完成。静态品牌/manifest/OpenAPI/规则等、空contactEmail的security.txt404、stateless MCP GET405、v1固定兜底404均写明无业务数据分支，不能计为有数据查询；另做真实只读MCP工具POST。
 
-独立新API进程的模块池延迟连接、空闲保留600秒；在结束进程前按临时库和真实用户名读取pg_stat_activity。GET组要求public_read=1、feedback_write=0；独立feedback组不探测health，提交201并封禁后403，要求public_read=0、feedback_write=1。进程在finally先停，再由fixture关闭连接并清理库/角色。
+独立新API进程的模块池延迟连接、空闲保留600秒；在结束进程前按临时库和真实用户名读取pg_stat_activity。GET组要求public_read=2（读者用1条，健康接口背后单独1条）、feedback_write=0；独立feedback组不探测health，提交201并封禁后403，要求public_read=0、feedback_write=1。进程在finally先停，再由fixture关闭连接并清理库/角色。
 
 D4的M0余项保持原样：公开DB登录仍能读到有projection的summary-only、withdrawn、hot_signal、isolated、无正文许可和低相关度材料正文；没有projection的候选不可读。HTTP详情/原文、报告引用和全文RSS按现有输出规则过滤。这里不宣称数据库已经只读公开投影。
 
