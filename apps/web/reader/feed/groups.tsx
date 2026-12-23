@@ -6,13 +6,15 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import type { z } from "zod";
-import { V3GroupReports, V3StoryDevelopments } from "@amp/contracts/http/v3";
+import type { V3GroupReports, V3StoryDevelopments } from "@amp/contracts/http/v3";
 import { newsSourceDate, shortSourceName } from "../../app/lib/format.ts";
 import { apiFetch } from "../../app/lib/http.ts";
 import { markRead, useReadSet } from "../../app/lib/local-state.ts";
 import { fill, type Locale, localizedPath } from "../i18n/locale.ts";
 import { isReload } from "../lib/restore.ts";
 import { sessionCache } from "../lib/session-cache.ts";
+import { type V3Shapes, v3Shapes } from "../lib/shapes.ts";
+import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { Icon } from "../shell/icons.tsx";
 import type { Card } from "./card.tsx";
 import { Collapse } from "./ui.tsx";
@@ -44,6 +46,8 @@ function query(filters: GroupFilters | undefined, keys: readonly (keyof GroupFil
   return sp;
 }
 
+/** What a page of a group's list says, checked against its shape. */
+type ReadPage<T> = (body: unknown, shapes: V3Shapes) => { items: T[]; next: string | null };
 type Paged<T> = { loading: boolean; items: T[]; error: boolean; next: string | null; loaded: boolean };
 const EMPTY = { loading: false, items: [], error: false, next: null, loaded: false };
 
@@ -71,7 +75,7 @@ function remember(entry: string, key: string, saved: Saved) {
 }
 
 /** One list at a time: when the filters change, earlier pages and late responses of the old list are dropped. */
-function usePaged<T>(url: (cursor: string | null) => string, read: (body: unknown) => { items: T[]; next: string | null }) {
+function usePaged<T>(url: (cursor: string | null) => string, read: ReadPage<T>) {
   const scope = url(null);
   const latest = useRef(scope);
   latest.current = scope;
@@ -96,14 +100,15 @@ function usePaged<T>(url: (cursor: string | null) => string, read: (body: unknow
     const get = (after: string | null) =>
       apiFetch(url(after), { cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]), baseUrl: window.location.origin });
     try {
-      let res = await get(cursor);
+      const [first, shapes] = await Promise.all([get(cursor), v3Shapes()]);
+      let res = first;
       // An expired cursor gets one fresh first page, never an unbounded retry loop.
       if ((res.status === 400 || res.status === 409) && cursor) {
         cursor = null;
         res = await get(null);
       }
       if (!res.ok) throw new Error(String(res.status));
-      const page = read(await res.json());
+      const page = read(await res.json(), shapes);
       if (!active()) return;
       setState((s) => ({
         scope: at,
@@ -126,7 +131,7 @@ function usePaged<T>(url: (cursor: string | null) => string, read: (body: unknow
 }
 
 /** Open state and pages of one group, restored for the history entry it was left in. */
-function useGroupState<T>(key: string, url: (cursor: string | null) => string, read: (body: unknown) => { items: T[]; next: string | null }) {
+function useGroupState<T>(key: string, url: (cursor: string | null) => string, read: ReadPage<T>) {
   const entry = useLocation().key;
   const initial = groupsCache.peek(entry)?.groups[key];
   const [open, setOpen] = useState(initial?.open ?? false);
@@ -151,7 +156,10 @@ function useGroupState<T>(key: string, url: (cursor: string | null) => string, r
   return { open, setOpen, ...paged };
 }
 
-function Toggle({ open, onToggle, children }: { open: boolean; onToggle: () => void; children: ReactNode }) {
+/** `roomy`: as tall as a finger needs, for a list that opens its rows in place (the home page, TASK-1043). */
+type Size = { roomy?: boolean };
+
+function Toggle({ open, onToggle, roomy, children }: Size & { open: boolean; onToggle: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
@@ -161,10 +169,10 @@ function Toggle({ open, onToggle, children }: { open: boolean; onToggle: () => v
         e.stopPropagation();
         onToggle();
       }}
-      className="relative z-10 inline-flex items-center gap-0.5 text-[13.5px] text-ink-4 transition-colors hover:text-accent"
+      className={roomy ? TEXT_BUTTON : "relative z-10 inline-flex items-center gap-0.5 text-[13.5px] text-ink-4 transition-colors hover:text-accent"}
     >
       {children}
-      <Icon name="chevronDown" size={13} className={`transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+      <Icon name="chevronDown" size={roomy ? 16 : 13} className={`transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
     </button>
   );
 }
@@ -184,8 +192,9 @@ function LoadState({
   onMore,
   onRetry,
   empty,
+  roomy,
   words,
-}: {
+}: Size & {
   loading: boolean;
   error: boolean;
   next: string | null;
@@ -204,13 +213,13 @@ function LoadState({
     );
   if (error)
     return (
-      <button type="button" onClick={onRetry} className="py-1 text-[13.5px] text-hot">
+      <button type="button" onClick={onRetry} className={roomy ? `${TEXT_BUTTON} !text-hot` : "py-1 text-[13.5px] text-hot"}>
         {words.groupRetry}
       </button>
     );
   if (next && !loading)
     return (
-      <button type="button" onClick={onMore} className="py-1 text-[13.5px] text-accent hover:underline">
+      <button type="button" onClick={onMore} className={roomy ? TEXT_BUTTON : "py-1 text-[13.5px] text-accent hover:underline"}>
         {words.loadMore}
       </button>
     );
@@ -228,8 +237,46 @@ function FullEvent({ id, words, locale }: { id: string; words: FeedWords; locale
   );
 }
 
-/** "另有 N 家信源报道": other reports of the reading group, or of the fact, the card stands for. */
-export function GroupSources({ card, filters, words, locale }: { card: Card; filters?: GroupFilters; words: FeedWords; locale: Locale }) {
+/** One other report with room around it: its title over who it is from, and the original beside them. */
+function RoomyReport({ report, read, words, locale }: { report: Report; read: boolean; words: FeedWords; locale: Locale }) {
+  return (
+    <li className="flex items-center gap-1">
+      <Link
+        to={localizedPath(`/items/${report.id}`, locale)}
+        onClick={() => markRead(report.id)}
+        className={`min-w-0 flex-1 py-2.5 text-[15px] leading-[22px] transition-colors hover:text-accent ${read ? "text-ink-3" : "text-ink"}`}
+      >
+        <span lang={locale === "en" ? "zh-CN" : undefined}>{report.title}</span>
+        <span className="block text-[13px] leading-[18px] text-ink-4">
+          {shortSourceName(report.publisher.name)}
+          {read && ` · ${words.read}`}
+        </span>
+      </Link>
+      <a
+        href={report.original_url}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={words.openOriginal}
+        className="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-ink-4 transition-colors hover:text-accent"
+      >
+        <Icon name="external" size={16} />
+      </a>
+    </li>
+  );
+}
+
+/**
+ * "另有 N 家信源报道": other reports of the reading group, or of the fact, the card stands for. `said`: how a page that
+ * counts the outlets of the whole event too puts it.
+ */
+export function GroupSources({
+  card,
+  filters,
+  roomy,
+  said,
+  words,
+  locale,
+}: Size & { card: Card; filters?: GroupFilters; said?: (outlets: number) => string; words: FeedWords; locale: Locale }) {
   const readSet = useReadSet();
   const parentId = card.item.id;
   const report = card.report_group;
@@ -240,8 +287,8 @@ export function GroupSources({ card, filters, words, locale }: { card: Card; fil
   const { open, setOpen, state, load } = useGroupState<Report>(
     `sources|${kind}|${id}|${parentId}|${query(filters, keys, !!report, null)}`,
     (cursor) => `/api/v3/${kind}/${encodeURIComponent(id)}/reports?${query(filters, keys, !!report, cursor)}`,
-    (body) => {
-      const parsed = V3GroupReports.parse(body);
+    (body, shapes) => {
+      const parsed = shapes.V3GroupReports.parse(body);
       if (parsed.group_id !== id) throw new Error("Unexpected reading group");
       return { items: parsed.reports, next: parsed.next_cursor };
     },
@@ -249,11 +296,12 @@ export function GroupSources({ card, filters, words, locale }: { card: Card; fil
   const others = state.items.filter((r) => r.id !== parentId);
   const additional = report?.additional_source_count ?? fact!.additional_source_count;
   const count = report?.report_count ?? fact!.report_count;
-  const label = additional > 0 ? fill(words.moreSources, { count: additional }) : fill(words.reports, { count });
+  const label = additional > 0 ? (said?.(additional) ?? fill(words.moreSources, { count: additional })) : fill(words.reports, { count });
   return (
     <div>
       <Toggle
         open={open}
+        roomy={roomy}
         onToggle={() => {
           setOpen(!open);
           if (!open && !state.loaded && !state.loading) void load(null);
@@ -263,32 +311,37 @@ export function GroupSources({ card, filters, words, locale }: { card: Card; fil
       </Toggle>
       <Panel open={open}>
         <ul className="divide-y divide-line-soft">
-          {others.map((r) => (
-            <li key={r.id} className="flex items-baseline gap-2 py-1.5 text-[14px]">
-              <span className="w-[108px] shrink-0 truncate text-ink-4">{shortSourceName(r.publisher.name)}</span>
-              <Link
-                to={localizedPath(`/items/${r.id}`, locale)}
-                onClick={() => markRead(r.id)}
-                className="min-w-0 flex-1 truncate text-ink-2 hover:text-accent"
-              >
-                {r.title}
-              </Link>
-              <span className={`shrink-0 text-[12px] ${readSet.has(r.id) ? "text-ink-4" : "text-accent"}`}>
-                {readSet.has(r.id) ? words.read : words.unread}
-              </span>
-              <a
-                href={r.original_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={words.openOriginal}
-                className="shrink-0 text-ink-4 hover:text-accent"
-              >
-                <Icon name="arrowUpRight" size={13} />
-              </a>
-            </li>
-          ))}
+          {others.map((r) =>
+            roomy ? (
+              <RoomyReport key={r.id} report={r} read={readSet.has(r.id)} words={words} locale={locale} />
+            ) : (
+              <li key={r.id} className="flex items-baseline gap-2 py-1.5 text-[14px]">
+                <span className="w-[108px] shrink-0 truncate text-ink-4">{shortSourceName(r.publisher.name)}</span>
+                <Link
+                  to={localizedPath(`/items/${r.id}`, locale)}
+                  onClick={() => markRead(r.id)}
+                  className="min-w-0 flex-1 truncate text-ink-2 hover:text-accent"
+                >
+                  {r.title}
+                </Link>
+                <span className={`shrink-0 text-[12px] ${readSet.has(r.id) ? "text-ink-4" : "text-accent"}`}>
+                  {readSet.has(r.id) ? words.read : words.unread}
+                </span>
+                <a
+                  href={r.original_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={words.openOriginal}
+                  className="shrink-0 text-ink-4 hover:text-accent"
+                >
+                  <Icon name="arrowUpRight" size={13} />
+                </a>
+              </li>
+            ),
+          )}
         </ul>
         <LoadState
+          roomy={roomy}
           loading={state.loading}
           error={state.error}
           next={state.next}
@@ -297,7 +350,7 @@ export function GroupSources({ card, filters, words, locale }: { card: Card; fil
           onRetry={() => load(null)}
           words={words}
         />
-        {!report && fact?.story && <FullEvent id={fact.story.id} words={words} locale={locale} />}
+        {!roomy && !report && fact?.story && <FullEvent id={fact.story.id} words={words} locale={locale} />}
       </Panel>
     </div>
   );
@@ -311,8 +364,8 @@ export function GroupDevelopments({ card, filters, words, locale }: { card: Card
   const { open, setOpen, state, load } = useGroupState<Development>(
     `developments|${story.id}|${parentId}`,
     (cursor) => `/api/v3/stories/${encodeURIComponent(story.id)}/developments?${query(filters, FACT_KEYS, true, cursor)}`,
-    (body) => {
-      const parsed = V3StoryDevelopments.parse(body);
+    (body, shapes) => {
+      const parsed = shapes.V3StoryDevelopments.parse(body);
       return { items: parsed.developments, next: parsed.next_cursor };
     },
   );

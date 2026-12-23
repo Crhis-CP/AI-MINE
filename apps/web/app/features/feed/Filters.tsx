@@ -1,4 +1,4 @@
-import { PhoneBar } from "../../components/shell/PhoneBar";
+import { PhoneBar, SearchButton } from "../../components/shell/PhoneBar";
 import { fmt, useCategoryLabel, useLocalize, useT, useTagLabel, useTr } from "../../i18n";
 import { Sheet } from "../../components/ui/Sheet";
 import { Wordmark } from "../../components/Logo";
@@ -345,7 +345,7 @@ export function FeedBar({
               <IconFilter size={21} />
               {filtered && <span aria-hidden="true" className="absolute right-2 top-2 size-1.5 rounded-full bg-accent" />}
             </button>
-            {!query && <SearchIconLink />}
+            {!query && <SearchButton to={hrefWith("/all", params, { search: "1" })} />}
           </>
         }
       />
@@ -552,28 +552,6 @@ export function SearchField({
         </kbd>
       )}
     </Form>
-  );
-}
-
-/** Mobile home: the search icon at the end of the category row opens search on 全部动态. */
-export function SearchIconLink() {
-  const tf = useT().feed;
-  const [params] = useSearchParams();
-  const openSearch = useOpenSearch();
-  return (
-    <Link
-      to={hrefWith("/all", params, { search: "1" })}
-      onClick={(event) => {
-        if (openSearch && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
-          event.preventDefault();
-          openSearch(params.get("q") ?? "", event.currentTarget);
-        }
-      }}
-      aria-label={tf.search}
-      className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-bg-sunk hover:text-ink"
-    >
-      <IconSearch size={19} />
-    </Link>
   );
 }
 

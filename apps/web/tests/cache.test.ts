@@ -906,7 +906,7 @@ test("INV-34 reader pages allow exactly their inline scripts by hash; private pa
   }
 });
 
-test("every public page carries the configured filing numbers in the phone footer; the 更多 page keeps its own", async () => {
+test("every public page carries the configured filing numbers in the phone footer; the settings page keeps its own", async () => {
   const icp = FILINGS_FIXTURE.icp;
   const phoneFooters = (html: string) => html.match(/<footer[^>]*lg:hidden[^>]*>[\s\S]*?<\/footer>/g) ?? [];
   for (const path of ["/", "/all", "/about", "/items/footer-page"]) {
@@ -932,10 +932,10 @@ test("every public page carries the configured filing numbers in the phone foote
   assert.equal(new URL(slash.headers.get("Location")!, origin).pathname, "/more");
   await slash.text();
   const more = await (await fetch(`${origin}/more`)).text();
-  assert.equal(phoneFooters(more).length, 0, "the 更多 page has its own footer instead");
+  assert.equal(phoneFooters(more).length, 0, "the settings page has its own footer instead");
   // Count rendered markup only: the numbers also travel in the layout's hydration data, which is public too.
   const moreMarkup = more.replace(/<script\b[\s\S]*?<\/script>/g, "");
-  assert.equal(moreMarkup.split(icp).length - 1, 2, "once in the desktop footer, once in the 更多 page's own footer");
+  assert.equal(moreMarkup.split(icp).length - 1, 2, "once in the desktop footer, once in the settings page's own footer");
   assert.ok(more.includes(`code=${FILINGS_FIXTURE.publicSecurity.code}`), "the public-security number links to its query page");
   // An API that reports no numbers (unset, or an older release during a rolling update) leaves the footer empty, never invented.
   metaWithoutFilings = true;
@@ -1326,7 +1326,7 @@ test("home consumes the timeline contract, preserves query/cache headers and kee
     timelineMode = "empty";
     const empty = await fetch(`${origin}/?category=${category}`);
     assert.equal(empty.status, 200);
-    assert.match(await empty.text(), /这个筛选下还没有精选内容/);
+    assert.match(await empty.text(), /这个范围最近没有入选的资讯/);
     const search = await fetch(`${origin}/?q=test`, { redirect: "manual" });
     assert.equal(search.status, 302);
     assert.equal(search.headers.get("Location"), "/all?q=test");
@@ -1336,19 +1336,12 @@ test("home consumes the timeline contract, preserves query/cache headers and kee
   }
 });
 
-/** Each category row on a page, independently of the source-attribute row. */
-function filterTabs(html: string) {
-  return [...html.matchAll(/<nav[^>]*aria-label="新闻分类"[^>]*>([\s\S]*?)<\/nav>/g)].map((row) =>
-    [...(row[1] ?? "").matchAll(/<a([^>]*)>([\s\S]*?)<\/a>/g)].map((link) => ({
-      attrs: link[1] ?? "",
-      text: (link[2] ?? "").replace(/<[^>]+>/g, "").trim(),
-    })),
-  );
-}
+/** Where a choice in the page's filters leads: 全部动态 while there are no picks to narrow. */
+const filterAction = (html: string) => html.match(/<form[^>]* action="([^"]*)"[^>]*>(?:(?!<\/form>)[\s\S])*<select[^>]* name="category"/)?.[1];
 
 test("until the first pick exists the unfiltered home page shows the newest items of 全部动态", async () => {
-  const notice = /精选还没开始，先看最新动态。/;
-  const noPicks = /暂时没有符合条件的精选[\s\S]*当前可在全部矿业动态中阅读已收录资讯。[\s\S]*href="\/all"/;
+  const notice = /精选还没开始，先看最新的。/;
+  const noPicks = /最近三个月没有入选的资讯[\s\S]*“全部”里有所有收录的资讯。[\s\S]*href="\/all"/;
   const category = CATEGORY_KEYS.at(-1)!;
   try {
     timelineMode = "empty";
@@ -1361,16 +1354,7 @@ test("until the first pick exists the unfiltered home page shows the newest item
     assert.match(html, /href="\/all\?page=2"/);
     assert.deepEqual(poolCalls.slice(before), [{ path: "/api/site/pool?readingGroups=reports-v1", accept: "application/json", ssr: "1" }]);
     assertWithinDeadline(home);
-    // “全部分类” stays on the home page; category links lead to 全部动态.
-    const rows = filterTabs(html);
-    assert.ok(rows.length > 0);
-    for (const links of rows) {
-      const all = links.find((link) => link.text === "全部分类")?.attrs ?? "";
-      assert.match(all, /href="\/"/);
-      assert.match(all, /aria-current="page"/);
-      assert.ok(links.some((link) => link.attrs.includes(`href="/all?category=${category}"`)));
-      assert.ok(!links.some((link) => link.attrs.includes('href="/?')));
-    }
+    assert.equal(filterAction(html), "/all");
     // The old channel switch is gone (TASK-0907): its address moves to the unfiltered page and reads nothing.
     before = poolCalls.length;
     const channel = await fetch(`${origin}/?channel=news`, { redirect: "manual" });
@@ -1384,7 +1368,7 @@ test("until the first pick exists the unfiltered home page shows the newest item
       assert.equal(filtered.status, 200, query);
       const body = await filtered.text();
       assert.doesNotMatch(body, notice, query);
-      assert.match(body, /这个筛选下还没有精选内容/, query);
+      assert.match(body, /这个范围最近没有入选的资讯/, query);
       assert.equal(poolCalls.length, before, query);
     }
     // 全部动态 empty: the picks empty state of DR-85 is a confirmed state, shared no longer than any reader page (TASK-0672).
@@ -1399,10 +1383,10 @@ test("until the first pick exists the unfiltered home page shows the newest item
     for (const mode of ["busy", "bad"] as const) {
       poolMode = mode;
       const failed = await fetch(`${origin}/`);
-      assert.equal(failed.status, 200, mode);
+      assert.equal(failed.status, 503, mode);
       const body = await failed.text();
       assert.doesNotMatch(body, notice, mode);
-      assert.match(body, /精选暂时无法读取/, mode);
+      assert.match(body, /资讯没读出来/, mode);
       assert.match(body, /href="\/all"/, mode);
       assert.doesNotMatch(body, noPicks, mode);
       assert.equal(failed.headers.get("Cache-Control"), "private, no-store", mode);
@@ -1415,15 +1399,10 @@ test("until the first pick exists the unfiltered home page shows the newest item
     const picks = await (await fetch(`${origin}/`)).text();
     assert.match(picks, /真实精选消费者/);
     assert.doesNotMatch(picks, notice);
-    assert.doesNotMatch(picks, /暂时没有符合条件的精选/);
+    assert.doesNotMatch(picks, noPicks);
     assert.equal(poolCalls.length, before);
-    // …and its tabs filter the picks again.
-    const pickRows = filterTabs(picks);
-    assert.ok(pickRows.length > 0);
-    for (const links of pickRows) {
-      assert.match(links.find((link) => link.text === "全部分类")?.attrs ?? "", /href="\/"/);
-      assert.ok(links.some((link) => link.attrs.includes(`href="/?category=${category}"`)));
-    }
+    // …and its filters narrow the picks again.
+    assert.equal(filterAction(picks), "/");
   } finally {
     poolMode = "ok";
     timelineMode = "empty";
@@ -1439,7 +1418,7 @@ test("an empty featured window stays the featured entrance when older picks stil
     assert.equal(home.status, 200);
     const html = await home.text();
     assert.doesNotMatch(html, /精选还没开始/);
-    assert.match(html, /这个筛选下还没有精选内容/);
+    assert.match(html, /最近三个月没有入选的资讯/);
     assert.equal(poolCalls.length, before);
   } finally {
     statsSelected = 0;
@@ -1544,14 +1523,10 @@ test("金属价格 renders registry-driven quotes, exact decimal text, footnotes
   const phoneTabs = tabbar.slice(0, tabbar.indexOf("</nav>"));
   assert.match(phoneTabs, /<a(?=[^>]*href="\/metals")(?=[^>]*aria-current="page")[^>]*>/);
   assert.equal([...phoneTabs.matchAll(/aria-current="page"/g)].length, 1);
-  // The “更多” page lists it in its own body, not only through the desktop header.
-  const more = await (await fetch(`${origin}/more`)).text();
-  const body = more.slice(more.indexOf('id="main"'), more.indexOf('aria-label="底部导航"'));
-  assert.match(body, /href="\/metals"[^>]*>[\s\S]{0,400}金属价格/);
-  // Right below 收藏 on the “更多” page (Owner 2026-10-05). In the desktop header it is the fourth of the five
-  // sections, after 日报, and 收藏 is the bookmark beside the menu (Owner 2026-12-08, TASK-0946).
+  // It is the fourth of the five sections, after 日报, in the desktop header and the phone's tab bar alike; 追踪 ends the
+  // tab bar and stands beside the menu in the header (Owner 2026-12-08 and 2026-12-22, TASK-0946, TASK-1043).
   const hrefs = (s: string) => [...s.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(hrefs(body)[hrefs(body).indexOf("/starred") + 1], "/metals", hrefs(body).join(" "));
+  assert.deepEqual(hrefs(phoneTabs), ["/", "/policies", "/daily", "/metals", "/starred"]);
   assert.deepEqual(hrefs(siteNav(html)), ["/", "/policies", "/daily", "/metals", "/topics"]);
   assert.match(html, /<a(?=[^>]*href="\/starred")(?=[^>]*data-saved-link)[^>]*>/);
 });

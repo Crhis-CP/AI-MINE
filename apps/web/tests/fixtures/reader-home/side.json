@@ -67,409 +67,174 @@
   "/api/site/items/fx-home-10": {
     "id": "fx-home-10",
     "x": {
-      "authorName": "Codelco",
-      "handle": "codelco",
-      "avatarUrl": "/media/fx-avatar.jpg",
-      "avatarSrcSet": "/media/fx-avatar.jpg 1x",
       "quoted": {
-        "authorName": "Ministerio de Minería",
-        "handle": "mineriacl",
         "text": "La producción subirá.",
-        "translation": "产量将上升。",
-        "url": "https://x.com/mineriacl/status/1"
-      },
-      "media": [
-        {
-          "kind": "image",
-          "url": "/media/fx-a.jpg",
-          "fullUrl": "/media/fx-a-full.jpg",
-          "width": 800,
-          "height": 600,
-          "alt": "矿区",
-          "poster": null,
-          "srcSet": "/media/fx-a.jpg 800w"
-        }
-      ]
+        "translation": "产量将上升。"
+      }
     }
   },
   "/api/site/items/fx-home-25": {
     "id": "fx-home-25",
     "x": {
-      "authorName": "Codelco",
-      "handle": "codelco",
-      "avatarUrl": "/media/fx-avatar.jpg",
-      "avatarSrcSet": "/media/fx-avatar.jpg 1x",
       "quoted": {
-        "authorName": "Ministerio de Minería",
-        "handle": "mineriacl",
         "text": "La producción subirá.",
-        "translation": "产量将上升。",
-        "url": "https://x.com/mineriacl/status/1"
-      },
-      "media": [
-        {
-          "kind": "image",
-          "url": "/media/fx-a.jpg",
-          "fullUrl": "/media/fx-a-full.jpg",
-          "width": 800,
-          "height": 600,
-          "alt": "矿区",
-          "poster": null,
-          "srcSet": "/media/fx-a.jpg 800w"
-        }
-      ]
+        "translation": "产量将上升。"
+      }
     }
   },
-  "/api/site/pool?jurisdiction=AR": {
-    "filters": {
-      "source": null,
-      "mineral": null,
-      "on": null,
-      "from": null,
-      "to": null,
-      "selected": false,
-      "channel": "all",
-      "category": null,
-      "tag": null,
-      "topic": null,
-      "jurisdiction": "AR",
-      "q": null,
-      "tab": "time"
-    },
+  "/api/v3/stories": {
+    "content_version": "fixture",
+    "generated_at": "2026-12-07T08:00:00.000Z",
     "items": [
       {
-        "id": "fx-home-02",
-        "title": "阿根廷锂矿动态 fx-home-02",
-        "summary": "一座锂矿公布新进展。",
-        "reason": null,
-        "source": {
-          "name": "矿业周刊"
-        },
-        "attribution": {
-          "publishers": [
-            {
-              "name": "矿业周刊",
-              "url": "https://news.example.org/fx-home-02"
+        "id": "00000000-0000-4000-8000-000000000907",
+        "title": "阿根廷锂矿扩产",
+        "status": "active",
+        "latest": "开工",
+        "report_count": 5,
+        "source_count": 2,
+        "official_count": 0,
+        "first_report_at": "2026-12-05T08:00:00.000Z",
+        "latest_at": "2026-12-06T09:50:00.000Z",
+        "key_changes": [],
+        "next": [
+          {
+            "what": "环评听证会",
+            "when": "12月20日",
+            "day": {
+              "start": "2026-12-20",
+              "end": null,
+              "by": false
             }
-          ],
-          "license": null,
-          "notice": null,
-          "legalUrl": null
+          },
+          {
+            "what": "投产",
+            "when": "2027年第一季度",
+            "day": null
+          }
+        ],
+        "development_count": 4,
+        "developments": [
+          {
+            "fact_id": "fx-home-started",
+            "title": "开工",
+            "day": "2026-12-06",
+            "occurred_at": null,
+            "first_report_at": "2026-12-06T09:30:00.000Z",
+            "first_public_at": "2026-12-06T09:30:00.000Z",
+            "report_count": 2
+          },
+          {
+            "fact_id": "fx-home-funded",
+            "title": "融资到位",
+            "day": "2026-12-06",
+            "occurred_at": null,
+            "first_report_at": "2026-12-06T09:20:00.000Z",
+            "first_public_at": "2026-12-06T09:20:00.000Z",
+            "report_count": 1
+          },
+          {
+            "fact_id": "fx-home-announced",
+            "title": "宣布扩产",
+            "day": "2026-12-06",
+            "occurred_at": null,
+            "first_report_at": "2026-12-06T08:30:00.000Z",
+            "first_public_at": "2026-12-06T08:30:00.000Z",
+            "report_count": 1
+          },
+          {
+            "fact_id": "fx-home-approved",
+            "title": "环评获批",
+            "day": "2026-12-05",
+            "occurred_at": null,
+            "first_report_at": "2026-12-05T08:00:00.000Z",
+            "first_public_at": "2026-12-05T08:00:00.000Z",
+            "report_count": 1
+          }
+        ],
+        "first_development": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000001043",
+        "title": "智利矿区运输受阻",
+        "status": "watching",
+        "latest": "开始谈判",
+        "report_count": 2,
+        "source_count": 1,
+        "official_count": 0,
+        "first_report_at": "2026-12-05T07:40:00.000Z",
+        "latest_at": "2026-12-05T07:50:00.000Z",
+        "key_changes": [],
+        "next": [
+          {
+            "what": "谈判截止",
+            "when": "12月31日前",
+            "day": {
+              "start": "2026-12-31",
+              "end": null,
+              "by": true
+            }
+          }
+        ],
+        "development_count": 2,
+        "developments": [
+          {
+            "fact_id": "fx-home-talks",
+            "title": "开始谈判",
+            "day": "2026-12-05",
+            "occurred_at": null,
+            "first_report_at": "2026-12-05T07:50:00.000Z",
+            "first_public_at": "2026-12-05T07:50:00.000Z",
+            "report_count": 1
+          },
+          {
+            "fact_id": "fx-home-blocked",
+            "title": "运输受阻",
+            "day": "2026-12-05",
+            "occurred_at": null,
+            "first_report_at": "2026-12-05T07:40:00.000Z",
+            "first_public_at": "2026-12-05T07:40:00.000Z",
+            "report_count": 1
+          }
+        ],
+        "first_development": null
+      }
+    ],
+    "moved": [],
+    "unavailable_ids": []
+  },
+  "/api/v3/milestones": {
+    "content_version": "fixture",
+    "generated_at": "2026-12-07T08:00:00.000Z",
+    "today": "2026-12-07",
+    "items": [
+      {
+        "what": "环评听证会",
+        "when": "12月20日",
+        "day": {
+          "start": "2026-12-20",
+          "end": null,
+          "by": false
         },
-        "publishedAt": null,
-        "sourceTime": null,
-        "firstPublicAt": "2026-12-06T09:40:00.000Z",
-        "timelineAt": "2026-12-06T09:40:00.000Z",
-        "category": "project_development",
-        "tags": ["铜"],
-        "score": 62,
-        "selected": true,
-        "channel": "news",
-        "english": {
-          "title": "Argentine lithium mine update",
-          "summary": "An Argentine lithium mine reports progress."
+        "event": {
+          "id": "00000000-0000-4000-8000-000000000907",
+          "title": "阿根廷锂矿扩产"
         }
       },
       {
-        "id": "fx-home-06",
-        "title": "阿根廷锂矿动态 fx-home-06",
-        "summary": "一座锂矿公布新进展。",
-        "reason": null,
-        "source": {
-          "name": "Mining Daily（RSS）"
+        "what": "谈判截止",
+        "when": "12月31日前",
+        "day": {
+          "start": "2026-12-31",
+          "end": null,
+          "by": true
         },
-        "attribution": {
-          "publishers": [
-            {
-              "name": "Mining Daily（RSS）",
-              "url": "https://news.example.org/fx-home-06"
-            }
-          ],
-          "license": null,
-          "notice": null,
-          "legalUrl": null
-        },
-        "publishedAt": null,
-        "sourceTime": null,
-        "firstPublicAt": "2026-12-06T09:00:00.000Z",
-        "timelineAt": "2026-12-06T09:00:00.000Z",
-        "category": "project_development",
-        "tags": ["铜"],
-        "score": 66,
-        "selected": true,
-        "channel": "news"
-      },
-      {
-        "id": "fx-home-07",
-        "title": "阿根廷锂矿动态 fx-home-07",
-        "summary": "一座锂矿公布新进展。",
-        "reason": null,
-        "source": {
-          "name": "矿业周刊"
-        },
-        "attribution": {
-          "publishers": [
-            {
-              "name": "矿业周刊",
-              "url": "https://news.example.org/fx-home-07"
-            }
-          ],
-          "license": null,
-          "notice": null,
-          "legalUrl": null
-        },
-        "publishedAt": null,
-        "sourceTime": null,
-        "firstPublicAt": "2026-12-06T08:50:00.000Z",
-        "timelineAt": "2026-12-06T08:50:00.000Z",
-        "category": "exploration_resource",
-        "tags": ["铜"],
-        "score": 67,
-        "selected": true,
-        "channel": "news"
-      },
-      {
-        "id": "fx-home-12",
-        "title": "阿根廷锂矿动态 fx-home-12",
-        "summary": "一座锂矿公布新进展。",
-        "reason": null,
-        "source": {
-          "name": "Mining Daily（RSS）"
-        },
-        "attribution": {
-          "publishers": [
-            {
-              "name": "Mining Daily（RSS）",
-              "url": "https://news.example.org/fx-home-12"
-            }
-          ],
-          "license": null,
-          "notice": null,
-          "legalUrl": null
-        },
-        "publishedAt": null,
-        "sourceTime": null,
-        "firstPublicAt": "2026-12-05T08:00:00.000Z",
-        "timelineAt": "2026-12-05T08:00:00.000Z",
-        "category": "operations_output",
-        "tags": ["锂", "电池金属"],
-        "score": 72,
-        "selected": true,
-        "channel": "news"
-      },
-      {
-        "id": "fx-home-20",
-        "title": "阿根廷锂矿动态 fx-home-20",
-        "summary": "一座锂矿公布新进展。",
-        "reason": null,
-        "source": {
-          "name": "矿业周刊"
-        },
-        "attribution": {
-          "publishers": [
-            {
-              "name": "矿业周刊",
-              "url": "https://news.example.org/fx-home-20"
-            }
-          ],
-          "license": null,
-          "notice": null,
-          "legalUrl": null
-        },
-        "publishedAt": null,
-        "sourceTime": null,
-        "firstPublicAt": "2026-12-04T06:40:00.000Z",
-        "timelineAt": "2026-12-04T06:40:00.000Z",
-        "category": "operations_output",
-        "tags": ["锂", "电池金属"],
-        "score": null,
-        "selected": true,
-        "channel": "news"
+        "event": {
+          "id": "00000000-0000-4000-8000-000000001043",
+          "title": "智利矿区运输受阻"
+        }
       }
-    ],
-    "cards": [
-      {
-        "key": "afx-home-02",
-        "anchorAt": "2026-12-06T09:40:00.000Z",
-        "item": {
-          "id": "fx-home-02",
-          "title": "阿根廷锂矿动态 fx-home-02",
-          "summary": "一座锂矿公布新进展。",
-          "reason": null,
-          "source": {
-            "name": "矿业周刊"
-          },
-          "attribution": {
-            "publishers": [
-              {
-                "name": "矿业周刊",
-                "url": "https://news.example.org/fx-home-02"
-              }
-            ],
-            "license": null,
-            "notice": null,
-            "legalUrl": null
-          },
-          "publishedAt": null,
-          "sourceTime": null,
-          "firstPublicAt": "2026-12-06T09:40:00.000Z",
-          "timelineAt": "2026-12-06T09:40:00.000Z",
-          "category": "project_development",
-          "tags": ["铜"],
-          "score": 62,
-          "selected": true,
-          "channel": "news",
-          "english": {
-            "title": "Argentine lithium mine update",
-            "summary": "An Argentine lithium mine reports progress."
-          }
-        },
-        "group": null
-      },
-      {
-        "key": "afx-home-06",
-        "anchorAt": "2026-12-06T09:00:00.000Z",
-        "item": {
-          "id": "fx-home-06",
-          "title": "阿根廷锂矿动态 fx-home-06",
-          "summary": "一座锂矿公布新进展。",
-          "reason": null,
-          "source": {
-            "name": "Mining Daily（RSS）"
-          },
-          "attribution": {
-            "publishers": [
-              {
-                "name": "Mining Daily（RSS）",
-                "url": "https://news.example.org/fx-home-06"
-              }
-            ],
-            "license": null,
-            "notice": null,
-            "legalUrl": null
-          },
-          "publishedAt": null,
-          "sourceTime": null,
-          "firstPublicAt": "2026-12-06T09:00:00.000Z",
-          "timelineAt": "2026-12-06T09:00:00.000Z",
-          "category": "project_development",
-          "tags": ["铜"],
-          "score": 66,
-          "selected": true,
-          "channel": "news"
-        },
-        "group": null
-      },
-      {
-        "key": "afx-home-07",
-        "anchorAt": "2026-12-06T08:50:00.000Z",
-        "item": {
-          "id": "fx-home-07",
-          "title": "阿根廷锂矿动态 fx-home-07",
-          "summary": "一座锂矿公布新进展。",
-          "reason": null,
-          "source": {
-            "name": "矿业周刊"
-          },
-          "attribution": {
-            "publishers": [
-              {
-                "name": "矿业周刊",
-                "url": "https://news.example.org/fx-home-07"
-              }
-            ],
-            "license": null,
-            "notice": null,
-            "legalUrl": null
-          },
-          "publishedAt": null,
-          "sourceTime": null,
-          "firstPublicAt": "2026-12-06T08:50:00.000Z",
-          "timelineAt": "2026-12-06T08:50:00.000Z",
-          "category": "exploration_resource",
-          "tags": ["铜"],
-          "score": 67,
-          "selected": true,
-          "channel": "news"
-        },
-        "group": null
-      },
-      {
-        "key": "afx-home-12",
-        "anchorAt": "2026-12-05T08:00:00.000Z",
-        "item": {
-          "id": "fx-home-12",
-          "title": "阿根廷锂矿动态 fx-home-12",
-          "summary": "一座锂矿公布新进展。",
-          "reason": null,
-          "source": {
-            "name": "Mining Daily（RSS）"
-          },
-          "attribution": {
-            "publishers": [
-              {
-                "name": "Mining Daily（RSS）",
-                "url": "https://news.example.org/fx-home-12"
-              }
-            ],
-            "license": null,
-            "notice": null,
-            "legalUrl": null
-          },
-          "publishedAt": null,
-          "sourceTime": null,
-          "firstPublicAt": "2026-12-05T08:00:00.000Z",
-          "timelineAt": "2026-12-05T08:00:00.000Z",
-          "category": "operations_output",
-          "tags": ["锂", "电池金属"],
-          "score": 72,
-          "selected": true,
-          "channel": "news"
-        },
-        "group": null
-      },
-      {
-        "key": "afx-home-20",
-        "anchorAt": "2026-12-04T06:40:00.000Z",
-        "item": {
-          "id": "fx-home-20",
-          "title": "阿根廷锂矿动态 fx-home-20",
-          "summary": "一座锂矿公布新进展。",
-          "reason": null,
-          "source": {
-            "name": "矿业周刊"
-          },
-          "attribution": {
-            "publishers": [
-              {
-                "name": "矿业周刊",
-                "url": "https://news.example.org/fx-home-20"
-              }
-            ],
-            "license": null,
-            "notice": null,
-            "legalUrl": null
-          },
-          "publishedAt": null,
-          "sourceTime": null,
-          "firstPublicAt": "2026-12-04T06:40:00.000Z",
-          "timelineAt": "2026-12-04T06:40:00.000Z",
-          "category": "operations_output",
-          "tags": ["锂", "电池金属"],
-          "score": null,
-          "selected": true,
-          "channel": "news"
-        },
-        "group": null
-      }
-    ],
-    "reportTotal": 5,
-    "page": 1,
-    "pageCount": 1,
-    "total": 5,
-    "todayCount": 0,
-    "freshness": "2026-12-07T08:00:00.000Z",
-    "generatedAt": "2026-12-07T08:00:00.000Z"
+    ]
   },
   "/api/v3/feed?jurisdiction=AR": {
     "content_version": "fixture",
@@ -611,7 +376,7 @@
         "story_progress": null
       },
       {
-        "key": "afx-home-12",
+        "key": "f1",
         "anchor_at": "2026-12-05T08:00:00.000Z",
         "item": {
           "id": "fx-home-12",
@@ -652,7 +417,20 @@
         },
         "fact_group": null,
         "report_group": null,
-        "story_progress": null
+        "story_progress": {
+          "story": {
+            "id": "00000000-0000-4000-8000-000000000907",
+            "title": "阿根廷锂矿扩产"
+          },
+          "development_count": 4,
+          "position": 1,
+          "previous": null,
+          "latest": {
+            "title": "开工",
+            "at": "2026-12-06T09:30:00.000Z"
+          },
+          "background_count": 0
+        }
       },
       {
         "key": "afx-home-20",
@@ -707,25 +485,6 @@
     "facets": null,
     "freshness": "2026-12-07T08:00:00.000Z"
   },
-  "/api/site/news-map?window=1d": {
-    "window": "1d",
-    "from": "2026-12-06T16:00:00.000Z",
-    "to": "2026-12-07T08:00:00.000Z",
-    "countries": [
-      {
-        "code": "AR",
-        "label": "阿根廷",
-        "count": 0,
-        "previous": 3
-      },
-      {
-        "code": "CL",
-        "label": "智利",
-        "count": 0,
-        "previous": 1
-      }
-    ]
-  },
   "/api/v3/news-map?window=1d": {
     "content_version": "fixture",
     "generated_at": "2026-12-07T08:00:00.000Z",
@@ -747,49 +506,11 @@
       }
     ]
   },
-  "/api/site/news-map?window=7d": {
-    "window": "7d",
-    "from": "2026-11-30T16:00:00.000Z",
-    "to": "2026-12-07T08:00:00.000Z",
-    "countries": [
-      {
-        "code": "AR",
-        "label": "阿根廷",
-        "count": 5,
-        "previous": 0
-      },
-      {
-        "code": "CL",
-        "label": "智利",
-        "count": 2,
-        "previous": 0
-      }
-    ]
-  },
   "/api/v3/news-map?window=7d": {
     "content_version": "fixture",
     "generated_at": "2026-12-07T08:00:00.000Z",
     "window": "7d",
     "from": "2026-11-30T16:00:00.000Z",
-    "to": "2026-12-07T08:00:00.000Z",
-    "countries": [
-      {
-        "code": "AR",
-        "label": "阿根廷",
-        "count": 5,
-        "previous": 0
-      },
-      {
-        "code": "CL",
-        "label": "智利",
-        "count": 2,
-        "previous": 0
-      }
-    ]
-  },
-  "/api/site/news-map?window=30d": {
-    "window": "30d",
-    "from": "2026-11-07T16:00:00.000Z",
     "to": "2026-12-07T08:00:00.000Z",
     "countries": [
       {
@@ -826,243 +547,5 @@
         "previous": 0
       }
     ]
-  },
-  "/api/site/groups/fx-home-fact-a/reports": {
-    "factId": "fx-home-fact-a",
-    "revision": "f0247cf1d7",
-    "reports": [
-      {
-        "id": "fx-home-01",
-        "title": "阿根廷锂矿动态 fx-home-01",
-        "summary": "一座锂矿公布新进展。",
-        "source": {
-          "id": "fx-home-a",
-          "name": "矿业周刊",
-          "kind": "rss",
-          "firstParty": false
-        },
-        "timelineAt": "2026-12-06T09:50:00.000Z",
-        "sourceTime": null,
-        "originalUrl": "https://news.example.org/fx-home-01",
-        "selected": true
-      },
-      {
-        "id": "fx-home-03",
-        "title": "阿根廷锂矿动态 fx-home-03",
-        "summary": "一座锂矿公布新进展。",
-        "source": {
-          "id": "fx-home-b",
-          "name": "Mining Daily（RSS）",
-          "kind": "rss",
-          "firstParty": false
-        },
-        "timelineAt": "2026-12-06T09:30:00.000Z",
-        "sourceTime": null,
-        "originalUrl": "https://news.example.org/fx-home-03",
-        "selected": true
-      }
-    ],
-    "nextCursor": null
-  },
-  "/api/site/stories/00000000-0000-4000-8000-000000000907/developments": {
-    "story": {
-      "publicId": "00000000-0000-4000-8000-000000000907",
-      "title": "阿根廷锂矿扩产"
-    },
-    "revision": "40c9854067",
-    "developments": [
-      {
-        "factId": "fx-home-fact-a",
-        "title": "宣布扩产",
-        "occurredAt": null,
-        "reportCount": 2,
-        "representative": {
-          "id": "fx-home-03",
-          "revision": 1,
-          "title": "阿根廷锂矿动态 fx-home-03",
-          "originalTitle": null,
-          "summary": "一座锂矿公布新进展。",
-          "reason": null,
-          "source": {
-            "id": "fx-home-b",
-            "name": "Mining Daily（RSS）",
-            "kind": "rss",
-            "firstParty": false
-          },
-          "links": {
-            "original": "https://news.example.org/fx-home-03"
-          },
-          "publishedAt": null,
-          "sourceTime": null,
-          "firstPublicAt": "2026-12-06T09:30:00.000Z",
-          "discoveredAt": "2026-12-06T09:30:00.000Z",
-          "timelineAt": "2026-12-06T09:30:00.000Z",
-          "category": "exploration_resource",
-          "tags": ["铜"],
-          "score": 63,
-          "selected": true,
-          "channel": "news",
-          "story": {
-            "publicId": "00000000-0000-4000-8000-000000000907",
-            "title": "阿根廷锂矿扩产"
-          }
-        }
-      },
-      {
-        "factId": "fx-home-fact-b",
-        "title": "扩产进展",
-        "occurredAt": null,
-        "reportCount": 1,
-        "representative": {
-          "id": "fx-home-04",
-          "revision": 1,
-          "title": "阿根廷锂矿动态 fx-home-04",
-          "originalTitle": null,
-          "summary": "一座锂矿公布新进展。",
-          "reason": null,
-          "source": {
-            "id": "fx-home-a",
-            "name": "矿业周刊",
-            "kind": "rss",
-            "firstParty": false
-          },
-          "links": {
-            "original": "https://news.example.org/fx-home-04"
-          },
-          "publishedAt": null,
-          "sourceTime": null,
-          "firstPublicAt": "2026-12-06T09:20:00.000Z",
-          "discoveredAt": "2026-12-06T09:20:00.000Z",
-          "timelineAt": "2026-12-06T09:20:00.000Z",
-          "category": "operations_output",
-          "tags": ["锂", "电池金属"],
-          "score": 64,
-          "selected": true,
-          "channel": "news",
-          "story": {
-            "publicId": "00000000-0000-4000-8000-000000000907",
-            "title": "阿根廷锂矿扩产"
-          }
-        }
-      }
-    ],
-    "nextCursor": null
-  },
-  "/api/v3/facts/fx-home-fact-a/reports": {
-    "content_version": "fixture",
-    "generated_at": "2026-12-07T08:00:00.000Z",
-    "group_id": "fx-home-fact-a",
-    "revision": "f0247cf1d7",
-    "reports": [
-      {
-        "id": "fx-home-01",
-        "title": "阿根廷锂矿动态 fx-home-01",
-        "guide": "一座锂矿公布新进展。",
-        "publisher": {
-          "id": "fx-home-a",
-          "name": "矿业周刊",
-          "first_party": false
-        },
-        "source_kind": "rss",
-        "published_time": null,
-        "timeline_at": "2026-12-06T09:50:00.000Z",
-        "original_url": "https://news.example.org/fx-home-01",
-        "featured": true
-      },
-      {
-        "id": "fx-home-03",
-        "title": "阿根廷锂矿动态 fx-home-03",
-        "guide": "一座锂矿公布新进展。",
-        "publisher": {
-          "id": "fx-home-b",
-          "name": "Mining Daily（RSS）",
-          "first_party": false
-        },
-        "source_kind": "rss",
-        "published_time": null,
-        "timeline_at": "2026-12-06T09:30:00.000Z",
-        "original_url": "https://news.example.org/fx-home-03",
-        "featured": true
-      }
-    ],
-    "next_cursor": null
-  },
-  "/api/v3/stories/00000000-0000-4000-8000-000000000907/developments": {
-    "content_version": "fixture",
-    "generated_at": "2026-12-07T08:00:00.000Z",
-    "story": {
-      "id": "00000000-0000-4000-8000-000000000907",
-      "title": "阿根廷锂矿扩产"
-    },
-    "revision": "40c9854067",
-    "developments": [
-      {
-        "fact_id": "fx-home-fact-a",
-        "title": "宣布扩产",
-        "occurred_at": null,
-        "representative": {
-          "id": "fx-home-03",
-          "title": "阿根廷锂矿动态 fx-home-03",
-          "guide": "一座锂矿公布新进展。",
-          "reason": null,
-          "category": {
-            "code": "exploration_resource",
-            "label": "勘探资源"
-          },
-          "tags": ["铜"],
-          "minerals": [
-            {
-              "code": "铜",
-              "label": "铜"
-            }
-          ],
-          "publisher_name": "Mining Daily（RSS）",
-          "published_time": null,
-          "first_public_at": "2026-12-06T09:30:00.000Z",
-          "timeline_at": "2026-12-06T09:30:00.000Z",
-          "featured": true,
-          "score": 63,
-          "attribution": null,
-          "social_post": null,
-          "english": null,
-          "ai_label": "ai_generated"
-        },
-        "report_count": 2
-      },
-      {
-        "fact_id": "fx-home-fact-b",
-        "title": "扩产进展",
-        "occurred_at": null,
-        "representative": {
-          "id": "fx-home-04",
-          "title": "阿根廷锂矿动态 fx-home-04",
-          "guide": "一座锂矿公布新进展。",
-          "reason": null,
-          "category": {
-            "code": "operations_output",
-            "label": "生产经营"
-          },
-          "tags": ["锂", "电池金属"],
-          "minerals": [
-            {
-              "code": "锂",
-              "label": "锂"
-            }
-          ],
-          "publisher_name": "矿业周刊",
-          "published_time": null,
-          "first_public_at": "2026-12-06T09:20:00.000Z",
-          "timeline_at": "2026-12-06T09:20:00.000Z",
-          "featured": true,
-          "score": 64,
-          "attribution": null,
-          "social_post": null,
-          "english": null,
-          "ai_label": "ai_generated"
-        },
-        "report_count": 1
-      }
-    ],
-    "next_cursor": null
   }
 }

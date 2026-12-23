@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { beijingDate } from "@amp/contracts/time";
+import * as backup from "../app/lib/backup.ts";
+import * as state from "../app/lib/local-state.ts";
 
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
 after(() => {
   if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow);
   else Reflect.deleteProperty(globalThis, "window");
 });
-let instance = 0;
-async function reader(stars: unknown[] = [], policies: string[] = []) {
+function reader(stars: unknown[] = [], policies: string[] = []) {
   const values = new Map<string, string>([
     ["amp-starred-items", JSON.stringify(stars)],
     ["amp-policy-saved-v1", JSON.stringify(policies)],
@@ -30,9 +31,9 @@ async function reader(stars: unknown[] = [], policies: string[] = []) {
       },
     },
   });
-  const state: typeof import("../app/lib/local-state.ts") = await import(`../app/lib/local-state.ts?test=${instance++}`);
+  // Another browser: what was read from the last one is forgotten.
+  state.readAfresh();
   return {
-    state,
     values,
     deny: () => {
       denied = true;
@@ -41,7 +42,7 @@ async function reader(stars: unknown[] = [], policies: string[] = []) {
 }
 
 test("existing news snapshots migrate to references and erase title, summary and score copies", async () => {
-  const { state, values } = await reader([{ id: "old", title: "withdrawn-title", summary: "withdrawn-summary", score: 88, savedAt: "broken" }]);
+  const { values } = reader([{ id: "old", title: "withdrawn-title", summary: "withdrawn-summary", score: 88, savedAt: "broken" }]);
   const refs = state.getStarred();
   assert.equal(refs.length, 1);
   assert.deepEqual(Object.keys(refs[0]!).sort(), ["id", "savedAt", "type"]);
@@ -54,7 +55,7 @@ test("existing news snapshots migrate to references and erase title, summary and
 });
 
 test("invalid added dates stay removable and valid dates survive unchanged", async () => {
-  const { state } = await reader([
+  reader([
     { id: "a", savedAt: "+275760-09-13T00:00:00.000Z" },
     { id: "b", savedAt: "2026-09-29T08:30:00+08:00" },
   ]);
@@ -64,7 +65,7 @@ test("invalid added dates stay removable and valid dates survive unchanged", asy
 });
 
 test("news and policy share the 500 reference limit without silently evicting the oldest", async () => {
-  const { state, values } = await reader(
+  const { values } = reader(
     Array.from({ length: 499 }, (_, i) => ({ id: `n${i}`, savedAt: "2026-10-01" })),
     ["p1"],
   );
@@ -78,7 +79,7 @@ test("news and policy share the 500 reference limit without silently evicting th
 });
 
 test("storage denial never reports a successful save or deletion", async () => {
-  const { state, deny } = await reader([{ id: "existing", savedAt: "2026-10-01" }]);
+  const { deny } = reader([{ id: "existing", savedAt: "2026-10-01" }]);
   state.getStarred();
   deny();
   assert.deepEqual(state.toggleStar({ id: "new" }), { ok: false, message: "浏览器暂时无法保存收藏。" });
@@ -88,7 +89,7 @@ test("storage denial never reports a successful save or deletion", async () => {
 });
 
 test("existing overflow references remain recoverable while new additions are rejected", async () => {
-  const { state } = await reader(Array.from({ length: 501 }, (_, i) => ({ id: `n${i}` })));
+  reader(Array.from({ length: 501 }, (_, i) => ({ id: `n${i}` })));
   assert.equal(state.getStarred().length, 501);
   assert.equal(state.toggleStar({ id: "another" }).ok, false);
   state.removeStar("n500");
@@ -96,7 +97,7 @@ test("existing overflow references remain recoverable while new additions are re
 });
 
 test("read marks are bounded recent IDs, deduplicated and never written on storage failure", async () => {
-  const { state, values, deny } = await reader();
+  const { values, deny } = reader();
   for (let i = 0; i < 5002; i++) assert.equal(state.markRead(`r${i}`), true);
   assert.equal(state.getReadIds().length, 5000);
   assert.equal(state.getReadIds()[0], "r5001");
@@ -111,7 +112,7 @@ test("read marks are bounded recent IDs, deduplicated and never written on stora
   assert.equal(values.get(state.KEYS.read), before);
 });
 test("imports merge by reference type, keep existing choices and never import content", async () => {
-  const { state, values } = await reader([{ type: "item", id: "existing", savedAt: "2026-01-01" }]);
+  const { values } = reader([{ type: "item", id: "existing", savedAt: "2026-01-01" }]);
   const incoming = {
     version: 1,
     starred: [
@@ -124,7 +125,7 @@ test("imports merge by reference type, keep existing choices and never import co
     read: ["one", "one", 42, "<html>"],
     theme: "dark",
   };
-  const report = state.importBundle(JSON.stringify(incoming));
+  const report = backup.importBundle(JSON.stringify(incoming));
   assert.equal(report.starredAdded, 2);
   assert.equal(report.starredSkipped, 2);
   assert.equal(report.readAdded, 1);
@@ -132,37 +133,37 @@ test("imports merge by reference type, keep existing choices and never import co
   assert.equal(report.themeApplied, true);
   assert.equal(state.getStarred().find((ref) => ref.type === "item")!.savedAt, "2026-01-01");
   assert.doesNotMatch(values.get(state.KEYS.starred)!, /replacement|forbidden|summary|title/);
-  assert.deepEqual(state.exportBundle(), { version: 1, starred: state.getStarred(), read: ["one"], theme: "dark", font: "system" });
-  const again = state.importBundle(JSON.stringify({ ...incoming, theme: "light" }));
+  assert.deepEqual(backup.exportBundle(), { version: 1, starred: state.getStarred(), read: ["one"], theme: "dark", font: "system" });
+  const again = backup.importBundle(JSON.stringify({ ...incoming, theme: "light" }));
   assert.equal(again.starredAdded, 0);
   assert.equal(again.readAdded, 0);
   assert.equal(again.themeApplied, false);
   assert.equal(state.getThemePreference(), "dark");
 });
 test("imports cannot erase corrupt or over-capacity existing references and reject malformed files", async () => {
-  const { state, values } = await reader(Array.from({ length: 501 }, (_, i) => ({ id: `r${i}`, savedAt: "2026-01-01" })));
+  const { values } = reader(Array.from({ length: 501 }, (_, i) => ({ id: `r${i}`, savedAt: "2026-01-01" })));
   const bundle = { version: 1, starred: [{ id: "new", savedAt: "2026-01-01" }], read: [] };
-  assert.equal(state.importBundle(JSON.stringify(bundle)).starredSkipped, 1);
+  assert.equal(backup.importBundle(JSON.stringify(bundle)).starredSkipped, 1);
   assert.equal(state.getStarred().length, 501);
-  assert.throws(() => state.importBundle("{"));
-  assert.throws(() => state.importBundle("null"));
-  assert.throws(() => state.importBundle(JSON.stringify({ ...bundle, version: 2 })));
-  assert.throws(() => state.importBundle(" ".repeat(state.IMPORT_MAX_CHARS + 1)));
+  assert.throws(() => backup.importBundle("{"));
+  assert.throws(() => backup.importBundle("null"));
+  assert.throws(() => backup.importBundle(JSON.stringify({ ...bundle, version: 2 })));
+  assert.throws(() => backup.importBundle(" ".repeat(backup.IMPORT_MAX_CHARS + 1)));
   values.set(state.KEYS.starred, "recoverable corrupt bytes");
-  assert.throws(() => state.importBundle(JSON.stringify(bundle)));
+  assert.throws(() => backup.importBundle(JSON.stringify(bundle)));
   assert.equal(state.toggleStar({ id: "new" }).ok, false);
   assert.equal(state.removeStar("r1").ok, false);
   assert.equal(values.get(state.KEYS.starred), "recoverable corrupt bytes");
 });
 test("an import reports a failed read write without claiming it saved read marks", async () => {
-  const { state, values } = await reader();
+  const { values } = reader();
   const store = window.localStorage;
   const original = store.setItem;
   store.setItem = (key, value) => {
     if (key === state.KEYS.read) throw new Error("QuotaExceeded");
     original(key, value);
   };
-  const result = state.importBundle(JSON.stringify({ version: 1, starred: [{ id: "new", savedAt: "2026-01-01" }], read: ["read"] }));
+  const result = backup.importBundle(JSON.stringify({ version: 1, starred: [{ id: "new", savedAt: "2026-01-01" }], read: ["read"] }));
   assert.equal(result.starredAdded, 1);
   assert.equal(result.readFailed, true);
   assert.equal(result.readAdded, 0);
@@ -170,7 +171,7 @@ test("an import reports a failed read write without claiming it saved read marks
 });
 
 test("recent search is bounded, case-insensitive, local only and clears only after storage succeeds", async () => {
-  const { state, values, deny } = await reader();
+  const { values, deny } = reader();
   for (let i = 0; i < 12; i++) state.addRecentSearch(`Copper ${i}`);
   assert.equal(state.getRecentSearches().length, 10);
   assert.equal(state.getRecentSearches()[0], "Copper 11");
@@ -180,7 +181,7 @@ test("recent search is bounded, case-insensitive, local only and clears only aft
   state.addRecentSearch("中".repeat(250));
   assert.equal(state.getRecentSearches()[0]!.length, 200);
   assert.equal(state.addRecentSearch("  "), false);
-  assert.ok(!("recentSearches" in state.exportBundle()));
+  assert.ok(!("recentSearches" in backup.exportBundle()));
   assert.equal(state.clearRecentSearches(), true);
   assert.deepEqual(state.getRecentSearches(), []);
   state.addRecentSearch("保留");
@@ -193,11 +194,11 @@ test("recent search is bounded, case-insensitive, local only and clears only aft
 });
 
 test("font choices survive imports and denied storage; changelog marks keep the newest seen release", async () => {
-  const { state, deny, values } = await reader();
+  const { deny, values } = reader();
   assert.equal(state.getFontPreference(), null);
-  const imported = state.importBundle(JSON.stringify({ version: 1, starred: [], read: [], font: "browser" }));
+  const imported = backup.importBundle(JSON.stringify({ version: 1, starred: [], read: [], font: "browser" }));
   assert.equal(imported.fontApplied, true);
-  assert.equal(state.exportBundle().font, "browser");
+  assert.equal(backup.exportBundle().font, "browser");
   state.setChangelogSeen("2026-10-17T12:30");
   state.setChangelogSeen("2026-10-16");
   state.setChangelogSeen("invalid");

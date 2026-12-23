@@ -6,11 +6,12 @@
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import type { z } from "zod";
-import { V3GroupReports, type V3ItemDetail, V3StoryFollowups } from "@amp/contracts/http/v3";
+import type { V3GroupReports, V3ItemDetail, V3StoryFollowups } from "@amp/contracts/http/v3";
 import { fullDateTime, newsSourceDate, shortSourceName } from "../../app/lib/format.ts";
 import { apiFetch } from "../../app/lib/http.ts";
 import { markRead, useReadSet } from "../../app/lib/local-state.ts";
 import { fill, type Locale, localizedPath } from "../i18n/locale.ts";
+import { type V3Shapes, v3Shapes } from "../lib/shapes.ts";
 import { Icon } from "../shell/icons.tsx";
 import type { ItemWords } from "./words.ts";
 
@@ -19,9 +20,16 @@ type Report = z.infer<typeof V3GroupReports>["reports"][number];
 type Followup = z.infer<typeof V3StoryFollowups>["items"][number];
 
 /** A public v3 read from the browser: same origin, never a cached copy older than the page. */
-async function readV3<T>(path: string, schema: { parse(value: unknown): T }, signal: AbortSignal): Promise<{ status: number; body: T | null }> {
-  const response = await apiFetch(path, { cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]), baseUrl: window.location.origin });
-  return { status: response.status, body: response.ok ? schema.parse(await response.json()) : null };
+async function readV3<T>(
+  path: string,
+  shapeIn: (shapes: V3Shapes) => { parse(value: unknown): T },
+  signal: AbortSignal,
+): Promise<{ status: number; body: T | null }> {
+  const [response, shapes] = await Promise.all([
+    apiFetch(path, { cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]), baseUrl: window.location.origin }),
+    v3Shapes(),
+  ]);
+  return { status: response.status, body: response.ok ? shapeIn(shapes).parse(await response.json()) : null };
 }
 
 // Whether a group was left open, per history entry: back to the page finds it as it was left (in memory only; the old
@@ -73,11 +81,11 @@ export function GroupSources({ item, words, locale }: { item: Item; words: ItemW
     setState((s) => ({ ...(s.key === key ? s : EMPTY), key, loading: true, error: false }));
     const url = (after: string | null) => (after ? `${group.path}?${new URLSearchParams({ cursor: after })}` : group.path);
     try {
-      let read = await readV3(url(cursor), V3GroupReports, controller.signal);
+      let read = await readV3(url(cursor), (shapes) => shapes.V3GroupReports, controller.signal);
       // A list that changed since its first page starts again from the top, once (the old page's rule).
       if ((read.status === 400 || read.status === 409) && cursor) {
         cursor = null;
-        read = await readV3(url(null), V3GroupReports, controller.signal);
+        read = await readV3(url(null), (shapes) => shapes.V3GroupReports, controller.signal);
       }
       if (!read.body) throw new Error(String(read.status));
       const body = read.body;
@@ -276,7 +284,7 @@ export function StoryFollowups({ item, words, locale }: { item: Item; words: Ite
       pending = true;
       setState({ status: "loading", items: [], more: false });
       try {
-        const read = await readV3(`/api/v3/stories/${encodeURIComponent(storyId)}/followups`, V3StoryFollowups, controller.signal);
+        const read = await readV3(`/api/v3/stories/${encodeURIComponent(storyId)}/followups`, (shapes) => shapes.V3StoryFollowups, controller.signal);
         if (!read.body) throw new Error("followups unavailable");
         const body = read.body;
         if (!controller.signal.aborted)

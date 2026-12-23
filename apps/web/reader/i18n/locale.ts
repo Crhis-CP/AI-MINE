@@ -63,6 +63,7 @@ const WORDS = {
     toLight: "切换到浅色",
     toDark: "切换到深色",
     unread: "有未读更新",
+    changes: "{count} 件有新变化",
     reading: "阅读内容",
     updating: "正在更新当前页面…",
     checkFailed: "暂时无法确认最新内容",
@@ -103,6 +104,7 @@ const WORDS = {
     toLight: "Switch to light",
     toDark: "Switch to dark",
     unread: "Unread updates",
+    changes: "{count} changed",
     reading: "Reading content",
     updating: "Updating this page…",
     checkFailed: "Can't confirm the latest content right now",
@@ -127,31 +129,38 @@ const NAV: Record<Locale, Record<string, string>> = {
     "/daily": "日报",
     "/policies": "法律法规",
     "/topics": "分类",
-    "/starred": "收藏",
+    "/starred": "追踪",
     "/metals": "金属价格",
     "/agent": "Agent 接入",
     "/about": "关于",
     "/changelog": "更新日志",
     "/feedback": "反馈",
-    "/more": "我的",
+    "/more": "设置",
   },
   en: {
     "/": "News",
     "/daily": "Daily brief",
     "/policies": "Laws & regulations",
     "/topics": "Topics",
-    "/starred": "Saved",
+    "/starred": "Tracking",
     "/metals": "Metal prices",
     "/agent": "For agents",
     "/about": "About",
     "/changelog": "Changelog",
     "/feedback": "Feedback",
-    "/more": "Me",
+    "/more": "Settings",
   },
 };
 
 export function navLabel(to: string, locale: Locale): string {
   return NAV[locale][to] ?? to;
+}
+
+/** The names that are too long for a fifth of a phone's width (the old shell's `tabs`). */
+const SHORT: Record<Locale, Record<string, string>> = { zh: {}, en: { "/policies": "Laws", "/daily": "Daily", "/metals": "Prices" } };
+
+export function tabLabel(to: string, locale: Locale): string {
+  return SHORT[locale][to] ?? navLabel(to, locale);
 }
 
 /** The three readings of the news inside 资讯 (shell/nav.ts NEWS_SCOPES), as the old shell names them (`shell.scopes`). */

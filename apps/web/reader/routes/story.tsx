@@ -9,17 +9,20 @@ import { V3Story } from "@amp/contracts/http/v3";
 import { beijingDate } from "@amp/contracts/time";
 import { readerPageHeaders } from "../../app/lib/api.server.ts";
 import { scrollToAnchor } from "../../app/lib/motion.ts";
+import { placeOf } from "../../app/lib/tracking-progress.ts";
 import { type Locale, localeOf, localizedPath } from "../i18n/locale.ts";
-import { PhoneBar, useBack, useToast } from "../item/tools.tsx";
+import { PhoneBar, useToast } from "../item/tools.tsx";
 import { itemWords } from "../item/words.ts";
 import { readSite } from "../lib/api.server.ts";
+import { useBack } from "../lib/back.ts";
 import { allPassed } from "../lib/dates.ts";
 import { breadcrumbLd, pageMeta, siteAddress, titled } from "../lib/meta.ts";
 import { Icon } from "../shell/icons.tsx";
-import { HeadingActions, MoreSheet, PhoneActions, type Shared } from "../story/actions.tsx";
+import { HeadingActions, MoreSheet, PhoneActions, type Shared, useReaderPlace } from "../story/actions.tsx";
 import { Heat } from "../story/heat.tsx";
 import { type Change, heatKnown, type Story, statedChanges, storyOutline } from "../story/model.ts";
-import { Background, Changes, ComingUp, Evidence, Outlets, Related, SECTION, StoryHeading, Summary, useStandsAt } from "../story/parts.tsx";
+import { Background, Changes, ComingUp, Evidence, Outlets, Related, StoryHeading, Summary, useStandsAt } from "../story/parts.tsx";
+import { SECTION } from "../story/sections.ts";
 import { Timeline, useTimelineState } from "../story/timeline.tsx";
 import { headlineParts } from "../story/title.server.ts";
 import { StoryViewProvider, useStoryView } from "../story/view.tsx";
@@ -94,12 +97,13 @@ function StoryBody({ story, title, base, locale }: { story: Story; title: string
   const [toast, say] = useToast();
   const [more, setMore] = useState(false);
   const timeline = useTimelineState();
+  const since = useReaderPlace(story);
   const heat = heatKnown(story, today);
   const changes = useMemo(() => statedChanges(story), [story]);
   const url = `${base}${to(`/story/${story.id}`)}`;
   const standsAt = useStandsAt()(story);
   const shared = useMemo<Shared>(
-    () => ({ id: story.id, title: story.title, url, outline: storyOutline(story, words, url, standsAt), say }),
+    () => ({ id: story.id, place: placeOf(story.developments), title: story.title, url, outline: storyOutline(story, words, url, standsAt), say }),
     [story, words, url, standsAt, say],
   );
 
@@ -120,10 +124,10 @@ function StoryBody({ story, title, base, locale }: { story: Story; title: string
     setTarget(SECTION.timeline);
   };
 
-  const goBack = useBack(to("/hot"));
+  const goBack = useBack(to("/"));
   const back = (
     <Link
-      to={to("/hot")}
+      to={to("/")}
       onClick={(event) => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
         event.preventDefault();
@@ -146,7 +150,7 @@ function StoryBody({ story, title, base, locale }: { story: Story; title: string
           </StoryHeading>
           <Changes changes={changes} className="order-2 lg:order-none" />
           <Summary story={story} className="order-4 lg:order-none" />
-          <Timeline story={story} state={timeline} className="order-5 lg:order-none" />
+          <Timeline story={story} state={timeline} since={since} className="order-5 lg:order-none" />
           <Background story={story} className="order-10 lg:order-none" />
         </div>
         <aside className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-5">

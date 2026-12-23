@@ -10,7 +10,7 @@ import { v3EventDetail, V3Moved, v3Milestones, v3Stories, v3Story, V3ReadError }
 import { V3Milestones, V3Stories, V3Story } from "@amp/contracts/http/v3";
 import { grantDateFixture } from "./source-date-fixture.ts";
 import { buildApp } from "./site-app.ts";
-import { v3StoryFromSite } from "../apps/web/tests/v3-from-site.ts";
+import { v3StoryCard, v3StoryFromSite } from "../apps/web/tests/v3-from-site.ts";
 
 after(closeDb);
 const now = new Date("2026-12-22T14:00:00Z");
@@ -25,6 +25,8 @@ interface Report {
   firstParty?: boolean;
   featured?: boolean;
   post?: boolean;
+  /** When the site first had it public; left out for one from before it kept the time. */
+  publicAgo?: number;
 }
 const REPORTS: Report[] = [
   { fact: 0, source: 0, hoursAgo: 50, title: "合成报道：矿区发生外溢", original: "Derrame sintético en la faena minera" },
@@ -76,8 +78,8 @@ async function story(reports: Report[] = REPORTS, opts: { origin?: string; diges
       source = sources[r.source]!;
     await sql`INSERT INTO articles(id,source_id,identity_key,url,title,discovered_at,timeline_at,language,body_text,raw)
       VALUES(${id},${source},${id},${url},${r.title},${time},${time},'zh','合成正文','{}')`;
-    await sql`INSERT INTO publications(article_id,title,original_title,summary,source_id,channel,url,discovered_at,published_at,timeline_at,sort_at,visibility,eligible,selected,selection_candidate,visible_after,first_party,tags,fact_id,story_id,is_original_post,original_post_admission_required)
-      VALUES(${id},${r.title},${r.original ?? null},${`合成导读${n + 1}`},${source},'news',${url},${time},${time},${time},${time},'public',true,${!!r.featured},${!!r.featured},${r.featured ? time : null},${!!r.firstParty},${[key]},${facts[r.fact]!.id},${s!.id},${!!r.post},${r.post ? false : null})`;
+    await sql`INSERT INTO publications(article_id,title,original_title,summary,source_id,channel,url,discovered_at,published_at,timeline_at,sort_at,visibility,eligible,selected,selection_candidate,visible_after,first_party,tags,fact_id,story_id,is_original_post,original_post_admission_required,first_publication_observed,first_public_at)
+      VALUES(${id},${r.title},${r.original ?? null},${`合成导读${n + 1}`},${source},'news',${url},${time},${time},${time},${time},'public',true,${!!r.featured},${!!r.featured},${r.featured ? time : null},${!!r.firstParty},${[key]},${facts[r.fact]!.id},${s!.id},${!!r.post},${r.post ? false : null},${r.publicAgo !== undefined},${r.publicAgo === undefined ? null : at(r.publicAgo)})`;
     await sql`INSERT INTO fact_articles(fact_id,article_id,role,input_revision) VALUES(${facts[r.fact]!.id},${id},'primary',1)`;
     ids.push(id);
   }
@@ -138,7 +140,7 @@ test("an event's v3 read is its site page under v3 names, and credits the same s
     hot_rank: site.whyHot.rank,
   });
   // The credits were once collected from every report's own card, one item read each.
-  const event = await v3EventDetail(f.publicId);
+  const event = await v3EventDetail(f.publicId, now);
   assert.deepEqual(v3.sources, [...new Map(event.items.flatMap((item) => item.attributions).map((source) => [source.url, source])).values()]);
   assert.equal(v3.events[0]!.member_count, event.items.length);
   const { content_version: _version, generated_at: _at, items: _items, relations: _relations, ...card } = event;
@@ -182,6 +184,29 @@ test("an event stands where its newest step does, by the day it happened; an eve
   const single = await story(REPORTS.filter((r) => r.fact === 0));
   assert.equal((await read(single.publicId)).latest, "企业已提交整改方案。");
   assert.equal((await batch(single.publicId)).items[0]!.latest, "企业已提交整改方案。");
+});
+
+test("a step says when the site first had it: with the first of its reports, a reprint folded away included, and nothing where one is from before that was kept", async () => {
+  const f = await story([
+    // Reported fifty hours ago; the site had the reprint first, and the report itself an hour later.
+    { fact: 0, source: 0, hoursAgo: 50, title: "合成报道：矿区发生外溢", original: "Derrame sintético en la faena minera", publicAgo: 5 },
+    { fact: 0, source: 2, hoursAgo: 48.5, title: "合成报道：矿区发生外溢（转载）", original: "Derrame sintético en la faena minera", publicAgo: 6 },
+    { fact: 1, source: 0, hoursAgo: 20, title: "合成报道：监管部门立案", publicAgo: 19.5 },
+    { fact: 1, source: 2, hoursAgo: 19, title: "合成报道：监管部门宣布调查" },
+    { fact: 2, source: 1, hoursAgo: 3, title: "合成通报：企业提交整改方案", publicAgo: 2.5 },
+  ]);
+  const had = [2.5, null, 6].map((hours) => hours && new Date(now.getTime() - hours * HOUR).toISOString());
+  const page = await read(f.publicId),
+    [card] = (await batch(f.publicId)).items;
+  assert.deepEqual(
+    page.developments.map((d) => d.first_public_at),
+    had,
+  );
+  assert.deepEqual(
+    card!.developments.map((d) => d.first_public_at),
+    had,
+  );
+  assert.deepEqual(await standIn(f.id), withoutDays(card!));
 });
 
 test("a change names the report it rests on, however the digest worded the value, and none where no report gives it", async () => {
@@ -238,6 +263,12 @@ test("official reports older than the hundred an answer lists still come with it
   assert.deepEqual((await read((await story()).publicId)).earlier_official_reports, [], "none is said twice");
 });
 
+// The web tests feed the board from site answers through the same stand-in as the event page; the day a step is due on is
+// the backend's to read, so it is left out of the comparison.
+type Card = (typeof V3Stories)["_output"]["items"][number];
+const standIn = async (id: number) => v3StoryCard(v3StoryFromSite((await loadStoryDetail(id, now))!));
+const withoutDays = (item: Card): Card => ({ ...item, next: item.next.map((next) => ({ ...next, day: null })) });
+
 test("the batch read says of each event what its page says: current, waiting for a rewrite, touched by a withdrawal, fenced by a post's grant", async () => {
   const current = await story(),
     waiting = await story(),
@@ -266,6 +297,7 @@ test("the batch read says of each event what its page says: current, waiting for
       developments,
       page.developments.map(({ representative_id: _id, ...step }) => step),
     );
+    assert.deepEqual(await standIn(f.id), withoutDays(item), `event ${n} as the web tests' stand-in answers it`);
   }
   // The states differ where they should.
   assert.equal(result.items[0]!.title, "合成事件：矿区外溢后被立案");
@@ -282,6 +314,7 @@ test("a long event lists its newest twelve steps and its first one", async () =>
   assert.equal(item!.developments.length, 12);
   assert.equal(item!.developments[0]!.fact_id, f.facts[14]!.public_id);
   assert.equal(item!.first_development!.fact_id, f.facts[0]!.public_id);
+  assert.deepEqual(await standIn(f.id), withoutDays(item!), "the web tests' stand-in cuts it short alike");
 });
 
 test("a merged event answers as the surviving one, and one that is not public is named unavailable", async () => {

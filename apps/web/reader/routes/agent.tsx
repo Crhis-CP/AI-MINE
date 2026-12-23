@@ -8,7 +8,8 @@ import { data, Link, type ShouldRevalidateFunctionArgs, useLocation, useNavigate
 import { AGENT_BRIEF_MAX, type AgentMetal } from "@amp/contracts/http/agent";
 import { readerPageHeaders } from "../../app/lib/api.server.ts";
 import { copyText } from "../../app/lib/clipboard.ts";
-import { localeOf, type Locale, localizedPath, navLabel, wordsFor } from "../i18n/locale.ts";
+import { localeOf, type Locale, localizedPath, wordsFor } from "../i18n/locale.ts";
+import { cameFromSite } from "../lib/back.ts";
 import { pageMeta, siteAddress } from "../lib/meta.ts";
 import {
   ALL_COUNTRIES,
@@ -27,7 +28,7 @@ import {
 } from "../agent/choices.ts";
 import { type AgentWords, agentWords } from "../agent/words.ts";
 import { Icon } from "../shell/icons.tsx";
-import { ThemeToggle } from "../shell/ThemeToggle.tsx";
+import { PhoneBarEnd } from "../shell/Phone.tsx";
 import type { Route } from "./+types/agent";
 
 export function loader() {
@@ -167,20 +168,11 @@ function Segmented<T extends string | number>({ label, value, options, set }: { 
   );
 }
 
-/** Came here from another page of the site: that page is a document of its own (reader-impl.ts), so go back to it. */
-function cameFromSite() {
-  try {
-    return window.history.length > 1 && !!document.referrer && new URL(document.referrer).origin === window.location.origin;
-  } catch {
-    return false;
-  }
-}
-
-/** The phone's top row: back to the page the reader came from, or up to 我的 (where this page is listed) on a direct visit. */
+/** The phone's top row: back to the page the reader came from, or to the home page on a direct visit. */
 function PhoneBar({ locale, back }: { locale: Locale; back: string }) {
   const [returns, setReturns] = useState(false);
   useEffect(() => setReturns(cameFromSite()), []);
-  const parent = localizedPath("/more", locale);
+  const words = wordsFor(locale);
   const className = "-ml-1.5 inline-flex h-11 items-center gap-1.5 rounded-full px-1.5 text-[15px] text-ink-2";
   return (
     <div
@@ -192,12 +184,14 @@ function PhoneBar({ locale, back }: { locale: Locale; back: string }) {
           <Icon name="arrowLeft" size={16} /> {back}
         </button>
       ) : (
-        <Link to={parent} className={className}>
-          <Icon name="arrowLeft" size={16} /> {navLabel("/more", locale)}
+        <Link to={localizedPath("/", locale)} className={className}>
+          <Icon name="arrowLeft" size={16} /> {words.homeLabel}
         </Link>
       )}
       <span className="flex-1" />
-      <ThemeToggle words={wordsFor(locale)} />
+      <span className="-mr-2.5 flex">
+        <PhoneBarEnd locale={locale} words={words} />
+      </span>
     </div>
   );
 }

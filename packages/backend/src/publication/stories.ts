@@ -64,9 +64,10 @@ export function foldCopies<R extends CopyCandidate>(rows: R[]): R[] {
   return rows.filter((r) => kept.has(r));
 }
 
-/** What a story's line needs of each report: its fact as well. */
+/** What a story's line needs of each report: its fact as well, and when the site first had it public (null before that was kept). */
 export interface LineReport extends CopyCandidate {
   fact_id: number;
+  first_public_at: Date | null;
 }
 
 /**
@@ -101,12 +102,21 @@ export function storyLine<R extends LineReport>(rows: R[]) {
   const developmentFact = (fact: number) => earliest.get(root(fact))!.fact_id;
   const members = new Map<number, R[]>();
   for (const r of kept) members.set(developmentFact(r.fact_id), [...(members.get(developmentFact(r.fact_id)) ?? []), r]);
+  // A copy folded away counts here: it may be the one the site had first.
+  const carried = Map.groupBy(rows, (r) => developmentFact(r.fact_id));
+  const firstPublic = (reports: R[]) =>
+    reports.some((r) => r.first_public_at === null) ? null : new Date(Math.min(...reports.map((r) => r.first_public_at!.getTime())));
   const developments = [...members]
-    .map(([factId, reports]) => ({ factId, members: reports, first: new Date(Math.min(...reports.map((r) => r.at.getTime()))) }))
+    .map(([factId, reports]) => ({
+      factId,
+      members: reports,
+      first: new Date(Math.min(...reports.map((r) => r.at.getTime()))),
+      firstPublic: firstPublic(carried.get(factId)!),
+    }))
     .sort((a, b) => a.first.getTime() - b.first.getTime() || a.factId - b.factId);
   const index = new Map(developments.map((d, i) => [d.factId, i]));
   return {
-    /** Oldest first; members are the kept copies. */
+    /** Oldest first; members are the kept copies. `firstPublic`: when the site first had any report of it, null where it had one before it kept that time. */
     developments,
     /** Every listed report, kept or folded, to the index of its development. */
     developmentOf: new Map(rows.map((r) => [r.id, index.get(developmentFact(r.fact_id))!])),
@@ -155,7 +165,7 @@ export async function readStoryReportLines(storyIds: number[], now: Date, db: Db
     })[]
   >`
     SELECT DISTINCT ON (f.story_id, p.article_id) f.story_id, p.article_id AS id, f.id AS fact_id, f.public_id AS fact_public_id, f.title AS fact_title, f.occurred_at, p.title, p.original_title,
-      p.first_party, coalesce(p.published_at, p.discovered_at) AS at, p.is_original_post, p.url, s.id AS source_id, s.name AS source_name
+      p.first_party, coalesce(p.published_at, p.discovered_at) AS at, p.first_public_at, p.is_original_post, p.url, s.id AS source_id, s.name AS source_name
     FROM facts f JOIN fact_articles fa ON fa.fact_id = f.id JOIN publications p ON p.article_id = fa.article_id
     JOIN sources s ON s.id = p.source_id
     WHERE f.story_id = ANY(${storyIds}::bigint[]) AND p.visibility = 'public' AND ${originalPostAdmissionCondition()}
@@ -273,7 +283,7 @@ async function storyReports(storyId: number, now: Date): Promise<ReportRow[]> {
   const rows = await sql<ReportRow[]>`
     SELECT DISTINCT ON (p.article_id) p.article_id AS id, p.title, p.original_title, p.summary,
       CASE WHEN s.site_fulltext THEN p.source_excerpt END AS source_excerpt, p.url, (${confirmedSelected()}) AS selected, p.score, p.body_mode, p.timeline_at,
-      coalesce(p.published_at, p.discovered_at) AS at, s.id AS source_id, s.name AS source_name, s.kind AS source_kind,
+      coalesce(p.published_at, p.discovered_at) AS at, p.first_public_at, s.id AS source_id, s.name AS source_name, s.kind AS source_kind,
       p.first_party, f.public_id AS fact_public_id, f.id AS fact_id,p.is_original_post,p.x_post->>'summaryKind' AS post_summary_kind
     FROM facts f JOIN fact_articles fa ON fa.fact_id = f.id JOIN publications p ON p.article_id = fa.article_id
     JOIN sources s ON s.id = p.source_id
@@ -376,6 +386,7 @@ async function storyContent(storyId: number, now: Date) {
         title: developmentTitle(f.title, members, admissionAffected || affected),
         occurredAt: f.occurred_at?.toISOString() ?? null,
         firstReportAt: d.first.toISOString(),
+        firstPublicAt: d.firstPublic?.toISOString() ?? null,
         reportCount: members.length,
         representative: rep,
       };
@@ -385,12 +396,13 @@ async function storyContent(storyId: number, now: Date) {
   return { s, reports, developments };
 }
 
-/** One development of a story in brief: its fact, what it is called, and when it happened and was first reported. */
+/** One development of a story in brief: its fact, what it is called, when it happened and was first reported, and when the site first had it. */
 export interface StoryStep {
   factId: string;
   title: string;
   occurredAt: Date | null;
   firstReportAt: Date;
+  firstPublicAt: Date | null;
   reportCount: number;
 }
 /** What a story's own page says at its top and along its line, without the page. */
@@ -463,6 +475,7 @@ export async function readStorySummaries(storyIds: number[], now: Date): Promise
             title: developmentTitle(fact.fact_title, d.members, guarded),
             occurredAt: fact.occurred_at,
             firstReportAt: d.first,
+            firstPublicAt: d.firstPublic,
             reportCount: d.members.length,
           };
         })

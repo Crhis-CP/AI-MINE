@@ -1,9 +1,22 @@
-// What the rewritten saved page (TASK-0944) works out before it draws: which period a save belongs to by the
+// What the list of saved articles (TASK-0944) works out before it draws: which period a save belongs to by the
 // reader's own calendar, the order within a period, the counts by kind, the hundred-at-a-time read, a regulation's
 // readable title, a source's own name and how much of the ring is drawn. The page is checked in reader-saved.test.ts.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { backupName, batches, groupSaved, keyOf, kindCounts, kindOf, periodOf, policyName, ringOffset, type Saved, sourceName } from "../reader/saved/list.ts";
+import {
+  backupName,
+  batches,
+  groupSaved,
+  keyOf,
+  kindCounts,
+  kindOf,
+  periodOf,
+  policyName,
+  ringOffset,
+  type Saved,
+  savedArticles,
+  sourceName,
+} from "../reader/saved/list.ts";
 
 // Wednesday 2026-12-09, a quarter past three in the afternoon on the reader's device.
 const NOW = new Date(2026, 11, 9, 15, 15);
@@ -25,7 +38,7 @@ test("the list is newest first under the periods that have something, and nothin
   const refs = [
     ref("old", local(1)),
     ref("now", local(9, 15)),
-    ref("monday", local(7), "story"),
+    ref("monday", local(7), "policy"),
     ref("morning", local(9, 8), "policy"),
     ref("unreadable", "?"),
     ref("friday", local(4)),
@@ -49,17 +62,19 @@ test("the list is newest first under the periods that have something, and nothin
 });
 
 test("kinds are counted, and an address names one of them or none", () => {
-  assert.deepEqual(kindCounts([ref("a", local(9)), ref("b", local(9), "story"), ref("c", local(9)), ref("d", local(9), "policy")]), {
-    item: 2,
-    story: 1,
-    policy: 1,
-  });
-  assert.deepEqual(kindCounts([]), { item: 0, story: 0, policy: 0 });
-  assert.equal(kindOf("story"), "story");
+  const all = [ref("a", local(9)), { id: "b", type: "story" as const, savedAt: local(9) }, ref("c", local(9)), ref("d", local(9), "policy")];
+  const articles = savedArticles(all);
+  assert.deepEqual(
+    articles.map((each) => each.id),
+    ["a", "c", "d"],
+    "the events are the tracking board's (TASK-1043)",
+  );
+  assert.deepEqual(kindCounts(articles), { item: 2, policy: 1 });
+  assert.deepEqual(kindCounts([]), { item: 0, policy: 0 });
   assert.equal(kindOf("policy"), "policy");
   assert.equal(kindOf("item"), "item");
-  for (const other of [null, "", "all", "Story", "items"]) assert.equal(kindOf(other), null);
-  assert.equal(keyOf({ type: "story", id: "x1" }), "story:x1");
+  for (const other of [null, "", "all", "saved", "story", "items"]) assert.equal(kindOf(other), null);
+  assert.equal(keyOf({ type: "policy", id: "x1" }), "policy:x1");
 });
 
 test("the saved-items read takes a hundred identifiers at a time", () => {
