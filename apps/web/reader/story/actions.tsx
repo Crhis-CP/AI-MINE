@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { copyText } from "../../app/lib/clipboard.ts";
 import { feedbackPath } from "../../app/lib/feedback-origin.ts";
-import { type Place, placeIn, seeStory, toggleTracked, useIsTracked } from "../../app/lib/tracking.ts";
+import { type Place, placeIn, seeTracked, toggleTracked, useIsTracked } from "../../app/lib/tracking.ts";
 import { placeOf, progressSince } from "../../app/lib/tracking-progress.ts";
 import { Menu, MenuItem, Sheet, shareOrCopy } from "../item/tools.tsx";
 import { itemWords } from "../item/words.ts";
@@ -40,7 +40,7 @@ export function useReaderPlace({ id, developments }: Pick<Story, "id" | "develop
         added: steps.filter((step) => developments.indexOf(step) > stood).map((step) => step.fact_id),
       });
     }
-    seeStory(id, placeOf(developments));
+    seeTracked(id, placeOf(developments));
   }, [id, developments]);
   return since;
 }

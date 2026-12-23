@@ -14,7 +14,7 @@ import type { z } from "zod";
 import { currentSnapshot, ensureDocument, policyDetail, PolicyReadError, policyThread, type View } from "../read.ts";
 import { readerCard, readerPolicy } from "../reader-copy.ts";
 import { combine, lawAnswer, reconcile, type Laws, type Library, type Reconciled } from "./combine.ts";
-import { type FindEntry, type Particulars, policyBrief, policyEntry } from "./from-policy.ts";
+import { type FindEntry, type Particulars, particularsOf, policyBrief, policyEntry } from "./from-policy.ts";
 import { registerBrief } from "./from-register.ts";
 import { progressView } from "./progress.ts";
 import { LAW_REGISTER, type Register } from "./register.ts";
@@ -29,10 +29,19 @@ export interface LawOptions {
   register?: Register;
 }
 
-/** 每一份现在这一版的正文信息，按版本记着：一个版本写下以后内容不再改。没有合格解读的只取日子。 */
-const details = new Map<string, Particulars>();
+/** 每一份现在这一版的正文信息，按版本记着：一个版本写下以后内容不再改。没有合格解读的只取日子；读不出来的是 null。 */
+const details = new Map<string, Particulars | null>();
 const detailKey = ({ row, complete }: View) => `${row.id}|${complete ? "complete" : "basic"}`;
 type DetailRow = { id: string; detail: unknown; dates: unknown; legal: unknown };
+function detailOf({ row, complete }: View, { detail, dates, legal }: DetailRow): Particulars | null {
+  if (!complete)
+    return { interpretation_state: "basic_facts", dates: PolicyDate.array().parse(dates), legal_state: PolicyLegalState.parse(legal), evidence: [] };
+  const read = Policy.safeParse(detail);
+  if (read.success) return particularsOf(readerPolicy(read.data));
+  // 一份解读读不出来，只有它自己少了日子：几张单子不能因此都打不开。
+  console.error(JSON.stringify({ level: "error", msg: "policy detail unreadable in the law lists", edition: row.id, error: read.error.message.slice(0, 300) }));
+  return null;
+}
 async function currentDetails(views: readonly View[]) {
   const current = new Map(views.map((view) => [detailKey(view), view]));
   for (const key of details.keys()) if (!current.has(key)) details.delete(key);
@@ -44,27 +53,10 @@ async function currentDetails(views: readonly View[]) {
       SELECT id,CASE WHEN id=ANY(${complete}::text[]) THEN complete_detail END AS detail,basic_detail->'dates' AS dates,basic_detail->'legal_state' AS legal
       FROM publication.policy_editions WHERE id=ANY(${batch.map((view) => view.row.id)}::text[])`;
     const byId = new Map(rows.map((row) => [row.id, row]));
-    for (const view of batch) {
-      const { detail, dates, legal } = byId.get(view.row.id)!;
-      details.set(detailKey(view), view.complete ? particulars(readerPolicy(Policy.parse(detail))) : basicParticulars(dates, legal));
-    }
+    for (const view of batch) details.set(detailKey(view), detailOf(view, byId.get(view.row.id)!));
   }
-  return (view: View) => details.get(detailKey(view))!;
+  return (view: View) => details.get(detailKey(view)) ?? null;
 }
-const particulars = ({ interpretation_state, dates, legal_state, scope, rules, evidence }: Policy): Particulars => ({
-  interpretation_state,
-  dates,
-  legal_state,
-  scope,
-  rules,
-  evidence,
-});
-const basicParticulars = (dates: unknown, legal: unknown): Particulars => ({
-  interpretation_state: "basic_facts",
-  dates: PolicyDate.array().parse(dates),
-  legal_state: PolicyLegalState.parse(legal),
-  evidence: [],
-});
 
 /** 人工下架的文书，各取最近一版的卡片。 */
 const withdrawnCards = () => sql<{ card: unknown; language: string }[]>`
@@ -109,9 +101,9 @@ async function changedOriginals({ register, matches }: Reconciled): Promise<Set<
 async function readLaws(now: Date, register: Register): Promise<Laws> {
   const today = beijingDate(now);
   const [{ views }, gone] = await Promise.all([currentSnapshot(), withdrawnCards()]);
-  const detailOf = await currentDetails(views);
+  const detail = await currentDetails(views);
   const library: Library = {
-    entries: views.map((view) => policyEntry(view.card, detailOf(view), view.row.source_language, today)),
+    entries: views.map((view) => policyEntry(view.card, detail(view), view.row.source_language, today)),
     withdrawn: gone.map((row) => policyEntry(readerCard(PolicyCard.parse(row.card)), null, row.language, today).listed),
   };
   const reconciled = reconcile(register, library);

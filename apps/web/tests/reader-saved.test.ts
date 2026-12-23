@@ -1,8 +1,8 @@
-// The saved articles on /starred (TASK-0944; beside the tracked events since TASK-1043, reader-tracking.test.ts) on the
-// production builds, with a synthetic read-only API and a saved list seeded into the browser: news and regulations in one
-// list under today / this week / earlier, the switch by kind, what is not public any more counted and removed together,
-// reads that fail said and retried, a bookmark pressed by mistake put back in place, the backup out and in with its
-// report, and the empty page. Every saved reference the old page lists is on the new one. Chinese and /en, 1440 and 390 wide.
+// The saved articles on /starred (TASK-0944; beside what is tracked since TASK-1043, reader-tracking.test.ts) on the
+// production builds, with a synthetic read-only API and a saved list seeded into the browser: the articles in one list
+// under today / this week / earlier, what is not public any more counted and removed together, reads that fail said and
+// retried, a bookmark pressed by mistake put back in place, the backup out and in with its report, and the empty page.
+// Every saved reference the old page lists is on the new one. Chinese and /en, 1440 and 390 wide.
 // Run after `npm run build --workspace @amp/web`. Delete the comparison with the old page when the old reader goes.
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -14,11 +14,12 @@ import { fileURLToPath } from "node:url";
 import { type Browser, chromium, expect, type Page } from "@playwright/test";
 import { FeedItemSummary, Policy } from "@amp/contracts/http/public";
 import { V3Event } from "@amp/contracts/http/v3";
-import { fill } from "../reader/i18n/locale.ts";
+import { fill, wordsFor } from "../reader/i18n/locale.ts";
 import { ringOffset } from "../reader/saved/list.ts";
 import { savedWords, storeMessage } from "../reader/saved/words.ts";
 import { trackingWords } from "../reader/tracking/words.ts";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
+import { law, lawsFrom } from "./law-progress.ts";
 import { v3StoriesFrom, v3StoryFromSite } from "./v3-from-site.ts";
 import { startWeb, type Web } from "./web-server.ts";
 
@@ -106,11 +107,7 @@ const UNTITLED = Policy.parse({
 });
 const POLICIES: Record<string, typeof POLICY> = { [POLICY.id]: POLICY, [UNTITLED.id]: UNTITLED };
 
-const state = {
-  news: "ok" as "ok" | "failed",
-  policies: "ok" as "ok" | "failed" | "withdrawn",
-  asked: [] as string[],
-};
+const state = { failing: false, asked: [] as string[] };
 const api = createServer((req, res) => {
   const url = new URL(req.url!, "http://fixture");
   if (req.method === "POST") {
@@ -131,15 +128,18 @@ const api = createServer((req, res) => {
   if (url.pathname === "/api/site/items/saved") {
     const ids = (url.searchParams.get("ids") ?? "").split(",").filter(Boolean);
     state.asked.push(`saved:${ids.length}`);
-    if (state.news === "failed") return fail(503);
+    if (state.failing) return fail(503);
     const items = ITEMS.filter((each) => ids.includes(each.id));
     return send({ items, unavailableIds: ids.filter((id) => !items.some((each) => each.id === id)) });
   }
   if (url.pathname === "/api/v3/stories") return send(v3StoriesFrom(url.searchParams.get("ids")!, (id) => BOARD[id === MERGED ? CURRENT : id] ?? null));
+  if (url.pathname === "/api/v3/policies/progress")
+    return send(
+      lawsFrom(url.searchParams.get("ids")!, (id) => (POLICIES[id] ? law(id, [{ day: "2026-12-01", title: "公布" }], { title: POLICIES[id].title }) : null)),
+    );
   const one = /^\/api\/(v3\/events|site\/policies)\/([^/]+)$/.exec(url.pathname);
   if (one) {
     const [, kind, id] = one as unknown as [string, string, string];
-    if (kind === "site/policies" && state.policies !== "ok") return fail(state.policies === "failed" ? 503 : 404);
     if (kind === "v3/events" && id === MERGED) {
       // A merged event answers at its current identity.
       res.statusCode = 308;
@@ -241,7 +241,7 @@ const rows = (page: Page) =>
     );
 /** The list once every saved reference has been read. */
 const settled = (page: Page) => page.waitForFunction(() => document.querySelector("[data-saved-list]")?.getAttribute("aria-busy") === "false");
-const reset = () => Object.assign(state, { news: "ok", policies: "ok", asked: [] });
+const reset = () => Object.assign(state, { failing: false, asked: [] });
 /** How many are saved in all, also while the backup that says so is closed (on a wide screen). */
 const savedCount = async (page: Page) => flat((await page.locator("[data-saved-count]").textContent()) ?? "");
 
@@ -260,50 +260,40 @@ for (const width of [1440, 390])
 
         // Newest first under the three periods; what is not public any more has no row.
         assert.deepEqual(await rows(page), [
-          ["today", ["item:newsA", "item:newsB", `policy:${POLICY.id}`]],
-          ["week", ["item:newsC"]],
-          ["earlier", ["item:newsD", `policy:${UNTITLED.id}`]],
+          ["today", ["newsA", "newsB"]],
+          ["week", ["newsC"]],
+          ["earlier", ["newsD"]],
         ]);
         assert.deepEqual((await page.locator("[data-saved-period] h2").allInnerTexts()).map(flat), [
-          `${words.periods.today} 3`,
+          `${words.periods.today} 2`,
           `${words.periods.week} 1`,
-          `${words.periods.earlier} 2`,
+          `${words.periods.earlier} 1`,
         ]);
-        // Each row: its current title, where it is from, what kind it is, and where it leads.
-        const row = async (ref: string) => {
-          const at = page.locator(`[data-saved-row="${ref}"]`);
+        // Each row: its current title, where it is from, and where it leads.
+        const row = async (id: string) => {
+          const at = page.locator(`[data-saved-row="${id}"]`);
           return {
             text: flat(await at.locator("a").innerText()),
             href: await at.locator("a").getAttribute("href"),
             unread: await at.locator("[role=img]").count(),
           };
         };
-        assert.deepEqual(await row("item:newsA"), {
+        assert.deepEqual(await row("newsA"), {
           text: locale === "en" ? "Synthetic news A 合成矿业报" : "合成资讯甲：今天收藏、还没读 合成矿业报",
           href: pathOf(locale, "/items/newsA"),
           unread: 1,
         });
-        assert.deepEqual(await row("item:newsB"), { text: "合成资讯乙：今天收藏、已经读过 合成通讯社", href: pathOf(locale, "/items/newsB"), unread: 0 });
-        assert.deepEqual(await row("item:newsC"), { text: "合成资讯丙：这周收藏 Synthetic Weekly", href: pathOf(locale, "/items/newsC"), unread: 0 });
-        assert.deepEqual(await row(`policy:${POLICY.id}`), {
-          text: `${POLICY.title} ${words.tags.policy} ${POLICY.authority.name}`,
-          href: pathOf(locale, `/policies/${POLICY.id}`),
-          unread: 0,
-        });
-        assert.deepEqual(await row(`policy:${UNTITLED.id}`), {
-          text: `RESOLUCIÓN SINTÉTICA 0839/2026 ${words.tags.policy} ${UNTITLED.authority.name}`,
-          href: pathOf(locale, `/policies/${UNTITLED.id}`),
-          unread: 0,
-        });
-        assert.equal(await page.locator('[data-saved-row="item:newsA"] [role=img]').getAttribute("aria-label"), words.unread);
+        assert.deepEqual(await row("newsB"), { text: "合成资讯乙：今天收藏、已经读过 合成通讯社", href: pathOf(locale, "/items/newsB"), unread: 0 });
+        assert.deepEqual(await row("newsC"), { text: "合成资讯丙：这周收藏 Synthetic Weekly", href: pathOf(locale, "/items/newsC"), unread: 0 });
+        assert.equal(await page.locator('[data-saved-row="newsA"] [role=img]').getAttribute("aria-label"), words.unread);
         assert.equal(await page.locator("[data-saved-waiting]").count(), 0);
         // What the API says is not public is counted, not shown.
         assert.equal(await textOf(page, "[data-saved-gone]"), flat(`${fill(words.gone, { count: 1 })} ${words.removeThem}`));
         assert.equal(await page.locator("[data-saved-unknown], [data-saved-stale], [data-saved-empty]").count(), 0);
         assert.ok(!(await page.locator("[data-saved]").innerText()).includes("withdrawn1"));
 
-        // How many are kept here, of how many, the tracked events with them; the ring shows that share. On a wide screen it
-        // is behind the backup's button.
+        // How many are kept here, of how many, what is tracked with them; the ring shows that share. On a wide screen it is
+        // behind the backup's button.
         const round = 2 * Math.PI * 26;
         await expect.poll(() => page.locator("[data-saved-ring]").getAttribute("stroke-dashoffset")).toBe(ringOffset(9, 500, round).toFixed(1));
         const backup = page.getByRole("button", { name: words.backup, exact: true });
@@ -316,58 +306,30 @@ for (const width of [1440, 390])
         await page.keyboard.press("Escape");
         assert.equal(await backup.getAttribute("aria-expanded"), "false");
 
-        // The two halves of the page, and the kinds of article within this one: counts of what is saved, each a link; choosing
-        // one changes the address and reads nothing again.
-        const linksIn = (selector: string) =>
-          page
-            .locator(`${selector} a`)
-            .evaluateAll((links) => links.map((link) => [(link as HTMLElement).innerText.replace(/\s+/g, " ").trim(), link.getAttribute("href")]));
-        const count = (label: string, total: number) => fill(label, { count: total });
-        const kind = (k: string) => pathOf(locale, `/starred?k=${k}`);
-        assert.deepEqual(await linksIn("[data-pill-track]"), [
-          [`${trackingWords(locale).stories} 2`, kind("story")],
-          [`${trackingWords(locale).articles} 7`, kind("saved")],
+        // The two halves of the page: counts of what is saved, each a link. Choosing one changes the address, and the page
+        // itself is not asked for again.
+        const halves = page
+          .locator("[data-pill-track] a")
+          .evaluateAll((links) => links.map((link) => [(link as HTMLElement).innerText.replace(/\s+/g, " ").trim(), link.getAttribute("href")]));
+        assert.deepEqual(await halves, [
+          [`${trackingWords(locale).tracked} 4`, pathOf(locale, "/starred?k=story")],
+          [`${trackingWords(locale).articles} 5`, pathOf(locale, "/starred?k=saved")],
         ]);
-        assert.deepEqual(await linksIn("[data-saved-kinds]"), [
-          [count(words.all, 7), kind("saved")],
-          [count(words.kinds.item, 5), kind("item")],
-          [count(words.kinds.policy, 2), kind("policy")],
-        ]);
-        assert.equal(await page.locator("[data-saved-kinds]").getAttribute("aria-label"), words.kindLabel);
-        const before = { requests: requests.length, asked: state.asked.length };
-        const chosen = () => page.locator(`[data-saved-kinds] a[aria-current="page"]`).innerText();
-        await page.locator(`[data-saved-kinds] a[href$="k=item"]`).click();
-        await expect
-          .poll(() => rows(page))
-          .toEqual([
-            ["today", ["item:newsA", "item:newsB"]],
-            ["week", ["item:newsC"]],
-            ["earlier", ["item:newsD"]],
-          ]);
-        assert.equal(new URL(page.url()).search, "?k=item");
-        assert.equal(await chosen(), count(words.kinds.item, 5));
-        await page.locator(`[data-saved-kinds] a[href$="k=policy"]`).click();
-        await expect
-          .poll(() => rows(page))
-          .toEqual([
-            ["today", [`policy:${POLICY.id}`]],
-            ["earlier", [`policy:${UNTITLED.id}`]],
-          ]);
-        assert.equal(await page.locator("[data-saved-gone]").count(), 0, "the count above the list is of the kind shown");
+        const before = requests.length;
+        await page.locator('[data-pill-track] a[href$="k=story"]').click();
+        await page.locator("[data-board]").waitFor();
+        assert.equal(await page.locator("[data-saved-row]").count(), 0);
+        assert.equal(new URL(page.url()).search, "?k=story");
         await page.goBack();
-        await expect.poll(() => new URL(page.url()).search).toBe("?k=item");
-        await page.locator(`[data-saved-kinds] a[href$="k=saved"]`).click();
+        await settled(page);
         await expect.poll(async () => (await rows(page)).length).toBe(3);
         assert.deepEqual(
-          // The shell's own check that the page's content is current is not the page reading again.
-          requests.slice(before.requests).filter((path) => path.endsWith(".data") || (path.startsWith("/api/") && path !== "/api/site/content-version")),
+          requests.slice(before).filter((path) => path.endsWith(".data")),
           [],
-          "choosing a kind asks the server for nothing",
         );
-        assert.equal(state.asked.length, before.asked);
         // Nothing runs off the side; a bookmark and a row are each big enough for a finger.
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "no sideways scroll");
-        for (const target of await page.locator("[data-saved-row] button, [data-saved-row] a, [data-saved-kinds] a, [data-saved-gone] button").all())
+        for (const target of await page.locator("[data-saved-row] button, [data-saved-row] a, [data-saved-gone] button").all())
           assert.ok((await target.boundingBox())!.height >= 44);
         assert.deepEqual(errors, []);
         assert.deepEqual(blocked, []);
@@ -385,7 +347,7 @@ test("a bookmark pressed takes the save away and leaves the row to be put back; 
     await page.goto(`${webs.new.origin}${pathOf("zh")}`, { waitUntil: "networkidle" });
     await settled(page);
     const layout = await rows(page);
-    const row = page.locator('[data-saved-row="item:newsB"]');
+    const row = page.locator('[data-saved-row="newsB"]');
     const button = row.locator("button");
     assert.equal(await button.getAttribute("aria-pressed"), "true");
     assert.equal(await button.getAttribute("aria-label"), words.remove);
@@ -397,21 +359,13 @@ test("a bookmark pressed takes the save away and leaves the row to be put back; 
     assert.ok(!(await stored(page)).some((ref) => key(ref) === "item:newsB"));
     assert.deepEqual(await rows(page), layout);
     assert.equal(await savedCount(page), "8 / 500");
-    assert.equal(await page.locator(`[data-saved-kinds] a[href$="k=item"]`).innerText(), fill(words.kinds.item, { count: 4 }));
+    assert.equal(await textOf(page, '[data-pill-track] a[href$="k=saved"]'), `${trackingWords("zh").articles} 4`);
     // Pressed again it is saved again, in the same place.
     await button.click();
     await expect.poll(() => button.getAttribute("aria-pressed")).toBe("true");
     assert.ok((await stored(page)).some((ref) => key(ref) === "item:newsB"));
     assert.deepEqual(await rows(page), layout);
     assert.equal(await savedCount(page), "9 / 500");
-    // A regulation is taken away and put back the same way, as its own kind.
-    const ref = `policy:${POLICY.id}`,
-      other = page.locator(`[data-saved-row="${ref}"] button`);
-    await other.click();
-    await expect.poll(async () => (await stored(page)).some((each) => key(each) === ref)).toBe(false);
-    await other.click();
-    await expect.poll(async () => (await stored(page)).some((each) => key(each) === ref)).toBe(true);
-    assert.deepEqual(await rows(page), layout);
 
     // What is not public any more: one press removes those references and nothing else.
     await page.locator("[data-saved-gone] button").click();
@@ -427,18 +381,18 @@ test("a bookmark pressed takes the save away and leaves the row to be put back; 
     assert.equal(await savedCount(page), "8 / 500");
 
     // Opening a piece of news marks it read, as on the lists.
-    await page.locator('[data-saved-row="item:newsA"] a').click();
+    await page.locator('[data-saved-row="newsA"] a').click();
     await page.waitForURL(/\/items\/newsA$/);
     assert.ok((await page.evaluate(() => JSON.parse(localStorage.getItem("amp-read-items") ?? "[]") as string[])).includes("newsA"));
     // On the next visit a row taken away is no longer there, and the rest are.
     await page.goto(`${webs.new.origin}${pathOf("zh")}`, { waitUntil: "networkidle" });
     await settled(page);
-    await page.locator('[data-saved-row="item:newsC"] button').click();
+    await page.locator('[data-saved-row="newsC"] button').click();
     await page.reload({ waitUntil: "networkidle" });
     await settled(page);
     const again = (await rows(page)).flatMap(([, keys]) => keys as string[]);
-    assert.ok(!again.includes("item:newsC") && again.includes("item:newsA") && again.length === 5, again.join(" "));
-    assert.equal(await page.locator('[data-saved-row="item:newsA"] [role=img]').count(), 0, "read now");
+    assert.deepEqual(again, ["newsB", "newsA", "newsD"], "the one saved again is the newest");
+    assert.equal(await page.locator('[data-saved-row="newsA"] [role=img]').count(), 0, "read now");
     assert.deepEqual(errors, []);
   } finally {
     await context.close();
@@ -459,13 +413,24 @@ test("the backup goes out as a file and comes back in with a report; a file that
       assert.equal(await page.getByRole("button", { name: words.exportFile }).count(), 0);
       await toggle.click();
       assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+      if (locale === "en") {
+        // On a phone what opened stands clear of the tab bar over the foot of the page.
+        const last = page.getByRole("button", { name: words.importFile, exact: true }),
+          bar = page.getByRole("navigation", { name: wordsFor(locale).tabBar });
+        await expect
+          .poll(async () => {
+            const [{ y, height }, over] = [(await last.boundingBox())!, (await bar.boundingBox())!];
+            return y + height - over.y;
+          })
+          .toBeLessThan(0);
+      }
       // Out: one file, named by the day, holding the references and the read marks and no content.
       const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: words.exportFile }).click()]);
       assert.match(download.suggestedFilename(), /^aimine-local-data-\d{4}-\d{2}-\d{2}\.json$/);
       const bundle = JSON.parse(readFileSync(await download.path(), "utf8"));
       assert.deepEqual(Object.keys(bundle).sort(), ["font", "read", "starred", "theme", "tracking", "version"]);
       assert.equal(bundle.version, 1);
-      assert.deepEqual(bundle.tracking, { [EVENT]: PLACE }, "with the place in each tracked event");
+      assert.deepEqual(bundle.tracking, { [EVENT]: PLACE }, "with the place in what is tracked");
       assert.deepEqual(bundle.starred, refs);
       assert.deepEqual(bundle.read, ["newsB", "newsC", "newsD"]);
       assert.ok(!JSON.stringify(bundle).includes("合成"), "no title or other content leaves with the backup");
@@ -489,9 +454,9 @@ test("the backup goes out as a file and comes back in with a report; a file that
       await expect.poll(() => textOf(page, "[data-saved-device] [role=status]")).toBe(report);
       assert.equal(await page.locator("[data-saved-device] [role=alert]").count(), 0);
       await settled(page);
-      await expect.poll(() => page.locator('[data-saved-row="item:newsE"]').count()).toBe(1);
+      await expect.poll(() => page.locator('[data-saved-row="newsE"]').count()).toBe(1);
       assert.equal(await savedCount(page), "10 / 500");
-      assert.equal(await page.locator('[data-saved-row="item:newsE"] [role=img]').count(), 0, "its read mark came with it");
+      assert.equal(await page.locator('[data-saved-row="newsE"] [role=img]').count(), 0, "its read mark came with it");
       assert.equal((await stored(page)).filter((ref) => ref.id === "newsA").length, 1);
       // The same file again adds nothing.
       await input.setInputFiles(file("backup.json", JSON.stringify(incoming)));
@@ -530,7 +495,7 @@ test("nothing saved, reads that fail, and a list the browser cannot read each sa
           assert.ok(empty.includes(words.emptyTitle) && empty.includes(words.emptyBody), empty);
           assert.equal(await page.locator("[data-saved-empty] a").getAttribute("href"), pathOf(locale, "/"));
           assert.equal(await savedCount(page), "0 / 500");
-          assert.equal(await page.locator("[data-saved-kinds], [data-saved-row], [data-saved-waiting]").count(), 0);
+          assert.equal(await page.locator("[data-saved-row], [data-saved-waiting]").count(), 0);
           assert.deepEqual(state.asked, [], "nothing saved, nothing asked");
           await page.getByRole("button", { name: words.backup, exact: true }).click();
           await page.getByLabel(words.importLabel).setInputFiles({
@@ -538,10 +503,8 @@ test("nothing saved, reads that fail, and a list the browser cannot read each sa
             mimeType: "application/json",
             buffer: Buffer.from(JSON.stringify({ version: 1, starred: seeded().slice(0, 2), read: [] })),
           });
-          await expect.poll(async () => (await rows(page)).flatMap(([, keys]) => keys as string[])).toEqual(["item:newsA", "item:newsB"]);
+          await expect.poll(async () => (await rows(page)).flatMap(([, keys]) => keys as string[])).toEqual(["newsA", "newsB"]);
           assert.equal(await page.locator("[data-saved-empty]").count(), 0);
-          // One kind saved: no switch.
-          assert.equal(await page.locator("[data-saved-kinds]").count(), 0);
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
           assert.deepEqual(errors, []);
         } finally {
@@ -550,44 +513,41 @@ test("nothing saved, reads that fail, and a list the browser cannot read each sa
       }
       // Reads that fail.
       {
-        Object.assign(state, { news: "failed", policies: "withdrawn" });
+        state.failing = true;
         const { context, page, errors, requests } = await open(width, locale);
         try {
           await page.goto(address, { waitUntil: "load" });
           await settled(page).catch((error) => {
             throw new Error(`${error}\n${requests.join(" ")}`);
           });
-          // Nothing could be read: nothing is shown as content; what failed (five news) can be tried again, and what is not
-          // public (two regulations) removed.
+          // Nothing could be read: nothing is shown as content, nothing is said to be gone, and it can be tried again.
           assert.deepEqual(await rows(page), []);
           assert.equal(await page.locator("[data-saved-unknown]").getAttribute("data-saved-unknown"), "5");
           // A read that failed is not asked again by itself until the next round.
           const asked = state.asked.length;
           await page.waitForTimeout(1500);
           assert.equal(state.asked.length, asked);
-          assert.equal(await page.locator("[data-saved-gone]").getAttribute("data-saved-gone"), "2");
+          assert.equal(await page.locator("[data-saved-gone]").count(), 0);
           assert.ok((await textOf(page, "[data-saved-unknown]")).includes(fill(words.unknown, { count: 5 })));
           assert.equal(await savedCount(page), "9 / 500", "what is saved is still saved");
-          Object.assign(state, { news: "ok", policies: "ok" });
+          state.failing = false;
           await page.locator("[data-saved-unknown] button").first().click();
           await settled(page);
-          await expect.poll(async () => (await rows(page)).flatMap(([, keys]) => keys as string[]).length).toBe(6);
+          await expect.poll(async () => (await rows(page)).flatMap(([, keys]) => keys as string[]).length).toBe(4);
           assert.equal(await page.locator("[data-saved-unknown]").count(), 0);
           assert.equal(await page.locator("[data-saved-gone]").getAttribute("data-saved-gone"), "1");
-          // A later check that fails: news keeps its last reading and the page says so; regulations are not shown unconfirmed.
-          Object.assign(state, { news: "failed", policies: "failed" });
+          // A later check that fails: each keeps its last reading, and the page says so.
+          state.failing = true;
           await page.evaluate(() => window.dispatchEvent(new Event("focus")));
           await page.locator("[data-saved-stale]").waitFor();
-          const shown = (await rows(page)).flatMap(([, keys]) => keys as string[]);
-          assert.deepEqual(shown.filter((each) => each.startsWith("item:")).length, 4);
-          assert.deepEqual(shown.filter((each) => each.startsWith("policy:")).length, 0);
+          assert.equal((await rows(page)).flatMap(([, keys]) => keys as string[]).length, 4);
           assert.ok((await textOf(page, "[data-saved-stale]")).includes(words.stale));
-          assert.equal(await page.locator("[data-saved-unknown]").getAttribute("data-saved-unknown"), "2");
+          assert.equal(await page.locator("[data-saved-unknown]").count(), 0);
           assert.equal(await page.locator("[data-saved-gone]").getAttribute("data-saved-gone"), "1", "what was known not to be public stays so");
-          Object.assign(state, { news: "ok", policies: "ok" });
+          state.failing = false;
           await page.locator("[data-saved-stale] button").click();
-          await expect.poll(() => page.locator("[data-saved-stale], [data-saved-unknown]").count()).toBe(0);
-          assert.equal((await rows(page)).flatMap(([, keys]) => keys as string[]).length, 6);
+          await expect.poll(() => page.locator("[data-saved-stale]").count()).toBe(0);
+          assert.equal((await rows(page)).flatMap(([, keys]) => keys as string[]).length, 4);
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
           assert.deepEqual(errors, []);
         } finally {
@@ -598,9 +558,8 @@ test("nothing saved, reads that fail, and a list the browser cannot read each sa
       // it is the empty page, not a blank one.
       {
         reset();
-        Object.assign(state, { policies: "withdrawn" });
         const { context, page, errors } = await open(width, locale, [
-          { type: "policy", id: POLICY.id, savedAt: new Date(Date.now() - 86_400_000).toISOString() },
+          { type: "item", id: "withdrawn1", savedAt: new Date(Date.now() - 86_400_000).toISOString() },
         ]);
         try {
           await page.goto(address, { waitUntil: "load" });
@@ -646,14 +605,14 @@ test("every saved reference the old page lists is on one of the new page's two h
     await expect.poll(async () => (await links()).length, { timeout: 10_000 }).toBe(8);
     const old = await links();
     const oldText = await page.locator("main").innerText();
-    // It opens on the events; the articles are one press away.
+    // It opens on what is tracked; the articles are one press away.
     await page.goto(`${webs.new.origin}/starred`, { waitUntil: "networkidle" });
     await page.locator("[data-board]").waitFor();
-    const events = await links();
+    const tracked = { links: await links(), text: await page.locator("[data-saved]").innerText() };
     await page.getByRole("link", { name: trackingWords("zh").articles }).click();
     await settled(page);
-    assert.deepEqual([...events, ...(await links())].sort(), old);
-    const now = await page.locator("[data-saved]").innerText();
+    assert.deepEqual([...tracked.links, ...(await links())].sort(), old);
+    const now = tracked.text + (await page.locator("[data-saved]").innerText());
     for (const title of [...ITEMS.slice(0, 4).map((each) => each.title), POLICY.title]) assert.ok(oldText.includes(title) && now.includes(title), title);
     assert.deepEqual(errors, []);
   } finally {

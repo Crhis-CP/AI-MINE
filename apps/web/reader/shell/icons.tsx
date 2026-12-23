@@ -76,6 +76,7 @@ const PATHS = {
   moon: <path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z" />,
   chevronDown: <path d="M6 9l6 6 6-6" />,
   arrowUp: <path d="M12 19V5M6 11l6-6 6 6" />,
+  arrowDown: <path d="M12 5v14M6 13l6 6 6-6" />,
   // The reading page (TASK-0901).
   arrowLeft: <path d="M19 12H5M11 18l-6-6 6-6" />,
   arrowUpRight: <path d="M7 17L17 7M8 7h9v9" />,

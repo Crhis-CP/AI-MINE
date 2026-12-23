@@ -13,8 +13,13 @@ export const foldLaw = (text: string) =>
 
 /** 在第一栏对上是 1，第二栏 1/2，第三栏 1/3；哪栏都没有是 0。 */
 function weigh(fields: readonly string[], part: string): number {
-  const at = fields.findIndex((field) => field.includes(part));
-  return at < 0 ? 0 : 1 / (at + 1);
+  const at = (hit: (field: string) => boolean) => 1 / (fields.findIndex(hit) + 1 || Number.POSITIVE_INFINITY);
+  if (!/^\d/.test(part)) return at((field) => field.includes(part));
+  // 数字要从头对上：找“7”不会碰到“2027”；打到一半的“136”先找到“1366”，分数低一些。
+  return Math.max(
+    at((field) => ` ${field} `.includes(` ${part} `)),
+    at((field) => ` ${field}`.includes(` ${part}`)) * 0.6,
+  );
 }
 
 /** 问句里的虚词：整句对不上、拆开看的时候不算数。 */
@@ -28,9 +33,12 @@ function wordScore(fields: readonly string[], word: string): number {
   return Math.max(whole, hit >= 0.5 ? (pairs.reduce((sum, part) => sum + part, 0) / pairs.length) * 0.8 : 0);
 }
 
+/** 文号怎么写都一样：“第1366/2026号总统令”“总统令 1366/2026号”，数字前后的“第”和“号”不算数。 */
+const plainNumbers = (query: string) => query.replace(/第\s*(?=\d)/gu, " ").replace(/(?<=\d)\s*号/gu, " ");
+
 /** 0 是没对上；fields 越靠前越要紧，已经用 foldLaw 收拾过。 */
 export function lawScore(fields: readonly string[], query: string): number {
-  const words = foldLaw(query).split(" ").filter(Boolean);
+  const words = foldLaw(plainNumbers(query)).split(" ").filter(Boolean);
   const scores = words.map((word) => wordScore(fields, word));
   return scores.length && scores.every(Boolean) ? scores.reduce((sum, score) => sum + score, 0) / scores.length : 0;
 }

@@ -867,8 +867,8 @@ export const PHRASES = {
   "AI矿策 整理各来源的资讯，提供原文与 AI 中文译文阅读，原文版权归原作者或来源所有。如果你是来源方，希望更正、下架或调整展示方式，可以通过":
     "AI矿策 organises news from its sources and offers the original text with an AI Chinese translation; copyright belongs to the original author or source. If you own a source and want a correction, a takedown or a change in how it is shown, use the",
   "本文为中文原文，英文界面不提供译本。": "This document is in Chinese; the English interface does not provide a translation.",
-  "追踪：追踪着事件时，打开本站其他页面也会发送这些事件的编号，十分钟内最多一次，用来显示有几件事变了；本站不记录谁在追踪什么。":
-    "Tracking: while you track events, opening other pages of this site also sends those events' ids, at most once every ten minutes, to show how many of them have changed. This site keeps no record of who tracks what.",
+  "追踪：追踪着事件或法规时，打开本站其他页面也会发送它们的编号，十分钟内最多一次，用来显示有几件变了；本站不记录谁在追踪什么。":
+    "Tracking: while you track events or laws, opening other pages of this site also sends their ids, at most once every ten minutes, to show how many of them have changed. This site keeps no record of who tracks what.",
   "访问统计：本站自己统计访问量，不用 Cookie，不接第三方统计；把网络地址和浏览器信息做成当天（日活）和当月（月活）的匿名哈希，盐每天、每月更换并销毁，原始地址不保存；只保留按天、按月的汇总数字。":
     "Visit statistics: this site counts its own visits, with no cookies and no third-party analytics. Your network address and browser details are turned into an anonymous hash for the day (daily visitors) and for the month (monthly visitors); the salt changes every day and every month and is destroyed, and the original address is never stored. Only daily and monthly totals are kept.",
   "AI-MINE（AI矿策）— 全球矿业资讯、法规政策与金属价格": "AI-MINE (AI Mining Policy) — Global mining news, policy and metal prices",

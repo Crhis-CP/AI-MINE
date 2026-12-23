@@ -101,7 +101,7 @@ const SAMPLE: Register = {
         { rule: "fee", change: "changed", now: "每年 200 比索", ...said },
         { rule: "who", change: "restated", now: "矿主", ...said },
       ],
-      ahead: [{ every: "06-30", kind: "pay", what: "交上半年的年费", ...said }],
+      ahead: [{ every: "06-30", kind: "pay", what: "交上半年的年费", who: "矿主", rule: "fee", ...said }],
     }),
     doc("draft", "2026-12-01", {
       kind: "draft",
@@ -115,7 +115,11 @@ const SAMPLE: Register = {
       importance: 2,
       sets: ["fees"],
       project: { name: "示例铜矿", place: "AR-J", invest_by: "2028-12-31" },
-      ahead: [{ day: "2028-12-31", kind: "invest", what: "投满", ...said }],
+      ahead: [
+        { day: "2027-01-08", kind: "comment", what: "环评提意见截止", who: "任何人", ...said },
+        { day: "2028-12-31", kind: "invest", what: "投满", ...said },
+      ],
+      derived: { "2027-01-08": "公布次日起数 15 个工作日" },
     }),
     doc("replace", "2026-12-20", {
       dates: { published: "2026-12-20", effective: "2027-02-01" },
@@ -177,6 +181,19 @@ test("一条规定的先后由各份文件排出来，“原来”接着前一�
     before.groups[0]!.rules[0]!.proposed.map((step) => [step.now, step.before]),
     [["每年 300 比索", "每年 200 比索"]],
   );
+  // 中间重写过一遍的不算改：“原来”还是上一次真正改动时的写法，草案也一样。
+  const again = doc("again", "2026-11-10", { changes: [{ rule: "fee", change: "restated", now: "每年 200", ...said }] });
+  const retold = (without?: string) =>
+    ruleSetView(read({ ...SAMPLE, documents: [...SAMPLE.documents.filter(({ id }) => id !== without), again] }, "2026-12-23").reading, "fees")!.groups[0]!
+      .rules[0]!;
+  assert.deepEqual(
+    retold().steps.map((step) => step.before),
+    [null, "每年 100 比索", null, "每年 200 比索"],
+  );
+  assert.deepEqual(
+    retold("replace").proposed.map((step) => step.before),
+    ["每年 200 比索"],
+  );
   assert.equal(ruleSetView(reading, "absent"), null);
   // 写它的文件有有效期的，一步和速查卡都带上哪天到期：过了那天又没有新的一份，读的人才知道不能当现行规定。
   const ending = SAMPLE.documents.map((row) => (row.id === "raise" ? { ...row, dates: { ...row.dates, expires: "2026-12-31" } } : row));
@@ -187,6 +204,21 @@ test("一条规定的先后由各份文件排出来，“原来”接着前一�
   );
   const [card] = ruleSetsView(lapsing, Q.sets()).items;
   assert.deepEqual([card!.facts[0]!.now, card!.facts[0]!.until], ["每年 200 比索", "2026-12-31"]);
+});
+
+test("速查卡和搜到的规定：已经公布、还没到的下一步写明哪天起、改成什么；到了那天就不再写", () => {
+  const fact = (today: string) => {
+    const { items, matches } = ruleSetsView(read(SAMPLE, today).reading, Q.sets({ q: "年费" }));
+    assert.deepEqual(matches!.find((match) => match.rule === "fee")!.next, items[0]!.facts[0]!.next);
+    return [items[0]!.facts[0]!.now, items[0]!.facts[0]!.next];
+  };
+  assert.deepEqual(fact("2027-01-31"), ["每年 200 比索", { on: "2027-02-01", now: "每年 250 比索" }]);
+  assert.deepEqual(fact("2027-02-01"), ["每年 250 比索", null]);
+  // 重写一遍、内容没变的，不算下一步。
+  assert.equal(
+    ruleSetsView(read(SAMPLE, "2026-10-09").reading, Q.sets({ q: "年费谁来交" })).matches!.find((match) => match.rule === "who")!.next!.now,
+    "实际开采的人",
+  );
 });
 
 test("“今天”往后拨：征求意见到期、开始施行、被废止，状态和单子跟着变", () => {
@@ -204,10 +236,18 @@ test("“今天”往后拨：征求意见到期、开始施行、被废止，�
   const dates = (today: string, projects = "false") => datesView(read(SAMPLE, today).reading, Q.dates({ projects })).items.map((day) => [day.date, day.what]);
   assert.deepEqual(dates("2026-12-31"), [
     ["2026-12-31", "征求意见截止"],
+    // 一个项目的环评，谁都能提意见；它自己哪天投满，不进这张单子。
+    ["2027-01-08", "环评提意见截止"],
     ["2027-02-01", "开始施行"],
     // 交年费的那条到 2 月 1 日就被新规定废止，6 月 30 日不再提。
   ]);
-  assert.deepEqual(dates("2027-01-01"), [["2027-02-01", "开始施行"]]);
+  assert.deepEqual(dates("2027-01-09"), [["2027-02-01", "开始施行"]]);
+  // 每个日子写清说的是哪一条规定、是不是推算的；卡片上单提一个日子时，先说是谁的事。
+  const kept = { ...SAMPLE, documents: SAMPLE.documents.filter(({ id }) => id !== "replace") };
+  const entry = (id: string) => read(kept, "2026-12-31").reading.entries.find(({ listed }) => listed.id === id)!;
+  assert.deepEqual([entry("raise").days[0]!.rule, entry("mine").days[0]!.rule], [{ id: "fee", set: "fees" }, null]);
+  assert.deepEqual([entry("raise").days[0]!.derived, entry("mine").days[0]!.derived], [null, "公布次日起数 15 个工作日"]);
+  assert.deepEqual([entry("raise").listed.next!.what, entry("mine").listed.next!.what], ["矿主：交上半年的年费", "任何人：环评提意见截止"]);
   assert.equal(answers(read(SAMPLE, "2026-12-31")).briefs.find((brief) => brief.id === "draft")!.comment_how, "发邮件到 ley@gov.invalid");
   assert.deepEqual(dates("2027-02-02", "true"), [["2028-12-31", "投满"]]);
   // 每年都有的日子，过了有效期就没有下一次。
@@ -257,11 +297,12 @@ test("追踪：一步一个固定编号，新来的排在前面；文件和一�
       ["replace", "mine"],
     ],
   );
-  // 只管一个项目的日子不算整套规定的；征求意见的截止日、开始施行的日子算。
+  // 一个项目自己的期限不算整套规定的；征求意见的截止日、开始施行的日子算。
   assert.deepEqual(
     set!.next.map((next) => [next.when, next.what]),
     [
       ["2026年12月31日", "征求意见截止"],
+      ["2027年1月8日", "任何人：环评提意见截止"],
       ["2027年2月1日", "开始施行"],
     ],
   );
@@ -319,6 +360,33 @@ test("新变化：头条一件，最近 30 天按重要度，再往前按月，�
   assert.equal(view("2026-12-23", { jurisdiction: "CN" }).lead, null);
 });
 
+test("选了一个省：先是它自己的，管着它的全国规定另列；一个项目只算在它所在的省", () => {
+  const { reading } = read(SAMPLE, "2026-12-23");
+  const ids = (cards: readonly contract.LawCard[]) => cards.map(({ id }) => id);
+  const changes = (jurisdiction?: string) => {
+    const { lead, recent, nationwide } = changesView(reading, Q.changes({ jurisdiction }));
+    return [lead?.id, ids(recent), ids(nationwide)];
+  };
+  assert.deepEqual(changes("AR-A"), ["salta", [], ["replace", "draft", "raise"]]);
+  // 全国的部门批的，项目在胡胡伊：胡胡伊的读者先看到它，萨尔塔的读者看不到。
+  assert.deepEqual(changes("AR-J"), [undefined, ["mine"], ["replace", "draft", "raise"]]);
+  assert.deepEqual(changes("AR").at(-1), [], "选了整个国家，没有另列的");
+  assert.deepEqual(changes().at(-1), []);
+  const sets = (q: object) => {
+    const { items, nationwide, matches } = ruleSetsView(reading, Q.sets(q));
+    return [items.map(({ id }) => id), nationwide.map(({ id }) => id), matches?.map(({ rule }) => rule)];
+  };
+  assert.deepEqual(sets({ jurisdiction: "AR-A", q: "矿权费" }), [[], ["fees"], ["fee"]]);
+  assert.deepEqual(sets({ jurisdiction: "CN", q: "矿权费" }), [[], [], []]);
+  assert.deepEqual(sets({}), [["fees"], [], undefined]);
+  const dates = (jurisdiction: string) => datesView(reading, Q.dates({ jurisdiction })).items.map(({ document }) => document.id);
+  assert.deepEqual([dates("AR-A"), dates("AR-J"), dates("CN")], [["draft", "replace"], ["draft", "mine", "replace"], []]);
+  assert.deepEqual(
+    documentsView(reading, Q.documents({ jurisdiction: "AR-J" })).items.map(({ id }) => id),
+    ["mine"],
+  );
+});
+
 test("筛选的份数：选了别的条件跟着变，选它自己不变；国家带上省，选中的一份没有也列出来", () => {
   const { reading } = read(SAMPLE, "2026-12-23");
   const places = (rows: contract.V3LawDocuments["places"]) => rows.map(({ place, count }) => [place.code, count]);
@@ -326,6 +394,7 @@ test("筛选的份数：选了别的条件跟着变，选它自己不变；国�
   assert.deepEqual(places(all.places), [
     ["AR", 6],
     ["AR-A", 1],
+    ["AR-J", 1],
   ]);
   assert.deepEqual(all.themes, [{ theme: "tax_finance", count: 6 }]);
   assert.deepEqual(
@@ -381,8 +450,16 @@ test("搜索：别的说法、问句、西语不带重音都找得到，对不�
   assert.ok(rule("外汇").every((match) => match.set.id === "ar-rigi"));
   assert.deepEqual(rule("钓鱼许可"), []);
   assert.equal(ruleSetsView(reading, Q.sets()).matches, null);
+  // 搜到很多条时只给前面的，总数照实写。
+  const many = ruleSetsView(reading, Q.sets({ q: "矿" }));
+  assert.ok(many.matches!.length === 60 && many.matches_total! > 60);
+  assert.deepEqual([ruleSetsView(reading, Q.sets()).matches_total, ruleSetsView(reading, Q.sets({ q: "钓鱼许可" })).matches_total], [null, 0]);
   const document = (q: object) => documentsView(reading, Q.documents(q));
-  assert.equal(document({ q: "1366/2026" }).items[0]!.id, "ar-decreto-1366-2026");
+  // 文号怎么写都找得到那一份，而且排第一；数字从头对，“7号”不会找出一堆 2027 年的。
+  for (const q of ["1366/2026", "第1366/2026号总统令", "1366/2026号", "总统令 1366/2026", "总统令1366", "136"])
+    assert.equal(document({ q }).items[0]!.id, "ar-decreto-1366-2026", q);
+  for (const q of ["自然资规〔2026〕7号", "自然资规2026 7号"]) assert.equal(document({ q }).items[0]!.id, "cn-zrg-2026-7", q);
+  assert.equal(document({ q: "第27.742号法律" }).items[0]!.id, "ar-ley-27742");
   assert.equal(document({ q: "矿业法典" }).items[0]!.id, "ar-codigo-de-mineria");
   assert.ok(document({ status: "consultation" }).items.every((row) => row.status === "consultation"));
   const month = document({ month: "2026-12", page_size: 5 });

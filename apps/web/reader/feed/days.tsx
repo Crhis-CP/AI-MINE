@@ -240,7 +240,13 @@ export function DayList({
   );
 }
 
-/** Numbered pages (the list stays crawlable), with previous / next at the ends and a jump field. `href` gives Chinese site paths. */
+/** Few enough pages to turn to any of them by its number, or by a couple of turns. */
+const FEW_PAGES = 7;
+
+/**
+ * Numbered pages (the list stays crawlable), with previous / next at the ends and, where there are many, a jump field.
+ * `href` gives Chinese site paths.
+ */
 export function Pagination({
   page,
   pageCount,
@@ -258,7 +264,7 @@ export function Pagination({
   if (pageCount <= 1) return null;
   const to = (p: number) => localizedPath(href(p), locale);
   const pages = [...new Set([1, pageCount, page - 2, page - 1, page, page + 1, page + 2].filter((p) => p >= 1 && p <= pageCount))].sort((a, b) => a - b);
-  const btn = "inline-flex h-9 min-w-9 items-center justify-center rounded-full px-2.5 text-[14px] transition-colors";
+  const btn = "inline-flex h-11 min-w-11 items-center justify-center rounded-full px-2.5 text-[15px] transition-colors lg:h-9 lg:min-w-9";
   return (
     <nav aria-label={words.pagination} className="mt-6 flex flex-wrap items-center justify-center gap-1">
       {page > 1 && (
@@ -283,32 +289,34 @@ export function Pagination({
           {words.nextPage} <Icon name="chevronRight" size={14} />
         </Link>
       )}
-      <form
-        className="ml-2 flex items-center gap-2 text-[14px]"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const value = Number(new FormData(event.currentTarget).get("jump"));
-          if (Number.isFinite(value)) navigate(to(Math.max(1, Math.min(pageCount, Math.floor(value)))));
-        }}
-      >
-        <label>
-          {words.jumpTo}{" "}
-          <input
-            name="jump"
-            type="number"
-            min="1"
-            required
-            defaultValue={page}
-            key={page}
-            aria-label={words.jumpLabel}
-            className="w-16 rounded-control border border-line bg-surface px-2 py-1"
-          />{" "}
-          {words.page}
-        </label>
-        <button type="submit" className={`${btn} border border-line`}>
-          {words.go}
-        </button>
-      </form>
+      {pageCount > FEW_PAGES && (
+        <form
+          className="ml-2 flex items-center gap-2 text-[15px]"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const value = Number(new FormData(event.currentTarget).get("jump"));
+            if (Number.isFinite(value)) navigate(to(Math.max(1, Math.min(pageCount, Math.floor(value)))));
+          }}
+        >
+          <label>
+            {words.jumpTo}{" "}
+            <input
+              name="jump"
+              type="number"
+              min="1"
+              required
+              defaultValue={page}
+              key={page}
+              aria-label={words.jumpLabel}
+              className="h-11 w-16 rounded-control border border-line bg-surface px-2 lg:h-9"
+            />{" "}
+            {words.page}
+          </label>
+          <button type="submit" className={`${btn} border border-line`}>
+            {words.go}
+          </button>
+        </form>
+      )}
     </nav>
   );
 }

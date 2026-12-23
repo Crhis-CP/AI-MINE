@@ -112,7 +112,8 @@ export function OpenRow({
               {title}
             </IntentLink>
           </h3>
-          {facts}
+          {/* The facts stand over the link that covers the row; a press on them is a press on it. */}
+          <div className="pointer-events-none">{facts}</div>
         </div>
         {next && (
           <p

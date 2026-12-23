@@ -1,7 +1,7 @@
 // The document of the rewritten reader (DEC-79). It carries what every reader page needs before any page code: the
 // release id the client error recovery compares, the theme set before the first paint, icons, feed and manifest
 // links, and a mark naming this implementation, so a preview or the start log can be checked against the page.
-import { Links, Meta, Outlet, Scripts, ScrollRestoration, type ShouldRevalidateFunctionArgs, useLocation, useRouteLoaderData } from "react-router";
+import { Links, Meta, Outlet, Scripts, ScrollRestoration, useLocation, useRouteLoaderData } from "react-router";
 import { SITE } from "@amp/industry/site";
 import { ICON_LINKS } from "../app/lib/icons.ts";
 import { useHydratedFlag } from "../app/lib/hydration.ts";
@@ -30,13 +30,11 @@ export function loader() {
 }
 
 /**
- * What the loader answers is fixed for the life of the process, so a change of the query on the same page (a filter,
- * a metal chosen on /metals) reads nothing here; a page whose own loader also stays put then asks the server nothing
- * (TASK-0941). Any other navigation keeps the default.
+ * What the loader answers is fixed for the life of the process, so it is read once a document: a page whose own loader
+ * stays put asks the server nothing (TASK-0941), and one that could not be reached fails alone, in the site's words and
+ * under its header; read along with it, this route failed too and left a bare error in place of the site (TASK-1071).
  */
-export function shouldRevalidate({ currentUrl, nextUrl, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  return currentUrl.pathname === nextUrl.pathname && currentUrl.search !== nextUrl.search ? false : defaultShouldRevalidate;
-}
+export const shouldRevalidate = () => false;
 
 export const links: Route.LinksFunction = () => [
   ...ICON_LINKS,

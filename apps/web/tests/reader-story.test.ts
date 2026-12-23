@@ -132,8 +132,8 @@ test("the soonest stated day still ahead is counted down to; a span that has beg
   assert.equal(upcoming([next("今天", today)], today).soon?.left, 0);
   // A day needs its year only when the year is in question.
   assert.deepEqual(
-    ["2027-01-10", "2028-01-01"].map((day) => dayLabel(day, today, false)),
-    ["1月10日", "2028年1月1日"],
+    ["2027-01-10", "2027-03-31", "2028-01-01"].map((day) => dayLabel(day, today, false)),
+    ["1月10日", "2027年3月31日", "2028年1月1日"],
   );
   const span = (start: string, end: string | null, by = false) => ({ start, end, by });
   assert.equal(spanLabel(span("2027-01-10", "2027-01-15"), today, false), "1月10日至15日");

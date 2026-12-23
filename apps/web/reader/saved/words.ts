@@ -1,15 +1,11 @@
 // The words of the saved articles and of the backup (TASK-0944). The English keeps the old phrase book's wording where
 // the old page had the line (apps/web/app/i18n/phrases.ts), including the messages the browser-side store answers in Chinese.
 import type { Locale } from "../i18n/locale.ts";
-import type { Kind, Period } from "./list.ts";
+import type { Period } from "./list.ts";
 
 const ZH = {
   headline: "收藏的文章，都在这里",
-  kindLabel: "类型",
-  all: "全部 {count}",
-  kinds: { item: "资讯 {count}", policy: "法规 {count}" } satisfies Record<Kind, string>,
   periods: { today: "今天", week: "本周", earlier: "更早" } satisfies Record<Period, string>,
-  tags: { item: "", policy: "法规" } satisfies Record<Kind, string>,
   unread: "未读",
   remove: "取消收藏",
   restore: "重新收藏",
@@ -43,11 +39,7 @@ export type SavedWords = typeof ZH;
 
 const EN: SavedWords = {
   headline: "Your saved articles are here",
-  kindLabel: "Kind",
-  all: "All {count}",
-  kinds: { item: "News {count}", policy: "Regulations {count}" },
   periods: { today: "Today", week: "This week", earlier: "Earlier" },
-  tags: { item: "", policy: "Regulation" },
   unread: "Unread",
   remove: "Remove from saved",
   restore: "Save again",

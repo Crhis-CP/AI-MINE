@@ -102,7 +102,7 @@ const api = createServer((req, res) => {
   res.setHeader("content-type", "application/json");
   res.setHeader("cache-control", "no-store");
   const answer = (value: unknown) => {
-    if (url.searchParams.get("q") === "并行测试" && ["/api/site/pool", "/api/site/policies"].includes(url.pathname)) {
+    if (url.searchParams.get("q") === "并行测试" && ["/api/site/pool", "/api/v3/policies/documents"].includes(url.pathname)) {
       const news = url.pathname === "/api/site/pool";
       const start = news ? "newsStart" : "policyStart";
       const first = searchTimes[start] === 0;
@@ -254,7 +254,7 @@ const api = createServer((req, res) => {
       ],
       latest: [{ id: "fixture-a", title: "可核对的矿业动态", source: "合成来源" }],
     });
-  if (url.pathname === "/api/site/policies") {
+  if (url.pathname === "/api/v3/policies/documents") {
     if (url.searchParams.get("q") === "超时测试") return;
     res.statusCode = 503;
     return answer({ code: "temporarily_unavailable" });
@@ -576,7 +576,7 @@ async function openQualifiedReader(page: Page, path = "/all", expectedVersion = 
     await expect(page.getByRole("button", { name: "加载最新", exact: true })).toHaveCount(0);
     if (deepTimeline) await expect(page.getByRole("heading", { name: "新到的矿业动态" }).first()).toBeVisible();
     else {
-      if (path === "/starred") await expect(page.locator('[data-saved-row="item:fixture-a"]')).toContainText("可核对的矿业动态");
+      if (path === "/starred") await expect(page.locator('[data-saved-row="fixture-a"]')).toContainText("可核对的矿业动态");
       else await expect(page.getByRole("heading", { name: "可核对的矿业动态" })).toBeVisible();
       await expect(page.getByRole("heading", { name: "新到的矿业动态" })).toHaveCount(0);
     }
@@ -719,7 +719,7 @@ test("mobile controls, content refresh, saved withdrawal and system theme work i
   await expect(page.getByRole("button", { name: "加载最新" })).toHaveCount(0);
   await openQualifiedReader(page, "/starred", "2");
   // The saved page is the rewritten one (TASK-0942): a row per save; an unread one carries a dot, a read one nothing.
-  const savedRow = page.locator('[data-saved-row="item:fixture-a"]');
+  const savedRow = page.locator('[data-saved-row="fixture-a"]');
   await expect(savedRow).toContainText("可核对的矿业动态");
   await expect(savedRow.getByRole("img", { name: "未读" })).toHaveCount(0);
   await page.route("**/api/site/items/saved?**", (route) => route.fulfill({ status: 503, contentType: "application/json", body: "{}" }));
@@ -1175,7 +1175,7 @@ test("saved references import/export and partial refresh preserve usable content
       // The saved page is the rewritten one (TASK-0942, TASK-1043). Only articles are saved, so it opens on them: a row per
       // save, backup and import in one place.
       await page.goto(`${origin}/starred`);
-      const row = (id: string) => page.locator(`[data-saved-row="item:${id}"]`);
+      const row = (id: string) => page.locator(`[data-saved-row="${id}"]`);
       const staleNote = page.locator("[data-saved-stale]");
       await expect(row("fixture-a")).toContainText("可核对的矿业动态");
       await page.getByRole("button", { name: "备份", exact: true }).click();

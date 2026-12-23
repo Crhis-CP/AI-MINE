@@ -124,10 +124,10 @@
         {
           "rule": "glacier-assessment",
           "change": "new",
-          "now": "没被禁止的活动，开工前要做环评，按规模再做战略环评",
+          "now": "没被禁止的活动，开工前要做环评，按规模再做战略环评，都要征求公众意见",
           "note": "救援、走路或滑雪去做的科考、不用机动设备的户外运动，不用做。",
           "clause": "第7条",
-          "quote": "estarán sujetas a un procedimiento de evaluación de impacto ambiental y evaluación ambiental estratégica, según corresponda conforme a su escala de intervención … en forma previa a su autorización y ejecución … a) De rescate, derivado de emergencias; b) Científicas, realizadas a pie o sobre esquíes … c) Deportivas, incluyendo andinismo, escalada y deportes no motorizados"
+          "quote": "estarán sujetas a un procedimiento de evaluación de impacto ambiental y evaluación ambiental estratégica, según corresponda conforme a su escala de intervención, en el que deberá garantizarse una instancia de participación ciudadana … en forma previa a su autorización y ejecución … a) De rescate, derivado de emergencias; b) Científicas, realizadas a pie o sobre esquíes … c) Deportivas, incluyendo andinismo, escalada y deportes no motorizados"
         },
         {
           "rule": "glacier-fine",
@@ -183,9 +183,9 @@
         {
           "rule": "glacier-which",
           "change": "changed",
-          "now": "只保护能存水、供水的；省里查明没有这个作用的，不再受这部法律保护",
+          "now": "只保护能存水、供水的；省里查明没有这个作用的，不再受这部法律保护，一般的环境法照管",
           "clause": "第1、3条",
-          "quote": "con el objeto de preservarlos como reservas estratégicas de recursos hídricos y como proveedores de agua para la recarga de cuencas hidrográficas … no cumple con las funciones previstas en el primer párrafo del artículo 1°, se considerará que el glaciar o la geoforma periglacial en cuestión no está alcanzada por las previsiones de la presente ley"
+          "quote": "con el objeto de preservarlos como reservas estratégicas de recursos hídricos y como proveedores de agua para la recarga de cuencas hidrográficas … no cumple con las funciones previstas en el primer párrafo del artículo 1°, se considerará que el glaciar o la geoforma periglacial en cuestión no está alcanzada por las previsiones de la presente ley, sin perjuicio de la protección general que le corresponda con arreglo a la Ley General del Ambiente, 25.675"
         },
         {
           "rule": "glacier-who",

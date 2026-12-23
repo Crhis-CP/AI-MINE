@@ -65,7 +65,7 @@ export function tabIsActive(entry: NavEntry, path: string): boolean {
   return (entry.activePaths ?? [entry.to]).some((p) => under(pathname, p));
 }
 
-/** Pages that read best without the tab bar: an article, an event, one report, one policy. */
+/** Pages that read best without the tab bar: an article, an event, one report, one law, one set of rules. */
 export function hidesTabBar(path: string): boolean {
-  return /^\/(?:items|story)\/|^\/(?:daily|weekly|monthly)\/(?!archive(?:\/|$))[^/]+$|^\/policies\/(?!reports(?:\?|$))/.test(basePath(path));
+  return /^\/(?:items|story)\/|^\/(?:daily|weekly|monthly)\/(?!archive(?:\/|$))[^/]+$|^\/policies\/(?!(?:reports|rules|all)(?:\?|$))/.test(basePath(path));
 }

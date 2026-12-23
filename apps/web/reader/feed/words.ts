@@ -7,12 +7,6 @@ const ZH = {
   // The page (app/routes/all.tsx).
   allNews: "全部矿业动态",
   searchTitle: "搜索“{q}”",
-  policyResults: "法规政策搜索结果",
-  policies: "法规政策",
-  policyCount: "（{total} 条）",
-  allPolicyResults: "查看全部法规结果 →",
-  policyFailed: "法规结果暂时无法读取，可进入法规栏目重试。",
-  policyNone: "未找到相符的法规文书。",
   pageWord: "第",
   pageOfTotal: "页 · 共",
   groupsWord: "组动态",
@@ -154,12 +148,6 @@ type Key = keyof typeof ZH;
 const EN: Record<Key, string> = {
   allNews: "All mining news",
   searchTitle: "Search “{q}”",
-  policyResults: "Policy & regulation results",
-  policies: "Policy & regulation ",
-  policyCount: " ({total})",
-  allPolicyResults: "See all regulation results →",
-  policyFailed: "Regulation results can't be loaded right now; retry in the Policy section.",
-  policyNone: "No matching regulations found.",
   pageWord: "Page",
   pageOfTotal: "·",
   groupsWord: "news groups",
@@ -300,3 +288,22 @@ const NEW_EN: typeof NEW_ZH = { anyPlace: "Global", category: "Category", filter
 export type FeedWords = Record<Key | keyof typeof NEW_ZH, string>;
 const WORDS: Record<Locale, FeedWords> = { zh: { ...ZH, ...NEW_ZH }, en: { ...EN, ...NEW_EN } };
 export const feedWords = (locale: Locale): FeedWords => WORDS[locale];
+
+/** What a search's laws are told with (TASK-1071); the old page's lines for them named another section. */
+const LAWS: Record<Locale, { count: string; all: string; failed: string; none: string; noNews: string }> = {
+  zh: {
+    count: "（{total} 份）",
+    all: "查看全部 →",
+    failed: "暂时读不出来，可以到“法律法规”里搜。",
+    none: "没有找到相符的法律法规。",
+    noNews: "资讯里没有找到",
+  },
+  en: {
+    count: " ({total})",
+    all: "See all →",
+    failed: "Can't be read right now; you can search in Laws & regulations.",
+    none: "No matching laws or regulations.",
+    noNews: "No news found",
+  },
+};
+export const lawSearchWords = (locale: Locale) => LAWS[locale];

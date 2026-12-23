@@ -135,10 +135,10 @@ test("a page whose own route shows an error is not counted; the next real page i
   const blocked = await isolateBrowser(context, [origin]),
     page = await context.newPage();
   const start = beacons.length;
-  // A policy the api does not have: the policy route's own error boundary draws inside the reader layout.
+  // A law the api does not have: the page's own error boundary draws inside the reader layout.
   const response = await page.goto(`${origin}/policies/no-such-policy`, { waitUntil: "networkidle" });
   assert.equal(response?.status(), 404);
-  await expect(page.getByText("这篇法规当前不可查看")).toBeVisible();
+  await expect(page.getByText("没有这份文件")).toBeVisible();
   await page.waitForTimeout(500);
   assert.equal(beacons.length, start, "the error page sent no beacon");
   await page.goto(`${origin}/privacy`, { waitUntil: "networkidle" });

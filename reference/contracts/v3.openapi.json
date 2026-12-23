@@ -701,6 +701,12 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
             "type": "string"
           },
+          "derived": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "document": {
             "$ref": "#/components/schemas/LawDocumentRef"
           },
@@ -777,6 +783,35 @@
             "minLength": 1,
             "type": "string"
           },
+          "rule": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "maxLength": 80,
+                    "minLength": 1,
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "type": "string"
+                  },
+                  "set": {
+                    "maxLength": 80,
+                    "minLength": 1,
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "set"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "sets": {
             "items": {
               "$ref": "#/components/schemas/LawSetRef"
@@ -804,7 +839,9 @@
           "place",
           "document",
           "sets",
+          "rule",
           "one_project",
+          "derived",
           "clause",
           "quote",
           "quote_language",
@@ -1003,6 +1040,34 @@
             "minLength": 1,
             "type": "string"
           },
+          "next": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "now": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "on": {
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "on",
+                  "now"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "now": {
             "type": [
               "string",
@@ -1035,7 +1100,8 @@
           "until",
           "changed_on",
           "before",
-          "before_state"
+          "before_state",
+          "next"
         ],
         "type": "object"
       },
@@ -1671,6 +1737,12 @@
               }
             ]
           },
+          "investment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "joined": {
             "anyOf": [
               {
@@ -1704,6 +1776,7 @@
           "company",
           "minerals",
           "amount_usd",
+          "investment",
           "joined",
           "invest_by"
         ],
@@ -12763,6 +12836,12 @@
               }
             ]
           },
+          "nationwide": {
+            "items": {
+              "$ref": "#/components/schemas/LawCard"
+            },
+            "type": "array"
+          },
           "places": {
             "items": {
               "$ref": "#/components/schemas/LawPlaceCount"
@@ -12790,6 +12869,7 @@
           "lead",
           "recent",
           "earlier",
+          "nationwide",
           "places",
           "themes",
           "coverage"
@@ -13236,6 +13316,34 @@
                       "minLength": 1,
                       "type": "string"
                     },
+                    "next": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "now": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "on": {
+                              "format": "date",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "on",
+                            "now"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "now": {
                       "type": [
                         "string",
@@ -13277,6 +13385,7 @@
                     "changed_on",
                     "before",
                     "before_state",
+                    "next",
                     "document"
                   ],
                   "type": "object"
@@ -13287,6 +13396,24 @@
                 "type": "null"
               }
             ]
+          },
+          "matches_total": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nationwide": {
+            "items": {
+              "$ref": "#/components/schemas/LawSetCard"
+            },
+            "type": "array"
           },
           "places": {
             "items": {
@@ -13300,7 +13427,9 @@
           "generated_at",
           "as_of",
           "items",
+          "nationwide",
           "matches",
+          "matches_total",
           "places",
           "coverage"
         ],
@@ -23840,6 +23969,12 @@
                     "module_notice": {
                       "$ref": "#/components/schemas/ModuleNotice"
                     },
+                    "nationwide": {
+                      "items": {
+                        "$ref": "#/components/schemas/LawCard"
+                      },
+                      "type": "array"
+                    },
                     "places": {
                       "items": {
                         "$ref": "#/components/schemas/LawPlaceCount"
@@ -23867,6 +24002,7 @@
                     "lead",
                     "recent",
                     "earlier",
+                    "nationwide",
                     "places",
                     "themes",
                     "coverage"
@@ -26304,6 +26440,34 @@
                                 "minLength": 1,
                                 "type": "string"
                               },
+                              "next": {
+                                "anyOf": [
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "now": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "on": {
+                                        "format": "date",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "on",
+                                      "now"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "now": {
                                 "type": [
                                   "string",
@@ -26345,6 +26509,7 @@
                               "changed_on",
                               "before",
                               "before_state",
+                              "next",
                               "document"
                             ],
                             "type": "object"
@@ -26356,8 +26521,26 @@
                         }
                       ]
                     },
+                    "matches_total": {
+                      "anyOf": [
+                        {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "module_notice": {
                       "$ref": "#/components/schemas/ModuleNotice"
+                    },
+                    "nationwide": {
+                      "items": {
+                        "$ref": "#/components/schemas/LawSetCard"
+                      },
+                      "type": "array"
                     },
                     "places": {
                       "items": {
@@ -26371,7 +26554,9 @@
                     "generated_at",
                     "as_of",
                     "items",
+                    "nationwide",
                     "matches",
+                    "matches_total",
                     "places",
                     "coverage"
                   ],

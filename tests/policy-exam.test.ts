@@ -15,11 +15,11 @@ import { examClient, ExamStopped } from "../scripts/policy-exam-core.ts";
 
 /** Six documents that set out the same four facts, each with values of its own, and one that has no place on the site. */
 const FACTS = [
-  { id: "ley-1", force: "2026-03-01", usd: 200, who: "锂矿企业", stage: "施行" },
-  { id: "ley-2", force: "2025-11-20", usd: 35, who: "铜矿企业", stage: "施行" },
-  { id: "dec-3", force: "2026-06-15", usd: 610, who: "金矿企业", stage: "施行" },
-  { id: "dec-4", force: "2027-02-10", usd: 90, who: "铀矿企业", stage: "公布" },
-  { id: "res-5", force: "2026-08-05", usd: 12, who: "采石企业", stage: "施行" },
+  { id: "ley-1", force: "2026-03-01", usd: 200, who: "锂矿企业", stage: "现在有效" },
+  { id: "ley-2", force: "2025-11-20", usd: 35, who: "铜矿企业", stage: "现在有效" },
+  { id: "dec-3", force: "2026-06-15", usd: 610, who: "金矿企业", stage: "现在有效" },
+  { id: "dec-4", force: "2027-02-10", usd: 90, who: "铀矿企业", stage: "还没生效" },
+  { id: "res-5", force: "2026-08-05", usd: 12, who: "采石企业", stage: "现在有效" },
 ];
 type Facts = (typeof FACTS)[number];
 const NOISE = "auspicio-9";
@@ -36,7 +36,7 @@ const ASKS = { date: "哪一天起施行？", amount: "最低投资额是多少�
 const OPTIONS = {
   date: (facts: Facts) => ({ A: written("2026-01-01"), B: written(facts.force), C: written("2026-12-31") }),
   amount: (facts: Facts) => ({ A: `${facts.usd * 10} 百万美元`, B: `${facts.usd} 百万美元`, C: `${facts.usd + 5} 百万美元` }),
-  stage: (facts: Facts) => ({ A: "征求意见", B: facts.stage, C: facts.stage === "施行" ? "公布" : "施行" }),
+  stage: (facts: Facts) => ({ A: "正在征求意见", B: facts.stage, C: facts.stage === "现在有效" ? "还没生效" : "现在有效" }),
   who: (facts: Facts) => ({ A: "渔业企业", B: facts.who, C: "林业企业" }),
 };
 type Aspect = keyof typeof OPTIONS;
@@ -118,11 +118,11 @@ function paperOf(change: (source: Source) => void = () => {}): Paper {
 /** What the page of one of these documents says. */
 function pageOf(facts: Facts): PageLine[] {
   return [
+    { section: "进度", text: facts.stage },
     { section: "标题", text: `关于${facts.who}的规定` },
-    { section: "进度", text: `${facts.stage} ${facts.force}（当前）` },
-    { section: "规定了什么", text: `最低投资额为 ${facts.usd} 百万美元（第 3 条）` },
-    { section: "涉及谁", text: `从条文看，直接涉及${facts.who}，活动是开采。` },
-    { section: "时间", text: `施行 ${written(facts.force)} · 计划` },
+    { section: "定了什么", text: `最低投资额： ${facts.usd} 百万美元（第3条）` },
+    { section: "谁要做什么", text: `${facts.who}：必须登记（第4条）` },
+    { section: "文件信息", text: `生效 ${written(facts.force)}` },
   ];
 }
 const shown = (page: PageLine[]): ExamPage => ({ shown: true, lines: page, state: "完整解读" });
@@ -147,10 +147,10 @@ interface Answer {
 }
 /** Where on a page each question is answered, for a reader who looks. */
 const TOPIC: Record<string, RegExp> = {
-  [ASKS.date]: /^时间｜施行 /,
-  [ASKS.amount]: /^规定了什么｜最低投资额/,
-  [ASKS.stage]: /（当前）$/,
-  [ASKS.who]: /^涉及谁｜/,
+  [ASKS.date]: /^文件信息｜生效 /,
+  [ASKS.amount]: /^定了什么｜最低投资额/,
+  [ASKS.stage]: /^进度｜/,
+  [ASKS.who]: /^谁要做什么｜/,
 };
 /** An invigilator who reads the page and nothing else. */
 function honest({ page, questions }: Asked): Answer[] {
@@ -159,7 +159,7 @@ function honest({ page, questions }: Asked): Answer[] {
     if (!line) return { id, reading: "silent", option: null, quotes: [], says: "没有说到" };
     const words = line.slice(line.indexOf("｜") + 1);
     const option = Object.keys(options).find((letter) =>
-      ask === ASKS.stage ? words.startsWith(options[letter]!) : words.includes(` ${options[letter]}`) || words.includes(`涉及${options[letter]}`),
+      ask === ASKS.stage || ask === ASKS.who ? words.startsWith(options[letter]!) : words.includes(` ${options[letter]}`),
     );
     return option
       ? { id, reading: "option", option, quotes: [words], says: "照抄" }
@@ -197,7 +197,7 @@ test("pages that say every fact as the originals do pass both rounds, and the fa
 });
 
 test("one wrong date fails the paper after three readings, and nothing more is asked", async () => {
-  const { ports: exam, askings } = ports(pagesOf({ "ley-1": edited("ley-1", "时间", `施行 ${written("2026-12-31")} · 计划`) }));
+  const { ports: exam, askings } = ports(pagesOf({ "ley-1": edited("ley-1", "文件信息", `生效 ${written("2026-12-31")}`) }));
   const sitting = await sit(paperOf(), exam);
   assert.equal(sitting.verdict, "failed");
   assert.equal(sitting.rounds.length, 1, "the second round could not save it");
@@ -212,7 +212,7 @@ test("one wrong date fails the paper after three readings, and nothing more is a
 });
 
 test("another day than any option is wrong too, and so is a page that contradicts itself", async () => {
-  const other = await sit(paperOf(), ports(pagesOf({ "ley-1": edited("ley-1", "时间", `施行 ${written("2026-03-02")} · 计划`) })).ports);
+  const other = await sit(paperOf(), ports(pagesOf({ "ley-1": edited("ley-1", "文件信息", `生效 ${written("2026-03-02")}`) })).ports);
   assert.deepEqual([outcome(other, "ley-1/01").outcome, outcome(other, "ley-1/01").answer], ["wrong", "other"]);
   const torn = await sit(
     paperOf(),
@@ -224,13 +224,13 @@ test("another day than any option is wrong too, and so is a page that contradict
 });
 
 test("what the page leaves out is untold, not wrong; too much of it fails the paper", async () => {
-  const silent = (ids: string[]) => Object.fromEntries(ids.map((id) => [id, edited(id, "规定了什么", null)]));
+  const silent = (ids: string[]) => Object.fromEntries(ids.map((id) => [id, edited(id, "定了什么", null)]));
   const some = await sit(paperOf(), ports(pagesOf(silent(["ley-1", "ley-2"]))).ports);
   assert.equal(some.verdict, "passed", "19 of 21 told");
   assert.deepEqual(outcome(some, "ley-1/02").outcome, "untold");
   assert.equal(outcome(some, "ley-1/02").answer, null);
   const bare = (id: string) =>
-    shown(pageOf(FACTS.find((facts) => facts.id === id)!).filter((line) => line.section !== "规定了什么" && line.section !== "涉及谁"));
+    shown(pageOf(FACTS.find((facts) => facts.id === id)!).filter((line) => line.section !== "定了什么" && line.section !== "谁要做什么"));
   const much = await sit(paperOf(), ports(pagesOf({ "ley-1": bare("ley-1"), "ley-2": bare("ley-2"), "dec-3": bare("dec-3") })).ports);
   assert.equal(much.verdict, "failed");
   assert.match(much.rounds[0]!.reasons.join(), /只讲到 71\.4%，合格线是至少 80\.0%/);
@@ -244,12 +244,12 @@ test("the right option without the page's own words earns nothing", async () => 
   );
   assert.equal(sitting.verdict, "failed");
   assert.equal(sitting.rounds[0]!.critical.untold.length, 15);
-  const [line] = [{ section: "时间", text: "施行 2026 年 3 月 1 日 · 计划" }];
+  const [line] = [{ section: "文件信息", text: "生效 2026年3月1日" }];
   const sheet = sheetOf([line], [{ item: "x/01", ask: "?", options: { A: "一", B: "二" } }], 0);
   const read = (quote: string) => readReply({ answers: [{ id: "q1", reading: "option", option: "B", quotes: [quote] }] }, sheet).get("x/01")!;
-  for (const quote of ["施行 2026 年 3 月 1 日", "时间｜施行2026年3月1日", "“施行 2026 年 3 月 1 日 · 计划”。"])
+  for (const quote of ["生效 2026 年 3 月 1 日", "文件信息｜生效2026年3月1日", "“生效 2026年3月1日”。"])
     assert.equal(outcomeOf(read(quote), "B"), "right", quote);
-  for (const quote of ["施行", "施行 2026 年 3 月 2 日", ""]) assert.equal(outcomeOf(read(quote), "B"), "untold", quote);
+  for (const quote of ["生效", "生效 2026年3月2日", ""]) assert.equal(outcomeOf(read(quote), "B"), "untold", quote);
   assert.equal(outcomeOf(read("页面上没有的一句话"), "A"), "wrong", "a wrong option is wrong however badly it was quoted");
 });
 
@@ -296,7 +296,7 @@ test("too few facts to alter leave a round without proof, and a round that fails
   const short = await sit(paperOf(), ports(pagesOf()).ports, two);
   assert.equal(short.verdict, "void");
   assert.match(short.rounds[0]!.reasons[0]!, /改错的假卷只凑出 4 道/);
-  const wrong = await sit(paperOf(), ports(pagesOf({ "ley-1": edited("ley-1", "时间", `施行 ${written("2026-12-31")}`) })).ports, two);
+  const wrong = await sit(paperOf(), ports(pagesOf({ "ley-1": edited("ley-1", "文件信息", `生效 ${written("2026-12-31")}`) })).ports, two);
   assert.equal(wrong.verdict, "failed", "too few controls excuse no wrong answer");
   await assert.rejects(sit(paperOf(), ports(pagesOf()).ports, { documents: ["ley-7"] }), /no document ley-7/);
 });
@@ -514,9 +514,9 @@ test("originals and quotes are checked against what the paper was written from",
 
 test("the altered page moves every date and the figures that answer, and leaves the other numbers", () => {
   const page = [
-    { section: "进度", text: "施行 2026-03-01（当前）" },
-    { section: "规定了什么", text: "最低投资额 6.13 亿美元，保证金 2%，分 3 期缴纳（第 12 条）" },
-    { section: "时间", text: "截止 2027 年 1 月 20 日 · 计划" },
+    { section: "进度", text: "2026年3月1日生效" },
+    { section: "定了什么", text: "最低投资额 6.13 亿美元，保证金 2%，分 3 期缴纳（第 12 条）" },
+    { section: "接下来", text: "最迟2027年1月20日 提交申请" },
   ];
   const probe = (item: string, right: string, quote: string) => ({ item, ask: "?", options: { A: right, B: "1 亿美元" }, answer: "A", quotes: [quote] });
   const altered = alteredPage(page, [
@@ -524,8 +524,8 @@ test("the altered page moves every date and the figures that answer, and leaves 
     probe("b", "2026 年 3 月 1 日", page[0]!.text),
     probe("c", "矿权人", page[1]!.text),
   ]);
-  assert.equal(altered.lines[0]!.text, "施行 2026-04-15（当前）");
-  assert.equal(altered.lines[2]!.text, "截止 2027 年 3 月 6 日 · 计划");
+  assert.equal(altered.lines[0]!.text, "2026 年 4 月 15 日生效");
+  assert.equal(altered.lines[2]!.text, "最迟2027 年 3 月 6 日 提交申请");
   assert.doesNotMatch(altered.lines[1]!.text, /6\.13/);
   assert.match(altered.lines[1]!.text, /亿美元，保证金 2%，分 3 期缴纳（第 12 条）$/);
   assert.deepEqual(altered.items, ["a", "b"], "a question that rests on no figure is not asked of it");
@@ -540,7 +540,7 @@ test("another document's page is asked only what it cannot happen to answer", ()
   const asked = (own: typeof first, page: PageLine[]) => own!.items.filter((row) => row.critical && foreign(row, own!.page, page)).map((row) => row.aspect);
   assert.deepEqual(asked(first, second!.page), ["date", "amount"], "both are in force");
   assert.deepEqual(asked(first, fourth!.page), ["date", "amount", "stage"]);
-  assert.deepEqual(asked(first, [...second!.page, { section: "时间", text: "截止 2026-03-01" }]), ["amount"], "the same day stands on it");
+  assert.deepEqual(asked(first, [...second!.page, { section: "接下来", text: "最迟2026年3月1日 提交申请" }]), ["amount"], "the same day stands on it");
   assert.deepEqual(asked(first, [...second!.page, { section: "概要", text: "总额 2 亿美元" }]), ["date"], "the same sum, written otherwise");
 });
 
@@ -548,11 +548,11 @@ test("the report names every wrong answer with what the page said, and the recor
   const paper = paperOf();
   const sitting = await sit(
     paper,
-    ports(pagesOf({ "ley-1": edited("ley-1", "时间", `施行 ${written("2026-12-31")} · 计划`), "ley-2": edited("ley-2", "规定了什么", null) })).ports,
+    ports(pagesOf({ "ley-1": edited("ley-1", "文件信息", `生效 ${written("2026-12-31")}`), "ley-2": edited("ley-2", "定了什么", null) })).ports,
   );
   const report = renderSitting(paper, sitting, ["模型 合成。"]);
   assert.match(report, /\*\*不过线\*\*/);
-  assert.match(report, /\| ley-1\/01（关键） \| 哪一天起施行？ \| B 2026 年 3 月 1 日 \| C 2026 年 12 月 31 日 \| 照抄；“施行 2026 年 12 月 31 日 · 计划” \|/);
+  assert.match(report, /\| ley-1\/01（关键） \| 哪一天起施行？ \| B 2026 年 3 月 1 日 \| C 2026 年 12 月 31 日 \| 照抄；“生效 2026 年 12 月 31 日” \|/);
   assert.match(report, /### 没讲到[\s\S]*ley-2\/02（关键）/);
   assert.match(report, /临时读数/);
   const rows = recordedRows(sitting.rounds[0]!)
