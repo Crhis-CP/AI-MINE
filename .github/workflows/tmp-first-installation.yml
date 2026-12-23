@@ -1,0 +1,53 @@
+# Temporary, on this branch only and never merged: the very line a person will paste, on a machine like the server.
+name: tmp first installation
+
+on:
+  push:
+    branches: [claude/project-thread-e9h5ye]
+
+permissions:
+  contents: read
+
+env:
+  LIVE: bea759d604220f15a9c1483b1f436c6e40d0bc1b=ghcr.io/crhis-cp/ai-mine@sha256:de04dc7aba42133a78c1f3ff072d7f3b49f5549942a7194c66e40d9b5cfff0f7
+  NEW: "a28b2e2298a96fcb209de727799b9a8168738ed6=ghcr.io/crhis-cp/ai-mine@sha256:e426210cc102f16939cf2c178b7c93e4bf841dbfdca37cdd467c3c050b543177"
+
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: A site on the version that is live now
+        run: sudo python3 -B deploy/rehearse_update.py --basis "$LIVE" --candidate "$NEW" jobs
+      - name: As the server is, it never had an updater
+        run: |
+          sudo rm -rf /opt/aimine/.ops/auto-update /usr/local/lib/aimine-maintenance
+          sudo mkdir -p /etc/aimine
+          echo AIMINE_HOST=rehearsal.invalid | sudo tee /etc/aimine/release.env
+          df -h / ; sudo docker images
+      - name: The line for the web console, word for word
+        run: |
+          export AIMINE_HOST=rehearsal.invalid
+          time sudo --preserve-env=AIMINE_HOST bash -c 'I=ghcr.nju.edu.cn/crhis-cp/ai-mine@sha256:e426210cc102f16939cf2c178b7c93e4bf841dbfdca37cdd467c3c050b543177; docker pull $I && docker run --rm --network none --entrypoint cat $I /app/deploy/auto_update.py > /root/auto_update.py && python3 -B /root/auto_update.py install --from $I'
+      - name: What a person sees, at once and after the timer's own turn
+        run: |
+          export AIMINE_HOST=rehearsal.invalid
+          status="sudo --preserve-env=AIMINE_HOST python3 -B /usr/local/lib/aimine-maintenance/auto_update.py status"
+          $status
+          systemctl list-timers --no-pager 'aimine-*'
+          sleep 390
+          $status
+          journalctl -u aimine-auto-update.service --no-pager -n 20
+          sudo docker ps; sudo docker images
+      - name: The line for a shell of root, as after a broken connection
+        run: |
+          export AIMINE_HOST=rehearsal.invalid
+          time sudo --preserve-env=AIMINE_HOST bash -c 'I=ghcr.nju.edu.cn/crhis-cp/ai-mine@sha256:e426210cc102f16939cf2c178b7c93e4bf841dbfdca37cdd467c3c050b543177; docker pull -q $I && docker run --rm --network none --entrypoint cat $I /app/deploy/auto_update.py > /root/auto_update.py && python3 -B /root/auto_update.py install --from $I'
+      - name: The first automatic version, back, again, a bad one, and the installer cut short
+        run: |
+          sudo systemctl stop aimine-auto-update.timer aimine-auto-update.service
+          echo '{"mode": "on", "hold_minutes": 0, "observe_minutes": 5}' | sudo tee /opt/aimine/.ops/auto-update/config.json
+          sudo python3 -B deploy/rehearse_update.py --basis "$LIVE" --candidate "$NEW" good back again unhealthy first-install
