@@ -25,14 +25,18 @@ const EXCHANGES: ReadonlyArray<{ id: string; country: string; name: string }> = 
 ];
 const NAMES = EXCHANGES.map((e) => `(?<${e.id}>${e.name})`).join("|");
 const WORD = "[A-Za-z0-9]";
+// What stands between approval and an exchange may name others who give it (shareholders and the TSXV), never say where
+// shares trade: "environmental approval, and its shares trade on ASX" is another body's approval.
+const ELSEWHERE_ZH = "(?!上市(?!批准|核准)|挂牌|买卖|公告|披露|环保|环评|政府|部门|法院)";
+const ELSEWHERE = "(?!\\b(?:on|in|en|sur|trad\\w*|list\\w*|cotiz\\w*|cot[ée]e?s?|shares?|stock|acci[óo]n|acciones)\\b(?! exchange))";
 // 尚待包括 TSX Venture Exchange 在内的常规监管批准; subject to the approval of the TSX Venture Exchange; TSXV approval.
 const APPROVAL = [
   new RegExp(
-    `(?:尚?[待需须]|有待|取决于|获得?|经)[^。；;\\n]{0,20}?(?<!${WORD})(?:${NAMES})(?!${WORD}|\\s*[:：])[^。；;\\n]{0,16}?(?:批准|核准|接纳|同意)`,
+    `(?:尚?[待需须]|有待|取决于|获得?|经)[^。；;\\n]{0,20}?(?<!${WORD})(?:${NAMES})(?!${WORD}|\\s*[:：])(?:${ELSEWHERE_ZH}[^。；;，,\\n]){0,16}?(?:批准|核准|接纳|同意)`,
     "giu",
   ),
   new RegExp(
-    `(?:approval|acceptance|aprobaci[óo]n|aceptaci[óo]n|approbation)s?(?:\\s+(?:of|from|by|de|du|la|the|both))*\\s+(?:[^.;\\n]{0,40}?\\s)?(?<!${WORD})(?:${NAMES})(?!${WORD}|\\s*[:：])`,
+    `(?:approval|acceptance|aprobaci[óo]n|aceptaci[óo]n|approbation)s?\\s+(?:of|from|by|de|del|du|par|por)\\s+(?:(?:${ELSEWHERE}[^.;\\n]){0,40}?\\s)?(?<!${WORD})(?:${NAMES})(?!${WORD}|\\s*[:：])`,
     "giu",
   ),
   new RegExp(`(?<!${WORD})(?:${NAMES})(?!${WORD}|\\s*[:：])(?:['’]s)?\\s+(?:final\\s+|conditional\\s+)?(?:approval|acceptance)`, "giu"),

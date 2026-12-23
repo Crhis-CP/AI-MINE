@@ -204,6 +204,10 @@ test("approval is read in either order and in the source's language", () => {
     "Closing remains subject to TSXV approval.",
     "La transacción está sujeta a la aprobación de la TSX Venture Exchange.",
     "本次配售须经多伦多证券交易所批准。",
+    "It requires the approval of shareholders and the Toronto Stock Exchange.",
+    "Sujeto a la aprobación de los accionistas y de la TSXV.",
+    "尚待包括 TSX Venture Exchange 在内的常规监管批准",
+    "获 TSXV 有条件上市批准",
   ])
     assert.deepEqual(countries(text), ["CA"], text);
   assert.deepEqual(countries("分拆上市已获香港联交所批准"), ["HK"]);
@@ -215,6 +219,11 @@ test("a listing, a ticker or somebody else's approval ties nobody to an exchange
     "公司获环保部门批准扩建，股票在 TSX Venture Exchange 上涨 5%",
     "The mine received approval (ASX: BHP) from regulators",
     "该项目尚待环境许可。公司在澳交所上市。",
+    "The company received environmental approval and its shares trade on ASX.",
+    "It announced approval of its mine plan by regulators in a statement to the ASX.",
+    "After approval of the permit by the state its shares on ASX rose.",
+    "公司获得融资，在澳交所上市，扩建待环保部门批准",
+    "公司获注资后在澳交所上市并等政府批准",
   ])
     assert.deepEqual(countries(text), [], text);
 });
