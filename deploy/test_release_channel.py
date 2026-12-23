@@ -118,7 +118,7 @@ class ChannelTests(unittest.TestCase):
         for changes, entry in [({"head_branch": "other"}, artifact), ({"event": "pull_request"}, artifact),
                                ({"head_repository": {"full_name": "other/repo"}}, artifact), ({}, {**artifact, "name": "other"})]:
             with self.subTest(changes=changes, entry=entry), patch.object(f, "api", self.fetch_github(f, sha, [{**run, **changes}], {1: [entry]})):
-                with self.assertRaisesRegex(ValueError, "No successful|No unexpired four files"):
+                with self.assertRaisesRegex(ValueError, "No full main|No unexpired four files"):
                     f.fetch(sha, Path("unused"))
 
     def fetch_github(self, f, sha, runs, artifacts, later_page=False):
@@ -193,6 +193,26 @@ class ChannelTests(unittest.TestCase):
         self.assertEqual(self.chosen(f, sha, [a], {2: [art(a, 20), art(a, 21, "registry-release")]}, later_page=True), 20)
         with self.assertRaisesRegex(ValueError, "ambiguous"):
             self.chosen(f, sha, [a], {2: [art(a, 20), art(a, 22), art(a, 21, "registry-release")]})
+
+    def test_fetch_takes_a_pushed_image_however_the_jobs_after_the_push_ended(self):
+        """The automatic release failed, still runs, or its last job was run again: that is when the manual one is needed (TASK-1051)."""
+        f = module("fetch-release")
+        sha = "a" * 40
+        push, a, _, art = self.fetch_runs(f, sha)
+        files = {1: [art(push, 10)], 2: [art(a, 20), art(a, 21, "registry-release")]}
+        for state in ({"conclusion": "failure"}, {"conclusion": "cancelled"}, {"conclusion": None}, {"conclusion": "failure", "run_attempt": 3}):
+            with self.subTest(state=state):
+                self.assertEqual(self.chosen(f, sha, [push, {**a, **state}], files), 20)
+                self.assertEqual(self.chosen(f, sha, [push, {**a, **state}], files, run="2", attempt="1"), 20)
+        # Run again as a whole: the last attempt that pushed one.
+        again = {**a, "run_attempt": 2, "conclusion": "failure"}
+        self.assertEqual(self.chosen(f, sha, [again], {2: [*files[2], art(again, 22), art(again, 23, "registry-release")]}), 22)
+        # Nothing pushed: only a push of main that is green counts.
+        for run in ({**push, "conclusion": "failure"}, {**a, "conclusion": "failure"}, {**push, "conclusion": None}):
+            with self.subTest(run=run), self.assertRaisesRegex(ValueError, "publish=true"):
+                self.chosen(f, sha, [run], {run["id"]: [art(run, 10)]})
+            with self.subTest(run=run), self.assertRaisesRegex(ValueError, "not a successful"):
+                self.chosen(f, sha, [run], {run["id"]: [art(run, 10)]}, run=str(run["id"]), attempt="1")
 
     def test_fetch_reads_exactly_the_last_page_and_refuses_one_more(self):
         f = module("fetch-release")

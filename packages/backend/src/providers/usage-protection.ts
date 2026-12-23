@@ -358,7 +358,7 @@ async function evaluateNotices(db: Db, configuration: Configuration, now: Date) 
     { notified_micros: string; last_total_micros: string }[]
   >`SELECT notified_micros::text,last_total_micros::text FROM ai.usage_notice_progress WHERE month=${month}`;
   const old = BigInt(prior?.notified_micros ?? "0");
-  // The monthly reminder line (Owner 2026-11-09: ¥400) is announced once in the notice that crosses it; it stops nothing.
+  // The monthly reminder line (Owner 2026-12-22: ¥1000; ¥400 before) is announced once in the notice that crosses it; it stops nothing.
   const crossed = reminder > 0n && amount >= reminder && old < reminder;
   const stepped = (amount / step) * step,
     threshold = crossed && reminder > stepped ? reminder : stepped;

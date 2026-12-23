@@ -97,7 +97,7 @@ class FakeRegistry:
         stream.write(self.served[value])
 
 
-def github(release, sha, folder, artifact=True, event="push", push_without_record=False, later_page=False):
+def github(release, sha, folder, artifact=True, event="push", push_without_record=False, later_page=False, **state):
     """gh api for one release: a successful run of main and its small artifact, zipped like GitHub does. With
     push_without_record, also the push run of the same commit, which published nothing (TASK-0771). With later_page,
     the run and its artifact are listed only on the second page, after 100 others."""
@@ -107,7 +107,7 @@ def github(release, sha, folder, artifact=True, event="push", push_without_recor
             package.write(folder / name, name)
     digest = "sha256:" + release_artifact.file_info(archive)["sha256"]
     run = {"head_sha": sha, "head_branch": "main", "event": event, "conclusion": "success", "id": release["run"], "run_attempt": 1,
-           "head_repository": {"full_name": oci_cache.REPO}, "html_url": "https://example.invalid/run", "run_started_at": "2026-12-05T10:00:00Z"}
+           "head_repository": {"full_name": oci_cache.REPO}, "html_url": "https://example.invalid/run", "run_started_at": "2026-12-05T10:00:00Z", **state}
     runs = [run]
     if push_without_record:
         runs.append({**run, "event": "push", "id": 900, "run_started_at": "2026-12-05T09:00:00Z"})
@@ -147,7 +147,7 @@ class Fixture(unittest.TestCase):
     def fetch(self, sha, registry=None, **options):
         release = self.releases[sha]
         registry = registry or FakeRegistry(release["served"])
-        api = github(release, sha, self.root / "ci" / sha, **{k: v for k, v in options.items() if k in ("artifact", "event", "push_without_record", "later_page")})
+        api = github(release, sha, self.root / "ci" / sha, **options)
         proof = oci_cache.fetch(sha, self.cache / sha / "registry", self.cache, api=api, registry=registry)
         return proof, registry
 
@@ -175,8 +175,17 @@ class Operator(Fixture):
             self.fetch(self.second, artifact=False)
         release = self.releases[self.second]
         api = github(release, self.second, self.root / "ci" / self.second, event="pull_request")
-        with self.assertRaisesRegex(ValueError, "No successful full main verification"):
+        with self.assertRaisesRegex(ValueError, "No full main verification"):
             oci_cache.fetch(self.second, self.cache / self.second / "registry", self.cache, api=api, registry=FakeRegistry(release["served"]))
+
+    def test_a_pushed_image_is_found_however_the_jobs_after_the_push_ended(self):
+        """The automatic release failed, still runs, or its last job was run again (TASK-1051)."""
+        for state in ({"conclusion": "failure"}, {"conclusion": None}, {"conclusion": "failure", "run_attempt": 3}):
+            with self.subTest(state=state):
+                proof, _ = self.fetch(self.first, event="workflow_dispatch", push_without_record=True, **state)
+                self.assertEqual((proof["run_id"], proof["run_attempt"]), ("7", "1"))
+        with self.assertRaisesRegex(oci_cache.Skip, "publish it first"):
+            self.fetch(self.second, artifact=False, conclusion="failure")
 
     def test_a_run_and_artifact_listed_only_on_a_later_page_are_found(self):
         proof, _ = self.fetch(self.first, later_page=True)

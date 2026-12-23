@@ -288,11 +288,13 @@ def fetch(sha, out, cache, api=gh, registry=None, clock=time.monotonic):
     started = clock()
     tree = api("git/commits/" + sha)["tree"]["sha"]
     # A release publishes from main verified by hand with publish=true (TASK-0771); before that, every push to main
-    # published. Newest first, the first successful full main verification of this commit with a registry record.
-    runs = listed(api, "actions/workflows/verify.yml/runs?branch=main&status=success&head_sha=" + sha, "workflow_runs")
-    candidates = [r for r in runs if r["head_sha"] == sha and r["head_branch"] == "main"
-                  and r["event"] in ("push", "workflow_dispatch") and r["conclusion"] == "success" and r["head_repository"]["full_name"] == REPO]
-    require(candidates, "No successful full main verification for this SHA")
+    # published. Newest first, the first full main verification of this commit with a registry record: that is the last
+    # thing the job leaves that pushes a verified image. How the run ended says nothing about it: the jobs after that one
+    # (TASK-1051) may fail, still run, or be run again alone, which raises the run's attempt and leaves the record where it is.
+    runs = listed(api, "actions/workflows/verify.yml/runs?branch=main&head_sha=" + sha, "workflow_runs")
+    candidates = [{**r, "run_attempt": attempt} for r in runs for attempt in range(r["run_attempt"], 0, -1)
+                  if r["head_sha"] == sha and r["head_branch"] == "main" and r["event"] in ("push", "workflow_dispatch") and r["head_repository"]["full_name"] == REPO]
+    require(candidates, "No full main verification for this SHA")
     run = matches = None
     for candidate in sorted(candidates, key=lambda r: (r.get("run_started_at") or r.get("created_at") or "", r["id"]), reverse=True):
         name = f"registry-release-{sha}-attempt-{candidate['run_attempt']}"
