@@ -42,9 +42,9 @@ The site's content is in Chinese: titles, summaries and the reasons a story was 
 <img src="docs/assets/reader-preview/reader-en.png" alt="The English interface: navigation, filters and the news map in English, news content in Chinese" width="100%">
 <p align="center"><sub>The English interface with synthetic demo data.</sub></p>
 
-## Policy and regulation
+## Laws and regulations
 
-The **policy and regulation** line has stopped automatic updates for cost and technical reasons. Its entry and the content already published remain available; the line is being rebuilt around legal instruments and their life cycle, and its return will be announced on the site's changelog.
+The [laws and regulations](https://aiminingpolicy.com/en/policies) pages say what changed in the rules: what a rule was, what it is now and what has to be done by when, each with the official text. The first batch covers mining rules of Argentina and China, every line checked against the official text. Automatic updates are still stopped for cost and technical reasons; their return will be announced on the site's changelog.
 
 ## AI labelling and disclaimer
 

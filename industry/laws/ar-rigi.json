@@ -71,7 +71,8 @@
             },
             {
               "id": "rigi-ratio",
-              "item": "“长期投资”比率上限"
+              "item": "“长期投资”比率上限",
+              "about": "要享受 RIGI，得是长期投资：从第一笔投资花出去那天算起，头 3 年预计净现金流（不扣投资）的现值，除以同期计划投资的现值，不能超过这个数"
             },
             {
               "id": "rigi-acquired",
@@ -181,6 +182,7 @@
             {
               "id": "rigi-fx-count",
               "item": "谁汇进来的钱算数",
+              "about": "央行可以要求：汇进来结汇的不少于要换出去的，才能到官方市场换汇。这一条说的是哪些人汇进来的能算进去",
               "words": ["外汇", "注资", "汇款"]
             },
             {
@@ -209,7 +211,7 @@
       "number": "27.742",
       "authority": "阿根廷国会",
       "title": "基础法（第七编：大型投资激励制度）",
-      "short": "基础法（RIGI 那一编）",
+      "short": "基础法 27.742",
       "original_title": "Ley de Bases y Puntos de Partida para la Libertad de los Argentinos",
       "language": "es",
       "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/310189/20240708",
@@ -240,9 +242,9 @@
         {
           "rule": "rigi-answer",
           "change": "new",
-          "now": "45 天内答复，作出决定后 5 个工作日内通知",
+          "now": "45 天内答复，补材料的时间不算；作出决定后 5 个工作日内通知",
           "clause": "第177条",
-          "quote": "la autoridad de aplicación contará con un plazo máximo de cuarenta y cinco (45) días siguientes para expedirse aprobándolos o rechazándolos … deberá ser notificado dentro de los cinco (5) días hábiles posteriores a su emisión"
+          "quote": "la autoridad de aplicación contará con un plazo máximo de cuarenta y cinco (45) días siguientes para expedirse aprobándolos o rechazándolos … deberá ser notificado dentro de los cinco (5) días hábiles posteriores a su emisión … El plazo previsto en el primer párrafo del presente se suspenderá desde la fecha de notificación de la solicitud de información adicional hasta la fecha de presentación de la información complementaria o las aclaraciones requeridas"
         },
         {
           "rule": "rigi-refused",
@@ -277,8 +279,7 @@
           "change": "new",
           "now": "30%",
           "clause": "第172条",
-          "quote": "Serán consideradas de largo plazo en tanto tengan un cociente no mayor al treinta por ciento (30%)",
-          "note": "预计净现金流的现值，除以同期计划投资的现值"
+          "quote": "Serán consideradas de largo plazo en tanto tengan un cociente no mayor al treinta por ciento (30%)"
         },
         {
           "rule": "rigi-acquired",
@@ -378,9 +379,9 @@
         {
           "who": "项目公司",
           "modality": "must_not",
-          "action": "做获批项目以外的别的项目",
+          "action": "做获批项目以外的别的项目；可以合并项目公司，或者买进已加入的项目，合成一个",
           "clause": "第178条",
-          "quote": "El VPU no podrá ser titular ni desarrollar otras actividades o proyectos distintos del proyecto adherido."
+          "quote": "El VPU no podrá ser titular ni desarrollar otras actividades o proyectos distintos del proyecto adherido. Sin perjuicio de ello, se podrán fusionar VPUs y/o adquirir proyectos ya adheridos a fin de conformar un único proyecto adherido."
         }
       ],
       "derived": {
@@ -439,9 +440,10 @@
         {
           "rule": "rigi-answer",
           "change": "changed",
-          "now": "45 个工作日内答复；没答复不算批准",
+          "now": "45 个工作日内答复，补材料的时间不算；没答复不算批准",
+          "note": "作出决定后 5 个工作日内通知（法律第177条）。",
           "clause": "附件一第54、59条",
-          "quote": "en un plazo máximo de CUARENTA Y CINCO (45) días hábiles … La falta de pronunciamiento de la Autoridad de Aplicación dentro del plazo de CUARENTA Y CINCO (45) días hábiles previsto en el artículo 177 de la Ley N° 27.742 no podrá interpretarse como aprobación",
+          "quote": "en un plazo máximo de CUARENTA Y CINCO (45) días hábiles. En caso de que la Autoridad de Aplicación solicite información complementaria al VPU, aclaraciones que resulten indispensables para analizar la viabilidad y factibilidad del proyecto o cite a los representantes del VPU a una audiencia, se producirá la suspensión del referido plazo. … La falta de pronunciamiento de la Autoridad de Aplicación dentro del plazo de CUARENTA Y CINCO (45) días hábiles previsto en el artículo 177 de la Ley N° 27.742 no podrá interpretarse como aprobación",
           "in": "anexo"
         },
         {
@@ -471,9 +473,9 @@
         {
           "rule": "rigi-expansion",
           "change": "new",
-          "now": "不用再批，追加多少都享受",
+          "now": "不用再批，追加多少都享受；扩建后还得是同一个项目，不然无效",
           "clause": "附件一第61条",
-          "quote": "no se requerirá autorización previa de la Autoridad de Aplicación y las inversiones adicionales gozarán, con independencia de su monto, de los incentivos previstos en el RIGI",
+          "quote": "La Ampliación de un Proyecto RIGI, para que sea válida, no podrá alterar la condición de Proyecto Único … no se requerirá autorización previa de la Autoridad de Aplicación y las inversiones adicionales gozarán, con independencia de su monto, de los incentivos previstos en el RIGI",
           "in": "anexo"
         },
         {
@@ -520,25 +522,27 @@
         {
           "rule": "rigi-import",
           "change": "changed",
-          "now": "列为资本货物（设备类）或信息通信产品的新设备、备件、零部件才免；税则附件一以外的货物要特批；原料不免",
+          "now": "和投资计划直接有关的新设备、备件、零部件，列为资本货物（设备类）或信息通信产品的才免；税则附件一以外的货物要特批；原料不免",
           "clause": "附件一第83条",
-          "quote": "corresponden a los productos identificados como BK y BIT según el Anexo I del Decreto Nº 557/23 -o el que en el futuro lo sustituya-. Ello, sin perjuicio de otros bienes que, sin encontrarse comprendidos en el referido anexo, el VPU solicite y fueran excepcionalmente autorizados por la Autoridad de Aplicación … El beneficio arancelario en caso de los VPU adheridos, no resulta aplicable a los insumos.",
+          "quote": "resulta aplicable a las importaciones de bienes de capital nuevos, repuestos, partes y componentes que se relacionen directamente con el Plan de Inversiones aprobado. … corresponden a los productos identificados como BK y BIT según el Anexo I del Decreto Nº 557/23 -o el que en el futuro lo sustituya-. Ello, sin perjuicio de otros bienes que, sin encontrarse comprendidos en el referido anexo, el VPU solicite y fueran excepcionalmente autorizados por la Autoridad de Aplicación … El beneficio arancelario en caso de los VPU adheridos, no resulta aplicable a los insumos.",
           "in": "anexo"
         },
         {
           "rule": "rigi-fx-count",
           "change": "new",
           "now": "只算项目公司自己汇进来的",
-          "note": "只要全国还要求出口收汇结汇，央行就可以要求用“出口收汇自由支配”优惠（法律第198条）的项目：汇进来的不少于要换出去的，才能到官方市场换汇。付利息、分红不在此列，前提是本钱（出资、借款）是汇进来结汇的；只结汇一部分的，按那一部分算（法律第199条、附件一第101条）。",
+          "note": "只要全国还要求出口收汇结汇，央行就可以要求用“出口收汇自由支配”优惠（法律第198条）的项目：汇进来的不少于要换出去的，才能到官方市场换汇。付利息、分红不在此列，前提是本钱（出资、借款）是加入以后汇进来结汇的；只结汇一部分的，按那一部分算（法律第199条、附件一第101条）。",
           "clause": "附件一第100条c项",
           "quote": "Mientras que las disposiciones del régimen general del mercado de cambios establezcan la obligación de ingreso y liquidación total o parcial del producido de las exportaciones, el BANCO CENTRAL DE LA REPÚBLICA ARGENTINA podrá disponer respecto de los VPU adheridos cuyo análisis de factibilidad económica incluya el incentivo previsto en el artículo 198 de la Ley N° 27.742 respecto de cobros de exportaciones … que sólo podrán acceder al mercado de cambios por cualquier concepto, en la medida en que el importe total de divisas ingresadas del exterior y liquidadas en el mercado de cambios por parte del VPU adherido sea, al momento de cada acceso, mayor o igual a los importes en divisas demandadas a esa fecha para el Proyecto Único, incluyendo el acceso que se solicita. Ello no podrá disponerse respecto de los pagos de intereses de endeudamientos financieros y/o pago de dividendos habilitados",
           "in": "anexo"
         }
       ],
       "derived": {
-        "2": "“每 2 年”是原文的 bienales；“最快 2 年摊完”来自第27.742号法律第183条，细则没改",
+        "每 2 年": "原文写的是 bienales，即两年一次",
+        "最快 2 年": "来自第27.742号法律第183条，细则没改",
         "60": "第27.742号法律第183条的比例，细则没改",
-        "3.5": "第27.742号法律第185条的税率，细则没改"
+        "3.5": "第27.742号法律第185条的税率，细则没改",
+        "5 个工作日": "第27.742号法律第177条：dentro de los cinco (5) días hábiles posteriores a su emisión，细则没改"
       }
     },
     {
@@ -638,7 +642,8 @@
         {
           "rule": "rigi-import",
           "change": "changed",
-          "now": "列为资本货物（设备类）或信息通信产品的新设备、备件、零部件才免；税则附件一里的其他货物要特批；原料不免",
+          "now": "和投资计划直接有关的新设备、备件、零部件，列为资本货物（设备类）或信息通信产品的才免；税则附件一里的其他货物要特批；原料不免",
+          "note": "“和投资计划直接有关”是第749/2024号总统令附件一第83条第一段定的，这次没改。",
           "clause": "第9条",
           "quote": "corresponden a los productos identificados como BK y BIT según el Anexo I del Decreto Nº 557/23 -o el que en el futuro lo sustituya-. Ello, sin perjuicio de otros bienes del referido Anexo I que el VPU solicite y fueran excepcionalmente autorizados"
         }
@@ -811,9 +816,9 @@
         {
           "rule": "rigi-local-origin",
           "change": "new",
-          "now": "专门的原产地证书，管 2 年；已有南共市原产地证书的可以直接用",
+          "now": "专门的原产地证书，管 2 年，产品的构成改了就不算；已有还在有效期内的南共市原产地证书，可以直接用",
           "clause": "第1条",
-          "quote": "se acreditará mediante la presentación de un Certificado de origen ad hoc para el Régimen de Incentivo para Grandes Inversiones (RIGI) … tendrá validez por el plazo de DOS (2) años … resultará suficiente dicho instrumento"
+          "quote": "se acreditará mediante la presentación de un Certificado de origen ad hoc para el Régimen de Incentivo para Grandes Inversiones (RIGI) … en la medida que la conformación del mismo no haya sido alterada en forma posterior a la obtención de dicho certificado, tendrá validez por el plazo de DOS (2) años. En aquellos supuestos en los que el bien objeto de acreditación ya contase con una Certificación de Origen Mercosur vigente … resultará suficiente dicho instrumento"
         }
       ],
       "derived": {
@@ -1022,8 +1027,7 @@
         }
       ],
       "derived": {
-        "2024": "被代替的 1074/2024 号决议公布于 2024年10月22日",
-        "2024年10月": "被代替的 1074/2024 号决议公布于 2024年10月22日"
+        "2024": "被代替的 1074/2024 号决议公布于 2024年10月22日"
       }
     },
     {
@@ -1101,9 +1105,8 @@
         "invest_by": "2029-12-31"
       },
       "derived": {
-        "1": "primer año",
-        "2": "segundo año",
-        "第 1 年": "primer año"
+        "第 1 年": "primer año",
+        "第 2 年": "segundo año"
       }
     },
     {
@@ -1483,17 +1486,17 @@
         {
           "rule": "rigi-import",
           "change": "changed",
-          "now": "列为资本货物（设备类）或信息通信产品的才免；别的货物特批要附独立工程师证明；原料不免",
+          "now": "和投资计划直接有关的新设备、备件、零部件，列为资本货物（设备类）或信息通信产品的才免；别的货物特批要附独立工程师证明；原料不免",
           "clause": "第13条",
           "quote": "resulta aplicable a las importaciones de bienes de capital nuevos, repuestos, partes y componentes que se relacionen directamente con el Plan de Inversiones aprobado y se correspondan con productos identificados como BK o BIT … a cuyo efecto el VPU deberá acreditar mediante certificación expedida por ingeniero independiente que demuestre la esencialidad técnica y la disponibilidad operativa de estos para el cumplimiento del Proyecto RIGI. El beneficio arancelario en caso de los VPU adheridos no resulta aplicable a los insumos"
         },
         {
           "rule": "rigi-depreciation",
           "change": "changed",
-          "now": "设备最快 2 年、基础设施最快按寿命的 60% 摊完；矿山按产量摊的，可以按 1.6 倍摊；和矿连成一体的加工厂、基础设施，经批准也能按 1.6 倍摊",
+          "now": "设备最快 2 年、基础设施最快按寿命的 60% 摊完；矿山按产量摊的，可以按 1.6 倍摊；和矿连成一体的加工厂、基础设施，有专业证明并经批准，也能这样摊",
           "note": "“最快 2 年”和“寿命的 60%”是第27.742号法律第183条定的，这次没改。新的是最后一句。",
           "clause": "第11条",
-          "quote": "la cuota de amortización será, hasta agotarse íntegramente el costo impositivo del bien de que se trate, la que surge de multiplicar por un coeficiente de UNO COMA SEIS (1,6) al valor unitario de agotamiento … La Autoridad de Aplicación podrá autorizar la utilización de la franquicia en cuestión, conforme lo previsto en el párrafo precedente, para la realización de obras de infraestructura, plantas de procesamiento y/o de tratamiento … conformen un conjunto inescindible y funcional respecto de la concesión y/o derechos de explotación"
+          "quote": "la cuota de amortización será, hasta agotarse íntegramente el costo impositivo del bien de que se trate, la que surge de multiplicar por un coeficiente de UNO COMA SEIS (1,6) al valor unitario de agotamiento … La Autoridad de Aplicación podrá autorizar la utilización de la franquicia en cuestión, conforme lo previsto en el párrafo precedente, para la realización de obras de infraestructura, plantas de procesamiento y/o de tratamiento … conformen un conjunto inescindible y funcional respecto de la concesión y/o derechos de explotación … el VPU acredite, mediante certificación profesional competente, que el tipo de depreciación utilizada -por unidades producidas y/o parámetros similares- resulta apropiada en función de las características del Proyecto"
         },
         {
           "rule": "rigi-dividend",
@@ -1512,9 +1515,10 @@
         {
           "rule": "rigi-fx-count",
           "change": "changed",
-          "now": "加上直接股东、联合体成员和专用分支的总公司汇进来的",
+          "now": "项目公司自己、直接股东、联合体成员、专用分支的总公司汇进来的",
+          "note": "除了项目公司自己汇的，别人汇进来的只算外国出资和境外借款，而且只算真正用在这个项目上的部分；要按央行的程序办，账上记在这个项目名下、查得到去向。",
           "clause": "第14条",
-          "quote": "se computarán también como divisas ingresadas del exterior y liquidadas en el mercado de cambios por parte del VPU adherido a aquellas divisas provenientes de aportes de no residentes o endeudamientos financieros externos -incluyendo emisiones de valores negociables- que ingresen y liquiden los integrantes, miembros o partes contratantes de uniones transitorias … así como las sociedades accionistas o socias del VPU, y la sociedad titular del VPU Sucursal Dedicada"
+          "quote": "se computarán también como divisas ingresadas del exterior y liquidadas en el mercado de cambios por parte del VPU adherido a aquellas divisas provenientes de aportes de no residentes o endeudamientos financieros externos -incluyendo emisiones de valores negociables- que ingresen y liquiden los integrantes, miembros o partes contratantes de uniones transitorias … así como las sociedades accionistas o socias del VPU, y la sociedad titular del VPU Sucursal Dedicada … en la proporción en que tales fondos se destinen efectivamente al desarrollo del Proyecto Único y sean realizados de acuerdo con los procedimientos que al efecto establezca el BANCO CENTRAL DE LA REPÚBLICA ARGENTINA, se registren contablemente como afectados al mismo garantizando su trazabilidad"
         },
         {
           "item": "供应商免税进口的材料",
@@ -1537,6 +1541,7 @@
           "kind": "apply",
           "what": "申请加入 RIGI 的最后一天",
           "who": "想加入的项目",
+          "rule": "rigi-apply-by",
           "clause": "第1条",
           "quote": "por el período de UN (1) año a contar desde el 8 de julio de 2026"
         }
@@ -1665,8 +1670,8 @@
         "invest_by": "2028-12-31"
       },
       "derived": {
-        "1": "primer año",
-        "2": "segundo año"
+        "第 1 年": "primer año",
+        "第 2 年": "segundo año"
       }
     },
     {
@@ -1744,7 +1749,7 @@
         "invest_by": "2026-12-01"
       },
       "derived": {
-        "1": "primer año"
+        "第 1 年": "primer año"
       }
     },
     {
@@ -1785,8 +1790,7 @@
         }
       ],
       "derived": {
-        "30": "第27.742号法律第172条原来的上限",
-        "30%": "第27.742号法律第172条原来的上限"
+        "30": "第27.742号法律第172条原来的上限"
       }
     },
     {
@@ -2230,7 +2234,7 @@
         "invest_by": "2027-11-30"
       },
       "derived": {
-        "3": "盐湖名 Tres Quebradas (3Q)"
+        "3Q": "盐湖名 Tres Quebradas"
       }
     },
     {
@@ -2308,7 +2312,7 @@
         "invest_by": "2028-12-31"
       },
       "derived": {
-        "2": "Josemaría 和 Filo del Sol 两个矿体",
+        "2 个": "Josemaría 和 Filo del Sol 两个矿体",
         "2031": "理由部分：Etapa 2 … 31 de diciembre de 2031"
       }
     },
@@ -2462,9 +2466,10 @@
         {
           "item": "境外再保险费",
           "change": "new",
-          "now": "保险公司可以换汇付出去；钱要由项目公司转来，来自它在境外借的款、发的债，或登记在它名下的借款",
+          "now": "保险公司可以换汇付出去；钱要由项目公司转来，来自它在境外借的款、发的债，或登记在它名下的借款；结汇或收到款后 72 小时内要换，只算工作日",
+          "note": "借款的到期日和还本金额，要符合外汇规定第13.2点。",
           "clause": "第1点",
-          "quote": "El acceso de la aseguradora local se concrete con fondos transferidos a la cuenta bancaria local de la aseguradora por el VPU. … se hayan originado en la liquidación en el mercado de cambios por parte del VPU de endeudamientos financieros con el exterior y/o emisiones de títulos de deuda … También se admitirá que los fondos se hayan originado en endeudamientos que encuadren en lo dispuesto en el punto 1. de la Comunicación A 8426"
+          "quote": "El acceso de la aseguradora local se concrete con fondos transferidos a la cuenta bancaria local de la aseguradora por el VPU. … se hayan originado en la liquidación en el mercado de cambios por parte del VPU de endeudamientos financieros con el exterior y/o emisiones de títulos de deuda comprendidos en el punto 3.5. del texto ordenado sobre Exterior y Cambios en la medida que las fechas de vencimiento y los montos de capital a pagar de la financiación sea compatible con aquellos previstos en el punto 13.2. … También se admitirá que los fondos se hayan originado en endeudamientos que encuadren en lo dispuesto en el punto 1. de la Comunicación A 8426 … dentro de las 72 (setenta y dos) horas hábiles de concretada la liquidación del nuevo endeudamiento por parte del VPU o de la recepción de los fondos por parte del VPU"
         }
       ]
     },
@@ -2812,9 +2817,10 @@
         {
           "rule": "rigi-partner",
           "change": "new",
-          "now": "登记后 15 天内报告，30 天内没被提出异议就算认可；原来的优惠不变",
+          "now": "登记后 15 天内报告并附证明，30 天内没被提出异议就算认可；原来的优惠不变",
+          "note": "要证明：其他成员同意（合同写明不用的除外）；新成员不在禁止之列；转出方投进项目的资产已经转过去；新成员接下没投完的承诺和担保。登记以前的义务，转出方要连带负责。",
           "clause": "第3条c项",
-          "quote": "La operación deberá informarse a la Autoridad de Aplicación dentro de los QUINCE (15) días corridos de su inscripción en el Registro Público … La Autoridad de Aplicación podrá observar la operación dentro de los TREINTA (30) días corridos; vencido ese plazo, se tendrá por conformada."
+          "quote": "La operación deberá informarse a la Autoridad de Aplicación dentro de los QUINCE (15) días corridos de su inscripción en el Registro Público, acreditando: (i) el consentimiento de los demás miembros, salvo dispensa contractual; (ii) que el nuevo miembro no está comprendido en las causales de exclusión del régimen; (iii) la transferencia al nuevo miembro, o la afectación al fondo común operativo, de los bienes del cedente afectados al Proyecto RIGI y (iv) la asunción por el nuevo miembro de los compromisos de inversión y garantías pendientes. La Autoridad de Aplicación podrá observar la operación dentro de los TREINTA (30) días corridos; vencido ese plazo, se tendrá por conformada. El cedente responderá solidariamente por las obligaciones del régimen devengadas hasta la inscripción."
         },
         {
           "rule": "rigi-branch",
@@ -2833,19 +2839,20 @@
         {
           "rule": "rigi-fx-count",
           "change": "changed",
-          "now": "再加上间接股东、联合体成员的股东汇进来的",
+          "now": "项目公司自己、直接和间接股东、联合体成员和它们的股东、专用分支的总公司汇进来的",
+          "note": "除了项目公司自己汇的，别人汇进来的只算外国出资和境外借款，而且只算真正用在这个项目上的部分；要按央行的程序办，账上记在这个项目名下、查得到去向。",
           "clause": "第4条",
-          "quote": "así como las sociedades que sean accionistas directas o indirectas de dichos integrantes, miembros o partes contratantes; las sociedades accionistas o socias, directas o indirectas del VPU, y la sociedad titular del VPU Sucursal Dedicada"
+          "quote": "aquellas divisas provenientes de aportes de no residentes o endeudamientos financieros externos … así como las sociedades que sean accionistas directas o indirectas de dichos integrantes, miembros o partes contratantes; las sociedades accionistas o socias, directas o indirectas del VPU, y la sociedad titular del VPU Sucursal Dedicada … en la proporción en que tales fondos se destinen efectivamente al desarrollo del Proyecto Único y sean realizados de acuerdo con los procedimientos que al efecto establezca el BANCO CENTRAL DE LA REPÚBLICA ARGENTINA, se registren contablemente como afectados al mismo garantizando su trazabilidad"
         }
       ],
       "duties": [
         {
           "who": "转让份额的联合体",
           "modality": "must",
-          "action": "向主管部门报告这次转让",
+          "action": "向主管部门报告这次转让，并证明其他成员同意、新成员合格、资产已转过去、承诺和担保有人接下",
           "when": "在公共登记处登记后 15 天内",
           "clause": "第3条c项",
-          "quote": "La operación deberá informarse a la Autoridad de Aplicación dentro de los QUINCE (15) días corridos de su inscripción en el Registro Público"
+          "quote": "La operación deberá informarse a la Autoridad de Aplicación dentro de los QUINCE (15) días corridos de su inscripción en el Registro Público, acreditando: (i) el consentimiento de los demás miembros, salvo dispensa contractual; (ii) que el nuevo miembro no está comprendido en las causales de exclusión del régimen; (iii) la transferencia al nuevo miembro, o la afectación al fondo común operativo, de los bienes del cedente afectados al Proyecto RIGI y (iv) la asunción por el nuevo miembro de los compromisos de inversión y garantías pendientes"
         }
       ],
       "open": ["国产货物的认定办法还沿用 2025 年的规定，新令没有说要不要改。"],

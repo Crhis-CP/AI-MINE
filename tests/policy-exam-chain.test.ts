@@ -10,7 +10,6 @@ import { config } from "@amp/backend/config";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { sha256 } from "@amp/backend/lib/ids";
 import { chatRequestBody } from "@amp/backend/providers/llm";
-import type { Policy } from "@amp/contracts/http/public";
 import { beijingDate } from "@amp/contracts/time";
 import { normalizeSourceTime } from "@amp/contracts/time-assertion";
 import { advancePolicyMaterial, discoverPolicyWorkflows, type PolicyAutomationPorts, readPolicyWorkflow } from "../modules/policy/backend/domain/automation.ts";
@@ -19,6 +18,8 @@ import { loadPolicyInterpretation } from "../modules/policy/backend/domain/inter
 import { installPolicyQualityRelease } from "../modules/policy/backend/domain/quality.ts";
 import { policyInterpretationQualityRecipe } from "../modules/policy/backend/domain/references.ts";
 import { readerRecord } from "../modules/policy/backend/exam-chain.ts";
+import { briefAlone } from "../modules/policy/backend/laws/from-policy.ts";
+import { lawBrief } from "../modules/policy/backend/laws/read.ts";
 import { type ReaderLine, readerLines } from "../modules/policy/backend/pipeline/exam/reader-text.ts";
 import { publishPolicyPublication } from "../modules/policy/backend/publication/policies-publish.ts";
 import { listPolicies, policyDetail } from "../modules/policy/backend/read.ts";
@@ -115,9 +116,6 @@ async function sat(f: Awaited<ReturnType<typeof documentFixture>>, input: Fixtur
   asked = [];
   return { record, requests, policy: record.policy && readerPolicy(record.policy) };
 }
-/** What the page says of the document; the two clocks of the site itself (when it was made public, when last checked) are its own. */
-const said = (policy: Policy): ReaderLine[] =>
-  readerLines(policy).map((line) => ({ ...line, text: line.text.replace(/(本站公开|原文最近核对) [^·]+/gu, "$1 …") }));
 /** Each request by its fingerprint, with enough of it to tell which one it is. */
 const words = (requests: readonly Asked[]) =>
   requests
@@ -132,8 +130,11 @@ async function parity(input: FixtureDocument) {
   assert.equal(!!exam.policy, !!site.policy, `both show it or neither: ${exam.record.state} / ${site.status}`);
   if (!site.policy || !exam.policy) return { ...exam, lines: [] };
   assert.equal(exam.policy.interpretation_state, site.policy.interpretation_state, exam.record.state);
-  assert.deepEqual(said(exam.policy), said(site.policy));
-  return { ...exam, lines: said(site.policy) };
+  // What the site answers for its page, without the documents checked by hand: the exam is about the program's own words.
+  const answer = await lawBrief(site.policy.id, { register: { sets: [], documents: [], coverage: [] } });
+  const lines = readerLines(answer, answer.as_of);
+  assert.deepEqual(readerLines(briefAlone(exam.policy, today), today), lines);
+  return { ...exam, lines };
 }
 const text = (lines: readonly ReaderLine[]) => lines.map((line) => `${line.section}｜${line.text}`).join("\n");
 
@@ -194,7 +195,7 @@ test("a decree with the full interpretation reads the same in the exam as on the
   const { record, lines } = await parity(decree("900/2026"));
   assert.equal(record.complete, true, record.state);
   const page = text(lines);
-  for (const words of ["规定了什么｜矿业规定要点", "涉及谁｜从条文看", "2026 年 11 月 15 日", "2026 年 12 月 31 日", "尚待明确｜省级细则尚未公布"])
+  for (const words of ["要点｜矿业规定要点", "谁要做什么｜", "2026年11月15日生效", "2026年12月31日", "要留意的｜省级细则尚未公布"])
     assert.ok(page.includes(words), `${words}\n${page}`);
 });
 
@@ -216,13 +217,7 @@ En uso de las facultades conferidas por el artículo 99, inciso 3, de la CONSTIT
   assert.equal(requests.length, 1, "only the 初筛 is paid for");
   assert.equal(record.complete, false);
   const page = text(lines);
-  for (const words of [
-    "国会通过（Sancionada） 2026-10-28",
-    "行政颁布（Promulgada） 2026-11-03",
-    "公报公布 2026-11-04",
-    "修订 Ley N° 24.196",
-    "合成说明：规定矿业门槛。",
-  ])
+  for (const words of ["签署 2026年11月3日", "公布 2026年11月4日", "修改了 Ley N° 24.196", "合成说明：规定矿业门槛。"])
     assert.ok(page.includes(words), `${words}\n${page}`);
 });
 

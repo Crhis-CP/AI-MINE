@@ -17,6 +17,7 @@ import { readSite } from "../lib/api.server.ts";
 import { useBack } from "../lib/back.ts";
 import { allPassed } from "../lib/dates.ts";
 import { breadcrumbLd, pageMeta, siteAddress, titled } from "../lib/meta.ts";
+import { Beside } from "../parts/columns.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { HeadingActions, MoreSheet, PhoneActions, type Shared, useReaderPlace } from "../story/actions.tsx";
 import { Heat } from "../story/heat.tsx";
@@ -153,13 +154,13 @@ function StoryBody({ story, title, base, locale }: { story: Story; title: string
           <Timeline story={story} state={timeline} since={since} className="order-5 lg:order-none" />
           <Background story={story} className="order-10 lg:order-none" />
         </div>
-        <aside className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
+        <Beside>
           <ComingUp story={story} className="order-3 lg:order-none" />
           <Evidence story={story} onAll={showOfficials} className="order-6 lg:order-none" />
           <Outlets story={story} className="order-7 lg:order-none" />
           {heat && <Heat story={story} className="order-8 lg:order-none" />}
           <Related story={story} className="order-9 lg:order-none" />
-        </aside>
+        </Beside>
       </div>
       <PhoneActions {...shared} />
       <MoreSheet {...shared} open={more} onClose={() => setMore(false)} sections={sectionsOf(story, changes, words, today, heat)} onSection={setTarget} />

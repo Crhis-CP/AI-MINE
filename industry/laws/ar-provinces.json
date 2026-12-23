@@ -116,13 +116,14 @@
           "rule": "salta-pay",
           "change": "restated",
           "now": "最迟：一季度5月15日、二季度8月15日、三季度11月15日、四季度次年2月15日",
+          "note": "省政府还可以要求先预缴一部分。",
           "clause": "第13条",
-          "quote": "Primer Trimestre, 15 de mayo; Segundo Trimestre, 15 de agosto; Tercer Trimestre, 15 de noviembre de cada año y Cuarto Trimestre, 15 de febrero del año siguiente"
+          "quote": "Primer Trimestre, 15 de mayo; Segundo Trimestre, 15 de agosto; Tercer Trimestre, 15 de noviembre de cada año y Cuarto Trimestre, 15 de febrero del año siguiente. Sin perjuicio de ello, el Poder Ejecutivo Provincial podrá exigir con carácter general o, para determinadas categorías de responsables o conceptos, uno o varios anticipos o pagos a cuenta de la regalía minera en curso"
         },
         {
           "rule": "salta-fine",
           "change": "changed",
-          "now": "少交的罚 20% 到 90%；造假逃费的罚 1 到 5 倍；晚交的另计利息；不申报、不照规定交的，补上以前不能续矿业登记",
+          "now": "不交、少交、不申报或申报不准的，罚 20% 到 90%，可以谅解的差错不罚；造假逃费的罚 1 到 5 倍；晚交的另计利息；没补齐以前不能续矿业登记",
           "before": "造假的罚应交额的 100%；晚交的每月加收 10%；不照规定交的，补上以前不能续矿业登记",
           "before_from": {
             "title": "萨尔塔省第6.294号法律",
@@ -130,8 +131,9 @@
             "clause": "第15、17、18条",
             "quote": "una multa equivalente del cien por ciento (100%) del valor correcto de la regalía a pagar … dará lugar a la aplicación de un recargo mensual del diez por ciento (10%) … perderá todo derecho a su reinscripción en el Registro de Productores Mineros de la Provincia, hasta que regularice la deuda y/o la información requerida"
           },
-          "clause": "第17、19至21条",
-          "quote": "devengarán desde sus respectivos vencimientos y hasta el día de su efectivo pago o regularización, sin necesidad de interpelación alguna, un interés resarcitorio directo mensual o fracción diaria … una multa graduable de un veinte por ciento (20%) hasta el noventa por ciento (90%) del valor de la regalía minera omitida … una multa equivalente de una hasta cinco veces el valor de la regalía minera omitida … perderá todo derecho a su reinscripción en el Registro Minero de la Provincia, hasta que regularice la deuda y/o dé cumplimiento con la información requerida"
+          "note": "申报、核查这类手续没照办的，另罚 1 到 200 份最低工资。",
+          "clause": "第17至21条",
+          "quote": "devengarán desde sus respectivos vencimientos y hasta el día de su efectivo pago o regularización, sin necesidad de interpelación alguna, un interés resarcitorio directo mensual o fracción diaria … una multa graduable de un (1) Salario Mínimo Vital y Móvil hasta doscientos (200) Salarios Mínimo Vital y Móvil … que establezcan el cumplimiento de deberes formales tendientes a determinar, verificar o fiscalizar el debido cumplimiento de la regalía minera … una multa graduable de un veinte por ciento (20%) hasta el noventa por ciento (90%) del valor de la regalía minera omitida, todos aquellos que dejen de pagar total o parcialmente la regalía minera, no presente declaración jurada o presente declaraciones juradas inexactas, siempre que no corresponda la aplicación del artículo 20 y en cuanto no exista error excusable … una multa equivalente de una hasta cinco veces el valor de la regalía minera omitida … perderá todo derecho a su reinscripción en el Registro Minero de la Provincia, hasta que regularice la deuda y/o dé cumplimiento con la información requerida"
         },
         {
           "rule": "salta-share",
@@ -155,6 +157,7 @@
           "kind": "file",
           "what": "申报上一年第四季度的特许费",
           "who": "在萨尔塔采矿的公司",
+          "rule": "salta-declare",
           "clause": "第10条",
           "quote": "dentro de los quince (15) días corridos a partir del 31 de marzo, 30 de junio, 30 de septiembre y 31 de diciembre de cada año"
         },
@@ -163,6 +166,7 @@
           "kind": "pay",
           "what": "交上一年第四季度的特许费",
           "who": "在萨尔塔采矿的公司",
+          "rule": "salta-pay",
           "clause": "第13条",
           "quote": "Cuarto Trimestre, 15 de febrero del año siguiente"
         },
@@ -171,6 +175,7 @@
           "kind": "file",
           "what": "申报第一季度的特许费",
           "who": "在萨尔塔采矿的公司",
+          "rule": "salta-declare",
           "clause": "第10条",
           "quote": "dentro de los quince (15) días corridos a partir del 31 de marzo, 30 de junio"
         },
@@ -179,6 +184,7 @@
           "kind": "pay",
           "what": "交第一季度的特许费",
           "who": "在萨尔塔采矿的公司",
+          "rule": "salta-pay",
           "clause": "第13条",
           "quote": "Primer Trimestre, 15 de mayo"
         },
@@ -187,6 +193,7 @@
           "kind": "file",
           "what": "申报第二季度的特许费",
           "who": "在萨尔塔采矿的公司",
+          "rule": "salta-declare",
           "clause": "第10条",
           "quote": "dentro de los quince (15) días corridos a partir del 31 de marzo, 30 de junio"
         },
@@ -195,6 +202,7 @@
           "kind": "pay",
           "what": "交第二季度的特许费",
           "who": "在萨尔塔采矿的公司",
+          "rule": "salta-pay",
           "clause": "第13条",
           "quote": "Segundo Trimestre, 15 de agosto"
         },
@@ -203,6 +211,7 @@
           "kind": "file",
           "what": "申报第三季度的特许费",
           "who": "在萨尔塔采矿的公司",
+          "rule": "salta-declare",
           "clause": "第10条",
           "quote": "30 de septiembre y 31 de diciembre de cada año, una declaración jurada"
         },
@@ -211,6 +220,7 @@
           "kind": "pay",
           "what": "交第三季度的特许费",
           "who": "在萨尔塔采矿的公司",
+          "rule": "salta-pay",
           "clause": "第13条",
           "quote": "Tercer Trimestre, 15 de noviembre de cada año"
         }

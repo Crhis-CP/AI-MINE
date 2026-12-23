@@ -135,8 +135,8 @@
             },
             {
               "id": "invest-change",
-              "item": "项目有变动",
-              "full": "项目有变动要报"
+              "item": "公司或项目有变动",
+              "full": "公司或项目有变动要报"
             },
             {
               "id": "invest-audit",
@@ -256,8 +256,8 @@
         }
       ],
       "derived": {
-        "1": "ejercicio fiscal en el que se produzca la habilitación 即投用那一年",
-        "3": "un tercio por año 即每年三分之一",
+        "第 1 年": "ejercicio fiscal en el que se produzca la habilitación，即投用那一年",
+        "分 3 年": "un tercio por año，即每年三分之一",
         "12": "增值税按月申报，doce períodos fiscales 即 12 个月",
         "1993-06-02": "法律没写生效日，按公布满 8 天后算（当时的《民法典》第2条）",
         "2001-06-02": "第25.429号法律 2001 年 6 月 1 日公布，第11条：从公布第二天起生效",
@@ -278,7 +278,12 @@
       "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/219869/20191028",
       "dates": {
         "signed": "2019-10-24",
-        "published": "2019-10-28"
+        "published": "2019-10-28",
+        "effective": "2019-10-28"
+      },
+      "starts": {
+        "clause": "第19条",
+        "quote": "La presente resolución comenzará regir a partir de su publicación en el Boletín Oficial."
       },
       "checked": {
         "on": "2026-12-23",
@@ -524,7 +529,7 @@
         {
           "rule": "invest-vat-days",
           "change": "changed",
-          "now": "矿业秘书处 30 个工作日内审完，税务局再在 30 个工作日内决定",
+          "now": "矿业秘书处 30 个工作日内审完，税务局再在 30 个工作日内决定；要补材料的，从补齐那天算",
           "before": "矿业局 20 个工作日内要求补材料，没写多久审完；税务局受理后 60 个工作日内决定",
           "before_from": {
             "title": "税务局第1641/2004号和矿业秘书处第11/2004号联合决议",
@@ -532,8 +537,9 @@
             "clause": "第5、10条",
             "quote": "requerirá, dentro de los VEINTE (20) días hábiles administrativos inmediatos siguientes al de la presentación, que se subsanen las omisiones o deficiencias observadas … dentro del plazo de SESENTA (60) días hábiles administrativos contados a partir de la fecha en que la solicitud resulte formalmente admisible"
           },
+          "note": "税务局那 30 个工作日从正式受理算，还有材料没补齐的不算。",
           "clause": "附件第14条之二",
-          "quote": "deberá expedirse sobre la pertinencia técnica de la solicitud dentro del plazo de TREINTA (30) días hábiles administrativos … el que no podrá exceder de TREINTA (30) días hábiles administrativos contados desde la admisibilidad formal de la solicitud",
+          "quote": "deberá expedirse sobre la pertinencia técnica de la solicitud dentro del plazo de TREINTA (30) días hábiles administrativos contados desde la presentación de la solicitud o, en caso de mediar requerimientos de información o documentación adicional, desde la fecha de su cumplimiento … el que no podrá exceder de TREINTA (30) días hábiles administrativos contados desde la admisibilidad formal de la solicitud, siempre que no existan requerimientos pendientes de cumplimiento",
           "in": "anexo"
         },
         {
@@ -767,12 +773,8 @@
         }
       ],
       "derived": {
-        "3": "marzo",
-        "6": "junio",
-        "9": "septiembre",
-        "12": "diciembre",
-        "2026": "第3条：período de solicitud de recupero marzo 2026",
-        "12 月": "diciembre"
+        "3、6、9、12 月": "marzo、junio、septiembre、diciembre",
+        "2026 年 3 月": "第3条：período de solicitud de recupero marzo 2026"
       }
     },
     {
@@ -890,6 +892,7 @@
           "rule": "invest-vat-how",
           "change": "changed",
           "now": "先在税务局 SIR 系统申请（一年最多 4 次），再到网上办事平台把发票和付款凭证交给矿业秘书处",
+          "note": "一年 4 次是 3、6、9、12 月；税务局那边要附独立会计师报告（第5879/2026号决议附件）。",
           "clause": "附件第3、4条",
           "quote": "El trámite del pedido de devolución se iniciará en el Sistema Integral de Recupero (en adelante, SIR) … el beneficiario deberá iniciar un expediente electrónico ante la Secretaría de Minería mediante la Plataforma de Trámites a Distancia … Las facturas correspondientes a los bienes y servicios adquiridos … Las órdenes y comprobantes de pago que acrediten el pago total",
           "in": "anexo"
@@ -913,7 +916,8 @@
       ],
       "derived": {
         "4": "一年最多 4 次来自税务局第5879/2026号决议附件三，这份没改",
-        "2003": "第1089/2003号令第5条加的旧细则第14条之二"
+        "2003": "第1089/2003号令第5条加的旧细则第14条之二",
+        "3、6、9、12 月": "第5879/2026号决议附件：marzo, junio, septiembre y diciembre，这份没改"
       },
       "repeals": [
         {
@@ -966,6 +970,14 @@
           "in": "anexo"
         },
         {
+          "rule": "invest-change",
+          "change": "restated",
+          "now": "最迟次年3月31日更新登记；公司改名、合并、分立或解散的，一发生就报",
+          "clause": "附件第11、13条",
+          "quote": "deberán comunicar a la Autoridad de Aplicación, las modificaciones de su denominación, tipo societario o reorganización, fusiones, escisiones, disoluciones y/o liquidaciones societarias … Las modificaciones detalladas en el presente capítulo deberán informarse tan pronto como se produzcan o, a más tardar, en el plazo establecido en el artículo 2° bis … deberán comunicarlas a la Autoridad de Aplicación hasta el 31 de marzo del año siguiente",
+          "in": "anexo"
+        },
+        {
           "rule": "invest-service",
           "change": "restated",
           "now": "矿业服务收入至少占 60%，每年最迟3月31日交会计师证明",
@@ -993,9 +1005,9 @@
         {
           "item": "停着的项目",
           "change": "changed",
-          "now": "连续 2 年没有投资也没有生产，可能被注销登记",
+          "now": "连续 2 年没有投资也没有生产，通知项目方以后，可能被注销登记",
           "clause": "附件第12条",
-          "quote": "Proyecto que no registra inversiones ni producción … Cuando el proyecto se encuentre inactivo por el término de dos (2) o más años consecutivos la Dirección Nacional de Inversiones Mineras podrá dar de baja el proyecto",
+          "quote": "Proyecto que no registra inversiones ni producción … Cuando el proyecto se encuentre inactivo por el término de dos (2) o más años consecutivos la Dirección Nacional de Inversiones Mineras podrá dar de baja el proyecto, previa notificación al beneficiario",
           "in": "anexo"
         }
       ],
@@ -1003,10 +1015,21 @@
         {
           "every": "03-31",
           "kind": "file",
-          "what": "矿业服务商交上一年的收入证明；项目有变动的更新登记",
+          "what": "公司或项目有变动的，更新登记",
           "who": "登记过的公司",
-          "clause": "附件第13、14条",
-          "quote": "deberán comunicarlas a la Autoridad de Aplicación hasta el 31 de marzo del año siguiente … La declaración jurada deberá presentarse hasta el 31 de marzo del año siguiente",
+          "rule": "invest-change",
+          "clause": "附件第11、13条",
+          "quote": "Las modificaciones detalladas en el presente capítulo deberán informarse tan pronto como se produzcan o, a más tardar, en el plazo establecido en el artículo 2° bis … deberán comunicarlas a la Autoridad de Aplicación hasta el 31 de marzo del año siguiente",
+          "in": "anexo"
+        },
+        {
+          "every": "03-31",
+          "kind": "file",
+          "what": "交上一年的收入证明（第482/2026号令写的是早于 3月31日）",
+          "who": "登记过的矿业服务商",
+          "rule": "invest-service",
+          "clause": "附件第14条",
+          "quote": "La declaración jurada deberá presentarse hasta el 31 de marzo del año siguiente",
           "in": "anexo"
         }
       ],
@@ -1071,15 +1094,22 @@
       "importance": 4,
       "themes": ["trade_transport", "tax_finance"],
       "headline": "矿业设备免税进口不用再等许可，交声明就行",
-      "summary": "以前先拿许可、180 天内用掉。现在交“矿业用途声明”，5 个工作日内审完转海关，登记还在就一直有效。海关的配套规定 2026年10月20日起生效，之前交的申请照旧办法办。",
+      "summary": "以前先拿许可、180 天内用掉。现在交“矿业用途声明”，5 个工作日内审完转海关，登记还在、没被暂停优惠，就一直有效。海关的配套规定 2026年10月20日起生效，之前交的申请照旧办法办。",
       "changes": [
         {
           "rule": "invest-import-how",
           "change": "changed",
-          "now": "每次进口交一份“矿业用途声明”，最多 30 项；登记有效，声明就一直有效",
+          "now": "每次进口交一份“矿业用途声明”，最多 30 项；登记有效、没被暂停享受优惠，声明就一直有效",
+          "before": "先申请进口许可，180 天内有效",
+          "before_from": {
+            "title": "矿业政策秘书处第89/2019号决议",
+            "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/219869/20191028",
+            "clause": "第8条",
+            "quote": "La autorización para la importación tendrá plazo de validez de CIENTO OCHENTA (180) días desde su aprobación."
+          },
           "from": "2026-10-20",
           "clause": "附件一第5、9条",
-          "quote": "una declaración jurada de destino minero por cada operación de importación, la cual podrá comprender hasta un máximo de treinta (30) ítems … La declaración jurada mantendrá su vigencia y validez mientras el beneficiario conserve su inscripción en el registro",
+          "quote": "una declaración jurada de destino minero por cada operación de importación, la cual podrá comprender hasta un máximo de treinta (30) ítems … La declaración jurada mantendrá su vigencia y validez mientras el beneficiario conserve su inscripción en el registro de la ley 24.196 y no se encuentre suspendido en el uso de los beneficios del régimen",
           "in": "anexo1"
         },
         {
@@ -1123,10 +1153,27 @@
         {
           "who": "进口设备的公司",
           "modality": "must",
-          "action": "报告设备挪地方、换项目或损坏",
-          "when": "15 天内",
+          "action": "报告设备长期换了地方、换项目或损坏",
+          "when": "发生后 15 天内",
           "clause": "附件一第18条",
           "quote": "deberá comunicar a la Dirección Nacional de Inversiones Mineras, dentro de los quince (15) días corridos de producido el hecho, toda circunstancia que pueda modificar la situación de los bienes",
+          "in": "anexo1"
+        },
+        {
+          "who": "要把进口设备送去修理或翻新的公司",
+          "modality": "must",
+          "action": "通知主管部门；临时运出国去修的，还要等矿业投资局确认",
+          "when": "运走以前",
+          "clause": "附件一第19条",
+          "quote": "podrán ser trasladados dentro del territorio nacional o reexportados temporalmente para su reparación o reacondicionamiento, previa notificación a la Autoridad de Aplicación … Tratándose de una reexportación temporal, se requerirá la validación del traslado de la Dirección de Inversiones Mineras.",
+          "in": "anexo1"
+        },
+        {
+          "who": "要把进口设备改作矿业以外用途的公司",
+          "modality": "must",
+          "action": "先拿到批准",
+          "clause": "附件一第21条",
+          "quote": "se entiende por desafectación el destino de los bienes a usos permanentes o transitorios en actividades ajenas a las mineras … La desafectación requerirá autorización previa.",
           "in": "anexo1"
         }
       ],

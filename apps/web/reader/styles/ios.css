@@ -131,13 +131,16 @@
 }
 
 @layer base {
-  /* Headings: tighter tracking for Latin display sizes, balanced line breaks; paragraphs avoid lone last words. */
+  /* Headings: tighter tracking for Latin display sizes, balanced line breaks; running text avoids lone last words. */
   h1,
   h2 {
     letter-spacing: -0.01em;
     text-wrap: balance;
   }
-  p {
+  p,
+  li,
+  dd,
+  blockquote {
     text-wrap: pretty;
   }
 }

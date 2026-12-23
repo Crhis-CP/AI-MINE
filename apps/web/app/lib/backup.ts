@@ -1,5 +1,5 @@
 // The backup of what this browser keeps for its reader (DEC-70): saved references, read marks, the place in each tracked
-// event (TASK-1043) and the appearance, out as one file and back in on another device. References only: a title or any
+// event or law (TASK-1043) and the appearance, out as one file and back in on another device. References only: a title or any
 // other content neither leaves with it nor comes back. The privacy statement says what the file holds.
 import {
   getFontPreference,
@@ -16,7 +16,7 @@ import {
   unreadableList,
   writeRaw,
 } from "./local-state.ts";
-import { changeTracking, getTracking, type Mark, readMarks } from "./tracking.ts";
+import { changeTracking, getTracking, type Mark, readMarks, tracksOf } from "./tracking.ts";
 
 export const IMPORT_MAX_CHARS = 2_000_000;
 
@@ -26,7 +26,7 @@ export interface ExportBundle {
   read: string[];
   theme: "light" | "dark" | "auto";
   font?: "system" | "browser";
-  /** How far the reader got in each tracked event, by its saved id. Files from before places were kept have none. */
+  /** How far the reader got in each event or law they track, by its saved id. Files from before places were kept have none. */
   tracking?: Record<string, Pick<Mark, "at" | "step">>;
 }
 export function exportBundle(): ExportBundle {
@@ -34,8 +34,8 @@ export function exportBundle(): ExportBundle {
   const starred = getStarred(),
     { marks } = getTracking();
   const tracking = Object.fromEntries(
-    starred.flatMap(({ type, id }) => {
-      const mark = type === "story" ? marks[id] : undefined;
+    tracksOf(starred).flatMap(({ id }) => {
+      const mark = marks[id];
       if (!mark) return [];
       return [[id, { at: mark.at, ...(mark.step && { step: mark.step }) }]];
     }),
@@ -120,10 +120,10 @@ export function importBundle(text: string): ImportReport {
   const themeApplied = !getThemePreference() && (data.theme === "light" || data.theme === "dark") && writeRaw(KEYS.theme, data.theme);
   const fontApplied = !getFontPreference() && data.font === "browser" && writeRaw(KEYS.font, "browser");
   readAfresh();
-  // For an event tracked on both devices, the one that was looked at last knows better. All are asked about again.
+  // For what is tracked on both devices, the one that was looked at last knows better. All are asked about again.
   const places = readMarks(data.tracking);
-  const tracked = merged.filter((ref) => ref.type === "story" && places[ref.id]);
-  if (tracked.length || additions.some((ref) => ref.type === "story"))
+  const tracked = tracksOf(merged).filter((ref) => places[ref.id]);
+  if (tracked.length || tracksOf(additions).length)
     changeTracking((now) => {
       const marks = { ...now.marks };
       for (const { id } of tracked) if (!marks[id] || Date.parse(marks[id].at) < Date.parse(places[id]!.at)) marks[id] = places[id]!;

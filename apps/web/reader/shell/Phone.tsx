@@ -3,7 +3,7 @@
 // bottom tab bar, which an article, an event, one report or one policy leave out so the reading column has the whole
 // screen. The tab bar is a capsule of glass floating over the page, the selected tab lit in the brand gold (TASK-0910).
 import { type ReactNode, useEffect, useState } from "react";
-import { Link, useLocation } from "react-router";
+import { Link, useLocation, useMatches } from "react-router";
 import { SITE } from "@amp/industry/site";
 import { type Locale, localeOf, localizedPath, tabLabel, type Words, wordsFor } from "../i18n/locale.ts";
 import { useOpenSearch } from "../search/overlay.tsx";
@@ -117,7 +117,9 @@ export function PhoneFallbackBar() {
 
 export function MobileTabBar() {
   const { pathname } = useLocation();
-  if (hidesTabBar(pathname)) return null;
+  // A page that could not be opened has nothing to give the whole screen to, and leaves the reader without a way on.
+  const opened = useMatches().at(-1)?.loaderData !== undefined;
+  if (opened && hidesTabBar(pathname)) return null;
   const locale = localeOf(pathname);
   const words = wordsFor(locale);
   return (
