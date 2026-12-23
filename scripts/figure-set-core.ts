@@ -17,12 +17,62 @@ export const QUESTIONS = ["scale", "any"] as const;
 export type Question = (typeof QUESTIONS)[number];
 export const OPTIONS = { no: "没有", yes: "有" } as const;
 
-/** Languages whose number words are read below; of any other, only digits, Chinese numerals and month names are. */
+/**
+ * Languages whose number words are read below; of any other, only digits, Chinese numerals, month names and the
+ * shared relative days are. A figure in words stands alone as often as beside a digit ("twenty tonnes", "quinientos
+ * empleos", "une centaine de salariés"), so what is read is whatever a copy could turn into a number or a date: the
+ * cardinals from two up with their teens, tens and hundreds, the scale words, fractions and ordinals from the second
+ * on, multiples, the nouns that count (dozen, decena, dizaine), spans of years, and the month, week or part of a year
+ * meant relative to the article's own. Not read, because they are in every sentence: "one", the articles that stand
+ * for it, "first" and "both". Nor can a list say what a copy counted for itself. The handbook (section 8) therefore
+ * has a judge check the original before holding such a figure absent from it.
+ */
 const WORDS: Record<string, string> = {
-  en: "hundreds?|thousands?|millions?|billions?|trillions?|half|halved|halves|thirds?|quarters?|dozens?|doubled?|doubling|tripled?|twice|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve",
-  es: "cien|cientos?|mil|miles|mill[oó]n|millones|bill[oó]n|billones|millardos?|mitad|tercios?|doble|triple|trimestres?|semestres?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce",
-  pt: "cem|centos?|mil|milhares|milh[aã]o|milh[oõ]es|bilh[aã]o|bilh[oõ]es|metade|ter[cç]o|dobro|triplo|trimestres?|semestres?|dois|duas|tr[eê]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze",
-  fr: "cents?|mille|milliers|millions?|milliards?|moiti[eé]|demie?|double|triple|trimestres?|semestres?|mai|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze",
+  en: [
+    "hundreds?|thousands?|millions?|billions?|trillions?|half|halv(?:e|es|ed|ing)|thirds?|quarters?|dozens?|couple|pairs?|twice|thrice",
+    "doubl(?:e|es|ed|ing)|tripl(?:e|es|ed|ing)|trebl(?:e|es|ed|ing)|quadrupl(?:e|es|ed|ing)",
+    "(?:two|three|four|five|six|seven|eight|nine|ten|hundred|thousand)fold|decades?|century|centuries|fortnights?|zero",
+    "two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen",
+    "twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety",
+    "second|fourths?|fifths?|sixths?|sevenths?|eighths?|ninths?|tenths?|eleventh|twelfth|twentieth|hundredths?|thousandths?",
+    "tomorrow|(?:next|last|this|coming|previous|past) (?:month|week)|year[- ]end|mid[- ]?year|per ?cent(?:age)?",
+    "(?:end|start|beginning|middle) of (?:the|this|next|last) (?:year|month)",
+  ].join("|"),
+  es: [
+    "cien|cientos?|mil|miles|mill[oó]n|millones|bill[oó]n|billones|millardos?|mitad|tercios?|dobles?|triples?|y medi[oa]|par(?= de)",
+    "trimestres?|semestres?|bimestres?|cuatrimestres?|duplic\\p{L}*|triplic\\p{L}*|cuadruplic\\p{L}*",
+    "d[eé]cadas?|decenios?|siglos?|lustros?|quinquenios?|bienios?|trienios?|cero",
+    "decenas?|docenas?|quincenas?|veintenas?|treintenas?|centenar(?:es)?|centenas?|millar(?:es)?",
+    "dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|diecis[eé]is|diecisiete|dieciocho|diecinueve",
+    "veinte|veinti(?:[uú]n|uno|una|d[oó]s|tr[eé]s|cuatro|cinco|s[eé]is|siete|ocho|nueve)|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa",
+    "(?:dos|tres|cuatro|seis|ocho)cient[oa]s|quinient[oa]s|setecient[oa]s|novecient[oa]s",
+    "segund[oa]s?|tercer[oa]?s?|cuart[oa]s?|quint[oa]s?|sext[oa]s?|s[eé]ptim[oa]s?|octav[oa]s?|noven[oa]s?|d[eé]cim[oa]s?",
+    "mañana|(?:pr[oó]xim[oa]|pasad[oa]|est[ea]) (?:mes|semana)|(?:mes|semana) (?:pr[oó]xim[oa]|pasad[oa]|que viene)",
+    "(?:fin|fines|final|finales|mediados|principios|inicios?|comienzos?|cierre) del? (?:año|mes)",
+  ].join("|"),
+  pt: [
+    "cem|centos?|mil|milhar(?:es)?|milh[aã]o|milh[oõ]es|bilh[aã]o|bilh[oõ]es|metade|ter[cç]os?|triplo|e mei[oa]|par(?= de)",
+    "dobr(?:o|a|ou|aram|ar|ad[oa]s?)|trimestres?|semestres?|bimestres?|quadrimestres?|duplic\\p{L}*|triplic\\p{L}*|quadruplic\\p{L}*",
+    "d[eé]cadas?|s[eé]culos?|quinqu[eê]nios?|bi[eê]nios?|tri[eê]nios?|zero|dezenas?|d[uú]zias?|quinzenas?|centenas?",
+    "dois|duas|tr[eê]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|catorze|quatorze|quinze|dezesseis|dezasseis|dezessete|dezassete",
+    "dezoito|dezenove|dezanove|vinte|trinta|quarenta|cinquenta|cinqüenta|sessenta|setenta|oitenta|noventa",
+    "duzent[oa]s|trezent[oa]s|quatrocent[oa]s|quinhent[oa]s|seiscent[oa]s|setecent[oa]s|oitocent[oa]s|novecent[oa]s",
+    // "segundo" is also "according to", in every other sentence: read only where what follows makes it the ordinal.
+    "segundas?|segundo(?=\\s+(?:maior|menor|lugar|colocad[oa]|ano|m[eê]s|dia)(?!\\p{L}))|terceir[oa]s?|quart[oa]s?|quint[oa]s?|sext[oa]s?",
+    "s[eé]tim[oa]s?|oitav[oa]s?|non[oa]s?|d[eé]cim[oa]s?",
+    "amanh[aã]|(?:pr[oó]xim[oa]|passad[oa]|est[ea]|nest[ea]|dest[ea]) (?:m[eê]s|semana)|(?:m[eê]s|semana) (?:passad[oa]|que vem)",
+    "(?:fim|final|meados|in[ií]cio|come[cç]o) d[eo] (?:ano|m[eê]s)",
+  ].join("|"),
+  fr: [
+    "cents?|mille|milliers?|millions?|milliards?|moiti[eé]|demie?|tiers|quarts?|doubl\\p{L}*|tripl\\p{L}*|quadrupl\\p{L}*",
+    "trimestres?|semestres?|d[eé]cennies?|si[eè]cles?|z[eé]ro|mai",
+    "dizaines?|douzaines?|quinzaines?|vingtaines?|trentaines?|quarantaines?|cinquantaines?|soixantaines?|centaines?",
+    "deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingts?|trente|quarante|cinquante|soixante",
+    "septante|huitante|octante|nonante",
+    "deuxi[eè]mes?|seconde?s?|troisi[eè]mes?|quatri[eè]mes?|cinqui[eè]mes?|sixi[eè]mes?|septi[eè]mes?|huiti[eè]mes?|neuvi[eè]mes?|dixi[eè]mes?",
+    "demain|(?:mois|semaine) (?:prochaine?|derni(?:er|[eè]re)|pass[eé]e?)|ce mois(?:-ci)?",
+    "(?:fin|milieu|d[eé]but) (?:de l['’]|d['’])ann[eé]e|(?:fin|d[eé]but|milieu) du mois|mi-ann[eé]e",
+  ].join("|"),
   zh: "",
 };
 /** Month names long enough to be nothing else; the short forms (mar, set, out, dic) stand beside a digit when they are months. */

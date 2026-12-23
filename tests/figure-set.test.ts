@@ -45,6 +45,54 @@ test("a number or a date is found however the original writes it, and ordinary w
   assert.deepEqual(marked("Perusahaan menambang dua juta ton, naik 12 persen.", "id"), ["12"]);
 });
 
+test("a figure the original only writes out in words is found: teens, tens, hundreds, ordinals, fractions, nouns that count, relative months", () => {
+  assert.deepEqual(marked("Production reached twenty tonnes; seventy-five workers hold a fifth of the second-largest pit, up one percent.", "en"), [
+    "twenty",
+    "seventy",
+    "five",
+    "fifth",
+    "second",
+    "percent",
+  ]);
+  assert.deepEqual(marked("Shipments resume next month, a couple of weeks before year-end; output rose threefold in a decade.", "en"), [
+    "next month",
+    "couple",
+    "year-end",
+    "threefold",
+    "decade",
+  ]);
+  assert.deepEqual(marked("Alcanzó veinte toneladas con quinientos trabajadores y un centenar de contratistas; el próximo mes cumple un año y medio.", "es"), [
+    "veinte",
+    "quinientos",
+    "centenar",
+    "próximo mes",
+    "y medio",
+  ]);
+  // "segundo" opens every other Portuguese sentence as "according to": read only as the ordinal.
+  assert.deepEqual(marked("Segundo a empresa, a mina atingiu vinte toneladas e é o segundo maior produtor, com duzentos trabalhadores.", "pt"), [
+    "vinte",
+    "segundo",
+    "duzentos",
+  ]);
+  assert.deepEqual(marked("La mine a atteint vingt tonnes pour une centaine de salariés; c'est le deuxième site, d'ici la fin de l'année.", "fr"), [
+    "vingt",
+    "centaine",
+    "deuxième",
+    "fin de l'année",
+  ]);
+  // Left alone on purpose, being in every sentence: "one", the articles that stand for it, "first", "both".
+  assert.deepEqual(marked("One of the firms said both would wait for the first ore; the tenant often agreed with someone.", "en"), []);
+  assert.deepEqual(marked("Según la mesa, una empresa cuida el medio ambiente por medio de un plan.", "es"), []);
+  // So the stretch reaches the judge, and nothing says the material is short of it.
+  const worded = passagesOf(
+    ["Output update", "The mine had a quiet month. Production reached twenty tonnes. The crew is unchanged.", ""],
+    "en",
+    "产量达到20吨",
+  );
+  assert.equal(worded.truncated, false);
+  assert.match(worded.passages[1]!.text, /Production reached twenty tonnes\./);
+});
+
 test("a judge is shown the title whole and every stretch that states a figure; what fits is never chosen by the copy", () => {
   const filler = "La comunidad apoya el proyecto desde hace mucho tiempo y no tiene reparos sobre el entorno. ".repeat(5);
   const body = `La minera informó que invertirá US$ 175 millones en la planta. ${filler}La producción subirá a 5.200 toneladas por día.`;
