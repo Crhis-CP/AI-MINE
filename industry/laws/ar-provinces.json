@@ -115,7 +115,7 @@
         {
           "rule": "salta-pay",
           "change": "restated",
-          "now": "一季度5月15日、二季度8月15日、三季度11月15日、四季度次年2月15日之前",
+          "now": "最迟：一季度5月15日、二季度8月15日、三季度11月15日、四季度次年2月15日",
           "clause": "第13条",
           "quote": "Primer Trimestre, 15 de mayo; Segundo Trimestre, 15 de agosto; Tercer Trimestre, 15 de noviembre de cada año y Cuarto Trimestre, 15 de febrero del año siguiente"
         },

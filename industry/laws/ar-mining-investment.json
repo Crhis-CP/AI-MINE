@@ -574,7 +574,7 @@
           "rule": "invest-plan",
           "change": "changed",
           "now": "财年结束后 30 个工作日内报；计划可以自己改，年报里说明",
-          "before": "细则没写哪天报；计划也可以自己改，改动随次年3月31日前的更新一起报",
+          "before": "细则没写哪天报；计划也可以自己改，改动最迟次年3月31日和登记更新一起报",
           "before_from": {
             "title": "旧细则，第2686/1993号令",
             "url": "https://www.argentina.gob.ar/normativa/nacional/norma-9373/texto",
@@ -588,7 +588,7 @@
         {
           "rule": "invest-change",
           "change": "restated",
-          "now": "次年3月31日前更新登记",
+          "now": "最迟次年3月31日更新登记",
           "clause": "附件第2条之二",
           "quote": "Cualquier adecuación deberá comunicarse hasta el 31 de marzo del año calendario siguiente al de la modificación",
           "in": "anexo"
