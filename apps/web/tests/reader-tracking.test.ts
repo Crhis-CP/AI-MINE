@@ -1,9 +1,10 @@
 // Tracking on the production builds (TASK-1043), with a synthetic read-only API and what the browser keeps seeded into it:
 // what a returning reader's board says and where each card leads, what opening an event does to it, an event set aside and
-// one no longer tracked, reads that fail, a board with nothing on it and one with many, the number beside 追踪 on other
-// pages of both readers, and the button on the event page of both. Chinese and /en, 1440 and 390 wide. What the store and
-// the board work out is tested in tracking.test.ts, the saved articles in reader-saved.test.ts, a merged or withdrawn
-// event in story-saved-share-browser.test.ts. Run after `npm run build --workspace @amp/web`.
+// one no longer tracked, laws and sets of rules beside the events, reads that fail, a board with nothing on it and one
+// with many, the number beside 追踪 on other pages of both readers, and the button on the event page of both. Chinese and
+// /en, 1440 and 390 wide. What the store and the board work out is tested in tracking.test.ts, the saved articles in
+// reader-saved.test.ts, a merged or withdrawn event in story-saved-share-browser.test.ts, what a law's own page says since
+// it was last read in reader-laws.test.ts. Run after `npm run build --workspace @amp/web`.
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
@@ -20,6 +21,7 @@ import { storyWords } from "../reader/story/words.ts";
 import { LANES } from "../reader/tracking/model.ts";
 import { trackingWords } from "../reader/tracking/words.ts";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
+import { law, lawsFrom, nextDay } from "./law-progress.ts";
 import { v3Origin } from "./v3-proxy.ts";
 import { startWeb, type Web } from "./web-server.ts";
 
@@ -90,6 +92,32 @@ const LATE = event(6, "合成事件：排放案", [20, 30, 40, 50, 60, 70, 80, 9
 const GONE = idOf(9);
 const MANY = Array.from({ length: 20 }, (_, i) => event(100 + i, `合成事件：${"东西南北"[i % 4]}${"山河湖海岭"[Math.floor(i / 4)]}铜矿`, [50 + i]));
 const events = new Map([MOVED, SOON, WAITING, DONE, HEARD, LATE, ...MANY].map((each) => [each.publicId, each]));
+// Laws beside them: one changed by a later one (it was saved by the number it had in the library), a draft out for
+// comment, a set of rules with no day ahead.
+const OLD_NUMBER = "pol_synthetic7";
+const AMENDED = law(
+    "ar-synthetic-7",
+    [
+      { day: ahead(-2), title: "合成令 9 把申报期限改到年底", document: "ar-synthetic-9" },
+      { day: "2025-03-01", title: "公布" },
+    ],
+    { title: "合成矿业申报办法", title_en: "Synthetic filing rules" },
+  ),
+  DRAFT = law("cn-synthetic-draft", [{ day: ahead(-20), title: "公布征求意见稿" }], {
+    title: "合成条例（征求意见稿）",
+    label: "合成条例（征求意见稿）",
+    place: { code: "CN", label: "中国", label_en: "China", parent: null },
+    status: "consultation",
+    next: [nextDay("征求意见截止", ahead(12))],
+  }),
+  RULES = law("ar-synthetic-rules", [{ day: "2025-01-01", title: "合成法律 5：公布" }], {
+    kind: "rule_set",
+    title: "合成矿业投资规定",
+    title_en: "Synthetic investment rules",
+    label: null,
+    status: null,
+  });
+const LAWS = new Map([AMENDED, DRAFT, RULES].map((each) => [each.id, each]));
 const ARTICLE = FeedItemSummary.parse({
   id: "newsA",
   title: "合成资讯甲",
@@ -122,6 +150,10 @@ const api = createServer((req, res) => {
   if (url.pathname === "/api/site/meta") return send({ changelogVersion: null, filings: { icp: null, publicSecurity: null, newsLicense: null } });
   if (url.pathname === "/api/site/content-version") return send({ version: "tracking", withdrawalVersion: "tracking" });
   if (url.pathname === "/api/site/items/saved") return send({ items: [ARTICLE], unavailableIds: [] });
+  if (url.pathname === "/api/v3/policies/progress") {
+    if (state.failing) return send({ code: "unavailable" }, 503);
+    return send(lawsFrom(url.searchParams.get("ids")!, (id) => LAWS.get(id === OLD_NUMBER ? AMENDED.id : id) ?? null));
+  }
   if (url.pathname.startsWith("/api/site/stories/")) {
     if (state.failing) return send({ code: "unavailable" }, 503);
     const found = events.get(url.pathname.split("/").at(-1)!);
@@ -152,7 +184,7 @@ after(async () => {
 });
 
 // ── What the browser holds ───────────────────────────────────────────────────────────────────────────────────────
-type Ref = { type: "item" | "story"; id: string; savedAt: string };
+type Ref = { type: "item" | "story" | "policy"; id: string; savedAt: string };
 const saved = (id: string, hours: number, type: Ref["type"] = "story"): Ref => ({ type, id, savedAt: ago(hours) });
 const seenAt = (n: number, step: number, hours: number, more = {}) => ({ [idOf(n)]: { at: ago(hours), step: `f${n}-${step}`, ...more } });
 /** A reader who was here a day ago: one event has moved since, one is due, one waits, one is done with, one is no longer public. */
@@ -194,17 +226,20 @@ async function open(width: number, held: Held = RETURNING, reducedMotion: "reduc
   );
   const page = await context.newPage();
   const errors: string[] = [],
-    asked: string[] = [];
+    asked: string[] = [],
+    askedLaws: string[] = [];
   page.setDefaultTimeout(5000);
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("request", (request) => {
     const url = new URL(request.url());
     if (url.pathname === "/api/v3/stories") asked.push(url.searchParams.get("ids") ?? "");
+    if (url.pathname === "/api/v3/policies/progress") askedLaws.push(url.searchParams.get("ids") ?? "");
   });
   return {
     page,
-    /** The events asked about together, once for each question. */
+    /** The events asked about together, once for each question; the laws the same way. */
     asked,
+    askedLaws,
     done: async () => {
       assert.deepEqual([errors, blocked], [[], []]);
       await context.close();
@@ -249,7 +284,7 @@ for (const width of [1440, 390])
 
       // The two halves of the page, with how much is in each: what is not public any more is still tracked until it is removed.
       const tabs = page.locator("[data-pill-track] a");
-      assert.deepEqual((await tabs.allInnerTexts()).map(flat), [`${words.stories} 5`, `${words.articles} 1`]);
+      assert.deepEqual((await tabs.allInnerTexts()).map(flat), [`${words.tracked} 5`, `${words.articles} 1`]);
       assert.equal(await tabs.first().getAttribute("aria-current"), "page");
       assert.equal(flat(await page.locator('[data-board-gone="1"]').innerText()), flat(`${words.gone(1)} ${words.remove}`));
 
@@ -421,6 +456,62 @@ test("an event set aside goes to 已处理 until it moves, and back; one no long
   await done();
 });
 
+test("laws and sets of rules stand among the events, each saying whose it is and leading to its own page", { timeout: 30_000 }, async () => {
+  for (const [width, locale] of [
+    [1440, "zh"],
+    [390, "en"],
+  ] as const) {
+    const words = trackingWords(locale),
+      english = locale === "en";
+    const { page, asked, askedLaws, done } = await open(width, {
+      stars: [saved(OLD_NUMBER, 200, "policy"), saved(DRAFT.id, 90, "policy"), saved(WAITING.publicId, 55), saved(RULES.id, 60, "policy")],
+      tracking: { ...RETURNING.tracking, marks: seenAt(3, 2, 30) },
+    });
+    await page.goto(address(locale), { waitUntil: "networkidle" });
+    await page.locator("[data-board]").waitFor();
+    assert.deepEqual(await columns(page), {
+      changed: [1, AMENDED.id],
+      soon: [1, DRAFT.id],
+      waiting: [2, WAITING.publicId, RULES.id],
+      done: [0],
+    });
+    assert.deepEqual([asked, askedLaws], [[WAITING.publicId], [[OLD_NUMBER, DRAFT.id, RULES.id].join(",")]], "each where it is told, once");
+    const reads = async (id: string) => flat(await page.locator(`[data-tracked="${id}"]`).innerText()).replaceAll("\u2060", "");
+    const leads = (id: string) => page.locator(`[data-tracked="${id}"]`).getByRole("link").getAttribute("href");
+    const on = dayLabel(ahead(-2), TODAY, english);
+    assert.equal(
+      await reads(AMENDED.id),
+      flat(
+        `${english ? "Argentina" : "阿根廷"} · 合成令 7/2026 ${english ? AMENDED.title_en : AMENDED.title} ${words.before} 公布 ${words.now} ${AMENDED.latest} ${words.steps(1, false)} · ${on} ${words.seeChange} ${words.markDone}`,
+      ),
+    );
+    const draft = await reads(DRAFT.id);
+    assert.ok(draft.startsWith(`${english ? "China" : "中国"} ${DRAFT.title} `), draft);
+    assert.ok(draft.includes(english ? "12 days" : "12 天") && draft.includes("征求意见截止") && draft.includes(words.seeDocument), draft);
+    assert.equal(
+      await reads(RULES.id),
+      flat(
+        `${english ? "Argentina" : "阿根廷"} · ${words.ruleSet} ${english ? RULES.title_en : RULES.title} ${RULES.latest} ${words.seeRules} ${words.markDone}`,
+      ),
+    );
+    const base = `${english ? "/en" : ""}/policies`;
+    assert.deepEqual(
+      [await leads(AMENDED.id), await leads(DRAFT.id), await leads(RULES.id)],
+      [`${base}/${AMENDED.id}`, `${base}/${DRAFT.id}`, `${base}/rules/${RULES.id}`],
+      "by the number it has now",
+    );
+    assert.equal(flat(await page.locator("[data-pill-track] a").first().innerText()), `${words.tracked} 4`);
+    // Set aside, and not tracked any more: noted under the number it was saved by.
+    await page.locator(`[data-tracked="${AMENDED.id}"]`).getByRole("button", { name: words.markDone }).click();
+    await expect.poll(() => columns(page)).toMatchObject({ changed: [0], done: [1, AMENDED.id] });
+    await page.locator(`[data-tracked="${AMENDED.id}"] button[aria-pressed]`).click();
+    await expect.poll(() => stars(page)).not.toContain(OLD_NUMBER);
+    assert.equal((await stars(page)).length, 3);
+    assert.ok(await noSidewaysScroll(page));
+    await done();
+  }
+});
+
 test("the keyboard goes on to the card that takes the place of one set aside, while the cards move", { timeout: 30_000 }, async () => {
   const words = trackingWords("zh");
   const held = { ...RETURNING, stars: [saved(HEARD.publicId, 90), ...RETURNING.stars] };
@@ -475,7 +566,7 @@ test("reads that fail say so and are tried again; what was read stays, and what 
     // Nothing could be read: no claim about what has changed, and no number.
     const failed = page.locator('[data-board-failed="5"]');
     await failed.waitFor();
-    assert.equal(await headline(page), words.stories);
+    assert.equal(await headline(page), words.title);
     assert.equal(flat(await failed.innerText()), flat(`${words.failed} ${words.failedText(5)} ${words.retry}`));
     assert.equal(await page.locator("[data-tracked], [data-changes]").count(), 0);
     assert.equal((await stars(page)).length, 6);
@@ -512,12 +603,12 @@ test("a reader who tracks nothing is told where to begin; one who saved only art
     assert.equal(await page.locator("[data-column], [data-board-waiting]").count(), 0);
     await done();
   }
-  const { page, asked, done } = await open(1440, { stars: [saved("newsA", 4, "item")], tracking: null });
+  const { page, asked, askedLaws, done } = await open(1440, { stars: [saved("newsA", 4, "item")], tracking: null });
   await page.goto(address("zh"), { waitUntil: "networkidle" });
-  await page.locator('[data-saved-row="item:newsA"]').waitFor();
+  await page.locator('[data-saved-row="newsA"]').waitFor();
   assert.equal(await headline(page), savedWords("zh").headline);
   await page.waitForTimeout(1_800);
-  assert.deepEqual(asked, [], "no event tracked, none asked about");
+  assert.deepEqual([asked, askedLaws], [[], []], "nothing tracked, nothing asked about");
   await done();
 });
 
@@ -547,29 +638,26 @@ test("other pages of both readers show how many have changed, asked at most once
   timeout: 40_000,
 }, async () => {
   const shows = async (impl: "old" | "new", path: string, width: number) => {
-    const { page, asked, done } = await open(width);
+    const { page, asked, askedLaws, done } = await open(width, { ...RETURNING, stars: [...RETURNING.stars, saved(OLD_NUMBER, 200, "policy")] });
     await page.goto(`${webs[impl].origin}${path}`, { waitUntil: "load" });
     const mark = page.locator("[data-changes]:visible");
-    await expect(mark).toHaveText(`1${fill(wordsFor(path.startsWith("/en") ? "en" : "zh").changes, { count: 1 })}`);
-    const once = [RETURNING.stars.slice(0, 5).map(({ id }) => id)];
-    assert.deepEqual(
-      asked.map((ids) => ids.split(",")),
-      once,
-    );
+    await expect(mark).toHaveText(`2${fill(wordsFor(path.startsWith("/en") ? "en" : "zh").changes, { count: 2 })}`);
+    const events = RETURNING.stars.slice(0, 5).map(({ id }) => id);
+    assert.deepEqual([asked, askedLaws], [[events.join(",")], [OLD_NUMBER]], "the events and the law, once each");
     const entry = page.locator('a[href$="/starred"]:visible').filter({ has: page.locator("[data-changes]") });
     assert.equal(await entry.count(), 1, `${impl} ${path} at ${width}: one entry for 追踪, with the number on it`);
     // The next page has it at once and asks nothing.
     await page.reload({ waitUntil: "load" });
     await expect(mark).toHaveCount(1);
     await page.waitForTimeout(1_700);
-    assert.equal(asked.length, 1);
+    assert.deepEqual([asked.length, askedLaws.length], [1, 1]);
     await done();
   };
   const silent = async (impl: "old" | "new", path: string) => {
-    const { page, asked, done } = await open(1440, { stars: [saved("newsA", 4, "item")], tracking: null });
+    const { page, asked, askedLaws, done } = await open(1440, { stars: [saved("newsA", 4, "item")], tracking: null });
     await page.goto(`${webs[impl].origin}${path}`, { waitUntil: "load" });
     await page.waitForTimeout(1_800);
-    assert.deepEqual([await page.locator("[data-changes]").count(), asked], [0, []]);
+    assert.deepEqual([await page.locator("[data-changes]").count(), asked, askedLaws], [0, [], []]);
     await done();
   };
   await Promise.all([shows("new", "/about", 1440), shows("new", "/en/about", 390), silent("new", "/about")]);

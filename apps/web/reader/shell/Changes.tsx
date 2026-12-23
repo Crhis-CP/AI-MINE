@@ -1,4 +1,4 @@
-// The number beside 追踪 (TASK-1043): how many tracked events have moved since the reader last looked at them.
+// The number beside 追踪 (TASK-1043): how many of what the reader tracks have moved since they last looked at them.
 import { useTrackedChanges } from "../../app/lib/tracking.ts";
 import { fill, type Words } from "../i18n/locale.ts";
 

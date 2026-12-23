@@ -1,8 +1,8 @@
-// What the reader keeps (TASK-0944, TASK-1043), after docs/design/reader-design-principles.md: the events they track on a
-// board that says what has moved since they were last here (tracking/board.tsx), the articles and regulations they saved
-// (saved/articles.tsx), and the backup that carries both to another device (saved/backup.tsx). All of it lives in this
-// browser. The address is the saved page's, and so are the old addresses of one kind: `?k=story` opens the board, `?k=item`
-// and `?k=policy` the saved articles of that kind. READER_IMPL=old:starred brings back the old page (app/routes/starred.tsx).
+// What the reader keeps (TASK-0944, TASK-1043), after docs/design/reader-design-principles.md: the events, laws and sets
+// of rules they track on a board that says what has moved since they were last here (tracking/board.tsx), the articles
+// they saved (saved/articles.tsx), and the backup that carries both to another device (saved/backup.tsx). All of it lives
+// in this browser. The address is the saved page's, and so are the old addresses of one kind: `?k=story` and `?k=policy`
+// open the board, `?k=item` the articles. READER_IMPL=old:starred brings back the old page (app/routes/starred.tsx).
 import { useEffect, useState } from "react";
 import { data, type ShouldRevalidateFunctionArgs, useLocation } from "react-router";
 import { useStarred } from "../../app/lib/local-state.ts";
@@ -14,7 +14,7 @@ import { useEntryState } from "../lib/entry-state.ts";
 import { pageMeta, siteAddress } from "../lib/meta.ts";
 import { Articles, ArticlesWaiting } from "../saved/articles.tsx";
 import { Backup } from "../saved/backup.tsx";
-import { kindOf, savedArticles } from "../saved/list.ts";
+import { savedArticles } from "../saved/list.ts";
 import { savedWords, storeMessage } from "../saved/words.ts";
 import { Icon } from "../shell/icons.tsx";
 import { Board, BoardHeadline, BoardWaiting, FIND_FROM, useBoard } from "../tracking/board.tsx";
@@ -30,7 +30,7 @@ export function headers({ loaderHeaders }: Route.HeadersArgs) {
   return loaderHeaders;
 }
 
-/** Choosing a tab or a kind changes only the address's query: nothing is read from the server again. */
+/** Choosing a tab changes only the address's query: nothing is read from the server again. */
 export function shouldRevalidate({ currentUrl, nextUrl, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
   if (currentUrl.pathname === nextUrl.pathname && currentUrl.search !== nextUrl.search) return false;
   return defaultShouldRevalidate;
@@ -52,8 +52,9 @@ export default function Starred() {
   useEffect(() => setAlive(true), []);
   const asked = new URLSearchParams(location.search).get("k");
   const articles = savedArticles(saved).length;
-  // Without a word in the address the page opens on the events, or on the articles for a reader who saved only those.
-  const onArticles = asked === "saved" || kindOf(asked) !== null || (asked !== "story" && articles > 0 && articles === saved.length);
+  // Without a word in the address the page opens on the board, or on the articles for a reader who saved only those.
+  const onBoard = asked === "story" || asked === "policy";
+  const onArticles = asked === "saved" || asked === "item" || (!onBoard && articles > 0 && articles === saved.length);
   const board = useBoard(alive && !onArticles);
   const [query, setQuery] = useEntryState("find", "");
   const [error, setError] = useState<string | null>(null);
@@ -83,7 +84,7 @@ export default function Starred() {
             to: "/starred?k=story",
             label: (
               <>
-                {words.stories} {count(board.count)}
+                {words.tracked} {count(board.count)}
               </>
             ),
           },
@@ -130,7 +131,7 @@ export default function Starred() {
             <BoardWaiting locale={locale} />
           )
         ) : onArticles ? (
-          <Articles asked={kindOf(asked)} locale={locale} />
+          <Articles locale={locale} />
         ) : (
           <Board board={board} query={query.trim()} locale={locale} say={say} onError={setError} />
         )}

@@ -10,6 +10,7 @@ const ZH = {
   until: (day: string) => `到 ${day}`,
   inDays: (n: number) => `${n} 天后`,
   passed: "已过",
+  workedOut: "推算：",
 };
 const EN: typeof ZH = {
   days: (n) => (n === 1 ? "1 day" : `${n} days`),
@@ -17,6 +18,7 @@ const EN: typeof ZH = {
   until: (day) => `until ${day}`,
   inDays: (n) => (n === 1 ? "in 1 day" : `in ${n} days`),
   passed: "passed",
+  workedOut: "Worked out: ",
 };
 const wordsOf = (locale: Locale) => (locale === "en" ? EN : ZH);
 
@@ -28,10 +30,21 @@ interface View {
   lang?: string;
 }
 
+/** Under a day that the source does not name: how it was worked out. */
+export function WorkedOut({ note, locale, lang }: Pick<StatedNext, "note"> & Pick<View, "locale" | "lang">) {
+  if (!note) return null;
+  return (
+    <p className="mt-0.5 text-[13px] leading-[18px] text-ink-4">
+      {wordsOf(locale).workedOut}
+      <span lang={lang}>{note}</span>
+    </p>
+  );
+}
+
 /** More beads than this and the row says nothing its number does not. */
 const DAYS_DRAWN = 30;
 /** The days left to a stated day: how many, until when, a bead for each, and what happens then (`soon` of upcoming()). */
-export function Countdown({ left, until, day, what, today, locale, lang }: Soon & View) {
+export function Countdown({ left, until, day, what, note, today, locale, lang }: Soon & View) {
   const words = wordsOf(locale),
     english = locale === "en",
     date = dayLabel(until, today, english);
@@ -53,6 +66,7 @@ export function Countdown({ left, until, day, what, today, locale, lang }: Soon 
       <p lang={lang} className="mt-1 text-[15px] leading-6 text-ink-2">
         {what}
       </p>
+      <WorkedOut note={note} locale={locale} lang={lang} />
     </div>
   );
 }
@@ -70,6 +84,7 @@ function StatedDate({ entry, today, locale, lang }: { entry: Upcoming } & View) 
       <p lang={lang} className={`mt-0.5 text-[15px] leading-[22px] ${passed ? "text-ink-4" : "text-ink-2"}`}>
         {entry.what}
       </p>
+      <WorkedOut note={entry.note} locale={locale} lang={lang} />
     </li>
   );
 }

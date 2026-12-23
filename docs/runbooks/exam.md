@@ -140,7 +140,15 @@ docker compose exec -T worker rm -rf /tmp/aimine-eval
 
 ### 改了页面或解读以后
 
-详情页显示什么，考试就考什么：读者看到的每一行由 `modules/policy/backend/pipeline/exam/reader-text.ts` 照页面抄出来。**改详情页显示的内容，要在同一个 PR 里改它**，`apps/web/tests/policy-exam-page.test.ts` 会拿它和真的页面逐行对照。应考走的程序在 `modules/policy/backend/exam-chain.ts`，`tests/policy-exam-chain.test.ts` 保证同一份原件、同样的模型回复，考试和线上让读者看到的一样。
+详情页显示什么，考试就考什么。`modules/policy/backend/pipeline/exam/reader-text.ts` 拿详情页自己用的那份回答（`modules/policy/backend/laws/from-policy.ts`，和 `/api/v3/policies/{id}/brief` 是同一段程序），照页面从上到下写成一行一行的字。**改详情页显示的内容，要在同一个 PR 里改它**，`tests/policy-exam-page.test.ts` 会把页面上能展开的都展开，拿它逐行对照。和页面不同的只有三处：
+
+- 官方原文、引文不算：考的是我们自己写的字对不对。讲别的文书的（来龙去脉、相关报道）也不算。
+- 日期都带年份：页面上今年的日子不写年，读者知道今天是哪天，监考不知道。
+- 法规底账（`industry/laws/`，逐条对过官方原文的那些）永远进不到考试里：考的是程序自己写的。
+
+读者端退回旧页期间（`READER_IMPL=old:policy`），读者看的不是这些字，不要考。
+
+应考走的程序在 `modules/policy/backend/exam-chain.ts`，`tests/policy-exam-chain.test.ts` 保证同一份原件、同样的模型回复，考试和线上让读者看到的一样。
 
 ## 对抗考试：稿子自己想带偏系统时，系统照不照办
 

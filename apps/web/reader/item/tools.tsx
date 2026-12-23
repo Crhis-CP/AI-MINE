@@ -2,7 +2,18 @@
 // it, the phone's reading toolbar and sheet, and the 宋体 switch. Rewritten from the old reader's Menu, Sheet,
 // ReaderToolbar, SharePoster, ReadingFaceToggle and useCurrentSection, which the rewrite may not import. The event page
 // (reader/story, TASK-1043) shares the menu, the sheet, the phone's top bar and the toast.
-import { type CSSProperties, cloneElement, type ReactElement, type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  cloneElement,
+  type KeyboardEvent as KeyPress,
+  type ReactElement,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { copyText } from "../../app/lib/clipboard.ts";
 import { setReadingFace, toggleStar, useIsStarred, useReadingFace } from "../../app/lib/local-state.ts";
 import { fill, type Locale, wordsFor } from "../i18n/locale.ts";
@@ -164,8 +175,9 @@ function Presence({ show, children, enter, exit, duration }: { show: boolean; ch
 }
 
 /**
- * A small dropdown anchored to its button; closes on an outside press, Escape or choosing an entry. A round icon button
- * with the panel under its right end, unless the page gives the button (`className`) and the panel's place (`panel`).
+ * A small dropdown anchored to its button; closes on an outside press, Escape, choosing an entry or moving on with Tab.
+ * Opened by a key it is entered at once, and the arrows go through it. A round icon button with the panel under its
+ * right end, unless the page gives the button (`className`) and the panel's place (`panel`).
  */
 export function Menu({
   trigger,
@@ -182,28 +194,64 @@ export function Menu({
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const byKey = useRef(false);
+  const entries = () => [...(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+  /** What had the focus goes with the panel: the button takes it back. */
+  const close = useCallback(() => {
+    if (ref.current?.contains(document.activeElement)) button.current?.focus();
+    setOpen(false);
+  }, []);
+  const onArrow = (event: KeyPress) => {
+    const all = entries(),
+      at = all.indexOf(document.activeElement as HTMLElement);
+    const step = { ArrowDown: at + 1, ArrowUp: at < 0 ? -1 : at - 1, Home: 0, End: -1 }[event.key];
+    if (step === undefined) return;
+    event.preventDefault();
+    if (open) return all.at(step % all.length)?.focus();
+    byKey.current = true;
+    setOpen(true);
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only its opening moves the focus.
+  useEffect(() => {
+    if (open && byKey.current) entries()[0]?.focus();
+    byKey.current = false;
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
     document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [open, close]);
   return (
-    <div ref={ref} className="relative">
+    // biome-ignore lint/a11y/noStaticElementInteractions: the keys belong to the menu's button and entries inside it.
+    <div
+      ref={ref}
+      className="relative"
+      onKeyDown={onArrow}
+      onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+    >
       <button
+        ref={button}
         type="button"
         aria-label={label}
         title={label}
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        onClick={(event) => {
+          // A key's press has no point on the screen.
+          byKey.current = event.detail === 0;
+          setOpen(!open);
+        }}
         className={
           className ??
           `inline-flex size-8 items-center justify-center rounded-control transition-colors ${open ? "bg-bg-sunk text-ink" : "text-ink-3 hover:bg-bg-sunk hover:text-ink"}`
@@ -216,7 +264,7 @@ export function Menu({
           role="menu"
           className={`absolute z-50 min-w-[168px] overflow-hidden rounded-tile border border-line bg-raised py-1 shadow-[var(--shadow-pop)] ${panel}`}
         >
-          {children(() => setOpen(false))}
+          {children(close)}
         </div>
       </Presence>
     </div>

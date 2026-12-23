@@ -22,8 +22,8 @@ import type { z } from "zod";
 import { changedMonths, changedOn, documentRef, fullName, lawStep, ruleFact, setFacts, setRef } from "./from-register.ts";
 import { stepOn, type RegisterIndex, type RuleHistory, type Step } from "./register.ts";
 import { foldLaw, lawScore } from "./search.ts";
-import { byDate, inPlace, lawPlace, type LawEntry } from "./shape.ts";
-import { daysBetween } from "./state.ts";
+import { byDate, inPlace, lawPlace, type LawEntry, nationwideFor } from "./shape.ts";
+import { daysBetween, forEveryone } from "./state.ts";
 
 export interface LawReading {
   today: string;
@@ -34,7 +34,12 @@ export interface LawReading {
 type Body<T> = Omit<T, "content_version" | "generated_at" | "as_of">;
 type Filter = { jurisdiction?: string | undefined; theme?: LawCard["themes"][number] | undefined };
 
-const matching = (entry: LawEntry, q: Filter) => inPlace(entry.listed.place, q.jurisdiction) && (!q.theme || entry.listed.themes.includes(q.theme));
+const onTheme = (entry: LawEntry, theme: Filter["theme"]) => !theme || entry.listed.themes.includes(theme);
+/** 说的是哪里：只管一个项目的看项目在哪，哪怕是全国的部门批的。 */
+const placeOf = ({ listed }: LawEntry) => listed.project?.place ?? listed.place;
+const matching = (entry: LawEntry, q: Filter) => inPlace(placeOf(entry), q.jurisdiction) && onTheme(entry, q.theme);
+/** 管着选中那个省的全国规定。只管一个项目的不算：圣胡安的铜矿获批，不是胡胡伊的规定。 */
+const nationwide = (entry: LawEntry, q: Filter) => !entry.listed.project && nationwideFor(entry.listed.place, q.jurisdiction) && onTheme(entry, q.theme);
 const cardOf = (entry: LawEntry): LawCard => ({ ...entry.listed, changes: entry.changes.slice(0, 6), changes_total: entry.changes.length });
 const importance = (entry: LawEntry) => entry.listed.importance ?? 0;
 const byId = (a: LawEntry, b: LawEntry) => (a.listed.id < b.listed.id ? -1 : 1);
@@ -116,6 +121,10 @@ export function changesView(reading: LawReading, q: z.infer<typeof LawChangesQue
   );
   const recent = shown.get("recent") ?? [];
   const inPeriod = reading.entries.filter((entry) => placed(entry) !== null);
+  const above = Map.groupBy(
+    inPeriod.filter((entry) => nationwide(entry, q)),
+    (entry) => placed(entry) === "recent",
+  );
   return {
     days: q.days,
     lead: lead && cardOf(lead),
@@ -123,10 +132,11 @@ export function changesView(reading: LawReading, q: z.infer<typeof LawChangesQue
     earlier: [...shown]
       .flatMap(([month, items]) => (month && month !== "recent" ? [{ month, items: items.sort(byImportance).map(cardOf) }] : []))
       .sort((a, b) => newest(a.month, b.month)),
-    places: placesOf(
-      inPeriod.filter((entry) => matching(entry, { theme: q.theme })).map((entry) => entry.listed.place),
-      q.jurisdiction,
-    ),
+    nationwide: [
+      ...(above.get(true) ?? []).sort(byImportance),
+      ...(above.get(false) ?? []).sort((a, b) => newest(a.listed.event?.date, b.listed.event?.date) || byImportance(a, b)),
+    ].map(cardOf),
+    places: placesOf(inPeriod.filter((entry) => matching(entry, { theme: q.theme })).map(placeOf), q.jurisdiction),
     themes: themesOf(
       inPeriod.filter((entry) => matching(entry, { jurisdiction: q.jurisdiction })),
       q.theme,
@@ -137,11 +147,11 @@ export function changesView(reading: LawReading, q: z.infer<typeof LawChangesQue
 
 export function datesView(reading: LawReading, q: z.infer<typeof LawDatesQuery>): Body<V3LawDates> {
   const days = reading.entries
-    .filter((entry) => matching(entry, q))
+    .filter((entry) => matching(entry, q) || nationwide(entry, q))
     .sort(byImportance)
     .flatMap((entry) => entry.days)
     // 附条件的日子只在它自己那一页写，条件写在旁边。
-    .filter((day) => day.condition === null && (q.projects === "true" || !day.one_project))
+    .filter((day) => day.condition === null && (q.projects === "true" || forEveryone(day)))
     .sort(byDate);
   return { items: days.slice(0, q.limit), total: days.length };
 }
@@ -163,40 +173,53 @@ function setCard(reading: LawReading, id: string): LawSetCard {
   };
 }
 
+/** 搜到的规定最多给这么多条；一共几条另外写明。 */
+const MATCHES_GIVEN = 60;
 export function ruleSetsView(reading: LawReading, q: z.infer<typeof LawRuleSetsQuery>): Body<V3LawRuleSets> {
   const { index, today } = reading;
-  const sets = [...index.sets.values()].filter((set) => inPlace(lawPlace(set.place), q.jurisdiction));
+  const all = [...index.sets.values()];
+  const sets = all.filter((set) => inPlace(lawPlace(set.place), q.jurisdiction));
+  const above = all.filter((set) => nationwideFor(lawPlace(set.place), q.jurisdiction));
   const quick = ({ set, rule }: RuleHistory) => set.facts.includes(rule.id);
-  const matches = q.q
+  const found = q.q
     ? [...index.rules.values()]
-        .filter((history) => sets.includes(history.set) && history.steps.length)
+        .filter((history) => (sets.includes(history.set) || above.includes(history.set)) && history.steps.length)
         .map((history) => {
-          const step = history.steps[stepOn(history, today) ?? 0]!;
+          const at = stepOn(history, today);
+          const step = history.steps[at ?? 0]!,
+            coming = at === null ? undefined : history.steps[at + 1];
           const { set, rule } = history;
           const group = set.groups.find((g) => g.rules.includes(rule))!;
           const text = [
             [fullName(rule), rule.item, ...(rule.words ?? [])],
-            [group.title, set.name, set.name_en, step.change.now],
-            [rule.about, step.change.note, step.change.quote],
+            [group.title, set.name, set.name_en, step.change.now, coming?.change.now],
+            [rule.about, step.change.note, step.change.quote, ...[step, coming].map((one) => one && documentRef(one.document, index).label)],
           ].map((parts) => foldLaw(parts.filter(Boolean).join(" ")));
           return { history, step, score: lawScore(text, q.q!) };
         })
         .filter((match) => match.score > 0)
         .sort((a, b) => b.score - a.score || Number(quick(b.history)) - Number(quick(a.history)))
-        .slice(0, 20)
-        .map(({ history, step }) => ({
-          set: setRef(history.set),
-          place: lawPlace(history.set.place),
-          ...ruleFact(history, today),
-          item: fullName(history.rule),
-          document: documentRef(step.document, index),
-        }))
     : null;
+  const matches =
+    found?.slice(0, MATCHES_GIVEN).map(({ history, step }) => ({
+      set: setRef(history.set),
+      place: lawPlace(history.set.place),
+      ...ruleFact(history, today),
+      item: fullName(history.rule),
+      document: documentRef(step.document, index),
+    })) ?? null;
   const places = placesOf(
-    [...index.sets.values()].map((set) => lawPlace(set.place)),
+    all.map((set) => lawPlace(set.place)),
     q.jurisdiction,
   );
-  return { items: sets.map((set) => setCard(reading, set.id)), matches, places, coverage: coverageOf(reading, q.jurisdiction) };
+  return {
+    items: sets.map((set) => setCard(reading, set.id)),
+    nationwide: above.map((set) => setCard(reading, set.id)),
+    matches,
+    matches_total: found?.length ?? null,
+    places,
+    coverage: coverageOf(reading, q.jurisdiction),
+  };
 }
 
 /** 一套规定在 on 这一天的样子；没有这套规定是 null。 */
@@ -232,7 +255,7 @@ export function ruleSetView(reading: LawReading, id: string, on: string = readin
     documents: documents.sort((a, b) => newest(a.listed.published, b.listed.published) || byId(a, b)).map((entry) => entry.listed),
     dates: documents
       .flatMap((entry) => entry.days)
-      .filter((day) => !day.one_project)
+      .filter(forEveryone)
       .sort(byDate),
   };
 }
@@ -268,10 +291,7 @@ export function documentsView(reading: LawReading, q: z.infer<typeof LawDocument
     page_size: q.page_size,
     has_more: start + q.page_size < items.length,
     months: [...months].map(([month, count]) => ({ month, count })).sort((a, b) => newest(b.month, a.month)),
-    places: placesOf(
-      under("place").map((entry) => entry.listed.place),
-      q.jurisdiction,
-    ),
+    places: placesOf(under("place").map(placeOf), q.jurisdiction),
     themes: themesOf(under("theme"), q.theme),
     statuses: [
       ...counted(

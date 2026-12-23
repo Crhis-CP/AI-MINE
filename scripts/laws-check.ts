@@ -3,7 +3,8 @@
  *
  *   node scripts/laws-check.ts                          数和日子都有出处、先后排得出；列出快到期、还没人接上的
  *   node scripts/laws-check.ts --live [编号 …]           再打开官方网页，看引文是不是还逐字在
- *   node scripts/laws-check.ts --text 编号 文件 [附件编号]  用手里的官方原文核对一份：网页存的 .html，或从 PDF、Word 转出的 .txt
+ *   node scripts/laws-check.ts --text 编号 文件 [附件编号]  用手里的官方原文核对一份：网页存的 .html，或从 PDF、Word 转出的 .txt；
+ *                                                      顺带列出中文可能漏了的条件和例外，只是提醒
  */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -13,7 +14,7 @@ import { DEFAULT_UA } from "@amp/backend/lib/http-fetch";
 import { SITE } from "@amp/industry/site";
 import { JURISDICTIONS } from "@amp/industry/jurisdictions";
 import { LAW_DOCUMENTS, LAW_FILES, LAW_SETS, type LawDocument } from "@amp/industry/laws";
-import { flatten, quoted, quotesOf, registerProblems } from "../industry/laws/check.ts";
+import { conditionsToCheck, flatten, quoted, quotesOf, registerProblems } from "../industry/laws/check.ts";
 import { officialText } from "../modules/policy/backend/laws/official-text.ts";
 import { indexRegister, LAW_REGISTER } from "../modules/policy/backend/laws/register.ts";
 
@@ -80,6 +81,10 @@ if (mode === "--text") {
   const lost = missing(find(id), text, attachment);
   console.log(lost.length ? `✗ ${id}：${lost.length} 段引文对不上\n${lost.join("\n")}` : `✓ ${id}：引文都逐字在原文里`);
   if (!attachment) console.log(`checked.sha256 ${createHash("sha256").update(flatten(text)).digest("hex")}`);
+  const unsaid = quotesOf(find(id))
+    .filter((row) => row.from === attachment)
+    .flatMap((row) => conditionsToCheck(text, row).map((words) => `  ${row.where} ${words.slice(0, 160)}`));
+  if (unsaid.length) console.log(`看一眼这些条件、例外中文写到了没有（只是提醒，无关的不用管）：\n${unsaid.join("\n")}`);
   if (lost.length) process.exitCode = 1;
 } else if (mode === "--live") {
   // 同一个站一份一份来，不同的站同时走。

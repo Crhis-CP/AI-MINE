@@ -249,13 +249,13 @@ test("a tracked event shows what it has become, keeps its last reading when it c
   hold = false;
   for (const finish of held.splice(0)) finish();
   const failed = board.locator('[data-board-failed="1"]');
-  await expect(failed).toContainText("有 1 件事的最新进展没读出来");
+  await expect(failed).toContainText("有 1 件没读到最新进展");
   await expect(board.getByRole("link", { name: "合并后的当前事件" })).toBeVisible();
   // Withdrawn: nothing of it is left on the page, and a later failure does not bring it back.
   mode = "withdrawn";
   await failed.getByRole("button", { name: "重试", exact: true }).click();
   const gone = page.locator('[data-board-gone="1"]');
-  await expect(gone).toContainText("有 1 件事已经不公开了。");
+  await expect(gone).toContainText("有 1 件已经不公开了。");
   await expect(page.locator("[data-tracked]")).toHaveCount(0);
   mode = "failed";
   const again = page.waitForResponse((response) => response.url().includes("/api/v3/stories?"));

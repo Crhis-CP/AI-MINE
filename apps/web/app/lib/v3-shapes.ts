@@ -11,3 +11,4 @@ export {
   V3StoryFollowups,
   V3Timeline,
 } from "@amp/contracts/http/v3";
+export { V3LawProgress } from "@amp/contracts/http/laws";

@@ -79,6 +79,9 @@ test("reader routes are grouped by pattern; content pages keep their own address
   assert.deepEqual(readerPage("/topics/%E9%94%82"), { route: "/topics/:slug", path: "/topics/锂", english: false });
   assert.deepEqual(readerPage("/policies/reports"), { route: "/policies/reports", path: "/policies/reports", english: false });
   assert.deepEqual(readerPage("/policies/reports/w-2026-45"), { route: "/policies/reports/:id", path: "/policies/reports/w-2026-45", english: false });
+  assert.deepEqual(readerPage("/policies/rules?q=RIGI"), { route: "/policies/rules", path: "/policies/rules", english: false });
+  assert.deepEqual(readerPage("/en/policies/all?month=2026-12"), { route: "/policies/all", path: "/policies/all", english: true });
+  assert.deepEqual(readerPage("/policies/rules/ar-rigi?on=2026-02-19"), { route: "/policies/rules/:id", path: "/policies/rules/ar-rigi", english: false });
   assert.deepEqual(readerPage("/policies/p-1/history"), { route: "/policies/:id/history", path: "/policies/:id/history", english: false });
   assert.deepEqual(readerPage("/policy-threads/t-9"), { route: "/policy-threads/:id", path: "/policy-threads/t-9", english: false });
   for (const path of [

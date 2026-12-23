@@ -16,6 +16,7 @@ import { releaseBoundCache } from "../app/lib/api.server.ts";
 import { webEnvironment } from "../runtime-env.ts";
 import { fetchWithHost } from "../http-probe.ts";
 import { browserExecutable } from "./browser.ts";
+import { law, lawsFrom } from "./law-progress.ts";
 import { v3Origin } from "./v3-proxy.ts";
 
 const PRIVATE_HOST = "private.localhost:8443";
@@ -591,6 +592,15 @@ const api = createServer((req, res) => {
       ),
     );
   }
+  // What the tracking page asks of the laws on it (TASK-1071).
+  if (url.pathname === "/api/v3/policies/progress")
+    return res.end(
+      JSON.stringify(
+        lawsFrom(url.searchParams.get("ids")!, (id) =>
+          id === "policy-complete-fixture" ? law(id, [{ day: "2026-01-05", title: "【合成预览】首次公布" }], { title: "【合成预览】融资信息报告规则" }) : null,
+        ),
+      ),
+    );
   if (url.pathname.startsWith("/api/site/policies")) {
     const send = (body: unknown, status = 200) => {
       res.statusCode = status;
@@ -762,6 +772,8 @@ before(async () => {
   web = spawn(process.execPath, [fileURLToPath(new URL("../server.ts", import.meta.url))], {
     env: webEnvironment({
       ...process.env,
+      // The laws' pages as the old reader has them (TASK-1071): they stay good for as long as they are the way back.
+      READER_IMPL: "old:policies,policy",
       WEB_PORT: "0",
       SITE_URL: process.env.SITE_URL || "http://localhost:3000",
       PRIVATE_HOST: "private.localhost",
@@ -1610,11 +1622,10 @@ test("policy reading retains pages on failure, aligns original nodes and removes
     await page.getByRole("button", { name: "收藏法规", exact: true }).click();
     await expect(page.getByRole("button", { name: "已收藏法规", exact: true })).toBeVisible();
     await page.goto(`${origin}/starred`);
-    // The saved page is the rewritten one (TASK-0942): the regulation is a row of the one list, marked 法规, and leads back to it.
-    const savedPolicy = page.locator('[data-saved-row="policy:policy-complete-fixture"]');
-    await expect(savedPolicy).toContainText("【合成预览】融资信息报告规则");
-    await expect(savedPolicy).toContainText("法规");
-    await expect(savedPolicy.getByRole("link")).toHaveAttribute("href", "/policies/policy-complete-fixture");
+    // A law kept on its page is one of those tracked (TASK-1071): a card on the board that leads back to it.
+    const trackedLaw = page.locator('[data-tracked="policy-complete-fixture"]');
+    await expect(trackedLaw).toContainText("【合成预览】融资信息报告规则");
+    await expect(trackedLaw.getByRole("link")).toHaveAttribute("href", "/policies/policy-complete-fixture");
     await page.goto(`${origin}/policies/policy-complete-fixture`);
     await expect(page.getByText(/已载入 1 \/ 2/)).toBeVisible();
     await page.getByRole("button", { name: "对照原文", exact: true }).click();

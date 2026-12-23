@@ -128,11 +128,7 @@ function alike(a: readonly PageLine[], b: readonly PageLine[]): number {
   return shared / Math.max(1, Math.min(left.size, right.size));
 }
 /** Where the page says its document stands: a question like “生效了吗” must not find the same answer on both pages. */
-const stage = (lines: readonly PageLine[]) =>
-  lines
-    .filter((line) => line.section === "进度")
-    .map((line) => /^(\S+).*（当前）$/u.exec(line.text)?.[1])
-    .find(Boolean) ?? "";
+const stage = (lines: readonly PageLine[]) => lines.find((line) => line.section === "进度")?.text ?? "";
 
 /** The page least like this document's among the others shown, at another stage where there is one. Null when it is alone. */
 export function swapPartner(document: string, pages: ReadonlyMap<string, readonly PageLine[]>): string | null {

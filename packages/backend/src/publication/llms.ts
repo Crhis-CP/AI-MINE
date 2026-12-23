@@ -80,7 +80,7 @@ export function llmsTxt(opts: {
   lines.push(`- [精选全文 RSS](${u("/feed/full.xml")}): 与精选摘要相同的最新 50 条；只对明确允许再分发的来源内联正文`);
   lines.push(`- [全部动态 RSS](${u("/feed/all.xml")}): 最近 7 天公开动态，按真实发布时间倒序`);
   lines.push(`- [按国家和金属的 RSS](${u("/feed.xml?country=AR&metal=cu,li")}): 以上三个资讯 RSS 都可加 country、metal，代码与每日简报相同`);
-  lines.push(`- [法规政策 RSS](${u("/feed/policies.xml")}): 最近50份当前可公开文书的摘要、发布日期与官方原文；不提供正文再分发`);
+  lines.push(`- [法律法规 RSS](${u("/feed/policies.xml")}): 最近50份当前可公开文书的摘要、发布日期与官方原文；不提供正文再分发`);
   if (opts.hasDailies) lines.push(`- [${daily} RSS](${u("/feed/daily.xml")}): 每天 08:00 北京时间发布的${daily}，保留最近 30 期`);
   lines.push(`- [分类 RSS](${u(`/feed/category/${CATEGORY_KEYS[0]}.xml`)}): 按分类订阅精选，slug 支持 ${CATEGORY_KEYS.join(" / ")}`);
   lines.push(`- [公开 API v3 · 资讯列表](${u("/api/v3/items")}): JSON；view=all/featured，支持分类、来源、关键词、日期及 next_cursor 分页`);
@@ -103,7 +103,9 @@ export function llmsTxt(opts: {
   lines.push(`- [首页 · 精选](${u("/")}): 每日精选动态`);
   lines.push(`- [热点榜](${u("/hot")}): 过去 48 小时内被多个独立信源共同讨论的事件`);
   lines.push(`- [全部动态](${u("/all")}): 全部公开资讯，可按分类筛选`);
-  lines.push(`- [法规政策动态](${u("/policies")}): 基本事实与完整解读分开标注，中文与原文、法律状态与版本证据按实际完成情况展示`);
+  lines.push(
+    `- [法律法规](${u("/policies")}): 最近改了什么规定，原来怎样、现在怎样、哪天之前要做什么；现在的规定在 ${u("/policies/rules")}，全部文件在 ${u("/policies/all")}`,
+  );
   lines.push(`- [法规周月汇总](${u("/policies/reports?kind=weekly")}): 固定文书版本、来源覆盖和更正记录；未取得回执不代表没有新法规`);
   if (opts.hasDailies) {
     lines.push(`- [${daily}](${u("/daily")}): 每日精编汇总`);

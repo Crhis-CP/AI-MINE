@@ -1,17 +1,20 @@
-// What the browser keeps of the events its reader tracks (TASK-1043, app/lib/tracking.ts): the place in each one, what has
-// happened since, the number beside 追踪, when they were last on the tracking page, and the backup that carries it. Then
-// what the board makes of it (reader/tracking/model.ts): the columns, their order, and what its headline may say.
+// What the browser keeps of the events and laws its reader tracks (TASK-1043, TASK-1071, app/lib/tracking.ts): the place
+// in each one, what has happened since, the number beside 追踪, when they were last on the tracking page, and the backup
+// that carries it. Then what the board makes of it (reader/tracking/model.ts): the columns, their order, and what its
+// headline may say.
 // The page itself is checked in reader-tracking.test.ts.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { afterEach, type TestContext, test } from "node:test";
 import { V3Stories, V3StoryCard } from "@amp/contracts/http/v3";
 import { beijingDate } from "@amp/contracts/time";
 import { exportBundle, importBundle } from "../app/lib/backup.ts";
 import { getStarred, KEYS, readAfresh, removeStar } from "../app/lib/local-state.ts";
-import { getTracking, markOf, noteVisit, placeIn, seeStory, setDone, toggleTracked, trackedRefs } from "../app/lib/tracking.ts";
-import { checkTracked, noteReading, readStories, type StoriesRead, type TrackedStory } from "../app/lib/tracking-check.ts";
+import { getTracking, markOf, noteMoved, noteVisit, placeIn, seeTracked, setDone, toggleTracked, type TrackedRef, trackedRefs } from "../app/lib/tracking.ts";
+import { checkTracked, noteReading, readStories, readTracked, type TrackedStory, type TrackedThing, type TrackingRead } from "../app/lib/tracking-check.ts";
 import { placeOf, progressSince } from "../app/lib/tracking-progress.ts";
-import { dueAmong, headline, type Lane, lanes, matches, trackedStories } from "../reader/tracking/model.ts";
+import { dueAmong, headline, type Lane, lanes, matches, trackedThings } from "../reader/tracking/model.ts";
+import { law, lawsFrom, nextDay } from "./law-progress.ts";
 
 const NOW = Date.parse("2026-12-22T04:00:00.000Z");
 const HOUR = 3_600_000,
@@ -89,10 +92,10 @@ function event(
     first_development: count > developments.length ? step(1, more.first!) : null,
   });
 }
-const saved = (id: string, hoursAgo: number, type: "story" | "item" = "story") => ({ type, id, savedAt: iso(hoursAgo) });
-const reading = (stories: Record<string, TrackedStory>, more: Partial<StoriesRead> = {}): StoriesRead => ({
+const saved = <T extends "item" | "story" | "policy" = "story">(id: string, hoursAgo: number, type: T = "story" as T) => ({ type, id, savedAt: iso(hoursAgo) });
+const reading = (found: Record<string, TrackedThing>, more: Partial<TrackingRead> = {}): TrackingRead => ({
   askedAt: Date.now(),
-  stories: new Map(Object.entries(stories)),
+  found: new Map(Object.entries(found)),
   gone: new Set(),
   failed: new Set(),
   ...more,
@@ -187,7 +190,7 @@ test("a check counts the events that have moved; opening one or marking it done 
   assert.equal(getTracking().marks.a?.step, undefined, "one that has: still counted from when it was saved");
 
   later(1);
-  seeStory("a", placeOf(a.developments));
+  seeTracked("a", placeOf(a.developments));
   assert.deepEqual(changed(), ["c"]);
   assert.deepEqual(placeIn("a"), { at: iso(2), step: "a-f2" });
   setDone(["c"], placeOf(c.developments));
@@ -195,7 +198,7 @@ test("a check counts the events that have moved; opening one or marking it done 
   assert.deepEqual(placeIn("c"), { at: iso(3), step: "c-f2", done: iso(-1) });
   // Looked at again as it stood: still done. Put back: not done, and still nothing new in it.
   later(1);
-  seeStory("c", placeOf(c.developments));
+  seeTracked("c", placeOf(c.developments));
   assert.equal(placeIn("c")?.done, iso(-1));
   setDone(["c"], null);
   assert.deepEqual(placeIn("c"), { at: iso(3), step: "c-f2" });
@@ -207,14 +210,14 @@ test("a check counts the events that have moved; opening one or marking it done 
     noteReading(reading({ a, b, c: moved }));
     assert.deepEqual(changed(), ["c"]);
     assert.ok(placeIn("c")?.done);
-    seeStory("c", placeOf(moved.developments));
+    seeTracked("c", placeOf(moved.developments));
     assert.equal(placeIn("c")?.done, undefined);
     noteReading(reading({ a, b, c: moved }));
     assert.deepEqual(changed(), []);
     setDone(["c"], placeOf(moved.developments));
   }
   // An event that is not tracked leaves nothing behind when it is opened.
-  seeStory("z", { step: "z-f1" });
+  seeTracked("z", { step: "z-f1" });
   assert.equal(getTracking().marks.z, undefined);
 });
 
@@ -222,8 +225,8 @@ test("a page from earlier does not take the reader back; one that cannot say how
   browser(t, { [KEYS.starred]: [saved("a", 60)] });
   const before = event("a", [20, 50]),
     now = event("a", [2, 20, 50]);
-  seeStory("a", placeOf(now.developments));
-  seeStory("a", placeOf(before.developments));
+  seeTracked("a", placeOf(now.developments));
+  seeTracked("a", placeOf(before.developments));
   assert.deepEqual(placeIn("a"), { at: iso(2), step: "a-f3" });
   noteReading(reading({ a: now }));
   assert.deepEqual(changed(), []);
@@ -231,7 +234,7 @@ test("a page from earlier does not take the reader back; one that cannot say how
   const next = event("a", [1, 2, 20, 50]);
   noteReading(reading({ a: next }));
   assert.deepEqual(changed(), ["a"]);
-  seeStory("a", { step: "a-f4" });
+  seeTracked("a", { step: "a-f4" });
   assert.deepEqual([changed(), placeIn("a")], [[], { at: iso(0), step: "a-f4" }]);
   noteReading(reading({ a: next }));
   assert.deepEqual(changed(), []);
@@ -252,11 +255,11 @@ test("a reading that failed keeps what was known, and one older than the reader'
   const asked = Date.now(),
     opened = event("a", [0.001, 2, 50]);
   later(0.01);
-  seeStory("a", placeOf(opened.developments));
+  seeTracked("a", placeOf(opened.developments));
   noteReading(reading({ a, b }, { askedAt: asked }));
   assert.deepEqual([changed(), placeIn("a")?.step], [["b"], "a-f3"]);
   // The same from a page that could not say how it stood: the answer does not stand in for what they saw.
-  seeStory("a");
+  seeTracked("a");
   noteReading(reading({ a, b }, { askedAt: asked }));
   assert.deepEqual([changed(), placeIn("a")], [["b"], { at: iso(-0.01) }]);
 });
@@ -269,7 +272,7 @@ test("two tracked events merged into one are one change, one place, and one to s
   assert.equal(getTracking().marks.b?.into, "a");
   assert.deepEqual(placeIn("a"), { at: iso(30) }, "of the two places, the furthest");
   later(1);
-  seeStory("a", placeOf(one.developments));
+  seeTracked("a", placeOf(one.developments));
   assert.deepEqual([changed(), getTracking().marks.a?.step, getTracking().marks.b?.step], [[], "a-f3", "a-f3"]);
   assert.deepEqual(toggleTracked("a"), { ok: true, added: false });
   assert.deepEqual(
@@ -288,12 +291,25 @@ test("the number counts what the board shows as changed: of events merged into o
   });
   const read = reading({ a: one, b: one });
   noteReading(read);
-  const shown = () => lanes(trackedStories(trackedRefs(), read.stories, getTracking().marks, TODAY)).changed.length;
+  const shown = () => lanes(trackedThings(trackedRefs(), read.found, getTracking().marks, TODAY)).changed.length;
   assert.deepEqual([changed().length, shown()], [0, 0]);
   const moved = event("a", [1, 2, 40, 70]);
-  read.stories.set("a", moved).set("b", moved);
+  read.found.set("a", moved).set("b", moved);
   noteReading(read);
   assert.deepEqual([changed().length, shown()], [1, 1]);
+});
+
+test("a law is tracked like an event; saved under the number it had in the library, it is the same law", (t) => {
+  browser(t, { [KEYS.starred]: [saved("pol_7", 40, "policy")] });
+  noteMoved("pol_8", "ar-law-8");
+  assert.deepEqual(getTracking().marks, {}, "nothing is noted of what is not tracked");
+  assert.equal(placeIn("ar-law-7"), null);
+  noteMoved("pol_7", "ar-law-7");
+  assert.deepEqual(placeIn("ar-law-7"), { at: iso(40), into: "ar-law-7" }, "from the moment it was saved");
+  assert.deepEqual(toggleTracked("ar-law-7"), { ok: true, added: false });
+  assert.deepEqual([getStarred(), placeIn("ar-law-7")], [[], null]);
+  toggleTracked("ar-law-7", {}, "policy");
+  assert.deepEqual(trackedRefs(), [{ id: "ar-law-7", type: "policy", savedAt: iso(0) }]);
 });
 
 test("a visit lasts while the page is looked at; the next one knows when the last ended", (t) => {
@@ -338,50 +354,103 @@ test("the events are asked for sixty at a time; each answer is told apart", asyn
     asked.map((batch) => batch.length),
     [60, 60, 10],
   );
-  assert.equal(read.stories.get("s2")?.id, "s0");
+  assert.equal(read.found.get("s2")?.id, "s0");
   assert.deepEqual([...read.gone], ["s1"]);
   assert.deepEqual(
     [...read.failed].sort(),
     ["s3", ...ids.slice(60, 120)].sort(),
     "a request that failed fails only its own; one left without an answer is not taken for gone",
   );
-  assert.equal(read.stories.size + read.gone.size + read.failed.size, ids.length);
+  assert.equal(read.found.size + read.gone.size + read.failed.size, ids.length);
 });
 
-test("the number is brought up to date from what is tracked; a check that fails keeps it and is not repeated at once", async (t) => {
-  const { later } = browser(t, { [KEYS.starred]: [saved("a", 30), saved("n1", 5, "item")] });
-  let answer = () => Response.json({ content_version: "1", generated_at: iso(0), items: [event("a", [2, 50])], moved: [], unavailable_ids: [] });
+test("events and laws are asked for where each is told; one that cannot be read takes nothing from the other", async (t) => {
+  const refs = [saved("a", 30), saved("pol_7", 900, "policy"), saved("ar-set", 900, "policy"), saved("pol_9", 900, "policy"), saved("n1", 5, "item")];
+  browser(t, { [KEYS.starred]: refs, [KEYS.tracking]: { version: 1, marks: {}, visit: null, check: { at: iso(1), changed: ["ar-set"] } } });
+  const amended = law("ar-law-7", [
+      { day: "2026-12-10", title: "合成令 9 改了它" },
+      { day: "2025-03-01", title: "公布" },
+    ]),
+    set = law("ar-set", [{ day: "2026-12-20", title: "合成令 9：又改了一条" }], { kind: "rule_set", title_en: "Synthetic rules", label: null, status: null });
+  let down = true;
   const asked: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: string) => {
-    asked.push(new URL(input).search);
-    return answer();
+    const { pathname, searchParams } = new URL(input);
+    const ids = searchParams.get("ids")!;
+    asked.push(`${pathname} ${ids}`);
+    if (pathname === "/api/v3/stories")
+      return Response.json(V3Stories.parse({ content_version: "1", generated_at: iso(0), items: [event("a", [40, 50])], moved: [], unavailable_ids: [] }));
+    if (down) return new Response("", { status: 503 });
+    return Response.json(lawsFrom(ids, (id) => (id === "pol_7" ? amended : id === "ar-set" ? set : null)));
   });
-  await checkTracked();
-  assert.deepEqual(asked, ["?ids=a"], "the saved articles are not asked about");
-  assert.deepEqual(getTracking().check, { at: iso(0), changed: ["a"] });
-  later(1);
-  answer = () => new Response("", { status: 502 });
-  await checkTracked();
-  assert.deepEqual(getTracking().check, { at: iso(-1), changed: ["a"] });
+  const first = await readTracked(trackedRefs(), AbortSignal.timeout(5_000));
+  assert.deepEqual(asked, ["/api/v3/stories a", "/api/v3/policies/progress pol_7,ar-set,pol_9"], "the saved article is not asked about");
+  assert.deepEqual([[...first.found.keys()], [...first.failed].sort(), [...first.gone]], [["a"], ["ar-set", "pol_7", "pol_9"], []]);
+  noteReading(first);
+  assert.deepEqual(changed(), ["ar-set"], "what could not be read is as it was");
+  down = false;
+  const second = await readTracked(trackedRefs(), AbortSignal.timeout(5_000));
+  assert.deepEqual([[...second.found.keys()].sort(), [...second.failed], [...second.gone]], [["a", "ar-set", "pol_7"], [], ["pol_9"]]);
+  noteReading(second);
+  assert.deepEqual(changed(), ["pol_7", "ar-set"]);
+  assert.equal(getTracking().marks.pol_7?.into, "ar-law-7", "the number it goes by now");
+  seeTracked("ar-law-7", placeOf(amended.developments));
+  assert.deepEqual([changed(), getTracking().marks.pol_7?.step], [["ar-set"], "ar-law-7-s2"]);
 });
 
-test("the backup carries the place in each tracked event; coming in, the later look at an event stands", (t) => {
+test("another page brings the number up to date from everything tracked, as the privacy page says; a check that fails keeps it", async (t) => {
+  const { later } = browser(t, { [KEYS.starred]: [saved("a", 30), saved("n1", 5, "item"), saved("ar-set", 900, "policy")] });
+  const set = law("ar-set", [{ day: "2026-12-20", title: "合成令 9：又改了一条" }], {
+    kind: "rule_set",
+    title_en: "Synthetic rules",
+    label: null,
+    status: null,
+  });
+  let down = false;
+  const asked: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string) => {
+    const { pathname, searchParams } = new URL(input);
+    const ids = searchParams.get("ids")!;
+    asked.push(`${pathname} ${ids}`);
+    if (down) return new Response("", { status: 502 });
+    if (pathname === "/api/v3/policies/progress") return Response.json(lawsFrom(ids, () => set));
+    return Response.json({ content_version: "1", generated_at: iso(0), items: [event("a", [2, 50])], moved: [], unavailable_ids: [] });
+  });
+  await checkTracked();
+  assert.deepEqual(asked, ["/api/v3/stories a", "/api/v3/policies/progress ar-set"], "the saved articles are not asked about");
+  assert.deepEqual(getTracking().check, { at: iso(0), changed: ["a", "ar-set"] });
+  later(1);
+  down = true;
+  await checkTracked();
+  assert.deepEqual(getTracking().check, { at: iso(-1), changed: ["a", "ar-set"] }, "a check that fails keeps it and is not repeated at once");
+  // What other pages send and what the privacy page says of it change together, and the words are the owner's to settle.
+  const statement = readFileSync(new URL("../../../industry/pages/privacy.md", import.meta.url), "utf8");
+  assert.match(statement, /追踪着事件或法规时，打开本站其他页面也会发送它们的编号/);
+});
+
+test("the backup carries the place in each tracked event and law; coming in, the later look at one stands", (t) => {
   const { values } = browser(t, {
-    [KEYS.starred]: [saved("a", 30), saved("b", 40), saved("n1", 5, "item")],
+    [KEYS.starred]: [saved("a", 30), saved("b", 40), saved("ar-law", 50, "policy"), saved("n1", 5, "item")],
     [KEYS.tracking]: {
       version: 1,
-      marks: { a: { at: iso(3), step: "a-f3", done: iso(3), into: "z" }, n1: { at: iso(3) }, gone: { at: iso(3) } },
+      marks: {
+        a: { at: iso(3), step: "a-f3", done: iso(3), into: "z" },
+        "ar-law": { at: iso(4), step: "published" },
+        n1: { at: iso(3) },
+        gone: { at: iso(3) },
+      },
       visit: { at: iso(3), before: null, changed: false },
       check: { at: iso(1), changed: [] },
     },
   });
   const bundle = exportBundle();
-  // The privacy statement says what the file holds: how far the reader got, not which events they were done with.
-  assert.deepEqual(bundle.tracking, { a: { at: iso(3), step: "a-f3" } }, "tracked events only, and not what one was merged into");
+  // The privacy statement says what the file holds: how far the reader got, not which ones they were done with.
+  const places = { a: { at: iso(3), step: "a-f3" }, "ar-law": { at: iso(4), step: "published" } };
+  assert.deepEqual(bundle.tracking, places, "only of what is tracked, and not what one was merged into");
   values.clear();
   readAfresh();
-  assert.equal(importBundle(JSON.stringify(bundle)).starredAdded, 3);
-  assert.deepEqual(getTracking(), { marks: { a: { at: iso(3), step: "a-f3" } }, visit: null, check: null });
+  assert.equal(importBundle(JSON.stringify(bundle)).starredAdded, 4);
+  assert.deepEqual(getTracking(), { marks: places, visit: null, check: null });
 
   // Another device that has looked at one since, tracks one more, and holds a place that is no place.
   const other = {
@@ -397,9 +466,10 @@ test("the backup carries the place in each tracked event; coming in, the later l
       x: 5,
     },
   };
-  seeStory("b", { step: "b-f2" });
+  seeTracked("b", { step: "b-f2" });
   assert.equal(importBundle(JSON.stringify(other)).starredAdded, 1);
   assert.deepEqual(getTracking().marks, {
+    ...places,
     a: { at: iso(1), step: "a-f4" },
     b: { at: iso(0), step: "b-f2" },
     c: { at: iso(9), step: "c-f1" },
@@ -418,11 +488,12 @@ test("the backup carries the place in each tracked event; coming in, the later l
 const TODAY = beijingDate(new Date(NOW).toISOString());
 const day = (days: number, by = false) => ({ start: beijingDate(new Date(NOW + days * DAY).toISOString()), end: null, by });
 const next = (what: string, days: number | null): Next => ({ what, when: days === null ? "明年春天" : `${days} 天后`, day: days === null ? null : day(days) });
-const board = (events: TrackedStory[], marks: Record<string, { at: string; step?: string; done?: string }> = {}, refs = events.map((e) => saved(e.id, 100))) =>
-  trackedStories(refs, new Map(events.map((e) => [e.id, e])), marks, TODAY);
-const seen = (e: TrackedStory, more = {}) => ({ [e.id]: { ...placeOf(e.developments), at: iso(1), ...more } });
+type Marks = Record<string, { at: string; step?: string; done?: string }>;
+const board = (things: TrackedThing[], marks: Marks = {}, refs: TrackedRef[] = things.map((e) => saved(e.id, 100))) =>
+  trackedThings(refs, new Map(things.map((e) => [e.id, e])), marks, TODAY);
+const seen = (e: TrackedThing, more = {}) => ({ [e.id]: { ...placeOf(e.developments), at: iso(1), ...more } });
 const inLanes = (tracked: ReturnType<typeof board>) =>
-  Object.fromEntries(Object.entries(lanes(tracked)).map(([lane, entries]) => [lane, entries.map(({ story }) => story.id)])) as Record<Lane, string[]>;
+  Object.fromEntries(Object.entries(lanes(tracked)).map(([lane, entries]) => [lane, entries.map(({ thing }) => thing.id)])) as Record<Lane, string[]>;
 
 test("each event stands in one column: moved, due within thirty days, waiting, done with", () => {
   const moved = event("moved", [2, 200]),
@@ -449,7 +520,7 @@ test("each event stands in one column: moved, due within thirty days, waiting, d
     waiting: ["far", "farther", "past"],
     done: ["done"],
   });
-  const of = (id: string) => tracked.find(({ story }) => story.id === id)!;
+  const of = (id: string) => tracked.find(({ thing }) => thing.id === id)!;
   assert.deepEqual([of("later").due?.what, of("due").due?.left, of("far").due, of("past").next], ["复工", 12, null, null]);
   assert.equal(of("far").next?.what, "投产", "too far off to count down to, still what comes next");
   assert.equal(of("again").doneAt, iso(20), "done with until it moved");
@@ -458,10 +529,37 @@ test("each event stands in one column: moved, due within thirty days, waiting, d
   assert.equal(dueAmong([of("far"), of("past")]), null);
 });
 
+test("laws and sets of rules stand in the same columns as events, and are found by their number, their place and their English name", () => {
+  const inDays = (days: number) => day(days).start;
+  const amended = law("amended", [
+      { day: inDays(-2), title: "合成令 9 改了申报期限", document: "ar-9" },
+      { day: "2025-03-01", title: "公布" },
+    ]),
+    // An older document, checked and added only yesterday.
+    added = law(
+      "added",
+      [
+        { day: inDays(-90), title: "公布" },
+        { day: "2024-05-03", title: "合成令 3：设立", had: inDays(-1) },
+      ],
+      { kind: "rule_set", title: "合成制度", title_en: "Synthetic regime", label: null, status: null },
+    ),
+    open = law("open", [{ day: inDays(-60), title: "公布征求意见稿" }], { next: [nextDay("征求意见截止", inDays(9))], status: "consultation" }),
+    still = law("still", [{ day: inDays(-60), title: "公布" }]);
+  const refs = [amended, added, open, still].map(({ id }) => saved(id, 24 * 30, "policy"));
+  const tracked = board([amended, added, open, still, event("e", [1, 200])], {}, [...refs, saved("e", 100)]);
+  assert.deepEqual(inLanes(tracked), { changed: ["e", "added", "amended"], soon: ["open"], waiting: ["still"], done: [] });
+  const [entry] = board([added], {}, [refs[1]!]);
+  assert.deepEqual([names(entry!.progress.steps), entry!.progress.before?.fact_id], [["added-s1"], "added-s2"], "it came late, under its own day");
+  const found = (query: string) => tracked.filter((each) => matches(each, query)).map(({ thing }) => thing.id);
+  assert.deepEqual(found("合成令 7/2026 申报期限"), ["amended"]);
+  assert.deepEqual([found("synthetic REGIME"), found("阿根廷").length], [["added"], 4]);
+});
+
 test("saved events that have become one stand on the board once, at the reader's latest place in it", () => {
   const one = event("a", [2, 40, 70]);
   const refs = [saved("a", 100), saved("old-b", 90), saved("unread", 80)];
-  const [entry, ...rest] = trackedStories(
+  const [entry, ...rest] = trackedThings(
     refs,
     new Map([
       ["a", one],
