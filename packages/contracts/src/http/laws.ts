@@ -52,6 +52,7 @@ export const LawProject = z.strictObject({
   company: z.string().nullable(),
   minerals: z.array(text),
   amount_usd: z.number().positive().nullable(),
+  investment: z.string().nullable().describe("自动解读的才有：文件自己写的投资额，带币种，原样照写"),
   joined: day.nullable(),
   invest_by: day.nullable(),
 });
@@ -99,6 +100,7 @@ export const V3LawChanges = z.strictObject({
   lead: LawCard.nullable().describe("最近最要紧的一件；下面两张单子里不重复它"),
   recent: z.array(LawCard).describe("最近这些天公布或开始施行的，按重要度"),
   earlier: z.array(z.strictObject({ month, items: z.array(LawCard) })).describe("再往前，按月"),
+  nationwide: z.array(LawCard).describe("选了一个省时，同一段时间里全国的变化：它们也管这个省，先是最近这些天的，再往前；没选省是空的"),
   places: z.array(LawPlaceCount).describe("数的是上面两张单子这段时间里的"),
   themes: z.array(LawThemeCount),
   coverage: z.array(LawCoverage),
@@ -118,14 +120,27 @@ export const LawDay = z.strictObject({
   place: LawPlace,
   document: LawDocumentRef,
   sets: z.array(LawSetRef),
+  rule: z.strictObject({ id, set: id }).nullable().describe("说的是哪套规定里的哪一条；没有对上是 null"),
   one_project: z.boolean(),
+  derived: z.string().nullable().describe("这一天是推算的：怎么推的；原文直接写了日子是 null"),
   ...quoted,
 });
 export const V3LawDates = z.strictObject({ ...envelope, items: z.array(LawDay), total: count });
 
 /** 速查卡上的一条：现在怎么规定、最近一次改动是哪天、原来怎样。 */
 const until = day.nullable().describe("写它的那份文件有效到哪天，没写期限是 null；过了这天又没有新的一份，就不能当现行规定");
-export const LawFact = z.strictObject({ rule: id, item: text, now: z.string().nullable(), until, changed_on: day.nullable(), ...before });
+export const LawFact = z.strictObject({
+  rule: id,
+  item: text,
+  now: z.string().nullable(),
+  until,
+  changed_on: day.nullable(),
+  ...before,
+  next: z
+    .strictObject({ on: day, now: z.string().nullable() })
+    .nullable()
+    .describe("已经公布、还没到的下一步：哪天起改成什么，now 是 null 表示取消；没有是 null"),
+});
 export const LawSetCard = z.strictObject({
   ...LawSetRef.shape,
   place: LawPlace,
@@ -140,10 +155,12 @@ export const LawSetCard = z.strictObject({
 export const V3LawRuleSets = z.strictObject({
   ...envelope,
   items: z.array(LawSetCard),
+  nationwide: z.array(LawSetCard).describe("选了一个省时，全国的规定：它们也管这个省；没选省是空的"),
   matches: z
     .array(z.strictObject({ set: LawSetRef, place: LawPlace, ...LawFact.shape, document: LawDocumentRef.nullable() }))
     .nullable()
-    .describe("带 q 时搜到的规定；不带是 null"),
+    .describe("带 q 时搜到的规定，最对得上的在前，最多给 60 条；选了省也搜全国的；不带是 null"),
+  matches_total: count.nullable().describe("一共搜到几条；不带 q 是 null"),
   places: z.array(LawPlaceCount).describe("每个地方几套"),
   coverage: z.array(LawCoverage),
 });
@@ -176,7 +193,7 @@ export const V3LawRuleSet = z.strictObject({
   groups: z.array(z.strictObject({ title: text, title_en: text, rules: z.array(LawRuleState) })),
   changed_on: z.array(z.strictObject({ date: day, rules: count.min(1) })).describe("哪天改过、改了几条，从早到晚"),
   documents: z.array(LawListed).describe("属于这套规定的文件，新的在前"),
-  dates: z.array(LawDay).describe("管所有人的日子；只管一个项目的看 documents 里的 project"),
+  dates: z.array(LawDay).describe("和所有人有关的日子；一个项目自己的看 documents 里的 project"),
 });
 
 export const V3LawDocuments = z.strictObject({
@@ -301,7 +318,8 @@ export const LawChangesQuery = z.strictObject({
 });
 export const LawDatesQuery = z.strictObject({
   ...filters,
-  projects: z.enum(["true", "false"]).default("false").describe("true 时带上只管一个项目的日子"),
+  jurisdiction: filters.jurisdiction.describe("选一个省，也给全国的日子：它们也管这个省"),
+  projects: z.enum(["true", "false"]).default("false").describe("true 时带上只管一个项目的日子；谁都能提意见的征求意见一直都有"),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 export const LawRuleSetsQuery = z.strictObject({ jurisdiction: filters.jurisdiction, q: z.string().trim().min(1).max(60).optional() });

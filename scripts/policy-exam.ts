@@ -20,6 +20,7 @@ import { promptText, promptVersion } from "@amp/backend/editorial/prompts";
 import { stableJson } from "@amp/backend/lib/ids";
 import { MODELS } from "@amp/backend/providers/llm";
 import { type ChainCall, type ChainOptions, finishedJson, readerRecord } from "../modules/policy/backend/exam-chain.ts";
+import { briefAlone } from "../modules/policy/backend/laws/from-policy.ts";
 import { originalText } from "../modules/policy/backend/pipeline/exam/original-text.ts";
 import { INVIGILATOR_PROMPT } from "../modules/policy/backend/pipeline/exam/invigilator.ts";
 import { checkOriginals, checkQuotes, type Paper, type PaperDocument, readPaper } from "../modules/policy/backend/pipeline/exam/paper.ts";
@@ -91,7 +92,8 @@ async function main() {
       { today: paper.day, triageEnforced: values.triage === "enforce", recognise },
       call,
     );
-    return record.policy ? { shown: true, lines: readerLines(readerPolicy(record.policy)), state: record.state } : { shown: false, state: record.state };
+    if (!record.policy) return { shown: false, state: record.state };
+    return { shown: true, lines: readerLines(briefAlone(readerPolicy(record.policy), paper.day), paper.day), state: record.state };
   };
 
   if (values.check) {

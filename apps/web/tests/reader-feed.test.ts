@@ -146,6 +146,9 @@ async function readPage(page: Page) {
   return page.evaluate((filters) => {
     const content = document.querySelector("section[aria-busy]") as HTMLElement | null;
     for (const own of content?.querySelectorAll(filters) ?? []) own.remove();
+    // Two things the new page says in its own way since TASK-1071: the laws a search finds come from the laws' own list,
+    // and a list of a few pages has no field to jump to one.
+    for (const own of ["section:has(a[href*='/policies?q='])", "nav form:has(input[name=jump])"]) content?.querySelector(own)?.remove();
     return {
       lines: (content?.innerText ?? "")
         .split("\n")

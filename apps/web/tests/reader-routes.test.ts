@@ -69,6 +69,10 @@ const SAMPLE: Record<keyof typeof READER_PAGES, string> = {
   home: "/",
   all: "/all",
   policies: "/policies",
+  rules: "/policies/rules",
+  ruleset: "/policies/rules/ar-rigi",
+  documents: "/policies/all",
+  policy: "/policies/abc",
   metals: "/metals",
   agent: "/agent",
   about: "/about",
@@ -76,6 +80,8 @@ const SAMPLE: Record<keyof typeof READER_PAGES, string> = {
   topics: "/topics",
   story: "/story/abc",
 };
+/** Pages the old reader never had (TASK-1071): sent back to it, their addresses are not found. */
+const REWRITE_ONLY: ReadonlySet<string> = new Set(["rules", "ruleset", "documents"]);
 
 test("every switchable page is a page of both readers once listed, and answers only its own addresses", () => {
   for (const [page, address] of Object.entries(SAMPLE)) {
@@ -84,14 +90,14 @@ test("every switchable page is a page of both readers once listed, and answers o
     assert.equal(readerPageOf(`/en${address}`), page);
     assert.equal(readerPageOf(`${address}/`), page);
     assert.equal(readerPageOf(`${address}.data`), page, "a page's single-fetch data goes where its page goes");
-    assert.ok(served(oldReaderRoutes, address), `old reader lacks ${address}`);
+    if (!REWRITE_ONLY.has(page)) assert.ok(served(oldReaderRoutes, address), `old reader lacks ${address}`);
   }
   // An article's original reading belongs to the article page (TASK-0901).
   for (const address of ["/items/abc123/original", "/en/items/abc123/original/", "/items/abc123/original.data"])
     assert.equal(readerPageOf(address), "item", address);
   // The home page (TASK-0908): with or without /en and a final slash, and its single-fetch data.
   for (const address of ["/", "/en", "/en/", "/_.data", "/en.data"]) assert.equal(readerPageOf(address), "home", address);
-  // The policy home (TASK-0924) only: a document, its history and the reports are other pages.
+  // The laws (TASK-1071): the reports and the pages under a document are not rewritten.
   for (const address of ["/policies", "/en/policies/", "/policies.data"]) assert.equal(readerPageOf(address), "policies", address);
   for (const address of [
     "//",
@@ -115,8 +121,11 @@ test("every switchable page is a page of both readers once listed, and answers o
     "/story",
     "/story/abc/x",
     "/en/hot",
-    "/policies/abc",
+    "/policies/abc/x",
     "/policies/reports",
+    "/en/policies/reports/2026-W50",
+    "/policies/rules/ar-rigi/x",
+    "/policies/all/x",
     "/policiesx",
   ])
     assert.equal(readerPageOf(address), null, address);
@@ -146,6 +155,8 @@ test("every switchable page is a page of both readers once listed, and answers o
     "/en/all",
     "/policies",
     "/en/policies",
+    "/policies/abc",
+    "/en/policies/abc",
     "/metals",
     "/en/metals",
     "/agent",
@@ -162,6 +173,9 @@ test("every switchable page is a page of both readers once listed, and answers o
     assert.ok(served(rewrittenReaderRoutes, address), `the rewrite does not route ${address}`);
     assert.ok(served(oldReaderRoutes, address), `the old reader does not route ${address}`);
   }
+  for (const page of REWRITE_ONLY)
+    for (const address of [SAMPLE[page as keyof typeof SAMPLE], `/en${SAMPLE[page as keyof typeof SAMPLE]}`])
+      assert.ok(served(rewrittenReaderRoutes, address), `the rewrite does not route ${address}`);
 });
 
 test("READER_IMPL unset switches only the listed pages; old and new are whole-site; an unreadable value is reported", () => {

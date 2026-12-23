@@ -36,6 +36,9 @@ const LIST_ROUTES = new Set([
   "/weekly",
   "/monthly",
   "/policies",
+  "/policies/rules",
+  "/policies/rules/:id",
+  "/policies/all",
   "/policies/reports",
 ]);
 type Dimension = "category" | "mineral" | "company" | "country" | "page";

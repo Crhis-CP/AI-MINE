@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { exportBundle, IMPORT_MAX_CHARS, importBundle } from "../../app/lib/backup.ts";
 import { STARRED_LIMIT } from "../../app/lib/local-state.ts";
+import { scrollBehavior } from "../../app/lib/motion.ts";
 import { fill, type Locale } from "../i18n/locale.ts";
 import { Icon } from "../shell/icons.tsx";
 import { backupName, ringOffset } from "./list.ts";
@@ -46,9 +47,11 @@ export function Backup({ count, locale, className = "" }: { count: number | null
   const root = useRef<HTMLElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const panel = useId();
-  // Over the page on a wide screen: a press outside or Escape puts it away, as with the header's menu.
+  // Over the page on a wide screen: a press outside or Escape puts it away, as with the header's menu. At the foot of a
+  // phone what opens comes up clear of the tab bar.
   useEffect(() => {
     if (!open) return;
+    root.current?.scrollIntoView({ behavior: scrollBehavior(), block: "nearest" });
     const close = (event: Event) => {
       if (event instanceof KeyboardEvent ? event.key !== "Escape" : !matchMedia("(min-width: 961px)").matches || root.current?.contains(event.target as Node))
         return;
@@ -100,7 +103,7 @@ export function Backup({ count, locale, className = "" }: { count: number | null
     <aside
       ref={root}
       aria-label={words.where}
-      className={`flex flex-wrap items-center gap-x-3 max-lg:card max-lg:p-4 lg:relative ${className}`}
+      className={`flex scroll-mb-[calc(96px+env(safe-area-inset-bottom))] flex-wrap items-center gap-x-3 max-lg:card max-lg:p-4 lg:relative ${className}`}
       data-saved-device=""
     >
       <button

@@ -89,6 +89,8 @@ export interface LawDay {
   kind: "comment" | "apply" | "comply" | "file" | "pay" | "invest" | "effective" | "expires";
   what: string;
   who?: string;
+  /** 说的是哪一条规定：读者点这个日子，直接到那一条。 */
+  rule?: string;
   clause: string;
   quote: string;
   in?: string;
@@ -185,5 +187,5 @@ export const LAW_COVERAGE = Object.freeze(coverage as readonly LawCoverage[]);
  */
 export const LAW_KNOWN = Object.freeze(known as readonly { url: string; note: string }[]);
 
-/** 底账对读者公开了没有。Owner 2026-12-23 定了新页面上线时公开；第二方对完、页面切换以前是 false：接口只给数据库里的内容，底账只在测试和本机演示里用。 */
-export const LAW_REGISTER_PUBLIC: boolean = false;
+/** 底账对读者公开了没有：Owner 2026-12-23 定了随新页面公开，第二方拿原件对完六轮。改回 false，接口就只给数据库里的内容。 */
+export const LAW_REGISTER_PUBLIC: boolean = true;

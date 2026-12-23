@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "../../i18n/navigation";
 import { V3Event } from "@amp/contracts/http/v3";
 import { removeStar, useStarred } from "../../lib/local-state";
-import { seeStory, toggleTracked, useIsTracked } from "../../lib/tracking";
+import { seeTracked, toggleTracked, useIsTracked } from "../../lib/tracking";
 import { fullDateTime } from "../../lib/format";
 
 /** Tracks the event from the step it stands at; opening the page of a tracked one is having looked at it up to there. */
@@ -13,7 +13,7 @@ export function StoryTrackButton({ id, step }: { id: string; step: string | unde
   const tracked = useIsTracked(id);
   const [error, setError] = useState<string | null>(null);
   // This page is not told when the site had each step: the clock stands in for that.
-  useEffect(() => seeStory(id, step ? { step } : {}), [id, step]);
+  useEffect(() => seeTracked(id, step ? { step } : {}), [id, step]);
   return (
     <span>
       <button

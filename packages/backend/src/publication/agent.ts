@@ -402,8 +402,8 @@ export function briefAnswer(brief: Brief) {
         ? `${WINDOW[q.window]}没有符合条件的${news}${q.law && !unknownLaws ? "和新法规" : ""}。`
         : `截至北京时间 ${stamp(brief.generatedAt)}。${brief.newsMore ? "资讯后面还有，可加大limit或换成7d。" : ""}`,
       ...(unknownLaws ? [`法律法规暂时读不到，这次${brief.news.length ? "只有资讯" : "也无法确认有没有新法规"}；请如实告诉用户，不要说没有新法规。`] : []),
-      ...(brief.lawsTotal > laws.length ? [`符合条件的法规共${brief.lawsTotal}份，这里列出${laws.length}份，完整清单：${siteUrl("/policies")}`] : []),
-      ...(brief.lawsUnjudged ? [`另有${brief.lawsUnjudged}份文书还没有判断重要程度，没有列入，完整清单：${siteUrl("/policies")}`] : []),
+      ...(brief.lawsTotal > laws.length ? [`符合条件的法规共${brief.lawsTotal}份，这里列出${laws.length}份，完整清单：${siteUrl("/policies/all")}`] : []),
+      ...(brief.lawsUnjudged ? [`另有${brief.lawsUnjudged}份文书还没有判断重要程度，没有列入，完整清单：${siteUrl("/policies/all")}`] : []),
     ],
     empty ? null : data,
     empty

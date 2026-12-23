@@ -113,7 +113,22 @@ const api = createServer((req, res) => {
       })),
     );
   if (path === "/api/site/hot") return send({ computedAt: now.toISOString(), ruleVersion: "fixture-1", windowHours: 72, entries: HOT });
-  if (path === "/api/site/policies") return send({ items: [], total: 0, page: 1, page_size: 5 });
+  if (path === "/api/v3/policies/documents")
+    return send({
+      content_version: "test",
+      generated_at: "2026-11-01T00:00:00.000Z",
+      as_of: "2026-11-01",
+      items: [],
+      total: 0,
+      page: 1,
+      page_size: 5,
+      has_more: false,
+      months: [],
+      places: [],
+      themes: [],
+      statuses: [],
+      coverage: [],
+    });
   if (path === "/api/site/pool") {
     pools.push(url.searchParams);
     return send({

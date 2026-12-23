@@ -6,7 +6,7 @@ import { z } from "zod";
 import { JURISDICTIONS } from "@amp/industry/jurisdictions";
 import { LAW_COVERAGE, LAW_DOCUMENTS, LAW_FILES, LAW_KNOWN, LAW_SETS, type LawDocument, type LawFile } from "@amp/industry/laws";
 import { PolicyTheme } from "@amp/contracts/http/public";
-import { chineseNumber, claimsIn, daysInSource, numbersInSource, quoted, registerProblems, unsourced } from "../industry/laws/check.ts";
+import { chineseNumber, claimsIn, conditionsToCheck, daysInSource, numbersInSource, quoted, registerProblems, unsourced } from "../industry/laws/check.ts";
 import { matchRegister } from "../modules/policy/backend/laws/merge.ts";
 
 const places = new Set<string>(JURISDICTIONS.map((row) => row.id));
@@ -94,6 +94,7 @@ const LawDocumentFile = z.strictObject({
           kind: z.enum(["comment", "apply", "comply", "file", "pay", "invest", "effective", "expires"]),
           what: text,
           who: text.optional(),
+          rule: text.optional(),
           ...from,
         })
         .refine((row) => !row.day !== !row.every, "写某一天，或者每年的月-日"),
@@ -163,6 +164,19 @@ test("改错一个数、一个日子、漏了出处，都说得出是哪份文�
   );
   assert.match(wrong(target.id, (document) => (document.headline = "申请期延到2028年7月8日"))[0]!, /一句话结论里这些数在引文里找不到：2028年7月8日/);
   assert.ok(wrong(target.id, (document) => (document.changes![0]!.quote = " ")).some((line) => line.includes("没有引文")));
+  // 页面已经写了“必须”，做什么那一句不再写一遍；算出来的数，读者要在页面上找得到。
+  assert.deepEqual(
+    wrong("cn-zrg-2026-7", (document) => (document.duties![0]!.action = "应当登记")),
+    ["cn-zrg-2026-7：“应当登记”开头又写了一遍必须、可以、不得：页面已经照 modality 写在前面"],
+  );
+  assert.deepEqual(
+    wrong("ar-ley-27701", (document) => (document.derived = { ...document.derived, "59": "1,900 ÷ 320 ≈ 5.9" })),
+    ["ar-ley-27701：derived 里的“59”，中文里没有这个写法"],
+  );
+  assert.deepEqual(
+    wrong("ar-decreto-749-2024", (document) => (document.derived = { ...document.derived, "2": "bienales" })),
+    ["ar-decreto-749-2024：derived 里的“2”，中文里说的不止一样（后面接着亿、期、年）：连单位一起写，例如“2 年”"],
+  );
   // 以后补进来的要写哪天补的，追踪的读者才看得到它是新来的；首批的不写。
   for (const edit of [(document: LawDocument) => (document.dates = { published: "2027-01-05" }), (document: LawDocument) => (document.added = "2026-12-01")])
     assert.ok(wrong(target.id, edit).some((line) => line.includes("added 写补进底账的那天")));
@@ -185,10 +199,10 @@ test("改错一个数、一个日子、漏了出处，都说得出是哪份文�
     [`rigi-apply-by：${target.id} 写成“以前没有”，可是 ${first.id} 写过这条`],
   );
   assert.ok(wrong(target.id, (document) => (by(document).quote = by(first).quote)).some((line) => line.includes("引文却和更早的一字不差")));
-  // 接不上旧条文的，页面会写“原来怎样没查到”；为什么没有，要在“还没弄清”里说。
+  // 接不上旧条文的，页面会写“原来怎样没查到”；为什么没有，要在“要留意的”里说。
   assert.deepEqual(
     wrong("cn-gwy-241", (document) => (document.open = ["这里用的是转载。"])),
-    ["cn-gwy-241：cn-term-mining、cn-pay-area-mine 改了，却接不上旧条文；没取到的在“还没弄清”里说明"],
+    ["cn-gwy-241：cn-term-mining、cn-pay-area-mine 改了，却接不上旧条文；没取到的在“要留意的”里说明"],
   );
   // 生效日、到期日照官方那一句重算：日期写错、算错、推算的没写算法、抄漏了那一句，都报。
   for (const [id, edit, told] of [
@@ -225,8 +239,24 @@ test("认得中文、西语里各种写法的数和日子", () => {
     ["2027年7月8日", "2 亿"],
   );
   assert.deepEqual(unsourced("最多三年", { quotes: "三年", days: [], derived: {} }), ["三年（量要写成阿拉伯数字）"]);
+  assert.deepEqual(unsourced("最快 2 年摊完，至少投 2 亿", { quotes: "", days: [], derived: { "2 年": "第183条" } }), ["2 亿"], "写了单位的只管那一处");
   assert.ok(quoted("ARTÍCULO 1°.-  Prorrógase, por UN (1) año, el plazo", "Prorrógase, por UN (1) año … el plazo"));
   assert.ok(!quoted("Prorrógase por UN (1) año", "Prorrógase por DOS (2) años"));
+});
+
+test("引文停在半句、中文漏了条件的，提醒看一眼", () => {
+  const law = "矿业权转让的，应当办理转移登记。未经登记，不发生效力，法律另有规定的除外。采矿权的期限最长为三十年。";
+  assert.deepEqual(conditionsToCheck(law, { quote: "未经登记，不发生效力", text: "办完转移登记就生效" }), ["没引：法律另有规定的除外。"]);
+  const whole = "未经登记，不发生效力，法律另有规定的除外";
+  assert.deepEqual(conditionsToCheck(law, { quote: whole, text: "办完转移登记就生效" }), ["引了，中文没提：除外"]);
+  assert.deepEqual(conditionsToCheck(law, { quote: whole, text: "办完转移登记就生效，法律另有规定的除外" }), []);
+  assert.deepEqual(conditionsToCheck(law, { quote: "采矿权的期限最长为三十年", text: "最长 30 年" }), [], "别的句子里的条件不算");
+  const decree =
+    "Artículo 5. El plazo será de DOS (2) años, siempre que el proyecto siga activo. No obstante, podrá prorrogarse una vez. Artículo 6. Salvo dispensa, rige la ley.";
+  assert.deepEqual(conditionsToCheck(decree, { quote: "El plazo será de DOS (2) años", text: "管 2 年" }), [
+    "没引：siempre que el proyecto siga activo.",
+    "没引：No obstante,",
+  ]);
 });
 
 test("数据库里早有的旧文书名单，都不和底账重复", () => {

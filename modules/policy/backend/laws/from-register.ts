@@ -42,8 +42,10 @@ function daysOf(document: LawDocument, index: RegisterIndex, today: string): Law
     sets: index.setsOf.get(document.id)!.map(setRef),
     one_project: document.kind === "project",
   };
-  const days = (document.ahead ?? []).map(
-    (day): LawDay => ({
+  const worked = (date: string | null | undefined) => (date && document.derived?.[date]) || null;
+  const days = (document.ahead ?? []).map((day): LawDay => {
+    const rule = day.rule ? index.rules.get(day.rule) : undefined;
+    return {
       date: day.day ?? nextYearly(day.every!, today),
       every: day.every ?? null,
       kind: day.kind,
@@ -51,12 +53,14 @@ function daysOf(document: LawDocument, index: RegisterIndex, today: string): Law
       who: day.who ?? null,
       condition: null,
       ...shared,
+      rule: rule ? { id: rule.rule.id, set: rule.set.id } : null,
+      derived: worked(day.day),
       ...quoted(document, day),
-    }),
-  );
+    };
+  });
   const add = (date: string | null | undefined, kind: LawDay["kind"], what: string) => {
     if (date && !days.some((day) => day.kind === kind && day.date === date))
-      days.push({ date, every: null, kind, what, who: null, condition: null, ...shared, ...quoted(document) });
+      days.push({ date, every: null, kind, what, who: null, condition: null, ...shared, rule: null, derived: worked(date), ...quoted(document) });
   };
   add(comment_until, "comment", "征求意见截止");
   add(effective, "effective", "开始施行");
@@ -79,6 +83,8 @@ export function registerEntry(document: LawDocument, index: RegisterIndex, today
   const days = daysOf(document, index, today);
   const status = lawStatus(times, today);
   const steps = index.steps.get(document.id)!;
+  // 条条都另写了更晚的起用日（“下一个年度起用”），开始施行说的就是最早的那一天，不是手续上的生效日。
+  const begins = steps.length && steps.every((step) => step.change.from) ? steps.reduce((first, { on }) => (on < first ? on : first), steps[0]!.on) : null;
   const sets = index.setsOf.get(document.id)!;
   const ref = documentRef(document, index);
   const place = lawPlace(document.place);
@@ -102,7 +108,7 @@ export function registerEntry(document: LawDocument, index: RegisterIndex, today
       published: times.published,
       effective: times.effective,
       comment_until: times.comment_until,
-      event: lawEvent(times, today),
+      event: lawEvent(begins ? { ...times, effective: begins } : times, today),
       next: status === "repealed" || status === "expired" ? null : nextDay(days),
       sets: sets.map(setRef),
       project: project
@@ -112,6 +118,7 @@ export function registerEntry(document: LawDocument, index: RegisterIndex, today
             company: project.company ?? null,
             minerals: project.minerals ?? [],
             amount_usd: project.amount_usd ?? null,
+            investment: null,
             joined: project.joined ?? null,
             invest_by: project.invest_by ?? null,
           }
@@ -130,7 +137,16 @@ export function registerEntry(document: LawDocument, index: RegisterIndex, today
     text: [
       [document.headline, document.title, ref.label, lawLabel(document.instrument, document.number, ""), project?.name],
       steps.map((step) => [itemOf(step), ...(step.history?.rule.words ?? []), step.change.now].filter(Boolean).join(" ")),
-      [document.original_title, document.authority, document.summary, project?.company, place.label, place.parent?.label, ...sets.map((set) => set.name)],
+      [
+        document.original_title,
+        document.authority,
+        document.summary,
+        project?.company,
+        place.label,
+        place.parent?.label,
+        project && lawPlace(project.place).label,
+        ...sets.map((set) => set.name),
+      ],
     ].map((parts) => foldLaw(parts.filter(Boolean).join(" "))),
   };
 }
@@ -151,11 +167,12 @@ export const lawStep = (step: Step, index: RegisterIndex): LawStep => ({
   ...quoted(step.document, step.change),
 });
 
-/** 速查卡上的一条：这一天怎么规定，最近一次改动是哪天、原来怎样。 */
+/** 速查卡上的一条：这一天怎么规定，最近一次改动是哪天、原来怎样，已经公布的下一步哪天起、改成什么。 */
 export function ruleFact(history: RuleHistory, day: string) {
   const at = stepOn(history, day);
   const current = at === null ? null : history.steps[at]!;
   const changed = at === null ? null : (history.steps.slice(0, at + 1).findLast((step) => step.change.change !== "restated") ?? null);
+  const next = history.steps.find((step) => step.on > day && step.change.change !== "restated");
   return {
     rule: history.rule.id,
     item: history.rule.item,
@@ -164,6 +181,7 @@ export function ruleFact(history: RuleHistory, day: string) {
     changed_on: changed?.on ?? null,
     before: changed?.before.text ?? null,
     before_state: changed?.before.state ?? ("unknown" as const),
+    next: next ? { on: next.on, now: next.change.now } : null,
   };
 }
 export const setFacts = (set: LawSet, index: RegisterIndex, day: string) => set.facts.slice(0, 4).map((id) => ruleFact(index.rules.get(id)!, day));

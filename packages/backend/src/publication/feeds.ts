@@ -372,7 +372,7 @@ export async function policyFeed(notice?: FeedNotice | null) {
   const { items } = await listPolicies({ page: 1, page_size: 50 });
   return channel(
     {
-      title: `${SITE.name} — 法规政策动态`,
+      title: `${SITE.name} — 法律法规`,
       description: items.length ? "最近50份当前可公开法规文书的摘要；请核对适用条件及官方原文。" : "暂时没有可公开的法规文书；不代表有关法域没有新法规。",
       homePath: "/policies",
       selfPath: "/feed/policies.xml",

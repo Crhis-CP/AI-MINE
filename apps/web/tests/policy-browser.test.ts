@@ -150,6 +150,8 @@ before(async () => {
       WEB_HOST: "127.0.0.1",
       PRIVATE_HOST: "private.localhost",
       TRUST_PROXY: "false",
+      // The laws' pages are rewritten (TASK-1071): this file keeps the old ones good, for as long as they are the way back.
+      READER_IMPL: "old:policies,policy",
       API_BASE_URL: base,
       PRIVATE_API_BASE_URL: base,
     }),
