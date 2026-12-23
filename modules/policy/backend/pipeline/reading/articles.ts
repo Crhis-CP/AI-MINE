@@ -8,7 +8,7 @@
  * the one before it still says its number, but a reference that is taken for one has every article behind it counted
  * under the wrong one.
  */
-import { ANNEX_NUMBER, beginsAnnex, headingOf } from "../../core/provisions.ts";
+import { ANNEX_GOES_ON, ANNEX_NUMBER, beginsAnnex, headingOf } from "../../core/provisions.ts";
 import type { LayoutBlock } from "./layout.ts";
 
 const NUMERAL = String.raw`[零〇一二两三四五六七八九十百千\d０-９]+`,
@@ -34,9 +34,9 @@ const NUMERAL = String.raw`[零〇一二两三四五六七八九十百千\d０-�
    * ends none: "1. OBJETO", "RESOLUCIÓN S.M. N° 45/2026", and what stands in brackets belongs to the title.
    */
   TITLE_WORDS =
-    /^(?!\s*[,，])(?:\s*[.:：]{1,2})?(?:[^.;:。；：，！!？?《》()（）]|\.(?<=\d\.(?=\d)|(?<![\p{L}\d])(?:\d{1,3}|[IVXLC]{1,5}|\p{Lu}|N[Rr][Oo])\.)|《[^《》]{2,80}》|[(（][^()（）]{0,200}[)）]|[)）]){0,300}(?:\.\s*)?$/u,
+    /^(?!\s*[,，])(?:\s*[.:：]{1,2})?(?:[^.;:。；：，！!？?《》()（）]|\.(?<=\d\.(?=\d)|(?<![\p{L}\d])(?:\d{1,3}|[IVXLC]{1,5}|\p{Lu}|N[Rr][Oo])\.)|《[^《》]{2,80}》|[(（][^()（）]{0,200}(?:[)）]|$)|[)）]){0,300}(?:\.\s*)?$/u,
   /** Whether they hold a name: "附件1所列…" goes on to a sentence. */
-  NAME = /^(?!\s*[所中的]).*?(?:\p{Script=Han}{2}|\p{L}{4})/su,
+  NAME = new RegExp(String.raw`^(?!\s*${ANNEX_GOES_ON}).*?(?:\p{Script=Han}{2}|\p{L}{4})`, "su"),
   /** What a title begins behind, if nothing else says that it is one. */
   OPENING = /(?:^|[.。！!？?]["”’»)）\]]*)\s*$/u,
   INTRODUCED = /[:：]\s*$/u,
@@ -48,8 +48,8 @@ const NUMERAL = String.raw`[零〇一二两三四五六七八九十百千\d０-�
   ABBREVIATIONS = "conf|cfr?|v|ver|arts?|incs?|cit|op|p[áa]gs?|n[úu]m|nro|sgtes?|ss|concs?|cc|ap|dec|res|disp",
   /** "conf. Art. 19 - …": the full stop of an abbreviation. */
   ABBREVIATED = new RegExp(String.raw`(?<!\p{L})(?:${ABBREVIATIONS})\.\s*$`, "iu"),
-  /** Where the first sentence of an article ends. */
-  FIRST_END = new RegExp(String.raw`[。！!？?:：]|(?<!(?<!\p{L})(?:${ABBREVIATIONS}|\p{L}))\.["”’»)）\]]*\s`, "iu"),
+  /** Where the first sentence of an article ends: not behind an abbreviation or an initial, but behind "Anexo I.". */
+  FIRST_END = new RegExp(String.raw`[。！!？?:：]|(?<!(?<!\p{L})(?:${ABBREVIATIONS}|(?<!(?:anexo|t[íi]tulo|secci[óo]n)\s+)\p{L}))\.["”’»)）\]]*\s`, "iu"),
   /** A word that can be the last one of a sentence whose full stop was not read. */
   LAST_WORD = /(?<!\p{Script=Latin})(?:\p{L}{4,}|[\d０-９]+[°ºª]?|[ivxlc]+|\p{Script=Han}+)\s+$/iu,
   /** What only names the article behind it: "del Art. 22", "el citado Artículo 5°", "按照《某某办法》附件1第一条", "违反第一条". */
@@ -60,6 +60,8 @@ const NUMERAL = String.raw`[零〇一二两三四五六七八九十百千\d０-�
     ].join("|"),
     "u",
   ),
+  /** A bracket that has not closed yet: "（根据《某某条例》第十条制定）". */
+  BRACKET = /[(（][^()（）]*$/u,
   /** What goes on from the number of an article to what is said about it: "第八条的规定", "第八条执行。". */
   REFERS = new RegExp(
     String.raw`^(?:[的之、，。；：）》]|所[称列述指]|第\s*${NUMERAL}\s*[款项]|(?:[至及和或与]者?|以及)\s*第|(?:规定|要求|明确)的|(?:规定|要求|执行|办理|处理|处罚)[，。；）])`,
@@ -73,6 +75,8 @@ const NUMERAL = String.raw`[零〇一二两三四五六七八九十百千\d０-�
   NEW_SENTENCE = /^["“«(（《【¿¡]*\s*(?:[\p{Lu}\p{Script=Han}\d]|[a-z]{1,4}\))/u;
 /** So many articles in a row can have been left out before one that still goes on with the last. */
 const LEFT_OUT = 5,
+  /** The title of an annex is looked for in so many characters before an article. */
+  TITLE_LENGTH = 300,
   /** The next article is looked for in so many places behind one. */
   AHEAD = 100;
 
@@ -84,7 +88,14 @@ type Place = { block: number; at: number };
  */
 type Title = Place & { isAnnex: boolean; hasName: boolean; stands: "apart" | "plain" | "named" | "within" };
 /** What may be the beginning of an article. `isFull`: it is written as a beginning is, "ARTÍCULO 2°.-", "Art. 2° La" or "第二条 ". */
-type Written = { number: number; rank: number; word: string; isFull: boolean };
+type Written = {
+  number: number;
+  rank: number;
+  word: string;
+  isFull: boolean;
+  /** What stands between its number and its words, ".-", and null when no words follow. */
+  mark: string | null;
+};
 type Head = Place &
   Written & {
     /**
@@ -98,6 +109,8 @@ type Head = Place &
     annexes: readonly Title[];
     /** One of them stands right before it, and not in the midst of a sentence. */
     isTitled: boolean;
+    /** It is written as only the beginning of an article is, "ARTÍCULO 2°.-", or as the last one that plainly is one, "ARTÍCULO 2° El". */
+    isHeading: boolean;
   };
 const isAfter = (one: Head, two: Head) => one.number > two.number || (one.number === two.number && one.rank > two.rank),
   isBehind = (one: Place, two: Place) => one.block > two.block || (one.block === two.block && one.at > two.at),
@@ -129,7 +142,9 @@ function titlesOf(text: string, { block, at }: Place, above: string, isLast: boo
       isOpening = (OPENING.test(before) && !ABBREVIATED.test(before)) || (!isAnnex && INTRODUCED.test(before)),
       hasName = NAME.test(words),
       // "…印发附件：某某办法", "Ana López Anexo I - Régimen": behind such a mark stands the name of an annex. "附件1《某某条例》第一条" names an article of that law.
-      isNamed = (hasName ? isLast || !/》$/u.test(words) : isLast && !words.trim()) && (!isGlued || INTRODUCES.test(words)) && index >= ended,
+      isIntroduced = INTRODUCES.test(words),
+      isNamed =
+        (hasName ? isLast || !/》$/u.test(words) || (isIntroduced && !isGlued) : isLast && !words.trim()) && (!isGlued || isIntroduced) && index >= ended,
       title: Title = {
         block,
         at: at + index,
@@ -154,14 +169,21 @@ function behindWhat(before: string, isTitled: boolean): Head["behind"] {
 }
 const OPENS = /[“«]|(?<![^\s:：(（])"(?=\S)/gu,
   CLOSES = /[”»]|(?<=[^\s:：(（])"/gu;
-/** Whether a place of a text stands between quotation marks: what does is the text of another law. One mark can have been left out or misread. */
+/**
+ * Whether a place of a text stands between quotation marks: what does is the text of another law. One mark can have been
+ * left out or misread. The places are asked for in their order.
+ */
 function quotesOf(text: string): (at: number) => boolean {
   const [opens, closes] = [OPENS, CLOSES].map((mark) => [...text.matchAll(mark)].map(({ index }) => index)) as [number[], number[]];
+  let opened = 0,
+    closed = 0;
   return (at) => {
-    const before = (marks: number[]) => marks.filter((mark) => mark < at),
-      next = (marks: number[]) => marks.find((mark) => mark >= at) ?? Number.POSITIVE_INFINITY,
-      [opened, closed] = [before(opens), before(closes)];
-    return (opened.length > closed.length || (opened.at(-1) ?? -1) > (closed.at(-1) ?? -1)) && next(closes) < next(opens);
+    while (opens[opened]! < at) opened++;
+    while (closes[closed]! < at) closed++;
+    return (
+      (opened > closed || (opens[opened - 1] ?? -1) > (closes[closed - 1] ?? -1)) &&
+      (closes[closed] ?? Number.POSITIVE_INFINITY) < (opens[opened] ?? Number.POSITIVE_INFINITY)
+    );
   };
 }
 /** How the article is written that a text begins with; null when what follows shows that it is only named there. */
@@ -176,6 +198,7 @@ function writtenAs(text: string, isInSentence: boolean): Written | null {
     rank,
     word: /^(?:第|\p{L}+)/u.exec(written)![0].normalize("NFD").replace(/\p{M}/gu, ""),
     isFull: !rest || (written.startsWith("第") ? /\s$/u : /[.:\-–—)°º]\s*$/u).test(written),
+    mark: rest && rest.search(ARTICLE) !== 0 ? /[°ºª.:\s\-–—]*$/u.exec(written)![0].replace(/[°ºª\s]+/gu, "") : null,
   };
 }
 function headsOf(blocks: readonly LayoutBlock[]): Head[] {
@@ -185,43 +208,54 @@ function headsOf(blocks: readonly LayoutBlock[]): Head[] {
   let before = "",
     own = titlesOf("", { block: 0, at: 0 }, "", true),
     likely: Title | undefined,
-    within: Title | undefined;
+    within: Title | undefined,
+    style = "";
   for (const [block, { html, text }] of blocks.entries()) {
     if (html) continue;
     const above = before,
       isQuoted = quotesOf(text),
       start = text.search(/\S/u);
-    let from = 0;
+    let from = 0,
+      // Where the part begins with the title of an annex that runs on over the name of an article: "ANEXO I REGLAMENTACIÓN DEL ARTÍCULO 5° DE LA LEY N° 100".
+      running: number | undefined;
+    const goTo = (at: number, isLast: boolean): void => {
+      before = text.slice(from, at);
+      own = titlesOf(before, { block, at: from }, above, isLast);
+      if (own.annex || running === undefined) running = own.annex && from;
+      else own = { ...own, annex: titlesOf(text.slice(running, at), { block, at: running }, above, isLast).annex };
+    };
     for (const { index } of text.matchAll(ARTICLE)) {
       const at = index > start ? index : 0;
-      if (at) {
-        before = text.slice(from, at);
-        own = titlesOf(before, { block, at: from }, above, false);
-      }
+      if (at) goTo(at, false);
       const { titles, annex, plain } = own,
-        isTitled = annex !== undefined && annex.stands !== "within",
         isNamed = at > 0 && (isQuoted(at) || CITING.test(before.slice(-200))),
-        written = isNamed ? null : writtenAs(text.slice(index, index + 300), at > 0);
-      if (written) {
+        written = isNamed ? null : writtenAs(text.slice(index, index + 300), at > 0),
+        // A sentence that names an article ends with "ARTÍCULO 2°." as well.
+        isHeading = written !== null && (/^\.[-–—]$/u.test(written.mark ?? "") || (style === `${written.word}${written.mark}` && !style.endsWith("."))),
+        isTitled = annex !== undefined && (annex.stands !== "within" || (isHeading && !annex.hasName));
+      if (written && (written.isFull || !at || !BRACKET.test(before.slice(-200)))) {
         // "…de la Resolución N° 12 CAPÍTULO III. CAPÍTULO I OBJETO": what stands before a plain title belongs to the sentence.
         const first = titles.findIndex((title) => isPlain(title) || title.isAnnex),
           chapters = first < 0 ? [] : titles.slice(first).filter(({ isAnnex }) => !isAnnex),
-          isBelow = chapters.length > 0 && (isPlain(titles[first]!) || chapters.some(isPlain));
+          isBelow = (chapters.length > 0 && (isPlain(titles[first]!) || chapters.some(isPlain))) || (annex?.hasName && isPlain(annex) && /\s$/u.test(before));
+        const behind = isBelow ? "sentence" : behindWhat(before, isTitled || annex?.hasName === false);
+        if ((!at || behind === "sentence") && written.word !== "第") style = `${written.word}${written.mark}`;
         heads.push({
           block,
           at,
           ...written,
-          behind: isBelow ? "sentence" : behindWhat(before, isTitled),
+          behind,
+          isHeading,
           chapters,
           annexes: [isTitled ? annex : undefined, plain, likely, annex, within].filter((title) => title !== undefined),
           isTitled,
         });
       }
       likely = plain ?? likely;
+      if (!annex || annex.block !== block || index - annex.at > TITLE_LENGTH || (written && (written.isFull || written.number === 1))) running = undefined;
       from = index;
     }
-    before = text.slice(from);
-    own = titlesOf(before, { block, at: from }, above, true);
+    goTo(text.length, true);
     if (own.annex?.stands === "within") within = own.annex;
     likely = (own.annex?.stands === "within" ? undefined : own.annex) ?? own.plain ?? likely;
   }
@@ -246,7 +280,7 @@ function goesOn(head: Head, last: Head | undefined, next: Head | undefined): boo
 /**
  * Whether the articles of an annex begin with one whose number does not go on from the last: those behind it go on from
  * it, and not from the last one. Where they can go on from both, as behind a law of one article, or where none follows,
- * the title has to be plain.
+ * the title must be more than words in a sentence, or the article be written as only the beginning of one is.
  */
 function beginsAnew(head: Head, last: Head, title: Title, behind: readonly Head[]): boolean {
   const isOwn = (one: Head | undefined) => one !== undefined && one.number > head.number && one.number <= head.number + LEFT_OUT && !isAfter(one, last),
@@ -261,9 +295,14 @@ function beginsAnew(head: Head, last: Head, title: Title, behind: readonly Head[
   }
   if (head.number > 1 || (next && steps <= 0)) return false;
   if (next && isAfter(next, last) && last.number > 1) return title.stands === "apart" && !head.at && steps <= 2;
-  // "附件：某某办法 第一条企业应当…": right behind the name of an annex or the title of a chapter the first article needs no space.
-  const isWritten = !head.at || head.isFull || head.chapters.length > 0 || title.block < head.block || (title.hasName && head.isTitled);
-  return isWritten && title.stands !== "within" && steps <= LEFT_OUT;
+  // "附件：某某办法 第一条企业应当…": right behind the name of an annex, the title of a chapter or a bracket the first article needs no space.
+  const isWritten =
+    !head.at ||
+    head.isFull ||
+    head.chapters.length > 0 ||
+    title.block < head.block ||
+    (head.isTitled && (title.hasName || (head.behind === "mark" && isPlain(title))));
+  return isWritten && (title.stands !== "within" || head.isHeading) && steps <= LEFT_OUT;
 }
 
 /**

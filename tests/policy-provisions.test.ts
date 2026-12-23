@@ -57,6 +57,43 @@ test("Chinese law: 第X条 with chapter and section context, 之一, cross refer
   assert.equal(v2.provisions[8]!.label, "第八条之一");
 });
 
+test("right behind its number an article begins with any word but one that only refers to it", () => {
+  const starts = [
+      "规划编制机关应当公开征求意见。",
+      "项目单位应当办理备案。",
+      "中央企业适用本办法。",
+      "所有矿山应当建档。",
+      "及时报告的，从轻处理。",
+      "第三方机构应当独立核查。",
+      "至少每年检查一次。",
+      "前期工作经费列入预算。",
+    ],
+    refers = [
+      "规定的条件不适用。",
+      "中“省级”修改为“市级”。",
+      "所称矿山包括选矿厂。",
+      "第二款除外。",
+      "至第九条不适用。",
+      "及第九条不适用。",
+      "前款除外。",
+      "项下的费用除外。",
+    ],
+    numbers = "一二三四五六七八";
+  assert.deepEqual(
+    splitProvisions(
+      starts.map((words, n) => `第${numbers[n]}条${words}`),
+      { language: "zh-CN" },
+    ).provisions.map((one) => [one.key, one.text]),
+    starts.map((words, n) => [`${n + 1}`, words]),
+  );
+  for (const words of refers)
+    assert.deepEqual(
+      splitProvisions(["第一条 应当备案。", `第二条${words}`, "第二条 应当监测。"], { language: "zh-CN" }).provisions.map((one) => one.text),
+      [`应当备案。\n第二条${words}`, "应当监测。"],
+      words,
+    );
+});
+
 test("Chinese amendment: insertion renumbers later articles; each article is added, modified, removed or unchanged", () => {
   const v1 = splitProvisions(fixture("zh-mineral-law-v1.txt")).provisions,
     v2 = splitProvisions(fixture("zh-mineral-law-v2.txt")).provisions;
@@ -253,6 +290,20 @@ test("a line with a number the text does not go on from is no provision: an arti
     labels(["第一条 应当备案。", "第三十条 情形除外。", "第三条 应当监测。", "第四条 自公布之日起施行。"], "zh-CN").map(([label]) => label),
     ["第一条", "第三条", "第四条"],
   );
+  // The number behind a gap in the law stays, though a note below it names one of those left out.
+  assert.deepEqual(
+    labels(
+      [
+        "ARTÍCULO 1°.- Créase.",
+        "ARTÍCULO 2°.- Será público.",
+        "ARTÍCULOS 3° a 5°.- (Derogados).",
+        "ARTÍCULO 6°.- Comuníquese.",
+        "Artículo 5° - Texto anterior.",
+      ],
+      "es",
+    ).map(([label]) => label),
+    ["Artículo 1", "Artículo 2", "Artículo 6"],
+  );
   // One of the numbers behind it alone can as well be that of the other law.
   assert.deepEqual(
     labels(["ARTÍCULO 19.- La falta de pago se rige por la Ley N° 100:", "ARTÍCULO 11.- Los plazos son los del Código."], "es").map(([label]) => label),
@@ -274,6 +325,10 @@ test("the title of an annex: with a number, a mark or alone; with only a space b
     ["ANEXO NRO. 1 REGLAMENTO", "anexo-1"],
     ["ANEXO “A” REGLAMENTO", "anexo-A"],
     ["ANEXO I (Artículo 1°)", "anexo-I"],
+    ["ANEXO I: reglamento de canteras", "anexo-I"],
+    ["ANEXO I bis", "anexo-I"],
+    ["ANEXO I a la Resolución N° 9/2026", "anexo-I"],
+    ["Anexo del Decreto N° 9/2026", "anexo"],
   ] as const)
     assert.deepEqual(
       keys(["ARTÍCULO 1°.- Apruébase.", "ARTÍCULO 2°.- Comuníquese.", title, "ARTÍCULO 1°.- Objeto.", "ARTÍCULO 2°.- Alcance."], "es"),
@@ -291,15 +346,26 @@ test("the title of an annex: with a number, a mark or alone; with only a space b
     ["（附件）某省采矿权出让管理办法", "附件"],
     ["附：某省采矿权出让管理办法", "附"],
     ["附录 某省采矿权出让管理办法", "附录"],
+    ["附件：中华人民共和国某类矿产管理办法", "附件"],
+    ["附件 中外合作勘查办法", "附件"],
+    ["附件1中央和省级收益管理办法", "附件-1"],
+    ["附件（一）所有权人登记办法", "附件-一"],
   ] as const)
     assert.deepEqual(
       keys(["第一条 予以批准。", "第二条 自公布之日起施行。", title, "第一条 目的。", "第二条 范围。"], "zh-CN"),
       ["1", "2", `${key}/1`, `${key}/2`],
       title,
     );
-  // A sentence that goes on with the word is none; the annex counts for itself, so nothing is said about the numbers before it.
-  assert.deepEqual(keys(["第一条 应当按照", "附件所列的样式填写", "第二条 自公布之日起施行。"], "zh-CN"), ["1", "2"]);
-  assert.deepEqual(keys(["ARTÍCULO 1°.- Apruébase el", "Anexo de la presente", "ARTÍCULO 2°.- Comuníquese."], "es"), ["1", "2"]);
+  // A sentence that goes on with the word is none, also above the first article; the annex counts for itself, so nothing
+  // is said about the numbers before it.
+  for (const named of ["附件所列的样式填写", "附件中的表格填写", "附件1所附的说明执行"]) {
+    assert.deepEqual(keys(["第一条 应当按照", named, "第二条 自公布之日起施行。"], "zh-CN"), ["1", "2"]);
+    assert.deepEqual(keys(["申请人应当按照", named, "第一条 予以批准。", "第二条 自公布之日起施行。"], "zh-CN"), ["1", "2"]);
+  }
+  for (const named of ["Anexo de la presente", "ANEXO I que integra la presente", "Anexo I del presente acto"]) {
+    assert.deepEqual(keys(["ARTÍCULO 1°.- Apruébase el", named, "ARTÍCULO 2°.- Comuníquese."], "es"), ["1", "2"]);
+    assert.deepEqual(keys(["VISTO el Reglamento que figura como", named, "ARTÍCULO 1°.- Apruébase.", "ARTÍCULO 2°.- Comuníquese."], "es"), ["1", "2"]);
+  }
   assert.deepEqual(keys(["第一条 予以批准。", "第三条 自公布之日起施行。", "附件", "第一条 目的。", "第二条 范围。", "第三条 解释。"], "zh-CN"), [
     "1",
     "3",

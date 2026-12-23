@@ -108,8 +108,11 @@ type Family = {
 
 const SP = "[\\s\\u3000]";
 const ZH_NUM = "[零〇一二两三四五六七八九十百千0-9０-９]+";
-// After 第X条 comes a space, the end of the line, or text that is not a reference continuation (第X条规定的/第X条第二款).
-const zhProvision = new RegExp(`^第${SP}*(${ZH_NUM})${SP}*条(?:之(${ZH_NUM}))?(?:${SP}+|$|(?![的规款项中至、，。；：及和或所前后第]))(.*)$`, "u");
+// After 第X条 comes a space, the end of the line, or text that does not only refer to it (第X条规定的, 第X条第二款). Right
+// behind the number an article can begin with 规划, 项目, 中央 or 所有 as well.
+const ZH_REFERS =
+  "[的、，。；：和或]|规(?![划模范格章])|款(?!项)|项(?!目)|中(?![华国央小外型长部介标级心等])|至(?!少)|及(?!时)|所(?![有得属在需])|前(?!期)|后(?![续期])|第(?!三[方人]|一[次责])";
+const zhProvision = new RegExp(`^第${SP}*(${ZH_NUM})${SP}*条(?:之(${ZH_NUM}))?(?:${SP}+|$|(?!${ZH_REFERS}))(.*)$`, "u");
 const zhContext = new RegExp(`^第${SP}*(${ZH_NUM})${SP}*(编|章|节)(?:${SP}+|$)(.*)$`, "u");
 const ZH_LEVEL: Record<string, number> = { 编: 0, 章: 1, 节: 2 };
 
@@ -128,6 +131,16 @@ const EN_LEVEL: Record<string, number> = { part: 0, chapter: 1, division: 2 };
 
 /** The number of an annex behind its word: "附件1-1", "附件（一）", "ANEXO N° 1", "ANEXO “A”", "ANEXO ÚNICO". */
 export const ANNEX_NUMBER = String.raw`(?:(?:N\.?[°º]|NRO|Nro)?\.?\s*[(（“"]?([0-9０-９]{1,3}(?:[-－—–][0-9０-９]{1,2})?(?![0-9０-９A-Za-z])|[一二三四五六七八九十]+(?![A-Za-z式])|[IVXLC]+(?!\p{L})|[A-Z](?!\p{L}))[)）”"]?|(?:[ÚU]NICO|[ÚU]nico)(?!\p{L}))`;
+/**
+ * What goes on from the word to a sentence: "附件所列的样式", "附件中的表格", "Anexo I de la presente", "ANEXO I que integra…". The name
+ * of a law does not: "附件 中华人民共和国…", "ANEXO I a la Resolución N° 9/2026".
+ */
+export const ANNEX_GOES_ON = [
+  "(?:的|[中内](?:的|所|列|载|明|规定)|所(?:列|附|称|示|述|指|载|定|规定)|",
+  String.raw`(?:(?:al?|del?|of|to)(?!\s+(?:(?:la|las|los|the)\s+)?\p{Lu})|que|[yeou]|se|es|son|ser[áa]n?|forman?|formar[áa]n?|integran?|integrar[áa]n?|deben?|deber[áa]n?`,
+  String.raw`|con|en|para|por|como|sin|según|segun|aprobad[oa]s?|adjunt[oa]s?|(?:pre)?citad[oa]s?|mencionad[oa]s?|referid[oa]s?|and|or|is|are|shall|in|for|as|which|that)(?![\p{L}-]))`,
+].join("");
+const annexSentence = new RegExp(`^${ANNEX_GOES_ON}`, "u");
 const annexLine = new RegExp(
   String.raw`^([(（[【]?)(附件|附表|附录|附(?=[:：])|(?:ANEXO|Anexo|ANNEX|Annex|SCHEDULE|Schedule)(?!\p{L}))(?:\s*${ANNEX_NUMBER})?[)）\]】]?\s*([:：.、\-–—]?)\s*(.*)$`,
   "u",
@@ -136,17 +149,17 @@ type Annex = { word: string; number: string | undefined; name: string };
 /**
  * The heading of an annex: its word with a number, with its name behind a mark, or alone on its line. In brackets, with
  * only a space between ("附件 某某办法"), with a long name or a full stop at the end it can as well be a sentence, unless
- * the articles count from 1 again below it. `next` is the number of the first article there.
+ * the articles count from 1 again below it and the line does not go on from the word as a sentence does. `next` is the
+ * number of the first article there.
  */
 function annexOf(line: string, next: number | undefined): Annex | null {
   const [, bracket, word, number, mark, name] = (annexLine.exec(line) ?? []) as [string?, string?, string?, string?, string?, string?];
   if (word === undefined) return null;
   const isMarked = Boolean(number || mark),
     isSentence = /[。；;.]$/.test(name!);
-  // "Anexo I de la presente", "附件所列的样式": a sentence goes on with the word.
   if (
     next === 1
-      ? /^(?:\p{Ll}|所|中|的)/u.test(name!) || (isSentence && !isMarked && name !== name!.toUpperCase())
+      ? (!mark && annexSentence.test(name!)) || (isSentence && !isMarked && name !== name!.toUpperCase())
       : bracket || isSentence || name!.length > 60 || !(isMarked || !name)
   )
     return null;
@@ -312,7 +325,7 @@ function splitLines(lines: string[], language?: string | null): { split: Provisi
   };
   /**
    * Whether a heading skips numbers that come right behind it: its own was misread, or is that of an article of another
-   * law. One of them alone can as well be the reference, unless it goes on from the last article.
+   * law. One of them alone can as well be the reference, unless it goes on from the last article, or is far nearer to it.
    */
   const isAstray = (number: number, at: number): boolean => {
     const from = last?.number ?? 0,
@@ -321,7 +334,7 @@ function splitLines(lines: string[], language?: string | null): { split: Provisi
     return (
       skipped.length > next.filter((one) => one > number).length &&
       skipped[0] === next[0] &&
-      (skipped.length > 1 || (last ? skipped[0]! - from <= LEFT_OUT : skipped[0] === 1))
+      (skipped.length > 1 || skipped[0] === from + 1 || (last !== null && skipped[0]! - from <= LEFT_OUT && number - from > LEFT_OUT))
     );
   };
   // A chapter or annex number line may carry its title on the next line, in capitals (“CAPÍTULO II” / “RÉGIMEN …”).

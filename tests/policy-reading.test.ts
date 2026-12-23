@@ -828,6 +828,11 @@ test("the articles of an annex count from 1 again, however its title runs into t
     ["zh", "附件", "【附件】某省采矿权出让管理办法"],
     ["zh", "附", "附：某省采矿权出让管理办法（2026年3月1日省人民政府第12次常务会议通过，自2026年4月1日起施行）"],
     ["zh", "附录", "附录 某省采矿权出让管理办法"],
+    ["zh", "附件", "附件：中华人民共和国某类矿产出让管理办法"],
+    ["zh", "附件-1", "附件1中央和省级出让收益管理办法"],
+    ["zh", "附件-1", "附件1 所有权人登记办法"],
+    ["zh", "附件", "附件：《某省出让条例》第十条实施细则"],
+    ["zh", "附件-1", "附件1 某省出让实施细则（根据《某省出让条例》第十条制定）"],
     ["es", "anexo-I", "ANEXO I: REGLAMENTO DEL REGISTRO MINERO"],
     ["es", "anexo-I", "ANEXO I - REGLAMENTO DEL REGISTRO MINERO (texto ordenado)"],
     ["es", "anexo", "ANEXO REGLAMENTO DEL REGISTRO MINERO"],
@@ -845,6 +850,12 @@ test("the articles of an annex count from 1 again, however its title runs into t
     ["es", "anexo-I", "Anexo I - Reglamento del Registro Minero."],
     ["es", "anexo-I", "ANEXO I CAPÍTULO I°: DISPOSICIONES GENERALES"],
     ["es", "anexo-I", "ANEXO I Capítulo Primero. Sección 1ª. Objeto"],
+    ["es", "anexo-I", "ANEXO I"],
+    ["es", "anexo-I", "ANEXO I.-"],
+    ["es", "anexo-I", "ANEXO I a la Resolución N° 9/2026"],
+    ["es", "anexo", "ANEXO del Decreto N° 9/2026"],
+    ["es", "anexo-I", "ANEXO I: reglamento del registro"],
+    ["es", "anexo-I", "ANEXO I REGLAMENTACIÓN DEL ARTÍCULO 5° DE LA LEY N° 100"],
   ] as const) {
     const [main, articles] = [decree[language], annex[language]],
       signed = language === "zh" ? "某省自然资源厅 2026年3月1日" : "Ing. María Pérez - Secretaria de Minería";
@@ -866,11 +877,33 @@ test("the articles of an annex count from 1 again, however its title runs into t
         ["1", "2", ...(layout === "only one article" ? [1] : [1, 2, 3]).map((n) => `${key}/${n}`)],
         `${title.join(" / ")}, ${layout}`,
       );
+      // The title of the annex is none of the words of the article before it, nor of the names below that one. What stands on a line below it still is.
+      if (title.length === 1)
+        assert.ok(
+          `${main[1]} ${signed}`.replace(/\s/gu, "").includes(provisions[1]!.text.replace(/\s/gu, "")),
+          `${title[0]}, ${layout}: ${provisions[1]!.text}`,
+        );
       for (const [n, provision] of provisions.slice(2).entries())
         assert.ok(articles[n]!.endsWith(provision.text), `${title.join(" / ")}, ${layout}: ${provision.text}`);
       assert.ok(!blocks.some((block) => block.disputed), layout);
     }
   }
+  // A decree of one article: the annex goes on to 2 as well, however its articles are written.
+  for (const [language, key, title, only] of [
+    ["zh", "附件", "附件：《某省采矿权出让管理办法》", "第一条 批准《某省采矿权出让管理办法》。2026年3月1日"],
+    ["zh", "附件", "（附件）", "第一条 批准《某省采矿权出让管理办法》。"],
+    ["es", "anexo-I", "ANEXO I", "ARTÍCULO ÚNICO.- Apruébase el Reglamento. Ing. María Pérez - Secretaria de Minería"],
+    ["es", "anexo", "ANEXO ÚNICO", "ARTÍCULO 1°.- Las multas son las de la Resolución N° 7/2021, ANEXO II, Artículo 3°. Mendoza, 3 de marzo de 2026"],
+  ] as const)
+    for (const restyled of language === "es" ? [".- ", " ", " - ", ": "] : [" "]) {
+      const [first, ...articles] = [only, ...annex[language]].map((line) => line.replace(".- ", restyled)),
+        page = pages([first, title, ...articles].join(" "));
+      assert.deepEqual(
+        splitProvisions(texts(joinReadings(page, page)), { language }).provisions.map((one) => [one.key, articles.some((line) => line.endsWith(one.text))]),
+        [["1", false], ...[1, 2, 3].map((n) => [`${key}/${n}`, true])],
+        `${title}, ${restyled}`,
+      );
+    }
   // Two annexes, each with its own count; what only names an annex begins none.
   const two = pages(
     [
