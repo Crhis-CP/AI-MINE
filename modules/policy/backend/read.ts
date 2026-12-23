@@ -231,7 +231,7 @@ async function* currentViews(ctx: Context, details: EditionRead = "card") {
  * would. A request arriving once the reading is under way gathers for the next one; nothing is kept afterwards.
  */
 let gathering: Promise<{ ctx: Context; views: View[] }> | null = null;
-function currentSnapshot() {
+export function currentSnapshot() {
   gathering ??= new Promise<void>((start) => setImmediate(start)).then(async () => {
     gathering = null;
     const ctx = context(),

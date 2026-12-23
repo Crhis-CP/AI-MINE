@@ -33,6 +33,7 @@ import {
   demoStory,
   DEMO_ITEMS,
 } from "./demo-reader.ts";
+import { DEMO_LAWS, demoLawBrief, demoLawRuleSet } from "./demo-laws.ts";
 import { demoReviewComparison, demoReviewHistory, demoReviewPolicy, demoReviewReading } from "./demo-policy.ts";
 import { demoTopic, demoTopics } from "./demo-topics.ts";
 import { v3FromSite, v3StoriesFrom } from "../apps/web/tests/v3-from-site.ts";
@@ -170,6 +171,15 @@ export function demoReaderApi(req: IncomingMessage, res: ServerResponse) {
         ...v3StoriesFrom(ids, demoV3Story, new Date(FIXED_TIME)),
         content_version: demoContentVersion.version,
       }));
+  }
+  if (Object.hasOwn(DEMO_LAWS, url.pathname)) {
+    const read = DEMO_LAWS[url.pathname as keyof typeof DEMO_LAWS];
+    return sendV3(res, q, read.query as z.ZodType, read.answer as (q: unknown) => unknown);
+  }
+  const law = url.pathname.match(/^\/api\/v3\/policies\/(?:rule-sets\/([\w-]+)|([\w-]+)\/brief)$/);
+  if (law) {
+    const body = law[1] ? demoLawRuleSet(law[1], q) : demoLawBrief(law[2]!);
+    return body ? send(res, 200, body) : send(res, 404, { code: "not_found", message: "演示数据里没有这一份", request_id: "demo" });
   }
   const daily = url.pathname.match(/^\/api\/site\/reports\/daily\/(?:(navigation|months)\/)?([\d-]+)$/);
   if (daily) {

@@ -47,6 +47,13 @@ import {
   listPolicyReports,
   policyReport,
   PolicyReadError,
+  lawBrief,
+  lawChanges,
+  lawDates,
+  lawDocuments,
+  lawProgress,
+  lawRuleSet,
+  lawRuleSets,
 } from "@amp/backend/publication/timeline";
 import { applyPublicHeaders, sendJsonWithEtag } from "../http/respond.ts";
 import { requestNotice } from "@amp/backend/modules";
@@ -222,6 +229,28 @@ export function registerV3(app: FastifyInstance) {
             break;
           case "v3PolicyScope":
             value = await policyScope();
+            break;
+          case "v3LawChanges":
+            value = await lawChanges(query as never);
+            break;
+          case "v3LawDates":
+            value = await lawDates(query as never);
+            break;
+          case "v3LawRuleSets":
+            value = await lawRuleSets(query as never);
+            break;
+          case "v3LawRuleSet":
+            value = await lawRuleSet({ ...query, id } as never);
+            if (!value) return problem(404, "not_found", "没有这套规定");
+            break;
+          case "v3LawDocuments":
+            value = await lawDocuments(query as never);
+            break;
+          case "v3LawProgress":
+            value = await lawProgress(query as never);
+            break;
+          case "v3LawBrief":
+            value = await lawBrief(id);
             break;
           case "v3PolicyHistory":
             value = await policyHistory(id, PolicyHistoryQuery.parse(query));

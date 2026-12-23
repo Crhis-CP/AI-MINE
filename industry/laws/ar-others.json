@@ -1,0 +1,372 @@
+{
+  "documents": [
+    {
+      "id": "ar-ley-27802",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "法律",
+      "number": "27.802",
+      "authority": "阿根廷国会",
+      "title": "劳动现代化法（第23编：中型投资激励制度 RIMI）",
+      "short": "劳动现代化法",
+      "original_title": "Ley 27.802 - Ley de Modernización Laboral, Título XXIII: Régimen de Incentivo para Medianas Inversiones (RIMI)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/339128/20260306",
+      "dates": {
+        "published": "2026-03-06",
+        "effective": "2026-03-06"
+      },
+      "starts": {
+        "clause": "第217条",
+        "quote": "Salvo disposición en contrario los artículos de la presente ley entrarán en vigencia a partir de su publicación en el Boletín Oficial"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "994c370ab0897781b7777b3e310216d4953bd67172fa807dbc58187539738dc9"
+      },
+      "importance": 3,
+      "themes": ["investment_company", "tax_finance"],
+      "headline": "中小企业投资也有优惠：设备 2 年摊完，增值税 3 个月后退",
+      "summary": "不分行业，矿业服务商和小矿企也能用。同一笔投资不能再享受大型投资激励。",
+      "changes": [
+        {
+          "item": "谁能用",
+          "change": "new",
+          "now": "中小企业（最大到“中型二档”），制度生效后头 2 年里的投资",
+          "clause": "第179条",
+          "quote": "califiquen como Micro, Pequeñas o Medianas Empresas —hasta la categoría de Mediana Empresa Tramo 2 inclusive— … por las inversiones productivas que realicen en el país durante los dos (2) primeros años contados a partir de la fecha de entrada en vigencia del régimen"
+        },
+        {
+          "item": "最低投多少",
+          "change": "new",
+          "now": "微型 15 万、小型 60 万、中型一档 350 万、中型二档 900 万美元；高能效设备不设门槛",
+          "clause": "第180、181条",
+          "quote": "bienes de alta eficiencia energética, mallas antigranizo para el sector agropecuario y en bienes semovientes, serán susceptibles de promoción, independientemente del monto de la inversión involucrada … dólares estadounidenses ciento cincuenta mil (USD 150.000) … dólares estadounidenses seiscientos mil (USD 600.000) … dólares estadounidenses tres millones quinientos mil (USD3.500.000) … dólares estadounidenses nueve millones (USD 9.000.000)"
+        },
+        {
+          "item": "加速折旧",
+          "change": "new",
+          "now": "机器设备 2 年摊完，高能效设备 1 年；工程按使用年限的 60% 摊；矿山按产量摊的，按 1.6 倍摊",
+          "note": "所得税法第78条管的就是矿山、采石场和森林",
+          "clause": "第182条",
+          "quote": "en dos (2) cuotas anuales, iguales y consecutivas; b) Para inversiones en obras: como mínimo en la cantidad de cuotas anuales, iguales y consecutivas que surja de considerar su vida útil reducida al sesenta por ciento (60%) de la estimada; c) En equipos de riego agrícola y/o equipos de alta eficiencia energética: en una (1) cuota … Por las inversiones en bienes a los que se refiere el artículo 78 de la Ley del Impuesto a las Ganancias … la que surge de multiplicar por un coeficiente de uno coma seis (1,6) al valor unitario de agotamiento"
+        },
+        {
+          "item": "增值税退税",
+          "change": "new",
+          "now": "满 3 个月还没抵完就能申请退",
+          "clause": "第183条",
+          "quote": "podrán computarse a los efectos de su devolución prevista en este régimen, luego de transcurridos tres (3) períodos fiscales mensuales"
+        },
+        {
+          "item": "和别的投资激励一起用",
+          "change": "new",
+          "now": "同一笔投资已经用了大型投资激励或别的激励制度的，不能再用这个",
+          "clause": "第184条f项",
+          "quote": "Las personas jurídicas que accedan a los beneficios previstos en el Título VII - Régimen de Incentivo para Grandes Inversiones (RIGI) … y/o a cualquier otro régimen de incentivos, por las mismas inversiones productivas"
+        }
+      ]
+    },
+    {
+      "id": "ar-rg-5922-2026",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "税务局决议",
+      "number": "5922/2026",
+      "authority": "阿根廷税务和海关局（ARCA）",
+      "title": "中型投资的增值税退税怎么申请",
+      "original_title": "Resolución General 5922/2026 (RESOG-2026-5922-E-ARCA-ARCA)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/350125/20261106",
+      "dates": {
+        "signed": "2026-11-04",
+        "published": "2026-11-06",
+        "effective": "2026-11-06"
+      },
+      "starts": {
+        "clause": "第3条",
+        "quote": "Esta norma entrará en vigencia el día de su publicación en el Boletín Oficial"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "0d6baab09362e0acced55cad53df33f1e2883ed22aac45cd4998c125e5b9cbf5"
+      },
+      "importance": 2,
+      "themes": ["tax_finance"],
+      "headline": "中型投资的退税，每年 2、5、8、11 月的 1 到 10 日申请",
+      "summary": "先在投资管理系统里要额度，每次 15 日出结果，再到统一退税系统正式申请。",
+      "changes": [
+        {
+          "item": "退税窗口",
+          "change": "new",
+          "now": "2、5、8、11 月的 1 到 10 日要额度，15 日起能查结果",
+          "clause": "第2条",
+          "quote": "El acceso a la misma será habilitado en los meses de febrero, mayo, agosto y noviembre de cada año, entre los días 1 y 10. El cupo fiscal asignado podrá visualizarse a partir del día 15 de cada uno de esos meses"
+        }
+      ],
+      "derived": {
+        "2": "febrero",
+        "5": "mayo",
+        "8": "agosto",
+        "11": "noviembre"
+      }
+    },
+    {
+      "id": "ar-se-264-2026",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "能源秘书处决议",
+      "number": "264/2026",
+      "authority": "阿根廷经济部能源秘书处",
+      "title": "新增大用电量怎么接入电网",
+      "original_title": "Resolución 264/2026 (RESOL-2026-264-APN-SE#MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/347965/20260925",
+      "attachments": [
+        {
+          "id": "anexo",
+          "title": "附件 大用电量管理办法",
+          "url": null
+        }
+      ],
+      "dates": {
+        "signed": "2026-09-24",
+        "published": "2026-09-25",
+        "effective": "2026-09-25"
+      },
+      "starts": {
+        "clause": "第7条",
+        "quote": "La presente resolución entrará en vigencia el día de su publicación en el Boletín Oficial"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "950cf92709831079370ca491c6341f5f62ecc47a8c4fa558a9176433b7c76d95"
+      },
+      "importance": 4,
+      "themes": ["land_construction"],
+      "headline": "用电量大的新矿山，要自带新电源才能接入电网",
+      "summary": "用电超过全国平均负荷 0.5% 的新项目都要遵守，原因里点名提到矿山。正在申请的也要改。",
+      "why": {
+        "text": "矿山、数据中心这类用户用电集中，怕抢了别人的电。",
+        "quote": "infraestructura asociada a procesos productivos industriales como Minería, Plantas de GNL o Producción de Hidrógeno entre otro"
+      },
+      "changes": [
+        {
+          "item": "哪些项目算",
+          "change": "changed",
+          "now": "新增用电超过全国平均负荷 0.5% 的，不管接输电网还是配电网",
+          "before": "同样是超过 0.5%，但只管直接接高压输电网的",
+          "before_from": {
+            "title": "能源秘书处第400/2025号决议",
+            "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/333149/20251021",
+            "clause": "第13条",
+            "quote": "conectada en forma directa al Sistema de Transporte en Alta Tensión, y que represente un incremento relativo que exceda en al menos un CERO COMA CINCO POR CIENTO (0,5%) de la demanda media del MEM"
+          },
+          "clause": "第1条",
+          "quote": "represente un incremento relativo que exceda en al menos un CERO COMA CINCO POR CIENTO (0,5%) de la demanda media del MEM será considerada Demanda Extratendencial (XDEM), con independencia de que su vinculación al SADI se efectúe mediante instalaciones de transporte o de distribución"
+        },
+        {
+          "item": "备用电源",
+          "change": "changed",
+          "now": "生产项目 100%，数据中心 115%，都要新建的",
+          "before": "最多 80%，可以用现有电源",
+          "before_from": {
+            "title": "能源秘书处第400/2025号决议",
+            "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/333149/20251021",
+            "clause": "第13条",
+            "quote": "respaldo físico de potencia suficiente para cubrir hasta un OCHENTA POR CIENTO (80%) de su consumo … en caso de respaldarse en potencia firme existente"
+          },
+          "clause": "第1条",
+          "quote": "respaldo físico de potencia suficiente para cubrir al menos el CIEN POR CIENTO (100%) de su consumo en caso de tratarse de un emprendimiento de Producción y el CIENTO QUINCE POR CIENTO (115%) en caso de tratarse de un emprendimiento de Datos. Dichos respaldos deberán efectuarse con nueva potencia firme"
+        },
+        {
+          "item": "新增发电量",
+          "change": "restated",
+          "now": "至少 80% 的用电来自新增发电",
+          "clause": "第1条",
+          "quote": "al menos un OCHENTA POR CIENTO (80%) de nueva producción de energía"
+        }
+      ],
+      "duties": [
+        {
+          "who": "已经在申请接入的大项目",
+          "modality": "must",
+          "action": "按新办法改申请",
+          "when": "生效后 60 天内",
+          "clause": "第5条",
+          "quote": "cualquiera sea la fecha de su presentación, deberán adecuarse al Régimen XDEM dentro de los SESENTA (60) días de su entrada en vigencia"
+        }
+      ],
+      "open": ["附件里的具体收费和技术要求还没有逐条整理。"],
+      "derived": {
+        "115": "CIENTO QUINCE"
+      }
+    },
+    {
+      "id": "ar-enrege-330-2026",
+      "place": "AR",
+      "kind": "project",
+      "instrument": "监管机构决议",
+      "number": "330/2026",
+      "authority": "阿根廷燃气和电力监管局（ENReGE）",
+      "title": "何塞玛丽亚铜矿接入国家电网",
+      "original_title": "Resolución 330/2026 (RESFC-2026-330-APN-DIRECTORIO#ENREGE)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/345064/20260729",
+      "dates": {
+        "signed": "2026-07-28",
+        "published": "2026-07-29"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "55ce483dfd8e2967c854eab675451f564726c5bfb39116d940683f6476c81c53"
+      },
+      "importance": 3,
+      "themes": ["land_construction"],
+      "headline": "何塞玛丽亚铜矿获准接入电网，要新建约 167 公里高压线",
+      "summary": "批给 260 兆瓦用电。省、市和邻近矿企的反对意见都被驳回；新线最多 90% 的运力由这个矿优先用。",
+      "changes": [
+        {
+          "item": "能用多少电",
+          "change": "new",
+          "now": "260 兆瓦，给何塞玛丽亚一期用",
+          "clause": "第2条",
+          "quote": "Autorizar el Acceso a la Capacidad de Transporte Existente para la demanda de 260 MW utilizada para abastecer el complejo minero denominado Josemaría (fase 1)"
+        },
+        {
+          "item": "要建什么",
+          "change": "new",
+          "now": "罗德奥到查帕罗的 500 千伏新线，约 167 公里，加一座新变电站",
+          "clause": "第3条",
+          "quote": "Construcción de la nueva LEAT de 500 kV entre las ET Rodeo - ET Chaparro de aproximadamente CIENTO SESENTA Y SIETE KILÓMETROS (167 km) de longitud y; e) Construcción de la Nueva ET Chaparro"
+        },
+        {
+          "item": "谁优先用新线",
+          "change": "new",
+          "now": "最多 90% 的运力由这个矿优先用，从投运起 25 年",
+          "clause": "第5、8条",
+          "quote": "por hasta el NOVENTA POR CIENTO (90%) de la capacidad de transporte de la mencionada ampliación … tendrá una duración de VEINTICINCO (25) años -vida útil del proyecto de demanda asociado-, a partir de la habilitación comercial"
+        },
+        {
+          "item": "谁优先用老线",
+          "change": "new",
+          "now": "新圣胡安到罗德奥的老线，剩余运力占全线 71%，其中 90% 由这个矿优先用",
+          "clause": "第4、8条",
+          "quote": "prioridad de uso frente a terceros del NOVENTA POR CIENTO (90%) de la capacidad de transporte remanente que, según los cálculos de la COMPAÑÍA ADMINISTRADORA DEL MERCADO MAYORISTA ELÉCTRICO S.A. (CAMMESA), alcanza al SETENTA Y UNO POR CIENTO (71%) de la capacidad total de la línea Nueva San Juan - Rodeo"
+        },
+        {
+          "item": "没批的",
+          "change": "new",
+          "now": "罗德奥变电站新变压器的优先使用权，没批",
+          "clause": "第7条",
+          "quote": "no se considera factible otorgar la prioridad de uso de la capacidad disponible frente a terceros solicitada por VICUÑA ARGENTINA S.A."
+        },
+        {
+          "item": "反对意见",
+          "change": "new",
+          "now": "全部驳回，包括圣胡安省电力监管局、拉里奥哈省能源秘书处、三个市和巴里克等矿企",
+          "clause": "第1条",
+          "quote": "Rechazar las oposiciones planteadas por el ENTE PROVINCIAL DE LA ELECTRICIDAD DE SAN JUAN, la SECRETARÍA DE ENERGÍA DE LA RIOJA, la MUNICIPALIDAD DE CALINGASTA, la MUNICIPALIDAD DE JÁCHAL, la MUNICIPALIDAD DE IGLESIA, el Sr. MARIO ALBERTO HERRERO, GOLDEN MINING S.A., CASPOSO ARGENTINA LTD SUCURSAL ARGENTINA, BARRICK EXPLORACIONES ARGENTINAS S.A."
+        }
+      ],
+      "project": {
+        "name": "维库尼亚铜矿",
+        "place": "AR-J",
+        "company": "Vicuña Argentina",
+        "minerals": ["铜", "金", "银"]
+      },
+      "derived": {
+        "2026-07-28": "决议抬头日期"
+      }
+    },
+    {
+      "id": "ar-msg-461-2026",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "国家安全部决议",
+      "number": "461/2026",
+      "authority": "阿根廷国家安全部",
+      "title": "保护大型投资项目安全的协调小组",
+      "original_title": "Resolución 461/2026 (RESOL-2026-461-APN-MSG)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/342172/20260520",
+      "dates": {
+        "signed": "2026-05-19",
+        "published": "2026-05-20",
+        "effective": "2026-05-20"
+      },
+      "starts": {
+        "clause": "第10条",
+        "quote": "Esta norma entrará en vigencia el día de su publicación en el BOLETÍN OFICIAL"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "73b7399df7d793cea1f091cf2e96cc57b2d1e80bed08dc0f2a460ec94d38dae7"
+      },
+      "importance": 2,
+      "themes": ["safety_environment"],
+      "sets": ["ar-rigi"],
+      "headline": "国家安全部成立小组，防犯罪集团渗进大型投资项目",
+      "summary": "提前查风险、保护关键设施。文件说明不给企业增加费用和手续。",
+      "changes": [
+        {
+          "item": "谁来管大项目的治安",
+          "change": "new",
+          "now": "国家安全部设常设协调小组，联合各省，也可以和矿企一起商量",
+          "clause": "第1、2条",
+          "quote": "Créase en el ámbito del MINISTERIO DE SEGURIDAD NACIONAL la MESA DE COORDINACIÓN PARA LA SEGURIDAD DE INVERSIONES ESTRATÉGICAS … Podrá, asimismo, articular acciones con empresas titulares de proyectos comprendidos en el RIGI"
+        }
+      ]
+    },
+    {
+      "id": "ar-st-90-2026",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "交通秘书处决议",
+      "number": "90/2026",
+      "authority": "阿根廷经济部交通秘书处",
+      "title": "矿区接送员工的客车（天然气车）",
+      "original_title": "Resolución 90/2026 (RESOL-2026-90-APN-ST#MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/351038/20261130",
+      "dates": {
+        "signed": "2026-11-26",
+        "published": "2026-11-30",
+        "effective": "2026-12-01"
+      },
+      "starts": {
+        "clause": "第4条",
+        "quote": "La presente resolución entrará en vigencia a partir del día siguiente al de su publicación en el Boletín Oficial"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "57c00a8e7151dbd77b2dfc1579320cf1bf926eab2db75ed15d0f448c48dd50dd"
+      },
+      "importance": 1,
+      "themes": ["trade_transport", "labour_community"],
+      "headline": "专门接送矿工的天然气客车，行李舱可以不装",
+      "summary": "只管专门接送矿区、油气区和其他生产区员工的车。其他技术和安全要求照旧。",
+      "changes": [
+        {
+          "item": "矿区员工客车",
+          "change": "changed",
+          "now": "专门接送员工的天然气客车：行李舱可以不装，装了也不限最小容积；发动机前置后置都行",
+          "before": "行李舱按每名乘客 0.1 立方米算最小容积",
+          "before_from": {
+            "title": "交通秘书处第90/2026号决议的说明部分",
+            "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/351038/20261130",
+            "clause": "说明部分",
+            "quote": "inferior al volumen mínimo previsto por la normativa vigente … el parámetro de CERO COMA UNO METROS CÚBICOS (0,1 m3) por pasajero previsto en el Manual"
+          },
+          "note": "发动机前置后置都行，第57/2024号决议第26条原来就准。",
+          "clause": "第1条",
+          "quote": "Los vehículos destinados exclusivamente al traslado de personal afectado a actividades productivas, mineras o hidrocarburíferas propulsados a gas natural comprimido (GNC) podrán ser con motorización delantera o trasera. La instalación de bodegas será optativa y, en caso de contar con ellas, no estará sujeta a un requisito mínimo de volumen"
+        }
+      ],
+      "derived": {
+        "2026-12-01": "公布次日生效（第4条）"
+      },
+      "open": ["行李舱那句没再写是哪种车：只管天然气车，还是所有专门接送员工的车，条文没说清。"]
+    }
+  ]
+}
