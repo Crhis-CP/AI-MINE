@@ -4,7 +4,7 @@ import { checkWebSplit } from "./web-split.ts";
 // model, run on a clean checkout of one commit, ending in a receipt bound to that commit. Any executor can run
 // it; a hosted CI is only one of them (.github/workflows/verify.yml runs this same command on GitHub-hosted
 // runners, TASK-0015; ADR-0017's reversal clause). Stages: install, typecheck, build-web, web tests,
-// migrations, smoke, backend tests, compose-smoke, and the checks between them.
+// migrations, smoke, backend tests, later-clock, compose-smoke, and the checks between them.
 //   node scripts/verify/run.ts [--task TASK-nnnn] [--sha <40 hex>] [--only a,b] [--skip a,b] [--allow-dirty]
 //   node scripts/verify/run.ts --quick          npm run check: the fast subset, no receipt
 // Environment (nothing else from the caller's environment reaches the checks, see childEnv):
@@ -24,6 +24,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { checkBoundaries } from "./boundaries.ts";
 import { checkLegacyZones, type Zone } from "./legacy-zones.ts";
+import { laterClock } from "./later-clock.ts";
 import { checkDataOwnership, OWNERSHIP_BASELINE, OWNERSHIP_MAP } from "./data-ownership.ts";
 import { git, type Log, openLog, probe, ROOT, run, capture, sha256, sha256File, start, stopAll, tryGit } from "./lib.ts";
 import { formatLint } from "./lint.ts";
@@ -582,6 +583,16 @@ export const STAGES: Stage[] = [
       return db
         ? pass("verify self-tests, web and backend tests")
         : { status: "skipped", note: "verify self-tests and web tests passed; no database for the backend tests" };
+    },
+  },
+  {
+    name: "later-clock",
+    quick: true,
+    after: ["test"],
+    run: async ({ log, env, base, quick }) => {
+      if (!base) return { status: "skipped", note: "no base ref to compare with (set VERIFY_BASE)" };
+      const changed = [git(["diff", "--name-only", base]), git(["ls-files", "--others", "--exclude-standard"])].flatMap((lines) => lines.split("\n"));
+      return laterClock({ changed, quick, log, env: env(), databaseEnv: (url) => env(siteEnv({ url, name: "amp_later_ci" })) });
     },
   },
   {
