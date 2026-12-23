@@ -503,7 +503,7 @@
         {
           "rule": "rigi-depreciation",
           "change": "changed",
-          "now": "设备最快 2 年摊完；基础设施按寿命的 60% 摊；矿山按产量摊的，可以按 1.6 倍摊",
+          "now": "设备最快 2 年、基础设施最快按寿命的 60% 摊完；矿山按产量摊的，可以按 1.6 倍摊",
           "note": "“最快 2 年”和“寿命的 60%”是第27.742号法律第183条定的，细则没改。",
           "clause": "附件一第69条",
           "quote": "la cuota de amortización será, hasta agotarse íntegramente el costo impositivo del bien de que se trate, la que surge de multiplicar por un coeficiente de UNO COMA SEIS (1,6) al valor unitario de agotamiento",
@@ -529,7 +529,7 @@
           "rule": "rigi-fx-count",
           "change": "new",
           "now": "只算项目公司自己汇进来的",
-          "note": "只要全国还要求出口收汇结汇，央行就可以要求用“出口收汇自由支配”优惠（法律第198条）的项目：汇进来的不少于要换出去的，才能到官方市场换汇；付利息、分红不受限。",
+          "note": "只要全国还要求出口收汇结汇，央行就可以要求用“出口收汇自由支配”优惠（法律第198条）的项目：汇进来的不少于要换出去的，才能到官方市场换汇。付利息、分红不在此列，前提是本钱（出资、借款）是汇进来结汇的；只结汇一部分的，按那一部分算（法律第199条、附件一第101条）。",
           "clause": "附件一第100条c项",
           "quote": "Mientras que las disposiciones del régimen general del mercado de cambios establezcan la obligación de ingreso y liquidación total o parcial del producido de las exportaciones, el BANCO CENTRAL DE LA REPÚBLICA ARGENTINA podrá disponer respecto de los VPU adheridos cuyo análisis de factibilidad económica incluya el incentivo previsto en el artículo 198 de la Ley N° 27.742 respecto de cobros de exportaciones … que sólo podrán acceder al mercado de cambios por cualquier concepto, en la medida en que el importe total de divisas ingresadas del exterior y liquidadas en el mercado de cambios por parte del VPU adherido sea, al momento de cada acceso, mayor o igual a los importes en divisas demandadas a esa fecha para el Proyecto Único, incluyendo el acceso que se solicita. Ello no podrá disponerse respecto de los pagos de intereses de endeudamientos financieros y/o pago de dividendos habilitados",
           "in": "anexo"
@@ -1490,8 +1490,8 @@
         {
           "rule": "rigi-depreciation",
           "change": "changed",
-          "now": "设备最快 2 年摊完；矿山按产量摊的，可以按 1.6 倍摊；和矿连成一体的加工厂、基础设施，经批准也能这样摊",
-          "note": "“最快 2 年”是第27.742号法律第183条定的，这次没改。",
+          "now": "设备最快 2 年、基础设施最快按寿命的 60% 摊完；矿山按产量摊的，可以按 1.6 倍摊；和矿连成一体的加工厂、基础设施，经批准也能按 1.6 倍摊",
+          "note": "“最快 2 年”和“寿命的 60%”是第27.742号法律第183条定的，这次没改。新的是最后一句。",
           "clause": "第11条",
           "quote": "la cuota de amortización será, hasta agotarse íntegramente el costo impositivo del bien de que se trate, la que surge de multiplicar por un coeficiente de UNO COMA SEIS (1,6) al valor unitario de agotamiento … La Autoridad de Aplicación podrá autorizar la utilización de la franquicia en cuestión, conforme lo previsto en el párrafo precedente, para la realización de obras de infraestructura, plantas de procesamiento y/o de tratamiento … conformen un conjunto inescindible y funcional respecto de la concesión y/o derechos de explotación"
         },
@@ -1544,7 +1544,8 @@
       "derived": {
         "2": "设备最少分 2 年，来自第27.742号法律第183条，本令没改",
         "2027-07-08": "从 2026年7月8日起再加 1 年（第1条）",
-        "3.5": "第27.742号法律第185条的税率，本令没改"
+        "3.5": "第27.742号法律第185条的税率，本令没改",
+        "60": "基础设施最快按寿命的 60% 摊完，来自第27.742号法律第183条，本令没改"
       }
     },
     {
