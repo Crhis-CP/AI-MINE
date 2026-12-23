@@ -159,8 +159,8 @@ export function buildPolicyFulltextPlan(extraction: PolicyExtraction, context: P
       sourceBytes += Buffer.byteLength(original, "utf8");
       const fragments: PolicyFragment[] = node.html?.trimStart().startsWith("<table")
         ? tableFragments(original)
-        : proseFragments(original, node.html !== undefined, POLICY_PLAN_LIMITS.requestBytes);
-      for (const { source, suffix, sourceStart, sourceEnd } of fragments) {
+        : proseFragments(original, node.html !== undefined, POLICY_PLAN_LIMITS.requestBytes, node.disputed);
+      for (const { source, suffix, sourceStart, sourceEnd, disputed = node.disputed } of fragments) {
         const byteLength = Buffer.byteLength(source, "utf8");
         // Extraction supplies structural blocks. An unproved internal split could sever a clause or table row.
         if (byteLength > POLICY_PLAN_LIMITS.requestBytes) {
@@ -191,7 +191,7 @@ export function buildPolicyFulltextPlan(extraction: PolicyExtraction, context: P
           ...(node.page === undefined ? {} : { page: node.page }),
           ...(node.recognised ? { recognised: true } : {}),
           ...(unsure.length ? { unsure } : {}),
-          ...(node.disputed ? { disputed: node.disputed } : {}),
+          ...(disputed?.length ? { disputed } : {}),
         });
       }
     }

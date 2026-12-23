@@ -169,3 +169,46 @@ test("long ordinary paragraphs split at boundaries with exact text offsets and p
   assert.match(plan.parts.at(-1)!.source, /<sup>2<\/sup>/);
   assert.ok(plan.requests.every((r) => r.sourceBytes <= POLICY_PLAN_LIMITS.requestBytes));
 });
+
+test("a cut never runs through a number or parts it from its word, and what the readings disagree on stays marked in the part that has it", () => {
+  const sentence = "El titular pagará $ 1.500.000 dentro de treinta y un (31) días conforme al Anexo II, art. 5, inciso b).";
+  const together = ["$ 1.500.000", "treinta y un (31) días", "Anexo II", "art. 5"];
+  const unsure = ["1.500.000", "treintayun", "31", "ii", "5"];
+  const words = (length: number) => "obra ".repeat(Math.ceil(length / 5)).slice(0, length - 1);
+  // The limit of a part falls on every place of the sentence in turn.
+  for (let room = 0; room <= sentence.length + 4; room++) {
+    const text = `${words(POLICY_PLAN_LIMITS.requestBytes - room)} ${sentence} ${words(300)}.`;
+    const input = extraction([text]);
+    Object.assign(input.resources[0]!.nodes[0]!, { recognised: true, unsure });
+    const plan = buildPolicyFulltextPlan(input, context);
+    assert.equal(plan.status, "planned");
+    if (plan.status !== "planned") return;
+    assert.equal(plan.parts.map((part) => part.source).join(""), text);
+    for (const piece of together)
+      assert.ok(
+        plan.parts.some((part) => part.source.includes(piece)),
+        `${piece} with room for ${room}`,
+      );
+    assert.deepEqual(plan.parts.flatMap((part) => part.unsure ?? []).sort(), [...unsure].sort(), `numbers with room for ${room}`);
+    // The other reading has the sentence in other words: whichever part it stands in says so, and no other does.
+    Object.assign(input.resources[0]!.nodes[0]!, { unsure: undefined, disputed: [sentence] });
+    const other = buildPolicyFulltextPlan(input, context);
+    assert.equal(other.status, "planned");
+    if (other.status !== "planned") return;
+    assert.deepEqual(
+      other.parts.map((part) => [part.source.includes(sentence), part.disputed ?? []]),
+      other.parts.map((part) => (part.source.includes(sentence) ? [true, [sentence]] : [false, []])),
+      `sentence with room for ${room}`,
+    );
+    assert.ok(other.parts.some((part) => part.disputed));
+  }
+  // Longer than a request it has to be cut, and each part names its piece.
+  const long = `${words(2400)}, sin perjuicio de lo anterior.`,
+    input = extraction([`Primera oración. ${long} Última oración.`]);
+  input.resources[0]!.nodes[0]!.disputed = [long];
+  const plan = buildPolicyFulltextPlan(input, context);
+  assert.equal(plan.status, "planned");
+  if (plan.status !== "planned") return;
+  assert.equal(plan.parts.flatMap((part) => part.disputed ?? []).join(" "), long);
+  assert.ok(plan.parts.every((part) => part.disputed?.length !== 0));
+});
