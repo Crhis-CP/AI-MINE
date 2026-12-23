@@ -197,7 +197,7 @@
         {
           "rule": "glacier-periglacial",
           "change": "changed",
-          "now": "同上；省里没有认定为供水的冰缘区，不受这条限制",
+          "now": "省里认定能供水的冰缘区，只禁止会明显改变原状或供水作用的活动；没认定的不受这条限制",
           "clause": "第5条",
           "quote": "En los glaciares y en el ambiente periglacial identificados por la autoridad competente de la jurisdicción respectiva conforme a lo dispuesto por el apartado 1) del artículo 8°, quedan prohibidas las actividades que puedan alterar de modo relevante"
         },
