@@ -107,6 +107,7 @@ export async function foreignFixture(
     },
   });
   assert.equal(created.statusCode, 200, created.body);
+  assert.equal(created.json().created, true, created.body);
   await previewSourceFixture(options.name);
   const current = (await admin.inject({ url: `/api/admin/sources/${options.name}`, headers })).json().source;
   const enabled = await admin.inject({

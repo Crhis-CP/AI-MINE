@@ -1,4 +1,5 @@
 // SELF_AUTHORED protocol fixtures, not recorded news or model-quality/production evidence.
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { Reply, stub } from "./setup.ts";
@@ -9,6 +10,8 @@ export const FEED_CASES = [
   { marker: "AUTO_BLOCK", title: "合成独立煤矿生产公告", label: "BLOCK" },
   { marker: "AUTO_UNKNOWN", title: "合成矿企活动信息待核实", label: "UNKNOWN" },
 ] as const;
+/** When the fixture's news came out: long ago, yet inside the twelve months a source's first import takes. */
+export const FEED_PUBLISHED_AT = new Date(new Date().setUTCHours(0, 0, 0, 0) - 180 * 86400_000);
 export const authoredTitle = (marker: string) => `合成模型处理标题 ${marker}`;
 export const authoredSummary = (marker: string) => `合成模型导读 ${marker}：仅用于验证自动处理接口，不代表真实新闻或质量评价。`;
 
@@ -25,6 +28,8 @@ export async function automaticFeedFixture(
 ) {
   const samples: readonly FeedCase[] = options.samples ?? FEED_CASES;
   const feedRequests: string[] = [];
+  // A path of its own: a freed port can be handed out again, and the same address would be the same source.
+  const feedPath = `/${randomUUID()}/feed.xml`;
   const calls: { marker: string; step: string; user: string }[] = [];
   const feed = createServer((req, res) => {
     if (req.url === "/robots.txt") {
@@ -32,7 +37,7 @@ export async function automaticFeedFixture(
       return res.end("User-agent: *\nAllow: /\n");
     }
     feedRequests.push(req.url ?? "");
-    if (req.url !== "/feed.xml") {
+    if (req.url !== feedPath) {
       res.writeHead(404);
       return res.end();
     }
@@ -44,7 +49,7 @@ export async function automaticFeedFixture(
             const body = supplied ?? `${marker}：${title}。这段材料是自编采集夹具，只验证接口、正文保存和范围状态的传播，不是生产内容。`.repeat(6);
             return (
               `<item><title>${title} ${marker}</title><link>https://example.invalid/${marker}</link>` +
-              `<pubDate>${options.publishedAt ?? "Thu, 01 Jan 2026 00:00:00 GMT"}</pubDate><content:encoded><![CDATA[<p>${body}</p>]]></content:encoded></item>`
+              `<pubDate>${options.publishedAt ?? FEED_PUBLISHED_AT.toUTCString()}</pubDate><content:encoded><![CDATA[<p>${body}</p>]]></content:encoded></item>`
             );
           })
           .join("") +
@@ -125,7 +130,7 @@ export async function automaticFeedFixture(
       };
     });
     return {
-      feedUrl: `http://127.0.0.1:${(feed.address() as { port: number }).port}/feed.xml`,
+      feedUrl: `http://127.0.0.1:${(feed.address() as { port: number }).port}${feedPath}`,
       providerUrl: provider.url,
       feedRequests,
       calls,

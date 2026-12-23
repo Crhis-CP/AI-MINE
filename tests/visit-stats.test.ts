@@ -342,25 +342,25 @@ test("the beacon answers 204 and counts only reader pages; the overview needs a 
 });
 
 test("a salt from a rolled-back write is not reused: the next write creates and stores the salt it uses", async () => {
-  // Beijing 2027-01-10 10:00: a day and month no earlier test touched.
-  const now = at("2027-01-10T02:00:00Z");
+  // Beijing 2026-01-10 10:00: a month no earlier test touches, and one that is over, so the tests of today never reach it.
+  const now = at("2026-01-10T02:00:00Z");
   await sql.unsafe(`CREATE FUNCTION ops.fail_visit_write() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected'; END $$;
     CREATE TRIGGER fail_visit_write BEFORE INSERT ON ops.visit_days FOR EACH ROW EXECUTE FUNCTION ops.fail_visit_write();`);
   const failedBefore = visitWriteStats.failedWrites;
   assert.equal(hit(now, "203.0.113.50", CHROME, "/all"), true);
   await flushVisits(now);
   assert.equal(visitWriteStats.failedWrites, failedBefore + 1, "the injected failure dropped the batch");
-  assert.equal(await count("visit_salts", "starts_on >= '2027-01-01'"), 0, "the salt rolled back with the write");
+  assert.equal(await count("visit_salts", "starts_on < '2026-02-01'"), 0, "the salt rolled back with the write");
   await sql.unsafe(`DROP TRIGGER fail_visit_write ON ops.visit_days; DROP FUNCTION ops.fail_visit_write();`);
 
   // Another page: the first view of /all was counted (then lost with the batch), so /all again would be a repeat.
   assert.equal(hit(now, "203.0.113.50", CHROME, "/hot"), true);
   await flushVisits(now);
-  const stored = await sql<{ period: string; salt: Buffer }[]>`SELECT period, salt FROM ops.visit_salts WHERE starts_on >= '2027-01-01' ORDER BY 1`;
+  const stored = await sql<{ period: string; salt: Buffer }[]>`SELECT period, salt FROM ops.visit_salts WHERE starts_on < '2026-02-01' ORDER BY 1`;
   assert.deepEqual(
     stored.map((r) => r.period),
     ["day", "month"],
     "the second write stored both salts",
   );
-  assert.equal(await count("visit_day_keys", "day = '2027-01-10'"), 1);
+  assert.equal(await count("visit_day_keys", "day = '2026-01-10'"), 1);
 });
