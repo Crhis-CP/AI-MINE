@@ -1,8 +1,9 @@
 // The local demo API serves contract-valid synthetic data, answers only reads, and shows no filing numbers.
 import assert from "node:assert/strict";
+import { globSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { schemas } from "@amp/contracts/http/public";
-import { V3Feed, V3ItemDetail, V3NewsMap, V3Problem, V3Timeline } from "@amp/contracts/http/v3";
+import { V3Feed, V3ItemDetail, V3Milestones, V3NewsMap, V3Problem, V3Timeline } from "@amp/contracts/http/v3";
 import type { HotResponse, StoryDetail } from "@amp/contracts/site";
 import { V3LawBrief, V3LawChanges, V3LawDates, V3LawDocuments, V3LawProgress, V3LawRuleSet, V3LawRuleSets } from "@amp/contracts/http/laws";
 import { startDemoReaderApi } from "../e2e/demo-api.ts";
@@ -94,6 +95,14 @@ test("demo API answers the rewritten reader's v3 reads from the same demo items"
   assert.equal(local.facets, null);
   assert.ok(local.cards.every((card) => card.item.id.startsWith("demo-AR-")));
 
+  // 接下来的日子: the day the demo's event names; the step it dates by a month alone names none.
+  const coming = V3Milestones.parse(await get("/api/v3/milestones?days=75&limit=40"));
+  assert.deepEqual(
+    coming.items.map((item) => [item.event.id, item.day.start]),
+    [["demo-story-guidance", "2026-10-20"]],
+  );
+  assert.deepEqual(V3Milestones.parse(await get("/api/v3/milestones?days=10")).items, []);
+
   // What the real API refuses is refused, in its problem shape.
   for (const path of [
     "/api/v3/feed?on=2026-10-04&from=2026-10-01",
@@ -136,4 +145,23 @@ test("demo API answers the law reads from the register and the demo policies", a
   assert.deepEqual([progress.items.map((item) => item.kind), progress.unavailable_ids], [["rule_set", "document"], ["none"]]);
   for (const path of ["changes?days=1", "documents?status=unheard"]) assert.equal((await fetch(`${api.url}/api/v3/policies/${path}`)).status, 400, path);
   for (const path of ["rule-sets/none", "none/brief"]) assert.equal((await fetch(`${api.url}/api/v3/policies/${path}`)).status, 404, path);
+});
+
+// 新版页面要读的固定地址，演示接口都得答得上来：少一个，演示页上那一块就写着“没读到”，截图脚本（e2e/demo-shots.ts）也等不到页面读完。
+test("demo API has every fixed address the rewritten reader reads", async (t) => {
+  const api = await startDemoReaderApi(0);
+  t.after(api.close);
+  const reader = new URL("../apps/web/reader/", import.meta.url).pathname;
+  const asked = new Set(
+    globSync("**/*.{ts,tsx}", { cwd: reader }).flatMap((file) =>
+      [...readFileSync(reader + file, "utf8").matchAll(/["`](\/api\/(?:v3|site)\/[\w/-]+)["`?]/g)].map((match) => match[1]!),
+    ),
+  );
+  assert.ok(asked.has("/api/v3/timeline") && asked.has("/api/v3/milestones"));
+  const missing: string[] = [];
+  for (const path of asked) if ((await fetch(api.url + path)).status === 404) missing.push(path);
+  assert.deepEqual(missing.sort(), [
+    "/api/site/items/availability", // asked only once the content version has moved, and the demo's never does
+    "/api/v3/brief", // the preview on /agent, said in .claude/skills/verify/SKILL.md
+  ]);
 });

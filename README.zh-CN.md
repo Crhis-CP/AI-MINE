@@ -4,8 +4,8 @@
 <p align="center"><a href="README.md">English</a> · <b>简体中文</b> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a></p>
 <p align="center"><a href="https://aiminingpolicy.com/">打开网站</a> · <a href="https://aiminingpolicy.com/all">全部动态</a> · <a href="https://aiminingpolicy.com/daily">矿业日报</a> · <a href="https://aiminingpolicy.com/agent">Agent 接入</a> · <a href="https://aiminingpolicy.com/changelog">更新日志</a></p>
 
-<!-- readme-translation: README.md @ 3323964 -->
-<p align="center"><sub>本文译自英文源文 <code>README.md</code>（提交 3323964）。两者不一致时以英文源文为准。</sub></p>
+<!-- readme-translation: README.md @ 9175674 -->
+<p align="center"><sub>本文译自英文源文 <code>README.md</code>（提交 9175674）。两者不一致时以英文源文为准。</sub></p>
 
 矿企的公告、监管部门的通知、海外媒体的报道，往往说着同一件事，却散在不同的网站和语言里。AI矿策把这些信息收进来，为每条写好中文标题和导读，保留来源和原文链接，让你少花时间找消息，把精力留给判断。
 
@@ -13,7 +13,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/reader-preview/reader-dark.png">
-  <img src="docs/assets/reader-preview/reader-light.png" alt="AI矿策精选页面：中文标题、来源、导读和资讯地图" width="100%">
+  <img src="docs/assets/reader-preview/reader-light.png" alt="AI矿策首页：今天最要紧的一件事、已经走了几步、离下一步还有几天，和今天其余的事" width="100%">
 </picture>
 <p align="center"><sub>截图来自本地实际页面，使用演示数据。</sub></p>
 
@@ -25,14 +25,15 @@ AI矿策帮助关心矿业的人，在有限的时间里读到更可靠的资讯
 
 | 你想了解 | 从这里开始 |
 |---|---|
-| 今天有哪些值得关注的变化 | [精选](https://aiminingpolicy.com/) |
+| 今天最要紧的一件事，和今天其余的事 | [精选](https://aiminingpolicy.com/) |
+| 一件事怎么走到这一步，什么变了，接下来哪天有事 | 在首页点开一件事 |
 | 看完整收录，按分类、国家或关键词查找 | [全部矿业动态](https://aiminingpolicy.com/all) |
 | 哪些事件被多家独立来源报道 | [热点榜](https://aiminingpolicy.com/hot) |
 | 集中回顾一天、一周或一个月 | [矿业日报](https://aiminingpolicy.com/daily) |
-| 近一天、一周或一个月，资讯集中在世界哪里 | 首页的资讯地图 |
-| 持续追踪公司和方向 | [主题](https://aiminingpolicy.com/topics) |
+| 近一天、一周或一个月，资讯集中在世界哪里 | 首页的“按国家看” |
+| 按国家、金属或公司找资讯 | [分类](https://aiminingpolicy.com/topics) |
 | 金属最新可取得的报价及变化 | [金属价格](https://aiminingpolicy.com/metals) |
-| 以后再读 | [收藏](https://aiminingpolicy.com/starred) |
+| 在追踪的事和法规有什么新变化，名单只存在自己的设备上 | [追踪](https://aiminingpolicy.com/starred) |
 
 同一新闻，读一次就够了。系统区分同一事实、后续进展、无关事件和综合稿：只换了标题、语言或说法的报道，不会再作为一条新精选；真正新增的事实会作为同一事件的进展保留下来。热点按独立发布方计算，同一机构的多个入口不会反复增加热度。
 
@@ -40,7 +41,7 @@ AI矿策帮助关心矿业的人，在有限的时间里读到更可靠的资讯
 
 网站内容是中文：标题、导读和推荐理由都是中文。每条都附原文链接，原文保持原来的语言。界面有中文和英文两种，英文界面在 [`/en`](https://aiminingpolicy.com/en)；英文界面不翻译资讯内容本身。
 
-<img src="docs/assets/reader-preview/reader-en.png" alt="英文界面：导航、筛选和资讯地图为英文，资讯内容为中文" width="100%">
+<img src="docs/assets/reader-preview/reader-en.png" alt="英文界面：导航、标签和日期为英文，资讯内容为中文" width="100%">
 <p align="center"><sub>英文界面，使用演示数据。</sub></p>
 
 ## 法律法规

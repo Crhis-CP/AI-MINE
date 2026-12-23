@@ -4,8 +4,8 @@
 <p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.es.md">Español</a> · <b>Français</b></p>
 <p align="center"><a href="https://aiminingpolicy.com/">Ouvrir le site</a> · <a href="https://aiminingpolicy.com/all">Toutes les actualités</a> · <a href="https://aiminingpolicy.com/daily">Bulletin quotidien</a> · <a href="https://aiminingpolicy.com/agent">Pour les agents</a> · <a href="https://aiminingpolicy.com/changelog">Journal des modifications</a></p>
 
-<!-- readme-translation: README.md @ 3323964 -->
-<p align="center"><sub>Traduit du texte source anglais <code>README.md</code> (commit 3323964). En cas de divergence, le texte anglais fait foi. En attente de relecture par un locuteur natif.</sub></p>
+<!-- readme-translation: README.md @ 9175674 -->
+<p align="center"><sub>Traduit du texte source anglais <code>README.md</code> (commit 9175674). En cas de divergence, le texte anglais fait foi. En attente de relecture par un locuteur natif.</sub></p>
 
 Les annonces des entreprises, les avis des régulateurs et la presse internationale racontent souvent le même événement, dispersés entre sites et langues. AI矿策 les rassemble, rédige pour chacun un titre et un résumé en chinois, et conserve la source et le lien vers l’original, afin que les lecteurs passent moins de temps à chercher l’information et davantage à la juger.
 
@@ -13,7 +13,7 @@ Aucune inscription n’est nécessaire. On lit tout de suite, et l’on peut tou
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/reader-preview/reader-dark.png">
-  <img src="docs/assets/reader-preview/reader-light.png" alt="La page de sélection d’AI矿策 : titres en chinois, sources, résumés et carte des actualités" width="100%">
+  <img src="docs/assets/reader-preview/reader-light.png" alt="La page d’accueil d’AI矿策 : l’événement le plus important du jour, les étapes déjà franchies, les jours avant la prochaine et le reste de la journée" width="100%">
 </picture>
 <p align="center"><sub>Capture de la page réelle avec des données de démonstration synthétiques.</sub></p>
 
@@ -25,14 +25,15 @@ AI矿策 aide celles et ceux qui suivent le secteur minier à lire une informati
 
 | Vous voulez savoir | Commencez ici |
 |---|---|
-| Ce qui a changé aujourd’hui et mérite l’attention | [Sélection](https://aiminingpolicy.com/) |
+| L’événement le plus important du jour, et le reste de la journée | [Sélection](https://aiminingpolicy.com/) |
+| Comment on en est arrivé là, ce qui a changé et ce qui vient ensuite | Ouvrez un événement depuis la page d’accueil |
 | Tout ce qui a été collecté, par catégorie, pays ou mot-clé | [Toutes les actualités minières](https://aiminingpolicy.com/all) |
 | Quels événements sont couverts par plusieurs sources indépendantes | [Tendances](https://aiminingpolicy.com/hot) |
 | Une journée, une semaine ou un mois en une seule lecture | [Bulletin quotidien](https://aiminingpolicy.com/daily) |
-| Où se situe l’actualité dans le monde, sur le dernier jour, la dernière semaine ou le dernier mois | La carte des actualités en page d’accueil |
-| Les entreprises et les thèmes dans la durée | [Thèmes](https://aiminingpolicy.com/topics) |
+| Où se situe l’actualité dans le monde, sur le dernier jour, la dernière semaine ou le dernier mois | « Par pays » en page d’accueil |
+| L’actualité par pays, métal ou entreprise | [Thèmes](https://aiminingpolicy.com/topics) |
 | Les derniers prix disponibles des métaux et leur évolution | [Prix des métaux](https://aiminingpolicy.com/metals) |
-| Lire plus tard | [Enregistrés](https://aiminingpolicy.com/starred) |
+| Ce qu’il y a de neuf dans les événements et les règles que vous suivez, dans une liste gardée sur votre propre appareil | [Suivi](https://aiminingpolicy.com/starred) |
 
 Une même information ne se lit qu’une fois. Le système distingue le même fait, un développement ultérieur, un événement sans rapport et un article de synthèse : une information qui ne change que de titre, de langue ou de formulation ne devient pas une nouvelle sélection, tandis qu’un fait réellement nouveau est conservé comme développement du même événement. Les tendances comptent les éditeurs indépendants, si bien que plusieurs canaux d’une même organisation ne les gonflent pas.
 
@@ -40,12 +41,12 @@ Une même information ne se lit qu’une fois. Le système distingue le même fa
 
 Le contenu du site est en chinois : titres, résumés et raisons de chaque sélection. Chaque élément renvoie à sa source d’origine, dans sa langue d’origine. L’interface existe en chinois et, sous [`/en`](https://aiminingpolicy.com/en), en anglais ; l’interface anglaise ne traduit pas les actualités elles-mêmes.
 
-<img src="docs/assets/reader-preview/reader-en.png" alt="L’interface anglaise : navigation, filtres et carte des actualités en anglais, contenu des actualités en chinois" width="100%">
+<img src="docs/assets/reader-preview/reader-en.png" alt="L’interface anglaise : navigation, libellés et dates en anglais, contenu des actualités en chinois" width="100%">
 <p align="center"><sub>L’interface anglaise avec des données de démonstration synthétiques.</sub></p>
 
-## Politiques et réglementation
+## Lois et réglementation
 
-La rubrique **politiques et réglementation** a suspendu ses mises à jour automatiques pour des raisons de coût et des raisons techniques. Son entrée et les contenus déjà publiés restent accessibles ; la rubrique est en cours de reconstruction autour des instruments juridiques et de leur cycle de vie, et son retour sera annoncé dans le journal des modifications du site.
+Les pages [lois et réglementation](https://aiminingpolicy.com/en/policies) disent ce qui a changé dans les règles : ce qu’était une règle, ce qu’elle est aujourd’hui et ce qui doit être fait avant quelle date, toujours avec le texte officiel. Le premier lot couvre des règles minières de l’Argentine et de la Chine, vérifiées ligne par ligne sur le texte officiel. Les mises à jour automatiques restent suspendues pour des raisons de coût et des raisons techniques ; leur retour sera annoncé dans le journal des modifications du site.
 
 ## Signalement de l’IA et avertissement
 
