@@ -1,21 +1,23 @@
-// What the rewritten saved page (TASK-0944) works out before it draws: the saved references by kind and by when they
+// What the list of saved articles (TASK-0944) works out before it draws: the saved references by kind and by when they
 // were saved, and the line each kind of content shows. The references themselves stay in this browser
-// (app/lib/local-state.ts); nothing here stores a title or any other content.
+// (app/lib/local-state.ts); nothing here stores a title or any other content. Saved events are the tracking board's.
 import type { LocalStarredItem } from "../../app/lib/local-state.ts";
 
-export type Saved = LocalStarredItem;
-export type Kind = Saved["type"];
-/** The kinds in the order the page names them: news, events, regulations. */
-export const KINDS = ["item", "story", "policy"] as const satisfies readonly Kind[];
+export type Kind = Exclude<LocalStarredItem["type"], "story">;
+export type Saved = LocalStarredItem & { type: Kind };
+/** The saved references this list shows: all but the events. */
+export const savedArticles = (refs: readonly LocalStarredItem[]) => refs.filter((ref): ref is Saved => ref.type !== "story");
+/** The kinds in the order the page names them: news, regulations. */
+export const KINDS = ["item", "policy"] as const satisfies readonly Kind[];
 export const keyOf = (ref: Pick<Saved, "type" | "id">) => `${ref.type}:${ref.id}`;
 
 export function kindCounts(refs: readonly Saved[]): Record<Kind, number> {
-  const counts: Record<Kind, number> = { item: 0, story: 0, policy: 0 };
+  const counts: Record<Kind, number> = { item: 0, policy: 0 };
   for (const ref of refs) counts[ref.type]++;
   return counts;
 }
 
-/** The kind an address names (?k=), or null for all of them and for anything else. */
+/** The kind an address names (?k=), or null for both of them and for anything else. */
 export function kindOf(value: string | null): Kind | null {
   return (KINDS as readonly string[]).includes(value ?? "") ? (value as Kind) : null;
 }

@@ -1,30 +1,116 @@
-// The phone parts of the shell (≤ 960px): the top row of a page without a top bar of its own (the site's mark home
-// and the light/dark button; app.css hides it where a page draws `[data-phone-bar]`) and the bottom tab bar, which
-// an article, an event, one report or one policy leave out so the reading column has the whole screen. The tab bar
-// is a capsule of glass floating over the page, the selected tab lit in the brand gold (TASK-0910).
+// The phone parts of the shell (≤ 960px): the top row of a page without a top bar of its own (the site's mark home, the
+// search, the light/dark button and the "更多" menu; app.css hides it where a page draws `[data-phone-bar]`) and the
+// bottom tab bar, which an article, an event, one report or one policy leave out so the reading column has the whole
+// screen. The tab bar is a capsule of glass floating over the page, the selected tab lit in the brand gold (TASK-0910).
+import { type ReactNode, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { SITE } from "@amp/industry/site";
-import { localeOf, localizedPath, navLabel, wordsFor } from "../i18n/locale.ts";
-import { UnreadMark } from "./Header.tsx";
+import { type Locale, localeOf, localizedPath, tabLabel, type Words, wordsFor } from "../i18n/locale.ts";
+import { useOpenSearch } from "../search/overlay.tsx";
+import { ChangesMark } from "./Changes.tsx";
 import { Icon } from "./icons.tsx";
-import { hidesTabBar, TABS, tabIsActive } from "./nav.ts";
+import { MoreMenu } from "./MoreMenu.tsx";
+import { hidesTabBar, TABS, TRACKING, tabIsActive } from "./nav.ts";
 import { ThemeToggle } from "./ThemeToggle.tsx";
 import { Wordmark } from "./Wordmark.tsx";
+
+/** The phone's search button: opens the search layer; without scripts, 全部动态 at its search address (`to`). */
+export function SearchButton({ to = "/all?search=1", locale, words }: { to?: string; locale: Locale; words: Words }) {
+  const openSearch = useOpenSearch();
+  return (
+    <Link
+      to={localizedPath(to, locale)}
+      onClick={(event) => {
+        if (openSearch && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+          event.preventDefault();
+          openSearch("", event.currentTarget);
+        }
+      }}
+      aria-label={words.search}
+      className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-bg-sunk hover:text-ink"
+    >
+      <Icon name="search" size={19} />
+    </Link>
+  );
+}
+
+/** How every phone top row ends: the light/dark button and the "更多" menu. */
+export function PhoneBarEnd({ locale, words }: { locale: Locale; words: Words }) {
+  return (
+    <>
+      <ThemeToggle words={words} />
+      <MoreMenu phone locale={locale} words={words} />
+    </>
+  );
+}
+
+function HomeMark({ locale, words, ...link }: { locale: Locale; words: Words; className: string; "data-shell-home"?: string }) {
+  return (
+    <Link to={localizedPath("/", locale)} aria-label={`${SITE.name} ${words.homeLabel}`} {...link}>
+      <Wordmark size={17} />
+    </Link>
+  );
+}
+
+/**
+ * The top row of a list on a phone; it stays while the list goes by. `leading` takes the place of the site's mark,
+ * `center` says what is listed, `actions` stands before the row's usual end. What sticks under it leaves it 48 pixels.
+ */
+export function ListBar({
+  leading,
+  center,
+  actions,
+  locale,
+  words,
+}: {
+  leading?: ReactNode;
+  center: ReactNode;
+  actions: ReactNode;
+  locale: Locale;
+  words: Words;
+}) {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      setScrolled(window.scrollY > 4);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+  return (
+    <header
+      data-phone-bar=""
+      className={`sticky top-0 z-40 -mx-4 bg-bg/85 px-4 backdrop-blur-xl backdrop-saturate-150 transition-shadow duration-200 lg:hidden ${scrolled ? "shadow-[0_1px_0_var(--line-soft)]" : ""}`}
+    >
+      <div className="-mx-2.5 flex h-12 items-center">
+        <div className="flex shrink-0 items-center">{leading || <HomeMark locale={locale} words={words} className="flex h-11 items-center px-2.5" />}</div>
+        <div className="flex min-w-0 flex-1 items-center">{center}</div>
+        <div className="flex shrink-0 items-center">
+          {actions}
+          <PhoneBarEnd locale={locale} words={words} />
+        </div>
+      </div>
+    </header>
+  );
+}
 
 export function PhoneFallbackBar() {
   const locale = localeOf(useLocation().pathname);
   const words = wordsFor(locale);
   return (
-    <div data-phone-fallback-bar="" className="-mx-2.5 flex h-12 items-center justify-between lg:hidden">
-      <Link
-        to={localizedPath("/", locale)}
-        data-shell-home=""
-        aria-label={`${SITE.name} ${words.homeLabel}`}
-        className="flex h-11 items-center px-2.5 text-ink"
-      >
-        <Wordmark size={17} />
-      </Link>
-      <ThemeToggle words={words} />
+    <div data-phone-fallback-bar="" className="-mx-2.5 flex h-12 items-center lg:hidden">
+      <HomeMark data-shell-home="" locale={locale} words={words} className="mr-auto flex h-11 items-center px-2.5 text-ink" />
+      <SearchButton locale={locale} words={words} />
+      <PhoneBarEnd locale={locale} words={words} />
     </div>
   );
 }
@@ -50,13 +136,11 @@ export function MobileTabBar() {
               key={tab.to}
               to={localizedPath(tab.to, locale)}
               aria-current={active ? "page" : undefined}
-              className={`press relative flex flex-col items-center justify-center gap-[2px] rounded-full text-[10.5px] ${active ? "bg-[var(--line-soft)] font-semibold text-accent" : "text-ink-3 active:text-ink"}`}
+              className={`press relative flex flex-col items-center justify-center gap-[2px] rounded-full text-[11px] ${active ? "bg-[var(--line-soft)] font-semibold text-accent" : "text-ink-3 active:text-ink"}`}
             >
-              <Icon name={tab.icon} size={21} />
-              <span className="flex items-center gap-1">
-                {navLabel(tab.to, locale)}
-                {tab.to === "/more" && <UnreadMark words={words} />}
-              </span>
+              <Icon name={tab.icon} size={21} filled={tab === TRACKING && active} />
+              <span>{tabLabel(tab.to, locale)}</span>
+              {tab === TRACKING && <ChangesMark words={words} className="absolute left-[calc(50%+5px)] top-[3px] min-w-[18px] px-[5px] leading-[18px]" />}
             </Link>
           );
         })}

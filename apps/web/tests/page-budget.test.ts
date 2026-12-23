@@ -25,9 +25,24 @@ const CEILINGS = {
   "routes/hot": { label: "/hot", total: 253_000 },
 } as const;
 const CSS_CEILING = 21_000;
+/**
+ * The new pages (reader/, TASK-1043): the size measured on 2026-12-23 plus about 8%, each below what the old page of the
+ * same address may weigh. What checks the answers a page reads for itself comes with the first of them, not with the page
+ * (reader/lib/shapes.ts); carried along, it was 40 KB on each. Measured (gzip bytes, scripts + styles): / 210125 + 20373;
+ * /all 185181 + 19419; /items/:id 176134 + 19419; /story/:id 183678 + 21344; /starred 171341 + 20514; /metals 159059 + 19419.
+ */
+const READER_CEILINGS = {
+  "routes/home": { label: "/", total: 246_000 },
+  "routes/all": { label: "/all", total: 220_000 },
+  item: { label: "/items/:id", total: 211_000 },
+  "routes/story": { label: "/story/:id", total: 221_000 },
+  "routes/starred": { label: "/starred", total: 206_000 },
+  "routes/metals": { label: "/metals", total: 193_000 },
+} as const;
 
-const client = (group: "public" | "private" | "reader") => path.join(BUILD, group, "client");
-function manifest(group: "public" | "private"): Manifest {
+type Group = "public" | "private" | "reader";
+const client = (group: Group) => path.join(BUILD, group, "client");
+function manifest(group: Group): Manifest {
   const assets = path.join(client(group), "assets");
   assert.ok(existsSync(assets), `no ${group} build: run npm run build --workspace @amp/web first`);
   const files = readdirSync(assets).filter((file) => /^manifest-[\w-]+\.js$/.test(file));
@@ -76,6 +91,19 @@ test("the home, article and hot pages stay under their first-load ceilings", (t)
     assert.ok(weight.jsGzip + weight.cssGzip <= total, `${label}: ${weight.jsGzip + weight.cssGzip} gzip bytes exceed ${total}`);
     assert.ok(weight.cssGzip <= CSS_CEILING, `${label}: styles ${weight.cssGzip} gzip bytes exceed ${CSS_CEILING}`);
     assert.ok(!weight.files.some((file) => /\/SearchPanel-[\w-]+\.js$/.test(file)), `${label}: the search layer is in the first download`);
+  }
+});
+
+test("the new pages stay under theirs, and none carries the schema library or the search layer", (t) => {
+  const built = manifest("reader");
+  const read = (file: string) => readFileSync(path.join(client("reader"), file));
+  for (const [id, { label, total }] of Object.entries(READER_CEILINGS)) {
+    const weight = firstLoad(built, id, read);
+    t.diagnostic(`${label}: scripts gzip ${weight.jsGzip}, styles gzip ${weight.cssGzip}, total ${weight.jsGzip + weight.cssGzip} of ${total}`);
+    assert.ok(weight.jsGzip + weight.cssGzip <= total, `${label}: ${weight.jsGzip + weight.cssGzip} gzip bytes exceed ${total}`);
+    // "invalid_union" is one of the library's own issue codes.
+    const carried = weight.files.filter((file) => /\/panel-[\w-]+\.js$/.test(file) || read(file).includes("invalid_union"));
+    assert.deepEqual(carried, [], `${label}: loaded with the page instead of when it is first needed`);
   }
 });
 

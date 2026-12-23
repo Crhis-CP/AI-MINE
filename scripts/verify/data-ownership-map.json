@@ -794,6 +794,10 @@
       "module": "events",
       "access": "business"
     },
+    "events.story_questions": {
+      "module": "events",
+      "access": "business"
+    },
     "events.fact_timing": {
       "module": "events",
       "access": "business"
@@ -829,6 +833,7 @@
     "republish.source:*": "publication",
     "events.engine": "events",
     "events.shadow": "events",
+    "events.converge": "events",
     "observe.articles": "enrichment",
     "sources.pipeline": "sources"
   },
@@ -1198,6 +1203,7 @@
     "packages/backend/src/pipeline/events/timing.ts": "events",
     "packages/backend/src/pipeline/events/agreement.ts": "events",
     "packages/backend/src/pipeline/events/order-repair.ts": "events",
+    "packages/backend/src/pipeline/events/converge.ts": "events",
     "packages/backend/src/pipeline/rank/project.ts": "publication",
     "packages/backend/src/pipeline/rank/read.ts": "publication"
   }

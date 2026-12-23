@@ -99,6 +99,8 @@
 
 事件新规则影子判定（包二 2.4–2.5，默认关闭）：现网归组每完成一篇，`packages/backend/src/jobs/events.ts` 把它排进单独的队列 `news.events.shadow`（每个 worker 进程一次跑一个，查询一条接一条），由 `packages/backend/src/pipeline/events/shadow-queue.ts` 不问模型地再判一次，只写影子判定、事实时间、事件排序三张内部表，读者看不到。开关是设置键 events.shadow，开关方法和打开前要核对的事见 `docs/runbooks/event-shadow.md`。同一开关下，`packages/backend/src/pipeline/events/order-repair.ts` 每小时在队列 `news.events.order-repair` 里把近 72 小时活跃的事实扫一遍，补上整点重合并、事件合并、编辑拆分、撤稿和改日期之后过时的事实时间与排序行（设计复核 F8），也只写这两张内部表。
 
+事件收拢影子问答（TASK-1041，默认关闭）：归组一篇一篇做，建好的事件没人回头看，同一件事会裂成几个事件。`packages/backend/src/pipeline/events/story-key.ts` 从读者看到的精选卡里找出“可能是同一件事”的两个事件，只提问、不下结论；设置键 events.converge 为 `"shadow"` 时，worker 每小时经 `packages/backend/src/events/engine.ts` 的 `convergeStories` 把这些问题交给现网的事件合并判定试答，`packages/backend/src/pipeline/events/converge.ts` 把问答记进 `events.story_questions`，不合并任何事件，读者看不到。看结果用 `scripts/story-questions-report.ts`，离线过题库用 `scripts/story-key-replay.ts`，开关和核对见 `docs/runbooks/event-convergence.md`。
+
 ## 5. 改之前必须知道的三个机关
 
 1. **评分确认值**。评分提示词和 `industry/selection.ts` 的内容算出一个版本号；生产只在环境变量 `SELECTION_CONFIRMED_VERSION` 等于当前版本号时评分。改提示词一个字、改一个权重，线上就**悄悄停止评分**而不报错，直到部署端更新这个值。发布脚本会在候选镜像里探测它。相关代码：`packages/backend/src/editorial/analysis-layout.ts`、`packages/backend/src/editorial/selection-config.ts`。

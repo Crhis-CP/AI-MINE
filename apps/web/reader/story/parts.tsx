@@ -5,42 +5,15 @@ import { beijingDate } from "@amp/contracts/time";
 import { IntentLink } from "../feed/ui.tsx";
 import { allPassed, daysBetween } from "../lib/dates.ts";
 import { useEntryState } from "../lib/entry-state.ts";
+import { outletName } from "../lib/outlet.ts";
 import { BeadRow, StateDot } from "../parts/beads.tsx";
+import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { DatesAhead } from "../parts/dates.tsx";
+import { Headline } from "../parts/headline.tsx";
 import { Icon } from "../shell/icons.tsx";
-import {
-  type Change,
-  laterEvent,
-  type Moment,
-  officialReports,
-  outletName,
-  outlets,
-  type Report,
-  reportedAt,
-  reportTime,
-  type Story,
-  statedTime,
-} from "./model.ts";
+import { type Change, laterEvent, type Moment, officialReports, outlets, type Report, reportedAt, reportTime, type Story, statedTime } from "./model.ts";
+import { SECTION } from "./sections.ts";
 import { useStoryView } from "./view.tsx";
-
-/** The page's anchors. The first four are the old page's, so links shared before still land on their section. */
-export const SECTION = {
-  overview: "event-overview",
-  timeline: "event-storyline",
-  reports: "event-reports",
-  heat: "event-heat",
-  changes: "event-changes",
-  next: "event-next",
-  summary: "event-summary",
-  evidence: "event-evidence",
-  outlets: "event-outlets",
-  related: "event-related",
-  background: "event-background",
-} as const;
-
-/** A quiet text button that shows more, or something else, in place. */
-export const TEXT_BUTTON =
-  "-my-1 inline-flex min-h-11 items-center gap-1 text-[15px] font-semibold text-accent transition-colors hover:text-accent-ink active:opacity-70";
 
 /** `lead` sections are what the page is for; the others stand beside them on a wide screen, with a smaller heading. */
 export function Section({
@@ -109,18 +82,6 @@ export function useMarks() {
   return (report: Report) => [...(report.publisher.first_party ? [words.officialMark] : []), ...(report.featured ? [words.featuredMark] : [])];
 }
 
-/** A line may also end at a space, a slash or a hyphen: a piece that has one is set as a block of its own to stay whole. */
-function HeadlinePiece({ text }: { text: string }) {
-  const word = text.trimEnd();
-  if (!/[\s/-]/.test(word)) return text;
-  return (
-    <>
-      <span className="inline-block max-w-full">{word}</span>
-      {text.slice(word.length)}
-    </>
-  );
-}
-
 /**
  * What stands before where the event stands: "现在" while it goes on, and once it has gone quiet the day it came to that,
  * as its step below says; an event of one step stands where its last report left it.
@@ -187,13 +148,7 @@ export function StoryHeading({
         {story.status === "settled" ? words.quietFor(Math.max(1, daysBetween(updated.day, today))) : words.status[story.status]}
       </p>
       <h1 lang={contentLang} className="ev-headline mb-1 mt-2.5 text-[34px] font-bold leading-[43px] text-ink">
-        {parts.map((part, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one title never move.
-          <Fragment key={i}>
-            {i > 0 && <wbr />}
-            <HeadlinePiece text={part} />
-          </Fragment>
-        ))}
+        <Headline parts={parts} />
       </h1>
       {now &&
         (story.developments.length > 1 ? (

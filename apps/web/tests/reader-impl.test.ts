@@ -14,6 +14,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { chromium, expect } from "@playwright/test";
 import { schemas as publicSchemas } from "@amp/contracts/http/public";
+import { beijingDate } from "@amp/contracts/time";
 import { fetchWithHost } from "../http-probe.ts";
 import { securityHeaders } from "../request-guard.ts";
 import { webEnvironment } from "../runtime-env.ts";
@@ -61,6 +62,12 @@ const api = createServer((req, res) => {
     const site = { ...TIMELINE, cards: fixture.cards ? TIMELINE.cards : [], refreshAt: fixture.refreshAt };
     return res.end(JSON.stringify(url.pathname === "/api/site/timeline" ? site : v3TimelineFromSite(site, true)));
   }
+  // The rewrite's home page is whole, and so may be shared, only with what stands beside its list (TASK-1043).
+  if (url.pathname === "/api/site/hot") return res.end(JSON.stringify({ entries: [] }));
+  if (url.pathname === "/api/v3/milestones")
+    return res.end(JSON.stringify({ content_version: "1", generated_at: new Date().toISOString(), today: beijingDate(new Date()), items: [] }));
+  if (url.pathname === "/api/v3/stories")
+    return res.end(JSON.stringify({ content_version: "1", generated_at: new Date().toISOString(), items: [], moved: [], unavailable_ids: [] }));
   // Every report asked about has gone: a withdrawal re-reads the page.
   if (url.pathname === "/api/site/items/availability") return res.end(JSON.stringify({}));
   if (url.pathname === "/api/site/jurisdictions") return res.end(JSON.stringify([]));
@@ -258,9 +265,9 @@ test("the rewrite's home page lists the featured reports, and says so plainly wh
   );
   assert.match(html, /<search><form [^>]*action="\/all" method="get">/);
   assert.match(html, /<a aria-current="page"[^>]*href="\/"[^>]*>.*?精选/);
-  assert.ok(html.includes(`href="/items/${card.item.id}"`), "each card opens its item page");
-  // The list is the first page of a timeline over several days, so the heading carries no date (TASK-0907: as on the old page).
-  assert.match(html, /<h1[^>]*>精选<\/h1>/);
+  // TASK-1043: a report of an event stands for the event, and the first of them names the page's heading.
+  assert.ok(html.includes(`href="/story/${card.group!.story!.publicId}"`), "each event opens its page");
+  assert.equal(html.match(/<h1[^>]*>(.*?)<\/h1>/)?.[1]?.replace(/<[^>]+>/g, ""), card.item.title);
   // Each language names itself in search and points at the other, Chinese standing for the rest.
   const links = (page: string) =>
     [...page.matchAll(/<link rel="(canonical|alternate)"(?: hrefLang="([^"]+)")? href="([^"]+)"/g)].map((m) => m.slice(1).join(" "));
@@ -270,8 +277,9 @@ test("the rewrite's home page lists the featured reports, and says so plainly wh
   const empty = await (await fetch(`${impls.new.origin}/`)).text();
   const english = await (await fetch(`${impls.new.origin}/en`)).text();
   fixture.cards = true;
-  assert.ok(empty.includes("这个筛选下还没有精选内容") && !empty.includes(card.item.title));
-  assert.ok(english.includes("No picks under this filter yet") && english.includes('<html lang="en"'));
+  assert.ok(empty.includes("最近三个月没有入选的资讯") && !empty.includes(card.item.title));
+  assert.match(empty, /<h1[^>]*>精选<\/h1>/);
+  assert.ok(english.includes("No picks in the last three months") && english.includes('<html lang="en"'));
   assert.ok(
     english.includes('href="/en/all"') &&
       english.includes('action="/en/all"') &&

@@ -1,31 +1,40 @@
 // One report in a news list (TASK-0906), the old card's markup and words (app/features/feed/FeedItem.tsx, parts.tsx,
-// StoryProgressLine.tsx; the compact post parts of app/features/item/OriginalPost.tsx), read from a public v3 list card.
+// StoryProgressLine.tsx), read from a public v3 list card; a post's pictures and quote are in post.tsx.
 // Desktop (≥ 961px): a white card beside the time rail. Phones: a compact row with a divider and a short recommendation.
 // A quoted post's text is not in v3 (it carries the source's redistribution permission): the page's loader reads it
 // from the site's own answer for the few cards that quote a post, and passes it here.
-import { memo, useState } from "react";
+import { memo } from "react";
 import { Link } from "react-router";
 import type { z } from "zod";
 import type { V3ListCard } from "@amp/contracts/http/v3";
 import { beijingDate, beijingTime, dateFormatFor, isDateOnlyInstant, NO_TIME } from "../../app/lib/format.ts";
 import { markRead, useIsRead } from "../../app/lib/local-state.ts";
 import { fill, type Locale, localizedPath } from "../i18n/locale.ts";
-import { ArticleBody } from "../item/ArticleBody.tsx";
 import type { QuotedText } from "../item/body.ts";
 import { Attribution, ScoreLabel, SelectedBadge, StarButton } from "../item/parts.tsx";
 import { PostAuthor } from "../item/post.tsx";
 import { CATEGORY_EN, type ItemWords, tagLabel } from "../item/words.ts";
 import { Icon } from "../shell/icons.tsx";
 import { GroupDevelopments, GroupSources, type GroupFilters } from "./groups.tsx";
+import { PostMedia, QuotedPost } from "./post.tsx";
 import { IntentLink } from "./ui.tsx";
 import type { FeedWords } from "./words.ts";
 
 export type Card = z.infer<typeof V3ListCard>;
 export type ListItem = Card["item"];
-type Post = NonNullable<ListItem["social_post"]>;
+
+/**
+ * Whether only the day of a report is known. The anchor orders the site timeline; an explicit source instant can prove
+ * that midnight is a real clock time.
+ */
+export const dayOnly = ({ anchor_at, item: { published_time: time } }: Pick<Card, "anchor_at" | "item">): boolean =>
+  isDateOnlyInstant(anchor_at) && !(time?.utc && Date.parse(time.utc) === Date.parse(anchor_at) && time.precision !== "date");
+/** Whether other reports are folded under a card: its reading group's, or its fact's. */
+export const foldsReports = ({ fact_group: fact, report_group: group }: Pick<Card, "fact_group" | "report_group">): boolean =>
+  group ? group.report_count > 1 : !!fact && (fact.additional_source_count > 0 || (fact.development_count <= 1 && fact.report_count > 1));
 
 /** The credited publisher when there is exactly one and it is the source itself; null when the credit adds a name. */
-function soleCredit(item: ListItem) {
+export function soleCredit(item: ListItem) {
   const publishers = item.attribution?.publishers ?? [];
   return publishers.length === 1 && publishers[0]!.name.trim() === item.publisher_name.trim() ? publishers[0]! : null;
 }
@@ -47,7 +56,7 @@ export function categoryName(code: string, label: string, locale: Locale): strin
   return locale === "en" ? (CATEGORY_EN[code] ?? label) : label;
 }
 
-/** "事件进展 · 第 2 次（共 3 次） · 上次：11月1日 下调指引": where a report sits on its story's line. */
+/** "事件进展 · 第 2 步，共 3 步 · 上一步：11月1日 下调指引": where a report sits on its story's line. */
 function StoryProgressLine({ progress, words, locale }: { progress: NonNullable<Card["story_progress"]>; words: FeedWords; locale: Locale }) {
   const df = dateFormatFor(locale === "en");
   const day = (iso: string) => df.monthDay(beijingDate(iso));
@@ -87,86 +96,6 @@ function LatestDevelopment({ group, words, locale }: { group: NonNullable<Card["
   );
 }
 
-// The existing image policy permits site resources; a public media URL does not create a proxy.
-const localImage = (url: string | null | undefined): url is string => !!url && /^\/(?!\/)[^\\\s]*$/.test(url);
-const localSrcSet = (value?: string | null) =>
-  value
-    ?.split(",")
-    .filter((candidate) => localImage(candidate.trim().split(/\s+/)[0]))
-    .join(",") || undefined;
-
-/** Up to four of a post's pictures and videos; a missing one and every video lead to the article. */
-function PostMedia({ media, href, words, itemWords }: { media: Post["media"]; href: string; words: FeedWords; itemWords: ItemWords }) {
-  const [failed, setFailed] = useState<Record<string, boolean>>({});
-  if (!media.length) return null;
-  const unique = [...new Map(media.map((entry) => [`${entry.kind}:${entry.url}`, entry])).values()];
-  const shown = unique.slice(0, 4);
-  return (
-    <ArticleBody words={itemWords}>
-      <div className={`relative z-10 mt-3 grid gap-2 ${shown.length === 1 ? "grid-cols-1" : "grid-cols-2"}`}>
-        {shown.map((entry) => {
-          const preview = entry.poster ?? entry.url;
-          const fallback = !localImage(preview) || failed[preview];
-          const image = !fallback && (
-            <img
-              src={preview}
-              srcSet={localSrcSet(entry.srcset)}
-              data-full-src={entry.kind === "image" && localImage(entry.full_url) ? entry.full_url : undefined}
-              width={entry.width ?? undefined}
-              height={entry.height ?? undefined}
-              alt={entry.alt ?? words.postImage}
-              loading="lazy"
-              decoding="async"
-              // A picture that failed before the page came alive fired its error to no one: ask again, now that we listen.
-              ref={(node) => {
-                if (node?.complete && node.naturalWidth === 0) node.src = node.getAttribute("src") ?? "";
-              }}
-              onError={() => setFailed((current) => ({ ...current, [preview]: true }))}
-              className="block w-full rounded-control object-cover h-28"
-            />
-          );
-          return (
-            <div key={`${entry.kind}:${entry.url}`} className="min-w-0 overflow-hidden rounded-control border border-line-soft bg-bg-sunk">
-              {fallback || entry.kind === "video" ? (
-                <a href={href} rel="noopener noreferrer" className="block text-[13px] leading-relaxed text-accent">
-                  {image}
-                  <span className="block px-3 py-2">{fallback ? words.mediaUnavailablePost : words.playVideo}</span>
-                </a>
-              ) : (
-                image
-              )}
-            </div>
-          );
-        })}
-      </div>
-      {unique.length > shown.length && (
-        <a href={href} className="relative z-10 mt-1 inline-block text-[12px] text-accent">
-          {words.viewAll} {unique.length} {words.mediaItems}
-        </a>
-      )}
-    </ArticleBody>
-  );
-}
-
-/** The quoted post in two lines: who, and what (its AI translation when there is one). */
-function QuotedPost({ quoted, text, words }: { quoted: NonNullable<Post["quoted"]>; text: QuotedText | null; words: FeedWords }) {
-  const translated = !!text?.translation?.trim();
-  return (
-    <figure className="mt-3 min-w-0 rounded-control border border-line-soft px-3 py-2 text-[13px]">
-      <figcaption className="flex flex-wrap items-baseline gap-x-1.5 text-[12px] text-ink-4">
-        <span>{translated ? words.quoteTranslated : words.quoteOriginal}</span>
-        <span className="break-words font-semibold text-ink-2">{quoted.author_name || `@${quoted.handle}`}</span>
-        {quoted.author_name && quoted.handle && <span className="break-all">@{quoted.handle}</span>}
-      </figcaption>
-      {text && (
-        <blockquote className="mt-1 whitespace-pre-line break-words leading-[1.75] text-ink-3 line-clamp-2">
-          {translated ? text.translation : text.text}
-        </blockquote>
-      )}
-    </figure>
-  );
-}
-
 export const FeedCard = memo(function FeedCard({
   card,
   quoted,
@@ -202,11 +131,8 @@ export const FeedCard = memo(function FeedCard({
   const reasonLang = copy ? "zh-CN" : undefined;
   const markedRead = useIsRead(item.id);
   const read = readOverride ?? markedRead;
-  const time = item.published_time;
-  const dateOnly = isDateOnlyInstant(at) && !(time?.utc && Date.parse(time.utc) === Date.parse(at) && time.precision !== "date");
-  const showSources = reportGroup
-    ? reportGroup.report_count > 1
-    : !!group && (group.additional_source_count > 0 || (group.development_count <= 1 && group.report_count > 1));
+  const dateOnly = dayOnly(card);
+  const showSources = foldsReports(card);
   const showDevelopments = !!group?.story && group.development_count > 1;
   const tags = showTags ? item.tags.slice(0, 3) : [];
   const post = item.social_post;

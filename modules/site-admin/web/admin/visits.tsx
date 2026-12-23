@@ -54,8 +54,8 @@ const ROUTES: Record<string, string> = {
   "/privacy": "隐私说明",
   "/changelog": "更新日志",
   "/feedback": "反馈",
-  "/more": "我的",
-  "/starred": "收藏",
+  "/more": "设置",
+  "/starred": "追踪",
   "/agent": "给 AI 助手",
 };
 const DEVICES: Record<string, string> = { phone: "手机", tablet: "平板", desktop: "电脑" };

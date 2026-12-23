@@ -651,6 +651,10 @@
     {
       "name": "policy/202612230200_file_recognitions.sql",
       "dependsOn": ["policy/202612081500_policy_triage.sql"]
+    },
+    {
+      "name": "events/202612230900_story_questions.sql",
+      "dependsOn": ["events/202612061010_grouping_decisions_created.sql"]
     }
   ]
 }

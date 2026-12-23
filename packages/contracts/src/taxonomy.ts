@@ -6,7 +6,7 @@ import {
   MINING_CATEGORY_KEYS,
   isLegacyMiningCategoryKey,
   mappedMiningCategory,
-} from "./mining-taxonomy.ts";
+} from "./mining-category-keys.ts";
 export const CATEGORY_KEYS = MINING_CATEGORY_KEYS;
 export type CategoryKey = (typeof CATEGORY_KEYS)[number];
 

@@ -138,7 +138,7 @@ export default function FeedbackPage() {
 
   if (state.kind === "done") {
     return (
-      <ReadingLayout phoneBar={<PhoneBar back={{ to: "/more", label: tr("我的") }} title={tr("反馈")} />}>
+      <ReadingLayout phoneBar={<PhoneBar back={{ to: "/" }} title={tr("反馈")} />}>
         <div className="card px-6 py-14 text-center">
           <div className="anim-pop-in mx-auto flex size-14 items-center justify-center rounded-full bg-accent text-accent-contrast">
             <IconCheck size={26} />
@@ -171,7 +171,7 @@ export default function FeedbackPage() {
   const remaining = Math.max(0, MIN_TEXT - contentLength);
   const canSend = contentLength >= MIN_TEXT && contentLength <= MAX_TEXT && state.kind !== "sending";
   return (
-    <ReadingLayout phoneBar={<PhoneBar back={{ to: "/more", label: tr("我的") }} title={tr("反馈")} />} aside={<FeedbackAside />}>
+    <ReadingLayout phoneBar={<PhoneBar back={{ to: "/" }} title={tr("反馈")} />} aside={<FeedbackAside />}>
       <header>
         <h1 data-page-title="" className="text-[24px] font-semibold leading-[1.3] text-ink">
           {tr("说说你的想法")}

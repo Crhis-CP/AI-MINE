@@ -1,16 +1,17 @@
 // A page of news cards grouped by Beijing day (TASK-0906), the old list's markup and words (app/features/feed/DayList.tsx,
 // Timeline.tsx DayHeader and TimelineSlot): a time rail with cards on desktop, dated rows under grey day bars on
 // phones; numbered pages below.
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { monthDay } from "@amp/contracts/time";
-import { beijingDate, beijingTime, beijingWeekday, isDateOnlyInstant, NO_TIME } from "../../app/lib/format.ts";
+import { beijingDate, beijingTime, beijingWeekday, NO_TIME } from "../../app/lib/format.ts";
 import type { QuotedText } from "../item/body.ts";
 import type { ItemWords } from "../item/words.ts";
 import { type Locale, localizedPath } from "../i18n/locale.ts";
+import { holdPlace } from "../lib/hold-place.ts";
 import { useHeldItems } from "../shell/ContentGuard.tsx";
 import { Icon } from "../shell/icons.tsx";
-import { type Card, FeedCard } from "./card.tsx";
+import { type Card, dayOnly, FeedCard } from "./card.tsx";
 import type { GroupFilters } from "./groups.tsx";
 import type { FeedWords } from "./words.ts";
 
@@ -54,12 +55,17 @@ export function DayHeader({
       </span>
     </>
   );
+  const bar = useRef<HTMLDivElement>(null);
+  const press = () => {
+    if (!collapsed) holdPlace(bar.current!);
+    onToggle?.();
+  };
   return (
-    <div className="sticky top-[var(--phone-bar-offset,0px)] z-20 -mx-4 bg-daybar px-4 lg:mx-0 lg:bg-bg lg:px-0">
+    <div ref={bar} className="sticky top-[var(--phone-bar-offset,0px)] z-20 -mx-4 bg-daybar px-4 lg:mx-0 lg:bg-bg lg:px-0">
       {onToggle ? (
         <button
           type="button"
-          onClick={onToggle}
+          onClick={press}
           aria-expanded={!collapsed}
           aria-label={`${collapsed ? words.expand : words.collapse}${date}`}
           className="flex h-11 w-full items-center gap-2 text-left lg:hidden"
@@ -71,12 +77,7 @@ export function DayHeader({
       )}
       <div className="hidden h-11 items-center gap-3 lg:flex">
         {onToggle ? (
-          <button
-            type="button"
-            onClick={onToggle}
-            aria-expanded={!collapsed}
-            className="whitespace-nowrap text-left text-[18px] font-semibold leading-6 text-ink"
-          >
+          <button type="button" onClick={press} aria-expanded={!collapsed} className="whitespace-nowrap text-left text-[18px] font-semibold leading-6 text-ink">
             {date}
           </button>
         ) : (
@@ -87,7 +88,7 @@ export function DayHeader({
         {onToggle && (
           <button
             type="button"
-            onClick={onToggle}
+            onClick={press}
             aria-expanded={!collapsed}
             aria-label={`${collapsed ? words.expand : words.collapse}${date}`}
             className="grid size-6 place-items-center rounded-full text-ink-4 transition-colors hover:bg-bg-sunk hover:text-ink"
@@ -128,9 +129,7 @@ export function TimelineSlot({
   words: FeedWords;
 }) {
   const at = card.anchor_at;
-  const time = card.item.published_time;
-  // The anchor orders the site timeline. An explicit source instant can prove that midnight is a real clock time.
-  const dateOnly = isDateOnlyInstant(at) && !(time?.utc && Date.parse(time.utc) === Date.parse(at) && time.precision !== "date");
+  const dateOnly = dayOnly(card);
   return (
     <li
       data-card-key={dataKey}

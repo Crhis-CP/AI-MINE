@@ -120,6 +120,7 @@ test("every real role has exactly the approved table, column, sequence and cross
       "events.report_group_decisions",
       "events.shadow_decisions",
       "events.story_background_proofs",
+      "events.story_questions",
       "feedback.feedback_private_deletions",
       "feedback.feedback_weekly_summaries",
       "feedback.quota_buckets",
@@ -319,6 +320,9 @@ test("every real role has exactly the approved table, column, sequence and cross
       "events.fact_timing": { field: "members", private_ops: [], worker: ["INSERT", "UPDATE", "DELETE"] },
       "events.engine_switches": { field: "engine", private_ops: [], worker: ["INSERT"] },
       "publication.event_rank": { field: "freshness", private_ops: [], worker: ["INSERT", "UPDATE", "DELETE"] },
+      // Story convergence in shadow (TASK-1041): the worker records each question and, until it is answered, each
+      // further try; it never deletes one.
+      "events.story_questions": { field: "certain", private_ops: [], worker: ["INSERT", "UPDATE"] },
     };
     for (const [table, rule] of Object.entries(PACKAGE_2))
       for (const operation of ["SELECT", "INSERT", "UPDATE", "DELETE"] as const) {

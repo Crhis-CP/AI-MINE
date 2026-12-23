@@ -228,6 +228,7 @@ test("all current migration tables and serial sequences have one explicit classi
       "events.fact_timing",
       "events.engine_switches",
       "publication.event_rank",
+      "events.story_questions",
     ].sort(),
   );
   const serials = [...sql.matchAll(/CREATE TABLE (\w+)\s*\(\s*id\s+bigserial/g)].map((m) => `${m[1]}_id_seq`);

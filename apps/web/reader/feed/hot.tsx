@@ -17,15 +17,16 @@ export type HotEntry = {
   itemId: string | null;
 };
 
-// As on the ranking: the top three in the ranking colours at the heaviest weight.
-const RANK_COLOR = ["text-[16px] font-black text-rank-1", "text-[16px] font-black text-rank-2", "text-[16px] font-black text-rank-3"];
+/** As on the ranking: the first three in the ranking's colours. */
+export const rankColor = (place: number): string => ["text-rank-1", "text-rank-2", "text-rank-3"][place] ?? "text-rank-rest";
 
-function hrefOf(e: HotEntry): string {
+/** Where an entry leads (a Chinese site path). */
+export function hotPath(e: HotEntry): string {
   return e.storyId ? `/story/${e.storyId}` : e.itemId ? `/items/${e.itemId}` : "/hot";
 }
 
 /** Where the heat is heading, as a small arrow (a "新" mark for a story new to the ranking). */
-function TrendMark({ trend, words }: { trend: HotEntry["trend"]; words: FeedWords }) {
+export function TrendMark({ trend, words }: { trend: HotEntry["trend"]; words: FeedWords }) {
   if (trend === "up") return <Icon name="trendUp" size={14} strokeWidth={2.2} className="text-hot" aria-label={words.hotUp} aria-hidden={undefined} />;
   if (trend === "down") return <Icon name="trendDown" size={14} strokeWidth={2.2} className="text-ink-4" aria-label={words.hotDown} aria-hidden={undefined} />;
   if (trend === "new") return <span className="rounded-full bg-accent-soft px-1.5 text-[11.5px] font-semibold leading-4 text-accent">{words.hotNew}</span>;
@@ -74,10 +75,10 @@ export function HotTopics({ entries, cards, words, locale }: { entries: HotEntry
             return (
               <li key={e.rank} lang={contentLang}>
                 <Link
-                  to={localizedPath(hrefOf(e), locale)}
+                  to={localizedPath(hotPath(e), locale)}
                   className="group -mx-2 grid grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-3 rounded-tile px-2 py-2 transition-colors hover:bg-bg-sunk/70 sm:grid-cols-[20px_minmax(0,1fr)_64px_20px] sm:gap-x-4 dark:hover:bg-bg-muted/40"
                 >
-                  <span className={`num text-center leading-none ${RANK_COLOR[i] ?? "text-[15px] font-bold text-rank-rest"}`}>{e.rank}</span>
+                  <span className={`num text-center leading-none ${rankColor(i)} ${i < 3 ? "text-[16px] font-black" : "text-[15px] font-bold"}`}>{e.rank}</span>
                   <span className="min-w-0">
                     <span className="line-clamp-2 block text-[15px] font-semibold leading-[1.5] text-ink transition-colors group-hover:text-accent lg:line-clamp-1">
                       {e.title}

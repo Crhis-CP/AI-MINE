@@ -1,20 +1,15 @@
-// The saved page's own words (TASK-0944). The English keeps the old phrase book's wording where the old page had the
-// line (apps/web/app/i18n/phrases.ts), including the messages the browser-side store answers in Chinese.
-import { SITE } from "@amp/industry/site";
+// The words of the saved articles and of the backup (TASK-0944). The English keeps the old phrase book's wording where
+// the old page had the line (apps/web/app/i18n/phrases.ts), including the messages the browser-side store answers in Chinese.
 import type { Locale } from "../i18n/locale.ts";
 import type { Kind, Period } from "./list.ts";
 
 const ZH = {
-  title: "收藏",
-  metaTitle: "我的收藏",
-  description: `保存在这台设备上的 ${SITE.name} 收藏。`,
+  headline: "收藏的文章，都在这里",
   kindLabel: "类型",
   all: "全部 {count}",
-  kinds: { item: "资讯 {count}", story: "事件 {count}", policy: "法规 {count}" } satisfies Record<Kind, string>,
+  kinds: { item: "资讯 {count}", policy: "法规 {count}" } satisfies Record<Kind, string>,
   periods: { today: "今天", week: "本周", earlier: "更早" } satisfies Record<Period, string>,
-  tags: { item: "", story: "事件", policy: "法规" } satisfies Record<Kind, string>,
-  storyMeta: "{sources} 家来源 · {reports} 篇报道",
-  merged: "已并入这个事件",
+  tags: { item: "", policy: "法规" } satisfies Record<Kind, string>,
   unread: "未读",
   remove: "取消收藏",
   restore: "重新收藏",
@@ -23,11 +18,11 @@ const ZH = {
   retry: "重试",
   gone: "{count} 条收藏当前不可查看。",
   unknown: "{count} 条收藏暂时读不到。",
-  removeThem: "移除它们",
+  removeThem: "移除",
   where: "收藏存在哪里",
   onDevice: "存在这台设备上",
-  moveHint: "换手机或电脑时，用备份把收藏和已读记录带过去。",
-  backup: "备份与迁移",
+  moveHint: "换手机或电脑时，用备份把追踪、收藏和已读记录带过去。",
+  backup: "备份",
   exportFile: "导出备份文件",
   importFile: "从备份文件导入",
   importLabel: "导入收藏文件",
@@ -47,16 +42,12 @@ const ZH = {
 export type SavedWords = typeof ZH;
 
 const EN: SavedWords = {
-  title: "Saved",
-  metaTitle: "Saved",
-  description: "What you saved from AI-MINE, kept on this device.",
+  headline: "Your saved articles are here",
   kindLabel: "Kind",
   all: "All {count}",
-  kinds: { item: "News {count}", story: "Events {count}", policy: "Regulations {count}" },
+  kinds: { item: "News {count}", policy: "Regulations {count}" },
   periods: { today: "Today", week: "This week", earlier: "Earlier" },
-  tags: { item: "", story: "Event", policy: "Regulation" },
-  storyMeta: "{sources} sources · {reports} reports",
-  merged: "Merged into this event",
+  tags: { item: "", policy: "Regulation" },
   unread: "Unread",
   remove: "Remove from saved",
   restore: "Save again",
@@ -65,11 +56,11 @@ const EN: SavedWords = {
   retry: "Retry",
   gone: "{count} saved items are not available now.",
   unknown: "{count} saved items can't be read right now.",
-  removeThem: "Remove them",
+  removeThem: "Remove",
   where: "Where saved items are kept",
   onDevice: "Kept on this device",
-  moveHint: "Moving to another phone or computer? A backup carries your saved items and read records across.",
-  backup: "Back up & move",
+  moveHint: "Moving to another phone or computer? A backup carries what you track, your saved items and your read records across.",
+  backup: "Backup",
   exportFile: "Export a backup file",
   importFile: "Import from a backup file",
   importLabel: "Import a saved-items file",

@@ -58,7 +58,6 @@ export interface ModuleNavigation {
   icon: (props: { size?: number }) => ReactNode;
   end?: boolean;
   sidebarAfter?: string;
-  moreSection?: "内容" | "偏好";
   activePaths?: string[];
 }
 export interface AdminModuleNavigation {
@@ -73,7 +72,7 @@ export interface AdminModuleNavigation {
 export interface WebModule {
   name: string;
   navigation?: ModuleNavigation[];
-  /** Optional phone tabs: after the tab each names (`sidebarAfter`), else after the core reading tabs; always before the personal page. */
+  /** Optional phone tabs: after the tab each names (`sidebarAfter`), else after the core reading tabs; always before 追踪. */
   tabs?: ModuleNavigation[];
   starred?: () => Promise<{ default: ComponentType }>;
   sidebar?: { section: string; items: ModuleNavigation[] };
@@ -90,7 +89,6 @@ export interface WebModule {
   starredImports?: Array<{ label: string; run: () => Promise<{ ok: boolean; text: string }> }>;
   feedbackDraft?: { read: () => unknown; clear: () => void };
   termsLinks?: Array<{ to: string; label: string }>;
-  agentWays?: string[];
   admin?: {
     content?: AdminModuleNavigation[];
     groups?: Array<{ group: string; items: AdminModuleNavigation[] }>;

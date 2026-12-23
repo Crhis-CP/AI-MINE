@@ -5,18 +5,21 @@
 //   /api/v3/facts/:id/reports            ← /api/site/groups/:id/reports?scope=all
 //   /api/v3/report-groups/:id/reports    ← /api/site/report-groups/:id/reports
 //   /api/v3/stories/:id                  ← /api/site/stories/:id   (v3-from-site.ts; a merged event's 308 goes along)
+//   /api/v3/stories?ids=                 ← /api/site/stories/:id for each, a merged one's 308 followed; a failure of one that
+//                                          is not a 404 fails them all
 //   /api/v3/stories/:id/followups        ← /api/site/stories/:id/followups
 // The list pages (TASK-0908):
 //   /api/v3/timeline                     ← /api/site/timeline (featured_started from /api/site/stats on an empty first page)
 //   /api/v3/feed                         ← /api/site/pool?readingGroups=reports-v1 (featured → selected)
 //   /api/v3/news-map                     ← /api/site/news-map
 //   /api/v3/stories/:id/developments     ← /api/site/stories/:id/developments
+//   /api/v3/milestones                   ← the test's own answer where it has one (its 404 is no days ahead): the site has no such read
 // A group read's list filters go along to the site's group read as they are.
 // Every other request, and every answer that is not a 200, passes through unchanged.
 import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from "node:http";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
-import { v3FeedFromSite, v3FromSite, v3ListItemFromSite, v3StoryFromSite, v3TimelineFromSite } from "./v3-from-site.ts";
+import { v3FeedFromSite, v3FromSite, v3ListItemFromSite, v3StoriesFrom, v3StoryFromSite, v3TimelineFromSite } from "./v3-from-site.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: synthetic answers are whatever the test wrote.
 type Json = any;
@@ -163,24 +166,56 @@ function list(body: Json, id: string) {
   };
 }
 
-/** A site answer's body, or null when it is not a 200 or cannot be read. */
-function readJson(base: URL, path: string, headers: IncomingMessage["headers"]): Promise<Json> {
+/** A site answer: its status, where it sends the reader, and its body where that is a 200 that can be read (null otherwise). */
+function readAnswer(base: URL, path: string, headers: IncomingMessage["headers"]): Promise<{ status: number; body: Json; location?: string }> {
   return new Promise((resolve) => {
     const upstream = httpRequest({ host: base.hostname, port: base.port, method: "GET", path, headers: { ...headers, host: base.host } }, (answer) => {
       const chunks: Buffer[] = [];
       answer.on("data", (chunk: Buffer) => chunks.push(chunk));
       answer.on("end", () => {
-        if (answer.statusCode !== 200) return resolve(null);
+        const status = answer.statusCode ?? 502;
+        if (status !== 200) return resolve({ status, body: null, location: answer.headers.location });
         try {
-          resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+          resolve({ status, body: JSON.parse(Buffer.concat(chunks).toString("utf8")) });
         } catch {
-          resolve(null);
+          resolve({ status, body: null });
         }
       });
     });
-    upstream.on("error", () => resolve(null));
+    upstream.on("error", () => resolve({ status: 502, body: null }));
     upstream.end();
   });
+}
+
+async function severalStories(base: URL, ids: string, req: IncomingMessage, res: ServerResponse) {
+  const one = async (path: string) => {
+    const answer = await readAnswer(base, path, req.headers);
+    return answer.location ? readAnswer(base, answer.location, req.headers) : answer;
+  };
+  const read = new Map(await Promise.all([...new Set(ids.split(","))].map(async (id) => [id, await one(`/api/site/stories/${id}`)] as const)));
+  const failed = [...read.values()].find(({ status, body }) => status !== 404 && !body);
+  res.writeHead(failed ? 503 : 200, { "content-type": "application/json", "cache-control": "no-store" });
+  res.end(
+    JSON.stringify(
+      failed
+        ? { code: "unavailable", message: "", request_id: "test" }
+        : v3StoriesFrom(ids, (id) => (read.get(id)!.body ? v3StoryFromSite(read.get(id)!.body) : null)),
+    ),
+  );
+}
+
+/** The days ahead (TASK-1043). A test that says nothing of them has none, so its home page counts as read whole. */
+async function milestones(base: URL, req: IncomingMessage, res: ServerResponse) {
+  const answer = await readAnswer(base, req.url!, req.headers);
+  const none = {
+    content_version: "test",
+    generated_at: new Date().toISOString(),
+    today: new Date(Date.now() + 8 * 3_600_000).toISOString().slice(0, 10),
+    items: [],
+  };
+  const given = answer.status === 404 ? none : answer.body;
+  res.writeHead(given ? 200 : answer.status === 200 ? 502 : answer.status, { "content-type": "application/json", "cache-control": "no-store" });
+  res.end(JSON.stringify(given ?? { code: "unavailable", message: "", request_id: "test" }));
 }
 
 function forward(target: URL, req: IncomingMessage, res: ServerResponse, path = req.url ?? "/") {
@@ -203,6 +238,8 @@ export async function startV3Proxy(target: string) {
   const base = new URL(target);
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://proxy.invalid");
+    if (url.pathname === "/api/v3/stories") return void severalStories(base, url.searchParams.get("ids") ?? "", req, res);
+    if (url.pathname === "/api/v3/milestones") return void milestones(base, req, res);
     for (const [pattern, route] of ROUTES) {
       const match = pattern.exec(url.pathname);
       if (!match) continue;
@@ -246,7 +283,7 @@ export async function startV3Proxy(target: string) {
           }
           const more = route.extra?.(site, url.searchParams);
           if (!more) return reply(site, null);
-          readJson(base, more, req.headers).then((extra) => reply(site, extra));
+          readAnswer(base, more, req.headers).then((extra) => reply(site, extra.body));
         });
       });
       upstream.on("error", () => {

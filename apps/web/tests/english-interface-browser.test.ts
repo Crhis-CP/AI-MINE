@@ -479,9 +479,8 @@ test("links and forms on English pages keep the /en prefix", { timeout: 90000 },
   const { context, page } = await open(1440);
   try {
     await page.goto(`${origin}/en/more`);
-    const more = page.getByRole("main");
-    await expect(more.getByRole("link", { name: "Topics", exact: true })).toHaveAttribute("href", "/en/topics");
-    await expect(more.getByRole("link", { name: "切换到中文" })).toHaveAttribute("href", "/more");
+    await expect(page.getByRole("banner").getByRole("link", { name: "Topics", exact: true })).toHaveAttribute("href", "/en/topics");
+    await expect(page.getByRole("main").getByRole("link", { name: "切换到中文" })).toHaveAttribute("href", "/more");
     await page.goto(`${origin}/en/all`);
     const article = page.locator('[data-item-id="en-a"]');
     await expect(article.getByRole("link", { name: "Markets & prices", exact: true })).toHaveAttribute("href", "/en/all?category=commodity_market");
