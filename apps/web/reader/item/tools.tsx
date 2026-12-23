@@ -1,10 +1,15 @@
 // The reading page's tools (TASK-0903): the share menu and the share picture, the outline and where the reader is in
 // it, the phone's reading toolbar and sheet, and the 宋体 switch. Rewritten from the old reader's Menu, Sheet,
-// ReaderToolbar, SharePoster, ReadingFaceToggle and useCurrentSection, which the rewrite may not import.
+// ReaderToolbar, SharePoster, ReadingFaceToggle and useCurrentSection, which the rewrite may not import. The event page
+// (reader/story, TASK-1043) shares the menu, the sheet, the phone's top bar, the way back and the toast.
 import { type CSSProperties, cloneElement, type ReactElement, type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
+import { useNavigate } from "react-router";
+import { copyText } from "../../app/lib/clipboard.ts";
 import { setReadingFace, toggleStar, useIsStarred, useReadingFace } from "../../app/lib/local-state.ts";
-import { fill } from "../i18n/locale.ts";
+import { fill, type Locale, wordsFor } from "../i18n/locale.ts";
+import { PhoneActionBar } from "../parts/phone-actions.tsx";
 import { Icon } from "../shell/icons.tsx";
+import { ThemeToggle } from "../shell/ThemeToggle.tsx";
 import type { ItemWords } from "./words.ts";
 
 const reducedMotion = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -72,17 +77,83 @@ export function useCurrentSection(ids: string[], watch: boolean, scope: string):
   return [current, go];
 }
 
-/** Shares the link where the device has a share sheet (touch screens), otherwise copies the title and link. */
-export async function shareOrCopy(title: string, url: string): Promise<"shared" | "copied" | null> {
+/** Whether the page before this one in the tab is one of the site's own (a page load from it, not a direct visit). */
+function cameFromSite() {
   try {
-    if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+    return window.history.length > 1 && !!document.referrer && new URL(document.referrer).origin === window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
+/** Back to where the reader came from in this tab, or on to `fallback` when this page is where they started. */
+export function useBack(fallback: string): () => void {
+  const navigate = useNavigate();
+  return () => {
+    if (window.history.state?.idx > 0) navigate(-1);
+    // Opened from a page of the old reader, this page is a whole document of its own (reader-impl.ts leavesBuild):
+    // its history starts here, but the reader came from the site's page before it, so go back to that one.
+    else if (cameFromSite()) window.history.back();
+    else navigate(fallback);
+  };
+}
+
+/** The phone's top row on a page read without the tab bar: the way back, light or dark, and everything else. */
+export function PhoneBar({ back, moreLabel, onMore, locale }: { back: ReactNode; moreLabel: string; onMore: () => void; locale: Locale }) {
+  return (
+    <div
+      data-phone-bar=""
+      className="sticky top-0 z-30 -mx-4 flex h-12 items-center gap-1.5 border-b border-line-soft bg-bg/80 px-4 backdrop-blur-xl backdrop-saturate-150 lg:hidden"
+    >
+      {back}
+      <span className="flex-1" />
+      <ThemeToggle words={wordsFor(locale)} />
+      <button type="button" aria-label={moreLabel} onClick={onMore} className="-mr-1 grid size-11 place-items-center rounded-full text-ink-3">
+        <Icon name="more" size={22} />
+      </button>
+    </div>
+  );
+}
+
+/** A few words at the foot of the screen saying something was done; they leave by themselves. */
+export function useToast(): [ReactNode, (text: string) => void] {
+  const [toast, setToast] = useState<string | null>(null);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 1600);
+    return () => clearTimeout(timer);
+  }, [toast]);
+  return [
+    toast && (
+      <div
+        role="status"
+        className="fixed bottom-[calc(80px+env(safe-area-inset-bottom))] left-1/2 z-50 -translate-x-1/2 rounded-full bg-ink px-4 py-2 text-[15px] text-bg shadow-[var(--shadow-pop)] lg:bottom-8"
+      >
+        {toast}
+      </div>
+    ),
+    setToast,
+  ];
+}
+
+/**
+ * Shares the link where the device has a share sheet (touch screens); elsewhere, or when that sheet fails, copies the
+ * title and the link. A reader who closes the sheet has decided: nothing is copied behind their back.
+ */
+export async function shareOrCopy(title: string, url: string): Promise<"shared" | "copied" | "cancelled" | "failed"> {
+  if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+    try {
       await navigator.share({ title, url });
       return "shared";
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return "cancelled";
     }
-    await navigator.clipboard.writeText(`${title}\n${url}`);
+  }
+  try {
+    await copyText(`${title}\n${url}`);
     return "copied";
   } catch {
-    return null;
+    return "failed";
   }
 }
 
@@ -113,8 +184,23 @@ function Presence({ show, children, enter, exit, duration }: { show: boolean; ch
   return cloneElement(child, { className: `${child.props.className ?? ""} ${cls}`.trim() });
 }
 
-/** A small dropdown anchored to its button; closes on an outside press, Escape or choosing an entry. */
-export function Menu({ trigger, label, children }: { trigger: ReactNode; label: string; children: (close: () => void) => ReactNode }) {
+/**
+ * A small dropdown anchored to its button; closes on an outside press, Escape or choosing an entry. A round icon button
+ * with the panel under its right end, unless the page gives the button (`className`) and the panel's place (`panel`).
+ */
+export function Menu({
+  trigger,
+  label,
+  className,
+  panel = "right-0 top-10 origin-top-right",
+  children,
+}: {
+  trigger: ReactNode;
+  label: string;
+  className?: string;
+  panel?: string;
+  children: (close: () => void) => ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -139,14 +225,17 @@ export function Menu({ trigger, label, children }: { trigger: ReactNode; label: 
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className={`inline-flex size-8 items-center justify-center rounded-control transition-colors ${open ? "bg-bg-sunk text-ink" : "text-ink-3 hover:bg-bg-sunk hover:text-ink"}`}
+        className={
+          className ??
+          `inline-flex size-8 items-center justify-center rounded-control transition-colors ${open ? "bg-bg-sunk text-ink" : "text-ink-3 hover:bg-bg-sunk hover:text-ink"}`
+        }
       >
         {trigger}
       </button>
       <Presence show={open} enter="anim-drop-in" exit="anim-drop-out" duration={140}>
         <div
           role="menu"
-          className="absolute top-10 z-50 min-w-[168px] overflow-hidden rounded-tile border border-line bg-raised py-1 shadow-[var(--shadow-pop)] right-0 origin-top-right"
+          className={`absolute z-50 min-w-[168px] overflow-hidden rounded-tile border border-line bg-raised py-1 shadow-[var(--shadow-pop)] ${panel}`}
         >
           {children(() => setOpen(false))}
         </div>
@@ -161,7 +250,7 @@ export function MenuItem({ icon, children, onSelect }: { icon?: ReactNode; child
       role="menuitem"
       type="button"
       onClick={onSelect}
-      className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-[13px] text-ink-2 transition-colors hover:bg-bg-sunk hover:text-ink"
+      className="flex min-h-11 w-full items-center gap-2.5 whitespace-nowrap px-4 text-left text-[15px] text-ink-2 transition-colors hover:bg-bg-sunk hover:text-ink"
     >
       {icon && <span className="text-ink-4">{icon}</span>}
       {children}
@@ -274,7 +363,7 @@ export function Sheet({ open, onClose, title, words, children }: { open: boolean
           <h2 id={titleId} className="text-[17px] font-semibold">
             {title}
           </h2>
-          <button type="button" aria-label={words.close} onClick={onClose} className="grid size-10 place-items-center rounded-full hover:bg-bg-sunk">
+          <button type="button" aria-label={words.close} onClick={onClose} className="grid size-11 place-items-center rounded-full hover:bg-bg-sunk">
             <Icon name="close" size={20} />
           </button>
         </div>
@@ -300,74 +389,39 @@ export function ReaderToolbar({
   onShare: () => void;
   words: ItemWords;
 }) {
-  const [hidden, setHidden] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const starred = useIsStarred(id);
-  useEffect(() => {
-    let last = window.scrollY;
-    let frame = 0;
-    const update = () => {
-      frame = 0;
-      const y = window.scrollY;
-      const end = document.documentElement.scrollHeight - window.innerHeight;
-      if (y < 80 || y > end - 120) {
-        setHidden(false);
-        last = y;
-      } else if (Math.abs(y - last) > 6) {
-        setHidden(y > last);
-        last = y;
-      }
-    };
-    const scroll = () => {
-      if (!frame) frame = requestAnimationFrame(update);
-    };
-    window.addEventListener("scroll", scroll, { passive: true });
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", scroll);
-    };
-  }, []);
   const tool = "press flex flex-col items-center justify-center gap-0.5 rounded-full text-[10.5px] text-ink-3 active:text-accent";
   return (
-    <nav
-      aria-label={words.readingTools}
-      className={`pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(10px,calc(env(safe-area-inset-bottom)-10px))] transition-transform duration-300 ease-[var(--ease-ios)] focus-within:translate-y-0 lg:hidden motion-reduce:transition-none ${hidden ? "translate-y-full" : ""}`}
-    >
-      {error && (
-        <p role="alert" className="glass pointer-events-auto mx-auto mb-2 max-w-[480px] rounded-card px-4 py-2 text-[13px] text-hot">
-          {error}
-        </p>
+    <PhoneActionBar label={words.readingTools} error={error} className={`h-[60px] p-1 ${onOutline ? "grid-cols-4" : "grid-cols-3"}`}>
+      <button
+        type="button"
+        aria-label={starred ? words.unsave : words.save}
+        aria-pressed={starred}
+        className={tool}
+        onClick={() => {
+          const result = toggleStar({ id });
+          setError(result.ok ? null : result.message);
+        }}
+      >
+        <Icon name="bookmark" size={22} filled={starred} />
+        <span>{starred ? words.saved : words.save}</span>
+      </button>
+      {onOutline && (
+        <button type="button" onClick={onOutline} className={tool}>
+          <Icon name="list" size={22} />
+          <span>{words.outline}</span>
+        </button>
       )}
-      <div className={`glass pointer-events-auto mx-auto grid h-[60px] max-w-[480px] rounded-full p-1 ${onOutline ? "grid-cols-4" : "grid-cols-3"}`}>
-        <button
-          type="button"
-          aria-label={starred ? words.unsave : words.save}
-          aria-pressed={starred}
-          className={tool}
-          onClick={() => {
-            const result = toggleStar({ id });
-            setError(result.ok ? null : result.message);
-          }}
-        >
-          <Icon name="bookmark" size={22} filled={starred} />
-          <span>{starred ? words.saved : words.save}</span>
-        </button>
-        {onOutline && (
-          <button type="button" onClick={onOutline} className={tool}>
-            <Icon name="list" size={22} />
-            <span>{words.outline}</span>
-          </button>
-        )}
-        <button type="button" onClick={onShare} className={tool}>
-          <Icon name="share" size={22} />
-          <span>{words.share}</span>
-        </button>
-        <a href={originalUrl} target="_blank" rel="noopener noreferrer" className={tool}>
-          <Icon name="external" size={22} />
-          <span>{words.openOriginal}</span>
-        </a>
-      </div>
-    </nav>
+      <button type="button" onClick={onShare} className={tool}>
+        <Icon name="share" size={22} />
+        <span>{words.share}</span>
+      </button>
+      <a href={originalUrl} target="_blank" rel="noopener noreferrer" className={tool}>
+        <Icon name="external" size={22} />
+        <span>{words.openOriginal}</span>
+      </a>
+    </PhoneActionBar>
   );
 }
 

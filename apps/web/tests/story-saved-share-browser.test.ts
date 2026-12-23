@@ -8,6 +8,7 @@ import type { AddressInfo } from "node:net";
 import { chromium, expect, type Browser, type BrowserContext, type Page, type Route } from "@playwright/test";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
 import { webEnvironment } from "../runtime-env.ts";
+import { v3Origin } from "./v3-proxy.ts";
 
 declare global {
   interface Window {
@@ -20,7 +21,8 @@ declare global {
 }
 const original = "31111111-1111-4111-8111-111111111111",
   canonical = "32222222-2222-4222-8222-222222222222";
-const at = "2026-10-12T00:00:00Z";
+const at = "2026-10-12T00:00:00Z",
+  site = "https://reader.example.test";
 let mode: "public" | "withdrawn" | "failed" | "merged" = "public",
   hold = false;
 let held: Array<() => void> = [],
@@ -158,7 +160,8 @@ before(async () => {
       WEB_HOST: "127.0.0.1",
       PRIVATE_HOST: "private.localhost",
       TRUST_PROXY: "false",
-      API_BASE_URL: base,
+      SITE_URL: site,
+      API_BASE_URL: await v3Origin(base),
       PRIVATE_API_BASE_URL: base,
     }),
     stdio: ["ignore", "pipe", "pipe"],
@@ -253,8 +256,8 @@ test("story references resolve current merged identities, clear text on failure/
   const blocked = await isolateBrowser(context, [origin]);
   const page = await context.newPage();
   await openReaderPage(page, `/story/${original}`);
-  await page.getByRole("button", { name: "收藏事件", exact: true }).click();
-  await expect(page.getByRole("button", { name: "已收藏事件", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "收藏这件事", exact: true }).click();
+  await expect(page.getByRole("button", { name: "已收藏", exact: true })).toHaveAttribute("aria-pressed", "true");
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("amp-starred-items")!));
   assert.deepEqual(Object.keys(saved[0]).sort(), ["id", "savedAt", "type"]);
   assert.equal(saved[0].type, "story");
@@ -362,26 +365,41 @@ async function shareMocks(page: import("@playwright/test").Page) {
     });
   });
 }
-const paths = [`/story/${original}`, "/daily/2026-10-12", "/weekly/2026-W41", "/monthly/2026-10"];
+const eventPath = `/story/${original}`,
+  reports = ["/daily/2026-10-12", "/weekly/2026-W41", "/monthly/2026-10"];
+/** What is shared: an event by the site's own address, as an article is; a report by the address it is open at. */
+const sharedUrl = (path: string) => (path === eventPath ? site : origin) + path;
+/** The event page keeps its ways to share in one menu; a report page has a button for each. */
+const pressCopy = async (page: Page, path: string) => {
+  if (path !== eventPath) return page.getByRole("button", { name: "复制链接", exact: true }).click();
+  await page.getByRole("button", { name: "分享", exact: true }).click();
+  await page.getByRole("menuitem", { name: "复制链接", exact: true }).click();
+};
 test("desktop copies canonical story and report links and never reports a rejected copy as success", { timeout: 30000 }, async (t) => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   t.after(() => context.close());
   await isolateBrowser(context, [origin]);
   const page = await context.newPage();
   await shareMocks(page);
-  for (const path of paths) {
+  for (const path of [eventPath, ...reports]) {
     await openReaderPage(page, path);
-    await page.getByRole("button", { name: "复制链接", exact: true }).click();
+    await pressCopy(page, path);
     await expect(page.getByText("链接已复制", { exact: true })).toBeVisible();
-    assert.deepEqual(await page.evaluate(() => window.__copied), [origin + path]);
+    assert.deepEqual(await page.evaluate(() => window.__copied), [sharedUrl(path)]);
   }
-  await page.evaluate(() => {
-    window.__clipboardOk = false;
-  });
-  await page.getByRole("button", { name: "复制链接", exact: true }).click();
-  await expect(page.getByText("复制失败，请手动复制地址栏中的链接。", { exact: true })).toBeVisible();
-  await expect(page.getByText("链接已复制", { exact: true })).toHaveCount(0);
-  assert.equal(await page.evaluate(() => window.__legacyCopies), 1);
+  for (const [path, failed] of [
+    [reports[2]!, "复制失败，请手动复制地址栏中的链接。"],
+    [eventPath, "暂时无法复制，请使用浏览器分享。"],
+  ] as const) {
+    if (new URL(page.url()).pathname !== path) await openReaderPage(page, path);
+    await page.evaluate(() => {
+      window.__clipboardOk = false;
+    });
+    await pressCopy(page, path);
+    await expect(page.getByText(failed, { exact: true })).toBeVisible();
+    await expect(page.getByText("链接已复制", { exact: true })).toHaveCount(0);
+    assert.equal(await page.evaluate(() => window.__legacyCopies), 1);
+  }
 });
 test("mobile invokes system sharing for events and all report kinds, and treats cancellation separately from failure", { timeout: 30000 }, async (t) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -389,11 +407,12 @@ test("mobile invokes system sharing for events and all report kinds, and treats 
   await isolateBrowser(context, [origin]);
   const page = await context.newPage();
   await shareMocks(page);
-  for (const path of paths) {
+  for (const path of [eventPath, ...reports]) {
     await openReaderPage(page, path);
     await page.getByRole("button", { name: "分享", exact: true }).click();
-    await expect(page.getByText("分享已完成", { exact: true })).toBeVisible();
-    assert.equal((await page.evaluate(() => window.__shares))[0]!.url, origin + path);
+    // On the event page the device's own sheet has already said it.
+    if (path !== eventPath) await expect(page.getByText("分享已完成", { exact: true })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.__shares.map((share) => share.url))).toEqual([sharedUrl(path)]);
     assert.deepEqual(await page.evaluate(() => window.__copied), []);
   }
   await page.evaluate(() => {
@@ -409,4 +428,26 @@ test("mobile invokes system sharing for events and all report kinds, and treats 
   await expect(page.getByText("分享失败，请重试或复制链接。", { exact: true })).toHaveCount(0);
   await expect(page.getByText("分享已完成", { exact: true })).toHaveCount(0);
   assert.deepEqual(await page.evaluate(() => window.__copied), []);
+});
+test("a phone whose share sheet fails gets the event's link copied instead; closing the sheet copies nothing", { timeout: 30000 }, async (t) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  t.after(() => context.close());
+  await isolateBrowser(context, [origin]);
+  const page = await context.newPage();
+  await shareMocks(page);
+  await openReaderPage(page, eventPath);
+  const share = page.getByRole("button", { name: "分享", exact: true });
+  await page.evaluate(() => {
+    window.__shareMode = "cancel";
+  });
+  await share.click();
+  await expect.poll(() => page.evaluate(() => window.__shares.length)).toBe(1);
+  await expect(page.getByText("链接已复制", { exact: true })).toHaveCount(0);
+  assert.deepEqual(await page.evaluate(() => window.__copied), []);
+  await page.evaluate(() => {
+    window.__shareMode = "fail";
+  });
+  await share.click();
+  await expect(page.getByText("链接已复制", { exact: true })).toBeVisible();
+  assert.deepEqual(await page.evaluate(() => window.__copied), [`${story.title}\n${sharedUrl(eventPath)}`]);
 });

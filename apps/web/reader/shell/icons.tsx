@@ -118,6 +118,8 @@ const PATHS = {
     </>
   ),
   minus: <path d="M5 12h14" />,
+  // The event page's order of reports (TASK-1043).
+  sort: <path d="M8 5v14M8 19l-3-3M8 19l3-3M16 19V5M16 5l-3 3M16 5l3 3" />,
   filter: (
     <>
       <path d="M3 7h6m4 0h8M3 17h10m4 0h4" />

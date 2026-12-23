@@ -416,18 +416,18 @@ for (const width of [1440, 390])
         // The trend: one place per published period; the pointer over a period reads that period's published price.
         const all = trendPoints(copper);
         assert.equal(all.length, 60);
-        const plot = page.locator(`${detail} [data-trend-plot]`);
+        const plot = page.locator(`${detail} [data-scrub-plot]`);
         const d = (await page.locator(`${detail} [data-trend-line]`).getAttribute("d"))!;
         assert.equal(d.match(/[ML]/g)!.length, all.length, "one vertex per published day");
         assert.doesNotMatch(d, /[CSQTA]/i);
         const geometry = chartGeometry(all, { width: 640, height: 280, top: 16, bottom: 8, left: 0, right: 6 });
         assert.equal(d, geometry.line, "the line in the page is the one the published periods give");
-        const box = await inView(page, `${detail} [data-trend-plot]`);
+        const box = await inView(page, `${detail} [data-scrub-plot]`);
         const stats = rangeStats(all);
         for (const index of new Set([0, 1, 12, 28, 29, 42, all.indexOf(stats.high), all.indexOf(stats.low), all.length - 2, all.length - 1])) {
           const point = all[index]!;
           await page.mouse.move(box.x + (geometry.marks[index]!.x / 640) * box.width, box.y + box.height / 2);
-          assert.equal(await textOf(page, `${detail} [data-trend-tip]`), `${short(point.label)} · ${priceText(point.raw, null)}`, `period ${index}`);
+          assert.equal(await textOf(page, `${detail} [data-scrub-tip]`), `${short(point.label)} · ${priceText(point.raw, null)}`, `period ${index}`);
           // The marker sits on the line at that period, not merely near the pointer. (Polled: with reduced motion
           // the site ends every transition within a frame instead of removing it.)
           const expected = box.y + (geometry.marks[index]!.y / 280) * box.height;
@@ -439,18 +439,18 @@ for (const width of [1440, 390])
             .toBe(true);
         }
         await page.mouse.move(box.x + box.width / 2, box.y - 30);
-        await expect(page.locator(`${detail} [data-trend-tip]`), "the reading goes when the pointer leaves").toHaveCount(0);
+        await expect(page.locator(`${detail} [data-scrub-tip]`), "the reading goes when the pointer leaves").toHaveCount(0);
         // From the keyboard: period by period.
         await plot.focus();
         await page.keyboard.press("End");
-        assert.ok((await textOf(page, `${detail} [data-trend-tip]`)).endsWith("12,075.50"));
+        assert.ok((await textOf(page, `${detail} [data-scrub-tip]`)).endsWith("12,075.50"));
         await page.keyboard.press("ArrowLeft");
-        assert.equal(await textOf(page, `${detail} [data-trend-tip]`), `${short(all.at(-2)!.label)} · ${priceText(all.at(-2)!.raw, null)}`);
+        assert.equal(await textOf(page, `${detail} [data-scrub-tip]`), `${short(all.at(-2)!.label)} · ${priceText(all.at(-2)!.raw, null)}`);
         assert.equal(await plot.getAttribute("aria-valuetext"), `${short(all.at(-2)!.label)} ${priceText(all.at(-2)!.raw, null)} ${copper.unit}`);
         await page.keyboard.press("Home");
-        assert.equal(await textOf(page, `${detail} [data-trend-tip]`), `${short(all[0]!.label)} · ${priceText(all[0]!.raw, null)}`);
+        assert.equal(await textOf(page, `${detail} [data-scrub-tip]`), `${short(all[0]!.label)} · ${priceText(all[0]!.raw, null)}`);
         await page.keyboard.press("Escape");
-        await expect(page.locator(`${detail} [data-trend-tip]`)).toHaveCount(0);
+        await expect(page.locator(`${detail} [data-scrub-tip]`)).toHaveCount(0);
         // The summary under the trend is of the periods shown.
         const tiles = await page
           .locator(`${detail} [data-trend-stat]`)
@@ -488,9 +488,9 @@ for (const width of [1440, 390])
           chartGeometry(trendPoints(quoteOf(PRICES, "nbs.copper")), { width: 640, height: 280, top: 16, bottom: 8, left: 0, right: 6 }).line,
         );
         assert.equal(stepped.match(/H/g)!.length, TEN_DAY.length);
-        const steppedBox = await inView(page, `${detail} [data-trend-plot]`);
+        const steppedBox = await inView(page, `${detail} [data-scrub-plot]`);
         await page.mouse.move(steppedBox.x + steppedBox.width * 0.02, steppedBox.y + steppedBox.height / 2);
-        assert.equal(await textOf(page, `${detail} [data-trend-tip]`), "9月下旬 · 99,800.0");
+        assert.equal(await textOf(page, `${detail} [data-scrub-tip]`), "9月下旬 · 99,800.0");
         await page.mouse.move(steppedBox.x + steppedBox.width / 2, steppedBox.y - 30);
         await page.locator(`${detail} [data-other="mofcom.copper"]`).click();
         await page.waitForURL((url) => url.searchParams.get("q") === "mofcom.copper");
@@ -571,7 +571,7 @@ test("a finger resting on the trend reads the period under it; the longest readi
   /** The reading is inside the window and inside every ancestor that cuts off what overflows it. */
   const whole = (page: Page, detail: string) =>
     page.evaluate((selector) => {
-      const tip = document.querySelector(`${selector} [data-trend-tip]`)!;
+      const tip = document.querySelector(`${selector} [data-scrub-tip]`)!;
       const box = tip.getBoundingClientRect();
       const cut: string[] = [];
       if (box.left < 0 || box.right > document.documentElement.clientWidth) cut.push("window");
@@ -599,20 +599,20 @@ test("a finger resting on the trend reads the period under it; the longest readi
   const desktop = await open(1280, "zh");
   try {
     const detail = detailOf(390);
-    const tip = page.locator(`${detail} [data-trend-tip]`);
+    const tip = page.locator(`${detail} [data-scrub-tip]`);
     const session = await context.newCDPSession(page);
     for (const width of [390, 360]) {
       await page.setViewportSize({ width, height: 844 });
       await page.goto(`${webs.new.origin}/metals?m=gold&r=1y`, { waitUntil: "networkidle" });
       await expect.poll(async () => (await page.locator(`${detail} [data-trend-line]`).getAttribute("d"))!.match(/[ML]/g)!.length).toBe(year.length);
       // The page has taken over: the keyboard reads the latest period, and leaving clears it.
-      await page.locator(`${detail} [data-trend-plot]`).focus();
+      await page.locator(`${detail} [data-scrub-plot]`).focus();
       await page.keyboard.press("End");
       await expect(tip).toHaveText(reading(last));
       await page.keyboard.press("Escape");
       await expect(tip).toHaveCount(0);
       await page.evaluate((selector) => {
-        const plot = document.querySelector(`${selector} [data-trend-plot]`)!;
+        const plot = document.querySelector(`${selector} [data-scrub-plot]`)!;
         plot.setAttribute("data-test-moves", "0");
         plot.addEventListener("pointermove", () => plot.setAttribute("data-test-moves", String(Number(plot.getAttribute("data-test-moves")) + 1)));
       }, detail);
@@ -620,12 +620,12 @@ test("a finger resting on the trend reads the period under it; the longest readi
         ["left", first],
         ["right", last],
       ] as const) {
-        const box = await inView(page, `${detail} [data-trend-plot]`);
+        const box = await inView(page, `${detail} [data-scrub-plot]`);
         const x = edge === "left" ? box.x + 0.1 : box.x + box.width - 0.1;
         try {
           await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: box.y + box.height / 2 }] });
           await expect(tip, `${width}px, a touch at the ${edge} edge that does not move`).toHaveText(reading(point));
-          await expect(page.locator(`${detail} [data-trend-plot]`)).toHaveAttribute("data-test-moves", "0");
+          await expect(page.locator(`${detail} [data-scrub-plot]`)).toHaveAttribute("data-test-moves", "0");
           assert.equal(await page.locator(`${detail} [data-trend-at]`).count(), 1, "the pressed period has its own marker");
           assert.deepEqual(await whole(page, detail), { cut: [], wraps: false }, `${width}px, ${edge} edge: the whole date and price show`);
         } finally {
@@ -641,12 +641,12 @@ test("a finger resting on the trend reads the period under it; the longest readi
     // With a pointer on a wide screen: the same reading at the left edge, gone when the pointer leaves.
     const wide = detailOf(1280);
     await desktop.page.goto(`${webs.new.origin}/metals?m=gold&r=1y`, { waitUntil: "networkidle" });
-    const box = await inView(desktop.page, `${wide} [data-trend-plot]`);
+    const box = await inView(desktop.page, `${wide} [data-scrub-plot]`);
     await desktop.page.mouse.move(box.x + 0.1, box.y + box.height / 2);
-    await expect(desktop.page.locator(`${wide} [data-trend-tip]`)).toHaveText(reading(first));
+    await expect(desktop.page.locator(`${wide} [data-scrub-tip]`)).toHaveText(reading(first));
     assert.deepEqual(await whole(desktop.page, wide), { cut: [], wraps: false });
     await desktop.page.mouse.move(box.x + box.width / 2, box.y - 30);
-    await expect(desktop.page.locator(`${wide} [data-trend-tip]`)).toHaveCount(0);
+    await expect(desktop.page.locator(`${wide} [data-scrub-tip]`)).toHaveCount(0);
     assert.deepEqual([...errors, ...desktop.errors], []);
     assert.deepEqual([...blocked, ...desktop.blocked], []);
   } finally {
@@ -750,7 +750,7 @@ test("no prices yet, and prices that cannot be read, each say so and leave a way
         assert.equal((await page.goto(`${webs.new.origin}${path}`, { waitUntil: "networkidle" }))?.status(), 200);
         const empty = await textOf(page, "[data-metals]");
         assert.ok(empty.includes(words.empty) && empty.includes("合成入口"), empty);
-        assert.equal(await page.locator("[data-metal-list], [data-detail-panel], [data-trend-plot]").count(), 0);
+        assert.equal(await page.locator("[data-metal-list], [data-detail-panel], [data-scrub-plot]").count(), 0);
 
         state.scenario = "unavailable";
         const response = await page.goto(`${webs.new.origin}${path}`, { waitUntil: "networkidle" });

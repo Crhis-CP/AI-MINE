@@ -85,7 +85,11 @@ export function llmsTxt(opts: {
   lines.push(`- [分类 RSS](${u(`/feed/category/${CATEGORY_KEYS[0]}.xml`)}): 按分类订阅精选，slug 支持 ${CATEGORY_KEYS.join(" / ")}`);
   lines.push(`- [公开 API v3 · 资讯列表](${u("/api/v3/items")}): JSON；view=all/featured，支持分类、来源、关键词、日期及 next_cursor 分页`);
   lines.push(`- [公开 API v3 · 当前热点](${u("/api/v3/hot")}): 当前热点及从1开始的rank；使用返回的ID读取事件`);
-  lines.push(`- [公开 API v3 · 事件](${u("/api/v3/events")}): 事件列表；详情 /api/v3/events/{id}，发展线 /api/v3/stories/{id}`);
+  lines.push(`- [公开 API v3 · 事件](${u("/api/v3/events")}): 事件列表；详情 /api/v3/events/{id}`);
+  lines.push(
+    `- 公开 API v3 · 一件事的来龙去脉：${u("/api/v3/stories")}/{id} 给出进展、变化前后的说法、下一步的日子和全部报道；一次读多件用 ${u("/api/v3/stories")}?ids=（逗号分隔，最多 60 个）`,
+  );
+  lines.push(`- [公开 API v3 · 接下来的日子](${u("/api/v3/milestones")}): 报道里写明日子的下一步，按日子先后排；读不出具体哪天的不收`);
   lines.push(`- [公开 API v3 · 报告目录](${u("/api/v3/reports")}): type=daily/weekly/monthly；详情使用列表返回的ID访问 /api/v3/reports/{id}`);
   lines.push(`- [公开 API v3 · 当前全部精选](${u("/api/v3/featured/snapshot")}): 首次完整快照；按 next_page 翻页，后续使用保存的 cursor 获取变化`);
   lines.push(`- [公开 API v3 · 精选增量](${u("/api/v3/featured/changes")}): 只返回新增、更正和撤选；需要 cursor`);
