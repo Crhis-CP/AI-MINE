@@ -985,6 +985,27 @@ class RollBackTests(Case):
         self.tick(61)
         return looks[look - 1]
 
+    def test_a_return_that_began_is_known_by_what_runs(self):
+        """Seen in the last review: on a full disk the record still said "observe", so half a site was watched again, or handed over."""
+        def change():
+            self.world.broken[NEW[:12]] = ["health"]
+            self.world.fill()
+            self.world.stuck.add("web")
+        for follow in ("tick", "handover"):
+            with self.subTest(follow):
+                self.setUp()
+                self.while_watching(change)
+                self.assertIn("有容器删不掉", self.world.settings["auto_update.status"]["message"])
+                self.world.stuck.clear()
+                self.world.full, said = None, set()
+                self.world.on_command = lambda _: said.add(self.world.settings["auto_update.status"]["message"])
+                if follow == "tick":
+                    self.tick()
+                else:
+                    FakeUpdater(self.world).handover()
+                self.assert_on(OLD)
+                self.assertFalse([message for message in said if "再盯" in message])
+
     def test_a_version_that_takes_the_database_down_goes_back(self):
         """Seen in the review: a database that is away proved nothing, so the version that kept it away was never taken back."""
         since = self.while_watching(lambda: self.world.broken.update({NEW[:12]: ["database"]}))
@@ -2127,6 +2148,16 @@ class SetUpTests(Case):
         self.refused("还没有自动更新程序")
         for tools in ("amp-release:latest", "ghcr.io/crhis-cp/ai-mine:main", "ghcr.io/crhis-cp/ai-mine@sha256:12"):
             self.refused("sha256", tools=tools)
+
+    def test_no_proof_without_room(self):
+        """Seen in the last review: with the worker down, exchanging the worker alone passed for the proof."""
+        self.world.fill()
+        self.world.full = 3 * auto_update.RESERVE
+        self.world.of("worker")[0]["running"] = False
+        before = {box["since"] for role in auto_update.SITE for box in self.world.of(role)}
+        with self.assertRaisesRegex(Problem, "演练没有做完：硬盘快满了"):
+            self.set_up()
+        self.assertEqual((self.mode, {box["since"] for role in auto_update.SITE for box in self.world.of(role)}), ("shadow", before))
 
     def test_a_failed_proof_leaves_it_off_and_the_timer_goes_on_trying(self):
         self.world.on_command = lambda line: self.world.broken.update({OLD[:12]: ["health"]}) if " up -d" in line else None

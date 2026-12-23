@@ -1375,7 +1375,7 @@ class Updater:
             try:
                 self.set_aside()
             except Problem:
-                if self.runs(old, ("worker",)) or not self.env_restored(old):
+                if first or self.runs(old, ("worker",)) or not self.env_restored(old):
                     raise
                 site = False  # The other version's worker goes all the same: it may be what fills the disk.
         if site or not self.runs(old, ("worker",)):
@@ -1516,11 +1516,11 @@ class Updater:
             self.abort(state, attempt, Problem("interrupted", "上次安装在切换前被打断"))
         elif phase == "finish":
             self.finish(state, attempt)
-        elif phase == "observe" and watch and attempt["boot"] == boot_id() and not attempt.get("observed_again"):
+        elif phase == "observe" and watch and attempt["boot"] == boot_id() and not attempt.get("observed_again") and self.runs(attempt):
             attempt["observed_again"] = True
             self.carry_on(state, attempt)
-        else:
-            why = {"observe": "观察期内服务器重启过，或者连续两次没有观察完", "switch": "切换到一半时被打断"}
+        else:  # On a full disk a return that has begun still says "observe", but then its containers are not all there.
+            why = {"observe": "没有观察完（服务器重启过、连续两次被打断，或者它的容器没有都在运行）", "switch": "切换到一半时被打断"}
             self.roll_back(state, attempt, why.get(phase, "继续上次没有完成的退回"))
 
     def revocable(self, state, live):
@@ -1776,8 +1776,8 @@ class Updater:
                 os.replace(self.home / "attempt.json", self.home / f"attempt-unreadable-{time.time_ns()}.json")
                 self.log("上一次安装的记录读不懂，已经挪到一边，没法替你收拾。下面写着网站现在的样子")
             try:
-                if attempt and attempt["phase"] == "observe" and env_value(self.env_text(), "AMP_RELEASE") == attempt["release"]:
-                    # It runs and only was being watched, so it stays, and `rollback` and a revocation have to find the way back from it.
+                if attempt and attempt["phase"] == "observe" and self.runs(attempt):
+                    # It only was being watched, so it stays, and `rollback` and a revocation have to find the way back from it.
                     write_json(self.home / "installed.json", {**attempt, "installed_at": stamp(now())})
                     self.close(attempt, "handover", "人工接手")
                 elif attempt:
