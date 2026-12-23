@@ -324,13 +324,13 @@
       },
       "importance": 1,
       "themes": ["trade_transport", "labour_community"],
-      "headline": "专门接送矿工的客车，行李舱可以不装",
-      "summary": "只管专门接送矿区、油气区和其他生产区员工的车。其他安全要求照旧，行李不能散放、不能挡过道。",
+      "headline": "专门接送矿工的天然气客车，行李舱可以不装",
+      "summary": "只管专门接送矿区、油气区和其他生产区员工的车。其他技术和安全要求照旧。",
       "changes": [
         {
           "item": "矿区员工客车",
           "change": "changed",
-          "now": "行李舱可以不装，装了也不限最小容积；烧压缩天然气的，发动机前置后置都行",
+          "now": "专门接送员工的天然气客车：行李舱可以不装，装了也不限最小容积；发动机前置后置都行",
           "before": "行李舱按每名乘客 0.1 立方米算最小容积",
           "before_from": {
             "title": "交通秘书处第90/2026号决议的说明部分",
@@ -338,13 +338,15 @@
             "clause": "说明部分",
             "quote": "inferior al volumen mínimo previsto por la normativa vigente … el parámetro de CERO COMA UNO METROS CÚBICOS (0,1 m3) por pasajero previsto en el Manual"
           },
+          "note": "发动机前置后置都行，第57/2024号决议第26条原来就准。",
           "clause": "第1条",
-          "quote": "propulsados a gas natural comprimido (GNC) podrán ser con motorización delantera o trasera. La instalación de bodegas será optativa y, en caso de contar con ellas, no estará sujeta a un requisito mínimo de volumen"
+          "quote": "Los vehículos destinados exclusivamente al traslado de personal afectado a actividades productivas, mineras o hidrocarburíferas propulsados a gas natural comprimido (GNC) podrán ser con motorización delantera o trasera. La instalación de bodegas será optativa y, en caso de contar con ellas, no estará sujeta a un requisito mínimo de volumen"
         }
       ],
       "derived": {
         "2026-12-01": "公布次日生效（第4条）"
-      }
+      },
+      "open": ["行李舱那句没再写是哪种车：只管天然气车，还是所有专门接送员工的车，条文没说清。"]
     }
   ]
 }

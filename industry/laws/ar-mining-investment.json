@@ -203,7 +203,7 @@
           "rule": "invest-stable",
           "change": "restated",
           "now": "30 年，从提交可行性研究那天算起",
-          "note": "不在保证里的：增值税等间接税、社保缴费。有期限的老优惠到期、有期限的税延期，也不算加税。",
+          "note": "增值税一直不在保证里。2001 年起写明：间接税、社保缴费也不在；有期限的老优惠到期、有期限的税延期，不算加税。",
           "clause": "第8、9条",
           "quote": "gozarán de estabilidad fiscal por el término de treinta (30) años contados a partir de la fecha de presentación de su estudio de factibilidad … 4.2. La prórroga de la vigencia de las normas sancionadas por tiempo determinado … 4.3. La caducidad de exenciones, excepciones u otras medidas dictadas por tiempo determinado … 4.5. Los aportes y contribuciones con destino al Sistema Unico de Seguridad Social y los impuestos indirectos … Las disposiciones del presente Título no alcanzan al Impuesto al Valor Agregado"
         },
@@ -378,6 +378,13 @@
           "rule": "invest-report",
           "change": "changed",
           "now": "所得税申报截止后 30 天内，附独立专业人员的评估报告",
+          "before": "期限一样，不用附报告",
+          "before_from": {
+            "title": "法律 24.196（1993 年的原文）",
+            "url": "https://www.argentina.gob.ar/normativa/nacional/norma-594/texto",
+            "clause": "第18条",
+            "quote": "Anualmente dentro de los treinta (30) días a partir del vencimiento para la presentación de la declaración jurada del impuesto a las ganancias, los inscriptos deberán presentar una declaración jurada donde se indiquen los trabajos e inversiones efectivamente realizados"
+          },
           "clause": "第2条",
           "quote": "Anualmente, dentro de los TREINTA (30) días a partir del vencimiento para la presentación de la declaración jurada del impuesto a las ganancias, los inscriptos deberán presentar una declaración jurada con el detalle de los trabajos e inversiones efectivamente realizados … un informe evaluador de un profesional técnico independiente"
         },
@@ -385,10 +392,18 @@
           "item": "勘查资料",
           "change": "changed",
           "now": "交给国家地质矿产局（SEGEMAR）的资料库，供公众查",
+          "before": "交给矿业秘书处的资料库，一样供公众查",
+          "before_from": {
+            "title": "法律 24.196（1993 年的原文）",
+            "url": "https://www.argentina.gob.ar/normativa/nacional/norma-594/texto",
+            "clause": "第27条",
+            "quote": "Esta se incorporará al Banco de Datos de la Secretaría de Minería, cuyo objetivo es el de registrar para consulta pública toda la información geológica del territorio nacional"
+          },
           "clause": "第4条",
           "quote": "deberán aportar a la Autoridad de Aplicación la información geológica de superficie de las áreas exploradas. Esta se incorporará al Banco de Datos administrado por el SERVICIO GEOLÓGICO MINERO ARGENTINO (SEGEMAR) … cuyo objetivo es el de registrar para consulta pública"
         }
-      ]
+      ],
+      "summary": "交的期限没变。勘查资料改交国家地质矿产局，照旧供公众查。"
     },
     {
       "id": "ar-sm-21-2026",
@@ -472,21 +487,35 @@
       },
       "importance": 4,
       "themes": ["investment_company", "tax_finance", "trade_transport"],
-      "headline": "矿业投资优惠的细则整份重写，审批都有了期限",
-      "summary": "1993 年的细则换成新的：税负稳定 60 个工作日内批，勘探退税两道各 30 个工作日，进口申报 5 个工作日内转给海关。离矿 500 公里以内的加工厂也能享受。",
+      "headline": "矿业投资优惠的细则整份重写：退税审得更快，加工厂放宽到 500 公里",
+      "summary": "1993 年的细则换成新的。税务局审勘探退税从 60 个工作日减到 30 个，税负稳定的期限从交申请那天算起。离矿 500 公里以内的加工厂也能享受。",
       "changes": [
         {
           "rule": "invest-stable-days",
           "change": "changed",
-          "now": "材料齐全后 60 个工作日内批",
+          "now": "交上去 60 个工作日内批；要补材料的，从补齐那天算",
+          "before": "省市先报税目，最多 60 个工作日；收到后 60 个工作日内发证明",
+          "before_from": {
+            "title": "旧细则，第2686/1993号令",
+            "url": "https://www.argentina.gob.ar/normativa/nacional/norma-9373/texto",
+            "clause": "第10、20条",
+            "quote": "dentro de los SESENTA (60) días de recibida la solicitud. La autoridad de aplicación emitirá el certificado que establece el Artículo 10 de la Ley N.24.196, dentro de los SESENTA (60) días contados a partir de la recepción de la información de las provincias y municipios … se computarán únicamente los días hábiles administrativos"
+          },
           "clause": "附件第8条",
-          "quote": "dictará el acto de aprobación de la solicitud de estabilidad fiscal del proyecto de inversión minero dentro de los SESENTA (60) días hábiles administrativos contados desde la presentación de dicha solicitud",
+          "quote": "dictará el acto de aprobación de la solicitud de estabilidad fiscal del proyecto de inversión minero dentro de los SESENTA (60) días hábiles administrativos contados desde la presentación de dicha solicitud, o desde que la situación hubiera sido regularizada como consecuencia de las intimaciones cursadas",
           "in": "anexo"
         },
         {
           "rule": "invest-vat-days",
           "change": "changed",
           "now": "矿业秘书处 30 个工作日内审完，税务局再在 30 个工作日内决定",
+          "before": "矿业局 20 个工作日内要求补材料，没写多久审完；税务局受理后 60 个工作日内决定",
+          "before_from": {
+            "title": "税务局第1641/2004号和矿业秘书处第11/2004号联合决议",
+            "url": "https://www.argentina.gob.ar/normativa/nacional/norma-93035/texto",
+            "clause": "第5、10条",
+            "quote": "requerirá, dentro de los VEINTE (20) días hábiles administrativos inmediatos siguientes al de la presentación, que se subsanen las omisiones o deficiencias observadas … dentro del plazo de SESENTA (60) días hábiles administrativos contados a partir de la fecha en que la solicitud resulte formalmente admisible"
+          },
           "clause": "附件第14条之二",
           "quote": "deberá expedirse sobre la pertinencia técnica de la solicitud dentro del plazo de TREINTA (30) días hábiles administrativos … el que no podrá exceder de TREINTA (30) días hábiles administrativos contados desde la admisibilidad formal de la solicitud",
           "in": "anexo"
@@ -529,13 +558,20 @@
           "rule": "invest-plan",
           "change": "changed",
           "now": "财年结束后 30 个工作日内报；计划可以自己改，年报里说明",
+          "before": "细则没写哪天报；计划也可以自己改，改动随次年3月31日前的更新一起报",
+          "before_from": {
+            "title": "旧细则，第2686/1993号令",
+            "url": "https://www.argentina.gob.ar/normativa/nacional/norma-9373/texto",
+            "clause": "第2、25条",
+            "quote": "Las comunicaciones sobre las modificaciones anuales deberán ser presentadas hasta el 31 de marzo del año siguiente … éste podrá introducir libremente modificaciones a dicho programa sin necesidad de autorización, pero deberá informarlas a la autoridad de aplicación anualmente, en la misma oportunidad que se establece en el Artículo 2, párrafo cuarto"
+          },
           "clause": "附件第25条",
           "quote": "deberá ser presentada, anualmente, dentro de los TREINTA (30) días hábiles administrativos contados desde el cierre del ejercicio fiscal inmediato anterior … podrá introducir libremente modificaciones al programa de inversión proyectado sin necesidad de autorización previa, pero deberá informarlas",
           "in": "anexo"
         },
         {
           "rule": "invest-change",
-          "change": "changed",
+          "change": "restated",
           "now": "次年3月31日前更新登记",
           "clause": "附件第2条之二",
           "quote": "Cualquier adecuación deberá comunicarse hasta el 31 de marzo del año calendario siguiente al de la modificación",
@@ -545,7 +581,13 @@
           "item": "离矿多远的加工厂也能享受",
           "change": "changed",
           "now": "离矿 500 公里以内，矿石至少 50% 来自国内的这些矿；缺基础设施的地方可以特批再远",
-          "note": "比原来放宽，细则的理由部分这么说，没写原来是多少",
+          "before": "离矿 200 公里以内；至少 50% 和特批再远，原来就有",
+          "before_from": {
+            "title": "旧细则第5条（第1089/2003号令改过的）",
+            "url": "https://www.argentina.gob.ar/normativa/nacional/norma-84851/texto",
+            "clause": "第1条",
+            "quote": "instalados dentro del radio de DOSCIENTOS (200) kilómetros de los yacimientos ubicados en territorio nacional, que les provean no menos del CINCUENTA POR CIENTO (50%) en peso de sus insumos minerales … podrá extender sin límite el radio determinado en el presente artículo cuando no existiere la infraestructura necesaria"
+          },
           "clause": "附件第5条",
           "quote": "Se considerarán regionalmente integrados con las explotaciones mineras los procesos de tratamiento de minerales instalados dentro del radio de QUINIENTOS KILÓMETROS (500 km) de los yacimientos ubicados en territorio nacional, que les provean no menos del CINCUENTA POR CIENTO (50 %) en peso de sus insumos minerales … podrá extender sin límite el radio determinado en el presente artículo cuando no existiere la infraestructura necesaria",
           "in": "anexo"
@@ -603,6 +645,13 @@
           "item": "2004 年的联合程序",
           "change": "removed",
           "now": null,
+          "before": "一年最多申请 2 次；先交矿业局，审完由它转给税务局",
+          "before_from": {
+            "title": "税务局第1641/2004号和矿业秘书处第11/2004号联合决议",
+            "url": "https://www.argentina.gob.ar/normativa/nacional/norma-93035/texto",
+            "clause": "第3、4、6条",
+            "quote": "Los contribuyentes podrán efectuar hasta un máximo de DOS (2) presentaciones originales de solicitud de devolución por cada año calendario … El trámite del pedido de devolución se iniciará mediante la presentación de una nota con carácter de declaración jurada, ante la DIRECCION NACIONAL DE MINERIA … La DIRECCION NACIONAL DE MINERIA dependiente de la SECRETARIA DE MINERIA, de corresponder, remitirá el expediente —conteniendo toda la información presentada—, a la ADMINISTRACION FEDERAL DE INGRESOS PUBLICOS"
+          },
           "clause": "第1条",
           "quote": "Abrogar la Resolución General Conjunta N° 1.641 de la ex ADMINISTRACIÓN FEDERAL DE INGRESOS PÚBLICOS y N° 11 de la SECRETARÍA DE MINERÍA"
         },
@@ -660,6 +709,13 @@
           "rule": "invest-vat-how",
           "change": "changed",
           "now": "在税务局 SIR 系统申请，一年最多 4 次（3、6、9、12 月），附独立会计师报告",
+          "before": "先交矿业局，一年最多 2 次，也要附独立会计师报告",
+          "before_from": {
+            "title": "税务局第1641/2004号和矿业秘书处第11/2004号联合决议",
+            "url": "https://www.argentina.gob.ar/normativa/nacional/norma-93035/texto",
+            "clause": "第3、4条",
+            "quote": "Los contribuyentes podrán efectuar hasta un máximo de DOS (2) presentaciones originales de solicitud de devolución por cada año calendario … El trámite del pedido de devolución se iniciará mediante la presentación de una nota con carácter de declaración jurada, ante la DIRECCION NACIONAL DE MINERIA … Un informe extendido por contador público independiente"
+          },
           "clause": "附件三B章b项、E章",
           "quote": "Podrán presentarse hasta un máximo de CUATRO (4) solicitudes por año calendario -coincidentes con los meses de marzo, junio, septiembre y diciembre- … deberá acompañarse -en todos los casos- de un informe profesional … El informe deberá ser extendido por contador público independiente",
           "in": "anexo"
@@ -668,6 +724,13 @@
           "item": "退税能怎么用",
           "change": "changed",
           "now": "抵自己的其他税、抵社保费，或者退现金",
+          "before": "批下来 5 个工作日内付钱；欠社保的要先还清",
+          "before_from": {
+            "title": "税务局第1641/2004号和矿业秘书处第11/2004号联合决议",
+            "url": "https://www.argentina.gob.ar/normativa/nacional/norma-93035/texto",
+            "clause": "第10、23条",
+            "quote": "El pago se hará efectivo dentro de los CINCO (5) días hábiles administrativos inmediatos siguientes a la fecha de emisión de la aludida comunicación … Los responsables que tengan deudas por aportes y/o contribuciones con destino al Sistema Unico de Seguridad Social, deberán cancelar las mismas, como condición previa a la devolución"
+          },
           "clause": "附件三B章a项",
           "quote": "podrán ser utilizados únicamente para: 1. Cancelar deudas por impuestos propios (artículo 17). 2. Cancelar deudas por aportes y contribuciones de la seguridad social (artículo 18). 3. Solicitar la devolución (artículo 20).",
           "in": "anexo"
@@ -686,7 +749,7 @@
         "2026": "第3条：período de solicitud de recupero marzo 2026",
         "12 月": "diciembre"
       },
-      "open": ["以前的办法（2004 年第1.641号联合决议和第1.761号决议）没取到：退下来的税以前能不能抵别的税、抵社保费，没查到。"]
+      "open": ["税务局第1.761号决议（这份把它废了）没取到。"]
     },
     {
       "id": "ar-sm-64-2026",
@@ -756,7 +819,8 @@
         {
           "title": "矿业秘书处第53/2022号决议"
         }
-      ]
+      ],
+      "open": ["作废的 8 份决议，条文没取到；它们管什么，是照这份决议的说明部分写的。"]
     },
     {
       "id": "ar-sm-66-2026",
@@ -788,7 +852,7 @@
       "importance": 2,
       "themes": ["tax_finance"],
       "headline": "勘探退税要交两边：税务局填表，矿业秘书处交材料",
-      "summary": "钱付清、环评先批下来，才能退。以前已经提交的按老办法办完，也可以撤回，改用新系统重新申请。",
+      "summary": "矿权、环评这些前提，原来就有。以前已经提交的按老办法办完，也可以撤回，改用新系统重新申请。",
       "changes": [
         {
           "rule": "invest-vat-how",
@@ -801,14 +865,23 @@
         {
           "item": "能退的前提",
           "change": "changed",
-          "now": "登记以后花的钱，已经付清；那段时间没被停过优惠；探矿权或采矿权在自己名下；环评在勘探前就批了",
+          "now": "登记以后花的钱，已全部付清；那段时间没被停过优惠；探矿权或采矿权在自己名下；环评在勘探前就批了",
+          "before": "探矿权或采矿权在自己名下、环评先批、税款已经付清，原来就要",
+          "before_from": {
+            "title": "税务局第1641/2004号和矿业秘书处第11/2004号联合决议",
+            "url": "https://www.argentina.gob.ar/normativa/nacional/norma-93035/texto",
+            "clause": "第2、4条",
+            "quote": "Permisos exclusivos de exploración vigentes, otorgados por la autoridad minera competente … La aprobación del Informe de Impacto Ambiental (artículos 252, 253 y concordantes del Código de Minería), otorgada con carácter previo a las actividades exploratorias alcanzadas por el régimen … que acrediten los respectivos pagos y la cancelación total del impuesto al valor agregado"
+          },
+          "note": "登记以后花的才算，2003 年的细则就这么写。",
           "clause": "附件第2条",
           "quote": "hayan sido generados con posterioridad a la fecha de notificación del acto administrativo de inscripción en el Régimen de Inversiones Mineras. … no haya estado suspendido en el goce de los beneficios … Se haya acreditado el pago total de los gastos referidos … El beneficiario sea titular del proyecto minero … Ser titular de permisos exclusivos de exploración vigentes … Ser titular de concesiones de explotación … El proyecto minero cuente con la aprobación del Informe de Impacto Ambiental … otorgada con carácter previo a las actividades exploratorias",
           "in": "anexo"
         }
       ],
       "derived": {
-        "4": "一年最多 4 次来自税务局第5879/2026号决议附件三，这份没改"
+        "4": "一年最多 4 次来自税务局第5879/2026号决议附件三，这份没改",
+        "2003": "第1089/2003号令第5条加的旧细则第14条之二"
       },
       "repeals": [
         {
@@ -859,8 +932,8 @@
         {
           "rule": "invest-service",
           "change": "restated",
-          "now": "矿业服务收入至少占 60%，每年3月31日前交会计师证明",
-          "note": "比例和截止日都没变，2018 年的登记程序就这么要求",
+          "now": "矿业服务收入至少占 60%，每年最迟3月31日交会计师证明",
+          "note": "比例没变，2018 年的登记程序就这么要求。截止日两份写法不一：这份写最迟3月31日，第482/2026号令写早于3月31日。",
           "clause": "附件第14条",
           "quote": "sobre la facturación total por todo concepto, al menos el sesenta por ciento (60%) corresponde a la prestación de tales servicios … La declaración jurada deberá presentarse hasta el 31 de marzo del año siguiente junto con una certificación contable",
           "in": "anexo"
@@ -971,7 +1044,7 @@
         },
         {
           "rule": "invest-import-days",
-          "change": "changed",
+          "change": "restated",
           "now": "5 个工作日",
           "from": "2026-10-20",
           "clause": "附件一第7条",

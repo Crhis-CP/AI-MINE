@@ -209,7 +209,7 @@
           "rule": "permit-release",
           "change": "restated",
           "now": "满 300 天，退掉超过 4 个单位那部分的一半；满 700 天，剩下的里头除去 4 个单位，再退一半",
-          "note": "没按时申请退的，由矿业部门自己划，另罚一笔和年费一样多的钱。",
+          "note": "没按时申请退的，由矿业部门自己划，另罚一笔，和拿许可时交的钱一样多。",
           "clause": "第30条",
           "quote": "Al cumplirse TRESCIENTOS (300) días del término, se desafectará una extensión equivalente a la mitad de la superficie que exceda de CUATRO (4) unidades de medida. Al cumplirse SETECIENTOS (700) días se desafectará una extensión equivalente a la mitad de la superficie remanente de la reducción anterior, excluidas también las CUATRO (4) unidades. … liberando las zonas a su criterio, y aplique al titular del permiso una multa igual al canon abonado"
         },
@@ -351,7 +351,8 @@
       "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/119079/20150126",
       "dates": {
         "signed": "2014-12-17",
-        "published": "2015-01-26"
+        "published": "2015-01-26",
+        "effective": "2015-02-04"
       },
       "checked": {
         "on": "2026-12-23",
@@ -359,12 +360,19 @@
       },
       "importance": 1,
       "themes": ["mineral_rights", "tax_finance"],
-      "headline": "采矿年费定为每个矿区 320 比索，此后 7 年没变",
+      "headline": "采矿年费从 80 比索涨到 320 比索，此后 7 年没变",
       "changes": [
         {
           "rule": "fee-first",
           "change": "changed",
           "now": "每个矿区每年 320 比索",
+          "before": "每个矿区每年 80 比索",
+          "before_from": {
+            "title": "矿业法典（1997 年整理的文本）",
+            "url": "https://www.argentina.gob.ar/normativa/nacional/decreto-456-1997-43581/texto",
+            "clause": "第215条",
+            "quote": "OCHENTA (80) pesos por pertenencia o unidad de medida"
+          },
           "clause": "第2条",
           "quote": "trescientos veinte pesos ($ 320) por pertenencia o unidad de medida"
         },
@@ -372,6 +380,13 @@
           "rule": "fee-second",
           "change": "changed",
           "now": "每个矿区每年 160 比索",
+          "before": "每个矿区每年 40 比索",
+          "before_from": {
+            "title": "矿业法典（1997 年整理的文本）",
+            "url": "https://www.argentina.gob.ar/normativa/nacional/decreto-456-1997-43581/texto",
+            "clause": "第215条",
+            "quote": "CUARENTA (40) pesos por pertenencia"
+          },
           "clause": "第2条",
           "quote": "ciento sesenta pesos ($ 160) por pertenencia"
         },
@@ -379,12 +394,21 @@
           "rule": "fee-exploration",
           "change": "changed",
           "now": "每个单位 1,600 比索",
+          "before": "每个单位 400 比索",
+          "before_from": {
+            "title": "矿业法典（1997 年整理的文本）",
+            "url": "https://www.argentina.gob.ar/normativa/nacional/decreto-456-1997-43581/texto",
+            "clause": "第215条",
+            "quote": "pagarán CUATROCIENTOS (400) pesos por unidad de medida o fracción"
+          },
           "clause": "第2条",
           "quote": "pagarán mil seiscientos pesos ($1.600) por unidad de medida o fracción"
         }
       ],
       "derived": {
-        "7": "2015年1月到 2022年12月第27.701号法律再次调整"
+        "7": "2015年1月到 2022年12月第27.701号法律再次调整",
+        "80": "矿业法典第215条原来的数：OCHENTA (80) pesos por pertenencia",
+        "2015-02-04": "法律没写生效日，按公布满 8 天后算（当时的《民法典》第2条）"
       }
     },
     {
@@ -400,7 +424,8 @@
       "language": "es",
       "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/276927/20221201",
       "dates": {
-        "published": "2022-12-01"
+        "published": "2022-12-01",
+        "effective": "2022-12-10"
       },
       "checked": {
         "on": "2026-12-23",
@@ -449,7 +474,14 @@
         {
           "rule": "fee-rescue",
           "change": "changed",
-          "now": "接到通知后 45 天内补交欠款，再加罚 1 倍，可以拿回采矿权",
+          "now": "接到通知后 45 天内，按更新后的数补交欠款，再加罚 1 倍，可以拿回采矿权",
+          "before": "也是 45 天内补交，只加罚 20%",
+          "before_from": {
+            "title": "矿业法典（1997 年整理的文本）",
+            "url": "https://www.argentina.gob.ar/normativa/nacional/decreto-456-1997-43581/texto",
+            "clause": "第219条",
+            "quote": "El concesionario tendrá un plazo improrrogable de CUARENTA Y CINCO (45) días para rescatar la mina, abonando el canon adeudado más un recargo del VEINTE POR CIENTO (20%)"
+          },
           "clause": "第125条",
           "quote": "El concesionario tendrá un plazo improrrogable de cuarenta y cinco (45) días para rescatar la mina, abonando el canon adeudado actualizado más un recargo del cien por ciento (100%)"
         }
@@ -458,7 +490,8 @@
         "1": "recargo del cien por ciento 即再加一倍",
         "6": "1,900 ÷ 320 ≈ 5.9",
         "7": "上一次是 2015年1月的第27.111号法律",
-        "近 6": "1,900 ÷ 320 ≈ 5.9"
+        "近 6": "1,900 ÷ 320 ≈ 5.9",
+        "2022-12-10": "法律没写生效日，按公布满 8 天后算（《民商法典》第5条）"
       }
     },
     {

@@ -320,7 +320,34 @@ export function registerProblems(files: readonly LawFile[], places: ReadonlySet<
     }
   }
   for (const [rule, set] of rules) if (!touched.has(rule)) say(set, `规则 ${rule} 没有哪份文件写过`);
-  return [...problems, ...historyProblems(sets, documents)];
+  return [...problems, ...historyProblems(sets, documents), ...oldTextProblems(documents)];
+}
+
+/** 读者会看到“原来怎样没查到”的，文件的“还没弄清”里要说明旧条文没取到。草案接现行的那一步，地方的只接同一个地方的。 */
+function oldTextProblems(documents: readonly LawDocument[]): string[] {
+  const dayOf = (document: LawDocument, change: LawChange) => change.from ?? document.dates.effective ?? document.dates.published;
+  const written = documents.flatMap((document) =>
+    document.kind === "draft" ? [] : (document.changes ?? []).map((change) => ({ document, rule: change.rule, on: dayOf(document, change) })),
+  );
+  return documents.flatMap((document) => {
+    if (document.open?.some((line) => /没有?取到/.test(line))) return [];
+    const lost = (document.changes ?? []).filter(
+      (change) =>
+        (change.change === "changed" || change.change === "removed") &&
+        !change.before &&
+        !written.some(
+          (step) =>
+            change.rule &&
+            step.rule === change.rule &&
+            step.document !== document &&
+            step.document.place === document.place &&
+            step.on <= dayOf(document, change),
+        ),
+    );
+    return lost.length
+      ? [`${document.id}：${lost.map((change) => change.item ?? change.rule).join("、")} 改了，却接不上旧条文；没取到的在“还没弄清”里说明`]
+      : [];
+  });
 }
 
 /** 一条规定的先后要排得出来：同一天只有一份文件说了算；写着现在规定的那份没有被废止。 */

@@ -183,6 +183,11 @@ test("改错一个数、一个日子、漏了出处，都说得出是哪份文�
     [`rigi-apply-by：${target.id} 写成“以前没有”，可是 ${first.id} 写过这条`],
   );
   assert.ok(wrong(target.id, (document) => (by(document).quote = by(first).quote)).some((line) => line.includes("引文却和更早的一字不差")));
+  // 接不上旧条文的，页面会写“原来怎样没查到”；为什么没有，要在“还没弄清”里说。
+  assert.deepEqual(
+    wrong("cn-gwy-241", (document) => (document.open = ["这里用的是转载。"])),
+    ["cn-gwy-241：cn-term-mining、cn-pay-area-mine 改了，却接不上旧条文；没取到的在“还没弄清”里说明"],
+  );
 });
 
 test("认得中文、西语里各种写法的数和日子", () => {

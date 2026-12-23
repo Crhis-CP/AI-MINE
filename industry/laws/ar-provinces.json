@@ -90,12 +90,12 @@
           "rule": "salta-rate",
           "change": "changed",
           "now": "不分矿种，都是出矿口价值的 3%，交现款",
-          "before": "按矿种和产量定：铜铁锰铝每季度超过 1250 吨的部分 5%，铅银等超过 500 吨的部分 5%，硼砂等超过 300 吨的部分 10%，食盐 6%，其他 3%",
+          "before": "按矿种和产量定：铜铁锰铝每季度超过 1250 吨的部分 5%，铅银等超过 500 吨的部分 5%，硼砂等超过 300 吨的部分 10%，食盐 6%，其他 3%；省里也可以要矿石",
           "before_from": {
             "title": "萨尔塔省第6.294号法律",
             "url": "https://boletinoficialsalta.gob.ar/instrumento.php?cXdlcnR5dGFibGE9THw2Mjk0cXdlcnR5",
-            "clause": "第7条",
-            "quote": "Sulfato de Sodio. Azufre. Boratos. Carbonato de sodio. Diatomita. Perlita. Granul. Volcán. Hasta 300 Tn. Trimestrales: Exento Excedente: 10% 2) Cloruro de Sodio: De 0 hasta 500 Tn. Trimestrales: 6% - Más de 500 Tn. 6%. 3) Hierro, Cobre, Manganeso y Aluminio: Hasta 1.250 Tn. Trimestrales: exento. - Excedente: 5% 4) Plomo, Plata y otros metalíferos: Hasta 500 Tn. Trimestrales: exento. -Excedente: 5%. 5) Canteras y otros minerales no especificados: 3%."
+            "clause": "第7、9条",
+            "quote": "Sulfato de Sodio. Azufre. Boratos. Carbonato de sodio. Diatomita. Perlita. Granul. Volcán. Hasta 300 Tn. Trimestrales: Exento Excedente: 10% 2) Cloruro de Sodio: De 0 hasta 500 Tn. Trimestrales: 6% - Más de 500 Tn. 6%. 3) Hierro, Cobre, Manganeso y Aluminio: Hasta 1.250 Tn. Trimestrales: exento. - Excedente: 5% 4) Plomo, Plata y otros metalíferos: Hasta 500 Tn. Trimestrales: exento. -Excedente: 5%. 5) Canteras y otros minerales no especificados: 3%. … El pago de las Regalías Mineras se efectuará en dinero efectivo y/o especie, quedando a criterio de la Provincia, la opción del mismo"
           },
           "note": "研究用的样品、《矿业法典》第214条说的矿权不用交。旧法有几档写得更高，但萨尔塔加入了全国矿业投资法，按那部法省里最多收 3%。",
           "clause": "第3、9、12条",
@@ -216,7 +216,7 @@
           "title": "萨尔塔省第6.294号法律"
         }
       ],
-      "summary": "2021 年换下 1984 年的旧法：以前按矿种和产量分档，现在都是 3%；罚得更重；新矿的钱，产矿市县分到的比以前少。申报和交钱的日子没变。",
+      "summary": "2021 年换下 1984 年的旧法：以前按矿种和产量分档，现在都是 3%；造假罚得更重，少交也要罚，晚交从按月加收改成算利息；新矿的钱，产矿市县分到的比以前少。申报和交钱的日子没变。",
       "derived": {
         "2021": "2021 年 1 月 6 日刊登，第33条：自刊登起生效",
         "1984": "第6.294号法律 1984 年 11 月 28 日刊登"
@@ -235,9 +235,7 @@
       "url": "https://boletinoficialsalta.gob.ar/instrumento.php?cXdlcnR5dGFibGE9RHw4OTAvMjVxd2VydHk=",
       "dates": {
         "signed": "2025-12-16",
-        "published": "2025-12-18",
-        "effective": "2025-01-01",
-        "expires": "2025-12-31"
+        "published": "2025-12-18"
       },
       "checked": {
         "on": "2026-12-23",
@@ -266,7 +264,8 @@
       "derived": {
         "2025": "第5条：1º de enero de 2025 y hasta el 31 de diciembre"
       },
-      "summary": "管 2025 年全年。企业要交的不变，只影响各市县分到多少。"
+      "summary": "附件里各市县的比例管 2025 年全年。企业要交的不变，只影响各市县分到多少。",
+      "open": ["没写哪天开始用：第5条的起止日期，只管附件里各市县的比例表。"]
     },
     {
       "id": "ar-a-decreto-815-2026",
@@ -288,9 +287,7 @@
       ],
       "dates": {
         "signed": "2026-12-04",
-        "published": "2026-12-11",
-        "effective": "2026-01-01",
-        "expires": "2026-12-31"
+        "published": "2026-12-11"
       },
       "checked": {
         "on": "2026-12-23",
@@ -299,7 +296,7 @@
       "importance": 2,
       "themes": ["tax_finance", "labour_community"],
       "headline": "2026 年萨尔塔的矿产特许费照旧分：产矿的市县拿 11.25%",
-      "summary": "管 2026 年全年，分法和去年一样，只换了各市县的具体比例，写在附件里。企业要交的不变。",
+      "summary": "分法和去年一样，附件里各市县的比例换成 2026 年的，用到 2026 年底。企业要交的不变。",
       "changes": [
         {
           "rule": "salta-share-how",
@@ -312,7 +309,8 @@
       ],
       "derived": {
         "2026": "第5条：1º de enero de 2026 y hasta el 31 de diciembre"
-      }
+      },
+      "open": ["没写哪天开始用：第5条的起止日期，只管附件里各市县的比例表。"]
     },
     {
       "id": "ar-y-smh-168-2026",
@@ -407,6 +405,13 @@
           "item": "YMAD 归谁",
           "change": "changed",
           "now": "卡塔马卡省 60%，图库曼国立大学 40%；可以转让，也可以加新成员",
+          "before": "利润也是 60% 归卡塔马卡省、40% 给图库曼大学；国家出过本钱，不分利润",
+          "before_from": {
+            "title": "第14.771号法律第15、18条（本令说明部分引述）",
+            "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/337088/20260105",
+            "clause": "说明部分",
+            "quote": "el PODER EJECUTIVO NACIONAL aportó como capital de YACIMIENTOS MINEROS DE AGUA DE DIONISIO (YMAD) … el ESTADO NACIONAL no participa en la distribución de las utilidades … el SESENTA POR CIENTO (60 %) de las utilidades líquidas y realizadas que arrojen los balances de YACIMIENTOS MINEROS DE AGUA DE DIONISIO (YMAD) son para la Provincia de CATAMARCA y el CUARENTA POR CIENTO (40 %) restante es destinado a la terminación de la ciudad universitaria emprendida por la UNIVERSIDAD NACIONAL DE TUCUMÁN"
+          },
           "clause": "第2条",
           "quote": "YMAD estará conformado en un SESENTA POR CIENTO (60 %) por la Provincia de CATAMARCA y en un CUARENTA POR CIENTO (40 %) por la UNIVERSIDAD NACIONAL DE TUCUMÁN, quienes podrán acordar su retiro del ente y la incorporación de nuevos integrantes, mediante la modificación o la transferencia total o parcial de las participaciones"
         },
@@ -485,7 +490,7 @@
           "title": "经济部第79/1996号决议"
         }
       ],
-      "open": ["附件里的具体规则还没有逐条整理。"],
+      "open": ["附件里的具体规则还没有逐条整理；1996 年老规程的条文也没取到，改了哪些不清楚。"],
       "derived": {
         "2026-11-20": "公布次日生效（第3条）"
       }

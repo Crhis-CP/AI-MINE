@@ -412,7 +412,7 @@ test("底账和数据库的同一份只列一次；人工下架的两边都不�
   const marks: Record<string, Record<string, boolean>> = {};
   const walk = (answer: string, value: unknown): void => {
     if (typeof value !== "object" || value === null) return;
-    if ("original_changed" in value && "id" in value) (marks[answer] ??= {})[String(value.id)] = value.original_changed === true;
+    if ("original_changed" in value && "id" in value) marks[answer] = { ...marks[answer], [String(value.id)]: value.original_changed === true };
     for (const inside of Object.values(value)) walk(answer, inside);
   };
   // 没有废止它的那一份，它的日子才列得出来。

@@ -511,7 +511,7 @@
         {
           "rule": "rigi-import",
           "change": "changed",
-          "now": "列为资本货物（设备类）或信息通信产品的新设备、备件、零部件才免；别的货物要特批；原料不免",
+          "now": "列为资本货物（设备类）或信息通信产品的新设备、备件、零部件才免；税则附件一以外的货物要特批；原料不免",
           "clause": "附件一第83条",
           "quote": "corresponden a los productos identificados como BK y BIT según el Anexo I del Decreto Nº 557/23 -o el que en el futuro lo sustituya-. Ello, sin perjuicio de otros bienes que, sin encontrarse comprendidos en el referido anexo, el VPU solicite y fueran excepcionalmente autorizados por la Autoridad de Aplicación … El beneficio arancelario en caso de los VPU adheridos, no resulta aplicable a los insumos.",
           "in": "anexo"
@@ -594,7 +594,7 @@
       "themes": ["investment_company"],
       "sets": ["ar-rigi"],
       "headline": "RIGI 供应商免税进口的成品，写明只限设备和信息通信产品",
-      "summary": "改了 16 处，多数是补充说明和改正写法。另一处实在的变化：供应商预先进口、最后没签成合同的，补税时不再加收。",
+      "summary": "改了 16 处，多数是补充说明和改正写法。项目公司特批进口的货物，也改成只能从税则附件一里挑。",
       "changes": [
         {
           "item": "供应商免税进口的成品",
@@ -612,29 +612,23 @@
         },
         {
           "item": "供应商预先进口、最后没签成合同",
-          "change": "changed",
-          "now": "360 天内没签成（可以再延一次），之后 60 天内再出口；不然只补税，不再加收",
-          "before": "期限一样；不再出口的，补税还要加收 100%",
-          "before_from": {
-            "title": "第749/2024号总统令",
-            "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/312707/20240823",
-            "clause": "附件一第13条",
-            "quote": "bajo apercibimiento de abonar los tributos que graven la importación para consumo calculados al momento de la desafectación, con un incremento del CIENTO POR CIENTO (100%)"
-          },
+          "change": "restated",
+          "now": "360 天内没签成（可以再延一次），之后 60 天内再出口；不然补税，还要加收 100%",
+          "note": "只改了写法：加收多少不再单写，改成按第15条算。加收的数和封顶都没变。",
           "clause": "第3条",
           "quote": "Si dichas contrataciones no se concretaran en el plazo de TRESCIENTOS SESENTA (360) días corridos computados desde la fecha de su libramiento, prorrogable por idéntico plazo, el proveedor importador deberá proceder a la reexportación de la mercadería dentro de los SESENTA (60) días corridos siguientes bajo apercibimiento de abonar los tributos que graven la importación para consumo calculados, al momento de la desafectación, de conformidad con el cálculo previsto en el artículo 15"
         },
         {
           "rule": "rigi-import",
-          "change": "restated",
-          "now": "列为资本货物（设备类）或信息通信产品的新设备、备件、零部件才免；别的货物要特批；原料不免",
-          "note": "只改了说法：“别的货物”原来写成“附件以外的”，现在写成“附件里的”",
+          "change": "changed",
+          "now": "列为资本货物（设备类）或信息通信产品的新设备、备件、零部件才免；税则附件一里的其他货物要特批；原料不免",
           "clause": "第9条",
           "quote": "corresponden a los productos identificados como BK y BIT según el Anexo I del Decreto Nº 557/23 -o el que en el futuro lo sustituya-. Ello, sin perjuicio de otros bienes del referido Anexo I que el VPU solicite y fueran excepcionalmente autorizados"
         }
       ],
       "derived": {
-        "16": "第1条到第16条，每条改一处"
+        "16": "第1条到第16条，每条改一处",
+        "100": "第749/2024号令附件一第15条：con un incremento del CIENTO POR CIENTO (100%)；这份没改第15条"
       }
     },
     {
