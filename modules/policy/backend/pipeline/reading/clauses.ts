@@ -1,5 +1,5 @@
 /**
- * In which order lines stand that only one of two readings has, and which clause they belong to (TASK-1062). Pure. Both
+ * Where clauses begin, in which order lines stand that only one of two readings has, and which clause they belong to (TASK-1062). Pure. Both
  * readings can have left out lines at one place: then the one has "第三十三条" there, and the other "（一）" and "（二）". How
  * they go together say their numbers and what stands before them in their own reading, as far as anything does.
  */
@@ -33,7 +33,8 @@ function clauseNumbers(sign: Sign | undefined): { figure?: number; letter?: numb
 }
 const LETTERED = LEVELS.length - 1;
 /** Whether it is only a number, as the items of a list have, and not the word for a clause with it. */
-export const isItem = (sign: Sign): boolean => sign.level! >= LEVELS.length - 5;
+const isItem = (sign: Sign): boolean => sign.level! >= LEVELS.length - 5;
+export const isArticle = (sign: Sign): boolean => headsClause(sign) && !isItem(sign);
 /** Whether a clause has the number a list begins with: 1, a, i. */
 const isFirst = (sign: Sign) => {
   const { figure, letter, roman } = clauseNumbers(sign);
@@ -47,14 +48,34 @@ function countedFrom(x: Sign, y: Sign | undefined): number | null {
   return null;
 }
 /** Whether a line can be a part of the clause another one begins: words without a number, or a clause further down. */
-function canBelongTo(line: Sign, clause: Sign): boolean {
+export function canBelongTo(line: Sign, clause: Sign): boolean {
   if (!headsClause(clause)) return false;
   // Figures can stand under letters as well as letters under figures.
   return !headsClause(line) || line.level! > clause.level! || (clause.level === LETTERED && isItem(line) && line.level !== LETTERED);
 }
 
-/** A line where both readings have some of their own: what it begins with, whether that is all of it, and whether a list has to follow it. */
-export type Entry = { sign: Sign; bare: boolean; open: boolean };
+const NUMERAL = String.raw`[零〇一二三四五六七八九十百千\d]+`,
+  ARTICLE = String.raw`(?:ART[ÍI]CULO|Art[íi]culo|ART\.|Art\.)\s*(?:N[°º]\s*)?\d{1,4}`,
+  REFERENCE = String.raw`\s*[的规款项中至、，。；：及和或与所前后第]`;
+/** Where an article or a chapter begins in the midst of a line: written as only its beginning is, or behind the end of a sentence. */
+const CLAUSE_WITHIN = new RegExp(
+  [
+    String.raw`(?<![:：]\s*["“«]?\s*)(?:第\s*${NUMERAL}\s*条(?:之${NUMERAL})?(?=\s)(?!${REFERENCE})|(?<!\p{L})${ARTICLE}\s*[°ºo]?\s*(?:[Bb][Ii][Ss]|[Tt][Ee][Rr])?\s*[°º]?\s*[.:]?\s*[-–—])`,
+    String.raw`(?<=[.;。；]["”’»)）\]]*\s*)(?:第\s*${NUMERAL}\s*[编章节条](?!${REFERENCE})|${ARTICLE}\s*[°º.:]|(?:T[ÍI]TULO|CAP[ÍI]TULO|SECCI[ÓO]N)\s+(?:[IVXLC]+|\d+)(?!\p{L}))`,
+  ].join("|"),
+  "gu",
+);
+/** A line that holds several articles as one for each of them; what stands between quotation marks is the text of another law. */
+export function byClauses(line: string): string[] {
+  const cuts = [...line.matchAll(CLAUSE_WITHIN)].flatMap(({ index }) => {
+    const before = line.slice(0, index);
+    return before.trim() && before.split(/[“«]/u).length <= before.split(/[”»]/u).length ? [index] : [];
+  });
+  return [0, ...cuts].map((from, k) => line.slice(from, cuts[k]).trim());
+}
+
+/** A line where both readings have some of their own: what it begins with, whether that is all of it, whether a list has to follow it, and whether it goes on with the line before it. */
+export type Entry = { sign: Sign; bare: boolean; open: boolean; goesOn?: boolean };
 /** What speaks against an order of the lines, and how much. */
 const AGAINST = {
   /** A number that goes back without a new clause it could be counted under. */
@@ -69,9 +90,10 @@ const AGAINST = {
   /** An article with nothing below it while there are words that can be, and such words in the midst of a list. */
   empty: 0.6,
   interrupted: 0.6,
-  /** A line under another clause than in its own reading, and one that is parted from the line before it there. */
+  /** A line under another clause than in its own reading, one that is parted from the line before it there, and one that is parted in itself. */
   moved: 0.5,
   parted: 0.7,
+  broken: 1.5,
 };
 /** The clauses a place stands under, from the top down, and what stands before it. */
 type Under = { path: readonly Sign[]; before?: Entry };
@@ -122,14 +144,15 @@ export function linesBefore({ lines, others, known, next }: Place, order: readon
   const readings = [withClauses(lines.slice(0, taken + LOOKED_AT)), withClauses(others.slice(0, put + LOOKED_AT))] as const,
     whole = readings[0].length === lines.length && readings[1].length === others.length;
   /** `first`: how many lines of the used reading stand before the first of the others. `last`: of each reading the last line, the clause it belongs to and the one it stands under. */
-  type Way = Under & { cost: number; first: number | null; last: { [which in Which]?: { clause?: Sign; at?: Sign } } };
+  type Way = Under & { cost: number; first: number | null; from?: Which; last: { [which in Which]?: { clause?: Sign; at?: Sign } } };
   const step = (way: Way, which: Which, k: number): Way => {
     const { entry, clause } = readings[which][k]!,
       { against, ...after } = goesOn(way, entry),
       at = after.path.findLast((one) => one !== entry.sign && canBelongTo(entry.sign, one)),
       before = way.last[which];
-    const apart = before && before.clause === clause ? (at === before.at ? 0 : AGAINST.parted) : at === clause ? 0 : AGAINST.moved;
-    return { ...after, cost: way.cost + against + apart, first: way.first, last: { ...way.last, [which]: { clause, at } } };
+    const apart = before && before.clause === clause ? (at === before.at ? 0 : AGAINST.parted) : at === clause ? 0 : AGAINST.moved,
+      broken = entry.goesOn && way.from !== undefined && way.from !== which ? AGAINST.broken : 0;
+    return { ...after, cost: way.cost + against + apart + broken, first: way.first, from: which, last: { ...way.last, [which]: { clause, at } } };
   };
   let here: Way = { ...start, cost: 0, first: null, last: {} };
   const read: [number, number] = [0, 0];

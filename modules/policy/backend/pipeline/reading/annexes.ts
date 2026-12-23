@@ -326,9 +326,9 @@ const repeats = (file: readonly AnnexBlock[], body: readonly AnnexBlock[]) =>
 /** "解读", "政策问答（二）", "答记者问": what explains a text, not a text. */
 const EXPLAINING = "解读|图解|问答|答记者问|读懂|宣传(?:手?册|单|折?页|海报|材料|片|提纲)|宣讲|释义",
   EXPLANATION = `(?:政策|文件|专家)?\\s*\\(?(?:${EXPLAINING})(?:材料|文章|稿|说明)?\\)?\\s*(?:之?\\(?[一二三四五六七八九十\\d]{1,2}\\)?)?$`;
-/** Words that say of an annex that it is this one, "Texto del Anexo I" or "Ir al Anexo I", and not something about it. */
-const ES_PART_OF =
-  "acceso|acceder|acceda|ir|enlaces?|links?|v[íi]nculos?|textos?|contenidos?|copias?|archivos?|documentos?|descargas?|versi[óo]n|continuaci[óo]n|partes?|hojas?|p[áa]ginas?|cuerpo|planillas?|formularios?|modelos?|cuadros?|tablas?|planos?|mapas?|escalas?|listas?|listados?|n[óo]minas?|cap[íi]tulos?|secci[óo]n(?:es)?|apartados?|puntos?";
+/** What is said about an annex. Any other words before its number are the annex, "Nuevo texto del Anexo I" or "Hacer clic para acceder al Anexo I". */
+const ES_ABOUT =
+  "material(?:es)?|presentaci[óo]n|taller|charla|curso|jornada|capacitaci[óo]n|manual|informe|an[áa]lisis|estudio|v[íi]deos?|tutorial|[dt]r?[íi]ptico|folleto|cartilla|infograf[íi]a|gu[íi]a|instructivo|instrucciones|resumen|resumid[oa]|s[íi]ntesis|explicaci[óo]n|explicativ[oa]|aclaraci[óo]n(?:es)?|aclaratori[oa]s?|comentarios?|preguntas|consultas|dudas|respuestas|faqs?|notas?|gacetilla|comunicado|noticias?|difusi[óo]n|antecedentes|fundamentos|ayuda";
 /**
  * What a file calls itself that explains a document or an annex, whose name it bears: "某某办法的解读说明", "专家解读：某某办法",
  * "关于《某某办法》的说明", "Resumen", "Explicación del Anexo I". What stands in 《》 is the name of the other one.
@@ -337,16 +337,26 @@ const GUIDE = new RegExp(
   [
     // The first line of a file can be a sentence that has these words, and no title.
     `^(?=[^。;]{2,80}$)(?:《[^》]{2,80}》|[^《])*?(?:${EXPLAINING})`,
-    "(?:起草|编制|制定|修订|》\\s*的?)说明$",
-    "^(?:preguntas\\s+frecuentes|gu[íi]a|infograf[íi]a|gacetilla|comunicado|instructivo|presentaci[óo]n|resumen|s[íi]ntesis|explicaci[óo]n|aclaraci[óo]n(?:es)?|comentarios?|folleto|cartilla|notas?\\s+(?:aclaratorias?|explicativas?|de\\s+prensa))(?!\\p{L})",
-    `^(?=[^.;]{4,100}$)(?!(?:(?:ver|descargar|bajar|abrir)\\s+)?(?:(?:el|la|los|las)\\s+)?(?:${ES_PART_OF})(?!\\p{L}))\\p{L}[^\\d:]*?\\s(?:del?|al?|sobre|para)\\s+(?:el\\s+|los\\s+)?anexos?(?!\\p{L})`,
+    "(?:起草|编制|制定|修订|(?:有关|相关)?(?:情况|问题)的?|》\\s*的?|的)说明$|(?:要点|简介|新闻通稿|新旧(?:条文)?对照表)$",
+    `^(?:关于|对|就)\\s*附\\s*[件表录图]\\s*${ZH_NUMERAL}`,
+    "^(?:faqs?|preguntas\\s+frecuentes|gu[íi]a|infograf[íi]a|gacetilla|comunicado|instructivo|presentaci[óo]n|resumen|s[íi]ntesis|explicaci[óo]n|aclaraci[óo]n(?:es)?|comentarios?|folleto|cartilla|notas?\\s+(?:aclaratorias?|explicativas?|de\\s+prensa))(?!\\p{L})",
+    `^(?=[^.;]{4,100}$)[^\\d:]*?(?:(?<!\\p{L})(?:${ES_ABOUT})(?!\\p{L})[^\\d:]*?\\s(?:del?|al?|para)|\\ssobre)\\s+(?:el\\s+|los\\s+)?anexos?(?!\\p{L})`,
   ].join("|"),
   "iu",
 );
 /** The second line of a heading, "某某办法" and below it "解读". */
 const GUIDE_BELOW = new RegExp(`^${EXPLANATION}`, "u");
-/** "附件1解读" and "附件1《某某办法》解读" explain the annex; "附件2 图解审批流程" is one. */
-const EXPLAINS = new RegExp(`^附\\s*[件表录图]\\s*${ZH_NUMERAL}\\s*(?:《[^》]{2,80}》)?\\s*的?${EXPLANATION}`, "u");
+/** "附件1解读", "附件1的说明" and "Anexo I (resumen)" explain the annex; "附件2 图解审批流程" is one. */
+const EXPLAINS = new RegExp(
+  [
+    `^附\\s*[件表录图]\\s*${ZH_NUMERAL}\\s*(?:《[^》]{2,80}》)?\\s*的?${EXPLANATION}`,
+    `^附\\s*[件表录图]\\s*${ZH_NUMERAL}(?:《[^》]{2,80}》)?(?:的[^。;]{0,20}|(?:有关|相关)(?:情况|问题)的?)?(?:说明|解释|介绍)$`,
+    `^anexos?\\s+(?:n[°º.]+\\s*)?${ES_NUMERAL}\\s*[-–—:(,.]?\\s*(?:resumen|resumid[oa]|s[íi]ntesis|explicaci[óo]n|explicad[oa]|comentad[oa]|preguntas(?:\\s+(?:frecuentes|y\\s+respuestas))?|faqs?|infograf[íi]a|v[íi]deo|folleto|cartilla)\\s*\\)?$`,
+  ].join("|"),
+  "iu",
+);
+/** "附件1编制说明" is an annex with this title as a rule, and explains it beside a file that calls itself 附件1 too. */
+const BESIDE = new RegExp(`^附\\s*[件表录图]\\s*${ZH_NUMERAL}[^.、:：]*(?:说明|指南|指引|问题|问答|课件|提纲|手册)$`, "u");
 /** A norm with a number of its own. */
 const NORM = /^(?:resoluci[óo]n|decreto|ley|disposici[óo]n|decisi[óo]n)\b[^\d,;.]{0,40}(?:n(?:ro|[°º])?[°º.]*\s*)?\d/iu;
 const nameIn = (words: string) =>
@@ -356,8 +366,22 @@ const nameIn = (words: string) =>
     .replace(/\.[a-z]{2,4}$/iu, "");
 const callsItself = (kind: RegExp, file: LinkedFile) =>
   !linksAnnex(file.words) && [file.words, file.text?.[0]?.text ?? ""].some((words) => kind.test(nameIn(words)));
-const isGuide = (file: LinkedFile) =>
-  EXPLAINS.test(nameIn(file.words)) || callsItself(GUIDE, file) || (!linksAnnex(file.words) && GUIDE_BELOW.test(nameIn(file.text?.[1]?.text ?? "")));
+/** What a link calls a file, without the number: "附件3：申请表.docx". */
+const calledBy = (file: LinkedFile) =>
+  plain(file.words.replace(/\.[a-z]{2,4}$/iu, "").replace(/^\s*(?:附\s*件)?\s*[\d一二三四五六七八九十]{0,3}\s*[.、:：]?\s*/u, ""));
+/** The files that explain the document or an annex. One the text lists under this very title, "附件：3. 说明", is an annex. */
+function guidesAmong(files: readonly LinkedFile[], annexes: readonly Annex[]): ReadonlySet<LinkedFile> {
+  const number = (file: LinkedFile) => annexKey(nameIn(file.words)),
+    besides = (file: LinkedFile) => BESIDE.test(nameIn(file.words));
+  return new Set(
+    files.filter((file) => {
+      if (annexes.some(({ title }) => title && plain(title) === calledBy(file))) return false;
+      if (EXPLAINS.test(nameIn(file.words)) || callsItself(GUIDE, file)) return true;
+      if (!linksAnnex(file.words) && GUIDE_BELOW.test(nameIn(file.text?.[1]?.text ?? ""))) return true;
+      return besides(file) && files.some((other) => !besides(other) && number(other) === number(file));
+    }),
+  );
+}
 
 /**
  * The annexes a fetched file holds, by what it says itself: the words that link it; or the heading it begins with and
@@ -365,10 +389,9 @@ const isGuide = (file: LinkedFile) =>
  * of its own, so a heading further on says nothing where the file does not begin with one. The link to a guide says
  * which annex it explains, not that it is one.
  */
-function heldBy(file: LinkedFile, body: readonly AnnexBlock[], language: string): Set<string> {
+function heldBy(file: LinkedFile, guide: boolean, body: readonly AnnexBlock[], language: string): Set<string> {
   const held = new Set<string>(),
     text = file.text ?? [],
-    guide = isGuide(file),
     byWords = guide ? null : annexKey(file.words),
     isHeading = ({ text: words }: AnnexBlock) => isHeadingIn(language, words) && !EXPLAINS.test(nameIn(words)),
     first = text.slice(0, guide ? 1 : 2).findIndex(isHeading),
@@ -387,10 +410,10 @@ function heldBy(file: LinkedFile, body: readonly AnnexBlock[], language: string)
 const isHeadingIn = (language: string, text: string) =>
   /^zh/iu.test(language) ? isZhHeading(text.normalize("NFKC").trim()) : /^es/iu.test(language) && isEsHeading(text.trim());
 /** How much of an annex's title a file goes by, in letters: its link says it, or its text begins with it. The very title is more than a longer one that begins so. */
-function namedLike(title: string | undefined, file: LinkedFile): number {
+function namedLike(title: string | undefined, file: LinkedFile, guide: boolean): number {
   const name = plain(title?.replace(/\.[a-z]{2,4}$/iu, "") ?? "");
-  if (name.length < 2 || (isGuide(file) && !GUIDE.test(nameIn(title!)))) return 0;
-  const words = plain(file.words.replace(/\.[a-z]{2,4}$/iu, "").replace(/^\s*(?:附\s*件)?\s*[\d一二三四五六七八九十]{0,3}\s*[.、:：]?\s*/u, "")),
+  if (name.length < 2 || (guide && !GUIDE.test(nameIn(title!)))) return 0;
+  const words = calledBy(file),
     lines = (file.text ?? []).slice(0, 4).map((block) => plain(block.text.replace(/^\s*附\s*件\s*[\d一二三四五六七八九十]{0,3}\s*[.、:：]?/u, ""))),
     start = lines.join("");
   if (words === name || lines.includes(name)) return name.length + 0.5;
@@ -411,26 +434,27 @@ const quoted = (annexes: readonly { name: string }[]) =>
 export function missingAnnexes(body: readonly AnnexBlock[], language: string, files: readonly LinkedFile[], also: readonly string[] = []): string[] {
   const spoken = spokenAnnexes(body, language),
     wanted = spoken.own.filter(({ key }) => !spoken.inBody.includes(key)),
-    taken = files.filter((file) => file.taken).map((file) => ({ file, held: heldBy(file, body, language) })),
+    guides = guidesAmong(files, spoken.own),
+    taken = files.filter((file) => file.taken).map((file) => ({ file, held: heldBy(file, guides.has(file), body, language) })),
     has = (annex: Annex, held: ReadonlySet<string>) => held.has(annex.key) || (!!annex.file && held.has(annex.file)),
     there = new Set(wanted.filter((annex) => taken.some(({ held }) => has(annex, held)))),
     lines: string[] = [];
   // A file without a number goes by its title; of two that fit, the longer: 《办法》 and 《办法》的说明.
   const nameless = taken.filter(({ held }) => ![...held].some((key) => wanted.some((annex) => has(annex, new Set([key])))));
   const others = nameless.filter(({ file }) => {
-    const [best] = wanted.map((annex) => ({ annex, fit: namedLike(annex.title, file) })).sort((a, b) => b.fit - a.fit);
+    const [best] = wanted.map((annex) => ({ annex, fit: namedLike(annex.title, file, guides.has(file)) })).sort((a, b) => b.fit - a.fit);
     if (!best?.fit) return true;
     there.add(best.annex);
     return false;
   });
   // What is left may be any of the annexes, but not the document over again.
-  const spare = others.filter(({ file }) => !isGuide(file) && !callsItself(NORM, file) && !repeats(file.text ?? [], body)).length,
+  const spare = others.filter(({ file }) => !guides.has(file) && !callsItself(NORM, file) && !repeats(file.text ?? [], body)).length,
     // A link to a file nobody fetched leads to an annex the text speaks of, or to a file of its own.
     linked = files.filter((file) => !file.taken).map((file) => ({ file, key: annexKey(file.words), name: titled(file.words) })),
     gone: Annex[] = [];
   let left = wanted.filter((annex) => !there.has(annex));
   for (const annex of wanted) {
-    const at = linked.findIndex(({ file, key }) => (key !== null && has(annex, new Set([key]))) || namedLike(annex.title, file) > 0);
+    const at = linked.findIndex(({ file, key }) => (key !== null && has(annex, new Set([key]))) || namedLike(annex.title, file, guides.has(file)) > 0);
     if (at < 0) continue;
     // An annex whose own link led to nothing is not there, whatever else was fetched.
     if (!linked[at]!.file.blind && left.includes(annex)) gone.push(annex);

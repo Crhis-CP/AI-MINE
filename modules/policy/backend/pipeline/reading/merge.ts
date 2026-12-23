@@ -16,7 +16,7 @@ type Gap = Stretch & { instead: Stretch };
 
 /** Two readings of one picture: the used one stands as it is, and what the other one says beyond it is given as well. */
 function completed(sheet: Sheet): void {
-  const { used, other, own, theirs, here, confirmed, known, elsewhere, isSpeck, counterparts, segmentsOf, sentenceWith, paragraphOf, putIn } = sheet;
+  const { used, other, own, theirs, here, confirmed, known, elsewhere, around, isSpeck, counterparts, segmentsOf, sentenceWith, paragraphOf, putIn } = sheet;
 
   /** What only the used reading has beside one of its signs, in the same sentence; a number the other one has otherwise is one of these. */
   const only = (start: number, step: 1 | -1): Stretch => {
@@ -72,9 +72,11 @@ function completed(sheet: Sheet): void {
     return places > 1 && missing >= LEFT_OUT;
   };
 
+  /** The words both readings have around a gap: a sign of the used one before it and one behind it; −1 without one. */
+  const besideGap = (gap: Stretch, line: Stretch) => [gap.from > line.from ? here[gap.from - 1]! : -1, gap.to < line.to ? here[gap.to]! : -1] as const;
   /** Puts words between the ones they stand between in the other reading; what stands around them there stays as it is. */
   const splice = (gap: Stretch, line: Stretch): void => {
-    const [before, after] = [gap.from > line.from ? here[gap.from - 1]! : -1, gap.to < line.to ? here[gap.to]! : -1],
+    const [before, after] = besideGap(gap, line),
       behind = paragraphOf(own[before]),
       paragraph = behind ?? paragraphOf(own[after]);
     if (paragraph === null) return;
@@ -114,11 +116,16 @@ function completed(sheet: Sheet): void {
       putIn({ from: told[k]!.from, to: ends ? line.to : to });
     }
     if (!told.length)
-      // A clause of its own is no part of the paragraph before it, though the other reading has the two in one line; nor
-      // is what the used reading may have in other words behind it.
-      for (const gap of lacking)
-        if ((headsClause(theirs[gap.from]) && gap.from > line.from) || counterparts(gap).doubts.length) putIn(gap);
+      for (const gap of lacking) {
+        const [before, after] = besideGap(gap, line),
+          isWithin = after === before + 1 && own[before]?.line === own[after]?.line,
+          // Where the used reading has a clause of its own as well, their numbers say which one is before the other.
+          isClause = headsClause(theirs[gap.from]) && (gap.from > line.from || !isEmpty(around(gap).only));
+        // A clause of its own is no part of the paragraph before it, though the other reading has the two in one line; nor
+        // is what the used reading may have in other words behind it.
+        if ((!isWithin && isClause) || counterparts(gap).doubts.length) putIn(gap);
         else splice(gap, line);
+      }
   };
 
   const isMissing = ({ from, to }: Stretch) => here.subarray(from, to).every((place) => place < 0);

@@ -13,14 +13,17 @@ const NUMBERED = new RegExp(
 /** "Fuente: …", "注1：…", "单位：万元", "Escala 1:50.000", "续表", "图例", "图：…", "Elaboración propia". */
 const TOLD =
   /^[（(]?(?:(?:notas?|fuentes?|referencias?|leyenda|source|notes?|unidad(?:es)?)\s*(?:\(?\d{1,2}\)?)?\s*[:.]|(?:注|备注|说明|单位|图例|附?[图表]|(?:资料|数据|图片)?来源)\s*\d{0,2}\s*:|(?:escala|比例尺)\s*1\s*:|elaboraci[óo]n\s+propia(?!\p{L})|anexo\s+gr[áa]fico(?!\p{L})|(?:续[图表]|续[上前]表|图例(?:说明)?|continuaci[óo]n|leyenda|referencias)\s*[:)]?$)/iu;
-/** What a title says at its end of the figures or the picture below it: "，单位：元", "（1:2000）", "，单位：米，比例1:500". */
-const UNIT = /(?:[,;(]?\s*(?:单位\s*:\s*[^,;。]{1,12}|(?:比例尺?\s*:?\s*)?1\s*:\s*[\d,]+\)?))+$/u;
+/** What a title says at its end of the figures or the picture below it: "，单位：元", "（局部）", "，单位：米，比例1:500", ", escala 1:2.000". */
+const UNIT =
+  /(?:\s*\((?!以下)[^()]{1,30}\)|[,;]?\s*(?:(?:金额|计量)?单位\s*:\s*[^,;。()]{1,12}|(?:比例尺?\s*:?\s*|escala\s*:?\s*|esc\.\s*)?1\s*:\s*[\d.,]+))+$/iu;
+/** What only a title says in brackets; "矿区范围图（一式三份）" is one of the papers an applicant files. */
+const OF_PICTURE = /比例|坐标|单位|局部|续|示意|放大|\d\s*:\s*\d/u;
 /** "附图 某某矿区地形地质图": the word, and behind it a title of the same kind. */
 const ATTACHED = /^附([图表])\s+[^,;:。]{2,40}\1$/u;
 const UNNUMBERED = new RegExp(`^(?:${PICTURES})(?!\\p{L})`, "iu");
 
 export function isCaption(words: string): boolean {
-  const text = words.normalize("NFKC").trim();
+  const text = words.normalize("NFKC").replaceAll("∶", ":").trim();
   if (text.length > 160) return false;
   // Without what is told of the scale behind it.
   const name = text.replace(UNIT, "");
@@ -39,5 +42,6 @@ export function isCaption(words: string): boolean {
   const named = /^\p{Lu}/u.test(text) ? UNNUMBERED.exec(text) : null;
   if (named && /^\s*:\s*\S.*[^.;]$/u.test(text.slice(named[0].length))) return true;
   // Without a number a name says little: only a short line that begins with a capital, or ends in 图, and has no stop in it.
-  return text.length <= 80 && !/[,;:.。、]/u.test(name) && (named !== null || /^\p{Script=Han}{2,30}图$/u.test(name));
+  if (text.length > 80 || /[,;:.。、]/u.test(name)) return false;
+  return named !== null || (/^\p{Script=Han}{2,30}图$/u.test(name) && (name === text || OF_PICTURE.test(text.slice(name.length))));
 }

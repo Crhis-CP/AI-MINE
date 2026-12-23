@@ -24,6 +24,8 @@ export function alike(a: readonly Sign[], b: readonly Sign[]): boolean {
   const [one, two] = [lettersOf(a), lettersOf(b)],
     longer = Math.max(one.length, two.length);
   if (!longer || longer > COMPARED) return false;
+  const shorter = Math.min(one.length, two.length);
+  if (shorter < 0.7 * longer && longer - shorter > 2) return false;
   const common = inCommon(one, two);
   return common >= 0.7 * longer || (longer - common <= 2 && 2 * common >= longer);
 }
@@ -58,10 +60,12 @@ function slide(b: readonly Sign[], inA: Int32Array, inB: Int32Array, fits: (from
     to += steps + 1;
   }
 }
-/** Moves what only one of the texts has to where a line begins, or at least a word. */
+/** Moves what only one of the texts has to where a line begins, or a sentence begins or ends, or at least a word. */
 export function slideToWhole(b: readonly Sign[], inA: Int32Array, inB: Int32Array): void {
-  slide(b, inA, inB, (from) => b[from - 1]?.line !== b[from]?.line);
-  slide(b, inA, inB, (from, to) => !oneWord(b[from - 1], b[from]) && !oneWord(b[to - 1], b[to]));
+  const isWhole = (from: number, to: number) => !oneWord(b[from - 1], b[from]) && !oneWord(b[to - 1], b[to]);
+  slide(b, inA, inB, (from, to) => b[from - 1]?.line !== b[from]?.line && isWhole(from, to));
+  slide(b, inA, inB, (from, to) => (!!b[from]!.begins || !b[to] || !!b[to].begins) && isWhole(from, to));
+  slide(b, inA, inB, isWhole);
 }
 
 export type Line = Stretch & { weight: number };

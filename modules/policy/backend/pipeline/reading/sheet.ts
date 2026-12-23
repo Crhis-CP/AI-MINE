@@ -2,9 +2,10 @@
  * The better reading of a text as the other one completes it (TASK-1062). Pure. Its lines are never written over: what
  * only the other reading has goes between its words, or in beside its blocks. merge.ts says what goes where.
  */
+import { writtenNumbers } from "../../core/numbers.ts";
 import { sideBySide } from "./align.ts";
-import { type Entry, isUnplaced, linesBefore, type Which } from "./clauses.ts";
-import { counterpartsOf } from "./counterparts.ts";
+import { byClauses, canBelongTo, type Entry, isArticle, isUnplaced, linesBefore, type Which } from "./clauses.ts";
+import { counterpartsOf, isTable, sentencesIn } from "./counterparts.ts";
 import { isPageNumber } from "./edges.ts";
 import { joinText, type LayoutBlock, spaceBetween } from "./layout.ts";
 import { headsClause, LEFT_OUT, type Sign, signsOf, statedBy, weightOf } from "./signs.ts";
@@ -21,8 +22,8 @@ export type Reading = { blocks: readonly LayoutBlock[]; furniture: readonly stri
 export type Certain = "used" | "other" | null;
 /** So many clauses before a place say under which ones it is. */
 const CLAUSES_BEFORE = 60;
-/** Words for a place in a paragraph, in the stead of what stands there. */
-type Edit = { from: number; to: number; text: string; unsure: string[] };
+/** Words for a place in a paragraph, in the stead of what stands there; a `block` parts the paragraph there. */
+type Edit = { from: number; to: number; text: string; unsure: string[]; block?: ReadBlock };
 
 const flagged = (block: LayoutBlock, recognised: boolean, unsure: readonly string[], disputed: readonly string[]): ReadBlock => ({
   ...block,
@@ -54,7 +55,12 @@ export function sheetOf(used: Reading, other: readonly LayoutBlock[], certain: C
     known = (j: number) => own[here[j]!]?.is === theirs[j]!.is;
   const edits = used.blocks.map((): Edit[] => []),
     disputed = used.blocks.map((): string[] => []),
-    behind = new Map<number, ReadBlock[]>();
+    /** What comes behind a block; `of`: the words it is another way to read, if it is one. */
+    behind = new Map<number, { block: ReadBlock; of?: string }[]>();
+  /** Words of the used reading as they are written there. */
+  const wordsOf = ({ from, to }: Stretch): string => used.blocks[own[from]!.block]!.text.slice(own[from]!.from, own[to - 1]!.to);
+  /** Nothing may be concluded from words of the used reading. */
+  const doubt = (one: Stretch): void => void disputed[own[one.from]!.block]!.push(wordsOf(one));
 
   /** Signs of the used reading that stand for words which the other one has in another order. */
   const taken = new Uint8Array(own.length);
@@ -66,14 +72,28 @@ export function sheetOf(used: Reading, other: readonly LayoutBlock[], certain: C
     if (!before || !sign || before.line !== sign.line || confirmed(i - 1) || confirmed(i)) return true;
     return /[.:;。：；\t]/u.test((used.blocks[sign.block]?.text ?? "").slice(before.to, sign.from));
   };
-  /** Whether the used reading has these words of the other one as well, only in another order; a line only as a line of its own. */
+  const headsOf = (signs: readonly Sign[]) => signs.flatMap((sign, i) => (headsClause(sign) ? [i] : [])),
+    clauses = headsOf(own),
+    theirClauses = headsOf(theirs);
+  /** Whether a line of the used reading and one of the other stand under the same clause; an article stands for itself. */
+  const isUnderSame = (i: number, j: number): boolean => {
+    const over = (signs: readonly Sign[], heads: readonly number[], at: number) =>
+      signs[heads.findLast((head) => head < at && canBelongTo(signs[at]!, signs[head]!)) ?? -1]?.is;
+    return isArticle(theirs[j]!) || over(own, clauses, i) === over(theirs, theirClauses, j);
+  };
+  /**
+   * Whether the used reading has these words of the other one as well, only in another order: a line as a line of its own
+   * under the same clause, other words in the same sentence. Further off each of the two readings can have left them out once.
+   */
   const elsewhere = ({ from, to }: Stretch, wholeLine: boolean): boolean => {
     const piece = theirs.slice(from, to);
     if (!wholeLine && weightOf(piece) < LEFT_OUT) return false;
+    const beside = certain ? [] : [from - 1, to].flatMap((j) => (theirs[j] && known(j) ? [sentenceWith(here[j]!)] : [])),
+      isNear = (i: number) => certain !== null || !used.blocks[own[i]!.block] || (wholeLine ? isUnderSame(i, from) : beside.includes(sentenceWith(i)));
     for (const place of nearby(from))
       for (let i = place.from; i + piece.length <= place.to; i++) {
         if (!piece.every((sign, n) => own[i + n]!.is === sign.is && !confirmed(i + n) && !taken[i + n])) continue;
-        if (wholeLine && !(begins(i) && begins(i + piece.length))) continue;
+        if ((wholeLine && !(begins(i) && begins(i + piece.length))) || !isNear(i)) continue;
         taken.fill(1, i, i + piece.length);
         return true;
       }
@@ -92,6 +112,12 @@ export function sheetOf(used: Reading, other: readonly LayoutBlock[], certain: C
     while (end < own.length && used.blocks[own[end]!.block] && !confirmed(end)) end++;
     return { beside, only: { from: start, to: end }, parts: [...Map.groupBy(own.slice(start, end), (sign) => sign.block)], next: own[end] };
   };
+  /** The words of the other reading between the two signs of both that a piece stands between. */
+  const gapAt = ({ from }: Stretch): Stretch => {
+    let to = from;
+    while (to < theirs.length && lastKnown[to + 1] !== to) to++;
+    return { from: lastKnown[from]! + 1, to };
+  };
 
   const wholeBlock = ({ from, to }: Stretch) => theirs[from - 1]?.block !== theirs[from]!.block && theirs[to]?.block !== theirs[from]!.block;
   /** A letter alone is a speck; a lone number at the edge of a page is the page's, in the midst of it a cell of a table. */
@@ -106,7 +132,7 @@ export function sheetOf(used: Reading, other: readonly LayoutBlock[], certain: C
     const { text } = other[theirs[piece.from]!.block]!;
     return text.slice(...boundsOf(theirs, piece, text)).trim();
   };
-  const { counterparts, without, segmentsOf, sentenceWith } = counterpartsOf({
+  const { counterparts, without, leads, pairsAt, segmentsOf, sentenceWith } = counterpartsOf({
     used: used.blocks,
     other,
     own,
@@ -115,112 +141,138 @@ export function sheetOf(used: Reading, other: readonly LayoutBlock[], certain: C
     was,
     confirmed,
     onlyAt: (piece) => around(piece).only,
+    gapAt,
+    isUnderSame,
     strict: certain === null,
   });
-  const entryOf = (line: readonly Sign[], text: string): Entry => ({
-    sign: line[0]!,
-    bare: line.length === 1 && headsClause(line[0]),
-    open: /[:：]\s*$/u.test(text),
-  });
-  /** The lines of the other reading from a sign on, up to the next words that both have. */
-  const linesFrom = (start: number): Entry[] => {
-    const out: Entry[] = [];
-    for (let from = start, to = start; from < theirs.length && lastKnown[from + 1] !== from; from = to) {
-      while (theirs[to]?.line === theirs[from]!.line && lastKnown[to + 1] !== to) to++;
-      out.push(entryOf(theirs.slice(from, to), textOf({ from, to })));
+  const entryOf = (signs: readonly Sign[], blocks: readonly LayoutBlock[], line: Stretch): Entry => {
+    const { text } = blocks[signs[line.from]!.block]!;
+    return {
+      sign: signs[line.from]!,
+      bare: line.to === line.from + 1 && headsClause(signs[line.from]),
+      open: /[:：]\s*$/u.test(text.slice(...boundsOf(signs, line, text))),
+      goesOn: signs[line.from - 1]?.line === signs[line.from]!.line,
+    };
+  };
+  /**
+   * Sentences as they are placed: nothing comes between those of one line, except before a clause that begins in it. A
+   * table is one, whatever its rows begin with.
+   */
+  const linesOf = (signs: readonly Sign[], blocks: readonly LayoutBlock[], sentences: readonly Stretch[]): Stretch[] => {
+    const out: Stretch[] = [];
+    for (const sentence of sentences) {
+      const { block, line } = signs[sentence.from]!,
+        last = out.at(-1),
+        goesOn = last?.to === sentence.from && signs[last.from]!.line === line && !headsClause(signs[sentence.from]);
+      if (last && (goesOn || (signs[last.from]!.block === block && isTable(blocks[block]!)))) last.to = sentence.to;
+      else out.push({ ...sentence });
     }
     return out;
   };
-  const clauses = own.flatMap((sign, i) => (headsClause(sign) ? [i] : []));
-  /** The clauses of the used reading before a place, as many as can matter there, and the line it ends with. */
+  /** The clauses of the used reading before a place, as many as can matter there, and the sentence it ends with. */
   const linesTo = (end: number): Entry[] => {
-    let from = end;
-    while (from > 0 && own[from - 1]!.line === own[end - 1]!.line) from--;
-    const before = clauses.slice(0, clauses.findLastIndex((i) => i < from) + 1).slice(-CLAUSES_BEFORE);
-    return [
-      ...before.map((i) => ({ sign: own[i]!, bare: false, open: false })),
-      ...(end > from ? [entryOf(own.slice(from, end), used.blocks[own[from]!.block]!.text)] : []),
-    ];
+    if (!end) return [];
+    const last = sentenceWith(end - 1),
+      before = clauses.slice(0, clauses.findLastIndex((i) => i < last.from) + 1).slice(-CLAUSES_BEFORE);
+    return [...before.map((i) => ({ sign: own[i]!, bare: false, open: false })), entryOf(own, used.blocks, last)];
   };
 
   /**
-   * The last place where words of the other reading got blocks of their own: the last of its signs before them that the
-   * used reading has as well, what was put in, the order in which it goes together with what only the used reading has
-   * there, and the block it stands behind.
+   * The last place where words of the other reading came in: the last of its signs before them that both have, from
+   * which sentence of the used reading on, which sentences only that one has there, what came in, and in which order the
+   * two go together.
    */
-  let put = { near: -2, others: [] as Entry[], order: [] as Which[], place: -1 };
+  let put = { near: -2, from: 0, lines: [] as { line: Stretch; entry: Entry }[], others: [] as Entry[], order: [] as Which[] };
   /**
-   * Finds the place of a piece among what only the used reading has there, unless the piece is another version `of` a
-   * block: behind which block, or `within` one, before the sentence with which both readings go on there.
+   * Before which sentence of the used reading a piece stands. Both have the words around it, or a version of them:
+   * between these the numbers of the clauses say in which order it goes together with what only the used reading has.
+   * `isUnsettled`: whether nobody can say which clause it belongs to; what the used one has there can be in doubt as well.
    */
-  const placed = (piece: Stretch, text: string, of: number | null): { place: number; within: number | null; unplaced: boolean } => {
-    const { beside, only, parts, next } = around(piece),
-      beyond = parts.filter(([block]) => block !== beside),
-      lines = beyond.map(([block, signs]) => entryOf(signs, used.blocks[block]!.text)),
-      entry = entryOf(theirs.slice(piece.from, piece.to), text);
-    if (put.near !== lastKnown[piece.from]) put = { near: lastKnown[piece.from]!, others: [], order: [], place: beside };
-    const { others, order } = put,
-      taken = order.filter((which) => which === 0).length,
-      known = linesTo(only.from),
-      more =
-        of === null
-          ? linesBefore({ lines, others: [...others, entry, ...linesFrom(piece.to)], known, next }, order)
-          : beyond.slice(taken).filter(([block]) => block <= of).length,
-      place = of ?? (more ? beyond[taken + more - 1]![0] : put.place);
-    put = { ...put, others: [...others, entry], order: [...order, ...Array.from({ length: more }, (): Which => 0), 1], place };
-    if (of !== null || certain) return { place, within: null, unplaced: false };
-    const following = next && place === next.block ? sentenceWith(only.to).from : -1,
-      within = following >= only.from ? following : null;
-    const open = known.at(-1)?.open ? known.findLast(({ sign }) => headsClause(sign))?.sign : undefined,
-      [mine, said] = [lines, others].map((entries) => entries.map(({ sign }) => sign)) as [Sign[], Sign[]];
-    for (const [k, sign] of mine.entries())
-      if (isUnplaced(sign, mine.slice(0, k), [entry.sign], open)) disputed[sign.block]!.push(used.blocks[sign.block]!.text);
-    return { place, within, unplaced: isUnplaced(entry.sign, said, mine, open) };
+  const placed = (piece: Stretch): { at: number; isUnsettled: () => boolean } => {
+    const near = lastKnown[piece.from]!,
+      { only, next } = around(piece),
+      pairs = pairsAt(piece),
+      from = pairs.reduce(
+        (at, { said, version }) => (version && said.to <= piece.from ? Math.max(at, version.to) : at),
+        near < 0 ? 0 : Math.max(only.from, sentenceWith(here[near]!).to),
+      ),
+      ahead = pairs.filter(({ said }) => said.from >= piece.to),
+      stop = ahead.findIndex(({ version }) => version && version.from >= from),
+      to = Math.max(from, Math.min(ahead[stop]?.version?.from ?? own.length, next ? sentenceWith(only.to).from : only.to));
+    if (put.near !== near || put.from !== from) {
+      const lines = linesOf(own, used.blocks, sentencesIn(own, { from, to }, used.blocks));
+      put = { near, from, lines: lines.map((line) => ({ line, entry: entryOf(own, used.blocks, line) })), others: [], order: [] };
+    }
+    const entriesOf = (sentences: readonly Stretch[]) => linesOf(theirs, other, sentences).map((line) => entryOf(theirs, other, line)),
+      { lines, others, order } = put,
+      known = linesTo(from),
+      entries = entriesOf(sentencesIn(theirs, piece, other)),
+      behindIt = entriesOf((stop < 0 ? ahead : ahead.slice(0, stop)).map(({ said }) => said)),
+      more = linesBefore({ lines: lines.map(({ entry }) => entry), others: [...others, ...entries, ...behindIt], known, next: own[to] }, order),
+      count = order.filter((which) => which === 0).length + more;
+    put = { ...put, others: [...others, ...entries], order: [...order, ...Array.from({ length: more }, (): Which => 0), ...entries.map((): Which => 1)] };
+    return {
+      at: count ? lines[count - 1]!.line.to : from,
+      isUnsettled: () => {
+        const open = known.at(-1)?.open ? known.findLast(({ sign }) => headsClause(sign))?.sign : undefined,
+          [mine, said] = [lines.map(({ entry }) => entry.sign), others.map(({ sign }) => sign)];
+        for (const [k, { line }] of lines.entries()) if (isUnplaced(mine[k]!, mine.slice(0, k), [entries[0]!.sign], open)) doubt(line);
+        return isUnplaced(entries[0]!.sign, said, mine, open);
+      },
+    };
   };
   /** The paragraph a sign of the used reading stands in: nothing is put into a table, and a page header is not used at all. */
   const paragraphOf = (sign: Sign | undefined): number | null => (sign && used.blocks[sign.block] && !used.blocks[sign.block]!.html ? sign.block : null);
   /**
    * Gives words of the other reading a block of their own, or a sentence its place between two others of a paragraph:
-   * behind the block they are another version of, or where they stand there, in the order the clauses count in. Nothing
-   * may be concluded from two versions of the same words, nor from a line when nobody can say which clause it belongs to.
+   * behind the paragraph they are another version of, or where they stand there. What the used reading goes on with
+   * belongs to the clause before it, so a clause whose number it does not have stands before its version of the words.
+   * Nothing may be concluded from two versions of the same words, nor from a line when nobody can say which clause it
+   * belongs to.
    */
   const putPiece = (piece: Stretch): void => {
     const first = theirs[piece.from]!,
       source = other[first.block]!,
       words = wholeBlock(piece) ? source : { text: textOf(piece) },
       { only } = around(piece),
-      { versions, doubts, again, inBoth } = counterparts(piece);
+      { versions, doubts, inBoth } = counterparts(piece);
     for (const [i] of inBoth) shared[i] = 1;
     const places = [...here.subarray(piece.from, piece.to)].filter((i) => i >= 0 && used.blocks[own[i]!.block]),
-      // "a)" and "b)" are two clauses, and a line at another place may be another line.
-      twin = versions.findLast((one) => {
-        const [x, y] = [own[one.from]!, first];
-        if (headsClause(x) && headsClause(y) && x.is !== y.is) return false;
-        return (one.from < only.to && only.from < one.to) || places.some((i) => one.from <= i && i < one.to);
-      });
-    const { place, within, unplaced } = placed(piece, words.text, twin ? own[twin.from]!.block : places.length ? own[places.at(-1)!]!.block : null),
-      blocks = behind.get(place) ?? [];
-    if (blocks.at(-1)?.text === words.text) return;
-    for (const { from, to } of doubts) disputed[own[from]!.block]!.push(used.blocks[own[from]!.block]!.text.slice(own[from]!.from, own[to - 1]!.to));
+      // A line at another place may be another line.
+      twins = versions.filter((one) => (one.from < only.to && only.from < one.to) || places.some((i) => one.from <= i && i < one.to)),
+      headless = twins[0] && leads(piece, twins[0]) && (!certain || own[twins[0].from - 1]?.block !== own[twins[0].from]!.block) ? twins[0] : undefined,
+      { at: behindWords, isUnsettled } = placed(piece),
+      at = headless?.from ?? behindWords,
+      twin = twins.at(-1),
+      // Behind the paragraph it is another version of, or behind the sentence before it.
+      version = headless ? null : twin ? own[twin.from]!.block : places.length ? own[places.at(-1)!]!.block : null,
+      place = version ?? own[at - 1]?.block ?? -1,
+      inside = version === null && !certain && own[at]?.block === place && paragraphOf(own[at]) !== null;
+    if (behind.get(place)?.at(-1)?.block.text === words.text) return;
+    for (const one of doubts) doubt(one);
     const page = used.blocks[Math.max(place, 0)]?.page ?? source.page,
       there = new Set(inBoth.map(([, j]) => j)),
-      unsure = certain === "other" ? [] : statedBy(theirs.slice(piece.from, piece.to).filter((_, n) => !known(piece.from + n) && !there.has(piece.from + n)));
-    const isSentence = !source.html && (headsClause(first) || /[.;:。；：]\s*$/u.test(words.text));
-    if (within !== null && isSentence && !twin && !again && paragraphOf(own[within]) !== null) {
-      const { text } = used.blocks[place]!,
-        [at] = boundsOf(own, { from: within, to: within + 1 }, text),
-        line = words.text.replace(/\s+/gu, " ").trim();
-      edits[place]!.push({ from: at, to: at, text: spaceBetween(text.slice(0, at), line) + line + spaceBetween(line, text.slice(at)), unsure });
-      if (doubts.length || unplaced) disputed[place]!.push(line);
+      unsure = certain === "other" ? [] : statedBy(theirs.slice(piece.from, piece.to).filter((_, n) => !known(piece.from + n) && !there.has(piece.from + n))),
+      unsettled = version === null && !headless && !certain && isUnsettled(),
+      isDoubted = doubts.length > 0 || unsettled,
+      isSentence = !source.html && (headsClause(first) || /[.;:。；：]\s*$/u.test(words.text)),
+      block: ReadBlock = {
+        ...flagged({ ...words, page }, certain !== "other", unsure, isDoubted ? [words.text] : []),
+        ...(twin ? { again: true } : {}),
+      };
+    if (!inside || !isSentence) {
+      behind.set(place, [...(behind.get(place) ?? []), { block, ...(twin && version === own[twin.from]!.block ? { of: wordsOf(twin) } : {}) }]);
       return;
     }
-    behind.set(place, [
-      ...blocks,
-      {
-        ...flagged({ ...words, page }, certain !== "other", unsure, doubts.length || unplaced ? [words.text] : []),
-        ...(twin || again ? { again: true } : {}),
-      },
-    ]);
+    const { text } = used.blocks[place]!,
+      [start] = boundsOf(own, { from: at, to: at + 1 }, text);
+    if (headless || isArticle(first)) {
+      edits[place]!.push({ from: start, to: start, text: "", unsure: [], block });
+      return;
+    }
+    const line = words.text.replace(/\s+/gu, " ").trim();
+    edits[place]!.push({ from: start, to: start, text: spaceBetween(text.slice(0, start), line) + line + spaceBetween(line, text.slice(start)), unsure });
+    if (isDoubted) disputed[place]!.push(line);
   };
 
   /** Puts in what the used reading does not have there in the same words, sentence by sentence. */
@@ -231,26 +283,48 @@ export function sheetOf(used: Reading, other: readonly LayoutBlock[], certain: C
   };
 
   const signs = Map.groupBy(own.keys(), (i) => own[i]!.block);
-  /** A block of the used reading with the words put in, and with the numbers nothing confirms. */
-  const checked = (block: LayoutBlock, k: number): ReadBlock => {
+  /** A block of the used reading with the words put in, parted where a clause stands in it, and with the numbers nothing confirms. */
+  const checked = (block: LayoutBlock, k: number): ReadBlock[] => {
     const changes = edits[k]!.sort((a, b) => a.from - b.from),
-      unsure = (signs.get(k) ?? []).filter((i) => !confirmed(i) && !shared[i] && !changes.some((edit) => edit.from <= own[i]!.from && own[i]!.to <= edit.to));
-    let text = "",
+      open = (signs.get(k) ?? []).filter((i) => !confirmed(i) && !shared[i] && !changes.some((edit) => edit.from <= own[i]!.from && own[i]!.to <= edit.to)),
+      parts: { text: string; unsure: string[]; recognised: boolean; block?: ReadBlock }[] = [];
+    let part = { text: "", unsure: [] as string[], recognised: certain !== "other" },
       at = 0;
-    for (const { from, to, text: words } of changes) {
+    const upTo = (end: number): void => {
+      const unknown = open.flatMap((i) => (at <= own[i]!.from && own[i]!.from < end ? [own[i]!] : []));
+      part.text += block.text.slice(at, end);
+      part.unsure.push(...statedBy(unknown));
+      part.recognised ||= unknown.length > 0;
+      at = Math.max(at, end);
+    };
+    for (const { from, to, text: words, unsure, block: clause } of changes) {
       // Two lines of the other reading can both have something for the same place.
-      if (from < at) text = joinText(text, words.trim());
-      else text += block.text.slice(at, from) + words;
+      const isTaken = from < at;
+      if (!isTaken) upTo(from);
+      if (clause) {
+        parts.push(part, { text: clause.text, unsure: [], recognised: true, block: clause });
+        part = { text: "", unsure: [], recognised: certain !== "other" };
+        continue;
+      }
+      part.text = isTaken ? joinText(part.text, words.trim()) : part.text + words;
+      part.unsure.push(...unsure);
       at = Math.max(at, to);
     }
-    const now = text + block.text.slice(at);
-    return flagged(
-      { ...block, text: now },
-      certain !== "other" || unsure.length > 0,
-      [...statedBy(unsure.map((i) => own[i]!)), ...changes.flatMap((edit) => edit.unsure)],
+    upTo(block.text.length);
+    parts.push(part);
+    // An article can begin with the words put in: like any other it begins a line.
+    const parted = changes.length ? parts.flatMap((one) => (one.block ? [one] : byClauses(one.text).map((text) => ({ ...one, text })))) : parts,
+      lines = parted.filter((one) => !one.block && one.text.trim()),
       // Words put in between them leave no such sentence.
-      disputed[k]!.map((words) => (now.includes(words) ? words : now)),
-    );
+      broken = disputed[k]!.filter((words) => !lines.some(({ text }) => text.includes(words)));
+    return parted.flatMap((one): ReadBlock[] => {
+      if (one.block) return [one.block];
+      if (parted.length > 1 && !one.text.trim()) return [];
+      const text = parted.length > 1 ? one.text.trim() : one.text,
+        said = new Set(writtenNumbers(text).map(({ value }) => value)),
+        unsure = parted.length > 1 ? one.unsure.filter((number) => said.has(number)) : one.unsure;
+      return [flagged({ ...block, text }, one.recognised, unsure, broken.length ? [text] : disputed[k]!.filter((words) => text.includes(words)))];
+    });
   };
 
   return {
@@ -273,8 +347,19 @@ export function sheetOf(used: Reading, other: readonly LayoutBlock[], certain: C
     paragraphOf,
     edit: (paragraph: number, change: Edit): void => void edits[paragraph]!.push(change),
     result: (): ReadBlock[] => [
-      ...(behind.get(-1) ?? []),
-      ...used.blocks.flatMap((block, k) => [certain === "used" ? block : checked(block, k), ...(behind.get(k) ?? [])]),
+      ...(behind.get(-1) ?? []).map(({ block }) => block),
+      ...used.blocks.flatMap((block, k) => {
+        const out: ReadBlock[] = certain === "used" ? [block] : checked(block, k),
+          put = new Set<ReadBlock | undefined>();
+        for (const { block: more, of } of behind.get(k) ?? []) {
+          // A paragraph can have been parted: another way to read some of it stands behind the part that has it.
+          let at = of ? out.findLastIndex((one) => !put.has(one) && one.text.includes(of)) + 1 : 0;
+          while (at && put.has(out[at])) at++;
+          out.splice(at || out.length, 0, more);
+          put.add(more);
+        }
+        return out;
+      }),
     ],
   };
 }

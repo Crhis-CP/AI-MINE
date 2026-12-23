@@ -10,6 +10,7 @@
 import * as cheerio from "cheerio";
 import { readingMarkup, squash } from "./html.ts";
 import { edgeLines } from "./edges.ts";
+import { byClauses } from "./clauses.ts";
 import { continues, joinText, type LayoutBlock, layoutBlocks, type Run, tableHtml } from "./layout.ts";
 
 export type RecognisedPage = { index: number; text: string; finish_reason: string };
@@ -94,6 +95,7 @@ const wide = (text: string) => [...text].reduce((sum, char) => sum + (/[\p{Scrip
 /**
  * Lines to paragraphs. An empty line parts two; so does a line end, unless the line ran to the edge of its page and
  * broke off there: recognised pages keep the line ends of the paper, text taken out of a Word file does not have them.
+ * A model can also give a whole page as one line: every article begins a paragraph.
  */
 function paragraphs(text: string, page: number): LayoutBlock[] {
   const lines = text
@@ -111,7 +113,7 @@ function paragraphs(text: string, page: number): LayoutBlock[] {
     }
     before = line;
   }
-  return out;
+  return out.flatMap((block) => byClauses(block.text).map((words) => ({ ...block, text: words })));
 }
 
 const TABLE = /<table[\s\S]*?<\/table>|(?:^|\n)(?:[ \t]*\|[^\n]*\|[ \t]*(?:\n|$)){2,}/giu;

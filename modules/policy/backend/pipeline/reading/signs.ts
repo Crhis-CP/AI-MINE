@@ -22,14 +22,16 @@ export type Sign = {
   level?: number;
   /** How much it says: a Chinese character two, a letter one. */
   weight: number;
+  /** Set where a line or a sentence begins. */
+  begins?: true;
 };
 
 const CHINESE = "[零〇一二三四五六七八九十百千]+",
   FIGURES = String.raw`[\d０-９]`,
   ROMAN = "(?=[ivx])x{0,3}(?:ix|iv|v?i{0,3})";
 /**
- * Numbers that count the text itself: 第三条, “ARTÍCULO 3” and “TÍTULO II” where a sentence can begin, （二）, "4.", "b)",
- * "c. " and "(iii)" at the beginning of a line. Word draws many of them, and its file lacks them.
+ * Numbers that count the text itself: 第三条, “ARTÍCULO 3”, “TÍTULO II”, （二） and "b)" where a sentence can begin, "4.", "c. "
+ * and "(iii)" at the beginning of a line. Word draws many of them, and its file lacks them.
  */
 const COUNTER = new RegExp(
   [
@@ -37,6 +39,7 @@ const COUNTER = new RegExp(
     String.raw`(?<!\p{L})(?:art(?:[íi]culo|icle)?|section)(?!\p{L})\.?\s*(?:n[°º.]+\s*)?\d{1,4}`,
     String.raw`[（(]\s*(?:${CHINESE}|${FIGURES}{1,2})\s*[)）]`,
     String.raw`(?<!\p{L})(?:t[íi]tulo|cap[íi]tulo|secci[óo]n|anexo)\s+(?:n[°º.]+\s*)?(?:\d{1,3}|${ROMAN})(?![\p{L}\d])`,
+    String.raw`(?<=[.;:。；：]\s*)[（(]?(?:[a-zñ]|${ROMAN}|\d{1,2})[)）](?!\d)`,
     String.raw`^[^\S\n]*(?:[（(]\s*(?:(?:${CHINESE}|${FIGURES}{1,4})|[a-zñ]|${ROMAN})\s*[)）]|(?:${CHINESE}|${FIGURES}{1,4})[)）、.．]|(?:[a-zñ]|${ROMAN})(?:[)）]|[.．](?=\s)))(?!\d)`,
   ].join("|"),
   "gimu",
@@ -102,8 +105,10 @@ export function signsOf(blocks: readonly { text: string }[]): Sign[] {
     line++;
     let read = 0;
     for (const sign of own) {
-      for (; read < sign.from; read++) if (text[read] === "\n") line++;
-      out.push({ ...sign, line });
+      const begins = !read || /[\n.;:。；：！？!?]/u.test(text.slice(read, sign.from));
+      line += text.slice(read, sign.from).split("\n").length - 1;
+      read = sign.to;
+      out.push({ ...sign, line, ...(begins ? { begins } : {}) });
     }
   }
   return out;
