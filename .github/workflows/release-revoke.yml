@@ -1,0 +1,43 @@
+# Takes back a release the server was offered (docs/runbooks/auto-update.md): one that still waits is dropped, one that was
+# installed by itself in the last 24 hours goes back to the version before it. Needs no release run and waits for none.
+# This file is compared whole by toolchain rule 15 (TASK-1051).
+name: Take back a release
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: The full commit (40 characters) the server must not run
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  revoke-release:
+    if: github.event.repository.visibility == 'public' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: release-revoke
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Sign the revocation and hand it over
+        env:
+          RELEASE_SHA: ${{ inputs.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -B deploy/release_offer.py revoke
