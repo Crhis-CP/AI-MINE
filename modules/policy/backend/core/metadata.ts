@@ -28,6 +28,8 @@ export interface PolicyMetadataObservation {
     sourceConfigHash: string;
     profileHash: string;
     officialRole: { kind: "official_original"; evidenceUrl: string; basis: string; singleObjectPattern: string };
+    /** The archived attachments read again on this recheck of an unchanged page (TASK-1047); absent when it had none. */
+    attachmentCheck?: { status: "unchanged" | "changed" | "incomplete"; failed: string[] };
     fields: {
       /** With a configured field pattern, `raw` is the captured value and `text` the element's full text. */
       originalTitle: { selector: string; raw: string; text?: string; pattern?: string };

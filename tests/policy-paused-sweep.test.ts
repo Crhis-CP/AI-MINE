@@ -133,14 +133,24 @@ test("already queued acquisition still observes a later pause at execution, with
 
 test("POLICY_NEWS_TIPS=off stops reading news links as tips and keeps their cursor; the sweep runs as before", async () => {
   const cursor = { updatedAt: "2026-12-01T00:00:00.000000Z", articleId: "kept" };
-  await recordRun("policy.pipeline.sweep", async () => ({ scanned: 0, enqueued: 0, news: { cursor } }));
+  const retry = [{ sourceId: "synthetic-sweep", url: "https://source.invalid/laws/failed", attempts: 2, nextAt: "2099-01-01T00:00:00.000Z" }];
+  await recordRun("policy.pipeline.sweep", async () => ({ scanned: 0, enqueued: 0, news: { cursor, retry } }));
   process.env.POLICY_NEWS_TIPS = "off";
   try {
     const off = (await sweep()) as { news: Record<string, unknown> };
-    assert.deepEqual(off.news, { cursor }, "nothing read, the cursor kept for when tips are on again");
+    assert.deepEqual(off.news, { cursor, retry }, "nothing read, the cursor and the failed links kept for when tips are on again");
   } finally {
     delete process.env.POLICY_NEWS_TIPS;
   }
-  const on = (await sweep()) as { news: { reports?: number; cursor: unknown } };
+  const on = (await sweep()) as { news: { reports?: number; cursor: unknown; retry: unknown } };
   assert.equal(typeof on.news.reports, "number", "on by default");
+  assert.deepEqual(on.news.retry, retry, "a link not due yet waits on across sweeps");
+  // A run recorded before the retry list existed (TASK-1047) still gives its cursor.
+  await recordRun("policy.pipeline.sweep", async () => ({ scanned: 0, enqueued: 0, news: { cursor } }));
+  process.env.POLICY_NEWS_TIPS = "off";
+  try {
+    assert.deepEqual(((await sweep()) as { news: unknown }).news, { cursor, retry: [] });
+  } finally {
+    delete process.env.POLICY_NEWS_TIPS;
+  }
 });

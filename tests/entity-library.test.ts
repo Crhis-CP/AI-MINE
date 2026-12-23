@@ -136,8 +136,8 @@ test("a person's links survive a replacement; links to entities that are not row
   await replaceArticleLinks(sql, { ...article, revision: 1 }, [link("vale")]);
   assert.equal(await replaceArticleLinks(sql, { ...article, analysisId: 42 }, [link("bhp", { hits: 3 }), link("not-a-row")]), 1);
   assert.deepEqual(await storedLinks("lib-links"), [
-    { input_revision: 1, entity_id: "vale", method: "text", role: "mention", position: 0, linker_version: "entity-linker-v1", analysis_id: 41 },
-    { input_revision: 2, entity_id: "bhp", method: "text", role: "mention", position: 0, linker_version: "entity-linker-v1", analysis_id: 42 },
+    { input_revision: 1, entity_id: "vale", method: "text", role: "mention", position: 0, linker_version: "entity-linker-v2", analysis_id: 41 },
+    { input_revision: 2, entity_id: "bhp", method: "text", role: "mention", position: 0, linker_version: "entity-linker-v2", analysis_id: 42 },
     { input_revision: 2, entity_id: "glencore", method: "manual", role: "subject", position: null, linker_version: "manual", analysis_id: null },
   ]);
   assert.equal(await replaceArticleLinks(sql, article, []), 0);

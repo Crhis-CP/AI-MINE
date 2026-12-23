@@ -16,7 +16,7 @@ import { seedRows } from "../packages/backend/src/pipeline/entities/seed.ts";
 import { EXTRA_ALIASES } from "../packages/backend/src/pipeline/entities/seed-data.ts";
 
 const seed = seedRows();
-const index = buildIndex(seed.entities, seed.statements);
+const index = buildIndex(seed.entities, seed.statements, seed.relations);
 const byName = (zh: string) => seed.entities.find((e) => e.nameZh === zh);
 /** The alias keys of an entity: spellings with one key are one stored row (entities.statements is unique on it). */
 const aliasesOf = (id: string) => seed.statements.filter((s) => s.entityId === id && s.property === "alias").map((s) => aliasKey(s.value));
@@ -35,7 +35,7 @@ test("the seed holds every company the code names, under the same Chinese name",
   }
   for (const entry of MAJOR_COMPANIES) assert.ok(byName(entry.split(" ")[0]!), entry);
   assert.ok(byName("铜陵有色"), "the prompt's name list adds 铜陵有色");
-  assert.equal(seed.entities.length, 38);
+  assert.equal(seed.entities.filter((e) => e.kind !== "asset").length, 38);
   for (const e of seed.entities) assert.match(e.id, /^[a-z0-9][a-z0-9-]{1,62}$/, "the id fits entities.entities");
 });
 
@@ -46,12 +46,13 @@ test("Chinese companies are written without a bracketed original; foreign ones w
   for (const { zh } of NAME_GLOSSARY) assert.equal(byName(zh)?.showOriginal, true, zh);
 });
 
-test("seed rows are unique per entity, property and key, and no spelling stands for two companies", () => {
+test("seed rows are unique per entity, property and key, and no spelling stands for two entities", () => {
   const keys = seed.statements.map((s) => `${s.entityId} ${s.property} ${aliasKey(s.value)}`);
   assert.equal(new Set(keys).size, keys.length);
   for (const s of seed.statements.filter((s) => s.property === "alias")) {
     assert.equal(index.lookup.get(lookupKey(s.value))?.size, 1, s.value);
-    assert.equal(companyName(index, s.value), seed.entities.find((e) => e.id === s.entityId)!.nameZh, s.value);
+    const entity = seed.entities.find((e) => e.id === s.entityId)!;
+    assert.equal(companyName(index, s.value), entity.kind === "asset" ? null : entity.nameZh, s.value);
   }
 });
 
