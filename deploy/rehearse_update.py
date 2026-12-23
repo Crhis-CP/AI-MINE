@@ -8,11 +8,13 @@ Nothing is collected and no model is called. Only two things are not real: where
 signed it; the signature check itself runs in each image on a real signature (fixtures/auto-update/signed.json).
 
   sudo python3 -B deploy/rehearse_update.py [--basis <commit>=<image> --candidate <commit>=<image>] [scenario ...]
+  sudo python3 -B deploy/rehearse_update.py --record <file> [scenario ...]   # a release about to be signed, exactly as it says
 """
 import argparse
 import base64
 import contextlib
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -21,10 +23,11 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 import auto_update
-from auto_update import KEYS, PROJECT, ROLES, Problem, Updater, env_replace, env_value
+from auto_update import KEYS, PACKAGE, PROJECT, REGISTRY, ROLES, Problem, Updater, env_replace, env_value
 
 HERE = Path(__file__).resolve().parent
 ROOT, BACKUPS = Path("/opt/aimine"), Path("/opt/aimine-backup")
@@ -80,9 +83,29 @@ def expect(condition, message):
         raise AssertionError(message)
 
 
+class Visitor(threading.Thread):
+    """Asks for a page four times a second. The longest time without an answer is what a change costs the readers."""
+
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.longest, self.last, self.left = 0.0, time.monotonic(), threading.Event()
+        self.start()
+
+    def run(self):
+        while not self.left.wait(0.25):
+            with contextlib.suppress(OSError, http.client.HTTPException):
+                connection = http.client.HTTPConnection("127.0.0.1", 3000, timeout=2)
+                connection.request("GET", "/all", headers={"Host": "rehearsal.invalid"})
+                if connection.getresponse().status == 200:
+                    self.longest, self.last = self.waited(), time.monotonic()
+
+    def waited(self):
+        return max(self.longest, time.monotonic() - self.last)
+
+
 class Stage:
-    def __init__(self, source, basis, candidate):
-        self.source = source
+    def __init__(self, source, basis, candidate, record=None):
+        self.source, self.record = source, record
         self.serial = 1000
         self.commits = {}
         self.basis, self.candidate = self.take(*basis), self.take(*candidate)
@@ -96,10 +119,12 @@ class Stage:
         self.commits[commit[:12]] = commit
         return commit[:12]
 
-    def derive(self, name, files=(), base=None):
+    def derive(self, name, files=(), tree=()):
         """A version of its own made from the candidate, broken on purpose where a file is given."""
-        commit = hashlib.sha1(f"{name} {base or self.candidate}".encode()).hexdigest()
-        box = sh("docker", "create", f"{KEEP}:{base or self.candidate}")
+        commit = hashlib.sha1(f"{name} {self.candidate}".encode()).hexdigest()
+        box = sh("docker", "create", f"{KEEP}:{self.candidate}")
+        for part in tree:
+            sh("docker", "cp", f"{self.source}/{part}/.", f"{box}:/app/{part}/")
         with tempfile.TemporaryDirectory() as folder:
             for target, text in files:
                 path = Path(folder) / Path(target).name
@@ -143,12 +168,16 @@ class Stage:
 
     def offer(self, target, basis=None, kind="release"):
         self.serial += 1
-        sh("docker", "tag", f"{KEEP}:{target}", f"amp-release:{target}")
-        image = sh("docker", "image", "inspect", "--format", "{{.Id}}", f"amp-release:{target}")
         moment = time.time()
         record = {"version": 1, "kind": kind, "number": self.serial, "attempt": 1, "run_id": self.serial, "created_at": auto_update.stamp(moment),
                   "expires_at": auto_update.stamp(moment + 3600), "sha": self.commits[target]}
-        if kind == "release":
+        if kind == "revoke":
+            record["earlier"] = []
+        elif self.record and target == self.candidate:
+            record = {**self.record, **record}  # The updater fetches the image itself, by the digest in the record.
+        else:
+            sh("docker", "tag", f"{KEEP}:{target}", f"amp-release:{target}")
+            image = sh("docker", "image", "inspect", "--format", "{{.Id}}", f"amp-release:{target}")
             needs, confirmed = Rehearsal().scoring(image, None)["needs"], env_value((ROOT / ".env").read_text(), KEYS[2])
             names = [item["name"] for item in json.loads(sh("docker", "run", "--rm", "--network", "none", "--entrypoint", "node", image, "--input-type=module",
                                                             "-e", auto_update.INVENTORY))]
@@ -314,18 +343,25 @@ class Stage:
         """The one command a person runs on the server, and then the timer left alone, both exactly as they are there."""
         if not Path("/run/systemd/system").is_dir():
             return print("    skipped: this machine does not run systemd", flush=True)
-        service, timer = "aimine-auto-update.service", "aimine-auto-update.timer"
+        service, timer, home = "aimine-auto-update.service", "aimine-auto-update.timer", ROOT / ".ops/auto-update"
+        command = ["env", "AIMINE_HOST=rehearsal.invalid", sys.executable, "-B", str(self.source / "deploy/auto_update.py"), "install"]
         environment = Path("/etc/aimine/release.env")
         environment.parent.mkdir(exist_ok=True)
         environment.write_text("AIMINE_HOST=rehearsal.invalid\n")
-        home, before = ROOT / ".ops/auto-update", sh("docker", "ps", "-q", "--filter", "label=com.docker.compose.service=api")
+        if subprocess.run(["docker", "run", "--rm", "--network", "none", "--entrypoint", "test", f"{KEEP}:{self.live}", "-f", "/app/deploy/auto_update.py"]).returncode:
+            newer = self.derive("with-updater", tree=["deploy"])  # The live version was released before there was an updater.
+            command += ["--from", sh("docker", "image", "inspect", "--format", "{{.Id}}", f"{KEEP}:{newer}")]
+
+        def apis():
+            return sh("docker", "ps", "-q", "--filter", "label=com.docker.compose.service=api")
+        before = apis()
         (home / "config.json").unlink()
         (home / "status.json").unlink()
-        print(sh("env", "AIMINE_HOST=rehearsal.invalid", sys.executable, "-B", str(self.source / "deploy/auto_update.py"), "install"), flush=True)
-        expect(sh("docker", "ps", "-q", "--filter", "label=com.docker.compose.service=api") != before, "going back was not tried")
+        print(sh(*command, timeout=1500), flush=True)
+        expect(apis() != before, "going back was not tried")
         expect(json.loads((home / "config.json").read_text())["mode"] == "on", "not switched on")
         first = json.loads((home / "status.json").read_text())["at"]
-        for _ in range(60):
+        for _ in range(240):
             now = json.loads((home / "status.json").read_text())
             if now["at"] > first and sh("systemctl", "show", "-p", "ActiveState", "--value", service) == "inactive":
                 break
@@ -334,8 +370,27 @@ class Stage:
             raise AssertionError("the timer did not start the service: " + sh("systemctl", "status", service, timer, check=False))
         print(f"    the timer's own run says: {now['message']}", flush=True)
         self.settled(self.live)
-        print(sh("systemctl", "disable", "--now", timer, check=False), sh("journalctl", "-u", service, "--no-pager", "-n", "20", check=False), flush=True)
+
+        # Once more, as if nothing had been proved yet, and killed while the site is away.
+        state = json.loads((home / "state.json").read_text())
+        auto_update.write_json(home / "state.json", {**state, "proved": None})
+        process = subprocess.Popen(command)
+        while f"{PROJECT}-web-1" in sh("docker", "ps", "-a", "--format", "{{.Names}}").split():
+            expect(process.poll() is None, "it ended before the site went away")
+            time.sleep(0.05)
+        process.kill()
+        process.wait()
+        expect(sh("systemctl", "is-active", timer, check=False) == "active", "nothing would bring the site back")
+        sh("systemctl", "start", service)  # The timer would do so within five minutes.
+        self.settled(self.live)
+        before = apis()
+        print(sh(*command, timeout=1500), flush=True)
+        expect(apis() == before, "proved already, so the site need not have gone away")
+
+        print(sh("env", "AIMINE_HOST=rehearsal.invalid", sys.executable, "-B", "/usr/local/lib/aimine-maintenance/auto_update.py", "handover"), flush=True)
+        print(sh("systemctl", "disable", timer, check=False), sh("journalctl", "-u", service, "--no-pager", "-n", "20", check=False), flush=True)
         expect(sh("systemctl", "is-active", timer, check=False) == "inactive", "the timer cannot be stopped")
+        self.settled(self.live)
 
 
 def machine_is_ours():
@@ -347,6 +402,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--basis", default=RELEASED[0])
     parser.add_argument("--candidate", default=RELEASED[1])
+    parser.add_argument("--record", type=Path)
     parser.add_argument("--source", type=Path, default=HERE.parent)
     parser.add_argument("--tick", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("steps", nargs="*", metavar="scenario", help="default: all of " + ", ".join(STEPS))
@@ -358,7 +414,11 @@ def main():
         updater = Rehearsal()
         signal.signal(signal.SIGTERM, lambda *_: setattr(updater, "stopping", True))
         return updater.once()
-    stage = Stage(args.source, *(value.split("=", 1) for value in (args.basis, args.candidate)))
+    record = json.loads(args.record.read_text()) if args.record else None
+    if record:
+        packages = f"{REGISTRY}/{PACKAGE}"
+        args.basis, args.candidate = f"{record['basis']}={packages}:candidate-{record['basis']}", f"{record['sha']}={packages}@{record['image']['digest']}"
+    stage = Stage(args.source, *(value.split("=", 1) for value in (args.basis, args.candidate)), record)
     started = time.monotonic()
     if not MARK.exists():
         stage.build()
@@ -368,10 +428,11 @@ def main():
         stage.live = env_value(stage.env, "AMP_RELEASE")
         stage.serial = int(time.time())
     for step in args.steps or STEPS:
-        started = time.monotonic()
+        started, visitor = time.monotonic(), Visitor()
         print(f"--- {step} (on {stage.live})", flush=True)
         getattr(stage, step.replace("-", "_"))()
-        print(f"ok  {step}: {time.monotonic() - started:.0f} s", flush=True)
+        visitor.left.set()
+        print(f"ok  {step}: {time.monotonic() - started:.0f} s, no answer for {visitor.waited():.0f} s at most", flush=True)
     return 0
 
 

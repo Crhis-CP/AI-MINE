@@ -217,13 +217,14 @@ def completed_recovery(directory):
     if not all(IMAGE_ID.fullmatch(value) for value in (previous, candidate)):
         raise ValueError("Invalid recovery image identity")
     old, healthy = (json.loads(metadata[name]) for name in ("previous-health.json", "health.json"))
-    if any(x.get("ok") is not True or x.get("db") != "ok" for x in (old, healthy)) or healthy.get("release") != match[1]:
+    # auto_update.py replaces nothing but the image, so the predecessor's image is its whole program, and the
+    # predecessor may have been ill: a repair gets in that way (TASK-1050).
+    image_only = json.loads(metadata.get("recovery-point.json", "{}")).get("programs") == "image"
+    if any(x.get("ok") is not True or x.get("db") != "ok" for x in ([healthy] if image_only else [old, healthy])) or healthy.get("release") != match[1]:
         raise ValueError("Release was not successfully observed; keep failed attempts")
     if not re.fullmatch(r"[a-f0-9]{7,40}", old.get("release", "")):
         raise ValueError("Predecessor release unavailable")
     programs = {name for name in files if name.endswith("-program.tar.gz")}
-    # auto_update.py replaces nothing but the image, so the predecessor's image is its whole program (TASK-1050).
-    image_only = json.loads(metadata.get("recovery-point.json", "{}")).get("programs") == "image"
     roles = programs - {"host-program.tar.gz"}
     if programs if image_only else roles not in [{"api-program.tar.gz", "web-program.tar.gz", "worker-program.tar.gz"},
                                                  {"public-api-program.tar.gz", "private-api-program.tar.gz", "web-program.tar.gz", "worker-program.tar.gz"}]:
