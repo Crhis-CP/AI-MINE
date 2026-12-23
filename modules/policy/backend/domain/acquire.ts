@@ -62,7 +62,7 @@ export async function acquirePolicyOriginal(
     } catch (error) {
       if (error instanceof CrawlDeferred) throw error;
       if (error instanceof CrawlBlocked) resource.reason = error.code;
-      if (error instanceof Error && /Response too large/.test(error.message)) {
+      if (error instanceof Error && /^Response too large|^crawl_response_too_large$/.test(error.message)) {
         resource.state = "blocked_capacity";
         resource.reason = "原件容量超限";
       }
