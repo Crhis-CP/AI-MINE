@@ -38,6 +38,27 @@ const JURISDICTIONS = [
   ["KZ", "哈萨克斯坦", 0],
 ] as const;
 
+/** Two events of the ranking, told by outlets with long names, as the live ones often are. */
+const HOT = [1, 2].map((rank) => ({
+  rank,
+  story: { publicId: `hot-${rank}`, title: "合成事件：铜矿酸性溶液外泄遭调查与停产" },
+  heat: 85 - rank,
+  trend: "up",
+  trendPct: 38,
+  badges: ["surge"],
+  participantCount: 11,
+  sourceCount: 12,
+  signalCount: 40,
+  reportCount: 12,
+  sourceNames: ["Minería en Línea · 行业资讯", "Nueva Minería y Energía"],
+  latestAt: now.toISOString(),
+  firstReportAt: new Date(now.getTime() - 30 * 3_600_000).toISOString(),
+  representative: null,
+  spark: Array.from({ length: 24 }, (_, hour) => 60 + hour),
+  summary: "合成综述：公司旗下铜矿因电气故障，酸性含铜溶液排入河谷，监管部门立案，矿区停产。",
+  latest: "合成最新进展：高管被传唤并须完成整改",
+}));
+
 const api = createServer((req, res) => {
   const url = new URL(req.url!, "http://fixture");
   res.setHeader("content-type", "application/json");
@@ -91,6 +112,7 @@ const api = createServer((req, res) => {
         policy_count: 0,
       })),
     );
+  if (path === "/api/site/hot") return send({ computedAt: now.toISOString(), ruleVersion: "fixture-1", windowHours: 72, entries: HOT });
   if (path === "/api/v3/policies/documents")
     return send({
       content_version: "test",
@@ -279,6 +301,34 @@ test("a map or country list read that fails once is read again, so the dots and 
     assert.equal(failing.jurisdictions, 0, "the first country-list read did fail");
   } finally {
     await desktop.context.close();
+  }
+});
+
+test("the ranking's cards keep all they say inside them on a phone, in both languages", { timeout: 60000 }, async () => {
+  for (const [path, width] of [
+    ["/hot", 390],
+    ["/hot", 320],
+    ["/en/hot", 390],
+    ["/en/hot", 320],
+  ] as const) {
+    const { context, page, errors } = await open(width, true);
+    try {
+      await page.goto(`${origin}${path}`);
+      const cards = page.getByRole("main").getByRole("article");
+      await expect(cards).toHaveCount(2);
+      const cut = await cards.evaluateAll((all) =>
+        all.flatMap((card) => {
+          const edge = Math.min(card.getBoundingClientRect().right, innerWidth);
+          return [card, ...card.querySelectorAll("*")]
+            .filter((el) => el.checkVisibility() && el.getBoundingClientRect().right > edge + 1)
+            .map((el) => `${el.tagName} ${el.textContent}`);
+        }),
+      );
+      assert.deepEqual(cut, [], `${path} at ${width}px`);
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
   }
 });
 
