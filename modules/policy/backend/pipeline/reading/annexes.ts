@@ -54,10 +54,11 @@ function titled(words: string): string {
   const name = words.trim().replace(/\.[a-z]{2,4}$/iu, "");
   return name.length > 40 ? `${name.slice(0, 40)}…` : name;
 }
-/** Letters and digits only: a title is the same with and without its brackets. */
+/** Letters and digits only: a title is the same with and without its brackets, and in capitals without its accents. */
 const plain = (text: string) =>
   text
-    .normalize("NFKC")
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, "");
 const isTable = (block: AnnexBlock | undefined) => /^\s*<table/iu.test(block?.html ?? "");
@@ -209,6 +210,8 @@ function whoseIs(behind: string): "own" | "another's" | null {
 const ES_HERE = /^[\s,]*(?:que\s+)?(?:se\s+)(?:aprueb|agreg|adjunt|acompañ|incorpor)an?(?!\p{L})/iu;
 /** "que como Anexo I", "Apruébase el Anexo I": what a text approves is its own. */
 const ES_MADE = /(?:\bcomo\s+(?:el\s+|los\s+)?|\b(?:apru[ée]b[ae](?:n?se)|aprobar)\b[^.;]{0,100})$/iu;
+/** "Apruébase la Guía de Procedimientos que como Anexo I": what the annex is called. */
+const ES_TITLE = /\b(?:apru[ée]b[ae]n?se|aprobar)\s+(?:el|l[ao]s?)\s+["“]?((?:[^,.;()"“”]|\.(?=\d)){4,120}?)["”]?\s*,?\s+(?:que\s+)?como\s+(?:el\s+)?$/iu;
 const ES_THEIRS = /\b(?:cuy[oa]s?|sus?)\s+$/iu;
 const ES_HEADING = new RegExp(
   `^(?:ANEXO|Anexo)(?:\\s+(${ES_NUMERAL}))?\\s*(?:$|[.:–—-]|(?=\\p{L})(?!(?:DEL?|AL?|QUE|Y|E|APROB\\p{L}+|INTEGRA\\p{L}*)\\s))`,
@@ -226,6 +229,7 @@ const ES_CLOSING: Closing = {
 
 function spanish(blocks: readonly AnnexBlock[]): SpokenAnnexes {
   const own = new Map<string, string>(),
+    titles = new Map<string, string>(),
     /** The numeral each file number was given with. */
     numerals = new Map<string, string>(),
     inBody: string[] = [],
@@ -266,7 +270,9 @@ function spanish(blocks: readonly AnnexBlock[]): SpokenAnnexes {
         whose = whoseIs(rest),
         // A file number says that the annex goes with this text; a recital may give that of any paper of the case.
         mine = whose ? whose === "own" : ES_HERE.test(rest) || ES_MADE.test(before) || (coded && !/^que\b/iu.test(text)),
-        another = whose ? whose === "another's" : ES_THEIRS.test(before) && !/\b(?:presente|est[ae])\b[^.;]{0,60}$/iu.test(before);
+        another = whose ? whose === "another's" : ES_THEIRS.test(before) && !/\b(?:presente|est[ae])\b[^.;]{0,60}$/iu.test(before),
+        title = named.length === 1 ? ES_TITLE.exec(before)?.[1] : undefined;
+      if (title) titles.set(named[0]!.key, title);
       for (const { key, name } of named)
         if (another) others.add(key);
         else if (mine) own.set(key, own.get(key) ?? name);
@@ -277,8 +283,9 @@ function spanish(blocks: readonly AnnexBlock[]): SpokenAnnexes {
   const files = new Map([...numerals].map(([file, key]) => [key, file]));
   return {
     own: upTo([...own.keys()]).map((key) => {
-      const file = files.get(key) ?? (ES_CODE.test(key) ? key : undefined);
-      return { key, name: own.get(key) ?? `Anexo ${key}`, ...(file ? { file } : {}) };
+      const file = files.get(key) ?? (ES_CODE.test(key) ? key : undefined),
+        title = titles.get(key);
+      return { key, name: own.get(key) ?? `Anexo ${key}`, ...(title ? { title } : {}), ...(file ? { file } : {}) };
     }),
     inBody,
     unplaced: [...loose].flatMap(([key, name]) => (own.has(key) || others.has(key) || (!key && (own.size || others.size)) ? [] : [{ key, name }])),
@@ -316,32 +323,41 @@ const repeats = (file: readonly AnnexBlock[], body: readonly AnnexBlock[]) =>
     body.map((block) => block.text),
     file.map((block) => block.text).join("\n"),
   );
-/** What a file calls itself that explains a document or an annex, whose name it bears. */
+/** What a file calls itself that explains a document or an annex, whose name it bears: "某某办法解读", "关于《某某办法》的说明", "Resumen del Anexo I". */
 const GUIDE =
-  /^(?:《[^》]{2,80}》\s*)?(?:(?:政策|文件)?(?:解读|图解|问答)|一图读懂)|^(?:preguntas\s+frecuentes|gu[íi]a|infograf[íi]a|gacetilla|comunicado|instructivo)\b/iu;
+  /^(?:《[^》]{2,80}》\s*)?(?:(?:政策|文件)?(?:解读|图解|问答)|一图读懂)|(?:解读|图解|问答|(?:起草|编制|制定|修订|》\s*的?)说明)$|^(?:preguntas\s+frecuentes|gu[íi]a|infograf[íi]a|gacetilla|comunicado|instructivo|resumen|s[íi]ntesis)\b/iu;
+/** "附件1解读" explains the annex; "附件2 图解审批流程" is one. */
+const EXPLAINS = new RegExp(`^附\\s*[件表录图]\\s*${ZH_NUMERAL}的?(?:政策|文件)?(?:解读|图解|问答)$`, "u");
 /** A norm with a number of its own. */
 const NORM = /^(?:resoluci[óo]n|decreto|ley|disposici[óo]n|decisi[óo]n)\b[^\d,;.]{0,40}(?:n(?:ro|[°º])?[°º.]*\s*)?\d/iu;
+const nameIn = (words: string) =>
+  words
+    .normalize("NFKC")
+    .trim()
+    .replace(/\.[a-z]{2,4}$/iu, "");
 const callsItself = (kind: RegExp, file: LinkedFile) =>
-  !linksAnnex(file.words) && [file.words, file.text?.[0]?.text ?? ""].some((words) => kind.test(words.normalize("NFKC").trim()));
-const isGuide = (file: LinkedFile) => callsItself(GUIDE, file);
+  !linksAnnex(file.words) && [file.words, file.text?.[0]?.text ?? ""].some((words) => kind.test(nameIn(words)));
+const isGuide = (file: LinkedFile) => EXPLAINS.test(nameIn(file.words)) || callsItself(GUIDE, file);
 
 /**
  * The annexes a fetched file holds, by what it says itself: the words that link it; or the heading it begins with and
  * those that count on from there, as one file may hold them all; or the file number on its pages. An annex has annexes
- * of its own, so a heading further on says nothing where the file does not begin with one.
+ * of its own, so a heading further on says nothing where the file does not begin with one. The link to a guide says
+ * which annex it explains, not that it is one.
  */
 function heldBy(file: LinkedFile, body: readonly AnnexBlock[], language: string): Set<string> {
-  const held = new Set<string>();
-  if (isGuide(file)) return held;
-  const text = file.text ?? [],
-    byWords = annexKey(file.words),
-    first = text.slice(0, 2).findIndex((block) => isHeadingIn(language, block.text)),
-    keys = text.flatMap((block) => (isHeadingIn(language, block.text) ? [annexKey(block.text) ?? ""] : []));
+  const held = new Set<string>(),
+    text = file.text ?? [],
+    guide = isGuide(file),
+    byWords = guide ? null : annexKey(file.words),
+    isHeading = ({ text: words }: AnnexBlock) => isHeadingIn(language, words) && !EXPLAINS.test(nameIn(words)),
+    first = text.slice(0, guide ? 1 : 2).findIndex(isHeading),
+    keys = text.filter(isHeading).map((block) => annexKey(block.text) ?? "");
   if (byWords !== null) held.add(byWords);
   if (first >= 0 && (byWords === null || byWords === keys[0])) {
     held.add(keys[0]!);
     for (let i = 1; i < keys.length && Number(keys[i]) === Number(keys[i - 1]) + 1; i++) held.add(keys[i]!);
-  } else if (byWords === null && repeats(text, body)) for (const key of spokenAnnexes(text, language).inBody) held.add(key);
+  } else if (byWords === null && !guide && repeats(text, body)) for (const key of spokenAnnexes(text, language).inBody) held.add(key);
   for (const block of text) {
     const number = /^([A-Z]{2,6}-\d{4}-\d+)\S*(?:\s+P[áa]gina\b.*)?$/u.exec(block.text.trim());
     if (number) held.add(number[1]!);
@@ -353,7 +369,7 @@ const isHeadingIn = (language: string, text: string) =>
 /** How much of an annex's title a file goes by, in letters: its link says it, or its text begins with it. */
 function namedLike(title: string | undefined, file: LinkedFile): number {
   const name = plain(title?.replace(/\.[a-z]{2,4}$/iu, "") ?? "");
-  if (name.length < 2 || (isGuide(file) && !GUIDE.test(title!.normalize("NFKC").trim()))) return 0;
+  if (name.length < 2 || (isGuide(file) && !GUIDE.test(nameIn(title!)))) return 0;
   const words = plain(file.words.replace(/\.[a-z]{2,4}$/iu, "").replace(/^\s*(?:附\s*件)?\s*[\d一二三四五六七八九十]{0,3}\s*[.、:：]?\s*/u, "")),
     lines = (file.text ?? []).slice(0, 4).map((block) => plain(block.text.replace(/^\s*附\s*件\s*[\d一二三四五六七八九十]{0,3}\s*[.、:：]?/u, ""))),
     start = lines.join("");

@@ -171,9 +171,10 @@ test("long ordinary paragraphs split at boundaries with exact text offsets and p
 });
 
 test("a cut never runs through a number or parts it from its word, and what the readings disagree on stays marked in the part that has it", () => {
-  const sentence = "El titular pagará $ 1.500.000 dentro de treinta y un (31) días conforme al Anexo II, art. 5, inciso b).";
-  const together = ["$ 1.500.000", "treinta y un (31) días", "Anexo II", "art. 5"];
-  const unsure = ["1.500.000", "treintayun", "31", "ii", "5"];
+  const sentence =
+    "El titular pagará $ 1.500.000 dentro de treinta y un (31) días hábiles desde el 1° de enero de 2027 conforme al Anexo II, art. 5, inciso b).";
+  const together = ["$ 1.500.000", "treinta y un (31) días hábiles", "1° de enero de 2027", "Anexo II", "art. 5"];
+  const unsure = ["1.500.000", "treintayun", "31", "1", "enero", "2027", "ii", "5"];
   const words = (length: number) => "obra ".repeat(Math.ceil(length / 5)).slice(0, length - 1);
   // The limit of a part falls on every place of the sentence in turn.
   for (let room = 0; room <= sentence.length + 4; room++) {

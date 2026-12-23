@@ -177,14 +177,12 @@ test("what only one of two readings has is put in where it stands there, and non
     ["矿山企业应当提交年度报告，并缴纳费用。逾期不缴的，每日加收滞纳金。", []],
   ]);
 });
-test("a letter misread is no other clause; a word that is another one or is missing gives both ways to read the line", () => {
+test("letters that look the same in print are no other clause; any other word, or a missing one, gives both ways to read the line", () => {
   const read = (used: string, other: string) => joinReadings(pages(other), pages(used)).blocks;
   for (const [used, other] of [
-    ["采矿权人应当在三十日内向登记机关提出申请。", "采矿权人应当在三十日内向登纪机关提出申请。"],
-    ["申请人应当对材料的真实性负责。", "申请人应当对材料的真宝性负责。"],
-    ["El titular presentará el informe anual ante la autoridad de aplicación.", "El titular presentará cl informe anuol ante la autorldad de aplicación."],
+    ["采矿权人应当在三十日内向登记机关提出申请。", "釆矿权人应当在三十曰内向登记机关提出申请。"],
+    ["El titular presentará el informe anual ante la autoridad de aplicación.", "EI titular presentará el inforrne anual ante la autoridacl de aplicación."],
     ["Sustitúyese el artículo 9° de la Ley N° 90.001 por el siguiente:", "Sustitúyese el artículo 9º de la Ley No 90.001 por el siguiente:"],
-    ["La Provincia adhiere al régimen argentino de inversiones.", "La Provincia adhiere al régimen argentina de inversiones."],
   ] as const)
     for (const [one, second] of [
       [used, other],
@@ -194,6 +192,12 @@ test("a letter misread is no other clause; a word that is another one or is miss
         read(one, second).map((block) => [block.text, block.unsure ?? []]),
         [[one, []]],
       );
+  // An article more or less is no other clause either; the one that a reading left out is put in.
+  for (const [whole, short] of [
+    ["La Provincia adhiere al régimen de los contratos.", "La Provincia adhiere al régimen de contratos."],
+    ["采矿权人应当按照经批准的方案开采。", "采矿权人应当按照经批准方案开采。"],
+  ] as const)
+    assert.deepEqual([read(whole, short), read(short, whole)].flat(), [read(whole, whole), read(whole, whole)].flat());
   for (const [one, second] of [
     ["采矿权人不得将采矿权转让给他人。", "采矿权人得将采矿权转让给他人。"],
     ["逾期不改正的，处三万元罚款。", "逾期改正的，处三万元罚款。"],
@@ -203,6 +207,11 @@ test("a letter misread is no other clause; a word that is another one or is miss
     ["b) La falta de presentación del informe anual;", "b) La falta de presentación del informe final;"],
     ["El canon de exploración se paga por año adelantado.", "El canon de explotación se paga por año adelantado."],
     ["El titular podrá pedir la prórroga con el informe anual.", "El titular podrá pedir la prórroga sin el informe anual."],
+    // One of the two may be no word at all; that is not for the reading to say.
+    ["采矿权人应当向登记机关提出申请。", "采矿权人应当向登纪机关提出申请。"],
+    ["El titular presentará el informe anual.", "El titular presentará el informe anuol."],
+    ["Se grava la extracción de carbono en la Provincia.", "Se grava la extracción de carbón en la Provincia."],
+    ["El titular o la autoridad, el que resulte obligado, pagará.", "El titular o la autoridad, la que resulte obligado, pagará."],
   ] as const)
     for (const [used, other] of [
       [one, second],
@@ -216,7 +225,7 @@ test("a letter misread is no other clause; a word that is another one or is miss
         ],
       );
 });
-test("in a long paragraph, too, a word that begins otherwise or turns the clause round is another way to read the sentence", () => {
+test("in a long paragraph, too, another word is another way to read the sentence, however much the two look alike", () => {
   // What stands behind the sentence is the same in both readings, and long enough that no other paragraph can stand for it.
   const es =
       "; a tal efecto la autoridad de ejemplo llevará un registro en el que se asentarán las actuaciones, los antecedentes del caso y toda otra documentación que resulte útil para su seguimiento, conforme a las normas que se dicten.",
@@ -242,6 +251,18 @@ test("in a long paragraph, too, a word that begins otherwise or turns the clause
     ["矿井应当建立瓦斯{}采系统", "抽", "开"],
     ["该区域内的地下水应当{}采", "限", "开"],
     ["采矿权人应当按照通知{}缴采矿权出让收益", "停", "补"],
+    ["La omisión y la {} del certificado serán sancionadas", "remisión", "emisión"],
+    ["La autoridad podrá {} al titular", "condonar", "condenar"],
+    ["El consejo podrá {} la propuesta de la autoridad", "votar", "vetar"],
+    ["El titular {} presentar el informe de cierre", "deberá", "debería"],
+    ["La regalía será pagada {} la Provincia de ejemplo", "por", "a"],
+    ["Los bienes serán transferidos {} Estado provincial", "del", "al"],
+    ["The costs of the audit shall be borne by the {} alone", "licensor", "licensee"],
+    ["矿石经{}后方可出厂", "报检", "拒检"],
+    ["主管部门应当{}多缴的占用费", "退缴", "追缴"],
+    ["该矿区{}排土场", "设有", "没有"],
+    ["{}废石应当单独堆放并设置标志", "含铅", "含铜"],
+    ["区域内的{}应当按照计划开采", "铀矿", "铂矿"],
   ] as const)
     for (const tail of ["", /\p{Script=Han}/u.test(form) ? zh : es])
       for (const [used, second] of [
@@ -254,17 +275,40 @@ test("in a long paragraph, too, a word that begins otherwise or turns the clause
         if (![said, read].every((sentence) => all.includes(sentence) && !certain.includes(sentence))) silent.push(`${said} | ${read}${tail ? " …" : ""}`);
       }
   assert.deepEqual(silent, []);
-  // A letter misread is a slip there as well, and no other form of a word makes another clause of it.
+  // Letters that look the same are a slip there as well.
   for (const [used, second] of [
     ["La aplicación de la presente corresponde a la autoridad minera", "La aplicaclón de la presente corresponde a la autoridacl minera"],
-    ["La sanción será fijada por el evaluador de la autoridad", "La sanciou será fijada por el evaluadon de la autoridad"],
-    ["Los permisos otorgados al titular se inscriben en el registro", "Los permisos otorgado al titulares se inscriben en el registro"],
   ] as const)
     for (const [one, other] of [
       [used, second],
       [second, used],
     ] as const)
       assert.deepEqual(texts(joinReadings(pages(other + es), pages(one + es))), [one + es]);
+});
+test("a line each reading has and the other one lacks may be one line: both are shown, and nothing is concluded from either", () => {
+  const table = (rows: readonly string[]) =>
+      `<table>${rows.map((row) => `<tr>${row.replace(/[^\t]+/gu, "<td>$&</td>").replaceAll("\t", "")}</tr>`).join("")}</table>`,
+    lines = (some: readonly string[]) => some.join("\n\n");
+  for (const [shape, all, i, k] of [
+    [table, ["项目\t限值", "总锌\t2.0", "总铅\t0.5", "总铜\t0.5", "总镉\t0.1"], 2, 3],
+    [table, ["Mineral\tCanon", "Grafito\t10 UMA", "Granito\t10 UMA", "Cuarzo\t20 UMA"], 1, 2],
+    [lines, ["处理方式如下：", "含铅的，单独堆放", "含铜的，单独堆放", "其他废石按照规定处置。"], 1, 2],
+    [lines, ["Se consideran faltas:", "la omisión de informes", "la emisión de polvo", "Comuníquese y archívese."], 1, 2],
+  ] as const)
+    for (const [mine, theirs] of [
+      [i, k],
+      [k, i],
+    ] as const) {
+      const without = (left: number) => pages(shape(all.filter((_, n) => n !== left))),
+        { blocks } = joinReadings(without(theirs), without(mine)),
+        flat = (text: string) => text.replace(/\s+/gu, "");
+      const [shown, certain] = [flat(texts({ blocks }).join("\n")), flat(blocks.map(withoutUnconfirmed).join("\n"))];
+      for (const line of [all[i], all[k]]) assert.ok(shown.includes(flat(line)) && !certain.includes(flat(line.split("\t")[0]!)), line);
+      for (const [n, line] of all.entries()) if (n !== i && n !== k) assert.ok(certain.includes(flat(line)), line);
+      // Where the other reading has nothing of its own the line was left out, and its words count.
+      const one = joinReadings(without(theirs), pages(shape(all))).blocks;
+      assert.ok(flat(one.map(withoutUnconfirmed).join("\n")).includes(flat(all[theirs].split("\t")[0]!)), all[theirs]);
+    }
 });
 test("a clause and the items below it find their places when each reading lacks some of them", () => {
   // The other reading lacks the clause the items belong to; the items begin a list of their own, or go on with it.
@@ -284,6 +328,20 @@ test("a clause and the items below it find their places when each reading lacks 
       [3],
     ],
     [["一、适用范围", "（一）探矿权。", "（二）采矿权。", "二、处罚标准", "（一）处五万元罚款。", "（二）吊销许可证。"], [4], [3]],
+    // An item under the wrong article would have the wrong fine.
+    [
+      [
+        "第二十条 有下列行为之一的，处五万元罚款：",
+        "（一）未取得许可证的；",
+        "（二）超越批准范围的。",
+        "第二十一条 有下列行为之一的，处三万元罚款：",
+        "（一）未按规定报送资料的；",
+        "（二）未按规定编制图件的。",
+        "第二十二条 本办法自发布之日起施行。",
+      ],
+      [2, 3],
+      [4],
+    ],
     [["二、重点任务", "1.排查尾矿库。", "2.排查边坡。", "三、保障措施", "1.加强领导。", "2.加强督查。"], [4], [3]],
     [
       [
@@ -530,6 +588,8 @@ test("a caption at the end of a recognised page does not run into the text of th
       "Gráfico: evolución del canon",
       "Planilla 1. Valores",
       "Vista general del área",
+      "Vista en planta",
+      "Corte transversal",
     ].map((caption) => [es, esRest, caption] as const),
     ...[
       "图1-1 矿区范围图",
@@ -539,8 +599,11 @@ test("a caption at the end of a recognised page does not run into the text of th
       "注1：以上金额均为人民币",
       "图例：1—露天采场",
       "图例",
-      "图例说明",
+      "图例说明：",
+      "附图：矿区范围图",
       "矿区范围示意图",
+      "矿区总平面布置图（1:2000）",
+      "图7 矿区平面图，单位：米，比例1:500",
       "图6 示例矿区投影图，比例1:2000",
       "表3 占用费标准，单位：元",
     ].map((caption) => [zh, zhRest, caption] as const),
@@ -1184,6 +1247,21 @@ test("a fetched file is the annex it says it is, and nothing stands in for anoth
   ]);
   assert.deepEqual(guided("zh-CN", ["附件：1.某某矿山管理办法", `2.${guide[0]}`], ["1.某某矿山管理办法", true, ["第一条"]], [guide[0]!, true, guide]), []);
   assert.deepEqual(guided("es", canon, ["Anexo I", true, ["GUÍA PARA EL PAGO DEL CANON", "Uno"]]), []);
+  for (const words of ["某某矿山管理办法解读.pdf", "关于《某某矿山管理办法》的解读", "某某矿山管理办法起草说明", "关于《某某矿山管理办法》的说明"])
+    assert.deepEqual(
+      guided("zh-CN", listed, [words, true, [words.replace(".pdf", ""), "一、起草背景"]]),
+      ["正文提到的“某某矿山管理办法”没有取到，没有读。"],
+      words,
+    );
+  assert.deepEqual(guided("zh-CN", ["标准见附件1。"], ["附件1解读", true, ["附件1解读", "一、起草背景"]]), ["正文提到的“附件1”没有取到，没有读。"]);
+  assert.deepEqual(guided("es", canon, ["Resumen del Anexo I", true, ["Resumen del Anexo I", "Uno"]]), ["正文提到的“Anexo I”没有取到，没有读。"]);
+  // It is one when it says so itself, by its heading or its file number, or when the text calls the annex so.
+  const approved = (code: string) => [`Apruébase la Guía de Procedimientos que como Anexo I${code} forma parte de la presente.`],
+    procedures = ["GUIA DE PROCEDIMIENTOS", "1. Objeto"];
+  assert.deepEqual(guided("zh-CN", ["具体见附件1和附件2。"], ["附件1.docx", true, ["申请表"]], ["图解.pdf", true, ["附件2", "图解审批流程"]]), []);
+  assert.deepEqual(guided("es", approved(""), ["Guía de Procedimientos", true, procedures]), []);
+  assert.deepEqual(guided("es", approved(""), ["Descargar", true, procedures]), []);
+  assert.deepEqual(guided("es", approved(" (IF-2026-1-APN-SM#MEC)"), ["Guía", true, ["GUÍA", "1. Objeto", "IF-2026-1-APN-SM#MEC Página 1 de 3"]]), []);
   // A regulation says much of what the resolution approving it says, and is its annex all the same.
   assert.deepEqual(
     told(

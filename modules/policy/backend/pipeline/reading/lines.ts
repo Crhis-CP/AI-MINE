@@ -3,8 +3,8 @@
  * law have half of their words in common, and where each reading left out another one of them, the letters of the one
  * are laid on the other. A line is a paragraph, a clause or a row of a table.
  */
-import { headsClause, LEFT_OUT, type Sign, weightOf } from "./signs.ts";
-import { misread, oneWord, type Stretch, tellingOf, type Vocabulary } from "./wording.ts";
+import { headsClause, type Sign, weightOf } from "./signs.ts";
+import { oneWord, type Stretch, sameWording } from "./wording.ts";
 
 /** Letters two texts have in common in the same order. */
 function inCommon(a: string, b: string): number {
@@ -147,12 +147,12 @@ function longestPiece(places: readonly number[], inA: Int32Array, b: readonly Si
 }
 
 /** Two texts and which sign of the one is which sign of the other so far. */
-export type Laid = { a: readonly Sign[]; b: readonly Sign[]; inB: Int32Array; inA: Int32Array; known: Vocabulary };
+export type Laid = { a: readonly Sign[]; b: readonly Sign[]; inB: Int32Array; inA: Int32Array };
 /**
  * Whether two lines say the same in the same words, but for letters misread, for numbers, and for what one of them has
  * more at its beginning or its end. `places` are the signs of the one that are paired with signs of the other.
  */
-export function sameWords({ a, b, inB, inA, known }: Laid, places: readonly number[], one: Line, two: Line): boolean {
+export function sameWords({ a, b, inB, inA }: Laid, places: readonly number[], one: Line, two: Line): boolean {
   const same = places.filter((j) => a[inA[j]!]!.is === b[j]!.is),
     equal = weightOf(same.map((j) => b[j]!));
   const open = (signs: readonly Sign[], others: readonly Sign[], pairs: Int32Array, at: number) => pairs[at]! < 0 || others[pairs[at]!]!.is !== signs[at]!.is;
@@ -169,10 +169,8 @@ export function sameWords({ a, b, inB, inA, known }: Laid, places: readonly numb
     // The number of a clause that only one of the readings shows makes no other clause of it.
     const [x, y] = [mine, theirs].map(({ from, to }, k) => ({ from: to - from === 1 && headsClause([a, b][k]![from]) ? to : from, to })) as [Stretch, Stretch];
     if (x.to === x.from && y.to === y.from) return true;
-    const [more, signs] = x.to === x.from ? [y, b] : [x, a];
-    if (edge && equal >= GOES_ON && (x.to === x.from || y.to === y.from))
-      return weightOf(signs.slice(more.from, more.to)) >= LEFT_OUT || !tellingOf(signs, more).length || !!signs[more.from]?.number;
-    return misread(a, x, b, y, known);
+    if (edge && equal >= GOES_ON && (x.to === x.from || y.to === y.from)) return true;
+    return sameWording(a, x, b, y);
   };
   for (let k = 0; k <= same.length; k++) {
     const [j0, j1] = [k ? same[k - 1]! + 1 : two.from, k < same.length ? same[k]! : two.to],

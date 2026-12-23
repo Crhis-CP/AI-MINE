@@ -6,7 +6,7 @@
 import { alike, linesOf, SURE } from "./lines.ts";
 import { type Certain, type ReadBlock, type Reading, sentencesOf, type Sheet, sheetOf } from "./sheet.ts";
 import { headsClause, LEFT_OUT, type Sign, statedBy, weightOf } from "./signs.ts";
-import { misread, oneWord, type Stretch, turnsRound, type Vocabulary } from "./wording.ts";
+import { addsWords, oneWord, type Stretch, sameWording } from "./wording.ts";
 
 export type { ReadBlock };
 
@@ -15,8 +15,8 @@ type Gap = Stretch & { instead: Stretch };
 const isEmpty = ({ from, to }: Stretch) => from === to;
 
 /** Two readings of one picture: the used one stands as it is, and what the other one says beyond it is given as well. */
-function completed(sheet: Sheet, vocabulary: Vocabulary): void {
-  const { used, other, own, theirs, here, confirmed, known, elsewhere, isSpeck, paragraphOf, putIn } = sheet;
+function completed(sheet: Sheet): void {
+  const { used, other, own, theirs, here, confirmed, known, elsewhere, isSpeck, twinOf, paragraphOf, putIn } = sheet;
 
   /** What only the used reading has beside one of its signs, in the same line; a number the other one has otherwise is one of these. */
   const only = (start: number, step: 1 | -1): Stretch => {
@@ -41,11 +41,11 @@ function completed(sheet: Sheet, vocabulary: Vocabulary): void {
     weightOf(signs.slice(from, to)) >= LEFT_OUT ||
     signs.slice(from, to).some((sign) => sign.number || sign.weight > 1) ||
     (!oneWord(signs[from - 1], signs[from]) && !oneWord(signs[to - 1], signs[to]));
-  /** Whether the readings have other words at a place, and none of them misread; words that only one of them has are other words where they turn the clause round. */
-  const differs = (gap: Gap, sure: boolean): boolean => {
+  /** Whether the readings have other words at a place, or one of them a few words more. */
+  const differs = (gap: Gap): boolean => {
     const [signs, more] = isEmpty(gap.instead) ? [theirs, gap] : [own, gap.instead];
-    if ((isEmpty(gap) || isEmpty(gap.instead)) && tells(signs, more)) return turnsRound(signs, more);
-    return !misread(own, gap.instead, theirs, gap, vocabulary, sure);
+    if ((isEmpty(gap) || isEmpty(gap.instead)) && tells(signs, more)) return addsWords(signs, more);
+    return !sameWording(own, gap.instead, theirs, gap);
   };
   /** The sign of the other reading that a place where it has nothing belongs to: the one before it, unless the used one ends a sentence there. */
   const holderOf = ({ from, instead }: Gap, line: Stretch): number => {
@@ -55,8 +55,8 @@ function completed(sheet: Sheet, vocabulary: Vocabulary): void {
   };
 
   /**
-   * Whether a sentence says something else than the used reading has there: other words that are not those misread,
-   * words missing in several places, or another number. In one long paragraph a number alone is only marked: what is
+   * Whether a sentence says something else than the used reading has there: other words, words missing in several
+   * places, or another number. In one long paragraph a number alone is only marked: what is
    * the same around it says that it was misread, not which of the two is right.
    */
   const saysMore = (sentence: Stretch, line: Stretch, gaps: readonly Gap[], inTable: boolean, sure: boolean): boolean => {
@@ -67,7 +67,7 @@ function completed(sheet: Sheet, vocabulary: Vocabulary): void {
       const { from, to } = isEmpty(gap) ? { from: holderOf(gap, line), to: holderOf(gap, line) + 1 } : gap;
       if (to <= sentence.from || sentence.to <= from) continue;
       if (sure && isNumber(own, gap.instead) && isNumber(theirs, gap)) continue;
-      if (differs(gap, sure)) return true;
+      if (differs(gap)) return true;
       if (!isEmpty(gap.instead) || !tells(theirs, gap)) continue;
       if (inTable) return true;
       places++;
@@ -125,7 +125,7 @@ function completed(sheet: Sheet, vocabulary: Vocabulary): void {
   for (const lines of Map.groupBy(linesOf(theirs).values(), ({ from }) => theirs[from]!.block).values()) {
     const block = { from: lines[0]!.from, to: lines.at(-1)!.to },
       missing = lines.filter((line) => isMissing(line) && !isSpeck(line) && !elsewhere(line, true));
-    if (missing.length === lines.length) putIn(block);
+    if (missing.length === lines.length && !lines.some(twinOf)) putIn(block);
     else
       for (const line of lines)
         if (missing.includes(line)) putIn(line);
@@ -180,9 +180,9 @@ function corrected(sheet: Sheet, certain: "used" | "other"): void {
   }
 }
 
-export function mergeReadings(used: Reading, other: Reading | null, certain: Certain, vocabulary: Vocabulary): ReadBlock[] {
-  const sheet = sheetOf(used, other?.blocks ?? [], certain, vocabulary);
+export function mergeReadings(used: Reading, other: Reading | null, certain: Certain): ReadBlock[] {
+  const sheet = sheetOf(used, other?.blocks ?? [], certain);
   if (certain) corrected(sheet, certain);
-  else completed(sheet, vocabulary);
+  else completed(sheet);
   return sheet.result();
 }

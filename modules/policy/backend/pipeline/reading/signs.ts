@@ -151,14 +151,17 @@ function countedFrom(x: Sign, y: Sign | undefined): number | null {
   return null;
 }
 /**
- * Which of two lines stands first where each reading has one of them, with `next` behind both; true for `x`. Clauses
- * that count the same way go by their numbers. Of two others one is an item of a list below the other: the first one of
- * a list stands behind the clause it belongs to, and so does the one `next` goes on from; any other one stands before
- * the next clause. Words without a number stand before the clause, unless the next one follows and they are all it can have.
+ * Which of two lines stands first where each reading has one of them, between the clauses `last` and `next`; true for
+ * `x`. The one that goes on from `last` does. Clauses that count the same way go by their numbers. Of two others one is
+ * an item of a list below the other: the first one of a list stands behind the clause it belongs to, and so does the
+ * one `next` goes on from; any other one stands before the next clause. Words without a number stand before the clause,
+ * unless the next one follows and they are all it can have.
  */
-export function standsBefore(x: Sign, y: Sign, next: Sign | undefined): boolean {
+export function standsBefore(x: Sign, y: Sign, last: Sign | undefined, next: Sign | undefined): boolean {
   if (!headsClause(x) && !headsClause(y)) return false;
   if (!headsClause(x) || !headsClause(y)) return headsClause(x) === (next !== undefined && headsClause(next) && !(isItem(next) && isFirst(next)));
+  const [goesOn, other] = [x, y].map((sign) => last !== undefined && countedFrom(last, sign) === 1);
+  if (goesOn !== other) return goesOn!;
   if (x.level === y.level) return (countedFrom(x, y) ?? 0) > 0;
   const stays = (sign: Sign) => isFirst(sign) || countedFrom(sign, next) === 1,
     lettered = LEVELS.length - 1,

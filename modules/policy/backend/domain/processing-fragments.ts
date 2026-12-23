@@ -7,8 +7,9 @@ export type PolicyFragment = { source: string; suffix: string; sourceStart?: num
 type Range = { from: number; to: number };
 const within = (ranges: Range[]) => new Set(ranges.flatMap(({ from, to }) => Array.from({ length: Math.max(0, to - from - 1) }, (_, i) => from + 1 + i)));
 /**
- * Where a text may be cut, the better places first. A number stays whole, and with the word it goes with ("30 días",
- * "Anexo II", "art. 5"): each half would be another number. So does a sentence that the readings of a scan disagree on.
+ * Where a text may be cut, the better places first. A number stays whole, and with the words it goes with ("30 días
+ * hábiles", "1° de enero", "Anexo II", "art. 5"): each half would say something else. So does a sentence that the
+ * readings of a scan disagree on.
  */
 function placesToCut(text: string, sentences: Range[]): number[][] {
   const gaps = [...text.matchAll(/[.!?。！？;；\n]\s*|\s+/gu)].map((m) => ({ from: m.index, at: m.index + m[0].length }));
@@ -16,7 +17,13 @@ function placesToCut(text: string, sentences: Range[]): number[][] {
   const numbers = writtenNumbers(text),
     [inNumbers, inSentences] = [within(numbers), within(sentences)],
     begins = new Set(numbers.map(({ from }) => from)),
-    ends = new Set(numbers.map(({ to }) => (text[to] === ")" ? to + 1 : to)));
+    ends = new Set(
+      numbers.flatMap(({ to }) => {
+        const end = to + /^[)）°º%％]*/u.exec(text.slice(to, to + 8))![0].length,
+          word = /^[^\S\n]+\p{L}+/u.exec(text.slice(end, end + 40));
+        return word ? [end, end + word[0].length] : [end];
+      }),
+    );
   const goesWithNumber = ({ from, at }: { from: number; at: number }) =>
     /^[^\S\n]+$/u.test(text.slice(from, at))
       ? begins.has(at) || ends.has(from)

@@ -9,7 +9,7 @@ import { codesOf, lay, type Range } from "./lay.ts";
 import { type Laid, linesOf, pairShortLines, partLines, slideToWhole } from "./lines.ts";
 import { movedTogether, type Piece } from "./moved.ts";
 import type { Sign } from "./signs.ts";
-import type { Stretch, Vocabulary } from "./wording.ts";
+import type { Stretch } from "./wording.ts";
 
 /** So much has to agree in one piece before it counts: at the same place, and anywhere else. */
 const FIRM = 6,
@@ -40,11 +40,11 @@ export type Alignment = Pick<Laid, "inB" | "inA"> & {
  * different quantities in one place are a pair as well. The first `body` signs of `a` are its text, the others its page
  * headers. `strict`: neither text is certain (lines.ts).
  */
-export function sideBySide(a: readonly Sign[], b: readonly Sign[], body: number, known: Vocabulary, strict: boolean): Alignment {
+export function sideBySide(a: readonly Sign[], b: readonly Sign[], body: number, strict: boolean): Alignment {
   const codes = codesOf(a, b) as [string, string],
     inB = new Int32Array(a.length).fill(-1),
     inA = new Int32Array(b.length).fill(-1),
-    laid: Laid = { a, b, inB, inA, known };
+    laid: Laid = { a, b, inB, inA };
   const own = [...linesOf(a).values()],
     theirs = [...linesOf(b).values()];
   const pair = (i: number, j: number) => {
