@@ -1,5 +1,6 @@
 // Loads the entity library's first rows (schema `entities`) from the companies the code already lists
-// (packages/backend/src/pipeline/entities/seed.ts): the tag vocabulary, the name glossary and seed-data.ts. Rows that
+// (packages/backend/src/pipeline/entities/seed.ts: the tag vocabulary, the name glossary and seed-data.ts) and the
+// mines, projects and smelters of asset-data.ts. Rows that
 // are there are never changed, so after the first load the database is the truth and a re-run only adds what a later
 // release added to the code seed. No model call; nothing readers see changes.
 //   node scripts/entities-seed.ts            dry run (default): counts what is there and what would be added
