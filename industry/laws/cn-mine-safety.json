@@ -1,0 +1,1055 @@
+{
+  "sets": [
+    {
+      "id": "cn-mine-safety",
+      "place": "CN",
+      "name": "矿山安全（不含煤矿）",
+      "name_en": "Mine safety (non-coal)",
+      "summary": "金属和非金属矿要有哪些安全证、谁来采掘、什么算重大隐患、矿长每月要做什么。",
+      "groups": [
+        {
+          "title": "安全生产许可证",
+          "title_en": "Safety permit",
+          "rules": [
+            {
+              "id": "cn-safe-permit-who",
+              "item": "归谁批",
+              "full": "矿山安全生产许可证归谁批"
+            },
+            {
+              "id": "cn-safe-permit-term",
+              "item": "许可证管几年",
+              "full": "矿山安全生产许可证管几年",
+              "words": ["有效期", "延期"]
+            },
+            {
+              "id": "cn-safe-permit-crew",
+              "item": "施工队要不要证",
+              "full": "矿山施工队要不要安全证",
+              "words": ["承包", "外包"]
+            },
+            {
+              "id": "cn-safe-permit-fine",
+              "item": "没证生产怎么罚",
+              "full": "没有安全生产许可证就生产怎么罚"
+            }
+          ]
+        },
+        {
+          "title": "谁来采掘",
+          "title_en": "Who does the mining",
+          "rules": [
+            {
+              "id": "cn-safe-crew",
+              "item": "采掘队伍",
+              "full": "矿山采掘队伍",
+              "words": ["承包", "外包", "施工队伍"]
+            },
+            {
+              "id": "cn-safe-crew-late",
+              "item": "到期没做完",
+              "full": "到期没换成自己的采掘队伍"
+            },
+            {
+              "id": "cn-safe-trust",
+              "item": "谁能整体接管",
+              "full": "谁能整体接管矿山",
+              "words": ["托管", "委托管理"]
+            },
+            {
+              "id": "cn-safe-contract-count",
+              "item": "最多几家承包",
+              "full": "一座矿最多几家承包",
+              "words": ["外包"]
+            },
+            {
+              "id": "cn-safe-dispatch",
+              "item": "井下派遣工",
+              "words": ["劳务派遣"]
+            }
+          ]
+        },
+        {
+          "title": "重大事故隐患",
+          "title_en": "Major hazards",
+          "rules": [
+            {
+              "id": "cn-safe-hazard-under",
+              "item": "地下矿",
+              "full": "地下矿的重大事故隐患",
+              "about": "有其中一种情形，就算重大事故隐患",
+              "words": ["隐患判定"]
+            },
+            {
+              "id": "cn-safe-hazard-open",
+              "item": "露天矿",
+              "full": "露天矿的重大事故隐患",
+              "words": ["隐患判定"]
+            },
+            {
+              "id": "cn-safe-hazard-tail",
+              "item": "尾矿库",
+              "full": "尾矿库的重大事故隐患",
+              "words": ["隐患判定"]
+            }
+          ]
+        },
+        {
+          "title": "风险分级和检查",
+          "title_en": "Risk grades and inspections",
+          "rules": [
+            {
+              "id": "cn-safe-grade",
+              "item": "分几级",
+              "full": "矿山安全风险分几级"
+            },
+            {
+              "id": "cn-safe-grade-d",
+              "item": "哪些直接评最高风险",
+              "full": "哪些矿直接评为最高风险"
+            },
+            {
+              "id": "cn-safe-grade-who",
+              "item": "哪一级来管",
+              "full": "矿山安全由哪一级来管"
+            },
+            {
+              "id": "cn-safe-penalty",
+              "item": "处罚轻重怎么定",
+              "full": "矿山安全处罚轻重怎么定",
+              "words": ["裁量基准", "罚款"]
+            }
+          ]
+        },
+        {
+          "title": "矿上要做的",
+          "title_en": "What mines must do",
+          "rules": [
+            {
+              "id": "cn-safe-boss",
+              "item": "主要负责人",
+              "full": "矿山主要负责人",
+              "words": ["矿长", "带班"]
+            },
+            {
+              "id": "cn-safe-parent",
+              "item": "上级公司",
+              "full": "矿山的上级公司",
+              "words": ["集团"]
+            },
+            {
+              "id": "cn-safe-crewlead",
+              "item": "班组长"
+            },
+            {
+              "id": "cn-safe-survey",
+              "item": "排查看不见的灾害",
+              "words": ["隐蔽致灾因素"]
+            },
+            {
+              "id": "cn-safe-slope",
+              "item": "边坡",
+              "full": "矿山边坡监测",
+              "words": ["排土场", "滑坡"]
+            },
+            {
+              "id": "cn-safe-roof",
+              "item": "顶板和撬毛"
+            },
+            {
+              "id": "cn-safe-drill",
+              "item": "应急演练"
+            }
+          ]
+        }
+      ],
+      "facts": ["cn-safe-crew", "cn-safe-permit-term", "cn-safe-slope"]
+    }
+  ],
+  "documents": [
+    {
+      "id": "cn-ajzj-20",
+      "place": "CN",
+      "kind": "rule",
+      "instrument": "部门规章",
+      "number": "国家安全生产监督管理总局令第20号",
+      "authority": "国家安全生产监督管理总局",
+      "title": "非煤矿矿山企业安全生产许可证实施办法",
+      "short": "非煤矿山安全许可证办法（2009 年）",
+      "original_title": null,
+      "language": "zh-CN",
+      "url": "https://www.gov.cn/zhengce/2009-06/08/content_5712828.htm",
+      "dates": {
+        "published": "2009-06-08",
+        "effective": "2009-06-08"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "404bdf3f8138f972cbff71c99871cbca336c00f0d2a7f5092ee70f8a09255dde"
+      },
+      "importance": 3,
+      "themes": ["safety_environment"],
+      "headline": "没有安全生产许可证不得生产，证每 3 年续一次",
+      "summary": "2009年公布、2015年5月26日修正，现在还在用。2026年9月有一份修订稿征求意见，准备取代它。",
+      "changes": [
+        {
+          "rule": "cn-safe-permit-who",
+          "change": "changed",
+          "now": "省里批，可以委托市里；央企的矿山不能委托",
+          "clause": "第四条",
+          "quote": "省级安全生产许可证颁发管理机关可以委托设区的市级安全生产监督管理部门实施非煤矿矿山企业安全生产许可证的颁发管理工作；但中央管理企业所属非煤矿矿山的安全生产许可证颁发管理工作不得委托实施。"
+        },
+        {
+          "rule": "cn-safe-permit-term",
+          "change": "changed",
+          "now": "3 年；到期前 3 个月申请延期",
+          "clause": "第十九条",
+          "quote": "安全生产许可证的有效期为3年。安全生产许可证有效期满后需要延期的，非煤矿矿山企业应当在安全生产许可证有效期届满前3个月向原安全生产许可证颁发管理机关申请办理延期手续"
+        },
+        {
+          "rule": "cn-safe-permit-crew",
+          "change": "changed",
+          "now": "承包矿山采掘工程的施工单位，都要有自己的证",
+          "clause": "第二、五条",
+          "quote": "非煤矿矿山企业必须依照本实施办法的规定取得安全生产许可证。 … 本实施办法所称的非煤矿矿山企业包括金属非金属矿山企业及其尾矿库、地质勘探单位、采掘施工企业、石油天然气企业。"
+        },
+        {
+          "rule": "cn-safe-permit-fine",
+          "change": "changed",
+          "now": "责令停产，没收违法所得，罚 10万～50万元；过期没续的罚 5万～10万元",
+          "clause": "第四十二、四十五条",
+          "quote": "责令停止生产，没收违法所得，并处10万元以上50万元以下的罚款 … 安全生产许可证有效期满未办理延期手续，继续进行生产的，责令停止生产，限期补办延期手续，没收违法所得，并处5万元以上10万元以下的罚款"
+        }
+      ],
+      "duties": [
+        {
+          "who": "采矿许可证快到期的矿山",
+          "modality": "must",
+          "action": "在采矿许可证到期前 15 日内报告，并交回安全生产许可证",
+          "otherwise": "罚 1万～3万元",
+          "clause": "第二十八、四十三条",
+          "quote": "应当在采矿许可证到期前15日内向原安全生产许可证颁发管理机关报告，并交回安全生产许可证正本和副本。 … 未依照本实施办法第二十八条的规定向安全生产许可证颁发管理机关报告并交回安全生产许可证的，处1万元以上3万元以下罚款。"
+        }
+      ],
+      "derived": {
+        "2009年": "2009年6月8日公布",
+        "2015年5月26日": "标题下的修正说明",
+        "2026年9月": "2026年9月22日公布的修订草案征求意见稿"
+      }
+    },
+    {
+      "id": "cn-ka-2022-88",
+      "place": "CN",
+      "kind": "rule",
+      "instrument": "部门规范性文件",
+      "number": "矿安〔2022〕88号",
+      "authority": "国家矿山安全监察局",
+      "title": "金属非金属矿山重大事故隐患判定标准",
+      "short": "重大事故隐患判定标准（2022 年）",
+      "original_title": null,
+      "language": "zh-CN",
+      "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/tzgg/202207/t20220721_418764.shtml",
+      "dates": {
+        "signed": "2022-07-08",
+        "published": "2022-07-21",
+        "effective": "2022-09-01"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "246387034ad0f3d7386d2bce393e1587569e17fe0091f99ba2fdda93ae47f945"
+      },
+      "importance": 3,
+      "themes": ["safety_environment"],
+      "headline": "什么算重大事故隐患：安全出口不够、超产 20%、边坡没监测",
+      "summary": "分地下矿、露天矿、尾矿库三类列出。2026年9月有一份新标准稿征求意见，准备把它改成行业标准。",
+      "changes": [
+        {
+          "rule": "cn-safe-hazard-under",
+          "change": "changed",
+          "now": "如安全出口少于 2 个或相距不到 30 米、排水泵少于 3 台、没有机械通风、年产超过设计 20%",
+          "clause": "第一部分",
+          "quote": "矿井直达地面的独立安全出口少于2个，或者与设计不一致； … 安全出口的间距小于 30 米 … 排水泵数量少于3台 … 矿井未采用机械通风 … 矿山年产量超过矿山设计年生产能力幅度在 20%及以上，或者月产量大于矿山设计年生产能力的20%及以上。"
+        },
+        {
+          "rule": "cn-safe-hazard-open",
+          "change": "changed",
+          "now": "如没有自上而下分台阶开采、200 米以上的边坡没有在线监测、道路比设计陡 10% 以上",
+          "clause": "第二部分",
+          "quote": "未采用自上而下的开采顺序分台阶或者分层开采。 … 高度200米及以上的采场边坡未进行在线监测 … 运输道路坡度大于设计坡度 10%以上。"
+        },
+        {
+          "rule": "cn-safe-hazard-tail",
+          "change": "changed",
+          "now": "如坝体有贯穿裂缝或滑动迹象、超过设计坝高或库容、汛前没做调洪演算、排洪设施堵塞",
+          "clause": "第三部分",
+          "quote": "坝体出现贯穿性裂缝、坍塌 、 滑动迹象； … 坝体高度超过设计总坝高，或者尾矿库超过设计库容贮存尾矿。 … 汛前未按国家有关规定对尾矿库进行调洪演算 … 排洪设施部分堵塞或者坍塌"
+        }
+      ],
+      "repeals": [
+        {
+          "title": "金属非金属矿山重大生产安全事故隐患判定标准（试行）（安监总管一〔2017〕98号）"
+        }
+      ],
+      "derived": {
+        "2026年9月": "2026年9月21日公布的征求意见稿"
+      }
+    },
+    {
+      "id": "cn-zb-2023-mine-safety",
+      "place": "CN",
+      "kind": "rule",
+      "instrument": "中央文件",
+      "number": null,
+      "authority": "中共中央办公厅、国务院办公厅",
+      "title": "关于进一步加强矿山安全生产工作的意见",
+      "short": "两办矿山安全意见（2023 年）",
+      "original_title": null,
+      "language": "zh-CN",
+      "url": "https://www.gov.cn/zhengce/202309/content_6902466.htm",
+      "dates": {
+        "published": "2023-09-06"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "b0a2efd4b0a57af32fe3f918f3b67d72e0c3da5994488738fa81ffc3adf1c264"
+      },
+      "importance": 4,
+      "themes": ["safety_environment"],
+      "headline": "矿山要用自己的采掘队伍，或整体交给一家够格的企业管",
+      "summary": "后面几年矿山安全的新规定都从这里来：高风险矿山的许可和监管不再放到县里，井下不再用派遣工，承包单位限定家数。",
+      "changes": [
+        {
+          "rule": "cn-safe-permit-who",
+          "change": "changed",
+          "now": "地下矿山、尾矿库只能由省级以上批，不得下放或委托",
+          "clause": "第（三）条",
+          "quote": "煤矿、金属非金属地下矿山、尾矿库等矿山的安全设施设计审查和安全生产许可证审批由省级以上矿山安全监管部门负责，不得下放或者委托。"
+        },
+        {
+          "rule": "cn-safe-crew",
+          "change": "new",
+          "now": "争取 2025年底前，在产矿山都有自己的采掘队伍，或委托一家够格的企业整体管理",
+          "clause": "第（十二）条",
+          "quote": "力争到2025年年底，生产矿山建立本单位采掘（剥）施工队伍或者委托具备相应条件的企业整体管理。"
+        },
+        {
+          "rule": "cn-safe-contract-count",
+          "change": "changed",
+          "now": "在产地下矿：大中型最多 2 家，小型 1 家；在建地下矿的掘进最多 3 家；不得转包、分包",
+          "clause": "第（十二）条",
+          "quote": "金属非金属地下基建矿山掘进工程承包单位数量不得超过3家。大中型金属非金属地下生产矿山采掘工程承包单位数量不得超过2家，小型金属非金属地下生产矿山采掘工程承包单位数量不得超过1家，承包单位严禁转包和分包采掘工程及爆破作业项目。"
+        },
+        {
+          "rule": "cn-safe-dispatch",
+          "change": "changed",
+          "now": "取消",
+          "clause": "第（十七）条",
+          "quote": "取消井下劳务派遣用工，矿山企业或承包单位对欠薪应依法承担清偿责任。"
+        },
+        {
+          "rule": "cn-safe-grade-who",
+          "change": "changed",
+          "now": "央企的矿由市级以上管；采深超 800 米、单班下井超 30 人的地下矿和边坡超 200 米的露天矿，原则上不放到县里",
+          "clause": "第（十九）条",
+          "quote": "中央企业所属矿山安全监管应由市地级以上部门负责。尾矿库“头顶库”、采深超800米或者单班下井人数超30人的金属非金属地下矿山、边坡高度超200米的金属非金属露天矿山等高风险矿山安全监管，原则上不得下放至县级部门。"
+        },
+        {
+          "rule": "cn-safe-slope",
+          "change": "changed",
+          "now": "采场和排土场边坡超过 100 米的，每年做一次稳定性分析",
+          "clause": "第（十）条",
+          "quote": "金属非金属露天矿山采场及排土场边坡高度大于100米的，应当逐年进行边坡稳定性分析。"
+        }
+      ],
+      "derived": {
+        "1": "逐年",
+        "2025年": "2025年年底"
+      }
+    },
+    {
+      "id": "cn-ka-2026-63",
+      "place": "CN",
+      "kind": "rule",
+      "instrument": "部门规范性文件",
+      "number": "矿安〔2026〕63号",
+      "authority": "国家矿山安全监察局",
+      "title": "关于加强矿山企业反“三违”工作的通知",
+      "original_title": null,
+      "language": "zh-CN",
+      "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/tzgg/202604/t20260429_602191.shtml",
+      "dates": {
+        "signed": "2026-04-29",
+        "published": "2026-04-29"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "50881c73f7c4498bab42b3d32897d8ffe4b3f6db20361de6bbf86e942f567de3"
+      },
+      "importance": 2,
+      "themes": ["safety_environment"],
+      "headline": "严查违章指挥、违章作业和违反劳动纪律，成为执法必查项",
+      "summary": "矿山要把违章分成一般、严重、特别严重三级，列出清单公示；工人有权拒绝违章指挥。",
+      "changes": [
+        {
+          "item": "违章怎么分级",
+          "change": "new",
+          "now": "分一般、严重、特别严重三级；严重违章的要停岗学习后才能返岗",
+          "clause": "第一部分（一）、（四）",
+          "quote": "按风险程度和后果严重性划分为一般、严重、特别严重三种级别 … 对严重“三违”人员，应当接受停岗学习、家属帮教、返岗承诺等警示教育活动后，方可返岗。"
+        },
+        {
+          "item": "现场视频",
+          "change": "new",
+          "now": "采掘面、主要运输系统、爆破和维修点装高清视频，没有视频不作业",
+          "clause": "第三部分（四）",
+          "quote": "全面推进 “无视频不作业”，在采掘工作面、主要运输系统、爆破及维修作业点等区域安装高清视频监控。"
+        },
+        {
+          "rule": "cn-safe-dispatch",
+          "change": "restated",
+          "now": "不得使用；也不得借派遣、分包的名义把井下工程转包出去",
+          "clause": "第四部分（三）",
+          "quote": "矿山井下不得使用劳务派遣工，严禁违规将采掘工作面或者井巷维修作业作为独立工程对外承包，严禁违规以劳务派遣、分包名义将井下工程转包给其他单位或个人。"
+        }
+      ],
+      "duties": [
+        {
+          "who": "矿工",
+          "modality": "may",
+          "action": "拒绝执行违章的指令，并越级报告",
+          "clause": "第二部分（一）",
+          "quote": "对管理人员的违章指令，员工有权拒绝执行并越级报告，对报告属实的从业人员，按照有关规定给予奖励，严禁打击报复。"
+        }
+      ]
+    },
+    {
+      "id": "cn-ka-2026-65",
+      "place": "CN",
+      "kind": "rule",
+      "instrument": "部门规范性文件",
+      "number": "矿安〔2026〕65号",
+      "authority": "国家矿山安全监察局",
+      "title": "关于进一步强化矿山顶板安全管理工作的通知",
+      "original_title": null,
+      "language": "zh-CN",
+      "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/tzgg/202605/t20260515_603742.shtml",
+      "dates": {
+        "signed": "2026-05-08",
+        "published": "2026-05-15"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "f2879afaf40de17ea122fbf7f3e45ba476a4d5e334ae40c824555f5121aefa31"
+      },
+      "importance": 3,
+      "themes": ["safety_environment"],
+      "headline": "采深超 800 米或年产超 30万吨的地下矿，要用机械撬毛",
+      "summary": "撬毛是把顶板上松动的石头撬下来，靠人工最容易出事。新建地下矿还要用充填法采矿。",
+      "changes": [
+        {
+          "rule": "cn-safe-roof",
+          "change": "changed",
+          "now": "采深超过 800 米或年产超过 30万吨的地下矿用机械撬毛；同一采场不得一边凿岩一边撬毛",
+          "clause": "第（十三）、（十六）条",
+          "quote": "采深超过 800 米或者规模超过 30 万吨 / 年的非煤地下矿山，应当采用机械化撬毛作业。 … 严禁同一采场同时开展凿岩与浮石处理作业"
+        },
+        {
+          "item": "采矿方法",
+          "change": "changed",
+          "now": "新建地下矿用充填法，其他地下矿也推广",
+          "clause": "第（五）条",
+          "quote": "新建非煤地下矿山应当采用充填采矿法，大力推动其他非煤地下矿山推广应用充填采矿法。"
+        },
+        {
+          "item": "发现冒顶征兆",
+          "change": "changed",
+          "now": "立即停工撤人，隐患消除、验收合格后才能恢复",
+          "clause": "第（十四）条",
+          "quote": "发现顶板离层超过临界值、淋水异常、矿压骤增、连续出现矿柱劈裂破坏、顶板破裂等冒顶征兆，应当立即停止作业、撤离人员，待隐患消除、验收合格后方可恢复作业。"
+        }
+      ]
+    },
+    {
+      "id": "cn-ka-2026-77",
+      "place": "CN",
+      "kind": "rule",
+      "instrument": "部门规范性文件",
+      "number": "矿安〔2026〕77号",
+      "authority": "国家矿山安全监察局",
+      "title": "关于进一步加强矿山企业安全生产主体责任落实的指导意见",
+      "original_title": null,
+      "language": "zh-CN",
+      "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/tzgg/202606/t20260623_608824.shtml",
+      "dates": {
+        "signed": "2026-06-18",
+        "published": "2026-06-23"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "c8670f4f8f57874fb5878541e375ec5f74726aa615eb7547bf35a977a82396e2"
+      },
+      "importance": 4,
+      "themes": ["safety_environment"],
+      "headline": "矿山主要负责人每月要在现场干满 10 个工作日",
+      "summary": "上级公司的负责人每半年到现场一次。边坡超过 150 米要装在线监测，看不见的灾害每 3 年普查一次，应急演练每半年一次。",
+      "changes": [
+        {
+          "rule": "cn-safe-boss",
+          "change": "changed",
+          "now": "每月在现场不少于 10 个工作日，每月开一次安全会，每月带队查一次重大隐患",
+          "clause": "第（一）、（五）条",
+          "quote": "每月组织召开安全办公会议，研究部署安全生产重大事项 … 非煤矿山企业主要负责人每月在生产现场履职不少于 10 个工作日 … 每月到现场组织开展 1 次重大事故隐患排查"
+        },
+        {
+          "rule": "cn-safe-parent",
+          "change": "changed",
+          "now": "主要负责人每半年至少到现场 1 次；不得下达超能力的生产计划",
+          "clause": "第（三）条",
+          "quote": "矿山企业上级公司主要负责人每半年到生产现场督促检查安全生产工作不少于 1 次，严禁超能力下达生产计划或者经营指标。"
+        },
+        {
+          "rule": "cn-safe-survey",
+          "change": "changed",
+          "now": "每 3 年普查一次；没查清、没治理好的地方不得采掘",
+          "clause": "第（六）条",
+          "quote": "每 3 年开展一次隐蔽致灾因素普查，编制报告并按规定组织审查上报 … 未查清和治理到位的区域严禁采掘"
+        },
+        {
+          "rule": "cn-safe-slope",
+          "change": "changed",
+          "now": "超过 100 米的每年做稳定性分析，超过 150 米的装在线监测并联网",
+          "clause": "第（七）条",
+          "quote": "露天矿山及排土场边坡现状高度超 100 米的应当逐年进行稳定性分析，超 150 米的应当建立边坡监测预警系统，实现自动实时在线监测并联网。"
+        },
+        {
+          "rule": "cn-safe-drill",
+          "change": "changed",
+          "now": "每半年至少 1 次；尾矿库下游有人住的，汛期前要和当地政府、居民一起演练",
+          "clause": "第（十三）条",
+          "quote": "每半年组织应急预案演练不少于 1 次，在预案修订周期内完成对所有预案的演练；汛期前对尾矿库“头顶库”组织“政企民”联合应急演练"
+        }
+      ],
+      "duties": [
+        {
+          "who": "矿山",
+          "modality": "must",
+          "action": "每年至少做 1 次覆盖全矿的风险辨识",
+          "clause": "第（四）条",
+          "quote": "每年开展覆盖全矿各系统、各环节的风险辨识不少于 1 次"
+        },
+        {
+          "who": "新上岗的工人",
+          "modality": "must",
+          "action": "岗前安全培训不少于 72 学时，考核合格才能上岗",
+          "clause": "第（十二）条",
+          "quote": "新上岗的从业人员岗前安全培训时间不得少于 72 学时并经考核合格后方可上岗"
+        },
+        {
+          "who": "出了事故的矿山",
+          "modality": "must",
+          "action": "立即打电话报告县级以上监管部门和省级矿山安全监察局",
+          "clause": "第（十四）条",
+          "quote": "立即口头电话报告事故发生地县级及以上人民政府矿山安全监管部门，同时报告国家矿山安全监察局省级局"
+        }
+      ],
+      "repeals": [
+        {
+          "title": "关于落实煤矿企业安全生产主体责任的指导意见（煤安监行管〔2020〕30号）"
+        }
+      ],
+      "derived": {
+        "1": "每月、每半年一次"
+      }
+    },
+    {
+      "id": "cn-ka-2026-78",
+      "place": "CN",
+      "kind": "rule",
+      "instrument": "部门规范性文件",
+      "number": "矿安〔2026〕78号",
+      "authority": "国家矿山安全监察局",
+      "title": "关于规范金属非金属生产矿山采掘（剥）施工队伍的意见",
+      "original_title": null,
+      "language": "zh-CN",
+      "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/tzgg/202606/t20260626_609340.shtml",
+      "dates": {
+        "signed": "2026-06-25",
+        "published": "2026-06-26",
+        "effective": "2026-06-25"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "176fa04c57be15423d475ed03112b3915f272b6f070979c2a88e8b554f2420cc"
+      },
+      "importance": 5,
+      "themes": ["safety_environment", "labour_community"],
+      "headline": "地下矿最晚 2027年5月1日前换成自己的采掘队伍",
+      "summary": "露天矿是 2028年5月1日前。也可以整体交给一家够格的企业管。到期没做完的，责令停产整顿。",
+      "changes": [
+        {
+          "rule": "cn-safe-crew",
+          "change": "changed",
+          "now": "地下矿 2027年5月1日前、露天矿 2028年5月1日前，建好自己的采掘队伍，或整体交给一家够格的企业管",
+          "clause": "第一部分",
+          "quote": "2027年5月1日前完成非煤地下生产矿山、2028年5月1日前完成非煤露天生产矿山自建队伍或者委托具备相应条件的企业整体管理"
+        },
+        {
+          "rule": "cn-safe-crew-late",
+          "change": "new",
+          "now": "责令停产整顿",
+          "clause": "第（十一）条",
+          "quote": "对 2027年5月1日后未完成的非煤地下生产矿山、2028年5月1日后未完成的非煤露天生产矿山，依法依规责令停产整顿。"
+        },
+        {
+          "rule": "cn-safe-trust",
+          "change": "new",
+          "now": "一般是大型矿山企业，或有矿山工程总承包一级以上资质的；不得再分包、转包",
+          "clause": "第（八）、（九）条",
+          "quote": "承托方应当具有法人资格，证照合法有效，未被纳入安全生产严重失信主体名单，原则上为大型非煤矿山企业或者具有矿山工程施工总承包一级及以上资质的企业。 … 不得将整体托管的非煤矿山进行分包、转包。"
+        },
+        {
+          "rule": "cn-safe-dispatch",
+          "change": "restated",
+          "now": "不得使用",
+          "clause": "第（四）条",
+          "quote": "非煤矿山井下不得使用劳务派遣工。"
+        }
+      ],
+      "duties": [
+        {
+          "who": "在产的地下矿山",
+          "modality": "must",
+          "action": "自建采掘队伍，或委托企业整体管理",
+          "when": "2027年5月1日前",
+          "otherwise": "责令停产整顿",
+          "clause": "第一部分、第（十一）条",
+          "quote": "2027年5月1日前完成非煤地下生产矿山 … 自建队伍或者委托具备相应条件的企业整体管理 … 依法依规责令停产整顿"
+        },
+        {
+          "who": "在产的露天矿山",
+          "modality": "must",
+          "action": "自建采掘队伍，或委托企业整体管理",
+          "when": "2028年5月1日前",
+          "otherwise": "责令停产整顿",
+          "clause": "第一部分、第（十一）条",
+          "quote": "2028年5月1日前完成非煤露天生产矿山自建队伍或者委托具备相应条件的企业整体管理 … 依法依规责令停产整顿"
+        },
+        {
+          "who": "矿山",
+          "modality": "may",
+          "action": "自己招人、整队接收承包队、和施工单位合办控股公司，或用集团内的专业队伍",
+          "clause": "第（一）条",
+          "quote": "主要包括自招采掘（剥）施工人员，整建制接收采掘（剥）施工单位人员，与采掘（剥）施工单位共同组建控股的、具有法人资格的公司，使用同属一家上级公司的专业化施工队伍等情形。"
+        }
+      ],
+      "ahead": [
+        {
+          "day": "2027-05-01",
+          "kind": "comply",
+          "what": "地下矿换成自己的采掘队伍，或整体委托管理",
+          "who": "在产的地下矿山",
+          "clause": "第一部分",
+          "quote": "2027年5月1日前完成非煤地下生产矿山"
+        },
+        {
+          "day": "2028-05-01",
+          "kind": "comply",
+          "what": "露天矿换成自己的采掘队伍，或整体委托管理",
+          "who": "在产的露天矿山",
+          "clause": "第一部分",
+          "quote": "2028年5月1日前完成非煤露天生产矿山自建队伍或者委托具备相应条件的企业整体管理"
+        }
+      ]
+    },
+    {
+      "id": "cn-ka-2026-draft-hazards",
+      "place": "CN",
+      "kind": "draft",
+      "instrument": "行业标准",
+      "number": null,
+      "authority": "国家矿山安全监察局",
+      "title": "非煤矿山重大事故隐患判定标准（征求意见稿）",
+      "short": "重大隐患标准征求意见稿",
+      "original_title": null,
+      "language": "zh-CN",
+      "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zqyj_01/202609/t20260921_717204.shtml",
+      "attachments": [
+        {
+          "id": "text",
+          "title": "标准文本",
+          "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zqyj_01/202609/W020260921599833810475.pdf"
+        }
+      ],
+      "dates": {
+        "signed": "2026-09-17",
+        "published": "2026-09-21",
+        "comment_until": "2026-09-30"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "2d24249ca500dbb93b524b75c2b9c73a58e903a42b17457452b44e8b7b0bc9c5"
+      },
+      "importance": 3,
+      "themes": ["safety_environment"],
+      "headline": "重大隐患新标准征求意见：800 米以下的矿要装地压监测",
+      "summary": "准备把 2022 年的判定标准改成行业标准。每月下井不够 10 个工作日，也会算重大隐患。意见已在 2026年9月30日截止，还没有定稿。",
+      "changes": [
+        {
+          "rule": "cn-safe-hazard-under",
+          "change": "changed",
+          "now": "新列入：采深超 800 米没装地压在线监测、独头巷道超 15 米没有局部通风、负责人每月在现场少于 10 个工作日",
+          "clause": "第4.1.3、4.1.6、4.3.3条",
+          "quote": "独头采掘巷道长度超过 15 m 时，工作面未进行局部通风。 … 开采深度超过 800 m 的矿井未建立地压在线监测系统 … 正常情况下企业主要负责人每月在生产现场履职少于 10 个工作日",
+          "in": "text"
+        },
+        {
+          "rule": "cn-safe-hazard-open",
+          "change": "changed",
+          "now": "改为：总体边坡角达到设计的 105%、道路平均坡度达到 110%、200 米以上边坡没有在线监测，都算",
+          "clause": "第5.1.1、5.1.3、5.3.1条",
+          "quote": "靠帮边坡的总体边坡角达到设计值的 105 %及以上 … 平均坡度达到设计值的 110 %及以上 … 现状高度 200 m 及以上的露天采场边坡、排土场边坡未建立边坡安全在线监测系统",
+          "in": "text"
+        },
+        {
+          "rule": "cn-safe-hazard-tail",
+          "change": "changed",
+          "now": "新列入：下游 1 公里内有重要设施的，没有应急广播或汛前没做联合演练；一边回采一边排放",
+          "clause": "第6.1.5、6.2.3、6.2.4条",
+          "quote": "位于重要生产生活设施上游 1 km 范围的尾矿库未建立应急广播通信系统 … 尾矿库内同时进行回采和排放 … 位于重要生产生活设施上游 1 km 范围的尾矿库，汛期前未开展应急联合演练",
+          "in": "text"
+        }
+      ],
+      "derived": {
+        "2022": "矿安〔2022〕88号"
+      }
+    },
+    {
+      "id": "cn-ka-2026-draft-permits",
+      "place": "CN",
+      "kind": "draft",
+      "instrument": "部门规章",
+      "number": null,
+      "authority": "国家矿山安全监察局",
+      "title": "非煤矿山企业安全生产许可证实施办法（修订草案征求意见稿）",
+      "short": "安全许可证办法征求意见稿",
+      "original_title": null,
+      "language": "zh-CN",
+      "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zqyj_01/202609/t20260922_717332.shtml",
+      "attachments": [
+        {
+          "id": "text",
+          "title": "修订草案征求意见稿",
+          "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zqyj_01/202609/W020260922716854550926.doc"
+        },
+        {
+          "id": "note",
+          "title": "修订说明",
+          "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zqyj_01/202609/W020260922716854570414.doc"
+        }
+      ],
+      "dates": {
+        "signed": "2026-09-21",
+        "published": "2026-09-22",
+        "comment_until": "2026-10-20"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "81a19b047d4c2c51ce18110fca84bc16df561875157d968789bbccf283b586ed"
+      },
+      "importance": 4,
+      "themes": ["safety_environment"],
+      "headline": "安全生产许可证要改：在产矿山的承包队不再单独发证",
+      "summary": "只给承担基建工程的施工企业发证。地下矿、尾矿库和边坡超过 200 米的露天矿，只能由省里批。意见已在 2026年10月20日截止，还没有定稿。",
+      "why": {
+        "text": "生产期间的采掘外包正在逐步取消；一些基层部门接不住审批，质量不高。",
+        "quote": "目前正在逐步取消生产期间采掘施工外包，因此需要对生产期间采掘施工单位的发证管理进行调整。 … 由于部分基层非煤矿山安全监管部门承接行政许可能力不足，导致行政许可质量不高，因此需要对可以委托的范围进行明确规定。",
+        "in": "note"
+      },
+      "changes": [
+        {
+          "rule": "cn-safe-permit-who",
+          "change": "changed",
+          "now": "地下矿、尾矿库、设计边坡超过 200 米的露天矿和央企的矿，只能省里批；其他的可以委托市里",
+          "clause": "第三条",
+          "quote": "安全生产许可证颁发管理机关可以委托设区的市级人民政府非煤矿山安全监管部门实施非煤矿山企业安全生产许可证的颁发管理工作；但金属非金属地下矿山、尾矿库、设计边坡高度超过200米的金属非金属露天矿山和中央管理企业所属非煤矿山的安全生产许可证颁发管理工作不得委托。",
+          "in": "text"
+        },
+        {
+          "rule": "cn-safe-permit-term",
+          "change": "restated",
+          "now": "3 年；到期前 3 个月申请延期",
+          "clause": "第二十六条",
+          "quote": "安全生产许可证的有效期为3年。安全生产许可证有效期满后需要延期的，非煤矿山企业应当于安全生产许可证有效期届满前3个月向原安全生产许可证颁发管理机关申请办理延期手续",
+          "in": "text"
+        },
+        {
+          "rule": "cn-safe-permit-crew",
+          "change": "changed",
+          "now": "只有承担矿山基建工程的施工企业要办证；在产矿山的采掘队不再单独发证",
+          "clause": "第四条、说明第三部分（二）",
+          "quote": "规定不再向生产矿山采掘施工企业颁发安全生产许可证，只向承担金属非金属矿山建设项目基建工程施工的企业法人颁发安全生产许可证",
+          "in": "note"
+        },
+        {
+          "rule": "cn-safe-permit-fine",
+          "change": "restated",
+          "now": "金额不变：没证生产罚 10万～50万元，过期没续的罚 5万～10万元",
+          "clause": "第五十、五十一条",
+          "quote": "责令停止生产，没收违法所得，并处10万元以上50万元以下的罚款 … 责令停止生产，限期补办延期手续，没收违法所得，并处5万元以上10万元以下的罚款",
+          "in": "text"
+        },
+        {
+          "item": "买矿以后",
+          "change": "new",
+          "now": "采矿权转让、变更的，要重新换证；没换就生产的，罚 5万～10万元",
+          "clause": "第二十六、五十一条",
+          "quote": "采矿权转让、变更的非煤矿山企业，应当按照延期换证要求申请换发安全生产许可证。 … 并处5万元以上10万元以下的罚款 … 采矿权转让或者变更的，未按照延期换证要求申请换发安全生产许可证，继续进行生产的",
+          "in": "text"
+        }
+      ],
+      "repeals": [
+        {
+          "title": "非煤矿矿山企业安全生产许可证实施办法",
+          "document": "cn-ajzj-20"
+        }
+      ]
+    },
+    {
+      "id": "cn-ka-2026-draft-grading",
+      "place": "CN",
+      "kind": "draft",
+      "instrument": "部门规范性文件",
+      "number": null,
+      "authority": "国家矿山安全监察局",
+      "title": "非煤矿山安全风险分级监管办法（征求意见稿）",
+      "short": "风险分级办法征求意见稿",
+      "original_title": null,
+      "language": "zh-CN",
+      "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zqyj_01/202611/t20261125_740617.shtml",
+      "attachments": [
+        {
+          "id": "text",
+          "title": "办法（征求意见稿）",
+          "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zqyj_01/202611/W020261125520547948544.doc"
+        },
+        {
+          "id": "note",
+          "title": "修订说明",
+          "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zqyj_01/202611/W020261125520548058630.doc"
+        }
+      ],
+      "dates": {
+        "signed": "2026-11-25",
+        "published": "2026-11-25",
+        "comment_until": "2026-12-25"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "ccea05d69454adde51317bf26437a7fbf5736faa6903350c090462508fe503c0"
+      },
+      "importance": 4,
+      "themes": ["safety_environment"],
+      "headline": "采深 800 米以上的地下矿，拟直接评为最高风险",
+      "summary": "露天矿是边坡 200 米以上，尾矿库是坝高 200 米以上或下游 1 公里内有人住。评成最高风险的，由省里定谁来管，检查更多。意见收到 2026年12月25日。",
+      "why": {
+        "text": "监管人手不够，各地差别大，要把力量集中到高风险的矿山。",
+        "quote": "实行分级监管是解决当前矿山安全监管力量不足与矿山安全发展之间矛盾的重要举措。当前我国各省各地区矿山安全监管模式和力量差异较大，用统一的分级监管标准和监管方式对于不同地区适应性较差",
+        "in": "note"
+      },
+      "comment_how": {
+        "text": "填好附件 3 的《征求意见反馈表》，发到 fmsyichu@163.com。",
+        "quote": "有关意见请填写《征求意见反馈表》（附件 3 ），并通过电子邮箱 fmsyichu@163.com ，将书面意见反馈我局"
+      },
+      "changes": [
+        {
+          "rule": "cn-safe-grade",
+          "change": "changed",
+          "now": "还是 A、B、C、D 四级，D 级风险最高；A、B 级随机抽查，C、D 级多查",
+          "clause": "第四、二十条",
+          "quote": "非煤矿山安全风险等级从低到高划分为A、B、C、D四个等级，依次为低风险、一般风险、较大风险和重大风险。 … A、B级矿山以矿山自我管理为主，随机抽查为辅；应当对C、D级矿山实施重点安全监管，加大检查力度及频次。",
+          "in": "text",
+          "before": "A、B、C、D 四级；A、B 级企业自己管为主、随机抽查，C、D 级重点监管",
+          "before_from": {
+            "title": "国务院新闻办发布会：解读《关于进一步加强矿山安全生产工作的意见》",
+            "url": "https://www.gov.cn/zhengce/202309/content_6905093.htm",
+            "clause": "答记者问",
+            "quote": "从低到高划分为A、B、C、D四个等级，依次对应低风险、一般风险、较大风险和重大风险。对于A、B级矿山以企业自我管理为主，随机抽查为辅，对于C、D级矿山实施重点安全监管"
+          }
+        },
+        {
+          "rule": "cn-safe-grade-d",
+          "change": "changed",
+          "now": "地下矿采深 800 米以上、露天矿边坡 200 米以上、尾矿库坝高超 200 米；一年查出重大隐患超过 6 项或被罚超过 4 次",
+          "clause": "第九至十一条",
+          "quote": "一年内被非煤矿山安全监管监察部门查出重大事故隐患超过6项或者行政处罚超过4次； … 现状开采深度800m及以上； … 现状边坡或者排土场边坡高度200m及以上； … 现状库容超过1亿m³或者现状坝高超过200m",
+          "in": "text"
+        },
+        {
+          "rule": "cn-safe-grade-who",
+          "change": "changed",
+          "now": "央企的矿由市级以上管；省里从 D 级里挑、市里从 C、D 级里挑，定下每座矿归谁日常监管",
+          "clause": "第十二条",
+          "quote": "除中央企业所属矿山安全监管由设区的市级及以上部门负责外，省级非煤矿山安全监管部门应当在D级非煤矿山范围内确定日常监管对象，设区的市级非煤矿山安全监管部门应当在C级和D级非煤矿山范围内确定日常监管对象。",
+          "in": "text"
+        }
+      ],
+      "duties": [
+        {
+          "who": "矿山",
+          "modality": "must",
+          "action": "在显眼的地方公告自己的风险等级、主要风险和归谁监管",
+          "clause": "第十九条",
+          "quote": "地方非煤矿山安全监管部门应当督促非煤矿山在醒目位置设置公告栏，公告本矿山的安全风险等级、主要安全风险及应对措施、日常监管主体",
+          "in": "text"
+        },
+        {
+          "who": "省级监管部门",
+          "modality": "must",
+          "action": "复核每座矿的等级，次年 1月31日前公布名单",
+          "when": "每年12月31日前",
+          "clause": "第十四、十五条",
+          "quote": "省级非煤矿山安全监管部门每年12月31日前，应当组织完成本行政区域内非煤矿山安全风险等级情况复核 … 应当于每年1月31日前在本部门官方网站或者当地主流媒体公布",
+          "in": "text"
+        }
+      ],
+      "ahead": [
+        {
+          "day": "2026-12-25",
+          "kind": "comment",
+          "what": "风险分级办法征求意见截止",
+          "clause": "征求意见通知",
+          "quote": "公开征求意见截止时间为 2026 年 12 月 25 日"
+        }
+      ],
+      "open": ["它要取代的 2023 年办法（矿安〔2023〕1号），原文还没取到，这里的“原来”引自国务院新闻办发布会。"],
+      "derived": {
+        "1": "尾矿坝下游 1 公里内（第十一条第五项）",
+        "200": "第十、十一条"
+      }
+    },
+    {
+      "id": "cn-ka-2026-draft-crews",
+      "place": "CN",
+      "kind": "draft",
+      "instrument": "部门规范性文件",
+      "number": null,
+      "authority": "国家矿山安全监察局",
+      "title": "关于加强矿山班组安全建设的指导意见（征求意见稿）",
+      "short": "班组安全征求意见稿",
+      "original_title": null,
+      "language": "zh-CN",
+      "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zqyj_01/202612/t20261201_741301.shtml",
+      "attachments": [
+        {
+          "id": "text",
+          "title": "指导意见（征求意见稿）",
+          "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zqyj_01/202612/W020261201660392840349.pdf"
+        }
+      ],
+      "dates": {
+        "published": "2026-12-01",
+        "comment_until": "2026-12-20"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "deba1770c590643988ea22407960d7fa4c447466abd4f2815c7089df424c4b1d"
+      },
+      "importance": 2,
+      "themes": ["safety_environment", "labour_community"],
+      "headline": "班组长拟有权紧急停工撤人，拒绝冒险作业",
+      "summary": "外包队伍和井上派遣队伍也要纳入矿山统一的班组管理。意见已在 2026年12月20日截止，还没有定稿。",
+      "changes": [
+        {
+          "rule": "cn-safe-crewlead",
+          "change": "new",
+          "now": "是本班组安全第一责任人，可以紧急停工撤人，拒绝违章指挥和强令冒险作业",
+          "clause": "第2条",
+          "quote": "班组长是本班组安全生产第一责任人，依法行使现场指挥权、隐患处置权、人员调配权、考核评价权、紧急停工撤人权、拒绝违章指挥和强令冒险作业权。",
+          "in": "text"
+        },
+        {
+          "item": "外包和派遣队伍",
+          "change": "changed",
+          "now": "由矿山负总责，和自己的班组一样管理、一样考核",
+          "clause": "第4条",
+          "quote": "规范矿山外包队伍、井上劳务派遣队伍班组安全建设管理，由矿山企业负总责，实施统一安全管理和监督，纳入企业班组建设同部署、同标准、同推进、同考核、同奖惩",
+          "in": "text"
+        }
+      ]
+    },
+    {
+      "id": "cn-ka-2026-draft-penalties",
+      "place": "CN",
+      "kind": "draft",
+      "instrument": "部门规范性文件",
+      "number": null,
+      "authority": "国家矿山安全监察局",
+      "title": "非煤矿山安全监管执法检查事项及行政处罚裁量基准（征求意见稿）",
+      "short": "处罚标准征求意见稿",
+      "original_title": null,
+      "language": "zh-CN",
+      "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zqyj_01/202612/t20261214_742613.shtml",
+      "attachments": [
+        {
+          "id": "text",
+          "title": "检查事项及行政处罚裁量基准（征求意见稿）",
+          "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zqyj_01/202612/W020261214555520567733.pdf"
+        },
+        {
+          "id": "note",
+          "title": "修订说明（扫描件）",
+          "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zqyj_01/202612/W020261214555520672510.pdf"
+        }
+      ],
+      "dates": {
+        "signed": "2026-12-14",
+        "published": "2026-12-14",
+        "comment_until": "2027-01-14"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "456741ebd7c5d7e443391c51f7d9619db533440ce655e403007f2b88bf0ce3a3"
+      },
+      "importance": 3,
+      "themes": ["safety_environment"],
+      "headline": "矿山安全怎么查、怎么罚，正在征求意见到 2027年1月14日",
+      "summary": "检查项目从 984 项增加到 1001 项。第一次列出 7 种轻微违法可以不罚，比如小型露天矿没有指定兼职救援人员。",
+      "why": {
+        "text": "现在的标准 2023年11月印发，用了 3 年；多地反映缺少轻微违法不罚的清单。",
+        "quote": "《基准》自2023年11月印发，至今已逾三年 … 多地也反映《基准》存在问题隐患和与之相对应的法律法规衔接不畅，如存在一次检查中查出多项重大事故隐患如何适用法律法规不明确、缺少轻微违法行为不予处罚事项清单等相关内容。",
+        "in": "note"
+      },
+      "comment_how": {
+        "text": "填好附件 3 的《征求意见反馈表》，发到 fmsyichu@163.com。",
+        "quote": "有关意见请填写《征求意见反馈表》（附件3），发送至电子邮箱fmsyichu@163.com"
+      },
+      "changes": [
+        {
+          "rule": "cn-safe-penalty",
+          "change": "changed",
+          "now": "列出 2996 种违法行为、10260 档处罚；7 种轻微违法可以不罚",
+          "clause": "修订说明第三部分",
+          "quote": "新增了7项轻微违法不予处罚事项 … 检查项目由原984项增加至1001项，违法违规行为由原2983项增加至2996项。 … 行政处罚裁量基准根据相应违法行为并参照现有裁量基准进行适度调整，由原10245项增加至10260项。",
+          "in": "note",
+          "before": "列出 2983 种违法行为、10245 档处罚；没有轻微违法不罚的清单",
+          "before_from": {
+            "title": "同一份修订说明里写的现行标准",
+            "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zqyj_01/202612/W020261214555520672510.pdf",
+            "clause": "修订说明第一部分（三）、第三部分",
+            "quote": "缺少轻微违法行为不予处罚事项清单 … 违法违规行为由原2983项增加至2996项。 … 由原10245项增加至10260项。"
+          }
+        }
+      ],
+      "ahead": [
+        {
+          "day": "2027-01-14",
+          "kind": "comment",
+          "what": "检查事项和处罚标准征求意见截止",
+          "clause": "征求意见通知",
+          "quote": "公开征求意见截止时间为2027年1月14日"
+        }
+      ],
+      "open": ["附件是扫描件，正文 2996 种违法行为还没有逐条读，这里只用了官方的修订说明。"]
+    }
+  ]
+}

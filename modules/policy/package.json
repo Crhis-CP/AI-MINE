@@ -7,6 +7,7 @@
     "./web": "./web.ts",
     "./server": "./server.ts",
     "./read": "./backend/read.ts",
+    "./laws": "./backend/laws/read.ts",
     "./reports": "./backend/reports.ts",
     "./language": "./backend/language.ts",
     "./relations": "./backend/relations.ts",

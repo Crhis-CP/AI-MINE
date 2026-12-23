@@ -1562,6 +1562,19 @@
           "place": {
             "$ref": "#/components/schemas/LawPlace"
           },
+          "policy_id": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "project": {
             "anyOf": [
               {
@@ -1594,6 +1607,7 @@
             "enum": [
               "consultation",
               "consultation_closed",
+              "draft",
               "not_in_force",
               "in_force",
               "one_project",
@@ -1658,6 +1672,7 @@
           "project",
           "url",
           "original_changed",
+          "policy_id",
           "changes",
           "changes_total"
         ],
@@ -1838,6 +1853,19 @@
           "place": {
             "$ref": "#/components/schemas/LawPlaceInput"
           },
+          "policy_id": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "project": {
             "anyOf": [
               {
@@ -1870,6 +1898,7 @@
             "enum": [
               "consultation",
               "consultation_closed",
+              "draft",
               "not_in_force",
               "in_force",
               "one_project",
@@ -1934,6 +1963,7 @@
           "project",
           "url",
           "original_changed",
+          "policy_id",
           "changes",
           "changes_total"
         ],
@@ -2594,6 +2624,12 @@
               "null"
             ]
           },
+          "condition": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "date": {
             "format": "date",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
@@ -2698,6 +2734,7 @@
           "kind",
           "what",
           "who",
+          "condition",
           "place",
           "document",
           "sets",
@@ -2713,6 +2750,12 @@
         "additionalProperties": false,
         "properties": {
           "clause": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "condition": {
             "type": [
               "string",
               "null"
@@ -2822,6 +2865,7 @@
           "kind",
           "what",
           "who",
+          "condition",
           "place",
           "document",
           "sets",
@@ -2922,6 +2966,18 @@
               "null"
             ]
           },
+          "condition": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "exceptions": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "modality": {
             "anyOf": [
               {
@@ -3003,6 +3059,8 @@
           "action",
           "when",
           "otherwise",
+          "condition",
+          "exceptions",
           "clause",
           "quote",
           "quote_language",
@@ -3023,6 +3081,18 @@
               "null"
             ]
           },
+          "condition": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "exceptions": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "modality": {
             "anyOf": [
               {
@@ -3104,6 +3174,8 @@
           "action",
           "when",
           "otherwise",
+          "condition",
+          "exceptions",
           "clause",
           "quote",
           "quote_language",
@@ -3388,6 +3460,19 @@
           "place": {
             "$ref": "#/components/schemas/LawPlace"
           },
+          "policy_id": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "project": {
             "anyOf": [
               {
@@ -3420,6 +3505,7 @@
             "enum": [
               "consultation",
               "consultation_closed",
+              "draft",
               "not_in_force",
               "in_force",
               "one_project",
@@ -3483,7 +3569,8 @@
           "sets",
           "project",
           "url",
-          "original_changed"
+          "original_changed",
+          "policy_id"
         ],
         "type": "object"
       },
@@ -3650,6 +3737,19 @@
           "place": {
             "$ref": "#/components/schemas/LawPlaceInput"
           },
+          "policy_id": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "project": {
             "anyOf": [
               {
@@ -3682,6 +3782,7 @@
             "enum": [
               "consultation",
               "consultation_closed",
+              "draft",
               "not_in_force",
               "in_force",
               "one_project",
@@ -3745,7 +3846,8 @@
           "sets",
           "project",
           "url",
-          "original_changed"
+          "original_changed",
+          "policy_id"
         ],
         "type": "object"
       },
@@ -3803,6 +3905,42 @@
         ],
         "type": "object"
       },
+      "LawPlaceCount": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "place": {
+            "$ref": "#/components/schemas/LawPlace"
+          }
+        },
+        "required": [
+          "place",
+          "count"
+        ],
+        "type": "object"
+      },
+      "LawPlaceCountInput": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "place": {
+            "$ref": "#/components/schemas/LawPlaceInput"
+          }
+        },
+        "required": [
+          "place",
+          "count"
+        ],
+        "type": "object"
+      },
       "LawPlaceInput": {
         "additionalProperties": false,
         "properties": {
@@ -3854,6 +3992,430 @@
           "label",
           "label_en",
           "parent"
+        ],
+        "type": "object"
+      },
+      "LawProgress": {
+        "additionalProperties": false,
+        "properties": {
+          "development_count": {
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "type": "integer"
+          },
+          "developments": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "day": {
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                  "type": "string"
+                },
+                "fact_id": {
+                  "maxLength": 80,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9_-]+$",
+                  "type": "string"
+                },
+                "first_report_at": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                  "type": "string"
+                },
+                "title": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "fact_id",
+                "title",
+                "day",
+                "first_report_at"
+              ],
+              "type": "object"
+            },
+            "maxItems": 12,
+            "minItems": 1,
+            "type": "array"
+          },
+          "first_development": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "day": {
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                    "type": "string"
+                  },
+                  "fact_id": {
+                    "maxLength": 80,
+                    "minLength": 1,
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "type": "string"
+                  },
+                  "first_report_at": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                    "type": "string"
+                  },
+                  "title": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "fact_id",
+                  "title",
+                  "day",
+                  "first_report_at"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "maxLength": 80,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "document",
+              "rule_set"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latest_at": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "next": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "day": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "by": {
+                      "type": "boolean"
+                    },
+                    "end": {
+                      "anyOf": [
+                        {
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "start": {
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "start",
+                    "end",
+                    "by"
+                  ],
+                  "type": "object"
+                },
+                "what": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "when": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "what",
+                "when",
+                "day"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "place": {
+            "$ref": "#/components/schemas/LawPlace"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "consultation",
+                  "consultation_closed",
+                  "draft",
+                  "not_in_force",
+                  "in_force",
+                  "one_project",
+                  "expired",
+                  "repealed",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "label",
+          "place",
+          "status",
+          "latest",
+          "latest_at",
+          "next",
+          "development_count",
+          "developments",
+          "first_development"
+        ],
+        "type": "object"
+      },
+      "LawProgressInput": {
+        "additionalProperties": false,
+        "properties": {
+          "development_count": {
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "type": "integer"
+          },
+          "developments": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "day": {
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                  "type": "string"
+                },
+                "fact_id": {
+                  "maxLength": 80,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9_-]+$",
+                  "type": "string"
+                },
+                "first_report_at": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                  "type": "string"
+                },
+                "title": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "fact_id",
+                "title",
+                "day",
+                "first_report_at"
+              ],
+              "type": "object"
+            },
+            "maxItems": 12,
+            "minItems": 1,
+            "type": "array"
+          },
+          "first_development": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "day": {
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                    "type": "string"
+                  },
+                  "fact_id": {
+                    "maxLength": 80,
+                    "minLength": 1,
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "type": "string"
+                  },
+                  "first_report_at": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                    "type": "string"
+                  },
+                  "title": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "fact_id",
+                  "title",
+                  "day",
+                  "first_report_at"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "maxLength": 80,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "document",
+              "rule_set"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latest_at": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "next": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "day": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "by": {
+                      "type": "boolean"
+                    },
+                    "end": {
+                      "anyOf": [
+                        {
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "start": {
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "start",
+                    "end",
+                    "by"
+                  ],
+                  "type": "object"
+                },
+                "what": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "when": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "what",
+                "when",
+                "day"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "place": {
+            "$ref": "#/components/schemas/LawPlaceInput"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "consultation",
+                  "consultation_closed",
+                  "draft",
+                  "not_in_force",
+                  "in_force",
+                  "one_project",
+                  "expired",
+                  "repealed",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "label",
+          "place",
+          "status",
+          "latest",
+          "latest_at",
+          "next",
+          "development_count",
+          "developments",
+          "first_development"
         ],
         "type": "object"
       },
@@ -3994,6 +4556,90 @@
           "amount_usd",
           "joined",
           "invest_by"
+        ],
+        "type": "object"
+      },
+      "LawRelation": {
+        "additionalProperties": false,
+        "properties": {
+          "clause": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LawDocumentRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "relation": {
+            "enum": [
+              "updates",
+              "corrects",
+              "repeals",
+              "implements",
+              "related"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "relation",
+          "title",
+          "clause",
+          "document"
+        ],
+        "type": "object"
+      },
+      "LawRelationInput": {
+        "additionalProperties": false,
+        "properties": {
+          "clause": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LawDocumentRefInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "relation": {
+            "enum": [
+              "updates",
+              "corrects",
+              "repeals",
+              "implements",
+              "related"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "relation",
+          "title",
+          "clause",
+          "document"
         ],
         "type": "object"
       },
@@ -4558,6 +5204,60 @@
           "quote",
           "quote_language",
           "quote_from"
+        ],
+        "type": "object"
+      },
+      "LawThemeCount": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "theme": {
+            "enum": [
+              "investment_company",
+              "mineral_rights",
+              "land_construction",
+              "safety_environment",
+              "labour_community",
+              "tax_finance",
+              "trade_transport"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "theme",
+          "count"
+        ],
+        "type": "object"
+      },
+      "LawThemeCountInput": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "theme": {
+            "enum": [
+              "investment_company",
+              "mineral_rights",
+              "land_construction",
+              "safety_environment",
+              "labour_community",
+              "tax_finance",
+              "trade_transport"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "theme",
+          "count"
         ],
         "type": "object"
       },
@@ -30286,6 +30986,12 @@
               }
             ]
           },
+          "comment_how": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "comment_until": {
             "anyOf": [
               {
@@ -30529,6 +31235,7 @@
                   "enum": [
                     "consultation",
                     "consultation_closed",
+                    "draft",
                     "not_in_force",
                     "in_force",
                     "one_project",
@@ -30655,6 +31362,12 @@
               }
             ]
           },
+          "relations": {
+            "items": {
+              "$ref": "#/components/schemas/LawRelation"
+            },
+            "type": "array"
+          },
           "repealed_by": {
             "anyOf": [
               {
@@ -30665,19 +31378,13 @@
               }
             ]
           },
-          "repeals": {
+          "reports": {
             "items": {
               "additionalProperties": false,
               "properties": {
-                "document": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/LawDocumentRef"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
+                "id": {
+                  "minLength": 1,
+                  "type": "string"
                 },
                 "title": {
                   "minLength": 1,
@@ -30685,8 +31392,8 @@
                 }
               },
               "required": [
-                "title",
-                "document"
+                "id",
+                "title"
               ],
               "type": "object"
             },
@@ -30758,6 +31465,7 @@
             "enum": [
               "consultation",
               "consultation_closed",
+              "draft",
               "not_in_force",
               "in_force",
               "one_project",
@@ -30895,6 +31603,7 @@
           "expires",
           "checked_on",
           "why",
+          "comment_how",
           "guide",
           "changes",
           "points",
@@ -30902,9 +31611,10 @@
           "dates",
           "set_facts",
           "path",
-          "repeals",
+          "relations",
           "repealed_by",
           "attachments",
+          "reports",
           "open",
           "derived"
         ],
@@ -30974,6 +31684,12 @@
               {
                 "type": "null"
               }
+            ]
+          },
+          "comment_how": {
+            "type": [
+              "string",
+              "null"
             ]
           },
           "comment_until": {
@@ -31219,6 +31935,7 @@
                   "enum": [
                     "consultation",
                     "consultation_closed",
+                    "draft",
                     "not_in_force",
                     "in_force",
                     "one_project",
@@ -31345,6 +32062,12 @@
               }
             ]
           },
+          "relations": {
+            "items": {
+              "$ref": "#/components/schemas/LawRelationInput"
+            },
+            "type": "array"
+          },
           "repealed_by": {
             "anyOf": [
               {
@@ -31355,19 +32078,13 @@
               }
             ]
           },
-          "repeals": {
+          "reports": {
             "items": {
               "additionalProperties": false,
               "properties": {
-                "document": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/LawDocumentRefInput"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
+                "id": {
+                  "minLength": 1,
+                  "type": "string"
                 },
                 "title": {
                   "minLength": 1,
@@ -31375,8 +32092,8 @@
                 }
               },
               "required": [
-                "title",
-                "document"
+                "id",
+                "title"
               ],
               "type": "object"
             },
@@ -31448,6 +32165,7 @@
             "enum": [
               "consultation",
               "consultation_closed",
+              "draft",
               "not_in_force",
               "in_force",
               "one_project",
@@ -31585,6 +32303,7 @@
           "expires",
           "checked_on",
           "why",
+          "comment_how",
           "guide",
           "changes",
           "points",
@@ -31592,9 +32311,10 @@
           "dates",
           "set_facts",
           "path",
-          "repeals",
+          "relations",
           "repealed_by",
           "attachments",
+          "reports",
           "open",
           "derived"
         ],
@@ -31661,9 +32381,21 @@
               }
             ]
           },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/LawPlaceCount"
+            },
+            "type": "array"
+          },
           "recent": {
             "items": {
               "$ref": "#/components/schemas/LawCard"
+            },
+            "type": "array"
+          },
+          "themes": {
+            "items": {
+              "$ref": "#/components/schemas/LawThemeCount"
             },
             "type": "array"
           }
@@ -31676,6 +32408,8 @@
           "lead",
           "recent",
           "earlier",
+          "places",
+          "themes",
           "coverage"
         ],
         "type": "object"
@@ -31741,9 +32475,21 @@
               }
             ]
           },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/LawPlaceCountInput"
+            },
+            "type": "array"
+          },
           "recent": {
             "items": {
               "$ref": "#/components/schemas/LawCardInput"
+            },
+            "type": "array"
+          },
+          "themes": {
+            "items": {
+              "$ref": "#/components/schemas/LawThemeCountInput"
             },
             "type": "array"
           }
@@ -31756,6 +32502,8 @@
           "lead",
           "recent",
           "earlier",
+          "places",
+          "themes",
           "coverage"
         ],
         "type": "object"
@@ -31900,6 +32648,50 @@
             "maximum": 9007199254740991,
             "type": "integer"
           },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/LawPlaceCount"
+            },
+            "type": "array"
+          },
+          "statuses": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "count": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "status": {
+                  "enum": [
+                    "consultation",
+                    "consultation_closed",
+                    "draft",
+                    "not_in_force",
+                    "in_force",
+                    "one_project",
+                    "expired",
+                    "repealed",
+                    "unknown"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "status",
+                "count"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "themes": {
+            "items": {
+              "$ref": "#/components/schemas/LawThemeCount"
+            },
+            "type": "array"
+          },
           "total": {
             "maximum": 9007199254740991,
             "minimum": 0,
@@ -31916,6 +32708,9 @@
           "page_size",
           "has_more",
           "months",
+          "places",
+          "themes",
+          "statuses",
           "coverage"
         ],
         "type": "object"
@@ -31984,6 +32779,50 @@
             "maximum": 9007199254740991,
             "type": "integer"
           },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/LawPlaceCountInput"
+            },
+            "type": "array"
+          },
+          "statuses": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "count": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "status": {
+                  "enum": [
+                    "consultation",
+                    "consultation_closed",
+                    "draft",
+                    "not_in_force",
+                    "in_force",
+                    "one_project",
+                    "expired",
+                    "repealed",
+                    "unknown"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "status",
+                "count"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "themes": {
+            "items": {
+              "$ref": "#/components/schemas/LawThemeCountInput"
+            },
+            "type": "array"
+          },
           "total": {
             "maximum": 9007199254740991,
             "minimum": 0,
@@ -32000,7 +32839,134 @@
           "page_size",
           "has_more",
           "months",
+          "places",
+          "themes",
+          "statuses",
           "coverage"
+        ],
+        "type": "object"
+      },
+      "V3LawProgress": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "content_version": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LawProgress"
+            },
+            "type": "array"
+          },
+          "moved": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "from": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "to": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "unavailable_ids": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "content_version",
+          "generated_at",
+          "as_of",
+          "items",
+          "moved",
+          "unavailable_ids"
+        ],
+        "type": "object"
+      },
+      "V3LawProgressInput": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "type": "string"
+          },
+          "content_version": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LawProgressInput"
+            },
+            "type": "array"
+          },
+          "moved": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "from": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "to": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "unavailable_ids": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "content_version",
+          "generated_at",
+          "as_of",
+          "items",
+          "moved",
+          "unavailable_ids"
         ],
         "type": "object"
       },
@@ -32384,6 +33350,12 @@
                 "type": "null"
               }
             ]
+          },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/LawPlaceCount"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -32392,6 +33364,7 @@
           "as_of",
           "items",
           "matches",
+          "places",
           "coverage"
         ],
         "type": "object"
@@ -32510,6 +33483,12 @@
                 "type": "null"
               }
             ]
+          },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/LawPlaceCountInput"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -32518,6 +33497,7 @@
           "as_of",
           "items",
           "matches",
+          "places",
           "coverage"
         ],
         "type": "object"
@@ -48241,9 +49221,21 @@
                     "module_notice": {
                       "$ref": "#/components/schemas/ModuleNotice"
                     },
+                    "places": {
+                      "items": {
+                        "$ref": "#/components/schemas/LawPlaceCount"
+                      },
+                      "type": "array"
+                    },
                     "recent": {
                       "items": {
                         "$ref": "#/components/schemas/LawCard"
+                      },
+                      "type": "array"
+                    },
+                    "themes": {
+                      "items": {
+                        "$ref": "#/components/schemas/LawThemeCount"
                       },
                       "type": "array"
                     }
@@ -48256,6 +49248,8 @@
                     "lead",
                     "recent",
                     "earlier",
+                    "places",
+                    "themes",
                     "coverage"
                   ],
                   "type": "object"
@@ -48696,6 +49690,7 @@
               "enum": [
                 "consultation",
                 "consultation_closed",
+                "draft",
                 "not_in_force",
                 "in_force",
                 "one_project",
@@ -48709,6 +49704,15 @@
           {
             "in": "query",
             "name": "month",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
             "required": false,
             "schema": {
               "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])$",
@@ -48809,6 +49813,50 @@
                       "maximum": 9007199254740991,
                       "type": "integer"
                     },
+                    "places": {
+                      "items": {
+                        "$ref": "#/components/schemas/LawPlaceCount"
+                      },
+                      "type": "array"
+                    },
+                    "statuses": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "count": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "status": {
+                            "enum": [
+                              "consultation",
+                              "consultation_closed",
+                              "draft",
+                              "not_in_force",
+                              "in_force",
+                              "one_project",
+                              "expired",
+                              "repealed",
+                              "unknown"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "status",
+                          "count"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "themes": {
+                      "items": {
+                        "$ref": "#/components/schemas/LawThemeCount"
+                      },
+                      "type": "array"
+                    },
                     "total": {
                       "maximum": 9007199254740991,
                       "minimum": 0,
@@ -48825,7 +49873,237 @@
                     "page_size",
                     "has_more",
                     "months",
+                    "places",
+                    "themes",
+                    "statuses",
                     "coverage"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response",
+            "headers": {
+              "Cache-Control": {
+                "description": "每次请求重新确认当前公开资格；不保存响应副本。",
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "description": "当前公开表示的弱实体标签；不包含每次请求的生成时刻。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Default Response",
+            "headers": {
+              "Cache-Control": {
+                "description": "每次请求重新确认当前公开资格；不保存响应副本。",
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "description": "当前公开表示的弱实体标签；不包含每次请求的生成时刻。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "308": {
+            "description": "Default Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V3Problem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V3Problem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V3Problem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V3Problem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V3Problem"
+                }
+              }
+            },
+            "description": "Default Response",
+            "headers": {
+              "Cache-Control": {
+                "description": "每次请求重新确认当前公开资格；不保存响应副本。",
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "建议等待的秒数。",
+                "schema": {
+                  "pattern": "^[0-9]+$",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V3Problem"
+                }
+              }
+            },
+            "description": "Default Response",
+            "headers": {
+              "Cache-Control": {
+                "description": "每次请求重新确认当前公开资格；不保存响应副本。",
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "建议等待的秒数。",
+                "schema": {
+                  "pattern": "^[0-9]+$",
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v3/policies/progress": {
+      "get": {
+        "operationId": "v3LawProgress",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "ids",
+            "required": true,
+            "schema": {
+              "maxLength": 4859,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "as_of": {
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                      "type": "string"
+                    },
+                    "content_version": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "generated_at": {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                      "type": "string"
+                    },
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/LawProgress"
+                      },
+                      "type": "array"
+                    },
+                    "module_notice": {
+                      "$ref": "#/components/schemas/ModuleNotice"
+                    },
+                    "moved": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "from": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "to": {
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "from",
+                          "to"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "unavailable_ids": {
+                      "items": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "content_version",
+                    "generated_at",
+                    "as_of",
+                    "items",
+                    "moved",
+                    "unavailable_ids"
                   ],
                   "type": "object"
                 }
@@ -50448,6 +51726,12 @@
                     },
                     "module_notice": {
                       "$ref": "#/components/schemas/ModuleNotice"
+                    },
+                    "places": {
+                      "items": {
+                        "$ref": "#/components/schemas/LawPlaceCount"
+                      },
+                      "type": "array"
                     }
                   },
                   "required": [
@@ -50456,6 +51740,7 @@
                     "as_of",
                     "items",
                     "matches",
+                    "places",
                     "coverage"
                   ],
                   "type": "object"
@@ -52609,6 +53894,12 @@
                         }
                       ]
                     },
+                    "comment_how": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "comment_until": {
                       "anyOf": [
                         {
@@ -52855,6 +54146,7 @@
                             "enum": [
                               "consultation",
                               "consultation_closed",
+                              "draft",
                               "not_in_force",
                               "in_force",
                               "one_project",
@@ -52981,6 +54273,12 @@
                         }
                       ]
                     },
+                    "relations": {
+                      "items": {
+                        "$ref": "#/components/schemas/LawRelation"
+                      },
+                      "type": "array"
+                    },
                     "repealed_by": {
                       "anyOf": [
                         {
@@ -52991,19 +54289,13 @@
                         }
                       ]
                     },
-                    "repeals": {
+                    "reports": {
                       "items": {
                         "additionalProperties": false,
                         "properties": {
-                          "document": {
-                            "anyOf": [
-                              {
-                                "$ref": "#/components/schemas/LawDocumentRef"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
+                          "id": {
+                            "minLength": 1,
+                            "type": "string"
                           },
                           "title": {
                             "minLength": 1,
@@ -53011,8 +54303,8 @@
                           }
                         },
                         "required": [
-                          "title",
-                          "document"
+                          "id",
+                          "title"
                         ],
                         "type": "object"
                       },
@@ -53084,6 +54376,7 @@
                       "enum": [
                         "consultation",
                         "consultation_closed",
+                        "draft",
                         "not_in_force",
                         "in_force",
                         "one_project",
@@ -53221,6 +54514,7 @@
                     "expires",
                     "checked_on",
                     "why",
+                    "comment_how",
                     "guide",
                     "changes",
                     "points",
@@ -53228,9 +54522,10 @@
                     "dates",
                     "set_facts",
                     "path",
-                    "repeals",
+                    "relations",
                     "repealed_by",
                     "attachments",
+                    "reports",
                     "open",
                     "derived"
                   ],

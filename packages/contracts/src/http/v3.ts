@@ -20,6 +20,22 @@ import {
   PolicyScopeList,
   PolicyThread,
 } from "./policy.ts";
+import {
+  LawChangesQuery,
+  LawDatesQuery,
+  LawDocumentsQuery,
+  LawProgressQuery,
+  LawRuleSetQuery,
+  LawRuleSetsQuery,
+  lawSchemas,
+  V3LawBrief,
+  V3LawChanges,
+  V3LawDates,
+  V3LawDocuments,
+  V3LawProgress,
+  V3LawRuleSet,
+  V3LawRuleSets,
+} from "./laws.ts";
 const text = z.string(),
   id = text
     .min(1)
@@ -630,6 +646,13 @@ export const v3Routes = {
   v3Policies: route("v3Policies", "/policies", PolicyCursorResponse, PolicyCursorQuery),
   v3Policy: route("v3Policy", "/policies/:id", Policy, PolicyDetailQuery),
   v3PolicyScope: route("v3PolicyScope", "/policies/scope", PolicyScopeList),
+  v3LawChanges: route("v3LawChanges", "/policies/changes", V3LawChanges, LawChangesQuery),
+  v3LawDates: route("v3LawDates", "/policies/dates", V3LawDates, LawDatesQuery),
+  v3LawRuleSets: route("v3LawRuleSets", "/policies/rule-sets", V3LawRuleSets, LawRuleSetsQuery),
+  v3LawRuleSet: route("v3LawRuleSet", "/policies/rule-sets/:id", V3LawRuleSet, LawRuleSetQuery),
+  v3LawDocuments: route("v3LawDocuments", "/policies/documents", V3LawDocuments, LawDocumentsQuery),
+  v3LawProgress: route("v3LawProgress", "/policies/progress", V3LawProgress, LawProgressQuery),
+  v3LawBrief: route("v3LawBrief", "/policies/:id/brief", V3LawBrief),
   v3PolicyReading: route(
     "v3PolicyReading",
     "/policies/:id/reading",
@@ -675,4 +698,5 @@ export const v3Schemas = {
   V3Topic,
   V3ProductUpdate,
   V3Version,
+  ...lawSchemas,
 };

@@ -1,0 +1,721 @@
+{
+  "sets": [
+    {
+      "id": "ar-mining-rights",
+      "place": "AR",
+      "name": "探矿权和采矿权（矿业法典）",
+      "name_en": "Exploration and mining rights (Mining Code)",
+      "summary": "全国统一的规定：一份勘探许可能圈多大、能用多久，采矿权每年交多少钱、投多少钱才不会被收回。审批在各省。",
+      "groups": [
+        {
+          "title": "勘探许可",
+          "title_en": "Exploration permits",
+          "rules": [
+            {
+              "id": "permit-size",
+              "item": "一份勘探许可多大",
+              "words": ["探矿权", "cateo", "面积"]
+            },
+            {
+              "id": "permit-holding",
+              "item": "一个人最多拿多少",
+              "full": "一个人最多拿多少勘探许可",
+              "words": ["探矿权", "cateo"]
+            },
+            {
+              "id": "permit-term",
+              "item": "勘探许可能用多久",
+              "words": ["探矿权", "cateo", "期限"]
+            },
+            {
+              "id": "permit-release",
+              "item": "中途要退多少地",
+              "full": "勘探许可中途要退多少地",
+              "words": ["探矿权", "cateo"]
+            },
+            {
+              "id": "permit-start",
+              "item": "多久内要开工",
+              "full": "拿到勘探许可多久内要开工",
+              "words": ["探矿权", "cateo"]
+            },
+            {
+              "id": "permit-again",
+              "item": "同一块地再申请",
+              "full": "同一块地再申请勘探许可",
+              "words": ["探矿权"]
+            }
+          ]
+        },
+        {
+          "title": "每年交多少",
+          "title_en": "Annual fees",
+          "rules": [
+            {
+              "id": "fee-first",
+              "item": "第一类矿的年费",
+              "about": "金、银、铜、铁、铅、锌、镍、锂、钾和煤等",
+              "words": ["矿权费", "占用费", "canon", "金", "银", "铜", "锂"]
+            },
+            {
+              "id": "fee-second",
+              "item": "第二类矿的年费",
+              "about": "地主优先取得的矿，例如盐、石墨、高岭土、膨润土和重晶石",
+              "words": ["矿权费", "占用费", "canon"]
+            },
+            {
+              "id": "fee-exploration",
+              "item": "勘探许可费",
+              "words": ["矿权费", "占用费", "canon", "探矿权"]
+            },
+            {
+              "id": "fee-large",
+              "item": "锂、硼和大型分散矿",
+              "full": "锂、硼和大型分散矿的年费",
+              "about": "大型分散矿指矿化均匀、整片大规模开采的矿床，多见于铜矿",
+              "words": ["矿权费", "占用费", "canon"]
+            },
+            {
+              "id": "fee-when",
+              "item": "年费什么时候交",
+              "words": ["矿权费", "canon"]
+            },
+            {
+              "id": "fee-update",
+              "item": "年费多久涨一次",
+              "words": ["矿权费", "canon"]
+            },
+            {
+              "id": "fee-discoverer",
+              "item": "发现人",
+              "full": "发现人的年费",
+              "words": ["矿权费", "canon"]
+            },
+            {
+              "id": "fee-unpaid",
+              "item": "欠费的后果",
+              "full": "欠年费的后果",
+              "words": ["矿权费", "canon", "收回"]
+            },
+            {
+              "id": "fee-rescue",
+              "item": "被收回后补救",
+              "full": "矿权被收回后补救",
+              "words": ["canon"]
+            }
+          ]
+        },
+        {
+          "title": "要投多少",
+          "title_en": "Required investment",
+          "rules": [
+            {
+              "id": "spend-plan",
+              "item": "交投资计划"
+            },
+            {
+              "id": "spend-minimum",
+              "item": "最少投多少",
+              "full": "采矿权最少投多少"
+            },
+            {
+              "id": "spend-report",
+              "item": "投资进度",
+              "full": "每年报投资进度"
+            },
+            {
+              "id": "spend-tax",
+              "item": "头 5 年的税",
+              "full": "采矿头 5 年的税",
+              "words": ["免税"]
+            }
+          ]
+        },
+        {
+          "title": "环评",
+          "title_en": "Environmental approval",
+          "rules": [
+            {
+              "id": "eia-first",
+              "item": "开工前",
+              "full": "开工前的环评",
+              "words": ["环境影响"]
+            },
+            {
+              "id": "eia-days",
+              "item": "多久答复",
+              "full": "环评多久答复",
+              "words": ["环境影响"]
+            },
+            {
+              "id": "eia-update",
+              "item": "多久更新",
+              "full": "环评多久更新",
+              "words": ["环境影响"]
+            }
+          ]
+        }
+      ],
+      "facts": ["fee-first", "fee-when", "permit-size"]
+    }
+  ],
+  "documents": [
+    {
+      "id": "ar-codigo-de-mineria",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "法典",
+      "number": "1.919",
+      "authority": "阿根廷国会",
+      "title": "矿业法典（现行文本）",
+      "short": "矿业法典",
+      "original_title": "Código de Minería (texto ordenado por Decreto 456/1997)",
+      "language": "es",
+      "url": "https://servicios.infoleg.gob.ar/infolegInternet/anexos/40000-44999/43797/texact.htm",
+      "dates": {
+        "published": "1997-05-30"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "5e5486bc680b81a5aa788f9690880b10bda4db01b1ded92514a85f8d4f3b035d"
+      },
+      "importance": 5,
+      "themes": ["mineral_rights", "safety_environment"],
+      "headline": "阿根廷探矿、采矿权的总规定",
+      "summary": "1886 年立法，1997 年重新整理。矿归各省所有，全国用同一套规则。",
+      "changes": [
+        {
+          "rule": "permit-size",
+          "change": "restated",
+          "now": "最多 1 万公顷（20 个单位，每个 500 公顷）",
+          "clause": "第29条",
+          "quote": "La unidad de medida de los permisos de exploración es de QUINIENTAS (500) hectáreas. Los permisos constarán de hasta VEINTE (20) unidades."
+        },
+        {
+          "rule": "permit-holding",
+          "change": "restated",
+          "now": "同一个省最多 20 份、400 个单位，合伙人和代持都算进来",
+          "clause": "第29条",
+          "quote": "No podrán otorgarse a la misma persona, a sus socios, ni por interpósita persona, más de VEINTE (20) permisos ni más de CUATROCIENTAS (400) unidades por provincia."
+        },
+        {
+          "rule": "permit-term",
+          "change": "restated",
+          "now": "1 个单位 150 天，每多 1 个单位加 50 天",
+          "clause": "第30条",
+          "quote": "Cuando el permiso de exploración conste de UNA (1) unidad de medida, su duración será de CIENTO CINCUENTA (150) días. Por cada unidad de medida que aumente, el permiso se extenderá CINCUENTA (50) días más."
+        },
+        {
+          "rule": "permit-release",
+          "change": "restated",
+          "now": "满 300 天和满 700 天，各退掉超过 4 个单位那部分的一半",
+          "clause": "第30条",
+          "quote": "Al cumplirse TRESCIENTOS (300) días del término, se desafectará una extensión equivalente a la mitad de la superficie que exceda de CUATRO (4) unidades de medida. Al cumplirse SETECIENTOS (700) días se desafectará una extensión equivalente a la mitad de la superficie remanente"
+        },
+        {
+          "rule": "permit-start",
+          "change": "restated",
+          "now": "批准后 30 天内要开工；不开工或中途停工，许可会被收回",
+          "clause": "第30、41条",
+          "quote": "El término del permiso comenzará a correr TREINTA (30) días después de aquel en que se haya otorgado. Dentro de ese plazo deberán quedar instalados los trabajos de exploración … La autoridad revocará el permiso de exploración o cateo"
+        },
+        {
+          "rule": "permit-again",
+          "change": "restated",
+          "now": "至少隔 1 年",
+          "clause": "第30条",
+          "quote": "debiendo mediar entre la publicación de la caducidad de uno y la solicitud de otro un plazo no menor de UN (1) año"
+        },
+        {
+          "rule": "fee-large",
+          "change": "restated",
+          "now": "每个矿区 100 公顷，年费按 10 倍算",
+          "clause": "第76条",
+          "quote": "La pertenencia de yacimientos de tipo diseminado de primera categoría, cuando la mineralización se halle uniformemente distribuida y permita la explotación a gran escala por métodos no selectivos, constará de CIEN (100) hectáreas. Las de borato y litio constarán también de CIEN (100) hectáreas. … y en el del tercero y cuarto, DIEZ (10) veces"
+        },
+        {
+          "rule": "fee-when",
+          "change": "restated",
+          "now": "每年6月30日和12月31日各交一半，提前交",
+          "clause": "第216条",
+          "quote": "El canon se pagará adelantado y por partes iguales en DOS (2) semestres, que vencerán el TREINTA (30) de junio y el TREINTA Y UNO (31) de diciembre de cada año"
+        },
+        {
+          "rule": "fee-discoverer",
+          "change": "restated",
+          "now": "新矿的发现人免 3 年年费",
+          "clause": "第224条",
+          "quote": "Todo descubridor de mineral será eximido por TRES (3) años del pago de canon que corresponda a las pertenencias que se le adjudicaren."
+        },
+        {
+          "rule": "fee-unpaid",
+          "change": "restated",
+          "now": "欠满 1 年、到期后再过 2 个月，采矿权自动作废",
+          "clause": "第216条",
+          "quote": "La concesión de la mina caduca ipso facto por la falta de pago de una anualidad después de transcurridos DOS (2) meses desde el vencimiento."
+        },
+        {
+          "rule": "spend-plan",
+          "change": "restated",
+          "now": "申请测量后 1 年内",
+          "clause": "第217条",
+          "quote": "Dentro del plazo de UN (1) año contado a partir de la fecha de la petición de mensura que prescribe el Artículo 81, y esté o no mensurada la mina, el concesionario deberá presentar a la autoridad minera una estimación del plan y monto de las inversiones de capital fijo"
+        },
+        {
+          "rule": "spend-minimum",
+          "change": "restated",
+          "now": "5 年内投完，至少是年费的 300 倍；头 2 年每年投 20% 以上",
+          "clause": "第217条",
+          "quote": "Las inversiones estimadas deberán efectuarse íntegramente en el plazo de CINCO (5) años … La inversión minera no podrá ser inferior a TRESCIENTAS (300) veces el canon anual que le corresponda a la mina de acuerdo a su categoría y con el número de pertenencias. Sin perjuicio de ello, en cada uno de los DOS (2) primeros años del plazo fijado, el monto de la inversión no podrá ser inferior al VEINTE POR CIENTO (20%) del total estimado"
+        },
+        {
+          "rule": "spend-report",
+          "change": "restated",
+          "now": "每年报一次，每个年度结束后 3 个月内",
+          "clause": "第217条",
+          "quote": "El concesionario deberá presentar a la autoridad minera, dentro del plazo de TRES (3) meses del vencimiento de cada uno de los CINCO (5) períodos anuales … una declaración jurada sobre el estado de cumplimiento"
+        },
+        {
+          "rule": "spend-tax",
+          "change": "restated",
+          "now": "除了年费，不加别的税",
+          "clause": "第214条",
+          "quote": "Durante los CINCO (5) primeros años de la concesión, contados a partir del registro, no se impondrá sobre la propiedad de las minas otra contribución que la establecida en el artículo precedente ni sobre sus productos"
+        },
+        {
+          "rule": "eia-first",
+          "change": "restated",
+          "now": "普查、勘探、开采每一步，都要先批环评",
+          "clause": "第251、252条",
+          "quote": "deberán presentar ante la autoridad de aplicación, y antes del inicio de cualquier actividad especificada en el Artículo 249, un Informe de Impacto Ambiental … para cada una de las etapas del proyecto"
+        },
+        {
+          "rule": "eia-days",
+          "change": "restated",
+          "now": "60 个工作日内明确答复",
+          "clause": "第254条",
+          "quote": "La autoridad de aplicación se expedirá aprobando o rechazando en forma expresa el Informe de Impacto Ambiental en un plazo no mayor de SESENTA (60) días hábiles desde que el interesado lo presente."
+        },
+        {
+          "rule": "eia-update",
+          "change": "restated",
+          "now": "至少每 2 年一次",
+          "clause": "第256条",
+          "quote": "La declaración de Impacto Ambiental será actualizada máximo en forma bianual, debiéndose presentar un informe conteniendo los resultados de las acciones de protección ambiental ejecutadas"
+        }
+      ],
+      "ahead": [
+        {
+          "every": "12-31",
+          "kind": "pay",
+          "what": "交下一个半年的采矿年费",
+          "who": "采矿权人",
+          "clause": "第216条",
+          "quote": "El canon se pagará adelantado y por partes iguales en DOS (2) semestres, que vencerán el TREINTA (30) de junio y el TREINTA Y UNO (31) de diciembre de cada año"
+        },
+        {
+          "every": "06-30",
+          "kind": "pay",
+          "what": "交下一个半年的采矿年费",
+          "who": "采矿权人",
+          "clause": "第216条",
+          "quote": "El canon se pagará adelantado y por partes iguales en DOS (2) semestres, que vencerán el TREINTA (30) de junio y el TREINTA Y UNO (31) de diciembre de cada año"
+        }
+      ],
+      "open": ["最少投多少有两个数：第217条写年费的 300 倍，第218条写少于 500 倍会被收回。以省矿业部门的答复为准。"],
+      "derived": {
+        "1": "una anualidad 即一年",
+        "2": "bianual 即两年一次；第216条 DOS (2) meses",
+        "1886": "第1919号法律，1886年11月25日通过",
+        "1997": "1997年第456号总统令整理文本",
+        "1 万": "20 个单位 × 每个 500 公顷",
+        "每 2 年": "bianual 即两年一次"
+      }
+    },
+    {
+      "id": "ar-ley-27111",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "法律",
+      "number": "27.111",
+      "authority": "阿根廷国会",
+      "title": "上调矿业年费",
+      "short": "法律 27.111",
+      "original_title": "Ley 27.111 - Código de Minería. Modificación",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/119079/20150126",
+      "dates": {
+        "signed": "2014-12-17",
+        "published": "2015-01-26"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "10a88a6353edee0117f2be1fcc01f311fe26ffdcdde03f70964aa26c940e0a0a"
+      },
+      "importance": 1,
+      "themes": ["mineral_rights", "tax_finance"],
+      "headline": "采矿年费定为每个矿区 320 比索，此后 7 年没变",
+      "changes": [
+        {
+          "rule": "fee-first",
+          "change": "changed",
+          "now": "每个矿区每年 320 比索",
+          "clause": "第2条",
+          "quote": "trescientos veinte pesos ($ 320) por pertenencia o unidad de medida"
+        },
+        {
+          "rule": "fee-second",
+          "change": "changed",
+          "now": "每个矿区每年 160 比索",
+          "clause": "第2条",
+          "quote": "ciento sesenta pesos ($ 160) por pertenencia"
+        },
+        {
+          "rule": "fee-exploration",
+          "change": "changed",
+          "now": "每个单位 1,600 比索",
+          "clause": "第2条",
+          "quote": "pagarán mil seiscientos pesos ($1.600) por unidad de medida o fracción"
+        }
+      ],
+      "derived": {
+        "7": "2015年1月到 2022年12月第27.701号法律再次调整"
+      }
+    },
+    {
+      "id": "ar-ley-27701",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "法律",
+      "number": "27.701",
+      "authority": "阿根廷国会",
+      "title": "2023 年预算法（第123～126条：矿业年费改为每年随物价调整）",
+      "short": "2023 年预算法",
+      "original_title": "Ley 27.701 - Presupuesto General de la Administración Nacional 2023",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/276927/20221201",
+      "dates": {
+        "published": "2022-12-01"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "e5a6788dac378af33e7bee5d1ad148d48624d95439a455ebc2f3282d8eb1c0bc"
+      },
+      "importance": 3,
+      "themes": ["mineral_rights", "tax_finance"],
+      "headline": "采矿年费涨到 1,900 比索，以后每年随物价涨",
+      "summary": "年费 7 年来第一次调整，涨到原来的近 6 倍。以后不用再改法律，由矿业秘书处每年按物价指数更新。",
+      "changes": [
+        {
+          "rule": "fee-first",
+          "change": "changed",
+          "now": "每个矿区每年 1,900 比索",
+          "clause": "第124条",
+          "quote": "mil novecientos pesos ($ 1.900) por pertenencia o unidad de medida"
+        },
+        {
+          "rule": "fee-second",
+          "change": "changed",
+          "now": "每个矿区每年 960 比索",
+          "clause": "第124条",
+          "quote": "novecientos sesenta pesos ($ 960) por pertenencia"
+        },
+        {
+          "rule": "fee-exploration",
+          "change": "changed",
+          "now": "每个单位 9,680 比索",
+          "clause": "第124条",
+          "quote": "pagarán nueve mil seiscientos ochenta pesos ($ 9.680) por unidad de medida o fracción"
+        },
+        {
+          "rule": "fee-update",
+          "change": "new",
+          "now": "由矿业秘书处按物价指数更新",
+          "clause": "第123条",
+          "quote": "cuyos montos se actualizarán mediante resolución dictada por la Secretaría de Minería de la Nación, o el organismo que la reemplace, conforme la variación interanual del Índice de Precios al Consumidor (IPC)"
+        },
+        {
+          "rule": "fee-rescue",
+          "change": "changed",
+          "now": "接到通知后 45 天内补交欠款，再加罚 1 倍，可以拿回采矿权",
+          "clause": "第125条",
+          "quote": "El concesionario tendrá un plazo improrrogable de cuarenta y cinco (45) días para rescatar la mina, abonando el canon adeudado actualizado más un recargo del cien por ciento (100%)"
+        }
+      ],
+      "derived": {
+        "1": "recargo del cien por ciento 即再加一倍",
+        "6": "1,900 ÷ 320 ≈ 5.9",
+        "7": "上一次是 2015年1月的第27.111号法律",
+        "近 6": "1,900 ÷ 320 ≈ 5.9"
+      }
+    },
+    {
+      "id": "ar-sm-90-2023",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "矿业秘书处决议",
+      "number": "90/2023",
+      "authority": "阿根廷经济部矿业秘书处",
+      "title": "矿业年费每年怎么更新",
+      "original_title": "Resolución 90/2023 (RESOL-2023-90-APN-SM#MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/290269/20230713",
+      "dates": {
+        "signed": "2023-07-11",
+        "published": "2023-07-13"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "4f6cd4ef00902e23c73d043aa17aa4cce51bac05d1170f938d5f7464eea0dcc4"
+      },
+      "importance": 2,
+      "themes": ["mineral_rights", "tax_finance"],
+      "headline": "采矿年费每年 12 月更新一次，下一年起用",
+      "changes": [
+        {
+          "rule": "fee-update",
+          "change": "changed",
+          "now": "每年 12 月按过去 12 个月的物价涨幅更新，下一年起用",
+          "clause": "第1～3条",
+          "quote": "actualizará el valor del canon a través del dictado de una resolución emitida en el mes de diciembre de cada año … tomando para su cálculo el acumulado de los DOCE (12) meses previo a dicho informe … resultará de aplicación para los ejercicios fiscales que se inicien con posterioridad a cada actualización"
+        }
+      ]
+    },
+    {
+      "id": "ar-sm-200-2023",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "矿业秘书处决议",
+      "number": "200/2023",
+      "authority": "阿根廷经济部矿业秘书处",
+      "title": "2024 年采矿和勘探年费标准",
+      "original_title": "Resolución 200/2023 (RESOL-2023-200-APN-SM#MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/299255/20231128",
+      "dates": {
+        "signed": "2023-11-27",
+        "published": "2023-11-28",
+        "effective": "2023-11-29"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "7fbcaffb6c8e1541dce18d304106eda065f12e11f9d0415fb406a8a89f9fca14"
+      },
+      "importance": 2,
+      "themes": ["mineral_rights", "tax_finance"],
+      "headline": "2024 年采矿年费涨到 4,611 比索，是上一年的 2.4 倍",
+      "changes": [
+        {
+          "rule": "fee-first",
+          "change": "changed",
+          "now": "每个矿区每年 4,611.30 比索",
+          "clause": "第1条",
+          "quote": "Inciso 1. Sustancias de primera categoría $4.611,30",
+          "from": "2024-01-01"
+        },
+        {
+          "rule": "fee-second",
+          "change": "changed",
+          "now": "每个矿区每年 2,329.92 比索",
+          "clause": "第1条",
+          "quote": "Inciso 2. Sustancias de segunda categoría $2.329,92",
+          "from": "2024-01-01"
+        },
+        {
+          "rule": "fee-exploration",
+          "change": "changed",
+          "now": "每个单位 23,493.36 比索",
+          "clause": "第1条",
+          "quote": "Inciso 3. Concesiones provisorias de exploración o cateo de 1 y 2 categoría $23.493,36",
+          "from": "2024-01-01"
+        }
+      ],
+      "derived": {
+        "2024": "公布后下一个年度",
+        "2024-01-01": "公布后下一个年度起用（第3条、第90/2023号决议第3条）",
+        "2023-11-29": "公布次日生效（第3条）",
+        "2.4": "4,611.30 ÷ 1,900 ≈ 2.43",
+        "4,611": "4,611.30 取整"
+      }
+    },
+    {
+      "id": "ar-sm-104-2024",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "矿业秘书处决议",
+      "number": "104/2024",
+      "authority": "阿根廷经济部矿业秘书处",
+      "title": "2025 年采矿和勘探年费标准",
+      "original_title": "Resolución 104/2024 (RESOL-2024-104-APN-SM#MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/317870/20241209",
+      "dates": {
+        "signed": "2024-12-05",
+        "published": "2024-12-09",
+        "effective": "2024-12-10"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "c56b5e73322873f7df86dca4c1dd1413bfb7b0f98c0dc2eddda033ad45977c6f"
+      },
+      "importance": 2,
+      "themes": ["mineral_rights", "tax_finance"],
+      "headline": "2025 年采矿年费涨到 13,511 比索，是上一年的 2.9 倍",
+      "changes": [
+        {
+          "rule": "fee-first",
+          "change": "changed",
+          "now": "每个矿区每年 13,511.11 比索",
+          "clause": "第1条",
+          "quote": "Inciso 1. Sustancias de primera categoría $ 13.511,11",
+          "from": "2025-01-01"
+        },
+        {
+          "rule": "fee-second",
+          "change": "changed",
+          "now": "每个矿区每年 6,826.67 比索",
+          "clause": "第1条",
+          "quote": "Inciso 2. Sustancias de segunda categoría $ 6.826,67",
+          "from": "2025-01-01"
+        },
+        {
+          "rule": "fee-exploration",
+          "change": "changed",
+          "now": "每个单位 68,835.54 比索",
+          "clause": "第1条",
+          "quote": "Inciso 3. Concesiones provisorias de exploración o cateo de primera y segunda categoría $ 68.835,54",
+          "from": "2025-01-01"
+        }
+      ],
+      "derived": {
+        "2025": "公布后下一个年度",
+        "2025-01-01": "公布后下一个年度起用（第3条、第90/2023号决议第3条）",
+        "2024-12-10": "公布次日生效（第3条）",
+        "2.9": "13,511.11 ÷ 4,611.30 ≈ 2.93",
+        "13,511": "13,511.11 取整"
+      }
+    },
+    {
+      "id": "ar-sm-101-2025",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "矿业秘书处决议",
+      "number": "101/2025",
+      "authority": "阿根廷经济部矿业秘书处",
+      "title": "2026 年采矿和勘探年费标准",
+      "original_title": "Resolución 101/2025 (RESOL-2025-101-APN-SM#MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/335626/20251205",
+      "dates": {
+        "signed": "2025-12-03",
+        "published": "2025-12-05",
+        "effective": "2025-12-06"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "b4eec36afa1338132575ca80661d98f66449d38d0249bf5dd497e1a78e949f00"
+      },
+      "importance": 2,
+      "themes": ["mineral_rights", "tax_finance"],
+      "headline": "2026 年采矿年费涨到 17,740 比索，涨 31.3%",
+      "changes": [
+        {
+          "rule": "fee-first",
+          "change": "changed",
+          "now": "每个矿区每年 17,740.09 比索",
+          "clause": "第1条",
+          "quote": "Inciso 1. Sustancias de primera categoría $17,740,09",
+          "from": "2026-01-01"
+        },
+        {
+          "rule": "fee-second",
+          "change": "changed",
+          "now": "每个矿区每年 8,963.42 比索",
+          "clause": "第1条",
+          "quote": "Inciso 2. Sustancias de segunda categoría $ 8.963,42",
+          "from": "2026-01-01"
+        },
+        {
+          "rule": "fee-exploration",
+          "change": "changed",
+          "now": "每个单位 90,381.06 比索",
+          "clause": "第1条",
+          "quote": "Inciso 3. Concesiones provisorias de exploración o cateo de 1 y 2 categoría $ 90.381,06",
+          "from": "2026-01-01"
+        }
+      ],
+      "derived": {
+        "2026": "公布后下一个年度",
+        "2026-01-01": "公布后下一个年度起用（第3条、第90/2023号决议第3条）",
+        "31.3": "17,740.09 ÷ 13,511.11 − 1",
+        "17,740": "17,740.09 取整",
+        "17,740.09": "公报原文印作“$17,740,09”，按上下文是 17,740.09",
+        "2025-12-06": "公布次日生效（第3条）"
+      }
+    },
+    {
+      "id": "ar-sm-104-2026",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "矿业秘书处决议",
+      "number": "104/2026",
+      "authority": "阿根廷经济部矿业秘书处",
+      "title": "2027 年采矿和勘探年费标准",
+      "original_title": "Resolución 104/2026 (RESOL-2026-104-APN-SM#MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/351487/20261209",
+      "dates": {
+        "signed": "2026-12-03",
+        "published": "2026-12-09",
+        "effective": "2026-12-10"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "370a2434e76649a8778d622ac6a13325338a68fe27d964090de779bbd5c6413c"
+      },
+      "importance": 4,
+      "themes": ["mineral_rights", "tax_finance"],
+      "headline": "2027 年采矿年费上调 33.1%，每个矿区 23,624 比索",
+      "summary": "按过去 12 个月的物价涨幅算。锂、硼和大型分散矿每个矿区 100 公顷，按 10 倍交。",
+      "why": {
+        "text": "物价 12 个月涨了 33.1%，年费跟着涨。",
+        "quote": "treinta y tres con un décimo por ciento (33,1%)"
+      },
+      "changes": [
+        {
+          "rule": "fee-first",
+          "change": "changed",
+          "now": "每个矿区每年 23,624.04 比索",
+          "clause": "第1条",
+          "quote": "Inciso 1. Sustancias de primera categoría $ 23.624,04",
+          "from": "2027-01-01"
+        },
+        {
+          "rule": "fee-second",
+          "change": "changed",
+          "now": "每个矿区每年 11,930.31 比索",
+          "clause": "第1条",
+          "quote": "Inciso 2. Sustancias de segunda categoría $ 11.930,31",
+          "from": "2027-01-01"
+        },
+        {
+          "rule": "fee-exploration",
+          "change": "changed",
+          "now": "每个单位 120,297.19 比索",
+          "clause": "第1条",
+          "quote": "Inciso 3. Concesiones provisorias de exploración o cateo de 1 y 2 categoría $ 120.297,19",
+          "from": "2027-01-01"
+        }
+      ],
+      "derived": {
+        "10": "矿业法典第76条",
+        "12": "第90/2023号决议第2条：DOCE (12) meses",
+        "100": "矿业法典第76条",
+        "2027": "公布后下一个年度",
+        "2027-01-01": "公布后下一个年度起用（第3条、第90/2023号决议第3条）",
+        "23,624": "23,624.04 取整",
+        "2026-12-10": "公布次日生效（第3条）"
+      }
+    }
+  ]
+}

@@ -1,0 +1,238 @@
+{
+  "sets": [
+    {
+      "id": "ar-glaciers",
+      "place": "AR",
+      "name": "冰川和冰缘区保护",
+      "name_en": "Glacier protection",
+      "summary": "安第斯山的铜、金矿很多挨着冰川。2026 年 4 月修改后，一处冰川能不能开矿，由省里按它供不供水、影响大不大来定。",
+      "groups": [
+        {
+          "title": "保护哪些地方",
+          "title_en": "What is protected",
+          "rules": [
+            {
+              "id": "glacier-which",
+              "item": "哪些冰川受保护",
+              "words": ["glaciar"]
+            },
+            {
+              "id": "glacier-who",
+              "item": "谁来认定",
+              "full": "冰川由谁来认定",
+              "words": ["清册", "IANIGLA"]
+            },
+            {
+              "id": "glacier-doubt",
+              "item": "没查清以前",
+              "full": "冰川没查清以前"
+            }
+          ]
+        },
+        {
+          "title": "能不能开矿",
+          "title_en": "Mining",
+          "rules": [
+            {
+              "id": "glacier-ice",
+              "item": "冰川上开矿",
+              "words": ["glaciar"]
+            },
+            {
+              "id": "glacier-periglacial",
+              "item": "冰缘区开矿",
+              "about": "高山上常年冻结、能存水和供水的地带",
+              "words": ["冻土", "periglacial"]
+            }
+          ]
+        },
+        {
+          "title": "环评和处罚",
+          "title_en": "Assessment and penalties",
+          "rules": [
+            {
+              "id": "glacier-assessment",
+              "item": "环评",
+              "full": "冰川区的环评",
+              "words": ["环境影响"]
+            },
+            {
+              "id": "glacier-fine",
+              "item": "罚款",
+              "full": "违反冰川法罚多少"
+            }
+          ]
+        }
+      ],
+      "facts": ["glacier-ice", "glacier-periglacial", "glacier-who"]
+    }
+  ],
+  "documents": [
+    {
+      "id": "ar-ley-26639",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "法律",
+      "number": "26.639",
+      "authority": "阿根廷国会",
+      "title": "冰川和冰缘区保护法",
+      "short": "冰川保护法（2010 年）",
+      "original_title": "Ley 26.639 - Régimen de Presupuestos Mínimos para la Preservación de los Glaciares y del Ambiente Periglacial",
+      "language": "es",
+      "url": "https://servicios.infoleg.gob.ar/infolegInternet/anexos/170000-174999/174117/norma.htm",
+      "dates": {
+        "signed": "2010-09-30",
+        "published": "2010-10-28"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "41efaf28e1f0b2f1524a994557bb726fe122428461fb58767e7d865128a99531"
+      },
+      "importance": 5,
+      "themes": ["safety_environment"],
+      "headline": "冰川和冰缘区里，一律不许探矿和采矿",
+      "changes": [
+        {
+          "rule": "glacier-which",
+          "change": "new",
+          "now": "所有冰川，不论大小；有存水作用的冰缘区也算",
+          "clause": "第2条",
+          "quote": "se entiende por glaciar toda masa de hielo perenne estable o que fluye lentamente … cualquiera sea su forma, dimensión y estado de conservación … se entiende por ambiente periglacial en la alta montaña, al área con suelos congelados que actúa como regulador del recurso hídrico"
+        },
+        {
+          "rule": "glacier-who",
+          "change": "new",
+          "now": "国家冰川研究所（IANIGLA）统一编清册",
+          "clause": "第5条",
+          "quote": "será realizado y de responsabilidad del Instituto Argentino de Nivología, Glaciología y Ciencias Ambientales (IANIGLA)"
+        },
+        {
+          "rule": "glacier-ice",
+          "change": "new",
+          "now": "禁止探矿和采矿",
+          "clause": "第6条c项",
+          "quote": "En los glaciares quedan prohibidas las actividades que puedan afectar su condición natural o las funciones señaladas en el artículo 1º … La exploración y explotación minera e hidrocarburífera."
+        },
+        {
+          "rule": "glacier-periglacial",
+          "change": "new",
+          "now": "和冰川一样，禁止探矿和采矿",
+          "clause": "第6条c项",
+          "quote": "La exploración y explotación minera e hidrocarburífera. Se incluyen en dicha restricción aquellas que se desarrollen en el ambiente periglacial"
+        },
+        {
+          "rule": "glacier-assessment",
+          "change": "new",
+          "now": "没被禁止的活动，开工前要做环评，按规模再做战略环评",
+          "clause": "第7条",
+          "quote": "estarán sujetas a un procedimiento de evaluación de impacto ambiental y evaluación ambiental estratégica, según corresponda conforme a su escala de intervención"
+        },
+        {
+          "rule": "glacier-fine",
+          "change": "new",
+          "now": "100 到 10 万份国家公务员最低一级的基本工资；还可以停工、吊销批准",
+          "clause": "第11条",
+          "quote": "Multa de CIEN (100) a CIEN MIL (100.000) sueldos básicos de la categoría inicial de la administración pública nacional; c) Suspensión o revocación de las autorizaciones"
+        }
+      ]
+    },
+    {
+      "id": "ar-ley-27804",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "法律",
+      "number": "27.804",
+      "authority": "阿根廷国会",
+      "title": "修改冰川保护法",
+      "short": "冰川保护法修改（2026 年）",
+      "original_title": "Ley 27.804 - Presupuestos Mínimos para la Protección de los Glaciares y del Ambiente Periglacial",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/341109/20260424",
+      "dates": {
+        "signed": "2026-04-08",
+        "published": "2026-04-24",
+        "effective": "2026-05-03"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "2cceced5f39a9b09a1f4159a700e180f405f3a1b7c504c24ff3d7a59ae691279"
+      },
+      "importance": 5,
+      "themes": ["safety_environment", "mineral_rights"],
+      "headline": "冰川边能不能开矿，改由各省按影响大小判断",
+      "summary": "以前冰川和冰缘区一律不许探矿、采矿。现在只禁止会明显改变冰川或供水作用的活动，是否明显由省里的环评来定。",
+      "why": {
+        "text": "让保护冰川和合理利用各省自己的资源两头兼顾。",
+        "quote": "deberá interpretarse de un modo compatible con el artículo 41 de la Constitución Nacional, que dispone la utilización racional de los recursos naturales existentes en las provincias"
+      },
+      "changes": [
+        {
+          "rule": "glacier-which",
+          "change": "changed",
+          "now": "只保护能存水、供水的；省里查明没有这个作用的，不再受这部法律保护",
+          "clause": "第1、3条",
+          "quote": "con el objeto de preservarlos como reservas estratégicas de recursos hídricos y como proveedores de agua para la recarga de cuencas hidrográficas … no cumple con las funciones previstas en el primer párrafo del artículo 1°, se considerará que el glaciar o la geoforma periglacial en cuestión no está alcanzada por las previsiones de la presente ley"
+        },
+        {
+          "rule": "glacier-who",
+          "change": "changed",
+          "now": "各省环保部门认定，再通知 IANIGLA 改清册；清册没改，也不影响省里批准的项目",
+          "clause": "第4、7条",
+          "quote": "deberá notificar dicha circunstancia al mencionado Instituto, quien deberá eliminarlo del Inventario Nacional de Glaciares. La omisión de hacerlo por parte del Instituto Argentino de Nivología, Glaciología y Ciencias Ambientales (IANIGLA) no afectará la validez de la autorización otorgada por la autoridad competente … Identificará, basándose en estudios técnico-científicos, los glaciares y el ambiente periglacial ubicados en su territorio"
+        },
+        {
+          "rule": "glacier-doubt",
+          "change": "new",
+          "now": "清册里的冰川先都按受保护算，直到省里查明没有供水作用",
+          "clause": "第3条",
+          "quote": "serán considerados como parte del objeto protegido de la presente ley hasta tanto la autoridad competente verifique la inexistencia de las funciones hídricas"
+        },
+        {
+          "rule": "glacier-ice",
+          "change": "changed",
+          "now": "只禁止会明显改变冰川或供水作用的；是否明显，由省里的环评判断",
+          "clause": "第5条",
+          "quote": "quedan prohibidas las actividades que puedan alterar de modo relevante … su condición natural o las funciones hídricas señaladas por el artículo 1° … c) La exploración y explotación minera e hidrocarburífera … tendrá a su cargo determinar, mediante la correspondiente evaluación de impacto ambiental, qué actividades proyectadas implican una alteración relevante"
+        },
+        {
+          "rule": "glacier-periglacial",
+          "change": "changed",
+          "now": "同上；省里没有认定为供水的冰缘区，不受这条限制",
+          "clause": "第5条",
+          "quote": "En los glaciares y en el ambiente periglacial identificados por la autoridad competente de la jurisdicción respectiva conforme a lo dispuesto por el apartado 1) del artículo 8°, quedan prohibidas las actividades que puedan alterar de modo relevante"
+        },
+        {
+          "rule": "glacier-assessment",
+          "change": "changed",
+          "now": "都要先做环评；省里认为规模大的，再做战略环评；要征求公众意见",
+          "clause": "第6条",
+          "quote": "estarán sujetas a un procedimiento de evaluación de impacto ambiental en forma previa a su autorización y ejecución, conforme a la normativa vigente. Cuando, a criterio de la autoridad con competencia ambiental de la jurisdicción respectiva, la escala y grado de intervención lo justifique, se llevará también a cabo una evaluación ambiental estratégica. Las evaluaciones deberán garantizar una instancia de participación ciudadana"
+        }
+      ],
+      "duties": [
+        {
+          "who": "想在冰川或冰缘区动工的公司",
+          "modality": "must",
+          "action": "先通过省里的环评，并征求公众意见",
+          "when": "批准和开工之前",
+          "clause": "第6条",
+          "quote": "Todas las actividades proyectadas en los glaciares y en el ambiente periglacial estarán sujetas a un procedimiento de evaluación de impacto ambiental en forma previa a su autorización y ejecución"
+        },
+        {
+          "who": "各省环保部门",
+          "modality": "must",
+          "action": "查清本省哪些冰川能供水，把结果通知 IANIGLA",
+          "clause": "第7条",
+          "quote": "Identificará, basándose en estudios técnico-científicos, los glaciares y el ambiente periglacial ubicados en su territorio que cumplan con alguna de las funciones hídricas previstas en el artículo 1°"
+        }
+      ],
+      "open": [
+        "法律没有写怎样才算“明显改变”，也没有给各省查清冰川的期限。",
+        "拉潘帕省等起诉说这次修改违宪，最高法院还没有决定。圣克鲁斯省的叫停令 2026年6月已被撤销，全国照常有效。这一条来自阿根廷媒体报道，没有取到裁定原文，查到 2026年12月23日。"
+      ],
+      "derived": {
+        "2026-05-03": "法律没写生效日，按公布满 8 天后算（《民商法典》第5条）"
+      }
+    }
+  ]
+}

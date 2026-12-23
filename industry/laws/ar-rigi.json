@@ -1,0 +1,2836 @@
+{
+  "sets": [
+    {
+      "id": "ar-rigi",
+      "place": "AR",
+      "name": "大型投资激励制度（RIGI）",
+      "name_en": "Large investment incentive regime (RIGI)",
+      "summary": "投资够大的项目，申请获批后享受 30 年税收、海关和外汇稳定。矿业项目最低投 2 亿美元。",
+      "groups": [
+        {
+          "title": "申请",
+          "title_en": "Applying",
+          "rules": [
+            {
+              "id": "rigi-apply-by",
+              "item": "申请截止",
+              "full": "RIGI 申请截止",
+              "words": ["申请期限", "报名"]
+            },
+            {
+              "id": "rigi-where",
+              "item": "在哪申请",
+              "full": "RIGI 在哪申请"
+            },
+            {
+              "id": "rigi-answer",
+              "item": "多久答复",
+              "full": "RIGI 申请多久答复"
+            },
+            {
+              "id": "rigi-refused",
+              "item": "被拒以后",
+              "full": "RIGI 申请被拒以后"
+            },
+            {
+              "id": "rigi-committee",
+              "item": "谁来评审",
+              "full": "RIGI 由谁来评审",
+              "words": ["评审委员会"]
+            },
+            {
+              "id": "rigi-malvinas",
+              "item": "马岛油气声明"
+            },
+            {
+              "id": "rigi-monthly",
+              "item": "获批后每月要报"
+            }
+          ]
+        },
+        {
+          "title": "投多少",
+          "title_en": "How much to invest",
+          "rules": [
+            {
+              "id": "rigi-minimum",
+              "item": "矿业项目最低投资",
+              "words": ["最低投资额", "门槛", "两亿美元"]
+            },
+            {
+              "id": "rigi-first-years",
+              "item": "头 2 年要投完"
+            },
+            {
+              "id": "rigi-strategic",
+              "item": "长期战略出口项目"
+            },
+            {
+              "id": "rigi-strategic-by",
+              "item": "战略项目的达标截止日"
+            },
+            {
+              "id": "rigi-ratio",
+              "item": "“长期投资”比率上限"
+            },
+            {
+              "id": "rigi-acquired",
+              "item": "买股权、矿权算多少"
+            }
+          ]
+        },
+        {
+          "title": "扩建和转让",
+          "title_en": "Expansion and transfer",
+          "rules": [
+            {
+              "id": "rigi-brownfield",
+              "item": "老项目扩建"
+            },
+            {
+              "id": "rigi-expansion",
+              "item": "已获批项目再扩建"
+            },
+            {
+              "id": "rigi-share-sale",
+              "item": "别人买下项目公司",
+              "words": ["股权转让"]
+            },
+            {
+              "id": "rigi-partner",
+              "item": "联合体成员转让份额"
+            },
+            {
+              "id": "rigi-branch",
+              "item": "专用分支改成股份公司"
+            }
+          ]
+        },
+        {
+          "title": "本地供应商",
+          "title_en": "Local suppliers",
+          "rules": [
+            {
+              "id": "rigi-local",
+              "item": "怎样算本地供应商",
+              "words": ["本地采购", "国产化"]
+            },
+            {
+              "id": "rigi-local-share",
+              "item": "给本地供应商多少"
+            },
+            {
+              "id": "rigi-local-origin",
+              "item": "怎么证明是国产货"
+            },
+            {
+              "id": "rigi-local-report",
+              "item": "多久证明一次"
+            }
+          ]
+        },
+        {
+          "title": "税和海关",
+          "title_en": "Tax and customs",
+          "rules": [
+            {
+              "id": "rigi-income-tax",
+              "item": "所得税",
+              "words": ["企业所得税", "ganancias"]
+            },
+            {
+              "id": "rigi-depreciation",
+              "item": "加速折旧"
+            },
+            {
+              "id": "rigi-dividend",
+              "item": "分红税",
+              "words": ["股息税", "dividendo"]
+            },
+            {
+              "id": "rigi-dividend-later",
+              "item": "满 7 年后的分红税",
+              "words": ["股息税"]
+            },
+            {
+              "id": "rigi-vat",
+              "item": "增值税",
+              "words": ["IVA"]
+            },
+            {
+              "id": "rigi-import",
+              "item": "进口税",
+              "words": ["进口设备", "关税", "海关"]
+            },
+            {
+              "id": "rigi-export",
+              "item": "出口税",
+              "words": ["出口关税", "retenciones"]
+            }
+          ]
+        },
+        {
+          "title": "外汇和保障",
+          "title_en": "Currency and guarantees",
+          "rules": [
+            {
+              "id": "rigi-fx",
+              "item": "出口收汇自由支配",
+              "words": ["外汇", "换汇", "汇款", "美元", "divisas"]
+            },
+            {
+              "id": "rigi-fx-count",
+              "item": "谁汇进来的钱算数",
+              "words": ["外汇", "注资", "汇款"]
+            },
+            {
+              "id": "rigi-stable",
+              "item": "规则稳定多久",
+              "full": "RIGI 规则稳定多久",
+              "words": ["税负稳定", "稳定期"]
+            },
+            {
+              "id": "rigi-dispute",
+              "item": "和政府有争议",
+              "words": ["仲裁", "争端"]
+            }
+          ]
+        }
+      ],
+      "facts": ["rigi-apply-by", "rigi-minimum", "rigi-ratio"]
+    }
+  ],
+  "documents": [
+    {
+      "id": "ar-ley-27742",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "法律",
+      "number": "27.742",
+      "authority": "阿根廷国会",
+      "title": "基础法（第七编：大型投资激励制度）",
+      "short": "基础法（RIGI 那一编）",
+      "original_title": "Ley de Bases y Puntos de Partida para la Libertad de los Argentinos",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/310189/20240708",
+      "dates": {
+        "published": "2024-07-08",
+        "effective": "2024-07-08"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "43627227d19fbda7c2df8764626807c32abcd49ebecd7168fb9fea03b7136b98"
+      },
+      "importance": 5,
+      "themes": ["investment_company", "tax_finance", "trade_transport"],
+      "headline": "大型投资激励制度设立：30 年稳定，所得税 25%",
+      "summary": "第七编设立 RIGI：投够 2 亿美元的单一项目可以申请，获批后所得税 25%，满 3 年出口免出口税，规则 30 年不变。",
+      "changes": [
+        {
+          "rule": "rigi-apply-by",
+          "change": "new",
+          "now": "2026年7月8日",
+          "clause": "第168条",
+          "quote": "El plazo para adherirse al RIGI será de dos (2) años, contados a partir de la entrada en vigencia del presente régimen."
+        },
+        {
+          "rule": "rigi-answer",
+          "change": "new",
+          "now": "45 天内答复，作出决定后 5 个工作日内通知",
+          "clause": "第177条",
+          "quote": "la autoridad de aplicación contará con un plazo máximo de cuarenta y cinco (45) días siguientes para expedirse aprobándolos o rechazándolos … deberá ser notificado dentro de los cinco (5) días hábiles posteriores a su emisión"
+        },
+        {
+          "rule": "rigi-refused",
+          "change": "new",
+          "now": "不能申诉；同一年内可以改方案再交 2 次",
+          "clause": "第177条",
+          "quote": "El rechazo de la solicitud de adhesión al RIGI no podrá ser recurrido. Sin embargo, el VPU tendrá derecho a presentar un nuevo plan de inversión respecto del mismo proyecto y someterlo nuevamente a consideración de la autoridad de aplicación hasta dos (2) veces más dentro del mismo año calendario."
+        },
+        {
+          "rule": "rigi-minimum",
+          "change": "new",
+          "now": "至少 2 亿美元",
+          "clause": "第173条",
+          "quote": "el monto mínimo de inversión en activos computables será de al menos doscientos millones de dólares estadounidenses (USD 200.000.000)"
+        },
+        {
+          "rule": "rigi-first-years",
+          "change": "new",
+          "now": "头 2 年至少投完最低投资额的 40%",
+          "clause": "第173条",
+          "quote": "deberá ser suficiente para alcanzar al cabo de esos dos (2) primeros años, al menos, el cuarenta por ciento (40%) del monto mínimo de inversión como condición de permanencia en el RIGI"
+        },
+        {
+          "rule": "rigi-strategic",
+          "change": "new",
+          "now": "分期投资，每期至少 10 亿美元",
+          "clause": "第172条",
+          "quote": "que involucren desembolsos de capital en etapas sucesivas cuya inversión mínima en activos computables por etapa sea igual o superior a mil millones de dólares estadounidenses (USD 1.000.000.000), podrán ser calificados como de Exportación Estratégica de Largo Plazo"
+        },
+        {
+          "rule": "rigi-ratio",
+          "change": "new",
+          "now": "30%",
+          "clause": "第172条",
+          "quote": "Serán consideradas de largo plazo en tanto tengan un cociente no mayor al treinta por ciento (30%)",
+          "note": "预计净现金流的现值，除以同期计划投资的现值"
+        },
+        {
+          "rule": "rigi-acquired",
+          "change": "new",
+          "now": "合起来最多算最低投资额的 15%",
+          "clause": "第174条",
+          "quote": "sólo podrán computarse, en forma conjunta, hasta un máximo del quince por ciento (15%) de dicho monto de inversión mínima"
+        },
+        {
+          "rule": "rigi-local-share",
+          "change": "new",
+          "now": "付给供应商的钱里，至少 20% 给本地供应商",
+          "clause": "第176条l项",
+          "quote": "equivalente como mínimo al veinte por ciento (20%) de la totalidad del monto de inversión destinado al pago de proveedores correspondiente al Proyecto, siempre y cuando la oferta de proveedores locales se encuentre disponible y en condiciones de mercado en cuanto a precio y calidad"
+        },
+        {
+          "rule": "rigi-income-tax",
+          "change": "new",
+          "now": "25%",
+          "clause": "第183条",
+          "quote": "La alícuota prevista en el artículo 73 de la Ley de Impuesto a las Ganancias será del veinticinco por ciento (25%)"
+        },
+        {
+          "rule": "rigi-depreciation",
+          "change": "new",
+          "now": "设备最快 2 年摊完；矿山和基础设施按寿命的 60% 摊",
+          "clause": "第183条",
+          "quote": "En bienes muebles amortizables adquiridos, elaborados, fabricados o importados: como mínimo en dos (2) cuotas anuales, iguales y consecutivas; (ii) En minas, canteras, bosques y bienes análogos o en obras de infraestructura iniciadas en dicho período: como mínimo en la cantidad de cuotas anuales, iguales y consecutivas que surja de considerar su vida útil reducida al sesenta por ciento (60%) de la estimada."
+        },
+        {
+          "rule": "rigi-dividend",
+          "change": "new",
+          "now": "7%",
+          "clause": "第184条",
+          "quote": "proveniente de los VPU adheridos al RIGI, tributará a la alícuota del siete por ciento (7%)"
+        },
+        {
+          "rule": "rigi-dividend-later",
+          "change": "new",
+          "now": "3.5%",
+          "clause": "第185条",
+          "quote": "Una vez transcurrido un plazo de siete (7) años contados desde la fecha de adhesión al RIGI, los dividendos y utilidades referidos en el artículo precedente quedarán alcanzados por una alícuota del tres coma cinco por ciento (3,5%)."
+        },
+        {
+          "rule": "rigi-vat",
+          "change": "new",
+          "now": "建设期采购的增值税，可以用税收抵免证书付",
+          "clause": "第187条",
+          "quote": "los VPU podrán pagar el IVA (incluidas las percepciones) a sus proveedores, o a la Administración Federal de Ingresos Públicos en el caso de importaciones de bienes, a través de la entrega de Certificados de Crédito Fiscal"
+        },
+        {
+          "rule": "rigi-import",
+          "change": "new",
+          "now": "新设备、备件、零部件免进口税",
+          "clause": "第190条",
+          "quote": "Las importaciones de bienes de capital nuevos, repuestos, partes, componentes y mercaderías de consumo, así como las importaciones temporarias efectuadas por los VPU adheridos al RIGI, se encontrarán exentas de derechos de importación"
+        },
+        {
+          "rule": "rigi-export",
+          "change": "new",
+          "now": "加入满 3 年后免；战略出口项目满 2 年后免",
+          "clause": "第191条",
+          "quote": "se encontrarán exentas de derechos de exportación, luego de transcurridos tres (3) años contados desde la fecha de adhesión al RIGI … estarán exentas de derechos de exportación, a partir de los dos (2) años contados desde la fecha de adhesión al RIGI"
+        },
+        {
+          "rule": "rigi-fx",
+          "change": "new",
+          "now": "投产满 2 年 20%，满 3 年 40%，满 4 年 100%",
+          "clause": "第198条",
+          "quote": "Veinte por ciento (20%) luego de transcurrido dos (2) años contados desde la fecha de puesta en marcha del VPU; b) Cuarenta por ciento (40%) luego de transcurrido tres (3) años contados desde la fecha de puesta en marcha del VPU; c) Ciento por ciento (100%) luego de transcurrido cuatro (4) años contados desde la fecha de puesta en marcha del VPU.",
+          "note": "战略出口项目各提前一年"
+        },
+        {
+          "rule": "rigi-stable",
+          "change": "new",
+          "now": "加入后 30 年",
+          "clause": "第201条",
+          "quote": "tendrá vigencia durante los treinta (30) años siguientes de la fecha de adhesión por parte del VPU"
+        },
+        {
+          "rule": "rigi-dispute",
+          "change": "new",
+          "now": "先协商 60 天，谈不成可以去境外仲裁",
+          "clause": "第221条",
+          "quote": "Si la Disputa no pudiera ser solucionada en forma amigable en un plazo de sesenta (60) días corridos … someterá la disputa a arbitraje … definirá la sede del arbitraje, que deberá establecerse fuera de Argentina"
+        }
+      ],
+      "duties": [
+        {
+          "who": "加入的省",
+          "modality": "must_not",
+          "action": "对项目公司新增地方税，或加重现有的地方税",
+          "clause": "第225条",
+          "quote": "las provincias, la Ciudad Autónoma de Buenos Aires y los municipios que adhieran al RIGI no podrán imponer a los VPU nuevos gravámenes locales, salvo las tasas retributivas por servicios efectivamente prestados"
+        },
+        {
+          "who": "项目公司",
+          "modality": "must_not",
+          "action": "做获批项目以外的别的项目",
+          "clause": "第178条",
+          "quote": "El VPU no podrá ser titular ni desarrollar otras actividades o proyectos distintos del proyecto adherido."
+        }
+      ],
+      "derived": {
+        "2026-07-08": "2024年7月8日生效起 2 年（第168条、第228条）"
+      }
+    },
+    {
+      "id": "ar-decreto-749-2024",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "总统令",
+      "number": "749/2024",
+      "authority": "阿根廷总统府",
+      "title": "大型投资激励制度实施细则",
+      "original_title": "Decreto 749/2024 - Régimen de Incentivo para Grandes Inversiones. Reglamentación",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/312707/20240823",
+      "attachments": [
+        {
+          "id": "anexo",
+          "title": "附件一 实施细则全文",
+          "url": "https://servicios.infoleg.gob.ar/infolegInternet/anexos/400000-404999/403230/norma.htm"
+        },
+        {
+          "id": "vigente",
+          "title": "官方合并后的现行文本",
+          "url": "https://servicios.infoleg.gob.ar/infolegInternet/anexos/400000-404999/403230/texact.htm"
+        }
+      ],
+      "dates": {
+        "signed": "2024-08-22",
+        "published": "2024-08-23",
+        "effective": "2024-08-23"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "035e6e0c58c018e81d5cc87907d51500f6a0f0fd1a5ba8b7d617111b087dfd57"
+      },
+      "importance": 5,
+      "themes": ["investment_company"],
+      "headline": "RIGI 实施细则出台：矿业项目至少投 2 亿美元",
+      "summary": "矿业的四个小类都是 2 亿美元，不含增值税；没按时答复不算批准；已获批项目再扩建不用再批。",
+      "changes": [
+        {
+          "rule": "rigi-minimum",
+          "change": "changed",
+          "now": "2 亿美元，不含增值税；勘探、锂钾和其他矿种都一样",
+          "clause": "附件一第29条",
+          "quote": "los montos mínimos de inversión en activos computables por sector o subsector productivo, netos de IVA, son: … Minería Exploración USD 200.000.000 Minerales de primera y USD 200.000.000 segunda categoría del Código de Minería de la Nación (excluidos potasio y litio) Potasio y litio USD 200.000.000 Minería de la tercera USD 200.000.000 categoría del Código de Minería de la Nación",
+          "in": "anexo"
+        },
+        {
+          "rule": "rigi-answer",
+          "change": "changed",
+          "now": "45 个工作日内答复；没答复不算批准",
+          "clause": "附件一第54、59条",
+          "quote": "en un plazo máximo de CUARENTA Y CINCO (45) días hábiles … La falta de pronunciamiento de la Autoridad de Aplicación dentro del plazo de CUARENTA Y CINCO (45) días hábiles previsto en el artículo 177 de la Ley N° 27.742 no podrá interpretarse como aprobación",
+          "in": "anexo"
+        },
+        {
+          "rule": "rigi-strategic",
+          "change": "changed",
+          "now": "总共 20 亿美元，每期至少 10 亿；头 2 年投 20%",
+          "clause": "附件一第32、40条",
+          "quote": "DÓLARES ESTADOUNIDENSES DOS MIL MILLONES (USD 2.000.000.000.-) … el que no podrá ser inferior a DÓLARES ESTADOUNIDENSES MIL MILLONES (USD 1.000.000.000) … Porcentaje del monto mínimo a completar en los DOS (2) primeros años … igual o superior al VEINTE POR CIENTO (20%)",
+          "in": "anexo"
+        },
+        {
+          "rule": "rigi-strategic-by",
+          "change": "new",
+          "now": "前 2 期各有一个，都是那一期的最后一天",
+          "clause": "附件一第47条i项",
+          "quote": "En los casos de los Proyectos de Exportación Estratégica de Largo Plazo, será el último día de cada una de las DOS (2) primeras Etapas.",
+          "in": "anexo"
+        },
+        {
+          "rule": "rigi-brownfield",
+          "change": "new",
+          "now": "单独记账或设专用分支，二选一；只优惠扩建的部分",
+          "clause": "附件一第60条",
+          "quote": "deberá llevar un sistema de contabilidad separada o constituir una Sucursal Dedicada que tenga por único objeto la ampliación del Proyecto Preexistente",
+          "in": "anexo"
+        },
+        {
+          "rule": "rigi-expansion",
+          "change": "new",
+          "now": "不用再批，追加多少都享受",
+          "clause": "附件一第61条",
+          "quote": "no se requerirá autorización previa de la Autoridad de Aplicación y las inversiones adicionales gozarán, con independencia de su monto, de los incentivos previstos en el RIGI",
+          "in": "anexo"
+        },
+        {
+          "rule": "rigi-share-sale",
+          "change": "new",
+          "now": "优惠不变；买股份的钱不算投资",
+          "clause": "附件一第62条b项",
+          "quote": "cualquier tercero puede adquirir las acciones de un VPU adherido sin que dicha adquisición altere los derechos de los que goza el VPU adherido y su Proyecto RIGI. La adquisición de acciones, cuotas o participaciones de cualquier naturaleza en un VPU con posterioridad a que haya solicitado su adhesión al RIGI no dará lugar al cómputo de inversiones en activos computables",
+          "in": "anexo"
+        },
+        {
+          "rule": "rigi-local",
+          "change": "new",
+          "now": "在阿根廷注册，并且至少 51% 的股权由在阿根廷纳税的人持有",
+          "clause": "附件一第3条f项",
+          "quote": "1. se encuentren constituidas y domiciliadas en el país; y 2. los titulares de al menos el CINCUENTA Y UNO POR CIENTO (51%) de su capital social",
+          "in": "anexo"
+        },
+        {
+          "rule": "rigi-local-report",
+          "change": "new",
+          "now": "加入后每 2 年一次",
+          "clause": "附件一第50条",
+          "quote": "Dichas acreditaciones deberán cumplirse en períodos bienales a ser computados desde la fecha de adhesión del VPU.",
+          "in": "anexo"
+        },
+        {
+          "rule": "rigi-fx-count",
+          "change": "new",
+          "now": "只算项目公司自己汇进来的",
+          "clause": "附件一第100条c项",
+          "quote": "que el importe total de divisas ingresadas del exterior y liquidadas en el mercado de cambios por parte del VPU adherido sea, al momento de cada acceso, mayor o igual a los importes en divisas demandadas a esa fecha para el Proyecto Único",
+          "in": "anexo",
+          "note": "汇进来的钱不少于要换出去的，才能到官方市场换汇"
+        }
+      ],
+      "derived": {
+        "2": "bienales 即两年一次",
+        "每 2 年": "bienales 即两年一次"
+      }
+    },
+    {
+      "id": "ar-me-828-2024",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "经济部决议",
+      "number": "828/2024",
+      "authority": "阿根廷经济部",
+      "title": "RIGI 项目评审委员会的组成",
+      "original_title": "Resolución 828/2024 (RESOL-2024-828-APN-MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/313238/20240903",
+      "dates": {
+        "signed": "2024-08-30",
+        "published": "2024-09-03",
+        "effective": "2024-09-03"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "46ce778948da0c6914632ee4db66372f49a1c0d92125677b0e407cef83ad69ad"
+      },
+      "importance": 1,
+      "themes": ["investment_company"],
+      "headline": "RIGI 申请由 8 个部门组成的委员会评审",
+      "summary": "同一天公布的 814/2024 号决议成立委员会，这份改了成员名单；能源和矿业协调秘书处兼任协调单位。",
+      "changes": [
+        {
+          "rule": "rigi-committee",
+          "change": "new",
+          "now": "内阁副主任办公室、总统府法规规划秘书处和经济部 6 个秘书处",
+          "clause": "第1条",
+          "quote": "estará integrado por el titular de la Vicejefatura de Gabinete Ejecutiva de la Jefatura de Gabinete de Ministros, por el titular de la Secretaría de Planeamiento Estratégico Normativo de la Presidencia de la Nación y por los titulares de las Secretarías de Coordinación de Energía y Minería, de Producción y de Infraestructura, y de las Secretarías de Finanzas, de Hacienda y Legal y Administrativa, todas del Ministerio de Economía"
+        }
+      ],
+      "derived": {
+        "6": "经济部的能源和矿业、生产、基础设施、财政融资、国库、法律行政 6 个秘书处",
+        "8": "第1条列出的 8 位成员"
+      }
+    },
+    {
+      "id": "ar-decreto-940-2024",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "总统令",
+      "number": "940/2024",
+      "authority": "阿根廷总统府",
+      "title": "修改 RIGI 实施细则（第一次）",
+      "original_title": "Decreto 940/2024 - Decreto N° 749/2024. Modificación",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/315872/20241022",
+      "dates": {
+        "signed": "2024-10-21",
+        "published": "2024-10-22",
+        "effective": "2024-10-22"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "de6fc1c380278ea07f68bdfa12b5d8f0afdc4de528d8e87f60aab984f255b165"
+      },
+      "importance": 2,
+      "themes": ["investment_company"],
+      "sets": ["ar-rigi"],
+      "headline": "RIGI 细则第一次修改：讲清楚供应商能免税进口什么",
+      "summary": "改了 16 处，多数是补充说明和改正笔误；对矿业项目影响较大的是供应商免税进口的货物要在阿根廷加工过。",
+      "changes": [
+        {
+          "item": "供应商免税进口的材料",
+          "change": "changed",
+          "now": "要在阿根廷加工成另一种货物，才能卖给项目公司",
+          "clause": "第2条",
+          "quote": "En ningún caso, el proveedor adherido al RIGI podrá proveer al VPU insumos o bienes intermedios importados que no hayan sido sometidos a un proceso de transformación que otorgue al bien provisto una nueva forma resultante, entendiéndose por tal el salto de partida arancelaria."
+        },
+        {
+          "item": "预先进口、合同没谈成",
+          "change": "changed",
+          "now": "360 天内签不下合同，要在之后 60 天内再出口，否则补税",
+          "clause": "第3条",
+          "quote": "Si dichas contrataciones no se concretaran en el plazo de TRESCIENTOS SESENTA (360) días corridos computados desde la fecha de su libramiento, prorrogable por idéntico plazo, el proveedor importador deberá proceder a la reexportación de la mercadería dentro de los SESENTA (60) días corridos siguientes"
+        }
+      ],
+      "derived": {
+        "16": "第1条到第16条，每条改一处"
+      }
+    },
+    {
+      "id": "ar-me-1074-2024",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "经济部决议",
+      "number": "1074/2024",
+      "authority": "阿根廷经济部",
+      "title": "RIGI 申请办理程序",
+      "original_title": "Resolución 1074/2024 (RESOL-2024-1074-APN-MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/315906/20241022",
+      "attachments": [
+        {
+          "id": "anexo",
+          "title": "附件 办理程序全文",
+          "url": "https://servicios.infoleg.gob.ar/infolegInternet/anexos/405000-409999/405555/norma.htm"
+        }
+      ],
+      "dates": {
+        "signed": "2024-10-20",
+        "published": "2024-10-22",
+        "effective": "2024-10-22"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "2bc1a92e0f8cec4a00fb7617692c22ded2e1981725f0b1da8cf9fb470efea1c6"
+      },
+      "importance": 3,
+      "themes": ["investment_company"],
+      "headline": "RIGI 开始受理申请，全部在网上办",
+      "summary": "申请、扩建、供应商登记、退出，都在政府的网上办事平台提交。",
+      "changes": [
+        {
+          "rule": "rigi-where",
+          "change": "new",
+          "now": "政府网上办事平台 tramitesadistancia.gob.ar",
+          "clause": "附件第2条",
+          "quote": "Las solicitudes de adhesión o baja al RIGI se efectuarán mediante la plataforma \"Trámites a Distancia” (TAD), disponible en el sitio \"web” (https://tramitesadistancia.gob.ar)",
+          "in": "anexo"
+        }
+      ]
+    },
+    {
+      "id": "ar-decreto-1028-2024",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "总统令",
+      "number": "1028/2024",
+      "authority": "阿根廷总统府",
+      "title": "修改 RIGI 实施细则（老项目扩建）",
+      "original_title": "Decreto 1028/2024 - Decreto N° 749/2024. Modificación",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/317231/20241122",
+      "dates": {
+        "signed": "2024-11-21",
+        "published": "2024-11-22",
+        "effective": "2024-11-22"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "016c83cefa03f3e7d04f89ce1592f6b1166f0d2ada6956c02801c2aecb6265fe"
+      },
+      "importance": 4,
+      "themes": ["investment_company"],
+      "headline": "老项目扩建想享受 RIGI，必须单设一个专用分支",
+      "why": {
+        "text": "为了把扩建的部分和老项目分清楚，优惠只给扩建。",
+        "quote": "únicamente se deberá constituir una sucursal dedicada, con el fin de lograr una adecuada y diferenciada aplicación de los incentivos previstos en el régimen"
+      },
+      "changes": [
+        {
+          "rule": "rigi-brownfield",
+          "change": "changed",
+          "now": "必须设专用分支，只优惠扩建的部分；设施可以和老项目共用",
+          "clause": "第1条",
+          "quote": "deberá constituir una Sucursal Dedicada que tenga por único objeto la ampliación del Proyecto Preexistente … la utilización compartida de la infraestructura y/o los activos entre la Sucursal Dedicada y el titular del Proyecto Preexistente no implicará incumplimiento de las condiciones del RIGI"
+        }
+      ]
+    },
+    {
+      "id": "ar-me-1358-2024",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "经济部决议",
+      "number": "1358/2024",
+      "authority": "阿根廷经济部",
+      "title": "补充 RIGI 申请办理程序",
+      "original_title": "Resolución 1358/2024 (RESOL-2024-1358-APN-MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/318006/20241211",
+      "dates": {
+        "signed": "2024-12-09",
+        "published": "2024-12-11",
+        "effective": "2024-12-11"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "5273816719d72d2d4cfa83c57565469453786def23ebe1ea8d765b76a404f6d7"
+      },
+      "importance": 2,
+      "themes": ["investment_company"],
+      "headline": "RIGI 项目每月前 10 天要申报已投的钱",
+      "summary": "申请还没批下来时先进口设备，交了担保也能先免税；没批下来就用担保补缴。",
+      "changes": [
+        {
+          "rule": "rigi-monthly",
+          "change": "new",
+          "now": "每月更新投资计划，每月前 10 天申报已经投了多少",
+          "clause": "第2条",
+          "quote": "el VPU deberá presentar en forma mensual … el cronograma actualizado de las inversiones proyectadas. El VPU adherido al RIGI deberá informar, dentro de los diez (10) primeros días de cada mes, con carácter de declaración jurada, el cronograma de las inversiones ejecutadas mensualmente"
+        },
+        {
+          "item": "没批下来先进口",
+          "change": "new",
+          "now": "交担保可以先免税；申请被拒就扣担保",
+          "clause": "第1条",
+          "quote": "bajo la condición de la aprobación futura de su solicitud, y en la medida en que haya constituido, con carácter previo y a tales efectos, la garantía correspondiente. En caso de rechazo de la solicitud de adhesión al RIGI, aquella será ejecutada."
+        }
+      ]
+    },
+    {
+      "id": "ar-siyc-19-2025",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "工商秘书处决议",
+      "number": "19/2025",
+      "authority": "阿根廷经济部工商秘书处",
+      "title": "RIGI 本地供应商的国产证明",
+      "original_title": "Resolución 19/2025 (RESOL-2025-19-APN-SIYC#MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/321817/20250225",
+      "dates": {
+        "signed": "2025-02-24",
+        "published": "2025-02-25",
+        "effective": "2025-02-26"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "f1e3a686c0ad0d37b5875101039610a40f0f371290b57eacd55d32ebd245b5ca"
+      },
+      "importance": 2,
+      "themes": ["trade_transport", "investment_company"],
+      "headline": "卖给 RIGI 项目的国产货，要有专门的原产地证书",
+      "changes": [
+        {
+          "rule": "rigi-local-origin",
+          "change": "new",
+          "now": "专门的原产地证书，管 2 年；已有南共市原产地证书的可以直接用",
+          "clause": "第1条",
+          "quote": "se acreditará mediante la presentación de un Certificado de origen ad hoc para el Régimen de Incentivo para Grandes Inversiones (RIGI) … tendrá validez por el plazo de DOS (2) años … resultará suficiente dicho instrumento"
+        }
+      ],
+      "derived": {
+        "2025-02-26": "公布次日生效（第6条）"
+      }
+    },
+    {
+      "id": "ar-me-521-2025",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "经济部决议",
+      "number": "521/2025",
+      "authority": "阿根廷经济部",
+      "title": "调整 RIGI 项目评审委员会（港口局加入）",
+      "original_title": "Resolución 521/2025 (RESOL-2025-521-APN-MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/324575/20250429",
+      "dates": {
+        "signed": "2025-04-28",
+        "published": "2025-04-29",
+        "effective": "2025-04-29"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "0eb66db0da4499453271ab269a90ce2c811cafe4528fea623c15b056103f535c"
+      },
+      "importance": 1,
+      "themes": ["investment_company"],
+      "headline": "国家港口和航运局加入 RIGI 评审委员会",
+      "summary": "代替总统府法规规划秘书处。次日公布的 552/2025 号决议改正了条文。",
+      "changes": [
+        {
+          "rule": "rigi-committee",
+          "change": "changed",
+          "now": "内阁副主任办公室、国家港口和航运局和经济部 6 个秘书处",
+          "clause": "第1条",
+          "quote": "estará integrado por el titular de la Vicejefatura de Gabinete Ejecutiva de la Jefatura de Gabinete de Ministros, por el Director Ejecutivo de la Agencia Nacional de Puertos y Navegación y por los titulares de las Secretarías"
+        }
+      ],
+      "derived": {
+        "6": "经济部的能源和矿业、生产、基础设施、财政融资、国库、法律行政 6 个秘书处"
+      }
+    },
+    {
+      "id": "ar-me-735-2025",
+      "place": "AR",
+      "kind": "project",
+      "instrument": "经济部决议",
+      "number": "735/2025",
+      "authority": "阿根廷经济部",
+      "title": "批准“林孔锂矿”加入大型投资激励制度",
+      "original_title": "Resolución 735/2025 (RESOL-2025-735-APN-MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/326364/20250603",
+      "dates": {
+        "signed": "2025-05-30",
+        "published": "2025-06-03"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "ec7a370d4688849a3319a8b73cf67c264304d9b0f0d60dd75b9c53b9e7b36b86"
+      },
+      "importance": 4,
+      "themes": ["investment_company"],
+      "sets": ["ar-rigi"],
+      "headline": "林孔锂矿获批加入 RIGI，第一个矿业项目，投约 23 亿美元",
+      "summary": "萨尔塔省林孔盐湖，直接提锂，年产 5.3 万吨电池级碳酸锂；按“长期战略出口项目”批的，条件更优惠。",
+      "changes": [
+        {
+          "item": "批准了什么",
+          "change": "new",
+          "now": "年产 5.3 万吨电池级碳酸锂，按长期战略出口项目批",
+          "clause": "第1条",
+          "quote": "como Proyecto de Exportación Estratégica de Largo Plazo, enmarcado en el Sector “Minería”, Subsector “Potasio y Litio” … con una capacidad de producción de cincuenta y tres mil toneladas por año (53.000 tpa) de carbonato de litio grado batería"
+        },
+        {
+          "item": "申报投资",
+          "change": "new",
+          "now": "约 22.99 亿美元",
+          "clause": "理由部分",
+          "quote": "la inversión en activos computables será de dólares estadounidenses dos mil doscientos noventa y nueve millones (USD 2.299.000.000)",
+          "note": "公司申报、能算进最低投资额的部分"
+        },
+        {
+          "item": "头 2 年投多少",
+          "change": "new",
+          "now": "约 12.94 亿美元",
+          "clause": "理由部分",
+          "quote": "resultando en un total de dólares estadounidenses mil doscientos noventa y tres millones quinientos once mil quinientos noventa y cuatro (USD 1.293.511.594)"
+        },
+        {
+          "item": "从哪天起享受",
+          "change": "new",
+          "now": "2025年5月19日",
+          "clause": "第2条",
+          "quote": "Determínase como fecha de adhesión al RIGI del Proyecto denominado “Proyecto Rincón” el día 19 de mayo de 2025"
+        }
+      ],
+      "ahead": [
+        {
+          "day": "2029-06-30",
+          "kind": "invest",
+          "what": "林孔锂矿投够最低投资额的截止日",
+          "who": "Rincón Mining",
+          "clause": "第4条",
+          "quote": "la fecha límite para el cumplimiento del monto de inversión mínima en activos computables por parte del VPU Rincón Mining PTY LTD. Sucursal Argentina es el día 30 de junio de 2029"
+        }
+      ],
+      "project": {
+        "name": "林孔锂矿",
+        "place": "AR-A",
+        "company": "Rincón Mining",
+        "minerals": ["锂"],
+        "amount_usd": 2299000000,
+        "joined": "2025-05-19",
+        "invest_by": "2029-06-30"
+      },
+      "derived": {
+        "约 23 亿": "22.99 亿四舍五入"
+      }
+    },
+    {
+      "id": "ar-me-983-2025",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "经济部决议",
+      "number": "983/2025",
+      "authority": "阿根廷经济部",
+      "title": "RIGI 申请办理程序（重写）",
+      "original_title": "Resolución 983/2025 (RESOL-2025-983-APN-MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/328413/20250716",
+      "attachments": [
+        {
+          "id": "anexo",
+          "title": "附件 办理程序全文",
+          "url": "https://servicios.infoleg.gob.ar/infolegInternet/anexos/415000-419999/415191/norma.htm"
+        }
+      ],
+      "dates": {
+        "signed": "2025-07-15",
+        "published": "2025-07-16",
+        "effective": "2025-07-16"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "9742ce660f16fa30ade43bbe5294fe071327f3e9acd9aabed66caad143073da0"
+      },
+      "importance": 3,
+      "themes": ["investment_company"],
+      "headline": "RIGI 办理程序重写，现在按这份办",
+      "summary": "整份代替 2024 年 10 月的附件。在网上提交；45 个工作日内有结果；被拒不能申诉，同一年可以再交 2 次。",
+      "changes": [
+        {
+          "rule": "rigi-where",
+          "change": "restated",
+          "now": "政府网上办事平台 tramitesadistancia.gob.ar",
+          "clause": "附件第2条",
+          "quote": "Las solicitudes de adhesión o baja al RIGI se efectuarán mediante la plataforma \"Trámites a Distancia” (TAD), disponible en el sitio \"web” (https://tramitesadistancia.gob.ar)",
+          "in": "anexo"
+        },
+        {
+          "rule": "rigi-monthly",
+          "change": "restated",
+          "now": "每月更新投资计划，每月前 10 天申报已经投了多少",
+          "clause": "附件第8条之二",
+          "quote": "deberá presentar en forma mensual … el cronograma actualizado de las inversiones proyectadas. El VPU adherido al RIGI deberá informar, dentro de los diez (10) primeros días de cada mes, con carácter de declaración jurada, el cronograma de las inversiones ejecutadas mensualmente",
+          "in": "anexo"
+        }
+      ],
+      "duties": [
+        {
+          "who": "获批的项目公司",
+          "modality": "must",
+          "action": "申报上月已经投了多少",
+          "when": "每月前 10 天",
+          "clause": "附件第8条之二",
+          "quote": "deberá informar, dentro de los diez (10) primeros días de cada mes, con carácter de declaración jurada, el cronograma de las inversiones ejecutadas mensualmente",
+          "in": "anexo"
+        },
+        {
+          "who": "被拒的申请人",
+          "modality": "may",
+          "action": "改好投资方案再交，最多再交 2 次",
+          "when": "同一个日历年内",
+          "clause": "附件第6条",
+          "quote": "el solicitante podrá presentar un nuevo plan de inversión respecto del mismo proyecto y someterlo nuevamente a consideración de la Autoridad de Aplicación hasta dos (2) veces más dentro del mismo año calendario",
+          "in": "anexo"
+        },
+        {
+          "who": "主管部门",
+          "modality": "must",
+          "action": "批准或拒绝",
+          "when": "收到申请后 45 个工作日内，补材料的时间不算",
+          "clause": "附件第3、4条",
+          "quote": "será de cuarenta y cinco (45) días hábiles administrativos contados desde la presentación de la correspondiente solicitud … se suspenderá",
+          "in": "anexo"
+        }
+      ],
+      "derived": {
+        "2024": "同上",
+        "2024年10月": "被代替的 1074/2024 号决议公布于 2024年10月22日"
+      }
+    },
+    {
+      "id": "ar-me-1271-2025",
+      "place": "AR",
+      "kind": "project",
+      "instrument": "经济部决议",
+      "number": "1271/2025",
+      "authority": "阿根廷经济部",
+      "title": "批准“翁布雷穆埃尔托西锂矿（HMW）”加入大型投资激励制度",
+      "original_title": "Resolución 1271/2025 (RESOL-2025-1271-APN-MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/330470/20250828",
+      "dates": {
+        "signed": "2025-08-27",
+        "published": "2025-08-28"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "b351f9036dfdea6d4b32938c5e4e1f198f09abbbea2f36270f551ef90d8fab2d"
+      },
+      "importance": 3,
+      "themes": ["investment_company"],
+      "sets": ["ar-rigi"],
+      "headline": "翁布雷穆埃尔托西锂矿获批加入 RIGI，投约 2.17 亿美元",
+      "summary": "卡塔马卡省翁布雷穆埃尔托盐湖，年产 1.2 万吨碳酸锂当量。",
+      "changes": [
+        {
+          "item": "批准了什么",
+          "change": "new",
+          "now": "年产 1.2 万吨碳酸锂当量",
+          "clause": "第1条",
+          "quote": "por una capacidad de producción de doce mil (12.000) toneladas anuales de carbonato de litio equivalente (LCE), a desarrollarse en la provincia de Catamarca"
+        },
+        {
+          "item": "申报投资",
+          "change": "new",
+          "now": "约 2.17 亿美元",
+          "clause": "理由部分",
+          "quote": "implicará una inversión total en activos computables, a partir del 1° de enero de 2025 de doscientos diecisiete millones noventa mil doscientos sesenta y seis dólares estadounidenses (USD 217.090.266)",
+          "note": "公司申报、能算进最低投资额的部分"
+        },
+        {
+          "item": "头 2 年投多少",
+          "change": "new",
+          "now": "第 1 年约 3,111 万，第 2 年约 5,153 万美元",
+          "clause": "理由部分",
+          "quote": "para el primer año, de treinta y un millones ciento doce mil ochocientos sesenta y tres dólares estadounidenses (USD 31.112.863) y para el segundo año de cincuenta y un millones quinientos treinta y un mil trescientos setenta y un dólares estadounidenses (USD 51.531.371)"
+        },
+        {
+          "item": "从哪天起享受",
+          "change": "new",
+          "now": "2025年7月17日",
+          "clause": "第2条",
+          "quote": "Determínase como fecha de adhesión al RIGI del Proyecto denominado “Hombre Muerto Oeste (HMW)” el día 17 de julio de 2025"
+        }
+      ],
+      "ahead": [
+        {
+          "day": "2029-12-31",
+          "kind": "invest",
+          "what": "翁布雷穆埃尔托西锂矿投够最低投资额的截止日",
+          "who": "Galán Litio",
+          "clause": "第4条",
+          "quote": "la fecha límite para el cumplimiento del monto de inversión mínima en activos computables por parte del VPU GALÁN SDE es el día 31 de diciembre de 2029"
+        }
+      ],
+      "project": {
+        "name": "翁布雷穆埃尔托西锂矿（HMW）",
+        "place": "AR-K",
+        "company": "Galán Litio",
+        "minerals": ["锂"],
+        "amount_usd": 217090266,
+        "joined": "2025-07-17",
+        "invest_by": "2029-12-31"
+      },
+      "derived": {
+        "1": "primer año",
+        "2": "segundo año",
+        "第 1 年": "primer año"
+      }
+    },
+    {
+      "id": "ar-me-1553-2025",
+      "place": "AR",
+      "kind": "project",
+      "instrument": "经济部决议",
+      "number": "1553/2025",
+      "authority": "阿根廷经济部",
+      "title": "批准“洛斯阿苏莱斯铜矿”加入大型投资激励制度",
+      "original_title": "Resolución 1553/2025 (RESOL-2025-1553-APN-MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/332807/20251014",
+      "dates": {
+        "signed": "2025-10-13",
+        "published": "2025-10-14"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "e873f880827390243f0b570f9dc08e18446d66b19b15160cb86138829898ecfc"
+      },
+      "importance": 4,
+      "themes": ["investment_company"],
+      "sets": ["ar-rigi"],
+      "headline": "洛斯阿苏莱斯铜矿获批加入 RIGI，投约 23.5 亿美元",
+      "summary": "圣胡安省卡林加斯塔，离智利边境约 6 公里，建矿山和工厂生产阴极铜。",
+      "changes": [
+        {
+          "item": "批准了什么",
+          "change": "new",
+          "now": "建矿山和工厂，生产阴极铜",
+          "clause": "第1条",
+          "quote": "la construcción de mina, planta e infraestructura asociada para extraer y procesar cátodos de cobre, a desarrollarse en la provincia de San Juan"
+        },
+        {
+          "item": "申报投资",
+          "change": "new",
+          "now": "约 23.54 亿美元",
+          "clause": "理由部分",
+          "quote": "la suma de dos mil trescientos cincuenta y tres millones seiscientos veinticuatro mil ciento cuarenta y un dólares estadounidenses con siete centavos (USD 2.353.624.141,07) corresponden a inversiones en activos computables",
+          "note": "公司申报、能算进最低投资额的部分"
+        },
+        {
+          "item": "头 2 年投多少",
+          "change": "new",
+          "now": "约 4.16 亿美元",
+          "clause": "理由部分",
+          "quote": "conformando un total de cuatrocientos quince millones setecientos setenta y cinco mil trescientos doce dólares estadounidenses con setenta y seis centavos (USD 415.775.312,66)"
+        },
+        {
+          "item": "从哪天起享受",
+          "change": "new",
+          "now": "2025年9月25日",
+          "clause": "第2条",
+          "quote": "Determínase como fecha de adhesión al RIGI del Proyecto denominado “Proyecto Los Azules” el día 25 de septiembre de 2025"
+        }
+      ],
+      "ahead": [
+        {
+          "day": "2027-12-31",
+          "kind": "invest",
+          "what": "洛斯阿苏莱斯铜矿投够最低投资额的截止日",
+          "who": "Andes Corporación Minera",
+          "clause": "第4条",
+          "quote": "la fecha límite para el cumplimiento del monto de inversión mínima en activos computables por parte del VPU ACM SA es el día 31 de diciembre de 2027"
+        }
+      ],
+      "project": {
+        "name": "洛斯阿苏莱斯铜矿",
+        "place": "AR-J",
+        "company": "Andes Corporación Minera",
+        "minerals": ["铜"],
+        "amount_usd": 2353624141,
+        "joined": "2025-09-25",
+        "invest_by": "2027-12-31"
+      },
+      "derived": {
+        "约 6": "理由部分：el desarrollo minero se ubica a aproximadamente seis kilómetros (6 km) al este de la frontera con la República de Chile"
+      }
+    },
+    {
+      "id": "ar-sm-92-2025",
+      "place": "AR",
+      "kind": "project",
+      "instrument": "矿业秘书处决议",
+      "number": "92/2025",
+      "authority": "阿根廷经济部矿业秘书处",
+      "title": "更换“林孔锂矿”的免税进口货物清单",
+      "original_title": "Resolución 92/2025 (RESOL-2025-92-APN-SM#MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/333579/20251029",
+      "dates": {
+        "signed": "2025-10-28",
+        "published": "2025-10-29"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "7df430343288e7083e6bcf3b9faf8b5c4fa44d7938714e203f74864366450de0"
+      },
+      "importance": 1,
+      "themes": ["trade_transport"],
+      "sets": ["ar-rigi"],
+      "headline": "林孔锂矿换了免税进口清单（第 1 次）",
+      "changes": [
+        {
+          "item": "免税进口货物清单",
+          "change": "changed",
+          "now": "换成新清单",
+          "clause": "第1条",
+          "quote": "para ser importadas al amparo de la franquicia establecida en el artículo 190 de la ley 27.742"
+        }
+      ],
+      "project": {
+        "name": "林孔锂矿",
+        "place": "AR-A",
+        "company": "Rincón Mining",
+        "minerals": ["锂"]
+      },
+      "open": ["清单在附件里，公报没有登出附件，新增或去掉了哪些货物没有取到。"],
+      "derived": {
+        "1": "同一项目第几次换清单，按公报先后数"
+      }
+    },
+    {
+      "id": "ar-me-1725-2025",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "经济部决议",
+      "number": "1725/2025",
+      "authority": "阿根廷经济部",
+      "title": "调整 RIGI 项目评审委员会（外交部加入）",
+      "original_title": "Resolución 1725/2025 (RESOL-2025-1725-APN-MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/333947/20251104",
+      "dates": {
+        "signed": "2025-11-03",
+        "published": "2025-11-04",
+        "effective": "2025-11-03"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "17061c0cb28f81a63a4a2e9aef0b2a1aa18aa894112a315ffa92dc369b6b97e2"
+      },
+      "importance": 1,
+      "themes": ["investment_company"],
+      "headline": "外交部加入 RIGI 评审委员会，成员增至 9 家",
+      "changes": [
+        {
+          "rule": "rigi-committee",
+          "change": "changed",
+          "now": "外交部、内阁副主任办公室、国家港口和航运局和经济部 6 个秘书处",
+          "clause": "第1条",
+          "quote": "estará integrado por el titular del Ministerio de Relaciones Exteriores, Comercio Internacional y Culto, por el titular de la Vicejefatura de Gabinete Ejecutiva de la Jefatura de Gabinete de Ministros, por el Director Ejecutivo de la Agencia Nacional de Puertos y Navegación y por los titulares de las Secretarías"
+        }
+      ],
+      "derived": {
+        "6": "经济部的能源和矿业、生产、基础设施、财政融资、国库、法律行政 6 个秘书处",
+        "9": "第1条列出的 9 位成员"
+      }
+    },
+    {
+      "id": "ar-sm-95-2025",
+      "place": "AR",
+      "kind": "project",
+      "instrument": "矿业秘书处决议",
+      "number": "95/2025",
+      "authority": "阿根廷经济部矿业秘书处",
+      "title": "更换“翁布雷穆埃尔托西锂矿（HMW）”的免税进口货物清单",
+      "original_title": "Resolución 95/2025 (RESOL-2025-95-APN-SM#MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/334018/20251105",
+      "dates": {
+        "signed": "2025-11-04",
+        "published": "2025-11-05"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "dbae3869f607af72a2fff5ce040c00af0f69f630b9d58508a24c5eca8321e0a6"
+      },
+      "importance": 1,
+      "themes": ["trade_transport"],
+      "sets": ["ar-rigi"],
+      "headline": "翁布雷穆埃尔托西锂矿换了免税进口清单（第 1 次）",
+      "changes": [
+        {
+          "item": "免税进口货物清单",
+          "change": "changed",
+          "now": "换成新清单",
+          "clause": "第1条",
+          "quote": "para ser importadas al amparo de la franquicia establecida en el artículo 190 de la ley 27.742"
+        }
+      ],
+      "project": {
+        "name": "翁布雷穆埃尔托西锂矿（HMW）",
+        "place": "AR-K",
+        "company": "Galán Litio",
+        "minerals": ["锂"]
+      },
+      "open": ["清单在附件里，公报没有登出附件，新增或去掉了哪些货物没有取到。"],
+      "derived": {
+        "1": "同一项目第几次换清单，按公报先后数"
+      }
+    },
+    {
+      "id": "ar-me-6-2026",
+      "place": "AR",
+      "kind": "project",
+      "instrument": "经济部决议",
+      "number": "6/2026",
+      "authority": "阿根廷经济部",
+      "title": "批准“瓜尔卡马约深部金银矿”加入大型投资激励制度",
+      "original_title": "Resolución 6/2026 (RESOL-2026-6-APN-MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/337468/20260115",
+      "dates": {
+        "signed": "2026-01-13",
+        "published": "2026-01-15"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "630e44f99e0026ee83c2f8a34f2eb729544c442f9c5cc76610e4941be2b474dd"
+      },
+      "importance": 3,
+      "themes": ["investment_company"],
+      "sets": ["ar-rigi"],
+      "headline": "瓜尔卡马约深部金银矿获批加入 RIGI，投约 5.2 亿美元",
+      "summary": "圣胡安省，勘探并开发老矿下面的深部碳酸盐矿体，建处理厂。",
+      "changes": [
+        {
+          "item": "批准了什么",
+          "change": "new",
+          "now": "勘探深部碳酸盐金银矿体，建处理厂",
+          "clause": "第1条",
+          "quote": "la determinación de la factibilidad del yacimiento de reservas minerales de oro y plata denominado “Carbonatos Profundos”, y la construcción, puesta en marcha y operación de la planta de tratamiento"
+        },
+        {
+          "item": "申报投资",
+          "change": "new",
+          "now": "约 5.2 亿美元",
+          "clause": "理由部分",
+          "quote": "implicará una inversión total en activos computables de quinientos diecinueve millones seiscientos cuarenta y siete mil seiscientos treinta y cinco dólares estadounidenses (USD 519.647.635)",
+          "note": "公司申报、能算进最低投资额的部分"
+        },
+        {
+          "item": "头 2 年投多少",
+          "change": "new",
+          "now": "约 9,060 万美元",
+          "clause": "理由部分",
+          "quote": "conformando un total de noventa millones quinientos noventa y nueve mil novecientos cincuenta dólares estadounidenses (USD 90.599.950)"
+        },
+        {
+          "item": "从哪天起享受",
+          "change": "new",
+          "now": "2025年11月27日",
+          "clause": "第2条",
+          "quote": "Determínase como fecha de adhesión al RIGI del Proyecto denominado “Carbonatos Profundos (DCP)” el día 27 de noviembre de 2025"
+        }
+      ],
+      "ahead": [
+        {
+          "day": "2028-12-31",
+          "kind": "invest",
+          "what": "瓜尔卡马约深部金银矿投够最低投资额的截止日",
+          "who": "Minas Argentinas",
+          "clause": "第4条",
+          "quote": "la fecha límite para el cumplimiento del monto de inversión mínima en activos computables por parte del MASA-SD es el día 31 de diciembre de 2028"
+        }
+      ],
+      "project": {
+        "name": "瓜尔卡马约深部金银矿",
+        "place": "AR-J",
+        "company": "Minas Argentinas",
+        "minerals": ["金", "银"],
+        "amount_usd": 519647635,
+        "joined": "2025-11-27",
+        "invest_by": "2028-12-31"
+      }
+    },
+    {
+      "id": "ar-sm-6-2026",
+      "place": "AR",
+      "kind": "project",
+      "instrument": "矿业秘书处决议",
+      "number": "6/2026",
+      "authority": "阿根廷经济部矿业秘书处",
+      "title": "更换“林孔锂矿”的免税进口货物清单",
+      "original_title": "Resolución 6/2026 (RESOL-2026-6-APN-SM#MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/337918/20260129",
+      "dates": {
+        "signed": "2026-01-27",
+        "published": "2026-01-29"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "8d11716ea3d7e45a835709438a41d01d641bada27fa0c85bee99ffaa22223df2"
+      },
+      "importance": 1,
+      "themes": ["trade_transport"],
+      "sets": ["ar-rigi"],
+      "headline": "林孔锂矿换了免税进口清单（第 2 次）",
+      "changes": [
+        {
+          "item": "免税进口货物清单",
+          "change": "changed",
+          "now": "换成新清单",
+          "clause": "第1条",
+          "quote": "para ser importadas al amparo de la franquicia establecida en el artículo 190 de la ley 27.742"
+        }
+      ],
+      "project": {
+        "name": "林孔锂矿",
+        "place": "AR-A",
+        "company": "Rincón Mining",
+        "minerals": ["锂"]
+      },
+      "open": ["清单在附件里，公报没有登出附件，新增或去掉了哪些货物没有取到。"],
+      "derived": {
+        "2": "同一项目第几次换清单，按公报先后数"
+      }
+    },
+    {
+      "id": "ar-decreto-105-2026",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "总统令",
+      "number": "105/2026",
+      "authority": "阿根廷总统府",
+      "title": "延长 RIGI 申请期限并修改实施细则",
+      "original_title": "Decreto 105/2026 - Decreto N° 749/2024. Modificación",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/338519/20260219",
+      "dates": {
+        "signed": "2026-02-18",
+        "published": "2026-02-19",
+        "effective": "2026-02-19"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "8c73662d1f12c09caed6e847d2aec6bf5c2a72d2f4d39e3c8be222d0e81ca612"
+      },
+      "importance": 5,
+      "themes": ["investment_company", "tax_finance"],
+      "headline": "RIGI 申请期限延长一年，到2027年7月8日",
+      "summary": "法律只允许延这一次。同时，股东和联合体成员汇进来的钱也开始算进项目的外汇。",
+      "changes": [
+        {
+          "rule": "rigi-apply-by",
+          "change": "changed",
+          "now": "2027年7月8日，不能再延",
+          "clause": "第1条",
+          "quote": "Prorrógase la vigencia del plazo para acogerse al Régimen de Incentivo de Grandes Inversiones (RIGI), creado por el Título VII de la Ley N° 27.742, por el período de UN (1) año a contar desde el 8 de julio de 2026, conforme lo previsto en el artículo 168 de la referida ley."
+        },
+        {
+          "rule": "rigi-brownfield",
+          "change": "restated",
+          "now": "必须设专用分支，只优惠扩建的部分；设施可以和老项目共用",
+          "clause": "第9条",
+          "quote": "deberá constituir una Sucursal Dedicada que tenga por único objeto la ampliación del Proyecto Preexistente … no implicará incumplimiento de las condiciones del RIGI"
+        },
+        {
+          "rule": "rigi-expansion",
+          "change": "changed",
+          "now": "不用再批，追加多少都享受；扩建后仍要符合当初获批的条件",
+          "clause": "第10条",
+          "quote": "requerirá que el proyecto continúe cumpliendo con los requisitos que se consideraron para la aprobación de su adhesión al RIGI. En estos casos, no se requerirá autorización previa de la Autoridad de Aplicación … con independencia de su monto"
+        },
+        {
+          "rule": "rigi-import",
+          "change": "changed",
+          "now": "新设备、备件、零部件免进口税；原料不免",
+          "clause": "第13条",
+          "quote": "resulta aplicable a las importaciones de bienes de capital nuevos, repuestos, partes y componentes que se relacionen directamente con el Plan de Inversiones aprobado … El beneficio arancelario en caso de los VPU adheridos no resulta aplicable a los insumos"
+        },
+        {
+          "rule": "rigi-depreciation",
+          "change": "changed",
+          "now": "设备最快 2 年摊完；矿山按产量摊的，可以按 1.6 倍加快",
+          "clause": "第11条",
+          "quote": "la cuota de amortización será, hasta agotarse íntegramente el costo impositivo del bien de que se trate, la que surge de multiplicar por un coeficiente de UNO COMA SEIS (1,6) al valor unitario de agotamiento"
+        },
+        {
+          "rule": "rigi-dividend-later",
+          "change": "changed",
+          "now": "3.5%；7 年从加入那个财政年度结束时起算",
+          "clause": "第12条",
+          "quote": "la alícuota prevista en el primer párrafo del artículo 185 de la Ley N° 27.742 aplica a cualquier dividendo, utilidad asimilable o remesa distribuida por el VPU -como consecuencia del Proyecto Único- luego de transcurridos SIETE (7) años desde el cierre del período fiscal correspondiente a la fecha de adhesión al RIGI"
+        },
+        {
+          "rule": "rigi-fx-count",
+          "change": "changed",
+          "now": "加上直接股东、联合体成员和专用分支的总公司汇进来的",
+          "clause": "第14条",
+          "quote": "se computarán también como divisas ingresadas del exterior y liquidadas en el mercado de cambios por parte del VPU adherido a aquellas divisas provenientes de aportes de no residentes o endeudamientos financieros externos -incluyendo emisiones de valores negociables- que ingresen y liquiden los integrantes, miembros o partes contratantes de uniones transitorias … así como las sociedades accionistas o socias del VPU, y la sociedad titular del VPU Sucursal Dedicada"
+        }
+      ],
+      "ahead": [
+        {
+          "day": "2027-07-08",
+          "kind": "apply",
+          "what": "申请加入 RIGI 的最后一天",
+          "who": "想加入的项目",
+          "clause": "第1条",
+          "quote": "por el período de UN (1) año a contar desde el 8 de julio de 2026"
+        }
+      ],
+      "derived": {
+        "2": "设备最少分 2 年，来自第27.742号法律第183条，本令没改",
+        "2027-07-08": "从 2026年7月8日起再加 1 年（第1条）",
+        "3.5": "第27.742号法律第185条的税率，本令没改"
+      }
+    },
+    {
+      "id": "ar-me-223-2026",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "经济部决议",
+      "number": "223/2026",
+      "authority": "阿根廷经济部",
+      "title": "调整 RIGI 项目评审委员会（经济政策秘书处加入）",
+      "original_title": "Resolución 223/2026 (RESOL-2026-223-APN-MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/338930/20260302",
+      "dates": {
+        "signed": "2026-02-26",
+        "published": "2026-03-02",
+        "effective": "2026-02-26"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "cc9f9a85c631e82d65e55fa2ba8987a2eb31a1b9a3e4c3b9cc2090a0bc1a7839"
+      },
+      "importance": 1,
+      "themes": ["investment_company"],
+      "headline": "经济政策秘书处加入 RIGI 评审委员会，成员增至 10 家",
+      "changes": [
+        {
+          "rule": "rigi-committee",
+          "change": "changed",
+          "now": "外交部、内阁副主任办公室、国家港口和航运局和经济部 7 个秘书处",
+          "clause": "第1条",
+          "quote": "Intégrase al Comité Evaluador de Proyectos RIGI al titular de la Secretaría de Política Económica del Ministerio de Economía."
+        }
+      ],
+      "derived": {
+        "7": "原来 6 个，加上经济政策秘书处",
+        "10": "原来 9 家，加上 1 家"
+      }
+    },
+    {
+      "id": "ar-me-413-2026",
+      "place": "AR",
+      "kind": "project",
+      "instrument": "经济部决议",
+      "number": "413/2026",
+      "authority": "阿根廷经济部",
+      "title": "批准“贝拉德罗金矿扩建（8、9 期）”加入大型投资激励制度",
+      "original_title": "Resolución 413/2026 (RESOL-2026-413-APN-MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/340249/20260401",
+      "dates": {
+        "signed": "2026-03-30",
+        "published": "2026-04-01"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "e2d6b66888ddfcbc1d7e4c68f0c21dd11c05bb4ac158ba161a142296691184b5"
+      },
+      "importance": 3,
+      "themes": ["investment_company"],
+      "sets": ["ar-rigi"],
+      "headline": "贝拉德罗金矿扩建获批加入 RIGI，投约 3.8 亿美元",
+      "summary": "圣胡安省伊格莱西亚，在产金银矿，扩建第 8、9 期堆浸场。",
+      "changes": [
+        {
+          "item": "批准了什么",
+          "change": "new",
+          "now": "扩建第 8、9 期堆浸场",
+          "clause": "第1条",
+          "quote": "cuyo objeto consiste en el desarrollo de la Fase 8 y Fase 9 del Sistema de Valle de Lixiviación de la Mina Veladero (SLV)"
+        },
+        {
+          "item": "申报投资",
+          "change": "new",
+          "now": "约 3.8 亿美元",
+          "clause": "理由部分",
+          "quote": "implicará una inversión total en activos computables, a partir del 8 de julio de 2024, de trescientos ochenta millones ciento dieciséis mil setenta y nueve dólares estadounidenses con noventa y uno centavos (USD 380.116.079,91)",
+          "note": "公司申报、能算进最低投资额的部分"
+        },
+        {
+          "item": "头 2 年投多少",
+          "change": "new",
+          "now": "第 1 年约 7,923 万，第 2 年约 8,317 万美元",
+          "clause": "理由部分",
+          "quote": "para el primer año, de setenta y nueve millones doscientos veintiocho mil quinientos ochenta y tres dólares estadounidenses (USD 79.228.583), y para el segundo año de ochenta y tres millones ciento sesenta y nueve mil ciento veinticuatro dólares estadounidenses (USD. 83.169.124)"
+        },
+        {
+          "item": "从哪天起享受",
+          "change": "new",
+          "now": "2026年1月28日",
+          "clause": "第2条",
+          "quote": "Determínase como fecha de adhesión al RIGI del Proyecto “Ampliación Fases 8 y 9 del Sistema de Lixiviación en Valle de Mina Veladero”, el día 28 de enero de 2026"
+        }
+      ],
+      "ahead": [
+        {
+          "day": "2028-12-31",
+          "kind": "invest",
+          "what": "贝拉德罗金矿扩建投够最低投资额的截止日",
+          "who": "Minera Andina del Sol",
+          "clause": "第4条",
+          "quote": "la fecha límite para el cumplimiento del monto de inversión mínima en activos computables por parte del VPU MAS-SD1, es el día 31 de diciembre de 2028"
+        }
+      ],
+      "project": {
+        "name": "贝拉德罗金矿扩建（8、9 期）",
+        "place": "AR-J",
+        "company": "Minera Andina del Sol",
+        "minerals": ["金", "银"],
+        "amount_usd": 380116080,
+        "joined": "2026-01-28",
+        "invest_by": "2028-12-31"
+      },
+      "derived": {
+        "1": "primer año",
+        "2": "segundo año"
+      }
+    },
+    {
+      "id": "ar-me-431-2026",
+      "place": "AR",
+      "kind": "project",
+      "instrument": "经济部决议",
+      "number": "431/2026",
+      "authority": "阿根廷经济部",
+      "title": "批准“菲尼克斯锂矿扩建（1B 期）”加入大型投资激励制度",
+      "original_title": "Resolución 431/2026 (RESOL-2026-431-APN-MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/340329/20260406",
+      "dates": {
+        "signed": "2026-03-31",
+        "published": "2026-04-06"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "99dfc71ac0d4126f2a7d990190a977261a04f8e7e5baf944d2fc0cb4c127d177"
+      },
+      "importance": 3,
+      "themes": ["investment_company"],
+      "sets": ["ar-rigi"],
+      "headline": "菲尼克斯锂矿扩建获批加入 RIGI，投约 2.51 亿美元",
+      "summary": "卡塔马卡省翁布雷穆埃尔托盐湖，碳酸锂年产能再加 9,500 吨。",
+      "changes": [
+        {
+          "item": "批准了什么",
+          "change": "new",
+          "now": "碳酸锂年产能再加 9,500 吨",
+          "clause": "第1条",
+          "quote": "para la ampliación de la capacidad instalada de producción de carbonato de litio en nueve mil quinientas (9.500) toneladas anuales adicionales"
+        },
+        {
+          "item": "申报投资",
+          "change": "new",
+          "now": "约 2.51 亿美元",
+          "clause": "理由部分",
+          "quote": "implicará una inversión total en activos computables de doscientos cincuenta y un millones trescientos veintiún mil cuatrocientos noventa y cuatro dólares estadounidenses (USD 251.321.494)",
+          "note": "公司申报、能算进最低投资额的部分"
+        },
+        {
+          "item": "头 2 年投多少",
+          "change": "new",
+          "now": "第 1 年投完约 9,266 万美元",
+          "clause": "理由部分",
+          "quote": "será de noventa y dos millones seiscientos sesenta y dos mil doscientos ochenta y dos dólares estadounidenses (USD 92.662.282), los que serán invertidos en su totalidad durante el primer año"
+        },
+        {
+          "item": "从哪天起享受",
+          "change": "new",
+          "now": "2026年3月25日",
+          "clause": "第2条",
+          "quote": "Determínase como fecha de adhesión al RIGI del Proyecto denominado “Expansión Fase 1B” el día 25 de marzo de 2026"
+        }
+      ],
+      "ahead": [
+        {
+          "day": "2026-12-01",
+          "kind": "invest",
+          "what": "菲尼克斯锂矿扩建投够最低投资额的截止日",
+          "who": "Minera del Altiplano",
+          "clause": "第4条",
+          "quote": "la fecha límite para el cumplimiento del monto de inversión mínima en activos computables por parte del MDASD es el día 1° de diciembre de 2026"
+        }
+      ],
+      "project": {
+        "name": "菲尼克斯锂矿扩建（1B 期）",
+        "place": "AR-K",
+        "company": "Minera del Altiplano",
+        "minerals": ["锂"],
+        "amount_usd": 251321494,
+        "joined": "2026-03-25",
+        "invest_by": "2026-12-01"
+      },
+      "derived": {
+        "1": "primer año"
+      }
+    },
+    {
+      "id": "ar-me-484-2026",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "经济部决议",
+      "number": "484/2026",
+      "authority": "阿根廷经济部",
+      "title": "调整 RIGI“长期投资”比率",
+      "original_title": "Resolución 484/2026 (RESOL-2026-484-APN-MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/340620/20260413",
+      "dates": {
+        "signed": "2026-04-10",
+        "published": "2026-04-13",
+        "effective": "2026-04-13"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "3ee025cae3aee0cf598c6a51bc6ecc7364c116a3c88a0ab55a2494314f6e0617"
+      },
+      "importance": 3,
+      "themes": ["investment_company"],
+      "headline": "RIGI“长期投资”比率上限由 30% 提高到 35%",
+      "summary": "头 3 年预计能收回的现金占投资的比例，超过上限就不算长期投资、不能加入。放宽后，回本快一些的项目也能申请。",
+      "changes": [
+        {
+          "rule": "rigi-ratio",
+          "change": "changed",
+          "now": "35%",
+          "clause": "第1条",
+          "quote": "el cociente al que hace referencia el citado artículo no podrá ser mayor al treinta y cinco por ciento (35%) entre, por un lado, el valor presente del flujo neto de caja esperado, excluidas inversiones, durante los primeros tres (3) años"
+        }
+      ],
+      "derived": {
+        "30": "第27.742号法律第172条原来的上限",
+        "30%": "第27.742号法律第172条原来的上限"
+      }
+    },
+    {
+      "id": "ar-bcra-8426-2026",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "央行通告",
+      "number": "A 8426",
+      "authority": "阿根廷中央银行",
+      "title": "RIGI 项目外汇登记：股东汇入的钱怎么算",
+      "original_title": "Comunicación “A” 8426/2026 - Exterior y Cambios. Adecuaciones",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/341212/20260427",
+      "aliases": [],
+      "dates": {
+        "signed": "2026-04-23",
+        "published": "2026-04-27",
+        "effective": "2026-04-23"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "a8ad7939b260968f04c1715775a17a077ac4b99ae52d6a09b0b9d6a049b06350"
+      },
+      "importance": 3,
+      "themes": ["tax_finance"],
+      "sets": ["ar-rigi"],
+      "headline": "股东替 RIGI 项目汇进来的外汇可以登记到项目名下",
+      "summary": "落实 105/2026 号总统令。股东或联合体成员在阿根廷结汇后，5 个工作日内转进项目账户，就能算项目的外汇。",
+      "changes": [
+        {
+          "item": "登记到项目名下的条件",
+          "change": "new",
+          "now": "结汇后 5 个工作日内转进项目账户，并单独记账",
+          "clause": "第1.2点",
+          "quote": "El monto registrado a favor del VPU no supere la parte de los fondos liquidados transferidos a una cuenta bancaria en el país a nombre del VPU dentro de los 5 (cinco) días hábiles de su liquidación en el mercado de cambios, debiendo registrarse contablemente como afectados al proyecto incluido en el RIGI."
+        }
+      ],
+      "duties": [
+        {
+          "who": "替项目汇款的股东或成员",
+          "modality": "must",
+          "action": "把结汇得到的钱转进项目公司在阿根廷的账户",
+          "when": "结汇后 5 个工作日内",
+          "clause": "第1.2点",
+          "quote": "transferidos a una cuenta bancaria en el país a nombre del VPU dentro de los 5 (cinco) días hábiles de su liquidación en el mercado de cambios"
+        }
+      ]
+    },
+    {
+      "id": "ar-me-562-2026",
+      "place": "AR",
+      "kind": "project",
+      "instrument": "经济部决议",
+      "number": "562/2026",
+      "authority": "阿根廷经济部",
+      "title": "批准“迪亚布利略斯金银矿”加入大型投资激励制度",
+      "original_title": "Resolución 562/2026 (RESOL-2026-562-APN-MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/341756/20260511",
+      "dates": {
+        "signed": "2026-05-07",
+        "published": "2026-05-11"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "b22965c60d4aa084df104f93353bd10fd21189bd2d8401a93f0590e63454b87e"
+      },
+      "importance": 3,
+      "themes": ["investment_company"],
+      "sets": ["ar-rigi"],
+      "headline": "迪亚布利略斯金银矿获批加入 RIGI，投约 4.82 亿美元",
+      "summary": "萨尔塔省和卡塔马卡省交界处，建年处理 315 万吨的金银选厂。",
+      "changes": [
+        {
+          "item": "批准了什么",
+          "change": "new",
+          "now": "建年处理 315 万吨的金银选厂",
+          "clause": "第1条",
+          "quote": "en la construcción de una planta de procesamiento de oro y plata con una capacidad nominal de tres millones ciento cincuenta mil toneladas por año (3.150.000 tpa)"
+        },
+        {
+          "item": "申报投资",
+          "change": "new",
+          "now": "约 4.82 亿美元",
+          "clause": "理由部分",
+          "quote": "implicará una inversión total en activos computables de cuatrocientos ochenta y un millones setecientos mil dólares estadounidenses (USD 481.700.000)",
+          "note": "公司申报、能算进最低投资额的部分"
+        },
+        {
+          "item": "头 2 年投多少",
+          "change": "new",
+          "now": "约 3.52 亿美元",
+          "clause": "理由部分",
+          "quote": "lo que conforma un total de trescientos cincuenta y dos millones cuatrocientos mil dólares estadounidenses (USD 352.400.000)"
+        },
+        {
+          "item": "从哪天起享受",
+          "change": "new",
+          "now": "2026年2月26日",
+          "clause": "第2条",
+          "quote": "Determínase como fecha de adhesión al RIGI del Proyecto denominado “Diablillos”, el día 26 de febrero de 2026"
+        }
+      ],
+      "ahead": [
+        {
+          "day": "2027-11-30",
+          "kind": "invest",
+          "what": "迪亚布利略斯金银矿投够最低投资额的截止日",
+          "who": "Pacific Rim Mining",
+          "clause": "第4条",
+          "quote": "la fecha límite para el cumplimiento del monto de inversión mínima en activos computables por parte del VPU PACIFIC RIM es el día 30 de noviembre de 2027"
+        }
+      ],
+      "project": {
+        "name": "迪亚布利略斯金银矿",
+        "place": "AR-A",
+        "company": "Pacific Rim Mining",
+        "minerals": ["金", "银"],
+        "amount_usd": 481700000,
+        "joined": "2026-02-26",
+        "invest_by": "2027-11-30"
+      }
+    },
+    {
+      "id": "ar-me-801-2026",
+      "place": "AR",
+      "kind": "project",
+      "instrument": "经济部决议",
+      "number": "801/2026",
+      "authority": "阿根廷经济部",
+      "title": "批准“圣豪尔赫铜矿（PSJ）”加入大型投资激励制度",
+      "original_title": "Resolución 801/2026 (RESOL-2026-801-APN-MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/342483/20260528",
+      "dates": {
+        "signed": "2026-05-26",
+        "published": "2026-05-28"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "46adfbc886acbfa952aeee647f1420dbf3914bfe1c249e9187fbab99e43b6620"
+      },
+      "importance": 3,
+      "themes": ["investment_company"],
+      "sets": ["ar-rigi"],
+      "headline": "圣豪尔赫铜矿获批加入 RIGI，投约 6.13 亿美元",
+      "summary": "门多萨省乌斯帕亚塔，露天铜矿，年处理 1,000 万吨矿石。",
+      "changes": [
+        {
+          "item": "批准了什么",
+          "change": "new",
+          "now": "露天铜矿和选厂，年处理 1,000 万吨矿石",
+          "clause": "第1条",
+          "quote": "contempla la construcción y operación de una mina a cielo abierto y una planta concentradora basada en técnicas de flotación convencional, con una capacidad de procesamiento estimada en diez millones (10.000.000) de toneladas anuales"
+        },
+        {
+          "item": "申报投资",
+          "change": "new",
+          "now": "约 6.13 亿美元",
+          "clause": "理由部分",
+          "quote": "implicará una inversión total en activos computables de seiscientos trece millones cuatrocientos treinta mil doscientos treinta y cuatro dólares estadounidenses (USD 613.430.234)",
+          "note": "公司申报、能算进最低投资额的部分"
+        },
+        {
+          "item": "头 2 年投多少",
+          "change": "new",
+          "now": "约 1.89 亿美元",
+          "clause": "理由部分",
+          "quote": "lo que conforma un total de ciento ochenta y ocho millones quinientos noventa y ocho mil quinientos sesenta y seis dólares estadounidenses (USD 188.598.566)"
+        },
+        {
+          "item": "从哪天起享受",
+          "change": "new",
+          "now": "2026年5月13日",
+          "clause": "第2条",
+          "quote": "Determinase como fecha de adhesión al RIGI del Proyecto denominado “PSJ Cobre Mendocino”, el día 13 de mayo de 2026"
+        }
+      ],
+      "ahead": [
+        {
+          "day": "2028-09-01",
+          "kind": "invest",
+          "what": "圣豪尔赫铜矿投够最低投资额的截止日",
+          "who": "Minera San Jorge",
+          "clause": "第4条",
+          "quote": "la fecha límite para el cumplimiento del monto de inversión mínima en activos computables por parte del VPU MSJSA es el día 1° de septiembre de 2028"
+        }
+      ],
+      "project": {
+        "name": "圣豪尔赫铜矿（PSJ）",
+        "place": "AR-M",
+        "company": "Minera San Jorge",
+        "minerals": ["铜", "金"],
+        "amount_usd": 613430234,
+        "joined": "2026-05-13",
+        "invest_by": "2028-09-01"
+      }
+    },
+    {
+      "id": "ar-sm-38-2026",
+      "place": "AR",
+      "kind": "project",
+      "instrument": "矿业秘书处决议",
+      "number": "38/2026",
+      "authority": "阿根廷经济部矿业秘书处",
+      "title": "更换“翁布雷穆埃尔托西锂矿（HMW）”的免税进口货物清单",
+      "original_title": "Resolución 38/2026 (RESOL-2026-38-APN-SM#MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/342590/20260529",
+      "dates": {
+        "signed": "2026-05-27",
+        "published": "2026-05-29"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "836c44324e258f9c322fc3f14eef9f722b3085cd6f1461319ce73c9c6e7447f5"
+      },
+      "importance": 1,
+      "themes": ["trade_transport"],
+      "sets": ["ar-rigi"],
+      "headline": "翁布雷穆埃尔托西锂矿换了免税进口清单（第 2 次）",
+      "changes": [
+        {
+          "item": "免税进口货物清单",
+          "change": "changed",
+          "now": "换成新清单",
+          "clause": "第1条",
+          "quote": "para ser importadas al amparo de la franquicia establecida en el artículo 190 de la ley 27.742"
+        }
+      ],
+      "project": {
+        "name": "翁布雷穆埃尔托西锂矿（HMW）",
+        "place": "AR-K",
+        "company": "Galán Litio",
+        "minerals": ["锂"]
+      },
+      "open": ["清单在附件里，公报没有登出附件，新增或去掉了哪些货物没有取到。"],
+      "derived": {
+        "2": "同一项目第几次换清单，按公报先后数"
+      }
+    },
+    {
+      "id": "ar-me-825-2026",
+      "place": "AR",
+      "kind": "project",
+      "instrument": "经济部决议",
+      "number": "825/2026",
+      "authority": "阿根廷经济部",
+      "title": "批准“考查里—奥拉罗斯锂矿扩建”加入大型投资激励制度",
+      "original_title": "Resolución 825/2026 (RESOL-2026-825-APN-MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/342818/20260605",
+      "dates": {
+        "signed": "2026-06-04",
+        "published": "2026-06-05"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "654045a2f1b536a81d90a437f15d7319bec29f5514c50a48acf1b78b77ca79ed"
+      },
+      "importance": 4,
+      "themes": ["investment_company"],
+      "sets": ["ar-rigi"],
+      "headline": "考查里—奥拉罗斯锂矿扩建获批加入 RIGI，投约 11.7 亿美元",
+      "summary": "胡胡伊省苏斯克斯，年产量再加 4.5 万吨碳酸锂当量。",
+      "changes": [
+        {
+          "item": "批准了什么",
+          "change": "new",
+          "now": "年产量再加 4.5 万吨碳酸锂当量",
+          "clause": "第1条",
+          "quote": "a fin de incrementar su producción en cuarenta y cinco mil toneladas (45.000 t) por año de carbonato de litio equivalente"
+        },
+        {
+          "item": "申报投资",
+          "change": "new",
+          "now": "约 11.67 亿美元",
+          "clause": "理由部分",
+          "quote": "implicará una inversión total en activos computables de mil ciento sesenta y seis millones seiscientos setenta y siete mil setecientos veintiséis dólares estadounidenses (USD 1.166.677.726)",
+          "note": "公司申报、能算进最低投资额的部分"
+        },
+        {
+          "item": "头 2 年投多少",
+          "change": "new",
+          "now": "约 9,676 万美元",
+          "clause": "理由部分",
+          "quote": "lo que conforma un total de noventa y seis millones setecientos cincuenta y cinco mil cuatrocientos sesenta y siete dólares estadounidenses (USD 96.755.467)"
+        },
+        {
+          "item": "从哪天起享受",
+          "change": "new",
+          "now": "2026年5月9日",
+          "clause": "第2条",
+          "quote": "Determínase como fecha de adhesión al RIGI del Proyecto denominado “Ampliación Caucharí Olaroz”, el día 9 de mayo de 2026"
+        }
+      ],
+      "ahead": [
+        {
+          "day": "2030-07-01",
+          "kind": "invest",
+          "what": "考查里—奥拉罗斯锂矿扩建投够最低投资额的截止日",
+          "who": "Minera Exar",
+          "clause": "第4条",
+          "quote": "la fecha límite para el cumplimiento del monto de inversión mínima en activos computables por parte del VPU EXARSD es el día 1° de julio 2030"
+        }
+      ],
+      "project": {
+        "name": "考查里—奥拉罗斯锂矿扩建",
+        "place": "AR-Y",
+        "company": "Minera Exar",
+        "minerals": ["锂"],
+        "amount_usd": 1166677726,
+        "joined": "2026-05-09",
+        "invest_by": "2030-07-01"
+      },
+      "derived": {
+        "2030-07-01": "原文写作“1° de julio 2030”"
+      }
+    },
+    {
+      "id": "ar-sm-44-2026",
+      "place": "AR",
+      "kind": "project",
+      "instrument": "矿业秘书处决议",
+      "number": "44/2026",
+      "authority": "阿根廷经济部矿业秘书处",
+      "title": "更换“林孔锂矿”的免税进口货物清单",
+      "original_title": "Resolución 44/2026 (RESOL-2026-44-APN-SM#MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/342820/20260605",
+      "dates": {
+        "signed": "2026-06-03",
+        "published": "2026-06-05"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "fe60c3537ea4a71c4b744d21fb47903674889ad5165a4f31a51f01b15e3e45cf"
+      },
+      "importance": 1,
+      "themes": ["trade_transport"],
+      "sets": ["ar-rigi"],
+      "headline": "林孔锂矿换了免税进口清单（第 3 次）",
+      "changes": [
+        {
+          "item": "免税进口货物清单",
+          "change": "changed",
+          "now": "换成新清单",
+          "clause": "第1条",
+          "quote": "para ser importadas al amparo de la franquicia establecida en el artículo 190 de la ley 27.742"
+        }
+      ],
+      "project": {
+        "name": "林孔锂矿",
+        "place": "AR-A",
+        "company": "Rincón Mining",
+        "minerals": ["锂"]
+      },
+      "open": ["清单在附件里，公报没有登出附件，新增或去掉了哪些货物没有取到。"],
+      "derived": {
+        "3": "同一项目第几次换清单，按公报先后数"
+      }
+    },
+    {
+      "id": "ar-me-1153-2026",
+      "place": "AR",
+      "kind": "project",
+      "instrument": "经济部决议",
+      "number": "1153/2026",
+      "authority": "阿根廷经济部",
+      "title": "批准“3Q 锂矿扩建”加入大型投资激励制度",
+      "original_title": "Resolución 1153/2026 (RESOL-2026-1153-APN-MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/345075/20260729",
+      "dates": {
+        "signed": "2026-07-27",
+        "published": "2026-07-29"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "5dbff65ee1ffed388a76925b85ead135d43d4de4ed564e4445b8dcabd70a2adc"
+      },
+      "importance": 3,
+      "themes": ["investment_company"],
+      "sets": ["ar-rigi"],
+      "headline": "3Q 锂矿扩建获批加入 RIGI，投约 5.94 亿美元",
+      "summary": "卡塔马卡省三峡谷盐湖（3Q），直接提锂，年产 4 万吨碳酸锂。",
+      "changes": [
+        {
+          "item": "批准了什么",
+          "change": "new",
+          "now": "直接提锂，年产 4 万吨碳酸锂",
+          "clause": "第1条",
+          "quote": "diseñadas para alcanzar una capacidad de producción de cuarenta mil (40.000) toneladas anuales de carbonato de litio mediante el método de extracción directa"
+        },
+        {
+          "item": "申报投资",
+          "change": "new",
+          "now": "约 5.94 亿美元",
+          "clause": "理由部分",
+          "quote": "implica una inversión total en activos computables de quinientos noventa y cuatro millones ciento treinta y seis mil dólares estadounidenses (USD 594.136.000)",
+          "note": "公司申报、能算进最低投资额的部分"
+        },
+        {
+          "item": "头 2 年投多少",
+          "change": "new",
+          "now": "约 4.16 亿美元",
+          "clause": "理由部分",
+          "quote": "lo que conforma un total de cuatrocientos quince millones quinientos ochenta y cinco mil dólares estadounidenses (USD 415.585.000)"
+        },
+        {
+          "item": "从哪天起享受",
+          "change": "new",
+          "now": "2026年7月3日",
+          "clause": "第2条",
+          "quote": "Determínase como fecha de adhesión al RIGI del Proyecto denominado “Proyecto de la Sucursal Dedicada de Liex S.A.”, el día 3 de julio de 2026"
+        }
+      ],
+      "ahead": [
+        {
+          "day": "2027-11-30",
+          "kind": "invest",
+          "what": "3Q 锂矿扩建投够最低投资额的截止日",
+          "who": "Liex",
+          "clause": "第4条",
+          "quote": "la fecha límite para el cumplimiento del monto de inversión mínima en activos computables es el día 30 de noviembre de 2027"
+        }
+      ],
+      "project": {
+        "name": "3Q 锂矿扩建",
+        "place": "AR-K",
+        "company": "Liex",
+        "minerals": ["锂"],
+        "amount_usd": 594136000,
+        "joined": "2026-07-03",
+        "invest_by": "2027-11-30"
+      },
+      "derived": {
+        "3": "盐湖名 Tres Quebradas (3Q)"
+      }
+    },
+    {
+      "id": "ar-me-1154-2026",
+      "place": "AR",
+      "kind": "project",
+      "instrument": "经济部决议",
+      "number": "1154/2026",
+      "authority": "阿根廷经济部",
+      "title": "批准“维库尼亚铜矿”加入大型投资激励制度",
+      "original_title": "Resolución 1154/2026 (RESOL-2026-1154-APN-MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/345167/20260730",
+      "dates": {
+        "signed": "2026-07-28",
+        "published": "2026-07-30"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "845acaddb2896f4055d3449388862050a5fda81c42536911952a0b8f182e681f"
+      },
+      "importance": 5,
+      "themes": ["investment_company"],
+      "sets": ["ar-rigi"],
+      "headline": "维库尼亚铜矿获批加入 RIGI，投约 90 亿美元",
+      "summary": "圣胡安省何塞玛丽亚和菲洛德尔索尔两个矿体，分 2 期建到 2031 年；按长期战略出口项目批的。",
+      "changes": [
+        {
+          "item": "批准了什么",
+          "change": "new",
+          "now": "开发 2 个铜金银矿体，按长期战略出口项目批",
+          "clause": "第1条",
+          "quote": "como Proyecto de Exportación Estratégica de Largo Plazo … para la extracción, producción y exportación de cobre, oro y plata de los yacimientos Josemaría y Filo del Sol ubicados en la provincia de San Juan"
+        },
+        {
+          "item": "申报投资",
+          "change": "new",
+          "now": "约 90.25 亿美元，分 2 期",
+          "clause": "理由部分",
+          "quote": "de los cuales las inversiones en activos computables serán de nueve mil veinticuatro millones setecientos treinta y dos mil doscientos ochenta y un dólares estadounidenses (USD 9.024.732.281), a ejecutarse en dos (2) etapas",
+          "note": "公司申报、能算进最低投资额的部分"
+        },
+        {
+          "item": "头 2 年投多少",
+          "change": "new",
+          "now": "约 20.09 亿美元",
+          "clause": "理由部分",
+          "quote": "el monto inicial a invertir en activos computables durante el primer y segundo año … es de dos mil nueve millones trescientos trece mil dólares estadounidenses (USD 2.009.313.000)"
+        },
+        {
+          "item": "从哪天起享受",
+          "change": "new",
+          "now": "2026年6月3日",
+          "clause": "第2条",
+          "quote": "Determínase como fecha de adhesión al RIGI del Proyecto denominado “Vicuña” el día 3 de junio de 2026"
+        }
+      ],
+      "ahead": [
+        {
+          "day": "2028-12-31",
+          "kind": "invest",
+          "what": "维库尼亚铜矿投够最低投资额的截止日",
+          "who": "Vicuña Argentina",
+          "clause": "第4条",
+          "quote": "la fecha límite para el cumplimiento del monto de inversión mínima en activos computables por parte del VPU Vicuña Argentina SA es el 31 de diciembre de 2028"
+        }
+      ],
+      "project": {
+        "name": "维库尼亚铜矿",
+        "place": "AR-J",
+        "company": "Vicuña Argentina",
+        "minerals": ["铜", "金", "银"],
+        "amount_usd": 9024732281,
+        "joined": "2026-06-03",
+        "invest_by": "2028-12-31"
+      },
+      "derived": {
+        "2": "Josemaría 和 Filo del Sol 两个矿体",
+        "2031": "理由部分：Etapa 2 … 31 de diciembre de 2031"
+      }
+    },
+    {
+      "id": "ar-sm-60-2026",
+      "place": "AR",
+      "kind": "project",
+      "instrument": "矿业秘书处决议",
+      "number": "60/2026",
+      "authority": "阿根廷经济部矿业秘书处",
+      "title": "更换“林孔锂矿”的免税进口货物清单",
+      "original_title": "Resolución 60/2026 (RESOL-2026-60-APN-SM#MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/345173/20260730",
+      "dates": {
+        "signed": "2026-07-28",
+        "published": "2026-07-30"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "0d432cacaea590f50a604db773587bd13b7033ea621fd0d253fc4b97ce9dc0bf"
+      },
+      "importance": 1,
+      "themes": ["trade_transport"],
+      "sets": ["ar-rigi"],
+      "headline": "林孔锂矿换了免税进口清单（第 4 次）",
+      "changes": [
+        {
+          "item": "免税进口货物清单",
+          "change": "changed",
+          "now": "换成新清单",
+          "clause": "第1条",
+          "quote": "para ser importadas al amparo de la franquicia establecida en el artículo 190 de la ley 27.742"
+        }
+      ],
+      "project": {
+        "name": "林孔锂矿",
+        "place": "AR-A",
+        "company": "Rincón Mining",
+        "minerals": ["锂"]
+      },
+      "open": ["清单在附件里，公报没有登出附件，新增或去掉了哪些货物没有取到。"],
+      "derived": {
+        "4": "同一项目第几次换清单，按公报先后数"
+      }
+    },
+    {
+      "id": "ar-me-1157-2026",
+      "place": "AR",
+      "kind": "project",
+      "instrument": "经济部决议",
+      "number": "1157/2026",
+      "authority": "阿根廷经济部",
+      "title": "批准“萨尔德奥罗锂矿二期”加入大型投资激励制度",
+      "original_title": "Resolución 1157/2026 (RESOL-2026-1157-APN-MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/345279/20260731",
+      "dates": {
+        "signed": "2026-07-29",
+        "published": "2026-07-31"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "2d04c6be791d1603bef5d53c43c78108eb807c25419de033026f80e7b07d5138"
+      },
+      "importance": 3,
+      "themes": ["investment_company"],
+      "sets": ["ar-rigi"],
+      "headline": "萨尔德奥罗锂矿二期获批加入 RIGI，投约 2.08 亿美元",
+      "summary": "翁布雷穆埃尔托盐湖，萨尔塔省和卡塔马卡省交界处，建年产约 2.3 万吨的碳酸锂厂。",
+      "changes": [
+        {
+          "item": "批准了什么",
+          "change": "new",
+          "now": "建年产约 2.3 万吨的碳酸锂厂",
+          "clause": "第1条",
+          "quote": "la construcción de una planta destinada a la producción de carbonato de litio (Li2CO3), que tendrá una capacidad operativa aproximada de veintitrés mil (23.000) toneladas anuales"
+        },
+        {
+          "item": "申报投资",
+          "change": "new",
+          "now": "约 2.08 亿美元",
+          "clause": "理由部分",
+          "quote": "implicará una inversión total en activos computables de doscientos siete millones novecientos treinta y seis mil cuatrocientos veintisiete dólares estadounidenses con veinte céntimos (USD 207.936.427,20)",
+          "note": "公司申报、能算进最低投资额的部分"
+        },
+        {
+          "item": "头 2 年投多少",
+          "change": "new",
+          "now": "约 9,800 万美元",
+          "clause": "理由部分",
+          "quote": "lo que conforma un total de noventa y ocho millones de dólares estadounidenses (USD 98.000.000)"
+        },
+        {
+          "item": "从哪天起享受",
+          "change": "new",
+          "now": "2026年6月12日",
+          "clause": "第2条",
+          "quote": "Determínase como fecha de adhesión al RIGI del Proyecto denominado “Sal de Oro II”, el día 12 de junio de 2026"
+        }
+      ],
+      "ahead": [
+        {
+          "day": "2029-07-31",
+          "kind": "invest",
+          "what": "萨尔德奥罗锂矿二期投够最低投资额的截止日",
+          "who": "Posco Argentina",
+          "clause": "第4条",
+          "quote": "la fecha límite para el cumplimiento del monto de inversión mínima en activos computables por parte del VPU Posco Argentina SAU SDE es el día 31 de julio de 2029"
+        }
+      ],
+      "project": {
+        "name": "萨尔德奥罗锂矿二期",
+        "place": "AR-A",
+        "company": "Posco Argentina",
+        "minerals": ["锂"],
+        "amount_usd": 207936427,
+        "joined": "2026-06-12",
+        "invest_by": "2029-07-31"
+      }
+    },
+    {
+      "id": "ar-bcra-8464-2026",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "央行通告",
+      "number": "A 8464",
+      "authority": "阿根廷中央银行",
+      "title": "RIGI 项目保险的境外再保险付款",
+      "original_title": "Comunicación “A” 8464/2026 - Exterior y Cambios. Adecuaciones",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/345749/20260810",
+      "dates": {
+        "signed": "2026-08-06",
+        "published": "2026-08-10",
+        "effective": "2026-08-10"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "72c353b2ed05081a777bdf32ba4a0adbf1f1c42c471436b638a610b2164cddb2"
+      },
+      "importance": 1,
+      "themes": ["tax_finance"],
+      "sets": ["ar-rigi"],
+      "headline": "RIGI 项目买保险，再保险费可以换汇付到境外",
+      "changes": [
+        {
+          "item": "境外再保险费",
+          "change": "new",
+          "now": "保险公司可以换汇付出去，前提是钱由项目公司从境外借来",
+          "clause": "第1点",
+          "quote": "las entidades podrán a partir del 10/08/26 dar acceso al mercado de cambios para realizar … pagos de primas y servicios auxiliares asociados a la contratación de reaseguros en el exterior por parte de aseguradores locales … se hayan originado en la liquidación en el mercado de cambios por parte del VPU de endeudamientos financieros con el exterior"
+        }
+      ]
+    },
+    {
+      "id": "ar-decreto-748-2026",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "总统令",
+      "number": "748/2026",
+      "authority": "阿根廷总统府",
+      "title": "修改 RIGI 实施细则（铁路算基础设施）",
+      "original_title": "Decreto 748/2026 - Decreto N° 749/2024. Modificación",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/345955/20260818",
+      "dates": {
+        "signed": "2026-08-14",
+        "published": "2026-08-18",
+        "effective": "2026-08-18"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "088a44b02aab631204f0a20dc4c24397f562da2bc6902043c1a1c3517f7acab5"
+      },
+      "importance": 2,
+      "themes": ["investment_company", "trade_transport"],
+      "sets": ["ar-rigi"],
+      "headline": "更新老铁路也能申请 RIGI，光做维修不行",
+      "summary": "运矿的铁路投资可以申请：新建、更新、改造都算，只做保养维修不算。",
+      "changes": [
+        {
+          "item": "铁路项目",
+          "change": "new",
+          "now": "新建、更新、改造铁路都算基础设施投资",
+          "clause": "第1条",
+          "quote": "En el caso de la infraestructura ferroviaria, se considera construcción la ejecución de infraestructura nueva, la renovación, sustitución, transformación o desarrollo de la infraestructura existente y de la infraestructura accesoria necesaria"
+        }
+      ]
+    },
+    {
+      "id": "ar-sm-74-2026",
+      "place": "AR",
+      "kind": "project",
+      "instrument": "矿业秘书处决议",
+      "number": "74/2026",
+      "authority": "阿根廷经济部矿业秘书处",
+      "title": "更换“林孔锂矿”的免税进口货物清单",
+      "original_title": "Resolución 74/2026 (RESOL-2026-74-APN-SM#MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/346716/20260901",
+      "dates": {
+        "signed": "2026-08-31",
+        "published": "2026-09-01"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "f626bbeb7df5abc075496eea3a30ba1c14e218a8560308da1666a10a01f2f501"
+      },
+      "importance": 1,
+      "themes": ["trade_transport"],
+      "sets": ["ar-rigi"],
+      "headline": "林孔锂矿换了免税进口清单（第 5 次）",
+      "changes": [
+        {
+          "item": "免税进口货物清单",
+          "change": "changed",
+          "now": "换成新清单",
+          "clause": "第1条",
+          "quote": "para ser importadas al amparo de la franquicia establecida en el artículo 190 de la ley 27.742"
+        }
+      ],
+      "project": {
+        "name": "林孔锂矿",
+        "place": "AR-A",
+        "company": "Rincón Mining",
+        "minerals": ["锂"]
+      },
+      "open": ["清单在附件里，公报没有登出附件，新增或去掉了哪些货物没有取到。"],
+      "derived": {
+        "5": "同一项目第几次换清单，按公报先后数"
+      }
+    },
+    {
+      "id": "ar-decreto-868-2026",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "总统令",
+      "number": "868/2026",
+      "authority": "阿根廷总统府",
+      "title": "马岛海域油气禁令的执行办法（RIGI 申请加一份声明）",
+      "original_title": "Decreto 868/2026 - Disposiciones",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/346910/20260904",
+      "dates": {
+        "signed": "2026-09-03",
+        "published": "2026-09-04",
+        "effective": "2026-09-05"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "4b0be0d3a76903273b6d2106dff3420f9fb572a9899123a1c9ff4a1086b5ef6e"
+      },
+      "importance": 3,
+      "themes": ["investment_company"],
+      "headline": "申请 RIGI 要声明：公司和股东都没碰马岛海域油气",
+      "summary": "申请时多交一份声明，外交部要先出意见。声明管到所有直接和间接股东。",
+      "why": {
+        "text": "国家一边处罚在马岛海域开采油气的公司，一边又给它们优惠，说不通。",
+        "quote": "la coherencia del obrar estatal impone que el ESTADO NACIONAL no pueda, por una parte, sancionar mediante la inhabilitación"
+      },
+      "changes": [
+        {
+          "rule": "rigi-malvinas",
+          "change": "new",
+          "now": "申请时要声明：公司和所有股东都没有违反马岛海域油气禁令；外交部先出意见",
+          "clause": "第9、10条",
+          "quote": "tanto el VPU como las personas humanas o jurídicas, nacionales o extranjeras, que tengan algún tipo de participación directa o indirecta en él no incurren ni incurrirán en las conductas descriptas por el artículo 2° de la Ley N° 26.659 … deberá requerir, en todos los casos, la intervención de la Autoridad de Aplicación de la Ley N° 26.659"
+        }
+      ],
+      "duties": [
+        {
+          "who": "申请加入的项目公司",
+          "modality": "must",
+          "action": "交一份声明，写明公司和直接、间接股东都没有违反第26.659号法律",
+          "when": "提交申请时",
+          "clause": "第9条",
+          "quote": "Declaración jurada suscripta por el representante legal del VPU … tanto el VPU como las personas humanas o jurídicas, nacionales o extranjeras, que tengan algún tipo de participación directa o indirecta en él no incurren ni incurrirán"
+        }
+      ],
+      "derived": {
+        "2026-09-05": "公布次日生效"
+      }
+    },
+    {
+      "id": "ar-sm-81-2026",
+      "place": "AR",
+      "kind": "project",
+      "instrument": "矿业秘书处决议",
+      "number": "81/2026",
+      "authority": "阿根廷经济部矿业秘书处",
+      "title": "更换“维库尼亚铜矿”的免税进口货物清单",
+      "original_title": "Resolución 81/2026 (RESOL-2026-81-APN-SM#MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/347966/20260925",
+      "dates": {
+        "signed": "2026-09-22",
+        "published": "2026-09-25"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "90c981497e0544524cd793c6fca92f634b73301e76c8b200c44a66c5e1aad2a2"
+      },
+      "importance": 1,
+      "themes": ["trade_transport"],
+      "sets": ["ar-rigi"],
+      "headline": "维库尼亚铜矿换了免税进口清单（第 1 次）",
+      "changes": [
+        {
+          "item": "免税进口货物清单",
+          "change": "changed",
+          "now": "换成新清单",
+          "clause": "第1条",
+          "quote": "para ser importadas al amparo de la franquicia establecida en el artículo 190 de la ley 27.742"
+        }
+      ],
+      "project": {
+        "name": "维库尼亚铜矿",
+        "place": "AR-J",
+        "company": "Vicuña Argentina",
+        "minerals": ["铜", "金", "银"]
+      },
+      "open": ["清单在附件里，公报没有登出附件，新增或去掉了哪些货物没有取到。"],
+      "derived": {
+        "1": "同一项目第几次换清单，按公报先后数"
+      }
+    },
+    {
+      "id": "ar-me-1854-2026",
+      "place": "AR",
+      "kind": "project",
+      "instrument": "经济部决议",
+      "number": "1854/2026",
+      "authority": "阿根廷经济部",
+      "title": "批准“阿瓜里卡铜矿”加入大型投资激励制度",
+      "original_title": "Resolución 1854/2026 (RESOL-2026-1854-APN-MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/349616/20261027",
+      "dates": {
+        "signed": "2026-10-25",
+        "published": "2026-10-27"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "6c67f8198178442476ab433774d0f1725168e422406f01bfceb1ad511d8074e2"
+      },
+      "importance": 4,
+      "themes": ["investment_company"],
+      "sets": ["ar-rigi"],
+      "headline": "阿瓜里卡铜矿获批加入 RIGI，投约 33.1 亿美元",
+      "summary": "卡塔马卡省，铜金银钼矿，计划 2027 年 11 月开工、2031 年 10 月投产。",
+      "changes": [
+        {
+          "item": "批准了什么",
+          "change": "new",
+          "now": "开发铜、金、银、钼矿",
+          "clause": "第1条",
+          "quote": "cuyo objeto consiste en el desarrollo y explotación del yacimiento a gran escala de cobre, oro, plata y molibdeno, ubicado en la provincia de Catamarca"
+        },
+        {
+          "item": "申报投资",
+          "change": "new",
+          "now": "约 33.1 亿美元",
+          "clause": "理由部分",
+          "quote": "implica una inversión total en activos computables de tres mil trescientos diez millones quinientos setenta y cuatro mil ciento sesenta y cinco dólares estadounidenses (USD 3.310.574.165) … estimando el inicio de la etapa de construcción para el 1° de noviembre de 2027 y el inicio de operación para el 1° de octubre del 2031",
+          "note": "公司申报、能算进最低投资额的部分"
+        },
+        {
+          "item": "头 2 年投多少",
+          "change": "new",
+          "now": "约 7.72 亿美元",
+          "clause": "理由部分",
+          "quote": "lo que conforma un total de setecientos setenta y un millones quinientos treinta y cuatro mil once con noventa y tres centavos de dólares estadounidenses (USD 771.534.011,93)"
+        },
+        {
+          "item": "从哪天起享受",
+          "change": "new",
+          "now": "2026年9月30日",
+          "clause": "第2条",
+          "quote": "Determínase como fecha de adhesión al RIGI del Proyecto denominado “Agua Rica” el día 30 de septiembre de 2026"
+        }
+      ],
+      "ahead": [
+        {
+          "day": "2028-12-31",
+          "kind": "invest",
+          "what": "阿瓜里卡铜矿投够最低投资额的截止日",
+          "who": "Minera Agua Rica",
+          "clause": "第4条",
+          "quote": "la fecha límite para el cumplimiento del monto de inversión mínima en activos computables es el día 31 de diciembre de 2028"
+        }
+      ],
+      "project": {
+        "name": "阿瓜里卡铜矿",
+        "place": "AR-K",
+        "company": "Minera Agua Rica",
+        "minerals": ["铜", "金", "银", "钼"],
+        "amount_usd": 3310574165,
+        "joined": "2026-09-30",
+        "invest_by": "2028-12-31"
+      }
+    },
+    {
+      "id": "ar-sm-89-2026",
+      "place": "AR",
+      "kind": "project",
+      "instrument": "矿业秘书处决议",
+      "number": "89/2026",
+      "authority": "阿根廷经济部矿业秘书处",
+      "title": "更换“林孔锂矿”的免税进口货物清单",
+      "original_title": "Resolución 89/2026 (RESOL-2026-89-APN-SM#MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/349619/20261027",
+      "dates": {
+        "signed": "2026-10-26",
+        "published": "2026-10-27"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "1f34e60e0493e9e0443b9e4d3a277fe8122b10d6b292a3751a8663b87e2734e2"
+      },
+      "importance": 1,
+      "themes": ["trade_transport"],
+      "sets": ["ar-rigi"],
+      "headline": "林孔锂矿换了免税进口清单（第 6 次）",
+      "changes": [
+        {
+          "item": "免税进口货物清单",
+          "change": "changed",
+          "now": "换成新清单",
+          "clause": "第1条",
+          "quote": "para ser importadas al amparo de la franquicia establecida en el artículo 190 de la ley 27.742"
+        }
+      ],
+      "project": {
+        "name": "林孔锂矿",
+        "place": "AR-A",
+        "company": "Rincón Mining",
+        "minerals": ["锂"]
+      },
+      "open": ["清单在附件里，公报没有登出附件，新增或去掉了哪些货物没有取到。"],
+      "derived": {
+        "6": "同一项目第几次换清单，按公报先后数"
+      }
+    },
+    {
+      "id": "ar-decreto-1366-2026",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "总统令",
+      "number": "1366/2026",
+      "authority": "阿根廷总统府",
+      "title": "修改 RIGI 实施细则（本地供应商、转让和外汇）",
+      "original_title": "Decreto 1366/2026 - Decreto N° 749/2024. Modificación",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/350325/20261116",
+      "dates": {
+        "signed": "2026-11-13",
+        "published": "2026-11-16",
+        "effective": "2026-11-16"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "dd0bf2c2499b650f9885a6e126d857db2e8816f92277fc7af11ddfb29b6b2832"
+      },
+      "importance": 5,
+      "themes": ["investment_company", "tax_finance"],
+      "headline": "RIGI 放宽本地供应商：在阿根廷注册就算，不再看股东",
+      "summary": "一次改了实施细则的 4 条，公布当天就生效。",
+      "changes": [
+        {
+          "rule": "rigi-local",
+          "change": "changed",
+          "now": "在阿根廷注册、住所在阿根廷就算，不看股东是谁",
+          "clause": "第1条",
+          "quote": "las personas jurídicas que se encuentren constituidas y domiciliadas en el país"
+        },
+        {
+          "rule": "rigi-partner",
+          "change": "new",
+          "now": "登记后 15 天内报告，30 天内没被提出异议就算认可；原来的优惠不变",
+          "clause": "第3条c项",
+          "quote": "La operación deberá informarse a la Autoridad de Aplicación dentro de los QUINCE (15) días corridos de su inscripción en el Registro Público … La Autoridad de Aplicación podrá observar la operación dentro de los TREINTA (30) días corridos; vencido ese plazo, se tendrá por conformada."
+        },
+        {
+          "rule": "rigi-branch",
+          "change": "new",
+          "now": "经批准可以；加入日期、优惠和投资计划都不变",
+          "clause": "第3条d项",
+          "quote": "Las Sucursales Dedicadas adheridas al RIGI podrán, previa autorización de la Autoridad de Aplicación, llevar a cabo una reorganización societaria … La transferencia no implicará una nueva adhesión ni alterará la fecha de adhesión original, los plazos aplicables, ni los derechos y obligaciones del Proyecto RIGI y del plan de inversión aprobado."
+        },
+        {
+          "rule": "rigi-strategic-by",
+          "change": "changed",
+          "now": "和别的项目一样，整个项目一个截止日",
+          "clause": "第2条",
+          "quote": "Fecha antes de la cual el VPU se compromete a alcanzar y haber cumplido el monto mínimo de inversión en activos computables conforme lo previsto por los artículos 172 y 173 de la Ley N° 27.742"
+        },
+        {
+          "rule": "rigi-fx-count",
+          "change": "changed",
+          "now": "再加上间接股东、联合体成员的股东汇进来的",
+          "clause": "第4条",
+          "quote": "así como las sociedades que sean accionistas directas o indirectas de dichos integrantes, miembros o partes contratantes; las sociedades accionistas o socias, directas o indirectas del VPU, y la sociedad titular del VPU Sucursal Dedicada"
+        }
+      ],
+      "duties": [
+        {
+          "who": "转让份额的联合体",
+          "modality": "must",
+          "action": "向主管部门报告这次转让",
+          "when": "在公共登记处登记后 15 天内",
+          "clause": "第3条c项",
+          "quote": "La operación deberá informarse a la Autoridad de Aplicación dentro de los QUINCE (15) días corridos de su inscripción en el Registro Público"
+        }
+      ],
+      "open": ["国产货物的认定办法还沿用 2025 年的规定，新令没有说要不要改。"],
+      "derived": {
+        "4": "第1条到第4条，每条改细则的一条",
+        "2025": "19/2025 号决议"
+      }
+    },
+    {
+      "id": "ar-bcra-8512-2026",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "央行通告",
+      "number": "A 8512",
+      "authority": "阿根廷中央银行",
+      "title": "RIGI 项目外汇登记：间接股东也算",
+      "original_title": "Comunicación “A” 8512/2026 - Exterior y Cambios. Adecuaciones",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/351048/20261130",
+      "dates": {
+        "signed": "2026-11-26",
+        "published": "2026-11-30",
+        "effective": "2026-11-26"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "905312bb941d18b5e101dec6478729c71f0074bf4a61a3cf31eb8dd2bf925f48"
+      },
+      "importance": 3,
+      "themes": ["tax_finance"],
+      "sets": ["ar-rigi"],
+      "headline": "间接股东替 RIGI 项目汇进来的外汇也能登记了",
+      "summary": "落实 1366/2026 号总统令。11 月 19 日以前已经结汇的，补转进项目账户或证明钱用在项目上，也能算。",
+      "changes": [
+        {
+          "item": "谁汇的钱能登记到项目名下",
+          "change": "changed",
+          "now": "加上间接股东，和联合体成员的直接、间接股东",
+          "clause": "第1点",
+          "quote": "d) las sociedades que sean accionistas directas o indirectas de dichos integrantes, miembros o partes contratantes referidos en el inciso a) precedente, o e) las sociedades accionistas o socias del VPU en forma indirecta",
+          "before": "项目公司的直接股东、联合体成员、专用分支的总公司",
+          "before_from": {
+            "title": "央行通告 A 8426",
+            "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/341212/20260427",
+            "clause": "第1.1点",
+            "quote": "ingresados y liquidados por integrantes, miembros o partes contratantes de uniones transitorias –o de cualquier otro tipo de contrato asociativo– que actúen como VPU adheridos al RIGI, así como por las sociedades accionistas o socias del VPU, y la sociedad titular del VPU Sucursal Dedicada"
+          }
+        },
+        {
+          "item": "已经结汇的怎么补",
+          "change": "new",
+          "now": "11月19日以前结汇的，补转进项目账户或证明已用在项目上，也能算",
+          "clause": "第1点",
+          "quote": "también podrá computarse la parte de los fondos que hubieran liquidado hasta 19/11/26 por aquellos comprendidos en los incisos d) a e) del punto 14.4.3.1."
+        }
+      ]
+    },
+    {
+      "id": "ar-me-2131-2026",
+      "place": "AR",
+      "kind": "rule",
+      "instrument": "经济部决议",
+      "number": "2131/2026",
+      "authority": "阿根廷经济部",
+      "title": "调整 RIGI 项目评审委员会（矿业秘书处单独占一席）",
+      "original_title": "Resolución 2131/2026 (RESOL-2026-2131-APN-MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/351584/20261210",
+      "dates": {
+        "signed": "2026-12-04",
+        "published": "2026-12-10",
+        "effective": "2026-12-04"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "e99538aa25fc7036b4c45b7f518336cd910bebe0e3dae9c407bce847a1b278aa"
+      },
+      "importance": 2,
+      "themes": ["investment_company"],
+      "headline": "RIGI 评审委员会换人：矿业秘书处单独占一席",
+      "summary": "由 10 家减到 8 家。以前能源和矿业合占一席；港口局、内阁副主任办公室、财政融资和国库退出。",
+      "changes": [
+        {
+          "rule": "rigi-committee",
+          "change": "changed",
+          "now": "外交部、总统府法律技术秘书处和经济部 6 个秘书处（矿业单独一席）",
+          "clause": "第1条",
+          "quote": "estará integrado por los titulares del Ministerio de Relaciones Exteriores, Comercio Internacional y Culto, de la Secretaría Legal y Técnica de la Presidencia de la Nación, de las Secretarías de Coordinación de Producción y de Infraestructura, y de las Secretarías Legal y Administrativa, de Energía, de Minería y de Política Económica, todas del Ministerio de Economía"
+        }
+      ],
+      "derived": {
+        "6": "经济部的生产协调、基础设施协调、法律行政、能源、矿业、经济政策 6 个秘书处",
+        "8": "第1条列出的 8 位成员",
+        "10": "223/2026 号决议之后的 10 家"
+      }
+    },
+    {
+      "id": "ar-sm-107-2026",
+      "place": "AR",
+      "kind": "project",
+      "instrument": "矿业秘书处决议",
+      "number": "107/2026",
+      "authority": "阿根廷经济部矿业秘书处",
+      "title": "更换“维库尼亚铜矿”的免税进口货物清单",
+      "original_title": "Resolución 107/2026 (RESOL-2026-107-APN-SM#MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/351894/20261216",
+      "dates": {
+        "signed": "2026-12-14",
+        "published": "2026-12-16"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "59b8c6fe97a1e06d420d18d23bfc0fc5a4211e33125c5ed8122e0b7c95910263"
+      },
+      "importance": 1,
+      "themes": ["trade_transport"],
+      "sets": ["ar-rigi"],
+      "headline": "维库尼亚铜矿换了免税进口清单（第 2 次），新增 23 个税号",
+      "changes": [
+        {
+          "item": "免税进口货物清单",
+          "change": "changed",
+          "now": "148 个税号的清单换成新清单，公司申请再加 23 个",
+          "clause": "理由部分、第1条",
+          "quote": "que comprende ciento cuarenta y ocho (148) posiciones arancelarias … presentó una nueva solicitud de incorporación de veintitrés (23) posiciones arancelarias de mercaderías a ser importadas"
+        }
+      ],
+      "project": {
+        "name": "维库尼亚铜矿",
+        "place": "AR-J",
+        "company": "Vicuña Argentina",
+        "minerals": ["铜", "金", "银"]
+      },
+      "open": ["清单在附件里，公报没有登出附件，新增或去掉了哪些货物没有取到。"],
+      "derived": {
+        "2": "同一项目第几次换清单，按公报先后数"
+      }
+    }
+  ]
+}
