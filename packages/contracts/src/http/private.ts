@@ -37,6 +37,8 @@ export {
 } from "./accounts.ts";
 import { runtimeControlSchemas, runtimeControlRoutes } from "./runtime-controls.ts";
 export { LaneControl, LaneControlsResponse, LaneControlActionRequest } from "./runtime-controls.ts";
+import { autoUpdateSchemas, autoUpdateRoutes } from "./auto-update.ts";
+export { AutoUpdate, AutoUpdateResponse, AutoUpdateActionRequest, AutoUpdateActionResponse } from "./auto-update.ts";
 export { MonthlyUsageReport, MonthlyUsageEntry, MonthlyUsageList, UsageMonth, UsageTotals } from "./usage-monthly.ts";
 import { usageMonthlySchemas, usageMonthlyRoutes } from "./usage-monthly.ts";
 import { visitSchemas, visitRoutes } from "./visits.ts";
@@ -242,6 +244,7 @@ export const schemas = {
   ...modelRegistrySchemas,
   ...modelFallbackSchemas,
   ...runtimeControlSchemas,
+  ...autoUpdateSchemas,
   SourcePolicy: SourcePolicySchema,
   SourceCreateRequest,
   SourceCreateResponse,
@@ -286,6 +289,7 @@ export const routes = {
   ...modelRegistryRoutes,
   ...modelFallbackRoutes,
   ...runtimeControlRoutes,
+  ...autoUpdateRoutes,
   createSource: {
     method: "POST" as const,
     url: "/api/admin/sources",

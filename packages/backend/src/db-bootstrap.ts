@@ -89,6 +89,12 @@ export function operationsReadDatabase() {
   return currentAccess().dbFor("ops_read");
 }
 
+/** For a look behind the scenes that no request waits for (glanceFor in process-config.ts). */
+export function glanceDatabase() {
+  const access = currentAccess();
+  return access.glanceFor(roleFor(access.processRole as DatabaseProcess, "main"));
+}
+
 /** Reserved for the worker's pg_dump invocation, never a module query connection. */
 export function backupDatabaseUrl(): string {
   return currentAccess().backupUrl();

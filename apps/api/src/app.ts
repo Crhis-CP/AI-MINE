@@ -10,6 +10,7 @@ import { OAUTH_PROBE_PATHS, resolveRedirect } from "@amp/contracts/http-policy";
 import { config, credential } from "@amp/backend/config";
 import { publicReadLimiter } from "./http/public-limits.ts";
 import { sql } from "@amp/backend/db";
+import { autoUpdateHealth } from "@amp/backend/operations/lane-controls";
 import { registerSite } from "./routes/site.ts";
 import { registerOg } from "./routes/og.ts";
 import { registerAdminAuth } from "./routes/admin-auth.ts";
@@ -137,7 +138,9 @@ export async function buildApp(): Promise<FastifyInstance> {
   app.get("/api/health", async (_req, reply) => {
     const started = Date.now();
     await sql`SELECT 1`;
-    return reply.header("Cache-Control", "no-store").send({ ok: true, db: "ok", ms: Date.now() - started, release: process.env.AMP_RELEASE ?? "dev" });
+    return reply
+      .header("Cache-Control", "no-store")
+      .send({ ok: true, db: "ok", ms: Date.now() - started, release: process.env.AMP_RELEASE ?? "dev", update: autoUpdateHealth() });
   });
 
   // The external push entrance (routes/ingest.ts, F-ACQ-07, a candidate) stays closed and is not registered;
