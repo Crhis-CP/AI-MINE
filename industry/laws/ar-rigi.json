@@ -305,7 +305,7 @@
         {
           "rule": "rigi-depreciation",
           "change": "new",
-          "now": "设备最快 2 年摊完；矿山和基础设施按寿命的 60% 摊",
+          "now": "设备最快 2 年、矿山和基础设施最快按寿命的 60% 摊完",
           "clause": "第183条",
           "quote": "En bienes muebles amortizables adquiridos, elaborados, fabricados o importados: como mínimo en dos (2) cuotas anuales, iguales y consecutivas; (ii) En minas, canteras, bosques y bienes análogos o en obras de infraestructura iniciadas en dicho período: como mínimo en la cantidad de cuotas anuales, iguales y consecutivas que surja de considerar su vida útil reducida al sesenta por ciento (60%) de la estimada."
         },
