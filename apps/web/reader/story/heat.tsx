@@ -7,10 +7,12 @@ import { apiFetch } from "../../app/lib/http.ts";
 import { smoothArea, smoothLine } from "../../app/lib/smooth.ts";
 import { IntentLink } from "../feed/ui.tsx";
 import { useEntryState } from "../lib/entry-state.ts";
+import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { nearestIn, ScrubPlot, ScrubTip, useScrub } from "../parts/scrub.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { type HeatHour, type HeatWeek, heatWeek, type Story } from "./model.ts";
-import { SECTION, Section, TEXT_BUTTON } from "./parts.tsx";
+import { Section } from "./parts.tsx";
+import { SECTION } from "./sections.ts";
 import { useStoryView } from "./view.tsx";
 
 function readHeat(value: unknown): HeatPoint[] | null {

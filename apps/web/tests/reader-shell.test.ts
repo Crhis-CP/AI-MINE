@@ -8,19 +8,20 @@ import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 import { zh } from "../app/i18n/zh.ts";
 import { en } from "../app/i18n/en.ts";
-import { basePath, fill, localizedPath, navLabel, otherLanguagePath, scopeLabel } from "../reader/i18n/locale.ts";
-import { CONTENT_NAV, hidesTabBar, MORE_NAV, MORE_PATHS, NEWS_SCOPES, newsScopeOf, SAVED, TABS, tabIsActive } from "../reader/shell/nav.ts";
+import { basePath, fill, localizedPath, navLabel, otherLanguagePath, scopeLabel, tabLabel } from "../reader/i18n/locale.ts";
+import { CONTENT_NAV, hidesTabBar, MORE_NAV, NEWS_SCOPES, newsScopeOf, PHONE_MORE_NAV, TABS, tabIsActive, TRACKING } from "../reader/shell/nav.ts";
 
 const file = (value: string) => fileURLToPath(new URL(value, import.meta.url));
 const server = await createServer({ configFile: false, server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
 after(() => server.close());
 type OldEntry = { to: string; label: string; end?: boolean; activePaths?: string[] };
 const old = (await server.ssrLoadModule(file("../app/components/shell/nav.ts"))) as {
-  SIDEBAR: Array<{ title: string; items: OldEntry[] }>;
+  CONTENT_NAV: OldEntry[];
+  MORE_NAV: Array<{ title: string; items: OldEntry[] }>;
+  PHONE_MORE: OldEntry[];
   TABBAR: OldEntry[];
-  SAVED: OldEntry;
+  TRACKING: OldEntry;
   NEWS_SCOPES: readonly string[];
-  MORE_PATHS: string[];
   tabIsActive: (item: OldEntry, path: string) => boolean;
 };
 
@@ -56,42 +57,41 @@ const ADDRESSES = [
   "/no-such-page",
 ];
 
+const names = (entries: ReadonlyArray<{ to: string }>) => entries.map((entry) => entry.to);
+
 test("the header row, the 更多 menu and the tab bar list the old shell's sections in its order, with its names", () => {
-  const [content, ...rest] = old.SIDEBAR;
-  assert.deepEqual(
-    CONTENT_NAV.map((entry) => entry.to),
-    content!.items.map((item) => item.to),
-  );
-  assert.deepEqual(
-    MORE_NAV.map((entry) => entry.to),
-    rest.flatMap((section) => section.items.map((item) => item.to)),
-  );
-  assert.deepEqual(
-    TABS.map((entry) => entry.to),
-    old.TABBAR.map((item) => item.to),
-  );
-  assert.deepEqual(new Set(MORE_PATHS), new Set(old.MORE_PATHS));
-  assert.equal(SAVED.to, old.SAVED.to);
-  for (const entry of [...CONTENT_NAV, ...MORE_NAV, ...TABS, SAVED]) {
+  const more = old.MORE_NAV.flatMap((section) => section.items);
+  assert.deepEqual(names(CONTENT_NAV), names(old.CONTENT_NAV));
+  assert.deepEqual(names(MORE_NAV), names(more));
+  assert.deepEqual(names(PHONE_MORE_NAV), names([...old.PHONE_MORE, ...more]));
+  assert.deepEqual(names(TABS), names(old.TABBAR));
+  assert.equal(TRACKING.to, old.TRACKING.to);
+  for (const entry of [...CONTENT_NAV, ...MORE_NAV, ...TABS]) {
     assert.equal(navLabel(entry.to, "zh"), zh.nav[entry.to], entry.to);
     assert.equal(navLabel(entry.to, "en"), en.nav[entry.to], entry.to);
   }
+  for (const entry of TABS) {
+    assert.equal(tabLabel(entry.to, "zh"), zh.tabs[entry.to] ?? zh.nav[entry.to], `${entry.to} under its icon`);
+    assert.equal(tabLabel(entry.to, "en"), en.tabs[entry.to] ?? en.nav[entry.to], `${entry.to} under its icon`);
+  }
 });
 
-test("five sections stand in the header and five tabs on phones; 收藏 is the bookmark, not a section (TASK-0946)", () => {
+test("five sections stand in the header and five tabs on phones; 追踪 ends the header and the tabs (TASK-0946, TASK-1043)", () => {
   assert.deepEqual(
     CONTENT_NAV.map((entry) => navLabel(entry.to, "zh")),
     ["资讯", "法律法规", "日报", "金属价格", "分类"],
   );
   assert.deepEqual(
-    TABS.map((entry) => navLabel(entry.to, "zh")),
-    ["资讯", "法律法规", "日报", "金属价格", "我的"],
+    TABS.map((entry) => tabLabel(entry.to, "zh")),
+    ["资讯", "法律法规", "日报", "金属价格", "追踪"],
   );
-  assert.ok(![...CONTENT_NAV, ...MORE_NAV, ...TABS].some((entry) => entry.to === SAVED.to));
-  // Every page that had an entry of its own is still one press away: a section, the bookmark, the menu or the switch inside 资讯.
-  const reachable = new Set<string>([...CONTENT_NAV, ...MORE_NAV, SAVED].map((entry) => entry.to).concat(NEWS_SCOPES));
-  for (const to of ["/", "/all", "/hot", "/daily", "/policies", "/topics", "/starred", "/metals", "/agent", "/about", "/changelog", "/feedback"])
-    assert.ok(reachable.has(to), to);
+  assert.ok(!names([...CONTENT_NAV, ...MORE_NAV]).includes(TRACKING.to), "one entry for 追踪 on a desktop, at the end of the header");
+  // Every page that had an entry of its own is still one press away: on a desktop from the header row, its end, the menu and
+  // the switch inside 资讯; on a phone from the tabs, the menu in the top row and the same switch.
+  const everything = ["/", "/all", "/hot", "/daily", "/policies", "/topics", "/starred", "/metals", "/agent", "/about", "/changelog", "/feedback", "/more"];
+  assert.deepEqual([...new Set([...names([...CONTENT_NAV, TRACKING, ...MORE_NAV]), ...NEWS_SCOPES])].sort(), [...everything].sort());
+  assert.deepEqual([...new Set([...names([...TABS, ...PHONE_MORE_NAV]), ...NEWS_SCOPES])].sort(), [...everything].sort());
+  assert.equal(names([...TABS, ...PHONE_MORE_NAV]).length, new Set(names([...TABS, ...PHONE_MORE_NAV])).size, "no page is in the tabs and the menu both");
 });
 
 test("资讯 is the picks, every update and the hot ranking: one switch, named as in the old shell", () => {
@@ -126,13 +126,14 @@ test("every tab is lit on the same addresses as before, in both languages; the t
       assert.equal(hidesTabBar(path), oldHides(pathname), path);
     }
   }
-  // The header lights its sections by the same rule; 分类 and 收藏 are lit on their own pages only.
-  for (const entry of CONTENT_NAV) {
-    const tab = old.SIDEBAR[0]!.items.find((item) => item.to === entry.to)!;
+  // The header lights its sections by the same rule, and the menus their entries; 分类 and 追踪 are lit on their own pages only.
+  const entries = [...old.CONTENT_NAV, ...old.MORE_NAV.flatMap((section) => section.items)];
+  for (const entry of [...CONTENT_NAV, ...MORE_NAV]) {
+    const tab = entries.find((item) => item.to === entry.to)!;
     for (const address of ADDRESSES)
       assert.equal(tabIsActive(entry, address.split("?")[0]!), old.tabIsActive(tab, address.split("?")[0]!), `${entry.to} on ${address}`);
   }
-  assert.deepEqual([tabIsActive(SAVED, "/starred"), tabIsActive(SAVED, "/en/starred"), tabIsActive(SAVED, "/")], [true, true, false]);
+  assert.deepEqual([tabIsActive(TRACKING, "/starred"), tabIsActive(TRACKING, "/en/starred"), tabIsActive(TRACKING, "/")], [true, true, false]);
 });
 
 test("addresses keep their language; the language switch keeps the page and its query", () => {

@@ -142,6 +142,8 @@
   --accent-soft: rgba(160, 106, 30, 0.1);
   --accent-softer: rgba(160, 106, 30, 0.06);
   --accent-contrast: #ffffff;
+  /* The logo's bright gold: what entered the picks, where an event stands now, how many have moved. */
+  --gold: #c08a2c;
   --note: #5f6a3c;
   --hot: #b3402a;
   --hot-soft: rgba(179, 64, 42, 0.08);
@@ -199,6 +201,7 @@
   --accent-soft: rgba(226, 176, 79, 0.13);
   --accent-softer: rgba(226, 176, 79, 0.07);
   --accent-contrast: #000000;
+  --gold: #e2b04f;
   --note: #a8b27a;
   --hot: #d86a52;
   --hot-soft: rgba(216, 106, 82, 0.12);

@@ -12,8 +12,8 @@ import type { ItemWords } from "./words.ts";
 type Post = NonNullable<z.infer<typeof V3ItemDetail>["social_post"]>;
 
 // The existing image policy permits site resources; a public media URL does not create a proxy.
-const localImage = (url: string | null | undefined): url is string => !!url && /^\/(?!\/)[^\\\s]*$/.test(url);
-const localSrcSet = (value?: string | null) =>
+export const localImage = (url: string | null | undefined): url is string => !!url && /^\/(?!\/)[^\\\s]*$/.test(url);
+export const localSrcSet = (value?: string | null) =>
   value
     ?.split(",")
     .filter((candidate) => localImage(candidate.trim().split(/\s+/)[0]))

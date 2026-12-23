@@ -432,19 +432,25 @@ test("热度 says only what the counts show, and says so when nothing is new", {
   }
 });
 
-test("every feed card of a story says its step the same way: 第 n 次（共 N 次）", { timeout: 30000 }, async () => {
+test("a row of an event says which of its steps the report is, with the newest one and the one before", { timeout: 30000 }, async () => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "zh-CN", reducedMotion: "reduce" });
   try {
     await isolateBrowser(context, [origin]);
     const page = await context.newPage();
-    await page.goto(`${origin}/`);
-    const lines = page.locator('[data-story-progress="audit-story"]');
-    await expect(lines).toHaveCount(2);
-    const texts = await lines.allInnerTexts();
-    assert.match(texts[0]!, /事件进展\s*·\s*第 2 次（共 3 次）\s*·\s*上次：/);
-    assert.match(texts[1]!, /事件进展\s*·\s*第 1 次（共 3 次）\s*·\s*最新：/);
-    await page.goto(`${origin}/en`);
-    await expect(page.locator('[data-story-progress="audit-story"]').first()).toContainText("update 2 of 3");
+    // A list narrowed to something, where nothing leads: the event's two reports are one row.
+    await page.goto(`${origin}/?category=commodity_market`);
+    const row = page.locator('[data-card-key="audit-story"]');
+    await row.getByRole("button", { name: /^摘要：/ }).click();
+    await expect(row).toContainText("第 2 步，共 3 步");
+    const steps = [row.getByRole("term"), row.getByRole("definition")] as const;
+    await expect(steps[0]).toHaveText([/^最新一步 · /, /^上一步 · /]);
+    await expect(steps[1]).toHaveText(["合成进展：最新一步", "合成进展：上一步"]);
+    await expect(row.getByRole("link", { name: "看经过和依据" })).toHaveAttribute("href", "/story/audit-story");
+    await page.goto(`${origin}/en?category=commodity_market`);
+    await row.getByRole("button", { name: /^Summary: / }).click();
+    await expect(row).toContainText("Step 2 of 3");
+    await expect(steps[0]).toHaveText([/^Latest step · /, /^Previous step · /]);
+    await expect(row.getByRole("link", { name: "How it unfolded" })).toHaveAttribute("href", "/en/story/audit-story");
   } finally {
     await context.close();
   }

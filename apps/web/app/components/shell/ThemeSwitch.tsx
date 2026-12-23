@@ -35,7 +35,7 @@ export function ThemeSwitch({ className = "", labelled = false }: { className?: 
     <div
       role="radiogroup"
       aria-label={tr("外观")}
-      className={`relative grid grid-cols-3 rounded-full border border-line bg-bg-sunk p-[3px] ${labelled ? "h-9" : "h-[34px]"} ${className}`}
+      className={`relative grid grid-cols-3 rounded-full border border-line bg-bg-sunk p-[3px] ${labelled ? "h-12" : "h-[34px]"} ${className}`}
     >
       <span
         aria-hidden="true"
@@ -51,7 +51,7 @@ export function ThemeSwitch({ className = "", labelled = false }: { className?: 
           title={tr.maybe(o.label)}
           aria-label={tr.maybe(o.label)}
           onClick={() => choose(o.key)}
-          className={`relative z-10 flex items-center justify-center gap-1 rounded-full transition-colors duration-150 ${labelled ? "text-[13px]" : ""} ${current === o.key ? "text-ink" : "text-ink-4 hover:text-ink-2"}`}
+          className={`relative z-10 flex items-center justify-center gap-1 rounded-full transition-colors duration-150 ${labelled ? "text-[15px] before:absolute before:inset-x-0 before:-inset-y-1" : ""} ${current === o.key ? "text-ink" : "text-ink-4 hover:text-ink-2"}`}
         >
           {o.icon}
           {labelled && <span aria-hidden="true">{tr.maybe(o.short)}</span>}
@@ -63,7 +63,7 @@ export function ThemeSwitch({ className = "", labelled = false }: { className?: 
 
 /**
  * One button that switches between light and dark from whatever is showing now (UI update, Owner 2026-11-05).
- * “跟随系统” stays on the 我的 page, in the three-way switch above. A round icon: in the phone top bars (TASK-0568)
+ * “跟随系统” stays on the 设置 page, in the three-way switch above. A round icon: in the phone top bars (TASK-0568)
  * and, on desktops, on the 外观 row of the header's "更多" menu (TASK-0946).
  */
 export function ThemeToggle() {
@@ -102,7 +102,7 @@ export function ThemeToggle() {
       onClick={toggle}
       aria-label={label}
       title={label}
-      className="grid size-10 shrink-0 place-items-center rounded-full text-ink-3 transition-colors hover:text-ink active:bg-bg-sunk"
+      className="grid size-11 shrink-0 place-items-center rounded-full text-ink-3 transition-colors hover:text-ink active:bg-bg-sunk lg:size-10"
     >
       {icon}
     </button>

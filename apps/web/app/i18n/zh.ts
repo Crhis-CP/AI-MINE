@@ -17,6 +17,8 @@ export const zh = {
     corrections: "更正与下架",
     language: "语言",
     appearance: "外观",
+    /** The number beside 追踪 (TASK-1043), read aloud. */
+    changes: "{count} 件有新变化",
     /** The three readings of the news inside 资讯 (TASK-0946). */
     newsScope: "资讯",
     scopes: { "/": "精选", "/all": "全部", "/hot": "热点榜" } as Record<string, string>,
@@ -32,14 +34,16 @@ export const zh = {
     "/daily": "日报",
     "/policies": "法律法规",
     "/topics": "分类",
-    "/starred": "收藏",
+    "/starred": "追踪",
     "/metals": "金属价格",
     "/agent": "Agent 接入",
     "/about": "关于",
     "/changelog": "更新日志",
     "/feedback": "反馈",
-    "/more": "我的",
+    "/more": "设置",
   } as Record<string, string>,
+  /** The names that are too long for a fifth of a phone's width, in the tab bar. */
+  tabs: {} as Record<string, string>,
   local: {
     province: "优先看哪个省份",
     anyProvince: "全国（不指定省份）",
@@ -94,7 +98,7 @@ export const zh = {
     allCountries: "全部国家 / 地区",
     currentCountry: "当前国家条件",
     groupCountry: "国家",
-    groupSubdivision: "中国省区",
+    groupSubdivision: "省区",
     groupOrganization: "国际组织",
     groupOther: "其他归属",
     countryUnknown: "国家尚未完全确定",

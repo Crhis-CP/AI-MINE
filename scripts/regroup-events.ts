@@ -17,7 +17,9 @@
 // new hot ranking. Give `redirect` and `finish` the snapshot of every plan since the last finish.
 // `consolidate` applies the story consolidation of live grouping to the decisions made since a time:
 // wherever a report was firmly tied to several stories, their roots are compared and the stories
-// merge when both models see one story (`--dry-run` judges and prints without merging).
+// merge when both models see one story (`--dry-run` judges and prints without merging). The questions of a dry run
+// are evaluations with receipts of their own (TASK-1041): an unfinished one never queues the real merge job, and the
+// run that merges does not reuse its answers. It asks and pays again, and may answer differently.
 // Every step can be repeated.
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";

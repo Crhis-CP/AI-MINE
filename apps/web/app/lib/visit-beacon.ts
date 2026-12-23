@@ -6,13 +6,16 @@
 // same page are not new page views; only the address path is sent, never its query.
 import { useEffect, useRef } from "react";
 import { useLocation } from "react-router";
-import { VISIT_BEACON_PATH } from "@amp/contracts/http/public";
+import type { VISIT_BEACON_PATH } from "@amp/contracts/http/public";
+
+/** The contract's address, named by its type: every page carries this file, and none needs the schemas beside it. */
+const BEACON: typeof VISIT_BEACON_PATH = "/api/site/visit";
 
 function send(path: string, referrer: string | null) {
   const body = JSON.stringify({ path, referrer });
   try {
-    if (navigator.sendBeacon?.(VISIT_BEACON_PATH, body)) return;
-    void fetch(VISIT_BEACON_PATH, { method: "POST", body, keepalive: true, credentials: "omit" }).catch(() => {});
+    if (navigator.sendBeacon?.(BEACON, body)) return;
+    void fetch(BEACON, { method: "POST", body, keepalive: true, credentials: "omit" }).catch(() => {});
   } catch {
     // Statistics never get in a reader's way.
   }

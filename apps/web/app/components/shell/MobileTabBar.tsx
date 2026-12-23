@@ -1,7 +1,7 @@
-import { UnreadMark } from "../../features/changelog/UnreadMark";
 import { useLocation } from "react-router";
 import { IntentLink as Link } from "../ui/IntentLink";
-import { TABBAR, tabIsActive } from "./nav";
+import { ChangesMark } from "./ChangesMark";
+import { TABBAR, TRACKING, tabIsActive } from "./nav";
 import { basePath, useT } from "../../i18n";
 
 /** Bottom tab bar of the mobile shell (up to 960px), as on the original site. */
@@ -26,10 +26,8 @@ export function MobileTabBar() {
               className={`relative flex flex-col items-center justify-center gap-[3px] text-[11px] transition-colors ${active ? "font-semibold text-accent" : "text-ink-3 active:text-ink"}`}
             >
               <Icon size={21} />
-              <span className="flex items-center gap-1">
-                {t.nav[tab.to] ?? tab.label}
-                {tab.to === "/more" && <UnreadMark />}
-              </span>
+              <span>{t.tabs[tab.to] ?? t.nav[tab.to] ?? tab.label}</span>
+              {tab === TRACKING && <ChangesMark className="absolute left-[calc(50%+5px)] top-[3px] min-w-[18px] px-[5px] leading-[18px]" />}
             </Link>
           );
         })}

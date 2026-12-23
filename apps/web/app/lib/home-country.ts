@@ -59,7 +59,26 @@ export function deviceZone(): string | null {
  */
 export const HOME_COUNTRIES: readonly string[] = ["CN", "AR"];
 
+/** Their time zones (zones.ts has every country's), so a page can tell at once whether the reader's own is among them. */
+const HOME_ZONES: Readonly<Record<string, string>> = {
+  CN: "Asia/(?:Shanghai|Urumqi|Chongqing|Chungking|Harbin|Kashgar)|PRC",
+  AR: "America/(?:Argentina/.+|Buenos_Aires|Catamarca|Cordoba|Jujuy|Mendoza)",
+};
+
 export type HomeCountry = { code: string | null; chosen: boolean };
+
+export function homeCountryOf(stored: string | null, zone: string | null): HomeCountry {
+  if (stored) return { code: HOME_COUNTRIES.includes(stored) ? stored : null, chosen: true };
+  return { code: HOME_COUNTRIES.find((code) => new RegExp(`^(?:${HOME_ZONES[code]})$`).test(zone ?? "")) ?? null, chosen: false };
+}
+/** resolveHomeCountry() without waiting. */
+export const homeCountry = (): HomeCountry => homeCountryOf(readHomeCountry(), deviceZone());
+
+/**
+ * The same question asked before the first paint, by a script inside the element that will hold the country's news: where
+ * there is a country, the element is marked `data-expected`, and can keep the room the news will need (TASK-1043).
+ */
+export const HOME_COUNTRY_BOOT_SCRIPT = `(function(){var s='',z='';try{s=localStorage.getItem('${HOME_COUNTRY_KEY}')||''}catch(e){}try{z=new Intl.DateTimeFormat().resolvedOptions().timeZone||''}catch(e){}if(/^(?:${WORLD}|[A-Z]{2})$/.test(s)?/^(?:${HOME_COUNTRIES.join("|")})$/.test(s):/^(?:${Object.values(HOME_ZONES).join("|").replaceAll("/", "\\/")})$/.test(z))document.currentScript.parentNode.setAttribute('data-expected','')})()`;
 
 /** The reader's choice, else the time zone's country; `chosen` says which. A stored “world” is a choice of no country. */
 export async function resolveHomeCountry(): Promise<HomeCountry> {

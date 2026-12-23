@@ -302,3 +302,9 @@ export function jurisdictionLabel(label: string, locale: Locale): string {
   if (locale !== "en") return label;
   return JURISDICTIONS.find((row) => row.name_zh === label)?.name_en ?? label;
 }
+export type Place = { code: string; label: string; kind?: string };
+/** Names places in the page's language: countries by the runtime's English names, the others by the dictionary's. */
+export function placeNamer(locale: Locale): (place: Place) => string {
+  const countries = locale === "en" && typeof Intl.DisplayNames === "function" ? new Intl.DisplayNames(["en"], { type: "region" }) : null;
+  return (place) => ((place.kind ?? "country") === "country" ? (countries?.of(place.code) ?? place.label) : jurisdictionLabel(place.label, locale));
+}

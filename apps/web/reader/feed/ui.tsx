@@ -151,7 +151,8 @@ export type PillChoice = { key: string; label: ReactNode };
 
 /**
  * The site's switch control: a grey pill track with a white thumb that glides to the chosen option. Links when the
- * options lead somewhere, otherwise tabs that call `onSelect`. Scrolls sideways when it runs out of room.
+ * options lead somewhere, otherwise tabs that call `onSelect`. Scrolls sideways when it runs out of room. With
+ * `stretch` its options share the whole row on a phone.
  */
 export function PillTabs({
   items,
@@ -159,6 +160,7 @@ export function PillTabs({
   onSelect,
   layoutId,
   size = "md",
+  stretch = false,
   label,
   locale,
   words,
@@ -168,6 +170,7 @@ export function PillTabs({
   onSelect?: (key: string) => void;
   layoutId: string;
   size?: keyof typeof SIZES;
+  stretch?: boolean;
   label?: string;
   locale: Locale;
   words: FeedWords;
@@ -221,12 +224,12 @@ export function PillTabs({
           <Icon name="chevronLeft" size={18} />
         </button>
       )}
-      <div ref={viewport} className="scrollbar-none min-w-0 max-w-full overflow-x-auto">
+      <div ref={viewport} className={`scrollbar-none min-w-0 max-w-full overflow-x-auto ${stretch ? "max-lg:flex-1" : ""}`}>
         <Track
           data-pill-track=""
           aria-label={label}
           role={links ? undefined : "tablist"}
-          className={`inline-flex w-max rounded-full bg-bg-sunk ring-1 ring-inset ring-line-soft dark:bg-bg-muted/60 ${size === "lg" ? "" : "gap-0.5 p-[3px]"}`}
+          className={`inline-flex w-max rounded-full bg-bg-sunk ring-1 ring-inset ring-line-soft dark:bg-bg-muted/60 ${size === "lg" ? "" : "gap-0.5 p-[3px]"} ${stretch ? "max-lg:min-w-full max-lg:*:flex-1" : ""}`}
         >
           {items.map((t) => {
             const on = t.key === active;

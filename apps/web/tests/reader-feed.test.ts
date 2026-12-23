@@ -131,10 +131,21 @@ after(async () => {
   await new Promise<void>((resolve) => api.close(() => resolve()));
 });
 
+/**
+ * What names the filters and what they are set to on a phone, which the two readers draw in their own ways since
+ * TASK-1043 (the rewrite's: reader-fixes-browser.test.ts). Everything else of the page is compared.
+ */
+const FILTERS = [
+  "span:has(+ [data-country-select])",
+  "button:is([aria-label^='筛选'], [aria-label^='Filter'])",
+  "a:is([aria-label^='取消筛选'], [aria-label^='Remove filter'])",
+].join(", ");
+
 /** What a reader sees of the page: the content under the shell, line by line, and the country choices once loaded. */
 async function readPage(page: Page) {
-  return page.evaluate(() => {
+  return page.evaluate((filters) => {
     const content = document.querySelector("section[aria-busy]") as HTMLElement | null;
+    for (const own of content?.querySelectorAll(filters) ?? []) own.remove();
     return {
       lines: (content?.innerText ?? "")
         .split("\n")
@@ -142,7 +153,7 @@ async function readPage(page: Page) {
         .filter(Boolean),
       links: [...(content?.querySelectorAll("a[href]") ?? [])].map((a) => a.getAttribute("href")),
     };
-  });
+  }, FILTERS);
 }
 
 /** The search tags as the server sends them. */

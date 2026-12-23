@@ -1,3 +1,5 @@
+// Tracking an event from its page, what the tracking page makes of it when it is merged, unreadable or withdrawn, and the
+// ways to share events and reports. The board itself is tested in reader-tracking.test.ts.
 // Production web, bounded local fixtures; no database, external network or browser installation.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
@@ -25,15 +27,24 @@ const at = "2026-10-12T00:00:00Z",
   site = "https://reader.example.test";
 let mode: "public" | "withdrawn" | "failed" | "merged" = "public",
   hold = false;
-let held: Array<() => void> = [],
-  active = 0,
-  peak = 0;
+const held: Array<() => void> = [];
 let browser: Browser,
   web: ChildProcess,
   origin = "";
-const story = {
-  publicId: original,
-  title: "事件收藏当前标题",
+const report = {
+  id: "report-1",
+  title: "合成报道",
+  summary: "事件当前摘要",
+  source: { id: "source-1", name: "合成通讯社", kind: "web_list", firstParty: false },
+  publishedAt: at,
+  sourceTime: null,
+  originalUrl: "https://example.invalid/report-1",
+  selected: false,
+  factId: "fact-1",
+};
+const storyOf = (publicId: string, title: string) => ({
+  publicId,
+  title,
   status: "settled",
   reportCount: 1,
   sourceCount: 1,
@@ -45,45 +56,13 @@ const story = {
   excerpt: null,
   latest: null,
   whyHot: { participants48h: 0, newParticipants6h: 0, recentReports24h: 0, observationComplete: true, rank: null, heat: null },
-  developments: [],
+  developments: [{ factId: "fact-1", title: "合成进展", occurredAt: null, firstReportAt: at, reportCount: 1, representative: report }],
   officialReports: [],
-  timeline: [],
+  timeline: [report],
   heat: [],
   related: [],
-};
-const event = (id: string) => ({
-  id,
-  title: id === canonical ? "合并后的当前事件" : "事件收藏当前标题",
-  summary: "事件当前摘要",
-  revision: 1,
-  stage: "settled",
-  occurred_time: {
-    meaning: "event",
-    raw: "",
-    local_date: null,
-    local_time: null,
-    timezone: null,
-    utc: null,
-    precision: "unknown",
-    basis: "未提供",
-    condition_text: null,
-    meaning_label: "事件发生",
-    label: "日期待核实",
-    beijing_date: null,
-  },
-  representative_id: null,
-  latest_progress_id: null,
-  member_count: 1,
-  independent_source_count: 1,
-  report_count: 1,
-  story_id: id,
-  status: "active",
-  merged_into: null,
-  content_version: "1",
-  generated_at: at,
-  items: [],
-  relations: [],
 });
+const story = storyOf(original, "追踪事件的当前标题");
 const api = createServer(async (req, res) => {
   const url = new URL(req.url!, "http://fixture");
   res.setHeader("content-type", "application/json");
@@ -92,34 +71,20 @@ const api = createServer(async (req, res) => {
   if (url.pathname === "/api/site/meta") return send({ changelogVersion: null });
   if (url.pathname === "/api/site/content-version") return send({ version: "1", withdrawalVersion: "1" });
   if (url.pathname === "/api/site/items/saved") return send({ items: [], unavailableIds: [] });
-  if (url.pathname.startsWith("/api/site/stories/")) return send(story);
-  if (url.pathname.startsWith("/api/v3/events/")) {
-    active++;
-    peak = Math.max(peak, active);
-    let counted = true;
-    const done = () => {
-      if (counted) {
-        counted = false;
-        active--;
-      }
-    };
-    res.once("close", done);
+  if (url.pathname.startsWith("/api/site/stories/")) {
     if (hold) await new Promise<void>((resolve) => held.push(resolve));
-    if (res.destroyed) {
-      done();
-      return;
-    }
+    if (res.destroyed) return;
     const id = url.pathname.split("/").at(-1)!;
     if (mode === "merged" && id === original) {
       res.statusCode = 308;
-      res.setHeader("location", `/api/v3/events/${canonical}`);
+      res.setHeader("location", `/api/site/stories/${canonical}`);
       return res.end();
     }
     if (mode === "failed" || mode === "withdrawn") {
       res.statusCode = mode === "failed" ? 503 : 404;
       return send({ code: "unavailable" });
     }
-    return send(event(id));
+    return send(id === original ? story : storyOf(id, id === canonical ? "合并后的当前事件" : `合成事件 ${id.slice(-1)}`));
   }
   if (url.pathname.startsWith("/api/site/reports/")) {
     const [, , , , kind, key] = url.pathname.split("/");
@@ -235,7 +200,7 @@ async function openReaderPage(page: Page, path: string) {
     await expect(page.getByRole("status").filter({ hasText: "暂时无法确认最新内容" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "加载最新", exact: true })).toHaveCount(0);
     if (path.startsWith("/story/")) await expect(page.getByRole("heading", { name: story.title, exact: true })).toBeVisible();
-    else if (path === "/starred") await expect(page.locator("[data-saved-row] a").first()).toBeVisible();
+    else if (path === "/starred") await expect(page.locator("[data-tracked] a").first()).toBeVisible();
     else await expect(page.getByRole("article").getByRole("button", { name: "复制链接", exact: true })).toBeVisible();
   } finally {
     release();
@@ -243,66 +208,73 @@ async function openReaderPage(page: Page, path: string) {
     await page.unroute(versionUrl, heldVersion);
   }
 }
-async function closeSavedContext(context: BrowserContext) {
+async function closeTrackingContext(context: BrowserContext) {
   hold = false;
   for (const finish of held.splice(0)) finish();
   await context.close();
 }
 
-test("story references resolve current merged identities, clear text on failure/withdrawal and remain removable", { timeout: 30000 }, async (t) => {
+test("a tracked event shows what it has become, keeps its last reading when it cannot be read, and goes when it is withdrawn", {
+  timeout: 30000,
+}, async (t) => {
   mode = "public";
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
-  t.after(() => closeSavedContext(context));
+  t.after(() => closeTrackingContext(context));
   const blocked = await isolateBrowser(context, [origin]);
   const page = await context.newPage();
   await openReaderPage(page, `/story/${original}`);
-  await page.getByRole("button", { name: "收藏这件事", exact: true }).click();
-  await expect(page.getByRole("button", { name: "已收藏", exact: true })).toHaveAttribute("aria-pressed", "true");
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("amp-starred-items")!));
+  await page.getByRole("button", { name: "追踪这件事", exact: true }).click();
+  await expect(page.getByRole("button", { name: "已在追踪", exact: true })).toHaveAttribute("aria-pressed", "true");
+  const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem("amp-starred-items")!));
+  const saved = await stored();
   assert.deepEqual(Object.keys(saved[0]).sort(), ["id", "savedAt", "type"]);
   assert.equal(saved[0].type, "story");
-  // The saved page is the rewritten one (TASK-0942): one list of everything saved, notices above it.
   await openReaderPage(page, "/starred");
-  const list = page.locator("[data-saved-list]"),
-    stored = () => page.evaluate(() => JSON.parse(localStorage.getItem("amp-starred-items")!));
-  await expect(list.getByRole("link", { name: /事件收藏当前标题/ })).toBeVisible();
+  const board = page.locator("[data-board]");
+  await expect(board.getByRole("link", { name: story.title })).toHaveAttribute("href", `/story/${original}`);
   await expect(page.getByRole("region", { name: "阅读内容", exact: true })).toHaveAttribute("aria-busy", "false");
+  // Merged into another event: that event, under the reference the reader saved.
   mode = "merged";
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  const merged = list.getByRole("link", { name: /合并后的当前事件/ });
-  await expect(merged).toHaveAttribute("href", `/story/${canonical}`);
-  await expect(merged).toContainText("已并入这个事件");
+  await expect(board.getByRole("link", { name: "合并后的当前事件" })).toHaveAttribute("href", `/story/${canonical}`);
+  await expect(board.locator("[data-tracked]")).toHaveCount(1);
   assert.equal((await stored())[0].id, original);
+  // What was read last stays while the next answer is on its way, and when it fails; then the page says so.
   hold = true;
-  held = [];
   mode = "failed";
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect.poll(() => held.length).toBe(1);
-  // The last confirmed title may stay for two seconds of a re-check (TASK-0619), then it is taken down.
-  await expect(list.getByText("合并后的当前事件", { exact: true })).toHaveCount(0);
-  await expect(list.getByText("事件当前摘要", { exact: true })).toHaveCount(0);
+  await expect(board.getByRole("link", { name: "合并后的当前事件" })).toBeVisible();
+  await expect(board.locator("[data-board-failed]")).toHaveCount(0);
   hold = false;
-  for (const finish of held) finish();
-  held = [];
-  const unread = list.locator('[data-saved-unknown="1"]');
-  await expect(unread).toContainText("1 条收藏暂时读不到。");
-  await expect(list.getByRole("link", { name: /合并后的当前事件|事件收藏当前标题/ })).toHaveCount(0);
-  assert.equal((await stored()).length, 1);
+  for (const finish of held.splice(0)) finish();
+  const failed = board.locator('[data-board-failed="1"]');
+  await expect(failed).toContainText("有 1 件事的最新进展没读出来");
+  await expect(board.getByRole("link", { name: "合并后的当前事件" })).toBeVisible();
+  // Withdrawn: nothing of it is left on the page, and a later failure does not bring it back.
   mode = "withdrawn";
-  await unread.getByRole("button", { name: "重试", exact: true }).click();
-  const gone = list.locator('[data-saved-gone="1"]');
-  await expect(gone).toContainText("1 条收藏当前不可查看。");
-  await gone.getByRole("button", { name: "移除它们", exact: true }).click();
+  await failed.getByRole("button", { name: "重试", exact: true }).click();
+  const gone = page.locator('[data-board-gone="1"]');
+  await expect(gone).toContainText("有 1 件事已经不公开了。");
+  await expect(page.locator("[data-tracked]")).toHaveCount(0);
+  mode = "failed";
+  const again = page.waitForResponse((response) => response.url().includes("/api/v3/stories?"));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  assert.equal((await again).status(), 503);
+  await expect(gone).toBeVisible();
+  await expect(page.locator("[data-tracked], [data-board-failed]")).toHaveCount(0);
+  assert.equal((await stored()).length, 1);
+  await gone.getByRole("button", { name: "移除", exact: true }).click();
   await expect(gone).toHaveCount(0);
-  await expect(page.locator("[data-saved-empty]")).toBeVisible();
+  await expect(page.locator("[data-board-empty]")).toBeVisible();
   assert.deepEqual(await stored(), []);
   assert.deepEqual(blocked, []);
 });
 
-test("saved event revalidation is periodic and has at most three concurrent requests", { timeout: 30000 }, async (t) => {
+test("the tracked events are asked for together, every minute, one reading at a time", { timeout: 30000 }, async (t) => {
   mode = "public";
   const context = await browser.newContext();
-  t.after(() => closeSavedContext(context));
+  t.after(() => closeTrackingContext(context));
   await isolateBrowser(context, [origin]);
   const page = await context.newPage();
   await page.clock.install({ time: new Date(at) });
@@ -314,25 +286,30 @@ test("saved event revalidation is periodic and has at most three concurrent requ
       ),
     ),
   );
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.startsWith("/api/v3/")) asked.push(`${url.pathname} ${url.searchParams.get("ids")?.split(",").length}`);
+  });
   await openReaderPage(page, "/starred");
-  const list = page.locator("[data-saved-list] [data-saved-row]");
-  await expect(list.getByRole("link")).toHaveCount(7);
-  await expect(page.getByRole("region", { name: "阅读内容", exact: true })).toHaveAttribute("aria-busy", "false");
+  const cards = page.locator("[data-tracked]");
+  // Five in a column, the rest behind a press.
+  await expect(cards).toHaveCount(5);
+  await page.getByRole("button", { name: "再看 2 件", exact: true }).click();
+  await expect(cards).toHaveCount(7);
+  assert.deepEqual(asked, ["/api/v3/stories 7"]);
   hold = true;
-  held = [];
-  peak = 0;
   await page.clock.fastForward(60_001);
-  await expect.poll(() => held.length).toBe(3);
-  assert.ok(peak <= 3);
-  // TASK-0619: the confirmed list stays while the answer is on its way, and is blanked when it takes over 2 s.
-  await expect(list.getByRole("link")).toHaveCount(7);
-  await page.clock.fastForward(2_001);
-  await expect(list.getByRole("link")).toHaveCount(0);
+  await expect.poll(() => held.length).toBe(7);
+  // Coming back to the window meanwhile asks nothing more, and the board stays as it was.
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.clock.fastForward(10_000);
+  await expect(cards).toHaveCount(7);
+  assert.deepEqual(asked, ["/api/v3/stories 7", "/api/v3/stories 7"]);
   hold = false;
-  for (const finish of held) finish();
-  held = [];
-  await expect(list.getByRole("link")).toHaveCount(7);
-  assert.ok(peak <= 3);
+  for (const finish of held.splice(0)) finish();
+  await expect(page.locator("[data-board-failed]")).toHaveCount(0);
+  await expect(cards).toHaveCount(7);
 });
 
 async function shareMocks(page: import("@playwright/test").Page) {

@@ -9,7 +9,7 @@ import { MCP_TOOLS } from "@amp/contracts/mcp";
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const fixture = `import {createElement as h} from 'react';import {MCP_TOOL_NAMES as TOOL_NAMES} from '@amp/contracts/mcp';
 const marker="test & ' value";
-export const WEB_MODULES=typeof window!=='undefined'&&new URLSearchParams(location.search).has('withoutModules')?[]:[{name:'fixture',agentWays:['扩展接入'],agent:async()=>({default:{
+export const WEB_MODULES=typeof window!=='undefined'&&new URLSearchParams(location.search).has('withoutModules')?[]:[{name:'fixture',agent:async()=>({default:{
   tracks:[{key:'fixture',name:'合成接入',short:'扩展',badge:'合成标签',pitch:'合成说明',fit:'合成客户端',Panel:({tag,now})=>h('p',{'data-testid':'module-panel'},tag+'|'+now)},
     {key:'mcp',name:'不得覆盖核心',short:'不得覆盖',pitch:'',fit:'',Panel:()=>h('p',null,'错误核心')}],
   tag:{useValue:()=>marker,query:'client',userAgent:v=>'fixture/'+v,Note:()=>h('p',null,'合成标识说明'),mcp:'合成MCP说明',rss:'合成RSS说明'},
@@ -95,8 +95,6 @@ test("unknown tabs remain usable and installed tracks, banners, tags and resourc
     await expect(page.locator("code").filter({ hasText: "client=" }).first()).toContainText("client=test+%26+%27+value");
     await page.getByRole("tab", { name: "REST API", exact: true }).click();
     await expect(page.locator("code").filter({ hasText: "curl -A" }).first()).toContainText("'\"'\"'");
-    await page.goto(`${origin}/more`);
-    await expect(page.getByRole("link", { name: /Agent 接入/ })).toContainText("扩展接入");
     // Vite may try its local reload socket; isolation still closes every WebSocket before dispatch.
     assert.ok(
       blocked.every((value) => {

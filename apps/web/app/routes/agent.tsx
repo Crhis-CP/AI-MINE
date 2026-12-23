@@ -483,7 +483,7 @@ export default function AgentPage() {
     </>
   );
   return (
-    <ReadingLayout phoneBar={<PhoneBar back={{ to: "/more", label: tr("我的") }} title={tr("Agent 接入")} />} aside={aside}>
+    <ReadingLayout phoneBar={<PhoneBar back={{ to: "/" }} title={tr("Agent 接入")} />} aside={aside}>
       <header>
         <h1 data-page-title="" className="text-[24px] font-semibold leading-[1.3] text-ink">
           {tr("让 Agent 直接使用")} {SITE.name}

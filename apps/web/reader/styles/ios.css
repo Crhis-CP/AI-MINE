@@ -35,9 +35,8 @@
   --line-soft: rgba(60, 48, 30, 0.08);
 
   /* Pictures drawn with beads (the About page's flow and 24-hour chart, docs/design/reader-design-principles.md):
-     a piece of news is a quiet bead, one that entered the picks is the logo's bright gold. */
+     a piece of news is a quiet bead, one that entered the picks is the logo's bright gold (app.css). */
   --bead: #b8b0a3;
-  --gold: #c08a2c;
   /* The ring around the gold bead that is now (TASK-1043). */
   --gold-halo: rgba(192, 138, 44, 0.24);
 
@@ -55,7 +54,6 @@
 /* Dark: a deeper base with lifted cards (iOS base and elevated levels), so depth reads without borders. */
 [data-theme="dark"] {
   --bead: #6f685c;
-  --gold: #e2b04f;
   --gold-halo: rgba(226, 176, 79, 0.26);
   --bg: #141310;
   --bg-sunk: #1a1815;

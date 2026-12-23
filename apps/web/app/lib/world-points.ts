@@ -1,7 +1,8 @@
 // Where each covered country is drawn on the world dot map and on the admin globe.
 /**
  * A point inside each covered country (longitude, latitude), chosen on land and away from borders so
- * the circle reads as that country. Countries missing here are listed by the filter but not drawn.
+ * the circle reads as that country. A country missing here is in the filter but not on the map, so the news countries of
+ * the dictionary must all be here (apps/web/tests/reader-home-model.test.ts).
  */
 export const WORLD_POINTS: Record<string, readonly [number, number]> = {
   CN: [104, 34.5],
@@ -11,6 +12,7 @@ export const WORLD_POINTS: Record<string, readonly [number, number]> = {
   AR: [-65, -34],
   CL: [-70.6, -27],
   PE: [-75, -9.5],
+  BR: [-51, -11],
   BO: [-64.5, -17],
   EC: [-78.4, -1.6],
   CO: [-73.5, 4],
