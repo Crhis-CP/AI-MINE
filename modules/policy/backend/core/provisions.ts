@@ -119,28 +119,38 @@ const esProvision = new RegExp(
   "u",
 );
 const esContext =
-  /^(T[ÍI]TULO|T[íi]tulo|CAP[ÍI]TULO|Cap[íi]tulo|SECCI[ÓO]N|Secci[óo]n)\s+([IVXLC]+|\d+|[A-Za-zÁÉÍÓÚáéíóú]+)(?![A-Za-zÁÉÍÓÚáéíóú])\s*[-–—.:]?\s*(.*)$/u;
+  /^(T[ÍI]TULO|T[íi]tulo|CAP[ÍI]TULO|Cap[íi]tulo|SECCI[ÓO]N|Secci[óo]n)\s+([IVXLC]+|\d+|[A-Za-zÁÉÍÓÚáéíóú]+)(?![A-Za-zÁÉÍÓÚáéíóú])[ªº°]?\s*[-–—.:]?\s*(.*)$/u;
 const ES_LEVEL: Record<string, number> = { titulo: 0, capitulo: 1, seccion: 2 };
 
 const enProvision = /^(Article|ARTICLE|Art\.|Section|SECTION|Sec\.|§)\s*(\d+)([A-Z])?(?![\d.]\d)\b([\s\S]*)$/u;
 const enContext = /^(PART|Part|CHAPTER|Chapter|DIVISION|Division)\s+([IVXLC]+|\d+|[A-Z][a-z]+)\b\s*[-–—.:]?\s*(.*)$/u;
 const EN_LEVEL: Record<string, number> = { part: 0, chapter: 1, division: 2 };
 
-const annexLine =
-  /^(附件|附表|(?:ANEXO|Anexo|ANNEX|Annex|SCHEDULE|Schedule)(?!\p{L}))(?:\s*(?:([0-9０-９]{1,3}(?![0-9０-９A-Za-z])|[一二三四五六七八九十]+(?![A-Za-z])|[IVXLC]+(?!\p{L})|[A-Z](?!\p{L}))|(?:[ÚU]NICO|[ÚU]nico)(?!\p{L})))?\s*([:：.\-–—]?)\s*(.*)$/u;
+/** The number of an annex behind its word: "附件1-1", "附件（一）", "ANEXO N° 1", "ANEXO “A”", "ANEXO ÚNICO". */
+export const ANNEX_NUMBER = String.raw`(?:(?:N\.?[°º]|NRO|Nro)?\.?\s*[(（“"]?([0-9０-９]{1,3}(?:[-－—–][0-9０-９]{1,2})?(?![0-9０-９A-Za-z])|[一二三四五六七八九十]+(?![A-Za-z式])|[IVXLC]+(?!\p{L})|[A-Z](?!\p{L}))[)）”"]?|(?:[ÚU]NICO|[ÚU]nico)(?!\p{L}))`;
+const annexLine = new RegExp(
+  String.raw`^([(（[【]?)(附件|附表|附录|附(?=[:：])|(?:ANEXO|Anexo|ANNEX|Annex|SCHEDULE|Schedule)(?!\p{L}))(?:\s*${ANNEX_NUMBER})?[)）\]】]?\s*([:：.、\-–—]?)\s*(.*)$`,
+  "u",
+);
 type Annex = { word: string; number: string | undefined; name: string };
 /**
- * The heading of an annex: its word with a number, with its name behind a mark, or alone on its line. With only a space
- * between ("附件 某某办法"), or a long name, it can as well be a part of a sentence, unless the articles count from 1 again
- * below it.
+ * The heading of an annex: its word with a number, with its name behind a mark, or alone on its line. In brackets, with
+ * only a space between ("附件 某某办法"), with a long name or a full stop at the end it can as well be a sentence, unless
+ * the articles count from 1 again below it. `next` is the number of the first article there.
  */
 function annexOf(line: string, next: number | undefined): Annex | null {
-  const [, word, number, mark, name] = (annexLine.exec(line) ?? []) as [string?, string?, string?, string?, string?];
-  if (word === undefined || /[。；;]$/.test(name!)) return null;
-  const isShown = next === 1 || (name!.length <= 60 && Boolean(number || mark || !name!.trim())),
-    // A title in capitals can have a full stop at its end.
-    isSentence = name!.endsWith(".") && !(next === 1 && name === name!.toUpperCase());
-  return isShown && !isSentence ? { word, number, name: name!.trim() } : null;
+  const [, bracket, word, number, mark, name] = (annexLine.exec(line) ?? []) as [string?, string?, string?, string?, string?, string?];
+  if (word === undefined) return null;
+  const isMarked = Boolean(number || mark),
+    isSentence = /[。；;.]$/.test(name!);
+  // "Anexo I de la presente", "附件所列的样式": a sentence goes on with the word.
+  if (
+    next === 1
+      ? /^(?:\p{Ll}|所|中|的)/u.test(name!) || (isSentence && !isMarked && name !== name!.toUpperCase())
+      : bracket || isSentence || name!.length > 60 || !(isMarked || !name)
+  )
+    return null;
+  return { word, number: number?.normalize("NFKC"), name: name! };
 }
 /** Whether the articles below a line are counted as those of an annex when the next one has this number. */
 export const beginsAnnex = (line: string, next: number | undefined): boolean => annexOf(normalizeProvisionText(line), next) !== null;
@@ -188,7 +198,7 @@ const FAMILIES: Family[] = [
     context(line) {
       const m = esContext.exec(line);
       if (!m || line.length > 160 || /[;,]$/.test(line)) return null;
-      const n = fold(m[2]!);
+      const n = fold(m[2]!).replace(/a$/, "o"); // "Sección Primera"
       if (!/^\d+$/.test(n) && romanNumber(m[2]!.toUpperCase()) === null && !(n in ES_ORDINALS)) return null;
       return { level: ES_LEVEL[fold(m[1]!)]!, text: line.replace(/\s+/g, " ").trim() };
     },
@@ -271,8 +281,9 @@ export function splitProvisions(input: string | readonly string[], options: { la
   return splitLines(lines, options.language).split;
 }
 
-/** So many headings behind one say whether the text goes on from its number. */
-const NEXT_HEADINGS = 3;
+/** So many headings behind one say whether the text goes on from its number, and so many numbers can be left out there. */
+const NEXT_HEADINGS = 3,
+  LEFT_OUT = 5;
 /** The split plus, for every normalized line, the ordinal of the provision that owns it (-1: preamble/heading lines). */
 function splitLines(lines: string[], language?: string | null): { split: ProvisionSplit; owners: number[] } {
   const owners: number[] = [];
@@ -285,9 +296,12 @@ function splitLines(lines: string[], language?: string | null): { split: Provisi
     last: { number: number; rank: number } | null = null;
   const used = new Map<string, number>();
   const headings = lines.map((line) => (QUOTED.test(line) ? null : family.provision(line)));
-  const annexes: (Annex | null)[] = [];
+  const above: (number | undefined)[] = [],
+    annexes: (Annex | null)[] = [];
+  for (const [at, heading] of headings.entries()) above[at + 1] = heading?.number ?? above[at];
   for (let at = lines.length - 1, next: number | undefined; at >= 0; at--) {
-    annexes[at] = annexOf(lines[at]!, next);
+    // Where the text goes on with its own next article the annex is only named: "附件1：申请表" in a list of what is to be handed in.
+    annexes[at] = next !== undefined && next - 1 === above[at] ? null : annexOf(lines[at]!, next);
     next = annexes[at] ? undefined : (headings[at]?.number ?? next);
   }
   /** The numbers of the headings behind a line, as far as they are of the same count: an annex has its own. */
@@ -298,13 +312,17 @@ function splitLines(lines: string[], language?: string | null): { split: Provisi
   };
   /**
    * Whether a heading skips numbers that come right behind it: its own was misread, or is that of an article of another
-   * law. One of them alone can as well be the reference, unless it is the very next number.
+   * law. One of them alone can as well be the reference, unless it goes on from the last article.
    */
   const isAstray = (number: number, at: number): boolean => {
     const from = last?.number ?? 0,
       next = numbersBehind(at),
       skipped = next.filter((one) => from < one && one < number);
-    return skipped[0] === next[0] && (next[0] === from + 1 || skipped.length > 1) && skipped.length > next.filter((one) => one > number).length;
+    return (
+      skipped.length > next.filter((one) => one > number).length &&
+      skipped[0] === next[0] &&
+      (skipped.length > 1 || (last ? skipped[0]! - from <= LEFT_OUT : skipped[0] === 1))
+    );
   };
   // A chapter or annex number line may carry its title on the next line, in capitals (“CAPÍTULO II” / “RÉGIMEN …”).
   let titled: { level: number; text: string } | null = null;

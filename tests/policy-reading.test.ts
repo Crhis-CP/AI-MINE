@@ -12,6 +12,7 @@ import { splitProvisions } from "../modules/policy/backend/core/provisions.ts";
 import { proseFragments } from "../modules/policy/backend/domain/processing-fragments.ts";
 import { joinReadings } from "../modules/policy/backend/pipeline/reading/agreement.ts";
 import { missingAnnexes, spokenAnnexes } from "../modules/policy/backend/pipeline/reading/annexes.ts";
+import { byArticles } from "../modules/policy/backend/pipeline/reading/articles.ts";
 import { readDocument, type SourceFile } from "../modules/policy/backend/pipeline/reading/document.ts";
 import { type FileRecognition, fileRecognition } from "../modules/policy/backend/pipeline/reading/file.ts";
 import { carriesWords, readPage } from "../modules/policy/backend/pipeline/reading/html.ts";
@@ -820,6 +821,13 @@ test("the articles of an annex count from 1 again, however its title runs into t
     ["zh", "附件", "附件", "某省采矿权出让管理办法"],
     ["zh", "附件", "附件", "某省采矿权出让管理办法", "第一章 总则"],
     ["zh", "附件", "附件：某省采矿权出让管理办法 目录 第一章 总则 第二章 登记 第三章 出让 第四章 法律责任 第五章 附则 第一章 总则"],
+    ["zh", "附件-1", "附件１ 某省采矿权出让管理办法"],
+    ["zh", "附件-一", "附件（一）某省采矿权出让管理办法"],
+    ["zh", "附件-1-1", "附件1-1 某省采矿权出让管理办法"],
+    ["zh", "附件", "附件：1.某省采矿权出让管理办法"],
+    ["zh", "附件", "【附件】某省采矿权出让管理办法"],
+    ["zh", "附", "附：某省采矿权出让管理办法（2026年3月1日省人民政府第12次常务会议通过，自2026年4月1日起施行）"],
+    ["zh", "附录", "附录 某省采矿权出让管理办法"],
     ["es", "anexo-I", "ANEXO I: REGLAMENTO DEL REGISTRO MINERO"],
     ["es", "anexo-I", "ANEXO I - REGLAMENTO DEL REGISTRO MINERO (texto ordenado)"],
     ["es", "anexo", "ANEXO REGLAMENTO DEL REGISTRO MINERO"],
@@ -828,6 +836,15 @@ test("the articles of an annex count from 1 again, however its title runs into t
     ["es", "anexo-I", "ANEXO I REGLAMENTO DEL REGISTRO MINERO CAPÍTULO I. DISPOSICIONES GENERALES."],
     ["es", "anexo-I", "ANEXO I", "REGLAMENTO DEL REGISTRO MINERO"],
     ["es", "anexo-I", "ANEXO I", "REGLAMENTO DEL REGISTRO MINERO", "CAPÍTULO I. OBJETO"],
+    ["es", "anexo-1", "ANEXO N° 1 - REGLAMENTO DEL REGISTRO MINERO"],
+    ["es", "anexo-1", "ANEXO NRO. 1 REGLAMENTO DEL REGISTRO MINERO"],
+    ["es", "anexo-A", "ANEXO “A” REGLAMENTO DEL REGISTRO MINERO"],
+    ["es", "anexo-I", "ANEXO I (Artículo 1°) REGLAMENTO DEL REGISTRO MINERO"],
+    ["es", "anexo-I", "ANEXO I REGLAMENTO DE LA RESOLUCIÓN S.M. N° 45/2026"],
+    ["es", "anexo-I", "ANEXO I REGLAMENTO DEL REGISTRO MINERO 1. OBJETO"],
+    ["es", "anexo-I", "Anexo I - Reglamento del Registro Minero."],
+    ["es", "anexo-I", "ANEXO I CAPÍTULO I°: DISPOSICIONES GENERALES"],
+    ["es", "anexo-I", "ANEXO I Capítulo Primero. Sección 1ª. Objeto"],
   ] as const) {
     const [main, articles] = [decree[language], annex[language]],
       signed = language === "zh" ? "某省自然资源厅 2026年3月1日" : "Ing. María Pérez - Secretaria de Minería";
@@ -907,6 +924,70 @@ test("a sentence that only names an annex or a chapter begins none, also where i
       );
     }
 });
+test("a text that names an annex, or an article of one, goes on with its own numbers behind it", () => {
+  for (const [language, named, label, annex] of [
+    [
+      "zh-CN",
+      [
+        "收费标准按照《某省收费办法》附件1第一条执行。",
+        "处罚依照《某省处罚规定》（附件2）第三条办理。",
+        "办理的程序见附件1第一条、第二条。",
+        "《某省收费办法》附件1 第一条所列的情形除外。",
+        "申请的式样详见：附件1。",
+        "应当提交的材料：附件1、附件2。",
+        "有关表格如下：附件1：申请表；附件2：审查表。",
+      ],
+      (n: number) => `第${"一二三四"[n]}条 `,
+      ["附件1：某省矿山检查办法", "第一条 每年检查一次。", "第二条 检查应当制作笔录。"],
+    ],
+    [
+      "es",
+      [
+        "La tasa es la de la Resolución N° 12/2026 (Anexo I) Art. 1°.",
+        "Rige la Resolución N° 12/2026, ANEXO II, Artículo 3° inciso b).",
+        "El trámite es el del ANEXO I ARTÍCULO 1°.",
+        "Los requisitos son los que siguen: ANEXO I.",
+        "Se aprueban los formularios siguientes: ANEXO I - Solicitud; ANEXO II - Planilla.",
+        "Las multas son las de la Ley N° 100 Anexo I Art. 2° Inciso a).",
+      ],
+      (n: number) => `ARTÍCULO ${n + 1}°.- `,
+      ["ANEXO I: RÉGIMEN DE INSPECCIÓN", "ARTÍCULO 1°.- La inspección será anual.", "ARTÍCULO 2°.- El acta se labrará en el lugar."],
+    ],
+  ] as const)
+    for (const sentence of named)
+      for (const place of [0, 1, 2, 3]) {
+        const others = language === "es" ? "El titular presentará su informe anual." : "矿山企业应当每年提交年报。",
+          main = [0, 1, 2, 3].map((n) => `${label(n)}${n === place ? sentence : others}`);
+        for (const lines of [main, [...main, ...annex]])
+          for (const page of [pages(lines.join(" ")), pages(lines.join("\n\n")), pages(lines.slice(0, 2).join(" "), lines.slice(2).join(" "))]) {
+            const { blocks } = joinReadings(page, page);
+            assert.deepEqual(texts({ blocks }), lines);
+            assert.deepEqual(
+              splitProvisions(texts({ blocks }), { language }).provisions.map((one) => one.key),
+              [..."1234", ...(lines === main ? [] : [1, 2].map((n) => `${language === "es" ? "anexo-I" : "附件-1"}/${n}`))],
+              lines.join(" "),
+            );
+          }
+      }
+  // What an article asks for is listed by its annexes, each on a line of its own.
+  const listed = [
+      "第一条 申请人应当提交下列材料：",
+      "附件1：申请表",
+      "附件2 承诺书",
+      "（附件3：审查表）",
+      "第二条 主管部门应当在十日内答复。",
+      "第三条 本办法自公布之日起施行。",
+    ],
+    page = pages(listed.join("\n\n"));
+  assert.deepEqual(
+    articlesOf(joinReadings(page, page).blocks, "zh-CN").map(([label, text]) => [label, text.split("\n").length]),
+    [
+      ["第一条", 4],
+      ["第二条", 1],
+      ["第三条", 1],
+    ],
+  );
+});
 test("a table of contents of hundreds of chapters is gone through in a moment, whatever stands behind it", () => {
   const start = performance.now();
   for (const contents of ["CAPÍTULO I. OBJETO ", "ANEXO I CAPÍTULO I ", "第一章 总则 ", "附件1 第一章 "])
@@ -919,6 +1000,8 @@ test("a table of contents of hundreds of chapters is gone through in a moment, w
       const page = pages(`${contents.repeat(600)}${behind}`);
       assert.ok(joinReadings(page, page).blocks.length);
     }
+  for (const contents of ["CAPÍTULO I ", "ANEXO I ", "第一章 ", "附件1 "])
+    assert.equal(byArticles([{ page: 1, text: `${contents.repeat(20_000)}; ARTÍCULO 1°.- Objeto. ARTÍCULO 2°.- Alcance.` }]).length, 1);
   assert.ok(performance.now() - start < 10_000);
 });
 test("titles with a stop behind their number, articles that begin like a comment and new words for an article are read for what they are", () => {
@@ -933,9 +1016,15 @@ test("titles with a stop behind their number, articles that begin like a comment
       [["CAPÍTULO III: SANCIONES"], "La multa será de diez unidades."],
     ],
   );
-  const lines = ["第八条 主管部门应当告知听证权利。", "第九条 要求听证的，应当在五日内提出。第八条明确了告知的方式。", "第十条 明确受理的，应当在十日内举行。"],
-    page = pages(lines.join(""));
-  assert.deepEqual(texts(joinReadings(page, page)), lines);
+  for (const lines of [
+    ["第八条 主管部门应当告知听证权利。", "第九条 要求听证的，应当在五日内提出。第八条明确了告知的方式。", "第十条 明确受理的，应当在十日内举行。"],
+    ["第八条主管部门应当告知听证权利。", "第九条要求听证的，应当在五日内提出。", "第十条明确受理的，应当在十日内举行。"],
+    ["第三条 每年检查一次。《条例》第三十条 情形除外。第三十条 对此另有规定。", "第四条 检查应当制作笔录。", "第五条 笔录保存三年。"],
+    ["ARTÍCULO 1°.- Apruébase el Reglamento (Anexo I)", "ARTÍCULO 2°.- El registro será público.", "ARTÍCULO 3°.- Comuníquese."],
+  ]) {
+    const page = pages(lines.join(/^第/u.test(lines[0]!) ? "" : " "));
+    assert.deepEqual(texts(joinReadings(page, page)), lines);
+  }
   // The words an article is to have stand below it under its own number, without quotation marks.
   const amended = [
     "ARTÍCULO 1°.- Créase el registro.",
@@ -943,14 +1032,17 @@ test("titles with a stop behind their number, articles that begin like a comment
     "ARTÍCULO 2°.- La multa será de diez unidades.",
     "ARTÍCULO 3°.- Comuníquese.",
   ];
-  for (const paragraphs of [amended, [amended.slice(0, 2).join(" "), ...amended.slice(2)]]) {
+  for (const paragraphs of [amended, [amended.slice(0, 2).join(" "), ...amended.slice(2)], [amended.join(" ").replace("así:", "así.")]]) {
     const read = pages(paragraphs.join("\n\n")),
       { blocks } = joinReadings(read, read);
-    assert.deepEqual(articlesOf(blocks), [
-      ["Artículo 1", "Créase el registro."],
-      ["Artículo 2", `${amended[1]!.slice(14)}\n${amended[2]}`],
-      ["Artículo 3", "Comuníquese."],
-    ]);
+    assert.deepEqual(
+      articlesOf(blocks).map(([label, text]) => [label, text.replace("así.", "así:").replace(" ARTÍCULO", "\nARTÍCULO")]),
+      [
+        ["Artículo 1", "Créase el registro."],
+        ["Artículo 2", `${amended[1]!.slice(14)}\n${amended[2]}`],
+        ["Artículo 3", "Comuníquese."],
+      ],
+    );
   }
 });
 test("where one reading misread the number of an article, that one and those behind it keep their own", () => {
