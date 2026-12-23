@@ -34,6 +34,8 @@ const Labeled = z.strictObject({ code: text, label: text });
 const Attribution = z.strictObject({ name: text, url: link });
 const Metadata = z.strictObject({ provider: text, content_id: text });
 const Jurisdiction = z.strictObject({ code: text, label: text, kind: z.enum(["country", "subdivision", "organization"]), parent: text.optional() });
+/** A place the item names and what it is to the news; `jurisdictions` keeps only the first three roles. */
+const PlaceRole = z.enum(["event_location", "rule_scope", "affected_location", "headquarters", "issuer_location", "background"]);
 export const V3ItemCard = z.strictObject({
   id,
   revision: z.int().nonnegative(),
@@ -44,6 +46,8 @@ export const V3ItemCard = z.strictObject({
   reason: text.nullable(),
   category: Labeled.nullable(),
   jurisdictions: z.array(Jurisdiction),
+  /** null: not known; empty: the whole text was read and names no place. */
+  places: z.array(Jurisdiction.extend({ roles: z.array(PlaceRole).min(1) })).nullable(),
   minerals: z.array(Labeled),
   publisher: z.strictObject({ id: text, name: text }),
   source_id: text,

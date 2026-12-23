@@ -724,7 +724,18 @@
     "publication.news_geography": {
       "module": "publication",
       "access": "business",
-      "publicColumns": ["article_id", "article_revision", "analysis_id", "recipe", "state", "jurisdictions", "primary_jurisdiction"],
+      "publicColumns": [
+        "article_id",
+        "article_revision",
+        "analysis_id",
+        "recipe",
+        "state",
+        "jurisdictions",
+        "primary_jurisdiction",
+        "updated_at",
+        "places",
+        "places_at"
+      ],
       "permissions": {
         "private_ops": ["SELECT"],
         "worker": ["SELECT", "INSERT", "UPDATE"]
