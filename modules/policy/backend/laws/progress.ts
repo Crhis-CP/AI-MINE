@@ -10,7 +10,7 @@ import type { Laws } from "./combine.ts";
 import { documentRef, itemOf, neighbours } from "./from-register.ts";
 import { laterStep, type RegisterIndex } from "./register.ts";
 import { lawPlace, type LawEntry } from "./shape.ts";
-import { daysBetween } from "./state.ts";
+import { dayLine, daysBetween, forEveryone } from "./state.ts";
 
 /** 发生的一步；since 是我们哪天才有它的，比发生的日子晚才算数；document 是带来它的那份文件。 */
 interface Happening {
@@ -97,7 +97,7 @@ function stateOf(happenings: readonly Happening[], days: LawEntry["days"], summa
     next: days
       .filter((day) => day.condition === null)
       .slice(0, LISTED)
-      .map(({ what, date }) => ({ what, when: dayText(date), day: { start: date, end: null, by: false } })),
+      .map((day) => ({ what: dayLine(day), when: dayText(day.date), day: { start: day.date, end: null, by: false } })),
     development_count: steps.length,
     developments: steps.slice(0, LISTED),
     first_development: steps.length > LISTED ? steps.at(-1)! : null,
@@ -124,7 +124,7 @@ function documentProgress(entry: LawEntry, { index, today }: Laws["reading"]): L
 function setProgress(set: LawSet, { index, today, entries }: Laws["reading"]): LawProgress | null {
   const own = entries.filter((entry) => entry.listed.sets.some(({ id }) => id === set.id));
   if (!own.length) return null;
-  const days = own.flatMap((entry) => entry.days.filter((day) => !day.one_project)).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const days = own.flatMap((entry) => entry.days.filter(forEveryone)).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   return {
     id: set.id,
     kind: "rule_set",

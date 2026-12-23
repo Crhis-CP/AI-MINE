@@ -1,7 +1,8 @@
-// The events this reader tracks (TASK-1043): how far each had come when they last looked at it, which ones they are done
-// with, and when they were last on the tracking page. What is tracked is the list of saved events (local-state.ts); this
-// keeps the reader's place in each. Like that list it stays in this browser: the browser asks the public API with it, and
-// the server never learns who tracks what. No title or other content is kept.
+// What this reader tracks (TASK-1043): events, and laws with the sets of rules they belong to (TASK-1071) — how far each
+// had come when they last looked at it, which ones they are done with, and when they were last on the tracking page.
+// What is tracked is on the list of what is saved (local-state.ts); this keeps the reader's place in each. Like that list
+// it stays in this browser: the browser asks the public API with it, and the server never learns who tracks what. No
+// title or other content is kept.
 import { useEffect, useSyncExternalStore } from "react";
 import {
   cached,
@@ -18,7 +19,7 @@ import {
   writeRaw,
 } from "./local-state.ts";
 
-/** The reader's place in one event, kept under the id it was saved by. */
+/** The reader's place in one of them, kept under the id it was saved by. */
 export interface Mark {
   /**
    * How recent the latest thing was that they saw of it: when this site had it, or when they looked where the page could
@@ -27,19 +28,19 @@ export interface Mark {
   at: string;
   /** The step it stood at then (`fact_id`): what has come to stand above it is new to them too. */
   step?: string;
-  /** When they said they were done with it; it stands until the event takes another step. */
+  /** When they said they were done with it; it stands until it takes another step. */
   done?: string;
-  /** The event it has since been merged into. */
+  /** What it has since become part of: an event merged into another, a law that has a number of its own by now. */
   into?: string;
 }
-/** The place of a reader who has an event in front of them, as far as the page can tell (tracking-progress.ts `placeOf`). */
+/** The place of a reader who has it in front of them, as far as the page can tell (tracking-progress.ts `placeOf`). */
 export type Place = Partial<Pick<Mark, "at" | "step">>;
 
 interface Tracking {
   marks: Record<string, Mark>;
   /** The visit to the tracking page under way (`at` is its last sign of life), and when the one before it ended. */
   visit: { at: string; before: string | null; changed: boolean } | null;
-  /** When the events were last asked about, and which of them had moved. */
+  /** When they were last asked about, and which of them had moved. */
   check: { at: string; changed: string[] } | null;
 }
 
@@ -63,7 +64,7 @@ function parse(raw: string | null): Tracking {
   try {
     stored = record(JSON.parse(raw ?? "{}"));
   } catch {
-    // Unreadable: every event starts from the day it was saved again.
+    // Unreadable: each starts from the day it was saved again.
   }
   const visit = record(stored.visit),
     check = record(stored.check);
@@ -92,21 +93,24 @@ function subscribe(listener: () => void) {
 export const useTracking = (): Tracking => useSyncExternalStore(subscribeTracking, getTracking, () => NOTHING);
 const NOTHING: Tracking = { marks: {}, visit: null, check: null };
 
-/** The saved events: what is tracked. */
-export const trackedRefs = (): LocalStarredItem[] => getStarred().filter((ref) => ref.type === "story");
-/** The reader's place in a saved event; one saved before places were kept starts from the moment it was saved. */
+/** What is saved to see where it goes. An article is only kept to be read. */
+export type TrackedType = Exclude<LocalStarredItem["type"], "item">;
+export type TrackedRef = LocalStarredItem & { type: TrackedType };
+export const tracksOf = (refs: readonly LocalStarredItem[]) => refs.filter((ref): ref is TrackedRef => ref.type !== "item");
+export const trackedRefs = (): TrackedRef[] => tracksOf(getStarred());
+/** The reader's place in one of them; one saved before places were kept starts from the moment it was saved. */
 export const markOf = (ref: Pick<LocalStarredItem, "id" | "savedAt">, marks = getTracking().marks): Mark => marks[ref.id] ?? { at: ref.savedAt };
 
-/** Of several places in what is one event now, the reader's is the furthest one. Null without any. */
+/** Of several places in what is one thing now, the reader's is the furthest one. Null without any. */
 export const latestMark = (refs: readonly LocalStarredItem[], marks = getTracking().marks): Mark | null =>
   refs.map((ref) => markOf(ref, marks)).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0] ?? null;
 
-/** The saved references that are this event now: itself, and those merged into it. */
-function refsOf(id: string): LocalStarredItem[] {
+/** The saved references that are this one now: itself, and those that became part of it. */
+function refsOf(id: string): TrackedRef[] {
   const { marks } = getTracking();
   return trackedRefs().filter((ref) => ref.id === id || marks[ref.id]?.into === id);
 }
-/** The reader's place in an event, by the id it has now; null when they do not track it. */
+/** The reader's place in it, by the id it has now; null when they do not track it. */
 export const placeIn = (id: string): Mark | null => latestMark(refsOf(id));
 export const useIsTracked = (id: string): boolean =>
   useSyncExternalStore(
@@ -117,26 +121,33 @@ export const useIsTracked = (id: string): boolean =>
 
 const nowIso = () => new Date().toISOString();
 
-/** Begins to track an event as it stands, or stops tracking it. */
-export function toggleTracked(id: string, place: Place = {}): SaveResult {
+/** Begins to track something as it stands, or stops tracking it. */
+export function toggleTracked(id: string, place: Place = {}, type: TrackedType = "story"): SaveResult {
   const refs = refsOf(id);
   if (!refs.length) {
-    const result = toggleStar({ id, type: "story" });
+    const result = toggleStar({ id, type });
     if (result.ok) changeTracking((now) => ({ ...now, marks: { ...now.marks, [id]: { at: nowIso(), ...place } } }));
     return result;
   }
   let result: SaveResult = { ok: true, added: false };
   for (const ref of refs) {
-    const removed = removeStar(ref.id, "story");
+    const removed = removeStar(ref.id, ref.type);
     if (!removed.ok) result = removed;
   }
   return result;
 }
 
+/** What the reader saved as `from` is `id` now, whatever page finds out: a law gets another number when it has been checked line by line. */
+export function noteMoved(from: string, id: string): void {
+  const ref = trackedRefs().find((saved) => saved.id === from);
+  if (!ref || from === id || getTracking().marks[from]?.into === id) return;
+  changeTracking((now) => ({ ...now, marks: { ...now.marks, [from]: { ...markOf(ref, now.marks), into: id } } }));
+}
+
 const without = (check: Tracking["check"], ids: readonly string[]) => check && { ...check, changed: check.changed.filter((id) => !ids.includes(id)) };
 
-/** The reader has this event in front of them, as it stands at `place` where the page knows: nothing in it is new to them now. */
-export function seeStory(id: string, place: Place = {}): void {
+/** The reader has it in front of them, as it stands at `place` where the page knows: nothing in it is new to them now. */
+export function seeTracked(id: string, place: Place = {}): void {
   const ids = refsOf(id).map((ref) => ref.id);
   if (!ids.length) return;
   changeTracking((now) => {
@@ -154,7 +165,7 @@ export function seeStory(id: string, place: Place = {}): void {
   });
 }
 
-/** Done with these references to one event, as it stands at `place`; or, with null, not done after all. */
+/** Done with these references to one thing, as it stands at `place`; or, with null, not done after all. */
 export function setDone(ids: readonly string[], place: Place | null): void {
   changeTracking((now) => {
     const marks = { ...now.marks };
@@ -169,7 +180,7 @@ export function setDone(ids: readonly string[], place: Place | null): void {
 
 /** Away for longer than this, and the reader has come again. */
 const VISIT_GAP_MS = 30 * 60_000;
-/** The tracking page is being looked at. Marks of events no longer saved are dropped when a visit begins. */
+/** The tracking page is being looked at. Marks of what is no longer saved are dropped when a visit begins. */
 export function noteVisit(): void {
   const at = nowIso();
   changeTracking((now) => {
@@ -186,7 +197,7 @@ export function noteVisit(): void {
 }
 
 // --- the number beside 追踪 ---
-/** How often the events are asked about from the other pages. */
+/** How often they are asked about from the other pages. */
 const CHECK_EVERY_MS = 10 * 60_000;
 let asking = false;
 function checkWhenDue() {
@@ -211,7 +222,7 @@ const changedCount = () => {
 };
 
 /**
- * How many tracked events have moved since the reader last looked at them. Asks for it once the page has settled, at most
+ * How many of those tracked have moved since the reader last looked at them. Asks for it once the page has settled, at most
  * every ten minutes across the site, and never when nothing is tracked.
  */
 export function useTrackedChanges(): number {

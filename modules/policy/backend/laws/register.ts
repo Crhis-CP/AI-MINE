@@ -67,6 +67,9 @@ export function indexRegister(register: Register): RegisterIndex {
 
 const byDay = (a: Step, b: Step) => (a.on === b.on ? (a.document.id < b.document.id ? -1 : 1) : a.on < b.on ? -1 : 1);
 
+/** “原来”看上一次真正改动时怎么写：中间重写一遍的，往往只写了一半。前面全是重写的，用离得最近的那份。 */
+const lastChange = (steps: readonly Step[]): Step | undefined => steps.findLast((step) => step.change.change !== "restated") ?? steps.at(-1);
+
 function beforeOf(change: LawChange, earlier: Step | undefined): Before {
   if (change.change === "new") return { state: "none", text: null, step: null, found: null };
   if (change.change === "restated") return { state: "same", text: null, step: earlier ?? null, found: null };
@@ -111,18 +114,11 @@ function build(register: Register): RegisterIndex {
   for (const history of rules.values()) {
     for (const list of [history.steps, history.proposed, history.local]) list.sort(byDay);
     history.steps.forEach((step, i) => {
-      step.before = beforeOf(step.change, history.steps[i - 1]);
+      step.before = beforeOf(step.change, lastChange(history.steps.slice(0, i)));
     });
-    for (const step of history.proposed)
-      step.before = beforeOf(
-        step.change,
-        history.steps.findLast((earlier) => earlier.on <= step.on),
-      );
+    for (const step of history.proposed) step.before = beforeOf(step.change, lastChange(history.steps.filter((earlier) => earlier.on <= step.on)));
     history.local.forEach((step, i) => {
-      step.before = beforeOf(
-        step.change,
-        history.local.slice(0, i).findLast((earlier) => earlier.document.place === step.document.place),
-      );
+      step.before = beforeOf(step.change, lastChange(history.local.slice(0, i).filter((earlier) => earlier.document.place === step.document.place)));
     });
   }
   return {

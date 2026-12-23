@@ -6,7 +6,7 @@ import { createDatabaseAccess } from "@amp/backend/db";
 import * as contract from "@amp/contracts/http/laws";
 import { Policy, PolicyCard } from "@amp/contracts/http/public";
 import { normalizeSourceTime } from "@amp/contracts/time-assertion";
-import type { LawDocument } from "@amp/industry/laws";
+import { LAW_REGISTER_PUBLIC, type LawDocument } from "@amp/industry/laws";
 import { recordPolicyOriginal } from "../modules/policy/backend/core/originals.ts";
 import { POLICY_MODEL_BINDING_VERSION } from "../modules/policy/backend/core/quality-binding.ts";
 import {
@@ -21,7 +21,7 @@ import {
   lawRuleSets,
   lawSitemap,
 } from "../modules/policy/backend/laws/read.ts";
-import type { Register } from "../modules/policy/backend/laws/register.ts";
+import { LAW_REGISTER, type Register } from "../modules/policy/backend/laws/register.ts";
 import { appendSourcePolicy } from "../packages/backend/src/sources/permission-store.ts";
 import { installTestConnections } from "./direct-db-fixture.ts";
 import { sourcePolicyExample } from "./permission-fixture.ts";
@@ -151,10 +151,14 @@ const register: Register = {
 const options = { register, now: new Date("2026-12-23T02:00:00Z") };
 const documents = async (more = options) => contract.V3LawDocuments.parse(await lawDocuments(contract.LawDocumentsQuery.parse({ page_size: 100 }), more));
 
-test("库里一份文书也没有，照常给底账；底账没公开时，七种回答都是空的，站点地图和说明里也没有", async () => {
+test("库里一份文书也没有，照常给底账；底账收起来以后，七种回答都是空的，站点地图和说明里也没有", async () => {
   assert.deepEqual((await documents()).items.map((row) => row.id).sort(), ["a", "bb", "ccc", "dddd"]);
-  const closed = { now: options.now };
-  assert.equal((await documents(closed as typeof options)).total, 0);
+  // 不给定底账时读公开的那一份：开关开着，读者看得到的就是整份底账。
+  assert.equal(LAW_REGISTER_PUBLIC, true);
+  assert.equal((await documents({ now: options.now } as typeof options)).total, LAW_REGISTER.documents.length);
+  const none = { sets: [], documents: [], coverage: [] };
+  const closed = { now: options.now, register: none };
+  assert.equal((await documents(closed)).total, 0);
   const changes = contract.V3LawChanges.parse(await lawChanges(contract.LawChangesQuery.parse({}), closed));
   assert.deepEqual([changes.lead, changes.recent, changes.earlier, changes.coverage], [null, [], [], []]);
   assert.deepEqual(contract.V3LawRuleSets.parse(await lawRuleSets(contract.LawRuleSetsQuery.parse({}), closed)).items, []);
@@ -162,7 +166,7 @@ test("库里一份文书也没有，照常给底账；底账没公开时，七�
   await assert.rejects(lawBrief("a", closed), { status: 404 });
   const progress = contract.V3LawProgress.parse(await lawProgress({ ids: "a,fees" }, closed));
   assert.deepEqual([progress.items, progress.unavailable_ids], [[], ["a", "fees"]]);
-  assert.deepEqual([await lawSitemap(closed), lawLlms(), await lawFindings(options.now.getTime())], [[], {}, []]);
+  assert.deepEqual([await lawSitemap(closed), lawLlms(none), await lawFindings(options.now.getTime(), none)], [[], {}, []]);
 });
 
 test("人工下架立即算数，官网换了内容标出来并报警，同一份只列一次", async () => {
@@ -251,6 +255,17 @@ test("人工下架立即算数，官网换了内容标出来并报警，同一�
   assert.ok(!/结论 bb|"bb"|\/bb"|pol_gone|bb\/2026/.test(everywhere), "下架的那份哪里都不出现");
   const asked = await lawProgress({ ids: "pol_kept,bb,pol_gone" }, options);
   assert.deepEqual([asked.items.map((item) => item.id), asked.moved, asked.unavailable_ids], [["a"], [{ from: "pol_kept", to: "a" }], ["bb", "pol_gone"]]);
+});
+
+test("一份解读读不出来，只有它自己少了日子，单子照常打开，并留下记录", async (t) => {
+  const logged = t.mock.method(console, "error", () => {});
+  await capture("pol_torn", "2026-12-15T00:00:00Z", "Minería", { importance: 3 }, { headline_zh: "示例：读不出来的", instrument_label: "总统令" });
+  await db`UPDATE publication.policy_editions SET complete_detail='{}' WHERE policy_id='pol_torn'`;
+  const rows = (await documents()).items;
+  const torn = rows.find(({ id }) => id === "pol_torn")!;
+  assert.deepEqual([torn.headline, torn.basis, torn.effective, torn.next], ["示例：读不出来的", "basic", null, null]);
+  assert.ok(rows.some(({ id }) => id === "a"));
+  assert.match(String(logged.mock.calls[0]?.arguments[0]), /unreadable in the law lists.*pol_torn@/);
 });
 
 test("数据库读不通就报错，不拿底账假装完整", async () => {

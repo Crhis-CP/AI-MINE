@@ -275,21 +275,23 @@ test("unknown keeps its reservation; known unbilled release adjusts only its amo
   await charge("new-work-after-notice", "1");
 });
 test("the monthly reminder line is announced once when crossed and stops nothing; a stored config without it uses the repo default (TASK-0605)", async () => {
-  // A configuration stored before TASK-0605 has no reminder line; the repository default (¥400) applies.
+  // The line the Owner set on 2026-12-22 (TASK-1080); the charges below are laid around it.
+  assert.equal(defaults.usage_notice.reminder_micros, "1000000000");
+  // A configuration stored before TASK-0605 has no reminder line; the repository default applies.
   const { reminder_micros: _line, ...notice } = defaults.usage_notice;
   const stored = { ...structuredClone(defaults), usage_notice: notice };
   stored.breaker.daily_no_history_micros = "10000000000";
   stored.breaker.news_object_micros = "10000000000";
   await changeUsageProtection({ expected_version: 0, config: stored, reason: "synthetic pre-0605 config", high_risk_confirmed: true }, owner);
-  await charge("reminder-a", "350000000");
+  await charge("reminder-a", "950000000");
   let notices = (await readUsageProtection()).events.filter((e) => e.kind === "usage_notice");
   assert.equal(notices.length, 1);
-  assert.equal(notices[0]!.payload.reminder_micros, undefined, "¥350 is below the line");
+  assert.equal(notices[0]!.payload.reminder_micros, undefined, "¥950 is below the line");
   await charge("reminder-b", "100000000");
   notices = (await readUsageProtection()).events.filter((e) => e.kind === "usage_notice");
   assert.equal(notices.length, 2);
-  assert.equal(notices[0]!.payload.reminder_micros, "400000000");
-  assert.equal(notices[0]!.payload.crossed_through_micros, "400000000");
+  assert.equal(notices[0]!.payload.reminder_micros, "1000000000");
+  assert.equal(notices[0]!.payload.crossed_through_micros, "1000000000");
   const messages: Array<{ title: string; lines: string[] }> = [];
   await deliverUsageProtectionEvents(new Date(), async (title, lines) => {
     messages.push({ title, lines });
@@ -297,7 +299,7 @@ test("the monthly reminder line is announced once when crossed and stops nothing
   });
   const line = messages.find((m) => m.title === "用量提示：本月已超过提醒线");
   assert.ok(line, "the crossing notice says so in its title");
-  assert.ok(line.lines.some((l) => l.includes("每月400.0元提醒线") && l.includes("不会自动停止")));
+  assert.ok(line.lines.some((l) => l.includes("每月1000.0元提醒线") && l.includes("不会自动停止")));
   // Spending goes on; the next ¥100 step is an ordinary notice without the line.
   const before = calls;
   await charge("reminder-c", "100000000");
@@ -323,15 +325,15 @@ test("an explicitly disabled monthly reminder stays off while ordinary step noti
     ),
     "only the optional reminder can be disabled; the notice step stays positive",
   );
-  await charge("disabled-reminder-a", "450000000");
-  await charge("disabled-reminder-b", "50000000");
+  await charge("disabled-reminder-a", "950000000");
+  await charge("disabled-reminder-b", "100000000");
   assert.equal(calls, 2, "crossing the default reminder does not stop requests");
   const notices = (await readUsageProtection()).events.filter((e) => e.kind === "usage_notice");
   assert.equal(notices.length, 2, "ordinary ¥100-step notices continue");
-  assert.deepEqual(notices.map((e) => e.payload.crossed_through_micros).sort(), ["400000000", "500000000"]);
+  assert.deepEqual(notices.map((e) => e.payload.crossed_through_micros).sort(), ["1000000000", "900000000"]);
   assert.ok(
     notices.every((e) => e.payload.reminder_micros === undefined),
-    "explicit off never falls back to ¥400",
+    "explicit off never falls back to the default line",
   );
 });
 test("a reminder between notice steps fires at its own line and does not move later step notices (TASK-0605)", async () => {

@@ -35,6 +35,8 @@ export function lawPlace(code: string): LawPlace {
   };
 }
 export const inPlace = (place: LawPlace, code: string | undefined) => !code || place.code === code || place.parent?.code === code;
+/** 选的是一个省，而这是管着它的全国规定。 */
+export const nationwideFor = (place: LawPlace, code: string | undefined) => !!code && lawPlace(code).parent?.code === place.code;
 
 /** 读者认得的叫法：总统令 1366/2026、自然资规〔2026〕7号；没有文号的用名字。 */
 export function lawLabel(instrument: string | null, number: string | null, title: string) {

@@ -134,9 +134,21 @@
               "words": ["年度计划"]
             },
             {
+              "id": "invest-stable-report",
+              "item": "税负稳定的公司还要报",
+              "full": "拿到税负稳定的公司每年还要报",
+              "words": ["稳定期", "estabilidad fiscal"]
+            },
+            {
               "id": "invest-change",
-              "item": "项目有变动",
-              "full": "项目有变动要报"
+              "item": "公司或项目有变动",
+              "full": "公司或项目有变动要报"
+            },
+            {
+              "id": "invest-unfiled",
+              "item": "漏交申报会怎样",
+              "full": "漏交年度申报会怎样",
+              "words": ["停优惠", "注销登记", "年度申报"]
             },
             {
               "id": "invest-audit",
@@ -256,8 +268,8 @@
         }
       ],
       "derived": {
-        "1": "ejercicio fiscal en el que se produzca la habilitación 即投用那一年",
-        "3": "un tercio por año 即每年三分之一",
+        "第 1 年": "ejercicio fiscal en el que se produzca la habilitación，即投用那一年",
+        "分 3 年": "un tercio por año，即每年三分之一",
         "12": "增值税按月申报，doce períodos fiscales 即 12 个月",
         "1993-06-02": "法律没写生效日，按公布满 8 天后算（当时的《民法典》第2条）",
         "2001-06-02": "第25.429号法律 2001 年 6 月 1 日公布，第11条：从公布第二天起生效",
@@ -278,7 +290,12 @@
       "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/219869/20191028",
       "dates": {
         "signed": "2019-10-24",
-        "published": "2019-10-28"
+        "published": "2019-10-28",
+        "effective": "2019-10-28"
+      },
+      "starts": {
+        "clause": "第19条",
+        "quote": "La presente resolución comenzará regir a partir de su publicación en el Boletín Oficial."
       },
       "checked": {
         "on": "2026-12-23",
@@ -524,7 +541,7 @@
         {
           "rule": "invest-vat-days",
           "change": "changed",
-          "now": "矿业秘书处 30 个工作日内审完，税务局再在 30 个工作日内决定",
+          "now": "矿业秘书处 30 个工作日内审完，税务局再在 30 个工作日内决定；要补材料的，从补齐那天算",
           "before": "矿业局 20 个工作日内要求补材料，没写多久审完；税务局受理后 60 个工作日内决定",
           "before_from": {
             "title": "税务局第1641/2004号和矿业秘书处第11/2004号联合决议",
@@ -532,8 +549,9 @@
             "clause": "第5、10条",
             "quote": "requerirá, dentro de los VEINTE (20) días hábiles administrativos inmediatos siguientes al de la presentación, que se subsanen las omisiones o deficiencias observadas … dentro del plazo de SESENTA (60) días hábiles administrativos contados a partir de la fecha en que la solicitud resulte formalmente admisible"
           },
+          "note": "税务局那 30 个工作日从正式受理算，还有材料没补齐的不算。过了期限还没补的，矿业秘书处从期限到的那天算。",
           "clause": "附件第14条之二",
-          "quote": "deberá expedirse sobre la pertinencia técnica de la solicitud dentro del plazo de TREINTA (30) días hábiles administrativos … el que no podrá exceder de TREINTA (30) días hábiles administrativos contados desde la admisibilidad formal de la solicitud",
+          "quote": "deberá expedirse sobre la pertinencia técnica de la solicitud dentro del plazo de TREINTA (30) días hábiles administrativos contados desde la presentación de la solicitud o, en caso de mediar requerimientos de información o documentación adicional, desde la fecha de su cumplimiento o desde el vencimiento del plazo otorgado para la subsanación … el que no podrá exceder de TREINTA (30) días hábiles administrativos contados desde la admisibilidad formal de la solicitud, siempre que no existan requerimientos pendientes de cumplimiento",
           "in": "anexo"
         },
         {
@@ -574,13 +592,14 @@
           "rule": "invest-plan",
           "change": "changed",
           "now": "财年结束后 30 个工作日内报；计划可以自己改，年报里说明",
-          "before": "细则没写哪天报；计划也可以自己改，改动最迟次年3月31日和登记更新一起报",
+          "before": "最迟每年3月31日报当年的计划",
           "before_from": {
-            "title": "旧细则，第2686/1993号令",
-            "url": "https://www.argentina.gob.ar/normativa/nacional/norma-9373/texto",
-            "clause": "第2、25条",
-            "quote": "Las comunicaciones sobre las modificaciones anuales deberán ser presentadas hasta el 31 de marzo del año siguiente … éste podrá introducir libremente modificaciones a dicho programa sin necesidad de autorización, pero deberá informarlas a la autoridad de aplicación anualmente, en la misma oportunidad que se establece en el Artículo 2, párrafo cuarto"
+            "title": "第59/2025号决议附件（2025年7月换过一次的登记程序）",
+            "url": "https://www.argentina.gob.ar/normativa/nacional/norma-415457/texto",
+            "clause": "第9条b项",
+            "quote": "Anualmente, y hasta el 31 de marzo de cada año deberán presentar a la Autoridad de Aplicación la declaración jurada que establece el artículo 25 de la ley 24.196 y sus modificatorias respecto de las tareas e inversiones que proyectan realizar para el año en curso"
           },
+          "note": "计划可以自己改，原来就有（旧细则第25条）。",
           "clause": "附件第25条",
           "quote": "deberá ser presentada, anualmente, dentro de los TREINTA (30) días hábiles administrativos contados desde el cierre del ejercicio fiscal inmediato anterior … podrá introducir libremente modificaciones al programa de inversión proyectado sin necesidad de autorización previa, pero deberá informarlas",
           "in": "anexo"
@@ -732,7 +751,7 @@
         {
           "rule": "invest-vat-how",
           "change": "changed",
-          "now": "在税务局 SIR 系统申请，一年最多 4 次（3、6、9、12 月），附独立会计师报告",
+          "now": "在税务局 SIR 系统申请，一年最多 4 次：3、6、9、12 月各算一期，下个月 1 日起才能交；附独立会计师报告",
           "before": "先交矿业局，一年最多 2 次，也要附独立会计师报告",
           "before_from": {
             "title": "税务局第1641/2004号和矿业秘书处第11/2004号联合决议",
@@ -742,7 +761,7 @@
           },
           "note": "一起作废的第1.761号决议只管一件事：申请要用税务局的专用程序填。",
           "clause": "附件三B章b项、E章",
-          "quote": "Podrán presentarse hasta un máximo de CUATRO (4) solicitudes por año calendario -coincidentes con los meses de marzo, junio, septiembre y diciembre- … deberá acompañarse -en todos los casos- de un informe profesional … El informe deberá ser extendido por contador público independiente",
+          "quote": "Podrán presentarse hasta un máximo de CUATRO (4) solicitudes por año calendario -coincidentes con los meses de marzo, junio, septiembre y diciembre-, a partir del primer día del mes inmediato siguiente al de la finalización de aquel al que corresponda la solicitud … deberá acompañarse -en todos los casos- de un informe profesional … El informe deberá ser extendido por contador público independiente",
           "in": "anexo"
         },
         {
@@ -767,12 +786,9 @@
         }
       ],
       "derived": {
-        "3": "marzo",
-        "6": "junio",
-        "9": "septiembre",
-        "12": "diciembre",
-        "2026": "第3条：período de solicitud de recupero marzo 2026",
-        "12 月": "diciembre"
+        "3、6、9、12 月": "marzo、junio、septiembre、diciembre",
+        "2026 年 3 月": "第3条：período de solicitud de recupero marzo 2026",
+        "1 日": "primer día del mes inmediato siguiente"
       }
     },
     {
@@ -890,6 +906,7 @@
           "rule": "invest-vat-how",
           "change": "changed",
           "now": "先在税务局 SIR 系统申请（一年最多 4 次），再到网上办事平台把发票和付款凭证交给矿业秘书处",
+          "note": "一年 4 次：3、6、9、12 月各算一期，下个月 1 日起才能交；税务局那边要附独立会计师报告（第5879/2026号决议附件）。",
           "clause": "附件第3、4条",
           "quote": "El trámite del pedido de devolución se iniciará en el Sistema Integral de Recupero (en adelante, SIR) … el beneficiario deberá iniciar un expediente electrónico ante la Secretaría de Minería mediante la Plataforma de Trámites a Distancia … Las facturas correspondientes a los bienes y servicios adquiridos … Las órdenes y comprobantes de pago que acrediten el pago total",
           "in": "anexo"
@@ -913,7 +930,9 @@
       ],
       "derived": {
         "4": "一年最多 4 次来自税务局第5879/2026号决议附件三，这份没改",
-        "2003": "第1089/2003号令第5条加的旧细则第14条之二"
+        "2003": "第1089/2003号令第5条加的旧细则第14条之二",
+        "3、6、9、12 月": "第5879/2026号决议附件：marzo, junio, septiembre y diciembre，这份没改",
+        "1 日": "第5879/2026号决议附件：a partir del primer día del mes inmediato siguiente，这份没改"
       },
       "repeals": [
         {
@@ -961,8 +980,61 @@
           "rule": "invest-register",
           "change": "changed",
           "now": "在网上办事平台（TAD）办，进新的矿业投资登记系统（RIM）；一个项目交一份材料",
+          "before": "在网上办事平台（TAD）办，或者直接递交给主管部门",
+          "before_from": {
+            "title": "第59/2025号决议附件（2025年7月换过一次的登记程序）",
+            "url": "https://www.argentina.gob.ar/normativa/nacional/norma-415457/texto",
+            "clause": "第1条",
+            "quote": "deberá realizarse a través de la Plataforma de Trámites a Distancia (TAD) … o por presentación dirigida a la Autoridad de Aplicación de la ley 24.196 y sus modificatorias"
+          },
           "clause": "附件第1、3条",
           "quote": "Todo trámite vinculado con el Régimen de la Ley de Inversiones Mineras deberá realizarse a través de la Plataforma de Trámites a Distancia (TAD) … a los fines de su inscripción en el Registro de Inversiones Mineras de la ley 24.196 y sus modificatorias deberán presentar la siguiente documentación: a) Informe técnico del Proyecto Minero: deberá confeccionarse un informe por cada proyecto de su titularidad",
+          "in": "anexo"
+        },
+        {
+          "rule": "invest-change",
+          "change": "changed",
+          "now": "最迟次年3月31日更新登记；公司改名、合并、分立或解散的，一发生就报",
+          "before": "改名、改公司类型或重组的，跟下一次年度申报一起报就行；别的变动最迟次年3月31日报",
+          "before_from": {
+            "title": "第59/2025号决议附件（2025年7月换过一次的登记程序）",
+            "url": "https://www.argentina.gob.ar/normativa/nacional/norma-415457/texto",
+            "clause": "第8、9条",
+            "quote": "deberán informar a la Autoridad de Aplicación al momento de presentar la primera declaración jurada anual obligatoria posterior a las modificaciones realizadas … Anualmente y hasta el 31 de marzo del año siguiente se deberán comunicar las modificaciones a las condiciones de inscripción"
+          },
+          "clause": "附件第11、13条",
+          "quote": "deberán comunicar a la Autoridad de Aplicación, las modificaciones de su denominación, tipo societario o reorganización, fusiones, escisiones, disoluciones y/o liquidaciones societarias … Las modificaciones detalladas en el presente capítulo deberán informarse tan pronto como se produzcan o, a más tardar, en el plazo establecido en el artículo 2° bis … deberán comunicarlas a la Autoridad de Aplicación hasta el 31 de marzo del año siguiente",
+          "in": "anexo"
+        },
+        {
+          "rule": "invest-unfiled",
+          "change": "changed",
+          "now": "连续满 2 年缺一份或几份年度申报的，可以先停优惠；通知后 10 个工作日内不补也不答复的，可能被注销登记",
+          "before": "连续超过 2 年、所有年度申报都没交的，停优惠；10 个工作日内不补也不答复，可能被注销，这点一样",
+          "before_from": {
+            "title": "第59/2025号决议附件（2025年7月换过一次的登记程序）",
+            "url": "https://www.argentina.gob.ar/normativa/nacional/norma-415457/texto",
+            "clause": "第12条a项",
+            "quote": "ha omitido por un periodo superior a dos (2) años consecutivos la presentación de todas las declaraciones juradas previstas en el artículo 9° del presente anexo se dispondrá la suspensión preventiva en el goce de los beneficios otorgados por la ley hasta que subsanen las omisiones detectadas … se le otorgará un plazo de diez (10) días hábiles administrativos para subsanar la omisión o manifestar si cesó su intención de continuar en el registro. Vencido el plazo sin recibirse respuesta … se podrá disponer la baja en el registro"
+          },
+          "note": "没满 2 年也可能受罚：催告的期限过了还不交，可以罚 10 到 200 份最低工资、停进口免税 1 到 5 年，或者取消登记（矿业投资法第28、29条）。说的是自己做矿的公司，矿业服务商漏交的另有规定（附件第20条）。用免税进口的设备还没解除限制的，不直接注销，先立案查。",
+          "clause": "附件第19条a项",
+          "quote": "Cuando se verifique que un beneficiario inscripto ha omitido, por un periodo igual o superior a dos (2) años consecutivos, la presentación de una o varias de las declaraciones juradas previstas en el artículo 13 del presente anexo, podrá disponer la suspensión preventiva en el goce de los beneficios previstos en la ley 24.196 y sus modificatorias hasta que subsane dicha falta. La suspensión preventiva le será notificada, otorgándole un plazo de diez (10) días hábiles administrativos para regularizar su situación o manifestar su voluntad de no continuar en el Registro de Inversiones Mineras. Vencido dicho plazo sin que se hubiera recibido respuesta, y siempre que el beneficiario no hubiese hecho uso del beneficio previsto en el artículo 21 de la ley 24.196 y sus modificatorias o, habiéndolo hecho, hubiera desafectado los bienes importados al amparo de dicho régimen, podrá disponerse su baja en el registro. Caso contrario, corresponderá iniciar las actuaciones sumariales que correspondan",
+          "in": "anexo"
+        },
+        {
+          "rule": "invest-stable-report",
+          "change": "changed",
+          "now": "所得税申报截止后 30 个工作日内，报上一财年的税负",
+          "before": "最迟每年3月31日报上一财年的税负",
+          "before_from": {
+            "title": "第59/2025号决议附件（2025年7月换过一次的登记程序）",
+            "url": "https://www.argentina.gob.ar/normativa/nacional/norma-415457/texto",
+            "clause": "第9条c项",
+            "quote": "Anualmente y hasta el 31 de marzo del año siguiente, las empresas que hubieran obtenido el beneficio de estabilidad fiscal contemplado en el artículo 8° de la ley 24.196 y sus modificatorias, deberán presentar una declaración jurada informando la carga tributaria correspondiente al ejercicio fiscal anterior"
+          },
+          "clause": "附件第13条d项",
+          "quote": "Anualmente y dentro de los treinta (30) días hábiles administrativos contados a partir del vencimiento del plazo para la presentación de la declaración jurada del Impuesto a las Ganancias ante la ARCA, las empresas que hubieran obtenido el beneficio de estabilidad fiscal contemplado en el artículo 8° de la ley 24.196 y sus modificatorias, deberán presentar una declaración jurada en la que informen la carga tributaria correspondiente al ejercicio fiscal inmediato anterior",
           "in": "anexo"
         },
         {
@@ -992,10 +1064,11 @@
         },
         {
           "item": "停着的项目",
-          "change": "changed",
-          "now": "连续 2 年没有投资也没有生产，可能被注销登记",
+          "change": "new",
+          "now": "连续 2 年没有投资也没有生产，通知项目方以后，可能被注销登记",
+          "note": "原来的登记程序（第59/2025号决议附件）没有这一条。",
           "clause": "附件第12条",
-          "quote": "Proyecto que no registra inversiones ni producción … Cuando el proyecto se encuentre inactivo por el término de dos (2) o más años consecutivos la Dirección Nacional de Inversiones Mineras podrá dar de baja el proyecto",
+          "quote": "Proyecto que no registra inversiones ni producción … Cuando el proyecto se encuentre inactivo por el término de dos (2) o más años consecutivos la Dirección Nacional de Inversiones Mineras podrá dar de baja el proyecto, previa notificación al beneficiario",
           "in": "anexo"
         }
       ],
@@ -1003,17 +1076,29 @@
         {
           "every": "03-31",
           "kind": "file",
-          "what": "矿业服务商交上一年的收入证明；项目有变动的更新登记",
+          "what": "公司或项目有变动的，更新登记",
           "who": "登记过的公司",
-          "clause": "附件第13、14条",
-          "quote": "deberán comunicarlas a la Autoridad de Aplicación hasta el 31 de marzo del año siguiente … La declaración jurada deberá presentarse hasta el 31 de marzo del año siguiente",
+          "rule": "invest-change",
+          "clause": "附件第11、13条",
+          "quote": "Las modificaciones detalladas en el presente capítulo deberán informarse tan pronto como se produzcan o, a más tardar, en el plazo establecido en el artículo 2° bis … deberán comunicarlas a la Autoridad de Aplicación hasta el 31 de marzo del año siguiente",
+          "in": "anexo"
+        },
+        {
+          "every": "03-31",
+          "kind": "file",
+          "what": "交上一年的收入证明（第482/2026号令写的是早于 3月31日）",
+          "who": "登记过的矿业服务商",
+          "rule": "invest-service",
+          "clause": "附件第14条",
+          "quote": "La declaración jurada deberá presentarse hasta el 31 de marzo del año siguiente",
           "in": "anexo"
         }
       ],
       "derived": {
-        "2018": "原来的登记程序是 2018年12月27日第30/2018号决议的附件（第1条把它换掉）；60% 和 3月31日见第21/2026号决议附件第6页的引述"
+        "2018": "原来的登记程序是 2018年12月27日第30/2018号决议的附件（第1条把它换掉）；60% 和 3月31日见第21/2026号决议附件第6页的引述",
+        "200 份": "第24.196号法律第29条，这份没改：desde un mínimo de DIEZ (10) salarios mínimos, vitales y móviles hasta un máximo de DOSCIENTOS (200) salarios mínimos, vitales y móviles",
+        "1 到 5 年": "第24.196号法律第29条，这份没改：Suspensión de UNO (1) a CINCO (5) años en los beneficios previstos en el artículo 21 de la presente ley"
       },
-      "open": ["原来的登记程序（第30/2018号决议的附件）没取到全文，除了服务商的 60%，别的地方改了多少不清楚。"],
       "repeals": [
         {
           "title": "第30/2018号决议的附件和第4条"
@@ -1071,15 +1156,22 @@
       "importance": 4,
       "themes": ["trade_transport", "tax_finance"],
       "headline": "矿业设备免税进口不用再等许可，交声明就行",
-      "summary": "以前先拿许可、180 天内用掉。现在交“矿业用途声明”，5 个工作日内审完转海关，登记还在就一直有效。海关的配套规定 2026年10月20日起生效，之前交的申请照旧办法办。",
+      "summary": "以前先拿许可、180 天内用掉。现在交“矿业用途声明”，5 个工作日内审完转海关，登记还在、没被暂停优惠，就一直有效。海关的配套规定 2026年10月20日起生效，之前交的申请照旧办法办。",
       "changes": [
         {
           "rule": "invest-import-how",
           "change": "changed",
-          "now": "每次进口交一份“矿业用途声明”，最多 30 项；登记有效，声明就一直有效",
+          "now": "每次进口交一份“矿业用途声明”，最多 30 项；登记有效、没被暂停享受优惠，声明就一直有效",
+          "before": "先申请进口许可，180 天内有效",
+          "before_from": {
+            "title": "矿业政策秘书处第89/2019号决议",
+            "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/219869/20191028",
+            "clause": "第8条",
+            "quote": "La autorización para la importación tendrá plazo de validez de CIENTO OCHENTA (180) días desde su aprobación."
+          },
           "from": "2026-10-20",
           "clause": "附件一第5、9条",
-          "quote": "una declaración jurada de destino minero por cada operación de importación, la cual podrá comprender hasta un máximo de treinta (30) ítems … La declaración jurada mantendrá su vigencia y validez mientras el beneficiario conserve su inscripción en el registro",
+          "quote": "una declaración jurada de destino minero por cada operación de importación, la cual podrá comprender hasta un máximo de treinta (30) ítems … La declaración jurada mantendrá su vigencia y validez mientras el beneficiario conserve su inscripción en el registro de la ley 24.196 y no se encuentre suspendido en el uso de los beneficios del régimen",
           "in": "anexo1"
         },
         {
@@ -1123,10 +1215,27 @@
         {
           "who": "进口设备的公司",
           "modality": "must",
-          "action": "报告设备挪地方、换项目或损坏",
-          "when": "15 天内",
+          "action": "报告设备长期换了地方、换项目或损坏",
+          "when": "发生后 15 天内",
           "clause": "附件一第18条",
           "quote": "deberá comunicar a la Dirección Nacional de Inversiones Mineras, dentro de los quince (15) días corridos de producido el hecho, toda circunstancia que pueda modificar la situación de los bienes",
+          "in": "anexo1"
+        },
+        {
+          "who": "要把进口设备送去修理或翻新的公司",
+          "modality": "must",
+          "action": "通知主管部门；临时运出国去修的，还要等矿业投资局确认；修好运回矿上，10 个工作日内再报一次",
+          "when": "运走以前",
+          "clause": "附件一第19条",
+          "quote": "podrán ser trasladados dentro del territorio nacional o reexportados temporalmente para su reparación o reacondicionamiento, previa notificación a la Autoridad de Aplicación … Tratándose de una reexportación temporal, se requerirá la validación del traslado de la Dirección de Inversiones Mineras. … comunicar el reingreso del bien al destino minero que motivó su importación dentro de los diez (10) días hábiles administrativos de producido",
+          "in": "anexo1"
+        },
+        {
+          "who": "要把进口设备改作矿业以外用途的公司",
+          "modality": "must",
+          "action": "先拿到批准",
+          "clause": "附件一第21条",
+          "quote": "se entiende por desafectación el destino de los bienes a usos permanentes o transitorios en actividades ajenas a las mineras … La desafectación requerirá autorización previa.",
           "in": "anexo1"
         }
       ],

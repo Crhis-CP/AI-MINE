@@ -39,10 +39,16 @@ export function nextYearly(monthDay: string, today: string): string {
   return at(year) >= today ? at(year) : at(year + 1);
 }
 
+/** 和所有人有关的日子：一个项目自己的期限不算，它的环评公开征求意见谁都能提，算。 */
+export const forEveryone = (day: LawDay) => !day.one_project || day.kind === "comment";
+
+/** 一个日子单独拿出来说时，先说是谁的事；话里已经提到的不重复。 */
+export const dayLine = ({ who, what }: Pick<LawDay, "who" | "what">) => (who && !what.includes(who) ? `${who}：${what}` : what);
+
 /** 卡片上只提一个日子：先看只有一次的，没有再看每年都有的；附条件的不提。 */
 export function nextDay(days: readonly LawDay[]): LawListed["next"] {
   const firm = days.filter((d) => d.condition === null);
   const day = firm.find((d) => !d.every) ?? firm[0];
-  return day ? { kind: day.kind, date: day.date, what: day.what } : null;
+  return day ? { kind: day.kind, date: day.date, what: dayLine(day) } : null;
 }
 export const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);

@@ -1,5 +1,5 @@
-// How far an event has come since the reader's place in it (TASK-1043). Apart from the store (tracking.ts), which every page
-// loads: only the pages that show an event's steps and the check behind the number need it.
+// How far an event, a law or a set of rules has come since the reader's place in it (TASK-1043, TASK-1071). Apart from the
+// store (tracking.ts), which every page loads: only the pages that show its steps and the check behind the number need it.
 import type { Mark, Place } from "./tracking.ts";
 
 /** What a step is told by: its name, and when this site first had it, null for one it had before it kept that time. */

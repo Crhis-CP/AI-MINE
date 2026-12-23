@@ -18,6 +18,7 @@ import { NO_FILINGS, type ServedVersion, type ShellData } from "../shell/data.ts
 import { MobileFooter, SiteFooter } from "../shell/Footer.tsx";
 import { SiteHeader } from "../shell/Header.tsx";
 import { NewsScope } from "../shell/NewsScope.tsx";
+import { OfflineNotice, unreached } from "../shell/Offline.tsx";
 import { MobileTabBar, PhoneFallbackBar } from "../shell/Phone.tsx";
 import type { Route } from "./+types/layout";
 
@@ -79,6 +80,7 @@ function Shell({ scope = true, children }: { scope?: boolean; children: ReactNod
     <SearchProvider>
       <div className="flex min-h-dvh flex-col bg-bg text-ink">
         <NavigationProgress />
+        <OfflineNotice />
         <a
           href="#main"
           className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-control focus:bg-surface focus:px-3 focus:py-2"
@@ -122,14 +124,20 @@ export function ErrorBoundary() {
   const { pathname, search } = useLocation();
   const locale = localeOf(pathname);
   const words = wordsFor(locale);
-  const notFound = isRouteErrorResponse(error) && error.status === 404;
+  // What was taken down is not there either; trying again would not bring it back.
+  const notFound = isRouteErrorResponse(error) && (error.status === 404 || error.status === 410);
+  const [title, body] = notFound
+    ? [words.notFound, words.notFoundBody]
+    : unreached(error)
+      ? [words.unreached, words.unreachedBody]
+      : [words.unavailable, words.unavailableBody];
   return (
     <Shell>
-      <title>{`${notFound ? words.notFound : words.unavailable} · ${SITE.webName}`}</title>
+      <title>{`${title} · ${SITE.webName}`}</title>
       <meta name="robots" content="noindex" />
       <div className="mx-auto max-w-[520px] px-2 py-14 text-center lg:py-24">
-        <h1 className="text-[22px] font-bold leading-[30px]">{notFound ? words.notFound : words.unavailable}</h1>
-        <p className="mt-2 text-[15px] leading-6 text-ink-3">{notFound ? words.notFoundBody : words.unavailableBody}</p>
+        <h1 className="text-[22px] font-bold leading-[30px]">{title}</h1>
+        <p className="mt-2 text-[15px] leading-6 text-ink-3">{body}</p>
         <div className="mt-7 flex flex-wrap justify-center gap-3">
           {!notFound && (
             // The same address read afresh: it works before the page's scripts do, and whatever they were holding is dropped.

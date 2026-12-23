@@ -41,6 +41,8 @@ const STATIC = new Set([
   "/agent",
   "/metals",
   "/policies",
+  "/policies/rules",
+  "/policies/all",
   "/policies/reports",
 ]);
 /**
@@ -65,6 +67,7 @@ const DYNAMIC: ReadonlyArray<{ route: string; pattern: RegExp; keep: boolean; va
   { route: "/topics/:slug/page/:page", pattern: /^\/topics\/([^/]+)\/page\/(\d{1,4})$/, keep: false },
   { route: "/topics/:slug", pattern: /^\/topics\/([^/]+)$/, keep: true },
   { route: "/policies/reports/:id", pattern: /^\/policies\/reports\/([^/]+)$/, keep: true },
+  { route: "/policies/rules/:id", pattern: /^\/policies\/rules\/([^/]+)$/, keep: true },
   { route: "/policies/:id/history", pattern: /^\/policies\/([^/]+)\/history$/, keep: false },
   { route: "/policies/:id", pattern: /^\/policies\/([^/]+)$/, keep: true },
   { route: "/policy-threads/:id", pattern: /^\/policy-threads\/([^/]+)$/, keep: true },

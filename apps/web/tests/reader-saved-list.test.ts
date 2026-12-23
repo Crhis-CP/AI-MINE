@@ -1,27 +1,15 @@
-// What the list of saved articles (TASK-0944) works out before it draws: which period a save belongs to by the
-// reader's own calendar, the order within a period, the counts by kind, the hundred-at-a-time read, a regulation's
-// readable title, a source's own name and how much of the ring is drawn. The page is checked in reader-saved.test.ts.
+// What the list of saved articles (TASK-0944) works out before it draws: which saves are its own, which period a save
+// belongs to by the reader's own calendar, the order within a period, the hundred-at-a-time read, a source's own name and
+// how much of the ring is drawn. The page is checked in reader-saved.test.ts.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  backupName,
-  batches,
-  groupSaved,
-  keyOf,
-  kindCounts,
-  kindOf,
-  periodOf,
-  policyName,
-  ringOffset,
-  type Saved,
-  savedArticles,
-  sourceName,
-} from "../reader/saved/list.ts";
+import type { LocalStarredItem } from "../app/lib/local-state.ts";
+import { backupName, batches, groupSaved, periodOf, ringOffset, savedArticles, sourceName } from "../reader/saved/list.ts";
 
 // Wednesday 2026-12-09, a quarter past three in the afternoon on the reader's device.
 const NOW = new Date(2026, 11, 9, 15, 15);
 const local = (day: number, hour = 12, minute = 0) => new Date(2026, 11, day, hour, minute).toISOString();
-const ref = (id: string, savedAt: string, type: Saved["type"] = "item"): Saved => ({ id, type, savedAt });
+const ref = (id: string, savedAt: string, type: LocalStarredItem["type"] = "item"): LocalStarredItem => ({ id, type, savedAt });
 
 test("a save is of today, of the six days before, or earlier, by the device's own days", () => {
   assert.equal(periodOf(local(9, 15, 14), NOW), "today");
@@ -38,8 +26,8 @@ test("the list is newest first under the periods that have something, and nothin
   const refs = [
     ref("old", local(1)),
     ref("now", local(9, 15)),
-    ref("monday", local(7), "policy"),
-    ref("morning", local(9, 8), "policy"),
+    ref("monday", local(7)),
+    ref("morning", local(9, 8)),
     ref("unreadable", "?"),
     ref("friday", local(4)),
   ];
@@ -52,7 +40,7 @@ test("the list is newest first under the periods that have something, and nothin
       ["earlier", ["old", "unreadable"]],
     ],
   );
-  assert.deepEqual(groups.flatMap((group) => group.refs.map(keyOf)).sort(), refs.map(keyOf).sort());
+  assert.deepEqual(new Set(groups.flatMap((group) => group.refs)), new Set(refs));
   assert.deepEqual(
     groupSaved([ref("a", local(9, 10)), ref("b", local(9, 10))], NOW).map((group) => [group.period, group.refs.map((each) => each.id)]),
     [["today", ["a", "b"]]],
@@ -61,20 +49,12 @@ test("the list is newest first under the periods that have something, and nothin
   assert.deepEqual(groupSaved([], NOW), []);
 });
 
-test("kinds are counted, and an address names one of them or none", () => {
-  const all = [ref("a", local(9)), { id: "b", type: "story" as const, savedAt: local(9) }, ref("c", local(9)), ref("d", local(9), "policy")];
-  const articles = savedArticles(all);
+test("the list holds the articles; events and laws are the tracking board's (TASK-1043, TASK-1071)", () => {
+  const all = [ref("a", local(9)), ref("b", local(9), "story"), ref("c", local(9)), ref("d", local(9), "policy")];
   assert.deepEqual(
-    articles.map((each) => each.id),
-    ["a", "c", "d"],
-    "the events are the tracking board's (TASK-1043)",
+    savedArticles(all).map((each) => each.id),
+    ["a", "c"],
   );
-  assert.deepEqual(kindCounts(articles), { item: 2, policy: 1 });
-  assert.deepEqual(kindCounts([]), { item: 0, policy: 0 });
-  assert.equal(kindOf("policy"), "policy");
-  assert.equal(kindOf("item"), "item");
-  for (const other of [null, "", "all", "saved", "story", "items"]) assert.equal(kindOf(other), null);
-  assert.equal(keyOf({ type: "policy", id: "x1" }), "policy:x1");
 });
 
 test("the saved-items read takes a hundred identifiers at a time", () => {
@@ -87,14 +67,6 @@ test("the saved-items read takes a hundred identifiers at a time", () => {
   assert.deepEqual(parts.flat(), ids);
   assert.deepEqual(batches([]), []);
   assert.deepEqual(batches(["a", "b", "c"], 2), [["a", "b"], ["c"]]);
-});
-
-test("a regulation is named by its Chinese title, else its official title, without a part marker", () => {
-  assert.equal(policyName({ title: "合成矿业法修正案", original_title: "Ley Sintética", instrument_number: "24.196" }), "合成矿业法修正案");
-  assert.equal(policyName({ title: "文书 0839/2026", original_title: "RESOLUCIÓN 0839/2026", instrument_number: "0839/2026" }), "RESOLUCIÓN 0839/2026");
-  assert.equal(policyName({ title: " ", original_title: "Decreto 12", instrument_number: null }), "Decreto 12");
-  assert.equal(policyName({ title: "合成条例 - Parte 2/3", original_title: "Reglamento", instrument_number: null }), "合成条例");
-  assert.equal(policyName({ title: "(P 1/2)", original_title: "x", instrument_number: null }), "(P 1/2)", "a title that is only a marker stays as it is");
 });
 
 test("a source is named without its section; the backup file carries the day; the ring shows the share used", () => {
