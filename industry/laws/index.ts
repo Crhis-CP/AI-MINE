@@ -111,6 +111,8 @@ export interface LawDocument {
   aliases?: string[];
   attachments?: { id: string; title: string; url: string | null }[];
   dates: { signed?: string; published: string; effective?: string | null; comment_until?: string; expires?: string };
+  /** 写着从哪天起施行（和管几年）的那一句；核对时照它重算生效日、到期日。法律自己没写的不填，算法写进 derived。 */
+  starts?: { clause: string; quote: string; in?: string };
   /** 哪天对过原文；sha256 是当时官方正文（去掉标签和空白）的指纹，用来发现官网换了内容。 */
   checked: { on: string; sha256: string };
   /** 哪天补进底账；首批（LAW_FIRST_BATCH）不写。追踪它的读者靠这个知道哪几份是新来的，写了就不再改。 */

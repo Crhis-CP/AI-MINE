@@ -240,6 +240,7 @@ export function quotesOf(document: LawDocument) {
     ...(document.comment_how
       ? [{ where: "怎么提意见", quote: document.comment_how.quote, text: document.comment_how.text, from: document.comment_how.in }]
       : []),
+    ...(document.starts ? [{ where: "从哪天起施行", quote: document.starts.quote, text: "", from: document.starts.in }] : []),
   ];
 }
 
@@ -320,7 +321,45 @@ export function registerProblems(files: readonly LawFile[], places: ReadonlySet<
     }
   }
   for (const [rule, set] of rules) if (!touched.has(rule)) say(set, `规则 ${rule} 没有哪份文件写过`);
-  return [...problems, ...historyProblems(sets, documents), ...oldTextProblems(documents)];
+  return [...problems, ...documents.flatMap(startProblems), ...historyProblems(sets, documents), ...oldTextProblems(documents)];
+}
+
+function dayAfter(day: string, days: number, years = 0): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y! + years, m! - 1, d! + days)).toISOString().slice(0, 10);
+}
+
+/**
+ * 生效日、到期日照官方那一句重算一遍：写了日期的就是那天，“公布次日”加一天，“有效期 N 年”到满 N 年的前一天。
+ * 没写日期、又不是公布当天的，算法要写进 derived，读者看得到这天是怎么来的。
+ */
+function startProblems({ id, dates, starts, derived = {} }: LawDocument): string[] {
+  const { signed, published, effective, expires } = dates;
+  if (!effective) return starts || expires ? [`${id}：有施行的那一句或到期日，却没写生效日`] : [];
+  if (!starts) return derived[effective] ? [] : [`${id}：生效日没有出处；抄下写着它的那一句，法律自己没写的把算法写进 derived`];
+  const { quote } = starts;
+  const two = (value: number) => String(value).padStart(2, "0");
+  const written = daysInSource(quote).flatMap(({ y, m, d }) => (y && d ? [`${y}-${two(m)}-${two(d)}`] : []));
+  const told = written.length
+    ? written
+    : /h[áa]biles|工作日/i.test(quote)
+      ? [effective] // 要扣掉假日，照 derived 里写的算法看
+      : /siguiente/i.test(quote)
+        ? [dayAfter(published, 1)]
+        : /publicaci[óo]n/i.test(quote)
+          ? [published]
+          : /suscripci[óo]n|dictado/i.test(quote)
+            ? [signed]
+            : /(?:发布|公布|印发|下发)之日/.test(quote)
+              ? [published, signed]
+              : [];
+  const problems: string[] = [];
+  if (!told.includes(effective)) problems.push(`${id}：生效日写的是 ${effective}，和原文“${quote}”对不上`);
+  if (!written.length && effective !== published && !derived[effective]) problems.push(`${id}：生效日 ${effective} 是推算的，算法要写进 derived`);
+  const years = quote.match(/有效期为?\s*(\d+|[一二三四五六七八九十]+)\s*年/)?.[1];
+  const end = years ? dayAfter(effective, -1, chineseNumber(years) ?? Number(years)) : expires && derived[expires] ? expires : undefined;
+  if (expires !== end) problems.push(`${id}：到期日写的是 ${expires ?? "没有"}，照原文算是 ${end ?? "没有"}`);
+  return problems;
 }
 
 /** 读者会看到“原来怎样没查到”的，文件的“还没弄清”里要说明旧条文没取到。草案接现行的那一步，地方的只接同一个地方的。 */

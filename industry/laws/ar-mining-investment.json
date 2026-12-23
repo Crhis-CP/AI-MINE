@@ -332,6 +332,10 @@
         "published": "2024-07-08",
         "effective": "2024-07-08"
       },
+      "starts": {
+        "clause": "第104条",
+        "quote": "Las disposiciones del presente Título entrarán en vigencia a partir de su publicación en el Boletín Oficial"
+      },
       "checked": {
         "on": "2026-12-23",
         "sha256": "fbd3af7496ca0c0cef29f4708bb1e80576eca09fdeaa8391919a276eeb1676db"
@@ -366,6 +370,10 @@
         "published": "2025-07-07",
         "effective": "2025-07-07"
       },
+      "starts": {
+        "clause": "第6条",
+        "quote": "El presente decreto entrará en vigencia el día de su publicación en el BOLETÍN OFICIAL"
+      },
       "checked": {
         "on": "2026-12-23",
         "sha256": "e5d292301b5473fb1fdcc493a60b3b7d7b7be369fe42e93c3f201d5073846a5b"
@@ -391,19 +399,19 @@
         {
           "item": "勘查资料",
           "change": "changed",
-          "now": "交给国家地质矿产局（SEGEMAR）的资料库，供公众查",
-          "before": "交给矿业秘书处的资料库，一样供公众查",
+          "now": "照旧交给主管部门（矿业秘书处），改放进国家地质矿产局（SEGEMAR）管的资料库，供公众查",
+          "before": "交给主管部门，放进矿业秘书处自己的资料库，一样供公众查",
           "before_from": {
             "title": "法律 24.196（1993 年的原文）",
             "url": "https://www.argentina.gob.ar/normativa/nacional/norma-594/texto",
             "clause": "第27条",
-            "quote": "Esta se incorporará al Banco de Datos de la Secretaría de Minería, cuyo objetivo es el de registrar para consulta pública toda la información geológica del territorio nacional"
+            "quote": "Los inscriptos en el presente régimen deberán aportar a la Autoridad de Aplicación la información geológica de superficie de las áreas exploradas … Esta se incorporará al Banco de Datos de la Secretaría de Minería, cuyo objetivo es el de registrar para consulta pública toda la información geológica del territorio nacional"
           },
           "clause": "第4条",
           "quote": "deberán aportar a la Autoridad de Aplicación la información geológica de superficie de las áreas exploradas. Esta se incorporará al Banco de Datos administrado por el SERVICIO GEOLÓGICO MINERO ARGENTINO (SEGEMAR) … cuyo objetivo es el de registrar para consulta pública"
         }
       ],
-      "summary": "交的期限没变。勘查资料改交国家地质矿产局，照旧供公众查。"
+      "summary": "交的期限没变。勘查资料还是交给矿业秘书处，改放进国家地质矿产局的资料库，照旧供公众查。"
     },
     {
       "id": "ar-sm-21-2026",
@@ -427,6 +435,10 @@
         "signed": "2026-03-20",
         "published": "2026-03-25",
         "effective": "2026-03-26"
+      },
+      "starts": {
+        "clause": "第4条",
+        "quote": "La presente resolución entrará en vigencia a partir del día siguiente al de su publicación en el Boletín Oficial"
       },
       "checked": {
         "on": "2026-12-23",
@@ -480,6 +492,10 @@
         "signed": "2026-06-22",
         "published": "2026-06-23",
         "effective": "2026-06-24"
+      },
+      "starts": {
+        "clause": "第4条",
+        "quote": "Las disposiciones del presente decreto entrarán en vigencia el día siguiente al de su publicación en el BOLETÍN OFICIAL"
       },
       "checked": {
         "on": "2026-12-23",
@@ -632,6 +648,10 @@
         "published": "2026-07-23",
         "effective": "2026-07-23"
       },
+      "starts": {
+        "clause": "第3条",
+        "quote": "La presente norma entrará en vigencia el día de su publicación en el BOLETÍN OFICIAL"
+      },
       "checked": {
         "on": "2026-12-23",
         "sha256": "efb7bbec49564534521ead3fafaf1871d340da21999089e5720f7838947b1920"
@@ -696,6 +716,10 @@
         "published": "2026-07-23",
         "effective": "2026-07-23"
       },
+      "starts": {
+        "clause": "第3条",
+        "quote": "Esta norma entrará en vigencia el día de su publicación en el Boletín Oficial"
+      },
       "checked": {
         "on": "2026-12-23",
         "sha256": "a935da543e782e853c8b4ebf3b7d6cc3328f0fe9dda4b553c93d479c18687028"
@@ -716,6 +740,7 @@
             "clause": "第3、4条",
             "quote": "Los contribuyentes podrán efectuar hasta un máximo de DOS (2) presentaciones originales de solicitud de devolución por cada año calendario … El trámite del pedido de devolución se iniciará mediante la presentación de una nota con carácter de declaración jurada, ante la DIRECCION NACIONAL DE MINERIA … Un informe extendido por contador público independiente"
           },
+          "note": "一起作废的第1.761号决议只管一件事：申请要用税务局的专用程序填。",
           "clause": "附件三B章b项、E章",
           "quote": "Podrán presentarse hasta un máximo de CUATRO (4) solicitudes por año calendario -coincidentes con los meses de marzo, junio, septiembre y diciembre- … deberá acompañarse -en todos los casos- de un informe profesional … El informe deberá ser extendido por contador público independiente",
           "in": "anexo"
@@ -748,8 +773,7 @@
         "12": "diciembre",
         "2026": "第3条：período de solicitud de recupero marzo 2026",
         "12 月": "diciembre"
-      },
-      "open": ["税务局第1.761号决议（这份把它废了）没取到。"]
+      }
     },
     {
       "id": "ar-sm-64-2026",
@@ -766,6 +790,10 @@
         "signed": "2026-08-10",
         "published": "2026-08-12",
         "effective": "2026-08-12"
+      },
+      "starts": {
+        "clause": "第3条",
+        "quote": "La presente resolución entrará en vigencia a partir de su publicación en el Boletín Oficial"
       },
       "checked": {
         "on": "2026-12-23",
@@ -845,6 +873,10 @@
         "published": "2026-08-19",
         "effective": "2026-08-19"
       },
+      "starts": {
+        "clause": "第5条",
+        "quote": "La presente resolución entrará en vigencia a partir del día de su publicación en el Boletín Oficial"
+      },
       "checked": {
         "on": "2026-12-23",
         "sha256": "9a77e5eb23da8e3dd02b00e86d3a82535b522bb3ef0a8fea2a5c57306b61c6b9"
@@ -865,17 +897,17 @@
         {
           "item": "能退的前提",
           "change": "changed",
-          "now": "登记以后花的钱，已全部付清；那段时间没被停过优惠；探矿权或采矿权在自己名下；环评在勘探前就批了",
-          "before": "探矿权或采矿权在自己名下、环评先批、税款已经付清，原来就要",
+          "now": "登记通知送达以后花的钱，已全部付清；那段时间没被停过优惠；探矿权或采矿权在自己名下；环评照省里的规定在勘探前就批了",
+          "before": "探矿权或采矿权在自己名下、环评先批、税款已经付清，原来就要；省里不要环评的踏勘，可以不交",
           "before_from": {
             "title": "税务局第1641/2004号和矿业秘书处第11/2004号联合决议",
             "url": "https://www.argentina.gob.ar/normativa/nacional/norma-93035/texto",
             "clause": "第2、4条",
-            "quote": "Permisos exclusivos de exploración vigentes, otorgados por la autoridad minera competente … La aprobación del Informe de Impacto Ambiental (artículos 252, 253 y concordantes del Código de Minería), otorgada con carácter previo a las actividades exploratorias alcanzadas por el régimen … que acrediten los respectivos pagos y la cancelación total del impuesto al valor agregado"
+            "quote": "Permisos exclusivos de exploración vigentes, otorgados por la autoridad minera competente … La aprobación del Informe de Impacto Ambiental (artículos 252, 253 y concordantes del Código de Minería), otorgada con carácter previo a las actividades exploratorias alcanzadas por el régimen, salvo que configuren meras tareas de prospección para las cuales no sea necesaria la presentación de dicho informe, según las reglamentaciones o disposiciones vigentes en la provincia respectiva … que acrediten los respectivos pagos y la cancelación total del impuesto al valor agregado"
           },
-          "note": "登记以后花的才算，2003 年的细则就这么写。",
+          "note": "2003 年的细则从登记那天起算。踏勘可以不交环评那一句，这次没写。",
           "clause": "附件第2条",
-          "quote": "hayan sido generados con posterioridad a la fecha de notificación del acto administrativo de inscripción en el Régimen de Inversiones Mineras. … no haya estado suspendido en el goce de los beneficios … Se haya acreditado el pago total de los gastos referidos … El beneficiario sea titular del proyecto minero … Ser titular de permisos exclusivos de exploración vigentes … Ser titular de concesiones de explotación … El proyecto minero cuente con la aprobación del Informe de Impacto Ambiental … otorgada con carácter previo a las actividades exploratorias",
+          "quote": "hayan sido generados con posterioridad a la fecha de notificación del acto administrativo de inscripción en el Régimen de Inversiones Mineras. … no haya estado suspendido en el goce de los beneficios … Se haya acreditado el pago total de los gastos referidos … El beneficiario sea titular del proyecto minero … Ser titular de permisos exclusivos de exploración vigentes … Ser titular de concesiones de explotación … El proyecto minero cuente con la aprobación del Informe de Impacto Ambiental … otorgada con carácter previo a las actividades exploratorias alcanzadas por el régimen conforme las reglamentaciones provinciales aplicables",
           "in": "anexo"
         }
       ],
@@ -911,6 +943,10 @@
         "signed": "2026-08-18",
         "published": "2026-08-19",
         "effective": "2026-08-19"
+      },
+      "starts": {
+        "clause": "第6条",
+        "quote": "Las disposiciones de la presente medida entrarán en vigencia a partir de la fecha de su publicación en el Boletín Oficial"
       },
       "checked": {
         "on": "2026-12-23",
@@ -1024,6 +1060,10 @@
         "published": "2026-09-01",
         "effective": "2026-09-01"
       },
+      "starts": {
+        "clause": "第5条",
+        "quote": "Las disposiciones de la presente medida entrarán en vigencia a partir de la fecha de su publicación en el Boletín Oficial"
+      },
       "checked": {
         "on": "2026-12-23",
         "sha256": "3177b4097ba58c8ecdc54630f2433434dcb3436e04d4483f1baf020abb3901c8"
@@ -1130,6 +1170,10 @@
         "signed": "2026-10-01",
         "published": "2026-10-05",
         "effective": "2026-10-20"
+      },
+      "starts": {
+        "clause": "第4条",
+        "quote": "Esta resolución general entrará en vigencia a los DIEZ (10) días hábiles contados a partir de su publicación en el Boletín Oficial"
       },
       "checked": {
         "on": "2026-12-23",

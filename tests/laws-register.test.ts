@@ -45,6 +45,7 @@ const LawDocumentFile = z.strictObject({
     comment_until: day.optional(),
     expires: day.optional(),
   }),
+  starts: z.strictObject({ clause: text, quote: text, in: text.optional() }).optional(),
   checked: z.strictObject({ on: day, sha256: z.string().regex(/^[0-9a-f]{64}$/) }),
   added: day.optional(),
   importance: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
@@ -124,6 +125,7 @@ test("底账的每个文件都是认得的字段，附件引文指得到附件",
       ...(document.ahead ?? []),
       ...(document.why ? [document.why] : []),
       ...(document.comment_how ? [document.comment_how] : []),
+      ...(document.starts ? [document.starts] : []),
     ])
       if (row.in) assert.ok(attachments.has(row.in), `${document.id} 没有附件 ${row.in}`);
     assert.ok(!document.project || places.has(document.project.place), document.id);
@@ -188,6 +190,25 @@ test("改错一个数、一个日子、漏了出处，都说得出是哪份文�
     wrong("cn-gwy-241", (document) => (document.open = ["这里用的是转载。"])),
     ["cn-gwy-241：cn-term-mining、cn-pay-area-mine 改了，却接不上旧条文；没取到的在“还没弄清”里说明"],
   );
+  // 生效日、到期日照官方那一句重算：日期写错、算错、推算的没写算法、抄漏了那一句，都报。
+  for (const [id, edit, told] of [
+    [
+      "cn-zrg-2026-7",
+      (document: LawDocument) => (document.dates.effective = "2026-12-16"),
+      "生效日写的是 2026-12-16，和原文“本通知自2026年12月15日起施行，有效期5年。”对不上",
+    ],
+    ["cn-zrg-2026-7", (document: LawDocument) => (document.dates.expires = "2031-12-15"), "到期日写的是 2031-12-15，照原文算是 2031-12-14"],
+    ["cn-zrg-2024-1", (document: LawDocument) => delete document.dates.expires, "到期日写的是 没有，照原文算是 2029-04-14"],
+    ["ar-me-2000-2026", (document: LawDocument) => (document.dates.effective = "2026-11-19"), "生效日写的是 2026-11-19，和原文"],
+    ["ar-me-2131-2026", (document: LawDocument) => delete document.derived, "生效日 2026-12-04 是推算的，算法要写进 derived"],
+    ["ar-decreto-105-2026", (document: LawDocument) => delete document.starts, "生效日没有出处"],
+  ] as const) {
+    const found = wrong(id, edit);
+    assert.ok(
+      found.some((line) => line.startsWith(`${id}：${told}`)),
+      `${told}：${found.join("；")}`,
+    );
+  }
 });
 
 test("认得中文、西语里各种写法的数和日子", () => {

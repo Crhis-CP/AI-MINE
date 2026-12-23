@@ -542,6 +542,10 @@
         "published": "2023-11-28",
         "effective": "2023-11-29"
       },
+      "starts": {
+        "clause": "第3条",
+        "quote": "La presente medida entrará en vigencia a partir del día siguiente al de su publicación en el Boletín Oficial"
+      },
       "checked": {
         "on": "2026-12-23",
         "sha256": "7fbcaffb6c8e1541dce18d304106eda065f12e11f9d0415fb406a8a89f9fca14"
@@ -598,6 +602,10 @@
         "signed": "2024-12-05",
         "published": "2024-12-09",
         "effective": "2024-12-10"
+      },
+      "starts": {
+        "clause": "第3条",
+        "quote": "La presente medida entrará en vigencia a partir del día siguiente al de su publicación en el Boletín Oficial"
       },
       "checked": {
         "on": "2026-12-23",
@@ -656,6 +664,10 @@
         "published": "2025-12-05",
         "effective": "2025-12-06"
       },
+      "starts": {
+        "clause": "第3条",
+        "quote": "Esta medida entrará en vigencia a partir del día siguiente al de su publicación en el Boletín Oficial"
+      },
       "checked": {
         "on": "2026-12-23",
         "sha256": "b4eec36afa1338132575ca80661d98f66449d38d0249bf5dd497e1a78e949f00"
@@ -713,6 +725,10 @@
         "signed": "2026-12-03",
         "published": "2026-12-09",
         "effective": "2026-12-10"
+      },
+      "starts": {
+        "clause": "第3条",
+        "quote": "La presente medida entrará en vigencia a partir del día siguiente al de su publicación en el Boletín Oficial"
       },
       "checked": {
         "on": "2026-12-23",

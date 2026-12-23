@@ -217,6 +217,10 @@
         "published": "2024-07-08",
         "effective": "2024-07-08"
       },
+      "starts": {
+        "clause": "第228条",
+        "quote": "El presente régimen entrará en vigencia el día de su publicación en el Boletín Oficial"
+      },
       "checked": {
         "on": "2026-12-23",
         "sha256": "43627227d19fbda7c2df8764626807c32abcd49ebecd7168fb9fea03b7136b98"
@@ -411,6 +415,10 @@
         "published": "2024-08-23",
         "effective": "2024-08-23"
       },
+      "starts": {
+        "clause": "第3条",
+        "quote": "El presente decreto entrará en vigencia el día de su publicación en el BOLETÍN OFICIAL"
+      },
       "checked": {
         "on": "2026-12-23",
         "sha256": "035e6e0c58c018e81d5cc87907d51500f6a0f0fd1a5ba8b7d617111b087dfd57"
@@ -496,6 +504,7 @@
           "rule": "rigi-depreciation",
           "change": "changed",
           "now": "设备最快 2 年摊完；基础设施按寿命的 60% 摊；矿山按产量摊的，可以按 1.6 倍摊",
+          "note": "“最快 2 年”和“寿命的 60%”是第27.742号法律第183条定的，细则没改。",
           "clause": "附件一第69条",
           "quote": "la cuota de amortización será, hasta agotarse íntegramente el costo impositivo del bien de que se trate, la que surge de multiplicar por un coeficiente de UNO COMA SEIS (1,6) al valor unitario de agotamiento",
           "in": "anexo"
@@ -520,9 +529,9 @@
           "rule": "rigi-fx-count",
           "change": "new",
           "now": "只算项目公司自己汇进来的",
-          "note": "央行可以要求：汇进来的不少于要换出去的，才能到官方市场换汇；付利息、分红不受限",
+          "note": "只要全国还要求出口收汇结汇，央行就可以要求用“出口收汇自由支配”优惠（法律第198条）的项目：汇进来的不少于要换出去的，才能到官方市场换汇；付利息、分红不受限。",
           "clause": "附件一第100条c项",
-          "quote": "que el importe total de divisas ingresadas del exterior y liquidadas en el mercado de cambios por parte del VPU adherido sea, al momento de cada acceso, mayor o igual a los importes en divisas demandadas a esa fecha para el Proyecto Único, incluyendo el acceso que se solicita. Ello no podrá disponerse respecto de los pagos de intereses de endeudamientos financieros y/o pago de dividendos habilitados",
+          "quote": "Mientras que las disposiciones del régimen general del mercado de cambios establezcan la obligación de ingreso y liquidación total o parcial del producido de las exportaciones, el BANCO CENTRAL DE LA REPÚBLICA ARGENTINA podrá disponer respecto de los VPU adheridos cuyo análisis de factibilidad económica incluya el incentivo previsto en el artículo 198 de la Ley N° 27.742 respecto de cobros de exportaciones … que sólo podrán acceder al mercado de cambios por cualquier concepto, en la medida en que el importe total de divisas ingresadas del exterior y liquidadas en el mercado de cambios por parte del VPU adherido sea, al momento de cada acceso, mayor o igual a los importes en divisas demandadas a esa fecha para el Proyecto Único, incluyendo el acceso que se solicita. Ello no podrá disponerse respecto de los pagos de intereses de endeudamientos financieros y/o pago de dividendos habilitados",
           "in": "anexo"
         }
       ],
@@ -547,6 +556,10 @@
         "signed": "2024-08-30",
         "published": "2024-09-03",
         "effective": "2024-09-03"
+      },
+      "starts": {
+        "clause": "第3条",
+        "quote": "La presente medida entrará en vigencia a partir de su publicación en el Boletín Oficial"
       },
       "checked": {
         "on": "2026-12-23",
@@ -585,6 +598,10 @@
         "signed": "2024-10-21",
         "published": "2024-10-22",
         "effective": "2024-10-22"
+      },
+      "starts": {
+        "clause": "第17条",
+        "quote": "La presente medida entrará en vigencia a partir del día de su publicación en el BOLETÍN OFICIAL"
       },
       "checked": {
         "on": "2026-12-23",
@@ -654,6 +671,10 @@
         "published": "2024-10-22",
         "effective": "2024-10-22"
       },
+      "starts": {
+        "clause": "第10条",
+        "quote": "La presente medida entrará en vigencia a partir del día de su publicación en el Boletín Oficial"
+      },
       "checked": {
         "on": "2026-12-23",
         "sha256": "2bc1a92e0f8cec4a00fb7617692c22ded2e1981725f0b1da8cf9fb470efea1c6"
@@ -688,6 +709,10 @@
         "signed": "2024-11-21",
         "published": "2024-11-22",
         "effective": "2024-11-22"
+      },
+      "starts": {
+        "clause": "第2条",
+        "quote": "La presente medida entrará en vigencia a partir del día de su publicación en el BOLETÍN OFICIAL"
       },
       "checked": {
         "on": "2026-12-23",
@@ -725,6 +750,10 @@
         "signed": "2024-12-09",
         "published": "2024-12-11",
         "effective": "2024-12-11"
+      },
+      "starts": {
+        "clause": "第5条",
+        "quote": "La presente medida entrará en vigencia a partir del día de su publicación en el Boletín Oficial"
       },
       "checked": {
         "on": "2026-12-23",
@@ -767,6 +796,10 @@
         "published": "2025-02-25",
         "effective": "2025-02-26"
       },
+      "starts": {
+        "clause": "第6条",
+        "quote": "La presente medida entrará en vigencia a partir del día siguiente de su publicación en el Boletín Oficial"
+      },
       "checked": {
         "on": "2026-12-23",
         "sha256": "f1e3a686c0ad0d37b5875101039610a40f0f371290b57eacd55d32ebd245b5ca"
@@ -802,6 +835,10 @@
         "signed": "2025-04-28",
         "published": "2025-04-29",
         "effective": "2025-04-29"
+      },
+      "starts": {
+        "clause": "第2条",
+        "quote": "La presente medida entrará en vigencia a partir de su publicación en el Boletín Oficial"
       },
       "checked": {
         "on": "2026-12-23",
@@ -924,6 +961,10 @@
         "signed": "2025-07-15",
         "published": "2025-07-16",
         "effective": "2025-07-16"
+      },
+      "starts": {
+        "clause": "第3条",
+        "quote": "La presente medida entrará en vigencia a partir del día de su publicación en el Boletín Oficial"
       },
       "checked": {
         "on": "2026-12-23",
@@ -1202,6 +1243,10 @@
         "published": "2025-11-04",
         "effective": "2025-11-03"
       },
+      "starts": {
+        "clause": "第2条",
+        "quote": "La presente medida entrará en vigencia a partir de su suscripción"
+      },
       "checked": {
         "on": "2026-12-23",
         "sha256": "17061c0cb28f81a63a4a2e9aef0b2a1aa18aa894112a315ffa92dc369b6b97e2"
@@ -1220,7 +1265,8 @@
       ],
       "derived": {
         "6": "经济部的能源和矿业、生产、基础设施、财政融资、国库、法律行政 6 个秘书处",
-        "9": "第1条列出的 9 位成员"
+        "9": "第1条列出的 9 位成员",
+        "2025-11-03": "签署当天生效（第2条）"
       }
     },
     {
@@ -1400,6 +1446,10 @@
         "published": "2026-02-19",
         "effective": "2026-02-19"
       },
+      "starts": {
+        "clause": "第18条",
+        "quote": "El presente decreto entrará en vigencia el día de su publicación en el BOLETÍN OFICIAL"
+      },
       "checked": {
         "on": "2026-12-23",
         "sha256": "8c73662d1f12c09caed6e847d2aec6bf5c2a72d2f4d39e3c8be222d0e81ca612"
@@ -1441,6 +1491,7 @@
           "rule": "rigi-depreciation",
           "change": "changed",
           "now": "设备最快 2 年摊完；矿山按产量摊的，可以按 1.6 倍摊；和矿连成一体的加工厂、基础设施，经批准也能这样摊",
+          "note": "“最快 2 年”是第27.742号法律第183条定的，这次没改。",
           "clause": "第11条",
           "quote": "la cuota de amortización será, hasta agotarse íntegramente el costo impositivo del bien de que se trate, la que surge de multiplicar por un coeficiente de UNO COMA SEIS (1,6) al valor unitario de agotamiento … La Autoridad de Aplicación podrá autorizar la utilización de la franquicia en cuestión, conforme lo previsto en el párrafo precedente, para la realización de obras de infraestructura, plantas de procesamiento y/o de tratamiento … conformen un conjunto inescindible y funcional respecto de la concesión y/o derechos de explotación"
         },
@@ -1512,6 +1563,10 @@
         "published": "2026-03-02",
         "effective": "2026-02-26"
       },
+      "starts": {
+        "clause": "第2条",
+        "quote": "La presente medida entrará en vigencia a partir de su dictado"
+      },
       "checked": {
         "on": "2026-12-23",
         "sha256": "cc9f9a85c631e82d65e55fa2ba8987a2eb31a1b9a3e4c3b9cc2090a0bc1a7839"
@@ -1530,7 +1585,8 @@
       ],
       "derived": {
         "7": "原来 6 个，加上经济政策秘书处",
-        "10": "原来 9 家，加上 1 家"
+        "10": "原来 9 家，加上 1 家",
+        "2026-02-26": "签署当天生效（第2条）"
       }
     },
     {
@@ -1705,6 +1761,10 @@
         "signed": "2026-04-10",
         "published": "2026-04-13",
         "effective": "2026-04-13"
+      },
+      "starts": {
+        "clause": "第2条",
+        "quote": "La presente medida entrará en vigencia a partir de su publicación en el Boletín Oficial"
       },
       "checked": {
         "on": "2026-12-23",
@@ -2385,6 +2445,10 @@
         "published": "2026-08-10",
         "effective": "2026-08-10"
       },
+      "starts": {
+        "clause": "第1点",
+        "quote": "las entidades podrán a partir del 10/08/26 dar acceso al mercado de cambios"
+      },
       "checked": {
         "on": "2026-12-23",
         "sha256": "72c353b2ed05081a777bdf32ba4a0adbf1f1c42c471436b638a610b2164cddb2"
@@ -2418,6 +2482,10 @@
         "signed": "2026-08-14",
         "published": "2026-08-18",
         "effective": "2026-08-18"
+      },
+      "starts": {
+        "clause": "第3条",
+        "quote": "El presente decreto entrará en vigencia el día de su publicación en el BOLETÍN OFICIAL"
       },
       "checked": {
         "on": "2026-12-23",
@@ -2503,6 +2571,10 @@
         "signed": "2026-09-03",
         "published": "2026-09-04",
         "effective": "2026-09-05"
+      },
+      "starts": {
+        "clause": "第12条",
+        "quote": "El presente decreto entrará en vigencia el día siguiente al de su publicación en el BOLETÍN OFICIAL"
       },
       "checked": {
         "on": "2026-12-23",
@@ -2716,6 +2788,10 @@
         "published": "2026-11-16",
         "effective": "2026-11-16"
       },
+      "starts": {
+        "clause": "第5条",
+        "quote": "El presente decreto entrará en vigencia el día de su publicación en el BOLETÍN OFICIAL"
+      },
       "checked": {
         "on": "2026-12-23",
         "sha256": "dd0bf2c2499b650f9885a6e126d857db2e8816f92277fc7af11ddfb29b6b2832"
@@ -2841,6 +2917,10 @@
         "published": "2026-12-10",
         "effective": "2026-12-04"
       },
+      "starts": {
+        "clause": "第2条",
+        "quote": "La presente medida entrará en vigencia a partir de su dictado"
+      },
       "checked": {
         "on": "2026-12-23",
         "sha256": "e99538aa25fc7036b4c45b7f518336cd910bebe0e3dae9c407bce847a1b278aa"
@@ -2861,7 +2941,8 @@
       "derived": {
         "6": "经济部的生产协调、基础设施协调、法律行政、能源、矿业、经济政策 6 个秘书处",
         "8": "第1条列出的 8 位成员",
-        "10": "223/2026 号决议之后的 10 家"
+        "10": "223/2026 号决议之后的 10 家",
+        "2026-12-04": "签署当天生效（第2条）"
       }
     },
     {

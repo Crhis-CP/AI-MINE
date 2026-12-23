@@ -78,6 +78,10 @@
         "published": "2021-01-06",
         "effective": "2021-01-06"
       },
+      "starts": {
+        "clause": "第33条",
+        "quote": "La presente Ley entrará en vigencia a partir de su publicación en el Boletín Oficial"
+      },
       "checked": {
         "on": "2026-12-23",
         "sha256": "9f4bfbf57be62d4c6cbedfb332e84f84cee9a8f1e3d2f67b337914450be7c56a"
@@ -388,6 +392,10 @@
         "published": "2026-01-05",
         "effective": "2026-01-05"
       },
+      "starts": {
+        "clause": "第9条",
+        "quote": "El presente decreto entrará en vigencia el día de su publicación en el BOLETÍN OFICIAL"
+      },
       "checked": {
         "on": "2026-12-23",
         "sha256": "f9b09b9ff5c51e3b9550b8506052bde92603bd62de70df2feaa8b60d885bded4"
@@ -405,13 +413,14 @@
           "item": "YMAD 归谁",
           "change": "changed",
           "now": "卡塔马卡省 60%，图库曼国立大学 40%；可以转让，也可以加新成员",
-          "before": "利润也是 60% 归卡塔马卡省、40% 给图库曼大学；国家出过本钱，不分利润",
+          "before": "利润 60% 归卡塔马卡省；40% 先给图库曼大学建大学城，建完后它拿一半，另一半分给其他国立大学；国家出过本钱，不分利润",
           "before_from": {
             "title": "第14.771号法律第15、18条（本令说明部分引述）",
             "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/337088/20260105",
             "clause": "说明部分",
-            "quote": "el PODER EJECUTIVO NACIONAL aportó como capital de YACIMIENTOS MINEROS DE AGUA DE DIONISIO (YMAD) … el ESTADO NACIONAL no participa en la distribución de las utilidades … el SESENTA POR CIENTO (60 %) de las utilidades líquidas y realizadas que arrojen los balances de YACIMIENTOS MINEROS DE AGUA DE DIONISIO (YMAD) son para la Provincia de CATAMARCA y el CUARENTA POR CIENTO (40 %) restante es destinado a la terminación de la ciudad universitaria emprendida por la UNIVERSIDAD NACIONAL DE TUCUMÁN"
+            "quote": "el PODER EJECUTIVO NACIONAL aportó como capital de YACIMIENTOS MINEROS DE AGUA DE DIONISIO (YMAD) … el ESTADO NACIONAL no participa en la distribución de las utilidades … el SESENTA POR CIENTO (60 %) de las utilidades líquidas y realizadas que arrojen los balances de YACIMIENTOS MINEROS DE AGUA DE DIONISIO (YMAD) son para la Provincia de CATAMARCA y el CUARENTA POR CIENTO (40 %) restante es destinado a la terminación de la ciudad universitaria emprendida por la UNIVERSIDAD NACIONAL DE TUCUMÁN … se destinaría el CINCUENTA POR CIENTO (50 %) a la UNIVERSIDAD NACIONAL DE TUCUMÁN y el CINCUENTA POR CIENTO (50 %) restante a la formación de un fondo nacional que sería distribuido entre las demás universidades del Estado"
           },
+          "note": "利润怎么分写在第14.771号法律第18条，这次没改。",
           "clause": "第2条",
           "quote": "YMAD estará conformado en un SESENTA POR CIENTO (60 %) por la Provincia de CATAMARCA y en un CUARENTA POR CIENTO (40 %) por la UNIVERSIDAD NACIONAL DE TUCUMÁN, quienes podrán acordar su retiro del ente y la incorporación de nuevos integrantes, mediante la modificación o la transferencia total o parcial de las participaciones"
         },
@@ -463,6 +472,10 @@
         "signed": "2026-11-17",
         "published": "2026-11-19",
         "effective": "2026-11-20"
+      },
+      "starts": {
+        "clause": "第3条",
+        "quote": "La presente medida entrará en vigencia a partir del día siguiente al de su publicación en el Boletín Oficial"
       },
       "checked": {
         "on": "2026-12-23",
