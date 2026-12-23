@@ -63,7 +63,7 @@ test("an empty library answers from the code seed, and links found with it are n
   );
   assert.equal(await replaceArticleLinks(sql, { articleId: "lib-empty", revision: 1, lane: "news", analysisId: null }, links), 0);
   assert.deepEqual(await storedLinks("lib-empty"), []);
-  assert.deepEqual(await articleLinkCoverage([{ articleId: "lib-empty", revision: 1 }]), { linked: 0, library: 0 });
+  assert.deepEqual(await articleLinkCoverage([{ articleId: "lib-empty", revision: 1 }]), { linked: 0, library: 0, relationsReadable: true });
 });
 
 test("the seed script: a dry run writes nothing; --apply adds the absent rows once and never changes a row", async () => {
@@ -72,6 +72,7 @@ test("the seed script: a dry run writes nothing; --apply adds the absent rows on
     mode: "dry-run",
     entities: { seed: seed.entities.length, present: 0, wouldAdd: seed.entities.length },
     statements: { seed: seed.statements.length, present: 0, wouldAdd: seed.statements.length },
+    relations: { seed: seed.relations.length, present: 0, wouldAdd: seed.relations.length, kept: 0 },
   });
   assert.equal((await sql`SELECT 1 FROM entities.entities`).length, 0, "a dry run writes nothing");
   await assert.rejects(seedScript("--bogus"), "an unknown argument stops the script");
@@ -155,7 +156,7 @@ test("a person's links survive a replacement; links to entities that are not row
       { articleId: "lib-links", revision: 2 },
       { articleId: "lib-none", revision: 1 },
     ]),
-    { linked: 1, library: seed.entities.length + 1 },
+    { linked: 1, library: seed.entities.length + 1, relationsReadable: true },
   );
 });
 

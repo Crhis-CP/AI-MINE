@@ -11,8 +11,6 @@ export interface SeedAsset {
   nameZh?: string;
   nameOriginal: string;
   aliases: ReadonlyArray<string | AliasSpec>;
-  /** The larger asset this one is a part of. */
-  partOf?: string;
   /** A public page that names the asset. */
   source: string;
 }
@@ -261,14 +259,12 @@ export const SEED_ASSETS: readonly SeedAsset[] = [
     nameZh: "何塞玛丽亚",
     nameOriginal: "Josemaría",
     aliases: [{ value: "Josemaría", caseSensitive: true }, "何塞玛丽亚", "何塞马里亚"],
-    partOf: "vicuna",
     source: "https://news.smm.cn/news/MQN2EQNZTO7TNZQPEGKKDGCAPJW47GAGSR6MRHI",
   },
   {
     id: "filo-del-sol",
     nameOriginal: "Filo del Sol",
     aliases: ["Filo del Sol"],
-    partOf: "vicuna",
     source:
       "https://www.mineriaydesarrollo.com/noticias/2026/12/17/28579-vicuna-busca-incorporar-un-jefe-para-controlar-el-cumplimiento-de-sus-compromisos-de-sustentabilidad-en-san-juan",
   },
@@ -504,7 +500,6 @@ export const SEED_ASSETS: readonly SeedAsset[] = [
     id: "coroccohuayco",
     nameOriginal: "Coroccohuayco",
     aliases: ["Coroccohuayco"],
-    partOf: "antapaccay",
     source: "https://www.dipromin.com/noticias/mineria/coroccohuayco-impulsa-la-formacion-y-el-futuro-de-los-jovenes-de-espinar/",
   },
   {
@@ -1607,7 +1602,6 @@ export const SEED_ASSETS: readonly SeedAsset[] = [
     id: "vindaloo-deeps",
     nameOriginal: "Vindaloo Deeps",
     aliases: ["Vindaloo Deeps"],
-    partOf: "hounde",
     source:
       "https://www.endeavourmining.com/news-and-media/news/endeavour-announces-high-grade-13-moz-maiden-resource-vindaloo-deeps-discovery-increasing-hounde-m-and-i-resources-50-percent/",
   },
@@ -2011,7 +2005,6 @@ export const SEED_ASSETS: readonly SeedAsset[] = [
     id: "salar-futuro",
     nameOriginal: "Salar Futuro",
     aliases: ["Salar Futuro"],
-    partOf: "salar-de-atacama",
     source: "https://www.nuevamineria.com/revista/cartera-de-inversion-minera-alcanza-us111-149-millones-y-marca-su-mayor-nivel-en-13-anos/",
   },
   {

@@ -1010,12 +1010,25 @@
             "minLength": 1,
             "pattern": "^[A-Za-z0-9_-]+$",
             "type": "string"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "rule",
           "item",
           "now",
+          "until",
           "changed_on",
           "before",
           "before_state"
@@ -1959,10 +1972,23 @@
           "quote_language": {
             "minLength": 1,
             "type": "string"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "on",
+          "until",
           "change",
           "now",
           "before",
@@ -9594,6 +9620,60 @@
             "format": "uri",
             "type": "string"
           },
+          "places": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "country",
+                        "subdivision",
+                        "organization"
+                      ],
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "parent": {
+                      "type": "string"
+                    },
+                    "roles": {
+                      "items": {
+                        "enum": [
+                          "event_location",
+                          "rule_scope",
+                          "affected_location",
+                          "headquarters",
+                          "issuer_location",
+                          "background"
+                        ],
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "label",
+                    "kind",
+                    "roles"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "published_time": {
             "additionalProperties": false,
             "properties": {
@@ -9915,6 +9995,7 @@
           "reason",
           "category",
           "jurisdictions",
+          "places",
           "minerals",
           "publisher",
           "source_id",
@@ -10848,6 +10929,60 @@
             "format": "uri",
             "type": "string"
           },
+          "places": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "country",
+                        "subdivision",
+                        "organization"
+                      ],
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "parent": {
+                      "type": "string"
+                    },
+                    "roles": {
+                      "items": {
+                        "enum": [
+                          "event_location",
+                          "rule_scope",
+                          "affected_location",
+                          "headquarters",
+                          "issuer_location",
+                          "background"
+                        ],
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "label",
+                    "kind",
+                    "roles"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "published_time": {
             "additionalProperties": false,
             "properties": {
@@ -11705,6 +11840,7 @@
           "reason",
           "category",
           "jurisdictions",
+          "places",
           "minerals",
           "publisher",
           "source_id",
@@ -13074,6 +13210,18 @@
                     },
                     "set": {
                       "$ref": "#/components/schemas/LawSetRef"
+                    },
+                    "until": {
+                      "anyOf": [
+                        {
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -13082,6 +13230,7 @@
                     "rule",
                     "item",
                     "now",
+                    "until",
                     "changed_on",
                     "before",
                     "before_state",
@@ -19941,6 +20090,60 @@
                       "format": "uri",
                       "type": "string"
                     },
+                    "places": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "code": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "enum": [
+                                  "country",
+                                  "subdivision",
+                                  "organization"
+                                ],
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "parent": {
+                                "type": "string"
+                              },
+                              "roles": {
+                                "items": {
+                                  "enum": [
+                                    "event_location",
+                                    "rule_scope",
+                                    "affected_location",
+                                    "headquarters",
+                                    "issuer_location",
+                                    "background"
+                                  ],
+                                  "type": "string"
+                                },
+                                "minItems": 1,
+                                "type": "array"
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "label",
+                              "kind",
+                              "roles"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "published_time": {
                       "additionalProperties": false,
                       "properties": {
@@ -20798,6 +21001,7 @@
                     "reason",
                     "category",
                     "jurisdictions",
+                    "places",
                     "minerals",
                     "publisher",
                     "source_id",
@@ -24642,6 +24846,18 @@
                               },
                               "set": {
                                 "$ref": "#/components/schemas/LawSetRef"
+                              },
+                              "until": {
+                                "anyOf": [
+                                  {
+                                    "format": "date",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               }
                             },
                             "required": [
@@ -24650,6 +24866,7 @@
                               "rule",
                               "item",
                               "now",
+                              "until",
                               "changed_on",
                               "before",
                               "before_state",

@@ -222,6 +222,7 @@ test("the per-article shadow tells the day's judged and checked articles before 
     "单篇核对（只记录，读者看不到）：昨天判断 125 条，核对了 0 条，认出至少一家公司的 0 条（0%）",
     "单篇核对需要看一下：开关开着，昨天判断的 125 条只核对了 0 条，见后台“运行”页和 worker 日志",
   ]);
+  assert.ok(lines({ ...counts, relationsReadable: false }).some((line) => line.startsWith("矿山关系表还没给 worker 授权")));
   assert.ok(lines({ ...counts, failedJobs: 2 }).includes("单篇核对需要看一下：队列里有 2 个失败任务，见后台“运行”页和 worker 日志"));
   // Switched off, or not readable: one line that says which, so neither looks like the other.
   assert.deepEqual(lines({ ...counts, on: false }).slice(-2, -1), ["单篇核对：开关关着（observe.articles），没有核对"]);
@@ -263,6 +264,7 @@ test("yesterday's per-article checks are read through their owners: judged and c
       checked: 2,
       linked: 1,
       library: seedRows().entities.length,
+      relationsReadable: true,
       softFlags: 1,
       softArticles: 1,
       misscaled: ["reconcile-check-b"],

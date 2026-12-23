@@ -323,7 +323,11 @@ test("the daily summary takes the latest check of each article judged in the win
   });
   await sql`INSERT INTO entities.article_links (article_id, input_revision, entity_id, lane, role, method, alias, segment, linker_version)
     VALUES ('sum-b', 3, 'bhp', 'news', 'mention', 'text', 'BHP', 'body', 'test'), ('sum-d', 1, 'vale', 'news', 'mention', 'text', 'Vale', 'body', 'test')`;
-  assert.deepEqual(await articleLinkCoverage(summary.articles), { linked: 1, library: seedRows().entities.length }, "links of another revision do not count");
+  assert.deepEqual(
+    await articleLinkCoverage(summary.articles),
+    { linked: 1, library: seedRows().entities.length, relationsReadable: true },
+    "links of another revision do not count",
+  );
 });
 
 test("check rows older than 180 days are pruned by the daily retention", async () => {

@@ -112,6 +112,7 @@ test("every real role has exactly the approved table, column, sequence and cross
       "entities.article_links",
       "entities.entities",
       "entities.merges",
+      "entities.relations",
       "entities.statements",
       "events.engine_switches",
       "events.fact_timing",
@@ -310,6 +311,7 @@ test("every real role has exactly the approved table, column, sequence and cross
       "entities.entities": { field: "status", private_ops: ["INSERT", "UPDATE"], worker: [] },
       "entities.statements": { field: "status", private_ops: ["INSERT", "UPDATE"], worker: [] },
       "entities.merges": { field: "reason", private_ops: ["INSERT", "UPDATE"], worker: [] },
+      "entities.relations": { field: "status", private_ops: ["INSERT", "UPDATE"], worker: [] },
       "entities.article_links": { field: "hits", private_ops: ["INSERT", "DELETE"], worker: ["INSERT", "DELETE"] },
       "enrichment.analysis_checks": { field: "verdict", private_ops: [], worker: ["INSERT", "DELETE"] },
       "events.shadow_decisions": { field: "verdict", private_ops: [], worker: ["INSERT", "UPDATE", "DELETE"] },
@@ -492,13 +494,16 @@ test("every real role has exactly the approved table, column, sequence and cross
           "sources.source_config_drafts_id_seq",
           "sources.source_previews_id_seq",
           "entities.merges_id_seq",
+          "entities.relations_id_seq",
           "entities.statements_id_seq",
           "events.engine_switches_id_seq",
         ]);
         assert.ok(expected.has(row.name), `unreviewed module sequence ${row.name}`);
         const name = row.name.split(".").map(quote).join(".");
         await permission(sql, `SELECT last_value FROM ${name}`, role === "migrate" || role === "backup", `${role} reads ${row.name}`);
-        const advance = ["editorial.withdrawal_records_id_seq", "entities.merges_id_seq", "entities.statements_id_seq"].includes(row.name)
+        const advance = ["editorial.withdrawal_records_id_seq", "entities.merges_id_seq", "entities.relations_id_seq", "entities.statements_id_seq"].includes(
+          row.name,
+        )
           ? ["migrate", "private_ops"]
           : row.name === "events.engine_switches_id_seq"
             ? ["migrate", "worker"]

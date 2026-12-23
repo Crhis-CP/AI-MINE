@@ -724,7 +724,18 @@
     "publication.news_geography": {
       "module": "publication",
       "access": "business",
-      "publicColumns": ["article_id", "article_revision", "analysis_id", "recipe", "state", "jurisdictions", "primary_jurisdiction"],
+      "publicColumns": [
+        "article_id",
+        "article_revision",
+        "analysis_id",
+        "recipe",
+        "state",
+        "jurisdictions",
+        "primary_jurisdiction",
+        "updated_at",
+        "places",
+        "places_at"
+      ],
       "permissions": {
         "private_ops": ["SELECT"],
         "worker": ["SELECT", "INSERT", "UPDATE"]
@@ -1571,6 +1582,15 @@
         "worker": ["SELECT"]
       }
     },
+    "entities.relations": {
+      "module": "entities",
+      "access": "business",
+      "publicColumns": [],
+      "permissions": {
+        "private_ops": ["SELECT", "INSERT", "UPDATE"],
+        "worker": ["SELECT"]
+      }
+    },
     "entities.merges": {
       "module": "entities",
       "access": "business",
@@ -1671,6 +1691,7 @@
     "editorial.withdrawal_records_id_seq": "editorial.withdrawal_records",
     "entities.statements_id_seq": "entities.statements",
     "entities.merges_id_seq": "entities.merges",
+    "entities.relations_id_seq": "entities.relations",
     "events.engine_switches_id_seq": "events.engine_switches"
   }
 }

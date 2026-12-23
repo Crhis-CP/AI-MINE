@@ -642,6 +642,7 @@ const response = (schema: z.ZodType) => ({
   429: ProblemResponse,
   503: ProblemResponse,
 });
+/* @__NO_SIDE_EFFECTS__ */ // so that pages can leave the route table out: see `routes` in public.ts
 const route = (operationId: string, path: string, schema: z.ZodType, querystring?: z.ZodType) => ({
   method: "GET" as const,
   url: path,

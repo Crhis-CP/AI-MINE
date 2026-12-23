@@ -48,6 +48,8 @@ const Labeled = z.strictObject({ code: text, label: text });
 const Attribution = z.strictObject({ name: text, url: link });
 const Metadata = z.strictObject({ provider: text, content_id: text });
 const Jurisdiction = z.strictObject({ code: text, label: text, kind: z.enum(["country", "subdivision", "organization"]), parent: text.optional() });
+/** A place the item names and what it is to the news; `jurisdictions` keeps only the first three roles. */
+const PlaceRole = z.enum(["event_location", "rule_scope", "affected_location", "headquarters", "issuer_location", "background"]);
 export const V3Problem = z.strictObject({ code: text, message: text, request_id: text, retry_after_seconds: z.int().positive().optional() });
 export const V3ItemCard = z.strictObject({
   id,
@@ -59,6 +61,8 @@ export const V3ItemCard = z.strictObject({
   reason: text.nullable(),
   category: Labeled.nullable(),
   jurisdictions: z.array(Jurisdiction),
+  /** null: not known; empty: the whole text was read and names no place. */
+  places: z.array(Jurisdiction.extend({ roles: z.array(PlaceRole).min(1) })).nullable(),
   minerals: z.array(Labeled),
   publisher: z.strictObject({ id: text, name: text }),
   source_id: text,
@@ -559,6 +563,7 @@ const response = (body: z.ZodObject) => ({
   429: V3Problem,
   503: V3Problem,
 });
+/* @__NO_SIDE_EFFECTS__ */ // so that pages can leave the route table out: see `routes` in public.ts
 const route = (operationId: string, suffix: string, body: z.ZodObject, querystring: z.ZodType = z.strictObject({})) => ({
   method: "GET" as const,
   url: `/api/v3${suffix}`,

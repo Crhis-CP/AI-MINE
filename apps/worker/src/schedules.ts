@@ -22,7 +22,7 @@ import { backupConfigured, runBackup } from "@amp/backend/operations/backup";
 import { sourceHealthWeekly, usageWeekly, usageMonthly, refreshOperationalSnapshots, usageProtectionTick } from "@amp/backend/operations/reports";
 import { markStalePendingReceipts } from "@amp/backend/providers/receipts";
 import { markStaleDeliveries } from "@amp/backend/notify/deliver";
-import { repairNewsLinks, repairPublicationTimes, withdrawUnjudgedPublications } from "@amp/backend/jobs/publication";
+import { repairNewsLinks, repairNewsPlaces, repairPublicationTimes, withdrawUnjudgedPublications } from "@amp/backend/jobs/publication";
 import { scheduleOrderRepair } from "@amp/backend/jobs/events";
 
 const collecting = process.env.COLLECT_ENABLED !== "false";
@@ -35,6 +35,8 @@ export const SCHEDULES: Scheduled[] = [
   { name: "publication.unjudged", cron: "* * * * *", run: () => withdrawUnjudgedPublications(100) },
   // Reads the outbound links of reports whose links are not read yet (the backfill after TASK-0567, then body changes).
   { name: "publication.news-links", cron: "* * * * *", run: () => repairNewsLinks() },
+  // Gives places their roles where the stored projection has none (the backfill after TASK-1042). No model call.
+  { name: "publication.news-places", cron: "* * * * *", run: () => repairNewsPlaces() },
   { name: "content.sweep", cron: "*/5 * * * *", run: sweepUnprocessed },
   // Repair missing per-item translation dispatch; this cron never calls a model itself.
   { name: "content.translate", cron: "*/5 * * * *", run: () => translatePending() },
