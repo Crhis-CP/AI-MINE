@@ -11,7 +11,7 @@
 // queueing and the queued work within a minute (docs/runbooks/article-observe.md).
 import { z } from "zod";
 import { type Db, sql, withCustomPlans } from "../../db.ts";
-import { loadAnalyzeInput } from "../../editorial/input.ts";
+import { type AnalyzeInputArticle, loadAnalyzeInput } from "../../editorial/input.ts";
 import { enqueueOn } from "../../jobs/module-queues.ts";
 import { defineQueue } from "../../modules.ts";
 import { loadEntityIndex, replaceArticleLinks } from "../entities/store.ts";
@@ -42,9 +42,23 @@ const Payload = z
   .strict();
 
 export type SkipReason = "missing" | "not_judged" | "superseded" | "stale";
+/** The Chinese copy readers are shown now, where a check should read it instead of the judgement's own (a person may have revised it since). */
+export interface ShownCopy {
+  titleZh: string | null;
+  summaryZh: string | null;
+  reasonZh: string | null;
+}
 export type ObserveOutcome =
   | { state: "skipped"; reason: SkipReason }
-  | { state: "observed"; check: ArticleCheck; library: "database" | "code_seed"; stored: { check: boolean; links: number } | null };
+  | {
+      state: "observed";
+      check: ArticleCheck;
+      library: "database" | "code_seed";
+      stored: { check: boolean; links: number } | null;
+      /** The article as the check loaded it and the fact's date it read, for a caller that shows them to a person. */
+      article: AnalyzeInputArticle;
+      occurredAt: string | null;
+    };
 
 /**
  * Runs the checks on one committed judgement and, with `write` (the default), stores them. Only a checkable judgement
@@ -53,11 +67,14 @@ export type ObserveOutcome =
  * judgement of the same revision exists (it has its own run) or the article has moved to a newer revision. The check
  * row is written once per judgement (a repeat keeps the first); the links of the revision are replaced, so a run after
  * the library grew refreshes them. Both writes share one transaction of their own, never the judgement's.
+ * With `copy` the checks read that copy in place of the judgement's own; such a check is of another text than the
+ * judgement's and is never stored, so `copy` is refused unless `write` is false.
  */
 export async function observeAnalysis(
   job: { articleId: string; analysisId: number; language: string | null },
-  opts: { write?: boolean } = {},
+  opts: { write?: boolean; copy?: ShownCopy } = {},
 ): Promise<ObserveOutcome> {
+  if (opts.copy && opts.write !== false) throw new Error("observeAnalysis: a check of another copy is never stored (pass write: false)");
   const [row] = await sql<
     {
       article_id: string;
@@ -91,11 +108,13 @@ export async function observeAnalysis(
     titleZh: row.title_zh,
     summaryZh: row.summary_zh,
     reasonZh: row.reason_zh,
+    ...opts.copy,
     writer: row.writer,
     occurredAt: row.occurred_at,
     geography: row.geography,
   });
-  if (opts.write === false) return { state: "observed", check, library: source, stored: null };
+  const read = { article, occurredAt: row.occurred_at };
+  if (opts.write === false) return { state: "observed", check, library: source, stored: null, ...read };
   const stored = await sql.begin(async (tx) => {
     const inserted = await tx`
       INSERT INTO enrichment.analysis_checks (analysis_id, article_id, input_revision, lane, recipe, mode, verdict, figures, names, geography)
@@ -109,7 +128,7 @@ export async function observeAnalysis(
     );
     return { check: inserted.length > 0, links };
   });
-  return { state: "observed", check, library: source, stored };
+  return { state: "observed", check, library: source, stored, ...read };
 }
 
 /** The shadow's own queue: one article at a time, polled every few seconds, beside (never inside) the analysis queue. */
