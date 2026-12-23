@@ -641,6 +641,10 @@
       "dependsOn": ["platform/ops/202611071000_visit_stats.sql"]
     },
     {
+      "name": "publication/202612221930_news_places.sql",
+      "dependsOn": ["publication/202611192006_event_rank.sql"]
+    },
+    {
       "name": "entities/202612222000_relations.sql",
       "dependsOn": ["entities/202611192001_entity_library.sql"]
     }

@@ -59,6 +59,20 @@ export async function v3Version(now = new Date()) {
   return { ...envelope, content_version: row?.available ? envelope.content_version : null, state: row?.available ? "available" : "empty" };
 }
 
+const v3Jurisdiction = (code: string) => {
+  const jurisdiction = JURISDICTIONS.find((value) => value.id === code);
+  return jurisdiction
+    ? [
+        {
+          code,
+          label: jurisdiction.name_zh,
+          kind: jurisdiction.kind,
+          ...("parent" in jurisdiction && jurisdiction.parent ? { parent: jurisdiction.parent } : {}),
+        },
+      ]
+    : [];
+};
+
 export async function v3Item(id: string, detail = false, now = new Date(), coverage?: DetailReadCache) {
   const found = await loadItemDetail(id, now, false, coverage);
   if (found.kind !== "found" || (found.row.release_gated && (!found.row.visible_after || found.row.visible_after > now))) return null;
@@ -90,19 +104,8 @@ export async function v3Item(id: string, detail = false, now = new Date(), cover
     guide: row.machine_summary ?? "",
     reason: item.reason,
     category: item.category ? { code: item.category, label: CATEGORY_LABELS[item.category] } : null,
-    jurisdictions: (meta?.jurisdictions ?? []).flatMap((code) => {
-      const jurisdiction = JURISDICTIONS.find((value) => value.id === code);
-      return jurisdiction
-        ? [
-            {
-              code,
-              label: jurisdiction.name_zh,
-              kind: jurisdiction.kind,
-              ...("parent" in jurisdiction && jurisdiction.parent ? { parent: jurisdiction.parent } : {}),
-            },
-          ]
-        : [];
-    }),
+    jurisdictions: (meta?.jurisdictions ?? []).flatMap(v3Jurisdiction),
+    places: meta?.places?.flatMap(({ code, roles }) => v3Jurisdiction(code).map((place) => ({ ...place, roles }))) ?? null,
     minerals: MINERAL_TAGS.filter((mineral) => item.tags.includes(mineral)).map((mineral) => ({ code: mineral, label: mineral })),
     publisher: { id: item.source.id, name: item.source.name },
     source_id: item.source.id,
