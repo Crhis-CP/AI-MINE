@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SEED_ASSETS } from "../packages/backend/src/pipeline/entities/asset-data.ts";
 import { assetRoot, assetsNamed } from "../packages/backend/src/pipeline/entities/assets.ts";
+import { impliedCountries } from "../packages/backend/src/pipeline/entities/implied.ts";
 import { buildIndex, findHits, linkText } from "../packages/backend/src/pipeline/entities/link.ts";
 import type { EntityRow, StatementRow } from "../packages/backend/src/pipeline/entities/model.ts";
 import { companyName, renderNames } from "../packages/backend/src/pipeline/entities/names.ts";
@@ -175,4 +176,60 @@ test("a mine's name inside a company's longer name is the company's", () => {
 test("the structure step names companies only: an asset's role is read from the text", () => {
   const links = linkText(index, { title: "Glencore restarts Alumbrera early", body: "", language: "en", modelSubjects: ["glencore"] });
   assert.deepEqual(Object.fromEntries(links.map((l) => [l.entityId, l.role])), { glencore: "subject", alumbrera: "subject" });
+});
+
+/** Which countries an article involves without naming them (implied.ts); see the last four tests. */
+const library = { index, relations: seed.relations };
+const countries = (text: string) => impliedCountries(library, text).map((c) => c.country);
+
+test("the three links the holdout set missed for want of a register are found, each with its reason", () => {
+  // Shortened from the published items; the country is in none of them by name.
+  const [serbia] = impliedCountries(library, "公司自主研发的环集烟气智能控制系统已在塞紫铜TIR冶炼厂推广应用。");
+  assert.equal(serbia?.country, "RS");
+  assert.equal(serbia?.because.kind, "asset");
+  const filoSur = impliedCountries(library, "收购 Filo Sur 项目 1.5% 权益金。交易尚待包括 TSX Venture Exchange 在内的常规监管批准。");
+  assert.deepEqual(
+    filoSur.map((c) => [c.country, c.region, c.because.kind]),
+    [
+      ["AR", "AR-J", "asset"],
+      ["CA", null, "exchange_approval"],
+    ],
+  );
+  assert.deepEqual(countries("Centurion Minerals Ltd.（TSXV: CTN）签署最终协议。交易尚待 TSX Venture Exchange 批准。"), ["CA"]);
+});
+
+test("approval is read in either order and in the source's language", () => {
+  for (const text of [
+    "The transaction is subject to the approval of the TSX Venture Exchange.",
+    "Closing remains subject to TSXV approval.",
+    "La transacción está sujeta a la aprobación de la TSX Venture Exchange.",
+    "本次配售须经多伦多证券交易所批准。",
+    "It requires the approval of shareholders and the Toronto Stock Exchange.",
+    "Sujeto a la aprobación de los accionistas y de la TSXV.",
+    "尚待包括 TSX Venture Exchange 在内的常规监管批准",
+    "获 TSXV 有条件上市批准",
+  ])
+    assert.deepEqual(countries(text), ["CA"], text);
+  assert.deepEqual(countries("分拆上市已获香港联交所批准"), ["HK"]);
+});
+
+test("a listing, a ticker or somebody else's approval ties nobody to an exchange's country", () => {
+  for (const text of [
+    "Centurion Minerals Ltd.（TSXV: CTN）公布钻探结果",
+    "公司获环保部门批准扩建，股票在 TSX Venture Exchange 上涨 5%",
+    "The mine received approval (ASX: BHP) from regulators",
+    "该项目尚待环境许可。公司在澳交所上市。",
+    "The company received environmental approval and its shares trade on ASX.",
+    "It announced approval of its mine plan by regulators in a statement to the ASX.",
+    "After approval of the permit by the state its shares on ASX rose.",
+    "公司获得融资，在澳交所上市，扩建待环保部门批准",
+    "公司获注资后在澳交所上市并等政府批准",
+  ])
+    assert.deepEqual(countries(text), [], text);
+});
+
+test("a part without a place of its own takes the larger asset's", () => {
+  const relations = seed.relations.filter((r) => !(r.entityId === "josemaria" && r.kind === "located_in"));
+  const [place] = impliedCountries({ ...library, relations }, "Josemaría 建设获批");
+  assert.equal(place?.region, "AR-J");
 });

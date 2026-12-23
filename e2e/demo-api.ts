@@ -4,7 +4,8 @@
 //   node e2e/demo-api.ts            # http://127.0.0.1:3001
 //   DEMO_API_PORT=3101 node e2e/demo-api.ts
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { V3FeedQuery, V3NewsMapQuery, V3TimelineQuery } from "@amp/contracts/http/v3";
+import { storyAnswer } from "@amp/backend/publication/v1";
+import { V3FeedQuery, V3NewsMapQuery, V3Story, V3TimelineQuery } from "@amp/contracts/http/v3";
 import { canonicalCategoryFilter, isCategoryKey, isChannelKey } from "@amp/contracts/taxonomy";
 import type { z } from "zod";
 import {
@@ -32,6 +33,7 @@ import {
   demoStory,
   DEMO_ITEMS,
 } from "./demo-reader.ts";
+import { DEMO_LAWS, demoLawBrief, demoLawRuleSet } from "./demo-laws.ts";
 import { demoReviewComparison, demoReviewHistory, demoReviewPolicy, demoReviewReading } from "./demo-policy.ts";
 import { demoTopic, demoTopics } from "./demo-topics.ts";
 import { v3FromSite } from "../apps/web/tests/v3-from-site.ts";
@@ -159,6 +161,15 @@ export function demoReaderApi(req: IncomingMessage, res: ServerResponse) {
     case "/api/v3/news-map":
       return sendV3(res, q, V3NewsMapQuery, (query) => demoV3NewsMap(query.window));
   }
+  if (Object.hasOwn(DEMO_LAWS, url.pathname)) {
+    const read = DEMO_LAWS[url.pathname as keyof typeof DEMO_LAWS];
+    return sendV3(res, q, read.query as z.ZodType, read.answer as (q: unknown) => unknown);
+  }
+  const law = url.pathname.match(/^\/api\/v3\/policies\/(?:rule-sets\/([\w-]+)|([\w-]+)\/brief)$/);
+  if (law) {
+    const body = law[1] ? demoLawRuleSet(law[1], q) : demoLawBrief(law[2]!);
+    return body ? send(res, 200, body) : send(res, 404, { code: "not_found", message: "演示数据里没有这一份", request_id: "demo" });
+  }
   const daily = url.pathname.match(/^\/api\/site\/reports\/daily\/(?:(navigation|months)\/)?([\d-]+)$/);
   if (daily) {
     const [, list, key = ""] = daily;
@@ -193,6 +204,15 @@ export function demoReaderApi(req: IncomingMessage, res: ServerResponse) {
   }
   const story = url.pathname.startsWith("/api/site/stories/") ? demoStory(decodeURIComponent(url.pathname.slice("/api/site/stories/".length))) : null;
   if (story) return send(res, 200, story);
+  // The rewritten event page reads the v3 event, mapped from the same synthetic detail by the real API's own function.
+  const v3Id = url.pathname.match(/^\/api\/v3\/stories\/([^/]+)$/)?.[1],
+    v3Detail = v3Id ? demoStory(decodeURIComponent(v3Id)) : null;
+  if (v3Detail)
+    return send(
+      res,
+      200,
+      V3Story.parse({ content_version: demoContentVersion.version, generated_at: FIXED_TIME, ...storyAnswer(v3Detail.publicId, v3Detail, 1) }),
+    );
   // The rewritten article page reads the v3 detail; the demo's site detail stands for it, as in the web tests.
   const v3Item = url.pathname.startsWith("/api/v3/items/") ? demoItemDetail(decodeURIComponent(url.pathname.slice("/api/v3/items/".length))) : null;
   if (v3Item) return send(res, 200, { ...v3FromSite(v3Item, new Date(FIXED_TIME)), content_version: demoContentVersion.version });

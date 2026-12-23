@@ -24,6 +24,8 @@ import {
   v3Reports,
   v3Saved,
   v3Snapshot,
+  v3Milestones,
+  v3Stories,
   v3Story,
   v3Topic,
   v3Topics,
@@ -45,6 +47,13 @@ import {
   listPolicyReports,
   policyReport,
   PolicyReadError,
+  lawBrief,
+  lawChanges,
+  lawDates,
+  lawDocuments,
+  lawProgress,
+  lawRuleSet,
+  lawRuleSets,
 } from "@amp/backend/publication/timeline";
 import { applyPublicHeaders, sendJsonWithEtag } from "../http/respond.ts";
 import { requestNotice } from "@amp/backend/modules";
@@ -145,6 +154,9 @@ export function registerV3(app: FastifyInstance) {
           case "v3Event":
             value = await v3EventDetail(id);
             break;
+          case "v3Stories":
+            value = await v3Stories(query.ids.split(","));
+            break;
           case "v3Story":
             value = await v3Story(id);
             break;
@@ -177,6 +189,9 @@ export function registerV3(app: FastifyInstance) {
             break;
           case "v3NewsMap":
             value = await v3NewsMap(query as never);
+            break;
+          case "v3Milestones":
+            value = await v3Milestones(query as never);
             break;
           case "v3StoryDevelopments":
             value = await v3StoryDevelopments(id, query as never);
@@ -214,6 +229,28 @@ export function registerV3(app: FastifyInstance) {
             break;
           case "v3PolicyScope":
             value = await policyScope();
+            break;
+          case "v3LawChanges":
+            value = await lawChanges(query as never);
+            break;
+          case "v3LawDates":
+            value = await lawDates(query as never);
+            break;
+          case "v3LawRuleSets":
+            value = await lawRuleSets(query as never);
+            break;
+          case "v3LawRuleSet":
+            value = await lawRuleSet({ ...query, id } as never);
+            if (!value) return problem(404, "not_found", "没有这套规定");
+            break;
+          case "v3LawDocuments":
+            value = await lawDocuments(query as never);
+            break;
+          case "v3LawProgress":
+            value = await lawProgress(query as never);
+            break;
+          case "v3LawBrief":
+            value = await lawBrief(id);
             break;
           case "v3PolicyHistory":
             value = await policyHistory(id, PolicyHistoryQuery.parse(query));

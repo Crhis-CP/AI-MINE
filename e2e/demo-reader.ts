@@ -1689,7 +1689,7 @@ export function demoStory(id: string): StoryDetail | null {
       { item: "地下矿区复产", before: "2027年底", after: "2028年3月末" },
     ],
     next: [
-      { when: "2026年12月", what: "公司发布排水与地下复产的详细方案" },
+      { when: "10月20日", what: "公司发布排水与地下复产的详细方案" },
       { when: "2027年2月", what: "公布2026年全年业绩，更新成本指引" },
     ],
   });

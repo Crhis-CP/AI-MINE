@@ -1,0 +1,512 @@
+{
+  "sets": [
+    {
+      "id": "ar-salta-royalty",
+      "place": "AR-A",
+      "name": "萨尔塔省矿产特许费",
+      "name_en": "Salta mining royalties",
+      "summary": "在萨尔塔采矿，每季度按出矿口价值的 3% 交给省里。这笔钱有一部分分给各市县，产矿的分得最多。",
+      "groups": [
+        {
+          "title": "交多少、什么时候交",
+          "title_en": "What and when to pay",
+          "rules": [
+            {
+              "id": "salta-rate",
+              "item": "交多少",
+              "full": "萨尔塔矿产特许费交多少",
+              "about": "按矿石在矿井口的价值算，还没有加工成产品",
+              "words": ["权利金", "资源税", "regalías", "royalty"]
+            },
+            {
+              "id": "salta-declare",
+              "item": "什么时候申报",
+              "full": "萨尔塔特许费什么时候申报",
+              "words": ["权利金", "regalías"]
+            },
+            {
+              "id": "salta-pay",
+              "item": "什么时候交钱",
+              "full": "萨尔塔特许费什么时候交",
+              "words": ["权利金", "regalías"]
+            },
+            {
+              "id": "salta-fine",
+              "item": "少交或晚交",
+              "full": "萨尔塔特许费少交或晚交",
+              "words": ["权利金", "滞纳金"]
+            }
+          ]
+        },
+        {
+          "title": "钱归谁",
+          "title_en": "Who gets it",
+          "rules": [
+            {
+              "id": "salta-share",
+              "item": "分给市县多少",
+              "full": "萨尔塔特许费分给市县多少",
+              "words": ["权利金", "regalías"]
+            },
+            {
+              "id": "salta-share-how",
+              "item": "市县之间怎么分",
+              "full": "萨尔塔特许费在市县之间怎么分",
+              "words": ["权利金"]
+            }
+          ]
+        }
+      ],
+      "facts": ["salta-rate", "salta-pay", "salta-share"]
+    }
+  ],
+  "documents": [
+    {
+      "id": "ar-a-ley-8229",
+      "place": "AR-A",
+      "kind": "rule",
+      "instrument": "省法律",
+      "number": "8.229",
+      "authority": "萨尔塔省议会",
+      "title": "矿产特许费法",
+      "short": "萨尔塔矿产特许费法",
+      "original_title": "Ley N° 8229 - Regalía Minera",
+      "language": "es",
+      "url": "https://boletinoficialsalta.gob.ar/instrumento.php?cXdlcnR5dGFibGE9THw4MjI5cXdlcnR5",
+      "dates": {
+        "signed": "2020-12-17",
+        "published": "2021-01-06",
+        "effective": "2021-01-06"
+      },
+      "starts": {
+        "clause": "第33条",
+        "quote": "La presente Ley entrará en vigencia a partir de su publicación en el Boletín Oficial"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "9f4bfbf57be62d4c6cbedfb332e84f84cee9a8f1e3d2f67b337914450be7c56a"
+      },
+      "importance": 4,
+      "themes": ["tax_finance"],
+      "headline": "在萨尔塔采矿，不分矿种都按出矿口价值交 3%",
+      "changes": [
+        {
+          "rule": "salta-rate",
+          "change": "changed",
+          "now": "不分矿种，都是出矿口价值的 3%，交现款",
+          "before": "按矿种和产量定：铜铁锰铝每季度超过 1250 吨的部分 5%，铅银等超过 500 吨的部分 5%，硼砂等超过 300 吨的部分 10%，食盐 6%，其他 3%；省里也可以要矿石",
+          "before_from": {
+            "title": "萨尔塔省第6.294号法律",
+            "url": "https://boletinoficialsalta.gob.ar/instrumento.php?cXdlcnR5dGFibGE9THw2Mjk0cXdlcnR5",
+            "clause": "第7、9条",
+            "quote": "Sulfato de Sodio. Azufre. Boratos. Carbonato de sodio. Diatomita. Perlita. Granul. Volcán. Hasta 300 Tn. Trimestrales: Exento Excedente: 10% 2) Cloruro de Sodio: De 0 hasta 500 Tn. Trimestrales: 6% - Más de 500 Tn. 6%. 3) Hierro, Cobre, Manganeso y Aluminio: Hasta 1.250 Tn. Trimestrales: exento. - Excedente: 5% 4) Plomo, Plata y otros metalíferos: Hasta 500 Tn. Trimestrales: exento. -Excedente: 5%. 5) Canteras y otros minerales no especificados: 3%. … El pago de las Regalías Mineras se efectuará en dinero efectivo y/o especie, quedando a criterio de la Provincia, la opción del mismo"
+          },
+          "note": "研究用的样品、《矿业法典》第214条说的矿权不用交。旧法有几档写得更高，但萨尔塔加入了全国矿业投资法，按那部法省里最多收 3%。",
+          "clause": "第3、9、12条",
+          "quote": "Exceptúase del pago de la Regalía Minera a la extracción de sustancias minerales destinadas a la investigación o estudios especiales, en cantidades adecuadas y perfectamente justificadas, y a las concesiones mineras regladas por el artículo 214 del Código de Minería … El importe de la regalía minera será del tres por ciento (3%) sobre el valor de boca-mina” del mineral extraído, transportado o acumulado y previo a cualquier proceso de transformación … Leyes Nacionales 24.196 y 25.161, a las cuales esta Provincia adhirió … El pago de la regalía minera deberá efectuarse en dinero efectivo."
+        },
+        {
+          "rule": "salta-declare",
+          "change": "restated",
+          "now": "每个季度结束后 15 天内",
+          "clause": "第10条",
+          "quote": "deberán presentar dentro de los quince (15) días corridos a partir del 31 de marzo, 30 de junio, 30 de septiembre y 31 de diciembre de cada año, una declaración jurada"
+        },
+        {
+          "rule": "salta-pay",
+          "change": "restated",
+          "now": "最迟：一季度5月15日、二季度8月15日、三季度11月15日、四季度次年2月15日",
+          "clause": "第13条",
+          "quote": "Primer Trimestre, 15 de mayo; Segundo Trimestre, 15 de agosto; Tercer Trimestre, 15 de noviembre de cada año y Cuarto Trimestre, 15 de febrero del año siguiente"
+        },
+        {
+          "rule": "salta-fine",
+          "change": "changed",
+          "now": "少交的罚 20% 到 90%；造假逃费的罚 1 到 5 倍；晚交的另计利息；不申报、不照规定交的，补上以前不能续矿业登记",
+          "before": "造假的罚应交额的 100%；晚交的每月加收 10%；不照规定交的，补上以前不能续矿业登记",
+          "before_from": {
+            "title": "萨尔塔省第6.294号法律",
+            "url": "https://boletinoficialsalta.gob.ar/instrumento.php?cXdlcnR5dGFibGE9THw2Mjk0cXdlcnR5",
+            "clause": "第15、17、18条",
+            "quote": "una multa equivalente del cien por ciento (100%) del valor correcto de la regalía a pagar … dará lugar a la aplicación de un recargo mensual del diez por ciento (10%) … perderá todo derecho a su reinscripción en el Registro de Productores Mineros de la Provincia, hasta que regularice la deuda y/o la información requerida"
+          },
+          "clause": "第17、19至21条",
+          "quote": "devengarán desde sus respectivos vencimientos y hasta el día de su efectivo pago o regularización, sin necesidad de interpelación alguna, un interés resarcitorio directo mensual o fracción diaria … una multa graduable de un veinte por ciento (20%) hasta el noventa por ciento (90%) del valor de la regalía minera omitida … una multa equivalente de una hasta cinco veces el valor de la regalía minera omitida … perderá todo derecho a su reinscripción en el Registro Minero de la Provincia, hasta que regularice la deuda y/o dé cumplimiento con la información requerida"
+        },
+        {
+          "rule": "salta-share",
+          "change": "changed",
+          "now": "20%：产矿的市县 11.25%，同一个县里不产矿的 6.25%，其他县的 2.5%",
+          "before": "50% 归产矿的市县，另外 50% 进省里的矿业促进基金",
+          "before_from": {
+            "title": "萨尔塔省第6.294号法律",
+            "url": "https://boletinoficialsalta.gob.ar/instrumento.php?cXdlcnR5dGFibGE9THw2Mjk0cXdlcnR5",
+            "clause": "第12条",
+            "quote": "50% al Fondo Especial de Promoción Minera y 50% a la Municipalidad donde se origine la producción"
+          },
+          "note": "这部法施行以前就在采、已经交满 1 年特许费的矿照旧：产矿的市县拿 50%。",
+          "clause": "第25、26条",
+          "quote": "Veinte por ciento (20%) para los Municipios, que se distribuirá de la siguiente forma: 11,25% para el Municipio donde se origine la producción minera, 6,25% para Municipios no productores que se encuentran dentro del departamento productor y 2,5% para los Municipios ubicados en departamentos no productores … con anterioridad a la fecha de entrada en vigencia de la presente Ley, cuenten con extracción de sustancias minerales, con la concesión de explotación otorgada, hayan pagado las regalías mineras por un plazo mínimo de un (1) año … Cincuenta por ciento (50%), para la Municipalidad donde se origine la producción."
+        }
+      ],
+      "ahead": [
+        {
+          "every": "01-15",
+          "kind": "file",
+          "what": "申报上一年第四季度的特许费",
+          "who": "在萨尔塔采矿的公司",
+          "clause": "第10条",
+          "quote": "dentro de los quince (15) días corridos a partir del 31 de marzo, 30 de junio, 30 de septiembre y 31 de diciembre de cada año"
+        },
+        {
+          "every": "02-15",
+          "kind": "pay",
+          "what": "交上一年第四季度的特许费",
+          "who": "在萨尔塔采矿的公司",
+          "clause": "第13条",
+          "quote": "Cuarto Trimestre, 15 de febrero del año siguiente"
+        },
+        {
+          "every": "04-15",
+          "kind": "file",
+          "what": "申报第一季度的特许费",
+          "who": "在萨尔塔采矿的公司",
+          "clause": "第10条",
+          "quote": "dentro de los quince (15) días corridos a partir del 31 de marzo, 30 de junio"
+        },
+        {
+          "every": "05-15",
+          "kind": "pay",
+          "what": "交第一季度的特许费",
+          "who": "在萨尔塔采矿的公司",
+          "clause": "第13条",
+          "quote": "Primer Trimestre, 15 de mayo"
+        },
+        {
+          "every": "07-15",
+          "kind": "file",
+          "what": "申报第二季度的特许费",
+          "who": "在萨尔塔采矿的公司",
+          "clause": "第10条",
+          "quote": "dentro de los quince (15) días corridos a partir del 31 de marzo, 30 de junio"
+        },
+        {
+          "every": "08-15",
+          "kind": "pay",
+          "what": "交第二季度的特许费",
+          "who": "在萨尔塔采矿的公司",
+          "clause": "第13条",
+          "quote": "Segundo Trimestre, 15 de agosto"
+        },
+        {
+          "every": "10-15",
+          "kind": "file",
+          "what": "申报第三季度的特许费",
+          "who": "在萨尔塔采矿的公司",
+          "clause": "第10条",
+          "quote": "30 de septiembre y 31 de diciembre de cada año, una declaración jurada"
+        },
+        {
+          "every": "11-15",
+          "kind": "pay",
+          "what": "交第三季度的特许费",
+          "who": "在萨尔塔采矿的公司",
+          "clause": "第13条",
+          "quote": "Tercer Trimestre, 15 de noviembre de cada año"
+        }
+      ],
+      "repeals": [
+        {
+          "title": "萨尔塔省第6.294号法律"
+        }
+      ],
+      "summary": "2021 年换下 1984 年的旧法：以前按矿种和产量分档，现在都是 3%；造假罚得更重，少交也要罚，晚交从按月加收改成算利息；新矿的钱，产矿市县分到的比以前少。申报和交钱的日子没变。",
+      "derived": {
+        "2021": "2021 年 1 月 6 日刊登，第33条：自刊登起生效",
+        "1984": "第6.294号法律 1984 年 11 月 28 日刊登"
+      }
+    },
+    {
+      "id": "ar-a-decreto-890-2025",
+      "place": "AR-A",
+      "kind": "rule",
+      "instrument": "省长令",
+      "number": "890/2025",
+      "authority": "萨尔塔省政府",
+      "title": "2025 年矿产特许费分给各市县的办法",
+      "original_title": "Decreto N° 890/25 - Ley Nº 8229. Régimen de distribución de montos en concepto de regalías mineras",
+      "language": "es",
+      "url": "https://boletinoficialsalta.gob.ar/instrumento.php?cXdlcnR5dGFibGE9RHw4OTAvMjVxd2VydHk=",
+      "dates": {
+        "signed": "2025-12-16",
+        "published": "2025-12-18"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "2d52a3a73817feb5451b8aa1ca023ae0ae0fb69d043b1edc6781ee80e474e4f8"
+      },
+      "importance": 1,
+      "themes": ["tax_finance"],
+      "headline": "萨尔塔把特许费分给市县，人口改按 2022 年普查算",
+      "changes": [
+        {
+          "rule": "salta-share-how",
+          "change": "changed",
+          "now": "产矿市县的 11.25%：6.25% 按人口、5% 按产量分；人口用 2022 年普查",
+          "before": "产矿市县的 11.25%：6.25% 按人口、5% 按产量分；人口用 2010 年普查",
+          "before_from": {
+            "title": "萨尔塔省第686/2024号省长令",
+            "url": "https://boletinoficialsalta.gob.ar/instrumento.php?cXdlcnR5dGFibGE9RHw2ODYvMjRxd2VydHk=",
+            "clause": "第1、4条",
+            "quote": "del 11,25% (once con veinticinco centésimas por ciento), se distribuirá de la siguiente manera: a) 6,25% (seis con veinticinco centésimas por ciento) en función de la Población … b) 5% (cinco por ciento) en función de la Producción … se tomará como base el Censo Poblacional del año 2010"
+          },
+          "note": "不产矿的：同一个县的 6.25%，5% 按人口、1.25% 反着分，人越少分得越多；其他县的 2.5% 都按人口。",
+          "clause": "第1至4条",
+          "quote": "del 11,25% (once con veinticinco centésimas por ciento), se distribuirá de la siguiente manera: a) 6,25% (seis con veinticinco centésimas por ciento) en función de la Población … b) 5%. (cinco por ciento) en función de la Producción … Municipios No Productores que se encuentran dentro del Departamento Productor 6,25% (seis con veinticinco centésimas por ciento), se distribuirá conforme las siguientes pautas: a) 5% (cinco por ciento) en función de la población y b) 1,25% (uno con veinticinco centésimas por ciento) en función inversa a la población … Municipios ubicados en Departamentos No Productores 2,5% (dos con cinco centésimas por ciento), se hará en función a la Población … se tomará como base el Censo Poblacional del año 2022"
+        }
+      ],
+      "derived": {
+        "2025": "第5条：1º de enero de 2025 y hasta el 31 de diciembre"
+      },
+      "summary": "附件里各市县的比例管 2025 年全年。企业要交的不变，只影响各市县分到多少。",
+      "open": ["没写哪天开始用：第5条的起止日期，只管附件里各市县的比例表。"]
+    },
+    {
+      "id": "ar-a-decreto-815-2026",
+      "place": "AR-A",
+      "kind": "rule",
+      "instrument": "省长令",
+      "number": "815/2026",
+      "authority": "萨尔塔省政府",
+      "title": "2026 年矿产特许费分给各市县的办法",
+      "original_title": "Decreto N° 815/26 - Ley Nº 8229. Instituye régimen de distribución de montos recaudados en concepto de regalías mineras",
+      "language": "es",
+      "url": "https://boletinoficialsalta.gob.ar/instrumento.php?cXdlcnR5dGFibGE9RHw4MTUvMjZxd2VydHk=",
+      "attachments": [
+        {
+          "id": "anexo",
+          "title": "附件 各市县分到的比例",
+          "url": "https://boletinoficialsalta.gob.ar/anexos2/SA100054596.pdf"
+        }
+      ],
+      "dates": {
+        "signed": "2026-12-04",
+        "published": "2026-12-11"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "2a5e1e945d2843ae1c3957e334898b09c150f8b789a6e22f22684b858759c019"
+      },
+      "importance": 2,
+      "themes": ["tax_finance", "labour_community"],
+      "headline": "2026 年萨尔塔的矿产特许费照旧分：产矿的市县拿 11.25%",
+      "summary": "分法和去年一样，附件里各市县的比例换成 2026 年的，用到 2026 年底。企业要交的不变。",
+      "changes": [
+        {
+          "rule": "salta-share-how",
+          "change": "restated",
+          "now": "产矿市县的 11.25%：6.25% 按人口、5% 按产量分；人口用 2022 年普查",
+          "note": "不产矿的：同一个县的 6.25%，5% 按人口、1.25% 反着分，人越少分得越多；其他县的 2.5% 都按人口。",
+          "clause": "第1至4条",
+          "quote": "del 11,25% (once con veinticinco centésimas por ciento), se distribuirá de la siguiente manera: a) 6,25% (seis con veinticinco centésimas por ciento) en función de la Población … b) 5% (cinco por ciento) en función de la Producción … Municipios No Productores que se encuentran dentro del Departamento Productor 6,25% (seis con veinticinco centésimas por ciento), se distribuirá conforme a las siguientes pautas: a) 5% (cinco por ciento) en función de la población y b) 1,25% (uno con veinticinco centésimas por ciento) en función inversa a la población … Municipios ubicados en Departamentos No Productores 2,5% (dos con cinco centésimas por ciento), se hará en función a la Población … se tomará como base el Censo Poblacional del año 2022"
+        }
+      ],
+      "derived": {
+        "2026": "第5条：1º de enero de 2026 y hasta el 31 de diciembre"
+      },
+      "open": ["没写哪天开始用：第5条的起止日期，只管附件里各市县的比例表。"]
+    },
+    {
+      "id": "ar-y-smh-168-2026",
+      "place": "AR-Y",
+      "kind": "project",
+      "instrument": "矿业和油气秘书处决议",
+      "number": "168-E/2026",
+      "authority": "胡胡伊省矿业和油气秘书处",
+      "title": "考查里—奥拉罗斯扩建：环评公开征求意见",
+      "original_title": "Resolución Nº 168-E-JUJ-SMH#MM/2026",
+      "language": "es",
+      "url": "https://boletinoficial.jujuy.gob.ar/?p=438664",
+      "dates": {
+        "signed": "2026-12-14",
+        "published": "2026-12-16",
+        "comment_until": "2027-01-08"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "f5c8a6b3bf58bd297b2e6e30394f5d6431d04692cc32c3aad30e3170298933e3"
+      },
+      "importance": 3,
+      "themes": ["safety_environment", "labour_community"],
+      "headline": "考查里—奥拉罗斯锂矿扩建的环评开始征求意见",
+      "summary": "材料已经齐了，省里开始审。谁都可以在网上提意见，15 个工作日内有效。",
+      "comment_how": {
+        "text": "用西班牙语写，在省里的网页提交：https://www.mineriajujuy.gob.ar/consulta-publica-iia/publicacion-iia.php",
+        "quote": "las presentaciones deben estar redactadas o traducidas al español … Habilítese la recepción de consultas y observaciones sobre dicho Informe a través del enlace https://www.mineriajujuy.gob.ar/consulta-publica-iia/publicacion-iia.php , durante quince (15) días hábiles"
+      },
+      "changes": [
+        {
+          "item": "环评审到哪一步",
+          "change": "new",
+          "now": "材料齐了，开始审；公布后 15 个工作日内在网上收意见，要用西班牙语写",
+          "clause": "第1、2条",
+          "quote": "las presentaciones deben estar redactadas o traducidas al español … cumple todos los requisitos exigidos para el inicio de su evaluación … Habilítese la recepción de consultas y observaciones sobre dicho Informe a través del enlace https://www.mineriajujuy.gob.ar/consulta-publica-iia/publicacion-iia.php , durante quince (15) días hábiles contados desde su publicación en el Boletín Oficial"
+        }
+      ],
+      "ahead": [
+        {
+          "day": "2027-01-08",
+          "kind": "comment",
+          "what": "考查里—奥拉罗斯锂矿扩建的环评，提意见截止",
+          "who": "任何人",
+          "clause": "第2条",
+          "quote": "durante quince (15) días hábiles contados desde su publicación en el Boletín Oficial"
+        }
+      ],
+      "project": {
+        "name": "考查里—奥拉罗斯锂矿扩建",
+        "place": "AR-Y",
+        "company": "Minera Exar",
+        "minerals": ["锂"]
+      },
+      "open": ["截止日是按工作日推算的。省里如果在12月24日、31日放假，会顺延。"],
+      "derived": {
+        "2027-01-08": "公布次日起数 15 个工作日，去掉周末、12月25日和1月1日",
+        "12月24日": "圣诞节前一天",
+        "31日": "元旦前一天"
+      }
+    },
+    {
+      "id": "ar-dnu-2-2026",
+      "place": "AR-K",
+      "kind": "rule",
+      "instrument": "紧急总统令",
+      "number": "2/2026",
+      "authority": "阿根廷总统府",
+      "title": "国家退出 YMAD 矿业公司",
+      "original_title": "Decreto 2/2026 (DNU-2026-2-APN-PTE)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/337088/20260105",
+      "dates": {
+        "signed": "2026-01-02",
+        "published": "2026-01-05",
+        "effective": "2026-01-05"
+      },
+      "starts": {
+        "clause": "第9条",
+        "quote": "El presente decreto entrará en vigencia el día de su publicación en el BOLETÍN OFICIAL"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "f9b09b9ff5c51e3b9550b8506052bde92603bd62de70df2feaa8b60d885bded4"
+      },
+      "importance": 3,
+      "themes": ["investment_company", "mineral_rights"],
+      "headline": "国家退出 YMAD：卡塔马卡省占 60%，图库曼大学占 40%",
+      "summary": "YMAD 管着卡塔马卡省的阿瓜德迪奥尼西奥矿区。以后董事长由省里派，两家也可以拉新伙伴进来。",
+      "why": {
+        "text": "国家不再往里贴钱。",
+        "quote": "asegurando así una administración más eficiente y sustentable de los recursos públicos"
+      },
+      "changes": [
+        {
+          "item": "YMAD 归谁",
+          "change": "changed",
+          "now": "卡塔马卡省 60%，图库曼国立大学 40%；可以转让，也可以加新成员",
+          "before": "利润 60% 归卡塔马卡省；40% 先给图库曼大学建大学城，建完后它拿一半，另一半分给其他国立大学；国家出过本钱，不分利润",
+          "before_from": {
+            "title": "第14.771号法律第15、18条（本令说明部分引述）",
+            "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/337088/20260105",
+            "clause": "说明部分",
+            "quote": "el PODER EJECUTIVO NACIONAL aportó como capital de YACIMIENTOS MINEROS DE AGUA DE DIONISIO (YMAD) … el ESTADO NACIONAL no participa en la distribución de las utilidades … el SESENTA POR CIENTO (60 %) de las utilidades líquidas y realizadas que arrojen los balances de YACIMIENTOS MINEROS DE AGUA DE DIONISIO (YMAD) son para la Provincia de CATAMARCA y el CUARENTA POR CIENTO (40 %) restante es destinado a la terminación de la ciudad universitaria emprendida por la UNIVERSIDAD NACIONAL DE TUCUMÁN … se destinaría el CINCUENTA POR CIENTO (50 %) a la UNIVERSIDAD NACIONAL DE TUCUMÁN y el CINCUENTA POR CIENTO (50 %) restante a la formación de un fondo nacional que sería distribuido entre las demás universidades del Estado"
+          },
+          "note": "利润怎么分写在第14.771号法律第18条，这次没改。",
+          "clause": "第2条",
+          "quote": "YMAD estará conformado en un SESENTA POR CIENTO (60 %) por la Provincia de CATAMARCA y en un CUARENTA POR CIENTO (40 %) por la UNIVERSIDAD NACIONAL DE TUCUMÁN, quienes podrán acordar su retiro del ente y la incorporación de nuevos integrantes, mediante la modificación o la transferencia total o parcial de las participaciones"
+        },
+        {
+          "item": "董事长由谁派",
+          "change": "changed",
+          "now": "卡塔马卡省",
+          "before": "国家行政部门",
+          "before_from": {
+            "title": "第14.771号法律第6条（本令说明部分引述）",
+            "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/337088/20260105",
+            "clause": "说明部分",
+            "quote": "DOS (2) vocales son designados por la Provincia de CATAMARCA y DOS (2) por la UNIVERSIDAD NACIONAL DE TUCUMÁN y el presidente por el PODER EJECUTIVO NACIONAL"
+          },
+          "clause": "第3条",
+          "quote": "El presidente y DOS (2) vocales serán designados por la Provincia de CATAMARCA y los otros DOS (2) vocales serán designados por la UNIVERSIDAD NACIONAL DE TUCUMÁN"
+        }
+      ],
+      "duties": [
+        {
+          "who": "卡塔马卡省和图库曼国立大学",
+          "modality": "must",
+          "action": "商定 YMAD 的新章程",
+          "when": "180 天内",
+          "clause": "第2条",
+          "quote": "el cual deberá ser aprobado por acuerdo de sus integrantes dentro del plazo de CIENTO OCHENTA (180) días corridos"
+        }
+      ]
+    },
+    {
+      "id": "ar-me-2000-2026",
+      "place": "AR-J",
+      "kind": "rule",
+      "instrument": "经济部决议",
+      "number": "2000/2026",
+      "authority": "阿根廷经济部",
+      "title": "圣胡安自由贸易区的新规程",
+      "original_title": "Resolución 2000/2026 (RESOL-2026-2000-APN-MEC)",
+      "language": "es",
+      "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/350554/20261119",
+      "attachments": [
+        {
+          "id": "anexo",
+          "title": "附件 自由贸易区规程",
+          "url": "https://www.boletinoficial.gob.ar/detalleAviso/primera/350554/20261119"
+        }
+      ],
+      "dates": {
+        "signed": "2026-11-17",
+        "published": "2026-11-19",
+        "effective": "2026-11-20"
+      },
+      "starts": {
+        "clause": "第3条",
+        "quote": "La presente medida entrará en vigencia a partir del día siguiente al de su publicación en el Boletín Oficial"
+      },
+      "checked": {
+        "on": "2026-12-23",
+        "sha256": "cce32f13f204720e37bfefb2388223f6ff3dd74280f1c1a43d9969248f32a5b5"
+      },
+      "importance": 2,
+      "themes": ["trade_transport"],
+      "headline": "圣胡安自贸区换新规程，改为给铜矿、金矿项目做后勤",
+      "summary": "1996 年的老规程作废。",
+      "why": {
+        "text": "让自贸区配合省里的铜矿和金矿项目。",
+        "quote": "tiene por objeto adecuar el mencionado reglamento al perfil minero-industrial proyectado para dicha Zona Franca y a las necesidades logísticas de los proyectos de cobre y oro que gravitan sobre la economía de la provincia de San Juan"
+      },
+      "changes": [
+        {
+          "item": "圣胡安自贸区的规程",
+          "change": "changed",
+          "now": "换成新规程",
+          "clause": "第1、2条",
+          "quote": "Apruébase el Reglamento de Funcionamiento y Operación de la Zona Franca de la provincia de San Juan … Derógase la resolución 79 del 2 de septiembre de 1996"
+        }
+      ],
+      "repeals": [
+        {
+          "title": "经济部第79/1996号决议"
+        }
+      ],
+      "open": ["附件里的具体规则还没有逐条整理；1996 年老规程的条文也没取到，改了哪些不清楚。"],
+      "derived": {
+        "2026-11-20": "公布次日生效（第3条）"
+      }
+    }
+  ]
+}

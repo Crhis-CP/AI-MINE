@@ -44,27 +44,34 @@ def latest_backup(root):
         raise ValueError("No completed release backup size sample; capacity remains unknown")
     dump = max(candidates, key=lambda path: path.stat().st_mtime_ns)
     programs = [path for path in dump.parent.glob("*-program.tar.gz") if path.is_file() and not path.is_symlink()]
-    if not programs:
+    point = dump.with_name("recovery-point.json")
+    image_only = point.is_file() and json.loads(point.read_text()).get("programs") == "image"
+    if not programs and not image_only:
         raise ValueError("Previous program archive sizes unavailable")
     unique = {(path.stat().st_dev, path.stat().st_ino): path.stat() for path in programs}
     return {"path": str(dump.parent), "dump_bytes": dump.stat().st_size,
             "persistent_bytes": (dump.parent / "persistent-files.tar.gz").stat().st_size if (dump.parent / "persistent-files.tar.gz").is_file() else 0,
             "dump_modified_at": dt.datetime.fromtimestamp(dump.stat().st_mtime, dt.timezone.utc).isoformat(),
+            "programs": "image" if image_only else "archives",
             "program_named_bytes": sum(path.stat().st_size for path in programs),
             "program_unique_allocated_bytes": sum(stat.st_blocks * 512 for stat in unique.values()),
             "basis": "Previous completed files provide size estimates, not a new dump bound or restore proof"}
 
 
 def evaluate(manifest, previous, observed, phase):
-    image, source = manifest["image"], manifest["source"]
-    values = [image[key] for key in ("tar_bytes", "layer_blob_bytes", "layer_tar_bytes")] + [source["tar_bytes"], previous["dump_bytes"], previous["program_named_bytes"]]
+    image, source, programs = manifest["image"], manifest["source"], previous["program_named_bytes"]
+    if previous.get("programs") == "image":
+        # auto_update.py saved no program archives, but a manual release will. Identical ones are linked, so two copies at
+        # most exist at once, and neither is larger than the whole compressed image.
+        programs = 2 * image["bytes"] + source["tar_bytes"]
+    values = [image[key] for key in ("tar_bytes", "layer_blob_bytes", "layer_tar_bytes")] + [source["tar_bytes"], previous["dump_bytes"], programs]
     if any(type(value) is not int or value <= 0 for value in values):
         raise ValueError("Positive measured artifact and backup sizes required")
     root_device, backup_device = (observed[key]["device"] for key in ("root", "backup"))
     # No shared-layer discount is claimed. Docker import needs live measurements;
     # these alternative layout estimates are not added together as observed usage.
     retained_image = image["layer_blob_bytes"] + image["layer_tar_bytes"]
-    dump, program = ((previous[key] * 5 + 3) // 4 for key in ("dump_bytes", "program_named_bytes"))
+    dump, program = ((size * 5 + 3) // 4 for size in (previous["dump_bytes"], programs))
     if type(previous.get("persistent_bytes", 0)) is not int or previous.get("persistent_bytes", 0) < 0:
         raise ValueError("Nonnegative measured persistent size required")
     persistent = (previous.get("persistent_bytes", 0) * 5 + 3) // 4

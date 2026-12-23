@@ -13,7 +13,7 @@
 | `apps/worker` | 注册队列消费者和定时任务。采集、模型调用、翻译都只在这里发生。 |
 | `packages/backend` | 后端主体，三个进程共用。子目录见第 3 节。 |
 | `packages/contracts` | HTTP 响应的校验结构、队列载荷、共享类型。 |
-| `modules/policy` | 法规线：取原件、切条款、解读、发布、读者页。 |
+| `modules/policy` | 法规线：取原件、切条款、解读、发布、读者页。“原来怎样、现在怎样”的读取在 `modules/policy/backend/laws`，逐条对过原文的内容（法规底账）在 `industry/laws`。 |
 | `modules/metals` | 金属价格：来源解析、保存、价格页。 |
 | `modules/site-admin` | 后台杂项：站点资料、访问统计、信源对账与导出；信源自动扩充流水线（`modules/site-admin/backend/source-pipeline/`，见 `source-pipeline.md`）。 |
 | `industry` | 矿业数据：分类、法域、评分权重与门槛、提示词、信源目录。 |
@@ -77,7 +77,7 @@
 |---|---|---|
 | 读者端页面（进行中，一页一页切换） | `apps/web/app/routes`、`apps/web/app/features`、`apps/web/app/components` | `apps/web/reader` |
 | 资讯的事件归组（第 3 步，等影子数据） | `packages/backend/src/events/group.ts`、`packages/backend/src/events/merge.ts`、`packages/backend/src/events/recovery.ts` | `packages/backend/src/pipeline`（已开始：公司库、单篇核对、事件影子规则、新旧排序规则，都是纯函数，尚未接入线上） |
-| 法规线写入侧（已开工，TASK-0920） | `modules/policy/backend/domain`、`modules/policy/backend/jobs.ts`、`modules/policy/backend/provider.ts`（状态机、取原件、提取、全文、解读、视觉、模型网关） | `modules/policy/backend/pipeline`（现在只有说明文件）；新旧两侧共用的确定性代码在 `modules/policy/backend/core`（从旧目录原样移来；另有附件目录与 PDF 文字层两条新纯函数，尚未接入线上）。读取接口与 `modules/policy/backend/publication` 保留 |
+| 法规线写入侧（已开工，TASK-0920） | `modules/policy/backend/domain`、`modules/policy/backend/jobs.ts`、`modules/policy/backend/provider.ts`（状态机、取原件、提取、全文、解读、视觉、模型网关） | `modules/policy/backend/pipeline`（已开始：新闻反查官方原件 `news-originals.ts` 和法规考试 `exam/`）；新旧两侧共用的确定性代码在 `modules/policy/backend/core`（从旧目录原样移来；另有附件目录与 PDF 文字层两条新纯函数，尚未接入线上）。读取接口与 `modules/policy/backend/publication` 保留 |
 
 规则：新区不引用遗留区；遗留区的引用方只减不增；切换和删旧分两次发布。数据库表是新旧代码共同的约定，只做增量迁移。清单在 `scripts/verify/legacy-zones.json`，由检查强制。读者端这一块连间接引用也算：新页面经任何一串引用碰到旧页面代码都不行；构建检查 `scripts/verify/web-split.ts` 再核对一遍新页面实际打包进浏览器的模块。
 

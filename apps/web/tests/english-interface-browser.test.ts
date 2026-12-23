@@ -368,7 +368,8 @@ async function chineseChrome(page: Page): Promise<string[]> {
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const parent = node.parentElement;
       if (!parent || parent.closest("script, style, noscript, [aria-hidden='true']") || !parent.checkVisibility()) continue;
-      out.push(node.textContent ?? "");
+      // An event's headline is set in pieces, so that a line ends between words: it is read whole.
+      out.push((parent.closest("h1") ?? node).textContent ?? "");
     }
     for (const element of document.body.querySelectorAll("[aria-label], [title], [placeholder], img[alt]"))
       for (const name of ["aria-label", "title", "placeholder", "alt"]) if (element.hasAttribute(name)) out.push(element.getAttribute(name)!);
@@ -636,20 +637,23 @@ test("the English story page and news cards use English dates, word order and pu
   const { context, page, errors } = await open(1440);
   try {
     await page.goto(`${origin}/en/story/en-story`);
-    const header = page.locator("header").filter({ has: page.getByRole("heading", { name: story.title }) });
-    await expect(header).toContainText("updated 2 h ago");
-    assert.ok(!(await header.innerText()).includes("ago updated"));
-    const latest = page.locator("#event-overview").getByText("Latest", { exact: true }).locator("..");
-    assert.match(await latest.innerText(), /^Latest\s*[A-Z][a-z]{2} \d{1,2} \d{2}:\d{2}$/);
-    const reports = await page.locator("#event-reports").innerText();
-    assert.ok(!/\d+月\d+日/.test(reports), "day headings are English");
-    assert.match(reports, /\n[A-Z][a-z]{2} \d{1,2}\n/);
-    const toggle = page.locator("#event-storyline").getByRole("button", { name: /outlets reported/ });
-    await expect(toggle).toContainText("Official first-party: 合成公司公告");
-    assert.ok(!(await toggle.innerText()).includes("："));
-    const heat = await page.locator("#event-heat").innerText();
-    assert.ok(!/[（）]/.test(heat), `the heat line has no Chinese brackets: ${heat}`);
-    assert.ok(!/\d+月\d+日/.test(await page.locator("aside").last().innerText()), "the story record shows English dates");
+    assert.match(await page.locator("#event-overview").innerText(), /updated [A-Z][a-z]{2} \d{1,2} \d{2}:\d{2}/);
+    const steps = page.locator("#event-storyline");
+    await steps.getByRole("button", { name: /扩建开工 2 reports$/ }).click();
+    await expect(steps.getByRole("link", { name: /合成报道 s-official/ })).toContainText("合成公司公告 · ");
+    await expect(steps.getByRole("link", { name: /合成报道 s-official/ })).toContainText("· Official");
+    assert.match(await steps.innerText(), /^[A-Z][a-z]{2} \d{1,2}$/m, "a step's day is English");
+    await steps.getByRole("tab", { name: "3 reports" }).click();
+    await expect(steps.getByRole("button", { name: "Newest first" })).toBeVisible();
+    await expect(page.locator("#event-heat")).toContainText("4 outlets in 48 hours, 1 of them in the last 6; 2 reports in 24 hours");
+    await page.locator("#event-heat").getByRole("button", { name: "See the last 7 days" }).click();
+    await expect(page.locator("#event-heat").getByRole("button", { name: "Hide the last 7 days" })).toBeVisible();
+    // Outside the content itself: no Chinese date, bracket or colon.
+    const around = (await page.getByRole("main").innerText()).split("\n").filter((line) => !line.includes("合成"));
+    assert.deepEqual(
+      around.filter((line) => /[\u4e00-\u9fff（）：，。、]/.test(line)),
+      [],
+    );
     await page.goto(`${origin}/en/all`);
     const article = page.locator('[data-item-id="en-a"]');
     await expect(article.getByRole("link", { name: "#Markets & prices", exact: true })).toHaveAttribute(

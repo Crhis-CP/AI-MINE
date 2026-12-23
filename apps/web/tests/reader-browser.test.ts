@@ -1,6 +1,7 @@
 // Real production browser/router, synthetic read-only API; no external network or accounts.
 import assert from "node:assert/strict";
 import { beijingDate, addDays, addCalendarMonths } from "@amp/contracts/time";
+import { normalizeSourceTime } from "@amp/contracts/time-assertion";
 import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import { createServer } from "node:http";
@@ -299,19 +300,33 @@ const api = createServer((req, res) => {
       publicId: "synthetic-story",
       title: "合成项目事件",
       status: "settled",
-      reportCount: 0,
-      sourceCount: 0,
-      firstReportAt: null,
-      latestAt: null,
+      reportCount: 1,
+      sourceCount: 1,
+      firstReportAt: now,
+      latestAt: now,
       digest: null,
       digestUpdatedAt: null,
       summary: "当前事件事实",
       excerpt: null,
       latest: null,
       whyHot: { participants48h: 0, newParticipants6h: 0, recentReports24h: 0, observationComplete: false, rank: null, heat: null },
-      developments: [],
+      developments: [
+        { factId: "synthetic-fact", title: "合成项目进展", occurredAt: null, firstReportAt: now, reportCount: 1, representative: { id: "synthetic-report" } },
+      ],
       officialReports: [],
-      timeline: [],
+      timeline: [
+        {
+          id: "synthetic-report",
+          title: "合成项目报道",
+          summary: null,
+          source: { id: "synthetic-source", name: "合成来源", kind: "rss", firstParty: false },
+          publishedAt: now,
+          sourceTime: null,
+          originalUrl: "https://example.invalid/report",
+          selected: false,
+          factId: "synthetic-fact",
+        },
+      ],
       heat: [],
       related: [],
       ...(historicalBackground
@@ -326,7 +341,20 @@ const api = createServer((req, res) => {
                   source: { name: "合成原始来源" },
                   selected: false,
                   publishedAt: null,
-                  sourceTime: { meaning: "published", local_date: "2021-03-02", local_time: null, timezone: null, utc: null, precision: "date" },
+                  sourceTime: normalizeSourceTime(
+                    {
+                      meaning: "published",
+                      raw: "2021-03-02",
+                      local_date: "2021-03-02",
+                      local_time: null,
+                      timezone: null,
+                      utc: null,
+                      precision: "date",
+                      basis: "原文标注的发布时间",
+                      condition_text: null,
+                    },
+                    { instantBasis: null, timezoneEvidence: null },
+                  ),
                   originalUrl: "https://example.invalid/history",
                 },
               },
@@ -1638,16 +1666,16 @@ test("historical background keeps original dates and links separate from story c
         errors: string[] = [];
       page.on("pageerror", (e) => errors.push(e.message));
       await page.goto(`${origin}/story/synthetic-story`);
-      const panel = page.locator("section.card").filter({ has: page.getByRole("heading", { name: "历史背景", exact: true }) });
+      const panel = page.locator("#event-background");
       await expect(panel).toBeVisible();
       await expect(panel.getByRole("link", { name: "已核对的旧项目报道" })).toHaveAttribute("href", "/items/history-dated");
       await expect(panel.getByRole("link", { name: "核对原文", exact: true }).first()).toHaveAttribute("href", "https://example.invalid/history");
-      await expect(panel).toContainText("2021-03-02");
+      await expect(panel).toContainText("2021年3月2日");
       await expect(panel).toContainText("原文日期待核实");
       await expect(panel).not.toContainText("00:00");
-      await expect(page.locator("#event-reports")).not.toContainText("已核对的旧项目报道");
-      await expect(page.getByText("0 篇报道", { exact: true })).toBeVisible();
-      await expect(page.getByText("0 个报道来源", { exact: true })).toBeVisible();
+      await expect(page.locator("#event-storyline")).not.toContainText("已核对的旧项目报道");
+      await expect(page.locator("#event-overview")).toContainText("1 篇报道");
+      await expect(page.locator("#event-overview")).toContainText("1 家在报");
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       historicalBackground = false;
       await page.reload();

@@ -1071,6 +1071,105 @@
     "fixture": "行业法域字典与实际已公开篇数（夹具为零）"
   },
   {
+    "route": "GET /api/v3/policies/changes",
+    "cases": [
+      {
+        "url": "/api/v3/policies/changes",
+        "status": 200,
+        "equals": {
+          "lead": null,
+          "recent": [],
+          "earlier": []
+        }
+      },
+      {
+        "url": "/api/v3/policies/changes?days=1",
+        "status": 400
+      }
+    ],
+    "noDataReason": "本角色夹具不创建法规版本，底账未公开时合法空库返回空单；非空由 laws-read 测试覆盖"
+  },
+  {
+    "route": "GET /api/v3/policies/dates",
+    "cases": [
+      {
+        "url": "/api/v3/policies/dates",
+        "status": 200,
+        "equals": {
+          "items": [],
+          "total": 0
+        }
+      }
+    ],
+    "noDataReason": "本角色夹具不创建法规版本，底账未公开时合法空库返回空单；非空由 laws-read 测试覆盖"
+  },
+  {
+    "route": "GET /api/v3/policies/rule-sets",
+    "cases": [
+      {
+        "url": "/api/v3/policies/rule-sets",
+        "status": 200,
+        "equals": {
+          "items": [],
+          "matches": null
+        }
+      }
+    ],
+    "noDataReason": "本角色夹具不创建法规版本，底账未公开时合法空库返回空单；非空由 laws-read 测试覆盖"
+  },
+  {
+    "route": "GET /api/v3/policies/rule-sets/:id",
+    "cases": [
+      {
+        "url": "/api/v3/policies/rule-sets/set-absent",
+        "status": 404
+      }
+    ],
+    "noDataReason": "固定不存在的一套规定，验证拒绝分支"
+  },
+  {
+    "route": "GET /api/v3/policies/documents",
+    "cases": [
+      {
+        "url": "/api/v3/policies/documents",
+        "status": 200,
+        "equals": {
+          "items": [],
+          "total": 0
+        }
+      }
+    ],
+    "noDataReason": "本角色夹具不创建法规版本，底账未公开时合法空库返回空单；非空由 laws-read 测试覆盖"
+  },
+  {
+    "route": "GET /api/v3/policies/progress",
+    "cases": [
+      {
+        "url": "/api/v3/policies/progress?ids=policy-absent",
+        "status": 200,
+        "equals": {
+          "items": [],
+          "moved": []
+        }
+      },
+      {
+        "url": "/api/v3/policies/progress",
+        "status": 400
+      }
+    ],
+    "noDataReason": "本角色夹具不创建法规版本，底账未公开时问到的都列在 unavailable_ids；非空由 laws-read 测试覆盖"
+  },
+  {
+    "route": "GET /api/v3/policies/:id/brief",
+    "cases": [
+      {
+        "url": "/api/v3/policies/policy-absent/brief",
+        "status": 404
+      }
+    ],
+    "noDataReason": "固定不存在文书，证明公开身份走不可查看分支而不泄露私有数据"
+  },
+  {
     "route": "GET /api/v3/policies/reports",
     "cases": [
       {
@@ -1219,9 +1318,51 @@
         "url": "/api/v3/stories/$STORY",
         "status": 200,
         "array": "timeline"
+      },
+      {
+        "url": "/api/v3/stories/$STORY",
+        "status": 200,
+        "array": "reports"
+      },
+      {
+        "url": "/api/v3/stories/$ALIAS",
+        "status": 308,
+        "location": "/api/v3/stories/$STORY"
       }
     ],
-    "fixture": "PR9事实进展与当前公开代表稿"
+    "fixture": "PR9事实进展与当前公开代表稿；字段与 /api/site/stories/:publicId 同一读（TASK-1043）"
+  },
+  {
+    "route": "GET /api/v3/stories",
+    "cases": [
+      {
+        "url": "/api/v3/stories?ids=$STORY,$ALIAS",
+        "status": 200,
+        "contains": ["PR9"],
+        "array": "items"
+      },
+      {
+        "url": "/api/v3/stories?ids=$ALIAS",
+        "status": 200,
+        "array": "moved"
+      },
+      {
+        "url": "/api/v3/stories",
+        "status": 400
+      }
+    ],
+    "fixture": "PR9事件及本站合并别名；一次读多件事（TASK-1043）"
+  },
+  {
+    "route": "GET /api/v3/milestones",
+    "cases": [
+      {
+        "url": "/api/v3/milestones",
+        "status": 200,
+        "contains": ["today", "items"]
+      }
+    ],
+    "noDataReason": "PR9事件没有写明日子的下一步；日程内容由 tests/public-v3-stories.test.ts 核对"
   },
   {
     "route": "GET /api/v3/brief",

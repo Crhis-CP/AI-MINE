@@ -12,7 +12,7 @@ import { isApiOwned, resolveRedirect } from "@amp/contracts/http-policy";
 import { assertWebEnvironment } from "./runtime-env.ts";
 import { apiBaseFor, apiForwardHeaders } from "./api-target.ts";
 import { webHostPolicy } from "./host-policy.ts";
-import { NEW_READER_PAGES, READER_BUILD, type ReaderImpl, readerBuildFor, readerRouting } from "./reader-impl.ts";
+import { pagesSentBack, pagesServed, READER_BUILD, type ReaderImpl, readerBuildFor, readerRouting } from "./reader-impl.ts";
 import { DEFAULT_PAGE_CACHE_SECONDS, type PageState, pageCacheSetting, READER_PAGE_MARK, withPageState } from "./app/lib/cache.server.ts";
 import {
   bucketFor,
@@ -69,12 +69,15 @@ const SECURITY_HEADERS = securityHeaders(process.env.SITE_URL);
 let sharedAddressWarned = false;
 /**
  * Which reader pages the public host serves (DEC-79, TASK-0791): fixed for the life of the process. "pages" serves
- * NEW_READER_PAGES from the rewrite and every other page from the old reader; "old" and "new" serve one build.
+ * NEW_READER_PAGES from the rewrite, but for any sent back by name (TASK-1043), and every other page from the old
+ * reader; "old" and "new" serve one build.
  */
 const READER_SETTING = readerRouting();
-if (READER_SETTING === null) console.warn(JSON.stringify({ level: "warn", msg: "READER_IMPL must be old or new; serving the default pages" }));
+if (READER_SETTING === null)
+  console.warn(JSON.stringify({ level: "warn", msg: "READER_IMPL must be old, new or old:<page>,<page>; serving the default pages" }));
 const ROUTING = READER_SETTING ?? (readerRouting({}) as ReaderImpl | "pages");
-const MIXED = ROUTING === "pages" && NEW_READER_PAGES.length > 0;
+const NEW_PAGES = pagesServed(pagesSentBack() ?? []);
+const MIXED = ROUTING === "pages" && NEW_PAGES.length > 0;
 /** The build that answers every public address not switched page by page. */
 const READER: ReaderImpl = ROUTING === "pages" ? "old" : ROUTING;
 const CLIENT_DIR = {
@@ -352,7 +355,7 @@ async function handle(req: import("node:http").IncomingMessage, res: import("nod
   const page: PageState = { degraded: false };
   pageCache(req, res, group, page);
   // A switched page (and its `.data`) comes from the rewrite; its browser loads other pages as whole documents.
-  const listener = group === "public" && ssr.page && readerBuildFor(pathname, ROUTING) === "new" ? ssr.page : ssr[group];
+  const listener = group === "public" && ssr.page && readerBuildFor(pathname, ROUTING, NEW_PAGES) === "new" ? ssr.page : ssr[group];
   return renderingPath.run(pathname, () => withPageState(page, () => listener(req, res)));
 }
 
@@ -372,7 +375,7 @@ server.listen(PORT, HOST, () =>
       port: (server.address() as import("node:net").AddressInfo).port,
       pid: process.pid,
       reader: READER,
-      newPages: MIXED ? NEW_READER_PAGES : [],
+      newPages: MIXED ? NEW_PAGES : [],
     }),
   ),
 );

@@ -157,10 +157,24 @@ test("READER_IMPL picks the build; unset, empty and unreadable values serve the 
     const html = await (await fetch(`${web.origin}/hot`)).text();
     assert.equal(html.includes('<meta name="amp-reader" content="new"/>'), reader === "new", reader);
   }
-  assert.match(wrong.logs(), /READER_IMPL must be old or new; serving the default pages/);
+  assert.match(wrong.logs(), /READER_IMPL must be old, new or old:<page>,<page>; serving the default pages/);
   assert.doesNotMatch(empty.logs(), /READER_IMPL must be/);
   await empty.stop();
   await wrong.stop();
+});
+
+test("READER_IMPL=old:<page> sends that page back alone, and the pages beside it say so to the browser", async () => {
+  const back = await startWeb({ READER_IMPL: "old:about" });
+  assert.doesNotMatch(back.logs(), /READER_IMPL must be/);
+  const page = async (web: Web, path: string) => (await fetch(web.origin + path)).text();
+  const isNew = (html: string) => html.includes('<meta name="amp-reader" content="new"/>');
+  const [about, home, usual] = [await page(back, "/about"), await page(back, "/"), await page(impls.old, "/")];
+  assert.equal(isNew(await page(impls.old, "/about")), true, "released in the rewrite");
+  assert.equal(isNew(about), false, "sent back");
+  assert.equal(isNew(home), true, "the rest stay as released");
+  assert.ok(home.includes('<meta name="amp-reader-sent-back" content="about"/>'), "named for the client");
+  assert.ok(!usual.includes("amp-reader-sent-back"), "nothing is said when no page is sent back");
+  await back.stop();
 });
 
 test("every response carries the same security headers under both values: a page, a 404 and a refusal", async () => {
