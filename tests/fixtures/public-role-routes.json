@@ -1076,7 +1076,7 @@
       {
         "url": "/api/v3/policies/changes",
         "status": 200,
-        "array": "earlier"
+        "array": "coverage"
       },
       {
         "url": "/api/v3/policies/changes?days=1",
