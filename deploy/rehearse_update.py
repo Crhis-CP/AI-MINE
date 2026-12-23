@@ -37,8 +37,8 @@ SIGNED = HERE / "fixtures/auto-update/signed.json"
 # The two versions production ran last under the manual release; every later pair is named by whoever runs this.
 RELEASED = ("4bbcf31f4f080c49fde2a440d7ecd08ccc746eef=ghcr.io/crhis-cp/ai-mine@sha256:ad71edb13b36eb98c5c2078aeaa434207e47a71d5584013fd60e318e672cd616",
             "bea759d604220f15a9c1483b1f436c6e40d0bc1b=ghcr.io/crhis-cp/ai-mine@sha256:de04dc7aba42133a78c1f3ff072d7f3b49f5549942a7194c66e40d9b5cfff0f7")
-STEPS = ["good", "jobs", "back", "again", "unhealthy", "worker-dies", "eats-connections", "kill-drain", "kill-backup", "kill-migrate", "kill-activate",
-         "kill-observe", "kill-rollback", "stop-switch", "reboot", "revoked", "first-install"]
+STEPS = ["good", "jobs", "back", "again", "unhealthy", "worker-dies", "eats-connections", "locks-readers-out", "database-away", "kill-drain", "kill-backup",
+         "kill-migrate", "kill-activate", "kill-observe", "kill-rollback", "stop-switch", "reboot", "revoked", "handover", "first-install"]
 
 
 class Rehearsal(Updater):
@@ -55,12 +55,11 @@ class Rehearsal(Updater):
         return tuple(base64.b64decode(part) for part in found) if found else None
 
     def verify(self, image, record, bundle):
-        if SIGNED.exists():
-            sample = json.loads(SIGNED.read_text())
-            raw, signature = base64.b64decode(sample["record"]), base64.b64decode(sample["bundle"])
-            good, bad = super().verify(image, raw, signature), super().verify(image, raw + b" ", signature)
-            if good.get("ok") is not True or good["sha256"] != hashlib.sha256(raw).hexdigest() or bad.get("ok") is not False:
-                raise Problem("verifier", "the image's own verifier does not work")
+        sample = json.loads(SIGNED.read_text())
+        raw, signature = base64.b64decode(sample["record"]), base64.b64decode(sample["bundle"])
+        good, bad = super().verify(image, raw, signature), super().verify(image, raw + b" ", signature)
+        if good.get("ok") is not True or good["sha256"] != hashlib.sha256(raw).hexdigest() or bad.get("ok") is not False:
+            raise Problem("verifier", "the image's own verifier does not work")
         if not any(base64.b64decode(part[0]) == record for part in json.loads(SHELF.read_text()).values()):
             return {"ok": False, "reason": "SIGNATURE_ERROR"}
         signer, claims = auto_update.expected_claims(json.loads(record))
@@ -206,8 +205,8 @@ class Stage:
         expect(updater.wait_healthy(release, 30), "not healthy")
         names = sh("docker", "ps", "-a", "--format", "{{.Names}}").split()
         expect(not [name for name in names if name.startswith(f"{PROJECT}-update") or name.count("_")], f"left-over containers: {names}")
-        wrong = updater.wrong_pages({"pages": {page: 200 for page in auto_update.CORE_PAGES}, "article": True})
-        expect(not wrong, f"pages: {wrong}")
+        wrong = updater.wrong_page({"pages": {page: 200 for page in auto_update.CORE_PAGES}, "article": True})
+        expect(not wrong, f"page: {wrong}")
         others = [line for line in (ROOT / ".env").read_text().splitlines() if not line.startswith(KEYS)]
         expect(others == [line for line in self.env.splitlines() if not line.startswith(KEYS)], ".env changed elsewhere")
         self.live = release
@@ -269,9 +268,30 @@ class Stage:
                                          "for (let i = 0; i < 400; i++) void sql`select pg_sleep(600)`.catch(() => {});\n"
                                          'http.createServer((_, answer) => answer.writeHead(503).end("{}")).listen(3001, "0.0.0.0");\n'))
 
-    def killed(self, name, ready, files=(), after=()):
-        """kill -9 at a chosen moment, then the timer's next run on whatever is left."""
-        before, target = self.live, self.derive(name, files)
+    def locks_readers_out(self):
+        """A database change that keeps every table behind the readers' pages to itself: it is broken off, and nothing of it stays."""
+        name, manifest = "publication/209901010000_rehearsal_lock.sql", "database/migration-inventory.json"
+        listed = json.loads(sh("docker", "run", "--rm", "--network", "none", "--entrypoint", "cat", f"{KEEP}:{self.candidate}", f"/app/{manifest}"))
+        listed["migrations"].append({"name": name, "dependsOn": []})
+        self.broken("locks-readers-out", (manifest, json.dumps(listed)), (f"database/migrations/{name}", "DO $$ DECLARE name text; BEGIN\n"
+                    "FOR name IN SELECT format('%I.%I', schemaname, tablename) FROM pg_tables WHERE schemaname = 'publication' LOOP\n"
+                    "EXECUTE 'LOCK TABLE ' || name || ' IN ACCESS EXCLUSIVE MODE'; END LOOP; END $$;\nSELECT pg_sleep(600);\n"))
+
+    def database_away(self):
+        """PostgreSQL does not answer for as long as the new version runs, and is back once that is gone."""
+        before, target = self.live, self.derive("database-away")
+        process, state = self.reach("database-away", target, lambda state: state.get("phase") == "observe")
+        sh("docker", "pause", f"{PROJECT}-db-1")
+        while any(box["release"] == [target] for box in Rehearsal().containers(*ROLES)):
+            expect(process.poll() is None, "it ended with the new version still there")
+            time.sleep(0.5)
+        print(f"    in phase {state().get('phase')} the new version is gone: {state().get('reason')}", flush=True)
+        sh("docker", "unpause", f"{PROJECT}-db-1")
+        process.wait(300)
+        self.settled(before)
+
+    def reach(self, name, target, ready):
+        """The timer's run in a process of its own, at a chosen moment of installing this version."""
         self.offer(target)
         process = self.spawn()
         attempt = ROOT / ".ops/auto-update/attempt.json"
@@ -285,12 +305,18 @@ class Stage:
         while not ready(state()):
             expect(process.poll() is None and time.monotonic() < end, f"the moment for {name} never came")
             time.sleep(0.02)
+        return process, state
+
+    def killed(self, name, ready, files=(), after=(), then=None):
+        """kill -9 at a chosen moment, then the timer's next run on whatever is left."""
+        before, target = self.live, self.derive(name, files)
+        process, state = self.reach(name, target, ready)
         process.send_signal(signal.SIGKILL)
         process.wait()
         print(f"    killed in phase {state().get('phase')}", flush=True)
         for step in after:
-            step(attempt)
-        self.tick()
+            step(ROOT / ".ops/auto-update/attempt.json")
+        (then or self.tick)()
         self.settled(target if Rehearsal().live()["release"] == target else before)
 
     def kill_drain(self):
@@ -338,6 +364,12 @@ class Stage:
         self.offer(target, kind="revoke")
         self.tick()
         self.settled(before)
+
+    def handover(self):
+        """A person takes over a site that a power cut left without its containers, and gets a whole one."""
+        self.killed("handover", lambda state: state.get("phase") == "switch" and f"{PROJECT}-web-1" not in sh("docker", "ps", "-a", "--format", "{{.Names}}"),
+                    then=lambda: Rehearsal().handover())
+        (ROOT / ".ops/auto-update/PAUSE").unlink()
 
     def first_install(self):
         """The one command a person runs on the server, and then the timer left alone, both exactly as they are there."""
@@ -387,9 +419,13 @@ class Stage:
         print(sh(*command, timeout=1500), flush=True)
         expect(apis() == before, "proved already, so the site need not have gone away")
 
-        print(sh("env", "AIMINE_HOST=rehearsal.invalid", sys.executable, "-B", "/usr/local/lib/aimine-maintenance/auto_update.py", "handover"), flush=True)
-        print(sh("systemctl", "disable", timer, check=False), sh("journalctl", "-u", service, "--no-pager", "-n", "20", check=False), flush=True)
-        expect(sh("systemctl", "is-active", timer, check=False) == "inactive", "the timer cannot be stopped")
+        def person(*words):
+            print(sh("env", "AIMINE_HOST=rehearsal.invalid", sys.executable, "-B", "/usr/local/lib/aimine-maintenance/auto_update.py", *words), flush=True)
+            return [sh("systemctl", question, timer, check=False) for question in ("is-enabled", "is-active")]
+        for words, timers in ((["handover"], ["disabled", "inactive"]), (["mode", "shadow"], ["disabled", "inactive"]), (["resume"], ["enabled", "active"]),
+                              (["mode", "on"], ["enabled", "active"]), (["status"], ["enabled", "active"]), (["handover"], ["disabled", "inactive"])):
+            expect(person(*words) == timers, f"after {words} the timer is not {timers}")
+        print(sh("journalctl", "-u", service, "--no-pager", "-n", "20", check=False), flush=True)
         self.settled(self.live)
 
 
