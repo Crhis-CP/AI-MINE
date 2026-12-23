@@ -592,7 +592,7 @@
           "rule": "invest-plan",
           "change": "changed",
           "now": "财年结束后 30 个工作日内报；计划可以自己改，年报里说明",
-          "before": "每年3月31日前报当年的计划",
+          "before": "最迟每年3月31日报当年的计划",
           "before_from": {
             "title": "第59/2025号决议附件（2025年7月换过一次的登记程序）",
             "url": "https://www.argentina.gob.ar/normativa/nacional/norma-415457/texto",
@@ -1010,14 +1010,14 @@
           "rule": "invest-unfiled",
           "change": "changed",
           "now": "连续满 2 年缺一份或几份年度申报的，可以先停优惠；通知后 10 个工作日内不补也不答复的，可能被注销登记",
-          "before": "连续超过 2 年、所有年度申报都没交的，才停优惠；10 个工作日内不补也不答复，可能被注销，这点一样",
+          "before": "连续超过 2 年、所有年度申报都没交的，停优惠；10 个工作日内不补也不答复，可能被注销，这点一样",
           "before_from": {
             "title": "第59/2025号决议附件（2025年7月换过一次的登记程序）",
             "url": "https://www.argentina.gob.ar/normativa/nacional/norma-415457/texto",
             "clause": "第12条a项",
             "quote": "ha omitido por un periodo superior a dos (2) años consecutivos la presentación de todas las declaraciones juradas previstas en el artículo 9° del presente anexo se dispondrá la suspensión preventiva en el goce de los beneficios otorgados por la ley hasta que subsanen las omisiones detectadas … se le otorgará un plazo de diez (10) días hábiles administrativos para subsanar la omisión o manifestar si cesó su intención de continuar en el registro. Vencido el plazo sin recibirse respuesta … se podrá disponer la baja en el registro"
           },
-          "note": "说的是自己做矿的公司，矿业服务商漏交的另有规定（附件第20条）。用免税进口的设备还没解除限制的，不直接注销，先立案查。",
+          "note": "没满 2 年也可能受罚：催告的期限过了还不交，可以罚 10 到 200 份最低工资、停进口免税 1 到 5 年，或者取消登记（矿业投资法第28、29条）。说的是自己做矿的公司，矿业服务商漏交的另有规定（附件第20条）。用免税进口的设备还没解除限制的，不直接注销，先立案查。",
           "clause": "附件第19条a项",
           "quote": "Cuando se verifique que un beneficiario inscripto ha omitido, por un periodo igual o superior a dos (2) años consecutivos, la presentación de una o varias de las declaraciones juradas previstas en el artículo 13 del presente anexo, podrá disponer la suspensión preventiva en el goce de los beneficios previstos en la ley 24.196 y sus modificatorias hasta que subsane dicha falta. La suspensión preventiva le será notificada, otorgándole un plazo de diez (10) días hábiles administrativos para regularizar su situación o manifestar su voluntad de no continuar en el Registro de Inversiones Mineras. Vencido dicho plazo sin que se hubiera recibido respuesta, y siempre que el beneficiario no hubiese hecho uso del beneficio previsto en el artículo 21 de la ley 24.196 y sus modificatorias o, habiéndolo hecho, hubiera desafectado los bienes importados al amparo de dicho régimen, podrá disponerse su baja en el registro. Caso contrario, corresponderá iniciar las actuaciones sumariales que correspondan",
           "in": "anexo"
@@ -1026,7 +1026,7 @@
           "rule": "invest-stable-report",
           "change": "changed",
           "now": "所得税申报截止后 30 个工作日内，报上一财年的税负",
-          "before": "每年3月31日前报上一财年的税负",
+          "before": "最迟每年3月31日报上一财年的税负",
           "before_from": {
             "title": "第59/2025号决议附件（2025年7月换过一次的登记程序）",
             "url": "https://www.argentina.gob.ar/normativa/nacional/norma-415457/texto",
@@ -1095,7 +1095,9 @@
         }
       ],
       "derived": {
-        "2018": "原来的登记程序是 2018年12月27日第30/2018号决议的附件（第1条把它换掉）；60% 和 3月31日见第21/2026号决议附件第6页的引述"
+        "2018": "原来的登记程序是 2018年12月27日第30/2018号决议的附件（第1条把它换掉）；60% 和 3月31日见第21/2026号决议附件第6页的引述",
+        "200 份": "第24.196号法律第29条，这份没改：desde un mínimo de DIEZ (10) salarios mínimos, vitales y móviles hasta un máximo de DOSCIENTOS (200) salarios mínimos, vitales y móviles",
+        "1 到 5 年": "第24.196号法律第29条，这份没改：Suspensión de UNO (1) a CINCO (5) años en los beneficios previstos en el artículo 21 de la presente ley"
       },
       "repeals": [
         {
