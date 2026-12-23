@@ -33,6 +33,13 @@ const Job = z.strictObject({
   crawlSessionId: z.string().min(1).optional(),
   directoryHash: z.string().min(1).optional(),
 });
+const NewsState = z.object({
+  news: z.object({
+    cursor: z.object({ updatedAt: z.string(), articleId: z.string() }),
+    // Absent in runs recorded before the retry list existed.
+    retry: z.array(z.object({ sourceId: z.string(), url: z.string(), attempts: z.number(), nextAt: z.string() })).default([]),
+  }),
+});
 export async function ensurePolicyQueues() {
   for (const queue of policyQueues()) await ensureQueue(queue.name, queue.options);
 }
@@ -53,12 +60,11 @@ export async function sweepPolicyMaterials() {
   );
   const last = await latestSuccessfulRunResult("policy.pipeline.sweep");
   const previous = collecting ? null : z.object({ cursor: z.object({ materialId: z.string(), sourceId: z.string() }) }).safeParse(last);
-  const newsCursor = z.object({ news: z.object({ cursor: z.object({ updatedAt: z.string(), articleId: z.string() }) }) }).safeParse(last);
+  const newsState = NewsState.safeParse(last);
+  // Where the last sweep stopped, with the links that failed and wait for another try (TASK-1047): a paused sweep keeps both.
+  const { cursor, retry } = newsState.success ? newsState.data.news : { cursor: NEWS_ORIGINALS_START, retry: [] };
   // 新闻反查官方原文 (TASK-0923): official originals linked by public news become materials before discovery reads them.
-  const news =
-    collecting && policyNewsTipsEnabled()
-      ? await collectNewsOriginals(newsCursor.success ? newsCursor.data.news.cursor : NEWS_ORIGINALS_START)
-      : { cursor: newsCursor.success ? newsCursor.data.news.cursor : NEWS_ORIGINALS_START };
+  const news = collecting && policyNewsTipsEnabled() ? await collectNewsOriginals(cursor, { retry }) : { cursor, retry };
   for (const material of "materials" in news ? news.materials : []) await queueNewsLinkedMaterial(material.sourceId, material.materialId);
   // A successful paused sweep must not erase the discovery checkpoint used on resume.
   const discovery = collecting

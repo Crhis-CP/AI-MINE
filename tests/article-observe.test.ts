@@ -140,7 +140,7 @@ test("a committed judgement is checked once: one check row and its links, and th
     article_id: id,
     input_revision: 1,
     lane: "news",
-    recipe: "entity-linker-v1/entity-names-v1/figures-v2/dateline-v1",
+    recipe: "entity-linker-v2/entity-names-v1/figures-v2/dateline-v1",
     mode: "observed",
     verdict: "hard",
     figures: [
