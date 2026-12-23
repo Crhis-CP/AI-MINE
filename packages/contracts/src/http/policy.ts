@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { TimeAssertion } from "../time-assertion.ts";
+import { AGENT_METAL_CODES } from "./agent.ts";
 import { ProblemResponse } from "./common.ts";
 import { isoWeekRange } from "../time.ts";
 
@@ -21,6 +22,9 @@ export const PolicyTheme = z.enum([
   "trade_transport",
 ]);
 export const PolicyInterpretationState = z.enum(["basic_facts", "partial", "complete", "withheld"]);
+/** The metals of the agent interface by the same codes, and what mining law names besides them. */
+export const PolicyMineral = z.enum([...AGENT_METAL_CODES, "coal", "u", "other"]);
+export const PolicyMiningStage = z.enum(["explore", "build", "produce", "close"]);
 const kind = z.enum(["original", "official_translation", "ai_translation"]);
 const repeal = z.enum(["repealed", "partly_repealed", "unknown"]);
 const aiLabel = z.enum(["ai_generated", "ai_assisted_human_edited"]);
@@ -41,6 +45,10 @@ export const PolicyDateArrangement = z.strictObject({
   scope: z.string().nullable(),
   condition: z.string().nullable(),
   evidence_ids: ids,
+  /** What happens on the date, so a page can write “1 月 14 日前可以提意见” (TASK-1064); absent or null: only `text` says. */
+  kind: z.enum(["effective", "comment_until", "apply_until", "comply_until", "file_until", "expires", "other"]).nullable().optional(),
+  /** Whom the date binds, in the document's own terms. */
+  who: text.nullable().optional(),
 });
 export const PolicyLegalState = z.strictObject({
   nature: state(PolicyNature),
@@ -81,6 +89,8 @@ export const PolicyEvidence = z.strictObject({
   evidence_id: id,
   source: sourceCredit,
   locator: text,
+  /** The same place in words a reader follows: “正文第 3 条”, “附件一第 12 条”, “附件二第 3 页（扫描件）”. */
+  place_zh: text.max(120).nullable().optional(),
   excerpt: z.string().max(200).nullable(),
   relation: z.enum(["supports", "contradicts", "context"]),
 });
@@ -97,15 +107,83 @@ export const PolicyImpact = z.strictObject({
   deadline: TimeAssertion.nullable(),
   exceptions: z.string().nullable(),
   evidence_ids: ids.min(1),
+  /** Whether the affected actor has to, may, must not, or is let off. */
+  modality: z.enum(["must", "may", "must_not", "exempt"]).nullable().optional(),
+  /** A time limit in the document's own words (“登载后 15 个工作日内”); never turned into a calendar date. */
+  deadline_text: text.nullable().optional(),
+  /** What follows when it is not done; null when the document does not say. */
+  consequence: text.nullable().optional(),
+  clause_ref: text.nullable().optional(),
 });
+/**
+ * One rule a document makes, changes or ends, short enough for a table (TASK-1064); `main_points` keep the full points.
+ * `before` is given only when its words were found, in this document or in the stored original of the one it changes.
+ * Null with not_stated otherwise: for a new rule nothing stood there, for any other the earlier words were not found.
+ * In a draft `now` is what it proposes and `before` what holds today.
+ */
+export const PolicyRule = z
+  .strictObject({
+    item: text.max(40).describe("What the rule is about, e.g. 申请截止"),
+    change: z.enum(["new", "changed", "removed", "restated"]).describe("restated: repeated by this document without a change"),
+    now: text.max(120).nullable(),
+    before: text.max(120).nullable(),
+    before_basis: z
+      .enum(["this_document", "prior_document", "not_stated"])
+      .describe("Where `before` was read; prior_document: in the stored original of the document this one changes"),
+    applies_to: text.nullable(),
+    clause_ref: text,
+    target: z
+      .strictObject({ citation: text, clause: text.nullable() })
+      .nullable()
+      .describe(
+        "The document this rule changes, as cited (Decreto 749/2024), and the clause: 附件一第3条f项, largest part first, no spaces, only as deep as the text says",
+      ),
+    evidence_ids: ids.min(1),
+    before_evidence_ids: ids.describe("Evidence of `before`; its source names the earlier document"),
+  })
+  .superRefine((value, ctx) => {
+    const issue = (message: string) => ctx.addIssue({ code: "custom", message });
+    if ((value.now === null) !== (value.change === "removed")) issue("a rule states what holds now unless it was removed");
+    if (value.change === "new" && value.before !== null) issue("a new rule has nothing before it");
+    if ((value.before === null) !== (value.before_basis === "not_stated") || (value.before === null) !== !value.before_evidence_ids.length)
+      issue("an earlier rule needs its basis and evidence");
+  });
+/** Whether a document lays down rules for everyone or decides about one project. */
+export const PolicyScope = z
+  .strictObject({
+    kind: z.enum(["general", "project"]),
+    project: z
+      .strictObject({
+        name: text,
+        company: text.nullable(),
+        minerals: z.array(PolicyMineral),
+        investment: text.nullable().describe("As the document states it, with its currency"),
+        invest_by: text.nullable().describe("As the document states it"),
+        evidence_ids: ids.min(1),
+      })
+      .nullable(),
+  })
+  .refine((value) => (value.kind === "project") === (value.project !== null), "a decision about one project names it");
+/** The minerals and mining stages a document is about; all: it names none in particular. */
+export const PolicyApplies = z.strictObject({
+  minerals: z.union([z.literal("all"), z.array(PolicyMineral).min(1)]),
+  stages: z.union([z.literal("all"), z.array(PolicyMiningStage).min(1)]),
+  evidence_ids: ids,
+});
+/** Something a reader will miss: the document leaves it open, we did not obtain it, or it is not clear. */
+export const PolicyOpenPoint = z.strictObject({ kind: z.enum(["not_stated", "not_obtained", "unclear"]), text: text.max(200) });
 export const PolicyCard = z
   .strictObject({
     id,
     title: text.max(250),
+    /** The document's upshot in one sentence, without its number (TASK-1064); absent or null: use `title`. */
+    headline_zh: text.max(60).nullable().optional(),
     original_title: text,
     jurisdictions: z.array(PolicyJurisdiction).min(1),
     authority: publisher,
     instrument_number: z.string().nullable(),
+    /** What readers call this kind of document, e.g. 总统令、部长决议、部门规章、征求意见稿. */
+    instrument_label: text.max(20).nullable().optional(),
     nature: labelled(PolicyNature),
     themes: z.array(labelled(PolicyTheme)),
     change_kind: labelled(
@@ -214,6 +292,10 @@ export const Policy = PolicyCard.safeExtend({
   main_points: z.array(z.strictObject({ text, clause_ref: text, evidence_ids: ids.min(1) })),
   guide: z.string().max(2000).nullable(),
   gaps: z.array(text).max(5),
+  open_points: z.array(PolicyOpenPoint).max(12).optional(),
+  rules: z.array(PolicyRule).max(12).optional().describe("Weightiest for a mining company first"),
+  scope: PolicyScope.nullable().optional(),
+  applies: PolicyApplies.nullable().optional(),
   impacts: z.array(PolicyImpact),
   sections: z.array(
     z.strictObject({
@@ -230,6 +312,9 @@ export const Policy = PolicyCard.safeExtend({
       relation: z.enum(["updates", "corrects", "repeals", "implements", "related"]),
       target_policy_id: id.nullable(),
       target_citation: text,
+      /** The target's name in Chinese, and the clause of it that is concerned. */
+      target_title_zh: text.nullable().optional(),
+      target_clause: text.nullable().optional(),
       evidence_ids: ids.min(1),
     }),
   ),
@@ -240,7 +325,18 @@ export const Policy = PolicyCard.safeExtend({
 }).superRefine((value, ctx) => {
   const issue = (message: string) => ctx.addIssue({ code: "custom", message });
   const complete = value.interpretation_state === "complete";
-  if (!complete && (value.guide !== null || value.main_points.length || value.impacts.length || value.sections.length))
+  if (
+    !complete &&
+    (value.guide !== null ||
+      value.main_points.length ||
+      value.impacts.length ||
+      value.sections.length ||
+      value.headline_zh ||
+      value.rules?.length ||
+      value.scope ||
+      value.applies ||
+      value.open_points?.some((point) => point.kind !== "not_obtained"))
+  )
     issue("basic facts must not expose unqualified interpretation");
   if (
     complete &&
@@ -275,6 +371,9 @@ export const Policy = PolicyCard.safeExtend({
     ...value.legal_state.enforcement.arrangements,
     ...value.legal_state.applicability,
     ...value.legal_state.deadlines,
+    ...(value.rules ?? []).flatMap((rule) => [rule, { evidence_ids: rule.before_evidence_ids }]),
+    ...(value.scope?.project ? [value.scope.project] : []),
+    ...(value.applies ? [value.applies] : []),
   ];
   if (referenced.some((e) => e.evidence_ids.some((ref) => !evidence.has(ref)))) issue("unknown evidence reference");
   if (new Set(value.expressions.map((e) => e.id)).size !== value.expressions.length || new Set(value.versions.map((v) => v.id)).size !== value.versions.length)
@@ -573,6 +672,10 @@ export const policySchemas = {
   PolicySourceAnnotation,
   PolicyDate,
   PolicyImpact,
+  PolicyRule,
+  PolicyScope,
+  PolicyApplies,
+  PolicyOpenPoint,
   PolicyVersionRef,
   PolicyExpression,
   PolicyReadingBlock,
