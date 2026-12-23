@@ -76,6 +76,7 @@ HASH, DIGEST = re.compile(r"[0-9a-f]{64}"), re.compile(r"sha256:[0-9a-f]{64}")
 PINNED = re.compile(r"(?:[a-z0-9][a-z0-9./_-]{0,200}@)?sha256:[0-9a-f]{64}")
 SELECTION = re.compile(r"selection-score(?:-global)?(?:-shared(?:-standard)?)?@[0-9a-f]{10,64}\+weights@[0-9a-f]{10,64}")
 MIGRATION = re.compile(r"[a-z0-9_./-]{1,160}\.sql")
+IRREVERSIBLE = re.compile(r"[\w./@> -]{1,200}", re.A)  # A migration, or something else that changes tables by itself: "pg-boss 1.2.3 > 1.3.0".
 PAGE = re.compile(r"/[A-Za-z0-9/_.?=&%-]{0,200}")
 REVIEW = re.compile(re.escape(REPOSITORY) + r"/(?:issues|pull)/\d+#[a-z_-]+\d+")
 
@@ -288,13 +289,11 @@ def parse_record(raw, kind):
     whole(record["updater"], 1, 1000, "updater")
     if record["selection"] is not None:
         matches(record["selection"], SELECTION, "selection")
-    for name, pattern, most in (("migrations", MIGRATION, 200), ("irreversible", MIGRATION, 200), ("pages", PAGE, 12)):
+    for name, pattern, most in (("migrations", MIGRATION, 200), ("irreversible", IRREVERSIBLE, 200), ("pages", PAGE, 12)):
         if not isinstance(record[name], list) or len(record[name]) > most:
             raise Problem("record", f"发布单的 {name} 不对")
         for value in record[name]:
             matches(value, pattern, name)
-    if not set(record["irreversible"]) <= set(record["migrations"]):
-        raise Problem("record", "发布单的 irreversible 不在 migrations 里")
     matches(record["review"], REVIEW, "review")
     return record
 

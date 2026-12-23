@@ -226,8 +226,12 @@ class Stage:
     # --- scenarios
 
     def install(self, target):
-        self.offer(target)
+        irreversible = self.offer(target).get("irreversible")
         self.tick()
+        if irreversible:  # The server waits here until a person says so.
+            expect(Rehearsal().live()["release"] == self.live, "an irreversible change was installed without a word from anybody")
+            Rehearsal().confirm(target)
+            self.tick()
 
     def good(self):
         self.install(self.candidate)
@@ -236,14 +240,24 @@ class Stage:
         found = runpy.run_path(str(HERE / "release-retention.py"))["completed_recovery"](point)
         expect(found["resolved_previous_image"] == Rehearsal().image_id(f"{KEEP}:{self.basis}"), "the retention timer does not know the recovery point")
 
+    def one_way(self):
+        """A release that says itself that the older program may not run on what it leaves behind."""
+        if one_way := self.record and self.record["irreversible"]:
+            print(f"    skipped: {', '.join(one_way)} cannot be undone", flush=True)
+        return one_way
+
     def back(self):
         """The older program on the newer schema, after the newer worker has done work of its own."""
         self.jobs()
+        if self.one_way():
+            return
         Rehearsal().rollback()
         self.settled(self.basis)
         self.jobs()
 
     def again(self):
+        if self.one_way():
+            return
         self.good()
         self.jobs()
 

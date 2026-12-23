@@ -499,7 +499,7 @@ class RecordTests(Case):
         self.assertEqual(auto_update.parse_record(json.dumps(self.revoke()).encode(), "revoke")["sha"], NEW)
         bad = {"version": 2, "kind": "revoke", "number": 0, "attempt": True, "run_id": "100", "created_at": "2026-12-23", "expires_at": "2027-12-23T00:00:00Z",
                "sha": NEW[:12], "basis": NEW, "image": {**good["image"], "digest": "latest"}, "host": {"docker-compose.yml": "0" * 64}, "tools": {},
-               "updater": 1.0, "selection": "yes", "migrations": ["../x.sql; rm"], "irreversible": ["content/9.sql"], "pages": ["//evil", "http://x"],
+               "updater": 1.0, "selection": "yes", "migrations": ["../x.sql; rm"], "irreversible": ["content/2.sql\nx"], "pages": ["//evil", "http://x"],
                "review": "https://github.com/someone/else/issues/1#issuecomment-1"}
         self.assertEqual(set(bad), set(good))
         for name, value in bad.items():
@@ -1403,8 +1403,9 @@ class CommandTests(Case):
             self.updater().rollback(OLD[:12])
 
     def test_confirm_lets_one_irreversible_version_through(self):
-        self.publish(self.release(irreversible=["content/2.sql"]))
+        self.publish(self.release(irreversible=["content/2.sql", "pg-boss 12.34.0 > 13.0.0-beta.1"]))
         self.tick()
+        self.assertEqual(self.status["reason"], "irreversible")
         with self.assertRaises(Problem):
             self.updater().confirm(NEXT[:12])
         self.updater().confirm(NEW[:12])
