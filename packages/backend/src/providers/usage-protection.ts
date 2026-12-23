@@ -24,6 +24,7 @@ import {
   centsText,
   MICRO,
   ratioMicros,
+  type Price,
   type UsageBounds,
   type UsageQuote,
 } from "./usage-pricing.ts";
@@ -483,6 +484,7 @@ export async function admitUsage(
     configurationHash?: string | null;
     bounds?: UsageBounds;
     registeredPricing?: { input: string; output: string; basis: string };
+    statedPrice?: Price;
   },
   now = new Date(),
 ): Promise<{ reservation: UsageReservation | null; blocked: string | null; code?: string }> {
@@ -510,7 +512,11 @@ export async function admitUsage(
     await evaluateInput(db, configuration, c, input.logicalKey, now);
     if (!(await usageCoverageGap(db, configuration, now, true))) await evaluateDaily(db, configuration, now);
   }
-  const priced = await priceQuote(db, input, now);
+  let priced = await priceQuote(db, input, now);
+  // An evaluation's own price stands in only where none is registered: its calls would otherwise leave the spend of the
+  // whole site unknown, and with it every spending notice silent (usageCoverageGap).
+  if (!priced.quote && input.statedPrice)
+    priced = refreshUsageQuote({ price_id: null, price_version: 0, price: input.statedPrice, reserved_micros: "0", bounds: input.bounds ?? null }, now);
   if (!priced.quote) {
     await usageEvent(
       db,
