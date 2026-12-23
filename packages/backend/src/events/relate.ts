@@ -458,19 +458,26 @@ export function reportText(title: string, summary: string | null | undefined): s
  * score by this one function.
  */
 export function lexicalScorer(a: string): (b: string) => number {
-  const grams = (s: string) => {
-    const chars = [...s.replace(/\s+/g, "")];
-    return new Set(chars.map((_c, i) => chars.slice(i, i + 2).join("")).filter((g) => g.length === 2));
-  };
-  const g = grams(a);
-  return (b) => {
-    if (!g.size) return 0;
-    const h = grams(b);
-    if (!h.size) return 0;
-    let inter = 0;
-    for (const x of g) if (h.has(x)) inter++;
-    return inter / Math.min(g.size, h.size);
-  };
+  const g = lexicalGrams(a);
+  return (b) => (g.size ? gramOverlap(g, lexicalGrams(b)) : 0);
+}
+
+/** The character bigrams lexicalSimilarity compares, spaces not counted. */
+export function lexicalGrams(text: string): Set<string> {
+  const chars = [...text.replace(/\s+/g, "")];
+  return new Set(chars.map((_c, i) => chars.slice(i, i + 2).join("")).filter((g) => g.length === 2));
+}
+
+/**
+ * lexicalSimilarity from the bigrams of both sides (lexicalGrams): the shared ones over the smaller set. For a caller
+ * that compares every text with every other (pipeline/events/story-key.ts) and builds each side once.
+ */
+export function gramOverlap(g: ReadonlySet<string>, h: ReadonlySet<string>): number {
+  if (!g.size || !h.size) return 0;
+  const [small, large] = g.size <= h.size ? [g, h] : [h, g];
+  let inter = 0;
+  for (const x of small) if (large.has(x)) inter++;
+  return inter / small.size;
 }
 
 /**

@@ -1318,9 +1318,51 @@
         "url": "/api/v3/stories/$STORY",
         "status": 200,
         "array": "timeline"
+      },
+      {
+        "url": "/api/v3/stories/$STORY",
+        "status": 200,
+        "array": "reports"
+      },
+      {
+        "url": "/api/v3/stories/$ALIAS",
+        "status": 308,
+        "location": "/api/v3/stories/$STORY"
       }
     ],
-    "fixture": "PR9事实进展与当前公开代表稿"
+    "fixture": "PR9事实进展与当前公开代表稿；字段与 /api/site/stories/:publicId 同一读（TASK-1043）"
+  },
+  {
+    "route": "GET /api/v3/stories",
+    "cases": [
+      {
+        "url": "/api/v3/stories?ids=$STORY,$ALIAS",
+        "status": 200,
+        "contains": ["PR9"],
+        "array": "items"
+      },
+      {
+        "url": "/api/v3/stories?ids=$ALIAS",
+        "status": 200,
+        "array": "moved"
+      },
+      {
+        "url": "/api/v3/stories",
+        "status": 400
+      }
+    ],
+    "fixture": "PR9事件及本站合并别名；一次读多件事（TASK-1043）"
+  },
+  {
+    "route": "GET /api/v3/milestones",
+    "cases": [
+      {
+        "url": "/api/v3/milestones",
+        "status": 200,
+        "contains": ["today", "items"]
+      }
+    ],
+    "noDataReason": "PR9事件没有写明日子的下一步；日程内容由 tests/public-v3-stories.test.ts 核对"
   },
   {
     "route": "GET /api/v3/brief",

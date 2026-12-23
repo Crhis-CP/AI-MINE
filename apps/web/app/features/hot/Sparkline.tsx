@@ -1,5 +1,5 @@
 import { useTr } from "../../i18n";
-import { type Point, smoothArea, smoothLine } from "./smooth";
+import { type Point, smoothArea, smoothLine } from "../../lib/smooth";
 // The small 24-hour heat line beside a hot-list entry. Hours without a comparable snapshot break the
 // line rather than being drawn as zero; with fewer than three observed hours nothing is drawn. `area`
 // lays a faint wash of the line's colour under it (the lead card); the size comes from the class, and

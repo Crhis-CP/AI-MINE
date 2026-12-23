@@ -2,9 +2,10 @@
 // the chosen quote. Both come from quotes.ts chartGeometry, so every published period is one vertex (or one flat
 // stretch) at its own date and value. The large chart answers the pointer and the arrow keys with the period under
 // them: its label and its price as published.
-import { type KeyboardEvent, type PointerEvent, useId, useState } from "react";
+import { useId } from "react";
 import type { MetalPrices } from "@amp/contracts/http/public";
 import { fill, type Locale } from "../i18n/locale.ts";
+import { ScrubPlot, ScrubTip, useScrub } from "../parts/scrub.tsx";
 import { chartGeometry, nearestMark, priceText, type Quote, rangeStats, shortLabel, timeTicks, type TrendPoint, valueTicks } from "./quotes.ts";
 import { type MetalWords, monthLabel } from "./words.ts";
 
@@ -53,49 +54,30 @@ export function TrendChart({
   locale: Locale;
 }) {
   const id = useId();
-  const [at, setAt] = useState<number | null>(null);
   const geometry = chartGeometry(points, FRAME);
   const { marks, line, area, min, max } = geometry;
   const stroke = STROKE[directionOf(points)];
   const stats = rangeStats(points);
-  const index = at === null ? null : Math.max(0, Math.min(points.length - 1, at));
-  const shown = index === null ? null : { point: points[index]!, mark: marks[index]! };
+  const scrub = useScrub({
+    count: points.length,
+    nearest: (x) => nearestMark(marks, x * FRAME.width),
+    rest: points.length - 1,
+  });
+  const shown = scrub.at === null ? null : { point: points[scrub.at]!, mark: marks[scrub.at]! };
+  const spoken = points[scrub.now]!;
   const end = marks.at(-1)!;
   const label = (point: TrendPoint) => shortLabel(prices, point.label);
   const price = (point: TrendPoint) => priceText(point.raw, quote.decimals);
-  const pick = (event: PointerEvent<HTMLDivElement>) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    setAt(nearestMark(marks, ((event.clientX - box.left) / box.width) * FRAME.width));
-  };
-  const step = (event: KeyboardEvent<HTMLDivElement>) => {
-    const from = index ?? points.length - 1;
-    const next = { ArrowLeft: from - 1, ArrowRight: index === null ? from : from + 1, Home: 0, End: points.length - 1 }[event.key];
-    if (event.key === "Escape") return setAt(null);
-    if (next === undefined) return;
-    event.preventDefault();
-    setAt(Math.max(0, Math.min(points.length - 1, next)));
-  };
   const middle = shown ? (shown.mark.from + shown.mark.x) / 2 : 0;
-  const tipAt = `${Math.max(0, Math.min(100, (middle / FRAME.width) * 100)).toFixed(2)}%`;
   const ticks = timeTicks(points, geometry);
   const grid = valueTicks(min, max);
   return (
     <figure className="mt-5" data-trend={quote.key}>
-      <div
-        role="slider"
-        tabIndex={0}
-        aria-label={`${fill(words.chartLabel, { metal, from: label(stats.first), to: label(stats.last), count: points.length })} ${words.chartHint}`}
-        aria-valuemin={1}
-        aria-valuemax={points.length}
-        aria-valuenow={(index ?? points.length - 1) + 1}
-        aria-valuetext={`${label(points[index ?? points.length - 1]!)} ${price(points[index ?? points.length - 1]!)} ${quote.unit}`}
+      <ScrubPlot
+        scrub={scrub}
+        label={`${fill(words.chartLabel, { metal, from: label(stats.first), to: label(stats.last), count: points.length })} ${words.chartHint}`}
+        said={`${label(spoken)} ${price(spoken)} ${quote.unit}`}
         className="relative h-[200px] touch-pan-y [--plot-bg:var(--surface)] max-lg:[--plot-bg:var(--bg)] rounded-tile outline-none lg:h-[280px] focus-visible:shadow-[0_0_0_3px_var(--accent-soft)]"
-        onPointerDown={pick}
-        onPointerMove={pick}
-        onPointerLeave={() => setAt(null)}
-        onKeyDown={step}
-        onBlur={() => setAt(null)}
-        data-trend-plot=""
       >
         {/* The drawing stretches to the box, so every position below is a share of the frame; strokes keep their width. */}
         <svg
@@ -160,17 +142,11 @@ export function TrendChart({
           <span className={`${DOT} size-[9px] border-2 border-ink bg-surface`} style={{ left: left(middle), top: top(shown.mark.y) }} data-trend-at="" />
         )}
         {shown && (
-          <span
-            data-trend-tip=""
-            className="pointer-events-none absolute z-10 whitespace-nowrap rounded-control bg-ink px-2.5 py-1.5 text-[13px] leading-[18px] text-bg tabular-nums"
-            // Shifted back by the same share of its own width as its place along the plot: centred over the middle,
-            // flush with the plot's edge at either end, so a long reading is never cut off by a narrow screen.
-            style={{ left: tipAt, translate: `-${tipAt} -100%`, top: `calc(${top(shown.mark.y)} - 12px)` }}
-          >
+          <ScrubTip x={middle / FRAME.width} top={`calc(${top(shown.mark.y)} - 12px)`}>
             {label(shown.point)} · {price(shown.point)}
-          </span>
+          </ScrubTip>
         )}
-      </div>
+      </ScrubPlot>
       <div className="relative mt-2 h-[18px] text-[13px] leading-[18px] text-ink-4 tabular-nums" aria-hidden="true">
         {ticks.map((tick, i) => {
           const edge = "index" in tick ? (i === 0 ? "" : i === ticks.length - 1 ? "-translate-x-full" : "-translate-x-1/2") : "-translate-x-1/2";

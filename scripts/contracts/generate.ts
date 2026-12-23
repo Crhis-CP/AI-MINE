@@ -7,7 +7,7 @@ import swagger from "@fastify/swagger";
 import { createJsonSchemaTransform, createJsonSchemaTransformObject, serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
 import { z } from "zod";
 import * as publicContracts from "@amp/contracts/http/public";
-import { V3ItemsQuery, V3EventsQuery, v3Schemas } from "@amp/contracts/http/v3";
+import { V3ItemsQuery, V3EventsQuery, v3Routes, v3Schemas } from "@amp/contracts/http/v3";
 import * as privateContracts from "@amp/contracts/http/private";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -21,8 +21,9 @@ function ordered(value: unknown): unknown {
       .map(([key, item]) => [key, ordered(item)]),
   );
 }
+const published = { schemas: { ...publicContracts.schemas, ...v3Schemas }, routes: { ...publicContracts.routes, ...v3Routes } };
 for (const [audience, contracts] of [
-  ["public", publicContracts],
+  ["public", published],
   ["private", privateContracts],
 ] as const) {
   const registry = z.registry<{ id?: string; [key: string]: unknown }>();

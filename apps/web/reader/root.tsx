@@ -6,6 +6,7 @@ import { SITE } from "@amp/industry/site";
 import { ICON_LINKS } from "../app/lib/icons.ts";
 import { useHydratedFlag } from "../app/lib/hydration.ts";
 import { THEME_BOOT_SCRIPT, useAppearanceSync } from "../app/lib/local-state.ts";
+import { pagesSentBack } from "../reader-impl.ts";
 import { localeOf } from "./i18n/locale.ts";
 import type { Route } from "./+types/root";
 import "./styles/reader.css";
@@ -22,7 +23,10 @@ export function loader() {
     const value = (process.env[variable] ?? "").trim();
     return /^[A-Za-z0-9_.-]{1,120}$/.test(value) ? [{ name, content: value }] : [];
   });
-  return { release: process.env.AMP_RELEASE || "dev", ...(verification.length ? { verification } : {}) };
+  // Pages sent back to the old reader one by one (READER_IMPL=old:story, TASK-1043): named in the document, so this
+  // build's client loads them as whole documents (routes/layout.tsx). Usually there are none and nothing is said.
+  const back = pagesSentBack() ?? [];
+  return { release: process.env.AMP_RELEASE || "dev", ...(verification.length ? { verification } : {}), ...(back.length ? { sentBack: back.join(" ") } : {}) };
 }
 
 /**
@@ -49,6 +53,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <meta charSet="utf-8" />
         <meta name="amp-release" content={rootData?.release ?? "dev"} />
         <meta name="amp-reader" content="new" />
+        {rootData?.sentBack && <meta name="amp-reader-sent-back" content={rootData.sentBack} />}
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f9f6f0" />
         <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1c1a17" />

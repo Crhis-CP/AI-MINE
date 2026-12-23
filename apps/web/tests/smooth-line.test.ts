@@ -1,7 +1,7 @@
 // TASK-0930: heat lines are drawn smooth (Owner 2026-12-08) without changing a value or inventing a peak.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { smoothLine } from "../app/features/hot/smooth.ts";
+import { smoothLine } from "../app/lib/smooth.ts";
 
 test("the smooth line passes through every hour and never overshoots between two of them", () => {
   // A saw: decay, a jump when a report arrives, decay again.

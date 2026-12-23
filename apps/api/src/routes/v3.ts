@@ -24,6 +24,8 @@ import {
   v3Reports,
   v3Saved,
   v3Snapshot,
+  v3Milestones,
+  v3Stories,
   v3Story,
   v3Topic,
   v3Topics,
@@ -152,6 +154,9 @@ export function registerV3(app: FastifyInstance) {
           case "v3Event":
             value = await v3EventDetail(id);
             break;
+          case "v3Stories":
+            value = await v3Stories(query.ids.split(","));
+            break;
           case "v3Story":
             value = await v3Story(id);
             break;
@@ -184,6 +189,9 @@ export function registerV3(app: FastifyInstance) {
             break;
           case "v3NewsMap":
             value = await v3NewsMap(query as never);
+            break;
+          case "v3Milestones":
+            value = await v3Milestones(query as never);
             break;
           case "v3StoryDevelopments":
             value = await v3StoryDevelopments(id, query as never);

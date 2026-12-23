@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useTr, useDateFormat } from "../../i18n";
 import type { HeatPoint } from "@amp/contracts/site";
 import { useEntrance } from "../../lib/hydration";
-import { smoothArea, smoothLine } from "../hot/smooth";
+import { smoothArea, smoothLine } from "../../lib/smooth";
 
 const HOUR = 3600 * 1000;
 const W = 742;
