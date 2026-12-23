@@ -6,6 +6,7 @@
 // Read again every minute while the page is seen, and when the reader comes back to it.
 import { useEffect, useRef, useState } from "react";
 import { schemas as publicSchemas } from "@amp/contracts/http/public";
+import { V3Event } from "@amp/contracts/http/v3";
 import { apiFetch } from "../../app/lib/http.ts";
 import { batches, type Kind, keyOf, policyName, type Saved, sourceName } from "./list.ts";
 
@@ -90,7 +91,7 @@ export function useSavedContent(refs: readonly Saved[]): Reading {
           const response = await get("/api/v3/events/{id}", { path: { id } });
           if (response.status === 404 || response.status === 410) return void found.set(`story:${id}`, GONE);
           if (!response.ok) throw new Error("event unavailable");
-          const event = publicSchemas.V3Event.parse(await response.json());
+          const event = V3Event.parse(await response.json());
           found.set(`story:${id}`, {
             state: "ready",
             kind: "story",

@@ -30,6 +30,18 @@ export function addDays(date: string, days: number): string {
   return new Date(t).toISOString().slice(0, 10);
 }
 
+/** An occurrence this long before the first report of it is a misread date (a wrong year, as a rule). */
+const PLAUSIBLE_DAYS = 60;
+/**
+ * The Beijing day an occurrence is told under: the day it happened, or the day it was first reported where no plausible
+ * day is stated, and where the stated one was still ahead (a hearing announced for next week was announced today).
+ */
+export function occurrenceDay(happened: Date | string | null, reported: Date | string): string {
+  const told = beijingDate(reported),
+    day = happened ? beijingDate(happened) : null;
+  return day && day <= told && day >= addDays(told, -PLAUSIBLE_DAYS) ? day : told;
+}
+
 /** Shift a YYYY-MM-DD by whole calendar months. The day clamps to the last day of the target month. */
 export function addCalendarMonths(date: string, months: number): string {
   const [y, m, d] = date.split("-").map(Number) as [number, number, number];

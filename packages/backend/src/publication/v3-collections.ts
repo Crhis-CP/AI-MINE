@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import { V3EventCard, type V3EventsQuery, type V3ItemCard, V3ReportCard, V3Topic } from "@amp/contracts/http/v3";
 import { PolicyCard } from "@amp/contracts/http/public";
+import type { StoryDetail } from "@amp/contracts/site";
 import { normalizeSourceTime } from "@amp/contracts/time-assertion";
 import { SITE } from "@amp/industry/site";
 import { encodeCursor, decodeCursor, InvalidCursorError, queryBinding } from "../lib/cursor.ts";
@@ -32,47 +33,50 @@ export function v3Page<T>(items: T[], query: Page, binding: unknown, key: (item:
     last = page.at(-1);
   return { items: page, next_cursor: remaining.length > query.limit && last ? encodeCursor("v3-page", { binding: bind, after: key(last) }) : null };
 }
-export async function v3Event(id: string, now = new Date(), coverage: DetailReadCache = new Map()) {
-  const resolved = await resolveStory(id);
-  if (resolved.kind === "merged") throw new V3Moved(resolved.target);
-  if (resolved.kind !== "found") return null;
-  const detail = await loadStoryDetail(resolved.storyId, now);
-  if (!detail) return null;
-  const revision = await publicStoryVersion(resolved.storyId);
-  const items = (await mapLimit(detail.timeline, 4, (item) => v3Item(item.id, false, now, coverage))).filter((item) => item !== null);
-  if (!items.length) return null;
-  const representative = detail.developments.at(-1)?.representative.id ?? items.at(-1)!.id;
-  const event = V3EventCard.parse({
+/** An event's card, from the site's own read of its page. */
+export function eventCard(id: string, detail: StoryDetail, revision: number): z.infer<typeof V3EventCard> {
+  return V3EventCard.parse({
     id,
     revision,
     title: detail.title,
     summary: detail.digest ?? detail.summary ?? null,
     stage: detail.status,
     occurred_time: unknownTime("event"),
-    representative_id: representative,
-    latest_progress_id: detail.developments[0]?.representative.id ?? items[0]!.id,
-    member_count: items.length,
+    representative_id: detail.developments.at(-1)?.representative.id ?? detail.timeline.at(-1)?.id ?? null,
+    latest_progress_id: detail.developments[0]?.representative.id ?? detail.timeline[0]?.id ?? null,
+    // Every report the page lists is public with a page of its own: the same conditions as the item read (v3Item).
+    member_count: detail.timeline.length,
     independent_source_count: detail.sourceCount,
     report_count: detail.reportCount,
     story_id: id,
     status: "active",
     merged_into: null,
   });
-  return { event, items, detail };
+}
+/** The card and the page it was read from; the members' own cards are read only where they are returned (v3EventDetail). */
+async function v3Event(id: string, now = new Date()) {
+  const resolved = await resolveStory(id);
+  if (resolved.kind === "merged") throw new V3Moved(resolved.target);
+  if (resolved.kind !== "found") return null;
+  const [detail, revision] = await Promise.all([loadStoryDetail(resolved.storyId, now, { heat: false }), publicStoryVersion(resolved.storyId)]);
+  return detail ? { event: eventCard(id, detail, revision), detail } : null;
 }
 export async function v3EventDetail(id: string) {
-  const found = await v3Event(id);
+  const now = new Date(),
+    coverage: DetailReadCache = new Map();
+  const found = await v3Event(id, now);
   if (!found) throw new V3ReadError(404, "not_found");
+  const items = (await mapLimit(found.detail.timeline, 4, (item) => v3Item(item.id, false, now, coverage))).filter((item) => item !== null);
+  if (!items.length) throw new V3ReadError(404, "not_found");
   return {
     ...found.event,
     ...(await v3Envelope()),
-    items: found.items,
+    items,
     relations: found.detail.related.map((related) => ({ event_id: related.publicId, relation: "related" as const, evidence_ids: [] })),
   };
 }
 export async function v3Events(q: z.infer<typeof V3EventsQuery>) {
-  const now = new Date(),
-    coverage: DetailReadCache = new Map();
+  const now = new Date();
   const rows = await publicStoryDirectory(q);
   const { cursor: _cursor, limit: _limit, ...binding } = q;
   const page = v3Page(
@@ -84,34 +88,15 @@ export async function v3Events(q: z.infer<typeof V3EventsQuery>) {
   const items = (
     await mapLimit(page.items, 1, async (row) => {
       try {
-        return await v3Event(row.id, now, coverage);
+        return await v3Event(row.id, now);
       } catch (error) {
         if (!(error instanceof V3Moved) || q.status !== "merged") throw error;
-        const target = await v3Event(error.target, now, coverage);
+        const target = await v3Event(error.target, now);
         return target ? { ...target, event: { ...target.event, id: row.id, status: "merged" as const, merged_into: error.target } } : null;
       }
     })
   ).flatMap((value) => (value ? [value.event] : []));
   return { ...(await v3Envelope()), items, next_cursor: page.next_cursor };
-}
-export async function v3Story(id: string) {
-  const found = await v3Event(id);
-  if (!found) throw new V3ReadError(404, "not_found");
-  return {
-    ...(await v3Envelope()),
-    id,
-    title: found.event.title,
-    summary: found.event.summary,
-    events: [found.event],
-    timeline: found.detail.developments.map((entry) => ({
-      event_id: entry.factId,
-      item_id: entry.representative.id,
-      title: entry.title,
-      relation: entry.factId === found.detail.developments.at(-1)?.factId ? ("same_event" as const) : ("substantive_update" as const),
-      time: unknownTime("event"),
-    })),
-    sources: [...new Map(found.items.flatMap((item) => item.attributions).map((source) => [source.url, source])).values()],
-  };
 }
 export async function v3Hot() {
   const now = new Date(),
@@ -119,7 +104,7 @@ export async function v3Hot() {
   const ranking = await loadHot(),
     entries = [];
   for (const entry of ranking.entries.slice(0, 10)) {
-    const found = await v3Event(entry.story.publicId, now, coverage),
+    const found = await v3Event(entry.story.publicId, now),
       representative = entry.representative ? await v3Item(entry.representative.id, false, now, coverage) : null;
     if (!found || !representative) continue;
     entries.push({ rank: entry.rank, event: found.event, representative, independent_source_count: entry.sourceCount, report_count: entry.reportCount });
@@ -221,7 +206,7 @@ export async function v3Saved(ids: string[]) {
       continue;
     }
     try {
-      const event = await v3Event(id, now, coverage);
+      const event = await v3Event(id, now);
       if (event) {
         events.push(event.event);
         continue;

@@ -2,7 +2,7 @@ import { readCurrentPublicPolicies } from "@amp/backend/admin/sources";
 import { postPermission, publicPostSummary } from "./post-view.ts";
 import { attachSourcePolicies } from "./reader-context.ts";
 import { originalPostProjectionAllowed } from "../lib/original-post-admission.ts";
-import { originalPostAdmissionCondition } from "./items.ts";
+import { originalPostAdmissionCondition, selectedCondition } from "./items.ts";
 import { confirmedSelected } from "./items.ts";
 import { readHistoricalBackground } from "./historical-background.ts";
 import { publicHeatSeries, publicHeatSeriesMany } from "../events/participation-read.ts";
@@ -142,8 +142,19 @@ export function developmentTitle(factTitle: string, members: { title: string; at
 /** Each story's listed reports for the feed's progress line, chosen as on the story page (storyReports). */
 export async function readStoryReportLines(storyIds: number[], now: Date, db: Db = sql) {
   if (!storyIds.length) return [];
-  return db<(LineReport & { story_id: number; fact_title: string; is_original_post: boolean; url: string; source_id: string; source_name: string })[]>`
-    SELECT DISTINCT ON (f.story_id, p.article_id) f.story_id, p.article_id AS id, f.id AS fact_id, f.title AS fact_title, p.title, p.original_title,
+  return db<
+    (LineReport & {
+      story_id: number;
+      fact_public_id: string;
+      fact_title: string;
+      occurred_at: Date | null;
+      is_original_post: boolean;
+      url: string;
+      source_id: string;
+      source_name: string;
+    })[]
+  >`
+    SELECT DISTINCT ON (f.story_id, p.article_id) f.story_id, p.article_id AS id, f.id AS fact_id, f.public_id AS fact_public_id, f.title AS fact_title, f.occurred_at, p.title, p.original_title,
       p.first_party, coalesce(p.published_at, p.discovered_at) AS at, p.is_original_post, p.url, s.id AS source_id, s.name AS source_name
     FROM facts f JOIN fact_articles fa ON fa.fact_id = f.id JOIN publications p ON p.article_id = fa.article_id
     JOIN sources s ON s.id = p.source_id
@@ -186,10 +197,11 @@ export async function originalPostAffectedStories(ids: number[], db: Db = sql): 
   );
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type StoryLookup = { kind: "found"; storyId: number; publicId: string } | { kind: "merged"; target: string } | { kind: "not_found" };
 
 export async function resolveStory(publicId: string): Promise<StoryLookup> {
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(publicId)) return { kind: "not_found" };
+  if (!UUID.test(publicId)) return { kind: "not_found" };
   const [s] = await sql<{ id: number; merged_into: number | null }[]>`SELECT id, merged_into FROM stories WHERE public_id = ${publicId}`;
   let targetId: number | null = s ? (s.merged_into ?? null) : null;
   if (!s) {
@@ -210,6 +222,22 @@ export async function resolveStory(publicId: string): Promise<StoryLookup> {
     return { kind: "not_found" };
   }
   return { kind: "found", storyId: s!.id, publicId };
+}
+
+/** The surviving story of each public id asked for (lower case), merge chains and aliases followed as resolveStory does. */
+export async function survivingStories(ids: string[]) {
+  const known = ids.filter((id) => UUID.test(id)).map((id) => id.toLowerCase());
+  if (!known.length) return new Map<string, { id: number; publicId: string }>();
+  const rows = await sql<{ asked: string; id: number; public_id: string }[]>`
+    WITH RECURSIVE asked AS (
+      SELECT public_id::text AS asked, id FROM stories WHERE public_id = ANY(${known}::uuid[])
+      UNION ALL SELECT a.public_id::text, a.story_id FROM story_aliases a WHERE a.public_id = ANY(${known}::uuid[])
+        AND NOT EXISTS (SELECT 1 FROM stories s WHERE s.public_id = a.public_id)
+    ), chain AS (
+      SELECT asked.asked, s.id, s.public_id, s.merged_into, 0 AS hops FROM asked JOIN stories s ON s.id = asked.id
+      UNION ALL SELECT chain.asked, s.id, s.public_id, s.merged_into, chain.hops + 1 FROM chain JOIN stories s ON s.id = chain.merged_into WHERE chain.hops < 10
+    ) SELECT asked, id, public_id::text FROM chain WHERE merged_into IS NULL`;
+  return new Map(rows.map((row) => [row.asked, { id: Number(row.id), publicId: row.public_id }]));
 }
 
 interface ReportRow extends LineReport {
@@ -277,26 +305,48 @@ function reportView(r: ReportRow): StoryReportView {
   };
 }
 
+interface StoryRow {
+  id: number;
+  public_id: string;
+  text_stale: boolean;
+  origin: string;
+  version: number;
+  updated_at: Date;
+  title: string;
+  summary: string | null;
+  first_report_at: Date | null;
+  latest_at: Date | null;
+  digest: string | null;
+  digest_updated_at: Date | null;
+  latest: string | null;
+  digest_detail: unknown;
+}
+
+async function readStoryRows(ids: number[]) {
+  return sql<StoryRow[]>`
+    SELECT id,public_id::text,origin,version,updated_at,((digest_updated_at IS NULL AND version>1) OR coalesce(updated_at>digest_updated_at,false)) AS text_stale,
+      title, summary, first_report_at, latest_at, digest, digest_updated_at, latest, digest_detail FROM stories WHERE id = ANY(${ids}::bigint[])`;
+}
+
+/**
+ * A story's stored words as readers may see them now, one rule for its page and every list that names it. While its
+ * text waits for a rewrite, or an original post it drew on lost its grant (`admission`), the AI text goes and its newest
+ * report names it. A withdrawal (`withdrawn`) also drops the stated summary and a title an operator wrote.
+ */
+function currentStoryText(s: StoryRow, newestTitle: string, admission: boolean, withdrawn: boolean) {
+  const pending = storyTextNeedsRefresh(s) || admission;
+  return {
+    title: pending || (withdrawn && s.origin === "manual") ? newestTitle : s.title,
+    summary: pending || withdrawn ? null : s.summary,
+    digest: pending ? null : s.digest,
+    latest: pending ? null : s.latest,
+    digest_detail: pending ? null : s.digest_detail,
+  };
+}
+
 async function storyContent(storyId: number, now: Date) {
-  const [s] = await sql<
-    {
-      public_id: string;
-      text_stale: boolean;
-      origin: string;
-      version: number;
-      updated_at: Date;
-      title: string;
-      summary: string | null;
-      first_report_at: Date | null;
-      latest_at: Date | null;
-      digest: string | null;
-      digest_updated_at: Date | null;
-      latest: string | null;
-      digest_detail: unknown;
-    }[]
-  >`
-    SELECT public_id::text,origin,version,updated_at,((digest_updated_at IS NULL AND version>1) OR coalesce(updated_at>digest_updated_at,false)) AS text_stale, title, summary, first_report_at, latest_at, digest, digest_updated_at, latest, digest_detail FROM stories WHERE id = ${storyId}`;
-  if (!s) return null;
+  const [stored] = await readStoryRows([storyId]);
+  if (!stored) return null;
   const listed = await storyReports(storyId, now);
   if (listed.length === 0) return null;
   const facts = await sql<{ id: number; public_id: string; title: string; occurred_at: Date | null; created_at: Date }[]>`
@@ -309,19 +359,12 @@ async function storyContent(storyId: number, now: Date) {
   );
   reports.sort((a, b) => b.at.getTime() - a.at.getTime());
   const admissionAffected = (await originalPostAffectedStories([storyId])).has(storyId);
-  const pending = storyTextNeedsRefresh(s) || admissionAffected,
-    affected = await storyWithdrawalAffected(
-      storyId,
-      s.public_id,
-      facts.map((f) => f.public_id),
-    );
-  if (pending || (affected && s.origin === "manual")) s.title = reports[0]!.title;
-  if (pending) {
-    s.digest = null;
-    s.latest = null;
-    s.digest_detail = null;
-  }
-  if (pending || affected) s.summary = null;
+  const affected = await storyWithdrawalAffected(
+    storyId,
+    stored.public_id,
+    facts.map((f) => f.public_id),
+  );
+  const s = { ...stored, ...currentStoryText(stored, reports[0]!.title, admissionAffected, affected) };
   // Newest first; the story page and feed cards read the same line oldest first.
   const developments = line.developments
     .map((d) => {
@@ -342,19 +385,42 @@ async function storyContent(storyId: number, now: Date) {
   return { s, reports, developments };
 }
 
+/** One development of a story in brief: its fact, what it is called, and when it happened and was first reported. */
+export interface StoryStep {
+  factId: string;
+  title: string;
+  occurredAt: Date | null;
+  firstReportAt: Date;
+  reportCount: number;
+}
+/** What a story's own page says at its top and along its line, without the page. */
+export interface StorySummary {
+  id: number;
+  publicId: string;
+  title: string;
+  latest: string | null;
+  digestUpdatedAt: Date | null;
+  keyChanges: ReturnType<typeof readDigestDetail>["keyChanges"];
+  next: ReturnType<typeof readDigestDetail>["next"];
+  reportCount: number;
+  sourceCount: number;
+  officialCount: number;
+  firstReportAt: Date;
+  latestAt: Date;
+  /** Newest first, as on the page. */
+  developments: StoryStep[];
+}
+
 /**
- * The title each story's own page shows (storyContent), for many stories at once, without building their pages: the
- * story's title, or its newest current report's when its text waits for a rewrite, an original post's grant fences
- * it, or a withdrawal touches an operator-written title. Report titles pass the same original-post projection the
- * story page applies (storyReports) before copies fold. Stories with no public report are left out, as their pages are.
+ * Many stories at once, each as its own page has it (storyContent): the same listed reports with copies folded, the
+ * same original-post projection of titles, and the same rule for stored words that wait for a rewrite or touch
+ * withdrawn material. Stories with no public report are left out, as their pages are.
  */
-export async function safeStoryTitles(storyIds: number[], now: Date): Promise<Map<number, string>> {
+export async function readStorySummaries(storyIds: number[], now: Date): Promise<Map<number, StorySummary>> {
   const ids = [...new Set(storyIds)];
   if (!ids.length) return new Map();
   const [stories, rows, admission, withdrawn] = await Promise.all([
-    sql<{ id: number; title: string; origin: string; version: number; updated_at: Date; digest_updated_at: Date | null; text_stale: boolean }[]>`
-      SELECT id,title,origin,version,updated_at,digest_updated_at,((digest_updated_at IS NULL AND version>1) OR coalesce(updated_at>digest_updated_at,false)) AS text_stale
-      FROM stories WHERE id=ANY(${ids}::bigint[])`,
+    readStoryRows(ids),
     readStoryReportLines(ids, now),
     originalPostAffectedStories(ids),
     storiesWithdrawalAffected(ids),
@@ -365,19 +431,54 @@ export async function safeStoryTitles(storyIds: number[], now: Date): Promise<Ma
   for (let offset = 0; offset < sources.length; offset += 100)
     for (const [id, policy] of await readCurrentPublicPolicies(sources.slice(offset, offset + 100))) policies.set(id, policy);
   for (const row of posts) row.title = publicPostSummary({ ...row, source_policy: policies.get(row.source_id) ?? null, summary: null }, now.getTime()).title;
-  const out = new Map<number, string>();
+  const byStory = Map.groupBy(rows, (row) => Number(row.story_id));
+  const out = new Map<number, StorySummary>();
   for (const story of stories) {
     const id = Number(story.id);
-    const own = rows.filter((row) => Number(row.story_id) === id);
-    if (!own.length) continue;
-    // The newest kept report, as storyContent orders them: developments oldest first, then newest first by time.
-    const newest = storyLine(own)
-      .developments.flatMap((d) => d.members)
-      .sort((a, b) => b.at.getTime() - a.at.getTime())[0]!;
-    const fenced = storyTextNeedsRefresh(story) || admission.has(id) || (withdrawn.has(id) && story.origin === "manual");
-    out.set(id, fenced ? newest.title : story.title);
+    const own = byStory.get(id);
+    if (!own?.length) continue;
+    const { developments } = storyLine(own);
+    // The kept reports as storyContent orders them: developments oldest first, then newest first by time.
+    const reports = developments.flatMap((d) => d.members).sort((a, b) => b.at.getTime() - a.at.getTime());
+    const text = currentStoryText(story, reports[0]!.title, admission.has(id), withdrawn.has(id));
+    const facts = new Map(own.map((row) => [row.fact_id, row]));
+    const guarded = admission.has(id) || withdrawn.has(id);
+    out.set(id, {
+      id,
+      publicId: story.public_id,
+      title: text.title,
+      latest: text.latest,
+      digestUpdatedAt: story.digest_updated_at,
+      ...(text.digest ? readDigestDetail(text.digest_detail) : { keyChanges: [], next: [] }),
+      reportCount: reports.length,
+      sourceCount: new Set(reports.map((r) => r.source_id)).size,
+      officialCount: reports.filter((r) => r.first_party).length,
+      firstReportAt: story.first_report_at ?? reports.at(-1)!.at,
+      latestAt: story.latest_at ?? reports[0]!.at,
+      developments: developments
+        .map((d) => {
+          const fact = facts.get(d.factId)!;
+          return {
+            factId: fact.fact_public_id,
+            title: developmentTitle(fact.fact_title, d.members, guarded),
+            occurredAt: fact.occurred_at,
+            firstReportAt: d.first,
+            reportCount: d.members.length,
+          };
+        })
+        .reverse(),
+    });
   }
   return out;
+}
+
+/** Stories whose digest names a next step, with a featured report and one since `since`: what the calendar is read from. */
+export async function readStoriesWithNext(since: Date, now: Date) {
+  return sql<{ id: number; digest_detail: unknown; digest_updated_at: Date | null }[]>`
+    SELECT st.id, st.digest_detail, st.digest_updated_at FROM stories st
+    WHERE st.merged_into IS NULL AND st.digest IS NOT NULL AND st.latest_at >= ${since}
+      AND jsonb_typeof(st.digest_detail->'next') = 'array' AND jsonb_array_length(st.digest_detail->'next') > 0
+      AND EXISTS (SELECT 1 FROM publications p WHERE p.story_id = st.id AND ${selectedCondition(now)})`;
 }
 
 async function relatedStories(storyId: number, now = new Date()) {
@@ -385,17 +486,18 @@ async function relatedStories(storyId: number, now = new Date()) {
     SELECT st.id,st.public_id::text, st.title, l.relation, st.latest_at FROM story_links l JOIN stories st ON st.id = l.other_id
     WHERE l.story_id = ${storyId} AND st.merged_into IS NULL ORDER BY st.latest_at DESC NULLS LAST LIMIT 8`;
   // One read for every neighbour's title, not each neighbour's whole page (TASK-0714).
-  const titles = await safeStoryTitles(
+  const neighbours = await readStorySummaries(
     rows.map((row) => Number(row.id)),
     now,
   );
   return rows.flatMap((row) => {
-    const title = titles.get(Number(row.id));
+    const title = neighbours.get(Number(row.id))?.title;
     return title === undefined ? [] : [{ public_id: row.public_id, title, relation: row.relation, latest_at: row.latest_at }];
   });
 }
 
-export async function loadStoryDetail(storyId: number, now = new Date()): Promise<StoryDetail | null> {
+/** `heat: false` leaves the hourly series out for an answer that does not carry it (/api/v3), which saves its read. */
+export async function loadStoryDetail(storyId: number, now = new Date(), { heat: withHeat = true } = {}): Promise<StoryDetail | null> {
   const content = await storyContent(storyId, now);
   if (!content) return null;
   const { s, reports, developments } = content;
@@ -403,7 +505,7 @@ export async function loadStoryDetail(storyId: number, now = new Date()): Promis
   const [ranking, why, heat, related, background] = await Promise.all([
     latestHotRanking(),
     storyParticipation(storyId, now),
-    publicHeatSeries(storyId, now),
+    withHeat ? publicHeatSeries(storyId, now) : [],
     relatedStories(storyId),
     readHistoricalBackground(s.public_id),
   ]);
@@ -418,6 +520,7 @@ export async function loadStoryDetail(storyId: number, now = new Date()): Promis
     status: storyStatusFor(latestAt, now.getTime()),
     reportCount: reports.length,
     sourceCount: new Set(reports.map((r) => r.source_id)).size,
+    officialCount: reports.filter((r) => r.first_party).length,
     firstReportAt: (s.first_report_at ?? reports[reports.length - 1]!.at).toISOString(),
     latestAt: latestAt.toISOString(),
     digest: s.digest,

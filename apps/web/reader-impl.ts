@@ -25,7 +25,8 @@ export function readerImplSetting(env: Readonly<Record<string, string | undefine
 
 // ── Page by page (TASK-0790/0791): the old reader stays the default and only the pages listed below come from the
 // rewrite. Each switched page is one release of its own; `.env` READER_IMPL=old sends every page back to the old
-// reader without a release, READER_IMPL=new serves the whole rewrite (the Owner preview).
+// reader without a release, READER_IMPL=old:story (or old:home,story) only the pages it names (TASK-1043), and
+// READER_IMPL=new serves the whole rewrite (the Owner preview).
 
 /** The pages that can be switched one at a time: the addresses each answers, with or without /en and a final slash. */
 export const READER_PAGES = {
@@ -47,6 +48,8 @@ export const READER_PAGES = {
   starred: /^\/(?:en\/)?starred\/?$/,
   // 分类 (TASK-0945): the directory only; a topic's own page (/topics/:slug) is not rewritten yet.
   topics: /^\/(?:en\/)?topics\/?$/,
+  // 一件事 (TASK-1043): one event's page.
+  story: /^\/(?:en\/)?story\/[^/]+\/?$/,
 } as const satisfies Record<string, RegExp>;
 export type ReaderPage = keyof typeof READER_PAGES;
 
@@ -54,7 +57,26 @@ export type ReaderPage = keyof typeof READER_PAGES;
  * The pages the public host serves from the rewrite while READER_IMPL is unset. Adding a page here is that page's
  * cutover; apps/web/tests/reader-routes.test.ts refuses a page the rewrite does not route.
  */
-export const NEW_READER_PAGES: readonly ReaderPage[] = ["item", "home", "all", "agent", "metals", "about", "starred", "topics"];
+export const NEW_READER_PAGES: readonly ReaderPage[] = ["item", "home", "all", "agent", "metals", "about", "starred", "topics", "story"];
+
+/**
+ * The pages READER_IMPL="old:story" (or "old:home,story") sends back to the old reader, the rest staying as released:
+ * the way back for one page without a release. Empty for every other value; null when it names something that is not
+ * a page, so a mistyped name is reported instead of quietly doing nothing.
+ */
+export function pagesSentBack(env: Readonly<Record<string, string | undefined>> = process.env): ReaderPage[] | null {
+  const raw = env.READER_IMPL?.trim() ?? "";
+  if (!raw.startsWith("old:")) return [];
+  const names = raw
+    .slice("old:".length)
+    .split(",")
+    .map((name) => name.trim())
+    .filter(Boolean);
+  return names.length > 0 && names.every((name) => Object.hasOwn(READER_PAGES, name)) ? (names as ReaderPage[]) : null;
+}
+
+/** NEW_READER_PAGES without the pages sent back. */
+export const pagesServed = (back: readonly string[]): ReaderPage[] => NEW_READER_PAGES.filter((page) => !back.includes(page));
 
 /** The page an address belongs to, or null. A single-fetch data address (`.data`, `/_.data`) belongs to its page. */
 export function readerPageOf(pathname: string): ReaderPage | null {
@@ -74,22 +96,26 @@ export function readerBuildFor(pathname: string, setting: ReaderImpl | "pages", 
 }
 
 /**
- * READER_IMPL as set, page by page: unset or empty is "pages" (the default build plus NEW_READER_PAGES), "old" and
- * "new" are whole-site. Null when the value cannot be read; server.ts then says so and serves the unset behaviour.
+ * READER_IMPL as set, page by page: unset or empty is "pages" (the default build plus NEW_READER_PAGES), and so is
+ * "old:<pages>" (pagesSentBack says which stay out); "old" and "new" are whole-site. Null when the value cannot be
+ * read; server.ts then says so and serves the unset behaviour.
  */
 export function readerRouting(env: Readonly<Record<string, string | undefined>> = process.env): ReaderImpl | "pages" | null {
   const raw = env.READER_IMPL?.trim();
   if (!raw) return DEFAULT_READER_IMPL === "new" ? "new" : "pages";
+  if (raw.startsWith("old:")) return pagesSentBack(env) ? "pages" : null;
   return raw === "old" || raw === "new" ? raw : null;
 }
 
 /**
  * The address a browser running one build must load as a whole document instead of navigating to inside the page:
  * an address the other build answers. In-page refreshes of the address being shown never leave (a reader on a page
- * READER_IMPL=old sent back would otherwise reload forever). The client only knows NEW_READER_PAGES, so under a
- * whole-site value a cross-build press is one ordinary full page load that the server answers as configured.
+ * READER_IMPL=old sent back would otherwise reload forever). The client knows NEW_READER_PAGES, so under a
+ * whole-site value a cross-build press is one ordinary full page load that the server answers as configured. A page
+ * sent back alone is the one case the rewrite's client must be told of (`pages`; reader/root.tsx names them in the
+ * document): it would otherwise read the old page's data into its own.
  */
-export function leavesBuild(build: ReaderImpl, from: string, to: string): boolean {
+export function leavesBuild(build: ReaderImpl, from: string, to: string, pages: readonly ReaderPage[] = NEW_READER_PAGES): boolean {
   if (from === to) return false;
-  return readerBuildFor(to, "pages") !== build;
+  return readerBuildFor(to, "pages", pages) !== build;
 }
