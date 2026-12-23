@@ -11,6 +11,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -212,8 +213,9 @@ export function Menu({
     byKey.current = true;
     setOpen(true);
   };
+  // In the update that opens it, for the reason given in lib/reveal.ts.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only its opening moves the focus.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (open && byKey.current) entries()[0]?.focus();
     byKey.current = false;
   }, [open]);
