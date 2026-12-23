@@ -48,11 +48,18 @@ const CLAUSE =
   /^(?:(?:ART[ÍI]CULO|Art[íi]culo|ART\.|Art\.|T[ÍI]TULO|T[íi]tulo|CAP[ÍI]TULO|Cap[íi]tulo|SECCI[ÓO]N|Secci[óo]n|ANEXO|Anexo|ARTICLE|Article|SECTION|Section|CHAPTER|Chapter|ANNEX|Annex|SCHEDULE|Schedule)(?![\p{L}])|第\s*[零〇一二三四五六七八九十百千\d]+\s*[编章节条]|[（(](?:[一二三四五六七八九十]{1,3}|\d{1,3}|[a-zñ]{1,2}|[ivxlc]{1,5})[)）]|[一二三四五六七八九十]{1,3}、|(?:\d{1,3}|[A-Za-zñ]|[ivxlc]{1,5})(?:[)）]|\.-?(?=\s|\p{Script=Han}|$)|、|．)|\d{1,2}(?:\.\d{1,2}){1,4}\.?(?=\s|\p{Script=Han})|[•·▪◦‣–—-]\s)/u;
 /** An article that is itself given here, "ARTÍCULO 5°.- El canon…", "第五条 占用费…": no sentence that names one goes on so. */
 const ARTICLE =
-  /^(?:(?:ART[ÍI]CULO|Art[íi]culo|ART\.|Art\.)\s*(?:\d+|\p{Lu}{4,})\s*[°ºª]?\s*(?:\.\s*[-–—]|:)|第\s*[零〇一二三四五六七八九十百千\d]+\s*条\s+(?=\p{Script=Han})[^的规中内所和及与或至第前后款项])/u;
-/** A word that asks for another one: behind it "附件1" or "表1" is only named, "具体标准按照 | 附件1标准执行". */
-const EXPECTS = /(?:[，、或]|(?<![饱总])和|(?<!参)与|(?<!普)及|(?<!目)的|[依按参遵比]照|根据|(?<!意)见|按|将|把)\s*$/u;
-/** The date below a signature; what stands under it goes on from nothing. */
-const DATED = /(?:[\d一二三四五六七八九十]\s*日|(?<!\p{L})de\s+\d{4})\s*$/u;
+  /^(?:(?:ART[ÍI]CULO|Art[íi]culo|ART\.|Art\.)\s*(?:\d+|\p{Lu}{4,})\s*[°ºª]?\s*(?:\.\s*[-–—]|:)(?!\s*\p{Ll})|第\s*[零〇一二三四五六七八九十百千\d]+\s*条\s+(?=\p{Script=Han})[^的规中内所和及与或至第前后款项])/u;
+/**
+ * A word that asks for another one: behind it "附件1" or "第八条" is only named, "具体标准按照 | 附件1标准执行". The name of a
+ * person can end with some of them: "联系人：张和".
+ */
+const EXPECTS =
+  /(?:[，、]|(?<!(?:^|[：:\s])\p{Script=Han}{1,2})(?:或|(?<![饱总共])和|(?<!参)与|(?<!普)及|(?<!目)的|(?<!意)见|[按依将把])|[依按参遵比对]照|[根依]据|填[写报]|提交|报送|符合|达到|遵守|违反|[使采]用|列入|属于|包括|[低高]于)\s*$/u;
+/** What the article of a law stands behind in a sentence: "参照本办法 | 第八条 有关条件", "lo dispuesto en el | ARTÍCULO 12: …". */
+const CITES =
+  /(?:[本该](?:办法|规定|细则|条例|规程|规则|标准|制度|方案|通知|决定|意见|公告|法)|》|(?<!\p{L})(?:[aeouy]|al|del?|el|l[ao]s?|en|por|con|como|seg[úu]n|que|AL|DEL?|EL|L[AO]S?|EN|POR|CON|COMO|SEG[ÚU]N|QUE))\s*$/u;
+/** What is over without a full stop: the date below a signature, "（此件公开发布）". */
+const DATED = /(?:[\d一二三四五六七八九十]\s*日(?:印发)?|(?<!\p{L})de\s+\d{4}|^\s*[（(][^（）()]*[）)])\s*$/u;
 /** Whether a line begins an annex: "附件1 某某办法", "ANEXO I". */
 const beginsAnnex = (text: string, before: string): boolean =>
   /^[(（[【]?\s*(?:附|ANEXO|Anexo|ANNEX|Annex|SCHEDULE|Schedule)/u.test(text) && isAnnexTitle(text) && !EXPECTS.test(before);
@@ -495,7 +502,11 @@ function startsParagraph(
   if (before.x1 + 0.3 * size + wordWidth(line) + room < right - 0.3 * size) return true;
   // The title of an annex goes on from no date, nor from a signature that stands to the right.
   const aside = before.x0 > (Math.min(left, line.x0) + right) / 2 && line.x0 < before.x0 - 1.2 * size;
-  if (marker && (finished || ARTICLE.test(line.text) || (annex && (aside || DATED.test(before.text))))) return true;
+  if (
+    marker &&
+    (finished || (annex && (aside || DATED.test(before.text))) || (ARTICLE.test(line.text) && !EXPECTS.test(before.text) && !CITES.test(before.text)))
+  )
+    return true;
   if (before.page !== line.page) return marker ? line.x0 < before.x0 - 0.5 * size : finished && !/^\p{Ll}/u.test(line.text);
   if (line.y - before.y > (pitch + 0.3) * size) return true;
   // Hanging text under "a)" and the first-line indent of the paragraph before are the paragraph's own shape. So is the rest of
@@ -504,8 +515,8 @@ function startsParagraph(
   // Chinese paragraphs begin two characters in, also when the one before happened to fill its last line.
   if (han && finished && open.count === 1 && !item && near(line.x0, before.x0, 0.5 * size) && line.x0 - left > 1.2 * size) return true;
   if (line.x0 > before.x0 + 1.2 * size) return !item;
-  // A Chinese title in the middle or a date to the right stands further in than any first line does.
-  if (line.x0 < before.x0 - 1.2 * size) return open.count! > 1 || (han && line.x0 < before.x0 - 5 * size && line.x0 - left < 2.5 * size);
+  // A Chinese date to the right, and a title in the middle above its first article, stand further in than any first line does.
+  if (line.x0 < before.x0 - 1.2 * size) return open.count! > 1 || (han && line.x0 - left < 2.5 * size && (aside || (marker && line.x0 < before.x0 - 5 * size)));
   return false;
 }
 

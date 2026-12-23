@@ -79,6 +79,19 @@ test("right behind its number an article begins with any word but one that only 
       "前三年免缴占用费。",
       "中铁示例公司负责运输。",
       "是否公开由审批机关决定。",
+      "是示例企业的，由其主管部门审核。",
+      "为准确掌握示例储量，制定本办法。",
+      "除外商投资企业外，其他企业应当备案。",
+      "以外购矿石为原料的选矿厂应当登记。",
+      "以及时、准确为原则公开信息。",
+      "与其他矿业权重叠的，应当签订协议。",
+      "与第三方合作勘查的，应当备案。",
+      "与本办法不一致的，以本办法为准。",
+      "至2030年全部完成。",
+      "内容不真实的，责令改正。",
+      "内有采空区的矿山应当治理。",
+      "中标明细应当公示。",
+      "前半年未开工的，应当说明理由。",
     ],
     refers = [
       "规定的条件不适用。",
@@ -108,7 +121,11 @@ test("right behind its number an article begins with any word but one that only 
       "之规定不适用。",
       "之一规定的条件不适用。",
     ],
-    numbers = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", ..."一二三四五六七八九".split("").map((one) => `十${one}`), "二十"];
+    digits = ["", ..."一二三四五六七八九"],
+    numbers = Array.from({ length: starts.length }, (_, n) => {
+      const [tens, ones] = [Math.floor((n + 1) / 10), (n + 1) % 10];
+      return `${tens > 1 ? digits[tens] : ""}${tens ? "十" : ""}${digits[ones]}`;
+    });
   assert.deepEqual(
     splitProvisions(
       starts.map((words, n) => `第${numbers[n]}条${words}`),
@@ -360,6 +377,8 @@ test("the title of an annex: with a number, a mark or alone; with only a space b
     ["ANEXO I a la Resolución N° 9/2026", "anexo-I"],
     ["Anexo del Decreto N° 9/2026", "anexo"],
     ["ANEXO I - REGLAMENTO DE HIGIENE,\nSEGURIDAD Y AMBIENTE", "anexo-I"],
+    ["ANEXO II - DE LAS INFRACCIONES,\nSANCIONES Y RECURSOS", "anexo-II"],
+    ["ANEXO I DE LA RESOLUCIÓN N° 12/2026,\nREGLAMENTO DE CANTERAS", "anexo-I"],
   ] as const)
     assert.deepEqual(
       keys(["ARTÍCULO 1°.- Apruébase.", "ARTÍCULO 2°.- Comuníquese.", title, "ARTÍCULO 1°.- Objeto.", "ARTÍCULO 2°.- Alcance."], "es"),
@@ -389,6 +408,7 @@ test("the title of an annex: with a number, a mark or alone; with only a space b
     ["附件 中国有色示例协会管理办法", "附件"],
     ["附件1、2027年度示例考核办法", "附件-1"],
     ["附件12027年度示例考核办法", "附件-1"],
+    ["附件1 第八条实施细则", "附件-1"],
     ["附件1：某省示例资源勘查、\n开采登记管理办法", "附件-1"],
   ] as const)
     assert.deepEqual(

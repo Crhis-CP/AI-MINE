@@ -8,7 +8,7 @@
  * the one before it still says its number, but a reference that is taken for one has every article behind it counted
  * under the wrong one.
  */
-import { ANNEX_GOES_ON, ANNEX_NUMBER, ANNOUNCES, beginsAnnex, headingOf } from "../../core/provisions.ts";
+import { ANNEX_GOES_ON, ANNEX_NUMBER, beginsAnnex, breaksOff, headingOf } from "../../core/provisions.ts";
 import type { LayoutBlock } from "./layout.ts";
 
 const NUMERAL = String.raw`[零〇一二两三四五六七八九十百千\d０-９]+`,
@@ -75,7 +75,7 @@ const NUMERAL = String.raw`[零〇一二两三四五六七八九十百千\d０-�
   NAMED_IF_GLUED = /[(（][^()（）]*$|附\s*[件表录](?![^。；《》]*[:：]\s*《[^《》]*》$)[^。；《》]{0,60}《[^《》]{1,80}》$/u,
   /** What goes on from the number of an article to what is said about it: "第八条的规定", "第八条执行。". */
   REFERS = new RegExp(
-    String.raw`^(?:[的之、，。；：）》]|所[称列述指]|第\s*${NUMERAL}\s*[款项]|(?:[至及和或与]者?|以及)\s*第|(?:规定|要求|明确)的|(?:规定|要求|执行|办理|处理|处罚)[，。；）])`,
+    String.raw`^(?:[的、，。；：）》]|之(?![前后](?!的|增|新增|补充|插入))|所[称列述指]|第\s*${NUMERAL}\s*[款项]|(?:[至及和或与]者?|以及)\s*第\s*${NUMERAL}\s*[条款项]|(?:规定|要求|明确)的|(?:规定|要求|执行|办理|处理|处罚)[，。；）])`,
     "u",
   ),
   /**
@@ -157,7 +157,7 @@ function titlesOf(text: string, { block, at }: Place, above: string, isLast: boo
       isCited = GLUED.test(before),
       isGlued = isCited || (mark.startsWith("Anexo") && /\p{Ll}\s*$/u.test(before)),
       isFirst = !before.trim() && index <= 40,
-      isSaid = SAYS.test(words) || (isAnnex && ANNOUNCES.test(words.trim())),
+      isSaid = SAYS.test(words) || (isAnnex && breaksOff(words.trim())),
       hasName = !isSaid && NAME.test(words),
       begins = !(isAnnex && isSaid) && (isFirst || (OPENING.test(before) && !ABBREVIATED.test(before)) || (isAnnex ? DATED : INTRODUCED).test(before)),
       // "…印发附件：某某办法", "Ana López Anexo I - Régimen": behind such a mark stands the name of an annex. "附件1《某某条例》第一条" names an article of that law.

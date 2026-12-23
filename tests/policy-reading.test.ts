@@ -1086,6 +1086,7 @@ test("titles with a stop behind their number, articles that begin like a comment
   for (const lines of [
     ["第八条 主管部门应当告知听证权利。", "第九条 要求听证的，应当在五日内提出。第八条明确了告知的方式。", "第十条 明确受理的，应当在十日内举行。"],
     ["第八条主管部门应当告知听证权利。", "第九条要求听证的，应当在五日内提出。", "第十条明确受理的，应当在十日内举行。"],
+    ["第八条合作各方应当签订协议。", "第九条与第三方合作的，应当备案。", "第十条之前已经设立的矿业权继续有效。"],
     ["第三条 每年检查一次。《条例》第三十条 情形除外。第三十条 对此另有规定。", "第四条 检查应当制作笔录。", "第五条 笔录保存三年。"],
     ["ARTÍCULO 1°.- Apruébase el Reglamento (Anexo I)", "ARTÍCULO 2°.- El registro será público.", "ARTÍCULO 3°.- Comuníquese."],
   ]) {
@@ -1822,10 +1823,15 @@ test("the words right behind the number of an article, an annex or a table tell 
       第三方 第一批 第二类 第三项目部 前置 前期 后续 后备 项目 款项 款物`
       .split(/\s+/u)
       .map((beginning) => `${beginning}示例办法`),
+    // Where a mistake costs an article or an annex, these are names as well: "为准确掌握…", though "…以附件1为准。"
+    seldom = "为准确掌握 除外商投资 以外购矿石 以及时公开 与其他矿区 与第三方合作 至2030年 内容安全 内有采空区 规定动作 前半年 和溪镇"
+      .split(" ")
+      .map((beginning) => `${beginning}示例办法`),
     sentences = `中的坐标 中有关标准 中无规定的 中未列明的 中所列矿种 中列明的 中规定的 中部分矿种 中部门规定的 中国家规定的 中国务院规定的 中标准不一致的
       中标注的 中标明的 中各矿种 中其他矿种 中“矿山”一词 中关于矿种的 规定的标准 规定标准 及第八条 及附件3 至附件3 和第八条 和附件3 所列标准 所规定的
       所附图件 的标准 第二款 第二条规定的 内的数据 内容 内所列矿种 中增加的内容 中应当载明的 中将“省级”修改为“市级” 中（一）项 和国家有关规定 前半段
-      后附的清单 以外的矿种 以及附件2 为准 除外 情形之一的 之规定`.split(/\s+/u),
+      后附的清单 以外的矿种 以及附件2 为准， 除外， 情形之一的 之规定 之后增加一条
+      末尾增加一款`.split(/\s+/u),
     // A name, or an article, can begin like these too. Where that would cost it its articles they are taken for one.
     likely = `中等级划分 中期限届满的 中转让的 中小于十吨的 中共有五处 中试点矿山 中文字部分 中外商投资的 中矿区范围 中企业名单 列明的矿种 列入的企业
       由示例机关制定 外的矿种 上的签字 上标注的范围 上述内容 下的说明 下列矿山 第三栏`.split(/\s+/u);
@@ -1836,12 +1842,16 @@ test("the words right behind the number of an article, an annex or a table tell 
     isInBody = (line: string) => spokenAnnexes([{ text: line }, { text: "第一条 示例资金实行专户管理，专款专用。" }], "zh-CN").inBody.length === 1;
   const numbered = ["附件1", "附件1 ", "附件1：", "附件一", "附件一 "];
   for (const [place, isRight, words] of [
-    ["an article", (name) => isArticle(name), names],
-    ["the first article of an annex", (name) => [...numbered, "附件 ", "附件："].every((word) => beginsAnnex(word + name)), names],
-    ["the top of a page", (name) => !numbered.some((word) => goesOver("示例省财政厅 2027年6月18日", word + name) || goesOver("局长 示例", word + name)), names],
+    ["an article", (name) => isArticle(name), [...names, ...seldom.filter((name) => !name.startsWith("规定"))]],
+    ["the first article of an annex", (name) => [...numbered, "附件 ", "附件："].every((word) => beginsAnnex(word + name)), [...names, ...seldom]],
+    [
+      "the top of a page",
+      (name) => !numbered.some((word) => ["示例省财政厅 2027年6月18日", "局长 示例", "联系人：张和"].some((above) => goesOver(above, word + name))),
+      [...names, ...seldom],
+    ],
     ["an annex printed below", (name) => ["附件1", "附件1 ", "附件1："].every((word) => isInBody(word + name)), names],
     ["a table", (name) => ["表1", "表1 ", "图2 "].every((word) => isCaption(word + name)), names],
-    ["no article", (words) => !isArticle(words), sentences],
+    ["no article", (words) => !isArticle(words), sentences.filter((one) => one !== "内容")],
     ["no annex", (words) => !["附件1", "附件一", "附件"].some((word) => beginsAnnex(word + words)), sentences],
     ["the rest of a page", (words) => ["附件1", "附件一"].every((word) => goesOver("收费按照", word + words)), [...sentences, ...likely]],
     ["the rest of a page behind any word", (words) => ["附件1", "附件一"].every((word) => goesOver("收费标准低于", word + words)), sentences],
@@ -1944,6 +1954,8 @@ test("below a signature and a date the title of an annex begins a paragraph, whe
     [["Salta, 18 de junio de 2027"], ["ANEXO I", "REGLAMENTO DE CANTERAS"], "ARTÍCULO 1°.- El presente rige en toda la Provincia de ejemplo."],
     [["Salta, 18 de junio de 2027"], ["ANEXO I - REGLAMENTO DE CANTERAS"], "ARTÍCULO 1°.- El presente rige en toda la Provincia de ejemplo."],
     [["示例省自然资源厅"], ["附件1 示例采矿权管理办法"], "第一条 本办法适用于示例省行政区域。"],
+    [["（此件公开发布）"], ["附件1 示例采矿权管理办法"], "第一条 本办法适用于示例省行政区域。"],
+    [["示例省自然资源厅办公室 2027年6月18日印发"], ["附件1 示例采矿权管理办法"], "第一条 本办法适用于示例省行政区域。"],
     [["Lic. Ana Ruiz"], ["ANEXO I", "REGLAMENTO DE CANTERAS"], "ARTÍCULO 1°.- El presente rige en toda la Provincia de ejemplo."],
   ] as const)
     for (const inMiddle of [false, true])
@@ -1971,13 +1983,18 @@ test("a wrapped line that begins with an annex or an article goes on with the se
   for (const [first, indent, rest, x] of [
     ["第五条 矿山企业应当在规定期限内向所在地县级自然资源主管部门如实填写", 22, "附件1申请表并报送相关材料。"],
     ["第五条 采矿权人缴纳占用费的标准和减免条件由省级财政主管部门参照", 22, "第八条规定的条件另行制定。"],
+    ["第五条 有前款行为的，由县级以上自然资源主管部门责令限期改正，逾期不改正的依照", 22, "第六条 处以罚款。"],
+    ["第五条 采矿权人缴纳占用费的标准和减免条件由省级财政主管部门参照本办法", 22, "第八条 有关条件另行制定。"],
+    ["注：示例处罚幅度由县级以上自然资源主管部门根据情节", 66, "轻重确定。"],
+    ["ARTÍCULO 2°.- El incumplimiento se sanciona con la multa que para cada caso establece el", 0, "Artículo 3°.- de la Ley N° 1.234."],
+    ["ARTÍCULO 5°.- Sustitúyese por el siguiente texto lo dispuesto en el Capítulo II y en el", 0, "ARTÍCULO 12: “El canon será anual.”"],
     ["附件：1.示例省矿产资源勘查开采监督管理实施细则和示例州砂石资源管理", 22, "办法（试行）", 115],
     ["ARTÍCULO 5°.- Apruébase para todas las explotaciones de la Provincia el texto que como", 35, "ANEXO I “Reglamento de Canteras” integra la presente."],
     ["ARTÍCULO 5°.- Los titulares de permisos vigentes presentarán el informe que establece el", 57, "Artículo 8° de la Ley N° 1.234."],
   ] as const)
     assert.deepEqual(
       layoutBlocks([sheet(1, [line(first, 100, { x: 60 + indent, right: 540 }), line(rest, 116, x ? { x } : {})])]).map(({ text }) => text),
-      [/^[第附]/u.test(first) ? first + rest : `${first} ${rest}`],
+      [/^[第附注]/u.test(first) ? first + rest : `${first} ${rest}`],
     );
   const title = "ANEXO I REGLAMENTO DE CANTERAS",
     article = "ARTÍCULO 1°.- El presente rige en toda la Provincia de ejemplo.";
