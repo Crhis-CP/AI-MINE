@@ -379,7 +379,7 @@ test("the line holds at its edges", () => {
   );
 });
 
-test("the paper's fingerprint moves with a question, an option, an answer, an original, the day or the line, and with nothing else", () => {
+test("the paper's fingerprint moves with a question, an option, an answer, an original, a day or the line, and with nothing else", () => {
   const before = paperOf().fingerprint;
   const changes: Array<[string, (paper: Source) => void]> = [
     [
@@ -404,6 +404,12 @@ test("the paper's fingerprint moves with a question, an option, an answer, an or
       "original",
       (paper) => {
         paper.documents[0]!.files[0]!.sha256 = "0".repeat(64);
+      },
+    ],
+    [
+      "the day it was published, which its dates are counted from",
+      (paper) => {
+        paper.documents[0]!.published_on = "2026-01-02";
       },
     ],
     [
@@ -655,4 +661,16 @@ test("a line that breaks after the request went out is booked as if it had been 
   const dead = client(t, []);
   await assert.rejects(dead.client.ask(request, "r1"), /连着 5 次没有给出回答/);
   assert.equal(dead.sent.length, 5);
+
+  // Every try may have been charged: the money that covers one does not cover a second.
+  const each = dead.client.spent().yuan / 5;
+  const poor = client(t, [], 1.5 * each);
+  await assert.rejects(poor.client.ask(request, "r1"), (error: Error) => error instanceof ExamStopped && /到了花费上限/.test(error.message));
+  assert.equal(poor.sent.length, 1);
+  assert.ok(poor.client.spent().yuan <= 1.5 * each);
+  // Nor does it when another question's request is on its way.
+  const shared = client(t, [], 3.5 * each);
+  const outcomes = await Promise.allSettled([shared.client.ask(request, "r1"), shared.client.ask(request, "r2")]);
+  assert.ok(outcomes.every((one) => one.status === "rejected" && one.reason instanceof ExamStopped));
+  assert.ok(shared.sent.length <= 3 && shared.client.spent().yuan <= 3.5 * each);
 });

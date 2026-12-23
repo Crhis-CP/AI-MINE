@@ -89,7 +89,7 @@ export interface Paper {
   provisional: boolean;
   /** The words each answer rests on, for the check against the originals. */
   quotes: Array<{ item: string; document: string; where: LabelRow["where"]; quotes: string[] }>;
-  /** Changes when a question, an option, an answer, an original or the pass line does. */
+  /** Changes when a question, an option, an answer, an original, the day it was published or the pass line does. */
   fingerprint: string;
 }
 
@@ -172,12 +172,18 @@ export function readPaper(text: PaperText): Paper {
     ),
     fingerprint: sha256(
       stableJson([
-        "policy-exam-paper-1",
+        "policy-exam-paper-2",
         set.batch,
         set.country,
         set.snapshot_at,
         set.line,
-        documents.map(({ document, url, files }) => ({ document, url, files: files.map(({ role, sha256: hash }) => ({ role, sha256: hash })) })),
+        // Everything of a document the program is given: the day it was published moves the dates it works out.
+        documents.map(({ document, url, published_on, files }) => ({
+          document,
+          url,
+          published_on,
+          files: files.map(({ role, sha256: hash }) => ({ role, sha256: hash })),
+        })),
         settled.map(({ item, document, aspect, ask, options, excluded, answer }) => ({
           item,
           document,

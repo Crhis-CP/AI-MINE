@@ -75,10 +75,17 @@ export function examClient(options: ClientOptions) {
     }
   };
 
+  /** Before every request that goes out: what is spent, what is on its way and this much more have to stay under the cap. */
+  const withinCap = (more: number) => {
+    if (spent + reserved + more > yuanCap) throw new ExamStopped(`到了花费上限：已花最多 ${spent.toFixed(2)} 元，上限 ${yuanCap} 元`);
+  };
+
+  /** `most` is reserved for one request; one that got lost is booked as spent, and the next one needs that much again. */
   async function buy(name: string, salt: string, body: string, most: number): Promise<unknown> {
     let lost = 0;
     for (const wait of [...WAITS_MS, null]) {
       let why: string;
+      withinCap(0);
       try {
         const response = await send(`${options.baseUrl.replace(/\/$/, "")}/chat/completions`, {
           method: "POST",
@@ -122,7 +129,7 @@ export function examClient(options: ClientOptions) {
       if (pending) return pending;
       // The most it can come to: these texts run well over two bytes a token, and no answer is longer than what it is allowed.
       const most = ((Buffer.byteLength(body) / 2) * prices.input + (JSON.parse(body) as { max_tokens: number }).max_tokens * prices.output) / 1e6;
-      if (spent + reserved + most > yuanCap) throw new ExamStopped(`到了花费上限：已花最多 ${spent.toFixed(2)} 元，上限 ${yuanCap} 元`);
+      withinCap(most);
       reserved += most;
       const asking = buy(name, salt, body, most).finally(() => {
         reserved -= most;
