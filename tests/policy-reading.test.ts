@@ -1020,8 +1020,13 @@ test("a text that names an annex, or an article of one, goes on with its own num
           }
       }
   // The words an article brings in for one of another text's annex are those of the article, without quotation marks as well.
-  for (const brings of ["en su Anexo I:", "(ANEXO I):", "- ANEXO I:"]) {
-    const lines = [`ARTÍCULO 1°.- Modifícase la Resolución N° 12/2026 ${brings}`, "ARTÍCULO 1°.- La inspección será anual.", "ARTÍCULO 2°.- Regístrese."],
+  for (const brings of [
+    "la Resolución N° 12/2026 en su Anexo I:",
+    "la Resolución N° 12/2026 (ANEXO I):",
+    "la Resolución N° 12/2026 - ANEXO I:",
+    "el\nAnexo I de la Resolución N° 12/2026 por el siguiente:",
+  ]) {
+    const lines = [`ARTÍCULO 1°.- Modifícase ${brings}`, "ARTÍCULO 1°.- La inspección será anual.", "ARTÍCULO 2°.- Regístrese."],
       changed = pages(lines.join("\n"));
     assert.deepEqual(
       articlesOf(joinReadings(changed, changed).blocks).map(([label]) => label),
@@ -1795,6 +1800,7 @@ test("a caption at the end of a recognised page does not run into the text of th
     ["第四条 采矿权占用费的缴纳标准按照本办法", "表1中国家规定的标准执行"],
     ["第四条 采矿权人应当缴纳占用费，具体标准按照", "附件1中的标准执行，由税务机关征收。"],
     ["第四条 采矿权人应当缴纳占用费，具体标准按照", "附件1和附件2执行，由税务机关征收。"],
+    ["第四条 采矿权人应当缴纳占用费，具体标准按照", "附件二标准执行，由税务机关征收。"],
     ["第四条 采矿权人应当在每年3月底前将年度报告", "附件及有关材料报送登记机关备案。"],
     ["第五条 采矿权人应当按照国家规定的", "单位面积标准缴纳占用费，逾期不缴纳的加收滞纳金。"],
     ["第六条 申请人应当向登记机关提交采矿权申请登记书和", "矿区范围图（一式三份）"],
@@ -1807,38 +1813,40 @@ test("a caption at the end of a recognised page does not run into the text of th
 });
 test("the words right behind the number of an article, an annex or a table tell a name from a sentence, alike in every place", () => {
   // The same characters begin both: "中央…" and "中的…", "外商…" and "外的…", "第三方…" and "第三款…".
-  const names = `中央财政 中共 中国矿山 中华人民共和国 中小型 中小学 中型 中等规模 中级职称 中长期 中期 中外合作 中心城区 中部地区 中西部地区 中标人
-      中介机构 中转料场 中止 中断供电 中途停工 中毒窒息 中暑 中深孔 中厚煤层 中试基地 中段运输 中间产品 中文版 中英文 中药材 中医药 中学 中选人
-      中低品位 中高风险 中卫市 中牟县 中亚 中美 中游 所有权 所有制 所得税 所属矿山 规划 规模 规范化 规章 规则 规程 规格 规费 至少 至迟 及时 及早
-      和田地区 和平矿区 和谐矿区 和解 和顺县 和县 内蒙古 内部 内河 内陆 内资 外商 外资 外籍 外汇 外包 外贸 外部 外国 上市公司 上海市 上半年 上年度
-      上游 上报材料 上岗 下游 下半年 下放事项 下井人员 下达资金 下属单位 列车 第三方 第一批 第二类 前置 前期 后续 后备 项目 款项`
+  const names = `中央财政 中共 中国矿山 中国有色金属 中国土地 中国标准化 中国外商 中华人民共和国 中小型 中小学 中型 中等规模 中级职称 中长期 中期 中外合作
+      中心城区 中部地区 中西部地区 中标人 中介机构 中转料场 中止 中断供电 中途停工 中毒窒息 中暑 中深孔 中深层地热能 中厚煤层 中重稀土 中试基地 中段运输
+      中间产品 中文版 中英文 中药材 中医药 中学 中选人 中低品位 中低放 中高级 中高风险 中卫市 中牟县 中原 中方人员 中水回用 中亚 中美 中游 中标明细 中国家用电器 中铁示例公司
+      和丰矿区 后补助项目 后加工企业 是非认定 所有权 所有制
+      所得税 所属矿山 规划 规模 规范化 规章 规则 规程 规格 规费 至少 至迟 及时 及早 和田地区 和平矿区 和谐矿区 和解 和顺县 和县 内蒙古 内部 内河 内陆
+      内资 外商 外资 外籍 外汇 外包 外贸 外部 外国 上市公司 上海市 上半年 上年度 上游 上报材料 上岗 下游 下半年 下放事项 下井人员 下达资金 下属单位 列车
+      第三方 第一批 第二类 第三项目部 前置 前期 后续 后备 项目 款项 款物`
       .split(/\s+/u)
       .map((beginning) => `${beginning}示例办法`),
     sentences = `中的坐标 中有关标准 中无规定的 中未列明的 中所列矿种 中列明的 中规定的 中部分矿种 中部门规定的 中国家规定的 中国务院规定的 中标准不一致的
-      中标注的 中标明的 中等级划分 中期限届满的 中转让的 中长度单位 中小于十吨的 中各矿种 中其他矿种 中“矿山”一词 中关于矿种的 中共有五处 中试点矿山
-      中文字部分 中学校周边 中深度单位 中外商投资的 中级别划分 中型号规格 中矿区范围 中企业名单 规定的标准 规定标准 至第八条 及第八条 及其说明 所列标准
-      所称矿山 所规定的 所附图件 的标准 第二款 第二条规定的 和第八条`.split(/\s+/u),
-    // Behind the number of an article these begin one: "第三条 内…", "第三条 列入名录的…".
-    behindNamed =
-      `列明的矿种 列入的企业 以外的矿种 以及附件2 内的数据 内容 内所列矿种 外的矿种 外其他矿种 上的签字 上标注的范围 上述内容 下的说明 下列矿山 第三栏`.split(
-        " ",
-      );
+      中标注的 中标明的 中各矿种 中其他矿种 中“矿山”一词 中关于矿种的 规定的标准 规定标准 及第八条 及附件3 至附件3 和第八条 和附件3 所列标准 所规定的
+      所附图件 的标准 第二款 第二条规定的 内的数据 内容 内所列矿种 中增加的内容 中应当载明的 中将“省级”修改为“市级” 中（一）项 和国家有关规定 前半段
+      后附的清单 以外的矿种 以及附件2 为准 除外 情形之一的 之规定`.split(/\s+/u),
+    // A name, or an article, can begin like these too. Where that would cost it its articles they are taken for one.
+    likely = `中等级划分 中期限届满的 中转让的 中小于十吨的 中共有五处 中试点矿山 中文字部分 中外商投资的 中矿区范围 中企业名单 列明的矿种 列入的企业
+      由示例机关制定 外的矿种 上的签字 上标注的范围 上述内容 下的说明 下列矿山 第三栏`.split(/\s+/u);
   const keys = (...lines: string[]) => splitProvisions(lines, { language: "zh-CN" }).provisions.map(({ key }) => key);
   const isArticle = (words: string) => keys("第二条 示例甲。", `第三条${words}由示例机关负责。`, "第四条 示例乙。").includes("3"),
     beginsAnnex = (line: string) => keys("第一条 示例甲。", line, "第一条 示例乙。").length === 2,
-    goesOver = (line: string) => texts(joinReadings(pages("收费按照", line), pages("收费按照", line))).length === 1,
+    goesOver = (above: string, line: string) => texts(joinReadings(pages(above, line), pages(above, line))).length === 1,
     isInBody = (line: string) => spokenAnnexes([{ text: line }, { text: "第一条 示例资金实行专户管理，专款专用。" }], "zh-CN").inBody.length === 1;
+  const numbered = ["附件1", "附件1 ", "附件1：", "附件一", "附件一 "];
   for (const [place, isRight, words] of [
     ["an article", (name) => isArticle(name), names],
-    ["the first article of an annex", (name) => ["附件1", "附件1 ", "附件1：", "附件一", "附件 "].every((word) => beginsAnnex(word + name)), names],
-    ["the top of a page", (name) => !["附件1", "附件1 ", "附件1：", "附件一"].some((word) => goesOver(word + name)), names],
+    ["the first article of an annex", (name) => [...numbered, "附件 ", "附件："].every((word) => beginsAnnex(word + name)), names],
+    ["the top of a page", (name) => !numbered.some((word) => goesOver("示例省财政厅 2027年6月18日", word + name) || goesOver("局长 示例", word + name)), names],
     ["an annex printed below", (name) => ["附件1", "附件1 ", "附件1："].every((word) => isInBody(word + name)), names],
     ["a table", (name) => ["表1", "表1 ", "图2 "].every((word) => isCaption(word + name)), names],
     ["no article", (words) => !isArticle(words), sentences],
-    ["no annex", (words) => !["附件1", "附件一", "附件"].some((word) => beginsAnnex(word + words)), [...sentences, ...behindNamed]],
-    ["the rest of a page", (words) => ["附件1", "附件一"].every((word) => goesOver(word + words)), [...sentences, ...behindNamed]],
-    ["no annex printed below", (words) => !isInBody(`附件1${words}`), [...sentences, ...behindNamed]],
-    ["no table", (words) => !["表1", "图2 "].some((word) => isCaption(word + words)), [...sentences, ...behindNamed]],
+    ["no annex", (words) => !["附件1", "附件一", "附件"].some((word) => beginsAnnex(word + words)), sentences],
+    ["the rest of a page", (words) => ["附件1", "附件一"].every((word) => goesOver("收费按照", word + words)), [...sentences, ...likely]],
+    ["the rest of a page behind any word", (words) => ["附件1", "附件一"].every((word) => goesOver("收费标准低于", word + words)), sentences],
+    ["no annex printed below", (words) => !isInBody(`附件1${words}`), [...sentences, ...likely]],
+    ["no table", (words) => !["表1", "图2 "].some((word) => isCaption(word + words)), [...sentences, ...likely]],
   ] as [string, (words: string) => boolean, string[]][])
     assert.deepEqual(
       words.filter((one) => !isRight(one)),
@@ -1921,6 +1929,69 @@ test("lines of a PDF become paragraphs: clauses begin anew, divided words are wh
     { page: 2, text: "ARTÍCULO 2°.- El canon es de $ 1.500 por hectárea." },
     { page: 3, text: "ARTÍCULO 3°.- Comuníquese el informe técnico-económico." },
   ]);
+});
+
+test("below a signature and a date the title of an annex begins a paragraph, wherever on the page these stand", () => {
+  const written = (words: string, y: number, { x = 60, right }: { x?: number; right?: number } = {}): Run => {
+    const width = [...words].reduce((sum, one) => sum + (/[\p{Script=Han}，。：]/u.test(one) ? 11 : 5.5), 0);
+    return { ...line(words, y, { right }), x: right ? right - width : x, width };
+  };
+  for (const [signed, title, first] of [
+    [["示例省自然资源厅", "2027年6月18日"], ["附件1 示例采矿权管理办法"], "第一条 本办法适用于示例省行政区域。"],
+    [["示例省自然资源厅", "2027年6月18日"], ["附件：示例采矿权管理办法"], "第一条 本办法适用于示例省行政区域。"],
+    [["示例省自然资源厅", "2027年6月18日"], ["附件一", "中深层示例资源管理办法"], "第一条 本办法适用于示例省行政区域。"],
+    [["2027年6月18日"], ["附件1", "示例采矿权管理办法"], "第一条 本办法适用于示例省行政区域。"],
+    [["Salta, 18 de junio de 2027"], ["ANEXO I", "REGLAMENTO DE CANTERAS"], "ARTÍCULO 1°.- El presente rige en toda la Provincia de ejemplo."],
+    [["Salta, 18 de junio de 2027"], ["ANEXO I - REGLAMENTO DE CANTERAS"], "ARTÍCULO 1°.- El presente rige en toda la Provincia de ejemplo."],
+    [["示例省自然资源厅"], ["附件1 示例采矿权管理办法"], "第一条 本办法适用于示例省行政区域。"],
+    [["Lic. Ana Ruiz"], ["ANEXO I", "REGLAMENTO DE CANTERAS"], "ARTÍCULO 1°.- El presente rige en toda la Provincia de ejemplo."],
+  ] as const)
+    for (const inMiddle of [false, true])
+      for (const isWide of [false, true]) {
+        let y = 100;
+        const next = () => (y += 16),
+          main = /^第/u.test(first) ? "第二条 本规定自公布之日起施行。" : "ARTÍCULO 2°.- La presente entrará en vigencia el día de su publicación.",
+          long = /^第/u.test(first)
+            ? "第一条 县级以上人民政府自然资源主管部门负责本行政区域内的示例监督管理工作和检查。"
+            : `ARTÍCULO 1°.- ${"Apruébase el reglamento de ejemplo. ".repeat(2)}`,
+          runs = [
+            ...(isWide ? [written(long, next(), { x: 82 })] : []),
+            written(main, next(), { x: 82 }),
+            ...signed.map((words) => written(words, next(), { right: 540 })),
+            ...title.map((words, n) => written(words, next(), { x: inMiddle && n ? 230 : 60 })),
+            written(first, next(), { x: 82 }),
+          ];
+        const read = layoutBlocks([sheet(1, runs)]).map(({ text }) => text);
+        assert.ok(read.includes(title[0]), `${title[0]}: ${read.join(" | ")}`);
+        if (isWide || inMiddle || title.length === 1) assert.ok(read.includes(first), `${first}: ${read.join(" | ")}`);
+      }
+});
+
+test("a wrapped line that begins with an annex or an article goes on with the sentence that names it, but for an article that is given there", () => {
+  for (const [first, indent, rest, x] of [
+    ["第五条 矿山企业应当在规定期限内向所在地县级自然资源主管部门如实填写", 22, "附件1申请表并报送相关材料。"],
+    ["第五条 采矿权人缴纳占用费的标准和减免条件由省级财政主管部门参照", 22, "第八条规定的条件另行制定。"],
+    ["附件：1.示例省矿产资源勘查开采监督管理实施细则和示例州砂石资源管理", 22, "办法（试行）", 115],
+    ["ARTÍCULO 5°.- Apruébase para todas las explotaciones de la Provincia el texto que como", 35, "ANEXO I “Reglamento de Canteras” integra la presente."],
+    ["ARTÍCULO 5°.- Los titulares de permisos vigentes presentarán el informe que establece el", 57, "Artículo 8° de la Ley N° 1.234."],
+  ] as const)
+    assert.deepEqual(
+      layoutBlocks([sheet(1, [line(first, 100, { x: 60 + indent, right: 540 }), line(rest, 116, x ? { x } : {})])]).map(({ text }) => text),
+      [/^[第附]/u.test(first) ? first + rest : `${first} ${rest}`],
+    );
+  const title = "ANEXO I REGLAMENTO DE CANTERAS",
+    article = "ARTÍCULO 1°.- El presente rige en toda la Provincia de ejemplo.";
+  assert.deepEqual(
+    layoutBlocks([sheet(1, [line("ARTÍCULO 2°.- Comuníquese y archívese.", 100), line(title, 116)]), sheet(2, [line(article, 100)])]).map(({ text }) => text),
+    ["ARTÍCULO 2°.- Comuníquese y archívese.", title, article],
+  );
+  // The first article under a title that fills its line is not the rest of that title.
+  assert.deepEqual(
+    layoutBlocks([
+      sheet(1, [line("附件1：示例省矿产资源勘查开采监督管理办法", 100, { right: 540 }), line("第一条 本办法适用于示例省行政区域。", 116, { x: 82 })]),
+    ]).map(({ text }) => text),
+    ["附件1：示例省矿产资源勘查开采监督管理办法", "第一条 本办法适用于示例省行政区域。"],
+  );
 });
 
 test("only what repeats word for word or counts the pages is left out, however alike the lines at the edge look", () => {

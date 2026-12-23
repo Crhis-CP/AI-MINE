@@ -71,6 +71,14 @@ test("right behind its number an article begins with any word but one that only 
       "第一类矿山应当配备备用电源。",
       "规费按年缴纳。",
       "至迟在三十日内答复。",
+      "中国有色示例协会应当加强自律。",
+      "中国土地示例院承担技术工作。",
+      "中深层地热能开发应当取得许可。",
+      "和解协议应当备案。",
+      "后备资源勘查由财政支持。",
+      "前三年免缴占用费。",
+      "中铁示例公司负责运输。",
+      "是否公开由审批机关决定。",
     ],
     refers = [
       "规定的条件不适用。",
@@ -84,8 +92,23 @@ test("right behind its number an article begins with any word but one that only 
       "中部分内容已经失效。",
       "中国务院有关部门的职责不变。",
       "第（二）项除外。",
+      "第2点规定的条件不适用。",
+      "第二段规定的条件不适用。",
+      "第一句中的“矿山”是指选矿厂。",
+      "前两款规定的条件不适用。",
+      "后增加一条。",
+      "中增加一款。",
+      "中应当载明的事项不变。",
+      "中将“省级”修改为“市级”。",
+      "和国家有关规定不一致的，从其规定。",
+      "前半段不适用。",
+      "后附的清单同时废止。",
+      "以外的情形不适用。",
+      "情形之一的，不予受理。",
+      "之规定不适用。",
+      "之一规定的条件不适用。",
     ],
-    numbers = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二"];
+    numbers = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", ..."一二三四五六七八九".split("").map((one) => `十${one}`), "二十"];
   assert.deepEqual(
     splitProvisions(
       starts.map((words, n) => `第${numbers[n]}条${words}`),
@@ -336,6 +359,7 @@ test("the title of an annex: with a number, a mark or alone; with only a space b
     ["ANEXO I bis", "anexo-I"],
     ["ANEXO I a la Resolución N° 9/2026", "anexo-I"],
     ["Anexo del Decreto N° 9/2026", "anexo"],
+    ["ANEXO I - REGLAMENTO DE HIGIENE,\nSEGURIDAD Y AMBIENTE", "anexo-I"],
   ] as const)
     assert.deepEqual(
       keys(["ARTÍCULO 1°.- Apruébase.", "ARTÍCULO 2°.- Comuníquese.", title, "ARTÍCULO 1°.- Objeto.", "ARTÍCULO 2°.- Alcance."], "es"),
@@ -360,6 +384,12 @@ test("the title of an annex: with a number, a mark or alone; with only a space b
     ["附件一 一般示例废物管理办法", "附件-一"],
     ["附件 一般示例废物管理办法", "附件"],
     ["附件1 中牟县采矿权出让办法", "附件-1"],
+    // A space between two characters is layout and gone before the title is looked at.
+    ["附件一 中深层示例资源管理办法", "附件-一"],
+    ["附件 中国有色示例协会管理办法", "附件"],
+    ["附件1、2027年度示例考核办法", "附件-1"],
+    ["附件12027年度示例考核办法", "附件-1"],
+    ["附件1：某省示例资源勘查、\n开采登记管理办法", "附件-1"],
   ] as const)
     assert.deepEqual(
       keys(["第一条 予以批准。", "第二条 自公布之日起施行。", title, "第一条 目的。", "第二条 范围。"], "zh-CN"),

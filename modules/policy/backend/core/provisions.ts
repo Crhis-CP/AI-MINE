@@ -108,28 +108,29 @@ type Family = {
 
 const SP = "[\\s\\u3000]";
 const ZH_NUM = "[零〇一二两三四五六七八九十百千0-9０-９]+";
-/** What begins a name with 中, "中央", "中小型", "中深孔", "中卫市", and not what stands in something: "中国家规定的", "中部分", "中小于". */
-const ZH_MIDDLE = [
-  "国(?![务家有土际内外道标])|部(?![分门])|标(?![准志识注明])|等(?!级)|期(?![限间])|转(?![让移])|长(?!度)|小(?!于)|介(?!绍)|级(?!别)|型(?!号)|外(?![部商国籍来])",
-  "共(?![有计同列涉])|西(?=部)|深(?=[孔部])|厚(?!度)|试(?![点行验用])|段(?!落)|文(?![字件])|学(?![校生历科])|医(?![院疗])|选(?=[人结通单企供])|[高低](?=[品风])|[山卫宁牟阳江](?=[市县区])",
-  "[华央心止断途间毒暑游药英美俄亚]",
+/** Behind 中 and 内, "in", what no name goes on with: "第五条中增加一款", "附件1中的标准", but "中央", "中铁", "中牟县", "内河". */
+const ZH_WITHIN = [
+  `[的所列载明注无未已不没除各每其第相该此这任凡均还也又并若须必仅只另增写给确提对将可是由按与或“"「《]|应(?!力)|[（(]${ZH_NUM}`,
+  "有(?!色)|关于|涉及|包[括含]|规定|规模标准|要求|标(?:[准识注]|明(?!细))|上[述列]|[下前][述列]|前款|新增|如(?:有|果|无|不|未|需)|指[出定明的]|约定|填[写报]|说明|依[法照据]|根据|参[照见]|删[去除]",
+  "修[改订正]|设[定置立]|表[述示格明]|数[据字值量]|内容|同时|条款|术语|用[语词的]|时[间限]|名[称单]|具[体有备]|主[管要]|申[请报]|单位|项目|企业(?!绩)|本[条款项办规]",
 ].join("|");
 /**
- * What a sentence goes on with right behind the number of an article, an annex or a table that it names, "第五条规定的",
- * "表1中的", "附件2所列". With the same characters begin the words of an article or of a title: "规划", "中央", "所有".
+ * What a sentence goes on with behind the number of an article, an annex or a table that it names: "第五条规定的", "附件1中有关标准",
+ * "附件1和附件2". Much the same characters begin an article or a name, "规划", "中央", "中重稀土", "和田", so only what is certain
+ * stands here: a name taken for a sentence puts the articles of a whole annex under the last one of the text before it.
  */
-const ZH_GOES_ON = `[的、，。；：]|规定|至(?![少迟多])|及(?![时早])|所(?![有得属在需])|中(?!${ZH_MIDDLE})`;
-const ZH_AND = "和(?![平田谐解顺龙硕静]|政县|县(?!级)|林格|布克)";
-/** The same behind the number of an annex or a table: "附件1列明的", "表1上标注的", "附件2第三款". */
-export const ZH_GOES_ON_BEHIND = [
-  `${ZH_GOES_ON}|${ZH_AND}|列(?!车)|以[外及]|第(?=${SP}*${ZH_NUM}${SP}*[条款项栏列行])`,
-  "内(?=[的，、。；所容有无未列各注填已不除其])|外(?=[的，、。；其还均应不])|[上下](?=[的，、。；列述]|\\p{Script=Han}的)|上(?=[注标签盖加填所未有无已载应须])|下方",
+const ZH_GOES_ON = [
+  `[的，。；]|规定|情形(?:的|之一)|(?:要求|条件)的|(?:执行|办理)[，。；]|除外|为准|是(?![否非])|以[外及]|之(?!${ZH_NUM})|或(?!有)|及(?![时早格])|至(?![少迟多今此于关])`,
+  `和(?![平田谐解顺龙硕静美睦丰兴泰润瑞鑫盛邦]|政县|县(?!级)|林格|布克)|与${SP}*(?:附|第|表|图|本|其|正文|[有相]关|[前上][款条述]|《|[0-9０-９])`,
+  `前(?:[款条述增加半段面文的]|[一两二三四五六七八九十]+[款条项段句])|后(?:[款的增新半段面附文]|加(?!工)|补(?!助|贴)|[一两二三四五六七八九十]+[款条项段句])`,
+  `[中内](?:${ZH_WITHIN})|中(?:[需因]|部[分门]|国(?:务院|家(?![级庭电具畜禽]|用电)))|内容(?![审提管目清])`,
 ].join("|");
-/** With what a name can begin as well, but seldom does: "表1为准", "附件2由州局制定", but "附件2 由县级管理的矿山名录". */
-export const ZH_LIKELY_GOES_ON = `${ZH_GOES_ON_BEHIND}|[为是由与或以之]|所(?!有[权制]|得税|属)`;
 // After 第X条 comes a space, the end of the line, or text that does not only refer to it (第X条规定的, 第X条第二款).
-const ZH_REFERS = `${ZH_GOES_ON}|${ZH_AND}|或|款(?!项)|项(?!目)|前(?![期置])|后(?![续期备])|第(?=${SP}*[（(]?${ZH_NUM}[)）]?${SP}*[条款项目])`;
-const zhProvision = new RegExp(`^第${SP}*(${ZH_NUM})${SP}*条(?:之(${ZH_NUM}))?(?:${SP}+|$|(?!${ZH_REFERS}))(.*)$`, "u");
+const ZH_REFERS = [
+  `${ZH_GOES_ON}|[、：]|所(?![有得属在需])|款(?![项物])|项(?!目)`,
+  `第(?=${SP}*[（(]?${ZH_NUM}[)）]?${SP}*(?:[条点段句栏]|款(?!项)|项(?!目)|目(?![录标的])))`,
+].join("|");
+const zhProvision = new RegExp(`^第${SP}*(${ZH_NUM})${SP}*条(?:之(${ZH_NUM})(?!${ZH_NUM})|(?!之${ZH_NUM}))(?:${SP}+|$|(?!${ZH_REFERS}))(.*)$`, "u");
 const zhContext = new RegExp(`^第${SP}*(${ZH_NUM})${SP}*(编|章|节)(?:${SP}+|$)(.*)$`, "u");
 const ZH_LEVEL: Record<string, number> = { 编: 0, 章: 1, 节: 2 };
 
@@ -146,25 +147,37 @@ const enProvision = /^(Article|ARTICLE|Art\.|Section|SECTION|Sec\.|§)\s*(\d+)([
 const enContext = /^(PART|Part|CHAPTER|Chapter|DIVISION|Division)\s+([IVXLC]+|\d+|[A-Z][a-z]+)\b\s*[-–—.:]?\s*(.*)$/u;
 const EN_LEVEL: Record<string, number> = { part: 0, chapter: 1, division: 2 };
 
-/** The number of an annex behind its word: "附件1-1", "附件（一）", "ANEXO N° 1", "ANEXO “A”", "ANEXO ÚNICO". */
-export const ANNEX_NUMBER = String.raw`(?:(?:N\.?[°º]|NRO|Nro)?\.?\s*[(（“"]?([0-9０-９]{1,3}(?:[-－—–][0-9０-９]{1,2})?(?![0-9０-９A-Za-z])|(?:十[一二三四五六七八九]?|[一二三四五六七八九](?:十[一二三四五六七八九]?)?)(?![A-Za-z式般]|并[报送]|类(?!似)|次(?!生)|级(?!别)|批(?![准复发而])|期(?![限间货]))|[IVXLC]+(?!\p{L})|[A-Z](?!\p{L}))[)）”"]?|(?:[ÚU]NICO|[ÚU]nico)(?!\p{L}))`;
+/** The number of an annex behind its word: "附件1-1", "附件（一）", "附件12027年度…", "ANEXO N° 1", "ANEXO “A”", "ANEXO ÚNICO". */
+export const ANNEX_NUMBER = String.raw`(?:(?:N\.?[°º]|NRO|Nro)?\.?\s*[(（“"]?([0-9]{1,2}(?=20[0-9]{2}年)|[0-9０-９]{1,3}(?:[-－—–][0-9０-９]{1,2})?(?![0-9０-９A-Za-z])|(?:十[一二三四五六七八九]?|[一二三四五六七八九](?:十[一二三四五六七八九]?)?)(?![A-Za-z式般]|并[报送]|类(?!似)|次(?!生)|级(?!别)|批(?![准复发而])|期(?![限间货]))|[IVXLC]+(?!\p{L})|[A-Z](?!\p{L}))[)）”"]?|(?:[ÚU]NICO|[ÚU]nico)(?!\p{L}))`;
 /**
- * What goes on from the word to a sentence, and begins no name: "附件所列的样式", "附件1中有关标准", "附件1和附件2", "Anexo I de la
- * presente", "ANEXO I que integra…". The name of a law can begin much like it: "附件 中华人民共和国…", "附件1 中牟县…", "ANEXO I a la
- * Resolución N° 9/2026". So here is only what is certain also when a space stands before it.
+ * What goes on from the word of an annex to a sentence, and begins no name: "附件所列的样式", "附件1中有关标准", "Anexo I de la
+ * presente", "ANEXO I que integra…". The name of a law can begin much like it: "附件 中华人民共和国…", "ANEXO I a la Resolución N° 9/2026".
  */
 export const ANNEX_GOES_ON = [
-  `(?:[的，、。；]|[中内](?:[的所列载明注有无未已不没除各每其第相容“"「《]|关于|涉及|包[括含]|规[定模]|要求|标准)|所(?:[列附称示述指载定涉]|规定|有(?![权制者])|需(?:的|材料))|规定|执行[，。；]`,
-  `|[和及与或至]\\s*(?:附|第|表|图|本|其|正文|[有相]关|[0-9０-９])|第\\s*${ZH_NUM}\\s*(?:[款项]|条(?=${ZH_GOES_ON}|执行|办理))|`,
+  `(?:${ZH_GOES_ON}|、(?=${SP}*(?:附|[0-9０-９]{1,2}(?![0-9０-９])))|所(?:[列附称示述指载定涉]|规定|需的)|`,
+  `第${SP}*[（(]?${ZH_NUM}[)）]?${SP}*(?:[点句栏]|款(?!项)|项(?!目)|(?<!第${SP}*[一1]${SP}*)条|条(?=${ZH_GOES_ON}|、|执行|办理))|`,
   String.raw`(?:(?:al?|del?|of|to)(?!\s+(?:(?:la|las|los|the)\s+)?\p{Lu})|que|[yeou]|se|es|son|ser[áa]n?|forman?|formar[áa]n?|integran?|integrar[áa]n?|deben?|deber[áa]n?`,
   String.raw`|con|en|para|por|como|sin|según|segun|aprobad[oa]s?|adjunt[oa]s?|(?:pre)?citad[oa]s?|mencionad[oa]s?|referid[oa]s?|and|or|is|are|shall|in|for|as|which|that)(?![\p{L}-]))`,
 ].join("");
-const annexSentence = new RegExp(`^${ANNEX_GOES_ON}`, "u"),
-  annexSentenceBehind = new RegExp(`^(?:${ZH_GOES_ON_BEHIND})`, "u");
+/** What begins a name with 中, and not what stands in something: "中国有色金属", but not "中国家规定的"; "中深孔", but not "中深度". */
+const ZH_MIDDLE = [
+  "国(?!务院|家(?![级庭电具畜禽]|用电)|有(?!色)|土(?!地)|际|内(?!地|陆)|外(?![商运汇资贸])|道(?!路)|标(?!准))|部(?![分门])|标(?![准志识注]|明(?!细))|等(?!级)|期(?![限间])|转(?![让移])|长(?!度)",
+  "小(?!于)|介(?!绍)|级(?!别)|型(?!号)|外(?![部商国籍来])|共(?![有计同列涉])|西(?=部)|深(?=[孔部层])|重(?=[稀型点])|厚(?!度)|试(?![点行验用])|段(?!落)|文(?![字件])|学(?![校生历科])",
+  "医(?![院疗])|选(?=[人结通单企供])|[高低](?=[级品风放])|[山卫宁牟阳江](?=[市县区])|水(?![分量质平])|方(?![案法式面])|\\p{Script=Han}{1,4}(?:集团|公司|股份)|[华央心止断途间毒暑游药英美俄亚原]",
+].join("|");
+/**
+ * What likely goes on to a sentence as well: "表1为准", "附件2列明的", "表3上标注的". Names begin so too, so this is only asked
+ * where a mistake costs little: whether a line is the title of a table, or a file says which annex it is.
+ */
+export const ZH_LIKELY_GOES_ON = [
+  `${ZH_GOES_ON}|[、：为由与以之]|所(?!有[权制者]|得税|属)|中(?!${ZH_MIDDLE})|列(?!车)|第(?=${SP}*${ZH_NUM}${SP}*(?:[条栏列行]|款(?!项)|项(?!目)))`,
+  "内(?=[的，、。；所容有无未列各注填已不除其])|外(?=[的，、。；其还均应不])|[上下](?=[的，、。；列述]|\\p{Script=Han}的)|上(?=[注标签盖加填所未有无已载应须])|下方",
+].join("|");
+const annexSentence = new RegExp(`^${ANNEX_GOES_ON}`, "u");
 /** How a sentence ends that goes on in the next line, and no title does: "Anexo I de la Resolución N° 5/2020 por el siguiente:". */
-const annexAnnounces = /(?:[,，、]|(?<!\p{L})(?:siguientes?|sigue)(?!\p{L})[^:：]{0,40}[:：]|(?:如下|下列\p{Script=Han}{0,6}|[为是])[:：])$/iu;
+export const ANNOUNCES = /(?:^(?:al?|del?)\s.*,|(?<!\p{L})(?:siguientes?|sigue)(?!\p{L})[^:：]{0,40}[:：]|(?:如下|下列\p{Script=Han}{0,6}|[为是])[:：])$/iu;
 const annexLine = new RegExp(
-  String.raw`^([(（[【]?)(附件|附表|附录|附(?=[:：])|(?:ANEXO|Anexo|ANNEX|Annex|SCHEDULE|Schedule)(?!\p{L}))(?:\s*${ANNEX_NUMBER})?[)）\]】]?(\s*)([:：.、\-–—]?)\s*(.*)$`,
+  String.raw`^([(（[【]?)(附件|附表|附录|附(?=[:：])|(?:ANEXO|Anexo|ANNEX|Annex|SCHEDULE|Schedule)(?!\p{L}))(?:\s*${ANNEX_NUMBER})?[)）\]】]?\s*([:：.、\-–—]?)\s*(.*)$`,
   "u",
 );
 type Annex = { word: string; number: string | undefined; name: string };
@@ -172,9 +185,8 @@ type Annex = { word: string; number: string | undefined; name: string };
 function annexParts(line: string): (Annex & { bracket: string; mark: string }) | null {
   const parts = annexLine.exec(line);
   if (!parts) return null;
-  const [, bracket, word, number, space, mark, name] = parts as unknown as [string, string, string, string | undefined, string, string, string];
-  const goesOn = mark ? mark === "、" && /^[附0-9０-９]/.test(name) : annexSentence.test(name) || (!space && annexSentenceBehind.test(name));
-  return goesOn ? null : { bracket, word, number, mark, name };
+  const [, bracket, word, number, mark, name] = parts as unknown as [string, string, string, string | undefined, string, string];
+  return annexSentence.test(mark === "、" ? mark + name : mark ? "" : name) ? null : { bracket, word, number, mark, name };
 }
 /**
  * The heading of an annex: its word with a number, with its name behind a mark, or alone on its line. In brackets, with
@@ -183,7 +195,7 @@ function annexParts(line: string): (Annex & { bracket: string; mark: string }) |
  */
 function annexOf(line: string, next: number | undefined): Annex | null {
   const parts = annexParts(line);
-  if (!parts || annexAnnounces.test(parts.name)) return null;
+  if (!parts || ANNOUNCES.test(parts.name)) return null;
   const { bracket, word, number, mark, name } = parts,
     isMarked = Boolean(number || mark),
     isSentence = /[。；;.]$/.test(name);

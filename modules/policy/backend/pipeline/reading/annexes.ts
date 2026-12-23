@@ -111,7 +111,7 @@ const ZH_LIST_HEAD = /^附\s*件?\s*:\s*/u;
 const ZH_BULLET = /^[·•▪■◆●*–—-]+\s*/u;
 /** "附件1", and its name behind a mark, a space or nothing: "附件1：某某办法", "附件1 中央财政…". A sentence goes on otherwise: "附件1中的标准". */
 const ZH_HEADING = new RegExp(
-  `^附\\s*([件表录图])\\s*(?:(${ZH_NUMERAL})|(?!${ZH_NUMERAL}))(?:\\s*(?:[:.]|、(?!\\s*[附\\d]))\\s*|\\s+(?!${ANNEX_GOES_ON})|(?!${ZH_LIKELY_GOES_ON}))((?!\\s)[^。;,]*)$`,
+  `^附\\s*([件表录图])\\s*(?:(${ZH_NUMERAL})|(?!${ZH_NUMERAL}))(?:\\s*(?:[:.]|、(?!\\s*(?:附|\\d{1,2}(?!\\d))))\\s*|\\s+(?!${ANNEX_GOES_ON})|(?!${ZH_LIKELY_GOES_ON}))((?!\\s)[^。;,]*)$`,
   "u",
 );
 const isZhHeading = (text: string) => text.length <= 60 && ZH_HEADING.test(text);

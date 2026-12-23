@@ -8,7 +8,7 @@
  * the one before it still says its number, but a reference that is taken for one has every article behind it counted
  * under the wrong one.
  */
-import { ANNEX_GOES_ON, ANNEX_NUMBER, beginsAnnex, headingOf, ZH_GOES_ON_BEHIND } from "../../core/provisions.ts";
+import { ANNEX_GOES_ON, ANNEX_NUMBER, ANNOUNCES, beginsAnnex, headingOf } from "../../core/provisions.ts";
 import type { LayoutBlock } from "./layout.ts";
 
 const NUMERAL = String.raw`[零〇一二两三四五六七八九十百千\d０-９]+`,
@@ -37,8 +37,9 @@ const NUMERAL = String.raw`[零〇一二两三四五六七八九十百千\d０-�
    */
   TITLE_WORDS =
     /^(?!\s*[,，]|[\s\S]*[,，]\s*$)(?:\s*[.:：]{1,2})?(?:[^.;:。；：，！!？?《》()（）]|\.(?<=\d\.(?=\d)|(?<![\p{L}\d])(?:\d{1,3}|[IVXLC]{1,5}|\p{Lu}|N[Rr][Oo]|[Aa][Rr][Tt]|[Ii][Nn][Cc]|[Rr]es|[Dd]ec)\.)|《[^《》]{2,80}》|[(（][^()（）]{0,200}(?:[)）]|$)|[)）]){0,300}(?:\.\s*)?$/u,
-  /** Whether they hold a name: "附件1所列…" goes on to a sentence. */
-  NAME = new RegExp(String.raw`^(?!\s*${ANNEX_GOES_ON}|(?!：)(?:${ZH_GOES_ON_BEHIND})).*?(?:\p{Script=Han}{2}|\p{L}{4})`, "su"),
+  /** Whether they go on to a sentence, "附件1所列…", or hold a name. */
+  SAYS = new RegExp(String.raw`^\s*${ANNEX_GOES_ON}`, "u"),
+  NAME = /\p{Script=Han}{2}|\p{L}{4}/u,
   /** What a title begins behind, if nothing else says that it is one. */
   OPENING = /(?:^|[.。！!？?]["”’»)）\]]*)\s*$/u,
   /** The date below a signature: "2025年6月18日", "Salta, 18 de junio de 2025". */
@@ -156,8 +157,9 @@ function titlesOf(text: string, { block, at }: Place, above: string, isLast: boo
       isCited = GLUED.test(before),
       isGlued = isCited || (mark.startsWith("Anexo") && /\p{Ll}\s*$/u.test(before)),
       isFirst = !before.trim() && index <= 40,
-      isOpening = (OPENING.test(before) && !ABBREVIATED.test(before)) || (isAnnex ? DATED : INTRODUCED).test(before),
-      hasName = NAME.test(words),
+      isSaid = SAYS.test(words) || (isAnnex && ANNOUNCES.test(words.trim())),
+      hasName = !isSaid && NAME.test(words),
+      begins = !(isAnnex && isSaid) && (isFirst || (OPENING.test(before) && !ABBREVIATED.test(before)) || (isAnnex ? DATED : INTRODUCED).test(before)),
       // "…印发附件：某某办法", "Ana López Anexo I - Régimen": behind such a mark stands the name of an annex. "附件1《某某条例》第一条" names an article of that law.
       isIntroduced = INTRODUCES.test(words),
       isNamed =
@@ -168,7 +170,7 @@ function titlesOf(text: string, { block, at }: Place, above: string, isLast: boo
         isAnnex,
         hasName,
         isCited,
-        stands: isFirst && !INTRODUCED.test(above) ? "apart" : isFirst || isOpening ? "plain" : isNamed ? "named" : "within",
+        stands: begins ? (isFirst && !INTRODUCED.test(above) ? "apart" : "plain") : isNamed ? "named" : "within",
       };
     isRight &&= TITLE_WORDS.test(words);
     if (isRight) titles.push(title);
