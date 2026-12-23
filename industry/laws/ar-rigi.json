@@ -2466,10 +2466,10 @@
         {
           "item": "境外再保险费",
           "change": "new",
-          "now": "保险公司可以换汇付出去；钱要由项目公司转来，来自它在境外借的款、发的债，或登记在它名下的借款；结汇或收到款后 72 小时内要换，只算工作日",
-          "note": "借款的到期日和还本金额，要符合外汇规定第13.2点。",
+          "now": "保险公司可以换汇付出去；钱要由项目公司转来，来自它在境外借的款、发的债，或登记在它名下的借款；项目公司结汇或收到款后 72 小时内要换，只算工作日",
+          "note": "“收到款”说的是股东、联合体成员或总公司借款、结汇后转给项目公司的钱（央行 A 8426 号通知第1点）。借款的到期日和还本金额，要符合外汇规定第13.2点。",
           "clause": "第1点",
-          "quote": "El acceso de la aseguradora local se concrete con fondos transferidos a la cuenta bancaria local de la aseguradora por el VPU. … se hayan originado en la liquidación en el mercado de cambios por parte del VPU de endeudamientos financieros con el exterior y/o emisiones de títulos de deuda comprendidos en el punto 3.5. del texto ordenado sobre Exterior y Cambios en la medida que las fechas de vencimiento y los montos de capital a pagar de la financiación sea compatible con aquellos previstos en el punto 13.2. … También se admitirá que los fondos se hayan originado en endeudamientos que encuadren en lo dispuesto en el punto 1. de la Comunicación A 8426 … dentro de las 72 (setenta y dos) horas hábiles de concretada la liquidación del nuevo endeudamiento por parte del VPU o de la recepción de los fondos por parte del VPU"
+          "quote": "El acceso de la aseguradora local se concrete con fondos transferidos a la cuenta bancaria local de la aseguradora por el VPU. … se hayan originado en la liquidación en el mercado de cambios por parte del VPU de endeudamientos financieros con el exterior y/o emisiones de títulos de deuda comprendidos en el punto 3.5. del texto ordenado sobre Exterior y Cambios en la medida que las fechas de vencimiento y los montos de capital a pagar de la financiación sea compatible con aquellos previstos en el punto 13.2. … También se admitirá que los fondos se hayan originado en endeudamientos que encuadren en lo dispuesto en el punto 1. de la Comunicación A 8426 … dentro de las 72 (setenta y dos) horas hábiles de concretada la liquidación del nuevo endeudamiento por parte del VPU o de la recepción de los fondos por parte del VPU en el caso de una operación encuadrada en el punto 1. De la Comunicación A 8426"
         }
       ]
     },
@@ -2818,7 +2818,7 @@
           "rule": "rigi-partner",
           "change": "new",
           "now": "登记后 15 天内报告并附证明，30 天内没被提出异议就算认可；原来的优惠不变",
-          "note": "要证明：其他成员同意（合同写明不用的除外）；新成员不在禁止之列；转出方投进项目的资产已经转过去；新成员接下没投完的承诺和担保。登记以前的义务，转出方要连带负责。",
+          "note": "要证明：其他成员同意（合同写明不用的除外）；新成员不在禁止之列；转出方投进项目的资产已经转给新成员，或者放进共同基金；新成员接下没投完的承诺和担保。登记以前的义务，转出方要连带负责。",
           "clause": "第3条c项",
           "quote": "La operación deberá informarse a la Autoridad de Aplicación dentro de los QUINCE (15) días corridos de su inscripción en el Registro Público, acreditando: (i) el consentimiento de los demás miembros, salvo dispensa contractual; (ii) que el nuevo miembro no está comprendido en las causales de exclusión del régimen; (iii) la transferencia al nuevo miembro, o la afectación al fondo común operativo, de los bienes del cedente afectados al Proyecto RIGI y (iv) la asunción por el nuevo miembro de los compromisos de inversión y garantías pendientes. La Autoridad de Aplicación podrá observar la operación dentro de los TREINTA (30) días corridos; vencido ese plazo, se tendrá por conformada. El cedente responderá solidariamente por las obligaciones del régimen devengadas hasta la inscripción."
         },
@@ -2849,7 +2849,7 @@
         {
           "who": "转让份额的联合体",
           "modality": "must",
-          "action": "向主管部门报告这次转让，并证明其他成员同意、新成员合格、资产已转过去、承诺和担保有人接下",
+          "action": "向主管部门报告这次转让，并证明其他成员同意、新成员合格、资产已转给新成员或放进共同基金、承诺和担保有人接下",
           "when": "在公共登记处登记后 15 天内",
           "clause": "第3条c项",
           "quote": "La operación deberá informarse a la Autoridad de Aplicación dentro de los QUINCE (15) días corridos de su inscripción en el Registro Público, acreditando: (i) el consentimiento de los demás miembros, salvo dispensa contractual; (ii) que el nuevo miembro no está comprendido en las causales de exclusión del régimen; (iii) la transferencia al nuevo miembro, o la afectación al fondo común operativo, de los bienes del cedente afectados al Proyecto RIGI y (iv) la asunción por el nuevo miembro de los compromisos de inversión y garantías pendientes"

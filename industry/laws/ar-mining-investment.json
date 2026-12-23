@@ -537,9 +537,9 @@
             "clause": "第5、10条",
             "quote": "requerirá, dentro de los VEINTE (20) días hábiles administrativos inmediatos siguientes al de la presentación, que se subsanen las omisiones o deficiencias observadas … dentro del plazo de SESENTA (60) días hábiles administrativos contados a partir de la fecha en que la solicitud resulte formalmente admisible"
           },
-          "note": "税务局那 30 个工作日从正式受理算，还有材料没补齐的不算。",
+          "note": "税务局那 30 个工作日从正式受理算，还有材料没补齐的不算。过了期限还没补的，矿业秘书处从期限到的那天算。",
           "clause": "附件第14条之二",
-          "quote": "deberá expedirse sobre la pertinencia técnica de la solicitud dentro del plazo de TREINTA (30) días hábiles administrativos contados desde la presentación de la solicitud o, en caso de mediar requerimientos de información o documentación adicional, desde la fecha de su cumplimiento … el que no podrá exceder de TREINTA (30) días hábiles administrativos contados desde la admisibilidad formal de la solicitud, siempre que no existan requerimientos pendientes de cumplimiento",
+          "quote": "deberá expedirse sobre la pertinencia técnica de la solicitud dentro del plazo de TREINTA (30) días hábiles administrativos contados desde la presentación de la solicitud o, en caso de mediar requerimientos de información o documentación adicional, desde la fecha de su cumplimiento o desde el vencimiento del plazo otorgado para la subsanación … el que no podrá exceder de TREINTA (30) días hábiles administrativos contados desde la admisibilidad formal de la solicitud, siempre que no existan requerimientos pendientes de cumplimiento",
           "in": "anexo"
         },
         {
@@ -738,7 +738,7 @@
         {
           "rule": "invest-vat-how",
           "change": "changed",
-          "now": "在税务局 SIR 系统申请，一年最多 4 次（3、6、9、12 月），附独立会计师报告",
+          "now": "在税务局 SIR 系统申请，一年最多 4 次：3、6、9、12 月各算一期，下个月 1 日起才能交；附独立会计师报告",
           "before": "先交矿业局，一年最多 2 次，也要附独立会计师报告",
           "before_from": {
             "title": "税务局第1641/2004号和矿业秘书处第11/2004号联合决议",
@@ -748,7 +748,7 @@
           },
           "note": "一起作废的第1.761号决议只管一件事：申请要用税务局的专用程序填。",
           "clause": "附件三B章b项、E章",
-          "quote": "Podrán presentarse hasta un máximo de CUATRO (4) solicitudes por año calendario -coincidentes con los meses de marzo, junio, septiembre y diciembre- … deberá acompañarse -en todos los casos- de un informe profesional … El informe deberá ser extendido por contador público independiente",
+          "quote": "Podrán presentarse hasta un máximo de CUATRO (4) solicitudes por año calendario -coincidentes con los meses de marzo, junio, septiembre y diciembre-, a partir del primer día del mes inmediato siguiente al de la finalización de aquel al que corresponda la solicitud … deberá acompañarse -en todos los casos- de un informe profesional … El informe deberá ser extendido por contador público independiente",
           "in": "anexo"
         },
         {
@@ -774,7 +774,8 @@
       ],
       "derived": {
         "3、6、9、12 月": "marzo、junio、septiembre、diciembre",
-        "2026 年 3 月": "第3条：período de solicitud de recupero marzo 2026"
+        "2026 年 3 月": "第3条：período de solicitud de recupero marzo 2026",
+        "1 日": "primer día del mes inmediato siguiente"
       }
     },
     {
@@ -892,7 +893,7 @@
           "rule": "invest-vat-how",
           "change": "changed",
           "now": "先在税务局 SIR 系统申请（一年最多 4 次），再到网上办事平台把发票和付款凭证交给矿业秘书处",
-          "note": "一年 4 次是 3、6、9、12 月；税务局那边要附独立会计师报告（第5879/2026号决议附件）。",
+          "note": "一年 4 次：3、6、9、12 月各算一期，下个月 1 日起才能交；税务局那边要附独立会计师报告（第5879/2026号决议附件）。",
           "clause": "附件第3、4条",
           "quote": "El trámite del pedido de devolución se iniciará en el Sistema Integral de Recupero (en adelante, SIR) … el beneficiario deberá iniciar un expediente electrónico ante la Secretaría de Minería mediante la Plataforma de Trámites a Distancia … Las facturas correspondientes a los bienes y servicios adquiridos … Las órdenes y comprobantes de pago que acrediten el pago total",
           "in": "anexo"
@@ -917,7 +918,8 @@
       "derived": {
         "4": "一年最多 4 次来自税务局第5879/2026号决议附件三，这份没改",
         "2003": "第1089/2003号令第5条加的旧细则第14条之二",
-        "3、6、9、12 月": "第5879/2026号决议附件：marzo, junio, septiembre y diciembre，这份没改"
+        "3、6、9、12 月": "第5879/2026号决议附件：marzo, junio, septiembre y diciembre，这份没改",
+        "1 日": "第5879/2026号决议附件：a partir del primer día del mes inmediato siguiente，这份没改"
       },
       "repeals": [
         {
@@ -965,14 +967,28 @@
           "rule": "invest-register",
           "change": "changed",
           "now": "在网上办事平台（TAD）办，进新的矿业投资登记系统（RIM）；一个项目交一份材料",
+          "before": "在网上办事平台（TAD）办，或者直接递交给主管部门",
+          "before_from": {
+            "title": "第59/2025号决议附件（2025年7月换过一次的登记程序）",
+            "url": "https://www.argentina.gob.ar/normativa/nacional/norma-415457/texto",
+            "clause": "第1条",
+            "quote": "deberá realizarse a través de la Plataforma de Trámites a Distancia (TAD) … o por presentación dirigida a la Autoridad de Aplicación de la ley 24.196 y sus modificatorias"
+          },
           "clause": "附件第1、3条",
           "quote": "Todo trámite vinculado con el Régimen de la Ley de Inversiones Mineras deberá realizarse a través de la Plataforma de Trámites a Distancia (TAD) … a los fines de su inscripción en el Registro de Inversiones Mineras de la ley 24.196 y sus modificatorias deberán presentar la siguiente documentación: a) Informe técnico del Proyecto Minero: deberá confeccionarse un informe por cada proyecto de su titularidad",
           "in": "anexo"
         },
         {
           "rule": "invest-change",
-          "change": "restated",
+          "change": "changed",
           "now": "最迟次年3月31日更新登记；公司改名、合并、分立或解散的，一发生就报",
+          "before": "改名、改公司类型或重组的，跟下一次年度申报一起报就行；别的变动最迟次年3月31日报",
+          "before_from": {
+            "title": "第59/2025号决议附件（2025年7月换过一次的登记程序）",
+            "url": "https://www.argentina.gob.ar/normativa/nacional/norma-415457/texto",
+            "clause": "第8、9条",
+            "quote": "deberán informar a la Autoridad de Aplicación al momento de presentar la primera declaración jurada anual obligatoria posterior a las modificaciones realizadas … Anualmente y hasta el 31 de marzo del año siguiente se deberán comunicar las modificaciones a las condiciones de inscripción"
+          },
           "clause": "附件第11、13条",
           "quote": "deberán comunicar a la Autoridad de Aplicación, las modificaciones de su denominación, tipo societario o reorganización, fusiones, escisiones, disoluciones y/o liquidaciones societarias … Las modificaciones detalladas en el presente capítulo deberán informarse tan pronto como se produzcan o, a más tardar, en el plazo establecido en el artículo 2° bis … deberán comunicarlas a la Autoridad de Aplicación hasta el 31 de marzo del año siguiente",
           "in": "anexo"
@@ -1004,8 +1020,9 @@
         },
         {
           "item": "停着的项目",
-          "change": "changed",
+          "change": "new",
           "now": "连续 2 年没有投资也没有生产，通知项目方以后，可能被注销登记",
+          "note": "原来的登记程序（第59/2025号决议附件）没有这一条。",
           "clause": "附件第12条",
           "quote": "Proyecto que no registra inversiones ni producción … Cuando el proyecto se encuentre inactivo por el término de dos (2) o más años consecutivos la Dirección Nacional de Inversiones Mineras podrá dar de baja el proyecto, previa notificación al beneficiario",
           "in": "anexo"
@@ -1036,7 +1053,6 @@
       "derived": {
         "2018": "原来的登记程序是 2018年12月27日第30/2018号决议的附件（第1条把它换掉）；60% 和 3月31日见第21/2026号决议附件第6页的引述"
       },
-      "open": ["原来的登记程序（第30/2018号决议的附件）没取到全文，除了服务商的 60%，别的地方改了多少不清楚。"],
       "repeals": [
         {
           "title": "第30/2018号决议的附件和第4条"
@@ -1162,10 +1178,10 @@
         {
           "who": "要把进口设备送去修理或翻新的公司",
           "modality": "must",
-          "action": "通知主管部门；临时运出国去修的，还要等矿业投资局确认",
+          "action": "通知主管部门；临时运出国去修的，还要等矿业投资局确认；修好运回矿上，10 个工作日内再报一次",
           "when": "运走以前",
           "clause": "附件一第19条",
-          "quote": "podrán ser trasladados dentro del territorio nacional o reexportados temporalmente para su reparación o reacondicionamiento, previa notificación a la Autoridad de Aplicación … Tratándose de una reexportación temporal, se requerirá la validación del traslado de la Dirección de Inversiones Mineras.",
+          "quote": "podrán ser trasladados dentro del territorio nacional o reexportados temporalmente para su reparación o reacondicionamiento, previa notificación a la Autoridad de Aplicación … Tratándose de una reexportación temporal, se requerirá la validación del traslado de la Dirección de Inversiones Mineras. … comunicar el reingreso del bien al destino minero que motivó su importación dentro de los diez (10) días hábiles administrativos de producido",
           "in": "anexo1"
         },
         {
