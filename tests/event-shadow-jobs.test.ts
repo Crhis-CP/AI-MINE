@@ -174,14 +174,23 @@ test("agreement: a person's story merge that was undone since labels nothing; me
       ${sql.json([{ factId: kept.factId, storyId: kept.storyId, articleId: y1, cosine: null, lexical: 0.5, sameUrl: false, sameHash: false, titleKeyEqual: false, documentKey: false, fingerprint: null, countryConflict: false, sameDay: true, occurredGapDays: null }] as never)},
       0,'new-story',${joined.factId},${joined.storyId},false,${hoursAgo(30)})`;
   const human = async () => (await shadowAgreement(hoursAgo(31), hoursAgo(29))).human;
-  const mergedByPerson = () =>
-    sql`INSERT INTO audit_log(actor,action,subject,after) VALUES('admin:test','story.merge',${`story:${joined.storyId}`},${sql.json({ into: kept.storyId })})`;
-  await mergedByPerson();
+  // The entries as a merge and its undo write them: both name the row of the merge record.
+  const mergedByPerson = (mergeId: number) =>
+    sql`INSERT INTO audit_log(actor,action,subject,after) VALUES('admin:test','story.merge',${`story:${joined.storyId}`},
+      ${sql.json({ into: kept.storyId, mergeId })})`;
+  const undoneByPerson = (mergeId: number) =>
+    sql`INSERT INTO audit_log(actor,action,subject,before,after) VALUES('admin:test','story.merge.undo',${`story:${joined.storyId}`},
+      ${sql.json({ into: kept.storyId })},${sql.json({ mergeId, stories: [joined.storyId, kept.storyId], facts: [joined.factId] })})`;
+  await mergedByPerson(1);
   assert.deepEqual(await human(), { pairs: 1, shadowRight: 1, shadowWrong: 0, liveRight: 0, liveWrong: 1, truncated: false });
-  await sql`INSERT INTO audit_log(actor,action,subject,before,after) VALUES('admin:test','story.merge.undo',${`story:${joined.storyId}`},
-    ${sql.json({ into: kept.storyId })},${sql.json({ mergeId: 1, stories: [joined.storyId, kept.storyId], facts: [joined.factId] })})`;
+  await undoneByPerson(1);
   assert.deepEqual(await human(), { pairs: 0, shadowRight: 0, shadowWrong: 0, liveRight: 0, liveWrong: 0, truncated: false });
-  await mergedByPerson();
+  // A merge writes its entry after republishing its reports: undone meanwhile, its entry is the newer of the two, and
+  // it still labels nothing.
+  await undoneByPerson(2);
+  await mergedByPerson(2);
+  assert.equal((await human()).pairs, 0);
+  await mergedByPerson(3);
   assert.equal((await human()).pairs, 1);
 });
 
