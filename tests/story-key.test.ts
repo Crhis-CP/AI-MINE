@@ -92,7 +92,7 @@ test("a card's sums are the money its title states, its parties the companies an
   assert.deepEqual([...cardKeys({ title: "铁矿石期货收跌", summary: "分析师称西芒杜铁矿投产后供应将转向宽松。", originalTitle: null }, index).assets], []);
 });
 
-test("twins are two sources carrying one headline within the window; the same source or a later day is no twin", () => {
+test("twins are two known sources carrying one headline within the window; the same source, an unknown one or a later day is no twin", () => {
   const headline = "Congo artisanal cobalt miners fear deeper hardship after export ban";
   const a = card({ story: "A", originalTitle: headline, source: "wire-one" });
   const b = card({ story: "B", originalTitle: `${headline}.`, source: "wire-two", at: T0 + 17_000 });
@@ -103,6 +103,10 @@ test("twins are two sources carrying one headline within the window; the same so
   // A source repeating its own headline is a column, not a copy.
   assert.deepEqual(storyPairs([a, card({ story: "C", originalTitle: headline, source: "wire-one", at: T0 + HOUR })], index), []);
   assert.deepEqual(storyPairs([a, card({ story: "D", originalTitle: headline, source: "wire-two", at: T0 + (TWIN_WINDOW_HOURS + 1) * HOUR })], index), []);
+  // A card whose source is not known proves no second source, whichever of the two it is.
+  const unknown = card({ story: "E", originalTitle: headline, source: null, at: T0 + HOUR });
+  assert.deepEqual(storyPairs([a, unknown], index), []);
+  assert.deepEqual(storyPairs([unknown, card({ story: "F", originalTitle: headline, source: null, at: T0 + 2 * HOUR })], index), []);
 });
 
 test("a shared mine or law ties two stories inside the window; a shared company alone ties nothing", () => {

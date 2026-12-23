@@ -55,7 +55,7 @@ export interface KeyCard {
   summary: string;
   /** The headline as the source wrote it; null when it is not known. */
   originalTitle: string | null;
-  /** Who published it; twins are copies carried by different sources. */
+  /** Who published it; twins are copies carried by different sources. Null when not known: such a card is no twin. */
   source: string | null;
   /** When readers first saw it, in milliseconds. */
   at: number;
@@ -229,7 +229,9 @@ export function storyPairs(cards: readonly KeyCard[], index: EntityIndex): Story
       const kx = keys[i]!;
       const ky = keys[j]!;
       const ties: Array<[KeyKind, string]> = [];
-      if (kx.twin && kx.twin === ky.twin && x.source !== y.source && y.at - x.at <= TWIN_WINDOW_HOURS * HOUR) ties.push(["twin", kx.twin]);
+      // Two sources, both known: a card whose source is not known may be the same source repeating its headline.
+      const twoSources = x.source !== null && y.source !== null && x.source !== y.source;
+      if (kx.twin && kx.twin === ky.twin && twoSources && y.at - x.at <= TWIN_WINDOW_HOURS * HOUR) ties.push(["twin", kx.twin]);
       for (const name of shared(kx.names, ky.names)) ties.push(["name", name]);
       for (const asset of shared(kx.assets, ky.assets)) ties.push(["asset", asset]);
       for (const document of shared(kx.documents, ky.documents)) ties.push(["document", document]);
