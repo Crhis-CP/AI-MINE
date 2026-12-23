@@ -126,7 +126,7 @@ test("the version changes with the catalogue and with nothing else", () => {
   const rows = [asset("a"), asset("b")];
   const spellings = [alias("a", "Alfa"), alias("b", "Beta")];
   const part = { entityId: "a", kind: "part_of" as const, targetId: "b" };
-  const { assetVersion } = buildIndex(rows, spellings);
+  const { assetVersion } = buildIndex(rows, spellings, []);
   assert.match(assetVersion, /^entity-assets-v1:[0-9a-f]{12}$/);
   assert.equal(buildIndex([...rows].reverse(), [...spellings].reverse()).assetVersion, assetVersion, "the order of rows does not matter");
   // A company's name decides too: "Alfa" inside "Alfa Holding" is the company, so the same text gets another answer.

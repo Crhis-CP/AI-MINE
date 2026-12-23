@@ -65,14 +65,18 @@ export interface AttemptBounds {
 /**
  * The request tag of a comparison, a run model and a price: both go into every receipt's logical key, so each attempt
  * carries the model it was run as and the price it was reserved at, wherever the sample or result files are later copied.
+ * `tool` names the comparison script the tag belongs to.
  */
-export function pricedTag(comparison: string, runModel: string, p: Price) {
+export function pricedTag(comparison: string, runModel: string, p: Price, tool = "eval-writing") {
   if (!/^[\w.-]+$/.test(runModel)) throw new Error(`model key ${runModel} cannot go into a request tag`);
-  return `eval-writing-${comparison}-${runModel}-p${p.miss}_${p.hit}_${p.out}`;
+  return `${tool}-${comparison}-${runModel}-p${p.miss}_${p.hit}_${p.out}`;
 }
-/** The run model and price a receipt's logical key carries for this comparison, or null when it carries none readable. */
-export function keyTag(logicalKey: string, comparison: string): { runModel: string; price: Price } | null {
-  const m = new RegExp(`:eval-writing-${comparison}-([\\w.-]+)-p([^_:]+)_([^_:]+)_([^_:]+):understand$`).exec(logicalKey);
+/**
+ * The run model and price a receipt's logical key carries for this comparison, or null when it carries none readable.
+ * `suffix` is what follows the tag in the key (the analysis steps append their own name).
+ */
+export function keyTag(logicalKey: string, comparison: string, tool = "eval-writing", suffix = ":understand"): { runModel: string; price: Price } | null {
+  const m = new RegExp(`:${tool}-${comparison}-([\\w.-]+)-p([^_:]+)_([^_:]+)_([^_:]+)${suffix}$`).exec(logicalKey);
   if (!m) return null;
   const [miss, hit, out] = m.slice(2).map(Number) as [number, number, number];
   return [miss, hit, out].every((n) => Number.isFinite(n) && n >= 0) && hit <= miss ? { runModel: m[1]!, price: { miss, hit, out } } : null;

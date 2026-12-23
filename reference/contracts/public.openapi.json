@@ -2893,6 +2893,16 @@
               "null"
             ]
           },
+          "applies": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PolicyApplies"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "attachment_inventory": {
             "items": {
               "additionalProperties": false,
@@ -3175,6 +3185,18 @@
               }
             ]
           },
+          "headline_zh": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "maxLength": 80,
             "minLength": 1,
@@ -3193,6 +3215,18 @@
                 "maximum": 5,
                 "minimum": 1,
                 "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "instrument_label": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "minLength": 1,
+                "type": "string"
               },
               {
                 "type": "null"
@@ -3328,6 +3362,13 @@
               "label"
             ],
             "type": "object"
+          },
+          "open_points": {
+            "items": {
+              "$ref": "#/components/schemas/PolicyOpenPoint"
+            },
+            "maxItems": 12,
+            "type": "array"
           },
           "original_title": {
             "minLength": 1,
@@ -3516,12 +3557,34 @@
                   "minLength": 1,
                   "type": "string"
                 },
+                "target_clause": {
+                  "anyOf": [
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "target_policy_id": {
                   "anyOf": [
                     {
                       "maxLength": 80,
                       "minLength": 1,
                       "pattern": "^[A-Za-z0-9_-]+$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "target_title_zh": {
+                  "anyOf": [
+                    {
+                      "minLength": 1,
                       "type": "string"
                     },
                     {
@@ -3539,6 +3602,23 @@
               "type": "object"
             },
             "type": "array"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/PolicyRule"
+            },
+            "maxItems": 12,
+            "type": "array"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PolicyScope"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sections": {
             "items": {
@@ -3997,6 +4077,168 @@
         ],
         "type": "object"
       },
+      "PolicyApplies": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence_ids": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "minerals": {
+            "anyOf": [
+              {
+                "const": "all",
+                "type": "string"
+              },
+              {
+                "items": {
+                  "enum": [
+                    "cu",
+                    "au",
+                    "ag",
+                    "zn",
+                    "pb",
+                    "li",
+                    "ni",
+                    "co",
+                    "mo",
+                    "iron-ore",
+                    "fe",
+                    "bauxite",
+                    "al",
+                    "ree",
+                    "w",
+                    "sb",
+                    "sn",
+                    "mn",
+                    "cr",
+                    "pgm",
+                    "coal",
+                    "u",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            ]
+          },
+          "stages": {
+            "anyOf": [
+              {
+                "const": "all",
+                "type": "string"
+              },
+              {
+                "items": {
+                  "enum": [
+                    "explore",
+                    "build",
+                    "produce",
+                    "close"
+                  ],
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            ]
+          }
+        },
+        "required": [
+          "minerals",
+          "stages",
+          "evidence_ids"
+        ],
+        "type": "object"
+      },
+      "PolicyAppliesInput": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence_ids": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "minerals": {
+            "anyOf": [
+              {
+                "const": "all",
+                "type": "string"
+              },
+              {
+                "items": {
+                  "enum": [
+                    "cu",
+                    "au",
+                    "ag",
+                    "zn",
+                    "pb",
+                    "li",
+                    "ni",
+                    "co",
+                    "mo",
+                    "iron-ore",
+                    "fe",
+                    "bauxite",
+                    "al",
+                    "ree",
+                    "w",
+                    "sb",
+                    "sn",
+                    "mn",
+                    "cr",
+                    "pgm",
+                    "coal",
+                    "u",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            ]
+          },
+          "stages": {
+            "anyOf": [
+              {
+                "const": "all",
+                "type": "string"
+              },
+              {
+                "items": {
+                  "enum": [
+                    "explore",
+                    "build",
+                    "produce",
+                    "close"
+                  ],
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            ]
+          }
+        },
+        "required": [
+          "minerals",
+          "stages",
+          "evidence_ids"
+        ],
+        "type": "object"
+      },
       "PolicyCard": {
         "additionalProperties": false,
         "properties": {
@@ -4213,6 +4455,18 @@
             ],
             "type": "string"
           },
+          "headline_zh": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "maxLength": 80,
             "minLength": 1,
@@ -4225,6 +4479,18 @@
                 "maximum": 5,
                 "minimum": 1,
                 "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "instrument_label": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "minLength": 1,
+                "type": "string"
               },
               {
                 "type": "null"
@@ -5014,6 +5280,18 @@
             ],
             "type": "string"
           },
+          "headline_zh": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "maxLength": 80,
             "minLength": 1,
@@ -5026,6 +5304,18 @@
                 "maximum": 5,
                 "minimum": 1,
                 "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "instrument_label": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "minLength": 1,
+                "type": "string"
               },
               {
                 "type": "null"
@@ -6015,6 +6305,25 @@
             },
             "type": "array"
           },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "effective",
+                  "comment_until",
+                  "apply_until",
+                  "comply_until",
+                  "file_until",
+                  "expires",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "occurrence": {
             "enum": [
               "occurred",
@@ -6158,6 +6467,17 @@
                 "type": "null"
               }
             ]
+          },
+          "who": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -6187,6 +6507,25 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "effective",
+                  "comment_until",
+                  "apply_until",
+                  "comply_until",
+                  "file_until",
+                  "expires",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "occurrence": {
             "enum": [
@@ -6325,6 +6664,17 @@
                   "beijing_date"
                 ],
                 "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "who": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
               },
               {
                 "type": "null"
@@ -6566,6 +6916,18 @@
             "minLength": 1,
             "type": "string"
           },
+          "place_zh": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "relation": {
             "enum": [
               "supports",
@@ -6797,6 +7159,18 @@
           "locator": {
             "minLength": 1,
             "type": "string"
+          },
+          "place_zh": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "relation": {
             "enum": [
@@ -8303,9 +8677,31 @@
             "minLength": 1,
             "type": "string"
           },
+          "clause_ref": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "condition": {
             "minLength": 1,
             "type": "string"
+          },
+          "consequence": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "deadline": {
             "anyOf": [
@@ -8432,6 +8828,17 @@
               }
             ]
           },
+          "deadline_text": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "effect_mode": {
             "enum": [
               "direct",
@@ -8468,6 +8875,22 @@
           "legal_actor": {
             "minLength": 1,
             "type": "string"
+          },
+          "modality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "must",
+                  "may",
+                  "must_not",
+                  "exempt"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "region": {
             "minLength": 1,
@@ -8513,9 +8936,31 @@
             "minLength": 1,
             "type": "string"
           },
+          "clause_ref": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "condition": {
             "minLength": 1,
             "type": "string"
+          },
+          "consequence": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "deadline": {
             "anyOf": [
@@ -8641,6 +9086,17 @@
               }
             ]
           },
+          "deadline_text": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "effect_mode": {
             "enum": [
               "direct",
@@ -8677,6 +9133,22 @@
           "legal_actor": {
             "minLength": 1,
             "type": "string"
+          },
+          "modality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "must",
+                  "may",
+                  "must_not",
+                  "exempt"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "region": {
             "minLength": 1,
@@ -8745,6 +9217,16 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "applies": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PolicyAppliesInput"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "attachment_inventory": {
@@ -9028,6 +9510,18 @@
               }
             ]
           },
+          "headline_zh": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "maxLength": 80,
             "minLength": 1,
@@ -9046,6 +9540,18 @@
                 "maximum": 5,
                 "minimum": 1,
                 "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "instrument_label": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "minLength": 1,
+                "type": "string"
               },
               {
                 "type": "null"
@@ -9181,6 +9687,13 @@
               "label"
             ],
             "type": "object"
+          },
+          "open_points": {
+            "items": {
+              "$ref": "#/components/schemas/PolicyOpenPointInput"
+            },
+            "maxItems": 12,
+            "type": "array"
           },
           "original_title": {
             "minLength": 1,
@@ -9368,12 +9881,34 @@
                   "minLength": 1,
                   "type": "string"
                 },
+                "target_clause": {
+                  "anyOf": [
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "target_policy_id": {
                   "anyOf": [
                     {
                       "maxLength": 80,
                       "minLength": 1,
                       "pattern": "^[A-Za-z0-9_-]+$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "target_title_zh": {
+                  "anyOf": [
+                    {
+                      "minLength": 1,
                       "type": "string"
                     },
                     {
@@ -9391,6 +9926,23 @@
               "type": "object"
             },
             "type": "array"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/PolicyRuleInput"
+            },
+            "maxItems": 12,
+            "type": "array"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PolicyScopeInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sections": {
             "items": {
@@ -10787,6 +11339,52 @@
           "page_size",
           "total",
           "has_more"
+        ],
+        "type": "object"
+      },
+      "PolicyOpenPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "not_stated",
+              "not_obtained",
+              "unclear"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "text"
+        ],
+        "type": "object"
+      },
+      "PolicyOpenPointInput": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "not_stated",
+              "not_obtained",
+              "unclear"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "text"
         ],
         "type": "object"
       },
@@ -13614,6 +14212,498 @@
           "page_size",
           "total",
           "has_more"
+        ],
+        "type": "object"
+      },
+      "PolicyRule": {
+        "additionalProperties": false,
+        "properties": {
+          "applies_to": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "before": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "before_basis": {
+            "enum": [
+              "this_document",
+              "prior_document",
+              "not_stated"
+            ],
+            "type": "string"
+          },
+          "before_evidence_ids": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "change": {
+            "enum": [
+              "new",
+              "changed",
+              "removed",
+              "restated"
+            ],
+            "type": "string"
+          },
+          "clause_ref": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "evidence_ids": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "item": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          },
+          "now": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "citation": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "clause": {
+                    "anyOf": [
+                      {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "citation",
+                  "clause"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "item",
+          "change",
+          "now",
+          "before",
+          "before_basis",
+          "applies_to",
+          "clause_ref",
+          "target",
+          "evidence_ids",
+          "before_evidence_ids"
+        ],
+        "type": "object"
+      },
+      "PolicyRuleInput": {
+        "additionalProperties": false,
+        "properties": {
+          "applies_to": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "before": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "before_basis": {
+            "enum": [
+              "this_document",
+              "prior_document",
+              "not_stated"
+            ],
+            "type": "string"
+          },
+          "before_evidence_ids": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "change": {
+            "enum": [
+              "new",
+              "changed",
+              "removed",
+              "restated"
+            ],
+            "type": "string"
+          },
+          "clause_ref": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "evidence_ids": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "item": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          },
+          "now": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "citation": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "clause": {
+                    "anyOf": [
+                      {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "citation",
+                  "clause"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "item",
+          "change",
+          "now",
+          "before",
+          "before_basis",
+          "applies_to",
+          "clause_ref",
+          "target",
+          "evidence_ids",
+          "before_evidence_ids"
+        ],
+        "type": "object"
+      },
+      "PolicyScope": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "general",
+              "project"
+            ],
+            "type": "string"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "company": {
+                    "anyOf": [
+                      {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "evidence_ids": {
+                    "items": {
+                      "maxLength": 80,
+                      "minLength": 1,
+                      "pattern": "^[A-Za-z0-9_-]+$",
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "invest_by": {
+                    "anyOf": [
+                      {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "investment": {
+                    "anyOf": [
+                      {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "minerals": {
+                    "items": {
+                      "enum": [
+                        "cu",
+                        "au",
+                        "ag",
+                        "zn",
+                        "pb",
+                        "li",
+                        "ni",
+                        "co",
+                        "mo",
+                        "iron-ore",
+                        "fe",
+                        "bauxite",
+                        "al",
+                        "ree",
+                        "w",
+                        "sb",
+                        "sn",
+                        "mn",
+                        "cr",
+                        "pgm",
+                        "coal",
+                        "u",
+                        "other"
+                      ],
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "name": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "company",
+                  "minerals",
+                  "investment",
+                  "invest_by",
+                  "evidence_ids"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "project"
+        ],
+        "type": "object"
+      },
+      "PolicyScopeInput": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "general",
+              "project"
+            ],
+            "type": "string"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "company": {
+                    "anyOf": [
+                      {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "evidence_ids": {
+                    "items": {
+                      "maxLength": 80,
+                      "minLength": 1,
+                      "pattern": "^[A-Za-z0-9_-]+$",
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "invest_by": {
+                    "anyOf": [
+                      {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "investment": {
+                    "anyOf": [
+                      {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "minerals": {
+                    "items": {
+                      "enum": [
+                        "cu",
+                        "au",
+                        "ag",
+                        "zn",
+                        "pb",
+                        "li",
+                        "ni",
+                        "co",
+                        "mo",
+                        "iron-ore",
+                        "fe",
+                        "bauxite",
+                        "al",
+                        "ree",
+                        "w",
+                        "sb",
+                        "sn",
+                        "mn",
+                        "cr",
+                        "pgm",
+                        "coal",
+                        "u",
+                        "other"
+                      ],
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "name": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "company",
+                  "minerals",
+                  "investment",
+                  "invest_by",
+                  "evidence_ids"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "project"
         ],
         "type": "object"
       },
@@ -21235,6 +22325,60 @@
             "format": "uri",
             "type": "string"
           },
+          "places": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "country",
+                        "subdivision",
+                        "organization"
+                      ],
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "parent": {
+                      "type": "string"
+                    },
+                    "roles": {
+                      "items": {
+                        "enum": [
+                          "event_location",
+                          "rule_scope",
+                          "affected_location",
+                          "headquarters",
+                          "issuer_location",
+                          "background"
+                        ],
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "label",
+                    "kind",
+                    "roles"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "published_time": {
             "additionalProperties": false,
             "properties": {
@@ -21556,6 +22700,7 @@
           "reason",
           "category",
           "jurisdictions",
+          "places",
           "minerals",
           "publisher",
           "source_id",
@@ -21848,6 +22993,60 @@
           "original_url": {
             "format": "uri",
             "type": "string"
+          },
+          "places": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "country",
+                        "subdivision",
+                        "organization"
+                      ],
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "parent": {
+                      "type": "string"
+                    },
+                    "roles": {
+                      "items": {
+                        "enum": [
+                          "event_location",
+                          "rule_scope",
+                          "affected_location",
+                          "headquarters",
+                          "issuer_location",
+                          "background"
+                        ],
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "label",
+                    "kind",
+                    "roles"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "published_time": {
             "additionalProperties": false,
@@ -22168,6 +23367,7 @@
           "reason",
           "category",
           "jurisdictions",
+          "places",
           "minerals",
           "publisher",
           "source_id",
@@ -23101,6 +24301,60 @@
             "format": "uri",
             "type": "string"
           },
+          "places": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "country",
+                        "subdivision",
+                        "organization"
+                      ],
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "parent": {
+                      "type": "string"
+                    },
+                    "roles": {
+                      "items": {
+                        "enum": [
+                          "event_location",
+                          "rule_scope",
+                          "affected_location",
+                          "headquarters",
+                          "issuer_location",
+                          "background"
+                        ],
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "label",
+                    "kind",
+                    "roles"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "published_time": {
             "additionalProperties": false,
             "properties": {
@@ -23958,6 +25212,7 @@
           "reason",
           "category",
           "jurisdictions",
+          "places",
           "minerals",
           "publisher",
           "source_id",
@@ -24913,6 +26168,60 @@
             "format": "uri",
             "type": "string"
           },
+          "places": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "country",
+                        "subdivision",
+                        "organization"
+                      ],
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "parent": {
+                      "type": "string"
+                    },
+                    "roles": {
+                      "items": {
+                        "enum": [
+                          "event_location",
+                          "rule_scope",
+                          "affected_location",
+                          "headquarters",
+                          "issuer_location",
+                          "background"
+                        ],
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "label",
+                    "kind",
+                    "roles"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "published_time": {
             "additionalProperties": false,
             "properties": {
@@ -25767,6 +27076,7 @@
           "reason",
           "category",
           "jurisdictions",
+          "places",
           "minerals",
           "publisher",
           "source_id",
@@ -39455,6 +40765,60 @@
                       "format": "uri",
                       "type": "string"
                     },
+                    "places": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "code": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "enum": [
+                                  "country",
+                                  "subdivision",
+                                  "organization"
+                                ],
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "parent": {
+                                "type": "string"
+                              },
+                              "roles": {
+                                "items": {
+                                  "enum": [
+                                    "event_location",
+                                    "rule_scope",
+                                    "affected_location",
+                                    "headquarters",
+                                    "issuer_location",
+                                    "background"
+                                  ],
+                                  "type": "string"
+                                },
+                                "minItems": 1,
+                                "type": "array"
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "label",
+                              "kind",
+                              "roles"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "published_time": {
                       "additionalProperties": false,
                       "properties": {
@@ -40312,6 +41676,7 @@
                     "reason",
                     "category",
                     "jurisdictions",
+                    "places",
                     "minerals",
                     "publisher",
                     "source_id",
@@ -43166,6 +44531,16 @@
                         "null"
                       ]
                     },
+                    "applies": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/PolicyApplies"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "attachment_inventory": {
                       "items": {
                         "additionalProperties": false,
@@ -43448,6 +44823,18 @@
                         }
                       ]
                     },
+                    "headline_zh": {
+                      "anyOf": [
+                        {
+                          "maxLength": 60,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "id": {
                       "maxLength": 80,
                       "minLength": 1,
@@ -43466,6 +44853,18 @@
                           "maximum": 5,
                           "minimum": 1,
                           "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "instrument_label": {
+                      "anyOf": [
+                        {
+                          "maxLength": 20,
+                          "minLength": 1,
+                          "type": "string"
                         },
                         {
                           "type": "null"
@@ -43604,6 +45003,13 @@
                         "label"
                       ],
                       "type": "object"
+                    },
+                    "open_points": {
+                      "items": {
+                        "$ref": "#/components/schemas/PolicyOpenPoint"
+                      },
+                      "maxItems": 12,
+                      "type": "array"
                     },
                     "original_title": {
                       "minLength": 1,
@@ -43792,12 +45198,34 @@
                             "minLength": 1,
                             "type": "string"
                           },
+                          "target_clause": {
+                            "anyOf": [
+                              {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "target_policy_id": {
                             "anyOf": [
                               {
                                 "maxLength": 80,
                                 "minLength": 1,
                                 "pattern": "^[A-Za-z0-9_-]+$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "target_title_zh": {
+                            "anyOf": [
+                              {
+                                "minLength": 1,
                                 "type": "string"
                               },
                               {
@@ -43815,6 +45243,23 @@
                         "type": "object"
                       },
                       "type": "array"
+                    },
+                    "rules": {
+                      "items": {
+                        "$ref": "#/components/schemas/PolicyRule"
+                      },
+                      "maxItems": 12,
+                      "type": "array"
+                    },
+                    "scope": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/PolicyScope"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "sections": {
                       "items": {

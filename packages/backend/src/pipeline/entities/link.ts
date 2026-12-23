@@ -107,14 +107,24 @@ function assetContext(text: string, start: number, end: number): "company" | "mi
 /** The rules that decide which assets a text names (assets.ts, assetContext); change it when they do. */
 const ASSET_RULES = "entity-assets-v1";
 
-export function buildIndex(entities: readonly EntityRow[], statements: readonly StatementRow[], relations: readonly RelationRow[] = []): EntityIndex {
+/** The active entity an id stands for after merges; null for unknown or retired ids. */
+export function mergeResolver(entities: ReadonlyArray<Pick<EntityRow, "id" | "status" | "mergedInto">>): (id: string) => string | null {
   const rows = new Map(entities.map((row) => [row.id, row]));
-  const resolve = (id: string): string | null => {
+  return (id) => {
     let row = rows.get(id);
     // Follow merge pointers; a chain longer than the table is a cycle.
     for (let steps = 0; row?.mergedInto && steps <= rows.size; steps++) row = rows.get(row.mergedInto);
     return row && !row.mergedInto && row.status === "active" ? row.id : null;
   };
+}
+
+/** `relations` are the ones that hold now (relations.ts currentRelations); only part_of is read here. */
+export function buildIndex(
+  entities: readonly EntityRow[],
+  statements: readonly StatementRow[],
+  relations: ReadonlyArray<Pick<RelationRow, "entityId" | "kind" | "targetId">> = [],
+): EntityIndex {
+  const resolve = mergeResolver(entities);
   const active = new Map(entities.flatMap((row) => (resolve(row.id) === row.id ? [[row.id, row] as const] : [])));
 
   const latin = new Map<string, AliasEntry[]>();
@@ -188,6 +198,7 @@ export function buildIndex(entities: readonly EntityRow[], statements: readonly 
   }
   const partOf = new Map<string, string>();
   for (const relation of relations) {
+    if (relation.kind !== "part_of" || !relation.targetId) continue;
     const part = resolve(relation.entityId);
     const whole = resolve(relation.targetId);
     if (part && whole && part !== whole) partOf.set(part, whole);

@@ -47,11 +47,31 @@ export interface StatementRow {
   status: RowStatus;
 }
 
-/** How two entities belong together. part_of: an asset inside a larger one (Josemaría in the Vicuña district). */
+/**
+ * How an entity belongs to another, or where it lies and what it yields.
+ * - owned_by: a company that holds a share of an asset, or all of it; operated_by: the company that runs it.
+ * - part_of: the larger asset it is a part of (Josemaría in Vicuña); parent: the company that controls a company.
+ * - located_in: an ISO 3166 country or province (RS, AR-J); mineral: a tag of the mineral vocabulary.
+ * Where a company is listed is not a relation: its tickers (EXCHANGE:SYMBOL) already say so.
+ */
+export type RelationKind = "owned_by" | "operated_by" | "part_of" | "parent" | "located_in" | "mineral";
+
+/** One fact of entities.relations, with the public page that says it. Exactly one of targetId and value is set, by kind. */
 export interface RelationRow {
   entityId: string;
-  kind: "part_of";
-  targetId: string;
+  kind: RelationKind;
+  targetId: string | null;
+  value: string | null;
+  /** Percent held, when the page gives it. */
+  share: number | null;
+  sourceUrl: string;
+  /** The day someone read the page, YYYY-MM-DD, as the two dates below. */
+  checkedOn: string;
+  effectiveOn: string | null;
+  /** The first day the fact no longer held. */
+  expiresOn: string | null;
+  origin: "seed" | "admin";
+  status: "active" | "revoked";
 }
 
 export type LinkRole = "subject" | "mention" | "publisher";
