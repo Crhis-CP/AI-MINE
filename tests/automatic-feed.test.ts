@@ -1,4 +1,3 @@
-// Trial of the later-clock stage on GitHub (TASK-1100); this line goes before the pull request is merged.
 import { sourceOwnerHeaders } from "./source-owner-fixture.ts";
 import "./setup.ts";
 import { previewSourceFixture } from "./source-preview-fixture.ts";
