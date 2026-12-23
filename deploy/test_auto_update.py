@@ -75,6 +75,10 @@ class World:
         self.stop_at = None  # a command during which `systemctl stop` arrives
         self.on_command = None
         self.article = True
+        self.timer = False
+        self.while_pulling = None  # What happens during a long download.
+        self.full = False  # A version that writes the disk full: nothing can be written while it runs, unless something is given back.
+        self.programs = {}  # image -> a folder with what it carries
         self.add_image(OLD)
         self.up(["db", "api", "web", "worker"])
         write = auto_update.write_json
@@ -118,6 +122,7 @@ class World:
     def command(self, words, given, into):
         """(exit code, stdout)"""
         if words[0] == "systemctl":
+            self.timer = self.timer or words[1] == "enable" and "aimine-auto-update.timer" in words
             return 0, ""
         if words[0] == "tar":
             return 0, "uploads/a.pdf\n"
@@ -204,6 +209,19 @@ class World:
     def do_logs(self, *_):
         return 0, "a line\n"
 
+    def do_create(self, words, *_):
+        assert words[words.index("--pull") + 1] == "never" and words[words.index("--network") + 1] == "none", words
+        self.containers["e" * 64] = {"service": None, "project": None, "oneoff": None, "image": self.find(words[-1]), "running": False, "release": None,
+                                     "name": words[words.index("--name") + 1]}
+        return 0, ""
+
+    def do_cp(self, words, *_):
+        name, path = words[0].split(":")
+        image = next(box["image"] for box in self.containers.values() if box["name"] == name)
+        source = self.programs[image] / Path(path).relative_to("/app")
+        (shutil.copytree if source.is_dir() else shutil.copyfile)(source, Path(words[1]) / source.name)
+        return 0, ""
+
     def do_exec(self, words, given, into):
         if "register-release-notes.ts" in " ".join(words):
             return 0, "{}"
@@ -287,7 +305,12 @@ class FakeUpdater(Updater):
         self.check_stop()
         self.world.time += seconds
 
-    def run(self, *command, timeout=60, given=b"", source=None, into=None, check=True):
+    def hand_on(self, mode):
+        """The real one starts the unpacked program in its place; here that is the same code under its new path."""
+        with mock.patch.object(auto_update, "__file__", str(self.home / "source/deploy/auto_update.py")):
+            self.set_up(mode)
+
+    def run(self, *command, timeout=60, given=b"", source=None, into=None, check=True, meanwhile=None):
         self.check_stop()
         world = self.world
         number = len(world.commands)
@@ -297,6 +320,9 @@ class FakeUpdater(Updater):
         if world.on_command:
             world.on_command(world.commands[-1])
         world.time += 0.2
+        if meanwhile and world.while_pulling:
+            world.while_pulling()
+            meanwhile()
         code, out = world.command(list(command), given, into)
         if world.kill == (number, "after"):
             raise Killed()
@@ -352,9 +378,15 @@ class Case(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.folder)
         self.world = World(self.folder)
         for patch in (mock.patch.object(auto_update, "now", lambda: self.world.time), mock.patch.object(auto_update, "clock", lambda: self.world.time),
-                      mock.patch.object(auto_update, "boot_id", lambda: self.world.boot), mock.patch.object(os, "fsync", lambda _: None)):
+                      mock.patch.object(auto_update, "boot_id", lambda: self.world.boot), mock.patch.object(os, "fsync", lambda _: None),
+                      mock.patch.object(auto_update, "RESERVE", 4096), mock.patch.object(auto_update, "write_file", self.write_file)):
             patch.start()
             self.addCleanup(patch.stop)
+
+    def write_file(self, path, *args, real=auto_update.write_file):
+        if self.world.full and (self.world.root / ".ops/auto-update/reserve").exists():
+            raise OSError(28, "No space left on device")
+        real(path, *args)
 
     def release(self, sha=NEW, basis=OLD, run_id=100, **changes):
         return {"version": 1, "kind": "release", "number": 7, "attempt": 1, "run_id": run_id, "created_at": auto_update.stamp(self.world.time),
@@ -367,7 +399,7 @@ class Case(unittest.TestCase):
 
     def revoke(self, sha=NEW, run_id=200, hours=24, **changes):
         return {"version": 1, "kind": "revoke", "number": 3, "attempt": 1, "run_id": run_id, "created_at": auto_update.stamp(self.world.time),
-                "expires_at": auto_update.stamp(self.world.time + hours * 3600), "sha": sha, **changes}
+                "expires_at": auto_update.stamp(self.world.time + hours * 3600), "sha": sha, "earlier": [], **changes}
 
     def publish(self, record, signed=True):
         raw = json.dumps(record).encode()
@@ -629,7 +661,25 @@ class TickTests(Case):
         self.tick(61)
         self.assert_on(OLD)
         self.assertEqual(list(self.world.backups.iterdir()), [], "a copy made for a switch that never came is not kept")
+        self.assertEqual(list((self.world.root / ".ops").glob("release-*.json*")), [], "release-one.sh would refuse this commit")
         self.assertEqual(self.world.migrations, self.world.known[OLD[:12]])
+
+    def test_nothing_goes_in_while_revocations_cannot_be_read(self):
+        self.publish(self.release())
+        self.tick()
+        self.world.registry["server-revoke"] = Problem("unreachable", "down")
+        self.tick(61)
+        self.assertEqual(self.status["reason"], "unreachable")
+        self.assertIn("down", self.status["note"])
+        self.assert_on(OLD)
+        del self.world.registry["server-revoke"]
+        self.tick()
+        self.assert_on(NEW)
+
+    def test_a_live_version_that_is_ill_is_said_so(self):
+        self.world.broken[OLD[:12]] = ["health"]
+        self.tick()
+        self.assertIn("不健康", self.status["note"])
 
     def test_shadow_only_looks(self):
         auto_update.write_json(self.world.root / ".ops/auto-update/config.json", {"mode": "shadow", "hold_minutes": 60, "observe_minutes": 15})
@@ -828,6 +878,57 @@ class RollBackTests(Case):
         self.assertEqual({box["image"] for role in ("api", "web", "worker") for box in self.world.of(role)}, {digest_of("image " + OLD)})
 
 
+    def test_a_version_that_fills_the_disk_goes_back_too(self):
+        """Seen in the review: going back began by writing, so a full disk kept the version that had filled it."""
+        def on_command(line):
+            self.world.full = self.world.full or "scripts/migrate.ts" in line
+
+        def do_logs(*_):
+            raise Problem("timeout", "docker logs hangs")
+        for flaw in ("health", None):  # Without another flaw it is caught when watching begins.
+            with self.subTest(flaw):
+                self.setUp()
+                self.world.on_command, self.world.do_logs = on_command, do_logs
+                self.went_back([flaw])
+                self.assertFalse((self.world.root / ".ops/auto-update/reserve").exists())
+
+    def test_an_old_version_that_fell_ill_meanwhile_can_still_be_repaired(self):
+        self.world.broken[NEW[:12]] = ["health"]
+        self.publish(self.release())
+        self.tick()
+        self.world.on_command = lambda line: self.world.broken.update({OLD[:12]: ["health"]}) if "scripts/migrate.ts" in line else None
+        self.tick(61)
+        self.assertEqual(self.status["phase"], "error")
+        self.ticks(4)
+        self.assert_on(OLD)
+        self.assertEqual(self.status["last"]["outcome"], "rolled_back")
+        self.assertIn("不健康", self.status["note"])
+        self.publish(self.release(sha=NEXT, run_id=101))
+        self.tick()
+        self.tick(61)
+        self.assert_on(NEXT)
+
+    def test_a_failed_version_leaves_the_way_back_from_the_one_before(self):
+        self.install_new()
+        self.world.broken[NEXT[:12]] = ["health"]
+        self.publish(self.release(sha=NEXT, basis=NEW, run_id=101))
+        self.tick()
+        self.tick(61)
+        self.assert_on(NEW)
+        self.publish(self.revoke())
+        self.tick()
+        self.assert_on(OLD)
+
+    def test_an_image_another_recovery_point_needs_stays(self):
+        self.install_new()
+        point = self.world.backups / "release-manual-1"
+        point.mkdir()
+        (point / "previous-image.txt").write_text(digest_of("image " + NEW) + "\n")
+        FakeUpdater(self.world).rollback()
+        self.assert_on(OLD)
+        self.assertIn(digest_of("image " + NEW), self.world.images)
+
+
 class InterruptTests(Case):
     def moments(self, flaw=()):
         """Command numbers of one whole update: every one that changes something, and each kind of look twice per phase."""
@@ -914,6 +1015,21 @@ class InterruptTests(Case):
                     self.assert_on(NEW if self.world.running()[0][1] == NEW[:12] else OLD)
                 self.assertEqual(len(self.world.running()), 3)
 
+    def test_going_back_waits_for_a_manual_operation_to_end(self):
+        self.stop_while_watching()
+        self.world.boot = "boot-2"
+        holder, naps = FakeUpdater(self.world).release_lock(), []
+        holder.__enter__()
+
+        def sleep(updater, seconds, real=FakeUpdater.sleep):
+            naps.append(seconds)
+            if len(naps) == 5:
+                holder.__exit__(None, None, None)
+            real(updater, seconds)
+        with mock.patch.object(FakeUpdater, "sleep", sleep):
+            self.tick()
+        self.assert_on(OLD)
+
     def test_someone_who_took_over_is_not_disturbed(self):
         self.stop_while_watching()
         env = self.world.root / ".env"
@@ -978,15 +1094,62 @@ class RevokeTests(Case):
         self.assert_on(OLD)
 
 
+    def test_during_a_long_download(self):
+        """Seen in the review: a download of three hours kept a revocation waiting for three hours."""
+        self.install_new()
+        self.publish(self.release(sha=NEXT, basis=NEW, run_id=101))
+        self.world.while_pulling = lambda: self.publish(self.revoke())
+        self.tick()
+        self.assert_on(OLD)
+        self.setUp()
+        self.publish(self.release())
+        self.world.while_pulling = lambda: self.publish(self.revoke())
+        self.tick()
+        self.assertEqual(self.status["reason"], "revoked")
+        self.assertNotIn(digest_of("image " + NEW), self.world.images)
+        self.setUp()
+        self.publish(self.release())
+        self.world.while_pulling = lambda: self.publish(self.release(sha=NEXT, run_id=101))
+        self.tick()
+        self.assertEqual(self.status["reason"], "superseded")
+        self.world.while_pulling = None
+        self.tick()
+        self.tick(61)
+        self.assert_on(NEXT)
+
+    def test_a_later_revocation_does_not_lift_the_one_before(self):
+        self.publish(self.release())
+        self.tick()
+        self.publish(self.revoke(run_id=200))
+        self.tick()
+        self.publish(self.revoke(sha=NEXT, run_id=201))
+        self.tick(61)
+        self.assertEqual(self.status["reason"], "revoked")
+        self.assert_on(OLD)
+
+    def test_one_the_server_never_saw_comes_with_the_next(self):
+        self.install_new()
+        first = self.revoke(run_id=200)
+        self.publish(self.revoke(sha=NEXT, run_id=201, earlier=[{key: first[key] for key in ("sha", "run_id", "expires_at")}]))
+        self.tick()
+        self.assert_on(OLD)
+
+
 class RecoveryPointTests(Case):
     def test_the_retention_timer_accepts_what_was_written(self):
-        self.install_new()
-        point = next(self.world.backups.iterdir())
-        with contextlib.redirect_stdout(io.StringIO()):
-            retention = runpy.run_path(str(HERE / "release-retention.py"))
-        with mock.patch.dict(retention["completed_recovery"].__globals__, {"docker": lambda *args: args[-1]}):
-            found = retention["completed_recovery"](point)
-        self.assertEqual(found["resolved_previous_image"], digest_of("image " + OLD))
+        retention = runpy.run_path(str(HERE / "release-retention.py"))
+        for flaws in ([], ["health"]):  # An ill predecessor is replaced too, and must not stop every later clean-up.
+            with self.subTest(flaws):
+                self.setUp()
+                self.world.broken[OLD[:12]] = flaws
+                self.install_new()
+                point = next(self.world.backups.iterdir())
+                with mock.patch.dict(retention["completed_recovery"].__globals__, {"docker": lambda *args: args[-1]}):
+                    found = retention["completed_recovery"](point)
+                    self.assertEqual(found["resolved_previous_image"], digest_of("image " + OLD))
+                    (point / "health.json").write_text('{"ok": false}')
+                    with self.assertRaisesRegex(ValueError, "not successfully observed"):
+                        retention["completed_recovery"](point)
 
 
 class CommandTests(Case):
@@ -1032,6 +1195,22 @@ class CommandTests(Case):
         self.assertFalse((self.world.root / ".ops/auto-update/attempt.json").exists())
         self.assertTrue((self.world.root / ".ops/auto-update/PAUSE").exists())
 
+    def test_handover_while_watching_leaves_the_way_back(self):
+        InterruptTests.stop_while_watching(self)
+        self.updater().handover()
+        self.assert_on(NEW)
+        self.updater().rollback()
+        self.assert_on(OLD)
+
+    def test_handover_copes_with_a_file_it_cannot_read(self):
+        home = self.world.root / ".ops/auto-update"
+        (home / "attempt.json").write_text('{"phase": "swi')
+        self.assertEqual(self.tick().view["reason"], "state")
+        self.updater().handover()
+        self.assertEqual(len(list(home.glob("attempt-unreadable-*.json"))), 1)
+        self.updater().resume()
+        self.install_new()
+
     def test_status_prints_no_secret(self):
         self.tick()
         updater = self.updater()
@@ -1046,48 +1225,127 @@ class SetUpTests(Case):
         super().setUp()
         for name in ("docker-compose.yml", "deploy/Caddyfile"):
             shutil.copyfile(HERE.parent / name, self.world.root / name)
+        self.program = self.carry(digest_of("image " + OLD))
         (self.world.root / ".ops/auto-update/config.json").unlink()
         patch = mock.patch.object(os, "geteuid", lambda: 0)
         patch.start()
         self.addCleanup(patch.stop)
 
-    def set_up(self, mode="on", systemd=True):
+    def carry(self, image):
+        """What this image holds under /app, as far as the installer looks at it."""
+        folder = self.world.programs[image] = self.folder / image[7:19]
+        (folder / "deploy").mkdir(parents=True)
+        for name in ("docker-compose.yml", "deploy/Caddyfile", *(f"deploy/{name}" for name in (*auto_update.TOOLS, *auto_update.UNITS))):
+            shutil.copyfile(HERE.parent / name, folder / name)
+        return folder
+
+    def set_up(self, mode="on", systemd=True, tools=None):
         updater = FakeUpdater(self.world)
         updater.tools_home, updater.units, updater.systemd = self.folder / "tools", self.folder / "units", self.folder if systemd else self.folder / "none"
         updater.units.mkdir(exist_ok=True)
-        try:
-            updater.set_up(mode)
-        finally:
-            self.mode = json.loads(path.read_text())["mode"] if (path := self.world.root / ".ops/auto-update/config.json").exists() else None
-            self.timers = [line for line in self.world.commands if line.startswith("systemctl enable")]
+        updater.set_up(mode, tools)
         return updater
 
-    def test_it_places_the_tools_proves_a_return_and_starts_the_timer(self):
-        before = {key for key in self.world.containers if self.world.containers[key]["service"] != "db"}
+    @property
+    def mode(self):
+        path = self.world.root / ".ops/auto-update/config.json"
+        return json.loads(path.read_text())["mode"] if path.exists() else None
+
+    @property
+    def services(self):
+        return {key for key, box in self.world.containers.items() if box["service"] in auto_update.ROLES}
+
+    def test_it_places_the_live_versions_tools_proves_a_return_and_starts_the_timer(self):
+        with open(self.program / "deploy/verify-release.ts", "a") as stream:
+            stream.write("// as in the live image, not as in the folder this was started from\n")
+        before = self.services
         self.publish(self.release())
         updater = self.set_up()
         for name, permissions in auto_update.TOOLS.items():
-            self.assertEqual(((self.folder / "tools" / name).read_bytes(), (self.folder / "tools" / name).stat().st_mode & 0o777), ((HERE / name).read_bytes(), permissions))
+            placed = self.folder / "tools" / name
+            self.assertEqual((placed.read_bytes(), placed.stat().st_mode & 0o777), ((self.program / "deploy" / name).read_bytes(), permissions))
         self.assertEqual(sorted(path.name for path in (self.folder / "units").iterdir()), sorted(auto_update.UNITS))
         self.assert_on(OLD)
-        self.assertFalse(before & set(self.world.containers), "the proof rebuilds all three services")
-        self.assertEqual((self.mode, len(self.timers)), ("on", 1))
-        self.assertEqual(self.world.commands[-1], self.timers[0], "nothing runs by itself before everything else is done")
-        self.assertEqual(self.status["reason"], "shadow")
+        self.assertFalse(before & self.services, "the proof rebuilds all three services")
+        self.assertEqual((self.mode, self.status["reason"]), ("on", "shadow"))
         self.assertIn("演练退回通过", "\n".join(updater.lines))
+        self.assertRegex(self.world.commands[-1], "^systemctl enable --now .*retention.timer aimine-auto-update.timer$")
         self.tick()
         self.tick(61)
         self.assert_on(NEW)
-        self.set_up("shadow")  # Renewing the tools later is the same command.
+
+    def test_a_live_version_without_the_updater_takes_it_from_a_named_image(self):
+        """So that the first automatic release can be the one that brings the updater, without a manual one before it."""
+        for name in (*auto_update.TOOLS, *auto_update.UNITS):
+            (self.program / "deploy" / name).unlink()
+        newer = self.carry(digest_of("image " + NEW))
+        (newer / "docker-compose.yml").write_text("services: {} # a later version may bring another one; the live one's counts\n")
+        self.set_up(tools=f"ghcr.nju.edu.cn/crhis-cp/ai-mine@{digest_of('image ' + NEW)}")
+        self.assertEqual((self.folder / "tools/auto_update.py").read_bytes(), (HERE / "auto_update.py").read_bytes())
+        self.assert_on(OLD)
+        self.assertEqual(self.mode, "on")
+        self.publish(self.release())
+        self.tick()
+        self.tick(61)
         self.assert_on(NEW)
-        self.assertEqual(self.mode, "shadow")
+        self.assertEqual(self.world.images[digest_of("image " + NEW)]["tags"], ["amp-release:" + NEW[:12]])
+
+    def test_the_site_only_goes_away_when_there_is_something_to_prove(self):
+        self.set_up("shadow")
+        proved = self.services
+        self.set_up("on")
+        self.assertEqual((self.services, self.mode), (proved, "on"))
+        with open(self.program / "deploy/auto_update.py", "a") as stream:
+            stream.write("# a later version of the updater\n")
+        self.set_up("on")
+        self.assertFalse(self.services & proved)
+
+    def test_cut_short_anywhere_the_site_comes_back_by_itself(self):
+        """Seen in the review: a closed laptop in the middle of the proof left no site, and nothing that would bring it back."""
+        self.set_up()
+        total, ended = len(self.world.commands), 0
+        for number in range(total):
+            for how in ("before", "after", "politely"):
+                with self.subTest(number=number, how=how, command=self.world.commands[-1]):
+                    self.setUp()
+                    if how == "politely":
+                        self.world.stop_at = number
+                    else:
+                        self.world.kill = (number, how)
+                    with self.assertRaises((Killed, auto_update.Stopped)):
+                        self.set_up()
+                    ended += 1
+                    self.world.kill = self.world.stop_at = None
+                    self.assertNotEqual(self.mode, "on")
+                    if self.world.timer:
+                        self.ticks(2)
+                    self.assertEqual(self.world.running(), [(role, OLD[:12]) for role in auto_update.ROLES])
+                    self.set_up()
+                    self.assert_on(OLD)
+                    self.assertTrue(json.loads((self.world.root / ".ops/auto-update/state.json").read_text())["proved"])
+                    self.assertEqual(self.mode, "on")
+        self.assertEqual(ended, 3 * total)
+
+    def test_an_interrupted_proof_proves_nothing(self):
+        def on_command(line):
+            if "systemctl enable" in line:
+                self.world.kill = (len(self.world.commands) - 1, "after")
+        self.world.on_command = on_command
+        with self.assertRaises(Killed):
+            self.set_up()
+        self.world.kill = self.world.on_command = None
+        before = self.services
+        self.ticks(2)
+        self.assertEqual(self.services, before, "nothing was touched, so there is nothing to repair")
+        self.set_up()
+        self.assertFalse(self.services & before)
 
     def refused(self, words, **options):
         before = dict(self.world.containers)
         with self.assertRaises(Problem) as caught:
             self.set_up(**options)
         self.assertIn(words, str(caught.exception))
-        self.assertEqual((self.world.containers, self.timers), (before, []))
+        self.assertEqual((self.world.containers, self.world.timer), (before, False))
         self.assertFalse((self.folder / "tools").exists())
 
     def test_it_touches_nothing_on_a_server_that_is_not_ready(self):
@@ -1101,15 +1359,31 @@ class SetUpTests(Case):
         self.world.broken = {OLD[:12]: ["health"]}
         self.refused("先修好")
         self.world.broken = {}
+        attempt = self.world.root / ".ops/auto-update/attempt.json"
+        attempt.write_text('{"phase": "rolling_back"}')
+        self.refused("还没有收拾好")
+        attempt.unlink()
         (self.world.root / "deploy/Caddyfile").write_text("another\n")
         self.refused("deploy/Caddyfile")
+        (self.program / "deploy/auto_update.py").unlink()
+        self.refused("还没有自动更新程序")
+        for tools in ("amp-release:latest", "ghcr.io/crhis-cp/ai-mine:main", "ghcr.io/crhis-cp/ai-mine@sha256:12"):
+            self.refused("sha256", tools=tools)
 
-    def test_a_failed_proof_leaves_it_off(self):
+    def test_a_failed_proof_leaves_it_off_and_the_timer_goes_on_trying(self):
         self.world.on_command = lambda line: self.world.broken.update({OLD[:12]: ["health"]}) if " up -d" in line else None
         with self.assertRaises(Problem) as caught:
             self.set_up()
         self.assertIn("没有启用", str(caught.exception))
-        self.assertEqual((self.mode, self.timers), ("shadow", []))
+        self.assertEqual((self.mode, self.world.timer), ("shadow", True))
+        self.assertEqual(self.status["phase"], "error")
+        self.assertEqual(self.tick().view["phase"], "error")
+        with self.assertRaises(Problem):
+            FakeUpdater(self.world).rollback()
+        self.world.broken, self.world.on_command = {}, None
+        self.tick()
+        self.assert_on(OLD)
+        self.assertEqual(self.mode, "shadow")
 
 
 class UnitTests(unittest.TestCase):

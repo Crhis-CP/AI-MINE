@@ -1,6 +1,6 @@
 # 自动更新：服务器自己取核验过的新版本
 
-服务器每 5 分钟看一次有没有新签发的版本。有，就先下载，等 60 分钟，再备份、换上、盯 15 分钟；中间任何一步不对，自动换回上一版。程序是 `deploy/auto_update.py`，装在 `/usr/local/lib/aimine-maintenance/`，由 `aimine-auto-update.timer` 定时运行。人工通道（`release-one.sh`、`production-release.sh`）原样保留。
+服务器每 5 分钟看一次有没有新签发的版本。有，就先下载，等 60 分钟，再备份、换上、盯 15 分钟；中间任何一步不对，自动换回上一版。换一次版或退回一次，网站有几秒没有应答（演练机器上约 4 秒）；新版本完全起不来时，最长约两分半。程序是 `deploy/auto_update.py`，装在 `/usr/local/lib/aimine-maintenance/`，由 `aimine-auto-update.timer` 定时运行。人工通道（`release-one.sh`、`production-release.sh`）原样保留。
 
 ## 边界
 
@@ -20,11 +20,13 @@
 | 做法 | 在哪做 | 多久生效 |
 |---|---|---|
 | 后台“设置”页的“暂停自动更新” | 网站后台 | 下一次检查，最多 5 分钟；正在备份的也会在切换前停下 |
-| 作废某一版：运行 `release-revoke.yml` | GitHub 网页 | 5 分钟内；24 小时内自动装上的会退回上一版 |
+| 作废某一版：运行 `release-revoke.yml` | GitHub 网页 | 通常 5 分钟内；正好在下载或观察另一版时最多约 10 分钟。24 小时内自动装上的会退回上一版 |
 | `python3 /usr/local/lib/aimine-maintenance/auto_update.py pause 原因` | 服务器 | 立刻 |
-| `systemctl disable --now aimine-auto-update.timer` | 服务器 | 立刻，彻底停用；正在切换的会先退回再停 |
+| 同一个程序的 `handover`，再 `systemctl disable aimine-auto-update.timer` | 服务器 | 彻底停用。正在切换的会先退回再停，最多等 15 分钟 |
 
-作废不收回已经登记的更新日志。暂停只挡“开始装新版本”。已经切换到一半的会照常做完或退回，不会停在中间。后台设的暂停在后台解除，服务器上设的用 `resume` 解除，互不覆盖。
+- 不要只用 `systemctl disable --now aimine-auto-update.timer`：它只关掉“下一次”，正在进行的那次会接着做完。
+- 暂停只挡“开始装新版本”。已经切换到一半的会照常做完或退回，不会停在中间。后台设的暂停在后台解除，服务器上设的用 `resume` 解除，互不覆盖。
+- 几次作废都有效，后一张不会取消前一张。作废不收回已经登记的更新日志。
 
 ## 服务器上的命令
 
@@ -36,7 +38,8 @@
 | `pause [原因]`、`resume` | 暂停、恢复 |
 | `rollback` | 退回自动更新装上的这一版，不限时间；上一版镜像已被清理就会拒绝，改走人工发布 |
 | `confirm <版本号前 12 位>` | 允许装一个含“退不回去的改动”的版本 |
-| `handover` | 人工接手：停定时器、暂停、关掉没做完的安装。交还时 `systemctl start aimine-auto-update.timer` 再 `resume` |
+| `handover` | 人工接手：停定时器、暂停、关掉没做完的安装。新版本已经换上的，之后仍可以用 `rollback` 退回。交还时 `systemctl start aimine-auto-update.timer` 再 `resume` |
+| `install [--mode shadow]` | 安装或更换这套程序，见下 |
 
 日志：`journalctl -u aimine-auto-update.service`。每次结果在 `/opt/aimine/.ops/auto-update/history.jsonl`，失败版本的容器日志在同目录 `logs/`。
 
@@ -47,27 +50,46 @@
 | 线上已经是最新签发的版本 | 不用管 |
 | 已下载，某时之后安装 | 等待期。要拦就暂停或作废 |
 | 没有装成，已退回…… | 看 `logs/` 和原因，修好后重新签发。同一张单子不会再试 |
-| 退回还没有完成 | **马上看**。程序已换回旧版，但健康检查没过，多半是数据库不通。它每 5 分钟再试 |
+| 退回还没有完成 | **马上看**。旧版可能还没起来，也可能起来了但健康检查没过（多半是数据库不通）。先用 `docker ps` 看 api、web、worker 在不在，再看日志里的原因。它每 5 分钟再试一次 |
+| 已退回 X，但它现在也不健康 | **马上看**。旧版重建了三次仍不健康，而数据库是通的。修好后以 X 为基线签发的新版本会照常安装 |
+| 安装时的演练没有做完 | **马上看网站**。定时器每 5 分钟会再把网站拉起来；恢复后重新运行 `install` |
+| 线上这一版现在不健康 | 自动更新没在动手，是网站自己的问题。以它为基线签发的修复版会照常安装 |
+| 读不到有没有作废指令，先不装 | 服务器半小时没连上 ghcr.io，连上后自动继续 |
 | 正在运行的程序和 .env 写的版本对不上 | 有人手工操作过。核对 `docker ps` 和 `.env`，理顺后自动恢复 |
 | 线上程序被手工改过 | 容器里 `/app` 有改动，重建会丢。确认不要了再重建容器 |
 | 这份发布单要装在 X 上，线上是 Y | 线上版本变过。按现在的版本重新签发 |
 | 硬盘不够 | 见 `release-retention.md`。7.5 GB 底线不放宽 |
 | 要先更新服务器上的更新程序 | 按下节重新运行 `install` |
-| 某个状态文件读不懂 | 不要删。先看内容，再决定修还是 `handover` |
+| 某个状态文件读不懂 | 不要删。先看内容；`handover` 会把读不懂的安装记录改名留下，再 `resume` 就能继续 |
 
 状态每次运行都会写进后台。**超过 30 分钟没有新状态，说明更新程序没在跑**，用 `systemctl status aimine-auto-update.timer` 看。
 
 ## 首次安装、更换这套程序
 
-前提：线上那一版的代码里已经有 `deploy/auto_update.py`，并且是人工通道核验后装上的。在服务器上以 root 运行：
+以 root 在服务器上运行。三种情况，做的事一样，只是从哪里取工具不同：
 
 ```bash
+# 第一次，线上那一版已经带着这套程序（人工通道发布的）
 python3 -B /opt/aimine/deploy/auto_update.py install
+
+# 第一次，线上那一版比这套程序还早：从一个指定的镜像里取，摘要抄它那次运行的 registry.json
+I=ghcr.nju.edu.cn/crhis-cp/ai-mine@sha256:<64 位摘要>
+docker pull -q $I && docker run --rm --network none --entrypoint cat $I /app/deploy/auto_update.py > /root/auto_update.py &&
+  python3 -B /root/auto_update.py install --from $I
+
+# 以后更换
+python3 -B /usr/local/lib/aimine-maintenance/auto_update.py install
 ```
 
-它会依次：核对线上版本、compose 和 Caddyfile 与这一版一致、容器没有被手工改过；放好工具和 systemd 单元；**用退回时的同一个函数把线上这一版原样重建一次**，证明退回这条路走得通（后台任务先收尾，网站中断几秒）；只看不装地跑一次；最后才启用定时器。任何一步不对就停下，不启用。先试看几天可以加 `--mode shadow`，转正再运行一次不带参数的。
+工具总是从镜像里取出来，再由取出的那份接着做：不加 `--from` 就取**线上这一版的镜像**里的，所以从哪一份启动都不会装错版本。它依次：
 
-以后更换工具（新版本改了上述文件，状态里 `tools` 显示 `outdated`）用同一条命令。人工发布会顺带更换其中三个维护文件，不影响自动更新。
+1. 核对服务器上的 `docker-compose.yml`、Caddyfile 与线上镜像自带的一致，容器没有被手工改过，网站健康；放好工具和 systemd 单元。
+2. **演练退回**：用退回时的同一个函数把线上这一版原样重建一次，证明在这台机器上退得回来。先等后台任务收尾（最多 8 分钟，网站照常），再重启网站（演练机器上中断约 5 秒，生产机器会慢一些）。同一份程序证明过就不再做，所以从 `shadow` 转成 `on` 不会中断网站。
+3. 只看不装地跑一次，启用定时器，最后才切到自动安装。
+
+任何一步不对就停下，不启用。**中途断线、关掉窗口、断电都不要紧**：定时器 5 分钟内会把没做完的收拾好，之后再运行一次同一条命令。先试看几天可以加 `--mode shadow`，转正再运行一次不带参数的。
+
+状态里 `tools` 显示 `outdated`，说明最新版本带了更新的工具，方便时重新运行 `install`。显示“要先更新服务器上的更新程序”时，那一版不能自动装：先人工发布一次含新程序的版本再运行 `install`，或者用 `--from` 指定那一版的镜像。人工发布会顺带更换其中三个维护文件，不影响自动更新。
 
 这条命令不替换 `docker-compose.yml` 和 Caddyfile。那两个文件变了，先走一次人工发布。
 
@@ -82,6 +104,12 @@ python3 -B /opt/aimine/deploy/auto_update.py install
 - **没有切换就放弃的那次**（暂停、硬盘不够、断电），数据库一个字没变，那次自己做的副本当场删掉。
 - **切换后又退回的那次**，备份留着，不自动删。里面是切换前最后一刻的数据，要不要删由 Owner 定。
 - 失败的新镜像会删掉，需要时能从仓库重新下载；旧日志只留最近 12 份。
+- 同目录的 `reserve` 是给退回留的 64 MB 空档：新版本把硬盘写满时，先停掉它、再放出这块空间，退回才写得进 `.env`。不要删。
+
+## 和人工通道的关系
+
+- 两边共用 `/opt/aimine/.ops/release.lock`，不会同时动手；人工发布前仍建议先 `pause`，发完 `resume`。
+- 自动更新装过又退回的提交，`.ops/release-<版本>-<时间>.json` 还在，`release-one.sh` 会要求先看过。看完把它改名（例如加 `.seen`）再发。没有切换就放弃的那次不留这个文件。
 
 ## 签名的信任根
 
@@ -89,4 +117,4 @@ python3 -B /opt/aimine/deploy/auto_update.py install
 
 ## 演练
 
-`sudo python3 -B deploy/rehearse_update.py` 在一台可以扔掉的机器上用两个真实发布过的镜像、真 PostgreSQL、真 Compose 走一遍：装上、退回、故意弄坏的版本、每个阶段强行杀掉、重启、作废。机器上已有别的 `/opt/aimine` 或 `amp` 容器时它拒绝运行，**不要在生产服务器上试**。
+`sudo python3 -B deploy/rehearse_update.py` 在一台可以扔掉的机器上用两个真实发布过的镜像、真 PostgreSQL、真 Compose 走一遍：装上、退回、故意弄坏的版本、每个阶段强行杀掉、重启、作废，有 systemd 的机器上还走一遍首次安装和安装中途断线。每一步都报网站最长多久没有应答。机器上已有别的 `/opt/aimine` 或 `amp` 容器时它拒绝运行，**不要在生产服务器上试**。
