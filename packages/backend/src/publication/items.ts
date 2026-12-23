@@ -566,6 +566,24 @@ export async function readDocumentTitleMatches(patterns: string[], since: Date, 
     ORDER BY p.timeline_at DESC,p.article_id LIMIT ${limit}`;
 }
 
+/**
+ * The selected cards readers were first shown after `since`, the latest `limit` of them, each with the live story it
+ * belongs to: what story convergence reads to look for two stories about one event (pipeline/events/converge.ts).
+ * A card is a selected report readers see in the selected list: it holds a seat, or stands in for a seat the
+ * admission gate hides (admissionReplacementSeats). The other selected reports of a fact are not read.
+ * shown_at is the first public time, or the archive time of a row published before that time was recorded.
+ */
+export async function readStoryKeyCards(since: Date, now: Date, limit: number, db: Db = sql) {
+  const replacements = await admissionReplacementSeats(now, db);
+  return db<
+    { article_id: string; story_id: number; title: string; summary: string | null; original_title: string | null; source_id: string; shown_at: Date }[]
+  >`
+    SELECT p.article_id,p.story_id,p.title,p.summary,p.original_title,p.source_id,coalesce(p.first_public_at,p.timeline_at) AS shown_at
+    FROM publications p JOIN stories st ON st.id=p.story_id AND st.merged_into IS NULL
+    WHERE ${selectedCondition(now)} AND (p.seat OR p.article_id=ANY(${replacements}::text[])) AND coalesce(p.first_public_at,p.timeline_at)>${since}
+    ORDER BY shown_at DESC,p.article_id LIMIT ${limit}`;
+}
+
 export interface GroupingSelectionSnapshot extends Partial<RepresentativeIdentity> {
   article_id: string;
   source_id: string;

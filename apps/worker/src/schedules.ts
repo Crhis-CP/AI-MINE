@@ -11,7 +11,7 @@ import { adaptIntervals, scheduleDueSources } from "@amp/backend/sources/collect
 import { scheduleMpReconcile } from "@amp/backend/sources/mp";
 import { computeHotRanking, snapshotHeat } from "@amp/backend/events/hot";
 import { refreshStoryStatuses } from "@amp/backend/events/digest";
-import { linkRelatedStories, recoverPendingGroupings, remergeSingleReportFacts } from "@amp/backend/events/engine";
+import { convergeStories, linkRelatedStories, recoverPendingGroupings, remergeSingleReportFacts } from "@amp/backend/events/engine";
 import { enqueuePendingReportCorrections, catchUpReports } from "@amp/backend/reports/compose";
 import { dailyRetention, hourlyQueueRetention } from "@amp/backend/operations/retention";
 import { submitIndexNow } from "@amp/backend/operations/indexnow";
@@ -50,6 +50,9 @@ export const SCHEDULES: Scheduled[] = [
   { name: "events.remerge", cron: "37 * * * *", run: () => remergeSingleReportFacts() },
   // Queues the event-order repair while the event shadow is on (docs/runbooks/event-shadow.md); queues nothing when off.
   { name: "events.order-repair", cron: "47 * * * *", run: () => scheduleOrderRepair() },
+  // While events.converge holds "shadow": asks the story judge, as a trial, about pairs of events that may be one
+  // (docs/runbooks/event-convergence.md). At most six pairs a run, none at the provider's peak hours; no story changes.
+  { name: "events.converge", cron: "52 * * * *", run: () => convergeStories() },
   { name: "reports.correction-sweep", cron: "*/5 * * * *", run: () => enqueuePendingReportCorrections(20) },
   { name: "reports.catch-up", cron: "*/30 * * * *", missed: "once", run: () => catchUpReports() },
   { name: "ops.retention", cron: "30 3 * * *", missed: "once", run: () => dailyRetention() },

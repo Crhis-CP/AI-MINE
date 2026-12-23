@@ -1040,16 +1040,22 @@ async function storyRoot(storyId: number, db?: Db): Promise<StoryRoot | null> {
   };
 }
 
+/**
+ * `trial`: the call of a dry run. It is an evaluation, with receipts of its own: a trial whose answer was lost is never
+ * resumed as the real merge job (admin/runs.ts resumeReceiptWork), and its answer is not the real merge's answer.
+ */
 async function judgeStories(
   capability: "group" | "groupReview",
   a: StoryRoot,
   b: StoryRoot,
+  trial = false,
 ): Promise<{ relation: Relation; confidence: number; difference: string; receiptId: number }> {
   const prepared = await relationInput([a.report, b.report], PAIR_SYSTEM, () => pairUser(a.report, b.report));
   const res = await chatJson({
     model: await modelFor(capability),
     purpose: capability === "group" ? "group_story" : "group_story_review",
     subject: `story:${a.storyId}:${b.storyId}`,
+    ...(trial ? { usagePurpose: "evaluation" as const } : {}),
     promptVersion: RELATE_PROMPT_VERSION,
     system: PAIR_SYSTEM,
     ...prepared,
@@ -1096,6 +1102,9 @@ export interface Consolidation {
   second: Relation | null;
   fromTitle: string;
   intoTitle: string;
+  /** The first report of each story, the two the models compared. */
+  fromReport: string;
+  intoReport: string;
   difference: string;
 }
 
@@ -1104,6 +1113,7 @@ export interface Consolidation {
  * directly, the earliest against each of the others, and a story merges into the earliest only when
  * the judge and then the review model both see one occurrence or a direct development: a report tied
  * to two different events (a comparison, a roundup) cannot fuse them on its own.
+ * A dry run asks the same questions as a trial (judgeStories) and changes no story.
  */
 export async function consolidate(storyIds: number[], opts: { dryRun?: boolean } = {}): Promise<Consolidation[]> {
   const live = new Set<number>();
@@ -1120,8 +1130,15 @@ export async function consolidate(storyIds: number[], opts: { dryRun?: boolean }
   const [anchor, ...others] = roots as [StoryRoot, ...StoryRoot[]];
   const out: Consolidation[] = [];
   for (const other of others) {
-    const base = { from: other.storyId, into: anchor.storyId, fromTitle: other.report.title, intoTitle: anchor.report.title };
-    const first = await judgeStories("group", anchor, other);
+    const base = {
+      from: other.storyId,
+      into: anchor.storyId,
+      fromTitle: other.report.title,
+      intoTitle: anchor.report.title,
+      fromReport: other.report.articleId!,
+      intoReport: anchor.report.articleId!,
+    };
+    const first = await judgeStories("group", anchor, other, opts.dryRun === true);
     await completeReceipt(sql, first.receiptId);
     if (!firmlyTied(first.relation, first.confidence)) {
       out.push({ ...base, merge: false, first: first.relation, second: null, difference: first.difference });
@@ -1142,7 +1159,7 @@ export async function consolidate(storyIds: number[], opts: { dryRun?: boolean }
       continue;
     }
     // The review model reads the pair the other way round.
-    const second = await judgeStories("groupReview", other, anchor);
+    const second = await judgeStories("groupReview", other, anchor, opts.dryRun === true);
     await completeReceipt(sql, second.receiptId);
     const merge = firmlyTied(second.relation, second.confidence, STORY_REVIEW_MIN_CONFIDENCE);
     if (merge && !opts.dryRun) {
