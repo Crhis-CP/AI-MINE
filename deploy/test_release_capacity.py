@@ -64,6 +64,24 @@ class CapacityTests(unittest.TestCase):
                 os.utime(point / "database.dump", (stamp, stamp))
             self.assertEqual(capacity.latest_backup(root)["path"], str(point))
 
+    def test_an_automatic_update_leaves_no_program_archives_and_the_image_bounds_them(self):
+        with tempfile.TemporaryDirectory() as work:
+            root, manifest = Path(work), Path(work) / "manifest.json"
+            manifest.write_text(json.dumps(MANIFEST))
+            point = root / ("release-" + "e" * 12 + "-20261222T000000000000000")
+            point.mkdir()
+            for filename in ("database.dump", "backup-sha256.txt"):
+                (point / filename).write_bytes(b"synthetic completed size sample")
+            with patch.object(capacity, "filesystem", return_value=FILESYSTEM), patch.object(capacity, "memory_available", return_value=2 * capacity.GIB):
+                self.assertIn("archive sizes unavailable", capacity.preflight(root, root, manifest, root / "1.json", "before_backup")["error"])
+                (point / "recovery-point.json").write_text(json.dumps({"programs": "image"}))
+                result = capacity.preflight(root, root, manifest, root / "2.json", "before_backup")
+            self.assertTrue(result["passed"], result)
+            self.assertEqual(result["program_estimate_bytes"], (2 * 200 + 50) * MIB * 5 // 4)
+            # oci_cache.py asks these two directly, without the preflight.
+            direct = capacity.evaluate(MANIFEST, capacity.latest_backup(root), OBSERVED, "before_import")
+            self.assertEqual(direct["program_estimate_bytes"], result["program_estimate_bytes"])
+
     @unittest.skipUnless(Path("/proc/self/stat").exists(), "Actual monitor sampling requires Linux /proc; full Docker verification runs this test")
     def test_monitor_writes_actual_samples_and_exits_on_term(self):
         with tempfile.TemporaryDirectory() as work:

@@ -1,0 +1,11 @@
+[Unit]
+Description=Look for a new signed AI-MINE release every five minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=5min
+AccuracySec=30s
+Unit=aimine-auto-update.service
+
+[Install]
+WantedBy=timers.target
