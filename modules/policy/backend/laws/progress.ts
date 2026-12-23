@@ -50,7 +50,7 @@ function laterSteps(document: LawDocument, index: RegisterIndex, today: string):
   return [...neighbours(document, index).later]
     .filter((other) => other.dates.published <= today)
     .map((other) => {
-      const { label, headline } = documentRef(other);
+      const { label, headline } = documentRef(other, index);
       const step = (id: string, title: string): Happening => ({ id: `${id}_${other.id}`, title, day: other.dates.published, since: other.added ?? null });
       if (end?.by === other) return step("repealed", `被${spaced(label)}废止${waited(other.dates.published, end.on) ? `，${dayText(end.on)}起` : ""}`);
       if (other.kind === "draft") return step("draft", `有了新的征求意见稿：${headline}`);
@@ -79,8 +79,11 @@ function stateOf(happenings: readonly Happening[], days: LawEntry["days"], summa
   return {
     latest: steps.length > 1 ? steps[0]!.title : summary,
     latest_at: steps[0]!.first_report_at,
-    // 事由里已经写明是截止还是开始，日子前后不再加“前”。
-    next: days.slice(0, LISTED).map(({ what, date }) => ({ what, when: dayText(date), day: { start: date, end: null, by: false } })),
+    // 事由里已经写明是截止还是开始，日子前后不再加“前”；附条件的日子只在它自己那一页写。
+    next: days
+      .filter((day) => day.condition === null)
+      .slice(0, LISTED)
+      .map(({ what, date }) => ({ what, when: dayText(date), day: { start: date, end: null, by: false } })),
     development_count: steps.length,
     developments: steps.slice(0, LISTED),
     first_development: steps.length > LISTED ? steps.at(-1)! : null,
@@ -98,6 +101,7 @@ function documentProgress(entry: LawEntry, { index, today }: Laws["reading"]): L
     label: listed.label,
     place: listed.place,
     status: listed.status,
+    original_changed: listed.original_changed,
     ...stateOf(steps, entry.days, listed.summary),
   };
 }
@@ -113,6 +117,7 @@ function setProgress(set: LawSet, { index, today, entries }: Laws["reading"]): L
     label: null,
     place: lawPlace(set.place),
     status: null,
+    original_changed: own.some((entry) => entry.listed.original_changed),
     ...stateOf(setSteps(own, index, today), days, set.summary),
   };
 }

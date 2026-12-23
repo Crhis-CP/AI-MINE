@@ -6,11 +6,12 @@ import { foldLaw } from "./search.ts";
 import { byDate, lawLabel, lawPlace, type BriefBody, type LawEntry } from "./shape.ts";
 import { daysBetween, lawEvent, lawStatus, nextDay, nextYearly } from "./state.ts";
 
-export const documentRef = (document: LawDocument): LawDocumentRef => ({
+export const documentRef = (document: LawDocument, index: RegisterIndex): LawDocumentRef => ({
   id: document.id,
   label: document.short ?? lawLabel(document.instrument, document.number, document.title),
   headline: document.headline,
   published: document.dates.published,
+  original_changed: index.changed.has(document.id),
 });
 export const setRef = (set: Pick<LawSet, "id" | "name" | "name_en">) => ({ id: set.id, name: set.name, name_en: set.name_en });
 
@@ -29,12 +30,15 @@ export const fullName = (rule: LawRule) => rule.full ?? rule.item;
 export const itemOf = (step: Step) => (step.history ? fullName(step.history.rule) : step.change.item!);
 const beforeOf = (step: Step) => ({ before: step.before.text, before_state: step.before.state });
 
-/** 今天和以后的日子；征求意见截止、开始施行、有效期满没有单独写的，从它的日期补上。 */
+/**
+ * 今天和以后的日子；征求意见截止、开始施行、有效期满没有单独写的，从它的日期补上。
+ * 废止那天起的不列；每年都有的，过了有效期也不再有下一次。
+ */
 function daysOf(document: LawDocument, index: RegisterIndex, today: string): LawDay[] {
   const { comment_until, effective, expires } = document.dates;
   const shared = {
     place: lawPlace(document.place),
-    document: documentRef(document),
+    document: documentRef(document, index),
     sets: index.setsOf.get(document.id)!.map(setRef),
     one_project: document.kind === "project",
   };
@@ -58,16 +62,11 @@ function daysOf(document: LawDocument, index: RegisterIndex, today: string): Law
   add(effective, "effective", "开始施行");
   if (expires && daysBetween(today, expires) <= 365) add(expires, "expires", "有效期到这一天");
   const end = index.ended.get(document.id)?.on;
-  return days.filter((day) => day.date >= today && !(end && end <= day.date)).sort(byDate);
+  return days.filter((day) => day.date >= today && !(end && end <= day.date) && !(day.every && expires && expires < day.date)).sort(byDate);
 }
 
-/** 库里同一份文件的情况：编号，和我们核对以后官网有没有换过内容。 */
-export interface InLibrary {
-  policyId: string | null;
-  changed: boolean;
-}
-
-export function registerEntry(document: LawDocument, index: RegisterIndex, today: string, library: InLibrary): LawEntry {
+/** policyId 是库里同一份文件的编号；库里没有就不写。 */
+export function registerEntry(document: LawDocument, index: RegisterIndex, today: string, policyId?: string): LawEntry {
   const { dates, project } = document;
   const times = {
     kind: document.kind,
@@ -81,7 +80,7 @@ export function registerEntry(document: LawDocument, index: RegisterIndex, today
   const status = lawStatus(times, today);
   const steps = index.steps.get(document.id)!;
   const sets = index.setsOf.get(document.id)!;
-  const ref = documentRef(document);
+  const ref = documentRef(document, index);
   const place = lawPlace(document.place);
   return {
     listed: {
@@ -118,8 +117,8 @@ export function registerEntry(document: LawDocument, index: RegisterIndex, today
           }
         : null,
       url: document.url,
-      original_changed: library.changed,
-      policy_id: library.policyId,
+      original_changed: ref.original_changed,
+      policy_id: policyId ?? null,
     },
     changes: steps
       .filter((step) => step.change.change !== "restated")
@@ -140,14 +139,14 @@ export function registerEntry(document: LawDocument, index: RegisterIndex, today
 const untilOf = (step: Step) => step.document.dates.expires ?? null;
 
 /** 一条规定的一步，给“现在的规定”用。 */
-export const lawStep = (step: Step): LawStep => ({
+export const lawStep = (step: Step, index: RegisterIndex): LawStep => ({
   on: step.on,
   until: untilOf(step),
   change: step.change.change,
   now: step.change.now,
   ...beforeOf(step),
   note: step.change.note ?? null,
-  document: documentRef(step.document),
+  document: documentRef(step.document, index),
   place: lawPlace(step.document.place),
   ...quoted(step.document, step.change),
 });
@@ -182,7 +181,7 @@ export function changedMonths(set: LawSet, index: RegisterIndex, today: string):
   return [...new Set(changedOn(set, index).flatMap(({ date }) => (date <= today && date.slice(0, 7) > from ? [date.slice(0, 7)] : [])))];
 }
 
-function changeOf(step: Step): LawChange {
+function changeOf(step: Step, index: RegisterIndex): LawChange {
   const { change, document, before, history } = step;
   const later = laterStep(step);
   return {
@@ -196,7 +195,7 @@ function changeOf(step: Step): LawChange {
         ? null
         : before.step
           ? {
-              document: documentRef(before.step.document),
+              document: documentRef(before.step.document, index),
               title: before.step.document.title,
               url: before.step.document.url,
               clause: before.step.change.clause,
@@ -209,7 +208,7 @@ function changeOf(step: Step): LawChange {
     now: change.now,
     from: change.from ?? null,
     note: change.note ?? null,
-    later: later ? { on: later.on, document: documentRef(later.document) } : null,
+    later: later ? { on: later.on, document: documentRef(later.document, index) } : null,
     ...quoted(document, change),
   };
 }
@@ -238,10 +237,10 @@ export function neighbours(document: LawDocument, index: RegisterIndex): { earli
 export function registerBrief(document: LawDocument, entry: LawEntry, index: RegisterIndex, today: string): BriefBody {
   const { why } = document;
   const { earlier, later } = neighbours(document, index);
-  const statusOf = (other: LawDocument) => registerEntry(other, index, today, { policyId: null, changed: false }).listed.status;
+  const statusOf = (other: LawDocument) => registerEntry(other, index, today).listed.status;
   const row = (relation: "earlier" | "this" | "later") => (other: LawDocument) => ({
     relation,
-    document: documentRef(other),
+    document: documentRef(other, index),
     date: other.dates.published,
     status: statusOf(other),
   });
@@ -254,7 +253,7 @@ export function registerBrief(document: LawDocument, entry: LawEntry, index: Reg
     why: why ? { text: why.text, quote: why.quote, quote_language: document.language, quote_from: sourceOf(document, why.in) } : null,
     comment_how: document.comment_how?.text ?? null,
     guide: null,
-    changes: index.steps.get(document.id)!.map(changeOf),
+    changes: index.steps.get(document.id)!.map((step) => changeOf(step, index)),
     points: [],
     duties: (document.duties ?? []).map((duty) => ({
       who: duty.who,
@@ -273,9 +272,9 @@ export function registerBrief(document: LawDocument, entry: LawEntry, index: Reg
     path: [...[...earlier].map(row("earlier")).sort(byDate), row("this")(document), ...[...later].map(row("later")).sort(byDate)],
     relations: (document.repeals ?? []).map((repeal) => {
       const target = repeal.document ? index.documents.get(repeal.document) : undefined;
-      return { relation: "repeals", title: repeal.title, clause: null, document: target ? documentRef(target) : null };
+      return { relation: "repeals", title: repeal.title, clause: null, document: target ? documentRef(target, index) : null };
     }),
-    repealed_by: end ? documentRef(end.by) : null,
+    repealed_by: end ? documentRef(end.by, index) : null,
     attachments: (document.attachments ?? []).map((attachment) => ({ title: attachment.title, url: attachment.url })),
     reports: [],
     open: document.open ?? [],

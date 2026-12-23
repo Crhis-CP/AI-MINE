@@ -2894,6 +2894,9 @@
             "minLength": 1,
             "type": "string"
           },
+          "original_changed": {
+            "type": "boolean"
+          },
           "published": {
             "anyOf": [
               {
@@ -2911,7 +2914,8 @@
           "id",
           "label",
           "headline",
-          "published"
+          "published",
+          "original_changed"
         ],
         "type": "object"
       },
@@ -2932,6 +2936,9 @@
             "minLength": 1,
             "type": "string"
           },
+          "original_changed": {
+            "type": "boolean"
+          },
           "published": {
             "anyOf": [
               {
@@ -2949,7 +2956,8 @@
           "id",
           "label",
           "headline",
-          "published"
+          "published",
+          "original_changed"
         ],
         "type": "object"
       },
@@ -4188,6 +4196,9 @@
             },
             "type": "array"
           },
+          "original_changed": {
+            "type": "boolean"
+          },
           "place": {
             "$ref": "#/components/schemas/LawPlace"
           },
@@ -4224,6 +4235,7 @@
           "label",
           "place",
           "status",
+          "original_changed",
           "latest",
           "latest_at",
           "next",
@@ -4400,6 +4412,9 @@
             },
             "type": "array"
           },
+          "original_changed": {
+            "type": "boolean"
+          },
           "place": {
             "$ref": "#/components/schemas/LawPlaceInput"
           },
@@ -4436,6 +4451,7 @@
           "label",
           "place",
           "status",
+          "original_changed",
           "latest",
           "latest_at",
           "next",

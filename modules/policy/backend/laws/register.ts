@@ -49,6 +49,8 @@ export interface RegisterIndex {
   setsOf: ReadonlyMap<string, LawSet[]>;
   /** 哪天被哪份废止；草案说的不算。 */
   ended: ReadonlyMap<string, { on: string; by: LawDocument }>;
+  /** 核对以后官网换过内容的文件；只有拿数据库对过才知道，底账自己是空的（combine.ts 填）。 */
+  changed: ReadonlySet<string>;
 }
 
 export const startOf = (document: LawDocument) => document.dates.effective ?? document.dates.published;
@@ -130,6 +132,7 @@ function build(register: Register): RegisterIndex {
     steps,
     setsOf,
     ended,
+    changed: new Set(),
   };
 }
 

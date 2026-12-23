@@ -60,6 +60,7 @@ function refOf(card: PolicyCard): LawDocumentRef {
     label: lawLabel(card.instrument_label ?? null, card.instrument_number, card.title),
     headline: card.headline_zh ?? card.title,
     published: dateOf(card.published_time),
+    original_changed: false,
   };
 }
 /** 列表的一行；detail 是同一版的正文信息，没有就只按卡片写；language 是官方原文的语言。 */
@@ -71,19 +72,28 @@ export function policyEntry(card: PolicyCard, detail: Particulars | null, langua
     ? [...detail.legal_state.enforcement.arrangements, ...detail.legal_state.applicability, ...detail.legal_state.deadlines]
     : [];
   const interpreted = detail?.interpretation_state === "complete";
-  const on = (kind: Arrangement["kind"]) => dateOf(arrangements.find((a) => a.kind === kind && dateOf(a.time))?.time);
+  /** 附条件的安排，条件可能只写在安排上、没写在日期上。程序写的不算：它写的“条件”是说日子由推算得来。 */
+  const conditional = (a: Arrangement) => !dateOf(a.time) || (interpreted && (a.condition !== null || a.occurrence === "conditional"));
+  const on = (kind: Arrangement["kind"]) => dateOf(arrangements.find((a) => a.kind === kind && !conditional(a))?.time);
+  /** 别处写的同一个日子：说到它的安排都附了条件，就不能当成定下来的。 */
+  const settled = (kind: "effective" | "expires", date: string | null) => {
+    const same = arrangements.filter((a) => date !== null && kindOf(a) === kind && a.time?.local_date === date);
+    return same.length && same.every(conditional) ? null : date;
+  };
   const project = detail?.scope?.project ?? null;
   const force = card.legal_brief.in_force;
   const draft = card.nature.code === "draft" || card.legal_brief.stage === "proposed" || card.legal_brief.stage === "consultation";
   const inForce = force === "yes" || force === "partial";
-  const effective = detail && (on("effective") ?? dateOf(detail.dates.find((date) => date.event_kind === "entry_into_force")) ?? only(detail, "effective"));
+  const effective =
+    detail &&
+    (on("effective") ?? settled("effective", dateOf(detail.dates.find((date) => date.event_kind === "entry_into_force")) ?? only(detail, "effective")));
   const times = {
     kind: draft ? ("draft" as const) : project ? ("project" as const) : ("rule" as const),
     published: ref.published,
     // 程序按一般规则推算的生效日，过去了也不等于核实过它现在有效。
     effective: effective && (interpreted || inForce || effective > today) ? effective : null,
     comment_until: on("comment_until"),
-    expires: on("expires") ?? (detail && only(detail, "expires")),
+    expires: on("expires") ?? settled("expires", detail && only(detail, "expires")),
     ended: null,
   };
   const status =
@@ -94,7 +104,7 @@ export function policyEntry(card: PolicyCard, detail: Particulars | null, langua
         : force === "no"
           ? "not_in_force"
           : "unknown";
-  const days = arrangements
+  const days = (status === "repealed" ? [] : arrangements)
     .flatMap((arrangement): LawDay[] => {
       const { time } = arrangement;
       const date = time?.local_date;
@@ -109,7 +119,7 @@ export function policyEntry(card: PolicyCard, detail: Particulars | null, langua
           kind,
           what: byProgram ? "开始施行" : arrangement.text,
           who: arrangement.who ?? null,
-          condition: byProgram ? null : (arrangement.condition ?? time.condition_text),
+          condition: byProgram ? null : (arrangement.condition ?? time.condition_text ?? (conditional(arrangement) ? "附有条件，见官方原文" : null)),
           place,
           document: ref,
           sets: [],

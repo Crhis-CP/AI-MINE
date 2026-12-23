@@ -29,8 +29,9 @@ export const LawPlace = z.strictObject({
   parent: z.strictObject({ code: text, label: text, label_en: text }).nullable(),
 });
 export const LawSetRef = z.strictObject({ id, name: text, name_en: text });
+const original_changed = z.boolean().describe("官方原文在我们核对之后换过内容，正在重新核对");
 /** 点得开的一份文件；`label` 是读者认得的叫法，如“总统令 1366/2026”。 */
-export const LawDocumentRef = z.strictObject({ id, label: text, headline: text, published: day.nullable() });
+export const LawDocumentRef = z.strictObject({ id, label: text, headline: text, published: day.nullable(), original_changed });
 
 const quoted = {
   clause: z.string().nullable(),
@@ -81,7 +82,7 @@ const card = {
   sets: z.array(LawSetRef),
   project: LawProject.nullable(),
   url: url.describe("官方原文，直达这一份"),
-  original_changed: z.boolean().describe("官方原文在我们核对之后换过内容，正在重新核对"),
+  original_changed,
   policy_id: id.nullable().describe("库里的编号：有它才有全文、译文、版本和逐条对照"),
 };
 /** 列表里的一份文件；LawCard 另带它改了哪几条，点开就能看。 */
@@ -272,6 +273,7 @@ export const LawProgress = z.strictObject({
   label: z.string().nullable().describe("文件的叫法，如“总统令 868/2026”；一套规定是 null"),
   place: LawPlace,
   status: LawStatus.nullable().describe("一套规定是 null"),
+  original_changed: original_changed.describe("这份文件的官方原文换过内容，正在重新核对；一套规定看它有没有这样的文件"),
   latest: z.string().nullable().describe("走到哪了，一句话：最新的一步；只有一步的给摘要"),
   latest_at: progressStep.shape.first_report_at,
   next: z.array(z.strictObject({ what: text, when: text, day: z.strictObject({ start: day, end: day.nullable(), by: z.boolean() }) })),

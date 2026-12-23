@@ -49,10 +49,8 @@ const known = new Set(LAW_KNOWN.map(({ url }) => urlKey(url)));
 const isMining = ({ listed }: LawEntry) => listed.basis === "automatic" || listed.importance !== null || known.has(urlKey(listed.url));
 
 export function combine({ register, matches, withdrawn }: Reconciled, library: Library, changed: ReadonlySet<string>, today: string): Laws {
-  const index = indexRegister(register);
-  const own = register.documents.map((document) =>
-    registerEntry(document, index, today, { policyId: matches.policies.get(document.id)?.[0] ?? null, changed: changed.has(document.id) }),
-  );
+  const index = { ...indexRegister(register), changed };
+  const own = register.documents.map((document) => registerEntry(document, index, today, matches.policies.get(document.id)?.[0]));
   const byId = new Map([...library.entries, ...own].map((entry) => [entry.listed.id, entry]));
   for (const [document, policies] of matches.policies) for (const policy of policies) byId.set(policy, byId.get(document)!);
   return {

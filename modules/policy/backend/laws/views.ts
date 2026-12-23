@@ -20,7 +20,7 @@ import type {
 import { addCalendarMonths } from "@amp/contracts/time";
 import type { z } from "zod";
 import { changedMonths, changedOn, documentRef, fullName, lawStep, ruleFact, setFacts, setRef } from "./from-register.ts";
-import { stepOn, type RegisterIndex, type RuleHistory } from "./register.ts";
+import { stepOn, type RegisterIndex, type RuleHistory, type Step } from "./register.ts";
 import { foldLaw, lawScore } from "./search.ts";
 import { byDate, inPlace, lawPlace, type LawEntry } from "./shape.ts";
 import { daysBetween } from "./state.ts";
@@ -189,7 +189,7 @@ export function ruleSetsView(reading: LawReading, q: z.infer<typeof LawRuleSetsQ
           place: lawPlace(history.set.place),
           ...ruleFact(history, today),
           item: fullName(history.rule),
-          document: documentRef(step.document),
+          document: documentRef(step.document, index),
         }))
     : null;
   const places = placesOf(
@@ -205,6 +205,7 @@ export function ruleSetView(reading: LawReading, id: string, on: string = readin
   const set = index.sets.get(id);
   if (!set) return null;
   const documents = entries.filter((entry) => entry.listed.sets.some((s) => s.id === id));
+  const step = (one: Step) => lawStep(one, index);
   return {
     on,
     set: { ...setRef(set), place: lawPlace(set.place), summary: set.summary },
@@ -217,13 +218,13 @@ export function ruleSetView(reading: LawReading, id: string, on: string = readin
           id: rule.id,
           item: rule.item,
           about: rule.about ?? null,
-          steps: history.steps.map(lawStep),
+          steps: history.steps.map(step),
           at: stepOn(history, on),
           // 正式规定出来以后，前面的征求意见稿就不再算“打算怎么写”。
-          proposed: history.proposed.filter((draft) => !history.steps.some((step) => step.document.dates.published > draft.on)).map(lawStep),
+          proposed: history.proposed.filter((draft) => !history.steps.some((later) => later.document.dates.published > draft.on)).map(step),
           local: history.local
             .filter(({ document }) => !((index.ended.get(document.id)?.on ?? "9999") <= on || (document.dates.expires ?? "9999") < on))
-            .map(lawStep),
+            .map(step),
         };
       }),
     })),
