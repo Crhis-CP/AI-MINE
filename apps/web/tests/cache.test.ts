@@ -1,3 +1,4 @@
+// Trial of the later-clock stage on GitHub (TASK-1100); this line goes before the pull request is merged.
 // Run after `npm run build -w @amp/web`. Real production server/router, synthetic HTTP API only.
 import { chromium, expect } from "@playwright/test";
 import assert from "node:assert/strict";

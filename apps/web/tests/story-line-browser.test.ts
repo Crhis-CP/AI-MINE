@@ -1,3 +1,4 @@
+// Trial of the later-clock stage on GitHub (TASK-1100); this line goes before the pull request is merged.
 // The event page reads as steps: one per development with its reports folded under it, what comes next above them and
 // the history below; every date says no more than its source did. Production web, synthetic API.
 import assert from "node:assert/strict";
