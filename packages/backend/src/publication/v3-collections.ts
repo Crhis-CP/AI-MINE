@@ -61,9 +61,8 @@ async function v3Event(id: string, now = new Date()) {
   const [detail, revision] = await Promise.all([loadStoryDetail(resolved.storyId, now, { heat: false }), publicStoryVersion(resolved.storyId)]);
   return detail ? { event: eventCard(id, detail, revision), detail } : null;
 }
-export async function v3EventDetail(id: string) {
-  const now = new Date(),
-    coverage: DetailReadCache = new Map();
+export async function v3EventDetail(id: string, now = new Date()) {
+  const coverage: DetailReadCache = new Map();
   const found = await v3Event(id, now);
   if (!found) throw new V3ReadError(404, "not_found");
   const items = (await mapLimit(found.detail.timeline, 4, (item) => v3Item(item.id, false, now, coverage))).filter((item) => item !== null);
