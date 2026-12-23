@@ -9,8 +9,9 @@
 | 0 | 测速（Codex，2026-12-04） | 完成：生产服务器 ← ghcr.io 3 轮 0 轮完成（约 15 KB/s）；发布机 ← ghcr.io 中位 0.541 MB/s；发布机 ← GitHub 制品 0.101 MB/s |
 | 1 | CI 推送：上线前对 main 手动运行 `verify.yml`（`publish=true`），完整检查成功后 `publish-image` 作业把同一次运行核验过的镜像原样推到 `ghcr.io/crhis-cp/ai-mine` | TASK-0760、TASK-0771 |
 | 2 | 层缓存发布：发布机按摘要只下载缺的层，rsync 只传服务器缺的层，服务器从本地层缓存导入；任何一步失败退回整包 | TASK-0764（见下文“第 2 步”） |
+| 3 | 自动更新：同一次运行再加 `basis` 和 `review` 两项，就在演练后签一张发布单，服务器自己按摘要取镜像、装上、不对就退回 | TASK-1050、TASK-1051（见 `auto-update.md`；没启用前照旧走第 2 步） |
 
-服务器直接从 ghcr.io 拉取（原 TASK-0762 影子拉取）因实测连不上而停用。整包路线保留，作为每一步的退路。
+服务器直接从 ghcr.io 拉取（原 TASK-0762 影子拉取）因实测太慢而停用；自动更新先从镜像站 `ghcr.nju.edu.cn` 取，每个字节都按签过名的摘要核对。整包路线保留，作为每一步的退路。
 
 ## 什么时候推（TASK-0771）
 
@@ -20,9 +21,9 @@
 gh workflow run verify.yml --ref main -f publish=true
 ```
 
-这次运行先对该提交重跑完整验证，再把它自己验证过的镜像推上去。等它成功（`gh run list --workflow verify.yml --branch main --event workflow_dispatch` 看结果），再照常运行 `release-one.sh`；发布机的 `oci_cache.py fetch` 同时认 push 和 dispatch 两种运行，取这个提交最新的那个带 `registry-release-<提交>-attempt-<n>` 小制品的。没推过就取不到，自动走整包。
+这次运行先对该提交重跑完整验证，再把它自己验证过的镜像推上去。等 `publish-image` 作业成功（`gh run list --workflow verify.yml --branch main --event workflow_dispatch` 找到这次运行），再照常运行 `release-one.sh`；发布机的 `oci_cache.py fetch` 同时认 push 和 dispatch 两种运行，取这个提交最新的那个带 `registry-release-<提交>-attempt-<n>` 小制品的，不看后面的作业（演练、签发、盯公网）红不红、跑没跑完。没推过就取不到，自动走整包。
 
-**一次只触发一次**：`publish-image` 按作业串行，GitHub 对同一串行组只留一个排队中的运行，再触发的会把排队的那个顶掉（显示为 cancelled）。所以上一次没跑完前不要再触发；触发后马上记下这次运行的编号（`gh run list --workflow verify.yml --branch main --event workflow_dispatch --limit 1 --json databaseId,headSha,status`），只看这一个运行的结果，被顶掉就重新触发。实际上线以 `registry.json` 记录的运行编号和 attempt 为准（`fetch` 会核对清单里的 `workflow` 与 GitHub 上的运行一致），不按“最近一次”推断。
+**几次一起触发也不会丢**：`publish-image` 按作业串行，后来的排队等着，不互相顶掉（TASK-1051）。只是同一个提交最多一次在跑、一次排队，合并后自动跑的那次也算；再触发，排队的那次就被 GitHub 换掉。触发后记下这次运行的编号（`gh run list --workflow verify.yml --branch main --event workflow_dispatch --limit 1 --json databaseId,headSha,status`），只看这一个运行的结果。实际上线以 `registry.json` 记录的运行编号和 attempt 为准（`fetch` 会核对清单里的 `workflow` 与 GitHub 上的运行一致），不按“最近一次”推断。
 
 **上线节奏**：平时的改动攒一批再一起上线；紧急修复照常单独上线。
 
@@ -33,14 +34,15 @@ gh workflow run verify.yml --ref main -f publish=true
   - `release-<完整提交号>`：每次运行先读现役版本（`/api/health` 的 12 位 `release`），只有它在 `sha-` 标签里唯一匹配一个完整提交时，才给那个版本补打；匹配不到或不唯一只记录。上线要先推，所以每个正式版本最晚在下一次推送时打上。
   - 回填：TASK-0771 以前用老方式推过又上线过的版本写在 `deploy/registry_publish.py` 的 `RELEASED_BEFORE_0771`（起始只有 `7f02ed9b35e0`）。**Codex 上线 TASK-0771 前按生产成功发布日志核对这份名单，有缺先补再上线。** 名单里的版本补打 `release-`，永远不删。
   - 同一提交重跑时：镜像相同，标签已在，记 `present`；镜像不同（层不可复现时会这样），`sha-`/`candidate-` 不动，仍指第一次的镜像，新镜像只在它自己的 `build-` 标签下，运行摘要“Tag conflicts”一节和 `registry.json` 的 `tags.conflicts` 写明两份摘要。这个提交从此有两份镜像，补打 `release-` 时无法从仓库判断生产导入的是哪一份，所以不打，记在 `release.ambiguous`，由 Codex 按生产发布记录里的摘要手工判断。已有的 `release-` 标签如果指向别的镜像，只记 `failed`，不移动。
-- **没有移动标签**（没有 `main`、`latest`）：两个 main 提交的检查可能同时跑，旧提交也可能最后才跑完或被重跑，共享的标签会被指回旧版。**服务器永远按 `registry.json` 里的摘要拉，不按标签拉。**
+- 只有 `server-release`、`server-revoke` 会移动（TASK-1051）：它们放的不是镜像，是给服务器的发布单和作废单，靠签名和只增不减的运行编号认新旧，不靠标签。清理不碰它们。
+- **镜像没有移动标签**（没有 `main`、`latest`）：两个 main 提交的检查可能同时跑，旧提交也可能最后才跑完或被重跑，共享的标签会被指回旧版。**服务器永远按 `registry.json` 里的摘要拉，不按标签拉。**
 - 镜像不重新构建：就是四文件制品里的 `image.tar.gz`，推送时把层压缩了，所以仓库里的清单摘要和本地导出的不同。身份以**配置摘要**为准：它等于发布清单里的 `config_id`，配置里列着每一层的内容摘要（`rootfs_layers`）。作业推完会从仓库读回核对这两项，不符就失败，不写 `registry.json`。
 - 运行摘要页和小制品 `registry-release-<提交>-attempt-<n>` 里的 `registry.json` 记着：拉取地址（`ghcr.io/crhis-cp/ai-mine@sha256:…`）、配置摘要、逐层压缩大小，以及“已有上一版的机器还要新拉多少字节”。上一版是最近一个已发布的第一父提交：用推送前读的那份标签列表，往上最多找 200 个；找不到就按全新计算。层和配置同一口径。“同内容、不同压缩”的层单独计数：这类层说明压缩不稳定，和 TASK-0733 要解决的“层内容不可复现”是两回事。
 
 ## 出事怎么办
 
 - **整包退路（TASK-0773）**：层路线失败时 `release-one.sh` 改走整包。取层已成功时，整包只用层路线选定的那一次运行、同一 attempt 的四文件制品（`fetch-release.py --run --attempt`），服务器预留的空间和日后补打的 `release-` 都是这份镜像；那份过期就失败，不换别的运行。取层本身失败时按同一规则选：最新的推过镜像的运行；一次都没推过时只用 push 运行，没勾 `publish` 的手动运行不用。合并 7 天后才上线、push 的制品已过期也不影响，只要上线前 `publish=true` 跑过。发布机上同一提交的本地目录换了运行会整体替换，不再因清单不同而中止。实际用的哪次，看 `proof.json` 的 `run_id`、`run_attempt`、`bound`。同一台发布机上同一时间只能跑一个 `release-one.sh`（不论提交）：它开头持有 `<缓存>/.release-one.lock`，第二个调用在碰任何共享文件和服务器之前就停，报“Another release-one.sh is running”，等前一个结束再跑即可；锁随进程结束自动释放，崩溃也不会留死锁。ssh、scp、rsync 都不继承这把锁，开了 `ControlPersist` 的后台 ssh 主连接也不会让它在发布结束后还被占着。
-- **`publish-image` 失败**：这次手动运行会显示失败，现有发布脚本 `fetch-release.py` 只认成功的运行。处理：在 Actions 页面对这次运行选“重跑全部作业”（Re-run all jobs）。**不要选“只重跑失败的作业”**：制品名里带运行 attempt，只重跑失败作业会让 attempt 加一而四文件制品还是上一个 attempt 的，现有发布脚本和本作业都会找不到制品。
+- **`publish-image` 失败**：没有镜像登记，发布脚本不认这次运行。处理：在 Actions 页面对这次运行选“重跑全部作业”（Re-run all jobs）。**不要选“只重跑失败的作业”**：制品名里带运行 attempt，只重跑它会让 attempt 加一而四文件制品还是上一个 attempt 的，它自己会找不到制品。它后面的三个作业失败时可以只重跑失败的：它们记得镜像登记是第几次留下的，发布脚本也找得到。
 - **推送报权限错误**：仓库设置里 Actions 的工作流权限、或包设置里“管理 Actions 访问”没有给本仓库写权限。由 Owner 在包设置里给 `Crhis-CP/AI-MINE` 加写权限（不花钱）。
 - **服务器匿名拉不到**：包是私有的。由 Owner 在 GitHub 个人主页 → Packages → `ai-mine` → Package settings → Change visibility 改为 Public。镜像只含公开仓库的代码，不含密钥与部署信息。
 
