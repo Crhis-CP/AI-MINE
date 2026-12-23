@@ -49,18 +49,17 @@ const pad = (rank: number) => String(rank).padStart(2, "0");
 function Voices({ e }: { e: HotEntryView }) {
   const tr = useTr();
   const names = e.sourceNames.slice(0, 2).map(shortSourceName);
+  const inAll =
+    e.sourceCount > names.length
+      ? tr(" 等 {sourceCount} 个来源", { sourceCount: e.sourceCount })
+      : names.length
+        ? tr(" 报道")
+        : tr("{sourceCount} 个来源", { sourceCount: e.sourceCount });
   return (
     <span className="min-w-0 text-[13.5px] leading-snug text-ink-4">
-      {/* Lines break between the phrases, never inside one. */}
-      <span className="whitespace-nowrap">
-        {names.length > 0 && <span className="text-ink-3">{names.join(tr("、"))}</span>}
-        {e.sourceCount > names.length
-          ? tr(" 等 {sourceCount} 个来源", { sourceCount: e.sourceCount })
-          : names.length
-            ? tr(" 报道")
-            : tr("{sourceCount} 个来源", { sourceCount: e.sourceCount })}
-      </span>
-      <span className="mx-1.5 text-line-strong">·</span>
+      {/* Names wrap where they must, two of them can be wider than a phone; the counts stay whole, and may start a line. */}
+      {names.length > 0 && <span className="text-ink-3">{names.join(tr("、"))}</span>} <span className="whitespace-nowrap">{inAll.trim()}</span>
+      <span className="mx-1.5 text-line-strong">·</span>{" "}
       <span className="whitespace-nowrap">
         <span className="num">{e.participantCount}</span> {tr("个独立参与方")}
       </span>
@@ -149,7 +148,7 @@ function Lead({ e }: { e: HotEntryView }) {
         </div>
         <div className="flex w-full shrink-0 items-end justify-between gap-5 sm:ml-auto sm:w-auto sm:justify-end">
           {!panel && <Sparkline values={e.spark} area className="h-10 w-[140px] text-accent" />}
-          <div className="text-right">
+          <div className="ml-auto text-right">
             <div className="mono text-[34px] font-semibold leading-none tracking-[-0.03em] text-ink">{Math.round(e.heat)}</div>
             <div className="mt-1 text-[12.5px] text-ink-4">{tr("热度指数")}</div>
           </div>
@@ -173,8 +172,9 @@ function Runner({ e }: { e: HotEntryView }) {
         <StoryLink e={e} className="group-hover:text-accent" />
       </h2>
       {e.summary && <p className="mt-1.5 line-clamp-2 text-[14px] leading-[1.7] text-ink-3 lg:line-clamp-1">{e.summary}</p>}
-      <div className="mt-auto flex items-end justify-between gap-4 pt-3">
-        <div className="flex min-w-0 flex-col gap-1.5">
+      {/* The day of heat goes under the counts where the two do not fit side by side: a narrow phone, in English. */}
+      <div className="mt-auto flex flex-wrap items-end gap-x-4 gap-y-2 pt-3">
+        <div className="flex min-w-min flex-1 flex-col gap-1.5">
           <span className="text-[13px] text-ink-4">
             <span className="whitespace-nowrap">
               <span className="num">{e.sourceCount}</span> {tr("个来源")}
@@ -185,7 +185,7 @@ function Runner({ e }: { e: HotEntryView }) {
             </span>
           </span>
         </div>
-        <div className="flex items-end gap-3">
+        <div className="ml-auto flex items-end gap-3">
           <Sparkline values={e.spark} className="h-7 w-[92px] text-accent" />
           <span className="mono text-[24px] font-semibold leading-none tracking-[-0.02em] text-ink">{Math.round(e.heat)}</span>
         </div>
