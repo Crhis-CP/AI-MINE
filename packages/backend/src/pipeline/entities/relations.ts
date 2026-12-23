@@ -10,24 +10,8 @@ export function currentRelations(rows: readonly RelationRow[], day: string): Rel
   return rows.filter((r) => r.status === "active" && (r.effectiveOn === null || r.effectiveOn <= day) && (r.expiresOn === null || day < r.expiresOn));
 }
 
-/**
- * Rows with the ids of their merge winners, less the seed's rows a person has overruled: once two entities are one, a
- * fact a person revoked or ended on either no longer stands on the seed's row for the other.
- */
-export function withoutOverruled(rows: readonly RelationRow[]): RelationRow[] {
-  const undone = new Set(rows.filter((r) => r.status === "revoked" || r.expiresOn !== null).map((r) => relationFact(r)));
-  return rows.filter((r) => r.origin !== "seed" || r.status === "revoked" || r.expiresOn !== null || !undone.has(relationFact(r)));
-}
-
 /** Kinds an entity has one of at a time; a mine on a border has one place in each country. */
 export const SINGLE: ReadonlySet<RelationKind> = new Set(["part_of", "parent", "located_in"]);
-
-/** Of rows that hold on one day: where a merge brought together two of a SINGLE kind, a person's stands, not the seed's. */
-export function personFirst(rows: readonly RelationRow[]): RelationRow[] {
-  const slot = (r: RelationRow) => `${r.entityId} ${r.kind} ${r.kind === "located_in" ? r.value!.slice(0, 2) : ""}`;
-  const taken = new Set(rows.filter((r) => r.origin === "admin" && SINGLE.has(r.kind)).map(slot));
-  return rows.filter((r) => r.origin === "admin" || !taken.has(slot(r)));
-}
 
 /** What a stored row says about whether the seed may add beside it. */
 export type StoredRelation = Pick<RelationRow, "entityId" | "kind" | "targetId" | "value" | "expiresOn" | "origin" | "status">;
@@ -36,10 +20,13 @@ export type StoredRelation = Pick<RelationRow, "entityId" | "kind" | "targetId" 
 export const relationFact = (r: StoredRelation, resolve: (id: string) => string | null = (id) => id) =>
   `${resolve(r.entityId)} ${r.kind} ${r.targetId ? resolve(r.targetId) : r.value}`;
 
+/** Whether a person made, revoked or ended this row; the seed itself neither revokes nor ends one. */
+const touched = (r: StoredRelation) => r.origin === "admin" || r.status === "revoked" || r.expiresOn !== null;
+
 /**
  * The seed rows a load may add: those whose fact is not stored in any state, on an entity whose relations of that kind
  * no person has touched. A row a person added, revoked or ended means that person has settled that kind for that
- * entity, and a later release of the seed adds nothing to it. The seed itself neither revokes nor ends a row. Ids are
+ * entity, and a later release of the seed adds nothing to it. Ids are
  * compared after merges, so a seed row on a merged entity cannot undo what a person did on the winner; one that names
  * a retired or absent entity is left out.
  */
@@ -49,9 +36,50 @@ export function addableRelations(
   resolve: (id: string) => string | null = (id) => id,
 ): RelationRow[] {
   const group = (r: StoredRelation) => `${resolve(r.entityId)} ${r.kind}`;
-  const settled = new Set(stored.filter((r) => r.origin === "admin" || r.status === "revoked" || r.expiresOn !== null).map(group));
+  const settled = new Set(stored.filter(touched).map(group));
   const present = new Set(stored.map((r) => relationFact(r, resolve)));
   return seed.filter(
     (r) => resolve(r.entityId) && (r.targetId === null || resolve(r.targetId)) && !settled.has(group(r)) && !present.has(relationFact(r, resolve)),
   );
+}
+
+/** Days a fact holds: from effectiveOn until the day before expiresOn; an absent side is open. */
+export interface Span {
+  effectiveOn?: string | null;
+  expiresOn?: string | null;
+}
+
+/** Whether two spans share a day. */
+export function overlaps(a: Span, b: Span): boolean {
+  return (!a.effectiveOn || !b.expiresOn || a.effectiveOn < b.expiresOn) && (!b.effectiveOn || !a.expiresOn || b.effectiveOn < a.expiresOn);
+}
+
+/**
+ * The library's relations as they read after merges: the stored rows and the seed rows a load would add, each under the
+ * ids of the merge winners. Where entities were merged, a seed row no person touched gives way to a person's row that
+ * came from the other one:
+ * - the same fact revoked, or entered or ended for days the seed's row covers too (another share, an end);
+ * - of a kind there is one of, a row a person entered for days the seed's row covers too, also once it has ended.
+ * Everything else stands: revoking one owner, or adding one, leaves the other owners of both. Rows that name a retired
+ * entity, or that a merge turned on themselves, are left out. Nothing stored changes, so undoing the merge brings back
+ * what each entity had.
+ */
+export function mergedRelations(seed: readonly RelationRow[], stored: readonly RelationRow[], resolve: (id: string) => string | null): RelationRow[] {
+  const all = [...stored, ...addableRelations(seed, stored, resolve)].map((raw) => ({
+    raw,
+    row: { ...raw, entityId: resolve(raw.entityId) ?? "", targetId: raw.targetId && resolve(raw.targetId) },
+  }));
+  const byPeople = all.filter((r) => touched(r.raw));
+  const slot = (r: RelationRow) => `${r.entityId} ${r.kind} ${r.kind === "located_in" ? r.value!.slice(0, 2) : ""}`;
+  const givesWay = ({ raw, row }: (typeof all)[number]) =>
+    byPeople.some((p) => {
+      if (p.row.entityId !== row.entityId || p.row.kind !== row.kind) return false;
+      if (p.raw.status === "active" && !overlaps(p.raw, raw)) return false;
+      if (relationFact(p.row) === relationFact(row)) return relationFact(p.raw) !== relationFact(raw);
+      return SINGLE.has(row.kind) && p.raw.entityId !== raw.entityId && p.raw.origin === "admin" && p.raw.status === "active" && slot(p.row) === slot(row);
+    });
+  return all
+    .filter(({ raw, row }) => row.entityId && (raw.targetId === null || row.targetId) && row.entityId !== row.targetId)
+    .filter((r) => touched(r.raw) || !givesWay(r))
+    .map((r) => r.row);
 }

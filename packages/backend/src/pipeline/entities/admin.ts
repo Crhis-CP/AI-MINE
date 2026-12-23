@@ -9,7 +9,7 @@
 import { audit } from "../../admin/auth.ts";
 import { sql } from "../../db.ts";
 import type { RelationKind, RelationRow } from "./model.ts";
-import { COMPANY_OR_ASSET, SINGLE } from "./relations.ts";
+import { COMPANY_OR_ASSET, overlaps, type Span, SINGLE } from "./relations.ts";
 import { relationsForEdit } from "./store.ts";
 
 export type MergeRefusal =
@@ -169,18 +169,14 @@ const JOINS: Record<RelationKind, { from: "asset" | "company" | "any"; to: "asse
   mineral: { from: "asset", to: null },
 };
 
-type Day = string | null | undefined;
-/** Whether a span that starts on `start` begins before one that ends on `end`; an open side always does. */
-const before = (start: Day, end: Day) => !start || !end || start < end;
-
-/** Whether, on some day from `start` until `end`, `id` is `whole` or belongs to it, however many steps up. */
-function belongsTo(rows: readonly RelationRow[], id: string, whole: string, start: Day, end: Day, seen: readonly string[] = []): boolean {
+/** Whether, on some day of `span`, `id` is `whole` or belongs to it, however many steps up. */
+function belongsTo(rows: readonly RelationRow[], id: string, whole: string, span: Span, seen: readonly string[] = []): boolean {
   if (id === whole) return true;
   return rows.some((r) => {
-    if (r.entityId !== id || !r.targetId || seen.includes(id)) return false;
-    const from = before(start, r.effectiveOn) ? (r.effectiveOn ?? start) : start;
-    const until = before(end, r.expiresOn) ? (end ?? r.expiresOn) : r.expiresOn;
-    return before(from, until) && belongsTo(rows, r.targetId, whole, from, until, [...seen, id]);
+    if (r.entityId !== id || !r.targetId || seen.includes(id) || !overlaps(r, span)) return false;
+    const starts = [r.effectiveOn, span.effectiveOn].filter((d) => d != null).sort();
+    const ends = [r.expiresOn, span.expiresOn].filter((d) => d != null).sort();
+    return belongsTo(rows, r.targetId, whole, { effectiveOn: starts.at(-1), expiresOn: ends[0] }, [...seen, id]);
   });
 }
 
@@ -214,14 +210,18 @@ export async function addRelation(input: {
     if ((joins.from !== "any" && from.kind !== joins.from) || (to && to.kind !== joins.to) || entityId === target) throw new RelationRefused("wrong_kind");
     const active = (await relationsForEdit(tx)).filter((r) => r.kind === kind && r.status === "active");
     // Rows that hold at some time the new one would.
-    const beside = active
-      .filter((r) => r.entityId === entityId && before(r.effectiveOn, input.expiresOn) && before(input.effectiveOn, r.expiresOn))
-      .map((r) => (r.targetId ?? r.value)!);
+    const beside = active.filter((r) => r.entityId === entityId && overlaps(r, input)).map((r) => (r.targetId ?? r.value)!);
     if (beside.includes(object)) throw new RelationRefused("exists");
     const clash = kind === "located_in" ? beside.some((place) => place.slice(0, 2) === object.slice(0, 2)) : beside.length > 0;
     if (SINGLE.has(kind) && clash) throw new RelationRefused("only_one");
-    if (target && (kind === "part_of" || kind === "parent") && belongsTo(active, target, entityId, input.effectiveOn, input.expiresOn))
-      throw new RelationRefused("circular");
+    if (target && (kind === "part_of" || kind === "parent") && belongsTo(active, target, entityId, input)) throw new RelationRefused("circular");
+    // A seed row of this entity's own that the new one contradicts is one a merge set aside, or the checks above would
+    // have refused. It is revoked here, so that it does not come back when the merge is undone.
+    await tx`UPDATE entities.relations SET status = 'revoked', revoked_at = now(), revoked_by = ${actor}, revoked_reason = ${reason},
+        updated_at = now(), updated_by = ${actor}
+      WHERE entity_id = ${entityId} AND kind = ${kind} AND origin = 'seed' AND status = 'active' AND expires_on IS NULL
+        AND (effective_on IS NULL OR ${input.expiresOn ?? null}::date IS NULL OR effective_on < ${input.expiresOn ?? null}::date)
+        AND (coalesce(target_id, value) = ${object} OR (${SINGLE.has(kind)}::boolean AND (value IS NULL OR left(value, 2) = left(${object}, 2))))`;
     const [row] = await tx<{ id: number }[]>`
       INSERT INTO entities.relations (entity_id, kind, target_id, value, share, source_url, checked_on, effective_on, expires_on, origin, updated_by)
       VALUES (${entityId}, ${kind}, ${target}, ${target ? null : object}, ${input.share ?? null}, ${sourceUrl}, ${checkedOn}::date,
