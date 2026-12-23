@@ -308,17 +308,18 @@ test("the balance job keeps the day ledger, and the overview shows it next to ou
   });
   await readAccountBalances({ now: now - 60 * 60_000, fetch: answer("50.00", "2.00") });
   await readAccountBalances({ now: now - 30 * 60_000, fetch: answer("48.80", "0.80") });
+  // Where the ledger puts what the second reading found: up to five minutes past midnight in Beijing, still the day before.
+  const charged = now - 35 * 60_000;
   const [receipt] = await sql<{ id: string }[]>`INSERT INTO receipts(logical_key, service, model, purpose, status)
     VALUES(${`ov-spend-${now}`}, 'llm', 'deepseek-flash', 'analyze', 'received') RETURNING id::text`;
-  // At the moment of the second reading: a quarter of an hour before it is yesterday, just after midnight in Beijing.
   await sql`INSERT INTO receipt_attempts(receipt_id, attempt, service, model, status, usage, cost, currency, cost_basis, started_at)
     VALUES(${receipt!.id}, 1, 'llm', 'deepseek-flash', 'received',
-      ${sql.json({ prompt_cache_hit_tokens: 9000, prompt_cache_miss_tokens: 1000, completion_tokens: 500 } as never)}, 1.18, 'CNY', 'estimated', ${new Date(now - 30 * 60_000)})`;
+      ${sql.json({ prompt_cache_hit_tokens: 9000, prompt_cache_miss_tokens: 1000, completion_tokens: 500 } as never)}, 1.18, 'CNY', 'estimated', ${new Date(charged)})`;
 
   const o = OpsOverview.parse(await opsOverview(now));
   const deepseek = o.model_spend!.find((p) => p.service === "deepseek")!;
   assert.equal(deepseek.days.length, 14);
-  const today = deepseek.days.find((d) => d.day === beijingDate(now - 30 * 60_000))!;
+  const today = deepseek.days.find((d) => d.day === beijingDate(charged))!;
   assert.deepEqual(today.platform, { spent: 1.2, topped_up: 0, complete: false });
   assert.ok(today.ledger.spent >= 1.18 && today.ledger.calls >= 1 && today.ledger.cache_hit_tokens >= 9000);
   assert.equal(o.balance!.accounts[0]!.granted, 0.8);

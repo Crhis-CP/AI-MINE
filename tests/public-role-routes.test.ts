@@ -161,7 +161,7 @@ test("every registered public GET reaches its documented data fixture or explici
     assert.ok(toolText.includes("PR9"), toolText.slice(0, 300));
     assert.doesNotMatch(toolText, /"isError":true/);
     const connections = await roleConnections(f);
-    assert.equal(connections.public_read, 1);
+    assert.equal(connections.public_read, 2, "one for the readers, one for the look behind the health answer");
     assert.equal(connections.feedback_write, 0);
     t.diagnostic(JSON.stringify({ GET: app.routes.length, connections }));
   } finally {
