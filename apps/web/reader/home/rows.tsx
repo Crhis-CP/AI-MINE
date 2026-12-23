@@ -152,7 +152,7 @@ function Event({ row, line }: { row: Row; line: EventLine | undefined }) {
         <IntentLink to={page} onClick={readRow(row)} className={TEXT_BUTTON}>
           {words.unfold} <Icon name="arrowRight" size={16} />
         </IntentLink>
-        <KeepRow event={row.event} report={row.top.item.id} step={line?.step ?? null} />
+        <KeepRow event={row.event} report={row.top.item.id} place={line?.place} />
         {progress && progress.background > 0 && (
           <IntentLink to={`${page}#${SECTION.background}`} onClick={readRow(row)} className={TEXT_BUTTON}>
             {words.background(progress.background)} <Icon name="chevronRight" size={16} />
@@ -221,7 +221,7 @@ function Detail({ row, line, quoted, filters }: { row: Row; line: EventLine | un
         <IntentLink to={href} onClick={() => markRead(item.id)} className={TEXT_BUTTON}>
           {words.readThis} <Icon name="arrowRight" size={16} />
         </IntentLink>
-        {!row.event && <KeepRow event={null} report={item.id} step={null} />}
+        {!row.event && <KeepRow event={null} report={item.id} />}
         {source && (
           <a
             href={source.url}

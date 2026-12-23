@@ -395,6 +395,8 @@ export function v3StoryFromSite(site: Site, now = new Date()) {
       day: step.day,
       occurred_at: step.occurredAt ?? null,
       first_report_at: step.firstReportAt ?? latest,
+      // A test that says nothing of it: the site had the step when it was first reported.
+      first_public_at: step.firstPublicAt === undefined ? (step.firstReportAt ?? latest) : step.firstPublicAt,
       report_count: step.reportCount ?? 1,
       representative_id: step.representative.id,
     })),

@@ -9,6 +9,7 @@ import { V3Story } from "@amp/contracts/http/v3";
 import { beijingDate } from "@amp/contracts/time";
 import { readerPageHeaders } from "../../app/lib/api.server.ts";
 import { scrollToAnchor } from "../../app/lib/motion.ts";
+import { placeOf } from "../../app/lib/tracking-progress.ts";
 import { type Locale, localeOf, localizedPath } from "../i18n/locale.ts";
 import { PhoneBar, useToast } from "../item/tools.tsx";
 import { itemWords } from "../item/words.ts";
@@ -96,13 +97,13 @@ function StoryBody({ story, title, base, locale }: { story: Story; title: string
   const [toast, say] = useToast();
   const [more, setMore] = useState(false);
   const timeline = useTimelineState();
-  const leftAt = useReaderPlace(story);
+  const since = useReaderPlace(story);
   const heat = heatKnown(story, today);
   const changes = useMemo(() => statedChanges(story), [story]);
   const url = `${base}${to(`/story/${story.id}`)}`;
   const standsAt = useStandsAt()(story);
   const shared = useMemo<Shared>(
-    () => ({ id: story.id, step: story.developments[0]?.fact_id, title: story.title, url, outline: storyOutline(story, words, url, standsAt), say }),
+    () => ({ id: story.id, place: placeOf(story.developments), title: story.title, url, outline: storyOutline(story, words, url, standsAt), say }),
     [story, words, url, standsAt, say],
   );
 
@@ -149,7 +150,7 @@ function StoryBody({ story, title, base, locale }: { story: Story; title: string
           </StoryHeading>
           <Changes changes={changes} className="order-2 lg:order-none" />
           <Summary story={story} className="order-4 lg:order-none" />
-          <Timeline story={story} state={timeline} leftAt={leftAt} className="order-5 lg:order-none" />
+          <Timeline story={story} state={timeline} since={since} className="order-5 lg:order-none" />
           <Background story={story} className="order-10 lg:order-none" />
         </div>
         <aside className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-5">

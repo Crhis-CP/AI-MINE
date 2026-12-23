@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { copyText } from "../../app/lib/clipboard.ts";
 import { feedbackPath } from "../../app/lib/feedback-origin.ts";
-import { placeIn, seeStory, toggleTracked, useIsTracked } from "../../app/lib/tracking.ts";
-import { progressSince } from "../../app/lib/tracking-progress.ts";
+import { type Place, placeIn, seeStory, toggleTracked, useIsTracked } from "../../app/lib/tracking.ts";
+import { placeOf, progressSince } from "../../app/lib/tracking-progress.ts";
 import { Menu, MenuItem, Sheet, shareOrCopy } from "../item/tools.tsx";
 import { itemWords } from "../item/words.ts";
 import { useEntryState } from "../lib/entry-state.ts";
@@ -15,26 +15,38 @@ import { Icon } from "../shell/icons.tsx";
 import type { Story } from "./model.ts";
 import { useStoryView } from "./view.tsx";
 
-/**
- * Opening the page of a tracked event is having looked at it, up to the step it stands at. Returns the step it stood at
- * when the reader looked before, if it has moved since; null when nothing here is new to them.
- */
-export function useReaderPlace({ id, developments }: Pick<Story, "id" | "developments">): string | null {
-  const [left, setLeft] = useEntryState<string | null>("left-at", null);
-  const keep = useRef(setLeft);
-  keep.current = setLeft;
+/** What has changed in the event since the reader looked before; nothing marked when it is all known to them. */
+export interface SinceLast {
+  /** The step it stood at then, now that others stand above it. */
+  leftAt: string | null;
+  /** The new steps that stand under that one: they came late, of an earlier day. */
+  added: readonly string[];
+}
+const NOTHING_NEW: SinceLast = { leftAt: null, added: [] };
+
+/** Opening the page of a tracked event is having looked at it as it stands. Returns what was new to the reader when they did. */
+export function useReaderPlace({ id, developments }: Pick<Story, "id" | "developments">): SinceLast {
+  const [since, setSince] = useEntryState<SinceLast>("since-last", NOTHING_NEW);
+  const keep = useRef(setSince);
+  keep.current = setSince;
   useEffect(() => {
     const place = placeIn(id);
     if (!place) return;
     const { steps, before } = progressSince({ developments, development_count: developments.length, first_development: null }, place);
-    if (steps.length && before) keep.current(before.fact_id);
-    seeStory(id, developments[0]?.fact_id);
+    if (steps.length && before) {
+      const stood = developments.indexOf(before);
+      keep.current({
+        leftAt: stood > 0 ? before.fact_id : null,
+        added: steps.filter((step) => developments.indexOf(step) > stood).map((step) => step.fact_id),
+      });
+    }
+    seeStory(id, placeOf(developments));
   }, [id, developments]);
-  return left;
+  return since;
 }
 
 /** Kept in this browser only (app/lib/tracking.ts). */
-function TrackButton({ id, step, say, onError }: Pick<Shared, "id" | "step" | "say"> & { onError: (message: string | null) => void }) {
+function TrackButton({ id, place, say, onError }: Pick<Shared, "id" | "place" | "say"> & { onError: (message: string | null) => void }) {
   const { words, locale } = useStoryView();
   const tracked = useIsTracked(id);
   const [pressed, setPressed] = useState(false);
@@ -43,7 +55,7 @@ function TrackButton({ id, step, say, onError }: Pick<Shared, "id" | "step" | "s
       type="button"
       aria-pressed={tracked}
       onClick={() => {
-        const result = toggleTracked(id, step);
+        const result = toggleTracked(id, place);
         setPressed(true);
         onError(result.ok ? null : storeMessage(result.message, locale));
         if (result.ok) say(result.added ? words.nowTracked : words.notTracked);
@@ -58,8 +70,8 @@ function TrackButton({ id, step, say, onError }: Pick<Shared, "id" | "step" | "s
 
 export interface Shared {
   id: string;
-  /** The step the event stands at. */
-  step: string | undefined;
+  /** Where a reader who begins to track it now stands. */
+  place: Place;
   title: string;
   url: string;
   /** The outline as text, for a chat or a note. */

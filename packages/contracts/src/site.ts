@@ -204,6 +204,8 @@ interface StoryFactViewCore {
   title: string;
   occurredAt: string | null;
   firstReportAt: string;
+  /** When the site first had a public report of it (TASK-1043); null where that was before it kept the time. */
+  firstPublicAt?: string | null;
   reportCount: number;
   representative: StoryReportView;
 }

@@ -13,6 +13,7 @@ import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { nearestIn, ScrubPlot, ScrubTip, useScrub } from "../parts/scrub.tsx";
 import { Select } from "../parts/select.tsx";
 import { Icon } from "../shell/icons.tsx";
+import type { SinceLast } from "./actions.tsx";
 import { type DayStrip, dayStrip, listedReports, officialReports, type Report, reportTime, type Step, type Story, stepReports } from "./model.ts";
 import { Byline, Calm, Section, useMarks } from "./parts.tsx";
 import { SECTION } from "./sections.ts";
@@ -59,11 +60,11 @@ const STEP_REPORTS_SHOWN = 5;
 interface TimelineProps {
   story: Story;
   state: TimelineState;
-  /** The step the event stood at when this reader looked at it before (useReaderPlace). */
-  leftAt: string | null;
+  /** What is new to a reader who tracks the event (useReaderPlace). */
+  since: SinceLast;
 }
 
-export function Timeline({ story, state, leftAt, className }: TimelineProps & { className?: string }) {
+export function Timeline({ story, state, since, className }: TimelineProps & { className?: string }) {
   const { words, locale, today } = useStoryView();
   const strip = useMemo(() => dayStrip(story.reports, story.report_count, today), [story.reports, story.report_count, today]);
   // An address shared from the old page's "全部报道" opens on the reports.
@@ -112,7 +113,7 @@ export function Timeline({ story, state, leftAt, className }: TimelineProps & { 
         <Strip strip={strip} day={state.view === "reports" ? state.day : null} onDay={(day) => state.showReports({ day: day === state.day ? null : day })} />
       )}
       <div className={strip ? undefined : "mt-4"}>
-        {state.view === "steps" ? <Steps story={story} state={state} leftAt={leftAt} /> : <Reports story={story} state={state} />}
+        {state.view === "steps" ? <Steps story={story} state={state} since={since} /> : <Reports story={story} state={state} />}
       </div>
     </Section>
   );
@@ -168,17 +169,20 @@ function Strip({ strip, day: chosen, onDay }: { strip: DayStrip; day: string | n
   );
 }
 
-function Steps({ story, state, leftAt }: TimelineProps) {
+function Steps({ story, state, since }: TimelineProps) {
   const { words } = useStoryView();
   const [shown, setShown] = useEntryState("steps", STEPS_SHOWN);
   const { list, revealFrom } = useReveal<HTMLOListElement>();
-  const steps = story.developments.slice(0, shown),
+  // A step that came late is in sight from the start, however far down its day puts it.
+  const through = story.developments.reduce((end, step, i) => (since.added.includes(step.fact_id) ? Math.max(end, i + 1) : end), shown);
+  const steps = story.developments.slice(0, through),
     more = Math.min(STEPS_MORE, story.developments.length - steps.length);
   return (
     <>
       <ol ref={list} className="ev-path">
         {steps.map((step, i) => {
-          const leftHere = i > 0 && step.fact_id === leftAt;
+          const leftHere = step.fact_id === since.leftAt,
+            added = since.added.includes(step.fact_id);
           return (
             <StepRow
               key={step.fact_id}
@@ -186,7 +190,8 @@ function Steps({ story, state, leftAt }: TimelineProps) {
               story={story}
               now={i === 0 && story.status !== "settled"}
               leftHere={leftHere}
-              sameDay={step.day === steps[i - 1]?.day && !leftHere}
+              added={added}
+              sameDay={step.day === steps[i - 1]?.day && !leftHere && !added}
               open={state.openSteps.includes(step.fact_id)}
               onToggle={() => state.toggleStep(step.fact_id)}
             />
@@ -198,7 +203,7 @@ function Steps({ story, state, leftAt }: TimelineProps) {
           type="button"
           onClick={() => {
             revealFrom(steps.length);
-            setShown(shown + STEPS_MORE);
+            setShown(steps.length + STEPS_MORE);
           }}
           className={`${TEXT_BUTTON} ml-8 mt-2`}
         >
@@ -214,6 +219,7 @@ function StepRow({
   story,
   now,
   leftHere,
+  added,
   sameDay,
   open,
   onToggle,
@@ -223,6 +229,8 @@ function StepRow({
   now: boolean;
   /** What is above it has come since the reader looked before. */
   leftHere: boolean;
+  /** It has come since then itself, and stands below. */
+  added: boolean;
   sameDay: boolean;
   open: boolean;
   onToggle: () => void;
@@ -241,9 +249,18 @@ function StepRow({
     </span>
   );
   return (
-    <li data-development={step.fact_id} data-now={now ? "" : undefined} data-left={leftHere ? "" : undefined} data-same-day={sameDay ? "" : undefined}>
+    <li
+      data-development={step.fact_id}
+      data-now={now ? "" : undefined}
+      data-left={leftHere ? "" : undefined}
+      data-added={added ? "" : undefined}
+      data-same-day={sameDay ? "" : undefined}
+    >
       {leftHere && <p className="ev-left">{words.leftHere}</p>}
-      <p className={sameDay ? "sr-only" : `num pb-0.5 text-[13px] font-semibold leading-[18px] ${now ? "text-accent-ink" : "text-ink-3"}`}>{day(step.day)}</p>
+      <p className={sameDay ? "sr-only" : `num pb-0.5 text-[13px] font-semibold leading-[18px] ${now ? "text-accent-ink" : "text-ink-3"}`}>
+        {day(step.day)}
+        {added && <span className="text-accent-ink"> · {words.added}</span>}
+      </p>
       <h3>
         {reports.length > 0 ? (
           <button type="button" aria-expanded={open} onClick={onToggle} className={row}>

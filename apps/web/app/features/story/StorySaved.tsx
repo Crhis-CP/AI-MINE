@@ -12,7 +12,8 @@ export function StoryTrackButton({ id, step }: { id: string; step: string | unde
   const tr = useTr();
   const tracked = useIsTracked(id);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => seeStory(id, step), [id, step]);
+  // This page is not told when the site had each step: the clock stands in for that.
+  useEffect(() => seeStory(id, step ? { step } : {}), [id, step]);
   return (
     <span>
       <button
@@ -20,7 +21,7 @@ export function StoryTrackButton({ id, step }: { id: string; step: string | unde
         aria-pressed={tracked}
         className="min-h-9 text-[13px] text-accent"
         onClick={() => {
-          const result = toggleTracked(id, step);
+          const result = toggleTracked(id, step ? { step } : {});
           setError(result.ok ? null : result.message);
         }}
       >

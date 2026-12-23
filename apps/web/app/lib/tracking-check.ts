@@ -3,8 +3,9 @@
 import type { z } from "zod";
 import type { V3StoryCard } from "@amp/contracts/http/v3";
 import { apiFetch } from "./http.ts";
-import { changeTracking, markOf, trackedRefs } from "./tracking.ts";
-import { progressSince } from "./tracking-progress.ts";
+import type { LocalStarredItem } from "./local-state.ts";
+import { changeTracking, latestMark, markOf, trackedRefs } from "./tracking.ts";
+import { placeOf, progressSince } from "./tracking-progress.ts";
 
 export type TrackedStory = z.infer<typeof V3StoryCard>;
 
@@ -49,37 +50,46 @@ export async function readStories(ids: readonly string[], signal: AbortSignal): 
   return read;
 }
 
+/** The saved events that were read, each once with every reference that is this event now: several merged into one are one. */
+export function eventsRead(
+  refs: readonly LocalStarredItem[],
+  stories: ReadonlyMap<string, TrackedStory>,
+): Array<{ story: TrackedStory; refs: LocalStarredItem[] }> {
+  const events = new Map<string, { story: TrackedStory; refs: LocalStarredItem[] }>();
+  for (const ref of refs) {
+    const story = stories.get(ref.id);
+    if (story) events.set(story.id, { story, refs: [...(events.get(story.id)?.refs ?? []), ref] });
+  }
+  return [...events.values()];
+}
+
 /**
- * Keeps what a reading taught: which events have moved, what they were merged into, and for one that has not moved since
- * it was saved the step it stands at, so that from now on its steps tell and not the clock. An event looked at after the
- * question was asked is left alone: the answer may be older than what the reader has seen.
+ * Keeps what a reading taught: which events have moved, each counted once and from the place the board counts from, what
+ * they were merged into, and for one that has not moved since it was saved how it stands, so that from now on its steps
+ * tell and not the clock. An answer older than what the reader has seen of an event since they asked says nothing new.
  */
 export function noteReading({ askedAt, stories, failed }: StoriesRead, { visiting = false } = {}): void {
   const refs = trackedRefs();
   changeTracking((now) => {
     const marks = { ...now.marks },
-      changed = new Map<string, string>();
-    for (const ref of refs) {
-      const story = stories.get(ref.id);
-      if (!story) {
-        if (failed.has(ref.id) && now.check?.changed.includes(ref.id)) changed.set(ref.id, ref.id);
-        continue;
+      changed: string[] = [];
+    for (const { story, refs: own } of eventsRead(refs, stories)) {
+      const moved = progressSince(story, latestMark(own, now.marks)!).steps.length > 0;
+      if (moved) changed.push(own[0]!.id);
+      for (const ref of own) {
+        const { into: _into, ...mark } = markOf(ref, now.marks);
+        marks[ref.id] = {
+          ...mark,
+          ...(!moved && !mark.step && Date.parse(mark.at) <= askedAt && placeOf(story.developments)),
+          ...(story.id !== ref.id.toLowerCase() && { into: story.id }),
+        };
       }
-      const { into: _into, ...mark } = markOf(ref, now.marks);
-      if (Date.parse(mark.at) > askedAt) continue;
-      const moved = progressSince(story, mark).steps.length > 0;
-      // Two saved events merged into one are one change.
-      if (moved && !changed.has(story.id)) changed.set(story.id, ref.id);
-      marks[ref.id] = {
-        ...mark,
-        ...(!moved && !mark.step && story.developments[0] && { step: story.developments[0].fact_id }),
-        ...(story.id !== ref.id.toLowerCase() && { into: story.id }),
-      };
     }
+    for (const { id } of refs) if (failed.has(id) && now.check?.changed.includes(id)) changed.push(id);
     return {
       marks,
-      visit: visiting && now.visit && changed.size > 0 ? { ...now.visit, changed: true } : now.visit,
-      check: { at: new Date().toISOString(), changed: [...changed.values()] },
+      visit: visiting && now.visit && changed.length > 0 ? { ...now.visit, changed: true } : now.visit,
+      check: { at: new Date().toISOString(), changed },
     };
   });
 }

@@ -4,6 +4,8 @@
 import type { z } from "zod";
 import type { V3Milestones, V3StoryCard } from "@amp/contracts/http/v3";
 import { beijingDate } from "@amp/contracts/time";
+import type { Place } from "../../app/lib/tracking.ts";
+import { placeOf } from "../../app/lib/tracking-progress.ts";
 import type { Card } from "../feed/card.tsx";
 import { type Soon, type StatedNext, upcoming } from "../lib/dates.ts";
 
@@ -16,8 +18,8 @@ export interface EventLine {
   outlets: number;
   /** The soonest day its reports name, close enough to be worth a word in the row. */
   next: StatedNext | null;
-  /** The step it stands at, where a reader who tracks it begins. */
-  step: string | null;
+  /** How it stands, where a reader who begins to track it here starts from. */
+  place: Place;
 }
 /** What is known of the events on the list, by the id each has now. */
 export interface EventLines {
@@ -35,7 +37,7 @@ export function eventLine(story: Pick<StoryCard, "title" | "report_count" | "sou
     reports: story.report_count,
     outlets: story.source_count,
     next: soon && { what: soon.what, when: soon.when, day: soon.day },
-    step: story.developments[0]?.fact_id ?? null,
+    place: placeOf(story.developments),
   };
 }
 /** Later answers are the newer ones. */

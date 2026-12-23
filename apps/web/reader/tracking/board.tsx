@@ -7,6 +7,7 @@ import { Link } from "react-router";
 import { beijingDate } from "@amp/contracts/time";
 import { type LocalStarredItem, removeStar, type SaveResult, toggleStar, useStarred } from "../../app/lib/local-state.ts";
 import { setDone, useTracking } from "../../app/lib/tracking.ts";
+import { placeOf } from "../../app/lib/tracking-progress.ts";
 import { type Locale, localizedPath } from "../i18n/locale.ts";
 import { dayLabel, daysBetween, periodLabel, spanLabel, type Upcoming } from "../lib/dates.ts";
 import { useEntryState } from "../lib/entry-state.ts";
@@ -142,17 +143,19 @@ function CardBody({ entry, today, locale, lang }: { entry: Tracked; today: strin
       </>
     );
   const [latest] = progress.steps;
+  // It stands where it stood: what is new came late, of a day before that.
+  const late = latest !== story.developments[0];
   return (
     <>
       <dl className="mt-3 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-2.5 gap-y-2 rounded-tile bg-accent-softer px-3.5 py-3 text-[15px] leading-[22px]">
-        {progress.before && (
+        {!late && progress.before && (
           <div className="contents text-ink-3">
             <dt className="font-semibold">{words.before}</dt>
             <dd lang={lang}>{progress.before.title}</dd>
           </div>
         )}
         <div className="contents font-semibold text-ink">
-          <dt className="text-accent-ink">{words.now}</dt>
+          <dt className="text-accent-ink">{late ? words.added : words.now}</dt>
           <dd lang={lang}>{latest!.title}</dd>
         </div>
       </dl>
@@ -414,14 +417,16 @@ export function Board({
   });
 
   const onDone = (entry: Tracked) => {
-    const undo = entry.lane === "done";
-    left.current = { lane: entry.lane, index: columns[entry.lane].indexOf(entry) };
-    moving(root.current, () =>
+    const undo = entry.lane === "done",
+      index = columns[entry.lane].indexOf(entry);
+    moving(root.current, () => {
+      // Noted as the card goes: the browser first takes a picture of the board, and the page may be drawn again meanwhile.
+      left.current = { lane: entry.lane, index };
       setDone(
         entry.refs.map((ref) => ref.id),
-        undo ? null : (entry.story.developments[0]?.fact_id ?? null),
-      ),
-    );
+        undo ? null : placeOf(entry.story.developments),
+      );
+    });
     say(undo ? words.movedBack : words.movedToDone);
   };
   const report = (results: SaveResult[]) => {

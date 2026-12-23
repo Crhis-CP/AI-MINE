@@ -31,7 +31,9 @@ const ZH = {
   byState: "按进展看",
   before: "之前",
   now: "现在",
-  steps: (n: number, more: boolean) => (more ? `又走了不止 ${n} 步` : `又走了 ${n} 步`),
+  /** What came late, of a day before the step it stands at. */
+  added: "补上",
+  steps: (n: number, more: boolean) => (more ? `多了不止 ${n} 步` : `多了 ${n} 步`),
   next: "下一步",
   left: (n: number) => (n === 0 ? "，就是今天" : `，还有 ${n} 天`),
   noNext: "还没有写明的下一步",
@@ -87,6 +89,7 @@ const EN: TrackingWords = {
   byState: "By progress",
   before: "Before",
   now: "Now",
+  added: "Added",
   steps: (n, more) => `${more ? "More than " : ""}${n} new ${n === 1 ? "step" : "steps"}`,
   next: "Next:",
   left: (n) => (n === 0 ? " (today)" : n === 1 ? " (in 1 day)" : ` (in ${n} days)`),

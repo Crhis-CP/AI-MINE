@@ -284,6 +284,8 @@ const V3StoryStep = z.strictObject({
   day: z.iso.date(),
   occurred_at: instant.nullable(),
   first_report_at: instant,
+  /** When this site first had a public report of it, however long after that; null where it had one before it kept the time. */
+  first_public_at: instant.nullable(),
   report_count: z.int().positive(),
 });
 const V3StoryState = {

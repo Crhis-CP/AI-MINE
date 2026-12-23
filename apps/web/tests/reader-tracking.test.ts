@@ -33,8 +33,11 @@ const ahead = (days: number) => beijingDate(new Date(NOW + days * DAY).toISOStri
 
 // ── What the synthetic API publishes ─────────────────────────────────────────────────────────────────────────────
 const idOf = (n: number) => `40000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-/** An event as the site answers it, with a step first reported at each of `hours`, the newest first: `f1-3, f1-2, f1-1`. */
-function event(n: number, title: string, hours: number[], next: object[] = []) {
+/**
+ * An event as the site answers it, with a step first reported at each of `hours`, the newest first: `f1-3, f1-2, f1-1`.
+ * The site had each as it was reported, but for those `had` names: only so many hours ago.
+ */
+function event(n: number, title: string, hours: number[], next: object[] = [], had: Record<string, number> = {}) {
   const reports = hours.map((h, i) => ({
     id: `r${n}-${hours.length - i}`,
     title: `合成报道 ${n}-${hours.length - i}`,
@@ -67,6 +70,7 @@ function event(n: number, title: string, hours: number[], next: object[] = []) {
       title: `合成进展 ${r.factId.slice(1)}`,
       occurredAt: null,
       firstReportAt: r.publishedAt,
+      firstPublicAt: r.factId in had ? ago(had[r.factId]!) : r.publishedAt,
       reportCount: 1,
       representative: r,
     })),
@@ -81,9 +85,11 @@ const MOVED = event(1, "合成事件：矿区外溢后停产", [3, 10, 200]),
   WAITING = event(3, "合成事件：新矿投产计划", [60, 300], [{ what: "合成首批精矿", when: "2027年第一季度", day: null }]),
   DONE = event(4, "合成事件：股权收购完成", [80]),
   HEARD = event(5, "合成事件：矿山复产申请", [2, 100], [{ what: "合成复产听证", when: "下周", day: { start: ahead(8), end: null, by: false } }]);
+// Nine steps, the second of them told only two hours ago: it stands eighth.
+const LATE = event(6, "合成事件：排放案", [20, 30, 40, 50, 60, 70, 80, 90, 100], [], { "f6-2": 2 });
 const GONE = idOf(9);
 const MANY = Array.from({ length: 20 }, (_, i) => event(100 + i, `合成事件：${"东西南北"[i % 4]}${"山河湖海岭"[Math.floor(i / 4)]}铜矿`, [50 + i]));
-const events = new Map([MOVED, SOON, WAITING, DONE, HEARD, ...MANY].map((each) => [each.publicId, each]));
+const events = new Map([MOVED, SOON, WAITING, DONE, HEARD, LATE, ...MANY].map((each) => [each.publicId, each]));
 const ARTICLE = FeedItemSummary.parse({
   id: "newsA",
   title: "合成资讯甲",
@@ -168,12 +174,12 @@ const RETURNING = {
 };
 type Held = { stars: Ref[]; tracking: typeof RETURNING.tracking | null };
 
-async function open(width: number, held: Held = RETURNING) {
+async function open(width: number, held: Held = RETURNING, reducedMotion: "reduce" | "no-preference" = "reduce") {
   state.failing = false;
   const context = await browser.newContext({
     viewport: { width, height: 900 },
     timezoneId: "Asia/Shanghai",
-    reducedMotion: "reduce",
+    reducedMotion,
     ...(width === 390 && { hasTouch: true, isMobile: true }),
   });
   const blocked = await isolateBrowser(context, [webs.old.origin, webs.new.origin]);
@@ -322,6 +328,42 @@ test("opening an event is having seen it: its page shows where the reader had le
   await done();
 });
 
+test("a step told late counts as a change: the board says what was added, and the event's page marks it where it belongs", { timeout: 30_000 }, async () => {
+  for (const [width, locale] of [
+    [1440, "zh"],
+    [390, "en"],
+  ] as const) {
+    const words = trackingWords(locale),
+      story = storyWords(locale);
+    const { page, done } = await open(width, {
+      stars: [saved(LATE.publicId, 120)],
+      tracking: { ...RETURNING.tracking, marks: seenAt(6, 9, 20) },
+    });
+    await page.goto(address(locale), { waitUntil: "networkidle" });
+    const on = dayLabel(beijingDate(ago(90)), TODAY, locale === "en");
+    assert.equal(
+      flat(await card(page, LATE).innerText()),
+      flat(`${LATE.title} ${words.added} 合成进展 6-2 ${words.steps(1, false)} · ${on} ${words.seeChange} ${words.markDone}`),
+      "no before and now: it stands where it stood",
+    );
+    assert.equal(await headline(page), flat(words.since(words.yesterday, 1)));
+    await card(page, LATE).getByRole("link").click();
+    const added = page.locator("li[data-added]");
+    await expect(added).toHaveCount(1);
+    await expect(added).toHaveAttribute("data-development", "f6-2");
+    assert.equal(flat(await added.locator("p").first().innerText()), `${on} · ${story.added}`);
+    await expect(page.locator("li[data-left]")).toHaveCount(0);
+    // In sight without asking for more, past the six steps a page begins with; the one step after it is not.
+    await expect(page.locator("[data-development]")).toHaveCount(8);
+    await page.getByRole("button", { name: story.moreSteps(1) }).click();
+    await expect(page.locator("[data-development]")).toHaveCount(9);
+    assert.ok(await noSidewaysScroll(page));
+    await page.goBack();
+    await expect.poll(() => columns(page)).toMatchObject({ changed: [0], waiting: [1, LATE.publicId] });
+    await done();
+  }
+});
+
 test("an event that has moved keeps the day that is coming, and what is due says there is one more", { timeout: 30_000 }, async () => {
   const day = ahead(8);
   for (const [width, locale] of [
@@ -376,6 +418,33 @@ test("an event set aside goes to 已处理 until it moves, and back; one no long
   await bookmark.click();
   await page.reload({ waitUntil: "networkidle" });
   await expect.poll(() => columns(page)).toMatchObject({ waiting: [0], soon: [1, SOON.publicId] });
+  await done();
+});
+
+test("the keyboard goes on to the card that takes the place of one set aside, while the cards move", { timeout: 30_000 }, async () => {
+  const words = trackingWords("zh");
+  const held = { ...RETURNING, stars: [saved(HEARD.publicId, 90), ...RETURNING.stars] };
+  const { page, done } = await open(1440, held, "no-preference");
+  await page.goto(address("zh"), { waitUntil: "networkidle" });
+  assert.deepEqual((await columns(page)).changed, [2, HEARD.publicId, MOVED.publicId]);
+  await card(page, HEARD).getByRole("button", { name: words.markDone }).focus();
+  await page.keyboard.press("Enter");
+  await expect(card(page, MOVED).getByRole("link")).toBeFocused();
+  await expect.poll(() => columns(page)).toMatchObject({ changed: [1, MOVED.publicId], done: [2, HEARD.publicId, DONE.publicId] });
+  await done();
+});
+
+test("a page left open while the site moved on to another release comes afresh when a script of its own is gone", { timeout: 30_000 }, async () => {
+  const { page, done } = await open(1440);
+  let pages = 0;
+  page.on("request", (request) => {
+    if (request.isNavigationRequest()) pages++;
+  });
+  await page.route(/\/assets\/v3-shapes-/, (route) => route.fulfill({ status: 404, body: "" }), { times: 1 });
+  await page.route("**/api/health", (route) => route.fulfill({ json: { ok: true, release: "the-next-one" } }));
+  await page.goto(address("zh"), { waitUntil: "load" });
+  await expect.poll(() => columns(page).catch(() => null)).toMatchObject({ changed: [1, MOVED.publicId] });
+  assert.equal(pages, 2, "once");
   await done();
 });
 

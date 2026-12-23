@@ -205,6 +205,7 @@ function story(steps: number, rest: Partial<Parameters<typeof leadStory>[0]> = {
     day: `2026-12-${String(n).padStart(2, "0")}`,
     occurred_at: null,
     first_report_at: at("12-22 08:00"),
+    first_public_at: at("12-22 08:05"),
     report_count: 1,
   });
   const newest = Array.from({ length: steps }, (_, i) => step(steps - i));
@@ -227,9 +228,9 @@ function story(steps: number, rest: Partial<Parameters<typeof leadStory>[0]> = {
   };
 }
 
-test("a reader who tracks an event from the list begins at its newest step", () => {
-  assert.equal(eventLine(story(4), "2026-12-23").step, "f4");
-  assert.equal(eventLine({ title: "A", report_count: 1, source_count: 1, next: [], developments: [] }, "2026-12-23").step, null);
+test("a reader who tracks an event from the list begins at its newest step, knowing what the site had by then", () => {
+  assert.deepEqual(eventLine(story(4), "2026-12-23").place, { at: at("12-22 08:05"), step: "f4" });
+  assert.deepEqual(eventLine({ title: "A", report_count: 1, source_count: 1, next: [], developments: [] }, "2026-12-23").place, {});
 });
 
 test("the head of the page tells the newest three steps and the first, each once", () => {

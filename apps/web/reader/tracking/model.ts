@@ -3,8 +3,8 @@
 // answer (app/lib/tracking-check.ts) and the places this browser keeps (app/lib/tracking.ts).
 import type { LocalStarredItem } from "../../app/lib/local-state.ts";
 import { latestMark, type Mark } from "../../app/lib/tracking.ts";
-import type { TrackedStory } from "../../app/lib/tracking-check.ts";
-import { type Progress, progressSince } from "../../app/lib/tracking-progress.ts";
+import { eventsRead, type TrackedStory } from "../../app/lib/tracking-check.ts";
+import { hadSince, type Progress, progressSince } from "../../app/lib/tracking-progress.ts";
 import { type Soon, type Upcoming, upcoming } from "../lib/dates.ts";
 
 /** The columns in the order they are read: what has moved, what is due, what is still open, what is done with. */
@@ -41,13 +41,7 @@ export function trackedStories(
   marks: Record<string, Mark>,
   today: string,
 ): Tracked[] {
-  const byStory = new Map<string, LocalStarredItem[]>();
-  for (const ref of refs) {
-    const story = stories.get(ref.id);
-    if (story) byStory.set(story.id, [...(byStory.get(story.id) ?? []), ref]);
-  }
-  return [...byStory.values()].map((own) => {
-    const story = stories.get(own[0]!.id)!;
+  return eventsRead(refs, stories).map(({ story, refs: own }) => {
     const mark = latestMark(own, marks)!;
     const { soon, rest } = upcoming(story.next, today);
     const entry = {
@@ -63,10 +57,12 @@ export function trackedStories(
 }
 
 const time = (iso: string | null | undefined) => (iso ? Date.parse(iso) : 0);
+/** When the last of what is new in it reached this site. */
+const changedAt = ({ progress }: Tracked) => Math.max(...progress.steps.map(hadSince));
 /** Days to what comes next; what names no day comes after all that do. */
 const wait = ({ next }: Tracked) => next?.left ?? Number.MAX_SAFE_INTEGER;
 const ORDER: Record<Lane, (a: Tracked, b: Tracked) => number> = {
-  changed: (a, b) => time(b.progress.steps[0]!.first_report_at) - time(a.progress.steps[0]!.first_report_at),
+  changed: (a, b) => changedAt(b) - changedAt(a),
   soon: (a, b) => a.due!.left - b.due!.left,
   waiting: (a, b) => wait(a) - wait(b) || time(b.story.latest_at) - time(a.story.latest_at),
   done: (a, b) => time(b.doneAt) - time(a.doneAt),
@@ -97,8 +93,7 @@ export function headline(changed: readonly Tracked[], visit: { before: string | 
   if (!changed.length && visit?.changed) return { kind: "seen" };
   const before = visit?.before ?? null;
   if (!before) return { kind: "first", changed: changed.length };
-  // The oldest step not looked at yet decides: if it came after the last visit, so did all of them.
-  const allSince = changed.every(({ progress }) => time(progress.steps.at(-1)!.first_report_at) > time(before));
+  const allSince = changed.every(({ progress }) => progress.steps.every((step) => hadSince(step) > time(before)));
   return allSince ? { kind: "since", changed: changed.length, before } : { kind: "unseen", changed: changed.length };
 }
 

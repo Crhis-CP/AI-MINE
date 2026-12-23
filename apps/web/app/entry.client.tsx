@@ -6,6 +6,8 @@ import { createRenderErrorHandler } from "./lib/render-recovery";
 
 const documentRelease = document.querySelector('meta[name="amp-release"]')?.getAttribute("content") ?? null;
 const onCaughtError = createRenderErrorHandler(documentRelease);
+// A script loaded on demand that is not served any more: the site has moved on to another release since the page came.
+window.addEventListener("vite:preloadError", ({ payload }) => void onCaughtError(payload, {}));
 
 startTransition(() => {
   hydrateRoot(

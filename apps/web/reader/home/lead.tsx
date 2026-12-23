@@ -106,7 +106,7 @@ export function Lead({ row, told, line }: { row: Row; told: ToldLead | null; lin
           {event ? words.unfold : words.readReport}
           <Icon name="arrowRight" size={18} className="max-[359px]:hidden" />
         </IntentLink>
-        <KeepRow event={row.event} report={item.id} step={line?.step ?? null} large />
+        <KeepRow event={row.event} report={item.id} place={line?.place} large />
       </div>
     </section>
   );

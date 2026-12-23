@@ -20,15 +20,20 @@ import {
 
 /** The reader's place in one event, kept under the id it was saved by. */
 export interface Mark {
-  /** When they last looked at it, or began to track it. */
+  /**
+   * How recent the latest thing was that they saw of it: when this site had it, or when they looked where the page could
+   * not tell. What the site had only after that is new to them, whatever day it is told under.
+   */
   at: string;
-  /** Its newest step then (`fact_id`). Without one, a step is new when it was first reported after `at`. */
+  /** The step it stood at then (`fact_id`): what has come to stand above it is new to them too. */
   step?: string;
   /** When they said they were done with it; it stands until the event takes another step. */
   done?: string;
   /** The event it has since been merged into. */
   into?: string;
 }
+/** The place of a reader who has an event in front of them, as far as the page can tell (tracking-progress.ts `placeOf`). */
+export type Place = Partial<Pick<Mark, "at" | "step">>;
 
 interface Tracking {
   marks: Record<string, Mark>;
@@ -92,7 +97,7 @@ export const trackedRefs = (): LocalStarredItem[] => getStarred().filter((ref) =
 /** The reader's place in a saved event; one saved before places were kept starts from the moment it was saved. */
 export const markOf = (ref: Pick<LocalStarredItem, "id" | "savedAt">, marks = getTracking().marks): Mark => marks[ref.id] ?? { at: ref.savedAt };
 
-/** Of several places in what is one event now, the reader's is where they last looked. Null without any. */
+/** Of several places in what is one event now, the reader's is the furthest one. Null without any. */
 export const latestMark = (refs: readonly LocalStarredItem[], marks = getTracking().marks): Mark | null =>
   refs.map((ref) => markOf(ref, marks)).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0] ?? null;
 
@@ -112,12 +117,12 @@ export const useIsTracked = (id: string): boolean =>
 
 const nowIso = () => new Date().toISOString();
 
-/** Begins to track an event at the step it stands at, or stops tracking it. */
-export function toggleTracked(id: string, step?: string): SaveResult {
+/** Begins to track an event as it stands, or stops tracking it. */
+export function toggleTracked(id: string, place: Place = {}): SaveResult {
   const refs = refsOf(id);
   if (!refs.length) {
     const result = toggleStar({ id, type: "story" });
-    if (result.ok) changeTracking((now) => ({ ...now, marks: { ...now.marks, [id]: { at: nowIso(), ...(step && { step }) } } }));
+    if (result.ok) changeTracking((now) => ({ ...now, marks: { ...now.marks, [id]: { at: nowIso(), ...place } } }));
     return result;
   }
   let result: SaveResult = { ok: true, added: false };
@@ -130,8 +135,8 @@ export function toggleTracked(id: string, step?: string): SaveResult {
 
 const without = (check: Tracking["check"], ids: readonly string[]) => check && { ...check, changed: check.changed.filter((id) => !ids.includes(id)) };
 
-/** The reader has this event in front of them, at this step where the page knows it: nothing in it is new to them now. */
-export function seeStory(id: string, step?: string): void {
+/** The reader has this event in front of them, as it stands at `place` where the page knows: nothing in it is new to them now. */
+export function seeStory(id: string, place: Place = {}): void {
   const ids = refsOf(id).map((ref) => ref.id);
   if (!ids.length) return;
   changeTracking((now) => {
@@ -139,21 +144,24 @@ export function seeStory(id: string, step?: string): void {
       known = ids.some((own) => now.check?.changed.includes(own));
     for (const own of ids) {
       const before = marks[own];
-      const moved = step ? before?.step !== step : known;
-      marks[own] = { at: nowIso(), ...(step && { step }), ...(before?.done && !moved && { done: before.done }), ...(before?.into && { into: before.into }) };
+      const later = place.at && before ? Date.parse(place.at) - Date.parse(before.at) : 0;
+      // A page the browser had kept from earlier: they have seen more of it than this.
+      if (later < 0) continue;
+      const moved = place.step ? before?.step !== place.step || later > 0 : known;
+      marks[own] = { at: nowIso(), ...place, ...(before?.done && !moved && { done: before.done }), ...(before?.into && { into: before.into }) };
     }
     return { ...now, marks, check: without(now.check, ids) };
   });
 }
 
-/** Done with these references to one event, which stands at `step`; or, with null, not done after all. */
-export function setDone(ids: readonly string[], step: string | null): void {
+/** Done with these references to one event, as it stands at `place`; or, with null, not done after all. */
+export function setDone(ids: readonly string[], place: Place | null): void {
   changeTracking((now) => {
     const marks = { ...now.marks };
     const saved = new Map(trackedRefs().map((ref) => [ref.id, ref]));
     for (const id of ids) {
       const { done: _done, ...mark } = marks[id] ?? { at: saved.get(id)?.savedAt ?? nowIso() };
-      marks[id] = step ? { ...mark, at: nowIso(), step, done: nowIso() } : mark;
+      marks[id] = place ? { ...mark, at: nowIso(), ...place, done: nowIso() } : mark;
     }
     return { ...now, marks, check: without(now.check, ids) };
   });

@@ -25,6 +25,8 @@ interface Report {
   firstParty?: boolean;
   featured?: boolean;
   post?: boolean;
+  /** When the site first had it public; left out for one from before it kept the time. */
+  publicAgo?: number;
 }
 const REPORTS: Report[] = [
   { fact: 0, source: 0, hoursAgo: 50, title: "合成报道：矿区发生外溢", original: "Derrame sintético en la faena minera" },
@@ -76,8 +78,8 @@ async function story(reports: Report[] = REPORTS, opts: { origin?: string; diges
       source = sources[r.source]!;
     await sql`INSERT INTO articles(id,source_id,identity_key,url,title,discovered_at,timeline_at,language,body_text,raw)
       VALUES(${id},${source},${id},${url},${r.title},${time},${time},'zh','合成正文','{}')`;
-    await sql`INSERT INTO publications(article_id,title,original_title,summary,source_id,channel,url,discovered_at,published_at,timeline_at,sort_at,visibility,eligible,selected,selection_candidate,visible_after,first_party,tags,fact_id,story_id,is_original_post,original_post_admission_required)
-      VALUES(${id},${r.title},${r.original ?? null},${`合成导读${n + 1}`},${source},'news',${url},${time},${time},${time},${time},'public',true,${!!r.featured},${!!r.featured},${r.featured ? time : null},${!!r.firstParty},${[key]},${facts[r.fact]!.id},${s!.id},${!!r.post},${r.post ? false : null})`;
+    await sql`INSERT INTO publications(article_id,title,original_title,summary,source_id,channel,url,discovered_at,published_at,timeline_at,sort_at,visibility,eligible,selected,selection_candidate,visible_after,first_party,tags,fact_id,story_id,is_original_post,original_post_admission_required,first_publication_observed,first_public_at)
+      VALUES(${id},${r.title},${r.original ?? null},${`合成导读${n + 1}`},${source},'news',${url},${time},${time},${time},${time},'public',true,${!!r.featured},${!!r.featured},${r.featured ? time : null},${!!r.firstParty},${[key]},${facts[r.fact]!.id},${s!.id},${!!r.post},${r.post ? false : null},${r.publicAgo !== undefined},${r.publicAgo === undefined ? null : at(r.publicAgo)})`;
     await sql`INSERT INTO fact_articles(fact_id,article_id,role,input_revision) VALUES(${facts[r.fact]!.id},${id},'primary',1)`;
     ids.push(id);
   }
@@ -182,6 +184,29 @@ test("an event stands where its newest step does, by the day it happened; an eve
   const single = await story(REPORTS.filter((r) => r.fact === 0));
   assert.equal((await read(single.publicId)).latest, "企业已提交整改方案。");
   assert.equal((await batch(single.publicId)).items[0]!.latest, "企业已提交整改方案。");
+});
+
+test("a step says when the site first had it: with the first of its reports, a reprint folded away included, and nothing where one is from before that was kept", async () => {
+  const f = await story([
+    // Reported fifty hours ago; the site had the reprint first, and the report itself an hour later.
+    { fact: 0, source: 0, hoursAgo: 50, title: "合成报道：矿区发生外溢", original: "Derrame sintético en la faena minera", publicAgo: 5 },
+    { fact: 0, source: 2, hoursAgo: 48.5, title: "合成报道：矿区发生外溢（转载）", original: "Derrame sintético en la faena minera", publicAgo: 6 },
+    { fact: 1, source: 0, hoursAgo: 20, title: "合成报道：监管部门立案", publicAgo: 19.5 },
+    { fact: 1, source: 2, hoursAgo: 19, title: "合成报道：监管部门宣布调查" },
+    { fact: 2, source: 1, hoursAgo: 3, title: "合成通报：企业提交整改方案", publicAgo: 2.5 },
+  ]);
+  const had = [2.5, null, 6].map((hours) => hours && new Date(now.getTime() - hours * HOUR).toISOString());
+  const page = await read(f.publicId),
+    [card] = (await batch(f.publicId)).items;
+  assert.deepEqual(
+    page.developments.map((d) => d.first_public_at),
+    had,
+  );
+  assert.deepEqual(
+    card!.developments.map((d) => d.first_public_at),
+    had,
+  );
+  assert.deepEqual(await standIn(f.id), withoutDays(card!));
 });
 
 test("a change names the report it rests on, however the digest worded the value, and none where no report gives it", async () => {

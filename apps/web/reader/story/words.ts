@@ -20,6 +20,8 @@ const ZH = {
   nowTracked: "已放进“追踪”，有新变化会排到最前",
   notTracked: "已取消追踪",
   leftHere: "上次看到这里",
+  /** Beside the day of a step that came late: it stands among those the reader knew. */
+  added: "新补上",
   copyBrief: "复制要点",
   briefCopied: "要点已复制",
   onThisPage: "本页内容",
@@ -132,6 +134,7 @@ const EN: StoryWords = {
   nowTracked: "Added to Tracking; it comes first when it changes",
   notTracked: "No longer tracked",
   leftHere: "You left off here",
+  added: "added since",
   copyBrief: "Copy the outline",
   briefCopied: "Outline copied",
   onThisPage: "On this page",

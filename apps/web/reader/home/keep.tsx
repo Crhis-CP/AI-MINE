@@ -2,7 +2,7 @@
 // saved. Both are kept in this browser only (app/lib/tracking.ts, local-state.ts).
 import { useState } from "react";
 import { type SaveResult, toggleStar, useIsStarred } from "../../app/lib/local-state.ts";
-import { toggleTracked, useIsTracked } from "../../app/lib/tracking.ts";
+import { type Place, toggleTracked, useIsTracked } from "../../app/lib/tracking.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { ACTION } from "../parts/phone-actions.tsx";
 import { storeMessage } from "../saved/words.ts";
@@ -49,18 +49,12 @@ function Keep({ on, label, short, onPress, large }: Look & { on: boolean; label:
   );
 }
 
-/** `step`: where the event stands now; what comes after it is new to this reader. */
-function Track({ id, step, large }: Look & { id: string; step: string | null }) {
+/** `place`: how the event stands now, where the page knows; what comes after that is new to this reader. */
+function Track({ id, place, large }: Look & { id: string; place: Place | undefined }) {
   const { words } = useHomeView();
   const on = useIsTracked(id);
   return (
-    <Keep
-      on={on}
-      label={on ? words.tracked : words.track}
-      short={on ? undefined : words.trackShort}
-      onPress={() => toggleTracked(id, step ?? undefined)}
-      large={large}
-    />
+    <Keep on={on} label={on ? words.tracked : words.track} short={on ? undefined : words.trackShort} onPress={() => toggleTracked(id, place)} large={large} />
   );
 }
 
@@ -71,6 +65,6 @@ function Save({ id, large }: Look & { id: string }) {
 }
 
 /** For a row of the page: its event where it has one, or else its report. */
-export function KeepRow({ event, report, step, large }: Look & { event: string | null; report: string; step: string | null }) {
-  return event ? <Track id={event} step={step} large={large} /> : <Save id={report} large={large} />;
+export function KeepRow({ event, report, place, large }: Look & { event: string | null; report: string; place?: Place | undefined }) {
+  return event ? <Track id={event} place={place} large={large} /> : <Save id={report} large={large} />;
 }
