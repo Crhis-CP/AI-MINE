@@ -1,7 +1,6 @@
 # Required check on the final PR commit; read-only executor, no production deployment. For a release only, main is
 # verified by hand with publish=true and job publish-image pushes the image that run verified to ghcr.io unchanged
-# (TASK-0760, TASK-0771); a push to main publishes nothing. With a basis named as well, the release is rehearsed, signed
-# and offered to the server, which decides and installs by itself (TASK-1051); nothing here can reach the server.
+# (TASK-0760, TASK-0771); a push to main publishes nothing. Nothing is deployed from here.
 name: make verify (GitHub Actions)
 
 on:
@@ -21,18 +20,6 @@ on:
         required: false
         type: boolean
         default: false
-      basis:
-        description: With publish - the full commit the site runs now; the server then installs this release by itself (TASK-1051)
-        required: false
-        type: string
-      review:
-        description: With basis - link to the comment on issue 348 that reviewed everything between the two commits
-        required: false
-        type: string
-      selection:
-        description: With basis - the scoring version the Owner confirmed, only when this release changes it
-        required: false
-        type: string
 
 permissions:
   contents: read
@@ -156,86 +143,3 @@ jobs:
           compression-level: 0
           retention-days: 7
           overwrite: false
-
-  # An automatic release (docs/runbooks/auto-update.md). These three jobs are compared whole by toolchain rule 15.
-  # First the real record and the real image on a throwaway site that runs the current version: install, go back,
-  # install again, survive a version whose worker dies, and the first-time installation with its timer.
-  rehearse-release:
-    needs: publish-image
-    if: github.event.repository.visibility == 'public' && github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && inputs.basis != ''
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: registry-release-${{ github.sha }}-attempt-${{ github.run_attempt }}
-          path: .verify/registry
-      - name: The record this release would be offered with
-        env:
-          RELEASE_SHA: ${{ github.sha }}
-          BASIS: ${{ inputs.basis }}
-          REVIEW: ${{ inputs.review }}
-          SELECTION: ${{ inputs.selection }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: python3 -B deploy/release_offer.py record --registry .verify/registry --output .verify/release.json
-      - name: The updater with this record on a site of its own
-        run: sudo python3 -B deploy/rehearse_update.py --record .verify/release.json good back again worker-dies first-install
-
-  # Then the record is signed as this very run (no key anywhere: the certificate names the workflow, the branch and the
-  # run) and put where the server looks. The only job that can sign, and the second that may write to the registry.
-  offer-release:
-    needs: rehearse-release
-    if: github.event.repository.visibility == 'public' && github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && inputs.basis != ''
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    concurrency:
-      group: registry-publish
-      cancel-in-progress: false
-    permissions:
-      contents: read
-      packages: write
-      id-token: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: registry-release-${{ github.sha }}-attempt-${{ github.run_attempt }}
-          path: .verify/registry
-      - name: Sign the record and hand it over
-        env:
-          RELEASE_SHA: ${{ github.sha }}
-          BASIS: ${{ inputs.basis }}
-          REVIEW: ${{ inputs.review }}
-          SELECTION: ${{ inputs.selection }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: python3 -B deploy/release_offer.py offer --registry .verify/registry
-
-  # At last only look: red when the server did not take the release, went back, or stopped answering.
-  watch-release:
-    needs: offer-release
-    if: github.event.repository.visibility == 'public' && github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && inputs.basis != ''
-    runs-on: ubuntu-24.04
-    timeout-minutes: 330
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: The public site until the new version has run for 20 minutes
-        env:
-          RELEASE_SHA: ${{ github.sha }}
-          BASIS: ${{ inputs.basis }}
-        run: python3 -B deploy/release_offer.py watch

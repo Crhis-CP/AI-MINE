@@ -1,0 +1,20 @@
+# Temporary, on this branch only and never merged: the updater and its installer on a machine with systemd.
+name: tmp auto-update rehearsal
+
+on:
+  push:
+    branches: [claude/project-thread-e9h5ye]
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker version && docker compose version && docker info | head -40 && python3 --version
+      - run: sudo python3 -B deploy/rehearse_update.py good back again worker-dies database-away handover first-install

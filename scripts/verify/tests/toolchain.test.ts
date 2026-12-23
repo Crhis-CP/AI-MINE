@@ -3,11 +3,8 @@
 // leave its shape (TASK-0015: 13 rules, at least one case each).
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: GitHub Actions expressions (${{ … }}) are plain text in these fixtures
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { test } from "node:test";
-import { ROOT } from "../lib.ts";
-import { checkToolchain, REVOKE_WORKFLOW, WORKFLOW, workflowProblems } from "../toolchain.ts";
+import { checkToolchain, WORKFLOW, workflowProblems } from "../toolchain.ts";
 import { scratch, write } from "./helpers.ts";
 
 const DIGEST = `sha256:${"a".repeat(64)}`;
@@ -54,7 +51,7 @@ test("each violation is reported", () => {
     'package.json: packageManager must pin an exact npm version (got "npm@^11")',
     "package.json: explicit workspaces are required",
     "pnpm-lock.yaml: only package-lock.json is allowed (one root npm lockfile)",
-    ".github/workflows/ci.yml: the only workflows are .github/workflows/verify.yml, which runs make verify (ADR-0017; TASK-0015), and .github/workflows/release-revoke.yml; move this file out of .github/workflows",
+    ".github/workflows/ci.yml: the only workflow is .github/workflows/verify.yml, which runs make verify (ADR-0017; TASK-0015); move this file out of .github/workflows",
     ".npmrc: min-release-age must be at least 1 day",
     ".npmrc: ignore-scripts must be true",
     "Dockerfile: keep the NPM_REGISTRY build argument",
@@ -291,7 +288,7 @@ test("each of the 13 workflow rules stops its violations", () => {
   }
   // Rule 1, through the stage itself: any other file under .github/workflows.
   assert.deepEqual(problemsWith({ [WORKFLOW]: WORKFLOW_TEXT, ".github/workflows/nightly.yml": "on: push\n" }), [
-    ".github/workflows/nightly.yml: the only workflows are .github/workflows/verify.yml, which runs make verify (ADR-0017; TASK-0015), and .github/workflows/release-revoke.yml; move this file out of .github/workflows",
+    ".github/workflows/nightly.yml: the only workflow is .github/workflows/verify.yml, which runs make verify (ADR-0017; TASK-0015); move this file out of .github/workflows",
   ]);
   assert.equal(cases.length + 1, 27);
   assert.deepEqual(
@@ -397,7 +394,7 @@ test("rule 2: the publish input is a boolean that stays off unless set by hand (
   assert.deepEqual(workflowProblems(WORKFLOW, withInput(["publish:", "  type: string", "  default: false"])), [BAD]);
   assert.deepEqual(workflowProblems(WORKFLOW, withInput(["publish:", "  type: boolean", "  default: false", "  options: [x]"])), [BAD]);
   assert.deepEqual(workflowProblems(WORKFLOW, withInput(["ref:", "  type: string"])), [
-    `${WORKFLOW}: workflow_dispatch may only take the inputs task, publish, basis, review, selection`,
+    `${WORKFLOW}: workflow_dispatch may only take the inputs task and publish`,
   ]);
 });
 
@@ -503,46 +500,4 @@ test("rule 14: publish-image cannot be widened, run on pull requests or pass the
     ),
     [TOKEN, ONLY_COMMAND, UPLOAD, VERIFY_PROBLEM],
   );
-});
-
-test("rule 15: what can put a release in front of the server is compared whole with what was reviewed (TASK-1051)", () => {
-  const real = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
-  const verify = real(WORKFLOW),
-    revoke = real(REVOKE_WORKFLOW);
-  assert.deepEqual(workflowProblems(WORKFLOW, verify), []);
-  assert.deepEqual(problemsWith({ [REVOKE_WORKFLOW]: `# another comment\n${revoke}` }), []);
-  const changed = (text: string, from: string, to: string) => {
-    const at = text.lastIndexOf(from);
-    assert.notEqual(at, -1, `not in the workflow: ${from}`);
-    return text.slice(0, at) + to + text.slice(at + from.length);
-  };
-  const reviewed = (file: string, what: string) => new RegExp(`^${file}: ${what} is not the reviewed one; .* write [0-9a-f]{64} into REVIEWED$`);
-  for (const [job, from, to] of [
-    [
-      "offer-release",
-      "deploy/release_offer.py offer --registry .verify/registry",
-      "deploy/release_offer.py offer --registry .verify/registry; curl example.com",
-    ],
-    ["offer-release", "    needs: rehearse-release\n", "    needs: publish-image\n"],
-    ["offer-release", "      id-token: write\n", "      id-token: write\n      actions: write\n"],
-    ["rehearse-release", " good back again worker-dies first-install", " good"],
-    ["rehearse-release", "    timeout-minutes: 45\n    steps:", "    timeout-minutes: 45\n    permissions:\n      id-token: write\n    steps:"],
-    ["watch-release", " && inputs.basis != ''\n", "\n"],
-  ]) {
-    const problems = workflowProblems(WORKFLOW, changed(verify, from, to));
-    assert.equal(problems.length, 1, problems.join("\n"));
-    assert.match(problems[0], reviewed(WORKFLOW, `job ${job}`));
-  }
-  for (const [from, to] of [
-    ["  workflow_dispatch:\n", "  push:\n  workflow_dispatch:\n"],
-    [" && github.ref == 'refs/heads/main'", ""],
-    ["release_offer.py revoke", "release_offer.py offer"],
-  ]) {
-    const problems = problemsWith({ [REVOKE_WORKFLOW]: changed(revoke, from, to) });
-    assert.equal(problems.length, 1, problems.join("\n"));
-    assert.match(problems[0], reviewed(REVOKE_WORKFLOW, "this workflow"));
-  }
-  // The same permission under any other name is refused as before.
-  const other = changed(verify, "  offer-release:\n", "  offer-another:\n");
-  assert.ok(workflowProblems(WORKFLOW, other).some((problem) => problem.includes("job offer-another: permissions are set once")));
 });

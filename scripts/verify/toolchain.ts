@@ -1,5 +1,4 @@
 // Reproducible npm workspaces, pinned container images and the read-only verification executor.
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { parse } from "yaml";
@@ -7,19 +6,8 @@ import { git, ROOT } from "./lib.ts";
 
 // The full release version (PostgreSQL's is major.minor, e.g. 17.11; most others are x.y.z) plus the digest.
 export const PINNED_IMAGE = /^[\w./-]+:\d+\.\d+(?:\.\d+)?(?:-[\w.-]+)?@sha256:[0-9a-f]{64}$/;
-/** The workflow that runs the checks and, by hand, a release (TASK-0015). The only other file allowed is REVOKE_WORKFLOW. */
+/** The one workflow file allowed (TASK-0015). */
 export const WORKFLOW = ".github/workflows/verify.yml";
-// Rule 15 (TASK-1051): the jobs that put a release in front of the server's own updater, and the workflow that takes one
-// back, hold the only permission to sign for the server. They are compared whole: the sha256 of the parsed value, so
-// comments and layout stay free. A change needs an independent review first; then its new value is written here.
-export const REVOKE_WORKFLOW = ".github/workflows/release-revoke.yml";
-const REVIEWED: Record<string, string> = {
-  [REVOKE_WORKFLOW]: "f305e3f000767b244108c9bdf9d2d2a8ade8c3d19bb11c04f30de98d81768597",
-  "rehearse-release": "fdfd4459fb6add0e891dfcd4f27ea349a86574e161d7b6140b483c8d52ec18f1",
-  "offer-release": "96d0ed3dbaac38ee0b494bca558c12045a769b111ef24e94f0a95296a6a13469",
-  "watch-release": "f529d6387802bad5563b13db4fbf24c52f242c1181186053a2694aff76e30a63",
-};
-const DISPATCH_INPUTS = ["task", "publish", "basis", "review", "selection"];
 const PR_TYPES = new Set(["opened", "synchronize", "reopened", "edited"]);
 const ALLOWED_ACTION = /^actions\/(?:checkout|setup-node|upload-artifact)@[0-9a-f]{40}$/;
 const RELEASE_FILES = ["source.tar.gz", "image.tar.gz", "verify-receipt.json", "release-manifest.json"].map((name) => `.verify/release/${name}`).join("\n");
@@ -71,11 +59,7 @@ export function checkToolchain(root: string, files: readonly string[]): string[]
       problems.push(
         ...(f === WORKFLOW
           ? workflowProblems(f, read(f))
-          : f === REVOKE_WORKFLOW
-            ? reviewedProblems(f, f, parse(read(f)))
-            : [
-                `${f}: the only workflows are ${WORKFLOW}, which runs make verify (ADR-0017; TASK-0015), and ${REVOKE_WORKFLOW}; move this file out of .github/workflows`,
-              ]),
+          : [`${f}: the only workflow is ${WORKFLOW}, which runs make verify (ADR-0017; TASK-0015); move this file out of .github/workflows`]),
       );
     }
   }
@@ -151,9 +135,8 @@ const isMapping = (v: unknown) => Boolean(v) && typeof v === "object" && !Array.
  * scripts/verify/ci-db.ts, whose image is docker-compose.yml's; (13) a step runs make verify, alone and
  * unconditionally; (14) one exception to 4, 5, 7 and 11, job publish-image, in a fixed shape: after make-verify,
  * by hand on main with publish set only (TASK-0771), one release at a time (concurrency registry-publish, never cancelled),
- * packages: write, and the token handed to deploy/registry_publish.py alone; (15) three more exceptions, the jobs that
- * rehearse, sign and watch an automatic release, each compared whole with the reviewed one (REVIEWED).
- * Rule 1 (no workflow file but this and release-revoke.yml, itself compared whole) is in checkToolchain.
+ * packages: write, and the token handed to deploy/registry_publish.py alone.
+ * Rule 1 (no other workflow file) is in checkToolchain.
  */
 export function workflowProblems(f: string, text: string): string[] {
   const out: string[] = [];
@@ -180,8 +163,8 @@ export function workflowProblems(f: string, text: string): string[] {
       if (!onlyMain || Object.keys(settings).some((k) => k !== "branches")) bad("push may trigger it only for main (on.push.branches: [main], nothing else)");
     } else if (trigger === "workflow_dispatch") {
       const inputs = mapping(settings.inputs);
-      if (Object.keys(settings).some((k) => k !== "inputs") || Object.keys(inputs).some((k) => !DISPATCH_INPUTS.includes(k)))
-        bad(`workflow_dispatch may only take the inputs ${DISPATCH_INPUTS.join(", ")}`);
+      if (Object.keys(settings).some((k) => k !== "inputs") || Object.keys(inputs).some((k) => k !== "task" && k !== "publish"))
+        bad("workflow_dispatch may only take the inputs task and publish");
       if ("publish" in inputs) {
         const publish = mapping(inputs.publish);
         const keys = Object.keys(publish).filter((k) => k !== "description" && k !== "required");
@@ -208,7 +191,7 @@ export function workflowProblems(f: string, text: string): string[] {
   // (4)
   if (JSON.stringify(doc.permissions) !== JSON.stringify({ contents: "read" })) bad("permissions must be exactly { contents: read }");
   // (7) Every expression in the file's strings, keys included, string literals left out. The one token use rule 14
-  // allows is taken out first, and only from the publish step itself; so are rule 15's jobs, compared whole below.
+  // allows is taken out first, and only from the publish step itself.
   const code = strings(withoutPublishToken(doc))
     .flatMap(expressions)
     .map((e) => e.replace(/'(?:[^']|'')*'/g, "''"));
@@ -220,10 +203,6 @@ export function workflowProblems(f: string, text: string): string[] {
   const jobs = Object.entries(mapping(doc.jobs));
   if (!jobs.length) bad("has no jobs");
   for (const [name, value] of jobs) {
-    if (name in REVIEWED) {
-      out.push(...reviewedProblems(f, name, value)); // (15)
-      continue;
-    }
     const job = mapping(value);
     const publishing = name === PUBLISH_JOB;
     let verifiedInJob = false;
@@ -325,17 +304,9 @@ export function workflowProblems(f: string, text: string): string[] {
   return out;
 }
 
-/** Rule 15: `value` is the job or workflow that was reviewed, whole. */
-function reviewedProblems(f: string, name: string, value: unknown): string[] {
-  const shape = createHash("sha256").update(JSON.stringify(value)).digest("hex");
-  const what = name === f ? "this workflow" : `job ${name}`;
-  return shape === REVIEWED[name] ? [] : [`${f}: ${what} is not the reviewed one; have the change reviewed independently, then write ${shape} into REVIEWED`];
-}
-
-/** The workflow without rule 15's jobs and rule 14's one token: the REGISTRY_TOKEN env of publish-image's publish step, exactly as written. */
+/** The workflow without rule 14's one token: the REGISTRY_TOKEN env of publish-image's publish step, exactly as written. */
 function withoutPublishToken(doc: Mapping): Mapping {
   const copy = structuredClone(doc);
-  for (const name of Object.keys(REVIEWED)) delete mapping(copy.jobs)[name];
   const steps = mapping(mapping(copy.jobs)[PUBLISH_JOB]).steps;
   for (const s of Array.isArray(steps) ? steps : []) {
     const step = mapping(s);
