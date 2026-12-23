@@ -34,6 +34,7 @@ import {
   searchContent,
   setSeoIndexed,
   setVisibility,
+  undoStoryMergeAsAdmin,
 } from "@amp/backend/admin/content";
 import { banFeedbackEmail, banSource, eraseFeedback, feedbackScreenshot, listFeedback, unbanSource, updateFeedback } from "@amp/backend/admin/feedback";
 import { releaseReceipt, resolveDelivery, runsOverview } from "@amp/backend/admin/runs";
@@ -400,6 +401,12 @@ export function registerAdmin(app: FastifyInstance) {
       const b = body<{ from: number; into: number; reason: string }>(req);
       return mergeStories(Number(b.from), Number(b.into), b.reason, actorOf(admin));
     }),
+  );
+  app.post(
+    "/api/admin/stories/merges/:id/undo",
+    adminHandler(async (req, reply, admin) =>
+      orNotFound(req, reply, await undoStoryMergeAsAdmin(param(req, "id"), String(body(req).reason ?? ""), actorOf(admin))),
+    ),
   );
 
   // Feedback

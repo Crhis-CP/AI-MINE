@@ -120,6 +120,7 @@ test("every real role has exactly the approved table, column, sequence and cross
       "events.report_group_decisions",
       "events.shadow_decisions",
       "events.story_background_proofs",
+      "events.story_merges",
       "events.story_questions",
       "feedback.feedback_private_deletions",
       "feedback.feedback_weekly_summaries",
@@ -322,6 +323,9 @@ test("every real role has exactly the approved table, column, sequence and cross
       // Story convergence in shadow (TASK-1041): the worker records each question and, until it is answered, each
       // further try; it never deletes one.
       "events.story_questions": { field: "certain", private_ops: [], worker: ["INSERT", "UPDATE"] },
+      // The record of story merges (TASK-1041): the engine (worker) and an editor (private_ops) both merge, so both
+      // write a row; only the undo, made from the admin, marks one. No row is ever deleted.
+      "events.story_merges": { field: "reason", private_ops: ["INSERT", "UPDATE"], worker: ["INSERT"] },
     };
     for (const [table, rule] of Object.entries(PACKAGE_2))
       for (const operation of ["SELECT", "INSERT", "UPDATE", "DELETE"] as const) {
@@ -501,6 +505,7 @@ test("every real role has exactly the approved table, column, sequence and cross
           "entities.relations_id_seq",
           "entities.statements_id_seq",
           "events.engine_switches_id_seq",
+          "events.story_merges_id_seq",
         ]);
         assert.ok(expected.has(row.name), `unreviewed module sequence ${row.name}`);
         const name = row.name.split(".").map(quote).join(".");

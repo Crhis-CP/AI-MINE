@@ -228,6 +228,7 @@ test("all current migration tables and serial sequences have one explicit classi
       "events.engine_switches",
       "publication.event_rank",
       "events.story_questions",
+      "events.story_merges",
     ].sort(),
   );
   const serials = [...sql.matchAll(/CREATE TABLE (\w+)\s*\(\s*id\s+bigserial/g)].map((m) => `${m[1]}_id_seq`);
@@ -245,6 +246,7 @@ test("all current migration tables and serial sequences have one explicit classi
       "entities.merges_id_seq",
       "entities.relations_id_seq",
       "events.engine_switches_id_seq",
+      "events.story_merges_id_seq",
     ].sort(),
   );
   assert.equal(tables.length, 48);
