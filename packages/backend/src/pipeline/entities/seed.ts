@@ -1,17 +1,19 @@
 // The library's first rows, built from what the code already says about companies: the tag vocabulary
-// (ENTITIES, PUBLISHER_DOMAINS), the name glossary, and seed-data.ts for the rest. Those lists stay where they are,
-// because they are part of prompt bytes and reader filters; the library copies them once and grows in the
-// database from there.
+// (ENTITIES, PUBLISHER_DOMAINS), the name glossary, and seed-data.ts for the rest; and the mines, projects and
+// smelters of asset-data.ts. The company lists stay where they are, because they are part of prompt bytes and
+// reader filters; the library copies them once and grows in the database from there.
 import { NAME_GLOSSARY } from "@amp/industry/name-glossary";
 import { ENTITIES, PUBLISHER_DOMAINS } from "@amp/industry/taxonomy";
 import { guardedByLexicon } from "./link.ts";
-import type { AliasScope, EntityOrigin, EntityRow, StatementRow } from "./model.ts";
+import type { AliasScope, EntityOrigin, EntityRow, RelationRow, StatementRow } from "./model.ts";
 import { aliasKey, hasHan } from "./normalize.ts";
+import { SEED_ASSETS } from "./asset-data.ts";
 import { ALIAS_RULES, type AliasSpec, EXTRA_ALIASES, EXTRA_COMPANIES, GLOSSARY_IDS, TICKERS } from "./seed-data.ts";
 
 export interface SeedRows {
   entities: EntityRow[];
   statements: StatementRow[];
+  relations: RelationRow[];
 }
 
 /**
@@ -44,7 +46,8 @@ export function seedRows(): SeedRows {
       status: "active",
     });
   };
-  const entity = (row: Omit<EntityRow, "kind" | "status" | "mergedInto">) => entities.push({ ...row, kind: "company", status: "active", mergedInto: null });
+  const entity = (row: Omit<EntityRow, "kind" | "status" | "mergedInto">, kind: EntityRow["kind"] = "company") =>
+    entities.push({ ...row, kind, status: "active", mergedInto: null });
 
   // The tag vocabulary: a company in the glossary is foreign and keeps its bracketed original; the others are the
   // Chinese companies, written without one.
@@ -74,8 +77,17 @@ export function seedRows(): SeedRows {
   for (const [id, aliases] of Object.entries(EXTRA_ALIASES)) for (const alias of aliases) statement(id, "alias", alias, "seed");
   for (const [id, symbols] of Object.entries(TICKERS)) for (const symbol of symbols) statement(id, "ticker", symbol, "seed");
 
+  const relations: RelationRow[] = [];
+  for (const { id, nameZh, nameOriginal, aliases, partOf } of SEED_ASSETS) {
+    entity({ id, nameZh: nameZh ?? null, nameOriginal, showOriginal: !hasHan(nameOriginal), origin: "seed" }, "asset");
+    for (const alias of aliases) statement(id, "alias", alias, "seed");
+    if (partOf) relations.push({ entityId: id, kind: "part_of", targetId: partOf });
+  }
+
   const ids = new Set(entities.map((e) => e.id));
   const stray = statements.find((s) => !ids.has(s.entityId));
   if (stray) throw new Error(`seed statement for unknown entity ${stray.entityId}`);
-  return { entities, statements };
+  const unknown = relations.find((r) => !ids.has(r.targetId));
+  if (unknown) throw new Error(`seed relation of ${unknown.entityId} to unknown entity ${unknown.targetId}`);
+  return { entities, statements, relations };
 }

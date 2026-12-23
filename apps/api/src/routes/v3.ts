@@ -48,7 +48,7 @@ import {
 } from "@amp/backend/publication/timeline";
 import { applyPublicHeaders, sendJsonWithEtag } from "../http/respond.ts";
 import { requestNotice } from "@amp/backend/modules";
-import { briefData, briefQuery, loadBrief } from "@amp/backend/publication/llms";
+import { BRIEF_LAWS_FIRST, briefData, briefQuery, loadBrief } from "@amp/backend/publication/llms";
 
 function cursorKey() {
   const key = environmentValue("PUBLIC_RATE_LIMIT_SECRET");
@@ -166,7 +166,7 @@ export function registerV3(app: FastifyInstance) {
           case "v3Brief": {
             const q = briefQuery(query as never);
             if (!q) return problem(400, "invalid_request", "国家代码无效");
-            value = { ...(await v3Envelope()), ...briefData(await loadBrief(q)) };
+            value = { ...(await v3Envelope()), ...briefData(await loadBrief(q), BRIEF_LAWS_FIRST) };
             break;
           }
           case "v3Timeline":
