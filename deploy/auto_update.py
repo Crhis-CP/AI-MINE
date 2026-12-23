@@ -656,6 +656,8 @@ class Updater:
     def publish(self):
         """For the back office. Never a reason to stop: the row simply grows old when the database is away."""
         self.told, self.telling = clock(), True
+        with contextlib.suppress(Problem):
+            self.view["mode"] = self.config()["mode"]
         value = {"version": 1, "at": stamp(now()), "updater": PROTOCOL, **self.view}
         with self.shield(), contextlib.suppress(OSError):
             write_json(self.home / "status.json", value)
@@ -928,6 +930,17 @@ class Updater:
 
     # --- installing ---------------------------------------------------------------------------------------------
 
+    def set_aside(self):
+        """Room for going back, taken while there is plenty. Half of it is none, and the last of the disk is the database's."""
+        reserve = self.home / "reserve"
+        if reserve.is_file() and reserve.stat().st_size >= RESERVE * 63 // 64:
+            return
+        disk = os.statvfs(self.home)
+        if disk.f_bavail * disk.f_frsize < 4 * RESERVE:
+            raise Problem("disk", "硬盘快满了，退回要用的那点空间也留不出来，没有动网站；先腾出空间")
+        with open(reserve, "wb") as stream:
+            os.posix_fallocate(stream.fileno(), 0, RESERVE)
+
     def check(self, state, live, image):
         """Everything that can be known before anything is touched. Returns what the later steps need."""
         found = state["release"]
@@ -994,8 +1007,7 @@ class Updater:
                        "digest": state["release"]["digest"], "image": image, "tag": tag, "selection": record["selection"], "old": old, "pages": pages,
                        "backup": str(self.backups / f"release-{record['sha'][:12]}-{serial}"), "started_at": stamp(now())}
             try:
-                with open(self.home / "reserve", "ab") as stream:
-                    os.posix_fallocate(stream.fileno(), 0, RESERVE)
+                self.set_aside()
                 self.phase(attempt, "drain")
                 self.journal(attempt, "observe_previous")
                 self.drain(attempt)
@@ -1251,7 +1263,7 @@ class Updater:
         self.shielded = True
         self.phase(attempt, "finish")
         folder = Path(attempt["backup"])
-        self.wait_healthy(attempt["release"])
+        well = self.wait_healthy(attempt["release"])
         write_file(folder / "health.json", self.health_body)
         write_file(folder / "disk-after.txt", self.run("df", "-B1", "/", check=False).stdout)
         attempt.setdefault("installed_at", stamp(now()))
@@ -1263,7 +1275,7 @@ class Updater:
         self.settle_changelog(attempt["release"], attempt["sha"])
         self.close(attempt, "installed")
         self.shielded = False
-        self.ill(False)
+        self.ill(not well)
         self.since("behind_since", False)
         self.say("idle", f"已更新到 {attempt['release']}", live=attempt["release"], candidate=None)
 
@@ -1293,6 +1305,8 @@ class Updater:
 
     def roll_back(self, state, attempt, reason):
         """Back to the previous image. Repeating it from any point is harmless; until it has worked, every tick tries again."""
+        if not (self.home / "attempt.json").exists():  # A version that has been live for a while: it is not taken away without room for the other.
+            self.set_aside()
         self.shielded = True
         old, ill = attempt["old"], False
         attempt["reason"] = attempt.get("reason") or reason
@@ -1360,11 +1374,11 @@ class Updater:
         if site:
             self.remove(self.containers(*SITE))
             (self.home / "reserve").unlink(missing_ok=True)
+            self.write_env(old["env"])  # At once, before anything else can take the room.
             try:
                 self.end_orphans()
             except Problem as error:
                 self.log(f"数据库现在连不上，先换回旧程序：{error}")
-            self.write_env(old["env"])
             if self.image_id(old["tag"]) != old["image"]:
                 self.docker("tag", old["image"], old["tag"])
             self.replace(old, SITE)
@@ -1491,21 +1505,26 @@ class Updater:
 
     def revoke_live(self, state, live):
         """Takes such a version back. One that has to stay, because a person paused or there is no way back, is spoken of in every run."""
-        installed, where = self.revocable(state, live), self.paused(state)
+        installed, where, full = self.revocable(state, live), self.paused(state), None
         if installed and not where:
             with self.release_lock(600):
                 if self.live()["release"] != installed["release"]:
                     return False
                 where = self.paused(state)  # The lock can take minutes, and a person may have said stop meanwhile.
                 if not where:
-                    self.roll_back(state, installed, "这一版被远程作废")
-                    return True
+                    try:
+                        self.roll_back(state, installed, "这一版被远程作废")
+                        return True
+                    except Problem as error:
+                        if error.code != "disk":
+                            raise
+                        full = str(error)
         known = read_json(self.home / "installed.json", {})
         run_id = known["run_id"] if known.get("release") == live["release"] else 0
         later = [item for item in state.get("revocations", []) if item["run_id"] > run_id]
         self.view["recalled"], said = any(item["sha"][:12] == live["release"] for item in later), None
         if self.view["recalled"]:
-            why = (f"自动更新暂停着（{where}），没有动它；要退回就运行 rollback，或者解除暂停" if installed else
+            why = full or (f"自动更新暂停着（{where}），没有动它；要退回就运行 rollback，或者解除暂停" if installed else
                    "自动退不了（只退自动更新最近装上、不满一天、旧镜像还在的那一版），请尽快签发修好的一版")
             said = f"线上这一版已经被作废，但{why}"
         elif run_id and any(item["sha"][:12] == known["old"]["release"] and now() <= moment(item["expires_at"]) for item in later):
@@ -1521,6 +1540,8 @@ class Updater:
                 if attempt:
                     self.settle(state, attempt)
             return
+        with contextlib.suppress(Problem, OSError):  # Every return gives it away, and the version that stayed may have to go as well.
+            self.set_aside()
         state = self.state()
         self.view["last"] = self.last_line()  # For show only.
         self.paused(state)  # Kept, so that the last known answer still counts when the database cannot be asked.
@@ -1533,6 +1554,7 @@ class Updater:
         self.view["read_at"] = stamp(read_at)
         if self.revoke_live(state, live):
             return
+        self.save_state(state)  # From here on a disk that cannot be written on is something to be told.
         # A registry that is away for a moment is no news. For longer, or when the newest instruction cannot be used, it is.
         unread = problem if problem and (problem.code != "unreachable" or now() - read_at > 3600) else None
         found = state.get("release")
@@ -1543,11 +1565,10 @@ class Updater:
         record = found["record"]
         ready = found["seen_at"] + self.config()["hold_minutes"] * 60
         outdated = [name for name, value in record["tools"].items() if not (self.tools / name).is_file() or sha256((self.tools / name).read_bytes()) != value]
-        self.view.update(tools="outdated" if outdated else "ok", mode=self.config()["mode"],
+        self.view.update(tools="outdated" if outdated else "ok",
                          candidate={"release": record["sha"][:12], "sha": record["sha"], "install_after": stamp(ready), "review": record["review"],
                                     "irreversible": record["irreversible"]})
         against = self.reason_against(state, live)
-        self.save_state(state)
         if against:
             if against.code == "current":
                 self.view["candidate"] = None
@@ -1656,7 +1677,7 @@ class Updater:
 
     def rollback(self, release=None):
         """A person takes back the version this program installed last. No time limit, unlike the signed revocation."""
-        coming = self.coming()
+        coming = self.coming(release)
         self.quiet()
         with self.alone(30), self.release_lock(30):
             attempt, live = self.attempt(), env_value(self.env_text(), "AMP_RELEASE")
@@ -1686,11 +1707,12 @@ class Updater:
                 raise Problem("rollback", "上一版的镜像已经不在服务器上，这个命令退不了；请走人工发布")
             self.roll_back(self.state_for_return(), attempt, "有人在服务器上要求退回")
 
-    def coming(self):
-        """The version that somebody who reads the status sees being put in at this moment, or None."""
+    def coming(self, named):
+        """The version that somebody who reads the status sees being put in at this moment, or waiting for it if they name it."""
         with contextlib.suppress(Problem):
             shown = read_json(self.home / "status.json", {})
-            return shown["candidate"]["release"] if shown.get("phase") == "installing" and shown.get("candidate") else None
+            candidate = (shown.get("candidate") or {}).get("release")
+            return candidate if shown.get("phase") == "installing" or candidate == named else None
 
     def refuse(self, release):
         """This release is not tried again; only a new signature brings the same commit back."""
@@ -1736,11 +1758,13 @@ class Updater:
                 try:
                     self.settle(self.state_for_return(), attempt, watch=False)
                 except Problem as error:
-                    raise Problem("handover", f"接手前没能把上一次安装收拾完：{error}。定时器已经关掉，不会自己再试：排除原因后再运行一次 handover，"
-                                              f"或者照手册“手工理顺”做。网站现在：{self.trouble() or '正常'}") from error
+                    said = (f"接手前没能把上一次安装收拾完：{error}。定时器已经关掉，不会自己再试：排除原因后再运行一次 handover，"
+                            f"或者照手册“手工理顺”做。接手时网站：{self.trouble() or '正常'}")
+                    self.say("error", said, reason="handover")  # What failed has just promised that the timer tries again.
+                    raise Problem("handover", said) from error
         live, trouble = env_value(self.env_text(), "AMP_RELEASE"), self.look_closely()
         # The last word for as long as this lasts; without it the site would go on showing the installation that was cut short.
-        self.say("paused", f"有人在服务器上接手，自动更新已停下，重启服务器也不会自己开始。线上：{live}。网站现在：{trouble or '正常'}。交还时在服务器上运行 resume",
+        self.say("paused", f"有人在服务器上接手，自动更新已停下，重启服务器也不会自己开始。线上：{live}。接手时网站：{trouble or '正常'}。交还时在服务器上运行 resume",
                  reason="handover", live=live, last=self.last_line(), candidate=None)
 
     def set_up(self, mode="on", tools=None):

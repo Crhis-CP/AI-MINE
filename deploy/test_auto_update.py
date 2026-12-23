@@ -20,6 +20,7 @@ import tarfile
 import tempfile
 import threading
 import time
+import types
 import unittest
 from unittest import mock
 
@@ -84,8 +85,8 @@ class World:
         self.units = {}  # systemd: name -> "enabled" | "disabled"; what is missing was never installed
         self.while_pulling = None  # What happens during a long download.
         self.while_migrating = None
-        self.full = False  # A version that writes the disk full: nothing can be written while it runs, unless something is given back.
-        self.scraps = True  # A little that is given back is enough for one file; the rest that version takes as well.
+        self.full = None  # Bytes the reserve held when the disk ran full, less what was written since: only what is given back can be written on.
+        self.eater = None  # The version that filled it takes the rest of what is given back at once, for as long as it runs.
         self.programs = {}  # image -> a folder with what it carries
         self.add_image(OLD)
         self.up(["db", "api", "web", "worker"])
@@ -98,6 +99,16 @@ class World:
         image = digest_of("image " + sha)
         self.images[image] = {"tags": [f"amp-release:{sha[:12]}"], "release": sha[:12]}
         return image
+
+    def reserve(self):
+        path = self.root / ".ops/auto-update/reserve"
+        return path.stat().st_size if path.exists() else 0
+
+    def fill(self, by=None):
+        self.full, self.eater = self.reserve(), by
+
+    def spare(self):
+        return self.full - self.reserve()
 
     def find(self, reference):
         return next((key for key, item in self.images.items() if reference == key or reference in item["tags"]), None)
@@ -406,23 +417,40 @@ def file_hash(path):
 
 
 class Case(unittest.TestCase):
+    world = None
+
     def setUp(self):
+        if self.world:
+            self.world.full = None  # A second one within a test: what is patched for the first is still in place.
         self.folder = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.folder)
         self.world = World(self.folder)
         for patch in (mock.patch.object(auto_update, "now", lambda: self.world.time), mock.patch.object(auto_update, "clock", lambda: self.world.time),
                       mock.patch.object(auto_update, "boot_id", lambda: self.world.boot), mock.patch.object(os, "fsync", lambda _: None),
-                      mock.patch.object(auto_update, "RESERVE", 4096), mock.patch.object(auto_update, "write_file", self.write_file)):
+                      mock.patch.object(auto_update, "RESERVE", 4 * 1024 * 1024), mock.patch.object(auto_update, "write_file", self.write_file),
+                      mock.patch.object(os, "statvfs", self.statvfs), mock.patch.object(os, "posix_fallocate", self.fallocate)):
             patch.start()
             self.addCleanup(patch.stop)
 
-    def write_file(self, path, *args, real=auto_update.write_file):
-        reserve = self.world.root / ".ops/auto-update/reserve"
-        if self.world.full and reserve.exists():
-            if reserve.stat().st_size == auto_update.RESERVE or not self.world.scraps:
+    def take(self, size):
+        world, blocks = self.world, -(-size // 4096) * 4096
+        if world.full is not None:
+            if world.spare() < blocks:
                 raise OSError(28, "No space left on device")
-            self.world.scraps = False
-        real(path, *args)
+            world.full -= world.spare() if world.eater in [release for _, release in world.running()] else blocks
+
+    def write_file(self, path, data, *args, real=auto_update.write_file):
+        self.take(len(data if isinstance(data, bytes) else data.encode()))
+        real(path, data, *args)
+
+    def fallocate(self, descriptor, offset, size, real=os.posix_fallocate):
+        self.take(size - os.fstat(descriptor).st_size)
+        real(descriptor, offset, size)
+
+    def statvfs(self, path, real=os.statvfs):
+        if self.world.full is None:
+            return real(path)
+        return types.SimpleNamespace(f_bavail=self.world.spare() // 4096, f_frsize=4096)
 
     def release(self, sha=NEW, basis=OLD, run_id=100, **changes):
         return {"version": 1, "kind": "release", "number": 7, "attempt": 1, "run_id": run_id, "created_at": auto_update.stamp(self.world.time),
@@ -650,7 +678,7 @@ class TickTests(Case):
 
     def test_nothing_to_do_changes_nothing(self):
         self.tick()
-        self.assertEqual((self.status["phase"], self.status["live"]), ("idle", OLD[:12]))
+        self.assertEqual((self.status["phase"], self.status["live"], self.status["mode"]), ("idle", OLD[:12], "on"))
         self.world.registry["server-release"] = Problem("unreachable", "down")
         self.tick()
         self.assertEqual((self.status["phase"], self.status["note"], self.status["behind_since"]), ("idle", "down", None))
@@ -1153,7 +1181,8 @@ class RollBackTests(Case):
     def test_a_version_that_fills_the_disk_goes_back_too(self):
         """Seen in the review: going back began by writing, so a full disk kept the version that had filled it."""
         def on_command(line):
-            self.world.full = self.world.full or "scripts/migrate.ts" in line
+            if "scripts/migrate.ts" in line:
+                self.world.fill(by=NEW[:12])
 
         def do_logs(*_):
             raise Problem("timeout", "docker logs hangs")
@@ -1167,10 +1196,9 @@ class RollBackTests(Case):
     def test_a_power_cut_while_a_full_disk_is_taken_back(self):
         """Seen in the third review: with no room for the record, nothing told the next run that the site was half rebuilt."""
         def filled():
-            self.world.full = False
             self.setUp()
             self.install_new()
-            self.world.full = True
+            self.world.fill(by=NEW[:12])
             return len(self.world.commands)
         start = filled()
         FakeUpdater(self.world).rollback()
@@ -1187,6 +1215,93 @@ class RollBackTests(Case):
                         with contextlib.suppress(OSError):  # A run that finds nothing to undo says that it cannot write.
                             self.tick()
                     self.assert_on(OLD if env_value((self.world.root / ".env").read_text(), "AMP_RELEASE") == OLD[:12] else NEW)
+
+    def stays_after_a_failed_one(self):
+        """Going back gives the reserve away, and here it is the version that stays."""
+        self.setUp()
+        self.install_new()
+        self.world.broken[NEXT[:12]] = ["health"]
+        self.publish(self.release(sha=NEXT, basis=NEW, run_id=101))
+        self.tick()
+        self.tick(61)
+        self.assert_on(NEW)
+        self.assertEqual(self.world.reserve(), 0)
+
+    def test_a_version_that_stays_has_its_way_back_on_a_full_disk_too(self):
+        """Seen in the fourth review: the reserve was only made for the next installation, and without it readers were left with nothing."""
+        for way in ("rollback", "revoke"):
+            with self.subTest(way):
+                self.stays_after_a_failed_one()
+                self.tick()
+                self.world.fill(by=NEW[:12])
+                if way == "revoke":
+                    self.publish(self.revoke())
+                    self.tick()
+                else:
+                    FakeUpdater(self.world).rollback(NEW[:12])
+                self.assert_on(OLD)
+
+    def test_without_room_to_go_back_the_site_is_left_alone(self):
+        for way in ("rollback", "revoke"):
+            with self.subTest(way):
+                self.stays_after_a_failed_one()
+                self.world.fill()
+                boxes = set(self.world.containers)
+                if way == "revoke":
+                    self.publish(self.revoke())
+                    with self.assertRaises(OSError):
+                        self.tick()
+                    row = self.world.settings["auto_update.status"]
+                    self.assertEqual((row["phase"], row["recalled"]), ("error", True))
+                    self.assertRegex(row["message"] + row["note"], "硬盘满了.*已经被作废，但硬盘快满了.*没有动网站")
+                else:
+                    with self.assertRaisesRegex(Problem, "没有动网站；先腾出空间"):
+                        FakeUpdater(self.world).rollback(NEW[:12])
+                self.assert_on(NEW)
+                self.assertEqual(set(self.world.containers), boxes)
+                self.world.full = None
+                if way == "rollback":
+                    FakeUpdater(self.world).rollback(NEW[:12])
+                self.tick()
+                self.assert_on(OLD)
+
+    def test_what_fills_the_disk_again_finds_the_way_back_written(self):
+        self.install_new()
+        self.world.fill()
+        self.world.on_command = lambda line: self.world.fill() if "pkill" in line else None
+        with self.assertRaisesRegex(Problem, "网站已经退回"):
+            FakeUpdater(self.world).rollback()
+        self.assertEqual(self.world.running(), [(role, OLD[:12]) for role in auto_update.ROLES])
+        self.world.on_command = self.world.full = None
+        self.tick()
+        self.assert_on(OLD)
+
+    def test_a_full_disk_is_said_so_before_there_was_any_release(self):
+        """Seen in the fourth review: the run passed for a good one, and how long the site had been ill began anew each time."""
+        self.tick()
+        self.world.fill()
+        self.world.broken[OLD[:12]] = ["health"]
+        with self.assertRaises(OSError):
+            self.tick()
+        row = self.world.settings["auto_update.status"]
+        self.assertEqual((row["phase"], row["reason"]), ("error", "internal"))
+        self.assertRegex(row["message"], "硬盘满了.*网站现在也不正常")
+
+    def test_a_version_that_falls_ill_before_the_last_record_is_not_called_well(self):
+        """Seen in the fourth review: cut short there, the next run took the site for well without having asked."""
+        def die(line):
+            if "df -B1" in line:
+                self.world.on_command = None
+                raise Killed()
+        self.publish(self.release())
+        self.tick()
+        self.world.on_command = die
+        with self.assertRaises(Killed):
+            self.tick(61)
+        self.world.broken[NEW[:12]] = ["health"]
+        self.tick()
+        self.assertEqual((self.status["phase"], bool(self.status["ill_since"])), ("idle", True))
+        self.assertIn("不健康", self.status["note"])
 
     def test_an_old_version_that_fell_ill_meanwhile_can_still_be_repaired(self):
         self.world.broken[NEW[:12]] = ["health"]
@@ -1418,7 +1533,7 @@ class RevokeTests(Case):
     def test_a_full_disk_stops_neither_a_pause_nor_a_revocation(self):
         """Seen in the third review: the run ended where it could not write, before the version that had filled the disk was taken back."""
         self.install_new()
-        self.world.full = True
+        self.world.fill(by=NEW[:12])
         FakeUpdater(self.world).pause()
         self.assertTrue((self.world.root / ".ops/auto-update/PAUSE").exists())
         FakeUpdater(self.world).resume()
@@ -1607,8 +1722,6 @@ class CommandTests(Case):
                 self.install_new()
                 self.publish(self.release(sha=NEXT, basis=NEW, run_id=101))
                 self.tick()
-                with self.assertRaisesRegex(Problem, f"线上是 {NEW[:12]}，不是 {NEXT[:12]}，没有动"):
-                    self.updater().rollback(NEXT[:12])  # It is only waiting.
 
                 def stop(line, moment=moment):
                     self.world.stop_at = len(self.world.commands) - 1 if moment in line else self.world.stop_at
@@ -1636,6 +1749,20 @@ class CommandTests(Case):
         self.world.on_command = self.world.stop_at = None
         updater = self.updater()
         updater.rollback()
+        self.assertIn(f"{NEXT[:12]} 没有留下来（还没有开始换）", updater.lines[-1])
+        self.tick(61)
+        self.assertEqual(self.status["reason"], "failed")
+        self.assert_on(NEW)
+
+    def test_a_version_named_while_it_waits_does_not_come(self):
+        """Seen in the fourth review: it said, rightly, that nothing was changed, and minutes later that version went in."""
+        self.install_new()
+        self.publish(self.release(sha=NEXT, basis=NEW, run_id=101))
+        self.tick()
+        with self.assertRaisesRegex(Problem, f"线上是 {NEW[:12]}，不是 {OLD[:12]}，没有动"):
+            self.updater().rollback(OLD[:12])
+        updater = self.updater()
+        updater.rollback(NEXT[:12])
         self.assertIn(f"{NEXT[:12]} 没有留下来（还没有开始换）", updater.lines[-1])
         self.tick(61)
         self.assertEqual(self.status["reason"], "failed")
@@ -1677,8 +1804,11 @@ class CommandTests(Case):
         self.tick(61)
         self.world.on_command = None
         self.world.of("worker")[0]["release"] = NEW[:12]
-        with self.assertRaisesRegex(Problem, "再运行一次 handover.*网站现在：worker 还是别的版本"):
+        with self.assertRaisesRegex(Problem, "再运行一次 handover.*接手时网站：worker 还是别的版本"):
             self.updater().handover()
+        self.assertEqual((self.status["phase"], self.status["reason"]), ("error", "handover"))
+        self.assertRegex(self.status["message"], "定时器已经关掉，不会自己再试")
+        self.assertNotIn("每 5 分钟", self.status["message"])
         self.assertTrue((self.world.root / ".ops/auto-update/attempt.json").exists())
         self.world.stuck.clear()
         self.updater().handover()
