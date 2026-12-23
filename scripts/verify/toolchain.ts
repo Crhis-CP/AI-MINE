@@ -1,4 +1,5 @@
 // Reproducible npm workspaces, pinned container images and the read-only verification executor.
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { parse } from "yaml";
@@ -6,11 +7,42 @@ import { git, ROOT } from "./lib.ts";
 
 // The full release version (PostgreSQL's is major.minor, e.g. 17.11; most others are x.y.z) plus the digest.
 export const PINNED_IMAGE = /^[\w./-]+:\d+\.\d+(?:\.\d+)?(?:-[\w.-]+)?@sha256:[0-9a-f]{64}$/;
-/** The one workflow file allowed (TASK-0015). */
+/** The workflow that runs the checks and, by hand, a release (TASK-0015). The only other file allowed is REVOKE_WORKFLOW. */
 export const WORKFLOW = ".github/workflows/verify.yml";
+// Rule 14 (TASK-0760, TASK-1051): the jobs that push a release and put it in front of the server's own updater, and the
+// workflow that takes one back, hold the only write permissions, the token and the right to sign for the server. They are
+// compared whole: the sha256 of the parsed value, so comments and layout stay free, and no line of them changes unnoticed.
+// A change needs an independent review first; then its new value is written here. They come together or not at all, and
+// nothing around them (rule 2, TOP_LEVEL) may change what their commands do.
+export const REVOKE_WORKFLOW = ".github/workflows/release-revoke.yml";
+const REVIEWED: Record<string, string> = {
+  [REVOKE_WORKFLOW]: "017b9fea1c23a76313ad17e790f35960ce9f30186dd8e456f31aa6980da7e086",
+  "publish-image": "4240b20e951c308c3050ba2509c00040558b35e0bbb418a0579e9936890a9473",
+  "rehearse-release": "79ba713369995acf298c3e2d16b4ff5385e8b04110ff2e75dbf60c60f6900ebb",
+  "offer-release": "3edf8edd30fe78af30672f56e102b4a3c9609af89578e04fb8a93c06ac2cafff",
+  "watch-release": "6d00b3fdd6b7884b3129a6427eb9b56e43d7c2992dfe82d3d0e8a1d912e1cc7b",
+};
+/** A top-level env, defaults or run-name would reach into every job, the signing ones included. */
+const TOP_LEVEL = ["name", "on", "permissions", "concurrency", "jobs"];
+// What a release is made of is typed by a person each time: no input has a default but publish (TASK-0771), and that is off.
+const DISPATCH_INPUTS: Record<string, Mapping> = {
+  task: { type: "string" },
+  publish: { type: "boolean", default: false },
+  basis: { type: "string" },
+  review: { type: "string" },
+  selection: { type: "string" },
+};
+const RELEASE_JOBS = Object.keys(REVIEWED).filter((name) => name !== REVOKE_WORKFLOW);
 const PR_TYPES = new Set(["opened", "synchronize", "reopened", "edited"]);
 const ALLOWED_ACTION = /^actions\/(?:checkout|setup-node|upload-artifact)@[0-9a-f]{40}$/;
 const RELEASE_FILES = ["source.tar.gz", "image.tar.gz", "verify-receipt.json", "release-manifest.json"].map((name) => `.verify/release/${name}`).join("\n");
+// The names say what ran before: the manual release takes a registry-release file as proof that publish-image pushed a verified image (TASK-1051).
+// biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub Actions expression, compared as text
+const RELEASE_NAME = "verified-release-${{ github.event.pull_request.head.sha || github.sha }}-attempt-${{ github.run_attempt }}";
+/** A step says what it does in these words; a key GitHub adds later is not one that anybody has looked at. */
+const STEP_KEYS = ["name", "id", "if", "uses", "with", "run", "env"];
+// biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub Actions expression, compared as text
+const CHECKOUT = { ref: "${{ github.event.pull_request.head.sha || github.sha }}", "fetch-depth": 0, "persist-credentials": false };
 const HOSTED_UBUNTU = /^ubuntu-\d+\.\d+$/;
 const PUBLIC_ONLY = "github.event.repository.visibility == 'public'";
 // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub Actions expression, compared as text
@@ -18,21 +50,6 @@ const CANCEL_PULL_REQUESTS_ONLY = "${{ github.event_name == 'pull_request' }}";
 // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub Actions expression, compared as text
 const GROUP = "verify-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.sha }}";
 const VERIFY_STEP = 'make verify SHA="$HEAD_SHA"';
-// Rule 14 (TASK-0760): the one job that may write, and only to the package registry. Every part is compared as text.
-const PUBLISH_JOB = "publish-image";
-const PUBLISH_CONDITION = `${PUBLIC_ONLY} && github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'`;
-// The dispatch input that asks for it (TASK-0771): a boolean, off unless set by hand.
-const PUBLISH_INPUT = { type: "boolean", default: false };
-const PUBLISH_PERMISSIONS = { contents: "read", packages: "write" };
-// Two releases of different commits never tag or prune at the same time, and neither cancels the other (TASK-0771).
-const PUBLISH_CONCURRENCY = { group: "registry-publish", "cancel-in-progress": false };
-const PUBLISH_STEP = 'python3 -B deploy/registry_publish.py publish --directory .verify/release --sha "$HEAD_SHA" --output .verify/registry';
-// biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub Actions expression, compared as text
-const PUBLISH_TOKEN = "${{ github.token }}";
-// biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub Actions expression, compared as text
-const PUBLISH_DOWNLOAD = { name: "verified-release-${{ github.sha }}-attempt-${{ github.run_attempt }}", path: ".verify/release" };
-const DOWNLOAD_ACTION = /^actions\/download-artifact@[0-9a-f]{40}$/;
-const REGISTRY_FILES = ["source.tar.gz", "verify-receipt.json", "release-manifest.json", "registry.json"].map((name) => `.verify/registry/${name}`).join("\n");
 const OTHER_LOCKFILES = new Set(["pnpm-lock.yaml", "pnpm-workspace.yaml", "npm-shrinkwrap.json", "yarn.lock", "bun.lock", "bun.lockb"]);
 const MIN_RELEASE_AGE_DAYS = 1;
 
@@ -59,10 +76,16 @@ export function checkToolchain(root: string, files: readonly string[]): string[]
       problems.push(
         ...(f === WORKFLOW
           ? workflowProblems(f, read(f))
-          : [`${f}: the only workflow is ${WORKFLOW}, which runs make verify (ADR-0017; TASK-0015); move this file out of .github/workflows`]),
+          : f === REVOKE_WORKFLOW
+            ? reviewedProblems(f, f, parse(read(f)))
+            : [
+                `${f}: the only workflows are ${WORKFLOW}, which runs make verify (ADR-0017; TASK-0015), and ${REVOKE_WORKFLOW}; move this file out of .github/workflows`,
+              ]),
       );
     }
   }
+  if (files.includes(WORKFLOW) && !files.includes(REVOKE_WORKFLOW) && "offer-release" in mapping(mapping(parse(read(WORKFLOW))).jobs))
+    problems.push(`${REVOKE_WORKFLOW} is missing: what can be offered to the server must also be possible to take back`);
   if (!files.includes("package-lock.json")) problems.push("package-lock.json is missing");
 
   if (!Array.isArray(pkg.workspaces) || !pkg.workspaces.length || pkg.workspaces.some((value) => typeof value !== "string" || !value))
@@ -126,17 +149,16 @@ const isMapping = (v: unknown) => Boolean(v) && typeof v === "object" && !Array.
 
 /**
  * Problems with the verify workflow, rule by rule as TASK-0015 lists them: (2) triggered only by pull requests
- * (opened, synchronize, reopened, edited), pushes to main and by hand (inputs task, and publish: boolean, default false); (3) a run pushed to main is never
- * cancelled or replaced; (4) read-only for the whole run; (5) only checkout, setup-node and bounded release artifact upload,
- * pinned to a full commit SHA, and no reusable workflow; (6) checkout keeps no credentials; (7) no secrets
+ * (opened, synchronize, reopened, edited), pushes to main and by hand (DISPATCH_INPUTS), and nothing at the top that reaches into the jobs (TOP_LEVEL);
+ * (3) a run pushed to main is never cancelled or replaced; (4) read-only for the whole run; (5) only checkout, setup-node and bounded release artifact upload,
+ * pinned to a full commit SHA, and no reusable workflow; (6) checkout takes the commit of this run and keeps no credentials; (7) no secrets
  * and no token, however an expression is written; (8) no `${{ }}` inside a script; (9) nothing allowed to fail
  * quietly, no deployment environment; (10) a time limit and a GitHub-hosted Ubuntu image of a named version;
  * (11) public repository only; (12) no service or job container: the database comes from
  * scripts/verify/ci-db.ts, whose image is docker-compose.yml's; (13) a step runs make verify, alone and
- * unconditionally; (14) one exception to 4, 5, 7 and 11, job publish-image, in a fixed shape: after make-verify,
- * by hand on main with publish set only (TASK-0771), one release at a time (concurrency registry-publish, never cancelled),
- * packages: write, and the token handed to deploy/registry_publish.py alone.
- * Rule 1 (no other workflow file) is in checkToolchain.
+ * unconditionally, no step chooses its own shell or folder; (14) four exceptions to all of these, the jobs that publish, rehearse, sign and watch a release, by hand
+ * on main only: each is compared whole with the reviewed one (REVIEWED).
+ * Rule 1 (no workflow file but this and release-revoke.yml, itself compared whole) is in checkToolchain.
  */
 export function workflowProblems(f: string, text: string): string[] {
   const out: string[] = [];
@@ -148,6 +170,8 @@ export function workflowProblems(f: string, text: string): string[] {
     return [`${f}: not valid YAML (${(e as Error).message.split("\n")[0]})`];
   }
 
+  const around = Object.keys(doc).filter((key) => !TOP_LEVEL.includes(key));
+  if (around.length) bad(`the top level may only have ${TOP_LEVEL.join(", ")}, not ${around.join(", ")}`);
   // (2) YAML 1.2, the yaml package's default, reads the key `on` as a string, not as the boolean true.
   if (!isMapping(doc.on)) bad("on must be a mapping of pull_request, push and workflow_dispatch");
   const on = mapping(doc.on);
@@ -163,13 +187,13 @@ export function workflowProblems(f: string, text: string): string[] {
       if (!onlyMain || Object.keys(settings).some((k) => k !== "branches")) bad("push may trigger it only for main (on.push.branches: [main], nothing else)");
     } else if (trigger === "workflow_dispatch") {
       const inputs = mapping(settings.inputs);
-      if (Object.keys(settings).some((k) => k !== "inputs") || Object.keys(inputs).some((k) => k !== "task" && k !== "publish"))
-        bad("workflow_dispatch may only take the inputs task and publish");
-      if ("publish" in inputs) {
-        const publish = mapping(inputs.publish);
-        const keys = Object.keys(publish).filter((k) => k !== "description" && k !== "required");
-        if (keys.sort().join() !== "default,type" || publish.type !== PUBLISH_INPUT.type || publish.default !== PUBLISH_INPUT.default)
-          bad("workflow_dispatch input publish must be a boolean with default false");
+      if (Object.keys(settings).some((k) => k !== "inputs") || Object.keys(inputs).some((k) => !Object.hasOwn(DISPATCH_INPUTS, k)))
+        bad(`workflow_dispatch may only take the inputs ${Object.keys(DISPATCH_INPUTS).join(", ")}`);
+      for (const [name, expected] of Object.entries(DISPATCH_INPUTS)) {
+        if (!(name in inputs)) continue;
+        const { description, required, ...rest } = mapping(inputs[name]);
+        if (Object.keys(rest).length !== Object.keys(expected).length || Object.entries(expected).some(([k, v]) => rest[k] !== v))
+          bad(`workflow_dispatch input ${name} must be a ${expected.type} with ${"default" in expected ? `default ${expected.default}` : "no default"}`);
       }
     } else {
       bad(`trigger ${trigger} is not allowed (only pull_request, push to main and workflow_dispatch)`);
@@ -190,9 +214,10 @@ export function workflowProblems(f: string, text: string): string[] {
 
   // (4)
   if (JSON.stringify(doc.permissions) !== JSON.stringify({ contents: "read" })) bad("permissions must be exactly { contents: read }");
-  // (7) Every expression in the file's strings, keys included, string literals left out. The one token use rule 14
-  // allows is taken out first, and only from the publish step itself.
-  const code = strings(withoutPublishToken(doc))
+  // (7) Every expression in the file's strings, keys included, string literals left out; without rule 14's jobs, which are
+  // compared whole below.
+  const jobs = Object.entries(mapping(doc.jobs));
+  const code = strings({ ...doc, jobs: Object.fromEntries(jobs.filter(([name]) => !Object.hasOwn(REVIEWED, name))) })
     .flatMap(expressions)
     .map((e) => e.replace(/'(?:[^']|'')*'/g, "''"));
   if (code.some((e) => /\bsecrets\b/i.test(e))) bad("reads secrets; the verify workflow has none");
@@ -200,21 +225,21 @@ export function workflowProblems(f: string, text: string): string[] {
 
   let runsDatabase = false;
   let runsVerify = false;
-  const jobs = Object.entries(mapping(doc.jobs));
   if (!jobs.length) bad("has no jobs");
+  const missing = RELEASE_JOBS.filter((name) => !jobs.some(([other]) => other === name));
+  if (missing.length && (missing.length < RELEASE_JOBS.length || "basis" in mapping(mapping(on.workflow_dispatch).inputs)))
+    bad(`job ${missing.join(", ")} is missing; an automatic release is published, rehearsed, signed and watched`); // (14)
   for (const [name, value] of jobs) {
+    if (Object.hasOwn(REVIEWED, name)) {
+      out.push(...reviewedProblems(f, name, value)); // (14)
+      continue;
+    }
     const job = mapping(value);
-    const publishing = name === PUBLISH_JOB;
     let verifiedInJob = false;
-    let publishedInJob = false;
     const at = `job ${name}: `;
     if ("uses" in job) bad(`${at}uses a reusable workflow; only steps of this file may run`); // (5)
-    if (publishing) {
-      // (14)
-      if (JSON.stringify(job.permissions) !== JSON.stringify(PUBLISH_PERMISSIONS)) bad(`${at}permissions must be exactly { contents: read, packages: write }`);
-      if (job.needs !== "make-verify" && JSON.stringify(job.needs) !== JSON.stringify(["make-verify"]))
-        bad(`${at}must run after make-verify (needs: make-verify)`);
-    } else if ("permissions" in job) bad(`${at}permissions are set once, for the whole workflow`); // (4)
+    if ("permissions" in job) bad(`${at}permissions are set once, for the whole workflow`); // (4)
+    if ("defaults" in job) bad(`${at}defaults are not allowed; every command runs as it is written`); // (13)
     if ("secrets" in job) bad(`${at}secrets are not allowed`); // (7)
     if ("continue-on-error" in job) bad(`${at}continue-on-error is not allowed`); // (9)
     if ("environment" in job) bad(`${at}a deployment environment is not allowed`); // (9)
@@ -225,74 +250,45 @@ export function workflowProblems(f: string, text: string): string[] {
     const condition = String(job.if ?? "")
       .replace(/^\$\{\{\s*([\s\S]*?)\s*\}\}$/, "$1")
       .trim();
-    if (publishing) {
-      if (condition !== PUBLISH_CONDITION) bad(`${at}needs the condition if: ${PUBLISH_CONDITION} (a release of main by hand only, never a pull request)`); // (14)
-    } else if (condition !== PUBLIC_ONLY) bad(`${at}needs the condition if: ${PUBLIC_ONLY} (Actions is free for public repositories only)`); // (11)
-    if (publishing) {
-      if (JSON.stringify(job.concurrency) !== JSON.stringify(PUBLISH_CONCURRENCY))
-        bad(`${at}needs concurrency exactly { group: registry-publish, cancel-in-progress: false } (releases run one at a time)`); // (14)
-    } else concurrency(at, job.concurrency); // (3)
+    if (condition !== PUBLIC_ONLY) bad(`${at}needs the condition if: ${PUBLIC_ONLY} (Actions is free for public repositories only)`); // (11)
+    concurrency(at, job.concurrency); // (3)
     if ("services" in job) bad(`${at}service containers are not allowed; scripts/verify/ci-db.ts starts the database from docker-compose.yml's image`); // (12)
     if ("container" in job) bad(`${at}a job container is not allowed`); // (12)
     for (const [i, s] of (Array.isArray(job.steps) ? job.steps : []).entries()) {
       const step = mapping(s);
       const label = `${at}step ${i + 1}: `;
-      if (publishing) {
-        // (14) Check out, download the verified files, publish, upload: nothing else runs where the token is.
-        const uses = "uses" in step ? String(step.uses) : "";
-        const options = mapping(step.with);
-        if ("if" in step) bad(`${label}a publish-image step may not be conditional`);
-        if (DOWNLOAD_ACTION.test(uses)) {
-          if (JSON.stringify(options) !== JSON.stringify(PUBLISH_DOWNLOAD))
-            bad(`${label}download only this run's verified-release artifact into .verify/release (name and path, nothing else)`);
-        } else if (typeof step.run === "string") {
-          const env = mapping(step.env);
-          if (step.run.trim() !== PUBLISH_STEP || Object.keys(env).sort().join() !== "HEAD_SHA,REGISTRY_TOKEN" || env.REGISTRY_TOKEN !== PUBLISH_TOKEN)
-            bad(`${label}the only command in publish-image is ${PUBLISH_STEP}, with env HEAD_SHA and REGISTRY_TOKEN: ${PUBLISH_TOKEN}`);
-          else publishedInJob = true;
-        } else if (uses.startsWith("actions/upload-artifact@")) {
-          if (
-            !publishedInJob ||
-            String(options.path ?? "").trim() !== REGISTRY_FILES ||
-            options["if-no-files-found"] !== "error" ||
-            options.overwrite !== false ||
-            options["retention-days"] !== 7
-          )
-            bad(
-              `${label}registry upload must follow the publish step, include only the four registry files, fail on missing files, retain seven days and never overwrite`,
-            );
-        } else if (!uses.startsWith("actions/checkout@")) {
-          bad(`${label}publish-image may only check out, download the verified artifact, run deploy/registry_publish.py and upload its files`);
-        }
-      }
+      const other = Object.keys(step).filter((key) => !STEP_KEYS.includes(key) && !["continue-on-error", "shell", "working-directory"].includes(key));
+      if (other.length) bad(`${label}may only have ${STEP_KEYS.join(", ")}, not ${other.join(", ")}`); // (5)
       if ("uses" in step) {
         const uses = String(step.uses);
-        if (!ALLOWED_ACTION.test(uses) && !(publishing && DOWNLOAD_ACTION.test(uses)))
+        if (!ALLOWED_ACTION.test(uses))
           bad(`${label}${uses}: only actions/checkout, actions/setup-node and actions/upload-artifact, pinned to a full commit SHA`); // (5)
-        if (uses.startsWith("actions/checkout@") && mapping(step.with)["persist-credentials"] !== false) {
-          bad(`${label}actions/checkout must set persist-credentials: false`); // (6)
+        if (uses.startsWith("actions/checkout@") && JSON.stringify(step.with) !== JSON.stringify(CHECKOUT)) {
+          bad(`${label}actions/checkout must be exactly ${JSON.stringify(CHECKOUT)}`); // (6)
         }
-        if (uses.startsWith("actions/upload-artifact@") && !publishing) {
+        if (uses.startsWith("actions/upload-artifact@")) {
           const options = mapping(step.with);
           if (
             !verifiedInJob ||
             "if" in step ||
+            options.name !== RELEASE_NAME ||
             String(options.path ?? "").trim() !== RELEASE_FILES ||
             options["if-no-files-found"] !== "error" ||
             options.overwrite !== false ||
             options["retention-days"] !== 7
           ) {
             bad(
-              `${label}release upload must follow successful verify, include only the four release files, fail on missing files, retain seven days and never overwrite`,
+              `${label}release upload must follow successful verify, be named ${RELEASE_NAME}, include only the four release files, fail on missing files, retain seven days and never overwrite`,
             );
           }
         }
       }
       if ("continue-on-error" in step) bad(`${label}continue-on-error is not allowed`); // (9)
+      if ("shell" in step || "working-directory" in step) bad(`${label}shell and working-directory are not allowed; every command runs as it is written`); // (13)
       if (typeof step.run === "string") {
         if (step.run.includes("${{")) bad(`${label}\${{ … }} inside run; pass the value through env`); // (8)
         if (/(^|[\s;&|(])node scripts\/verify\/ci-db\.ts(\s|$)/m.test(step.run)) runsDatabase = true;
-        if (step.run.trim() === VERIFY_STEP && !("if" in step) && !publishing) {
+        if (step.run.trim() === VERIFY_STEP && !("if" in step) && Object.keys(mapping(step.env)).join() === "HEAD_SHA") {
           runsVerify = true; // (13): nothing masks or skips it
           verifiedInJob = true;
         }
@@ -304,16 +300,11 @@ export function workflowProblems(f: string, text: string): string[] {
   return out;
 }
 
-/** The workflow without rule 14's one token: the REGISTRY_TOKEN env of publish-image's publish step, exactly as written. */
-function withoutPublishToken(doc: Mapping): Mapping {
-  const copy = structuredClone(doc);
-  const steps = mapping(mapping(copy.jobs)[PUBLISH_JOB]).steps;
-  for (const s of Array.isArray(steps) ? steps : []) {
-    const step = mapping(s);
-    const env = mapping(step.env);
-    if (typeof step.run === "string" && step.run.trim() === PUBLISH_STEP && env.REGISTRY_TOKEN === PUBLISH_TOKEN) delete env.REGISTRY_TOKEN;
-  }
-  return copy;
+/** Rule 14: `value` is the job or workflow that was reviewed, whole. */
+function reviewedProblems(f: string, name: string, value: unknown): string[] {
+  const shape = createHash("sha256").update(JSON.stringify(value)).digest("hex");
+  const what = name === f ? "this workflow" : `job ${name}`;
+  return shape === REVIEWED[name] ? [] : [`${f}: ${what} is not the reviewed one; have the change reviewed independently, then write ${shape} into REVIEWED`];
 }
 
 /** Every string in a parsed YAML value, mapping keys included. */

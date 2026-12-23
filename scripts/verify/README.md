@@ -12,5 +12,5 @@
 - 告警数下降时 `node scripts/verify/lint.ts --write` 重写基线；只能减不能增。
 - 密钥扫描误报：本项目规则在该行写 `secret-scan:allow` 和理由，trufflehog 写 `trufflehog:ignore` 和理由。
 - 数据归属：`npm run check:data-ownership`；全部 SQL 位置报告 `node scripts/verify/data-ownership.ts --report`。新表要同时登记 `database/migration-inventory.json`、`database/roles/table-grants.json`、`data-ownership-map.json`。
-- 工作流 `.github/workflows/verify.yml` 的形状由 `toolchain` 阶段逐条核对（只读权限、锁定 SHA 的 action、不读密钥等），违规用例在 `tests/toolchain.test.ts`。镜像推送与发布见 `docs/runbooks/registry-release.md`。
+- 工作流 `.github/workflows/verify.yml` 的形状由 `toolchain` 阶段逐条核对（只读权限、锁定 SHA 的 action、不读密钥等），违规用例在 `tests/toolchain.test.ts`。推送镜像、演练、签发、盯公网的四个作业与 `release-revoke.yml` 按整体哈希锁定（规则 14），改了就要在同一个 PR 里更新哈希并走独立审查；它是防手滑的绊线，不是安全边界，能合并代码的人也能改哈希。镜像推送与发布见 `docs/runbooks/registry-release.md`。
 - 检查进程只看得到白名单里的环境变量（`run.ts` 的 `PASS_ENV`），拿不到任何真实凭据；测试不连外网、不调真实模型。
