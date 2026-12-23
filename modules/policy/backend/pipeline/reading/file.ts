@@ -81,7 +81,7 @@ function pageReasons(who: string, unread: readonly { page: number; why: keyof ty
 /** A recognised word may be wrong, and the reader is the one who has to know. */
 const cautious = (who: string, blocks: readonly ReadBlock[]): Pick<FileReading, "caution"> => {
   if (!blocks.some((block) => block.recognised)) return {};
-  const twice = blocks.some((block) => block.again) ? "两遍识别不一样的地方，两种读法都列了出来。" : "";
+  const twice = blocks.some((block) => block.disputed?.length) ? "两遍识别不一样的地方，两种读法都列了出来。" : "";
   return { caution: `${who}的文字由机器识别，可能有错，请以官方原件为准。${twice}` };
 };
 /** The paragraphs as they are kept: once sentences are joined over the pages it no longer matters what stood between their parts. */

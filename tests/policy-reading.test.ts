@@ -310,6 +310,139 @@ test("a line each reading has and the other one lacks may be one line: both are 
       assert.ok(flat(one.map(withoutUnconfirmed).join("\n")).includes(flat(all[theirs].split("\t")[0]!)), all[theirs]);
     }
 });
+test("words the readings differ in are marked in both, however each of them divides its lines and whatever comes first", () => {
+  const [zh, es] = [
+      [
+        "第五条 采矿权人应当在开工前向主管部门报检。",
+        "采矿权人应当对开采区域内的地下水位进行监测，监测数据保存期限不得少于十年，并定期报送主管部门。",
+        "逾期不办理的，由主管部门依法追缴违法所得。",
+      ],
+      [
+        "ARTÍCULO 5.- El titular llevará un registro de la producción.",
+        "El registro será público para toda persona que acredite interés legítimo ante la autoridad de aplicación de la Provincia.",
+        "La falta de presentación en término dará lugar a la suspensión.",
+      ],
+    ],
+    flat = (text: string) => text.replace(/\s+/gu, ""),
+    silent: string[] = [];
+  /** Both ways to read a sentence are given, and nothing is concluded from either; what the readings agree on counts. */
+  const check = (used: string, second: string, disputed: readonly string[], agreed: readonly string[], what: string) => {
+    const { blocks } = joinReadings(pages(second), pages(used)),
+      [all, certain] = [flat(texts({ blocks }).join("\n")), flat(blocks.map(withoutUnconfirmed).join("\n"))];
+    if (!disputed.every((line) => all.includes(flat(line)) && !certain.includes(flat(line)))) silent.push(`${what}: ${disputed.join(" | ")}`);
+    if (!agreed.every((line) => certain.includes(flat(line)))) silent.push(`${what}, not certain: ${agreed.join(" | ")}`);
+  };
+  for (const [doc, slips] of [
+    [
+      zh,
+      [
+        ["报检", "拒检"],
+        ["少于", "多于"],
+        ["追缴", "退缴"],
+      ],
+    ],
+    [
+      es,
+      [
+        ["registro", "reserva"],
+        ["público", "secreto"],
+        ["falta", "omisión"],
+      ],
+    ],
+  ] as const)
+    for (const [k, slip] of slips.entries()) {
+      const other = doc.map((line, n) => (n === k ? line.replace(slip[0], slip[1]) : line)),
+        space = doc === zh ? "" : " ";
+      // The sentences are lines in one of them and a paragraph in the other, or lines or a paragraph in both.
+      for (const [mine, theirs] of [
+        ["\n\n", space],
+        [space, "\n\n"],
+        ["\n\n", "\n\n"],
+        [space, space],
+      ] as const)
+        check(
+          doc.join(mine),
+          other.join(theirs),
+          [doc[k]!, other[k]!],
+          mine === "\n\n" ? doc.filter((_, n) => n !== k) : [],
+          `${mine ? "lines" : "paragraph"} and ${theirs ? "lines" : "paragraph"}`,
+        );
+    }
+  // A table of the one can be lines of the other, or one line.
+  for (const [rows, k, slip] of [
+    [["1\t擅自开采的\t责令停止开采", "2\t越界开采的\t没收违法所得", "3\t未按规定提交年度报告的\t责令限期改正"], 2, ["改正", "缴清"]],
+    [
+      ["1\tExplotar sin permiso\tSuspensión", "2\tOcultar la producción\tMulta y decomiso", "3\tNo presentar informes\tApercibimiento"],
+      1,
+      ["decomiso", "depósito"],
+    ],
+  ] as const) {
+    const table = `<table>${rows.map((row) => `<tr>${row.replace(/[^\t]+/gu, "<td>$&</td>").replaceAll("\t", "")}</tr>`).join("")}</table>`,
+      others = rows.map((row, n) => (n === k ? row.replace(...(slip as [string, string])) : row)).map((row) => row.replaceAll("\t", " "));
+    for (const between of ["\n\n", " "])
+      for (const [used, second] of [
+        [table, others.join(between)],
+        [others.join(between), table],
+      ] as const)
+        check(used, second, [rows[k]!, others[k]!], used === table ? rows.filter((_, n) => n !== k) : [], "table and lines");
+  }
+  // Columns can be read in another order.
+  for (const [clauses, slip] of [
+    [
+      [
+        "第五条 采矿权人应当按照批准的开采方案组织生产，并建立完整的生产台账。",
+        "第六条 主管部门应当每年对矿山企业的安全生产情况进行一次全面检查。",
+        "第七条 检查中发现重大隐患的，应当责令矿山企业立即停产，并限期整改。",
+        "第八条 本办法由省自然资源厅负责解释，自公布之日起施行。",
+      ],
+      ["停产", "复产"],
+    ],
+    [
+      [
+        "ARTÍCULO 5.- El titular deberá ejecutar los trabajos según el plan aprobado y llevar un registro completo de la producción.",
+        "ARTÍCULO 6.- La autoridad inspeccionará cada año las condiciones de seguridad de todas las minas de la provincia.",
+        "ARTÍCULO 7.- Si se comprobara un riesgo grave, la autoridad ordenará suspender los trabajos y fijará un plazo para corregirlo.",
+        "ARTÍCULO 8.- La presente resolución entrará en vigencia el día de su publicación en el Boletín Oficial.",
+      ],
+      ["suspender", "reanudar"],
+    ],
+  ] as [string[], [string, string]][]) {
+    const others = clauses.map((line) => line.replace(...slip)),
+      turned = [...others.slice(2), ...others.slice(0, 2)].join("\n\n");
+    for (const [used, second] of [
+      [clauses.join("\n\n"), turned],
+      [turned, clauses.join("\n\n")],
+    ] as const)
+      check(used, second, [clauses[2]!, others[2]!], [], "columns in another order");
+  }
+  assert.deepEqual(silent, []);
+  // A stamp or the number of a sheet where the other reading left clauses out says nothing against these.
+  for (const [doc, stamp] of [
+    [
+      [
+        "第一条 本办法适用于某某省的矿山。",
+        "第二条 矿山企业应当设置安全生产管理机构。",
+        "第三条 从业人员应当接受安全生产教育。",
+        "第四条 本办法自公布之日起施行。",
+      ],
+      "（此件公开发布）",
+    ],
+    [
+      [
+        "ARTÍCULO 1.- La presente rige en la Provincia.",
+        "ARTÍCULO 2.- El titular designará un responsable.",
+        "ARTÍCULO 3.- El personal recibirá capacitación.",
+        "ARTÍCULO 4.- Comuníquese y archívese.",
+      ],
+      "Es copia fiel",
+    ],
+  ] as const) {
+    const { blocks } = joinReadings(pages([doc[0], stamp, doc[3]].join("\n\n")), pages(doc.join("\n\n")));
+    const certain = blocks.map(withoutUnconfirmed);
+    for (const line of doc) assert.ok(certain.includes(line), line);
+    assert.ok(texts({ blocks }).includes(stamp));
+  }
+});
 test("a clause and the items below it find their places when each reading lacks some of them", () => {
   // The other reading lacks the clause the items belong to; the items begin a list of their own, or go on with it.
   for (const [text, own, others] of [
@@ -366,6 +499,80 @@ test("a clause and the items below it find their places when each reading lacks 
       const without = (left: readonly number[]) => pages(text.filter((_, i) => !left.includes(i)).join("\n\n"));
       assert.deepEqual(texts(joinReadings(without(second), without(used))), text);
     }
+});
+test("where both readings leave out lines the numbers say how these go together, and what no number says is marked", () => {
+  const laws = [
+    [
+      "第二十九条 采矿权人应当按照批准的方案开采，并建立台账。",
+      "第三十条 有下列情形之一的，处二万元以上五万元以下罚款：",
+      "（一）未设置矿区界桩的；",
+      "（二）擅自移动界桩的；",
+      "（三）未提交储量年报的。",
+      "第三十一条 有下列情形之一的，处一百元以下罚款：",
+      "（一）未悬挂许可证的；",
+      "（二）未按时更换标志牌的。",
+      "第三十二条 当事人对处罚不服的，可以依法申请行政复议。",
+      "第三十三条 本办法自公布之日起施行。",
+    ],
+    [
+      "ARTÍCULO 30.- Serán sancionados con multa de cien salarios quienes:",
+      "a) exploten sin permiso;",
+      "b) dañen los mojones ajenos;",
+      "ARTÍCULO 31.- Se declarará la caducidad cuando el titular:",
+      "a) ceda sin autorización;",
+      "b) abandone las labores por cuatro años.",
+      "ARTÍCULO 32.- Las multas se depositarán en el fondo minero.",
+      "ARTÍCULO 33.- Regístrese, publíquese y archívese.",
+    ],
+  ];
+  /** Calls `check` with every pair of runs of up to three lines, near each other, of which each reading leaves out one. */
+  const each = (lines: readonly string[], check: (blocks: ReturnType<typeof joinReadings>["blocks"], what: string) => void) => {
+    for (let i = 0; i < lines.length; i++)
+      for (let n = 1; n <= 3 && i + n <= lines.length; n++)
+        for (let k = i + n; k < Math.min(lines.length, i + n + 2); k++)
+          for (let m = 1; m <= 3 && k + m <= lines.length; m++) {
+            const [one, two] = [
+              [...lines.slice(0, i), ...lines.slice(i + n)],
+              [...lines.slice(0, k), ...lines.slice(k + m)],
+            ].map((left) => pages(left.join("\n\n"))) as [RecognisedPage[], RecognisedPage[]];
+            for (const [used, second] of [
+              [one, two],
+              [two, one],
+            ] as const) {
+              const { blocks, unread } = joinReadings(second, used);
+              if (!unread.length) check(blocks, `${n} left out from ${i}, ${m} from ${k}`);
+            }
+          }
+  };
+  const wrong: string[] = [];
+  for (const lines of laws)
+    each(lines, (blocks, what) => {
+      if (texts({ blocks }).join("\n") !== lines.join("\n"))
+        wrong.push(
+          `${what}: ${texts({ blocks })
+            .map((line) => lines.indexOf(line))
+            .join(" ")}`,
+        );
+    });
+  // Paragraphs without a number: under the clause before or the one behind them.
+  const paragraphs = [
+    "第五条 申请人应当提交下列材料。",
+    "材料不齐的，应当一次告知。",
+    "第六条 登记机关应当在二十日内作出决定。",
+    "情况复杂的，可以延长十日。",
+    "第七条 采矿权人应当按年缴纳占用费。",
+    "欠缴的，按日加收滞纳金。",
+    "第八条 本办法自公布之日起施行。",
+  ];
+  each(paragraphs, (blocks, what) => {
+    let clause = -1;
+    for (const block of blocks) {
+      const at = paragraphs.indexOf(block.text);
+      if (at % 2 === 0) clause = at;
+      else if (clause !== at - 1 && withoutUnconfirmed(block).includes(block.text.slice(0, -1))) wrong.push(`${what}: ${block.text}`);
+    }
+  });
+  assert.deepEqual(wrong, []);
 });
 test("two readings that each leave out another clause or a row give all of them, in their order", () => {
   const clauses = [
@@ -601,6 +808,7 @@ test("a caption at the end of a recognised page does not run into the text of th
       "图例",
       "图例说明：",
       "附图：矿区范围图",
+      "附图 示例矿区地形地质图",
       "矿区范围示意图",
       "矿区总平面布置图（1:2000）",
       "图7 矿区平面图，单位：米，比例1:500",
@@ -1247,14 +1455,37 @@ test("a fetched file is the annex it says it is, and nothing stands in for anoth
   ]);
   assert.deepEqual(guided("zh-CN", ["附件：1.某某矿山管理办法", `2.${guide[0]}`], ["1.某某矿山管理办法", true, ["第一条"]], [guide[0]!, true, guide]), []);
   assert.deepEqual(guided("es", canon, ["Anexo I", true, ["GUÍA PARA EL PAGO DEL CANON", "Uno"]]), []);
-  for (const words of ["某某矿山管理办法解读.pdf", "关于《某某矿山管理办法》的解读", "某某矿山管理办法起草说明", "关于《某某矿山管理办法》的说明"])
+  for (const words of [
+    "某某矿山管理办法解读.pdf",
+    "关于《某某矿山管理办法》的解读",
+    "某某矿山管理办法起草说明",
+    "关于《某某矿山管理办法》的说明",
+    "某某矿山管理办法解读（一）",
+    "某某矿山管理办法解读材料.docx",
+    "某某厅负责人就《某某矿山管理办法》答记者问",
+  ])
     assert.deepEqual(
-      guided("zh-CN", listed, [words, true, [words.replace(".pdf", ""), "一、起草背景"]]),
+      guided("zh-CN", listed, [words, true, [words.replace(/\.\w+$/u, ""), "一、起草背景"]]),
       ["正文提到的“某某矿山管理办法”没有取到，没有读。"],
       words,
     );
-  assert.deepEqual(guided("zh-CN", ["标准见附件1。"], ["附件1解读", true, ["附件1解读", "一、起草背景"]]), ["正文提到的“附件1”没有取到，没有读。"]);
-  assert.deepEqual(guided("es", canon, ["Resumen del Anexo I", true, ["Resumen del Anexo I", "Uno"]]), ["正文提到的“Anexo I”没有取到，没有读。"]);
+  assert.deepEqual(guided("zh-CN", listed, ["下载", true, ["某某矿山管理办法", "解读", "一、起草背景"]]), ["正文提到的“某某矿山管理办法”没有取到，没有读。"]);
+  for (const words of ["附件1解读", "附件1《某某矿山管理办法》解读"])
+    assert.deepEqual(guided("zh-CN", ["标准见附件1。"], [words, true, [words, "一、起草背景"]]), ["正文提到的“附件1”没有取到，没有读。"], words);
+  for (const words of ["Resumen del Anexo I", "Presentación del Anexo I"])
+    assert.deepEqual(guided("es", canon, [words, true, [words, "Uno"]]), ["正文提到的“Anexo I”没有取到，没有读。"], words);
+  // Of two annexes the one with the shorter title is the file that has just this title.
+  for (const title of ["矿山生态修复方案", "年度报告表"])
+    assert.deepEqual(
+      guided(
+        "zh-CN",
+        [`附件：1.${title}`, `2.${title}编制说明`],
+        [title, true, [title, "一、概况"]],
+        [`${title}编制说明`, true, [`${title}编制说明`, "一、依据"]],
+      ),
+      [],
+      title,
+    );
   // It is one when it says so itself, by its heading or its file number, or when the text calls the annex so.
   const approved = (code: string) => [`Apruébase la Guía de Procedimientos que como Anexo I${code} forma parte de la presente.`],
     procedures = ["GUIA DE PROCEDIMIENTOS", "1. Objeto"];
@@ -1352,7 +1583,13 @@ test("a scan holds its document until it is recognised; what the recognition ref
       [2, true, []],
     ],
   );
-  assert.deepEqual(readingNotices(read), ["附件“示例办法”的文字由机器识别，可能有错，请以官方原件为准。两遍识别不一样的地方，两种读法都列了出来。"]);
+  const both = "附件“示例办法”的文字由机器识别，可能有错，请以官方原件为准。两遍识别不一样的地方，两种读法都列了出来。";
+  assert.deepEqual(readingNotices(read), [both]);
+  // Also where one of them has a paragraph of what is lines in the other.
+  const parted = await document([main, scan], {
+    [scan.sha256!]: fileRecognition(answered, { pages: pages(words[0]!.replace("，逾期的处", "。\n\n逾期的免"), words[1]!), inputTokens: 900 }),
+  });
+  assert.deepEqual(readingNotices(parted), [both]);
 
   for (const [refusal, reason] of [
     ["protected", "设有打开密码，读不了。"],

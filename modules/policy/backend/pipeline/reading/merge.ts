@@ -4,7 +4,8 @@
  * one is in the result as well, and a number counts only where both have it at the same place.
  */
 import { alike, linesOf, SURE } from "./lines.ts";
-import { type Certain, type ReadBlock, type Reading, sentencesOf, type Sheet, sheetOf } from "./sheet.ts";
+import { sentencesOf } from "./counterparts.ts";
+import { type Certain, type ReadBlock, type Reading, type Sheet, sheetOf } from "./sheet.ts";
 import { headsClause, LEFT_OUT, type Sign, statedBy, weightOf } from "./signs.ts";
 import { addsWords, oneWord, type Stretch, sameWording } from "./wording.ts";
 
@@ -16,7 +17,7 @@ const isEmpty = ({ from, to }: Stretch) => from === to;
 
 /** Two readings of one picture: the used one stands as it is, and what the other one says beyond it is given as well. */
 function completed(sheet: Sheet): void {
-  const { used, other, own, theirs, here, confirmed, known, elsewhere, isSpeck, twinOf, paragraphOf, putIn } = sheet;
+  const { used, other, own, theirs, here, confirmed, known, elsewhere, isSpeck, counterparts, segmentsOf, paragraphOf, putIn } = sheet;
 
   /** What only the used reading has beside one of its signs, in the same line; a number the other one has otherwise is one of these. */
   const only = (start: number, step: 1 | -1): Stretch => {
@@ -95,8 +96,7 @@ function completed(sheet: Sheet): void {
   const lineWith = (line: Stretch): void => {
     const { block } = theirs[line.from]!,
       places = [...here.subarray(line.from, line.to)].filter((place) => place >= 0);
-    const partner = places.reduce((last, i) => (used[own[i]!.block] ? Math.max(last, own[i]!.block) : last), -1),
-      inTable = other[block]!.html !== undefined || places.every((i) => paragraphOf(own[i]) === null);
+    const inTable = other[block]!.html !== undefined || places.every((i) => paragraphOf(own[i]) === null);
     const numbers = { differ: 0, sure: 0 };
     for (let j = line.from; j < line.to; j++)
       if (known(j)) numbers.sure += theirs[j]!.weight;
@@ -112,24 +112,26 @@ function completed(sheet: Sheet): void {
       const { to } = told[next - 1]!,
         // "…; o" ends with the word before the next clause.
         ends = here.subarray(to, line.to).every((place) => place < 0) && weightOf(theirs.slice(to, line.to)) < LEFT_OUT;
-      putIn({ from: told[k]!.from, to: ends ? line.to : to }, partner < 0 ? null : partner);
+      putIn({ from: told[k]!.from, to: ends ? line.to : to });
     }
     if (!told.length)
-      // A clause of its own is no part of the paragraph before it, though the other reading has the two in one line.
+      // A clause of its own is no part of the paragraph before it, though the other reading has the two in one line; nor
+      // is what the used reading may have in other words behind it.
       for (const gap of lacking)
-        if (headsClause(theirs[gap.from]) && gap.from > line.from) putIn(gap);
+        if ((headsClause(theirs[gap.from]) && gap.from > line.from) || counterparts(gap).doubts.length) putIn(gap);
         else splice(gap, line);
   };
 
   const isMissing = ({ from, to }: Stretch) => here.subarray(from, to).every((place) => place < 0);
   for (const lines of Map.groupBy(linesOf(theirs).values(), ({ from }) => theirs[from]!.block).values()) {
     const block = { from: lines[0]!.from, to: lines.at(-1)!.to },
-      missing = lines.filter((line) => isMissing(line) && !isSpeck(line) && !elsewhere(line, true));
-    if (missing.length === lines.length && !lines.some(twinOf)) putIn(block);
+      parts = lines.flatMap(segmentsOf),
+      missing = parts.filter((part) => isMissing(part) && !isSpeck(part) && !elsewhere(part, true));
+    if (missing.length === parts.length && !parts.some((part) => counterparts(part).versions.length)) putIn(block);
     else
-      for (const line of lines)
-        if (missing.includes(line)) putIn(line);
-        else if (!isMissing(line)) lineWith(line);
+      for (const part of parts)
+        if (missing.includes(part)) putIn(part);
+        else if (!isMissing(part)) lineWith(part);
   }
 }
 

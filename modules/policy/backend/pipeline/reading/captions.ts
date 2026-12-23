@@ -15,12 +15,14 @@ const TOLD =
   /^[（(]?(?:(?:notas?|fuentes?|referencias?|leyenda|source|notes?|unidad(?:es)?)\s*(?:\(?\d{1,2}\)?)?\s*[:.]|(?:注|备注|说明|单位|图例|附?[图表]|(?:资料|数据|图片)?来源)\s*\d{0,2}\s*:|(?:escala|比例尺)\s*1\s*:|elaboraci[óo]n\s+propia(?!\p{L})|anexo\s+gr[áa]fico(?!\p{L})|(?:续[图表]|续[上前]表|图例(?:说明)?|continuaci[óo]n|leyenda|referencias)\s*[:)]?$)/iu;
 /** What a title says at its end of the figures or the picture below it: "，单位：元", "（1:2000）", "，单位：米，比例1:500". */
 const UNIT = /(?:[,;(]?\s*(?:单位\s*:\s*[^,;。]{1,12}|(?:比例尺?\s*:?\s*)?1\s*:\s*[\d,]+\)?))+$/u;
+/** "附图 某某矿区地形地质图": the word, and behind it a title of the same kind. */
+const ATTACHED = /^附([图表])\s+[^,;:。]{2,40}\1$/u;
 const UNNUMBERED = new RegExp(`^(?:${PICTURES})(?!\\p{L})`, "iu");
 
 export function isCaption(words: string): boolean {
   const text = words.normalize("NFKC").trim();
   if (text.length > 160) return false;
-  if (TOLD.test(text)) return true;
+  if (TOLD.test(text) || ATTACHED.test(text)) return true;
   const numbered = NUMBERED.exec(text);
   if (numbered) {
     const title = text.slice(numbered[0].length).replace(UNIT, "");

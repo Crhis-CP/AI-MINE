@@ -32,8 +32,8 @@ function withoutIslands(runs: Run[], firm: number, [a0, a1, b0, b1]: Range): Run
 export type Alignment = Pick<Laid, "inB" | "inA"> & {
   /** Where in `a` the words that stand at a place of `b` can stand in another order. */
   around: (place: number) => Stretch[];
-  /** Lines of `b` that are no line of `a`, and the one they read much like. */
-  alike: Map<number, number>;
+  /** Where in `a` a sign of `b` was laid before their lines were found to be two; −1 where it was not. */
+  was: Int32Array;
 };
 /**
  * For every sign of `a` the place of the same sign in `b`, and the other way round; −1 where there is none. Two
@@ -121,16 +121,24 @@ export function sideBySide(a: readonly Sign[], b: readonly Sign[], body: number,
       added++;
     }
   }
-  const moved = strict ? movedTogether(laid, pieces, body, FIRM_ELSEWHERE) : [];
+  const was = new Int32Array(b.length).fill(-1);
+  /** Keeps in mind which pairs were taken apart. */
+  const parting = <T>(take: () => T): T => {
+    const before = inA.slice(),
+      out = take();
+    for (const [j, i] of before.entries()) if (i >= 0 && inA[j]! < 0) was[j] = i;
+    return out;
+  };
+  const moved = strict ? parting(() => movedTogether(laid, pieces, body, FIRM_ELSEWHERE)) : [];
   slideToWhole(b, inA, inB);
   slideToWhole(a, inB, inA);
   pairShortLines(a, b, inB, inA);
-  const alike = partLines(laid, strict);
+  parting(() => partLines(laid, strict));
   const headers = { from: body, to: a.length };
   return {
     inB,
     inA,
-    alike,
+    was,
     around: (place) =>
       strict
         ? [...[...gaps, ...moved].filter(([, , from, to]) => from <= place && place < to).map(([from, to]) => ({ from, to })), headers]

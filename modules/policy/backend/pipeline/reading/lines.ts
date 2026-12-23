@@ -188,10 +188,9 @@ export function sameWords({ a, b, inB, inA }: Laid, places: readonly number[], o
 /**
  * Lines that are not the same line are no pair, whatever words they share: then each text lacks one of the two, and
  * neither says anything about the numbers of the other one. `strict`: neither text is certain, so a line that differs
- * in more than how its letters were read is two lines, both of which the reader has to see. Returns the lines of `b`
- * that read much like the one of `a` they were parted from: they can be the same line in another way to read it.
+ * in more than how its letters were read is two lines, both of which the reader has to see.
  */
-export function partLines(laid: Laid, strict: boolean): Map<number, number> {
+export function partLines(laid: Laid, strict: boolean): void {
   const { a, b, inB, inA } = laid,
     [own, theirs] = [linesOf(a), linesOf(b)],
     lines = (b.at(-1)?.line ?? 0) + 1;
@@ -226,14 +225,8 @@ export function partLines(laid: Laid, strict: boolean): Map<number, number> {
   };
   // What holds is told by all lines together, so it is settled for every pair before the first one is taken apart.
   const parted = [...shared.values()].filter((places) => !holds(places, own.get(a[inA[places[0]!]!]!.line)!, theirs.get(b[places[0]!]!.line)!));
-  const alike = new Map<number, number>();
-  for (const places of parted) {
-    const [one, two] = [own.get(a[inA[places[0]!]!]!.line)!, theirs.get(b[places[0]!]!.line)!];
-    if (weightOf(places.filter(same).map((j) => b[j]!)) >= SAME_LINE * Math.max(one.weight, two.weight)) alike.set(b[two.from]!.line, a[one.from]!.line);
-  }
   for (const j of parted.flat()) {
     inB[inA[j]!] = -1;
     inA[j] = -1;
   }
-  return alike;
 }

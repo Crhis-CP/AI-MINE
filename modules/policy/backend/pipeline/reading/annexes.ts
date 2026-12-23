@@ -323,11 +323,22 @@ const repeats = (file: readonly AnnexBlock[], body: readonly AnnexBlock[]) =>
     body.map((block) => block.text),
     file.map((block) => block.text).join("\n"),
   );
+/** "解读", "政策问答（二）", "答记者问": what explains a text, not a text. */
+const EXPLANATION = "(?:(?:政策|文件)?(?:解读|图解|问答)(?:材料|文章|稿)?|答记者问)\\s*(?:\\(?[一二三四五六七八九十\\d]{1,2}\\)?)?$";
 /** What a file calls itself that explains a document or an annex, whose name it bears: "某某办法解读", "关于《某某办法》的说明", "Resumen del Anexo I". */
-const GUIDE =
-  /^(?:《[^》]{2,80}》\s*)?(?:(?:政策|文件)?(?:解读|图解|问答)|一图读懂)|(?:解读|图解|问答|(?:起草|编制|制定|修订|》\s*的?)说明)$|^(?:preguntas\s+frecuentes|gu[íi]a|infograf[íi]a|gacetilla|comunicado|instructivo|resumen|s[íi]ntesis)\b/iu;
-/** "附件1解读" explains the annex; "附件2 图解审批流程" is one. */
-const EXPLAINS = new RegExp(`^附\\s*[件表录图]\\s*${ZH_NUMERAL}的?(?:政策|文件)?(?:解读|图解|问答)$`, "u");
+const GUIDE = new RegExp(
+  [
+    "^(?:《[^》]{2,80}》\\s*)?(?:(?:政策|文件)?(?:解读|图解|问答)|一图读懂)",
+    EXPLANATION,
+    "(?:起草|编制|制定|修订|》\\s*的?)说明$",
+    "^(?:preguntas\\s+frecuentes|gu[íi]a|infograf[íi]a|gacetilla|comunicado|instructivo|presentaci[óo]n|resumen|s[íi]ntesis)\\b",
+  ].join("|"),
+  "iu",
+);
+/** The second line of a heading, "某某办法" and below it "解读". */
+const GUIDE_BELOW = new RegExp(`^${EXPLANATION}`, "u");
+/** "附件1解读" and "附件1《某某办法》解读" explain the annex; "附件2 图解审批流程" is one. */
+const EXPLAINS = new RegExp(`^附\\s*[件表录图]\\s*${ZH_NUMERAL}\\s*(?:《[^》]{2,80}》)?\\s*的?${EXPLANATION}`, "u");
 /** A norm with a number of its own. */
 const NORM = /^(?:resoluci[óo]n|decreto|ley|disposici[óo]n|decisi[óo]n)\b[^\d,;.]{0,40}(?:n(?:ro|[°º])?[°º.]*\s*)?\d/iu;
 const nameIn = (words: string) =>
@@ -337,7 +348,8 @@ const nameIn = (words: string) =>
     .replace(/\.[a-z]{2,4}$/iu, "");
 const callsItself = (kind: RegExp, file: LinkedFile) =>
   !linksAnnex(file.words) && [file.words, file.text?.[0]?.text ?? ""].some((words) => kind.test(nameIn(words)));
-const isGuide = (file: LinkedFile) => EXPLAINS.test(nameIn(file.words)) || callsItself(GUIDE, file);
+const isGuide = (file: LinkedFile) =>
+  EXPLAINS.test(nameIn(file.words)) || callsItself(GUIDE, file) || (!linksAnnex(file.words) && GUIDE_BELOW.test(nameIn(file.text?.[1]?.text ?? "")));
 
 /**
  * The annexes a fetched file holds, by what it says itself: the words that link it; or the heading it begins with and
@@ -366,18 +378,17 @@ function heldBy(file: LinkedFile, body: readonly AnnexBlock[], language: string)
 }
 const isHeadingIn = (language: string, text: string) =>
   /^zh/iu.test(language) ? isZhHeading(text.normalize("NFKC").trim()) : /^es/iu.test(language) && isEsHeading(text.trim());
-/** How much of an annex's title a file goes by, in letters: its link says it, or its text begins with it. */
+/** How much of an annex's title a file goes by, in letters: its link says it, or its text begins with it. The very title is more than a longer one that begins so. */
 function namedLike(title: string | undefined, file: LinkedFile): number {
   const name = plain(title?.replace(/\.[a-z]{2,4}$/iu, "") ?? "");
   if (name.length < 2 || (isGuide(file) && !GUIDE.test(nameIn(title!)))) return 0;
   const words = plain(file.words.replace(/\.[a-z]{2,4}$/iu, "").replace(/^\s*(?:附\s*件)?\s*[\d一二三四五六七八九十]{0,3}\s*[.、:：]?\s*/u, "")),
     lines = (file.text ?? []).slice(0, 4).map((block) => plain(block.text.replace(/^\s*附\s*件\s*[\d一二三四五六七八九十]{0,3}\s*[.、:：]?/u, ""))),
     start = lines.join("");
-  const fits =
-    name.length < 5
-      ? words === name || lines.includes(name)
-      : words.startsWith(name) || start.startsWith(name) || (words.length >= 5 && name.startsWith(words));
-  return fits ? name.length : 0;
+  if (words === name || lines.includes(name)) return name.length + 0.5;
+  if (name.length < 5) return 0;
+  if (words.startsWith(name) || start.startsWith(name)) return name.length;
+  return words.length >= 5 && name.startsWith(words) ? words.length : 0;
 }
 
 const quoted = (annexes: readonly { name: string }[]) =>
