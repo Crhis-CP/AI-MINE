@@ -86,6 +86,7 @@ export function v3FromSite(site: Site, now = new Date()) {
     reason: site.reason ?? null,
     category: site.category ? { code: site.category, label: (CATEGORY_LABELS as Record<string, string>)[site.category] ?? site.category } : null,
     jurisdictions: [],
+    places: null,
     minerals: [],
     publisher: { id: site.source?.id ?? "source", name: site.source.name },
     source_id: site.source?.id ?? "source",
