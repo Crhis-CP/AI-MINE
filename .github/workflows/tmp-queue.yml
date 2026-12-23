@@ -1,0 +1,46 @@
+# Temporary, on a working branch only: does a job's `queue: max` keep every waiting job, and does a job that is run again
+# alone find what an earlier attempt left?
+name: tmp queue and attempts
+on:
+  push:
+    branches: [claude/project-thread-e9h5ye]
+permissions:
+  contents: read
+jobs:
+  waits:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        number: [1, 2, 3, 4]
+    concurrency:
+      group: tmp-queue
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - run: sleep 15
+  first:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      attempt: ${{ github.run_attempt }}
+    steps:
+      - run: echo "attempt $GITHUB_RUN_ATTEMPT" > note.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: note-attempt-${{ github.run_attempt }}
+          path: note.txt
+  second:
+    needs: first
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: note-attempt-${{ needs.first.outputs.attempt }}
+      - run: cat note.txt && test "$GITHUB_RUN_ATTEMPT" != 1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.22.3
+          package-manager-cache: false
+      - run: node --version && ls "$(dirname "$(readlink -f "$(command -v node)")")/../lib/node_modules/npm/node_modules/@sigstore"
