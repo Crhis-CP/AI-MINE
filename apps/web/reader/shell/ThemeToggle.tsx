@@ -1,6 +1,6 @@
 // One button between light and dark, from whatever shows now. Until it hydrates, the boot script in the document
 // head answers its taps (THEME_BOOT_SCRIPT, data-theme-toggle), so it works from the first paint. "跟随系统" stays
-// on the 我的 page. A round icon: in the phone top rows and, on desktops, on the 外观 row of the header's "更多" menu.
+// on the 设置 page. A round icon: in the phone top rows and, on desktops, on the 外观 row of the header's "更多" menu.
 import { useEffect, useState } from "react";
 import { applyTheme, resolvedTheme, setThemePreference, type ThemePreference, useThemePreference } from "../../app/lib/local-state.ts";
 import type { Words } from "../i18n/locale.ts";

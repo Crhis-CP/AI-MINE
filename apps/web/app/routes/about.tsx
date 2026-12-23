@@ -192,7 +192,7 @@ export default function AboutPage() {
 
   return (
     <div className="mx-auto max-w-[var(--page-max-reading)] pb-14 lg:pt-3">
-      <PhoneBar back={{ to: "/more", label: tr("我的") }} title={tr("关于 {name}", { name: SITE.name })} />
+      <PhoneBar back={{ to: "/" }} title={tr("关于 {name}", { name: SITE.name })} />
       <header className="grid items-end gap-8 pt-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:pt-0">
         <div>
           <Kicker>{tr.maybe(ABOUT.kicker)}</Kicker>

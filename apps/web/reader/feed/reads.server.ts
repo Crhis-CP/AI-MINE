@@ -1,12 +1,17 @@
 // The side reads the news lists make on the server beside their v3 list (TASK-0906, TASK-0907), each for a reason of its
 // own and each failing on its own with a short deadline: the hotspot board's heat and trend are the site's web form only
 // (/api/site/hot, AC-OUT-22); a quoted post's text carries the source's redistribution permission, so v3 lists leave it
-// out and the few cards that quote a post read it from the site's reading answer (/api/site/items/:id).
+// out and the few cards that quote a post read it from the site's reading answer (/api/site/items/:id); the name of the
+// place a list is narrowed to is in the site's list of places (/api/site/jurisdictions).
 import { z } from "zod";
+import { schemas as publicSchemas } from "@amp/contracts/http/public";
+import type { Locale } from "../i18n/locale.ts";
 import type { QuotedText } from "../item/body.ts";
+import { placeNamer } from "../item/words.ts";
 import { readSite } from "../lib/api.server.ts";
 import type { Card } from "./card.tsx";
 import type { HotEntry } from "./hot.tsx";
+import { SiteQuote } from "./quote.ts";
 
 /** The site's hotspot answer, as much of it as the board shows. */
 const SiteHot = z.object({
@@ -19,13 +24,6 @@ const SiteHot = z.object({
       representative: z.object({ id: z.string() }).nullable(),
     }),
   ),
-});
-/** A quoted post's text and translation from the site's reading answer. */
-const SiteQuote = z.object({
-  x: z
-    .object({ quoted: z.object({ text: z.string(), translation: z.string().nullable().optional() }).nullable().optional() })
-    .nullable()
-    .optional(),
 });
 
 /** The board's first five events (the old lists' strip, loadHotStrip); null when the read fails. */
@@ -44,6 +42,18 @@ export function readHot(request: Request): Promise<HotEntry[] | null> {
       ),
     () => null,
   );
+}
+
+/** The place a list is narrowed to, by its name in the page's language. */
+export type NamedPlace = { code: string; name: string };
+/** One the list of places does not name, or that could not be read, is left to the browser, which reads the same list. */
+export async function readPlace(request: Request, code: string, locale: Locale): Promise<NamedPlace | null> {
+  const places = await readSite(request, "/api/site/jurisdictions", publicSchemas.PolicyJurisdictionList, {}, 3000).then(
+    (read) => read.body,
+    () => [],
+  );
+  const place = places.find((one) => one.code === code);
+  return place ? { code, name: placeNamer(locale)(place) } : null;
 }
 
 /** The quoted text of each card that quotes a post, read alongside; a failed read leaves that card without it. */

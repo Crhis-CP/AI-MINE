@@ -9,7 +9,7 @@ import { apiGet, loadOr404, readerPageHeaders } from "../lib/api.server";
 import { breadcrumbLd, pageMeta, titled } from "../lib/seo";
 import { beijingDate, NO_TIME, newsSourceDate } from "../lib/format";
 import { ShareLink } from "../components/ShareLink";
-import { StorySaveButton } from "../features/story/StorySaved";
+import { StoryTrackButton } from "../features/story/StorySaved";
 import { HeatChart } from "../features/story/HeatChart";
 import { KeyChanges, ReportInstant, Storyline, developmentReports, reportInstant, storyDevelopments } from "../features/story/Storyline";
 import { Badge, SelectedBadge } from "../components/ui/Badge.tsx";
@@ -250,7 +250,7 @@ export default function StoryPage() {
       </nav>
 
       <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-1">
-        <StorySaveButton id={story.publicId} />
+        <StoryTrackButton id={story.publicId} step={latestStep?.factId} />
         <ShareLink path={`/story/${story.publicId}`} title={story.title} />
       </div>
       <header className="max-w-[960px]">

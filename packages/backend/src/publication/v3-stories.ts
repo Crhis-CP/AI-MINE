@@ -116,6 +116,7 @@ function storyFields(d: StoryDetail) {
       day: step.day,
       occurred_at: step.occurredAt,
       first_report_at: step.firstReportAt,
+      first_public_at: step.firstPublicAt ?? null,
       report_count: step.reportCount,
       representative_id: step.representative.id,
     })),
@@ -182,6 +183,7 @@ const step = (s: StoryStep & { day: string }) => ({
   day: s.day,
   occurred_at: s.occurredAt?.toISOString() ?? null,
   first_report_at: s.firstReportAt.toISOString(),
+  first_public_at: s.firstPublicAt?.toISOString() ?? null,
   report_count: s.reportCount,
 });
 const STEPS_SHOWN = 12;

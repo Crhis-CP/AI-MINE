@@ -22,7 +22,10 @@ let reportReading: false | "grouped" | "latest" = false;
 let reportCursorReset = false;
 const reportGroupId = "de967745-2a89-4d3a-a7f0-d530a1eebd52";
 let deepTimeline = false;
+const DEEP_PAGES = 5;
 let deepPool = false;
+// A pick that scored: it leads the home page (TASK-1043), and the card under test is a row of the list under it.
+let withLead = false;
 let historicalBackground = true;
 let readerWithdrawalVersion = "1";
 let delayNextVersionBody = false;
@@ -47,6 +50,7 @@ const card = (id = "fixture-a") => ({
   selected: false,
   channel: "news",
 });
+const leading = { key: "fixture-lead", anchorAt: now, item: { ...card("fixture-lead"), title: "排在最前的矿业动态", score: 90, selected: true }, group: null };
 const detail = {
   ...card(),
   revision: 1,
@@ -143,7 +147,7 @@ const api = createServer((req, res) => {
       }
       return answer({
         filters,
-        cards: reportReading === "latest" ? [] : [groupedCard],
+        cards: reportReading === "latest" ? [] : [leading, groupedCard],
         nextCursor: reportReading === "grouped" && !reportCursorReset ? "older-reading-cursor" : null,
         refreshAt: null,
         hot: null,
@@ -375,7 +379,11 @@ const api = createServer((req, res) => {
           }
         : {}),
     });
-  if (url.pathname === "/api/site/timeline")
+  if (url.pathname === "/api/site/timeline") {
+    // Each page of the deep list is a day of its own, whole when it arrives: a day still short of its reports waits
+    // (TASK-1043). Two days apart, so the server reads one page past today's to know what leads.
+    const page = Number(url.searchParams.get("cursor") ?? 0),
+      pageDay = new Date(Date.parse(now) - page * 2 * 86400000).toISOString();
     return answer({
       filters: {
         channel: url.searchParams.get("channel") ?? "all",
@@ -386,12 +394,12 @@ const api = createServer((req, res) => {
       },
       cards: deepTimeline
         ? Array.from({ length: 10 }, (_, i) => {
-            const page = Number(url.searchParams.get("cursor") ?? 0);
-            const id = page === 3 && i === 9 ? "fixture-a" : `deep-${page}-${i}`;
+            const id = page === DEEP_PAGES - 1 && i === 9 ? "fixture-a" : `deep-${page}-${i}`;
             const item = card(id);
-            return { key: id, anchorAt: now, item: { ...item, title: added ? "更新后的矿业动态" : item.title }, group: null };
+            return { key: id, anchorAt: pageDay, item: { ...item, title: added ? "更新后的矿业动态" : item.title }, group: null };
           })
         : [
+            ...(withLead ? [leading] : []),
             {
               key: "fixture-a",
               anchorAt: now,
@@ -401,12 +409,13 @@ const api = createServer((req, res) => {
                 : null,
             },
           ],
-      nextCursor: deepTimeline && Number(url.searchParams.get("cursor") ?? 0) < 3 ? String(Number(url.searchParams.get("cursor") ?? 0) + 1) : null,
+      nextCursor: deepTimeline && page < DEEP_PAGES - 1 ? String(page + 1) : null,
       refreshAt: null,
       hot: null,
-      dayCounts: {},
+      dayCounts: deepTimeline ? { [beijingDate(pageDay)]: 10 } : {},
       generatedAt: now,
     });
+  }
   if (url.pathname === "/api/site/groups/fixture-fact/reports")
     return answer({
       factId: "fixture-fact",
@@ -629,7 +638,7 @@ test("mobile controls, content refresh, saved withdrawal and system theme work i
   const tabs = page.getByRole("navigation", { name: "底部导航" });
   await expect(tabs.getByRole("link")).toHaveCount(5);
   await expect(tabs.getByRole("link", { name: "金属价格", exact: true })).toBeVisible();
-  await expect(tabs.getByRole("link", { name: "我的", exact: true })).toBeVisible();
+  await expect(tabs.getByRole("link", { name: "追踪", exact: true })).toBeVisible();
   // TASK-0946: one tab for the news; the hot ranking is the third reading inside it, in a row under the list's top bar.
   await expect(tabs.getByRole("link", { name: "资讯", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(tabs.getByRole("link", { name: "法律法规", exact: true })).toBeVisible();
@@ -887,16 +896,17 @@ for (const change of ["unavailable", "summary-only"] as const) {
   });
 }
 
-async function loadFourTimelinePages(page: Page) {
+/** The page comes with two of them; two more load on the way down, the last at a press. */
+async function loadDeepTimeline(page: Page) {
   const viewport = page.viewportSize()!;
   await page.mouse.move(viewport.width / 2, Math.min(600, viewport.height - 100));
-  for (const size of [20, 30]) {
+  for (const size of [30, 40]) {
     // Scroll the viewport like a reader; a card node can be replaced during loader refresh.
     await page.mouse.wheel(0, await page.evaluate(() => document.documentElement.scrollHeight));
     await expect.poll(() => page.locator("[data-card-key]").count()).toBeGreaterThanOrEqual(size);
   }
-  await page.getByRole("button", { name: "加载更多", exact: true }).click();
-  await expect(page.locator("[data-card-key]")).toHaveCount(40);
+  await page.getByRole("button", { name: "看更早的", exact: true }).click();
+  await expect(page.locator("[data-card-key]")).toHaveCount(50);
 }
 
 for (const scenario of ["arrivals", "revision check", "reader scroll during check"] as const) {
@@ -1003,21 +1013,21 @@ test("a new category starts at the top while Back restores the prior category de
   await isolateBrowser(context, [origin]);
   const page = await context.newPage();
   await openQualifiedReader(page, "/");
-  await loadFourTimelinePages(page);
+  await loadDeepTimeline(page);
   const before = calls.length;
-  await page.locator('nav[aria-label="新闻分类"] a[href="/?category=project_development"]').click();
+  await page.getByRole("combobox", { name: "分类", exact: true }).selectOption("project_development");
   await expect(page).toHaveURL(`${origin}/?category=project_development`);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(150);
-  await expect.poll(() => page.locator("[data-card-key]").count()).toBeLessThan(40);
-  // The near-viewport prefetch may load page two. It must not restore the old manual fourth page.
-  assert.ok(!calls.slice(before).some((url) => url.includes("category=project_development") && url.includes("cursor=3")));
+  await expect.poll(() => page.locator("[data-card-key]").count()).toBeLessThan(50);
+  // Nearing the end may load the next page. It must not restore the last one, which waited for a press.
+  assert.ok(!calls.slice(before).some((url) => url.includes("category=project_development") && url.includes(`cursor=${DEEP_PAGES - 1}`)));
   await page.goBack();
   await expect(page).toHaveURL(`${origin}/`);
-  await expect(page.locator("[data-card-key]")).toHaveCount(40);
+  await expect(page.locator("[data-card-key]")).toHaveCount(50);
 });
 
 for (const width of [390, 1440]) {
-  test(`return from the fourth timeline page revalidates its depth and restores the article anchor at ${width}px`, { timeout: 45000 }, async (t) => {
+  test(`return from the last timeline page revalidates its depth and restores the article anchor at ${width}px`, { timeout: 45000 }, async (t) => {
     deepTimeline = true;
     withdrawn = false;
     added = false;
@@ -1029,17 +1039,17 @@ for (const width of [390, 1440]) {
     await isolateBrowser(context, [origin]);
     const page = await context.newPage();
     await openQualifiedReader(page, "/");
-    await loadFourTimelinePages(page);
+    await loadDeepTimeline(page);
     added = true;
     await checkVersionOnFocus(page, "1");
-    // Four pages down, the arrival waits behind “↑ 有新资讯” (TASK-0587); the button shows it.
+    // Far down the list, the arrival waits behind “↑ 有新资讯” (TASK-0587); the button shows it.
     await page.getByRole("button", { name: "↑ 有新资讯", exact: true }).click();
     await expect(page.getByRole("button", { name: "↑ 有新资讯", exact: true })).toHaveCount(0);
     const link = page.locator('[data-card-key="fixture-a"] h3 a');
-    // Forty old cards can still exist while the new loader data is committing.
-    // The refreshed last card proves that all four fresh pages have rendered.
+    // The old cards can still exist while the new loader data is committing.
+    // The refreshed last card proves that all the fresh pages have rendered.
     await expect(link).toHaveText("更新后的矿业动态");
-    await expect(page.locator("[data-card-key]")).toHaveCount(40);
+    await expect(page.locator("[data-card-key]")).toHaveCount(50);
     await expect(page.getByText("正在加载", { exact: true })).toHaveCount(0);
     await link.evaluate((node) => {
       sessionStorage.removeItem("fixture-click-top");
@@ -1064,13 +1074,13 @@ for (const width of [390, 1440]) {
     assert.ok(Number.isFinite(top));
     t.diagnostic(`position before click ${topBeforeClick}; at click ${top}`);
     t.diagnostic(
-      `saved fourth-page position: ${await page.evaluate((key) => {
+      `saved last-page position: ${await page.evaluate((key) => {
         const saved = JSON.parse(sessionStorage.getItem(`amp:list:${key}`) ?? "null");
         return JSON.stringify(saved && { scrollY: saved.scrollY, anchor: saved.anchor, batches: saved.data.batches });
       }, homeKey)}`,
     );
     await page.goBack();
-    await expect(page.locator("[data-card-key]")).toHaveCount(40);
+    await expect(page.locator("[data-card-key]")).toHaveCount(50);
     await expect.poll(async () => Math.abs((await link.evaluate((node) => node.getBoundingClientRect().top)) - top)).toBeLessThan(80);
     assert.ok(
       (await page.evaluate(() => sessionStorage.getItem(`amp:list:${history.state.key}`)))?.includes('"cards":[]'),
@@ -1078,10 +1088,14 @@ for (const width of [390, 1440]) {
     );
   });
   test(`return to feed keeps pointer titles quiet and keyboard focus visible at ${width}px`, { timeout: 30000 }, async (t) => {
+    withLead = true;
     withdrawn = false;
     added = false;
     const context = await browser.newContext({ viewport: { width, height: 900 } });
-    t.after(() => context.close());
+    t.after(async () => {
+      withLead = false;
+      await context.close();
+    });
     await isolateBrowser(context, [origin]);
     const page = await context.newPage();
     await openQualifiedReader(page, "/");
@@ -1158,12 +1172,13 @@ test("saved references import/export and partial refresh preserve usable content
           }),
         });
       });
-      // The saved page is the rewritten one (TASK-0942): a row per save, backup and import in one place.
+      // The saved page is the rewritten one (TASK-0942, TASK-1043). Only articles are saved, so it opens on them: a row per
+      // save, backup and import in one place.
       await page.goto(`${origin}/starred`);
       const row = (id: string) => page.locator(`[data-saved-row="item:${id}"]`);
       const staleNote = page.locator("[data-saved-stale]");
       await expect(row("fixture-a")).toContainText("可核对的矿业动态");
-      await page.getByRole("button", { name: "备份与迁移" }).click();
+      await page.getByRole("button", { name: "备份", exact: true }).click();
       await page.getByLabel("导入收藏文件").setInputFiles({
         name: "saved.json",
         mimeType: "application/json",
@@ -1329,15 +1344,20 @@ test("reading the changelog clears its local unread marker while a newer release
   try {
     changelogVersion = "2026-10-17T12:30";
     await page.goto(`${origin}/more`);
-    const link = page.getByRole("link", { name: /^更新日志/ }).filter({ visible: true });
+    // The mark is on the "更多" button of every page, and on 更新日志 in its menu (TASK-1043).
+    const menu = page.locator('details[data-more-menu="phone"]').filter({ visible: true });
+    const unread = menu.locator("summary").getByRole("img", { name: "有未读更新" });
+    await expect(unread).toBeVisible();
+    await menu.locator("summary").click();
+    const link = menu.getByRole("link", { name: /^更新日志/ });
     await expect(link.getByRole("img", { name: "有未读更新" })).toBeVisible();
     await link.click();
     await expect(page.getByRole("heading", { name: "合成阅读更新" })).toBeVisible();
     await page.goto(`${origin}/more`);
-    await expect(link.getByRole("img", { name: "有未读更新" })).toHaveCount(0);
+    await expect(menu.getByRole("img", { name: "有未读更新", includeHidden: true })).toHaveCount(0);
     changelogVersion = "2026-10-18T12:30";
     await page.reload();
-    await expect(link.getByRole("img", { name: "有未读更新" })).toBeVisible();
+    await expect(unread).toBeVisible();
   } finally {
     changelogVersion = null;
     await context.close();
@@ -1345,35 +1365,46 @@ test("reading the changelog clears its local unread marker while a newer release
 });
 
 for (const width of [390, 1440])
-  test(`unread groups remain until every selected member is read at ${width}px`, { timeout: 30000 }, async () => {
+  test(`the unread switch leaves an event out once its pick was read, and stays on through a visit at ${width}px`, { timeout: 30000 }, async () => {
     unreadGroup = true;
+    withLead = true;
     withdrawn = false;
     added = false;
     const context = await browser.newContext({ viewport: { width, height: 844 }, reducedMotion: "reduce" });
     try {
       await isolateBrowser(context, [origin]);
-      // Once per test, not on every page load: the rewritten article page is a document of its own (TASK-0904).
-      await context.addInitScript(() => localStorage.getItem("amp-read-items") ?? localStorage.setItem("amp-read-items", JSON.stringify(["fixture-a"])));
       const page = await context.newPage();
       await page.goto(origin);
-      const toggle = () => page.getByRole("button", { name: "只看未读", exact: true }).filter({ visible: true });
-      await toggle().click();
-      await expect(toggle()).toHaveAttribute("aria-pressed", "true");
+      const toggle = page.getByRole("switch", { name: "只看未读", exact: true });
+      await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-checked", "true");
       await expect(page.getByRole("heading", { name: "可核对的矿业动态" })).toBeVisible();
-      await page.getByRole("button", { name: "另有 1 家信源报道", exact: true }).click();
-      await expect(page.getByText("未读", { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "摘要：可核对的矿业动态", exact: true }).click();
+      await page.getByRole("button", { name: "这条消息另有 1 家报道", exact: true }).click();
+      const other = page.getByRole("link", { name: /^新到的矿业动态/ });
+      await expect(other).toBeVisible();
+      await expect(other).not.toContainText("已读");
       await page.screenshot({ path: `.verify/group-unread-${width}.png` });
-      await page.getByRole("link", { name: "新到的矿业动态", exact: true }).click();
+      await other.click();
       await expect(page.getByRole("heading", { name: "新到的矿业动态", exact: true })).toBeVisible();
       // The article counts as read once its page is running (the rewritten page is a document of its own, TASK-0904).
-      await expect.poll(() => page.evaluate(() => localStorage.getItem("amp-read-items") ?? "")).toContain("fixture-b");
+      const read = () => page.evaluate(() => localStorage.getItem("amp-read-items") ?? "");
+      await expect.poll(read).toContain("fixture-b");
       await page.goBack();
-      await expect(page.getByText("没有未读的精选内容", { exact: true })).toBeVisible();
-      await expect(toggle()).toHaveAttribute("aria-pressed", "true");
-      await toggle().click();
-      await expect(page.getByRole("heading", { name: "可核对的矿业动态" })).toBeVisible();
+      // Another outlet's report of it was read, its pick was not (TASK-1043: an event is read once, by its picks).
+      await expect(toggle).toHaveAttribute("aria-checked", "true");
+      await expect(other).toContainText("已读");
+      await page.getByRole("heading", { name: "可核对的矿业动态" }).getByRole("link").click();
+      await expect(page).toHaveURL(`${origin}/items/fixture-a`);
+      await expect.poll(read).toContain("fixture-a");
+      await page.goBack();
+      await expect(page.getByText("没有没读过的了", { exact: true })).toBeVisible();
+      await expect(toggle).toHaveAttribute("aria-checked", "true");
+      await toggle.click();
+      await expect(page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "可核对的矿业动态" }) })).toContainText("已读");
     } finally {
       unreadGroup = false;
+      withLead = false;
       await context.close();
     }
   });
@@ -1403,39 +1434,41 @@ test("phone feed scope and sheet preserve mining filters and close on desktop re
     await expect(scopeRow.getByRole("navigation", { name: "看精选、全部或热点榜" })).toBeVisible();
     await expect(page.getByRole("combobox", { name: "国家 / 地区" })).toBeHidden();
     await page.screenshot({ path: ".verify/feed-phone-bar-390.png" });
+    // Beside the mark the bar says what the list is narrowed to, and opens the sheet that changes it (TASK-1043).
+    const narrowed = (shown: string) => bar.getByRole("button", { name: `筛选：${shown}`, exact: true });
     filterPhase = "choose jurisdiction";
-    await bar.getByRole("button", { name: "筛选", exact: true }).click();
+    await narrowed("全球").click();
     const sheet = page.getByRole("dialog", { name: "筛选", exact: true });
-    await sheet.getByRole("combobox", { name: "国家 / 地区" }).selectOption("none");
-    releaseChoices();
+    const country = sheet.getByRole("combobox", { name: "国家 / 地区" });
     await expect(sheet.getByText("按事件或影响地区 · 数字为已识别资讯数")).toBeVisible();
-    await expect(sheet.getByRole("combobox", { name: "国家 / 地区" })).toHaveValue("none");
-    await sheet.getByRole("button", { name: "筛选", exact: true }).click();
+    // A choice applies as it is made, here before the list of countries has come.
+    await country.selectOption("none");
     await expect(sheet).not.toBeVisible();
     await expect(page).toHaveURL(/jurisdiction=none/);
     filterPhase = "combine category and source";
-    await bar.getByRole("button", { name: "筛选（已选）" }).click();
+    await narrowed("未限定国家").click();
+    releaseChoices();
+    await expect(country).toHaveValue("none");
     await sheet.getByRole("link", { name: "项目建设", exact: true }).click();
     await expect(page).toHaveURL(/category=project_development/);
     await expect(sheet).not.toBeVisible();
-    await expect(page.getByRole("link", { name: "取消筛选：项目建设", exact: true })).toBeVisible();
     assert.equal(new URL(page.url()).searchParams.get("jurisdiction"), "none");
     // The source-scope switch is gone (TASK-0587, Owner 2026-11-07: aggregated news needs no “一手来源” filter).
-    await bar.getByRole("button", { name: "筛选（已选）" }).click();
+    await narrowed("未限定国家 · 项目建设").click();
+    await expect(sheet.getByRole("link", { name: "项目建设", exact: true })).toHaveAttribute("aria-current", "true");
     await expect(sheet.getByRole("link", { name: "一手来源", exact: true })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(sheet).not.toBeVisible();
     assert.equal(new URL(page.url()).searchParams.get("category"), "project_development");
     filterPhase = "remove category";
-    await page.getByRole("link", { name: "取消筛选：项目建设", exact: true }).click();
+    await narrowed("未限定国家 · 项目建设").click();
+    await sheet.getByRole("link", { name: "全部分类", exact: true }).click();
     await expect(page).not.toHaveURL(/category=/);
-    await expect(page.getByRole("link", { name: "取消筛选：项目建设", exact: true })).toHaveCount(0);
     assert.equal(new URL(page.url()).searchParams.get("jurisdiction"), "none");
-    await bar.getByRole("button", { name: "筛选（已选）" }).click();
+    await narrowed("未限定国家").click();
     await sheet.getByRole("link", { name: "项目建设", exact: true }).click();
     await expect(page).toHaveURL(/category=project_development/);
     await expect(sheet).not.toBeVisible();
-    await expect(page.getByRole("link", { name: "取消筛选：项目建设", exact: true })).toBeVisible();
     filterPhase = "switch feed scope";
     await scopeRow.getByRole("navigation", { name: "看精选、全部或热点榜" }).getByRole("link", { name: "全部", exact: true }).click();
     await expect(page).toHaveURL(/\/all\?/);
@@ -1443,7 +1476,7 @@ test("phone feed scope and sheet preserve mining filters and close on desktop re
       "aria-current",
       "page",
     );
-    await bar.getByRole("button", { name: "筛选（已选）" }).click();
+    await narrowed("未限定国家 · 项目建设").click();
     await sheet.getByText("来源、矿种与日期筛选", { exact: true }).click();
     await expect(sheet.getByLabel("开始日期")).toBeVisible();
     filterPhase = "resize to desktop";
@@ -1695,22 +1728,22 @@ test("phone page bars return through reading history and fall back to the parent
     const blocked = await isolateBrowser(context, [origin]),
       page = await context.newPage();
     await page.goto(`${origin}/starred`);
-    // The rewritten saved page (TASK-0942) draws no bar of its own: the way back to 我的 is the tab lit under it.
-    const mine = page.getByRole("navigation", { name: "底部导航" }).getByRole("link", { name: "我的" });
-    await expect(mine).toHaveAttribute("aria-current", "page");
-    await expect(page.locator("[data-phone-fallback-bar]")).toBeVisible();
-    await mine.click();
-    await expect(page).toHaveURL(`${origin}/more`);
+    // 追踪 (TASK-1043) is a section of its own: its tab is lit, and the shell's row stands over it.
+    const tracking = page.getByRole("navigation", { name: "底部导航" }).getByRole("link", { name: "追踪" });
+    await expect(tracking).toHaveAttribute("aria-current", "page");
+    const row = page.locator("[data-phone-fallback-bar]");
+    await expect(row).toBeVisible();
     const bar = page.locator("[data-phone-bar]");
-    await page.getByRole("link", { name: "Agent 接入", exact: true }).filter({ visible: true }).click();
+    await row.locator("details[data-more-menu] summary").click();
+    await row.getByRole("link", { name: "Agent 接入", exact: true }).click();
     await expect(page).toHaveURL(`${origin}/agent`);
     // The Agent page is a document of the rewritten reader (TASK-1011); its own bar goes back to where the reader was.
     await expect(bar.getByRole("button", { name: "返回", exact: true })).toBeVisible();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     await bar.getByRole("button", { name: "返回", exact: true }).click();
-    await expect(page).toHaveURL(`${origin}/more`);
+    await expect(page).toHaveURL(`${origin}/starred`);
     await page.goto(`${origin}/agent`);
-    await expect(bar.getByRole("link", { name: "我的", exact: true })).toHaveAttribute("href", "/more");
+    await expect(bar.getByRole("link", { name: "首页", exact: true })).toHaveAttribute("href", "/");
     assert.deepEqual(blocked, []);
   } finally {
     await context.close();
@@ -1729,19 +1762,18 @@ test("report reading groups preserve filters, source links, unread members and r
     try {
       const blocked = await isolateBrowser(context, [origin]);
       // Once per test, not on every page load: the rewritten article page is a document of its own (TASK-0904).
-      await context.addInitScript(
-        () => localStorage.getItem("amp-read-items") ?? localStorage.setItem("amp-read-items", JSON.stringify(["fixture-a", "fixture-c"])),
-      );
+      await context.addInitScript(() => localStorage.getItem("amp-read-items") ?? localStorage.setItem("amp-read-items", JSON.stringify(["fixture-c"])));
       const page = await context.newPage();
       page.on("pageerror", (error) => errors.push(error.message));
       await page.goto(origin);
       await expect.poll(() => reportCursorReset).toBe(true);
-      const unread = () => page.getByRole("button", { name: "只看未读", exact: true }).filter({ visible: true });
-      await unread().click();
-      const homeSources = page.getByRole("button", { name: "另有 1 家信源报道", exact: true });
+      await page.getByRole("switch", { name: "只看未读", exact: true }).click();
+      await page.getByRole("button", { name: "摘要：可核对的矿业动态", exact: true }).click();
+      const homeSources = page.getByRole("button", { name: "这条消息另有 1 家报道", exact: true });
       await homeSources.focus();
       await page.keyboard.press("Enter");
-      await expect(page.getByRole("link", { name: "新到的矿业动态", exact: true })).toBeVisible();
+      const homeReport = page.getByRole("link", { name: /^新到的矿业动态/ });
+      await expect(homeReport).toBeVisible();
       const homeCall = new URL(
         calls
           .slice(start)
@@ -1751,12 +1783,13 @@ test("report reading groups preserve filters, source links, unread members and r
       );
       assert.equal(homeCall.searchParams.get("scope"), "selected");
       assert.equal(homeCall.searchParams.get("from"), addCalendarMonths(beijingDate(now), -3));
-      await page.getByRole("link", { name: "新到的矿业动态", exact: true }).click();
+      await homeReport.click();
       await expect(page.getByRole("heading", { name: "新到的矿业动态", exact: true })).toBeVisible();
       // The article counts as read once its page is running (the rewritten page is a document of its own, TASK-0904).
       await expect.poll(() => page.evaluate(() => localStorage.getItem("amp-read-items") ?? "")).toContain("fixture-b");
       await page.goBack();
-      await expect(page.getByText("没有未读的精选内容", { exact: true })).toBeVisible();
+      await expect(page.getByRole("switch", { name: "只看未读", exact: true })).toHaveAttribute("aria-checked", "true");
+      await expect(page.getByRole("heading", { name: "可核对的矿业动态", exact: true })).toBeVisible();
       const date = beijingDate(now),
         filters = new URLSearchParams({
           q: "铜",

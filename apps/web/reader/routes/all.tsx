@@ -1,9 +1,10 @@
 // The rewritten 全部动态 (TASK-0906): the old page's layout and words (app/routes/all.tsx), read from the public v3 feed
-// (/api/v3/feed, TASK-0905) on the server. Three side reads stay on the site's own answers, each for a reason of its own:
+// (/api/v3/feed, TASK-0905) on the server. Four side reads stay on the site's own answers, each for a reason of its own:
 // the hotspot board's heat and trend are the site's web form only (/api/site/hot, AC-OUT-22); a search's policy
-// matches come from the policy lane, which is rewritten later (/api/site/policies); and a quoted post's text carries
-// the source's redistribution permission, so v3 lists leave it out and the few cards that quote a post read it from
-// the site's reading answer (/api/site/items/:id). Each side read fails on its own: the page shows the list without it.
+// matches come from the policy lane, which is rewritten later (/api/site/policies); a chosen place's name is in the
+// site's list of places (/api/site/jurisdictions); and a quoted post's text carries the source's redistribution
+// permission, so v3 lists leave it out and the few cards that quote a post read it from the site's reading answer
+// (/api/site/items/:id). Each side read fails on its own: the page shows the list without it.
 import { data, Link, redirect, useLocation, useNavigation, useSearchParams } from "react-router";
 import { SITE, withSubject } from "@amp/industry/site";
 import { schemas as publicSchemas } from "@amp/contracts/http/public";
@@ -20,7 +21,7 @@ import { DayList, Pagination } from "../feed/days.tsx";
 import { FeedBar, FeedToolbar, SearchField, SourceDateFilters } from "../feed/filters.tsx";
 import type { GroupFilters } from "../feed/groups.tsx";
 import { HotTopics } from "../feed/hot.tsx";
-import { readHot, readQuotes } from "../feed/reads.server.ts";
+import { readHot, readPlace, readQuotes } from "../feed/reads.server.ts";
 import { EmptyState, PillTabs } from "../feed/ui.tsx";
 import { feedWords } from "../feed/words.ts";
 import type { Route } from "./+types/all";
@@ -66,7 +67,17 @@ export async function loader({ request }: Route.LoaderArgs) {
   const invalidDate = (["on", "from", "to"] as const).some((name) => !!asked[name] && !isValidDate(asked[name]!));
   if (invalidDate || (asked.from && asked.to && asked.from > asked.to))
     return data(
-      { feed: null, filters: asked, base, hot: null, quoted: {}, policies: null, policyFailed: false, filterError: invalidDate ? "date" : "range" } as const,
+      {
+        feed: null,
+        filters: asked,
+        base,
+        hot: null,
+        place: null,
+        quoted: {},
+        policies: null,
+        policyFailed: false,
+        filterError: invalidDate ? "date" : "range",
+      } as const,
       {
         status: 400,
         headers: readerPageHeaders(),
@@ -96,15 +107,19 @@ export async function loader({ request }: Route.LoaderArgs) {
       )
     : null;
   const hotRead = unfiltered(f) ? readHot(request) : null;
+  const placeRead = f.jurisdiction ? readPlace(request, f.jurisdiction, localeOf(url.pathname)) : null;
   const { body } = await readSite(request, "/api/v3/feed", V3Feed, query);
   // The answer's stamp is not the list: left out, the same list renders the same page (TASK-0672).
   const { content_version: _version, generated_at: _read, ...feed } = body;
   const quoted = await readQuotes(request, feed.cards);
-  const [policies, hot] = await Promise.all([policyRead, hotRead]);
+  const [policies, hot, place] = await Promise.all([policyRead, hotRead, placeRead]);
   // A search is never shared anyway; a failed policy search is also kept out of the browser's own reuse.
   if (f.q && policies === null) markDegraded();
   // The HTML may be shared briefly (TASK-0672); its data is read fresh.
-  return data({ feed, filters: f, base, hot, quoted, policies, policyFailed: !!f.q && policies === null, filterError: null }, { headers: readerPageHeaders() });
+  return data(
+    { feed, filters: f, base, hot, place, quoted, policies, policyFailed: !!f.q && policies === null, filterError: null },
+    { headers: readerPageHeaders() },
+  );
 }
 
 export function headers({ loaderHeaders }: Route.HeadersArgs) {
@@ -210,7 +225,16 @@ export default function AllPage({ loaderData }: Route.ComponentProps) {
 
   return (
     <div className="pb-6 [--phone-bar-offset:48px] lg:[--phone-bar-offset:0px]">
-      <FeedBar base="/all" category={f.category} jurisdiction={f.jurisdiction} facets={feed.facets} words={words} itemWords={iw} locale={locale} />
+      <FeedBar
+        base="/all"
+        category={f.category}
+        jurisdiction={f.jurisdiction}
+        place={loaderData.place?.name}
+        facets={feed.facets}
+        words={words}
+        itemWords={iw}
+        locale={locale}
+      />
       <FeedToolbar
         title={title ?? allTitle(locale)}
         base="/all"

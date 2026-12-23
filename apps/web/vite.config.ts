@@ -112,6 +112,8 @@ export default defineConfig({
         // but the three smallest, measured 2026-09-29); the rest keeps automatic splitting. Motion is
         // left to the admin pages. Narrowing the shared chunk was measured again on 2026-11-14 (TASK-0715): a share count
         // of 5 or 6, or keeping features/feed out of it, lightens the article and hot pages but makes the home page heavier.
+        // The schema library stays out of it: the new pages load that with the first answer they read for themselves
+        // (reader/lib/shapes.ts, TASK-1043).
         codeSplitting: {
           groups: [
             {
@@ -120,7 +122,7 @@ export default defineConfig({
               priority: 30,
             },
             { name: "motion", test: /node_modules[\\/](?:motion|framer-motion|motion-dom|motion-utils)[\\/]/, priority: 20 },
-            { name: "shared", test: /apps[\\/]web[\\/]app[\\/](?!features[\\/]admin[\\/]|routes[\\/])/, minShareCount: 4, priority: 10 },
+            { name: "shared", test: /apps[\\/]web[\\/]app[\\/](?!features[\\/]admin[\\/]|routes[\\/]|lib[\\/]zod\.client)/, minShareCount: 4, priority: 10 },
           ],
         },
       },

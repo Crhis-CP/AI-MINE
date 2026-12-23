@@ -6,12 +6,17 @@ import { beijingDate } from "@amp/contracts/time";
 import { Collapse, IntentLink, PillTabs } from "../feed/ui.tsx";
 import { feedWords } from "../feed/words.ts";
 import { useEntryState } from "../lib/entry-state.ts";
+import { outletName } from "../lib/outlet.ts";
 import { useReveal } from "../lib/reveal.ts";
 import { beads } from "../parts/beads.tsx";
+import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { nearestIn, ScrubPlot, ScrubTip, useScrub } from "../parts/scrub.tsx";
+import { Select } from "../parts/select.tsx";
 import { Icon } from "../shell/icons.tsx";
-import { type DayStrip, dayStrip, listedReports, officialReports, outletName, type Report, reportTime, type Step, type Story, stepReports } from "./model.ts";
-import { Byline, Calm, SECTION, Section, TEXT_BUTTON, useMarks } from "./parts.tsx";
+import type { SinceLast } from "./actions.tsx";
+import { type DayStrip, dayStrip, listedReports, officialReports, type Report, reportTime, type Step, type Story, stepReports } from "./model.ts";
+import { Byline, Calm, Section, useMarks } from "./parts.tsx";
+import { SECTION } from "./sections.ts";
 import { useStoryView } from "./view.tsx";
 
 export type Filter = "all" | "official" | "featured";
@@ -52,7 +57,14 @@ const REPORTS_SHOWN = 8;
 const REPORTS_MORE = 20;
 const STEP_REPORTS_SHOWN = 5;
 
-export function Timeline({ story, state, className }: { story: Story; state: TimelineState; className?: string }) {
+interface TimelineProps {
+  story: Story;
+  state: TimelineState;
+  /** What is new to a reader who tracks the event (useReaderPlace). */
+  since: SinceLast;
+}
+
+export function Timeline({ story, state, since, className }: TimelineProps & { className?: string }) {
   const { words, locale, today } = useStoryView();
   const strip = useMemo(() => dayStrip(story.reports, story.report_count, today), [story.reports, story.report_count, today]);
   // An address shared from the old page's "全部报道" opens on the reports.
@@ -101,7 +113,7 @@ export function Timeline({ story, state, className }: { story: Story; state: Tim
         <Strip strip={strip} day={state.view === "reports" ? state.day : null} onDay={(day) => state.showReports({ day: day === state.day ? null : day })} />
       )}
       <div className={strip ? undefined : "mt-4"}>
-        {state.view === "steps" ? <Steps story={story} state={state} /> : <Reports story={story} state={state} />}
+        {state.view === "steps" ? <Steps story={story} state={state} since={since} /> : <Reports story={story} state={state} />}
       </div>
     </Section>
   );
@@ -157,33 +169,41 @@ function Strip({ strip, day: chosen, onDay }: { strip: DayStrip; day: string | n
   );
 }
 
-function Steps({ story, state }: { story: Story; state: TimelineState }) {
+function Steps({ story, state, since }: TimelineProps) {
   const { words } = useStoryView();
   const [shown, setShown] = useEntryState("steps", STEPS_SHOWN);
   const { list, revealFrom } = useReveal<HTMLOListElement>();
-  const steps = story.developments.slice(0, shown),
+  // A step that came late is in sight from the start, however far down its day puts it.
+  const through = story.developments.reduce((end, step, i) => (since.added.includes(step.fact_id) ? Math.max(end, i + 1) : end), shown);
+  const steps = story.developments.slice(0, through),
     more = Math.min(STEPS_MORE, story.developments.length - steps.length);
   return (
     <>
       <ol ref={list} className="ev-path">
-        {steps.map((step, i) => (
-          <StepRow
-            key={step.fact_id}
-            step={step}
-            story={story}
-            now={i === 0 && story.status !== "settled"}
-            sameDay={step.day === steps[i - 1]?.day}
-            open={state.openSteps.includes(step.fact_id)}
-            onToggle={() => state.toggleStep(step.fact_id)}
-          />
-        ))}
+        {steps.map((step, i) => {
+          const leftHere = step.fact_id === since.leftAt,
+            added = since.added.includes(step.fact_id);
+          return (
+            <StepRow
+              key={step.fact_id}
+              step={step}
+              story={story}
+              now={i === 0 && story.status !== "settled"}
+              leftHere={leftHere}
+              added={added}
+              sameDay={step.day === steps[i - 1]?.day && !leftHere && !added}
+              open={state.openSteps.includes(step.fact_id)}
+              onToggle={() => state.toggleStep(step.fact_id)}
+            />
+          );
+        })}
       </ol>
       {more > 0 && (
         <button
           type="button"
           onClick={() => {
             revealFrom(steps.length);
-            setShown(shown + STEPS_MORE);
+            setShown(steps.length + STEPS_MORE);
           }}
           className={`${TEXT_BUTTON} ml-8 mt-2`}
         >
@@ -198,6 +218,8 @@ function StepRow({
   step,
   story,
   now,
+  leftHere,
+  added,
   sameDay,
   open,
   onToggle,
@@ -205,6 +227,10 @@ function StepRow({
   step: Step;
   story: Story;
   now: boolean;
+  /** What is above it has come since the reader looked before. */
+  leftHere: boolean;
+  /** It has come since then itself, and stands below. */
+  added: boolean;
   sameDay: boolean;
   open: boolean;
   onToggle: () => void;
@@ -223,8 +249,18 @@ function StepRow({
     </span>
   );
   return (
-    <li data-development={step.fact_id} data-now={now ? "" : undefined} data-same-day={sameDay ? "" : undefined}>
-      <p className={sameDay ? "sr-only" : `num pb-0.5 text-[13px] font-semibold leading-[18px] ${now ? "text-accent-ink" : "text-ink-3"}`}>{day(step.day)}</p>
+    <li
+      data-development={step.fact_id}
+      data-now={now ? "" : undefined}
+      data-left={leftHere ? "" : undefined}
+      data-added={added ? "" : undefined}
+      data-same-day={sameDay ? "" : undefined}
+    >
+      {leftHere && <p className="ev-left">{words.leftHere}</p>}
+      <p className={sameDay ? "sr-only" : `num pb-0.5 text-[13px] font-semibold leading-[18px] ${now ? "text-accent-ink" : "text-ink-3"}`}>
+        {day(step.day)}
+        {added && <span className="text-accent-ink"> · {words.added}</span>}
+      </p>
       <h3>
         {reports.length > 0 ? (
           <button type="button" aria-expanded={open} onClick={onToggle} className={row}>
@@ -353,24 +389,18 @@ function Reports({ story, state }: { story: Story; state: TimelineState }) {
       )}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div className="flex flex-wrap items-center gap-2">
-          <label className="relative inline-flex min-h-11 items-center gap-1.5 rounded-full bg-surface pl-4 pr-3 text-[15px] font-semibold text-ink-2 ring-1 ring-inset ring-line has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent">
-            <span className="num" aria-hidden="true">
-              {choices.find((choice) => choice.key === state.filter)!.label}
-            </span>
-            <Icon name="chevronDown" size={16} className="text-ink-4" />
-            <select
-              aria-label={words.filter}
-              value={state.filter}
-              onChange={(event) => state.showReports({ filter: event.currentTarget.value as Filter, day: state.day })}
-              className="absolute inset-0 cursor-pointer appearance-none rounded-full text-[16px] opacity-0"
-            >
-              {choices.map((choice) => (
-                <option key={choice.key} value={choice.key} disabled={choice.none}>
-                  {choice.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select
+            label={words.filter}
+            shown={choices.find((choice) => choice.key === state.filter)!.label}
+            value={state.filter}
+            onChange={(event) => state.showReports({ filter: event.currentTarget.value as Filter, day: state.day })}
+          >
+            {choices.map((choice) => (
+              <option key={choice.key} value={choice.key} disabled={choice.none}>
+                {choice.label}
+              </option>
+            ))}
+          </Select>
           {state.day && (
             <button
               type="button"

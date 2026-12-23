@@ -1,9 +1,8 @@
 // The reading page's tools (TASK-0903): the share menu and the share picture, the outline and where the reader is in
 // it, the phone's reading toolbar and sheet, and the 宋体 switch. Rewritten from the old reader's Menu, Sheet,
 // ReaderToolbar, SharePoster, ReadingFaceToggle and useCurrentSection, which the rewrite may not import. The event page
-// (reader/story, TASK-1043) shares the menu, the sheet, the phone's top bar, the way back and the toast.
+// (reader/story, TASK-1043) shares the menu, the sheet, the phone's top bar and the toast.
 import { type CSSProperties, cloneElement, type ReactElement, type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
-import { useNavigate } from "react-router";
 import { copyText } from "../../app/lib/clipboard.ts";
 import { setReadingFace, toggleStar, useIsStarred, useReadingFace } from "../../app/lib/local-state.ts";
 import { fill, type Locale, wordsFor } from "../i18n/locale.ts";
@@ -77,27 +76,6 @@ export function useCurrentSection(ids: string[], watch: boolean, scope: string):
   return [current, go];
 }
 
-/** Whether the page before this one in the tab is one of the site's own (a page load from it, not a direct visit). */
-function cameFromSite() {
-  try {
-    return window.history.length > 1 && !!document.referrer && new URL(document.referrer).origin === window.location.origin;
-  } catch {
-    return false;
-  }
-}
-
-/** Back to where the reader came from in this tab, or on to `fallback` when this page is where they started. */
-export function useBack(fallback: string): () => void {
-  const navigate = useNavigate();
-  return () => {
-    if (window.history.state?.idx > 0) navigate(-1);
-    // Opened from a page of the old reader, this page is a whole document of its own (reader-impl.ts leavesBuild):
-    // its history starts here, but the reader came from the site's page before it, so go back to that one.
-    else if (cameFromSite()) window.history.back();
-    else navigate(fallback);
-  };
-}
-
 /** The phone's top row on a page read without the tab bar: the way back, light or dark, and everything else. */
 export function PhoneBar({ back, moreLabel, onMore, locale }: { back: ReactNode; moreLabel: string; onMore: () => void; locale: Locale }) {
   return (
@@ -120,14 +98,15 @@ export function useToast(): [ReactNode, (text: string) => void] {
   const [toast, setToast] = useState<string | null>(null);
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 1600);
+    // A sentence stays long enough to be read.
+    const timer = setTimeout(() => setToast(null), toast.length > 12 ? 3600 : 1600);
     return () => clearTimeout(timer);
   }, [toast]);
   return [
     toast && (
       <div
         role="status"
-        className="fixed bottom-[calc(80px+env(safe-area-inset-bottom))] left-1/2 z-50 -translate-x-1/2 rounded-full bg-ink px-4 py-2 text-[15px] text-bg shadow-[var(--shadow-pop)] lg:bottom-8"
+        className="fixed bottom-[calc(80px+env(safe-area-inset-bottom))] left-1/2 z-50 w-max max-w-[calc(100%-32px)] -translate-x-1/2 rounded-panel bg-ink px-4 py-2 text-center text-[15px] leading-[22px] text-bg shadow-[var(--shadow-pop)] lg:bottom-8"
       >
         {toast}
       </div>

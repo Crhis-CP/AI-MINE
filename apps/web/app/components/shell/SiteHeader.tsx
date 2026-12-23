@@ -1,22 +1,17 @@
 // The desktop header (direction C "survey map", DEC-78, Owner 2026-11-05): the lockup, the five content sections in
-// one row, then a search field, the bookmark that is 收藏 and a "更多" menu for the rest (the pages about the site,
-// the language and the appearance; TASK-0946), over slowly drifting gold contour lines. Phones keep their own
-// header and the tab bar (≤ 960px).
-import { useEffect, useRef } from "react";
-import { Link as PlainLink, useLocation } from "react-router";
-import { otherLanguagePath, useLocale, useT, useTr } from "../../i18n";
+// one row, then a search field, 追踪 and a "更多" menu for the rest (the pages about the site, the language and the
+// appearance; TASK-0946), over slowly drifting gold contour lines. Phones keep their own header and the tab bar (≤ 960px).
+import { useLocation } from "react-router";
+import { useLocale, useT } from "../../i18n";
 import { SITE } from "@amp/industry/site";
-import { UnreadMark } from "../../features/changelog/UnreadMark";
 import { Form } from "../../i18n/navigation";
 import { addRecentSearch } from "../../lib/local-state";
-import { feedbackPath } from "../../lib/feedback-origin";
-import { IconBookmark, IconMore, IconSearch } from "../icons";
+import { IconBookmark, IconSearch } from "../icons";
 import { Wordmark } from "../Logo";
 import { IntentLink as Link } from "../ui/IntentLink";
-import { SAVED, SIDEBAR, tabIsActive, type NavItem } from "./nav";
-import { ThemeToggle } from "./ThemeSwitch";
-
-const [CONTENT, ...REST] = SIDEBAR;
+import { ChangesMark } from "./ChangesMark";
+import { MoreMenu } from "./MoreMenu";
+import { CONTENT_NAV, type NavItem, TRACKING, tabIsActive } from "./nav";
 
 /** Seven gentle survey contours, twice the header's width so the drift can loop seamlessly. */
 const CONTOURS = Array.from({ length: 7 }, (_, k) => {
@@ -27,18 +22,12 @@ const CONTOURS = Array.from({ length: 7 }, (_, k) => {
   return d;
 });
 
-function useHref(item: NavItem) {
-  const { pathname, search } = useLocation();
-  const active = tabIsActive(item, pathname);
-  return { to: item.to === "/feedback" ? feedbackPath(pathname, search) : item.to, active };
-}
-
 function TopLink({ item }: { item: NavItem }) {
-  const { to, active } = useHref(item);
+  const active = tabIsActive(item, useLocation().pathname);
   const t = useT();
   return (
     <Link
-      to={to}
+      to={item.to}
       aria-current={active ? "page" : undefined}
       className={`flex h-10 shrink-0 items-center whitespace-nowrap px-2.5 text-[14.5px] xl:px-3 xl:text-[15px] transition-colors duration-150 ${
         active ? "font-semibold text-ink shadow-[inset_0_-2px_0_var(--accent)]" : "rounded-control font-medium text-ink-3 hover:bg-bg-sunk hover:text-ink"
@@ -49,109 +38,22 @@ function TopLink({ item }: { item: NavItem }) {
   );
 }
 
-function MenuLink({ item }: { item: NavItem }) {
-  const { to, active } = useHref(item);
-  const t = useT();
-  const Icon = item.icon;
+/** 追踪: a bookmark with its name, filled while its page is open, and how many of the tracked events have moved. */
+function TrackingLink() {
+  const active = tabIsActive(TRACKING, useLocation().pathname);
+  const locale = useLocale(),
+    t = useT();
   return (
     <Link
-      to={to}
-      aria-current={active ? "page" : undefined}
-      className={`flex h-10 items-center gap-2.5 rounded-control px-2.5 text-[15px] ${active ? "bg-accent-soft font-semibold text-ink" : "text-ink-2 hover:bg-bg-sunk hover:text-ink"}`}
-    >
-      <span className={`flex w-[20px] shrink-0 justify-center ${active ? "text-accent" : "text-ink-4"}`}>
-        <Icon size={16} />
-      </span>
-      <span className="min-w-0 flex-1 truncate">{t.nav[item.to] ?? item.label}</span>
-      {item.to === "/changelog" && <UnreadMark />}
-    </Link>
-  );
-}
-
-/** "更多" as a native disclosure: usable without scripts; closes on navigation, outside clicks and Escape. */
-function MoreMenu() {
-  const ref = useRef<HTMLDetailsElement>(null);
-  const t = useT();
-  const tr = useTr();
-  const { pathname, search } = useLocation();
-  const previousLocation = useRef({ pathname, search });
-  const active = REST.some((section) => section.items.some((item) => tabIsActive(item, pathname)));
-  // Preserve a native open state across hydration; close it on later location changes.
-  useEffect(() => {
-    if (previousLocation.current.pathname !== pathname || previousLocation.current.search !== search) {
-      if (ref.current) ref.current.open = false;
-      previousLocation.current = { pathname, search };
-    }
-  }, [pathname, search]);
-  useEffect(() => {
-    const close = (event: Event) => {
-      const menu = ref.current;
-      if (!menu?.open) return;
-      if (event instanceof KeyboardEvent ? event.key === "Escape" : !menu.contains(event.target as Node)) {
-        menu.open = false;
-        if (event instanceof KeyboardEvent) menu.querySelector("summary")?.focus();
-      }
-    };
-    document.addEventListener("pointerdown", close);
-    document.addEventListener("keydown", close);
-    return () => {
-      document.removeEventListener("pointerdown", close);
-      document.removeEventListener("keydown", close);
-    };
-  }, []);
-  return (
-    <details ref={ref} data-more-menu="" className="group relative shrink-0">
-      <summary
-        aria-label={t.shell.more}
-        title={t.shell.more}
-        className={`relative flex size-10 cursor-pointer list-none items-center justify-center rounded-full [&::-webkit-details-marker]:hidden ${
-          active ? "bg-accent-soft text-accent" : "text-ink-3 hover:bg-bg-sunk hover:text-ink group-open:bg-bg-sunk group-open:text-ink"
-        }`}
-      >
-        <IconMore size={20} />
-        <span className="absolute right-1.5 top-1.5 flex">
-          <UnreadMark />
-        </span>
-      </summary>
-      <div className="absolute right-0 top-[calc(100%+6px)] z-40 w-60 rounded-card border border-line bg-raised p-1.5 shadow-[var(--shadow-pop)]">
-        {REST.map((section) => (
-          <div key={section.title} className="[&+&]:mt-1.5 [&+&]:border-t [&+&]:border-line-soft [&+&]:pt-1.5">
-            {REST.length > 1 && <div className="px-2.5 pb-1 pt-1 text-[12px] text-ink-4">{tr.maybe(section.title)}</div>}
-            {section.items.map((item) => (
-              <MenuLink key={item.to} item={item} />
-            ))}
-          </div>
-        ))}
-        <div className="mt-1.5 border-t border-line-soft pt-1.5">
-          <div className="flex h-11 items-center justify-between gap-3 pl-2.5 pr-1 text-[15px] text-ink-2">
-            <span>{t.shell.language}</span>
-            <LanguageSwitch />
-          </div>
-          <div className="flex h-11 items-center justify-between gap-3 pl-2.5 pr-1 text-[15px] text-ink-2">
-            <span>{t.shell.appearance}</span>
-            <ThemeToggle />
-          </div>
-        </div>
-      </div>
-    </details>
-  );
-}
-
-/** 收藏, as a bookmark: filled while its page is open. */
-function SavedLink() {
-  const { to, active } = useHref(SAVED);
-  const t = useT();
-  const name = t.nav[SAVED.to] ?? SAVED.label;
-  return (
-    <Link
-      to={to}
-      aria-label={name}
-      title={name}
+      to={TRACKING.to}
       aria-current={active ? "page" : undefined}
       data-saved-link=""
-      className={`flex size-10 shrink-0 items-center justify-center rounded-full ${active ? "bg-accent-soft text-accent" : "text-ink-3 hover:bg-bg-sunk hover:text-ink"}`}
+      className={`flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-[14.5px] xl:text-[15px] ${active ? "bg-accent-soft font-semibold text-accent" : "font-medium text-ink-3 hover:bg-bg-sunk hover:text-ink"}`}
     >
-      <IconBookmark size={20} filled={active} />
+      <IconBookmark size={18} filled={active} />
+      {/* The English row is full on a narrow desktop: the bookmark stands alone there. */}
+      <span className={locale === "en" ? "max-xl:sr-only" : ""}>{t.nav[TRACKING.to] ?? TRACKING.label}</span>
+      <ChangesMark className="min-w-5 px-1.5 text-[13px] leading-5" />
     </Link>
   );
 }
@@ -199,25 +101,6 @@ function HeaderSearch() {
   );
 }
 
-/** The same page in the other interface language; a plain link, so the address is not re-localised. */
-function LanguageSwitch() {
-  const { pathname, search } = useLocation();
-  const locale = useLocale(),
-    t = useT();
-  return (
-    <PlainLink
-      to={otherLanguagePath(pathname, search, locale)}
-      hrefLang={locale === "en" ? "zh-CN" : "en"}
-      lang={locale === "en" ? "zh-CN" : "en"}
-      aria-label={t.shell.switchToLabel}
-      data-language-switch=""
-      className="flex h-9 items-center rounded-full bg-bg-sunk px-3.5 text-[13.5px] font-semibold text-ink-2 hover:text-ink"
-    >
-      {t.shell.switchTo}
-    </PlainLink>
-  );
-}
-
 export function SiteHeader() {
   const t = useT();
   return (
@@ -235,7 +118,7 @@ export function SiteHeader() {
         </Link>
         <nav data-site-nav className="-my-2 flex min-w-0 flex-1 items-center gap-0.5 py-2" aria-label={t.shell.mainNav}>
           <div className="scrollbar-none flex min-w-0 items-center gap-0.5 overflow-x-auto">
-            {CONTENT?.items.map((item) => (
+            {CONTENT_NAV.map((item) => (
               <TopLink key={item.to} item={item} />
             ))}
           </div>
@@ -244,7 +127,7 @@ export function SiteHeader() {
           <span className="mr-1 flex">
             <HeaderSearch />
           </span>
-          <SavedLink />
+          <TrackingLink />
           <MoreMenu />
         </div>
       </div>

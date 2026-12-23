@@ -69,7 +69,7 @@ export function CopyPage({
   );
   return (
     <>
-      <PhoneBar back={{ to: "/more", label: tr("我的") }} title={doc.title} />
+      <PhoneBar back={{ to: "/" }} title={doc.title} />
       <ArticleLayout
         left={
           <>

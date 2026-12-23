@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { createElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, RouterContextProvider, RouterProvider } from "react-router";
 import { createServer } from "vite";
@@ -42,25 +42,28 @@ test("installed reader additions reach their existing page consumers without rep
     contentVersion: null,
   });
   assert.deepEqual(seen, ["/more"], "metadata request receives the module's document context");
-  const { SIDEBAR, MORE_PATHS } = await server.ssrLoadModule(file("../app/components/shell/nav.ts"));
-  assert.ok(SIDEBAR.some((group: { title: string }) => group.title === "合成扩展导航"));
-  assert.ok(SIDEBAR.some((group: { items: { to: string }[] }) => group.items.some((item) => item.to === "/daily")));
-  assert.ok(MORE_PATHS.includes("/fixture-tool"));
-  const { default: More } = await server.ssrLoadModule(file("../app/routes/more.tsx"));
-  const render = (Component: typeof More) => {
-    const router = createMemoryRouter([{ path: "/", element: createElement(Component) }]);
+  const { CONTENT_NAV, MORE_NAV } = await server.ssrLoadModule(file("../app/components/shell/nav.ts"));
+  assert.ok(MORE_NAV.some((group: { title: string }) => group.title === "合成扩展导航"));
+  assert.ok(CONTENT_NAV.some((item: { to: string }) => item.to === "/daily"));
+  const render = (element: ReactElement) => {
+    const router = createMemoryRouter([{ path: "/", element }]);
     try {
       return renderToStaticMarkup(createElement(RouterProvider, { router }));
     } finally {
       router.dispose();
     }
   };
-  const more = render(More);
-  assert.match(more, /合成工具入口/);
-  assert.match(more, /href="\/fixture-tool"/);
-  assert.equal((more.match(/href="\/metals"/g) ?? []).length, 1, "personal page has one metal-price entry, including its legacy navigation mapping");
+  const { MoreMenu } = await server.ssrLoadModule(file("../app/components/shell/MoreMenu.tsx"));
+  const phone = render(createElement(MoreMenu, { phone: true }));
+  assert.match(phone, /href="\/fixture-side"[^>]*>.*合成侧栏入口/);
+  assert.match(phone, /href="\/fixture-tool"[^>]*>.*合成工具入口/);
+  assert.match(phone, /href="\/topics"/, "a section without a tab is in the phone's menu");
+  assert.doesNotMatch(phone, /href="\/metals"/, "one with a tab is not, though its module names it as a tool too");
+  const wide = render(createElement(MoreMenu));
+  assert.match(wide, /href="\/fixture-side"/);
+  assert.doesNotMatch(wide, /href="\/topics"/, "the header row has it");
   const { default: Starred } = await server.ssrLoadModule(file("../app/routes/starred.tsx"));
-  const starred = render(Starred);
+  const starred = render(createElement(Starred));
   assert.match(starred, /合成收藏导入/);
   assert.match(starred, /导出收藏与已读记录/);
 });

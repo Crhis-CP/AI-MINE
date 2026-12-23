@@ -367,7 +367,7 @@ test("the native desktop more menu stays open through hydration and closes on la
   const page = await context.newPage();
   try {
     await page.goto(`${origin}/all`, { waitUntil: "commit" });
-    // The "更多" menu stands at the end of the header, after search and the 收藏 bookmark (TASK-0946).
+    // The "更多" menu stands at the end of the header, after search and 追踪 (TASK-0946, TASK-1043).
     const menu = page.getByRole("banner").locator("details[data-more-menu]");
     await menu.locator("summary").click();
     await expect(menu).toHaveAttribute("open", "");
