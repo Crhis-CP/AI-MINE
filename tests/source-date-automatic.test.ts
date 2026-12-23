@@ -323,7 +323,8 @@ test("RSS intake preserves its raw source date and supplements an unchanged body
 
 test("JSON intake preserves numeric source spelling before IEEE rounding and checks permission before requests", async (t) => {
   let hits = 0;
-  const decimal = `${Date.parse("2026-10-01T12:00:00Z") / 1000}.123456`;
+  // Noon of a day inside the twelve months a source's first import takes.
+  const decimal = `${(Math.floor(Date.now() / 86400_000) - 80) * 86400 + 12 * 3600}.123456`;
   const server = createServer((_req, res) => {
     hits++;
     res.writeHead(200, { "content-type": "application/json" });

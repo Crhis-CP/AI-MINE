@@ -32,12 +32,17 @@ const item = (id: string, title: string, publishedAt: string | null, timelineAt:
   selected: false,
   channel: "news",
 });
-const statedDay = new Date("2026-09-24T00:00:00+08:00").toISOString();
+// Three weeks back: a day this near is written without its year, also across New Year.
+const STATED = beijingDate(new Date(Date.now() - 21 * 86400_000));
+const STATED_LABEL = `${Number(STATED.slice(5, 7))}月${Number(STATED.slice(8))}日`;
+const statedDay = new Date(`${STATED}T00:00:00+08:00`).toISOString();
+/** The day as the page marks it up: read by machines as the date alone, whatever it says to a reader. */
+const marked = (words: string) => new RegExp(`<time[^>]*datetime="${STATED}"[^>]*>${words}</time>`, "i");
 const dayProof = normalizeSourceTime(
   {
     meaning: "published",
-    raw: "2026-09-24",
-    local_date: "2026-09-24",
+    raw: STATED,
+    local_date: STATED,
     local_time: null,
     timezone: null,
     utc: null,
@@ -50,8 +55,8 @@ const dayProof = normalizeSourceTime(
 const midnightProof = normalizeSourceTime(
   {
     meaning: "published",
-    raw: "2026-09-24T00:00:00+08:00",
-    local_date: "2026-09-24",
+    raw: `${STATED}T00:00:00+08:00`,
+    local_date: STATED,
     local_time: "00:00:00",
     timezone: "Asia/Shanghai",
     utc: statedDay,
@@ -215,7 +220,7 @@ test("an article page shows a date-only source's stated date alone, not 00:00 or
   const html = await res.text();
   // What a reader sees: the page without the serialized loader data.
   const visible = html.replace(/<script[\s\S]*?<\/script>/g, "");
-  assert.match(visible, /<time[^>]*datetime="2026-09-24"[^>]*>2026-09-24<\/time>/i, "the stated date");
+  assert.match(visible, marked(STATED), "the stated date");
   assert.doesNotMatch(visible, /04:30/, "never the moment it was found");
   assert.doesNotMatch(visible, /00:00/, "never the day's start as a time");
   assert.doesNotMatch(visible, /天前|小时前/, "no relative time from the day's start");
@@ -234,9 +239,9 @@ test("a story page shows a date-only report and update by date, not as hours ago
   const res = await fetch(`${origin}/story/s-day`);
   assert.equal(res.status, 200);
   const visible = (await res.text()).replace(/<script[\s\S]*?<\/script>/g, "");
-  assert.match(visible, /<time[^>]*datetime="2026-09-24"[^>]*>9月24日 更新<\/time>/i, "the header says the day it was updated");
+  assert.match(visible, marked(`${STATED_LABEL} 更新`), "the header says the day it was updated");
   assert.doesNotMatch(visible, /小时前|天前/, "no hours counted from the day's start");
-  assert.match(visible, /<time[^>]*datetime="2026-09-24"[^>]*>9月24日<\/time>/i, "the report shows its day alone");
+  assert.match(visible, marked(STATED_LABEL), "the report shows its day alone");
   assert.doesNotMatch(visible, />\s*00:00\s*</, "never the day's start as a time");
 });
 
@@ -244,10 +249,10 @@ test("a proved midnight stays a real clock time and an explicit unknown override
   const precise = await fetch(`${origin}/items/precise-midnight`);
   assert.equal(precise.status, 200);
   const html = (await precise.text()).replace(/<script[\s\S]*?<\/script>/g, "");
-  assert.match(html, /2026-09-24 00:00/);
-  assert.match(html, /datetime="2026-09-23T16:00:00.000Z"/i);
+  assert.ok(html.includes(`${STATED} 00:00`));
+  assert.match(html, new RegExp(`datetime="${statedDay}"`, "i"));
   const unknown = await fetch(`${origin}/items/unconfirmed-legacy`);
   const hidden = (await unknown.text()).replace(/<script[\s\S]*?<\/script>/g, "");
   assert.match(hidden, /尚未确认/);
-  assert.doesNotMatch(hidden, /2026-09-24/);
+  assert.ok(!hidden.includes(STATED));
 });
