@@ -386,6 +386,8 @@ if (process.argv.includes("--routes")) {
           "/api/admin/account/password",
           "/api/admin/accounts",
           "/api/admin/accounts/{id}/actions",
+          "/api/admin/auto-update",
+          "/api/admin/auto-update/actions",
           "/api/admin/breakers/{id}/recover",
           "/api/admin/content/{id}/date",
           "/api/admin/content/{id}/date-preview",

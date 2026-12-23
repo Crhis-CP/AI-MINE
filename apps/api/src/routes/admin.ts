@@ -52,6 +52,9 @@ import {
   WithdrawalPreviewResponse,
   WithdrawalActionRequest,
   WithdrawalActionResponse,
+  AutoUpdateActionRequest,
+  AutoUpdateActionResponse,
+  AutoUpdateResponse,
   LaneControlActionRequest,
   LaneControlsResponse,
   MonthlyUsageList,
@@ -69,6 +72,7 @@ import {
   changeOwnerLaneControls,
   monthlyUsageReports,
 } from "@amp/backend/admin/settings";
+import { changeAutoUpdate, readAutoUpdate } from "@amp/backend/operations/lane-controls";
 import {
   archiveSource,
   createSource,
@@ -210,6 +214,35 @@ export function registerAdmin(app: FastifyInstance) {
       const parsed = LaneControlActionRequest.safeParse(req.body);
       if (!parsed.success) return sendProblem(req, reply, { status: 400, code: "invalid_request", detail: "请核对暂停范围、原因、期限与当前版本" });
       return LaneControlsResponse.parse(await changeOwnerLaneControls(parsed.data, actorOf(admin), (tx) => requireOwner(admin, tx)));
+    }),
+  );
+  const autoUpdateUnavailable = { status: 503, code: "temporarily_unavailable", detail: "自动更新的状态暂时读不到，请稍后再试" } as const;
+  const autoUpdateReason = { status: 400, code: "invalid_request", detail: "请写原因，最多 500 个字" } as const;
+  app.get(
+    contracts.autoUpdate.url,
+    contracts.autoUpdate,
+    adminHandler(async (req, reply) => {
+      try {
+        return AutoUpdateResponse.parse({ update: await readAutoUpdate() });
+      } catch {
+        return sendProblem(req, reply, autoUpdateUnavailable);
+      }
+    }),
+  );
+  app.post(
+    contracts.autoUpdateAction.url,
+    {
+      ...contracts.autoUpdateAction,
+      errorHandler(error, req, reply) {
+        if (error.statusCode === 400) return sendProblem(req, reply, autoUpdateReason);
+        req.log.error({ err: error }, "auto-update action failed");
+        return sendProblem(req, reply, { ...autoUpdateUnavailable, detail: "这次操作没有成功，请刷新后再试" });
+      },
+    },
+    adminHandler(async (req, reply, admin) => {
+      const parsed = AutoUpdateActionRequest.safeParse(req.body);
+      if (!parsed.success) return sendProblem(req, reply, autoUpdateReason);
+      return AutoUpdateActionResponse.parse(await changeAutoUpdate(parsed.data, actorOf(admin), (tx) => requireOwner(admin, tx)));
     }),
   );
   // Sources (F18)
