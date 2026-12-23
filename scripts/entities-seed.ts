@@ -1,6 +1,6 @@
 // Loads the entity library's first rows (schema `entities`) from the companies the code already lists
 // (packages/backend/src/pipeline/entities/seed.ts: the tag vocabulary, the name glossary and seed-data.ts) and the
-// mines, projects and smelters of asset-data.ts. Rows that
+// mines, projects and smelters of asset-data.ts with where they lie and whose they are (relation-data.ts). Rows that
 // are there are never changed, so after the first load the database is the truth and a re-run only adds what a later
 // release added to the code seed. No model call; nothing readers see changes.
 //   node scripts/entities-seed.ts            dry run (default): counts what is there and what would be added
@@ -24,7 +24,10 @@ try {
   const outcome = await seedEntityLibrary(seedRows(), "entities-seed", { apply });
   const shown = (counts: { seed: number; present: number; added: number }) =>
     apply ? counts : { seed: counts.seed, present: counts.present, wouldAdd: counts.added };
-  console.log(JSON.stringify({ mode: apply ? "apply" : "dry-run", entities: shown(outcome.entities), statements: shown(outcome.statements) }, null, 2));
+  const relations = { ...shown(outcome.relations), kept: outcome.relations.kept };
+  console.log(
+    JSON.stringify({ mode: apply ? "apply" : "dry-run", entities: shown(outcome.entities), statements: shown(outcome.statements), relations }, null, 2),
+  );
 } finally {
   await closeDb();
 }
