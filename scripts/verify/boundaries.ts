@@ -43,6 +43,10 @@ const ENGINE_ENTRIES: Record<string, string> = {
   "./events/engine": "./src/events/engine.ts",
   "./editorial/analyze-article": "./src/editorial/analyze-article.ts",
   "./operations/reconcile": "./src/operations/reconcile.ts",
+  // The policy exam (TASK-1060) settles what the judges answered by the rule of the other question banks, and sits its
+  // documents side by side.
+  "./pipeline/accuracy/exam": "./src/pipeline/accuracy/exam.ts",
+  "./lib/concurrency": "./src/lib/concurrency.ts",
 };
 export const ALLOWED_EDGES: Record<string, readonly string[]> = {
   ...Object.fromEntries(PLATFORM.map((name) => [name, L0.filter((other) => other !== name)])),

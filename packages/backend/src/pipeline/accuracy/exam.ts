@@ -1,9 +1,11 @@
 // The exam (TASK-1040): how wrong the system is, read from the truth sets of the private evaluation repository alone.
-// Pure arithmetic over judged material; it reads and writes nothing. Two kinds of truth set:
+// Pure arithmetic over judged material; it reads and writes nothing. Three kinds of truth set:
 //   yes/no     a judge answers one handbook question per case: the weekly samples E1–E4 (scripts/accuracy-sample.ts)
 //   partition  a judge says which real-world event each card reports (docs/05-quality/selection-handbook.md section 6),
 //              and any grouping of the same cards is held against it: the one production recorded, or a candidate
 //              rule replayed offline
+//   facts      every question has one standard answer read in an official original (法规题库, TASK-1060), and what the
+//              system told a reader is right, wrong, or does not say
 // A reading never waits for a missing party. What two judges or the Owner decided is the reading a verdict may rest
 // on; what one judge alone has answered so far is shown beside it as provisional, read as if that judge were right,
 // and never backs a verdict.
@@ -234,5 +236,87 @@ export function readPartition(
       rate: wilson(mixedRows.length, multiRows),
       worst: mixedRows.sort((a, b) => b.events - a.events || b.items.length - a.items.length),
     },
+  };
+}
+
+/** What the answers to one question with a standard answer amount to. */
+export type SettledFact = { kind: "decided"; answer: string } | { kind: "either" } | { kind: "single"; judge: string; answer: string } | { kind: "open" };
+
+/**
+ * The Owner's answer stands alone; two judges decide by agreeing. Two who differ leave the question "either": there is
+ * no standard answer to hold anybody to until one of them corrects theirs or the Owner answers.
+ */
+export function settleFact(answers: ReadonlyMap<string, string> | undefined): SettledFact {
+  if (!answers?.size) return { kind: "open" };
+  const owner = answers.get(OWNER);
+  if (owner !== undefined) return { kind: "decided", answer: owner };
+  const [first, ...rest] = [...answers];
+  if (!rest.length) return { kind: "single", judge: first![0], answer: first![1] };
+  return rest.every(([, answer]) => answer === first![1]) ? { kind: "decided", answer: first![1] } : { kind: "either" };
+}
+
+/** Questions read one way or the other; the wrong and the untold ones by name, so each can be looked up. */
+export interface FactCount {
+  right: number;
+  wrong: string[];
+  untold: string[];
+}
+
+export interface FactReading {
+  items: number;
+  /** Everyone who answered at least one question. */
+  judges: string[];
+  /** Questions nobody has answered, one judge has, and two judges answered differently. */
+  open: number;
+  single: number;
+  either: number;
+  /** The questions two judges or the Owner settled. Null when there is none. */
+  decided: Record<"critical" | "other", FactCount> | null;
+  /** With the single-judge questions read as if that judge were right; present only while there are any. */
+  provisional: Record<"critical" | "other", FactCount> | null;
+}
+
+/**
+ * Holds one set of answers against the judges'. `examined` gives the answer the system told a reader for each question;
+ * null, or a question it leaves out, means it told nothing, which is neither right nor wrong.
+ */
+export function readFacts(
+  items: ReadonlyArray<{ item: string; critical: boolean }>,
+  labels: ReadonlyArray<{ item: string; judge: string; answer: string }>,
+  examined: ReadonlyMap<string, string | null>,
+): FactReading {
+  const known = new Set(items.map((row) => row.item));
+  if (known.size !== items.length) throw new RangeError("a question appears twice in the set");
+  const stray = labels.find((row) => !known.has(row.item));
+  if (stray) throw new RangeError(`${stray.judge} answered ${stray.item}, which the set does not hold`);
+  const byItem = latestAnswers(labels, (row) => row.item);
+  const blank = () =>
+    ({ critical: { right: 0, wrong: [], untold: [] }, other: { right: 0, wrong: [], untold: [] } }) as Record<"critical" | "other", FactCount>;
+  const decided = blank();
+  const answered = blank();
+  const judges = new Set<string>();
+  const seen = { decided: 0, single: 0, either: 0, open: 0 };
+  for (const { item, critical } of items) {
+    const rows = byItem.get(item);
+    for (const judge of rows?.keys() ?? []) judges.add(judge);
+    const settled = settleFact(rows && new Map([...rows].map(([judge, row]) => [judge, row.answer])));
+    seen[settled.kind]++;
+    if (settled.kind === "open" || settled.kind === "either") continue;
+    const told = examined.get(item) ?? null;
+    for (const count of settled.kind === "decided" ? [decided, answered] : [answered]) {
+      const group = count[critical ? "critical" : "other"];
+      if (told === null) group.untold.push(item);
+      else if (told === settled.answer) group.right++;
+      else group.wrong.push(item);
+    }
+  }
+  return {
+    items: items.length,
+    judges: [...judges].sort(),
+    open: seen.open,
+    single: seen.single,
+    either: seen.either,
+    decided: seen.decided ? decided : null,
+    provisional: seen.single ? answered : null,
   };
 }

@@ -5,8 +5,8 @@
  */
 import { sql, type Db } from "@amp/backend/db";
 import { sha256 } from "@amp/backend/lib/ids";
-import { EXTRACTION_RECIPE } from "../domain/extraction.ts";
 import type { PolicyExtraction } from "./extraction-parse.ts";
+import { EXTRACTION_RECIPE } from "./extraction-recipe.ts";
 import { PROVISION_RECIPE, provisionSetHash, splitProvisions, type Provision, type ProvisionNumbering } from "./provisions.ts";
 
 export type PolicyStructureStatus = "structured" | "no_provisions" | "needs_manual";
