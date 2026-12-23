@@ -13,7 +13,7 @@ import { type EntityIndex, findHits, LINKER_VERSION, linkTextWithHits } from "..
 import type { EntityLink } from "../entities/model.ts";
 import { NAMES_RECIPE, renderNames } from "../entities/names.ts";
 import { DATELINE_RECIPE, type DatelineKind, demoteDateline, type KeptReason } from "./dateline.ts";
-import { checkFigures, FIGURES_RECIPE, type FigureFinding } from "./figures.ts";
+import { checkFigures, FIGURES_RECIPE, type FigureFinding, type FigureSource } from "./figures.ts";
 
 /** The versions of the four checks, stored with every result (enrichment.analysis_checks.recipe). */
 export const ARTICLE_CHECK_RECIPE = [LINKER_VERSION, NAMES_RECIPE, FIGURES_RECIPE, DATELINE_RECIPE].join("/");
@@ -109,16 +109,44 @@ export function bodyAsShown(article: Pick<AnalyzeInputArticle, "bodyText" | "exc
 }
 
 /**
- * The four checks on one article and its judgement, in four steps with the event loop free between them. They read the
- * title, the body as the judging steps were shown it (bodyAsShown), the feed summary where the steps were shown it
- * instead of an unusable body, and the date line the model was shown.
+ * The texts of one article the checks read, as the judging steps were shown them: the title, the body (bodyAsShown),
+ * and the feed summary where the steps were shown it instead of an unusable body. `material` is the article as handed
+ * to the cut.
  */
-export async function checkArticle(index: EntityIndex, article: AnalyzeInputArticle, language: string | null, judged: JudgedArticle): Promise<ArticleCheck> {
+export function shownTexts(article: AnalyzeInputArticle) {
   const title = article.title.slice(0, TITLE_CHARS);
   const { material, text: body } = bodyAsShown(article, title);
   const evidence = article.xPost ? postEvidenceText(article.xPost) : (article.bodyText ?? article.excerpt ?? "");
   // As sharedMaterial shows it: whole up to UNDERSTAND_BODY_CHARS (bodyWithin's cut), without the note on the cut.
   const feed = !article.xPost && !usableSourceText(evidence) ? usableSourceText(article.bodyText, article.excerpt).slice(0, UNDERSTAND_BODY_CHARS) : "";
+  return { title, body, feed, material };
+}
+
+/**
+ * What the figure check holds the copy against: those texts, the date line the model was shown, and whether a figure
+ * may come from somewhere the texts do not show. Also what a person checking the same copy by hand is given
+ * (scripts/figure-set.ts), so the program and the person read the same source.
+ */
+export function figureSource(article: AnalyzeInputArticle, language: string | null, shown = shownTexts(article)): FigureSource {
+  const dated = modelSourceDate(article);
+  return {
+    texts: [shown.title, shown.body, ...(shown.feed ? [shown.feed] : [])],
+    language,
+    sourceDate: dated ? (("local_date" in dated ? dated.local_date : null) ?? dated.utc ?? null) : null,
+    // Whether the body was extracted whole. The cut is not counted: the model was not shown the rest either.
+    complete: !!article.xPost || (article.bodyStatus === "ok" && !!article.bodyText),
+    hasImage: !!firstInputImage(article),
+  };
+}
+
+/**
+ * The four checks on one article and its judgement, in four steps with the event loop free between them. They read the
+ * title, the body as the judging steps were shown it (bodyAsShown), the feed summary where the steps were shown it
+ * instead of an unusable body, and the date line the model was shown.
+ */
+export async function checkArticle(index: EntityIndex, article: AnalyzeInputArticle, language: string | null, judged: JudgedArticle): Promise<ArticleCheck> {
+  const shown = shownTexts(article);
+  const { title, body, feed, material } = shown;
   const found = linkTextWithHits(index, {
     title,
     body,
@@ -152,17 +180,9 @@ export async function checkArticle(index: EntityIndex, article: AnalyzeInputArti
         .map((hit) => hit.alias),
     ),
   ];
-  const shown = modelSourceDate(article);
   const figures = checkFigures(
     { titleZh: copy.title, summaryZh: copy.summary, reasonZh: judged.reasonZh, occurredAt: judged.occurredAt },
-    {
-      texts: [title, body, ...(feed ? [feed] : [])],
-      language,
-      sourceDate: shown ? (("local_date" in shown ? shown.local_date : null) ?? shown.utc ?? null) : null,
-      // Whether the body was extracted whole. The cut above is not counted: the model was not shown the rest either.
-      complete: !!article.xPost || (article.bodyStatus === "ok" && !!article.bodyText),
-      hasImage: !!firstInputImage(article),
-    },
+    figureSource(article, language, shown),
     mask,
   );
   await yieldToLoop();
