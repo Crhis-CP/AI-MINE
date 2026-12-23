@@ -14,6 +14,7 @@ import { decoratePolicyNavigation, decoratePolicyRelationships, readPolicyThread
 import { readerCard, readerPolicy } from "./reader-copy.ts";
 import { policyArchiveEnabled } from "./pilot.ts";
 import { importanceRank, inPolicyWeek, policyListDate } from "./week.ts";
+export { importanceRank, policyListDate } from "./week.ts";
 
 export class PolicyReadError extends Error {
   readonly status: number;

@@ -36,7 +36,7 @@ export async function loadEntityIndex(db: Db = sql, now = Date.now()): Promise<L
   if (!state?.entities) {
     if (!codeSeed) {
       const seed = seedRows();
-      codeSeed = { index: buildIndex(seed.entities, seed.statements), source: "code_seed" };
+      codeSeed = { index: buildIndex(seed.entities, seed.statements, seed.relations), source: "code_seed" };
     }
     return codeSeed;
   }
@@ -87,6 +87,8 @@ export async function loadEntityIndex(db: Db = sql, now = Date.now()): Promise<L
       origin: r.origin,
       status: r.status,
     })),
+    // Which asset is part of which is still kept in code only; rows about entities the tables do not hold are ignored.
+    seedRows().relations,
   );
   cached = { stamp, at: now, loaded: { index, source: "database" } };
   return cached.loaded;
@@ -123,8 +125,9 @@ export async function replaceArticleLinks(
 }
 
 /**
- * For the daily reconciliation: how many of the given article revisions have at least one link the program found
- * (anything but a person's manual link), and how many entities the library holds (0: the seed has not run).
+ * For the daily reconciliation: how many of the given article revisions have at least one company link the program
+ * found (anything but a person's manual link; a mine alone does not count), and how many entities the library holds
+ * (0: the seed has not run).
  */
 export async function articleLinkCoverage(
   articles: ReadonlyArray<{ articleId: string; revision: number }>,
@@ -135,6 +138,7 @@ export async function articleLinkCoverage(
       (SELECT count(DISTINCT l.article_id)
         FROM unnest(${articles.map((a) => a.articleId)}::text[], ${articles.map((a) => a.revision)}::int[]) AS a(article_id, input_revision)
         JOIN entities.article_links l ON l.article_id = a.article_id AND l.input_revision = a.input_revision
+        JOIN entities.entities e ON e.id = l.entity_id AND e.kind <> 'asset'
         WHERE l.method <> 'manual')::int AS linked`;
   return { linked: row?.linked ?? 0, library: row?.library ?? 0 };
 }
