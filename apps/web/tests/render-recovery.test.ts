@@ -94,15 +94,16 @@ test("failed, malformed and unchanged health evidence leaves manual recovery ava
 });
 
 test("simultaneous render errors share a check and navigation during that check prevents reload", async (t) => {
-  const f = fixture(t),
-    pending = Promise.withResolvers<Response>();
-  f.setResponse(() => pending.promise);
+  const f = fixture(t);
+  let answer!: (response: Response) => void;
+  const pending = new Promise<Response>((resolve) => (answer = resolve));
+  f.setResponse(() => pending);
   const handler = createRenderErrorHandler("old-release");
   const first = handler(new Error("render one"), errorInfo);
   await handler(new Error("render two"), errorInfo);
   assert.equal(f.counts().reads, 1);
   f.location.href = "https://reader.invalid/admin/models";
-  pending.resolve(Response.json({ ok: true, release: "new-release" }));
+  answer(Response.json({ ok: true, release: "new-release" }));
   await first;
   assert.equal(f.counts().reloads, 0);
   assert.equal(f.saved.size, 0);
