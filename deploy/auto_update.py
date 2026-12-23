@@ -132,7 +132,7 @@ def unexpected(error):
     """An error nobody wrote a sentence for. A full disk is one that a person can do something about."""
     if isinstance(error, OSError) and error.errno == errno.ENOSPC:
         return "服务器硬盘满了，更新程序写不进去"
-    return f"更新程序内部出错（{type(error).__name__}{f'：{error.strerror}' if getattr(error, 'strerror', None) else ''}）"
+    return f"更新程序内部出错（{type(error).__name__}{f'：{error}' if isinstance(error, OSError) else ''}）"
 
 
 def sha256(data):
@@ -595,7 +595,10 @@ class Updater:
             self.log(f"硬盘写不进去，这次读到的先只记在内存里：{error.strerror}")
 
     def attempt(self):
-        return read_json(self.home / "attempt.json")
+        value = read_json(self.home / "attempt.json")
+        if value and value.get("installed_at"):  # The record of a version that was live already: roll_back() put it here.
+            value["phase"] = "rolling_back"
+        return value
 
     def phase(self, attempt, name):
         """Written before the work of that phase starts, so an interrupted attempt always says at least how far it got."""
@@ -949,7 +952,7 @@ class Updater:
     def set_aside(self):
         """Room for going back, taken while there is plenty. Half of it is none, and the last of the disk is the database's."""
         reserve = self.home / "reserve"
-        if reserve.is_file() and reserve.stat().st_size >= RESERVE * 63 // 64:
+        if reserve.is_file() and reserve.stat().st_size >= RESERVE:
             return
         if self.tight():
             raise Problem("disk", "硬盘快满了，退回要用的那点空间也留不出来，没有动网站；先腾出空间")
@@ -1322,15 +1325,13 @@ class Updater:
         """Back to the previous image. Repeating it from any point is harmless; until it has worked, every tick tries again."""
         if not (self.home / "attempt.json").exists():  # A version that has been live for a while: it is not taken away without room for the other.
             self.set_aside()
+            os.link(self.home / "installed.json", self.home / "attempt.json")  # Needs no room, and is what brings the next run here.
+            sync_folder(self.home)
         self.shielded = True
         old, ill = attempt["old"], False
         attempt["reason"] = attempt.get("reason") or reason
         with contextlib.suppress(OSError):  # A full disk gets its room back in rebuild(); until then nothing may depend on it.
-            try:
-                self.phase(attempt, "rolling_back")
-            except OSError:  # The reserve gives a little already now: after a power cut only this record brings the next run here.
-                os.truncate(self.home / "reserve", RESERVE * 63 // 64)
-                self.phase(attempt, "rolling_back")
+            self.phase(attempt, "rolling_back")
         self.say("rolling_back", f"正在退回 {old['release']}：{attempt['reason']}")
         try:
             self.journal(attempt, "rollback")
@@ -1345,8 +1346,6 @@ class Updater:
             if not self.runs(old):
                 raise Problem("rollback", "旧版本没有完整运行起来")
         except Exception as error:
-            with contextlib.suppress(OSError):  # There was no room for it before, perhaps; it is what brings the next run here.
-                self.phase(attempt, "rolling_back")
             self.journal(attempt, "recovery_failed")
             self.ill(self.trouble(SITE))
             why = self.why(error)
@@ -1373,7 +1372,12 @@ class Updater:
         old, tried = attempt["old"], attempt.get("rebuilds", 0)
         site = first or not (self.env_restored(old) and self.runs(old, SITE) and (tried >= 3 or self.health(old["release"])))
         if site and self.runs(old, SITE):  # It runs and did not answer once: no reason to take it away while there is no room to start it again.
-            self.set_aside()
+            try:
+                self.set_aside()
+            except Problem:
+                if self.runs(old, ("worker",)) or not self.env_restored(old):
+                    raise
+                site = False  # The other version's worker goes all the same: it may be what fills the disk.
         if site or not self.runs(old, ("worker",)):
             attempt["rebuilds"] = tried + 1
             with contextlib.suppress(OSError):
@@ -1393,11 +1397,14 @@ class Updater:
                 self.log(f"有后台容器停不掉，先把网站换回去：{error}")
         if site:
             self.remove(self.containers(*SITE))
+            reserve = self.home / "reserve"
+            if reserve.exists():  # `docker exec` cannot do without a little room. Anything else may take it, so the start gets a half of its own.
+                os.truncate(reserve, min(RESERVE // 2, reserve.stat().st_size))
             try:
                 self.end_orphans()
             except Problem as error:
                 self.log(f"数据库现在连不上，先换回旧程序：{error}")
-            (self.home / "reserve").unlink(missing_ok=True)  # Not a moment earlier: anything else may take the room.
+            reserve.unlink(missing_ok=True)
             self.write_env(old["env"])
             if self.image_id(old["tag"]) != old["image"]:
                 self.docker("tag", old["image"], old["tag"])
@@ -1616,13 +1623,13 @@ class Updater:
     def alone(self, wait=0):
         self.home.mkdir(mode=0o700, exist_ok=True)
         with self.lock(self.home / "lock", wait, create=True, code="alone"):
+            with contextlib.suppress(Problem):
+                before = read_json(self.home / "status.json", {})
+                self.view.update({name: before.get(name) for name in ("ill_since", "behind_since", "recalled")})
             yield
 
     def once(self):
         """One run of the timer. Whatever goes wrong ends as a line people can see."""
-        with contextlib.suppress(Problem):
-            before = read_json(self.home / "status.json", {})
-            self.view.update({name: before.get(name) for name in ("ill_since", "behind_since", "recalled")})
         try:
             with self.alone():
                 self.tick()

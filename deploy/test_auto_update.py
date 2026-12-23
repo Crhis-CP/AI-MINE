@@ -1313,18 +1313,47 @@ class RollBackTests(Case):
                     FakeUpdater(self.world).rollback()
                 self.assert_on(OLD)
 
-    def test_a_return_that_found_no_room_for_its_record_is_taken_up_again(self):
+    def test_a_return_is_on_record_without_any_room(self):
+        """Seen in the last review: a container that would not go ended the return before room was given back, and no later run knew of it."""
         self.install_new()
-        self.world.fill(by=NEW[:12])
-        self.world.broken[OLD[:12]] = ["web"]
-
-        def truncate(path, size, real=os.truncate):
-            real(path, size)
-            self.world.full -= self.world.spare()  # The version that filled the disk was faster.
-        with mock.patch.object(os, "truncate", truncate), self.assertRaisesRegex(Problem, "没有按预期启动"):
+        self.world.fill()
+        self.world.stuck.add("web")
+        with mock.patch.object(self.world, "take", side_effect=OSError(28, "No space left on device")), self.assertRaisesRegex(Problem, "有容器删不掉"):
             FakeUpdater(self.world).rollback()
-        self.world.broken = {}
+        self.world.stuck.clear()
         self.tick()
+        self.assert_on(OLD)
+
+    def test_a_worker_that_fills_the_disk_goes_before_there_is_room(self):
+        """Seen in the last review: the site that was back could not be rebuilt for want of room, and so what took the room was left running."""
+        self.install_new()
+        self.world.fill()
+        self.world.stuck.add("worker")
+        with self.assertRaisesRegex(Problem, "有容器删不掉"):
+            FakeUpdater(self.world).rollback()
+        self.world.stuck.clear()
+        self.world.full = 0
+
+        def do_rm(*given, real=self.world.do_rm):
+            answer = real(*given)
+            if ("worker", NEW[:12]) not in self.world.running():
+                self.world.full = None
+            return answer
+        self.world.do_rm, health = do_rm, FakeUpdater.health
+        with mock.patch.object(FakeUpdater, "health", lambda *given: self.world.full is None and health(*given)):
+            self.tick()
+        self.assert_on(OLD)
+
+    def test_old_connections_are_ended_on_a_full_disk_too(self):
+        """Seen in the last review: Docker writes a small file for every `exec`."""
+        self.install_new()
+        self.world.broken[NEW[:12]] = ["connections"]
+        self.world.fill(by=NEW[:12])
+
+        def do_exec(*given, real=self.world.do_exec):
+            return real(*given) if self.world.spare() >= 4096 else (126, "")
+        self.world.do_exec = do_exec
+        FakeUpdater(self.world).rollback()
         self.assert_on(OLD)
 
     def test_a_full_disk_is_said_so_before_there_was_any_release(self):
@@ -1557,7 +1586,10 @@ class RevokeTests(Case):
                 self.world.settings.pop("auto_update.control", None)
                 FakeUpdater(self.world).resume()
                 self.world.stuck.add("web")
-                self.ticks(2)
+                self.tick()
+                with self.assertRaisesRegex(Problem, "有容器删不掉"):
+                    FakeUpdater(self.world).rollback()
+                self.tick()
                 self.assertEqual((self.status["phase"], self.status["recalled"]), ("error", True), "as long as readers still get it")
                 self.world.stuck.clear()
                 self.tick()
