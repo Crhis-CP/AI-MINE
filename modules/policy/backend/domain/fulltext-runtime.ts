@@ -38,7 +38,7 @@ export const policyFulltextRecipeVersion = (vision?: string) => `${promptVersion
 const recipeFor = (plan: FulltextRun["plan"]) =>
   sha256(stableJson(["policy-fulltext-memory-1", normalizeSourceLanguage(plan.context.language) ?? plan.context.language, plan.context.recipeVersion]));
 /** Unique sources (first occurrence order) packed under the plan's per-request limits. */
-function batches(parts: PolicyPart[]) {
+export function fulltextBatches(parts: readonly PolicyPart[]) {
   const unique = [...new Map(parts.map((part) => [part.sourceHash, part])).values()],
     out: PolicyPart[][] = [];
   let group: PolicyPart[] = [],
@@ -55,6 +55,16 @@ function batches(parts: PolicyPart[]) {
   if (group.length) out.push(group);
   return out;
 }
+/**
+ * The user message of one request: only the language and the unique sources, no title, identity, part or node
+ * identifiers, so identical text yields byte-identical requests in every document (and a stable prefix for the
+ * provider's input cache).
+ */
+export const fulltextMessage = (language: string, parts: readonly PolicyPart[]) =>
+  stableJson({
+    language: normalizeSourceLanguage(language) ?? language,
+    parts: [...new Map(parts.map((p) => [p.sourceHash, { sourceHash: p.sourceHash, format: p.format, source: p.source }])).values()],
+  });
 
 /** An explicit worker invocation, not a scheduler: bounded new sends resume from real paid receipts and checkpoints. */
 export async function runPolicyFulltext(expressionId: string, profileValue: ExtractionProfile, options: { root: AbortSignal; maxRequests?: number }) {
@@ -111,12 +121,7 @@ export async function runPolicyFulltext(expressionId: string, profileValue: Extr
       },
       usageObject: { kind: "policy", id: original.versionId },
       system: promptText(PROMPT),
-      // Only the language and the unique sources: no title, identity, part or node identifiers, so identical text
-      // yields byte-identical requests in every document (and a stable prefix for the provider's input cache).
-      user: stableJson({
-        language: normalizeSourceLanguage(plan.context.language) ?? plan.context.language,
-        parts: [...new Map(parts.map((p) => [p.sourceHash, { sourceHash: p.sourceHash, format: p.format, source: p.source }])).values()],
-      }),
+      user: fulltextMessage(plan.context.language, parts),
       promptVersion: promptVersion(PROMPT),
       recipeVersion,
       controlRevision: String(run.controlVersion),
@@ -167,7 +172,7 @@ export async function runPolicyFulltext(expressionId: string, profileValue: Extr
     // Translation memory first: byte-identical sources already paid for in any revision or document cost nothing.
     if (missing().length && (await reuseRememberedTranslations(run, missing()))) checked = await recover();
     while (missing().length && requests < max) {
-      const sources = new Set(batches(missing())[0]!.map((p) => p.sourceHash)),
+      const sources = new Set(fulltextBatches(missing())[0]!.map((p) => p.sourceHash)),
         parts = missing().filter((p) => sources.has(p.sourceHash));
       const id = sha256(stableJson([plan.context, parts.map((p) => p.partId)]));
       requestParts.set(id, parts);

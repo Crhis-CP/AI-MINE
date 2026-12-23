@@ -12,46 +12,17 @@ import { structurePolicyRevision } from "../modules/policy/backend/domain/struct
 import { publishPolicyPublication } from "../modules/policy/backend/publication/policies-publish.ts";
 import { regatePolicyDocuments } from "../modules/policy/backend/publication/policy-regate.ts";
 import { policyDetail } from "../modules/policy/backend/read.ts";
-import { fixture } from "./policy-automation-fixture.ts";
+import { documentFixture, type FixtureDocument } from "./policy-automation-fixture.ts";
 
 after(closeDb);
 
-/** A source of the given language and jurisdiction whose page shows this title, number and body. */
-async function source(input: { title: string; number: string; body: string; language: string; jurisdiction: string; type: string; date?: string }) {
-  const f = await fixture();
-  const profile = {
-    ...f.profile,
-    language: input.language,
-    identity: {
-      ...f.profile.identity,
-      jurisdiction: { ...f.profile.identity.jurisdiction, value: input.jurisdiction },
-      documentType: { ...f.profile.identity.documentType!, value: input.type },
-    },
-  };
-  await sql`UPDATE sources SET config=${sql.json({ policyProfile: profile })} WHERE id=${f.sourceId}`;
-  if (input.date) {
-    const { readSourceDateContext } = await import("@amp/backend/admin/sources");
-    const { observeSourceDate } = await import("../packages/backend/src/sources/date-extraction.ts");
-    const { updateMaterialSourceDate } = await import("../packages/backend/src/content/date-evidence.ts");
-    const observation = observeSourceDate((await readSourceDateContext(f.sourceId))!, f.url, input.date, "official.date", { format: "iso8601" });
-    observation.meaning = "published";
-    observation.publicationBasis = "source_published";
-    await updateMaterialSourceDate(f.materialId, 1, { sourceDateObservation: observation, permissionVersion: 1, expectedSourceDateVersion: 0 });
-  }
-  const paragraphs = input.body
-    .split("\n")
-    .map((line) => `<p>${line}</p>`)
-    .join("");
-  const get = async (address: string) => {
-    const body = Buffer.from(
-      `<html><span class="formal">Official decree</span><span class="number">${input.number}</span><h1>${input.title}</h1><article>${paragraphs}</article></html>`,
-    );
-    return { status: 200, url: address, headers: new Headers({ "content-type": "text/html;charset=utf-8" }), body, text: () => body.toString() };
-  };
-  const captured = await capturePolicyMaterial(f.sourceId, f.materialId, get);
+/** A source whose page shows this document, captured and structured as the workflow does before it publishes. */
+async function source(input: FixtureDocument) {
+  const f = await documentFixture(input);
+  const captured = await capturePolicyMaterial(f.sourceId, f.materialId, f.get);
   if (captured.status !== "captured") throw new Error(`capture ${captured.status}`);
-  await structurePolicyRevision(captured.expressionId, profile.extraction);
-  return { ...f, profile, expressionId: captured.expressionId };
+  await structurePolicyRevision(captured.expressionId, f.profile.extraction);
+  return { ...f, expressionId: captured.expressionId };
 }
 
 const LAW = `El Senado y Cámara de Diputados de la Nación Argentina reunidos en Congreso, etc. sancionan con fuerza de Ley:

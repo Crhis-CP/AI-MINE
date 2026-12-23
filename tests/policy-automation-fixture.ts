@@ -1,5 +1,8 @@
 import { sql } from "@amp/backend/db";
+import { readSourceDateContext } from "@amp/backend/admin/sources";
 import { upsertMaterial } from "@amp/backend/content/materials";
+import { updateMaterialSourceDate } from "../packages/backend/src/content/date-evidence.ts";
+import { observeSourceDate } from "../packages/backend/src/sources/date-extraction.ts";
 import type { PolicyAutomationProfile } from "../modules/policy/backend/core/automation-profile.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
 const discovered = new Date("2026-01-02T03:04:05Z");
@@ -51,4 +54,55 @@ export async function fixture() {
       text = value;
     },
   };
+}
+
+export interface FixtureDocument {
+  title: string;
+  number: string;
+  /** One paragraph a line. */
+  body: string;
+  language: string;
+  jurisdiction: string;
+  type: string;
+  /** The day the source's own list gives for it. */
+  date?: string;
+  /** False for a source that says nothing about where its documents keep their annexes, as most do. */
+  declaresAttachments?: boolean;
+}
+/** A source of the given language and country whose page shows this title, number and body. */
+export async function documentFixture(input: FixtureDocument) {
+  const f = await fixture();
+  const profile: PolicyAutomationProfile = {
+    ...f.profile,
+    language: input.language,
+    identity: {
+      ...f.profile.identity,
+      jurisdiction: { ...f.profile.identity.jurisdiction, value: input.jurisdiction },
+      documentType: { ...f.profile.identity.documentType!, value: input.type },
+    },
+    extraction: { ...f.profile.extraction, ...(input.declaresAttachments === false ? { attachmentSelector: null } : {}) },
+  };
+  await sql`UPDATE sources SET config=${sql.json({ policyProfile: profile })} WHERE id=${f.sourceId}`;
+  if (input.date) {
+    const observation = observeSourceDate((await readSourceDateContext(f.sourceId))!, f.url, input.date, "official.date", { format: "iso8601" });
+    observation.meaning = "published";
+    observation.publicationBasis = "source_published";
+    await updateMaterialSourceDate(f.materialId, 1, { sourceDateObservation: observation, permissionVersion: 1, expectedSourceDateVersion: 0 });
+  }
+  const paragraphs = input.body
+    .split("\n")
+    .map((line) => `<p>${line}</p>`)
+    .join("");
+  const mediaType = "text/html;charset=utf-8";
+  const body = Buffer.from(
+    `<html><span class="formal">Official decree</span><span class="number">${input.number}</span><h1>${input.title}</h1><article>${paragraphs}</article></html>`,
+  );
+  const get = async (address: string) => ({
+    status: 200,
+    url: address,
+    headers: new Headers({ "content-type": mediaType }),
+    body,
+    text: () => body.toString(),
+  });
+  return { ...f, profile, get, body, mediaType };
 }

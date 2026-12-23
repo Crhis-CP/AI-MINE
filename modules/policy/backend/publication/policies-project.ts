@@ -1,7 +1,7 @@
 import * as cheerio from "cheerio";
 import { policySemanticHtml } from "../core/semantic-html.ts";
 import { Policy, PolicyCard, PolicyReadingBlock } from "@amp/contracts/http/public";
-import { normalizeSourceTime } from "@amp/contracts/time-assertion";
+import { normalizeSourceTime, type SourceDateEvidence } from "@amp/contracts/time-assertion";
 import { JURISDICTIONS } from "@amp/industry/jurisdictions";
 import { SITE } from "@amp/industry/site";
 import type { PolicyMetadataObservation } from "../core/metadata.ts";
@@ -38,7 +38,12 @@ export function policyTime(meaning: "published" | "site_public" | "checked", ins
 export function policyCard(value: Policy): PolicyCard {
   return PolicyCard.parse(Object.fromEntries(Object.keys(PolicyCard.shape).map((k) => [k, value[k as keyof Policy]])));
 }
-export function basicPolicy(meta: PolicyMetadataObservation, ids: PublicIds, at: string, sequence: number) {
+/** What the projection reads of a captured document's metadata. */
+export type PolicyDocumentFacts = Pick<
+  PolicyMetadataObservation,
+  "originalTitle" | "titleZh" | "documentNumber" | "authority" | "jurisdiction" | "officialUrl" | "observedAt" | "discoveredAt"
+> & { publicationDate?: Pick<SourceDateEvidence, "origin" | "interpretation" | "time"> | null };
+export function basicPolicy(meta: PolicyDocumentFacts, ids: PublicIds, at: string, sequence: number) {
   const jurisdiction = JURISDICTIONS.find((j) => j.id === meta.jurisdiction);
   if (!jurisdiction || !meta.authority) return null;
   const unknown = { value: "unknown", basis: null, evidence_ids: [] },

@@ -252,6 +252,33 @@ function isConnectFailure(error: unknown): boolean {
 export const outputAllowance = (modelKey: string, maxTokens: number | undefined, probe = false) =>
   Math.max(maxTokens ?? 1500, probe ? 16 : 512) + (modelKey.endsWith("-think") ? 4000 : 0);
 
+const TEMPERATURE = 0.2;
+/** What a chat request sends, byte for byte. The policy exam (scripts/policy-exam.ts) asks its models with it too. */
+export function chatRequestBody(
+  spec: Pick<ModelSpec, "key" | "model" | "jsonMode" | "extra">,
+  opts: Pick<ChatJsonOptions<z.ZodType>, "system" | "prefix" | "user" | "temperature" | "maxTokens" | "json" | "registeredProbe">,
+): Record<string, unknown> {
+  return {
+    model: spec.model,
+    messages: [
+      // A prompt given as one user message (the title/summary prompts) has no system message.
+      ...(opts.system ? [{ role: "system", content: opts.system }] : []),
+      ...(opts.prefix
+        ? [
+            { role: "user", content: opts.prefix.material },
+            { role: "assistant", content: opts.prefix.acknowledgement },
+          ]
+        : []),
+      // Multimodal parts go through as parts; plain objects are sent as JSON text.
+      { role: "user", content: typeof opts.user === "string" || Array.isArray(opts.user) ? opts.user : JSON.stringify(opts.user) },
+    ],
+    temperature: opts.temperature ?? TEMPERATURE,
+    max_tokens: outputAllowance(spec.key, opts.maxTokens, !!opts.registeredProbe),
+    ...(spec.jsonMode && opts.json !== false ? { response_format: { type: "json_object" } } : {}),
+    ...(spec.extra ?? {}),
+  };
+}
+
 export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): Promise<ChatJsonResult<z.infer<S>>> {
   const catalog = buildModelCatalog(CAPABILITIES, serverModules(), DEFAULTS);
   const probe = opts.purpose === "model_connection_test";
@@ -275,32 +302,14 @@ export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): P
   if (!baseUrl || !apiKey || !spec.model)
     throw new Error(`Model ${opts.model} is not configured (${spec.baseUrlEnv}, ${spec.apiKeyEnv}${spec.key === "default" ? ", LLM_MODEL" : ""})`);
 
-  const temperature = opts.temperature ?? 0.2;
+  const temperature = opts.temperature ?? TEMPERATURE;
   const maxTokens = outputAllowance(spec.key, opts.maxTokens, !!opts.registeredProbe);
+  const body = chatRequestBody(spec, opts);
   const stepText = typeof opts.user === "string" ? opts.user : JSON.stringify(opts.user);
   // The identity and summary cover the material and acknowledgement too: with a prefix the step message alone can be
   // the same for many materials.
   const userText = chatUserText(opts);
   const layout = opts.prefix ? { layout: "prefix-v1" } : {};
-  const body: Record<string, unknown> = {
-    model: spec.model,
-    messages: [
-      // A prompt given as one user message (the title/summary prompts) has no system message.
-      ...(opts.system ? [{ role: "system", content: opts.system }] : []),
-      ...(opts.prefix
-        ? [
-            { role: "user", content: opts.prefix.material },
-            { role: "assistant", content: opts.prefix.acknowledgement },
-          ]
-        : []),
-      // Multimodal parts go through as parts; plain objects are sent as JSON text.
-      { role: "user", content: typeof opts.user === "string" || Array.isArray(opts.user) ? opts.user : stepText },
-    ],
-    temperature,
-    max_tokens: maxTokens,
-    ...(spec.jsonMode && opts.json !== false ? { response_format: { type: "json_object" } } : {}),
-    ...(spec.extra ?? {}),
-  };
   const requestBody = JSON.stringify(body),
     imageTransport = opts.purpose === "policy_vision" ? { transportHash: sha256(requestBody), transportBytes: Buffer.byteLength(requestBody) } : {};
 

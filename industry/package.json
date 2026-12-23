@@ -29,6 +29,7 @@
     "./brand/world-dots.json": "./brand/world-dots.json",
     "./brand/world-dots.svg": "./brand/world-dots.svg",
     "./jurisdictions": "./jurisdictions/index.ts",
+    "./laws": "./laws/index.ts",
     "./policy-sources": "./policy-sources.ts",
     "./policy-instruments": "./policy-instruments.ts",
     "./mining-taxonomy": "./mining-taxonomy.ts",

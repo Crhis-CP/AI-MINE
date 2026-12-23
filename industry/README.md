@@ -13,6 +13,7 @@
 | `topics.json` | 主题目录（`/topics`） |
 | `sources.json` | 经核实的矿业采集配置；新导入默认停用，已有运行配置通过增量核对维护 |
 | `prompts/` | 各处理步骤的提示词 |
+| `laws/` | 法规底账：一套规定一个 JSON，逐条写“原来、现在、第几条、官方原文”；`known.json` 是逐份看过标题、确认和矿业有关的旧文书，`coverage.json` 写每个地方查到哪一天。怎么补、怎么核对见 `docs/runbooks/laws-register.md`（TASK-1070） |
 | `selection.ts` | 精选门槛 |
 | `brand/` | 站点图标、Logo，以及日报、周报、月报的报头字（`nameplates/`） |
 | `pages/` | 使用规则与隐私说明；内容变更经 Owner 确认，修订日期不代表已经上线 |
