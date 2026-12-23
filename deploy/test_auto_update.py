@@ -87,6 +87,7 @@ class World:
         self.while_migrating = None
         self.full = None  # Bytes the reserve held when the disk ran full, less what was written since: only what is given back can be written on.
         self.eater = None  # The version that filled it takes the rest of what is given back at once, for as long as it runs.
+        self.fills = None  # (version, service): it fills it as soon as that one runs.
         self.programs = {}  # image -> a folder with what it carries
         self.add_image(OLD)
         self.up(["db", "api", "web", "worker"])
@@ -109,6 +110,13 @@ class World:
 
     def spare(self):
         return self.full - self.reserve()
+
+    def take(self, size):
+        blocks = -(-size // 4096) * 4096
+        if self.full is not None:
+            if self.spare() < blocks:
+                raise OSError(28, "No space left on device")
+            self.full -= self.spare() if self.eater in [release for _, release in self.running()] else blocks
 
     def find(self, reference):
         return next((key for key, item in self.images.items() if reference == key or reference in item["tags"]), None)
@@ -323,7 +331,13 @@ class World:
         services = [word for word in words[1:] if word in ("api", "web", "worker")]
         for service in services:
             assert not self.of(service), f"{service} left over: compose would keep or rename it"
+        try:
+            self.take(65536 * len(services))  # Docker writes for every container it starts: seen on a disk that was really full.
+        except OSError:
+            return 1, ""
         self.up([service for service in services if not self.flaw(release, "start") and not (service == "web" and self.flaw(release, "web"))])
+        if self.fills in [(release, service) for service in services]:
+            self.fill(by=release)
         return 0, ""
 
 
@@ -432,19 +446,12 @@ class Case(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
 
-    def take(self, size):
-        world, blocks = self.world, -(-size // 4096) * 4096
-        if world.full is not None:
-            if world.spare() < blocks:
-                raise OSError(28, "No space left on device")
-            world.full -= world.spare() if world.eater in [release for _, release in world.running()] else blocks
-
     def write_file(self, path, data, *args, real=auto_update.write_file):
-        self.take(len(data if isinstance(data, bytes) else data.encode()))
+        self.world.take(len(data if isinstance(data, bytes) else data.encode()))
         real(path, data, *args)
 
     def fallocate(self, descriptor, offset, size, real=os.posix_fallocate):
-        self.take(size - os.fstat(descriptor).st_size)
+        self.world.take(size - os.fstat(descriptor).st_size)
         real(descriptor, offset, size)
 
     def statvfs(self, path, real=os.statvfs):
@@ -1186,12 +1193,15 @@ class RollBackTests(Case):
 
         def do_logs(*_):
             raise Problem("timeout", "docker logs hangs")
-        for flaw in ("health", None):  # Without another flaw it is caught when watching begins.
-            with self.subTest(flaw):
+        for when, flaws, said in ((None, [], "api、web 没有按预期启动（服务器硬盘快满了"), ("web", ["health"], "健康检查没有通过（服务器硬盘快满了"),
+                                  ("web", [], "worker 没有按预期启动（服务器硬盘快满了"), ("worker", [], "：服务器硬盘满了")):
+            with self.subTest(said):
                 self.setUp()
-                self.world.on_command, self.world.do_logs = on_command, do_logs
-                self.went_back([flaw])
+                self.world.do_logs, self.world.fills = do_logs, (NEW[:12], when)
+                self.world.on_command = None if when else on_command
+                self.went_back(flaws)
                 self.assertFalse((self.world.root / ".ops/auto-update/reserve").exists())
+                self.assertIn(said, self.status["message"])
 
     def test_a_power_cut_while_a_full_disk_is_taken_back(self):
         """Seen in the third review: with no room for the record, nothing told the next run that the site was half rebuilt."""
@@ -1265,14 +1275,55 @@ class RollBackTests(Case):
                 self.tick()
                 self.assert_on(OLD)
 
-    def test_what_fills_the_disk_again_finds_the_way_back_written(self):
+    def test_what_fills_the_disk_again_after_the_return(self):
         self.install_new()
         self.world.fill()
-        self.world.on_command = lambda line: self.world.fill() if "pkill" in line else None
-        with self.assertRaisesRegex(Problem, "网站已经退回"):
+
+        def after(*args, real=FakeUpdater.after_roll_back):
+            self.world.fill()
+            real(*args)
+        with mock.patch.object(FakeUpdater, "after_roll_back", after), self.assertRaisesRegex(Problem, "网站已经退回"):
             FakeUpdater(self.world).rollback()
         self.assertEqual(self.world.running(), [(role, OLD[:12]) for role in auto_update.ROLES])
-        self.world.on_command = self.world.full = None
+        # Also seen there: only the record is missing now, and one slow answer was enough to take the site away with no room to start it again.
+        boxes, slow, real = set(self.world.containers), [False], FakeUpdater.health
+        with mock.patch.object(FakeUpdater, "health", lambda *args: slow.pop() if slow else real(*args)):
+            self.tick()
+        self.assertEqual((set(self.world.containers), slow), (boxes, []))
+        self.world.full = None
+        self.tick()
+        self.assert_on(OLD)
+
+    def test_what_fills_the_disk_again_during_the_return(self):
+        """Seen on a disk that was really full: the room was given back before the old connections were ended, and gone when it was needed."""
+        for step, message in (("pkill", None), ("up -d", "没有按预期启动（服务器硬盘快满了，先腾出空间）")):
+            with self.subTest(step):
+                self.setUp()
+                self.install_new()
+                self.world.fill()
+                self.world.on_command = lambda line, step=step: self.world.fill() if step in line else None
+                if message:  # Nothing helps against that but room, and people are told so.
+                    with self.assertRaisesRegex(Problem, message):
+                        FakeUpdater(self.world).rollback()
+                    self.tick()
+                    self.assertIn("退回还没有完成：服务器硬盘满了", self.world.settings["auto_update.status"]["message"])
+                    self.world.on_command = self.world.full = None
+                    self.tick()
+                else:
+                    FakeUpdater(self.world).rollback()
+                self.assert_on(OLD)
+
+    def test_a_return_that_found_no_room_for_its_record_is_taken_up_again(self):
+        self.install_new()
+        self.world.fill(by=NEW[:12])
+        self.world.broken[OLD[:12]] = ["web"]
+
+        def truncate(path, size, real=os.truncate):
+            real(path, size)
+            self.world.full -= self.world.spare()  # The version that filled the disk was faster.
+        with mock.patch.object(os, "truncate", truncate), self.assertRaisesRegex(Problem, "没有按预期启动"):
+            FakeUpdater(self.world).rollback()
+        self.world.broken = {}
         self.tick()
         self.assert_on(OLD)
 
@@ -1505,6 +1556,10 @@ class RevokeTests(Case):
                 self.assertEqual((self.status["recalled"], "暂停" in self.status["note"]), (True, True))
                 self.world.settings.pop("auto_update.control", None)
                 FakeUpdater(self.world).resume()
+                self.world.stuck.add("web")
+                self.ticks(2)
+                self.assertEqual((self.status["phase"], self.status["recalled"]), ("error", True), "as long as readers still get it")
+                self.world.stuck.clear()
                 self.tick()
                 self.assert_on(OLD)
                 self.assertFalse(self.status.get("recalled"))
@@ -1814,6 +1869,25 @@ class CommandTests(Case):
         self.updater().handover()
         self.assert_on(OLD)
 
+    def test_handover_on_a_full_disk_says_what_is_left(self):
+        def die(line):
+            if "pg_dump" in line:
+                self.world.on_command = None
+                raise Killed()
+        self.publish(self.release())
+        self.tick()
+        self.world.on_command = die
+        with self.assertRaises(Killed):
+            self.tick(61)
+        self.world.fill()
+        with self.assertRaisesRegex(Problem, "接手前没能把上一次安装收拾完.*接手时网站：正常"):
+            self.updater().handover()
+        row = self.world.settings["auto_update.status"]
+        self.assertEqual((row["phase"], row["reason"]), ("error", "handover"))
+        self.world.full = None
+        self.updater().handover()
+        self.assert_on(OLD)
+
     def test_the_mode_needs_a_proof_by_the_installed_program(self):
         updater = self.updater()
         updater.tools_home = HERE
@@ -2035,6 +2109,9 @@ class SetUpTests(Case):
         rebuilt = self.services
         self.ticks(3)
         self.assertEqual(self.services, rebuilt, "rebuilt three times without getting well: not taken away every five minutes")
+        with self.assertRaisesRegex(Problem, "不会自己再试") as caught:
+            FakeUpdater(self.world).handover()
+        self.assertNotIn("每 5 分钟", str(caught.exception) + self.status["message"])
         self.world.broken, self.world.on_command = {}, None
         self.tick()
         self.assert_on(OLD)
