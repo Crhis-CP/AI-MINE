@@ -538,6 +538,19 @@ test("a circle of the map opens all of that country's news of the period", async
     await page.getByRole("button", { name: "再看 4 个国家" }).press("Enter");
     await expect(countries).toHaveCount(12);
     await expect(countries.nth(8)).toBeFocused();
+    // Also when it is pressed the moment it is there, before the page has done what it leaves for after the paint.
+    await page.addInitScript(() => {
+      const watch = new MutationObserver(() => {
+        const more = [...document.querySelectorAll("button")].find((button) => button.textContent?.startsWith("再看 4 个国家"));
+        if (!more) return;
+        watch.disconnect();
+        more.click();
+      });
+      watch.observe(document, { childList: true, subtree: true });
+    });
+    await page.reload();
+    await expect(countries).toHaveCount(12);
+    await expect(countries.nth(8)).toBeFocused();
   });
 });
 

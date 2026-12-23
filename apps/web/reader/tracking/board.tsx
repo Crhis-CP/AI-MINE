@@ -2,7 +2,7 @@
 // what they ask of them — what has moved since they last looked, what is due within thirty days, what is still open, and
 // what they are done with. On a phone the columns stand one under another. What changed is worked out in this browser
 // (app/lib/tracking.ts).
-import { type CSSProperties, type ReactNode, useEffect, useRef } from "react";
+import { type CSSProperties, type ReactNode, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { Link } from "react-router";
 import { beijingDate } from "@amp/contracts/time";
@@ -436,9 +436,10 @@ export function Board({
   const dueToo = dueAmong(columns.changed.filter(isKept));
   const alsoDue = dueToo && words.alsoDue(dueToo.count, spanLabel(dueToo.nearest.day!, today, locale === "en"));
 
-  // The card that was pressed has left its column: the keyboard goes on to the one that took its place.
+  // The card that was pressed has left its column: the keyboard goes on to the one that took its place. In that very
+  // update, for the reason given in lib/reveal.ts.
   const left = useRef<{ lane: Lane; index: number } | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!left.current) return;
     const { lane, index } = left.current;
     left.current = null;
