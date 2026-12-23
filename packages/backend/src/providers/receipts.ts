@@ -1,7 +1,7 @@
 import { prepareModelQuota, type ModelQuotaAlias } from "./model-budget.ts";
 import { admitUsage, reserveUsageAttempt, settleUsageAttempt, authorizeUsageSend, type UsageContext, type UsageReservation } from "./usage-protection.ts";
 import { UNKNOWN_AUTO_RELEASE_NOTE } from "./unknown-recovery.ts";
-import { rateYuan, type UsageBounds } from "./usage-pricing.ts";
+import { rateYuan, type Price, type UsageBounds } from "./usage-pricing.ts";
 
 import { assertRuntimeControl, requireRuntimeRunning, type RuntimeControlSnapshot } from "../operations/lane-controls.ts";
 // Paid requests (models, Jina, Dajiala) go through here.
@@ -135,6 +135,8 @@ export interface ReceiptRequest {
   maxPhysicalAttempts?: 1;
   usageContext?: UsageContext;
   costBounds?: UsageBounds;
+  /** The official price an evaluation was approved at; a registered price comes first (ChatJsonOptions.evaluationPrice). */
+  statedPrice?: Price;
   modelSnapshot?: ModelAttemptSnapshot;
   service: string;
   /** Shared service quota; does not alter billing identity or the paid-result cache key. */
@@ -615,6 +617,7 @@ export async function paidRequest(req: ReceiptRequest, call: () => Promise<CallO
       configurationHash: req.modelSnapshot?.configuration_hash,
       bounds: req.costBounds,
       registeredPricing: req.modelSnapshot?.pricing,
+      statedPrice: req.statedPrice,
     });
   const stage = req.maxRejectedOutputs === undefined ? null : (req.subject?.match(/^(article:[a-zA-Z0-9_-]+@[1-9][0-9]*)#[0-9]+$/)?.[1] ?? null);
   if (req.translationObservations?.length && !stage) throw new Error("Translation observations require an actual material stage");

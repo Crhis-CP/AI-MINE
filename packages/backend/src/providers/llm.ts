@@ -135,6 +135,8 @@ export interface ChatJsonOptions<S extends z.ZodType> {
   registeredProbe?: RegisteredAccess;
   registeredTransport?: RegisteredModelTransport;
   usagePurpose?: "production" | "research" | "evaluation" | "experiment";
+  /** An evaluation of a model nobody has registered a price for states the official one, so its calls are accounted for. */
+  evaluationPrice?: ReceiptRequest["statedPrice"];
   lane?: "news" | "policy";
   purpose: string;
   subject: string;
@@ -254,6 +256,7 @@ export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): P
   const catalog = buildModelCatalog(CAPABILITIES, serverModules(), DEFAULTS);
   const probe = opts.purpose === "model_connection_test";
   if (probe !== !!opts.registeredProbe) throw new Error("Model connection probes require a registered test");
+  if (opts.evaluationPrice && opts.usagePurpose !== "evaluation") throw new Error("Only an evaluation may state its own price");
   if (catalog.blockedPurposes.has(opts.purpose)) throw new Error("Model purpose is disabled by its module declaration");
   const step = Object.values(catalog.steps).find((c) => c.purposes.includes(opts.purpose));
   if (step && !step.lane) throw new Error("Model capability requires an explicit lane");
@@ -369,6 +372,7 @@ export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): P
       output_tokens: Number(body.max_tokens),
       images: Array.isArray(opts.user) ? opts.user.filter((p) => p.type === "image_url").length : 0,
     },
+    statedPrice: opts.evaluationPrice,
     service: spec.service,
     model: body.model,
     purpose: opts.purpose,

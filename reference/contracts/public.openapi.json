@@ -22325,6 +22325,60 @@
             "format": "uri",
             "type": "string"
           },
+          "places": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "country",
+                        "subdivision",
+                        "organization"
+                      ],
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "parent": {
+                      "type": "string"
+                    },
+                    "roles": {
+                      "items": {
+                        "enum": [
+                          "event_location",
+                          "rule_scope",
+                          "affected_location",
+                          "headquarters",
+                          "issuer_location",
+                          "background"
+                        ],
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "label",
+                    "kind",
+                    "roles"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "published_time": {
             "additionalProperties": false,
             "properties": {
@@ -22646,6 +22700,7 @@
           "reason",
           "category",
           "jurisdictions",
+          "places",
           "minerals",
           "publisher",
           "source_id",
@@ -22938,6 +22993,60 @@
           "original_url": {
             "format": "uri",
             "type": "string"
+          },
+          "places": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "country",
+                        "subdivision",
+                        "organization"
+                      ],
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "parent": {
+                      "type": "string"
+                    },
+                    "roles": {
+                      "items": {
+                        "enum": [
+                          "event_location",
+                          "rule_scope",
+                          "affected_location",
+                          "headquarters",
+                          "issuer_location",
+                          "background"
+                        ],
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "label",
+                    "kind",
+                    "roles"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "published_time": {
             "additionalProperties": false,
@@ -23258,6 +23367,7 @@
           "reason",
           "category",
           "jurisdictions",
+          "places",
           "minerals",
           "publisher",
           "source_id",
@@ -24191,6 +24301,60 @@
             "format": "uri",
             "type": "string"
           },
+          "places": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "country",
+                        "subdivision",
+                        "organization"
+                      ],
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "parent": {
+                      "type": "string"
+                    },
+                    "roles": {
+                      "items": {
+                        "enum": [
+                          "event_location",
+                          "rule_scope",
+                          "affected_location",
+                          "headquarters",
+                          "issuer_location",
+                          "background"
+                        ],
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "label",
+                    "kind",
+                    "roles"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "published_time": {
             "additionalProperties": false,
             "properties": {
@@ -25048,6 +25212,7 @@
           "reason",
           "category",
           "jurisdictions",
+          "places",
           "minerals",
           "publisher",
           "source_id",
@@ -26003,6 +26168,60 @@
             "format": "uri",
             "type": "string"
           },
+          "places": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "country",
+                        "subdivision",
+                        "organization"
+                      ],
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "parent": {
+                      "type": "string"
+                    },
+                    "roles": {
+                      "items": {
+                        "enum": [
+                          "event_location",
+                          "rule_scope",
+                          "affected_location",
+                          "headquarters",
+                          "issuer_location",
+                          "background"
+                        ],
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "label",
+                    "kind",
+                    "roles"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "published_time": {
             "additionalProperties": false,
             "properties": {
@@ -26857,6 +27076,7 @@
           "reason",
           "category",
           "jurisdictions",
+          "places",
           "minerals",
           "publisher",
           "source_id",
@@ -40545,6 +40765,60 @@
                       "format": "uri",
                       "type": "string"
                     },
+                    "places": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "code": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "enum": [
+                                  "country",
+                                  "subdivision",
+                                  "organization"
+                                ],
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "parent": {
+                                "type": "string"
+                              },
+                              "roles": {
+                                "items": {
+                                  "enum": [
+                                    "event_location",
+                                    "rule_scope",
+                                    "affected_location",
+                                    "headquarters",
+                                    "issuer_location",
+                                    "background"
+                                  ],
+                                  "type": "string"
+                                },
+                                "minItems": 1,
+                                "type": "array"
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "label",
+                              "kind",
+                              "roles"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "published_time": {
                       "additionalProperties": false,
                       "properties": {
@@ -41402,6 +41676,7 @@
                     "reason",
                     "category",
                     "jurisdictions",
+                    "places",
                     "minerals",
                     "publisher",
                     "source_id",
