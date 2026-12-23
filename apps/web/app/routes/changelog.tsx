@@ -186,7 +186,7 @@ export default function ChangelogPage() {
   );
 
   return (
-    <ReadingLayout phoneBar={<PhoneBar back={{ to: "/more", label: tr("我的") }} title={tr("更新日志")} />} aside={aside}>
+    <ReadingLayout phoneBar={<PhoneBar back={{ to: "/" }} title={tr("更新日志")} />} aside={aside}>
       <header className="pb-6">
         <h1 data-page-title="" className="text-[24px] font-semibold leading-[1.3] text-ink">
           {tr("更新日志")}

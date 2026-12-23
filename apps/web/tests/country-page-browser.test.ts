@@ -273,7 +273,7 @@ test("choosing China changes address and the remembered home country; worldwide 
   await page.goto(`${origin}/country/CN`);
   await page.getByLabel("首页先看哪个国家 / 地区").selectOption("world");
   await expect(page).toHaveURL(`${origin}/`);
-  await expect(page.locator("[data-home-country='line']")).toContainText("首页先看全球。");
+  await expect(page.locator("[data-home-country='line']")).toContainText("选一个常看的国家");
   await context.close();
 });
 

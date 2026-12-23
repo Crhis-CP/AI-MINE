@@ -10,7 +10,7 @@ import { v3EventDetail, V3Moved, v3Milestones, v3Stories, v3Story, V3ReadError }
 import { V3Milestones, V3Stories, V3Story } from "@amp/contracts/http/v3";
 import { grantDateFixture } from "./source-date-fixture.ts";
 import { buildApp } from "./site-app.ts";
-import { v3StoryFromSite } from "../apps/web/tests/v3-from-site.ts";
+import { v3StoryCard, v3StoryFromSite } from "../apps/web/tests/v3-from-site.ts";
 
 after(closeDb);
 const now = new Date("2026-12-22T14:00:00Z");
@@ -238,6 +238,12 @@ test("official reports older than the hundred an answer lists still come with it
   assert.deepEqual((await read((await story()).publicId)).earlier_official_reports, [], "none is said twice");
 });
 
+// The web tests feed the board from site answers through the same stand-in as the event page; the day a step is due on is
+// the backend's to read, so it is left out of the comparison.
+type Card = (typeof V3Stories)["_output"]["items"][number];
+const standIn = async (id: number) => v3StoryCard(v3StoryFromSite((await loadStoryDetail(id, now))!));
+const withoutDays = (item: Card): Card => ({ ...item, next: item.next.map((next) => ({ ...next, day: null })) });
+
 test("the batch read says of each event what its page says: current, waiting for a rewrite, touched by a withdrawal, fenced by a post's grant", async () => {
   const current = await story(),
     waiting = await story(),
@@ -266,6 +272,7 @@ test("the batch read says of each event what its page says: current, waiting for
       developments,
       page.developments.map(({ representative_id: _id, ...step }) => step),
     );
+    assert.deepEqual(await standIn(f.id), withoutDays(item), `event ${n} as the web tests' stand-in answers it`);
   }
   // The states differ where they should.
   assert.equal(result.items[0]!.title, "合成事件：矿区外溢后被立案");
@@ -282,6 +289,7 @@ test("a long event lists its newest twelve steps and its first one", async () =>
   assert.equal(item!.developments.length, 12);
   assert.equal(item!.developments[0]!.fact_id, f.facts[14]!.public_id);
   assert.equal(item!.first_development!.fact_id, f.facts[0]!.public_id);
+  assert.deepEqual(await standIn(f.id), withoutDays(item!), "the web tests' stand-in cuts it short alike");
 });
 
 test("a merged event answers as the surviving one, and one that is not public is named unavailable", async () => {

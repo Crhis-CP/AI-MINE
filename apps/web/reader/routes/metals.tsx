@@ -14,6 +14,7 @@ import { EmptyState } from "../feed/ui.tsx";
 import { fill, type Locale, localeOf, localizedPath } from "../i18n/locale.ts";
 import { readSite } from "../lib/api.server.ts";
 import { pageMeta, siteAddress } from "../lib/meta.ts";
+import { siteShapes } from "../lib/shapes.ts";
 import { Sparkline, TrendChart } from "../metals/chart.tsx";
 import {
   changeText,
@@ -493,7 +494,7 @@ function useFreshPrices(initial: MetalPrices | null) {
           baseUrl: window.location.origin,
         });
         if (!result.ok) throw new Error("price refresh unavailable");
-        const next = publicSchemas.MetalPrices.parse(await result.json());
+        const next = (await siteShapes()).MetalPrices.parse(await result.json());
         if (!request.signal.aborted) {
           setPrices(next);
           setFailed(false);

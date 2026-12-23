@@ -3,25 +3,28 @@ import { useTr } from "../../i18n";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "../../i18n/navigation";
 import { V3Event } from "@amp/contracts/http/v3";
-import { removeStar, toggleStar, useIsStarred, useStarred } from "../../lib/local-state";
+import { removeStar, useStarred } from "../../lib/local-state";
+import { seeStory, toggleTracked, useIsTracked } from "../../lib/tracking";
 import { fullDateTime } from "../../lib/format";
 
-export function StorySaveButton({ id }: { id: string }) {
+/** Tracks the event from the step it stands at; opening the page of a tracked one is having looked at it up to there. */
+export function StoryTrackButton({ id, step }: { id: string; step: string | undefined }) {
   const tr = useTr();
-  const saved = useIsStarred(id, "story");
+  const tracked = useIsTracked(id);
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => seeStory(id, step), [id, step]);
   return (
     <span>
       <button
         type="button"
-        aria-pressed={saved}
+        aria-pressed={tracked}
         className="min-h-9 text-[13px] text-accent"
         onClick={() => {
-          const result = toggleStar({ type: "story", id });
+          const result = toggleTracked(id, step);
           setError(result.ok ? null : result.message);
         }}
       >
-        {saved ? tr("已收藏事件") : tr("收藏事件")}
+        {tracked ? tr("已在追踪") : tr("追踪这件事")}
       </button>
       {error && (
         <span role="alert" className="ml-2 text-[12px] text-hot">

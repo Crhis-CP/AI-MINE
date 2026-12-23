@@ -1,41 +1,65 @@
-// What a reader can do with the event (TASK-1043): save it, share it, take its outline away; on phones a bar at the foot
+// What a reader can do with the event (TASK-1043): track it, share it, take its outline away; on phones a bar at the foot
 // of the screen with the first two, and a sheet with the page's sections and the rest.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { copyText } from "../../app/lib/clipboard.ts";
 import { feedbackPath } from "../../app/lib/feedback-origin.ts";
-import { toggleStar, useIsStarred } from "../../app/lib/local-state.ts";
+import { placeIn, seeStory, toggleTracked, useIsTracked } from "../../app/lib/tracking.ts";
+import { progressSince } from "../../app/lib/tracking-progress.ts";
 import { Menu, MenuItem, Sheet, shareOrCopy } from "../item/tools.tsx";
 import { itemWords } from "../item/words.ts";
+import { useEntryState } from "../lib/entry-state.ts";
 import { ACTION, PhoneActionBar } from "../parts/phone-actions.tsx";
 import { storeMessage } from "../saved/words.ts";
 import { Icon } from "../shell/icons.tsx";
+import type { Story } from "./model.ts";
 import { useStoryView } from "./view.tsx";
 
-/** Saved in this browser only (app/lib/local-state.ts). */
-function SaveButton({ id, onError }: { id: string; onError: (message: string | null) => void }) {
+/**
+ * Opening the page of a tracked event is having looked at it, up to the step it stands at. Returns the step it stood at
+ * when the reader looked before, if it has moved since; null when nothing here is new to them.
+ */
+export function useReaderPlace({ id, developments }: Pick<Story, "id" | "developments">): string | null {
+  const [left, setLeft] = useEntryState<string | null>("left-at", null);
+  const keep = useRef(setLeft);
+  keep.current = setLeft;
+  useEffect(() => {
+    const place = placeIn(id);
+    if (!place) return;
+    const { steps, before } = progressSince({ developments, development_count: developments.length, first_development: null }, place);
+    if (steps.length && before) keep.current(before.fact_id);
+    seeStory(id, developments[0]?.fact_id);
+  }, [id, developments]);
+  return left;
+}
+
+/** Kept in this browser only (app/lib/tracking.ts). */
+function TrackButton({ id, step, say, onError }: Pick<Shared, "id" | "step" | "say"> & { onError: (message: string | null) => void }) {
   const { words, locale } = useStoryView();
-  const saved = useIsStarred(id, "story");
+  const tracked = useIsTracked(id);
   const [pressed, setPressed] = useState(false);
   return (
     <button
       type="button"
-      aria-pressed={saved}
+      aria-pressed={tracked}
       onClick={() => {
-        const result = toggleStar({ type: "story", id });
+        const result = toggleTracked(id, step);
         setPressed(true);
         onError(result.ok ? null : storeMessage(result.message, locale));
+        if (result.ok) say(result.added ? words.nowTracked : words.notTracked);
       }}
-      className={`${ACTION} ${saved ? "bg-accent-soft text-accent-ink" : "bg-accent text-accent-contrast"}`}
+      className={`${ACTION} ${tracked ? "bg-accent-soft text-accent-ink" : "bg-accent text-accent-contrast"}`}
     >
-      <Icon name="bookmark" size={18} filled={saved} className={pressed && saved ? "anim-bump" : undefined} />
-      {saved ? words.saved : words.save}
+      <Icon name="bookmark" size={18} filled={tracked} className={pressed && tracked ? "anim-bump" : undefined} />
+      {tracked ? words.tracked : words.track}
     </button>
   );
 }
 
 export interface Shared {
   id: string;
+  /** The step the event stands at. */
+  step: string | undefined;
   title: string;
   url: string;
   /** The outline as text, for a chat or a note. */
@@ -73,7 +97,7 @@ export function HeadingActions(shared: Shared) {
   const [error, setError] = useState<string | null>(null);
   return (
     <div className="mt-6 hidden flex-wrap items-center gap-3 lg:flex">
-      <SaveButton id={shared.id} onError={setError} />
+      <TrackButton {...shared} onError={setError} />
       <Menu
         label={shareWord}
         className={`${ACTION} bg-surface text-ink shadow-[var(--shadow-card)]`}
@@ -122,7 +146,7 @@ export function PhoneActions(shared: Shared) {
   const [error, setError] = useState<string | null>(null);
   return (
     <PhoneActionBar label={words.pageTools} error={error} className="grid-cols-[1.25fr_1fr] gap-1.5 p-1.5">
-      <SaveButton id={shared.id} onError={setError} />
+      <TrackButton {...shared} onError={setError} />
       <button type="button" onClick={() => void share()} className={`${ACTION} text-ink`}>
         <Icon name="share" size={18} />
         {itemWords(locale).share}

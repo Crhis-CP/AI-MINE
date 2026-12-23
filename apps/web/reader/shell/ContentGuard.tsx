@@ -17,7 +17,6 @@
 // Policy pages and module pages are left alone, as before.
 import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigation, useNavigationType, useRevalidator } from "react-router";
-import { schemas as publicSchemas } from "@amp/contracts/http/public";
 import { apiFetch } from "../../app/lib/http.ts";
 import { basePath, fill, localeOf, wordsFor } from "../i18n/locale.ts";
 import { arrivalKeys, LIVE_TOP, liveList, markArrivals } from "../lib/live.ts";
@@ -26,6 +25,11 @@ import { useShellData } from "./data.ts";
 
 type Availability = "public" | "summary-only" | "unavailable";
 type Versions = { withdrawals: string; arrivals: string };
+/** The answer's two versions (ContentVersion in the contract). Read by hand: this is the one check every page makes at once. */
+function versionsIn(answer: { version?: unknown; withdrawalVersion?: unknown } | null): Versions {
+  if (typeof answer?.version !== "string" || typeof answer.withdrawalVersion !== "string") throw new Error("version unreadable");
+  return { withdrawals: answer.withdrawalVersion, arrivals: answer.version };
+}
 
 const READER_ID = /^[a-zA-Z0-9_-]{1,80}$/;
 /** The news sections this applies to; policy and module pages keep their own rules. */
@@ -178,9 +182,8 @@ export function ContentGuard({ children }: { children: ReactNode }) {
           baseUrl: window.location.origin,
         });
         if (!result.ok) throw new Error("version unavailable");
-        const value = publicSchemas.ContentVersion.parse(await result.json());
+        const now = versionsIn(await result.json());
         if (controller.signal.aborted) return;
-        const now: Versions = { withdrawals: value.withdrawalVersion, arrivals: value.version };
         const previous = seen.current;
         if (!previous) {
           const first = seed.current;

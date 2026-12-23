@@ -5,8 +5,9 @@ import type { z } from "zod";
 import type { V3Story } from "@amp/contracts/http/v3";
 import type { HeatPoint } from "@amp/contracts/site";
 import { addDays, beijingDate, beijingTime } from "@amp/contracts/time";
-import { isDateOnlyInstant, newsSourceDate, shortSourceName } from "../../app/lib/format.ts";
+import { isDateOnlyInstant, newsSourceDate } from "../../app/lib/format.ts";
 import { daysBetween } from "../lib/dates.ts";
+import { outletName } from "../lib/outlet.ts";
 import type { StoryWords } from "./words.ts";
 
 /** The answer without its stamp and without the parts older v3 clients read, which the page has under other names. */
@@ -56,12 +57,6 @@ export function stepReports(reports: readonly Report[], step: Pick<Step, "fact_i
     .filter((report) => report.fact_id === step.fact_id)
     .sort((a, b) => Number(b.publisher.first_party) - Number(a.publisher.first_party) || Date.parse(a.at) - Date.parse(b.at));
 }
-
-/** An outlet's own name, without the section or the format after it ("矿业报 · 要闻", "矿业报（RSS）"). */
-export const outletName = (name: string): string =>
-  shortSourceName(name)
-    .split(/ · |·|—|｜|\|/)[0]!
-    .trim() || name;
 
 /** Who is reporting, the most reports first. */
 export function outlets(reports: readonly Report[]): Array<{ name: string; count: number }> {

@@ -9,7 +9,7 @@ import { schemas as publicSchemas, SiteMeta } from "@amp/contracts/http/public";
 import { markDegraded } from "../../app/lib/cache.server.ts";
 import { useVisitBeacon } from "../../app/lib/visit-beacon.ts";
 import { leavesBuild, pagesServed } from "../../reader-impl.ts";
-import { localeOf, localizedPath, wordsFor } from "../i18n/locale.ts";
+import { basePath, localeOf, localizedPath, wordsFor } from "../i18n/locale.ts";
 import { readSite } from "../lib/api.server.ts";
 import { SearchProvider } from "../search/overlay.tsx";
 import { BackToTop, NavigationProgress } from "../shell/Chrome.tsx";
@@ -69,8 +69,11 @@ export const clientMiddleware: Route.ClientMiddlewareFunction[] = [
   },
 ];
 
-/** Phones (≤ 960px): one centred column, the tab bar below. Desktop: the page fills the frame under the header. */
-function Shell({ children }: { children: ReactNode }) {
+/**
+ * Phones (≤ 960px): one centred column, the tab bar below. Desktop: the page fills the frame under the header.
+ * `scope`: whether the switch inside 资讯 stands above the page; the home page has it in its own row.
+ */
+function Shell({ scope = true, children }: { scope?: boolean; children: ReactNode }) {
   const words = wordsFor(localeOf(useLocation().pathname));
   return (
     <SearchProvider>
@@ -86,7 +89,7 @@ function Shell({ children }: { children: ReactNode }) {
         <main id="main" className="site-main min-w-0 flex-1 pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-0 lg:pt-7">
           <div className="site-frame">
             <PhoneFallbackBar />
-            <NewsScope className="mb-5 hidden lg:block" />
+            {scope && <NewsScope className="mb-5 hidden lg:block" />}
             {children}
             <MobileFooter />
           </div>
@@ -101,8 +104,9 @@ function Shell({ children }: { children: ReactNode }) {
 
 export default function Layout() {
   useVisitBeacon();
+  const { pathname } = useLocation();
   return (
-    <Shell>
+    <Shell scope={basePath(pathname) !== "/"}>
       <ContentGuard>
         <Outlet />
       </ContentGuard>

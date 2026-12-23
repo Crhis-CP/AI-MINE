@@ -3,7 +3,8 @@
 // follow packages/backend/src/publication/v3.ts and v3-detail-reader.ts (TASK-0797/0900); reader-item.test.ts holds
 // the real mapping to the old page's output with answers the backend itself wrote. The result is parsed, so a field
 // the contract does not allow fails the test that made it.
-import { V3Feed, V3ItemDetail, V3Story, V3Timeline } from "@amp/contracts/http/v3";
+import type { z } from "zod";
+import { V3Feed, V3ItemDetail, V3Stories, V3Story, V3StoryCard, V3Timeline } from "@amp/contracts/http/v3";
 import { occurrenceDay } from "@amp/contracts/time";
 import { normalizeSourceTime } from "@amp/contracts/time-assertion";
 import { CATEGORY_LABELS, MINERAL_TAGS } from "@amp/industry/taxonomy";
@@ -423,5 +424,33 @@ export function v3StoryFromSite(site: Site, now = new Date()) {
       observation_complete: site.whyHot?.observationComplete ?? true,
       hot_rank: site.whyHot?.rank ?? null,
     },
+  });
+}
+
+type StoryPage = z.infer<typeof V3Story>;
+const STEPS_LISTED = 12;
+/** The event as an answer for several of them gives it: the newest of its steps, and the first when it is not among them. */
+export function v3StoryCard(story: StoryPage): z.infer<typeof V3StoryCard> {
+  const { id, title, status, latest, report_count, source_count, official_count, first_report_at, latest_at, next } = story;
+  const steps = story.developments.map(({ representative_id: _report, ...step }) => step);
+  return V3StoryCard.parse({
+    ...{ id, title, status, latest, report_count, source_count, official_count, first_report_at, latest_at, next },
+    key_changes: story.key_changes.map(({ report_id: _report, ...change }) => change),
+    development_count: steps.length,
+    developments: steps.slice(0, STEPS_LISTED),
+    first_development: steps.length > STEPS_LISTED ? steps.at(-1)! : null,
+  });
+}
+
+/** Several events at once (/api/v3/stories?ids=): `storyOf` gives the event an id stands for now, null for none. */
+export function v3StoriesFrom(ids: string, storyOf: (id: string) => StoryPage | null, now = new Date()) {
+  const asked = [...new Set(ids.split(","))].map((id) => ({ id, story: storyOf(id) }));
+  const stories = new Map(asked.flatMap(({ story }) => (story ? [[story.id, story] as const] : [])));
+  return V3Stories.parse({
+    content_version: "test",
+    generated_at: now.toISOString(),
+    items: [...stories.values()].map(v3StoryCard),
+    moved: asked.flatMap(({ id, story }) => (story && story.id !== id.toLowerCase() ? [{ from: id, to: story.id }] : [])),
+    unavailable_ids: asked.flatMap(({ id, story }) => (story ? [] : [id])),
   });
 }

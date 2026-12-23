@@ -188,18 +188,16 @@ test("phones and tablets show the news map, and a country opens all its news of 
     const { context, page, errors } = await open(width, true);
     try {
       await page.goto(origin);
-      const map = page.getByRole("region", { name: "资讯地图" });
+      const map = page.getByRole("region", { name: "按国家看" });
       await expect(map).toBeVisible();
       await expect(map.getByRole("link", { name: /智利/ })).toBeVisible();
       assert.ok((await overflow(page)) <= 1, `no sideways scroll at ${width}px`);
       await page.screenshot({ path: `.verify/reader-fixes-home-${width}.png` });
-      // A finger that lands beside the smallest dot (Argentina, next to Chile) still chooses it.
-      const dot = await map
-        .getByRole("link", { name: /阿根廷/ })
-        .locator(".map-bubble")
-        .boundingBox();
-      assert.ok(dot && dot.width < 12, `the dot itself is small (${dot?.width}px)`);
-      await page.touchscreen.tap(dot.x + dot.width / 2, dot.y + dot.height / 2 + 9);
+      // The dots of neighbours are too close for a finger (Argentina's, next to Chile's): it has their names to press.
+      const country = map.getByRole("link", { name: /阿根廷/ });
+      const { width: wide, height } = (await country.boundingBox())!;
+      assert.ok(wide >= 44 && height >= 44, `${Math.round(wide)}×${Math.round(height)} at ${width}px`);
+      await country.tap();
       await expect(page).toHaveURL(`${origin}/all?jurisdiction=AR&from=${addDays(today, -6)}`);
       assert.deepEqual(errors, []);
     } finally {
@@ -209,25 +207,25 @@ test("phones and tablets show the news map, and a country opens all its news of 
   const { context, page } = await open(390, true);
   try {
     await page.goto(origin);
-    const map = page.getByRole("region", { name: "资讯地图" });
+    const map = page.getByRole("region", { name: "按国家看" });
     await expect(map.getByRole("link", { name: /智利/ })).toHaveAttribute("href", `/all?jurisdiction=CL&from=${addDays(today, -6)}`);
-    await map
-      .getByRole("tab", { name: "30 天" })
-      .or(map.getByRole("link", { name: "30 天" }))
-      .or(map.getByRole("button", { name: "30 天" }))
-      .click();
+    await map.getByLabel("统计多久").selectOption({ label: "近 30 天" });
     await expect(map.getByRole("link", { name: /智利/ })).toHaveAttribute("href", `/all?jurisdiction=CL&from=${addDays(today, -29)}`);
     await map.getByRole("link", { name: /智利/ }).tap();
     await expect(page).toHaveURL(`${origin}/all?jurisdiction=CL&from=${addDays(today, -29)}`);
     assert.equal(pools.at(-1)?.get("jurisdiction"), "CL");
     assert.equal(pools.at(-1)?.get("from"), addDays(today, -29));
-    // The country stays marked on 全部动态 by name and can be taken off there; 精选 for the same country is one tap
-    // away in the phone bar (TASK-0587).
-    await expect(page.getByRole("link", { name: "取消筛选：智利" })).toBeVisible();
+    // The country stays named on 全部动态, and 精选 for the same country is one tap away in the phone bar (TASK-0587).
+    // The bar's own name for it opens the choice of another, or of none (TASK-1043).
     await expect(page.getByRole("navigation", { name: "看精选、全部或热点榜" }).getByRole("link", { name: "精选" })).toHaveAttribute(
       "href",
       "/?jurisdiction=CL",
     );
+    await page.getByRole("button", { name: "筛选：智利" }).tap();
+    await page.getByRole("dialog").getByRole("combobox", { name: "国家 / 地区" }).selectOption({ label: "全球" });
+    await expect(page).toHaveURL(`${origin}/all?from=${addDays(today, -29)}`);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "筛选：全球" })).toBeVisible();
   } finally {
     await context.close();
   }
@@ -235,7 +233,7 @@ test("phones and tablets show the news map, and a country opens all its news of 
   const english = await open(390, true);
   try {
     await english.page.goto(`${origin}/en`);
-    await expect(english.page.getByRole("region", { name: "News map" }).getByRole("link", { name: /Chile/ })).toHaveAttribute(
+    await expect(english.page.getByRole("region", { name: "By country" }).getByRole("link", { name: /Chile/ })).toHaveAttribute(
       "href",
       `/en/all?jurisdiction=CL&from=${addDays(today, -6)}`,
     );
@@ -251,10 +249,10 @@ test("a map or country list read that fails once is read again, so the dots and 
   const { context, page } = await open(390, true);
   try {
     await page.goto(origin);
-    const map = page.getByRole("region", { name: "资讯地图" });
+    const map = page.getByRole("region", { name: "按国家看" });
     await expect(map.getByRole("link", { name: /智利/ })).toBeVisible({ timeout: 15000 });
     assert.equal(failing.map, 0, "the first map read did fail");
-    await expect(map.getByText("地图数据暂时不可用。")).toHaveCount(0);
+    await expect(map.getByText("地图没读出来。")).toHaveCount(0);
   } finally {
     await context.close();
   }
@@ -365,7 +363,7 @@ test("every phone page has the light/dark switch at the top; on desktops it is t
   const desktop = await open(1280);
   try {
     await desktop.page.goto(`${origin}/hot`);
-    // TASK-0946: the header keeps search, the 收藏 bookmark and "更多"; language and appearance are rows of that menu.
+    // TASK-0946: the header keeps search, 追踪 and "更多"; language and appearance are rows of that menu.
     const menu = desktop.page.getByRole("banner").locator("[data-more-menu]");
     await expect(desktop.page.locator("[data-theme-toggle]").filter({ visible: true })).toHaveCount(0);
     await menu.locator("summary").click();
@@ -392,18 +390,21 @@ test("a chosen country can be read as 精选 or 全部, keeping the other condit
       await expect(page.getByRole("navigation", { name: "按国家查看" })).toHaveCount(0);
       await page.goto(`${origin}/all?category=commodity_market&jurisdiction=PE`);
       if (width >= 961) {
-        const scope = page.locator("[data-country-scope]").filter({ visible: true });
-        await expect(scope).toContainText("秘鲁");
+        // The switch goes between the two under the same conditions, and the filters name them (TASK-1043).
+        const scope = page.locator("[data-news-scope]").filter({ visible: true });
+        await expect(page.locator("select[data-country-select]")).toHaveValue("PE");
         const picks = scope.getByRole("link", { name: "精选", exact: true });
         await expect(picks).toHaveAttribute("href", "/?category=commodity_market&jurisdiction=PE");
         await expect(scope.getByRole("link", { name: "全部", exact: true })).toHaveAttribute("aria-current", /page|true/);
         await page.screenshot({ path: `.verify/reader-fixes-all-${width}.png` });
         await picks.click();
         await expect(page).toHaveURL(`${origin}/?category=commodity_market&jurisdiction=PE`);
-        await page.locator("[data-country-scope]").filter({ visible: true }).getByRole("link", { name: "全部", exact: true }).click();
+        await expect(page.getByRole("heading", { level: 1, name: "精选：秘鲁 · 市场价格" })).toBeAttached();
+        await expect(page.locator("select[data-country-select]")).toHaveValue("PE");
+        await scope.getByRole("link", { name: "全部", exact: true }).click();
         await expect(page).toHaveURL(`${origin}/all?category=commodity_market&jurisdiction=PE`);
       } else {
-        await expect(page.getByRole("link", { name: "取消筛选：秘鲁" })).toBeVisible();
+        await expect(page.getByRole("button", { name: "筛选：秘鲁 · 市场价格" })).toBeVisible();
         await expect(page.getByRole("navigation", { name: "看精选、全部或热点榜" }).getByRole("link", { name: "精选" })).toHaveAttribute(
           "href",
           "/?category=commodity_market&jurisdiction=PE",
@@ -419,8 +420,8 @@ test("a chosen country can be read as 精选 or 全部, keeping the other condit
   const english = await open(1280);
   try {
     await english.page.goto(`${origin}/en/all?jurisdiction=CL`);
-    const scope = english.page.locator("[data-country-scope]").filter({ visible: true });
-    await expect(scope).toContainText("Chile");
+    const scope = english.page.locator("[data-news-scope]").filter({ visible: true });
+    await expect(english.page.locator("select[data-country-select] option:checked")).toContainText("Chile");
     await expect(scope.getByRole("link", { name: "Picks", exact: true })).toHaveAttribute("href", /^\/en\/?\?jurisdiction=CL$/);
   } finally {
     await english.context.close();
@@ -454,11 +455,7 @@ test("foldables, small and large phones, landscape and tablets: no sideways scro
       }
       // The 精选 | 全部 switch for the chosen country is on screen and fully inside it.
       await page.goto(`${origin}/all?jurisdiction=PE`);
-      const picks = page
-        .locator("[data-country-scope], nav[aria-label='看精选、全部或热点榜']")
-        .filter({ visible: true })
-        .getByRole("link", { name: "精选", exact: true })
-        .first();
+      const picks = page.locator("[data-news-scope], [data-feed-scope]").filter({ visible: true }).getByRole("link", { name: "精选", exact: true }).first();
       await expect(picks).toBeVisible();
       const box = await picks.boundingBox();
       assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1, `${name}: the switch is inside the screen (${JSON.stringify(box)})`);

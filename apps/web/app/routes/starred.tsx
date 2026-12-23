@@ -7,7 +7,8 @@ import { Link } from "../i18n/navigation";
 import { schemas as publicSchemas } from "@amp/contracts/http/public";
 import type { FeedItemSummary } from "@amp/contracts/site";
 import { pageMeta } from "../lib/seo";
-import { removeStar, useStarred, exportBundle, importBundle, STARRED_LIMIT, IMPORT_MAX_CHARS } from "../lib/local-state";
+import { exportBundle, importBundle, IMPORT_MAX_CHARS } from "../lib/backup";
+import { removeStar, useStarred, STARRED_LIMIT } from "../lib/local-state";
 import { fullDateTime } from "../lib/format";
 import { FeedItem } from "../features/feed/FeedItem";
 import { StorySavedList } from "../features/story/StorySaved";
@@ -141,7 +142,7 @@ export default function StarredPage() {
   };
   return (
     <div className="pb-12">
-      <PhoneBar back={{ to: "/more", label: tr("我的") }} title={pageName} />
+      <PhoneBar back={{ to: "/" }} title={pageName} />
       {/* UI update (Owner 2026-11-05): title with the count, and the file actions as real buttons beside it. */}
       <header className="pb-4 pt-5 lg:pt-1">
         <div className="flex flex-wrap items-end justify-between gap-3">

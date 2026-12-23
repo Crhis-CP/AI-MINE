@@ -4,6 +4,7 @@ import { beijingDate } from "@amp/contracts/time";
 
 export const KEYS = {
   starred: "amp-starred-items",
+  tracking: "amp-tracking-v1",
   read: "amp-read-items",
   recentSearches: "amp-recent-searches",
   theme: "amp-theme",
@@ -15,9 +16,8 @@ export const KEYS = {
 
 export const STARRED_LIMIT = 500;
 export const READ_LIMIT = 5000;
-export const IMPORT_MAX_CHARS = 2_000_000;
 const POLICY_KEY = "amp-policy-saved-v1";
-const ID_PATTERN = /^[a-zA-Z0-9_-]{1,80}$/;
+export const ID_PATTERN = /^[a-zA-Z0-9_-]{1,80}$/;
 
 export interface LocalStarredItem {
   type: "item" | "policy" | "story";
@@ -36,7 +36,7 @@ function storage(kind: "local" | "session"): Storage | null {
   }
 }
 
-function readRaw(key: string, kind: "local" | "session" = "local"): string | null {
+export function readRaw(key: string, kind: "local" | "session" = "local"): string | null {
   try {
     return storage(kind)?.getItem(key) ?? null;
   } catch {
@@ -44,7 +44,7 @@ function readRaw(key: string, kind: "local" | "session" = "local"): string | nul
   }
 }
 
-function writeRaw(key: string, value: string | null, kind: "local" | "session" = "local"): boolean {
+export function writeRaw(key: string, value: string | null, kind: "local" | "session" = "local"): boolean {
   try {
     const s = storage(kind);
     if (!s) return false;
@@ -64,25 +64,29 @@ function emit(key?: string) {
     if (key === undefined || key === subscribedKey) for (const callback of callbacks) callback();
   }
 }
+/** Forget what was read and read storage again: it was cleared, imported into, or changed while the page was away. */
+export function readAfresh() {
+  unsavedFont = undefined;
+  unsavedReadingFace = undefined;
+  unsavedChangelogSeen = undefined;
+  cache.clear();
+  emit();
+}
 function onStorage(event: StorageEvent) {
   if (event.storageArea && event.storageArea !== storage("local")) return;
-  if (event.key === null || event.key === KEYS.font) unsavedFont = undefined;
-  if (event.key === null || event.key === KEYS.readingFace) unsavedReadingFace = undefined;
-  if (event.key === null || event.key === KEYS.changelogSeen) unsavedChangelogSeen = undefined;
-  if (event.key === null) cache.clear();
-  else {
-    cache.delete(event.key);
-    if (event.key === KEYS.read) cache.delete(KEYS.read + ":set");
-  }
+  if (event.key === null) return readAfresh();
+  if (event.key === KEYS.font) unsavedFont = undefined;
+  if (event.key === KEYS.readingFace) unsavedReadingFace = undefined;
+  if (event.key === KEYS.changelogSeen) unsavedChangelogSeen = undefined;
   // Clear the snapshot once, before notifying all cards. Each key is parsed at most once.
-  emit(event.key ?? undefined);
+  invalidate(event.key);
 }
 // A page restored from the back-forward cache missed the storage events of the pages read in between (the article
 // pages of the other reader build are whole documents, TASK-0904): read everything again, as after a cleared store.
 function onPageShow(event: PageTransitionEvent) {
-  if (event.persisted) onStorage(new StorageEvent("storage", { key: null }));
+  if (event.persisted) readAfresh();
 }
-function subscribeKey(key: string) {
+export function subscribeKey(key: string) {
   return (listener: () => void) => {
     let callbacks = listeners.get(key);
     if (!callbacks) listeners.set(key, (callbacks = new Set()));
@@ -110,18 +114,18 @@ const subscribeRecentSearches = subscribeKey(KEYS.recentSearches);
 
 // Snapshot cache so useSyncExternalStore gets stable references between changes.
 const cache = new Map<string, unknown>();
-function cached<T>(key: string, compute: () => T): T {
+export function cached<T>(key: string, compute: () => T): T {
   if (!cache.has(key)) cache.set(key, compute());
   return cache.get(key) as T;
 }
-function invalidate(key: string) {
+export function invalidate(key: string) {
   if (key === KEYS.read) cache.delete(KEYS.read + ":set");
   cache.delete(key);
   emit(key);
 }
 
 // --- starred ---
-function normalizeStarred(value: unknown): LocalStarredItem | null {
+export function normalizeStarred(value: unknown): LocalStarredItem | null {
   if (!value || typeof value !== "object") return null;
   const v = value as Record<string, unknown>;
   if (typeof v.id !== "string" || !ID_PATTERN.test(v.id)) return null;
@@ -137,7 +141,7 @@ function normalizeStarred(value: unknown): LocalStarredItem | null {
   return { type: v.type === "policy" || v.type === "story" ? v.type : "item", id: v.id, savedAt };
 }
 
-function unreadableList(key: string): boolean {
+export function unreadableList(key: string): boolean {
   const raw = readRaw(key);
   if (!raw) return false;
   try {
@@ -379,100 +383,6 @@ export function useIsRead(id: string): boolean {
     () => cached<Set<string>>(KEYS.read + ":set", () => new Set(getReadIds())).has(id),
     () => false,
   );
-}
-
-export interface ExportBundle {
-  version: 1;
-  starred: LocalStarredItem[];
-  read: string[];
-  theme: "light" | "dark" | "auto";
-  font?: "system" | "browser";
-}
-export function exportBundle(): ExportBundle {
-  if (unreadableList(KEYS.starred)) throw new Error("已有收藏数据无法读取，暂不能导出。");
-  return { version: 1, starred: getStarred(), read: getReadIds(), theme: getThemePreference() ?? "auto", font: getFontPreference() ?? "system" };
-}
-export interface ImportReport {
-  starredAdded: number;
-  starredSkipped: number;
-  readAdded: number;
-  readSkipped: number;
-  readFailed: boolean;
-  themeApplied: boolean;
-  fontApplied: boolean;
-}
-/** Merge references only; existing choices and unavailable content cannot be restored by imported copy. */
-export function importBundle(text: string): ImportReport {
-  if (text.length > IMPORT_MAX_CHARS) throw new Error("文件过大，请选择本站导出的收藏文件。");
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch {
-    throw new Error("文件格式不受支持，请选择本站导出的收藏文件。");
-  }
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("文件格式不受支持，请选择本站导出的收藏文件。");
-  const data = value as Record<string, unknown>;
-  if (data.version !== 1 || !Array.isArray(data.starred) || !Array.isArray(data.read)) throw new Error("文件格式不受支持，请选择本站导出的收藏文件。");
-  if (unreadableList(KEYS.starred)) throw new Error("已有收藏数据无法读取，为避免覆盖，这次没有导入。");
-  const current = getStarred();
-  const seen = new Set(current.map((ref) => `${ref.type}:${ref.id}`));
-  const additions: LocalStarredItem[] = [];
-  let starredSkipped = 0;
-  for (const entry of data.starred) {
-    const record = entry && typeof entry === "object" ? (entry as Record<string, unknown>) : null;
-    const ref = normalizeStarred(record);
-    if (
-      !ref ||
-      !record ||
-      (record.type !== undefined && !["item", "policy", "story"].includes(String(record.type))) ||
-      typeof record.savedAt !== "string" ||
-      !Number.isFinite(Date.parse(record.savedAt))
-    ) {
-      starredSkipped++;
-      continue;
-    }
-    const key = `${ref.type}:${ref.id}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    if (current.length + additions.length >= STARRED_LIMIT) {
-      starredSkipped++;
-      continue;
-    }
-    additions.push(ref);
-  }
-  const merged = [...current, ...additions].sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt));
-  if (!writeRaw(KEYS.starred, JSON.stringify(merged))) throw new Error("浏览器存储已满或不可用，这次没有导入任何内容。");
-  const reads = getReadIds(),
-    readSeen = new Set(reads),
-    readAdditions: string[] = [];
-  let readSkipped = 0;
-  for (const id of data.read) {
-    if (typeof id !== "string" || !ID_PATTERN.test(id)) {
-      readSkipped++;
-      continue;
-    }
-    if (readSeen.has(id)) continue;
-    readSeen.add(id);
-    if (reads.length + readAdditions.length >= READ_LIMIT) {
-      readSkipped++;
-      continue;
-    }
-    readAdditions.push(id);
-  }
-  const readFailed = unreadableList(KEYS.read) || !writeRaw(KEYS.read, JSON.stringify([...reads, ...readAdditions]));
-  const themeApplied = !getThemePreference() && (data.theme === "light" || data.theme === "dark") && writeRaw(KEYS.theme, data.theme);
-  const fontApplied = !getFontPreference() && data.font === "browser" && writeRaw(KEYS.font, "browser");
-  cache.clear();
-  emit();
-  return {
-    fontApplied,
-    starredAdded: additions.length,
-    starredSkipped,
-    readAdded: readFailed ? 0 : readAdditions.length,
-    readSkipped,
-    readFailed,
-    themeApplied,
-  };
 }
 
 const EMPTY_SEARCHES: string[] = [];
