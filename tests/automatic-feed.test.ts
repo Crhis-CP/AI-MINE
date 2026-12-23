@@ -15,7 +15,7 @@ import { registerContentJobs } from "@amp/backend/jobs/content";
 import { registerPublicationJobs } from "@amp/backend/jobs/publication";
 import { SOURCE_QUEUES } from "@amp/backend/jobs/sources";
 import { scheduleDueSources } from "@amp/backend/sources/collect";
-import { automaticFeedFixture, authoredSummary, authoredTitle, FEED_CASES } from "./automatic-feed-fixture.ts";
+import { automaticFeedFixture, authoredSummary, authoredTitle, FEED_CASES, FEED_PUBLISHED_AT } from "./automatic-feed-fixture.ts";
 
 test("INV-01: real source/content workers collect, book model receipts and publish Chinese material unless the prefilter blocks it", async (t) => {
   const sql = runtimeSql;
@@ -136,7 +136,7 @@ test("INV-01: real source/content workers collect, book model receipts and publi
         assert.equal(detail.json().body.zhKind, "original");
         assert.equal(detail.json().body.complete, true);
         assert.match(detail.json().body.zh, /自编采集夹具/);
-        assert.equal(detail.json().publishedAt, "2026-01-01T00:00:00.000Z", "the actual RSS source date is preserved");
+        assert.equal(detail.json().publishedAt, FEED_PUBLISHED_AT.toISOString(), "the actual RSS source date is preserved");
       }
     }
     assert.deepEqual(

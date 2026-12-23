@@ -15,6 +15,9 @@ let browser: Browser,
   web: ChildProcess,
   origin = "";
 const hour = (h: number) => new Date(Date.UTC(2026, 10, 3, h, 30)).toISOString();
+// Three days in a row, a month back: days this near are written without their year, also across New Year.
+const [DAY_1, DAY_2, DAY_3] = [32, 31, 30].map((ago) => new Date(Date.now() - ago * 86400_000).toISOString().slice(0, 10));
+const zhDay = (day: string) => `${Number(day.slice(5, 7))}月${Number(day.slice(8))}日`;
 const report = (id: string, factId: string, source: string, at: string, firstParty = false) => ({
   id,
   title: `合成报道 ${id}`,
@@ -86,10 +89,10 @@ const sourced = (id: string, factId: string, source: string, at: string, sourceT
 // The live audit's story (2026-11-07), synthetic: the newest development was first reported by a source that gives
 // a date alone (stored at UTC midnight), and a later report of the first development is the story's newest report.
 const auditTimeline = [
-  sourced("audit-newest", "audit-1", "合成有色网", "2026-11-06T01:38:22.000Z", stated("2026-11-06T01:38:22Z")),
-  sourced("audit-experts", "audit-3", "合成矿业门户", "2026-11-06T00:00:00.000Z", dateOnly("2026-11-06")),
-  sourced("audit-analysis", "audit-2", "合成矿业在线", "2026-11-05T18:24:13.000Z", stated("2026-11-05T18:24:13Z")),
-  sourced("audit-official", "audit-1", "合成铜业公司", "2026-11-04T16:00:00.000Z", dateOnly("2026-11-05"), true),
+  sourced("audit-newest", "audit-1", "合成有色网", `${DAY_3}T01:38:22.000Z`, stated(`${DAY_3}T01:38:22Z`)),
+  sourced("audit-experts", "audit-3", "合成矿业门户", `${DAY_3}T00:00:00.000Z`, dateOnly(DAY_3)),
+  sourced("audit-analysis", "audit-2", "合成矿业在线", `${DAY_2}T18:24:13.000Z`, stated(`${DAY_2}T18:24:13Z`)),
+  sourced("audit-official", "audit-1", "合成铜业公司", `${DAY_1}T16:00:00.000Z`, dateOnly(DAY_2), true),
 ];
 const auditStory = {
   ...base,
@@ -97,17 +100,17 @@ const auditStory = {
   status: "active",
   reportCount: 4,
   sourceCount: 4,
-  firstReportAt: "2026-11-04T16:00:00.000Z",
-  latestAt: "2026-11-06T01:38:22.000Z",
+  firstReportAt: `${DAY_1}T16:00:00.000Z`,
+  latestAt: `${DAY_3}T01:38:22.000Z`,
   latest: "合成：模型另写的一句最新进展",
-  digestUpdatedAt: "2026-11-06T02:00:00.000Z",
+  digestUpdatedAt: `${DAY_3}T02:00:00.000Z`,
   whyHot: { participants48h: 9, newParticipants6h: 0, recentReports24h: 3, observationComplete: true, rank: 1, heat: 44 },
   developments: [
     {
       factId: "audit-3",
       title: "合成进展：部长宣布组建专家组",
       occurredAt: null,
-      firstReportAt: "2026-11-06T00:00:00.000Z",
+      firstReportAt: `${DAY_3}T00:00:00.000Z`,
       reportCount: 1,
       representative: auditTimeline[1],
     },
@@ -115,7 +118,7 @@ const auditStory = {
       factId: "audit-2",
       title: "合成进展：审计查出虚报产量",
       occurredAt: null,
-      firstReportAt: "2026-11-05T18:24:13.000Z",
+      firstReportAt: `${DAY_2}T18:24:13.000Z`,
       reportCount: 1,
       representative: auditTimeline[2],
     },
@@ -123,7 +126,7 @@ const auditStory = {
       factId: "audit-1",
       title: "合成进展：股东大会支持整改",
       occurredAt: null,
-      firstReportAt: "2026-11-04T16:00:00.000Z",
+      firstReportAt: `${DAY_1}T16:00:00.000Z`,
       reportCount: 2,
       representative: auditTimeline[3],
     },
@@ -133,8 +136,8 @@ const auditStory = {
 };
 // 观察中, one party in 48 hours and nothing since: the latest update came from the date-only source.
 const watchTimeline = [
-  sourced("watch-portal", "watch-1", "合成矿业门户", "2026-11-05T00:00:00.000Z", dateOnly("2026-11-05")),
-  sourced("watch-report", "watch-1", "合成矿业报道", "2026-11-04T16:00:00.000Z", dateOnly("2026-11-05")),
+  sourced("watch-portal", "watch-1", "合成矿业门户", `${DAY_2}T00:00:00.000Z`, dateOnly(DAY_2)),
+  sourced("watch-report", "watch-1", "合成矿业报道", `${DAY_1}T16:00:00.000Z`, dateOnly(DAY_2)),
 ];
 const watchStory = {
   ...base,
@@ -142,15 +145,15 @@ const watchStory = {
   status: "watching",
   reportCount: 2,
   sourceCount: 2,
-  firstReportAt: "2026-11-04T16:00:00.000Z",
-  latestAt: "2026-11-05T00:00:00.000Z",
+  firstReportAt: `${DAY_1}T16:00:00.000Z`,
+  latestAt: `${DAY_2}T00:00:00.000Z`,
   whyHot: { participants48h: 1, newParticipants6h: 0, recentReports24h: 0, observationComplete: true, rank: null, heat: null },
   developments: [
     {
       factId: "watch-1",
       title: "合成进展：矿业权年费改革生效",
       occurredAt: null,
-      firstReportAt: "2026-11-04T16:00:00.000Z",
+      firstReportAt: `${DAY_1}T16:00:00.000Z`,
       reportCount: 2,
       representative: watchTimeline[0],
     },
@@ -374,7 +377,7 @@ test("现在 is the newest step in its own words, and leads to that step with it
     // The newest report of the event (09:38) is of its first step: the newest step keeps its own date.
     const newest = page.locator("#event-storyline [data-development]").first();
     await expect(newest).toHaveAttribute("data-development", "audit-3");
-    await expect(newest).toContainText("11月6日");
+    await expect(newest).toContainText(zhDay(DAY_3));
     const overview = page.locator("#event-overview");
     await expect(overview).not.toContainText("合成：模型另写的一句最新进展");
     const now = overview.getByRole("link", { name: /^现在/ });
@@ -398,15 +401,15 @@ test("a date-only report never shows a clock: not on its row, its step, or the e
   try {
     await page.locator("#event-storyline").getByRole("tab", { name: "4 篇报道" }).click();
     const row = (id: string) => page.locator("#event-storyline li").filter({ has: page.getByRole("link", { name: new RegExp(`合成报道 ${id}`) }) });
-    await expect(row("audit-experts").locator("time")).toHaveText("11月6日");
-    await expect(row("audit-experts").locator("time")).toHaveAttribute("datetime", "2026-11-06");
+    await expect(row("audit-experts").locator("time")).toHaveText(zhDay(DAY_3));
+    await expect(row("audit-experts").locator("time")).toHaveAttribute("datetime", DAY_3);
     // A stated time keeps its clock.
-    await expect(row("audit-newest").locator("time")).toHaveText("11月6日 09:38");
+    await expect(row("audit-newest").locator("time")).toHaveText(`${zhDay(DAY_3)} 09:38`);
     await page.goto(`${origin}/story/watch-story`);
     const record = page.locator("#event-outlets dl");
-    await expect(record).toContainText(/最早\s*合成矿业报道\s*11月5日/);
-    await expect(record).toContainText(/最近\s*合成矿业门户\s*11月5日/);
-    await expect(page.locator("#event-overview")).toContainText("11月5日 更新");
+    await expect(record).toContainText(new RegExp(`最早\\s*合成矿业报道\\s*${zhDay(DAY_2)}`));
+    await expect(record).toContainText(new RegExp(`最近\\s*合成矿业门户\\s*${zhDay(DAY_2)}`));
+    await expect(page.locator("#event-overview")).toContainText(`${zhDay(DAY_2)} 更新`);
     const visible = await page.locator("body").innerText();
     assert.doesNotMatch(visible, /08:00/, "a source's date is never shown as 08:00 Beijing time");
   } finally {

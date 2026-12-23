@@ -197,7 +197,7 @@ export const UNDERSTAND_FLOOR = SELECTION.understandFloor;
 const SCORE_CALL: Record<string, { temperature: number; maxTokens: number; timeoutMs: number }> = {
   "glm-5.3-flash-selection": { temperature: 1, maxTokens: 65_536, timeoutMs: 180_000 },
 };
-const scoreCall = (model: string) => SCORE_CALL[model] ?? { temperature: 0.2, maxTokens: 1024, timeoutMs: 120_000 };
+export const scoreCall = (model: string) => SCORE_CALL[model] ?? { temperature: 0.2, maxTokens: 1024, timeoutMs: 120_000 };
 
 /** The score rules of the rule set configured when this module loaded; requests are built from scoreSystem(). */
 export const SCORE_SYSTEM = scoreSystem();
@@ -280,10 +280,15 @@ export const prefilterInput = (a: AnalyzeInputArticle, layout: AnalysisPromptLay
 
 // ── Step outputs ──────────────────────────────────────────────────────────────────────────
 
-const PrefilterSchema = z.object({
+export const PrefilterSchema = z.object({
   label: z.preprocess(normalizedUppercase, z.enum(["PASS", "BLOCK", "UNKNOWN"])),
   reason: z.string().max(200).catch(""),
 });
+/** The prefilter's call parameters. */
+export const PREFILTER_CALL = { temperature: 0, maxTokens: 512 } as const;
+/** The prefilter's label as the site takes it: a BLOCK without material to back it counts as UNKNOWN (which goes on). */
+export const prefilterLabel = (a: AnalyzeInputArticle, answered: z.infer<typeof PrefilterSchema>["label"]) =>
+  answered === "BLOCK" && missingEvidence(a) ? "UNKNOWN" : answered;
 
 const FactSchema = z
   .object({
@@ -318,7 +323,7 @@ export const StructureSchema = z.object({
     .catch([]),
 });
 
-const UnderstandSchema = z.object({
+export const UnderstandSchema = z.object({
   itemType: z.enum(ITEM_TYPES),
   authorRole: z.enum(["principal", "observer", "relayer"]).catch("relayer"),
   tags: z.array(z.string()).max(12).catch([]),
@@ -327,7 +332,7 @@ const UnderstandSchema = z.object({
   summaryZh: z.string().trim().min(1).max(4000),
 });
 
-const SummarizeSchema = z.object({ titleZh: z.string(), summaryZh: z.string(), bodyZh: z.string() });
+export const SummarizeSchema = z.object({ titleZh: z.string(), summaryZh: z.string(), bodyZh: z.string() });
 
 export interface AnalysisRun {
   /** Null means no prefilter request was made; it is not an UNKNOWN model answer. */
@@ -380,7 +385,7 @@ export interface AnalysisRun {
   } | null;
 }
 
-const isContentFilter = (error: unknown) =>
+export const isContentFilter = (error: unknown) =>
   error instanceof ModelContentFiltered || (error instanceof ProviderRejectedError && !error.retryable && /contentFilter|"1301"/.test(error.message));
 
 /** Only a title or a feed summary, and a page to fetch: the article is judged on the page. */
@@ -449,14 +454,11 @@ async function runPrefilter(a: AnalyzeInputArticle, opts: StepOpts): Promise<Non
     usagePurpose: opts.usagePurpose,
     fallbackPermit: opts.fallbackInput?.(request),
     schema: PrefilterSchema,
-    temperature: 0,
-    maxTokens: 512,
+    ...PREFILTER_CALL,
     attemptTag: opts.attemptTag,
     runtimeControl: opts.runtimeControl,
   });
-  // A BLOCK without material to back it counts as UNKNOWN (which goes on).
-  const label = res.data.label === "BLOCK" && missingEvidence(a) ? "UNKNOWN" : res.data.label;
-  return { label, reason: res.data.reason, model: res.model, receiptId: res.receiptId, reused: res.reused };
+  return { label: prefilterLabel(a, res.data.label), reason: res.data.reason, model: res.model, receiptId: res.receiptId, reused: res.reused };
 }
 
 /** The production prefilter step, exposed separately so SelectBench can preserve partial receipt evidence. */
@@ -477,11 +479,20 @@ export async function runSelectionPrefilter(
   }
 }
 
-async function runScores(a: AnalyzeInputArticle, threshold: number, opts: StepOpts, onReceipt?: ReceiptObserver): Promise<NonNullable<AnalysisRun["scores"]>> {
-  const model = opts.scoreModel ?? (await modelFor("score"));
-  const call = scoreCall(model);
-  const layout = layoutOf(opts),
-    request = scoreRequest(a, layout);
+/** One score call's answer, however it was asked. */
+export type ScoreAnswer = { data: z.infer<typeof ScoreSchema>; model: string; receiptId: number; reused: boolean };
+
+/**
+ * The score calls of one material, asked one after another until they settle against the threshold (scoreSettled):
+ * `ask` sends call 1, 2, …. Production's calls go through runScores; an exam on written materials sends the same
+ * requests under its own purpose (scripts/news-exam.ts), and both are read here.
+ */
+export async function takeScores(
+  model: string,
+  threshold: number,
+  ask: (call: number) => Promise<ScoreAnswer>,
+  onReceipt?: ReceiptObserver,
+): Promise<NonNullable<AnalysisRun["scores"]>> {
   const values: number[] = [];
   const axes: ScoreAxes[] = [];
   const receiptIds: number[] = [];
@@ -491,23 +502,7 @@ async function runScores(a: AnalyzeInputArticle, threshold: number, opts: StepOp
   for (let i = 0; i < SCORE_CALLS; i++) {
     checkAnalysisRunning();
     try {
-      const res = await chatJson({
-        model,
-        purpose: "score_article",
-        subject: subjectOf(a),
-        sourceIds: a.sourceId ? [a.sourceId] : [],
-        promptVersion: promptVersionsFor(layout).score,
-        ...request,
-        usagePurpose: opts.usagePurpose,
-        fallbackPermit: opts.fallbackInput?.(request),
-        schema: ScoreSchema,
-        temperature: call.temperature,
-        maxTokens: call.maxTokens,
-        timeoutMs: call.timeoutMs,
-        // Each call is its own paid request; an explicit re-evaluation gets new ones.
-        attemptTag: tagged(opts.attemptTag, `score-${i + 1}`),
-        runtimeControl: opts.runtimeControl,
-      });
+      const res = await ask(i + 1);
       onReceipt?.(res.receiptId);
       const judged: ScoreAxes = {
         ...res.data,
@@ -535,6 +530,36 @@ async function runScores(a: AnalyzeInputArticle, threshold: number, opts: StepOp
     }
   }
   return { model: [...new Set(models)].join("+"), models, threshold, values, axes, receiptIds, reused };
+}
+
+async function runScores(a: AnalyzeInputArticle, threshold: number, opts: StepOpts, onReceipt?: ReceiptObserver): Promise<NonNullable<AnalysisRun["scores"]>> {
+  const model = opts.scoreModel ?? (await modelFor("score"));
+  const call = scoreCall(model);
+  const layout = layoutOf(opts),
+    request = scoreRequest(a, layout);
+  return takeScores(
+    model,
+    threshold,
+    (i) =>
+      chatJson({
+        model,
+        purpose: "score_article",
+        subject: subjectOf(a),
+        sourceIds: a.sourceId ? [a.sourceId] : [],
+        promptVersion: promptVersionsFor(layout).score,
+        ...request,
+        usagePurpose: opts.usagePurpose,
+        fallbackPermit: opts.fallbackInput?.(request),
+        schema: ScoreSchema,
+        temperature: call.temperature,
+        maxTokens: call.maxTokens,
+        timeoutMs: call.timeoutMs,
+        // Each call is its own paid request; an explicit re-evaluation gets new ones.
+        attemptTag: tagged(opts.attemptTag, `score-${i}`),
+        runtimeControl: opts.runtimeControl,
+      }),
+    onReceipt,
+  );
 }
 
 /**
@@ -653,17 +678,24 @@ export async function runCategoryStructure(
 /** The content understanding's output allowance (max_tokens): the most a request of it can be billed for output. */
 export const UNDERSTAND_MAX_TOKENS = 16_384;
 
+/** The content understanding's call parameters. */
+export const UNDERSTAND_CALL = { temperature: 0.2, maxTokens: UNDERSTAND_MAX_TOKENS, timeoutMs: 180_000 } as const;
+
+/** The content understanding's request as production sends it without an image, for evaluations that send it themselves. */
+export function understandRequest(a: AnalyzeInputArticle, layout: AnalysisPromptLayout = analysisPromptLayout()): StepRequest {
+  const quoted = a.xPost?.quoted?.text
+    ? `\n【引用说明】资料正文中“[引用 ${a.xPost.quoted.handle ? `@${a.xPost.quoted.handle}` : "原帖"}]：”之后是作者转发/引用的他人内容，不是作者本人的产出。`
+    : "";
+  return layout === "shared"
+    ? sharedRequest(sharedMaterial(a), "understand", { context: publisherContext(a) + quoted })
+    : { system: UNDERSTAND_SYSTEM, user: understandUser(a) };
+}
+
 /** The content understanding; null when the model's content filter declines the material. */
 export async function runUnderstand(a: AnalyzeInputArticle, opts: StepOpts): Promise<AnalysisRun["writing"]> {
   const model = await stepModel(opts.understandModel, opts, "understand");
   const layout = layoutOf(opts);
-  const quoted = a.xPost?.quoted?.text
-    ? `\n【引用说明】资料正文中“[引用 ${a.xPost.quoted.handle ? `@${a.xPost.quoted.handle}` : "原帖"}]：”之后是作者转发/引用的他人内容，不是作者本人的产出。`
-    : "";
-  const { user: text, ...lead }: StepRequest =
-    layout === "shared"
-      ? sharedRequest(sharedMaterial(a), "understand", { context: publisherContext(a) + quoted })
-      : { system: UNDERSTAND_SYSTEM, user: understandUser(a) };
+  const { user: text, ...lead }: StepRequest = understandRequest(a, layout);
   const call = (image: ContentPart | null) => {
     checkAnalysisRunning();
     // The image goes with the step message, after the shared leading messages.
@@ -694,9 +726,7 @@ export async function runUnderstand(a: AnalyzeInputArticle, opts: StepOpts): Pro
           }
         : undefined,
       schema: UnderstandSchema,
-      temperature: 0.2,
-      maxTokens: UNDERSTAND_MAX_TOKENS,
-      timeoutMs: 180_000,
+      ...UNDERSTAND_CALL,
       attemptTag: writingTag(opts, "understand"),
       runtimeControl: opts.runtimeControl,
     });
@@ -831,6 +861,20 @@ async function mayStorePostTranslation(a: AnalyzeInputArticle) {
   return true;
 }
 
+/** The title/summary step's call parameters. */
+export const SUMMARIZE_CALL = { temperature: 0.2, maxTokens: 2048 } as const;
+
+/** The title/summary step's request for an article (not a post) as production sends it, for evaluations that send it themselves. */
+export function summarizeArticleRequest(a: AnalyzeInputArticle, layout: AnalysisPromptLayout = analysisPromptLayout()): StepRequest {
+  const t = translateInputOf(a);
+  return layout === "shared"
+    ? sharedRequest(sharedMaterial(a), "summarize", {
+        ...articlePromptContext(t),
+        emptyBody: t.text ? "" : `\n${promptText("summarize-article-empty")}`,
+      })
+    : { system: "", user: buildArticlePrompt(t) };
+}
+
 /** The title/summary prompt for the items the content understanding does not write. */
 export async function runSummarize(a: AnalyzeInputArticle, opts: StepOpts): Promise<NonNullable<AnalysisRun["writing"]>> {
   const t = translateInputOf(a);
@@ -849,12 +893,7 @@ export async function runSummarize(a: AnalyzeInputArticle, opts: StepOpts): Prom
   // Posts keep their own prompts in both layouts (the post inline; the short-post translation is bound to them).
   const request: StepRequest = a.xPost
     ? { system: "", user: shortTranslation ? buildShortTweetPrompt(t) : buildLongTweetPrompt(t) }
-    : layout === "shared"
-      ? sharedRequest(sharedMaterial(a), "summarize", {
-          ...articlePromptContext(t),
-          emptyBody: t.text ? "" : `\n${promptText("summarize-article-empty")}`,
-        })
-      : { system: "", user: buildArticlePrompt(t) };
+    : summarizeArticleRequest(a, layout);
   checkAnalysisRunning();
   const res = await chatJson({
     model,
@@ -875,8 +914,7 @@ export async function runSummarize(a: AnalyzeInputArticle, opts: StepOpts): Prom
     schema: SummarizeSchema,
     json: false,
     parse: shortTranslation ? parseShortPostOutput : parseTranslateOutput,
-    temperature: 0.2,
-    maxTokens: 2048,
+    ...SUMMARIZE_CALL,
     attemptTag: writingTag(opts, "summarize"),
     runtimeControl: opts.runtimeControl,
   });

@@ -24,8 +24,10 @@ const NEWS = `test-lane-news-${T}`;
 const POLICY = `test-lane-policy-${T}`;
 const BODY = "合成的官方文书正文，用于检验法规线的材料不进资讯处理，内容足够长，足够长，足够长。";
 
-// Each listing names two items; the date printed for the first one can be changed between fetches.
-let firstDay = "2026-09-01";
+// Each listing names two items; the date printed for the first one can be changed between fetches. Months back, yet
+// inside the twelve months a source's first import takes.
+const [FIRST_DAY, SECOND_DAY, CHANGED_DAY] = [110, 109, 108].map((ago) => new Date(Date.now() - ago * 86400_000).toISOString().slice(0, 10));
+let firstDay = FIRST_DAY;
 const server = http.createServer((req, res) => {
   res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
   const m = /^\/(news|policy)\/list$/.exec(req.url ?? "");
@@ -33,7 +35,7 @@ const server = http.createServer((req, res) => {
     const line = m[1]!;
     return res.end(
       `<ul><li><a href="/${line}/a/1">${line} 一号 ${T}</a><span>${firstDay}</span></li>` +
-        `<li><a href="/${line}/a/2">${line} 二号 ${T}</a><span>2026-09-02</span></li></ul>`,
+        `<li><a href="/${line}/a/2">${line} 二号 ${T}</a><span>${SECOND_DAY}</span></li></ul>`,
     );
   }
   res.end(`<html><body><h1>文书</h1><p>${BODY}</p></body></html>`);
@@ -93,7 +95,7 @@ test("material of a policy source is stored and settled as skipped, never queued
   assert.equal((await sql`SELECT 1 FROM publications WHERE article_id = ANY(${policy})`).length, 0, "nothing is published");
 
   // A changed source date is a metadata change: the news source is republished, the policy source is not.
-  firstDay = "2026-09-03";
+  firstDay = CHANGED_DAY;
   assert.equal((await collectSource(POLICY, { force: true })).status, "ok");
   assert.equal((await collectSource(NEWS, { force: true })).status, "ok");
   assert.equal(await republishes(POLICY), 0, "no news republish for a policy source");
