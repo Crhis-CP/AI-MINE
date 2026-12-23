@@ -3,7 +3,7 @@
  * law have half of their words in common, and where each reading left out another one of them, the letters of the one
  * are laid on the other. A line is a paragraph, a clause or a row of a table.
  */
-import { headsClause, type Sign, weightOf } from "./signs.ts";
+import { headsClause, LEFT_OUT, type Sign, weightOf } from "./signs.ts";
 import { misread, oneWord, type Stretch, tellingOf, type Vocabulary } from "./wording.ts";
 
 /** Letters two texts have in common in the same order. */
@@ -134,8 +134,6 @@ const BROKEN_OFF = 0.8;
 export const SURE = 120;
 /** With so much in common a line that has more at its beginning or its end is the same line, broken off in the other text. */
 const GOES_ON = 24;
-/** So much more in one reading is no slip of the other but words it left out: a few characters, or a word. */
-export const LEFT_OUT = 8;
 /** The most two lines have in common in one piece, a single sign that differs not counted; `at` is where it is in both. */
 function longestPiece(places: readonly number[], inA: Int32Array, b: readonly Sign[]) {
   let longest = { weight: 0, from: -1, to: -1 },

@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { sha256 } from "@amp/backend/lib/ids";
 import * as cheerio from "cheerio";
 import { type ExtractionProfile, readingNotices } from "../modules/policy/backend/core/extraction-parse.ts";
+import { withoutUnconfirmed } from "../modules/policy/backend/core/numbers.ts";
 import { proseFragments } from "../modules/policy/backend/domain/processing-fragments.ts";
 import { joinReadings } from "../modules/policy/backend/pipeline/reading/agreement.ts";
 import { missingAnnexes, spokenAnnexes } from "../modules/policy/backend/pipeline/reading/annexes.ts";
@@ -214,6 +215,99 @@ test("a letter misread is no other clause; a word that is another one or is miss
           [other, true],
         ],
       );
+});
+test("in a long paragraph, too, a word that begins otherwise or turns the clause round is another way to read the sentence", () => {
+  // What stands behind the sentence is the same in both readings, and long enough that no other paragraph can stand for it.
+  const es =
+      "; a tal efecto la autoridad de ejemplo llevará un registro en el que se asentarán las actuaciones, los antecedentes del caso y toda otra documentación que resulte útil para su seguimiento, conforme a las normas que se dicten.",
+    zh =
+      "；主管部门应当建立档案，记载检查的时间、地点、内容、发现的问题及其处理情况，并由检查人员和被检查单位的负责人签字，负责人拒绝签字的，检查人员应当记录在案并向上一级主管部门报告，同时向社会公布检查结果。";
+  const silent: string[] = [];
+  for (const [form, one, other] of [
+    ["Los derechos del titular son {} por acto entre vivos", "transferibles", "intransferibles"],
+    ["Se aplicará una multa en caso de {} de las obligaciones", "cumplimiento", "incumplimiento"],
+    ["El hecho deberá ser {} al titular de la concesión", "imputable", "inimputable"],
+    ["El titular presentará un informe {} de sus labores", "trimestral", "bimestral"],
+    ["Las obras quedan {} en el régimen de ejemplo", "incluidas", "excluidas"],
+    ["El área se ubica al {} de la ruta provincial", "este", "oeste"],
+    ["El área se ubica al {} de la ruta provincial", "noreste", "noroeste"],
+    ["La autoridad podrá {} al titular el pago del canon", "exigir", "eximir"],
+    ["Las facultades quedan {} por la presente", "delegadas", "derogadas"],
+    ["El {} responderá por los daños causados", "asegurador", "asegurado"],
+    ["El titular {}podrá ceder sus derechos a terceros", "", "no "],
+    ["Se presentará dentro de {} meses siguientes", "los", "dos"],
+    ["采矿权人{}得将采矿权转让给他人", "", "不"],
+    ["矿山企业应当在次{}报送统计报表", "日", "月"],
+    ["矿山企业应当{}月报送统计报表", "每", "三"],
+    ["矿井应当建立瓦斯{}采系统", "抽", "开"],
+    ["该区域内的地下水应当{}采", "限", "开"],
+    ["采矿权人应当按照通知{}缴采矿权出让收益", "停", "补"],
+  ] as const)
+    for (const tail of ["", /\p{Script=Han}/u.test(form) ? zh : es])
+      for (const [used, second] of [
+        [one, other],
+        [other, one],
+      ] as const) {
+        const [said, read] = [used, second].map((word) => form.replace("{}", word)) as [string, string],
+          { blocks } = joinReadings(pages(`${read}${tail || "."}`), pages(`${said}${tail || "."}`));
+        const [all, certain] = [texts({ blocks }).join("\n"), blocks.map(withoutUnconfirmed).join("\n")];
+        if (![said, read].every((sentence) => all.includes(sentence) && !certain.includes(sentence))) silent.push(`${said} | ${read}${tail ? " …" : ""}`);
+      }
+  assert.deepEqual(silent, []);
+  // A letter misread is a slip there as well, and no other form of a word makes another clause of it.
+  for (const [used, second] of [
+    ["La aplicación de la presente corresponde a la autoridad minera", "La aplicaclón de la presente corresponde a la autoridacl minera"],
+    ["La sanción será fijada por el evaluador de la autoridad", "La sanciou será fijada por el evaluadon de la autoridad"],
+    ["Los permisos otorgados al titular se inscriben en el registro", "Los permisos otorgado al titulares se inscriben en el registro"],
+  ] as const)
+    for (const [one, other] of [
+      [used, second],
+      [second, used],
+    ] as const)
+      assert.deepEqual(texts(joinReadings(pages(other + es), pages(one + es))), [one + es]);
+});
+test("a clause and the items below it find their places when each reading lacks some of them", () => {
+  // The other reading lacks the clause the items belong to; the items begin a list of their own, or go on with it.
+  for (const [text, own, others] of [
+    [
+      [
+        "第十一条 申请采矿权应当提交：",
+        "（一）申请书；",
+        "（二）范围图。",
+        "第十二条 申请变更应当提交：",
+        "（一）变更书；",
+        "（二）许可证；",
+        "（三）合同。",
+        "第十三条 本办法由某某省自然资源厅解释。",
+      ],
+      [4, 5],
+      [3],
+    ],
+    [["一、适用范围", "（一）探矿权。", "（二）采矿权。", "二、处罚标准", "（一）处五万元罚款。", "（二）吊销许可证。"], [4], [3]],
+    [["二、重点任务", "1.排查尾矿库。", "2.排查边坡。", "三、保障措施", "1.加强领导。", "2.加强督查。"], [4], [3]],
+    [
+      [
+        "ARTÍCULO 20.- Son faltas leves:",
+        "a) no llevar libros;",
+        "b) no colocar mojones.",
+        "ARTÍCULO 21.- Son faltas graves:",
+        "a) explotar fuera del área;",
+        "b) explotar sin permiso;",
+        "c) impedir la inspección.",
+        "ARTÍCULO 22.- Comuníquese.",
+      ],
+      [4, 5],
+      [3],
+    ],
+    [["ARTÍCULO 8.- El plan contendrá:", "i) el área;", "ii) el plazo;", "iii) la inversión.", "ARTÍCULO 9.- Comuníquese."], [2], [3]],
+  ] as [string[], number[], number[]][])
+    for (const [used, second] of [
+      [own, others],
+      [others, own],
+    ] as const) {
+      const without = (left: readonly number[]) => pages(text.filter((_, i) => !left.includes(i)).join("\n\n"));
+      assert.deepEqual(texts(joinReadings(without(second), without(used))), text);
+    }
 });
 test("two readings that each leave out another clause or a row give all of them, in their order", () => {
   const clauses = [
@@ -433,6 +527,9 @@ test("a caption at the end of a recognised page does not run into the text of th
       "Figura 1 Ubicación del área, departamento de ejemplo",
       "Figura 2a. Corte del área",
       "Organigrama del organismo",
+      "Gráfico: evolución del canon",
+      "Planilla 1. Valores",
+      "Vista general del área",
     ].map((caption) => [es, esRest, caption] as const),
     ...[
       "图1-1 矿区范围图",
@@ -442,7 +539,9 @@ test("a caption at the end of a recognised page does not run into the text of th
       "注1：以上金额均为人民币",
       "图例：1—露天采场",
       "图例",
+      "图例说明",
       "矿区范围示意图",
+      "图6 示例矿区投影图，比例1:2000",
       "表3 占用费标准，单位：元",
     ].map((caption) => [zh, zhRest, caption] as const),
   ]) {
@@ -1067,6 +1166,24 @@ test("a fetched file is the annex it says it is, and nothing stands in for anoth
     [["Descargar.pdf", canon.map((text) => text.replace("autoridad", "autoridacl").replace("Oficial", "Oficia1"))], canon, "es", "Anexo I"],
   ] as [[string, string[]], string[], string, string][])
     assert.deepEqual(told([file], blocks, language), [`正文提到的“${name}”没有取到，没有读。`], file[0]);
+  // A guide bears the name of the annex it explains, and an annex may be a guide.
+  const guided = (language: string, blocks: string[], ...files: [words: string, taken: boolean, text?: string[]][]) =>
+    missingAnnexes(
+      blocks.map((text) => ({ text })),
+      language,
+      files.map(([words, taken, text]) => ({ words, taken, text: (text ?? []).map((line) => ({ text: line })) })),
+    );
+  const [guide, listed] = [
+    ["《某某矿山管理办法》解读", "一、起草背景"],
+    ["现将《某某矿山管理办法》印发给你们。", "附件：某某矿山管理办法"],
+  ];
+  for (const own of [[], [["某某矿山管理办法.docx", false]], [["附件：某某矿山管理办法", false]]] as [string, boolean][][])
+    assert.deepEqual(guided("zh-CN", listed, ...own, [guide[0]!, true, guide]), ["正文提到的“某某矿山管理办法”没有取到，没有读。"]);
+  assert.deepEqual(guided("es", canon, ["Anexo I - Canon", false], ["Guía del Anexo I", true, ["Guía del Anexo I", "Uno"]]), [
+    "正文提到的“Anexo I”没有取到，没有读。",
+  ]);
+  assert.deepEqual(guided("zh-CN", ["附件：1.某某矿山管理办法", `2.${guide[0]}`], ["1.某某矿山管理办法", true, ["第一条"]], [guide[0]!, true, guide]), []);
+  assert.deepEqual(guided("es", canon, ["Anexo I", true, ["GUÍA PARA EL PAGO DEL CANON", "Uno"]]), []);
   // A regulation says much of what the resolution approving it says, and is its annex all the same.
   assert.deepEqual(
     told(

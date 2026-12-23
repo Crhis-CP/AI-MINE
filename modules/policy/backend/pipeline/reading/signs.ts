@@ -18,6 +18,8 @@ export type Sign = {
   letters?: string;
   /** Set on numbers; the number a clause begins with counts the text and is no quantity. */
   number?: "quantity" | "counter";
+  /** For the number of a clause how far down it counts, see LEVELS. */
+  level?: number;
   /** How much it says: a Chinese character two, a letter one. */
   weight: number;
 };
@@ -38,6 +40,22 @@ const COUNTER = new RegExp(
   ].join("|"),
   "gimu",
 );
+/**
+ * What counts the whole and what its parts, from the top down. Chinese documents have "（一）" under "一、", "1." under
+ * that and "（1）" at the end; of figures and letters either can be the part of the other, so letters come last.
+ */
+const LEVELS = [
+  /^第.+编|^t[íi]tulo|^anexo/iu,
+  /^第.+章|^cap/iu,
+  /^第.+节|^secci/iu,
+  /^第.+条|^art|^section/iu,
+  /^第/u,
+  new RegExp(`^${CHINESE}[^)）]`, "u"),
+  new RegExp(`^[（(]?\\s*${CHINESE}`, "u"),
+  /^\d+\s*[^\d)）]/u,
+  /^[（(]?\s*\d/u,
+  /^/u,
+];
 /** One reading writes "Ley N° 20.744", the other "Ley No 20.744" or "Nro. 20.744": before a number it is no word. */
 const NUMBER_SIGN = /(?<!\p{L})(?:N(?:[º°]|\.[ºo°]?|r?os?|[uú]ms?)?|n(?:[º°]|\.[ºo°]|ros?\.|[uú]ms?\.))\.?\s*(?=\d|\p{Lu}{1,6}-\d|[IVX]+(?!\p{L}))/gu;
 /** So many digits do not turn up in a second place by chance. */
@@ -53,9 +71,10 @@ export function signsOf(blocks: readonly { text: string }[]): Sign[] {
     const counters = [...text.matchAll(COUNTER)].flatMap((match) => {
       const [from, to] = [match.index, match.index + match[0].length];
       // A clause begins with it, or a sentence refers to it: "conforme al artículo 5" states the number 5.
-      if (!/(?:^|\n|[.;:。；：])\s*$/u.test(text.slice(Math.max(0, from - 20), from)) || /^\s*\p{Ll}{2}/u.test(match[0])) return [];
+      if (!/(?:^|\n|[.;:。；：])\s*$/u.test(text.slice(Math.max(0, from - 20), from)) || /^\s*(?![ivx]+\s*[)）.．])\p{Ll}{2}/u.test(match[0])) return [];
       const letters = folded.slice(from, to).replace(/[^\p{L}\p{N}]/gu, "");
-      return [{ from, to, is: letters.replace(/^(?:art(?:iculo|icle)?|section)(?=\d)/u, "art"), letters, number: "counter" as const, weight: 2 }];
+      const level = LEVELS.findIndex((pattern) => pattern.test(match[0].normalize("NFKC").trim()));
+      return [{ from, to, is: letters.replace(/^(?:art(?:iculo|icle)?|section)(?=\d)/u, "art"), letters, number: "counter" as const, level, weight: 2 }];
     });
     const quantities = written
       .filter(({ from }) => !counters.some((counter) => from >= counter.from && from < counter.to))
@@ -118,26 +137,38 @@ function clauseNumbers(sign: Sign | undefined): { figure?: number; letter?: numb
   };
 }
 /** Whether it is only a number, as the items of a list have, and not the word for a clause with it. */
-const isItem = (sign: Sign) => !/^(?:第|art|section|titulo|capitulo|seccion|anexo)/u.test(sign.is);
+const isItem = (sign: Sign) => sign.level! >= LEVELS.length - 5;
 /** Whether a clause has the number a list begins with: 1, a, i. */
 const isFirst = (sign: Sign) => {
   const { figure, letter, roman } = clauseNumbers(sign);
   return figure === 1 || letter === 0 || roman === 1;
 };
+/** By how much the number of one clause is above that of another one which counts the same way; null when they do not. */
+function countedFrom(x: Sign, y: Sign | undefined): number | null {
+  if (!headsClause(y) || x.level !== y!.level) return null;
+  const [one, two] = [clauseNumbers(x), clauseNumbers(y)];
+  for (const way of ["figure", "letter", "roman"] as const) if (one[way] !== undefined && two[way] !== undefined) return two[way] - one[way];
+  return null;
+}
 /**
- * Which of two lines stands first where each reading has one of them, with `next` behind both; true for `x`. Clauses go
- * by their numbers. The first item of a list stands behind the clause it belongs to, any other one before the next
- * clause. Words without a number stand before the clause, unless the next one follows and they are all it can have.
+ * Which of two lines stands first where each reading has one of them, with `next` behind both; true for `x`. Clauses
+ * that count the same way go by their numbers. Of two others one is an item of a list below the other: the first one of
+ * a list stands behind the clause it belongs to, and so does the one `next` goes on from; any other one stands before
+ * the next clause. Words without a number stand before the clause, unless the next one follows and they are all it can have.
  */
 export function standsBefore(x: Sign, y: Sign, next: Sign | undefined): boolean {
   if (!headsClause(x) && !headsClause(y)) return false;
   if (!headsClause(x) || !headsClause(y)) return headsClause(x) === (next !== undefined && headsClause(next) && !(isItem(next) && isFirst(next)));
-  if (isItem(x) !== isItem(y)) return isItem(x) !== isFirst(isItem(x) ? x : y);
-  const [one, two] = [clauseNumbers(x), clauseNumbers(y)];
-  for (const way of ["figure", "letter", "roman"] as const) if (one[way] !== undefined && two[way] !== undefined) return one[way] < two[way];
-  return false;
+  if (x.level === y.level) return (countedFrom(x, y) ?? 0) > 0;
+  const stays = (sign: Sign) => isFirst(sign) || countedFrom(sign, next) === 1,
+    lettered = LEVELS.length - 1,
+    either = isItem(x) && isItem(y) && (x.level === lettered || y.level === lettered);
+  const part = either ? [x, y].find(stays) : x.level! > y.level! ? x : y;
+  return part !== undefined && (part === x) !== stays(part);
 }
 
+/** So much more in one reading is no slip of the other but words it left out: a few characters, or a word. */
+export const LEFT_OUT = 8;
 export const weightOf = (signs: readonly Sign[]) => signs.reduce((sum, sign) => sum + sign.weight, 0);
 export const written = (signs: readonly Sign[]) => signs.map((sign) => sign.is).join("");
 /** The numbers signs state, as they are flagged when nothing confirms them. */

@@ -5,8 +5,7 @@
 import { sideBySide } from "./align.ts";
 import { isPageNumber } from "./edges.ts";
 import { joinText, type LayoutBlock } from "./layout.ts";
-import { LEFT_OUT } from "./lines.ts";
-import { headsClause, type Sign, signsOf, standsBefore, statedBy, weightOf } from "./signs.ts";
+import { headsClause, LEFT_OUT, type Sign, signsOf, standsBefore, statedBy, weightOf } from "./signs.ts";
 import type { Stretch, Vocabulary } from "./wording.ts";
 
 /**
@@ -141,13 +140,14 @@ export function sheetOf(used: Reading, other: readonly LayoutBlock[], certain: C
       words = wholeBlock(piece) ? source : { text: textOf(piece) };
     let place = partner;
     if (place === null) {
-      const { beside, within, parts, next } = around(piece);
+      const { beside, within, parts, next } = around(piece),
+        follows = last.line === first.line - 1;
       place = beside;
-      // Both readings have something of their own here.
-      if (last.line === first.line - 1 && !headsClause(first)) place = last.place;
+      // Both readings have something of their own here. A line stays behind the one it follows in the other reading.
+      if (follows && !headsClause(first)) place = last.place;
       else if (!within)
         for (const [block, signs] of parts) {
-          if (standsBefore(first, signs[0]!, next)) break;
+          if (!(follows && block <= last.place) && standsBefore(first, signs[0]!, next)) break;
           place = block;
         }
     }

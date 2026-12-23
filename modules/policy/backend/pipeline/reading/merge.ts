@@ -3,63 +3,75 @@
  * as a right one, and leaves a clause out without a word. So the better reading is the text, every line of the other
  * one is in the result as well, and a number counts only where both have it at the same place.
  */
-import { alike, LEFT_OUT, linesOf, SURE } from "./lines.ts";
+import { alike, linesOf, SURE } from "./lines.ts";
 import { type Certain, type ReadBlock, type Reading, sentencesOf, type Sheet, sheetOf } from "./sheet.ts";
-import { headsClause, type Sign, statedBy, weightOf } from "./signs.ts";
-import { misread, oneWord, type Stretch, type Vocabulary } from "./wording.ts";
+import { headsClause, LEFT_OUT, type Sign, statedBy, weightOf } from "./signs.ts";
+import { misread, oneWord, type Stretch, turnsRound, type Vocabulary } from "./wording.ts";
 
 export type { ReadBlock };
 
-/** Signs of a line the used reading does not have there; `instead` is what only the used one has in that place. */
-type Gap = Stretch & { instead: Stretch | null };
+/** A place in a line where the readings differ: signs of the other one, and `instead` what only the used one has there. Either may be nothing. */
+type Gap = Stretch & { instead: Stretch };
+const isEmpty = ({ from, to }: Stretch) => from === to;
 
 /** Two readings of one picture: the used one stands as it is, and what the other one says beyond it is given as well. */
 function completed(sheet: Sheet, vocabulary: Vocabulary): void {
   const { used, other, own, theirs, here, confirmed, known, elsewhere, isSpeck, paragraphOf, putIn } = sheet;
 
   /** What only the used reading has beside one of its signs, in the same line; a number the other one has otherwise is one of these. */
-  const only = (start: number, step: 1 | -1): Stretch | null => {
+  const only = (start: number, step: 1 | -1): Stretch => {
     let at = start + step;
     while (own[at]?.line === own[start]!.line && !confirmed(at)) at += step;
-    const [from, to] = step > 0 ? [start + 1, at] : [at + 1, start];
-    return to > from ? { from, to } : null;
+    return step > 0 ? { from: start + 1, to: at } : { from: at + 1, to: start };
   };
   const gapsOf = (line: Stretch): Gap[] => {
     const gaps: Gap[] = [];
-    for (let from = line.from, to = from; from < line.to; from = to + 1) {
+    for (let from = line.from, to = from; from <= line.to; from = to + 1) {
       to = from;
       while (to < line.to && !known(to)) to++;
-      if (to === from) continue;
-      const piece = theirs.slice(from, to),
-        beside = [from > line.from ? only(here[from - 1]!, 1) : null, to < line.to ? only(here[to]!, -1) : null].filter((one) => one !== null);
-      gaps.push({ from, to, instead: beside.find((one) => alike(own.slice(one.from, one.to), piece)) ?? beside[0] ?? null });
+      const beside = [...(from > line.from ? [only(here[from - 1]!, 1)] : []), ...(to < line.to ? [only(here[to]!, -1)] : [])],
+        filled = beside.filter((one) => !isEmpty(one)),
+        instead = filled.find((one) => alike(own.slice(one.from, one.to), theirs.slice(from, to))) ?? filled[0] ?? beside[0];
+      if (instead && (to > from || !isEmpty(instead))) gaps.push({ from, to, instead });
     }
     return gaps;
   };
-  /** A few letters at the end of a word are how it was read; words, numbers and characters are missing where they are not. */
+  /** Words, numbers and characters are missing where they are not; a few letters of a word are how it was read. */
   const tells = (signs: readonly Sign[], { from, to }: Stretch): boolean =>
     weightOf(signs.slice(from, to)) >= LEFT_OUT ||
     signs.slice(from, to).some((sign) => sign.number || sign.weight > 1) ||
     (!oneWord(signs[from - 1], signs[from]) && !oneWord(signs[to - 1], signs[to]));
+  /** Whether the readings have other words at a place, and none of them misread; words that only one of them has are other words where they turn the clause round. */
+  const differs = (gap: Gap, sure: boolean): boolean => {
+    const [signs, more] = isEmpty(gap.instead) ? [theirs, gap] : [own, gap.instead];
+    if ((isEmpty(gap) || isEmpty(gap.instead)) && tells(signs, more)) return turnsRound(signs, more);
+    return !misread(own, gap.instead, theirs, gap, vocabulary, sure);
+  };
+  /** The sign of the other reading that a place where it has nothing belongs to: the one before it, unless the used one ends a sentence there. */
+  const holderOf = ({ from, instead }: Gap, line: Stretch): number => {
+    const [before, first] = [from > line.from ? own[here[from - 1]!] : undefined, own[instead.from]!];
+    const ends = !before || (from < line.to && /[.;:。；：！？!?…]/u.test(used[first.block]?.text.slice(before.to, first.from) ?? ""));
+    return ends ? from : from - 1;
+  };
 
   /**
    * Whether a sentence says something else than the used reading has there: other words that are not those misread,
    * words missing in several places, or another number. In one long paragraph a number alone is only marked: what is
    * the same around it says that it was misread, not which of the two is right.
    */
-  const saysMore = (sentence: Stretch, gaps: readonly Gap[], inTable: boolean, sure: boolean): boolean => {
+  const saysMore = (sentence: Stretch, line: Stretch, gaps: readonly Gap[], inTable: boolean, sure: boolean): boolean => {
     let missing = 0,
       places = 0;
     const isNumber = (signs: readonly Sign[], { from, to }: Stretch) => to - from === 1 && signs[from]!.number === "quantity";
     for (const gap of gaps) {
-      if (gap.to <= sentence.from || sentence.to <= gap.from) continue;
-      if (gap.instead) {
-        if (!(sure && isNumber(own, gap.instead) && isNumber(theirs, gap)) && !misread(own, gap.instead, theirs, gap, vocabulary, sure)) return true;
-      } else if (tells(theirs, gap)) {
-        if (inTable) return true;
-        places++;
-        missing += weightOf(theirs.slice(Math.max(gap.from, sentence.from), Math.min(gap.to, sentence.to)));
-      }
+      const { from, to } = isEmpty(gap) ? { from: holderOf(gap, line), to: holderOf(gap, line) + 1 } : gap;
+      if (to <= sentence.from || sentence.to <= from) continue;
+      if (sure && isNumber(own, gap.instead) && isNumber(theirs, gap)) continue;
+      if (differs(gap, sure)) return true;
+      if (!isEmpty(gap.instead) || !tells(theirs, gap)) continue;
+      if (inTable) return true;
+      places++;
+      missing += weightOf(theirs.slice(Math.max(gap.from, sentence.from), Math.min(gap.to, sentence.to)));
     }
     return places > 1 && missing >= LEFT_OUT;
   };
@@ -91,8 +103,8 @@ function completed(sheet: Sheet, vocabulary: Vocabulary): void {
       else if (here[j]! >= 0) numbers.differ++;
     const gaps = gapsOf(line).filter((gap) => !elsewhere(gap, false)),
       sure = numbers.sure >= SURE * Math.max(1, numbers.differ),
-      told = sentencesOf(theirs, line, other[block]!).filter((sentence) => saysMore(sentence, gaps, inTable, sure)),
-      lacking = gaps.filter((gap) => !gap.instead && tells(theirs, gap) && !told.some((sentence) => sentence.from < gap.to && gap.from < sentence.to));
+      told = sentencesOf(theirs, line, other[block]!).filter((sentence) => saysMore(sentence, line, gaps, inTable, sure)),
+      lacking = gaps.filter((gap) => isEmpty(gap.instead) && tells(theirs, gap) && !told.some((sentence) => sentence.from < gap.to && gap.from < sentence.to));
     // A line that says something else in one place and more in another is no longer the same line with words left out.
     if (told.length && lacking.length) told.splice(0, told.length, line);
     for (let k = 0, next = 1; k < told.length; k = next++) {

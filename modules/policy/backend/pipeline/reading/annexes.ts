@@ -316,10 +316,14 @@ const repeats = (file: readonly AnnexBlock[], body: readonly AnnexBlock[]) =>
     body.map((block) => block.text),
     file.map((block) => block.text).join("\n"),
   );
-/** What a file that is no annex calls itself: a guide to the document, or a norm with a number of its own. */
-const NO_ANNEX =
-  /^(?:《[^》]{2,80}》\s*)?(?:(?:政策|文件)?(?:解读|图解|问答)|一图读懂)|^(?:preguntas\s+frecuentes|gu[íi]a|infograf[íi]a|gacetilla|comunicado|instructivo)\b|^(?:resoluci[óo]n|decreto|ley|disposici[óo]n|decisi[óo]n)\b[^\d,;.]{0,40}(?:n(?:ro|[°º])?[°º.]*\s*)?\d/iu;
-const isNoAnnex = (file: LinkedFile) => [file.words, file.text?.[0]?.text ?? ""].some((words) => NO_ANNEX.test(words.normalize("NFKC").trim()));
+/** What a file calls itself that explains a document or an annex, whose name it bears. */
+const GUIDE =
+  /^(?:《[^》]{2,80}》\s*)?(?:(?:政策|文件)?(?:解读|图解|问答)|一图读懂)|^(?:preguntas\s+frecuentes|gu[íi]a|infograf[íi]a|gacetilla|comunicado|instructivo)\b/iu;
+/** A norm with a number of its own. */
+const NORM = /^(?:resoluci[óo]n|decreto|ley|disposici[óo]n|decisi[óo]n)\b[^\d,;.]{0,40}(?:n(?:ro|[°º])?[°º.]*\s*)?\d/iu;
+const callsItself = (kind: RegExp, file: LinkedFile) =>
+  !linksAnnex(file.words) && [file.words, file.text?.[0]?.text ?? ""].some((words) => kind.test(words.normalize("NFKC").trim()));
+const isGuide = (file: LinkedFile) => callsItself(GUIDE, file);
 
 /**
  * The annexes a fetched file holds, by what it says itself: the words that link it; or the heading it begins with and
@@ -327,8 +331,9 @@ const isNoAnnex = (file: LinkedFile) => [file.words, file.text?.[0]?.text ?? ""]
  * of its own, so a heading further on says nothing where the file does not begin with one.
  */
 function heldBy(file: LinkedFile, body: readonly AnnexBlock[], language: string): Set<string> {
-  const held = new Set<string>(),
-    text = file.text ?? [],
+  const held = new Set<string>();
+  if (isGuide(file)) return held;
+  const text = file.text ?? [],
     byWords = annexKey(file.words),
     first = text.slice(0, 2).findIndex((block) => isHeadingIn(language, block.text)),
     keys = text.flatMap((block) => (isHeadingIn(language, block.text) ? [annexKey(block.text) ?? ""] : []));
@@ -348,7 +353,7 @@ const isHeadingIn = (language: string, text: string) =>
 /** How much of an annex's title a file goes by, in letters: its link says it, or its text begins with it. */
 function namedLike(title: string | undefined, file: LinkedFile): number {
   const name = plain(title?.replace(/\.[a-z]{2,4}$/iu, "") ?? "");
-  if (name.length < 2) return 0;
+  if (name.length < 2 || (isGuide(file) && !GUIDE.test(title!.normalize("NFKC").trim()))) return 0;
   const words = plain(file.words.replace(/\.[a-z]{2,4}$/iu, "").replace(/^\s*(?:附\s*件)?\s*[\d一二三四五六七八九十]{0,3}\s*[.、:：]?\s*/u, "")),
     lines = (file.text ?? []).slice(0, 4).map((block) => plain(block.text.replace(/^\s*附\s*件\s*[\d一二三四五六七八九十]{0,3}\s*[.、:：]?/u, ""))),
     start = lines.join("");
@@ -384,7 +389,7 @@ export function missingAnnexes(body: readonly AnnexBlock[], language: string, fi
     return false;
   });
   // What is left may be any of the annexes, but not the document over again.
-  const spare = others.filter(({ file }) => !isNoAnnex(file) && !repeats(file.text ?? [], body)).length,
+  const spare = others.filter(({ file }) => !isGuide(file) && !callsItself(NORM, file) && !repeats(file.text ?? [], body)).length,
     // A link to a file nobody fetched leads to an annex the text speaks of, or to a file of its own.
     linked = files.filter((file) => !file.taken).map((file) => ({ file, key: annexKey(file.words), name: titled(file.words) })),
     gone: Annex[] = [];
