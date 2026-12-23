@@ -8,6 +8,10 @@ the layer route chose, the server reserved room for, and the registry will tag r
 - otherwise the layer route's rule: the newest run that pushed an image (an unexpired registry-release artifact), with
   its own four files, or nothing;
 - when no run pushed one, the newest push of main. A run by hand that pushed nothing is never used.
+
+A run that pushed an image counts however it ended (TASK-1051): the jobs after the push rehearse, sign and watch the
+automatic release, and the manual one is needed most when they fail. They may also be run again alone, which raises the
+run's attempt and leaves the files of the earlier one where they are.
 """
 import argparse
 import json
@@ -56,6 +60,12 @@ def newest_first(runs):
     return sorted(runs, key=lambda r: (r.get("run_started_at") or r.get("created_at") or "", r["id"]), reverse=True)
 
 
+def attempts(runs):
+    """Each run once per attempt, the last one first, as if it were a run of its own. GitHub tells only how the last one ended."""
+    return [{**run, "run_attempt": number, "conclusion": run["conclusion"] if number == run["run_attempt"] else None}
+            for run in runs for number in range(run["run_attempt"], 0, -1)]
+
+
 def artifact(sha, run, prefix):
     """The run's unexpired artifact of this attempt with that prefix: one, none (None), or an error when ambiguous."""
     name = f"{prefix}-{sha}-attempt-{run['run_attempt']}"
@@ -68,16 +78,17 @@ def choose(sha, candidates, run_id=None, attempt=None):
     """The run and its four-file artifact (see the module docstring), and whether it pushed an image."""
     if run_id is not None:
         bound = [r for r in candidates if str(r["id"]) == str(run_id) and str(r["run_attempt"]) == str(attempt)]
-        require(bound, f"Run {run_id} attempt {attempt} is not a successful full main verification of this SHA")
+        published = bool(bound) and artifact(sha, bound[0], "registry-release") is not None
+        require(published or bound and bound[0]["conclusion"] == "success", f"Run {run_id} attempt {attempt} is not a successful full main verification of this SHA")
         item = artifact(sha, bound[0], "verified-release")
         require(item is not None, f"The four files of run {run_id} attempt {attempt} are missing or expired")
-        return bound[0], item, artifact(sha, bound[0], "registry-release") is not None
+        return bound[0], item, published
     for run in newest_first(candidates):
         if artifact(sha, run, "registry-release") is not None:
             item = artifact(sha, run, "verified-release")
             require(item is not None, f"The four files of run {run['id']}, which pushed this commit's image, are missing or expired")
             return run, item, True
-    for run in newest_first([r for r in candidates if r["event"] == "push"]):
+    for run in newest_first([r for r in candidates if r["event"] == "push" and r["conclusion"] == "success"]):
         item = artifact(sha, run, "verified-release")
         if item is not None:
             return run, item, False
@@ -107,11 +118,11 @@ def fetch(sha, directory, run_id=None, attempt=None):
     require(re.fullmatch(r"[a-f0-9]{40}", sha), "Expected a full commit SHA")
     require((run_id is None) == (attempt is None), "--run and --attempt go together")
     tree = api("git/commits/" + sha)["tree"]["sha"]
-    runs = listed(api, "actions/workflows/verify.yml/runs?branch=main&status=success&head_sha=" + sha, "workflow_runs")
+    runs = listed(api, "actions/workflows/verify.yml/runs?branch=main&head_sha=" + sha, "workflow_runs")
     candidates = [r for r in runs if r["head_sha"] == sha and r["head_branch"] == "main" and r["event"] in ("push", "workflow_dispatch")
-                  and r["conclusion"] == "success" and r["head_repository"]["full_name"] == REPO]
-    require(candidates, "No successful full main verification for this SHA")
-    run, item, published = choose(sha, candidates, run_id, attempt)
+                  and r["head_repository"]["full_name"] == REPO]
+    require(candidates, "No full main verification for this SHA")
+    run, item, published = choose(sha, attempts(candidates), run_id, attempt)
     directory.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=directory.parent) as temporary:
         tmp = Path(temporary)
