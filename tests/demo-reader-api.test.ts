@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { schemas } from "@amp/contracts/http/public";
 import { V3Feed, V3ItemDetail, V3NewsMap, V3Problem, V3Timeline } from "@amp/contracts/http/v3";
 import type { HotResponse, StoryDetail } from "@amp/contracts/site";
+import { V3LawBrief, V3LawChanges, V3LawDates, V3LawDocuments, V3LawProgress, V3LawRuleSet, V3LawRuleSets } from "@amp/contracts/http/laws";
 import { startDemoReaderApi } from "../e2e/demo-api.ts";
 
 test("demo API answers the reader reads with contract-valid synthetic data and refuses writes", async (t) => {
@@ -114,4 +115,25 @@ test("demo API answers the rewritten reader's v3 reads from the same demo items"
   // Every listed card opens: the article page's v3 detail exists for each, the country block's items included.
   for (const id of [...ids(all), ...ids(local)]) assert.equal(V3ItemDetail.parse(await get(`/api/v3/items/${id}`)).id, id);
   assert.equal((await fetch(`${api.url}/api/v3/items/not-in-demo`)).status, 404);
+});
+
+// 法律法规各页（TASK-1070）：演示接口用真实底账，每一种回答都合契约，列出来的每一份都打得开。
+test("demo API answers the law reads from the register and the demo policies", async (t) => {
+  const api = await startDemoReaderApi(0);
+  t.after(api.close);
+  const get = async (path: string) => (await fetch(`${api.url}/api/v3/policies/${path}`)).json();
+  const changes = V3LawChanges.parse(await get("changes"));
+  assert.ok(changes.lead && changes.recent.length > 0 && changes.earlier.length > 0);
+  assert.ok(V3LawDates.parse(await get("dates")).total > 0);
+  const sets = V3LawRuleSets.parse(await get("rule-sets"));
+  for (const set of sets.items) assert.equal(V3LawRuleSet.parse(await get(`rule-sets/${set.id}`)).set.id, set.id);
+  const rigi = V3LawRuleSet.parse(await get("rule-sets/ar-rigi?on=2025-01-01"));
+  assert.equal(rigi.on, "2025-01-01");
+  const documents = V3LawDocuments.parse(await get("documents?page_size=100"));
+  assert.ok(documents.items.length > 0 && documents.items.some((row) => row.basis === "automatic"));
+  for (const row of documents.items.slice(0, 20)) assert.equal(V3LawBrief.parse(await get(`${row.id}/brief`)).id, row.id);
+  const progress = V3LawProgress.parse(await get("progress?ids=ar-rigi,ar-decreto-1366-2026,none"));
+  assert.deepEqual([progress.items.map((item) => item.kind), progress.unavailable_ids], [["rule_set", "document"], ["none"]]);
+  for (const path of ["changes?days=1", "documents?status=unheard"]) assert.equal((await fetch(`${api.url}/api/v3/policies/${path}`)).status, 400, path);
+  for (const path of ["rule-sets/none", "none/brief"]) assert.equal((await fetch(`${api.url}/api/v3/policies/${path}`)).status, 404, path);
 });

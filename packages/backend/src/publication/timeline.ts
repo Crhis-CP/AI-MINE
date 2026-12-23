@@ -369,4 +369,5 @@ export async function nextRelease(q: TimelineQuery, now: Date): Promise<string |
 
 // Policy HTTP composition uses this existing frozen publication entry.
 export { listPolicies, policyScope, policyDetail, policyReading, policyHistory, policyThread, PolicyReadError } from "./policies.ts";
+export { lawBrief, lawChanges, lawDates, lawDocuments, lawProgress, lawRuleSet, lawRuleSets } from "./policies.ts";
 export { listPolicyReports, policyReport } from "./policies-reports.ts";
