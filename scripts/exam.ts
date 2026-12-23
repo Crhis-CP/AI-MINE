@@ -7,17 +7,23 @@
 //     + gold/<batch>/*.owner.jsonl   the Owner's answers, which settle a sampled case alone wherever they name one
 //   exams/<set>/<batch>/set.json + items.jsonl + labels.<judge>.jsonl          partition sets (认事: which event a card reports)
 //     + recorded.<name>.jsonl   a grouping production recorded for the same items, one {"item": …, "group": …} per line
-// --candidate holds another grouping of a partition set's items against the same labels: a file of the same shape,
-// written by an offline replay of a candidate rule. The report carries counts and the judges' own event labels, no
+//   the same files with "kind": "facts"                                        questions with one standard answer (法规题库);
+//     recorded.<name>.jsonl then holds what a reader was told, one {"item": …, "answer": …} per line, null when nothing
+// A set of any other kind is named in the report as one this command cannot read yet.
+// --candidate holds another file of the same shape as recorded.<name>.jsonl against the same labels, written by an
+// offline replay of a candidate rule. The report carries counts, question numbers and the judges' own event labels, no
 // titles; a provisional reading (one judge only) is internal and never goes on the public board.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import {
+  type FactCount,
+  type FactReading,
   latestAnswers,
   OWNER,
   type PartitionReading,
+  readFacts,
   readPartition,
   readYesNo,
   sampleMonth,
@@ -40,10 +46,17 @@ const SampleRow = z.object({
   window_end: z.string().min(1),
 });
 const JudgementRow = z.object({ case: z.string().min(1), judge: z.string().min(1), answer: z.boolean() });
-const SetFile = z.object({ set: z.string().min(1), batch: z.string().min(1), kind: z.literal("partition"), title: z.string().min(1) });
+const SetFile = z.object({ set: z.string().min(1), batch: z.string().min(1), kind: z.string().min(1), title: z.string().min(1) });
+type SetFile = z.infer<typeof SetFile>;
 const ItemRow = z.object({ item: z.string().min(1) });
 const LabelRow = z.object({ item: z.string().min(1), judge: z.string().min(1), event: z.string().min(1) });
 const GroupRow = z.object({ item: z.string().min(1), group: z.string().min(1).nullable() });
+/** A question may list the options it is asked with; its standard answer is then one of them. */
+const FactRow = z.object({ item: z.string().min(1), critical: z.boolean(), options: z.record(z.string().min(1), z.string().min(1)).optional() });
+const FactLabelRow = z.object({ item: z.string().min(1), judge: z.string().min(1), answer: z.string().min(1) });
+/** What a candidate says to one question: null when it says nothing, OTHER when it says something no option says. */
+const ToldRow = z.object({ item: z.string().min(1), answer: z.string().min(1).nullable() });
+const OTHER = "other";
 
 /** A JSON Lines file, every line checked; a bad line names its file and number. */
 function readLines<T>(file: string, schema: z.ZodType<T>): T[] {
@@ -165,6 +178,30 @@ export function parseCandidate(text: string): Candidate {
   return { set: match[1]!, batch: match[2]!, name: match[3]!, file: match[4]! };
 }
 
+/** Every set under exams/ with a set.json, which must name the folder it lies in. */
+function examSets(evalDir: string): Array<{ dir: string; meta: SetFile }> {
+  return directories(path.join(evalDir, "exams")).flatMap((set) =>
+    directories(path.join(evalDir, "exams", set)).flatMap((batch) => {
+      const dir = path.join(evalDir, "exams", set, batch);
+      if (!existsSync(path.join(dir, "set.json"))) return [];
+      const meta = SetFile.parse(JSON.parse(readFileSync(path.join(dir, "set.json"), "utf8")));
+      if (meta.set !== set || meta.batch !== batch) throw new Error(`${dir}/set.json names ${meta.set}/${meta.batch}`);
+      return [{ dir, meta }];
+    }),
+  );
+}
+
+/** The files held against a set's labels: every recorded.<name>.jsonl beside it, then the candidates. */
+function heldAgainst(dir: string, candidates: readonly Candidate[]): Array<{ name: string; file: string }> {
+  const recorded = readdirSync(dir)
+    .sort()
+    .flatMap((file) => {
+      const name = /^recorded\.([\w@-]+)\.jsonl$/.exec(file)?.[1];
+      return name ? [{ name, file: path.join(dir, file) }] : [];
+    });
+  return [...recorded, ...candidates];
+}
+
 /** One grouping file: the group of every item it names; an item it leaves out, or gives null, stands alone. */
 function readGrouping(file: string, ids: readonly string[], where: string): Map<string, string | null> {
   const rows = readLines(file, GroupRow);
@@ -173,36 +210,93 @@ function readGrouping(file: string, ids: readonly string[], where: string): Map<
   return new Map(rows.map((row) => [row.item, row.group]));
 }
 
-/** The partition sets under exams/ that somebody has labelled. */
-export function readPartitionSets(evalDir: string, candidates: readonly Candidate[] = []): PartitionSetReading[] {
-  const out: PartitionSetReading[] = [];
+/** One partition set; null while nobody has labelled it. */
+function readPartitionSet(dir: string, meta: SetFile, candidates: readonly Candidate[]): PartitionSetReading | null {
+  const where = `${meta.set}/${meta.batch}`;
+  const ids = readLines(path.join(dir, "items.jsonl"), ItemRow).map((row) => row.item);
+  const labels = new Map<string, Map<string, string>>();
+  for (const [item, byJudge] of latestAnswers(judgeFiles(dir, "labels", LabelRow), (row) => row.item))
+    for (const [judge, row] of byJudge) labels.set(judge, (labels.get(judge) ?? new Map<string, string>()).set(item, row.event));
+  if (!labels.size) return null;
+  const groupings: Array<{ name: string; grouping: Map<string, string | null> }> = [
+    { name: "card", grouping: new Map() },
+    ...heldAgainst(dir, candidates).map(({ name, file }) => ({ name, grouping: readGrouping(file, ids, where) })),
+  ];
+  const first = [...labels.keys()].sort()[0]!;
+  const readings = groupings.map(({ name, grouping }) => ({ name, reading: readPartition(ids, labels, grouping) }));
+  const named = readings.flatMap(({ reading }) => [...reading.split.worst, ...reading.merged.worst].map((entry) => entry.items[0]!));
+  return {
+    set: meta.set,
+    batch: meta.batch,
+    title: meta.title,
+    groupings: readings,
+    labels: Object.fromEntries(named.map((item) => [item, labels.get(first)!.get(item)!])),
+  };
+}
+
+export interface FactSetReading {
+  set: string;
+  batch: string;
+  title: string;
+  items: number;
+  critical: number;
+  /** One reading per sitting: what production recorded, then candidates. Empty while nobody has sat it. */
+  sittings: Array<{ name: string; reading: FactReading }>;
+}
+
+/** One set of questions with standard answers; null while nobody has answered it. */
+function readFactSet(dir: string, meta: SetFile, candidates: readonly Candidate[]): FactSetReading | null {
+  const items = readLines(path.join(dir, "items.jsonl"), FactRow);
+  const options = new Map(items.map((row) => [row.item, row.options]));
+  const labels = judgeFiles(dir, "labels", FactLabelRow);
+  if (!labels.length) return null;
+  /** An answer to a question of the set: one of its options where it has any, or what else such an answer may be. */
+  const check = (where: string, item: string, answer: string | null, besides: ReadonlyArray<string | null> = []) => {
+    if (!options.has(item)) throw new Error(`${where}: ${item} is not a question of ${meta.set}/${meta.batch}`);
+    const allowed = options.get(item);
+    if (allowed && !besides.includes(answer) && !(answer !== null && answer in allowed)) throw new Error(`${where}: ${item} has no option ${answer}`);
+  };
+  for (const row of labels) check(path.join(dir, `labels.${row.judge}.jsonl`), row.item, row.answer);
+  return {
+    set: meta.set,
+    batch: meta.batch,
+    title: meta.title,
+    items: items.length,
+    critical: items.filter((row) => row.critical).length,
+    sittings: heldAgainst(dir, candidates).map(({ name, file }) => {
+      const told = readLines(file, ToldRow);
+      for (const row of told) check(file, row.item, row.answer, [null, OTHER]);
+      return { name, reading: readFacts(items, labels, new Map(told.map((row) => [row.item, row.answer]))) };
+    }),
+  };
+}
+
+export interface SetReadings {
+  partitions: PartitionSetReading[];
+  facts: FactSetReading[];
+  /** Sets of a kind this command has no reading for yet. */
+  unread: Array<{ set: string; batch: string; kind: string }>;
+}
+
+/** Every set under exams/ that somebody has labelled, each read the way its kind says. */
+export function readSets(evalDir: string, candidates: readonly Candidate[] = []): SetReadings {
+  const out: SetReadings = { partitions: [], facts: [], unread: [] };
   const used = new Set<Candidate>();
-  for (const set of directories(path.join(evalDir, "exams"))) {
-    for (const batch of directories(path.join(evalDir, "exams", set))) {
-      const dir = path.join(evalDir, "exams", set, batch);
-      if (!existsSync(path.join(dir, "set.json"))) continue;
-      const meta = SetFile.parse(JSON.parse(readFileSync(path.join(dir, "set.json"), "utf8")));
-      if (meta.set !== set || meta.batch !== batch) throw new Error(`${dir}/set.json names ${meta.set}/${meta.batch}`);
-      const items = readLines(path.join(dir, "items.jsonl"), ItemRow);
-      const ids = items.map((row) => row.item);
-      const labels = new Map<string, Map<string, string>>();
-      for (const [item, byJudge] of latestAnswers(judgeFiles(dir, "labels", LabelRow), (row) => row.item))
-        for (const [judge, row] of byJudge) labels.set(judge, (labels.get(judge) ?? new Map<string, string>()).set(item, row.event));
-      if (!labels.size) continue;
-      const groupings: Array<{ name: string; grouping: Map<string, string | null> }> = [{ name: "card", grouping: new Map() }];
-      for (const name of readdirSync(dir).sort()) {
-        const recorded = /^recorded\.([\w@-]+)\.jsonl$/.exec(name)?.[1];
-        if (recorded) groupings.push({ name: recorded, grouping: readGrouping(path.join(dir, name), ids, `${set}/${batch}`) });
-      }
-      for (const candidate of candidates.filter((c) => c.set === set && c.batch === batch)) {
-        used.add(candidate);
-        groupings.push({ name: candidate.name, grouping: readGrouping(candidate.file, ids, `${set}/${batch}`) });
-      }
-      const first = [...labels.keys()].sort()[0]!;
-      const readings = groupings.map(({ name, grouping }) => ({ name, reading: readPartition(ids, labels, grouping) }));
-      const named = readings.flatMap(({ reading }) => [...reading.split.worst, ...reading.merged.worst].map((entry) => entry.items[0]!));
-      out.push({ set, batch, title: meta.title, groupings: readings, labels: Object.fromEntries(named.map((item) => [item, labels.get(first)!.get(item)!])) });
+  for (const { dir, meta } of examSets(evalDir)) {
+    const own = candidates.filter((candidate) => candidate.set === meta.set && candidate.batch === meta.batch);
+    if (meta.kind === "partition") {
+      const reading = readPartitionSet(dir, meta, own);
+      if (!reading) continue;
+      out.partitions.push(reading);
+    } else if (meta.kind === "facts") {
+      const reading = readFactSet(dir, meta, own);
+      if (!reading) continue;
+      out.facts.push(reading);
+    } else {
+      out.unread.push({ set: meta.set, batch: meta.batch, kind: meta.kind });
+      continue;
     }
+    for (const candidate of own) used.add(candidate);
   }
   const unused = candidates.find((candidate) => !used.has(candidate));
   if (unused) throw new Error(`--candidate ${unused.set}/${unused.batch}: no such labelled set under exams/`);
@@ -213,8 +307,8 @@ const percent = (rate: number) => `${(rate * 100).toFixed(1)}%`;
 const VERDICT = { met: "达标", not_met: "未达标", too_few: "样本不足" } as const;
 const GROUPING: Record<string, string> = { card: "每张卡单独一行", story: "系统的事件编号" };
 
-/** The report as Markdown: counts, bounds and the judges' own event labels; no titles. */
-export function renderReport(weekly: readonly WeeklyReading[], sets: readonly PartitionSetReading[], generatedAt: string): string {
+/** The report as Markdown: counts, bounds, question numbers and the judges' own event labels; no titles. */
+export function renderReport(weekly: readonly WeeklyReading[], sets: SetReadings, generatedAt: string): string {
   const lines = [
     `# 考试读数（${generatedAt}）`,
     "",
@@ -246,7 +340,7 @@ export function renderReport(weekly: readonly WeeklyReading[], sets: readonly Pa
       );
     }
   }
-  for (const set of sets) {
+  for (const set of sets.partitions) {
     const [first] = set.groupings;
     const reading = first!.reading;
     const events = reading.events === reading.eventsAtLeast ? `${reading.events}` : `${reading.eventsAtLeast}～${reading.events}`;
@@ -269,7 +363,39 @@ export function renderReport(weekly: readonly WeeklyReading[], sets: readonly Pa
       for (const group of r.merged.worst) lines.push("", `- ${GROUPING[name] ?? name}：含“${set.labels[group.items[0]!]}”的一行混了 ${group.events} 件事。`);
     }
   }
-  if (!weekly.length && !sets.length) lines.push("", "没有读到任何题库。");
+  for (const set of sets.facts) {
+    const judges = set.sittings[0]?.reading.judges ?? [];
+    lines.push(
+      "",
+      `## 标准答案题 · ${set.set}/${set.batch}`,
+      "",
+      `${set.title}。${set.items} 道题，其中关键题 ${set.critical} 道${judges.length ? `；判定方：${judges.join("、")}${judges.length === 1 && judges[0] !== OWNER ? "（只有一方，临时读数）" : ""}` : ""}。`,
+      "",
+    );
+    if (!set.sittings.length) {
+      lines.push("还没有考过。");
+      continue;
+    }
+    lines.push("| 作答 | 口径 | 关键题：对 | 错 | 没讲到 | 其他题：对 | 错 | 没讲到 | 没判完的题 |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+    const cells = (count: Record<"critical" | "other", FactCount>) =>
+      [count.critical, count.other].flatMap((group) => [group.right, group.wrong.length, group.untold.length]).join(" | ");
+    for (const { name, reading: r } of set.sittings) {
+      if (r.decided) lines.push(`| ${name} | 已定 | ${cells(r.decided)} | ${r.open + r.single + r.either} |`);
+      if (r.provisional) lines.push(`| ${name} | 临时 | ${cells(r.provisional)} | ${r.open + r.either} |`);
+    }
+    for (const { name, reading: r } of set.sittings) {
+      const count = r.provisional ?? r.decided;
+      const wrong = count ? [...count.critical.wrong, ...count.other.wrong] : [];
+      const untold = count ? [...count.critical.untold, ...count.other.untold] : [];
+      if (wrong.length) lines.push("", `- ${name} 答错：${wrong.join("、")}。`);
+      if (untold.length) lines.push("", `- ${name} 没讲到：${untold.join("、")}。`);
+    }
+  }
+  if (sets.unread.length) {
+    lines.push("", "## 还读不了的题库", "");
+    for (const set of sets.unread) lines.push(`- ${set.set}/${set.batch}：题型 ${set.kind} 的读法还没有。`);
+  }
+  if (!weekly.length && !sets.partitions.length && !sets.facts.length && !sets.unread.length) lines.push("", "没有读到任何题库。");
   return `${lines.join("\n")}\n`;
 }
 
@@ -282,9 +408,11 @@ if (import.meta.main) {
     process.exit(2);
   }
   const weekly = readWeekly(values.eval);
-  const sets = readPartitionSets(values.eval, (values.candidate ?? []).map(parseCandidate));
+  const sets = readSets(values.eval, (values.candidate ?? []).map(parseCandidate));
   const generatedAt = new Date().toISOString();
-  const text = values.json ? `${JSON.stringify({ generated_at: generatedAt, weekly, sets }, null, 2)}\n` : renderReport(weekly, sets, generatedAt);
+  const text = values.json
+    ? `${JSON.stringify({ generated_at: generatedAt, weekly, sets: sets.partitions, facts: sets.facts, unread: sets.unread }, null, 2)}\n`
+    : renderReport(weekly, sets, generatedAt);
   if (values.out) writeFileSync(values.out, text, { mode: 0o600 });
   process.stdout.write(text);
 }

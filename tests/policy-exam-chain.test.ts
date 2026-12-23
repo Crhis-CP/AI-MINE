@@ -1,0 +1,260 @@
+// The policy exam makes its reader pages with modules/policy/backend/exam-chain.ts (TASK-1060), without a database. Here
+// the same official page and the same model replies go through it and through the real workflow (capture, triage, full
+// text, interpretation, publication, read interface), and what a reader reads has to come out the same: an exam that
+// graded another page than the one the site shows would be worth nothing. Synthetic pages and replies; no network.
+import { stub } from "./setup.ts";
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import { closeDb, sql } from "@amp/backend/db";
+import { config } from "@amp/backend/config";
+import { stopBoss } from "@amp/backend/jobs/queue";
+import { sha256 } from "@amp/backend/lib/ids";
+import { chatRequestBody } from "@amp/backend/providers/llm";
+import type { Policy } from "@amp/contracts/http/public";
+import { beijingDate } from "@amp/contracts/time";
+import { normalizeSourceTime } from "@amp/contracts/time-assertion";
+import { advancePolicyMaterial, discoverPolicyWorkflows, type PolicyAutomationPorts, readPolicyWorkflow } from "../modules/policy/backend/domain/automation.ts";
+import { capturePolicyMaterial } from "../modules/policy/backend/domain/capture.ts";
+import { loadPolicyInterpretation } from "../modules/policy/backend/domain/interpretation-runtime.ts";
+import { installPolicyQualityRelease } from "../modules/policy/backend/domain/quality.ts";
+import { policyInterpretationQualityRecipe } from "../modules/policy/backend/domain/references.ts";
+import { readerRecord } from "../modules/policy/backend/exam-chain.ts";
+import { type ReaderLine, readerLines } from "../modules/policy/backend/pipeline/exam/reader-text.ts";
+import { publishPolicyPublication } from "../modules/policy/backend/publication/policies-publish.ts";
+import { listPolicies, policyDetail } from "../modules/policy/backend/read.ts";
+import { readerPolicy } from "../modules/policy/backend/reader-copy.ts";
+import { documentFixture, type FixtureDocument } from "./policy-automation-fixture.ts";
+import { answer, interpretReply, triageReply } from "./policy-automation-provider.ts";
+import { installUsageFixtureForModel } from "./usage-protection-fixture.ts";
+
+type Payload = ReturnType<typeof JSON.parse>;
+interface Asked {
+  messages: Array<{ role: string; content: string }>;
+  max_tokens: number;
+}
+let replies: (input: Payload) => Payload = answer;
+let asked: Asked[] = [];
+/** One reply to one request, whoever sent it. */
+function respond(body: Asked) {
+  asked.push({ messages: body.messages, max_tokens: body.max_tokens });
+  return {
+    id: `synthetic-${asked.length}`,
+    model: "synthetic-model",
+    choices: [{ message: { content: JSON.stringify(replies(JSON.parse(body.messages.at(-1)!.content))) }, finish_reason: "stop" }],
+    usage: { prompt_tokens: 50, completion_tokens: 20 },
+  };
+}
+const provider = await stub(async (_hit, request) => respond(JSON.parse(request.body)));
+Object.assign(process.env, {
+  LLM_BASE_URL: `${provider.url}/v1`,
+  LLM_API_KEY: "synthetic-only",
+  LLM_MODEL: "synthetic-model",
+  COLLECT_ENABLED: "true",
+  COLLECT_POLICY_ENABLED: "true",
+  POLICY_TRIAGE_ENFORCE: "true",
+});
+config.modelCallsEnabled = true;
+await installUsageFixtureForModel("default", sql);
+after(async () => {
+  await stopBoss();
+  await provider.close();
+  await closeDb();
+});
+
+const today = beijingDate(Date.now());
+/** The page of the site: what the workflow publishes for this document, with the full interpretation qualified. */
+async function published(input: FixtureDocument) {
+  const f = await documentFixture(input);
+  const job = { lane: "policy" as const, sourceId: f.sourceId, materialId: f.materialId };
+  const ports: PolicyAutomationPorts = {
+    publish: publishPolicyPublication,
+    capture: (sourceId, materialId) => capturePolicyMaterial(sourceId, materialId, f.get),
+  };
+  await discoverPolicyWorkflows();
+  let row = (await readPolicyWorkflow(f.sourceId, f.materialId))!;
+  for (let turn = 0; turn < 20; turn++) {
+    await advancePolicyMaterial(job, row.stage, ports, { root: new AbortController().signal, collectionEnabled: true });
+    row = (await readPolicyWorkflow(f.sourceId, f.materialId))!;
+    if (row.stage === "acquire") break;
+  }
+  const requests = asked;
+  asked = [];
+  const loaded = row.fulltext_run_id && (await loadPolicyInterpretation(row.fulltext_run_id));
+  if (loaded) {
+    await installPolicyQualityRelease({
+      sourceIds: [f.sourceId],
+      languages: [loaded.run.snapshot.language],
+      fulltextRecipe: loaded.run.plan.context.recipeVersion,
+      interpretationRecipe: policyInterpretationQualityRecipe(loaded.recipeVersion),
+      models: loaded.models,
+      reviewedBy: "owner",
+      reviewEvidence: "SYNTHETIC isolated test qualification only; no actual Owner quality approval",
+      evaluationHash: sha256(`synthetic-only:${loaded.contentHash}`),
+      reviewedAt: new Date(Date.now() - 1000).toISOString(),
+      validUntil: new Date(Date.now() + 3600_000).toISOString(),
+    });
+    await publishPolicyPublication({ expressionId: row.expression_id!, fulltextRunId: row.fulltext_run_id! });
+  }
+  const card = (await listPolicies({ page: 1, page_size: 100 })).items.find((item) => item.original_url === f.url);
+  return { f, status: row.status, requests, policy: card ? await policyDetail(card.id, {}) : null };
+}
+/** The page of the exam: the same original through the chain, answered by the same replies. */
+async function sat(f: Awaited<ReturnType<typeof documentFixture>>, input: FixtureDocument) {
+  const record = await readerRecord(
+    { url: f.url, body: f.body, mediaType: f.mediaType, listedOn: input.date ?? null },
+    {
+      today,
+      triageEnforced: true,
+      sources: [{ id: f.sourceId, collect: { config: { policyProfile: f.profile } } as never }],
+      bodyIsAll: input.declaresAttachments !== false,
+    },
+    async ({ purpose: _purpose, attempt: _attempt, ...request }) =>
+      respond(chatRequestBody({ key: "default", model: "synthetic-model", jsonMode: true }, request) as unknown as Asked),
+  );
+  const requests = asked;
+  asked = [];
+  return { record, requests, policy: record.policy && readerPolicy(record.policy) };
+}
+/** What the page says of the document; the two clocks of the site itself (when it was made public, when last checked) are its own. */
+const said = (policy: Policy): ReaderLine[] =>
+  readerLines(policy).map((line) => ({ ...line, text: line.text.replace(/(本站公开|原文最近核对) [^·]+/gu, "$1 …") }));
+/** Each request by its fingerprint, with enough of it to tell which one it is. */
+const words = (requests: readonly Asked[]) =>
+  requests
+    .map((request) => `${sha256(JSON.stringify(request))} ${request.messages[0]!.content.slice(0, 20)} … ${request.messages.at(-1)!.content.slice(0, 80)}`)
+    .sort();
+
+async function parity(input: FixtureDocument) {
+  asked = [];
+  const site = await published(input);
+  const exam = await sat(site.f, input);
+  assert.deepEqual(words(exam.requests), words(site.requests), "the model is asked the same things in the same words");
+  assert.equal(!!exam.policy, !!site.policy, `both show it or neither: ${exam.record.state} / ${site.status}`);
+  if (!site.policy || !exam.policy) return { ...exam, lines: [] };
+  assert.equal(exam.policy.interpretation_state, site.policy.interpretation_state, exam.record.state);
+  assert.deepEqual(said(exam.policy), said(site.policy));
+  return { ...exam, lines: said(site.policy) };
+}
+const text = (lines: readonly ReaderLine[]) => lines.map((line) => `${line.section}｜${line.text}`).join("\n");
+
+/** A decree whose every paragraph is its own: what the site has translated before, it does not ask for again. */
+const decree = (number: string): FixtureDocument => ({
+  title: `Régimen de Incentivo para Grandes Inversiones Mineras. Decreto ${number}. Modificación`,
+  number,
+  body: `Ciudad de Buenos Aires, 03/11/2026. Decreto ${number}
+ARTÍCULO 1°.- Por el Decreto ${number}, sustitúyese el artículo 22 de la Ley N° 24.196 de Inversiones Mineras por el siguiente: "Las provincias no podrán percibir regalías mineras superiores al tres por ciento (3%)".
+ARTÍCULO 2°.- El Decreto ${number} entrará en vigencia el 2026-11-15.
+ARTÍCULO 3°.- Las empresas mineras alcanzadas por el Decreto ${number} presentarán la declaración jurada hasta el 2026-12-31.`,
+  language: "es",
+  jurisdiction: "AR",
+  type: "decreto",
+  date: "2026-11-04",
+});
+const time = (raw: string, meaning: "effective" | "deadline" | "published") =>
+  normalizeSourceTime(
+    { meaning, raw, local_date: raw, local_time: null, utc: null, timezone: null, precision: "date", basis: "原文", condition_text: null },
+    { instantBasis: null, timezoneEvidence: null },
+  );
+/** An interpretation with something under every heading of the page, each quoted from the parts sent. */
+function fullReply(input: Payload): Payload {
+  if (input.phase !== "interpret") return answer(input);
+  const reply: Payload = interpretReply(input);
+  const quoted = (words: string) => {
+    const part = input.provisions.flatMap((provision: Payload) => provision.parts).find((row: Payload) => row.text.includes(words));
+    const id = `e${reply.evidence.length + 1}`;
+    reply.evidence.push({ id, part_id: part.ref, quote: words });
+    return [id];
+  };
+  const force = quoted("entrará en vigencia el 2026-11-15");
+  reply.legal_state.enforcement = {
+    value: "whole",
+    basis: "原文",
+    evidence_ids: force,
+    arrangements: [
+      {
+        time: time("2026-11-15", "effective"),
+        text: "2026 年 11 月 15 日起施行",
+        scope: "全部条款",
+        occurrence: "planned",
+        condition: null,
+        evidence_ids: force,
+      },
+    ],
+  };
+  const filing = quoted("presentarán la declaración jurada hasta el 2026-12-31");
+  reply.legal_state.deadlines = [
+    { time: time("2026-12-31", "deadline"), text: "提交宣誓声明", scope: "矿业企业", occurrence: "planned", condition: "已取得资格", evidence_ids: filing },
+  ];
+  reply.gaps = ["省级细则尚未公布。"];
+  return reply;
+}
+
+test("a decree with the full interpretation reads the same in the exam as on the site", async () => {
+  replies = fullReply;
+  const { record, lines } = await parity(decree("900/2026"));
+  assert.equal(record.complete, true, record.state);
+  const page = text(lines);
+  for (const words of ["规定了什么｜矿业规定要点", "涉及谁｜从条文看", "2026 年 11 月 15 日", "2026 年 12 月 31 日", "尚待明确｜省级细则尚未公布"])
+    assert.ok(page.includes(words), `${words}\n${page}`);
+});
+
+test("a law the 初筛 finds of little weight stops at the basic facts, with its procedure dates and what it amends", async () => {
+  replies = (input) => (input.document && !input.phase ? { ...triageReply(input), importance: 2 } : answer(input));
+  const { record, lines, requests } = await parity({
+    ...decree("27.801"),
+    title: "Ley 27.801 RÉGIMEN DE INVERSIONES MINERAS. Modificación",
+    type: "ley",
+    declaresAttachments: false,
+    body: `El Senado y Cámara de Diputados de la Nación Argentina reunidos en Congreso, etc. sancionan con fuerza de Ley:
+ARTÍCULO 1°.- Sustitúyese el artículo 22 de la Ley N° 24.196 por el siguiente: "Las provincias no podrán percibir regalías mineras superiores al tres por ciento (3%)".
+ARTÍCULO 2°.- Comuníquese al Poder Ejecutivo nacional.
+DADA EN LA SALA DE SESIONES DEL CONGRESO ARGENTINO, EN BUENOS AIRES, A LOS VEINTIOCHO DÍAS DEL MES DE OCTUBRE DEL AÑO DOS MIL VEINTISÉIS.
+Decreto 812/2026
+Ciudad de Buenos Aires, 03/11/2026
+En uso de las facultades conferidas por el artículo 99, inciso 3, de la CONSTITUCIÓN NACIONAL, Promúlgase la Ley N° 27.801.`,
+  });
+  assert.equal(requests.length, 1, "only the 初筛 is paid for");
+  assert.equal(record.complete, false);
+  const page = text(lines);
+  for (const words of [
+    "国会通过（Sancionada） 2026-10-28",
+    "行政颁布（Promulgada） 2026-11-03",
+    "公报公布 2026-11-04",
+    "修订 Ley N° 24.196",
+    "合成说明：规定矿业门槛。",
+  ])
+    assert.ok(page.includes(words), `${words}\n${page}`);
+});
+
+test("a Chinese notice needs no translation and reads the same", async () => {
+  replies = answer;
+  const { record, requests } = await parity({
+    title: "自然资源部关于规范矿业权出让登记的通知",
+    number: "自然资规〔2026〕9号",
+    body: "各省、自治区、直辖市自然资源主管部门：\n一、矿业权出让应当进入公共资源交易平台。\n二、本通知自印发之日起施行，有效期五年。",
+    language: "zh-CN",
+    jurisdiction: "CN",
+    type: "规范性文件",
+    date: "2026-11-20",
+  });
+  assert.equal(record.complete, true, record.state);
+  assert.equal(requests.length, 2, "the 初筛 and the interpretation");
+});
+
+test("both keep out what is no mining instrument, before anything else is paid for", async () => {
+  replies = (input) => (input.document && !input.phase ? triageReply(input, "not_mining") : answer(input));
+  const { record, requests } = await parity({ ...decree("901/2026"), title: "Decreto 901/2026. Auspicio del congreso minero de cardiología" });
+  assert.equal(record.policy, null);
+  assert.equal(requests.length, 1);
+});
+
+test("an interpretation that code refuses leaves both at the basic facts", async () => {
+  replies = (input) => {
+    const reply = fullReply(input);
+    if (input.phase === "interpret") reply.evidence[0].quote = "palabras que el decreto no dice";
+    return reply;
+  };
+  const { record } = await parity(decree("902/2026"));
+  assert.equal(record.complete, false);
+  assert.match(record.state, /解读没有通过程序检查/);
+});

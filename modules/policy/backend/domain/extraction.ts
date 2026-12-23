@@ -3,15 +3,15 @@ import { PolicyEncodingError } from "../core/encoding.ts";
 import type { Element } from "domhandler";
 import { sourceAnnotations, xmlReadingHtml } from "../core/annotations.ts";
 import { fileURLToPath } from "node:url";
-import { getDocument, OPS, version } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { policySemanticHtml } from "../core/semantic-html.ts";
 import { sha256, stableJson } from "@amp/backend/lib/ids";
 import { sql } from "@amp/backend/db";
 import { assertOriginalPermissions, readPolicyOriginal } from "../core/originals.ts";
 import { decodeOriginal, validateProfile } from "../core/extraction-parse.ts";
+import { EXTRACTION_RECIPE } from "../core/extraction-recipe.ts";
 import type { ExtractionProfile, OriginalNode, PolicyExtraction, ResourceExtraction } from "../core/extraction-parse.ts";
 
-export const EXTRACTION_RECIPE = `html-policy-2/xml-policy-2/decode-strict-1/pdfjs-${version}`;
 const normalized = (value: string) => value.replace(/\s+/g, " ").trim();
 async function parseResource(
   resource: { url: string; sha256: string | null; body: Uint8Array | null; mediaType: string | null; reason: string | null },
@@ -106,17 +106,14 @@ async function parseResource(
   return result;
 }
 
-export async function extractPolicyOriginal(expressionId: string, profileValue: ExtractionProfile) {
-  const profile = { ...profileValue };
-  validateProfile(profile);
-  const snapshot = await readPolicyOriginal(expressionId);
-  if (!snapshot) throw new Error("Policy original not found");
-  const profileHash = sha256(stableJson(profile));
-  const cached =
-    await sql`SELECT result FROM policy.document_extractions WHERE revision_id=${snapshot.revisionId} AND recipe=${EXTRACTION_RECIPE} AND profile_hash=${profileHash}`;
-  if (cached.length) return withVisualExtraction(expressionId, profile, cached[0]!.result as PolicyExtraction);
+type SourceResource = Parameters<typeof parseResource>[0];
+/** What the files of one archived original say under a profile. No database: the exam reads archived files with it too. */
+export async function extractResources(
+  original: { revisionId: string; resources: readonly SourceResource[]; catalogueClosed: boolean },
+  profile: ExtractionProfile,
+): Promise<PolicyExtraction> {
   const resources: ResourceExtraction[] = [];
-  for (const resource of snapshot.resources) {
+  for (const resource of original.resources) {
     try {
       resources.push(await parseResource(resource, profile));
     } catch (error) {
@@ -129,13 +126,28 @@ export async function extractPolicyOriginal(expressionId: string, profileValue: 
       });
     }
   }
-  const gaps = snapshot.manifest.catalogueClosed ? [] : ["附件目录尚未闭合"];
+  const gaps = original.catalogueClosed ? [] : ["附件目录尚未闭合"];
   const state = resources.some((resource) => resource.state === "blocked_capacity")
     ? "blocked_capacity"
     : gaps.length || resources.some((resource) => resource.state === "incomplete")
       ? "incomplete"
       : "extracted";
-  const result: PolicyExtraction = { revisionId: snapshot.revisionId, state, gaps, resources };
+  return { revisionId: original.revisionId, state, gaps, resources };
+}
+
+export async function extractPolicyOriginal(expressionId: string, profileValue: ExtractionProfile) {
+  const profile = { ...profileValue };
+  validateProfile(profile);
+  const snapshot = await readPolicyOriginal(expressionId);
+  if (!snapshot) throw new Error("Policy original not found");
+  const profileHash = sha256(stableJson(profile));
+  const cached =
+    await sql`SELECT result FROM policy.document_extractions WHERE revision_id=${snapshot.revisionId} AND recipe=${EXTRACTION_RECIPE} AND profile_hash=${profileHash}`;
+  if (cached.length) return withVisualExtraction(expressionId, profile, cached[0]!.result as PolicyExtraction);
+  const result = await extractResources(
+    { revisionId: snapshot.revisionId, resources: snapshot.resources, catalogueClosed: snapshot.manifest.catalogueClosed },
+    profile,
+  );
   await sql.begin(async (tx) => {
     await assertOriginalPermissions(tx, snapshot.sourceId, snapshot.permissionVersion, snapshot.manifest.resources, snapshot.manifest.identity, true);
     const [current] = await tx`SELECT current_revision_id FROM policy.expressions WHERE id=${expressionId} FOR SHARE`;

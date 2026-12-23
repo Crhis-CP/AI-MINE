@@ -1,6 +1,6 @@
 import { promptVersion } from "@amp/backend/editorial/prompts";
 import { sha256, stableJson } from "@amp/backend/lib/ids";
-import { EXTRACTION_RECIPE } from "./extraction.ts";
+import { EXTRACTION_RECIPE } from "../core/extraction-recipe.ts";
 import { POLICY_PLAN_LIMITS } from "./processing-plan.ts";
 import { policyVisionRecipe } from "./vision-runtime.ts";
 import { FULLTEXT_CANDIDATE_RECIPE } from "./fulltext-candidate.ts";
