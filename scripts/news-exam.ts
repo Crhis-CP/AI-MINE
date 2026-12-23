@@ -29,7 +29,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
-import { normalizeSourceTime, type TimeAssertion } from "@amp/contracts/time-assertion";
 import { analysisPromptLayout, selectionRuleset } from "@amp/backend/config";
 import { closeDb, initializeDb, sql } from "@amp/backend/db";
 import {
@@ -59,6 +58,9 @@ import { modelFor } from "@amp/backend/editorial/models";
 import { parseTranslateOutput } from "@amp/backend/editorial/writing";
 import { runtimeControlSnapshot, type RuntimeControlSnapshot } from "@amp/backend/operations/lane-controls";
 import { chatJson } from "@amp/backend/providers/llm";
+// By its path, as the other root scripts reach the contracts package: for a script here the image installs only the
+// root package.json's dependencies (scripts/verify/tests/production-scripts.test.ts).
+import { normalizeSourceTime, type TimeAssertion } from "../packages/contracts/src/time-assertion.ts";
 import { ANSWERS, carried, ExamItem, planOf, type Recorded, renderSitting, repeatedMaterials, type Requests, strayTwins } from "./news-exam-core.ts";
 
 /** A set's set.json: what a sitting needs of it, and the title scripts/exam.ts will ask for. */
