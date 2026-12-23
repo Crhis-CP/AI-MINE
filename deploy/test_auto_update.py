@@ -66,12 +66,14 @@ class World:
         self.serial = 0
         self.database_up = True  # A version flawed with "database" takes it down for as long as it runs.
         self.stuck = set()  # Services whose container neither stops nor goes away.
+        self.hanging = set()  # The same, and every command that names it hangs as well.
+        self.first_beat = 0  # Seconds a worker needs before it gives its first sign.
         self.migrations = {"content/1.sql": "1" * 64}
         self.known = {OLD[:12]: dict(self.migrations), NEW[:12]: {**self.migrations, "content/2.sql": "2" * 64},
                       NEXT[:12]: {**self.migrations, "content/2.sql": "2" * 64}}
         self.settings = {}
         self.orphans = False  # Statements of a removed container that still run and use up the connections.
-        self.broken = {}  # release -> what is wrong with it: start, health, pages, heartbeat, restarts, migrate, connections
+        self.broken = {}  # release -> what is wrong with it: start, web (that one does not start), health, pages, heartbeat, restarts, migrate, connections
         self.registry = {}
         self.signed = {}
         self.commands = []
@@ -83,6 +85,7 @@ class World:
         self.while_pulling = None  # What happens during a long download.
         self.while_migrating = None
         self.full = False  # A version that writes the disk full: nothing can be written while it runs, unless something is given back.
+        self.scraps = True  # A little that is given back is enough for one file; the rest that version takes as well.
         self.programs = {}  # image -> a folder with what it carries
         self.add_image(OLD)
         self.up(["db", "api", "web", "worker"])
@@ -145,6 +148,9 @@ class World:
             return 0, "disk\n"
         assert words[0] == "docker", words
         words = words[1:]
+        if words[0] in ("rm", "stop", "inspect") and any({key, box["name"]} & set(words) for key, box in self.containers.items() if box["service"] in self.hanging):
+            self.time += 60
+            raise Problem("timeout", f"docker {words[0]} hangs")
         if words[0] == "compose" and words[1] == "--project-name":
             return self.compose(words[7:])
         if words[:3] == ["compose", "run", "--help"]:
@@ -154,7 +160,8 @@ class World:
 
     def do_ps(self, words, *_):
         project = next((word.rsplit("=", 1)[1] for word in words if word.startswith("label=")), None)
-        return 0, "\n".join(key for key, box in self.containers.items() if project in (None, box["project"]))
+        listed = {key: box for key, box in self.containers.items() if project in (None, box["project"])}
+        return 0, "\n".join(f"{key} {box['service']} {box['oneoff']}" if "--format" in words else key for key, box in listed.items())
 
     def do_inspect(self, words, *_):
         lines = []
@@ -253,7 +260,7 @@ class World:
         if words[1] == "pg_restore":
             return 0, "; Archive\n"
         if words[1] == "pkill":
-            assert not [box for box in self.running() if box[0] not in self.stuck], "a working service would lose its connections"
+            assert not [box for box in self.running() if box[0] not in self.stuck | self.hanging], "a working service would lose its connections"
             found, self.orphans = self.orphans, False
             return 0 if found else 1, ""
         if self.orphans or any(self.flaw(box["release"], "connections") for role in ("api", "web", "worker") for box in self.of(role) if box["running"]):
@@ -272,6 +279,8 @@ class World:
             return "1000"
         if "heartbeat.worker" in text:
             boxes = [box for box in self.of("worker") if box["running"]]
+            if boxes and self.time - boxes[0]["since"] < self.first_beat:
+                return f"{OLD[:12]} 400"
             return f"{boxes[0]['release']} {900 if self.flaw(boxes[0]['release'], 'heartbeat') else 5}" if boxes else ""
         raise AssertionError(text)
 
@@ -303,7 +312,7 @@ class World:
         services = [word for word in words[1:] if word in ("api", "web", "worker")]
         for service in services:
             assert not self.of(service), f"{service} left over: compose would keep or rename it"
-        self.up([service for service in services if not self.flaw(release, "start")])
+        self.up([service for service in services if not self.flaw(release, "start") and not (service == "web" and self.flaw(release, "web"))])
         return 0, ""
 
 
@@ -354,6 +363,8 @@ class FakeUpdater(Updater):
 
     def get(self, path, limit=0):
         world, release = self.world, self.world.web()
+        if path == "/api/health":  # The API answers this one, whether or not anything serves the pages.
+            release = next((box["release"] for box in world.of("api") if box["running"]), None)
         if not release or world.flaw(release, "start"):
             return 0, b""
         if path == "/api/health":
@@ -406,8 +417,11 @@ class Case(unittest.TestCase):
             self.addCleanup(patch.stop)
 
     def write_file(self, path, *args, real=auto_update.write_file):
-        if self.world.full and (self.world.root / ".ops/auto-update/reserve").exists():
-            raise OSError(28, "No space left on device")
+        reserve = self.world.root / ".ops/auto-update/reserve"
+        if self.world.full and reserve.exists():
+            if reserve.stat().st_size == auto_update.RESERVE or not self.world.scraps:
+                raise OSError(28, "No space left on device")
+            self.world.scraps = False
         real(path, *args)
 
     def release(self, sha=NEW, basis=OLD, run_id=100, **changes):
@@ -747,6 +761,25 @@ class TickTests(Case):
         auto_update.write_json(self.world.root / ".ops/auto-update/config.json", {"mode": "shadow", "hold_minutes": 60, "observe_minutes": 15})
         self.stays("shadow")
 
+    def test_a_long_download_goes_on_looking_at_the_site(self):
+        """Seen in the third review: one bad look before it stood for hours, and a site that went away during it was not told."""
+        for before, after in ([], ["health"]), (["health"], []):
+            with self.subTest(before=before):
+                self.setUp()
+                self.world.broken[OLD[:12]] = before
+                self.publish(self.release())
+                self.world.while_pulling = lambda after=after: self.world.broken.update({OLD[:12]: after})
+                self.tick()
+                self.assertEqual((self.status["phase"], bool(self.status["ill_since"]), self.status["note"]),
+                                 ("waiting", bool(after), "线上这一版现在不健康" if after else None))
+
+    def test_trouble_of_its_own_does_not_hide_the_sites(self):
+        self.world.of("web")[0]["running"] = False
+        with mock.patch.object(FakeUpdater, "tick", side_effect=ValueError), self.assertRaises(ValueError):
+            self.tick()
+        self.assertEqual((self.status["reason"], bool(self.status["ill_since"])), ("internal", True))
+        self.assertIn("网站现在也不正常：web 没在运行", self.status["message"])
+
     def test_mixed_or_unknown_servers_are_left_alone(self):
         self.publish(self.release())
         self.tick()
@@ -950,6 +983,23 @@ class RollBackTests(Case):
         self.assert_on(OLD)
         self.assertEqual(self.status["last"]["outcome"], "rolled_back")
 
+    def test_what_was_wrong_with_the_version_before_is_not_said_of_its_repair(self):
+        self.world.broken[OLD[:12]] = ["health"]
+        self.publish(self.revoke(sha=OLD))
+        seen = []
+        self.while_watching(lambda: seen.append([self.status[name] for name in ("phase", "ill_since", "recalled", "note")]))
+        self.assertEqual(seen, [["observing", None, False, None]])
+        self.assert_on(NEW)
+
+    def test_a_site_without_its_pages_is_not_called_well(self):
+        """Its API answers, so a return that had not brought the pages back called the site well."""
+        self.while_watching(lambda: self.world.broken.update({NEW[:12]: ["health"], OLD[:12]: ["web"]}))
+        self.assertEqual((self.status["phase"], bool(self.status["ill_since"])), ("error", True))
+        self.world.broken.clear()
+        self.tick()
+        self.assert_on(OLD)
+        self.assertEqual((self.status["phase"], self.status["ill_since"]), ("idle", None))
+
     def test_pages_that_hang_do_not_keep_the_site_away_for_long(self):
         for hung_from_the_start in (True, False):
             with self.subTest(hung_from_the_start):
@@ -992,11 +1042,52 @@ class RollBackTests(Case):
         self.world.while_migrating = slow
         self.install_new()
 
+        def ill(meanwhile):
+            locked(meanwhile)
+            self.world.broken[OLD[:12]] = ["health"]
+        self.setUp()  # One that did not answer well before proves nothing against the version that may repair it.
+        self.world.broken[OLD[:12]], self.world.while_migrating = ["health"], ill
+        self.install_new()
+
+    def test_a_container_that_hangs_keeps_no_reader_waiting(self):
+        """Seen in the third review: going back began with the migration's own container, and gave up when Docker hung on it."""
+        def migrating(_):
+            self.world.containers["d" * 64] = {**self.world.of("api")[0], "service": "setup", "oneoff": "True", "name": "amp-update-setup"}
+            self.world.hanging.add("setup")
+            raise Problem("timeout", "docker compose run hangs")
+        self.world.while_migrating = migrating
+        self.publish(self.release())
+        self.tick()
+        began = self.world.time + 61 * 60
+        self.tick(61)
+        self.assertEqual(self.world.running(), [(role, OLD[:12]) for role in ("api", "web", "worker")])
+        self.assertEqual((self.status["last"]["outcome"], (self.world.root / ".env").read_text()), ("rolled_back", ENV))
+        self.assertLess(self.world.time - began, 15 * 60)
+
+        self.setUp()  # Even looking at it hangs.
+        self.while_watching(lambda: (self.world.broken.update({NEW[:12]: ["health"]}), self.world.hanging.add("worker")), 2)
+        self.assertEqual([box for box in self.world.running() if box[0] != "worker"], [("api", OLD[:12]), ("web", OLD[:12])])
+        self.assertEqual((self.status["phase"], self.status["ill_since"]), ("error", None))
+        self.world.hanging.clear()
+        self.tick()
+        self.assert_on(OLD)
+
+    def test_a_worker_that_starts_slowly_is_waited_for(self):
+        """Readers miss nothing meanwhile. One that never gives a sign is among the ways to be broken above."""
+        self.world.first_beat = 8 * 60
+        self.install_new()
+        self.setUp()
+        self.world.first_beat = 8 * 60
+        since = self.while_watching(lambda: self.world.broken.update({NEW[:12]: ["pages"]}), 6)
+        self.assert_on(OLD)
+        self.assertLess(self.world.time - since, 5 * 60, "a page that fails meanwhile is not waited for")
+
     def test_it_goes_back_although_the_records_cannot_be_read_or_written(self):
         state = self.world.root / ".ops/auto-update/state.json"
         self.world.broken[NEW[:12]] = ["heartbeat"]
-        self.while_watching(lambda: state.write_text("{"), 2)
+        self.while_watching(lambda: (state.write_text("{"), state.with_name("history.jsonl").write_bytes(b"\xff\n")), 2)
         self.assert_on(OLD)
+        self.assertEqual(self.tick().last_line()["outcome"], "rolled_back")
         InterruptTests.stop_while_watching(self)
         state = self.world.root / ".ops/auto-update/state.json"
         state.write_text("{")
@@ -1039,6 +1130,7 @@ class RollBackTests(Case):
     def test_an_old_version_that_was_broken_before_only_has_to_run(self):
         self.world.broken[OLD[:12]] = ["health"]
         self.went_back(["health"])
+        self.assertEqual((self.status["phase"], bool(self.status["ill_since"])), ("error", True), "a return to an ill version is no recovery")
         self.publish(self.release(sha=NEXT, run_id=101))
         self.tick()
         self.tick(61)
@@ -1058,7 +1150,6 @@ class RollBackTests(Case):
         self.assert_on(OLD)
         self.assertEqual({box["image"] for role in ("api", "web", "worker") for box in self.world.of(role)}, {digest_of("image " + OLD)})
 
-
     def test_a_version_that_fills_the_disk_goes_back_too(self):
         """Seen in the review: going back began by writing, so a full disk kept the version that had filled it."""
         def on_command(line):
@@ -1072,6 +1163,30 @@ class RollBackTests(Case):
                 self.world.on_command, self.world.do_logs = on_command, do_logs
                 self.went_back([flaw])
                 self.assertFalse((self.world.root / ".ops/auto-update/reserve").exists())
+
+    def test_a_power_cut_while_a_full_disk_is_taken_back(self):
+        """Seen in the third review: with no room for the record, nothing told the next run that the site was half rebuilt."""
+        def filled():
+            self.world.full = False
+            self.setUp()
+            self.install_new()
+            self.world.full = True
+            return len(self.world.commands)
+        start = filled()
+        FakeUpdater(self.world).rollback()
+        self.assert_on(OLD)
+        for number in range(len(self.world.commands) - start):
+            for when in ("before", "after"):
+                with self.subTest(number=number, when=when):
+                    start = filled()
+                    self.world.kill = (start + number, when)
+                    with self.assertRaises(Killed):
+                        FakeUpdater(self.world).rollback()
+                    self.world.kill = None
+                    for _ in range(3):
+                        with contextlib.suppress(OSError):  # A run that finds nothing to undo says that it cannot write.
+                            self.tick()
+                    self.assert_on(OLD if env_value((self.world.root / ".env").read_text(), "AMP_RELEASE") == OLD[:12] else NEW)
 
     def test_an_old_version_that_fell_ill_meanwhile_can_still_be_repaired(self):
         self.world.broken[NEW[:12]] = ["health"]
@@ -1279,6 +1394,38 @@ class RevokeTests(Case):
                 self.assert_on(OLD)
                 self.assertFalse(self.status.get("recalled"))
 
+    def test_a_pause_set_in_the_middle_comes_first_too(self):
+        """Seen in the third review: nobody asked again while a version was watched, or once the lock had been waited for."""
+        RollBackTests.while_watching(self, lambda: (FakeUpdater(self.world).pause(), self.publish(self.revoke())))
+        self.assert_on(NEW)
+        self.setUp()
+        self.install_new()
+        self.publish(self.revoke())
+        holder, naps = FakeUpdater(self.world).release_lock(), []
+        holder.__enter__()
+
+        def sleep(updater, seconds, real=FakeUpdater.sleep):
+            naps.append(seconds)
+            if len(naps) == 5:
+                FakeUpdater(self.world).pause()
+                holder.__exit__(None, None, None)
+            real(updater, seconds)
+        with mock.patch.object(FakeUpdater, "sleep", sleep):
+            self.tick()
+        self.assert_on(NEW)
+        self.assertEqual((self.status["recalled"], "暂停" in self.status["note"]), (True, True), "it stays, and is spoken of at once")
+
+    def test_a_full_disk_stops_neither_a_pause_nor_a_revocation(self):
+        """Seen in the third review: the run ended where it could not write, before the version that had filled the disk was taken back."""
+        self.install_new()
+        self.world.full = True
+        FakeUpdater(self.world).pause()
+        self.assertTrue((self.world.root / ".ops/auto-update/PAUSE").exists())
+        FakeUpdater(self.world).resume()
+        self.publish(self.revoke())
+        self.tick()
+        self.assert_on(OLD)
+
     def test_a_pause_stops_a_download(self):
         self.publish(self.release())
         self.world.while_pulling = FakeUpdater(self.world).pause
@@ -1327,6 +1474,17 @@ class RevokeTests(Case):
         self.tick(61)
         self.assert_on(OLD)
 
+    def test_one_for_the_version_before_is_answered(self):
+        self.install_new()
+        self.publish(self.release(sha=NEXT, basis=NEW, run_id=101))
+        self.tick()
+        self.tick(61)
+        self.publish(self.revoke())
+        self.tick()
+        self.assert_on(NEXT)
+        self.assertEqual((self.status["recalled"], "的前一版，网站没有动" in self.status["note"]), (False, True))
+        self.tick(25 * 60)
+        self.assertIsNone(self.status["note"])
 
     def test_during_a_long_download(self):
         """Seen in the review: a download of three hours kept a revocation waiting for three hours."""
@@ -1441,6 +1599,56 @@ class CommandTests(Case):
         self.updater().rollback(NEW[:12])
         self.assert_on(OLD)
 
+    def test_what_rollback_stopped_does_not_come_back_by_itself(self):
+        """Seen in the third review: it said that the new version was gone, and five minutes later that version went in."""
+        for moment in ("--name amp-update-probe", "docker stop -t 480", "pg_dump"):
+            with self.subTest(moment):
+                self.setUp()
+                self.install_new()
+                self.publish(self.release(sha=NEXT, basis=NEW, run_id=101))
+                self.tick()
+                with self.assertRaisesRegex(Problem, f"线上是 {NEW[:12]}，不是 {NEXT[:12]}，没有动"):
+                    self.updater().rollback(NEXT[:12])  # It is only waiting.
+
+                def stop(line, moment=moment):
+                    self.world.stop_at = len(self.world.commands) - 1 if moment in line else self.world.stop_at
+                self.world.on_command = stop
+                self.tick(61)
+                self.world.on_command = self.world.stop_at = None
+                updater = self.updater()
+                updater.rollback()
+                self.assertIn(f"{NEXT[:12]} 没有留下来", updater.lines[-1])
+                self.tick(61)
+                self.assertEqual(self.status["reason"], "failed")
+                self.assert_on(NEW)
+
+    def test_rollback_speaks_of_the_version_that_was_coming_not_of_one_that_failed_earlier(self):
+        self.install_new()
+        with (self.world.root / ".ops/auto-update/history.jsonl").open("a") as history:
+            history.write(json.dumps({"release": "e" * 12, "from": NEW[:12], "outcome": "rolled_back", "reason": "很久以前"}) + "\n")
+        self.publish(self.release(sha=NEXT, basis=NEW, run_id=101))
+        self.tick()
+
+        def stop(line):
+            self.world.stop_at = len(self.world.commands) - 1 if "--name amp-update-probe" in line else self.world.stop_at
+        self.world.on_command = stop
+        self.tick(61)
+        self.world.on_command = self.world.stop_at = None
+        updater = self.updater()
+        updater.rollback()
+        self.assertIn(f"{NEXT[:12]} 没有留下来（还没有开始换）", updater.lines[-1])
+        self.tick(61)
+        self.assertEqual(self.status["reason"], "failed")
+        self.assert_on(NEW)
+
+    def test_rollback_with_a_name_only_means_that_one(self):
+        InterruptTests.stop_while_watching(self)
+        with self.assertRaisesRegex(Problem, f"没有动；先运行 rollback {NEW[:12]}"):
+            self.updater().rollback(OLD[:12])
+        self.assertEqual(self.world.running()[0][1], NEW[:12])
+        self.updater().rollback(NEW[:12])
+        self.assert_on(OLD)
+
     def test_handover_leaves_a_whole_site_wherever_it_comes_in(self):
         """Seen in the review: it closed the record of a half-made switch, and nobody was left to bring the site back."""
         for number, _ in self.moments():
@@ -1451,6 +1659,7 @@ class CommandTests(Case):
                     self.tick(61)
                 self.world.kill = None
                 self.updater().handover()
+                self.assertEqual((self.status["phase"], self.status["reason"], self.status["candidate"]), ("paused", "handover", None))
                 on = env_value((self.world.root / ".env").read_text(), "AMP_RELEASE")
                 self.assert_on(NEW if on == NEW[:12] else OLD)
                 self.assertEqual(self.world.units["aimine-auto-update.timer"], "disabled", "a reboot must not bring it back")
@@ -1510,6 +1719,7 @@ class CommandTests(Case):
         updater = self.updater()
         updater.status()
         self.assertNotIn("s3cret", "\n".join(updater.lines) + json.dumps(self.status))
+        self.assertIn("（北京时间）", updater.lines[0])
 
 
 class SetUpTests(Case):
