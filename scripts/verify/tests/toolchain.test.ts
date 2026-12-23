@@ -3,8 +3,11 @@
 // leave its shape (TASK-0015: 13 rules, at least one case each).
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: GitHub Actions expressions (${{ … }}) are plain text in these fixtures
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
-import { checkToolchain, WORKFLOW, workflowProblems } from "../toolchain.ts";
+import { ROOT } from "../lib.ts";
+import { checkToolchain, REVOKE_WORKFLOW, WORKFLOW, workflowProblems } from "../toolchain.ts";
 import { scratch, write } from "./helpers.ts";
 
 const DIGEST = `sha256:${"a".repeat(64)}`;
@@ -51,7 +54,7 @@ test("each violation is reported", () => {
     'package.json: packageManager must pin an exact npm version (got "npm@^11")',
     "package.json: explicit workspaces are required",
     "pnpm-lock.yaml: only package-lock.json is allowed (one root npm lockfile)",
-    ".github/workflows/ci.yml: the only workflow is .github/workflows/verify.yml, which runs make verify (ADR-0017; TASK-0015); move this file out of .github/workflows",
+    ".github/workflows/ci.yml: the only workflows are .github/workflows/verify.yml, which runs make verify (ADR-0017; TASK-0015), and .github/workflows/release-revoke.yml; move this file out of .github/workflows",
     ".npmrc: min-release-age must be at least 1 day",
     ".npmrc: ignore-scripts must be true",
     "Dockerfile: keep the NPM_REGISTRY build argument",
@@ -131,6 +134,7 @@ test("release upload follows successful verify and cannot upload arbitrary or ov
   const upload = [
     `      - uses: actions/upload-artifact@${SHA_CHECKOUT}`,
     "        with:",
+    `          name: verified-release-${HEAD}-attempt-\${{ github.run_attempt }}`,
     "          path: |",
     ...["source.tar.gz", "image.tar.gz", "verify-receipt.json", "release-manifest.json"].map((name) => `            .verify/release/${name}`),
     "          if-no-files-found: error",
@@ -143,6 +147,7 @@ test("release upload follows successful verify and cannot upload arbitrary or ov
     upload.replace(".verify/release/source.tar.gz", ".verify/**"),
     upload.replace("with:", "if: always()\n        with:"),
     upload.replace("overwrite: false", "overwrite: true"),
+    upload.replace("name: verified-release-", "name: registry-release-"),
   ])
     assert.equal(workflowProblems(WORKFLOW, WORKFLOW_TEXT + changed).length, 1);
   assert.equal(workflowProblems(WORKFLOW, edit(STEP_SLOTS, upload + STEP_SLOTS)).length, 1);
@@ -213,7 +218,26 @@ test("each of the 13 workflow rules stops its violations", () => {
       edit("    timeout-minutes: 45\n", `    timeout-minutes: 45\n    uses: some-org/workflows/.github/workflows/ci.yml@${SHA_CHECKOUT}\n`),
       job("uses a reusable workflow; only steps of this file may run"),
     ],
-    [6, "checkout keeps credentials", edit("          persist-credentials: false\n", ""), job("step 1: actions/checkout must set persist-credentials: false")],
+    [
+      5,
+      "steps in a form that nobody looks into",
+      edit(STEP_SLOTS, `      - parallel:\n          - uses: some-org/setup-tools@v1\n${STEP_SLOTS}`),
+      job("step 3: may only have name, id, if, uses, with, run, env, not parallel"),
+    ],
+    ...(
+      [
+        ["checkout keeps credentials", "          persist-credentials: false\n", ""],
+        ["the image of another branch", `          ref: ${HEAD}\n`, "          ref: codex/anything\n"],
+        ["the image of another repository", `          ref: ${HEAD}\n`, `          ref: ${HEAD}\n          repository: some-org/fork\n`],
+      ] as const
+    ).map(([what, from, to]): [number, string, string, string] => [
+      6,
+      what,
+      edit(from, to),
+      job(
+        'step 1: actions/checkout must be exactly {"ref":"${{ github.event.pull_request.head.sha || github.sha }}","fetch-depth":0,"persist-credentials":false}',
+      ),
+    ]),
     [
       7,
       "a secret",
@@ -288,9 +312,9 @@ test("each of the 13 workflow rules stops its violations", () => {
   }
   // Rule 1, through the stage itself: any other file under .github/workflows.
   assert.deepEqual(problemsWith({ [WORKFLOW]: WORKFLOW_TEXT, ".github/workflows/nightly.yml": "on: push\n" }), [
-    ".github/workflows/nightly.yml: the only workflow is .github/workflows/verify.yml, which runs make verify (ADR-0017; TASK-0015); move this file out of .github/workflows",
+    ".github/workflows/nightly.yml: the only workflows are .github/workflows/verify.yml, which runs make verify (ADR-0017; TASK-0015), and .github/workflows/release-revoke.yml; move this file out of .github/workflows",
   ]);
-  assert.equal(cases.length + 1, 27);
+  assert.equal(cases.length + 1, 30);
   assert.deepEqual(
     [...new Set(cases.map(([rule]) => rule)), 1].sort((a, b) => a - b),
     [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
@@ -332,172 +356,125 @@ test("rules 3, 7 and 13 hold however the workflow is written", () => {
   assert.deepEqual(workflowProblems(WORKFLOW, env("${{ format('no secrets, no github token {0}', github.sha) }}")), []);
 });
 
-// Rule 14 (TASK-0760, TASK-0771): job publish-image, in its one shape, may write packages and hand the token to the publish script.
-const SHA_DOWNLOAD = "9000827ccba6bdab643e8b6fd33ac0654aef8333";
-const PUBLISH_STEP = 'python3 -B deploy/registry_publish.py publish --directory .verify/release --sha "$HEAD_SHA" --output .verify/registry';
-const PUBLISH_JOB = [
-  "  publish-image:",
-  "    needs: make-verify",
-  "    if: github.event.repository.visibility == 'public' && github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'",
-  "    runs-on: ubuntu-24.04",
-  "    timeout-minutes: 30",
-  "    concurrency:",
-  "      group: registry-publish",
-  "      cancel-in-progress: false",
-  "    permissions:",
-  "      contents: read",
-  "      packages: write",
-  "    steps:",
-  `      - uses: actions/checkout@${SHA_CHECKOUT}`,
-  "        with:",
-  "          ref: ${{ github.sha }}",
-  "          persist-credentials: false",
-  `      - uses: actions/download-artifact@${SHA_DOWNLOAD}`,
-  "        with:",
-  "          name: verified-release-${{ github.sha }}-attempt-${{ github.run_attempt }}",
-  "          path: .verify/release",
-  "      - env:",
-  "          HEAD_SHA: ${{ github.sha }}",
-  "          REGISTRY_TOKEN: ${{ github.token }}",
-  `        run: ${PUBLISH_STEP}`,
-  `      - uses: actions/upload-artifact@${SHA_CHECKOUT}`,
-  "        with:",
-  "          path: |",
-  ...["source.tar.gz", "verify-receipt.json", "release-manifest.json", "registry.json"].map((name) => `            .verify/registry/${name}`),
-  "          if-no-files-found: error",
-  "          retention-days: 7",
-  "          overwrite: false",
-  "",
-].join("\n");
-const PUBLISHING = WORKFLOW_TEXT + PUBLISH_JOB;
-const publishJob = (what: string) => `${WORKFLOW}: job publish-image: ${what}`;
-const PUBLISH_CONDITION_PROBLEM = publishJob(
-  "needs the condition if: github.event.repository.visibility == 'public' && github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' (a release of main by hand only, never a pull request)",
-);
-function publishEdit(from: string, to: string): string {
-  assert.ok(PUBLISH_JOB.includes(from), `publish fixture has no ${JSON.stringify(from)}`);
-  return WORKFLOW_TEXT + PUBLISH_JOB.replace(from, to);
-}
-
-test("rule 14: publish-image in its shape passes", () => {
-  assert.deepEqual(workflowProblems(WORKFLOW, PUBLISHING), []);
-});
-
 test("rule 2: the publish input is a boolean that stays off unless set by hand (TASK-0771)", () => {
-  const withInput = (lines: string[]) => PUBLISHING.replace("        type: string\n", `        type: string\n${lines.map((l) => `      ${l}\n`).join("")}`);
+  const withInput = (lines: string[]) => edit("        type: string\n", `        type: string\n${lines.map((l) => `      ${l}\n`).join("")}`);
   assert.deepEqual(
     workflowProblems(WORKFLOW, withInput(["publish:", "  description: release only", "  required: false", "  type: boolean", "  default: false"])),
     [],
   );
   const BAD = `${WORKFLOW}: workflow_dispatch input publish must be a boolean with default false`;
+  for (const extra of ["default: TASK-0001", "options: [TASK-0001]"])
+    assert.deepEqual(workflowProblems(WORKFLOW, edit("        type: string\n", `        type: string\n        ${extra}\n`)), [
+      `${WORKFLOW}: workflow_dispatch input task must be a string with no default`,
+    ]);
   assert.deepEqual(workflowProblems(WORKFLOW, withInput(["publish:", "  type: boolean", "  default: true"])), [BAD]);
   assert.deepEqual(workflowProblems(WORKFLOW, withInput(["publish:", "  type: string", "  default: false"])), [BAD]);
   assert.deepEqual(workflowProblems(WORKFLOW, withInput(["publish:", "  type: boolean", "  default: false", "  options: [x]"])), [BAD]);
   assert.deepEqual(workflowProblems(WORKFLOW, withInput(["ref:", "  type: string"])), [
-    `${WORKFLOW}: workflow_dispatch may only take the inputs task and publish`,
+    `${WORKFLOW}: workflow_dispatch may only take the inputs task, publish, basis, review, selection`,
   ]);
 });
 
-test("rule 14: publish-image cannot be widened, run on pull requests or pass the token anywhere else", () => {
-  const TOKEN = `${WORKFLOW}: passes the GitHub token on; the verify workflow needs none`;
-  const ONLY_COMMAND = publishJob(`step 3: the only command in publish-image is ${PUBLISH_STEP}, with env HEAD_SHA and REGISTRY_TOKEN: \${{ github.token }}`);
-  const UPLOAD = publishJob(
-    "step 4: registry upload must follow the publish step, include only the four registry files, fail on missing files, retain seven days and never overwrite",
-  );
-  const cases: Array<[what: string, text: string, problems: string[]]> = [
+test("rule 14: what can put a release in front of the server is compared whole with what was reviewed (TASK-1051)", () => {
+  const real = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
+  const verify = real(WORKFLOW),
+    revoke = real(REVOKE_WORKFLOW);
+  assert.deepEqual(workflowProblems(WORKFLOW, verify), []);
+  assert.deepEqual(problemsWith({ [REVOKE_WORKFLOW]: `# another comment\n${revoke}` }), []);
+  const changed = (text: string, from: string, to: string) => {
+    const at = text.lastIndexOf(from);
+    assert.notEqual(at, -1, `not in the workflow: ${from}`);
+    return text.slice(0, at) + to + text.slice(at + from.length);
+  };
+  const reviewed = (file: string, what: string) => new RegExp(`^${file}: ${what} is not the reviewed one; .* write [0-9a-f]{64} into REVIEWED$`);
+  const publish = verify.indexOf("  publish-image:\n");
+  const inPublish = (from: string, to: string) => {
+    const at = verify.indexOf(from, publish);
+    assert.ok(at > publish && at < verify.indexOf("  rehearse-release:\n"), `not in publish-image: ${from}`);
+    return verify.slice(0, at) + to + verify.slice(at + from.length);
+  };
+  // What its one script reads and runs decides which image is signed, so no line of this job may change unnoticed.
+  for (const [from, to] of [
+    ["          ref: ${{ github.sha }}\n", "          ref: codex/anything\n"],
+    ["          ref: ${{ github.sha }}\n", "          ref: ${{ github.sha }}\n          repository: some-org/fork\n"],
+    ["          ref: ${{ github.sha }}\n", "          ref: ${{ github.sha }}\n          github-server-url: https://example.com\n"],
+    ["actions/download-artifact@9", "actions/download-artifact@8"],
+    ["          path: .verify/release\n", "          path: .verify/release\n        env:\n          NODE_OPTIONS: --import ./x.mjs\n"],
+    ["          path: .verify/release\n", "          path: .verify/release\n          run-id: 1\n"],
+    ["          path: .verify/release\n", "          path: .verify/release\n      - run: npm ci\n"],
+    [" && inputs.publish && github.ref == 'refs/heads/main'", " && inputs.publish"],
+    ["      packages: write\n", "      packages: write\n      id-token: write\n"],
+    ["      queue: max\n", ""],
+    ["    needs: make-verify\n", ""],
+    ["    steps:\n", "    env:\n      PYTHONPATH: tests\n    steps:\n"],
+    ["          HEAD_SHA: ${{ github.sha }}\n", "          HEAD_SHA: ${{ github.sha }}\n          PYTHONPATH: tests\n"],
+    [" --output .verify/registry\n", " --output .verify/registry; curl example.com\n"],
+  ]) {
+    const problems = workflowProblems(WORKFLOW, inPublish(from, to));
+    assert.equal(problems.length, 1, problems.join("\n"));
+    assert.match(problems[0], reviewed(WORKFLOW, "job publish-image"));
+  }
+  for (const [job, from, to] of [
     [
-      "it runs on pull requests too",
-      publishEdit(" && github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'", ""),
-      [PUBLISH_CONDITION_PROBLEM],
+      "offer-release",
+      "deploy/release_offer.py offer --registry .verify/registry",
+      "deploy/release_offer.py offer --registry .verify/registry; curl example.com",
     ],
-    [
-      "every push to main publishes again",
-      publishEdit("github.event_name == 'workflow_dispatch' && inputs.publish", "github.event_name == 'push'"),
-      [PUBLISH_CONDITION_PROBLEM],
-    ],
-    ["a dispatch publishes without being asked", publishEdit(" && inputs.publish", ""), [PUBLISH_CONDITION_PROBLEM]],
-    ...(
-      [
-        ["it has no concurrency of its own", "    concurrency:\n      group: registry-publish\n      cancel-in-progress: false\n", ""],
-        [
-          "two releases share the main run's group",
-          "group: registry-publish",
-          "group: verify-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.sha }}",
-        ],
-        ["a newer release cancels the running one", "cancel-in-progress: false", "cancel-in-progress: true"],
-        ["releases of different commits run side by side", "group: registry-publish", "group: registry-publish-${{ github.sha }}"],
-      ] as const
-    ).map(([what, from, to]): [string, string, string[]] => [
-      what,
-      publishEdit(from, to),
-      [publishJob("needs concurrency exactly { group: registry-publish, cancel-in-progress: false } (releases run one at a time)")],
-    ]),
-    ["it does not wait for make-verify", publishEdit("    needs: make-verify\n", ""), [publishJob("must run after make-verify (needs: make-verify)")]],
-    [
-      "it may write contents",
-      publishEdit("      contents: read\n      packages: write", "      contents: write\n      packages: write"),
-      [publishJob("permissions must be exactly { contents: read, packages: write }")],
-    ],
-    [
-      "another job asks for packages: write",
-      edit("    timeout-minutes: 45\n", "    timeout-minutes: 45\n    permissions:\n      contents: read\n      packages: write\n") + PUBLISH_JOB,
-      [job("permissions are set once, for the whole workflow")],
-    ],
-    ["the publish command is changed", publishEdit(`run: ${PUBLISH_STEP}`, `run: ${PUBLISH_STEP} && curl example.com`), [TOKEN, ONLY_COMMAND, UPLOAD]],
-    [
-      "another command runs beside the token",
-      publishEdit(`      - uses: actions/upload-artifact@`, "      - run: npm ci\n      - uses: actions/upload-artifact@"),
-      [ONLY_COMMAND.replace("step 3:", "step 4:")],
-    ],
-    [
-      "another action beside the token",
-      publishEdit(`      - uses: actions/upload-artifact@`, `      - uses: actions/setup-node@${SHA_SETUP_NODE}\n      - uses: actions/upload-artifact@`),
-      [publishJob("step 4: publish-image may only check out, download the verified artifact, run deploy/registry_publish.py and upload its files")],
-    ],
-    [
-      "the token goes to the make-verify job",
-      edit("      VERIFY_EXECUTOR_ID: github-actions\n", "      VERIFY_EXECUTOR_ID: github-actions\n      GH_TOKEN: ${{ github.token }}\n") + PUBLISH_JOB,
-      [TOKEN],
-    ],
-    ["the token under another name", publishEdit("REGISTRY_TOKEN: ${{ github.token }}", "GH_TOKEN: ${{ github.token }}"), [TOKEN, ONLY_COMMAND, UPLOAD]],
-    [
-      "a secret instead of the token",
-      publishEdit("REGISTRY_TOKEN: ${{ github.token }}", "REGISTRY_TOKEN: ${{ secrets.PAT }}"),
-      [`${WORKFLOW}: reads secrets; the verify workflow has none`, ONLY_COMMAND, UPLOAD],
-    ],
-    [
-      "the download names another run",
-      publishEdit("          path: .verify/release\n", "          path: .verify/release\n          run-id: 1\n"),
-      [publishJob("step 2: download only this run's verified-release artifact into .verify/release (name and path, nothing else)")],
-    ],
-    ["the upload takes more files", publishEdit(".verify/registry/registry.json", ".verify/**"), [UPLOAD]],
-    [
-      "a step is conditional",
-      publishEdit("      - env:\n", "      - if: always()\n        env:\n"),
-      [publishJob("step 3: a publish-image step may not be conditional")],
-    ],
-    [
-      "checkout keeps credentials",
-      publishEdit("          persist-credentials: false\n", ""),
-      [publishJob("step 1: actions/checkout must set persist-credentials: false")],
-    ],
-    [
-      "download-artifact in make-verify",
-      edit(STEP_SLOTS, `      - uses: actions/download-artifact@${SHA_DOWNLOAD}\n${STEP_SLOTS}`) + PUBLISH_JOB,
-      [
-        job(
-          `step 3: actions/download-artifact@${SHA_DOWNLOAD}: only actions/checkout, actions/setup-node and actions/upload-artifact, pinned to a full commit SHA`,
-        ),
-      ],
-    ],
-  ];
-  for (const [what, text, problems] of cases) assert.deepEqual(workflowProblems(WORKFLOW, text), problems, what);
-  // The job's own make verify does not count for rule 13.
-  assert.deepEqual(
-    workflowProblems(
-      WORKFLOW,
-      edit('run: make verify SHA="$HEAD_SHA"', "run: make check") + PUBLISH_JOB.replace(`run: ${PUBLISH_STEP}`, 'run: make verify SHA="$HEAD_SHA"'),
-    ),
-    [TOKEN, ONLY_COMMAND, UPLOAD, VERIFY_PROBLEM],
-  );
+    ["offer-release", "    needs: [publish-image, rehearse-release]\n", "    needs: publish-image\n"],
+    ["offer-release", "      id-token: write\n", "      id-token: write\n      actions: write\n"],
+    ["rehearse-release", " good back again worker-dies first-install", " good"],
+    ["rehearse-release", "    timeout-minutes: 45\n    steps:", "    timeout-minutes: 45\n    permissions:\n      id-token: write\n    steps:"],
+    ["watch-release", " && inputs.basis != ''\n", "\n"],
+  ]) {
+    const problems = workflowProblems(WORKFLOW, changed(verify, from, to));
+    assert.equal(problems.length, 1, problems.join("\n"));
+    assert.match(problems[0], reviewed(WORKFLOW, `job ${job}`));
+  }
+  for (const [from, to] of [
+    ["  workflow_dispatch:\n", "  push:\n  workflow_dispatch:\n"],
+    ["        if: github.ref != 'refs/heads/main'\n", "        if: false\n"],
+    ["release_offer.py revoke", "release_offer.py offer"],
+  ]) {
+    const problems = problemsWith({ [REVOKE_WORKFLOW]: changed(revoke, from, to) });
+    assert.equal(problems.length, 1, problems.join("\n"));
+    assert.match(problems[0], reviewed(REVOKE_WORKFLOW, "this workflow"));
+  }
+  // Nothing around them reaches in, and none goes missing without a word.
+  const top = (lines: string) => workflowProblems(WORKFLOW, verify.replace(/^jobs:\n/m, `${lines}jobs:\n`));
+  for (const [key, lines] of [
+    ["env", "env:\n  PYTHONPATH: tests/fixtures\n"],
+    ["defaults", "defaults:\n  run:\n    shell: 'true {0}'\n"],
+    ["run-name", "run-name: x\n"],
+  ])
+    assert.deepEqual(top(lines), [`${WORKFLOW}: the top level may only have name, on, permissions, concurrency, jobs, not ${key}`]);
+  assert.deepEqual(workflowProblems(WORKFLOW, changed(verify, "      basis:\n", "      basis:\n        default: abc\n")), [
+    `${WORKFLOW}: workflow_dispatch input basis must be a string with no default`,
+  ]);
+  const without = (from: string) => workflowProblems(WORKFLOW, verify.slice(0, verify.indexOf(from)));
+  assert.deepEqual(without("  # At last only look"), [
+    `${WORKFLOW}: job watch-release is missing; an automatic release is published, rehearsed, signed and watched`,
+  ]);
+  assert.deepEqual(without("  # An automatic release (docs"), [
+    `${WORKFLOW}: job rehearse-release, offer-release, watch-release is missing; an automatic release is published, rehearsed, signed and watched`,
+  ]);
+  assert.deepEqual(without("  # A release only (main verified"), [
+    `${WORKFLOW}: job publish-image, rehearse-release, offer-release, watch-release is missing; an automatic release is published, rehearsed, signed and watched`,
+  ]);
+  assert.deepEqual(problemsWith({ [WORKFLOW]: verify, [REVOKE_WORKFLOW]: revoke }), []);
+  assert.deepEqual(problemsWith({ [WORKFLOW]: verify }), [
+    `${REVOKE_WORKFLOW} is missing: what can be offered to the server must also be possible to take back`,
+  ]);
+  for (const line of ["        shell: 'true {0}'\n", "        working-directory: tests\n"])
+    assert.deepEqual(
+      workflowProblems(WORKFLOW, changed(verify, '        run: make verify SHA="$HEAD_SHA"\n', `${line}        run: make verify SHA="$HEAD_SHA"\n`)),
+      [`${WORKFLOW}: job make-verify: step 8: shell and working-directory are not allowed; every command runs as it is written`],
+    );
+  assert.deepEqual(workflowProblems(WORKFLOW, edit(`          HEAD_SHA: ${HEAD}\n`, `          HEAD_SHA: ${HEAD}\n          MAKEFLAGS: --touch\n`)), [
+    VERIFY_PROBLEM,
+  ]);
+  // The same permission under any other name is refused as before.
+  for (const name of ["offer-another", "constructor"]) {
+    const other = changed(verify, "  offer-release:\n", `  ${name}:\n`);
+    assert.ok(workflowProblems(WORKFLOW, other).some((problem) => problem.includes(`job ${name}: permissions are set once`)));
+  }
 });
