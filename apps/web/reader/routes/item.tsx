@@ -6,7 +6,7 @@
 // (item/related.tsx, item/post.tsx); sharing, the outline, the phone's toolbar and sheet and the reading face are
 // TASK-0903 (item/tools.tsx).
 import { useEffect, useState } from "react";
-import { data, Link, useLocation, useNavigate } from "react-router";
+import { data, Link, useLocation } from "react-router";
 import type { z } from "zod";
 import { SITE } from "@amp/industry/site";
 import { V3ItemDetail } from "@amp/contracts/http/v3";
@@ -14,7 +14,7 @@ import { readerPageHeaders } from "../../app/lib/api.server.ts";
 import { feedbackPath } from "../../app/lib/feedback-origin.ts";
 import { dateFormatFor, fullDateTime, newsSourceDate } from "../../app/lib/format.ts";
 import { markRead } from "../../app/lib/local-state.ts";
-import { fill, type Locale, localeOf, localizedPath, wordsFor } from "../i18n/locale.ts";
+import { fill, type Locale, localeOf, localizedPath } from "../i18n/locale.ts";
 import { ArticleBody } from "../item/ArticleBody.tsx";
 import { sitePath, translationSeen, useBodyText, useTranslationArrival } from "../item/body.ts";
 import {
@@ -33,11 +33,22 @@ import {
 import { PostAuthor, PostMedia, QuotedPost } from "../item/post.tsx";
 import { readingView } from "../item/reading.ts";
 import { GroupSources, RelatedCoverage, StoryFollowups } from "../item/related.tsx";
-import { Menu, MenuItem, ReaderToolbar, ReadingFaceToggle, SharePoster, Sheet, shareOrCopy, useCurrentSection } from "../item/tools.tsx";
+import {
+  Menu,
+  MenuItem,
+  PhoneBar,
+  ReaderToolbar,
+  ReadingFaceToggle,
+  SharePoster,
+  Sheet,
+  shareOrCopy,
+  useBack,
+  useCurrentSection,
+  useToast,
+} from "../item/tools.tsx";
 import { type ItemWords, itemWords, jurisdictionLabel, tagLabel } from "../item/words.ts";
 import { readSite } from "../lib/api.server.ts";
 import { breadcrumbLd, pageMeta, siteAddress, titled } from "../lib/meta.ts";
-import { ThemeToggle } from "../shell/ThemeToggle.tsx";
 import { Icon } from "../shell/icons.tsx";
 import type { Route } from "./+types/item";
 
@@ -114,15 +125,6 @@ function creditOf(item: Item): { credit: Credit; sole: { name: string; url: stri
   return { credit: { publishers, license: item.license, notice: item.notice, legalUrl: item.legal_url }, sole };
 }
 
-/** Whether the page before this one in the tab is one of the site's own (a page load from it, not a direct visit). */
-function cameFromSite() {
-  try {
-    return window.history.length > 1 && !!document.referrer && new URL(document.referrer).origin === window.location.origin;
-  } catch {
-    return false;
-  }
-}
-
 /** The source's own date, with "发布时间" in the page's language (other meanings keep their recorded label). */
 function sourceDateOf(item: Item, words: ItemWords) {
   const date = newsSourceDate(item.published_time);
@@ -134,9 +136,7 @@ export default function ItemPage({ loaderData }: Route.ComponentProps) {
   const { pathname, search } = useLocation();
   const locale = localeOf(pathname);
   const words = itemWords(locale);
-  const shellWords = wordsFor(locale);
   const df = dateFormatFor(locale === "en");
-  const navigate = useNavigate();
   const original = isOriginal(pathname);
   const view = readingView(item.reading_page, original, !!item.social_post);
   // The browser reads the site's answer for the body, and for a quoted post's text, which v3 leaves out.
@@ -181,18 +181,15 @@ export default function ItemPage({ loaderData }: Route.ComponentProps) {
 
   // The article's address in this page's language: what is shared from the English interface opens in English.
   const shareUrl = `${base}${to(`/items/${item.id}`)}`;
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useToast();
   const itemKey = `${item.id}:${item.revision}`;
   const [sheetState, setSheetState] = useState<{ key: string; view: "outline" | "actions" | "poster" } | null>(null);
   const sheet = sheetState?.key === itemKey ? sheetState.view : null;
   const setSheet = (view: "outline" | "actions" | "poster" | null) => setSheetState(view ? { key: itemKey, view } : null);
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 1600);
-    return () => clearTimeout(timer);
-  }, [toast]);
   const share = async () => {
-    if ((await shareOrCopy(item.title, shareUrl)) === "copied") setToast(words.linkCopied);
+    const done = await shareOrCopy(item.title, shareUrl);
+    if (done === "copied") setToast(words.linkCopied);
+    if (done === "failed") setToast(words.copyFailed);
   };
   const outlineEntries = text?.outline ?? [];
   const showOutline = outlineEntries.length >= 3;
@@ -202,13 +199,7 @@ export default function ItemPage({ loaderData }: Route.ComponentProps) {
     itemKey,
   );
 
-  const back = () => {
-    if (window.history.state?.idx > 0) navigate(-1);
-    // Opened from a page of the old reader, this page is a whole document of its own (reader-impl.ts leavesBuild):
-    // its history starts here, but the reader came from the site's page before it, so go back to that one.
-    else if (cameFromSite()) window.history.back();
-    else navigate(to(item.featured ? "/" : "/all"));
-  };
+  const back = useBack(to(item.featured ? "/" : "/all"));
   const backButton = (
     <button
       type="button"
@@ -379,22 +370,7 @@ export default function ItemPage({ loaderData }: Route.ComponentProps) {
     <div className="mx-auto max-w-[var(--page-max-reading)] pb-8">
       {body && <ReadingProgress />}
 
-      <div
-        data-phone-bar=""
-        className="sticky top-0 z-30 -mx-4 flex h-12 items-center gap-1.5 border-b border-line-soft bg-bg/80 px-4 backdrop-blur-xl backdrop-saturate-150 lg:hidden"
-      >
-        {backButton}
-        <span className="flex-1" />
-        <ThemeToggle words={shellWords} />
-        <button
-          type="button"
-          aria-label={words.moreActions}
-          onClick={() => setSheet("actions")}
-          className="grid size-10 place-items-center rounded-full text-ink-3"
-        >
-          <Icon name="menu" size={20} />
-        </button>
-      </div>
+      <PhoneBar back={backButton} moreLabel={words.moreActions} onMore={() => setSheet("actions")} locale={locale} />
 
       <ArticleLayout
         left={
@@ -697,14 +673,7 @@ export default function ItemPage({ loaderData }: Route.ComponentProps) {
           </div>
         )}
       </Sheet>
-      {toast && (
-        <div
-          role="status"
-          className="fixed bottom-[calc(80px+env(safe-area-inset-bottom))] left-1/2 z-50 -translate-x-1/2 rounded-full bg-ink px-4 py-2 text-[14px] text-bg shadow-[var(--shadow-pop)] lg:bottom-8"
-        >
-          {toast}
-        </div>
-      )}
+      {toast}
     </div>
   );
 }

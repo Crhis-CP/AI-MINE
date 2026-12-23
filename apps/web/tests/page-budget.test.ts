@@ -26,7 +26,7 @@ const CEILINGS = {
 } as const;
 const CSS_CEILING = 21_000;
 
-const client = (group: "public" | "private") => path.join(BUILD, group, "client");
+const client = (group: "public" | "private" | "reader") => path.join(BUILD, group, "client");
 function manifest(group: "public" | "private"): Manifest {
   const assets = path.join(client(group), "assets");
   assert.ok(existsSync(assets), `no ${group} build: run npm run build --workspace @amp/web first`);
@@ -84,6 +84,14 @@ test("the phone search layer is its own chunk, loaded on first open", () => {
   assert.equal(assets.filter((file) => /^SearchPanel-[\w-]+\.js$/.test(file)).length, 1);
 });
 
+test("no reader page downloads the table of API routes, which only the server uses", () => {
+  for (const group of ["public", "reader"] as const) {
+    const assets = path.join(client(group), "assets");
+    const carrying = readdirSync(assets).filter((file) => file.endsWith(".js") && readFileSync(path.join(assets, file), "utf8").includes("operationId"));
+    assert.deepEqual(carrying, [], `${group}: see \`routes\` in packages/contracts/src/http/public.ts`);
+  }
+});
+
 test("regulation and changelog styles travel with their pages; admin styles stay in the admin build", () => {
   const built = manifest("public");
   const sheets = (id: string) => firstLoad(built, id, readPublic).files.filter((file) => file.endsWith(".css"));
@@ -131,14 +139,10 @@ test("the changelog film's player and Three.js load only on press: no page links
   );
   assert.ok(gzipSync(readPublic(player), { level: 9 }).length <= 180_000, "the player stays within 180 KB compressed");
   const changelog = firstLoad(built, "routes/changelog", readPublic);
-  // TASK-0905: 232521 after the public v3 list reads, which every page's first load carries because the shared public
-  // contract module spreads the v3 schemas; keeping v3 out of the reader's client bundle is the follow-up, not a looser page.
-  // TASK-0946: 233573 (232968 on main before it, 2026-12-09) with the five-section navigation in the shell every page
-  // carries: the 收藏 bookmark, the language and appearance rows of the "更多" menu and the switch inside 资讯; the
-  // header's own language button and tooltip variant of the theme button were removed with it.
-  // TASK-1011: 233652 with the /agent page's brief schema (/api/v3/brief, already trimmed to the fields it shows), about
-  // 80 bytes on top of TASK-0946 and inside its limit; the follow-up above stays the way to win the space back.
-  assert.ok(changelog.jsGzip <= 234_000, `the changelog's first scripts: ${changelog.jsGzip} gzip bytes`);
+  // TASK-1043: 230573 with /api/v3's schemas out of the module every page carries (packages/contracts/src/http/public.ts);
+  // 234213 with them in it, once the event reads had joined the lists' (TASK-0905) and the brief's (TASK-1011). The ceiling
+  // came down from 234000 with it.
+  assert.ok(changelog.jsGzip <= 232_000, `the changelog's first scripts: ${changelog.jsGzip} gzip bytes`);
   // The server's render never holds it.
   for (const group of ["public", "private", "reader"])
     for (const file of readdirSync(path.join(BUILD, group, "server"), { recursive: true })

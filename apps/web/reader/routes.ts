@@ -13,6 +13,8 @@ export default [
     // One module, two addresses: the Chinese reading and the original (TASK-0901), as in app/routes.ts.
     route("en?/items/:id", "routes/item.tsx", { id: "item" }),
     route("en?/items/:id/original", "routes/item.tsx", { id: "item-original" }),
+    // 一件事 (TASK-1043): what changed, how it got here, what comes next, and what it rests on.
+    route("en?/story/:id", "routes/story.tsx"),
     // 法规政策动态 (TASK-0924): the home and its filtered lists; the reports and the detail pages follow (0925, 0927).
     route("en?/policies", "routes/policies.tsx"),
     // 金属价格 (TASK-0941), the metals module's page rewritten here.

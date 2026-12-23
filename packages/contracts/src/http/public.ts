@@ -1,5 +1,4 @@
 import { agentRoutes, agentSchemas } from "./agent.ts";
-import { v3Schemas, v3Routes, V3Problem } from "./v3.ts";
 import { siteInformationSchemas, siteInformationRoutes } from "./site-information.ts";
 export { SiteInformation, OfficialMetalLink } from "./site-information.ts";
 import { z } from "zod";
@@ -7,7 +6,7 @@ import { postMediaSourceSet, postMediaUrl } from "./media.ts";
 import { SourceTimeProjection } from "../time-assertion.ts";
 import { isValidDate } from "../time.ts";
 import { CATEGORY_FILTER_KEYS, CATEGORY_KEYS, CHANNEL_KEYS } from "../taxonomy.ts";
-import { Problem, ProblemResponse } from "./common.ts";
+import { Problem, ProblemResponse, V3Problem } from "./common.ts";
 import { policySchemas, policyRoutes } from "./policy.ts";
 import { ModuleParts, ModuleNotice, ModuleBrand } from "./module-outputs.ts";
 export { ModuleNotice, ModuleBrand } from "./module-outputs.ts";
@@ -577,6 +576,10 @@ export const SearchSuggestions = z.strictObject({
   hot: z.array(z.strictObject({ rank: z.number().int().positive(), title: z.string().min(1), to: z.string().regex(/^\/story\/[a-zA-Z0-9_-]{1,100}$/) })).max(5),
 });
 
+/**
+ * What the site itself reads. /api/v3's own are in v3.ts and stay out of here: every page's scripts carry this file, and
+ * would carry them along. The published contract is the two together (scripts/contracts/generate.ts).
+ */
 export const schemas = {
   ModuleNotice,
   ModuleBrand,
@@ -588,7 +591,6 @@ export const schemas = {
   StoryKeyChange,
   StoryNextMilestone,
   StoryDigestFields,
-  ...v3Schemas,
   ...siteInformationSchemas,
   ...policySchemas,
   SiteStats,
@@ -632,7 +634,11 @@ export const schemas = {
   MetalPrices,
   Problem,
 };
-export const routes = {
+/**
+ * Built in a call marked pure, with the modules' route helpers marked the same way: the pages use only the schemas, and
+ * without the marks a bundler keeps the whole table in every page's download (apps/web/tests/page-budget.test.ts).
+ */
+export const routes = /* @__PURE__ */ (() => ({
   siteTopics: {
     method: "GET" as const,
     url: "/api/site/topics",
@@ -649,7 +655,6 @@ export const routes = {
     },
   },
   ...agentRoutes,
-  ...v3Routes,
   ...siteInformationRoutes,
   ...policyRoutes,
   siteSearchSuggestions: {
@@ -737,4 +742,4 @@ export const routes = {
     url: "/api/site/metal-prices",
     schema: { operationId: "siteMetalPrices", response: { 200: MetalPrices, 304: z.undefined(), 503: ProblemResponse } },
   },
-};
+}))();

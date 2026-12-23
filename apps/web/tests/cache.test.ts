@@ -749,7 +749,7 @@ const api = createServer((req, res) => {
     res.setHeader("location", "/api/site/stories/surviving-story");
     return res.end(JSON.stringify({ mergedInto: "surviving-story" }));
   }
-  if (url.pathname === "/api/site/stories/surviving-story") return res.end(JSON.stringify({ publicId: "surviving-story" }));
+  if (url.pathname === "/api/site/stories/surviving-story") return res.end(JSON.stringify({ publicId: "surviving-story", title: "合成事件" }));
   res.statusCode = url.pathname.startsWith("/api/admin/") ? 401 : 404;
   res.end(JSON.stringify({ code: "not_found" }));
 });

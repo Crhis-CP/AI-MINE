@@ -13,7 +13,8 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { type Browser, chromium, expect, type Page } from "@playwright/test";
-import { FeedItemSummary, Policy, schemas as publicSchemas } from "@amp/contracts/http/public";
+import { FeedItemSummary, Policy } from "@amp/contracts/http/public";
+import { V3Event } from "@amp/contracts/http/v3";
 import { fill } from "../reader/i18n/locale.ts";
 import { ringOffset } from "../reader/saved/list.ts";
 import { savedWords, storeMessage } from "../reader/saved/words.ts";
@@ -49,7 +50,7 @@ const EVENT = "31111111-1111-4111-8111-111111111111";
 const MERGED = "32222222-2222-4222-8222-222222222222";
 const CURRENT = "33333333-3333-4333-8333-333333333333";
 const event = (id: string, title: string, sources: number, reports: number) =>
-  publicSchemas.V3Event.parse({
+  V3Event.parse({
     id,
     title,
     summary: "合成事件摘要",

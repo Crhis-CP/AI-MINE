@@ -2,7 +2,7 @@ import { apiFetch } from "../../lib/http.ts";
 import { useTr } from "../../i18n";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "../../i18n/navigation";
-import { schemas as publicSchemas } from "@amp/contracts/http/public";
+import { V3Event } from "@amp/contracts/http/v3";
 import { removeStar, toggleStar, useIsStarred, useStarred } from "../../lib/local-state";
 import { fullDateTime } from "../../lib/format";
 
@@ -81,7 +81,7 @@ export function StorySavedList() {
               continue;
             }
             if (!response.ok) throw new Error("event unavailable");
-            const current = publicSchemas.V3Event.parse(await response.json());
+            const current = V3Event.parse(await response.json());
             result.items.push({ referenceId, id: current.id, title: current.title, summary: current.summary });
           } catch {
             if (!controller.signal.aborted) result.failed.push(referenceId);

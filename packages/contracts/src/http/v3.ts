@@ -5,6 +5,8 @@ import { TimeAssertion } from "../time-assertion.ts";
 import { postMediaSourceSet, postMediaUrl } from "./media.ts";
 import { CATEGORY_FILTER_KEYS } from "../taxonomy.ts";
 import { AgentBriefQuery } from "./agent.ts";
+import { V3Problem } from "./common.ts";
+export { V3Problem } from "./common.ts";
 import {
   Policy,
   PolicyCard,
@@ -34,7 +36,6 @@ const Metadata = z.strictObject({ provider: text, content_id: text });
 const Jurisdiction = z.strictObject({ code: text, label: text, kind: z.enum(["country", "subdivision", "organization"]), parent: text.optional() });
 /** A place the item names and what it is to the news; `jurisdictions` keeps only the first three roles. */
 const PlaceRole = z.enum(["event_location", "rule_scope", "affected_location", "headquarters", "issuer_location", "background"]);
-export const V3Problem = z.strictObject({ code: text, message: text, request_id: text, retry_after_seconds: z.int().positive().optional() });
 export const V3ItemCard = z.strictObject({
   id,
   revision: z.int().nonnegative(),
@@ -262,6 +263,56 @@ export const V3Event = V3EventCard.extend({
   items: z.array(V3ItemCard),
   relations: z.array(z.strictObject({ event_id: text, relation: z.enum(["updates", "related"]), evidence_ids: z.array(text) })),
 });
+/** One quantity of an event whose earlier and current values the reports both state. */
+const V3KeyChange = z.strictObject({ item: text, before: text, after: text });
+/**
+ * What an event's reports say comes next, in their own words (TASK-1043). `day` is the calendar day those words name:
+ * null when they name none ("2027年第一季度"), `end` for a span, `by` when the words set a deadline.
+ */
+const V3Milestone = z.strictObject({
+  what: text,
+  when: text,
+  day: z.strictObject({ start: z.iso.date(), end: z.iso.date().nullable(), by: z.boolean() }).nullable(),
+});
+/**
+ * One development of an event: its fact, when it happened where the reports say so, and when it was first reported.
+ * `day` is the Beijing day it is told under: the day it happened, or was first reported where no plausible day is stated.
+ */
+const V3StoryStep = z.strictObject({
+  fact_id: text,
+  title: text,
+  day: z.iso.date(),
+  occurred_at: instant.nullable(),
+  first_report_at: instant,
+  report_count: z.int().positive(),
+});
+const V3StoryState = {
+  /** By the newest report: within 24 hours, within 72 hours, or older. */
+  status: z.enum(["active", "watching", "settled"]),
+  /** Where the event stands, in one line: its newest step (`developments[0]`), or for an event of a single step a sentence of its AI digest. */
+  latest: text.nullable(),
+  report_count: z.int().nonnegative(),
+  source_count: z.int().nonnegative(),
+  /** Reports published by an authority or a party of the event itself. */
+  official_count: z.int().nonnegative(),
+  first_report_at: instant,
+  latest_at: instant,
+  key_changes: z.array(V3KeyChange),
+  next: z.array(V3Milestone),
+};
+export const V3StoryReport = z.strictObject({
+  id,
+  title: text,
+  summary: text.nullable(),
+  publisher: z.strictObject({ id: text, name: text, first_party: z.boolean() }),
+  /** Its place on the line: the publication time, or the discovery time where the source gave none. */
+  at: instant,
+  published_time: TimeAssertion.nullable(),
+  featured: z.boolean(),
+  /** The development (`developments[].fact_id`) that carries it. */
+  fact_id: text,
+  original_url: link,
+});
 export const V3Story = z.strictObject({
   ...envelope,
   id,
@@ -278,6 +329,78 @@ export const V3Story = z.strictObject({
     }),
   ),
   sources: z.array(Attribution),
+  // What the event page shows (TASK-1043).
+  ...V3StoryState,
+  /** `report_id` is the listed report (`reports[].id`, `earlier_official_reports[].id`) that states the new value, the first to do so; null when none does. */
+  key_changes: z.array(V3KeyChange.extend({ report_id: id.nullable() })),
+  /** Whose words `summary` is: the AI digest of the reports, or a stated summary of the fact. Null when there is neither. */
+  summary_kind: z.enum(["digest", "stated"]).nullable(),
+  summary_updated_at: instant.nullable(),
+  /** The first development's own report, quoted where the event has no summary yet. */
+  excerpt: z.strictObject({ text, publisher_name: text }).nullable(),
+  /** Newest `day` first; those of one day by their first report, newest first. */
+  developments: z.array(V3StoryStep.extend({ representative_id: id })),
+  /** Newest first, copies of one report once; at most 100. */
+  reports: z.array(V3StoryReport),
+  /** The official ones that came out before those, newest first: empty unless the event has more reports than `reports` carries. */
+  earlier_official_reports: z.array(V3StoryReport),
+  /** Earlier public reports of the same matter, confirmed as its background. */
+  background: z.array(
+    z.strictObject({
+      relation: z.enum(["same_occurrence", "same_story"]),
+      id,
+      title: text,
+      summary: text.nullable(),
+      publisher_name: text,
+      published_time: TimeAssertion.nullable(),
+      original_url: link,
+    }),
+  ),
+  related: z.array(z.strictObject({ id: text, title: text, relation: z.enum(["storyline", "related"]), latest_at: instant.nullable() })),
+  /** How widely it is being reported now, in counts; the heat value itself is the site's web form only (AC-OUT-22). */
+  activity: z.strictObject({
+    outlets_48h: z.int().nonnegative(),
+    new_outlets_6h: z.int().nonnegative(),
+    reports_24h: z.int().nonnegative(),
+    /** false: some sources were behind schedule, so the counts may be low. */
+    observation_complete: z.boolean(),
+    hot_rank: z.int().positive().nullable(),
+  }),
+});
+/** An event in a list: what changed, where it stands and what comes next, without its reports (TASK-1043). */
+export const V3StoryCard = z.strictObject({
+  id,
+  title: text,
+  ...V3StoryState,
+  development_count: z.int().positive(),
+  /** The newest twelve, newest first. */
+  developments: z.array(V3StoryStep).max(12),
+  /** The first development, when it is not among them. */
+  first_development: V3StoryStep.nullable(),
+});
+export const V3StoriesQuery = z.strictObject({
+  ids: text
+    .min(1)
+    .max(4859)
+    .refine((value) => value.split(",").length <= 60 && value.split(",").every((part) => /^[A-Za-z0-9_-]{1,80}$/.test(part))),
+});
+export const V3Stories = z.strictObject({
+  ...envelope,
+  /** The events asked for that are public now, in the order asked; an event merged into another answers as the surviving one. */
+  items: z.array(V3StoryCard),
+  moved: z.array(z.strictObject({ from: text, to: text })),
+  unavailable_ids: z.array(text),
+});
+/** Dated next steps of events with a featured report, soonest first (TASK-1043): a day the reports name, today or later. */
+export const V3MilestonesQuery = z.strictObject({
+  days: z.coerce.number().int().min(1).max(180).default(75),
+  limit: z.coerce.number().int().min(1).max(100).default(60),
+});
+export const V3Milestones = z.strictObject({
+  ...envelope,
+  /** The Beijing day the list was made. */
+  today: z.iso.date(),
+  items: z.array(V3Milestone.extend({ day: V3Milestone.shape.day.unwrap(), event: V3StoryRef })),
 });
 export const V3ReportCard = z.strictObject({
   id: text,
@@ -547,6 +670,7 @@ const response = (body: z.ZodObject) => ({
   429: V3Problem,
   503: V3Problem,
 });
+/* @__NO_SIDE_EFFECTS__ */ // so that pages can leave the route table out: see `routes` in public.ts
 const route = (operationId: string, suffix: string, body: z.ZodObject, querystring: z.ZodType = z.strictObject({})) => ({
   method: "GET" as const,
   url: `/api/v3${suffix}`,
@@ -584,6 +708,7 @@ export const v3Routes = {
   ),
   v3Events: route("v3Events", "/events", V3Events, V3EventsQuery),
   v3Event: route("v3Event", "/events/:id", V3Event),
+  v3Stories: route("v3Stories", "/stories", V3Stories, V3StoriesQuery),
   v3Story: route("v3Story", "/stories/:id", V3Story),
   v3StoryFollowups: route("v3StoryFollowups", "/stories/:id/followups", V3StoryFollowups),
   v3FactReports: route("v3FactReports", "/facts/:id/reports", V3GroupReports, V3FactReportsQuery),
@@ -593,6 +718,7 @@ export const v3Routes = {
   v3Timeline: route("v3Timeline", "/timeline", V3Timeline, V3TimelineQuery),
   v3Feed: route("v3Feed", "/feed", V3Feed, V3FeedQuery),
   v3NewsMap: route("v3NewsMap", "/news-map", V3NewsMap, V3NewsMapQuery),
+  v3Milestones: route("v3Milestones", "/milestones", V3Milestones, V3MilestonesQuery),
   v3StoryDevelopments: route("v3StoryDevelopments", "/stories/:id/developments", V3StoryDevelopments, V3StoryDevelopmentsQuery),
   v3Snapshot: route(
     "v3Snapshot",
@@ -664,6 +790,10 @@ export const v3Schemas = {
   V3Event,
   V3Events,
   V3Story,
+  V3StoryReport,
+  V3StoryCard,
+  V3Stories,
+  V3Milestones,
   V3Hot,
   V3ListItem,
   V3ListCard,

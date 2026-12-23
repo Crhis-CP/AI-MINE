@@ -1,0 +1,125 @@
+/* ---------------------------------------------------------------------------
+   Beads (TASK-1043): one way of drawing for every page that counts things (docs/design/reader-design-principles.md).
+   A large gold bead is now; a small grey one is a report, a step or a day gone by; a large ink one is a stated day ahead;
+   a hollow one is a day not fixed yet, or something that is over.
+
+   A row or a column of beads is one element whose background repeats, sized by --n, so a busy picture costs no more
+   elements than a quiet one. parts/beads.tsx and parts/dates.tsx draw with these.
+   --------------------------------------------------------------------------- */
+
+@layer components {
+  .state-dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--gold);
+  }
+  .state-dot[data-hollow] {
+    background: none;
+    box-shadow: inset 0 0 0 1.5px var(--ink-4);
+  }
+
+  /* --n beads in a row or stacked in a column, one every ten pixels. */
+  .bead-row,
+  .bead-column {
+    --bead-size: 7px;
+    display: block;
+    flex: none;
+    color: var(--bead);
+  }
+  .bead-row {
+    width: calc(var(--n) * 10px - 10px + var(--bead-size));
+    height: var(--bead-size);
+    background:
+      radial-gradient(circle at calc(var(--bead-size) / 2) 50%, currentColor calc(var(--bead-size) / 2 - 0.4px), transparent calc(var(--bead-size) / 2)) 0 0 /
+      10px 100% repeat-x;
+  }
+  .bead-column {
+    width: var(--bead-size);
+    height: calc(var(--n) * 10px - 10px + var(--bead-size));
+    background:
+      radial-gradient(circle at 50% calc(var(--bead-size) / 2), currentColor calc(var(--bead-size) / 2 - 0.4px), transparent calc(var(--bead-size) / 2)) 0 0 /
+      100% 10px repeat-y;
+  }
+  /* A day without any: a speck where the first bead would be. */
+  .bead-column[data-none] {
+    width: 3px;
+    height: 3px;
+    margin-bottom: 2px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .bead-column[data-now] {
+    color: var(--gold);
+  }
+
+  /* Days to go, a bead a day, from now to the stated day. */
+  .day-beads {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 18px;
+    padding-left: 4px;
+  }
+  .day-beads > i {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--gold);
+    box-shadow: 0 0 0 4px var(--gold-halo);
+  }
+  .day-beads > .bead-row {
+    --bead-size: 6px;
+    color: color-mix(in srgb, var(--gold) 55%, transparent);
+  }
+  .day-beads > i:last-child {
+    width: 12px;
+    height: 12px;
+    background: var(--ink);
+    box-shadow: none;
+  }
+
+  /* Stated days ahead: an ink bead each with a dotted way between them; hollow where the words name no day. */
+  .date-path > li {
+    position: relative;
+    padding: 0 0 18px 26px;
+  }
+  .date-path > li:last-child {
+    padding-bottom: 0;
+  }
+  .date-path > li::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 5px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--ink);
+  }
+  .date-path > li::before {
+    content: "";
+    position: absolute;
+    left: 5px;
+    top: 21px;
+    bottom: -1px;
+    width: 2px;
+    background: radial-gradient(circle at 1px 1px, var(--bead) 1px, transparent 1.2px) 0 0 / 2px 7px repeat-y;
+  }
+  .date-path > li:last-child::before {
+    display: none;
+  }
+  .date-path > li[data-open]::after {
+    background: var(--surface);
+    box-shadow: inset 0 0 0 2px var(--ink-3);
+  }
+  .date-path > li[data-passed]::after {
+    left: 2px;
+    top: 7px;
+    width: 8px;
+    height: 8px;
+    background: var(--bead);
+  }
+}

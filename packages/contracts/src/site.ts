@@ -216,6 +216,8 @@ export interface StoryDetail {
   status: "active" | "watching" | "settled";
   reportCount: number;
   sourceCount: number;
+  /** Every report by an authority or a party of the event, beyond the few in officialReports (TASK-1043). */
+  officialCount?: number;
   firstReportAt: string | null;
   latestAt: string | null;
   digest: string | null;

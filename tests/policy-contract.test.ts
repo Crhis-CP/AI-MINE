@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { schemas as publicSchemas } from "@amp/contracts/http/public";
 import { apiFetch } from "../apps/web/app/lib/http.ts";
-import { Policy, PolicyListQuery, PolicyDetailQuery, PolicyReadingQuery } from "@amp/contracts/http/public";
+import { Policy, PolicyCard, PolicyListQuery, PolicyDetailQuery, PolicyReadingQuery } from "@amp/contracts/http/public";
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`./fixtures/policy-public/${name}.json`, import.meta.url), "utf8"));
 
 test("policy contracts preserve unknown and date-only facts, complete reading metadata and document-based scope", () => {
@@ -78,6 +78,111 @@ test("unqualified interpretations, missing decisive attachments, invented time p
     bad((x) => {
       x[key] = { internal: "must not escape" };
     }, "basic-facts");
+});
+test("what the redesigned pages read is optional, and only a complete interpretation carries what a model wrote", () => {
+  const rule = {
+    item: "申请截止",
+    change: "changed",
+    now: "2027 年 7 月 8 日",
+    before: "2026 年 7 月 8 日",
+    before_basis: "this_document",
+    applies_to: "申请加入制度的单一项目公司",
+    clause_ref: "第1条",
+    target: { citation: "Decreto 749/2024", clause: "第3条" },
+    evidence_ids: ["e1"],
+    before_evidence_ids: ["e1"],
+  };
+  const project = { name: "合成铜矿", company: "合成矿业公司", minerals: ["cu", "au"], investment: "6.2 亿美元", invest_by: null, evidence_ids: ["e1"] };
+  const full = () => {
+    const value = fixture("complete");
+    value.headline_zh = "申请期限延长一年，到 2027 年 7 月 8 日";
+    value.instrument_label = "总统令";
+    value.rules = [structuredClone(rule)];
+    value.scope = { kind: "project", project: structuredClone(project) };
+    value.applies = { minerals: ["cu"], stages: "all", evidence_ids: ["e1"] };
+    value.open_points = [{ kind: "not_stated", text: "原文没写哪一天生效" }];
+    value.evidence[0].place_zh = "正文第 1 条";
+    Object.assign(value.impacts[0], { modality: "must", deadline_text: "登载后 15 个工作日内", consequence: null, clause_ref: "第1条" });
+    Object.assign(value.legal_state.enforcement.arrangements[0], { kind: "effective", who: "参与指定融资活动的矿企" });
+    value.relationships = [
+      {
+        relation: "updates",
+        target_policy_id: null,
+        target_citation: "Decreto 749/2024",
+        target_title_zh: "大型投资激励制度实施细则",
+        target_clause: null,
+        evidence_ids: ["e1"],
+      },
+    ];
+    return value;
+  };
+  const parsed = Policy.parse(full());
+  assert.equal(parsed.rules?.[0]?.before_basis, "this_document");
+  assert.equal(
+    PolicyCard.parse(Object.fromEntries(Object.keys(PolicyCard.shape).map((key) => [key, parsed[key as keyof typeof parsed]]))).headline_zh,
+    parsed.headline_zh,
+  );
+
+  const refused = (why: string, edit: (value: ReturnType<typeof full>) => void) => {
+    const value = full();
+    edit(value);
+    assert.equal(Policy.safeParse(value).success, false, why);
+  };
+  refused("an earlier rule without its evidence", (x) => {
+    x.rules[0].before_evidence_ids = [];
+  });
+  refused("an earlier rule nobody read", (x) => {
+    x.rules[0].before_basis = "not_stated";
+  });
+  refused("a basis without the earlier rule", (x) => {
+    Object.assign(x.rules[0], { before: null, before_evidence_ids: [] });
+  });
+  refused("something before a new rule", (x) => {
+    x.rules[0].change = "new";
+  });
+  refused("a removed rule that still holds", (x) => {
+    x.rules[0].change = "removed";
+  });
+  refused("evidence the record does not hold", (x) => {
+    x.rules[0].before_evidence_ids = ["elsewhere"];
+  });
+  refused("a project's evidence the record does not hold", (x) => {
+    x.scope.project.evidence_ids = ["elsewhere"];
+  });
+  refused("a project decision without its project", (x) => {
+    x.scope.project = null;
+  });
+  refused("a mineral outside the list", (x) => {
+    x.applies.minerals = ["铜"];
+  });
+
+  const basic = (edit: (value: ReturnType<typeof fixture>) => void) => {
+    const value = fixture("basic-facts");
+    edit(value);
+    return Policy.safeParse(value).success;
+  };
+  // Read by the program, not written by a model.
+  assert.ok(
+    basic((x) => {
+      x.instrument_label = "总统令";
+      x.open_points = [{ kind: "not_obtained", text: "附件二没有取到" }];
+    }),
+  );
+  for (const edit of [
+    (x: ReturnType<typeof fixture>) => {
+      x.headline_zh = "申请期限延长一年";
+    },
+    (x: ReturnType<typeof fixture>) => {
+      x.scope = { kind: "general", project: null };
+    },
+    (x: ReturnType<typeof fixture>) => {
+      x.applies = { minerals: "all", stages: "all", evidence_ids: [] };
+    },
+    (x: ReturnType<typeof fixture>) => {
+      x.open_points = [{ kind: "not_stated", text: "原文没写哪一天生效" }];
+    },
+  ])
+    assert.equal(basic(edit), false);
 });
 test("policy queries keep only frozen filters and bind history and reading to immutable identities", () => {
   assert.deepEqual(PolicyListQuery.parse({}), { page: 1, page_size: 20 });

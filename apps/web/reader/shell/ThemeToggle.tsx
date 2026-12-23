@@ -40,7 +40,7 @@ export function ThemeToggle({ words }: { words: Words }) {
       onClick={toggle}
       aria-label={label}
       title={label}
-      className="grid size-10 shrink-0 place-items-center rounded-full text-ink-3 transition-colors hover:text-ink active:bg-bg-sunk"
+      className="grid size-11 shrink-0 place-items-center rounded-full text-ink-3 transition-colors hover:text-ink active:bg-bg-sunk lg:size-10"
     >
       {icon}
     </button>
