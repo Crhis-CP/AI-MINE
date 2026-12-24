@@ -7,8 +7,7 @@
  */
 import { sha256, stableJson } from "@amp/backend/lib/ids";
 import * as cheerio from "cheerio";
-import type { Element } from "domhandler";
-import { type AnnexLink, annexLinks, fileAddress } from "../../core/annex-links.ts";
+import { type Element, isTag } from "domhandler";
 import { sourceAnnotations, xmlReadingHtml } from "../../core/annotations.ts";
 import { PolicyEncodingError } from "../../core/encoding.ts";
 import {
@@ -33,8 +32,6 @@ export type SourceFile = {
   attachment: boolean;
   /** As archived: a file over the size limit is not fetched again, a missing one is. */
   state: "acquired" | "missing" | "failed" | "blocked_capacity";
-  /** False for an attachment the document no longer waits for. */
-  required?: boolean;
 };
 /** What the recognition of a file gave; null while it has none. */
 export type Recognised = (file: { sha256: string }) => FileRecognition | null;
@@ -48,15 +45,15 @@ type Page = {
   /** The words each linked address is linked by. */
   titles: Map<string, string>;
   /** Links in the text that lead to a file or say that they lead to an annex; null for one without a usable address. */
-  files: AnnexLink[];
-  /** What the source's rule for attachments picks here, those without a usable address included. */
-  listed: AnnexLink[];
+  files: { url: string | null; words: string }[];
+  /** How many files the source's rule for attachments picks here, those without a usable address included. */
+  listed: number;
 };
 
 /** Wrappers of the Justice Canada and legislation.gov.uk vocabularies: what is inside them are the blocks. */
 const XML_WRAPPER = /^(?:Regulation|Statute|Body|Schedule|RegulationPiece|TableGroup)$/iu;
 function readMarkup(file: SourceFile & { body: Uint8Array }, profile: ExtractionProfile): Page {
-  const page: Page = { nodes: [], gaps: [], pictures: [], lostPictures: 0, titles: new Map(), files: [], listed: [] };
+  const page: Page = { nodes: [], gaps: [], pictures: [], lostPictures: 0, titles: new Map(), files: [], listed: 0 };
   const xml = /xml/iu.test(file.mediaType ?? "") && !/html/iu.test(file.mediaType ?? ""),
     decoded = decodeOriginal(file.body, file.mediaType);
   if (xml && /<!DOCTYPE|<!ENTITY|\0/iu.test(decoded)) return { ...page, gaps: ["XML外部实体、文档类型或字符完整性未通过"] };
@@ -64,8 +61,15 @@ function readMarkup(file: SourceFile & { body: Uint8Array }, profile: Extraction
     selected = profile.bodySelector ? $(profile.bodySelector) : null,
     body = selected?.length === 1 ? (selected[0] as Element) : null;
   if (!body) return { ...page, gaps: ["正文选择器未明确或未唯一命中"] };
-  page.listed = annexLinks($, profile, file.url);
-  for (const { url, words } of page.listed) if (url && words) page.titles.set(url, words);
+  const address = (link: string | undefined) => (link && URL.canParse(link, file.url) ? new URL(link, file.url).toString() : null);
+  if (profile.attachmentSelector) {
+    const picked = $(profile.attachmentSelector)
+      .toArray()
+      .filter(isTag)
+      .filter((link) => link.name !== "img")
+      .map((link, i) => address(link.attribs.href ?? link.attribs.src) ?? `#${i}`);
+    page.listed = new Set(picked.filter((link) => link !== file.url)).size;
+  }
   const add = (block: { html: string; text: string }, element: Element) =>
     page.nodes.push({ text: block.text, html: block.html, selector: profile.bodySelector!, annotations: sourceAnnotations($, element, file.sha256 ?? "") });
   if (xml) {
@@ -84,35 +88,24 @@ function readMarkup(file: SourceFile & { body: Uint8Array }, profile: Extraction
     page.lostPictures = read.lostPictures;
     for (const link of $("a[href]").toArray()) {
       const words = $(link).text().replace(/\s+/gu, " ").trim(),
-        url = fileAddress($(link).attr("href"), file.url);
+        url = address($(link).attr("href"));
       if (words && url) page.titles.set(url, words.slice(0, 120));
     }
     for (const link of $(body).find("a").toArray()) {
       const href = $(link).attr("href") ?? "",
         words = $(link).text().replace(/\s+/gu, " ").trim();
       if ((!FILE_ADDRESS.test(href) && !linksAnnex(words)) || (profile.omitSelector && $(link).closest(profile.omitSelector).length)) continue;
-      const url = fileAddress(href, file.url);
+      const url = /^(?:#|javascript:|$)/iu.test(href.trim()) ? null : address(href);
       // A picture of a file type often links the same file as the words beside it.
       if (!page.files.some((file) => file.url !== null && file.url === url)) page.files.push({ url, words: words || (url && page.titles.get(url)) || "" });
     }
   }
-  // An annex listed beside the text is as much one of the document's files as one linked in it.
-  for (const { url, words } of page.listed) if (url && !page.files.some((other) => other.url === url)) page.files.push({ url, words });
   if (!page.nodes.length) page.gaps.push("正文没有可提取节点");
   return page;
 }
 
-/**
- * The files that belong to a document by its page: the annexes its source's rule picks, then the pictures that may
- * carry words of it, each in the order of the page. `closed` is false when an annex among them has no address.
- */
-export function pageFiles(file: SourceFile & { body: Uint8Array }, profile: ExtractionProfile): { annexes: string[]; pictures: string[]; closed: boolean } {
-  const page = readMarkup(file, profile),
-    concerns = !profile.filesOnlyIf || new RegExp(profile.filesOnlyIf, "u").test(page.nodes.map((node) => node.text).join("\n"));
-  if (!concerns) return { annexes: [], pictures: [], closed: !page.listed.length };
-  const annexes = page.listed.flatMap(({ url }) => url ?? []);
-  return { annexes, pictures: page.pictures.filter((url) => !annexes.includes(url)), closed: annexes.length === page.listed.length };
-}
+/** Where a document's page keeps the pictures that may carry words of it, in the order of the page. */
+export const pagePictures = (file: SourceFile & { body: Uint8Array }, profile: ExtractionProfile): string[] => readMarkup(file, profile).pictures;
 
 export async function readDocument(
   original: { revisionId: string; language: string; resources: readonly SourceFile[] },
@@ -134,9 +127,7 @@ export async function readDocument(
     if (!file.body)
       return file.state === "blocked_capacity"
         ? tooLarge("文件太大，没有取回，也没有读。")
-        : file.attachment && file.required === false
-          ? { ...result, state: "left_out", unread: [`${who}没有取到，没有读。`] }
-          : { ...result, state: "incomplete", gaps: [file.reason ?? "原件未取得"] };
+        : { ...result, state: "incomplete", gaps: [file.reason ?? "原件未取得"] };
     if (file.body.byteLength > profile.maxBytes) return tooLarge("文件太大，没有读。");
     const kind = fileKind(file.body, file.mediaType);
     let drafts: NodeDraft[];
@@ -145,12 +136,8 @@ export async function readDocument(
       if (!file.attachment) {
         for (const url of page.pictures) pictures.add(url);
         for (const [url, words] of page.titles) titles.set(url, words);
-        ({ lostPictures, files: linked } = page);
-        listed = page.listed.length;
+        ({ listed, lostPictures, files: linked } = page);
       }
-      // A web page where a file should be: a notice of maintenance, a viewer. It says nothing of the document.
-      if (file.attachment && (page.gaps.length || pictures.has(file.url)))
-        return { ...result, state: "left_out", unread: [`${who}打开是一个网页，不是文件，没有读。`] };
       drafts = page.nodes;
       result.gaps.push(...page.gaps);
     } else {

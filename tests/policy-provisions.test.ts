@@ -458,22 +458,6 @@ test("the title of an annex: with a number, a mark or alone; with only a space b
       ],
     );
   }
-  // An article of another act can be given anew without quotation marks, below the words that name the annex it stands in.
-  for (const named of ["Anexo I de la Resolución N° 5/2020 de la Provincia,", "Anexo I de la Resolución N° 5/2020 de la Provincia"]) {
-    const [first, second] = ["ARTÍCULO 1°.- Apruébase.", "ARTÍCULO 2°.- Sustitúyese el primer artículo del Reglamento vigente,"];
-    assert.deepEqual(keys([first, second, named, "por este texto.", "ARTÍCULO 1°.- Objeto.", "ARTÍCULO 3°.- Comuníquese."], "es"), ["1", "2", "3"]);
-    assert.deepEqual(keys([first, `${second} que figura en el`, named, "por este texto.", "ARTÍCULO 1°.- Objeto.", "ARTÍCULO 2°.- Alcance."], "es"), [
-      "1",
-      "2",
-    ]);
-  }
-  // Below the last article the name of an annex may hold a comma when it ends like that of a rule, though its first article was misread.
-  assert.deepEqual(keys(["第一条 甲。", "第二条 乙。", "附件1：关于加强勘查，促进增储上产的办法", "第一奈 丙。", "第二条 丁。", "第三条 戊。"], "zh-CN"), [
-    "1",
-    "2",
-    "附件-1/2",
-    "附件-1/3",
-  ]);
   // Behind the last article nothing tells: a line that goes on behind a comma is no title there and stays in the text.
   const last = ["第一条 示例甲。", "第二条 收费标准由示例机关参照", "附件1分类表分别确定，并于2027年7月", "1日起施行。"];
   assert.equal(splitProvisions(last, { language: "zh-CN" }).provisions.at(-1)!.text, last.slice(1).join("\n").slice(4));

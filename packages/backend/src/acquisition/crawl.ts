@@ -6,7 +6,7 @@ import { readCurrentSourcePolicy, evaluateSourcePolicy } from "@amp/backend/admi
 import { DEFAULT_UA, decodeBody, guardedFetch, type GuardedFetchOptions, type GuardedResponse } from "../lib/http-fetch.ts";
 import { stableJson, sha256 } from "../lib/ids.ts";
 import type { SourceRow } from "../sources/types.ts";
-import { fetchRobots, parseRobots, robotsAllows, robotsText } from "./robots.ts";
+import { parseRobots, robotsAllows } from "./robots.ts";
 import {
   CrawlBlocked,
   CrawlDeferred,
@@ -34,9 +34,6 @@ type Context = {
   signal?: AbortSignal;
 };
 const context = new AsyncLocalStorage<Context>();
-const transport = new AsyncLocalStorage<Get>();
-/** The source readers outside a crawl, over the caller's own requests: a dry run keeps to robots.txt itself and stores nothing. */
-export const readingThrough = <T>(get: Get, run: () => Promise<T>): Promise<T> => transport.run(get, run);
 export async function withSourceCrawl<T>(
   source: SourceRow,
   scope: string,
@@ -48,7 +45,7 @@ export async function withSourceCrawl<T>(
   const profile = CrawlProfile.parse(source.config.crawlProfile ?? {}),
     permission = await readCurrentSourcePolicy(source.id);
   const binding = sha256(stableJson([source.id, source.kind, source.config, permission?.permission_version ?? null]));
-  const { id: sessionId, runningSince } = await openCrawlSession(scope, source.id, binding, options.expectedSessionId);
+  const sessionId = await openCrawlSession(scope, source.id, binding, options.expectedSessionId);
   const ctx: Context = {
     sessionId,
     source,
@@ -64,7 +61,7 @@ export async function withSourceCrawl<T>(
     await finishCrawlSession(sessionId);
     return result;
   } catch (error) {
-    if (error instanceof CrawlDeferred) Object.assign(error, { sessionId, runningSince });
+    if (error instanceof CrawlDeferred) error.sessionId = sessionId;
     else await finishCrawlSession(sessionId);
     throw error;
   }
@@ -122,7 +119,7 @@ async function request(ctx: Context, url: string, opts: GuardedFetchOptions, gap
   ]);
   const claim = await claimCrawlRequest(ctx.sessionId, key, url, gap, ctx.virtualClock ? now : undefined, opts.timeoutMs ?? 20_000, cacheValidAfter);
   if ("cached" in claim && claim.cached) {
-    if (!robot && Number(claim.cached.status) < 300 && !(await permitted(ctx, url, "store_fulltext", opts.sourceResource)))
+    if (!robot && claim.cached.status === 200 && !(await permitted(ctx, url, "store_fulltext", opts.sourceResource)))
       throw new CrawlBlocked("crawl_cached_permission_changed");
     return response(Number(claim.cached.status), url, claim.cached.headers, Buffer.from(claim.cached.body), claim.cached.fetched_at);
   }
@@ -210,13 +207,18 @@ async function robots(ctx: Context, url: string) {
   if (!observation || observation.expires_at <= now) {
     let res: GuardedResponse;
     try {
-      // An expired robots observation needs new bytes, even when this session cached its earlier HTTP error.
-      // Keep fresh redirect steps resumable across pacing waits without reusing the expired failure.
-      const answer = await fetchRobots(origin, (target) =>
-        request(ctx, target, { maxBytes: 512_000, maxRedirects: 0 }, ctx.minimumMs, true, observation?.expires_at),
-      );
-      if (!answer) throw new CrawlBlocked("robots_redirect_not_approved");
-      res = answer;
+      let target = `${origin}/robots.txt`;
+      for (let hop = 0; ; hop++) {
+        // An expired robots observation needs new bytes, even when this session cached its earlier HTTP error.
+        // Keep fresh redirect steps resumable across pacing waits without reusing the expired failure.
+        res = await request(ctx, target, { maxBytes: 512_000, maxRedirects: 0 }, ctx.minimumMs, true, observation?.expires_at);
+        if (!(res.status >= 300 && res.status < 400 && res.headers.has("location"))) break;
+        const next = new URL(res.headers.get("location")!, target),
+          current = new URL(target);
+        if (hop >= 2 || next.hostname !== current.hostname || (current.protocol === "https:" && next.protocol !== "https:"))
+          throw new CrawlBlocked("robots_redirect_not_approved");
+        target = next.toString();
+      }
     } catch (error) {
       if (error instanceof CrawlDeferred && error.reason === "host_pacing") throw error;
       if (error instanceof CrawlBlocked) {
@@ -227,7 +229,7 @@ async function robots(ctx: Context, url: string) {
       await saveRobots(origin, 0, "", now, retryAt, "robots_unavailable");
       throw new CrawlDeferred(retryAt, sha256(origin), "robots_unavailable");
     }
-    const error = robotsText(res) === null ? "robots_unavailable" : null;
+    const error = (res.status === 200 && !/<(?:!doctype|html)\b/i.test(res.text())) || res.status === 404 ? null : "robots_unavailable";
     const checkedAt = res.fetchedAt ? new Date(res.fetchedAt) : await crawlTime(ctx);
     await saveRobots(origin, res.status, res.status === 200 ? res.text() : "", checkedAt, error ? new Date(checkedAt.getTime() + 300_000) : null, error);
     observation = await robotsObservation(origin);
@@ -243,7 +245,7 @@ async function robots(ctx: Context, url: string) {
 /** Explicit collector wrapper. Model transports continue to call guardedFetch directly. */
 export async function crawlFetch(url: string, opts: GuardedFetchOptions = {}) {
   const ctx = context.getStore();
-  if (!ctx) return (transport.getStore() ?? guardedFetch)(url, opts);
+  if (!ctx) return guardedFetch(url, opts);
   let target = url;
   for (let hop = 0; ; hop++) {
     if (ctx.permissionVersion !== null)

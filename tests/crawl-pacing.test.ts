@@ -67,16 +67,7 @@ test("robots 503 and Retry-After defer without target requests; cached 404 permi
   const start = clock;
   await assert.rejects(run, (error) => error instanceof CrawlDeferred && error.retryAt.getTime() >= start + 120000);
   assert.equal(target, 0);
-  // Whoever waits is told since when this run has been at it, with the settings it has now.
-  const waiting = async () => {
-    const error = await run().catch((error: unknown) => error);
-    assert.ok(error instanceof CrawlDeferred);
-    return error.runningSince!.getTime();
-  };
-  const began = await waiting();
-  assert.equal(await waiting(), began);
-  a.config.interval = 5;
-  assert.ok((await waiting()) > began);
+  await assert.rejects(run, CrawlDeferred);
   assert.equal(attempts, 1);
   await drain(run);
   assert.equal(attempts, 2);

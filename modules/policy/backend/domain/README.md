@@ -12,7 +12,7 @@
 `pending_extraction` 只证明登记了许可内的原始字节，不证明目录、正文/表格/图件、中文或法律语义完整；决定性缺项和容量状态保持独立，不给予 complete。
 取得与 HTML/PDF 提取在 TASK-0117，文书识别在 TASK-0097、公开契约 TASK-0098、基本事实页面 TASK-0099；原件与提取端口不调用模型、不建队列；全文运行器见下，尚未自动启用生产调度或来源。
 
-TASK-0117 的 `acquirePolicyOriginal(input, profile, get?)` 复用受限取页和逐用途许可，把正文连同它列出的附件和图片取回（TASK-1063），保存原 bytes 后返回上述原件标识；显式选择器和工程容量在 profile，不借新闻篇幅/附件规则。`extractPolicyOriginal(expressionId, profile)`（现在 `../pipeline/reading/extraction.ts`）返回并缓存 `{revisionId,state,gaps,resources}`，资源内为有序段落、页码/HTML与缺口，存入追加式 document_extractions；当前头或许可变化拒绝旧结果写回。
+TASK-0117 的 `acquirePolicyOriginal(input, profile, get?)` 复用受限取页和逐用途许可，保存原 bytes 后返回上述原件标识；显式选择器和工程容量在 profile，不借新闻篇幅/附件规则。`extractPolicyOriginal(expressionId, profile)`（现在 `../pipeline/reading/extraction.ts`）返回并缓存 `{revisionId,state,gaps,resources}`，资源内为有序段落、页码/HTML与缺口，存入追加式 document_extractions；当前头或许可变化拒绝旧结果写回。
 `extracted` 仅表示配置范围内提取出了节点，不是身份、全文中文、语义或公开资格。PDF 文字层保留版面/表格未核验缺口，空文字页和内嵌图件/附件另列；没有闭合目录时总状态始终 incomplete。后续任务必须同时检查原件与提取状态，不能用节点总数代替完整性或模型核验。
 
 TASK-0120 的纯 `validatePolicyFulltextCandidate(plan,candidates)` 消费 0119 的精确计划与扁平逐 part 候选数组；`PolicyPartCandidateSchema` / `PolicyPartCandidate` 是严格候选边界。缺项、重复、错哈希、非逐字引文、字符损坏和确定性不变量变化不给 assembled，独立合法部分保留在 accepted；只在全覆盖时按资源与计划顺序装配块，不假定一个 nodeId 只有一个 part。
@@ -39,7 +39,7 @@ TASK-0101 的 内部文件 `policy/interpretation-runtime.ts` 提供 `runPolicyI
 `readPolicyMetadataObservation(expressionId)` 是内部可信元数据端口，返回当前原件可回读字段依据，以及 material_discoveries 的真实最早 discovered_at；无依据返回 null。其结果供 publication 独立基本事实资格判断，不公开私有源配置、许可或模型字段。两张证据表只追加，workflow 表供独立 policy 队列续跑；HTTP 读取不会调用取得或排队。
 
 
-`advancePolicyMaterial` 每次推进一个有限阶段，独立 policy 队列由法规模块的 server 入口注册（原先经 `jobs/content` 的转发已删除）。初始取得先尝试独立基本事实发布，完整输出仍只交可信发布端；partial续跑，未知回执与异常停止自动付费。复查间隔由`recheckMinutes`函数定：处理完的文书隔自身年龄的一半、最早不早于来源的 recheckMinutes；还缺附件的每天一次，三天后不再等；没取到的页面从 6 小时起，越隔越长（TASK-1063）。识别完成后须重新通过完整全文计划。新调度不改新闻成功计数、首次材料入库或公开读取路径。
+`advancePolicyMaterial` 每次推进一个有限阶段，独立 policy 队列由法规模块的 server 入口注册（原先经 `jobs/content` 的转发已删除）。初始取得先尝试独立基本事实发布，完整输出仍只交可信发布端；partial续跑，未知回执与异常停止自动付费，同 URL 按来源显式 recheckMinutes 复查。识别完成后须重新通过完整全文计划。新调度不改新闻成功计数、首次材料入库或公开读取路径。
 
 ## 扫描件和附件里的文字
 
@@ -75,7 +75,7 @@ TASK-0101 的 内部文件 `policy/interpretation-runtime.ts` 提供 `runPolicyI
 
 长普通节点按句/子条款/词边界分段，保存原节点与文字起止位置，HTML祖先结构和列表编号随段保留；不可分割的表格行/span群仍明确受容量约束。程序完整性与语义、Owner资格仍分别判断。
 
-`material_workflows.processing_recipe_hash`绑定当前取正文、全文、解读与公开投影配方；既有有界发现扫描唤醒变化，原始取得修订不伪造更新；`profile_hash`同样记来源配置（含 printed、forms 和列表地址）的哈希。两样在取不到页面时也照记，所以每次变化每份文书只叫醒一次（TASK-1063 之前，取不到的文书每次扫描都会被再叫醒）；一天之内本来就要复查的不提前，它可能正隔着越来越长的时间等一个不应答的网站。provider_unavailable/waiting_receipt返回原处理阶段，由既有网关恢复检查；unknown付费结果与被拒输入仍受回执屏障约束。excluded相关性也必须通过全部原文组反证核验，才能自动隐藏。
+`material_workflows.processing_recipe_hash`绑定当前取正文、全文、解读与公开投影配方；既有有界发现扫描唤醒变化，原始取得修订不伪造更新。provider_unavailable/waiting_receipt返回原处理阶段，由既有网关恢复检查；unknown付费结果与被拒输入仍受回执屏障约束。excluded相关性也必须通过全部原文组反证核验，才能自动隐藏。
 
 独立基本事实调用content的`readPolicyMaterialDate`读当前材料/配置绑定的原始日期证据；公布、正式公布与登记性质保持独立。决定性附件目录与处理状态直接投影可公开缺项，机器私有异常不进入正文。模型`publication_events`保留多次有引文的公布/实质变化、已发生/计划区分，只有已发生实质变化参与相应排序；补录在可信来源时区的日历上判断，未知时区不推测。
 

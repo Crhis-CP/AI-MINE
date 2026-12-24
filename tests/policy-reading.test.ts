@@ -1824,19 +1824,16 @@ test("the words right behind the number of an article, an annex or a table tell 
       .split(/\s+/u)
       .map((beginning) => `${beginning}示例办法`),
     // Where a mistake costs an article or an annex, these are names as well: "为准确掌握…", though "…以附件1为准。"
-    seldom = `为准确掌握 除外商投资 以外购矿石 以及时公开 与其他矿区 与第三方合作 至2030年 内容安全 内有采空区 规定动作 前半年 和溪镇 第八条第二款实施
-      内容不完整申请处理 内容一致性审查 内容执行情况评估 内容执行期限不明的 内容如下列情形的 内增加值核算 除外情形 除外各项费用 以外条件相同的
-      之前各级机关核发的许可证 之后各年度的费用 是对环境有重大影响的项目`
-      .split(/\s+/u)
+    seldom = "为准确掌握 除外商投资 以外购矿石 以及时公开 与其他矿区 与第三方合作 至2030年 内容安全 内有采空区 规定动作 前半年 和溪镇"
+      .split(" ")
       .map((beginning) => `${beginning}示例办法`),
     sentences = `中的坐标 中有关标准 中无规定的 中未列明的 中所列矿种 中列明的 中规定的 中部分矿种 中部门规定的 中国家规定的 中国务院规定的 中标准不一致的
       中标注的 中标明的 中各矿种 中其他矿种 中“矿山”一词 中关于矿种的 规定的标准 规定标准 及第八条 及附件3 至附件3 和第八条 和附件3 所列标准 所规定的
       所附图件 的标准 第二款 第二条规定的 内的数据 内容 内所列矿种 中增加的内容 中应当载明的 中将“省级”修改为“市级” 中（一）项 和国家有关规定 前半段
       后附的清单 以外的矿种 以及附件2 为准， 除外， 情形之一的 之规定 之后增加一条
-      末尾增加一款 和第八、九条 和附则 以外其他情形 情形之一， 内容执行， 至三所列标准 第三栏所列标准 和营业执照复印件 是指示例矿种
-      和法人证书复印件 和授权委托书原件 有关规定的， 之后各条 以外各条 以外情形的 是对前款的补充， 内增加的内容`.split(/\s+/u),
+      末尾增加一款 和第八、九条 和附则 以外其他情形 情形之一， 内容执行 至三所列标准 第三栏所列标准 和营业执照复印件 是指示例矿种`.split(/\s+/u),
     // Said of an annex these are no name, of an article they can be what it says.
-    ofAnnex = "内容与原件一致 内容与正本一致 内容不完整的 内有关数据 第二条第一款限定的 第三条限定的 第八条第二款 第三栏第2行所列标准".split(" "),
+    ofAnnex = "内容与原件一致 内容不完整的 内有关数据 第二条第一款限定的 第三条限定的".split(" "),
     // A name, or an article, can begin like these too. Where that would cost it its articles they are taken for one.
     likely = `中等级划分 中期限届满的 中转让的 中小于十吨的 中共有五处 中试点矿山 中文字部分 中外商投资的 中矿区范围 中企业名单 列明的矿种 列入的企业
       由示例机关制定 外的矿种 是各矿种的标准 上的签字 上标注的范围 上述内容 下的说明 下列矿山 第三栏`.split(/\s+/u);
@@ -1847,7 +1844,7 @@ test("the words right behind the number of an article, an annex or a table tell 
     isInBody = (line: string) => spokenAnnexes([{ text: line }, { text: "第一条 示例资金实行专户管理，专款专用。" }], "zh-CN").inBody.length === 1;
   const numbered = ["附件1", "附件1 ", "附件1：", "附件一", "附件一 "];
   for (const [place, isRight, words] of [
-    ["an article", (name) => isArticle(name), [...names, ...seldom.filter((name) => !/^(?:规定|第)/u.test(name))]],
+    ["an article", (name) => isArticle(name), [...names, ...seldom.filter((name) => !name.startsWith("规定"))]],
     ["the first article of an annex", (name) => [...numbered, "附件 ", "附件："].every((word) => beginsAnnex(word + name)), [...names, ...seldom]],
     [
       "the top of a page",
@@ -2327,8 +2324,6 @@ test("a picture is asked about unless it says itself that it is an icon, a butto
     assert.equal(carries(tag), true, tag);
   for (const tag of [
     '<img src="/icons/a.gif">',
-    '<img src="/default/images/icon16/a.gif">',
-    '<img src="/images/xls.gif">',
     '<img src="../images/pdf_download.png">',
     '<img src="/images/logo.png">',
     '<img src="/a/x9.png" width="16">',
@@ -2371,9 +2366,6 @@ test("an annex is the document's own, another document's or neither, by the word
     ],
     ["zh-CN", ["附：1.收费标准", "2.申请表", "某某厅"], ["附件1 收费标准", "附件2 申请表"], [], []],
     ["zh-CN", ["附：收费标准"], ["收费标准"], [], []],
-    // What ends with a colon introduces the words that follow: this annex stands in the text.
-    ["zh-CN", ["附：", "1.关于第9项的调整内容：", "原为“五年一次”，现为“三年一次”。", "2.关于第10项的调整内容：", "删去第二款。"], [], [""], []],
-    ["zh-CN", ["附：第9项调整后的内容：", "示例事项由示例机关办理，办理期限二十日。"], [], [""], []],
     ["zh-CN", ["附件 :", "· 1. 成果细目.docx", "· 2. 原始细目.docx"], ["附件1 成果细目", "附件2 原始细目"], [], []],
     ["zh-CN", ["附件", "1. 示例办法", "2. 申请表"], ["附件1 示例办法", "附件2 申请表"], [], []],
     ["zh-CN", ["技术要求见附件Ⅰ、附件Ⅱ。"], ["附件1", "附件2"], [], []],

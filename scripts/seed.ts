@@ -6,7 +6,7 @@ import path from "node:path";
 import { REPO_ROOT } from "@amp/backend/config";
 import { closeDb, sql, initializeDb } from "@amp/backend/db";
 import { seedTopics } from "@amp/backend/publication/topics";
-import { ALL_POLICY_SOURCES, type PolicySource, policySourceHosts } from "@amp/industry/policy-sources";
+import { ALL_POLICY_SOURCES, type PolicySource } from "@amp/industry/policy-sources";
 import { createSource, validateSourceCreate } from "@amp/backend/admin/sources";
 import { assertSupportedConfig } from "@amp/backend/sources/config-keys";
 
@@ -64,7 +64,7 @@ export async function seedPolicySources(entries: readonly PolicySource[]) {
       tags: [entry.jurisdiction],
       site_fulltext: POLICY_FULLTEXT_TERMS.includes(entry.terms),
       syndicate_fulltext: false,
-      permission_scope: { hosts: policySourceHosts(entry), path_prefixes: ["/"], document_types: [], excluded_content: [] },
+      permission_scope: { hosts: [new URL(entry.entry).hostname], path_prefixes: ["/"], document_types: [], excluded_content: [] },
       attachments_in_scope: true,
     });
     return { entry, input };

@@ -1,27 +1,3 @@
-import type { GuardedResponse } from "../lib/http-fetch.ts";
-
-/**
- * A site's answer for robots.txt, over the caller's own requests (which do not follow redirects): at most two steps on
- * along the same host, null where it leads elsewhere. A site without the file may send it to its own "not found" page
- * instead of answering 404 (www.mee.gov.cn).
- */
-export async function fetchRobots(origin: string, get: (url: string) => Promise<GuardedResponse>): Promise<GuardedResponse | null> {
-  let target = new URL("/robots.txt", origin);
-  for (let hop = 0; ; hop++) {
-    const res = await get(target.toString()),
-      location = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
-    if (!location) return res;
-    const next = new URL(location, target);
-    if (hop >= 2 || next.hostname !== target.hostname || (target.protocol === "https:" && next.protocol !== "https:")) return null;
-    if (/\/404(?:[./]|$)/.test(next.pathname)) return { ...res, status: 404 };
-    target = next;
-  }
-}
-/** What that answer says: the rules, none where there is no file, null where it says neither (an error, a page in its place). */
-export function robotsText(res: GuardedResponse): string | null {
-  if (res.status === 404) return "";
-  return res.status === 200 && !/<(?:!doctype|html)\b/i.test(res.text()) ? res.text() : null;
-}
 /** RFC 9309 path/group rules; Crawl-delay is the site's additional pacing constraint. */
 export type RobotsRules = { rules: { path: string; allow: boolean }[]; delayMs: number; invalidDelay: boolean };
 export function parseRobots(body: string, token: string): RobotsRules {

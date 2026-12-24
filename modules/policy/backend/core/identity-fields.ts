@@ -5,7 +5,6 @@
  */
 import * as cheerio from "cheerio";
 import { sha256, stableJson } from "@amp/backend/lib/ids";
-import { annexReferences } from "./annex-links.ts";
 import type { PolicyAutomationProfile } from "./automation-profile.ts";
 
 /** `raw` is the value the pipeline uses; `text` keeps the element's full text when a pattern selected part of it. */
@@ -63,6 +62,11 @@ export function readPolicyIdentityFields($: cheerio.CheerioAPI, profile: PolicyA
         .find("a[href], [src]")
         .toArray()
         .map((node) => $(node).attr("href") ?? $(node).attr("src") ?? "");
+      const attachments = profile.extraction.attachmentSelector
+        ? $(profile.extraction.attachmentSelector)
+            .toArray()
+            .map((node) => $(node).attr("href") ?? $(node).attr("src") ?? "")
+        : [];
       fingerprint = sha256(
         stableJson({
           recipe: "policy-fingerprint-1",
@@ -72,7 +76,7 @@ export function readPolicyIdentityFields($: cheerio.CheerioAPI, profile: PolicyA
           version: version?.raw ?? null,
           body: collapse(body.text()),
           links,
-          attachments: annexReferences($, profile.extraction),
+          attachments,
         }),
       );
     }

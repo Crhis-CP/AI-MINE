@@ -77,14 +77,6 @@ export async function sweepPolicyMaterials() {
   }
   return { ...discovery, enqueued, news: "materials" in news ? { ...news, materials: news.materials.length } : news };
 }
-/** Nothing is wrong with the site: its pace is kept, or its list is read first. */
-const NOT_ITS_TURN = new Set(["host_pacing", "directory_scan_pending"]);
-/**
- * When a deferred document is asked for again. A site that does not answer is asked less and less often, after half the
- * time this run has waited and at most a day, instead of every minute for every document.
- */
-const policyRetryAt = ({ reason, retryAt, runningSince }: CrawlDeferred, now = Date.now()): Date =>
-  NOT_ITS_TURN.has(reason) || !runningSince ? retryAt : new Date(Math.max(retryAt.getTime(), now + Math.min(86_400_000, (now - runningSince.getTime()) / 2)));
 /** Stages that wait for the cheap hours. Recognition (vision) costs the same all day; archive and publication cost nothing. */
 export const POLICY_MODEL_STAGES: readonly PolicyStage[] = ["fulltext", "interpret"];
 export type PolicyQueueOptions = { now?: () => Date };
@@ -117,14 +109,13 @@ export function policyQueues(ports: PolicyAutomationPorts = { publish: publishPo
             if (shutdownSignal.signal.aborted) throw error;
             if (error instanceof CrawlObsolete) return { status: "obsolete" };
             if (error instanceof CrawlDeferred) {
-              const retryAt = policyRetryAt(error);
-              await deferPolicyWorkflow(data, retryAt);
+              await deferPolicyWorkflow(data, error.retryAt);
               await enqueueOn(
                 queue,
                 { ...data, directoryHash: undefined, ...(error.sessionId ? { crawlSessionId: error.sessionId } : {}) },
-                { startAfter: retryAt, singletonKey: `${data.sourceId}:${data.materialId}:${error.reservationId}:${retryAt.toISOString()}` },
+                { startAfter: error.retryAt, singletonKey: `${data.sourceId}:${data.materialId}:${error.reservationId}:${error.retryAt.toISOString()}` },
               );
-              return { status: "deferred", retryAt: retryAt.toISOString(), reason: error.reason };
+              return { status: "deferred", retryAt: error.retryAt.toISOString(), reason: error.reason };
             }
             await policyWorkflowFailed(data, stage);
             throw error;

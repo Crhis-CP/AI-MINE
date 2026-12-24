@@ -4,7 +4,6 @@ import type { Candidate, RelatedPolicy } from "./interpretation-schema.ts";
 import { explicitPolicyReference } from "./references.ts";
 import type { Db } from "@amp/backend/db";
 import { newShortId } from "@amp/backend/lib/ids";
-import { officialHref } from "../publication/policies-project.ts";
 import { policyCurrentPublicRecords } from "../read.ts";
 
 type PublicRecord = Awaited<ReturnType<typeof policyCurrentPublicRecords>>[number];
@@ -17,9 +16,8 @@ async function targets(run: FulltextRun) {
       continue;
     if (!run.plan.parts.some((p) => explicitPolicyReference(p, row.card.instrument_number!, row.card.original_url))) continue;
     const meta = await readPolicyMetadataObservation(row.expressionId);
-    if (meta?.jurisdiction !== jurisdiction || meta.documentNumber !== row.card.instrument_number || officialHref(meta.link) !== row.card.original_url)
-      continue;
-    rows.push({ ...row, citation: meta.documentNumber, url: row.card.original_url, jurisdiction });
+    if (meta?.jurisdiction !== jurisdiction || meta.documentNumber !== row.card.instrument_number || meta.officialUrl !== row.card.original_url) continue;
+    rows.push({ ...row, citation: meta.documentNumber, url: meta.officialUrl, jurisdiction });
   }
   // Even an apparently unique database number is not proof: an explicit official URI was required above.
   return rows

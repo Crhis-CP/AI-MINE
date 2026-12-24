@@ -3,15 +3,14 @@ import { readSourceDateContext } from "@amp/backend/admin/sources";
 import { upsertMaterial } from "@amp/backend/content/materials";
 import { updateMaterialSourceDate } from "../packages/backend/src/content/date-evidence.ts";
 import { observeSourceDate } from "../packages/backend/src/sources/date-extraction.ts";
-import type { GuardedFetchOptions } from "@amp/backend/lib/http-fetch";
 import type { PolicyAutomationProfile } from "../modules/policy/backend/core/automation-profile.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
 /** Recent, because what is older than a month is archived but not interpreted (domain/triage.ts), and in a week that is over, so that a report can cover it. */
 export const discovered = new Date(Date.now() - 8 * 86_400_000);
 let serial = 0;
-export async function fixture(query = "") {
+export async function fixture() {
   const sourceId = `automation-${++serial}`,
-    url = `https://source.invalid/laws/${sourceId}${query}`;
+    url = `https://source.invalid/laws/${sourceId}`;
   const fact = (value: string) => ({ value, evidenceUrl: "https://source.invalid/official-catalogue", basis: "Synthetic official register fixture" });
   const profile: PolicyAutomationProfile = {
     version: 1,
@@ -70,16 +69,12 @@ export interface FixtureDocument {
   date?: string;
   /** Attachments, each linked at the end of the text by its file name. */
   files?: readonly { name: string; body: Buffer; mediaType: string }[];
-  /** A gazette that hands the document out for a posted form: what its page has above the text, and where its source finds the facts there. */
-  gazette?: { head: string; printed: NonNullable<PolicyAutomationProfile["printed"]> };
 }
 /** A source of the given language and country whose page shows this title, number and body. */
 export async function documentFixture(input: FixtureDocument) {
-  const f = await fixture(input.gazette ? "?tipo=2&hasta=" : ""),
-    form = input.gazette && f.url.split("?")[0]!;
+  const f = await fixture();
   const profile: PolicyAutomationProfile = {
     ...f.profile,
-    ...(input.gazette ? { printed: input.gazette.printed } : {}),
     language: input.language,
     identity: {
       ...f.profile.identity,
@@ -87,12 +82,7 @@ export async function documentFixture(input: FixtureDocument) {
       documentType: { ...f.profile.identity.documentType!, value: input.type },
     },
   };
-  const configure = async (policyProfile: PolicyAutomationProfile) => {
-    const config = { policyProfile, ...(form ? { forms: [{ url: form }] } : {}) };
-    await sql`UPDATE sources SET config=${sql.json(config)} WHERE id=${f.sourceId}`;
-    return config;
-  };
-  const config = await configure(profile);
+  await sql`UPDATE sources SET config=${sql.json({ policyProfile: profile })} WHERE id=${f.sourceId}`;
   if (input.date) {
     const observation = observeSourceDate((await readSourceDateContext(f.sourceId))!, f.url, input.date, "official.date", { format: "iso8601" });
     observation.meaning = "published";
@@ -106,25 +96,16 @@ export async function documentFixture(input: FixtureDocument) {
     .join("");
   const mediaType = "text/html;charset=utf-8";
   const body = Buffer.from(
-    `<html><span class="formal">Official decree</span><span class="number">${input.number}</span><h1>${input.title}</h1>${input.gazette?.head ?? ""}<article>${paragraphs}</article></html>`,
+    `<html><span class="formal">Official decree</span><span class="number">${input.number}</span><h1>${input.title}</h1><article>${paragraphs}</article></html>`,
   );
-  const get = async (address: string, options: GuardedFetchOptions = {}) => {
+  const get = async (address: string) => {
     const file = input.files?.find(({ name }) => address === new URL(name, f.url).toString()),
-      bytes = file?.body ?? body,
-      had = !form || file || (options.method === "POST" && `${address}?${options.body}` === f.url);
-    return {
-      status: had ? 200 : 405,
-      url: address,
-      headers: new Headers({ "content-type": file?.mediaType ?? mediaType }),
-      body: bytes,
-      text: () => bytes.toString(),
-    };
+      bytes = file?.body ?? body;
+    return { status: 200, url: address, headers: new Headers({ "content-type": file?.mediaType ?? mediaType }), body: bytes, text: () => bytes.toString() };
   };
   return {
     ...f,
     profile,
-    config,
-    configure,
     get,
     body,
     mediaType,

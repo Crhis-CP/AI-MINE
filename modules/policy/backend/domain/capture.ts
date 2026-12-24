@@ -12,25 +12,17 @@ import { sql } from "@amp/backend/db";
 import { createHash } from "node:crypto";
 import { guardedFetch, type GuardedResponse, type GuardedFetchOptions } from "@amp/backend/lib/http-fetch";
 import { sha256, stableJson } from "@amp/backend/lib/ids";
-import { throughForms } from "@amp/backend/sources/web-list";
 import { acquirePolicyOriginal } from "./acquire.ts";
 import { policyProfile, type PolicyAutomationProfile } from "../core/automation-profile.ts";
 import { decodeOriginal } from "../core/extraction-parse.ts";
 import { loadPolicyDocument, PolicyIdentityMismatch, readPolicyIdentityFields, type PolicyIdentityFields } from "../core/identity-fields.ts";
 import { recheckAttachments } from "../pipeline/attachment-recheck.ts";
-import { pageFiles } from "../pipeline/reading/document.ts";
 import { type PolicyMetadataObservation, readPolicyMetadataObservation } from "../core/metadata.ts";
-import { filesMissingSince, lookupPolicyOriginalExpression, readPolicyOriginal, recordPolicyOriginal } from "../core/originals.ts";
+import { lookupPolicyOriginalExpression, readPolicyOriginal, recordPolicyOriginal } from "../core/originals.ts";
 
 type Get = (url: string, options: GuardedFetchOptions) => Promise<GuardedResponse>;
-const FILE_PATIENCE_MS = 3 * 86_400_000;
-/** Which files a document waits for: one its page lists and nobody can fetch, for three days from the first try on. After that it goes on without the file and says so. */
-async function patience(expressionId: string): Promise<(url: string) => boolean> {
-  const since = await filesMissingSince(expressionId);
-  return (url) => Date.now() - (since.get(url)?.getTime() ?? Date.now()) < FILE_PATIENCE_MS;
-}
 /** Captures field locations from the configured official single-document page, never a news classifier. */
-async function capturePolicyMaterial(sourceId: string, materialId: string, transport: Get = guardedFetch) {
+async function capturePolicyMaterial(sourceId: string, materialId: string, get: Get = guardedFetch) {
   const source = await readSourceDateContext(sourceId),
     material = await policyMaterialReference(materialId, sourceId);
   if (source?.lane !== "policy" || !source.enabled || !material) return { status: "unavailable" as const };
@@ -55,7 +47,6 @@ async function capturePolicyMaterial(sourceId: string, materialId: string, trans
     ).decision === "allow";
   for (const capability of ["fetch", "store_metadata", "process_locally"] as const)
     if (!(await allowed(capability, material.url))) return { status: "permission" as const };
-  const get = throughForms(source.config, transport);
   const received = await get(material.url, { maxBytes: profile.extraction.maxBytes, maxRedirects: 0, timeoutMs: 20_000 });
   const response = { ...received, body: Buffer.from(received.body), headers: new Headers(received.headers) };
   if (
@@ -130,28 +121,14 @@ async function capturePolicyMaterial(sourceId: string, materialId: string, trans
   // head's, and so do the bytes of its attachments, keep that revision instead of recording volatile page bytes
   // (generation stamps, nonces). Rechecks of unchanged documents create no revision, extraction, structure or version.
   const samePage = fulltextAllowed && expectedHead ? await unchangedPolicyHead(head, input, permission.permission_version, fields.fingerprint, profile) : null;
-  const mayTake = async (url: string) => (await allowed("fetch", url, true)) && (await allowed("store_fulltext", url, true));
-  // Files the page lists and the archive knows nothing of, because the source has only learned since to find them. They
-  // are asked for in the check below, so that one file that never answers cannot keep the job at it without end.
-  const found: NonNullable<typeof samePage>["resources"] = [];
-  if (samePage) {
-    const main = samePage.resources[0]!,
-      { annexes, pictures } = pageFiles({ ...main, body: main.body! }, profile.extraction),
-      had = new Set(samePage.resources.map(({ url }) => url));
-    for (const url of [...annexes, ...pictures].slice(0, profile.extraction.maxResources - 1))
-      if (!had.has(url) && (await mayTake(url)))
-        found.push({ url, attachment: true, required: true, mediaType: null, state: "failed", reason: null, sha256: null, bytes: 0, body: null });
-  }
-  const known = [...(samePage?.resources ?? []), ...found];
-  const complete = !!samePage && !found.length && !samePage.resources.some((resource) => resource.required && resource.state !== "acquired");
   // Files read by the check are handed to the acquisition below, not requested again.
   const files = new Map<string, GuardedResponse>();
   const attachmentCheck = samePage
-    ? await recheckAttachments(known, {
+    ? await recheckAttachments(samePage.resources, {
         maxBytes: profile.extraction.maxBytes,
         documentType: input.identity.documentType,
         last: (await readPolicyMetadataObservation(samePage.original.expressionId))?.provenance.attachmentCheck?.failed,
-        allowed: mayTake,
+        allowed: async (url) => (await allowed("fetch", url, true)) && (await allowed("store_fulltext", url, true)),
         get: async (url, options) => {
           const file = await get(url, options);
           files.set(url, file);
@@ -159,33 +136,23 @@ async function capturePolicyMaterial(sourceId: string, materialId: string, trans
         },
       })
     : null;
-  const unchanged = complete && attachmentCheck?.status !== "changed" ? samePage.original : null;
-  const archived = ({ url, body, mediaType }: { url: string; body: Buffer; mediaType: string | null }): GuardedResponse => ({
-    status: 200,
-    url,
-    headers: new Headers(mediaType ? { "content-type": mediaType } : {}),
-    body,
-    text: () => body.toString(),
-  });
-  // One file replaced or found at last, another unreadable now: the new revision carries the archived copy of the
-  // unreadable one, which the check names as unconfirmed, rather than losing it or holding the other file back.
-  const unanswered = new Map<string, string | null>();
-  for (const { url, body, mediaType, reason } of unchanged ? [] : known)
-    if (attachmentCheck?.failed.includes(url)) {
-      if (body) files.set(url, archived({ url, body, mediaType }));
-      else unanswered.set(url, reason);
+  // One file replaced, another unreadable now: the new revision carries the archived copy of the unreadable one, which
+  // the check names as unconfirmed, rather than losing it or holding the replaced file back.
+  if (attachmentCheck?.status === "changed")
+    for (const resource of samePage!.resources) {
+      const { url, body, mediaType } = resource;
+      if (body && attachmentCheck.failed.includes(url))
+        files.set(url, { status: 200, url, headers: new Headers(mediaType ? { "content-type": mediaType } : {}), body, text: () => body.toString() });
     }
-  // The page itself is the same: its archived bytes are kept, and with them everything that was made of them.
-  const samePageBytes = samePage?.resources[0]?.url === material.url ? archived({ ...samePage.resources[0], body: samePage.resources[0].body! }) : null;
+  const unchanged = attachmentCheck?.status === "changed" ? null : (samePage?.original ?? null);
   const original = unchanged
     ? unchanged
     : fulltextAllowed
       ? await acquirePolicyOriginal(
           { ...input, expectedHead },
           profile.extraction,
-          async (url, options) => (url === material.url ? (samePageBytes ?? response) : (files.get(url) ?? get(url, options))),
+          async (url, options) => (url === material.url ? response : (files.get(url) ?? get(url, options))),
           runtime,
-          { waitsFor: await patience(head.expressionId), unanswered },
         )
       : await recordPolicyOriginal(
           {
@@ -265,7 +232,8 @@ async function unchangedPolicyHead(
     snapshot.sourceId !== input.sourceId ||
     snapshot.permissionVersion !== permissionVersion ||
     snapshot.manifest.officialTitle !== input.officialTitle ||
-    stableJson(snapshot.manifest.identity) !== stableJson(input.identity)
+    stableJson(snapshot.manifest.identity) !== stableJson(input.identity) ||
+    snapshot.manifest.resources.some((resource) => resource.required && resource.state !== "acquired")
   )
     return null;
   try {

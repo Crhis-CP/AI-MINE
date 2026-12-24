@@ -1,28 +1,21 @@
-// Dry-run discovery for one restart-pilot policy source (法规线重启设计 §5–§6). Prints what the list and its newest
-// documents give; stores nothing, opens no database connection, calls no model. The list goes through the collector's own
-// reader, a document and its annexes through the archive stage's identity selectors, printed facts, reading and gate.
-// Every host's robots.txt is read first, and what it disallows is not read. Requests to one host are at least 3 seconds
-// apart, more where robots.txt or the source's own registration asks for it.
-//   node scripts/policy-pilot-discover.ts --source CN-002 [--detail 2] [--since 2026-10-01]      N ≤ 5 documents
+// Dry-run discovery for one restart-pilot policy source (法规线重启设计 §5–§6). Prints counts; stores nothing, opens no
+// database connection, calls no model. It reads robots.txt first and stops if the listing or a page is disallowed,
+// then reads the listing once with the same parser the archive stage uses and, with --detail N, at most N official
+// pages (N ≤ 5, at least 3 seconds apart) through the same identity selectors and provision splitter.
+//   node scripts/policy-pilot-discover.ts --source CN-002 [--detail 2] [--since 2026-10-01]
 //   node scripts/policy-pilot-discover.ts --pilot [--detail 1]      every configured pilot source, one after another
 import { setTimeout as delay } from "node:timers/promises";
-import { ALL_POLICY_SOURCES, POLICY_PILOT, type PolicySource, policySourceHosts } from "@amp/industry/policy-sources";
-import { SITE } from "@amp/industry/site";
-import { readingThrough } from "@amp/backend/acquisition/crawl";
-import { type GuardedFetchOptions, type GuardedResponse, guardedFetch } from "@amp/backend/lib/http-fetch";
-import { SourceCrawlProfile } from "@amp/backend/sources/config-keys";
-import { fetchJsonList } from "@amp/backend/sources/json-list";
-import { fetchRss } from "@amp/backend/sources/rss";
-import { allowed, fetchWebList, formUrls, throughForms } from "@amp/backend/sources/web-list";
-import { type Candidate, FetchError, type SourceRow } from "../packages/backend/src/sources/types.ts";
-import { fetchRobots, parseRobots, type RobotsRules, robotsAllows, robotsText } from "../packages/backend/src/acquisition/robots.ts";
+import { ALL_POLICY_SOURCES, POLICY_PILOT, type PolicySource } from "@amp/industry/policy-sources";
+import { DEFAULT_UA, guardedFetch } from "@amp/backend/lib/http-fetch";
+import { jsonListDocument } from "@amp/backend/sources/json-list";
+import { allowed, fromHtml } from "@amp/backend/sources/web-list";
+import type { Candidate, SourceRow } from "../packages/backend/src/sources/types.ts";
+import { parseRobots, robotsAllows } from "../packages/backend/src/acquisition/robots.ts";
 import { PolicyAutomationProfile } from "../modules/policy/backend/core/automation-profile.ts";
-import { decodeOriginal, readingNotices } from "../modules/policy/backend/core/extraction-parse.ts";
+import { decodeOriginal } from "../modules/policy/backend/core/extraction-parse.ts";
 import { loadPolicyDocument, readPolicyIdentityFields } from "../modules/policy/backend/core/identity-fields.ts";
-import { classifyInstrument } from "../modules/policy/backend/core/instrument-gate.ts";
-import { asPrinted, readPrintedFacts } from "../modules/policy/backend/core/printed-facts.ts";
 import { splitProvisions } from "../modules/policy/backend/core/provisions.ts";
-import { pageFiles, readDocument, type SourceFile } from "../modules/policy/backend/pipeline/reading/document.ts";
+import { SITE } from "@amp/industry/site";
 
 class Usage extends Error {}
 export function parseDiscoverArgs(args: string[]) {
@@ -64,192 +57,98 @@ const sourceRow = (entry: PolicySource): SourceRow => ({
   fail_count: 0,
 });
 
-type Get = (url: string, options: GuardedFetchOptions) => Promise<GuardedResponse>;
-const GAP_MS = 3000;
-/** Annexes and pictures of one document a dry run fetches; the archive takes as many as the source allows. */
-const FILES = 5;
-class RobotsDisallowed extends Error {}
-
-/** What is kept from one source to the next of a run: a host's rules (null where it has none) and when it may be asked again. */
-const rulesOf = new Map<string, RobotsRules | null>(),
-  readyAt = new Map<string, number>();
-async function paced(get: Get, url: string, options: GuardedFetchOptions, gapMs: number): Promise<GuardedResponse> {
-  const { host } = new URL(url);
-  await delay(Math.max(0, (readyAt.get(host) ?? 0) - Date.now()));
-  try {
-    return await get(url, options);
-  } finally {
-    readyAt.set(host, Date.now() + gapMs);
+const robotsCache = new Map<string, ReturnType<typeof parseRobots> | "missing">();
+async function robotsFor(url: string) {
+  const origin = new URL(url).origin;
+  if (!robotsCache.has(origin)) {
+    const res = await guardedFetch(`${origin}/robots.txt`, { timeoutMs: 20_000, maxRedirects: 2 });
+    if (res.status === 404 || res.status === 410) robotsCache.set(origin, "missing");
+    else if (res.status === 200 && /text\/plain/i.test(res.headers.get("content-type") ?? ""))
+      robotsCache.set(origin, parseRobots(res.text(), SITE.crawlerName));
+    else if (res.status >= 300 && res.status < 400) robotsCache.set(origin, "missing");
+    else throw new Error(`robots.txt HTTP ${res.status}; not reading ${origin}`);
+    await delay(3000);
   }
-}
-async function robotsOf(get: Get, url: string): Promise<RobotsRules | null> {
-  const { origin } = new URL(url);
-  if (!rulesOf.has(origin)) {
-    const res = await fetchRobots(origin, (target) => paced(get, target, { timeoutMs: 20_000, followRedirects: false }, GAP_MS)),
-      text = res && robotsText(res);
-    if (text === null) throw new Error(`robots.txt HTTP ${res?.status ?? "redirect to another host"}; not reading ${origin}`);
-    rulesOf.set(origin, text ? parseRobots(text, SITE.crawlerName) : null);
-  }
-  return rulesOf.get(origin)!;
-}
-/** `get`, asking each host's robots.txt first and no sooner than it, the source or this script allows. */
-const politely =
-  (get: Get, sourceGapMs: number): Get =>
-  async (url, options) => {
-    const rules = await robotsOf(get, url);
-    if (rules && !robotsAllows(rules, url)) throw new RobotsDisallowed(url);
-    return paced(get, url, options, Math.max(GAP_MS, sourceGapMs, rules?.delayMs ?? 0));
-  };
-
-/** One document as the archive stage would take it, with what readers would be told of it. */
-export async function readOriginal(url: string, entry: PolicySource, profile: PolicyAutomationProfile, get: Get, most = FILES) {
-  const { config } = entry.collect!,
-    through = throughForms(config, get),
-    limits = { maxBytes: profile.extraction.maxBytes, maxRedirects: 0, timeoutMs: 20_000 };
-  const page = await through(url, limits);
-  if (page.status !== 200) return { url, status: `http_${page.status}` };
-  const mediaType = page.headers.get("content-type"),
-    $ = loadPolicyDocument(decodeOriginal(page.body, mediaType), mediaType),
-    fields = readPolicyIdentityFields($, profile),
-    told = asPrinted(
-      {
-        originalTitle: fields.title.raw,
-        documentNumber: fields.number?.raw ?? null,
-        authority: profile.identity.authority.value,
-        documentType: profile.identity.documentType?.value ?? null,
-        officialUrl: url,
-      },
-      readPrintedFacts($, profile.printed, url),
-      { forms: formUrls(config), register: profile.officialRole.evidenceUrl },
-    );
-  const original = { url, sha256: null, body: page.body, mediaType, reason: null, attachment: false, state: "acquired" } satisfies SourceFile;
-  const { annexes, pictures } = pageFiles(original, profile.extraction),
-    wanted = [...annexes, ...pictures],
-    files = [];
-  const resources: SourceFile[] = [original];
-  for (const address of wanted.slice(0, most)) {
-    if (!policySourceHosts(entry).includes(new URL(address).hostname)) {
-      files.push({ url: address, status: "outside_permission_scope" });
-      continue;
-    }
-    try {
-      const file = await through(address, limits),
-        acquired = file.status === 200 && file.body.length > 0,
-        type = file.headers.get("content-type");
-      files.push({ url: address, status: acquired ? "ok" : `http_${file.status}`, bytes: file.body.length, mediaType: type });
-      resources.push({ ...original, url: address, attachment: true, required: false, ...(acquired ? { body: file.body, mediaType: type } : { body: null }) });
-    } catch (error) {
-      files.push({ url: address, status: error instanceof RobotsDisallowed ? "robots_disallowed" : (error as Error).message });
-    }
-  }
-  const reading = await readDocument({ revisionId: "dry-run", language: profile.language, resources }, profile.extraction),
-    texts = reading.resources.flatMap(({ nodes }) => nodes.map((node) => node.text)),
-    split = splitProvisions(texts, { language: profile.language });
-  const gate = classifyInstrument({
-    title: told.originalTitle,
-    number: told.documentNumber,
-    issuer: told.issuer,
-    excerpt: texts.join("\n").slice(0, 8000),
-    documentType: told.instrumentType,
-    language: profile.language,
-  });
-  return {
-    url,
-    status: "identity_ok",
-    archived: { title: fields.title.raw, number: fields.number?.raw ?? null, version: fields.version?.raw ?? null, marker: fields.marker.raw },
-    told: {
-      title: told.originalTitle,
-      number: told.documentNumber,
-      issuer: told.issuer,
-      authority: told.authority,
-      type: told.instrumentType,
-      link: told.link,
-    },
-    files: { listed: annexes.length, pictures: pictures.length, read: files },
-    reading: {
-      state: reading.state,
-      gaps: reading.resources.flatMap(({ gaps }) => gaps),
-      notices: readingNotices(reading),
-      chars: texts.reduce((sum, text) => sum + text.length, 0),
-      provisions: split.provisions.length,
-      numbering: split.numbering,
-    },
-    gate: { publishable: gate.publishable, reason: gate.reason, detail: gate.detail },
-    etag: page.headers.get("etag"),
-    lastModified: page.headers.get("last-modified"),
-  };
+  const rules = robotsCache.get(origin)!;
+  return { rules: rules === "missing" ? "no robots.txt rules" : `${rules.rules.length} rules`, allows: rules === "missing" || robotsAllows(rules, url) };
 }
 
-/** Of what a list gives, the documents the archive would ask for. */
-export const documentsOf = <T extends { url: string }>(listed: readonly T[], entry: PolicySource, profile: PolicyAutomationProfile): T[] => {
-  const pattern = new RegExp(profile.officialRole.singleObjectPattern, "u"),
-    row = sourceRow(entry);
-  return listed.filter(({ url }) => allowed(url, row) && pattern.test(url));
-};
-
-export async function discover(entry: PolicySource, options: { detail: number; since: string | null }, get: Get = guardedFetch) {
+export async function discover(entry: PolicySource, options: { detail: number; since: string | null }) {
   if (!entry.collect) return { id: entry.id, status: "not_configured", hold: entry.hold, note: "no listing configuration; see POLICY_PILOT.serverVerify" };
-  const { kind, config } = entry.collect,
-    row = sourceRow(entry),
-    polite = politely(get, (SourceCrawlProfile.parse(config.crawlProfile ?? {}).minimumIntervalSeconds ?? 0) * 1000);
-  const answers: GuardedResponse[] = [];
-  const list = () =>
-    readingThrough(
-      async (url, asked) => {
-        const answer = await polite(url, asked);
-        answers.push(answer);
-        return answer;
-      },
-      async (): Promise<Candidate[]> =>
-        kind === "rss" ? (await fetchRss(row, { force: true })).candidates : kind === "json_list" ? fetchJsonList(row) : fetchWebList(row),
-    );
-  const listing = () => {
-    const first = answers[0];
-    return first
-      ? {
-          httpStatus: first.status,
-          bytes: first.body.length,
-          etag: first.headers.get("etag"),
-          lastModified: first.headers.get("last-modified"),
-          totalRecords: first.headers.get("x-wp-total"),
-          requests: answers.length,
-        }
-      : null;
+  const row = sourceRow(entry);
+  const listUrl = String(entry.collect.config.url ?? entry.collect.config.feedUrl);
+  const robots = await robotsFor(listUrl);
+  if (!robots.allows) return { id: entry.id, status: "robots_disallowed", robots: robots.rules, listUrl };
+  const res = await guardedFetch(listUrl, { timeoutMs: 25_000, headers: { "user-agent": DEFAULT_UA } });
+  const listing = {
+    httpStatus: res.status,
+    bytes: res.body.length,
+    etag: res.headers.get("etag"),
+    lastModified: res.headers.get("last-modified"),
+    totalRecords: res.headers.get("x-wp-total"),
   };
+  if (res.status !== 200) return { id: entry.id, status: "listing_failed", robots: robots.rules, listing };
+  const observedAt = res.fetchedAt ?? new Date().toISOString();
   let candidates: Candidate[];
-  try {
-    candidates = await list();
-  } catch (error) {
-    if (error instanceof RobotsDisallowed) return { id: entry.id, status: "robots_disallowed", url: error.message };
-    if (error instanceof FetchError) return { id: entry.id, status: "listing_failed", reason: error.message, listing: listing() };
-    throw error;
-  }
-  const rules = rulesOf.get(new URL(String(config.url ?? config.feedUrl)).origin);
-  const parsed = PolicyAutomationProfile.safeParse(config.policyProfile);
+  if (entry.collect.kind === "json_list") candidates = jsonListDocument(res.text(), row, observedAt).candidates;
+  else if (entry.collect.kind === "web_list") candidates = fromHtml(res.text(), String(entry.collect.config.baseUrl ?? listUrl), row);
+  else return { id: entry.id, status: "unsupported_kind", kind: entry.collect.kind };
+  const parsed = PolicyAutomationProfile.safeParse(entry.collect.config.policyProfile);
+  const pattern = parsed.success ? new RegExp(parsed.data.officialRole.singleObjectPattern, "u") : null;
   const scoped = candidates.filter((c) => allowed(c.url, row));
-  const documents = parsed.success ? documentsOf(scoped, entry, parsed.data) : [];
-  if (config.sortByPublishedAt) documents.sort((a, b) => (b.publishedAt?.getTime() ?? 0) - (a.publishedAt?.getTime() ?? 0));
+  const documents = pattern ? scoped.filter((c) => pattern.test(c.url)) : [];
   const dates = documents.map((c) => c.sourceDateObservation?.raw ?? null).filter((d): d is string => !!d);
   const since = options.since ? documents.filter((c) => !c.publishedAt || c.publishedAt.toISOString().slice(0, 10) >= options.since!) : null;
   const details = [];
   if (parsed.success)
-    for (const { url } of documents.slice(0, options.detail))
-      try {
-        details.push(await readOriginal(url, entry, parsed.data, polite));
-      } catch (error) {
-        details.push({
-          url,
-          ...(error instanceof RobotsDisallowed
-            ? { status: "robots_disallowed" }
-            : { status: "identity_failed", reason: error instanceof Error ? error.message : String(error) }),
-        });
+    for (const doc of documents.slice(0, options.detail)) {
+      await delay(3000);
+      const check = await robotsFor(doc.url);
+      if (!check.allows) {
+        details.push({ url: doc.url, status: "robots_disallowed" });
+        continue;
       }
+      const page = await guardedFetch(doc.url, { timeoutMs: 20_000, maxBytes: parsed.data.extraction.maxBytes, maxRedirects: 0 });
+      if (page.status !== 200) {
+        details.push({ url: doc.url, status: `http_${page.status}` });
+        continue;
+      }
+      try {
+        const mediaType = page.headers.get("content-type");
+        const $ = loadPolicyDocument(decodeOriginal(page.body, mediaType), mediaType);
+        const fields = readPolicyIdentityFields($, parsed.data);
+        const body = parsed.data.extraction.bodySelector ? $(parsed.data.extraction.bodySelector) : null;
+        const blocks = body
+          ? body
+              .find("p, h1, h2, h3, h4, h5, h6, li, div:not(:has(p, div))")
+              .toArray()
+              .map((node) => $(node).text().replace(/\s+/gu, " ").trim())
+              .filter(Boolean)
+          : [];
+        const split = splitProvisions(blocks, { language: parsed.data.language });
+        details.push({
+          url: doc.url,
+          status: "identity_ok",
+          title: fields.title.raw,
+          number: fields.number?.raw ?? null,
+          version: fields.version?.raw ?? null,
+          marker: fields.marker.raw,
+          bodyChars: body?.text().length ?? 0,
+          provisions: split.provisions.length,
+          numbering: split.numbering,
+          etag: page.headers.get("etag"),
+          lastModified: page.headers.get("last-modified"),
+        });
+      } catch (error) {
+        details.push({ url: doc.url, status: "identity_failed", reason: error instanceof Error ? error.message : String(error) });
+      }
+    }
   return {
     id: entry.id,
     status: parsed.success ? "ok" : "listing_only_no_policyProfile",
     hold: entry.hold,
-    robots: rules ? `${rules.rules.length} rules` : "no robots.txt rules",
-    listing: listing(),
+    robots: robots.rules,
+    listing,
     counts: {
       listed: candidates.length,
       inScope: scoped.length,
@@ -266,7 +165,8 @@ export async function discover(entry: PolicySource, options: { detail: number; s
 if (import.meta.main) {
   try {
     const options = parseDiscoverArgs(process.argv.slice(2));
-    for (const id of options.ids) {
+    for (const [index, id] of options.ids.entries()) {
+      if (index) await delay(3000);
       const entry = ALL_POLICY_SOURCES.find((s) => s.id === id)!;
       try {
         console.log(JSON.stringify(await discover(entry, options), null, 2));

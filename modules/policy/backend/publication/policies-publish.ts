@@ -18,7 +18,6 @@ export async function policyPublicId(kind: string, internalId: string, db: Db = 
 import { Policy } from "@amp/contracts/http/public";
 import { policyProcessingNotice } from "../domain/processing-notice.ts";
 import { readPolicyMetadataObservation } from "../core/metadata.ts";
-import { readerLink } from "../core/printed-facts.ts";
 import { readPolicyOriginal, assertOriginalPermissions } from "../core/originals.ts";
 import { loadPolicyInterpretation } from "../domain/interpretation-runtime.ts";
 import { readPolicyFulltextRun, withCurrentPolicyRun } from "../domain/fulltext-store.ts";
@@ -133,9 +132,9 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
     classifyInstrument({
       title: meta.originalTitle,
       number: meta.documentNumber,
-      issuer: meta.issuer,
+      issuer: meta.authority,
       excerpt: officialText.slice(0, 8000),
-      documentType: meta.instrumentType,
+      documentType: meta.documentType,
       language: snapshot.language,
       sourceId: snapshot.sourceId,
     }),
@@ -148,11 +147,9 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
     titleZh: meta.titleZh ?? null,
     number: meta.documentNumber,
     authority: meta.authority,
-    ...(meta.publisher === meta.authority ? {} : { publisher: meta.publisher }),
     jurisdiction: meta.jurisdiction,
     documentType: meta.documentType,
     url: meta.officialUrl,
-    ...(meta.link === meta.officialUrl ? {} : { link: meta.link }),
     publicationDate: meta.publicationDate ?? null,
     processingNotice,
   };
@@ -245,7 +242,7 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
         undefined,
         db,
       );
-      if (visible.decision === "allow") basic.attachment_inventory.push(listedAttachment(resource, reading, readerLink(meta, resource.url)));
+      if (visible.decision === "allow") basic.attachment_inventory.push(listedAttachment(resource, reading));
     }
     // The reading names every attachment the document speaks of and does not have; before there is one, the list may be open.
     const unread = reading.notices ?? (snapshot.manifest.catalogueClosed ? [] : ["附件清单尚未完整。"]);
@@ -320,9 +317,7 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
     }
     let full: Policy | null = null;
     if (complete && candidate && loaded) {
-      const projected = completePolicy(basic, candidate, loaded.run, evidenceIds, annotationIds, meta.discoveredAt, reading.notices ?? [], (url) =>
-        readerLink(meta, url),
-      );
+      const projected = completePolicy(basic, candidate, loaded.run, evidenceIds, annotationIds, meta.discoveredAt, reading.notices ?? []);
       if (projected.success) full = projected.data;
     }
     // Never reuse a model guide as a basic-facts summary. Basic remains the independently captured metadata projection.

@@ -103,32 +103,15 @@
               },
               "documentType": null
             },
-            "printed": {
-              "number": [
-                {
-                  "selector": "table.bd1 td:has(> b:contains(\"发文字号\")) + td",
-                  "pattern": "^国令第(\\d+)号$",
-                  "value": "国务院令第$1号"
-                },
-                {
-                  "selector": "table.bd1 td:has(> b:contains(\"发文字号\")) + td"
-                }
-              ],
-              "issuer": [
-                {
-                  "selector": "table.bd1 td:has(> b:contains(\"发文机关\")) + td"
-                }
-              ]
-            },
             "language": "zh-CN",
             "kind": "original",
             "recheckMinutes": 10080,
             "extraction": {
               "bodySelector": "div#UCAP-CONTENT",
-              "attachmentSelector": "div#UCAP-CONTENT a[href$=\".pdf\" i], div#UCAP-CONTENT a[href$=\".doc\" i], div#UCAP-CONTENT a[href$=\".docx\" i], div#UCAP-CONTENT a[href$=\".wps\" i], div#UCAP-CONTENT a[href$=\".ofd\" i], div#UCAP-CONTENT a[href$=\".xls\" i], div#UCAP-CONTENT a[href$=\".xlsx\" i]",
-              "maxBytes": 20971520,
-              "maxResources": 20,
-              "maxPages": 200,
+              "attachmentSelector": null,
+              "maxBytes": 2097152,
+              "maxResources": 5,
+              "maxPages": 1,
               "maxTextBytes": 2097152
             }
           }
@@ -142,7 +125,7 @@
         "status": "verified",
         "evidence": "https://sousuo.www.gov.cn/zcwjk/"
       },
-      "notes": "原检索页 robots.txt 全站禁止，改用中国政府网“最新政策”页自带的 JSON（国务院及国办文件）；不含部门文件。；核对依据：2026-10-08地区A，上海批次1历史列表空跑成功；旧dated仅计日期或观察对象，不是有效发布日期验收。；全文条款暂按restricted，不据此认定禁止元数据采集；启用时按Owner已定批次和现场预览处理。；2026-11-05 法规线试点信源复核（开发环境单次礼貌请求，先取 robots）：robots 只禁 /2016*/ 等旧栏目，最新政策 JSON 与 /zhengce/content/ 单件页允许；JSON 带 ETag/Last-Modified，可条件请求。原配置只收 /zhengce/年月/ 版式（党中央文件），漏掉国务院令公布的行政法规与国务院、国办文件，现改收 /zhengce/content/ 版式，以“发文字号”（如国令第851号）作文书编号、索引号作身份标记；复查周期由 6 小时改为 7 天。；2026-12-23 TASK-1063：正文里链接的附件（PDF、Word、表格）跟着正文一起取",
+      "notes": "原检索页 robots.txt 全站禁止，改用中国政府网“最新政策”页自带的 JSON（国务院及国办文件）；不含部门文件。；核对依据：2026-10-08地区A，上海批次1历史列表空跑成功；旧dated仅计日期或观察对象，不是有效发布日期验收。；全文条款暂按restricted，不据此认定禁止元数据采集；启用时按Owner已定批次和现场预览处理。；2026-11-05 法规线试点信源复核（开发环境单次礼貌请求，先取 robots）：robots 只禁 /2016*/ 等旧栏目，最新政策 JSON 与 /zhengce/content/ 单件页允许；JSON 带 ETag/Last-Modified，可条件请求。原配置只收 /zhengce/年月/ 版式（党中央文件），漏掉国务院令公布的行政法规与国务院、国办文件，现改收 /zhengce/content/ 版式，以“发文字号”（如国令第851号）作文书编号、索引号作身份标记；复查周期由 6 小时改为 7 天。",
       "terms": "restricted",
       "hold": null
     },
@@ -266,30 +249,15 @@
                 "basis": "部令栏目只公布以生态环境部令形式发布的部门规章。"
               }
             },
-            "printed": {
-              "number": [
-                {
-                  "selector": ".content_top_box li.last > div:first-child",
-                  "pattern": "部令\\s*第\\s*(\\d+)\\s*号",
-                  "value": "生态环境部令第$1号"
-                }
-              ],
-              "issuer": [
-                {
-                  "selector": ".content_top_box li div:has(> span:contains(\"发布机关\"))",
-                  "pattern": "^发布机关\\s*(\\S.*)$"
-                }
-              ]
-            },
             "language": "zh-CN",
             "kind": "original",
             "recheckMinutes": 10080,
             "extraction": {
               "bodySelector": ".content_body_box",
-              "attachmentSelector": ".content_body_box a[href$=\".pdf\" i], .content_body_box a[href$=\".doc\" i], .content_body_box a[href$=\".docx\" i], .content_body_box a[href$=\".wps\" i], .content_body_box a[href$=\".ofd\" i], .content_body_box a[href$=\".xls\" i], .content_body_box a[href$=\".xlsx\" i]",
-              "maxBytes": 20971520,
-              "maxResources": 20,
-              "maxPages": 200,
+              "attachmentSelector": null,
+              "maxBytes": 2097152,
+              "maxResources": 5,
+              "maxPages": 1,
               "maxTextBytes": 2097152
             }
           }
@@ -303,9 +271,9 @@
         "status": "verified",
         "evidence": "https://www.mee.gov.cn/gzk/"
       },
-      "notes": "原规章库是现行规章汇编，无日期且漏收修改废止决定，改读生态环境部“部令”列表；每年仅 1–6 件。；按2026-10-08核实报告更正入口；原采集配置和回执保留在task0092-evidence。；核对依据：2026-10-08地区A与上海批次1；当前方案不能直接沿用旧回执签收。；全文条款暂按restricted，不据此认定禁止元数据采集；启用时按Owner已定批次和现场预览处理。；2026-11-05 法规线试点信源复核（开发环境单次礼貌请求，先取 robots）：robots.txt 跳转到 404 页（无规则，按允许处理）；部令列表 /zcwj/bwj/ling/ 共 6 页，首页按日期倒序，每年仅 1–6 件；无 ETag/Last-Modified，按复查周期全量读首页。；2026-12-23 TASK-1063：正文里链接的附件（PDF、Word、表格）跟着正文一起取。启用命令会先在服务器上读通列表和最新一份文书，读不通不启用，原来等服务器空跑的 hold 因此去掉",
+      "notes": "原规章库是现行规章汇编，无日期且漏收修改废止决定，改读生态环境部“部令”列表；每年仅 1–6 件。；按2026-10-08核实报告更正入口；原采集配置和回执保留在task0092-evidence。；核对依据：2026-10-08地区A与上海批次1；当前方案不能直接沿用旧回执签收。；全文条款暂按restricted，不据此认定禁止元数据采集；启用时按Owner已定批次和现场预览处理。；2026-11-05 法规线试点信源复核（开发环境单次礼貌请求，先取 robots）：robots.txt 跳转到 404 页（无规则，按允许处理）；部令列表 /zcwj/bwj/ling/ 共 6 页，首页按日期倒序，每年仅 1–6 件；无 ETag/Last-Modified，按复查周期全量读首页。",
       "terms": "restricted",
-      "hold": null
+      "hold": "开发环境已核对部令列表与单件页结构；须在正式服务器空跑（scripts/policy-pilot-discover.ts）确认后解除"
     },
     {
       "id": "CN-005",
@@ -373,33 +341,14 @@
             },
             "language": "zh-CN",
             "kind": "original",
-            "recheckMinutes": 10080,
+            "recheckMinutes": 360,
             "extraction": {
               "bodySelector": "div.trs_editor_view",
-              "attachmentSelector": "div.trs_editor_view a[href$=\".pdf\" i], div.trs_editor_view a[href$=\".doc\" i], div.trs_editor_view a[href$=\".docx\" i], div.trs_editor_view a[href$=\".wps\" i], div.trs_editor_view a[href$=\".ofd\" i], div.trs_editor_view a[href$=\".xls\" i], div.trs_editor_view a[href$=\".xlsx\" i]",
-              "maxBytes": 20971520,
-              "maxResources": 20,
-              "maxPages": 200,
+              "attachmentSelector": null,
+              "maxBytes": 2097152,
+              "maxResources": 5,
+              "maxPages": 1,
               "maxTextBytes": 2097152
-            },
-            "printed": {
-              "title": [
-                {
-                  "selector": "span.t"
-                }
-              ],
-              "number": [
-                {
-                  "selector": "span.t1",
-                  "pattern": "^([\\p{Script=Han}]{1,12}〔\\s*\\d{4}\\s*〕\\s*\\d+\\s*号)$"
-                }
-              ],
-              "issuer": [
-                {
-                  "selector": "span.t",
-                  "pattern": "^(?:【[^】]{2,12}】)?(?!\\s*（)\\s*((?:(?!(?:联合|共同)?(?:印发|转发|批转|下发|(?:发布|公布)(?!中心)|关于)|对(?!外))(?:[\\p{Script=Han}、 ]|（\\p{Script=Han}{1,20}）)){1,150}?(?:[部厅局会院办室行司府委署央门组所队馆站]|中心))\\s*(?:联合|共同)?(?:印发|转发|批转|下发|(?:发布|公布)(?!中心)|关于)"
-                }
-              ]
             }
           }
         }
@@ -412,7 +361,7 @@
         "status": "verified",
         "evidence": "https://www.yn.gov.cn/zwgk/zfxxgkpt/gkptzcwj/xzgfxwj/"
       },
-      "notes": "读云南省政府行政规范性文件列表（云政规、云政办规）；列表不显示日期，取链接里的网页发布日期，比签发日晚几天。；核对依据：2026-10-08地区A，上海批次1历史列表空跑成功；旧dated仅计日期或观察对象，不是有效发布日期验收。；全文条款暂按restricted，不据此认定禁止元数据采集；启用时按Owner已定批次和现场预览处理。；2026-12-23 TASK-1063：正文里链接的附件（PDF、Word、表格）跟着正文一起取",
+      "notes": "读云南省政府行政规范性文件列表（云政规、云政办规）；列表不显示日期，取链接里的网页发布日期，比签发日晚几天。；核对依据：2026-10-08地区A，上海批次1历史列表空跑成功；旧dated仅计日期或观察对象，不是有效发布日期验收。；全文条款暂按restricted，不据此认定禁止元数据采集；启用时按Owner已定批次和现场预览处理。",
       "terms": "restricted",
       "hold": null
     },
@@ -524,39 +473,15 @@
               },
               "documentType": null
             },
-            "printed": {
-              "title": [
-                {
-                  "selector": "h1",
-                  "pattern": "^(?:【[^】]{2,12}】)?\\s*(.+?)\\s*(?:（?\\s*新[\\p{Script=Han}]{2,8}〔\\d{4}〕\\s*\\d+\\s*号\\s*）?)?$"
-                }
-              ],
-              "number": [
-                {
-                  "selector": "h1",
-                  "pattern": "(新[\\p{Script=Han}]{2,8}〔\\d{4}〕\\s*\\d+\\s*号)\\s*）?$"
-                }
-              ],
-              "issuer": [
-                {
-                  "selector": "h1",
-                  "pattern": "^(?:【[^】]{2,12}】)?(?!\\s*（)\\s*((?:(?!(?:联合|共同)?(?:印发|转发|批转|下发|(?:发布|公布)(?!中心)|关于)|对(?!外))(?:[\\p{Script=Han}、 ]|（\\p{Script=Han}{1,20}）)){1,150}?(?:[部厅局会院办室行司府委署央门组所队馆站]|中心))\\s*(?:联合|共同)?(?:印发|转发|批转|下发|(?:发布|公布)(?!中心)|关于)"
-                },
-                {
-                  "selector": "div#NewsContent",
-                  "pattern": "(?<![\\p{Script=Han}（）])((?:[\\p{Script=Han}（）]{1,28}(?:部|厅|局|会|院|办|室|(?<!执)行|(?<!公)司|府|委|(?<!部)署) ){1,40})\\d{4}年\\d{1,2}月\\d{1,2}日(?!\\p{Script=Han})"
-                }
-              ]
-            },
             "language": "zh-CN",
             "kind": "original",
-            "recheckMinutes": 10080,
+            "recheckMinutes": 360,
             "extraction": {
               "bodySelector": "div#NewsContent",
-              "attachmentSelector": "#NewsContent a[href*=\"/files/\"]",
-              "maxBytes": 20971520,
-              "maxResources": 20,
-              "maxPages": 200,
+              "attachmentSelector": null,
+              "maxBytes": 2097152,
+              "maxResources": 5,
+              "maxPages": 1,
               "maxTextBytes": 2097152
             }
           }
@@ -570,7 +495,7 @@
         "status": "verified",
         "evidence": "https://zrzyt.xinjiang.gov.cn/xjgtzy/tbj/common_list.shtml"
       },
-      "notes": "读新疆自然资源厅“厅本级政策法规”列表（新自然资规等）；约一到两成是征求意见稿或执法清单，不是正式文件。；核对依据：2026-10-08地区A，上海批次1历史列表空跑成功；旧dated仅计日期或观察对象，不是有效发布日期验收。；全文条款暂按restricted，不据此认定禁止元数据采集；启用时按Owner已定批次和现场预览处理。；2026-12-23 TASK-1063：正文里链接的附件（PDF、Word、表格）跟着正文一起取",
+      "notes": "读新疆自然资源厅“厅本级政策法规”列表（新自然资规等）；约一到两成是征求意见稿或执法清单，不是正式文件。；核对依据：2026-10-08地区A，上海批次1历史列表空跑成功；旧dated仅计日期或观察对象，不是有效发布日期验收。；全文条款暂按restricted，不据此认定禁止元数据采集；启用时按Owner已定批次和现场预览处理。",
       "terms": "restricted",
       "hold": null
     },
@@ -699,78 +624,15 @@
               },
               "documentType": null
             },
-            "printed": {
-              "number": [
-                {
-                  "selector": "div.con_nr",
-                  "pattern": "^(?:(?:[^，。；：（）]{2,60} )?（ ?)?\\d{4}年\\d{1,2}月\\d{1,2}日(?:[\\p{Script=Han}]{2,20}批准 ?\\d{4}年\\d{1,2}月\\d{1,2}日)?(?!(?:中华人民共和国)?主席)(?:中华人民共和国)?([\\p{Script=Han}]{2,20}?令) ?第 ?(\\d+) ?号 ?(?:公布|发布|颁布)",
-                  "value": "$1第$2号"
-                },
-                {
-                  "selector": "div.con_nr",
-                  "pattern": "^(?!(?:中华人民共和国)?主席)(?:中华人民共和国)?([\\p{Script=Han}]{2,20}?令) ?第 ?(\\d+) ?号(?=[ 《]|$)",
-                  "value": "$1第$2号"
-                }
-              ],
-              "issuer": [
-                {
-                  "selector": "h3.Con_bt",
-                  "pattern": "^(?:【[^】]{2,12}】)?(?!\\s*（)\\s*((?:(?!(?:联合|共同)?(?:印发|转发|批转|下发|(?:发布|公布)(?!中心)|关于)|对(?!外))(?:[\\p{Script=Han}、 ]|（\\p{Script=Han}{1,20}）)){1,150}?(?:[部厅局会院办室行司府委署央门组所队馆站]|中心))\\s*(?:联合|共同)?(?:印发|转发|批转|下发|(?:发布|公布)(?!中心)|关于)"
-                },
-                {
-                  "selector": "div.con_nr",
-                  "pattern": "（\\d{4}年\\d{1,2}月\\d{1,2}日(?:第[一二三四五六七八九十]+届)?(全国人民代表大会(?:常务委员会)?)第[一二三四五六七八九十]+次会议(?:通过|修订)"
-                },
-                {
-                  "selector": "h3.Con_bt",
-                  "pattern": "^《?中华人民共和国[^》]{1,40}(?:(?<!办)法|法典)》?$",
-                  "value": "全国人民代表大会或其常务委员会"
-                },
-                {
-                  "selector": "div.con_nr",
-                  "pattern": "^(?:(?:[^，。；：（）]{2,60} )?（ ?)?\\d{4}年\\d{1,2}月\\d{1,2}日(?:[\\p{Script=Han}]{2,20}批准 ?\\d{4}年\\d{1,2}月\\d{1,2}日)?(?!(?:中华人民共和国)?主席)(?:中华人民共和国)?([\\p{Script=Han}]{2,20}?)令 ?第 ?\\d+ ?号 ?(?:公布|发布|颁布)"
-                },
-                {
-                  "selector": "div.con_nr",
-                  "pattern": "^(?!(?:中华人民共和国)?主席)(?:中华人民共和国)?([\\p{Script=Han}]{2,20}?)令 ?第 ?\\d+ ?号(?=[ 《]|$)"
-                },
-                {
-                  "selector": "h3.Con_bt",
-                  "pattern": "^《?中华人民共和国[^》]{1,40}条例》?$",
-                  "value": "国务院"
-                },
-                {
-                  "selector": "div.con_nr",
-                  "pattern": "(?<![\\p{Script=Han}（）])((?:[\\p{Script=Han}（）]{1,28}(?:部|厅|局|会|院|办|室|(?<!执)行|(?<!公)司|府|委|(?<!部)署) ){1,40})\\d{4}年\\d{1,2}月\\d{1,2}日(?!\\p{Script=Han})"
-                },
-                {
-                  "selector": "h3.Con_bt",
-                  "value": "原文页面没有写明"
-                }
-              ],
-              "type": [
-                {
-                  "selector": "h3.Con_bt",
-                  "pattern": "的(?:通知|意见|公告)$",
-                  "value": "规范性文件"
-                },
-                {
-                  "selector": "div.con_nr",
-                  "pattern": "^[\\p{Script=Han}]{2,30}公告 ",
-                  "value": "规范性文件"
-                }
-              ]
-            },
             "language": "zh-CN",
             "kind": "original",
-            "recheckMinutes": 10080,
+            "recheckMinutes": 360,
             "extraction": {
               "bodySelector": "div.con_nr",
-              "omitSelector": "div.rel_news",
               "attachmentSelector": null,
-              "maxBytes": 20971520,
-              "maxResources": 20,
-              "maxPages": 200,
+              "maxBytes": 2097152,
+              "maxResources": 5,
+              "maxPages": 1,
               "maxTextBytes": 2097152
             }
           }
@@ -784,7 +646,7 @@
         "status": "verified",
         "evidence": "https://www.cgs.gov.cn/zcwj/"
       },
-      "notes": "读中国地质调查局“政策文件”转载栏目（多转自国务院、自然资源部，须与 CN-001/002/003 去重）；robots.txt 禁止抓 PDF、Word 等附件。；核对依据：2026-10-08地区A，上海批次1历史列表空跑成功；旧dated仅计日期或观察对象，不是有效发布日期验收。；全文条款暂按restricted，不据此认定禁止元数据采集；启用时按Owner已定批次和现场预览处理。；2026-12-23 TASK-1063：附件受 robots 限制不取，读者会看到哪几份没有读；发布机关按标题和落款取",
+      "notes": "读中国地质调查局“政策文件”转载栏目（多转自国务院、自然资源部，须与 CN-001/002/003 去重）；robots.txt 禁止抓 PDF、Word 等附件。；核对依据：2026-10-08地区A，上海批次1历史列表空跑成功；旧dated仅计日期或观察对象，不是有效发布日期验收。；全文条款暂按restricted，不据此认定禁止元数据采集；启用时按Owner已定批次和现场预览处理。",
       "terms": "restricted",
       "hold": null
     },
@@ -1829,15 +1691,6 @@
         "kind": "web_list",
         "config": {
           "url": "https://www.boletinoficial.gob.ar/seccion/primera",
-          "forms": [
-            {
-              "url": "https://www.boletinoficial.gob.ar/pdf/download_anexo",
-              "file": {
-                "field": "pdfBase64",
-                "mediaType": "application/pdf"
-              }
-            }
-          ],
           "titleSelector": "div.linea-aviso",
           "publishedAtRegex": "/detalleAviso/primera/\\d+/(\\d{8})",
           "publishedAtUtcOffset": "-03:00",
@@ -1878,50 +1731,15 @@
               },
               "documentType": null
             },
-            "printed": {
-              "title": [
-                {
-                  "selector": "#tituloDetalleAviso h2"
-                },
-                {
-                  "selector": "#tituloDetalleAviso:has(h2:contains(\"Ley \")) h1"
-                },
-                {
-                  "selector": "#tituloDetalleAviso h6",
-                  "pattern": "^(?:[A-ZÑ]+-\\d{4}-\\d+-\\S+)?(?:\\s*-\\s+)?(.*?)(?:\\s*Sancionada:.*)?$"
-                }
-              ],
-              "number": [
-                {
-                  "selector": "#tituloDetalleAviso h2"
-                }
-              ],
-              "issuer": [
-                {
-                  "selector": "#tituloDetalleAviso h2",
-                  "pattern": "^Ley \\d",
-                  "value": "Honorable Congreso de la Nación"
-                },
-                {
-                  "selector": "#tituloDetalleAviso h1"
-                }
-              ]
-            },
             "language": "es",
             "kind": "original",
-            "recheckMinutes": 43200,
+            "recheckMinutes": 360,
             "extraction": {
               "bodySelector": "#cuerpoDetalleAviso",
-              "attachmentSelector": "#anexosDiv div.panel-body[onclick]",
-              "attachmentLink": {
-                "attribute": "onclick",
-                "pattern": "\\(\"(\\w+)\",\\s*\"(\\d+)\",\\s*\"(\\d+)\",\\s*\"(\\d{8})\"",
-                "url": "https://www.boletinoficial.gob.ar/pdf/download_anexo?seccion=$1&nroAnexo=$2&idAnexo=$3&fechaPublicacion=$4"
-              },
-              "filesOnlyIf": "(?i:miner[aíio]|\\bRIGI\\b|grandes inversiones|\\blitio\\b|\\bcobre\\b|yacimiento|glaciar)",
-              "maxBytes": 20971520,
-              "maxResources": 20,
-              "maxPages": 200,
+              "attachmentSelector": null,
+              "maxBytes": 2097152,
+              "maxResources": 5,
+              "maxPages": 1,
               "maxTextBytes": 2097152
             }
           }
@@ -1935,7 +1753,7 @@
         "status": "verified",
         "evidence": "https://www.boletinoficial.gob.ar/seccion/primera"
       },
-      "notes": "读国家公报第一部分当日目录，只留法律、法令、决议等规范类栏目。；核对依据：2026-10-08地区D，上海批次1历史列表空跑成功；旧dated仅计日期或观察对象，不是有效发布日期验收。；全文条款暂按restricted，不据此认定禁止元数据采集；启用时按Owner已定批次和现场预览处理。；2026-11-05 法规线试点信源复核（开发环境单次礼貌请求，先取 robots）：www.boletinoficial.gob.ar 在本开发环境连接被关闭，未取得 robots；配置不变，须在正式服务器空跑核对第一部分当日列表数量与单件页标题位置。；2026-12-23 TASK-1063：标题、文号、发布机关改按单件页各栏分别取；附件页面只给脚本调用，向 /pdf/download_anexo 提交表单取回（JSON 内 base64 的 PDF），只对正文写到矿业、RIGI 的文书取；公报刊出后不再改，单件页最早 30 天复查一次。首次初始化只取 30 件，之后每轮取当日目录全部。同日起网站对不报身份的程序回 403，报身份的程序仍放行；robots 对 * 只禁第二部分。附件是否另需 X-Requested-With 请求头待服务器核对",
+      "notes": "读国家公报第一部分当日目录，只留法律、法令、决议等规范类栏目；忙日超过每次 60 条上限，尾部会漏，需提高上限或多次抓。；核对依据：2026-10-08地区D，上海批次1历史列表空跑成功；旧dated仅计日期或观察对象，不是有效发布日期验收。；全文条款暂按restricted，不据此认定禁止元数据采集；启用时按Owner已定批次和现场预览处理。；2026-11-05 法规线试点信源复核（开发环境单次礼貌请求，先取 robots）：www.boletinoficial.gob.ar 在本开发环境连接被关闭，未取得 robots；配置不变，须在正式服务器空跑核对第一部分当日列表数量与单件页标题位置。",
       "terms": "restricted",
       "hold": null
     },
@@ -2153,7 +1971,6 @@
       "website": "https://boletinoficialsalta.gob.ar/",
       "listed_url": "https://boletinoficialsalta.gob.ar/",
       "entry": "https://boletinoficialsalta.gob.ar/NavegacionRapida.php",
-      "other_hosts": ["www.boletinoficialsalta.gob.ar"],
       "collect": {
         "kind": "web_list",
         "config": {
@@ -2200,52 +2017,15 @@
               },
               "documentType": null
             },
-            "printed": {
-              "title": [
-                {
-                  "selector": "div.alert.bg-dark h5"
-                },
-                {
-                  "selector": "div.titulo_roboto"
-                }
-              ],
-              "issuer": [
-                {
-                  "selector": "div.alert.bg-dark h5",
-                  "pattern": "^LEY\\b",
-                  "value": "Legislatura de la Provincia de Salta"
-                },
-                {
-                  "selector": "div.alert.bg-dark h5",
-                  "pattern": "^DECRETO\\b",
-                  "value": "Poder Ejecutivo de la Provincia de Salta"
-                },
-                {
-                  "selector": "div.text-justify",
-                  "pattern": "\\b(?:EL SECRETARIO|LA SECRETARIA) DE ([^.:;]{3,90}?)(?: DE LA PROVINCIA DE [A-ZÑ ]{5,12}?)? ?(?:R ?E ?S ?U ?E ?L ?V ?E|D ?I ?S ?P ?O ?N ?E)",
-                  "value": "Secretaría de $1 de la Provincia de Salta"
-                },
-                {
-                  "selector": "div.text-justify",
-                  "pattern": "\\b(?:EL MINISTRO|LA MINISTRA) DE ([^.:;]{3,90}?)(?: DE LA PROVINCIA DE [A-ZÑ ]{5,12}?)? ?(?:R ?E ?S ?U ?E ?L ?V ?E|D ?I ?S ?P ?O ?N ?E)",
-                  "value": "Ministerio de $1 de la Provincia de Salta"
-                },
-                {
-                  "selector": "div.alert.bg-dark h5",
-                  "value": "Gobierno de la Provincia de Salta"
-                }
-              ]
-            },
             "language": "es",
             "kind": "original",
-            "recheckMinutes": 43200,
+            "recheckMinutes": 10080,
             "extraction": {
               "bodySelector": "div.text-justify",
-              "omitSelector": "div.text-lg-right",
-              "attachmentSelector": "div.text-justify a[href*=\"/anexos\"]",
-              "maxBytes": 20971520,
-              "maxResources": 20,
-              "maxPages": 200,
+              "attachmentSelector": null,
+              "maxBytes": 2097152,
+              "maxResources": 5,
+              "maxPages": 1,
               "maxTextBytes": 2097152
             }
           }
@@ -2259,7 +2039,7 @@
         "status": "verified",
         "evidence": "https://boletinoficialsalta.gob.ar/"
       },
-      "notes": "原链接是首页，改读“公报栏目”页当期行政部分（已滤掉采购公告）；只列当期，须每天抓。；核对依据：2026-10-08地区D，上海批次1历史列表空跑成功；旧dated仅计日期或观察对象，不是有效发布日期验收。；全文条款暂按restricted，不据此认定禁止元数据采集；启用时按Owner已定批次和现场预览处理。；2026-11-05 法规线试点信源复核（开发环境单次礼貌请求，先取 robots）：robots.txt 404（无规则）；列表与单件页无 ETag/Last-Modified。原列表选择器会把“AGUAS DEL NORTE”等采购公告当作带日期条目，改为只收“ DEL 日/月/年”的法令类条目；补上单件页身份配置（编号如 DECRETO N° 719/26），此前没有 policyProfile，取得阶段只能停在“缺少配置”。；2026-12-23 TASK-1063：附件链接在正文里，指向带 www 的同一网站，已列入许可范围；发布机关按编号种类和正文署名取",
+      "notes": "原链接是首页，改读“公报栏目”页当期行政部分（已滤掉采购公告）；只列当期，须每天抓。；核对依据：2026-10-08地区D，上海批次1历史列表空跑成功；旧dated仅计日期或观察对象，不是有效发布日期验收。；全文条款暂按restricted，不据此认定禁止元数据采集；启用时按Owner已定批次和现场预览处理。；2026-11-05 法规线试点信源复核（开发环境单次礼貌请求，先取 robots）：robots.txt 404（无规则）；列表与单件页无 ETag/Last-Modified。原列表选择器会把“AGUAS DEL NORTE”等采购公告当作带日期条目，改为只收“ DEL 日/月/年”的法令类条目；补上单件页身份配置（编号如 DECRETO N° 719/26），此前没有 policyProfile，取得阶段只能停在“缺少配置”。",
       "terms": "restricted",
       "hold": null
     },
@@ -2382,50 +2162,15 @@
               },
               "documentType": null
             },
-            "printed": {
-              "title": [
-                {
-                  "selector": ".entry-content > p:first-of-type",
-                  "pattern": "^(.*?)[\\s.\\-–]*$"
-                }
-              ],
-              "issuer": [
-                {
-                  "selector": ".entry-content > p:first-of-type",
-                  "pattern": "^LEY\\b",
-                  "value": "Legislatura de la Provincia de Jujuy"
-                },
-                {
-                  "selector": ".entry-content > p:first-of-type",
-                  "pattern": "^DECRETO\\b",
-                  "value": "Poder Ejecutivo de la Provincia de Jujuy"
-                },
-                {
-                  "selector": ".entry-content",
-                  "pattern": "\\b(?:EL SECRETARIO|LA SECRETARIA) DE ([^.:;]{3,90}?)(?: DE LA PROVINCIA DE [A-ZÑ ]{5,12}?)? ?(?:R ?E ?S ?U ?E ?L ?V ?E|D ?I ?S ?P ?O ?N ?E)",
-                  "value": "Secretaría de $1 de la Provincia de Jujuy"
-                },
-                {
-                  "selector": ".entry-content",
-                  "pattern": "\\b(?:EL MINISTRO|LA MINISTRA) DE ([^.:;]{3,90}?)(?: DE LA PROVINCIA DE [A-ZÑ ]{5,12}?)? ?(?:R ?E ?S ?U ?E ?L ?V ?E|D ?I ?S ?P ?O ?N ?E)",
-                  "value": "Ministerio de $1 de la Provincia de Jujuy"
-                },
-                {
-                  "selector": ".entry-content > p:first-of-type",
-                  "value": "Gobierno de la Provincia de Jujuy"
-                }
-              ]
-            },
             "language": "es",
             "kind": "original",
-            "recheckMinutes": 43200,
+            "recheckMinutes": 10080,
             "extraction": {
               "bodySelector": ".entry-content",
-              "omitSelector": "h4:has(a[href*=\"/Boletines/\"])",
               "attachmentSelector": null,
-              "maxBytes": 20971520,
-              "maxResources": 20,
-              "maxPages": 200,
+              "maxBytes": 2097152,
+              "maxResources": 5,
+              "maxPages": 1,
               "maxTextBytes": 2097152
             }
           }
@@ -2439,7 +2184,7 @@
         "status": "verified",
         "evidence": "https://boletinoficial.jujuy.gob.ar/?page_id=2017"
       },
-      "notes": "原链接是期次日历，改用公报站 WordPress 接口取法律、法令、决议三类文章（一篇一件）；约六成是土地、抵押、人事等个别行政行为。；核对依据：2026-10-08地区D，上海批次1历史列表空跑成功；旧dated仅计日期或观察对象，不是有效发布日期验收。；全文条款暂按restricted，不据此认定禁止元数据采集；启用时按Owner已定批次和现场预览处理。；2026-10-09 TASK0144已核官方分类与真实分页结构，配置directoryProfile；大目录尚未取得整轮完整回执，登记可分页不等于已全量覆盖或解读资格。；同轮第115页在发布时间并列边界检出重复，保持失败回执；已按官网实际支持的orderby=id&order=desc固定唯一排序并核对边界两页及复取，不宣称已重新完成全轮。；2026-11-05 法规线试点信源复核（开发环境单次礼貌请求，先取 robots）：robots.txt 404；REST 列表无 ETag/Last-Modified，总数 X-WP-Total 93,476、1,870 页（目录整轮仍未完成）；补上单件页身份配置，此前没有 policyProfile，取得阶段只能停在“缺少配置”。单件页含 WordPress nonce，逐次字节不同，靠内容指纹避免重复修订。；2026-12-23 TASK-1063：正文末尾的 PDF 是整期公报，不是附件，不取",
+      "notes": "原链接是期次日历，改用公报站 WordPress 接口取法律、法令、决议三类文章（一篇一件）；约六成是土地、抵押、人事等个别行政行为。；核对依据：2026-10-08地区D，上海批次1历史列表空跑成功；旧dated仅计日期或观察对象，不是有效发布日期验收。；全文条款暂按restricted，不据此认定禁止元数据采集；启用时按Owner已定批次和现场预览处理。；2026-10-09 TASK0144已核官方分类与真实分页结构，配置directoryProfile；大目录尚未取得整轮完整回执，登记可分页不等于已全量覆盖或解读资格。；同轮第115页在发布时间并列边界检出重复，保持失败回执；已按官网实际支持的orderby=id&order=desc固定唯一排序并核对边界两页及复取，不宣称已重新完成全轮。；2026-11-05 法规线试点信源复核（开发环境单次礼貌请求，先取 robots）：robots.txt 404；REST 列表无 ETag/Last-Modified，总数 X-WP-Total 93,476、1,870 页（目录整轮仍未完成）；补上单件页身份配置，此前没有 policyProfile，取得阶段只能停在“缺少配置”。单件页含 WordPress nonce，逐次字节不同，靠内容指纹避免重复修订。",
       "terms": "restricted",
       "hold": null
     },
@@ -2542,56 +2287,15 @@
               },
               "documentType": null
             },
-            "printed": {
-              "title": [
-                {
-                  "selector": "h2.itemTitle"
-                },
-                {
-                  "selector": ".itemIntroText"
-                }
-              ],
-              "number": [
-                {
-                  "selector": "h2.itemTitle"
-                }
-              ],
-              "issuer": [
-                {
-                  "selector": "h2.itemTitle",
-                  "pattern": "^LEY\\b",
-                  "value": "Legislatura de la Provincia de Santa Cruz"
-                },
-                {
-                  "selector": "h2.itemTitle",
-                  "pattern": "^DECRETO\\b",
-                  "value": "Poder Ejecutivo de la Provincia de Santa Cruz"
-                },
-                {
-                  "selector": ".itemFullText",
-                  "pattern": "\\b(?:EL SECRETARIO|LA SECRETARIA) DE ([^.:;]{3,90}?)(?: DE LA PROVINCIA DE [A-ZÑ ]{5,12}?)? ?(?:R ?E ?S ?U ?E ?L ?V ?E|D ?I ?S ?P ?O ?N ?E)",
-                  "value": "Secretaría de $1 de la Provincia de Santa Cruz"
-                },
-                {
-                  "selector": ".itemFullText",
-                  "pattern": "\\b(?:EL MINISTRO|LA MINISTRA) DE ([^.:;]{3,90}?)(?: DE LA PROVINCIA DE [A-ZÑ ]{5,12}?)? ?(?:R ?E ?S ?U ?E ?L ?V ?E|D ?I ?S ?P ?O ?N ?E)",
-                  "value": "Ministerio de $1 de la Provincia de Santa Cruz"
-                },
-                {
-                  "selector": "h2.itemTitle",
-                  "value": "Gobierno de la Provincia de Santa Cruz"
-                }
-              ]
-            },
             "language": "es",
             "kind": "original",
-            "recheckMinutes": 43200,
+            "recheckMinutes": 360,
             "extraction": {
               "bodySelector": ".itemFullText",
               "attachmentSelector": null,
-              "maxBytes": 20971520,
-              "maxResources": 20,
-              "maxPages": 200,
+              "maxBytes": 2097152,
+              "maxResources": 5,
+              "maxPages": 20,
               "maxTextBytes": 2097152
             }
           }
@@ -2605,7 +2309,7 @@
         "status": "verified",
         "evidence": "https://boletinoficial.santacruz.gob.ar/legislacion"
       },
-      "notes": "原栏目页日期是西语月份、分类推送按字母排，改读全站 RSS 只留立法类；成批上传，须每小时抓并保留 limit=100。；核对依据：2026-10-08地区D，上海批次1历史列表空跑成功；旧dated仅计日期或观察对象，不是有效发布日期验收。；全文条款暂按restricted，不据此认定禁止元数据采集；启用时按Owner已定批次和现场预览处理。；2026-10-09 已核对四类公报页：法令标题在 h2.itemTitle，正文在 itemFullText，地址不跳转；RSS 本身没有可声明的总页数，沿用现有 feed 窗口，不另造整本公报目录。；2026-12-23 TASK-1063：附件并在正文里，没有单独文件；标题、发布机关按单件页取",
+      "notes": "原栏目页日期是西语月份、分类推送按字母排，改读全站 RSS 只留立法类；成批上传，须每小时抓并保留 limit=100。；核对依据：2026-10-08地区D，上海批次1历史列表空跑成功；旧dated仅计日期或观察对象，不是有效发布日期验收。；全文条款暂按restricted，不据此认定禁止元数据采集；启用时按Owner已定批次和现场预览处理。；2026-10-09 已核对四类公报页：法令标题在 h2.itemTitle，正文在 itemFullText，地址不跳转；RSS 本身没有可声明的总页数，沿用现有 feed 窗口，不另造整本公报目录。",
       "terms": "restricted",
       "hold": null
     },
@@ -2629,141 +2333,36 @@
       "website": "https://boletinoficial.mendoza.gov.ar/",
       "listed_url": "https://boletinoficial.mendoza.gov.ar/",
       "entry": "https://portalgateway.mendoza.gov.ar/api/boe/current",
-      "other_hosts": ["boe.mendoza.gov.ar"],
       "collect": {
         "kind": "web_list",
         "config": {
           "url": "https://portalgateway.mendoza.gov.ar/api/boe/current",
-          "forms": [
-            {
-              "url": "https://portalgateway.mendoza.gov.ar/api/boe/index"
-            },
-            {
-              "url": "https://portalgateway.mendoza.gov.ar/api/boe/detail"
-            }
-          ],
-          "listAddress": {
-            "pattern": "data-boe-date=\"(?<published>(?<day>\\d{2})/(?<month>\\d{2})/(?<year>\\d{4}))\"\\s+data-boe-nro=\"(?<issue>\\d+)\"",
-            "url": "https://portalgateway.mendoza.gov.ar/api/boe/index?fecha={year}-{month}-{day}&numero={issue}"
-          },
-          "itemSelector": "#accordionItemSeccionGeneral > .accordion-item:not(:has(> h2:contains(\"MUNICIPAL\"))):not(:has(> h2:contains(\"ORDENANZA\"))) li.list-group-item:has(a.boe-detail[data-type=\"norma\"])",
-          "linkSelector": "a.boe-detail",
-          "titleSelector": "li.list-group-item",
-          "linkTemplate": "https://portalgateway.mendoza.gov.ar/api/boe/detail?tipo_busqueda=norma&norma_edicto_id={data-id}&fecha_desde={data-fecha}&fecha_hasta=&tipo_boletin={data-version}&numero=",
+          "baseUrl": "https://www.mendoza.gob.ar/boletinoficial/",
+          "itemSelector": "#boe-header",
+          "linkSelector": "a[href*=\"/publico/verpdf/\"]",
+          "titleSelector": "h4",
+          "publishedAtRegex": "data-boe-date=\"(\\d{2}/\\d{2}/\\d{4})\"",
+          "publishedAtUtcOffset": "-03:00",
           "sourceDate": {
             "format": "declared",
             "formatPattern": "DD/MM/YYYY",
             "language": "es"
           },
-          "publishedAtUtcOffset": "-03:00",
-          "allowUrlPrefixes": ["https://portalgateway.mendoza.gov.ar/api/boe/detail?"],
-          "crawlProfile": {
-            "minimumIntervalSeconds": 31
-          },
-          "language": "es",
-          "policyProfile": {
-            "version": 1,
-            "officialRole": {
-              "kind": "official_original",
-              "evidenceUrl": "https://www.mendoza.gob.ar/boletinoficial/",
-              "basis": "门多萨省政府网站的公报页经同一接口读取当期目录和单件。2026-12-23 核对：接口 current 给出当期日期与期号，index 给出目录，detail 给出单件；#detail-sub-header 写事由、机关、种类与编号、日期，正文在唯一的 #detail-body，#detail-header 链接附件和这一件的公开 PDF。",
-              "singleObjectPattern": "^https://portalgateway\\.mendoza\\.gov\\.ar/api/boe/detail\\?tipo_busqueda=norma&norma_edicto_id=\\d+&fecha_desde=\\d{4}-\\d{2}-\\d{2}&fecha_hasta=&tipo_boletin=\\d+&numero=$"
-            },
-            "identityMarker": {
-              "selector": "#detail-sub-header",
-              "pattern": "^Tema:[\\s\\S]+Origen:[\\s\\S]+Fecha:\\s*\\d{2}/\\d{2}/\\d{4}$"
-            },
-            "titleSelector": "#detail-sub-header",
-            "numberSelector": null,
-            "originalLinkSelector": null,
-            "versionSelector": null,
-            "identity": {
-              "jurisdiction": {
-                "value": "AR",
-                "evidenceUrl": "https://www.mendoza.gob.ar/boletinoficial/",
-                "basis": "门多萨省政府官方公报。"
-              },
-              "authority": {
-                "value": "门多萨省政府公报处",
-                "evidenceUrl": "https://www.mendoza.gob.ar/boletinoficial/",
-                "basis": "公报由门多萨省政府公报处（Subdirección de Boletín Oficial）发布；每件文书的制定机关按单件页另取。"
-              },
-              "documentType": null
-            },
-            "printed": {
-              "title": [
-                {
-                  "selector": "#detail-sub-header .row:has(> .col > strong:contains(\"Fecha:\"))",
-                  "pattern": "^(Ley): (\\S+) Fecha: ",
-                  "value": "$1 $2"
-                },
-                {
-                  "selector": "#detail-sub-header .row:has(> .col > strong:contains(\"Fecha:\"))",
-                  "pattern": "^(?!Ley:)(\\p{L}[\\p{L} ]*): (\\S+) Fecha: \\d{2}/\\d{2}/(\\d{4})$",
-                  "value": "$1 $2/$3"
-                },
-                {
-                  "selector": "#detail-sub-header .row:has(> .col > strong:contains(\"Tema:\"))",
-                  "pattern": "^Tema: (?:\\(\\*\\)\\s*[–-]\\s*)?(?![\\s–-]|\\(\\*\\)|(?:EX|EXP|EXPTE|EXPEDIENTE|SANCI[OÓ]N)\\b[\\s.:–-]*(?:N[°º.]*\\s*)?\\d)(\\S.*)$"
-                }
-              ],
-              "number": [
-                {
-                  "selector": "#detail-sub-header .row:has(> .col > strong:contains(\"Fecha:\"))",
-                  "pattern": "^(Ley): (\\S+) Fecha: ",
-                  "value": "$1 $2"
-                },
-                {
-                  "selector": "#detail-sub-header .row:has(> .col > strong:contains(\"Fecha:\"))",
-                  "pattern": "^(?!Ley:)(\\p{L}[\\p{L} ]*): (\\S+) Fecha: \\d{2}/\\d{2}/(\\d{4})$",
-                  "value": "$1 $2/$3"
-                }
-              ],
-              "issuer": [
-                {
-                  "selector": "#detail-sub-header .row:has(> .col > strong:contains(\"Fecha:\"))",
-                  "pattern": "^Ley: ",
-                  "value": "Legislatura de la Provincia de Mendoza"
-                },
-                {
-                  "selector": "#detail-sub-header .row:has(> .col > strong:contains(\"Fecha:\"))",
-                  "pattern": "^Decreto",
-                  "value": "Poder Ejecutivo de la Provincia de Mendoza"
-                },
-                {
-                  "selector": "#detail-sub-header .row:has(> .col > strong:contains(\"Origen:\"))",
-                  "pattern": "^Origen: (\\S.*)$",
-                  "value": "$1 de la Provincia de Mendoza"
-                }
-              ],
-              "link": "#detail-header a[href*=\"/pdf_pedido/\"]"
-            },
-            "language": "es",
-            "kind": "original",
-            "recheckMinutes": 43200,
-            "extraction": {
-              "bodySelector": "#detail-body",
-              "attachmentSelector": "#detail-header a[href$=\"/anexo\"]",
-              "filesOnlyIf": "(?i:miner[aíio]|\\bRIGI\\b|grandes inversiones|\\blitio\\b|\\bcobre\\b|yacimiento|glaciar)",
-              "maxBytes": 20971520,
-              "maxResources": 20,
-              "maxPages": 200,
-              "maxTextBytes": 2097152
-            }
-          }
+          "allowUrlPrefixes": ["https://boe.mendoza.gov.ar/default/public/publico/verpdf/"],
+          "language": "es"
         }
       },
-      "status": "ready",
+      "status": "needs_overseas",
       "language": "es",
-      "detail_format": "html_with_annexes",
+      "detail_format": "pdf_text",
       "themes": ["investment_company", "mineral_rights", "land_construction", "safety_environment", "labour_community", "tax_finance", "trade_transport"],
       "identity": {
         "status": "verified",
         "evidence": "https://informacionoficial.mendoza.gob.ar/boletinoficial/contacto/"
       },
-      "notes": "原域名已失效，改用门多萨政府站公报页背后的接口：先读当期日期与期号，再取当期目录和单件正文，只收法律、法令、决议，不收市政条例和市政法令；附件是单独的 PDF，只对正文写到矿业的文书取。；核对依据：2026-12-23 开发环境礼貌请求：robots.txt 404；接口限每 10 分钟取目录 60 次、单件 20 次，因此同主机间隔 31 秒；单件只能用表单取，读者的“原文”链接指向这一件的公开 PDF（boe.mendoza.gov.ar）。2026-10-08 上海服务器直连失败，当时接口也曾回 503；启用时现场试抓，取不通就不会启用，再另接境外取件。；全文条款暂按restricted，不据此认定禁止元数据采集；启用时按Owner已定批次和现场预览处理。",
+      "notes": "原域名已失效，改用门多萨政府站的当期公报接口，每期一条整期 PDF；上海服务器连接失败，需走境外线路。；核对依据：2026-10-08地区D与上海批次1；当前方案不能直接沿用旧回执签收。；全文条款暂按restricted，不据此认定禁止元数据采集；启用时按Owner已定批次和现场预览处理。",
       "terms": "restricted",
-      "hold": null
+      "hold": "保留当日上海直连失败与境外可达观察，境外线路按TASK-0053后续核验；采集入口与文书链接涉及不同主机，许可scope未确认，不由网址自动扩权"
     },
     {
       "id": "SR-001",
@@ -7206,23 +6805,15 @@
                 "basis": "规章栏目只列以应急管理部令公布的部门规章。"
               }
             },
-            "printed": {
-              "issuer": [
-                {
-                  "selector": "div.zhenwen_neir .TRS_Editor > p:nth-of-type(2)",
-                  "pattern": "^.*日(?:原)?([^，。；、（）\\s\\d]{2,30}?)令第\\d+号(?:公布|修订|修正)"
-                }
-              ]
-            },
             "language": "zh-CN",
             "kind": "original",
             "recheckMinutes": 10080,
             "extraction": {
               "bodySelector": "div.zhenwen_neir",
-              "attachmentSelector": "div.zhenwen_neir a[href$=\".pdf\" i], div.zhenwen_neir a[href$=\".doc\" i], div.zhenwen_neir a[href$=\".docx\" i], div.zhenwen_neir a[href$=\".wps\" i], div.zhenwen_neir a[href$=\".ofd\" i], div.zhenwen_neir a[href$=\".xls\" i], div.zhenwen_neir a[href$=\".xlsx\" i]",
-              "maxBytes": 20971520,
-              "maxResources": 20,
-              "maxPages": 200,
+              "attachmentSelector": null,
+              "maxBytes": 2097152,
+              "maxResources": 5,
+              "maxPages": 1,
               "maxTextBytes": 2097152
             }
           }
@@ -7230,7 +6821,7 @@
       },
       "status": "ready",
       "terms": "restricted",
-      "hold": null,
+      "hold": "开发环境已核对规章列表与单件页结构；须在正式服务器空跑（scripts/policy-pilot-discover.ts）确认后解除",
       "language": "zh-CN",
       "detail_format": "html_fulltext",
       "themes": ["mineral_rights", "safety_environment", "labour_community"],
@@ -7238,7 +6829,7 @@
         "status": "verified",
         "evidence": "https://www.mem.gov.cn/fw/flfgbz/gz/"
       },
-      "notes": "法规线试点补充（不在 Owner 156 条清单内）：矿山安全由应急管理部及其管理的国家矿山安全监察局主管，煤矿安全规程、煤矿重大事故隐患判定标准、煤矿企业安全生产许可证实施办法等以应急管理部令公布。；核对依据：2026-11-05 开发环境单次礼貌请求：robots.txt 404（无规则）；规章列表 gz11 共 6 页、每页 15 件，带 ETag/Last-Modified，可条件请求；单件页另有“下载文字版（.wps）/图片版（.pdf）”，HTML 正文即全文，不作附件取得。；全文条款暂按restricted。；2026-12-23 TASK-1063：正文里链接的附件（PDF、Word、表格）跟着正文一起取。启用命令会先在服务器上读通列表和最新一份文书，读不通不启用，原来等服务器空跑的 hold 因此去掉；有的规章单件页只有标题，正文在 PDF 或 Word 附件里"
+      "notes": "法规线试点补充（不在 Owner 156 条清单内）：矿山安全由应急管理部及其管理的国家矿山安全监察局主管，煤矿安全规程、煤矿重大事故隐患判定标准、煤矿企业安全生产许可证实施办法等以应急管理部令公布。；核对依据：2026-11-05 开发环境单次礼貌请求：robots.txt 404（无规则）；规章列表 gz11 共 6 页、每页 15 件，带 ETag/Last-Modified，可条件请求；单件页另有“下载文字版（.wps）/图片版（.pdf）”，HTML 正文即全文，不作附件取得。；全文条款暂按restricted。"
     },
     {
       "id": "AR-P01",
@@ -7298,388 +6889,6 @@
         "evidence": "https://www.saij.gob.ar/"
       },
       "notes": "法规线补充（不在 Owner 156 条清单内；Owner 2026-11-09 要求接入 SAIJ，TASK-0603）：SAIJ 是阿根廷司法部的官方法律数据库，收录国家与各省法律、法令、决议。本条只读“立法”（legislación）一类，不收判例、判决摘要与学说；检索词为 minería、minero、minera、litio（四词 OR），按日期从新到旧每次取 25 件。省级法规的省名在条目字段 provincia 与单件网址中（如 …-local-mendoza-…），标题写成“种类 编号（省名）— 标题”；全国性法规写“（Nacional）”；国家机关决议（如 ARCA 总决议）没有法域字段，写“决议 编号 机关缩写 — 事由”。日期取 fecha（法规本身的日期，省法律多为通过日，不是公报刊登日；刊登日在 publicacion-codificada 字段，格式为“YYYY MM DD”，现有日期解析不支持）。；核对依据：2026-11-10 开发环境礼貌请求共 7 次：robots.txt 允许 /busqueda 与单件页，禁 /convert-html-to-pdf、/descarga-archivo、/*resource/kbee:、/archivo.php、/index.php、/urls、/_pdf；检索接口返回 JSON，documentAbstract 为 JSON 字符串，无 ETag/Last-Modified；四词检索立法类共 3,373 件（只用 minería 为 2,233 件）。单件页须带 uuid 段（https://www.saij.gob.ar/<friendly-url>/<uuid>），只写 friendly-url 返回 403；单件页 HTML 不含正文，正文与逐条条文在 /view-document?guid=<uuid> 的 JSON 中。；全文条款暂按restricted。"
-    },
-    {
-      "id": "CN-P02",
-      "jurisdiction": "CN",
-      "level": "national",
-      "subdivision": null,
-      "authority": {
-        "zh": "国家矿山安全监察局",
-        "original": "国家矿山安全监察局"
-      },
-      "name": {
-        "zh": "征求意见和通知公告",
-        "original": "征求意见、通知公告"
-      },
-      "type": "mining_rules",
-      "publisher_kind": "regulator",
-      "role": "core",
-      "duplicate_of": null,
-      "website": "https://www.chinamine-safety.gov.cn/",
-      "listed_url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zqyj_01/",
-      "entry": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zqyj_01/",
-      "collect": {
-        "kind": "web_list",
-        "config": {
-          "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zqyj_01/",
-          "alsoUrls": ["https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/tzgg/"],
-          "itemSelector": "ul#ogi-list > li:has(a > span):not(:contains(\"案例\")):not(:contains(\"名单\")):not(:contains(\"检查情况通报\")):not(:contains(\"公示\"))",
-          "linkSelector": "a[href]",
-          "publishedAtSelector": "a > span",
-          "sourceDate": {
-            "format": "declared",
-            "formatPattern": "YYYY-MM-DD",
-            "language": "zh-CN"
-          },
-          "publishedAtUtcOffset": "+08:00",
-          "allowUrlPrefixes": ["https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zqyj_01/", "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/tzgg/"],
-          "language": "zh-CN",
-          "policyProfile": {
-            "version": 1,
-            "officialRole": {
-              "kind": "official_original",
-              "evidenceUrl": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/tzgg/",
-              "basis": "国家矿山安全监察局门户网站政府信息公开“征求意见”“通知公告”两个栏目，一篇一件。2026-12-24 核对：标题在 meta ArticleTitle，栏目名在 meta ColumnName，正文在唯一的 #nrBox，附件链接在正文末尾。",
-              "singleObjectPattern": "^https://www\\.chinamine-safety\\.gov\\.cn/zfxxgk/fdzdgknr/(?:zqyj_01|tzgg)/\\d{6}/t\\d{8}_\\d+\\.shtml$"
-            },
-            "identityMarker": {
-              "selector": "meta[name=\"ColumnName\"]:not([content^=\"头部\"])",
-              "pattern": "^(?:征求意见|通知公告)$"
-            },
-            "titleSelector": "meta[name=\"ArticleTitle\"]",
-            "numberSelector": null,
-            "originalLinkSelector": null,
-            "versionSelector": null,
-            "identity": {
-              "jurisdiction": {
-                "value": "CN",
-                "evidenceUrl": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/tzgg/",
-                "basis": "国家矿山安全监察局是应急管理部管理的国家局，网站域名为 gov.cn。"
-              },
-              "authority": {
-                "value": "国家矿山安全监察局",
-                "evidenceUrl": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/tzgg/",
-                "basis": "栏目所在网站的主办单位。"
-              },
-              "documentType": null
-            },
-            "printed": {
-              "number": [
-                {
-                  "selector": "#nrBox .TRS_Editor",
-                  "pattern": "^.{0,160}?(?:^|\\s)([\\p{Script=Han}]{1,10}〔\\s*\\d{4}\\s*〕\\s*\\d+\\s*号)(?=\\s|$)"
-                },
-                {
-                  "selector": "meta[name=\"ArticleTitle\"]",
-                  "pattern": "^(国家矿山安全监察局公告)（(\\d{4})年\\s*第\\s*(\\d+)\\s*号）",
-                  "value": "$1$2年第$3号"
-                }
-              ],
-              "issuer": [
-                {
-                  "selector": "meta[name=\"ArticleTitle\"]",
-                  "pattern": "^(?:【[^】]{2,12}】)?(?!\\s*（)\\s*((?:(?!(?:联合|共同)?(?:印发|转发|批转|下发|(?:发布|公布)(?!中心)|关于)|对(?!外))(?:[\\p{Script=Han}、 ]|（\\p{Script=Han}{1,20}）)){1,150}?(?:[部厅局会院办室行司府委署央门组所队馆站]|中心))\\s*(?:联合|共同)?(?:印发|转发|批转|下发|(?:发布|公布)(?!中心)|关于)"
-                },
-                {
-                  "selector": "#nrBox",
-                  "pattern": "(?<![\\p{Script=Han}（）])((?:[\\p{Script=Han}（）]{1,28}(?:部|厅|局|会|院|办|室|(?<!执)行|(?<!公)司|府|委|(?<!部)署) ){1,40})\\d{4}年\\d{1,2}月\\d{1,2}日(?!\\p{Script=Han})"
-                }
-              ]
-            },
-            "language": "zh-CN",
-            "kind": "original",
-            "recheckMinutes": 10080,
-            "extraction": {
-              "bodySelector": "#nrBox",
-              "attachmentSelector": "#nrBox a[href^=\"./W0\"]",
-              "maxBytes": 20971520,
-              "maxResources": 20,
-              "maxPages": 200,
-              "maxTextBytes": 2097152
-            }
-          }
-        }
-      },
-      "status": "ready",
-      "terms": "restricted",
-      "hold": null,
-      "language": "zh-CN",
-      "detail_format": "html_with_annexes",
-      "themes": ["mineral_rights", "safety_environment", "labour_community"],
-      "identity": {
-        "status": "verified",
-        "evidence": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/tzgg/"
-      },
-      "notes": "法规线补充（不在 Owner 156 条清单内；Owner 2026-12-22 同意补上国家矿山安全监察局，TASK-1063）：矿山安全的通知、意见、公告和规章、标准的征求意见稿，草案全文多在附件里。草案不是生效文件；案例通报、名单、公示、检查情况通报不是规范性文件，按标题不收；没有文号的通知、公告不算规范性文件；核对依据：2026-12-23、24 开发环境礼貌请求：robots.txt 404（无规则）；“征求意见”栏只列还在征求意见的几件，可能一件也没有；列表无 ETag/Last-Modified，标题超长处以“...”截断，完整标题取自单件页；附件是 Word 和 PDF，最大约 6.5 MB。；全文条款暂按restricted。"
-    },
-    {
-      "id": "AR-P02",
-      "jurisdiction": "AR",
-      "level": "subnational",
-      "subdivision": "卡塔马卡省",
-      "authority": {
-        "zh": "阿根廷司法部",
-        "original": "Ministerio de Justicia de la Nación"
-      },
-      "name": {
-        "zh": "阿根廷法规库：卡塔马卡省法律和法令",
-        "original": "Argentina.gob.ar/normativa — Catamarca"
-      },
-      "type": "law_database",
-      "publisher_kind": "official_law_database",
-      "role": "supplement",
-      "duplicate_of": null,
-      "website": "https://www.argentina.gob.ar/normativa",
-      "listed_url": "https://www.argentina.gob.ar/normativa",
-      "entry": "https://www.argentina.gob.ar/normativa?jurisdiccion=provincial&provincia=Catamarca&tipo_norma=leyes&sancion={year}&limit=50&offset=1",
-      "collect": {
-        "kind": "web_list",
-        "config": {
-          "url": "https://www.argentina.gob.ar/normativa?jurisdiccion=provincial&provincia=Catamarca&tipo_norma=leyes&sancion={year}&limit=50&offset=1",
-          "alsoUrls": [
-            "https://www.argentina.gob.ar/normativa?jurisdiccion=provincial&provincia=Catamarca&tipo_norma=leyes&sancion={lastYear}&limit=50&offset=1",
-            "https://www.argentina.gob.ar/normativa?jurisdiccion=provincial&provincia=Catamarca&tipo_norma=decretos&sancion={year}&limit=50&offset=1",
-            "https://www.argentina.gob.ar/normativa?jurisdiccion=provincial&provincia=Catamarca&tipo_norma=decretos&sancion={lastYear}&limit=50&offset=1",
-            "https://www.argentina.gob.ar/normativa?jurisdiccion=provincial&provincia=Catamarca&tipo_norma=leyes&sancion={year}&limit=50&offset=2"
-          ],
-          "itemSelector": "table tbody tr:has(td[data-label=\"Normativa\"] a[href])",
-          "linkSelector": "td[data-label=\"Normativa\"] a[href]",
-          "linkTemplate": "{href}/actualizacion",
-          "titleSelector": "tr",
-          "publishedAtSelector": "td[data-label=\"Publicación en boletín\"] time[datetime]",
-          "sourceDate": {
-            "format": "declared",
-            "formatPattern": "YYYY-MM-DD",
-            "language": "es"
-          },
-          "publishedAtUtcOffset": "-03:00",
-          "sortByPublishedAt": true,
-          "allowUrlPrefixes": ["https://www.argentina.gob.ar/normativa/provincial/"],
-          "crawlProfile": {
-            "minimumIntervalSeconds": 10
-          },
-          "language": "es",
-          "policyProfile": {
-            "version": 1,
-            "officialRole": {
-              "kind": "official_original",
-              "evidenceUrl": "https://www.argentina.gob.ar/normativa",
-              "basis": "阿根廷司法部在 Argentina.gob.ar 上的官方法规库（由 SAIJ 收录），一件一页，页面写明省份和公报刊登日期。2026-12-23 核对：地址末尾加 /actualizacion 的一页在唯一的 article.m-t-2 里给出事由、种类与编号、签发地与日期、公报日期和逐条正文。",
-              "singleObjectPattern": "^https://www\\.argentina\\.gob\\.ar/normativa/provincial/[a-z0-9-]+/actualizacion$"
-            },
-            "identityMarker": {
-              "selector": "ol.breadcrumb a[href^=\"/normativa/provincial/\"]",
-              "pattern": "^\\S.{0,60}/\\d{4} - Catamarca$"
-            },
-            "titleSelector": "article.m-t-2 > p:nth-of-type(2)",
-            "numberSelector": null,
-            "originalLinkSelector": null,
-            "versionSelector": null,
-            "identity": {
-              "jurisdiction": {
-                "value": "AR",
-                "evidenceUrl": "https://www.argentina.gob.ar/normativa",
-                "basis": "法规库按省筛选，本条只取 Catamarca 省。"
-              },
-              "authority": {
-                "value": "阿根廷司法部",
-                "evidenceUrl": "https://www.argentina.gob.ar/normativa",
-                "basis": "法规库由阿根廷司法部主办；每件文书的制定机关按页面上的种类另取。"
-              },
-              "documentType": null
-            },
-            "printed": {
-              "title": [
-                {
-                  "selector": "article.m-t-2 > p:nth-of-type(2)"
-                },
-                {
-                  "selector": "article.m-t-2 > p:nth-of-type(1)"
-                }
-              ],
-              "number": [
-                {
-                  "selector": "article.m-t-2 > p:nth-of-type(2)"
-                }
-              ],
-              "issuer": [
-                {
-                  "selector": "article.m-t-2 > p:nth-of-type(2)",
-                  "pattern": "^LEY\\b",
-                  "value": "Legislatura de la Provincia de Catamarca"
-                },
-                {
-                  "selector": "article.m-t-2 > p:nth-of-type(2)",
-                  "pattern": "^DECRETO\\b",
-                  "value": "Poder Ejecutivo de la Provincia de Catamarca"
-                },
-                {
-                  "selector": "article.m-t-2 > p:nth-of-type(2)",
-                  "value": "Gobierno de la Provincia de Catamarca"
-                }
-              ]
-            },
-            "language": "es",
-            "kind": "original",
-            "recheckMinutes": 10080,
-            "extraction": {
-              "bodySelector": "article.m-t-2",
-              "omitSelector": "h3.sr-only",
-              "attachmentSelector": null,
-              "maxBytes": 20971520,
-              "maxResources": 20,
-              "maxPages": 200,
-              "maxTextBytes": 2097152
-            }
-          }
-        }
-      },
-      "status": "ready",
-      "terms": "restricted",
-      "hold": null,
-      "language": "es",
-      "detail_format": "html_fulltext",
-      "themes": ["investment_company", "mineral_rights", "land_construction", "safety_environment", "labour_community", "tax_finance", "trade_transport"],
-      "identity": {
-        "status": "verified",
-        "evidence": "https://www.argentina.gob.ar/normativa"
-      },
-      "notes": "法规线补充（不在 Owner 156 条清单内；Owner 2026-12-22 同意补上卡塔马卡，TASK-1063）：该省公报（AR-005）整站是 Cloudflare 验证页，SAIJ 单件页也不许自动读，改读司法部法规库里该省的法律和法令；比省公报晚约 3 到 5 周，没有部门决议，不带附件；核对依据：2026-12-23、24 开发环境礼貌请求：robots.txt 允许 /normativa（要求间隔 10 秒，禁 PDF 等文件和 /sites/default/files/infoleg/）；法规库的检索表单带 Cloudflare 人机验证组件，本信源不提交表单，只读它公开的结果地址，遇到验证页即停。没有结果的年份和故障都回 200 加“没有找到”，几份名录全空时按故障报警。；全文条款暂按restricted。"
-    },
-    {
-      "id": "AR-P03",
-      "jurisdiction": "AR",
-      "level": "subnational",
-      "subdivision": "圣胡安省",
-      "authority": {
-        "zh": "阿根廷司法部",
-        "original": "Ministerio de Justicia de la Nación"
-      },
-      "name": {
-        "zh": "阿根廷法规库：圣胡安省法律和法令",
-        "original": "Argentina.gob.ar/normativa — San Juan"
-      },
-      "type": "law_database",
-      "publisher_kind": "official_law_database",
-      "role": "supplement",
-      "duplicate_of": null,
-      "website": "https://www.argentina.gob.ar/normativa",
-      "listed_url": "https://www.argentina.gob.ar/normativa",
-      "entry": "https://www.argentina.gob.ar/normativa?jurisdiccion=provincial&provincia=San%20Juan&tipo_norma=leyes&sancion={year}&limit=50&offset=1",
-      "collect": {
-        "kind": "web_list",
-        "config": {
-          "url": "https://www.argentina.gob.ar/normativa?jurisdiccion=provincial&provincia=San%20Juan&tipo_norma=leyes&sancion={year}&limit=50&offset=1",
-          "alsoUrls": [
-            "https://www.argentina.gob.ar/normativa?jurisdiccion=provincial&provincia=San%20Juan&tipo_norma=leyes&sancion={lastYear}&limit=50&offset=1",
-            "https://www.argentina.gob.ar/normativa?jurisdiccion=provincial&provincia=San%20Juan&tipo_norma=decretos&sancion={year}&limit=50&offset=1",
-            "https://www.argentina.gob.ar/normativa?jurisdiccion=provincial&provincia=San%20Juan&tipo_norma=decretos&sancion={lastYear}&limit=50&offset=1",
-            "https://www.argentina.gob.ar/normativa?jurisdiccion=provincial&provincia=San%20Juan&tipo_norma=leyes&sancion={year}&limit=50&offset=2"
-          ],
-          "itemSelector": "table tbody tr:has(td[data-label=\"Normativa\"] a[href])",
-          "linkSelector": "td[data-label=\"Normativa\"] a[href]",
-          "linkTemplate": "{href}/actualizacion",
-          "titleSelector": "tr",
-          "publishedAtSelector": "td[data-label=\"Publicación en boletín\"] time[datetime]",
-          "sourceDate": {
-            "format": "declared",
-            "formatPattern": "YYYY-MM-DD",
-            "language": "es"
-          },
-          "publishedAtUtcOffset": "-03:00",
-          "sortByPublishedAt": true,
-          "allowUrlPrefixes": ["https://www.argentina.gob.ar/normativa/provincial/"],
-          "crawlProfile": {
-            "minimumIntervalSeconds": 10
-          },
-          "language": "es",
-          "policyProfile": {
-            "version": 1,
-            "officialRole": {
-              "kind": "official_original",
-              "evidenceUrl": "https://www.argentina.gob.ar/normativa",
-              "basis": "阿根廷司法部在 Argentina.gob.ar 上的官方法规库（由 SAIJ 收录），一件一页，页面写明省份和公报刊登日期。2026-12-23 核对：地址末尾加 /actualizacion 的一页在唯一的 article.m-t-2 里给出事由、种类与编号、签发地与日期、公报日期和逐条正文。",
-              "singleObjectPattern": "^https://www\\.argentina\\.gob\\.ar/normativa/provincial/[a-z0-9-]+/actualizacion$"
-            },
-            "identityMarker": {
-              "selector": "ol.breadcrumb a[href^=\"/normativa/provincial/\"]",
-              "pattern": "^\\S.{0,60}/\\d{4} - San Juan$"
-            },
-            "titleSelector": "article.m-t-2 > p:nth-of-type(2)",
-            "numberSelector": null,
-            "originalLinkSelector": null,
-            "versionSelector": null,
-            "identity": {
-              "jurisdiction": {
-                "value": "AR",
-                "evidenceUrl": "https://www.argentina.gob.ar/normativa",
-                "basis": "法规库按省筛选，本条只取 San Juan 省。"
-              },
-              "authority": {
-                "value": "阿根廷司法部",
-                "evidenceUrl": "https://www.argentina.gob.ar/normativa",
-                "basis": "法规库由阿根廷司法部主办；每件文书的制定机关按页面上的种类另取。"
-              },
-              "documentType": null
-            },
-            "printed": {
-              "title": [
-                {
-                  "selector": "article.m-t-2 > p:nth-of-type(2)"
-                },
-                {
-                  "selector": "article.m-t-2 > p:nth-of-type(1)"
-                }
-              ],
-              "number": [
-                {
-                  "selector": "article.m-t-2 > p:nth-of-type(2)"
-                }
-              ],
-              "issuer": [
-                {
-                  "selector": "article.m-t-2 > p:nth-of-type(2)",
-                  "pattern": "^LEY\\b",
-                  "value": "Legislatura de la Provincia de San Juan"
-                },
-                {
-                  "selector": "article.m-t-2 > p:nth-of-type(2)",
-                  "pattern": "^DECRETO\\b",
-                  "value": "Poder Ejecutivo de la Provincia de San Juan"
-                },
-                {
-                  "selector": "article.m-t-2 > p:nth-of-type(2)",
-                  "value": "Gobierno de la Provincia de San Juan"
-                }
-              ]
-            },
-            "language": "es",
-            "kind": "original",
-            "recheckMinutes": 10080,
-            "extraction": {
-              "bodySelector": "article.m-t-2",
-              "omitSelector": "h3.sr-only",
-              "attachmentSelector": null,
-              "maxBytes": 20971520,
-              "maxResources": 20,
-              "maxPages": 200,
-              "maxTextBytes": 2097152
-            }
-          }
-        }
-      },
-      "status": "ready",
-      "terms": "restricted",
-      "hold": null,
-      "language": "es",
-      "detail_format": "html_fulltext",
-      "themes": ["investment_company", "mineral_rights", "land_construction", "safety_environment", "labour_community", "tax_finance", "trade_transport"],
-      "identity": {
-        "status": "verified",
-        "evidence": "https://www.argentina.gob.ar/normativa"
-      },
-      "notes": "法规线补充（不在 Owner 156 条清单内；Owner 2026-12-22 同意补上圣胡安，TASK-1063）：该省公报（syrahapi.sanjuan.gob.ar）每期只有整期扫描件，先读司法部法规库里该省的法律和法令；比省公报晚约 3 到 5 周，没有部门决议，不带附件；核对依据：2026-12-23、24 开发环境礼貌请求：robots.txt 允许 /normativa（要求间隔 10 秒，禁 PDF 等文件和 /sites/default/files/infoleg/）；法规库的检索表单带 Cloudflare 人机验证组件，本信源不提交表单，只读它公开的结果地址，遇到验证页即停。没有结果的年份和故障都回 200 加“没有找到”，几份名录全空时按故障报警。；全文条款暂按restricted。"
     }
   ]
 }

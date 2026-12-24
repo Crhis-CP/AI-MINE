@@ -109,23 +109,6 @@ export async function recordPolicyOriginal(input: unknown, collectionControl?: R
   });
 }
 
-/** The files of a document the archive does not have, each with the time it was first taken down as missing. */
-export async function filesMissingSince(expressionId: string): Promise<ReadonlyMap<string, Date>> {
-  const rows = await sql<{ url: string; since: Date }[]>`WITH files AS (
-      SELECT r.sequence,r.recorded_at,file->>'url' AS url,file->>'state' AS state
-      FROM policy.document_revisions r,jsonb_array_elements(r.manifest->'resources') file
-      WHERE r.expression_id=${expressionId} AND file->>'attachment'='true')
-    SELECT url,min(recorded_at) AS since FROM files WHERE state='failed'
-      AND NOT EXISTS (SELECT 1 FROM files later WHERE later.url=files.url AND later.state='acquired' AND later.sequence>files.sequence) GROUP BY url`;
-  return new Map(rows.map(({ url, since }) => [url, since]));
-}
-/** Whether a revision waits for a file that its document will not go on without. */
-export async function awaitsFile(revisionId: string | null): Promise<boolean> {
-  const [row] = await sql<{ awaits: boolean }[]>`SELECT EXISTS (SELECT 1 FROM policy.document_revisions r,jsonb_array_elements(r.manifest->'resources') file
-    WHERE r.id=${revisionId} AND file->>'attachment'='true' AND file->>'required'='true' AND file->>'state'='failed') AS awaits`;
-  return row!.awaits;
-}
-
 /** Read a current private snapshot only with current permission; a changed source policy requires reacquisition. */
 export async function readPolicyOriginal(expressionId: string) {
   const [head] = await sql`SELECT r.id,r.sequence,e.language,e.version_id,r.source_id,r.permission_version,r.manifest,r.manifest_hash FROM policy.expressions e

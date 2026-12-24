@@ -32,7 +32,6 @@
     "./laws": "./laws/index.ts",
     "./policy-sources": "./policy-sources.ts",
     "./policy-instruments": "./policy-instruments.ts",
-    "./policy-issuers": "./policy-issuers.ts",
     "./mining-taxonomy": "./mining-taxonomy.ts",
     "./source-targets": "./source-targets.ts",
     "./source-candidates": "./source-candidates.ts",

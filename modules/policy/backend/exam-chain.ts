@@ -15,14 +15,12 @@ import { sha256, stableJson } from "@amp/backend/lib/ids";
 import { extractJson } from "@amp/backend/providers/llm";
 import type { Policy } from "@amp/contracts/http/public";
 import { normalizeSourceTime } from "@amp/contracts/time-assertion";
-import { formUrls } from "@amp/backend/sources/web-list";
 import { ALL_POLICY_SOURCES, type PolicySource } from "@amp/industry/policy-sources";
 import { ZodError } from "zod";
 import { PolicyAutomationProfile } from "./core/automation-profile.ts";
 import { decodeOriginal, readAttachments, readingNotices } from "./core/extraction-parse.ts";
 import { loadPolicyDocument, type PolicyIdentityFields, PolicyIdentityMismatch, readPolicyIdentityFields } from "./core/identity-fields.ts";
 import { classifyInstrument, INSTRUMENT_GATE_REASON_ZH } from "./core/instrument-gate.ts";
-import { asPrinted, type PrintedFacts, readerLink, readPrintedFacts } from "./core/printed-facts.ts";
 import { provisionSourceText } from "./core/provision-store.ts";
 import { gateWithTriage, type TriageResult, triageWantsComplete, withTriageFacts } from "./core/triage-answer.ts";
 import { completePolicy } from "./domain/complete-projection.ts";
@@ -42,7 +40,7 @@ import { processingNotice } from "./domain/processing-notice.ts";
 import { buildPolicyFulltextPlan, type PolicyFulltextPlan } from "./domain/processing-plan.ts";
 import { fulltextReplyParts } from "./domain/translation-memory.ts";
 import { checkTriage, TRIAGE_PROMPT, triageParts, triagePayload, triageRecipe } from "./domain/triage.ts";
-import { pageFiles, readDocument } from "./pipeline/reading/document.ts";
+import { pagePictures, readDocument } from "./pipeline/reading/document.ts";
 import type { FileRecognition } from "./pipeline/reading/file.ts";
 import type { PolicyPurpose } from "./provider.ts";
 import { basicPolicy, listedAttachment, type PolicyDocumentFacts, withInstrumentFacts } from "./publication/policies-project.ts";
@@ -87,8 +85,7 @@ const FULLTEXT_ATTEMPTS = 2;
 function registered(url: string, sources: NonNullable<ChainOptions["sources"]>) {
   for (const source of sources) {
     const profile = PolicyAutomationProfile.safeParse(source.collect?.config.policyProfile).data;
-    if (profile && new RegExp(profile.officialRole.singleObjectPattern, "u").test(url))
-      return { id: source.id, profile, forms: formUrls(source.collect!.config) };
+    if (profile && new RegExp(profile.officialRole.singleObjectPattern, "u").test(url)) return { id: source.id, profile };
   }
   return null;
 }
@@ -157,7 +154,7 @@ async function fulltextOf(plan: PolicyFulltextPlan, call: ChainCall, concurrency
 async function interpret(
   plan: PolicyFulltextPlan,
   fulltext: PolicyFulltextValidation,
-  identity: { title: string; number: string | null; jurisdiction: string; authority: string | null; documentType: string | null },
+  identity: { title: string; number: string | null; jurisdiction: string; authority: string; documentType: string | null },
   call: ChainCall,
 ): Promise<{ output: InterpretationOutput } | { stopped: string; why: string }> {
   let broken: { error: unknown } | null = null;
@@ -200,38 +197,31 @@ export async function readerRecord(original: ChainOriginal, options: ChainOption
   const source = registered(original.url, options.sources ?? ALL_POLICY_SOURCES);
   if (!source) return hidden("没有登记能取这份文件的信源");
   const { profile } = source;
-  let fields: PolicyIdentityFields, printed: PrintedFacts;
+  let fields: PolicyIdentityFields;
   try {
-    const $ = loadPolicyDocument(decodeOriginal(original.body, original.mediaType), original.mediaType);
-    fields = readPolicyIdentityFields($, profile);
-    printed = readPrintedFacts($, profile.printed, original.url);
+    fields = readPolicyIdentityFields(loadPolicyDocument(decodeOriginal(original.body, original.mediaType), original.mediaType), profile);
   } catch (error) {
     if (!(error instanceof PolicyIdentityMismatch)) throw error;
     return hidden(`页面和信源登记的样子对不上：${error.message}`);
   }
-  const at = `${options.today}T04:00:00.000Z`;
-  const meta = asPrinted(
-    {
-      originalTitle: fields.title.raw,
-      ...(isChineseOriginal(profile.language) ? { titleZh: fields.title.raw } : {}),
-      documentNumber: fields.number?.raw ?? null,
-      authority: profile.identity.authority.value,
-      jurisdiction: profile.identity.jurisdiction.value,
-      documentType: profile.identity.documentType?.value ?? null,
-      officialUrl: original.url,
-      observedAt: at,
-      discoveredAt: at,
-      publicationDate: original.listedOn ? listedDate(original.listedOn) : null,
-    },
-    printed,
-    { forms: source.forms, register: profile.officialRole.evidenceUrl },
-  );
   const identity = {
-    title: meta.originalTitle,
-    number: meta.documentNumber,
-    jurisdiction: meta.jurisdiction,
-    authority: meta.issuer,
-    documentType: meta.instrumentType,
+    title: fields.title.raw,
+    number: fields.number?.raw ?? null,
+    jurisdiction: profile.identity.jurisdiction.value,
+    authority: profile.identity.authority.value,
+    documentType: profile.identity.documentType?.value ?? null,
+  };
+  const at = `${options.today}T04:00:00.000Z`;
+  const meta: PolicyDocumentFacts = {
+    originalTitle: identity.title,
+    ...(isChineseOriginal(profile.language) ? { titleZh: identity.title } : {}),
+    documentNumber: identity.number,
+    authority: identity.authority,
+    jurisdiction: identity.jurisdiction,
+    officialUrl: original.url,
+    observedAt: at,
+    discoveredAt: at,
+    publicationDate: original.listedOn ? listedDate(original.listedOn) : null,
   };
   const archived = (url: string, body: Buffer, mediaType: string | null, attachment: boolean) => ({
     url,
@@ -243,12 +233,11 @@ export async function readerRecord(original: ChainOriginal, options: ChainOption
     state: "acquired" as const,
   });
   const main = archived(original.url, original.body, original.mediaType, false),
-    // The files of the paper are those the page lists, in its order.
-    { annexes, pictures } = pageFiles(main, profile.extraction);
+    pictures = pagePictures(main, profile.extraction);
   const resources = [
     main,
     ...(original.files ?? []).map(({ name, body, picture }) =>
-      archived((picture ? pictures : annexes).shift() ?? new URL(encodeURIComponent(name), original.url).toString(), body, null, true),
+      archived((picture && pictures.shift()) || new URL(encodeURIComponent(name), original.url).toString(), body, null, true),
     ),
   ];
   const recognitions = new Map<string, FileRecognition>();
@@ -315,9 +304,7 @@ export async function readerRecord(original: ChainOriginal, options: ChainOption
     basic.expressions[0]!.language = profile.language;
     basic.expressions[0]!.kind = profile.kind;
     const attached = readAttachments(extraction.resources);
-    basic.attachment_inventory = resources
-      .filter((file) => file.attachment)
-      .map((file) => listedAttachment({ ...file, required: true }, attached, readerLink(meta, file.url)));
+    basic.attachment_inventory = resources.filter((file) => file.attachment).map((file) => listedAttachment({ ...file, required: true }, attached));
     const notice = processingNotice(status);
     const notices = readingNotices(extraction);
     if (notices.length || notice) basic.gaps = [...notices, ...(notice ? [notice] : [])].slice(0, 5);
@@ -362,7 +349,6 @@ export async function readerRecord(original: ChainOriginal, options: ChainOption
           own(read.plan.parts.flatMap((part) => (part.annotations ?? []).map((row) => row.annotation_id))),
           meta.discoveredAt,
           notices,
-          (url) => readerLink(meta, url),
         );
         if (projected.success) full = projected.data;
       }

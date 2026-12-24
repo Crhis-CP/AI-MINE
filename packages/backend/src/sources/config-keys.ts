@@ -26,32 +26,6 @@ export function normalizeSourceLanguage(value: unknown): string | null {
 
 export const SourceCrawlProfile = z.strictObject({ sensitive: z.boolean().optional(), minimumIntervalSeconds: z.number().min(2).max(86400).optional() });
 
-/** Forms whose answers this source reads as pages (form-address.ts). `file` says which field of a JSON answer holds a file as base64. */
-export const SourceForms = z
-  .array(
-    z.strictObject({
-      url: z.string().regex(/^https?:\/\/[^\s/?#]+\/[^\s?#]*$/),
-      file: z.strictObject({ field: z.string().trim().min(1).max(100), mediaType: z.string().trim().min(1).max(100) }).optional(),
-    }),
-  )
-  .min(1)
-  .max(5);
-
-const groups = (pattern: string) => Object.keys(new RegExp(`${pattern}|`, "u").exec("")!.groups ?? {});
-/**
- * A first page that only names the list to read, such as a gazette's current issue: named groups of `pattern` fill the
- * {names} of `url`. A group called `published` is the date of publication of everything on that list.
- */
-export const ListAddress = z.strictObject({ pattern: z.string().min(1).max(500), url: z.string().min(1).max(500) }).refine(({ pattern, url }) => {
-  try {
-    const named = groups(pattern),
-      asked = [...url.matchAll(/\{(\w+)\}/g)].map((match) => match[1]!);
-    return asked.length > 0 && asked.every((name) => named.includes(name)) && /^https?:$/.test(new URL(url).protocol);
-  } catch {
-    return false;
-  }
-});
-
 const preservationRules = z
   .array(
     z
@@ -113,10 +87,6 @@ const KEYS: Record<SourceRow["kind"], string[]> = {
     "publishedAtRegex",
     "publishedAtUtcOffset",
     "pageForm",
-    "forms",
-    "listAddress",
-    "alsoUrls",
-    "linkTemplate",
   ],
   json_list: [
     ...COLLECTED,
@@ -151,20 +121,6 @@ const KEYS: Record<SourceRow["kind"], string[]> = {
   ],
   mp_account: ["wxid", "ghid", "nickname", "sourceDate"],
   external: ["sourceDate"],
-};
-
-// Keys that only a list read as HTML can use.
-const HTML_LISTS = {
-  forms: SourceForms,
-  listAddress: ListAddress,
-  alsoUrls: z
-    .array(z.string().regex(/^https?:\/\/[^\s/]+\/\S*$/))
-    .min(1)
-    .max(10),
-  linkTemplate: z
-    .string()
-    .max(500)
-    .regex(/\{[\w-]+\}/),
 };
 
 // Objects with fixed keys (headers and bodyJson are request data, free-form).
@@ -218,10 +174,7 @@ export function sourceDateProfile(config: Record<string, unknown>, detail = fals
   return detail && page?.sourceDate ? DATE_PROFILE.parse({ ...base, ...z.record(z.string(), z.unknown()).parse(page.sourceDate) }) : base;
 }
 
-/**
- * Excludes names, health/cursors, polling, limits, forms and other edits that cannot change date attribution: a changed
- * hash leaves every document that is no longer on the list without its date.
- */
+/** Excludes names, health/cursors, polling, limits and other edits that cannot change date attribution. */
 export function sourceDateConfigHash(kind: SourceRow["kind"], config: Record<string, unknown>): string {
   const keys =
     kind === "rss"
@@ -240,9 +193,6 @@ export function sourceDateConfigHash(kind: SourceRow["kind"], config: Record<str
             "publishedAtRegex",
             "preserveUrlFragment",
             "itemUrlPrefixRewrite",
-            "listAddress",
-            "alsoUrls",
-            "linkTemplate",
           ]
         : kind === "json_list"
           ? [
@@ -338,11 +288,6 @@ export function unsupportedConfig(kind: SourceRow["kind"], config: Record<string
     else if (String(config.url ?? "").startsWith("https://r.jina.ai/")) out.push("htmlJsonPath+jina");
     else if (config.parseMode === "markdown") out.push("htmlJsonPath+parseMode=markdown");
     else if (typeof config.baseUrl !== "string" || !config.baseUrl.trim()) out.push("htmlJsonPath without baseUrl");
-  }
-  if (kind === "web_list") {
-    const markdown = config.parseMode === "markdown" || String(config.url ?? "").startsWith("https://r.jina.ai/");
-    for (const [key, schema] of Object.entries(HTML_LISTS))
-      if (config[key] !== undefined && (markdown || !schema.safeParse(config[key]).success)) out.push(markdown ? `${key}+markdown` : key);
   }
   return out;
 }
