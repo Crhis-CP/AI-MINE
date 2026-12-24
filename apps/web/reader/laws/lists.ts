@@ -95,7 +95,9 @@ export interface DayAhead {
 }
 /** The days ahead, each once with everything that falls on it. */
 export function daysOf(lines: readonly DayLine[], today: string): DayAhead[] {
-  return [...Map.groupBy(lines, ({ date }) => date)].map(([date, together]) => ({ date, left: daysBetween(today, date), lines: together }));
+  const days = new Map<string, DayLine[]>();
+  for (const line of lines) days.set(line.date, [...(days.get(line.date) ?? []), line]);
+  return [...days].map(([date, together]) => ({ date, left: daysBetween(today, date), lines: together }));
 }
 
 /** The sets of rules that changed last, the newest first. */
