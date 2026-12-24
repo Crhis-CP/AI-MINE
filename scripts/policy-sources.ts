@@ -135,7 +135,9 @@ async function readNewest(source: SavedSource, entry: PolicySource, items: reado
         readOriginal(newest.url, entry, parsed.data, crawlFetch, 0),
       );
       if (!read.told) throw new NewestNotRead(`最新一份 ${newest.url} 没有取到：${read.status}`);
-      return { url: newest.url, told: read.told, chars: read.reading?.chars ?? 0, files: read.files.listed + read.files.pictures };
+      // Its files are left out here, so whatever is missing is missing from its own text.
+      if (read.reading.state !== "extracted") throw new NewestNotRead(`最新一份 ${newest.url} 的正文没有读通：${read.reading.gaps.join("；")}`);
+      return { url: newest.url, told: read.told, chars: read.reading.chars, files: read.files.listed + read.files.pictures };
     } catch (error) {
       if (!(error instanceof CrawlDeferred)) throw error;
       await waitForHost(error.reason, error.retryAt, deadline);

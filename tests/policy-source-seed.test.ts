@@ -179,8 +179,8 @@ test("live fixture preview enables only eligible policy sources and writes separ
   assert.equal(requests, callsBeforeDenied, "permission must cover the actual collection URL, not only the catalogue page");
 });
 
-/** Settings that read the fixture's document page; `marker` is what the page has to say to be taken for one. */
-const reading = (n: number, marker = "^合成公报$"): PolicySource["collect"] => ({
+/** Settings that read the fixture's document page; `marker` is what the page has to say to be taken for one, `body` where its text stands. */
+const reading = (n: number, marker = "^合成公报$", body = ".body"): PolicySource["collect"] => ({
   kind: "web_list",
   config: {
     ...entry(n).collect!.config,
@@ -205,7 +205,7 @@ const reading = (n: number, marker = "^合成公报$"): PolicySource["collect"] 
       language: "zh-CN",
       kind: "original",
       recheckMinutes: 10080,
-      extraction: { bodySelector: ".body", attachmentSelector: null, maxBytes: 100_000, maxResources: 5, maxPages: 5, maxTextBytes: 100_000 },
+      extraction: { bodySelector: body, attachmentSelector: null, maxBytes: 100_000, maxResources: 5, maxPages: 5, maxTextBytes: 100_000 },
     },
   },
 });
@@ -245,7 +245,8 @@ test("a stored source gets the further hosts of its publisher in its permission,
 test("the registry's settings replace a stored source's once its list and newest document read with them, and it is enabled only with those", async () => {
   const before = entry(19),
     e = { ...before, collect: reading(19) },
-    wrong = { ...before, collect: reading(19, "^别的刊物$") };
+    wrong = { ...before, collect: reading(19, "^别的刊物$") },
+    moved = { ...before, collect: reading(19, "^合成公报$", ".text") };
   await seedPolicySources([before]);
   const stored = async () => (await source(e)).config as Record<string, unknown>;
   assert.deepEqual((await listPolicySources([e]))[0]!.behind!.settings.slice(0, 2), ["policyProfile.extraction", "policyProfile.identity"]);
@@ -254,6 +255,8 @@ test("the registry's settings replace a stored source's once its list and newest
 
   const unread = await applyPolicySettings([wrong], { ids: [wrong.id] });
   assert.equal(unread.ok, false, "the list reads, its newest document is not what the registry says");
+  const empty = await applyPolicySettings([moved], { ids: [moved.id] });
+  assert.match(empty.results[0]!.reason!, /正文没有读通/, "title and marker still read, the text stands somewhere else by now");
   assert.equal((await stored()).policyProfile, undefined);
 
   const planned = await applyPolicySettings([e], { ids: [e.id], dryRun: true });
