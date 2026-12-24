@@ -7,9 +7,9 @@ import { policyMaterialReferences, upsertMaterial } from "@amp/backend/content/m
 import { capturePolicyMaterial } from "../modules/policy/backend/domain/capture.ts";
 import { readPolicyMetadataObservation } from "../modules/policy/backend/core/metadata.ts";
 import { readPolicyOriginal } from "../modules/policy/backend/core/originals.ts";
-const discovered = new Date("2026-01-02T03:04:05Z");
+import { discovered, fixture } from "./policy-automation-fixture.ts";
+
 after(closeDb);
-import { fixture } from "./policy-automation-fixture.ts";
 
 test("captures official fields and actual stored discovery; same URL revisions preserve evidence and never change news state", async () => {
   const f = await fixture(),

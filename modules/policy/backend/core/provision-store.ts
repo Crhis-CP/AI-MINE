@@ -1,13 +1,17 @@
 /**
  * The “结构化” stage of the restarted policy line (法规线重启设计 §4): after archive, split the revision's own extracted
  * original text into provisions and keep them per document revision. Deterministic and repeatable; no model call,
- * no network. A scanned original without a text layer is marked needs_manual instead of being sent to vision.
+ * no network.
  */
 import { sql, type Db } from "@amp/backend/db";
 import { sha256 } from "@amp/backend/lib/ids";
-import type { PolicyExtraction } from "./extraction-parse.ts";
+import { type OriginalNode, type PolicyExtraction, type ReadAttachments, readAttachments, readingNotices } from "./extraction-parse.ts";
 import { EXTRACTION_RECIPE } from "./extraction-recipe.ts";
+import { withoutUnconfirmed } from "./numbers.ts";
 import { PROVISION_RECIPE, provisionSetHash, splitProvisions, type Provision, type ProvisionNumbering } from "./provisions.ts";
+
+/** Every reading of the present program, whichever recognised files it used. */
+const CURRENT_READING = `${EXTRACTION_RECIPE}%`;
 
 export type PolicyStructureStatus = "structured" | "no_provisions" | "needs_manual";
 export type PolicyStructure = {
@@ -20,13 +24,15 @@ export type PolicyStructure = {
   gaps: string[];
 };
 
-/** The main document's text in extraction order: HTML blocks are paragraphs, PDF text items carry their own line ends. */
+/**
+ * The main document's text in reading order, a line for each block; the runs of an old stored PDF reading carry their own
+ * line ends. `confirmed` is the same without the numbers and sentences of a scan its two readings do not agree on.
+ */
 export function provisionSourceText(extraction: PolicyExtraction, mainUrl: string) {
   const main = extraction.resources.filter((resource) => resource.url === mainUrl);
-  return {
-    text: main.map((resource) => resource.nodes.map((node) => (node.page === undefined ? `${node.text}\n` : node.text)).join("")).join("\n"),
-    gaps: main.flatMap((resource) => resource.gaps),
-  };
+  const text = (words: (node: OriginalNode) => string) =>
+    main.map((resource) => resource.nodes.map((node) => (node.transform === undefined ? `${words(node)}\n` : words(node))).join("")).join("\n");
+  return { text: text((node) => node.text), confirmed: text(withoutUnconfirmed), gaps: main.flatMap((resource) => resource.gaps) };
 }
 
 const NO_TEXT_LAYER = /无可核验文字层|无法完整解析|原件未取得|文件格式尚未支持|解码|容量超限/;
@@ -87,7 +93,7 @@ export async function backfillPolicyStructures(options: { apply: boolean; limit?
   const results: { revisionId: string; status: PolicyStructureStatus | "no_extraction"; provisions: number; numbering: ProvisionNumbering | null }[] = [];
   for (const row of rows) {
     const [cached] = await sql<{ result: PolicyExtraction }[]>`SELECT result FROM policy.document_extractions WHERE revision_id=${row.id}
-      ORDER BY (recipe=${EXTRACTION_RECIPE}) DESC,created_at DESC LIMIT 1`;
+      ORDER BY (recipe LIKE ${CURRENT_READING}) DESC,created_at DESC LIMIT 1`;
     const mainUrl = row.manifest.resources[0]?.url;
     if (!cached || !mainUrl) {
       results.push({ revisionId: row.id, status: "no_extraction", provisions: 0, numbering: null });
@@ -105,17 +111,30 @@ export async function backfillPolicyStructures(options: { apply: boolean; limit?
   return { results, next: rows.length === (options.limit ?? 500) ? rows.at(-1)!.id : null };
 }
 
-/**
- * The main document's text of one revision from its newest cached extraction (the instrument gate and the rule-based
- * procedure read it). Never extracts, fetches or calls a model; "" when nothing was extracted (e.g. full text not allowed).
- */
-export async function readCachedPolicyText(revisionId: string, db: Db = sql): Promise<string> {
-  const [row] = await db<{ result: PolicyExtraction; manifest: { resources: { url: string }[] } }[]>`
-    SELECT x.result,r.manifest FROM policy.document_extractions x JOIN policy.document_revisions r ON r.id=x.revision_id
-    WHERE x.revision_id=${revisionId} ORDER BY (x.recipe=${EXTRACTION_RECIPE}) DESC,x.created_at DESC LIMIT 1`;
-  const mainUrl = row?.manifest.resources[0]?.url;
-  return row && mainUrl ? provisionSourceText(row.result, mainUrl).text : "";
+export type StoredReading = ReadAttachments & {
+  /** The main document's text; "" when nothing was extracted (e.g. full text not allowed). */
+  text: string;
+  /** The same for rules that read dates and citations from it: without the numbers and sentences of a scan that are not confirmed. */
+  confirmed: string;
+  /** What a reader is told about the reading; null when the revision was not read by the present program. */
+  notices: string[] | null;
+};
+/** The newest stored reading of one revision. Never extracts, fetches or calls a model. */
+export async function readStoredReading(revisionId: string, db: Db = sql): Promise<StoredReading> {
+  const [row] = await db<{ result: PolicyExtraction; current: boolean; manifest: { resources: { url: string }[] } }[]>`
+    SELECT x.result,(x.recipe LIKE ${CURRENT_READING}) AS current,r.manifest FROM policy.document_extractions x JOIN policy.document_revisions r ON r.id=x.revision_id
+    WHERE x.revision_id=${revisionId} ORDER BY current DESC,x.created_at DESC LIMIT 1`;
+  const mainUrl = row?.manifest.resources[0]?.url,
+    { text, confirmed } = row && mainUrl ? provisionSourceText(row.result, mainUrl) : { text: "", confirmed: "" };
+  return {
+    text,
+    confirmed,
+    notices: row?.current ? readingNotices(row.result) : null,
+    ...readAttachments(row?.result.resources ?? []),
+  };
 }
+/** The main document's text alone: what the instrument gate, the triage and the rule-based procedure read. */
+export const readCachedPolicyText = async (revisionId: string, db: Db = sql) => (await readStoredReading(revisionId, db)).text;
 
 /** Stored provisions of one revision, in document order; null when the revision has not been structured. */
 export async function readPolicyProvisions(revisionId: string, db: Db = sql): Promise<{ structure: PolicyStructure; provisions: Provision[] } | null> {

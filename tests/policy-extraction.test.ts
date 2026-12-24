@@ -5,8 +5,8 @@ import { after, beforeEach, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
 import { readCurrentSourcePolicy, saveSourcePolicy } from "@amp/backend/admin/sources";
 import { acquirePolicyOriginal } from "../modules/policy/backend/domain/acquire.ts";
-import { extractPolicyOriginal } from "../modules/policy/backend/domain/extraction.ts";
-import type { ExtractionProfile } from "../modules/policy/backend/core/extraction-parse.ts";
+import { extractPolicyOriginal } from "../modules/policy/backend/pipeline/reading/extraction.ts";
+import { type ExtractionProfile, readingNotices } from "../modules/policy/backend/core/extraction-parse.ts";
 import { readPolicyOriginal } from "../modules/policy/backend/core/originals.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
 
@@ -53,19 +53,20 @@ function pages(main: string | Buffer = html, attachment = pdf) {
   return { get, calls };
 }
 
-test("acquire stores exact originals; HTML keeps table and tail; PDF text has page/coordinates without claiming layout completeness; results are durable and idempotent", async () => {
+test("acquire stores exact originals; HTML keeps table and tail; a PDF's text layer is read whole, page by page; results are durable and idempotent", async () => {
   const source = pages(),
     saved = await acquirePolicyOriginal(input(), profile, source.get);
   assert.deepEqual(source.calls, [url, annex]);
   const raw = await readPolicyOriginal(saved.expressionId);
   assert.deepEqual(raw!.resources[1].body, pdf);
   const result = await extractPolicyOriginal(saved.expressionId, profile);
-  assert.match(result.resources[0]!.nodes.map((node) => node.html).join(""), /<td>10<\/td><td>mg<\/td>/);
+  assert.match(result.resources[0]!.nodes.map((node) => node.html).join(""), /<td>\s*10<\/td><td>\s*mg<\/td>/);
   assert.match(result.resources[0]!.nodes.map((node) => node.text).join(""), /Final exception: mining is not waived/);
   assert.deepEqual([...new Set(result.resources[1]!.nodes.map((node) => node.page))], [1, 2]);
-  assert.ok(result.resources[1]!.nodes.every((node) => node.transform?.length === 6));
-  assert.equal(result.resources[1]!.state, "incomplete");
-  assert.match(result.resources[1]!.gaps.join(" "), /版面、表格/);
+  assert.equal(result.resources[1]!.state, "extracted");
+  assert.equal(result.resources[1]!.title, "Required annex");
+  assert.equal(result.state, "extracted");
+  assert.deepEqual(readingNotices(result), []);
   assert.deepEqual(await extractPolicyOriginal(saved.expressionId, profile), result);
   assert.equal((await sql`SELECT count(*)::int AS n FROM policy.document_extractions WHERE revision_id=${saved.revisionId}`)[0].n, 1);
 });
@@ -90,32 +91,49 @@ test("fetch denied or out-of-scope attachment never reaches that address; offici
   assert.equal((await sql`SELECT count(*)::int AS n FROM policy.document_revisions WHERE source_id=${sourceId}`)[0].n, 0);
 });
 
-test("byte, page, text and attachment capacity remain explicit failures, with no truncated qualified text", async () => {
+test("no limit ever shortens a text: the document itself stops, an attachment is left out and named", async () => {
   const oversized = await acquirePolicyOriginal(input(), { ...profile, maxBytes: 5 }, pages().get);
   assert.equal(oversized.state, "blocked_capacity");
   const saved = await acquirePolicyOriginal({ ...input(), expectedHead: oversized.revisionId }, profile, pages().get);
   const onePage = await extractPolicyOriginal(saved.expressionId, { ...profile, maxPages: 1 });
-  assert.equal(onePage.resources[1]!.state, "blocked_capacity");
+  assert.equal(onePage.state, "extracted");
+  assert.equal(onePage.resources[1]!.state, "left_out");
   assert.deepEqual(onePage.resources[1]!.nodes, []);
+  assert.deepEqual(readingNotices(onePage), ["附件“Required annex”共 2 页，超过单份 1 页的上限，没有读。"]);
   const tinyText = await extractPolicyOriginal(saved.expressionId, { ...profile, maxTextBytes: 5 });
-  assert.ok(tinyText.resources.every((resource) => resource.state === "blocked_capacity" && !resource.nodes.length));
+  assert.equal(tinyText.state, "blocked_capacity");
+  assert.ok(tinyText.resources.every((resource) => !resource.nodes.length));
   const tooMany = await acquirePolicyOriginal({ ...input(), expectedHead: saved.revisionId }, { ...profile, maxResources: 1 }, pages().get);
   assert.equal(tooMany.state, "blocked_capacity");
 });
 
-test("corrupt PDF, blank/scanned page, characters lost by cleaning and visual references leave specific gaps", async () => {
-  for (const [name, main, pattern] of [
-    ["damaged", Buffer.from("%PDF-invalid"), /无法完整解析/],
-    ["blank", readFileSync(new URL("./fixtures/policy/empty-page.pdf", import.meta.url)), /第 2 页无可核验文字层/],
-    ["visual", '<article><p>Valid text</p><img src="/chart.png"></article>', /未核验图件/],
-    ["loss", "<article>Unlocated direct text<p>Valid text</p></article>", /尚未定位/],
-    ["garbled", "<article><p>Threshold \uFFFD10</p></article>", /字符完整性/],
-  ] as const) {
+test("what cannot be read now holds the document or is told; bare text is read like a paragraph", async () => {
+  const read = async (name: string, main: string | Buffer) => {
     const saved = await acquirePolicyOriginal({ ...input(), identity: { ...input().identity, documentNumber: name } }, profile, pages(main).get);
-    const result = await extractPolicyOriginal(saved.expressionId, profile);
-    assert.equal(result.resources[0]!.state, "incomplete");
-    assert.match(result.resources[0]!.gaps.join(" "), pattern);
+    return extractPolicyOriginal(saved.expressionId, profile);
+  };
+  // What pdf.js cannot open, and a page without a text layer, may still be recognised.
+  for (const [name, main] of [
+    ["damaged", Buffer.from("%PDF-invalid")],
+    ["scanned", readFileSync(new URL("./fixtures/policy/scan.pdf", import.meta.url))],
+  ] as const) {
+    const result = await read(name, main);
+    assert.equal(result.state, "incomplete");
+    assert.equal(result.resources[0]!.waits, true);
+    assert.deepEqual(result.resources[0]!.nodes, []);
   }
+  const garbled = await read("garbled", "<article><p>Threshold \uFFFD10</p></article>");
+  assert.equal(garbled.state, "incomplete");
+  assert.match(garbled.resources[0]!.gaps.join(" "), /字符完整性/);
+  const picture = await read("picture", '<article><p>Valid text</p><img src="/chart.png"></article>');
+  assert.equal(picture.state, "extracted");
+  assert.deepEqual(readingNotices(picture), ["正文里有 1 张图片没有取到，图里的文字没有读。"]);
+  const bare = await read("bare", "<article>Bare direct text<p>Valid text</p></article>");
+  assert.equal(bare.state, "extracted");
+  assert.deepEqual(
+    bare.resources[0]!.nodes.map((node) => node.text),
+    ["Bare direct text", "Valid text"],
+  );
 });
 
 test("new originals get distinct extraction records and narrowed current permissions block cached processing", async () => {
@@ -137,7 +155,7 @@ test("new originals get distinct extraction records and narrowed current permiss
   await assert.rejects(extractPolicyOriginal(second.expressionId, profile), /permission version changed/i);
 });
 
-test("empty response and unresolvable catalogue stay incomplete; a permission change during fetch prevents persistence", async () => {
+test("an empty response stays incomplete, a listed attachment without an address is told; a permission change during fetch prevents persistence", async () => {
   const empty = await acquirePolicyOriginal(input(), profile, pages("").get);
   assert.equal(empty.state, "incomplete");
   const missingLink = await acquirePolicyOriginal(
@@ -146,8 +164,8 @@ test("empty response and unresolvable catalogue stay incomplete; a permission ch
     pages("<article><p>Body</p><a data-annex>Missing address</a></article>").get,
   );
   const result = await extractPolicyOriginal(missingLink.expressionId, profile);
-  assert.equal(result.state, "incomplete");
-  assert.deepEqual(result.gaps, ["附件目录尚未闭合"]);
+  assert.equal(result.state, "extracted");
+  assert.deepEqual(readingNotices(result), ["来源页面列出 1 份附件，本站只取到 0 份，其余没有读。"]);
   const source = pages("<article><p>New body</p></article>");
   await assert.rejects(
     acquirePolicyOriginal({ ...input(), expectedHead: missingLink.revisionId }, profile, async (target, options) => {
@@ -173,7 +191,7 @@ test("explicit source attachment references cannot be closed by an empty or unre
   const reviewed = { ...profile, attachmentReferencePattern: "\\bAttachment\\s+(\\d+)\\b" };
   const missing = await acquirePolicyOriginal(input(), reviewed, pages("<article><p>Attachment 1 contains mandatory thresholds.</p></article>").get);
   assert.equal((await readPolicyOriginal(missing.expressionId))!.manifest.catalogueClosed, false);
-  assert.equal((await extractPolicyOriginal(missing.expressionId, reviewed)).state, "incomplete");
+  assert.deepEqual(readingNotices(await extractPolicyOriginal(missing.expressionId, reviewed)), ["正文提到的“Attachment 1”没有取到，没有读。"]);
   const mismatch = await acquirePolicyOriginal(
     { ...input(), expectedHead: missing.revisionId },
     reviewed,

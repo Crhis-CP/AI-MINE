@@ -14,6 +14,7 @@ import {
   spanishYear,
 } from "../modules/policy/backend/core/ar-lifecycle.ts";
 import { classifyInstrument } from "../modules/policy/backend/core/instrument-gate.ts";
+import { withoutUnconfirmed, writtenNumbers } from "../modules/policy/backend/core/numbers.ts";
 import { argentinePublicationDate } from "../modules/policy/backend/publication/policies-publish.ts";
 import { withInstrumentFacts } from "../modules/policy/backend/publication/policies-project.ts";
 import { argentineStages } from "../modules/policy/web/features/lifecycle.ts";
@@ -67,6 +68,59 @@ test("entry into force stated by the text wins: from publication, the next day, 
   assert.equal(at("La presente regirá a partir del 15 de diciembre de 2026.")?.date, "2026-12-15");
   assert.equal(at("La presente entrará en vigencia a los treinta (30) días de su publicación.")?.date, "2026-11-30");
   assert.equal(at("La presente entrará en vigencia a los treinta (30) días de su publicación.")?.basis, "stated");
+  // A clause these rules do not understand is not silence: the default of art. 5 would contradict it.
+  assert.equal(at("La presente entrará en vigencia a los sesenta (60) días hábiles de su publicación."), null);
+});
+
+test("a number that only one of two readings of a scan has gives no date and no cited instrument", () => {
+  const text =
+    "Salta, 3 de noviembre de 2026. RESUELVE: ARTÍCULO 1°.- Derógase la Resolución N° 88/2024. ARTÍCULO 2°.- La presente entrará en vigencia el 1° de enero de 2027.";
+  const read = (...unsure: string[]) => argentineLifecycle({ text: withoutUnconfirmed({ text, unsure }), publicationDate: "2026-11-05" });
+  const sure = read();
+  assert.deepEqual(
+    [sure.signature?.date, sure.vigencia?.date, sure.targets.map((one) => one.citation)],
+    ["2026-11-03", "2027-01-01", ["Resolución N° 88/2024"]],
+  );
+  assert.equal(read("noviembre").signature, null);
+  assert.equal(read("2027").vigencia, null);
+  assert.equal(read("enero").vigencia, null);
+  assert.deepEqual(read("88").targets, []);
+  assert.equal(withoutUnconfirmed({ text: "处 5 万元罚款，5 日内", unsure: ["5万"] }), "处 ▯▯▯元罚款，5 日内");
+  // Nor has a sentence whose words the two readings do not agree on; that there is one is not silence either.
+  const clause = "ARTÍCULO 2°.- La presente entrará en vigencia el 1° de enero de 2027.";
+  const confirmed = withoutUnconfirmed({ text, disputed: [clause] });
+  assert.equal(argentineLifecycle({ text: confirmed, whole: text, publicationDate: "2026-11-05" }).vigencia, null);
+  const silent = text.replace(clause, "ARTÍCULO 2°.- Comuníquese.");
+  assert.equal(argentineLifecycle({ text: silent, whole: silent, publicationDate: "2026-11-05" }).vigencia?.basis, "legal_default");
+});
+test("words that say which day, year or class is meant are numbers to the comparison of two readings", () => {
+  const read = (text: string) => writtenNumbers(text).map(({ value }) => value);
+  // One character each, and not the same class.
+  assert.deepEqual([read("按Ⅱ类矿山管理"), read("按Ⅲ类矿山管理")], [["ii"], ["iii"]]);
+  assert.deepEqual(["自元月起", "于正月施行", "本年度报送", "全年报送", "首年免缴", "首次发现的", "每周日检查", "季末报送"].map(read), [
+    ["元"],
+    ["正"],
+    ["本"],
+    ["全"],
+    ["首"],
+    ["首"],
+    ["日"],
+    ["末"],
+  ]);
+  assert.deepEqual(read("本办法自公布之日起施行，首先适用于全部矿山。"), []);
+});
+test("a year in words of which only the beginning is confirmed is no year, least of all the year 2000", () => {
+  const passed = (year: string) =>
+    argentineLifecycle({
+      text: `LEY N° 8.500 EL SENADO Y LA CÁMARA DE DIPUTADOS SANCIONAN CON FUERZA DE LEY: ARTÍCULO 1°.- Establécese el canon.\nDada en la Sala de Sesiones de la Legislatura, a los veintiocho días del mes de octubre del año ${year}.`,
+      publicationDate: null,
+    }).sanction?.date ?? null;
+  assert.equal(passed("dos mil veintiséis"), "2026-10-28");
+  assert.equal(passed("dos mil treinta y uno"), "2031-10-28");
+  assert.equal(passed("dos mil"), "2000-10-28");
+  // The last word misread, or taken out because the two readings of the scan do not agree on it.
+  for (const year of ["dos mil velntiséis", "dos mil ▯▯▯▯▯▯▯▯▯▯", "dos mil treinta y ▯▯▯", "▯▯▯ ▯▯▯ veintiséis", "mil novecientos novcnta", "202▯"])
+    assert.equal(passed(year), null, year);
 });
 
 test("the art. 5 default crosses month and year boundaries and leap days; no date without a publication date", () => {

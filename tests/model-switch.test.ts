@@ -22,7 +22,6 @@ test("undeclared capabilities cannot be activated by leftover settings or inheri
 test("model switching validates capability and keeps one route revision clock", async () => {
   await assert.rejects(switchModel("not-a-step", "default", "更换模型", "admin:1"), (e: { statusCode?: number }) => e.statusCode === 400);
   await assert.rejects(switchModel("prefilter", "default", " ", "admin:1"));
-  await assert.rejects(switchModel("policy_vision", "deepseek-flash", "视觉环节", "admin:1"), /需要能看图/);
   if (!modelPresetReady("mimo-v2.6-flash")) await assert.rejects(switchModel("summarize", "mimo-v2.6-flash", "尚未配置", "admin:1"), /没有可用的接口/);
   process.env.PREFILTER_MODEL = "deepseek-flash";
   assert.equal(await modelFor("prefilter"), "deepseek-flash");

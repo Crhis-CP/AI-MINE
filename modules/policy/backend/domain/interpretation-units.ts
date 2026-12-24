@@ -15,6 +15,7 @@
  */
 import { sha256, stableJson } from "@amp/backend/lib/ids";
 import type { PolicyFulltextPlan, PolicyPart } from "./processing-plan.ts";
+import { monthNumber, writtenNumbers } from "../core/numbers.ts";
 import { chineseNumber, compareProvisions, locateProvisionBlocks, normalizeProvisionText, type Provision } from "../core/provisions.ts";
 import { candidateClaims, originalText, type Candidate, type Claim } from "./interpretation-schema.ts";
 
@@ -245,6 +246,29 @@ function withoutOwnClauses(value: string, numbers: Set<number> | null) {
     return number !== null && numbers.has(number) ? " " : mention;
   });
 }
+/** A quote with the numbers it cuts in two made whole: one that begins with “veintiséis” may be out of “dos mil veintiséis”, “1.5” out of “1.500”. */
+function withWholeNumbers(source: string | undefined, quote: string): { text: string; numbers: string[] } {
+  const from = source?.indexOf(quote) ?? -1;
+  if (from < 0) return { text: quote, numbers: writtenNumbers(quote).map(({ value }) => value) };
+  const numbers = writtenNumbers(source!).filter((number) => number.to > from && number.from < from + quote.length);
+  return {
+    text: source!.slice(Math.min(from, ...numbers.map((number) => number.from)), Math.max(from + quote.length, ...numbers.map((number) => number.to))),
+    numbers: numbers.map(({ value }) => value),
+  };
+}
+/** Whether a quote has any of the words that the two readings of a scan have in different ways. */
+function isDisputed(part: PolicyPart | undefined, quote: string): boolean {
+  if (!part?.disputed) return false;
+  const flat = (text: string) => text.replace(/\s+/gu, "");
+  const [text, words] = [flat(originalText(part)), flat(quote)];
+  const placesOf = (piece: string) => {
+    const places: [number, number][] = [];
+    for (let at = text.indexOf(piece); piece && at >= 0; at = text.indexOf(piece, at + 1)) places.push([at, at + piece.length]);
+    return places;
+  };
+  const quoted = placesOf(words);
+  return part.disputed.some((sentence) => placesOf(flat(sentence)).some(([from, to]) => quoted.some(([start, end]) => start < to && from < end)));
+}
 export type ClaimDecision = { claimId: string; path: string; verdict: "passes" | "undecided" | "fails"; reason: string };
 const textOf = (value: unknown): string =>
   typeof value === "string"
@@ -261,11 +285,22 @@ const textOf = (value: unknown): string =>
             .join("\n")
         : "";
 
+/** The dates of a claim as the source writes them; `textOf` leaves their parsed fields out. */
+const datesOf = (value: unknown): string[] =>
+  Array.isArray(value)
+    ? value.flatMap(datesOf)
+    : value && typeof value === "object"
+      ? Object.entries(value).flatMap(([key, item]) =>
+          (key === "time" || key === "deadline") && item && typeof item === "object" ? [String((item as { raw?: unknown }).raw ?? "")] : datesOf(item),
+        )
+      : [];
+
 /**
  * Decide each claim by code where possible (checkCandidate has already proved quotes, evidence references, dates
  * and relationship citations). A claim passes when every number it states appears in the source it cites (the
  * whole revision for uncited summaries) and every article it names exists; a named article that does not exist
- * fails it. Everything else, and every relevance=excluded, is undecided and goes to the model verifier.
+ * fails it, and so does what only one of the two readings of a scanned part says, a number or a sentence (TASK-1062):
+ * nobody can say whether it is right. Everything else, and every relevance=excluded, is undecided and goes to the model verifier.
  */
 export function deterministicDecisions(
   candidate: Candidate,
@@ -274,8 +309,11 @@ export function deterministicDecisions(
   verifiedBefore: ReadonlySet<string> = new Set(),
 ): { claims: Claim[]; decisions: ClaimDecision[] } {
   const claims = candidateClaims(candidate);
-  const quotes = new Map(candidate.evidence.map((e) => [e.id, e.quote]));
-  const whole = plan.parts.map((part) => originalText(part)).join("\n");
+  const quotes = new Map(candidate.evidence.map((e) => [e.id, e]));
+  const partOf = new Map(plan.parts.map((part) => [part.partId, part]));
+  const unconfirmed = new Map(plan.parts.filter((part) => part.unsure?.length).map((part) => [part.partId, new Set(part.unsure)]));
+  const whole = plan.parts.map((part) => ({ part_id: part.partId, quote: originalText(part) })),
+    sources = new Map(whole.map(({ part_id, quote }) => [part_id, quote]));
   const decide = (claim: Claim): Omit<ClaimDecision, "claimId" | "path"> => {
     if (!claim.requiresSupport) return { verdict: "passes", reason: "not_a_factual_claim" };
     if (["document_title", "instrument_number"].includes(claim.path)) return { verdict: "passes", reason: "official_identity_set_by_code" };
@@ -291,11 +329,29 @@ export function deterministicDecisions(
         return { verdict: "fails", reason: "clause_ref_not_in_revision" };
     }
     const refs = [...evidenceReferences(claim.value)];
-    const cited = refs.length ? refs.map((ref) => quotes.get(ref) ?? "").join("\n") : whole;
-    const allowed = numbersIn(cited);
+    if (refs.some((ref) => [quotes.get(ref) ?? []].flat().some(({ part_id, quote }) => isDisputed(partOf.get(part_id), quote))))
+      return { verdict: "fails", reason: "words_in_one_reading_only" };
+    const allowed = new Set<string>(),
+      doubtful = new Set<string>();
+    let doubtfulWord = false;
+    for (const { part_id, quote } of refs.length ? refs.flatMap((ref) => quotes.get(ref) ?? []) : whole) {
+      const doubts = unconfirmed.get(part_id),
+        { text, numbers: quoted } = refs.length || doubts ? withWholeNumbers(sources.get(part_id), quote) : { text: quote, numbers: [] };
+      if (!doubts) for (const n of numbersIn(text)) allowed.add(n);
+      else
+        for (const value of quoted) {
+          const month = monthNumber(value),
+            numbers = month ? [String(month)] : [...numbersIn(value)];
+          if (!doubts.has(value)) for (const n of numbersIn(value)) allowed.add(n);
+          else if (numbers.length) for (const n of numbers) doubtful.add(n);
+          // “sesenta”: a claim says 60, and which number the word is nobody can say.
+          else doubtfulWord ||= refs.length > 0;
+        }
+    }
     // Article numbers of this revision were checked as references above, not as quantities.
-    const stated = [...numbersIn(withoutOwnClauses(textOf(claim.value), units.provisionNumbers))];
+    const stated = [...numbersIn(withoutOwnClauses([textOf(claim.value), ...datesOf(claim.value)].join("\n"), units.provisionNumbers))];
     if (stated.every((n) => allowed.has(n))) return { verdict: "passes", reason: refs.length ? "numbers_in_cited_quotes" : "numbers_in_revision" };
+    if (stated.some((n) => !allowed.has(n) && (doubtful.has(n) || doubtfulWord))) return { verdict: "fails", reason: "number_in_one_reading_only" };
     return { verdict: "undecided", reason: "number_not_in_cited_source" };
   };
   return { claims, decisions: claims.map((claim) => ({ claimId: claim.id, path: claim.path, ...decide(claim) })) };

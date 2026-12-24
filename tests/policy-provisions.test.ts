@@ -57,6 +57,90 @@ test("Chinese law: 第X条 with chapter and section context, 之一, cross refer
   assert.equal(v2.provisions[8]!.label, "第八条之一");
 });
 
+test("right behind its number an article begins with any word but one that only refers to it", () => {
+  const starts = [
+      "规划编制机关应当公开征求意见。",
+      "项目单位应当办理备案。",
+      "中央企业适用本办法。",
+      "所有矿山应当建档。",
+      "及时报告的，从轻处理。",
+      "第三方机构应当独立核查。",
+      "至少每年检查一次。",
+      "前期工作经费列入预算。",
+      "中止勘查的，应当报告。",
+      "第一类矿山应当配备备用电源。",
+      "规费按年缴纳。",
+      "至迟在三十日内答复。",
+      "中国有色示例协会应当加强自律。",
+      "中国土地示例院承担技术工作。",
+      "中深层地热能开发应当取得许可。",
+      "和解协议应当备案。",
+      "后备资源勘查由财政支持。",
+      "前三年免缴占用费。",
+      "中铁示例公司负责运输。",
+      "是否公开由审批机关决定。",
+      "是示例企业的，由其主管部门审核。",
+      "为准确掌握示例储量，制定本办法。",
+      "除外商投资企业外，其他企业应当备案。",
+      "以外购矿石为原料的选矿厂应当登记。",
+      "以及时、准确为原则公开信息。",
+      "与其他矿业权重叠的，应当签订协议。",
+      "与第三方合作勘查的，应当备案。",
+      "与本办法不一致的，以本办法为准。",
+      "至2030年全部完成。",
+      "内容不真实的，责令改正。",
+      "内有采空区的矿山应当治理。",
+      "中标明细应当公示。",
+      "前半年未开工的，应当说明理由。",
+    ],
+    refers = [
+      "规定的条件不适用。",
+      "中“省级”修改为“市级”。",
+      "所称矿山包括选矿厂。",
+      "第二款除外。",
+      "至第九条不适用。",
+      "及第九条不适用。",
+      "前款除外。",
+      "项下的费用除外。",
+      "中部分内容已经失效。",
+      "中国务院有关部门的职责不变。",
+      "第（二）项除外。",
+      "第2点规定的条件不适用。",
+      "第二段规定的条件不适用。",
+      "第一句中的“矿山”是指选矿厂。",
+      "前两款规定的条件不适用。",
+      "后增加一条。",
+      "中增加一款。",
+      "中应当载明的事项不变。",
+      "中将“省级”修改为“市级”。",
+      "和国家有关规定不一致的，从其规定。",
+      "前半段不适用。",
+      "后附的清单同时废止。",
+      "以外的情形不适用。",
+      "情形之一的，不予受理。",
+      "之规定不适用。",
+      "之一规定的条件不适用。",
+    ],
+    digits = ["", ..."一二三四五六七八九"],
+    numbers = Array.from({ length: starts.length }, (_, n) => {
+      const [tens, ones] = [Math.floor((n + 1) / 10), (n + 1) % 10];
+      return `${tens > 1 ? digits[tens] : ""}${tens ? "十" : ""}${digits[ones]}`;
+    });
+  assert.deepEqual(
+    splitProvisions(
+      starts.map((words, n) => `第${numbers[n]}条${words}`),
+      { language: "zh-CN" },
+    ).provisions.map((one) => [one.key, one.text]),
+    starts.map((words, n) => [`${n + 1}`, words]),
+  );
+  for (const words of refers)
+    assert.deepEqual(
+      splitProvisions(["第一条 应当备案。", `第二条${words}`, "第二条 应当监测。"], { language: "zh-CN" }).provisions.map((one) => one.text),
+      [`应当备案。\n第二条${words}`, "应当监测。"],
+      words,
+    );
+});
+
 test("Chinese amendment: insertion renumbers later articles; each article is added, modified, removed or unchanged", () => {
   const v1 = splitProvisions(fixture("zh-mineral-law-v1.txt")).provisions,
     v2 = splitProvisions(fixture("zh-mineral-law-v2.txt")).provisions;
@@ -206,6 +290,183 @@ test("Spanish variants: Art. N°, ordinal words, único, accents and a lower-cas
     splitProvisions(["Artículo único.- Apruébase el convenio."]).provisions.map((p) => [p.key, p.label]),
     [["1", "Artículo único"]],
   );
+  assert.deepEqual(
+    splitProvisions(["Capítulo Primero. Objeto", "Sección Primera", "Art. 1°.- Créase el registro.", "SECCIÓN 2ª.- INSCRIPCIÓN", "Art. 2°.- Será pública."], {
+      language: "es",
+    }).provisions.map((p) => p.path),
+    [
+      ["Capítulo Primero. Objeto", "Sección Primera"],
+      ["Capítulo Primero. Objeto", "SECCIÓN 2ª.- INSCRIPCIÓN"],
+    ],
+  );
+});
+
+test("a line with a number the text does not go on from is no provision: an article of another law, or a misread number", () => {
+  const labels = (lines: string[], language: string) => splitProvisions(lines, { language }).provisions.map((p) => [p.label, p.text]);
+  assert.deepEqual(
+    labels(
+      [
+        "ARTÍCULO 3.- Sustitúyese el artículo 22 de la Ley N° 100:",
+        "ARTÍCULO 22.- El pago será trimestral.",
+        "ARTÍCULO 4.- El registro será público.",
+        "ARTÍCULO 5.- Comuníquese.",
+      ],
+      "es",
+    ),
+    [
+      ["Artículo 3", "Sustitúyese el artículo 22 de la Ley N° 100:\nARTÍCULO 22.- El pago será trimestral."],
+      ["Artículo 4", "El registro será público."],
+      ["Artículo 5", "Comuníquese."],
+    ],
+  );
+  assert.deepEqual(
+    labels(["第三条 应当备案。", "第八条 应当监测。", "第五条 应当公开。", "第六条 自公布之日起施行。"], "zh-CN").map(([label]) => label),
+    ["第三条", "第五条", "第六条"],
+  );
+  // An excerpt skips numbers and goes on from there; an annex that is not named begins anew.
+  assert.deepEqual(
+    labels(["第三条 应当备案。", "第十二条 应当监测。", "第十三条 应当公开。", "第三十条 自公布之日起施行。"], "zh-CN").map(([label]) => label),
+    ["第三条", "第十二条", "第十三条", "第三十条"],
+  );
+  assert.deepEqual(
+    labels(["第一条 应当备案。", "第四条 自公布之日起施行。", "第一条 表格一式两份。", "第二条 由申请人填写。"], "zh-CN").map(([label]) => label),
+    ["第一条", "第四条"],
+  );
+  // One number skipped, but near the last: the article above it was misread, or belongs to another law.
+  assert.deepEqual(
+    labels(["第一条 应当备案。", "第三十条 情形除外。", "第三条 应当监测。", "第四条 自公布之日起施行。"], "zh-CN").map(([label]) => label),
+    ["第一条", "第三条", "第四条"],
+  );
+  // The number behind a gap in the law stays, though a note below it names one of those left out.
+  assert.deepEqual(
+    labels(
+      [
+        "ARTÍCULO 1°.- Créase.",
+        "ARTÍCULO 2°.- Será público.",
+        "ARTÍCULOS 3° a 5°.- (Derogados).",
+        "ARTÍCULO 6°.- Comuníquese.",
+        "Artículo 5° - Texto anterior.",
+      ],
+      "es",
+    ).map(([label]) => label),
+    ["Artículo 1", "Artículo 2", "Artículo 6"],
+  );
+  // One of the numbers behind it alone can as well be that of the other law.
+  assert.deepEqual(
+    labels(["ARTÍCULO 19.- La falta de pago se rige por la Ley N° 100:", "ARTÍCULO 11.- Los plazos son los del Código."], "es").map(([label]) => label),
+    ["Artículo 19"],
+  );
+});
+test("the title of an annex: with a number, a mark or alone; with only a space before its name when the articles count from 1 below it", () => {
+  const keys = (lines: string[], language: string) => splitProvisions(lines, { language }).provisions.map((p) => p.key);
+  for (const [title, key] of [
+    ["ANEXO RÉGIMEN DE FOMENTO", "anexo"],
+    ["ANEXO REGLAMENTO", "anexo"],
+    ["ANEXO I REGLAMENTO", "anexo-I"],
+    ["ANEXO B", "anexo-B"],
+    ["ANEXO: CÓDIGO DE CONDUCTA", "anexo"],
+    ["ANEXO ÚNICO", "anexo"],
+    ["ANEXO I - REGLAMENTO DE LA LEY N° 8.164 DE PROMOCIÓN DE LA ACTIVIDAD MINERA Y DESARROLLO DE PROVEEDORES LOCALES.", "anexo-I"],
+    ["Anexo I - Reglamento del Registro Minero.", "anexo-I"],
+    ["ANEXO N° 1 - REGLAMENTO", "anexo-1"],
+    ["ANEXO NRO. 1 REGLAMENTO", "anexo-1"],
+    ["ANEXO “A” REGLAMENTO", "anexo-A"],
+    ["ANEXO I (Artículo 1°)", "anexo-I"],
+    ["ANEXO I: reglamento de canteras", "anexo-I"],
+    ["ANEXO I bis", "anexo-I"],
+    ["ANEXO I a la Resolución N° 9/2026", "anexo-I"],
+    ["Anexo del Decreto N° 9/2026", "anexo"],
+    ["ANEXO I - REGLAMENTO DE HIGIENE,\nSEGURIDAD Y AMBIENTE", "anexo-I"],
+    ["ANEXO II - DE LAS INFRACCIONES,\nSANCIONES Y RECURSOS", "anexo-II"],
+    ["ANEXO I DE LA RESOLUCIÓN N° 12/2026,\nREGLAMENTO DE CANTERAS", "anexo-I"],
+    ["Anexo I de la Resolución N° 12/2026,\nReglamento de Canteras", "anexo-I"],
+  ] as const)
+    assert.deepEqual(
+      keys(["ARTÍCULO 1°.- Apruébase.", "ARTÍCULO 2°.- Comuníquese.", title, "ARTÍCULO 1°.- Objeto.", "ARTÍCULO 2°.- Alcance."], "es"),
+      ["1", "2", `${key}/1`, `${key}/2`],
+      title,
+    );
+  for (const [title, key] of [
+    ["附件 2026年度总量控制方案", "附件"],
+    ["附件：2026年度总量控制方案", "附件"],
+    ["附件 某省采矿权出让管理办法", "附件"],
+    ["附件2 某省采矿权出让管理办法", "附件-2"],
+    ["附件２ 某省采矿权出让管理办法", "附件-2"],
+    ["附件1-2 某省采矿权出让管理办法", "附件-1-2"],
+    ["附件（二）某省采矿权出让管理办法", "附件-二"],
+    ["（附件）某省采矿权出让管理办法", "附件"],
+    ["附：某省采矿权出让管理办法", "附"],
+    ["附录 某省采矿权出让管理办法", "附录"],
+    ["附件：中华人民共和国某类矿产管理办法", "附件"],
+    ["附件 中外合作勘查办法", "附件"],
+    ["附件1中央和省级收益管理办法", "附件-1"],
+    ["附件（一）所有权人登记办法", "附件-一"],
+    ["附件一 一般示例废物管理办法", "附件-一"],
+    ["附件 一般示例废物管理办法", "附件"],
+    ["附件1 中牟县采矿权出让办法", "附件-1"],
+    // A space between two characters is layout and gone before the title is looked at.
+    ["附件一 中深层示例资源管理办法", "附件-一"],
+    ["附件 中国有色示例协会管理办法", "附件"],
+    ["附件1、2027年度示例考核办法", "附件-1"],
+    ["附件12027年度示例考核办法", "附件-1"],
+    ["附件1 第八条实施细则", "附件-1"],
+    ["附件1：某省示例资源勘查、\n开采登记管理办法", "附件-1"],
+  ] as const)
+    assert.deepEqual(
+      keys(["第一条 予以批准。", "第二条 自公布之日起施行。", title, "第一条 目的。", "第二条 范围。"], "zh-CN"),
+      ["1", "2", `${key}/1`, `${key}/2`],
+      title,
+    );
+  // A sentence that goes on with the word is none, also above the first article; the annex counts for itself, so nothing
+  // is said about the numbers before it.
+  for (const named of ["附件所列的样式填写", "附件中的表格填写", "附件1所附的说明执行", "附件1中有关标准执行", "附件1、附件2执行", "附件1和附件2执行"]) {
+    assert.deepEqual(keys(["第一条 应当按照", named, "第二条 自公布之日起施行。"], "zh-CN"), ["1", "2"]);
+    assert.deepEqual(keys(["申请人应当按照", named, "第一条 予以批准。", "第二条 自公布之日起施行。"], "zh-CN"), ["1", "2"]);
+  }
+  for (const named of [
+    "Anexo de la presente",
+    "ANEXO I que integra la presente",
+    "Anexo I del presente acto",
+    "Anexo I de la Resolución N° 5/2026,",
+    "Anexo I de la Resolución N° 5/2026 por el siguiente:",
+  ]) {
+    assert.deepEqual(keys(["ARTÍCULO 1°.- Apruébase el", named, "ARTÍCULO 2°.- Comuníquese."], "es"), ["1", "2"]);
+    assert.deepEqual(keys(["VISTO el Reglamento que figura como", named, "ARTÍCULO 1°.- Apruébase.", "ARTÍCULO 2°.- Comuníquese."], "es"), ["1", "2"]);
+  }
+  assert.deepEqual(keys(["第一条 予以批准。", "第三条 自公布之日起施行。", "附件", "第一条 目的。", "第二条 范围。", "第三条 解释。"], "zh-CN"), [
+    "1",
+    "3",
+    "附件/1",
+    "附件/2",
+    "附件/3",
+  ]);
+  // Where the next article goes on from the one above, the annex is only named between the two, however plainly.
+  for (const [language, lines] of [
+    ["zh-CN", ["第一条 应当提交：", "附件1：申请表", "附件2 承诺书", "第二条 十日内答复。", "附件：", "第三条 自公布之日起施行。"]],
+    [
+      "es",
+      ["ARTÍCULO 1°.- Se presentarán:", "ANEXO I: SOLICITUD", "ANEXO II - PLANILLA", "ARTÍCULO 2°.- Comuníquese.", "ANEXO III", "ARTÍCULO 3°.- Archívese."],
+    ],
+  ] as const) {
+    const { provisions } = splitProvisions(lines, { language });
+    assert.deepEqual(
+      provisions.map((one) => [one.key, one.text.split("\n").length]),
+      [
+        ["1", 3],
+        ["2", 2],
+        ["3", 1],
+      ],
+    );
+  }
+  // Behind the last article nothing tells: a line that goes on behind a comma is no title there and stays in the text.
+  const last = ["第一条 示例甲。", "第二条 收费标准由示例机关参照", "附件1分类表分别确定，并于2027年7月", "1日起施行。"];
+  assert.equal(splitProvisions(last, { language: "zh-CN" }).provisions.at(-1)!.text, last.slice(1).join("\n").slice(4));
+  // "Artículo Único" is the only one of a decree that approves an annex.
+  assert.deepEqual(keys(["Artículo Único.- Apruébase el Reglamento.", "ANEXO I", "Artículo Primero.- Objeto.", "Artículo Segundo.- Alcance."], "es"), [
+    "1",
+    "anexo-I/1",
+    "anexo-I/2",
+  ]);
 });
 
 test("English act: Section N with titles, Part context, letter suffixes; removed and added sections", () => {

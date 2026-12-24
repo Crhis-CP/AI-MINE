@@ -135,6 +135,8 @@ export interface ReceiptRequest {
   maxPhysicalAttempts?: 1;
   usageContext?: UsageContext;
   costBounds?: UsageBounds;
+  /** For a provider that states the amount in its answer, and has no registered price: what counts until then. */
+  costAtMostMicros?: number;
   /** The official price an evaluation was approved at; a registered price comes first (ChatJsonOptions.evaluationPrice). */
   statedPrice?: Price;
   modelSnapshot?: ModelAttemptSnapshot;
@@ -443,6 +445,7 @@ export async function settlePolicyResponse(db: Db, receipt: { receiptId: number;
   return { knownUsage: knownTranslationUsage(row.usage) };
 }
 
+/** A recognition is bought by the hash of one file, so its open outcome holds back that file and no other request. */
 async function checkPolicyReceipts(tx: Db, context?: PolicyReceiptContext) {
   if (!context) return;
   const rows = await tx<
@@ -459,7 +462,7 @@ async function checkPolicyReceipts(tx: Db, context?: PolicyReceiptContext) {
   >`
     SELECT r.id,r.status,r.error,a.error AS attempt_error,a.id::text AS attempt_id,a.status AS attempt_status,a.usage,a.response
     FROM receipts r LEFT JOIN receipt_attempts a ON a.receipt_id=r.id AND a.attempt=r.attempts
-    WHERE r.request->>'lane'='policy' AND r.request->'sourceIds' ?| ${context.sourceIds}::text[]
+    WHERE r.request->>'lane'='policy' AND r.purpose<>'policy_ocr' AND r.request->'sourceIds' ?| ${context.sourceIds}::text[]
       AND (r.status IN ('pending','unknown') OR a.status IN ('pending','unknown','received')) ORDER BY r.id`;
   for (const row of rows) {
     if (
@@ -617,6 +620,7 @@ export async function paidRequest(req: ReceiptRequest, call: () => Promise<CallO
       configurationHash: req.modelSnapshot?.configuration_hash,
       bounds: req.costBounds,
       registeredPricing: req.modelSnapshot?.pricing,
+      costAtMostMicros: req.costAtMostMicros,
       statedPrice: req.statedPrice,
     });
   const stage = req.maxRejectedOutputs === undefined ? null : (req.subject?.match(/^(article:[a-zA-Z0-9_-]+@[1-9][0-9]*)#[0-9]+$/)?.[1] ?? null);

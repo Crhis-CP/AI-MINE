@@ -18,13 +18,12 @@ import { normalizeSourceTime } from "@amp/contracts/time-assertion";
 import { ALL_POLICY_SOURCES, type PolicySource } from "@amp/industry/policy-sources";
 import { ZodError } from "zod";
 import { PolicyAutomationProfile } from "./core/automation-profile.ts";
-import { decodeOriginal, type PolicyExtraction } from "./core/extraction-parse.ts";
+import { decodeOriginal, readAttachments, readingNotices } from "./core/extraction-parse.ts";
 import { loadPolicyDocument, type PolicyIdentityFields, PolicyIdentityMismatch, readPolicyIdentityFields } from "./core/identity-fields.ts";
 import { classifyInstrument, INSTRUMENT_GATE_REASON_ZH } from "./core/instrument-gate.ts";
 import { provisionSourceText } from "./core/provision-store.ts";
 import { gateWithTriage, type TriageResult, triageWantsComplete, withTriageFacts } from "./core/triage-answer.ts";
 import { completePolicy } from "./domain/complete-projection.ts";
-import { extractResources } from "./domain/extraction.ts";
 import { currentInterpretationRecipe } from "./domain/fallback-quality.ts";
 import {
   candidateFromReply,
@@ -41,16 +40,20 @@ import { processingNotice } from "./domain/processing-notice.ts";
 import { buildPolicyFulltextPlan, type PolicyFulltextPlan } from "./domain/processing-plan.ts";
 import { fulltextReplyParts } from "./domain/translation-memory.ts";
 import { checkTriage, TRIAGE_PROMPT, triageParts, triagePayload, triageRecipe } from "./domain/triage.ts";
+import { pagePictures, readDocument } from "./pipeline/reading/document.ts";
+import type { FileRecognition } from "./pipeline/reading/file.ts";
 import type { PolicyPurpose } from "./provider.ts";
-import { basicPolicy, type PolicyDocumentFacts, withInstrumentFacts } from "./publication/policies-project.ts";
+import { basicPolicy, listedAttachment, type PolicyDocumentFacts, withInstrumentFacts } from "./publication/policies-project.ts";
 import { argentineFacts, citedRelationships, citedTargets } from "./publication/policies-publish.ts";
 
-/** One official page as it was fetched, and the day its source's list gives for it. */
+/** One official page as it was fetched, the files that belong to it, and the day its source's list gives for it. */
 export interface ChainOriginal {
   url: string;
   body: Buffer;
   mediaType: string;
   listedOn: string | null;
+  /** `picture`: one of the pictures in the text of the page, in the order they stand there. */
+  files?: readonly { name: string; body: Buffer; picture?: boolean }[];
 }
 /** One chat call as production sends it. */
 export interface ChainRequest {
@@ -69,11 +72,8 @@ export interface ChainOptions {
   /** Whether the 初筛 decides (POLICY_TRIAGE_ENFORCE) or only narrows what is interpreted. */
   triageEnforced: boolean;
   sources?: readonly Pick<PolicySource, "id" | "collect">[];
-  /**
-   * Takes the official page for the whole document where nothing says whether it has annexes. Production does not: this
-   * is for looking at the interpretation alone, and what comes of it is no sitting.
-   */
-  bodyIsAll?: boolean;
+  /** Has one file recognised, or hands back what that gave before; without it a scan stays unread, as with POLICY_VISION_ENABLED off. */
+  recognise?: (file: { sha256: string; body: Buffer }) => Promise<FileRecognition | null>;
   concurrency?: number;
 }
 /** `policy` as the reader interface stores it, null when the site keeps the document out; `state` says in Chinese how far it came. */
@@ -223,18 +223,44 @@ export async function readerRecord(original: ChainOriginal, options: ChainOption
     discoveredAt: at,
     publicationDate: original.listedOn ? listedDate(original.listedOn) : null,
   };
-  const hash = sha256(original.body);
-  const extraction: PolicyExtraction = await extractResources(
-    {
-      revisionId: sha256(stableJson([original.url, hash])),
-      resources: [{ url: original.url, sha256: hash, body: original.body, mediaType: original.mediaType, reason: null }],
-      catalogueClosed: options.bodyIsAll ?? false,
-    },
-    profile.extraction,
-  );
+  const archived = (url: string, body: Buffer, mediaType: string | null, attachment: boolean) => ({
+    url,
+    sha256: sha256(body),
+    body,
+    mediaType,
+    reason: null,
+    attachment,
+    state: "acquired" as const,
+  });
+  const main = archived(original.url, original.body, original.mediaType, false),
+    pictures = pagePictures(main, profile.extraction);
+  const resources = [
+    main,
+    ...(original.files ?? []).map(({ name, body, picture }) =>
+      archived((picture && pictures.shift()) || new URL(encodeURIComponent(name), original.url).toString(), body, null, true),
+    ),
+  ];
+  const recognitions = new Map<string, FileRecognition>();
+  /** The document as far as its files are recognised; first those are that are asked for. */
+  const read = async (wanted: "main" | "all") => {
+    const reading = () =>
+      readDocument(
+        { revisionId: sha256(stableJson(resources.map((file) => [file.url, file.sha256]))), language: profile.language, resources },
+        profile.extraction,
+        (file) => recognitions.get(file.sha256) ?? null,
+      );
+    const first = await reading();
+    const waiting = resources.filter((file) => (wanted === "all" || !file.attachment) && first.resources.some(({ url, waits }) => waits && url === file.url));
+    for (const file of waiting) {
+      const recognition = await options.recognise?.(file);
+      if (recognition) recognitions.set(file.sha256, recognition);
+    }
+    return waiting.length ? reading() : first;
+  };
+  let extraction = await read("main");
 
   // Whether it is a mining instrument at all: the keyword gate, then the 初筛.
-  const text = provisionSourceText(extraction, original.url).text;
+  const { text, confirmed } = provisionSourceText(extraction, original.url);
   const keyword = classifyInstrument({
     title: identity.title,
     number: identity.number,
@@ -277,9 +303,11 @@ export async function readerRecord(original: ChainOriginal, options: ChainOption
     if (!basic) return hidden("登记的国家或发布机关不完整");
     basic.expressions[0]!.language = profile.language;
     basic.expressions[0]!.kind = profile.kind;
+    const attached = readAttachments(extraction.resources);
+    basic.attachment_inventory = resources.filter((file) => file.attachment).map((file) => listedAttachment({ ...file, required: true }, attached));
     const notice = processingNotice(status);
-    const gaps = [...(options.bodyIsAll ? [] : ["附件清单尚未完整。"]), ...(notice ? [notice] : [])];
-    if (gaps.length) basic.gaps = gaps;
+    const notices = readingNotices(extraction);
+    if (notices.length || notice) basic.gaps = [...notices, ...(notice ? [notice] : [])].slice(0, 5);
     let full: Policy | null = null;
     if (read) {
       const chinese = isChineseOriginal(profile.language);
@@ -320,12 +348,13 @@ export async function readerRecord(original: ChainOriginal, options: ChainOption
           own(read.candidate.evidence.map((row) => row.id)),
           own(read.plan.parts.flatMap((part) => (part.annotations ?? []).map((row) => row.annotation_id))),
           meta.discoveredAt,
+          notices,
         );
         if (projected.success) full = projected.data;
       }
     }
     if (full) return { policy: full, complete: true, state };
-    const lifecycle = argentineFacts(meta, text);
+    const lifecycle = argentineFacts(meta, { text, confirmed });
     const cited = citedTargets(gate, lifecycle, basic.original_title);
     const rule = citedRelationships(
       cited,
@@ -354,6 +383,7 @@ export async function readerRecord(original: ChainOriginal, options: ChainOption
   };
 
   if (!triageWantsComplete(triage)) return edition(`初筛重要程度 ${triage?.importance ?? "没给"}，停在基本事实`);
+  extraction = await read("all");
   const plan = buildPolicyFulltextPlan(extraction, {
     sourceId: source.id,
     expressionId: "exam",
@@ -366,9 +396,9 @@ export async function readerRecord(original: ChainOriginal, options: ChainOption
   const fulltext = await fulltextOf(plan, call, options.concurrency ?? 4);
   if (fulltext.status !== "program_validated")
     return edition(`译文没有通过核对，停在基本事实：${[...new Set(fulltext.issues.map((issue) => issue.code))].slice(0, 3).join("、")}`);
-  const read = await interpret(plan, fulltext, identity, call);
-  if ("stopped" in read) return edition(`解读没有通过程序检查，停在基本事实：${read.why}`, null, read.stopped);
-  const { output } = read;
+  const interpreted = await interpret(plan, fulltext, identity, call);
+  if ("stopped" in interpreted) return edition(`解读没有通过程序检查，停在基本事实：${interpreted.why}`, null, interpreted.stopped);
+  const { output } = interpreted;
   if (output.status === "excluded") return hidden("解读判定和矿业无关");
   if (output.status !== "semantic_verified")
     return edition(`解读${output.status === "uncertain" ? "拿不准和矿业有没有关系" : `没有通过逐条核对（${output.reason ?? output.status}）`}，停在基本事实`, {

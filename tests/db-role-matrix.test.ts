@@ -149,6 +149,7 @@ test("every real role has exactly the approved table, column, sequence and cross
       "policy.document_extractions",
       "policy.document_revisions",
       "policy.expressions",
+      "policy.file_recognitions",
       "policy.fulltext_parts",
       "policy.fulltext_runs",
       "policy.instruments",

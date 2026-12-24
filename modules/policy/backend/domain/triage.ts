@@ -40,7 +40,7 @@ import {
   type TriageResult,
   type TriageVerdict,
 } from "../core/triage-answer.ts";
-import { processingControl, withCurrentPolicyOriginal, PolicyRunStaleError } from "./fulltext-store.ts";
+import { processingControl, withCurrentPolicyOriginal, PolicyRunStaleError } from "../core/processing-control.ts";
 
 export {
   gateWithTriage,
@@ -163,9 +163,21 @@ export async function policyTriageNeeded(input: { expressionId: string; revision
   const gate = await keywordGate(input);
   return !!gate && (gate.reason === "instrument" || gate.reason === "not_mining");
 }
-/** Whether a revision goes on to the complete interpretation: only a triaged mining instrument of enough importance. */
+/** Days after its publication in which a document that was never interpreted still gets the complete interpretation. */
+const NEW_FOR_DAYS = 30;
+/**
+ * Whether a revision goes on to the complete interpretation: only a triaged mining instrument of enough importance, and
+ * only a new one or one that was interpreted before it changed. The archive keeps its basic facts (TASK-1062):
+ * interpreting it is an expense of its own, which the Owner decides on.
+ */
 export async function policyTriageWantsComplete(revisionId: string) {
-  return triageWantsComplete(await readLatestPolicyTriage(revisionId));
+  if (!triageWantsComplete(await readLatestPolicyTriage(revisionId))) return false;
+  const [document] = await sql<{ current: boolean }[]>`
+    SELECT (EXISTS (SELECT 1 FROM policy.metadata_observations o WHERE o.document_revision_id=r.id
+        AND coalesce((o.metadata->'publicationDate'->'time'->>'local_date')::date,(o.metadata->>'discoveredAt')::timestamptz::date)>current_date-${NEW_FOR_DAYS}::int)
+      OR EXISTS (SELECT 1 FROM policy.interpretation_runs i JOIN policy.fulltext_runs f ON f.id=i.fulltext_run_id WHERE f.expression_id=r.expression_id)) AS current
+    FROM policy.document_revisions r WHERE r.id=${revisionId}`;
+  return document?.current === true;
 }
 
 type Proof = NonNullable<Awaited<ReturnType<typeof readPolicyResponse>>>;

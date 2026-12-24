@@ -12,7 +12,7 @@
 `pending_extraction` 只证明登记了许可内的原始字节，不证明目录、正文/表格/图件、中文或法律语义完整；决定性缺项和容量状态保持独立，不给予 complete。
 取得与 HTML/PDF 提取在 TASK-0117，文书识别在 TASK-0097、公开契约 TASK-0098、基本事实页面 TASK-0099；原件与提取端口不调用模型、不建队列；全文运行器见下，尚未自动启用生产调度或来源。
 
-TASK-0117 的 `acquirePolicyOriginal(input, profile, get?)` 复用受限取页和逐用途许可，保存原 bytes 后返回上述原件标识；显式选择器和工程容量在 profile，不借新闻篇幅/附件规则。`extractPolicyOriginal(expressionId, profile)` 返回并缓存 `{revisionId,state,gaps,resources}`，资源内为有序节点、页码/坐标/HTML与缺口，存入追加式 document_extractions；当前头或许可变化拒绝旧结果写回。
+TASK-0117 的 `acquirePolicyOriginal(input, profile, get?)` 复用受限取页和逐用途许可，保存原 bytes 后返回上述原件标识；显式选择器和工程容量在 profile，不借新闻篇幅/附件规则。`extractPolicyOriginal(expressionId, profile)`（现在 `../pipeline/reading/extraction.ts`）返回并缓存 `{revisionId,state,gaps,resources}`，资源内为有序段落、页码/HTML与缺口，存入追加式 document_extractions；当前头或许可变化拒绝旧结果写回。
 `extracted` 仅表示配置范围内提取出了节点，不是身份、全文中文、语义或公开资格。PDF 文字层保留版面/表格未核验缺口，空文字页和内嵌图件/附件另列；没有闭合目录时总状态始终 incomplete。后续任务必须同时检查原件与提取状态，不能用节点总数代替完整性或模型核验。
 
 TASK-0120 的纯 `validatePolicyFulltextCandidate(plan,candidates)` 消费 0119 的精确计划与扁平逐 part 候选数组；`PolicyPartCandidateSchema` / `PolicyPartCandidate` 是严格候选边界。缺项、重复、错哈希、非逐字引文、字符损坏和确定性不变量变化不给 assembled，独立合法部分保留在 accepted；只在全覆盖时按资源与计划顺序装配块，不假定一个 nodeId 只有一个 part。
@@ -30,7 +30,7 @@ TASK-0101 的 内部文件 `policy/interpretation-runtime.ts` 提供 `runPolicyI
 
 `setPolicyProcessingPaused` 使用控制版本、原因及操作人，并写既有审计。当前原件、来源权限或处理控制变化会阻止候选写回；响应和费用回执仍保留。该内部端口尚未接管理页面/自动生产调度。
 
-后续阶段可用`readPolicyFulltextRun(runId)`取得当前program_validated运行及待重新核对的output；`withCurrentPolicyRun(run, callback(tx))`提供同一原件/许可/控制CAS事务。`readPolicyResponse({receiptId,attemptId})`从既有回执端口读取精确物理响应、请求manifest与knownUsage（仅反映用量是否齐全，不决定内容完整性）；`settlePolicyResponse(tx,receipt,accepted)`支持法规各阶段用途（含policy_vision），accepted=null只核对不改变旧结算。后续阶段另用自己的派生检查点表，不混入fulltext_parts。
+后续阶段可用`readPolicyFulltextRun(runId)`取得当前program_validated运行及待重新核对的output；`withCurrentPolicyRun(run, callback(tx))`提供同一原件/许可/控制CAS事务。`readPolicyResponse({receiptId,attemptId})`从既有回执端口读取精确物理响应、请求manifest与knownUsage（仅反映用量是否齐全，不决定内容完整性）；`settlePolicyResponse(tx,receipt,accepted)`支持法规各阶段用途，accepted=null只核对不改变旧结算。后续阶段另用自己的派生检查点表，不混入fulltext_parts。
 
 ## 自动取得与发现依据（TASK-0123）
 
@@ -39,19 +39,11 @@ TASK-0101 的 内部文件 `policy/interpretation-runtime.ts` 提供 `runPolicyI
 `readPolicyMetadataObservation(expressionId)` 是内部可信元数据端口，返回当前原件可回读字段依据，以及 material_discoveries 的真实最早 discovered_at；无依据返回 null。其结果供 publication 独立基本事实资格判断，不公开私有源配置、许可或模型字段。两张证据表只追加，workflow 表供独立 policy 队列续跑；HTTP 读取不会调用取得或排队。
 
 
-`advancePolicyMaterial` 每次推进一个有限阶段，独立 policy 队列由法规模块的 server 入口注册（原先经 `jobs/content` 的转发已删除）。初始取得先尝试独立基本事实发布，完整输出仍只交可信发布端；partial续跑，未知回执与异常停止自动付费，同 URL 按来源显式 recheckMinutes 复查。视觉extracted后须重新通过完整全文计划，不能用视觉结果替代目录完整性。新调度不改新闻成功计数、首次材料入库或公开读取路径。
+`advancePolicyMaterial` 每次推进一个有限阶段，独立 policy 队列由法规模块的 server 入口注册（原先经 `jobs/content` 的转发已删除）。初始取得先尝试独立基本事实发布，完整输出仍只交可信发布端；partial续跑，未知回执与异常停止自动付费，同 URL 按来源显式 recheckMinutes 复查。识别完成后须重新通过完整全文计划。新调度不改新闻成功计数、首次材料入库或公开读取路径。
 
-## PDF视觉候选（TASK-0126）
+## 扫描件和附件里的文字
 
-内部文件`policy/vision-runtime.ts`提供`runPolicyVision(expressionId, extractionProfile, {root,maxRequests=2})`；只在worker明确调用，不注册新队列或新增包出口。`partial`可按既有队列续跑；`extracted`证明全部页面的结构候选与原页复核均齐全；`incomplete`带具体缺口；`needs_configuration`表示缺明确视觉路由。容量、未知用量、busy、暂停、原件/许可变化及拒收分别保留blocked_capacity/blocked_unknown/waiting_receipt/paused/stale/invalid_output，不自动降分辨率、截断或重购拒收答案。
-
-渲染沿固定PDF.js的[官方Node canvasFactory API](https://github.com/mozilla/pdf.js/blob/v6.4.299/examples/node/pdf2png/pdf2png.mjs)，实际锁定canvas版本也进入配方；每页按scale=3输出PNG，页数、文字定位、每次图件出现坐标、链接与内嵌附件来自原bytes。逐页识别后再次发送原页及相邻页核对完整文字、数字、每个单元/合并跨度、图件、阅读顺序和跨页关系。表格矩阵无重叠/无空洞，真实文字层逐项绑定、纯文字页字面字符/数字守恒；跨页条款/表格只有两侧核验通过才连接。重复图件位置不去重，不用总数近似集合。内嵌文件、未定位的图形操作、未知附件地址/页码、复杂图形/公式等无法无损表达的部分保持缺口。
-
-复用`withCurrentPolicyOriginal({snapshot,expressionId,controlVersion},callback)`的原件/许可/人工暂停CAS；全文CAS继续转发此公共内部实现。渲染页和视觉阶段存policy私有表；`policy_vision`仍经同一网关与paidRequest，每张PNG的实际hash/长度/尺寸/配方、原PDF material及完整传输body的hash/字节数绑定物理回执。缓存恢复严格比较实际请求manifest、system/user hashes与实际响应，不按receipt序号推测attempt。图片不进入HTTP公开投影。
-
-`loadPolicyVision` / `loadPolicyVisionProof(runId)`只读重放当前原件与真实回执，零模型调用、零候选写入。0117读取完整视觉产物替换该PDF的未核版面节点，并仅在完整目录证据齐全时关闭直接PDF目录；其他资源缺口仍阻止全文计划。AI17 plan.context的visualRunId/visualContentHash绑定实例，recipeVersion另纳入稳定视觉配方；0101重验视觉结果，并把实际AI23模型证据加入全部调用集合，0122按精确内容配方核Owner资格。此层固定semantic_verified=false/publication_authorized=false，扫描识别不等于全文语义或质量验收。
-
-最后需要部署端明确选择`POLICY_VISION_MODEL`（或已审计`models.policy_vision`设置）为已登记且支持视觉的模型。没有默认文本替代。选择`default`时还须`LLM_VISION=true`且该实际模型/端点确实支持图片；命名预设使用已有对应凭据通道，不读/变更现有秘密。真实样本的数字、表格、扫描图件能力资格仍由Owner最后验收，不因本地假provider通过而授予。没有新增供应商、依赖、真实付费调用或生产启用。
+取正文在`../pipeline/reading/`（TASK-1062，见上级 README“读原件”），原来逐页给模型看图的程序（TASK-0126）已删。工作流的`vision`阶段只做一件事：把文书等着的文件交给`recogniseOriginal`识别。初筛之前只识别正文，识别完回`acquire`重做结构化和初筛；初筛之后识别附件，识别完回`fulltext`。没打开`POLICY_VISION_ENABLED`或没有可用账户时停在`needs_manual`；当天页数用完、服务暂时不可用、上一次有没有计费还不清楚时留在本阶段等下一轮，不重复付款。
 
 ## 公开投影与读取（TASK-0122）
 
@@ -71,7 +63,7 @@ TASK-0101 的 内部文件 `policy/interpretation-runtime.ts` 提供 `runPolicyI
 
 `model-evidence.ts`统一从`readPolicyResponse({receiptId,attemptId})`的当前实际响应和对应物理快照读取service、requested/reported model、configuration_hash、connection_id/revision。资格键`pmodel1:<sha256>`绑定前四项；registered服务的ID还须与实际快照ID相同且有正修订，环境接入允许ID/修订为空但不能缺配置hash。任一实际模型证据不完整，候选仍可保存和免费重放，但`modelEvidenceComplete=false`，不能新增完整解读。相同reported名不会跨端点、JSON/视觉能力、额外参数或不同registered ID借用资格。
 
-`models`是上述资格键集合，不再是供应商报告名称的集合；安装工程入口只接受新格式，历史字符串记录不修改或补造。独立`policyInterpretationQualityRecipe`追加`physical-model-1`，不会改变付费prompt、输入或处理配方。视觉输出的内容hash保留原五字段模型身份投影，新增物理配置证据另外核验；因此资格规则升级不改变已绑定的视觉→全文内容身份。
+`models`是上述资格键集合，不再是供应商报告名称的集合；安装工程入口只接受新格式，历史字符串记录不修改或补造。独立`policyInterpretationQualityRecipe`追加`physical-model-1`，不会改变付费prompt、输入或处理配方。
 
 公开质量窗口新增可空`binding_version`，历史为null。所有公开读取与保留complete分支要求当前版本、期限及用途；旧窗口即时只给独立基本事实，旧正文和模型结论停止公开。metadata重试复用同一当前原件已存的独立基本事实，不创建更新的占位版本遮住原内容。新资格安装并免费重验后更新资格引用，首次发现和原公开时间不刷新，历史资格ID不会伪造为新资格。测试中的评审记录仅为隔离合成数据，不是实际Owner批准；没有生产资格迁移或真实模型调用。
 
@@ -83,7 +75,7 @@ TASK-0101 的 内部文件 `policy/interpretation-runtime.ts` 提供 `runPolicyI
 
 长普通节点按句/子条款/词边界分段，保存原节点与文字起止位置，HTML祖先结构和列表编号随段保留；不可分割的表格行/span群仍明确受容量约束。程序完整性与语义、Owner资格仍分别判断。
 
-`material_workflows.processing_recipe_hash`绑定当前提取、全文、视觉、解读与公开投影配方；既有有界发现扫描唤醒变化，原始取得修订不伪造更新。provider_unavailable/waiting_receipt返回原处理阶段，由既有网关恢复检查；unknown付费结果与被拒输入仍受回执屏障约束。excluded相关性也必须通过全部原文组反证核验，才能自动隐藏。
+`material_workflows.processing_recipe_hash`绑定当前取正文、全文、解读与公开投影配方；既有有界发现扫描唤醒变化，原始取得修订不伪造更新。provider_unavailable/waiting_receipt返回原处理阶段，由既有网关恢复检查；unknown付费结果与被拒输入仍受回执屏障约束。excluded相关性也必须通过全部原文组反证核验，才能自动隐藏。
 
 独立基本事实调用content的`readPolicyMaterialDate`读当前材料/配置绑定的原始日期证据；公布、正式公布与登记性质保持独立。决定性附件目录与处理状态直接投影可公开缺项，机器私有异常不进入正文。模型`publication_events`保留多次有引文的公布/实质变化、已发生/计划区分，只有已发生实质变化参与相应排序；补录在可信来源时区的日历上判断，未知时区不推测。
 

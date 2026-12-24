@@ -4,6 +4,7 @@ import { Policy, PolicyCard, PolicyReadingBlock } from "@amp/contracts/http/publ
 import { normalizeSourceTime, type SourceDateEvidence } from "@amp/contracts/time-assertion";
 import { JURISDICTIONS } from "@amp/industry/jurisdictions";
 import { SITE } from "@amp/industry/site";
+import { fileName, type ReadAttachments } from "../core/extraction-parse.ts";
 import type { PolicyMetadataObservation } from "../core/metadata.ts";
 import type { InstrumentGateResult } from "../core/instrument-gate.ts";
 import type { ArLifecycle } from "../core/ar-lifecycle.ts";
@@ -349,3 +350,16 @@ export function officialHref(value: string) {
     return value;
   }
 }
+
+/** One attachment in the list of the page. */
+export const listedAttachment = (
+  file: { url: string; state: "acquired" | "missing" | "failed" | "blocked_capacity"; required: boolean },
+  reading: ReadAttachments,
+): Policy["attachment_inventory"][number] => ({
+  title: reading.titles.get(file.url) ?? fileName(file.url),
+  url: file.url,
+  // What the reading goes on without is named in its own words; an interpretation is not held back for it.
+  decisive: file.required && !reading.leftOut.has(file.url),
+  rights: "public",
+  status: file.state === "acquired" ? "complete" : file.state === "blocked_capacity" ? "blocked_capacity" : "missing",
+});

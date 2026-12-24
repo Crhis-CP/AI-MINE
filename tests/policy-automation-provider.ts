@@ -3,7 +3,7 @@ type Payload = ReturnType<typeof JSON.parse>;
 
 /** A literal translation stand-in: keeps markup, numbers and dates, adds Han text to every text node. */
 export function translate(part: { format: string; source: string }) {
-  return part.format === "html" ? part.source.replace(/>([^<]*\S[^<]*)</g, (_m, text: string) => `>译文：${text}<`) : `译文：${part.source}`;
+  return part.format === "html" ? part.source.replace(/>([^<]*[^<\s][^<]*)</g, (_m, text: string) => `>译文：${text}<`) : `译文：${part.source}`;
 }
 export function fulltextReply(input: Payload) {
   return { parts: input.parts.map((part: Payload) => ({ sourceHash: part.sourceHash, zh: translate(part) })) };

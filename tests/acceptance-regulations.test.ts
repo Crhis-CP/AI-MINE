@@ -3,8 +3,8 @@
 // mixed, the cases it meets, its red list and the cases it cannot judge. The met list only grows and the red lists only
 // shrink, the same rule as the news and selection cases: a case that stops being met is a regression, a case that
 // starts being met is moved to `met` in the same change, and a red case leaves the red lists only by being met.
-// Rulesets: `live` (today's write side and publication, which needs this throwaway database) and `core` (the pure rules
-// #583 added, not wired). Synthetic inputs only; no network, no model call.
+// One ruleset: `live` (today's write side and publication, which needs this throwaway database). Synthetic inputs only;
+// no network, no model call.
 import "./setup.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -25,7 +25,6 @@ import {
   regulationsOutcome,
   TEXT_PDF,
 } from "./acceptance/regulations.ts";
-import { coreRegulations } from "./acceptance/regulations-core.ts";
 import { liveRegulations } from "./acceptance/regulations-live.ts";
 
 after(closeDb);
@@ -35,9 +34,8 @@ const baseline = JSON.parse(readFileSync(path.join(import.meta.dirname, "accepta
 };
 
 const LIVE = await liveRegulations(REGULATION_ORIGINALS);
-const CORE = await coreRegulations(REGULATION_ORIGINALS);
 /** Every ruleset the cases are run against; each has its own entry in regulations-baseline.json. */
-const RULESETS: readonly RegulationsEffects[] = [LIVE, CORE];
+const RULESETS: readonly RegulationsEffects[] = [LIVE];
 
 const outcomeOf = (effects: RegulationsEffects, cases = REGULATIONS_CASES) => regulationsOutcome(cases, runCases(cases, effects));
 const ids = REGULATIONS_CASES.map((c) => c.id);
@@ -58,10 +56,9 @@ for (const effects of RULESETS)
     assert.deepEqual(baselineProblems(REGULATIONS_CASES, outcome, recorded), []);
   });
 
-test("every recorded ruleset is run, each says in Chinese what it is, and core says it is not wired", () => {
+test("every recorded ruleset is run, and each says in Chinese what it is", () => {
   assert.deepEqual(Object.keys(baseline.rulesets).sort(), RULESETS.map((r) => r.ruleset).sort());
   for (const [name, recorded] of Object.entries(baseline.rulesets)) assert.ok(recorded.describes.length >= 8 && /[一-鿿]/.test(recorded.describes), name);
-  assert.match(baseline.rulesets.core!.describes, /尚未接入/);
 });
 
 test("running the live write side over the fixtures made no paid call: no receipt, no usage attempt", async () => {
@@ -231,7 +228,7 @@ test("the attachment and PDF cases follow the answer about their own fixture", (
 
 /**
  * A ruleset written by hand whose answers are fixed: `met` names the cases it gets right; a case named in `blind` has no
- * ability. The baseline checks are tested on it, so they do not depend on what live or core do today.
+ * ability. The baseline checks are tested on it, so they do not depend on what live does today.
  */
 function probe(met: readonly string[], blind: readonly string[] = []): RegulationsEffects {
   const effects: RegulationsEffects = {

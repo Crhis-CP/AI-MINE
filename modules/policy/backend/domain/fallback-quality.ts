@@ -12,11 +12,8 @@ export const currentInterpretationRecipe = () => sha256(stableJson(["policy-inte
 export const currentInterpretationQualification = () => `${currentInterpretationRecipe()}/explicit-reference-2/${POLICY_MODEL_BINDING_VERSION}`;
 /** Read the same existing Owner release. No fallback-specific quality bypass or automatic grant. */
 export async function policyFallbackQuality(modelKey: string, context?: PolicyFallbackContext, sourceIds: readonly string[] = [], db: Db = sql) {
-  const { policyVisionRecipe } = await import("./vision-runtime.ts");
-  const currentText = `${promptVersion("policy-fulltext")}/${FULLTEXT_CANDIDATE_RECIPE}`,
-    currentVision = `${currentText}/vision:${policyVisionRecipe()}`;
-  if (context && (context.interpretationRecipe !== currentInterpretationQualification() || ![currentText, currentVision].includes(context.fulltextRecipe)))
-    return null;
+  const currentText = `${promptVersion("policy-fulltext")}/${FULLTEXT_CANDIDATE_RECIPE}`;
+  if (context && (context.interpretationRecipe !== currentInterpretationQualification() || context.fulltextRecipe !== currentText)) return null;
   const rows = await db<
     { id: string; source_ids: string[]; languages: string[]; fulltext_recipe: string; interpretation_recipe: string }[]
   >`SELECT id,source_ids,languages,fulltext_recipe,interpretation_recipe FROM policy.quality_releases
@@ -24,10 +21,7 @@ export async function policyFallbackQuality(modelKey: string, context?: PolicyFa
  AND interpretation_recipe=${currentInterpretationQualification()} ORDER BY valid_until DESC,id`;
   return (
     rows.find(
-      (r) =>
-        [currentText, currentVision].includes(r.fulltext_recipe) &&
-        sourceIds.every((s) => r.source_ids.includes(s)) &&
-        (!context || (r.fulltext_recipe === context.fulltextRecipe && r.languages.includes(context.language))),
+      (r) => r.fulltext_recipe === currentText && sourceIds.every((s) => r.source_ids.includes(s)) && (!context || r.languages.includes(context.language)),
     ) ?? null
   );
 }

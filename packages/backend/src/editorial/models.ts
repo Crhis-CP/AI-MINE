@@ -83,13 +83,6 @@ export const CAPABILITIES = {
     default: DEFAULTS.policy_triage ?? DEFAULTS.policy_interpret ?? "default",
     purposes: ["policy_triage"],
   },
-  policy_vision: {
-    label: "法规附件逐页视觉处理（须明确配置）",
-    env: "POLICY_VISION_MODEL",
-    default: DEFAULTS.policy_vision ?? "",
-    purposes: ["policy_vision"],
-    vision: true,
-  },
   policy_verify: { label: "法规全篇语义核验", env: "POLICY_VERIFY_MODEL", default: DEFAULTS.policy_verify ?? "default", purposes: ["policy_verify"] },
 } satisfies Record<string, Capability>;
 
@@ -113,8 +106,6 @@ export function invalidateModelCache() {
   // Routing is read per new task; no cross-process stale cache.
 }
 
-export class PolicyVisionConfigurationError extends Error {}
-
 /** The model a capability uses now: admin switch, else environment, else the code default. */
 export async function modelFor(capability: CapabilityKey): Promise<string> {
   const available = capabilities();
@@ -123,8 +114,6 @@ export async function modelFor(capability: CapabilityKey): Promise<string> {
   if (!c.lane) throw new Error("Model capability requires an explicit lane");
   const chosen = (await overrides())[capability] ?? process.env[c.env] ?? c.default;
   const spec = await modelSpecFor(chosen);
-  if (capability === "policy_vision" && (!chosen || !spec?.vision))
-    throw new PolicyVisionConfigurationError("Configure POLICY_VISION_MODEL (or models.policy_vision) with an explicitly vision-capable registered model");
   if (c.vision && !spec?.vision) throw new Error("Model capability requires a vision-capable model");
   if (c.lane === "policy" && !spec) throw new Error(`Unknown configured policy model ${chosen}`);
   return spec ? chosen : c.default;

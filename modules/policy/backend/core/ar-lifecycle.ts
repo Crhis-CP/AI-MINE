@@ -6,14 +6,17 @@
  */
 import { foldText } from "./instrument-gate.ts";
 
-/** Folding that keeps every character position (accents dropped, lower case, any white space one blank), so a match maps back to the original words. */
-export function foldKeepingPositions(value: string) {
+/**
+ * Folding that keeps every character position (accents dropped, lower case, any white space one blank), so a match maps
+ * back to the original words; NFKD folds the width of characters as well.
+ */
+export function foldKeepingPositions(value: string, form: "NFD" | "NFKD" = "NFD") {
   let out = "";
   for (const ch of value) {
     let folded = /\s/u.test(ch)
       ? " "
       : ch
-          .normalize("NFD")
+          .normalize(form)
           .replace(/[\u0300-\u036f]/g, "")
           .toLowerCase();
     if (folded.length !== ch.length) folded = folded.slice(0, ch.length).padEnd(ch.length, " ");
@@ -154,26 +157,33 @@ function firstDate(text: string): { date: string; index: number; length: number 
   found.sort((a, b) => a.index - b.index);
   return found[0] ?? null;
 }
+/** The year at the beginning of a phrase that may run into the next words (“dos mil veinticuatro registrada bajo el …”). */
+function yearAtStart(phrase: string): { year: number; length: number } | null {
+  const words = phrase.split(/\s+/);
+  for (let n = words.length; n > 0; n--) {
+    const kept = words.slice(0, n).join(" "),
+      year = spanishYear(kept);
+    if (year === null) continue;
+    // A bare “dos mil” with words behind it, or “treinta y” with one nobody can read, is a year cut short: another year.
+    const cut = words[n] !== undefined && (year % 100 === 0 || (words[n] === "y" && words[n - 1]! in TENS));
+    return cut ? null : { year, length: kept.length };
+  }
+  return null;
+}
 /** “a los veintiocho días del mes de octubre del año dos mil veinticuatro” (the closing formula of a law). */
 function wordDate(text: string): { date: string; index: number; length: number } | null {
   const m = text.match(
     new RegExp(
-      String.raw`a\s+los\s+([a-z0-9() ]{1,40}?)\s+dias?\s+del\s+mes\s+de\s+${MONTH}\s+(?:del?\s+)?(?:ano\s+)?((?:dos mil|mil novecientos)(?:\s+[a-z]+){0,4}|\d{4})`,
+      String.raw`a\s+los\s+([a-z0-9() ]{1,40}?)\s+dias?\s+del\s+mes\s+de\s+${MONTH}\s+(?:del?\s+)?(?:ano\s+)?((?:dos mil|mil novecientos)(?:\s+[a-z]+){0,4}|\d{4}\b)`,
       "u",
     ),
   );
-  if (!m) return null;
-  const day = spanishNumber(m[1]!.replace(/\(\d+\)/g, "")) ?? Number(m[1]!.match(/\d+/)?.[0] ?? Number.NaN);
-  let year: number | null = null,
-    kept = "";
-  // The year phrase may run into the next words (“… veinticuatro registrada …”): drop words until it parses.
-  const words = m[3]!.split(/\s+/);
-  for (let n = words.length; n > 0 && year === null; n--) {
-    kept = words.slice(0, n).join(" ");
-    year = spanishYear(kept);
-  }
-  const date = year && Number.isFinite(day) ? isoDate(year, MONTHS[m[2]!]!, day) : null;
-  return date ? { date, index: m.index!, length: m[0].length - (m[3]!.length - kept.length) } : null;
+  // ▯ stands for a number the readings of a scan do not agree on: it may be the rest of the year.
+  if (!m || /^\s*▯/u.test(text.slice(m.index! + m[0].length))) return null;
+  const day = spanishNumber(m[1]!.replace(/\(\d+\)/g, "")) ?? Number(m[1]!.match(/\d+/)?.[0] ?? Number.NaN),
+    found = yearAtStart(m[3]!);
+  const date = found && Number.isFinite(day) ? isoDate(found.year, MONTHS[m[2]!]!, day) : null;
+  return date ? { date, index: m.index!, length: m[0].length - (m[3]!.length - found!.length) } : null;
 }
 /** The capital cities that head an instrument signed there. */
 const PLACE = /\b(?:ciudad\s+(?:autonoma\s+)?de\s+buenos\s+aires|buenos\s+aires|salta|san\s+salvador\s+de\s+jujuy|rio\s+gallegos)\s*,\s*/u;
@@ -240,13 +250,17 @@ export function argentineTargets(text: string): ArTarget[] {
   return out.slice(0, 10);
 }
 
+/** A clause on when the text begins to apply, whatever it says of the day. */
+const VIGENCIA =
+  /\b(?:entrara|entraran|comenzara|comenzaran|regira|regiran|tendra|tendran|surtira|surtiran|rige|rigen)\s+(?:en\s+)?(?:vigencia|vigor|efectos?|a\s+regir)?\s*(?:a\s+partir\s+del?|desde\s+el|el\s+dia|el|a\s+los)\s+([^.;]{0,160})/u;
 /**
  * Procedure dates from the text. `publicationDate` is the gazette edition's date (the source's own date for the item).
  * Entry into force: an explicit clause wins; otherwise art. 5 CCyC — “las leyes rigen después del octavo día de su
  * publicación oficial” — with art. 6 counting (the publication day is excluded), so the first day in force is
- * publication + 9 days. That default is returned with basis `legal_default`, never as stated by the text.
+ * publication + 9 days. That default is returned with basis `legal_default`, never as stated by the text; a clause that
+ * cannot be read as a date gives none, nor does one that only `whole` has: there `text` is what is confirmed of it.
  */
-export function argentineLifecycle(input: { text: string; publicationDate: string | null }): ArLifecycle {
+export function argentineLifecycle(input: { text: string; publicationDate: string | null; whole?: string }): ArLifecycle {
   const text = input.text.slice(0, 200_000);
   const folded = foldKeepingPositions(text);
   let sanction: ArDate | null = null;
@@ -304,9 +318,7 @@ export function argentineLifecycle(input: { text: string; publicationDate: strin
       signature = { date: date.date, raw: clip(original(text, folded, heading.index!, heading[0].length + date.index + date.length)) };
   }
   let vigencia: ArLifecycle["vigencia"] = null;
-  const clause = folded.match(
-    /\b(?:entrara|entraran|comenzara|comenzaran|regira|regiran|tendra|tendran|surtira|surtiran|rige|rigen)\s+(?:en\s+)?(?:vigencia|vigor|efectos?|a\s+regir)?\s*(?:a\s+partir\s+del?|desde\s+el|el\s+dia|el|a\s+los)\s+([^.;]{0,160})/u,
-  );
+  const clause = folded.match(VIGENCIA);
   if (clause && publication) {
     const tail = clause[1]!;
     const raw = clip(original(text, folded, clause.index!, clause[0].length).trim(), 300);
@@ -322,6 +334,8 @@ export function argentineLifecycle(input: { text: string; publicationDate: strin
       if (date && date.index < 12) vigencia = { date: date.date, raw, basis: "stated" };
     }
   }
-  if (!vigencia && publication) vigencia = { date: addDays(publication.date, 9), raw: publication.raw, basis: "legal_default" };
+  // The default holds where the text is silent, not where it says something these rules do not understand.
+  const silent = !clause && !VIGENCIA.test(foldKeepingPositions(input.whole?.slice(0, 200_000) ?? ""));
+  if (silent && publication) vigencia = { date: addDays(publication.date, 9), raw: publication.raw, basis: "legal_default" };
   return { sanction, promulgation, signature, publication, vigencia, targets: argentineTargets(text) };
 }

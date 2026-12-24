@@ -6,11 +6,12 @@
  *   acquisition) and structure (extraction and provisions). It adds to, never replaces, COLLECT_ENABLED,
  *   COLLECT_POLICY_ENABLED and the Owner's runtime holds; the policy list then says “试点范围更新中”.
  * - POLICY_MODEL_STAGES_ENABLED=true is required before any policy model purpose runs (policy_fulltext,
- *   policy_vision, policy_interpret, policy_verify, policy_group). The Owner set no budget cap on 2026-11-05; cost is bounded by design (modules/policy/README.md
+ *   policy_interpret, policy_verify, policy_group). The Owner set no budget cap on 2026-11-05; cost is bounded by design (modules/policy/README.md
  *   “成本设计”): translation memory, change-only interpretation, deterministic verification and grouping, and paid
  *   calls only in the provider's off-peak hours. MODEL_CALLS_ENABLED alone never starts these stages.
- * - POLICY_VISION_ENABLED=true is additionally required before a scanned original (no text layer) goes to the vision
- *   model. Without it such a revision is marked needs_manual and nothing is rendered or sent (法规线成本设计).
+ * - POLICY_VISION_ENABLED=true is additionally required before scans, pictures and Word files are sent to the paid
+ *   document recognition (TASK-1062, pipeline/reading/recognition.ts). Without it a document that needs them is marked
+ *   needs_manual and nothing is sent.
  * - POLICY_TRIAGE_ENFORCE=true lets the stored 法规初筛 answers (TASK-0921) decide publication: hide what the model judged
  *   not a mining instrument, release what the keyword gate wrongly refused, and add the Chinese title and importance.
  *   Off (the default) is the shadow: triage runs and is stored, publication stays exactly as the keyword gate decides,
