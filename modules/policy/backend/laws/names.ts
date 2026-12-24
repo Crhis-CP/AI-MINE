@@ -30,12 +30,13 @@ function proposed(title: string): string[] {
 /** 书名号后面只有这些，印发、公布的才是书名号里那一份；“……》实施细则的通知”“……》有关事项的公告”是另一份。 */
 const ISSUES_IT =
     /^(?:\s*[（(][^（）()]*[）)])*\s*(?:$|[.…。、等和及与并]|以及|[两二三四五六七八九十\d]+[个项部件份](?:规范性)?文件|(?:(?:强制性|推荐性)?(?:国家|行业|地方|团体)标准)?的?(?:通知|公告|通告|决定|命令|令|函|批复))/u,
-  /** “关于公布废止《……》等文件的公告”“关于发布修改《……》的决定”，也不是书名号里那几份。 */
-  UNDOES = /(?:废止|失效|撤销|修[改正订])\s*(?:《[^《》]+》[\s、和及与]*)+/gu;
+  /** “关于公布废止《……》等文件的公告”“关于发布修改《……》的决定”，也不是书名号里那几份；书名号里可以再有书名号。 */
+  UNDOES = /(?:废止|失效|撤销|修[改正订])\s*(?:印发|发布|公布)?\s*(?:《(?:[^《》]|《[^《》]*》)+》[\s、和及与]*)+/gu,
+  UNDONE = /^(?:废止|失效|撤销|修[改正订])/u;
 /** 正式文件的标题说的是哪几份，照标题的写法，不带书名号：印发、公布别的文件的，是那几份；不是的，就是它自己。 */
 export function titleNames(title: string): string[] {
   const said = title.replace(UNDOES, plainName);
-  return ownNames(ISSUES_IT.test(said.slice(said.lastIndexOf("》") + 1)) ? said : plainName(said));
+  return ownNames(ISSUES_IT.test(said.slice(said.lastIndexOf("》") + 1)) ? said : plainName(said)).filter((name) => !UNDONE.test(name));
 }
 /**
  * 标题说的是哪几份规定，不带国名、阶段和“关于”前面的机关名，草案和正式文件靠它对上。“关于做好《……》实施工作的通知”

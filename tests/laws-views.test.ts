@@ -792,10 +792,10 @@ const NAMED: Register = {
 const issued = (id: string, published: string, more: object) =>
   inLibrary(id, `https://gov.invalid/${id}`, { authority: { id: "a", name: "阿根廷总统府" }, published_time: time("published", published), ...more });
 /** 库里新来的总统令，动了第 200/2026 号。 */
-const acting = (relation: object, effective: string, more: object = {}) => {
+const acting = (relation: Partial<Policy["relationships"][number]>, effective: string, more: object = {}) => {
   const { legal_state } = fixture("basic-facts"),
     begins = time("effective", effective, "原文写明的施行日期"),
-    cited = "Decreto N° 200/2026";
+    cited = relation.target_citation ?? "Decreto N° 200/2026";
   const arrangement = { text: "原文写明的施行安排", time: begins, occurrence: "planned", scope: null, condition: null, evidence_ids: [], kind: "effective" };
   return issued("pol_new", "2026-12-10", {
     title: "改示例年费",
@@ -934,27 +934,34 @@ test("新文件可能废止了一份，说不准：那套规定里也看得到�
   );
   const next = progress.items.find(({ id }) => id === "fees")!.next.map(({ what }) => what);
   assert.ok(next.includes("总统令 300/2026：开始施行"), next.join("\n"));
+  // 引用只写了号，那句原文里写着年份：就是那一年的。
+  const evidence = [{ ...fixture("complete").evidence[0], evidence_id: "e1", excerpt: "Derógase el Decreto N° 200/2026" }];
+  const full = acting({ relation: "repeals", target_citation: "Decreto N° 200" }, "2027-02-01", { evidence }).entry;
+  assert.deepEqual(read(NAMED, "2026-12-23", { entries: [full], withdrawn: [] }).relations.later.get("raise")!.ended, { by: "pol_new", on: "2027-02-01" });
 });
+
+const rewrite = ({ documents, ...rest }: Register, change: (row: LawDocument) => LawDocument): Register => ({ ...rest, documents: documents.map(change) });
+/** 库里新来的那份总统令，后来整理进了底账。 */
+const WORKED: Register = {
+  ...NAMED,
+  documents: [
+    ...NAMED.documents,
+    doc("new", "2026-12-10", {
+      url: "https://gov.invalid/pol_new",
+      number: "300/2026",
+      added: "2026-12-22",
+      changes: [{ rule: "fee", change: "changed", now: "每年 260 比索", ...said }],
+    }),
+  ],
+};
+const step = (laws: Laws, id: string, by: RegExp) => progressView(laws, [id]).items[0]!.developments.filter(({ fact_id }) => by.test(fact_id));
 
 test("新文件整理进底账以后，追踪的人看过的几步还是那几步；库里没报过的才算新的", () => {
   const today = "2026-12-23";
-  const step = (laws: Laws, id: string, by: RegExp) => progressView(laws, [id]).items[0]!.developments.filter(({ fact_id }) => by.test(fact_id));
-  const worked: Register = {
-    ...NAMED,
-    documents: [
-      ...NAMED.documents,
-      doc("new", "2026-12-10", {
-        url: "https://gov.invalid/pol_new",
-        number: "300/2026",
-        added: "2026-12-22",
-        changes: [{ rule: "fee", change: "changed", now: "每年 260 比索", ...said }],
-      }),
-    ],
-  };
   const seen = acting({ relation: "updates", target_clause: "第2条" }, "2026-12-12");
   assert.equal(seen.entry.since, "2026-10-09");
   const library = { entries: [seen.entry], withdrawn: [] };
-  const [before, after] = [read(NAMED, today, library), read(worked, today, library)];
+  const [before, after] = [read(NAMED, today, library), read(WORKED, today, library)];
   assert.equal(after.byId.get("pol_new")!.listed.id, "new");
   for (const [id, by] of [
     ["raise", /^amended_/],
@@ -972,22 +979,17 @@ test("新文件整理进底账以后，追踪的人看过的几步还是那几�
   const own = (laws: Laws) => step(laws, "pol_new", /./).map((one) => [one.fact_id, one.first_public_at]);
   assert.deepEqual([own(after), own(before).length], [own(before), 1]);
   // 核对旧文件时新文件已经在库里，那时没在旧文件的页面上报过：整理进底账那天才算新的。
-  const checkedLater = ({ documents, ...rest }: Register): Register => ({
-    ...rest,
-    documents: documents.map((row) => (row.id === "raise" ? { ...row, checked: { ...row.checked, on: "2026-12-20" } } : row)),
-  });
+  const checkedLater = (register: Register) =>
+    rewrite(register, (row) => (row.id === "raise" ? { ...row, checked: { ...row.checked, on: "2026-12-20" } } : row));
   assert.deepEqual(
-    [NAMED, worked].map((register) =>
+    [NAMED, WORKED].map((register) =>
       step(read(checkedLater(register), today, library), "raise", /^amended_/).map((one) => [one.fact_id, one.first_public_at]),
     ),
     [[], [["amended_new", "2026-12-21T16:00:00.000Z"]]],
   );
   // 被它废止的一份只在库里：库里那份新文件没读出来的，整理时才写上，也算新的；读出来了的，照旧。
   const old = issued("pol_old", "2020-05-01", { title: "示例旧令", original_title: "Decreto 150/2020", instrument_number: "Decreto 150/2020" }).entry;
-  const ending: Register = {
-    ...worked,
-    documents: worked.documents.map((row) => (row.id === "new" ? { ...row, repeals: [{ title: "Decreto N° 150/2020" }] } : row)),
-  };
+  const ending = rewrite(WORKED, (row) => (row.id === "new" ? { ...row, repeals: [{ title: "Decreto N° 150/2020" }] } : row));
   for (const [relationships, known] of [
     [[], ["repealed_new", "2026-12-21T16:00:00.000Z"]],
     [undefined, ["repealed_pol_new", "2026-12-09T16:00:00.000Z"]],
@@ -1000,7 +1002,7 @@ test("新文件整理进底账以后，追踪的人看过的几步还是那几�
     );
   }
   // 库里那份没写明动了谁：读者没在这里见过，算新来的。
-  const quiet = read(worked, today, { entries: [acting({}, "2026-12-12", { relationships: [] }).entry], withdrawn: [] });
+  const quiet = read(WORKED, today, { entries: [acting({}, "2026-12-12", { relationships: [] }).entry], withdrawn: [] });
   for (const [id, by] of [
     ["raise", "amended_new"],
     ["fees", "published_new"],
@@ -1010,4 +1012,45 @@ test("新文件整理进底账以后，追踪的人看过的几步还是那几�
       [[by, "2026-12-21T16:00:00.000Z"]],
       id,
     );
+});
+
+test("新文件在库里时写的是一种，整理进底账才看出是另一种：是新的一步，读者还没见过", () => {
+  const today = "2026-12-23";
+  /** 整理以前、以后，读者在 id 那一份的追踪里看到它的哪几步。 */
+  const seen = (entry: Library["entries"][number], id: string, before: Register, after: Register) =>
+    [before, after].map((register) =>
+      step(read(register, today, { entries: [entry], withdrawn: [] }), id, /_(?:pol_)?(?:new|final)$/).map(({ fact_id }) => fact_id),
+    );
+  // 库里写的是改了几条，整理时看出是整份废止。
+  const ends = rewrite(WORKED, (row) => (row.id === "new" ? { ...row, repeals: [{ title: "第200/2026号总统令", document: "raise" }] } : row));
+  const amending = acting({ relation: "updates", target_clause: "第2条" }, "2026-12-12").entry;
+  assert.deepEqual(seen(amending, "raise", NAMED, ends), [["amended_pol_new"], ["repealed_new"]]);
+  // 决议各机关各排各的号：库里那份看不出是哪个机关的，那时没写它改了几条，整理时才写明机关。
+  const MINING = "阿根廷经济部矿业秘书处";
+  const resolutions = (register: Register) =>
+    rewrite(register, (row) =>
+      ["raise", "new"].includes(row.id) ? { ...row, instrument: "部门决议", authority: MINING, original_title: `Resolución ${row.number}` } : row,
+    );
+  for (const [name, was, is] of [
+    [MINING, ["amended_pol_new"], ["amended_pol_new"]],
+    ["SECRETARÍA DE EJEMPLO", [], ["amended_new"]],
+  ] as const) {
+    const { entry } = acting({ relation: "updates", target_citation: "Resolución N° 200/2026", target_clause: "第2条" }, "2026-12-12", {
+      authority: { id: "a", name },
+      original_title: "Resolución 300/2026",
+      instrument_label: "部门决议",
+      instrument_number: "Resolución 300/2026",
+    });
+    assert.deepEqual(seen(entry, "raise", resolutions(NAMED), resolutions(WORKED)), [was, is], name);
+  }
+  // 草案的正式文本，库里的标题只有令号，那时认不出；整理时才写全了标题。
+  const FORMAL = "关于印发《示例年费管理办法》的通知";
+  const final = doc("final", "2026-12-20", { title: FORMAL, url: "https://gov.invalid/pol_final", added: "2026-12-22" });
+  for (const [title, was, is] of [
+    [FORMAL, ["final_pol_final"], ["final_pol_final"]],
+    ["示例部令第20号", [], ["final_final"]],
+  ] as const) {
+    const { entry } = issued("pol_final", "2026-12-20", { title, original_title: title });
+    assert.deepEqual(seen(entry, "draft", NAMED, { ...NAMED, documents: [...NAMED.documents, final] }), [was, is], title);
+  }
 });

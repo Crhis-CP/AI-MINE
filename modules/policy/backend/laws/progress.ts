@@ -45,9 +45,12 @@ function ownSteps(entry: LawEntry, index: RegisterIndex, today: string): Happeni
   return steps.length ? steps : [{ id: "listed", title: "收进本站", day: since ?? today, since, document: null }];
 }
 
-/** 一份文件带来的一步用什么编号、算哪天来的。told：它还只在库里时就报过这一步，整理进底账以后照旧，读者看过的不再当成新的。 */
+/**
+ * 一份文件带来的一步用什么编号、算哪天来的。told：它还只在库里时就报过这一步，整理进底账以后照旧，读者看过的不再当成新的。
+ * 那时写的是“改了几条”、整理时才看出整份废止的，是新的一步。
+ */
 function broughtBy({ listed, since, twin }: LawEntry, told: boolean): { by: string; since: string | null } {
-  return told && twin?.since && since && twin.since <= since ? { by: twin.id, since: twin.since } : { by: listed.id, since };
+  return told && twin?.since && since && twin.since <= since ? { by: twin.listed.id, since: twin.since } : { by: listed.id, since };
 }
 
 /** 别的文件对它做的：废止、改了几条、出了正式文件、又有新的征求意见稿、同一个项目又有一份。 */
@@ -57,8 +60,11 @@ function laterSteps(document: LawDocument, { reading: { index, today }, byId, re
     .filter((other) => other.dates.published >= document.dates.published && other.dates.published <= today)
     .map((other) => {
       const { label, headline } = documentRef(other, index),
-        { by, since } = broughtBy(byId.get(other.id)!, !!relations.told.get(other.id)?.has(document.id));
-      const step = (id: string, title: string): Happening => ({ id: `${id}_${by}`, title, day: other.dates.published, since, document: other.id });
+        told = relations.told.get(other.id)?.get(document.id);
+      const step = (id: string, title: string): Happening => {
+        const { by, since } = broughtBy(byId.get(other.id)!, told === id || (!!told && id === "followed"));
+        return { id: `${id}_${by}`, title, day: other.dates.published, since, document: other.id };
+      };
       if (end?.by === other) return step("repealed", `被${spaced(label)}废止${waited(other.dates.published, end.on) ? `，${dayText(end.on)}起` : ""}`);
       if (other.kind === "draft") return step("draft", `有了新的征求意见稿：${headline}`);
       if (document.kind === "draft") return step("final", `正式文件公布：${headline}`);
@@ -73,7 +79,7 @@ function newsSteps({ listed, times }: LawEntry, { byId, relations }: Laws): Happ
   const step = (id: string, document: string, title: (label: string, other: LawEntry) => string): Happening[] => {
     const other = byId.get(document)!,
       { published } = other.times,
-      { by, since } = broughtBy(other, !!relations.told.get(document)?.has(listed.id));
+      { by, since } = broughtBy(other, relations.told.get(document)?.get(listed.id) === id);
     return published ? [{ id: `${id}_${by}`, title: title(spaced(other.ref.label), other), day: published, since, document }] : [];
   };
   return [
@@ -91,7 +97,7 @@ function newsSteps({ listed, times }: LawEntry, { byId, relations }: Laws): Happ
 const setSteps = (set: string, entries: readonly LawEntry[], { reading: { index, today }, relations }: Laws): Happening[] =>
   entries.flatMap((entry) => {
     const { id } = entry.listed;
-    const moved = [...(relations.told.get(id) ?? [])].some((other) => index.setsOf.get(other)?.some((one) => one.id === set));
+    const moved = [...(relations.told.get(id)?.keys() ?? [])].some((other) => index.setsOf.get(other)?.some((one) => one.id === set));
     const { by, since } = broughtBy(entry, moved);
     return ownSteps({ ...entry, since }, index, today).map((step) => ({
       ...step,

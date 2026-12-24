@@ -5,6 +5,7 @@ import type { LawDay, LawListed, LawStatus } from "@amp/contracts/http/laws";
 
 export interface LawTimes {
   kind: "rule" | "draft" | "project";
+  signed: string | null;
   published: string | null;
   effective: string | null;
   comment_until: string | null;

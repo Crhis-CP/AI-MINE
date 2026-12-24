@@ -32,8 +32,8 @@ export interface LawEntry {
   readonly since: string | null;
   readonly ref: LawDocumentRef;
   readonly acts: readonly LawAct[];
-  /** 底账的，库里也有的同一份：在那边的编号、哪天起能看到、写明动了谁。 */
-  readonly twin: (Pick<LawEntry, "since" | "acts"> & { readonly id: string }) | null;
+  /** 底账的，库里也有的同一份，照它自己的样子。 */
+  readonly twin: LawEntry | null;
   /** 搜索用，越靠前越要紧。 */
   readonly text: readonly string[];
 }

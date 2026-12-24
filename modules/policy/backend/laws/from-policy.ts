@@ -136,6 +136,7 @@ export function policyEntry(card: PolicyCard, detail: Particulars | null, langua
   const read = written || (interpreted && !starts.some(inferred));
   const times = {
     kind: draft ? ("draft" as const) : project ? ("project" as const) : ("rule" as const),
+    signed: detail && only(detail, "signed"),
     published: ref.published,
     effective: effective && (read || inForce || effective > today) ? effective : null,
     comment_until: on("comment"),
@@ -306,7 +307,7 @@ export function policyBrief(policy: Policy, entry: LawEntry, today: string, arou
   const quoted = (ids: readonly string[], clause: string | null) => evidenceOf(policy, ids, language, clause);
   return {
     ...entry.listed,
-    signed: only(policy, "signed"),
+    signed: entry.times.signed,
     expires: entry.times.expires,
     checked_on: null,
     why: null,

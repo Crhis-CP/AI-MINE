@@ -71,10 +71,11 @@ function daysOf(document: LawDocument, index: RegisterIndex, today: string): Law
 }
 
 /** twin 是库里的同一份文件；库里没有就不给。 */
-export function registerEntry(document: LawDocument, index: RegisterIndex, today: string, twin?: Pick<LawEntry, "listed" | "since" | "acts">): LawEntry {
+export function registerEntry(document: LawDocument, index: RegisterIndex, today: string, twin: LawEntry | null = null): LawEntry {
   const { dates, project } = document;
   const times = {
     kind: document.kind,
+    signed: dates.signed ?? null,
     published: dates.published,
     effective: dates.effective ?? null,
     comment_until: dates.comment_until ?? null,
@@ -139,7 +140,7 @@ export function registerEntry(document: LawDocument, index: RegisterIndex, today
       document.kind === "draft"
         ? []
         : (document.repeals ?? []).map(({ title }) => ({ relation: "repeals" as const, citation: title, clause: null, quote: null, target: null })),
-    twin: twin ? { id: twin.listed.id, since: twin.since, acts: document.kind === "draft" ? [] : twin.acts } : null,
+    twin,
     text: [
       [document.headline, document.title, ref.label, lawLabel(document.instrument, document.number, ""), project?.name],
       steps.map((step) => [itemOf(step), ...(step.history?.rule.words ?? []), step.change.now].filter(Boolean).join(" ")),
@@ -255,7 +256,7 @@ export function registerBrief(document: LawDocument, entry: LawEntry, index: Reg
   const end = index.ended.get(document.id);
   return {
     ...entry.listed,
-    signed: document.dates.signed ?? null,
+    signed: entry.times.signed,
     expires: document.dates.expires ?? null,
     checked_on: document.checked.on,
     why: why ? { text: why.text, quote: why.quote, quote_language: document.language, quote_from: sourceOf(document, why.in) } : null,
