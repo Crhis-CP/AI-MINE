@@ -92,7 +92,7 @@ export async function recheckAttachments(
       const mediaType = response.headers.get("content-type");
       if (response.url !== url || response.status !== 200 || !response.body.length) failed.push(url);
       // A web page where a file was: a maintenance or error notice sent as 200, not a new edition of the file.
-      else if (isHtml(mediaType) && !isHtml(archived.mediaType)) failed.push(url);
+      else if (archived.body && isHtml(mediaType) && !isHtml(archived.mediaType)) failed.push(url);
       else if (!sameFile(archived, response.body, mediaType)) changed = true;
     } catch (error) {
       // Waiting for the host's turn: the job resumes with what it has read.

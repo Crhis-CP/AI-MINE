@@ -17,6 +17,7 @@ import { promptText, promptVersion } from "@amp/backend/editorial/prompts";
 import { PolicyRunStaleError } from "../core/processing-control.ts";
 import { readPolicyFulltextRun, assertPolicyRunCurrent, type FulltextRun } from "./fulltext-store.ts";
 import { validatePolicyFulltextCandidate } from "./fulltext-candidate.ts";
+import { readPolicyMetadataObservation } from "../core/metadata.ts";
 import { provenFulltextCandidates } from "./translation-memory.ts";
 import {
   executePolicyInterpretation,
@@ -64,6 +65,7 @@ export type FinishedInterpretation = InterpretationOutput & {
   models: string[];
   modelEvidenceComplete: boolean;
   related: RelatedPolicy[];
+  document: Told;
   contentHash: string;
   requestsAttempted: number;
 };
@@ -116,6 +118,16 @@ async function basisFor(run: FulltextRun, recipeVersion: string, pinned?: string
     models.push(proof ? policyModelEvidence(proof) : { ...item, configurationHash: null });
   }
   return { previous, models };
+}
+type Told = { title: string; number: string | null; authority: string | null; documentType: string | null };
+/** What the model is told the document is: what its page prints. A stored result keeps what its model was told, so that a replay asks the very same. */
+async function documentTold(run: FulltextRun, stored: Record<string, unknown> | null | undefined): Promise<Told> {
+  const { officialTitle, identity } = run.snapshot.manifest,
+    archived = { title: officialTitle, number: identity.documentNumber, authority: identity.authority, documentType: identity.documentType };
+  if (stored) return (stored.document as Told | undefined) ?? archived;
+  const meta = await readPolicyMetadataObservation(run.plan.context.expressionId);
+  if (meta?.documentRevisionId !== run.snapshot.revisionId) return archived;
+  return { title: meta.originalTitle, number: meta.documentNumber, authority: meta.issuer, documentType: meta.instrumentType };
 }
 function prepared(run: FulltextRun, recipeVersion: string, stage: InterpretationStage): PreparedPolicyInput {
   const resources = [...new Set(stage.parts.map((part) => part.resourceUrl))].map((url) => {
@@ -196,6 +208,7 @@ async function runInterpretation(
   const stored = await storedInterpretation(storage);
   const pinned = (stored?.output?.changes as { basis?: string | null } | undefined)?.basis ?? undefined;
   const basis = await basisFor(run, recipeVersion, pinned);
+  const document = await documentTold(run, stored?.output);
   const models = [...loaded.models, ...(basis?.models ?? [])],
     inflight = new Map<string, InterpretationStage>();
   const gateway = createPolicyGateway({
@@ -274,12 +287,12 @@ async function runInterpretation(
         fulltext,
         recipeVersion,
         identity: {
-          title: run.snapshot.manifest.officialTitle,
-          number: run.snapshot.manifest.identity.documentNumber,
+          title: document.title,
+          number: document.number,
           jurisdiction: run.snapshot.manifest.identity.jurisdiction,
           sequence: run.snapshot.sequence,
         },
-        context: { authority: run.snapshot.manifest.identity.authority ?? null, documentType: run.snapshot.manifest.identity.documentType ?? null },
+        context: { authority: document.authority, documentType: document.documentType },
         related,
         previous: basis?.previous ?? null,
       },
@@ -297,6 +310,7 @@ async function runInterpretation(
       modelEvidence: uniqueModels,
       ...policyModelQualification(uniqueModels),
       related,
+      document,
     };
     await assertPolicyRunCurrent(run);
     const contentHash = options.readOnly ? sha256(stableJson(result)) : await finishInterpretation(storage, output.status, result);

@@ -72,9 +72,10 @@ test("acquire stores exact originals; HTML keeps table and tail; a PDF's text la
 });
 
 test("fetch denied or out-of-scope attachment never reaches that address; official metadata and private persistence cannot bypass permission", async () => {
-  const foreign = pages(html.replace("/annex.pdf", "https://other.invalid/annex.pdf"));
-  await assert.rejects(acquirePolicyOriginal(input(), profile, foreign.get), /permission denied/);
+  const foreign = pages(html.replace("/annex.pdf", "https://other.invalid/annex.pdf")),
+    without = await acquirePolicyOriginal(input(), profile, foreign.get);
   assert.deepEqual(foreign.calls, [url]);
+  assert.deepEqual(readingNotices(await extractPolicyOriginal(without.expressionId, profile)), ["正文里链接的“Required annex”没有取回，没有读。"]);
   const current = (await readCurrentSourcePolicy(sourceId))!;
   await saveSourcePolicy(
     sourceId,
@@ -88,7 +89,7 @@ test("fetch denied or out-of-scope attachment never reaches that address; offici
   const stopped = pages();
   await assert.rejects(acquirePolicyOriginal({ ...input(), permissionVersion: 2 }, profile, stopped.get), /fetch/);
   assert.deepEqual(stopped.calls, []);
-  assert.equal((await sql`SELECT count(*)::int AS n FROM policy.document_revisions WHERE source_id=${sourceId}`)[0].n, 0);
+  assert.equal((await sql`SELECT count(*)::int AS n FROM policy.document_revisions WHERE source_id=${sourceId}`)[0].n, 1);
 });
 
 test("no limit ever shortens a text: the document itself stops, an attachment is left out and named", async () => {
@@ -104,7 +105,7 @@ test("no limit ever shortens a text: the document itself stops, an attachment is
   assert.equal(tinyText.state, "blocked_capacity");
   assert.ok(tinyText.resources.every((resource) => !resource.nodes.length));
   const tooMany = await acquirePolicyOriginal({ ...input(), expectedHead: saved.revisionId }, { ...profile, maxResources: 1 }, pages().get);
-  assert.equal(tooMany.state, "blocked_capacity");
+  assert.deepEqual(readingNotices(await extractPolicyOriginal(tooMany.expressionId, profile)), ["正文里链接的“Required annex”没有取回，没有读。"]);
 });
 
 test("what cannot be read now holds the document or is told; bare text is read like a paragraph", async () => {
@@ -127,7 +128,7 @@ test("what cannot be read now holds the document or is told; bare text is read l
   assert.match(garbled.resources[0]!.gaps.join(" "), /字符完整性/);
   const picture = await read("picture", '<article><p>Valid text</p><img src="/chart.png"></article>');
   assert.equal(picture.state, "extracted");
-  assert.deepEqual(readingNotices(picture), ["正文里有 1 张图片没有取到，图里的文字没有读。"]);
+  assert.deepEqual(readingNotices(picture), ["正文里的图片打开是一个网页，不是文件，没有读。"]);
   const bare = await read("bare", "<article>Bare direct text<p>Valid text</p></article>");
   assert.equal(bare.state, "extracted");
   assert.deepEqual(

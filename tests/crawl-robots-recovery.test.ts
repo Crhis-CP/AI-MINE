@@ -124,6 +124,19 @@ test("robots recovery keeps new redirect checkpoints across a host delay longer 
   assert.equal(calls.filter((url) => url === f.url).length, 1);
 });
 
+test("a site that sends robots.txt to its own not-found page has no robots rules", async () => {
+  const f = await fixture(),
+    calls: string[] = [];
+  const page = await resume(f, () =>
+    f.run(async (url) => {
+      calls.push(new URL(url).pathname);
+      return url.endsWith("/robots.txt") ? reply(url, 302, "", { location: "/404/index.shtml" }) : reply(url, 200, "Article");
+    }),
+  );
+  assert.equal(page.text(), "Article");
+  assert.deepEqual(calls, ["/robots.txt", new URL(f.url).pathname]);
+});
+
 const boundaries: { name: string; status: number; body: string; headers: Record<string, string>; code: string }[] = [
   { name: "disallow", status: 200, body: "User-agent: *\nDisallow: /article", headers: {}, code: "robots_disallowed" },
   { name: "challenge", status: 200, body: "<html><title>Just a moment</title></html>", headers: { "content-type": "text/html" }, code: "crawl_challenge" },

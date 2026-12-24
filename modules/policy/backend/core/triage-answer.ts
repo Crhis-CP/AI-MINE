@@ -88,9 +88,9 @@ async function keywordView(input: { expressionId: string; revisionId: string; so
   const gate = classifyInstrument({
     title: meta.originalTitle,
     number: meta.documentNumber,
-    issuer: meta.authority,
+    issuer: meta.issuer,
     excerpt: text.slice(0, 8000),
-    documentType: meta.documentType,
+    documentType: meta.instrumentType,
     language: expression?.language ?? null,
     sourceId: input.sourceId,
   });

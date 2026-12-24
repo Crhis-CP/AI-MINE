@@ -7,7 +7,7 @@
 import { sql } from "@amp/backend/db";
 import { classifyInstrument, INSTRUMENT_GATE_REASON_ZH, type InstrumentGateResult } from "../core/instrument-gate.ts";
 import { readCachedPolicyText } from "../core/provision-store.ts";
-import { observedPolicyDocumentType } from "../core/metadata.ts";
+import { archivedPolicyDocument } from "../core/metadata.ts";
 import { applyInstrumentGate } from "./policies-publish.ts";
 import { audit } from "@amp/backend/admin/auth";
 import { gateWithTriage, listTriagedRevisions, readLatestPolicyTriage, triageWantsComplete } from "../core/triage-answer.ts";
@@ -49,16 +49,17 @@ const bump = (map: Record<string, number>, key: string) => {
   map[key] = (map[key] ?? 0) + 1;
 };
 
-/** The gate's answer for one stored document (newest edition, the document type observed with that revision, cached text). */
+/** The gate's answer for one stored document (newest edition, the issuing body and kind its page prints, cached text). */
 export async function gateStoredDocument(row: Pick<Row, "card" | "source_language" | "source_id" | "native_revision_id">) {
   const text = await readCachedPolicyText(row.native_revision_id);
-  const documentType = await observedPolicyDocumentType(row.native_revision_id);
+  const document = await archivedPolicyDocument(row.native_revision_id);
   return classifyInstrument({
     title: row.card?.original_title ?? "",
     number: row.card?.instrument_number ?? null,
-    issuer: row.card?.authority.name ?? null,
+    // The card has the body's name in Chinese; the gate knows it by its own.
+    issuer: document?.issuer ?? row.card?.authority.name ?? null,
     excerpt: text.slice(0, 8000),
-    documentType,
+    documentType: document?.instrumentType ?? null,
     language: row.source_language,
     sourceId: row.source_id,
   });

@@ -115,41 +115,70 @@ test("a file generated anew on request is the same file; new text, or a file ove
   }
 });
 
-test("through the crawl queue, a file that never answers ends the check instead of repeating it, and the others are read next time", async () => {
-  const f = await withAttachments();
-  let clock = Date.parse("2030-01-15T12:00:00Z");
-  /** One recheck as the worker runs it: every wait resumes the same session at its time. */
-  const recheck = async (round: number) => {
-    const source = (await readSourceDateContext(f.sourceId))!;
-    f.asked.length = 0;
-    const get = async (url: string) =>
+let clock = Date.parse("2030-01-15T12:00:00Z");
+/** One capture as the worker runs it, an hour after the last: every wait resumes the same session at its time. */
+async function queued(f: Awaited<ReturnType<typeof withAttachments>>) {
+  const source = (await readSourceDateContext(f.sourceId))!;
+  f.asked.length = 0;
+  clock += 3600_000;
+  const scope = `attachments:${f.sourceId}:${clock}`,
+    get = async (url: string) =>
       url.endsWith("/robots.txt") ? { status: 404, url, headers: new Headers(), body: Buffer.from("none"), text: () => "none" } : f.get(url);
-    for (let turn = 1; turn <= 12; turn++) {
-      try {
-        const result = await withSourceCrawl(source, `attachments:${f.sourceId}:${round}`, () => capturePolicyMaterial(f.sourceId, f.materialId, crawlFetch), {
-          get,
-          now: () => new Date(clock),
-        });
-        if (result.status !== "captured") assert.fail(result.status);
-        return result;
-      } catch (error) {
-        if (!(error instanceof CrawlDeferred)) throw error;
-        clock = Math.max(clock + 1, error.retryAt.getTime());
-      }
+  for (let turn = 1; turn <= 12; turn++) {
+    try {
+      const result = await withSourceCrawl(source, scope, () => capturePolicyMaterial(f.sourceId, f.materialId, crawlFetch), {
+        get,
+        now: () => new Date(clock),
+      });
+      if (result.status !== "captured") assert.fail(result.status);
+      return result;
+    } catch (error) {
+      if (!(error instanceof CrawlDeferred)) throw error;
+      clock = Math.max(clock + 1, error.retryAt.getTime());
     }
-    assert.fail("the recheck never finished");
-  };
-  const first = await recheck(1);
+  }
+  assert.fail("the capture never finished");
+}
+
+test("through the crawl queue, a file that never answers ends the check instead of repeating it, and the others are read next time", async () => {
+  const f = await withAttachments(),
+    first = await queued(f);
   f.answers["/annex-a.pdf"] = new Error("socket hang up");
   f.answers["/annex-b.pdf"] = "annex B, second edition";
-  clock += 3600_000;
-  assert.equal((await recheck(2)).revisionId, first.revisionId);
+  assert.equal((await queued(f)).revisionId, first.revisionId);
   assert.equal(f.asked.filter((path) => path === "/annex-a.pdf").length, 1, "asked once, not on every resume");
   assert.deepEqual(await check(first.expressionId), {
     status: "incomplete",
     failed: ["https://source.invalid/annex-b.pdf", "https://source.invalid/annex-a.pdf"],
   });
-  clock += 3600_000;
-  assert.notEqual((await recheck(3)).revisionId, first.revisionId);
+  assert.notEqual((await queued(f)).revisionId, first.revisionId);
   assert.deepEqual(await bodies(first.expressionId), ["annex A, comments until 20 January", "annex B, second edition"]);
+});
+
+test("through the crawl queue, a first capture does not wait on a file that never answers either; the next one starts with the others", async () => {
+  const f = await withAttachments();
+  f.answers["/annex-a.pdf"] = new Error("socket hang up");
+  const first = await queued(f);
+  assert.equal(f.asked.filter((path) => path === "/annex-a.pdf").length, 1);
+  assert.deepEqual(await bodies(first.expressionId), [null, null]);
+  await queued(f);
+  assert.deepEqual(f.asked.slice(1), ["/annex-a.pdf"]);
+  await queued(f);
+  assert.deepEqual(f.asked.slice(1), ["/annex-b.pdf", "/annex-a.pdf"]);
+  assert.deepEqual(await bodies(first.expressionId), [null, "annex B"]);
+});
+
+test("through the crawl queue, an archived file that never answers and one the source has only now learned to find do not keep the job at it", async () => {
+  const f = await withAttachments(),
+    takes = (files: number) =>
+      sql`UPDATE sources SET config=jsonb_set(config,'{policyProfile,extraction,maxResources}',${sql.json(files + 1)}) WHERE id=${f.sourceId}`;
+  await takes(1);
+  const first = await queued(f);
+  assert.deepEqual(await bodies(first.expressionId), ["annex A, comments until 20 January"]);
+  await takes(2);
+  f.answers["/annex-a.pdf"] = new Error("socket hang up");
+  await queued(f);
+  assert.equal(f.asked.filter((path) => path === "/annex-a.pdf").length, 1);
+  await queued(f);
+  assert.deepEqual(await bodies(first.expressionId), ["annex A, comments until 20 January", "annex B"]);
 });

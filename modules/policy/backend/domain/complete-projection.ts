@@ -30,6 +30,8 @@ export function completePolicy(
   discoveredAt: string | null = null,
   /** What of the document was not read, or was recognised from pictures: it goes before what the document leaves open. */
   notices: readonly string[] = [],
+  /** Where readers are sent for the file a quote is from. */
+  link = (url: string) => url,
 ) {
   const c = refs(candidate, evidenceIds) as Candidate,
     force = { whole: "yes", partial: "partial", not_in_force: "no", unknown: "unknown" } as const;
@@ -48,7 +50,8 @@ export function completePolicy(
     relationships: c.relationships.map((r) => ({ ...r, target_policy_id: null })),
     gaps: [...new Set([...notices, ...c.gaps])].slice(0, 5),
     evidence: candidate.evidence.map((e) => {
-      const part = run.plan.parts.find((p) => p.partId === e.part_id)!;
+      const part = run.plan.parts.find((p) => p.partId === e.part_id)!,
+        url = link(part.resourceUrl);
       const annotation = e.annotation_id ? part.annotations?.find((a) => a.annotation_id === e.annotation_id) : null;
       return {
         ...(annotation
@@ -64,8 +67,8 @@ export function completePolicy(
           source_id: run.snapshot.sourceId,
           publisher: basic.authority,
           title_original: basic.original_title,
-          original_url: part.resourceUrl,
-          insecure_transport: part.resourceUrl.startsWith("http:"),
+          original_url: url,
+          insecure_transport: url.startsWith("http:"),
           published_time: basic.published_time,
         },
         locator: annotation?.locator ?? part.nodePath,

@@ -136,9 +136,14 @@ function chinese(blocks: readonly AnnexBlock[]): SpokenAnnexes {
     // The list at the end: "附件：1. …", and the entries that follow it in the same block or in the next ones.
     const head = ZH_LIST_HEAD.exec(text)?.[0] ?? (heading && !heading[2] && !heading[3] && isEntry(next) ? text : null);
     if (head !== null || (entries && isEntry(text))) {
-      entries = true;
       const list = text.slice(head?.length ?? 0),
         marks = [...list.matchAll(ZH_ENTRY)];
+      // "附：" and under it "1. 关于…的内容：" with what it introduces: no name of a file, the annex itself stands here.
+      if (head !== null && /:\s*$/u.test(list || next || "")) {
+        inBody.push("");
+        continue;
+      }
+      entries = true;
       for (const [at, mark] of marks.entries()) own(keyOf(mark[1]!), list.slice(mark.index + mark[0].length, marks[at + 1]?.index).trim());
       if (!marks.length) own("", list);
       continue;
