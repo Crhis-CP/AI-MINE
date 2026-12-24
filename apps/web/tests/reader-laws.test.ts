@@ -331,7 +331,7 @@ test("a headline breaks where its words end, and a number stays with what it cou
   const parts = (title: string) => titleParts(hold(title)).map(plain);
   assert.ok(parts("2027 年采矿年费涨到每个矿区 23,624 比索").some((part) => part.startsWith("每个")));
   for (const [title, whole] of [
-    ["非煤矿山安全怎么查、怎么罚，正在征求意见到 2027年1月14日", "征求意见"],
+    ["非煤矿山安全怎么查、怎么罚，征求意见到 2027年1月14日", "征求意见"],
     ["买下非煤矿山以后，安全生产许可证要照延期的要求重新换", "非煤矿山"],
     ["争取 2025年底前，在产非煤矿山都用自己的采掘队伍或整体托管", "年底前"],
     ["维库尼亚铜矿换了免税进口清单（第 2 次），新增 23 个税号", "维库尼亚"],

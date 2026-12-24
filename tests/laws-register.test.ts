@@ -177,6 +177,18 @@ test("改错一个数、一个日子、漏了出处，都说得出是哪份文�
     wrong("ar-decreto-749-2024", (document) => (document.derived = { ...document.derived, "2": "bienales" })),
     ["ar-decreto-749-2024：derived 里的“2”，中文里说的不止一样（后面接着亿、期、年）：连单位一起写，例如“2 年”"],
   );
+  // 有没有效、定稿没有，页面每天照日期写；底账里写死一句，过一阵就和页首对不上。
+  for (const [stale, text] of [
+    ["没有定稿", "意见已经截止，还没有定稿。"],
+    ["还在用", "2009年公布，现在还在用。"],
+    ["去年", "分法和去年一样。"],
+  ] as const) {
+    const told = wrong("cn-ajzj-20", (document) => (document.summary = text));
+    assert.ok(
+      told.some((line) => line.includes(`摘要里的“${stale}”过一阵就不对了`)),
+      told.join("；"),
+    );
+  }
   // 以后补进来的要写哪天补的，追踪的读者才看得到它是新来的；首批的不写。
   for (const edit of [(document: LawDocument) => (document.dates = { published: "2027-01-05" }), (document: LawDocument) => (document.added = "2026-12-01")])
     assert.ok(wrong(target.id, edit).some((line) => line.includes("added 写补进底账的那天")));
