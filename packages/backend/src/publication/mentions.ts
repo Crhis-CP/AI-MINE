@@ -203,22 +203,25 @@ export function mentionByFold(folded: string): Mention | null {
   return byFold.get(folded) ?? null;
 }
 
+/**
+ * Looks for a name in a text that is already in lower case. What depends on the name alone is worked out here, so a
+ * name asked about many texts is prepared once.
+ */
+function finder({ kind, text, blockers }: Needle): (hay: string) => boolean {
+  const name = text.toLowerCase();
+  if (kind === "latin") {
+    const word = new RegExp(`(^|[^a-z0-9])${escapeReg(name)}([^a-z0-9]|$)`);
+    return (hay) => word.test(hay);
+  }
+  const cut = [...blockers].sort((a, b) => b.length - a.length).map((blocker) => blocker.toLowerCase());
+  // Cutting blockers out adds no character: a text without the name's first one cannot match.
+  return (hay) => hay.includes(name.charAt(0)) && cut.reduce((left, blocker) => left.replaceAll(blocker, ""), hay).includes(name);
+}
+
 export function textHits(searchText: string, needles: Needle[]): boolean {
   if (!searchText) return false;
   const hay = searchText.toLowerCase();
-  for (const needle of needles) {
-    if (needle.kind === "latin") {
-      const body = escapeReg(needle.text.toLowerCase());
-      if (new RegExp(`(^|[^a-z0-9])${body}([^a-z0-9]|$)`).test(hay)) return true;
-      continue;
-    }
-    let stripped = hay;
-    if (needle.kind === "guarded") {
-      for (const blocker of [...needle.blockers].sort((a, b) => b.length - a.length)) stripped = stripped.split(blocker.toLowerCase()).join("");
-    }
-    if (stripped.includes(needle.text.toLowerCase())) return true;
-  }
-  return false;
+  return needles.some((needle) => finder(needle)(hay));
 }
 
 /** Only a single-country topic changes geography scope; mixed business/company topics keep their meanings. */
@@ -227,14 +230,17 @@ export function topicJurisdiction(topicTags: string[] | null | undefined): strin
   return mention?.kind === "country" && JURISDICTIONS.some((row) => row.id === mention.id && row.kind === "country") ? mention.id : null;
 }
 
-export function matchesTopicTags(tags: string[], searchText: string, topicTags: string[], jurisdictions: string[] | null = null): boolean {
+/** Whether a report is in a topic, by its tags, its search text in lower case and its places. */
+export type TopicMatcher = (tags: string[], searchText: string, jurisdictions: string[] | null) => boolean;
+/** Made once per topic: the counts put every report to every topic, too often to look the topic's names up each time. */
+export function topicMatcher(topicTags: string[]): TopicMatcher {
   const country = topicJurisdiction(topicTags);
-  if (country) return jurisdictionDescendants(country).some((code) => jurisdictions?.includes(code));
-  if (topicTags.some((tag) => tags.includes(tag))) return true;
-  return topicTags.some((tag) => {
-    const mention = mentionByTag(tag);
-    return !!mention && textHits(searchText, mention.needles);
-  });
+  if (country) {
+    const codes = jurisdictionDescendants(country);
+    return (_tags, _searchText, jurisdictions) => codes.some((code) => jurisdictions?.includes(code));
+  }
+  const names = topicTags.flatMap((tag) => mentionByTag(tag)?.needles ?? []).map(finder);
+  return (tags, searchText) => topicTags.some((tag) => tags.includes(tag)) || names.some((named) => named(searchText));
 }
 
 function preferredAliases(mention: Mention) {

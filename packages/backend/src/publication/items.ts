@@ -333,11 +333,13 @@ export function cachedNewsJurisdictionCounts(): Promise<{ counts: Record<string,
   return allTimeJurisdictionCounts.get();
 }
 
+/** For each code, the jurisdictions whose country filter covers it: itself and the ones above it. */
+const COVERED_BY = new Map<string, string[]>();
+for (const { id } of JURISDICTIONS) for (const code of jurisdictionDescendants(id)) COVERED_BY.set(code, [...(COVERED_BY.get(code) ?? []), id]);
+
 /** The jurisdictions whose country filter shows an item with these evidenced codes (as currentGeographyMatch). */
 export function jurisdictionHits(codes: readonly string[]): string[] {
-  const hit = new Set<string>();
-  for (const code of codes) for (const j of JURISDICTIONS) if (jurisdictionDescendants(j.id).includes(code)) hit.add(j.id);
-  return [...hit];
+  return [...new Set(codes.flatMap((code) => COVERED_BY.get(code) ?? []))];
 }
 
 /** Public evidence used by the event judge, bound to the caller's current material revisions. */

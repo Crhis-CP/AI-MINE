@@ -2,8 +2,8 @@ import { apiFetch } from "../../lib/http.ts";
 import { schemas as privateSchemas } from "@amp/contracts/http/private";
 import { apiBaseFor } from "../../../api-target.ts";
 import { UsageProtection } from "../../features/admin/UsageProtection";
+import { COUNTRIES } from "@amp/industry/jurisdictions";
 import { SITE } from "@amp/industry/site";
-import { schemas as publicSchemas } from "@amp/contracts/http/public";
 import { useState } from "react";
 import type { Route } from "./+types/settings";
 import { adminGet } from "../../lib/admin.server";
@@ -19,7 +19,7 @@ import { MonthlyUsage } from "../../features/admin/MonthlyUsage";
 import type { z } from "zod";
 
 interface Settings {
-  countries: Array<{ code: string; label: string }> | null;
+  countries: Array<{ code: string; label: string }>;
   scopes: z.infer<typeof NotifyTargetScopes>["items"] | null;
   protection: z.infer<typeof privateSchemas.UsageProtectionOverview> | null;
   runtime: z.infer<typeof LaneControlsResponse> | null;
@@ -52,7 +52,7 @@ interface Settings {
 export async function loader({ request }: Route.LoaderArgs) {
   const path = "/api/admin/usage-protection",
     apiBase = apiBaseFor();
-  const [settings, update, runtime, monthly, protection, scopes, countries] = await Promise.all([
+  const [settings, update, runtime, monthly, protection, scopes] = await Promise.all([
     adminGet<Omit<Settings, "runtime" | "update" | "monthly" | "protection" | "scopes" | "countries">>(request, "/api/admin/settings").catch(() => null),
     adminGet<unknown>(request, "/api/admin/auto-update")
       .then((value) => AutoUpdateResponse.parse(value).update)
@@ -69,14 +69,6 @@ export async function loader({ request }: Route.LoaderArgs) {
     adminGet<unknown>(request, "/api/admin/notify-target-scopes")
       .then((value) => NotifyTargetScopes.parse(value).items)
       .catch(() => null),
-    apiFetch("/api/site/jurisdictions", { signal: request.signal, baseUrl: apiBaseFor() })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("国家目录暂时无法读取");
-        return publicSchemas.PolicyJurisdictionList.parse(await response.json())
-          .filter((row) => row.kind === "country")
-          .map(({ code, label }) => ({ code, label }));
-      })
-      .catch(() => null),
   ]);
   return {
     targets: settings?.targets ?? [],
@@ -87,7 +79,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     monthly,
     protection,
     scopes,
-    countries,
+    countries: COUNTRIES.map(({ id, name_zh }) => ({ code: id, label: name_zh })),
   };
 }
 
@@ -162,13 +154,8 @@ function TargetCountry({ scope, canManage, countries }: { scope: z.infer<typeof 
   const [country, setCountry] = useState(scope.jurisdiction ?? "");
   const [open, setOpen] = useState(false);
   const { run, pending } = useAdminAction();
-  if (!canManage || scope.key === "feishu-content-main" || !countries)
-    return (
-      <span>
-        {scope.jurisdiction ? (countries?.find((row) => row.code === scope.jurisdiction)?.label ?? scope.jurisdiction) : "全部国家"}
-        {!countries && canManage ? "（国家目录暂时无法读取）" : ""}
-      </span>
-    );
+  if (!canManage || scope.key === "feishu-content-main")
+    return <span>{scope.jurisdiction ? (countries.find((row) => row.code === scope.jurisdiction)?.label ?? scope.jurisdiction) : "全部国家"}</span>;
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Select aria-label="推送国家范围" value={country} onChange={(event) => setCountry(event.target.value)}>
