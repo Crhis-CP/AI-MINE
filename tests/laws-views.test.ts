@@ -968,6 +968,37 @@ test("新文件整理进底账以后，追踪的人看过的几步还是那几�
       "点开是底账的那一份",
     );
   }
+  // 追踪的就是这份新文件：它自己的几步也还是那几步。
+  const own = (laws: Laws) => step(laws, "pol_new", /./).map((one) => [one.fact_id, one.first_public_at]);
+  assert.deepEqual([own(after), own(before).length], [own(before), 1]);
+  // 核对旧文件时新文件已经在库里，那时没在旧文件的页面上报过：整理进底账那天才算新的。
+  const checkedLater = ({ documents, ...rest }: Register): Register => ({
+    ...rest,
+    documents: documents.map((row) => (row.id === "raise" ? { ...row, checked: { ...row.checked, on: "2026-12-20" } } : row)),
+  });
+  assert.deepEqual(
+    [NAMED, worked].map((register) =>
+      step(read(checkedLater(register), today, library), "raise", /^amended_/).map((one) => [one.fact_id, one.first_public_at]),
+    ),
+    [[], [["amended_new", "2026-12-21T16:00:00.000Z"]]],
+  );
+  // 被它废止的一份只在库里：库里那份新文件没读出来的，整理时才写上，也算新的；读出来了的，照旧。
+  const old = issued("pol_old", "2020-05-01", { title: "示例旧令", original_title: "Decreto 150/2020", instrument_number: "Decreto 150/2020" }).entry;
+  const ending: Register = {
+    ...worked,
+    documents: worked.documents.map((row) => (row.id === "new" ? { ...row, repeals: [{ title: "Decreto N° 150/2020" }] } : row)),
+  };
+  for (const [relationships, known] of [
+    [[], ["repealed_new", "2026-12-21T16:00:00.000Z"]],
+    [undefined, ["repealed_pol_new", "2026-12-09T16:00:00.000Z"]],
+  ] as const) {
+    const { entry } = acting({ relation: "repeals", target_citation: "Decreto N° 150/2020" }, "2026-12-12", relationships && { relationships });
+    const laws = read(ending, today, { entries: [entry, old], withdrawn: [] });
+    assert.deepEqual(
+      step(laws, "pol_old", /^repealed_/).map((one) => [one.fact_id, one.first_public_at]),
+      [known],
+    );
+  }
   // 库里那份没写明动了谁：读者没在这里见过，算新来的。
   const quiet = read(worked, today, { entries: [acting({}, "2026-12-12", { relationships: [] }).entry], withdrawn: [] });
   for (const [id, by] of [

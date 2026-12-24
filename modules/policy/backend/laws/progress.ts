@@ -73,7 +73,7 @@ function newsSteps({ listed, times }: LawEntry, { byId, relations }: Laws): Happ
   const step = (id: string, document: string, title: (label: string, other: LawEntry) => string): Happening[] => {
     const other = byId.get(document)!,
       { published } = other.times,
-      { by, since } = broughtBy(other, true);
+      { by, since } = broughtBy(other, !!relations.told.get(document)?.has(listed.id));
     return published ? [{ id: `${id}_${by}`, title: title(spaced(other.ref.label), other), day: published, since, document }] : [];
   };
   return [
@@ -131,7 +131,9 @@ function documentProgress(entry: LawEntry, laws: Laws): LawProgress {
   const { listed } = entry,
     { index, today } = laws.reading;
   const document = index.documents.get(listed.id);
-  const steps = [...ownSteps(entry, index, today), ...(document ? laterSteps(document, laws) : []), ...newsSteps(entry, laws)];
+  // 整理进底账以前就在追踪它的人，它自己的几步早看过了。
+  const own = ownSteps({ ...entry, since: broughtBy(entry, true).since }, index, today);
+  const steps = [...own, ...(document ? laterSteps(document, laws) : []), ...newsSteps(entry, laws)];
   return {
     id: listed.id,
     kind: "document",

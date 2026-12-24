@@ -295,7 +295,7 @@ test("a draft and what came of it lead to each other, each keeping its own page;
   const laws = (...pages: Awaited<ReturnType<typeof page>>[]) => {
     const library = { entries: pages.map(({ entry }) => entry), withdrawn: [] };
     const read = combine(reconcile({ sets: [], documents: [], coverage: [] }, library), library, new Set(), today);
-    const near = (id: string) => [...(read.relations.near.get(id) ?? [])];
+    const near = (id: string) => [...(read.relations.near.get(id) ?? [])].sort();
     const briefOf = (id: string) => {
       const entry = read.byId.get(id)!;
       return policyBrief(pages.find((one) => one.entry.listed.id === id)!.policy, entry, today, aroundOf(read, entry));

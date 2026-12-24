@@ -27,16 +27,36 @@ function proposed(title: string): string[] {
   };
   return (marked.length ? marked : asked() ? [only!] : []).map(([, name]) => withoutStage(name!));
 }
+/** 书名号后面只有这些，印发、公布的才是书名号里那一份；“……》实施细则的通知”“……》有关事项的公告”是另一份。 */
+const ISSUES_IT =
+    /^(?:\s*[（(][^（）()]*[）)])*\s*(?:$|[.…。、等和及与并]|以及|[两二三四五六七八九十\d]+[个项部件份](?:规范性)?文件|(?:(?:强制性|推荐性)?(?:国家|行业|地方|团体)标准)?的?(?:通知|公告|通告|决定|命令|令|函|批复))/u,
+  /** “关于公布废止《……》等文件的公告”“关于发布修改《……》的决定”，也不是书名号里那几份。 */
+  UNDOES = /(?:废止|失效|撤销|修[改正订])\s*(?:《[^《》]+》[\s、和及与]*)+/gu;
+/** 正式文件的标题说的是哪几份，照标题的写法，不带书名号：印发、公布别的文件的，是那几份；不是的，就是它自己。 */
+export function titleNames(title: string): string[] {
+  const said = title.replace(UNDOES, plainName);
+  return ownNames(ISSUES_IT.test(said.slice(said.lastIndexOf("》") + 1)) ? said : plainName(said));
+}
 /**
- * 标题说的是哪几份规定，不带书名号、国名和“关于”前面的机关名。正式文件看它印发、公布的是什么：“关于做好《……》实施工作的通知”
+ * 标题说的是哪几份规定，不带国名、阶段和“关于”前面的机关名，草案和正式文件靠它对上。“关于做好《……》实施工作的通知”
  * 不是那份规定。“实施细则”“管理办法”这么短的，认不准是谁的，不算。
  */
 export function ruleNames(title: string, draft: boolean): string[] {
-  const own = draft ? proposed(title) : ownNames(title);
+  const own = draft ? proposed(title) : titleNames(title);
   return (own.length ? own : [title])
     .map((name) => plainName(withoutStage(name)).replace(/^中华人民共和国/u, ""))
     .map((name) => name.slice(Math.max(0, name.indexOf("关于"))))
     .filter((name) => name.length > 4);
+}
+/** “关于修改部分规章的决定”这样的，各部门都发，光看名字认不准是谁的；《矿山安全规定》只有一份。 */
+export const isPlainTitle = (name: string) => name.includes("关于");
+/** 标题里“关于”前面写着的机关；没写的，照 otherwise。 */
+export function issuersIn(title: string, otherwise: readonly string[]): readonly string[] {
+  const printed = title
+    .slice(0, Math.max(0, title.indexOf("关于")))
+    .split(/[\s、，]+/u)
+    .filter((one) => /(?:部|委|局|院|厅|会|府|署|司|室|处|中心|中央)$/u.test(one));
+  return printed.length ? printed : otherwise;
 }
 /** “《矿山安全规定》征求意见稿”；标题里看不出是哪一份的是 null。 */
 export function draftName(title: string): string | null {
