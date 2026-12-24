@@ -78,6 +78,10 @@ export async function runBodyTranslation(articleId: string, recipe: TranslationR
     materialScope: "body",
   });
   const saved = await translationCheckpoints(run);
+  // Stored blocks that are not of the blocks this body has now: the code that cuts or writes blocks changed under them.
+  // Asking again would pay for text already paid for and could not finish, since the stored rows keep their place
+  // (TASK-1092 found a whole translation replaced by a partial one this way). Stop before anything is bought or rewritten.
+  if (saved.some((row) => !row.fits)) return { status: "partial" as const, revision: body.revision, reason: "stored_blocks_mismatch" };
   let inheritedObservations = await translationObservations(body);
   const leaves = translationLeaves(
     run.source,

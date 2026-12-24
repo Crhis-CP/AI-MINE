@@ -159,13 +159,18 @@ async function withCurrentTranslation<T>(run: TranslationSession, write: (tx: Tx
   });
 }
 
+/**
+ * `fits`: the stored block is of the block the body has at that position now. A block's fingerprint follows from the
+ * body and the recipe alone, so a row that does not fit means the code that cuts or writes blocks changed under stored
+ * rows (what TASK-1092 repaired). Such rows are a fault to repair, never something to buy over (TASK-1093).
+ */
 export async function translationCheckpoints(run: TranslationSession, tx: Db = sql) {
   const rows = await tx<
     StoredSegment[]
   >`SELECT segment_index,segment_hash,state,failed_attempts,attempt_id,receipt_id::text AS receipt_id,response_text,response_hash,restored_html,restored_hash,parent_index,replacement_plan
     FROM enrichment.translation_segments WHERE article_id=${run.body.id} AND revision=${run.body.revision}
       AND recipe=${run.recipe} AND source_hash=${run.source.sourceHash} ORDER BY segment_index`;
-  return rows.map((row): TranslationCheckpoint & { failedAttempts: number; replacement: boolean; receiptId: string | null } => {
+  return rows.map((row): TranslationCheckpoint & { failedAttempts: number; replacement: boolean; receiptId: string | null; fits: boolean } => {
     const segment = segmentAt(run, row.segment_index);
     if (row.replacement_plan && (row.parent_index !== null || stableJson(row.replacement_plan) !== stableJson(replacementPlan(run, row.segment_index))))
       throw new Error("Invalid translation replacement identity");
@@ -187,6 +192,7 @@ export async function translationCheckpoints(run: TranslationSession, tx: Db = s
       failedAttempts: row.failed_attempts,
       replacement: !!row.replacement_plan,
       receiptId: row.receipt_id,
+      fits: row.segment_hash === segment?.sourceHash,
     };
   });
 }
@@ -338,8 +344,11 @@ export async function finishTranslation(run: TranslationSession): Promise<boolea
       const tree = cheerio.load(sanitizeBody(assembled.html), null, false),
         html = translationHtml(tree);
       if (html !== assembled.html) return false; // Sanitisation must not silently remove source structure.
+      // A whole translation of this revision, recipe and source gives way only to another whole one, as a finished block
+      // gives way to no failure (recordTranslationFailure): what is unfinished never takes its place (TASK-1093).
       const changed = await tx`UPDATE translations SET body_html=${html},body_text=${tree.root().text().trim()},complete=${!!complete},
       manifest=${tx.json(assembled.manifest)},created_at=now() WHERE article_id=${run.body.id} AND lang='zh'
+        AND (${!!complete} OR complete IS NOT TRUE)
         AND (body_html,body_text,complete,manifest) IS DISTINCT FROM (${html},${tree.root().text().trim()},${!!complete},${tx.json(assembled.manifest)})`;
       if (changed.count) await emit("articleChanged", { id: run.body.id, kind: "body", reason: "body translation" }, tx);
       return !!complete;
