@@ -23,6 +23,7 @@ const APPLIES = "(?:试行|暂行|执行|施行|实施|适用)",
   LAST_DAY = String.raw`(?:${DATE}|\d{4}\s*年\s*(?:\d{1,2}\s*月\s*|年\s*)?(?:底|末)?)`,
   /** What a notice on some policy calls its substance: “上述优惠政策”, “本公告规定的税收政策”. */
   POLICY = "[^,。;原旧]{0,8}?政策(?:措施)?",
+  OF_THE_REST = "(?:条款|条文|部分|规定|内容|政策|事项)",
   WHOSE = String.raw`(?:${ITSELF}\s*(?:(?:规定|所定|确定|明确|公布)\s*的?\s*${POLICY}\s*)?|(?:上述|以上|前述|该)?\s*${POLICY}\s*)?的?\s*`,
   LED = String.raw`^\s*(?:并|且|其|但)?\s*(?:${ITSELF}\s*的?\s*)?(?:暂|暂定|延续|继续)?\s*`,
   IS = "(?:为|是|共|暂定|:)*",
@@ -158,19 +159,67 @@ const STILL_ITS = [
     /许可|执照|证[书照件明]|标志|称号|资[质格]|合同|协议|备案|批复|登记|申[请报]|项目|工程|工作|矿[山井区业]|[采探]矿|企业|单位|报告|名[录单]|系统|整[改治]|达标|试点|过渡|补[贴助]|奖励|优惠|减免|违法|《|^\s*(?:对|已|原|旧|此前|以前|现有|新建|在建|首[批次])/u,
   /** These say something of the document, whatever else they name: “适用于新建矿山”. */
   TELLS_OF_IT = /^\s*(?:并|且|仅|只|也|均|同时)?\s*(?:适用|用于|根据|由|经|报)/u;
+/** “其中第三条”, “附件2”, “第一条、第三条”, “其余条款”, and what such a part lays down: “第三条规定的优惠政策”. */
+const A_PART = String.raw`(?:(?:第\s*${NUMERAL}\s*[条章节款项]|附[件表录](?:\s*${NUMERAL})?|其余(?:${OF_THE_REST})?|(?:其[他它]|剩余|部分|个别)${OF_THE_REST})\s*(?:[、和及与至到]\s*)?)+`,
+  OF_A_PART = new RegExp(
+    String.raw`^(?:(?:但是?|且|并|而|其中)\s*)*(?:${ITSELF}\s*(?:的\s*)?)?(?:(?<but>除)\s*)?${A_PART}(?:(?:关于[^,]{1,30}?的?)?(?:规定|所定|确定|明确|公布)\s*(?:的\s*)?(?:${POLICY}\s*)?)?(?:的\s*)?`,
+    "u",
+  ),
+  BUT_FOR_IT = /(?:以外|之外|外)$/u,
+  /** An end of its own; “规定的期限为30日” and “施行日期为……” are none. */
+  PART_ENDS = [
+    String.raw`(?:有效|${APPLIES})(?:期限|时限|期)(?!\s*[内间])\s*(?:(?:为|是|共|暂定|:|原则上|一般|最长|最多|不得?超过|延长|延续|顺延)\s*)*(?:${A_SPAN}|自|从|${UP_TO}|截)`,
+    String.raw`${APPLIED}(?:时间|期间)?\s*(?:(?:为|是|共|暂定|:)\s*)*(?:${A_SPAN}|(?:(?:自|从)?\s*${DATE}\s*(?:起\s*)?)?${UP_TO}\s*${LAST_DAY})`,
+    String.raw`(?:(?:自|从)?\s*${DATE}\s*(?:起\s*)?)?${UP_TO}\s*${LAST_DAY}`,
+    String.raw`(?:自|从|于|在|到)?\s*${LAST_DAY}\s*(?:[起后]\s*)?(?:自动|自行|即行?|予以)?(?:失效|废止|终止|停止${APPLIES}|不再(?:${APPLIES}|有效)|到期)`,
+  ].map((form) => new RegExp(String.raw`^(?:(?:均|都|仅|只|暂|将|可|则)\s*)*${form}`, "u")),
+  /** Only told beside an end of the whole: “……，第三条继续有效”, “……，第三条除外”. */
+  PART_GOES_ON = new RegExp(String.raw`^(?:(?:均|仍然?|一直|继续|长期|永久)\s*)+(?:有效|${APPLIES})$`, "u"),
+  LEFT_OUT = /^(?:除外|不在此限|不受此限|另有规定)$/u;
+/**
+ * Whether the clauses of a sentence give a part of the document an end of its own, or, where they tell one of the whole
+ * (`isTerm`), leave a part out of it. “除第三条外” is said of what follows it, or of all before it where nothing does.
+ */
+function partsLast(clauses: readonly string[], isTerm: ((clause: string) => boolean) | null): boolean {
+  return clauses.some((clause, n) => {
+    const words = clause.trim(),
+      part = words.match(OF_A_PART);
+    if (!part) return false;
+    const behind = words.slice(part[0].length),
+      said = part.groups?.but ? behind.replace(BUT_FOR_IT, "").trim() : behind;
+    if (PART_ENDS.some((form) => form.test(said))) return true;
+    if (!isTerm) return false;
+    return PART_GOES_ON.test(said) || LEFT_OUT.test(said) || (!!part.groups?.but && !said && (n === clauses.length - 1 || isTerm(clauses[n + 1]!)));
+  });
+}
 type Topic = "its" | "other" | "unknown";
 const topicAfter = (clause: string, topic: Topic): Topic =>
   STILL_ITS.some((form) => form.test(clause)) ? topic : topic === "other" || (OF_SOMETHING.test(clause) && !TELLS_OF_IT.test(clause)) ? "other" : "unknown";
+/** The clauses between two places. The number in brackets belongs to the name before it: “《……》（环办〔2021〕9号）废止”. */
+const clausesOf = (folded: string, from: number, to: number) =>
+  folded
+    .slice(from, to)
+    .replace(/》\s*[(][^()\n]*[)]/gu, "》")
+    .split(/[,()]/u);
+type Start = { at: number; behind: number; until: string | null } | null;
+type Quote = (from: number, to: number) => string;
+/** How long the document applies, where all of it ends together. */
+export function termOfItself(folded: string, start: Start, days: Days, quote: Quote): Term | null {
+  const told = termOfAll(folded, start, days, quote);
+  for (const { 0: sentence, index } of folded.matchAll(/[^。;\n]+/gu)) {
+    const opens = !index || folded[index - 1] === "\n",
+      from = index + (opens ? (sentence.match(NUMBERED)?.[0].length ?? 0) : 0),
+      to = index + sentence.length;
+    const isTerm = told?.zh && told.at >= index && told.at < to ? (clause: string) => !!toldBy(clause, { until: true, term: true }, days) : null;
+    if (partsLast(clausesOf(folded, from, to), isTerm)) return { raw: quote(from, to), at: from, zh: null, until: null, how: null, since: told?.since ?? null };
+  }
+  return told;
+}
 /**
- * How long the document applies: in the clauses behind its beginning, in the sentences that follow it in its paragraph, in
- * the paragraph after that where it says nothing else, or in a sentence about itself.
+ * In the clauses behind its beginning, in the sentences that follow it in its paragraph, in the paragraph after that where
+ * it says nothing else, or in a sentence about itself.
  */
-export function termOfItself(
-  folded: string,
-  start: { at: number; behind: number; until: string | null } | null,
-  days: Days,
-  quote: (from: number, to: number) => string,
-): Term | null {
+function termOfAll(folded: string, start: Start, days: Days, quote: Quote): Term | null {
   let unread: Term | null = null,
     topic = "its" as Topic;
   const endOf = (at: number, sign: RegExp) => at + (folded.slice(at).search(sign) + 1 || folded.length - at + 1) - 1;
@@ -204,12 +253,7 @@ export function termOfItself(
     }
     return null;
   };
-  /** The number in brackets belongs to the name before it: “《……》（环办〔2021〕9号）废止”. */
-  const split = (from: number, to: number) =>
-    folded
-      .slice(from, to)
-      .replace(/》\s*[(][^()\n]*[)]/gu, "》")
-      .split(/[,()]/u);
+  const split = (from: number, to: number) => clausesOf(folded, from, to);
   if (start) {
     const line = endOf(start.behind, /\n/u),
       to = endOf(start.behind, /[。;\n]/u);

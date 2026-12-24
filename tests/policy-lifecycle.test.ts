@@ -173,6 +173,36 @@ test("Argentina: how long it applies", () => {
   }
 });
 
+test("Argentina: where a part of it ends on another day, no day is told as the last one of all of it", () => {
+  const UNTIL = "La presente resolución entrará en vigencia el 1° de enero de 2027 y regirá hasta el 31 de diciembre de 2028",
+    YEARS = "La presente medida tendrá una vigencia de DOS (2) años a partir de su publicación";
+  const ends = (clause: string) => {
+    const { validity } = argentine(`ARTÍCULO 2°.- ${clause}`);
+    return validity && [validity.zh, validity.until];
+  };
+  for (const clause of [
+    `${UNTIL}, excepto el artículo 3°.`,
+    `${UNTIL}, con excepción de lo dispuesto en el artículo 3°, que regirá hasta el 31 de diciembre de 2029.`,
+    `${UNTIL}; el artículo 3° tendrá vigencia permanente.`,
+    `${UNTIL}. El artículo 3° regirá hasta el 31 de diciembre de 2029.`,
+    `${YEARS}. Los artículos 3° y 4° de la presente tendrán una vigencia de TRES (3) años.`,
+    `${YEARS}. La vigencia del Anexo II será de TRES (3) años.`,
+    `${YEARS}, y el artículo 3° hasta el 31 de diciembre de 2029.`,
+    `${YEARS}.\nARTÍCULO 3°.- El artículo 1° de la presente vencerá el 31 de diciembre de 2029.`,
+    "Con excepción del artículo 3°, la presente resolución regirá hasta el 31 de diciembre de 2028.",
+    "La presente resolución entrará en vigencia el 1° de enero de 2027. El artículo 3° regirá hasta el 31 de diciembre de 2029.",
+  ])
+    assert.deepEqual(ends(clause), [null, null], clause);
+  // Another act's article, a part that begins later, what the end is without prejudice to, a longer time that may be given.
+  for (const more of [
+    ". El artículo 3° del Decreto N° 300/2024 regirá hasta el 31 de diciembre de 2029.",
+    ". El artículo 3° entrará en vigencia el 1° de julio de 2027.",
+    ", sin perjuicio de lo dispuesto en el artículo 3°.",
+    ", prorrogable por igual período.",
+  ])
+    assert.deepEqual(ends(YEARS + more), ["有效期 2 年", "2028-11-05"], more);
+});
+
 test("Argentina: every instrument a list repeals, with the year that says which one it is", () => {
   const { targets } = argentine(
     "ARTÍCULO 2°.- Deróganse las resoluciones 71 del 21 de mayo de 2009 y 95 del 3 de agosto de 2009, ambas de la ex Secretaría de Minería, 12 del 9 de abril de 2021 (RESOL-2021-12-APN-SM#MDP); y 61 (RESOL-2022-61-APN-SM#MEC).\n" +
@@ -347,6 +377,79 @@ test("China: how long it applies, and not how long a licence does", () => {
     "本通知规定的采矿许可证有效期为5年。",
   ])
     assert.equal(validity(licence), null, licence);
+});
+
+test("China: where a part of it ends on another day, no day is told as the last one of all of it", () => {
+  const validity = (...clauses: string[]) => {
+    const read = chinese(...NOTICE, ...clauses, ...SIGNED).validity;
+    return read && [read.zh, read.until];
+  };
+  const UNTIL = "本办法自2026年8月1日起施行，有效期至2027年12月31日";
+  for (const clauses of [
+    [`${UNTIL}，其中第三条有效期至2028年12月31日。`],
+    [`${UNTIL}。其中第三条、第五条有效期至2028年12月31日。`],
+    [`${UNTIL}（第三条有效期至2028年12月31日）。`],
+    [`${UNTIL}，第三条规定的优惠政策执行至2028年12月31日。`],
+    [`${UNTIL}，附件2有效期3年。`],
+    [`${UNTIL}，但第三条长期有效。`],
+    [`${UNTIL}，第三条除外。`],
+    [`${UNTIL}，除第三条外。`],
+    [`第八条 ${UNTIL}。`, "第九条 第三条的有效期至2028年12月31日。"],
+    ["本办法自2026年8月1日起施行，除第三条外，有效期至2027年12月31日。"],
+    ["本办法自2026年8月1日起施行，除第三条有效期至2028年12月31日外，有效期至2027年12月31日。"],
+    ["本办法自2026年8月1日起施行，第三条有效期至2028年12月31日，其余条款有效期至2027年12月31日。"],
+    ["本办法自2026年8月1日起施行，其中第三条自2028年1月1日起停止执行。"],
+    ["本办法自2026年8月1日起至2027年12月31日施行，其中第三条施行至2028年12月31日。"],
+  ])
+    assert.deepEqual(validity(...clauses), [null, null], clauses.join("⏎"));
+  // A part that begins later, a term laid down in a part, what the exception is no part of: the end is that of all of it.
+  for (const clauses of [
+    [`${UNTIL}，其中第三条自2027年1月1日起施行。`],
+    [`${UNTIL}。第三条规定的期限为30日。`],
+    [`${UNTIL}。第三条所称的许可证有效期3年。`],
+    [`${UNTIL}，除第三条外，《矿山旧办法》同时废止。`],
+    ["第三条 采矿许可证有效期3年。", `第八条 ${UNTIL}。`],
+    ["第三条 有效期届满的，应当重新申请。", `第八条 ${UNTIL}。`],
+    ["除第三条外，本办法自2026年8月1日起施行，有效期至2027年12月31日。"],
+  ])
+    assert.deepEqual(validity(...clauses), ["有效期到 2027年12月31日", "2027-12-31"], clauses.join("⏎"));
+});
+
+test("a page laid out with thousands of blanks in a row is read like any other, and as fast", () => {
+  const gap = " ".repeat(5_000);
+  for (const [jurisdiction, language, originalTitle, lines] of [
+    [
+      "CN",
+      "zh",
+      "矿山管理办法",
+      ["矿山管理办法", "第三条 尾矿库应当在2026年12月30日前完成整改，过渡期一年。", "第九条 本办法自2026年8月1日起施行，有效期2年。"],
+    ],
+    [
+      "AR",
+      "es",
+      "Resolución 17/2026",
+      [
+        "Resolución 17/2026",
+        "LA SECRETARÍA DE MINERÍA",
+        "RESUELVE:",
+        "ARTÍCULO 2°.- La presente entrará en vigencia el 1 de agosto de 2026 y regirá hasta el 31 de julio de 2028.",
+      ],
+    ],
+  ] as const) {
+    const read = (text: string) => {
+      const gate = classifyInstrument({ jurisdiction, language, title: originalTitle, issuer: null, text, documentNumber: null } as never);
+      const { vigencia, validity } = readFacts(
+        { jurisdiction, publicationDate: null, officialUrl: "https://example.org/1", originalTitle },
+        { text, confirmed: text },
+        gate,
+      )!.lifecycle;
+      return [vigencia?.date, validity?.until ?? null];
+    };
+    const plain = lines.join("\n");
+    assert.equal(read(plain)[0], "2026-08-01");
+    for (const wide of [gap + plain, plain.replace(/[，,]|2026(?= y)/u, (sign) => sign + gap), plain.replaceAll("\n", `${gap}\n${gap}`)])
+      assert.deepEqual(read(wide), read(plain), originalTitle);
+  }
 });
 
 test("China: a decision that changes another document has its own days, not those of the text printed again behind it", () => {

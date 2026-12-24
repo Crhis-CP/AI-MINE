@@ -162,19 +162,42 @@ const EXCEPTS =
   /** “… y los artículos 3° y 4° a partir del …”, “… y tendrá efectos retroactivos al …” */
   APPLIES_TOO = new RegExp(String.raw`^\s*,?\s*(?:y|e)\s+(?:el|los)\s+articulos?\b|${BEGINS}|\b${RULES}|\b${WORKS}|\bretroactiv|\bretrotra`, "u");
 
+/** Part of the document: “el artículo 3°”, “lo dispuesto en los artículos 3° y 4° de la presente”, “los restantes”; not an article of another act. */
+const PIECE = "(?:articulos?|anexos?|capitulos?|titulos?|seccion(?:es)?|incisos?)",
+  WHICH = String.raw`(?:\d{1,3}|[ivxl]{1,6}|primero|segundo|tercero|unico)\b\s*[°º]?(?:\s*(?:bis|ter)\b)?`,
+  A_PART =
+    String.raw`(?:(?:lo\s+(?:dispuesto|establecido|previsto|normado)\s+(?:en|por)|las\s+disposiciones\s+(?:de|contenidas\s+en)|la\s+(?:vigencia|validez|duracion)(?:\s+de)?)\s+)?` +
+    String.raw`(?:(?:el|la|los|las|del)\s+${PIECE}\s+${WHICH}(?:\s*(?:,|y|e|al?)\s*${WHICH})*(?:\s+(?:del|de)\s+${ITSELF})?|l[oa]s\s+(?:restantes|demas)(?:\s+(?:articulos|disposiciones|anexos))?)`,
+  /** That it ends some day, or never: behind a verb that says from when on it is law nothing of the kind is told. */
+  ITS_END =
+    String.raw`(?:hasta|durante|por\s+(?:(?:el|un)\s+)?(?:plazo|termino|periodo|lapso|${COUNT}\s*(?:dias|mes(?:es)?|anos?))|de\s+${COUNT}\s*(?:dias|mes(?:es)?|anos?)|permanente(?:mente)?|indefinid[ao](?:mente)?)\b`.replace(
+      /\?<\w+>/gu,
+      "?:",
+    ),
+  /** “El artículo 3° regirá hasta el …”, “La vigencia del artículo 3° será de TRES (3) años” */
+  PART_LASTS = new RegExp(
+    String.raw`^${LEAD}${A_PART}\s*,?\s+(?:${EXPIRES}|(?:${RULES}|${WORKS}|sera|se\s+extendera)\s*,?\s+(?:(?:una|la)\s+(?:vigencia|duracion|validez)\s+)?${ITS_END})`,
+    "u",
+  ),
+  /** Behind the end of the whole: “…, excepto el artículo 3°”, “… y los restantes hasta el …”. */
+  BUT_A_PART = new RegExp(
+    String.raw`\b(?:con\s+(?:la\s+)?(?:sola\s+|unica\s+)?(?:excepcion|salvedad)|a\s+excepcion|salvo|excepto|exceptuand[a-z]+)\s+(?:(?:del?|l[oa]s?|el|dispuesto|establecido|previsto|normado|en|por|respecto|disposiciones)\s+)*${PIECE}\b|^\s*,?\s*(?:y|e|pero|mientras\s+que)\s+${A_PART}\s*,?\s+[^.;]{0,80}?\b${ITS_END}`,
+    "u",
+  );
+
 /** Of a beginning, “en el plazo de” and “de treinta días” tell within which time it comes; “en” tells how long only behind “fíjase la vigencia”. */
 const isWithin = (tail: string, verb: string) =>
   (/^(?:en|de)\b/u.test(tail) && (ANY_BEGINS.test(verb) || /\b(?:entrada|puesta|inicio|comienzo)\b/u.test(verb))) ||
   (/^en\b/u.test(tail) && !/\bvigencia\s+del?\b/u.test(verb));
 
-/** `limits`: what follows speaks of an end or a condition that was not understood. */
-type Told = { begins: Beginning | null; lasts: Span | null; until: string | null; apart: boolean; limits: boolean };
+/** `limits`: what follows speaks of an end or a condition that was not understood; `parted`: the end told is not that of every part. */
+type Told = { begins: Beginning | null; lasts: Span | null; until: string | null; apart: boolean; limits: boolean; parted: boolean };
 /**
  * All that stands behind the verb: how long, from when on, until when, in any order these texts use; null where some of it
  * is not understood. What “entrará en vigencia en el plazo de treinta días” does not last for thirty days.
  */
 function toldBy(tail: string, days: Days, verb: string): Told | null {
-  const told: Told = { begins: null, lasts: null, until: null, apart: false, limits: false };
+  const told: Told = { begins: null, lasts: null, until: null, apart: false, limits: false, parted: false };
   const last = (words: string, lead: RegExp): string | null => {
     const upTo = words.match(lead)?.[0].length,
       [day] = upTo === undefined || told.until ? [] : writtenDates(words.slice(upTo));
@@ -224,7 +247,9 @@ function toldBy(tail: string, days: Days, verb: string): Told | null {
       (told.begins ? last(rest, UP_TO) : null);
   }
   if (told.lasts) told.lasts.since = since ?? told.begins;
-  told.limits = !told.until && !told.lasts && hasTimeOfItsOwn(rest);
+  const ended = !!told.until || !!told.lasts;
+  told.limits = !ended && hasTimeOfItsOwn(rest);
+  told.parted = ended && BUT_A_PART.test(rest);
   told.apart = !told.limits && APPLIES_TOO.test(rest) && hasTime(rest);
   return GOES_ON.test(rest) && !(AGAIN.test(rest) && hasTime(rest) && (!told.limits || STARTS.test(rest))) ? told : null;
 }
@@ -349,6 +374,8 @@ export function forceOf(text: string, days: Days): Force {
   const own: (Clause & { told: Told | null; strong: boolean })[] = [];
   let other: Clause | null = null,
     open: Clause | null = null,
+    /** A part of it has an end of its own, or is left out of the one told: no day is then the last one of all of it. */
+    parted: Clause | null = null,
     silent = true,
     apart = false,
     latest: string | null = null,
@@ -368,7 +395,10 @@ export function forceOf(text: string, days: Days): Force {
     before = false;
     ordered = isOrder(words);
     titled = of === "itself" && TITLE.test(words);
-    if (of === "itself" && !within(quotations.open, sentence.at)) for (const day of laterDays(words)) if (!latest || day > latest) latest = day;
+    if (of === "itself" && !within(quotations.open, sentence.at)) {
+      for (const day of laterDays(words)) if (!latest || day > latest) latest = day;
+      if (PART_LASTS.test(words)) parted ??= clauseAt(sentence);
+    }
     const said = saidOfItself(words, { follows, opens: sentence.opens });
     if (titled || (!underTitle && said === null && !SPEAKS_OF_IT.test(words) && !FROM_WHEN_IT_IS.test(words))) {
       // “La suspensión dispuesta en el artículo 1° se extenderá hasta el …”
@@ -418,6 +448,8 @@ export function forceOf(text: string, days: Days): Force {
       clause = clauseAt(sentence, start < words.indexOf(tail) ? start : 0);
     own.push({ ...clause, told: old ? null : told, strong: STRONG.test(verb) });
     if (told.limits && !old) open ??= clause;
+    // “Con excepción del artículo 3°, la presente regirá hasta el …”
+    if (!old && (told.parted || (!told.begins && (told.until || told.lasts) && BUT_A_PART.test(words.slice(0, start))))) parted ??= clause;
     before = !old;
   }
   // Quoted: one sign misread, and the clause is its own.
@@ -432,9 +464,9 @@ export function forceOf(text: string, days: Days): Force {
     ending = own.find(({ told }) => told?.until);
   return {
     begins: first,
-    lasts: lasting ? { raw: lasting.raw, at: lasting.at, ...lasting.told!.lasts! } : null,
-    until: ending ? { raw: ending.raw, at: ending.at, date: ending.told!.until! } : null,
-    open: lasting || ending ? null : open,
+    lasts: lasting && !parted ? { raw: lasting.raw, at: lasting.at, ...lasting.told!.lasts! } : null,
+    until: ending && !parted ? { raw: ending.raw, at: ending.at, date: ending.told!.until! } : null,
+    open: parted ?? (lasting || ending ? null : open),
     silent: silent && !first,
     apart: apart || starts.some(({ told }) => told?.begins?.date !== main?.told?.begins?.date),
     latest,

@@ -726,6 +726,24 @@ test("what the second reading does not support is left out, and a judgment that 
   assert.deepEqual([interpretation.summary_zh, interpretation.refused], [null, 1]);
 });
 
+test("what is refused in one part of a document may stand in the next; what stands is neither told nor asked about twice", async () => {
+  const [plan, records] = ["勘查人必须提交工作计划", "勘查人必须保存记录"];
+  const { ask, asked } = reader((question) => {
+    if (question.phase === "verify") return supports(question, question.claims[0].id.startsWith("c1") ? { 工作计划: "not_found" } : {});
+    if (question.phase !== "interpret") return { headline_zh: null, summary_zh: null, first: [] };
+    const quotes = [question.chunk.index === 1 ? quote("p2", "inscripción obligatoria para los titulares") : quote("p4", "La falta de inscripción")];
+    return { relevance: "relevant", points: [plan, records].map((text) => ({ text, quotes })) };
+  });
+  const { interpretation, dropped } = await interpretDocument(INPUT, ask);
+  assert.deepEqual(interpretation.items.map(({ says }) => says).sort(), [plan, records].sort());
+  const claims = asked.flatMap(({ phase, claims }) => (phase === "verify" ? claims.map(({ says }: Payload) => says) : []));
+  assert.deepEqual(claims, [plan, records, plan]);
+  assert.deepEqual(
+    dropped.map(({ item, reason }) => [item, reason]),
+    [[plan, "核对没有通过（原文没有这样说）：原文只说最高"]],
+  );
+});
+
 test("a reply nobody can use is asked for once more with the reason; then its part is named as not read", async () => {
   const once = reader((question, nth) => (question.phase === "interpret" && nth === 1 ? "cut off" : usual(question, nth)));
   const good = await interpretDocument(INPUT, once.ask);

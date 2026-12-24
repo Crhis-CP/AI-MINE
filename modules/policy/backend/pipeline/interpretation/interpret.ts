@@ -6,7 +6,7 @@
 import { type Amount, amountsIn, unfounded } from "../../core/amounts.ts";
 import { sharedNumbers } from "../../core/shared-numbers.ts";
 import { clip } from "../../core/lifecycle.ts";
-import { checkReply, type Dropped } from "./check.ts";
+import { checkReply, type Dropped, wordsOf } from "./check.ts";
 import { countedInFacts, countedOtherwise } from "./counted-from.ts";
 import { saidOfOthers, type Target, targetsInTitle } from "./done-to-others.ts";
 import { cited, evidenceBook, type Interpretation, type Item, saysOf } from "./items.ts";
@@ -88,7 +88,6 @@ export async function interpretDocument(input: DocumentInput, ask: Ask): Promise
   const calls = { interpret: 0, verify: 0 },
     dropped: Dropped[] = [],
     unread: string[] = [],
-    told = new Set<string>(),
     relevance: Reply["relevance"][] = [];
   const book = evidenceBook();
   let items: Item[] = [];
@@ -188,7 +187,7 @@ export async function interpretDocument(input: DocumentInput, ask: Ask): Promise
       document: numbers,
       amends,
       prefix: `c${index + 1}i`,
-      told,
+      told: new Set(items.map(({ says }) => wordsOf(says))),
     });
     dropped.push(...checked.dropped);
     const title = wantsTitle

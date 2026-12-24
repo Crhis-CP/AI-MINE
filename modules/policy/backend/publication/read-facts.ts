@@ -69,19 +69,21 @@ export type ReadFacts = {
   /** It decides about one company and says nothing of when that takes effect. */
   uponNotice?: true;
 };
+/** A page that is laid out with hundreds of blanks in a row would keep the patterns of the readers trying for minutes. */
+const withoutGaps = (text: string) => text.replace(/\s{9,}/gu, (gap) => (gap.includes("\n") ? "\n" : "    "));
 /** The dates of an Argentine or a Chinese text (rules only); other countries' texts have no rules yet. */
 export function readFacts(
   meta: Pick<PolicyDocumentFacts, "jurisdiction" | "publicationDate" | "officialUrl" | "originalTitle">,
   reading: { text: string; confirmed: string },
   gate: Pick<InstrumentGateResult, "final" | "particular" | "nature">,
 ): ReadFacts | null {
-  const text = reading.confirmed,
+  const text = withoutGaps(reading.confirmed),
     chinese = meta.jurisdiction === "CN";
   if (!chinese && meta.jurisdiction !== "AR") return null;
   const draft = !gate.final;
   const lifecycle = chinese
     ? chineseLifecycle({ text, title: meta.originalTitle, publicationDate: listedDay(meta), draft })
-    : argentineLifecycle({ text, whole: reading.text, publicationDate: argentinePublicationDate(meta), particular: gate.particular, draft });
+    : argentineLifecycle({ text, whole: withoutGaps(reading.text), publicationDate: argentinePublicationDate(meta), particular: gate.particular, draft });
   // Congress passes laws; where a resolution has these words they are those of a law it cites.
   if (!chinese && gate.nature !== "law") Object.assign(lifecycle, { sanction: null, promulgation: null });
   const { vigencia, begins, validity } = lifecycle,

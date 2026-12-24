@@ -36,8 +36,8 @@ export type CheckContext = {
   amends: boolean;
   /** Goes before the id of every item of this reply. */
   prefix: string;
-  /** What was told before, so that nothing is told twice. */
-  told: Set<string>;
+  /** The words of what stands already, so that nothing is told twice; what was refused in one part may be right in the next. */
+  told: ReadonlySet<string>;
 };
 
 const LIMIT = { item: 40, now: 120, text: 300, field: 200, who: 80 } as const;
@@ -77,7 +77,8 @@ function plainly(modality: Modality | null, action: string): { modality: Modalit
 export const wordsOf = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
 
 export function checkReply(reply: Reply, context: CheckContext): { items: Item[]; dropped: Dropped[] } {
-  const { source, book, prefix, told: seen } = context;
+  const { source, book, prefix } = context,
+    seen = new Set(context.told);
   const items: Item[] = [],
     dropped: Dropped[] = [];
 
