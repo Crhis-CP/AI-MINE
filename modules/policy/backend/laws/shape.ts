@@ -6,18 +6,19 @@ import { JURISDICTIONS } from "@amp/industry/jurisdictions";
 import type { LawCard, LawDay, LawDocumentRef, LawListed, LawPlace, V3LawBrief } from "@amp/contracts/http/laws";
 import type { LawTimes } from "./state.ts";
 
+/** 几个请求共用同一份，谁也不能改它。 */
 export interface LawEntry {
-  listed: LawListed;
+  readonly listed: Readonly<LawListed>;
   /** 改了哪几条；内容没变的不算。 */
-  changes: LawCard["changes"];
+  readonly changes: readonly LawCard["changes"][number][];
   /** 今天和以后的日子，近的在前。 */
-  days: LawDay[];
-  times: LawTimes;
+  readonly days: readonly LawDay[];
+  readonly times: LawTimes;
   /** 哪天起读者能在这里看到它；底账首批的是 null，照它发生的日子算。 */
-  since: string | null;
-  ref: LawDocumentRef;
+  readonly since: string | null;
+  readonly ref: LawDocumentRef;
   /** 搜索用，越靠前越要紧。 */
-  text: string[];
+  readonly text: readonly string[];
 }
 
 /** 一份文件的要点，还没套上信封。 */

@@ -29,11 +29,14 @@ import { sourcePolicyExample } from "./permission-fixture.ts";
 const access = createDatabaseAccess("test", { DATABASE_URL: process.env.DATABASE_URL, DATABASE_POOL_MAX: "4" }, () => {});
 const db = access.dbFor("worker");
 let unreachable = false;
+/** 发给数据库的每一句。 */
+let asked: string[] = [];
 const dispose = installTestConnections(
   new Proxy(db, {
     apply(target, self, args) {
       // biome-ignore lint/suspicious/noThenProperty: 和真的驱动一样，等它回答时才报错
       if (unreachable) return { then: (_answer: unknown, fail: (error: Error) => void) => fail(new Error("connection refused")) };
+      if (Object.hasOwn(args[0], "raw")) asked.push((args[0] as string[]).join("?"));
       return Reflect.apply(target, self, args);
     },
   }),
@@ -266,6 +269,48 @@ test("一份解读读不出来，只有它自己少了日子，单子照常打�
   assert.deepEqual([torn.headline, torn.basis, torn.effective, torn.next], ["示例：读不出来的", "basic", null, null]);
   assert.ok(rows.some(({ id }) => id === "a"));
   assert.match(String(logged.mock.calls[0]?.arguments[0]), /unreadable in the law lists.*pol_torn@/);
+});
+
+test("没变过的正文信息不重读；换了一版、改了一行、过了一天，下一次就算数（TASK-1072）", async () => {
+  const read = async (more?: typeof options) => {
+    asked = [];
+    const rows = Object.fromEntries((await documents(more)).items.map((row) => [row.id, row]));
+    return { rows, texts: asked.filter((text) => /basic_detail->|'blocks'/.test(text)) };
+  };
+  await read();
+  const again = await read();
+  assert.deepEqual(again.texts, [], "一样也没变，正文一句也不问");
+  assert.equal(again.rows.a!.original_changed, false);
+
+  await capture("pol_kept", "2026-12-20T00:00:00Z", "Texto nuevo");
+  const renewed = await read();
+  assert.equal(renewed.rows.a!.original_changed, true, "官网换了内容");
+  assert.equal(renewed.texts.length, 3, "新一版的日子，和要比的两版原文");
+  assert.deepEqual((await read()).texts, [], "比过的两版不再比");
+  await db`UPDATE publication.policy_editions SET basic_card=jsonb_set(basic_card,'{title}','"人工改过的标题"') WHERE policy_id='pol_mining'`;
+  assert.equal((await read()).rows.pol_mining!.title, "人工改过的标题");
+  await db`UPDATE publication.policy_editions SET source_language='pt' WHERE policy_id='pol_mining'`;
+  assert.equal((await read()).rows.pol_mining!.language, "pt");
+
+  const before = { ...options, now: new Date("2026-12-19T02:00:00Z") };
+  assert.deepEqual([(await read(before)).rows.pol_mining!.status, (await read()).rows.pol_mining!.status], ["not_in_force", "unknown"]);
+});
+
+test("读者一页同时要的几样合着读一次，答的和分开读一样", async () => {
+  const home = [
+    () => lawChanges(contract.LawChangesQuery.parse({})),
+    () => lawDates(contract.LawDatesQuery.parse({})),
+    () => lawRuleSets(contract.LawRuleSetsQuery.parse({})),
+  ];
+  const readings = () => asked.filter((text) => text.includes("d.withdrawn AND")).length;
+  asked = [];
+  const together = await Promise.all(home.map((one) => one()));
+  assert.equal(readings(), 1);
+  const apart = [];
+  for (const one of home) apart.push(await one());
+  assert.equal(readings(), 4);
+  const said = (answers: { content_version: string }[]) => answers.map((answer) => answer.content_version);
+  assert.deepEqual(said(together), said(apart));
 });
 
 test("数据库读不通就报错，不拿底账假装完整", async () => {
