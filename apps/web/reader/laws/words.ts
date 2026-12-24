@@ -66,7 +66,7 @@ const ZH = {
   amendedBy: "后来改过，这里是它公布时的内容。改它的是：",
   /** Of one checked line by line, and of a set of such: the newer document is still to be checked against them. */
   amendedSince: "有新文件改了它，正在对照原文核对：",
-  notWorkedIn: "有新文件改了这套规定，还没逐条整理进来：",
+  notWorkedIn: "有新文件可能改了这套规定，正在逐条核对：",
   notReadyTitle: "这份还没有解读好",
   notReadyText: "先看基本信息和官方原文。解读好了，改了什么、谁要做什么会出现在这里。",
 
@@ -409,7 +409,7 @@ const EN: LawWords = {
   maybeRepealed: "This document may have repealed it; we have not verified that yet: ",
   amendedBy: "Amended since; this page shows it as it was published. Amended by ",
   amendedSince: "A newer document amends it, and we are checking the two against each other: ",
-  notWorkedIn: "A newer document changes these rules and is not worked into them yet: ",
+  notWorkedIn: "A newer document may change these rules; we are checking them against it: ",
   notReadyTitle: "This one has not been explained yet",
   notReadyText: "Here are the basic details and the official text. What it changes and who must do what will appear here once it is explained.",
 

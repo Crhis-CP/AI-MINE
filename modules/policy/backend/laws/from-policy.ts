@@ -13,7 +13,7 @@ import { writtenDates } from "../core/written-dates.ts";
 import { NOT_STATED } from "../reader-copy.ts";
 import { draftName } from "./names.ts";
 import { foldLaw } from "./search.ts";
-import { ALONE, type Around, byDate, lawLabel, lawPlace, pathOf, type BriefBody, type LawAct, type LawCited, type LawEntry } from "./shape.ts";
+import { ALONE, type Around, byDate, lawLabel, lawPlace, pathOf, PLAIN_DAY, type BriefBody, type LawAct, type LawCited, type LawEntry } from "./shape.ts";
 import { dayLine, inSight, lawEvent, lawStatus, nextDay } from "./state.ts";
 
 type Rule = NonNullable<Policy["rules"]>[number];
@@ -167,7 +167,7 @@ export function policyEntry(card: PolicyCard, detail: Particulars | null, langua
           date,
           every: null,
           kind,
-          what: plain ? "开始施行" : arrangement.text,
+          what: plain ? PLAIN_DAY.effective : arrangement.text,
           who: arrangement.who ?? null,
           condition: plain ? null : (arrangement.condition ?? time.condition_text ?? (conditional(arrangement) ? "附有条件，见官方原文" : null)),
           place,
@@ -229,6 +229,7 @@ export function policyEntry(card: PolicyCard, detail: Particulars | null, langua
     since: dateOf(card.first_public_at),
     ref,
     acts: detail && !draft ? actsOf(detail) : [],
+    twin: null,
     text: [
       [ref.headline, card.title, ref.label, project?.name],
       rules.map((rule) => `${rule.item} ${rule.now ?? ""}`),
@@ -340,8 +341,8 @@ export function policyBrief(policy: Policy, entry: LawEntry, today: string, arou
     ...around.since,
     attachments: policy.attachment_inventory.map((attachment) => ({ title: attachment.title, url: attachment.url })),
     reports: policy.related_items,
-    // 还在征求意见的，“怎么提意见”那里已经说了期限和地址。
-    open: status === "draft" && comments.within ? open.filter((text) => !text.startsWith(comments.within!)) : open,
+    // 还在征求意见的，“怎么提意见”那里已经说了期限和地址；正式文本出来了，就不用再提。
+    open: comments.within && (status === "draft" || status === "final_published") ? open.filter((text) => !text.startsWith(comments.within!)) : open,
     derived: workedOut(policy.dates),
   };
 }

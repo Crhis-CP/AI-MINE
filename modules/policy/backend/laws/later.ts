@@ -12,7 +12,7 @@ import { foldKeepingPositions } from "../core/written-dates.ts";
 import { ownNames } from "../core/zh-names.ts";
 import { ruleNames } from "./names.ts";
 import type { LawAct, LawCited, LawEntry } from "./shape.ts";
-import { nextDay } from "./state.ts";
+import { daysBetween, nextDay } from "./state.ts";
 
 export interface Later {
   /** 整份废止它的；on 是哪天起，是不是它、哪天起还没核实的是 null。 */
@@ -27,8 +27,10 @@ export interface Relations {
   readonly later: ReadonlyMap<string, Later>;
   /** 和它有关系的几份：谁改了谁、谁废止了谁、草案和同一份规定的正式文件。 */
   readonly near: Links;
-  /** 底账的文件逐条对过以后，库里又有哪几份动了它。 */
+  /** 底账的文件逐条对过以后，库里又有哪几份动了它；认不准、还没核实的也算。 */
   readonly fresh: Links;
+  /** 后来整理进底账的一份，还只在库里时就已经写明它动了哪几份。 */
+  readonly told: Links;
   /** by 这一份提到的是哪一份；没有、认不准是 undefined。 */
   readonly cited: (by: string, one: LawCited) => string | undefined;
 }
@@ -40,20 +42,34 @@ interface Party {
   checked: string | null;
   /** 哪国的，全国的还是哪个省的。库里有的省的文件，地方只记到国家，所以看机关名。 */
   seat: string;
-  body: string | null;
+  /** 哪个机关的；联合发的有好几个，看不出是谁发的一个也没有。 */
+  bodies: ReadonlySet<string>;
   title: string;
+  /** 国内的，标题说的是哪几份规定。 */
+  names: readonly string[];
   number: string | null;
   draft: boolean;
   published: string | null;
   since: string | null;
   /** 它从哪天起算数；没核实是 null。 */
   on: string | null;
+  /** 底账自己写明它哪天起被废止。 */
+  ended: string | null;
   acts: readonly LawAct[];
+  /** 底账的，它还只在库里时写明的。 */
+  before: readonly LawAct[];
 }
 const HAN = /\p{Script=Han}/u;
-/** 哪个机关的，不带国名、省名和上级的部。写的是登它的公报、法规网站，或者只写了政府的，看不出是谁发的，是 null。 */
-const bodyOf = (authority: string) =>
-  /公报|信息系统|政府$/u.test(authority) ? null : authority.replace(/（[^）]*）/gu, "").replace(/^.*(?:阿根廷|省|部(?!长))(?=.)/u, "");
+/** 哪几个机关的，不带国名、省名和上级的部。写的是登它的公报、法规网站，或者只写了政府的，看不出是谁发的。 */
+const bodiesOf = (authority: string): ReadonlySet<string> =>
+  new Set(
+    /公报|信息系统|政府$/u.test(authority)
+      ? []
+      : authority
+          .replace(/（[^）]*）/gu, "")
+          .split("、")
+          .map((one) => one.replace(/^.*(?:阿根廷|省|部(?!长))(?=.)/u, "")),
+  );
 /** 西语引用写“Decreto 749/2024”。底账的文号不带种类：法律只写号，别的照官方标题开头那几个字。 */
 function citedAs({ instrument, number, title, original_title }: LawListed): string | null {
   if (!number || HAN.test(original_title ?? title) || citationKey(number)) return number;
@@ -62,21 +78,26 @@ function citedAs({ instrument, number, title, original_title }: LawListed): stri
   return first?.from === 0 ? citationLabel(first.cited) : null;
 }
 const HELD: readonly LawStatus[] = ["in_force", "one_project", "expired", "repealed"];
-function partyOf({ listed, times, since, acts }: LawEntry, checked: string | null): Party {
+function partyOf({ listed, times, since, acts, twin }: LawEntry, checked: string | null): Party {
   const { place, authority } = listed,
-    title = listed.original_title ?? listed.title;
+    title = listed.original_title ?? listed.title,
+    chinese = HAN.test(title),
+    draft = times.kind === "draft";
   return {
     id: listed.id,
     checked,
     seat: `${(place.parent ?? place).code}${issuerProvince(authority) ?? ""}`,
-    body: bodyOf(authority),
-    title: HAN.test(title) ? title : title.replace(/\s*\([^()]*\)\s*$/u, ""),
+    bodies: bodiesOf(authority),
+    title: chinese ? title : title.replace(/\s*\([^()]*\)\s*$/u, ""),
+    names: chinese ? ruleNames(title, draft) : [],
     number: citedAs(listed),
-    draft: times.kind === "draft",
+    draft,
     published: times.published,
     since,
     on: times.effective ?? (checked || HELD.includes(listed.status) ? times.published : null),
+    ended: times.ended,
     acts,
+    before: twin?.acts ?? [],
   };
 }
 
@@ -91,28 +112,34 @@ const BETWEEN = new RegExp(
   /** “de la ex …”“, dictada por el …”“del registro de la …”“（…”，后面就是机关。 */
   WHOSE =
     /^(?:(?:(?:dictad|emitid|aprobad|expedid)[ao]s?\s+)?por\s+(?:l[ao]s?|el)\s+|(?:del\s+registro\s+)?(?:de\s+l[ao]s?|del?)\s+|[(]\s*)(?:(?:ex|entonces|actual|citad[ao]|referid[ao]|mencionad[ao])[\s-]+)*/u,
-  A_BODY =
-    /^(?:ministerios?|(?:sub)?secretarias?|direccion|administracion|agencia|ente|comision|consejo|instituto|superintendencia|servicio|autoridad|jefatura|poder|banco|departamento|gobierno|tribunal|unidad|registro)\b/u,
+  BODY_WORD = String.raw`(?:ministerios?|(?:sub)?secretarias?|direccion|administracion|agencia|ente|comision|consejo|instituto|superintendencia|servicio|autoridad|jefatura|poder|banco|departamento|gobierno|tribunal|unidad|registro)\b`,
+  A_BODY = new RegExp(`^${BODY_WORD}`, "u"),
+  BODIES = new RegExp(String.raw`\b${BODY_WORD}`, "gu"),
   /** 只写了缩写：“AFIP”“S.E.”；“B.O.”是公报。 */
   INITIALS = /^(?!B\.?\s?O\b)\p{Lu}[\p{Lu}.&]+(?!\p{Ll})/u,
   KIND_WORDS = /^(?:resolucion|disposicion)(?:es)?(?:\s+general(?:es)?)?(?:\s+conjuntas?)?\s*/u;
 /**
- * 引文里，这个号旁边写的是哪个机关。没写，或者写的是“本机关”，是 null：说的是它自己发过的。
+ * 引文里，这个号旁边写的是哪个机关，联合决议是哪几个。没写，或者写的是“本机关”，是 null：说的是它自己发过的。
  * 写了但认不出、只给了电子文号、引文里找不到这个号，是 undefined；程序没读懂后面的话、引文就停在这个号上的，也是。
  */
-function issuerBeside({ quote, citation, clause }: LawCited): string | null | undefined {
+function issuersBeside({ quote, citation, clause }: LawCited): ReadonlySet<string> | null | undefined {
   if (!quote) return undefined;
-  const folded = foldKeepingPositions(quote);
-  const bodyAt = (at: number): string | null | undefined => {
+  const folded = foldKeepingPositions(quote),
+    all = instrumentsIn(quote),
+    joint = citationKey(citation)?.kind === "resolucion_conjunta";
+  const bodyAt = (at: number): ReadonlySet<string> | null | undefined => {
     const whose = folded.slice(at).match(WHOSE);
     if (!whose) return null;
     const from = at + whose[0].length,
-      known = bodyNamedFirst(folded.slice(from));
-    if (known) return bodyOf(known) ?? undefined;
-    return A_BODY.test(folded.slice(from)) || INITIALS.test(quote.slice(from)) ? undefined : null;
+      first = bodyNamedFirst(folded.slice(from));
+    if (!first) return A_BODY.test(folded.slice(from)) || INITIALS.test(quote.slice(from)) ? undefined : null;
+    // “de la Secretaría de Energía y la Secretaría de Minería”，到下一份文件的号为止。
+    const beside = folded.slice(from, all.find((next) => next.from > from)?.from),
+      others = joint ? [...beside.matchAll(BODIES)].flatMap(({ index }) => bodyNamedFirst(beside.slice(index)) ?? []) : [];
+    const bodies = new Set([first, ...others].flatMap((one) => [...bodiesOf(one)]));
+    return bodies.size ? bodies : undefined;
   };
-  const all = instrumentsIn(quote),
-    named = all.find(({ cited }) => sameDocument(citationLabel(cited), citation));
+  const named = all.find(({ cited }) => sameDocument(citationLabel(cited), citation));
   let at: number;
   if (named) {
     // “Resolución de la Secretaría de Energía N° 5/2020”“Resolución SE N° 5/2020”；一串号里后面的几个，前面没有这些字。
@@ -135,13 +162,15 @@ function issuerBeside({ quote, citation, clause }: LawCited): string | null | un
   if (new RegExp(CODE, "u").test(folded.slice(named?.from ?? at, behind)) || (clause === AS_WRITTEN && behind >= quote.length)) return undefined;
   // 只有后面那一份写了机关，说不准是不是连这一份一起说的。
   const next = all.find(({ from }) => from >= behind);
-  return next && issuerBeside({ quote: quote.slice(next.from), citation: citationLabel(next.cited), clause, target: null }) !== null ? undefined : null;
+  return next && issuersBeside({ quote: quote.slice(next.from), citation: citationLabel(next.cited), clause, target: null }) !== null ? undefined : null;
 }
 
 /** 认得准就是这一份，还是只能说像。 */
 type Match = { party: Party; sure: boolean };
 /** 1970 年以后全国的法律都在两万号以上，各省的到不了这么多。 */
 const NATIONAL_LAW = 20_000;
+/** 税务局这类机关的“一般决议”和普通决议也各排各的号。 */
+const isGeneral = (text: string) => /\bgeneral\b/iu.test(text);
 function spanish(cited: LawCited, by: Party, near: readonly Party[]): Match[] {
   const { citation } = cited,
     key = citationKey(citation),
@@ -151,14 +180,17 @@ function spanish(cited: LawCited, by: Party, near: readonly Party[]): Match[] {
     if (party.seat !== seat || !citesItself(citation, party.title, party.number)) return [];
     if (!key || law) return [{ party, sure: true }];
     if (!NUMBERED_APART.includes(key.kind)) return [{ party, sure: key.year !== null }];
-    if (party.body === null) return [];
-    const beside = issuerBeside(cited),
-      body = beside === null ? by.body : beside;
-    if (!body) return [{ party, sure: false }];
-    return party.body === body ? [{ party, sure: key.year !== null }] : [];
+    if (!party.bodies.size) return [];
+    const beside = issuersBeside(cited),
+      bodies = beside === null ? by.bodies : beside;
+    if (!bodies?.size) return [{ party, sure: false }];
+    const shared = [...party.bodies].filter((body) => bodies.has(body)).length;
+    // 联合发的，几个机关都对得上才算准。
+    const sure = shared === party.bodies.size && key.year !== null && isGeneral(citation) === isGeneral(party.number ?? party.title);
+    return shared ? [{ party, sure }] : [];
   });
 }
-function chinese(citation: string, by: Party, near: readonly Party[]): Match[] {
+function chinese(citation: string, by: Party, near: readonly Party[], first: ReadonlyMap<Party, Party>): Match[] {
   const { number } = chineseCitation(citation),
     behind = citation.match(/》\s*[（(]([^（）()]*)[）)]\s*$/u),
     written = number ? citation : (behind?.[1] ?? null);
@@ -174,32 +206,61 @@ function chinese(citation: string, by: Party, near: readonly Party[]): Match[] {
       }
     }
     // “2026年第12号公告”没写是谁的公告，要名字也一样；引文写了文号、这一份没有文号的，认不准是不是同一年的那份。
+    // 不知道哪天公布的，说不准是更早的一份，还是它自己又收了一遍。
     if (party.seat === by.seat && citesItself(behind ? citation.slice(0, behind.index! + 1) : citation, party.title, null))
-      byName.push({ party, sure: !written || !!party.number });
+      byName.push({ party, sure: (!written || !!party.number) && party.published !== null && by.published !== null });
   }
-  // 同名的有好几份，光凭名字说不准是哪一份。
-  return [...byNumber, ...byName.map(({ party, sure }) => ({ party, sure: sure && byName.length === 1 && !byNumber.length }))];
+  // 同名的有好几份，光凭名字说不准是哪一份；一份收了几遍的，还是一份。
+  const alone = !byNumber.length && new Set(byName.map(({ party }) => first.get(party))).size === 1;
+  return [...byNumber, ...byName.map(({ party, sure }) => ({ party, sure: sure && alone }))];
 }
 
-/** 这句引用说的是哪几份；比它自己公布得还晚的不会是。 */
-function finder(parties: readonly Party[]) {
-  const byKey = new Map<string, Set<Party>>();
-  for (const party of parties)
-    for (const text of [party.number, party.title, ...(HAN.test(party.title) ? ownNames(party.title) : [])])
-      for (const key of text ? lookupKeys(text) : []) byKey.set(key, (byKey.get(key) ?? new Set()).add(party));
-  return (cited: LawCited, by: Party): Match[] => {
-    const { citation } = cited;
-    const near = [...new Set(lookupKeys(citation).flatMap((key) => [...(byKey.get(key) ?? [])]))].filter(
-      (party) => party !== by && !(party.published && by.published && party.published > by.published),
-    );
-    return HAN.test(citation) ? chinese(citation, by, near) : spanish(cited, by, near);
+const seriesOf = (number: string) => chineseCitation(number).number?.by;
+/**
+ * 两处各收了一遍的同一份文件：公布的日子差不到一个月，文号一样。文号看不出是谁的、有一处没写文号的，国内的看名字；
+ * 阿根廷的标题常常只写机关，不算名字。
+ */
+function isCopy(a: Party, b: Party): boolean {
+  if (a.seat !== b.seat || a.draft !== b.draft || !a.published || !b.published || Math.abs(daysBetween(a.published, b.published)) > 31) return false;
+  if (a.number && b.number) {
+    if (!sameDocument(a.number, b.number)) return false;
+    const kind = citationKey(a.number)?.kind;
+    if (kind) return !NUMBERED_APART.includes(kind) || !a.bodies.size || !b.bodies.size || [...a.bodies].some((body) => b.bodies.has(body));
+    if (seriesOf(a.number) && seriesOf(b.number)) return true;
+  }
+  return a.names.some((name) => b.names.includes(name));
+}
+/** 按文号、按名字找一份文件。 */
+function shelf(parties: readonly Party[]) {
+  const byKey = new Map<string, Set<Party>>(),
+    first = new Map<Party, Party>();
+  const under = (keys: readonly string[]) => [...new Set(keys.flatMap((key) => [...(byKey.get(key) ?? [])]))];
+  for (const party of parties) {
+    const keys = [party.number, party.title, ...(HAN.test(party.title) ? ownNames(party.title) : [])].flatMap((text) => (text ? lookupKeys(text) : []));
+    const copy = under(keys).find((other) => isCopy(other, party)),
+      kept = copy ? first.get(copy)! : party;
+    if ((party.since ?? "") < (kept.since ?? "")) kept.since = party.since;
+    first.set(party, kept);
+    for (const key of keys) byKey.set(key, (byKey.get(key) ?? new Set()).add(party));
+  }
+  return {
+    /** 同一份收了几遍的，都算头一份的；底账的排在前面。 */
+    first,
+    /** 这句引用说的是哪几份；它自己和比它公布得还晚的，不会是。 */
+    find(cited: LawCited, by: Party): Match[] {
+      const { citation } = cited;
+      const near = under(lookupKeys(citation)).filter(
+        (party) => first.get(party) !== first.get(by) && !(party.published && by.published && party.published > by.published),
+      );
+      return HAN.test(citation) ? chinese(citation, by, near, first) : spanish(cited, by, near);
+    },
   };
 }
 
 const yearBefore = (day: string) => `${Number(day.slice(0, 4)) - 1}${day.slice(4)}`;
-/** 核对那天以前改过它的，核对时都看过了：只算核对以后公布的，和近一年公布、核对以后才收到的。 */
+/** 核对那天以前改过它的，核对时都看过了：只算那天和以后公布的，和近一年公布、那天和以后才收到的。同一天分不出先后，算新的。 */
 function isNews(checked: string, { published, since }: Party): boolean {
-  return (published ?? "") > checked || ((since ?? "") > checked && (published ?? since ?? "") > yearBefore(checked));
+  return (published ?? "") >= checked || ((since ?? "") >= checked && (published ?? since ?? "") > yearBefore(checked));
 }
 const newestFirst = (a: Party, b: Party) => (b.published ?? "").localeCompare(a.published ?? "") || (a.id < b.id ? -1 : 1);
 /** 改了哪几条，先写三处，还有的写“等”。程序读出来的本来就只列前几处，所以不写一共几处。 */
@@ -214,15 +275,16 @@ function briefly(clauses: readonly (string | null)[]): string | null {
 export function relate(entries: readonly LawEntry[], checkedOn: (id: string) => string | null, idOf: (id: string) => string): Relations {
   const parties = entries.map((entry) => partyOf(entry, checkedOn(entry.listed.id)));
   const byId = new Map(parties.map((party) => [party.id, party]));
-  const find = finder(parties);
+  const { first, find } = shelf(parties);
   const matches = (one: LawCited, by: Party): Match[] => {
     const known = one.target && byId.get(idOf(one.target));
     return known ? (known === by ? [] : [{ party: known, sure: true }]) : find(one, by);
   };
   const later = new Map<string, Later>(),
     near = new Map<string, Set<string>>(),
-    fresh = new Map<string, Set<string>>();
-  const link = (links: Map<string, Set<string>>, from: Party, to: Party) => links.set(from.id, (links.get(from.id) ?? new Set()).add(to.id));
+    fresh = new Map<string, Set<string>>(),
+    told = new Map<string, Set<string>>();
+  const link = (links: Map<string, Set<string>>, from: Party, to: Party) => links.set(from.id, (links.get(from.id) ?? new Set()).add(first.get(to)!.id));
   const relatedTo = (one: Party, other: Party) => {
     link(near, one, other);
     link(near, other, one);
@@ -230,17 +292,23 @@ export function relate(entries: readonly LawEntry[], checkedOn: (id: string) => 
 
   const ends = new Map<Party, { by: Party; on: string | null }[]>(),
     amends = new Map<Party, Map<Party, (string | null)[]>>();
-  for (const by of parties)
-    for (const act of by.acts)
-      for (const { party, sure } of matches(act, by)) {
-        const whole = act.relation === "repeals" && (act.clause === null || act.clause === AS_WRITTEN);
+  for (const said of parties)
+    for (const act of [...said.acts, ...said.before])
+      for (const { party, sure } of matches(act, said)) {
+        const by = first.get(said)!,
+          whole = act.relation === "repeals" && (act.clause === null || act.clause === AS_WRITTEN);
         // 底账里谁改了谁，底账自己逐条写着。
         const settled = party.checked !== null && (by.checked !== null || !isNews(party.checked, by));
-        if (sure) relatedTo(by, party);
-        if (party.draft || settled || !(sure || whole)) continue;
+        if (sure) relatedTo(said, party);
+        if (party.draft || !(sure || whole)) continue;
+        if (said.before.includes(act)) link(told, said, party);
+        if (settled) continue;
         if (party.checked !== null) link(fresh, party, by);
-        if (whole) ends.set(party, [...(ends.get(party) ?? []), { by, on: sure && act.clause === null ? by.on : null }]);
-        else {
+        if (whole) {
+          const on = sure && act.clause === null ? said.on : null;
+          // 底账自己写明哪天起废止的照底账，除非新来的认得准、还更早。
+          if (party.ended === null || (on !== null && on < party.ended)) ends.set(party, [...(ends.get(party) ?? []), { by, on }]);
+        } else {
           const own = amends.get(party) ?? new Map<Party, (string | null)[]>();
           amends.set(party, own.set(by, [...(own.get(by) ?? []), act.clause]));
         }
@@ -257,24 +325,32 @@ export function relate(entries: readonly LawEntry[], checkedOn: (id: string) => 
     });
   }
 
-  const formal = new Map<string, Party[]>();
-  for (const party of parties) if (!party.draft) for (const name of ruleNames(party.title, false)) formal.set(name, [...(formal.get(name) ?? []), party]);
+  const formal = Map.groupBy(
+    parties.flatMap((party) => (party.draft ? [] : party.names.map((name) => ({ name, party })))),
+    ({ name }) => name,
+  );
   for (const draft of parties.filter((party) => party.draft)) {
-    // 后来公布的是它的正式文本，早先公布的是它打算改的那一份。
-    const same = [...new Set(ruleNames(draft.title, true).flatMap((name) => formal.get(name) ?? []))].filter((party) => party.seat === draft.seat);
-    for (const party of same) relatedTo(draft, party);
-    const final = same
-      .filter(({ published }) => draft.published && published && published > draft.published)
-      .sort(newestFirst)
-      .at(-1);
-    if (!final) continue;
+    const same = draft.names.map((name) => (formal.get(name) ?? []).flatMap(({ party }) => (party.seat === draft.seat ? [party] : [])));
+    for (const party of same.flat()) relatedTo(draft, party);
+    // 后来公布的是它的正式文本，早先公布的是它打算改的那一份。几份一起征求意见的，都公布了才算，写最后公布的那一份。
+    const issued = same.map((parties) =>
+      parties
+        .filter(({ published }) => draft.published && published && published > draft.published)
+        .sort(newestFirst)
+        .at(-1),
+    );
+    const [last] = issued.flatMap((party) => party ?? []).sort(newestFirst);
+    if (!last || issued.includes(undefined)) continue;
+    const final = first.get(last)!;
     later.set(draft.id, { ended: null, amended: [], final: final.id });
+    link(told, final, draft);
     if (draft.checked !== null && final.checked === null && isNews(draft.checked, final)) link(fresh, draft, final);
   }
   return {
     later,
     near,
     fresh,
+    told,
     cited: (id, one) => {
       const by = byId.get(id),
         sure = by ? matches(one, by).filter((match) => match.sure) : [];

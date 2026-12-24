@@ -120,6 +120,8 @@ const zhCitation = (citation: string) => {
   const m = citation.match(/^《(.+)》(?:[（(](.+)[)）])?$/u);
   return m ? { name: zhName(m[1]!), number: zhNumber(m[2] ?? null) } : null;
 };
+/** Each of these is a search through every edition; of a decision that ends hundreds of documents the rest stay as text. */
+const MOST_LINKED = 100;
 /**
  * A cited target (“Ley N° 24.196”, “Decreto N° 456/1997”, “《中华人民共和国矿产资源法》”) is linked only when exactly one
  * current public document of the same jurisdiction has that kind, number and year (Argentine numbering is unique per
@@ -130,7 +132,7 @@ async function resolveCitedTargets(detail: Policy, ctx?: Reading): Promise<Polic
   if (!detail.relationships.length) return [];
   const jurisdiction = detail.jurisdictions[0]?.code;
   const out: Policy["relationships"] = [];
-  for (const relation of detail.relationships) {
+  for (const relation of detail.relationships.slice(0, MOST_LINKED)) {
     const key = citationKey(relation.target_citation);
     const zh = zhCitation(relation.target_citation);
     let target: string | null = null;
@@ -151,7 +153,7 @@ async function resolveCitedTargets(detail: Policy, ctx?: Reading): Promise<Polic
     }
     out.push({ ...relation, target_policy_id: target });
   }
-  return out;
+  return [...out, ...detail.relationships.slice(MOST_LINKED)];
 }
 export async function readPolicyThread(id: string) {
   const [thread] = await sql<{ anchor_policy_id: string }[]>`SELECT anchor_policy_id FROM publication.policy_threads WHERE id=${id}`;

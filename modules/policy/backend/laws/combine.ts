@@ -65,16 +65,17 @@ export function combine({ register, matches, withdrawn }: Reconciled, library: L
     (id) => plain.documents.get(id)?.checked.on ?? null,
     (id) => merged.get(id) ?? id,
   );
-  const { later, near, fresh } = relations;
+  const { later, fresh } = relations;
   // 有了正式文本的草案不算“有更新”：它自己没变，页面写明正式文本是哪份。
-  const index = { ...plain, changed: new Set([...changed, ...[...fresh.keys()].filter((id) => !later.get(id)!.final)]) };
-  /** 库里这一份动了底账里的哪几份。 */
-  const moved = (id: string) => [...(near.get(id) ?? [])].filter((other) => fresh.get(other)?.has(id));
+  const index = { ...plain, changed: new Set([...changed, ...[...fresh.keys()].filter((id) => !later.get(id)?.final)]) };
+  /** 库里的哪几份动了底账、动了底账里的哪几份；还没核实的也算。 */
+  const moved = new Map<string, string[]>();
+  for (const [id, by] of fresh) for (const one of by) moved.set(one, [...(moved.get(one) ?? []), id]);
   const entries = [...own(index), ...apart].map((entry): LawEntry => {
     const { listed, days } = entry,
       since = later.get(listed.id),
       // 也就算那几套规定的文件：读者在那套规定里看得到它。
-      sets = [...new Set(moved(listed.id).flatMap((other) => plain.setsOf.get(other)!))].map(setRef);
+      sets = [...new Set((moved.get(listed.id) ?? []).flatMap((other) => plain.setsOf.get(other)!))].map(setRef);
     const placed = sets.length ? { ...entry, listed: { ...listed, sets }, days: days.map((day) => ({ ...day, sets })) } : entry;
     return since ? withLater(placed, since, today) : placed;
   });
@@ -85,7 +86,7 @@ export function combine({ register, matches, withdrawn }: Reconciled, library: L
       today,
       index,
       coverage: register.coverage,
-      entries: entries.filter((entry) => entry.listed.basis === "register" || isMining(entry) || moved(entry.listed.id).length),
+      entries: entries.filter((entry) => entry.listed.basis === "register" || isMining(entry) || moved.has(entry.listed.id)),
     },
     byId,
     withdrawn,

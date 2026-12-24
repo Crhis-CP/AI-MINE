@@ -4,7 +4,7 @@
  */
 import { JURISDICTIONS } from "@amp/industry/jurisdictions";
 import type { LawCard, LawDay, LawDocumentRef, LawListed, LawPlace, V3LawBrief } from "@amp/contracts/http/laws";
-import type { LawTimes } from "./state.ts";
+import { forEveryone, type LawTimes } from "./state.ts";
 
 /** 原文里说到的另一份文件。 */
 export interface LawCited {
@@ -32,6 +32,8 @@ export interface LawEntry {
   readonly since: string | null;
   readonly ref: LawDocumentRef;
   readonly acts: readonly LawAct[];
+  /** 底账的，库里也有的同一份：在那边的编号、哪天起能看到、写明动了谁。 */
+  readonly twin: (Pick<LawEntry, "since" | "acts"> & { readonly id: string }) | null;
   /** 搜索用，越靠前越要紧。 */
   readonly text: readonly string[];
 }
@@ -91,3 +93,15 @@ export function lawLabel(instrument: string | null, number: string | null, title
   return instrument && !/\p{Script=Han}/u.test(number) ? `${instrument} ${number}` : number;
 }
 export const byDate = (a: { date: string }, b: { date: string }) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+/** 从文件的日期补上的一个日子，只写到这样；单独说起来，不知道是哪份文件的。 */
+export const PLAIN_DAY = { comment: "征求意见截止", effective: "开始施行", expires: "有效期到这一天" } as const;
+const plainDays: readonly string[] = Object.values(PLAIN_DAY);
+/** 一套规定接下来的日子。底账的大多写明了是什么事；没写明的、库里新来的，前面加上是哪份文件。 */
+export const daysOfSet = (documents: readonly LawEntry[]): LawDay[] =>
+  documents
+    .flatMap(({ listed, days }) => {
+      const clear = ({ who, what }: LawDay) => (listed.basis === "register" ? !plainDays.includes(what) : who !== null);
+      return days.map((day) => (clear(day) ? day : { ...day, what: `${day.document.label}：${day.what}` }));
+    })
+    .filter(forEveryone)
+    .sort(byDate);

@@ -3,7 +3,7 @@ import type { LawDocument, LawRule, LawSet } from "@amp/industry/laws";
 import type { LawChange, LawDay, LawDocumentRef, LawStep } from "@amp/contracts/http/laws";
 import { laterStep, stepOn, type RegisterIndex, type RuleHistory, type Step } from "./register.ts";
 import { foldLaw } from "./search.ts";
-import { type Around, byDate, lawLabel, lawPlace, pathOf, type BriefBody, type LawEntry } from "./shape.ts";
+import { type Around, byDate, lawLabel, lawPlace, pathOf, PLAIN_DAY, type BriefBody, type LawEntry } from "./shape.ts";
 import { inSight, lawEvent, lawStatus, nextDay, nextYearly } from "./state.ts";
 
 export const documentRef = (document: LawDocument, index: RegisterIndex): LawDocumentRef => ({
@@ -58,19 +58,20 @@ function daysOf(document: LawDocument, index: RegisterIndex, today: string): Law
       ...quoted(document, day),
     };
   });
-  const add = (date: string | null | undefined, kind: LawDay["kind"], what: string) => {
-    if (date && !days.some((day) => day.kind === kind && day.date === date))
-      days.push({ date, every: null, kind, what, who: null, condition: null, ...shared, rule: null, derived: worked(date), ...quoted(document) });
+  const add = (date: string | null | undefined, kind: keyof typeof PLAIN_DAY) => {
+    if (!date || days.some((day) => day.kind === kind && day.date === date)) return;
+    const own = { date, every: null, kind, what: PLAIN_DAY[kind], who: null, condition: null, rule: null, derived: worked(date) };
+    days.push({ ...own, ...shared, ...quoted(document) });
   };
-  add(comment_until, "comment", "征求意见截止");
-  add(effective, "effective", "开始施行");
-  if (expires && inSight("expires", expires, today)) add(expires, "expires", "有效期到这一天");
+  add(comment_until, "comment");
+  add(effective, "effective");
+  if (expires && inSight("expires", expires, today)) add(expires, "expires");
   const end = index.ended.get(document.id)?.on;
   return days.filter((day) => day.date >= today && !(end && end <= day.date) && !(day.every && expires && expires < day.date)).sort(byDate);
 }
 
 /** twin 是库里的同一份文件；库里没有就不给。 */
-export function registerEntry(document: LawDocument, index: RegisterIndex, today: string, twin?: Pick<LawEntry, "listed" | "acts">): LawEntry {
+export function registerEntry(document: LawDocument, index: RegisterIndex, today: string, twin?: Pick<LawEntry, "listed" | "since" | "acts">): LawEntry {
   const { dates, project } = document;
   const times = {
     kind: document.kind,
@@ -137,10 +138,8 @@ export function registerEntry(document: LawDocument, index: RegisterIndex, today
     acts:
       document.kind === "draft"
         ? []
-        : [
-            ...(document.repeals ?? []).map(({ title }) => ({ relation: "repeals" as const, citation: title, clause: null, quote: null, target: null })),
-            ...(twin?.acts ?? []),
-          ],
+        : (document.repeals ?? []).map(({ title }) => ({ relation: "repeals" as const, citation: title, clause: null, quote: null, target: null })),
+    twin: twin ? { id: twin.listed.id, since: twin.since, acts: document.kind === "draft" ? [] : twin.acts } : null,
     text: [
       [document.headline, document.title, ref.label, lawLabel(document.instrument, document.number, ""), project?.name],
       steps.map((step) => [itemOf(step), ...(step.history?.rule.words ?? []), step.change.now].filter(Boolean).join(" ")),
@@ -286,7 +285,8 @@ export function registerBrief(document: LawDocument, entry: LawEntry, index: Reg
       document: (known ? around.find(known) : around.cited({ citation: title, clause: null, quote: null, target: null }))?.ref ?? null,
     })),
     ...around.since,
-    ...(end ? { repealed_by: documentRef(end.by, index), repealed_on: end.on } : {}),
+    // 库里有新文件说它更早就废止了的，写那一份。
+    ...(end && end.on === entry.times.ended ? { repealed_by: documentRef(end.by, index), repealed_on: end.on } : {}),
     attachments: (document.attachments ?? []).map((attachment) => ({ title: attachment.title, url: attachment.url })),
     reports: [],
     open: document.open ?? [],

@@ -22,7 +22,7 @@ import type { z } from "zod";
 import { changedMonths, changedOn, documentRef, fullName, lawStep, ruleFact, setFacts, setRef } from "./from-register.ts";
 import { stepOn, type RegisterIndex, type RuleHistory, type Step } from "./register.ts";
 import { foldLaw, lawScore } from "./search.ts";
-import { byDate, inPlace, lawPlace, type LawEntry, nationwideFor } from "./shape.ts";
+import { byDate, daysOfSet, inPlace, lawPlace, type LawEntry, nationwideFor } from "./shape.ts";
 import { daysBetween, forEveryone } from "./state.ts";
 
 export interface LawReading {
@@ -257,13 +257,7 @@ export function ruleSetView(reading: LawReading, id: string, on: string = readin
     })),
     changed_on: changedOn(set, index),
     documents: documents.sort((a, b) => newest(a.listed.published, b.listed.published) || byId(a, b)).map((entry) => entry.listed),
-    dates: documents
-      // 底账的日子写明了是什么事；库里新来的只写“开始施行”，前面加上是哪份文件。
-      .flatMap(({ listed, days }) =>
-        listed.basis === "register" ? days : days.map((day) => (day.who ? day : { ...day, what: `${day.document.label}：${day.what}` })),
-      )
-      .filter(forEveryone)
-      .sort(byDate),
+    dates: daysOfSet(documents),
   };
 }
 

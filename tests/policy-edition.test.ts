@@ -394,8 +394,9 @@ test("a text that ends more documents than a page has room for says how many are
   };
   for (const interpreted of [false, true]) {
     assert.deepEqual(await told(60, interpreted), [60, []]);
-    // One of the hundred quotes is that of its own beginning.
-    assert.deepEqual(await told(130, interpreted), [99, ["这份文件改动或废止的文件很多，还有 31 份没有列在这里，请看官方原文。"]]);
+    assert.deepEqual(await told(130, interpreted), [130, []], "each of them has to learn of its end from here");
+    // One of the thousand quotes is that of its own beginning.
+    assert.deepEqual(await told(1_050, interpreted), [999, ["这份文件改动或废止的文件很多，还有 51 份没有列在这里，请看官方原文。"]]);
   }
 });
 

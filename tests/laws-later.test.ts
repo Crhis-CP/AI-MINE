@@ -22,10 +22,14 @@ type Made = {
   status?: LawEntry["listed"]["status"];
   basis?: LawEntry["listed"]["basis"];
   draft?: boolean;
+  ended?: string | null;
   days?: string[];
   acts?: LawAct[];
 };
-function made(id: string, { place = "AR", published = "2020-06-01", effective = null, draft = false, days = [], acts = [], ...listed }: Made): LawEntry {
+function made(
+  id: string,
+  { place = "AR", published = "2020-06-01", effective = null, draft = false, ended = null, days = [], acts = [], ...listed }: Made,
+): LawEntry {
   const title = listed.title ?? listed.number ?? id;
   return {
     listed: {
@@ -40,10 +44,11 @@ function made(id: string, { place = "AR", published = "2020-06-01", effective = 
       ...listed,
       title,
     },
-    times: { kind: draft ? "draft" : "rule", published, effective, comment_until: null, expires: null, ended: null },
+    times: { kind: draft ? "draft" : "rule", published, effective, comment_until: null, expires: null, ended },
     days: days.map((date) => ({ date, kind: "file", one_project: false })),
     since: published,
     acts,
+    twin: null,
   } as unknown as LawEntry;
 }
 /** 程序从一份原文里读出的：改了谁、废止了谁，和那句引文。 */
@@ -122,6 +127,73 @@ test("各机关的决议各排各的号：引文旁边写的是哪个机关，�
     assert.deepEqual(whose(said, number), [mining, energy], `${said} | ${number ?? ""}`);
 });
 
+test("联合决议要几个机关都对得上才算准；税务局的“一般决议”和普通决议各排各的号", () => {
+  const cites = (said: string, old: Made, by: Made = { authority: SM, number: "Resolución 77/2026" }) =>
+    doneTo(known([made("new", { published: "2026-12-01", effective: "2026-12-02", ...by, acts: resolves(said) }), made("old", old)]).later.get("old"));
+  const joint: Made = { authority: "阿根廷能源秘书处、矿业秘书处", number: "Resolución Conjunta 5/2020" };
+  for (const [said, done] of [
+    ["Derógase la Resolución Conjunta N° 5/2020 de la SECRETARÍA DE ENERGÍA y la SECRETARÍA DE MINERÍA", "sure"],
+    ["Derógase la Resolución Conjunta N° 5/2020 de la SECRETARÍA DE MINERÍA y de la SECRETARÍA DE ENERGÍA, ambas del MINISTERIO DE ECONOMÍA", "sure"],
+    // 只对上一个，或者没写是谁的：不当成事实，也不说它有效。
+    ["Derógase la Resolución Conjunta N° 5/2020 de la SECRETARÍA DE ENERGÍA", "maybe"],
+    ["Derógase la Resolución Conjunta N° 5/2020", "maybe"],
+    [
+      "Deróganse la Resolución Conjunta N° 5/2020 de la SECRETARÍA DE ENERGÍA y la SECRETARÍA DE HACIENDA, y la Resolución N° 6/2021 de la SECRETARÍA DE MINERÍA",
+      "maybe",
+    ],
+    ["Derógase la Resolución Conjunta N° 5/2020 de la SECRETARÍA DE HACIENDA y la SECRETARÍA DE TRANSPORTE", "no"],
+    ["Derógase la Resolución N° 5/2020 de la SECRETARÍA DE ENERGÍA", "no"],
+  ] as const)
+    assert.equal(cites(said, joint), done, said);
+  assert.equal(cites("Derógase la Resolución Conjunta N° 5/2020", joint, { ...joint, number: "Resolución Conjunta 9/2026" }), "sure", "同样两个机关自己发过的");
+
+  const ARCA: Made = { authority: "阿根廷税务和海关局（ARCA）", number: "Resolución General 5900/2026" };
+  const general = (said: string, number: string) => cites(said, { ...ARCA, number }, ARCA);
+  assert.equal(general("Derógase la Resolución General N° 5/2020", "Resolución General 5/2020"), "sure");
+  assert.equal(general("Derógase la Resolución N° 5/2020", "Resolución General 5/2020"), "maybe");
+  assert.equal(general("Derógase la Resolución General N° 5/2020", "Resolución 5/2020"), "maybe");
+});
+
+test("同一份文件两处各收了一遍：不会自己废止自己，被它改过的那份只列它一次", () => {
+  // 新办法废止同名的旧办法，没写旧办法的文号。
+  const METHOD: Made = { place: "CN", authority: "示例矿山安全监察局", title: "关于印发《示例矿山安全管理办法》的通知" };
+  const acts = orders("原示例局2010年公布的《示例矿山安全管理办法》同时废止。");
+  const issued = (id: string, more: Made = {}) =>
+    made(id, { ...METHOD, number: "矿安〔2026〕9号", published: "2026-12-01", effective: "2026-12-10", acts, ...more });
+  // 另一个网站晚几天才登，标题写法不一样，没写文号。
+  const again = issued("again", { title: "示例矿山安全管理办法", number: null, published: "2026-12-04" });
+  const former = (id: string, more: Made = {}) => made(id, { ...METHOD, published: "2010-05-01", ...more });
+  assert.deepEqual([...known([issued("new"), again]).later], []);
+  const { later, near } = known([issued("new"), again, former("old"), former("mirror", { title: "示例矿山安全管理办法" })]);
+  assert.deepEqual([...later.keys()].sort(), ["mirror", "old"]);
+  for (const id of ["old", "mirror"]) assert.deepEqual(later.get(id)!.ended, { by: "new", on: "2026-12-10" }, "旧办法收了两遍，还是一份，说得准");
+  assert.deepEqual([[...near.get("old")!], [...near.get("again")!]], [["new"], ["old"]]);
+  // 不知道哪天公布的，分不清是更早的一份，还是它自己又收了一遍。
+  assert.equal(doneTo(known([issued("new"), former("old", { published: null })]).later.get("old")), "maybe");
+  // 隔了一个月以上又印发同名的，是新的一份。
+  assert.deepEqual(known([issued("new"), former("old", { published: "2026-10-20" })]).later.get("old")!.ended?.by, "new");
+
+  const amending = (id: string, more: Made = {}) =>
+    made(id, {
+      number: "Decreto 90/2026",
+      authority: "阿根廷总统府",
+      published: "2026-12-01",
+      acts: resolves("Sustitúyese el artículo 3° del Decreto N° 749/2024 por el siguiente: “…”"),
+      ...more,
+    });
+  const decree = made("decree", { number: "Decreto 749/2024", authority: "阿根廷总统府", published: "2024-08-23" });
+  const twice = known([amending("one"), amending("two", { authority: "阿根廷国家公报局", published: "2026-12-03" }), decree], { decree: "2026-11-01" });
+  assert.deepEqual(twice.later.get("decree")!.amended, [{ by: "one", clause: "第3条" }]);
+  assert.deepEqual([...twice.fresh.get("decree")!], ["one"]);
+  // 两份不同的决议，公报上的标题都只写着机关名，同一天登的，不是一份。
+  const heading: Made = { title: "MINISTERIO DE ECONOMÍA", published: "2026-12-01" };
+  const both = known([amending("one", { ...heading, number: null }), amending("two", { ...heading, number: null }), decree]);
+  assert.deepEqual(
+    both.later.get("decree")!.amended.map(({ by }) => by),
+    ["one", "two"],
+  );
+});
+
 test("全国的和省里的各排各的号：同号的总统令、省政府令，同号的法律，分得开", () => {
   const cites = (by: Made, said: string, old: Made) =>
     doneTo(
@@ -171,7 +243,7 @@ test("中文文件按文号和名字认：文号不同的不是；光凭名字�
 
 test("整份废止：到了那天才算；哪天起、是不是全部说不清的写没核实；只废止几条的不算；草案说了不算", () => {
   const today = "2026-12-24";
-  const after = (more: Made, said = "Derógase la Resolución N° 5/2020", { checked, ...was }: Pick<Made, "status"> & { checked?: string } = {}) => {
+  const after = (more: Made, said = "Derógase la Resolución N° 5/2020", { checked, ...was }: Pick<Made, "status" | "ended"> & { checked?: string } = {}) => {
     const old = made("old", { number: "Resolución 5/2020", days: ["2026-12-30", "2027-03-31"], basis: checked ? "register" : "basic", ...was });
     const { later } = known(
       [made("new", { number: "Resolución 77/2026", published: "2026-12-01", ...more, acts: more.draft ? [] : resolves(said) }), old],
@@ -200,8 +272,26 @@ test("整份废止：到了那天才算；哪天起、是不是全部说不清�
   // 底账里的逐条对过原文；新来的文件还没有人对过，到了日子先写没核实。
   assert.deepEqual(after({ effective: "2026-12-10" }, undefined, { checked: "2026-11-30" }), ["unknown", null, own, []]);
   assert.deepEqual(after({ effective: "2027-01-01" }, undefined, { checked: "2026-11-30" }), ["in_force", "2027-01-01", ["2026-12-30"], []]);
-  // 核对那天以前就公布了的，核对时已经看过。
+  // 核对那天以前就公布了的，核对时已经看过；同一天的分不出先后，当成没看过。
   assert.deepEqual(after({ effective: "2026-12-10" }, undefined, { checked: "2026-12-05" }), ["in_force", null, own, []]);
+  assert.deepEqual(after({ effective: "2026-12-10" }, undefined, { checked: "2026-12-01" }), ["unknown", null, own, []]);
+  // 底账自己写明了哪天起废止：新来的说不准、或者没更早的，照底账，只标正在核对。
+  const planned = { checked: "2026-11-30", ended: "2027-02-01" };
+  assert.deepEqual(after({ effective: "2026-12-10" }, "Derógase la Resolución SM N° 5/2020", planned), ["in_force", "2027-02-01", own, []]);
+  assert.deepEqual(after({ effective: "2027-03-01" }, undefined, planned), ["in_force", "2027-02-01", own, []]);
+  assert.deepEqual(after({ effective: "2027-01-01" }, undefined, planned), ["in_force", "2027-01-01", ["2026-12-30"], []]);
+  assert.deepEqual(
+    [
+      ...known(
+        [
+          made("new", { published: "2026-12-01", acts: resolves("Derógase la Resolución SM N° 5/2020") }),
+          made("old", { number: "Resolución 5/2020", ended: "2027-02-01" }),
+        ],
+        { old: "2026-11-30" },
+      ).fresh.get("old")!,
+    ],
+    ["new"],
+  );
 });
 
 test("改了几条：先写三处，多的写“等”，不编一共几处；几份都改过的，新的在前", () => {
@@ -253,15 +343,40 @@ test("草案和正式文件靠名字对上：阶段字样、国名不算名字�
   assert.deepEqual(ruleNames("关于印发《示例矿山安全管理办法（试行）》的通知", false), ["示例矿山安全管理办法"]);
   assert.deepEqual(ruleNames("关于做好《示例矿山安全管理办法》实施工作的通知", false).includes("示例矿山安全管理办法"), false);
   assert.deepEqual(ruleNames("关于公开征求《实施细则（征求意见稿）》意见的通知", true), []);
+  assert.deepEqual(ruleNames("关于公开征求对《示例矿山安全规定》修改意见的函", true), ["示例矿山安全规定"]);
+  // 标题里提到别的规定，要出的不是那一份。
+  for (const [title, own] of [
+    ["《中华人民共和国示例矿山安全法》实施条例（征求意见稿）", "示例矿山安全法实施条例"],
+    ["关于修改《示例矿山安全规定（试行）》的决定（征求意见稿）", "关于修改示例矿山安全规定的决定"],
+    ["关于贯彻落实《示例矿产资源法》的实施意见（征求意见稿）", "关于贯彻落实示例矿产资源法的实施意见"],
+    ["关于公开征求《示例矿山安全规定》实施情况意见的通知", "关于公开征求示例矿山安全规定实施情况意见的通知"],
+    ["示例监察局关于加强示例班组建设的指导意见（征求意见稿）", "关于加强示例班组建设的指导意见"],
+  ])
+    assert.deepEqual(ruleNames(title!, true), [own]);
 
   const CN: Made = { place: "CN", authority: "示例矿山安全监察局" };
   const draft = made("draft", { ...CN, title: DRAFT, draft: true, published: "2026-08-03", status: "consultation_closed", days: ["2027-01-01"] });
   const issued = (id: string, published: string, more: Made = {}) => made(id, { ...CN, title: "关于印发《示例矿山安全管理办法》的通知", published, ...more });
-  const { later, near } = known([draft, issued("final", "2026-12-10"), issued("again", "2026-12-20"), issued("before", "2019-05-06")]);
+  const { later, near } = known([draft, issued("final", "2026-10-10"), issued("again", "2026-12-20"), issued("before", "2019-05-06")]);
   assert.deepEqual([later.get("draft"), [...near.get("draft")!].sort()], [{ ended: null, amended: [], final: "final" }, ["again", "before", "final"]]);
   const done = withLater(draft, later.get("draft")!, "2026-12-24");
   assert.deepEqual([done.listed.status, done.days, done.listed.next], ["final_published", [], null]);
   assert.equal(known([draft, issued("before", "2019-05-06")]).later.get("draft"), undefined, "它要改的那一份，不是它的正式文本");
   assert.equal(known([draft, issued("local", "2026-12-10", { authority: "云南省应急管理厅" })]).later.get("draft"), undefined);
   assert.equal(known([made("draft", { ...CN, title: DRAFT, draft: true, published: null }), issued("final", "2026-12-10")]).later.get("draft"), undefined);
+
+  const outOf = (title: string, ...entries: LawEntry[]) =>
+    known([made("draft", { ...CN, title, draft: true, published: "2026-08-03" }), ...entries]).later.get("draft")?.final;
+  // 说到的那部法律后来公布了，不等于它的实施条例也公布了。
+  const named = (id: string, title: string, published: string) => made(id, { ...CN, title, published });
+  assert.equal(outOf("《示例矿山安全法》实施条例（征求意见稿）", named("law", "示例矿山安全法", "2026-12-10")), undefined);
+  assert.equal(
+    outOf("关于加强示例班组建设的指导意见（征求意见稿）", named("final", "示例矿山安全监察局关于加强示例班组建设的指导意见", "2026-12-10")),
+    "final",
+  );
+  // 两份一起征求意见的，都公布了才算。
+  const TWO = "关于公开征求《示例勘查登记办法（征求意见稿）》《示例开采登记办法（征求意见稿）》意见的公告";
+  const one = named("one", "示例勘查登记办法", "2026-11-10"),
+    other = named("other", "示例开采登记办法", "2026-12-10");
+  assert.deepEqual([outOf(TWO, one), outOf(TWO, one, other)], [undefined, "other"]);
 });
