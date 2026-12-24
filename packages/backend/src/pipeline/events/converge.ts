@@ -11,8 +11,7 @@
 //
 // The settings key events.converge: absent or anything but "shadow" is off (the default); "shadow" runs this.
 // A pair is not asked when either story was founded or corrected by a person: a story of origin manual, a manual fact
-// or membership in it, or a report an editor keeps on its own (grouping_overrides). Nor when a person took the two
-// apart by undoing a merge of them (story-merges.ts). People decide those.
+// or membership in it, or a report an editor keeps on its own (grouping_overrides). People decide those.
 // An answered pair is not asked again for this ruleset of the key. A pair that got no answer (the judge takes no such
 // pair, or its question failed) is tried again a day later, then two, then four. A failed question also ends the run:
 // the run cannot tell a pair's own trouble from everyone's (the provider failing, a key it refuses), so the pair is
@@ -32,7 +31,6 @@ import { BudgetExceededError, ProviderRejectedError } from "../../providers/rece
 import { readStoryKeyCards } from "../../publication/items.ts";
 import { loadEntityIndex } from "../entities/store.ts";
 import { KEY_WINDOW_DAYS, type KeyCard, type KeyKind, STORY_KEY_VERSION, type StoryPair, type StoryTie, storyPairs } from "./story-key.ts";
-import { separated, separatedPairs } from "./story-merges.ts";
 
 const HOUR = 3_600_000;
 
@@ -72,7 +70,7 @@ export interface ConvergeResult {
   pairs: number;
   /** The fortnight held more cards than one run reads (CONVERGE_MAX_CARDS): only the latest were compared. */
   cardLimit?: true;
-  /** Pairs left out because a person founded or corrected one of the stories, or took the two apart. */
+  /** Pairs left out because a person founded or corrected one of the stories. */
   protected: number;
   /** Pairs already answered for this ruleset. */
   answered: number;
@@ -204,10 +202,7 @@ export async function convergeStories(
   if (!pairs.length) return out;
 
   const guarded = await protectedStories([...new Set(pairs.flatMap((pair) => [Number(pair.a), Number(pair.b)]))]);
-  const apart = await separatedPairs();
-  const open = pairs
-    .filter((pair) => !guarded.has(Number(pair.a)) && !guarded.has(Number(pair.b)) && !separated(apart, Number(pair.a), Number(pair.b)))
-    .map(keptPair);
+  const open = pairs.filter((pair) => !guarded.has(Number(pair.a)) && !guarded.has(Number(pair.b))).map(keptPair);
   out.protected = pairs.length - open.length;
   const known = await sql<{ story_a: string; story_b: string; answered: boolean; tries: number; tried_at: Date }[]>`
     SELECT q.story_a,q.story_b,(q.would_merge IS NOT NULL) AS answered,q.tries,q.tried_at

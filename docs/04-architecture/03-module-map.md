@@ -101,8 +101,6 @@
 
 事件收拢影子问答（TASK-1041，默认关闭）：归组一篇一篇做，建好的事件没人回头看，同一件事会裂成几个事件。`packages/backend/src/pipeline/events/story-key.ts` 从读者看到的精选卡里找出“可能是同一件事”的两个事件，只提问、不下结论；设置键 events.converge 为 `"shadow"` 时，worker 每小时经 `packages/backend/src/events/engine.ts` 的 `convergeStories` 把这些问题交给现网的事件合并判定试答，`packages/backend/src/pipeline/events/converge.ts` 把问答记进 `events.story_questions`，不合并任何事件，读者看不到。看结果用 `scripts/story-questions-report.ts`，离线过题库用 `scripts/story-key-replay.ts`，开关和核对见 `docs/runbooks/event-convergence.md`。
 
-事件合并的记录与撤销（TASK-1041 第 3 步）：每次事件合并（后台人工合并、归组引擎的自动合并）在同一个事务里往 `events.story_merges` 记一行：挪了哪些事实、两边当时各有哪些报道、热度证据和两个事件的时间；`packages/backend/src/pipeline/events/story-merges.ts` 的 `undoStoryMerge` 按这一行把并错的合并还原（合并期间被系统挪到另一边的报道照记录放回，之后并进同一个事件、仍然有效的合并带进来的报道留下，人工指定过的不动、列出来给人看），还原不了就拒绝、什么都不改。撤销过的两个事件系统不再自动合并，只有人能再并：自动合并（`packages/backend/src/events/merge.ts`）、给判定的提问和每小时的重新比对（`packages/backend/src/events/group.ts` 的 `consolidate`、`remergeSingleReportFacts`，后者挪动前在锁内再查一次）、事件收拢影子（`packages/backend/src/pipeline/events/converge.ts`）都先查这份记录。入口在后台内容诊断页和 `scripts/story-merges.ts`，操作见 `docs/runbooks/story-merge-undo.md`。
-
 ## 5. 改之前必须知道的三个机关
 
 1. **评分确认值**。评分提示词和 `industry/selection.ts` 的内容算出一个版本号；生产只在环境变量 `SELECTION_CONFIRMED_VERSION` 等于当前版本号时评分。改提示词一个字、改一个权重，线上就**悄悄停止评分**而不报错，直到部署端更新这个值。发布脚本会在候选镜像里探测它。相关代码：`packages/backend/src/editorial/analysis-layout.ts`、`packages/backend/src/editorial/selection-config.ts`。

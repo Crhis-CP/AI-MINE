@@ -18,7 +18,7 @@
 // People's corrections label pairs, and both engines are scored against them: a "keep standalone" (grouping_overrides)
 // or a detach after the decision makes the report's pairs with the named facts "different"; a person's story merge
 // after it makes the report's story and the other story "same event" (the more specific "different" wins when both
-// apply), unless that merge was undone since; rows decided before a regroup the editor asked for are left out. Run by scripts/shadow-agreement.ts and, for
+// apply); rows decided before a regroup the editor asked for are left out. Run by scripts/shadow-agreement.ts and, for
 // the headline, by the daily reconciliation.
 import { groupingAuditTrail } from "../../admin/auth.ts";
 import { sql, type Db } from "../../db.ts";
@@ -171,21 +171,14 @@ export async function shadowAgreement(
   const reruns = new Map<string, Date[]>(),
     detaches = new Map<string, Array<{ at: Date; facts: number[] }>>(),
     merges = new Map<number, Array<{ at: Date; other: number }>>();
-  // A merge and its undo name the same row of the merge record, and by that a merge that was undone labels nothing.
-  // Not by which entry is the newer: a merge writes its entry after republishing its reports, so the entry of an undo
-  // made meanwhile can be the older of the two.
-  const mergeId = (detail: unknown) => (detail as { mergeId?: unknown } | null)?.mergeId;
-  const undone = new Set(trail.filter((entry) => entry.action === "story.merge.undo").map((entry) => mergeId(entry.after)));
   for (const entry of trail) {
     const content = subjectId(entry.subject, "content:");
     if (entry.action === "content.rerun.group" && content) reruns.set(content, [...(reruns.get(content) ?? []), entry.created_at]);
     if (entry.action === "content.detach" && content)
       detaches.set(content, [...(detaches.get(content) ?? []), { at: entry.created_at, facts: numbers((entry.before as { facts?: unknown } | null)?.facts) }]);
-    const fromStory = Number(subjectId(entry.subject, "story:"));
     const into = (entry.after as { into?: unknown } | null)?.into;
+    const fromStory = Number(subjectId(entry.subject, "story:"));
     if (entry.action === "story.merge" && Number.isSafeInteger(fromStory) && typeof into === "number" && fromStory !== into) {
-      // A merge from before the record has no row and cannot have been undone.
-      if (typeof mergeId(entry.after) === "number" && undone.has(mergeId(entry.after))) continue;
       merges.set(fromStory, [...(merges.get(fromStory) ?? []), { at: entry.created_at, other: into }]);
       merges.set(into, [...(merges.get(into) ?? []), { at: entry.created_at, other: fromStory }]);
     }

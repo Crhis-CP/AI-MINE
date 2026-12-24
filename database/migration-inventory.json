@@ -651,10 +651,6 @@
     {
       "name": "events/202612230900_story_questions.sql",
       "dependsOn": ["events/202612061010_grouping_decisions_created.sql"]
-    },
-    {
-      "name": "events/202612231000_story_merges.sql",
-      "dependsOn": ["events/202612230900_story_questions.sql"]
     }
   ]
 }

@@ -11,13 +11,11 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
 import { upsertMaterial } from "@amp/backend/content/materials";
-import { mergeStories } from "@amp/backend/admin/content";
 import { consolidate, groupArticle, remergeSingleReportFacts } from "@amp/backend/events/group";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { publishArticle } from "@amp/backend/publication/publish";
 import { loadTimeline } from "@amp/backend/publication/timeline";
 import { itemFeed } from "@amp/backend/publication/feeds";
-import { undoStoryMerge } from "../packages/backend/src/pipeline/events/story-merges.ts";
 
 /** Saturday noon UTC: off-peak, so the re-merge pass may call the judge. */
 const offPeak = new Date("2026-11-07T12:00:00Z");
@@ -43,20 +41,12 @@ function relationOf(query: string, candidate: string): { relation: string; confi
   return { relation: "UNRELATED", confidence: 0.9 };
 }
 
-/** Something that happens once, while the judge is asked about a pair of reports one of which says `about`. */
-let whileJudging: { about: string; run: () => Promise<void> } | null = null;
-
 const provider = await stub(async (_hit, req) => {
   const body = JSON.parse(req.body) as { messages: Array<{ content: string }> };
   const user = body.messages[1]!.content;
   const pair = user.includes("【报道 A】");
   let answer: unknown;
   if (pair) {
-    if (whileJudging && user.includes(whileJudging.about)) {
-      const { run } = whileJudging;
-      whileJudging = null;
-      await run();
-    }
     const [, a = "", b = ""] = user.split(/【报道 [AB]】/);
     // No evidence object: omitting quotes does not weaken the relation.
     answer = { a: "甲", b: "乙", difference: "", ...relationOf(a, b) };
@@ -285,271 +275,6 @@ test("same-day copies with one title merge by rule in the re-merge pass, with no
   assert.equal(decision!.verdict, "remerge");
   assert.equal(decision!.receipt_id, null);
   assert.equal(decision!.input_manifest.remerge?.rule, "certain-duplicate");
-  mode = "content";
-});
-
-test("the re-merge pass leaves two stories a person took apart where they are, by rule and by the judge, without a call", async () => {
-  const at = new Date(Date.now() - 3600_000);
-  // Two reports that differ only by `suffix`, each founding a story of its own; mostly random text, so no other pair forms.
-  const pair = async (suffix: string) => {
-    const title = `${randomText()}${randomText()}矿投产`;
-    const summary = `${randomText()}${randomText()}。`;
-    const ids = [
-      await article({ name: "戊媒体", title, summary, publishedAt: at }),
-      await article({ name: "己媒体", title: `${title}${suffix}`, summary, publishedAt: at }),
-    ] as const;
-    const stories: number[] = [];
-    for (const id of ids) {
-      const grouped = await groupArticle(id);
-      assert.equal(grouped.verdict, "new-story");
-      stories.push(grouped.storyId!);
-    }
-    return { ids, stories };
-  };
-  mode = "apart";
-  // One title: the duplicate rule would move the later report. A longer title: the judge would be asked.
-  const ruled = await pair("");
-  const judged = await pair("，年产八万吨");
-  // An editor merged each pair of stories and took it apart again: to a person these are two events.
-  for (const { stories } of [ruled, judged]) {
-    const merged = await mergeStories(stories[1]!, stories[0]!, "合成：同一件事", "admin:7");
-    await undoStoryMerge({ mergeId: merged.mergeId, reason: "合成：是两件事", actor: "admin:7" });
-  }
-  const ours = [...ruled.ids, ...judged.ids];
-  const facts = async () => Promise.all(ours.map((id) => factOf(id)));
-  const before = await facts();
-  assert.equal(new Set(before.flat()).size, 4);
-
-  mode = "same";
-  const hits = provider.hits();
-  const run = await remergeSingleReportFacts({ now: offPeak });
-  assert.equal(run.merged.filter((m) => ours.includes(m.articleId)).length, 0);
-  assert.equal(provider.hits(), hits, "the judge is not asked about a pair a person took apart");
-  assert.deepEqual(await facts(), before);
-  const live = await sql<{ id: number }[]>`SELECT id FROM stories WHERE id IN ${sql([...ruled.stories, ...judged.stories])} AND merged_into IS NULL`;
-  assert.equal(live.length, 4);
-
-  // The same reports in stories nobody took apart do merge: an editor merging the pair again lifts the bar.
-  const relapsed = await mergeStories(judged.stories[1]!, judged.stories[0]!, "合成：还是同一件事", "admin:7");
-  const again = await remergeSingleReportFacts({ now: offPeak });
-  assert.deepEqual(
-    again.merged.filter((m) => ours.includes(m.articleId)).map((m) => m.articleId),
-    [judged.ids[1]],
-  );
-  // While the two were one story the pass moved the later report into the earlier one's fact. Taking the stories apart
-  // once more puts it back in the fact it came with, and the pass leaves it there.
-  assert.deepEqual(await factOf(judged.ids[1]), before[2]);
-  const undone = await undoStoryMerge({ mergeId: relapsed.mergeId, reason: "合成：还是两件事", actor: "admin:7" });
-  assert.deepEqual([undone.moved, undone.astray], [[{ article: judged.ids[1], from: before[2]![0], to: before[3]![0] }], []]);
-  assert.deepEqual(await facts(), before);
-  const published = await sql<
-    { article_id: string; story_id: number }[]
-  >`SELECT article_id, story_id FROM publications WHERE article_id IN ${sql([...judged.ids])}`;
-  assert.deepEqual(Object.fromEntries(published.map((row) => [row.article_id, Number(row.story_id)])), {
-    [judged.ids[0]]: judged.stories[0],
-    [judged.ids[1]]: judged.stories[1],
-  });
-  const asked = provider.hits();
-  const last = await remergeSingleReportFacts({ now: offPeak });
-  assert.equal(last.merged.filter((m) => ours.includes(m.articleId)).length, 0);
-  assert.equal(provider.hits(), asked, "taken apart again, the pair is not put to the judge");
-  assert.deepEqual(await facts(), before);
-  mode = "content";
-});
-
-test("the re-merge pass does not bring two stories a person took apart together through a third story within one run", async () => {
-  const at = new Date(Date.now() - 3600_000);
-  // Three reports of one text, each founding a story. The first is the earliest fact: each later one would move into
-  // it. An editor merged the two later stories and took them apart again.
-  const trio = async (suffixes: readonly [string, string]) => {
-    const title = `${randomText()}${randomText()}矿复产`;
-    const summary = `${randomText()}${randomText()}。`;
-    const ids = [
-      await article({ name: "庚媒体", title, summary, publishedAt: at }),
-      await article({ name: "辛媒体", title: `${title}${suffixes[0]}`, summary, publishedAt: at }),
-      await article({ name: "壬媒体", title: `${title}${suffixes[1]}`, summary, publishedAt: at }),
-    ] as const;
-    const stories: number[] = [];
-    for (const id of ids) {
-      const grouped = await groupArticle(id);
-      assert.equal(grouped.verdict, "new-story");
-      stories.push(grouped.storyId!);
-    }
-    const merged = await mergeStories(stories[2]!, stories[1]!, "合成：同一件事", "admin:7");
-    await undoStoryMerge({ mergeId: merged.mergeId, reason: "合成：是两件事", actor: "admin:7" });
-    return { ids, stories };
-  };
-  mode = "apart";
-  // One title: the duplicate rule moves a report without a call. Longer titles: the judge is asked.
-  const ruled = await trio(["", ""]);
-  const judged = await trio(["，年产八万吨", "，年产九万吨"]);
-  const ours = [...ruled.ids, ...judged.ids] as string[];
-
-  mode = "same";
-  const hits = provider.hits();
-  const run = await remergeSingleReportFacts({ now: offPeak });
-  assert.equal(run.merged.filter((m) => ours.includes(m.articleId)).length, 2, "one report of each trio moved");
-  assert.equal(provider.hits(), hits + 1, "the judge is asked about the one pair that may merge, not about the other once it may not");
-  for (const { ids, stories } of [ruled, judged]) {
-    const [first] = await factOf(ids[0]);
-    const places = [await factOf(ids[1]), await factOf(ids[2])];
-    assert.equal(places.filter((place) => place[0] === first).length, 1, "one of the two joined the first fact; the other stays in its own");
-    const rows = await sql<{ merged_into: number | null }[]>`SELECT merged_into FROM stories WHERE id IN ${sql([stories[1]!, stories[2]!])}`;
-    assert.equal(rows.filter((row) => row.merged_into === null).length, 1, "its story stands on its own");
-    assert.equal(rows.filter((row) => row.merged_into !== null && Number(row.merged_into) === stories[0]).length, 1);
-  }
-  // The next run sees the pair under the address it lives at now, and leaves it.
-  const asked = provider.hits();
-  const next = await remergeSingleReportFacts({ now: offPeak });
-  assert.equal(next.merged.filter((m) => ours.includes(m.articleId)).length, 0);
-  assert.equal(provider.hits(), asked);
-  mode = "content";
-});
-
-test("a merge that arrives while the judge is asked is seen before the report moves", async () => {
-  const at = new Date(Date.now() - 3600_000);
-  const title = `${randomText()}${randomText()}矿扩产`;
-  const summary = `${randomText()}${randomText()}。`;
-  mode = "apart";
-  // c is the earlier fact; q is like it and would move into it; p is unlike both.
-  const c = await article({ name: "癸媒体", title, summary, publishedAt: at });
-  const q = await article({ name: "子媒体", title: `${title}，年产八万吨`, summary, publishedAt: at });
-  const p = await article({ name: "丑媒体", title: `${randomText()}${randomText()}矿停产`, summary: `${randomText()}${randomText()}。`, publishedAt: at });
-  const stories: number[] = [];
-  for (const id of [c, q, p]) {
-    const grouped = await groupArticle(id);
-    assert.equal(grouped.verdict, "new-story");
-    stories.push(grouped.storyId!);
-  }
-  const [storyC, storyQ, storyP] = stories as [number, number, number];
-  // An editor merged p's and q's stories and took them apart again: to a person these are two events.
-  const merged = await mergeStories(storyP, storyQ, "合成：同一件事", "admin:7");
-  await undoStoryMerge({ mergeId: merged.mergeId, reason: "合成：是两件事", actor: "admin:7" });
-  const before = await factOf(q);
-
-  mode = "same";
-  // While the judge is asked about q and c, an editor merges p's story into c's: from then on q's story and c's are kept apart.
-  let arrived = false;
-  whileJudging = {
-    about: title,
-    run: async () => {
-      await mergeStories(storyP, storyC, "合成：同一件事", "admin:7");
-      arrived = true;
-    },
-  };
-  const run = await remergeSingleReportFacts({ now: offPeak });
-  assert.equal(arrived, true, "the judge was asked about the pair");
-  assert.equal(run.merged.filter((m) => m.articleId === q).length, 0);
-  assert.deepEqual(await factOf(q), before);
-  const [story] = await sql<{ merged_into: number | null }[]>`SELECT merged_into FROM stories WHERE id = ${storyQ}`;
-  assert.equal(story!.merged_into, null);
-  mode = "content";
-});
-
-test("of three stories merged into one and fused by the re-merge pass, undoing the first merge takes out its own report only", async () => {
-  const at = new Date(Date.now() - 3600_000);
-  const title = `${randomText()}${randomText()}矿并购`;
-  const summary = `${randomText()}${randomText()}。`;
-  mode = "apart";
-  const ids = [
-    await article({ name: "寅媒体", title, summary, publishedAt: at }),
-    await article({ name: "卯媒体", title, summary, publishedAt: at }),
-    await article({ name: "辰媒体", title, summary, publishedAt: at }),
-  ] as const;
-  const stories: number[] = [];
-  for (const id of ids) {
-    const grouped = await groupArticle(id);
-    assert.equal(grouped.verdict, "new-story");
-    stories.push(grouped.storyId!);
-  }
-  const places = () => Promise.all(ids.map((id) => factOf(id)));
-  const shown = async () => {
-    const rows = await sql<{ article_id: string; story_id: number }[]>`SELECT article_id, story_id FROM publications WHERE article_id IN ${sql([...ids])}`;
-    return ids.map((id) => Number(rows.find((row) => row.article_id === id)!.story_id));
-  };
-  const own = await places();
-  assert.equal(new Set(own.flat()).size, 3);
-  // An editor merges the first and the third story into the second; the pass then puts the three reports in the earliest fact.
-  const first = await mergeStories(stories[0]!, stories[1]!, "合成：同一件事", "admin:7");
-  const second = await mergeStories(stories[2]!, stories[1]!, "合成：同一件事", "admin:7");
-  mode = "same";
-  await remergeSingleReportFacts({ now: offPeak });
-  assert.deepEqual(await places(), [own[0], own[0], own[0]]);
-
-  // The first merge is undone while the second stands: the first story takes back its own report, and only that one.
-  const undone = await undoStoryMerge({ mergeId: first.mergeId, reason: "合成：第一件是另一件事", actor: "admin:7" });
-  assert.deepEqual(
-    [undone.moved.map((m) => [m.article, m.from, m.to]).sort(), undone.astray],
-    [
-      [
-        [ids[1], own[0]![0], own[1]![0]],
-        [ids[2], own[0]![0], own[2]![0]],
-      ].sort(),
-      [],
-    ],
-  );
-  assert.deepEqual(await places(), own);
-  assert.deepEqual(await shown(), [stories[0], stories[1], stories[1]]);
-  // The second merge undone after it: each story holds its own report again.
-  const last = await undoStoryMerge({ mergeId: second.mergeId, reason: "合成：第三件也是另一件事", actor: "admin:7" });
-  assert.deepEqual([last.facts, last.moved, last.astray], [own[2], [], []]);
-  assert.deepEqual([await places(), await shown()], [own, stories]);
-  // A person took the first and the third out of the second, and said nothing about the first and the third: the pass
-  // may bring those two together, and leaves the second alone.
-  const again = await remergeSingleReportFacts({ now: offPeak });
-  assert.deepEqual(
-    again.merged.filter((m) => (ids as readonly string[]).includes(m.articleId)).map((m) => [m.articleId, m.intoFactId]),
-    [[ids[2], own[0]![0]]],
-  );
-  assert.deepEqual([await factOf(ids[1]), (await shown())[1]], [own[1], stories[1]]);
-  mode = "content";
-});
-
-test("a report the pass moved into a third story that was then merged into the same story goes back when its own merge is undone", async () => {
-  const at = new Date(Date.now() - 3600_000);
-  const title = `${randomText()}${randomText()}矿并购`;
-  const summary = `${randomText()}${randomText()}。`;
-  mode = "apart";
-  // The third story is the earliest and tells the first story's news in the same words; the second is another matter.
-  const ids = [
-    await article({ name: "巳媒体", title, summary, publishedAt: at }),
-    await article({ name: "午媒体", title, summary, publishedAt: at }),
-    await article({ name: "未媒体", title: `${randomText()}${randomText()}矿并购`, summary: `${randomText()}${randomText()}。`, publishedAt: at }),
-  ] as const;
-  const [third, first, second] = ids;
-  const story: Record<string, number> = {};
-  for (const id of ids) {
-    const grouped = await groupArticle(id);
-    assert.equal(grouped.verdict, "new-story");
-    story[id] = grouped.storyId!;
-  }
-  const places = () => Promise.all(ids.map((id) => factOf(id)));
-  const shown = async () => {
-    const rows = await sql<{ article_id: string; story_id: number }[]>`SELECT article_id, story_id FROM publications WHERE article_id IN ${sql([...ids])}`;
-    return ids.map((id) => Number(rows.find((row) => row.article_id === id)!.story_id));
-  };
-  const own = await places();
-  // An editor merges the first story into the second. The pass then moves the first story's report out of it, into the
-  // third story's fact (the same words); the editor merges the third story into the second as well.
-  const older = await mergeStories(story[first]!, story[second]!, "合成：同一件事", "admin:7");
-  mode = "same";
-  const run = await remergeSingleReportFacts({ now: offPeak });
-  mode = "apart";
-  assert.deepEqual(
-    run.merged.filter((m) => (ids as readonly string[]).includes(m.articleId)).map((m) => [m.articleId, m.intoFactId]),
-    [[first, own[0]![0]]],
-  );
-  assert.deepEqual(await shown(), [story[third], story[third], story[second]]);
-  const newer = await mergeStories(story[third]!, story[second]!, "合成：同一件事", "admin:7");
-
-  // Both merges' rows name the report. The older merge is the one being undone, and its row says the report was the
-  // first story's: it goes back there, named, and the story is restored.
-  const undone = await undoStoryMerge({ mergeId: older.mergeId, reason: "合成：第一件是另一件事", actor: "admin:7" });
-  assert.deepEqual([undone.moved, undone.astray], [[{ article: first, from: own[0]![0], to: own[1]![0] }], []]);
-  assert.deepEqual([await places(), await shown()], [own, [story[second], story[first], story[second]]]);
-  const last = await undoStoryMerge({ mergeId: newer.mergeId, reason: "合成：第三件也是另一件事", actor: "admin:7" });
-  assert.deepEqual([last.facts, last.moved, last.astray], [own[0], [], []]);
-  assert.deepEqual([await places(), await shown()], [own, [story[third], story[first], story[second]]]);
   mode = "content";
 });
 

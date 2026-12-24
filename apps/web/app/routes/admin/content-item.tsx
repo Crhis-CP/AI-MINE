@@ -15,39 +15,6 @@ import { KIND_LABEL, MODE_LABEL, VISIBILITY_LABEL } from "../../features/admin/l
 import { AdminPage, Badge, Button, Card, Empty, Field, Input, Json, KV, ReasonDialog, Select, Textarea } from "../../features/admin/ui";
 
 type Row = Record<string, any>;
-/** One merge of the report's event with another, as the record holds it (events.story_merges). */
-interface StoryMerge {
-  id: number;
-  from: number;
-  fromTitle: string | null;
-  into: number;
-  intoTitle: string | null;
-  actor: string;
-  reason: string;
-  mergedAt: string;
-  facts: number;
-  /** Reports the merged event held when it was merged; none when only an emptied event's address was redirected. */
-  reports: number;
-  undoneAt: string | null;
-  undoneBy: string | null;
-  undoReason: string | null;
-  /** What the undo did: facts put back and left, facts founded since, reports put back or left for a person. */
-  undo: { facts: number[]; left: number[]; later: number[]; moved: { article: string; from: number; to: number }[]; astray: string[] } | null;
-}
-/** What an undo did, in the editor's words; the parts with nothing to say are left out. */
-function undoOutcome(m: StoryMerge): string {
-  const u = m.undo;
-  if (!u) return "";
-  return [
-    `还原 ${u.facts.length} 个事实`,
-    u.left.length ? `${u.left.length} 个事实撤销时已不在事件 #${m.into}，没有动` : "",
-    u.moved.length ? `合并期间被系统挪到另一边的 ${u.moved.length} 篇报道已放回原处（${u.moved.map((r) => r.article).join("、")}）` : "",
-    u.astray.length ? `${u.astray.length} 篇报道没能放回、留在现在的位置，请人工看：${u.astray.join("、")}` : "",
-    u.later.length ? `合并后才出现的事实 ${u.later.map((id) => `#${id}`).join("、")} 留在事件 #${m.into}，请人工看` : "",
-  ]
-    .filter(Boolean)
-    .join("；");
-}
 interface Chain {
   article: Row;
   grouping?: NewsGroupingDiagnostic | null;
@@ -69,7 +36,6 @@ interface Chain {
   deliveries: Row[];
   history: Row[];
   manualRevisions: Row[];
-  storyMerges?: StoryMerge[];
 }
 
 export async function loader({ request, params }: Route.LoaderArgs) {
@@ -107,7 +73,7 @@ function Step({
   );
 }
 
-type Dialog = null | "visibility" | "seo" | "override" | "analyze" | "extract" | "group" | "detach" | "merge" | "undo";
+type Dialog = null | "visibility" | "seo" | "override" | "analyze" | "extract" | "group" | "detach" | "merge";
 
 export default function ContentItem({ loaderData }: Route.ComponentProps) {
   const c = loaderData;
@@ -123,7 +89,6 @@ export default function ContentItem({ loaderData }: Route.ComponentProps) {
   const [factsChecked, setFactsChecked] = useState(false);
   const [resolutionNote, setResolutionNote] = useState("");
   const [mergeInto, setMergeInto] = useState("");
-  const [undoing, setUndoing] = useState<StoryMerge | null>(null);
   const version = c.override?.version ?? 0;
   const base = `/api/admin/content/${encodeURIComponent(a.id)}`;
   const story = c.membership[0];
@@ -338,45 +303,6 @@ export default function ContentItem({ loaderData }: Route.ComponentProps) {
                     </li>
                   ))}
                 </ul>
-              )}
-              {(c.storyMerges?.length ?? 0) > 0 && (
-                <div className="mt-3">
-                  <div className="text-[12px] text-ink-4">所在事件的合并记录</div>
-                  <ul className="mt-1 space-y-1.5 text-[12.5px]">
-                    {c.storyMerges!.map((m) => (
-                      <li key={m.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="num text-ink-4">{bj(m.mergedAt, true)}</span>
-                        <span>
-                          事件 <span className="font-mono text-[12px]">#{m.from}</span> {m.fromTitle} 并入{" "}
-                          <span className="font-mono text-[12px]">#{m.into}</span> {m.intoTitle}
-                        </span>
-                        <span className="text-ink-4">
-                          {m.actor === "grouping" ? "系统" : m.actor} · 挪了 {m.facts} 个事实、{m.reports} 篇报道 · {m.reason}
-                        </span>
-                        {m.undoneAt ? (
-                          <>
-                            <Badge tone="info">
-                              已撤销 {bj(m.undoneAt, true)} {m.undoneBy}：{m.undoReason}
-                            </Badge>
-                            {m.undo && <span className="basis-full text-ink-4">{undoOutcome(m)}</span>}
-                          </>
-                        ) : m.reports === 0 ? (
-                          <span className="text-ink-4">当时已没有报道，只是旧地址改了指向，没有可撤销的</span>
-                        ) : (
-                          <Button
-                            size="sm"
-                            onClick={() => {
-                              setUndoing(m);
-                              setDialog("undo");
-                            }}
-                          >
-                            撤销这次合并
-                          </Button>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
               )}
               {story?.fact_public_id && (
                 <div className="mt-3">
@@ -753,24 +679,6 @@ export default function ContentItem({ loaderData }: Route.ComponentProps) {
           <Input inputMode="numeric" value={mergeInto} onChange={(e) => setMergeInto(e.target.value)} placeholder="例如 1234" />
         </Field>
       </ReasonDialog>
-      <ReasonDialog
-        open={dialog === "undo"}
-        title="撤销合并"
-        description={
-          undoing
-            ? `把事件 #${undoing.from}（${undoing.fromTitle ?? ""}）从事件 #${undoing.into}（${undoing.intoTitle ?? ""}）里分出来：当时挪过去的事实和报道回到原事件，原链接恢复，两个事件的导读重写。合并期间被系统挪到另一边的报道会照记录放回原处；合并之后才出现的新事实留在 #${undoing.into}。撤销后这条记录下面会列出放回了哪些、哪些要人工看一眼。撤销过的两个事件，系统不会再自动并到一起，要并只能人工再并。`
-            : undefined
-        }
-        danger
-        confirmLabel="撤销合并"
-        busy={pending === "undo"}
-        onClose={() => setDialog(null)}
-        onSubmit={async (reason) =>
-          undoing !== null &&
-          (await run("POST", `/api/admin/stories/merges/${undoing.id}/undo`, { reason }, { label: "undo", success: "合并已撤销，两个事件的导读正在重写" })) !==
-            null
-        }
-      />
     </AdminPage>
   );
 }

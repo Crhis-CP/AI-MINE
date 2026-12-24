@@ -26,7 +26,6 @@ import {
   sweepWindow,
 } from "../packages/backend/src/pipeline/events/order-repair.ts";
 import { eventShadowEnabled } from "../packages/backend/src/pipeline/events/shadow.ts";
-import { undoStoryMerge } from "../packages/backend/src/pipeline/events/story-merges.ts";
 import { observeFactTiming } from "../packages/backend/src/pipeline/events/timing.ts";
 import { computeEventRank, projectEventOrder } from "../packages/backend/src/pipeline/rank/project.ts";
 import { body, fact, hoursAgo, liveDecision, report, shadowSource, unique } from "./event-shadow-fixture.ts";
@@ -315,26 +314,6 @@ test("a story merge whose joined story's reports are all older than the window: 
   );
   await sweep();
   assert.equal((await rank(late))!.freshness, "follow_up", "its story now began 30 hours before its fact");
-});
-
-test("an undone story merge: the reports of both stories are brought back through the audit log", async () => {
-  const source = await shadowSource();
-  const early = await older((at) => report({ source, titleZh: unique(), body: body(), publishedAt: new Date(at.getTime() - 30 * 3_600_000) }));
-  const late = await older((at) => report({ source, titleZh: unique(), body: body(), publishedAt: at }));
-  const from = await fact("合成被并入的事件", [early], hoursAgo(130));
-  const into = await fact("合成留下的事件", [late], hoursAgo(100));
-  await shadowed([from.factId, into.factId], [early, late]);
-  const merged = await mergeStories(from.storyId, into.storyId, "合成：同一事件", "test");
-  await sweep();
-  assert.equal((await rank(late))!.freshness, "follow_up");
-  assert.equal((await timing(from.factId))!.story_id, into.storyId);
-  // Long ago for the sweep's other sources: only the undo's audit entry names these stories.
-  await sql`UPDATE audit_log SET created_at=now()-interval '100 hours' WHERE action='story.merge' AND subject=${`story:${from.storyId}`}`;
-  await undoStoryMerge({ mergeId: merged.mergeId, reason: "合成：是两件事", actor: "test" });
-  await sql`UPDATE publications SET updated_at=now()-interval '100 hours' WHERE article_id IN (${early},${late})`;
-  await sweep();
-  assert.equal((await rank(late))!.freshness, "new", "its story begins with its own fact again");
-  assert.equal((await timing(from.factId))!.story_id, from.storyId);
 });
 
 test("an older report that leaves the pool, or whose publication is gone, loses its row in one sweep", async () => {

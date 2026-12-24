@@ -1636,15 +1636,6 @@
         "worker": ["SELECT", "INSERT", "UPDATE"]
       }
     },
-    "events.story_merges": {
-      "module": "events",
-      "access": "business",
-      "publicColumns": [],
-      "permissions": {
-        "private_ops": ["SELECT", "INSERT", "UPDATE"],
-        "worker": ["SELECT", "INSERT"]
-      }
-    },
     "events.fact_timing": {
       "module": "events",
       "access": "business",
@@ -1710,7 +1701,6 @@
     "entities.statements_id_seq": "entities.statements",
     "entities.merges_id_seq": "entities.merges",
     "entities.relations_id_seq": "entities.relations",
-    "events.engine_switches_id_seq": "events.engine_switches",
-    "events.story_merges_id_seq": "events.story_merges"
+    "events.engine_switches_id_seq": "events.engine_switches"
   }
 }
