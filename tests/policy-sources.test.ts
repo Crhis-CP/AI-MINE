@@ -150,18 +150,21 @@ test("known prohibitions and unverified corrected configurations cannot be activ
     assert.equal(source.collect, null);
     assert.ok(source.hold);
   }
-  for (const id of ["CN-004", "EC-001", "BO-003", "PE-002", "CH-001", "EU-001", "UZ-001", "RS-002"])
+  // CN-004's is gone: enabling a source with a reading profile reads its newest document first (scripts/policy-sources.ts).
+  const checkedWhenEnabled = POLICY_SOURCES.find((s) => s.id === "CN-004")!;
+  assert.ok(!checkedWhenEnabled.hold && checkedWhenEnabled.collect!.config.policyProfile);
+  for (const id of ["EC-001", "BO-003", "PE-002", "CH-001", "EU-001", "UZ-001", "RS-002"])
     assert.ok(POLICY_SOURCES.find((s) => s.id === id)?.hold, `${id}: old receipts do not verify the corrected configuration`);
 });
 
 test("every entry names who publishes it, from the closed list of official publishers; loading rejects anything else (TASK-0576)", () => {
-  assert.equal(ALL_POLICY_SOURCES.length, 158, "the Owner's 156 entries and the CN-P01 and AR-P01 (SAIJ, TASK-0603) additions");
+  assert.equal(ALL_POLICY_SOURCES.length, 161, "the Owner's 156 entries and the additions CN-P01, CN-P02, AR-P01, AR-P02 and AR-P03");
   const counts: Record<string, number> = {};
   for (const s of ALL_POLICY_SOURCES) {
     assert.ok(POLICY_PUBLISHER_KINDS.includes(s.publisher_kind), `${s.id}: publisher_kind ${s.publisher_kind}`);
     counts[s.publisher_kind] = (counts[s.publisher_kind] ?? 0) + 1;
   }
-  assert.deepEqual(counts, { official_law_database: 45, government: 11, ministry: 24, official_gazette: 39, regulator: 33, legislature: 6 });
+  assert.deepEqual(counts, { official_law_database: 47, government: 11, ministry: 24, official_gazette: 39, regulator: 34, legislature: 6 });
   assert.throws(() => assertPolicyPublisherKinds([{ id: "XX-001" }]), /XX-001: publisher_kind null/);
   assert.throws(() => assertPolicyPublisherKinds([{ id: "XX-002", publisher_kind: "news_media" }]), /XX-002/);
   assert.throws(() => assertPolicyPublisherKinds([{ id: "XX-003", publisher_kind: "private_database" }]), /XX-003/);

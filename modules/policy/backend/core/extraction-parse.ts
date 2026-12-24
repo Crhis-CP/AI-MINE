@@ -6,6 +6,10 @@ export interface ExtractionProfile {
   /** Parts inside the body that are not the document: links to related news, a share bar. */
   omitSelector?: string;
   attachmentSelector: string | null;
+  /** Where a page does not link its attachments but has a script fetch them: the attribute with the call, a pattern for its parts, the address they make ($1 $2). */
+  attachmentLink?: { attribute: string; pattern: string; url: string };
+  /** Attachments and pictures are fetched only for a text in which this is found: a national gazette has annexes to acts about anything. */
+  filesOnlyIf?: string;
   /** A reviewed source-specific expression whose first group names a referenced attachment. */
   attachmentReferencePattern?: string;
   maxBytes: number;
@@ -82,6 +86,8 @@ export function fileName(url: string): string {
 export function validateProfile(profile: ExtractionProfile) {
   for (const key of ["maxBytes", "maxResources", "maxPages", "maxTextBytes"] as const)
     if (!Number.isSafeInteger(profile[key]) || profile[key] <= 0) throw new Error(`Invalid policy extraction ${key}`);
+  if (profile.attachmentLink && !profile.attachmentSelector) throw new Error("An attachment address needs the attachments it is for");
+  for (const pattern of [profile.attachmentLink?.pattern, profile.filesOnlyIf]) if (pattern) new RegExp(pattern, "u");
   if (profile.attachmentReferencePattern) {
     if (!profile.bodySelector || !profile.attachmentSelector || profile.attachmentReferencePattern.length > 300)
       throw new Error("Attachment reference checks require bounded declared body and catalogue selectors");

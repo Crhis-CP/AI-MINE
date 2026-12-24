@@ -1,6 +1,8 @@
 import { languageHeaders } from "../lib/http-fetch.ts";
 // Web list pages: HTML with selectors, and Markdown through Jina Reader.
 import * as cheerio from "cheerio";
+import type { AnyNode } from "domhandler";
+import type { z } from "zod";
 import { contentDocument } from "../lib/page-content.ts";
 import { crawlFetch as guardedFetch, crawlExternal, crawlReadKey } from "../acquisition/crawl.ts";
 import { collapseWhitespace } from "../lib/text.ts";
@@ -24,8 +26,11 @@ import { getPath } from "./json-list.ts";
 import type { SourceDateObservationInput } from "@amp/contracts/time-assertion";
 import { identityKeyForUrl } from "../lib/url.ts";
 import { isSignInUrl } from "../lib/auth-page.ts";
+import { throughForms } from "./form-address.ts";
+import type { ListAddress } from "./config-keys.ts";
 
 export { parseLooseDate, sourcePublishedAt } from "./published-at.ts";
+export { formUrls, throughForms } from "./form-address.ts";
 
 const JINA_PREFIX = "https://r.jina.ai/";
 
@@ -167,11 +172,21 @@ function absolute(href: string | undefined, base: string): string | null {
   }
 }
 
+/** The lists this source reads: `url` and `alsoUrls`; {year} and {lastYear} stand for the years of a list kept by year. */
+function listingUrls(source: SourceRow): string[] {
+  const year = new Date().getUTCFullYear();
+  return [source.config.url ?? "", ...(source.config.alsoUrls ?? [])].map((url) =>
+    String(url)
+      .replaceAll("{year}", String(year))
+      .replaceAll("{lastYear}", String(year - 1)),
+  );
+}
+
 async function fetchListingText(
   source: SourceRow,
+  url: string,
   conditional?: { previous: ListingValidator | null; configHash: string },
 ): Promise<{ text: string; viaJina: boolean; base: string; validator?: ListingValidator; notModified?: boolean }> {
-  const url = String(source.config.url ?? "");
   if (!url) throw new FetchError("url missing");
   if (url.startsWith(JINA_PREFIX)) {
     const target = url.slice(JINA_PREFIX.length);
@@ -191,7 +206,7 @@ async function fetchListingText(
   }
   const usable = conditional?.previous?.configHash === conditional?.configHash ? (conditional?.previous ?? null) : null;
   const read = (validators: ListingValidator | null) =>
-    guardedFetch(url, {
+    throughForms(source.config, guardedFetch)(url, {
       headers: {
         accept: "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
         ...languageHeaders(source.config.acceptLanguage),
@@ -247,7 +262,19 @@ export function fromMarkdown(md: string, base: string, source: SourceRow): Candi
   return out;
 }
 
-export function htmlListDocument(html: string, base: string, source: SourceRow, observedAt?: string) {
+/** The address a link stands for that only a script follows: its attributes filled into {data-id}, its own absolute link into {href}. */
+function templateLink(template: string, link: cheerio.Cheerio<AnyNode>, base: string): string | undefined {
+  let complete = true;
+  const url = template.replace(/\{([\w-]+)\}/g, (_, name: string) => {
+    const value = name === "href" ? absolute(link.attr("href"), base) : link.attr(name);
+    complete &&= !!value;
+    return name === "href" ? (value ?? "") : encodeURIComponent(value ?? "");
+  });
+  return complete ? url : undefined;
+}
+
+/** `issue` is the publication date the issue itself states: it dates every entry, whatever date an entry prints of its own. */
+export function htmlListDocument(html: string, base: string, source: SourceRow, observedAt?: string, issue?: { raw: string; locator: string }) {
   const c = source.config;
   contentDocument(html);
   const $ = cheerio.load(html);
@@ -257,7 +284,7 @@ export function htmlListDocument(html: string, base: string, source: SourceRow, 
   for (const node of nodes) {
     const el = $(node);
     const linkEl = c.linkSelector ? (el.is(c.linkSelector) ? el : el.find(c.linkSelector).first()) : el.is("a") ? el : el.find("a[href]").first();
-    const url = absolute(linkEl.attr("href"), base);
+    const url = absolute(c.linkTemplate ? templateLink(c.linkTemplate, linkEl, base) : linkEl.attr("href"), base);
     if (!url) {
       out.push({ html: $.html(node), candidate: null });
       continue;
@@ -270,7 +297,8 @@ export function htmlListDocument(html: string, base: string, source: SourceRow, 
     }
     let raw = "",
       locator = "listing publication field absent";
-    if (Array.isArray(c.publishedAtSelectors) && c.publishedAtSelectors.length) {
+    if (issue) ({ raw, locator } = issue);
+    else if (Array.isArray(c.publishedAtSelectors) && c.publishedAtSelectors.length) {
       const separator = typeof c.publishedAtPartSeparator === "string" ? c.publishedAtPartSeparator : "";
       const selectors = c.publishedAtSelectors.filter((selector: unknown): selector is string => typeof selector === "string" && selector.trim().length > 0);
       raw = selectors
@@ -293,10 +321,10 @@ export function htmlListDocument(html: string, base: string, source: SourceRow, 
   return out;
 }
 
-export function fromHtml(html: string, base: string, source: SourceRow): Candidate[] {
+export function fromHtml(html: string, base: string, source: SourceRow, issue?: { raw: string; locator: string }): Candidate[] {
   const seen = new Set<string>(),
     listing = String(source.config.url ?? base).replace(JINA_PREFIX, "");
-  return htmlListDocument(html, base, source).flatMap(({ candidate }) => {
+  return htmlListDocument(html, base, source, undefined, issue).flatMap(({ candidate }) => {
     if (
       !candidate ||
       seen.has(candidate.url) ||
@@ -341,26 +369,50 @@ export function formPageRequest(html: string, baseUrl: string, selector: string,
 
 /**
  * One direct, single-page HTML listing revalidated with the previous response's ETag/Last-Modified. Reader-rendered,
- * form-paginated listings have no single validator and are read as before.
+ * form-paginated listings and lists read in several steps have no single validator and are read as before.
  */
 export async function fetchWebListConditional(source: SourceRow, previous: ListingValidator | null): Promise<ConditionalListing> {
-  const url = String(source.config.url ?? "");
-  const configHash = sha256(stableJson(source.config));
-  if (url.startsWith(JINA_PREFIX) || source.config.pageForm || source.config.parseMode === "markdown")
+  const c = source.config,
+    url = listingUrls(source)[0]!;
+  const configHash = sha256(stableJson(c));
+  if (url.startsWith(JINA_PREFIX) || c.pageForm || c.listAddress || c.alsoUrls || c.parseMode === "markdown")
     return { candidates: await fetchWebList(source), validator: { configHash, responseUrl: url, etag: null, lastModified: null }, notModified: false };
-  const listing = await fetchListingText(source, { previous, configHash });
+  const listing = await fetchListingText(source, url, { previous, configHash });
   if (listing.notModified) return { candidates: [], validator: listing.validator!, notModified: true };
   const out = fromHtml(listing.text, listing.base, source);
   if (out.length === 0) throw new FetchError("no items matched (html)");
   return { candidates: out, validator: listing.validator!, notModified: false };
 }
 
+/**
+ * An empty list is passed over while another list of the source has entries (a year that has no laws yet); a source all
+ * of whose lists are empty has changed or is down.
+ */
 export async function fetchWebList(source: SourceRow): Promise<Candidate[]> {
-  const { text, viaJina, base } = await fetchListingText(source);
-  const mode = source.config.parseMode ?? (viaJina ? "markdown" : "html");
-  const out = mode === "markdown" ? fromMarkdown(text, base, source) : fromHtml(text, base, source);
+  const urls = listingUrls(source);
+  const mode = source.config.parseMode ?? (urls[0]!.startsWith(JINA_PREFIX) ? "markdown" : "html");
+  const out = new Map<string, Candidate>();
+  for (const url of urls) for (const item of await readList(source, url, mode)) if (!out.has(item.url)) out.set(item.url, item);
+  if (!out.size) throw new FetchError(`no items matched (${mode})`);
+  return [...out.values()];
+}
+
+async function readList(source: SourceRow, url: string, mode: string): Promise<Candidate[]> {
+  let { text, base } = await fetchListingText(source, url);
+  if (mode === "markdown") return fromMarkdown(text, base, source);
+  // A gazette whose first page only names the current issue: the list is the page its number and date lead to.
+  const named = source.config.listAddress as z.infer<typeof ListAddress> | undefined;
+  let issue: { raw: string; locator: string } | undefined;
+  if (named) {
+    const parts = new RegExp(named.pattern, "u").exec(text)?.groups;
+    if (!parts) throw new FetchError("listAddress: the page names no list");
+    if (parts.published) issue = { raw: parts.published, locator: `listAddress:${named.pattern}` };
+    const list = named.url.replace(/\{(\w+)\}/g, (_, name: string) => encodeURIComponent(parts[name] ?? ""));
+    ({ text, base } = await fetchListingText(source, list));
+  }
+  const out = fromHtml(text, base, source, issue);
   const form = source.config.pageForm as { selector?: string; pageField?: string; firstPage?: number; maxPages?: number } | undefined;
-  if (form?.selector && form.pageField && mode !== "markdown") {
+  if (form?.selector && form.pageField) {
     const pages = listingFormPages(form.firstPage, form.maxPages);
     const firstPage = pages.firstPage;
     const pageCount = pages.pageCount;
@@ -377,13 +429,12 @@ export async function fetchWebList(source: SourceRow): Promise<Candidate[]> {
       });
       if (response.status !== 200) break;
       html = response.text();
-      const more = fromHtml(html, base, source).filter((item) => !seen.has(item.url));
+      const more = fromHtml(html, base, source, issue).filter((item) => !seen.has(item.url));
       if (!more.length) break;
       for (const item of more) seen.add(item.url);
       out.push(...more);
     }
   }
-  if (out.length === 0) throw new FetchError(`no items matched (${mode})`);
   return out;
 }
 
@@ -428,7 +479,7 @@ export async function fetchDetail(
   let html: string | null = null;
   let body: ExtractedBody | null = null;
   if ((need.date && !dateInJina) || (need.title && !titleInJina) || need.summary || need.body) {
-    const res = await guardedFetch(url, { headers: languageHeaders(source.config.acceptLanguage), timeoutMs: 20_000 });
+    const res = await throughForms(source.config, guardedFetch)(url, { headers: languageHeaders(source.config.acceptLanguage), timeoutMs: 20_000 });
     if (res.status !== 200) throw new FetchError(`Detail HTTP ${res.status}`, res.status);
     if (res.status === 200) {
       observedAt = res.fetchedAt ?? observedAt;

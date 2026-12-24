@@ -34,7 +34,9 @@ export class CrawlDeferred extends Error {
   readonly retryAt: Date;
   readonly reservationId: string;
   readonly reason: string;
+  /** The run that waits, and since when it has been at it with its present settings: resumed, it stays the same run. */
   sessionId?: string;
+  runningSince?: Date;
   constructor(retryAt: Date, reservationId: string, reason: string) {
     super(`crawl_deferred: ${reason}`);
     this.retryAt = retryAt;
@@ -53,20 +55,22 @@ export class CrawlBlocked extends Error {
 export async function openCrawlSession(scope: string, sourceId: string, binding: string, expectedSessionId?: string) {
   return sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(hashtext(${`crawl-session:${scope}`}))`;
-    const [old] = await tx`SELECT id,binding,active FROM acquisition.crawl_sessions WHERE scope=${scope} FOR UPDATE`;
+    const [old] = await tx<{ id: string; binding: string; active: boolean; updated_at: Date }[]>`
+      SELECT id,binding,active,updated_at FROM acquisition.crawl_sessions WHERE scope=${scope} FOR UPDATE`;
     if (expectedSessionId && (!old?.active || old.id !== expectedSessionId || old.binding !== binding)) throw new CrawlObsolete("crawl_session_obsolete");
     if (old?.active) {
-      if (old.binding !== binding) {
-        await tx`DELETE FROM acquisition.crawl_requests WHERE session_id=${String(old.id)}`;
-        await tx`DELETE FROM acquisition.crawl_checkpoints WHERE session_id=${String(old.id)}`;
-        await tx`UPDATE acquisition.crawl_sessions SET binding=${binding},updated_at=now() WHERE id=${String(old.id)}`;
-      }
-      return String(old.id);
+      if (old.binding === binding) return { id: old.id, runningSince: old.updated_at };
+      await tx`DELETE FROM acquisition.crawl_requests WHERE session_id=${old.id}`;
+      await tx`DELETE FROM acquisition.crawl_checkpoints WHERE session_id=${old.id}`;
+      const [renewed] = await tx<{ updated_at: Date }[]>`
+        UPDATE acquisition.crawl_sessions SET binding=${binding},updated_at=now() WHERE id=${old.id} RETURNING updated_at`;
+      return { id: old.id, runningSince: renewed!.updated_at };
     }
-    if (old) await tx`DELETE FROM acquisition.crawl_sessions WHERE id=${String(old.id)}`;
+    if (old) await tx`DELETE FROM acquisition.crawl_sessions WHERE id=${old.id}`;
     const id = randomUUID();
-    await tx`INSERT INTO acquisition.crawl_sessions(id,scope,source_id,binding) VALUES(${id},${scope},${sourceId},${binding})`;
-    return id;
+    const [opened] = await tx<{ updated_at: Date }[]>`
+      INSERT INTO acquisition.crawl_sessions(id,scope,source_id,binding) VALUES(${id},${scope},${sourceId},${binding}) RETURNING updated_at`;
+    return { id, runningSince: opened!.updated_at };
   });
 }
 export async function finishCrawlSession(id: string) {

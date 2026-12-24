@@ -18,11 +18,14 @@ import {
   readPolicyWorkflow,
   advancePolicyMaterial,
   discoverPolicyWorkflows,
+  policyWorkflowFailed,
   type PolicyAutomationPorts,
   type PolicyStage,
+  type PublishResult,
 } from "../modules/policy/backend/domain/automation.ts";
 import { loadPolicyInterpretation } from "../modules/policy/backend/domain/interpretation-runtime.ts";
-import { registerPolicyJobs, sweepPolicyMaterials } from "../modules/policy/backend/jobs.ts";
+import { CrawlDeferred } from "@amp/backend/acquisition/crawl";
+import { policyQueues, registerPolicyJobs, sweepPolicyMaterials } from "../modules/policy/backend/jobs.ts";
 import { discovered, fixture } from "./policy-automation-fixture.ts";
 import { answer } from "./policy-automation-provider.ts";
 const requests: unknown[] = [];
@@ -64,6 +67,29 @@ const noTriage: PolicyAutomationPorts["triage"] = {
   wantsComplete: async () => true,
 };
 
+test("a document with nothing left to do is asked for again after half its age, one that waits for its exam at its source's interval", async () => {
+  const f = await fixture(),
+    job = { lane: "policy" as const, sourceId: f.sourceId, materialId: f.materialId };
+  let result: PublishResult = { status: "pending", reason: "not_instrument" };
+  const ports: PolicyAutomationPorts = {
+    publish: async () => result,
+    capture: (sourceId, materialId) => capturePolicyMaterial(sourceId, materialId, f.get),
+    triage: { ...noTriage, wantsComplete: async () => false },
+  };
+  await sql`INSERT INTO policy.material_workflows(source_id,material_id,material_revision) VALUES(${f.sourceId},${f.materialId},1)`;
+  /** The hours until the document is due again, had it been found so many days ago. The fixture's source asks hourly. */
+  const due = async (days: number) => {
+    await sql`UPDATE articles SET discovered_at=now()-${days}*interval '1 day' WHERE id=${f.materialId}`;
+    await advancePolicyMaterial(job, "acquire", ports, { root, collectionEnabled: true });
+    return Math.round(((await readPolicyWorkflow(f.sourceId, f.materialId))!.next_check_at.getTime() - Date.now()) / 3_600_000);
+  };
+  assert.deepEqual([await due(0), await due(20), await due(400)], [1, 240, 4800]);
+  result = { status: "published", mode: "basic_facts", policyId: "", editionId: "", pending: "quality" };
+  assert.equal(await due(20), 240, "basic facts are all there will be");
+  await sql`UPDATE policy.material_workflows SET status='semantic_verified' WHERE material_id=${f.materialId}`;
+  assert.equal(await due(20), 1);
+});
+
 test("pg-boss lane jobs progress acquired HTML through actual fulltext receipts and verified interpretation before calling publication", async () => {
   const f = await fixture();
   f.setText("Published Regulation: Mining threshold at 10 kg.");
@@ -103,6 +129,13 @@ test("pg-boss lane jobs progress acquired HTML through actual fulltext receipts 
   const before = requests.length;
   await advancePolicyMaterial({ lane: "policy", sourceId: f.sourceId, materialId: f.materialId }, "acquire", ports, { root, collectionEnabled: true });
   assert.equal(requests.length, before, "periodic unchanged recheck only republishes trusted saved output");
+  // Nor does one after a page that could not be had: the stages it goes through again find what they paid for.
+  const turn = (stage: PolicyStage, capture: PolicyAutomationPorts["capture"] = ports.capture) =>
+    advancePolicyMaterial({ lane: "policy", sourceId: f.sourceId, materialId: f.materialId }, stage, { ...ports, capture }, { root, collectionEnabled: true });
+  assert.equal((await turn("acquire", async () => ({ status: "identity" }))).status, "identity");
+  for (const stage of ["acquire", "fulltext", "interpret", "publish"] as const) await turn(stage);
+  assert.deepEqual((await readPolicyWorkflow(f.sourceId, f.materialId))?.status, "semantic_verified");
+  assert.equal(requests.length, before);
   const loaded = (await loadPolicyInterpretation(final.fulltext_run_id))!;
   const qualityInput = {
     sourceIds: [f.sourceId],
@@ -421,4 +454,78 @@ test("the bounded discovery sweep wakes completed old recipes without forging an
   assert.equal(after!.stage, "fulltext");
   assert.equal(after!.document_revision_id, before!.document_revision_id);
   assert.notEqual(after!.processing_recipe_hash, "older-recipe");
+});
+
+test("a page that cannot be had is asked for once for new settings or a new recipe, not in every sweep, and goes on once it is there", async () => {
+  const f = await fixture(),
+    job = { lane: "policy" as const, sourceId: f.sourceId, materialId: f.materialId },
+    row = async () => (await readPolicyWorkflow(f.sourceId, f.materialId))!,
+    due = async () => {
+      await discoverPolicyWorkflows(200);
+      return (await row()).next_check_at.getTime() <= Date.now();
+    };
+  let answer: "page" | "identity" | "refused" = "page";
+  const ports: PolicyAutomationPorts = {
+    publish,
+    triage: noTriage,
+    capture: async (sourceId, materialId) => {
+      if (answer === "refused") throw new Error("crawl_http_403");
+      return answer === "identity" ? { status: "identity" } : capturePolicyMaterial(sourceId, materialId, f.get);
+    },
+  };
+  const ask = async () => {
+    try {
+      await advancePolicyMaterial(job, "acquire", ports, { root, collectionEnabled: true });
+    } catch {
+      await policyWorkflowFailed(job, "acquire");
+    }
+    return (await row()).status;
+  };
+  // A document at rest: the next time it would be asked for is a month away.
+  await sql`UPDATE sources SET config=${sql.json({ policyProfile: { ...f.profile, recheckMinutes: 43_200 } } as never)} WHERE id=${f.sourceId}`;
+  await sql`UPDATE articles SET discovered_at=now()-interval '10 days' WHERE id=${f.materialId}`;
+  await discoverPolicyWorkflows(200);
+  assert.deepEqual([await ask(), (await row()).stage], ["pending", "fulltext"]);
+  for (const [refusal, status] of [
+    ["identity", "identity"],
+    ["refused", "metadata_unavailable"],
+  ] as const) {
+    answer = refusal;
+    await sql`UPDATE policy.material_workflows SET processing_recipe_hash='older-recipe' WHERE material_id=${f.materialId}`;
+    assert.equal(await due(), true);
+    assert.equal(await ask(), status);
+    assert.equal(await due(), false, "asked with this recipe already");
+    await sql`UPDATE sources SET config=jsonb_set(config,'{policyProfile,printed}','{"title":[{"selector":"h1"}]}') WHERE id=${f.sourceId}`;
+    assert.equal(await due(), true, "its source says something else of it now");
+    assert.equal(await ask(), status);
+    assert.equal(await due(), false);
+    answer = "page";
+    assert.deepEqual([await ask(), (await row()).stage], ["pending", "fulltext"], "what stopped it has gone, so it goes on");
+    await sql`UPDATE sources SET config=config #- '{policyProfile,printed}' WHERE id=${f.sourceId}`;
+  }
+});
+
+test("a site that does not answer is asked again after half the time the run has waited, at most a day; the pace of a site is kept as it is", async () => {
+  const f = await fixture();
+  await sql`INSERT INTO policy.material_workflows(source_id,material_id,material_revision) VALUES(${f.sourceId},${f.materialId},1)`;
+  const minutes = async () => Math.round(((await readPolicyWorkflow(f.sourceId, f.materialId))!.next_check_at.getTime() - Date.now()) / 60_000);
+  /** The minutes until the document is asked for again, by a run that began so many hours ago. */
+  const wait = async (reason: string, hours: number) => {
+    const error = new CrawlDeferred(new Date(Date.now() + 60_000), `${reason}-${hours}`, reason),
+      [acquire] = policyQueues({
+        publish,
+        capture: async () => {
+          throw Object.assign(error, { runningSince: new Date(Date.now() - hours * 3_600_000) });
+        },
+      });
+    await acquire!.run([{ lane: "policy", sourceId: f.sourceId, materialId: f.materialId }]);
+    return minutes();
+  };
+  assert.deepEqual(
+    [await wait("transport_unavailable", 0), await wait("transport_unavailable", 1), await wait("HTTP 503", 10), await wait("robots_unavailable", 1000)],
+    [1, 30, 300, 1440],
+  );
+  await discoverPolicyWorkflows(200);
+  assert.equal(await minutes(), 1440, "the sweep in between leaves the document its time");
+  assert.equal(await wait("host_pacing", 1000), 1);
 });

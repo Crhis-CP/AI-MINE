@@ -37,6 +37,8 @@ test("verified source publication date survives independently of model qualifica
 
 test("basic facts expose a known missing decisive attachment without publishing a legal conclusion", async () => {
   const f = await fixture();
+  // Found just now: the annex is still being waited for, so the document is not yet read without it.
+  await sql`UPDATE articles SET discovered_at=now() WHERE id=${f.materialId}`;
   const get = async (address: string) => {
     if (address.endsWith("annex.pdf")) return { status: 404, url: address, headers: new Headers(), body: Buffer.from("missing"), text: () => "missing" };
     const result = await f.get(address);

@@ -25,6 +25,7 @@ import {
 import { RuntimeControlPaused, RuntimeControlStale, runtimeControlSnapshot } from "@amp/backend/operations/lane-controls";
 import { PolicyTheme } from "@amp/contracts/http/public";
 import { createPolicyGateway, PolicyInputChangedError, type PreparedPolicyInput } from "../provider.ts";
+import { readPolicyMetadataObservation } from "../core/metadata.ts";
 import { readPolicyOriginal } from "../core/originals.ts";
 import { readCachedPolicyText } from "../core/provision-store.ts";
 import {
@@ -211,14 +212,16 @@ export async function runPolicyTriage(expressionId: string, options: { root: Abo
   if (control.paused) return done("paused");
   const run = { snapshot, expressionId, controlVersion: control.version, runtimeControl };
   const identity = snapshot.manifest.identity;
+  const meta = await readPolicyMetadataObservation(expressionId);
+  if (meta?.documentRevisionId !== snapshot.revisionId) return done("stale");
   const parts = triageParts(await readCachedPolicyText(snapshot.revisionId));
   const payload = triagePayload(
     {
       jurisdiction: identity.jurisdiction ?? null,
-      authority: identity.authority ?? null,
-      documentType: identity.documentType ?? null,
-      title: snapshot.manifest.officialTitle,
-      number: identity.documentNumber ?? null,
+      authority: meta.issuer,
+      documentType: meta.instrumentType,
+      title: meta.originalTitle,
+      number: meta.documentNumber,
       language: snapshot.language,
     },
     parts,

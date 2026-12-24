@@ -22,7 +22,7 @@ import { fetchRss } from "../sources/rss.ts";
 import { assertSupportedConfig, sourceDateConfigHash, sourceCheckpointIdentity } from "../sources/config-keys.ts";
 import type { SourceRow } from "../sources/types.ts";
 import { directoryContract } from "../sources/directory-profile.ts";
-import { fetchWebList } from "../sources/web-list.ts";
+import { allowed, fetchWebList } from "../sources/web-list.ts";
 import { audit, requireOwner, type AdminPrincipal } from "./auth.ts";
 import { serverModules } from "../modules.ts";
 import { markSourceEditorialResume } from "@amp/backend/content/materials";
@@ -86,7 +86,7 @@ export async function sourceDetail(id: string) {
   return { source, permission: await readCurrentSourcePolicy(id), runs, items, stats, history, republish: republish?.value ?? null };
 }
 
-/** Fetches a source (saved or draft) and returns what it would collect, without storing anything. */
+/** Fetches a source (saved or draft) and returns what its list has and the first of what it would collect, without storing anything. */
 async function previewSourceUnpaced(draft: Pick<SourceRow, "id" | "kind" | "config"> & Partial<SourceRow>) {
   const source = { name: draft.id, enabled: true, cursor: null, tier: "T2", participation_mode: "editorial", ...draft } as SourceRow;
   assertSupportedConfig(source.kind, source.config);
@@ -100,6 +100,7 @@ async function previewSourceUnpaced(draft: Pick<SourceRow, "id" | "kind" | "conf
     ms: Date.now() - started,
     count: candidates.length,
     items: candidates
+      .filter(({ url }) => allowed(url, source))
       .slice(0, 20)
       .map((c) => ({ title: c.title, url: c.url, publishedAt: c.publishedAt?.toISOString() ?? null, excerpt: (c.excerpt ?? c.bodyText ?? "").slice(0, 200) })),
   };

@@ -3,12 +3,20 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { after, test } from "node:test";
 import { POLICY_SOURCES, type PolicySource } from "@amp/industry/policy-sources";
-import { createSource, readCurrentSourcePolicy } from "@amp/backend/admin/sources";
+import { createSource, readCurrentSourcePolicy, saveSourcePolicy, updateSource } from "@amp/backend/admin/sources";
 import { config } from "@amp/backend/config";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { closeDb, sql } from "@amp/backend/db";
 import { seedPolicySources } from "../scripts/seed.ts";
-import { enablePolicySources, listPolicySources, parsePolicySourceArgs, selectPolicySources } from "../scripts/policy-sources.ts";
+import {
+  applyPolicySettings,
+  disablePolicySources,
+  enablePolicySources,
+  listPolicySources,
+  parsePolicySourceArgs,
+  permitPolicyHosts,
+  selectPolicySources,
+} from "../scripts/policy-sources.ts";
 
 let requests = 0;
 const server = http.createServer((req, res) => {
@@ -24,6 +32,10 @@ const server = http.createServer((req, res) => {
     return;
   }
   res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+  if (req.url?.startsWith("/doc/")) {
+    res.end('<p class="kind">合成公报</p><h1>合成矿业管理办法</h1><p class="number">合成令第1号</p><p class="body">第一条 为了合成测试，制定本办法。</p>');
+    return;
+  }
   res.end(req.url?.startsWith("/empty") ? "<p>没有文书</p>" : '<ul><li><a href="/doc/1">合成矿业管理办法第一号</a></li></ul>');
 });
 await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -167,6 +179,144 @@ test("live fixture preview enables only eligible policy sources and writes separ
   assert.equal(requests, callsBeforeDenied, "permission must cover the actual collection URL, not only the catalogue page");
 });
 
+/** Settings that read the fixture's document page; `marker` is what the page has to say to be taken for one. */
+const reading = (n: number, marker = "^合成公报$"): PolicySource["collect"] => ({
+  kind: "web_list",
+  config: {
+    ...entry(n).collect!.config,
+    policyProfile: {
+      version: 1,
+      officialRole: {
+        kind: "official_original",
+        evidenceUrl: "https://gazette.example.org/",
+        basis: "合成测试",
+        singleObjectPattern: "^http://127\\.0\\.0\\.1:\\d+/doc/\\d+$",
+      },
+      identityMarker: { selector: ".kind", pattern: marker },
+      titleSelector: "h1",
+      numberSelector: ".number",
+      originalLinkSelector: null,
+      versionSelector: null,
+      identity: {
+        jurisdiction: { value: "CN", evidenceUrl: "https://gazette.example.org/", basis: "合成测试" },
+        authority: { value: "合成机关", evidenceUrl: "https://gazette.example.org/", basis: "合成测试" },
+        documentType: null,
+      },
+      language: "zh-CN",
+      kind: "original",
+      recheckMinutes: 10080,
+      extraction: { bodySelector: ".body", attachmentSelector: null, maxBytes: 100_000, maxResources: 5, maxPages: 5, maxTextBytes: 100_000 },
+    },
+  },
+});
+
+test("a stored source gets the further hosts of its publisher in its permission, and nothing that is denied there", async () => {
+  const before = entry(17, { terms: "restricted" }),
+    e = { ...before, other_hosts: ["files.example.org"] },
+    seeded = entry(18, { other_hosts: ["files.example.org"] });
+  await seedPolicySources([before, seeded]);
+  assert.deepEqual((await readCurrentSourcePolicy(id(seeded)))!.scope.hosts, ["127.0.0.1", "files.example.org"]);
+  assert.deepEqual((await listPolicySources([e]))[0]!.behind, { settings: [], hosts: ["files.example.org"] });
+  assert.deepEqual((await permitPolicyHosts([e], { ids: [e.id], dryRun: true })).results, [{ id: e.id, status: "would_permit", hosts: ["files.example.org"] }]);
+  assert.equal((await readCurrentSourcePolicy(id(e)))!.permission_version, 1);
+  assert.equal((await permitPolicyHosts([e], { ids: [e.id] })).results[0]!.status, "permitted");
+  const permitted = (await readCurrentSourcePolicy(id(e)))!;
+  assert.deepEqual([permitted.permission_version, permitted.scope.hosts], [2, ["127.0.0.1", "files.example.org"]]);
+  const added = permitted.evidence.at(-1)!;
+  assert.deepEqual([permitted.permissions.public_original_fulltext, permitted.permissions.fetch], ["deny", "allow"]);
+  assert.deepEqual(
+    [added.scope.hosts, added.capabilities.includes("fetch"), added.capabilities.includes("public_original_fulltext")],
+    [["files.example.org"], true, false],
+  );
+  assert.equal((await permitPolicyHosts([e], { ids: [e.id] })).results[0]!.status, "unchanged");
+  // What a person has decided since is not changed unasked.
+  await saveSourcePolicy(
+    id(e),
+    { policy: { ...permitted, scope: { ...permitted.scope, hosts: ["127.0.0.1"] } }, expectedVersion: 2, reason: "人工收紧" },
+    "owner@example",
+  );
+  const refused = await permitPolicyHosts([e], { ids: [e.id] });
+  assert.equal(refused.ok, false);
+  assert.match(refused.results[0]!.reason!, /owner@example/);
+  assert.equal((await readCurrentSourcePolicy(id(e)))!.permission_version, 3);
+  assert.equal((await permitPolicyHosts([e], { ids: [e.id], overManual: true })).results[0]!.status, "permitted");
+});
+
+test("the registry's settings replace a stored source's once its list and newest document read with them, and it is enabled only with those", async () => {
+  const before = entry(19),
+    e = { ...before, collect: reading(19) },
+    wrong = { ...before, collect: reading(19, "^别的刊物$") };
+  await seedPolicySources([before]);
+  const stored = async () => (await source(e)).config as Record<string, unknown>;
+  assert.deepEqual((await listPolicySources([e]))[0]!.behind!.settings.slice(0, 2), ["policyProfile.extraction", "policyProfile.identity"]);
+  const early = await enablePolicySources([e], { ids: [e.id] });
+  assert.match(early.results[0]!.reason!, /先用 list 核对/);
+
+  const unread = await applyPolicySettings([wrong], { ids: [wrong.id] });
+  assert.equal(unread.ok, false, "the list reads, its newest document is not what the registry says");
+  assert.equal((await stored()).policyProfile, undefined);
+
+  const planned = await applyPolicySettings([e], { ids: [e.id], dryRun: true });
+  assert.equal(planned.results[0]!.status, "would_apply");
+  assert.deepEqual(planned.results[0]!.newest, {
+    url: `${base}/doc/1`,
+    told: { title: "合成矿业管理办法", number: "合成令第1号", issuer: "合成机关", authority: "合成机关", type: null, link: `${base}/doc/1` },
+    chars: 17,
+    files: 0,
+  });
+  assert.equal((await stored()).policyProfile, undefined, "a dry run writes no settings");
+
+  assert.equal((await applyPolicySettings([e], { ids: [e.id] })).results[0]!.status, "applied");
+  assert.deepEqual(await stored(), e.collect!.config);
+  assert.equal((await source(e)).enabled, false, "new settings do not switch a source on");
+  assert.equal((await applyPolicySettings([e], { ids: [e.id] })).results[0]!.status, "unchanged");
+  assert.equal((await enablePolicySources([e], { ids: [e.id] })).results[0]!.status, "enabled");
+
+  // A person's settings stay unless the operator says otherwise.
+  await sql`UPDATE sources.source_config_activations SET actor='owner@example' WHERE source_id=${id(e)}`;
+  const kept = await applyPolicySettings([before], { ids: [before.id] });
+  assert.match(kept.results[0]!.reason!, /owner@example/);
+  assert.deepEqual(await stored(), e.collect!.config);
+  assert.equal((await applyPolicySettings([before], { ids: [before.id], overManual: true })).results[0]!.status, "applied");
+  assert.equal((await source(e)).enabled, true, "nor do they switch one off");
+
+  // So does a source a person has switched off.
+  const { updated_at } = await source(e);
+  await updateSource(id(e), { patch: { enabled: false }, version: updated_at.toISOString(), reason: "人工停用" }, "owner@example");
+  const off = await enablePolicySources([before], { ids: [before.id] });
+  assert.match(off.results[0]!.reason!, /owner@example .*停用/);
+  assert.equal((await source(e)).enabled, false);
+  assert.equal((await enablePolicySources([before], { ids: [before.id], overManual: true })).results[0]!.status, "enabled");
+
+  // One that was switched off by command, in its turn, comes back by command.
+  assert.equal((await disablePolicySources([before], { ids: [before.id], dryRun: true })).results[0]!.status, "would_disable");
+  assert.equal((await source(e)).enabled, true);
+  assert.equal((await disablePolicySources([before], { ids: [before.id] })).results[0]!.status, "disabled");
+  assert.equal((await source(e)).enabled, false);
+  assert.equal((await disablePolicySources([before], { ids: [before.id] })).results[0]!.status, "unchanged");
+  assert.equal((await enablePolicySources([before], { ids: [before.id] })).results[0]!.status, "enabled");
+});
+
+test("apply says when the stored documents that are no longer listed lose their date", async () => {
+  const before = entry(20),
+    dated = { ...before, collect: { ...before.collect!, config: { ...before.collect!.config, publishedAtSelector: "li" } } };
+  await seedPolicySources([before]);
+  assert.match(String((await applyPolicySettings([dated], { ids: [dated.id], dryRun: true })).results[0]!.dates), /日期待核实/);
+  const renamed = { ...before, collect: { ...before.collect!, config: { ...before.collect!.config, maxItems: 5 } } };
+  assert.equal((await applyPolicySettings([renamed], { ids: [renamed.id], dryRun: true })).results[0]!.dates, undefined);
+});
+
+test("each command takes only the options that mean something to it", () => {
+  assert.deepEqual(parsePolicySourceArgs(["apply", "--ids", "CN-002,CN-004", "--over-manual", "--dry-run"]), {
+    command: "apply",
+    options: { ids: ["CN-002", "CN-004"], overManual: true, dryRun: true },
+  });
+  assert.throws(() => parsePolicySourceArgs(["disable", "--ids", "CN-002", "--over-manual"]), /未知参数/);
+  assert.throws(() => parsePolicySourceArgs(["list", "--ids", "CN-002"]), /不接受/);
+  assert.throws(() => parsePolicySourceArgs(["delete"]), /用法/);
+});
+
+// Last: the outage it plays rests the host for every test after it.
 test("long transport delays stay deferred without an enable or a second preview sender", async () => {
   const e = entry(16, { entry: `${base}/slow`, collect: { kind: "web_list", config: { url: `${base}/slow`, itemSelector: "li", linkSelector: "a[href]" } } });
   await seedPolicySources([e]);
