@@ -110,7 +110,7 @@ type Cards = Pick<Edition, "basic_card" | "complete_card">;
 type Carded = Pick<Edition, "id" | "policy_id" | "native_expression_id">;
 /** One original of one document in one language: it has one current edition at a time. */
 const expressionOf = (row: Carded) => `${row.policy_id}|${row.native_expression_id}`;
-type Held = Cards & { id: string; contents: string };
+type Held = Cards & { id: string; contents: number };
 /** The cards of each document's current editions as last read, with a hash of their contents. */
 const heldCards = new Map<string, Held>();
 /**
@@ -125,10 +125,10 @@ export async function withCards<T extends Carded>(rows: readonly T[]): Promise<(
     return cards?.id === row.id ? cards : null;
   });
   const read = await sql<Held[]>`SELECT e.id,now.contents,e.basic_card,e.complete_card
-    FROM unnest(${rows.map((row) => row.id)}::text[],${held.map((cards) => cards?.contents ?? "")}::text[]) AS held(id,contents)
+    FROM unnest(${rows.map((row) => row.id)}::text[],${held.map((cards) => cards?.contents ?? null)}::int[]) AS held(id,contents)
     JOIN publication.policy_editions e ON e.id=held.id
-    CROSS JOIN LATERAL (SELECT concat(hashtextextended(e.basic_card::text,0),'|',hashtextextended(e.complete_card::text,0))) AS now(contents)
-    WHERE now.contents<>held.contents`;
+    CROSS JOIN LATERAL (SELECT hashtext(coalesce(e.basic_card::text,'')||'|'||coalesce(e.complete_card::text,'')) AS contents) now
+    WHERE now.contents IS DISTINCT FROM held.contents`;
   const changed = new Map(read.map((cards) => [cards.id, cards]));
   return rows.map((row, i) => {
     const cards = changed.get(row.id) ?? held[i];

@@ -64,13 +64,14 @@ const withdrawnCards = async () =>
       WHERE d.withdrawn AND coalesce(e.basic_card,e.complete_card) IS NOT NULL ORDER BY d.id,e.released_at DESC,e.id DESC`,
   );
 
-/** 单子上的一行：同一张卡片、同一份正文信息、同一天，算出来一样。 */
-const entries = new WeakMap<PolicyCard, { detail: Particulars | null; today: string; entry: LawEntry }>();
+/** 单子上的一行：同一张卡片、同一份正文信息、同一种语言、同一天，算出来一样。 */
+const entries = new WeakMap<PolicyCard, { from: readonly unknown[]; entry: LawEntry }>();
 function entryOf(card: PolicyCard, detail: Particulars | null, language: string, today: string): LawEntry {
-  const known = entries.get(card);
-  if (known && known.detail === detail && known.today === today) return known.entry;
+  const from = [detail, language, today],
+    known = entries.get(card);
+  if (known?.from.every((one, i) => one === from[i])) return known.entry;
   const entry = policyEntry(card, detail, language, today);
-  entries.set(card, { detail, today, entry });
+  entries.set(card, { from, entry });
   return entry;
 }
 

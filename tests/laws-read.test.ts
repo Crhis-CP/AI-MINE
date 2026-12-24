@@ -289,6 +289,8 @@ test("没变过的正文信息不重读；换了一版、改了一行、过了�
   assert.deepEqual((await read()).texts, [], "比过的两版不再比");
   await db`UPDATE publication.policy_editions SET basic_card=jsonb_set(basic_card,'{title}','"人工改过的标题"') WHERE policy_id='pol_mining'`;
   assert.equal((await read()).rows.pol_mining!.title, "人工改过的标题");
+  await db`UPDATE publication.policy_editions SET source_language='pt' WHERE policy_id='pol_mining'`;
+  assert.equal((await read()).rows.pol_mining!.language, "pt");
 
   const before = { ...options, now: new Date("2026-12-19T02:00:00Z") };
   assert.deepEqual([(await read(before)).rows.pol_mining!.status, (await read()).rows.pol_mining!.status], ["not_in_force", "unknown"]);
