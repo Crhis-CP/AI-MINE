@@ -124,17 +124,27 @@ test("a person's geography gives the roles, also in the repair", async () => {
   assert.deepEqual(await roles(id), [["AR", ["event_location"]]]);
 });
 
-test("one article that fails is reported and does not hold up the others", async () => {
+test("one article that fails is reported, does not hold up the others, and is left alone for longer each time", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const [bad, good] = [await fixture(ANSWER), await fixture(ANSWER)].sort() as [string, string];
   await sql`UPDATE publication.news_geography SET places=NULL,places_at=NULL WHERE article_id=ANY(${[bad, good]}::text[])`;
   await sql.unsafe(`CREATE FUNCTION places_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic failure'; END $$;
     CREATE TRIGGER places_fail BEFORE UPDATE ON publication.news_geography FOR EACH ROW WHEN (NEW.article_id='${bad}') EXECUTE FUNCTION places_fail()`);
   try {
     await assert.rejects(repairNewsPlaces(1), new RegExp(`1 articles failed, 1 read; first ${bad}: .*synthetic failure`));
+    // The next run tries it again, in case the failure was a passing one.
+    await assert.rejects(repairNewsPlaces(), /1 articles failed, 0 read/);
+    assert.deepEqual(await repairNewsPlaces(), { read: 0, resting: 1 });
+    t.mock.timers.tick(5 * 60_000);
+    await assert.rejects(repairNewsPlaces(), /1 articles failed, 0 read/);
+    t.mock.timers.tick(5 * 60_000);
+    assert.deepEqual(await repairNewsPlaces(), { read: 0, resting: 1 });
   } finally {
     await sql.unsafe("DROP TRIGGER places_fail ON publication.news_geography; DROP FUNCTION places_fail()");
   }
   assert.equal(await roles(bad), null);
   assert.deepEqual(await roles(good), EXPECTED);
+  t.mock.timers.tick(5 * 60_000);
   assert.deepEqual(await repairNewsPlaces(), { read: 1 });
+  assert.deepEqual(await roles(bad), EXPECTED);
 });

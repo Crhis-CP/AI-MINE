@@ -2,6 +2,7 @@ import { PhoneBar } from "../components/shell/PhoneBar";
 import { localizedFrom, useTr } from "../i18n";
 import { BrandMark } from "../components/BrandMark";
 import { apiFetch } from "../lib/http.ts";
+import { JURISDICTIONS } from "@amp/industry/jurisdictions";
 import { SITE } from "@amp/industry/site";
 import { redirect, useLoaderData, useSearchParams } from "react-router";
 import { Link } from "../i18n/navigation";
@@ -12,7 +13,6 @@ import { apiBaseFor } from "../../api-target.ts";
 import { SearchField, SourceDateFilters, JurisdictionFilter, hrefWith } from "../features/feed/Filters";
 import { PillTabs } from "../components/ui/Tabs";
 import { apiGet, ApiError, contractResult, queryString, loadOr404, readerPageHeaders } from "../lib/api.server";
-import { markDegraded } from "../lib/cache.server";
 import { breadcrumbLd, pageMeta, titled, siteUrl } from "../lib/seo";
 import { loadParts } from "../../site-modules";
 import type { TopicPagePart } from "../../modules";
@@ -106,18 +106,9 @@ export async function loader({ params, request }: Route.LoaderArgs) {
       { signal: request.signal },
     );
   }
-  const countries =
-    data.topic.group === "genre"
-      ? await apiFetch("/api/site/jurisdictions", { signal: request.signal, baseUrl: apiBaseFor() })
-          .then((result) => contractResult(result, publicSchemas.PolicyJurisdictionList))
-          .catch(() => {
-            // Without the country list the policy link falls back to a search; such a page is not cached.
-            markDegraded();
-            return [];
-          })
-      : [];
-  const country = countries.find((country) => country.label === data.topic.name);
-  const policyLink = country ? `/policies?jurisdiction=${country.code}` : `/policies?q=${encodeURIComponent(data.topic.name)}`;
+  // A country's topic leads to its laws; any other to a search of the laws for its name.
+  const country = data.topic.group === "genre" ? JURISDICTIONS.find((place) => place.name_zh === data.topic.name) : undefined;
+  const policyLink = country ? `/policies?jurisdiction=${country.id}` : `/policies?q=${encodeURIComponent(data.topic.name)}`;
   return { data: { ...data, items: pool.items, page: pool.page, pageCount: pool.pageCount }, pool, policyLink };
 }
 

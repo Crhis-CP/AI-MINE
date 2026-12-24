@@ -3,6 +3,7 @@ import { sql, type Tx } from "../db.ts";
 import { readAnalyzedGeography, validateGeography, type NewsGeography } from "../editorial/geography.ts";
 import { manualRevisionState } from "../editorial/manual-revisions.ts";
 import { narrativeText } from "../editorial/narrative.ts";
+import { failingItems } from "../lib/failing.ts";
 import { withXArticle } from "../lib/text.ts";
 import { newsGeographyArticle, type NewsGeographyArticle } from "./items.ts";
 
@@ -70,18 +71,21 @@ export async function projectNewsGeography(tx: Tx, article: GeographyArticle, an
 
 const sameCodes = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((code) => b.includes(code));
 
+const unreadable = failingItems();
+
 /**
  * Bounded maintenance: gives roles to rows that have none for their current projection (rows from before TASK-1042, or
  * written by an older release after a rollback), from the stored analysis; no model call. It never touches the countries:
  * when the answer read again no longer gives the stored state and countries, the roles stay unknown until the article is
  * published again. Every row read is marked, so a run always ends; an article that fails is passed over, and the run
- * reports it once the rest is done.
+ * reports it once the rest is done, less and less often while it keeps failing.
  */
 export async function repairNewsPlaces(batch = 50, budgetMs = 10_000) {
   if (!Number.isSafeInteger(batch) || batch < 1 || batch > 500) throw new Error("Invalid news place repair bound");
   const started = Date.now(),
     errors: Error[] = [];
   let read = 0,
+    resting = 0,
     after = "";
   for (let more = true; more; ) {
     const rows = await sql<{ article_id: string }[]>`SELECT article_id FROM publication.news_geography
@@ -93,16 +97,22 @@ export async function repairNewsPlaces(batch = 50, budgetMs = 10_000) {
         break;
       }
       after = id;
+      if (unreadable.resting(id)) {
+        resting++;
+        continue;
+      }
       try {
         await sql.begin((tx) => repairPlaces(tx, id));
+        unreadable.done(id);
         read++;
       } catch (error) {
+        unreadable.failed(id);
         errors.push(new Error(`${id}: ${error instanceof Error ? error.message : String(error)}`, { cause: error }));
       }
     }
   }
   if (errors.length) throw new AggregateError(errors, `News places: ${errors.length} articles failed, ${read} read; first ${errors[0]!.message}`);
-  return { read };
+  return { read, ...(resting ? { resting } : {}) };
 }
 
 async function repairPlaces(tx: Tx, id: string): Promise<void> {

@@ -6,7 +6,9 @@ import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
 import { loadPool, POOL_PAGE_SIZE } from "@amp/backend/publication/pool";
 import { loadTimeline } from "@amp/backend/publication/timeline";
-import { foldMention, mentionByFold, mentionByTag, textHits } from "../packages/backend/src/publication/mentions.ts";
+import { JURISDICTIONS, jurisdictionDescendants } from "@amp/industry/jurisdictions";
+import { jurisdictionHits } from "../packages/backend/src/publication/items.ts";
+import { foldMention, mentionByFold, mentionByTag, textHits, topicMatcher } from "../packages/backend/src/publication/mentions.ts";
 import { geographyRecipe } from "../packages/backend/src/editorial/geography.ts";
 
 const SOURCE = `test-mentions-${tag()}`;
@@ -38,6 +40,28 @@ test("刚果金, 刚果（金） and DRC are one country, and 金 is not", () =>
   assert.equal(textHits("lead metal output rose", lead.needles), true);
   assert.equal(textHits("铅锭价格上涨", lead.needles), true);
   assert.equal(textHits("精炼铅出口增加", lead.needles), true);
+});
+
+test("a report counts once for every place whose filter covers it", () => {
+  const covering = (code: string) => JURISDICTIONS.filter((place) => jurisdictionDescendants(place.id).includes(code)).map((place) => place.id);
+  for (const { id } of JURISDICTIONS) assert.deepEqual(jurisdictionHits([id]), covering(id), id);
+  assert.deepEqual(jurisdictionHits(["CN-YN", "CN", "CN-XJ", "AR"]), ["CN", "CN-YN", "CN-XJ", "AR"]);
+  assert.deepEqual(jurisdictionHits(["not-a-place"]), []);
+});
+
+test("a topic goes by one country's places, or by the tags and names of its metals and companies", () => {
+  const china = topicMatcher(["中国"]);
+  assert.equal(china([], "", ["CN-YN"]), true);
+  assert.equal(china(["中国"], "中国", ["CL"]), false);
+  assert.equal(china(["中国"], "中国", null), false);
+  const gold = topicMatcher(["金"]);
+  assert.equal(gold(["金"], "", null), true);
+  assert.equal(gold([], "山东黄金产量上升", null), true);
+  assert.equal(gold([], "紫金矿业公布钴配额，资金到位", null), false);
+  const mixed = topicMatcher(["铜", "没有这个名字"]);
+  assert.equal(mixed([], "copper output rose", ["CL"]), true);
+  assert.equal(mixed(["没有这个名字"], "", null), true);
+  assert.equal(mixed([], "coppery", null), false);
 });
 
 async function item(

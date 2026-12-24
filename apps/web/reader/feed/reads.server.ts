@@ -1,10 +1,9 @@
 // The side reads the news lists make on the server beside their v3 list (TASK-0906, TASK-0907), each for a reason of its
 // own and each failing on its own with a short deadline: the hotspot board's heat and trend are the site's web form only
 // (/api/site/hot, AC-OUT-22); a quoted post's text carries the source's redistribution permission, so v3 lists leave it
-// out and the few cards that quote a post read it from the site's reading answer (/api/site/items/:id); the name of the
-// place a list is narrowed to is in the site's list of places (/api/site/jurisdictions).
+// out and the few cards that quote a post read it from the site's reading answer (/api/site/items/:id).
 import { z } from "zod";
-import { schemas as publicSchemas } from "@amp/contracts/http/public";
+import { JURISDICTIONS } from "@amp/industry/jurisdictions";
 import type { Locale } from "../i18n/locale.ts";
 import type { QuotedText } from "../item/body.ts";
 import { placeNamer } from "../item/words.ts";
@@ -46,14 +45,10 @@ export function readHot(request: Request): Promise<HotEntry[] | null> {
 
 /** The place a list is narrowed to, by its name in the page's language. */
 export type NamedPlace = { code: string; name: string };
-/** One the list of places does not name, or that could not be read, is left to the browser, which reads the same list. */
-export async function readPlace(request: Request, code: string, locale: Locale): Promise<NamedPlace | null> {
-  const places = await readSite(request, "/api/site/jurisdictions", publicSchemas.PolicyJurisdictionList, {}, 3000).then(
-    (read) => read.body,
-    () => [],
-  );
-  const place = places.find((one) => one.code === code);
-  return place ? { code, name: placeNamer(locale)(place) } : null;
+/** From the dictionary: the site's list of places would name it too, but only after counting every report of each. */
+export function namedPlace(code: string, locale: Locale): NamedPlace | null {
+  const place = JURISDICTIONS.find((one) => one.id === code);
+  return place ? { code, name: placeNamer(locale)({ code, label: place.name_zh, kind: place.kind }) } : null;
 }
 
 /** The quoted text of each card that quotes a post, read alongside; a failed read leaves that card without it. */
