@@ -50,10 +50,13 @@ export type ResourceExtraction = {
   caution?: string;
   /** Nothing of it is used before it has been recognised (pipeline/reading/recognition.ts). */
   waits?: true;
+  /** An attachment in which the rules of the document stand (pipeline/reading/annexed-rules.ts). */
+  decisive?: true;
 };
 export type PolicyExtraction = {
   revisionId: string;
   state: Exclude<ResourceExtraction["state"], "left_out">;
+  /** What keeps the document from being interpreted although each file was dealt with: its rules stand in one that was not read. */
   gaps: string[];
   resources: ResourceExtraction[];
   /** Annexes and pictures the document has but the archive does not, as a reader is told. */
@@ -68,11 +71,11 @@ export function readingNotices(extraction: PolicyExtraction): string[] {
   if (lines.length <= NOTICES) return lines;
   return [...lines.slice(0, NOTICES - 1), `另有 ${lines.length - NOTICES + 1} 处没有读或由机器识别，请以官方原文为准。`];
 }
-/** What the list of attachments takes from the reading: the words each file is linked by, and those the document goes on without. */
-export type ReadAttachments = { titles: ReadonlyMap<string, string>; leftOut: ReadonlySet<string> };
+/** What the list of attachments takes from the reading: the words each file is linked by, and those in which the rules of the document stand. */
+export type ReadAttachments = { titles: ReadonlyMap<string, string>; decisive: ReadonlySet<string> };
 export const readAttachments = (resources: PolicyExtraction["resources"]): ReadAttachments => ({
   titles: new Map(resources.flatMap(({ url, title }) => (title ? [[url, title] as const] : []))),
-  leftOut: new Set(resources.flatMap(({ url, state }) => (state === "left_out" ? [url] : []))),
+  decisive: new Set(resources.flatMap(({ url, decisive }) => (decisive ? [url] : []))),
 });
 /** The name a file goes by when nothing links it by words. */
 export function fileName(url: string): string {

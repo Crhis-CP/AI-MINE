@@ -113,8 +113,8 @@ test("pg-boss lane jobs progress acquired HTML through actual fulltext receipts 
   assert.equal(visible?.summary, null);
   assert.ok(final.fulltext_run_id);
   assert.ok(published.some((input) => input.fulltextRunId === final.fulltext_run_id));
-  // One triage (TASK-0921), one translation and one change-based interpretation; code verifies every claim, so no verify or group call.
-  assert.equal(requests.length, 3);
+  // One triage (TASK-0921), one translation; the interpretation and the headline, each read a second time (TASK-1064).
+  assert.equal(requests.length, 6);
   assert.equal((await sql`SELECT verdict FROM policy.triage_results WHERE revision_id=${final.document_revision_id}`)[0]?.verdict, "mining_instrument");
   const rows = await sql`SELECT job,detail FROM job_runs WHERE job LIKE 'policy.pipeline.%' AND status='ok'`;
   assert.ok(rows.some((row) => row.job === "policy.pipeline.fulltext"));

@@ -19,26 +19,26 @@ import { Policy } from "@amp/contracts/http/public";
 import { policyProcessingNotice } from "../domain/processing-notice.ts";
 import { readPolicyMetadataObservation } from "../core/metadata.ts";
 import { readerLink } from "../core/printed-facts.ts";
-import { readPolicyOriginal, assertOriginalPermissions } from "../core/originals.ts";
+import { readPolicyOriginal, assertOriginalPermissions, sourceAllows } from "../core/originals.ts";
 import { loadPolicyInterpretation } from "../domain/interpretation-runtime.ts";
 import { readPolicyFulltextRun, withCurrentPolicyRun } from "../domain/fulltext-store.ts";
 import { validatePolicyFulltextCandidate, PolicyPartCandidateSchema } from "../domain/fulltext-candidate.ts";
 import { provenFulltextCandidates } from "../domain/translation-memory.ts";
 import { matchingPolicyQuality } from "../domain/quality.ts";
 import { policyPublicationIdentity, lockPolicyPublicationHead } from "../core/public-state.ts";
-import { evaluateSourcePolicy, lockCurrentSourcePolicies, readSourceProfile } from "@amp/backend/admin/sources";
+import { lockCurrentSourcePolicies, readSourceProfile } from "@amp/backend/admin/sources";
 import { audit } from "@amp/backend/admin/auth";
 import { sha256, stableJson } from "@amp/backend/lib/ids";
 import { policyInterpretationQualityRecipe } from "../domain/references.ts";
 import { preparePolicyRelationships, savePolicyRelationships } from "../domain/relationship-links.ts";
-import { basicPolicy, listedAttachment, policyCard, readingBlock, withInstrumentFacts, type PolicyDocumentFacts, type PublicIds } from "./policies-project.ts";
-import { completePolicy } from "../domain/complete-projection.ts";
-import { classifyInstrument, INSTRUMENT_GATE_REASON_ZH, type InstrumentGateResult } from "../core/instrument-gate.ts";
-import { argentineLifecycle, type ArLifecycle } from "../core/ar-lifecycle.ts";
+import { basicPolicy, listedAttachment, policyCard, readingBlock, type PublicIds } from "./policies-project.ts";
+import { editionOf } from "./edition.ts";
+import { readFacts } from "./read-facts.ts";
+import { gateDocument, INSTRUMENT_GATE_REASON_ZH, type InstrumentGateResult } from "../core/instrument-gate.ts";
 import { readStoredReading } from "../core/provision-store.ts";
 import { projectPolicyProvisions } from "./policy-provisions-project.ts";
 import { policyTriageEnforced } from "../pilot.ts";
-import { gateWithTriage, readLatestPolicyTriage, withTriageFacts } from "../core/triage-answer.ts";
+import { gateWithTriage, readLatestPolicyTriage } from "../core/triage-answer.ts";
 
 export async function setPolicyPublicationState(id: string, input: { withdrawn?: boolean; paused?: boolean; reason: string; actor: string }) {
   if (!input.reason.trim() || !input.actor.trim()) throw new Error("Publication control needs reason and actor");
@@ -100,49 +100,29 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
     { url: meta.officialUrl, document_type: meta.documentType, attachment: false },
     ...snapshot.resources.filter((r) => r.url !== meta.officialUrl).map((r) => ({ url: r.url, document_type: meta.documentType, attachment: r.attachment })),
   ];
-  const allowed = async (capability: "public_excerpt" | "public_summary" | "public_original_fulltext" | "public_translation", all: boolean, db?: Db) => {
-    for (const resource of all ? resources : resources.slice(0, 1))
-      if (
-        (
-          await evaluateSourcePolicy(
-            { source_id: snapshot.sourceId, expected_permission_version: snapshot.permissionVersion, lane: "policy", capability, resource },
-            undefined,
-            db,
-          )
-        ).decision !== "allow"
-      )
-        return false;
-    return true;
-  };
-  if (!(await allowed("public_summary", false)) && !(await allowed("public_excerpt", false))) return pending("permission");
-  const originalReadable = fulltext?.status === "program_validated" && (await allowed("public_original_fulltext", true));
-  const translationReadable = fulltext?.status === "program_validated" && (await allowed("public_translation", true));
-  const complete = !!candidate && !!quality && originalReadable && translationReadable;
+  const page = resources.slice(0, 1);
+  const allowed = (capability: Parameters<typeof sourceAllows>[1], of = resources, db?: Db) => sourceAllows(snapshot, capability, of, db);
+  if (!(await allowed("public_summary", page)) && !(await allowed("public_excerpt", page))) return pending("permission");
+  // The full original and its full translation are shown as far as each is permitted. The interpretation is this site's
+  // own words and the sentences it quotes; it does not depend on them (TASK-1064).
+  const originalReadable = fulltext?.status === "program_validated" && (await allowed("public_original_fulltext"));
+  const translationReadable =
+    fulltext?.status === "program_validated" && loaded!.run.plan.context.translation !== "none" && (await allowed("public_translation"));
+  const interpretationAllowed = async (db?: Db) => (await allowed("public_summary", resources, db)) && (await allowed("public_excerpt", resources, db));
+  const complete = !!candidate && !!quality && (await interpretationAllowed());
   const originalHashes = snapshot.resources.map((r) => [r.url, r.sha256 ?? (r.url === meta.officialUrl ? meta.provenance.resourceHash : null)]);
   const originalContentKey = originalHashes.every(([, hash]) => hash)
     ? sha256(stableJson([native.version_id, snapshot.language, originalHashes]))
     : snapshot.revisionId;
   const processingNotice = await policyProcessingNotice(input.expressionId);
   // The instrument gate (TASK-0576): only final, mining-related legal instruments get any edition, basic or complete.
-  const reading = await readStoredReading(snapshot.revisionId),
-    officialText = reading.text;
+  const reading = await readStoredReading(snapshot.revisionId);
   // 法规初筛 (TASK-0921): once enforced, a stored model answer replaces the gate's keyword reading of mining relevance
   // (structural refusals stand). In the shadow (POLICY_TRIAGE_ENFORCE off) the answer is stored but publication ignores it.
   const triage = policyTriageEnforced() ? await readLatestPolicyTriage(snapshot.revisionId) : null;
-  const gate = gateWithTriage(
-    classifyInstrument({
-      title: meta.originalTitle,
-      number: meta.documentNumber,
-      issuer: meta.issuer,
-      excerpt: officialText.slice(0, 8000),
-      documentType: meta.instrumentType,
-      language: snapshot.language,
-      sourceId: snapshot.sourceId,
-    }),
-    triage,
-  );
-  const lifecycle = gate.publishable ? argentineFacts(meta, reading) : null;
-  const excerptAllowed = await allowed("public_excerpt", false);
+  const gate = gateWithTriage(gateDocument(meta, reading.text, snapshot.language), triage);
+  const facts = gate.publishable ? readFacts(meta, reading, gate) : null;
+  const excerptAllowed = await allowed("public_excerpt", page);
   const factsKey = {
     title: meta.originalTitle,
     titleZh: meta.titleZh ?? null,
@@ -163,8 +143,8 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
       fulltext?.status === "program_validated" ? fulltext.accepted : null,
       complete ? candidate : null,
       gate.recipe,
-      lifecycle,
-      "policy-public-3",
+      facts?.lifecycle ?? null,
+      "policy-public-4",
       // A triage answer is part of the projection (TASK-0922); untriaged editions keep their earlier hash.
       ...(triage ? [triage] : []),
       // So is what the reading says of itself (TASK-1062), where it changes what the edition would say without it.
@@ -211,7 +191,7 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
        FROM publication.policy_editions e LEFT JOIN publication.policy_quality_windows q ON q.id=e.quality_id
        WHERE e.policy_id=${policyId} AND e.native_revision_id=${snapshot.revisionId} AND e.complete_detail IS NOT NULL ORDER BY e.released_at DESC LIMIT 1`;
       if (prior) {
-        if (prior.qualified && (await allowed("public_original_fulltext", true, db)) && (await allowed("public_translation", true, db)))
+        if (prior.qualified && (await interpretationAllowed(db)))
           return { status: "published" as const, mode: "complete" as const, policyId, editionId: String(prior.id) };
         // Keep the independently evidenced basic projection. A newer placeholder must not hide this same content after a new qualification restores it.
         return { status: "published" as const, mode: "basic_facts" as const, policyId, editionId: String(prior.id), pending: "quality" as const };
@@ -234,26 +214,15 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
     basic.expressions[0]!.language = snapshot.language;
     basic.expressions[0]!.kind = native.kind;
     for (const resource of snapshot.resources.filter((r) => r.attachment)) {
-      const visible = await evaluateSourcePolicy(
-        {
-          source_id: snapshot.sourceId,
-          expected_permission_version: snapshot.permissionVersion,
-          lane: "policy",
-          capability: "public_excerpt",
-          resource: { url: resource.url, document_type: meta.documentType, attachment: true },
-        },
-        undefined,
-        db,
-      );
-      if (visible.decision === "allow") basic.attachment_inventory.push(listedAttachment(resource, reading, readerLink(meta, resource.url)));
+      const file = { url: resource.url, document_type: meta.documentType, attachment: true };
+      if (await allowed("public_excerpt", [file], db)) basic.attachment_inventory.push(listedAttachment(resource, reading, readerLink(meta, resource.url)));
     }
-    // The reading names every attachment the document speaks of and does not have; before there is one, the list may be open.
-    const unread = reading.notices ?? (snapshot.manifest.catalogueClosed ? [] : ["附件清单尚未完整。"]);
-    const gaps = [
-      ...unread,
-      ...basic.attachment_inventory.filter((a) => a.decisive && a.status !== "complete").map((a) => `决定性附件尚未取得：${a.title}`),
-      ...(processingNotice ? [processingNotice] : []),
+    // The reading names every attachment that the document speaks of and that was not read; before there is one, the list may be open.
+    const unread = reading.notices ?? [
+      ...(snapshot.manifest.catalogueClosed ? [] : ["附件清单尚未完整。"]),
+      ...basic.attachment_inventory.filter((a) => a.status !== "complete").map((a) => `附件尚未取得：${a.title}`),
     ];
+    const gaps = [...unread, ...(processingNotice ? [processingNotice] : [])];
     if (gaps.length) basic.gaps = [...new Set(gaps)].slice(0, 5);
     const evidenceIds: Record<string, string> = {};
     const annotationIds: Record<string, string> = {};
@@ -318,39 +287,26 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
           redistribution: "restricted",
         };
     }
-    let full: Policy | null = null;
-    if (complete && candidate && loaded) {
-      const projected = completePolicy(basic, candidate, loaded.run, evidenceIds, annotationIds, meta.discoveredAt, reading.notices ?? [], (url) =>
-        readerLink(meta, url),
-      );
-      if (projected.success) full = projected.data;
-    }
-    // Never reuse a model guide as a basic-facts summary. Basic remains the independently captured metadata projection.
-    basic.main_points = [];
-    basic.guide = null;
-    basic.impacts = [];
-    basic.sections = [];
-    basic.relationships = [];
-    basic.evidence = [];
-    // Program-read facts of the recognised instrument (no model): nature, stage, Argentine procedure and cited targets.
-    const cited = citedTargets(gate, lifecycle, basic.original_title),
-      citedIds: string[] = [];
-    for (const i of cited.keys()) citedIds.push(await policyPublicId("evidence", `${editionId}:rule:${i}`, db));
-    const rule = citedRelationships(cited, citedIds, Policy.parse(basic), snapshot.sourceId, excerptAllowed);
-    Object.assign(basic, withInstrumentFacts(Policy.parse(basic), { gate, lifecycle, ...rule, today: new Date().toISOString().slice(0, 10) }));
-    // 法规初筛 (TASK-0922): the Chinese title, one-line summary, themes and importance of a triaged mining instrument.
-    // Field by field (not Object.assign): the facts touch only these four fields of the projection.
-    const facts = withTriageFacts(Policy.parse(basic), triage, !!meta.titleZh);
-    basic.title = facts.title;
-    basic.summary = facts.summary;
-    basic.themes = facts.themes;
-    basic.importance = facts.importance;
-    if (full && triage?.verdict === "mining_instrument") full.importance = triage.importance;
+    const { basic: told, full } = await editionOf(Policy.parse(basic), {
+      gate,
+      facts,
+      triage,
+      chineseTitle: !!meta.titleZh,
+      interpretation: complete ? candidate : null,
+      sourceOf: (partId) => {
+        const part = loaded!.run.plan.parts.find((one) => one.partId === partId)!;
+        return { url: readerLink(meta, part.resourceUrl), locator: part.nodePath };
+      },
+      sourceId: snapshot.sourceId,
+      excerptAllowed,
+      today: new Date().toISOString().slice(0, 10),
+      evidenceId: (name) => policyPublicId("evidence", `${editionId}:${name}`, db),
+    });
     const preferred = (await readSourceProfile(snapshot.sourceId, db))?.language ?? null;
     await db`INSERT INTO publication.policy_editions(id,content_hash,policy_id,native_expression_id,native_revision_id,source_id,permission_version,policy_version_id,source_language,preferred_source_language,
    expression_ids,revision_ids,public_resources,basic_card,basic_detail,complete_card,complete_detail,reading,quality_id,discovered_at,original_content_key)
    VALUES(${editionId},${contentHash},${policyId},${input.expressionId},${snapshot.revisionId},${snapshot.sourceId},${snapshot.permissionVersion},${ids.version},${snapshot.language},${preferred},
-   ${basic.expressions.map((e) => e.id)},${basic.expressions.map((e) => e.document_revision_id)},${db.json(resources)},${db.json(policyCard(Policy.parse(basic)))},${db.json(basic)},
+   ${told.expressions.map((e) => e.id)},${told.expressions.map((e) => e.document_revision_id)},${db.json(resources)},${db.json(policyCard(told))},${db.json(told)},
    ${full ? db.json(policyCard(full)) : null},${full ? db.json(full) : null},${db.json(streams)},${full ? currentQuality!.id : null},${meta.discoveredAt},${originalContentKey}) ON CONFLICT(id) DO UPDATE SET quality_id=coalesce(EXCLUDED.quality_id,publication.policy_editions.quality_id),discovered_at=least(publication.policy_editions.discovered_at,EXCLUDED.discovered_at)`;
     // Deterministic provisions of this revision, when stored and the original may be shown (逐条对照; no model).
     await projectPolicyProvisions(snapshot.revisionId, db);
@@ -418,7 +374,7 @@ export async function applyInstrumentGate(
         actor,
         "policy.instrument_gate.release",
         `policy:${policyId}`,
-        INSTRUMENT_GATE_REASON_ZH.instrument,
+        INSTRUMENT_GATE_REASON_ZH[gate.reason],
         doc.instrument_gate_hold,
         instrumentGateHold(gate),
         undefined,
@@ -443,66 +399,4 @@ export async function applyInstrumentGate(
     );
   }
   return false;
-}
-
-/** The gazette edition's date of an Argentine item: the source's own parsed date, else the date in a national gazette item address. */
-export function argentinePublicationDate(meta: Pick<PolicyDocumentFacts, "publicationDate" | "officialUrl">) {
-  const source = meta.publicationDate;
-  if (source?.origin === "source" && source.interpretation === "parsed" && source.time.local_date && !source.time.condition_text) return source.time.local_date;
-  const fromUrl = meta.officialUrl.match(/^https:\/\/www\.boletinoficial\.gob\.ar\/detalleAviso\/[a-z]+\/\d+\/(\d{4})(\d{2})(\d{2})$/);
-  return fromUrl ? `${fromUrl[1]}-${fromUrl[2]}-${fromUrl[3]}` : null;
-}
-/** Argentine procedure from the gazette text (rules only); other jurisdictions get none here. */
-export function argentineFacts(
-  meta: Pick<PolicyDocumentFacts, "jurisdiction" | "publicationDate" | "officialUrl">,
-  reading: { text: string; confirmed: string },
-): ArLifecycle | null {
-  if (meta.jurisdiction !== "AR") return null;
-  return argentineLifecycle({ text: reading.confirmed, whole: reading.text, publicationDate: argentinePublicationDate(meta) });
-}
-
-/** Amendment and repeal targets the text states (at most ten), each with the words that state it. */
-export function citedTargets(gate: InstrumentGateResult, lifecycle: ArLifecycle | null, originalTitle: string) {
-  const cited: { relation: "updates" | "repeals"; citation: string; quote: string; locator: string }[] = [];
-  for (const target of lifecycle?.targets ?? [])
-    cited.push({
-      relation: target.relation,
-      citation: target.citation,
-      quote: target.quote,
-      locator: target.partial ? "原文修改条款（部分条文）" : "原文修改条款",
-    });
-  if (gate.kind === "zh_amendment_decision" && gate.change)
-    for (const name of new Set(originalTitle.match(/《[^》]{2,60}》/g) ?? []))
-      cited.push({ relation: gate.change === "repeal" ? "repeals" : "updates", citation: name, quote: originalTitle, locator: "标题" });
-  return cited.slice(0, 10);
-}
-/** The cited targets as relations with their own quoted evidence; the target is resolved when read. */
-export function citedRelationships(
-  cited: ReturnType<typeof citedTargets>,
-  evidenceIds: readonly string[],
-  basic: Policy,
-  sourceId: string,
-  excerptAllowed: boolean,
-) {
-  const evidence: Policy["evidence"] = cited.map((item, i) => ({
-    evidence_id: evidenceIds[i]!,
-    source: {
-      source_id: sourceId,
-      publisher: basic.authority,
-      title_original: basic.original_title,
-      original_url: basic.original_url,
-      insecure_transport: basic.original_url.startsWith("http:"),
-      published_time: basic.published_time,
-    },
-    locator: item.locator,
-    excerpt: excerptAllowed ? item.quote.slice(0, 200) : null,
-    relation: "supports",
-  }));
-  const relationships: Policy["relationships"] = cited.map((item, i) => ({
-    relation: item.relation,
-    target_policy_id: null,
-    target_citation: item.citation,
-    evidence_ids: [evidenceIds[i]!],
-  }));
-  return { relationships, evidence };
 }

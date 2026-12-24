@@ -146,7 +146,7 @@ export async function recogniseOriginal(
   const files = snapshot.resources.filter((file) => !options.mainOnly || !file.attachment);
   const known = await storedRecognitions(files.flatMap((file) => file.sha256 ?? []));
   const document = await readDocument(
-    { revisionId: snapshot.revisionId, language: snapshot.language, resources: files },
+    { revisionId: snapshot.revisionId, language: snapshot.language, title: snapshot.manifest.officialTitle, resources: files },
     profile,
     (file) => known.get(file.sha256) ?? null,
   );

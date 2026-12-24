@@ -66,7 +66,7 @@ export function createPolicyGateway(ports: PolicyGatewayPorts) {
         if (ports.root.aborted) throw new Error("Policy gateway root revoked");
         const input = Prepared.parse(await ports.resolve(structuredClone(ref), purpose));
         if (!input.processingAllowed) throw new Error("Policy processing is paused");
-        if (Buffer.byteLength(input.system + input.user, "utf8") > 32_000) throw new Error("Policy input exceeds capacity; do not truncate");
+        if (Buffer.byteLength(input.system + input.user, "utf8") > 48_000) throw new Error("Policy input exceeds capacity; do not truncate");
         return input;
       };
       const input = await load(),

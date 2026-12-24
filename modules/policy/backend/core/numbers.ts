@@ -3,7 +3,7 @@
  * them, Chinese numerals, number words and the names of months: all that a date, an amount or a term is made of. What
  * the two readings of a scan do not agree on is neither stated as a fact nor read as a date.
  */
-import { foldKeepingPositions } from "./ar-lifecycle.ts";
+import { foldKeepingPositions } from "./written-dates.ts";
 import type { OriginalNode } from "./extraction-parse.ts";
 
 const MONTHS = [

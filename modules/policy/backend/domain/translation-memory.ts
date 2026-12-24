@@ -55,8 +55,8 @@ export function checkpointProven(
 }
 
 /**
- * The run's candidates with the receipts that prove them. A Chinese original needs no receipt: code accepts every
- * part as its own reading text. `unproven` counts stored checkpoints whose receipt is missing or does not match.
+ * The run's candidates with the receipts that prove them. An original that is read as it is needs no receipt: code
+ * accepts every part as its own reading text. `unproven` counts stored checkpoints whose receipt is missing or does not match.
  */
 export async function provenFulltextCandidates(run: FulltextRun) {
   const original = originalReadingCandidates(run.plan);

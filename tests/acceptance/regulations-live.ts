@@ -19,8 +19,8 @@ import { type ExtractionProfile, readingNotices } from "../../modules/policy/bac
 import type { PolicyMetadataObservation } from "../../modules/policy/backend/core/metadata.ts";
 import { acquirePolicyOriginal } from "../../modules/policy/backend/domain/acquire.ts";
 import { extractPolicyOriginal } from "../../modules/policy/backend/pipeline/reading/extraction.ts";
-import { basicPolicy, type PublicIds, withInstrumentFacts } from "../../modules/policy/backend/publication/policies-project.ts";
-import { argentineFacts } from "../../modules/policy/backend/publication/policies-publish.ts";
+import { basicPolicy, type PublicIds } from "../../modules/policy/backend/publication/policies-project.ts";
+import { readFacts, withInstrumentFacts } from "../../modules/policy/backend/publication/read-facts.ts";
 import { grantDateFixture } from "../source-date-fixture.ts";
 import type { InstrumentFixture, OriginalFixture, RegulationsEffects } from "./regulations.ts";
 
@@ -38,10 +38,10 @@ export function livePublicRecord(instrument: InstrumentFixture) {
     title: instrument.originalTitle,
     number: instrument.documentNumber,
     issuer: instrument.authority,
-    excerpt: instrument.text.slice(0, 8000),
+    text: instrument.text,
     documentType: null,
     language: instrument.language,
-    sourceId: instrument.sourceId,
+    jurisdiction: instrument.jurisdiction,
   });
   if (!gate.publishable) return null;
   const at = `${DAY}T03:00:00.000Z`;
@@ -112,9 +112,10 @@ export function livePublicRecord(instrument: InstrumentFixture) {
   basic.expressions[0]!.language = instrument.language;
   return withInstrumentFacts(basic, {
     gate,
-    lifecycle: argentineFacts(meta, { text: instrument.text, confirmed: instrument.text }),
+    facts: readFacts(meta, { text: instrument.text, confirmed: instrument.text }, gate),
     relationships: [],
     evidence: [],
+    quoted: new Map(),
     today: DAY,
   });
 }

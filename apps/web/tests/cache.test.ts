@@ -364,6 +364,7 @@ const protectedApi = async (req: IncomingMessage, res: ServerResponse) => {
       return res.end(
         JSON.stringify({
           total: 2,
+          opened: null,
           items: [
             {
               id: "pol-fixture-a",
@@ -372,6 +373,7 @@ const protectedApi = async (req: IncomingMessage, res: ServerResponse) => {
               withdrawn: false,
               publishing_paused: true,
               automatic_excluded: false,
+              interpretation: { kept: 5, dropped: 2 },
               first_public_at: "2026-11-01T00:00:00.000Z",
               updated_at: "2026-11-10T00:00:00.000Z",
             },
@@ -382,6 +384,7 @@ const protectedApi = async (req: IncomingMessage, res: ServerResponse) => {
               withdrawn: true,
               publishing_paused: false,
               automatic_excluded: false,
+              interpretation: null,
               first_public_at: null,
               updated_at: "2026-11-09T00:00:00.000Z",
             },
@@ -2253,6 +2256,9 @@ test("法规文书 lists documents with their state and the owner's controls, pr
     const html = await res.text();
     for (const text of ["法规文书", "合成矿业法修正案", "Ley sintética de minería", "合成环保条例", "已下架", "已暂停更新", "按标题或编号查找"])
       assert.ok(html.includes(text), text);
+    // Of the document that has an interpretation: how much of it was left out, and where to see it (TASK-1064).
+    assert.equal(html.match(/看去掉了什么/g)?.length, 1);
+    assert.match(html, /href="\/admin\/policies\?doc=pol-fixture-a"/);
     assert.equal(res.headers.get("Cache-Control"), "private, no-store");
     const reader = await fetch(origin + "/admin/policies");
     assert.notEqual(reader.status, 200, "the public host never serves the admin page");

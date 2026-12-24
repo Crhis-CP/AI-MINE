@@ -22,6 +22,7 @@ function roundLines(paper: Paper, round: Round): string[] {
   const items = new Map(paper.items.map((row) => [row.item, row]));
   const wrong = round.answers.filter((row) => row.outcome === "wrong");
   const untold = round.answers.filter((row) => row.outcome === "untold");
+  const noted = round.pages.filter((page) => page.notes.length);
   const asked = (row: Answered) => {
     const { ask, options, answer } = items.get(row.item)!;
     return `| ${row.item}${row.critical ? "（关键）" : ""} | ${cell(ask)} | ${answer} ${cell(options[answer]!)} |`;
@@ -57,16 +58,24 @@ function roundLines(paper: Paper, round: Round): string[] {
         ]
       : []),
     ...(untold.length ? ["", "### 没讲到", "", "| 题号 | 题目 | 标准答案 |", "| --- | --- | --- |", ...untold.map(asked)] : []),
+    // A fact nobody was told may have been left out on the way: the reason is here.
+    ...(noted.length
+      ? ["", "### 识别和解读时丢了什么", ...noted.flatMap((page) => ["", `**${page.document}**`, "", ...page.notes.map((note) => `- ${cell(note)}`)])]
+      : []),
   ];
 }
 
 /** `about` are the facts of this run the paper does not hold: which model, which switches, what it cost. */
 export function renderSitting(paper: Paper, sitting: Sitting, about: readonly string[]): string {
   const { line } = paper;
+  const short = [
+    ...(sitting.documents.length < paper.documents.length ? [`只考了 ${sitting.documents.length} 份，不是整套`] : []),
+    ...(sitting.verdict === "passed" && sitting.rounds.length < line.rounds ? [`只考了 ${sitting.rounds.length} 轮，合格要连过 ${line.rounds} 轮`] : []),
+  ];
   return [
     `# 法规考试 · ${paper.title}`,
     "",
-    `**${VERDICTS[sitting.verdict]}**${sitting.documents.length < paper.documents.length ? `（只考了 ${sitting.documents.length} 份，不是整套）` : ""}`,
+    `**${VERDICTS[sitting.verdict]}**${short.length ? `（${short.join("；")}）` : ""}`,
     "",
     `- 题卷 ${paper.batch}，指纹 \`${sitting.fingerprint}\`，按 ${paper.day} 这一天来考。`,
     `- 合格线：关键题最多错 ${line.critical_wrong} 道，其他题最多错 ${line.other_wrong} 道，至少讲到 ${percent(line.told)}，连过 ${line.rounds} 轮。`,

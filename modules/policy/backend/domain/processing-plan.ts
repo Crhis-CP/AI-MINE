@@ -12,6 +12,8 @@ export type PolicyPlanContext = {
   language: string;
   identityHash: string;
   recipeVersion: string;
+  /** No translation of a foreign original is made, because none may be shown: it is read as it is. */
+  translation?: "none";
 };
 export type PolicyPart = {
   partId: string;

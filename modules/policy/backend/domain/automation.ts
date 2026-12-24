@@ -13,7 +13,6 @@ import { runPolicyFulltext } from "./fulltext-runtime.ts";
 import { processingControl } from "../core/processing-control.ts";
 import { recogniseOriginal, type RecognitionRun } from "../pipeline/reading/recognition.ts";
 import { awaitsFile } from "../core/originals.ts";
-import { policyRelationshipCandidates } from "./relationship-links.ts";
 import { runPolicyInterpretation } from "./interpretation-runtime.ts";
 import type { ExtractionProfile } from "../core/extraction-parse.ts";
 import { structurePolicyRevision } from "./structure.ts";
@@ -289,11 +288,7 @@ export async function advancePolicyMaterial(
   }
   if (stage === "interpret") {
     if (!row.fulltext_run_id) return save(row, "fulltext", "pending", null, 0);
-    const result = await (ports.interpret ?? runPolicyInterpretation)(row.fulltext_run_id, {
-      root: options.root,
-      maxRequests: 2,
-      related: await policyRelationshipCandidates(row.fulltext_run_id),
-    });
+    const result = await (ports.interpret ?? runPolicyInterpretation)(row.fulltext_run_id, { root: options.root, maxRequests: 2 });
     if (["paused", "waiting_control"].includes(result.status)) return save(row, "interpret", "pending", "运行控制暂停或变化，等待复核", 1);
     if (result.status === "partial") return save(row, "interpret", "partial", null, 0);
     if (finished.has(result.status)) return save(row, "publish", "pending", result.status, 0);

@@ -11,6 +11,7 @@ import { capturePolicyMaterial } from "../modules/policy/backend/domain/capture.
 import { advancePolicyMaterial, discoverPolicyWorkflows, readPolicyWorkflow, type PolicyAutomationPorts } from "../modules/policy/backend/domain/automation.ts";
 import { extractPolicyOriginal } from "../modules/policy/backend/pipeline/reading/extraction.ts";
 import { backfillPolicyStructures, readPolicyProvisions } from "../modules/policy/backend/core/provision-store.ts";
+import { PROVISION_RECIPE } from "../modules/policy/backend/core/provisions.ts";
 import { publishPolicyPublication } from "../modules/policy/backend/publication/policies-publish.ts";
 import { projectPendingPolicyProvisions } from "../modules/policy/backend/publication/policy-provisions-project.ts";
 import { policyHistory, policyScope, PolicyReadError } from "../modules/policy/backend/read.ts";
@@ -158,6 +159,20 @@ test("archive → structure → publish without a model; two revisions compare c
     ],
   );
   assert.equal(comparison.candidates.length, 2);
+  // Two ways of splitting a text are never held against each other: both versions are read in the present one, and in an
+  // older one as long as only that has them both.
+  const shownAs = async () => (await policyComparison(policyId, {})).provisions[0]!.to!.label;
+  await sql`INSERT INTO publication.policy_provision_sets(native_revision_id,recipe,numbering,provisions_hash,provision_count)
+    SELECT native_revision_id,'provisions-0',numbering,reverse(provisions_hash),provision_count FROM publication.policy_provision_sets
+    WHERE native_revision_id IN (SELECT native_revision_id FROM publication.policy_editions WHERE policy_id=${policyId})`;
+  await sql`INSERT INTO publication.policy_revision_provisions(native_revision_id,recipe,ordinal,provision_key,label,path,heading,body,sha256)
+    SELECT p.native_revision_id,'provisions-0',p.ordinal,p.provision_key,'older '||p.label,p.path,p.heading,p.body,p.sha256
+    FROM publication.policy_revision_provisions p JOIN publication.policy_provision_sets s ON s.native_revision_id=p.native_revision_id AND s.recipe='provisions-0'
+    WHERE p.recipe=${PROVISION_RECIPE}`;
+  assert.doesNotMatch(await shownAs(), /^older /);
+  for (const table of ["policy_revision_provisions", "policy_provision_sets"])
+    await sql`DELETE FROM publication.${sql(table)} WHERE native_revision_id=${first.document_revision_id!} AND recipe=${PROVISION_RECIPE}`;
+  assert.match(await shownAs(), /^older /);
   // Explicit selection by public revision ids, in either direction, and refusal of a self-comparison.
   const reverse = await policyComparison(policyId, { from: comparison.to.document_revision_id, to: comparison.from.document_revision_id });
   assert.deepEqual(reverse.counts, { added: 1, modified: 1, removed: 1, unchanged: 1 });

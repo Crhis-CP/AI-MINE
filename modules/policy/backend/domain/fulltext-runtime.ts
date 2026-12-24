@@ -7,13 +7,14 @@ import { createPolicyGateway, PolicyInputChangedError, type PreparedPolicyInput 
 import { ModelOutputError } from "@amp/backend/providers/llm";
 import { readPolicyPartResponses, ReceiptBusyError, ReceiptUnknownError, PolicyPartLimitError, ProviderRejectedError } from "@amp/backend/providers/receipts";
 import { normalizeSourceLanguage } from "@amp/backend/sources/config-keys";
-import { readPolicyOriginal } from "../core/originals.ts";
+import { readPolicyOriginal, sourceAllows } from "../core/originals.ts";
 import { extractPolicyOriginal } from "../pipeline/reading/extraction.ts";
 import type { ExtractionProfile } from "../core/extraction-parse.ts";
 import { buildPolicyFulltextPlan, POLICY_PLAN_LIMITS, type PolicyPart } from "./processing-plan.ts";
 import {
   candidateFromReply,
   FULLTEXT_CANDIDATE_RECIPE,
+  isChineseOriginal,
   originalReadingCandidates,
   validatePolicyFulltextCandidate,
   PolicyPartCandidateSchema,
@@ -69,12 +70,17 @@ export async function runPolicyFulltext(expressionId: string, profileValue: Extr
   if (!snapshot) throw new Error("Policy original missing");
   const extraction = await extractPolicyOriginal(expressionId, profile);
   const recipeVersion = policyFulltextRecipeVersion();
+  // A new permission is a new revision (core/originals.ts), so what is decided here holds as long as the run does.
+  const { documentType } = snapshot.manifest.identity,
+    resources = snapshot.resources.map(({ url, attachment }) => ({ url, document_type: documentType, attachment })),
+    translated = isChineseOriginal(snapshot.language) || (await sourceAllows(snapshot, "public_translation", resources));
   const plan = buildPolicyFulltextPlan(extraction, {
     sourceId: snapshot.sourceId,
     expressionId,
     language: snapshot.language,
     identityHash: sha256(stableJson([snapshot.manifest.officialTitle, snapshot.manifest.identity])),
     recipeVersion,
+    ...(translated ? {} : { translation: "none" }),
   });
   if (plan.status !== "planned") return plan;
   if (plan.revisionId !== snapshot.revisionId) return { status: "stale" as const };

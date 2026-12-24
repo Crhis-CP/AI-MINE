@@ -521,7 +521,7 @@ test("底账和数据库的同一份只列一次；人工下架的两边都不�
     ["raise"],
   );
   for (const entry of laws.reading.entries.filter((row) => row.listed.basis === "basic")) assert.deepEqual(entry.changes, []);
-  const brief = contract.V3LawBrief.parse(lawAnswer(laws, NOW, policyBrief(plain.policy, plain.entry)));
+  const brief = contract.V3LawBrief.parse(lawAnswer(laws, NOW, policyBrief(plain.policy, plain.entry, "2026-12-23")));
   assert.deepEqual([brief.basis, brief.changes, brief.duties, brief.set_facts], ["basic", [], [], []]);
 });
 
@@ -574,13 +574,13 @@ test("合格的自动解读：旧条文、日子和出处照它自己的字段�
       [null, "unknown", "每季度"],
     ],
   );
-  const brief = policyBrief(policy, entry);
+  const brief = policyBrief(policy, entry, "2026-12-23");
   assert.deepEqual([brief.reports, brief.comment_how], [policy.related_items, null]);
   assert.equal(brief.changes[0]!.quote, base.evidence[0].excerpt);
   assert.equal(brief.checked_on, null);
 });
 
-const time = (meaning: "published" | "signed" | "effective", date: string, basis = "示例依据") =>
+const time = (meaning: "published" | "signed" | "effective" | "deadline", date: string, basis = "示例依据") =>
   normalizeSourceTime(
     { meaning, raw: date, local_date: date, local_time: null, timezone: null, utc: null, precision: "date", basis, condition_text: null },
     { instantBasis: null, timezoneEvidence: null },
@@ -611,8 +611,70 @@ test("没有解读的也写出日期；推算的生效日过去了，不说成�
     ahead.entry.days.map((day) => [day.date, day.kind, day.what, day.condition]),
     [["2027-01-08", "effective", "开始施行", null]],
   );
-  const brief = policyBrief(past.policy, past.entry);
+  const brief = policyBrief(past.policy, past.entry, "2026-12-23");
   assert.deepEqual([brief.basis, brief.signed, brief.changes, brief.derived], ["basic", "2026-11-28", [], [{ value: "2026-12-10", how: WORKED_OUT }]]);
+
+  // 有了解读，这一天还是程序推算的那一天：说法不变，也不当成附了条件。
+  const interpreted = (date: string) => {
+    const full = fixture("complete"),
+      effective = time("effective", date, WORKED_OUT);
+    const start = {
+      text: WORKED_OUT,
+      time: effective,
+      occurrence: "conditional",
+      scope: null,
+      condition: "以官方原文为准",
+      evidence_ids: [],
+      kind: "effective",
+    };
+    const policy = {
+      ...full,
+      legal_brief: { ...full.legal_brief, in_force: "unknown" },
+      dates: [{ ...effective, event_kind: "entry_into_force", occurrence: "planned" }],
+      legal_state: { ...full.legal_state, applicability: [], deadlines: [], enforcement: { ...full.legal_state.enforcement, arrangements: [start] } },
+    } as never;
+    const { listed, days } = policyEntry(cardOf(policy), policy, "es", "2026-12-23");
+    return [listed.basis, listed.status, listed.effective, days.map((day) => [day.date, day.what, day.condition])];
+  };
+  assert.deepEqual(interpreted("2026-12-10"), ["automatic", "unknown", "2026-12-10", []]);
+  assert.deepEqual(interpreted("2027-01-08"), ["automatic", "not_in_force", "2027-01-08", [["2027-01-08", "开始施行", null]]]);
+});
+
+test("原文写明的施行日到了那天就算施行，不用等重新发布；过去了的期限改写在要点里", () => {
+  const facts = fixture("basic-facts");
+  const stated = time("effective", "2026-12-30", "原文写明的施行日期");
+  const basic = {
+    ...facts,
+    dates: [{ ...stated, event_kind: "entry_into_force", occurrence: "planned" }],
+    legal_state: {
+      ...facts.legal_state,
+      enforcement: {
+        ...facts.legal_state.enforcement,
+        arrangements: [{ text: "原文写明的施行安排", time: stated, occurrence: "planned", scope: null, condition: null, evidence_ids: [], kind: "effective" }],
+      },
+    },
+  };
+  assert.equal(basic.legal_brief.in_force, "unknown");
+  const statusOn = (today: string) => policyEntry(cardOf(basic as never), basic as never, "es", today).listed.status;
+  assert.deepEqual(["2026-12-29", "2026-12-30", "2027-06-01"].map(statusOn), ["not_in_force", "in_force", "in_force"]);
+
+  const base = fixture("complete");
+  const due = time("deadline", "2027-01-05", "原文写明的日期");
+  const arrangement = { text: "交上一年的产量表", time: due, occurrence: "planned", scope: null, condition: null, kind: "file_until", who: "采矿权人" };
+  const policy = {
+    ...base,
+    legal_state: {
+      ...base.legal_state,
+      applicability: [],
+      deadlines: [{ ...arrangement, evidence_ids: [base.evidence[0].evidence_id] }],
+    },
+  } as never;
+  const on = (today: string) => {
+    const brief = policyBrief(policy, policyEntry(cardOf(policy), policy, "es", today), today);
+    return [brief.dates.filter(({ kind }) => kind === "file").map(({ what }) => what), brief.points.slice(base.main_points.length).map(({ text }) => text)];
+  };
+  assert.deepEqual(on("2027-01-05"), [["交上一年的产量表"], []]);
+  assert.deepEqual(on("2027-01-06"), [[], ["2027年1月5日：采矿权人：交上一年的产量表"]]);
 });
 
 test("库里的解读：附条件的日子写明条件、不进总单子；关系和来龙去脉认得出并进底账的那一份", () => {
@@ -650,13 +712,13 @@ test("库里的解读：附条件的日子写明条件、不进总单子；关�
     lawAnswer(
       laws,
       NOW,
-      policyBrief(auto.policy, auto.entry, (id) => laws.byId.get(id), ["pol_auto", "pol_twin"]),
+      policyBrief(auto.policy, auto.entry, "2026-12-23", (id) => laws.byId.get(id), ["pol_auto", "pol_twin"]),
     ),
   );
   assert.deepEqual(
     brief.relations.map((one) => [one.relation, one.title, one.clause, one.document?.id ?? null]),
     [
-      ["implements", "示例法", "第2条", "raise"],
+      ["implements", "示例法（Ley 1）", "第2条", "raise"],
       ["related", "Ley 9", null, null],
     ],
   );

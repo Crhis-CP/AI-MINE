@@ -2,7 +2,7 @@ import { runtimeControlSnapshot, assertRuntimeControl, type RuntimeControlSnapsh
 // Private acquisition snapshots. They never confer identity, extraction or publication approval.
 import { createHash } from "node:crypto";
 import { evaluateSourcePolicy, lockCurrentSourcePolicies } from "@amp/backend/admin/sources";
-import { sql, type Tx } from "@amp/backend/db";
+import { type Db, sql, type Tx } from "@amp/backend/db";
 import { sha256, stableJson } from "@amp/backend/lib/ids";
 import { acquisitionState, PolicyOriginalInput } from "./types.ts";
 
@@ -36,6 +36,20 @@ export async function assertOriginalPermissions(
       if (decision.decision !== "allow") throw new Error(`Policy original permission denied: ${capability}`);
     }
   }
+}
+
+/** Whether the source, under the permission an original was taken with, allows this public use of every one of these. */
+export async function sourceAllows(
+  { sourceId, permissionVersion }: { sourceId: string; permissionVersion: number },
+  capability: "public_excerpt" | "public_summary" | "public_original_fulltext" | "public_translation",
+  resources: readonly { url: string; document_type: string | null; attachment: boolean }[],
+  db?: Db,
+): Promise<boolean> {
+  for (const resource of resources) {
+    const input = { source_id: sourceId, expected_permission_version: permissionVersion, lane: "policy", capability, resource };
+    if ((await evaluateSourcePolicy(input, undefined, db)).decision !== "allow") return false;
+  }
+  return true;
 }
 
 type IdentityInput = Pick<PolicyOriginalInput, "identity" | "sourceId" | "versionKey" | "language" | "kind">;

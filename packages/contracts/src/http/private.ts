@@ -45,7 +45,7 @@ import { visitSchemas, visitRoutes } from "./visits.ts";
 import { opsOverviewSchemas, opsOverviewRoutes } from "./ops-overview.ts";
 export { OpsOverview, OpsProblem } from "./ops-overview.ts";
 import { policyAdminSchemas, policyAdminRoutes } from "./policy-admin.ts";
-export { AdminPolicyDocument, AdminPolicyList, AdminPolicyQuery, AdminPolicyPublicationChange } from "./policy-admin.ts";
+export { AdminPolicyDocument, AdminPolicyInterpretation, AdminPolicyList, AdminPolicyQuery, AdminPolicyPublicationChange } from "./policy-admin.ts";
 export { VisitOverview, VisitDevice, ReaderInterest } from "./visits.ts";
 import { z } from "zod";
 import { AdminNavigationCounts, AdminModuleRuns } from "./module-outputs.ts";

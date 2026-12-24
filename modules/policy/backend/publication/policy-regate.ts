@@ -50,18 +50,17 @@ const bump = (map: Record<string, number>, key: string) => {
 };
 
 /** The gate's answer for one stored document (newest edition, the issuing body and kind its page prints, cached text). */
-export async function gateStoredDocument(row: Pick<Row, "card" | "source_language" | "source_id" | "native_revision_id">) {
-  const text = await readCachedPolicyText(row.native_revision_id);
+export async function gateStoredDocument(row: Pick<Row, "card" | "source_language" | "native_revision_id">) {
   const document = await archivedPolicyDocument(row.native_revision_id);
   return classifyInstrument({
     title: row.card?.original_title ?? "",
     number: row.card?.instrument_number ?? null,
     // The card has the body's name in Chinese; the gate knows it by its own.
     issuer: document?.issuer ?? row.card?.authority.name ?? null,
-    excerpt: text.slice(0, 8000),
+    text: await readCachedPolicyText(row.native_revision_id),
     documentType: document?.instrumentType ?? null,
     language: row.source_language,
-    sourceId: row.source_id,
+    jurisdiction: document?.jurisdiction ?? null,
   });
 }
 

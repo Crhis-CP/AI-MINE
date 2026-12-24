@@ -9,9 +9,8 @@ import { alteredPage, draw, foreign, swapPartner } from "./controls.ts";
 import { type Outcome, type PageLine, type Reading, majority, outcomeOf, readReply, type Sheet, sheetOf } from "./invigilator.ts";
 import { noise, type Paper, type PaperDocument, type PaperItem } from "./paper.ts";
 
-export type ExamPage =
-  | { shown: true; lines: PageLine[] /** Whether the page carries the full interpretation or only the basic facts, and why. */; state: string }
-  | { shown: false; state: string };
+/** `state`: whether the page carries the full interpretation or only the basic facts, and why; `notes`: what got lost while it was made. */
+export type ExamPage = ({ shown: true; lines: PageLine[] } | { shown: false }) & { state: string; notes?: readonly string[] };
 
 export interface ExamPorts {
   /** What the site would put before a reader for this document, made anew from its originals each round. */
@@ -46,7 +45,7 @@ export interface Controls {
 export type Verdict = "passed" | "failed" | "void";
 export interface Round {
   round: number;
-  pages: Array<{ document: string; shown: boolean; state: string; lines: PageLine[] }>;
+  pages: Array<{ document: string; shown: boolean; state: string; notes: readonly string[]; lines: PageLine[] }>;
   answers: Answered[];
   critical: Tally;
   other: Tally;
@@ -244,7 +243,7 @@ async function sitRound(paper: Paper, ports: ExamPorts, documents: readonly Pape
   try {
     await mapLimit(documents, concurrency, async (document) => {
       const page = await ports.page(document, round);
-      pages.push({ document: document.document, shown: page.shown, state: page.state, lines: page.shown ? page.lines : [] });
+      pages.push({ document: document.document, shown: page.shown, state: page.state, notes: page.notes ?? [], lines: page.shown ? page.lines : [] });
       answers.push(...(await answersOf(paper, ports, document.document, page, round)));
     });
     const shown = new Map(pages.filter((page) => page.shown).map((page) => [page.document, page.lines]));

@@ -3,11 +3,14 @@ import { stub, gate, tag } from "./setup.ts";
 import assert from "node:assert/strict";
 import { translate } from "./policy-automation-provider.ts";
 import { after, test } from "node:test";
+import { readCurrentSourcePolicy, saveSourcePolicy } from "@amp/backend/admin/sources";
 import { closeDb, sql, initializeDb } from "@amp/backend/db";
 import { config } from "@amp/backend/config";
 import { readPolicyResponse } from "@amp/backend/providers/receipts";
 import { recordPolicyOriginal, readPolicyOriginal } from "../modules/policy/backend/core/originals.ts";
+import { validatePolicyFulltextCandidate } from "../modules/policy/backend/domain/fulltext-candidate.ts";
 import { runPolicyFulltext } from "../modules/policy/backend/domain/fulltext-runtime.ts";
+import { provenFulltextCandidates } from "../modules/policy/backend/domain/translation-memory.ts";
 import { setPolicyProcessingPaused } from "../modules/policy/backend/core/processing-control.ts";
 import { readPolicyFulltextRun } from "../modules/policy/backend/domain/fulltext-store.ts";
 import type { PolicyOriginalInput } from "../modules/policy/backend/core/types.ts";
@@ -36,11 +39,11 @@ Object.assign(process.env, { LLM_BASE_URL: `${provider.url}/v1`, LLM_API_KEY: "s
 config.modelCallsEnabled = true;
 await installUsageFixtureForModel("default", sql);
 const profile = { bodySelector: "article", attachmentSelector: null, maxBytes: 2_000_000, maxResources: 8, maxPages: 40, maxTextBytes: 2_000_000 };
-async function original(count = 1) {
+async function original(count = 1, fullText: "allow" | "deny" = "allow") {
   const id = `runtime-${tag()}`,
     url = `https://source.invalid/${id}`;
   await sql`INSERT INTO sources(id,name,kind,lane,enabled) VALUES(${id},${id},'external','policy',false)`;
-  await grantDateFixture(id, [url]);
+  await grantDateFixture(id, [url], fullText);
   const value: PolicyOriginalInput = {
     sourceId: id,
     permissionVersion: 1,
@@ -105,6 +108,36 @@ test("complete originals resume by checkpoint and real responses; actual resourc
   );
   assert.equal("semantic_verified" in reused && reused.semantic_verified, false);
   assert.equal("runtime_authorization" in reused && reused.runtime_authorization, "none");
+});
+
+test("a translation that may not be shown is not bought: the original is read as it is, until the source permits one", async () => {
+  const f = await original(3, "deny"),
+    before = requests.length;
+  const asItIs = await runPolicyFulltext(f.record.expressionId, profile, { root });
+  assert.deepEqual([asItIs.status, "requestsAttempted" in asItIs && asItIs.requestsAttempted, requests.length], ["program_validated", 0, before]);
+  if (!("runId" in asItIs) || !asItIs.runId) return assert.fail("no run");
+  const stored = (await readPolicyFulltextRun(asItIs.runId))!;
+  assert.equal(stored.run.plan.context.translation, "none");
+  const { candidates } = await provenFulltextCandidates(stored.run);
+  assert.equal(validatePolicyFulltextCandidate(stored.run.plan, candidates).status, "program_validated");
+  // A run that is to be translated takes no original for its translation.
+  const { translation: _, ...context } = stored.run.plan.context;
+  assert.equal(validatePolicyFulltextCandidate({ ...stored.run.plan, context }, candidates).status, "incomplete");
+
+  const current = (await readCurrentSourcePolicy(f.value.sourceId))!;
+  await saveSourcePolicy(
+    f.value.sourceId,
+    {
+      policy: { ...current, permission_version: 2, permissions: { ...current.permissions, public_translation: "allow" } },
+      expectedVersion: 1,
+      reason: "Permitted now",
+    },
+    "test",
+  );
+  const next = await recordPolicyOriginal({ ...f.value, permissionVersion: 2, expectedHead: f.record.revisionId });
+  assert.equal(next.created, true);
+  assert.equal((await runPolicyFulltext(next.expressionId, profile, { root })).status, "program_validated");
+  assert.equal(requests.length - before, 1);
 });
 
 test("a checkpoint write crash reuses the received raw response without buying another call", async () => {

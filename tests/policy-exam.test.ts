@@ -195,6 +195,9 @@ test("pages that say every fact as the originals do pass both rounds, and the fa
     assert.deepEqual([round.controls.altered.missed, round.controls.swapped.missed], [[], []]);
   }
   assert.equal(sitting.fingerprint, paper.fingerprint);
+  assert.match(renderSitting(paper, sitting, []), /\n\*\*过线\*\*\n/);
+  const once = await sit(paper, exam, { rounds: 1 });
+  assert.match(renderSitting(paper, once, []), /\n\*\*过线\*\*（只考了 1 轮，合格要连过 2 轮）\n/, "one good round is not yet a pass");
 });
 
 test("one wrong date fails the paper after three readings, and nothing more is asked", async () => {
@@ -547,15 +550,14 @@ test("another document's page is asked only what it cannot happen to answer", ()
 
 test("the report names every wrong answer with what the page said, and the recorded answers are read by the exam command", async () => {
   const paper = paperOf();
-  const sitting = await sit(
-    paper,
-    ports(pagesOf({ "ley-1": edited("ley-1", "文件信息", `生效 ${written("2026-12-31")}`), "ley-2": edited("ley-2", "定了什么", null) })).ports,
-  );
+  const lost = { ...edited("ley-2", "定了什么", null), notes: ["解读留下 4 条，去掉 1 条", "去掉“最低投资额：3 亿美元”：“3 亿美元”在所引的条文里没有"] };
+  const sitting = await sit(paper, ports(pagesOf({ "ley-1": edited("ley-1", "文件信息", `生效 ${written("2026-12-31")}`), "ley-2": lost })).ports);
   const report = renderSitting(paper, sitting, ["模型 合成。"]);
   assert.match(report, /\*\*不过线\*\*/);
   assert.match(report, /\| ley-1\/01（关键） \| 哪一天起施行？ \| B 2026 年 3 月 1 日 \| C 2026 年 12 月 31 日 \| 照抄；“生效 2026 年 12 月 31 日” \|/);
   assert.match(report, /### 没讲到[\s\S]*ley-2\/02（关键）/);
   assert.match(report, /临时读数/);
+  assert.match(report, /### 识别和解读时丢了什么\n\n\*\*ley-2\*\*\n\n- 解读留下 4 条，去掉 1 条\n- 去掉“最低投资额：3 亿美元”/, "why it was not told");
   const rows = recordedRows(sitting.rounds[0]!)
     .trim()
     .split("\n")

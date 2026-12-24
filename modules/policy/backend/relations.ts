@@ -1,4 +1,4 @@
-import { citationKey } from "./core/ar-lifecycle.ts";
+import { citationKey } from "./core/ar-instruments.ts";
 import type { Policy, PolicyCard } from "@amp/contracts/http/public";
 import { sql } from "@amp/backend/db";
 import { type policyCurrentPublicRecords, policyPublicRecordsOf, PolicyReadError } from "./read.ts";
@@ -94,8 +94,9 @@ export async function decoratePolicyRelationships(detail: Policy, editionId: str
     detail.relationships = await resolveCitedTargets(detail, ctx);
     return detail;
   }
+  // The graph reads nobody while no relation is stored at all; whose edition this is has to be known all the same.
   const current = await graph([detail.id], ctx),
-    record = current.records.get(detail.id);
+    record = (current.stored.length ? current.records : await policyPublicRecordsOf([detail.id], ctx)).get(detail.id);
   detail.thread_id = current.thread(detail.id);
   // An explicit historical edition does not borrow relationships from a newer original or interpretation.
   if (!record || record.editionId !== editionId) {
@@ -112,10 +113,18 @@ export async function decoratePolicyRelationships(detail: Policy, editionId: str
 }
 /** Chinese law names compare without the state prefix and book-title marks: 《中华人民共和国矿产资源法》 = 矿产资源法. */
 const zhName = (value: string) => value.replace(/[《》\s]/g, "").replace(/^中华人民共和国/, "");
+/** A document number whatever its brackets: 国土资规〔2017〕1号 = 国土资规[2017]1号. */
+const zhNumber = (value: string | null) => (value ?? "").replace(/[〔〕[\]【】（）()\s]/g, "");
+/** “《……通知》（国土资规〔2017〕1号）”: the name, and the number where the text gives it. */
+const zhCitation = (citation: string) => {
+  const m = citation.match(/^《(.+)》(?:[（(](.+)[)）])?$/u);
+  return m ? { name: zhName(m[1]!), number: zhNumber(m[2] ?? null) } : null;
+};
 /**
  * A cited target (“Ley N° 24.196”, “Decreto N° 456/1997”, “《中华人民共和国矿产资源法》”) is linked only when exactly one
  * current public document of the same jurisdiction has that kind, number and year (Argentine numbering is unique per
- * kind, and per year where numbers restart) or that exact Chinese name; otherwise the citation stays as text.
+ * kind, and per year where numbers restart) or that exact Chinese name, and no other number than the one cited;
+ * otherwise the citation stays as text.
  */
 async function resolveCitedTargets(detail: Policy, ctx?: Reading): Promise<Policy["relationships"]> {
   if (!detail.relationships.length) return [];
@@ -123,17 +132,17 @@ async function resolveCitedTargets(detail: Policy, ctx?: Reading): Promise<Polic
   const out: Policy["relationships"] = [];
   for (const relation of detail.relationships) {
     const key = citationKey(relation.target_citation);
-    const name = /^《[^》]+》$/.test(relation.target_citation) ? zhName(relation.target_citation) : null;
+    const zh = zhCitation(relation.target_citation);
     let target: string | null = null;
-    if (jurisdiction && (key || name)) {
+    if (jurisdiction && (key || zh)) {
       // Candidates by the number's digits (with or without thousands dots) or by the name; the exact key is checked below.
-      const pattern = key ? `(^|[^0-9.])${key.number.replace(/\B(?=(\d{3})+$)/g, "\\.?")}([^0-9]|$)` : name!.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+      const pattern = key ? `(^|[^0-9.])${key.number.replace(/\B(?=(\d{3})+$)/g, "\\.?")}([^0-9]|$)` : zh!.name.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
       const rows = await sql<{ policy_id: string; number: string | null; title: string }[]>`
         SELECT DISTINCT policy_id,basic_card->>'instrument_number' AS number,basic_card->>'original_title' AS title FROM publication.policy_editions
         WHERE basic_card->'jurisdictions' @> ${sql.json([{ code: jurisdiction }])} AND policy_id<>${detail.id}
           AND (coalesce(basic_card->>'instrument_number','') ~ ${pattern} OR basic_card->>'original_title' ~ ${pattern})`;
       const same = rows.filter((row) => {
-        if (name) return zhName(row.title) === name;
+        if (zh) return zhName(row.title) === zh.name && (!zh.number || !row.number || zhNumber(row.number) === zh.number);
         const found = citationKey(row.number ?? "") ?? citationKey(row.title);
         return !!found && found.kind === key!.kind && found.number === key!.number && found.year === key!.year;
       });

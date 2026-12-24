@@ -1,6 +1,8 @@
 > 2026-11-20 起本目录只放法规线的旧写入侧，登记为遗留区 `policy-write`（`scripts/verify/legacy-zones.json`）：只修不扩，不再往这里加新功能；新写入侧写在 `../pipeline/`。下文提到的原件存档、条款切分与存储、文书判定、阿根廷程序日期、编码与网页清洗、来源配置与身份字段、元数据、公开状态等确定性文件已原样移到 `../core/`（分区见上级 README“代码分区”）。
 >
 > 以下记录保留实现约束和历史验收过程，路径迁移前的相对名称仅供追溯；当前模块安装及暂停范围见上级README与TASK-0367。
+>
+> 2026-12-24 起（TASK-1064）解读改为逐条核对，做法见上级 README“成本设计”。下文和它不一样的以那边为准：TASK-0101 的逐组归并、每个结论面对全部原文组、有反证就整份不过，都已停用（坏一条只丢一条，原因存在 `policy.interpretation_runs.output` 的 `dropped`）；`complete-projection.ts` 并入 `../publication/interpreted-policy.ts`；来源没有准许公开译文的，处理计划带 `translation: "none"`，全文阶段只核对原文、不翻译，解读照做。
 
 # 法规原件基础
 
@@ -107,4 +109,4 @@ TASK-0196至0198补齐整库联调：主模型已返回后发生许可/输入变
 
 ## 条款与逐条对照（法规线重启，不调用模型）
 
-`provisions.ts` 是纯函数：把一个修订的正文切成带稳定编号的条款（中文第X条/之一、西语 Artículo/Art. N°/bis、英文 Article/Section N，附件另起编号空间），并把两个修订逐条对齐为新增、修改、删除、未变，修改的条款附逐字（中文）或逐词（拉丁文字）差异。`provision-store.ts` 在取得原件后按配方 `provisions-1` 存入 `policy.revision_structures` 与 `policy.revision_provisions`，只用本修订已提取的原文；扫描件无文字层时记为 `needs_manual`，不送视觉模型。历史修订由 `scripts/policy-provisions-backfill.ts` 从已缓存的提取结果补齐。开关与公开投影见上级 README“重启”一节。
+`provisions.ts` 是纯函数：把一个修订的正文切成带稳定编号的条款（中文第X条/之一、西语 Artículo/Art. N°/bis、英文 Article/Section N，附件另起编号空间），并把两个修订逐条对齐为新增、修改、删除、未变，修改的条款附逐字（中文）或逐词（拉丁文字）差异。`provision-store.ts` 在取得原件后按现行配方（`PROVISION_RECIPE`）存入 `policy.revision_structures` 与 `policy.revision_provisions`，只用本修订已提取的原文；扫描件无文字层时记为 `needs_manual`，不送视觉模型。历史修订由 `scripts/policy-provisions-backfill.ts` 从已缓存的提取结果补齐。开关与公开投影见上级 README“重启”一节。

@@ -7,7 +7,9 @@
  * What was fetched is told apart by what the files say themselves: the words that link them, the heading they begin
  * with, the file number on their pages. Nothing stands in for an annex silently that may be something else.
  */
+import { readingOf, within } from "../../core/ar-sentences.ts";
 import { ANNEX_GOES_ON, ZH_LIKELY_GOES_ON } from "../../core/provisions.ts";
+import { quotationEnd } from "../../core/zh-sentences.ts";
 import { standsIn } from "./likeness.ts";
 
 export type Annex = {
@@ -19,6 +21,11 @@ export type Annex = {
   title?: string;
   /** The number of its file, "IF-2026-1", which stands on every page of it. */
   file?: string;
+  /**
+   * What the text decides stands in it and nowhere else: "Apruébase el reglamento que como Anexo I", "税率按照所附《税目税率表》
+   * 执行", "停止执行一批文件，目录见附件". Not so where the text lays something down and the annex says how to go about it.
+   */
+  enacted?: true;
 };
 export type SpokenAnnexes = {
   own: Annex[];
@@ -62,6 +69,14 @@ const plain = (text: string) =>
     .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, "");
+/** “停止执行部分文件目录” heads its table as “停止执行部分规范性文件目录”: all letters of the one stand in the other, with few more. */
+function nearlySame(one: string, other: string): boolean {
+  const [short, long] = one.length < other.length ? [one, other] : [other, one];
+  if (short.length < 6 || long.length - short.length > 6) return short === long;
+  let at = 0;
+  for (const letter of long) if (letter === short[at]) at++;
+  return at === short.length;
+}
 const isTable = (block: AnnexBlock | undefined) => /^\s*<table/iu.test(block?.html ?? "");
 
 /** How the end of a page looks in one language. */
@@ -103,8 +118,66 @@ const ZH_OTHER =
 const ZH_STRUCK = /(?:删去|删除)\s*$/u;
 const ZH_AMENDED = /^(?!\s*[中的]?\s*(?:[所中]列|事项))(?:“[^”]*”|[^,。;“”所]){0,30}?(?:修改为|修订为|改为|替换为|调整为|删去|删除|修改如下|作如下修改)/u;
 /** These words say that an annex of this document is meant; without a number and without them 申请表及附件 are the applicant's papers. */
-const ZH_POINTS = /(?:见|按照?|依照|参照|如|使用|填写|本(?:通知|公告|办法|规定|细则|文件|规程|方案|决定|标准|意见)的?)\s*$/u;
-const ZH_LISTED = /^\s*[所中](?:列|示|附)/u;
+const ZH_POINTS = /(?:见|按照?|依照|参照|如|使用|填写|[低少小高大]于|超[过出]|本(?:通知|公告|办法|规定|细则|文件|规程|方案|决定|标准|意见)的?)\s*$/u;
+const ZH_LISTED = /^\s*(?:[所中](?:列|示|附)|中?(?:规定|明确|载明|列明|确定)的)/u;
+/** What a clause leaves to an annex and nobody can do without: the rate, the limit, the quota, what it is about. */
+const ZH_DUE = "占用费|使用费|收费|手续费|补偿费|资源税|关税|税款|税费|保证金|价款|出让收益|罚款|补贴|补助",
+  ZH_LEFT = new RegExp(
+    [
+      "税率|税额|[费金益]率|费额|(?:具体|执行|征收|收[费取]|缴[纳费]|计[征收]|补偿|处罚|占用费|使用费|税费|价格)标准|基准价|限[额值]|额度|最低[^,。;]{0,6}(?:投入|规模|开采)|配额",
+      "总量[^,。;]{0,12}指标|指标[^,。;]{0,6}(?:分配|下达)",
+      "附\\s*[件表][^,。;]{0,16}(?:标准|比例|系数)[^,。;]{0,6}(?:缴|征|收取|计[算征收]|执行)",
+      `(?:${ZH_DUE})[^,。;]{0,10}(?:按照?|依照|参照|执行|适用)[^,。;]{0,8}附\\s*[件表]`,
+      "(?:低于|少于|小于|超过|高于|大于|超出)[^,。;]{0,12}附\\s*[件表]",
+      "(?:达到|满足|符合)[^,。;]{0,6}附\\s*[件表][^,。;]{0,12}(?:水平|限值|限额|指标|数值|标准)",
+      "附\\s*件\\s*[\\d一二三四五六七八九十]*\\s*中?所列的?[^,。;]{0,6}(?:物项|产品|商品|货物|矿[种产]|税号)",
+      "(?:出口|进口|管制)[^,。;]{0,30}附\\s*件\\s*[\\d一二三四五六七八九十]*\\s*中?所列的?[^,。;]{0,6}(?:设备|材料|技术)",
+    ].join("|"),
+    "u",
+  ),
+  /** And what is changed, wherever in the sentence: “对《……》作如下修改，具体见附件”. */
+  ZH_CHANGED = new RegExp(
+    [
+      "(?:修改|修订|调整|变更|更正)(?:后)?的?(?:具体|主要)?(?:内容|条款|条文)[^,。;]{0,6}附\\s*件",
+      "》[^。;《》]{0,20}(?:修改|修订|调整|更正)[^。;《》]{0,12}(?:见|按照?|依照)\\s*附\\s*件",
+    ].join("|"),
+    "u",
+  ),
+  /** “具体见附件1”, “目录见附件”: a clause that says nothing itself; what is decided on is in the annex, and what is decided stands before it. */
+  ZH_ONLY_POINTS =
+    /^\s*(?:(?:具体|详细|有关|相关)?(?:内容|情况|范围|名单|目录|清单|事项|条款|条文|矿种|矿区|品种|商品|产品|物项|区域|标准|数额|金额|比例|税目|税率|方案)?)\s*(?:请?详?见|附?于)\s*附\s*[件表]/u,
+  ZH_DECIDES =
+    /调整|取消|废止|失效|停止|停产|暂停|禁止|不得|限制|管制|许可|核定|下达|分配|淘汰|关闭|列入|纳入|公布|认定|划定|免[征收除]|减[征按免]|征收|缴纳|收取/u,
+  /** The annex by its title: “矿业权占用费标准”, “废止的规范性文件目录”, “出口管制物项清单”. */
+  ZH_DECIDED = new RegExp(
+    [
+      `(?:${ZH_DUE}|处罚)[^,。;]{0,8}(?:标准|比例|系数|基准|限额)|税率|税额|基准价|限[额值]|配额`,
+      "(?:废止|失效|停止执行|取消|淘汰|禁止|限制|管制|关闭)[^,。;]{0,16}(?:目录|清单|名单|名录|表)|(?:目录|清单|名单)[^,。;]{0,4}\\((?:废止|失效)",
+    ].join("|"),
+    "u",
+  );
+/** What is said about a text, by the end of its title. */
+const ZH_EXPLAINS = /(?:说明|解读|图解|问答)[)》]*$/u;
+/** Papers to fill in or to hand in, whatever they are about: "按收费标准填写附件2". */
+const ZH_PAPERS =
+  /格式|[式样]样|样[式表本]|表样|模板|范本|填[写报]|申[请报][表书]|登记表|反馈表|汇总表|统计表|推荐[表书函]|承诺书|委托书|回执|(?:材料|资料|要件)(?:清单|目录)/u;
+/** Whether the rule itself is in the annex that `text` names at `at`: “占用费按年缴纳，具体标准见附件1”. */
+function leftInZh(text: string, at: number): boolean {
+  const sentence = Math.max(text.lastIndexOf("。", at - 1), text.lastIndexOf(";", at - 1), at - 400) + 1,
+    said = text.slice(sentence, at + 200).split(/[。;]/u, 1)[0]!;
+  if (ZH_PAPERS.test(said)) return false;
+  const clauses = said.split(","),
+    own = said.slice(0, at - sentence).split(",").length - 1,
+    points = ZH_ONLY_POINTS.test(clauses[own] ?? "");
+  // “具体税率，见附件1”: nothing but the pointer stands behind the comma.
+  return (
+    ZH_CHANGED.test(said) ||
+    ZH_LEFT.test(clauses.slice(Math.max(0, points ? own - 1 : own), own + 1).join(",")) ||
+    (points && ZH_DECIDES.test(clauses.slice(0, own).join(",")))
+  );
+}
+/** "所附《某某税目税率表》": an annex by its name alone. */
+const ZH_NAMED = /(?:所附|后附|随附|附后)的?\s*《([^》]{2,60})》/gu;
 const ZH_BEHIND = /([\p{Script=Han}]{0,4})(?:附后|附于[文本]?后)/gu;
 const ZH_ENTRY = new RegExp(`(?:^|\\s)(?:附\\s*件\\s*)?(${ZH_NUMERAL})\\s*[.、:]\\s*(?!\\d)`, "gu");
 const ZH_LIST_HEAD = /^附\s*件?\s*:\s*/u;
@@ -122,13 +195,35 @@ const ZH_CLOSING: Closing = {
 };
 const kindKey = (kind: string, key: string) => (kind === "件" ? key : kind + key);
 
+/** Where new wording of another document is printed, in each of the lines: “第八条修改为：“占用费按附件1缴纳。”” */
+function printedInZh(lines: readonly string[]): (line: number, at: number) => boolean {
+  const text = lines.join("\n"),
+    starts: number[] = [],
+    printed: [number, number][] = [];
+  for (let line = 0, at = 0; line < lines.length; at += lines[line++]!.length + 1) starts.push(at);
+  for (const { index } of text.matchAll(/:\s*“/gu)) {
+    const from = text.indexOf("“", index);
+    if (from > (printed.at(-1)?.[1] ?? -1)) printed.push([from, quotationEnd(text, from)]);
+  }
+  return (line, at) => printed.length > 0 && within(printed, starts[line]! + at);
+}
+
 function chinese(blocks: readonly AnnexBlock[]): SpokenAnnexes {
   const lines = blocks.map((block) => block.text.normalize("NFKC").trim().replace(ZH_BULLET, "")),
+    printedAt = printedInZh(lines),
     titles = new Map<string, string>(),
     inBody: string[] = [],
     unplaced = new Map<string, string>(),
+    enacted = new Set<string>(),
     own = (key: string, title: string) => titles.set(key, title || (titles.get(key) ?? "")),
-    isEntry = (text: string | undefined) => text !== undefined && text.search(ZH_ENTRY) === 0;
+    isEntry = (text: string | undefined) => text !== undefined && text.search(ZH_ENTRY) === 0,
+    /** The table stands right below its name, or the text of the annex below its title: neither is left to a file. */
+    printed = (at: number, title: string) =>
+      isTable(blocks.slice(at + 1).find((block) => block.text.trim() || isTable(block))) ||
+      lines.some((line, i) => i > at && line.length <= 80 && nearlySame(plain(line), plain(title)) && standsUnder(blocks, i, true, isZhHeading, ZH_CLOSING)),
+    /** The rules are printed in the text itself: what its annexes add is told as missing, and nothing waits for it. */
+    ruled = lines.filter((line) => /^第[一二三四五六七八九十百]+条/u.test(line)).length > 1;
+  const named: { title: string; at: number; left: boolean }[] = [];
   let entries = false;
   for (const [i, text] of lines.entries()) {
     const heading = isZhHeading(text) ? ZH_HEADING.exec(text) : null,
@@ -145,6 +240,10 @@ function chinese(blocks: readonly AnnexBlock[]): SpokenAnnexes {
       }
       entries = true;
       for (const [at, mark] of marks.entries()) own(keyOf(mark[1]!), list.slice(mark.index + mark[0].length, marks[at + 1]?.index).trim());
+      if (!marks.length && printed(i, list)) {
+        entries = false;
+        inBody.push("");
+      }
       if (!marks.length) own("", list);
       continue;
     }
@@ -163,31 +262,51 @@ function chinese(blocks: readonly AnnexBlock[]): SpokenAnnexes {
     let another = -1;
     for (const mention of text.matchAll(ZH_MENTION)) {
       const [whole, kind, list] = mention as unknown as [string, string, string | undefined],
-        before = text.slice(0, mention.index),
-        behind = text.slice(mention.index + whole.length),
-        sentence = before.search(/[^。;]*$/u),
+        before = text.slice(Math.max(0, mention.index - 100), mention.index),
+        behind = text.slice(mention.index + whole.length, mention.index + whole.length + 400),
+        sentence = Math.max(text.lastIndexOf("。", mention.index - 1), text.lastIndexOf(";", mention.index - 1)) + 1,
         points = ZH_POINTS.test(before) || ZH_LISTED.test(behind) || (!!list && /\(\s*$/u.test(before));
-      if (ZH_OTHER.test(before)) another = sentence;
+      if (ZH_OTHER.test(before) || printedAt(i, mention.index)) another = sentence;
       else if ((list || points) && (points || !(ZH_STRUCK.test(before) || ZH_AMENDED.test(behind))))
         // Behind an annex of another document a bare number may go on with those of the same document.
-        for (const key of list ? (list.match(new RegExp(ZH_NUMERAL, "gu")) ?? []).map(keyOf) : [""])
-          if (kind === "件" && (points || another !== sentence)) own(key, "");
+        for (const key of list ? (list.match(new RegExp(ZH_NUMERAL, "gu")) ?? []).map(keyOf) : [""]) {
+          const its = points || another !== sentence;
+          if (kind === "件" && its) own(key, "");
           else unplaced.set(kindKey(kind, key), `附${kind}${key}`);
+          if (its && leftInZh(text, mention.index)) enacted.add(kindKey(kind, key));
+        }
     }
+    for (const { 1: title, index } of text.matchAll(ZH_NAMED)) named.push({ title: title!, at: i, left: leftInZh(text, index) });
     // "名单附后": what is meant is there when a later heading names it.
-    for (const [words, what] of text.matchAll(ZH_BEHIND))
-      if (!what || !lines.slice(i + 1).some((later) => later.length <= 60 && later.includes(what.slice(-2)))) unplaced.set(words, words);
+    for (const { 0: words, 1: what, index } of text.matchAll(ZH_BEHIND)) {
+      if (what && lines.slice(i + 1).some((later) => later.length <= 60 && later.includes(what.slice(-2)))) continue;
+      unplaced.set(words, words);
+      if (ZH_DECIDES.test(text.slice(Math.max(text.lastIndexOf("。", index), 0), index)) && !ZH_PAPERS.test(words)) enacted.add(words);
+    }
   }
-  const keys = [...titles.keys()],
+  // "所附《税目税率表》" is the one the list at the end calls "某某税目税率表", or one that no list names.
+  for (const { title, at, left } of named) {
+    const known = [...titles].find(([, listed]) => plain(listed).includes(plain(title)))?.[0];
+    if (known === undefined && (titles.size || inBody.includes("") || printed(at, title))) continue;
+    if (known === undefined) own("", title);
+    if (left) enacted.add(known ?? "");
+  }
+  // “附件” alone is the one that is printed below as 附件1.
+  const keys = [...titles.keys()].filter((key) => key || titles.get(key) || !inBody.length),
     all = upTo(keys.some(Boolean) ? keys.filter(Boolean) : keys);
   return {
     own: all.map((key) => {
       const title = (titles.get(key) ?? "").trim(),
         told = titled(title).replaceAll("(", "（").replaceAll(")", "）");
-      return { key, name: [key || !told ? `附件${key}` : "", told].filter(Boolean).join(" "), ...(title ? { title } : {}) };
+      return {
+        key,
+        name: [key || !told ? `附件${key}` : "", told].filter(Boolean).join(" "),
+        ...(title ? { title } : {}),
+        ...(enacted.has(key) || (!ruled && ZH_DECIDED.test(title) && !ZH_PAPERS.test(title) && !ZH_EXPLAINS.test(titled(title))) ? { enacted: true } : {}),
+      };
     }),
     inBody,
-    unplaced: [...unplaced].flatMap(([key, name]) => (all.includes(key) ? [] : [{ key, name }])),
+    unplaced: [...unplaced].flatMap(([key, name]) => (all.includes(key) ? [] : [{ key, name, ...(enacted.has(key) ? { enacted: true as const } : {}) }])),
   };
 }
 
@@ -220,6 +339,104 @@ function whoseIs(behind: string): "own" | "another's" | null {
 const ES_HERE = /^[\s,]*(?:que\s+)?(?:se\s+)(?:aprueb|agreg|adjunt|acompañ|incorpor)an?(?!\p{L})/iu;
 /** "que como Anexo I", "Apruébase el Anexo I": what a text approves is its own. */
 const ES_MADE = /(?:\bcomo\s+(?:el\s+|los\s+)?|\b(?:apru[ée]b[ae](?:n?se)|aprobar)\b[^.;]{0,100})$/iu;
+/** "Sustitúyese el Anexo I de la Resolución N° 5 por el Anexo": what the text puts in the place of another is its own rule. */
+const ES_REPLACES =
+  /(?:[Ss]ustit[úu]y[ae]n?se|SUSTIT[ÚU]Y[AE]N?SE|[Ss]ustituir|[Rr]eempl[áa]z[ae]n?se|REEMPL[ÁA]Z[AE]N?SE|[Rr]eemplazar)\b(?:(?!ART[ÍI]CULO\s+\d)[^;]){0,500}\s(?:por|POR)\s+(?:el|l[ao]s?|EL|L[AO]S?)\s+(?:nuev[oa]s?\s+)?$/u;
+/** "el Anexo I que se aprueba y forma parte de la presente". */
+const ES_APPROVED = /^[\s,]*que\s+(?:por\s+(?:el|la)\s+presente\s+)?se\s+aprueban?(?!\p{L})/iu;
+const ES_PAPER = `["“]?(?:nuev[oa]s?\\s+)?(?:${[
+  "formularios?|modelos?|formatos?|instructivos?|plantillas?|fichas?|cuestionarios?|declaraci[óo]n(?:es)?\\s+juradas?|car[áa]tulas?|constancias?|croquis|organigramas?",
+  "documentaci[óo]n|documentos|informaci[óo]n|datos|antecedentes|requisitos\\s+(?:documentales|formales)",
+  "(?:listados?|listas?|n[óo]minas?|detalles?|contenidos?)\\s+(?:de\\s+(?:la\\s+|los\\s+)?)?(?:documentaci[óo]n|documentos|documental|informaci[óo]n|datos|antecedentes|formularios)",
+  // A table of rates goes by the same word.
+  "planillas?(?!\\s+(?:anexas?|de\\s+(?:l[ao]s\\s+)?(?:valor|importe|monto|arancel|tasa|al[íi]cuota|multa|canon|precio|escala)))",
+].join("|")})(?!\\p{L})`;
+/** "Apruébase el modelo de contrato que como Anexo": a form to fill in, not the rules. */
+const ES_FORM = new RegExp(`(?:se|[aei]r)\\s+(?:el|l[ao]s?)\\s+${ES_PAPER}[^.;]*$`, "iu");
+/** "conforme al modelo de formulario que obra como Anexo I", where nothing is approved. */
+const ES_TO_FILL = new RegExp(
+  `^(?!.*(?:apru[ée]b|aprob)).*(?<!\\p{L})(?:el|l[ao]s?|al|del|una?)\\s+${ES_PAPER}(?:(?!\\s(?:el|l[ao]s?|al|del)\\s)[^.;])*$`,
+  "iu",
+);
+const ES_ON = "(?:[^.;]|\\.(?=\\S))",
+  ES_STATED =
+    "(?<!\\p{L})(?:detalla|consigna|indica|establec|previst|descri|conten|enumera|fija|expuest|especifica|determina|obra|figura|consta)\\p{L}*\\s+(?:en|por)\\s+(?:el|los)\\s+",
+  /** How a revenue is shared out among the municipalities is no such thing. */
+  ES_SHARES = "\\s+de\\s+(?:distribuci|coparticipaci|participaci)",
+  ES_AMOUNTS = `valor(?:es)?|montos?|importes?|arancel(?:es)?|tasas?|tarifas?|precios?|al[íi]cuotas?|regal[íi]as?|canon|c[áa]nones|l[íi]mites|topes|cupos?|cuotas?|umbral(?:es)?|escalas?|multas?|sanci[óo]n(?:es)?|infracci[óo]n(?:es)?|penalidades|posici[óo]n(?:es)?\\s+arancelarias?|porcentajes?(?!${ES_SHARES})`;
+const ES_LAID_DOWN =
+    "requisitos?|condiciones|obligaciones|pautas|par[áa]metros|procedimientos?|plazos|categor[íi]as|criterios|lineamientos|especificaciones|modificaciones",
+  /** What a text changes of another by its own annex: "Modifícase la Resolución N° 5 en los términos del Anexo", "conforme se detalla en el Anexo". */
+  ES_CHANGED = `(?<!\\p{L})(?:modif[íi](?:c|qu)|sustit[úu]y|reempl[áa][zc]|incorp[óo]r|actual[íi][zc]|adec[úu])\\p{L}*se[\\s,]${ES_ON}{0,300}?(?:(?<!\\p{L})(?:${ES_LAID_DOWN})(?!\\p{L})${ES_ON}{0,300}?${ES_STATED}|(?<!\\p{L})(?:en\\s+los\\s+t[ée]rminos|conforme|seg[úu]n|de\\s+(?:acuerdo|conformidad)(?:\\s+con)?)\\s+(?:(?:a|de|con)?\\s*(?:lo|los|las)?\\s*(?:se\\s+)?(?:${ES_STATED})|(?:al?|del?|a\\s+los|de\\s+los|el|los)\\s+))$`,
+  ES_CHANGED_BY = new RegExp(ES_CHANGED, "iu"),
+  /**
+   * An annex that a text leaves something to say to is its own: what it lays down for those it binds, "Establécense los
+   * requisitos …, detallados en el Anexo"; how much, by whatever verb, "abonarán el canon de acuerdo con los valores
+   * consignados en el Anexo"; and what it changes of another.
+   */
+  ES_LEFT = new RegExp(
+    [
+      `(?<!\\p{L})(?:establ[ée][cz]|f[íi]j|determ[íi]n|disp[óo]n|def[íi]n|adopt)\\p{L}*se\\s${ES_ON}{0,60}?(?<!\\p{L})(?:${ES_LAID_DOWN})(?!\\p{L})${ES_ON}{0,300}?${ES_STATED}$`,
+      `(?<!\\p{L})(?:${ES_AMOUNTS})(?!\\p{L})${ES_ON}{0,300}?${ES_STATED}$`,
+      ES_CHANGED,
+    ].join("|"),
+    "iu",
+  ),
+  /** What a text itself decides on something: “Prohíbese la exportación de los minerales detallados en el”, “Quedan alcanzados los proyectos del”. */
+  ES_DECIDES =
+    /(?<!\p{L})(?:(?:proh[íi]b|susp[ée]nd|except[úu]|excl[úu]y|autor[íi][zc]|decl[áa]r|incl[úu]y|establ[ée][cz]|f[íi]j|determ[íi]n|disp[óo]n|def[íi]n|cr[ée][ae]|ot[óo]rg|adjud[íi][cq]|der[óo]g|abr[óo]g|lim[íi]t|restr[íi]ng|res[ée]rv|clasif[íi][cq]|as[íi]gn|imp[óo]n|gr[áa]v|ex[íi]m|red[úu][cz]|increm[ée]nt|el[ée]v|prorr[óo]g)\p{L}*se|qued[ae]n?\s+(?:\p{L}+\s+)?(?:alcanzad|comprendid|exceptuad|excluid|sujet|prohibid|suspendid|derogad|eximid|gravad)[oa]s?)[\s,]+(?!que(?!\p{L}))/giu,
+  ES_ASIDE = /^[^,]{3,160},\s+(?=(?:el|l[ao]s?|un[oa]?s?)\s)/iu,
+  ES_AN_ARTICLE = /(?<!\p{L})(?:el|l[ao]s?|al|del|un[oa]?s?|sus?|cuy[oa]s?|cada|dich[oa]s?|con|de)\s+(?=\p{L})/giu,
+  ES_IS_PAPER = new RegExp(`^${ES_PAPER}`, "iu"),
+  ES_IS_AMOUNT = new RegExp(`^(?:nuev[oa]s?\\s+|respectiv[oa]s?\\s+|mism[oa]s?\\s+)?(?:${ES_AMOUNTS})(?!\\p{L})`, "iu"),
+  ES_IS_SHARE = new RegExp(`^porcentajes?${ES_SHARES}`, "iu"),
+  /** “las regalías se liquidarán conforme la metodología del Anexo I” */
+  ES_IS_COUNT = /^(?:metodolog[íi]as?|f[óo]rmulas?|coeficientes?|bases?\s+de\s+c[áa]lculo|procedimientos?\s+de\s+(?:c[áa]lculo|liquidaci[óo]n))(?!\p{L})/iu,
+  /** “Los proyectos alcanzados son los que se listan en el Anexo I” */
+  ES_IS_SCOPE = /^[^.;,]{0,80}?(?:alcanzad|comprendid|exceptuad|excluid|sujet|prohibid|suspendid|habilitad|autorizad|exent|gravad|derogad)[oa]s?(?!\p{L})/iu,
+  /** The words that only tie an annex to what stands before them: “que se detallan en el”, “serán los del”, “conforme al”. */
+  ES_ONLY_TIES =
+    /^(?:que|se|son|sean?|ser[áa]n?|es|est[áa]n?|como|conforme|seg[úu]n|de|acuerdo|conformidad|arreglo|con|a|al|en|el|l[ao]s?|del|por|mediante|presente|lo|surg\p{L}+|result\p{L}+|const[ae]n?|figur\p{L}+|obran?|detallad\p{L}+|detallan?|consign\p{L}+|indic\p{L}+|establec\p{L}+|previst\p{L}+|descri\p{L}+|conten\p{L}+|enumer\p{L}+|fijad\p{L}+|expuest\p{L}+|especificad\p{L}+|determinad\p{L}+|incluid\p{L}+|comprendid\p{L}+|mencionad\p{L}+|individualizad\p{L}+|listad[oa]s|listan?|aprobad\p{L}+|dispuest\p{L}+)$/iu,
+  ES_BY = /^(?:conforme|seg[úu]n|acuerdo|conformidad|arreglo)$/iu,
+  ES_IS = /^(?:son|sean?|ser[áa]n?|es)$/iu,
+  /** “presentarán el informe de pago del canon según el Anexo II”: the annex says how to go about it. */
+  ES_HANDS_IN =
+    /(?<!\p{L})(?:present|inform|declar|comunic|acompañ|complet|llen|remit|adjunt|suscrib|acredit)(?:ar|ará|arán|en?|an?|irá|irán|ir|en|e)(?!\p{L})[^.;]*$/iu,
+  /** “Fíjanse los valores del Anexo I en los siguientes: …”: they stand here. */
+  ES_GIVEN_HERE = /^[^.;]{0,160}?(?:(?<!\p{L})siguientes?(?!\p{L})|:\s*(?:$|[“"]))/iu;
+/** Whether what the text decides is in the annex that stands behind `before`: how much, on what, for whom. */
+function leftInEs(before: string, behind: string): boolean {
+  const from = Math.max(before.lastIndexOf(";"), [...before.matchAll(/\.(?=[\s–—-])/gu)].at(-1)?.index ?? -1) + 1,
+    sentence = before.slice(from);
+  if (ES_GIVEN_HERE.test(behind)) return false;
+  const command = [...sentence.matchAll(ES_DECIDES)].at(-1);
+  // “Declárense homologados el acuerdo y anexos”: these are no place where something is said.
+  if (!ES_ONLY_TIES.test(/(\p{L}+)\s*$/u.exec(sentence)?.[1] ?? "")) return false;
+  if (command) {
+    const object = sentence
+      .slice(command.index + command[0].length)
+      .replace(ES_ASIDE, "")
+      .replace(/^(?:el|l[ao]s?|un[oa]?s?)\s+/iu, "");
+    return !ES_IS_PAPER.test(object) && !ES_IS_SHARE.test(object);
+  }
+  let words = sentence.trimEnd(),
+    by = false,
+    is = false;
+  for (let last = /[\s,(]+(\p{L}+)$/u.exec(words); last && ES_ONLY_TIES.test(last[1]!); last = /[\s,(]+(\p{L}+)$/u.exec(words)) {
+    by ||= ES_BY.test(last[1]!);
+    is ||= ES_IS.test(last[1]!);
+    words = words.slice(0, last.index);
+  }
+  const nouns = [...` ${words}`.matchAll(ES_AN_ARTICLE)].map((one) => ` ${words}`.slice(one.index + one[0].length)),
+    nearest = nouns.at(-1) ?? words;
+  if (ES_IS_PAPER.test(nearest) || (by && ES_HANDS_IN.test(sentence))) return false;
+  if (is && ES_IS_SCOPE.test(nouns[0] ?? nearest)) return true;
+  // “Las alícuotas de los derechos aplicables a los minerales serán las del Anexo”: what is said to be there comes first.
+  return (by || ES_IS_COUNT.test(nearest) ? nouns : is ? [nouns[0] ?? nearest, nearest] : [nearest]).some((noun) => ES_IS_AMOUNT.test(noun));
+}
+/** "Apruébase el Reglamento que, identificado como IF-2026-1-APN, forma parte de la presente": an annex without the word. */
+const ES_BY_CODE =
+  /(?<!\p{L})(?:apru[ée]b[ae]n?se|aprobar)(?!\p{L})(?:[^.;]|\.(?=\S)){0,400}?(?<!\p{L})(?:identificad|registrad|individualizad|obrant|que\s+obr)\p{L}*\s+(?:como|en|bajo)\s+(?:el\s+|la\s+)?(?:(?:documento|archivo|informe|n[úu]mero|orden)\s+)?(?:N[°º.]+\s*)?([A-Z]{2,6}-\d{4}-\d+)[^\s,;)]*(?=[^.;]{0,120}?(?<!\p{L})(?:forman?\s+parte|integran?))/giu;
 /** "Apruébase la Guía de Procedimientos que como Anexo I": what the annex is called. */
 const ES_TITLE = /\b(?:apru[ée]b[ae]n?se|aprobar)\s+(?:el|l[ao]s?)\s+["“]?((?:[^,.;()"“”]|\.(?=\d)){4,120}?)["”]?\s*,?\s+(?:que\s+)?como\s+(?:el\s+)?$/iu;
 const ES_THEIRS = /\b(?:cuy[oa]s?|sus?)\s+$/iu;
@@ -237,16 +454,35 @@ const ES_CLOSING: Closing = {
   least: 40,
 };
 
+/** What the text says at a place is a recital's, or stands in the new wording of another act that it prints. */
+function othersWordsInEs(blocks: readonly AnnexBlock[]): (block: number, at: number) => "recital" | "printed" | null {
+  const text = blocks.map((block) => block.text).join("\n"),
+    { quotations, sentences, from } = readingOf(text),
+    printed = [
+      ...[...quotations.closed, ...quotations.open].filter(([open]) => /:\s*$/u.test(text.slice(Math.max(0, open - 6), open))),
+      ...sentences.flatMap(({ at, of }, i): [number, number][] => (of === "changed" ? [[at - 1, sentences[i + 1]?.at ?? text.length]] : [])),
+    ],
+    starts: number[] = [];
+  for (let block = 0, at = 0; block < blocks.length; at += blocks[block++]!.text.length + 1) starts.push(at);
+  return (block, at) => {
+    const there = starts[block]! + at;
+    return there < from ? "recital" : within(printed, there) ? "printed" : null;
+  };
+}
+
 function spanish(blocks: readonly AnnexBlock[]): SpokenAnnexes {
   const own = new Map<string, string>(),
+    othersWords = othersWordsInEs(blocks),
     titles = new Map<string, string>(),
     /** The numeral each file number was given with. */
     numerals = new Map<string, string>(),
     inBody: string[] = [],
     others = new Set<string>(),
+    enacted = new Set<string>(),
     loose = new Map<string, string>();
   for (const [i, { text: whole }] of blocks.entries()) {
-    const text = whole.trim();
+    const text = whole.trim(),
+      indent = whole.length - whole.trimStart().length;
     if (isEsHeading(text)) {
       const numeral = ES_HEADING.exec(text)![1],
         key = numeral ? keyOf(numeral) : "";
@@ -257,8 +493,13 @@ function spanish(blocks: readonly AnnexBlock[]): SpokenAnnexes {
     // A tax law calls its tables so, and gives them no number.
     for (const mention of text.matchAll(/\bplanillas?\s+anexas?\b/giu)) {
       const name = mention[0].toLowerCase();
+      const behind = text.slice(mention.index + name.length);
       if (!mention.index && text === text.toUpperCase() && standsUnder(blocks, i, true, isEsHeading, ES_CLOSING)) inBody.push(name);
-      else if (whoseIs(text.slice(mention.index + name.length)) !== "another's") loose.set(name, name);
+      else if (whoseIs(behind) !== "another's") {
+        loose.set(name, name);
+        // “Actualízanse los aranceles …, según planilla anexa”
+        if (!othersWords(i, indent + mention.index) && leftInEs(text.slice(Math.max(0, mention.index - 500), mention.index), behind)) enacted.add(name);
+      }
     }
     for (const mention of text.matchAll(/\banexos?(?:\/s)?\b/giu)) {
       let rest = text.slice(mention.index + mention[0].length),
@@ -277,28 +518,62 @@ function spanish(blocks: readonly AnnexBlock[]): SpokenAnnexes {
       }
       if (!named.length) named.push({ key: "", name: "Anexo" });
       const before = text.slice(Math.max(0, mention.index - 160), mention.index),
-        whose = whoseIs(rest),
+        sentence = text.slice(Math.max(0, mention.index - 500), mention.index),
+        theirs = othersWords(i, indent + mention.index),
+        whose = theirs === "printed" ? "another's" : whoseIs(rest),
+        left = theirs !== "recital" && ES_LEFT.test(sentence),
         // A file number says that the annex goes with this text; a recital may give that of any paper of the case.
-        mine = whose ? whose === "own" : ES_HERE.test(rest) || ES_MADE.test(before) || (coded && !/^que\b/iu.test(text)),
+        mine = whose ? whose === "own" : ES_HERE.test(rest) || ES_MADE.test(before) || left || (coded && !/^que\b/iu.test(text)),
         another = whose ? whose === "another's" : ES_THEIRS.test(before) && !/\b(?:presente|est[ae])\b[^.;]{0,60}$/iu.test(before),
+        // A recital speaks of the papers of the case.
+        itself =
+          theirs === null &&
+          !/^(?:que|visto|considerando)(?!\p{L})/iu.test(text) &&
+          !ES_FORM.test(before) &&
+          !ES_TO_FILL.test(before) &&
+          (ES_MADE.test(before) ||
+            ES_APPROVED.test(rest) ||
+            leftInEs(sentence, rest) ||
+            ES_CHANGED_BY.test(sentence) ||
+            ES_REPLACES.test(text.slice(Math.max(0, mention.index - 700), mention.index))),
         title = named.length === 1 ? ES_TITLE.exec(before)?.[1] : undefined;
       if (title) titles.set(named[0]!.key, title);
       for (const { key, name } of named)
         if (another) others.add(key);
-        else if (mine) own.set(key, own.get(key) ?? name);
-        else loose.set(key, name);
+        else if (mine) {
+          own.set(key, own.get(key) ?? name);
+          if (itself) enacted.add(key);
+        } else {
+          loose.set(key, name);
+          if (itself) enacted.add(key);
+        }
+    }
+    for (const approved of text.matchAll(ES_BY_CODE)) {
+      const code = approved[1]!;
+      if (/(?<!\p{L})anexos?(?!\p{L})/iu.test(approved[0]) || own.has(code) || numerals.has(code)) continue;
+      own.set(code, `Anexo (${code})`);
+      if (!othersWords(i, indent + approved.index) && !ES_FORM.test(approved[0])) enacted.add(code);
     }
   }
-  if (own.size > 1) own.delete("");
+  // “el Anexo” beside others that have a number is one of them, and nobody can say which.
+  if (own.size > 1 && own.delete("") && enacted.has("")) for (const key of own.keys()) enacted.add(key);
   const files = new Map([...numerals].map(([file, key]) => [key, file]));
   return {
     own: upTo([...own.keys()]).map((key) => {
       const file = files.get(key) ?? (ES_CODE.test(key) ? key : undefined),
         title = titles.get(key);
-      return { key, name: own.get(key) ?? `Anexo ${key}`, ...(title ? { title } : {}), ...(file ? { file } : {}) };
+      return {
+        key,
+        name: own.get(key) ?? `Anexo ${key}`,
+        ...(title ? { title } : {}),
+        ...(file ? { file } : {}),
+        ...(enacted.has(key) ? { enacted: true } : {}),
+      };
     }),
     inBody,
-    unplaced: [...loose].flatMap(([key, name]) => (own.has(key) || others.has(key) || (!key && (own.size || others.size)) ? [] : [{ key, name }])),
+    unplaced: [...loose].flatMap(([key, name]) =>
+      own.has(key) || others.has(key) || (!key && (own.size || others.size)) ? [] : [{ key, name, ...(enacted.has(key) ? { enacted: true as const } : {}) }],
+    ),
   };
 }
 
@@ -432,33 +707,52 @@ function namedLike(title: string | undefined, file: LinkedFile, guide: boolean):
   return words.length >= 5 && name.startsWith(words) ? words.length : 0;
 }
 
-const quoted = (annexes: readonly { name: string }[]) =>
+export const quoted = (annexes: readonly { name: string }[]) =>
   annexes
     .slice(0, 3)
     .map(({ name }) => `“${name}”`)
     .join("") + (annexes.length > 3 ? `等 ${annexes.length} 份附件` : "");
-/**
- * What a reader is told of annexes the document has and the archive does not. `body` is the document's own text, `also`
- * what was read in its pictures: a table the body calls 附表1 may stand in one of them or in an annex.
- */
-export function missingAnnexes(body: readonly AnnexBlock[], language: string, files: readonly LinkedFile[], also: readonly string[] = []): string[] {
-  const spoken = spokenAnnexes(body, language),
-    wanted = spoken.own.filter(({ key }) => !spoken.inBody.includes(key)),
+export type PlacedAnnexes = {
+  /** The document's annexes whose text does not stand in the body itself. */
+  wanted: readonly Annex[];
+  /** Which of them each file is, by what the file or its link says. */
+  is: ReadonlyMap<LinkedFile, Annex>;
+  /** None of the files is one of these. */
+  gone: Annex[];
+  /** Each of these may be one of the `spare` files, which do not say what they are; where `unsure`, as likely none is. */
+  left: Annex[];
+  spare: LinkedFile[];
+  unsure: boolean;
+  /** Links that led to nothing and are none of the annexes. */
+  linked: { file: LinkedFile; name: string }[];
+  /** Whether a fetched file says that it holds this one. */
+  held: (annex: Annex) => boolean;
+};
+/** Which file is which annex. One that was not fetched, `taken: false`, only tells whose link led to nothing. */
+export function placeAnnexes(spoken: SpokenAnnexes, body: readonly AnnexBlock[], language: string, files: readonly LinkedFile[]): PlacedAnnexes {
+  const wanted = spoken.own.filter(({ key }) => !spoken.inBody.includes(key)),
     guides = guidesAmong(files, spoken.own),
     taken = files.filter((file) => file.taken).map((file) => ({ file, held: heldBy(file, guides.has(file), body, language) })),
     has = (annex: Annex, held: ReadonlySet<string>) => held.has(annex.key) || (!!annex.file && held.has(annex.file)),
-    there = new Set(wanted.filter((annex) => taken.some(({ held }) => has(annex, held)))),
-    lines: string[] = [];
+    is = new Map<LinkedFile, Annex>(),
+    there = new Set<Annex>();
+  for (const annex of wanted)
+    for (const { file, held } of taken) {
+      if (!has(annex, held)) continue;
+      there.add(annex);
+      if (!is.has(file)) is.set(file, annex);
+    }
   // A file without a number goes by its title; of two that fit, the longer: 《办法》 and 《办法》的说明.
   const nameless = taken.filter(({ held }) => ![...held].some((key) => wanted.some((annex) => has(annex, new Set([key])))));
   const others = nameless.filter(({ file }) => {
     const [best] = wanted.map((annex) => ({ annex, fit: namedLike(annex.title, file, guides.has(file)) })).sort((a, b) => b.fit - a.fit);
     if (!best?.fit) return true;
     there.add(best.annex);
+    is.set(file, best.annex);
     return false;
   });
   // What is left may be any of the annexes, but not the document over again.
-  const spare = others.filter(({ file }) => !guides.has(file) && !callsItself(NORM, file) && !repeats(file.text ?? [], body)).length,
+  const spare = others.filter(({ file }) => !guides.has(file) && !callsItself(NORM, file) && !repeats(file.text ?? [], body)).map(({ file }) => file),
     // A link to a file nobody fetched leads to an annex the text speaks of, or to a file of its own.
     linked = files.filter((file) => !file.taken).map((file) => ({ file, key: annexKey(file.words), name: titled(file.words) })),
     gone: Annex[] = [];
@@ -468,6 +762,7 @@ export function missingAnnexes(body: readonly AnnexBlock[], language: string, fi
     if (at < 0) continue;
     // An annex whose own link led to nothing is not there, whatever else was fetched.
     if (!linked[at]!.file.blind && left.includes(annex)) gone.push(annex);
+    is.set(linked[at]!.file, annex);
     linked.splice(at, 1);
   }
   left = left.filter((annex) => !gone.includes(annex));
@@ -480,29 +775,52 @@ export function missingAnnexes(body: readonly AnnexBlock[], language: string, fi
     const able = left.filter((annex) => link.key === null || !annex.key),
       { words, blind } = link.file,
       says = linksAnnex(words) || link.key !== null;
-    if (able.length <= open || !(says || blind || !spare || isNameless(words))) continue;
+    if (able.length <= open || !(says || blind || !spare.length || isNameless(words))) continue;
     linked.splice(linked.indexOf(link), 1);
     if (says && !blind && able.length === 1) {
       gone.push(able[0]!);
+      is.set(link.file, able[0]!);
       left = left.filter((annex) => annex !== able[0]);
       continue;
     }
     open++;
     doubtful ||= !blind;
   }
-  if (!spare) gone.push(...left.splice(0));
-  if (gone.length) lines.push(`正文提到的${quoted(wanted.filter((annex) => gone.includes(annex)))}没有取到，没有读。`);
-  // Where other files say which annex they are, one that does not is as likely something else.
-  if (left.length && (there.size || gone.length || doubtful)) lines.push(`正文提到的${quoted(left)}没有找到对应的文件，可能没有读全。`);
-  else if (left.length > spare) lines.push(`正文提到 ${wanted.length} 份附件，本站只取到 ${spare} 份，其余没有读。`);
-  const rest = Math.max(0, spare - left.length),
+  if (!spare.length) gone.push(...left.splice(0));
+  return {
+    wanted,
+    is,
+    gone: wanted.filter((annex) => gone.includes(annex)),
+    left,
+    spare,
+    // Where other files say which annex they are, one that does not is as likely something else.
+    unsure: !!left.length && (there.size > 0 || gone.length > 0 || doubtful),
+    linked,
+    held: (annex) => taken.some(({ held }) => has(annex, held)),
+  };
+}
+
+/** What the text calls 附表1, or an annex without saying whose, and what stands neither in it nor in a file nor in a picture. */
+export function notFound(spoken: SpokenAnnexes, held: PlacedAnnexes["held"], files: readonly LinkedFile[], also: readonly string[]): Annex[] {
+  const read = [...also, ...files.flatMap((file) => (file.text ?? []).map((block) => block.text))].map(plain);
+  return spoken.unplaced.filter((annex) => !spoken.inBody.includes(annex.key) && !held(annex) && !read.some((text) => text.startsWith(plain(annex.name))));
+}
+/**
+ * What a reader is told of annexes the document has and the archive does not. `body` is the document's own text, `also`
+ * what was read in its pictures: a table the body calls 附表1 may stand in one of them or in an annex.
+ */
+export function missingAnnexes(body: readonly AnnexBlock[], language: string, files: readonly LinkedFile[], also: readonly string[] = []): string[] {
+  const spoken = spokenAnnexes(body, language),
+    { wanted, gone, left, spare, unsure, linked, held } = placeAnnexes(spoken, body, language, files),
+    lines: string[] = [];
+  if (gone.length) lines.push(`正文提到的${quoted(gone)}没有取到，没有读。`);
+  if (unsure) lines.push(`正文提到的${quoted(left)}没有找到对应的文件，可能没有读全。`);
+  else if (left.length > spare.length) lines.push(`正文提到 ${wanted.length} 份附件，本站只取到 ${spare.length} 份，其余没有读。`);
+  const rest = Math.max(0, spare.length - left.length),
     lost = linked.filter(({ file }) => !file.blind);
   if (linked.length - lost.length > rest) lost.push(...linked.filter(({ file }) => file.blind));
   if (lost.length) lines.push(`正文里链接的${quoted(lost)}没有取回，没有读。`);
-  const read = [...also, ...files.flatMap((file) => (file.text ?? []).map((block) => block.text))].map(plain),
-    loose = spoken.unplaced.filter(
-      (annex) => !spoken.inBody.includes(annex.key) && !taken.some(({ held }) => has(annex, held)) && !read.some((text) => text.startsWith(plain(annex.name))),
-    );
+  const loose = notFound(spoken, held, files, also);
   if (loose.length > rest) lines.push(`正文还提到${quoted(loose)}，没有找到对应的内容，可能没有读全。`);
   return lines;
 }

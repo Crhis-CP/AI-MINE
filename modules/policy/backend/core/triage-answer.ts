@@ -7,7 +7,7 @@ import type { PolicyTheme, Policy } from "@amp/contracts/http/public";
 import type { z } from "zod";
 import { POLICY_THEME_LABELS } from "../reader-copy.ts";
 import { readCachedPolicyText } from "./provision-store.ts";
-import { classifyInstrument, type InstrumentGateResult } from "./instrument-gate.ts";
+import { gateDocument, type InstrumentGateResult } from "./instrument-gate.ts";
 import { readPolicyMetadataObservation } from "./metadata.ts";
 
 /** Lowest importance that goes on to the complete interpretation (fulltext, interpret, verify). */
@@ -27,22 +27,23 @@ export type TriageResult = {
 };
 
 /**
- * The keyword gate as amended by a triage answer. Structural refusals (draft, notice, personnel, individual act,
- * unknown kind, missing number) always stand; an uncertain or missing answer leaves the keyword decision unchanged.
+ * What the 初筛 is asked about: every instrument and draft, whether or not the keywords find mining in it, and the single
+ * decisions on mining, of which a few (a large project taken into an investment regime) weigh as much as a rule.
+ */
+export const asksTriage = (gate: InstrumentGateResult): boolean =>
+  gate.publishable || gate.reason === "not_mining" || (gate.reason === "individual_act" && gate.mining);
+/**
+ * The keyword gate as amended by a triage answer. Structural refusals (another country's draft, a notice, a personnel
+ * act, an unknown kind, a missing number) always stand; an uncertain or missing answer leaves the keyword decision unchanged.
  */
 export function gateWithTriage(gate: InstrumentGateResult, triage: TriageResult | null): InstrumentGateResult {
-  if (!triage || triage.verdict === "uncertain" || (gate.reason !== "instrument" && gate.reason !== "not_mining")) return gate;
+  if (!triage || triage.verdict === "uncertain" || !asksTriage(gate)) return gate;
   const detail = `AI 初筛：${triage.reason_zh}`,
     recipe = `${gate.recipe}+${triage.recipe}`;
-  if (triage.verdict === "mining_instrument") return { ...gate, mining: true, publishable: true, reason: "instrument", detail, recipe };
-  return {
-    ...gate,
-    mining: false,
-    publishable: false,
-    reason: triage.verdict === "not_mining" ? "not_mining" : "not_normative",
-    detail,
-    recipe,
-  };
+  if (triage.verdict === "mining_instrument")
+    return { ...gate, mining: true, publishable: true, reason: gate.final ? "instrument" : "upcoming", detail, recipe };
+  if (triage.verdict === "not_mining") return { ...gate, mining: false, publishable: false, reason: "not_mining", detail, recipe };
+  return { ...gate, publishable: false, reason: gate.reason === "individual_act" ? "individual_act" : "not_normative", detail, recipe };
 }
 /**
  * What a triaged mining instrument adds to its public projection (TASK-0922): the Chinese title (a Chinese original keeps
@@ -84,17 +85,7 @@ async function keywordView(input: { expressionId: string; revisionId: string; so
   const meta = await readPolicyMetadataObservation(input.expressionId);
   if (!meta || meta.documentRevisionId !== input.revisionId) return null;
   const [expression] = await sql<{ language: string }[]>`SELECT language FROM policy.expressions WHERE id=${input.expressionId}`;
-  const text = await readCachedPolicyText(input.revisionId);
-  const gate = classifyInstrument({
-    title: meta.originalTitle,
-    number: meta.documentNumber,
-    issuer: meta.issuer,
-    excerpt: text.slice(0, 8000),
-    documentType: meta.instrumentType,
-    language: expression?.language ?? null,
-    sourceId: input.sourceId,
-  });
-  return { gate, title: meta.originalTitle };
+  return { gate: gateDocument(meta, await readCachedPolicyText(input.revisionId), expression?.language ?? null), title: meta.originalTitle };
 }
 export type TriagedRevision = {
   sourceId: string;

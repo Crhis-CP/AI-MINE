@@ -619,7 +619,7 @@ export function Info({ brief, className }: Part) {
           expires !== null && [words.expiresOn, date(expires)],
           ...RELATIONS.map((relation) =>
             relatedRow(
-              words.relation[relation],
+              (draft && words.proposedRelation[relation]) || words.relation[relation],
               relations.filter((one) => one.relation === relation),
               contentLang,
             ),

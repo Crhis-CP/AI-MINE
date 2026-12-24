@@ -4,19 +4,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Policy } from "@amp/contracts/http/public";
-import {
-  addDays,
-  argentineLifecycle,
-  argentineTargets,
-  citationKey,
-  citationLabel,
-  spanishNumber,
-  spanishYear,
-} from "../modules/policy/backend/core/ar-lifecycle.ts";
+import { citationKey, citationLabel, tidyCitation } from "../modules/policy/backend/core/ar-instruments.ts";
+import { argentineLifecycle } from "../modules/policy/backend/core/ar-lifecycle.ts";
+import { argentineTargets } from "../modules/policy/backend/core/ar-targets.ts";
 import { classifyInstrument } from "../modules/policy/backend/core/instrument-gate.ts";
 import { withoutUnconfirmed, writtenNumbers } from "../modules/policy/backend/core/numbers.ts";
-import { argentinePublicationDate } from "../modules/policy/backend/publication/policies-publish.ts";
-import { withInstrumentFacts } from "../modules/policy/backend/publication/policies-project.ts";
+import { placeAt } from "../modules/policy/backend/core/places.ts";
+import { addDays, spanishNumber, spanishYear } from "../modules/policy/backend/core/written-dates.ts";
+import { argentinePublicationDate, quotedFacts, readQuotes, withInstrumentFacts } from "../modules/policy/backend/publication/read-facts.ts";
 import { argentineStages } from "../modules/policy/web/features/lifecycle.ts";
 import { readFileSync } from "node:fs";
 
@@ -44,6 +39,30 @@ test("a national law: sanción from the closing formula in words, promulgación 
   assert.deepEqual([life.vigencia?.date, life.vigencia?.basis], ["2026-11-13", "legal_default"]);
 });
 
+test("a provincial law printed with the decree that promulgates it: the law's own articles are read, however its first words are set", () => {
+  for (const enacts of ["Sanciona con Fuerza de:\nL E Y", "SANCIONA CON FUERZA DE LEY:", "sancionan con fuerza de L E Y"]) {
+    const law = argentineLifecycle({
+      text: `LEY N° 9042\nEl Poder Legislativo de la Provincia de Ejemplo\n${enacts}\nRÉGIMEN DE EJEMPLO
+Artículo 1.- Objeto. La presente ley regula el régimen de ejemplo.
+Artículo 2.- Derógase la Ley N° 8.111.
+Artículo 3.- Entrada en vigencia. La presente ley entrará en vigencia a partir del 1° de marzo de 2027.
+Artículo 4.- COMUNÍQUESE al Poder Ejecutivo Provincial, dese al Boletín Oficial y cumplido, ARCHÍVESE.-
+DECRETO N° 1307\nVISTO: la Ley sancionada; y\nCONSIDERANDO: Que corresponde su promulgación;\nEL GOBERNADOR DE LA PROVINCIA\nDECRETA:
+Artículo 1º.- PROMÚLGASE bajo el N° 9042 la Ley sancionada.
+Artículo 2º.- Derógase el Decreto N° 77/2001.
+Artículo 3º.- El presente entrará en vigencia el 1° de junio de 2027.
+Artículo 4º.- Cúmplase, Comuníquese, Publíquese y ARCHÍVESE.-`,
+      publicationDate: "2026-12-18",
+    });
+    assert.equal(law.vigencia?.date, "2027-03-01", enacts);
+    assert.deepEqual(
+      law.targets.map(({ relation, citation }) => [relation, citation]),
+      [["repeals", "Ley N° 8.111"]],
+      enacts,
+    );
+  }
+});
+
 test("labelled sanción and promulgación dates, month names first or day first; tacit promulgation", () => {
   const salta = argentineLifecycle({
     text: "Sancionada: 12 de marzo de 2026. Promulgada: Marzo 20 de 2026. ARTÍCULO 1°.- Modifícase la Ley N° 7141 de regalías mineras.",
@@ -61,13 +80,16 @@ test("entry into force stated by the text wins: from publication, the next day, 
   assert.deepEqual(at("La presente resolución entrará en vigencia a partir del día siguiente al de su publicación en el Boletín Oficial."), {
     date: "2026-11-01",
     raw: "entrará en vigencia a partir del día siguiente al de su publicación en el Boletín Oficial",
+    at: 82,
     basis: "stated",
+    how: null,
   });
   assert.equal(at("Esta medida entrará en vigencia a partir de su publicación en el Boletín Oficial.")?.date, "2026-10-31");
   assert.equal(at("La presente entrará en vigencia el 1° de enero de 2027.")?.date, "2027-01-01");
   assert.equal(at("La presente regirá a partir del 15 de diciembre de 2026.")?.date, "2026-12-15");
   assert.equal(at("La presente entrará en vigencia a los treinta (30) días de su publicación.")?.date, "2026-11-30");
-  assert.equal(at("La presente entrará en vigencia a los treinta (30) días de su publicación.")?.basis, "stated");
+  // The day is worked out, and the page says so.
+  assert.equal(at("La presente entrará en vigencia a los treinta (30) días de su publicación.")?.basis, "counted");
   // A clause these rules do not understand is not silence: the default of art. 5 would contradict it.
   assert.equal(at("La presente entrará en vigencia a los sesenta (60) días hábiles de su publicación."), null);
 });
@@ -131,23 +153,67 @@ test("the art. 5 default crosses month and year boundaries and leap days; no dat
   assert.deepEqual(argentineLifecycle({ text: "ARTÍCULO 1°.- Apruébase.", publicationDate: null }).vigencia, null);
 });
 
+test("items of several kinds name one article, and a list that leaves something out says so", () => {
+  const parts = (...articles: string[]) =>
+    argentineTargets(
+      [
+        "Por ello,\nLA SECRETARIA DE EJEMPLO\nRESUELVE:",
+        ...articles.map((said, at) => `ARTÍCULO ${at + 1}°.- ${said}`),
+        `ARTÍCULO ${articles.length + 1}°.- Comuníquese y archívese.`,
+      ].join("\n"),
+    ).map(({ relation, citation, clauses }) => [relation, citation, clauses]);
+  const THIRD = "Sustitúyese el artículo 3° de la Resolución N° 5/2020 por el siguiente: “ARTÍCULO 3°.- Uno.”";
+  for (const [articles, expected] of [
+    [
+      [
+        "Sustitúyense el inciso b) y los apartados (ii) y (iv) del inciso d) del artículo 7° del Anexo I aprobado por el Decreto N° 90/2024 por los siguientes: “b) Uno.”",
+      ],
+      [["updates", "Decreto N° 90/2024", ["附件一第7条"]]],
+    ],
+    [
+      [
+        "Sustitúyese el inciso (ii) del tercer párrafo del artículo 41 del Anexo I aprobado por el Decreto N° 90/24 y sus modificatorios por el siguiente: “(ii) uno.”",
+      ],
+      [["updates", "Decreto N° 90/2024", ["附件一第41条"]]],
+    ],
+    // The second one was not understood, and its instrument is among those that are told.
+    [
+      [THIRD, "Incorpórase como punto 7 – “TRASLADO”– del Capítulo VII del “Manual”, aprobado por la Resolución N° 5/2020, el siguiente texto: “7. Uno.”"],
+      [["updates", "Resolución N° 5/2020", ["第3条", "部分条文"]]],
+    ],
+    [
+      [THIRD, "Incorpórase como punto 7 – “TRASLADO”– del “Manual”, aprobado por la Resolución N° 6/2020, el siguiente texto: “7. Uno.”"],
+      [["updates", "Resolución N° 5/2020", ["第3条"]]],
+    ],
+  ] as [string[], unknown[]][])
+    assert.deepEqual(parts(...articles), expected, articles.at(-1));
+});
+
 test("amended and repealed instruments by number: kind, number with or without thousands dots, two-digit years", () => {
   const targets = argentineTargets(LAW);
   assert.deepEqual(
-    targets.map((t) => [t.relation, t.citation, t.kind, t.number, t.year, t.partial]),
+    targets.map((t) => [t.relation, t.citation, t.clauses]),
     [
-      ["updates", "Ley N° 24.196", "ley", "24196", null, true],
-      ["repeals", "Decreto N° 456/1997", "decreto", "456", "1997", true],
+      ["updates", "Ley N° 24.196", ["第22条"]],
+      ["repeals", "Decreto N° 456/1997", ["第5条"]],
     ],
   );
   assert.match(targets[0]!.quote, /^Sustitúyese el artículo 22 de la Ley N° 24\.196/);
   assert.deepEqual(
-    argentineTargets("ARTÍCULO 1°.- Derógase la Resolución Conjunta N° 3/26.").map((t) => [t.relation, t.citation, t.partial]),
-    [["repeals", "Resolución Conjunta N° 3/2026", false]],
+    argentineTargets("ARTÍCULO 1°.- Derógase la Resolución Conjunta N° 3/26.").map((t) => [t.relation, t.citation, t.clauses]),
+    [["repeals", "Resolución Conjunta N° 3/2026", null]],
   );
   assert.deepEqual(citationKey("Ley 24196"), citationKey("LEY N° 24.196"));
   assert.deepEqual(citationKey("DECRETO N° 719/26"), { kind: "decreto", number: "719", year: "2026" });
   assert.notDeepEqual(citationKey("Decreto 719/2025"), citationKey("Decreto 719/2026"));
+  for (const same of ["resolución 55 del 21 de mayo de 2008", "RESOL-2008-55-APN-SM#MPL", "la Resolución 55/08 de la Secretaría de Minería"])
+    assert.deepEqual(citationKey(same), { kind: "resolucion", number: "55", year: "2008" }, same);
+  assert.deepEqual(
+    ["ley 27.742", "RESOL-2021-17-APN-MDP", "Resolución General N° 5590/2024", "resolución 8/2019 de la Secretaría de Minería", "Código de Minería"].map(
+      tidyCitation,
+    ),
+    ["Ley N° 27.742", "Resolución N° 17/2021", "Resolución General N° 5590/2024", "resolución 8/2019 de la Secretaría de Minería", "Código de Minería"],
+  );
   assert.equal(citationLabel({ kind: "ley", number: "27801", year: null }), "Ley N° 27.801");
   assert.deepEqual(
     [spanishNumber("treinta y uno"), spanishNumber("veintiséis"), spanishYear("mil novecientos noventa y siete"), spanishYear("dos mil")],
@@ -170,9 +236,17 @@ test("basic facts of a recognised Argentine law: stage published, procedure date
     jurisdictions: [{ code: "AR", label: "阿根廷", kind: "country" }],
     original_title: "Ley 27.801 RÉGIMEN DE INVERSIONES MINERAS",
   });
-  const gate = classifyInstrument({ title: basic.original_title, number: null, issuer: null, excerpt: LAW, language: "es" });
+  const gate = classifyInstrument({ title: basic.original_title, number: null, issuer: null, text: LAW, language: "es" });
   const lifecycle = argentineLifecycle({ text: LAW, publicationDate: "2026-11-04" });
-  const projected = withInstrumentFacts(basic, { gate, lifecycle, relationships: [], evidence: [], today: "2026-11-07" });
+  const quotes = readQuotes(gate, { lifecycle, placeOf: placeAt(LAW, "es"), proposed: null }, basic.original_title);
+  const cited = quotedFacts(
+    quotes,
+    quotes.map((_, i) => `ev-${i}`),
+    basic,
+    "source",
+    true,
+  );
+  const projected = withInstrumentFacts(basic, { gate, facts: { lifecycle, placeOf: placeAt(LAW, "es"), proposed: null }, ...cited, today: "2026-11-07" });
   assert.equal(projected.nature.code, "law");
   assert.deepEqual(projected.legal_brief, { stage: "published", in_force: "unknown", repeal: "unknown" });
   assert.equal(projected.legal_state.legislative_stage.value, "published");
@@ -200,10 +274,11 @@ test("basic facts of a recognised Argentine law: stage published, procedure date
   const text =
     "Ciudad de Buenos Aires, 03/11/2026 VISTO ... EL SECRETARIO DE MINERÍA RESUELVE: ARTÍCULO 1°.- Apruébase. ARTÍCULO 2°.- La presente entrará en vigencia a partir de su publicación.";
   const decree = withInstrumentFacts(resolution, {
-    gate: classifyInstrument({ title: resolution.original_title, number: null, issuer: null, excerpt: text, language: "es" }),
-    lifecycle: argentineLifecycle({ text, publicationDate: "2026-11-04" }),
+    gate: classifyInstrument({ title: resolution.original_title, number: null, issuer: null, text, language: "es" }),
+    facts: { lifecycle: argentineLifecycle({ text, publicationDate: "2026-11-04" }), placeOf: () => null, proposed: null },
     relationships: [],
     evidence: [],
+    quoted: new Map(),
     today: "2026-11-07",
   });
   assert.equal(decree.legal_brief.in_force, "yes");

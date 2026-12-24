@@ -142,16 +142,17 @@ export async function readOriginal(url: string, entry: PolicySource, profile: Po
       files.push({ url: address, status: error instanceof RobotsDisallowed ? "robots_disallowed" : (error as Error).message });
     }
   }
-  const reading = await readDocument({ revisionId: "dry-run", language: profile.language, resources }, profile.extraction),
+  const reading = await readDocument({ revisionId: "dry-run", language: profile.language, title: fields.title.raw, resources }, profile.extraction),
     texts = reading.resources.flatMap(({ nodes }) => nodes.map((node) => node.text)),
     split = splitProvisions(texts, { language: profile.language });
   const gate = classifyInstrument({
     title: told.originalTitle,
     number: told.documentNumber,
     issuer: told.issuer,
-    excerpt: texts.join("\n").slice(0, 8000),
+    text: texts.join("\n"),
     documentType: told.instrumentType,
     language: profile.language,
+    jurisdiction: entry.jurisdiction,
   });
   return {
     url,

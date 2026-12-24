@@ -2,7 +2,7 @@
  * The text of a reading as the signs two readings are compared by (TASK-1062). Pure. Letters count, spaces and
  * punctuation do not; a number is one sign with a value, and so is what counts the text itself, "第三条" or "4.".
  */
-import { foldKeepingPositions } from "../../core/ar-lifecycle.ts";
+import { foldKeepingPositions } from "../../core/written-dates.ts";
 import { writtenNumbers } from "../../core/numbers.ts";
 
 export type Sign = {

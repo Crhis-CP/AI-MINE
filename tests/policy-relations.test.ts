@@ -12,11 +12,12 @@ import { readPolicyOriginal } from "../modules/policy/backend/core/originals.ts"
 import { extractPolicyOriginal } from "../modules/policy/backend/pipeline/reading/extraction.ts";
 import { buildPolicyFulltextPlan, type PolicyPart } from "../modules/policy/backend/domain/processing-plan.ts";
 import { beginPolicyFulltext, finishPolicyFulltext } from "../modules/policy/backend/domain/fulltext-store.ts";
-import type { Candidate } from "../modules/policy/backend/domain/interpretation-schema.ts";
 import type { PolicyAutomationProfile } from "../modules/policy/backend/core/automation-profile.ts";
 import { explicitPolicyReference } from "../modules/policy/backend/domain/references.ts";
 import { publishPolicyPublication } from "../modules/policy/backend/publication/policies-publish.ts";
-import { preparePolicyRelationships, savePolicyRelationships, policyRelationshipCandidates } from "../modules/policy/backend/domain/relationship-links.ts";
+import { preparePolicyRelationships, savePolicyRelationships } from "../modules/policy/backend/domain/relationship-links.ts";
+import { decoratePolicyRelationships } from "../modules/policy/backend/relations.ts";
+import type { Item } from "../modules/policy/backend/pipeline/interpretation/items.ts";
 import { Policy, PolicyCard, PolicyThread } from "@amp/contracts/http/public";
 import { sha256, stableJson } from "@amp/backend/lib/ids";
 const discovered = new Date("2026-01-02T03:04:05Z");
@@ -114,23 +115,27 @@ test("current qualified relations produce stable navigation and every public out
   if (plan.status !== "planned") return;
   const run = (await beginPolicyFulltext(snapshot, plan, "synthetic-only"))!;
   await finishPolicyFulltext(run, { synthetic: true }, true);
-  assert.deepEqual(
-    (await policyRelationshipCandidates(run.id)).map((r) => r.id),
-    [target.p.policyId],
-  );
   const part = plan.parts.find((p) => p.source.includes("2/2026"))!;
-  const candidate = {
-    relationships: [{ relation: "updates", target_policy_id: target.p.policyId, target_citation: "2/2026", evidence_ids: ["e"] }],
-    evidence: [{ id: "e", part_id: part.partId, quote: "Amends 2/2026." }],
-  } as Candidate;
-  const links = await preparePolicyRelationships(run, candidate);
+  const named = (citation: string): Item => ({
+    kind: "relation",
+    relation: "updates",
+    citation,
+    title_zh: null,
+    clause: null,
+    id: citation,
+    says: citation,
+    evidence_ids: ["e"],
+  });
+  const evidence = [{ id: "e", part_id: part.partId, quote: "Amends 2/2026.", place: null }];
+  assert.deepEqual(await preparePolicyRelationships(run, { items: [named("3/2026")], evidence }), [], "a document nobody published is not linked");
+  const links = await preparePolicyRelationships(run, { items: [named("2/2026"), named("3/2026")], evidence });
   assert.equal(links.length, 1);
   const full = Policy.parse(JSON.parse(readFileSync(new URL("./fixtures/policy-public/complete.json", import.meta.url), "utf8")));
   full.id = source.p.policyId;
   full.ai_metadata.content_id = full.id;
   full.instrument_number = "1/2026";
   full.original_url = source.f.url;
-  full.relationships = [{ ...candidate.relationships[0]!, target_policy_id: null, evidence_ids: [full.evidence[0]!.evidence_id] }];
+  full.relationships = [{ relation: "updates", target_policy_id: null, target_citation: "2/2026", evidence_ids: [full.evidence[0]!.evidence_id] }];
   const card = PolicyCard.parse(Object.fromEntries(Object.keys(PolicyCard.shape).map((k) => [k, full[k as keyof Policy]])));
   await roles.admin`INSERT INTO publication.policy_quality_windows(id,valid_until,revoked,binding_version) VALUES('synthetic-relations',now()+interval '1 hour',false,${POLICY_MODEL_BINDING_VERSION})`;
   await roles.admin`UPDATE publication.policy_editions SET complete_card=${roles.admin.json(card)},complete_detail=${roles.admin.json(full)},quality_id='synthetic-relations' WHERE id=${source.p.editionId}`;
@@ -148,9 +153,34 @@ test("current qualified relations produce stable navigation and every public out
   assert.equal((await get()).relationships.length, 0);
   assert.equal((await get()).thread_id, null);
   assert.equal((await app.request(`/api/site/policy-threads/${first.thread_id}`)).status, 404);
-  assert.equal((await policyRelationshipCandidates(run.id)).length, 0);
+  assert.deepEqual(await preparePolicyRelationships(run, { items: [named("2/2026")], evidence }), [], "nor one that was withdrawn");
   await roles.admin`UPDATE publication.policy_documents SET withdrawn=false WHERE id=${target.p.policyId}`;
   await roles.admin`UPDATE publication.policy_quality_windows SET valid_until=now()-interval '1 second' WHERE id='synthetic-relations'`;
   assert.equal((await get()).interpretation_state, "basic_facts");
   assert.equal((await get()).thread_id, null);
+  await t.test("a document cited by its Chinese name is linked by that name alone, and never to one of another number", async () => {
+    /** A public document of that name and number, as the list has it. */
+    const issued = async (title: string, number: string | null, jurisdiction = "CN") => {
+      const { p } = await publish(await fixture("9/2026", "采矿的规定。", jurisdiction));
+      await roles.admin`UPDATE publication.policy_editions SET basic_card=basic_card||${roles.admin.json({ original_title: title, instrument_number: number })} WHERE id=${p.editionId}`;
+      return p.policyId;
+    };
+    const named = await issued("示例矿山安全管理办法", "国示规〔2020〕3号");
+    await issued("示例矿山安全管理办法实施细则", "国示规〔2020〕4号");
+    await issued("示例矿山安全管理办法", "国示规〔2020〕3号", "AR");
+    const state = await issued("中华人民共和国示例矿业法", null);
+    const target = async (citation: string) => {
+      const detail = Policy.parse(JSON.parse(readFileSync(new URL("./fixtures/policy-public/basic-facts.json", import.meta.url), "utf8")));
+      detail.jurisdictions = [{ code: "CN", label: "中国", kind: "country" }];
+      detail.relationships = [{ relation: "repeals", target_policy_id: null, target_citation: citation, evidence_ids: [] }];
+      return (await decoratePolicyRelationships(detail, "synthetic")).relationships.map((relation) => relation.target_policy_id);
+    };
+    assert.deepEqual(await target("《示例矿山安全管理办法》"), [named]);
+    assert.deepEqual(await target("《示例矿山安全管理办法》（国示规[2020]3号）"), [named], "brackets differ from printer to printer");
+    assert.deepEqual(await target("《示例矿山安全管理办法》（国示规〔2015〕8号）"), [null], "an earlier one of the same name");
+    assert.deepEqual(await target("《示例矿业法》"), [state]);
+    assert.deepEqual(await target("《矿业法》"), [null], "part of a name is no name");
+    await issued("示例矿山安全管理办法", null);
+    assert.deepEqual(await target("《示例矿山安全管理办法》"), [null], "two of that name: nobody chooses for the reader");
+  });
 });

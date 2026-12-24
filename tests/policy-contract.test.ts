@@ -57,7 +57,7 @@ test("unqualified interpretations, missing decisive attachments, invented time p
     x.impacts[0].score = 99;
   });
   bad((x) => {
-    x.reading = null;
+    x.reading.state = "in_progress";
   });
   bad((x) => {
     x.reading.completed_blocks = x.reading.total_blocks = 0;
@@ -118,6 +118,7 @@ test("what the redesigned pages read is optional, and only a complete interpreta
   };
   const parsed = Policy.parse(full());
   assert.equal(parsed.rules?.[0]?.before_basis, "this_document");
+  assert.equal(Policy.parse({ ...full(), reading: null }).interpretation_state, "complete", "a source may permit quotes and no full text");
   assert.equal(
     PolicyCard.parse(Object.fromEntries(Object.keys(PolicyCard.shape).map((key) => [key, parsed[key as keyof typeof parsed]]))).headline_zh,
     parsed.headline_zh,

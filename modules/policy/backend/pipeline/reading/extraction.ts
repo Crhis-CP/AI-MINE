@@ -22,7 +22,7 @@ export async function extractPolicyOriginal(expressionId: string, profileValue: 
   >`SELECT result FROM policy.document_extractions WHERE revision_id=${snapshot.revisionId} AND recipe=${recipe} AND profile_hash=${profileHash}`;
   if (cached) return cached.result;
   const result = await readDocument(
-    { revisionId: snapshot.revisionId, language: snapshot.language, resources: snapshot.resources },
+    { revisionId: snapshot.revisionId, language: snapshot.language, title: snapshot.manifest.officialTitle, resources: snapshot.resources },
     profile,
     (file) => known.get(file.sha256) ?? null,
   );
