@@ -1,16 +1,17 @@
 // TASK-0576 (Owner 2026-11-07): the policy line lists only legal instruments at their final, officially published stage
-// that concern mining. Drafts, bills, consultations and “will publish” notices go to the news lane's 政策监管. The gate is
-// deterministic (no model): these synthetic but realistic gazette items pin what it lets through and what it holds.
+// that concern mining. Consultations, hearings, “will publish” notices and, but for the countries of TASK-0664
+// (tests/policy-upcoming.test.ts), drafts and bills go to the news lane's 政策监管. The gate is deterministic (no model):
+// these synthetic but realistic gazette items pin what it lets through and what it holds.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { classifyInstrument, foldText, operativeIssuer, INSTRUMENT_GATE_RECIPE } from "../modules/policy/backend/core/instrument-gate.ts";
 import { POLICY_INSTRUMENTS } from "@amp/industry/policy-instruments";
 
-const es = (title: string, excerpt = "", issuer: string | null = "阿根廷国家公报局", number: string | null = null) =>
-  classifyInstrument({ title, number, issuer, excerpt, language: "es", sourceId: "policy-ar-001" });
-const zh = (title: string, number: string | null = null, issuer: string | null = null, excerpt = "") =>
-  classifyInstrument({ title, number, issuer, excerpt, language: "zh-CN", sourceId: "policy-cn-002" });
+const es = (title: string, text = "", issuer: string | null = "阿根廷国家公报局", number: string | null = null) =>
+  classifyInstrument({ title, number, issuer, text, language: "es" });
+const zh = (title: string, number: string | null = null, issuer: string | null = null, text = "") =>
+  classifyInstrument({ title, number, issuer, text, language: "zh-CN" });
 
 const LEY = `El Senado y Cámara de Diputados de la Nación Argentina reunidos en Congreso, etc. sancionan con fuerza de Ley:
 ARTÍCULO 1°.- Sustitúyese el artículo 22 de la Ley N° 24.196 por el siguiente: "Las provincias no podrán percibir regalías mineras superiores al tres por ciento (3%) sobre el valor boca mina".
@@ -55,8 +56,7 @@ test("Argentina: a Secretaría de Minería resolution passes by its issuer, read
     title: "DECRETO N° 719/26",
     number: "DECRETO N° 719/26",
     issuer: "萨尔塔省政府",
-    excerpt:
-      "Salta, 3 de noviembre de 2026 VISTO ... EL GOBERNADOR DE LA PROVINCIA DECRETA: ARTÍCULO 1°.- Apruébase el reglamento del canon minero provincial.",
+    text: "Salta, 3 de noviembre de 2026 VISTO ... EL GOBERNADOR DE LA PROVINCIA DECRETA: ARTÍCULO 1°.- Apruébase el reglamento del canon minero provincial.",
     language: "es",
   });
   assert.deepEqual([salta.kind, salta.publishable], ["decreto", true]);
@@ -64,7 +64,7 @@ test("Argentina: a Secretaría de Minería resolution passes by its issuer, read
     title: "RESOLUCION Nº 150-E-JUJ-SMH#MM/2026",
     number: "RESOLUCION Nº 150-E-JUJ-SMH#MM/2026",
     issuer: "胡胡伊省官方公报及印务局",
-    excerpt: "VISTO ... EL MINISTRO DE MINERÍA E HIDROCARBUROS RESUELVE: ARTÍCULO 1°.- Establécese el régimen de declaraciones juradas de producción.",
+    text: "VISTO ... EL MINISTRO DE MINERÍA E HIDROCARBUROS RESUELVE: ARTÍCULO 1°.- Establécese el régimen de declaraciones juradas de producción.",
     language: "es",
   });
   assert.deepEqual([jujuy.kind, jujuy.mining, jujuy.publishable], ["resolucion", true, true]);
@@ -102,6 +102,13 @@ test("Argentina: bills, consultations and hearings are not final; they belong to
     "VISTO ... EL SECRETARIO DE MINERÍA RESUELVE: ARTÍCULO 1°.- Convócase a consulta pública el proyecto de reglamento de relaves.",
   );
   assert.equal(convening.reason, "not_final");
+  // What was once put up for comments is final when it is approved; a hearing that is still to come is no rule.
+  const approves = (rest: string) =>
+    es("SECRETARÍA DE MINERÍA Resolución 51/2026", `VISTO ... EL SECRETARIO DE MINERÍA RESUELVE: ARTÍCULO 1°.- Apruébase ${rest}`).reason;
+  assert.equal(approves("el Reglamento de Relaves del Anexo I, cuyo proyecto fue sometido a consulta pública por la Resolución N° 5/2026."), "instrument");
+  assert.equal(approves("el Reglamento de Relaves del Anexo I, resultante de la consulta pública convocada por la Resolución N° 5/2026."), "instrument");
+  assert.equal(approves("el Reglamento de Relaves del Anexo I, previa consulta pública dispuesta por la Resolución N° 5/2026."), "instrument");
+  assert.equal(approves("la convocatoria a audiencia pública para tratar el proyecto de reglamento de relaves."), "not_final");
   // A promulgation decree cites the bill in its VISTO clause; that does not make it a bill.
   const promulgation = es(
     "Decreto 812/2026 - Ley N° 27.801. Promulgación.",
@@ -123,13 +130,58 @@ test("Argentina: designations, edicts, notices of tenders and individual concess
     title: "RESOLUCION N° 77/26",
     number: "RESOLUCION N° 77/26",
     issuer: "萨尔塔省政府",
-    excerpt: CONCESSION,
+    text: CONCESSION,
     language: "es",
   });
   assert.deepEqual([concession.reason, concession.publishable], ["individual_act", false]);
   // A gazette notice with no instrument name at all is not recognised (an aviso oficial body names a law in passing).
   assert.equal(es("BANCO DE LA NACIÓN ARGENTINA", "AVISO OFICIAL El Banco comunica la tasa según la Ley 21.526.").reason, "not_normative");
   assert.equal(es("BANCO DE LA NACIÓN ARGENTINA", "El Banco comunica la tasa de interés según la Ley 21.526.").reason, "unknown_kind");
+});
+
+test("Argentina: what an instrument does is read behind the words that enact it, however long its recitals and whatever they cite", () => {
+  const recitals = (words: string, times = 1) =>
+    `Ciudad de Buenos Aires, 03/11/2026\nVISTO el Expediente N° EX-2026-4, y\nCONSIDERANDO:\n${`Que el artículo 40 de la Ley N° 27.742 y el artículo 1° del Decreto N° 210 del 4 de marzo de 1987 rigen la minería.\n`.repeat(times)}${words}`;
+  const act = (words: string, times = 1) => es("SECRETARÍA DE MINERÍA Resolución 47/2026", recitals(words, times));
+  for (const [words, reason] of [
+    [
+      "EL SECRETARIO DE MINERÍA RESUELVE:\nARTÍCULO 1°.- Dase por aceptada, a partir del 15 de agosto de 2026, la renuncia presentada por la licenciada Ana PÉREZ.",
+      "personnel",
+    ],
+    ["RESUELVE:\nARTÍCULO 1º.- DECLARAR de Interés Provincial la participación de la Provincia en la “Expo Minera del Sur 2026”.", "personnel"],
+    ["RESUELVE:\nARTÍCULO 1°.- Auspíciase el congreso “Cobre 2026”.", "personnel"],
+    ["D I S P O N E :\nARTÍCULO 1º) OTORGAR el permiso de uso de agua a favor de la empresa Minera del Norte S.A.", "individual_act"],
+    [
+      "RESUELVE:\nARTÍCULO 1°.- Autorízase la solicitud de la empresa Cobre Andino SA (CUIT N° 30-00000000-0) de sustituir el listado de bienes.",
+      "individual_act",
+    ],
+    ["RESUELVE:\nARTÍCULO 1°.- Recházase el recurso jerárquico interpuesto por Minera del Norte S.A.", "individual_act"],
+    ["RESUELVE:\nARTÍCULO 1°.- Apruébase el reglamento de cierre de minas.", "instrument"],
+    ["DECRETA:\nTÍTULO I\nDISPOSICIONES GENERALES\nARTÍCULO PRIMERO.- Créase el registro minero.", "instrument"],
+  ] as const)
+    for (const times of [1, 200]) assert.equal(act(words, times).reason, reason, `${words.slice(0, 80)}, behind ${times} recitals`);
+  // Those on mining may weigh as much as a rule, which the 初筛 decides (core/triage-answer.ts).
+  assert.equal(act("RESUELVE:\nARTÍCULO 1°.- Otórgase a la empresa Cobre Andino S.A. el permiso.").mining, true);
+  // The tax agency writes infinitives.
+  const written = act("RESUELVEN:\nARTÍCULO 1°.- Abrogar la Resolución General Conjunta N° 2.305 sobre devolución del impuesto a la minería.");
+  assert.deepEqual([written.reason, written.change], ["instrument", "repeal"]);
+  assert.equal(act("RESUELVE:\nARTÍCULO 1°.- Modificar la Resolución N° 5 sobre canon minero.").change, "amendment");
+});
+
+test("Argentina: a decision about one company is marked as one, whatever regime it is made under", () => {
+  const act = (first: string, second = "ARTÍCULO 2°.- Comuníquese.") =>
+    es("MINISTERIO DE ECONOMÍA Resolución 900/2026", `VISTO la Ley N° 1234.\nEL MINISTRO DE ECONOMÍA RESUELVE:\nARTÍCULO 1°.- ${first}\n${second}`);
+  const project = `Apruébase la solicitud de adhesión al régimen de promoción de la inversión minera, ${"en los términos de su reglamentación, ".repeat(12)}presentada por COBRE ANDINO SOCIEDAD ANÓNIMA (C.U.I.T. N° 30-00000000-0).`;
+  for (const [first, particular] of [
+    [project, true],
+    [project.replace("C.U.I.T. N°", "CUIT Nro."), true],
+    ["Otórgase a la empresa Cobre Andino S.A. el permiso de uso de agua.", true],
+    ["Apruébase el reglamento de cierre de minas.", undefined],
+    ["Los titulares de proyectos mineros deberán informar su CUIT y su domicilio.", undefined],
+  ] as const)
+    assert.equal(act(first).particular, particular, first.slice(0, 60));
+  // A company that a later article names is not whom the document is about.
+  assert.equal(act("Apruébase el reglamento minero.", "ARTÍCULO 2°.- Notifíquese a COBRE ANDINO S.A. (CUIT N° 30-00000000-0).").particular, undefined);
 });
 
 test("Argentina: a generic tax resolution without mining terms is excluded; one passing mention is not enough", () => {
@@ -164,6 +216,11 @@ test("China: the junk that reached the list, drafts and personnel decisions are 
   assert.equal(zh("国务院关于表彰全国矿山安全先进集体的决定").publishable, false);
   assert.equal(zh("关于任免国家矿山安全监察局领导的通知", "国人〔2026〕1号").reason, "personnel");
   assert.equal(zh("关于同意某矿业公司采矿权延续的批复").reason, "not_normative");
+  assert.equal(zh("关于某某同志任职的通知", "自然资党发〔2026〕1号", "自然资源部").reason, "personnel");
+  // A sale of rights, and the news that a rule is out; the rules on sales and the notice that issues one are instruments.
+  for (const title of ["某县采石场采矿权挂牌出让公告", "自然资源部印发《矿山示例管理办法》"]) assert.equal(zh(title).reason, "not_normative", title);
+  for (const title of ["关于规范采矿权挂牌出让有关事项的公告", "自然资源部关于印发《矿山示例管理办法》的通知"])
+    assert.equal(zh(title, "自然资规〔2026〕8号").publishable, true, title);
   assert.equal(zh("国务院关于加快发展养老服务的决定").reason, "unknown_kind", "other 决定 are not instruments of this line");
 });
 
@@ -176,10 +233,23 @@ test("China: laws, regulations, rules, orders and numbered normative notices are
   assert.equal(zh("应急管理部令（第7号）").kind, "zh_order");
   assert.equal(zh("自然资源部关于进一步完善矿产资源勘查开采登记管理的通知", "自然资规〔2023〕4号").publishable, true);
   assert.equal(zh("自然资源部关于进一步完善矿产资源勘查开采登记管理的通知").reason, "missing_number");
+  for (const title of [
+    "国家矿山安全监察局关于进一步加强矿山顶板管理的指导意见",
+    "国家矿山安全监察局关于切实做好尾矿库防汛工作的紧急通知",
+    "自然资源部关于做好矿业权出让有关工作的补充通知",
+    "自然资源部关于促进砂石矿有序开采的若干意见（试行）",
+  ])
+    assert.deepEqual([zh(title, "矿安〔2026〕8号").kind, zh(title, "矿安〔2026〕8号").publishable], ["zh_normative_notice", true], title);
+  // What is thought of one design or one proposal lays nothing down.
+  for (const title of ["国家矿山安全监察局关于某某矿山安全设施设计的审查意见", "自然资源部关于某某提案的答复意见"])
+    assert.equal(zh(title, "矿安〔2026〕8号").reason, "unknown_kind", title);
+  // The order stands before the name of what it issues; a notice that carries an order out is a notice.
+  assert.deepEqual([zh("应急管理部令（第88号）矿井通风安全判定标准").kind, zh("应急管理部令（第88号）矿井通风安全判定标准").publishable], ["zh_order", true]);
+  assert.equal(zh("国家矿山安全监察局关于贯彻应急管理部令第88号有关事项的通知", "矿安〔2026〕8号").kind, "zh_normative_notice");
   assert.equal(zh("矿山救护队标准化定级管理办法").kind, "zh_regulation", "办法 is not a law (法)");
   // A source that registers its document type decides the kind.
   assert.equal(
-    classifyInstrument({ title: "尾矿库安全监督管理", number: null, issuer: "应急管理部", excerpt: "", documentType: "部门规章", language: "zh-CN" }).kind,
+    classifyInstrument({ title: "尾矿库安全监督管理", number: null, issuer: "应急管理部", text: "", documentType: "部门规章", language: "zh-CN" }).kind,
     "zh_regulation",
   );
   // 自然资源部 is a mining authority (issuer whitelist); 矿泉水 is not mining.
@@ -188,7 +258,7 @@ test("China: laws, regulations, rules, orders and numbered normative notices are
 });
 
 test("English: acts, regulations and final rules pass; proposed rules and bills do not", () => {
-  const en = (title: string) => classifyInstrument({ title, number: null, issuer: "Office of the Federal Register", excerpt: "", language: "en" });
+  const en = (title: string) => classifyInstrument({ title, number: null, issuer: "Office of the Federal Register", text: "", language: "en" });
   assert.equal(en("Mining Act 2026").publishable, true);
   assert.equal(en("Mine Safety and Health Regulations").publishable, true);
   assert.equal(en("Final Rule: Tailings Storage Facilities").publishable, true);
@@ -203,10 +273,15 @@ test("the vocabulary is one data file; every pattern compiles and the gate's ans
   assert.equal(raw.version, POLICY_INSTRUMENTS.version);
   const patterns: string[] = [
     ...POLICY_INSTRUMENTS.kinds.flatMap((k) => [k.pattern, ...(k.requires_number ? [k.requires_number] : [])]),
+    ...POLICY_INSTRUMENTS.upcoming.kinds.map((k) => k.pattern),
+    ...Object.values(POLICY_INSTRUMENTS.upcoming.not).flat(),
+    ...Object.values(POLICY_INSTRUMENTS.upcoming.puts_forward).flatMap((shown) => Object.values(shown)),
+    ...Object.values(POLICY_INSTRUMENTS.upcoming.spoken_of).flat(),
     ...Object.values(POLICY_INSTRUMENTS.not_final).flat(),
     ...Object.values(POLICY_INSTRUMENTS.not_normative).flat(),
     ...Object.values(POLICY_INSTRUMENTS.personnel).flat(),
     ...Object.values(POLICY_INSTRUMENTS.individual_act).flat(),
+    ...Object.values(POLICY_INSTRUMENTS.addressee),
     ...Object.values(POLICY_INSTRUMENTS.amendment),
     ...Object.values(POLICY_INSTRUMENTS.repeal),
     ...Object.values(POLICY_INSTRUMENTS.mining_terms).flat(),
@@ -215,9 +290,10 @@ test("the vocabulary is one data file; every pattern compiles and the gate's ans
   ] as string[];
   for (const pattern of patterns) assert.doesNotThrow(() => new RegExp(pattern, "u"), pattern);
   // Folded matching: Spanish patterns are written without accents and in lower case.
-  for (const kind of POLICY_INSTRUMENTS.kinds.filter((k) => k.language !== "zh")) assert.equal(kind.pattern, foldText(kind.pattern), kind.kind);
+  for (const kind of [...POLICY_INSTRUMENTS.kinds, ...POLICY_INSTRUMENTS.upcoming.kinds].filter((k) => k.language !== "zh"))
+    assert.equal(kind.pattern, foldText(kind.pattern), kind.kind);
   for (const issuer of POLICY_INSTRUMENTS.mining_issuers) assert.equal(issuer, foldText(issuer), issuer);
-  const input = { title: "SECRETARÍA DE MINERÍA Resolución 45/2026", number: null, issuer: null, excerpt: MINING_RESOLUTION, language: "es" };
+  const input = { title: "SECRETARÍA DE MINERÍA Resolución 45/2026", number: null, issuer: null, text: MINING_RESOLUTION, language: "es" };
   assert.deepEqual(classifyInstrument(input), classifyInstrument(input));
   // The gate never reads a model or the network: the module imports only the vocabulary.
   const source = readFileSync("modules/policy/backend/core/instrument-gate.ts", "utf8");

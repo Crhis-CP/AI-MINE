@@ -33,7 +33,7 @@ Decreto 812/2026
 Ciudad de Buenos Aires, 03/11/2026
 En uso de las facultades conferidas por el artículo 99, inciso 3, de la CONSTITUCIÓN NACIONAL, Promúlgase la Ley N° 27.801.`;
 
-test("the publisher writes no edition for junk or a bill, records the gate's reason, and audits the hold", async () => {
+test("the publisher writes no edition for junk or for a bill of a country whose bills are not followed, records the gate's reason, and audits the hold", async () => {
   const junk = await source({
     title: "关于精子生产液质量管理的通知",
     number: "国卫办〔2026〕3号",
@@ -60,14 +60,34 @@ test("the publisher writes no edition for junk or a bill, records the gate's rea
   const bill = await source({
     title: "Proyecto de Ley de promoción de la minería de litio",
     number: "S-1234/26",
-    body: "El Senado y Cámara de Diputados ...",
+    body: "El Congreso ...",
     language: "es",
-    jurisdiction: "AR",
+    jurisdiction: "CL",
     type: "ley",
   });
   const held = await publishPolicyPublication({ expressionId: bill.expressionId });
   assert.equal(held.status === "pending" && held.reason, "not_instrument");
   assert.match(held.status === "pending" ? held.detail! : "", /草案、征求意见或预告/);
+});
+
+test("an Argentine bill on mining is published as what it is: proposed, not in force (TASK-0664)", async () => {
+  const bill = await source({
+    title: "Proyecto de Ley de promoción de la minería de litio",
+    number: "S-1235/26",
+    body: "ARTÍCULO 1°.- Créase el Régimen de Promoción de la Minería de Litio. ARTÍCULO 2°.- La presente ley entrará en vigencia el día de su publicación.",
+    language: "es",
+    jurisdiction: "AR",
+    type: "ley",
+  });
+  const published = await publishPolicyPublication({ expressionId: bill.expressionId });
+  if (published.status !== "published") return assert.fail(`published: ${JSON.stringify(published)}`);
+  const detail = await policyDetail(published.policyId);
+  assert.deepEqual([detail.nature.code, detail.legal_brief.stage, detail.legal_state.enforcement.value], ["draft", "proposed", "not_in_force"]);
+  assert.deepEqual(
+    detail.dates.filter((date) => date.event_kind === "entry_into_force"),
+    [],
+    "a bill has no day from which it applies",
+  );
 });
 
 test("an Argentine law: basic facts say published, carry sanción, promulgación and the computed entry into force, and link the amended law once it is in the library", async () => {

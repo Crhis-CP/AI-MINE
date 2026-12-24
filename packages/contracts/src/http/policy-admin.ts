@@ -14,13 +14,35 @@ export const AdminPolicyDocument = z.strictObject({
   publishing_paused: z.boolean(),
   /** Left out by the instrument rule, not by a person. */
   automatic_excluded: z.boolean(),
+  /** How many statements of its newest interpretation stood up to the original and how many were left out; null without one. */
+  interpretation: z.strictObject({ kept: z.number().int().nonnegative(), dropped: z.number().int().nonnegative() }).nullable(),
   first_public_at: z.iso.datetime().nullable(),
   updated_at: z.iso.datetime(),
 });
-export const AdminPolicyList = z.strictObject({ items: z.array(AdminPolicyDocument).max(200), total: z.number().int().nonnegative() });
+/** The newest interpretation of one document: what was left out of it, and why. */
+export const AdminPolicyInterpretation = z.strictObject({
+  id: z.string().min(1).max(200),
+  /** `verified`: what stood up may be shown; `failed`: nothing did; `uncertain`, `excluded`: whether it concerns mining at all. */
+  status: z.enum(["verified", "failed", "uncertain", "excluded"]),
+  finished_at: z.iso.datetime(),
+  /** As they named themselves in their answers. */
+  models: z.array(z.string()),
+  kept: z.number().int().nonnegative(),
+  /** Parts of the original for which no usable answer came. */
+  unread: z.array(z.string()),
+  dropped: z.array(z.strictObject({ item: z.string(), reason: z.string() })),
+});
+export const AdminPolicyList = z.strictObject({
+  items: z.array(AdminPolicyDocument).max(200),
+  total: z.number().int().nonnegative(),
+  /** The interpretation of the document asked for with `doc`; null without either. */
+  opened: AdminPolicyInterpretation.nullable(),
+});
 export const AdminPolicyQuery = z.strictObject({
   q: z.string().trim().max(120).optional(),
   state: z.enum(["all", "withdrawn", "paused"]).optional(),
+  /** The document whose interpretation is wanted beside the list. */
+  doc: z.string().min(1).max(200).optional(),
 });
 /** At least one of withdrawn and paused is given; the handler rejects a change that names neither. */
 export const AdminPolicyPublicationChange = z.strictObject({
@@ -30,7 +52,7 @@ export const AdminPolicyPublicationChange = z.strictObject({
 });
 
 // The query is not a named schema: a registered querystring cannot be resolved by the document generator.
-export const policyAdminSchemas = { AdminPolicyDocument, AdminPolicyList, AdminPolicyPublicationChange };
+export const policyAdminSchemas = { AdminPolicyDocument, AdminPolicyInterpretation, AdminPolicyList, AdminPolicyPublicationChange };
 const errors = { 400: ProblemResponse, 401: ProblemResponse, 403: ProblemResponse, 404: ProblemResponse, 503: ProblemResponse };
 export const policyAdminRoutes = {
   adminPolicies: {

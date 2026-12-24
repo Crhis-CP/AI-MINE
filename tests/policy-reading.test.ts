@@ -10,7 +10,9 @@ import { type ExtractionProfile, readingNotices } from "../modules/policy/backen
 import { withoutUnconfirmed } from "../modules/policy/backend/core/numbers.ts";
 import { splitProvisions } from "../modules/policy/backend/core/provisions.ts";
 import { proseFragments } from "../modules/policy/backend/domain/processing-fragments.ts";
+import { buildPolicyFulltextPlan } from "../modules/policy/backend/domain/processing-plan.ts";
 import { joinReadings } from "../modules/policy/backend/pipeline/reading/agreement.ts";
+import { annexedRules } from "../modules/policy/backend/pipeline/reading/annexed-rules.ts";
 import { missingAnnexes, spokenAnnexes } from "../modules/policy/backend/pipeline/reading/annexes.ts";
 import { byArticles } from "../modules/policy/backend/pipeline/reading/articles.ts";
 import { isCaption } from "../modules/policy/backend/pipeline/reading/captions.ts";
@@ -2557,6 +2559,168 @@ test("what is told of an annex that is not there names it, and nothing is told o
   assert.deepEqual(told("zh-CN", ["收费标准见附表1。", "附件：1. 标准"], [["1. 标准", true, ["附表1 收费标准", "一档 5 元"]]]), []);
   assert.deepEqual(told("zh-CN", ["收费标准见附表1。"], [], ["附表1 收费标准"]), []);
 });
+test("the rules of a document stand in the annex that it issues, approves or puts up for comment, and in no other", () => {
+  /** The annexes with rules that were not read, and the files in which rules stand. */
+  const rules = (title: string, blocks: string[], files: [words: string, taken: boolean][] = [], language = "zh-CN") => {
+    const found = annexedRules(
+      title,
+      blocks.map((text) => ({ text })),
+      language,
+      files.map(([words, taken]) => ({ words, taken, text: taken ? [{ text: "甲" }] : [] })),
+    );
+    return [found.unread.map(({ name }) => name), [...found.files].map(({ words }) => words)];
+  };
+  const issued = ["现将《示例办法》印发给你们，请遵照执行。", "附件：1. 示例办法", "2. 示例矿山申请表"];
+  for (const [title, blocks, files, expected] of [
+    ["关于印发《示例办法》的通知", issued, [], [["附件1 示例办法"], []]],
+    ["关于加强示例矿山管理的通知", issued, [], [["附件1 示例办法"], []]],
+    ["关于印发《示例办法》的通知", issued, [["1.示例办法.doc", true]], [[], ["1.示例办法.doc"]]],
+    // The measure is printed below the notice: its own annexes are named, and nothing waits for them.
+    ["关于印发《示例办法》的通知", [issued[0]!, "第一条 为了规范管理，制定本办法。", "第二条 示例矿山每年自查一次。", "附件：示例办法评价指标"], [], [[], []]],
+    [
+      "关于公开征求《示例规程（征求意见稿）》意见的通知",
+      ["我局起草了《示例规程（征求意见稿）》，现公开征求意见。", "附件：1.示例规程（征求意见稿）", "2.《示例规程（征求意见稿）》修订说明", "3.征求意见反馈表"],
+      [
+        ["1.示例规程（征求意见稿）.pdf", false],
+        ["2.《示例规程（征求意见稿）》修订说明.pdf", true],
+      ],
+      [["附件1 示例规程（征求意见稿）"], ["1.示例规程（征求意见稿）.pdf"]],
+    ],
+    // No name says which it is, but a call for comments has nothing else to show.
+    [
+      "关于公开征求《示例规程（征求意见稿）》意见的通知",
+      ["现公开征求意见，请于六月三十日前反馈。", "附件：1.标准文本", "2.编制说明", "3.意见反馈表"],
+      [],
+      [["附件1 标准文本"], []],
+    ],
+    ["关于公布示例目录的公告", ["现予公布。"], [["示例目录.pdf", false]], [["示例目录"], ["示例目录.pdf"]]],
+    ["关于加强示例矿山管理的通知", ["一、示例矿山按照评价指标（附件1）每年自查一次。", "附件：1.示例矿山评价指标", "2.申请表"], [], [[], []]],
+    // What is charged, or what is changed, is in the annex and nowhere else.
+    ["示例税法", ["第一条 开采矿产的，缴纳示例税。", "第二条 具体税率按照所附《示例税税目税率表》执行。"], [], [["示例税税目税率表"], []]],
+    ["示例税法", ["第一条 开采矿产的，缴纳示例税。", "第二条 税率依照所附《税目税率表》执行。", "附：示例税税目税率表"], [], [["示例税税目税率表"], []]],
+    ["示例税法", ["第二条 具体税率按照所附《示例税税目税率表》执行。", "示例税税目税率表", "锂矿，每吨征收二十元；铜矿，每吨征收十元。"], [], [[], []]],
+    ["关于调整示例管理要求的公告", ["现对部分要求作出调整，修改内容见附件。", "附件：修改条文"], [], [["修改条文"], []]],
+    ["关于占用费的通知", ["一、占用费按年缴纳，具体标准见附件1。", "二、按收费标准填写申报表（附件2）。"], [], [["附件1"], []]],
+    ["示例公告", ["决定对附件所列物项实施出口管制。", "附件：管制物项清单"], [["管制物项清单.pdf", true]], [[], ["管制物项清单.pdf"]]],
+    ["示例办法", ["第一条 评审按照本办法进行，具体工作要求见附件1。", "第二条 申请材料的样式见附件2。"], [], [[], []]],
+  ] as [string, string[], [string, boolean][], [string[], string[]]][])
+    assert.deepEqual(rules(title, blocks, files), expected, `${title} ${blocks[0]}`);
+  const file = "(IF-2027-111-APN-DEMO#MEC)";
+  for (const [block, files, expected] of [
+    [
+      `ARTÍCULO 1°.- Apruébase el Reglamento del Registro que como Anexo I ${file} forma parte integrante de la presente.`,
+      [["Anexo I", true]],
+      [[], ["Anexo I"]],
+    ],
+    [`ARTÍCULO 1°.- Apruébase el Reglamento del Registro que como Anexo I ${file} forma parte integrante de la presente.`, [], [["Anexo I"], []]],
+    [`ARTÍCULO 2°.- Las pautas se consignan en el Anexo ${file} que se aprueba y forma parte de la presente.`, [], [["Anexo (IF-2027-111)"], []]],
+    [
+      `ARTÍCULO 1°.- Sustitúyese el anexo al artículo 1° de la resolución 5 del 27 de diciembre de 2020 de la entonces Secretaría de Ejemplo, y su modificatoria, por el anexo ${file} que integra la presente medida.`,
+      [],
+      [["Anexo (IF-2027-111)"], []],
+    ],
+    ["ARTÍCULO 3°.- Apruébase el modelo de declaración jurada que como Anexo I forma parte de la presente.", [], [[], []]],
+    ["ARTÍCULO 5°.- Fíjanse los porcentajes de participación de los municipios, que se indican en el Anexo de la presente resolución.", [], [[], []]],
+    ["ARTÍCULO 1°.- Establécense los requisitos para la inscripción en el Registro, detallados en el ANEXO.", [], [["Anexo"], []]],
+    ["ARTÍCULO 4°.- Fíjanse los aranceles por hectárea que se indican en el Anexo II de la presente.", [], [["Anexo II"], []]],
+    ["ARTÍCULO 6°.- La solicitud se presentará conforme al modelo de formulario que obra como ANEXO I.", [], [[], []]],
+    ["ARTÍCULO 7°.- Establécense los requisitos indicados en el Anexo I de la Resolución N° 5/2020.", [], [[], []]],
+    [`Que como Anexo I ${file} obra el informe técnico.`, [], [[], []]],
+  ] as [string, [string, boolean][], [string[], string[]]][])
+    assert.deepEqual(rules("RESOLUCIÓN N° 1/2027", [block], files, "es"), expected, block);
+});
+test("what a text decides stands in an annex, or the annex only says how to go about it", () => {
+  const waits = (title: string, language: string, blocks: string[]) =>
+    annexedRules(
+      title,
+      blocks.map((text) => ({ text })),
+      language,
+      [],
+    ).unread.length > 0;
+  // How much, up to what, on what and for whom: by whatever words the annex is named.
+  for (const [there, ...sentences] of [
+    [
+      true,
+      "Fíjanse los valores del canon minero conforme el Anexo I.",
+      "Fíjanse los valores del canon minero que surgen del Anexo I.",
+      "Fíjanse, a partir del 1° de enero de 2027, los aranceles que se detallan en el Anexo I de la presente.",
+      "Los valores del canon minero serán los del Anexo I.",
+      "El canon minero se abonará según la escala del Anexo I.",
+      "El canon será abonado por los titulares, conforme el Anexo I.",
+      "Las empresas deberán cumplir los límites máximos permisibles del Anexo II.",
+      "Las infracciones y sus multas se detallan en el Anexo III.",
+      "Prohíbese la exportación de los minerales detallados en el Anexo I.",
+      "Quedan alcanzados por el régimen los proyectos detallados en el Anexo I.",
+      "Suspéndese el otorgamiento de permisos en las áreas incluidas en el Anexo I.",
+      "Fíjase el cronograma de vencimientos que se detalla en el Anexo.",
+      "Deróganse las resoluciones detalladas en el Anexo I.",
+      "Modifícase la Resolución N° 5/2020 conforme se detalla en el Anexo.",
+      "Apruébase la planilla de valores del canon que como Anexo I forma parte de la presente.",
+      "Apruébase la Guía para la presentación de la documentación que como Anexo I (IF-2027-111-APN-DEMO#MEC) forma parte de la presente.",
+      "Apruébase el Reglamento de Ejemplo que, identificado como IF-2027-111-APN-DEMO#MEC, forma parte integrante de la presente.",
+    ],
+    [
+      false,
+      "Apruébase el listado de documentación a presentar que como Anexo I (IF-2027-111-APN-DEMO#MEC) forma parte de la presente.",
+      "Apruébase la planilla de relevamiento que como Anexo I forma parte de la presente.",
+      "Apruébase el modelo de contrato que, identificado como IF-2027-111-APN-DEMO#MEC, forma parte integrante de la presente.",
+      "Establécense los requisitos documentales que se detallan en el Anexo I.",
+      "Los interesados deberán presentar la documentación detallada en el Anexo I.",
+      "Los titulares presentarán el informe de pago del canon según el Anexo II.",
+      "Los titulares deberán completar el formulario del Anexo II.",
+      "Declárense homologados el acuerdo y anexos celebrados entre las partes.",
+      // The values stand here; those of the next one are another act's.
+      "Fíjanse los valores del Anexo I en los siguientes: a) CIEN PESOS ($ 100).",
+      "Sustitúyese el artículo 3° de la Resolución N° 5/2020 por el siguiente: “ARTÍCULO 3°.- Fíjanse los valores del canon que se detallan en el Anexo I.”",
+    ],
+  ] as [boolean, ...string[]][])
+    for (const sentence of sentences) {
+      const blocks = [
+        "VISTO el Expediente N° EX-2027-1; y",
+        "CONSIDERANDO:",
+        "Que los valores del canon se detallan en el Anexo IV.",
+        "Por ello,",
+        "LA SECRETARIA DE EJEMPLO",
+        "RESUELVE:",
+        `ARTÍCULO 1°.- ${sentence}`,
+        "ARTÍCULO 2°.- Comuníquese, publíquese y archívese.",
+      ];
+      assert.equal(waits("RESOLUCIÓN N° 1/2027", "es", blocks), there, sentence);
+    }
+  for (const [there, title, ...blocks] of [
+    [true, "关于占用费的通知", "一、矿业权占用费按附件1执行。"],
+    [true, "关于有关事项的通知", "一、按附件1执行。", "附件：1.矿业权占用费标准"],
+    [true, "关于调整关税的公告", "对部分矿产品出口关税进行调整，具体见附件。"],
+    [true, "关于出口许可的公告", "出口经营者出口下列物项，应当申请许可，具体见附件1。"],
+    [true, "关于回收率的通知", "一、“三率”指标应当达到附件规定的水平。"],
+    [true, "关于清理文件的通知", "决定停止执行一批规范性文件，目录见附件。"],
+    [true, "关于清理文件的通知", "经清理，决定废止2件规范性文件，现予公布。", "附件：废止的规范性文件目录"],
+    [true, "关于关闭矿山的通知", "一、决定关闭一批矿山，名单附后。"],
+    // The list stands below, under nearly the same name.
+    [
+      false,
+      "关于清理文件的通知",
+      "经清理，决定停止执行2件文件。",
+      "附件：示例厅停止执行部分文件目录",
+      "2027年8月13日",
+      "示例厅停止执行部分规范性文件目录",
+      "1 示例厅 示例发〔2010〕1号 关于规范示例登记工作的通知；2 示例厅 示例发〔2011〕2号 关于规范示例收费工作的通知",
+    ],
+    [false, "关于评估的通知", "一、检测单位应当按季度开展复核工作（具体工作要求见附件1）。"],
+    [false, "关于评估的通知", "一、清单每半年更新一次（具体要求见附件2），及时删去已经关闭的矿山。"],
+    [false, "关于评估的通知", "一、细化打分标准（见附件3），必备项为最低要求。"],
+    [false, "关于汇交的通知", "一、成果资料按照《示例资料汇交细目》（附件1）规定的范围汇交。"],
+    [false, "关于缴费的通知", "一、缴费情况汇总表见附件1。"],
+    [false, "关于评估的通知", "一、做好评估。", "附件：1.处罚裁量基准修订说明"],
+    // What the changed document will say, with its own annex.
+    [false, "关于修改《示例办法》的决定", "一、将第八条修改为：“第八条 占用费按年缴纳。", "具体标准见附件1。”"],
+  ] as [boolean, string, ...string[]][])
+    assert.equal(waits(title, "zh-CN", blocks), there, blocks.join(" "));
+  // A paragraph that names its annex a thousand times is gone through in a moment.
+  const from = performance.now();
+  waits("关于有关事项的通知", "zh-CN", [Array.from({ length: 1000 }, (_, at) => `附件1规定的标准${at}`).join("，")]);
+  assert.ok(performance.now() - from < 2000);
+});
 test("a fetched file is the annex it says it is, and nothing stands in for another one", () => {
   const body = ["现将有关事项通知如下：各单位应当在三月一日之前完成填报工作。", "申请表见附件1，名单见附件2。"],
     told = (files: [words: string, text: string[]][], blocks = body, language = "zh-CN") =>
@@ -2766,16 +2930,22 @@ const notice = (html: string): SourceFile => ({
   ...source("1", Buffer.from(`<div class="article">${html}</div>`), "text/html; charset=utf-8"),
   attachment: false,
 });
-const document = (resources: SourceFile[], known: Record<string, FileRecognition> = {}, profile: Partial<ExtractionProfile> = {}, language = "zh-CN") =>
-  readDocument({ revisionId: "synthetic", language, resources }, { ...limits, ...profile }, ({ sha256: hash }) => known[hash] ?? null);
+const document = (
+  resources: SourceFile[],
+  known: Record<string, FileRecognition> = {},
+  profile: Partial<ExtractionProfile> = {},
+  language = "zh-CN",
+  title = "关于有关事项的通知",
+) => readDocument({ revisionId: "synthetic", language, title, resources }, { ...limits, ...profile }, ({ sha256: hash }) => known[hash] ?? null);
 
 test("a document says which of its annexes were not taken, and is read all the same", async () => {
   const main = { ...source("annex-unlisted.html", fixtureFile("annex-unlisted.html"), "text/html; charset=utf-8"), attachment: false };
   const none = await document([main]);
   assert.equal(none.state, "extracted");
-  assert.deepEqual(readingNotices(none), ["正文提到的“附件1 示例办法”“附件2 申请表”没有取到，没有读。"]);
+  const nothing = "具体内容写在“附件1 示例办法”里，本站没有读全，所以只列基本信息，没有解读。";
+  assert.deepEqual(readingNotices(none), [nothing, "正文提到的“附件1 示例办法”“附件2 申请表”没有取到，没有读。"]);
   const one = await document([main, { ...source("annex-2.pdf", fixtureFile("text.pdf")), url: "https://gazette.invalid/files/annex-2.pdf" }]);
-  assert.deepEqual(readingNotices(one), ["正文提到的“附件1 示例办法”没有取到，没有读。"]);
+  assert.deepEqual(readingNotices(one), [nothing, "正文提到的“附件1 示例办法”没有取到，没有读。"]);
   assert.equal(one.resources[1]!.title, "附件2 申请表");
   assert.deepEqual([...new Set(one.resources[1]!.nodes.map((node) => node.page))], [1, 2]);
 });
@@ -2787,7 +2957,8 @@ test("a scan holds its document until it is recognised; what the recognition ref
   assert.equal(waiting.state, "incomplete");
   assert.deepEqual([waiting.resources[1]!.waits, waiting.resources[1]!.nodes.length], [true, 0]);
   assert.equal(waiting.resources[0]!.state, "extracted", "the document itself is read already");
-  assert.deepEqual(readingNotices(waiting), ["附件“示例办法”要先识别文字才能读，还没有识别。"]);
+  const nothing = "具体内容写在“示例办法”里，本站没有读全，所以只列基本信息，没有解读。";
+  assert.deepEqual(readingNotices(waiting), [nothing, "附件“示例办法”要先识别文字才能读，还没有识别。"]);
 
   const words = ["第一条 示例矿山应当在2027年6月30日前提交报告，逾期的处三万元罚款。", "第二条 本办法自2027年3月1日起施行。"];
   const answered = { pages: pages(...words), inputTokens: 900 };
@@ -2817,8 +2988,29 @@ test("a scan holds its document until it is recognised; what the recognition ref
   ] as const) {
     const refused = await document([main, scan], { [scan.sha256!]: fileRecognition({ refusal }, null) });
     assert.deepEqual([refused.state, refused.resources[1]!.state], ["extracted", "left_out"]);
-    assert.deepEqual(readingNotices(refused), [`附件“示例办法”第 1–2 页是扫描件或图片，${reason}`]);
+    assert.deepEqual(readingNotices(refused), [nothing, `附件“示例办法”第 1–2 页是扫描件或图片，${reason}`]);
   }
+});
+
+test("a measure that stands in an annex is interpreted when all of it was read, and not before", async () => {
+  const context = { sourceId: "synthetic", expressionId: "synthetic", language: "zh-CN", identityHash: sha256("identity"), recipeVersion: "test" },
+    scan = source("scan.pdf", fixtureFile("scan.pdf")),
+    [first, second] = pages("第一条 示例矿山每年自查一次。", "第二条 本办法自2027年3月1日起施行。") as [RecognisedPage, RecognisedPage];
+  const planned = async (links: string, ...seen: RecognisedPage[]) => {
+    const answer = { pages: seen, inputTokens: 900 },
+      read = await document([notice(`<p>现将示例办法印发给你们。</p>${links}`), scan], { [scan.sha256!]: fileRecognition(answer, answer) });
+    return { read, status: buildPolicyFulltextPlan(read, context).status, told: readingNotices(read) };
+  };
+  const annex = '<p><a href="scan.pdf">示例办法</a></p>';
+  const all = await planned(annex, first, second);
+  assert.deepEqual([all.status, all.read.gaps, all.read.resources[1]!.decisive], ["planned", [], true]);
+  // One of its pages was not recognised to its end.
+  const part = await planned(annex, first, { ...second, finish_reason: "length" });
+  assert.deepEqual([part.status, part.read.resources[1]!.state, part.read.resources[1]!.decisive], ["incomplete", "extracted", true]);
+  assert.equal(part.told[0], "具体内容写在“示例办法”里，本站没有读全，所以只列基本信息，没有解读。");
+  // A form that is not there is named, and the measure is interpreted.
+  const form = await planned(`${annex}<p><a href="form.xlsx">示例办法申请表</a></p>`, first, second);
+  assert.deepEqual([form.status, form.told[0]], ["planned", "正文里链接的“示例办法申请表”没有取回，没有读。"]);
 });
 
 test("a file nobody reads, a file too long or too large and a file inside a file are each said once", async () => {

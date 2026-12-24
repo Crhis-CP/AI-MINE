@@ -1,6 +1,6 @@
-import { readPolicyFulltextRun, type FulltextRun } from "./fulltext-store.ts";
+import type { FulltextRun } from "./fulltext-store.ts";
 import { readPolicyMetadataObservation } from "../core/metadata.ts";
-import type { Candidate, RelatedPolicy } from "./interpretation-schema.ts";
+import type { Interpretation, Item } from "../pipeline/interpretation/items.ts";
 import { explicitPolicyReference } from "./references.ts";
 import type { Db } from "@amp/backend/db";
 import { newShortId } from "@amp/backend/lib/ids";
@@ -26,23 +26,16 @@ async function targets(run: FulltextRun) {
     .filter((row) => rows.filter((other) => other.citation === row.citation || other.url === row.url).length === 1)
     .sort((a, b) => a.card.id.localeCompare(b.card.id));
 }
-export async function policyRelationshipCandidates(fulltextRunId: string): Promise<RelatedPolicy[]> {
-  const loaded = await readPolicyFulltextRun(fulltextRunId);
-  if (!loaded) return [];
-  return (await targets(loaded.run))
-    .slice(0, 5)
-    .map((t) => ({ id: t.card.id, citation: t.citation, url: t.url, jurisdiction: t.jurisdiction, qualified: true }));
-}
-type Link = { target: Target; relation: Candidate["relationships"][number] };
-export async function preparePolicyRelationships(run: FulltextRun, candidate: Candidate): Promise<Link[]> {
+type Named = Extract<Item, { kind: "relation" }>;
+type Link = { target: Target; relation: Named };
+export async function preparePolicyRelationships(run: FulltextRun, candidate: Pick<Interpretation, "items" | "evidence">): Promise<Link[]> {
   const possible = await targets(run),
     result: Link[] = [];
-  for (const relation of candidate.relationships) {
+  for (const relation of candidate.items.filter((item) => item.kind === "relation")) {
     const evidence = candidate.evidence.filter((e) => relation.evidence_ids.includes(e.id));
     const matching = possible.filter(
       (t) =>
-        relation.target_citation === t.citation &&
-        (!relation.target_policy_id || relation.target_policy_id === t.card.id) &&
+        relation.citation === t.citation &&
         evidence.some((e) => {
           const part = run.plan.parts.find((p) => p.partId === e.part_id);
           return !!part && explicitPolicyReference(part, t.citation, t.url, e.quote);
@@ -57,7 +50,7 @@ export async function savePolicyRelationships(db: Db, sourceId: string, editionI
   for (const { target, relation } of links) {
     if (target.card.id === sourceId) continue;
     await db`INSERT INTO publication.policy_relations(source_edition_id,source_policy_id,target_edition_id,target_policy_id,target_original_key,relation,target_citation,evidence_ids)
-      VALUES(${editionId},${sourceId},${target.editionId},${target.card.id},${target.originalKey},${relation.relation},${relation.target_citation},${relation.evidence_ids.map((id) => evidenceIds[id]!)}) ON CONFLICT DO NOTHING`;
+      VALUES(${editionId},${sourceId},${target.editionId},${target.card.id},${target.originalKey},${relation.relation},${relation.citation},${relation.evidence_ids.map((id) => evidenceIds[id]!)}) ON CONFLICT DO NOTHING`;
     for (const policyId of [sourceId, target.card.id])
       await db`INSERT INTO publication.policy_threads(id,anchor_policy_id) VALUES(${`plt_${newShortId(12)}`},${policyId}) ON CONFLICT(anchor_policy_id) DO NOTHING`;
   }

@@ -6,7 +6,7 @@ import path from "node:path";
 import { REPO_ROOT } from "@amp/backend/config";
 import { closeDb, sql, initializeDb } from "@amp/backend/db";
 import { seedTopics } from "@amp/backend/publication/topics";
-import { ALL_POLICY_SOURCES, type PolicySource, policySourceHosts } from "@amp/industry/policy-sources";
+import { ALL_POLICY_SOURCES, POLICY_FULLTEXT_TERMS, type PolicySource, policySourceHosts } from "@amp/industry/policy-sources";
 import { createSource, validateSourceCreate } from "@amp/backend/admin/sources";
 import { assertSupportedConfig } from "@amp/backend/sources/config-keys";
 
@@ -43,10 +43,8 @@ export async function seedSources(sources: SeedSource[]): Promise<number> {
   return added;
 }
 
-// The default only grants public full text where the catalogue establishes open terms.
+// The default only grants public full text where the catalogue establishes open terms (POLICY_FULLTEXT_TERMS).
 // Reseeding never changes an existing source's permission or operator settings.
-const POLICY_FULLTEXT_TERMS: readonly PolicySource["terms"][] = ["open"];
-
 export async function seedPolicySources(entries: readonly PolicySource[]) {
   const eligible = entries.filter((entry) => entry.collect && ["ready", "needs_overseas"].includes(entry.status));
   // Validate the entire batch before writing any source, including entries later found to exist.

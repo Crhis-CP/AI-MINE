@@ -15,16 +15,16 @@ import { context, editions, eligible, ensureDocument, PolicyReadError, type Edit
 import { readerPolicy } from "./reader-copy.ts";
 
 type Entry = z.infer<typeof PolicyHistoryEntry>;
-type Candidate = { row: Edition; entry: Entry; provisionsHash: string };
+type Candidate = { row: Edition; entry: Entry; recipe: string; provisionsHash: string };
 
 const LIMITATION = "逐条对照由程序按条款编号和文字比对生成，未调用模型，也不是法律意见；条款切分可能有误，以官方原文为准。";
 const cache = new Map<string, ProvisionComparison>();
 const CACHE_SIZE = 100;
 
-async function provisionsOf(revisionId: string): Promise<Provision[]> {
+async function provisionsOf({ row, recipe }: Candidate): Promise<Provision[]> {
   const rows = await sql<{ ordinal: number; provision_key: string; label: string; path: string[]; heading: string | null; body: string; sha256: string }[]>`
     SELECT ordinal,provision_key,label,path,heading,body,sha256 FROM publication.policy_revision_provisions
-    WHERE native_revision_id=${revisionId} AND recipe=${PROVISION_RECIPE} ORDER BY ordinal`;
+    WHERE native_revision_id=${row.native_revision_id} AND recipe=${recipe} ORDER BY ordinal`;
   return rows.map((r) => ({ ordinal: r.ordinal, key: r.provision_key, label: r.label, path: r.path, heading: r.heading, text: r.body, hash: r.sha256 }));
 }
 
@@ -34,7 +34,7 @@ async function compared(from: Candidate, to: Candidate) {
   if (result) {
     cache.delete(key);
   } else {
-    result = compareProvisions(await provisionsOf(from.row.native_revision_id), await provisionsOf(to.row.native_revision_id));
+    result = compareProvisions(await provisionsOf(from), await provisionsOf(to));
     if (cache.size >= CACHE_SIZE) cache.delete(cache.keys().next().value!);
   }
   cache.set(key, result);
@@ -47,10 +47,15 @@ async function candidates(id: string) {
     rows = await editions(id, "detail");
   if (!rows.length) return { rows, list: [] as Candidate[] };
   const sets = await sql<
-    { native_revision_id: string; provisions_hash: string }[]
-  >`SELECT native_revision_id,provisions_hash FROM publication.policy_provision_sets
-    WHERE recipe=${PROVISION_RECIPE} AND native_revision_id IN ${sql([...new Set(rows.map((r) => r.native_revision_id))])}`;
-  const hashes = new Map(sets.map((s) => [s.native_revision_id, s.provisions_hash]));
+    { native_revision_id: string; recipe: string; provisions_hash: string }[]
+  >`SELECT native_revision_id,recipe,provisions_hash FROM publication.policy_provision_sets
+    WHERE native_revision_id IN ${sql([...new Set(rows.map((r) => r.native_revision_id))])}`;
+  // Two ways of splitting a text are never compared with each other: until every version is split the present way, the
+  // one that most versions have is taken.
+  const byRecipe = Map.groupBy(sets, ({ recipe }) => recipe),
+    present = byRecipe.get(PROVISION_RECIPE) ?? [];
+  const used = [...byRecipe.values()].reduce((best, one) => (one.length > best.length ? one : best), present);
+  const hashes = new Map(used.map((s) => [s.native_revision_id, s.provisions_hash]));
   const heads = await currentPolicyHeads([...new Set(rows.map((r) => r.native_expression_id))]);
   const list: Candidate[] = [];
   for (const row of rows) {
@@ -65,6 +70,7 @@ async function candidates(id: string) {
     if (!expression || !version) continue;
     list.push({
       row,
+      recipe: used[0]!.recipe,
       provisionsHash,
       entry: {
         policy_version_id: row.policy_version_id,
@@ -107,7 +113,7 @@ export async function policyComparison(id: string, q: { from?: string; to?: stri
   const side = (p: Provision | null) => (p ? { number_key: p.key, label: p.label, path: p.path, heading: p.heading, text: p.text } : null);
   return PolicyComparison.parse({
     content_version: createHash("sha256")
-      .update(stableJson([from.row.id, to.row.id, from.provisionsHash, to.provisionsHash, PROVISION_RECIPE]))
+      .update(stableJson([from.row.id, to.row.id, from.provisionsHash, to.provisionsHash, from.recipe]))
       .digest("hex"),
     generated_at: new Date().toISOString(),
     policy_id: id,

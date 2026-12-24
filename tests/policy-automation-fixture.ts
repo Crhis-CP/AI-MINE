@@ -9,7 +9,7 @@ import { grantDateFixture } from "./source-date-fixture.ts";
 /** Recent, because what is older than a month is archived but not interpreted (domain/triage.ts), and in a week that is over, so that a report can cover it. */
 export const discovered = new Date(Date.now() - 8 * 86_400_000);
 let serial = 0;
-export async function fixture(query = "") {
+export async function fixture(query = "", fullText: "allow" | "deny" = "allow") {
   const sourceId = `automation-${++serial}`,
     url = `https://source.invalid/laws/${sourceId}${query}`;
   const fact = (value: string) => ({ value, evidenceUrl: "https://source.invalid/official-catalogue", basis: "Synthetic official register fixture" });
@@ -33,7 +33,7 @@ export async function fixture(query = "") {
     extraction: { bodySelector: "article", attachmentSelector: "a.attachment", maxBytes: 100000, maxResources: 10, maxPages: 10, maxTextBytes: 100000 },
   };
   await sql`INSERT INTO sources(id,name,kind,lane,enabled,config) VALUES(${sourceId},'Synthetic only','web_list','policy',true,${sql.json({ policyProfile: profile })})`;
-  await grantDateFixture(sourceId, [url]);
+  await grantDateFixture(sourceId, [url], fullText);
   const material = await upsertMaterial({ sourceId, url, title: "Untrusted listing title", via: "fetch", discoveredAt: discovered });
   const materialId = material.articleId;
   let text = "Permit applies at 10 kg.",
@@ -72,10 +72,12 @@ export interface FixtureDocument {
   files?: readonly { name: string; body: Buffer; mediaType: string }[];
   /** A gazette that hands the document out for a posted form: what its page has above the text, and where its source finds the facts there. */
   gazette?: { head: string; printed: NonNullable<PolicyAutomationProfile["printed"]> };
+  /** Its source permits no full text here, nor a translation of it, as nearly all do. */
+  restricted?: true;
 }
 /** A source of the given language and country whose page shows this title, number and body. */
 export async function documentFixture(input: FixtureDocument) {
-  const f = await fixture(input.gazette ? "?tipo=2&hasta=" : ""),
+  const f = await fixture(input.gazette ? "?tipo=2&hasta=" : "", input.restricted ? "deny" : "allow"),
     form = input.gazette && f.url.split("?")[0]!;
   const profile: PolicyAutomationProfile = {
     ...f.profile,

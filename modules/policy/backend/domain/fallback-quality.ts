@@ -6,9 +6,9 @@ import { FULLTEXT_CANDIDATE_RECIPE } from "./fulltext-candidate.ts";
 
 import type { PolicyFallbackContext } from "@amp/backend/providers/model-fallback";
 export type { PolicyFallbackContext };
-/** Interpretation recipe 2 (法规线成本设计): deterministic grouping and verification, change-only interpret calls. */
+/** Interpretation recipe 3 (TASK-1064): every statement stands or falls by itself; a changed text is read anew as a whole. */
 export const INTERPRETATION_PROMPTS = ["policy-interpret", "policy-verify"] as const;
-export const currentInterpretationRecipe = () => sha256(stableJson(["policy-interpretation-2", ...INTERPRETATION_PROMPTS.map((n) => promptVersion(n))]));
+export const currentInterpretationRecipe = () => sha256(stableJson(["policy-interpretation-3", ...INTERPRETATION_PROMPTS.map((n) => promptVersion(n))]));
 export const currentInterpretationQualification = () => `${currentInterpretationRecipe()}/explicit-reference-2/${POLICY_MODEL_BINDING_VERSION}`;
 /** Read the same existing Owner release. No fallback-specific quality bypass or automatic grant. */
 export async function policyFallbackQuality(modelKey: string, context?: PolicyFallbackContext, sourceIds: readonly string[] = [], db: Db = sql) {

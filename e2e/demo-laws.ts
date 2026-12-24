@@ -45,5 +45,5 @@ export function demoLawBrief(id: string) {
   const detail = policies.get(id)?.detail ?? demoReviewPolicy(id);
   if (!detail) return null;
   const language = detail.expressions.find(({ kind }) => kind === "original")?.language ?? "und";
-  return answer(policyBrief(detail, entry ?? policyEntry(detail, detail, language, today), (policyId) => laws.byId.get(policyId)));
+  return answer(policyBrief(detail, entry ?? policyEntry(detail, detail, language, today), today, (policyId) => laws.byId.get(policyId)));
 }

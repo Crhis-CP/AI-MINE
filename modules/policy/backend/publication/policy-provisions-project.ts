@@ -6,6 +6,7 @@
 import { sql, type Db } from "@amp/backend/db";
 import { evaluateSourcePolicy } from "@amp/backend/admin/sources";
 import { readPolicyProvisions } from "../core/provision-store.ts";
+import { PROVISION_RECIPE } from "../core/provisions.ts";
 
 type Resource = { url: string; document_type: string | null; attachment: boolean };
 
@@ -51,7 +52,8 @@ export async function projectPendingPolicyProvisions(options: { limit?: number; 
   const limit = options.limit ?? 500;
   const rows = await sql<{ native_revision_id: string }[]>`SELECT DISTINCT e.native_revision_id FROM publication.policy_editions e
     WHERE e.native_revision_id>${options.after ?? ""}
-    AND NOT EXISTS (SELECT 1 FROM publication.policy_provision_sets s WHERE s.native_revision_id=e.native_revision_id) ORDER BY e.native_revision_id LIMIT ${limit}`;
+    AND NOT EXISTS (SELECT 1 FROM publication.policy_provision_sets s WHERE s.native_revision_id=e.native_revision_id AND s.recipe=${PROVISION_RECIPE})
+    ORDER BY e.native_revision_id LIMIT ${limit}`;
   const results: { revisionId: string; status: string }[] = [];
   for (const row of rows) results.push({ revisionId: row.native_revision_id, status: (await projectPolicyProvisions(row.native_revision_id)).status });
   return { results, next: rows.length === limit ? rows.at(-1)!.native_revision_id : null };

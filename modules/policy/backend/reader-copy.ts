@@ -3,7 +3,9 @@ import { normalizeSourceTime } from "@amp/contracts/time-assertion";
 
 const ATTACHMENTS_NOT_LISTED = "官方原文可能还有附件，本站尚未全部列出，请以官方原文为准。";
 /** The basic-facts gap that the reading state already states; listing it again under the gaps adds nothing. */
-const NO_INTERPRETATION_GAP = "完整解读尚不可用";
+export const NO_INTERPRETATION_GAP = "完整解读尚不可用";
+/** Stands where the interface asks for words and the document has none; pages leave the line out. */
+export const NOT_STATED = "原文未写明";
 
 /** Exact legacy system notices only. Legal text and custom notes are never searched or rewritten. */
 const LEGACY_NOTICES = new Map([

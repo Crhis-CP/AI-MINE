@@ -11,7 +11,7 @@
  */
 import { createHash } from "node:crypto";
 
-export const PROVISION_RECIPE = "provisions-1";
+export const PROVISION_RECIPE = "provisions-2";
 export type ProvisionNumbering = "zh" | "es" | "en";
 export type Provision = {
   ordinal: number;
@@ -47,7 +47,8 @@ export function chineseNumber(value: string): number | null {
   return total + current;
 }
 const ROMAN: Record<string, number> = { I: 1, V: 5, X: 10, L: 50, C: 100 };
-function romanNumber(value: string) {
+/** “XIV”; null when it is no Roman numeral. */
+export function romanNumber(value: string) {
   if (!/^[IVXLC]+$/.test(value)) return null;
   let total = 0;
   for (let i = 0; i < value.length; i++) {
@@ -364,11 +365,15 @@ export function splitProvisions(input: string | readonly string[], options: { la
 /** So many headings behind one say whether the text goes on from its number, and so many numbers can be left out there. */
 const NEXT_HEADINGS = 3,
   LEFT_OUT = 5;
-/** The split plus, for every normalized line, the ordinal of the provision that owns it (-1: preamble/heading lines). */
-function splitLines(lines: string[], language?: string | null): { split: ProvisionSplit; owners: number[] } {
-  const owners: number[] = [];
+/**
+ * The split plus, for every normalized line, the ordinal of the provision that owns it (-1: preamble/heading lines) and
+ * the annex it stands in ("": the text itself).
+ */
+function splitLines(lines: string[], language?: string | null): { split: ProvisionSplit; owners: number[]; within: string[] } {
+  const owners: number[] = [],
+    within: string[] = [];
   const family = chooseFamily(lines, language);
-  if (!family) return { split: { numbering: null, provisions: [], preamble: lines.join("\n") }, owners: lines.map(() => -1) };
+  if (!family) return { split: { numbering: null, provisions: [], preamble: lines.join("\n") }, owners: lines.map(() => -1), within: lines.map(() => "") };
   const open: (Omit<Provision, "text" | "hash" | "heading"> & { lines: string[] })[] = [];
   const preamble: string[] = [];
   let path: { level: number; text: string }[] = [],
@@ -413,6 +418,7 @@ function splitLines(lines: string[], language?: string | null): { split: Provisi
   let titled: { level: number; text: string } | null = null;
   for (const [at, line] of lines.entries()) {
     const heading = headings[at]!;
+    within[at] = annex;
     if (titled && !heading && line.length <= 100 && /\p{Lu}/u.test(line) && line === line.toUpperCase()) {
       titled.text = `${titled.text} ${line}`;
       titled = null;
@@ -422,7 +428,7 @@ function splitLines(lines: string[], language?: string | null): { split: Provisi
     titled = null;
     const begun = open.length ? annexes[at] : null;
     if (begun) {
-      annex = `${fold(begun.word).replace("附表", "附件")}${begun.number ? `-${begun.number}` : ""}`;
+      annex = within[at] = `${fold(begun.word).replace("附表", "附件")}${begun.number ? `-${begun.number}` : ""}`;
       path = [{ level: -1, text: line }];
       titled = begun.name ? null : path[0]!;
       last = null;
@@ -454,6 +460,7 @@ function splitLines(lines: string[], language?: string | null): { split: Provisi
   }
   return {
     owners,
+    within,
     split: {
       numbering: family.numbering,
       preamble: preamble.join("\n"),
@@ -469,7 +476,8 @@ function splitLines(lines: string[], language?: string | null): { split: Provisi
 /**
  * Split ordered source blocks (e.g. the parts of a processing plan, each one or more lines) with the very same rules
  * as splitProvisions, and say which provisions each block holds. A block that holds no provision line (preamble,
- * chapter or annex heading) maps to []. Lets code trace any block to 第X条/Artículo N without a model.
+ * chapter or annex heading) maps to []. Lets code trace any block to 第X条/Artículo N without a model. `annexes` says
+ * which annex a block begins in ("": none), also where that has no provisions of its own.
  */
 export function locateProvisionBlocks(blocks: readonly string[], options: { language?: string | null } = {}) {
   const lines: string[] = [],
@@ -480,12 +488,16 @@ export function locateProvisionBlocks(blocks: readonly string[], options: { lang
       lineBlock.push(index);
     }
   });
-  const { split, owners } = splitLines(lines, options.language);
-  const byBlock = blocks.map(() => new Set<number>());
+  const { split, owners, within } = splitLines(lines, options.language);
+  const byBlock = blocks.map(() => new Set<number>()),
+    annexes = blocks.map(() => "");
   owners.forEach((ordinal, line) => {
     if (ordinal >= 0) byBlock[lineBlock[line]!]!.add(ordinal);
   });
-  return { split, blocks: byBlock.map((set) => [...set].sort((a, b) => a - b)) };
+  within.forEach((annex, line) => {
+    annexes[lineBlock[line]!] ||= annex;
+  });
+  return { split, blocks: byBlock.map((set) => [...set].sort((a, b) => a - b)), annexes };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

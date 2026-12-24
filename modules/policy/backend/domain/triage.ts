@@ -25,10 +25,12 @@ import {
 import { RuntimeControlPaused, RuntimeControlStale, runtimeControlSnapshot } from "@amp/backend/operations/lane-controls";
 import { PolicyTheme } from "@amp/contracts/http/public";
 import { createPolicyGateway, PolicyInputChangedError, type PreparedPolicyInput } from "../provider.ts";
+import { operativeAt } from "../core/instrument-gate.ts";
 import { readPolicyMetadataObservation } from "../core/metadata.ts";
 import { readPolicyOriginal } from "../core/originals.ts";
 import { readCachedPolicyText } from "../core/provision-store.ts";
 import {
+  asksTriage,
   gateWithTriage,
   keywordGate,
   listTriagedRevisions,
@@ -42,6 +44,7 @@ import {
   type TriageVerdict,
 } from "../core/triage-answer.ts";
 import { processingControl, withCurrentPolicyOriginal, PolicyRunStaleError } from "../core/processing-control.ts";
+import { foldKeepingPositions } from "../core/written-dates.ts";
 
 export {
   gateWithTriage,
@@ -56,9 +59,10 @@ export {
   type TriageVerdict,
 };
 export const TRIAGE_PROMPT = "policy-triage";
-export const triageRecipe = () => `policy-triage-1/${promptVersion(TRIAGE_PROMPT)}`;
-/** Characters of the program-extracted text head sent with the title (the gate reads the same head). */
-export const TRIAGE_HEAD_CHARS = 6000;
+export const triageRecipe = () => `policy-triage-2/${promptVersion(TRIAGE_PROMPT)}`;
+/** Characters of the program-extracted text sent with the title, and how many of them open it where the recitals are long. */
+export const TRIAGE_CHARS = 6000;
+const OPENING_CHARS = 2000;
 const PART_CHARS = 600;
 
 const line = (max: number) =>
@@ -92,23 +96,29 @@ export type TriageDocument = {
   title: string;
   number: string | null;
   language: string;
+  /** What the gate reads of it: an official draft is judged by what it would lay down. */
+  final: boolean;
 };
 
 const squash = (value: string) => value.replace(/\s+/gu, " ").trim();
-/** The text head cut into paragraph-sized parts p1…pn, at most TRIAGE_HEAD_CHARS characters in all. */
+/**
+ * What is shown of the text, in paragraph-sized parts p1…pn, at most TRIAGE_CHARS characters in all: its beginning or,
+ * where the recitals of a Spanish instrument would take most of that, their opening and what it lays down.
+ */
 export function triageParts(text: string): TriagePart[] {
   const parts: TriagePart[] = [];
   let used = 0;
-  for (const paragraph of text
+  const at = text.length > TRIAGE_CHARS ? operativeAt(foldKeepingPositions(text)) : -1;
+  for (const paragraph of (at > TRIAGE_CHARS / 2 ? `${text.slice(0, OPENING_CHARS)}\n${text.slice(at)}` : text)
     .split(/\n\s*\n|\n/u)
     .map(squash)
     .filter(Boolean)) {
-    for (let start = 0; start < paragraph.length && used < TRIAGE_HEAD_CHARS; start += PART_CHARS) {
-      const piece = paragraph.slice(start, Math.min(start + PART_CHARS, start + TRIAGE_HEAD_CHARS - used));
+    for (let start = 0; start < paragraph.length && used < TRIAGE_CHARS; start += PART_CHARS) {
+      const piece = paragraph.slice(start, Math.min(start + PART_CHARS, start + TRIAGE_CHARS - used));
       parts.push({ ref: `p${parts.length + 1}`, text: piece });
       used += piece.length;
     }
-    if (used >= TRIAGE_HEAD_CHARS) break;
+    if (used >= TRIAGE_CHARS) break;
   }
   return parts;
 }
@@ -122,6 +132,7 @@ export function triagePayload(document: TriageDocument, parts: TriagePart[]) {
       title: document.title,
       number: document.number,
       language: document.language,
+      stage: document.final ? "final" : "draft",
     },
     parts,
   };
@@ -162,7 +173,7 @@ export async function readPolicyTriage(revisionId: string, db: Db = sql): Promis
 export async function policyTriageNeeded(input: { expressionId: string; revisionId: string; sourceId: string }) {
   if (await readPolicyTriage(input.revisionId)) return false;
   const gate = await keywordGate(input);
-  return !!gate && (gate.reason === "instrument" || gate.reason === "not_mining");
+  return !!gate && asksTriage(gate);
 }
 /** Days after its publication in which a document that was never interpreted still gets the complete interpretation. */
 const NEW_FOR_DAYS = 30;
@@ -205,7 +216,7 @@ export async function runPolicyTriage(expressionId: string, options: { root: Abo
   const stored = await readPolicyTriage(snapshot.revisionId);
   if (stored) return done("triaged", stored);
   const gate = await keywordGate({ expressionId, revisionId: snapshot.revisionId, sourceId: snapshot.sourceId });
-  if (!gate || (gate.reason !== "instrument" && gate.reason !== "not_mining")) return done("not_needed");
+  if (!gate || !asksTriage(gate)) return done("not_needed");
   const runtimeControl = await runtimeControlSnapshot("policy", ["processing"]);
   if (runtimeControl.paused) return done("paused");
   const control = await processingControl(expressionId);
@@ -223,6 +234,7 @@ export async function runPolicyTriage(expressionId: string, options: { root: Abo
       title: meta.originalTitle,
       number: meta.documentNumber,
       language: snapshot.language,
+      final: gate.final,
     },
     parts,
   );

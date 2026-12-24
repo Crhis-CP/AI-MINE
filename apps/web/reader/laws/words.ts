@@ -132,6 +132,8 @@ const ZH = {
     LawRelation["relation"],
     string
   > as Record<LawRelation["relation"], string>,
+  /** The same of a draft, which does nothing to another document yet. */
+  proposedRelation: { updates: "拟修改", corrects: "拟更正", repeals: "拟废止" } as Partial<Record<LawRelation["relation"], string>>,
   attachments: "附件",
   notVerified: "还没核实",
   notStated: "原文没写",
@@ -463,6 +465,7 @@ const EN: LawWords = {
   expiresOn: "Expires",
   checkedOn: "Checked on",
   relation: { updates: "Amends", corrects: "Corrects", repeals: "Repeals", implements: "Implements", related: "Related" },
+  proposedRelation: { updates: "Would amend", corrects: "Would correct", repeals: "Would repeal" },
   attachments: "Annexes",
   notVerified: "Not verified yet",
   notStated: "Not stated in the text",

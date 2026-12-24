@@ -10463,6 +10463,17 @@
             },
             "type": "array"
           },
+          "how": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "kind": {
             "anyOf": [
               {
@@ -10665,6 +10676,17 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "how": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "kind": {
             "anyOf": [

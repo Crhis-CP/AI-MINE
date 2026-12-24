@@ -169,7 +169,9 @@ export async function eligible(row: Edition, ctx: Context, currentOnly: boolean)
   const expiredQuality =
     row.quality_id !== null &&
     (row.binding_version !== POLICY_MODEL_BINDING_VERSION || row.revoked || !row.valid_until || row.valid_until.getTime() <= ctx.now);
-  const complete = !!row.complete_card && row.quality_id !== null && !expiredQuality && originalAllowed && translationAllowed && processingAllowed;
+  // The interpretation is this site's own words and the sentences it quotes; the full texts have permissions of their own.
+  const complete =
+    !!row.complete_card && row.quality_id !== null && !expiredQuality && allowed("public_summary") && allowed("public_excerpt") && processingAllowed;
   const card = complete ? row.complete_card : row.basic_card;
   return card
     ? {

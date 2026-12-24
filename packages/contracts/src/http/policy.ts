@@ -49,6 +49,8 @@ export const PolicyDateArrangement = z.strictObject({
   kind: z.enum(["effective", "comment_until", "apply_until", "comply_until", "file_until", "expires", "other"]).nullable().optional(),
   /** Whom the date binds, in the document's own terms. */
   who: text.nullable().optional(),
+  /** Where comments, applications or papers go: the addresses the original gives. */
+  how: text.nullable().optional(),
 });
 export const PolicyLegalState = z.strictObject({
   nature: state(PolicyNature),
@@ -342,8 +344,8 @@ export const Policy = PolicyCard.safeExtend({
     complete &&
     (!value.guide?.trim() ||
       !value.impacts.length ||
-      !value.reading ||
-      !["complete", "not_needed"].includes(value.reading.state) ||
+      // Without one, the source permits no full text here: the interpretation and its quotes stand on their own.
+      (value.reading && !["complete", "not_needed"].includes(value.reading.state)) ||
       value.legal_state.publication.value === "unknown" ||
       value.attachment_inventory.some((a) => a.decisive && a.status !== "complete"))
   )

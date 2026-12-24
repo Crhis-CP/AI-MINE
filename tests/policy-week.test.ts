@@ -53,7 +53,7 @@ test("a week holds what was published in it and what was first shown in it with 
 
 test("importance orders AI judgements first; documents not judged yet sit between 3 and 2, national laws first", () => {
   const country = base.jurisdictions,
-    province = [{ code: "AR-A", label: "萨尔塔省", kind: "subdivision" as const, parent: "AR" }];
+    province = [...country, { code: "AR-A", label: "萨尔塔省", kind: "subdivision" as const, parent: "AR" }];
   const law = { code: "law" as const, label: "法律" },
     notice = { code: "notice" as const, label: "通知" };
   const ranks = {

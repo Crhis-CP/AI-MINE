@@ -51,7 +51,8 @@ test("basic facts expose a known missing decisive attachment without publishing 
   if (result.status !== "published") return assert.fail("basic facts should remain available");
   const detail = await policyDetail(result.policyId);
   assert.equal(detail.attachment_inventory[0]!.status, "missing");
-  assert.equal(detail.attachment_inventory[0]!.decisive, true);
+  // Nothing in the text says that what it lays down stands in the annex.
+  assert.equal(detail.attachment_inventory[0]!.decisive, false);
   assert.match(detail.gaps.join(" "), /annex.pdf/);
   assert.deepEqual(detail.impacts, []);
   const [stored] = await sql`SELECT id,basic_detail FROM publication.policy_editions WHERE policy_id=${result.policyId}`;
@@ -59,7 +60,8 @@ test("basic facts expose a known missing decisive attachment without publishing 
   const legacy = {
     ...stored!.basic_detail,
     gaps: ["处理回执尚未核清，完整解读暂不可用", "附件目录尚未闭合", "决定性附件容量受阻：annex.pdf", custom],
-    attachment_inventory: detail.attachment_inventory.map((a) => ({ ...a, status: "blocked_capacity" })),
+    // Earlier editions called every attachment decisive.
+    attachment_inventory: detail.attachment_inventory.map((a) => ({ ...a, decisive: true, status: "blocked_capacity" })),
   };
   await sql`UPDATE publication.policy_editions SET basic_detail=${sql.json(legacy)} WHERE id=${stored!.id}`;
   const expression = detail.expressions[0]!;

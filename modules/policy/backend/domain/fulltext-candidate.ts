@@ -16,8 +16,8 @@ export const PolicyPartCandidateSchema = z
   .strictObject({
     partId: hash,
     sourceHash: hash,
-    // translation: the cost-designed reply carries only {sourceHash, zh}; original_reading: a Chinese original is its
-    // own reading text and is accepted by code without a model call. facts/reference/non_operative: earlier replies.
+    // translation: the cost-designed reply carries only {sourceHash, zh}; original_reading: the original is its own
+    // reading text and is accepted by code without a model call. facts/reference/non_operative: earlier replies.
     classification: z.enum(["facts", "reference", "non_operative", "translation", "original_reading"]),
     facts: z.array(z.strictObject({ statement: text, role: z.enum(roles), quote: text })),
     zh: text.nullable(),
@@ -38,9 +38,12 @@ export function candidateFromReply(reply: Record<string, unknown>, partId: strin
     ? { ...rest, partId }
     : { partId, sourceHash: rest.sourceHash, classification: "translation", facts: [], zh: rest.zh ?? null };
 }
-/** A Chinese original is its own reading text: every part is accepted by code (zh=null), so fulltext costs no call. */
+/** Whether the original itself is what is read: a Chinese one, and one of which no translation may be shown. */
+export const readAsItIs = ({ language, translation }: Pick<PolicyFulltextPlan["context"], "language" | "translation">) =>
+  translation === "none" || isChineseOriginal(language);
+/** Every part of an original that is read as it is is accepted by code (zh=null), so fulltext costs no call. */
 export function originalReadingCandidates(plan: Pick<PolicyFulltextPlan, "parts" | "context">): PolicyPartCandidate[] | null {
-  if (!isChineseOriginal(plan.context.language)) return null;
+  if (!readAsItIs(plan.context)) return null;
   return plan.parts.map((part) => ({ partId: part.partId, sourceHash: part.sourceHash, classification: "original_reading", facts: [], zh: null }));
 }
 export type CandidateIssue = { partId: string | null; code: string };
@@ -232,12 +235,12 @@ export function validatePolicyFulltextCandidate(plan: PolicyFulltextPlan, candid
         reject("fact_quote_invalid");
         continue;
       }
-      const chinese = language.split("-")[0] === "zh";
-      if ((chinese ? candidate.zh !== null : candidate.zh === null) || (candidate.classification === "original_reading" && !chinese)) {
+      const asItIs = readAsItIs(plan.context);
+      if ((asItIs ? candidate.zh !== null : candidate.zh === null) || (candidate.classification === "original_reading" && !asItIs)) {
         reject("translation_mode_mismatch");
         continue;
       }
-      const error = chinese ? null : translationIssue(part, candidate.zh!, invariants!);
+      const error = asItIs ? null : translationIssue(part, candidate.zh!, invariants!);
       if (error) {
         reject(error);
         continue;

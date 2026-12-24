@@ -19,7 +19,8 @@ import {
   type PolicyExtraction,
   type ResourceExtraction,
 } from "../../core/extraction-parse.ts";
-import { linksAnnex, missingAnnexes } from "./annexes.ts";
+import { annexedRules } from "./annexed-rules.ts";
+import { type LinkedFile, linksAnnex, missingAnnexes, quoted } from "./annexes.ts";
 import { type FileRecognition, readFile } from "./file.ts";
 import { FILE_ADDRESS, readingMarkup, readPage, squash } from "./html.ts";
 import { fileKind } from "./kind.ts";
@@ -115,13 +116,15 @@ export function pageFiles(file: SourceFile & { body: Uint8Array }, profile: Extr
 }
 
 export async function readDocument(
-  original: { revisionId: string; language: string; resources: readonly SourceFile[] },
+  original: { revisionId: string; language: string; title: string; resources: readonly SourceFile[] },
   profile: ExtractionProfile,
   recognised: Recognised = () => null,
 ): Promise<PolicyExtraction> {
   const pictures = new Set<string>(),
     titles = new Map<string, string>(),
-    unread: string[] = [];
+    unread: string[] = [],
+    /** Attachments of which something is there and something is not. */
+    inPart = new Set<string>();
   let listed = 0,
     lostPictures = 0,
     linked: Page["files"] = [];
@@ -136,7 +139,7 @@ export async function readDocument(
         ? tooLarge("文件太大，没有取回，也没有读。")
         : file.attachment && file.required === false
           ? { ...result, state: "left_out", unread: [`${who}没有取到，没有读。`] }
-          : { ...result, state: "incomplete", gaps: [file.reason ?? "原件未取得"] };
+          : { ...result, state: "incomplete", gaps: [file.reason ?? "原件未取得"], ...(file.attachment ? { unread: [`${who}还没有取到。`] } : {}) };
     if (file.body.byteLength > profile.maxBytes) return tooLarge("文件太大，没有读。");
     const kind = fileKind(file.body, file.mediaType);
     let drafts: NodeDraft[];
@@ -168,6 +171,7 @@ export async function readDocument(
       const left = file.attachment ? [...reading.lost, ...reading.aside] : reading.aside;
       if (file.attachment && !reading.blocks.length) return { ...result, state: "left_out", unread: left };
       if (left.length) result.unread = left;
+      if (file.attachment && reading.lost.length) inPart.add(file.url);
       if (reading.caution) result.caution = reading.caution;
       drafts = reading.blocks;
     }
@@ -190,18 +194,20 @@ export async function readDocument(
   const attached = original.resources.filter((file) => file.attachment && !pictures.has(file.url)),
     known = new Set(original.resources.map((file) => file.url)),
     name = (url: string | null, words: string) => words || (url ? fileName(url) : "附件");
-  const nodesOf = (url: string) => resources.find((resource) => resource.url === url)?.nodes ?? [];
-  unread.push(
-    ...missingAnnexes(
-      resources[0]?.nodes ?? [],
-      original.language,
-      [
-        ...attached.map((file) => ({ words: name(file.url, titles.get(file.url) ?? ""), taken: true, text: nodesOf(file.url) })),
-        ...linked.filter((file) => !file.url || !known.has(file.url)).map((file) => ({ words: name(file.url, file.words), taken: false, blind: !file.url })),
-      ],
-      [...pictures].flatMap((url) => nodesOf(url).map((node) => node.text)),
-    ),
-  );
+  const readAs = (url: string) => resources.find((resource) => resource.url === url),
+    nodesOf = (url: string) => readAs(url)?.nodes ?? [],
+    body = resources[0]?.nodes ?? [],
+    files = attached.map(({ url }) => ({ url, words: name(url, titles.get(url) ?? ""), taken: true, text: nodesOf(url) })),
+    missed: LinkedFile[] = linked
+      .filter((file) => !file.url || !known.has(file.url))
+      .map((file) => ({ words: name(file.url, file.words), taken: false, blind: !file.url }));
+  const pictured = [...pictures].flatMap((url) => nodesOf(url).map((node) => node.text));
+  unread.push(...missingAnnexes(body, original.language, [...files, ...missed], pictured));
+  // Where the rules themselves stand in an annex, it is read like the text itself: in full, or nothing is said of them.
+  const inFull = files.map((file) => ({ ...file, taken: readAs(file.url)?.state === "extracted" && !inPart.has(file.url) })),
+    rules = annexedRules(original.title, body, original.language, [...inFull, ...missed], pictured);
+  for (const file of inFull) if (rules.files.has(file)) readAs(file.url)!.decisive = true;
+  if (rules.unread.length) unread.unshift(`具体内容写在${quoted(rules.unread)}里，本站没有读全，所以只列基本信息，没有解读。`);
   // What the source's own rule picks and no address leads to: only when nothing was said of it yet.
   if (listed > attached.length && !unread.length) unread.push(`来源页面列出 ${listed} 份附件，本站只取到 ${attached.length} 份，其余没有读。`);
   const absent = lostPictures + [...pictures].filter((url) => !original.resources.some((file) => file.url === url)).length;
@@ -210,7 +216,7 @@ export async function readDocument(
   return {
     revisionId: original.revisionId,
     state: is("blocked_capacity") ? "blocked_capacity" : is("incomplete") ? "incomplete" : "extracted",
-    gaps: [],
+    gaps: rules.unread.map(({ name: annex }) => `附件里的规定没有读全：${annex}`),
     resources,
     ...(unread.length ? { unread } : {}),
   };

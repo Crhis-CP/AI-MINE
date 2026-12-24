@@ -208,7 +208,17 @@ test("real public role reads gated policies; revocation, expiry, version selecti
     await f.admin.begin((tx) => appendSourcePolicy(tx, 1, deniedPolicy));
     const narrowed = await app.request(`/api/site/policies/${a.id}`, { headers: { "if-none-match": fullResponse.headers.get("etag")! } });
     assert.equal(narrowed.status, 200);
-    const narrow = Policy.parse(await narrowed.json());
+    // The interpretation is the site's own words and the sentences it quotes: it does not go with the full texts (TASK-1064).
+    const quoted = Policy.parse(await narrowed.json());
+    assert.equal(quoted.interpretation_state, "complete");
+    assert.deepEqual([quoted.guide, quoted.impacts], [full.guide, full.impacts]);
+    assert.equal(quoted.reading, null);
+    assert.ok(quoted.expressions.every(({ reading_state }) => reading_state === "restricted"));
+    assert.equal((await app.request(`/api/site/policies/${a.id}/reading?${bodyQuery}`)).status, 404);
+    await f.admin.begin((tx) =>
+      appendSourcePolicy(tx, 2, { ...deniedPolicy, permission_version: 3, permissions: { ...deniedPolicy.permissions, public_excerpt: "deny" } }),
+    );
+    const narrow = Policy.parse(await (await app.request(`/api/site/policies/${a.id}`)).json());
     assert.equal(narrow.interpretation_state, "basic_facts");
     assert.equal(narrow.guide, null);
     assert.deepEqual(narrow.impacts, []);

@@ -58,7 +58,7 @@ export async function storedInterpretation(run: InterpretationRun) {
 
 /**
  * The last finished interpretation of another fulltext run of the same expression (same document and language) under
- * this recipe: the basis for interpreting only what changed. `fulltextRunId` pins the basis a stored result used.
+ * this recipe, to be taken over where nothing has changed. `fulltextRunId` pins the one a stored result was taken from.
  */
 export async function previousInterpretation(expressionId: string, currentRunId: string, recipeVersion: string, fulltextRunId?: string) {
   const [row] = await sql<{ id: string; plan: PolicyFulltextPlan; output: Record<string, unknown> | null; content_hash: string | null }[]>`

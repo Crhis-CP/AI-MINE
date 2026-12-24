@@ -1,27 +1,31 @@
 /**
  * The policy line's instrument gate (TASK-0576, Owner 2026-11-07): an edition is public only when the program recognises
- * a legal instrument, at its final officially published stage, that concerns mining. Drafts, bills, consultations and
- * “will publish” notices belong to the news lane's 政策监管 category, not here. Deterministic: the same input always gives
- * the same answer, nothing calls a model or the network. The vocabulary is `industry/policy-instruments.json`.
+ * a legal instrument, at its final officially published stage, that concerns mining. Of the countries the vocabulary
+ * lists, official drafts, consultation texts and bills themselves are taken in as “upcoming” (TASK-0664, Owner
+ * 2026-11-13); hearings, “will publish” notices and other countries' drafts belong to the news lane's 政策监管 category,
+ * not here. Deterministic: the same input always gives the same answer, nothing calls a model or the network. The
+ * vocabulary is `industry/policy-instruments.json`.
  */
-import { POLICY_INSTRUMENTS, type PolicyInstrumentLanguage, type PolicyInstrumentNature } from "@amp/industry/policy-instruments";
+import { POLICY_INSTRUMENTS, type PolicyDraftShown, type PolicyInstrumentLanguage, type PolicyInstrumentNature } from "@amp/industry/policy-instruments";
 
-export const INSTRUMENT_GATE_RECIPE = `instrument-gate-1/${POLICY_INSTRUMENTS.version}`;
+export const INSTRUMENT_GATE_RECIPE = `instrument-gate-2/${POLICY_INSTRUMENTS.version}`;
 
 export type InstrumentGateInput = {
   title: string;
   number: string | null;
   /** The issuing body as captured (for gazettes this is often the gazette itself, so the title and text are read too). */
   issuer: string | null;
-  /** The head of the official text (program-extracted); empty when nothing was extracted. */
-  excerpt: string;
+  /** The official text (program-extracted), whole: recitals can go on for pages before the first article. Empty when nothing was extracted. */
+  text: string;
   /** A document type the source registration states (`identity.documentType`); it wins over the title. */
   documentType?: string | null;
   language?: string | null;
-  sourceId?: string | null;
+  /** The country it is made in (“AR”): drafts are taken in for some countries only. */
+  jurisdiction?: string | null;
 };
 export type InstrumentGateReason =
   | "instrument"
+  | "upcoming"
   | "not_final"
   | "not_normative"
   | "personnel"
@@ -30,11 +34,13 @@ export type InstrumentGateReason =
   | "missing_number"
   | "not_mining";
 export type InstrumentGateResult = {
-  /** A recognised instrument kind (ley, decreto, resolucion, zh_law, …), or the class of what it is instead. */
+  /** A recognised kind of instrument (ley, decreto, resolucion, zh_law, …) or draft, or the class of what it is instead. */
   kind: string;
-  nature: PolicyInstrumentNature | null;
+  nature: PolicyInstrumentNature | "draft" | null;
   final: boolean;
   mining: boolean;
+  /** It decides about one company or its project and lays down nothing for anyone else. */
+  particular?: true;
   /** What the operative text does to another instrument, when it says so. */
   change: "amendment" | "repeal" | null;
   publishable: boolean;
@@ -58,7 +64,7 @@ function languageOf(input: InstrumentGateInput): PolicyInstrumentLanguage {
   const declared = input.language?.slice(0, 2).toLowerCase();
   if (declared === "zh" || declared === "es" || declared === "en") return declared;
   if (CJK.test(input.title)) return "zh";
-  return /\b(?:articulo|resolucion|decreto|ley|visto|considerando|boletin)\b/.test(foldText(`${input.title} ${input.excerpt.slice(0, 400)}`)) ? "es" : "en";
+  return /\b(?:articulo|resolucion|decreto|ley|visto|considerando|boletin)\b/.test(foldText(`${input.title} ${input.text.slice(0, 400)}`)) ? "es" : "en";
 }
 
 const compiled = new Map<string, RegExp>();
@@ -103,11 +109,40 @@ function kindIn(text: string, language: PolicyInstrumentLanguage, anchoredZh: bo
   return candidates[0] ?? null;
 }
 
+/** The words that enact a Spanish instrument, also spaced out as some provinces print them (“D I S P O N E”). */
+const ENACTS = ["resuelve", "dispone", "decreta", "decide"].map((word) => [...word].join(String.raw`\s?`)).join("|");
+const FIRST = String.raw`\barticulo\s*(?:1(?!\d)|primero\b|unico\b)\s*[°ºo]?`;
+const OPENS = new RegExp(
+  String.raw`\b(?:(?:${ENACTS})(?:\s?n)?\s*:|sancionan?\s+con\s+fuerza\s+de\s*:?\s+(?:l\s?e\s?y|ordenanza)\b)(?=.{0,300}?${FIRST})`,
+  "su",
+);
+/**
+ * Where a Spanish text (lower case, no accents) begins to lay down what it lays down: “RESUELVE:”, “sancionan con fuerza
+ * de Ley”, with its first article behind. The recitals before it can go on for pages. Below zero where it does not say.
+ */
+export const operativeAt = (folded: string): number => folded.search(OPENS);
+const SECOND = String.raw`\barticulo\s*(?:2(?!\d)|segundo\b)\s*[°ºo]?\s*[-–—.:)]`;
+/**
+ * The first article of a Spanish instrument (“ARTÍCULO 1°.- Desígnase …”). The recitals cite articles as well (“el artículo
+ * 169 de la Ley N° 27.742”): its own stands behind the words that enact it or, where a text comes without them, is at
+ * least set off as a heading.
+ */
+function firstArticleOf(folded: string): string {
+  const at = operativeAt(folded);
+  const found =
+    at < 0
+      ? folded.match(re(String.raw`${FIRST}\s*\.?(?:\s*[-–—:)])+\s*(.{0,2000})`))
+      : folded.slice(at).match(re(String.raw`${FIRST}(?:\s*[-–—.:)])*\s*(.{0,2000})`));
+  return found?.[1]?.split(re(SECOND))[0] ?? "";
+}
+
 /** “EL SECRETARIO DE MINERÍA RESUELVE:” — the body that signs the operative part, read from the text itself. */
-export function operativeIssuer(excerpt: string) {
-  const folded = foldText(excerpt);
+export function operativeIssuer(text: string) {
+  const folded = foldText(text);
   const match = folded.match(
-    /\b(?:el|la)\s+((?:sub)?secretari[oa]|ministr[oa]|director[a]?|presidente|gobernador[a]?|jefe|interventor[a]?|juez|administrador[a]?)\s+(?:de\s+estado\s+)?(?:de\s+|del\s+)?([^:]{3,120}?)\s+(?:resuelve|dispone|decreta|decide)\b/u,
+    re(
+      String.raw`\b(?:el|la)\s+((?:sub)?secretari[oa]|ministr[oa]|director[a]?|presidente|gobernador[a]?|jefe|interventor[a]?|juez|administrador[a]?)\s+(?:de\s+estado\s+)?(?:de\s+|del\s+)?([^:]{3,120}?)\s+(?:${ENACTS})\b`,
+    ),
   );
   if (!match) return null;
   // The signer's office names its body: el ministro de minería → ministerio de minería, el secretario → secretaría.
@@ -120,24 +155,39 @@ export function operativeIssuer(excerpt: string) {
 }
 
 function result(partial: Omit<InstrumentGateResult, "recipe" | "publishable">): InstrumentGateResult {
-  return { ...partial, publishable: partial.reason === "instrument", recipe: INSTRUMENT_GATE_RECIPE };
+  return { ...partial, publishable: partial.reason === "instrument" || partial.reason === "upcoming", recipe: INSTRUMENT_GATE_RECIPE };
 }
 
+/** The draft a document is or puts forward, where the country's drafts are taken in. */
+function upcomingIn(operative: string, language: PolicyInstrumentLanguage, jurisdiction: string | null) {
+  const { jurisdictions, kinds, not } = POLICY_INSTRUMENTS.upcoming;
+  if (!jurisdictions.includes(jurisdiction ?? "") || firstHit(not[language], operative)) return null;
+  for (const { kind, pattern } of kinds.filter((one) => one.language === language)) {
+    const words = operative.match(re(pattern))?.[0];
+    if (words) return { kind, words };
+  }
+  return null;
+}
+
+/** Whether the first article of an act shows a draft that exists, whatever its verb for that; else it only speaks of one. */
+const showsDraft = (article: string, { draft, attached, shows, does_otherwise }: PolicyDraftShown) =>
+  !re(does_otherwise).test(article) && (re(attached).test(article) || (re(shows).test(article) && re(draft).test(article)));
+
 /** Whether the instrument concerns mining: a mining issuer, a mining word in the title, or enough of them in the text. */
-export function miningRelevance(input: Pick<InstrumentGateInput, "title" | "issuer" | "excerpt">, language: PolicyInstrumentLanguage) {
+export function miningRelevance(input: Pick<InstrumentGateInput, "title" | "issuer" | "text">, language: PolicyInstrumentLanguage) {
   const vocab = POLICY_INSTRUMENTS;
   const clean = (value: string) => {
     let text = language === "zh" ? value : foldText(value);
     for (const noise of vocab.mining_noise[language] ?? []) text = text.replace(re(noise, "gu"), " ");
     return text;
   };
-  const issuers = [input.issuer ?? "", input.title, operativeIssuer(input.excerpt) ?? ""].map(foldText).join(" | ");
+  const issuers = [input.issuer ?? "", input.title, operativeIssuer(input.text) ?? ""].map(foldText).join(" | ");
   const issuer = vocab.mining_issuers.find((name) => issuers.includes(foldText(name)));
   if (issuer) return { mining: true, detail: `矿业机关：${issuer}` };
   const title = clean(input.title);
   const titleTerm = firstHit(vocab.mining_terms[language], title);
   if (titleTerm) return { mining: true, detail: `标题矿业词：${titleTerm}` };
-  const body = clean(input.excerpt);
+  const body = clean(input.text.slice(0, 6000));
   const strong = firstHit(vocab.strong_mining_terms[language], body);
   if (strong) return { mining: true, detail: `正文矿业词：${strong}` };
   const count = hits(vocab.mining_terms[language], body);
@@ -146,23 +196,44 @@ export function miningRelevance(input: Pick<InstrumentGateInput, "title" | "issu
 }
 
 /**
- * classify(title, number, issuer, excerpt, source) → kind, final, mining, reason. Publish only when `publishable`.
- * Order: not-final markers, non-normative notices, recognised kind (registered type, title, number, text head),
- * personnel and individual acts, then mining relevance.
+ * classify(title, number, issuer, text, country) → kind, final, mining, reason. Publish only when `publishable`.
+ * Order: drafts that are taken in, other not-final markers, non-normative notices, recognised kind (registered type,
+ * title, number, text head), personnel and individual acts, then mining relevance.
  */
 export function classifyInstrument(input: InstrumentGateInput): InstrumentGateResult {
   const vocab = POLICY_INSTRUMENTS;
   const language = languageOf(input);
-  const head = input.excerpt.slice(0, 600);
+  const head = input.text.slice(0, 600);
   const fold = (value: string) => (language === "zh" ? value : foldText(value));
   const titleText = fold(input.title);
   const headText = fold(head);
   const base = { nature: null, mining: false, change: null } as const;
 
-  // The operative part: the first article of a Spanish instrument (“ARTÍCULO 1°.- Desígnase …”); a VISTO clause that cites
-  // a bill, a consultation or a designation does not make a promulgation decree or a mining resolution one of those.
-  const firstArticle = language === "es" ? (foldText(input.excerpt).match(/\barticulo\s*1\s*[°ºo.]*\s*(?:[-.–:]\s*)*(.{0,400})/u)?.[1] ?? "") : "";
-  const operative = language === "zh" ? zhTitle(input.title) : `${titleText} | ${firstArticle}`;
+  // The operative part: a VISTO clause that cites a bill, a consultation or a designation does not make a promulgation
+  // decree or a mining resolution one of those; and a first article is about a draft only where it puts one forward, not
+  // where it vetoes one or has somebody write one.
+  const article = language === "es" ? firstArticleOf(foldText(input.text)) : "",
+    firstArticle = article.slice(0, 400);
+  const { puts_forward, spoken_of } = vocab.upcoming,
+    acts = puts_forward[language] && !showsDraft(article.slice(0, 1000), puts_forward[language]!);
+  const operative =
+    language === "zh"
+      ? zhTitle(input.title)
+      : `${titleText} | ${acts ? (spoken_of[language] ?? []).reduce((text, pattern) => text.replace(re(pattern, "gu"), " "), firstArticle) : firstArticle}`;
+  const relevant = () => miningRelevance({ title: input.title, issuer: input.issuer, text: input.text }, language);
+  const upcoming = upcomingIn(operative, language, input.jurisdiction ?? null);
+  if (upcoming) {
+    const { mining, detail } = relevant();
+    return result({
+      kind: upcoming.kind,
+      nature: "draft",
+      final: false,
+      mining,
+      change: null,
+      reason: mining ? "upcoming" : "not_mining",
+      detail: `草案或征求意见稿：${upcoming.words}；${detail}`,
+    });
+  }
   const draft = firstHit(vocab.not_final[language], operative);
   if (draft) return result({ ...base, kind: "draft", final: false, reason: "not_final", detail: `未定稿、征求意见或预告：${draft}` });
   const notice = firstHit(vocab.not_normative[language], language === "zh" ? zhTitle(input.title) : `${titleText} | ${headText.slice(0, 120)}`);
@@ -192,26 +263,32 @@ export function classifyInstrument(input: InstrumentGateInput): InstrumentGateRe
   const personnel = firstHit(vocab.personnel[language], operative);
   if (personnel)
     return result({ ...base, kind: "personnel", nature: found.nature, final: true, reason: "personnel", detail: `人事、表彰或许可：${personnel}` });
-  const individual = firstHit(vocab.individual_act[language], firstArticle);
+  // A decision on one company's case. Those on mining go to the 初筛: a few weigh as much as a rule (core/triage-answer.ts).
+  const individual = firstHit(vocab.individual_act[language], firstArticle),
+    // A regime approves its projects one by one, and names the company far into the sentence.
+    particular = individual || (vocab.addressee[language] && re(vocab.addressee[language]!).test(article)) ? { particular: true as const } : {};
   if (individual)
     return result({
       ...base,
-      kind: "individual_act",
+      ...particular,
+      kind: found.kind,
       nature: found.nature,
       final: true,
+      mining: relevant().mining,
       reason: "individual_act",
       detail: `个案行政行为：${individual.slice(0, 60)}`,
     });
 
-  const changeText = language === "zh" ? zhTitle(input.title) : `${titleText} ${foldText(input.excerpt.slice(0, 4000))}`;
+  const changeText = language === "zh" ? zhTitle(input.title) : `${titleText} ${foldText(input.text.slice(0, 4000))}`;
   const change =
     vocab.repeal[language] && re(vocab.repeal[language]!).test(language === "zh" ? changeText : firstArticle || changeText)
       ? "repeal"
       : vocab.amendment[language] && re(vocab.amendment[language]!).test(language === "zh" ? changeText : firstArticle || changeText)
         ? "amendment"
         : null;
-  const relevance = miningRelevance({ title: input.title, issuer: input.issuer, excerpt: input.excerpt.slice(0, 6000) }, language);
+  const relevance = relevant();
   return result({
+    ...particular,
     kind: found.kind,
     nature: found.nature,
     final: true,
@@ -222,12 +299,29 @@ export function classifyInstrument(input: InstrumentGateInput): InstrumentGateRe
   });
 }
 
+/** A stored document as its page prints it (core/metadata.ts), with its whole text: whoever asks the gate about one asks the same. */
+export const gateDocument = (
+  document: { originalTitle: string; documentNumber: string | null; issuer: string | null; instrumentType: string | null; jurisdiction: string | null },
+  text: string,
+  language: string | null,
+): InstrumentGateResult =>
+  classifyInstrument({
+    title: document.originalTitle,
+    number: document.documentNumber,
+    issuer: document.issuer,
+    documentType: document.instrumentType,
+    jurisdiction: document.jurisdiction,
+    text,
+    language,
+  });
+
 /** Chinese reader wording for each reason (dry run, audit and the private record; readers never see excluded items). */
 export const INSTRUMENT_GATE_REASON_ZH: Record<InstrumentGateReason, string> = {
   instrument: "正式公布的矿业相关法律文书",
+  upcoming: "即将出台：官方发布的矿业相关草案或征求意见稿",
   not_final: "草案、征求意见或预告，归资讯“政策监管”",
   not_normative: "公告、启事等非规范性文件",
-  personnel: "人事任免、表彰或行政许可",
+  personnel: "人事任免、表彰、活动冠名或行政许可",
   individual_act: "针对具体企业的个案行政行为",
   unknown_kind: "认不出法律文书种类",
   missing_number: "缺少正式文号的通知或公告",

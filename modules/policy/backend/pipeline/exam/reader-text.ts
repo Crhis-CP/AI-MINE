@@ -51,6 +51,7 @@ const RELATION: Record<LawRelation["relation"], string> = {
   implements: "依据",
   related: "相关文件",
 };
+const PROPOSED_RELATION: Partial<typeof RELATION> = { updates: "拟修改", corrects: "拟更正", repeals: "拟废止" };
 
 type Texts = Array<string | null | undefined | false>;
 const joined = (parts: Texts, by = " · ") => parts.filter(Boolean).join(by);
@@ -139,6 +140,7 @@ export function readerLines(brief: BriefBody, today: string): ReaderLine[] {
               project.company && `公司 ${project.company}`,
               project.minerals.length > 0 && `矿种 ${project.minerals.join("、")}`,
               `在哪 ${placeName(project.place)}`,
+              project.invest_by && `哪天前投够最低额 ${written(project.invest_by)}`,
             ],
             "；",
           ),
@@ -160,7 +162,7 @@ export function readerLines(brief: BriefBody, today: string): ReaderLine[] {
         !draft && `生效 ${effective ? written(effective) : "还没核实"}`,
         expires && `到期 ${written(expires)}`,
         ...(Object.keys(RELATION) as Array<LawRelation["relation"]>).map(
-          (relation) => related(relation).length > 0 && `${RELATION[relation]} ${related(relation).join("；")}`,
+          (relation) => related(relation).length > 0 && `${(draft && PROPOSED_RELATION[relation]) || RELATION[relation]} ${related(relation).join("；")}`,
         ),
         attachments.length > 0 && `附件 ${attachments.map(({ title }) => title).join("；")}`,
         ...brief.derived.map(({ value, how }) => `${written(value)} ${joined([use(value), how], "：")}`),

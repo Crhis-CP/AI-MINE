@@ -47,6 +47,6 @@ const NATURE_ORDER: Partial<Record<Card["nature"]["code"], number>> = { law: 3, 
  */
 export function importanceRank(card: Card): number {
   if (card.importance) return card.importance * 10;
-  const national = card.jurisdictions.some((j) => j.kind !== "subdivision") ? 4 : 0;
+  const national = card.jurisdictions.some((j) => j.kind === "subdivision") ? 0 : 4;
   return 21 + national + (NATURE_ORDER[card.nature.code] ?? 1);
 }

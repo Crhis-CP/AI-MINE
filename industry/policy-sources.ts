@@ -7,6 +7,8 @@ import data from "./policy-sources.json" with { type: "json" };
 export const POLICY_SOURCE_STATUSES = ["ready", "needs_reader", "needs_overseas", "blocked", "reference_only", "identity_pending"] as const;
 export type PolicySourceStatus = (typeof POLICY_SOURCE_STATUSES)[number];
 export const POLICY_SOURCE_TERMS = ["open", "reuse", "exempt", "restricted", "no_automation"] as const;
+/** The terms under which a source's full text, and a translation of it, may be shown here; a new source starts with that. */
+export const POLICY_FULLTEXT_TERMS: readonly (typeof POLICY_SOURCE_TERMS)[number][] = ["open"];
 /** core: an independent publisher; supplement: fills a gap; reference: consolidated text only, not new documents; duplicate: same documents as another entry. */
 export const POLICY_SOURCE_ROLES = ["core", "supplement", "reference", "duplicate"] as const;
 export const POLICY_SOURCE_TYPES = ["official_gazette", "law_database", "mining_rules", "related_rules", "local_rules", "policy_documents"] as const;

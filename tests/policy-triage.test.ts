@@ -13,14 +13,7 @@ import { readPolicyWorkflow, advancePolicyMaterial, discoverPolicyWorkflows, typ
 import { policyQueues } from "../modules/policy/backend/jobs.ts";
 import { classifyInstrument } from "../modules/policy/backend/core/instrument-gate.ts";
 import { regatePolicyDocuments, triageShadowReport } from "../modules/policy/backend/publication/policy-regate.ts";
-import {
-  checkTriage,
-  gateWithTriage,
-  triageParts,
-  triageWantsComplete,
-  TRIAGE_HEAD_CHARS,
-  type TriageResult,
-} from "../modules/policy/backend/domain/triage.ts";
+import { checkTriage, gateWithTriage, triageParts, triageWantsComplete, TRIAGE_CHARS, type TriageResult } from "../modules/policy/backend/domain/triage.ts";
 import { fixture } from "./policy-automation-fixture.ts";
 import { answer, triageReply } from "./policy-automation-provider.ts";
 
@@ -123,9 +116,17 @@ test("the text head is cut into numbered parts within the character budget", () 
   assert.ok(cut.every((p) => p.text.length <= 600));
   assert.equal(
     cut.reduce((n, p) => n + p.text.length, 0),
-    TRIAGE_HEAD_CHARS,
+    TRIAGE_CHARS,
   );
   assert.deepEqual(triageParts("  \n "), []);
+  // Where recitals go on for pages, their opening and what the instrument lays down.
+  const long = triageParts(
+    `Salta, 3 de noviembre de 2026\n${"Que consta en autos.\n".repeat(600)}EL MINISTRO RESUELVE:\nARTÍCULO 1°.- Fíjase el canon minero.\n${"x".repeat(9000)}`,
+  );
+  const shown = long.map((p) => p.text).join("\n");
+  assert.match(shown, /^Salta, 3 de noviembre de 2026\nQue consta/);
+  assert.match(shown, /RESUELVE:\nARTÍCULO 1°\.- Fíjase el canon minero\.\nx{600}/);
+  assert.ok(shown.replaceAll("\n", "").length <= TRIAGE_CHARS);
 });
 
 test("the answer replaces only the keyword reading of mining relevance; structural refusals and uncertain answers leave the gate alone", () => {
@@ -137,26 +138,37 @@ test("the answer replaces only the keyword reading of mining relevance; structur
     themes: [],
     evidence: [],
     reason_zh: "理由",
-    recipe: "policy-triage-1/x",
+    recipe: "policy-triage-2/x",
   });
   const housing = classifyInstrument({
     title: "RESOLUCIÓN N° 0839/2026",
     number: "0839/2026",
     issuer: "Instituto de Desarrollo Urbano y Vivienda",
-    excerpt: "VISTO el expediente; RESUELVE: ARTÍCULO 1°.- Adjudícase la vivienda. La Secretaría de Minería toma conocimiento. Minería.",
+    text: "VISTO el expediente; RESUELVE: ARTÍCULO 1°.- Adjudícase la vivienda. La Secretaría de Minería toma conocimiento. Minería.",
     language: "es",
   });
-  const draft = classifyInstrument({ title: "Proyecto de ley de minería", number: null, issuer: null, excerpt: "", language: "es" });
+  const draft = classifyInstrument({ title: "Proyecto de ley de minería", number: null, issuer: null, text: "", language: "es" });
   assert.equal(draft.reason, "not_final");
   assert.equal(gateWithTriage(draft, triage("mining_instrument")).publishable, false, "a draft stays out whatever the answer");
   const mining = gateWithTriage(housing, triage("not_mining"));
   assert.equal(mining.publishable, false);
   assert.equal(mining.reason, "not_mining");
   assert.match(mining.detail, /^AI 初筛：/);
-  assert.match(mining.recipe, /\+policy-triage-1\//);
+  assert.match(mining.recipe, /\+policy-triage-2\//);
   assert.equal(gateWithTriage(housing, triage("uncertain")), housing);
   assert.equal(gateWithTriage(housing, null), housing);
   assert.equal(gateWithTriage(housing, triage("not_instrument")).reason, "not_normative");
+  // A decision on one mining company that weighs as much as a rule is shown, and stays marked as what it is.
+  const permit = classifyInstrument({
+    title: "RESOLUCIÓN N° 0840/2026",
+    number: "0840/2026",
+    issuer: "Secretaría de Minería",
+    text: "RESUELVE: ARTÍCULO 1°.- Otórgase a la empresa Cobre Andino S.A. el permiso.",
+    language: "es",
+  });
+  assert.deepEqual([permit.publishable, permit.particular], [false, true]);
+  const shown = gateWithTriage(permit, triage("mining_instrument"));
+  assert.deepEqual([shown.publishable, shown.particular], [true, true]);
   assert.equal(triageWantsComplete(triage("mining_instrument")), true);
   assert.equal(triageWantsComplete({ ...triage("mining_instrument"), importance: 2 }), false);
   assert.equal(triageWantsComplete(triage("not_mining")), false);
@@ -196,7 +208,7 @@ test("a never-public document waits for triage; “not mining” keeps it hidden
   const [doc] = await sql`SELECT d.automatic_excluded,d.instrument_gate_hold FROM publication.policy_documents d
     JOIN publication.policy_ids i ON i.public_id=d.id WHERE i.kind='material' AND i.internal_id=${job.materialId}`;
   assert.equal(doc!.automatic_excluded, true);
-  assert.match(doc!.instrument_gate_hold.recipe, /policy-triage-1\//, "the hold names the triage, so it can be found and undone");
+  assert.match(doc!.instrument_gate_hold.recipe, /policy-triage-2\//, "the hold names the triage, so it can be found and undone");
   // The re-gate agrees with the publisher once enforced: --apply does not lift the triage hold.
   await regatePolicyDocuments({ mode: "apply" });
   const [still] = await sql`SELECT d.automatic_excluded FROM publication.policy_documents d

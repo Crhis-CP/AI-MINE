@@ -28,6 +28,8 @@ test("an operator lists documents, takes one down with a reason, and readers get
   assert.equal(down?.withdrawn, true);
   assert.equal(down?.publishing_paused, false);
   assert.equal(down?.title, null, "a document without a public edition has no title");
+  assert.equal(down?.interpretation, null);
+  assert.equal((await listAdminPolicies({ doc: A })).opened, null);
   assert.deepEqual(await mine("withdrawn"), [A]);
   await assert.rejects(ensureDocument(A), (error: unknown) => error instanceof PolicyReadError && error.status === 410);
   const [log] = await sql<{ actor: string; reason: string }[]>`

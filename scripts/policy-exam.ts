@@ -92,8 +92,9 @@ async function main() {
       { today: paper.day, triageEnforced: values.triage === "enforce", recognise },
       call,
     );
-    if (!record.policy) return { shown: false, state: record.state };
-    return { shown: true, lines: readerLines(briefAlone(readerPolicy(record.policy), paper.day), paper.day), state: record.state };
+    const { state, notes } = record;
+    if (!record.policy) return { shown: false, state, notes };
+    return { shown: true, lines: readerLines(briefAlone(readerPolicy(record.policy), paper.day), paper.day), state, notes };
   };
 
   if (values.check) {

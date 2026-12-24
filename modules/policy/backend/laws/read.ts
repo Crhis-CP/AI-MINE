@@ -15,7 +15,7 @@ import type { z } from "zod";
 import { cardOf, currentSnapshot, type Edition, ensureDocument, gathered, policyDetail, PolicyReadError, policyThread, type View, withCards } from "../read.ts";
 import { readerPolicy } from "../reader-copy.ts";
 import { combine, lawAnswer, reconcile, type Laws, type Library, type Reconciled } from "./combine.ts";
-import { type FindEntry, type Particulars, particularsOf, policyBrief, policyEntry } from "./from-policy.ts";
+import { type Particulars, particularsOf, policyBrief, policyEntry, sameRule } from "./from-policy.ts";
 import { registerBrief } from "./from-register.ts";
 import { progressView } from "./progress.ts";
 import { LAW_REGISTER, type Register } from "./register.ts";
@@ -179,15 +179,13 @@ export async function lawBrief(id: string, options: LawOptions = {}) {
   return lawAnswer(
     laws,
     now,
-    document
-      ? { ...registerBrief(document, entry, index, today), reports: await relatedNewsForPolicy(document.url) }
-      : await libraryBrief(id, entry, (policyId) => laws.byId.get(policyId)),
+    document ? { ...registerBrief(document, entry, index, today), reports: await relatedNewsForPolicy(document.url) } : await libraryBrief(id, entry, laws),
   );
 }
-async function libraryBrief(id: string, entry: LawEntry, find: FindEntry) {
+async function libraryBrief(id: string, entry: LawEntry, { byId, reading }: Laws) {
   const policy = await policyDetail(id);
   const thread = policy.thread_id ? (await policyThread(policy.thread_id)).policies.map((card) => card.id) : [];
-  return policyBrief(policy, entry, find, thread);
+  return policyBrief(policy, entry, reading.today, (policyId) => byId.get(policyId), [...thread, ...sameRule(entry, byId.values())]);
 }
 
 /** 要人来看的两件：官网换了内容的，和认不准是哪一份的。 */

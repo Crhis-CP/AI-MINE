@@ -8,64 +8,47 @@ export function translate(part: { format: string; source: string }) {
 export function fulltextReply(input: Payload) {
   return { parts: input.parts.map((part: Payload) => ({ sourceHash: part.sourceHash, zh: translate(part) })) };
 }
-/** One interpret delta citing the first part of every provision in the request (no numbers, so code can verify it). */
+/** “p12” → 乙丙: a word of its own for every part, with no number in it that code would look for in the original. */
+const wordFor = (ref: string) => ref.replace(/\D/g, "").replace(/\d/g, (digit) => "甲乙丙丁戊己庚辛壬癸"[Number(digit)]!);
+/** What is said of every provision of the request, quoting its first part: one duty of the first one, a point of each. */
 export function interpretReply(input: Payload) {
-  // At most 16 main points per reply, as the schema allows.
-  const provisions = input.provisions.filter((p: Payload) => p.parts.length).slice(0, 16);
-  const evidence = provisions.map((p: Payload, index: number) => ({ id: `e${index + 1}`, part_id: p.parts[0].ref, quote: p.parts[0].text.slice(0, 200) }));
-  const first = evidence[0]?.id;
-  const known = (value: string) => ({ value, basis: "原文", evidence_ids: [first] });
-  const unknown = { value: "unknown", basis: null, evidence_ids: [] };
+  const provisions = input.provisions.filter((provision: Payload) => provision.parts.length);
+  const quotes = (provision: Payload) => [{ part: provision.parts[0].ref, quote: provision.parts[0].text.slice(0, 200) }];
+  const first = provisions[0];
   return {
-    title_zh: "合成矿业规章",
     relevance: "relevant",
-    relevance_evidence_ids: [first],
-    legal_state: {
-      nature: known("regulation"),
-      legislative_stage: known("published"),
-      publication: { ...known("published"), time: null },
-      enforcement: { ...unknown, arrangements: [] },
-      applicability: [],
-      deadlines: [],
-      repeal: unknown,
-    },
-    main_points: provisions.map((p: Payload, index: number) => ({
-      text: p.change === "modified" ? "条款要求已修改" : "矿业规定要点",
-      clause_ref: p.label ?? "原文",
-      evidence_ids: [evidence[index].id],
-    })),
-    impacts: [
+    title_zh: input.title_wanted ? "合成矿业规章" : null,
+    project: null,
+    rules: [] as Payload[],
+    duties: [
       {
-        id: "impact1",
         theme: "safety_environment",
-        region: "AR",
-        legal_actor: "矿权人",
-        affected_actor: "矿权人",
-        activity: "矿业生产",
+        who: "矿权人",
+        modality: "must",
+        action: `遵守规定${wordFor(first.parts[0].ref)}`,
+        when: null,
+        otherwise: null,
         condition: "符合原文条件",
-        effect_mode: "direct",
-        impact: "适用原文规定",
-        deadline: null,
         exceptions: "保留原文例外",
-        evidence_ids: [first],
+        quotes: quotes(first),
       },
     ],
-    relationships: [],
-    dynamic_zh: input.mode === "amendment" ? "本次修订改变了相关条款。" : "矿业活动适用本规定。",
-    gaps: [],
-    evidence,
+    dates: [] as Payload[],
+    points: provisions.map((provision: Payload) => ({ text: `矿业规定要点${wordFor(provision.parts[0].ref)}`, quotes: quotes(provision) })),
+    relations: [] as Payload[],
+    open: [] as Payload[],
   };
 }
+export const headlineReply = (input: Payload) => ({
+  headline_zh: "合成矿业规章的要点",
+  summary_zh: "矿业活动适用这份规章。",
+  first: input.facts.map((line: string) => line.split(" ")[0]),
+});
 export function verifyReply(input: Payload, verdict: (claim: Payload) => string = () => "supports") {
   return {
-    judgments: input.claims.map((claim: Payload) => {
+    checks: input.claims.map((claim: Payload) => {
       const value = verdict(claim);
-      return {
-        claim_id: claim.id,
-        verdict: value,
-        quotes: value === "not_applicable" ? [] : [{ part_id: input.parts[0].ref, quote: input.parts[0].text.slice(0, 200) }],
-        reason: "合成provider判断",
-      };
+      return { id: claim.id, verdict: value, text_says: value === "supports" ? null : "合成 provider 的判断" };
     }),
   };
 }
@@ -86,5 +69,6 @@ export function answer(input: Payload): Payload {
   if (input.document && !input.phase) return triageReply(input);
   if (!input.phase) return fulltextReply(input);
   if (input.phase === "interpret") return interpretReply(input);
+  if (input.phase === "headline") return headlineReply(input);
   return verifyReply(input);
 }

@@ -179,7 +179,7 @@ test("an Argentine law read by rules alone: the days of its procedure, one of th
     "进度｜还没生效",
     "进度｜2026年12月4日公布 · 2027年1月13日生效",
     "文件信息｜签署 2026年12月3日",
-    "文件信息｜修改了 Ley N° 24.196；矿业法典 · 第22条",
+    "文件信息｜修改了 Ley N° 24.196；矿业法典（Ley N° 1.919） · 第22条",
     "文件信息｜2027年1月13日 生效：原文未写明施行日，按《民商法典》第5条推算",
   ])
     assert.ok(ahead.includes(line), `${line}\n${ahead.join("\n")}`);
@@ -255,10 +255,12 @@ test("every kind of change, duty and day that a full interpretation can hold", (
         rule("纸质申报", "removed", "一式三份", null),
         rule("申报", "changed", null, "每季度一次"),
         rule("管辖", "restated", null, "由矿业秘书处管"),
+        // Where the quote stands in this document is not its place in the older one.
+        rule("登记期限", "changed", "30 天", "60 天", { target: { citation: "Ley 24.585", clause: null } }),
       ];
       policy.scope = {
         kind: "project",
-        project: { name: "示例项目", company: "示例公司", minerals: ["li", "cu"], investment: "6.13 亿美元", invest_by: null, evidence_ids },
+        project: { name: "示例项目", company: "示例公司", minerals: ["li", "cu"], investment: "6.13 亿美元", invest_by: "2028年9月1日", evidence_ids },
       };
       policy.legal_state.enforcement.arrangements = [];
       policy.legal_state.deadlines = [
@@ -281,11 +283,12 @@ test("every kind of change, duty and day that a full interpretation can hold", (
     "页首｜阿根廷 · 总统令 9/2026",
     "标题｜示例：特许费提到 5%",
     "接下来｜到 2026年12月31日 矿业企业：提交申请",
-    "接下来｜最迟2027年6月30日 达到新标准（条件：已取得资格）（推算：按收到通知那天推算）",
+    "接下来｜最迟2027年6月30日 达到新标准（条件：已取得资格）",
     "接下来｜2027年7月8日 备案截止",
-    "这个项目｜示例项目；投资额 6.13 亿美元；公司 示例公司；矿种 锂、铜；在哪 阿根廷",
+    "这个项目｜示例项目；投资额 6.13 亿美元；公司 示例公司；矿种 锂、铜；在哪 阿根廷；哪天前投够最低额 2028年9月1日",
     "变了什么｜特许费：原来 3%；改成 5%（锂和铜；第1条）",
     "变了什么｜原来的条文：Ley 24.196 · 第22条",
+    "变了什么｜原来的条文：Ley 24.585",
     "变了什么｜登记费：以前没有；改成 每份 100 比索（第1条）",
     "变了什么｜纸质申报：原来 一式三份；改成 取消（第1条）",
     "变了什么｜申报：改成 每季度一次（第1条）",

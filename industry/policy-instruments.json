@@ -1,6 +1,6 @@
 {
-  "$comment": "TASK-0576（Owner 2026-11-07）：法规线只收正式公布的法律文书。本文件是程序判定（不调用模型）用的唯一词表：文书种类、未定稿与非规范性标记、人事与个案行为、矿业相关机关与矿业词。正则按不区分大小写、去掉重音后的文字匹配；中文按原字匹配。改动须同步 tests/policy-instrument-gate.test.ts。",
-  "version": "policy-instruments-1",
+  "$comment": "TASK-0576（Owner 2026-11-07）：法规线收正式公布的法律文书；TASK-0664（Owner 2026-11-13）起，upcoming 里列出的国家另收官方发布的草案、征求意见稿和法案本身，单列为“即将出台”。本文件是程序判定（不调用模型）用的唯一词表：文书种类、未定稿与非规范性标记、人事与个案行为、矿业相关机关与矿业词。正则按不区分大小写、去掉重音后的文字匹配；中文按原字匹配。改动须同步 tests/policy-instrument-gate.test.ts。",
+  "version": "policy-instruments-2",
   "kinds": [
     { "kind": "resolucion_conjunta", "nature": "regulation", "language": "es", "pattern": "\\bresolucion(?:es)?\\s+conjunta" },
     { "kind": "decision_administrativa", "nature": "regulation", "language": "es", "pattern": "\\bdecision\\s+administrativa" },
@@ -18,12 +18,17 @@
     { "kind": "zh_amendment_decision", "nature": "amendment", "language": "zh", "pattern": "关于(?:修改|修订|废止|废除|宣布失效)[^，。]{0,80}的决定$" },
     { "kind": "zh_regulation", "nature": "regulation", "language": "zh", "pattern": "(?:条例|规定|办法|细则|规则)(?:（[^）]{0,20}）)?$" },
     { "kind": "zh_law", "nature": "law", "language": "zh", "pattern": "(?<![办方做算手写说用看想])法(?:（[^）]{0,20}）)?$" },
-    { "kind": "zh_order", "nature": "regulation", "language": "zh", "pattern": "令(?:（?第\\s*\\d+\\s*号）?)?$|第\\s*\\d+\\s*号令$" },
+    {
+      "kind": "zh_order",
+      "nature": "regulation",
+      "language": "zh",
+      "pattern": "令(?:（?第\\s*\\d+\\s*号）?)?$|第\\s*\\d+\\s*号令$|^(?:(?!关于|贯彻|根据|按照|落实|施行|实施)[^，。]){2,40}令（?第\\s*\\d+\\s*号）?"
+    },
     {
       "kind": "zh_normative_notice",
       "nature": "notice",
       "language": "zh",
-      "pattern": "的(?:通知|意见|公告)$",
+      "pattern": "的(?:(?:补充|紧急|联合|指导性?|实施|若干|暂行)*(?:通知|意见)|(?:补充)?公告)(?:（[^）]{0,20}）)?$",
       "requires_number": "〔\\d{4}〕\\s*\\d+\\s*号|\\[\\d{4}\\]\\s*\\d+\\s*号|〔\\d{4}〕第?\\d+号|\\d{4}年第\\s*\\d+\\s*号"
     }
   ],
@@ -52,6 +57,50 @@
       "\\brequest\\s+for\\s+comments?\\b"
     ]
   },
+  "upcoming": {
+    "jurisdictions": ["AR", "CN"],
+    "kinds": [
+      { "kind": "proyecto_de_ley", "language": "es", "pattern": "\\b(?:ante)?proyecto\\s+de\\s+ley\\b|\\bpropuesta\\s+de\\s+ley\\b" },
+      {
+        "kind": "proyecto",
+        "language": "es",
+        "pattern": "\\b(?:ante)?proyecto\\s+(?:normativo|de\\s+[“\"«']?(?:decreto|resolucion|disposicion|reglament\\w+|ordenanza|normas?|normativa|codigo))\\b|\\bpropuesta\\s+de\\s+[“\"«']?(?:reglamento|normas?|normativa|resolucion)\\b"
+      },
+      {
+        "kind": "zh_draft_for_comment",
+        "language": "zh",
+        "pattern": "(?:法|法典|条例|规定|规则|办法|细则|规程|规范|标准|基准|准则|目录|名录|制度|通知|意见|公告|决定|方案|规划|指南|要求|条件|清单|措施|指标)(?:等\\d+项[^（）()，。]{0,20})?[（(]?[^（）()，。]{0,12}征求意见稿|征(?:求|集)[^，。]{0,100}?(?:法|法典|条例|规定|规则|办法|细则|规程|规范|标准|基准|准则|目录|名录|制度)(?:[（(][^（）()]{0,30}[）)])?的?(?:修改|修订|制定|完善)?的?意见|(?:法|法典|条例|规定|规则|办法|细则|规程|规范|标准|基准|准则|目录|名录|制度)(?:[（(][^（）()]{0,30}[）)])?公开征求(?:社会)?(?:公众)?意见"
+      },
+      {
+        "kind": "zh_draft",
+        "language": "zh",
+        "pattern": "(?:法|法典|条例|规定|规则|办法|细则|规程|规范|标准|基准|准则|目录|名录|制度|通知|意见|公告|决定|方案|规划|指南|要求|条件|清单|措施|指标)[（(]?[^（）()，。]{0,12}(?:草案|送审稿|讨论稿|审议稿)"
+      }
+    ],
+    "not": {
+      "es": ["\\b(?:rechazase|archivase|retirase|dejase\\s+sin\\s+efecto)\\b", "\\bsesiones\\s+extraordinarias\\b"],
+      "zh": ["(?:说明|解读|问答|答记者问|情况|汇总|综述)$", "意见(?:的?(?:采纳|处理|吸收|反馈|汇总))|(?:采纳|吸收采纳)情况|征求意见(?:的)?(?:情况|结果)"]
+    },
+    "puts_forward": {
+      "es": {
+        "draft": "\\b(?:(?:el|los|del|al|dich[oa]s?|siguientes?|present[ea]s?|adjunt[oa]s?)\\s+(?:texto\\s+del\\s+)?(?:(?:citad|mencionad|referid|adjunt)[oa]s?\\s+)?(?:ante)?proyectos?\\s+(?:normativos?\\b|de\\s+[“\"«']?(?:ley(?:es)?|decretos?|resolucion(?:es)?|disposicion(?:es)?|reglament\\w+|ordenanzas?|normas?|normativas?|codigos?|modificacion\\w*)\\b)|(?:la|dicha|de\\s+la)\\s+propuesta\\s+de\\s+[“\"«']?(?:ley|reglamento|normas?|normativa|resolucion)\\b)",
+        "attached": "\\b(?:(?:ante)?proyecto|propuesta)\\s+(?:normativos?\\b|de\\s+[“\"«']?(?:ley(?:es)?|decretos?|resolucion(?:es)?|disposicion(?:es)?|reglament\\w+|ordenanzas?|normas?|normativas?|codigos?|modificacion\\w*)\\b)[^.;|]{0,240}?\\b(?:que|cuyo\\s+texto)\\s*,?\\s*(?:como|en|obra|se\\s+(?:adjunta|acompana|agrega|incorpora))\\b[^.;|]{0,40}?\\banexo\\b",
+        "shows": "^(?:(?:asimismo|en\\s+consecuencia)\\s*,?\\s*)?(?:(?:(?:som[ei]t|pon|hag)[a-z]*se|d[ae]n?se)\\s+(?:[^.;|]{0,160}?\\s)?(?:a|en)\\s+(?:(?:el|la|una?|los|las)\\s+)?(?:(?:procedimiento|proceso|instancia|periodo|etapa)\\s+de\\s+)?(?:consulta|consideracion|conocer|conocimiento|publicidad|disposicion|elaboracion|participacion|audiencia|opinion)\\b|(?:difund|publi[cq]|divulg|exhib|recib)[a-z]*se\\b|(?:convoc|llam|invit)[a-z]*se\\s+a\\b|(?:declar|dispon|inici|abr|habilit|establec|fij)[a-z]*se\\s+(?:por\\s+[^,.;|]{1,60},?\\s+)?(?:[^\\s.;|]+\\s+){0,3}?(?:apertura|inicio|realizacion|consulta|publicacion|difusion|procedimiento|proceso|instancia|recepcion|plazo|periodo|elaboracion|participacion|sometimiento)\\b|(?:prorrog|ampli|extiend)[a-z]*se\\b[^.;|]{0,160}?\\b(?:consulta|participacion|elaboracion\\s+participativa|recepcion)\\b|(?:elev|remit|envi|gir)[a-z]*se\\b[^.;|]{0,120}?\\b(?:congreso|legislatura|camara|poder\\s+legislativo)\\b)",
+        "does_otherwise": "^(?:(?:asimismo|en\\s+consecuencia)\\s*,?\\s*)?(?:(?:aprueb|aprob|promulg|observ|vet|ratific|rechaz|archiv|retir|cre[ae]|encom|encarg|instruy|orden|facult|autoriz|deleg|design|constit|conform|integr|dej|derog|modific|sustit)[a-z]*se\\b|(?:da|de|declar|teng)[a-z]*se\\s+(?:por\\s+)?(?:conclui|cerrad|finaliz|culmin|cumplid|cumpliment|terminad|agotad|clausurad)|\\S+se\\s+(?:a\\s+conocer\\s+|(?:a\\s+la|al)\\s+(?:honorable\\s+)?(?:congreso|legislatura)[^.,;|]{0,40}?\\s)?(?:la|el|las|los)\\s+(?:opinion(?!\\s+de\\s+la\\s+ciudadania)|informe|dictamen|nota|respuesta|observaciones)\\b)"
+      }
+    },
+    "spoken_of": {
+      "es": [
+        "\\b(?:ante)?proyectos?\\s+(?:normativos?\\b|de\\s+[“\"«']?(?:ley(?:es)?|decretos?|resolucion(?:es)?|disposicion(?:es)?|reglament\\w+|ordenanzas?|normas?|normativas?|codigos?|modificacion\\w*)\\b)|\\banteproyectos?\\b",
+        "\\bpropuestas?\\s+de\\s+[“\"«']?(?:ley|reglamento|normas?|normativa|resolucion)\\b",
+        "\\bapruebase\\b[^.|]{0,80}?\\b(?:procedimiento|reglamento|regimen|instructivo|manual|protocolo)\\b[^.|]{0,60}?\\b(?:consulta|audiencia)\\s+publica\\b",
+        "^(?:da|de|declar|teng)[a-z]*se\\s+(?:por\\s+)?(?:conclui|cerrad|finaliz|culmin|cumplid|cumpliment|terminad|agotad|clausurad)[a-z]*\\b[^.;|]{0,120}?\\b(?:(?:consulta|audiencia)\\s+publica|elaboracion\\s+participativa|participacion\\s+(?:ciudadana|publica))\\b",
+        "(?<!\\b(?:sera|seran|sea|sean|ser|estar?|previa(?:mente)?\\s+a\\s+ser)\\s+(?:previamente\\s+)?)\\b(?:sometid|puest|difundid|tratad)[oa]s?\\s+(?:previamente\\s+|oportunamente\\s+)?(?:a|en)\\s+(?:la\\s+|el\\s+)?(?:procedimiento\\s+de\\s+|proceso\\s+de\\s+)?(?:consulta|audiencia|participacion|elaboracion)\\s+(?:publica|ciudadana|participativa)\\b",
+        "\\b(?:tras\\s+la|resultantes?\\s+de\\s+la|surgid[oa]s?\\s+de\\s+la|producto\\s+de\\s+la)\\s+(?:consulta|audiencia)\\s+publica\\b",
+        "^aprueb[a-z]*se\\b[^.;|]{0,240}?\\b(?:previa|luego\\s+de\\s+la)\\s+(?:consulta|audiencia)\\s+publica\\b"
+      ]
+    }
+  },
   "not_normative": {
     "es": [
       "\\bedicto\\b",
@@ -67,7 +116,18 @@
       "\\baviso\\s+oficial\\b",
       "\\bfe\\s+de\\s+erratas\\b"
     ],
-    "zh": ["批复$", "函$", "名单", "公示", "招聘", "录用", "中标", "采购"],
+    "zh": [
+      "批复$",
+      "函$",
+      "名单",
+      "公示",
+      "招聘",
+      "录用",
+      "中标",
+      "采购",
+      "(?:拍卖|挂牌|招标)(?:出让)?(?![^，。]*(?:事项|管理|规范|工作|规定))[^，。]{0,30}公告$",
+      "^[^，。]{2,20}(?:部|局|厅|院|委|府|会|署|室)(?:联合)?(?:印发|发布|出台|公布)(?!的)[^，。]{2,}(?:条例|规定|办法|细则|规则|法)(?:（[^）]{0,20}）)?$"
+    ],
     "en": ["\\bpublic\\s+hearing\\b", "\\bmeeting\\b", "\\bsunshine\\s+act\\b", "\\bagency\\s+information\\s+collection\\b"]
   },
   "personnel": {
@@ -76,7 +136,10 @@
       "\\bdase\\s+por\\s+designad",
       "\\bdesignacion(?:es)?\\b",
       "\\bnombramiento",
-      "\\bacept(?:a|e)se\\s+la\\s+renuncia",
+      "\\b(?:acept(?:a|e)se|aceptar|dase\\s+por\\s+aceptad[ao]s?)\\b[^.|]{0,80}\\brenuncias?\\b",
+      "\\| (?:designar|nombrar|nombrase)\\b",
+      "\\bdeclar(?:a|e)(?:se|r)\\s+de\\s+interes\\b[^.|]{0,250}\\b(?:jornadas?|congresos?|expo\\w*|ferias?|eventos?|seminarios?|simposios?|encuentros?|cursos?|talleres|foros?|festival\\w*|muestras?|rondas?\\s+de\\s+negocios)\\b",
+      "\\bauspici(?:ase|ese|ar)\\b",
       "\\bdase\\s+por\\s+concluid",
       "\\bprorrogase\\s+(?:la|las)\\s+designacion",
       "\\basignase\\s+(?:transitoriamente|con\\s+caracter)",
@@ -87,6 +150,7 @@
     "zh": [
       "任免",
       "任命",
+      "(?:同志|先生|女士)[^，。]{0,12}(?:任职|职务)",
       "免去",
       "免职",
       "表彰",
@@ -103,15 +167,19 @@
   },
   "individual_act": {
     "es": [
-      "^(?:otorgase|concedese|adjudicase|autorizase|apruebase|inscribase|registrase)\\b[^.]{0,200}(?:a\\s+la\\s+empresa|a\\s+la\\s+firma|a\\s+favor\\s+de|\\bs\\.\\s?a\\.|\\bs\\.\\s?r\\.\\s?l\\.|\\bs\\.\\s?a\\.\\s?u\\.)"
+      "^(?:otorgu?|conced|adjudi(?:c|qu)|autori[zc]|apr(?:ue|o)b|inscrib|registr|ren(?:ue|o)v|prorrogu?|transf(?:ie|e)r|apli(?:c|qu)|impon|rescind|cancel|suspend|habilit|intim)(?:[ae]n?se|[aei]r)\\b(?:[^.]|\\.(?=\\d)){0,200}?(?:\\b(?:a|de|por)\\s+la\\s+(?:empresa|firma|sociedad|razon\\s+social)\\b|\\ba\\s+favor\\s+de\\b|\\bs\\.\\s?a\\.|\\bs\\.\\s?r\\.\\s?l\\b|\\bs(?:au?|as|rl)\\b|\\bu\\.?t\\.?e\\b)",
+      "^(?:rechaz(?:ase|ar|ese)|desestim(?:ase|ar|ese)|hacese\\s+lugar|hacer\\s+lugar)\\b[^.]{0,160}\\b(?:recursos?|reclamos?|denuncias?)\\b"
     ]
   },
+  "addressee": {
+    "es": "\\bc\\.?u\\.?i\\.?t\\b[^0-9;]{0,12}[0-9]{2}\\s?-?\\s?[0-9]{8}\\s?-?\\s?[0-9]\\b"
+  },
   "amendment": {
-    "es": "\\b(?:modificanse|modificase|sustituyese|sustituyense|incorporase|incorporanse|reemplazase)\\b",
+    "es": "^(?:modificar|sustituir|incorporar|reemplazar)\\b|\\b(?:modificanse|modificase|sustituyese|sustituyense|incorporase|incorporanse|reemplazase)\\b",
     "zh": "关于(?:修改|修订)[^，。]{0,80}的决定"
   },
   "repeal": {
-    "es": "\\b(?:derogase|deroganse|abrogase|abroganse)\\b",
+    "es": "^(?:derogar|abrogar)\\b|\\b(?:derogase|deroganse|abrogase|abroganse)\\b",
     "zh": "关于(?:废止|废除|宣布失效)[^，。]{0,80}的决定"
   },
   "mining_issuers": [

@@ -13,7 +13,7 @@ import { sha256 } from "@amp/backend/lib/ids";
 import { readAnswer, type RecognitionMode, requestRecognition } from "@amp/backend/providers/deepseek-ocr";
 import { chatRequestBody } from "@amp/backend/providers/llm";
 import { beijingDate } from "@amp/contracts/time";
-import { normalizeSourceTime } from "@amp/contracts/time-assertion";
+import { listAdminPolicies } from "../modules/policy/backend/admin.ts";
 import { advancePolicyMaterial, discoverPolicyWorkflows, type PolicyAutomationPorts, readPolicyWorkflow } from "../modules/policy/backend/domain/automation.ts";
 import { capturePolicyMaterial } from "../modules/policy/backend/domain/capture.ts";
 import { loadPolicyInterpretation } from "../modules/policy/backend/domain/interpretation-runtime.ts";
@@ -117,13 +117,13 @@ async function published(input: FixtureDocument, link?: string) {
   return { f, status: row.status, requests, policy: await shown(link ?? f.url) };
 }
 /** The page of the exam: the same original through the chain, answered by the same replies. */
-async function sat(f: Awaited<ReturnType<typeof documentFixture>>) {
+async function sat(f: Awaited<ReturnType<typeof documentFixture>>, terms: "restricted" | "open") {
   const record = await readerRecord(
     { url: f.url, body: f.body, mediaType: f.mediaType, listedOn: f.listedOn, files: f.files },
     {
       today,
       triageEnforced: true,
-      sources: [{ id: f.sourceId, collect: { config: f.config } as never }],
+      sources: [{ id: f.sourceId, terms, collect: { config: f.config } as never }],
       recognise: async (file) => {
         const read = async (mode: RecognitionMode) => readAnswer((await requestRecognition(file.body, mode, "synthetic-only")).response)!;
         return fileRecognition(await read("text_recognition"), await read("rich_layout_recognition"));
@@ -145,7 +145,7 @@ const words = (requests: readonly Asked[]) =>
 async function parity(input: FixtureDocument, link?: string) {
   asked = [];
   const site = await published(input, link);
-  const exam = await sat(site.f);
+  const exam = await sat(site.f, input.restricted ? "restricted" : "open");
   assert.deepEqual(words(exam.requests), words(site.requests), "the model is asked the same things in the same words");
   assert.equal(!!exam.policy, !!site.policy, `both show it or neither: ${exam.record.state} / ${site.status}`);
   if (!site.policy || !exam.policy) return { ...exam, site, lines: [] };
@@ -162,54 +162,43 @@ const text = (lines: readonly ReaderLine[]) => lines.map((line) => `${line.secti
 
 /** A decree whose every paragraph is its own: what the site has translated before, it does not ask for again. */
 const decree = (number: string): FixtureDocument => ({
+  restricted: true,
   title: `Régimen de Incentivo para Grandes Inversiones Mineras. Decreto ${number}. Modificación`,
   number,
   body: `Ciudad de Buenos Aires, 03/11/2026. Decreto ${number}
 ARTÍCULO 1°.- Por el Decreto ${number}, sustitúyese el artículo 22 de la Ley N° 24.196 de Inversiones Mineras por el siguiente: "Las provincias no podrán percibir regalías mineras superiores al tres por ciento (3%)".
-ARTÍCULO 2°.- El Decreto ${number} entrará en vigencia el 2026-11-15.
+ARTÍCULO 2°.- El presente Decreto ${number} entrará en vigencia el 15 de noviembre de 2026.
 ARTÍCULO 3°.- Las empresas mineras alcanzadas por el Decreto ${number} presentarán la declaración jurada hasta el ${DEADLINE}.`,
   language: "es",
   jurisdiction: "AR",
   type: "decreto",
   date: listed,
 });
-const time = (raw: string, meaning: "effective" | "deadline" | "published") =>
-  normalizeSourceTime(
-    { meaning, raw, local_date: raw, local_time: null, utc: null, timezone: null, precision: "date", basis: "原文", condition_text: null },
-    { instantBasis: null, timezoneEvidence: null },
-  );
 /** An interpretation with something under every heading of the page, each quoted from the parts sent. */
 function fullReply(input: Payload): Payload {
   if (input.phase !== "interpret") return answer(input);
-  const reply: Payload = interpretReply(input);
   const quoted = (words: string) => {
     const part = input.provisions.flatMap((provision: Payload) => provision.parts).find((row: Payload) => row.text.includes(words));
-    const id = `e${reply.evidence.length + 1}`;
-    reply.evidence.push({ id, part_id: part.ref, quote: words });
-    return [id];
-  };
-  const force = quoted("entrará en vigencia el 2026-11-15");
-  reply.legal_state.enforcement = {
-    value: "whole",
-    basis: "原文",
-    evidence_ids: force,
-    arrangements: [
-      {
-        time: time("2026-11-15", "effective"),
-        text: "2026 年 11 月 15 日起施行",
-        scope: "全部条款",
-        occurrence: "planned",
-        condition: null,
-        evidence_ids: force,
-      },
-    ],
+    return part ? [{ part: part.ref, quote: words }] : [];
   };
   const filing = quoted(`presentarán la declaración jurada hasta el ${DEADLINE}`);
-  reply.legal_state.deadlines = [
-    { time: time(DEADLINE, "deadline"), text: "提交宣誓声明", scope: "矿业企业", occurrence: "planned", condition: "已取得资格", evidence_ids: filing },
-  ];
-  reply.gaps = ["省级细则尚未公布。"];
-  return reply;
+  return {
+    ...interpretReply(input),
+    rules: [
+      {
+        item: "省级矿业权利金上限",
+        change: "changed",
+        now: "不得超过 3%",
+        before: null,
+        before_quotes: [],
+        applies_to: null,
+        target: { citation: "Ley N° 24.196", clause: "第22条" },
+        quotes: quoted("no podrán percibir regalías mineras superiores al tres por ciento (3%)"),
+      },
+    ],
+    dates: [{ kind: "file_until", date: DEADLINE, what: "提交宣誓声明", who: "矿业企业", condition: null, quotes: filing }],
+    open: [{ text: "省级细则尚未公布", quotes: filing }],
+  };
 }
 
 test("a decree with the full interpretation reads the same in the exam as on the site", async () => {
@@ -217,8 +206,34 @@ test("a decree with the full interpretation reads the same in the exam as on the
   const { record, lines } = await parity(decree("900/2026"));
   assert.equal(record.complete, true, record.state);
   const page = text(lines);
-  for (const words of ["要点｜矿业规定要点", "谁要做什么｜", "2026年11月15日生效", zhDay(DEADLINE), "要留意的｜省级细则尚未公布"])
+  for (const words of [
+    "省级矿业权利金上限",
+    "不得超过 3%",
+    "要点｜矿业规定要点",
+    "谁要做什么｜",
+    "2026年11月15日生效",
+    zhDay(DEADLINE),
+    "提交宣誓声明",
+    "要留意的｜省级细则尚未公布",
+  ])
     assert.ok(page.includes(words), `${words}\n${page}`);
+});
+
+test("a translation is bought only where one may be shown, and the interpretation reads the same without", async () => {
+  replies = fullReply;
+  const translations = (requests: readonly Asked[]) => requests.filter(({ messages }) => JSON.parse(messages.at(-1)!.content).parts?.[0]?.sourceHash);
+  const { restricted: _, ...open } = decree("907/2026");
+  const permitted = await parity(open),
+    refused = await parity(decree("908/2026"));
+  assert.ok(translations(permitted.requests).length > 0);
+  assert.equal(translations(refused.requests).length, 0);
+  for (const [shown, mode] of [
+    [permitted, "ai_translation"],
+    [refused, undefined],
+  ] as const)
+    assert.deepEqual([shown.site.policy!.reading?.mode, shown.policy!.reading?.mode], [mode, mode]);
+  const same = (lines: readonly ReaderLine[]) => text(lines).replaceAll(/90[78]\/2026|automation-\d+/gu, "…");
+  assert.equal(same(refused.lines), same(permitted.lines));
 });
 
 test("a law the 初筛 finds of little weight stops at the basic facts, with its procedure dates and what it amends", async () => {
@@ -245,6 +260,7 @@ En uso de las facultades conferidas por el artículo 99, inciso 3, de la CONSTIT
 test("a Chinese notice needs no translation and reads the same", async () => {
   replies = answer;
   const { record, requests } = await parity({
+    restricted: true,
     title: "自然资源部关于规范矿业权出让登记的通知",
     number: "自然资规〔2026〕9号",
     body: "各省、自治区、直辖市自然资源主管部门：\n一、矿业权出让应当进入公共资源交易平台。\n二、本通知自印发之日起施行，有效期五年。",
@@ -254,7 +270,7 @@ test("a Chinese notice needs no translation and reads the same", async () => {
     date: listed,
   });
   assert.equal(record.complete, true, record.state);
-  assert.equal(requests.length, 2, "the 初筛 and the interpretation");
+  assert.equal(requests.length, 5, "the 初筛; the interpretation, the headline and what a second reading makes of each");
 });
 
 test("both keep out what is no mining instrument, before anything else is paid for", async () => {
@@ -264,15 +280,31 @@ test("both keep out what is no mining instrument, before anything else is paid f
   assert.equal(requests.length, 1);
 });
 
-test("an interpretation that code refuses leaves both at the basic facts", async () => {
+test("one statement that the original does not bear out is left out of both; when none stands, both stay at the basic facts", async () => {
+  const misquoted = (rows: Payload[]) => rows.map((row) => ({ ...row, quotes: [{ part: null, quote: "palabras que el decreto no dice" }] }));
+  replies = (input) => (input.phase === "interpret" ? { ...fullReply(input), rules: misquoted(fullReply(input).rules) } : answer(input));
+  const one = await parity(decree("902/2026"));
+  assert.equal(one.record.complete, true, one.record.state);
+  assert.doesNotMatch(text(one.lines), /省级矿业权利金上限/);
+  assert.match(text(one.lines), /提交宣誓声明/);
+  // The operator sees what was left out and why, and that this is no finding about the original.
+  const leftOut = (await listAdminPolicies({ doc: one.site.policy!.id })).opened!;
+  assert.deepEqual([leftOut.status, leftOut.models, leftOut.unread, leftOut.dropped.length], ["verified", ["synthetic-model"], [], 1]);
+  assert.match(leftOut.dropped[0]!.item, /省级矿业权利金上限/);
+  assert.match(leftOut.dropped[0]!.reason, /原文/);
+  assert.match(one.record.notes.join("\n"), /^解读留下 \d+ 条，去掉 1 条\n去掉“省级矿业权利金上限.*”：.*原文/, "so does whoever reads the exam's report");
+  const [listed] = (await listAdminPolicies({ q: one.site.policy!.id })).items;
+  assert.deepEqual(listed!.interpretation, { kept: leftOut.kept, dropped: 1 });
+
   replies = (input) => {
-    const reply = fullReply(input);
-    if (input.phase === "interpret") reply.evidence[0].quote = "palabras que el decreto no dice";
-    return reply;
+    if (input.phase !== "interpret") return answer(input);
+    const { rules, duties, dates, points, open, ...reply } = fullReply(input);
+    return { ...reply, ...Object.fromEntries(Object.entries({ rules, duties, dates, points, open }).map(([name, rows]) => [name, misquoted(rows)])) };
   };
-  const { record } = await parity(decree("902/2026"));
-  assert.equal(record.complete, false);
-  assert.match(record.state, /解读没有通过程序检查/);
+  const none = await parity(decree("906/2026"));
+  assert.equal(none.record.complete, false);
+  assert.match(none.record.state, /解读没有通过逐条核对/);
+  assert.equal((await listAdminPolicies({ doc: none.site.policy!.id })).opened!.status, "failed");
 });
 
 test("annexes are read the same: a text layer as it is, a scan through its recognition, a table file named as unread", async (t) => {
@@ -301,6 +333,7 @@ test("annexes are read the same: a text layer as it is, a scan through its recog
     ],
   });
   assert.equal(record.complete, true, record.state);
+  assert.match(record.notes[0]!, /^识别来的文字里，两遍不一样、不能引用的 0 句，占 0\.0%/);
   assert.match(JSON.stringify(requests), /45 días hábiles/u);
   const page = text(lines);
   for (const words of ["附件“anexo-3.xlsx”是 Excel 表格，没有读。", "附件“anexo-2.pdf”的文字由机器识别，可能有错，请以官方原件为准。"])

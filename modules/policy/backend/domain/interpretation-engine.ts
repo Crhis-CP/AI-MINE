@@ -1,36 +1,23 @@
-import type { z } from "zod";
+/**
+ * Interprets one revision (法规线成本设计, TASK-1064). One that says word for word what the last one said takes over its
+ * interpretation, for nothing. Any other is read anew as a whole, provision by provision (pipeline/interpretation/): a
+ * statement may rest on more than it quotes, a day, an exception or a rate that has changed elsewhere, and the exam has
+ * passed this way of reading and no other. Every question is a stage that the caller sends, stores and replays.
+ */
 import { sha256, stableJson } from "@amp/backend/lib/ids";
+import { extractJson } from "@amp/backend/providers/llm";
+import { withoutUnconfirmed } from "../core/numbers.ts";
+import { hanNumeral, placeAt } from "../core/places.ts";
+import type { Dropped, Target } from "../pipeline/interpretation/check.ts";
+import { interpretDocument, type InterpretationResult, type Provision } from "../pipeline/interpretation/interpret.ts";
+import type { Interpretation } from "../pipeline/interpretation/items.ts";
+import { UnusableReply } from "../pipeline/interpretation/reply.ts";
+import type { SourcePart } from "../pipeline/interpretation/source.ts";
 import type { PolicyPurpose } from "../provider.ts";
-import type { PolicyFulltextPlan, PolicyPart } from "./processing-plan.ts";
 import type { PolicyFulltextValidation } from "./fulltext-candidate.ts";
-import {
-  CandidateReply,
-  InterpretDelta,
-  VerifyDelta,
-  checkCandidate,
-  checkQuotes,
-  originalText,
-  type Candidate,
-  type Claim,
-  type RelatedPolicy,
-} from "./interpretation-schema.ts";
-import {
-  carryForward,
-  deterministicDecisions,
-  DOCUMENT_FIELDS,
-  evidenceReferences,
-  policyUnits,
-  pruneEvidence,
-  REMOVABLE_CLAIMS,
-  revisionChanges,
-  verifiedClaimKeys,
-  type Accumulated,
-  type ClaimDecision,
-  type PolicyUnit,
-  type UnitChange,
-} from "./interpretation-units.ts";
+import { originalText, policyUnits, type PolicyUnit, type RevisionUnits } from "./interpretation-units.ts";
+import type { PolicyFulltextPlan, PolicyPart } from "./processing-plan.ts";
 
-export type StageReference = { id: string; hash: string };
 export type InterpretationStage = {
   id: string;
   inputHash: string;
@@ -38,70 +25,119 @@ export type InterpretationStage = {
   prompt: string;
   payload: Record<string, unknown>;
   parts: PolicyPart[];
-  upstream: StageReference[];
-  validate(value: unknown): unknown;
+  /** The provider's response object as this stage reads it. Throws UnusableReply when nothing can be made of it. */
+  read(response: unknown): unknown;
 };
-/** The last interpreted revision of the same document and language: its plan and verified candidate. */
-export type PreviousInterpretation = { fulltextRunId: string; plan: PolicyFulltextPlan; candidate: Candidate; verifiedClaims: string[] };
+/** What the model is told of the document: what its page prints, and what the program has read from its text. */
+export type DocumentTold = {
+  title: string;
+  number: string | null;
+  authority: string | null;
+  documentType: string | null;
+  known: string[];
+  /** The words of its text on when it begins and ends to apply. */
+  force: string[];
+  /** The documents it changes or repeals, as the program has read it. */
+  targets: Target[];
+  /** Whether it changes or ends other documents. */
+  amends: boolean;
+};
+/** The last interpreted revision of the same document and language. */
+export type PreviousInterpretation = {
+  fulltextRunId: string;
+  plan: PolicyFulltextPlan;
+  document: DocumentTold;
+  candidate: Interpretation;
+  dropped: Dropped[];
+};
 export type InterpretationInput = {
   plan: PolicyFulltextPlan;
   fulltext: PolicyFulltextValidation;
   recipeVersion: string;
-  identity: { title: string; number: string | null; jurisdiction: string; sequence: number };
-  /** Minimal document context sent with the changed provisions. */
-  context?: { authority: string | null; documentType: string | null };
-  related: RelatedPolicy[];
+  jurisdiction: string;
+  document: DocumentTold;
   previous?: PreviousInterpretation | null;
 };
 export type StageCaller = (stage: InterpretationStage) => Promise<unknown>;
 export type InterpretationOutput = Awaited<ReturnType<typeof executePolicyInterpretation>>;
 export class InterpretationCapacityError extends Error {}
 
-/** Bytes of provision text per interpret call; the rest of the 26 kB stage input is context and known evidence. */
+/** Bytes of provision text per call; the rest of a stage is what is known, what is told already, and the claims. */
 export const INTERPRET_CHUNK_BYTES = 16_000;
-const STAGE_LIMIT = 26_000;
-const MAX = { main_points: 16, impacts: 12, evidence: 64 } as const;
+const STAGE_LIMIT = 40_000;
+/** What one reply may take: the longest lists some thirty statements with their quotes, and a slow model writes three minutes at it. */
+export const INTERPRETATION_MAX_TOKENS = 8_000;
+export const INTERPRETATION_TIMEOUT_MS = 200_000;
+const STATUS = { verified: "semantic_verified", excluded: "excluded", uncertain: "uncertain", failed: "semantic_failed" } as const;
 
-/** Merge one call's delta into the accumulated interpretation; document fields come from the newer call. */
-function merge(base: Accumulated, delta: InterpretDelta, prefix: string, prefer: "delta" | "base"): Accumulated {
-  const own = new Map(delta.evidence.map((e) => [e.id, `${prefix}-${e.id}`]));
-  const rename = (value: unknown): unknown =>
-    Array.isArray(value)
-      ? value.map(rename)
-      : value && typeof value === "object"
-        ? Object.fromEntries(
-            Object.entries(value).map(([key, item]) =>
-              key === "evidence_ids" || key === "relevance_evidence_ids" ? [key, (item as string[]).map((ref) => own.get(ref) ?? ref)] : [key, rename(item)],
-            ),
-          )
-        : value;
-  const renamed = rename(delta) as InterpretDelta;
-  const taken = new Set(base.impacts.map((impact) => impact.id));
-  const impacts = renamed.impacts.map((impact) => (taken.has(impact.id) ? { ...impact, id: `${prefix}-${impact.id}` } : impact));
-  const order = <T>(older: T[], newer: T[]) => (prefer === "delta" ? [...newer, ...older] : [...older, ...newer]);
-  const value: Accumulated = {
-    ...(Object.fromEntries(DOCUMENT_FIELDS.map((key) => [key, renamed[key]])) as Pick<Candidate, (typeof DOCUMENT_FIELDS)[number]>),
-    main_points: order(base.main_points, renamed.main_points).slice(0, MAX.main_points),
-    impacts: order(base.impacts, impacts).slice(0, MAX.impacts),
-    evidence: [...base.evidence, ...renamed.evidence.map((e) => ({ ...e, id: own.get(e.id)! }))],
-  };
-  const pruned = pruneEvidence(value);
-  while (pruned.evidence.length > MAX.evidence && (pruned.main_points.length > 1 || pruned.impacts.length > 1)) {
-    if (pruned.main_points.length > 1) pruned.main_points.pop();
-    else pruned.impacts.pop();
-    Object.assign(pruned, pruneEvidence(pruned));
+/** The JSON of a finished reply. */
+function replyJson(response: unknown): unknown {
+  const choice = (response as { choices?: { message?: { content?: string }; finish_reason?: string }[] } | null)?.choices?.[0];
+  if (!choice?.message?.content) throw new UnusableReply("回复是空的");
+  if (choice.finish_reason && choice.finish_reason !== "stop") throw new UnusableReply("回复太长，没有写完");
+  try {
+    return extractJson(choice.message.content);
+  } catch {
+    throw new UnusableReply("回复不是 JSON");
   }
-  return pruned;
 }
 
-/**
- * Interpretation by change (法规线成本设计): deterministic provision grouping, interpret calls only for added and
- * modified provisions (all provisions, chunk-bounded, for a first version), carry-forward of unchanged main points
- * and impacts, deterministic verification, and one model verification only for claims code cannot decide.
- * The caller supplies the existing gateway and durable checkpoints, never a new scheduler.
- */
+/** The parts of a revision with their provisions, and where a reader finds each word: 第5条a项, 附件二第3条. */
+function sourceParts(plan: Pick<PolicyFulltextPlan, "parts" | "context">, units: RevisionUnits): Map<string, SourcePart> {
+  const out = new Map<string, SourcePart>();
+  const resources = [...new Set(plan.parts.map((part) => part.resourceUrl))];
+  for (const [index, url] of resources.entries()) {
+    const own = plan.parts.filter((part) => part.resourceUrl === url),
+      texts = own.map(originalText);
+    const inText = placeAt(texts.join("\n"), plan.context.language);
+    const file = index === 0 ? "" : resources.length > 2 && index < 100 ? `附件${hanNumeral(index)}` : "附件";
+    let from = 0;
+    for (const [at, part] of own.entries()) {
+      const text = texts[at]!,
+        start = from;
+      from += text.length + 1;
+      out.set(part.partId, {
+        ref: `p${plan.parts.indexOf(part) + 1}`,
+        id: part.partId,
+        text,
+        confirmed: withoutUnconfirmed({ text, ...(part.unsure ? { unsure: part.unsure } : {}), ...(part.disputed ? { disputed: part.disputed } : {}) }),
+        disputed: part.disputed ?? [],
+        units: units.partUnits.get(part.partId) ?? [],
+        place: (position) => {
+          const place = inText(start + position),
+            page = part.page ? `第${part.page}页` : "";
+          if (!file) return place ?? (page || null);
+          return place?.startsWith("附件") ? place : `${file}${place ?? page}`;
+        },
+      });
+    }
+  }
+  return out;
+}
+
+/** All that an interpretation is made from, without the addresses and hashes that every capture gives anew. */
+function madeFrom(document: DocumentTold, { parts }: PolicyFulltextPlan): string {
+  const files = [...new Set(parts.map(({ resourceUrl }) => resourceUrl))];
+  return stableJson([
+    document,
+    parts.map((part) => [files.indexOf(part.resourceUrl), originalText(part), part.page ?? null, part.unsure ?? null, part.disputed ?? null]),
+  ]);
+}
+/** The last interpretation where nothing of this has changed; one that could not read everything is not kept. */
+function takenOver(previous: PreviousInterpretation, plan: PolicyFulltextPlan, document: DocumentTold): InterpretationResult | null {
+  const { candidate, dropped } = previous;
+  if (candidate.unread.length || madeFrom(previous.document, previous.plan) !== madeFrom(document, plan)) return null;
+  const now = new Map(previous.plan.parts.map(({ partId }, at) => [partId, plan.parts[at]!.partId]));
+  return {
+    status: candidate.relevance === "excluded" ? "excluded" : "verified",
+    interpretation: { ...candidate, evidence: candidate.evidence.map((one) => ({ ...one, part_id: now.get(one.part_id)! })) },
+    dropped,
+    calls: { interpret: 0, verify: 0 },
+  };
+}
+
 export async function executePolicyInterpretation(input: InterpretationInput, call: StageCaller) {
-  const { plan, fulltext } = input;
+  const { plan, fulltext, document, previous } = input;
   if (
     fulltext.status !== "program_validated" ||
     fulltext.manifestHash !== plan.manifestHash ||
@@ -110,294 +146,112 @@ export async function executePolicyInterpretation(input: InterpretationInput, ca
     fulltext.runtime_authorization !== "none"
   )
     throw new Error("fulltext_not_program_validated");
-  const refs = new Map(plan.parts.map((part, index) => [part.partId, `p${index + 1}`])),
-    byRef = new Map(plan.parts.map((part, index) => [`p${index + 1}`, part]));
-  const toPart = (ref: string) => {
-    const part = byRef.get(ref);
-    if (!part) throw new Error("unknown_part_reference");
-    return part.partId;
+  const kept = previous ? takenOver(previous, plan, document) : null;
+  const { status, interpretation, dropped, calls } = kept ?? (await interpretedAnew(input, call));
+  return {
+    status: STATUS[status],
+    candidate: interpretation,
+    /** What did not stand up to the original, and why: shown to the operator. */
+    dropped,
+    /** The run whose interpretation was taken over. */
+    basis: kept ? previous!.fulltextRunId : null,
+    calls,
+    ...(status === "failed" ? { reason: "nothing_stood_up" } : {}),
+    semantic_verified: status === "verified" || status === "excluded",
+    publication_authorized: false as const,
   };
-  const units = policyUnits(plan);
-  const previous = input.previous ? { ...input.previous, units: policyUnits(input.previous.plan) } : null;
-  const changes = revisionChanges(previous?.units ?? null, units);
-  const changed = changes.entries.filter((entry) => entry.change !== "unchanged");
-  const carry = previous ? carryForward(previous, { plan, units }, changes) : null;
-  const stats = {
-    mode: previous ? ("amendment" as const) : ("first_version" as const),
-    basis: previous?.fulltextRunId ?? null,
-    units: units.units.length,
-    changed: changed.length,
-    removed: changes.removed.length,
-    carriedMainPoints: carry?.carried.main_points.length ?? 0,
-    carriedImpacts: carry?.carried.impacts.length ?? 0,
-    interpretStages: 0,
-    verifyStages: 0,
-  };
-  const stage = async <S extends z.ZodType>(
-    purpose: PolicyPurpose,
-    prompt: string,
-    body: Record<string, unknown>,
-    partIds: string[],
-    upstream: StageReference[],
-    check: (value: unknown) => z.infer<S>,
-  ): Promise<z.infer<S>> => {
-    const inputHash = sha256(stableJson([input.recipeVersion, plan.manifestHash, purpose, prompt, body, upstream]));
-    const id = sha256(stableJson(["policy-stage", inputHash]));
-    if (Buffer.byteLength(stableJson(body)) > STAGE_LIMIT) throw new InterpretationCapacityError("stage_input_exceeds_capacity");
-    const parts = plan.parts.filter((part) => partIds.includes(part.partId));
-    // The caller validates the actual reply (fresh or checkpointed) with `check` and returns that validated value.
-    return (await call({ id, inputHash, purpose, prompt, payload: body, parts, upstream: [...upstream], validate: check })) as z.infer<S>;
-  };
-  const envelope = (accumulated: Accumulated, inputHash: string) =>
-    CandidateReply.parse({
-      id: sha256(stableJson(["policy-candidate", inputHash])),
-      input_hash: inputHash,
-      input_ids: [plan.manifestHash],
-      document_title: input.identity.title,
-      instrument_number: input.identity.number,
-      comparisons: [],
-      ...accumulated,
-    });
+}
 
-  // 1. Interpret only what changed (everything, chunk-bounded, for a first version).
-  let accumulated: Accumulated | null = carry?.complete && !changed.length ? carry.carried : null;
-  const upstream: StageReference[] = previous ? [{ id: previous.fulltextRunId, hash: sha256(stableJson(previous.candidate)) }] : [];
-  if (!accumulated) {
-    const chunks = chunkUnits(changed.length ? changed : units.units.map((unit) => ({ unit, change: "added" as const, before: null })), plan);
-    let base: Accumulated | null = carry?.carried ?? null;
-    for (const [index, chunk] of chunks.entries()) {
-      const knownIds = base ? evidenceReferences(DOCUMENT_FIELDS.map((key) => base![key])) : new Set<string>();
-      const known = (base?.evidence ?? []).filter((e) => knownIds.has(e.id));
-      const chunkParts = new Set(chunk.flatMap((entry) => entry.unit.partIds));
-      const body = {
-        phase: "interpret",
-        mode: stats.mode,
-        chunk: { index: index + 1, count: chunks.length },
-        document: {
-          title: input.identity.title,
-          number: input.identity.number,
-          jurisdiction: input.identity.jurisdiction,
-          authority: input.context?.authority ?? null,
-          document_type: input.context?.documentType ?? null,
-          language: plan.context.language,
-        },
-        so_far: base
-          ? {
-              ...Object.fromEntries(DOCUMENT_FIELDS.map((key) => [key, base![key]])),
-              main_points: base.main_points.map((point) => point.text),
-            }
-          : null,
-        known_evidence: known.map((e) => ({ id: e.id, part: refs.get(e.part_id)!, quote: e.quote })),
-        provisions: chunk.map((entry) => ({
-          label: entry.unit.label,
-          change: entry.change,
-          ...(entry.change === "modified" && entry.before?.provision ? { before: beforeText(entry.before) } : {}),
-          parts: entry.unit.partIds
-            .filter((id) => chunkParts.has(id))
-            .map((id) => ({ ref: refs.get(id)!, text: originalText(plan.parts.find((p) => p.partId === id)!) })),
-        })),
-        ...(index === 0 && changes.removed.length ? { removed: changes.removed.map((unit) => ({ label: unit.label, before: beforeText(unit) })) } : {}),
-        related: input.related,
-      };
-      const prior = base;
-      const inputIds = [...chunkParts];
-      const delta = await stage<typeof InterpretDelta>("policy_interpret", "policy-interpret", body, inputIds, upstream, (value) => {
-        const parsed = InterpretDelta.parse(value);
-        const mapped: InterpretDelta = { ...parsed, evidence: parsed.evidence.map((e) => ({ ...e, part_id: toPart(e.part_id) })) };
-        // A quote must come from a part this call actually saw; reused evidence must be one of the known ids.
-        if (mapped.evidence.some((e) => !chunkParts.has(e.part_id))) throw new Error("quote_outside_actual_input");
-        if (mapped.evidence.some((e) => knownIds.has(e.id))) throw new Error("evidence_id_reused");
-        checkQuotes(mapped.evidence, plan.parts);
-        const merged = merge(
-          prior ?? { ...mapped, main_points: [], impacts: [], evidence: [] },
-          mapped,
-          sha256(stableJson([index, body])).slice(0, 8),
-          stats.mode === "amendment" ? "delta" : "base",
-        );
-        checkCandidate(envelope(merged, plan.manifestHash), plan, input.identity, input.related);
-        return mapped;
+function interpretedAnew(input: InterpretationInput, call: StageCaller): Promise<InterpretationResult> {
+  const { plan, document } = input;
+  const units = policyUnits(plan),
+    parts = sourceParts(plan, units);
+  const chunks: Provision[][] = chunkUnits(units.units, plan).map((chunk) =>
+    chunk.map(({ partIds, label }) => ({ label: labelOf(partIds, label, parts), parts: partIds.map((id) => parts.get(id)!) })),
+  );
+  return interpretDocument(
+    {
+      document: {
+        title: document.title,
+        number: document.number,
+        jurisdiction: input.jurisdiction,
+        authority: document.authority,
+        document_type: document.documentType,
+        language: plan.context.language,
+      },
+      known: document.known,
+      force: document.force,
+      targets: document.targets,
+      amends: document.amends,
+      parts: [...parts.values()],
+      chunks,
+    },
+    async ({ purpose, prompt, body, parts: shown, read }) => {
+      if (Buffer.byteLength(stableJson(body)) > STAGE_LIMIT) throw new InterpretationCapacityError("stage_input_exceeds_capacity");
+      const inputHash = sha256(stableJson([input.recipeVersion, plan.manifestHash, purpose, prompt, body]));
+      const ids = new Set(shown.map(({ id }) => id));
+      const value = await call({
+        id: sha256(stableJson(["policy-stage", inputHash])),
+        inputHash,
+        purpose,
+        prompt,
+        payload: body,
+        // A question about our own sentences alone is still one about this document.
+        parts: ids.size ? plan.parts.filter((part) => ids.has(part.partId)) : plan.parts.slice(0, 1),
+        read: (response) => read(replyJson(response)),
       });
-      stats.interpretStages++;
-      base = merge(
-        base ?? { ...delta, main_points: [], impacts: [], evidence: [] },
-        delta,
-        sha256(stableJson([index, body])).slice(0, 8),
-        stats.mode === "amendment" ? "delta" : "base",
-      );
-      upstream.push({ id: sha256(stableJson(body)), hash: sha256(stableJson(delta)) });
-    }
-    accumulated = base!;
-  }
-  let candidate = envelope(accumulated, sha256(stableJson([plan.manifestHash, upstream])));
-  checkCandidate(candidate, plan, input.identity, input.related);
-  const claimsOf = () => deterministicDecisions(candidate, plan, units, new Set(previous?.verifiedClaims ?? []));
-  let { claims, decisions } = claimsOf();
-  const result = (status: "semantic_verified" | "semantic_failed" | "excluded" | "uncertain", reason?: string) => {
-    const passed = new Set(decisions.filter((d) => d.verdict === "passes").map((d) => d.claimId));
-    return {
-      status,
-      candidate,
-      claims,
-      decisions,
-      verifiedClaims: status === "semantic_verified" || status === "excluded" ? verifiedClaimKeys(claims, passed) : [],
-      changes: stats,
-      ...(reason ? { reason } : {}),
-      semantic_verified: status === "semantic_verified" || status === "excluded",
-      publication_authorized: false as const,
-    };
-  };
-  if (candidate.relevance === "uncertain") return result("uncertain");
-
-  // 2. Model verification only for claims code could not decide (one bounded call per chunk of claims).
-  const undecided = decisions.filter((d) => d.verdict === "undecided");
-  if (undecided.length) {
-    const verdicts = new Map<string, string>();
-    for (const batch of claimBatches(undecided, claims, candidate, plan, refs)) {
-      const body = {
-        phase: "verify",
-        candidate_hash: sha256(stableJson(candidate)),
-        claims: batch.claims.map((claim) => ({ id: claim.id, path: claim.path, value: claim.value })),
-        evidence: batch.evidence.map((e) => ({ id: e.id, part: refs.get(e.part_id)!, quote: e.quote })),
-        parts: batch.parts.map((part) => ({ ref: refs.get(part.partId)!, text: originalText(part) })),
-      };
-      const reply = await stage<typeof VerifyDelta>(
-        "policy_verify",
-        "policy-verify",
-        body,
-        batch.parts.map((part) => part.partId),
-        [{ id: candidate.id, hash: sha256(stableJson(candidate)) }],
-        (value) => {
-          const parsed = VerifyDelta.parse(value);
-          const ids = parsed.judgments.map((j) => j.claim_id),
-            expected = batch.claims.map((claim) => claim.id);
-          if (new Set(ids).size !== ids.length || stableJson([...ids].sort()) !== stableJson([...expected].sort())) throw new Error("coverage_mismatch");
-          for (const judgment of parsed.judgments) {
-            if (judgment.verdict === "not_applicable" ? judgment.quotes.length > 0 : !judgment.quotes.length) throw new Error("verification_quote_required");
-            checkQuotes(
-              judgment.quotes.map((q) => ({ ...q, part_id: toPart(q.part_id) })),
-              batch.parts,
-            );
-          }
-          return parsed;
-        },
-      );
-      stats.verifyStages++;
-      for (const judgment of reply.judgments) verdicts.set(judgment.claim_id, judgment.verdict);
-    }
-    decisions = decisions.map((d) =>
-      d.verdict === "undecided"
-        ? { ...d, verdict: verdicts.get(d.claimId) === "supports" ? "passes" : "fails", reason: `model_${verdicts.get(d.claimId)}` }
-        : d,
-    ) as ClaimDecision[];
-  }
-
-  // 3. A failed removable item is dropped (no rewrite call); any other failed claim fails the interpretation.
-  const failed = decisions.filter((d) => d.verdict === "fails");
-  if (failed.some((d) => !REMOVABLE_CLAIMS.test(d.path))) return result("semantic_failed", "document_claim_failed");
-  if (failed.length) {
-    const drop = (path: string, list: unknown[]) => list.filter((_, index) => !failed.some((d) => d.path === `${path}.${index}`));
-    const next = structuredClone(candidate) as Candidate;
-    next.main_points = drop("main_points", next.main_points) as Candidate["main_points"];
-    next.impacts = drop("impacts", next.impacts) as Candidate["impacts"];
-    next.relationships = drop("relationships", next.relationships) as Candidate["relationships"];
-    if (next.publication_events) next.publication_events = drop("publication_events", next.publication_events) as Candidate["publication_events"];
-    next.legal_state.enforcement.arrangements = drop("legal_state.enforcement.arrangements", next.legal_state.enforcement.arrangements) as never;
-    next.legal_state.applicability = drop("legal_state.applicability", next.legal_state.applicability) as never;
-    next.legal_state.deadlines = drop("legal_state.deadlines", next.legal_state.deadlines) as never;
-    const pruned = pruneEvidence(next);
-    if (!pruned.evidence.length || (pruned.relevance === "relevant" && !pruned.impacts.length)) return result("semantic_failed", "nothing_left_after_removal");
-    candidate = CandidateReply.parse(pruned);
-    checkCandidate(candidate, plan, input.identity, input.related);
-    // Every remaining claim must already have passed (same value), or pass by code on the reduced candidate.
-    const passed = new Set(decisions.filter((d) => d.verdict === "passes").map((d) => d.claimId));
-    ({ claims, decisions } = deterministicDecisions(
-      candidate,
-      plan,
-      units,
-      new Set([...(previous?.verifiedClaims ?? []), ...verifiedClaimKeys(claims, passed)]),
-    ));
-    if (decisions.some((d) => d.verdict !== "passes")) return result("semantic_failed", "removal_changed_claims");
-  }
-  return result(candidate.relevance === "excluded" ? "excluded" : "semantic_verified");
+      return value as ReturnType<typeof read>;
+    },
+  );
 }
 
-const beforeText = (unit: PolicyUnit) => (unit.provision ? `${unit.provision.heading ? `${unit.provision.heading}\n` : ""}${unit.provision.text}` : "");
+/** A provision as readers name it; the reasons before the first article are none. */
+function labelOf(partIds: readonly string[], label: string | null, parts: ReadonlyMap<string, SourcePart>): string | null {
+  const place = parts.get(partIds[0]!)?.place(0) ?? null;
+  return place === "理由部分" ? "理由部分（说明为什么这样规定，不是规定本身）" : (place ?? label);
+}
+
 /** Serialized size of one part or provision as sent (JSON escaping and field names included). */
-const partBytes = (id: string, plan: PolicyFulltextPlan) =>
-  Buffer.byteLength(JSON.stringify({ ref: `p${plan.parts.length}`, text: originalText(plan.parts.find((p) => p.partId === id)!) })) + 1;
-const unitBytes = (entry: UnitChange, plan: PolicyFulltextPlan) =>
-  entry.unit.partIds.reduce((sum, id) => sum + partBytes(id, plan), 0) +
-  Buffer.byteLength(JSON.stringify({ label: entry.unit.label, change: entry.change, parts: [] })) +
-  (entry.change === "modified" && entry.before ? Buffer.byteLength(JSON.stringify(beforeText(entry.before))) + 10 : 0);
+const partBytes = (part: PolicyPart, count: number) => Buffer.byteLength(JSON.stringify({ ref: `p${count}`, text: originalText(part) })) + 1;
 
-/** Changed units in document order, packed into calls of at most INTERPRET_CHUNK_BYTES of provision text. */
-function chunkUnits(entries: UnitChange[], plan: PolicyFulltextPlan) {
-  const chunks: UnitChange[][] = [];
-  let current: UnitChange[] = [],
+/** Provisions in document order, packed into calls of at most INTERPRET_CHUNK_BYTES of their text. */
+function chunkUnits(units: readonly PolicyUnit[], plan: PolicyFulltextPlan): PolicyUnit[][] {
+  const partOf = new Map(plan.parts.map((part) => [part.partId, part])),
+    sizeOf = (id: string) => partBytes(partOf.get(id)!, plan.parts.length);
+  const chunks: PolicyUnit[][] = [];
+  let current: PolicyUnit[] = [],
     bytes = 0;
+  const close = () => {
+    if (current.length) chunks.push(current);
+    [current, bytes] = [[], 0];
+  };
   const seen = new Set<string>();
-  for (const entry of entries) {
+  for (const unit of units) {
     // A part holding several provisions is sent once, with the first of them.
-    const fresh = { ...entry, unit: { ...entry.unit, partIds: entry.unit.partIds.filter((id) => !seen.has(id)) } };
-    for (const id of fresh.unit.partIds) seen.add(id);
-    if (!fresh.unit.partIds.length) continue;
-    const size = unitBytes(fresh, plan);
-    if (size > INTERPRET_CHUNK_BYTES) {
-      // One very long provision: split by its parts; every part is far below the chunk size.
-      if (current.length) chunks.push(current);
-      current = [];
-      bytes = 0;
-      let piece: string[] = [],
-        pieceBytes = 0;
-      for (const id of fresh.unit.partIds) {
-        const size = partBytes(id, plan);
-        if (piece.length && pieceBytes + size > INTERPRET_CHUNK_BYTES) {
-          chunks.push([{ ...fresh, before: null, unit: { ...fresh.unit, partIds: piece } }]);
-          piece = [];
-          pieceBytes = 0;
-        }
-        piece.push(id);
-        pieceBytes += size;
-      }
-      if (piece.length) chunks.push([{ ...fresh, before: null, unit: { ...fresh.unit, partIds: piece } }]);
-      continue;
-    }
-    if (current.length && bytes + size > INTERPRET_CHUNK_BYTES) {
-      chunks.push(current);
-      current = [];
-      bytes = 0;
-    }
-    current.push(fresh);
-    bytes += size;
-  }
-  if (current.length) chunks.push(current);
-  return chunks;
-}
-
-/** Undecided claims with the evidence they cite and the parts holding it, packed under the stage limit. */
-function claimBatches(undecided: ClaimDecision[], claims: Claim[], candidate: Candidate, plan: PolicyFulltextPlan, refs: Map<string, string>) {
-  const batches: { claims: Claim[]; evidence: Candidate["evidence"]; parts: PolicyPart[] }[] = [];
-  let current: (typeof batches)[number] = { claims: [], evidence: [], parts: [] };
-  const size = (batch: typeof current) =>
-    Buffer.byteLength(
-      stableJson([batch.claims.map((c) => c.value), batch.evidence.map((e) => [e.id, refs.get(e.part_id), e.quote]), batch.parts.map((p) => originalText(p))]),
-    );
-  for (const decision of undecided) {
-    const claim = claims.find((c) => c.id === decision.claimId)!;
-    const cited = [...evidenceReferences(claim.value)];
-    const evidence = cited.length ? candidate.evidence.filter((e) => cited.includes(e.id)) : candidate.evidence;
-    const parts = plan.parts.filter((part) => evidence.some((e) => e.part_id === part.partId));
-    const next = {
-      claims: [...current.claims, claim],
-      evidence: [...new Map([...current.evidence, ...evidence].map((e) => [e.id, e])).values()],
-      parts: [...new Map([...current.parts, ...parts].map((p) => [p.partId, p])).values()],
+    const partIds = unit.partIds.filter((id) => !seen.has(id));
+    for (const id of partIds) seen.add(id);
+    if (!partIds.length) continue;
+    const own = Buffer.byteLength(JSON.stringify({ label: unit.label, parts: [] })),
+      size = own + partIds.reduce((sum, id) => sum + sizeOf(id), 0);
+    if (bytes + size > INTERPRET_CHUNK_BYTES) close();
+    // One very long provision is split by its parts, each far below the size of a call.
+    let piece: string[] = [];
+    const take = () => {
+      if (piece.length) current.push({ ...unit, partIds: piece });
+      piece = [];
     };
-    if (current.claims.length && size(next) > INTERPRET_CHUNK_BYTES) {
-      batches.push(current);
-      current = { claims: [claim], evidence, parts };
-    } else current = next;
-    if (size(current) > STAGE_LIMIT - 2_000) throw new InterpretationCapacityError("verification_input_exceeds_capacity");
+    bytes += own;
+    for (const id of partIds) {
+      if ((piece.length || current.length) && bytes + sizeOf(id) > INTERPRET_CHUNK_BYTES) {
+        take();
+        close();
+        bytes = own;
+      }
+      piece.push(id);
+      bytes += sizeOf(id);
+    }
+    take();
   }
-  if (current.claims.length) batches.push(current);
-  return batches;
+  close();
+  return chunks;
 }
