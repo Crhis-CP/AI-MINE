@@ -5,8 +5,9 @@
 //   DEMO_API_PORT=3101 node e2e/demo-api.ts
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { storyAnswer } from "@amp/backend/publication/v1";
-import { V3FeedQuery, V3NewsMapQuery, V3StoriesQuery, V3Story, V3TimelineQuery } from "@amp/contracts/http/v3";
+import { V3FeedQuery, V3Milestones, V3MilestonesQuery, V3NewsMapQuery, V3StoriesQuery, V3Story, V3TimelineQuery } from "@amp/contracts/http/v3";
 import { canonicalCategoryFilter, isCategoryKey, isChannelKey } from "@amp/contracts/taxonomy";
+import { addDays, beijingDate } from "@amp/contracts/time";
 import type { z } from "zod";
 import {
   demoContentVersion,
@@ -95,6 +96,16 @@ function demoV3Story(id: string) {
   return detail && V3Story.parse({ content_version: demoContentVersion.version, generated_at: FIXED_TIME, ...storyAnswer(detail.publicId, detail, 1) });
 }
 
+/** The days the demo's event names as coming, for the home page's list of them. */
+function demoV3Milestones({ days, limit }: z.output<typeof V3MilestonesQuery>) {
+  const today = beijingDate(new Date(FIXED_TIME)),
+    story = demoV3Story("demo-story-guidance")!;
+  const items = story.next.flatMap(({ day, ...step }) =>
+    day && (day.end ?? day.start) >= today && day.start <= addDays(today, days) ? [{ ...step, day, event: { id: story.id, title: story.title } }] : [],
+  );
+  return V3Milestones.parse({ content_version: demoContentVersion.version, generated_at: FIXED_TIME, today, items: items.slice(0, limit) });
+}
+
 /** Answers the public reader reads the demo pages need; everything else is a plain 404, never a write. */
 export function demoReaderApi(req: IncomingMessage, res: ServerResponse) {
   const url = new URL(req.url ?? "/", "http://demo.invalid");
@@ -171,6 +182,8 @@ export function demoReaderApi(req: IncomingMessage, res: ServerResponse) {
         ...v3StoriesFrom(ids, demoV3Story, new Date(FIXED_TIME)),
         content_version: demoContentVersion.version,
       }));
+    case "/api/v3/milestones":
+      return sendV3(res, q, V3MilestonesQuery, demoV3Milestones);
   }
   if (Object.hasOwn(DEMO_LAWS, url.pathname)) {
     const read = DEMO_LAWS[url.pathname as keyof typeof DEMO_LAWS];

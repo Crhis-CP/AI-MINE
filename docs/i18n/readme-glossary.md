@@ -8,11 +8,11 @@ Terms used across the four README languages (DEC-78, brief workflow 5). The Engl
 | All mining news | 全部矿业动态 | Todas las noticias mineras | Toutes les actualités minières |
 | Trending | 热点榜 | Tendencias | Tendances |
 | Daily brief (daily, weekly, monthly) | 矿业日报（日报、周报、月报） | Boletín diario | Bulletin quotidien |
-| News map | 资讯地图 | Mapa de noticias | Carte des actualités |
-| Topics | 主题 | Temas | Thèmes |
+| By country (the news map) | 按国家看（资讯地图） | Por país (mapa de noticias) | Par pays (carte des actualités) |
+| Topics | 分类 | Temas | Thèmes |
 | Metal prices | 金属价格 | Precios de metales | Prix des métaux |
-| Saved | 收藏 | Guardados | Enregistrés |
-| Policy and regulation | 法规政策动态 | Políticas y normativa | Politiques et réglementation |
+| Tracking | 追踪 | Seguimiento | Suivi |
+| Laws and regulations | 法律法规 | Leyes y normativa | Lois et réglementation |
 | Development (of an event) | 进展 | Novedad | Développement |
 | Event | 事件 | Acontecimiento | Événement |
 | Round-up | 综合稿 | Recopilación | Article de synthèse |
