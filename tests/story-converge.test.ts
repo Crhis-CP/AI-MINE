@@ -13,7 +13,7 @@ import { autoReleaseUnknownReceipts } from "@amp/backend/admin/runs";
 import { config } from "@amp/backend/config";
 import { upsertMaterial } from "@amp/backend/content/materials";
 import { closeDb, sql } from "@amp/backend/db";
-import { convergeStories as convergeLive, groupArticle, mergeStoryInto } from "@amp/backend/events/engine";
+import { consolidate, convergeStories as convergeLive, groupArticle, mergeStoryInto } from "@amp/backend/events/engine";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { RuntimeControlPaused, RuntimeControlStale } from "@amp/backend/operations/lane-controls";
 import { BudgetExceededError, ProviderRejectedError } from "@amp/backend/providers/receipts";
@@ -28,6 +28,7 @@ import {
   storyQuestionsReport,
 } from "../packages/backend/src/pipeline/events/converge.ts";
 import { STORY_KEY_VERSION } from "../packages/backend/src/pipeline/events/story-key.ts";
+import { undoStoryMerge } from "../packages/backend/src/pipeline/events/story-merges.ts";
 
 process.env.EMBEDDINGS_ENABLED = "false";
 
@@ -749,6 +750,40 @@ test("two near-identical first reports are a yes on one reading: the row holds n
   assert.deepEqual(
     await live(pair.ids),
     [...pair.ids].sort((x, y) => x - y),
+  );
+});
+
+test("two stories a person took apart are not asked about, by the shadow or by the live judge, and no model is called", async () => {
+  await setSwitch("shadow");
+  const now = saturdayNoon();
+  const title = headline();
+  const shown = [new Date(now.getTime() - 5 * HOUR), new Date(now.getTime() - 4 * HOUR)] as const;
+  const [first, second] = [await card(shown[0], title), await card(shown[1], title)];
+  const apart = { ids: [first.storyId, second.storyId] as [number, number] };
+  const free = await twins(now);
+  // An editor merged the two and the merge was undone: a person's decision that they are different events.
+  const merged = await mergeStoryInto(second.storyId, first.storyId, "合成：同一件事", "admin:7");
+  await undoStoryMerge({ mergeId: merged!.mergeId, reason: "合成：并错了", actor: "admin:8" });
+  assert.deepEqual(
+    await live(apart.ids),
+    [...apart.ids].sort((x, y) => x - y),
+  );
+  // The merge and its undo republished both reports: shown again as the two cards the fixture made of them.
+  await show(first.articleId, shown[0], title);
+  await show(second.articleId, shown[1], title);
+  const { ask, asked } = judge();
+  const out = await convergeStories(ask, at(now));
+  assert.deepEqual({ pairs: out.pairs, protected: out.protected, asked: out.asked }, { pairs: 2, protected: 1, asked: 1 });
+  assert.deepEqual(asked, [free.ids]);
+  assert.equal((await questions(apart.ids)).length, 0);
+  // The live judge, which a report tied to both stories calls, leaves the pair alone too: no verdict, no call, no merge.
+  relation = "SAME_OCCURRENCE";
+  const hits = provider.hits();
+  assert.deepEqual(await consolidate(apart.ids), []);
+  assert.equal(provider.hits(), hits);
+  assert.deepEqual(
+    await live(apart.ids),
+    [...apart.ids].sort((x, y) => x - y),
   );
 });
 

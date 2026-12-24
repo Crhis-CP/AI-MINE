@@ -8,8 +8,9 @@
 //  - materials discovered in the window, in any state (members outside the public pool count for a fact's timing);
 //  - pool publications republished in the window (a withdrawal, a date or score change of an older report);
 //  - reports with a grouping decision in the window (a re-merge or regroup of an older report);
-// and, from the audit log of the window, the facts a detach took a report out of and the facts of a story another was
-// merged into (whose start may have moved), whatever the age of their reports. Reports holding a row though their
+// and, from the audit log of the window, the facts a detach took a report out of, the facts of a story another was
+// merged into (whose start may have moved) and those of the two stories an undone merge took apart, whatever the age
+// of their reports. Reports holding a row though their
 // publication left the pool (or is gone) are projected too, whatever their age, so their rows go.
 // Facts are taken in id order, a page at a time: (A) the page's facts get their timing recomputed, then (B) every report
 // with a row for those facts or a public publication in them gets its row projected again, after the fact its
@@ -114,12 +115,13 @@ export async function sweepWindow(since: Date, db: Db = sql, limit = REPAIR_WIND
   const corrections = await groupingCorrectionsSince(since, limit, db);
   const reports = [...new Set([...discovered, ...republished, ...decided.ids])];
   const facts = new Set<number>();
-  // A detach names the facts the report left; a story merge, the story whose start may have moved.
+  // A detach names the facts the report left; a story merge, the story whose start may have moved; an undone merge,
+  // the two stories it took apart (both starts may have moved back).
   const merged = new Set<number>();
   for (const c of corrections) {
-    const detail = (c.action === "content.detach" ? c.before : c.after) as { facts?: unknown; into?: unknown } | null;
+    const detail = (c.action === "content.detach" ? c.before : c.after) as { facts?: unknown; into?: unknown; stories?: unknown } | null;
     if (c.action === "content.detach") for (const factId of ids(detail?.facts ?? [])) facts.add(factId);
-    else for (const storyId of ids(detail?.into ?? [])) merged.add(storyId);
+    else for (const storyId of ids((c.action === "story.merge" ? detail?.into : detail?.stories) ?? [])) merged.add(storyId);
   }
   for (const factId of await storyFacts([...merged], STORY_FACT_LIMIT, db)) facts.add(factId);
   const standalone: string[] = [];

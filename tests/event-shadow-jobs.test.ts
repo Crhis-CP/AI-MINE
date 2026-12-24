@@ -161,6 +161,39 @@ test("with no shadow row in a window the report reads nothing else and says so i
   assert.equal(queries, 1);
 });
 
+test("agreement: a person's story merge that was undone since labels nothing; merged again, it labels again", async () => {
+  const source = await shadowSource();
+  const r = async () => report({ source, titleZh: unique(), body: body(), publishedAt: hoursAgo(32) });
+  const [x1, y1] = [await r(), await r()];
+  const kept = await fact("合成留下的事件", [y1]);
+  const joined = await fact("合成并入又分开的事件", [x1]);
+  // Thirty hours ago the rules tied x1 to y1's fact; the live engine had founded a story for it.
+  await sql`INSERT INTO events.shadow_decisions(article_id,article_revision,ruleset,verdict,rule,target_fact_id,target_story_id,candidates,would_call,
+      live_verdict,live_fact_id,live_story_id,live_called,decided_at)
+    VALUES(${x1},1,${shadowRuleset()},'same_fact','fingerprint',${kept.factId},${kept.storyId},
+      ${sql.json([{ factId: kept.factId, storyId: kept.storyId, articleId: y1, cosine: null, lexical: 0.5, sameUrl: false, sameHash: false, titleKeyEqual: false, documentKey: false, fingerprint: null, countryConflict: false, sameDay: true, occurredGapDays: null }] as never)},
+      0,'new-story',${joined.factId},${joined.storyId},false,${hoursAgo(30)})`;
+  const human = async () => (await shadowAgreement(hoursAgo(31), hoursAgo(29))).human;
+  // The entries as a merge and its undo write them: both name the row of the merge record.
+  const mergedByPerson = (mergeId: number) =>
+    sql`INSERT INTO audit_log(actor,action,subject,after) VALUES('admin:test','story.merge',${`story:${joined.storyId}`},
+      ${sql.json({ into: kept.storyId, mergeId })})`;
+  const undoneByPerson = (mergeId: number) =>
+    sql`INSERT INTO audit_log(actor,action,subject,before,after) VALUES('admin:test','story.merge.undo',${`story:${joined.storyId}`},
+      ${sql.json({ into: kept.storyId })},${sql.json({ mergeId, stories: [joined.storyId, kept.storyId], facts: [joined.factId] })})`;
+  await mergedByPerson(1);
+  assert.deepEqual(await human(), { pairs: 1, shadowRight: 1, shadowWrong: 0, liveRight: 0, liveWrong: 1, truncated: false });
+  await undoneByPerson(1);
+  assert.deepEqual(await human(), { pairs: 0, shadowRight: 0, shadowWrong: 0, liveRight: 0, liveWrong: 0, truncated: false });
+  // A merge writes its entry after republishing its reports: undone meanwhile, its entry is the newer of the two, and
+  // it still labels nothing.
+  await undoneByPerson(2);
+  await mergedByPerson(2);
+  assert.equal((await human()).pairs, 0);
+  await mergedByPerson(3);
+  assert.equal((await human()).pairs, 1);
+});
+
 test("agreement: same-fact agreement, the undecided share, the call forecast and both engines against people's corrections", async () => {
   const source = await shadowSource();
   const r = async () => report({ source, titleZh: unique(), body: body(), publishedAt: hoursAgo(12) });
