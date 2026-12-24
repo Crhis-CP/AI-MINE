@@ -1,0 +1,339 @@
+{
+  "writtenBy": "release bea759d60422: cheerio 1.2.0, parse5 7.3.0, entities 6.0.1, domutils 3.2.2, sanitize-html 2.18.1",
+  "cases": [
+    {
+      "name": "link title with >",
+      "raw": "<p>Read <a href=\"https://example.com/results\" title=\"Cu > 1% over 20 m\">the drill results</a> today.</p><p>A second paragraph follows it.</p>",
+      "source": "<p>Read <a href=\"https://example.com/results\" title=\"Cu > 1% over 20 m\">the drill results</a> today.</p><p>A second paragraph follows it.</p>",
+      "answers": ["自编中文译文。<a id=\"L0\">自编中文译文。</a>自编中文译文。", "自编中文译文。"],
+      "stored": {
+        "revision": 1,
+        "body_html": "<p>自编中文译文。<a href=\"https://example.com/results\" title=\"Cu > 1% over 20 m\">自编中文译文。</a>自编中文译文。</p><p>自编中文译文。</p>",
+        "complete": true,
+        "origin": "model",
+        "recipe": "strict-text-context-v2:stored-form-fixture",
+        "source_hash": "f2c7e9aeb6595cb34ee819c7f6e4b18192e26320f1ad5b5528f741d9f2f1c9af",
+        "manifest": {
+          "format": "strict-text-context-v2",
+          "sourceHash": "f2c7e9aeb6595cb34ee819c7f6e4b18192e26320f1ad5b5528f741d9f2f1c9af",
+          "revision": 1,
+          "recipe": "strict-text-context-v2:stored-form-fixture",
+          "replacements": [],
+          "segments": [
+            {
+              "index": 0,
+              "unitIndex": 0,
+              "sourceHash": "ad3efeded8d149f2d9362cce309c7d969f610dc2b1d2381ad200d04421c7e356",
+              "referenceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "responseHash": "a3a5d8df9d20961f542736323e8ac68d704371a3fbc8645cff9e3ee6935e787d",
+              "textHash": "be3d4530065633adae26ad3a45cc5447d10ddf72e26a7548ee04602f8b99429b",
+              "textLength": 89
+            },
+            {
+              "index": 1,
+              "unitIndex": 1,
+              "sourceHash": "d5f22023dc0899c97a1433bd94db1321f090980f3b64874622c61fd766adfba3",
+              "referenceHash": "7f3e0e5ec03b27448567d97c55b6abbc1fd19a780dc16be45278114a511ede31",
+              "responseHash": "ea6aac726832f01bc07972ee25c76bffe67b6ff2acc89db001309a42d82dfb4d",
+              "textHash": "ea6aac726832f01bc07972ee25c76bffe67b6ff2acc89db001309a42d82dfb4d",
+              "textLength": 7
+            }
+          ],
+          "bodyHash": "f6f6145e1f23c68309eb67c50ccf47b1fbfe976069e171755f090491e0ae6ebf"
+        }
+      }
+    },
+    {
+      "name": "link title with <, quotes and &",
+      "raw": "<p>The <a href=\"https://example.com/a?b=1&amp;c=2\" title='grade < cut-off, \"as reported\" &amp; revised'>revised estimate</a> is lower.</p>",
+      "source": "<p>The <a href=\"https://example.com/a?b=1&amp;c=2\" title=\"grade < cut-off, &quot;as reported&quot; &amp; revised\">revised estimate</a> is lower.</p>",
+      "answers": ["自编中文译文。<a id=\"L0\">自编中文译文。</a>自编中文译文。"],
+      "stored": {
+        "revision": 1,
+        "body_html": "<p>自编中文译文。<a href=\"https://example.com/a?b=1&amp;c=2\" title=\"grade < cut-off, &quot;as reported&quot; &amp; revised\">自编中文译文。</a>自编中文译文。</p>",
+        "complete": true,
+        "origin": "model",
+        "recipe": "strict-text-context-v2:stored-form-fixture",
+        "source_hash": "2b709cfdf953a3cc5b9c4e26a3c62b3cc81a0c91c63b4072ea931c32a9430b2a",
+        "manifest": {
+          "format": "strict-text-context-v2",
+          "sourceHash": "2b709cfdf953a3cc5b9c4e26a3c62b3cc81a0c91c63b4072ea931c32a9430b2a",
+          "revision": 1,
+          "recipe": "strict-text-context-v2:stored-form-fixture",
+          "replacements": [],
+          "segments": [
+            {
+              "index": 0,
+              "unitIndex": 0,
+              "sourceHash": "21f17537507b619a3a3740cb3fb9c506fec52abfb2fcfbce7d37f26807a9a8cb",
+              "referenceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "responseHash": "a3a5d8df9d20961f542736323e8ac68d704371a3fbc8645cff9e3ee6935e787d",
+              "textHash": "5263f83298f81d8729ccd091e73c2b04cdd277b851ce3b08df3fec0a28166870",
+              "textLength": 132
+            }
+          ],
+          "bodyHash": "4cf19539cde3ab5698f3a4b64a8d1cbc2f1d57d33da698b3ed8b9d3db065e7fc"
+        }
+      }
+    },
+    {
+      "name": "picture description with > inside a paragraph",
+      "raw": "<p><img src=\"https://example.com/map.png\" alt=\"Map: holes with >5 g/t Au\"> The map shows the holes drilled this season.</p><p>More drilling is planned.</p>",
+      "source": "<p><img src=\"https://example.com/map.png\" alt=\"Map: holes with >5 g/t Au\"> The map shows the holes drilled this season.</p><p>More drilling is planned.</p>",
+      "answers": ["⟦0⟧自编中文译文。", "自编中文译文。"],
+      "stored": {
+        "revision": 1,
+        "body_html": "<p><img src=\"https://example.com/map.png\" alt=\"Map: holes with >5 g/t Au\">自编中文译文。</p><p>自编中文译文。</p>",
+        "complete": true,
+        "origin": "model",
+        "recipe": "strict-text-context-v2:stored-form-fixture",
+        "source_hash": "dfc26b51b75fb36fb4586f11b7f6ec7620f1c36191c1c325e27b89a9409603f4",
+        "manifest": {
+          "format": "strict-text-context-v2",
+          "sourceHash": "dfc26b51b75fb36fb4586f11b7f6ec7620f1c36191c1c325e27b89a9409603f4",
+          "revision": 1,
+          "recipe": "strict-text-context-v2:stored-form-fixture",
+          "replacements": [],
+          "segments": [
+            {
+              "index": 0,
+              "unitIndex": 0,
+              "sourceHash": "30c292ab124062d1c65c94775d79233328939cc264fd6d60e3f87f10b8543a81",
+              "referenceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "responseHash": "17b35f11c7be4977aa7a7bdc9b66627958945ab071bd7c92bf0773aa35bd184f",
+              "textHash": "2d075141fdab423af97797877c448475bdebb792e8fe6f7c51839092cccbf4a4",
+              "textLength": 78
+            },
+            {
+              "index": 1,
+              "unitIndex": 1,
+              "sourceHash": "6d9e623e831eb6d805aaddd4a122c8f401552d9d72cdc8d4cfd3cbfa8945f9ec",
+              "referenceHash": "75c5a3e081ef0568f4e3afab8420200d2c215b682f2bbdc7c8551413c56c67b7",
+              "responseHash": "ea6aac726832f01bc07972ee25c76bffe67b6ff2acc89db001309a42d82dfb4d",
+              "textHash": "ea6aac726832f01bc07972ee25c76bffe67b6ff2acc89db001309a42d82dfb4d",
+              "textLength": 7
+            }
+          ],
+          "bodyHash": "fd8dabe19a886c200a948909348321a5d974d0df6e3baaf4de4f0b159a793e22"
+        }
+      }
+    },
+    {
+      "name": "a picture on its own with < and >",
+      "raw": "<p>Before the figure.</p><figure><img src=\"https://example.com/fig.png\" alt=\"grade < cut-off\" title=\"<b>Figure 1</b>\"></figure><p>After the figure.</p>",
+      "source": "<p>Before the figure.</p><figure><img src=\"https://example.com/fig.png\" alt=\"grade < cut-off\" title=\"<b>Figure 1</b>\"></figure><p>After the figure.</p>",
+      "answers": ["自编中文译文。", "自编中文译文。"],
+      "stored": {
+        "revision": 1,
+        "body_html": "<p>自编中文译文。</p><figure><img src=\"https://example.com/fig.png\" alt=\"grade < cut-off\" title=\"<b>Figure 1</b>\"></figure><p>自编中文译文。</p>",
+        "complete": true,
+        "origin": "model",
+        "recipe": "strict-text-context-v2:stored-form-fixture",
+        "source_hash": "66c599dd77e4848ea50f2b87d200a6cbbba74e851e823704ffb836c06db8a8e2",
+        "manifest": {
+          "format": "strict-text-context-v2",
+          "sourceHash": "66c599dd77e4848ea50f2b87d200a6cbbba74e851e823704ffb836c06db8a8e2",
+          "revision": 1,
+          "recipe": "strict-text-context-v2:stored-form-fixture",
+          "replacements": [],
+          "segments": [
+            {
+              "index": 0,
+              "unitIndex": 0,
+              "sourceHash": "f95bb024598d3183c62c5ac5e1fe31d205cef8cc52817be0742111d8a6a2247a",
+              "referenceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "responseHash": "ea6aac726832f01bc07972ee25c76bffe67b6ff2acc89db001309a42d82dfb4d",
+              "textHash": "ea6aac726832f01bc07972ee25c76bffe67b6ff2acc89db001309a42d82dfb4d",
+              "textLength": 7
+            },
+            {
+              "index": 1,
+              "unitIndex": 1,
+              "sourceHash": "c7f9f177f3fc5c41626ef257ab01b007089f4c46b999eed3da2da8830d8a55ce",
+              "referenceHash": "f95bb024598d3183c62c5ac5e1fe31d205cef8cc52817be0742111d8a6a2247a",
+              "responseHash": "ea6aac726832f01bc07972ee25c76bffe67b6ff2acc89db001309a42d82dfb4d",
+              "textHash": "ea6aac726832f01bc07972ee25c76bffe67b6ff2acc89db001309a42d82dfb4d",
+              "textLength": 7
+            }
+          ],
+          "bodyHash": "d06b79bbb57a720ecbb7d95122cfe29fe0b82f343944a04870a2a879f2bde917"
+        }
+      }
+    },
+    {
+      "name": "links in a list and a table",
+      "raw": "<ul><li>First <a href=\"https://example.com/1\" title=\"a > b\">item link</a></li><li>Second item</li></ul><table><tr><td>Cell with <a href=\"https://example.com/2\" title=\"x < y\">a link</a></td><td>Other cell</td></tr></table>",
+      "source": "<ul><li>First <a href=\"https://example.com/1\" title=\"a > b\">item link</a></li><li>Second item</li></ul><table><tbody><tr><td>Cell with <a href=\"https://example.com/2\" title=\"x < y\">a link</a></td><td>Other cell</td></tr></tbody></table>",
+      "answers": [
+        "自编中文译文。<a id=\"L0\">自编中文译文。</a>",
+        "自编中文译文。",
+        "<td>自编中文译文。<a id=\"L0\">自编中文译文。</a></td><td>自编中文译文。</td>"
+      ],
+      "stored": {
+        "revision": 1,
+        "body_html": "<ul><li>自编中文译文。<a href=\"https://example.com/1\" title=\"a > b\">自编中文译文。</a></li><li>自编中文译文。</li></ul><table><tbody><tr><td>自编中文译文。<a href=\"https://example.com/2\" title=\"x < y\">自编中文译文。</a></td><td>自编中文译文。</td></tr></tbody></table>",
+        "complete": true,
+        "origin": "model",
+        "recipe": "strict-text-context-v2:stored-form-fixture",
+        "source_hash": "1be95456e60001895e6877defa17116f4373693f418ea6cc0772b2a6a654542e",
+        "manifest": {
+          "format": "strict-text-context-v2",
+          "sourceHash": "1be95456e60001895e6877defa17116f4373693f418ea6cc0772b2a6a654542e",
+          "revision": 1,
+          "recipe": "strict-text-context-v2:stored-form-fixture",
+          "replacements": [],
+          "segments": [
+            {
+              "index": 0,
+              "unitIndex": 0,
+              "sourceHash": "7b4055fd8f345b5c419a3ab17595136813fed8c276b7f5c36dde7d9c26ea7966",
+              "referenceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "responseHash": "f46f41baa04f569cd46696989838d6c1d79b88407568ac1f4f80d662373b554f",
+              "textHash": "75a3d13a2f61b8279263647967d140bf5ff612772afba5b0ec40fdc23354fa5b",
+              "textLength": 64
+            },
+            {
+              "index": 1,
+              "unitIndex": 1,
+              "sourceHash": "91b30f613d3fb50c96a047a273a70147eeb4d4423d3be551e6d62d811e8ada8e",
+              "referenceHash": "3a2ead275eec1339995781abf54e8cd6f781f2e62a8627db8fc56ad7b0a449c1",
+              "responseHash": "ea6aac726832f01bc07972ee25c76bffe67b6ff2acc89db001309a42d82dfb4d",
+              "textHash": "ea6aac726832f01bc07972ee25c76bffe67b6ff2acc89db001309a42d82dfb4d",
+              "textLength": 7
+            },
+            {
+              "index": 2,
+              "unitIndex": 2,
+              "sourceHash": "227c5432f390de6dbc42683ff314285615a3bd703c90341dc3b4038afc26debd",
+              "referenceHash": "91b30f613d3fb50c96a047a273a70147eeb4d4423d3be551e6d62d811e8ada8e",
+              "responseHash": "715d7372e37ac385b9705865f1b0ed8c8e53d5e2951587e6c00fca362cf95fab",
+              "textHash": "96e0b63d5490658f68a1a8b0c9c837a3564d9fe89dab5b97e03632980fe1460d",
+              "textLength": 89
+            }
+          ],
+          "bodyHash": "06639318e2cadf5890f567e40c43e5ba766ad4044e6ebd1a300f6757814624a0"
+        }
+      }
+    },
+    {
+      "name": "a long paragraph sent in parts",
+      "raw": "<p>Line 1 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l1\" title=\"hole 1: Cu > 1%\">table 1</a> lists every assay of it in full.\nLine 2 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l2\" title=\"hole 2: Cu > 2%\">table 2</a> lists every assay of it in full.\nLine 3 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l3\" title=\"hole 3: Cu > 3%\">table 3</a> lists every assay of it in full.\nLine 4 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l4\" title=\"hole 4: Cu > 4%\">table 4</a> lists every assay of it in full.\nLine 5 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l5\" title=\"hole 5: Cu > 5%\">table 5</a> lists every assay of it in full.\nLine 6 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l6\" title=\"hole 6: Cu > 6%\">table 6</a> lists every assay of it in full.\nLine 7 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l7\" title=\"hole 7: Cu > 7%\">table 7</a> lists every assay of it in full.\nLine 8 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l8\" title=\"hole 8: Cu > 8%\">table 8</a> lists every assay of it in full.\nLine 9 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l9\" title=\"hole 9: Cu > 9%\">table 9</a> lists every assay of it in full.\nLine 10 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l10\" title=\"hole 10: Cu > 10%\">table 10</a> lists every assay of it in full.\nLine 11 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l11\" title=\"hole 11: Cu > 11%\">table 11</a> lists every assay of it in full.\nLine 12 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l12\" title=\"hole 12: Cu > 12%\">table 12</a> lists every assay of it in full.\nLine 13 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l13\" title=\"hole 13: Cu > 13%\">table 13</a> lists every assay of it in full.\nLine 14 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l14\" title=\"hole 14: Cu > 14%\">table 14</a> lists every assay of it in full.\nLine 15 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l15\" title=\"hole 15: Cu > 15%\">table 15</a> lists every assay of it in full.\nLine 16 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l16\" title=\"hole 16: Cu > 16%\">table 16</a> lists every assay of it in full.\nLine 17 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l17\" title=\"hole 17: Cu > 17%\">table 17</a> lists every assay of it in full.\nLine 18 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l18\" title=\"hole 18: Cu > 18%\">table 18</a> lists every assay of it in full.\nLine 19 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l19\" title=\"hole 19: Cu > 19%\">table 19</a> lists every assay of it in full.\nLine 20 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l20\" title=\"hole 20: Cu > 20%\">table 20</a> lists every assay of it in full.\nLine 21 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l21\" title=\"hole 21: Cu > 21%\">table 21</a> lists every assay of it in full.\nLine 22 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l22\" title=\"hole 22: Cu > 22%\">table 22</a> lists every assay of it in full.\nLine 23 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l23\" title=\"hole 23: Cu > 23%\">table 23</a> lists every assay of it in full.\nLine 24 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l24\" title=\"hole 24: Cu > 24%\">table 24</a> lists every assay of it in full.\nLine 25 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l25\" title=\"hole 25: Cu > 25%\">table 25</a> lists every assay of it in full.\nLine 26 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l26\" title=\"hole 26: Cu > 26%\">table 26</a> lists every assay of it in full.\nLine 27 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l27\" title=\"hole 27: Cu > 27%\">table 27</a> lists every assay of it in full.\nLine 28 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l28\" title=\"hole 28: Cu > 28%\">table 28</a> lists every assay of it in full.\nLine 29 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l29\" title=\"hole 29: Cu > 29%\">table 29</a> lists every assay of it in full.\nLine 30 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l30\" title=\"hole 30: Cu > 30%\">table 30</a> lists every assay of it in full.\nLine 31 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l31\" title=\"hole 31: Cu > 31%\">table 31</a> lists every assay of it in full.\nLine 32 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l32\" title=\"hole 32: Cu > 32%\">table 32</a> lists every assay of it in full.\nLine 33 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l33\" title=\"hole 33: Cu > 33%\">table 33</a> lists every assay of it in full.\nLine 34 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l34\" title=\"hole 34: Cu > 34%\">table 34</a> lists every assay of it in full.\nLine 35 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l35\" title=\"hole 35: Cu > 35%\">table 35</a> lists every assay of it in full.\nLine 36 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l36\" title=\"hole 36: Cu > 36%\">table 36</a> lists every assay of it in full.\nLine 37 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l37\" title=\"hole 37: Cu > 37%\">table 37</a> lists every assay of it in full.\nLine 38 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l38\" title=\"hole 38: Cu > 38%\">table 38</a> lists every assay of it in full.\nLine 39 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l39\" title=\"hole 39: Cu > 39%\">table 39</a> lists every assay of it in full.\nLine 40 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l40\" title=\"hole 40: Cu > 40%\">table 40</a> lists every assay of it in full.</p>",
+      "source": "<p>Line 1 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l1\" title=\"hole 1: Cu > 1%\">table 1</a> lists every assay of it in full.\nLine 2 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l2\" title=\"hole 2: Cu > 2%\">table 2</a> lists every assay of it in full.\nLine 3 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l3\" title=\"hole 3: Cu > 3%\">table 3</a> lists every assay of it in full.\nLine 4 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l4\" title=\"hole 4: Cu > 4%\">table 4</a> lists every assay of it in full.\nLine 5 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l5\" title=\"hole 5: Cu > 5%\">table 5</a> lists every assay of it in full.\nLine 6 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l6\" title=\"hole 6: Cu > 6%\">table 6</a> lists every assay of it in full.\nLine 7 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l7\" title=\"hole 7: Cu > 7%\">table 7</a> lists every assay of it in full.\nLine 8 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l8\" title=\"hole 8: Cu > 8%\">table 8</a> lists every assay of it in full.\nLine 9 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l9\" title=\"hole 9: Cu > 9%\">table 9</a> lists every assay of it in full.\nLine 10 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l10\" title=\"hole 10: Cu > 10%\">table 10</a> lists every assay of it in full.\nLine 11 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l11\" title=\"hole 11: Cu > 11%\">table 11</a> lists every assay of it in full.\nLine 12 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l12\" title=\"hole 12: Cu > 12%\">table 12</a> lists every assay of it in full.\nLine 13 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l13\" title=\"hole 13: Cu > 13%\">table 13</a> lists every assay of it in full.\nLine 14 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l14\" title=\"hole 14: Cu > 14%\">table 14</a> lists every assay of it in full.\nLine 15 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l15\" title=\"hole 15: Cu > 15%\">table 15</a> lists every assay of it in full.\nLine 16 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l16\" title=\"hole 16: Cu > 16%\">table 16</a> lists every assay of it in full.\nLine 17 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l17\" title=\"hole 17: Cu > 17%\">table 17</a> lists every assay of it in full.\nLine 18 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l18\" title=\"hole 18: Cu > 18%\">table 18</a> lists every assay of it in full.\nLine 19 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l19\" title=\"hole 19: Cu > 19%\">table 19</a> lists every assay of it in full.\nLine 20 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l20\" title=\"hole 20: Cu > 20%\">table 20</a> lists every assay of it in full.\nLine 21 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l21\" title=\"hole 21: Cu > 21%\">table 21</a> lists every assay of it in full.\nLine 22 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l22\" title=\"hole 22: Cu > 22%\">table 22</a> lists every assay of it in full.\nLine 23 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l23\" title=\"hole 23: Cu > 23%\">table 23</a> lists every assay of it in full.\nLine 24 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l24\" title=\"hole 24: Cu > 24%\">table 24</a> lists every assay of it in full.\nLine 25 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l25\" title=\"hole 25: Cu > 25%\">table 25</a> lists every assay of it in full.\nLine 26 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l26\" title=\"hole 26: Cu > 26%\">table 26</a> lists every assay of it in full.\nLine 27 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l27\" title=\"hole 27: Cu > 27%\">table 27</a> lists every assay of it in full.\nLine 28 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l28\" title=\"hole 28: Cu > 28%\">table 28</a> lists every assay of it in full.\nLine 29 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l29\" title=\"hole 29: Cu > 29%\">table 29</a> lists every assay of it in full.\nLine 30 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l30\" title=\"hole 30: Cu > 30%\">table 30</a> lists every assay of it in full.\nLine 31 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l31\" title=\"hole 31: Cu > 31%\">table 31</a> lists every assay of it in full.\nLine 32 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l32\" title=\"hole 32: Cu > 32%\">table 32</a> lists every assay of it in full.\nLine 33 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l33\" title=\"hole 33: Cu > 33%\">table 33</a> lists every assay of it in full.\nLine 34 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l34\" title=\"hole 34: Cu > 34%\">table 34</a> lists every assay of it in full.\nLine 35 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l35\" title=\"hole 35: Cu > 35%\">table 35</a> lists every assay of it in full.\nLine 36 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l36\" title=\"hole 36: Cu > 36%\">table 36</a> lists every assay of it in full.\nLine 37 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l37\" title=\"hole 37: Cu > 37%\">table 37</a> lists every assay of it in full.\nLine 38 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l38\" title=\"hole 38: Cu > 38%\">table 38</a> lists every assay of it in full.\nLine 39 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l39\" title=\"hole 39: Cu > 39%\">table 39</a> lists every assay of it in full.\nLine 40 of the report says the grade held up over the whole interval and <a href=\"https://example.com/l40\" title=\"hole 40: Cu > 40%\">table 40</a> lists every assay of it in full.</p>",
+      "answers": [
+        "自编中文译文。<a id=\"L0\">自编中文译文。</a>自编中文译文。<a id=\"L1\">自编中文译文。</a>自编中文译文。<a id=\"L2\">自编中文译文。</a>自编中文译文。<a id=\"L3\">自编中文译文。</a>自编中文译文。<a id=\"L4\">自编中文译文。</a>自编中文译文。<a id=\"L5\">自编中文译文。</a>自编中文译文。<a id=\"L6\">自编中文译文。</a>自编中文译文。<a id=\"L7\">自编中文译文。</a>自编中文译文。<a id=\"L8\">自编中文译文。</a>自编中文译文。<a id=\"L9\">自编中文译文。</a>自编中文译文。<a id=\"L10\">自编中文译文。</a>自编中文译文。<a id=\"L11\">自编中文译文。</a>自编中文译文。<a id=\"L12\">自编中文译文。</a>自编中文译文。<a id=\"L13\">自编中文译文。</a>自编中文译文。<a id=\"L14\">自编中文译文。</a>自编中文译文。<a id=\"L15\">自编中文译文。</a>自编中文译文。<a id=\"L16\">自编中文译文。</a>自编中文译文。<a id=\"L17\">自编中文译文。</a>自编中文译文。<a id=\"L18\">自编中文译文。</a>自编中文译文。<a id=\"L19\">自编中文译文。</a>自编中文译文。<a id=\"L20\">自编中文译文。</a>自编中文译文。<a id=\"L21\">自编中文译文。</a>自编中文译文。<a id=\"L22\">自编中文译文。</a>自编中文译文。<a id=\"L23\">自编中文译文。</a>自编中文译文。<a id=\"L24\">自编中文译文。</a>自编中文译文。<a id=\"L25\">自编中文译文。</a>自编中文译文。<a id=\"L26\">自编中文译文。</a>自编中文译文。<a id=\"L27\">自编中文译文。</a>自编中文译文。<a id=\"L28\">自编中文译文。</a>自编中文译文。<a id=\"L29\">自编中文译文。</a>自编中文译文。",
+        "自编中文译文。<a id=\"L0\">自编中文译文。</a>自编中文译文。<a id=\"L1\">自编中文译文。</a>自编中文译文。<a id=\"L2\">自编中文译文。</a>自编中文译文。<a id=\"L3\">自编中文译文。</a>自编中文译文。<a id=\"L4\">自编中文译文。</a>自编中文译文。<a id=\"L5\">自编中文译文。</a>自编中文译文。<a id=\"L6\">自编中文译文。</a>自编中文译文。<a id=\"L7\">自编中文译文。</a>自编中文译文。<a id=\"L8\">自编中文译文。</a>自编中文译文。<a id=\"L9\">自编中文译文。</a>自编中文译文。"
+      ],
+      "stored": {
+        "revision": 1,
+        "body_html": "<p>自编中文译文。<a href=\"https://example.com/l1\" title=\"hole 1: Cu > 1%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l2\" title=\"hole 2: Cu > 2%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l3\" title=\"hole 3: Cu > 3%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l4\" title=\"hole 4: Cu > 4%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l5\" title=\"hole 5: Cu > 5%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l6\" title=\"hole 6: Cu > 6%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l7\" title=\"hole 7: Cu > 7%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l8\" title=\"hole 8: Cu > 8%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l9\" title=\"hole 9: Cu > 9%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l10\" title=\"hole 10: Cu > 10%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l11\" title=\"hole 11: Cu > 11%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l12\" title=\"hole 12: Cu > 12%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l13\" title=\"hole 13: Cu > 13%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l14\" title=\"hole 14: Cu > 14%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l15\" title=\"hole 15: Cu > 15%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l16\" title=\"hole 16: Cu > 16%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l17\" title=\"hole 17: Cu > 17%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l18\" title=\"hole 18: Cu > 18%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l19\" title=\"hole 19: Cu > 19%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l20\" title=\"hole 20: Cu > 20%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l21\" title=\"hole 21: Cu > 21%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l22\" title=\"hole 22: Cu > 22%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l23\" title=\"hole 23: Cu > 23%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l24\" title=\"hole 24: Cu > 24%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l25\" title=\"hole 25: Cu > 25%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l26\" title=\"hole 26: Cu > 26%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l27\" title=\"hole 27: Cu > 27%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l28\" title=\"hole 28: Cu > 28%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l29\" title=\"hole 29: Cu > 29%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l30\" title=\"hole 30: Cu > 30%\">自编中文译文。</a>自编中文译文。\n自编中文译文。<a href=\"https://example.com/l31\" title=\"hole 31: Cu > 31%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l32\" title=\"hole 32: Cu > 32%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l33\" title=\"hole 33: Cu > 33%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l34\" title=\"hole 34: Cu > 34%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l35\" title=\"hole 35: Cu > 35%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l36\" title=\"hole 36: Cu > 36%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l37\" title=\"hole 37: Cu > 37%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l38\" title=\"hole 38: Cu > 38%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l39\" title=\"hole 39: Cu > 39%\">自编中文译文。</a>自编中文译文。<a href=\"https://example.com/l40\" title=\"hole 40: Cu > 40%\">自编中文译文。</a>自编中文译文。</p>",
+        "complete": true,
+        "origin": "model",
+        "recipe": "strict-text-context-v2:stored-form-fixture",
+        "source_hash": "a73b477637fe3f2aa01b211070fbd580397e3a3c02b3023eed77558cb838c406",
+        "manifest": {
+          "format": "strict-text-context-v2",
+          "sourceHash": "a73b477637fe3f2aa01b211070fbd580397e3a3c02b3023eed77558cb838c406",
+          "revision": 1,
+          "recipe": "strict-text-context-v2:stored-form-fixture",
+          "replacements": [],
+          "segments": [
+            {
+              "index": 0,
+              "unitIndex": 0,
+              "sourceHash": "a3aeeb66d96afc73d15e1dd5c1d481264dfdebff527409c76af6f7be9c7f3cf0",
+              "referenceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "responseHash": "1df9d8cc4d3f73ee70d554fed59c478052ba884d73533ebe19d5861a810304d3",
+              "textHash": "941da0833e1700ade632d592b3ad1f5786f90af07539d4bc1b6ece0e203b2779",
+              "textLength": 2320
+            },
+            {
+              "index": 1,
+              "unitIndex": 0,
+              "sourceHash": "49733c66428d9546b2dbd1d3c67e3eb9f4bcabd040c8f8d0359f961af948770a",
+              "referenceHash": "50f06f4ce53dcf0f930a9c1d0fc4a9f417aaea608329248bdf57a5bcf57064f2",
+              "responseHash": "d1ba70209413870c6240a1c9c00f653aa3f958d3e5cffed7f99f7dd9f4c6f646",
+              "textHash": "82d4703e69ced91d2186af6ddd76d4b574ca921721362d82a19b7c4a3116157f",
+              "textLength": 787
+            }
+          ],
+          "bodyHash": "d0220a54b4a6e8b1e869a76f0195aebbc7b0f41df10ae09e23994dd9c973fd91"
+        }
+      }
+    },
+    {
+      "name": "no-break space, code and text with <",
+      "raw": "<p>Price&nbsp;up: <a href=\"https://example.com/p\" title=\"A&nbsp;B &amp; C > D\">see table</a> for 5 &lt; 6, then run <code class=\"language-js\">a &lt; b</code>.</p>",
+      "source": "<p>Price&nbsp;up: <a href=\"https://example.com/p\" title=\"A&nbsp;B &amp; C > D\">see table</a> for 5 &lt; 6, then run <code class=\"language-js\">a &lt; b</code>.</p>",
+      "answers": ["自编中文译文。<a id=\"L0\">自编中文译文。</a>⟦0⟧自编中文译文。"],
+      "stored": {
+        "revision": 1,
+        "body_html": "<p>自编中文译文。<a href=\"https://example.com/p\" title=\"A&nbsp;B &amp; C > D\">自编中文译文。</a><code class=\"language-js\">a &lt; b</code>自编中文译文。</p>",
+        "complete": true,
+        "origin": "model",
+        "recipe": "strict-text-context-v2:stored-form-fixture",
+        "source_hash": "1bb0ab7fdfce0032812911bb3001fd47865c60fc7564ee6b025c0f0c5c7aed79",
+        "manifest": {
+          "format": "strict-text-context-v2",
+          "sourceHash": "1bb0ab7fdfce0032812911bb3001fd47865c60fc7564ee6b025c0f0c5c7aed79",
+          "revision": 1,
+          "recipe": "strict-text-context-v2:stored-form-fixture",
+          "replacements": [],
+          "segments": [
+            {
+              "index": 0,
+              "unitIndex": 0,
+              "sourceHash": "7739864bbef994034f34d4e03bba0e5ad993cdd2d37cdafe14b5a6ee8d295051",
+              "referenceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "responseHash": "60d7859a04dc500986b379e6ff9739823b8909d25e64a018c967687e11f383c5",
+              "textHash": "a9f9442587bc01673dc83bad2bc03bc169947f4eb7d4817a6d1d4445eb34473e",
+              "textLength": 127
+            }
+          ],
+          "bodyHash": "19585e67725ecd2fdc253c17ec3e7bbb60a089a55f3bbd69631968c46742ae96"
+        }
+      }
+    },
+    {
+      "name": "no < or > in any attribute",
+      "raw": "<p>Read <a href=\"https://example.com/results\" title=\"Cu over 20 m\">the drill results</a> today.</p><p>A second paragraph follows it.</p>",
+      "source": "<p>Read <a href=\"https://example.com/results\" title=\"Cu over 20 m\">the drill results</a> today.</p><p>A second paragraph follows it.</p>",
+      "answers": ["自编中文译文。<a id=\"L0\">自编中文译文。</a>自编中文译文。", "自编中文译文。"],
+      "stored": {
+        "revision": 1,
+        "body_html": "<p>自编中文译文。<a href=\"https://example.com/results\" title=\"Cu over 20 m\">自编中文译文。</a>自编中文译文。</p><p>自编中文译文。</p>",
+        "complete": true,
+        "origin": "model",
+        "recipe": "strict-text-context-v2:stored-form-fixture",
+        "source_hash": "8b7c9712e5d11a2f4e4d86d2ebd0ec90dc4d5802b1cfbbd6182027a50c956ef2",
+        "manifest": {
+          "format": "strict-text-context-v2",
+          "sourceHash": "8b7c9712e5d11a2f4e4d86d2ebd0ec90dc4d5802b1cfbbd6182027a50c956ef2",
+          "revision": 1,
+          "recipe": "strict-text-context-v2:stored-form-fixture",
+          "replacements": [],
+          "segments": [
+            {
+              "index": 0,
+              "unitIndex": 0,
+              "sourceHash": "4507ef1bc914250971712bd9010435fc8f703cc6b364f035d92bc49787b9e335",
+              "referenceHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "responseHash": "a3a5d8df9d20961f542736323e8ac68d704371a3fbc8645cff9e3ee6935e787d",
+              "textHash": "d270d33b273d60e4666249602eaef38b18acfa6c0c9b11646e7c75bda7481e4b",
+              "textLength": 84
+            },
+            {
+              "index": 1,
+              "unitIndex": 1,
+              "sourceHash": "d5f22023dc0899c97a1433bd94db1321f090980f3b64874622c61fd766adfba3",
+              "referenceHash": "7f3e0e5ec03b27448567d97c55b6abbc1fd19a780dc16be45278114a511ede31",
+              "responseHash": "ea6aac726832f01bc07972ee25c76bffe67b6ff2acc89db001309a42d82dfb4d",
+              "textHash": "ea6aac726832f01bc07972ee25c76bffe67b6ff2acc89db001309a42d82dfb4d",
+              "textLength": 7
+            }
+          ],
+          "bodyHash": "a66fbb0218cc8166f3648ea13b98c89a6131fe3aff06911b47b61ceb310f7c5b"
+        }
+      }
+    }
+  ]
+}

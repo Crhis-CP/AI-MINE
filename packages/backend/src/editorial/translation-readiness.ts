@@ -13,6 +13,43 @@ const BLOCK = new Set(["p", "h1", "h2", "h3", "h4", "h5", "h6", "li", "blockquot
 const CONTAINER =
   /^(p|h[1-6]|li|blockquote|figcaption|td|th|dt|dd|caption|ul|ol|dl|table|thead|tbody|tfoot|tr|pre|figure|div|section|article|main|header|footer|aside|nav|address|hr)$/;
 
+/**
+ * How a translation's HTML is written out. Stored translations are proved against these bytes (each block's hash, each
+ * translated block's hash and length, the whole body), so the bytes must not move with the parser library: parse5 8
+ * began to write `<` and `>` inside attribute values as `&lt;` and `&gt;` (TASK-0050), and with that a translation
+ * stored before it, of a body with either character in a link's title or a picture's description, no longer matched
+ * its own proof (TASK-1092). The form kept is the one every stored translation is in, parse5 7's: an attribute value
+ * escapes `&`, `"` and U+00A0 only. Everything in the translation path that is compared with stored bytes goes through
+ * here, never through `$.html()`.
+ */
+export function translationHtml($: cheerio.CheerioAPI, nodes: AnyNode[] = $.root().contents().toArray()): string {
+  const written = $.html(nodes);
+  if (!written.includes("&lt;") && !written.includes("&gt;")) return written;
+  const angled: [Element, string, string][] = [];
+  const visit = (list: AnyNode[]) => {
+    for (const node of list) {
+      if ("attribs" in node) for (const [name, value] of Object.entries(node.attribs)) if (/[<>]/.test(value)) angled.push([node, name, value]);
+      if ("children" in node) visit(node.children);
+    }
+  };
+  visit(nodes);
+  if (!angled.length) return written;
+  // Two characters the fragment does not hold stand in for `<` and `>` while the library writes the attributes.
+  let code = 0xe000;
+  const spare = () => {
+    while (written.includes(String.fromCharCode(code))) if (++code > 0xffff) throw new Error("No spare character to write the HTML with");
+    return String.fromCharCode(code++);
+  };
+  const lt = spare(),
+    gt = spare();
+  try {
+    for (const [element, name, value] of angled) element.attribs[name] = value.replaceAll("<", lt).replaceAll(">", gt);
+    return $.html(nodes).replaceAll(lt, "<").replaceAll(gt, ">");
+  } finally {
+    for (const [element, name, value] of angled) element.attribs[name] = value;
+  }
+}
+
 function visibleText(html: string, source = false): string {
   const $ = cheerio.load(html, null, false);
   $(source ? "script,style,template,pre,code,picture,video,img" : "script,style,template").remove();
@@ -67,7 +104,7 @@ function sourceTree(html: string) {
   const visit = (nodes: AnyNode[]) => {
     let inline: AnyNode[] = [];
     const flush = () => {
-      if (inline.length) add($.html(inline), "inline", inline);
+      if (inline.length) add(translationHtml($, inline), "inline", inline);
       inline = [];
     };
     for (const node of nodes) {
@@ -77,8 +114,8 @@ function sourceTree(html: string) {
       }
       flush();
       if (node.name === "pre") continue;
-      if (["tr", "li", "dt", "dd"].includes(node.name)) add($(node).html() ?? "", "element", [node], true);
-      else if (BLOCK.has(node.name) && !containsBoundary(node.children)) add($(node).html() ?? "", "element", [node]);
+      if (["tr", "li", "dt", "dd"].includes(node.name)) add(translationHtml($, node.children), "element", [node], true);
+      else if (BLOCK.has(node.name) && !containsBoundary(node.children)) add(translationHtml($, node.children), "element", [node]);
       else visit(node.children);
     }
     flush();
@@ -130,7 +167,7 @@ function breakpoints(html: string) {
     points: { end: number; next: number }[] = [];
   let offset = 0;
   for (const node of $.root().contents().toArray()) {
-    const text = $.html(node);
+    const text = translationHtml($, [node]);
     if (node.type === "text")
       for (const match of text.matchAll(/\r?\n/g)) points.push({ end: offset + match.index, next: offset + match.index + match[0].length });
     if (node.type === "tag" && node.name === "br") points.push({ end: offset, next: offset + text.length });
@@ -305,7 +342,7 @@ export function assembleTranslation(
       for (const node of segment.nodes.slice(1)) $(node).remove();
     }
   }
-  const html = $.html();
+  const html = translationHtml($);
   return { html, manifest: { ...manifest, bodyHash: hash(html) } };
 }
 
@@ -422,7 +459,7 @@ export function shield(inner: string): Shielded {
   const tokens: string[] = [];
   for (const node of $("picture, video, img, code").toArray()) {
     if ($(node).parents("picture, video, code").length) continue;
-    tokens.push($.html(node));
+    tokens.push(translationHtml($, [node]));
     $(node).replaceWith(`⟦${tokens.length - 1}⟧`);
   }
   const links: Shielded["links"] = [];
@@ -430,7 +467,7 @@ export function shield(inner: string): Shielded {
     links.push({ ...(a as Element).attribs });
     (a as Element).attribs = { id: `L${i}` };
   });
-  return { html: $.html(), tokens, links };
+  return { html: translationHtml($), tokens, links };
 }
 
 /** The translated block with its media, code and links put back; null when the answer lost or repeated any. */
@@ -451,7 +488,7 @@ export function unshield(translated: string, s: Shielded): string | null {
     }
   });
   if (!intact || seen.size !== s.links.length) return null;
-  return $.html().replace(/⟦(\d+)⟧/g, (_m, n: string) => s.tokens[Number(n)]!);
+  return translationHtml($).replace(/⟦(\d+)⟧/g, (_m, n: string) => s.tokens[Number(n)]!);
 }
 
 /**
@@ -546,7 +583,7 @@ export function assemblePartialTranslation(
     }
   }
   if (!translated) return null;
-  const html = $.html();
+  const html = translationHtml($);
   return {
     html,
     manifest: {

@@ -13,6 +13,7 @@ import {
   assembleTranslation,
   assemblePartialTranslation,
   restoreTranslationText,
+  translationHtml,
   translationSourceManifest,
   translationLeaves,
   translationReplacement,
@@ -333,9 +334,10 @@ export async function finishTranslation(run: TranslationSession): Promise<boolea
       const assembled =
         complete || assemblePartialTranslation(run.body.body_html, { revision: run.body.revision, recipe: run.recipe }, checkpoints, replacements);
       if (!assembled) return false;
-      const html = sanitizeBody(assembled.html),
-        tree = cheerio.load(html, null, false);
-      if (tree.html() !== assembled.html) return false; // Sanitisation must not silently remove source structure.
+      // What is stored is what was proved: the sanitised body in the translation's own written form (translationHtml).
+      const tree = cheerio.load(sanitizeBody(assembled.html), null, false),
+        html = translationHtml(tree);
+      if (html !== assembled.html) return false; // Sanitisation must not silently remove source structure.
       const changed = await tx`UPDATE translations SET body_html=${html},body_text=${tree.root().text().trim()},complete=${!!complete},
       manifest=${tx.json(assembled.manifest)},created_at=now() WHERE article_id=${run.body.id} AND lang='zh'
         AND (body_html,body_text,complete,manifest) IS DISTINCT FROM (${html},${tree.root().text().trim()},${!!complete},${tx.json(assembled.manifest)})`;
@@ -407,9 +409,9 @@ export async function refreshTranslationPresentation(body: CurrentBody, nextHtml
         receipt_id=EXCLUDED.receipt_id,attempt_id=EXCLUDED.attempt_id,failed_attempts=EXCLUDED.failed_attempts,response_text=EXCLUDED.response_text,response_hash=EXCLUDED.response_hash,
         restored_html=EXCLUDED.restored_html,restored_hash=EXCLUDED.restored_hash,parent_index=EXCLUDED.parent_index,replacement_plan=EXCLUDED.replacement_plan,last_error=NULL,updated_at=now()`;
   }
-  const html = sanitizeBody(plan.assembled.html),
-    tree = cheerio.load(html, null, false);
-  if (tree.html() !== plan.assembled.html) throw new PresentationMismatch();
+  const tree = cheerio.load(sanitizeBody(plan.assembled.html), null, false),
+    html = translationHtml(tree);
+  if (html !== plan.assembled.html) throw new PresentationMismatch();
   await db`UPDATE translations SET source_hash=${plan.source.sourceHash},body_html=${stored.body_html ? html : null},body_text=${stored.body_html ? tree.root().text().trim() : null},complete=${!!stored.body_html && plan.complete},manifest=${stored.body_html ? db.json(plan.assembled.manifest) : null}
     WHERE article_id=${body.id} AND lang='zh' AND revision=${body.revision} AND origin='model'`;
 }
