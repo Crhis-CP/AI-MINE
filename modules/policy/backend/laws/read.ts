@@ -4,18 +4,18 @@
  * 数据库读不通就报错，不拿底账假装完整。
  */
 import { LAW_REGISTER_PUBLIC } from "@amp/industry/laws";
-import { Policy, type PolicyCard, PolicyDate, PolicyLegalState, PolicyReadingBlock } from "@amp/contracts/http/public";
+import { Policy, type PolicyCard, PolicyReadingBlock } from "@amp/contracts/http/public";
 import type { LawChangesQuery, LawDatesQuery, LawDocumentsQuery, LawProgressQuery, LawRuleSetQuery, LawRuleSetsQuery } from "@amp/contracts/http/laws";
 import { beijingDate, beijingMidnight } from "@amp/contracts/time";
 import { sql } from "@amp/backend/db";
 import type { Finding, LlmsLines, SitemapEntry } from "@amp/backend/modules";
 import { siteUrl } from "@amp/backend/publication/links";
 import { relatedNewsForPolicy } from "@amp/backend/publication/news-links";
-import type { z } from "zod";
+import { z } from "zod";
 import { cardOf, currentSnapshot, type Edition, ensureDocument, gathered, policyDetail, PolicyReadError, policyThread, type View, withCards } from "../read.ts";
 import { readerPolicy } from "../reader-copy.ts";
-import { combine, lawAnswer, reconcile, type Laws, type Library, type Reconciled } from "./combine.ts";
-import { type Particulars, particularsOf, policyBrief, policyEntry, sameRule } from "./from-policy.ts";
+import { aroundOf, combine, lawAnswer, reconcile, type Laws, type Library, type Reconciled } from "./combine.ts";
+import { type Particulars, particularsOf, policyBrief, policyEntry } from "./from-policy.ts";
 import { registerBrief } from "./from-register.ts";
 import { progressView } from "./progress.ts";
 import { LAW_REGISTER, type Register } from "./register.ts";
@@ -30,15 +30,17 @@ export interface LawOptions {
   register?: Register;
 }
 
-/** 每一份现在这一版的正文信息，跟着它的卡片记：换了一版，或者卡片改过，就重读。没有合格解读的只取日子；读不出来的是 null。 */
+/** 没有合格解读的，只取日子、改了谁和这些的引文。 */
+const { shape } = Policy;
+const BasicFacts = z.object({ dates: shape.dates, legal_state: shape.legal_state, relationships: shape.relationships, evidence: shape.evidence });
+const Interpreted = Policy.transform(readerPolicy);
+/** 每一份现在这一版的正文信息，跟着它的卡片记：换了一版，或者卡片改过，就重读；读不出来的是 null。 */
 const details = new WeakMap<PolicyCard, Particulars | null>();
-type DetailRow = { id: string; detail: unknown; dates: unknown; legal: unknown };
-function detailOf({ row, complete }: View, { detail, dates, legal }: DetailRow): Particulars | null {
-  if (!complete)
-    return { interpretation_state: "basic_facts", dates: PolicyDate.array().parse(dates), legal_state: PolicyLegalState.parse(legal), evidence: [] };
-  const read = Policy.safeParse(detail);
-  if (read.success) return particularsOf(readerPolicy(read.data));
-  // 一份解读读不出来，只有它自己少了日子：几张单子不能因此都打不开。
+type DetailRow = { id: string; detail: unknown } & Record<keyof z.infer<typeof BasicFacts>, unknown>;
+function detailOf({ row, complete }: View, stored: DetailRow): Particulars | null {
+  const read = complete ? Interpreted.safeParse(stored.detail) : BasicFacts.safeParse(stored);
+  if (read.success) return particularsOf({ interpretation_state: "basic_facts", ...read.data });
+  // 一份读不出来，只有它自己少了日子：几张单子不能因此都打不开。
   console.error(JSON.stringify({ level: "error", msg: "policy detail unreadable in the law lists", edition: row.id, error: read.error.message.slice(0, 300) }));
   return null;
 }
@@ -48,7 +50,8 @@ async function readDetails(views: readonly View[]) {
     const batch = missing.slice(i, i + 100);
     const complete = batch.filter((view) => view.complete).map((view) => view.row.id);
     const rows = await sql<DetailRow[]>`
-      SELECT id,CASE WHEN id=ANY(${complete}::text[]) THEN complete_detail END AS detail,basic_detail->'dates' AS dates,basic_detail->'legal_state' AS legal
+      SELECT id,CASE WHEN id=ANY(${complete}::text[]) THEN complete_detail END AS detail,basic_detail->'dates' AS dates,
+        basic_detail->'legal_state' AS legal_state,basic_detail->'relationships' AS relationships,basic_detail->'evidence' AS evidence
       FROM publication.policy_editions WHERE id=ANY(${batch.map((view) => view.row.id)}::text[])`;
     const byId = new Map(rows.map((row) => [row.id, row]));
     for (const view of batch) details.set(view.card, detailOf(view, byId.get(view.row.id)!));
@@ -179,28 +182,40 @@ export async function lawBrief(id: string, options: LawOptions = {}) {
   return lawAnswer(
     laws,
     now,
-    document ? { ...registerBrief(document, entry, index, today), reports: await relatedNewsForPolicy(document.url) } : await libraryBrief(id, entry, laws),
+    document
+      ? { ...registerBrief(document, entry, index, today, aroundOf(laws, entry)), reports: await relatedNewsForPolicy(document.url) }
+      : await libraryBrief(id, entry, laws),
   );
 }
-async function libraryBrief(id: string, entry: LawEntry, { byId, reading }: Laws) {
+async function libraryBrief(id: string, entry: LawEntry, laws: Laws) {
   const policy = await policyDetail(id);
   const thread = policy.thread_id ? (await policyThread(policy.thread_id)).policies.map((card) => card.id) : [];
-  return policyBrief(policy, entry, reading.today, (policyId) => byId.get(policyId), [...thread, ...sameRule(entry, byId.values())]);
+  return policyBrief(policy, entry, laws.reading.today, aroundOf(laws, entry, thread));
 }
 
-/** 要人来看的两件：官网换了内容的，和认不准是哪一份的。 */
+/** 要人来看的：官网换了内容的，有新文件动了它的，和认不准是哪一份的。 */
 export async function lawFindings(at: number, register: Register = PUBLIC_REGISTER): Promise<Finding[]> {
   if (!register.documents.length) return [];
-  const { changed, unclear } = await readLaws(new Date(at), register);
+  const { changed, overtaken, unclear } = await readLaws(new Date(at), register);
   return [
     ...changed.map(
       (document): Finding => ({
         key: `laws-original-changed:${document.id}:${document.checked.on}`,
         level: "today",
         title: "有一份法规的官方原文换了内容",
-        impact: `“${document.headline}”这一页已标明“原文有更新，正在核对”，其余照常显示。`,
+        impact: `“${document.headline}”这一页已标明“有更新，正在核对”，其余照常显示。`,
         action: "请 Claude 对照新原文重新核对这一份（docs/runbooks/laws-register.md）。",
         detail: `${document.title}；上次核对 ${document.checked.on}；${document.url}`,
+      }),
+    ),
+    ...overtaken.map(
+      ({ document, by }): Finding => ({
+        key: `laws-overtaken:${document.id}:${document.checked.on}`,
+        level: "today",
+        title: "有新文件动了底账里的一份法规",
+        impact: `“${document.headline}”这一页已写明是哪份新文件，正在核对；里面的内容还是新文件之前的。`,
+        action: "请 Claude 对照新文件的原文更新底账（docs/runbooks/laws-register.md）。",
+        detail: `${document.title}；上次核对 ${document.checked.on}；新文件 ${by.map(({ ref, listed }) => `${ref.label} ${listed.url}`).join("、")}`,
       }),
     ),
     ...unclear.map(

@@ -5,7 +5,8 @@ import test from "node:test";
 import { normalizeSourceTime } from "@amp/contracts/time-assertion";
 import { classifyInstrument } from "../modules/policy/backend/core/instrument-gate.ts";
 import { asksTriage, gateWithTriage, type TriageResult } from "../modules/policy/backend/core/triage-answer.ts";
-import { particularsOf, policyBrief, policyEntry, sameRule } from "../modules/policy/backend/laws/from-policy.ts";
+import { aroundOf, combine, reconcile } from "../modules/policy/backend/laws/combine.ts";
+import { particularsOf, policyBrief, policyEntry } from "../modules/policy/backend/laws/from-policy.ts";
 import { readerLines } from "../modules/policy/backend/pipeline/exam/reader-text.ts";
 import { type Interpretation, type Item, saysOf, type Told } from "../modules/policy/backend/pipeline/interpretation/items.ts";
 import { editionOf } from "../modules/policy/backend/publication/edition.ts";
@@ -289,24 +290,37 @@ test("an interpreted draft tells what it would lay down: no claim about today it
   assert.ok(lines.includes("文件信息｜拟修改 示例矿山地压通知（示安〔2012〕7号）") && lines.some((line) => line.startsWith("文件信息｜拟废止 ")));
 });
 
-test("a draft and what came of it lead to each other, each keeping its own page", async () => {
+test("a draft and what came of it lead to each other, each keeping its own page; the draft no longer says it waits for its final text", async () => {
   const today = "2026-12-20";
+  const laws = (...pages: Awaited<ReturnType<typeof page>>[]) => {
+    const library = { entries: pages.map(({ entry }) => entry), withdrawn: [] };
+    const read = combine(reconcile({ sets: [], documents: [], coverage: [] }, library), library, new Set(), today);
+    const near = (id: string) => [...(read.relations.near.get(id) ?? [])];
+    const briefOf = (id: string) => {
+      const entry = read.byId.get(id)!;
+      return policyBrief(pages.find((one) => one.entry.listed.id === id)!.policy, entry, today, aroundOf(read, entry));
+    };
+    return { near, briefOf };
+  };
   const draft = await page(DRAFT, today, [], "draft"),
     final = await page(FINAL, today, [], "final");
-  const elsewhere = await page({ ...FINAL, authority: "示例部", country: "CN", title: "示例矿山安全管理办法实施细则" }, today, [], "rules-to-it");
-  const entries = [draft.entry, final.entry, elsewhere.entry];
-  assert.deepEqual([sameRule(draft.entry, entries), sameRule(final.entry, entries), sameRule(elsewhere.entry, entries)], [["final"], ["draft"], []]);
-  const find = (id: string) => entries.find((entry) => entry.listed.id === id);
-  const path = policyBrief(final.policy, final.entry, today, find, sameRule(final.entry, entries)).path;
-  assert.deepEqual(
-    path.map(({ relation, document, date, status }) => [relation, document.id, date, status]),
-    [
-      ["earlier", "draft", "2026-08-03", "consultation_closed"],
-      ["this", "final", "2026-12-10", "not_in_force"],
-    ],
-  );
-  // Two final documents of one name are no draft and its outcome.
-  const older = await page({ ...FINAL, listed: "2019-05-06" }, today, [], "older");
-  assert.deepEqual(sameRule(final.entry, [final.entry, older.entry]), []);
-  assert.deepEqual(sameRule(draft.entry, [final.entry, older.entry]), ["final", "older"], "what a draft would replace stands before it");
+  const elsewhere = await page({ ...FINAL, number: "示安〔2026〕10号", title: "示例矿山安全管理办法实施细则" }, today, [], "rules-to-it");
+  const { near, briefOf } = laws(draft, final, elsewhere);
+  assert.deepEqual([near("draft"), near("final"), near("rules-to-it")], [["final"], ["draft"], []]);
+  const path = (id: string) => briefOf(id).path.map(({ relation, document, date, status }) => [relation, document.id, date, status]);
+  assert.deepEqual(path("final"), [
+    ["earlier", "draft", "2026-08-03", "final_published"],
+    ["this", "final", "2026-12-10", "not_in_force"],
+  ]);
+  const came = briefOf("draft");
+  assert.deepEqual([came.status, came.final_text?.id, came.next, came.dates], ["final_published", "final", null, []]);
+  // It has no number: it is called by the rules it would lay down, and never again by its whole title.
+  assert.equal(came.label, "《示例矿山安全管理办法》征求意见稿");
+
+  // Two final documents of one name are no draft and its outcome; what a draft would replace stands before it.
+  const older = await page({ ...FINAL, number: "示安〔2019〕3号", listed: "2019-05-06" }, today, [], "older");
+  assert.deepEqual(laws(final, older).near("final"), []);
+  const three = laws(draft, final, older);
+  assert.deepEqual([three.near("draft"), three.briefOf("draft").final_text?.id], [["final", "older"], "final"]);
+  assert.equal(laws(draft, older).briefOf("draft").status, "consultation_closed", "what it would replace is not what came of it");
 });

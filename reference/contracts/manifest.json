@@ -1,5 +1,5 @@
 {
-  "reference/contracts/public.openapi.json": "3e13f0d57b84b43e695ec96e03bc80e848fde5b4fa4d372cac8be1ff95de21b3",
-  "reference/contracts/v3.openapi.json": "a431f155d09f825950d59bb027539aaba12ababa406f9f3a2f05c1f03b887a4c",
+  "reference/contracts/public.openapi.json": "5f808c6f4111273868700b5fd22656d6946518f625ebb889aa0dd52b26a6cb7c",
+  "reference/contracts/v3.openapi.json": "4830b588165c91477ddce95c3b8093ffb580631a941dc6d69a13e139e6ab4673",
   "reference/contracts/private.openapi.json": "ac4f1d3f9fe6e1ad26147521921b72968f7b83adb1e0490c3181763316235e97"
 }

@@ -622,14 +622,16 @@ test("a Chinese notice tells its days, its end and what it replaces without a mo
     "source",
     true,
   );
-  const page = briefAlone(Policy.parse(withInstrumentFacts(basic, { gate, facts, ...cited, today: "2026-07-20" })), "2026-07-20");
+  const policy = Policy.parse(withInstrumentFacts(basic, { gate, facts, ...cited, today: "2026-07-20" })),
+    page = briefAlone(policy, "2026-07-20");
   assert.deepEqual([page.status, page.signed, page.effective, page.expires], ["in_force", "2026-06-24", "2026-06-24", "2031-06-23"]);
   assert.deepEqual(page.derived, [
     { value: "2026-06-24", how: "原文只写“自印发之日起施行”，按成文那天（2026年6月24日）算" },
     { value: "2031-06-23", how: "原文写的是有效期 5 年，从生效那天起算，到满 5 年的前一天" },
   ]);
+  assert.deepEqual(page.dates, [], "an end years away is nothing to prepare for yet");
   assert.deepEqual(
-    page.dates.map(({ date, kind, what, clause, quote }) => [date, kind, what, clause, quote]),
+    briefAlone(policy, "2030-12-01").dates.map(({ date, kind, what, clause, quote }) => [date, kind, what, clause, quote]),
     [["2031-06-23", "expires", "有效期 5 年，到这一天为止", "第二部分", "本通知自印发之日起施行，有效期5年"]],
   );
   assert.deepEqual(

@@ -18,8 +18,8 @@ const envelope = {
 };
 
 export const LawStatus = z
-  .enum(["consultation", "consultation_closed", "draft", "not_in_force", "in_force", "one_project", "expired", "repealed", "unknown"])
-  .describe("正在征求意见；意见已截止、等发布；还是草案、没写意见提到哪天；还没生效；现在有效；只管一个项目；到期；已废止；没核实");
+  .enum(["consultation", "consultation_closed", "draft", "final_published", "not_in_force", "in_force", "one_project", "expired", "repealed", "unknown"])
+  .describe("正在征求意见；意见已截止、等发布；还是草案、没写意见提到哪天；草案的正式文本已经公布；还没生效；现在有效；只管一个项目；到期；已废止；没核实");
 export const LawBasis = z.enum(["register", "automatic", "basic"]).describe("register 逐条对过官方原文；automatic 合格的自动解读；basic 只有基本信息");
 export const LawDateKind = z.enum(["comment", "apply", "comply", "file", "pay", "invest", "effective", "expires", "other"]);
 export const LawPlace = z.strictObject({
@@ -29,7 +29,7 @@ export const LawPlace = z.strictObject({
   parent: z.strictObject({ code: text, label: text, label_en: text }).nullable(),
 });
 export const LawSetRef = z.strictObject({ id, name: text, name_en: text });
-const original_changed = z.boolean().describe("官方原文在我们核对之后换过内容，正在重新核对");
+const original_changed = z.boolean().describe("逐条对过之后，官方原文换过内容，或者有新文件改了它、废止了它；正在重新核对");
 /** 点得开的一份文件；`label` 是读者认得的叫法，如“总统令 1366/2026”。 */
 export const LawDocumentRef = z.strictObject({ id, label: text, headline: text, published: day.nullable(), original_changed });
 
@@ -268,7 +268,12 @@ export const V3LawBrief = z.strictObject({
     .array(z.strictObject({ relation: z.enum(["earlier", "this", "later"]), document: LawDocumentRef, date: day.nullable(), status: LawStatus }))
     .describe("来龙去脉：同一条规定前前后后的文件"),
   relations: z.array(LawRelation),
-  repealed_by: LawDocumentRef.nullable(),
+  repealed_by: LawDocumentRef.nullable().describe("写明整份废止它的那份文件"),
+  repealed_on: day.nullable().describe("哪天起废止，可能还没到；有 repealed_by 而这里是 null 的，是不是它、哪天起，还没核实"),
+  amended_by: z
+    .array(z.strictObject({ document: LawDocumentRef, clause: z.string().nullable() }))
+    .describe("公布以后改了它几条的文件，新的在前；clause 是改了它的哪几条，多的只写前三处。逐条对过的那些，看 changes 里的 later"),
+  final_text: LawDocumentRef.nullable().describe("征求意见稿：后来公布的正式文本"),
   attachments: z.array(z.strictObject({ title: text, url: url.nullable() })),
   reports: z.array(z.strictObject({ id: text, title: text })).describe("链到这份官方原文的公开报道，新的在前"),
   open: z.array(text),
@@ -295,7 +300,7 @@ export const LawProgress = z.strictObject({
   label: z.string().nullable().describe("文件的叫法，如“总统令 868/2026”；一套规定是 null"),
   place: LawPlace,
   status: LawStatus.nullable().describe("一套规定是 null"),
-  original_changed: original_changed.describe("这份文件的官方原文换过内容，正在重新核对；一套规定看它有没有这样的文件"),
+  original_changed: original_changed.describe("这份文件核对以后有更新，正在重新核对；一套规定看它有没有这样的文件"),
   latest: z.string().nullable().describe("走到哪了，一句话：最新的一步；只有一步的给摘要"),
   latest_at: progressStep.shape.first_public_at,
   next: z.array(z.strictObject({ what: text, when: text, day: z.strictObject({ start: day, end: day.nullable(), by: z.boolean() }) })),

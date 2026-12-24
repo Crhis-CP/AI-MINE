@@ -48,8 +48,8 @@ function ownSteps(entry: LawEntry, index: RegisterIndex, today: string): Happeni
 /** 别的文件对它做的：废止、改了几条、出了正式文件、又有新的征求意见稿、同一个项目又有一份。 */
 function laterSteps(document: LawDocument, index: RegisterIndex, today: string): Happening[] {
   const end = index.ended.get(document.id);
-  return [...neighbours(document, index).later]
-    .filter((other) => other.dates.published <= today)
+  return [...neighbours(document, index)]
+    .filter((other) => other.dates.published >= document.dates.published && other.dates.published <= today)
     .map((other) => {
       const { label, headline } = documentRef(other, index);
       const step = (id: string, title: string): Happening => ({
@@ -65,6 +65,25 @@ function laterSteps(document: LawDocument, index: RegisterIndex, today: string):
       const changed = index.steps.get(document.id)!.filter((own) => laterStep(own)?.document === other);
       return changed.length ? step("amended", `${spaced(label)}改了${names(changed.map(itemOf))}`) : step("followed", `${label}：${headline}`);
     });
+}
+
+/** 库里后来的文件对它做的：废止、改了几条、草案出了正式文件。 */
+function newsSteps({ listed, times }: LawEntry, { byId, relations }: Laws): Happening[] {
+  const { ended = null, amended = [], final = null } = relations.later.get(listed.id) ?? {};
+  const step = (id: string, by: string, title: (label: string, other: LawEntry) => string): Happening[] => {
+    const other = byId.get(by)!,
+      { published } = other.times;
+    return published ? [{ id: `${id}_${by}`, title: title(spaced(other.ref.label), other), day: published, since: other.since, document: by }] : [];
+  };
+  return [
+    ...(ended
+      ? step("repealed", ended.by, (label, other) =>
+          times.ended ? `被${label}废止${waited(other.times.published, times.ended) ? `，${dayText(times.ended)}起` : ""}` : `可能被${label}废止，还没核实`,
+        )
+      : []),
+    ...amended.flatMap(({ by, clause }) => step("amended", by, (label) => `${label}改了${clause ?? "它"}`)),
+    ...(final ? step("final", final, (_, other) => `正式文件公布：${other.ref.headline}`) : []),
+  ];
 }
 
 /** 一套规定走过的：属于它的每份文件的每一步。 */
@@ -104,10 +123,11 @@ function stateOf(happenings: readonly Happening[], days: LawEntry["days"], summa
   };
 }
 
-function documentProgress(entry: LawEntry, { index, today }: Laws["reading"]): LawProgress {
-  const { listed } = entry;
+function documentProgress(entry: LawEntry, laws: Laws): LawProgress {
+  const { listed } = entry,
+    { index, today } = laws.reading;
   const document = index.documents.get(listed.id);
-  const steps = [...ownSteps(entry, index, today), ...(document ? laterSteps(document, index, today) : [])];
+  const steps = [...ownSteps(entry, index, today), ...(document ? laterSteps(document, index, today) : []), ...newsSteps(entry, laws)];
   return {
     id: listed.id,
     kind: "document",
@@ -117,7 +137,7 @@ function documentProgress(entry: LawEntry, { index, today }: Laws["reading"]): L
     place: listed.place,
     status: listed.status,
     original_changed: listed.original_changed,
-    ...stateOf(steps, entry.days, listed.summary),
+    ...stateOf([...new Map(steps.map((step) => [step.id, step])).values()], entry.days, listed.summary),
   };
 }
 
@@ -146,7 +166,7 @@ export function progressView(laws: Laws, asked: readonly string[]) {
   for (const id of new Set(asked)) {
     const set = laws.reading.index.sets.get(id);
     const entry = laws.byId.get(id);
-    const answer = set ? setProgress(set, laws.reading) : entry ? documentProgress(entry, laws.reading) : null;
+    const answer = set ? setProgress(set, laws.reading) : entry ? documentProgress(entry, laws) : null;
     if (!answer) unavailable.push(id);
     else {
       items.set(answer.id, answer);

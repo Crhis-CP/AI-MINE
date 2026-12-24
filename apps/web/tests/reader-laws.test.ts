@@ -9,6 +9,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, type TestContext, test } from "node:test";
 import { type Browser, chromium, expect, type Page } from "@playwright/test";
 import {
+  type LawDocumentRef,
   type LawListed,
   type LawRuleState,
   type LawStep,
@@ -23,6 +24,7 @@ import {
 } from "@amp/contracts/http/laws";
 import { PolicyTheme } from "@amp/contracts/http/public";
 import { addDays } from "@amp/contracts/time";
+import { z } from "zod";
 import { filtersOf, lawsPath, oldListPath } from "../reader/laws/address.ts";
 import { documentGroups, type LawEntry, monthBeads, nextNote, periodName, setsByCountry } from "../reader/laws/lists.ts";
 import { wordsFor } from "../reader/i18n/locale.ts";
@@ -379,8 +381,9 @@ test("both languages say everything, and the English says it in English", () => 
 /** Addresses the API does not answer for the moment. */
 let down: RegExp | null = null;
 let withdrawn: string | null = null;
-/** A document the library has as well, and its number there. */
-let inLibrary: { id: string; policy_id: string } | null = null;
+/** An address's answer with some of its fields changed on the way. */
+const laidOver = new Map<string, Partial<V3LawBrief> | Partial<V3LawRuleSet>>();
+const briefOf = (id: string) => `/api/v3/policies/${id}/brief`;
 let demo: Web, web: Web, browser: Browser;
 const api = createServer((req, res) => {
   const send = (status: number, code: string) => {
@@ -389,11 +392,11 @@ const api = createServer((req, res) => {
   };
   if (req.method !== "GET" && req.method !== "HEAD") return void res.writeHead(204).end();
   if (down?.test(req.url!)) return send(503, "temporarily_unavailable");
-  if (withdrawn && req.url === `/api/v3/policies/${withdrawn}/brief`) return send(410, "withdrawn");
-  if (inLibrary && req.url === `/api/v3/policies/${inLibrary.id}/brief`) {
-    const { policy_id } = inLibrary;
+  if (withdrawn && req.url === briefOf(withdrawn)) return send(410, "withdrawn");
+  const fields = laidOver.get(req.url!);
+  if (fields) {
     res.writeHead(200, { "content-type": "application/json" });
-    return void asked(req.url, V3LawBrief).then((brief) => res.end(JSON.stringify({ ...brief, policy_id })));
+    return void asked(req.url!, z.record(z.string(), z.unknown())).then((answer) => res.end(JSON.stringify({ ...answer, ...fields })));
   }
   const upstream = request(new URL(req.url!, demo.origin), { method: req.method }, (answer) => {
     res.writeHead(answer.statusCode!, answer.headers);
@@ -664,6 +667,102 @@ test("a document says each change with what was before it, its official words an
   withdrawn = null;
 });
 
+test("what later documents did to one stands at its top, each a way there; what nobody has verified is said to be so", async (t) => {
+  t.after(() => laidOver.clear());
+  const { items } = await asked("/api/v3/policies/documents?status=in_force", V3LawDocuments);
+  const { id } = items[0]!;
+  const others = items.slice(1, 5).map(({ id, label, headline, published }): LawDocumentRef => ({ id, label, headline, published, original_changed: false }));
+  const [by] = others,
+    amended_by = others.map((document) => ({ document, clause: "第4条" }));
+  const heading = async (fields: Partial<V3LawBrief>, at = "") => {
+    laidOver.set(briefOf(id), fields);
+    const html = await (await get(`${at}/policies/${id}`)).text();
+    return html.slice(html.indexOf("<main"), html.indexOf('id="law-info"'));
+  };
+  const settled = { status: "repealed", repealed_by: by, repealed_on: "2026-12-01" } as const;
+  for (const [fields, line, silent] of [
+    [settled, zh.repealedFrom("12月1日"), [zh.changing, zh.maybeRepealed]],
+    [{ status: "in_force", repealed_by: by, repealed_on: "2027-03-01" }, zh.repealedFrom("2027年3月1日"), [zh.changing]],
+    // The line itself says that it is still being looked into.
+    [{ status: "unknown", repealed_by: by, repealed_on: null, original_changed: true }, zh.maybeRepealed, [zh.changing]],
+    [{ amended_by, original_changed: true }, zh.amendedSince, [zh.changing, zh.amendedBy]],
+    [{ amended_by, basis: "automatic" }, zh.amendedBy, [zh.amendedSince]],
+    [{ status: "final_published", final_text: by }, zh.finalText, [zh.changing]],
+    [{ ...settled, original_changed: true }, zh.repealedChecking("12月1日"), [zh.changing, zh.maybeRepealed]],
+    [{ original_changed: true }, zh.changing, [zh.amendedSince, zh.maybeRepealed]],
+  ] as Array<[Partial<V3LawBrief>, string, string[]]>) {
+    const html = await heading(fields);
+    holds(html, line);
+    for (const other of silent) assert.ok(!said(html).includes(said(other)), `${line} … ${other}`);
+    if (line !== zh.changing) assert.ok(html.includes(`href="/policies/${by!.id}"`), `${line}: a way there`);
+  }
+  // Of many the first three, each with the clauses concerned.
+  holds(await heading({ amended_by }), `${others[2]!.label}（第4条）、${zh.andMore(1)}`);
+  holds(await heading(settled, "/en"), `${en.repealedFrom("Dec 1")}${by!.label}`);
+});
+
+test("a set of rules names the new documents that are not worked into it yet", async (t) => {
+  t.after(() => laidOver.clear());
+  const [first] = (await asked("/api/v3/policies/rule-sets", V3LawRuleSets)).items;
+  const path = `/api/v3/policies/rule-sets/${first!.id}`,
+    { documents } = await asked(path, V3LawRuleSet);
+  assert.ok(!said(await (await get(`/policies/rules/${first!.id}`)).text()).includes(zh.notWorkedIn), "all of them are");
+  const news = { ...documents[0]!, id: "pol_synthetic_new", label: "总统令 999/2026", basis: "automatic" as const };
+  laidOver.set(path, { documents: [news, ...documents] });
+  const html = await (await get(`/policies/rules/${first!.id}`)).text();
+  holds(html, `${zh.notWorkedIn}${news.label}`);
+  assert.ok(html.includes(`href="/policies/${news.id}"`));
+});
+
+test("a long list opens with its first eight, a press shows the rest, and one who comes back finds them still there", async (t) => {
+  t.after(() => laidOver.clear());
+  const [first, other] = (await asked("/api/v3/policies/documents", V3LawDocuments)).items;
+  const said = { clause: "第4条", quote: "Artículo 4", quote_language: "es", quote_from: null };
+  const many = <T>(count: number, row: (n: number) => T) => Array.from({ length: count }, (_, i) => row(i + 1));
+  const { id, label, headline, published } = other!;
+  laidOver.set(briefOf(first!.id), {
+    changes: [],
+    duties: many(20, (n) => ({
+      ...said,
+      who: `企业${n}`,
+      modality: "must" as const,
+      action: "提交季度报告",
+      when: null,
+      otherwise: null,
+      condition: null,
+      exceptions: null,
+    })),
+    points: many(30, (n) => ({ ...said, text: `要点${n}` })),
+    // One more than eight: a button would only take its place.
+    open: many(9, (n) => `要留意的第${n}件`),
+    relations: many(38, (n) => ({
+      relation: "repeals" as const,
+      title: `Resolución N° ${n}/2020`,
+      clause: null,
+      document: n === 12 ? { id, label, headline, published, original_changed: false } : null,
+    })),
+  });
+  const page = await pageAt(t, PHONE);
+  await page.goto(`${web.origin}/policies/${first!.id}`);
+  const rows = (section: string) => page.locator(`#law-${section} ul > li`),
+    repealed = page.locator("#law-info li").filter({ hasText: "Resolución N°" });
+  const counts = () => Promise.all([rows("duties").count(), rows("points").count(), page.locator("#law-open p").count(), repealed.count()]);
+  assert.deepEqual(await counts(), [8, 8, 9, 8]);
+  const more = (n: number, words = zh.moreRules) => page.getByRole("button", { name: words(n), exact: true });
+  await more(12).click();
+  await expect(rows("duties").nth(8).getByRole("button")).toBeFocused();
+  await more(30, zh.morePath).click();
+  assert.deepEqual(await counts(), [20, 8, 9, 38]);
+  assert.deepEqual([await widthOf(page), await tooSmall(page)], [PHONE, []]);
+  await repealed.nth(11).getByRole("link").click();
+  await expect(page).toHaveURL(`${web.origin}/policies/${id}`);
+  await page.goBack();
+  await expect(repealed).toHaveCount(38);
+  assert.deepEqual(await counts(), [20, 8, 9, 38]);
+  await page.getByRole("button", { name: zh.fewer, exact: true }).first().click();
+  assert.deepEqual(await counts(), [8, 8, 9, 38]);
+});
+
 test("a set of rules reads as it did on the day the address names, and turns to another with the keyboard", async (t) => {
   const { items } = await asked("/api/v3/policies/rule-sets", V3LawRuleSets);
   const busiest = items.toSorted((a, b) => b.changed_months.length - a.changed_months.length)[0]!;
@@ -832,7 +931,7 @@ const isProgress = (call: { url(): string }) => call.url().includes("/api/v3/pol
 test("what is tracked says at its top what has changed since the reader last saw it, and once seen it is not said again", { timeout: 60_000 }, async (t) => {
   t.after(() => {
     down = null;
-    inLibrary = null;
+    laidOver.clear();
   });
   const LAW = "ar-decreto-749-2024",
     OLDER = "pol_synthetic749";
@@ -841,7 +940,8 @@ test("what is tracked says at its top what has changed since the reader last saw
     { path: `/en/policies/${LAW}`, id: LAW, savedAs: LAW, width: PHONE, words: en },
     { path: `/policies/${LAW}`, id: LAW, savedAs: OLDER, width: PHONE, words: zh },
   ]) {
-    inLibrary = savedAs === OLDER ? { id, policy_id: OLDER } : null;
+    // The library has it as well, under a number of its own.
+    if (savedAs === OLDER) laidOver.set(briefOf(id), { policy_id: OLDER });
     const [law] = (await asked(`/api/v3/policies/progress?ids=${id}`, V3LawProgress)).items,
       [newest, second, seen] = law!.developments;
     const place = { at: seen!.first_public_at!, step: seen!.fact_id };

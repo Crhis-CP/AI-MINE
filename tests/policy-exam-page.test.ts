@@ -229,6 +229,29 @@ test("a draft, on its last day for comments and before; a document that took eff
   assert.ok(notice.includes("进度｜2026年11月20日公布 · 当天生效 · 2031年11月19日到期"));
 });
 
+test("a draft that says how long it takes comments and never until which day; one whose days for comments are over", () => {
+  const draft = (stage: string, more: Partial<Arrangement>) =>
+    check(
+      changed("complete", (policy) => {
+        policy.title = policy.original_title = "矿山安全规定（征求意见稿）";
+        stand(policy, { nature: "draft", stage, force: "not_in_force", repeal: "unknown" }, "草案");
+        policy.legal_state.enforcement.arrangements = [];
+        policy.legal_state.deadlines = [
+          { ...arrangement("comment_until", "2026-12-01", "公开征求意见 30 天"), how: "发到 kuangshan@example.invalid", ...more },
+        ];
+        policy.dates = [];
+        policy.gaps = ["公开征求意见 30 天，原文没写从哪天算起。", "附件没有取到。"];
+      }),
+    );
+  const open = draft("proposed", { time: null });
+  for (const line of ["进度｜还是草案，没有效力", "怎么提意见｜公开征求意见 30 天；发到 kuangshan@example.invalid", "要留意的｜附件没有取到。"])
+    assert.ok(open.includes(line), `${line}\n${open.join("\n")}`);
+  assert.ok(!open.some((line) => line.startsWith("要留意的｜公开征求意见")), "said once, where a reader looks for how to comment");
+  const over = draft("consultation", {});
+  assert.equal(over[0], "进度｜意见已截止，等正式发布");
+  assert.ok(!over.some((line) => line.startsWith("怎么提意见｜")));
+});
+
 test("every kind of change, duty and day that a full interpretation can hold", () => {
   const lines = check(
     changed("complete", (policy) => {

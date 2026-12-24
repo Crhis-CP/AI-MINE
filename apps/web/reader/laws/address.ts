@@ -34,6 +34,7 @@ const STATUSES: Record<LawStatus, true> = {
   consultation: true,
   consultation_closed: true,
   draft: true,
+  final_published: true,
   not_in_force: true,
   in_force: true,
   one_project: true,

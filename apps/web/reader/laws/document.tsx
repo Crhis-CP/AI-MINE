@@ -1,21 +1,49 @@
 // One document's sections (TASK-1071): what it changed, who must do what and by when, which rules it belongs to and how
 // it came about, each line with the official words behind it. A section with nothing to say is left out; what we could
 // not get or have not settled is said where the reader would look for it.
-import type { LawChange, LawDuty, LawRelation } from "@amp/contracts/http/laws";
+import type { LawChange, LawDocumentRef, LawDuty, LawRelation } from "@amp/contracts/http/laws";
 import type { ReactNode } from "react";
 import { Collapse, IntentLink } from "../feed/ui.tsx";
 import { daysBetween } from "../lib/dates.ts";
 import { useEntryState } from "../lib/entry-state.ts";
-import { useReveal } from "../lib/reveal.ts";
 import { Banner } from "../parts/banner.tsx";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { Countdown, WorkedOut } from "../parts/dates.tsx";
 import { Section } from "../parts/section.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { COMMENT_SECTION, ruleSetPath } from "./address.ts";
-import { DatesCard, PathCard, Row, useOpenRows } from "./blocks.tsx";
-import { type Block, type Brief, dollars, dutyText, hasUnseen, isDate, isDraft, lapsedOn, otherDates, rowsOf, rulesBegin, usedIn } from "./model.ts";
-import { Announced, Begins, DocumentLink, Facts, Grow, INLINE_LINK, Lapsed, LawDot, Linked, Months, PageTitle, Quote, Wording } from "./parts.tsx";
+import { DatesCard, PathCard, Row, useFold, useOpenRows } from "./blocks.tsx";
+import {
+  type Block,
+  type Brief,
+  dollars,
+  dutyText,
+  hasUnseen,
+  isDate,
+  isDraft,
+  lapsedOn,
+  otherDates,
+  rowsOf,
+  rulesBegin,
+  takesComments,
+  usedIn,
+} from "./model.ts";
+import {
+  Announced,
+  Begins,
+  DocumentLink,
+  DocumentNames,
+  Facts,
+  Grow,
+  INLINE_LINK,
+  Lapsed,
+  LawDot,
+  Linked,
+  Months,
+  PageTitle,
+  Quote,
+  Wording,
+} from "./parts.tsx";
 import { useLawView } from "./view.tsx";
 
 /** The page's anchors. */
@@ -86,22 +114,33 @@ export function DocumentHeading({ brief, parts, className = "", children }: Part
   );
 }
 
-/** What a reader must know before trusting the page: it is replaced, being checked again, or not explained yet. */
+/** What a reader must know before trusting the page: what later documents did to it, that it is being checked again, or not explained yet. */
 export function Notices({ brief, className = "" }: Part) {
-  const { words } = useLawView();
-  const { repealed_by, original_changed, basis } = brief;
-  if (!repealed_by && !original_changed && basis !== "basic") return null;
+  const { words, day } = useLawView();
+  const { final_text, repealed_by, repealed_on, amended_by, original_changed, basis } = brief;
+  const told: Array<{ said: string; documents: Brief["amended_by"] }> = [];
+  const one = (document: LawDocumentRef) => [{ document, clause: null }];
+  if (final_text) told.push({ said: words.finalText, documents: one(final_text) });
+  if (repealed_by)
+    told.push({
+      said: repealed_on ? words[original_changed ? "repealedChecking" : "repealedFrom"](day(repealed_on)) : words.maybeRepealed,
+      documents: one(repealed_by),
+    });
+  if (amended_by.length) told.push({ said: basis === "register" ? words.amendedSince : words.amendedBy, documents: amended_by });
+  // The lines on a repeal and on amendments say themselves that it is being checked.
+  const changing = original_changed && !repealed_by && !amended_by.length;
+  if (!told.length && !changing && basis !== "basic") return null;
   return (
     <div className={`flex flex-col gap-3 ${className}`}>
-      {repealed_by && (
-        <Banner className="!mb-0">
+      {told.map(({ said, documents }) => (
+        <Banner key={said} className="!mb-0">
           <span>
-            {words.repealedBy}
-            <DocumentLink document={repealed_by} className={INLINE_LINK} />
+            {said}
+            <DocumentNames documents={documents} />
           </span>
         </Banner>
-      )}
-      {original_changed && <Banner className="!mb-0">{words.changing}</Banner>}
+      ))}
+      {changing && <Banner className="!mb-0">{words.changing}</Banner>}
       {basis === "basic" && (
         <div className="flex items-start gap-3.5 rounded-panel bg-surface px-[18px] py-[18px] shadow-[var(--shadow-card)] lg:px-7 lg:py-6">
           <span className="law-dot mt-2" data-standing="coming" aria-hidden="true" />
@@ -115,11 +154,11 @@ export function Notices({ brief, className = "" }: Part) {
   );
 }
 
-/** While a draft is open: how long, and where a comment goes. */
+/** While a draft takes comments: how long, and where one goes. */
 export function Comment({ brief, className }: Part) {
   const { words, today, locale, contentLang } = useLawView();
-  const { status, comment_until, comment_how, dates } = brief;
-  if (status !== "consultation" || !(comment_until || comment_how)) return null;
+  const { comment_until, comment_how, dates } = brief;
+  if (!takesComments(brief)) return null;
   return (
     <Section id={SECTION.comment} title={words.comment} className={className}>
       {comment_until && (
@@ -286,14 +325,11 @@ const ROWS_SHOWN = 8;
 export function Changes({ brief, className }: Part) {
   const { words } = useLawView();
   const { block, rows, restated } = rowsOf(brief);
-  const [all, setAll] = useEntryState("all-changes", false);
   const [same, setSame] = useEntryState("restated", false);
   const opened = useOpenRows("open-changes");
-  const { list, revealFrom } = useReveal<HTMLUListElement>();
+  const { list, shown, more } = useFold<HTMLUListElement>("all-changes", rows.length, ROWS_SHOWN);
   if (!rows.length) return null;
-  const compared = block !== "laidDown",
-    shown = all ? rows : rows.slice(0, ROWS_SHOWN),
-    rest = rows.length - ROWS_SHOWN;
+  const compared = block !== "laidDown";
   const row = (change: LawChange, i: number, kind: Block) => {
     const key = `${change.item}|${i}`;
     return <ChangeRow key={key} change={change} block={kind} url={brief.url} open={opened.isOpen(key)} onToggle={() => opened.toggle(key)} />;
@@ -311,21 +347,9 @@ export function Changes({ brief, className }: Part) {
         </div>
       )}
       <ul ref={list} className={compared ? "mt-1.5 lg:mt-1" : "mt-2"}>
-        {shown.map((change, i) => row(change, i, block))}
+        {rows.slice(0, shown).map((change, i) => row(change, i, block))}
       </ul>
-      {rest > 0 && (
-        <button
-          type="button"
-          aria-expanded={all}
-          onClick={() => {
-            if (!all) revealFrom(ROWS_SHOWN);
-            setAll(!all);
-          }}
-          className={`${TEXT_BUTTON} mt-1`}
-        >
-          {all ? words.fewer : words.moreRules(rest)}
-        </button>
-      )}
+      {more(words.moreRules)}
       {compared && hasUnseen(rows) && <p className="mt-2 text-[13px] leading-[18px] text-ink-4">{block === "proposed" ? words.unseenNow : words.unseen}</p>}
       {restated.length > 0 && (
         <div className="mt-1">
@@ -370,11 +394,12 @@ function DutyProof({ duty, url }: { duty: LawDuty; url: string }) {
 export function Duties({ brief, className }: Part) {
   const { words, english, contentLang, day } = useLawView();
   const opened = useOpenRows("open-duties");
+  const { list, shown, more } = useFold<HTMLUListElement>("all-duties", brief.duties.length, ROWS_SHOWN);
   if (!brief.duties.length) return null;
   return (
     <Section id={SECTION.duties} title={words.duties} lead className={className}>
-      <ul className="mt-2">
-        {brief.duties.map((duty, i) => {
+      <ul ref={list} className="mt-2">
+        {brief.duties.slice(0, shown).map((duty, i) => {
           const key = `${duty.who}|${i}`,
             { lead, action } = dutyText(duty, words, english);
           return (
@@ -408,6 +433,7 @@ export function Duties({ brief, className }: Part) {
           );
         })}
       </ul>
+      {more(words.moreRules)}
     </Section>
   );
 }
@@ -434,6 +460,7 @@ export function Why({ brief, className }: Part) {
 export function Points({ brief, className }: Part) {
   const { words, contentLang } = useLawView();
   const opened = useOpenRows("open-points");
+  const { list, shown, more } = useFold<HTMLUListElement>("all-points", brief.points.length, ROWS_SHOWN);
   if (!brief.guide && !brief.points.length) return null;
   return (
     <Section id={SECTION.points} title={words.points} note={words.automatic} lead className={className}>
@@ -442,8 +469,8 @@ export function Points({ brief, className }: Part) {
           {brief.guide}
         </p>
       )}
-      <ul className="mt-2">
-        {brief.points.map((point, i) => {
+      <ul ref={list} className="mt-2">
+        {brief.points.slice(0, shown).map((point, i) => {
           const key = String(i);
           return (
             <Row
@@ -459,6 +486,7 @@ export function Points({ brief, className }: Part) {
           );
         })}
       </ul>
+      {more(words.moreRules)}
     </Section>
   );
 }
@@ -537,14 +565,18 @@ export function Path({ brief, className }: Part) {
 /** What we have not settled, said plainly. */
 export function Open({ brief, className }: Part) {
   const { words, contentLang } = useLawView();
+  const { list, shown, more } = useFold<HTMLDivElement>("all-open", brief.open.length, ROWS_SHOWN);
   if (!brief.open.length) return null;
   return (
     <Section id={SECTION.open} title={words.open} lead className={className}>
-      {brief.open.map((point) => (
-        <p key={point} lang={contentLang} className="mt-2.5 max-w-[44em] text-[17px] leading-7 text-ink-2">
-          <Linked text={point} />
-        </p>
-      ))}
+      <div ref={list}>
+        {brief.open.slice(0, shown).map((point) => (
+          <p key={point} lang={contentLang} className="mt-2.5 max-w-[44em] text-[17px] leading-7 text-ink-2">
+            <Linked text={point} />
+          </p>
+        ))}
+      </div>
+      {more(words.moreRules)}
     </Section>
   );
 }
@@ -555,25 +587,28 @@ const LINE_LINK = "relative text-accent before:absolute before:inset-x-0 before:
 
 const RELATIONS: ReadonlyArray<LawRelation["relation"]> = ["updates", "corrects", "repeals", "implements", "related"];
 /** The documents this one amends, repeals or rests on, with the clause concerned; those we have open. */
-function relatedRow(term: string, related: readonly LawRelation[], contentLang: string | undefined): [string, ReactNode] | null {
-  if (!related.length) return null;
-  return [
-    term,
-    <ul key={term} lang={contentLang} className={LINES}>
-      {related.map(({ title, clause, document }) => (
-        <li key={`${title}|${clause}`}>
-          {document ? (
-            <DocumentLink document={document} className={LINE_LINK}>
-              {title}
-            </DocumentLink>
-          ) : (
-            title
-          )}
-          {clause && <span className="text-ink-3"> · {clause}</span>}
-        </li>
-      ))}
-    </ul>,
-  ];
+function Related({ relation, related }: { relation: LawRelation["relation"]; related: readonly LawRelation[] }) {
+  const { words, contentLang } = useLawView();
+  const { list, shown, more } = useFold<HTMLUListElement>(`all-${relation}`, related.length, ROWS_SHOWN);
+  return (
+    <>
+      <ul ref={list} lang={contentLang} className={LINES}>
+        {related.slice(0, shown).map(({ title, clause, document }) => (
+          <li key={`${title}|${clause}`}>
+            {document ? (
+              <DocumentLink document={document} className={LINE_LINK}>
+                {title}
+              </DocumentLink>
+            ) : (
+              title
+            )}
+            {clause && <span className="text-ink-3"> · {clause}</span>}
+          </li>
+        ))}
+      </ul>
+      {more(words.morePath)}
+    </>
+  );
 }
 
 /** The document's own particulars, what it does to others, its annexes, and the figures we worked out. */
@@ -617,13 +652,15 @@ export function Info({ brief, className }: Part) {
           published !== null && [words.publishedOn, date(published)],
           !draft && [words.effectiveOn, effective ? date(effective) : brief.basis === "register" ? words.notStated : words.notVerified],
           expires !== null && [words.expiresOn, date(expires)],
-          ...RELATIONS.map((relation) =>
-            relatedRow(
-              (draft && words.proposedRelation[relation]) || words.relation[relation],
-              relations.filter((one) => one.relation === relation),
-              contentLang,
-            ),
-          ),
+          ...RELATIONS.map((relation): [string, ReactNode] | false => {
+            const related = relations.filter((one) => one.relation === relation);
+            return (
+              related.length > 0 && [
+                (draft && words.proposedRelation[relation]) || words.relation[relation],
+                <Related key={relation} relation={relation} related={related} />,
+              ]
+            );
+          }),
           attachments.length > 0 && [
             words.attachments,
             <ul key="attachments" lang={contentLang} className={LINES}>

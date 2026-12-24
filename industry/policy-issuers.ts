@@ -18,6 +18,7 @@ const BODIES: Record<string, string> = {
   "Ministerio de Desregulación y Transformación del Estado": "放松管制和国家转型部",
   "Ministerio de Relaciones Exteriores, Comercio Internacional y Culto": "外交、国际贸易和宗教事务部",
   "Secretaría de Minería": "矿业秘书处",
+  "Secretaría de Política Minera": "矿业政策秘书处",
   "Subsecretaría de Política Minera": "矿业政策副秘书处",
   "Secretaría de Energía": "能源秘书处",
   "Secretaría de Transporte": "交通秘书处",
@@ -79,6 +80,19 @@ const bodies = folded(BODIES),
 /** 长名在前：“矿业和油气秘书处”不能只认出“矿业秘书处”。 */
 const NAMES = [...new Set([...bodies.keys(), ...provincial.keys()])].sort((a, b) => b.length - a.length).join("|");
 const LIST = new RegExp(`(${NAMES})(\\s*(?:[,;./–-]|\\bY\\b)\\s*|\\s+|$)`, "y");
+/** 名字还没完：“Secretaría de Minería e Industria”“Ministerio de Economía, Infraestructura y Energía”是别的机关。 */
+const GOES_ON = String.raw`(?:\s*,\s+\p{L}+)?\s+[EY]\s+(?!(?:LAS?|LOS|EL|SUS?|DEL?|N|NROS?|RESOLUCION(?:ES)?|DISPOSICION(?:ES)?|DECRETOS?|LEY(?:ES)?|AMB[AO]S|TOD[AO]S|OTR[AO]S|DEMAS)(?!\p{L}))\p{L}`;
+const FIRST = new RegExp(`^(?:${NAMES})(?!\\p{L}|${GOES_ON})`, "u");
+/** 一段话开头写的是哪个机关（“Secretaría de Minería del ex Ministerio de …”），给不带国名、省名的中文名；不是表里的机关返回 null。 */
+export function bodyNamedFirst(text: string): string | null {
+  const name = FIRST.exec(fold(text))?.[0];
+  return name ? (bodies.get(name) ?? provincial.get(name)!) : null;
+}
+/** 读者看到的机关名（中文的，或者表里没有、照原文写的）是哪个省、哪个市的；全国的是 null。 */
+export function issuerProvince(authority: string): string | null {
+  const printed = / DE LA PROVINCIA DE (.+)$/.exec(fold(authority))?.[1];
+  return printed ? (provinces.get(printed) ?? printed) : (/^(?:中共)?(\p{Script=Han}+?(?:省|自治区|市(?!场)))/u.exec(authority)?.[1] ?? null);
+}
 
 /**
  * 一个机关，或几个机关连着印（“MINISTERIO DE ECONOMÍA SECRETARÍA DE MINERÍA”“… Y …”）的中文名。省里的机关写成

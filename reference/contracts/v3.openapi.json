@@ -288,6 +288,7 @@
               "consultation",
               "consultation_closed",
               "draft",
+              "final_published",
               "not_in_force",
               "in_force",
               "one_project",
@@ -1314,6 +1315,7 @@
               "consultation",
               "consultation_closed",
               "draft",
+              "final_published",
               "not_in_force",
               "in_force",
               "one_project",
@@ -1662,6 +1664,7 @@
                   "consultation",
                   "consultation_closed",
                   "draft",
+                  "final_published",
                   "not_in_force",
                   "in_force",
                   "one_project",
@@ -12089,6 +12092,28 @@
       "V3LawBrief": {
         "additionalProperties": false,
         "properties": {
+          "amended_by": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "clause": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "document": {
+                  "$ref": "#/components/schemas/LawDocumentRef"
+                }
+              },
+              "required": [
+                "document",
+                "clause"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "as_of": {
             "format": "date",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
@@ -12260,6 +12285,16 @@
               }
             ]
           },
+          "final_text": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LawDocumentRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "generated_at": {
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
@@ -12402,6 +12437,7 @@
                     "consultation",
                     "consultation_closed",
                     "draft",
+                    "final_published",
                     "not_in_force",
                     "in_force",
                     "one_project",
@@ -12544,6 +12580,18 @@
               }
             ]
           },
+          "repealed_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "reports": {
             "items": {
               "additionalProperties": false,
@@ -12632,6 +12680,7 @@
               "consultation",
               "consultation_closed",
               "draft",
+              "final_published",
               "not_in_force",
               "in_force",
               "one_project",
@@ -12779,6 +12828,9 @@
           "path",
           "relations",
           "repealed_by",
+          "repealed_on",
+          "amended_by",
+          "final_text",
           "attachments",
           "reports",
           "open",
@@ -13009,6 +13061,7 @@
                     "consultation",
                     "consultation_closed",
                     "draft",
+                    "final_published",
                     "not_in_force",
                     "in_force",
                     "one_project",
@@ -24457,6 +24510,7 @@
                 "consultation",
                 "consultation_closed",
                 "draft",
+                "final_published",
                 "not_in_force",
                 "in_force",
                 "one_project",
@@ -24599,6 +24653,7 @@
                               "consultation",
                               "consultation_closed",
                               "draft",
+                              "final_published",
                               "not_in_force",
                               "in_force",
                               "one_project",
@@ -28659,6 +28714,28 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "amended_by": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "clause": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "document": {
+                            "$ref": "#/components/schemas/LawDocumentRef"
+                          }
+                        },
+                        "required": [
+                          "document",
+                          "clause"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
                     "as_of": {
                       "format": "date",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
@@ -28830,6 +28907,16 @@
                         }
                       ]
                     },
+                    "final_text": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/LawDocumentRef"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "generated_at": {
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
@@ -28975,6 +29062,7 @@
                               "consultation",
                               "consultation_closed",
                               "draft",
+                              "final_published",
                               "not_in_force",
                               "in_force",
                               "one_project",
@@ -29117,6 +29205,18 @@
                         }
                       ]
                     },
+                    "repealed_on": {
+                      "anyOf": [
+                        {
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "reports": {
                       "items": {
                         "additionalProperties": false,
@@ -29205,6 +29305,7 @@
                         "consultation",
                         "consultation_closed",
                         "draft",
+                        "final_published",
                         "not_in_force",
                         "in_force",
                         "one_project",
@@ -29352,6 +29453,9 @@
                     "path",
                     "relations",
                     "repealed_by",
+                    "repealed_on",
+                    "amended_by",
+                    "final_text",
                     "attachments",
                     "reports",
                     "open",

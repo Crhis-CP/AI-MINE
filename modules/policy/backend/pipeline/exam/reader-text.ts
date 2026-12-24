@@ -36,6 +36,7 @@ const STATUS: Record<LawStatus, string> = {
   consultation: "正在征求意见",
   consultation_closed: "意见已截止，等正式发布",
   draft: "还是草案，没有效力",
+  final_published: "正式文本已经公布",
   not_in_force: "还没生效",
   in_force: "现在有效",
   one_project: "只管这一个项目",
@@ -100,7 +101,7 @@ function dutyLine({ who, modality, action, when, otherwise, condition, exception
 /** The page of one document of the library, top to bottom; `today` is the day it is read on. */
 export function readerLines(brief: BriefBody, today: string): ReaderLine[] {
   const { status, published, effective, expires, comment_until, project, relations, attachments } = brief;
-  const draft = status === "consultation" || status === "consultation_closed" || status === "draft";
+  const draft = status === "consultation" || status === "consultation_closed" || status === "draft" || status === "final_published";
   const { block, lines } = changeLines(brief.changes, draft);
   const related = (relation: LawRelation["relation"]) => relations.filter((row) => row.relation === relation).map((row) => joined([row.title, row.clause]));
   /** Which of the page's days it is that we worked out. */
@@ -127,7 +128,12 @@ export function readerLines(brief: BriefBody, today: string): ReaderLine[] {
         ]),
       ],
     ],
-    ["怎么提意见", [status === "consultation" && comment_until && `${comment_until === today ? "" : "到 "}${written(comment_until)} 可以提意见`]],
+    [
+      "怎么提意见",
+      status === "consultation" || status === "draft"
+        ? [comment_until && `${comment_until === today ? "" : "到 "}${written(comment_until)} 可以提意见`, brief.comment_how]
+        : [],
+    ],
     ["接下来", brief.dates.filter(({ kind, date }) => !(kind === "comment" && date === comment_until)).map((day, i) => dayLine(day, i === 0, today))],
     [
       "这个项目",

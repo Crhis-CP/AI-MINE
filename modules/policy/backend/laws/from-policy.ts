@@ -11,19 +11,20 @@ import type { z } from "zod";
 import { spoken } from "../core/lifecycle.ts";
 import { writtenDates } from "../core/written-dates.ts";
 import { NOT_STATED } from "../reader-copy.ts";
+import { draftName } from "./names.ts";
 import { foldLaw } from "./search.ts";
-import { byDate, lawLabel, lawPlace, type BriefBody, type LawEntry } from "./shape.ts";
-import { dayLine, lawEvent, lawStatus, nextDay } from "./state.ts";
+import { ALONE, type Around, byDate, lawLabel, lawPlace, pathOf, type BriefBody, type LawAct, type LawCited, type LawEntry } from "./shape.ts";
+import { dayLine, inSight, lawEvent, lawStatus, nextDay } from "./state.ts";
 
 type Rule = NonNullable<Policy["rules"]>[number];
 type Arrangement = Policy["legal_state"]["deadlines"][number];
 const dateOf = (time: TimeAssertion | null | undefined) => (time && !time.condition_text ? time.local_date : null);
-/** 列表用得到的那几样正文信息；只有基本信息的，没有范围和规定，引文只留日期用到的那几句。 */
-export type Particulars = Pick<Policy, "interpretation_state" | "dates" | "legal_state" | "scope" | "rules" | "evidence">;
-export function particularsOf({ interpretation_state, dates, legal_state, scope, rules, evidence }: Particulars): Particulars {
-  if (interpretation_state === "complete") return { interpretation_state, dates, legal_state, scope, rules, evidence };
-  const dated = new Set([...legal_state.enforcement.arrangements, ...legal_state.deadlines].flatMap((arrangement) => arrangement.evidence_ids));
-  return { interpretation_state, dates, legal_state, evidence: evidence.filter((one) => dated.has(one.evidence_id)) };
+/** 列表用得到的那几样正文信息；只有基本信息的，没有范围和规定，引文只留日期和“改了谁”用到的那几句。 */
+export type Particulars = Pick<Policy, "interpretation_state" | "dates" | "legal_state" | "scope" | "rules" | "relationships" | "evidence">;
+export function particularsOf({ interpretation_state, dates, legal_state, scope, rules, relationships, evidence }: Particulars): Particulars {
+  if (interpretation_state === "complete") return { interpretation_state, dates, legal_state, scope, rules, relationships, evidence };
+  const used = new Set([...legal_state.enforcement.arrangements, ...legal_state.deadlines, ...relationships].flatMap((one) => one.evidence_ids));
+  return { interpretation_state, dates, legal_state, relationships, evidence: evidence.filter((one) => used.has(one.evidence_id)) };
 }
 /** 这一类日期只有一个才算数；有几个不同的，哪一个也不替读者挑。 */
 function only({ dates }: Pick<Policy, "dates">, meaning: TimeAssertion["meaning"]): string | null {
@@ -62,13 +63,32 @@ function evidenceOf(policy: Pick<Policy, "evidence">, ids: readonly string[], la
   return { clause: clause ?? found?.place_zh ?? null, quote: found?.excerpt ?? null, quote_language: language, quote_from: null };
 }
 
+type Relation = Policy["relationships"][number];
+/** 原文里说到那份文件的几句话；离得远的几处隔开。 */
+const quoteOf = ({ evidence_ids }: Pick<Relation, "evidence_ids">, evidence: Policy["evidence"]) =>
+  evidence.flatMap((one) => (evidence_ids.includes(one.evidence_id) && one.excerpt ? [one.excerpt] : [])).join(" … ") || null;
+/** 基本信息里的编号是按文号猜的，不分是哪个机关的；只有解读里的是按网址认准的。 */
+const citedBy = (relation: Relation, { evidence, interpretation_state }: Pick<Policy, "evidence" | "interpretation_state">): LawCited => ({
+  citation: relation.target_citation,
+  clause: relation.target_clause ?? null,
+  quote: quoteOf(relation, evidence),
+  target: interpretation_state === "complete" ? relation.target_policy_id : null,
+});
+const DOES: readonly string[] = ["updates", "corrects", "repeals"] satisfies LawAct["relation"][];
+const actsOf = (detail: Particulars): LawAct[] =>
+  detail.relationships
+    .filter((relation): relation is Relation & Pick<LawAct, "relation"> => DOES.includes(relation.relation))
+    .map((relation) => ({ relation: relation.relation, ...citedBy(relation, detail) }));
+
+const isDraft = ({ nature, legal_brief }: PolicyCard) => nature.code === "draft" || legal_brief.stage === "proposed" || legal_brief.stage === "consultation";
+
 function refOf(card: PolicyCard): LawDocumentRef {
   const instrument = card.instrument_label ?? null;
   // 中文叫法后面只跟号：“总统令 749/2024”，不写成“总统令 Decreto 749/2024”。
   const number = instrument ? card.instrument_number?.replace(/^[\p{Script=Latin}\s.°º]+(?=\d)/u, "") : card.instrument_number;
   return {
     id: card.id,
-    label: lawLabel(instrument, number ?? null, card.title),
+    label: lawLabel(instrument, number ?? null, (isDraft(card) && draftName(card.title)) || card.title),
     headline: card.headline_zh ?? card.title,
     published: dateOf(card.published_time),
     original_changed: false,
@@ -105,7 +125,7 @@ export function policyEntry(card: PolicyCard, detail: Particulars | null, langua
   };
   const project = detail?.scope?.project ?? null;
   const force = card.legal_brief.in_force;
-  const draft = card.nature.code === "draft" || card.legal_brief.stage === "proposed" || card.legal_brief.stage === "consultation";
+  const draft = isDraft(card);
   const inForce = force === "yes" || force === "partial";
   const effective =
     detail &&
@@ -138,8 +158,8 @@ export function policyEntry(card: PolicyCard, detail: Particulars | null, langua
     .flatMap((arrangement): LawDay[] => {
       const { time } = arrangement;
       const date = time?.local_date;
-      if (!date || date < today) return [];
       const kind = kindOf(arrangement);
+      if (!date || date < today || !inSight(kind, date, today)) return [];
       // 程序写的生效安排，说的是日期怎么来的；那一句在 derived 里。
       const plain = byProgram(arrangement);
       return [
@@ -208,6 +228,7 @@ export function policyEntry(card: PolicyCard, detail: Particulars | null, langua
     times,
     since: dateOf(card.first_public_at),
     ref,
+    acts: detail && !draft ? actsOf(detail) : [],
     text: [
       [ref.headline, card.title, ref.label, project?.name],
       rules.map((rule) => `${rule.item} ${rule.now ?? ""}`),
@@ -244,56 +265,11 @@ function changeOf(policy: Policy, rule: Rule, language: string): LawChange {
   };
 }
 
-/** 库里别的文书，按编号找；并进底账的，找到的是底账那一份。 */
-export type FindEntry = (policyId: string) => LawEntry | undefined;
-
-/** 标题说的是哪几份规定：书名号里的名字，没有书名号就是标题本身；“（征求意见稿）”“（试行）”不算名字。太短的认不准，不算。 */
-function namesOf({ title, original_title }: LawEntry["listed"]): string[] {
-  const written = original_title ?? title;
-  return (written.match(/《[^《》]+》/gu) ?? [written])
-    .map((name) =>
-      name
-        .replace(/[（(][^（）()]*(?:征求意见|草案|送审|讨论|试行|暂行)[^（）()]*[）)]/gu, "")
-        .replace(/[《》\s]/gu, "")
-        .replace(/^中华人民共和国/u, ""),
-    )
-    .filter((name) => name.length >= 6);
-}
-/**
- * 一份草案和同一个地方的同名文件（TASK-0664）：后来公布的是它转正，早先公布的是它打算改的那一份。
- * 两份都是正式文件的不在这里连，看原文写明的关系。
- */
-export function sameRule(entry: LawEntry, others: Iterable<LawEntry>): string[] {
-  const names = new Set(namesOf(entry.listed)),
-    draft = entry.times.kind === "draft";
-  return [...others].flatMap((other) =>
-    other !== entry &&
-    (draft || other.times.kind === "draft") &&
-    other.listed.place.code === entry.listed.place.code &&
-    namesOf(other.listed).some((name) => names.has(name))
-      ? [other.listed.id]
-      : [],
-  );
-}
-
-/** 来龙去脉：原文写明有关系的几份，按日子排；`thread` 是同一条脉络里各份的编号。 */
-function pathOf(entry: LawEntry, thread: readonly string[], find: FindEntry): BriefBody["path"] {
-  const { published, status } = entry.listed;
-  const others = [...new Set(thread.flatMap((id) => find(id) ?? []))].filter((other) => other !== entry && other.listed.id !== entry.listed.id);
-  const row = (relation: "earlier" | "later", { ref, listed }: LawEntry) => ({ relation, document: ref, date: listed.published, status: listed.status });
-  const [earlier, later] = [true, false].map((before) =>
-    others
-      .filter(({ listed }) => (listed.published ?? "") < (published ?? "") === before)
-      .map((other) => row(before ? "earlier" : "later", other))
-      .sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "")),
-  );
-  return [...earlier!, { relation: "this", document: entry.ref, date: published, status }, ...later!];
-}
-
 /** 意见怎么提：原文写的地址；期限写成多少天、没写到哪天的，先说期限。 */
-function commentsOf({ legal_state }: Pick<Policy, "legal_state">): string | null {
-  const call = legal_state.deadlines.find(({ kind }) => kind === "comment_until");
-  return call ? [dateOf(call.time) ? null : call.text, call.how].filter(Boolean).join("；") || null : null;
+function commentsOf({ legal_state }: Pick<Policy, "legal_state">) {
+  const call = legal_state.deadlines.find(({ kind }) => kind === "comment_until"),
+    within = call && !dateOf(call.time) ? call.text : null;
+  return { how: [within, call?.how].filter(Boolean).join("；") || null, within };
 }
 
 /** 别的文件怎么叫：中文名后面跟着原文写的文号，读者照着能查到。 */
@@ -322,8 +298,10 @@ const saidAbove = ({ rules, main_points }: Policy, { modality, impact }: Policy[
   !modality && ((rules ?? []).some(({ item }) => impact.startsWith(`${item}：`)) || main_points.some(({ text }) => text === impact));
 
 /** 一份文书的要点；entry 是同一份文书在 today 这天的 policyEntry。 */
-export function policyBrief(policy: Policy, entry: LawEntry, today: string, find: FindEntry = () => undefined, thread: readonly string[] = []): BriefBody {
-  const { language } = entry.listed;
+export function policyBrief(policy: Policy, entry: LawEntry, today: string, around: Around = ALONE): BriefBody {
+  const { language, status } = entry.listed;
+  const comments = commentsOf(policy);
+  const open = policy.open_points ? policy.open_points.map((point) => point.text) : policy.gaps;
   const quoted = (ids: readonly string[], clause: string | null) => evidenceOf(policy, ids, language, clause);
   return {
     ...entry.listed,
@@ -331,7 +309,7 @@ export function policyBrief(policy: Policy, entry: LawEntry, today: string, find
     expires: entry.times.expires,
     checked_on: null,
     why: null,
-    comment_how: commentsOf(policy),
+    comment_how: comments.how,
     guide: policy.guide === policy.summary ? null : policy.guide,
     changes: (policy.rules ?? []).map((rule) => changeOf(policy, rule, language)),
     points: [
@@ -352,17 +330,18 @@ export function policyBrief(policy: Policy, entry: LawEntry, today: string, find
       })),
     dates: [...entry.days],
     set_facts: [],
-    path: pathOf(entry, thread, find),
+    path: pathOf(entry, around.near, around.find),
     relations: policy.relationships.map((relation) => ({
       relation: relation.relation,
       title: documentName(relation.target_title_zh ?? null, relation.target_citation),
       clause: relation.target_clause ?? null,
-      document: (relation.target_policy_id && find(relation.target_policy_id)?.ref) || null,
+      document: around.cited(citedBy(relation, policy))?.ref ?? null,
     })),
-    repealed_by: null,
+    ...around.since,
     attachments: policy.attachment_inventory.map((attachment) => ({ title: attachment.title, url: attachment.url })),
     reports: policy.related_items,
-    open: policy.open_points ? policy.open_points.map((point) => point.text) : policy.gaps,
+    // 还在征求意见的，“怎么提意见”那里已经说了期限和地址。
+    open: status === "draft" && comments.within ? open.filter((text) => !text.startsWith(comments.within!)) : open,
     derived: workedOut(policy.dates),
   };
 }

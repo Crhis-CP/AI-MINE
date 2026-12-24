@@ -3,8 +3,8 @@ import type { LawDocument, LawRule, LawSet } from "@amp/industry/laws";
 import type { LawChange, LawDay, LawDocumentRef, LawStep } from "@amp/contracts/http/laws";
 import { laterStep, stepOn, type RegisterIndex, type RuleHistory, type Step } from "./register.ts";
 import { foldLaw } from "./search.ts";
-import { byDate, lawLabel, lawPlace, type BriefBody, type LawEntry } from "./shape.ts";
-import { daysBetween, lawEvent, lawStatus, nextDay, nextYearly } from "./state.ts";
+import { type Around, byDate, lawLabel, lawPlace, pathOf, type BriefBody, type LawEntry } from "./shape.ts";
+import { inSight, lawEvent, lawStatus, nextDay, nextYearly } from "./state.ts";
 
 export const documentRef = (document: LawDocument, index: RegisterIndex): LawDocumentRef => ({
   id: document.id,
@@ -64,13 +64,13 @@ function daysOf(document: LawDocument, index: RegisterIndex, today: string): Law
   };
   add(comment_until, "comment", "征求意见截止");
   add(effective, "effective", "开始施行");
-  if (expires && daysBetween(today, expires) <= 365) add(expires, "expires", "有效期到这一天");
+  if (expires && inSight("expires", expires, today)) add(expires, "expires", "有效期到这一天");
   const end = index.ended.get(document.id)?.on;
   return days.filter((day) => day.date >= today && !(end && end <= day.date) && !(day.every && expires && expires < day.date)).sort(byDate);
 }
 
-/** policyId 是库里同一份文件的编号；库里没有就不写。 */
-export function registerEntry(document: LawDocument, index: RegisterIndex, today: string, policyId?: string): LawEntry {
+/** twin 是库里的同一份文件；库里没有就不给。 */
+export function registerEntry(document: LawDocument, index: RegisterIndex, today: string, twin?: Pick<LawEntry, "listed" | "acts">): LawEntry {
   const { dates, project } = document;
   const times = {
     kind: document.kind,
@@ -125,7 +125,7 @@ export function registerEntry(document: LawDocument, index: RegisterIndex, today
         : null,
       url: document.url,
       original_changed: ref.original_changed,
-      policy_id: policyId ?? null,
+      policy_id: twin?.listed.id ?? null,
     },
     changes: steps
       .filter((step) => step.change.change !== "restated")
@@ -134,6 +134,13 @@ export function registerEntry(document: LawDocument, index: RegisterIndex, today
     times,
     since: document.added ?? null,
     ref,
+    acts:
+      document.kind === "draft"
+        ? []
+        : [
+            ...(document.repeals ?? []).map(({ title }) => ({ relation: "repeals" as const, citation: title, clause: null, quote: null, target: null })),
+            ...(twin?.acts ?? []),
+          ],
     text: [
       [document.headline, document.title, ref.label, lawLabel(document.instrument, document.number, ""), project?.name],
       steps.map((step) => [itemOf(step), ...(step.history?.rule.words ?? []), step.change.now].filter(Boolean).join(" ")),
@@ -231,37 +238,21 @@ function changeOf(step: Step, index: RegisterIndex): LawChange {
   };
 }
 
-/**
- * 来龙去脉：同一条规定前面是谁写的、后来被谁改了，谁废止谁，正在征求意见的下一稿；
- * 只管一个项目的，看同一个项目前后几份。
- */
-export function neighbours(document: LawDocument, index: RegisterIndex): { earlier: Set<LawDocument>; later: Set<LawDocument> } {
-  const earlier = new Set<LawDocument>(),
-    later = new Set<LawDocument>();
-  const put = (other: LawDocument | null | undefined) => {
-    if (other && other !== document) (other.dates.published < document.dates.published ? earlier : later).add(other);
-  };
+/** 来龙去脉：同一条规定前面是谁写的、后来被谁改了，谁废止谁，正在征求意见的下一稿；只管一个项目的，看同一个项目前后几份。 */
+export function neighbours(document: LawDocument, index: RegisterIndex): Set<LawDocument> {
+  const near = new Set<LawDocument | null | undefined>();
   for (const step of index.steps.get(document.id)!) {
-    put(step.before.step?.document);
-    put(laterStep(step)?.document);
-    for (const draft of step.history?.proposed ?? []) put(draft.document);
+    near.add(step.before.step?.document).add(laterStep(step)?.document);
+    for (const draft of step.history?.proposed ?? []) near.add(draft.document);
   }
-  for (const repeal of document.repeals ?? []) put(repeal.document ? index.documents.get(repeal.document) : null);
-  put(index.ended.get(document.id)?.by);
-  if (document.project) for (const other of index.documents.values()) if (other.project?.name === document.project.name) put(other);
-  return { earlier, later };
+  for (const repeal of document.repeals ?? []) near.add(repeal.document ? index.documents.get(repeal.document) : null);
+  near.add(index.ended.get(document.id)?.by);
+  if (document.project) for (const other of index.documents.values()) if (other.project?.name === document.project.name) near.add(other);
+  return new Set([...near].filter((other): other is LawDocument => !!other && other !== document));
 }
 
-export function registerBrief(document: LawDocument, entry: LawEntry, index: RegisterIndex, today: string): BriefBody {
+export function registerBrief(document: LawDocument, entry: LawEntry, index: RegisterIndex, today: string, around: Around): BriefBody {
   const { why } = document;
-  const { earlier, later } = neighbours(document, index);
-  const statusOf = (other: LawDocument) => registerEntry(other, index, today).listed.status;
-  const row = (relation: "earlier" | "this" | "later") => (other: LawDocument) => ({
-    relation,
-    document: documentRef(other, index),
-    date: other.dates.published,
-    status: statusOf(other),
-  });
   const end = index.ended.get(document.id);
   return {
     ...entry.listed,
@@ -287,12 +278,15 @@ export function registerBrief(document: LawDocument, entry: LawEntry, index: Reg
     set_facts: index.setsOf
       .get(document.id)!
       .map((set) => ({ ...setRef(set), facts: setFacts(set, index, today), changed_months: changedMonths(set, index, today) })),
-    path: [...[...earlier].map(row("earlier")).sort(byDate), row("this")(document), ...[...later].map(row("later")).sort(byDate)],
-    relations: (document.repeals ?? []).map((repeal) => {
-      const target = repeal.document ? index.documents.get(repeal.document) : undefined;
-      return { relation: "repeals", title: repeal.title, clause: null, document: target ? documentRef(target, index) : null };
-    }),
-    repealed_by: end ? documentRef(end.by, index) : null,
+    path: pathOf(entry, [...[...neighbours(document, index)].map(({ id }) => id), ...around.near], around.find),
+    relations: (document.repeals ?? []).map(({ title, document: known }) => ({
+      relation: "repeals",
+      title,
+      clause: null,
+      document: (known ? around.find(known) : around.cited({ citation: title, clause: null, quote: null, target: null }))?.ref ?? null,
+    })),
+    ...around.since,
+    ...(end ? { repealed_by: documentRef(end.by, index), repealed_on: end.on } : {}),
     attachments: (document.attachments ?? []).map((attachment) => ({ title: attachment.title, url: attachment.url })),
     reports: [],
     open: document.open ?? [],

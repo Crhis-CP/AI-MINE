@@ -13,7 +13,7 @@ import { DatesCard, PathCard } from "../laws/blocks.tsx";
 import { ruleSetPath } from "../laws/address.ts";
 import { BackBar, LawError, useJump, useStillTrue } from "../laws/frame.tsx";
 import { generalDocuments, projectsOf, type RuleSet, setOutline } from "../laws/model.ts";
-import { Projects, Rules, SET_SECTION, SetHeading, setPath } from "../laws/rules.tsx";
+import { Projects, Rules, SET_SECTION, SetHeading, SetNews, setPath } from "../laws/rules.tsx";
 import { LawViewProvider, useLawView } from "../laws/view.tsx";
 import { type LawWords, lawWords } from "../laws/words.ts";
 import { held, plain } from "../lib/held.ts";
@@ -121,6 +121,7 @@ function RuleSetBody({ set, on, title, base }: { set: RuleSet; on: string | null
             <HeadingActions {...shared} />
           </SetHeading>
           <SinceLast id={shared.id} olderId={null} className={`order-1 ${order}`} />
+          <SetNews set={set} className={`order-1 ${order}`} />
           <Rules set={set} day={day} onDay={onDay} onJump={jump} className={`order-3 ${order}`} />
         </div>
         <Beside>

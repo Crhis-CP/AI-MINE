@@ -92,11 +92,12 @@ function distance({ listed }: LawEntry, today: string): number {
   if (listed.comment_until && listed.comment_until >= today) days.push(daysBetween(today, listed.comment_until));
   return Math.min(...days, Number.POSITIVE_INFINITY);
 }
+const OVER: readonly LawCard["status"][] = ["repealed", "expired", "final_published"];
 /** 最近最要紧的一件：先看最近这些天，没有再放宽到 90 天、一年；一样重要的，说得清“原来怎样”的在前，再看离今天多近。 */
 function leadOf(entries: readonly LawEntry[], today: string, days: number): LawEntry | null {
   const contrast = (entry: LawEntry) => Number(entry.changes.some((change) => change.before_state === "earlier"));
   for (const reach of [days, 90, 365]) {
-    const near = entries.filter((entry) => entry.changes.length && !["repealed", "expired"].includes(entry.listed.status) && distance(entry, today) <= reach);
+    const near = entries.filter((entry) => entry.changes.length && !OVER.includes(entry.listed.status) && distance(entry, today) <= reach);
     if (near.length)
       return near.sort((a, b) => importance(b) - importance(a) || contrast(b) - contrast(a) || distance(a, today) - distance(b, today) || byId(a, b))[0]!;
   }
@@ -228,6 +229,7 @@ export function ruleSetView(reading: LawReading, id: string, on: string = readin
   const set = index.sets.get(id);
   if (!set) return null;
   const documents = entries.filter((entry) => entry.listed.sets.some((s) => s.id === id));
+  const done = new Set(documents.filter((entry) => entry.listed.status === "final_published").map((entry) => entry.listed.id));
   const step = (one: Step) => lawStep(one, index);
   return {
     on,
@@ -244,7 +246,9 @@ export function ruleSetView(reading: LawReading, id: string, on: string = readin
           steps: history.steps.map(step),
           at: stepOn(history, on),
           // 正式规定出来以后，前面的征求意见稿就不再算“打算怎么写”。
-          proposed: history.proposed.filter((draft) => !history.steps.some((later) => later.document.dates.published > draft.on)).map(step),
+          proposed: history.proposed
+            .filter((draft) => !done.has(draft.document.id) && !history.steps.some((later) => later.document.dates.published > draft.on))
+            .map(step),
           local: history.local
             .filter(({ document }) => !((index.ended.get(document.id)?.on ?? "9999") <= on || (document.dates.expires ?? "9999") < on))
             .map(step),
@@ -254,7 +258,10 @@ export function ruleSetView(reading: LawReading, id: string, on: string = readin
     changed_on: changedOn(set, index),
     documents: documents.sort((a, b) => newest(a.listed.published, b.listed.published) || byId(a, b)).map((entry) => entry.listed),
     dates: documents
-      .flatMap((entry) => entry.days)
+      // 底账的日子写明了是什么事；库里新来的只写“开始施行”，前面加上是哪份文件。
+      .flatMap(({ listed, days }) =>
+        listed.basis === "register" ? days : days.map((day) => (day.who ? day : { ...day, what: `${day.document.label}：${day.what}` })),
+      )
       .filter(forEveryone)
       .sort(byDate),
   };

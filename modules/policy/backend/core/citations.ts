@@ -102,6 +102,17 @@ export function mentionsIn(text: string): Mention[] {
     .map(({ citation, from, to }) => ({ citation, from, to }))
     .sort((a, b) => a.from - b.from);
 }
+/**
+ * What to look a document up by, out of a citation, its title or its number: the digits of its number, or its name from
+ * “关于” on. Two citations of one document (`sameDocument`) have one of these in common; the reverse is still to be checked.
+ */
+export function lookupKeys(text: string): string[] {
+  const key = citationKey(text);
+  if (key) return [key.number];
+  if (!HAN.test(text)) return [bare(text)];
+  const { name, number } = chineseCitation(text);
+  return [...(number ? [number.key] : []), ...(name ? [name.slice(Math.max(0, name.indexOf("关于")))] : [])];
+}
 /** Whether a citation is of the very document that has this title and this number; a title may name others besides. */
 export function citesItself(citation: string, title: string, number: string | null): boolean {
   if (number && sameDocument(citation, number)) return true;
