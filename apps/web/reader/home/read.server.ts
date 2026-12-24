@@ -1,14 +1,14 @@
 // What the server reads for the home page (TASK-1043), all from the public v3 answers: the picks, read on until the
-// event that leads the last day is certain, what is known of their events, the days ahead. Two things come from the
-// site's own answers: the hot ranking (AC-OUT-22) and a chosen place's name. Each read beside the list fails on its
-// own, and a list that cannot be read leaves the rest of the page standing.
+// event that leads the last day is certain, what is known of their events, the days ahead. The hot ranking comes from the
+// site's own answer (AC-OUT-22). Each read beside the list fails on its own, and a list that cannot be read leaves the
+// rest of the page standing.
 import type { z } from "zod";
 import { V3Feed, V3Milestones, V3Stories, V3Timeline } from "@amp/contracts/http/v3";
 import type { CategoryFilterKey } from "@amp/contracts/taxonomy";
 import { addCalendarMonths, beijingDate } from "@amp/contracts/time";
 import type { Card } from "../feed/card.tsx";
 import type { HotEntry } from "../feed/hot.tsx";
-import { type NamedPlace, readHot, readPlace, readQuotes } from "../feed/reads.server.ts";
+import { type NamedPlace, namedPlace, readHot, readQuotes } from "../feed/reads.server.ts";
 import type { Locale } from "../i18n/locale.ts";
 import type { QuotedText } from "../item/body.ts";
 import { readSite } from "../lib/api.server.ts";
@@ -135,7 +135,7 @@ export async function readHome(
   const unfiltered = !filters.category && !filters.tag && !filters.jurisdiction;
   const today = beijingDate(new Date());
   let failure: unknown = null;
-  const [timeline, milestones, hot, place] = await Promise.all([
+  const [timeline, milestones, hot] = await Promise.all([
     readTimeline(request, filters, unfiltered).catch((error: unknown) => {
       if (request.signal.aborted || !unavailable(error)) throw error;
       failure = error;
@@ -143,8 +143,8 @@ export async function readHome(
     }),
     unfiltered ? readMilestones(request) : null,
     readHot(request),
-    filters.jurisdiction ? readPlace(request, filters.jurisdiction, locale) : null,
   ]);
+  const place = filters.jurisdiction ? namedPlace(filters.jurisdiction, locale) : null;
   const page: HomeData = { today, filters, unfiltered, place, list: null, failed: false, waiting: false, latest: null, milestones, hot };
   if (!timeline) {
     // With nothing beside it read either there is no page to stand on.
