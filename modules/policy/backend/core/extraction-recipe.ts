@@ -1,7 +1,8 @@
 import { version } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 /**
- * Names the deterministic extraction of domain/extraction.ts, so a changed reading is stored beside the earlier one. It
- * lives in core/ because the readers of cached text (provision-store.ts) need only this name, not the old extraction.
+ * Names the reading of an original (pipeline/reading), so a changed reading is stored beside the earlier one. A reading
+ * that used recognised files adds which ones after this name. It lives in core/ because the readers of cached text
+ * (provision-store.ts) need only the name.
  */
-export const EXTRACTION_RECIPE = `html-policy-2/xml-policy-2/decode-strict-1/pdfjs-${version}`;
+export const EXTRACTION_RECIPE = `policy-reading-1/decode-strict-1/pdfjs-${version}`;

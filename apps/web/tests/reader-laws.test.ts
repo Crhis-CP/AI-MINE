@@ -3,13 +3,10 @@
 // (e2e/demo-laws.ts, whose “today” is fixed): what they say is held against what the API answered, so new contents
 // need no change here. Run after `npm run build --workspace @amp/web`.
 import assert from "node:assert/strict";
-import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync } from "node:fs";
 import { createServer, request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, type TestContext, test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { type Browser, chromium, expect, type Page } from "@playwright/test";
 import {
   type LawListed,
@@ -49,8 +46,8 @@ import { titleParts } from "../reader/laws/title.server.ts";
 import { lawWords } from "../reader/laws/words.ts";
 import { hold, plain } from "../reader/lib/held.ts";
 import { hidesTabBar } from "../reader/shell/nav.ts";
-import { webEnvironment } from "../runtime-env.ts";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
+import { startDemo, startWeb, type Web } from "./web-server.ts";
 
 const TODAY = "2026-12-23";
 const zh = lawWords("zh"),
@@ -384,37 +381,7 @@ let down: RegExp | null = null;
 let withdrawn: string | null = null;
 /** A document the library has as well, and its number there. */
 let inLibrary: { id: string; policy_id: string } | null = null;
-interface Served {
-  origin: string;
-  stop: () => Promise<void>;
-}
-let demo: Served, web: Served, browser: Browser;
-/** A program of the repository in a process of its own, once it has printed where it answers. */
-async function serve(file: string, env: Record<string, string | undefined>, says: RegExp): Promise<Served> {
-  const child: ChildProcess = spawn(process.execPath, [fileURLToPath(new URL(file, import.meta.url))], { env, stdio: ["ignore", "pipe", "pipe"] });
-  let logs = "";
-  const port = await new Promise<string>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`${file} did not start: ${logs}`)), 15_000);
-    const take = (chunk: Buffer) => {
-      logs += chunk;
-      const found = logs.match(says)?.[1];
-      if (!found) return;
-      clearTimeout(timer);
-      resolve(found);
-    };
-    child.stdout!.on("data", take);
-    child.stderr!.on("data", take);
-    child.once("exit", () => reject(new Error(`${file} exited: ${logs}`)));
-  });
-  return {
-    origin: `http://127.0.0.1:${port}`,
-    stop: async () => {
-      if (child.exitCode !== null) return;
-      child.kill("SIGTERM");
-      await once(child, "exit");
-    },
-  };
-}
+let demo: Web, web: Web, browser: Browser;
 const api = createServer((req, res) => {
   const send = (status: number, code: string) => {
     res.writeHead(status, { "content-type": "application/json" });
@@ -439,24 +406,10 @@ const asked = async <T>(path: string, schema: { parse: (value: unknown) => T }):
   schema.parse(await (await fetch(new URL(path, demo.origin))).json());
 
 before(async () => {
-  assert.ok(existsSync(fileURLToPath(new URL("../build/reader/server/index.js", import.meta.url))), "apps/web/build/reader is missing: build first");
-  demo = await serve("../../../e2e/demo-api.ts", { PATH: process.env.PATH, DEMO_API_PORT: "0" }, /Demo reader API .* at http:\/\/127\.0\.0\.1:(\d+)/);
+  demo = await startDemo();
   api.listen(0, "127.0.0.1");
   await once(api, "listening");
-  web = await serve(
-    "../server.ts",
-    webEnvironment({
-      PATH: process.env.PATH,
-      NODE_ENV: "production",
-      WEB_PORT: "0",
-      WEB_HOST: "127.0.0.1",
-      SITE_URL: "https://example.com",
-      PRIVATE_HOST: "private.localhost",
-      API_BASE_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}`,
-      READER_IMPL: "new",
-    }),
-    /"msg":"web started","port":(\d+)/,
-  );
+  web = await startWeb(`http://127.0.0.1:${(api.address() as AddressInfo).port}`, { impl: "new", release: "laws" });
   browser = await chromium.launch({ executablePath: browserExecutable() });
 });
 after(async () => {

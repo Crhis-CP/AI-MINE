@@ -36,6 +36,8 @@ export type UsageQuote = {
   price: Price | null;
   reserved_micros: string;
   bounds: UsageBounds | null;
+  /** The provider states the amount itself, so a missing price is no gap in the books; `reserved_micros` is the most it can be. */
+  cost_reported?: true;
   quoted_at?: string;
   rate_window?: NonNullable<Price["rate_windows"]>[number] | null;
   pricing_issue?: string;

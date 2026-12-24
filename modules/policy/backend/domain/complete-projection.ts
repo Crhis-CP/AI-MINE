@@ -28,6 +28,8 @@ export function completePolicy(
   evidenceIds: Record<string, string>,
   annotationIds: Record<string, string> = {},
   discoveredAt: string | null = null,
+  /** What of the document was not read, or was recognised from pictures: it goes before what the document leaves open. */
+  notices: readonly string[] = [],
 ) {
   const c = refs(candidate, evidenceIds) as Candidate,
     force = { whole: "yes", partial: "partial", not_in_force: "no", unknown: "unknown" } as const;
@@ -44,7 +46,7 @@ export function completePolicy(
     main_points: c.main_points,
     impacts: c.impacts,
     relationships: c.relationships.map((r) => ({ ...r, target_policy_id: null })),
-    gaps: c.gaps,
+    gaps: [...new Set([...notices, ...c.gaps])].slice(0, 5),
     evidence: candidate.evidence.map((e) => {
       const part = run.plan.parts.find((p) => p.partId === e.part_id)!;
       const annotation = e.annotation_id ? part.annotations?.find((a) => a.annotation_id === e.annotation_id) : null;

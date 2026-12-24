@@ -1,8 +1,11 @@
 // Pure preparation only. Real source/translate queue activation keeps its separate recorded red case.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import * as cheerio from "cheerio";
 import { z } from "zod";
+import { sanitizeBody } from "@amp/backend/content/sanitize";
 import {
   completeTranslationManifest,
   readableTranslation,
@@ -15,11 +18,13 @@ import {
   unshield,
   TRANSLATION_MANIFEST_FORMAT,
   TranslationTextSchema,
+  translationHtml,
   translationSourceManifest,
   translationLeaves,
   translationReplacement,
   translationTextIssue,
   type TranslationCheckpoint,
+  type StoredTranslation,
 } from "../packages/backend/src/editorial/translation-readiness.ts";
 
 test("DR-35 model segments use exact text envelopes; old batch arrays and extra keys are rejected", () => {
@@ -399,4 +404,67 @@ test("partial renditions retain original blocks and cannot satisfy the complete 
   assert.equal(readablePartialTranslation(source + "<p>Changed.</p>", identity, stored), null);
   assert.equal(readablePartialTranslation(source, identity, { ...stored, body_html: "<p>替换内容。</p>" }), null);
   assert.equal(readablePartialTranslation(source, identity, { ...stored, complete: true }), null);
+});
+
+// TASK-1092. Translations as the release before the parser upgrade (TASK-0050) stored them, written by that release's
+// own code with its own dependencies; the fixture names both. `raw` is the page, `source` the body that release kept,
+// `answers` the model's text for each block, `stored` the translation row.
+const storedForm = JSON.parse(readFileSync(new URL("./fixtures/translation-stored-form.json", import.meta.url), "utf8")) as {
+  cases: { name: string; raw: string; source: string; answers: string[]; stored: StoredTranslation & { body_html: string; recipe: string } }[];
+};
+const angleInAttribute = /="[^"]*[<>][^"]*"/;
+const written = (source: string, sample: (typeof storedForm.cases)[number]) => {
+  const identity = { revision: 1, recipe: sample.stored.recipe };
+  return assembleTranslation(
+    source,
+    identity,
+    translationSourceManifest(source).segments.map((s, i) => ({
+      ...identity,
+      index: s.index,
+      sourceHash: s.sourceHash,
+      state: "complete",
+      text: sample.answers[i]!,
+    })),
+  )!;
+};
+
+test("a translation stored before the parser upgrade reads as it was stored, and is written the same way now", () => {
+  assert.ok(storedForm.cases.filter((sample) => angleInAttribute.test(sample.stored.body_html)).length >= 6, "the samples hold what is under test");
+  for (const sample of storedForm.cases) {
+    assert.equal(readableTranslation(sample.source, { revision: 1 }, sample.stored), sample.stored.body_html, sample.name);
+    // Written now from the same answers: the same body and the same proof, so the earlier release reads it too.
+    const now = written(sample.source, sample);
+    assert.equal(now.html, sample.stored.body_html, sample.name);
+    assert.deepEqual(now.manifest, sample.stored.manifest, sample.name);
+  }
+});
+
+test("the same page cleaned by the current parser gets the same translation bytes, which read and can be stored", () => {
+  let moved = 0;
+  for (const sample of storedForm.cases) {
+    // The current parser writes the kept body with &lt; and &gt; in attribute values; the earlier one left them as typed.
+    const source = sanitizeBody(sample.raw);
+    if (source !== sample.source) moved++;
+    const now = written(source, sample);
+    assert.equal(now.html, sample.stored.body_html, sample.name);
+    assert.deepEqual(
+      now.manifest.segments,
+      (sample.stored.manifest as { segments: unknown[] }).segments,
+      `${sample.name}: every block's proof is the one the earlier release stored`,
+    );
+    const stored = { ...sample.stored, source_hash: now.manifest.sourceHash, manifest: now.manifest };
+    assert.equal(readableTranslation(source, { revision: 1 }, stored), now.html, sample.name);
+    // What the store keeps is the sanitised body in the translation's own written form: the proved bytes.
+    assert.equal(translationHtml(cheerio.load(sanitizeBody(now.html), null, false)), now.html, sample.name);
+  }
+  assert.ok(moved >= 6, "the current parser does write these bodies differently, or the test proves nothing");
+});
+
+test("the translation's written form leaves < and > in attribute values, whatever else the fragment holds", () => {
+  const html = '<p title="a < b > c &amp; &quot;d&quot;&nbsp;e">5 &lt; 6 &gt; 4 &amp; \ue000 text<img alt="<>"><!-- <i title="x>y"> --></p>';
+  const $ = cheerio.load(html, null, false);
+  assert.equal(translationHtml($), html);
+  assert.equal(translationHtml($, $("img").toArray()), '<img alt="<>">');
+  assert.equal($("p").attr("title"), 'a < b > c & "d"\u00a0e', "the tree is left as it was");
+  assert.equal(translationHtml(cheerio.load("<p>plain</p>", null, false)), "<p>plain</p>");
 });

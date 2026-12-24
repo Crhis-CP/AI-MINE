@@ -3,11 +3,8 @@
 // production data or real document text. No model call.
 //
 // A ruleset is one named implementation of the abilities the cases ask for. Results are recorded per ruleset in
-// regulations-baseline.json and never mixed:
-// - `live`: the policy write side and publication that run today (tests/acceptance/regulations-live.ts);
-// - `core`: the pure pieces of the new write side that #583 added and nothing calls yet, core/catalogue.ts and
-//   core/pdf-text.ts (tests/acceptance/regulations-core.ts). It has no public projection, so the title case is "not
-//   judged" under it.
+// regulations-baseline.json and never mixed. There is one: `live`, the policy write side and publication that run
+// today (tests/acceptance/regulations-live.ts).
 import { readFileSync } from "node:fs";
 import { Policy } from "@amp/contracts/http/public";
 import { type AcceptanceCase, missing } from "./case.ts";

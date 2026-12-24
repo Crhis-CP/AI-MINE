@@ -47,6 +47,9 @@ const ENGINE_ENTRIES: Record<string, string> = {
   // documents side by side.
   "./pipeline/accuracy/exam": "./src/pipeline/accuracy/exam.ts",
   "./lib/concurrency": "./src/lib/concurrency.ts",
+  // Document recognition, bought per page from the provider of the site's models: the policy line has scans and annexes
+  // read with it (TASK-1062).
+  "./providers/deepseek-ocr": "./src/providers/deepseek-ocr.ts",
 };
 export const ALLOWED_EDGES: Record<string, readonly string[]> = {
   ...Object.fromEntries(PLATFORM.map((name) => [name, L0.filter((other) => other !== name)])),

@@ -42,14 +42,3 @@ export function policyModelQualification(evidence: readonly ModelEvidence[]) {
     modelEvidenceComplete: keys.length > 0 && keys.every((value) => value !== null),
   };
 }
-/** Keep the pre-existing vision→fulltext content identity. New qualification metadata is checked separately. */
-export function policyVisionContentHash(output: Record<string, unknown> & { modelEvidence: readonly ModelEvidence[] }) {
-  const modelEvidence = output.modelEvidence.map(({ receiptId, attemptId, service, requestedModel, reportedModel }) => ({
-    receiptId,
-    attemptId,
-    service,
-    requestedModel,
-    reportedModel,
-  }));
-  return sha256(stableJson({ ...output, modelEvidence }));
-}

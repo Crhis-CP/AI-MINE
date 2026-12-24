@@ -34,6 +34,7 @@ const install = () =>
         module_read: step,
         policy_named_news: { ...step, purposes: ["synthetic_prefixed_news"] },
         module_policy: { ...step, lane: "policy", purposes: ["synthetic_module_policy"] },
+        module_pictures: { ...step, vision: true, purposes: ["synthetic_module_pictures"] },
         legacy_metadata: { label: "旧元数据", env: step.env, purposes: ["synthetic_missing_lane"] },
       },
     },
@@ -57,6 +58,7 @@ test("installed model steps share admin choices, overview and route lookup witho
     await assert.rejects(modelFor(key));
     await assert.rejects(switchModel(key, "deepseek-flash", "合成拒绝", "test"));
   }
+  await assert.rejects(switchModel("module_pictures", "deepseek-flash", "合成看图环节", "test"), /需要能看图/);
   installModules(prior);
   await assert.rejects(modelFor("module_read"), /Unknown model capability/);
   assert.ok(!(await modelsOverview()).capabilities.some((c) => c.key === "module_read"));

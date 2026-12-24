@@ -6,12 +6,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { sha256 } from "@amp/backend/lib/ids";
+import { RecognitionRefused, type requestRecognition } from "@amp/backend/providers/deepseek-ocr";
 import { alteredPage, foreign } from "../modules/policy/backend/pipeline/exam/controls.ts";
 import { outcomeOf, type PageLine, readReply, type Sheet, sheetOf } from "../modules/policy/backend/pipeline/exam/invigilator.ts";
 import { checkOriginals, checkQuotes, noise, type Paper, type PaperText, readPaper } from "../modules/policy/backend/pipeline/exam/paper.ts";
 import { recordedRows, renderSitting } from "../modules/policy/backend/pipeline/exam/report.ts";
 import { type ExamPage, type ExamPorts, gradeRound, sit } from "../modules/policy/backend/pipeline/exam/sitting.ts";
-import { examClient, ExamStopped } from "../scripts/policy-exam-core.ts";
+import { examClient, ExamStopped, keptRecognition } from "../scripts/policy-exam-core.ts";
 
 /** Six documents that set out the same four facts, each with values of its own, and one that has no place on the site. */
 const FACTS = [
@@ -570,7 +571,13 @@ test("the report names every wrong answer with what the page said, and the recor
 // The offline client.
 const request = { system: "系统提示", user: "{}", maxTokens: 100 };
 const spec = { key: "x", model: "synthetic", jsonMode: true };
-function client(t: { after(fn: () => void): void }, answers: Array<() => { status: number; body: string }>, yuanCap = 1, dir?: string) {
+function client(
+  t: { after(fn: () => void): void },
+  answers: Array<() => { status: number; body: string }>,
+  yuanCap = 1,
+  dir?: string,
+  recognise?: typeof requestRecognition,
+) {
   const own = dir ?? mkdtempSync(path.join(tmpdir(), "policy-exam-"));
   if (!dir) t.after(() => rmSync(own, { recursive: true, force: true }));
   const sent: string[] = [];
@@ -586,6 +593,7 @@ function client(t: { after(fn: () => void): void }, answers: Array<() => { statu
       prices: { input: 2, output: 8 },
       yuanCap,
       dir: own,
+      recognise,
       sleep: async (ms) => void waits.push(ms),
       fetch: async (url, init) => {
         assert.equal(url, "https://models.invalid/chat/completions");
@@ -673,4 +681,61 @@ test("a line that breaks after the request went out is booked as if it had been 
   const outcomes = await Promise.allSettled([shared.client.ask(request, "r1"), shared.client.ask(request, "r2")]);
   assert.ok(outcomes.every((one) => one.status === "rejected" && one.reason instanceof ExamStopped));
   assert.ok(shared.sent.length <= 3 && shared.client.spent().yuan <= 3.5 * each);
+});
+
+const scan = { sha256: "a".repeat(64), body: Buffer.from("scan") };
+test("a file is recognised in both ways once for every round and every later run, and booked at its own price", async (t) => {
+  const asked: string[] = [];
+  const first = client(t, [], 1, undefined, async (_file, mode, key) => {
+    asked.push(`${mode} ${key}`);
+    const pages = [{ index: 0, text: `El canon es de $ 1.500. ${mode}`, finish_reason: "stop" }];
+    return { response: { object: "ocr.result", page_count: 1, pages }, usage: { pages: 1 }, cost: { amount: "0.001500", currency: "CNY", basis: "actual" } };
+  });
+  assert.equal(keptRecognition(first.dir, scan.sha256), null);
+  const [one, same] = await Promise.all([first.client.recognise(scan), first.client.recognise(scan)]);
+  assert.deepEqual(one, same);
+  assert.deepEqual(asked, ["text_recognition sk-secret", "rich_layout_recognition sk-secret"]);
+  assert.deepEqual(first.client.spent(), { yuan: 0.003, bought: 2 });
+  assert.deepEqual(keptRecognition(first.dir, scan.sha256), one);
+  const next = client(t, [], 1, first.dir, async () => assert.fail("nothing is bought again"));
+  assert.deepEqual(await next.client.recognise(scan), one);
+});
+
+test("a Word file is sent only while the cap leaves room for a long one, and one at a time", async (t) => {
+  const word = (name: string) => ({ sha256: name.repeat(64), body: Buffer.concat([Buffer.from("504b0304", "hex"), Buffer.from(`word/document.xml ${name}`)]) });
+  let out = 0;
+  const recognise: typeof requestRecognition = async () => {
+    assert.equal(++out, 1);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    out--;
+    const pages = Array.from({ length: 300 }, (_, index) => ({ index, text: "Texto.", finish_reason: "stop" }));
+    return {
+      response: { object: "ocr.result", page_count: 300, pages },
+      usage: { pages: 300 },
+      cost: { amount: "0.450000", currency: "CNY", basis: "actual" },
+    };
+  };
+  await assert.rejects(client(t, [], 2.99, undefined, recognise).client.recognise(word("b")), ExamStopped);
+  const own = client(t, [], 3.5, undefined, recognise);
+  await Promise.all([own.client.recognise(word("b")), own.client.recognise(word("c"))]);
+  // What is left does not cover a third one, whatever its length may be.
+  await assert.rejects(own.client.recognise(word("d")), ExamStopped);
+  assert.deepEqual(own.client.spent(), { yuan: 0.9, bought: 2 });
+});
+
+test("a file nobody can recognise is asked about once, one that takes too long three times; neither costs anything", async (t) => {
+  for (const [refusal, times] of [
+    ["protected", 1],
+    ["timeout", 3],
+  ] as const) {
+    let asked = 0;
+    const own = client(t, [], 1, undefined, async () => {
+      asked++;
+      throw new RecognitionRefused("synthetic", 200, refusal);
+    });
+    assert.equal((await own.client.recognise(scan)).refusal, refusal);
+    assert.equal(asked, times);
+    assert.equal(own.client.spent().yuan, 0);
+    assert.equal(keptRecognition(own.dir, scan.sha256)!.refusal, refusal);
+  }
 });

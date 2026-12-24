@@ -6,7 +6,8 @@
  * Artículo N / Art. N° / ARTÍCULO N (bis, ter …, ordinal words, único) with Título/Capítulo/Sección context, and
  * English Article/Section N with Part/Chapter context. Annex headings (附件/ANEXO/Annex/Schedule) after the first
  * provision start their own numbering namespace. A number that does not move forward is a cross reference inside
- * the text, and a line that opens with a quotation mark is quoted amending text, never a provision of this document.
+ * the text, and so is one that skips some while the text goes on with those right behind it; a line that opens with a
+ * quotation mark is quoted amending text, never a provision of this document.
  */
 import { createHash } from "node:crypto";
 
@@ -85,12 +86,17 @@ const ES_ORDINALS: Record<string, number> = {
 };
 /** Latin multiplicatives used for inserted articles: 5 bis comes after 5 and before 5 ter. */
 const LATIN_SUFFIX: Record<string, number> = { bis: 2, ter: 3, quater: 4, quinquies: 5, sexies: 6, septies: 7, octies: 8, novies: 9, nonies: 9, decies: 10 };
-/** Accent-tolerant alternation, longest first so “decimotercero” is not read as “decimo”. */
-const accentAlternation = (words: string[]) =>
-  [...words]
+/** Accent-tolerant alternation, longest first so “decimotercero” is not read as “decimo”, in small letters, with a capital and in capitals. */
+const accentAlternation = (words: string[]) => {
+  const accented = [...words]
     .sort((a, b) => b.length - a.length)
-    .map((word) => word.replace(/[aeiou]/g, (v) => ({ a: "[aá]", e: "[eé]", i: "[ií]", o: "[oó]", u: "[uúü]" })[v]!))
-    .join("|");
+    .map((word) => word.replace(/[aeiou]/g, (v) => ({ a: "[aá]", e: "[eé]", i: "[ií]", o: "[oó]", u: "[uúü]" })[v]!));
+  return [
+    ...accented,
+    ...accented.map((word) => word.replace(/^(?:\[.*?\]|.)/, (first) => first.toUpperCase())),
+    ...accented.map((word) => word.toUpperCase()),
+  ].join("|");
+};
 
 type Heading = { number: number; rank: number; suffix: string; label: string; rest: string };
 type Family = {
@@ -102,26 +108,125 @@ type Family = {
 
 const SP = "[\\s\\u3000]";
 const ZH_NUM = "[零〇一二两三四五六七八九十百千0-9０-９]+";
-// After 第X条 comes a space, the end of the line, or text that is not a reference continuation (第X条规定的/第X条第二款).
-const zhProvision = new RegExp(`^第${SP}*(${ZH_NUM})${SP}*条(?:之(${ZH_NUM}))?(?:${SP}+|$|(?![的规款项中至、，。；：及和或所前后第]))(.*)$`, "u");
+/** Behind 中, "in", what no name goes on with: "第五条中增加一款", "附件1中的标准", but "中央", "中铁", "中牟县", "中标明细". */
+const ZH_WITHIN = [
+  `[的所列载明注无未已不没除每其第相该此这任凡均还也又并若须必仅只另增写给确提对将可是由按与或因需应“"「《]|各(?!庄)|[（(]${ZH_NUM}`,
+  "有(?!色)|关于|涉及|包[括含]|规定|规模标准|要求|标(?:准(?![确予许入备])|[识注]|明[的了])|上[述列]|[下前][述列]|前款|新增|如(?:有|果|无|不|未|需)|指[出定明的]|约定|填[写报]|说明",
+  "依[法照据]|根据|参[照见]|删[去除]|修[改订正]|设[定置立]|表[述示格明]|数[据字值量]|内容|同时|条款|术语|用[语词的]|时[间限]|名[称单]|具[体有备]|主[管要]|申[请报]|单位|项目|企业(?!绩)",
+  "本[条款项办规]|部[分门]|国(?:务院|家(?![级庭电具畜禽]|用电))",
+].join("|");
+/** An article, a paragraph, an annex or a table that stands beside the one named before: "第五条和第八、九条", "附件1与附件2". */
+const ZH_BESIDE = `(?:附[件表录图则]|第${SP}*${ZH_NUM}(?:${SP}*[、和至]${SP}*第?${ZH_NUM})*${SP}*(?:条|款(?!项)|项(?!目))|[表图]${SP}*${ZH_NUM}|[前上本][款条])`;
+/**
+ * What a sentence goes on with behind the number of an article, an annex or a table that it names: "第五条规定的", "附件1中有关标准",
+ * "附件1和附件2". Much the same words begin an article or a name, "规划", "中央", "为准确掌握", "除外商投资企业外", so only what is
+ * certain stands here, up to the character that makes it so: a name taken for a sentence puts the articles of a whole annex,
+ * and an article its whole text, under the last one before it.
+ */
+const ZH_GOES_ON = [
+  `[的，。；]|规定(?!动作)|情形(?:的|之一(?:的|[，。；]|$))|(?:要求|条件)的|(?:执行|办理)(?:[，。；]|$)|(?:以外|除外|为准|内容)(?:[的，。；]|$)|(?:以外|除外)[各情条]|以外其[他余]|为准执行`,
+  `内容(?:执行|办理|如下|作废|(?:修改|改|调整)为)|以及(?![时早])|之(?!${ZH_NUM}|[前后江]|所以)|之[前后](?:的|各|，?(?:增加|新增|补充|插入|加(?!工)))|是(?:关于|指(?![标定导挥])|对(?!外)|本[办规条])|或(?!有)|及(?![时早格])`,
+  `和${SP}*(?:[不其各该此本]|[有相]关|国家|[上前下][述列]|以[上下]|法律|行政|政府|中央|地方|自治|[省市县](?:级|[有相]关|政府)|[省市]人民|营业执照|申请[书表]|身份证|《|条例|办法|细则|实施|总则|原[办规条]|现行|同类|配套|主管|后款)`,
+  `[和与至]${SP}*${ZH_BESIDE}|[和至]${SP}*(?:[0-9０-９]{1,2}|[一二三四五六七八九十]{1,2})(?=[的所中条款项，、。；）)]|规定|执行|$)`,
+  `前(?:[款条述的]|增加|半[段句部]|段(?!时间)|[面文](?:的|所|规定)|[一两二三四五六七八九十]+[款条项段句])`,
+  `后(?:[款的附]|增加|新增|加(?!工)|补充|半[段句部]|段(?!时间|工)|[面文](?:的|所|规定)|[一两二三四五六七八九十]+[款条项段句])`,
+  `(?:末尾|最后|下)(?:增加|新增|补充)|中(?:${ZH_WITHIN})`,
+  `内(?:[的所列载注未“"「《]|[（(]${ZH_NUM}|无(?!人)|其[他余]|各[项类种栏]|规定|标[注明]|填[写报]|关于|有关规定|增加|删[去除]|第${SP}*${ZH_NUM}${SP}*[款项栏列])`,
+].join("|");
+// After 第X条 comes a space, the end of the line, or text that does not only refer to it (第X条规定的, 第X条第二款).
+const ZH_REFERS = [
+  `${ZH_GOES_ON}|[、：]|所(?![有得属在需])|款(?![项物])|项(?!目)`,
+  `第(?=${SP}*[（(]?${ZH_NUM}[)）]?${SP}*(?:[条点段句栏]|款(?!项)|项(?!目)|目(?![录标的])))`,
+].join("|");
+const zhProvision = new RegExp(`^第${SP}*(${ZH_NUM})${SP}*条(?:之(${ZH_NUM})(?!${ZH_NUM})|(?!之${ZH_NUM}))(?:${SP}+|$|(?!${ZH_REFERS}))(.*)$`, "u");
 const zhContext = new RegExp(`^第${SP}*(${ZH_NUM})${SP}*(编|章|节)(?:${SP}+|$)(.*)$`, "u");
 const ZH_LEVEL: Record<string, number> = { 编: 0, 章: 1, 节: 2 };
 
 // Capitalised headings only: a wrapped lower-case “artículo 5 de la Ley …” is a reference, not a new article.
 const esProvision = new RegExp(
-  `^(Art[íi]culo|ART[ÍI]CULO|Art\\.|ART\\.)${SP}*(?:N(?:[°º]|ro\\.?)${SP}*)?(\\d+|${accentAlternation(Object.keys(ES_ORDINALS))}|${accentAlternation(Object.keys(ES_ORDINALS)).toUpperCase()})${SP}*(?:[°º]|o\\b|\\.[°º])?${SP}*(?:[-_]?(${Object.keys(LATIN_SUFFIX).join("|")}|${Object.keys(LATIN_SUFFIX).join("|").toUpperCase()})\\b)?([\\s\\S]*)$`,
+  `^(Art[íi]culo|ART[ÍI]CULO|Art\\.|ART\\.)${SP}*(?:N(?:[°º]|ro\\.?)${SP}*)?(\\d+|${accentAlternation(Object.keys(ES_ORDINALS))})${SP}*(?:[°º]|o\\b|\\.[°º])?${SP}*(?:[-_]?(${Object.keys(LATIN_SUFFIX).join("|")}|${Object.keys(LATIN_SUFFIX).join("|").toUpperCase()})\\b)?([\\s\\S]*)$`,
   "u",
 );
 const esContext =
-  /^(T[ÍI]TULO|T[íi]tulo|CAP[ÍI]TULO|Cap[íi]tulo|SECCI[ÓO]N|Secci[óo]n)\s+([IVXLC]+|\d+|[A-Za-zÁÉÍÓÚáéíóú]+)(?![A-Za-zÁÉÍÓÚáéíóú])\s*[-–—.:]?\s*(.*)$/u;
+  /^(T[ÍI]TULO|T[íi]tulo|CAP[ÍI]TULO|Cap[íi]tulo|SECCI[ÓO]N|Secci[óo]n)\s+([IVXLC]+|\d+|[A-Za-zÁÉÍÓÚáéíóú]+)(?![A-Za-zÁÉÍÓÚáéíóú])[ªº°]?\s*[-–—.:]?\s*(.*)$/u;
 const ES_LEVEL: Record<string, number> = { titulo: 0, capitulo: 1, seccion: 2 };
 
 const enProvision = /^(Article|ARTICLE|Art\.|Section|SECTION|Sec\.|§)\s*(\d+)([A-Z])?(?![\d.]\d)\b([\s\S]*)$/u;
 const enContext = /^(PART|Part|CHAPTER|Chapter|DIVISION|Division)\s+([IVXLC]+|\d+|[A-Z][a-z]+)\b\s*[-–—.:]?\s*(.*)$/u;
 const EN_LEVEL: Record<string, number> = { part: 0, chapter: 1, division: 2 };
 
-const annexLine =
-  /^(附件|附表|ANEXO|Anexo|ANNEX|Annex|SCHEDULE|Schedule)(?:\s*([0-9０-９]+|[一二三四五六七八九十]+|[IVXLC]+|[A-Z])(?![A-Za-z]))?\s*([:：.\-–—]?)\s*(.{0,60})$/u;
+/** The number of an annex behind its word: "附件1-1", "附件（一）", "附件12027年度…", "ANEXO N° 1", "ANEXO “A”", "ANEXO ÚNICO". */
+export const ANNEX_NUMBER = String.raw`(?:(?:N\.?[°º]|NRO|Nro)?\.?\s*[(（“"]?([0-9]{1,2}(?=20[0-9]{2}年)|[0-9０-９]{1,3}(?:[-－—–][0-9０-９]{1,2})?(?![0-9０-９A-Za-z])|(?:十[一二三四五六七八九]?|[一二三四五六七八九](?:十[一二三四五六七八九]?)?)(?![A-Za-z式般]|并[报送]|类(?!似)|次(?!生)|级(?!别)|批(?![准复发而])|期(?![限间货]))|[IVXLC]+(?!\p{L})|[A-Z](?!\p{L}))[)）”"]?|(?:[ÚU]NICO|[ÚU]nico)(?!\p{L}))`;
+/**
+ * What goes on from the word of an annex to a sentence, and begins no name: "附件所列的样式", "附件1中有关标准", "Anexo I de la
+ * presente", "ANEXO I que integra…". The name of a law can begin much like it: "附件 中华人民共和国…", "ANEXO I a la Resolución N° 9/2026".
+ */
+export const ANNEX_GOES_ON = [
+  `(?:${ZH_GOES_ON}|、(?=${SP}*(?:附|[0-9０-９]{1,2}(?![0-9０-９])|[一二三四五六七八九十]{1,2}(?:[、和及与至所中的]|$)))|所(?:[列附称示述指载定涉]|规定|需的)|`,
+  `第${SP}*[（(]?${ZH_NUM}[)）]?${SP}*(?:款(?!项)|项(?!目)|[条点句栏](?=${ZH_GOES_ON}|[、第]|所[列示载述称]|执行|办理|限定|载明))|内容(?:不|有误|一致|相同|与原件)|内有关(?![键闭停])|`,
+  String.raw`(?:(?:al?|del?|of|to)(?!\s+(?:(?:la|las|los|the)\s+)?\p{Lu})|que|[yeou]|se|es|son|ser[áa]n?|forman?|formar[áa]n?|integran?|integrar[áa]n?|deben?|deber[áa]n?`,
+  String.raw`|con|en|para|por|como|sin|según|segun|aprobad[oa]s?|adjunt[oa]s?|(?:pre)?citad[oa]s?|mencionad[oa]s?|referid[oa]s?|and|or|is|are|shall|in|for|as|which|that)(?![\p{L}-]))`,
+].join("");
+/** What begins a name with 中, and not what stands in something: "中国有色金属", but not "中国家规定的"; "中深孔", but not "中深度". */
+const ZH_MIDDLE = [
+  "国(?!务院|家(?![级庭电具畜禽]|用电)|有(?!色)|土(?!地)|际|内(?!地|陆)|外(?![商运汇资贸])|道(?!路)|标(?!准))|部(?![分门])|标(?![准志识注]|明(?!细))|等(?!级)|期(?![限间])|转(?![让移])|长(?!度)",
+  "小(?!于)|介(?!绍)|级(?!别)|型(?!号)|外(?![部商国籍来])|共(?![有计同列涉])|西(?=部)|深(?=[孔部层])|重(?=[稀型点])|厚(?!度)|试(?![点行验用])|段(?!落)|文(?![字件])|学(?![校生历科])",
+  "医(?![院疗])|选(?=[人结通单企供])|[高低](?=[级品风放])|[山卫宁牟阳江](?=[市县区])|水(?![分量质平])|方(?![案法式面])|\\p{Script=Han}{1,4}(?:集团|公司|股份)|[华央心止断途间毒暑游药英美俄亚原]",
+].join("|");
+/**
+ * What likely goes on to a sentence as well: "表1为准", "附件2列明的", "表3上标注的". Names begin so too, so this is only asked
+ * where a mistake costs little: whether a line is the title of a table, or a file says which annex it is.
+ */
+export const ZH_LIKELY_GOES_ON = [
+  `${ZH_GOES_ON}|[、：为由与以之]|是(?![否非])|及(?![时早格])|至(?![少迟多今此于关])|规定|情形之一|除外|内容(?![审提管目清安真完])`,
+  `和(?![平田谐解顺龙硕静美睦丰兴泰润瑞鑫盛邦溪]|政县|县(?!级)|林格|布克)|所(?!有[权制者]|得税|属)|中(?!${ZH_MIDDLE})|列(?!车)|第(?=${SP}*${ZH_NUM}${SP}*(?:[条栏列行]|款(?!项)|项(?!目)))`,
+  "内(?=[的，、。；所容有无未列各注填已不除其])|外(?=[的，、。；其还均应不])|[上下](?=[的，、。；列述]|\\p{Script=Han}的)|上(?=[注标签盖加填所未有无已载应须])|下方",
+].join("|");
+const annexSentence = new RegExp(`^${ANNEX_GOES_ON}`, "u");
+/** How a sentence ends that goes on in the next line, and no title does: "Anexo I de la Resolución N° 5/2020 por el siguiente:". */
+const ANNOUNCES = /(?:(?<!\p{L})(?:siguientes?|sigue)(?!\p{L})[^:：]{0,40}[:：]|(?:如下|下列\p{Script=Han}{0,6}|[为是])[:：])$/iu;
+/**
+ * Whether the words behind the number of an annex stop in the middle of a sentence. The first line of a long title can end
+ * with a comma as well, "ANEXO II - DE LAS INFRACCIONES,": only without a mark before it is "de la Ley N° 1.234," no title.
+ */
+export const breaksOff = (words: string): boolean => ANNOUNCES.test(words) || /^(?:al?|del?)\s.*,$/u.test(words);
+const annexLine = new RegExp(
+  String.raw`^([(（[【]?)(附件|附表|附录|附(?=[:：])|(?:ANEXO|Anexo|ANNEX|Annex|SCHEDULE|Schedule)(?!\p{L}))(?:\s*${ANNEX_NUMBER})?[)）\]】]?\s*([:：.、\-–—]?)\s*(.*)$`,
+  "u",
+);
+type Annex = { word: string; number: string | undefined; name: string };
+/** The parts of a line that begins with the word of an annex; null if it goes on from there to a sentence, "附件1中的标准". */
+function annexParts(line: string): (Annex & { bracket: string; mark: string }) | null {
+  const parts = annexLine.exec(line);
+  if (!parts) return null;
+  const [, bracket, word, number, mark, name] = parts as unknown as [string, string, string, string | undefined, string, string];
+  return annexSentence.test(mark === "、" ? mark + name : mark ? "" : name) ? null : { bracket, word, number, mark, name };
+}
+/**
+ * The heading of an annex: its word with a number, with its name behind a mark, or alone on its line. In brackets, with
+ * only a space between ("附件 某某办法"), with a long name or a full stop at the end it can as well be a sentence, unless
+ * the articles count from 1 again below it. `next` is the number of the first article there.
+ */
+function annexOf(line: string, next: number | undefined): Annex | null {
+  const parts = annexParts(line);
+  if (!parts || (next === 1 ? ANNOUNCES.test(parts.mark + parts.name) : breaksOff(parts.mark + parts.name))) return null;
+  const { bracket, word, number, mark, name } = parts,
+    isMarked = Boolean(number || mark),
+    isSentence = /[。；;.]$/.test(name);
+  if (
+    next === 1 ? isSentence && !isMarked && name !== name.toUpperCase() : bracket || isSentence || /，/.test(name) || name.length > 60 || !(isMarked || !name)
+  )
+    return null;
+  return { word, number: number?.normalize("NFKC"), name };
+}
+/** Whether a line can be the title of an annex, "附件1 中央财政资金管理办法", "附件：某某办法". */
+export function isAnnexTitle(line: string): boolean {
+  const parts = annexParts(normalizeProvisionText(line));
+  // Without a number or a mark the word belongs to a sentence when the next one stands right behind it: "附件及有关材料".
+  return parts !== null && (Boolean(parts.bracket || parts.number || parts.mark || !parts.name) || /^\S+\s/u.test(line.trim()));
+}
+/** Whether the articles below a line are counted as those of an annex when the next one has this number. */
+export const beginsAnnex = (line: string, next: number | undefined): boolean => annexOf(normalizeProvisionText(line), next) !== null;
 
 /** Separators between the number and the text (“.-”, “:”, “—”, the Spanish “°.-”) are not part of the text. */
 const separators = /^[\s　.:：\-–—_°º)]+/u;
@@ -166,7 +271,7 @@ const FAMILIES: Family[] = [
     context(line) {
       const m = esContext.exec(line);
       if (!m || line.length > 160 || /[;,]$/.test(line)) return null;
-      const n = fold(m[2]!);
+      const n = fold(m[2]!).replace(/a$/, "o"); // "Sección Primera"
       if (!/^\d+$/.test(n) && romanNumber(m[2]!.toUpperCase()) === null && !(n in ES_ORDINALS)) return null;
       return { level: ES_LEVEL[fold(m[1]!)]!, text: line.replace(/\s+/g, " ").trim() };
     },
@@ -224,6 +329,16 @@ function chooseFamily(lines: string[], language?: string | null): Family | null 
   return FAMILIES[hinted >= 0 && scores[hinted] === best ? hinted : scores.indexOf(best)]!;
 }
 
+/** The number of the article a line begins with, and what follows it; null when it begins with none. */
+export function headingOf(line: string): { number: number; rank: number; rest: string } | null {
+  if (QUOTED.test(line)) return null;
+  for (const family of FAMILIES) {
+    const heading = family.provision(line);
+    if (heading) return heading;
+  }
+  return null;
+}
+
 /** A short title line: no sentence punctuation or comma, at most eight words, and the body starts a new sentence. */
 function titleOf(rest: string, next: string | undefined, numbering: ProvisionNumbering) {
   if (numbering === "zh" || !rest || !next || rest.length > 80 || /[.;:,。；：，]$/u.test(rest) || rest.includes(",")) return null;
@@ -239,6 +354,9 @@ export function splitProvisions(input: string | readonly string[], options: { la
   return splitLines(lines, options.language).split;
 }
 
+/** So many headings behind one say whether the text goes on from its number, and so many numbers can be left out there. */
+const NEXT_HEADINGS = 3,
+  LEFT_OUT = 5;
 /** The split plus, for every normalized line, the ordinal of the provision that owns it (-1: preamble/heading lines). */
 function splitLines(lines: string[], language?: string | null): { split: ProvisionSplit; owners: number[] } {
   const owners: number[] = [];
@@ -250,10 +368,39 @@ function splitLines(lines: string[], language?: string | null): { split: Provisi
     annex = "",
     last: { number: number; rank: number } | null = null;
   const used = new Map<string, number>();
+  const headings = lines.map((line) => (QUOTED.test(line) ? null : family.provision(line)));
+  const above: (number | undefined)[] = [],
+    annexes: (Annex | null)[] = [];
+  for (const [at, heading] of headings.entries()) above[at + 1] = heading?.number ?? above[at];
+  for (let at = lines.length - 1, next: number | undefined; at >= 0; at--) {
+    // Where the text goes on with its own next article the annex is only named: "附件1：申请表" in a list of what is to be handed in.
+    annexes[at] = next !== undefined && next - 1 === above[at] ? null : annexOf(lines[at]!, next);
+    next = annexes[at] ? undefined : (headings[at]?.number ?? next);
+  }
+  /** The numbers of the headings behind a line, as far as they are of the same count: an annex has its own. */
+  const numbersBehind = (at: number): number[] => {
+    const numbers: number[] = [];
+    for (let i = at + 1; i < lines.length && numbers.length < NEXT_HEADINGS && !annexes[i]; i++) if (headings[i]) numbers.push(headings[i]!.number);
+    return numbers;
+  };
+  /**
+   * Whether a heading skips numbers that come right behind it: its own was misread, or is that of an article of another
+   * law. One of them alone can as well be the reference, unless it goes on from the last article, or is far nearer to it.
+   */
+  const isAstray = (number: number, at: number): boolean => {
+    const from = last?.number ?? 0,
+      next = numbersBehind(at),
+      skipped = next.filter((one) => from < one && one < number);
+    return (
+      skipped.length > next.filter((one) => one > number).length &&
+      skipped[0] === next[0] &&
+      (skipped.length > 1 || skipped[0] === from + 1 || (last !== null && skipped[0]! - from <= LEFT_OUT && number - from > LEFT_OUT))
+    );
+  };
   // A chapter or annex number line may carry its title on the next line, in capitals (“CAPÍTULO II” / “RÉGIMEN …”).
   let titled: { level: number; text: string } | null = null;
-  for (const line of lines) {
-    const heading = QUOTED.test(line) ? null : family.provision(line);
+  for (const [at, line] of lines.entries()) {
+    const heading = headings[at]!;
     if (titled && !heading && line.length <= 100 && /\p{Lu}/u.test(line) && line === line.toUpperCase()) {
       titled.text = `${titled.text} ${line}`;
       titled = null;
@@ -261,11 +408,11 @@ function splitLines(lines: string[], language?: string | null): { split: Provisi
       continue;
     }
     titled = null;
-    const annexMatch = open.length ? annexLine.exec(line) : null;
-    if (annexMatch && (annexMatch[2] || annexMatch[3] || !annexMatch[4]!.trim()) && !/[。；;.]$/.test(annexMatch[4]!)) {
-      annex = `${fold(annexMatch[1]!).replace("附表", "附件")}${annexMatch[2] ? `-${annexMatch[2]}` : ""}`;
+    const begun = open.length ? annexes[at] : null;
+    if (begun) {
+      annex = `${fold(begun.word).replace("附表", "附件")}${begun.number ? `-${begun.number}` : ""}`;
       path = [{ level: -1, text: line }];
-      titled = annexMatch[4]!.trim() ? null : path[0]!;
+      titled = begun.name ? null : path[0]!;
       last = null;
       owners.push(-1);
       continue;
@@ -277,7 +424,7 @@ function splitLines(lines: string[], language?: string | null): { split: Provisi
       owners.push(-1);
       continue;
     }
-    if (heading && (!last || heading.number > last.number || (heading.number === last.number && heading.rank > last.rank))) {
+    if (heading && (!last || heading.number > last.number || (heading.number === last.number && heading.rank > last.rank)) && !isAstray(heading.number, at)) {
       last = { number: heading.number, rank: heading.rank };
       let key = `${annex ? `${annex}/` : ""}${heading.number}${heading.suffix}`;
       const seen = used.get(key) ?? 0;

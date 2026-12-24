@@ -5,7 +5,7 @@ import { z } from "zod";
 import { CrawlDeferred, CrawlObsolete } from "@amp/backend/acquisition/crawl";
 import { publishPolicyPublication } from "./publication/policies-publish.ts";
 import { config } from "@amp/backend/config";
-import { policyArchiveEnabled, policyModelStagesEnabled, policyNewsTipsEnabled, policyVisionEnabled } from "./pilot.ts";
+import { policyArchiveEnabled, policyModelStagesEnabled, policyNewsTipsEnabled } from "./pilot.ts";
 // Pure off-peak helper (packages/backend/src/providers/peak-hours.ts), re-exported by the existing gateway entry.
 import { offPeakWait } from "@amp/backend/providers/llm";
 import { latestSuccessfulRunResult } from "@amp/backend/admin/runs";
@@ -52,11 +52,7 @@ export async function sweepPolicyMaterials() {
   const collecting = policyArchiveEnabled() && !collection.paused;
   // Model stages need their own explicit switch on top of the general model and processing controls.
   const stages = POLICY_STAGES.filter((stage) =>
-    stage === "acquire"
-      ? collecting
-      : stage === "publish"
-        ? !publication.paused
-        : config.modelCallsEnabled && policyModelStagesEnabled() && !processing.paused && (stage !== "vision" || policyVisionEnabled()),
+    stage === "acquire" ? collecting : stage === "publish" ? !publication.paused : config.modelCallsEnabled && policyModelStagesEnabled() && !processing.paused,
   );
   const last = await latestSuccessfulRunResult("policy.pipeline.sweep");
   const previous = collecting ? null : z.object({ cursor: z.object({ materialId: z.string(), sourceId: z.string() }) }).safeParse(last);
@@ -81,8 +77,8 @@ export async function sweepPolicyMaterials() {
   }
   return { ...discovery, enqueued, news: "materials" in news ? { ...news, materials: news.materials.length } : news };
 }
-/** Stages that can buy a model response. Archive (acquire) and publication never call a model and never wait. */
-export const POLICY_MODEL_STAGES: readonly PolicyStage[] = ["fulltext", "vision", "interpret"];
+/** Stages that wait for the cheap hours. Recognition (vision) costs the same all day; archive and publication cost nothing. */
+export const POLICY_MODEL_STAGES: readonly PolicyStage[] = ["fulltext", "interpret"];
 export type PolicyQueueOptions = { now?: () => Date };
 export function policyQueues(ports: PolicyAutomationPorts = { publish: publishPolicyPublication }, options: PolicyQueueOptions = {}) {
   const now = options.now;

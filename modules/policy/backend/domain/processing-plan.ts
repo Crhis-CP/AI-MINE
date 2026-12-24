@@ -1,8 +1,9 @@
 import { sha256, stableJson } from "@amp/backend/lib/ids";
 import * as cheerio from "cheerio";
 import type { SourceAnnotation } from "../core/annotations.ts";
-import { proseFragments, type PolicyFragment } from "./processing-fragments.ts";
 import type { PolicyExtraction } from "../core/extraction-parse.ts";
+import { writtenNumbers } from "../core/numbers.ts";
+import { proseFragments, type PolicyFragment } from "./processing-fragments.ts";
 
 export const POLICY_PLAN_LIMITS = Object.freeze({ documentBytes: 2_000_000, nodes: 8192, requestBytes: 2000, requestParts: 12, planBytes: 8 * 1024 * 1024 });
 export type PolicyPlanContext = {
@@ -11,8 +12,6 @@ export type PolicyPlanContext = {
   language: string;
   identityHash: string;
   recipeVersion: string;
-  visualRunId?: string;
-  visualContentHash?: string;
 };
 export type PolicyPart = {
   partId: string;
@@ -28,8 +27,10 @@ export type PolicyPart = {
   annotations?: SourceAnnotation[];
   byteLength: number;
   page?: number;
-  transform?: number[];
-  visualLocations?: { page: number; bbox: number[]; imageHash: string }[];
+  /** Read from a picture of the text; `unsure` are its numbers that the second reading does not confirm, `disputed` its sentences that one has in other words. */
+  recognised?: true;
+  unsure?: string[];
+  disputed?: string[];
 };
 export type PolicyFulltextRequest = { id: string; partIds: string[]; sourceBytes: number };
 export type PolicyFulltextPlan = {
@@ -43,7 +44,8 @@ export type PolicyFulltextPlan = {
   semantic_verified: false;
   runtime_authorization: "none";
 };
-type BlockedPlan = { status: "incomplete" | "blocked_capacity"; revisionId: string; gaps: string[]; requests: [] };
+/** `waits`: some of its files are still to be recognised (pipeline/reading/recognition.ts). */
+type BlockedPlan = { status: "incomplete" | "blocked_capacity"; revisionId: string; gaps: string[]; requests: []; waits?: true };
 const hash = /^[a-f0-9]{64}$/;
 
 /** A table row and all rows spanned by its cells remain one unit; every fragment repeats its table context. */
@@ -73,10 +75,18 @@ function tableFragments(source: string): { source: string; suffix: string }[] {
   });
   if (!valid || !rows.length) return whole;
   const shell = table.clone();
-  shell.children("tbody").children("tr").remove();
+  shell.children("tbody").empty();
+  // The line end between two rows is part of the text (pipeline/reading/layout.ts): without it the last cell of one row
+  // and the first of the next would read as one number.
   const render = (from: number, to: number) => {
     const fragment = shell.clone();
-    for (const row of rows.slice(from, to)) fragment.children().eq(row.parent).append(row.html);
+    for (const [i, row] of rows.slice(from, to).entries()) {
+      const before = i > 0 && rows[from + i - 1]!.parent === row.parent ? "\n" : "";
+      fragment
+        .children()
+        .eq(row.parent)
+        .append(before + row.html);
+    }
     return $.html(fragment);
   };
   const units: { from: number; to: number }[] = [];
@@ -120,16 +130,10 @@ export function buildPolicyFulltextPlan(extraction: PolicyExtraction, context: P
     revisionId: extraction.revisionId,
     gaps: [...new Set(gaps)],
     requests: [],
+    ...(extraction.resources.some((resource) => resource.waits) ? { waits: true } : {}),
   });
   if (!extraction.revisionId || Object.values(context).some((value) => !value.trim()) || !hash.test(context.identityHash))
     gaps.push("missing_processing_identity");
-  if (extraction.visualProof && (context.visualRunId !== extraction.visualProof.runId || context.visualContentHash !== extraction.visualProof.contentHash))
-    gaps.push("visual_proof_not_bound");
-  if (
-    Boolean(context.visualRunId) !== Boolean(context.visualContentHash) ||
-    (context.visualRunId && (!hash.test(context.visualRunId) || !hash.test(context.visualContentHash!)))
-  )
-    gaps.push("invalid_visual_proof");
   if (extraction.state !== "extracted") gaps.push("original_extraction_incomplete");
   if (!extraction.resources.length) gaps.push("original_resources_missing");
   const parts: PolicyPart[] = [];
@@ -138,6 +142,8 @@ export function buildPolicyFulltextPlan(extraction: PolicyExtraction, context: P
   for (const resource of extraction.resources) {
     if (resources.has(resource.url)) gaps.push(`duplicate_resource:${resource.url}`);
     resources.add(resource.url);
+    // An attachment that cannot be read is named to the reader (its `unread` lines); the document goes on without it.
+    if (resource.state === "left_out") continue;
     gaps.push(...resource.gaps.map((gap) => `${resource.url}:${gap}`));
     if (resource.state !== "extracted" || !resource.nodes.length || !resource.sha256 || !hash.test(resource.sha256))
       gaps.push(`resource_incomplete:${resource.url}`);
@@ -153,8 +159,8 @@ export function buildPolicyFulltextPlan(extraction: PolicyExtraction, context: P
       sourceBytes += Buffer.byteLength(original, "utf8");
       const fragments: PolicyFragment[] = node.html?.trimStart().startsWith("<table")
         ? tableFragments(original)
-        : proseFragments(original, node.html !== undefined, POLICY_PLAN_LIMITS.requestBytes);
-      for (const { source, suffix, sourceStart, sourceEnd } of fragments) {
+        : proseFragments(original, node.html !== undefined, POLICY_PLAN_LIMITS.requestBytes, node.disputed);
+      for (const { source, suffix, sourceStart, sourceEnd, disputed = node.disputed } of fragments) {
         const byteLength = Buffer.byteLength(source, "utf8");
         // Extraction supplies structural blocks. An unproved internal split could sever a clause or table row.
         if (byteLength > POLICY_PLAN_LIMITS.requestBytes) {
@@ -168,6 +174,8 @@ export function buildPolicyFulltextPlan(extraction: PolicyExtraction, context: P
             : `page:${node.page}/item:${node.ordinal}`;
         const nodePath = basePath + suffix;
         const sourceHash = sha256(source);
+        const here = new Set(node.unsure && writtenNumbers(node.html === undefined ? source : source.replace(/<[^>]*>/gu, " ")).map(({ value }) => value)),
+          unsure = node.unsure?.filter((number) => here.has(number)) ?? [];
         parts.push({
           partId: sha256(stableJson([context.sourceId, context.expressionId, resource.url, nodePath, sourceHash])),
           resourceUrl: resource.url,
@@ -181,8 +189,9 @@ export function buildPolicyFulltextPlan(extraction: PolicyExtraction, context: P
           ...(sourceStart === undefined ? {} : { sourceStart, sourceEnd }),
           ...(node.annotations?.length ? { annotations: structuredClone(node.annotations) } : {}),
           ...(node.page === undefined ? {} : { page: node.page }),
-          ...(node.transform === undefined ? {} : { transform: [...node.transform] }),
-          ...(node.visualLocations === undefined ? {} : { visualLocations: structuredClone(node.visualLocations) }),
+          ...(node.recognised ? { recognised: true } : {}),
+          ...(unsure.length ? { unsure } : {}),
+          ...(disputed?.length ? { disputed } : {}),
         });
       }
     }

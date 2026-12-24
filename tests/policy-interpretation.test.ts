@@ -8,7 +8,7 @@ import { sql, closeDb, initializeDb } from "@amp/backend/db";
 import { config } from "@amp/backend/config";
 import { recordPolicyOriginal } from "../modules/policy/backend/core/originals.ts";
 import { runPolicyFulltext } from "../modules/policy/backend/domain/fulltext-runtime.ts";
-import { setPolicyProcessingPaused } from "../modules/policy/backend/domain/fulltext-store.ts";
+import { setPolicyProcessingPaused } from "../modules/policy/backend/core/processing-control.ts";
 import { runPolicyInterpretation, loadPolicyInterpretation } from "../modules/policy/backend/domain/interpretation-runtime.ts";
 import { checkCandidate, CandidateReply, checkVerification, aggregateVerification } from "../modules/policy/backend/domain/interpretation-schema.ts";
 import { buildPolicyFulltextPlan, type PolicyFulltextPlan } from "../modules/policy/backend/domain/processing-plan.ts";

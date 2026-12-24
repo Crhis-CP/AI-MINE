@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
 import { acquirePolicyOriginal } from "../modules/policy/backend/domain/acquire.ts";
-import { extractPolicyOriginal } from "../modules/policy/backend/domain/extraction.ts";
+import { extractPolicyOriginal } from "../modules/policy/backend/pipeline/reading/extraction.ts";
 import { buildPolicyFulltextPlan } from "../modules/policy/backend/domain/processing-plan.ts";
 import { readingBlock } from "../modules/policy/backend/publication/policies-project.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
@@ -13,7 +13,7 @@ import { grantDateFixture } from "./source-date-fixture.ts";
 after(closeDb);
 const manifest = JSON.parse(readFileSync("tests/fixtures/policy/official-xml/manifest.json", "utf8"));
 const profile = { bodySelector: "Regulation", attachmentSelector: "Attachment", maxBytes: 100000, maxResources: 2, maxPages: 1, maxTextBytes: 100000 };
-const normalized = (value: string) => value.replace(/\s+/g, " ").trim();
+const characters = (value: string) => value.replace(/\s+/g, "");
 for (const name of ["provisions", "table"])
   test(`recorded official Justice Canada ${name} XML preserves dates, structure and exact text`, async () => {
     const file = `ca-sor-2002-222-${name}.xml`,
@@ -47,9 +47,9 @@ for (const name of ["provisions", "table"])
     assert.equal(extracted.state, "extracted", JSON.stringify(extracted.gaps));
     const nodes = extracted.resources[0]!.nodes;
     assert.equal(
-      normalized(nodes.map((n) => n.text).join("")),
-      normalized(xml.replace(/<[^>]*>/g, "")),
-      "The recorded excerpt's original text is conserved exactly; no whole-law completeness claim",
+      characters(nodes.map((n) => n.text).join("")),
+      characters(xml.replace(/<[^>]*>/g, "")),
+      "Every character of the recorded excerpt is kept, with white space added between its elements; no whole-law completeness claim",
     );
     const annotations = nodes.flatMap((n) => n.annotations ?? []);
     for (const [attribute, value] of [
