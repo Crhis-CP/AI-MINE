@@ -12,7 +12,6 @@ import { openLog, ROOT, start } from "../scripts/verify/lib.ts";
 import { stopSiteProcesses } from "../scripts/verify/site-processes.ts";
 import { browserExecutable } from "./browser.ts";
 import { startDemoReaderApi } from "./demo-api.ts";
-import { DEMO_ITEMS } from "./demo-reader.ts";
 
 const SHOTS = [
   { file: "reader-light.png", path: "/", viewport: { width: 1440, height: 1000 }, scheme: "light" },
@@ -22,8 +21,8 @@ const SHOTS = [
   { file: "reader-en.png", path: "/en", viewport: { width: 1440, height: 1000 }, scheme: "light" },
 ] as const;
 
-/** The newest demo pick's title: the home pages list it and the about page names it among the latest reports. */
-const DEMO_TITLE = DEMO_ITEMS[0]!.title;
+/** How every demo report and event is titled, whichever of them a page shows. */
+const DEMO_TITLE = "示例：";
 
 async function freePort() {
   const server = createServer();

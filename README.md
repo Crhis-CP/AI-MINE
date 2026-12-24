@@ -12,7 +12,7 @@ No account is needed. Read straight away, and go back to the original whenever y
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/reader-preview/reader-dark.png">
-  <img src="docs/assets/reader-preview/reader-light.png" alt="The AI矿策 picks page: Chinese titles, sources, summaries and the news map" width="100%">
+  <img src="docs/assets/reader-preview/reader-light.png" alt="The AI矿策 home page: the event that matters most today, the steps so far, the days until the next one, and the rest of the day" width="100%">
 </picture>
 <p align="center"><sub>Screenshot of the real page with synthetic demo data.</sub></p>
 
@@ -24,14 +24,15 @@ AI矿策 helps people who follow mining read more reliable news in limited time:
 
 | You want to know | Start here |
 |---|---|
-| What changed today that is worth attention | [Picks](https://aiminingpolicy.com/) |
+| The event that matters most today, and the rest of the day | [Picks](https://aiminingpolicy.com/) |
+| How an event got here, what changed and what comes next | Open an event on the home page |
 | Everything collected, by category, country or keyword | [All mining news](https://aiminingpolicy.com/all) |
 | Which events several independent sources are covering | [Trending](https://aiminingpolicy.com/hot) |
 | A day, a week or a month in one read | [Daily brief](https://aiminingpolicy.com/daily) |
-| Where in the world the news is, over the last day, week or month | The news map on the home page |
-| Companies and themes over time | [Topics](https://aiminingpolicy.com/topics) |
+| Where in the world the news is, over the last day, week or month | “By country” on the home page |
+| News by country, metal or company | [Topics](https://aiminingpolicy.com/topics) |
 | The latest available metal prices and their change | [Metal prices](https://aiminingpolicy.com/metals) |
-| Reading later | [Saved](https://aiminingpolicy.com/starred) |
+| What is new in the events and rules you follow, kept on your own device | [Tracking](https://aiminingpolicy.com/starred) |
 
 One story is read once. The system tells apart the same fact, a later development, an unrelated event and a round-up: a story that only changed its headline, language or wording does not become a new pick, while a genuinely new fact is kept as a development of the same event. Trending counts independent publishers, so several feeds of one organisation do not inflate it.
 
@@ -39,7 +40,7 @@ One story is read once. The system tells apart the same fact, a later developmen
 
 The site's content is in Chinese: titles, summaries and the reasons a story was picked. Every item links to its original source, in the original language. The interface is available in Chinese and, under [`/en`](https://aiminingpolicy.com/en), in English; the English interface does not translate the news itself.
 
-<img src="docs/assets/reader-preview/reader-en.png" alt="The English interface: navigation, filters and the news map in English, news content in Chinese" width="100%">
+<img src="docs/assets/reader-preview/reader-en.png" alt="The English interface: navigation, labels and dates in English, news content in Chinese" width="100%">
 <p align="center"><sub>The English interface with synthetic demo data.</sub></p>
 
 ## Laws and regulations

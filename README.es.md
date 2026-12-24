@@ -4,8 +4,8 @@
 <p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <b>Español</b> · <a href="README.fr.md">Français</a></p>
 <p align="center"><a href="https://aiminingpolicy.com/">Abrir el sitio</a> · <a href="https://aiminingpolicy.com/all">Todas las noticias</a> · <a href="https://aiminingpolicy.com/daily">Boletín diario</a> · <a href="https://aiminingpolicy.com/agent">Para agentes</a> · <a href="https://aiminingpolicy.com/changelog">Registro de cambios</a></p>
 
-<!-- readme-translation: README.md @ 3323964 -->
-<p align="center"><sub>Traducido del texto fuente en inglés <code>README.md</code> (commit 3323964). Si difieren, prevalece el texto en inglés. Pendiente de revisión por un hablante nativo.</sub></p>
+<!-- readme-translation: README.md @ 9175674 -->
+<p align="center"><sub>Traducido del texto fuente en inglés <code>README.md</code> (commit 9175674). Si difieren, prevalece el texto en inglés. Pendiente de revisión por un hablante nativo.</sub></p>
 
 Los comunicados de las empresas, los avisos de los reguladores y la prensa internacional suelen contar el mismo hecho, dispersos en sitios e idiomas distintos. AI矿策 los recopila, redacta para cada uno un título y un resumen en chino, y conserva la fuente y el enlace al original, para que los lectores dediquen menos tiempo a buscar noticias y más a valorarlas.
 
@@ -13,7 +13,7 @@ No hace falta registrarse. Se lee de inmediato, y siempre se puede volver al ori
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/reader-preview/reader-dark.png">
-  <img src="docs/assets/reader-preview/reader-light.png" alt="La página de selección de AI矿策: títulos en chino, fuentes, resúmenes y el mapa de noticias" width="100%">
+  <img src="docs/assets/reader-preview/reader-light.png" alt="La portada de AI矿策: el acontecimiento más importante de hoy, los pasos hasta ahora, los días que faltan para el siguiente y el resto de la jornada" width="100%">
 </picture>
 <p align="center"><sub>Captura de la página real con datos de demostración sintéticos.</sub></p>
 
@@ -25,14 +25,15 @@ AI矿策 ayuda a quienes siguen la minería a leer noticias más fiables en poco
 
 | Quiere saber | Empiece aquí |
 |---|---|
-| Qué ha cambiado hoy que merezca atención | [Selección](https://aiminingpolicy.com/) |
+| El acontecimiento más importante de hoy y el resto de la jornada | [Selección](https://aiminingpolicy.com/) |
+| Cómo se ha llegado hasta aquí, qué ha cambiado y qué viene después | Abra un acontecimiento desde la portada |
 | Todo lo recopilado, por categoría, país o palabra clave | [Todas las noticias mineras](https://aiminingpolicy.com/all) |
 | Qué hechos cubren varias fuentes independientes | [Tendencias](https://aiminingpolicy.com/hot) |
 | Un día, una semana o un mes de una sola lectura | [Boletín diario](https://aiminingpolicy.com/daily) |
-| Dónde están las noticias en el mundo, en el último día, semana o mes | El mapa de noticias de la portada |
-| Empresas y temas a lo largo del tiempo | [Temas](https://aiminingpolicy.com/topics) |
+| Dónde están las noticias en el mundo, en el último día, semana o mes | «Por país» en la portada |
+| Noticias por país, metal o empresa | [Temas](https://aiminingpolicy.com/topics) |
 | Los últimos precios disponibles de los metales y su variación | [Precios de metales](https://aiminingpolicy.com/metals) |
-| Leer más tarde | [Guardados](https://aiminingpolicy.com/starred) |
+| Qué hay de nuevo en los acontecimientos y las normas que sigue, en una lista guardada en su propio dispositivo | [Seguimiento](https://aiminingpolicy.com/starred) |
 
 Cada noticia se lee una sola vez. El sistema distingue entre el mismo hecho, una novedad posterior, un hecho no relacionado y una recopilación: una noticia que solo cambia de titular, de idioma o de redacción no se convierte en una nueva selección, mientras que un hecho realmente nuevo se conserva como novedad del mismo acontecimiento. Las tendencias cuentan editores independientes, de modo que varios canales de una misma organización no las inflan.
 
@@ -40,12 +41,12 @@ Cada noticia se lee una sola vez. El sistema distingue entre el mismo hecho, una
 
 El contenido del sitio está en chino: títulos, resúmenes y los motivos de cada selección. Cada elemento enlaza a su fuente original, en su idioma original. La interfaz está disponible en chino y, en [`/en`](https://aiminingpolicy.com/en), en inglés; la interfaz en inglés no traduce las noticias.
 
-<img src="docs/assets/reader-preview/reader-en.png" alt="La interfaz en inglés: navegación, filtros y mapa de noticias en inglés; contenido de las noticias en chino" width="100%">
+<img src="docs/assets/reader-preview/reader-en.png" alt="La interfaz en inglés: navegación, etiquetas y fechas en inglés; contenido de las noticias en chino" width="100%">
 <p align="center"><sub>La interfaz en inglés con datos de demostración sintéticos.</sub></p>
 
-## Políticas y normativa
+## Leyes y normativa
 
-La sección de **políticas y normativa** ha detenido sus actualizaciones automáticas por motivos de coste y técnicos. Su entrada y el contenido ya publicado siguen disponibles; la sección se está reconstruyendo en torno a los instrumentos jurídicos y su ciclo de vida, y su regreso se anunciará en el registro de cambios del sitio.
+Las páginas de [leyes y normativa](https://aiminingpolicy.com/en/policies) explican qué ha cambiado en las normas: cómo era una norma, cómo es ahora y qué hay que hacer antes de qué fecha, siempre con el texto oficial. La primera entrega abarca normas mineras de Argentina y China, cotejadas línea por línea con el texto oficial. Las actualizaciones automáticas siguen detenidas por motivos de coste y técnicos; su regreso se anunciará en el registro de cambios del sitio.
 
 ## Identificación de la IA y aviso
 
