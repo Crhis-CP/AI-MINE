@@ -5,6 +5,7 @@ import type { ModuleBrand } from "@amp/contracts/modules";
 import { ModuleBrand as BrandSchema } from "@amp/contracts/http/public";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { REPO_ROOT } from "../config.ts";
 import { sql } from "../db.ts";
 import { cached, type Cached } from "../lib/cache.ts";
@@ -19,7 +20,7 @@ import {
   type ItemRow,
   browseFloorCondition,
 } from "./items.ts";
-import { matchesTopicTags, readMatcherValues } from "./mentions.ts";
+import { readMatcherValues, topicMatcher } from "./mentions.ts";
 
 export interface TopicRow {
   slug: string;
@@ -69,10 +70,10 @@ async function readPartIndex(modules: readonly ServerModule[], now: Date): Promi
   await attachSourcePolicies(rows);
   const summaries = new Map(rows.map((row) => [row.id, toFeedItemSummary(row)]));
   const bySlug = new Map(
-    topics.map((topic) => [
-      topic.slug,
-      rows.filter((row) => matchesTopicTags(row.tags, row.topic_search, topicMatchTags(topic), row.jurisdictions)).map((row) => summaries.get(row.id)!),
-    ]),
+    topics.map((topic) => {
+      const matches = topicMatcher(topicMatchTags(topic));
+      return [topic.slug, rows.filter((row) => matches(row.tags, row.topic_search.toLowerCase(), row.jurisdictions)).map((row) => summaries.get(row.id)!)];
+    }),
   );
   const ids = new Set([...bySlug.values()].flatMap((members) => members.map((member) => member.id)));
   const members = rows.filter((row) => ids.has(row.id)).map((row) => summaries.get(row.id)!);
@@ -158,27 +159,27 @@ async function queryTopicCounts(): Promise<TopicCount[]> {
       WHERE ${listedCondition(now)} AND p.eligible ${browseFloorCondition(true)}`,
   ]);
   const recentFrom = Date.now() - 30 * 86400_000;
-  return topics.map((t) => {
-    const match = topicMatchTags(t);
-    let total = 0;
-    let recent = 0;
-    let latest: Date | null = null;
-    for (const it of items) {
-      if (!matchesTopicTags(it.tags, it.search_text, match, it.jurisdictions)) continue;
-      total += 1;
-      if (it.timeline_at.getTime() > recentFrom) recent += 1;
-      if (!latest || it.timeline_at > latest) latest = it.timeline_at;
+  const counted = topics.map((t) => ({ slug: t.slug, matches: topicMatcher(topicMatchTags(t)), total: 0, recent: 0, latest: null as Date | null }));
+  for (const [i, it] of items.entries()) {
+    // Every report against every topic is about a second of work for fifty thousand: other requests get a turn in between.
+    if (i % 500 === 499) await nextTurn();
+    const text = it.search_text.toLowerCase();
+    for (const topic of counted) {
+      if (!topic.matches(it.tags, text, it.jurisdictions)) continue;
+      topic.total += 1;
+      if (it.timeline_at.getTime() > recentFrom) topic.recent += 1;
+      if (!topic.latest || it.timeline_at > topic.latest) topic.latest = it.timeline_at;
     }
-    return {
-      slug: t.slug,
-      total,
-      recent,
-      latest,
-      pages: Math.max(1, Math.ceil(total / TOPIC_PAGE_SIZE)),
-      indexable: total >= 50 || (total >= 20 && recent > 0),
-      basis,
-    };
-  });
+  }
+  return counted.map(({ slug, total, recent, latest }) => ({
+    slug,
+    total,
+    recent,
+    latest,
+    pages: Math.max(1, Math.ceil(total / TOPIC_PAGE_SIZE)),
+    indexable: total >= 50 || (total >= 20 && recent > 0),
+    basis,
+  }));
 }
 
 export interface TopicSummary {

@@ -238,7 +238,7 @@ test("the event that leads, then the picks by day, one row per event, a day's hi
     );
     await expect(card(page, quiet)).toContainText("今天还没有新的入选");
 
-    // Everything but the ranking, a chosen place's name and a quoted post comes from the public v3 reads.
+    // Everything but the ranking and a quoted post comes from the public v3 reads.
     const wanted = ["/api/v3/timeline", "/api/v3/stories", "/api/v3/milestones", "/api/v3/news-map", "/api/v3/feed", "/api/site/hot"];
     // A quoted post's text: the server reads it for the first page, the browser for the one it loads.
     for (const path of [...wanted, `/api/site/items/${id(10)}`, `/api/site/items/${id(25)}`]) assert.ok(reads.includes(path), `${path}: ${reads.join(",")}`);
@@ -321,6 +321,22 @@ test("coming back finds the list as it was left: what was read is marked, what w
     const first = (await outline(page)).days[0]!;
     assert.deepEqual([first.day, first.rows], [`昨天 ${dayLabel(moved(BUSY), NOW, false)} · 3 件`, [rowOf(2, 7), rowOf(3, 6), rowOf(4, 2)]]);
   });
+});
+
+test("a list narrowed to a place names it in the first answer, without the site's list of places", async () => {
+  reads.length = 0;
+  for (const [path, name] of [
+    ["/?jurisdiction=AR", "精选：阿根廷"],
+    ["/en?jurisdiction=AR", "Picks: Argentina"],
+    ["/all?jurisdiction=EU", "欧盟"],
+    ["/en/all?jurisdiction=EU", "European Union"],
+  ] as const) {
+    const answer = await fetch(`${webs.new.origin}${path}`);
+    assert.equal(answer.status, 200, path);
+    assert.ok((await answer.text()).includes(name), path);
+  }
+  // That list counts every report of every place; the page the reader waits for must not.
+  assert.ok(reads.includes("/api/v3/feed") && !reads.includes("/api/site/jurisdictions"), reads.join(","));
 });
 
 test("a list narrowed to something shows what it has, or says that it has nothing, and how to go on", async () => {

@@ -1,10 +1,10 @@
 // The rewritten 全部动态 (TASK-0906): the old page's layout and words (app/routes/all.tsx), read from the public v3 feed
-// (/api/v3/feed, TASK-0905) on the server. Three side reads stay on the site's own answers, each for a reason of its own:
-// the hotspot board's heat and trend are the site's web form only (/api/site/hot, AC-OUT-22); a chosen place's name is in
-// the site's list of places (/api/site/jurisdictions); and a quoted post's text carries the source's redistribution
-// permission, so v3 lists leave it out and the few cards that quote a post read it from the site's reading answer
-// (/api/site/items/:id). A search also names the laws that match, the first of what the laws' own list finds
-// (/api/v3/policies/documents, TASK-1071). Each side read fails on its own: the page shows the list without it.
+// (/api/v3/feed, TASK-0905) on the server. Two side reads stay on the site's own answers, each for a reason of its own:
+// the hotspot board's heat and trend are the site's web form only (/api/site/hot, AC-OUT-22); and a quoted post's text
+// carries the source's redistribution permission, so v3 lists leave it out and the few cards that quote a post read it
+// from the site's reading answer (/api/site/items/:id). A search also names the laws that match, the first of what the
+// laws' own list finds (/api/v3/policies/documents, TASK-1071). Each side read fails on its own: the page shows the list
+// without it.
 import { data, Link, redirect, useLocation, useNavigation, useSearchParams } from "react-router";
 import { SITE, withSubject } from "@amp/industry/site";
 import { type LawListed, V3LawDocuments } from "@amp/contracts/http/laws";
@@ -25,7 +25,7 @@ import { DayList, Pagination } from "../feed/days.tsx";
 import { FeedBar, FeedToolbar, SearchField, SourceDateFilters } from "../feed/filters.tsx";
 import type { GroupFilters } from "../feed/groups.tsx";
 import { HotTopics } from "../feed/hot.tsx";
-import { readHot, readPlace, readQuotes } from "../feed/reads.server.ts";
+import { namedPlace, readHot, readQuotes } from "../feed/reads.server.ts";
 import { EmptyState, PillTabs } from "../feed/ui.tsx";
 import { feedWords, lawSearchWords } from "../feed/words.ts";
 import type { Route } from "./+types/all";
@@ -103,12 +103,12 @@ export async function loader({ request }: Route.LoaderArgs) {
       )
     : null;
   const hotRead = unfiltered(f) ? readHot(request) : null;
-  const placeRead = f.jurisdiction ? readPlace(request, f.jurisdiction, localeOf(url.pathname)) : null;
   const { body } = await readSite(request, "/api/v3/feed", V3Feed, query);
   // The answer's stamp is not the list: left out, the same list renders the same page (TASK-0672).
   const { content_version: _version, generated_at: _read, ...feed } = body;
   const quoted = await readQuotes(request, feed.cards);
-  const [laws, hot, place] = await Promise.all([lawRead, hotRead, placeRead]);
+  const [laws, hot] = await Promise.all([lawRead, hotRead]);
+  const place = f.jurisdiction ? namedPlace(f.jurisdiction, localeOf(url.pathname)) : null;
   // A search is never shared anyway; a failed search of the laws is also kept out of the browser's own reuse.
   if (f.q && laws === null) markDegraded();
   // The HTML may be shared briefly (TASK-0672); its data is read fresh.

@@ -39,6 +39,7 @@ import { SELECTION } from "@amp/industry/selection";
 import { toPublicApiCategory } from "@amp/contracts/taxonomy";
 import { one, sql, type Tx, type Db } from "../db.ts";
 import { fetchItemsByIds } from "./items.ts";
+import { failingItems } from "../lib/failing.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { collapseWhitespace, usableSourceText, originalPostCopy } from "../lib/text.ts";
 import { promptVersion } from "../editorial/prompts.ts";
@@ -1333,7 +1334,11 @@ export async function publishedStoryId(articleId: string, tx: Tx): Promise<numbe
 
 export { readGroupingEvidencePublications } from "./items.ts";
 
-/** Bounded server maintenance for existing records. Only time fields and their sync projection change; no model call or re-scoring. */
+const untimed = failingItems();
+/**
+ * Bounded server maintenance for existing records. Only time fields and their sync projection change; no model call or
+ * re-scoring. One that keeps failing is tried, and reported, less and less often.
+ */
 export async function repairPublicationTimes(limit = 100) {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new Error("Invalid time repair bound");
   let control;
@@ -1348,6 +1353,7 @@ export async function repairPublicationTimes(limit = 100) {
     checked = 0;
   const failures: unknown[] = [];
   for (const id of ids) {
+    if (untimed.resting(id)) continue;
     try {
       const updated = await sql.begin(async (tx) => {
         await tx`SELECT pg_advisory_xact_lock(hashtext('withdrawal-membership'))`;
@@ -1371,10 +1377,12 @@ export async function repairPublicationTimes(limit = 100) {
         await emit("articleChanged", { id, kind: "content", reason: "source date correction" }, tx);
         return true;
       });
+      untimed.done(id);
       checked++;
       if (updated) changed++;
     } catch (error) {
       if (error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale) return { checked, changed, waiting: true };
+      untimed.failed(id);
       failures.push(error);
     }
   }
