@@ -61,7 +61,7 @@ export type Edition = {
 export type View = { row: Edition; card: PolicyCard; complete: boolean; readable: Record<"original" | "official_translation" | "ai_translation", boolean> };
 const columns =
   () => sql`e.id,e.policy_id,e.native_expression_id,e.native_revision_id,e.source_id,e.permission_version,e.policy_version_id,e.original_content_key,e.source_language,e.preferred_source_language,e.expression_ids,e.revision_ids,
- e.public_resources,e.basic_card,e.complete_card,e.quality_id,q.binding_version,q.valid_until,q.revoked,d.withdrawn,d.automatic_excluded,e.released_at,e.discovered_at`;
+ e.public_resources,e.quality_id,q.binding_version,q.valid_until,q.revoked,d.withdrawn,d.automatic_excluded,e.released_at,e.discovered_at`;
 const join = () => sql`FROM publication.policy_editions e JOIN publication.policy_documents d ON d.id=e.policy_id
  LEFT JOIN publication.policy_quality_windows q ON q.id=e.quality_id`;
 /**
@@ -106,6 +106,46 @@ function preloadPermissions(ctx: Context, sourceIds: string[]) {
   for (let i = 0; i < ids.length; i += 100) void share(ctx.permissions, ids.slice(i, i + 100), readCurrentPublicPolicies, null).catch(() => {});
 }
 
+type Cards = Pick<Edition, "basic_card" | "complete_card">;
+type Carded = Pick<Edition, "id" | "policy_id" | "native_expression_id">;
+/** One original of one document in one language: it has one current edition at a time. */
+const expressionOf = (row: Carded) => `${row.policy_id}|${row.native_expression_id}`;
+type Held = Cards & { id: string; contents: string };
+/** The cards of each document's current editions as last read, with a hash of their contents. */
+const heldCards = new Map<string, Held>();
+/**
+ * What is current, permitted and not withdrawn is read afresh every time. The cards, much the largest part, are
+ * compared in the database with the ones held here; only those that differ are sent and checked again, so one
+ * corrected by hand is shown at once.
+ */
+export async function withCards<T extends Carded>(rows: readonly T[]): Promise<(T & Cards)[]> {
+  if (!rows.length) return [];
+  const held = rows.map((row) => {
+    const cards = heldCards.get(expressionOf(row));
+    return cards?.id === row.id ? cards : null;
+  });
+  const read = await sql<Held[]>`SELECT e.id,now.contents,e.basic_card,e.complete_card
+    FROM unnest(${rows.map((row) => row.id)}::text[],${held.map((cards) => cards?.contents ?? "")}::text[]) AS held(id,contents)
+    JOIN publication.policy_editions e ON e.id=held.id
+    CROSS JOIN LATERAL (SELECT concat(hashtextextended(e.basic_card::text,0),'|',hashtextextended(e.complete_card::text,0))) AS now(contents)
+    WHERE now.contents<>held.contents`;
+  const changed = new Map(read.map((cards) => [cards.id, cards]));
+  return rows.map((row, i) => {
+    const cards = changed.get(row.id) ?? held[i];
+    if (cards) heldCards.set(expressionOf(row), cards);
+    return { ...row, basic_card: cards?.basic_card ?? null, complete_card: cards?.complete_card ?? null };
+  });
+}
+const checkedCards = new WeakMap<object, PolicyCard>();
+/** A stored card as readers get it. Requests share it, so it is never written to: a copy is. */
+export function cardOf(stored: unknown): PolicyCard {
+  const known = checkedCards.get(stored as object);
+  if (known) return known;
+  const card = Object.freeze(readerCard(PolicyCard.parse(stored)));
+  checkedCards.set(stored as object, card);
+  return card;
+}
+
 export async function eligible(row: Edition, ctx: Context, currentOnly: boolean): Promise<View | null> {
   if (row.withdrawn || row.automatic_excluded) return null;
   if (currentOnly && (await headsFor(ctx, [row.native_expression_id])).get(row.native_expression_id) !== row.native_revision_id) return null;
@@ -134,7 +174,7 @@ export async function eligible(row: Edition, ctx: Context, currentOnly: boolean)
   return card
     ? {
         row,
-        card: readerCard(PolicyCard.parse(card)),
+        card: cardOf(card),
         complete,
         readable: {
           original: originalAllowed && !expiredQuality,
@@ -144,19 +184,25 @@ export async function eligible(row: Edition, ctx: Context, currentOnly: boolean)
       }
     : null;
 }
-/** One document's readable editions, one per source language, in reading order. */
-async function languageViewsOf(rows: Edition[], ctx: Context) {
-  const byLanguage = new Map<string, View>();
+/**
+ * Of editions listed newest first, the newest projection of each document's current originals: it blocks the older ones
+ * even when its own qualification has expired.
+ */
+async function currentProjections<T extends Carded & Pick<Edition, "native_revision_id">>(rows: readonly T[], ctx: Context) {
   const heads = await headsFor(
     ctx,
     rows.map((row) => row.native_expression_id),
   );
-  const considered = new Set<string>();
-  // A current original's newest projection blocks its older translations even when its own qualification has expired.
+  const newest = new Map<string, T>();
+  for (const row of rows)
+    if (!newest.has(expressionOf(row)) && heads.get(row.native_expression_id) === row.native_revision_id) newest.set(expressionOf(row), row);
+  return [...newest.values()];
+}
+/** One document's readable editions, one per source language, in reading order. */
+async function languageViewsOf(rows: readonly Edition[], ctx: Context) {
+  const byLanguage = new Map<string, View>();
   for (const row of rows) {
-    if (byLanguage.has(row.source_language) || considered.has(row.native_expression_id) || heads.get(row.native_expression_id) !== row.native_revision_id)
-      continue;
-    considered.add(row.native_expression_id);
+    if (byLanguage.has(row.source_language)) continue;
     const view = await eligible(row, ctx, false);
     if (view) byLanguage.set(row.source_language, view);
   }
@@ -165,7 +211,7 @@ async function languageViewsOf(rows: Edition[], ctx: Context) {
   );
   return order.map((language) => byLanguage.get(language)!);
 }
-/** Language views for many documents with one editions read, one head read and one permission read per hundred sources. */
+/** Language views for many documents with one editions read, one head read, one card read and one permission read per hundred sources. */
 async function loadLanguageViews(ids: string[], ctx: Context, details: EditionRead) {
   const keyOf = (id: string) => `${id}:${details}`;
   const idOf = new Map(ids.map((id) => [keyOf(id), id]));
@@ -177,16 +223,14 @@ async function loadLanguageViews(ids: string[], ctx: Context, details: EditionRe
         keys.map((key) => idOf.get(key)!),
         details,
       );
-      // Start both reads for the whole page; each document's check below then waits on them instead of querying.
+      // Start the permissions for the whole page; each document's check below then waits on them instead of querying.
       preloadPermissions(
         ctx,
         rows.map((row) => row.source_id),
       );
-      void headsFor(
-        ctx,
-        rows.map((row) => row.native_expression_id),
-      ).catch(() => {});
-      const byDocument = Map.groupBy(rows, (row) => row.policy_id);
+      const current = await currentProjections(rows, ctx);
+      const carded = details === "card" ? await withCards(current.filter((row) => !row.withdrawn && !row.automatic_excluded)) : current;
+      const byDocument = Map.groupBy(carded, (row) => row.policy_id);
       const found = new Map<string, View[]>();
       for (const key of keys) found.set(key, await languageViewsOf(byDocument.get(idOf.get(key)!) ?? [], ctx));
       return found;
@@ -205,11 +249,13 @@ export async function currentLanguageViewsOf(ids: string[], ctx: Context, detail
   return views;
 }
 async function* currentViews(ctx: Context, details: EditionRead = "card") {
+  // Without the cards and the text a document is a few hundred bytes; with the text it can be megabytes.
+  const page = details === "card" ? 500 : 100;
   let after = "";
   while (true) {
     const documents = await sql<
       { policy_id: string }[]
-    >`SELECT DISTINCT policy_id FROM publication.policy_editions WHERE policy_id>${after} ORDER BY policy_id LIMIT 100`;
+    >`SELECT DISTINCT policy_id FROM publication.policy_editions WHERE policy_id>${after} ORDER BY policy_id LIMIT ${page}`;
     const views = await loadLanguageViews(
       documents.map((document) => document.policy_id),
       ctx,
@@ -219,28 +265,33 @@ async function* currentViews(ctx: Context, details: EditionRead = "card") {
       const view = views.get(document.policy_id)![0];
       if (view) yield view;
     }
-    if (documents.length < 100) return;
+    if (documents.length < page) return;
     after = documents.at(-1)!.policy_id;
   }
 }
 /**
- * Every current document's first language view, read once for the requests that arrive together (a jurisdiction
- * page asks for nine lists and the scope at once). A request joins only a reading that has not started: the reading
- * starts on the next turn of the event loop, after every request gathered for it has arrived, so each answer
- * includes everything committed before its request arrived, a withdrawal included, exactly as a read of its own
- * would. A request arriving once the reading is under way gathers for the next one; nothing is kept afterwards.
+ * Requests that arrive together share one read; nothing is kept afterwards. A request joins only a read that has not
+ * started: it starts on the next turn of the event loop, after every request gathered for it has arrived, so each
+ * answer includes everything committed before its request arrived, a withdrawal included, exactly as a read of its
+ * own would. A request arriving once the read is under way gathers for the next one.
  */
-let gathering: Promise<{ ctx: Context; views: View[] }> | null = null;
-export function currentSnapshot() {
-  gathering ??= new Promise<void>((start) => setImmediate(start)).then(async () => {
-    gathering = null;
-    const ctx = context(),
-      views: View[] = [];
-    for await (const view of currentViews(ctx)) views.push(view);
-    return { ctx, views };
-  });
-  return gathering;
+export function gathered<T>(read: () => Promise<T>): () => Promise<T> {
+  let next: Promise<T> | null = null;
+  return () => {
+    next ??= new Promise<void>((start) => setImmediate(start)).then(() => {
+      next = null;
+      return read();
+    });
+    return next;
+  };
 }
+/** Every current document's first language view (a jurisdiction page asks for nine lists and the scope at once). */
+export const currentSnapshot = gathered(async () => {
+  const ctx = context(),
+    views: View[] = [];
+  for await (const view of currentViews(ctx)) views.push(view);
+  return { ctx, views };
+});
 /** Only complete, currently qualified Chinese reading text participates; card metadata retains its independent basic-facts eligibility. */
 function fullChineseMatches(view: View, query: string) {
   if (!view.complete || !view.row.reading) return false;
@@ -403,15 +454,22 @@ export async function policyScope(jurisdictions = false) {
  * reading pages). A detail page never carries every edition's whole text through the request.
  */
 export type EditionRead = "card" | "detail" | "full";
-export async function editions(id: string, read: EditionRead = "card") {
+export async function editions(id: string, read: Exclude<EditionRead, "card">) {
   return editionsOf([id], read);
 }
 function editionsOf(ids: string[], read: EditionRead) {
   return editionRows(ids, read !== "card", read === "full");
 }
-/** Each document's editions newest first, documents in id order; without `text` the reading text is summarised in the database. */
+/**
+ * Each document's editions newest first, documents in id order; without `details` they come without their cards
+ * (`withCards`), without `text` the reading text is summarised in the database.
+ */
 async function editionRows(ids: string[], details: boolean, text: boolean) {
-  return sql<Edition[]>`SELECT ${columns()},${details ? sql`e.basic_detail,e.complete_detail` : sql`NULL AS basic_detail,NULL AS complete_detail`},${
+  return sql<Edition[]>`SELECT ${columns()},${
+    details
+      ? sql`e.basic_card,e.complete_card,e.basic_detail,e.complete_detail`
+      : sql`NULL AS basic_card,NULL AS complete_card,NULL AS basic_detail,NULL AS complete_detail`
+  },${
     details
       ? text
         ? sql`e.reading`
@@ -612,7 +670,7 @@ export async function policyPublicMembers(editionIds: string[]) {
   if (!editionIds.length) return [];
   const rows = await sql<
     Edition[]
-  >`SELECT ${columns()},e.basic_detail,e.complete_detail,NULL AS reading ${join()} WHERE e.id IN ${sql([...new Set(editionIds)])}`;
+  >`SELECT ${columns()},e.basic_card,e.complete_card,e.basic_detail,e.complete_detail,NULL AS reading ${join()} WHERE e.id IN ${sql([...new Set(editionIds)])}`;
   const out = [];
   const ctx = context();
   preloadPermissions(

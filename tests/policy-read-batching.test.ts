@@ -9,7 +9,7 @@ import { sourcePolicyExample } from "./permission-fixture.ts";
 import { appendSourcePolicy } from "../packages/backend/src/sources/permission-store.ts";
 import { recordPolicyOriginal } from "../modules/policy/backend/core/originals.ts";
 import { POLICY_MODEL_BINDING_VERSION } from "../modules/policy/backend/core/quality-binding.ts";
-import { listPolicies, policyCurrentPublicRecords, policyDetail, policyScope } from "../modules/policy/backend/read.ts";
+import { currentSnapshot, gathered, listPolicies, policyCurrentPublicRecords, policyDetail, policyScope } from "../modules/policy/backend/read.ts";
 import { relatedPoliciesForNews } from "../packages/backend/src/publication/news-policy-links.ts";
 import { repairNewsLinks } from "../packages/backend/src/publication/news-link-index.ts";
 
@@ -277,6 +277,59 @@ test("public policy lists read a page of documents with a fixed number of statem
   assert.ok(!answer.items.some((item) => item.id === more[2]));
   await underway;
   assert.equal(await readable("AR"), 3);
+});
+
+test("requests that arrive together share one read; one that arrives after it started gets a read of its own", async () => {
+  let committed = "before",
+    reads = 0,
+    release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const read = gathered(async () => {
+    const seen = committed;
+    if (++reads === 1) await gate;
+    if (reads === 3) throw new Error("synthetic read failure");
+    return seen;
+  });
+  const [first, second] = [read(), read()];
+  // Committed before the read starts: both answers have it.
+  committed = "in time";
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(reads, 1);
+  // Committed once it is under way: whoever asks from now on has it, without waiting for the first read.
+  committed = "later";
+  assert.equal(await read(), "later");
+  release();
+  assert.deepEqual(await Promise.all([first, second]), ["in time", "in time"]);
+  assert.equal(reads, 2);
+  // Nothing is kept, a failure neither.
+  await assert.rejects(read(), /synthetic/);
+  assert.equal(await read(), "later");
+});
+
+test("a stored card is checked once; one changed in place, by hand included, is shown at once (TASK-1072)", async () => {
+  await db`UPDATE publication.policy_documents SET withdrawn=true`;
+  const [mine, other] = (await source("m", 2)) as [string, string];
+  const cards = async () => new Map((await currentSnapshot()).views.map(({ row, card }) => [row.policy_id, card]));
+  const first = await cards(),
+    again = await cards();
+  assert.deepEqual([...first.keys()].sort(), [mine, other].sort());
+  for (const id of [mine, other]) assert.equal(again.get(id), first.get(id), "nothing changed: the very card checked before");
+
+  const title = (text: string) => db`UPDATE publication.policy_editions SET basic_card=jsonb_set(basic_card,'{title}',${db.json(text)}),
+    complete_card=jsonb_set(complete_card,'{title}',${db.json(text)}) WHERE policy_id=${mine}`;
+  await title("改过的标题");
+  const corrected = await cards();
+  assert.equal(corrected.get(mine)!.title, "改过的标题");
+  assert.equal(corrected.get(other), first.get(other), "only the changed one is read again");
+
+  // Who may read it is asked every time, whether or not its card was read before.
+  const withdraw = (withdrawn: boolean) => db`UPDATE publication.policy_documents SET withdrawn=${withdrawn} WHERE id=${mine}`;
+  await withdraw(true);
+  assert.deepEqual([...(await cards()).keys()], [other]);
+  await title("下架时改的标题");
+  await withdraw(false);
+  assert.equal((await cards()).get(mine)!.title, "下架时改的标题");
+  await db`UPDATE publication.policy_documents SET withdrawn=true`;
 });
 
 test("a list page keeps only the entries up to the page asked for, in list order", async () => {

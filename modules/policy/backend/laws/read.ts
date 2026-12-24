@@ -1,9 +1,10 @@
 /**
  * 法律法规按“规定变了什么”读的地方（TASK-1070）：数据库此刻能公开的文书，并上底账。
- * 每次都重新读：人工下架、暂停和原文更新立即算数。数据库读不通就报错，不拿底账假装完整。
+ * 哪些能公开、有没有新的一版，每次都重新问数据库：人工下架、暂停和原文更新立即算数；内容没变的不重读、不重算（TASK-1072）。
+ * 数据库读不通就报错，不拿底账假装完整。
  */
 import { LAW_REGISTER_PUBLIC } from "@amp/industry/laws";
-import { Policy, PolicyCard, PolicyDate, PolicyLegalState, PolicyReadingBlock } from "@amp/contracts/http/public";
+import { Policy, type PolicyCard, PolicyDate, PolicyLegalState, PolicyReadingBlock } from "@amp/contracts/http/public";
 import type { LawChangesQuery, LawDatesQuery, LawDocumentsQuery, LawProgressQuery, LawRuleSetQuery, LawRuleSetsQuery } from "@amp/contracts/http/laws";
 import { beijingDate, beijingMidnight } from "@amp/contracts/time";
 import { sql } from "@amp/backend/db";
@@ -11,8 +12,8 @@ import type { Finding, LlmsLines, SitemapEntry } from "@amp/backend/modules";
 import { siteUrl } from "@amp/backend/publication/links";
 import { relatedNewsForPolicy } from "@amp/backend/publication/news-links";
 import type { z } from "zod";
-import { currentSnapshot, ensureDocument, policyDetail, PolicyReadError, policyThread, type View } from "../read.ts";
-import { readerCard, readerPolicy } from "../reader-copy.ts";
+import { cardOf, currentSnapshot, type Edition, ensureDocument, gathered, policyDetail, PolicyReadError, policyThread, type View, withCards } from "../read.ts";
+import { readerPolicy } from "../reader-copy.ts";
 import { combine, lawAnswer, reconcile, type Laws, type Library, type Reconciled } from "./combine.ts";
 import { type FindEntry, type Particulars, particularsOf, policyBrief, policyEntry } from "./from-policy.ts";
 import { registerBrief } from "./from-register.ts";
@@ -29,9 +30,8 @@ export interface LawOptions {
   register?: Register;
 }
 
-/** 每一份现在这一版的正文信息，按版本记着：一个版本写下以后内容不再改。没有合格解读的只取日子；读不出来的是 null。 */
-const details = new Map<string, Particulars | null>();
-const detailKey = ({ row, complete }: View) => `${row.id}|${complete ? "complete" : "basic"}`;
+/** 每一份现在这一版的正文信息，跟着它的卡片记：换了一版，或者卡片改过，就重读。没有合格解读的只取日子；读不出来的是 null。 */
+const details = new WeakMap<PolicyCard, Particulars | null>();
 type DetailRow = { id: string; detail: unknown; dates: unknown; legal: unknown };
 function detailOf({ row, complete }: View, { detail, dates, legal }: DetailRow): Particulars | null {
   if (!complete)
@@ -42,10 +42,8 @@ function detailOf({ row, complete }: View, { detail, dates, legal }: DetailRow):
   console.error(JSON.stringify({ level: "error", msg: "policy detail unreadable in the law lists", edition: row.id, error: read.error.message.slice(0, 300) }));
   return null;
 }
-async function currentDetails(views: readonly View[]) {
-  const current = new Map(views.map((view) => [detailKey(view), view]));
-  for (const key of details.keys()) if (!current.has(key)) details.delete(key);
-  const missing = [...current.values()].filter((view) => !details.has(detailKey(view)));
+async function readDetails(views: readonly View[]) {
+  const missing = views.filter((view) => !details.has(view.card));
   for (let i = 0; i < missing.length; i += 100) {
     const batch = missing.slice(i, i + 100);
     const complete = batch.filter((view) => view.complete).map((view) => view.row.id);
@@ -53,16 +51,28 @@ async function currentDetails(views: readonly View[]) {
       SELECT id,CASE WHEN id=ANY(${complete}::text[]) THEN complete_detail END AS detail,basic_detail->'dates' AS dates,basic_detail->'legal_state' AS legal
       FROM publication.policy_editions WHERE id=ANY(${batch.map((view) => view.row.id)}::text[])`;
     const byId = new Map(rows.map((row) => [row.id, row]));
-    for (const view of batch) details.set(detailKey(view), detailOf(view, byId.get(view.row.id)!));
+    for (const view of batch) details.set(view.card, detailOf(view, byId.get(view.row.id)!));
   }
-  return (view: View) => details.get(detailKey(view)) ?? null;
 }
 
 /** 人工下架的文书，各取最近一版的卡片。 */
-const withdrawnCards = () => sql<{ card: unknown; language: string }[]>`
-  SELECT DISTINCT ON (d.id) coalesce(e.basic_card,e.complete_card) AS card,e.source_language AS language
-  FROM publication.policy_documents d JOIN publication.policy_editions e ON e.policy_id=d.id
-  WHERE d.withdrawn AND coalesce(e.basic_card,e.complete_card) IS NOT NULL ORDER BY d.id,e.released_at DESC,e.id DESC`;
+const withdrawnCards = async () =>
+  withCards(
+    await sql<Pick<Edition, "id" | "policy_id" | "native_expression_id" | "source_language">[]>`
+      SELECT DISTINCT ON (d.id) e.id,e.policy_id,e.native_expression_id,e.source_language
+      FROM publication.policy_documents d JOIN publication.policy_editions e ON e.policy_id=d.id
+      WHERE d.withdrawn AND coalesce(e.basic_card,e.complete_card) IS NOT NULL ORDER BY d.id,e.released_at DESC,e.id DESC`,
+  );
+
+/** 单子上的一行：同一张卡片、同一份正文信息、同一天，算出来一样。 */
+const entries = new WeakMap<PolicyCard, { detail: Particulars | null; today: string; entry: LawEntry }>();
+function entryOf(card: PolicyCard, detail: Particulars | null, language: string, today: string): LawEntry {
+  const known = entries.get(card);
+  if (known && known.detail === detail && known.today === today) return known.entry;
+  const entry = policyEntry(card, detail, language, today);
+  entries.set(card, { detail, today, entry });
+  return entry;
+}
 
 type Capture = { id: string; policy_id: string; released_at: Date; language: string; revision: string; key: string | null };
 /** 一版官方原文的文字；排版和空白不算。没存正文的是空的。 */
@@ -71,6 +81,17 @@ async function originalText(edition: Capture): Promise<string> {
     SELECT (SELECT r.value->'blocks' FROM jsonb_each(e.reading) r WHERE r.value->>'mode'='original' AND r.value->>'revision'=${edition.revision} LIMIT 1) AS blocks
     FROM publication.policy_editions e WHERE e.id=${edition.id}`;
   return (row?.blocks ?? []).map((block) => PolicyReadingBlock.parse(block).text.normalize("NFKC").replace(/\s+/g, "")).join("");
+}
+/** 两版原文的文字一不一样；一版的原文写下以后不再改，每份文书记着上一次比的那两版。 */
+const compared = new Map<string, { pair: string; same: boolean }>();
+async function sameText(before: Capture, latest: Capture): Promise<boolean> {
+  const pair = `${before.id}|${latest.id}`,
+    known = compared.get(latest.policy_id);
+  if (known?.pair === pair) return known.same;
+  const [then, now] = await Promise.all([originalText(before), originalText(latest)]);
+  const same = then === now && then !== "";
+  compared.set(latest.policy_id, { pair, same });
+  return same;
 }
 /** 底账核对那天以后，官网又换过内容的：拿那天手里的一版和现在的比。 */
 async function changedOriginals({ register, matches }: Reconciled): Promise<Set<string>> {
@@ -92,28 +113,44 @@ async function changedOriginals({ register, matches }: Reconciled): Promise<Set<
     const before = list.findLast((capture) => capture.released_at.getTime() < checked) ?? list[0];
     const latest = list.at(-1);
     if (!before || !latest || before.revision === latest.revision || (before.key && before.key === latest.key)) continue;
-    const [then, now] = await Promise.all([originalText(before), originalText(latest)]);
-    if (then !== now || !then) changed.add(document.id);
+    if (!(await sameText(before, latest))) changed.add(document.id);
   }
   return changed;
 }
 
+/** 拿来算的东西一件没变，就用上一次算好的。 */
+function keepLast<T>() {
+  let last: { from: readonly unknown[]; value: T } | null = null;
+  return (from: readonly unknown[], make: () => T): T => {
+    if (last?.from.length !== from.length || last.from.some((one, i) => one !== from[i])) last = { from, value: make() };
+    return last.value;
+  };
+}
+const keepReconciled = keepLast<Reconciled>(),
+  keepLaws = keepLast<Laws>();
 async function readLaws(now: Date, register: Register): Promise<Laws> {
   const today = beijingDate(now);
   const [{ views }, gone] = await Promise.all([currentSnapshot(), withdrawnCards()]);
-  const detail = await currentDetails(views);
+  await readDetails(views);
   const library: Library = {
-    entries: views.map((view) => policyEntry(view.card, detail(view), view.row.source_language, today)),
-    withdrawn: gone.map((row) => policyEntry(readerCard(PolicyCard.parse(row.card)), null, row.language, today).listed),
+    entries: views.map(({ card, row }) => entryOf(card, details.get(card) ?? null, row.source_language, today)),
+    withdrawn: gone.map((row) => entryOf(cardOf(row.basic_card ?? row.complete_card), null, row.source_language, today).listed),
   };
-  const reconciled = reconcile(register, library);
-  return combine(reconciled, library, await changedOriginals(reconciled), today);
+  const from = [register, today, ...library.entries, "withdrawn", ...library.withdrawn];
+  const reconciled = keepReconciled(from, () => reconcile(register, library));
+  const changed = await changedOriginals(reconciled);
+  return keepLaws([...from, "changed", ...changed], () => combine(reconciled, library, changed, today));
 }
+
+/** 读者的请求：同时到的合着读一次（法规首页一次要三样）。 */
+const publicLaws = gathered(() => readLaws(new Date(), PUBLIC_REGISTER));
+const lawsFor = ({ now, register }: LawOptions) => (now || register ? readLaws(now ?? new Date(), register ?? PUBLIC_REGISTER) : publicLaws());
 
 const reader =
   <Q, T extends object | null>(view: (laws: Laws, q: Q) => T) =>
-  async (q: Q, { now = new Date(), register = PUBLIC_REGISTER }: LawOptions = {}) => {
-    const laws = await readLaws(now, register);
+  async (q: Q, options: LawOptions = {}) => {
+    const now = options.now ?? new Date(),
+      laws = await lawsFor(options);
     const body = view(laws, q);
     return body && lawAnswer(laws, now, body);
   };
@@ -127,8 +164,9 @@ export const lawDocuments = reader((laws, q: z.infer<typeof LawDocumentsQuery>) 
 export const lawProgress = reader((laws, { ids }: z.infer<typeof LawProgressQuery>) => progressView(laws, ids.split(",")));
 
 /** 一份文件的要点。底账里的用它自己的编号，库里的编号也认；人工下架的报 410，没有的报 404。 */
-export async function lawBrief(id: string, { now = new Date(), register = PUBLIC_REGISTER }: LawOptions = {}) {
-  const laws = await readLaws(now, register);
+export async function lawBrief(id: string, options: LawOptions = {}) {
+  const now = options.now ?? new Date(),
+    laws = await lawsFor(options);
   if (laws.withdrawn.has(id)) throw new PolicyReadError(410, "policy_withdrawn");
   const entry = laws.byId.get(id);
   if (!entry) {
