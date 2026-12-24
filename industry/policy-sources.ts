@@ -43,6 +43,8 @@ export interface PolicySource {
   /** The URL in the Owner's list; `entry` is the one the checked config reads (they differ when the listed page was a search form, an index or a home page). */
   listed_url: string;
   entry: string;
+  /** Hosts of the documents and annexes where they are not the entry's own. */
+  other_hosts?: string[];
   collect: { kind: "rss" | "web_list" | "json_list"; config: Record<string, unknown> } | null;
   status: PolicySourceStatus;
   terms: (typeof POLICY_SOURCE_TERMS)[number];
@@ -68,6 +70,11 @@ export function assertPolicyPublisherKinds(entries: readonly { id: string; publi
 export const POLICY_SOURCES: readonly PolicySource[] = Object.freeze(
   (assertPolicyPublisherKinds(data.sources) as unknown as PolicySource[]).map((source) => Object.freeze(source)),
 );
+
+/** Every host a source's list, documents and annexes are read from: what its permission has to cover. */
+export const policySourceHosts = (entry: Pick<PolicySource, "entry" | "other_hosts">) => [
+  ...new Set([new URL(entry.entry).hostname, ...(entry.other_hosts ?? [])]),
+];
 
 /**
  * Pilot additions (法规线重启设计 §5): official sources the restart pilot needs that are not in the Owner's 156-entry list.
@@ -104,7 +111,9 @@ export interface PolicyPilotSource {
   serverVerify: string;
 }
 
-const CHECKED = "2026-11-05";
+const CHECKED = "2026-11-05",
+  /** TASK-1063: the sources that were missing, and every configured one read again from its list to its annexes. */
+  RECHECKED = "2026-12-23";
 /**
  * Pilot source conclusions (DEC-78补充 item 5; 法规线重启设计 §5 “确认记录写入 industry/policy-sources.ts”). Robots results are
  * single polite requests from the development sandbox on CHECKED; “unreachable_here” is that sandbox's network, not the
@@ -177,10 +186,15 @@ export const POLICY_PILOT: readonly PolicyPilotSource[] = Object.freeze([
     identity: "部令编号（部令 第40号）",
     cadence: "列表每 6 小时（无 ETag，读首页）；单件页 7 天复查",
     conditionalRequests: false,
-    robots: { checkedAt: CHECKED, url: "https://www.mee.gov.cn/robots.txt", result: "no_rules", note: "robots.txt 跳到 404 页，没有规则。" },
+    robots: {
+      checkedAt: RECHECKED,
+      url: "https://www.mee.gov.cn/robots.txt",
+      result: "no_rules",
+      note: "robots.txt 跳到本站的 404 页，没有规则；线上采集从 TASK-1063 起也这样认，以前当成“robots 取不到”，整站都不采。",
+    },
     license: { archive: "allowed", display: "fulltext", basis: "部门规章属官方文件。" },
     state: "needs_server_verification",
-    serverVerify: "node scripts/policy-pilot-discover.ts --source CN-004 --detail 2；通过后去掉 hold。",
+    serverVerify: "node scripts/policy-pilot-discover.ts --source CN-004 --detail 2",
   },
   {
     sourceId: "CN-P01",
@@ -194,21 +208,21 @@ export const POLICY_PILOT: readonly PolicyPilotSource[] = Object.freeze([
     robots: { checkedAt: CHECKED, url: "https://www.mem.gov.cn/robots.txt", result: "no_rules", note: "robots.txt 404。" },
     license: { archive: "allowed", display: "fulltext", basis: "部门规章属官方文件。" },
     state: "needs_server_verification",
-    serverVerify: "node scripts/policy-pilot-discover.ts --source CN-P01 --detail 2；通过后去掉 hold。",
+    serverVerify: "node scripts/policy-pilot-discover.ts --source CN-P01 --detail 2（有的规章正文只在附件里，附件也要取到）",
   },
   {
-    sourceId: null,
+    sourceId: "CN-P02",
     group: "cn_mining_authority",
-    publisher: "国家矿山安全监察局 · 政策法规",
-    url: "https://www.chinamine-safety.gov.cn/",
-    interface: "none",
-    identity: "未定",
-    cadence: "不采集",
+    publisher: "国家矿山安全监察局 · 征求意见、通知公告",
+    url: "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zqyj_01/",
+    interface: "list_page",
+    identity: "来源 + 官方 URL；文号（如 矿安〔2026〕1号）按标题和正文取，供读者看",
+    cadence: "两个栏目每 6 小时；单件页 7 天复查",
     conditionalRequests: false,
-    robots: { checkedAt: CHECKED, url: "https://www.chinamine-safety.gov.cn/robots.txt", result: "unreachable_here", note: "本环境连接被重置。" },
-    license: { archive: "unknown", display: "unknown", basis: "未取得页面。其规章以应急管理部令公布，已由 CN-P01 覆盖；本站仅补规范性文件。" },
+    robots: { checkedAt: RECHECKED, url: "https://www.chinamine-safety.gov.cn/robots.txt", result: "no_rules", note: "robots.txt 404。" },
+    license: { archive: "allowed", display: "excerpt", basis: "规范性文件和征求意见稿属官方文件；全文条款暂按 restricted，只公开解读、短引文和官方链接。" },
     state: "needs_server_verification",
-    serverVerify: "在正式服务器取 robots.txt 与“政策法规”栏目首页，确认列表结构后再登记。",
+    serverVerify: "node scripts/policy-pilot-discover.ts --source CN-P02 --detail 2（“征求意见”栏可能一件也没有，看“通知公告”栏有没有条目）",
   },
   {
     sourceId: null,
@@ -231,12 +245,17 @@ export const POLICY_PILOT: readonly PolicyPilotSource[] = Object.freeze([
     url: "https://www.boletinoficial.gob.ar/seccion/primera",
     interface: "list_page",
     identity: "公报单件 ID + 日期（/detalleAviso/primera/{id}/{yyyymmdd}）",
-    cadence: "列表每 6 小时；单件页 6 小时复查（配置未改）",
+    cadence: "列表每 6 小时；单件页最早 30 天复查；附件只对写到矿业、RIGI 的文书取",
     conditionalRequests: false,
-    robots: { checkedAt: CHECKED, url: "https://www.boletinoficial.gob.ar/robots.txt", result: "unreachable_here", note: "本环境 10 秒后连接被关闭。" },
+    robots: {
+      checkedAt: RECHECKED,
+      url: "https://www.boletinoficial.gob.ar/robots.txt",
+      result: "allowed",
+      note: "对 * 只禁第二部分；同日起不报身份的程序得到 403，报身份的程序放行。",
+    },
     license: { archive: "allowed", display: "fulltext", basis: "公报刊登的法律、法令、决议是官方规范文本；网站使用条款本次未能取得，须在服务器复核。" },
     state: "needs_server_verification",
-    serverVerify: "node scripts/policy-pilot-discover.ts --source AR-001 --detail 2（核对当日条目数与 #tituloDetalleAviso）。",
+    serverVerify: "node scripts/policy-pilot-discover.ts --source AR-001 --detail 2（核对当日条目数；有带附件的文书时看附件能不能取到）",
   },
   {
     sourceId: "AR-007",
@@ -245,7 +264,7 @@ export const POLICY_PILOT: readonly PolicyPilotSource[] = Object.freeze([
     url: "https://boletinoficialsalta.gob.ar/NavegacionRapida.php",
     interface: "list_page",
     identity: "种类 + 编号/年（DECRETO N° 719/26），单件 URL 编码种类|编号|期号",
-    cadence: "列表每 6 小时（只列当期，须每天读）；单件页 7 天复查",
+    cadence: "列表每 6 小时（只列当期，须每天读）；单件页最早 30 天复查",
     conditionalRequests: false,
     robots: { checkedAt: CHECKED, url: "https://boletinoficialsalta.gob.ar/robots.txt", result: "no_rules", note: "robots.txt 404。" },
     license: { archive: "allowed", display: "fulltext", basis: "省法令、决议为官方文本。" },
@@ -269,7 +288,59 @@ export const POLICY_PILOT: readonly PolicyPilotSource[] = Object.freeze([
     },
     license: { archive: "unknown", display: "unknown", basis: "无法取得页面。" },
     state: "blocked",
-    serverVerify: "在正式服务器取 robots.txt；若仍是验证页，需要 Owner 向省公报局申请访问或改用 Owner 指定的替代来源。",
+    serverVerify: "不用再试。改由 AR-P02 读司法部法规库里该省的法律和法令；省公报本身要读，须由 Owner 向省公报局申请访问。",
+  },
+  {
+    sourceId: "AR-P02",
+    group: "ar_province",
+    publisher: "阿根廷司法部法规库 · 卡塔马卡省法律和法令",
+    url: "https://www.argentina.gob.ar/normativa",
+    interface: "list_page",
+    identity: "法规库里这一件的地址；标题、编号、制定机关按单件页取",
+    cadence: "今年和去年的法律、法令名录每 6 小时；单件页 7 天复查；比省公报晚约 3 到 5 周",
+    conditionalRequests: false,
+    robots: {
+      checkedAt: RECHECKED,
+      url: "https://www.argentina.gob.ar/robots.txt",
+      result: "allowed",
+      note: "允许 /normativa，要求间隔 10 秒；禁 PDF 等文件和 /sites/default/files/infoleg/，所以没有附件。",
+    },
+    license: { archive: "allowed", display: "excerpt", basis: "省法律、法令是官方规范文本；全文条款暂按 restricted，只公开解读、短引文和官方链接。" },
+    state: "needs_server_verification",
+    serverVerify: "node scripts/policy-pilot-discover.ts --source AR-P02 --detail 2",
+  },
+  {
+    sourceId: "AR-P03",
+    group: "ar_province",
+    publisher: "阿根廷司法部法规库 · 圣胡安省法律和法令",
+    url: "https://www.argentina.gob.ar/normativa",
+    interface: "list_page",
+    identity: "同 AR-P02",
+    cadence: "同 AR-P02；该省公报每期只有整期扫描件，另行处理",
+    conditionalRequests: false,
+    robots: { checkedAt: RECHECKED, url: "https://www.argentina.gob.ar/robots.txt", result: "allowed", note: "同 AR-P02。" },
+    license: { archive: "allowed", display: "excerpt", basis: "同 AR-P02。" },
+    state: "needs_server_verification",
+    serverVerify: "node scripts/policy-pilot-discover.ts --source AR-P03 --detail 2",
+  },
+  {
+    sourceId: "AR-011",
+    group: "ar_province",
+    publisher: "Boletín Oficial de Mendoza",
+    url: "https://www.mendoza.gob.ar/boletinoficial/",
+    interface: "rest_api",
+    identity: "公报数据库里这一件的编号 + 日期；读者的“原文”链接指向它的公开 PDF",
+    cadence: "当期目录每 6 小时；单件页最早 30 天复查；附件只对写到矿业的文书取",
+    conditionalRequests: false,
+    robots: {
+      checkedAt: RECHECKED,
+      url: "https://portalgateway.mendoza.gov.ar/robots.txt",
+      result: "no_rules",
+      note: "robots.txt 404；接口每 10 分钟限目录 60 次、单件 20 次，因此同主机间隔 31 秒。",
+    },
+    license: { archive: "allowed", display: "excerpt", basis: "省法律、法令、决议为官方文本；全文条款暂按 restricted，只公开解读、短引文和官方链接。" },
+    state: "needs_server_verification",
+    serverVerify: "node scripts/policy-pilot-discover.ts --source AR-011 --detail 2（10 月上海服务器直连失败过，先看能不能连上）",
   },
   {
     sourceId: "AR-008",
@@ -278,7 +349,7 @@ export const POLICY_PILOT: readonly PolicyPilotSource[] = Object.freeze([
     url: "https://boletinoficial.jujuy.gob.ar/index.php?rest_route=/wp/v2/posts",
     interface: "rest_api",
     identity: "WordPress post ID；文书编号取正文首段（RESOLUCION Nº 150-E-JUJ-SMH#MM/2026）",
-    cadence: "目录整轮扫描（1,870 页，每轮 2 页）；单件页 7 天复查",
+    cadence: "目录整轮扫描（1,870 页，每轮 2 页）；单件页最早 30 天复查",
     conditionalRequests: false,
     robots: { checkedAt: CHECKED, url: "https://boletinoficial.jujuy.gob.ar/robots.txt", result: "no_rules", note: "robots.txt 404。" },
     license: { archive: "allowed", display: "fulltext", basis: "省法令、决议为官方文本。" },

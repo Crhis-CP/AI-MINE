@@ -298,6 +298,13 @@ export async function auditedCommandsSince(actor: string, action: string, subjec
   return row?.n ?? 0;
 }
 
+/** Who last changed this field of a subject, and when; never returns payloads. */
+export async function lastChangeOf(subject: string, field: string, db: Db = sql): Promise<{ actor: string; at: Date } | null> {
+  const [row] = await db<{ actor: string; at: Date }[]>`SELECT actor,created_at AS at FROM audit_log
+    WHERE subject=${subject} AND after->${field} IS NOT NULL ORDER BY id DESC LIMIT 1`;
+  return row ?? null;
+}
+
 /** Model settings read their own switch history through the audit owner. */
 export async function modelSwitchHistory() {
   return sql<{ at: Date; actor: string; subject: string; reason: string | null; before: unknown; after: unknown }[]>`

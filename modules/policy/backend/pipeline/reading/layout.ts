@@ -48,7 +48,7 @@ const CLAUSE =
   /^(?:(?:ART[ÍI]CULO|Art[íi]culo|ART\.|Art\.|T[ÍI]TULO|T[íi]tulo|CAP[ÍI]TULO|Cap[íi]tulo|SECCI[ÓO]N|Secci[óo]n|ANEXO|Anexo|ARTICLE|Article|SECTION|Section|CHAPTER|Chapter|ANNEX|Annex|SCHEDULE|Schedule)(?![\p{L}])|第\s*[零〇一二三四五六七八九十百千\d]+\s*[编章节条]|[（(](?:[一二三四五六七八九十]{1,3}|\d{1,3}|[a-zñ]{1,2}|[ivxlc]{1,5})[)）]|[一二三四五六七八九十]{1,3}、|(?:\d{1,3}|[A-Za-zñ]|[ivxlc]{1,5})(?:[)）]|\.-?(?=\s|\p{Script=Han}|$)|、|．)|\d{1,2}(?:\.\d{1,2}){1,4}\.?(?=\s|\p{Script=Han})|[•·▪◦‣–—-]\s)/u;
 /** An article that is itself given here, "ARTÍCULO 5°.- El canon…", "第五条 占用费…": no sentence that names one goes on so. */
 const ARTICLE =
-  /^(?:(?:ART[ÍI]CULO|Art[íi]culo|ART\.|Art\.)\s*(?:\d+|\p{Lu}{4,})\s*[°ºª]?\s*(?:\.\s*[-–—]|:)(?!\s*del?\s)|第\s*[零〇一二三四五六七八九十百千\d]+\s*条\s+(?=\p{Script=Han})[^的规中内所和及与或至第前后款项])/u;
+  /^(?:(?:ART[ÍI]CULO|Art[íi]culo|ART\.|Art\.)\s*(?:\d+|\p{Lu}{4,})\s*[°ºª]?\s*(?:\.\s*[-–—]|:)(?!\s*del?\s)|第\s*[零〇一二三四五六七八九十百千\d]+\s*条\s+(?![有相]关(?:规定|条款)(?:的|[，。；]))(?=\p{Script=Han})[^的规中内所和及与或至第前后款项])/u;
 /**
  * A word that asks for another one: behind it "附件1" or "第八条" is only named, "具体标准按照 | 附件1标准执行". A verb does not:
  * "本表由企业填写" ends a form, and the next annex begins below it. Nor does the last character of a name: "联系人：李平、张和".

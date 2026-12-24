@@ -54,10 +54,10 @@ test("pilot conclusions cover every pilot source, name real entries and record r
     assert.match(addition.id, /^[A-Z]{2}-P\d{2}$/);
     assert.ok(!POLICY_SOURCES.some((s) => s.id === addition.id));
     assert.ok(POLICY_JURISDICTIONS.some((j) => j.id === addition.jurisdiction));
-    assert.ok(addition.hold, `${addition.id}: waits for the production dry run`);
   }
   const ids = POLICY_PILOT.map((p) => p.sourceId).filter(Boolean);
-  for (const id of ["CN-001", "CN-002", "CN-003", "CN-004", "CN-P01", "AR-001", "AR-005", "AR-007", "AR-008", "AR-P01"]) assert.ok(ids.includes(id), id);
+  for (const id of ["CN-001", "CN-002", "CN-003", "CN-004", "CN-P01", "CN-P02", "AR-001", "AR-005", "AR-007", "AR-008", "AR-011", "AR-P01", "AR-P02", "AR-P03"])
+    assert.ok(ids.includes(id), id);
   for (const group of ["cn_national", "cn_mining_authority", "ar_national", "ar_province", "standards"])
     assert.ok(
       POLICY_PILOT.some((p) => p.group === group),
@@ -75,7 +75,7 @@ test("pilot conclusions cover every pilot source, name real entries and record r
 });
 
 test("configured pilot entries carry a valid listing config and an acquisition profile", () => {
-  for (const id of ["CN-002", "CN-004", "CN-P01", "AR-001", "AR-007", "AR-008"]) {
+  for (const id of ["CN-002", "CN-004", "CN-P01", "CN-P02", "AR-001", "AR-007", "AR-008", "AR-011", "AR-P02", "AR-P03"]) {
     const s = entry(id);
     assert.ok(s.collect, id);
     assert.doesNotThrow(() => assertSupportedConfig(s.collect!.kind, s.collect!.config), id);

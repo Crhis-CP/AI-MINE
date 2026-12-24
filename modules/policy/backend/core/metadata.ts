@@ -3,7 +3,11 @@ import type { SourceDateEvidence } from "@amp/contracts/time-assertion";
 import { policyMaterialReference, readPolicyMaterialDate } from "@amp/backend/content/materials";
 import { sql } from "@amp/backend/db";
 import { stableJson } from "@amp/backend/lib/ids";
-import { policyProfile } from "./automation-profile.ts";
+import { formUrls } from "@amp/backend/sources/web-list";
+import { type PolicyAutomationProfile, policyProfile } from "./automation-profile.ts";
+import { decodeOriginal } from "./extraction-parse.ts";
+import { loadPolicyDocument } from "./identity-fields.ts";
+import { type AsPrinted, asPrinted, readPrintedFacts } from "./printed-facts.ts";
 
 export interface PolicyMetadataObservation {
   sourceId: string;
@@ -43,15 +47,30 @@ export interface PolicyMetadataObservation {
   };
 }
 
-/** The document type observed with one stored revision; the regate command reads it for documents published before the instrument gate. */
-export async function observedPolicyDocumentType(revisionId: string): Promise<string | null> {
-  const [row] = await sql<{ type: string | null }[]>`SELECT metadata->>'documentType' AS type FROM policy.metadata_observations
-    WHERE document_revision_id=${revisionId} ORDER BY observed_at DESC,id DESC LIMIT 1`;
-  return row?.type ?? null;
+/** An observation with what its archived page prints; the archive's own words where the source names no places or the archive has no page. */
+async function told(metadata: PolicyMetadataObservation, config: Record<string, unknown>, profile: PolicyAutomationProfile): Promise<ObservedPolicyDocument> {
+  const source = { forms: formUrls(config), register: profile.officialRole.evidenceUrl };
+  if (!profile.printed) return asPrinted(metadata, {}, source);
+  const [page] = await sql<{ body: Buffer | null; type: string | null }[]>`SELECT body,metadata->>'mediaType' AS type
+    FROM policy.original_resources WHERE revision_id=${metadata.documentRevisionId} AND ordinal=0`;
+  if (!page?.body || !/html|xml/i.test(page.type ?? "")) return asPrinted(metadata, {}, source);
+  const $ = loadPolicyDocument(decodeOriginal(page.body, page.type), page.type);
+  return asPrinted(metadata, readPrintedFacts($, profile.printed, metadata.officialUrl), source);
 }
 
+/** An observation with the page's own words for the document (printed-facts.ts): what readers, the gate and the model are told. */
+export type ObservedPolicyDocument = AsPrinted<PolicyMetadataObservation>;
+/** What one stored revision is told as, whether or not it is the current one; the regate command reads documents by it. */
+export async function archivedPolicyDocument(revisionId: string): Promise<ObservedPolicyDocument | null> {
+  const [row] = await sql<{ metadata: PolicyMetadataObservation }[]>`SELECT metadata FROM policy.metadata_observations
+    WHERE document_revision_id=${revisionId} ORDER BY observed_at DESC,id DESC LIMIT 1`;
+  if (!row) return null;
+  const source = await readSourceDateContext(row.metadata.sourceId),
+    configured = source && policyProfile(source);
+  return source && configured ? told(row.metadata, source.config, configured.profile) : asPrinted(row.metadata, {});
+}
 /** Trusted private getter; only program-captured observations tied to real material rows are returned. */
-export async function readPolicyMetadataObservation(expressionId: string): Promise<PolicyMetadataObservation | null> {
+export async function readPolicyMetadataObservation(expressionId: string): Promise<ObservedPolicyDocument | null> {
   const [row] = await sql<
     {
       metadata: PolicyMetadataObservation;
@@ -117,5 +136,9 @@ export async function readPolicyMetadataObservation(expressionId: string): Promi
     { discovered_at: Date | null }[]
   >`SELECT min(discovered_at) AS discovered_at FROM policy.material_discoveries WHERE expression_id=${expressionId}`;
   const date = await readPolicyMaterialDate(metadata.materialId, metadata.sourceId);
-  return { ...metadata, publicationDate: date, discoveredAt: first?.discovered_at?.toISOString() ?? null };
+  return {
+    ...(await told(metadata, source.config, configured.profile)),
+    publicationDate: date,
+    discoveredAt: first?.discovered_at?.toISOString() ?? null,
+  };
 }

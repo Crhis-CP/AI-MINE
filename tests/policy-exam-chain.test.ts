@@ -71,9 +71,8 @@ const today = beijingDate(Date.now());
 const listed = beijingDate(Date.now() - 2 * 86_400_000);
 /** Still ahead whatever the day: the page stops listing a deadline once it has passed. */
 const DEADLINE = beijingDate(Date.now() + 90 * 86400_000);
-/** The page of the site: what the workflow publishes for this document, with the full interpretation qualified. */
-async function published(input: FixtureDocument) {
-  const f = await documentFixture(input);
+/** The document through the workflow until nothing is left to do for it. */
+async function worked(f: Awaited<ReturnType<typeof documentFixture>>) {
   const job = { lane: "policy" as const, sourceId: f.sourceId, materialId: f.materialId };
   const ports: PolicyAutomationPorts = {
     publish: publishPolicyPublication,
@@ -86,6 +85,17 @@ async function published(input: FixtureDocument) {
     row = (await readPolicyWorkflow(f.sourceId, f.materialId))!;
     if (row.stage === "acquire") break;
   }
+  return row;
+}
+/** What the site shows of the document whose readers are sent to `link`. */
+async function shown(link: string) {
+  const card = (await listPolicies({ page: 1, page_size: 100 })).items.find((item) => item.original_url === link);
+  return card ? policyDetail(card.id, {}) : null;
+}
+/** The page of the site: what the workflow publishes for this document, with the full interpretation qualified. */
+async function published(input: FixtureDocument, link?: string) {
+  const f = await documentFixture(input),
+    row = await worked(f);
   const requests = asked;
   asked = [];
   const loaded = row.fulltext_run_id && (await loadPolicyInterpretation(row.fulltext_run_id));
@@ -104,8 +114,7 @@ async function published(input: FixtureDocument) {
     });
     await publishPolicyPublication({ expressionId: row.expression_id!, fulltextRunId: row.fulltext_run_id! });
   }
-  const card = (await listPolicies({ page: 1, page_size: 100 })).items.find((item) => item.original_url === f.url);
-  return { f, status: row.status, requests, policy: card ? await policyDetail(card.id, {}) : null };
+  return { f, status: row.status, requests, policy: await shown(link ?? f.url) };
 }
 /** The page of the exam: the same original through the chain, answered by the same replies. */
 async function sat(f: Awaited<ReturnType<typeof documentFixture>>) {
@@ -114,7 +123,7 @@ async function sat(f: Awaited<ReturnType<typeof documentFixture>>) {
     {
       today,
       triageEnforced: true,
-      sources: [{ id: f.sourceId, collect: { config: { policyProfile: f.profile } } as never }],
+      sources: [{ id: f.sourceId, collect: { config: f.config } as never }],
       recognise: async (file) => {
         const read = async (mode: RecognitionMode) => readAnswer((await requestRecognition(file.body, mode, "synthetic-only")).response)!;
         return fileRecognition(await read("text_recognition"), await read("rich_layout_recognition"));
@@ -133,19 +142,19 @@ const words = (requests: readonly Asked[]) =>
     .map((request) => `${sha256(JSON.stringify(request))} ${request.messages[0]!.content.slice(0, 20)} … ${request.messages.at(-1)!.content.slice(0, 80)}`)
     .sort();
 
-async function parity(input: FixtureDocument) {
+async function parity(input: FixtureDocument, link?: string) {
   asked = [];
-  const site = await published(input);
+  const site = await published(input, link);
   const exam = await sat(site.f);
   assert.deepEqual(words(exam.requests), words(site.requests), "the model is asked the same things in the same words");
   assert.equal(!!exam.policy, !!site.policy, `both show it or neither: ${exam.record.state} / ${site.status}`);
-  if (!site.policy || !exam.policy) return { ...exam, lines: [] };
+  if (!site.policy || !exam.policy) return { ...exam, site, lines: [] };
   assert.equal(exam.policy.interpretation_state, site.policy.interpretation_state, exam.record.state);
   // What the site answers for its page, without the documents checked by hand: the exam is about the program's own words.
   const answer = await lawBrief(site.policy.id, { register: { sets: [], documents: [], coverage: [] } });
   const lines = readerLines(answer, answer.as_of);
   assert.deepEqual(readerLines(briefAlone(exam.policy, today), today), lines);
-  return { ...exam, lines };
+  return { ...exam, site, lines };
 }
 const fixtureFile = (name: string) => readFileSync(new URL(`./fixtures/policy/${name}`, import.meta.url));
 const zhDay = (day: string) => day.replace(/^(\d+)-0?(\d+)-0?(\d+)$/, "$1年$2月$3日");
@@ -297,4 +306,56 @@ test("annexes are read the same: a text layer as it is, a scan through its recog
   for (const words of ["附件“anexo-3.xlsx”是 Excel 表格，没有读。", "附件“anexo-2.pdf”的文字由机器识别，可能有错，请以官方原件为准。"])
     assert.ok(page.includes(words), `${words}\n${page}`);
   assert.equal(service.asked.length, 4, "both ways on the site, both ways in the exam");
+});
+
+test("a gazette's page tells the document's own title, issuer and published file in both; a later change of that reaches readers and is not paid for", async () => {
+  replies = fullReply;
+  const link = "https://source.invalid/pdf/905.pdf",
+    printed = {
+      title: [{ selector: "h1" }, { selector: ".sumario" }],
+      number: [{ selector: "h1", pattern: "(\\d+/\\d{4})$" }],
+      issuer: [{ selector: ".organismo" }],
+      type: [{ selector: "h1", pattern: "^Resolución ", value: "resolución" }],
+      link: "a.pdf",
+    };
+  const { record, site } = await parity(
+    {
+      ...decree("905/2026"),
+      title: "Resolución 905/2026",
+      gazette: {
+        head: `<p class="organismo">MINISTERIO DE ECONOMÍA</p><p class="sumario">Régimen de Incentivo para Grandes Inversiones Mineras</p><a class="pdf" href="/pdf/905.pdf">Versión oficial</a>`,
+        printed,
+      },
+    },
+    link,
+  );
+  assert.equal(record.complete, true, record.state);
+  const told = (policy: Awaited<ReturnType<typeof shown>>) =>
+    policy && {
+      title: policy.original_title,
+      number: policy.instrument_number,
+      issuer: policy.authority.name,
+      from: policy.attributions,
+      quotes: [...new Set(policy.evidence.map((row) => row.source.original_url))],
+      state: policy.interpretation_state,
+    };
+  const all = {
+    title: "Resolución 905/2026. Régimen de Incentivo para Grandes Inversiones Mineras",
+    number: "905/2026",
+    issuer: "阿根廷经济部",
+    from: [{ name: site.f.sourceId, url: link }],
+    quotes: [link],
+    state: "complete",
+  };
+  assert.deepEqual(told(site.policy), all);
+  assert.deepEqual(told(record.policy as never), { ...all, state: told(record.policy as never)!.state });
+  const interpretation = JSON.parse(site.requests.map((request) => request.messages.at(-1)!.content).find((words) => words.includes('"interpret"'))!);
+  assert.equal(JSON.stringify(interpretation).includes("MINISTERIO DE ECONOMÍA"), true, "the model is told the issuer in the page's words");
+
+  const { title: _, ...rest } = printed;
+  await site.f.configure({ ...site.f.profile, printed: rest });
+  const row = await worked(site.f);
+  assert.equal(row.status, "semantic_verified");
+  assert.deepEqual(asked, [], "the interpretation stands");
+  assert.deepEqual(told(await shown(link)), { ...all, title: "Resolución 905/2026" });
 });

@@ -11,6 +11,7 @@
  */
 import * as cheerio from "cheerio";
 import { type AnyNode, type Element, isTag, isText, type Text } from "domhandler";
+import { fileAddress } from "../../core/annex-links.ts";
 import { policySemanticHtml } from "../../core/semantic-html.ts";
 
 export type PageBlock = { html: string; text: string; element: Element };
@@ -94,8 +95,11 @@ export function readingMarkup(markup: string, url: string): { html: string; text
 /** An address that ends in the name of a file, not of a page. */
 export const FILE_ADDRESS = /\.(?:pdf|docx?|xlsx?|pptx?|wps|et|rtf|zip|rar|7z|csv|txt)(?:$|[?#])/iu;
 const OUTFIT = "icons?|icos?|logos?|buttons?|btns?|arrows?|bullets?|spacers?|blank|pixel";
-/** A directory of icons, or a file name that says what the picture is for: `/icons/a.gif`, `pdf_download.png`. */
-const FURNITURE = new RegExp(`/(?:${OUTFIT})/|(?:^|[/_.-])(?:${OUTFIT}|print|share|download|qr(?:code)?|file(?:type)?)(?:[_.-]|\\d)[^/]*$`, "iu");
+/** A directory of icons, or a file name that says what the picture is for: `/icon16/a.gif`, `pdf_download.png`, `xls.gif`. */
+const FURNITURE = new RegExp(
+  `/(?:${OUTFIT})[_-]?(?:\\d+(?:x\\d+)?)?/|(?:^|[/_.-])(?:${OUTFIT}|print|share|download|qr(?:code)?|file(?:type)?)(?:[_.-]|\\d)[^/]*$|(?:^|/)(?:pdf|docx?|xlsx?|pptx?|wps|rar|zip|txt)\\.[a-z]+$`,
+  "iu",
+);
 /** Below this many pixels a side holds no line of a document. */
 const SMALL = 80;
 /** Whether a picture can carry words of the document: not one that says itself it is an icon, a button or a spacer. */
@@ -178,10 +182,9 @@ export function readPage($: cheerio.CheerioAPI, body: Element, options: { url: s
   let lostPictures = 0;
   for (const picture of $(body).find("img").toArray()) {
     if ($(picture).closest(silent).length || !carriesWords(picture)) continue;
-    const source = picture.attribs.src || picture.attribs["data-src"],
-      address = source && URL.canParse(source, options.url) ? new URL(source, options.url) : null;
-    if (!address || !/^https?:$/u.test(address.protocol)) lostPictures++;
-    else if (!pictures.includes(address.toString())) pictures.push(address.toString());
+    const address = fileAddress(picture.attribs.src || picture.attribs["data-src"], options.url);
+    if (!address) lostPictures++;
+    else if (!pictures.includes(address)) pictures.push(address);
   }
   const embedded = $(body).find("object,embed,iframe,math,canvas,svg").toArray();
   if (embedded.some((element) => !$(element).closest(silent).length && (element.name !== "svg" || $(element).find("text").length)))

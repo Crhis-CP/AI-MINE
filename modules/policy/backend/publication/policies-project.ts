@@ -43,7 +43,15 @@ export function policyCard(value: Policy): PolicyCard {
 export type PolicyDocumentFacts = Pick<
   PolicyMetadataObservation,
   "originalTitle" | "titleZh" | "documentNumber" | "authority" | "jurisdiction" | "officialUrl" | "observedAt" | "discoveredAt"
-> & { publicationDate?: Pick<SourceDateEvidence, "origin" | "interpretation" | "time"> | null };
+> & {
+  publicationDate?: Pick<SourceDateEvidence, "origin" | "interpretation" | "time"> | null;
+  /** Who published the page, where that is not the issuing body: a gazette, a ministry's law portal. */
+  publisher?: string | null;
+  /** Where readers are sent for the original, where that is not the address it was read from. */
+  link?: string;
+};
+/** A title within the length the public interface takes; `original_title` has it in full. */
+const heading = (title: string) => (title.length > 250 ? `${title.slice(0, 249)}…` : title);
 export function basicPolicy(meta: PolicyDocumentFacts, ids: PublicIds, at: string, sequence: number) {
   const jurisdiction = JURISDICTIONS.find((j) => j.id === meta.jurisdiction);
   if (!jurisdiction || !meta.authority) return null;
@@ -58,7 +66,7 @@ export function basicPolicy(meta: PolicyDocumentFacts, ids: PublicIds, at: strin
   const sortDate = published ?? (observedDate?.meaning === "formally_published" ? observedDate : null);
   return Policy.parse({
     id: ids.policy,
-    title: meta.titleZh ?? (meta.documentNumber ? `文书 ${meta.documentNumber}` : meta.originalTitle),
+    title: heading(meta.titleZh ?? (meta.documentNumber ? `文书 ${meta.documentNumber}` : meta.originalTitle)),
     original_title: meta.originalTitle,
     jurisdictions: [
       {
@@ -85,8 +93,8 @@ export function basicPolicy(meta: PolicyDocumentFacts, ids: PublicIds, at: strin
     summary: null,
     applicability_summary: null,
     thread_id: null,
-    original_url: officialHref(meta.officialUrl),
-    attributions: [{ name: meta.authority, url: officialHref(meta.officialUrl) }],
+    original_url: officialHref(meta.link ?? meta.officialUrl),
+    attributions: [{ name: meta.publisher ?? meta.authority, url: officialHref(meta.link ?? meta.officialUrl) }],
     ai_label: "ai_generated",
     legal_state: {
       nature: unknown,
@@ -355,9 +363,10 @@ export function officialHref(value: string) {
 export const listedAttachment = (
   file: { url: string; state: "acquired" | "missing" | "failed" | "blocked_capacity"; required: boolean },
   reading: ReadAttachments,
+  link = file.url,
 ): Policy["attachment_inventory"][number] => ({
   title: reading.titles.get(file.url) ?? fileName(file.url),
-  url: file.url,
+  url: link,
   // What the reading goes on without is named in its own words; an interpretation is not held back for it.
   decisive: file.required && !reading.leftOut.has(file.url),
   rights: "public",
