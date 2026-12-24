@@ -262,7 +262,7 @@ export function policyBrief(policy: Policy, entry: LawEntry, find: FindEntry = (
       exceptions: impact.exceptions,
       ...quoted(impact.evidence_ids, impact.clause_ref ?? null),
     })),
-    dates: entry.days,
+    dates: [...entry.days],
     set_facts: [],
     path: pathOf(entry, thread, find),
     relations: policy.relationships.map((relation) => ({

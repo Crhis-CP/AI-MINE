@@ -283,7 +283,7 @@ export function registerBrief(document: LawDocument, entry: LawEntry, index: Reg
       exceptions: null,
       ...quoted(document, duty),
     })),
-    dates: entry.days,
+    dates: [...entry.days],
     set_facts: index.setsOf
       .get(document.id)!
       .map((set) => ({ ...setRef(set), facts: setFacts(set, index, today), changed_months: changedMonths(set, index, today) })),
