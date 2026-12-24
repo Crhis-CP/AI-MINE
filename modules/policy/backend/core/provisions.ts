@@ -115,8 +115,8 @@ const ZH_WITHIN = [
   "依[法照据]|根据|参[照见]|删[去除]|修[改订正]|设[定置立]|表[述示格明]|数[据字值量]|内容|同时|条款|术语|用[语词的]|时[间限]|名[称单]|具[体有备]|主[管要]|申[请报]|单位|项目|企业(?!绩)",
   "本[条款项办规]|部[分门]|国(?:务院|家(?![级庭电具畜禽]|用电))",
 ].join("|");
-/** An article, a paragraph, an annex or a table that stands beside the one named before: "第五条至第八条", "附件1与附件2". */
-const ZH_BESIDE = `(?:附[件表录图]|第${SP}*${ZH_NUM}${SP}*[条款项]|[表图]${SP}*${ZH_NUM}|[前上本][款条])`;
+/** An article, a paragraph, an annex or a table that stands beside the one named before: "第五条和第八、九条", "附件1与附件2". */
+const ZH_BESIDE = `(?:附[件表录图则]|第${SP}*${ZH_NUM}(?:${SP}*[、和至]${SP}*第?${ZH_NUM})*${SP}*(?:条|款(?!项)|项(?!目))|[表图]${SP}*${ZH_NUM}|[前上本][款条])`;
 /**
  * What a sentence goes on with behind the number of an article, an annex or a table that it names: "第五条规定的", "附件1中有关标准",
  * "附件1和附件2". Much the same words begin an article or a name, "规划", "中央", "为准确掌握", "除外商投资企业外", so only what is
@@ -124,11 +124,14 @@ const ZH_BESIDE = `(?:附[件表录图]|第${SP}*${ZH_NUM}${SP}*[条款项]|[表
  * and an article its whole text, under the last one before it.
  */
 const ZH_GOES_ON = [
-  `[的，。；]|规定(?!动作)|情形(?:的|之一的)|(?:要求|条件)的|(?:执行|办理|除外|为准|以外|内容)(?:[，。；]|$)|以外的|内容的|以及(?![时早])|之(?:规定|外|内容|[前后](?:的|增加|新增|加(?!工)|补充|插入))|或(?!有)|及(?![时早格])`,
-  `和${SP}*(?:[不其各该此本]|[有相]关|国家|[上前下][述列]|以[上下]|法律|行政|政府|中央|地方|自治|[省市县](?:级|[有相]关|政府)|[省市]人民|《)|[和与至]${SP}*${ZH_BESIDE}|[和至]${SP}*[0-9０-９]{1,2}(?=[的所中，、。；）)]|$)`,
+  `[的，。；]|规定(?!动作)|情形(?:的|之一(?:的|[，。；]|$))|(?:要求|条件)的|(?:执行|办理)(?:[，。；]|$)|(?:以外|除外|为准|内容)(?:[的，。；]|$)|(?:以外|除外)[各情条]|以外其[他余]|为准执行`,
+  `内容(?:执行|办理|如下|作废|(?:修改|改|调整)为)|以及(?![时早])|之(?!${ZH_NUM}|[前后江]|所以)|之[前后](?:的|各|，?(?:增加|新增|补充|插入|加(?!工)))|是(?:关于|指(?![标定导挥])|对(?!外)|本[办规条])|或(?!有)|及(?![时早格])`,
+  `和${SP}*(?:[不其各该此本]|[有相]关|国家|[上前下][述列]|以[上下]|法律|行政|政府|中央|地方|自治|[省市县](?:级|[有相]关|政府)|[省市]人民|营业执照|申请[书表]|身份证|《|条例|办法|细则|实施|总则|原[办规条]|现行|同类|配套|主管|后款)`,
+  `[和与至]${SP}*${ZH_BESIDE}|[和至]${SP}*(?:[0-9０-９]{1,2}|[一二三四五六七八九十]{1,2})(?=[的所中条款项，、。；）)]|规定|执行|$)`,
   `前(?:[款条述的]|增加|半[段句部]|段(?!时间)|[面文](?:的|所|规定)|[一两二三四五六七八九十]+[款条项段句])`,
   `后(?:[款的附]|增加|新增|加(?!工)|补充|半[段句部]|段(?!时间|工)|[面文](?:的|所|规定)|[一两二三四五六七八九十]+[款条项段句])`,
-  `(?:末尾|最后|下)(?:增加|新增|补充)|中(?:${ZH_WITHIN})|内(?:[的所列载注未“"「《]|无(?!人)|其[他余]|各[项类种栏]|规定|标[注明]|填[写报])`,
+  `(?:末尾|最后|下)(?:增加|新增|补充)|中(?:${ZH_WITHIN})`,
+  `内(?:[的所列载注未“"「《]|[（(]${ZH_NUM}|无(?!人)|其[他余]|各[项类种栏]|规定|标[注明]|填[写报]|关于|有关规定|增加|删[去除]|第${SP}*${ZH_NUM}${SP}*[款项栏列])`,
 ].join("|");
 // After 第X条 comes a space, the end of the line, or text that does not only refer to it (第X条规定的, 第X条第二款).
 const ZH_REFERS = [
@@ -160,7 +163,7 @@ export const ANNEX_NUMBER = String.raw`(?:(?:N\.?[°º]|NRO|Nro)?\.?\s*[(（“"
  */
 export const ANNEX_GOES_ON = [
   `(?:${ZH_GOES_ON}|、(?=${SP}*(?:附|[0-9０-９]{1,2}(?![0-9０-９])|[一二三四五六七八九十]{1,2}(?:[、和及与至所中的]|$)))|所(?:[列附称示述指载定涉]|规定|需的)|`,
-  `第${SP}*[（(]?${ZH_NUM}[)）]?${SP}*(?:款(?!项)|项(?!目)|[条点句栏](?=${ZH_GOES_ON}|、|执行|办理))|`,
+  `第${SP}*[（(]?${ZH_NUM}[)）]?${SP}*(?:款(?!项)|项(?!目)|[条点句栏](?=${ZH_GOES_ON}|[、第]|所[列示载述称]|执行|办理|限定|载明))|内容(?:不|有误|一致|相同|与原件)|内有关(?![键闭停])|`,
   String.raw`(?:(?:al?|del?|of|to)(?!\s+(?:(?:la|las|los|the)\s+)?\p{Lu})|que|[yeou]|se|es|son|ser[áa]n?|forman?|formar[áa]n?|integran?|integrar[áa]n?|deben?|deber[áa]n?`,
   String.raw`|con|en|para|por|como|sin|según|segun|aprobad[oa]s?|adjunt[oa]s?|(?:pre)?citad[oa]s?|mencionad[oa]s?|referid[oa]s?|and|or|is|are|shall|in|for|as|which|that)(?![\p{L}-]))`,
 ].join("");
@@ -175,7 +178,8 @@ const ZH_MIDDLE = [
  * where a mistake costs little: whether a line is the title of a table, or a file says which annex it is.
  */
 export const ZH_LIKELY_GOES_ON = [
-  `${ZH_GOES_ON}|[、：为由与以之]|所(?!有[权制者]|得税|属)|中(?!${ZH_MIDDLE})|列(?!车)|第(?=${SP}*${ZH_NUM}${SP}*(?:[条栏列行]|款(?!项)|项(?!目)))`,
+  `${ZH_GOES_ON}|[、：为由与以之]|是(?![否非])|及(?![时早格])|至(?![少迟多今此于关])|规定|情形之一|除外|内容(?![审提管目清安真完])`,
+  `和(?![平田谐解顺龙硕静美睦丰兴泰润瑞鑫盛邦溪]|政县|县(?!级)|林格|布克)|所(?!有[权制者]|得税|属)|中(?!${ZH_MIDDLE})|列(?!车)|第(?=${SP}*${ZH_NUM}${SP}*(?:[条栏列行]|款(?!项)|项(?!目)))`,
   "内(?=[的，、。；所容有无未列各注填已不除其])|外(?=[的，、。；其还均应不])|[上下](?=[的，、。；列述]|\\p{Script=Han}的)|上(?=[注标签盖加填所未有无已载应须])|下方",
 ].join("|");
 const annexSentence = new RegExp(`^${ANNEX_GOES_ON}`, "u");
@@ -205,11 +209,14 @@ function annexParts(line: string): (Annex & { bracket: string; mark: string }) |
  */
 function annexOf(line: string, next: number | undefined): Annex | null {
   const parts = annexParts(line);
-  if (!parts || breaksOff(parts.mark + parts.name)) return null;
+  if (!parts || (next === 1 ? ANNOUNCES.test(parts.mark + parts.name) : breaksOff(parts.mark + parts.name))) return null;
   const { bracket, word, number, mark, name } = parts,
     isMarked = Boolean(number || mark),
     isSentence = /[。；;.]$/.test(name);
-  if (next === 1 ? isSentence && !isMarked && name !== name.toUpperCase() : bracket || isSentence || name.length > 60 || !(isMarked || !name)) return null;
+  if (
+    next === 1 ? isSentence && !isMarked && name !== name.toUpperCase() : bracket || isSentence || /，/.test(name) || name.length > 60 || !(isMarked || !name)
+  )
+    return null;
   return { word, number: number?.normalize("NFKC"), name };
 }
 /** Whether a line can be the title of an annex, "附件1 中央财政资金管理办法", "附件：某某办法". */

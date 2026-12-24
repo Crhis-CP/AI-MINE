@@ -379,6 +379,7 @@ test("the title of an annex: with a number, a mark or alone; with only a space b
     ["ANEXO I - REGLAMENTO DE HIGIENE,\nSEGURIDAD Y AMBIENTE", "anexo-I"],
     ["ANEXO II - DE LAS INFRACCIONES,\nSANCIONES Y RECURSOS", "anexo-II"],
     ["ANEXO I DE LA RESOLUCIÓN N° 12/2026,\nREGLAMENTO DE CANTERAS", "anexo-I"],
+    ["Anexo I de la Resolución N° 12/2026,\nReglamento de Canteras", "anexo-I"],
   ] as const)
     assert.deepEqual(
       keys(["ARTÍCULO 1°.- Apruébase.", "ARTÍCULO 2°.- Comuníquese.", title, "ARTÍCULO 1°.- Objeto.", "ARTÍCULO 2°.- Alcance."], "es"),
@@ -457,6 +458,9 @@ test("the title of an annex: with a number, a mark or alone; with only a space b
       ],
     );
   }
+  // Behind the last article nothing tells: a line that goes on behind a comma is no title there and stays in the text.
+  const last = ["第一条 示例甲。", "第二条 收费标准由示例机关参照", "附件1分类表分别确定，并于2027年7月", "1日起施行。"];
+  assert.equal(splitProvisions(last, { language: "zh-CN" }).provisions.at(-1)!.text, last.slice(1).join("\n").slice(4));
   // "Artículo Único" is the only one of a decree that approves an annex.
   assert.deepEqual(keys(["Artículo Único.- Apruébase el Reglamento.", "ANEXO I", "Artículo Primero.- Objeto.", "Artículo Segundo.- Alcance."], "es"), [
     "1",
