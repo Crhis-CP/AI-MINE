@@ -90,6 +90,19 @@ test("concurrent cold OG requests all succeed with identical cached bytes", asyn
   assert.equal((await sharp(cards[0]!.png).metadata()).width, 1200);
 });
 
+test("a picture that cannot be laid out fails by itself, and the thread let go after a minute is started again", async (t) => {
+  const { renderPng } = await import("@amp/backend/media/og");
+  const size = { width: 1200, height: 630 };
+  const bad = renderPng("unclosed", size, async () => ({ type: "div", props: { children: [{ type: "p", props: {} }, "x"] } }));
+  const good = renderOg({ kicker: "分享图", title: "旁边那张照常画" });
+  await assert.rejects(bad, /display: flex/);
+  await good;
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await renderOg({ kicker: "分享图", title: "这一批的最后一张" });
+  t.mock.timers.tick(60_000);
+  assert.equal((await sharp((await renderOg({ kicker: "分享图", title: "一分钟以后的一张" })).png).metadata()).width, 1200);
+});
+
 test("article posters keep their portrait dimensions and reuse deterministic bytes", async () => {
   const { renderPoster } = await import("@amp/backend/media/poster");
   const poster = {

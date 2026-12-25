@@ -4,9 +4,11 @@ import { readFileSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
+import { Worker } from "node:worker_threads";
 import { SITE } from "@amp/industry/site";
 import { config, REPO_ROOT } from "../config.ts";
 import { turns } from "../lib/turns.ts";
+import type { Drawing, Drawn } from "./draw.ts";
 import { pictures } from "./sharp.ts";
 
 const OG_TEMPLATE_VERSION = "og-2026-11-05.1";
@@ -22,23 +24,45 @@ export interface OgCard {
   accent?: "brand" | "hot" | "amber";
 }
 
-let fontsPromise: Promise<Array<{ name: string; data: Buffer; weight: 400 | 700; style: "normal" }>> | null = null;
+/**
+ * Text is laid out in a thread of its own: it takes tens of milliseconds a card, which the pages would wait for, and the
+ * two fonts taken apart hold some sixty megabytes, which are given back with the thread a minute after its last card.
+ */
+let drawer: { thread: Worker; asked: Map<number, PromiseWithResolvers<string>> } | null = null;
 let unused: ReturnType<typeof setTimeout> | undefined;
-
-/** Read and taken apart, the two fonts hold tens of megabytes: they stay for a run of cards and are let go a minute after. */
-function fonts() {
+let last = 0;
+function start() {
+  const thread = new Worker(new URL("./draw.ts", import.meta.url), { workerData: path.join(REPO_ROOT, "assets/og-fonts") });
+  const started = { thread, asked: new Map<number, PromiseWithResolvers<string>>() };
+  const gone = (error: unknown) => {
+    if (drawer === started) drawer = null;
+    for (const { reject } of started.asked.values()) reject(error);
+    started.asked.clear();
+  };
+  thread.on("message", ({ id, svg, error }: Drawn) => {
+    const asked = started.asked.get(id)!;
+    started.asked.delete(id);
+    if (!started.asked.size) thread.unref();
+    if (svg === undefined) asked.reject(error);
+    else asked.resolve(svg);
+  });
+  thread.on("error", gone);
+  thread.on("exit", () => gone(new Error("the drawing thread ended")));
+  return started;
+}
+function layOut(view: Node, size: Drawing["size"]): Promise<string> {
+  const { thread, asked } = (drawer ??= start());
+  const answer = Promise.withResolvers<string>(),
+    id = ++last;
+  asked.set(id, answer);
+  thread.ref();
+  thread.postMessage({ id, view, size } satisfies Drawing);
   clearTimeout(unused);
   unused = setTimeout(() => {
-    fontsPromise = null;
+    drawer = null;
+    void thread.terminate();
   }, 60_000).unref();
-  fontsPromise ??= Promise.all([
-    readFile(path.join(REPO_ROOT, "assets/og-fonts/noto-sans-sc-400.ttf")),
-    readFile(path.join(REPO_ROOT, "assets/og-fonts/noto-sans-sc-700.ttf")),
-  ]).then(([regular, bold]) => [
-    { name: "Noto Sans SC", data: regular, weight: 400, style: "normal" },
-    { name: "Noto Sans SC", data: bold, weight: 700, style: "normal" },
-  ]);
-  return fontsPromise;
+  return answer.promise;
 }
 
 /** The site's host as shown on cards. */
@@ -135,7 +159,7 @@ export function ogEtag(card: OgCard): string {
   return createHash("sha256").update(OG_TEMPLATE_VERSION).update(SITE.name).update(SITE_HOST).update(JSON.stringify(card)).digest("hex").slice(0, 24);
 }
 
-/** Laying out text takes the whole process, so new pictures never crowd out the pages. */
+/** Drawing takes whole processor cores, so new pictures never crowd out the pages. */
 const drawing = turns({ atOnce: 2, waiting: 8, ms: 10_000, busy: () => Object.assign(new Error("too many new pictures at once"), { statusCode: 503 }) });
 
 /** Coalesce identical image requests and atomically cache their completed bytes. */
@@ -156,8 +180,7 @@ async function render(file: string, size: { width: number; height: number }, vie
     /* Not cached yet. */
   }
   const png = await drawing(async () => {
-    const [{ default: satori }, sharp] = await Promise.all([import("satori"), pictures()]);
-    const svg = await satori((await view()) as never, { ...size, fonts: await fonts() });
+    const [svg, sharp] = await Promise.all([view().then((node) => layOut(node, size)), pictures()]);
     return sharp(Buffer.from(svg)).png(OG_PNG).toBuffer();
   });
   await mkdir(CACHE_DIR, { recursive: true });
