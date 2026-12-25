@@ -15,8 +15,8 @@ const registry = {
 };
 const now = new Date("2026-10-23T10:00:00Z");
 const fetchers = {
-  nbs: (): Fetcher => ({ sourceKeys: ["nbs"], fetch: async () => [] }),
-  worldbank: (): Fetcher => ({ sourceKeys: ["worldbank"], fetch: async () => [] }),
+  nbs: (): Fetcher => ({ fetch: async () => [] }),
+  worldbank: (): Fetcher => ({ fetch: async () => [] }),
 };
 after(closeDb);
 
@@ -43,7 +43,6 @@ test("source failures remain separate and stay out of the page", async () => {
     fetchers: {
       ...fetchers,
       nbs: () => ({
-        sourceKeys: ["nbs"],
         fetch: async () => {
           throw new Error("synthetic HTTP 503");
         },

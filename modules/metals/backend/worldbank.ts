@@ -1,7 +1,9 @@
 // World Bank Pink Sheet (TASK-0088): monthly workbook, raw numeric text, registered series only.
 import { load } from "cheerio";
+import { isValidDate } from "@amp/contracts/time";
 import { guardedFetch } from "@amp/backend/lib/http-fetch";
 import { type MetalPriceRegistry, normalizeSourceName, onSourceHost } from "./registry.ts";
+import { officialPage } from "./official.ts";
 import type { FetchedPeriod, Fetcher, PageGetter, Period } from "./types.ts";
 import { openWorkbook } from "./xlsx.ts";
 
@@ -22,7 +24,7 @@ function releaseDay(label: string): string | null {
     (full
       ? `${full[3]}-${String("January February March April May June July August September October November December".split(" ").indexOf(full[1]) + 1).padStart(2, "0")}-${full[2].padStart(2, "0")}`
       : null);
-  return date && Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date ? date : null;
+  return date && isValidDate(date) ? date : null;
 }
 
 /** Pure workbook interpretation; tests change copies of the recorded cells, never the fixture file. */
@@ -88,19 +90,10 @@ export function worldbankPeriods(
 
 export function worldbankFetcher(registry: MetalPriceRegistry, get: PageGetter = guardedFetch): Fetcher {
   return {
-    sourceKeys: ["worldbank"],
     async fetch(newest, context) {
       const source = registry.sources.find((candidate) => candidate.key === "worldbank");
       if (!source) throw new Error("登记里没有世界银行");
-      const request = async (url: string, file = false) => {
-        if (!onSourceHost(source, url)) throw new Error("世界银行地址不在登记的 https 主机上");
-        // The shared transport does not apply source hosts to each redirect hop: refuse redirects altogether here.
-        const response = await get(url, { maxRedirects: 0, retryDropped: true, ...(file ? { maxBytes: LIMIT } : {}) });
-        if (!onSourceHost(source, response.url) || response.url !== url) throw new Error("世界银行请求发生跳转");
-        if (response.status !== 200) throw new Error(`世界银行返回 HTTP ${response.status}`);
-        return response;
-      };
-      const page = await request(WORLDBANK_LIST_URL);
+      const page = await officialPage(source, get, WORLDBANK_LIST_URL);
       const $ = load(page.text());
       const links = Array.from($("a[href]")).filter((link) => /\/CMO-Historical-Data-Monthly\.xlsx$/i.test(new URL($(link).attr("href")!, page.url).pathname));
       if (links.length !== 1) throw new Error(`世界银行月度文件链接应有一个，实际 ${links.length} 个`);
@@ -112,7 +105,7 @@ export function worldbankFetcher(registry: MetalPriceRegistry, get: PageGetter =
       if (!onSourceHost(source, url)) throw new Error("世界银行文件链接不在登记的 https 主机上");
       const fetched = context && (await context.fetchedAt("worldbank", label));
       if (fetched && context!.now.getTime() >= fetched.getTime() && context!.now.getTime() - fetched.getTime() < WEEK) return [];
-      const response = await request(url, true);
+      const response = await officialPage(source, get, url, { maxBytes: LIMIT });
       if (!response.body) throw new Error("世界银行文件没有字节");
       if (response.body.length > LIMIT) throw new Error("世界银行文件超过 4 MiB");
       return worldbankPeriods(registry, openWorkbook(response.body), { label, url, releasedOn: releaseDay(label) }, await newest("worldbank"));

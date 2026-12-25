@@ -1,5 +1,5 @@
 // Shapes of the metal price fetchers and their plausibility check (TASK-0057), after the upstream leaderboard fetchers
-// ({sourceKeys, fetch()}, one per source). The World Bank and IMF fetchers return the same and the refresh calls them
+// ({fetch()}, one per source). The World Bank and IMF fetchers return the same and the refresh calls them
 // so; later cards add fields, never rename one.
 import type { MetalPriceItem, MetalPriceSource, MetalPriceSourceKey } from "./registry.ts";
 
@@ -48,7 +48,6 @@ export interface FetchedPeriod {
 export type FetchContext = { now: Date; fetchedAt(source: MetalPriceSourceKey, release: string): Promise<Date | null> };
 
 export interface Fetcher {
-  sourceKeys: MetalPriceSourceKey[];
   /**
    * The periods to check, oldest first: the stored newest one (`newest` gives its start) again and every later one, or
    * the newest listed when nothing is stored (null), plus its predecessor where the source card permits; no earlier back-fill.

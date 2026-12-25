@@ -3,8 +3,10 @@
 // day per period. It is a rate series only: never shown as a price, it converts the domestic 元/吨 quotes into 美元/吨.
 // The parity is fixed at 9:15 Beijing time on each interbank trading day; weekends and public holidays have none.
 import { load } from "cheerio";
+import { isValidDate } from "@amp/contracts/time";
 import { guardedFetch } from "@amp/backend/lib/http-fetch";
 import { type MetalPriceRegistry, normalizeSourceName, onSourceHost } from "./registry.ts";
+import { dayPeriod, officialPage } from "./official.ts";
 import type { FetchedPeriod, Fetcher, PageGetter } from "./types.ts";
 
 /** The query page the official parity page frames; asked without dates it lists the latest ten trading days. */
@@ -13,12 +15,6 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const NUMBER = /^\d+(?:\.\d+)?$/;
 /** Per 100 dollars the parity has been between 600 and 900 元 for decades; below 100 the page has changed its basis. */
 const PER_HUNDRED_FLOOR = 100;
-
-const label = (day: string) => {
-  const [year, month, date] = day.split("-");
-  return `${year}年${Number(month)}月${Number(date)}日`;
-};
-const realDay = (day: string) => DAY.test(day) && Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day;
 
 /**
  * The listed days and their dollar cell, as written. The table is found by its id and read by header name; a row that
@@ -38,7 +34,7 @@ export function safeParityDays(html: string, column: string): Map<string, string
   for (const cells of rows) {
     const day = cells[0] ?? "";
     if (!DAY.test(day)) continue;
-    if (!realDay(day)) throw new Error(`国家外汇管理局中间价表的日期无效：${day}`);
+    if (!isValidDate(day)) throw new Error(`国家外汇管理局中间价表的日期无效：${day}`);
     if (days.has(day)) throw new Error(`国家外汇管理局中间价表的日期重复：${day}`);
     days.set(day, (cells[at[0]!] ?? "").replaceAll(",", ""));
   }
@@ -48,17 +44,13 @@ export function safeParityDays(html: string, column: string): Map<string, string
 
 export function safeFetcher(registry: MetalPriceRegistry, get: PageGetter = guardedFetch): Fetcher {
   return {
-    sourceKeys: ["safe"],
     async fetch(newest) {
       const source = registry.sources.find((candidate) => candidate.key === "safe");
-      if (!source || !onSourceHost(source, SAFE_PARITY_URL) || !onSourceHost(source, source.officialUrl))
-        throw new Error("国家外汇管理局地址不在登记的 https 主机上");
+      if (!source || !onSourceHost(source, source.officialUrl)) throw new Error("国家外汇管理局地址不在登记的 https 主机上");
       const items = registry.items.filter((item) => item.source === "safe" && item.enabled);
       if (items.length !== 1) throw new Error(`国家外汇管理局应只登记一项启用的汇率，现在是 ${items.length} 项`);
       const item = items[0]!;
-      const response = await get(SAFE_PARITY_URL, { maxRedirects: 0, maxBytes: 1 << 20, retryDropped: true });
-      if (response.url !== SAFE_PARITY_URL) throw new Error("国家外汇管理局请求发生跳转");
-      if (response.status !== 200) throw new Error(`国家外汇管理局返回 HTTP ${response.status}`);
+      const response = await officialPage(source, get, SAFE_PARITY_URL, { maxBytes: 1 << 20 });
       const days = safeParityDays(response.text(), item.sourceName);
       const listed = [...days.keys()].sort();
       const since = await newest("safe");
@@ -68,7 +60,7 @@ export function safeFetcher(registry: MetalPriceRegistry, get: PageGetter = guar
         const value = days.get(day)!;
         const one: FetchedPeriod = {
           source: "safe",
-          period: { start: day, end: day, label: label(day) },
+          period: dayPeriod(day),
           release: { label: `国家外汇管理局 人民币汇率中间价 ${day}`, url: source.officialUrl, releasedOn: day },
           rows: [],
           held: [],

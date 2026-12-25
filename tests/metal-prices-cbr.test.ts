@@ -178,7 +178,7 @@ const synthetic = async (periods: FetchedPeriod[]) =>
     await refreshMetalPrices({
       registry: only(),
       now: new Date("2026-10-06T02:00:00Z"),
-      fetchers: { cbr: () => ({ sourceKeys: ["cbr"], fetch: async () => periods }) },
+      fetchers: { cbr: () => ({ fetch: async () => periods }) },
     })
   ).cbr;
 
