@@ -9,8 +9,6 @@ import { isValidDate } from "../time.ts";
 import { CATEGORY_FILTER_KEYS, CATEGORY_KEYS, CHANNEL_KEYS } from "../taxonomy.ts";
 import { Problem, ProblemResponse, V3Problem } from "./common.ts";
 import { policySchemas, policyRoutes } from "./policy.ts";
-import { ModuleParts, ModuleNotice, ModuleBrand } from "./module-outputs.ts";
-export { ModuleNotice, ModuleBrand } from "./module-outputs.ts";
 export * from "./policy.ts";
 
 /** Existing about-page figures, read from the public publication layer. */
@@ -188,7 +186,8 @@ export const StoryDigestFields = z.strictObject({
 });
 export const SavedItems = z.strictObject({ items: z.array(FeedItemSummary), unavailableIds: z.array(z.string()) });
 export const TopicSummary = z.strictObject({
-  brand: ModuleBrand.optional(),
+  /** A company's mark: the first character of its name. */
+  brand: z.strictObject({ src: z.null(), monogram: z.string().min(1), raster: z.literal(false) }).optional(),
   slug: z.string(),
   name: z.string(),
   group: z.enum(["company", "field", "genre", "project"]),
@@ -205,7 +204,6 @@ export const TopicPage = z.strictObject({
   items: z.array(FeedItemSummary),
   page: z.number().int().positive(),
   pageCount: z.number().int().positive(),
-  parts: ModuleParts.optional(),
 });
 
 const PoolResponseCore = z.strictObject({
@@ -569,8 +567,6 @@ export const SearchSuggestions = z.strictObject({
  * would carry them along. The published contract is the two together (scripts/contracts/generate.ts).
  */
 export const schemas = {
-  ModuleNotice,
-  ModuleBrand,
   ...agentSchemas,
   SearchSuggestions,
   StoryBackgroundReport,

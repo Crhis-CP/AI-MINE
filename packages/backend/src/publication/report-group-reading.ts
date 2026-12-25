@@ -33,7 +33,6 @@ export interface ReadingRow extends RepresentativeRow {
   fact_id: number | null;
   fact_public_id: string | null;
   own_fact: boolean;
-  foldable: boolean;
   rel: number;
   tie: number;
 }
@@ -62,8 +61,8 @@ async function plans(q: ReadingGroupQuery, now: Date, db: Db) {
     );
   const grouped = new Map<string, ReadingRow[]>();
   for (const row of rows) {
-    const groupId = row.foldable && !row.own_fact ? membership.get(row.id)?.groupId : null;
-    const key = groupId ? `r${groupId}` : row.foldable && row.own_fact && row.fact_id !== null ? `f${row.fact_id}` : `a${row.id}`;
+    const groupId = row.own_fact ? null : membership.get(row.id)?.groupId;
+    const key = groupId ? `r${groupId}` : row.own_fact && row.fact_id !== null ? `f${row.fact_id}` : `a${row.id}`;
     const members = grouped.get(key);
     if (members) members.push(row);
     else grouped.set(key, [row]);

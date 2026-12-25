@@ -26,7 +26,7 @@ import {
 import { publicItemMetadata } from "@amp/backend/publication/detail";
 import { buildApp } from "./site-app.ts";
 import { publicRoleFixture } from "./public-role-fixture.ts";
-import { installModules, serverModules } from "@amp/backend/modules";
+import { refuseWrites } from "./refused-write-fixture.ts";
 import { publishJudged } from "./judgement-fixture.ts";
 
 const app = await buildApp(),
@@ -186,37 +186,20 @@ test("geography saved before the Argentina province addition keeps its country a
   assert.equal(stored.state, "identified");
   assert.deepEqual(stored.codes, ["AR"]);
 });
-test("a geography-only correction emits transactionally without changing the article copy or buying a model call", async (t) => {
+test("a geography-only correction commits with its publication without changing the article copy or buying a model call", async () => {
   const body = "加拿大公司总部发布消息，阿根廷矿区发生生产变化。";
   const f = await fixture(body, candidate([assignment("CA", "加拿大", body, "headquarters")], "none"));
   const [before] = await sql`SELECT title,summary,score FROM publications WHERE article_id=${f.articleId}`;
   const geography = validateGeography(candidate([assignment("AR", "阿根廷", body)]), { ...material(body), title: f.input.title });
   await sql`UPDATE analyses SET output=jsonb_set(output,'{geography}',${sql.json(geography as never)}) WHERE article_id=${f.articleId}`;
-  const prior = serverModules(),
-    calls = requests.length;
-  t.after(() => installModules(prior));
-  let events = 0,
-    fail = true;
-  installModules([
-    ...prior,
-    {
-      name: "fixture-geography-event",
-      on: {
-        articleChanged: async (change, tx) => {
-          assert.equal(change.id, f.articleId);
-          assert.deepEqual((await tx`SELECT jurisdictions FROM publication.news_geography WHERE article_id=${f.articleId}`)[0].jurisdictions, ["AR"]);
-          events++;
-          if (fail) throw Error("synthetic geography event failure");
-        },
-      },
-    },
-  ]);
-  await assert.rejects(publishJudged(f.articleId), /synthetic geography event failure/);
+  const calls = requests.length;
+  const allow = await refuseWrites("BEFORE INSERT ON pool_search", `NEW.article_id = '${f.articleId}'`);
+  await assert.rejects(publishJudged(f.articleId), /synthetic write failure/);
   assert.deepEqual((await sql`SELECT jurisdictions FROM publication.news_geography WHERE article_id=${f.articleId}`)[0].jurisdictions, []);
-  fail = false;
+  await allow();
   assert.equal((await publishJudged(f.articleId))!.changed, true);
+  assert.deepEqual((await sql`SELECT jurisdictions FROM publication.news_geography WHERE article_id=${f.articleId}`)[0].jurisdictions, ["AR"]);
   assert.equal((await publishJudged(f.articleId))!.changed, false);
-  assert.equal(events, 2);
   assert.deepEqual((await sql`SELECT title,summary,score FROM publications WHERE article_id=${f.articleId}`)[0], before);
   assert.equal(requests.length, calls);
 });

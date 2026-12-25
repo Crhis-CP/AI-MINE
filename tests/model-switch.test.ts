@@ -2,7 +2,7 @@ import "./setup.ts";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
-import { switchModel } from "@amp/backend/admin/models";
+import { currentModelConfiguration, switchModel } from "@amp/backend/admin/models";
 import { capabilities, CAPABILITIES, modelFor, modelSources } from "@amp/backend/editorial/models";
 import { modelPresetReady } from "@amp/backend/providers/llm";
 
@@ -23,6 +23,8 @@ test("model switching validates capability and keeps one route revision clock", 
   await assert.rejects(switchModel("not-a-step", "default", "更换模型", "admin:1"), (e: { statusCode?: number }) => e.statusCode === 400);
   await assert.rejects(switchModel("prefilter", "default", " ", "admin:1"));
   if (!modelPresetReady("mimo-v2.6-flash")) await assert.rejects(switchModel("summarize", "mimo-v2.6-flash", "尚未配置", "admin:1"), /没有可用的接口/);
+  process.env.PREFILTER_MODEL = "deepseek-flash-think";
+  assert.equal((await currentModelConfiguration("prefilter")).requestedModel, "deepseek-flash", "the thinking variant is a setting, not another model");
   process.env.PREFILTER_MODEL = "deepseek-flash";
   assert.equal(await modelFor("prefilter"), "deepseek-flash");
   assert.equal((await modelSources()).prefilter!.source, "env");

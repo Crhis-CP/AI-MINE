@@ -10,7 +10,6 @@ import { SITE, withSubject } from "@amp/industry/site";
 import { config } from "../config.ts";
 import { linkBodyImages } from "../content/sanitize.ts";
 import { sql } from "../db.ts";
-import type { FeedNotice } from "../modules.ts";
 import { escapeXml } from "../lib/text.ts";
 import { reportHeadline, reportIndex, reportLeadParagraph } from "./reports.ts";
 import { categoryKeys, selectedCondition, type ItemRow } from "./items.ts";
@@ -83,24 +82,7 @@ function rfc822(d: Date): string {
   return d.toUTCString();
 }
 
-function noticeXml(notice: FeedNotice): string {
-  if (!Number.isFinite(notice.at.getTime())) throw new Error("Invalid feed notice date");
-  return `    <item>
-      <title>${cdata(notice.title)}</title>
-      <link>${escapeXml(notice.link)}</link>
-      <description>${cdata(notice.description)}</description>
-      <pubDate>${rfc822(notice.at)}</pubDate>
-      <guid isPermaLink="false">${escapeXml(notice.guid)}</guid>
-      <author>${escapeXml(AUTHOR)} (${escapeXml(SITE.name)})</author>
-    </item>`;
-}
-
-function channel(
-  meta: { title: string; description: string; homePath: string; selfPath: string; ttl: number },
-  items: string[],
-  notice?: FeedNotice | null,
-): string {
-  if (notice) items.unshift(noticeXml(notice));
+function channel(meta: { title: string; description: string; homePath: string; selfPath: string; ttl: number }, items: string[]): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:amp="urn:aiminingpolicy:ai-metadata:v1">
   <channel>
@@ -221,13 +203,7 @@ function feedScope(kind: ItemFeedKind, category: CategoryFilterKey | null, now: 
 export type FeedFilter = Pick<BriefFilter, "countries" | "metals">;
 const FILTERED_READ = 300;
 
-export async function itemFeed(
-  kind: ItemFeedKind,
-  category: CategoryFilterKey | null,
-  now = new Date(),
-  notice?: FeedNotice | null,
-  filter?: FeedFilter | null,
-): Promise<string> {
+export async function itemFeed(kind: ItemFeedKind, category: CategoryFilterKey | null, now = new Date(), filter?: FeedFilter | null): Promise<string> {
   const includeContent = kind === "selected-full";
   const replacements = kind === "all" ? [] : await admissionReplacementSeats(now);
   // Narrowed, the feed's items are the brief's for the last 7 days (the public read decides what is public); the
@@ -333,11 +309,10 @@ export async function itemFeed(
   return channel(
     meta,
     rows.map((r) => itemXml(r, includeContent)),
-    notice,
   );
 }
 
-export async function dailyFeed(notice?: FeedNotice | null): Promise<string> {
+export async function dailyFeed(): Promise<string> {
   const index = await reportIndex("daily");
   const rows = index.rows.slice(0, 30);
   const m = FEEDS.daily;
@@ -359,7 +334,7 @@ export async function dailyFeed(notice?: FeedNotice | null): Promise<string> {
       <amp:content-id>daily-${escapeXml(r.key)}</amp:content-id>
     </item>`;
   });
-  return channel({ title: m.title, description: m.description, homePath: m.homePath, selfPath: m.path, ttl: m.pollHintMinutes }, items, notice);
+  return channel({ title: m.title, description: m.description, homePath: m.homePath, selfPath: m.path, ttl: m.pollHintMinutes }, items);
 }
 
 /** Category feed slugs: the current keys and the retired ones that old subscriptions still use. */
@@ -368,7 +343,7 @@ export function isFeedCategory(v: string): v is CategoryFilterKey {
 }
 
 /** Summary-only policy syndication; qualifications and withdrawals are evaluated for every read. */
-export async function policyFeed(notice?: FeedNotice | null) {
+export async function policyFeed() {
   const { items } = await listPolicies({ page: 1, page_size: 50 });
   return channel(
     {
@@ -396,6 +371,5 @@ export async function policyFeed(notice?: FeedNotice | null) {
       <amp:content-id>${escapeXml(policy.id)}</amp:content-id>
     </item>`;
     }),
-    notice,
   );
 }

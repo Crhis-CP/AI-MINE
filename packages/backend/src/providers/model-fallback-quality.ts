@@ -113,7 +113,7 @@ const Install = z.strictObject({
 export async function approveModelRoute(input: unknown, principal: AdminPrincipal) {
   const value = Install.parse(input),
     cap = capabilities()[value.capability];
-  if (!cap?.lane || value.capability === "score" || cap.lane === "policy") throw new Error("评分与法规须使用各自的质量资格入口");
+  if (!cap || value.capability === "score" || cap.lane === "policy") throw new Error("评分与法规须使用各自的质量资格入口");
   if (Date.parse(value.validUntil) <= Date.now()) throw new Error("资格有效期须在当前时间之后");
   return sql.begin(async (tx) => {
     await requireOwner(principal, tx);

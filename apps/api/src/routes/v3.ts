@@ -56,7 +56,6 @@ import {
   lawRuleSets,
 } from "@amp/backend/publication/timeline";
 import { applyPublicHeaders, sendJsonWithEtag } from "../http/respond.ts";
-import { requestNotice } from "@amp/backend/modules";
 import { BRIEF_LAWS_FIRST, briefData, briefQuery, loadBrief } from "@amp/backend/publication/llms";
 
 function cursorKey() {
@@ -321,7 +320,6 @@ export function registerV3(app: FastifyInstance) {
               )
             : body;
         return sendJsonWithEtag(request, reply, body, {
-          notice: requestNotice("json", request),
           etagPrefix: route.schema.operationId,
           cacheControl: "no-store",
           etagOf: stable,

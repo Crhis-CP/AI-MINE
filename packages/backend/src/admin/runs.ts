@@ -9,7 +9,6 @@ import { sql, type Tx, type Db } from "../db.ts";
 import { audit, requireOwner, type AdminPrincipal } from "./auth.ts";
 import { Conflict } from "./sources.ts";
 import { failureGroupSql, queueProcessing } from "../jobs/content.ts";
-import { currentScheduledJobs } from "../jobs/schedule-status.ts";
 import { QUEUES } from "../jobs/queue.ts";
 import { enqueueJob as enqueue } from "../jobs/module-queues.ts";
 import { EVENT_CONTINUATIONS } from "../events/queues.ts";
@@ -17,7 +16,6 @@ import { CAPABILITIES } from "../editorial/models.ts";
 import { ReceiptReleaseRequest, ReceiptVersionInput, type ReceiptVersionFields } from "@amp/contracts/http/private";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { redactDatabaseConnection } from "../lib/operational-error.ts";
-import { serverModules } from "../modules.ts";
 import { recordedRunContext } from "../operations/run-context.ts";
 
 const STALE_HEARTBEAT_MS = 3 * 60_000;
@@ -46,7 +44,8 @@ export function receiptObservedVersion(input: ReceiptVersionFields): string {
 }
 
 export async function runsOverview() {
-  const currentJobs = await currentScheduledJobs();
+  // The worker's own timers: a task no longer scheduled leaves the table, its history stays in the timeline.
+  const currentJobs = (await sql<{ name: string }[]>`SELECT name FROM pgboss.queue WHERE name LIKE 'cron.%'`).map((row) => row.name.slice(5));
   const [heartbeats, latest, timeline, queues, failedJobs, lagging, receipts, receiptIssues, deliveries, errors, ingest] = await Promise.all([
     sql<
       { key: string; value: Record<string, unknown>; updated_at: Date }[]
@@ -99,20 +98,7 @@ export async function runsOverview() {
     if (typeof row.error === "string") row.error = redactDatabaseConnection(row.error);
     if (typeof row.last_output === "string") row.last_output = redactDatabaseConnection(row.last_output);
   }
-  const modules = await Promise.all(
-    serverModules()
-      .flatMap(({ name, admin }) => (admin?.runs ? [{ name, read: admin.runs }] : []))
-      .map(async ({ name, read }) => {
-        try {
-          // Isolate serialization failures before they can break the complete dashboard response.
-          return [name, { status: "ready", data: JSON.parse(JSON.stringify(await read())) }] as const;
-        } catch {
-          return [name, { status: "unavailable" }] as const;
-        }
-      }),
-  );
   return {
-    ...(modules.length ? { modules: Object.fromEntries(modules) } : {}),
     checkedAt: new Date(now).toISOString(),
     processes: heartbeats.map((h) => ({
       role: h.key.slice("heartbeat.".length),

@@ -1,65 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { z } from "zod";
-import { defineServerModule, emit, emitReceiptReleased, installModules, requestNotice, type ServerModule } from "../../packages/backend/src/modules.ts";
-import type { FastifyRequest } from "fastify";
+import { defineServerModule, emitReceiptReleased, installModules, type ServerModule } from "../../packages/backend/src/modules.ts";
 import type { Db } from "../../packages/backend/src/db.ts";
-
-test("module dispatch preserves order, caller context and first applicable notice; failures propagate", async () => {
-  const calls: string[] = [];
-  const tx = {} as Db,
-    req = {} as FastifyRequest;
-  try {
-    installModules([
-      {
-        name: "first",
-        on: {
-          reportsChanged: async (change, db) => {
-            assert.equal(db, tx);
-            calls.push(change.reason);
-          },
-        },
-        notices: { json: () => null, agent: () => "" },
-      },
-      {
-        name: "second",
-        on: {
-          reportsChanged: async () => {
-            throw new Error("stop transaction");
-          },
-        },
-        notices: {
-          agent: () => "second reminder",
-          json: (request) => {
-            assert.equal(request, req);
-            return { notice: { text: "second" }, private: true };
-          },
-        },
-      },
-      {
-        name: "third",
-        on: {
-          reportsChanged: async () => {
-            calls.push("unexpected");
-          },
-        },
-        notices: {
-          json: () => {
-            throw new Error("later notice");
-          },
-        },
-      },
-    ]);
-    assert.deepEqual(requestNotice("json", req), { notice: { text: "second" }, private: true });
-    assert.equal(requestNotice("agent", req), "second reminder", "empty reminders defer to the next module, matching the upstream contract");
-    await assert.rejects(emit("reportsChanged", { reason: "published" }, tx), /stop transaction/);
-    assert.deepEqual(calls, ["published"]);
-  } finally {
-    installModules([]);
-  }
-  await emit("reportsChanged", { reason: "no extensions" }, tx);
-  assert.equal(requestNotice("json", req), null);
-});
 
 test("a released receipt goes to the first module that resumes it; none installed answers false; failures propagate", async () => {
   const calls: string[] = [];
@@ -108,58 +50,25 @@ test("a released receipt goes to the first module that resumes it; none installe
   assert.equal(await emitReceiptReleased(receipt, tx), false);
 });
 
-test("legacy modules and optional extension hooks remain declarations without executing work", () => {
+test("declaring a module's hooks runs none of them", () => {
   let calls = 0;
-  const legacy = defineServerModule({ name: "legacy", on: { materialDiscovered: async () => true }, admin: { http: () => {} } });
   const module = {
     name: "extension",
-    models: {
-      additional: { label: "合成步骤", env: "SYNTHETIC_MODEL", purposes: ["synthetic"] },
-      newsStep: { lane: "news", label: "合成资讯步骤", env: "SYNTHETIC_NEWS_MODEL", purposes: ["synthetic_news"] },
-      policyStep: { lane: "policy", label: "合成法规步骤", env: "SYNTHETIC_POLICY_MODEL", purposes: ["synthetic_policy"] },
-    },
-    sourceKinds: {
-      legacy: { fetchNow: async (source) => ({ id: source.id }) },
-      contextual: { fetchNow: async (source, tx) => ({ lane: source.lane, hasTransaction: !!tx }) },
-    },
+    on: { materialDiscovered: async () => true },
+    admin: { http: () => {} },
     alerts: async () => {
       calls++;
       return [];
     },
-    retention: async () => {
+    sourceHealth: async () => {
       calls++;
-      return { removed: 0 };
+      return [];
     },
-    on: {
-      reportsChanged: async () => {
-        calls++;
-      },
-    },
-    notices: { json: () => ({ notice: { text: "Synthetic notice" }, private: true }) },
-    agent: {
-      abilities: [
-        {
-          path: "/synthetic",
-          title: "合成入口",
-          ask: "合成查询",
-          answer: async () => "synthetic",
-          etagPrefix: "synthetic",
-          cacheControl: "no-store",
-          mcp: { tool: "synthetic", use: "synthetic", description: "synthetic", input: z.object({}), run: async () => ({ text: "synthetic", structured: {} }) },
-        },
-      ],
-    },
-    topics: { page: { read: () => ({ recheck: ["synthetic-id"], part: (current) => current.get("synthetic-id") ?? null }) } },
   } satisfies ServerModule;
   assert.equal(defineServerModule(module), module);
   assert.equal(calls, 0, "registering optional metadata must not collect, send, or call models");
-  assert.equal(legacy.name, "legacy");
   const invalid: ServerModule = {
     name: "invalid",
-    models: {
-      // @ts-expect-error Model steps share the existing news/policy lane vocabulary.
-      invalid: { lane: "all", label: "invalid", env: "SYNTHETIC_MODEL", purposes: [] },
-    },
     // @ts-expect-error An alert hook must return a promise of findings.
     alerts: () => [],
   };

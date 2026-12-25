@@ -45,17 +45,15 @@ async function routeView(capability: string, db: Db, circuits?: Record<string, M
             ? "接入已停用"
             : row.passed_revision !== row.revision
               ? "当前接入版本尚未通过连接测试"
-              : "vision" in cap && cap.vision && !row.config.vision
-                ? "此环节需要图像处理能力"
-                : !distinctService
-                  ? "请选择不同服务的备用接入"
-                  : !admission
-                    ? capability === "score"
-                      ? "尚无主备同样本、同标准的负责人确认校准"
-                      : cap.lane === "policy"
-                        ? "尚无此实际配置对应的当前法规质量资格"
-                        : "尚无此环节当前提示与实际配置的负责人质量确认"
-                    : null;
+              : !distinctService
+                ? "请选择不同服务的备用接入"
+                : !admission
+                  ? capability === "score"
+                    ? "尚无主备同样本、同标准的负责人确认校准"
+                    : cap.lane === "policy"
+                      ? "尚无此实际配置对应的当前法规质量资格"
+                      : "尚无此环节当前提示与实际配置的负责人质量确认"
+                  : null;
       return {
         model,
         name: row.config.name,
@@ -127,7 +125,7 @@ export async function modelFallbacks(principal: AdminPrincipal) {
 export async function changeModelFallback(capability: string, input: unknown, principal: AdminPrincipal) {
   const parsed = ModelFallbackChange.safeParse(input),
     cap = capabilities()[capability];
-  if (!parsed.success || !cap?.lane) throw Object.assign(new Error("请选择有效的处理环节、备用接入和来源"), { statusCode: 400 });
+  if (!parsed.success || !cap) throw Object.assign(new Error("请选择有效的处理环节、备用接入和来源"), { statusCode: 400 });
   const value = parsed.data;
   return sql.begin(async (tx) => {
     await requireCapability(principal, "models.manage", tx);
