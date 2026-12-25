@@ -114,13 +114,18 @@ export function issuersOf({ quote, citation, clause }: LawCited, isUnfinished: b
     const beside = key.kind === "resolucion_conjunta" ? bodiesIn(said.slice(from, numbers.find((next) => next.from > from)?.from)) : [];
     return new Set([first, ...beside].flatMap((one) => [...bodiesOf(one)]));
   };
-  /** 写在号后面的。“ambas de la …”管最近的两份，“todas de la …”管同一种类的；中间还有别的，看不出管到哪里。 */
+  /**
+   * 写在号后面的。“ambas de la …”管最近的两份，“todas de la …”管同一种类的；中间还有别的，看不出管到哪里。
+   * “第5号和第6、7、8号，todas …”，最后那一串自己就够三份，管不管前面的也看不出。
+   */
   const after = (from: number): ReadonlySet<string> | null => {
     const beside = bodyAt(skip(from)),
       alike = said.slice(from).match(ALIKE);
     if (beside || !alike) return beside;
     const between = numbers.filter((one) => one.from >= from && one.to <= from + alike.index! && !one.isOurs),
-      isClear = alike[1] ? new Set(between.map(({ cited }) => citationLabel(cited))).size < 2 : between.every(({ cited }) => cited.kind === key.kind),
+      last = between.slice(between.findLastIndex((one) => KIND_WORDS.test(said.slice(one.from, one.to)))),
+      many = (some: typeof between) => new Set(some.map(({ cited }) => citationLabel(cited))).size,
+      isClear = alike[1] ? many(between) < 2 : many(last) < 3 && between.every(({ cited }) => cited.kind === key.kind),
       bodies = bodyAt(skip(from + alike.index! + alike[0].length));
     return bodies && (isClear ? bodies : UNREAD);
   };
@@ -130,9 +135,11 @@ export function issuersOf({ quote, citation, clause }: LawCited, isUnfinished: b
       words = said.slice(from, to),
       kind = words.match(KIND_WORDS)?.[0].length ?? 0;
     if (!kind) {
-      const shared = i > 0 && skip(numbers[i - 1]!.to) >= from ? before(i - 1) : null;
-      // “Resoluciones de la A Nros. 4/2020 y 5/2020 de la B”，后面又写了一个。
-      return shared && !agree([shared, bodyAt(skip(to)) ?? shared]) ? UNREAD : shared;
+      const shared = i > 0 && skip(numbers[i - 1]!.to) >= from ? before(i - 1) : null,
+        rest = said.slice(skip(to));
+      // “Resoluciones de la A Nros. 4/2020 y 5/2020 de la B”，后面又写了一个，或者正好截在那里。
+      const behind = rest.length < 60 && rest.endsWith("…") ? UNREAD : (bodyAt(skip(to)) ?? shared);
+      return shared && !agree([shared, behind]) ? UNREAD : shared;
     }
     return words.slice(kind).replace(/(?:\bn(?:ros?|°|º|os?)?\.?\s*[°º]?\s*)?\d.*$/u, "") ? (bodyAt(from + kind) ?? UNREAD) : null;
   };
@@ -146,8 +153,13 @@ export function issuersOf({ quote, citation, clause }: LawCited, isUnfinished: b
   // 只动了几条的，条文多了号离得远，中间省掉的是条文；整份的，省掉的那一段里可能写着机关。
   const isWhole = clause === null || clause === AS_WRITTEN,
     rest = isWhole ? said : said.replace(LAID_DOWN, (words) => (bodiesIn(words).length ? words : " ")),
-    isMentioned = MENTIONED.test(rest) || beside.some(({ bodies }) => bodies !== null),
-    isCutShort = isUnfinished || !!cut || said.endsWith("…") || (isWhole && (said.slice(0, at).includes("…") || /^[:“"«]/u.test(text.slice(said.length))));
+    isMentioned = MENTIONED.test(rest) || beside.some(({ bodies }) => bodies !== null);
+  // 引文停在半句：“…；b)”。整句大写的，程序读不出号后面的机关名，整份废止的它自己会标“范围见原文”，只动几条的不会。
+  const isCutShort =
+    isUnfinished ||
+    !!cut ||
+    /…$|[;:,]\s*[a-z\d]{1,2}[)]$/u.test(said) ||
+    (isWhole ? said.slice(0, at).includes("…") || /^[:“"«]/u.test(text.slice(said.length)) : !/\p{Ll}/u.test(quote!));
   if (isMentioned || isCutShort) return UNREAD;
   if (OURSELVES.test(rest)) return null;
   // 这句话没写，同一份文件的别处写了：同一个号，说的就是那一份。

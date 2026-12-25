@@ -164,6 +164,7 @@ test("各机关的决议各排各的号：引文旁边写的是哪个机关，�
     // “ambas”只管最近的两份，“todas”只管同一种的。
     ["Deróganse la Resolución N° 5/2020 y las Disposiciones Nros. 6/2020 y 7/2020, ambas de la SUBSECRETARÍA DE POLÍTICA MINERA", "maybe", "maybe"],
     ["Deróganse la Resolución N° 5/2020 y las Disposiciones Nros. 6/2020, 7/2020 y 8/2020, todas de la SECRETARÍA DE ENERGÍA", "maybe", "maybe"],
+    ["Deróganse la Resolución N° 5/2020 y las Resoluciones Nros. 6/2020, 7/2020 y 8/2020, todas de la SECRETARÍA DE ENERGÍA", "maybe", "maybe"],
     // 同一个号写了两处，不是同一个机关的。
     ["Deróganse la Resolución N° 5/2020 de la SECRETARÍA DE MINERÍA y la Resolución N° 5/2020 de la SECRETARÍA DE ENERGÍA", "maybe", "maybe"],
     ["Deróganse las Resoluciones Nros. 5/2020 de la SECRETARÍA DE MINERÍA y 5/2020 de la SECRETARÍA DE ENERGÍA", "maybe", "maybe"],
@@ -171,7 +172,9 @@ test("各机关的决议各排各的号：引文旁边写的是哪个机关，�
     // 后面写的程序没读懂，引文停在了号那里。
     ["Deróganse la Resolución N° 5/2020 y la Resolución N° 6/2021, ambas dictadas por la SECRETARÍA DE ENERGÍA", "maybe", "maybe"],
     ["Deróganse las siguientes normas: a) Resolución N° 5/2020; b) Resolución N° 6/2020, ambas dictadas por la SECRETARÍA DE ENERGÍA", "maybe", "maybe"],
+    ["Deróganse las siguientes normas: a) Resolución N° 5/2020; b) Resoluciones de la SECRETARÍA DE ENERGÍA Nros. 6/2020 y 7/2020", "maybe", "maybe"],
     ["DERÓGANSE LA RESOLUCIÓN N° 5/2020 Y LA RESOLUCIÓN N° 6/2021 DE LA SECRETARÍA DE ENERGÍA", "maybe", "maybe"],
+    ["SUSTITÚYESE EL ARTÍCULO 3° DE LA RESOLUCIÓN N° 5/2020 DE LA SECRETARÍA DE ENERGÍA POR EL SIGUIENTE: “…”", "no", "no"],
     // 引文太长，截掉的那一段里可能写着。
     [
       "Deróganse las siguientes normas de la ex ADMINISTRACIÓN FEDERAL DE INGRESOS PÚBLICOS: a) Resolución N° 3 de fecha 3 de marzo de 2020; b) Resolución N° 4 de fecha 3 de marzo de 2020; c) Resolución N° 5 de fecha 3 de marzo de 2020",
@@ -180,6 +183,16 @@ test("各机关的决议各排各的号：引文旁边写的是哪个机关，�
     ],
     [
       `Deróganse las Resoluciones Nros. ${[5, 6, 7, 8, 9, 10].map((n) => `${n} de fecha 3 de marzo de 2020`).join(", ")} y 11 de fecha 3 de marzo de 2020 de la SECRETARÍA DE ENERGÍA`,
+      "maybe",
+      "maybe",
+    ],
+    [
+      "Deróganse las Resoluciones de la SECRETARÍA DE ENERGÍA del MINISTERIO DE ECONOMÍA Nros. 4 del 3 de marzo de 2020 (RESOL-2020-4-APN-SX#MX) y 5 del 3 de marzo de 2020 (RESOL-2020-5-APN-SX#MX) de la entonces Secretaría de Minería del ex Ministerio de Producción y Trabajo",
+      "maybe",
+      "maybe",
+    ],
+    [
+      "Deróganse las siguientes normas: a) Resoluciones de la ex ADMINISTRACIÓN FEDERAL DE INGRESOS PÚBLICOS Nros. 3 de fecha 3 de marzo de 2020, 4 de fecha 3 de marzo de 2020 y 5 de fecha 3 de marzo de 2020; b) Resoluciones Nros. 8/2020, 9/2020 y 10/2020, todas de la SECRETARÍA DE ENERGÍA",
       "maybe",
       "maybe",
     ],
