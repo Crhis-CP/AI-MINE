@@ -622,7 +622,7 @@ test("three selected reports of one fact are one 精选 entry; the per-article s
   assert.equal(rows.filter((r) => r.seat).length, 1);
   const seat = rows.find((r) => r.seat)!.article_id;
 
-  const query = { readingGroups: "reports-v1" as const, scope: "selected" as const, channel: "all", category: null, tag: null, limit: 40 };
+  const query = { scope: "selected" as const, channel: "all", category: null, tag: null, limit: 40 };
   const ours = (cards: Array<{ item: { id: string }; group?: { memberIds?: string[] } | null }>) =>
     cards.filter((c) => ids.includes(c.item.id) || c.group?.memberIds?.some((m) => ids.includes(m)));
   const home = ours((await loadTimeline(query as never)).cards as never);

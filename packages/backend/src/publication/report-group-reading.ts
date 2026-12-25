@@ -1,8 +1,9 @@
-import type { ReportGroupInfo, ReportGroupedTimelineCard, ReportGroupReportsResponse } from "@amp/contracts/site";
+import type { ReportGroupInfo, ReportGroupReportsResponse, TimelineCard } from "@amp/contracts/site";
 import type { PoolQuery } from "./pool.ts";
 import { beijingDate } from "@amp/contracts/time";
 import { sql, withCustomPlans, type Db } from "../db.ts";
 import { readerAnchor } from "./source-time.ts";
+import { originalPostReadVersion } from "../lib/original-post-admission.ts";
 import { queryBinding, decodeCursor, encodeCursor, InvalidCursorError } from "../lib/cursor.ts";
 import { shortHash } from "../lib/ids.ts";
 import { createHash } from "node:crypto";
@@ -147,7 +148,7 @@ async function sharedPlans(q: ReadingGroupQuery, now: Date, db: Db): Promise<Pla
     const value = await plans(q, at, db);
     return { value, rows: value.reportTotal, validUntil: value.validUntil };
   };
-  return plansCache.read(binding(q), now, db, () => compute(now, db), compute);
+  return plansCache.read(originalPostReadVersion(binding(q)), now, db, () => compute(now, db), compute);
 }
 
 /**
@@ -195,7 +196,7 @@ export async function loadReportGroupedPage(q: ReadingGroupQuery, now: Date, db:
       db,
     );
     const progress = await loadStoryProgress([...rows.values()], now, db);
-    const cards: ReportGroupedTimelineCard[] = page.flatMap((g) => {
+    const cards: TimelineCard[] = page.flatMap((g) => {
       const row = rows.get(g.representative.id);
       if (!row) return [];
       const storyProgress = progress.get(row.id);

@@ -186,9 +186,6 @@ test("lean pool mode returns five items and no facets; the full mode is unchange
     lean.items.map((item) => item.id),
     full.items.slice(0, 5).map((item) => item.id),
   );
-  const grouped = await loadPool({ channel: "all", category: null, tag: null, topic: null, page: 1, lean: true, readingGroups: "reports-v1" });
-  assert.ok(grouped.items.length <= 5 && grouped.items.length > 0);
-  assert.equal(grouped.facets, undefined);
 });
 
 test("a topic page can be read without its items", async () => {

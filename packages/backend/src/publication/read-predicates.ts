@@ -39,12 +39,6 @@ export function publicBodyTextMatches(values: TextMatchValues) {
   return sql`${bodyTextMatches(values)} AND (${values.bodyPrefix}::text IS NULL OR ps.body ~* ${values.bodyPrefix})`;
 }
 
-export function poolDirectTextMatches(values: TextMatchValues) {
-  return sql`(ps.direct LIKE ANY(${values.likes}::text[]) OR ps.direct ILIKE ANY(${values.ilikes}::text[]) OR (ps.direct LIKE ANY(${values.latinLikes}::text[]) AND ps.direct ~* ANY(${values.latin}::text[]))
-    OR (${values.hasGuards} AND CASE WHEN ps.direct IS NULL THEN NULL ELSE EXISTS (SELECT 1 FROM unnest(${values.guardRemovals}::text[],${values.guardLikes}::text[],${values.guardFirsts}::text[]) AS guards(removal,pattern,initial)
-      WHERE ps.direct LIKE guards.initial AND CASE WHEN ${values.caseLike} THEN regexp_replace(ps.direct,guards.removal,'','gi') LIKE guards.pattern
-        ELSE regexp_replace(ps.direct,guards.removal,'','gi') ILIKE guards.pattern END) END))`;
-}
 export function searchPartScore(values: SearchScoreValues) {
   return sql`(CASE WHEN ps.direct LIKE ${values.term0} THEN 3 ELSE 0 END) + (CASE WHEN ps.body LIKE ${values.term0} THEN 1 ELSE 0 END)
     + (CASE WHEN ps.direct LIKE ${values.term1} THEN 3 ELSE 0 END) + (CASE WHEN ps.body LIKE ${values.term1} THEN 1 ELSE 0 END)

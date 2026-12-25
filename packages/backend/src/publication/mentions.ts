@@ -276,12 +276,6 @@ function rewriteTerm(term: string): string[] {
   return [...new Set([term, ...preferredAliases(best.mention).map((alias) => prefix + alias + suffix)])];
 }
 
-export function termExpands(term: string) {
-  const plain = unescapeLike(term);
-  if (mentionByFold(foldMention(plain))) return true;
-  return rewriteTerm(plain).length > 1;
-}
-
 /** Bound pattern values for fixed SQL predicates; preserves the existing alias and guarded-character rules. */
 export interface TextMatchValues {
   active: boolean;

@@ -13,7 +13,7 @@ beforeEach(() => {
   clearReadingPlansCache();
   clearPoolSideCache();
 });
-const filters = { channel: "all" as const, category: null, tag: null, readingGroups: "reports-v1" as const };
+const filters = { channel: "all" as const, category: null, tag: null };
 
 async function fixture(count = 3) {
   const key = `side-${tag()}`,

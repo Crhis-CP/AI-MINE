@@ -10,8 +10,6 @@ import {
   type NewsMapWindow,
   SiteStats,
   TimelineResponse,
-  ReportGroupedPoolResponse,
-  ReportGroupedTimelineResponse,
   ReportGroupDetailFields,
   ReportGroupReportsResponse,
 } from "@amp/contracts/http/public";
@@ -43,10 +41,10 @@ type Handler = (req: FastifyRequest, reply: FastifyReply) => Promise<unknown>;
 
 class BadRequest extends Error {}
 
-function readingGroups(q: Record<string, string>): "reports-v1" | undefined {
-  if (q.readingGroups === undefined) return undefined;
-  if (q.readingGroups !== "reports-v1") throw new BadRequest("invalid reading groups capability");
-  return q.readingGroups;
+/** Whether an item is asked for with its report group; the lists carry theirs either way, and still accept being asked. */
+function readingGroups(q: Record<string, string>): boolean {
+  if (q.readingGroups !== undefined && q.readingGroups !== "reports-v1") throw new BadRequest("invalid reading groups capability");
+  return q.readingGroups !== undefined;
 }
 
 /** Cache until the earliest pending release in scope (an absolute deadline shared with any proxy or CDN in front). */
@@ -77,7 +75,6 @@ function siteHandler(fn: Handler): Handler {
 }
 
 interface FilterParams {
-  readingGroups?: "reports-v1";
   jurisdiction?: string | null;
   source?: string | null;
   mineral?: string | null;
@@ -94,7 +91,7 @@ interface FilterParams {
 }
 
 async function parseFilters(q: Record<string, string>): Promise<FilterParams> {
-  const capability = readingGroups(q);
+  readingGroups(q);
   const jurisdiction = q.jurisdiction?.trim() || null;
   if (jurisdiction && !validNewsJurisdiction(jurisdiction)) throw new BadRequest("invalid jurisdiction");
   const channel = q.channel ?? "all";
@@ -118,7 +115,6 @@ async function parseFilters(q: Record<string, string>): Promise<FilterParams> {
   if (q.scope && !["all", "selected"].includes(q.scope)) throw new BadRequest("invalid scope");
   if (q.selected && !["true", "false", "1", "0"].includes(q.selected)) throw new BadRequest("invalid selected filter");
   return {
-    ...(capability ? { readingGroups: capability } : {}),
     channel,
     category,
     tag,
@@ -196,9 +192,9 @@ export function registerSite(app: FastifyInstance) {
       const [timeline, hot] = await Promise.all([loadTimeline({ ...filters, cursor: q.cursor || null, limit }), unfiltered ? loadHotStrip() : null]);
       const { total: _total, ...data } = timeline;
       const body = { ...data, hot, generatedAt: new Date().toISOString() };
-      (filters.readingGroups ? ReportGroupedTimelineResponse : TimelineResponse).parse(JSON.parse(JSON.stringify(body)));
+      TimelineResponse.parse(JSON.parse(JSON.stringify(body)));
       const cc = cacheUntil(reply, 60, data.refreshAt);
-      return sendJsonWithEtag(req, reply, body, { etagPrefix: filters.readingGroups ? "tl-rg1" : "tl", cacheControl: cc, etagOf: { ...data, hot } });
+      return sendJsonWithEtag(req, reply, body, { etagPrefix: "tl-rg1", cacheControl: cc, etagOf: { ...data, hot } });
     }),
   );
 
@@ -233,10 +229,10 @@ export function registerSite(app: FastifyInstance) {
       // The hotspot board does not depend on the page (the wire and its ETag stay as before); read it alongside the list.
       const [data, hot] = await Promise.all([loadPool({ ...filters, q: search, tab, page, ...(lean ? { lean } : {}) }), unfiltered ? loadHotStrip() : null]);
       if (unfiltered) data.hot = hot ?? [];
-      (filters.readingGroups ? ReportGroupedPoolResponse : PoolResponse).parse(JSON.parse(JSON.stringify(data))); // Validate wire values without changing the original bytes.
+      PoolResponse.parse(JSON.parse(JSON.stringify(data))); // Validate wire values without changing the original bytes.
       const { generatedAt: _, ...content } = data;
       return sendJsonWithEtag(req, reply, data, {
-        etagPrefix: filters.readingGroups ? "pool-rg1" : "pool",
+        etagPrefix: "pool-rg1",
         cacheControl: "public, max-age=60, s-maxage=60",
         etagOf: content,
       });
@@ -328,7 +324,6 @@ export function registerSite(app: FastifyInstance) {
       if (!Number.isInteger(take) || take < 1 || take > 40) throw new BadRequest("invalid take");
       const result = await loadReportGroupReports({
         ...filters,
-        readingGroups: "reports-v1",
         reportGroupId: params.data.reportGroupId,
         q: q.q?.trim().slice(0, 200) || null,
         tab: q.tab === "relevance" ? "relevance" : "time",

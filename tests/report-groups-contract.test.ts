@@ -7,10 +7,8 @@ import {
   PoolResponse,
   ReportGroupInfo,
   ReportGroupDetailFields,
-  ReportGroupedTimelineResponse,
-  ReportGroupedPoolResponse,
-  ReportGroupedPoolQuery,
-  ReportGroupedTimelineQuery,
+  PoolQuery,
+  TimelineQuery,
   ReportGroupReportsQuery,
   ReportGroupReportsResponse,
   schemas,
@@ -50,26 +48,22 @@ const pool = {
 };
 const group = { id: "00000000-0000-4000-8000-000000000001", memberIds: ["synthetic-a", "synthetic-b"], reportCount: 2, additionalSourceCount: 1 };
 
-test("legacy strict payloads stay unchanged and negotiated schemas accept rollback responses without inventing fields", () => {
+test("list payloads take a card with or without a report group and invent no fields", () => {
   assert.deepEqual(TimelineResponse.parse(timeline), timeline);
   assert.deepEqual(PoolResponse.parse(pool), pool);
-  assert.deepEqual(ReportGroupedTimelineResponse.parse(timeline), timeline);
-  assert.deepEqual(ReportGroupedPoolResponse.parse(pool), pool);
   assert.deepEqual(ReportGroupDetailFields.parse({}), {});
   for (const value of [group, null]) {
     const next = { ...card, reportGroup: value };
-    assert.equal(TimelineResponse.safeParse({ ...timeline, cards: [next] }).success, false);
-    assert.equal(PoolResponse.safeParse({ ...pool, cards: [next] }).success, false);
     assert.equal(FeedItemSummary.safeParse({ ...item, reportGroup: value }).success, false);
-    assert.equal(ReportGroupedTimelineResponse.safeParse({ ...timeline, cards: [next] }).success, true);
-    assert.equal(ReportGroupedPoolResponse.safeParse({ ...pool, cards: [next] }).success, true);
+    assert.equal(TimelineResponse.safeParse({ ...timeline, cards: [next] }).success, true);
+    assert.equal(PoolResponse.safeParse({ ...pool, cards: [next] }).success, true);
   }
   const compatible: SiteItemDetail extends ReportGroupedSiteItemDetail ? true : false = true;
   assert.equal(compatible, true);
 });
 
 test("the capability is explicit for list and detail queries and never inferred from a truthy value", () => {
-  for (const schema of [ReportGroupedPoolQuery, ReportGroupedTimelineQuery]) {
+  for (const schema of [PoolQuery, TimelineQuery]) {
     assert.deepEqual(schema.parse({}), {});
     assert.equal(schema.parse({ readingGroups: "reports-v1" }).readingGroups, "reports-v1");
     for (const value of [true, 1, "1", "true", "reports-v2", null]) assert.equal(schema.safeParse({ readingGroups: value }).success, false);

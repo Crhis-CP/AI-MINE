@@ -85,9 +85,6 @@ export type ReportGroupDetailFields = import("zod").infer<typeof import("./http/
 export type StoryProgress = import("zod").infer<typeof import("./http/public.ts").StoryProgress>;
 export type StoryKeyChange = import("zod").infer<typeof import("./http/public.ts").StoryKeyChange>;
 export type StoryNextMilestone = import("zod").infer<typeof import("./http/public.ts").StoryNextMilestone>;
-export type ReportGroupedTimelineCard = import("zod").infer<typeof import("./http/public.ts").ReportGroupedTimelineCard>;
-export type ReportGroupedTimelineResponse = import("zod").infer<typeof import("./http/public.ts").ReportGroupedTimelineResponse>;
-export type ReportGroupedPoolResponse = import("zod").infer<typeof import("./http/public.ts").ReportGroupedPoolResponse>;
 export type ReportGroupReportsResponse = import("zod").infer<typeof import("./http/public.ts").ReportGroupReportsResponse>;
 
 export interface OutlineEntry {

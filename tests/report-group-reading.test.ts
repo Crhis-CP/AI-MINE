@@ -68,14 +68,12 @@ async function fixture(count = 3) {
   return { key, groupId, sources, ids, members };
 }
 
-test("negotiated grouping folds before numeric paging and leaves legacy responses and original IDs unchanged", async () => {
+test("grouping folds before numeric paging and leaves the reports and their IDs unchanged", async () => {
   const f = await fixture(23),
     query = { ...filters, tag: f.key, now };
-  const legacy = await loadPool(query),
-    first = await loadPool({ ...query, readingGroups: "reports-v1" }),
-    second = await loadPool({ ...query, readingGroups: "reports-v1", page: 2 });
-  assert.equal(legacy.total, 23);
-  assert.equal(legacy.cards, undefined);
+  const first = await loadPool(query),
+    second = await loadPool({ ...query, page: 2 });
+  assert.equal(first.reportTotal, 23);
   assert.equal(first.total, 21);
   assert.equal(first.pageCount, 2);
   assert.equal(first.items.length, 20);
@@ -88,10 +86,9 @@ test("negotiated grouping folds before numeric paging and leaves legacy response
   assert.deepEqual(group.reportGroup!.memberIds, [...f.members].sort());
   assert.equal(new Set(cards.map((c) => c.key)).size, 21);
   assert.equal((await sql`SELECT count(*)::int AS n FROM publications WHERE article_id=ANY(${f.ids}::text[])`)[0]!.n, 23);
-  const timeline = await loadTimeline({ ...query, readingGroups: "reports-v1", scope: "all", limit: 20 });
+  const timeline = await loadTimeline({ ...query, scope: "all", limit: 20 });
   assert.ok(timeline.nextCursor);
-  await assert.rejects(loadTimeline({ ...query, scope: "all", cursor: timeline.nextCursor }), /cursor/);
-  await assert.rejects(loadTimeline({ ...query, readingGroups: "reports-v1", scope: "all", tag: "other", cursor: timeline.nextCursor }), /cursor/);
+  await assert.rejects(loadTimeline({ ...query, scope: "all", tag: "other", cursor: timeline.nextCursor }), /cursor/);
 });
 
 test("expanded sources and country lists retain the same search, mineral, date and selected filters", async () => {
@@ -102,7 +99,7 @@ test("expanded sources and country lists retain the same search, mineral, date a
     await sql`INSERT INTO publication.news_geography(article_id,article_revision,analysis_id,recipe,state,jurisdictions) VALUES(${f.ids[n]!},1,NULL,${geographyRecipe()},'identified',${n === 2 ? ["CL"] : ["AR"]})`;
   }
   const query = { ...filters, tag: f.key, q: "共同主题", mineral: "铜", on: "2026-10-26", selected: true, jurisdiction: "AR", now };
-  const page = await loadPool({ ...query, readingGroups: "reports-v1" });
+  const page = await loadPool({ ...query });
   assert.equal(page.total, 1);
   assert.equal(page.cards![0]!.reportGroup!.reportCount, 2);
   const expanded = await loadReportGroupReports({ ...query, scope: "selected", reportGroupId: f.groupId, take: 1, revision: null }, now);
@@ -117,15 +114,15 @@ test("expanded sources and country lists retain the same search, mineral, date a
   assert.equal(next.kind, "ok");
   if (next.kind !== "ok") return;
   assert.deepEqual([...expanded.body.reports, ...next.body.reports].map((r) => r.id).sort(), f.ids.slice(0, 2).sort());
-  assert.equal((await loadPool({ ...query, source: f.sources[0], readingGroups: "reports-v1" })).cards![0]!.reportGroup, undefined);
-  assert.equal((await loadPool({ ...query, mineral: "镍", readingGroups: "reports-v1" })).total, 0);
-  assert.equal((await loadPool({ ...query, from: "2026-10-27", to: "2026-10-27", on: null, readingGroups: "reports-v1" })).total, 0);
+  assert.equal((await loadPool({ ...query, source: f.sources[0] })).cards![0]!.reportGroup, undefined);
+  assert.equal((await loadPool({ ...query, mineral: "镍" })).total, 0);
+  assert.equal((await loadPool({ ...query, from: "2026-10-27", to: "2026-10-27", on: null })).total, 0);
   assert.equal((await readItemReportGroup(f.ids[0]!, now))!.reportCount, 3);
 });
 
 test("an invalid anchor, public revision or permission unfolds immediately and clearing an anchor removes derived members", async () => {
   const f = await fixture(),
-    query = { ...filters, tag: f.key, readingGroups: "reports-v1" as const, now };
+    query = { ...filters, tag: f.key, now };
   assert.equal((await loadPool(query)).total, 1);
   await sql`UPDATE publications SET operator_withdrawn=true WHERE article_id=${f.ids[0]!}`;
   const withdrawn = await loadPool(query);
@@ -212,24 +209,22 @@ test("the real public role reads grouped cards without permission to read privat
   await denied(reader, "SELECT * FROM events.story_background_proofs");
 });
 
-test("site HTTP negotiates groups and keeps relevance-only matches in the expanded sources", async () => {
+test("site HTTP groups its lists, adds an item's group when asked, and keeps relevance-only matches in the expanded sources", async () => {
   const f = await fixture();
   const { buildApp } = await import("./site-app.ts");
   const { stopBoss } = await import("@amp/backend/jobs/queue");
-  const { PoolResponse, ReportGroupedPoolResponse, ReportGroupReportsResponse } = await import("@amp/contracts/http/public");
+  const { PoolResponse, ReportGroupReportsResponse } = await import("@amp/contracts/http/public");
   const app = await buildApp();
   try {
     const base = `/api/site/pool?tag=${encodeURIComponent(f.key)}`;
-    const old = await app.inject(base),
-      grouped = await app.inject(`${base}&readingGroups=reports-v1`);
-    assert.equal(old.statusCode, 200);
-    assert.equal(grouped.statusCode, 200);
-    PoolResponse.parse(old.json());
-    assert.equal(old.json().total, 3);
-    const page = ReportGroupedPoolResponse.parse(grouped.json());
+    const plain = await app.inject(base),
+      asked = await app.inject(`${base}&readingGroups=reports-v1`);
+    assert.equal(plain.statusCode, 200);
+    assert.equal(asked.statusCode, 200);
+    const page = PoolResponse.parse(plain.json());
     assert.equal(page.total, 1);
     assert.equal(page.cards![0]!.reportGroup!.reportCount, 3);
-    assert.notEqual(grouped.headers.etag, old.headers.etag);
+    assert.equal(asked.headers.etag, plain.headers.etag, "asking for groups, as older pages do, changes nothing");
     assert.equal((await app.inject(`${base}&readingGroups=reports-v2`)).statusCode, 400);
     const detailPath = `/api/site/items/${f.ids[0]}`;
     const before = await app.inject(detailPath),
@@ -271,7 +266,7 @@ test("recent discovery recall ranks an older matching report before newer noise 
   assert.equal(candidates[0]!.timelineAt.toISOString(), "2020-01-01T00:00:00.000Z");
 });
 
-test("negotiated fact cards retain legacy ordinary-source counts, story metadata and expanded reports", async () => {
+test("fact cards of the timeline and the pool carry the same source counts, story and expanded reports", async () => {
   const f = await fixture(),
     storyPublicId = randomUUID(),
     factPublicId = `fact-${tag()}`;
@@ -283,17 +278,17 @@ test("negotiated fact cards retain legacy ordinary-source counts, story metadata
   for (const selectedCount of [1, 2]) {
     await sql`UPDATE publications SET selected=(article_id=ANY(${f.ids.slice(0, selectedCount)}::text[])),selection_candidate=(article_id=ANY(${f.ids.slice(0, selectedCount)}::text[])) WHERE article_id=ANY(${f.ids}::text[])`;
     const query = { ...filters, tag: f.key, now };
-    const legacy = (await loadTimeline(query)).cards[0]!,
-      negotiated = (await loadTimeline({ ...query, readingGroups: "reports-v1" })).cards[0]!;
-    assert.deepEqual(negotiated.group, legacy.group);
-    assert.deepEqual((await loadPool({ ...query, selected: true, readingGroups: "reports-v1" })).cards![0]!.group, legacy.group);
-    assert.equal(negotiated.item.id, legacy.item.id);
-    assert.equal(negotiated.group!.reportCount, 3);
-    assert.equal(negotiated.group!.additionalSourceCount, 2);
-    assert.equal(negotiated.group!.story!.publicId, storyPublicId);
-    assert.deepEqual(negotiated.group!.memberIds?.sort(), f.ids.slice(0, selectedCount).sort());
+    const card = (await loadTimeline(query)).cards[0]!,
+      pooled = (await loadPool({ ...query, selected: true })).cards![0]!;
+    assert.deepEqual(pooled.group, card.group);
+    assert.equal(pooled.item.id, card.item.id);
+    assert.equal(card.item.id, f.ids[0], "the report of the source with the highest priority");
+    assert.equal(card.group!.reportCount, 3);
+    assert.equal(card.group!.additionalSourceCount, 2);
+    assert.equal(card.group!.story!.publicId, storyPublicId);
+    assert.deepEqual(card.group!.memberIds?.sort(), f.ids.slice(0, selectedCount).sort());
     const expanded = await loadGroupReports({ ...filters, tag: f.key, factPublicId, topicTags: null, cursor: null, take: 40, revision: null }, now);
     assert.equal(expanded.kind, "ok");
-    if (expanded.kind === "ok") assert.equal(expanded.body.reports.length, negotiated.group!.reportCount);
+    if (expanded.kind === "ok") assert.equal(expanded.body.reports.length, card.group!.reportCount);
   }
 });

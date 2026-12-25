@@ -1,217 +1,38 @@
+// Reports of the same fact share a card and its first appearance. New developments in the same
+// story remain separate cards; changing the representative never brings an old fact back to today.
 import {
   originalPostAdmissionCondition,
-  ITEM_COLUMNS,
-  ITEM_FROM,
   categoryCondition,
   jurisdictionCondition,
   newsJurisdictionScope,
   channelCondition,
   tagCondition,
-  toFeedItemSummary,
   topicCondition,
-  type ItemRow,
 } from "./items.ts";
-import { originalPostReadVersion } from "../lib/original-post-admission.ts";
 import { readMatcherValues } from "./mentions.ts";
-import { attachSourcePolicies } from "./reader-context.ts";
-// Reports of the same fact share a card and its first appearance. New developments in the same
-// story remain separate cards; changing the representative never brings an old fact back to today.
 import { loadReportGroupedPage } from "./report-group-reading.ts";
-import type { TimelineCard, ReportGroupedTimelineResponse } from "@amp/contracts/site";
+import type { TimelineResponse } from "@amp/contracts/site";
 import { addCalendarMonths, beijingDate, beijingMidnight } from "@amp/contracts/time";
 import { sql } from "../db.ts";
-import { readerAnchor } from "./source-time.ts";
-import { decodeCursor, encodeCursor, InvalidCursorError, queryBinding } from "../lib/cursor.ts";
+import type { TimelineQuery } from "./timeline-facts.ts";
 
-interface GroupRow {
-  gk: string;
-  anchor_at: Date;
-}
-
-function binding(q: TimelineQuery): string {
-  return originalPostReadVersion(
-    queryBinding({
-      scope: q.scope ?? "selected",
-      c: q.channel,
-      k: q.category,
-      t: q.tag,
-      p: q.topic ?? null,
-      ...(q.jurisdiction ? { j: q.jurisdiction } : {}),
-    }),
-  );
-}
-
-import { attachRepresentativePriority, pickRepresentative, type RepresentativeRow } from "./representative.ts";
-import { type TimelineQuery, entryCondition, ownFactEvidence, loadTimelineFactGroups } from "./timeline-facts.ts";
-
-/**
- * The selected set grouped into cards (fact or standalone item) with their anchor times, newest
- * first. Every timeline page, day count and "new items" probe reads this list; it is kept for five
- * seconds per filter scope (a release becomes visible at most that much later).
- */
-const groupedCache = new Map<string, { at: number; rows: Array<{ gk: string; anchor: number }> }>();
-const groupedPending = new Map<string, Promise<Array<{ gk: string; anchor: number }>>>();
-async function groupedAnchors(q: TimelineQuery, now: Date): Promise<Array<{ gk: string; anchor: number }>> {
-  const key = binding(q);
-  const cached = q.now ? undefined : groupedCache.get(key);
-  if (cached && Date.now() - cached.at < 5000) return cached.rows;
-  const pending = q.now ? undefined : groupedPending.get(key);
-  if (pending) return pending;
-  const load = queryGroupedAnchors(q, now);
-  if (q.now) return load;
-  groupedPending.set(key, load);
-  try {
-    const rows = await load;
-    if (groupedCache.size >= 50) groupedCache.delete(groupedCache.keys().next().value!);
-    groupedCache.set(key, { at: Date.now(), rows });
-    return rows;
-  } finally {
-    groupedPending.delete(key);
-  }
-}
-
-async function queryGroupedAnchors(q: TimelineQuery, now: Date) {
-  const matchers = readMatcherValues(
-    q.tag,
-    q.topicTags,
-    q.jurisdictionCodes?.length ? q.jurisdictionCodes : q.jurisdiction ? [q.jurisdiction] : [],
-    [],
-    q.jurisdictionRecipe ?? newsJurisdictionScope(q.jurisdiction).jurisdictionRecipe,
-  );
-  const rows = (
-    await sql<{ gk: string; anchor_at: Date }[]>`
-      WITH base AS (
-        SELECT p.sort_at, CASE WHEN p.fact_id IS NOT NULL AND ${ownFactEvidence()} THEN 'f' || p.fact_id::text ELSE 'a' || p.article_id END AS gk
-        FROM publications p
-        WHERE ${entryCondition(q, now)} ${channelCondition(q.channel)} ${categoryCondition(q.category)} ${tagCondition(matchers)} ${topicCondition(matchers)} ${jurisdictionCondition(q.jurisdiction ?? null, q.jurisdictionCodes, q.jurisdictionRecipe ?? "", matchers)}
-      )
-      SELECT gk, min(sort_at) AS anchor_at FROM base GROUP BY gk ORDER BY anchor_at DESC, gk COLLATE "C" DESC`
-  ).map((r) => ({ gk: r.gk, anchor: r.anchor_at.getTime() }));
-  return rows;
-}
-
-export async function loadTimeline(q: TimelineQuery): Promise<Omit<ReportGroupedTimelineResponse, "hot" | "generatedAt"> & { total: number }> {
+export async function loadTimeline(q: TimelineQuery): Promise<Omit<TimelineResponse, "hot" | "generatedAt"> & { total: number }> {
   q = { ...q, ...newsJurisdictionScope(q.jurisdiction) };
-  const now = q.now ?? new Date();
-  q = { ...q, featuredSince: beijingMidnight(addCalendarMonths(beijingDate(now), -3)) };
-  if (q.readingGroups === "reports-v1") {
-    // The release deadline is independent of the page: read it alongside, as the ungrouped timeline does.
-    const [{ cards, total, dayCounts, nextCursor }, refreshAt] = await Promise.all([
-      loadReportGroupedPage({ ...q, scope: q.scope ?? "selected", featuredSince: q.scope === "all" ? undefined : q.featuredSince }, now),
-      nextRelease(q, now),
-    ]);
-    return {
-      cards,
-      total,
-      dayCounts,
-      nextCursor,
-      refreshAt,
-      filters: { channel: q.channel, category: q.category, tag: q.tag, topic: q.topic ?? null, ...(q.jurisdiction ? { jurisdiction: q.jurisdiction } : {}) },
-    };
-  }
-  const matchers = readMatcherValues(
-    q.tag,
-    q.topicTags,
-    q.jurisdictionCodes?.length ? q.jurisdictionCodes : q.jurisdiction ? [q.jurisdiction] : [],
-    [],
-    q.jurisdictionRecipe ?? newsJurisdictionScope(q.jurisdiction).jurisdictionRecipe,
-  );
-  const limit = Math.min(Math.max(q.limit ?? 20, 1), 40);
-  const bind = binding(q);
-  let after: { a: number; g: string } | null = null;
-  if (q.cursor) {
-    const c = decodeCursor<{ a: number; g: string; b: string }>("tl2", q.cursor);
-    if (c.b !== bind || typeof c.a !== "number" || typeof c.g !== "string") throw new InvalidCursorError("cursor does not match this query");
-    after = { a: c.a, g: c.g };
-  }
-
-  // Independent of the page: read alongside it.
-  const refreshAtRead = nextRelease(q, now);
-  refreshAtRead.catch(() => {});
-  const grouped = await groupedAnchors(q, now);
-  const start = after ? grouped.findIndex((g) => g.anchor < after!.a || (g.anchor === after!.a && g.gk < after!.g)) : (q.offset ?? 0);
-  const groups: GroupRow[] = (start < 0 ? [] : grouped.slice(start, start + limit + 1)).map((g) => ({ gk: g.gk, anchor_at: new Date(g.anchor) }));
-
-  const page = groups.slice(0, limit);
-  const hasMore = groups.length > limit;
-
-  const factIds = page.filter((g) => g.gk.startsWith("f")).map((g) => Number(g.gk.slice(1)));
-
-  // Read only ranking fields for the whole group; bodies, media and translations are hydrated for this page's representatives.
-  type Member = RepresentativeRow & Pick<ItemRow, "id" | "sort_at" | "source_id"> & { story_id: number | null; fact_id: number };
-  const members = factIds.length
-    ? await sql<Member[]>`
-        SELECT p.story_id, p.fact_id, p.source_id, p.article_id AS id, p.first_party, p.body_mode, p.score, p.timeline_at, p.sort_at FROM publications p
-        WHERE p.fact_id IN ${sql(factIds)} AND ${ownFactEvidence()}
-          AND ${entryCondition(q, now)} ${channelCondition(q.channel)} ${categoryCondition(q.category)} ${tagCondition(matchers)} ${topicCondition(matchers)} ${jurisdictionCondition(q.jurisdiction ?? null, q.jurisdictionCodes, q.jurisdictionRecipe ?? "", matchers)}`
-    : [];
-  await attachRepresentativePriority(members);
-
-  const planned: Array<{ key: string; anchorAt: string; id: string }> = [];
-  for (const g of page) {
-    if (g.gk.startsWith("a")) {
-      planned.push({ key: g.gk, anchorAt: g.anchor_at.toISOString(), id: g.gk.slice(1) });
-      continue;
-    }
-    const factId = Number(g.gk.slice(1));
-    const candidates = members.filter((member) => member.fact_id === factId);
-    if (!candidates.length) continue;
-    const rep = pickRepresentative(candidates);
-    planned.push({ key: g.gk, anchorAt: g.anchor_at.toISOString(), id: rep.id });
-  }
-
-  // Recheck scope when hydrating: a withdrawal may commit after the narrow representative read.
-  const rows = new Map(
-    planned.length
-      ? (
-          await sql<ItemRow[]>`
-    SELECT ${ITEM_COLUMNS()} ${ITEM_FROM()} WHERE p.article_id IN ${sql(planned.map((p) => p.id))}
-      AND ${entryCondition(q, now)} ${channelCondition(q.channel)} ${categoryCondition(q.category)} ${tagCondition(matchers)} ${topicCondition(matchers)} ${jurisdictionCondition(q.jurisdiction ?? null, q.jurisdictionCodes, q.jurisdictionRecipe ?? "", matchers)}`
-        ).map((row) => [row.id, row])
-      : [],
-  );
-  await attachSourcePolicies([...rows.values()]);
-  const factGroups = await loadTimelineFactGroups(
-    q,
-    now,
-    planned.filter((entry) => entry.key.startsWith("f")).flatMap((entry) => (rows.get(entry.id) ? [rows.get(entry.id)!] : [])),
-    members.map((member) => member.id),
-  );
-  const cards: TimelineCard[] = planned.flatMap(({ id, key, anchorAt }) => {
-    const row = rows.get(id);
-    // The time column shows the anchor: a date-only source day stays a date (readerAnchor).
-    return row
-      ? [
-          {
-            key,
-            anchorAt: readerAnchor(new Date(anchorAt), row.published_at, row.source_time).toISOString(),
-            item: toFeedItemSummary(row),
-            group: factGroups.get(id) ?? null,
-          },
-        ]
-      : [];
-  });
-
-  // Day header counts for the days on this page, over the full grouped set.
-  const days = new Set(page.map((g) => beijingDate(g.anchor_at)));
-  const dayCounts: Record<string, number> = {};
-  if (days.size) {
-    for (const g of grouped) {
-      const day = beijingDate(g.anchor);
-      if (days.has(day)) dayCounts[day] = (dayCounts[day] ?? 0) + 1;
-    }
-  }
-
-  const refreshAt = await refreshAtRead;
-  const last = page[page.length - 1];
-  const nextCursor = hasMore && last ? encodeCursor("tl2", { a: last.anchor_at.getTime(), g: last.gk, b: bind }) : null;
+  const now = q.now ?? new Date(),
+    scope = q.scope ?? "selected";
+  const featuredSince = scope === "all" ? undefined : beijingMidnight(addCalendarMonths(beijingDate(now), -3));
+  // The release deadline is independent of the page: read it alongside.
+  const [{ cards, total, dayCounts, nextCursor }, refreshAt] = await Promise.all([
+    loadReportGroupedPage({ ...q, scope, featuredSince }, now),
+    nextRelease(q, now),
+  ]);
   return {
-    total: grouped.length,
-    filters: { channel: q.channel, category: q.category, tag: q.tag, topic: q.topic ?? null, ...(q.jurisdiction ? { jurisdiction: q.jurisdiction } : {}) },
     cards,
+    total,
+    dayCounts,
     nextCursor,
     refreshAt,
-    dayCounts,
+    filters: { channel: q.channel, category: q.category, tag: q.tag, topic: q.topic ?? null, ...(q.jurisdiction ? { jurisdiction: q.jurisdiction } : {}) },
   };
 }
 
@@ -230,5 +51,3 @@ async function nextRelease(q: TimelineQuery, now: Date): Promise<string | null> 
     WHERE p.visibility = 'public' AND ${originalPostAdmissionCondition()} AND p.selected AND p.visible_after > ${now} ${channelCondition(q.channel)} ${categoryCondition(q.category)} ${tagCondition(matchers)} ${topicCondition(matchers)} ${jurisdictionCondition(q.jurisdiction ?? null, q.jurisdictionCodes, q.jurisdictionRecipe ?? "", matchers)}`;
   return row?.t ? row.t.toISOString() : null;
 }
-
-// Policy HTTP composition uses this existing frozen publication entry.

@@ -4,7 +4,7 @@
 // /api/site, where /api/v3/items reads each card's detail.
 import type { z } from "zod";
 import type { V3FeedQuery, V3ListCard, V3ListItem, V3NewsMapQuery, V3StoryDevelopmentsQuery, V3TimelineQuery } from "@amp/contracts/http/v3";
-import type { FeedItemSummary, ItemSummary, ReportGroupedTimelineCard } from "@amp/contracts/site";
+import type { FeedItemSummary, ItemSummary, TimelineCard } from "@amp/contracts/site";
 import { canonicalCategoryFilter, type CategoryFilterKey } from "@amp/contracts/taxonomy";
 import { validNewsJurisdiction } from "@amp/industry/jurisdictions";
 import { CATEGORY_LABELS, MINERAL_TAGS } from "@amp/industry/taxonomy";
@@ -163,7 +163,7 @@ function v3SummaryItem(item: ItemSummary, ai_label: AiLabel): ListItem {
   };
 }
 
-export function v3ListCard(card: ReportGroupedTimelineCard, label: (id: string) => AiLabel): ListCard {
+export function v3ListCard(card: TimelineCard, label: (id: string) => AiLabel): ListCard {
   const group = card.group,
     reportGroup = card.reportGroup ?? null,
     progress = card.storyProgress ?? null;
@@ -205,13 +205,13 @@ export function v3ListCard(card: ReportGroupedTimelineCard, label: (id: string) 
   };
 }
 
-/** 首页 精选时间线: /api/site/timeline?readingGroups=reports-v1 under the same filters. */
+/** 首页 精选时间线: /api/site/timeline under the same filters. */
 export async function v3Timeline(q: z.infer<typeof V3TimelineQuery>, at?: Date) {
   const filters = await v3ListFilters(q);
   const first = unfiltered(filters) && !q.cursor;
   // A fixed clock (tests, replays) reads the list at that time, unshared; the live clock reads the shared list.
   const [timeline, envelope] = await Promise.all([
-    loadTimeline({ ...filters, readingGroups: "reports-v1", cursor: q.cursor ?? null, limit: q.limit, ...(at ? { now: at } : {}) }),
+    loadTimeline({ ...filters, cursor: q.cursor ?? null, limit: q.limit, ...(at ? { now: at } : {}) }),
     v3Envelope(at ?? new Date()),
   ]);
   // The hotspot board is the site's web form (/api/site/hot, AC-OUT-22). "Featured started" is asked only when the
@@ -226,7 +226,7 @@ export async function v3Timeline(q: z.infer<typeof V3TimelineQuery>, at?: Date) 
   const label = await v3AiLabels(timeline.cards.map((card) => card.item.id));
   return {
     ...envelope,
-    cards: (timeline.cards as ReportGroupedTimelineCard[]).map((card) => v3ListCard(card, label)),
+    cards: timeline.cards.map((card) => v3ListCard(card, label)),
     next_cursor: timeline.nextCursor,
     refresh_at: timeline.refreshAt,
     day_counts: timeline.dayCounts,
@@ -234,16 +234,16 @@ export async function v3Timeline(q: z.infer<typeof V3TimelineQuery>, at?: Date) 
   };
 }
 
-/** 全部动态: /api/site/pool?readingGroups=reports-v1 under the same filters, search and page. */
+/** 全部动态: /api/site/pool under the same filters, search and page. */
 export async function v3Feed(q: z.infer<typeof V3FeedQuery>, at?: Date) {
   const filters = await v3ListFilters(q);
   const lean = q.lean === "true";
   const search = q.q ?? null;
   const [pool, envelope] = await Promise.all([
-    loadPool({ ...filters, readingGroups: "reports-v1", q: search, tab: q.tab, page: q.page, ...(lean ? { lean } : {}), ...(at ? { now: at } : {}) }),
+    loadPool({ ...filters, q: search, tab: q.tab, page: q.page, ...(lean ? { lean } : {}), ...(at ? { now: at } : {}) }),
     v3Envelope(at ?? new Date()),
   ]);
-  const cards = (pool.cards ?? []) as ReportGroupedTimelineCard[],
+  const cards = pool.cards ?? [],
     label = await v3AiLabels(cards.map((card) => card.item.id));
   return {
     ...envelope,

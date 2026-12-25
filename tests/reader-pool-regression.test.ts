@@ -44,7 +44,7 @@ test("source, mineral and date conditions combine without silently losing parame
   assert.equal((await loadPool({ ...base, on: "2026-10-12", from: "2026-10-11", to: "2026-10-11" })).total, 1005, "an explicit day wins over range parameters");
 });
 
-test("unfiltered all folds duplicate reports into fact cards while filtered results stay individual", async () => {
+test("the list folds duplicate reports into fact cards, narrowed or not", async () => {
   const [story] = await sql<{ id: number }[]>`INSERT INTO stories(public_id,title) VALUES('71c4bad1-4b3d-463b-9a46-dfca3c000123','合成事件') RETURNING id`;
   const [fact] = await sql<{ id: number }[]>`INSERT INTO facts(public_id,story_id,title) VALUES(${`${source}-fact`},${story!.id},'合成事实') RETURNING id`;
   const members = [`${source}-1005`, `${source}-1004`];
@@ -59,8 +59,9 @@ test("unfiltered all folds duplicate reports into fact cards while filtered resu
   assert.equal(group?.group?.reportCount, 2);
   assert.equal(group?.group?.developmentCount, 1);
   const filtered = await loadPool(base);
-  assert.equal(filtered.cards, undefined);
-  assert.equal(filtered.total, 1005);
+  assert.equal(filtered.reportTotal, 1005);
+  assert.equal(filtered.total, 1004);
+  assert.equal(filtered.cards?.find((card) => card.group?.factId === `${source}-fact`)?.group?.reportCount, 2);
 });
 
 test("overlapping searches keep source, mineral, date, selection and page scopes separate and never reuse settled content", async () => {
@@ -75,14 +76,14 @@ test("overlapping searches keep source, mineral, date, selection and page scopes
     selected = loadPool({ ...query, selected: true }),
     otherSource = loadPool({ ...query, source: "missing-source" });
   const values = await Promise.all([first, same, second, nickel, otherDay, selected, otherSource]);
-  assert.equal(values[0]!.total, 1005);
+  assert.equal(values[0]!.reportTotal, 1005);
   assert.deepEqual(values[0]!.items, values[1]!.items);
   assert.ok(values[2]!.items.every((item) => !values[0]!.items.some((first) => first.id === item.id)));
   for (const empty of values.slice(3)) assert.equal(empty.total, 0);
   const removed = values[0]!.items[0]!.id;
   await sql`UPDATE publications SET visibility='withdrawn' WHERE article_id=${removed}`;
   const fresh = await loadPool(query);
-  assert.equal(fresh.total, 1004);
+  assert.equal(fresh.reportTotal, 1004);
   assert.ok(!fresh.items.some((item) => item.id === removed));
   // Occupy all search workers. Duplicate readers must use one waiting slot, not exhaust the queue.
   let release!: () => void;

@@ -55,7 +55,7 @@ const law = (id: string, headline: string): z.infer<typeof LawListed> => ({
   original_changed: false,
   policy_id: null,
 });
-const timeline = schemas.ReportGroupedTimelineResponse.parse(JSON.parse(readFileSync("tests/fixtures/timeline-response.json", "utf8")));
+const timeline = schemas.TimelineResponse.parse(JSON.parse(readFileSync("tests/fixtures/timeline-response.json", "utf8")));
 const now = new Date().toISOString();
 const item = (id: string, title: string) => ({
   ...timeline.cards[0]!.item,
@@ -87,7 +87,7 @@ const api = createServer((req, res) => {
       ? []
       : Array.from({ length: 6 }, (_, i) => item(`demo-${code}-${i}`, `演示：${code}矿业动态${i + 1}`)).filter((one) => one.id !== withdrawn);
     return send(
-      schemas.ReportGroupedPoolResponse.parse({
+      schemas.PoolResponse.parse({
         filters: { channel: "all", category: null, tag: null, topic: null, q: null, tab: "time", jurisdiction: code },
         items,
         page: 1,

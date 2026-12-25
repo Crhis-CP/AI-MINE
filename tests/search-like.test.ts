@@ -9,7 +9,6 @@ import { listedCondition } from "../packages/backend/src/publication/items.ts";
 import { readMatcherValues, type TextMatchValues } from "../packages/backend/src/publication/mentions.ts";
 import {
   bodyTextMatches,
-  poolDirectTextMatches,
   publicationTextMatches,
   lowerCaseAgrees,
   reportSearchTextMatches,
@@ -103,17 +102,14 @@ test("on stored lower-case text, every reader text predicate keeps the case-inse
     ...["铜", "金", "刚果金", "紫金矿业"].map((tag) => readMatcherValues(tag, null, [], []).tagText),
   ];
   for (const match of values) {
-    const rows = await sql<
-      { text: string; current: boolean | null; direct: boolean | null; body: boolean | null; report: boolean; previous: boolean | null }[]
-    >`
-      SELECT p.search_text AS text, ${publicationTextMatches(match)} AS current, ${poolDirectTextMatches(match)} AS direct, ${bodyTextMatches(match)} AS body,
+    const rows = await sql<{ text: string; current: boolean | null; body: boolean | null; report: boolean; previous: boolean | null }[]>`
+      SELECT p.search_text AS text, ${publicationTextMatches(match)} AS current, ${bodyTextMatches(match)} AS body,
         ${reportSearchTextMatches(match, false)} AND ${reportSearchTextMatches(match, true)} AS report, (${legacyText(sql`p.search_text`, match)}) AS previous
       FROM unnest(${texts.map((text) => text.toLowerCase())}::text[]) AS p(search_text)
       CROSS JOIN LATERAL (SELECT p.search_text AS direct, p.search_text AS body) ps`;
     for (const row of rows) {
       const label = `${JSON.stringify([...match.likes, ...match.ilikes, ...match.latin, ...match.guardLikes])} / ${row.text}`;
       assert.equal(row.current, row.previous, label);
-      assert.equal(row.direct, row.previous, label);
       assert.equal(row.body, row.previous, label);
       assert.equal(row.report, !!row.previous, label);
     }
@@ -173,10 +169,10 @@ test("search results, report groups and source facets keep the same rows, and re
       await sql<{ id: string }[]>`SELECT p.article_id AS id FROM publications p WHERE p.source_id=${source} AND ${listedCondition(now)} AND p.eligible
         ${terms.reduce((all, t) => sql`${all} AND (${legacyText(sql`p.search_text`, t)})`, sql``)} ORDER BY p.article_id`
     ).map((r) => r.id);
-    const pool = await loadPool({ channel: "all", category: null, tag: null, source, q, now, readingGroups: "reports-v1" });
+    const pool = await loadPool({ channel: "all", category: null, tag: null, source, q, now });
     assert.deepEqual(pool.items.map((x) => x.id).sort(), expected, q);
     assert.equal(pool.facets?.sources.find((x) => x.id === source)?.count ?? 0, expected.length, `${q} source facet`);
-    const relevance = await loadPool({ channel: "all", category: null, tag: null, source, q, now, readingGroups: "reports-v1", tab: "relevance" });
+    const relevance = await loadPool({ channel: "all", category: null, tag: null, source, q, now, tab: "relevance" });
     const expectedRelevance = (
       await sql<{ id: string }[]>`SELECT p.article_id AS id FROM publications p JOIN pool_search ps ON ps.article_id=p.article_id
         WHERE p.source_id=${source} AND ${listedCondition(now)} AND p.eligible

@@ -25,7 +25,6 @@ import { foldCopies } from "./story-lines.ts";
 import { REPRESENTATIVE_SCORE_LEAD } from "./representative.ts";
 
 export interface TimelineQuery extends TimelineFilters {
-  readingGroups?: "reports-v1";
   scope?: "all" | "selected";
   featuredSince?: Date;
   offset?: number;

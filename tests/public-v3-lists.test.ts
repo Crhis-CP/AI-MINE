@@ -14,7 +14,7 @@ import { v3Feed, v3ListCard, v3NewsMap, v3StoryDevelopments, v3Timeline } from "
 import { V3ReadError } from "@amp/backend/publication/v3-error";
 import { InvalidCursorError } from "@amp/backend/lib/cursor";
 import { V3Feed, V3GroupReports, V3NewsMap, V3StoryDevelopments, V3Timeline } from "@amp/contracts/http/v3";
-import type { ReportGroupedTimelineCard } from "@amp/contracts/site";
+import type { TimelineCard } from "@amp/contracts/site";
 import { grantDateFixture } from "./source-date-fixture.ts";
 import { buildApp } from "./site-app.ts";
 
@@ -59,10 +59,10 @@ const FILTERS = { channel: "all" as const, category: null, tag: f.key, topic: nu
 // The second report carries a person's revision of its current material: its list item says so (DEC-38).
 await sql`INSERT INTO publication.manual_copies(article_id,material_revision,body_html,label,state) SELECT ${f.ids[1]!},revision,'<p>人工修订正文</p>','人工修订','active' FROM articles WHERE id=${f.ids[1]!}`;
 const label = (id: string) => (id === f.ids[1] ? ("ai_assisted_human_edited" as const) : ("ai_generated" as const));
-const mapped = (cards: unknown[] | undefined) => (cards ?? []).map((card) => v3ListCard(card as ReportGroupedTimelineCard, label));
+const mapped = (cards: unknown[] | undefined) => (cards ?? []).map((card) => v3ListCard(card as TimelineCard, label));
 
 test("全部动态 equals the site pool under the same filters, page and search, renamed", async () => {
-  const site = await loadPool({ ...FILTERS, readingGroups: "reports-v1", q: null, tab: "time", page: 1, now });
+  const site = await loadPool({ ...FILTERS, q: null, tab: "time", page: 1, now });
   const v3 = V3Feed.parse(await v3Feed({ tag: f.key, tab: "time", page: 1 }, now));
   assert.ok(v3.cards.length > 0);
   assert.deepEqual(v3.cards, mapped(site.cards));
@@ -92,7 +92,7 @@ test("全部动态 equals the site pool under the same filters, page and search,
   );
 
   const featured = V3Feed.parse(await v3Feed({ tag: f.key, tab: "time", page: 1, featured: "true" }, now));
-  const siteFeatured = await loadPool({ ...FILTERS, selected: true, readingGroups: "reports-v1", q: null, tab: "time", page: 1, now });
+  const siteFeatured = await loadPool({ ...FILTERS, selected: true, q: null, tab: "time", page: 1, now });
   assert.deepEqual(featured.cards, mapped(siteFeatured.cards));
   assert.ok(featured.cards.every((c) => c.item.featured));
 
@@ -103,7 +103,7 @@ test("全部动态 equals the site pool under the same filters, page and search,
 });
 
 test("精选时间线 equals the site timeline; featured_started answers only for an empty unfiltered first page", async () => {
-  const site = await loadTimeline({ ...FILTERS, readingGroups: "reports-v1", cursor: null, limit: 20 });
+  const site = await loadTimeline({ ...FILTERS, cursor: null, limit: 20 });
   const v3 = V3Timeline.parse(await v3Timeline({ tag: f.key, limit: 20 }, now));
   assert.deepEqual(v3.cards, mapped(site.cards));
   assert.deepEqual(v3.day_counts, site.dayCounts);

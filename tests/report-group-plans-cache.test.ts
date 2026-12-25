@@ -14,7 +14,7 @@ import { clearReadingPlansCache } from "../packages/backend/src/publication/repo
 // as production does: reads with an explicit `now` are never shared.
 after(closeDb);
 beforeEach(clearReadingPlansCache);
-const filters = { channel: "all" as const, category: null, tag: null, readingGroups: "reports-v1" as const };
+const filters = { channel: "all" as const, category: null, tag: null };
 
 async function fixture() {
   const key = `plans-${tag()}`,

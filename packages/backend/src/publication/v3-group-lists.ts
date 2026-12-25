@@ -66,7 +66,6 @@ export async function v3ReportGroupReports(id: string, q: z.infer<typeof V3Repor
   const result = await loadReportGroupReports(
     {
       ...(await listFilters(q)),
-      readingGroups: "reports-v1",
       reportGroupId: id,
       q: q.q ?? null,
       tab: q.tab ?? "time",

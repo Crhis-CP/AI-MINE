@@ -25,7 +25,7 @@ const SITE_URL = "https://example.com";
 const PRIVATE_HOST = "private.localhost:8443";
 const SECRET = "s3cret-origin-value-for-tests-0123456789";
 const FILINGS = { icp: "京ICP备00000000号-1", publicSecurity: { text: "京公网安备00000000000000号", code: "00000000000000" }, newsLicense: null };
-const TIMELINE = publicSchemas.ReportGroupedTimelineResponse.parse(
+const TIMELINE = publicSchemas.TimelineResponse.parse(
   JSON.parse(readFileSync(new URL("../../../tests/fixtures/timeline-response.json", import.meta.url), "utf8")),
 );
 
