@@ -96,6 +96,8 @@ export default defineConfig({
   ],
   server: { port: 3000, strictPort: true, allowedHosts: [privateWebHostname(), new URL(process.env.SITE_URL || "http://localhost:3000").hostname] },
   build: {
+    // The libraries in the build are not in the image's node_modules: their licences go with the build (.vite/license.md).
+    license: true,
     rolldownOptions: {
       output: {
         // Framework code stays one stable chunk across releases. Everything but these splits by itself: a hand-made

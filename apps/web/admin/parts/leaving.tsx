@@ -18,8 +18,12 @@ export function Leaving({ show, children }: { show: boolean; children: ReactNode
   }, [show]);
   if (!show && !here) return null;
   return (
-    <div className="contents" data-leaving={show ? undefined : ""} inert={!show}>
-      {last.current}
-    </div>
+    <>
+      {/* A second press of the button that closed it lands here, not on the page beneath. */}
+      {!show && <div className="fixed inset-0 z-[75]" />}
+      <div className="contents" data-leaving={show ? undefined : ""} inert={!show}>
+        {last.current}
+      </div>
+    </>
   );
 }
