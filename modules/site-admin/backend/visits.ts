@@ -68,7 +68,7 @@ const dayPaths = new Map<string, Set<string>>();
 const pathNetworks = { day: "", counts: new Map<string, number>() };
 const clientMinute = { minute: -1, counts: new Map<string, number>() };
 /**
- * The day's counted (client, page) pairs and each client's number of pages, for COUNTING_RULE and PAGES_PER_CLIENT_PER_DAY.
+ * The day's counted (client, page) pairs and each client's number of pages: a page counts once a day per client, up to PAGES_PER_CLIENT_PER_DAY.
  * Held in this process only: after a restart (a release) a page already counted today counts once more for its client.
  */
 const seen = { day: "", pairs: new Set<string>(), pages: new Map<string, number>() };
@@ -97,7 +97,7 @@ export function networkQuotaKey(address: string): string {
     .digest("base64url");
 }
 
-/** The page a beacon names for COUNTING_RULE: no query or fragment, no trailing slash, the English page as its Chinese one. */
+/** The page a beacon names, as it is counted: no query or fragment, no trailing slash, the English page as its Chinese one. */
 function pageAddress(path: string): string {
   const bare = path.split(/[?#]/, 1)[0]!.replace(/(.)\/+$/, "$1");
   return bare === "/en" ? "/" : bare.replace(/^\/en\//, "/");

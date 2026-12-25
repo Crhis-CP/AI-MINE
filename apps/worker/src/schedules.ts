@@ -4,7 +4,7 @@ import { sendWeeklyFeedbackSummary } from "@amp/backend/admin/feedback";
 import { forwardPendingFeedback } from "@amp/backend/operations/feedback";
 import { recoverSourcePreviews } from "@amp/backend/admin/sources";
 import type { PgBoss } from "pg-boss";
-import { ensureQueue, recordRun } from "@amp/backend/jobs/queue";
+import { ensureQueue, getBoss, recordRun } from "@amp/backend/jobs/queue";
 import { sweepUnprocessed } from "@amp/backend/jobs/content";
 import { translatePending } from "@amp/backend/editorial/translate";
 import { adaptIntervals, scheduleDueSources } from "@amp/backend/sources/collect";
@@ -50,7 +50,7 @@ export const SCHEDULES: Scheduled[] = [
   { name: "reports.catch-up", cron: "*/30 * * * *", missed: "once", run: () => catchUpReports() },
   { name: "ops.retention", cron: "30 3 * * *", missed: "once", run: () => dailyRetention() },
   // Completed queue jobs past two days, in bounded runs that carry on the next hour (TASK-0772).
-  { name: "ops.queue-retention", cron: "25 * * * *", run: () => hourlyQueueRetention() },
+  { name: "ops.queue-retention", cron: "25 * * * *", run: async () => clearRetiredQueues(await getBoss()).then(() => hourlyQueueRetention()) },
   // IndexNow for new indexable pages (off unless INDEXNOW_SUBMIT_ENABLED).
   { name: "seo.indexnow", cron: "50 5 * * *", missed: "once", run: () => submitIndexNow() },
   // Work a stopped process left half way becomes visible, and unknown paid requests get their one
@@ -87,6 +87,14 @@ export const SCHEDULES: Scheduled[] = [
 /** Work queues that no code serves any more. A job left waiting in one would be reported every day as waiting too long. */
 export const RETIRED_QUEUES: ReadonlySet<string> = new Set(["news.events.shadow", "news.events.order-repair", "news.enrichment.observe"]);
 
+/**
+ * Only what is still waiting goes: finished jobs stay as records, and a rollback finds its queue. Run at the start and
+ * every hour: a job the last release was still working on when it was stopped comes back to wait when its time is up.
+ */
+export async function clearRetiredQueues(boss: PgBoss) {
+  for (const { name } of await boss.getQueues()) if (RETIRED_QUEUES.has(name)) await boss.deleteQueuedJobs(name);
+}
+
 export async function registerSchedules(boss: PgBoss) {
   const schedules = scheduledTasks(SCHEDULES);
   for (const s of schedules) {
@@ -99,9 +107,6 @@ export async function registerSchedules(boss: PgBoss) {
   // Retired timers must leave no queued work, including timers a prior release already unscheduled.
   // Only the worker-owned cron namespace is retired; job_runs retains the independent audit.
   const names = new Set(schedules.map((s) => `cron.${s.name}`));
-  for (const existing of await boss.getQueues()) {
-    if (existing.name.startsWith("cron.") && !names.has(existing.name)) await boss.deleteQueue(existing.name);
-    // Only what is still waiting goes: finished jobs stay as records, and a rollback finds its queue.
-    if (RETIRED_QUEUES.has(existing.name)) await boss.deleteQueuedJobs(existing.name);
-  }
+  for (const existing of await boss.getQueues()) if (existing.name.startsWith("cron.") && !names.has(existing.name)) await boss.deleteQueue(existing.name);
+  await clearRetiredQueues(boss);
 }

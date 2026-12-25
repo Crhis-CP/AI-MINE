@@ -6,7 +6,7 @@ import { after, test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { sql as runtimeSql, closeDb } from "@amp/backend/db";
 import { getBoss, ensureQueue, stopBoss } from "@amp/backend/jobs/queue";
-import { registerSchedules, RETIRED_QUEUES } from "../apps/worker/src/schedules.ts";
+import { clearRetiredQueues, registerSchedules, RETIRED_QUEUES } from "../apps/worker/src/schedules.ts";
 const queueDb = runtimeSql,
   opsDb = runtimeSql;
 after(async () => {
@@ -72,6 +72,10 @@ test("retired timers remove schedules and waiting jobs while ordinary work and r
   assert.ok(!(await boss.getSchedules()).some((schedule) => schedule.name === old));
   const [removed] = await queueDb`SELECT count(*)::int AS n FROM pgboss.job WHERE name IN (${old},${orphan})`;
   assert.equal(removed!.n, 0);
+  // A job the last release was working on when it was stopped comes back to wait later: the next hour takes it.
+  const interrupted = await boss.send(shadow!, { fixture: "interrupted" });
+  await queueDb`UPDATE pgboss.job SET state='retry' WHERE name=${shadow!} AND id=${interrupted}`;
+  await clearRetiredQueues(boss);
   const left = await queueDb`SELECT id FROM pgboss.job WHERE name=${shadow!}`;
   assert.deepEqual(
     left.map((job) => job.id),
