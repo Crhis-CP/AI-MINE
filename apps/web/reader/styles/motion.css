@@ -60,7 +60,8 @@
 @utility press-row {
   transition:
     background-color var(--move) ease,
-    color var(--quick) ease;
+    color var(--quick) ease,
+    box-shadow var(--quick) ease;
   &:has(.feed-title:active, .feed-title[data-going]),
   &:is(a, button):active:not(:disabled),
   &[data-going] {
