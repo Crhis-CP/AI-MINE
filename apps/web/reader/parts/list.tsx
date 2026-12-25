@@ -24,7 +24,7 @@ export function Fold({
   room = false,
   children,
 }: {
-  title: string;
+  title: ReactNode;
   note?: ReactNode;
   open: boolean;
   onToggle: () => void;
@@ -112,7 +112,7 @@ export function OpenRow({
           </span>
         )}
         <div className="min-w-0">
-          <h3 lang={lang} className={`text-pretty text-[17px] leading-[25px] ${read ? "text-ink-3" : "font-semibold text-ink"}`}>
+          <h3 lang={lang} className={`text-pretty text-[17px] leading-[25px] font-semibold ${read ? "text-ink-3" : "text-ink"}`}>
             <IntentLink to={to} onClick={onFollow} className="feed-title after:absolute after:inset-0 after:content-[''] hover:text-accent">
               {title}
             </IntentLink>
