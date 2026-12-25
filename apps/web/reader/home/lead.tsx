@@ -100,8 +100,9 @@ export function Lead({ row, told, line, read }: { row: Row; told: ToldLead | nul
           )}
         </dl>
       )}
-      <div className="mt-6 flex flex-wrap items-center gap-2.5 lg:mt-7 lg:gap-3">
-        <IntentLink {...(event ?? report)} className={`${ACTION} grow bg-accent text-accent-contrast max-lg:px-4 lg:grow-0`}>
+      {/* On a phone the second button has room for its longer word from the first: pressing it moves nothing beside it. */}
+      <div className="mt-6 grid grid-cols-[minmax(0,1fr)_minmax(max-content,39%)] gap-2.5 lg:mt-7 lg:flex lg:gap-3">
+        <IntentLink {...(event ?? report)} className={`${ACTION} bg-accent text-accent-contrast max-lg:px-4`}>
           {event ? words.unfold : words.readReport}
           <Icon name="arrowRight" size={18} className="max-[359px]:hidden" />
         </IntentLink>
