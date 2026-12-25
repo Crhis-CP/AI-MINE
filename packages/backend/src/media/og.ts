@@ -32,7 +32,8 @@ let drawer: { thread: Worker; asked: Map<number, PromiseWithResolvers<string>> }
 let unused: ReturnType<typeof setTimeout> | undefined;
 let last = 0;
 function start() {
-  const thread = new Worker(new URL("./draw.ts", import.meta.url), { workerData: path.join(REPO_ROOT, "assets/og-fonts") });
+  // Without this process's own flags: some, such as those of a program given as text, are refused by a thread.
+  const thread = new Worker(new URL("./draw.ts", import.meta.url), { execArgv: [], workerData: path.join(REPO_ROOT, "assets/og-fonts") });
   const started = { thread, asked: new Map<number, PromiseWithResolvers<string>>() };
   const gone = (error: unknown) => {
     if (drawer === started) drawer = null;
