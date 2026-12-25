@@ -1,9 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fitted, grounded, PeriodSchema, periodPrompt } from "../packages/backend/src/reports/period-writing.ts";
-test("period prose keeps whole sentences and rejects unsupported entities, versions and material figures", () => {
-  assert.equal(fitted("产量增加。项目投产。", 6), "产量增加。");
-  assert.equal(fitted("首句过长无法容纳。", 3), null);
+import { grounded, PeriodSchema, periodPrompt } from "../packages/backend/src/reports/period-writing.ts";
+test("period prose rejects unsupported entities, versions and material figures", () => {
   assert.equal(grounded("必和必拓产量增加12.5%。", "BHP reports 12.5% growth"), true);
   assert.equal(grounded("嘉能可增加12.5%。", "BHP reports 12.5% growth"), false);
   assert.equal(grounded("BHP产量增加25%。", "BHP reports 12.5% growth"), false);

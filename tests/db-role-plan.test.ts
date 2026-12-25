@@ -443,14 +443,6 @@ test("capability readers may inspect only the exact secret-free identity project
   assert.throws(() => planRoleGrants(current, "fixture", 2), /Permissions exceed/);
 });
 
-test("the observer role is confined to the fixed operational snapshot projection", () => {
-  const plan = planRoleGrants(catalog(), "fixture", 2).statements;
-  assert.ok(plan.some((s) => s.includes('CREATE ROLE "fixture_ops_read" LOGIN NOINHERIT') && s.endsWith("CONNECTION LIMIT 2")));
-  const business = plan.filter((s) => s.startsWith("GRANT ") && s.endsWith('TO "fixture_ops_read"') && s.includes(" ON TABLE "));
-  assert.deepEqual(business, ['GRANT SELECT ON TABLE "ops"."operational_snapshots" TO "fixture_ops_read"']);
-  assert.ok(!plan.some((s) => s.startsWith("GRANT ") && /INSERT|UPDATE|DELETE|CREATE|ALL/.test(s) && s.endsWith('TO "fixture_ops_read"')));
-});
-
 test("feedback idempotency writer is confined to four non-content columns and append-only privileges", () => {
   const current = catalog();
   const sql = planRoleGrants(current, "fixture", 2).statements.join("\n");

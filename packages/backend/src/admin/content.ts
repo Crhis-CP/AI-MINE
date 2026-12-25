@@ -4,7 +4,8 @@ import { refreshPresentation } from "./content-presentation.ts";
 export { previewPublicationDateCorrection, correctPublicationDate } from "./content-date.ts";
 import { materialGroupingDiagnostic } from "../content/grouping.ts";
 import { manualMaterialSnapshot, resetMaterialProcessing } from "@amp/backend/content/materials";
-import { detachArticleFromFactTx, factArticleIds, mergeStoryInto, requestArticleRegroup } from "../events/engine.ts";
+import { detachArticleFromFactTx, factArticleIds, requestArticleRegroup } from "../events/group.ts";
+import { mergeStoryInto } from "../events/merge.ts";
 import { invalidateReportCorrections } from "@amp/backend/reports/compose";
 export { previewWithdrawal, actWithdrawal } from "../editorial/withdrawals.ts";
 import { manualRevisionHistory } from "../editorial/manual-revisions.ts";
@@ -26,7 +27,7 @@ import { computeHotRanking } from "../events/hot.ts";
 import { latestHotRanking } from "../events/hot-read.ts";
 import { audit, previousAuditedCommand } from "./auth.ts";
 import { Conflict } from "./sources.ts";
-import { StoryMergeRefused, type StoryMergeRefusal, storyMergeLog, undoStoryMerge } from "../pipeline/events/story-merges.ts";
+import { StoryMergeRefused, type StoryMergeRefusal, storyMergeLog, undoStoryMerge } from "../events/story-merges.ts";
 
 export async function searchContent(q: string) {
   const term = q.trim();

@@ -66,12 +66,6 @@ export function writtenNumbers(text: string): WrittenNumber[] {
     value: match[0].replace(/\s+/gu, "").replace(/[\uE000-\uE00B]/gu, (sign) => ROMAN_SIGNS[sign.charCodeAt(0) - SIGN]!),
   }));
 }
-/** The month a word names (marzo and march are 3), else null. */
-export function monthNumber(value: string): number | null {
-  const at = MONTHS.findIndex((names) => names.includes(value));
-  return at < 0 ? null : at + 1;
-}
-
 /** Stands where the readings of a scan do not agree on a number, for as many characters. */
 const UNCONFIRMED = "▯";
 /** The text of a block for rules that read dates and citations from it: a number that is not confirmed is not there, nor a sentence the two readings have in other words. */

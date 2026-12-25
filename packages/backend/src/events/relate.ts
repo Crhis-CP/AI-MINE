@@ -452,32 +452,10 @@ export function reportText(title: string, summary: string | null | undefined): s
   return `${title}。${(summary ?? "").slice(0, 300)}`;
 }
 
-/**
- * lexicalSimilarity with one side's bigrams built once: lexicalScorer(a)(b) is lexicalSimilarity(a, b) for every b. The
- * event shadow (pipeline/events/recall.ts) compares one report with the whole recall pool through it, so both engines
- * score by this one function.
- */
-export function lexicalScorer(a: string): (b: string) => number {
-  const g = lexicalGrams(a);
-  return (b) => (g.size ? gramOverlap(g, lexicalGrams(b)) : 0);
-}
-
-/** The character bigrams lexicalSimilarity compares, spaces not counted. */
-export function lexicalGrams(text: string): Set<string> {
+/** The character bigrams of a text, spaces not counted. */
+function bigrams(text: string): Set<string> {
   const chars = [...text.replace(/\s+/g, "")];
-  return new Set(chars.map((_c, i) => chars.slice(i, i + 2).join("")).filter((g) => g.length === 2));
-}
-
-/**
- * lexicalSimilarity from the bigrams of both sides (lexicalGrams): the shared ones over the smaller set. For a caller
- * that compares every text with every other (pipeline/events/story-key.ts) and builds each side once.
- */
-export function gramOverlap(g: ReadonlySet<string>, h: ReadonlySet<string>): number {
-  if (!g.size || !h.size) return 0;
-  const [small, large] = g.size <= h.size ? [g, h] : [h, g];
-  let inter = 0;
-  for (const x of small) if (large.has(x)) inter++;
-  return inter / small.size;
+  return new Set(chars.slice(1).map((c, i) => chars[i]! + c));
 }
 
 /**
@@ -485,7 +463,8 @@ export function gramOverlap(g: ReadonlySet<string>, h: ReadonlySet<string>): num
  * development without a key): shared character bigrams over the smaller set, so a short text inside a long one scores 1.
  */
 export function lexicalSimilarity(a: string, b: string): number {
-  return lexicalScorer(a)(b);
+  const [small, large] = [bigrams(a), bigrams(b)].sort((x, y) => x.size - y.size) as [Set<string>, Set<string>];
+  return small.size ? [...small].filter((x) => large.has(x)).length / small.size : 0;
 }
 
 // ---------------------------------------------------------------------------

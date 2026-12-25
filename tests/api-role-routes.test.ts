@@ -187,13 +187,10 @@ test("one API serves public reads and guarded administration without applying th
     const reader = await app.inject({ url: "/api/site/meta", headers: { host: "reader.example.test", cookie: "__Host-amp_admin=invalid" } });
     assert.equal(reader.statusCode, 200);
     assert.equal(reader.headers["set-cookie"], undefined);
-    for (const url of ["/api/auth/options", "/api/admin/me", "/mcp-ops"]) {
-      const method = url === "/mcp-ops" ? "POST" : "GET";
-      assert.equal((await app.inject({ method, url, headers: { host: "reader.example.test" } })).statusCode, 404, url);
-    }
+    for (const url of ["/api/auth/options", "/api/admin/me"])
+      assert.equal((await app.inject({ url, headers: { host: "reader.example.test" } })).statusCode, 404, url);
     assert.equal((await app.inject({ url: "/api/auth/options", headers: forwarded })).statusCode, 200);
     assert.equal((await app.inject({ url: "/api/admin/me", headers: forwarded })).statusCode, 401);
-    assert.equal((await app.inject({ method: "POST", url: "/mcp-ops", headers: forwarded, payload: {} })).statusCode, 401);
     assert.equal((await app.inject({ url: "/api/admin/me", headers: { ...forwarded, "x-forwarded-host": `${HOST}, other.test` } })).statusCode, 404);
     assert.ok(app.hasRoute({ method: "GET", url: "/api/site/metal-prices" }));
     assert.ok(!app.hasRoute({ method: "POST", url: "/api/ingest/items" }));

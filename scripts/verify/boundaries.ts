@@ -45,7 +45,7 @@ const ENGINE_ENTRIES: Record<string, string> = {
   "./operations/reconcile": "./src/operations/reconcile.ts",
   // The policy exam (TASK-1060) settles what the judges answered by the rule of the other question banks, and sits its
   // documents side by side.
-  "./pipeline/accuracy/exam": "./src/pipeline/accuracy/exam.ts",
+  "./pipeline/accuracy/exam": "./src/accuracy/exam.ts",
   "./lib/concurrency": "./src/lib/concurrency.ts",
   // Document recognition, bought per page from the provider of the site's models: the policy line has scans and annexes
   // read with it (TASK-1062).

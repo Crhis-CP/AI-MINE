@@ -1,5 +1,4 @@
-// production-scripts: a script the production image runs (setup's migrate and seed, verify's smoke, one-off
-// corrections such as retime-day-only) loads only what the image installs: Node's own modules and the
+// production-scripts: a script the production image runs (setup's migrate and seed, verify's smoke) loads only what the image installs: Node's own modules and the
 // dependencies of the package.json files above it, never devDependencies (Dockerfile: `npm prune --omit=dev`).
 // The tests pass because a development install has both (PIT-073), so this reads the imports instead.
 import assert from "node:assert/strict";
@@ -14,8 +13,6 @@ import { scratch, write } from "./helpers.ts";
 /** Scripts under scripts/ that run on a development machine or the verify executor, never in the image. */
 const EXEMPT: Record<string, string> = {
   "brand-icons.ts": "generates the brand icons with sharp, on a development machine",
-  "nameplates.ts": "generates the report nameplates with opentype.js, on a development machine",
-  "wordmark.ts": "generates the site lockup with opentype.js, on a development machine",
   "mcp-check.ts": "verify's smoke stage runs it on the executor (scripts/verify/run.ts); smoke.ts itself runs in the image",
   "check-handoff-sql.ts": "plans a hand-off's SQL against a test database before it is posted (TASK-0581), development machine only; it uses postgres",
 };

@@ -192,21 +192,17 @@
   "packages/backend/src/sources/types.ts": {
     "lint/suspicious/noExplicitAny": 2
   },
-  "scripts/eval-relations-core.ts": {
-    "lint/suspicious/noAssignInExpressions": 1
-  },
   "scripts/eval-selection.ts": {
     "lint/suspicious/noAssignInExpressions": 1
-  },
-  "scripts/regroup-events.ts": {
-    "lint/suspicious/noAssignInExpressions": 2
   },
   "tests/analyze-shutdown.test.ts": {
     "lint/suspicious/noExplicitAny": 1
   },
   "tests/analyze.test.ts": {
-    "lint/correctness/noUnusedImports": 1,
     "lint/suspicious/noExplicitAny": 3
+  },
+  "tests/category-recut.test.ts": {
+    "lint/correctness/noUnusedVariables": 1
   },
   "tests/publication.test.ts": {
     "lint/suspicious/noExplicitAny": 7

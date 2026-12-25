@@ -34,7 +34,7 @@
   → 入库与正文  packages/backend/src/content                      队列 content.extract-body
   → 评分与写作  packages/backend/src/editorial/analyze-article.ts 队列 content.analyze（调模型，结果只追加到 analyses 表）
   → 翻译        packages/backend/src/editorial/translate.ts       队列 content.translate
-  → 归组        packages/backend/src/events/engine.ts             队列 events.group（报道 → 事实 → 事件）
+  → 归组        packages/backend/src/events/group.ts              队列 events.group（报道 → 事实 → 事件）
   → 发布投影    packages/backend/src/publication/publish.ts       写 publication 下的公开表
   → 公开读取    packages/backend/src/publication
   → 接口        apps/api/src/routes
@@ -60,7 +60,7 @@
 | `admin` | 后台操作、账号与会话、审计；信源表的读写也在这里 |
 | `operations` | 告警、用量报告、备份、保留期清理、业务线暂停 |
 | `jobs` | 队列封装与任务编排 |
-| `pipeline` | 归组重写的影子代码和核对工具，多数待删 |
+| `accuracy` | 每周抽样核对和考试读数的算法 |
 
 引擎代码只能经 `packages/backend/src/policy` 和 `packages/backend/src/publication/policies.ts`、`packages/backend/src/publication/policies-reports.ts` 找法规模块，`scripts/verify/boundaries.ts` 会拦。
 
@@ -71,7 +71,7 @@
 ## 改之前要知道的三个机关
 
 1. **评分确认值。** 评分提示词和 `industry/selection.ts` 算出一个版本号；线上只在 `SELECTION_CONFIRMED_VERSION` 等于它时才评分。改一个字，线上就**悄悄停止评分**，直到发布时更新这个值。
-2. **登记表。** 新增一张表，要同时登记 `database/migration-inventory.json`、`database/roles/table-grants.json`、`scripts/verify/data-ownership-map.json`，并更新 `scripts/verify/tests/migration-inventory.test.ts`、`tests/db-role-matrix.test.ts`、`tests/db-role-plan.test.ts`。
+2. **登记表。** 新增一张表，要同时登记 `database/migration-inventory.json`、`database/roles/table-grants.json`，并更新 `scripts/verify/tests/migration-inventory.test.ts`、`tests/db-role-matrix.test.ts`、`tests/db-role-plan.test.ts`。
 3. **接口是严格的。** `packages/contracts/src/http` 里没登记的字段，后端多返回一个就报错。改了 v3 就跑 `npm run contracts:gen`。
 
 ## 一个词好几个意思

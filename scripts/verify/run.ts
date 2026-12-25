@@ -24,7 +24,6 @@ import path from "node:path";
 import { checkBoundaries } from "./boundaries.ts";
 import { checkLegacyZones, type Zone } from "./legacy-zones.ts";
 import { laterClock } from "./later-clock.ts";
-import { checkDataOwnership, OWNERSHIP_BASELINE, OWNERSHIP_MAP } from "./data-ownership.ts";
 import { git, type Log, openLog, probe, ROOT, run, capture, sha256, sha256File, start, stopAll, tryGit } from "./lib.ts";
 import { formatLint } from "./lint.ts";
 import { checkNames, checkOutputs, checkOutputTree, fetchSiteOutputs } from "./names.ts";
@@ -345,19 +344,6 @@ export const STAGES: Stage[] = [
     gate: true,
     quick: true,
     run: async ({ log }) => problems(checkNames(ROOT, trackedFiles()), log, "original name and marks only in the licence notices; no original brand image"),
-  },
-  {
-    name: "data-ownership",
-    quick: true,
-    run: async ({ log, base }) => {
-      const baseline = base ? tryGit(["show", `${base}:${OWNERSHIP_BASELINE}`]) : null;
-      const map = base ? tryGit(["show", `${base}:${OWNERSHIP_MAP}`]) : null;
-      const previous =
-        baseline && map
-          ? { baseline: JSON.parse(baseline), map: JSON.parse(map), readSource: (file: string) => tryGit(["show", `${base}:${file}`], ROOT, false) }
-          : undefined;
-      return problems(checkDataOwnership(ROOT, previous), log, "table owners, role catalogue and no-growth SQL inventory; retained UNKNOWN sites are unproved");
-    },
   },
   {
     name: "migrations-kept",

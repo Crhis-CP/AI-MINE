@@ -17,7 +17,7 @@ import { stopBoss } from "@amp/backend/jobs/queue";
 import { publishArticle } from "@amp/backend/publication/publish";
 import { loadTimeline } from "@amp/backend/publication/timeline";
 import { itemFeed } from "@amp/backend/publication/feeds";
-import { undoStoryMerge } from "../packages/backend/src/pipeline/events/story-merges.ts";
+import { undoStoryMerge } from "../packages/backend/src/events/story-merges.ts";
 
 /** Saturday noon UTC: off-peak, so the re-merge pass may call the judge. */
 const offPeak = new Date("2026-11-07T12:00:00Z");

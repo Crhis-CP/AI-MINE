@@ -13,6 +13,6 @@
 - 密钥扫描误报：本项目规则在该行写 `secret-scan:allow` 和理由，trufflehog 写 `trufflehog:ignore` 和理由。
 - `later-clock`：PR 里新写或改过的测试（改的是夹具，就找用它的测试），换一个更难的时刻再跑一遍：一年多以后、某月 1 日、北京时间零点半。测试进程、它启动的网页服务和浏览器、数据库的钟一起拨。红了，多半是测试把日子写死、代码却在看真实的钟（到那天起所有 PR 都过不了检查），或者“今天”和“刚才”各看了一次钟（零点过后那一阵必红）。改法：都从同一个“现在”往前往后数，并把它传给代码。
   - 只改了代码里跟日子有关的规则、没改测试的，它看不出来。改这类规则时请手工把全部测试跑一遍：上面那条命令前加 `VERIFY_LATER_TESTS=all`（约 20 分钟；也可以写几个文件名，逗号隔开）。一次改了 150 个以上测试文件的 PR，云端没时间再跑一遍，也要手工跑。`VERIFY_LATER_AT=2027-01-01T00:31+08:00` 换时刻。
-- 数据归属：`npm run check:data-ownership`；全部 SQL 位置报告 `node scripts/verify/data-ownership.ts --report`。新表要同时登记 `database/migration-inventory.json`、`database/roles/table-grants.json`、`data-ownership-map.json`。
+- 新表要同时登记 `database/migration-inventory.json` 和 `database/roles/table-grants.json`，漏了由迁移清单和角色测试报错。
 - 工作流 `.github/workflows/verify.yml` 的形状由 `toolchain` 阶段逐条核对（只读权限、锁定 SHA 的 action、不读密钥等），违规用例在 `tests/toolchain.test.ts`。推送镜像、演练、签发、盯公网的四个作业与 `release-revoke.yml` 按整体哈希锁定（规则 14），改了就要在同一个 PR 里更新哈希并走独立审查；它是防手滑的绊线，不是安全边界，能合并代码的人也能改哈希。镜像推送与发布见 `docs/runbooks/registry-release.md`。
 - 检查进程只看得到白名单里的环境变量（`run.ts` 的 `PASS_ENV`），拿不到任何真实凭据；测试不连外网、不调真实模型。

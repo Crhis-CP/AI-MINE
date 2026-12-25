@@ -16,7 +16,7 @@ import {
   lockSourceDateConfiguration,
   parseSourceDate,
 } from "@amp/backend/admin/sources";
-import { sql, type Db, type Tx, type Sql } from "../db.ts";
+import { sql, type Db, type Tx } from "../db.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { identityKeyForUrl } from "../lib/url.ts";
 import { sourceDateVerdict } from "./source-time.ts";
@@ -206,50 +206,6 @@ export async function commitDateObservation(
     sourceDateOutcome: "applied",
     metadataChanged: true,
     sourceTimeChanged,
-  };
-}
-
-/** Migration-only maintenance: preview writes nothing; each apply locks one material before choosing deletions. */
-export async function compactDateObservations(db: Sql, { apply = false }: { apply?: boolean } = {}) {
-  const materials = await db<{ article_id: string }[]>`SELECT DISTINCT article_id FROM content.source_date_observations ORDER BY article_id`;
-  const rows: { articleId: string; before: number; after: number; removable: number; bytes: number }[] = [];
-  for (const { article_id: articleId } of materials) {
-    const inspect = async (tx: Db) => {
-      if (apply) await tx`SELECT id FROM articles WHERE id = ${articleId} FOR UPDATE`;
-      const [current] = await tx<{ source_date_observation_id: string | null }[]>`SELECT source_date_observation_id FROM articles WHERE id = ${articleId}`;
-      const observed = await tx<{ id: string; revision: number; config_hash: string; semantic_hash: string; observed_at: Date; bytes: number }[]>`
-        SELECT id, revision, config_hash, semantic_hash, observed_at, pg_catalog.pg_column_size(o)::int AS bytes FROM content.source_date_observations o
-        WHERE article_id = ${articleId} ORDER BY revision, config_hash, observed_at, created_at, id`;
-      const same = (a: (typeof observed)[number] | undefined, b: (typeof observed)[number]) =>
-        a?.revision === b.revision && a.config_hash === b.config_hash && a.semantic_hash === b.semantic_hash;
-      const remove = observed.filter((row, i) => row.id !== current?.source_date_observation_id && same(observed[i - 1], row) && same(observed[i + 1], row));
-      if (apply) {
-        const latest = new Map(observed.map((row) => [`${row.revision}:${row.config_hash}`, row]));
-        for (const row of latest.values())
-          await tx`INSERT INTO content.source_date_observation_seen(article_id, revision, config_hash, last_observed_at)
-          VALUES (${articleId}, ${row.revision}, ${row.config_hash}, ${row.observed_at})
-          ON CONFLICT (article_id, revision, config_hash) DO UPDATE SET
-            last_observed_at = greatest(content.source_date_observation_seen.last_observed_at, EXCLUDED.last_observed_at), updated_at = now()`;
-        if (remove.length) await tx`DELETE FROM content.source_date_observations WHERE article_id = ${articleId} AND id IN ${tx(remove.map((row) => row.id))}`;
-      }
-      return {
-        articleId,
-        before: observed.length,
-        after: observed.length - (apply ? remove.length : 0),
-        removable: remove.length,
-        bytes: remove.reduce((n, row) => n + row.bytes, 0),
-      };
-    };
-    rows.push(apply ? await db.begin(inspect) : await inspect(db));
-  }
-  return {
-    apply,
-    totalRows: rows.reduce((n, row) => n + row.before, 0),
-    remainingRows: rows.reduce((n, row) => n + row.after, 0),
-    removableRows: rows.reduce((n, row) => n + row.removable, 0),
-    estimatedMB: rows.reduce((n, row) => n + row.bytes, 0) / 1024 ** 2,
-    topMaterials: [...rows].sort((a, b) => b.removable - a.removable || a.articleId.localeCompare(b.articleId)).slice(0, 10),
-    materials: rows,
   };
 }
 

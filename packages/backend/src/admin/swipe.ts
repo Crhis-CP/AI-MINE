@@ -119,9 +119,8 @@ export type SwipeTallyCard = { day: string; article_id: string; system: System }
 export type SwipeTallyAnswer = { day: string; article_id: string; answer: string | null };
 
 /**
- * The desk's counts of the Owner's answers against the system's decision at deal time. Pure, so the desk and the
- * read-only eval replay (scripts/eval-replay.ts) count the same way: `missed` = starred but not selected, `extra` =
- * selected but not starred, `widened` = blocked but answered yes or star. An answer taken back is not counted.
+ * The desk's counts of the Owner's answers against the system's decision at deal time. Pure:
+ * `missed` = starred but not selected, `extra` = selected but not starred, `widened` = blocked but answered yes or star. An answer taken back is not counted.
  */
 export function tallySwipe(cards: readonly SwipeTallyCard[], answers: readonly SwipeTallyAnswer[]) {
   const system = new Map(cards.map((row) => [`${row.day}:${row.article_id}`, row.system]));

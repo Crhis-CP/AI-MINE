@@ -22,7 +22,6 @@ import {
   TRANSLATION_MANIFEST_FORMAT,
   translationSourceManifest,
 } from "../packages/backend/src/editorial/translation-readiness.ts";
-import { translationTokenEstimate } from "../packages/backend/src/editorial/translation-schedule.ts";
 import { buildApp } from "./site-app.ts";
 
 const T = tag();
@@ -151,18 +150,6 @@ test("twenty short paragraphs take at most five requests, and every block equals
   // The worker asked again (a repair duplicate) finds every block saved.
   assert.equal((await translateArticle(articleId, 1)).status, "translated");
   assert.equal(requests.length - start, 1, "a finished translation asks nothing again");
-  // The sample for the delivery record: the cost report's plan for the same body and for typical news paragraphs.
-  const typical = Array.from({ length: 20 }, (_, i) => `<p>${`Paragraph ${i}: the copper miner reported quarterly output and guidance. `.repeat(6)}</p>`).join(
-    "",
-  );
-  console.log(
-    `TRANSLATION_PACK_SAMPLE=${JSON.stringify({
-      shortBlocks: plan.segments.length,
-      shortRequests: translationTokenEstimate(html, 1000).calls,
-      typicalBlocks: translationSourceManifest(typical).segments.length,
-      typicalRequests: translationTokenEstimate(typical, 1000).calls,
-    })}`,
-  );
 });
 
 test("one bad block in a batch is bought again alone; the others keep the batch answer", async () => {

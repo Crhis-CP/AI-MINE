@@ -1,5 +1,5 @@
 {
-  "roles": ["public_read", "feedback_write", "private_ops", "auth", "worker", "migrate", "backup", "ops_read"],
+  "roles": ["public_read", "feedback_write", "private_ops", "auth", "worker", "migrate", "backup"],
   "tables": {
     "admin_sessions": {
       "module": "identity",
@@ -922,8 +922,7 @@
       "access": "business",
       "publicColumns": [],
       "permissions": {
-        "worker": ["SELECT", "INSERT", "UPDATE"],
-        "ops_read": ["SELECT"]
+        "worker": ["SELECT", "INSERT", "UPDATE"]
       }
     },
     "ops.visit_salts": {

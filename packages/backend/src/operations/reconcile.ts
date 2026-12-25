@@ -10,17 +10,12 @@ import { beijingDay, beijingStamp, sendAlert } from "../notify/feishu.ts";
 import { sourceIdsOnLane } from "../admin/sources.ts";
 import { countDiscovered } from "../content/materials.ts";
 import { scoredRelevantArticles } from "../enrichment/records.ts";
-import { queueOperationalSnapshot } from "../jobs/operational-snapshot.ts";
-import { articleLinkCoverage } from "../pipeline/entities/store.ts";
-import type { DatelineKind } from "../pipeline/understand/dateline.ts";
-import { articleCheckSummary, articleObserveEnabled, observeQueue } from "../pipeline/understand/observe.ts";
 import { type AccountDaysLeft, accountDaysLeft } from "../providers/account-balance.ts";
 // The admin overview (TASK-0775) reads the model money through this module: the backend package takes no new exports.
 export { accountDaysLeft, modelSpendDays, recentDailySpend } from "../providers/account-balance.ts";
 import { type FreshnessRow, freshnessRows, notPublicAmong, publicationFlow, translationLag } from "../publication/items.ts";
 import { countUnjudgedPublications } from "../publication/publish.ts";
 import { accountOutHours } from "../providers/receipts.ts";
-import { type ShadowHeadline, shadowHeadline } from "../pipeline/events/agreement.ts";
 import { sourceHealth } from "../sources/health.ts";
 
 /**
@@ -55,39 +50,7 @@ export interface Reconciliation {
   unjudgedPublic?: number | null;
   /** On Mondays, the week before: how long after the source items reached readers (TASK-0782). */
   freshness?: Freshness | null;
-  /** The event rules in shadow (pipeline/events/agreement.ts); null when they wrote nothing that day or could not be read. */
-  shadow?: ShadowHeadline | null;
-  /** The per-article shadow, which changes nothing readers see. Absent in days stored before it existed. */
-  articleChecks?: ArticleCheckCounts;
 }
-
-/**
- * The per-article shadow's numbers for a day (pipeline/understand/observe.ts), or `unreadable` when reading them failed,
- * which never costs the rest of the message. `judged`: articles with a checkable judgement that day; `checked`: those
- * with a check; `linked`: those with at least one company found; `library`: entities in the library (0: not seeded).
- * Of the figure findings the soft class is counted, and the articles with a misscaled amount are named (175亿 for "175
- * millones", TASK-1030); the rest of the hard class is left out until a labelled sample shows how often it is right
- * (design L, review F7).
- */
-export type ArticleCheckCounts =
-  | { unreadable: true }
-  | {
-      /** Whether the switch (observe.articles) was on when the numbers were read. */
-      on: boolean;
-      judged: number;
-      checked: number;
-      linked: number;
-      library: number;
-      /** Whether the worker may read entities.relations; absent in days stored before that table existed. */
-      relationsReadable?: boolean;
-      softFlags: number;
-      softArticles: number;
-      /** Articles whose copy has the source's digits at another scale; absent in days stored before it was counted. */
-      misscaled?: string[];
-      datelines: Record<DatelineKind, number>;
-      /** Failed jobs the shadow's queue still keeps (pg-boss keeps finished jobs a week); null when the queue was not read. */
-      failedJobs: number | null;
-    };
 
 /** The model steps a news report waits on before it may be published (TASK-0780): only these being out of money excuses lateness. */
 export const JUDGEMENT_STEPS = ["prefilter_article", "score_article", "understand_article"] as const;
@@ -158,42 +121,6 @@ export function freshnessOf(rows: readonly FreshnessRow[], outHours: ReadonlySet
   };
 }
 
-/** The shadow's numbers, each read through the module that owns it; any failure is logged and told in one line. */
-async function articleCheckCounts(start: Date, end: Date): Promise<ArticleCheckCounts> {
-  try {
-    const on = await articleObserveEnabled({ maxAgeMs: 0 });
-    const checks = await articleCheckSummary(start, end);
-    const coverage = await articleLinkCoverage(checks.articles);
-    let failedJobs: number | null = null;
-    try {
-      const queues = (await queueOperationalSnapshot()) as unknown as Array<{ name: string; state: string; count: number }>;
-      failedJobs = queues.find((row) => row.name === observeQueue.name && row.state === "failed")?.count ?? 0;
-    } catch (error) {
-      console.warn(
-        JSON.stringify({ level: "warn", msg: "article check queue unreadable", error: (error instanceof Error ? error.message : String(error)).slice(0, 300) }),
-      );
-    }
-    return {
-      on,
-      judged: checks.judged,
-      checked: checks.articles.length,
-      linked: coverage.linked,
-      library: coverage.library,
-      relationsReadable: coverage.relationsReadable,
-      softFlags: checks.softFlags,
-      softArticles: checks.softArticles,
-      misscaled: checks.misscaled,
-      datelines: checks.datelines,
-      failedJobs,
-    };
-  } catch (error) {
-    console.warn(
-      JSON.stringify({ level: "warn", msg: "article check counts unreadable", error: (error instanceof Error ? error.message : String(error)).slice(0, 300) }),
-    );
-    return { unreadable: true };
-  }
-}
-
 export async function reconcile(now = Date.now()): Promise<Reconciliation> {
   const today = beijingDate(now),
     day = addDays(today, -1),
@@ -239,13 +166,7 @@ export async function reconcile(now = Date.now()): Promise<Reconciliation> {
   // A report needs an hour to be translated before it counts as late.
   const translation = await translationLag(start, new Date(Math.min(end.getTime(), now - 3600_000)));
   const balance = await accountDaysLeft(now);
-  // The shadow's numbers never hold up the message: unreadable, they are left out and the reason is logged.
-  const shadow = await shadowHeadline(start, end).catch((error: unknown) => {
-    console.error("[reconcile] event shadow numbers unavailable:", error);
-    return null;
-  });
-  const articleChecks = await articleCheckCounts(start, end);
-  // The two external checks never hold up the message either: unreadable, each is left out and logged.
+  // The two checks below never hold up the message: unreadable, each is left out and logged.
   const warn = (what: string) => (error: unknown) => {
     console.warn(JSON.stringify({ level: "warn", msg: `${what} unreadable`, error: (error instanceof Error ? error.message : String(error)).slice(0, 300) }));
     return null;
@@ -273,8 +194,6 @@ export async function reconcile(now = Date.now()): Promise<Reconciliation> {
     flow: { collected, public: shown.public, selected: shown.selected, scoredNotPublic },
     translation,
     balance,
-    shadow: shadow?.rows ? shadow : null,
-    articleChecks,
     unjudgedPublic,
     ...(freshness !== undefined ? { freshness } : {}),
   };
@@ -296,44 +215,6 @@ function balanceLine(b: AccountDaysLeft): string {
   }
   const lasts = b.days === null ? "" : b.days < 1 ? "，按近 7 天的用量不到 1 天就会用完" : `，按近 7 天的用量约够 ${b.days} 天`;
   return `模型余额 ${b.service}：${b.yuan.toFixed(0)} 元${lasts}`;
-}
-
-/** Below this share of the day's judged articles checked, the shadow is said to be behind. */
-const CHECKED_SHARE = 0.9;
-
-/**
- * The per-article shadow in a few lines, counts only. With the switch off it says so, so a stopped check never looks
- * like one that broke; with it on, a check that falls behind the day's judgements or leaves failed jobs is pointed out.
- * The soft figure class is what the check is unsure of; misscaled amounts of either class are named instead of counted.
- */
-function articleCheckLines(c: Reconciliation["articleChecks"]): string[] {
-  if (!c) return [];
-  if ("unreadable" in c) return ["单篇核对：今天的计数读取失败（不影响上面的数字），见 worker 日志"];
-  if (!c.on) return ["单篇核对：开关关着（observe.articles），没有核对"];
-  const lines: string[] = [];
-  if (c.judged || c.checked)
-    lines.push(
-      `单篇核对（只记录，读者看不到）：昨天判断 ${c.judged} 条，核对了 ${c.checked} 条，认出至少一家公司的 ${c.linked} 条（${percent(c.linked, c.checked)}）${c.library ? "" : "；公司库还没导入，认出的公司没有存下"}`,
-    );
-  const behind = c.checked < c.judged * CHECKED_SHARE;
-  if (c.relationsReadable === false) lines.push("矿山关系表还没给 worker 授权：迁移后要重新执行一次角色授权，见 docs/runbooks/article-observe.md");
-  if (behind || c.failedJobs) {
-    const what = [
-      ...(behind ? [`开关开着，昨天判断的 ${c.judged} 条只核对了 ${c.checked} 条`] : []),
-      ...(c.failedJobs ? [`队列里有 ${c.failedJobs} 个失败任务`] : []),
-    ];
-    lines.push(`单篇核对需要看一下：${what.join("；")}，见后台“运行”页和 worker 日志`);
-  }
-  if (c.misscaled?.length)
-    lines.push(
-      `金额可能差了量级，请对照原文看一眼，错了再改：${c.misscaled.length} 条（${c.misscaled.slice(0, 5).join("、")}${c.misscaled.length > 5 ? " 等" : ""}）`,
-    );
-  if (c.checked)
-    lines.push(
-      `数字核对（只标记，不改稿）：程序拿不准的数字或日期 ${c.softFlags} 处（${c.softArticles} 条）`,
-      `电头：新闻稿 ${c.datelines.release_wire} 条，通讯社 ${c.datelines.news_agency} 条，只写地点和日期 ${c.datelines.unmarked} 条`,
-    );
-  return lines;
 }
 
 /** The week's lateness in two lines: the share on time, then where the late ones came from. */
@@ -366,7 +247,6 @@ export function reconcileLines(r: Reconciliation): string[] {
       ? `译文：该有中文译文的外文稿 ${r.translation.due} 条，还没有的 ${r.translation.missing} 条（${percent(r.translation.missing, r.translation.due)}）`
       : "译文：昨天没有需要翻译的外文稿",
   );
-  lines.push(...articleCheckLines(r.articleChecks));
   if (r.unjudgedPublic !== undefined)
     lines.push(
       r.unjudgedPublic === null
@@ -377,11 +257,6 @@ export function reconcileLines(r: Reconciliation): string[] {
     );
   lines.push(...r.balance.map(balanceLine));
   if (r.freshness) lines.push(...freshnessLines(r.freshness));
-  if (r.shadow)
-    lines.push(
-      `事件新规则试运行（读者看不到）：归组 ${r.shadow.rows} 篇，其中按规则试判 ${r.shadow.judged} 篇；判为同一件事 ${r.shadow.sameFact} 篇，与现在的归组一致 ${r.shadow.agree} 篇；` +
-        `仍待模型判断 ${r.shadow.undecided} 篇（${percent(r.shadow.undecided, r.shadow.judged)}）；估计切换后这 ${r.shadow.rows} 篇至少调用模型 ${r.shadow.forecast} 次；另有复核和事件合并的调用，取决于模型回答；现网调用过模型的 ${r.shadow.liveCalled} 篇${r.shadow.otherModeRows ? `；另有 ${r.shadow.otherModeRows} 篇按另一种比较方式记录，未计入` : ""}`,
-    );
   return lines;
 }
 

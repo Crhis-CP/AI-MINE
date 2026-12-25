@@ -2,12 +2,12 @@ import { invalidateHistoricalBackgrounds } from "./historical-background-store.t
 // Merging stories: facts and heat evidence move into the surviving story, and the old
 // public id keeps answering as an alias. Editors merge from the admin; grouping merges when two
 // stories turn out to be one (consolidate in group.ts). Every merge leaves a row of what it moved
-// (pipeline/events/story-merges.ts), which is what its undo goes by.
+// (events/story-merges.ts), which is what its undo goes by.
 import { sql, type Db } from "../db.ts";
 import { audit } from "../admin/auth.ts";
 import { QUEUES } from "../jobs/queue.ts";
 import { enqueueJob as enqueue } from "../jobs/module-queues.ts";
-import { keptApart, recordStoryMerge } from "../pipeline/events/story-merges.ts";
+import { keptApart, recordStoryMerge } from "./story-merges.ts";
 import { publishArticle } from "../publication/publish.ts";
 import { captureEventWithdrawal } from "./group.ts";
 

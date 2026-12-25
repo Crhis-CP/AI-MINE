@@ -4,9 +4,7 @@
 
 /**
  * Visible characters a page's text layer needs to count as text. 20 is a guess that nothing has tested yet: of the 161
- * PDF pages among the policy exam's originals none has between 1 and 99 characters. Measurements N1 and N2
- * (scripts/measure/package2/policy-pdf.sql, docs/runbooks/package2-measurements.md) count the archive at 10, 20, 50 and
- * 100 characters.
+ * PDF pages among the policy exam's originals none has between 1 and 99 characters.
  */
 export const PDF_TEXT_MIN_CHARS = 20;
 
@@ -22,11 +20,9 @@ export const PDF_IMAGE_AREA_MIXED = 0.25;
 
 /** `text`: read from the text layer. `scan`: nothing on it is read as text. `mixed`: text read, and the page recognised as well. */
 export type PdfPageKind = "text" | "scan" | "mixed";
-/** `text`: every page is text. `scan`: every page is a scan. `mixed`: anything else. */
-export type PdfDocumentKind = "text" | "scan" | "mixed";
 
 export interface PdfPageFacts {
-  /** Characters of the page's text layer other than white space, counted as measurement N1 counts them (`pdfTextCounts`). */
+  /** Characters of the page's text layer other than white space, as `pdfTextCounts` counts them. */
   textChars: number;
   /** U+FFFD replacement characters on the text layer, the mark of a lost font mapping (`pdfTextCounts`). */
   replacementChars: number;
@@ -42,25 +38,15 @@ const count = (value: number, name: string) => {
   if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(`${name} must be a whole number of characters, got ${value}`);
 };
 
-/**
- * The white space measurement N1 removes before counting, so that the threshold means the same here as there. N1 uses
- * PostgreSQL's `\s` on the production database: PostgreSQL 17 on Alpine (docker-compose.yml) with the image's default
- * locale (en_US.utf8, libc provider), where `\s` is musl's iswspace: the six ASCII white-space characters, U+0085,
- * U+2000 to U+2006, U+2008 to U+200A, U+2028, U+2029, U+205F and U+3000. No-break spaces (U+00A0, U+2007, U+202F),
- * U+1680 and U+FEFF are characters there, and so here; JavaScript's \s would remove them. (On glibc `\s` has U+1680
- * instead of U+0085; under a C locale it has only the six ASCII characters.)
- */
-const N1_WHITE_SPACE = /[\t\n\v\f\r \u0085\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000]/u;
+/** White space a page's count leaves out. No-break spaces (U+00A0, U+2007, U+202F), U+1680 and U+FEFF count as characters, though JavaScript's \s would remove them. */
+const PAGE_WHITE_SPACE = /[\t\n\v\f\r \u0085\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000]/u;
 
-/**
- * The text counts of one page exactly as measurement N1 counts them: code points other than N1's white space, and the
- * U+FFFD among them. NUL, which N1 cannot see (PostgreSQL text cannot hold it), is an ordinary character here.
- */
+/** The text counts of one page: code points other than white space, and the U+FFFD among them. */
 export function pdfTextCounts(text: string): Pick<PdfPageFacts, "textChars" | "replacementChars"> {
   let textChars = 0,
     replacementChars = 0;
   for (const char of text) {
-    if (N1_WHITE_SPACE.test(char)) continue;
+    if (PAGE_WHITE_SPACE.test(char)) continue;
     textChars++;
     if (char === "\uFFFD") replacementChars++;
   }
@@ -78,12 +64,4 @@ export function pdfPageKind(page: PdfPageFacts): PdfPageKind {
   if (!Number.isFinite(page.imageArea) || page.imageArea < 0) throw new RangeError(`imageArea must be a share of the page area, got ${page.imageArea}`);
   if (page.replacementChars > 0 || page.textChars < PDF_TEXT_MIN_CHARS) return "scan";
   return page.imageArea >= PDF_IMAGE_AREA_MIXED ? "mixed" : "text";
-}
-
-/** What a whole PDF is, from the kinds of its pages in order. A PDF has at least one page. */
-export function pdfDocumentKind(pages: readonly PdfPageKind[]): PdfDocumentKind {
-  if (!pages.length) throw new RangeError("A PDF has at least one page");
-  if (pages.every((page) => page === "text")) return "text";
-  if (pages.every((page) => page === "scan")) return "scan";
-  return "mixed";
 }

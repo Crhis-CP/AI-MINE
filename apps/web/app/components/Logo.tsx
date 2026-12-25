@@ -1,5 +1,5 @@
 // The site's wordmark: the five-arm galaxy mark and the site name (industry/site.ts) set as one gold logotype
-// (industry/brand/lockup*.svg, made by scripts/wordmark.ts; DEC-78 logo, Owner 2026-11-05: the name in
+// (industry/brand/lockup*.svg; DEC-78 logo, Owner 2026-11-05: the name in
 // gradient gold, the mark no smaller than the name). Cached SVG files, not inlined paths; the theme picks
 // the light or dark cut, and below 24px the small-size cut (deeper gold, solid core) serves both. Also the loader dots.
 import { SITE } from "@amp/industry/site";

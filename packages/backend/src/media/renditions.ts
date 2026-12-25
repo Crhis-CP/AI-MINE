@@ -13,13 +13,3 @@ export const IMAGE_WIDTHS = {
   "image-1200": 1200,
   "image-1600": 1600,
 } as const;
-
-export type ProxyMode = keyof typeof IMAGE_WIDTHS;
-export type ResponsiveImageKind = "avatar" | "card" | "body" | "hero";
-
-export const RESPONSIVE_MODES = {
-  avatar: ["avatar-48", "avatar-96"],
-  card: ["image-336", "image-720"],
-  body: ["image-720", "image-1200", "image-1600"],
-  hero: ["image-720", "image-1200", "image-1600"],
-} as const satisfies Record<ResponsiveImageKind, readonly ProxyMode[]>;

@@ -61,12 +61,6 @@ test("the unified API and web fixture uses distinct local endpoints and never ad
   assert.notEqual(envs.api.SESSION_SECRET, input.SESSION_SECRET);
   assert.notEqual(envs.api.PUBLIC_RATE_LIMIT_SECRET, input.PUBLIC_RATE_LIMIT_SECRET);
   assert.deepEqual(webEnvironmentProblems(envs.web), []);
-  const validate = spawnSync(process.execPath, [`${ROOT}/scripts/verify/site-process.ts`, "validate"], {
-    env: { DATABASE_URL: input.DATABASE_URL },
-    timeout: 2000,
-  });
-  assert.equal(validate.error, undefined);
-  assert.equal(validate.status, 0);
   assert.throws(() => siteChildEnvironments({ ...input, API_BASE_URL: input.SITE_URL }), /distinct/);
   const credentialed = new URL("http://localhost:3001");
   credentialed.username = "user";

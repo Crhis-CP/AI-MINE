@@ -60,7 +60,7 @@ import { ensureQueue, QUEUES } from "../jobs/queue.ts";
 import { enqueueJob as enqueue } from "../jobs/module-queues.ts";
 import { publishArticleTx } from "../publication/publish.ts";
 import { mergeStoryInto } from "./merge.ts";
-import { keptApart, separated, separatedPairs } from "../pipeline/events/story-merges.ts";
+import { keptApart, separated, separatedPairs } from "./story-merges.ts";
 import { pickRepresentative } from "../publication/representative.ts";
 import {
   type DecisionCandidate,
@@ -369,44 +369,6 @@ async function vectorsFor(items: Array<{ id: string; text: string; revision?: nu
   }
   if (vectorCache.size > 30_000) vectorCache.clear();
   return out;
-}
-
-/**
- * Embeds every report of the recall window that has no stored vector yet, within the embedding
- * budget (waiting when it is exhausted). Run before a deploy that changes the embedded text or
- * before a regroup, so the first grouping job does not spend its retries on the backlog.
- */
-export async function warmRecallWindow(onProgress?: (done: number, total: number) => void): Promise<{ total: number; embedded: number }> {
-  if (!embeddingsAvailable()) return { total: 0, embedded: 0 };
-  // Reports waiting for a regroup included: each counts again once its turn comes.
-  const ids = [...new Set((await recallPool(true)).map((r) => r.article_id))];
-  const texts = await reportTexts(ids);
-  const items = ids.map((id) => ({ id, text: texts.get(id) ?? "" })).filter((x) => x.text);
-  const stored = new Set(
-    (
-      await sql<{ ref_id: string; text_hash: string }[]>`
-    SELECT ref_id, text_hash FROM embeddings WHERE kind = 'article' AND ref_id = ANY(${items.map((i) => i.id)})`
-    ).map((r) => `${r.ref_id}:${r.text_hash}`),
-  );
-  const missing = items.filter((i) => !stored.has(`${i.id}:${sha256(i.text)}`));
-  let done = 0;
-  for (let i = 0; i < missing.length; i += 100) {
-    const batch = missing.slice(i, i + 100);
-    for (;;) {
-      try {
-        await ensureEmbeddings("article", batch);
-        break;
-      } catch (error) {
-        // The worker may be embedding the same texts for a live grouping job: that batch is covered.
-        if (error instanceof ReceiptBusyError) break;
-        if (!(error instanceof BudgetExceededError)) throw error;
-        await new Promise((r) => setTimeout(r, (error.retryAfterSeconds + 1) * 1000));
-      }
-    }
-    done += batch.length;
-    onProgress?.(done, missing.length);
-  }
-  return { total: items.length, embedded: missing.length };
 }
 
 function cosine32(a: Float32Array, b: Float32Array): number {
@@ -1041,22 +1003,16 @@ async function storyRoot(storyId: number, db?: Db): Promise<StoryRoot | null> {
   };
 }
 
-/**
- * `trial`: the call of a dry run. It is an evaluation, with receipts of its own: a trial whose answer was lost is never
- * resumed as the real merge job (admin/runs.ts resumeReceiptWork), and its answer is not the real merge's answer.
- */
 async function judgeStories(
   capability: "group" | "groupReview",
   a: StoryRoot,
   b: StoryRoot,
-  trial = false,
 ): Promise<{ relation: Relation; confidence: number; difference: string; receiptId: number }> {
   const prepared = await relationInput([a.report, b.report], PAIR_SYSTEM, () => pairUser(a.report, b.report));
   const res = await chatJson({
     model: await modelFor(capability),
     purpose: capability === "group" ? "group_story" : "group_story_review",
     subject: `story:${a.storyId}:${b.storyId}`,
-    ...(trial ? { usagePurpose: "evaluation" as const } : {}),
     promptVersion: RELATE_PROMPT_VERSION,
     system: PAIR_SYSTEM,
     ...prepared,
@@ -1097,7 +1053,7 @@ async function liveStory(id: number): Promise<number | null> {
 export interface Consolidation {
   from: number;
   into: number;
-  /** Both models see one story (in a dry run: would merge). */
+  /** Both models see one story. */
   merge: boolean;
   first: Relation;
   second: Relation | null;
@@ -1114,9 +1070,8 @@ export interface Consolidation {
  * directly, the earliest against each of the others, and a story merges into the earliest only when
  * the judge and then the review model both see one occurrence or a direct development: a report tied
  * to two different events (a comparison, a roundup) cannot fuse them on its own.
- * A dry run asks the same questions as a trial (judgeStories) and changes no story.
  */
-export async function consolidate(storyIds: number[], opts: { dryRun?: boolean } = {}): Promise<Consolidation[]> {
+export async function consolidate(storyIds: number[]): Promise<Consolidation[]> {
   const live = new Set<number>();
   for (const id of storyIds) {
     const s = await liveStory(id);
@@ -1142,7 +1097,7 @@ export async function consolidate(storyIds: number[], opts: { dryRun?: boolean }
       fromReport: other.report.articleId!,
       intoReport: anchor.report.articleId!,
     };
-    const first = await judgeStories("group", anchor, other, opts.dryRun === true);
+    const first = await judgeStories("group", anchor, other);
     await completeReceipt(sql, first.receiptId);
     if (!firmlyTied(first.relation, first.confidence)) {
       out.push({ ...base, merge: false, first: first.relation, second: null, difference: first.difference });
@@ -1151,22 +1106,21 @@ export async function consolidate(storyIds: number[], opts: { dryRun?: boolean }
     // Near-identical roots of one Beijing day in no conflicting country need no second call (reviewUnneeded);
     // the judge filled both reports' original time and country above.
     if (reviewUnneeded(await reportSimilarity(anchor.report, other.report), anchor.report, other.report)) {
-      if (!opts.dryRun)
-        await mergeStoryInto(
-          other.storyId,
-          anchor.storyId,
-          `同一事件（${first.relation}，近乎相同免复核）：${other.report.title}｜${anchor.report.title}`,
-          "grouping",
-          (tx) => assertRuntimeControl(tx, control),
-        );
+      await mergeStoryInto(
+        other.storyId,
+        anchor.storyId,
+        `同一事件（${first.relation}，近乎相同免复核）：${other.report.title}｜${anchor.report.title}`,
+        "grouping",
+        (tx) => assertRuntimeControl(tx, control),
+      );
       out.push({ ...base, merge: true, first: first.relation, second: null, difference: first.difference });
       continue;
     }
     // The review model reads the pair the other way round.
-    const second = await judgeStories("groupReview", other, anchor, opts.dryRun === true);
+    const second = await judgeStories("groupReview", other, anchor);
     await completeReceipt(sql, second.receiptId);
     const merge = firmlyTied(second.relation, second.confidence, STORY_REVIEW_MIN_CONFIDENCE);
-    if (merge && !opts.dryRun) {
+    if (merge) {
       await mergeStoryInto(
         other.storyId,
         anchor.storyId,
@@ -1286,7 +1240,7 @@ const waitingError = (error: unknown) =>
  * during the provider's peak hours only rule merges run and pairs that need the judge wait for an off-peak run
  * (half price; the 72-hour window is far longer than a peak window).
  */
-export async function remergeSingleReportFacts(opts: { maxCalls?: number; dryRun?: boolean; now?: Date } = {}): Promise<RemergeResult> {
+export async function remergeSingleReportFacts(opts: { maxCalls?: number; now?: Date } = {}): Promise<RemergeResult> {
   // Judged before every judge call, not only at the start (TASK-0579): a run that starts just before a peak window
   // must not keep calling into it.
   const peakNow = () => offPeakWait(opts.now) !== null;
@@ -1394,7 +1348,7 @@ export async function remergeSingleReportFacts(opts: { maxCalls?: number; dryRun
       // Certain duplicates (same title or document, same day, near-identical) move without a model call.
       if (certainDuplicate(partner.score, own.report, target.report)) {
         const rule = { relation: "SAME_OCCURRENCE" as Relation, confidence: 1, receiptId: null, score: partner.score };
-        if (opts.dryRun || (await move(single, own, target, rule, control))) {
+        if (await move(single, own, target, rule, control)) {
           out.merged.push({ articleId: single.article_id, fromFactId: single.fact_id, intoFactId: target.factId });
           out.ruled = (out.ruled ?? 0) + 1;
           moved.add(single.fact_id);
@@ -1413,8 +1367,8 @@ export async function remergeSingleReportFacts(opts: { maxCalls?: number; dryRun
       const verdict = await confirmMerge(single.article_id, own.report, target);
       if (verdict.reused) out.calls--;
       const same = verdict.relation === "SAME_OCCURRENCE" && firmlyTied(verdict.relation, verdict.confidence);
-      if (!same || opts.dryRun) await completeReceipt(sql, verdict.receiptId);
-      if (same && (opts.dryRun || (await move(single, own, target, { ...verdict, score: partner.score }, control)))) {
+      if (!same) await completeReceipt(sql, verdict.receiptId);
+      if (same && (await move(single, own, target, { ...verdict, score: partner.score }, control))) {
         out.merged.push({ articleId: single.article_id, fromFactId: single.fact_id, intoFactId: target.factId });
         moved.add(single.fact_id);
         grown.add(target.factId);

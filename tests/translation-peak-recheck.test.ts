@@ -21,7 +21,7 @@ import { enqueue, QUEUES, stopBoss } from "@amp/backend/jobs/queue";
 import { publishArticle } from "@amp/backend/publication/publish";
 import { OFF_PEAK_WAIT } from "@amp/backend/providers/llm";
 import { SOURCE_PURPOSES } from "@amp/contracts/source-policy";
-import { translationDeferralOptions, translationJobOptions, translationPeakWait } from "../packages/backend/src/editorial/translation-schedule.ts";
+import { translationDeferralOptions, translationPeakWait } from "../packages/backend/src/editorial/translation-schedule.ts";
 import { changeOwnerLaneControls, listLaneControls } from "../packages/backend/src/operations/lane-controls.ts";
 
 const T = tag();
@@ -75,11 +75,10 @@ async function article(opts: { selected?: boolean; paragraphs?: number; historic
       ${scopeVersion}, ${[await scopeReceipt(articleId)]}, ${sql.json(scopeOutput)})`;
   await completeMaterialGrouping(articleId, 1, { addsValue: selected, reason: "合成归组" }, null);
   await publishArticle(articleId, { releasedAt: new Date(Date.now() - 60_000) });
-  // Backlog: past the two-day live window (TASK-0676), queued off-peak as the backfill queues a non-selected item
-  // (publication no longer does, TASK-0769).
+  // Backlog: past the two-day live window (TASK-0676), so the worker judges whether it waits.
   if (opts.backlog) {
     await sql`UPDATE articles SET discovered_at = now() - interval '3 days' WHERE id=${articleId}`;
-    await enqueue(QUEUES.translate, { articleId, lane: "news" }, translationJobOptions(articleId, false, OFF_PEAK));
+    await enqueue(QUEUES.translate, { articleId, lane: "news" }, { singletonKey: `later:${articleId}`, priority: -2 });
   }
   return articleId;
 }

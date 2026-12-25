@@ -2,7 +2,7 @@ import { modelSourceDate, modelSourceDateLabel } from "./source-time.ts";
 export { latestPrefilterAuditJudgments, prefilterAuditAnalysisCopies, swipeJudgments, type SwipeJudgment } from "../enrichment/records.ts";
 import { ModelContentFiltered } from "../providers/model-fallback.ts";
 import { evaluateSourcePolicy, readCurrentSourcePolicy } from "../admin/sources.ts";
-import { prepareNewsFallback, type NewsFallbackInput } from "../providers/news-fallback.ts";
+import type { NewsFallbackInput } from "../providers/news-fallback.ts";
 import type { RuntimeControlSnapshot } from "../operations/lane-controls.ts";
 // The prompt steps of an article's judgement and their versions, schemas and input builders. The order they run in
 // and the commit of the result are analyzeArticle's (analyze-article.ts); this file is the step library it calls,
@@ -21,12 +21,10 @@ import type { RuntimeControlSnapshot } from "../operations/lane-controls.ts";
 //      topics and the event grouping need; it runs beside the scoring.
 // Material with only a title or a feed summary has its article page fetched before it is judged.
 import { z } from "zod";
-import { CATEGORY_KEYS, toPublicApiCategory, type CategoryKey } from "@amp/contracts/taxonomy";
-/** For scripts that run in the production image, which installs @amp/backend but not @amp/contracts (scripts/eval-model-steps.ts). */
-export { toPublicApiCategory };
+import { CATEGORY_KEYS, toPublicApiCategory } from "@amp/contracts/taxonomy";
 import { CATEGORY_LABELS } from "@amp/industry/taxonomy";
 import { wordingProblems } from "./wording.ts";
-import { type FigureChange, settleFigures } from "../pipeline/understand/figure-copy.ts";
+import { type FigureChange, settleFigures } from "./figure-copy.ts";
 import { attentionScore, meetsThreshold, NOISE_TYPES, SELECTION, scoreMean, scoreSettled, type ScoreAxes } from "@amp/industry/selection";
 import { analysisPromptLayout, config, isProduction, selectionRuleset, type AnalysisPromptLayout, type SelectionRuleset } from "../config.ts";
 import { sql } from "../db.ts";
@@ -34,15 +32,7 @@ import { chatJson, chatUserText, modelSpecFor, ModelOutputError, type ChatPrefix
 import { ProviderRejectedError, ReceiptUnknownError } from "../providers/receipts.ts";
 import { collapseWhitespace, normalizedUppercase, usableSourceText, originalPostCopy } from "../lib/text.ts";
 import { modelFor } from "./models.ts";
-import {
-  buildMaterial,
-  firstImagePart,
-  firstInputImage,
-  postEvidenceText,
-  analysisInputIdentity,
-  loadAnalyzeInput,
-  type AnalyzeInputArticle,
-} from "./input.ts";
+import { buildMaterial, firstImagePart, firstInputImage, postEvidenceText, loadAnalyzeInput, type AnalyzeInputArticle } from "./input.ts";
 import { pageFetchable } from "../content/extract.ts";
 import { shutdownSignal } from "../jobs/queue.ts";
 import {
@@ -79,10 +69,8 @@ import {
   scoreConfirmationVersion,
   scoreStandardVersion,
   scoreSystem,
-  sharedAnalysisSystem,
   sharedMaterial,
   sharedRequest,
-  sharedSystemWithScoreRules,
   STRUCTURE_CONFIG,
   type AnalysisStep,
 } from "./analysis-layout.ts";
@@ -226,9 +214,9 @@ const publisherContext = (a: AnalyzeInputArticle) => [...publisherLines(a), `【
 /**
  * The score input: no publisher hints, the confirmed original date with its actual precision, the
  * original title (items are scored before any Chinese copy exists) and the whole body. The shared layout's material
- * carries no publisher either, and its score instruction adds none.
+ * carries no publisher either, and its score instruction adds none. Exported for the rule set tests.
  */
-function scoreRequest(a: AnalyzeInputArticle, layout: AnalysisPromptLayout, ruleset: SelectionRuleset = selectionRuleset()): StepRequest {
+export function scoreRequest(a: AnalyzeInputArticle, layout: AnalysisPromptLayout, ruleset: SelectionRuleset = selectionRuleset()): StepRequest {
   if (layout === "shared") return sharedRequest(sharedMaterial(a), "score", {}, ruleset);
   let body = a.xPost ? postEvidenceText(a.xPost) : usableSourceText(a.bodyText, a.excerpt).trim();
   if (!body) body = a.title;
@@ -245,34 +233,11 @@ function scoreRequest(a: AnalyzeInputArticle, layout: AnalysisPromptLayout, rule
 /** Everything the scorer reads besides the system prompt, as one text (its request's userHash; SelectBench's sample input). */
 export const buildScoreInput = (a: AnalyzeInputArticle, layout: AnalysisPromptLayout = analysisPromptLayout()) => chatUserText(scoreRequest(a, layout));
 
-function prefilterRequest(a: AnalyzeInputArticle, layout: AnalysisPromptLayout, ruleset: SelectionRuleset = selectionRuleset()): StepRequest {
+/** What the prefilter step sends; the rule set tests read it. */
+export function prefilterRequest(a: AnalyzeInputArticle, layout: AnalysisPromptLayout, ruleset: SelectionRuleset = selectionRuleset()): StepRequest {
   return layout === "shared"
     ? sharedRequest(sharedMaterial(a), "prefilter", { context: publisherContext(a) }, ruleset)
     : { system: prefilterSystem(ruleset), user: prefilterUser(a) };
-}
-/** The system prompt a selection step sends in a layout and rule set (the configured ones unless named). */
-export const selectionSystem = (
-  step: "prefilter" | "score",
-  layout: AnalysisPromptLayout = analysisPromptLayout(),
-  ruleset: SelectionRuleset = selectionRuleset(),
-) => (layout === "shared" ? sharedAnalysisSystem(ruleset) : step === "prefilter" ? prefilterSystem(ruleset) : scoreSystem(ruleset));
-
-/**
- * A selection step's request as production sends it, for evaluations that send it themselves; `scoreRules` replaces
- * the score rules (a rules experiment), leaving the rest of the layout as it is. `ruleset` names the rule set whose
- * request this is (the configured one unless named).
- */
-export function selectionStepRequest(
-  step: "prefilter" | "score",
-  a: AnalyzeInputArticle,
-  layout: AnalysisPromptLayout = analysisPromptLayout(),
-  scoreRules?: string,
-  ruleset: SelectionRuleset = selectionRuleset(),
-): StepRequest {
-  if (step === "prefilter") return prefilterRequest(a, layout, ruleset);
-  const request = scoreRequest(a, layout, ruleset);
-  if (scoreRules === undefined) return request;
-  return { ...request, system: layout === "shared" ? sharedSystemWithScoreRules(scoreRules, ruleset) : scoreRules };
 }
 
 /** Everything the prefilter reads besides the system prompt, as one text (its request's userHash). */
@@ -410,10 +375,6 @@ export type StepOpts = {
   /** A rewrite of copy that came back without a usable Chinese title or summary: the writing steps ask anew (TASK-0594). */
   copyAttempt?: number;
   scoreModel?: string;
-  /** Evaluation only (scripts/eval-model-steps.ts): another model for this one step; production keeps its route. */
-  prefilterModel?: string;
-  structureModel?: string;
-  understandModel?: string;
   runtimeControl?: RuntimeControlSnapshot;
   fallbackInput?: NewsFallbackInput;
   /** The prompt layout of every step; defaults to the configured one (ANALYSIS_PROMPT_LAYOUT). */
@@ -433,14 +394,9 @@ const subjectOf = (a: AnalyzeInputArticle) => `article:${a.id}@${a.revision}`;
 const tagged = (attemptTag: string | undefined, step: string) => [attemptTag, step].filter(Boolean).join(":") || undefined;
 /** The writing steps' tag: a rewrite gets its own receipt, so the empty answer it replaces is not reused. */
 const writingTag = (opts: StepOpts, step: string) => tagged(opts.attemptTag, opts.copyAttempt ? `copy-${opts.copyAttempt}:${step}` : step);
-const stepModel = (override: string | undefined, opts: StepOpts, step: "prefilter" | "structure" | "understand") => {
-  if (override === undefined) return modelFor(step);
-  if (opts.usagePurpose !== "evaluation") throw new Error("A per-step model override is for evaluation only");
-  return override;
-};
 
 async function runPrefilter(a: AnalyzeInputArticle, opts: StepOpts): Promise<NonNullable<AnalysisRun["prefilter"]>> {
-  const model = await stepModel(opts.prefilterModel, opts, "prefilter");
+  const model = await modelFor("prefilter");
   checkAnalysisRunning();
   const layout = layoutOf(opts),
     request = prefilterRequest(a, layout);
@@ -479,30 +435,38 @@ export async function runSelectionPrefilter(
   }
 }
 
-/** One score call's answer, however it was asked. */
-export type ScoreAnswer = { data: z.infer<typeof ScoreSchema>; model: string; receiptId: number; reused: boolean };
-
-/**
- * The score calls of one material, asked one after another until they settle against the threshold (scoreSettled):
- * `ask` sends call 1, 2, …. Production's calls go through runScores; an exam on written materials sends the same
- * requests under its own purpose (scripts/news-exam.ts), and both are read here.
- */
-export async function takeScores(
-  model: string,
-  threshold: number,
-  ask: (call: number) => Promise<ScoreAnswer>,
-  onReceipt?: ReceiptObserver,
-): Promise<NonNullable<AnalysisRun["scores"]>> {
+/** The score calls of one article, asked one after another until they settle against the threshold (scoreSettled). */
+async function runScores(a: AnalyzeInputArticle, threshold: number, opts: StepOpts, onReceipt?: ReceiptObserver): Promise<NonNullable<AnalysisRun["scores"]>> {
+  const model = opts.scoreModel ?? (await modelFor("score"));
+  const call = scoreCall(model);
+  const layout = layoutOf(opts),
+    request = scoreRequest(a, layout);
   const values: number[] = [];
   const axes: ScoreAxes[] = [];
   const receiptIds: number[] = [];
   const models: string[] = [];
   let reused = true;
   // Sequential independent scores share identical input; provider prefix reuse remains best-effort.
-  for (let i = 0; i < SCORE_CALLS; i++) {
+  for (let i = 1; i <= SCORE_CALLS; i++) {
     checkAnalysisRunning();
     try {
-      const res = await ask(i + 1);
+      const res = await chatJson({
+        model,
+        purpose: "score_article",
+        subject: subjectOf(a),
+        sourceIds: a.sourceId ? [a.sourceId] : [],
+        promptVersion: promptVersionsFor(layout).score,
+        ...request,
+        usagePurpose: opts.usagePurpose,
+        fallbackPermit: opts.fallbackInput?.(request),
+        schema: ScoreSchema,
+        temperature: call.temperature,
+        maxTokens: call.maxTokens,
+        timeoutMs: call.timeoutMs,
+        // Each call is its own paid request; an explicit re-evaluation gets new ones.
+        attemptTag: tagged(opts.attemptTag, `score-${i}`),
+        runtimeControl: opts.runtimeControl,
+      });
       onReceipt?.(res.receiptId);
       const judged: ScoreAxes = {
         ...res.data,
@@ -532,36 +496,6 @@ export async function takeScores(
   return { model: [...new Set(models)].join("+"), models, threshold, values, axes, receiptIds, reused };
 }
 
-async function runScores(a: AnalyzeInputArticle, threshold: number, opts: StepOpts, onReceipt?: ReceiptObserver): Promise<NonNullable<AnalysisRun["scores"]>> {
-  const model = opts.scoreModel ?? (await modelFor("score"));
-  const call = scoreCall(model);
-  const layout = layoutOf(opts),
-    request = scoreRequest(a, layout);
-  return takeScores(
-    model,
-    threshold,
-    (i) =>
-      chatJson({
-        model,
-        purpose: "score_article",
-        subject: subjectOf(a),
-        sourceIds: a.sourceId ? [a.sourceId] : [],
-        promptVersion: promptVersionsFor(layout).score,
-        ...request,
-        usagePurpose: opts.usagePurpose,
-        fallbackPermit: opts.fallbackInput?.(request),
-        schema: ScoreSchema,
-        temperature: call.temperature,
-        maxTokens: call.maxTokens,
-        timeoutMs: call.timeoutMs,
-        // Each call is its own paid request; an explicit re-evaluation gets new ones.
-        attemptTag: tagged(opts.attemptTag, `score-${i}`),
-        runtimeControl: opts.runtimeControl,
-      }),
-    onReceipt,
-  );
-}
-
 /**
  * The production score step; its threshold stays case-specific even when an evaluator shares model output.
  * Evaluations pass the draft's threshold (draftTierThreshold); production keeps the release-version gate.
@@ -577,7 +511,7 @@ export async function runSelectionScores(
 }
 
 export async function runStructure(a: AnalyzeInputArticle, opts: StepOpts): Promise<NonNullable<AnalysisRun["structure"]>> {
-  const model = await stepModel(opts.structureModel, opts, "structure");
+  const model = await modelFor("structure");
   checkAnalysisRunning();
   const layout = layoutOf(opts);
   const source = { name: a.source.name, kind: a.source.kind, firstParty: a.source.firstParty };
@@ -633,48 +567,6 @@ export async function runStructure(a: AnalyzeInputArticle, opts: StepOpts): Prom
   };
 }
 
-/** The structure step with its full result, exposed like runSelectionPrefilter for step evaluations. */
-export async function runSelectionStructure(
-  a: AnalyzeInputArticle,
-  opts: StepOpts = {},
-  onReceipt?: ReceiptObserver,
-): Promise<NonNullable<AnalysisRun["structure"]>> {
-  if (originalPostInputBlocked(a.xPost)) throw new Error("原帖新增准入尚未开启，等待可用正文");
-  try {
-    const result = await runStructure(a, opts);
-    onReceipt?.(result.receiptId);
-    return result;
-  } catch (error) {
-    const receiptId = observableReceiptId(error);
-    if (receiptId !== null) onReceipt?.(receiptId);
-    throw error;
-  }
-}
-
-/**
- * The structure step alone, for reclassifying an existing judgement (ADR-0031): the same prompt, model route,
- * receipt and runtime controls as analysis, so a later analysis of the same revision reuses the receipt.
- */
-export async function runCategoryStructure(
-  a: AnalyzeInputArticle,
-  opts: Pick<StepOpts, "runtimeControl" | "usagePurpose"> = {},
-): Promise<{ category: CategoryKey | null; model: string; receiptId: number; reused: boolean }> {
-  checkAnalysisRunning();
-  if (awaitsMaterial(a) || (a.translationZh && !a.bodyText && !a.xPost)) throw new Error("material is not ready for a structure request");
-  // The same current-material permit as analyzeArticle: a changed revision or permission stops the request.
-  const fallbackInput = await prepareNewsFallback({
-    root: shutdownSignal.signal,
-    expected: analysisInputIdentity(a),
-    current: async () => {
-      const current = await loadAnalyzeInput(a.id);
-      return current ? analysisInputIdentity(current) : null;
-    },
-    articles: [a],
-  });
-  const s = await runStructure(a, { ...opts, fallbackInput });
-  return { category: toPublicApiCategory(s.category), model: s.model, receiptId: s.receiptId, reused: s.reused };
-}
-
 /** The content understanding's output allowance (max_tokens): the most a request of it can be billed for output. */
 export const UNDERSTAND_MAX_TOKENS = 16_384;
 
@@ -693,7 +585,7 @@ export function understandRequest(a: AnalyzeInputArticle, layout: AnalysisPrompt
 
 /** The content understanding; null when the model's content filter declines the material. */
 export async function runUnderstand(a: AnalyzeInputArticle, opts: StepOpts): Promise<AnalysisRun["writing"]> {
-  const model = await stepModel(opts.understandModel, opts, "understand");
+  const model = await modelFor("understand");
   const layout = layoutOf(opts);
   const { user: text, ...lead }: StepRequest = understandRequest(a, layout);
   const call = (image: ContentPart | null) => {
@@ -987,29 +879,6 @@ export function normalizeAnalysis(run: AnalysisRun) {
     geography: run.structure?.geography ?? null,
     company_context: run.structure?.company_context ?? [],
   };
-}
-
-/**
- * The latest judgement of each article's given revision when it is unknown and its model copy came back without a
- * Chinese title or summary (TASK-0594; scripts/resume-copy.ts). Read-only; the article side is read by jobs/content.ts.
- */
-export async function incompleteCopyJudgements(
-  articles: ReadonlyArray<{ id: string; revision: number }>,
-): Promise<Map<string, { writer: string; promptVersion: string | null }>> {
-  if (!articles.length) return new Map();
-  const rows = await sql<
-    { article_id: string; input_revision: number; relevance: string | null; writer: string | null; prompt_version: string | null; blank: boolean }[]
-  >`
-    SELECT DISTINCT ON (article_id, input_revision) article_id, input_revision, relevance, output->>'writer' AS writer, prompt_version,
-      (coalesce(trim(title_zh),'')='' OR coalesce(trim(summary_zh),'')='') AS blank
-    FROM analyses WHERE article_id=ANY(${articles.map((a) => a.id)}::text[])
-    ORDER BY article_id, input_revision, id DESC`;
-  const revision = new Map(articles.map((a) => [a.id, a.revision]));
-  const found = new Map<string, { writer: string; promptVersion: string | null }>();
-  for (const r of rows)
-    if (revision.get(r.article_id) === r.input_revision && r.relevance === "unknown" && (r.writer === "understand" || r.writer === "summarize") && r.blank)
-      found.set(r.article_id, { writer: r.writer, promptVersion: r.prompt_version });
-  return found;
 }
 
 /** Provenance only: consumers must also match the publication and current content revision. */

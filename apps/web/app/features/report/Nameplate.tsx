@@ -1,5 +1,4 @@
-// The report nameplates (industry/brand/nameplates/, made by scripts/nameplates.ts from the pack's
-// subject word). Each logotype is cached on its own; the two paths take the theme's ink and accent.
+// The report nameplates (industry/brand/nameplates/). Each logotype is cached on its own; the two paths take the theme's ink and accent.
 // The English interface sets its own nameplate in the site's Latin face (Instrument Sans Bold), one word
 // in the accent as the Chinese one has, at the same height; DEC-78.
 import daily from "@amp/industry/brand/nameplates/daily.svg?url&no-inline";

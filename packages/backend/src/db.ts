@@ -4,7 +4,7 @@ import { sql } from "./db-connections.ts";
 import { closeProcessDb } from "./db-bootstrap.ts";
 
 export { sql, identitySql, feedbackSql } from "./db-connections.ts";
-export { initializeDb, operationsReadDatabase, glanceDatabase, databaseLifetimeSignal } from "./db-bootstrap.ts";
+export { initializeDb, glanceDatabase, databaseLifetimeSignal } from "./db-bootstrap.ts";
 
 export type Sql = Database;
 export type Tx = postgres.TransactionSql;

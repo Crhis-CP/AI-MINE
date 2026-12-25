@@ -1,7 +1,7 @@
 // The Monday source-health report for the ops chat. It goes through the same gated channel as the
 // alerts (off unless FEISHU_INTERNAL_ENABLED).
 import { sourceWeeklyItems } from "../content/source-health.ts";
-import { weeklySelectedCount } from "../publication/operational-snapshot.ts";
+import { weeklySelectedCount } from "../publication/items.ts";
 import { sourceWeeklyCounts, sourceHealth, SOURCE_PROBLEMS, rhythmText } from "../sources/health.ts";
 import { sendAlert } from "../notify/feishu.ts";
 import { serverModules } from "../modules.ts";
@@ -86,6 +86,4 @@ export async function sourceHealthWeekly(now = Date.now()) {
   return { failing: counts.failing, silent, overdue };
 }
 
-export { refreshOperationalSnapshots } from "./operational-snapshots.ts";
-export { readOperationalSnapshot, OperationsReadUnavailable } from "./read-snapshots.ts";
 export { usageProtectionTick, deliverUsageProtectionEvents } from "./usage-protection.ts";

@@ -25,7 +25,8 @@ import {
 } from "../modules/policy/backend/domain/automation.ts";
 import { loadPolicyInterpretation } from "../modules/policy/backend/domain/interpretation-runtime.ts";
 import { CrawlDeferred } from "@amp/backend/acquisition/crawl";
-import { policyQueues, registerPolicyJobs, sweepPolicyMaterials } from "../modules/policy/backend/jobs.ts";
+import { workQueues } from "@amp/backend/jobs/module-queues";
+import { policyQueues, sweepPolicyMaterials } from "../modules/policy/backend/jobs.ts";
 import { discovered, fixture } from "./policy-automation-fixture.ts";
 import { answer } from "./policy-automation-provider.ts";
 const requests: unknown[] = [];
@@ -121,7 +122,7 @@ test("pg-boss lane jobs progress acquired HTML through actual fulltext receipts 
   const ports = { publish, capture: (sourceId: string, materialId: string) => capturePolicyMaterial(sourceId, materialId, f.get) };
   const boss = await getBoss();
   // A fixed off-peak clock (Saturday) so the run never waits for the provider's off-peak window.
-  await registerPolicyJobs(boss, ports, { now: () => new Date("2026-11-07T12:00:00Z") });
+  await workQueues(boss, policyQueues(ports, { now: () => new Date("2026-11-07T12:00:00Z") }));
   const deadline = Date.now() + 45_000;
   while (Date.now() < deadline) {
     await recordRun("policy.pipeline.sweep", sweepPolicyMaterials);

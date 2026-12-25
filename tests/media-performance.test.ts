@@ -165,19 +165,3 @@ test("small SVG stays vector while a large vector receives the requested browser
   assert.equal(raster.type, "image/webp");
   assert.equal((await sharp(raster.body).metadata()).width, 720);
 });
-
-test("background preparation turns a cached GIF into a smaller animated WebP with every frame and its timing", async () => {
-  const { convertAnimated } = await import("@amp/backend/media/images");
-  const passed = await produceImage(`${base}/anim.gif`, "image-336");
-  assert.equal(passed.type, "image/gif");
-  const saved = await convertAnimated(`${base}/anim.gif`, "image-336");
-  assert.ok(saved > 0);
-  const served = await produceImage(`${base}/anim.gif`, "image-336");
-  assert.equal(served.type, "image/webp");
-  assert.ok(served.body.length < animatedGif.length);
-  const meta = await sharp(served.body, { animated: true }).metadata();
-  assert.equal(meta.pages, 10);
-  assert.deepEqual(meta.delay, Array(10).fill(90));
-  assert.equal(meta.width, 160);
-  assert.equal(await convertAnimated(`${base}/anim.gif`, "image-336"), 0);
-});

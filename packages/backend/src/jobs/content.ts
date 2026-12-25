@@ -9,19 +9,17 @@ import { RuntimeControlPaused, RuntimeControlStale, runtimeControlSnapshot, asse
 // extraction first. A provider outage makes an article wait and retry with backoff; only a permanent
 // refusal or exhausted retries end in "failed", which the admin re-queues in bulk. Paused paid calls and
 // switched-off model calls only make it wait, without using up its attempts.
-import { needsGeographyAnalysis } from "../editorial/geography.ts";
 import type { PgBoss } from "pg-boss";
 import { normalizeSourceLanguage } from "../sources/config-keys.ts";
-import { sourceParticipants } from "../sources/participants.ts";
 import { config, englishCopyEnabled, sourceCollectionEnabled } from "../config.ts";
 import { sql, type Db } from "../db.ts";
 import { extractArticleBody, pageFetchable } from "../content/extract.ts";
-import { AnalysisInterruptedError, incompleteCopyJudgements } from "../editorial/analyze.ts";
+import { AnalysisInterruptedError } from "../editorial/analyze.ts";
 import { analyzeArticle } from "../editorial/analyze-article.ts";
 import { isHistorical, readCurrentBody, resetMaterialProcessing } from "../content/materials.ts";
 import { recordedMaterialWaits, readGroupingAnalysis } from "../enrichment/records.ts";
 import { beginMaterialGrouping, EDITORIAL_RESUME_PENDING } from "../content/grouping.ts";
-import { captureEventWithdrawal, removeAutomaticDateMembership } from "../events/engine.ts";
+import { captureEventWithdrawal, removeAutomaticDateMembership } from "../events/group.ts";
 import {
   readSourceDateContext,
   readCurrentSourcePolicy,
@@ -31,14 +29,7 @@ import {
 } from "@amp/backend/admin/sources";
 import { bodyReadingKey } from "../content/body-reading-key.ts";
 import { usableSourceText } from "../lib/text.ts";
-import {
-  publishArticle,
-  prepareTranslationRun,
-  articleWithdrawalHeld,
-  publicationVisibilities,
-  englishCopyCandidate,
-  refreshEnglishCopy,
-} from "../publication/publish.ts";
+import { publishArticle, prepareTranslationRun, articleWithdrawalHeld, englishCopyCandidate, refreshEnglishCopy } from "../publication/publish.ts";
 import { LIVE_TRANSLATION_DAYS, englishCopyDeferralOptions, translationDeferralOptions, translationPeakWait } from "../editorial/translation-schedule.ts";
 import { writeEnglishCopy } from "../editorial/english-copy.ts";
 import { readEnglishCopy } from "../enrichment/records.ts";
@@ -53,15 +44,13 @@ import {
   BODY_REREAD_BATCH,
   BODY_REREAD_DELAYS_MINUTES,
   BODY_REREAD_NOTE,
-  bodyBackfilled,
   bodyRereadsInCycle,
   failUnreadableBody,
   recordBodyReread,
   settleShortBody,
 } from "./body-reread.ts";
 import { ensureQueue, QUEUES, shutdownSignal } from "./queue.ts";
-import { enqueueJob as enqueue, work, workQueues } from "./module-queues.ts";
-import { observeQueue, queueArticleObserve } from "../pipeline/understand/observe.ts";
+import { enqueueJob as enqueue, work } from "./module-queues.ts";
 import { SELECTION } from "@amp/industry/selection";
 
 /** Minutes to wait after the n-th failed attempt; one more failure after the last ends in "failed". */
@@ -292,10 +281,6 @@ export async function processArticle(articleId: string, opts: { attemptTag?: str
     // History founds no event but may attach to the fact it reposts (events/group.ts); it waits behind live work.
     if (result.output.relevance === "pass" && publication?.visibility === "public" && worthGrouping(result.output))
       await enqueue(QUEUES.group, { lane: "news", articleId }, { singletonKey: articleId, priority: row.historical ? PRIORITY.history : PRIORITY.live });
-    // The per-article shadow (company links, figure and dateline checks) runs later in a queue of its own and writes
-    // only its own tables; queueing it never throws, so it cannot fail or hold up this article.
-    if (result.analysisId !== null && result.output.relevance !== "block")
-      await queueArticleObserve({ articleId, analysisId: result.analysisId, language: normalizeSourceLanguage(found.language) });
     if (result.copyIncomplete) return copyRewrite(articleId, found.revision, result.copyAttempt ?? 0);
     return { state: result.output.relevance };
   } catch (error) {
@@ -536,7 +521,7 @@ async function historicalAnalysisWait(articleId: string, revision: number, at?: 
   const until = offPeakWait(at);
   if (!until) return null;
   const r = await route(articleId, sql);
-  if (!r || r.signal || r.revision !== revision || !(r.historical || (await bodyBackfilled(articleId)))) return null;
+  if (!r || r.signal || r.revision !== revision || !r.historical) return null;
   const waiting = await sql`UPDATE articles SET processing_retry_at=${until}, processing_error=${OFF_PEAK_WAIT}, processing_queued_at=NULL
     WHERE id=${articleId} AND revision=${revision} AND processing_state='new'`;
   return waiting.count ? until : null;
@@ -570,13 +555,6 @@ export async function registerContentJobs(boss: PgBoss, concurrency = Number(pro
   );
   await ensureQueue(QUEUES.analyze);
   await work(boss, QUEUES.analyze, { localConcurrency: concurrency, pollingIntervalSeconds: 2 }, articleJobLane, (data) => runAnalysisJob(data));
-  // The per-article shadow, one article at a time beside the analyses (pipeline/understand/observe.ts).
-  await workQueues(boss, [observeQueue]);
-}
-
-/** An old article the body backfill read again (TASK-0598) is history: its paid analysis waits behind live work and off-peak. */
-async function analysisAfterRead(articleId: string): Promise<{ step: "analyze"; lowPriority?: boolean; offPeak?: boolean }> {
-  return (await bodyBackfilled(articleId)) ? { step: "analyze", lowPriority: true, offPeak: true } : { step: "analyze" };
 }
 
 /**
@@ -633,7 +611,7 @@ export async function registerExtractionJobs(boss: PgBoss) {
       const changed = await sql`UPDATE articles SET processing_error = NULL, processing_retry_at = NULL, processing_queued_at = NULL
           WHERE id = ${articleId} AND revision=${resultRevision} AND processing_state = 'new' RETURNING id`;
       if (!changed.length) return { state: "stale-or-settled" };
-      await queueProcessing(articleId, await analysisAfterRead(articleId));
+      await queueProcessing(articleId, { step: "analyze" });
       return { state };
     } catch (error) {
       if (error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale) return afterFailure(articleId, error, inputRevision);
@@ -642,7 +620,7 @@ export async function registerExtractionJobs(boss: PgBoss) {
         const waiting = await recordExtractDeferral(articleId, error, inputRevision);
         if (waiting === "stale") return { state: "stale" };
         if (waiting === "unconfirmed") {
-          await queueProcessing(articleId, await analysisAfterRead(articleId));
+          await queueProcessing(articleId, { step: "analyze" });
           return { state: "unconfirmed" };
         }
         await enqueue(
@@ -663,7 +641,7 @@ export async function registerExtractionJobs(boss: PgBoss) {
       const changed = await sql`UPDATE articles SET body_status = 'unconfirmed', processing_attempts = 0, processing_retry_at = NULL
           WHERE id = ${articleId} AND revision=${inputRevision} AND processing_state = 'new' AND body_status = 'pending' RETURNING id`;
       if (!changed.length) return { state: "stale-or-settled" };
-      await queueProcessing(articleId, await analysisAfterRead(articleId));
+      await queueProcessing(articleId, { step: "analyze" });
       return { state: "unconfirmed" };
     }
   });
@@ -966,89 +944,6 @@ export async function recordExtractDeferral(articleId: string, error: CrawlDefer
 
 /** How the runs page groups failures: the message with ids and numbers masked. */
 export const failureGroupSql = () => sql`regexp_replace(left(coalesce(processing_error, '(no message)'), 120), '[0-9a-f]{8,}|[0-9]{4,}', '…', 'g')`;
-
-/** One item whose model copy came back incomplete before rewrites existed (TASK-0594); see scripts/resume-copy.ts. */
-export interface IncompleteCopyCandidate {
-  id: string;
-  sourceId: string;
-  language: string | null;
-  title: string;
-  writer: string;
-  promptVersion: string | null;
-  visibility: string | null;
-}
-
-/**
- * Editorial news items left "analyzed" with incomplete model copy on their current revision, paged by id. Read-only.
- * Items under a manual control are left out: a rewrite would pay for copy a person decides.
- */
-export async function incompleteCopyCandidates(afterId: string | null, limit: number): Promise<IncompleteCopyCandidate[]> {
-  // Each module reads its own records: analysed articles here; their sources, latest judgements and publications through
-  // those modules. Pages of analysed articles are scanned in id order until `limit` items are found.
-  const matched: Array<Omit<IncompleteCopyCandidate, "visibility">> = [];
-  let cursor = afterId ?? "";
-  while (matched.length < limit) {
-    const articles = await sql<{ id: string; sourceId: string; language: string | null; title: string; revision: number }[]>`
-      SELECT id, source_id AS "sourceId", language, title, revision FROM articles
-      WHERE processing_state='analyzed' AND id > ${cursor} ORDER BY id LIMIT 500`;
-    if (!articles.length) break;
-    cursor = articles[articles.length - 1]!.id;
-    const editorial = new Set(
-      (await sourceParticipants([...new Set(articles.map((a) => a.sourceId))]))
-        .filter((s) => s.lane === "news" && s.participation_mode === "editorial")
-        .map((s) => s.id),
-    );
-    // Manual controls are excluded page by page, before counting toward `limit`: a page held entirely by operators
-    // must not end the scan while later pages still have candidates (Codex review, TASK-0594).
-    const held = new Set(
-      await manualProcessingExclusions(
-        articles.map((a) => a.id),
-        sql,
-      ),
-    );
-    const scoped = articles.filter((a) => editorial.has(a.sourceId) && !held.has(a.id));
-    const judged = await incompleteCopyJudgements(scoped);
-    for (const a of scoped) {
-      const copy = judged.get(a.id);
-      if (copy && matched.length < limit)
-        matched.push({ id: a.id, sourceId: a.sourceId, language: a.language, title: a.title, writer: copy.writer, promptVersion: copy.promptVersion });
-    }
-  }
-  if (!matched.length) return [];
-  const ids = matched.map((r) => r.id);
-  const visibility = await publicationVisibilities(ids);
-  return matched.map((r) => ({ ...r, visibility: visibility.get(r.id) ?? null }));
-}
-
-/** Hands one such item back to processing at low priority; its next analysis asks the writer anew (incompleteCopies). */
-export async function resumeIncompleteCopy(articleId: string): Promise<boolean> {
-  return sql.begin(async (tx) => {
-    const [a] = await tx<{ revision: number }[]>`SELECT revision FROM articles WHERE id=${articleId} AND processing_state='analyzed' FOR UPDATE`;
-    if (!a || (await manualProcessingExclusions([articleId], tx)).length) return false;
-    await tx`UPDATE articles SET processing_state='new', processing_attempts=0, processing_retry_at=NULL, processing_queued_at=NULL,
-      processing_error=${`${COPY_INCOMPLETE}: 补写此前没有写完的中文标题和导读`} WHERE id=${articleId} AND revision=${a.revision}`;
-    // A job already held for this article (or none accepted) leaves it "new": the safety net queues it within minutes.
-    await queueProcessing(articleId, { lowPriority: true, db: tx });
-    return true;
-  });
-}
-
-/** Explicit low-priority preparation; dry-run is the default and no automatic paid sweep is enabled. */
-export async function prepareGeographyBackfill(options: { limit?: number; enqueue?: boolean } = {}) {
-  const limit = options.limit ?? 20;
-  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new Error("Invalid geography backfill bound");
-  const rows = await sql<
-    { id: string; revision: number }[]
-  >`SELECT id,revision FROM articles WHERE processing_state IN ('analyzed','published') AND processing_queued_at IS NULL ORDER BY discovered_at DESC,id LIMIT ${limit}`;
-  const candidates: { id: string; revision: number }[] = [];
-  let enqueued = 0;
-  for (const row of rows) {
-    const current = await route(row.id, sql);
-    if (current?.news && !current.signal && (await needsGeographyAnalysis(row.id, row.revision))) candidates.push(row);
-  }
-  if (options.enqueue === true) for (const candidate of candidates) if (await queueProcessing(candidate.id, { step: "analyze", lowPriority: true })) enqueued++;
-  return { candidates, enqueued };
-}
 
 export { registerModelConnectionProbeJobs, runModelConnectionProbe, sweepModelConnectionProbes } from "../providers/model-probe.ts";
 import { CrawlDeferred, CrawlObsolete } from "../acquisition/crawl.ts";
