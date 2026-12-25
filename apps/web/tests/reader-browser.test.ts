@@ -1807,8 +1807,8 @@ test("the mark of what is chosen leaves from the whole of the option it stood on
     // This one is wider: the mark grows on its way there.
     await option("浏览器默认").click();
     await page.waitForTimeout(500);
-    const wide = await option("浏览器默认").evaluate((el) => el.offsetWidth);
-    const from = await option("默认").evaluate((el) => {
+    const wide = await option("浏览器默认").evaluate((el: HTMLElement) => el.offsetWidth);
+    const from = await option("默认").evaluate((el: HTMLElement) => {
       el.click();
       return new Promise((done) =>
         requestAnimationFrame(() => {
