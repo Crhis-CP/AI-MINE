@@ -46,7 +46,7 @@ function Foot({ line, onRest }: { line: Line | null; onRest: (resting: boolean) 
               {shown.text}
             </span>
             {shown.action && (
-              <button type="button" className="press -mr-2 min-h-11 shrink-0 px-2 font-semibold text-[var(--foot-action)]" onClick={shown.action.act}>
+              <button type="button" className="press -mr-2 min-h-11 min-w-11 shrink-0 px-2 font-semibold text-[var(--foot-action)]" onClick={shown.action.act}>
                 {shown.action.label}
               </button>
             )}

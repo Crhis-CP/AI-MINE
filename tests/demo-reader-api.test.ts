@@ -154,7 +154,7 @@ test("demo API has every fixed address the reader reads", async (t) => {
   const reader = new URL("../apps/web/reader/", import.meta.url).pathname;
   const asked = new Set(
     globSync("**/*.{ts,tsx}", { cwd: reader }).flatMap((file) =>
-      [...readFileSync(reader + file, "utf8").matchAll(/["`](\/api\/(?:v3|site)\/[\w/-]+)["`?]/g)].map((match) => match[1]!),
+      [...readFileSync(reader + file, "utf8").matchAll(/["`](\/api\/(?:v3|site)\/[\w/-]+)(?:["`?]|\$\{search)/g)].map((match) => match[1]!),
     ),
   );
   assert.ok(asked.has("/api/v3/timeline") && asked.has("/api/v3/milestones"));

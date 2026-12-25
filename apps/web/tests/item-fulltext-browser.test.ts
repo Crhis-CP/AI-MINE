@@ -264,6 +264,8 @@ test("a pending translation shows the original with a note; a Chinese original s
 test("a translation is shown at once to who has not begun to read, and offered to who has", { timeout: 90000 }, async () => {
   const { context, page, errors } = await open(390);
   try {
+    // Low enough that the text begins under the middle of the screen, however wide the machine's letters are.
+    await page.setViewportSize({ width: 390, height: 500 });
     await page.goto(`${origin}/items/demand`);
     const body = page.locator("#article-body");
     await expect(body.locator("[data-translation-pending]")).toHaveText("中文译文生成中，先为你显示原文。");
@@ -276,7 +278,6 @@ test("a translation is shown at once to who has not begun to read, and offered t
     await expect(body.getByText(/DEMAND ORIGINAL/)).toHaveCount(0);
     await expect(body.getByText("译文尚不完整，完整内容请切换到原文。")).toBeVisible();
     // The reader is in the text now: it stays, and the whole of it is a press away.
-    await page.setViewportSize({ width: 390, height: 500 });
     await body.locator(".prose").evaluate((text) => window.scrollTo(0, text.getBoundingClientRect().top + window.scrollY - 100));
     demand.stage = "complete";
     await expect(body.locator("[data-translation-pending]")).toContainText("译文补全了", { timeout: 25000 });
