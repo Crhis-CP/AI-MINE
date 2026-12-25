@@ -985,12 +985,12 @@ test("what stands beside a page goes along with it and is back in its place at t
     const cards = page.locator("[data-side] > *");
     const button = (await cards.getByRole("button", { name: /^再看/ }).last().elementHandle())!,
       row = (await button.$("xpath=preceding::li[1]"))!;
-    // Once nothing moves any more.
+    // Once nothing moves any more, and a frame later: the column takes up what opened after the callbacks of the last one.
     const stand = () =>
       page.evaluate(
         async ([cards, button, row]) => {
           await Promise.allSettled(cards.getAnimations({ subtree: true }).map((moving) => moving.finished));
-          await new Promise(requestAnimationFrame);
+          await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
           const [at, pressed, above] = [cards, button, row].map((el) => el!.getBoundingClientRect().top);
           return { y: window.scrollY, page: document.documentElement.scrollHeight, cards: at!, button: pressed!, row: above! };
         },
