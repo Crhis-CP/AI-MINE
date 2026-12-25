@@ -49,7 +49,8 @@ export async function loadOr404<T>(
   } catch (error) {
     if (opts.signal?.aborted) throw error;
     if (error instanceof ApiError) {
-      if (error.status === 404) throw data({ message: "not_found" }, { status: 404 });
+      // 414: an address longer than any we give out.
+      if (error.status === 404 || error.status === 414) throw data({ message: "not_found" }, { status: 404 });
       if (error.status === 503 && opts.busyRedirect) throw redirect(opts.busyRedirect);
       if (error.status === 400) throw data({ message: "bad_request" }, { status: 400 });
     }
