@@ -10,7 +10,7 @@ import {
   type SourceDateObservationInput,
 } from "@amp/contracts/time-assertion";
 import { readSourceDateContext, lockSourceDateConfiguration } from "../sources/store.ts";
-import { evaluateSourcePolicy, lockCurrentSourcePolicies } from "../sources/permission-store.ts";
+import { refusedUse, lockCurrentSourcePolicies } from "../sources/permission-store.ts";
 import { parseSourceDate, midnightClock, placeholderClock, placeholderDate, sourceDateReadingsAgree } from "../sources/date-extraction.ts";
 import { sql, type Db, type Tx } from "../db.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
@@ -31,21 +31,9 @@ export async function prepareDateMutation(tx: Tx, sourceId: string, input: Mater
   await lockSourceDateConfiguration(tx, sourceId, observation.configHash);
   const source = await readSourceDateContext(sourceId, tx);
   if (!source) throw new Error("Source date source missing");
-  for (const capability of ["fetch", "store_metadata", "process_locally"] as const) {
-    const decision = await evaluateSourcePolicy(
-      {
-        source_id: sourceId,
-        expected_permission_version: input.permissionVersion,
-        lane: source.lane,
-        capability,
-        resource: { url: observation.url, document_type: null, attachment: false },
-      },
-      undefined,
-      tx,
-    );
-    if (decision.decision !== "allow")
-      throw new Error(`Source date permission denied: ${capability}/${decision.reason} (${new URL(observation.url).hostname})`);
-  }
+  const use = { id: sourceId, lane: source.lane, permissionVersion: input.permissionVersion, urls: [observation.url] };
+  const refused = await refusedUse(use, ["fetch", "store_metadata", "process_locally"], tx);
+  if (refused) throw new Error(`Source date permission denied: ${refused.capability}/${refused.reason} (${new URL(observation.url).hostname})`);
 }
 
 /** Retain changed evidence and the last time seen; only current observations advance the current version. */

@@ -180,7 +180,7 @@ export async function lockCurrentSourcePolicies(tx: Tx, expected: readonly { sou
   return result;
 }
 
-const absentFor = (input: z.infer<typeof EvaluateSourcePolicyInputSchema>) => ({
+const absentFor = (input: Question) => ({
   source_id: input.source_id,
   lane: input.lane,
   capability: input.capability,
@@ -189,18 +189,58 @@ const absentFor = (input: z.infer<typeof EvaluateSourcePolicyInputSchema>) => ({
   expires_at: null,
 });
 
+type Question = z.infer<typeof EvaluateSourcePolicyInputSchema>;
+/** Answers questions about one source from the database, each of its two records (whole, public) read once at most. */
+function answers(sourceId: string, db: Db) {
+  let full: SourcePolicy | null | undefined, published: PublicSourcePolicy | null | undefined;
+  return async (input: Question, now?: number): Promise<SourcePolicyEvaluation> => {
+    try {
+      if (!publicPurposes.some((purpose) => purpose === input.capability)) {
+        if (full === undefined) full = await readCurrentSourcePolicy(sourceId, db);
+        return decide(input, full, null, now);
+      }
+      if (published === undefined) published = await readCurrentPublicPolicy(sourceId, db);
+      return decide(input, null, published, now);
+    } catch {
+      return { ...absentFor(input), decision: "unknown", reason: "verification_unavailable" };
+    }
+  };
+}
+
 /** Real current-state query. Unproved conditions are never converted into an allow decision. */
 export async function evaluateSourcePolicy(value: unknown, now?: number, db: Db = sql): Promise<SourcePolicyEvaluation> {
   const input = EvaluateSourcePolicyInputSchema.parse(value);
-  const publicPurpose = publicPurposes.some((purpose) => purpose === input.capability);
-  let full: SourcePolicy | null, published: PublicSourcePolicy | null;
-  try {
-    full = publicPurpose ? null : await readCurrentSourcePolicy(input.source_id, db);
-    published = publicPurpose ? await readCurrentPublicPolicy(input.source_id, db) : null;
-  } catch {
-    return { ...absentFor(input), decision: "unknown", reason: "verification_unavailable" };
-  }
-  return decide(input, full, published, now);
+  return answers(input.source_id, db)(input, now);
+}
+
+/** The first use of these addresses the source does not allow now, or null: every use is decided on one reading of its permission. */
+export async function refusedUse(
+  source: {
+    id: string;
+    lane: Question["lane"];
+    permissionVersion: number | undefined;
+    urls: Iterable<string>;
+    documentType?: string | null;
+    attachment?: boolean;
+  },
+  capabilities: readonly Question["capability"][],
+  db: Db = sql,
+): Promise<Exclude<SourcePolicyEvaluation, { decision: "allow" }> | null> {
+  const answer = answers(source.id, db);
+  for (const url of source.urls)
+    for (const capability of capabilities) {
+      const given = await answer(
+        EvaluateSourcePolicyInputSchema.parse({
+          source_id: source.id,
+          lane: source.lane,
+          capability,
+          expected_permission_version: source.permissionVersion,
+          resource: { url, document_type: source.documentType ?? null, attachment: source.attachment ?? false },
+        }),
+      );
+      if (given.decision !== "allow") return given;
+    }
+  return null;
 }
 
 /**
@@ -214,12 +254,7 @@ export function evaluatePublicSourcePolicy(published: PublicSourcePolicy | null,
   return decide(input, null, published, now);
 }
 
-function decide(
-  input: z.infer<typeof EvaluateSourcePolicyInputSchema>,
-  full: SourcePolicy | null,
-  published: PublicSourcePolicy | null,
-  now?: number,
-): SourcePolicyEvaluation {
+function decide(input: Question, full: SourcePolicy | null, published: PublicSourcePolicy | null, now?: number): SourcePolicyEvaluation {
   const absent = absentFor(input);
   try {
     const publicPurpose = publicPurposes.find((purpose) => purpose === input.capability);

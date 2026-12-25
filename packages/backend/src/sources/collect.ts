@@ -16,7 +16,7 @@ import { PresentationMismatch } from "../editorial/presentation.ts";
 import { materialDateHeads } from "../content/date-evidence.ts";
 import { STALE_ON_DISCOVERY_MS } from "../content/timeline.ts";
 import { SourceCollectionPaused, recordSourceCollectionSuccess, readSourceDateContext, deferSourceFetch } from "./store.ts";
-import { readCurrentSourcePolicy, evaluateSourcePolicy } from "./permission-store.ts";
+import { readCurrentSourcePolicy, refusedUse } from "./permission-store.ts";
 import { QUEUES } from "../jobs/queue.ts";
 import { enqueueJob as enqueue } from "../jobs/typed-queue.ts";
 import { enqueueSourceFetch, type CollectionLane } from "../jobs/source-queues.ts";
@@ -136,16 +136,8 @@ export async function requireDateCollection(source: SourceRow, permissionVersion
   const current = await readSourceDateContext(source.id);
   if (!current?.enabled || current.archived_at || sourceDateConfigHash(current.kind, current.config) !== sourceDateConfigHash(source.kind, source.config))
     throw new FetchError("Source date collection paused or configuration changed");
-  for (const capability of ["fetch", "store_metadata", "process_locally"] as const) {
-    const result = await evaluateSourcePolicy({
-      source_id: source.id,
-      expected_permission_version: permissionVersion,
-      lane: source.lane,
-      capability,
-      resource: { url, document_type: null, attachment: false },
-    });
-    if (result.decision !== "allow") throw new FetchError(`Source date collection denied: ${capability}/${result.reason}`);
-  }
+  const refused = await refusedUse({ id: source.id, lane: source.lane, permissionVersion, urls: [url] }, ["fetch", "store_metadata", "process_locally"]);
+  if (refused) throw new FetchError(`Source date collection denied: ${refused.capability}/${refused.reason}`);
 }
 
 /** A listing title that is no headline: a label that swallowed its summary, or a call to action. */

@@ -23,7 +23,7 @@ import { recordedMaterialWaits, readGroupingAnalysis, readEnglishCopy } from "..
 import { captureEventWithdrawal } from "../events/withdrawal-capture.ts";
 import { removeAutomaticDateMembership } from "../events/group.ts";
 import { readSourceDateContext, lockSourceCollectionActive, SourceCollectionPaused } from "../sources/store.ts";
-import { readCurrentSourcePolicy, evaluateSourcePolicy } from "../sources/permission-store.ts";
+import { readCurrentSourcePolicy, refusedUse } from "../sources/permission-store.ts";
 import { bodyReadingKey } from "../content/body-reading-key.ts";
 import { usableSourceText } from "../lib/text.ts";
 import { publishArticle, prepareTranslationRun, englishCopyCandidate, refreshEnglishCopy } from "../publication/publish.ts";
@@ -696,20 +696,7 @@ async function resumeMaterialWaits(): Promise<number> {
           return 0;
         const permission = await readCurrentSourcePolicy(source.id, tx);
         if (!permission) return 0;
-        for (const capability of ["fetch", "store_metadata", "process_locally", "store_fulltext"] as const) {
-          const allowed = await evaluateSourcePolicy(
-            {
-              source_id: source.id,
-              expected_permission_version: permission.permission_version,
-              lane: "news",
-              capability,
-              resource: { url: current.url, document_type: source.config.policyProfile?.identity?.documentType?.value ?? null, attachment: false },
-            },
-            undefined,
-            tx,
-          );
-          if (allowed.decision !== "allow") return 0;
-        }
+        if (await refusedUse(newsUse(source, permission, current.url), REREAD_USES, tx)) return 0;
         if (!(await recordedMaterialWaits(tx, wait.article_id)).some((w) => w.input_revision === current.revision)) return 0;
         const requestId = bodyReadingKey({ id: wait.article_id, revision: current.revision, url: current.url }, source.config, permission.permission_version);
         const target = `content:${wait.article_id}`,
@@ -730,25 +717,20 @@ async function resumeMaterialWaits(): Promise<number> {
   return resumed;
 }
 
-/** A scheduled read needs what a material resume needs: fetching, storing and processing the page under the current permission. */
-async function rereadPermitted(tx: Db, source: NonNullable<Awaited<ReturnType<typeof readSourceDateContext>>>, url: string): Promise<boolean> {
+type NewsSource = NonNullable<Awaited<ReturnType<typeof readSourceDateContext>>>;
+const newsUse = (source: NewsSource, permission: { permission_version: number }, url: string) => ({
+  id: source.id,
+  lane: "news" as const,
+  permissionVersion: permission.permission_version,
+  urls: [url],
+  documentType: source.config.policyProfile?.identity?.documentType?.value ?? null,
+});
+/** What reading a page again takes: fetching, storing and processing it under the current permission. */
+const REREAD_USES = ["fetch", "store_metadata", "process_locally", "store_fulltext"] as const;
+async function rereadPermitted(tx: Db, source: NewsSource, url: string): Promise<boolean> {
   const permission = await readCurrentSourcePolicy(source.id, tx);
   if (!permission) return false;
-  for (const capability of ["fetch", "store_metadata", "process_locally", "store_fulltext"] as const) {
-    const allowed = await evaluateSourcePolicy(
-      {
-        source_id: source.id,
-        expected_permission_version: permission.permission_version,
-        lane: "news",
-        capability,
-        resource: { url, document_type: source.config.policyProfile?.identity?.documentType?.value ?? null, attachment: false },
-      },
-      undefined,
-      tx,
-    );
-    if (allowed.decision !== "allow") return false;
-  }
-  return true;
+  return !(await refusedUse(newsUse(source, permission, url), REREAD_USES, tx));
 }
 /**
  * Scheduled body reads that came due (TASK-0598, jobs/body-reread.ts): each read is recorded, then queued at low
@@ -848,20 +830,7 @@ async function resumeEditorialSources(): Promise<number> {
         if (await articleWithdrawalHeld(tx, candidate.id, null, null)) return dismiss();
         const permission = await readCurrentSourcePolicy(source.id, tx);
         if (!permission) return 0;
-        for (const capability of ["process_locally", "external_model"] as const) {
-          const allowed = await evaluateSourcePolicy(
-            {
-              source_id: source.id,
-              expected_permission_version: permission.permission_version,
-              lane: "news",
-              capability,
-              resource: { url: material.url, document_type: source.config.policyProfile?.identity?.documentType?.value ?? null, attachment: false },
-            },
-            undefined,
-            tx,
-          );
-          if (allowed.decision !== "allow") return 0;
-        }
+        if (await refusedUse(newsUse(source, permission, material.url), ["process_locally", "external_model"], tx)) return 0;
         if ((await removeAutomaticDateMembership(candidate.id, tx)) === null) return dismiss();
         await beginMaterialGrouping(candidate.id, material.revision, true, tx);
         await resetMaterialProcessing(candidate.id, false, tx);

@@ -6,7 +6,7 @@ import { promptVersion, promptText } from "../editorial/prompts.ts";
 import { newsRelationMaterials } from "../content/materials.ts";
 import { newsMaterialBindings } from "../content/bodies.ts";
 import { confirmedGroupingMaterials, manualProcessingExclusions } from "../content/grouping.ts";
-import { evaluateSourcePolicy, readCurrentSourcePolicy } from "../sources/permission-store.ts";
+import { refusedUse, readCurrentSourcePolicy } from "../sources/permission-store.ts";
 import { readSourceDateContext } from "../sources/store.ts";
 import { fetchItemsByIds, readGroupingEvidencePublications } from "../publication/items.ts";
 import { GROUP_BODY_CHARS } from "./relate.ts";
@@ -62,22 +62,8 @@ export async function currentMaterials(ids: string[], db: Db = sql) {
     const source = await readSourceDateContext(material.source_id, db),
       policy = await readCurrentSourcePolicy(material.source_id, db);
     if (source?.lane !== "news" || source.participation_mode !== "editorial" || source.archived_at || !policy) continue;
-    let allowed = true;
-    for (const capability of ["process_locally", "public_summary"] as const) {
-      const permitted = await evaluateSourcePolicy(
-        {
-          source_id: source.id,
-          lane: "news",
-          capability,
-          expected_permission_version: policy.permission_version,
-          resource: { url: material.url, attachment: false, document_type: null },
-        },
-        undefined,
-        db,
-      );
-      allowed &&= permitted.decision === "allow";
-    }
-    if (!allowed) continue;
+    const use = { id: source.id, lane: "news" as const, permissionVersion: policy.permission_version, urls: [material.url] };
+    if (await refusedUse(use, ["process_locally", "public_summary"], db)) continue;
     const binding = ReportMaterialBinding.parse({
       articleId: material.id,
       sourceId: material.source_id,

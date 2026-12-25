@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { SourceCrawlProfile as CrawlProfile } from "../sources/config-keys.ts";
 import { ProviderRejectedError } from "../providers/receipts.ts";
 import { SITE } from "@amp/industry/site";
-import { readCurrentSourcePolicy, evaluateSourcePolicy } from "../sources/permission-store.ts";
+import { readCurrentSourcePolicy, refusedUse } from "../sources/permission-store.ts";
 import { DEFAULT_UA, decodeBody, guardedFetch, type GuardedFetchOptions, type GuardedResponse } from "../lib/http-fetch.ts";
 import { stableJson, sha256 } from "../lib/ids.ts";
 import type { SourceRow } from "../sources/types.ts";
@@ -75,31 +75,26 @@ const response = (status: number, url: string, headers: Record<string, string>, 
   body,
   text: () => decodeBody(body, headers["content-type"] ?? null),
 });
-async function permitted(
+/** The first of these uses the source does not allow at this address, or null. */
+async function refused(
   ctx: Context,
   url: string,
-  capability: "fetch" | "process_locally" | "store_metadata" | "store_fulltext",
+  capabilities: ReadonlyArray<"fetch" | "process_locally" | "store_metadata" | "store_fulltext">,
   resource?: GuardedFetchOptions["sourceResource"],
 ) {
   ctx.signal?.throwIfAborted();
   url = url.replace(/^https:\/\/r\.jina\.ai\//, "");
-  if (ctx.permissionVersion === null) return false;
-  return (
-    (
-      await evaluateSourcePolicy({
-        source_id: ctx.source.id,
-        expected_permission_version: ctx.permissionVersion,
-        lane: ctx.source.lane,
-        capability,
-        resource: {
-          url,
-          document_type: resource?.documentType ?? ctx.source.config.policyProfile?.identity?.documentType?.value ?? null,
-          attachment: resource?.attachment ?? false,
-        },
-      })
-    ).decision === "allow"
+  const { source, permissionVersion } = ctx;
+  if (permissionVersion === null) return capabilities[0]!;
+  const documentType = resource?.documentType ?? source.config.policyProfile?.identity?.documentType?.value ?? null;
+  const found = await refusedUse(
+    { id: source.id, lane: source.lane, permissionVersion, urls: [url], documentType, attachment: resource?.attachment },
+    capabilities,
   );
+  return found?.capability ?? null;
 }
+const permitted = async (ctx: Context, url: string, capability: "store_metadata" | "store_fulltext", resource?: GuardedFetchOptions["sourceResource"]) =>
+  !(await refused(ctx, url, [capability], resource));
 /** When a site asked to be left alone may be asked again: a minute where it does not say, and six hours at most, whatever it says. */
 export function retryAfter(value: string | null, now: Date) {
   const said = value && /^\d+(?:\.\d+)?$/.test(value) ? Number(value) * 1000 : Date.parse(value ?? "") - now.getTime();
@@ -244,9 +239,8 @@ export async function crawlFetch(url: string, opts: GuardedFetchOptions = {}) {
   if (!ctx) return (transport.getStore() ?? guardedFetch)(url, opts);
   let target = url;
   for (let hop = 0; ; hop++) {
-    if (ctx.permissionVersion !== null)
-      for (const capability of ["fetch", "store_metadata", "process_locally"] as const)
-        if (!(await permitted(ctx, target, capability, opts.sourceResource))) throw new CrawlBlocked(`crawl_permission_${capability}`);
+    const use = ctx.permissionVersion === null ? null : await refused(ctx, target, ["fetch", "store_metadata", "process_locally"], opts.sourceResource);
+    if (use) throw new CrawlBlocked(`crawl_permission_${use}`);
     const gap = await robots(ctx, target),
       res = await request(ctx, target, opts, gap);
     if (!(res.status >= 300 && res.status < 400 && res.headers.has("location"))) return res;

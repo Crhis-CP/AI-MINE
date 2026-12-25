@@ -11,7 +11,7 @@ import { audit } from "../identity/audit.ts";
 import { pendingSourceTimeProjectionIds, fetchItemsByIds } from "./items.ts";
 import { materialSourceTime } from "../content/date-evidence.ts";
 import { sourceDateConfiguration } from "../sources/store.ts";
-import { readCurrentPublicPolicy, evaluateSourcePolicy } from "../sources/permission-store.ts";
+import { readCurrentPublicPolicy, refusedUse } from "../sources/permission-store.ts";
 import { publicSourceTime, sourceInstant } from "./source-time.ts";
 import { representativeFactSubjects } from "../events/representative-input.ts";
 import { representativePriority, pickRepresentative } from "./representative.ts";
@@ -619,20 +619,8 @@ export async function publishArticleTx(
     !quotedTranslation &&
     postPermission(currentPolicy, source.id, postView.quoted.url, "public_translation", now.getTime());
   if (quoteNeedsTranslation && postView?.quoted && currentPolicy) {
-    for (const capability of ["external_model", "process_locally", "store_fulltext"] as const) {
-      const allowed = await evaluateSourcePolicy(
-        {
-          source_id: source.id,
-          lane: "news",
-          capability,
-          expected_permission_version: currentPolicy.permission_version,
-          resource: { url: postView.quoted.url, document_type: null, attachment: false },
-        },
-        undefined,
-        tx,
-      );
-      if (allowed.decision !== "allow") quoteNeedsTranslation = false;
-    }
+    const use = { id: source.id, lane: "news" as const, permissionVersion: currentPolicy.permission_version, urls: [postView.quoted.url] };
+    if (await refusedUse(use, ["external_model", "process_locally", "store_fulltext"], tx)) quoteNeedsTranslation = false;
   }
   if (!quotedTranslation && storedPostView && !quoteNeedsTranslation) storedPostView.quoteRecipe = null;
   const noMainText = originalPostCopy(post, article.url) !== null;

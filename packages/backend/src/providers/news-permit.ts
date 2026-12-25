@@ -1,6 +1,6 @@
 import { databaseLifetimeSignal, sql, type Db, type Tx } from "../db.ts";
 import { newsMaterialBindings, readCurrentBody } from "../content/bodies.ts";
-import { readCurrentSourcePolicy, lockCurrentSourcePolicies, evaluateSourcePolicy } from "../sources/permission-store.ts";
+import { readCurrentSourcePolicy, lockCurrentSourcePolicies, evaluateSourcePolicy, refusedUse } from "../sources/permission-store.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { createMaterialPermit, type MaterialSnapshot, type MaterialPermit } from "./material-permit.ts";
 import { originalPostInputBlocked } from "../lib/original-post-admission.ts";
@@ -133,22 +133,10 @@ export async function lockNewsProcessingPermissions(articleIds: string[], tx: Tx
   );
   await lockCurrentSourcePolicies(tx, policies);
   const quotes = materialScope === "body" ? [] : await quotedResources(materials, tx);
-  for (const material of materials)
-    for (const url of new Set([material.url, ...quotes.filter((q) => q.id === material.id).map((q) => q.url)]))
-      for (const capability of materialScope === "body"
-        ? (["external_model", "process_locally", "store_fulltext"] as const)
-        : (["external_model", "process_locally"] as const)) {
-        const decision = await evaluateSourcePolicy(
-          {
-            source_id: material.source_id,
-            lane: "news",
-            capability,
-            expected_permission_version: policies.find((p) => p.sourceId === material.source_id)!.permissionVersion,
-            resource: { url, attachment: false, document_type: null },
-          },
-          undefined,
-          tx,
-        );
-        if (decision.decision !== "allow") throw new Error("新闻结果写回前来源许可已收紧");
-      }
+  const uses = materialScope === "body" ? (["external_model", "process_locally", "store_fulltext"] as const) : (["external_model", "process_locally"] as const);
+  for (const { sourceId, permissionVersion } of policies) {
+    const own = materials.filter((material) => material.source_id === sourceId);
+    const urls = new Set([...own.map((material) => material.url), ...quotes.filter((q) => own.some((material) => material.id === q.id)).map((q) => q.url)]);
+    if (await refusedUse({ id: sourceId, lane: "news", permissionVersion, urls }, uses, tx)) throw new Error("新闻结果写回前来源许可已收紧");
+  }
 }

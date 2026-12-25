@@ -3,7 +3,7 @@ import { refreshTranslationPresentation } from "../editorial/translation-store.t
 import { decideTimeline } from "./timeline.ts";
 import { runtimeControlSnapshot, assertRuntimeControl, type RuntimeControlSnapshot } from "../operations/lane-controls.ts";
 import { readSourceDateContext, sourceDateConfiguration, lockSourceNotArchived, lockSourceCollectionActive } from "../sources/store.ts";
-import { readCurrentSourcePolicy, lockCurrentSourcePolicies, evaluateSourcePolicy } from "../sources/permission-store.ts";
+import { readCurrentSourcePolicy, lockCurrentSourcePolicies, refusedUse } from "../sources/permission-store.ts";
 import { validatedPost, postContentIdentity, postBodyHtml, withStoredPostArticle, type PostArticle } from "./post-material.ts";
 // The single entrance for new material from every channel (collectors, external reports, imports).
 // It owns identity, revisions and the timeline rule, so no entrance can bypass them.
@@ -115,21 +115,9 @@ export async function upsertMaterial(m: MaterialInput, db: Db = sql, collectionC
     if (!collectionControl) await lockSourceNotArchived(tx, m.sourceId);
     if (postPolicy) {
       if ((await readSourceDateContext(m.sourceId, tx))?.lane !== "news") throw new Error("Original-post source lane changed");
-      for (const url of new Set([m.url, ...(m.xPost?.quoted ? [m.xPost.quoted.url] : [])]))
-        for (const capability of ["store_fulltext", "process_locally"] as const) {
-          const decision = await evaluateSourcePolicy(
-            {
-              source_id: m.sourceId,
-              lane: "news",
-              capability,
-              expected_permission_version: postPolicy.permission_version,
-              resource: { url, attachment: false, document_type: null },
-            },
-            undefined,
-            tx,
-          );
-          if (decision.decision !== "allow") throw new Error("Original-post storage permission denied");
-        }
+      const urls = new Set([m.url, ...(m.xPost?.quoted ? [m.xPost.quoted.url] : [])]);
+      if (await refusedUse({ id: m.sourceId, lane: "news", permissionVersion: postPolicy.permission_version, urls }, ["store_fulltext", "process_locally"], tx))
+        throw new Error("Original-post storage permission denied");
     }
     const result = await upsertIn(tx, m, source.lane === "news");
     if (m.collectionDetail)

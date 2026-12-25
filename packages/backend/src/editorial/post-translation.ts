@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { sql, type Db } from "../db.ts";
 import { manualMaterialSnapshot } from "../content/bodies.ts";
-import { evaluateSourcePolicy, readCurrentSourcePolicy } from "../sources/permission-store.ts";
+import { refusedUse, readCurrentSourcePolicy } from "../sources/permission-store.ts";
 import { escapeHtml, collapseWhitespace, isEmptyOrLinkOnly } from "../lib/text.ts";
 import { sha256 } from "../lib/ids.ts";
 import { chatJson, ModelPostReceiptGuardError } from "../providers/llm.ts";
@@ -33,22 +33,8 @@ export async function translatePostQuote(articleId: string, revision: number): P
   const policy = await readCurrentSourcePolicy(input.sourceId);
   if (!policy) return "denied";
   const permissionsAllow = async (capabilities: Array<"process_locally" | "store_fulltext" | "external_model">, db: Db = sql) => {
-    for (const url of new Set([input.url, quote.url]))
-      for (const capability of capabilities) {
-        const result = await evaluateSourcePolicy(
-          {
-            source_id: input.sourceId!,
-            lane: "news",
-            capability,
-            expected_permission_version: policy.permission_version,
-            resource: { url, attachment: false, document_type: null },
-          },
-          undefined,
-          db,
-        );
-        if (result.decision !== "allow") return false;
-      }
-    return true;
+    const urls = new Set([input.url, quote.url]);
+    return !(await refusedUse({ id: input.sourceId!, lane: "news", permissionVersion: policy.permission_version, urls }, capabilities, db));
   };
   const checkPermissions = async (capabilities: Array<"process_locally" | "store_fulltext" | "external_model">, db: Db = sql) => {
     if (!(await permissionsAllow(capabilities, db))) throw new Error("当前来源不允许处理或保存该引用 URL 的全文译文");
