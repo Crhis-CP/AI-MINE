@@ -1,5 +1,6 @@
 import { useLocation } from "react-router";
 import source from "@amp/industry/pages/terms.md?raw";
+import { fiveMinuteHeaders } from "../../shared/api.server.ts";
 import { CopyPage } from "../copy/CopyPage.tsx";
 import { readStatement } from "../copy/markdown.ts";
 import { copyWords } from "../copy/words.ts";
@@ -9,10 +10,7 @@ import type { Route } from "./+types/terms";
 
 const TERMS = readStatement(source, siteAddress());
 
-/** Shared caches may keep this page for five minutes. */
-export function headers() {
-  return { "Cache-Control": "public, max-age=0, s-maxage=300, stale-while-revalidate=600" };
-}
+export const headers = fiveMinuteHeaders;
 
 export function meta({ location }: Route.MetaArgs) {
   const locale = localeOf(location.pathname);

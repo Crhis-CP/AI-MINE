@@ -3,6 +3,7 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { FEEDBACK_LIMITS, isEmailAddress } from "@amp/contracts/feedback-limits";
+import { fiveMinuteHeaders } from "../../shared/api.server.ts";
 import { type Draft, readDraft, writeDraft } from "../copy/feedback-draft.ts";
 import { type FeedbackWords, feedbackWords } from "../copy/feedback-words.ts";
 import { fill, type Locale, localeOf, localizedPath, wordsFor } from "../i18n/locale.ts";
@@ -16,10 +17,7 @@ import { Icon } from "../shell/icons.tsx";
 import { ListBar, SearchButton } from "../shell/Phone.tsx";
 import type { Route } from "./+types/feedback";
 
-/** Shared caches may keep this page for five minutes. */
-export function headers() {
-  return { "Cache-Control": "public, max-age=0, s-maxage=300, stale-while-revalidate=600" };
-}
+export const headers = fiveMinuteHeaders;
 
 export function meta({ location }: Route.MetaArgs) {
   const locale = localeOf(location.pathname);

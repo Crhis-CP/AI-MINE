@@ -66,6 +66,9 @@ export function readerPageHeaders(refreshAt: string | null = null): Record<strin
   return { "Cache-Control": "public", [READER_PAGE_MARK]: "1", ...release };
 }
 
+/** Headers for a page whose words change with a release, or whose prices change by the day: browsers and shared caches keep it (server.ts, pageCache). */
+export const fiveMinuteHeaders = () => ({ "Cache-Control": "public, max-age=0, s-maxage=300" });
+
 /** Read and validate HTTP responses without losing status, retry timing or response headers. */
 export async function contractResult<T>(result: Response, schema: { parse: (value: unknown) => T }): Promise<T> {
   const response = result;
