@@ -119,17 +119,6 @@
   }
 }
 
-/* Something pressed sinks a little at once and springs back (tab bar, tools, list rows). */
-@utility press {
-  transition:
-    transform 260ms var(--ease-ios),
-    opacity 260ms var(--ease-ios);
-  &:active {
-    transform: scale(0.96);
-    transition-duration: 80ms;
-  }
-}
-
 @layer base {
   /* Headings: tighter tracking for Latin display sizes, balanced line breaks; running text avoids lone last words. */
   h1,

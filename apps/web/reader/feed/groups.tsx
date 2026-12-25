@@ -4,7 +4,7 @@
 // each list only the filters it applies (v3 refuses the others). Each loads on first open and pages on demand; what
 // was open and loaded is kept per history entry, so back from an article finds the list as it was left.
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { Link, useLocation } from "react-router";
+import { useLocation } from "react-router";
 import type { z } from "zod";
 import type { V3GroupReports, V3StoryDevelopments } from "@amp/contracts/http/v3";
 import { newsSourceDate, shortSourceName } from "../../app/lib/format.ts";
@@ -15,9 +15,10 @@ import { isReload } from "../lib/restore.ts";
 import { sessionCache } from "../lib/session-cache.ts";
 import { type V3Shapes, v3Shapes } from "../lib/shapes.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
+import { Link } from "../parts/link.tsx";
 import { Icon } from "../shell/icons.tsx";
 import type { Card } from "./card.tsx";
-import { Collapse } from "./ui.tsx";
+import { Collapse } from "../parts/motion.tsx";
 import type { FeedWords } from "./words.ts";
 
 type Report = z.infer<typeof V3GroupReports>["reports"][number];
@@ -169,10 +170,10 @@ function Toggle({ open, onToggle, roomy, children }: Size & { open: boolean; onT
         e.stopPropagation();
         onToggle();
       }}
-      className={roomy ? TEXT_BUTTON : "relative z-10 inline-flex items-center gap-0.5 text-[13.5px] text-ink-4 transition-colors hover:text-accent"}
+      className={roomy ? TEXT_BUTTON : "relative z-10 inline-flex items-center gap-0.5 text-[13.5px] text-ink-4 hover:text-accent"}
     >
       {children}
-      <Icon name="chevronDown" size={roomy ? 16 : 13} className={`transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+      <Icon name="chevronDown" size={roomy ? 16 : 13} className={`turn ${open ? "rotate-180" : ""}`} />
     </button>
   );
 }
@@ -244,7 +245,7 @@ function RoomyReport({ report, read, words, locale }: { report: Report; read: bo
       <Link
         to={localizedPath(`/items/${report.id}`, locale)}
         onClick={() => markRead(report.id)}
-        className={`min-w-0 flex-1 py-2.5 text-[15px] leading-[22px] transition-colors hover:text-accent ${read ? "text-ink-3" : "text-ink"}`}
+        className={`min-w-0 flex-1 py-2.5 text-[15px] leading-[22px] hover:text-accent ${read ? "text-ink-3" : "text-ink"}`}
       >
         <span lang={locale === "en" ? "zh-CN" : undefined}>{report.title}</span>
         <span className="block text-[13px] leading-[18px] text-ink-4">
@@ -257,7 +258,7 @@ function RoomyReport({ report, read, words, locale }: { report: Report; read: bo
         target="_blank"
         rel="noopener noreferrer"
         aria-label={words.openOriginal}
-        className="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-ink-4 transition-colors hover:text-accent"
+        className="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-ink-4 hover:text-accent"
       >
         <Icon name="external" size={16} />
       </a>

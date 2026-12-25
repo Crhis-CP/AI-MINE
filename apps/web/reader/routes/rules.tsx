@@ -76,7 +76,7 @@ export default function RuleSets({ loaderData }: Route.ComponentProps) {
         <div className="flex pb-7 pt-3.5 lg:pb-8 lg:pt-5">
           <LawSearch list="rules" label={words.searchRules} longest={60} found={filters.q && rules?.matches ? words.found(filters.q, rules.total) : null} />
         </div>
-        <div className={`transition-opacity duration-200 ${pending ? "opacity-50" : ""}`}>
+        <div data-waiting={pending} className="waiting">
           {!rules ? (
             <NotRead title={words.setsPageFailed} list="documents" filters={filters} />
           ) : filters.q && rules.matches ? (

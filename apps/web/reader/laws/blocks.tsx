@@ -2,7 +2,7 @@
 // ahead, and the documents one after another.
 import type { LawDay, LawDocumentRef, LawStatus } from "@amp/contracts/http/laws";
 import { type ReactNode, useId } from "react";
-import { Collapse } from "../feed/ui.tsx";
+import { Collapse } from "../parts/motion.tsx";
 import { daysBetween } from "../lib/dates.ts";
 import { useEntryState } from "../lib/entry-state.ts";
 import { useReveal } from "../lib/reveal.ts";
@@ -177,7 +177,7 @@ export function PathCard({ id, title, note, steps, className }: { id: string; ti
               ) : (
                 <DocumentLink
                   document={document}
-                  className="mt-0.5 block text-[15px] leading-[22px] text-ink-2 transition-colors after:absolute after:inset-x-0 after:-inset-y-1 hover:text-accent"
+                  className="mt-0.5 block text-[15px] leading-[22px] text-ink-2 after:absolute after:inset-x-0 after:-inset-y-1 hover:text-accent"
                 >
                   {document.headline}
                 </DocumentLink>

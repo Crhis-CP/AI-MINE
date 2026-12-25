@@ -3,9 +3,13 @@
 // bottom tab bar, which an article, an event, one report or one policy leave out so the reading column has the whole
 // screen. The tab bar is a capsule of glass floating over the page, the selected tab lit in the brand gold (TASK-0910).
 import { type ReactNode, useEffect, useState } from "react";
-import { Link, useLocation, useMatches } from "react-router";
+import { useLocation, useMatches } from "react-router";
 import { SITE } from "@amp/industry/site";
 import { type Locale, localeOf, localizedPath, tabLabel, type Words, wordsFor } from "../i18n/locale.ts";
+import { useAgain } from "../lib/again.ts";
+import { useAskedPath } from "../lib/asked.ts";
+import { Link } from "../parts/link.tsx";
+import { Bookmark, Glide } from "../parts/motion.tsx";
 import { useOpenSearch } from "../search/overlay.tsx";
 import { ChangesMark } from "./Changes.tsx";
 import { Icon } from "./icons.tsx";
@@ -27,7 +31,7 @@ export function SearchButton({ to = "/all?search=1", locale, words }: { to?: str
         }
       }}
       aria-label={words.search}
-      className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-bg-sunk hover:text-ink"
+      className="flex size-11 shrink-0 items-center justify-center rounded-full press text-ink-3 hover:bg-bg-sunk hover:text-ink"
     >
       <Icon name="search" size={19} />
     </Link>
@@ -89,7 +93,7 @@ export function ListBar({
   return (
     <header
       data-phone-bar=""
-      className={`sticky top-0 z-40 -mx-4 bg-bg/85 px-4 backdrop-blur-xl backdrop-saturate-150 transition-shadow duration-200 lg:hidden ${scrolled ? "shadow-[0_1px_0_var(--line-soft)]" : ""}`}
+      className={`sticky top-0 z-40 -mx-4 bg-bg/85 px-4 backdrop-blur-xl backdrop-saturate-150 transition-shadow lg:hidden ${scrolled ? "shadow-[0_1px_0_var(--line-soft)]" : ""}`}
     >
       <div className="-mx-2.5 flex h-12 items-center">
         <div className="flex shrink-0 items-center">{leading || <HomeMark locale={locale} words={words} className="flex h-11 items-center px-2.5" />}</div>
@@ -117,6 +121,8 @@ export function PhoneFallbackBar() {
 
 export function MobileTabBar() {
   const { pathname } = useLocation();
+  const asked = useAskedPath();
+  const again = useAgain();
   // A page that could not be opened has nothing to give the whole screen to, and leaves the reader without a way on.
   const opened = useMatches().at(-1)?.loaderData !== undefined;
   if (opened && hidesTabBar(pathname)) return null;
@@ -125,22 +131,26 @@ export function MobileTabBar() {
   return (
     <nav
       aria-label={words.tabBar}
+      data-foot-bar=""
       className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(10px,calc(env(safe-area-inset-bottom)-10px))] lg:hidden"
     >
       <div
-        className="glass pointer-events-auto mx-auto grid h-[60px] max-w-[480px] rounded-full p-1"
+        data-glide-track=""
+        className="glass pointer-events-auto relative mx-auto grid h-[60px] max-w-[480px] rounded-full p-1"
         style={{ gridTemplateColumns: `repeat(${TABS.length}, minmax(0, 1fr))` }}
       >
         {TABS.map((tab) => {
-          const active = tabIsActive(tab, pathname);
+          const active = tabIsActive(tab, asked);
           return (
             <Link
               key={tab.to}
               to={localizedPath(tab.to, locale)}
+              onClick={again}
               aria-current={active ? "page" : undefined}
-              className={`press relative flex flex-col items-center justify-center gap-[2px] rounded-full text-[11px] ${active ? "bg-[var(--line-soft)] font-semibold text-accent" : "text-ink-3 active:text-ink"}`}
+              className={`press relative flex flex-col items-center justify-center gap-[2px] rounded-full text-[11px] ${active ? "font-semibold text-accent" : "text-ink-3"}`}
             >
-              <Icon name={tab.icon} size={21} filled={tab === TRACKING && active} />
+              {active && <Glide id="tabs" className="inset-0 rounded-full bg-[var(--line-soft)]" />}
+              {tab === TRACKING ? <Bookmark size={21} on={active} /> : <Icon name={tab.icon} size={21} />}
               <span>{tabLabel(tab.to, locale)}</span>
               {tab === TRACKING && <ChangesMark words={words} className="absolute left-[calc(50%+5px)] top-[3px] min-w-[18px] px-[5px] leading-[18px]" />}
             </Link>

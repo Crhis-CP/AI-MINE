@@ -1,0 +1,66 @@
+// From page to page: the bars stay where they are and what is between them comes in anew. Deeper into the site, or back
+// out of it, it comes a little from the side on a phone. It is on the page from its first moment, so a reader in a hurry
+// is never held up by it: only its look arrives, not the page.
+import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import { useLocation } from "react-router";
+import { basePath } from "../i18n/locale.ts";
+import { EASE, still, TIME } from "./motion.ts";
+
+/** `shown`: the browser has already moved the pages itself, under the finger. */
+type Way = "deeper" | "back" | "across" | "shown";
+
+/** One thing read by itself (an article, an event, a law, a topic, one day's report), rather than a section or a list. */
+const ONE_THING = /^\/(?!(?:policies\/(?:rules|all|reports)|(?:daily|weekly|monthly)\/archive)\/?$)[^/]+\/[^/]+/;
+/** The same thing in another reading: the original of an article. */
+const same = (path: string) =>
+  basePath(path)
+    .replace(/\/original\/?$/, "")
+    .replace(/(.)\/$/, "$1");
+
+function wayTo(here: string, there: string, back: boolean): Way {
+  const [from, to] = [same(here), same(there)];
+  if (back) return ONE_THING.test(from) ? "back" : "across";
+  return ONE_THING.test(to) ? "deeper" : "across";
+}
+
+/** What stays: the top row of a phone, and the capsule at its foot. Between one kind of page and another what stands in them changes too. */
+const BAR = "[data-phone-bar],[data-foot-bar]";
+export function blocks(el: Element, bars = false): Element[] {
+  if (el.matches(BAR)) return bars ? [...el.children].flatMap((held) => (held.matches(".glass") ? [...held.children] : [held])) : [];
+  if (el.matches("dialog")) return [];
+  return el.querySelector(BAR) ? [...el.children].flatMap((child) => blocks(child, bars)) : [el];
+}
+
+/**
+ * Put on the element the pages stand in. Notes the way on the document as well (`data-way`), for what is drawn only the
+ * first time a page is met (styles/motion.css).
+ */
+export function usePageChange<T extends HTMLElement>(): RefObject<T | null> {
+  const page = useRef<T>(null);
+  const { pathname } = useLocation();
+  const last = useRef({ pathname, step: 0 });
+  const turned = useRef<{ back: boolean; shown: boolean } | null>(null);
+  useEffect(() => {
+    const note = (event: PopStateEvent & { hasUAVisualTransition?: boolean }) => {
+      turned.current = { back: Number(event.state?.idx ?? 0) < last.current.step, shown: event.hasUAVisualTransition === true };
+    };
+    window.addEventListener("popstate", note);
+    return () => window.removeEventListener("popstate", note);
+  }, []);
+  useLayoutEffect(() => {
+    const from = last.current.pathname;
+    const pop = turned.current;
+    last.current = { pathname, step: Number(window.history.state?.idx ?? 0) };
+    turned.current = null;
+    if (same(from) === same(pathname)) return;
+    const way = pop?.shown ? "shown" : wayTo(from, pathname, pop?.back ?? false);
+    document.documentElement.dataset.way = pop && way !== "shown" ? "back" : way;
+    if (way === "shown" || still() || !page.current) return;
+    const aside = matchMedia("(max-width: 960px)").matches ? { deeper: 24, back: -24, across: 0 }[way] : 0;
+    for (const block of blocks(page.current, way !== "across")) {
+      block.animate([{ opacity: 0 }, { opacity: 1 }], { duration: TIME.quick, easing: "ease" });
+      if (aside && !block.closest(BAR)) block.animate([{ transform: `translateX(${aside}px)` }, { transform: "none" }], { duration: TIME.move, easing: EASE });
+    }
+  }, [pathname]);
+  return page;
+}

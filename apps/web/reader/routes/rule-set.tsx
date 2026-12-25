@@ -7,8 +7,8 @@ import { V3LawRuleSet } from "@amp/contracts/http/laws";
 import { SITE } from "@amp/industry/site";
 import { readerPageHeaders } from "../../app/lib/api.server.ts";
 import { localeOf } from "../i18n/locale.ts";
-import { useToast } from "../item/tools.tsx";
-import { HeadingActions, MoreSheet, PhoneActions, type Shared } from "../laws/actions.tsx";
+import { MoreSheet } from "../parts/share.tsx";
+import { HeadingActions, PhoneActions, type Shared } from "../laws/actions.tsx";
 import { DatesCard, PathCard } from "../laws/blocks.tsx";
 import { ruleSetPath } from "../laws/address.ts";
 import { BackBar, LawError, useJump, useStillTrue } from "../laws/frame.tsx";
@@ -83,7 +83,6 @@ function sectionsOf({ dates, groups, documents }: RuleSet, words: LawWords, engl
 function RuleSetBody({ set, on, title, base }: { set: RuleSet; on: string | null; title: string[]; base: string }) {
   const view = useLawView();
   const { words, english, to, today } = view;
-  const [toast, say] = useToast();
   const [more, setMore] = useState(false);
   const jump = useJump();
   const [day, setDay] = useState(on ?? today);
@@ -107,9 +106,8 @@ function RuleSetBody({ set, on, title, base }: { set: RuleSet; on: string | null
       url,
       original: null,
       outline: setOutline(set, day, words, url, view),
-      say,
     }),
-    [set, name, day, words, url, view, say],
+    [set, name, day, words, url, view],
   );
   const order = "lg:order-none";
   return (
@@ -137,8 +135,15 @@ function RuleSetBody({ set, on, title, base }: { set: RuleSet; on: string | null
         </Beside>
       </div>
       <PhoneActions {...shared} label={words.setTools} />
-      <MoreSheet {...shared} open={more} onClose={() => setMore(false)} sections={sectionsOf(set, words, english)} onSection={jump} />
-      {toast}
+      <MoreSheet
+        title={shared.title}
+        url={url}
+        outline={shared.outline}
+        open={more}
+        onClose={() => setMore(false)}
+        sections={sectionsOf(set, words, english)}
+        onSection={jump}
+      />
     </div>
   );
 }

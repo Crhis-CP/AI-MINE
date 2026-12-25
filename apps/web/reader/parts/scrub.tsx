@@ -1,6 +1,6 @@
 // Reading a picture over time (TASK-1043): press or drag across it, move a mouse over it, or use the arrow keys, and it
 // says what was there. One behaviour for the reports by day, the heat and the prices.
-import { type ComponentProps, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, useRef, useState } from "react";
+import { type ComponentProps, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
 
 export interface ScrubOptions {
   /** How many places can be read, from left to right. */
@@ -15,21 +15,34 @@ export interface ScrubOptions {
   keysPick?: boolean;
 }
 
+/** A press that has moved further than this is a drag: it reads along and chooses nothing. */
+const TAP = 8;
+/** What a finger was on stays said for a moment after it has let go, because the finger covered it. */
+const AFTER_TOUCH = 1500;
+
 /**
- * `at` is the place being read, null while none is; ScrubPlot draws the picture with the rest. Moving up or down scrolls
- * the page as anywhere else, and a press that turns into a scroll chooses nothing.
+ * `at` is the place being read, null while none is; ScrubPlot draws the picture with the rest. A drag goes on being read
+ * outside the picture. Moving up or down scrolls the page as anywhere else, and a press that turns into a scroll chooses
+ * nothing.
  */
 export function useScrub({ count, nearest, rest, onPick, keysPick = false }: ScrubOptions) {
   const [pointed, setAt] = useState<number | null>(null);
-  const pressed = useRef(false);
+  const pressed = useRef<{ x: number; y: number } | null>(null);
+  const later = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(later.current), []);
   const last = count - 1;
   const at = pointed === null ? null : Math.min(pointed, last);
   const under = (event: PointerEvent<HTMLElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     return nearest((event.clientX - box.left) / box.width);
   };
+  const read = (place: number) => {
+    clearTimeout(later.current);
+    setAt(place);
+  };
   const leave = () => {
-    pressed.current = false;
+    clearTimeout(later.current);
+    pressed.current = null;
     setAt(null);
   };
   return {
@@ -38,16 +51,22 @@ export function useScrub({ count, nearest, rest, onPick, keysPick = false }: Scr
     now: at ?? rest,
     on: {
       onPointerDown: (event: PointerEvent<HTMLElement>) => {
-        pressed.current = event.button === 0;
-        setAt(under(event));
+        pressed.current = event.button === 0 ? { x: event.clientX, y: event.clientY } : null;
+        if (pressed.current) event.currentTarget.setPointerCapture(event.pointerId);
+        read(under(event));
       },
-      onPointerMove: (event: PointerEvent<HTMLElement>) => setAt(under(event)),
+      onPointerMove: (event: PointerEvent<HTMLElement>) => read(under(event)),
       onPointerUp: (event: PointerEvent<HTMLElement>) => {
-        if (pressed.current) onPick?.(under(event));
-        pressed.current = false;
+        const from = pressed.current;
+        pressed.current = null;
+        if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) < TAP) onPick?.(under(event));
       },
       onPointerCancel: leave,
-      onPointerLeave: leave,
+      onPointerLeave: (event: PointerEvent<HTMLElement>) => {
+        if (event.pointerType === "mouse") return leave();
+        clearTimeout(later.current);
+        later.current = setTimeout(leave, AFTER_TOUCH);
+      },
       onBlur: leave,
       // A press made by a screen reader or a script has no pointer behind it.
       onClick: (event: MouseEvent<HTMLElement>) => {
@@ -55,7 +74,7 @@ export function useScrub({ count, nearest, rest, onPick, keysPick = false }: Scr
       },
       onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
         if (event.altKey || event.ctrlKey || event.metaKey) return;
-        if (event.key === "Escape") return setAt(null);
+        if (event.key === "Escape") return leave();
         const from = at ?? rest;
         if (onPick && (event.key === "Enter" || event.key === " ")) {
           event.preventDefault();
@@ -65,8 +84,8 @@ export function useScrub({ count, nearest, rest, onPick, keysPick = false }: Scr
         if (next === undefined) return;
         event.preventDefault();
         const place = Math.max(0, Math.min(last, next));
-        if (!keysPick) return setAt(place);
-        setAt(null);
+        if (!keysPick) return read(place);
+        leave();
         onPick?.(place);
       },
     },
@@ -105,19 +124,25 @@ export function nearestIn(xs: readonly number[]) {
 }
 
 /**
- * What the place being read says, over the drawing at the share `x` of its width, or `below` its `top`. Shifted back by
- * the same share of its own width: centred in the middle, flush with the edge at either end, so a narrow screen never
- * cuts a reading off.
+ * What the place being read says, over the drawing at the share `x` of its width (null while none is read), or `below`
+ * its `top`. Shifted back by the same share of its own width: centred in the middle, flush with the edge at either end,
+ * so a narrow screen never cuts a reading off. It goes from place to place with the finger, and fades with its last words.
  */
-export function ScrubTip({ x, top, below = false, children }: { x: number; top: string; below?: boolean; children: ReactNode }) {
-  const at = `${(Math.max(0, Math.min(1, x)) * 100).toFixed(2)}%`;
+export function ScrubTip({ x, top, below = false, children }: { x: number | null; top: string; below?: boolean; children: ReactNode }) {
+  const [last, setLast] = useState<{ x: number; top: string; children: ReactNode; on: boolean; turn: number } | null>(null);
+  if (x === null ? last?.on : !last?.on || last.x !== x || last.top !== top)
+    setLast(x === null ? { ...last!, on: false } : { x, top, children, on: true, turn: (last?.turn ?? 0) + (last?.on ? 0 : 1) });
+  if (!last) return null;
+  const at = `${(Math.max(0, Math.min(1, last.x)) * 100).toFixed(2)}%`;
   return (
     <span
-      data-scrub-tip=""
-      className="pointer-events-none absolute z-10 whitespace-nowrap rounded-control bg-ink px-2.5 py-1.5 text-[13px] leading-[18px] text-bg tabular-nums"
-      style={{ left: at, translate: `-${at} ${below ? "0" : "-100%"}`, top }}
+      key={last.turn}
+      data-on={last.on}
+      {...(last.on ? { "data-scrub-tip": "" } : { "aria-hidden": true })}
+      className="scrub-tip pointer-events-none absolute z-10 whitespace-nowrap rounded-control bg-ink px-2.5 py-1.5 text-[13px] leading-[18px] text-bg tabular-nums"
+      style={{ left: at, translate: `-${at} ${below ? "0" : "-100%"}`, top: last.top }}
     >
-      {children}
+      {last.on ? children : last.children}
     </span>
   );
 }

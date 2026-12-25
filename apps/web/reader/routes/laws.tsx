@@ -93,7 +93,7 @@ export default function LawChanges({ loaderData }: Route.ComponentProps) {
       <div className="pb-6 [--phone-bar-offset:48px] lg:[--phone-bar-offset:0px]">
         <LawsTop list="changes" {...choices} />
         <h1 className="sr-only">{lawWords(locale).section}</h1>
-        <div className={`transition-opacity duration-200 ${pending ? "opacity-50" : ""}`}>
+        <div data-waiting={pending} className="waiting">
           <Changes page={shown} filters={filters} province={provinceOf(choices.places, filters.jurisdiction, locale === "en")} />
         </div>
       </div>

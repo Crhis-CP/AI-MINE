@@ -4,13 +4,13 @@ import { beijingDate, beijingTime } from "@amp/contracts/time";
 import { isDateOnlyInstant } from "../../app/lib/format.ts";
 import { markRead, useReadSet } from "../../app/lib/local-state.ts";
 import { categoryName, dayOnly } from "../feed/card.tsx";
-import { IntentLink } from "../feed/ui.tsx";
 import { spanLabel } from "../lib/dates.ts";
 import { outletName } from "../lib/outlet.ts";
 import { BeadRow, StateDot } from "../parts/beads.tsx";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { Countdown } from "../parts/dates.tsx";
 import { Headline } from "../parts/headline.tsx";
+import { IntentLink } from "../parts/link.tsx";
 import { ACTION } from "../parts/phone-actions.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { SECTION } from "../story/sections.ts";
@@ -58,7 +58,7 @@ export function Lead({ row, told, line }: { row: Row; told: ToldLead | null; lin
         className="ev-headline mt-2.5 max-w-[19em] text-[34px] font-bold leading-[43px] text-ink lg:mt-3 xl:text-[44px] xl:leading-[54px]"
       >
         {/* The padding only widens what a finger can press: it takes no room between the lines. */}
-        <IntentLink {...((story && event) || report)} className="feed-title py-1 transition-colors hover:text-accent">
+        <IntentLink {...((story && event) || report)} className="feed-title py-1 hover:text-accent">
           {told ? <Headline parts={told.title} /> : copy.title}
         </IntentLink>
       </h1>

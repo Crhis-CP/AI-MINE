@@ -3,7 +3,8 @@
 import { useEffect, useRef } from "react";
 import { noteMoved, placeIn, seeTracked } from "../../app/lib/tracking.ts";
 import { placeOf, progressSince } from "../../app/lib/tracking-progress.ts";
-import { Collapse, IntentLink } from "../feed/ui.tsx";
+import { IntentLink } from "../parts/link.tsx";
+import { Collapse } from "../parts/motion.tsx";
 import { useEntryState } from "../lib/entry-state.ts";
 import type { Shared } from "./actions.tsx";
 import { lawPath } from "./address.ts";

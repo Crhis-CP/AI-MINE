@@ -3,7 +3,7 @@
 // server, but for the week of heat, which is the site's own (story/heat.tsx). The old page is app/routes/story.tsx;
 // READER_IMPL=old:story sends this address back to it (apps/web/reader-impl.ts).
 import { useEffect, useMemo, useState } from "react";
-import { data, Link, redirect, useLocation } from "react-router";
+import { data, redirect, useLocation } from "react-router";
 import { SITE } from "@amp/industry/site";
 import { V3Story } from "@amp/contracts/http/v3";
 import { beijingDate } from "@amp/contracts/time";
@@ -11,7 +11,9 @@ import { readerPageHeaders } from "../../app/lib/api.server.ts";
 import { scrollToAnchor } from "../../app/lib/motion.ts";
 import { placeOf } from "../../app/lib/tracking-progress.ts";
 import { type Locale, localeOf, localizedPath } from "../i18n/locale.ts";
-import { PhoneBar, useToast } from "../item/tools.tsx";
+import { PhoneBar } from "../item/tools.tsx";
+import { Link } from "../parts/link.tsx";
+import { MoreSheet, shareWords } from "../parts/share.tsx";
 import { itemWords } from "../item/words.ts";
 import { readSite } from "../lib/api.server.ts";
 import { useBack } from "../lib/back.ts";
@@ -19,7 +21,7 @@ import { allPassed } from "../lib/dates.ts";
 import { breadcrumbLd, pageMeta, siteAddress, titled } from "../lib/meta.ts";
 import { Beside } from "../parts/columns.tsx";
 import { Icon } from "../shell/icons.tsx";
-import { HeadingActions, MoreSheet, PhoneActions, type Shared, useReaderPlace } from "../story/actions.tsx";
+import { HeadingActions, PhoneActions, type Shared, useReaderPlace } from "../story/actions.tsx";
 import { Heat } from "../story/heat.tsx";
 import { type Change, heatKnown, type Story, statedChanges, storyOutline } from "../story/model.ts";
 import { Background, Changes, ComingUp, Evidence, Outlets, Related, StoryHeading, Summary, useStandsAt } from "../story/parts.tsx";
@@ -95,7 +97,6 @@ function sectionsOf(story: Story, changes: Change[], words: StoryWords, today: s
 
 function StoryBody({ story, title, base, locale }: { story: Story; title: string[]; base: string; locale: Locale }) {
   const { words, today, to } = useStoryView();
-  const [toast, say] = useToast();
   const [more, setMore] = useState(false);
   const timeline = useTimelineState();
   const since = useReaderPlace(story);
@@ -104,8 +105,8 @@ function StoryBody({ story, title, base, locale }: { story: Story; title: string
   const url = `${base}${to(`/story/${story.id}`)}`;
   const standsAt = useStandsAt()(story);
   const shared = useMemo<Shared>(
-    () => ({ id: story.id, place: placeOf(story.developments), title: story.title, url, outline: storyOutline(story, words, url, standsAt), say }),
-    [story, words, url, standsAt, say],
+    () => ({ id: story.id, place: placeOf(story.developments), title: story.title, url, outline: storyOutline(story, words, url, standsAt) }),
+    [story, words, url, standsAt],
   );
 
   const [target, setTarget] = useState<string | null>(null);
@@ -134,7 +135,7 @@ function StoryBody({ story, title, base, locale }: { story: Story; title: string
         event.preventDefault();
         goBack();
       }}
-      className="-ml-1.5 inline-flex min-h-11 items-center gap-1.5 rounded-full px-1.5 text-[15px] text-ink-3 transition-colors hover:text-ink"
+      className="-ml-1.5 inline-flex min-h-11 items-center gap-1.5 rounded-full px-1.5 text-[15px] text-ink-3 hover:text-ink"
     >
       <Icon name="arrowLeft" size={17} /> {itemWords(locale).back}
     </Link>
@@ -142,7 +143,7 @@ function StoryBody({ story, title, base, locale }: { story: Story; title: string
   // On phones the two columns dissolve and `order` puts the sections of both in one reading order (sectionsOf).
   return (
     <div className="pb-6 lg:pb-10">
-      <PhoneBar back={back} moreLabel={itemWords(locale).moreActions} onMore={() => setMore(true)} locale={locale} />
+      <PhoneBar back={back} moreLabel={shareWords(locale).more} onMore={() => setMore(true)} locale={locale} />
       <div className="hidden lg:block">{back}</div>
       <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-6 xl:grid-cols-[minmax(0,1fr)_392px]">
         <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
@@ -163,8 +164,15 @@ function StoryBody({ story, title, base, locale }: { story: Story; title: string
         </Beside>
       </div>
       <PhoneActions {...shared} />
-      <MoreSheet {...shared} open={more} onClose={() => setMore(false)} sections={sectionsOf(story, changes, words, today, heat)} onSection={setTarget} />
-      {toast}
+      <MoreSheet
+        title={story.title}
+        url={url}
+        outline={shared.outline}
+        open={more}
+        onClose={() => setMore(false)}
+        sections={sectionsOf(story, changes, words, today, heat)}
+        onSection={setTarget}
+      />
     </div>
   );
 }

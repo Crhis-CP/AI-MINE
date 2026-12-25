@@ -9,8 +9,8 @@ import { SITE } from "@amp/industry/site";
 import { readerPageHeaders } from "../../app/lib/api.server.ts";
 import { markRead } from "../../app/lib/local-state.ts";
 import { localeOf, localizedPath } from "../i18n/locale.ts";
-import { useToast } from "../item/tools.tsx";
-import { HeadingActions, MoreSheet, olderIdOf, PhoneActions, type Shared } from "../laws/actions.tsx";
+import { MoreSheet } from "../parts/share.tsx";
+import { HeadingActions, olderIdOf, PhoneActions, type Shared } from "../laws/actions.tsx";
 import {
   Changes,
   ComingUp,
@@ -139,7 +139,6 @@ function sectionsOf(brief: Brief, text: LawText | "unread" | null, words: LawWor
 function LawBody({ brief, title, base, text }: { brief: Brief; title: string[]; base: string; text: LawText | "unread" | null }) {
   const view = useLawView();
   const { words, to } = view;
-  const [toast, say] = useToast();
   const [more, setMore] = useState(false);
   const url = base + to(lawPath(brief.id));
   const shared = useMemo<Shared>(
@@ -151,9 +150,8 @@ function LawBody({ brief, title, base, text }: { brief: Brief; title: string[]; 
       url,
       original: brief.url,
       outline: briefOutline(brief, words, url, view),
-      say,
     }),
-    [brief, words, url, view, say],
+    [brief, words, url, view],
   );
 
   const jump = useJump();
@@ -187,8 +185,15 @@ function LawBody({ brief, title, base, text }: { brief: Brief; title: string[]; 
         </Beside>
       </div>
       <PhoneActions {...shared} onText={readFull} label={words.tools} />
-      <MoreSheet {...shared} open={more} onClose={() => setMore(false)} sections={sectionsOf(brief, text, words)} onSection={jump} />
-      {toast}
+      <MoreSheet
+        title={shared.title}
+        url={url}
+        outline={shared.outline}
+        open={more}
+        onClose={() => setMore(false)}
+        sections={sectionsOf(brief, text, words)}
+        onSection={jump}
+      />
     </div>
   );
 }

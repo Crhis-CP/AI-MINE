@@ -36,19 +36,15 @@ function useAsideWhileReading(): boolean {
   return hidden;
 }
 
-/** `className` lays the buttons out; `error` is said above the bar, where the press that failed was. */
-export function PhoneActionBar({ label, className = "", error, children }: { label: string; className?: string; error?: string | null; children: ReactNode }) {
+/** `className` lays the buttons out. */
+export function PhoneActionBar({ label, className = "", children }: { label: string; className?: string; children: ReactNode }) {
   const hidden = useAsideWhileReading();
   return (
     <nav
       aria-label={label}
-      className={`pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(10px,calc(env(safe-area-inset-bottom)-10px))] transition-transform duration-300 ease-[var(--ease-ios)] focus-within:translate-y-0 lg:hidden motion-reduce:transition-none ${hidden ? "translate-y-full" : ""}`}
+      data-foot-bar=""
+      className={`pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(10px,calc(env(safe-area-inset-bottom)-10px))] turn has-[:focus-visible]:translate-y-0 lg:hidden ${hidden ? "translate-y-full" : ""}`}
     >
-      {error && (
-        <p role="alert" className="glass pointer-events-auto mx-auto mb-2 max-w-[480px] rounded-card px-4 py-2 text-[15px] leading-[22px] text-hot">
-          {error}
-        </p>
-      )}
       <div className={`glass pointer-events-auto mx-auto grid max-w-[480px] rounded-full ${className}`}>{children}</div>
     </nav>
   );

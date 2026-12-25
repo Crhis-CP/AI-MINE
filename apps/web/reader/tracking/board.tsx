@@ -4,7 +4,6 @@
 // (app/lib/tracking.ts).
 import { type CSSProperties, type ReactNode, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
-import { Link } from "react-router";
 import { beijingDate } from "@amp/contracts/time";
 import { removeStar, type SaveResult, toggleStar, useStarred } from "../../app/lib/local-state.ts";
 import { setDone, type TrackedRef, tracksOf, useTracking } from "../../app/lib/tracking.ts";
@@ -21,6 +20,7 @@ import { BANNER_BUTTON, Banner } from "../parts/banner.tsx";
 import { StateDot } from "../parts/beads.tsx";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { Countdown } from "../parts/dates.tsx";
+import { Link } from "../parts/link.tsx";
 import { ACTION } from "../parts/phone-actions.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { SECTION } from "../story/sections.ts";
@@ -222,7 +222,7 @@ function Card({ entry, kept, today, locale, onDone, onTrack }: { entry: Tracked;
           id={`tracked-${thing.id}`}
           to={localizedPath(pathOf(thing, lane === "changed"), locale)}
           lang={inEnglish ? undefined : lang}
-          className="outline-none transition-colors after:absolute after:inset-0 after:rounded-card focus-visible:after:outline-2 focus-visible:after:outline-accent group-hover:text-accent"
+          className="outline-none after:absolute after:inset-0 after:rounded-card focus-visible:after:outline-2 focus-visible:after:outline-accent group-hover:text-accent"
         >
           {inEnglish ?? hold(thing.title)}
         </Link>
@@ -246,7 +246,7 @@ function Card({ entry, kept, today, locale, onDone, onTrack }: { entry: Tracked;
           aria-label={track}
           title={track}
           onClick={() => onTrack(entry)}
-          className="press relative -mr-2.5 ml-auto grid size-11 place-items-center rounded-full text-ink-4 transition-colors hover:text-accent"
+          className="press relative -mr-2.5 ml-auto grid size-11 place-items-center rounded-full text-ink-4 hover:text-accent"
         >
           <Icon name="bookmark" size={18} filled={kept} />
         </button>

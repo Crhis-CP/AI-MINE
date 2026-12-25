@@ -9,7 +9,7 @@ import { useStarred } from "../../app/lib/local-state.ts";
 import { PillTabs } from "../feed/ui.tsx";
 import { feedWords } from "../feed/words.ts";
 import { localeOf } from "../i18n/locale.ts";
-import { useToast } from "../item/tools.tsx";
+import { useToast } from "../parts/toast.tsx";
 import { useEntryState } from "../lib/entry-state.ts";
 import { pageMeta, siteAddress } from "../lib/meta.ts";
 import { Articles, ArticlesWaiting } from "../saved/articles.tsx";

@@ -1,0 +1,206 @@
+// The kinds of change a page can make, each in one way for the whole site (docs/design/reader-design-principles.md,
+// 动效): something opens in place, something floats up from what was pressed, one thing turns into another where it
+// stands, and the mark of what is chosen moves over. The styles are in styles/motion.css. A change of mind half-way goes
+// on from where the movement has got to.
+import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { useEntrance } from "../../app/lib/hydration.ts";
+import { EASE, openTo, still, TIME } from "../lib/motion.ts";
+import { Icon } from "../shell/icons.tsx";
+
+/**
+ * Keeps something on the page until it has finished leaving. Put `ref` and `data-on={on}` on it: the styles say how it
+ * looks while that is false. What is there from the first is simply there.
+ */
+export function usePresence<T extends HTMLElement>(show: boolean, leave: number = TIME.leave): { ref: RefObject<T | null>; mounted: boolean; on: boolean } {
+  const ref = useRef<T>(null);
+  const [mounted, setMounted] = useState(show);
+  const [on, setOn] = useState(show);
+  if (show && !mounted) setMounted(true);
+  if (!show && on) setOn(false);
+  useLayoutEffect(() => {
+    if (show) {
+      if (ref.current?.dataset.on === "true") return;
+      // The look it comes from has to have been in effect once before it changes.
+      ref.current?.getBoundingClientRect();
+      setOn(true);
+      return;
+    }
+    if (!mounted) return;
+    const timer = setTimeout(() => setMounted(false), still() ? 0 : leave);
+    return () => clearTimeout(timer);
+  }, [show, mounted, leave]);
+  return { ref, mounted: show || mounted, on: show && on };
+}
+
+/**
+ * Opens to the height of what it holds and closes to nothing, under what was pressed. `past` is how much of it had gone
+ * by above the screen when it was folded (lib/hold-place.ts): it closes from what the reader still sees of it.
+ */
+export function Collapse({ open, children, className = "", past }: { open: boolean; children: ReactNode; className?: string; past?: RefObject<number> }) {
+  const box = useRef<HTMLDivElement>(null);
+  const moving = useRef<Animation[]>([]);
+  const was = useRef(open);
+  const [kept, setKept] = useState(open);
+  if (open && !kept) setKept(true);
+  useLayoutEffect(() => {
+    if (was.current === open) return;
+    was.current = open;
+    const el = box.current!;
+    const turning = moving.current.length > 0;
+    const gone = (!open && !turning && past?.current) || 0;
+    if (past) past.current = 0;
+    const from = turning ? el.offsetHeight : open ? 0 : el.offsetHeight - gone;
+    const look = turning ? getComputedStyle(el).opacity : open ? 0 : 1;
+    for (const running of moving.current) running.cancel();
+    moving.current = [];
+    const settled = () => {
+      for (const running of moving.current) running.cancel();
+      moving.current = [];
+      if (!open) setKept(false);
+    };
+    const duration = open ? TIME.move : TIME.leave;
+    const room = openTo(el, from, open ? el.offsetHeight : 0, duration);
+    if (!room) return settled();
+    // What it holds has to be off the page before it could show again.
+    room.effect?.updateTiming({ fill: open ? "none" : "forwards" });
+    moving.current = [room, el.animate([{ opacity: look }, { opacity: open ? 1 : 0 }], { duration, easing: "ease", fill: open ? "none" : "forwards" })];
+    const held = el.firstElementChild;
+    if (gone && held)
+      moving.current.push(held.animate([{ transform: `translateY(${-gone}px)` }, { transform: `translateY(${-gone}px)` }], { duration, fill: "forwards" }));
+    room.onfinish = () => (open ? settled() : flushSync(settled));
+  }, [open, past]);
+  if (!open && !kept) return null;
+  return (
+    <div ref={box} inert={!open} className={`flow-root ${className}`}>
+      <div>{children}</div>
+    </div>
+  );
+}
+
+/** Two faces of one mark, such as an empty and a filled bookmark: one gives way to the other. */
+export function Faces({ on, off, lit, className = "" }: { on: boolean; off: ReactNode; lit: ReactNode; className?: string }) {
+  return (
+    <span aria-hidden="true" data-on={on} className={`faces ${className}`}>
+      <span>{off}</span>
+      <span>{lit}</span>
+    </span>
+  );
+}
+
+/** The bookmark of what is saved or tracked, empty or filled, wherever one stands. */
+export function Bookmark({ on, size }: { on: boolean; size: number }) {
+  return <Faces on={on} off={<Icon name="bookmark" size={size} />} lit={<Icon name="bookmark" size={size} filled />} />;
+}
+
+/** Lets `el` go on from the size it has now, or from `from` when it stands still, to the size of what it holds. */
+function resize(el: HTMLElement, running: RefObject<Animation | null>, side: "width" | "height", from: number) {
+  const moving = running.current?.playState === "running";
+  const start = moving ? el.getBoundingClientRect()[side] : from;
+  running.current?.cancel();
+  const end = el.getBoundingClientRect()[side];
+  if (!start || !end || Math.abs(start - end) < 1) return;
+  running.current = el.animate([{ [side]: `${start}px` }, { [side]: `${end}px` }], { duration: TIME.move, easing: EASE });
+}
+
+/**
+ * Words or a figure that turn into others where they stand: the old go as the new come, and the room they take
+ * follows. `id` tells one from another. A figure `roll`s up or down with its value.
+ */
+export function Swap({ id, roll = false, className = "", children }: { id: string | number; roll?: boolean; className?: string; children: ReactNode }) {
+  const box = useRef<HTMLSpanElement>(null);
+  const left = useRef<HTMLSpanElement>(null);
+  const room = useRef<Animation>(null);
+  const last = useRef<ReactNode>(children);
+  const [shown, setShown] = useState<{ id: string | number; old: ReactNode; up: boolean; turn: number }>({ id, old: null, up: true, turn: 0 });
+  if (shown.id !== id) setShown({ id, old: last.current, up: !(id < shown.id), turn: shown.turn + 1 });
+  useLayoutEffect(() => {
+    if (!shown.turn) return;
+    if (box.current && left.current && !still()) resize(box.current, room, "width", left.current.getBoundingClientRect().width);
+    const timer = setTimeout(() => setShown((now) => (now.turn === shown.turn ? { ...now, old: null } : now)), still() ? 0 : TIME.move);
+    return () => clearTimeout(timer);
+  }, [shown.turn]);
+  useLayoutEffect(() => {
+    last.current = children;
+  });
+  return (
+    <span ref={box} className={`swap ${roll ? (shown.up ? "swap-up" : "swap-down") : ""} ${className}`}>
+      {shown.old !== null && (
+        <span ref={left} key={`old ${shown.turn}`} aria-hidden="true" className="swap-old">
+          {shown.old}
+        </span>
+      )}
+      <span key={shown.turn} className={shown.turn ? "swap-new" : undefined}>
+        {children}
+      </span>
+    </span>
+  );
+}
+
+/** A block whose height follows when what it holds becomes something else (`id`), such as grey lines the text they stood for. */
+export function Settle({ id, className = "", children }: { id: string | number; className?: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const room = useRef<Animation>(null);
+  const last = useRef<{ id: string | number; height: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = box.current!;
+    const was = last.current;
+    if (was && was.id !== id && !still()) resize(el, room, "height", was.height);
+    // Its size once it has settled, not the one it is passing through.
+    last.current = { id, height: (el.firstElementChild as HTMLElement).offsetHeight };
+  });
+  return (
+    <div ref={box} className={`settle ${className}`}>
+      <div>{children}</div>
+    </div>
+  );
+}
+
+type Place = { left: number; top: number; width: number; height: number };
+/** Where the mark of what is chosen last stood, by the control it belongs to, measured from the control itself. */
+const places = new Map<string, Place & { at: number }>();
+/** Where `el` belongs in its control, whatever a press or a movement is doing to it just now. */
+function placeOf(el: HTMLElement, track: Element | null): Place {
+  let left = 0,
+    top = 0;
+  for (let at: HTMLElement | null = el; at && at !== track; at = at.offsetParent as HTMLElement | null) {
+    left += at.offsetLeft;
+    top += at.offsetTop;
+  }
+  return { left, top, width: el.offsetWidth, height: el.offsetHeight };
+}
+function seenAt(el: HTMLElement, track: Element | null): Place {
+  const { left, top, width, height } = el.getBoundingClientRect();
+  const from = track?.getBoundingClientRect();
+  return { left: left - (from?.left ?? 0), top: top - (from?.top ?? 0), width, height };
+}
+
+/**
+ * The mark of what is chosen (a thumb, a line, a tint). It stands inside the chosen option, so it is there before any
+ * script; when the choice moves, it goes over from where it was. The options stand in a positioned ancestor with
+ * `data-glide-track`.
+ */
+export function Glide({ id, className }: { id: string; className: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const entrance = useEntrance();
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const track = el.closest("[data-glide-track]");
+    const was = places.get(id);
+    const now = placeOf(el, track);
+    let moving: Animation | null = null;
+    // Only a choice just made moves it: a control met again later stands as it is.
+    if (entrance && was?.width && now.width && performance.now() - was.at < 1000 && !still())
+      moving = el.animate(
+        [
+          { transform: `translate(${was.left - now.left}px, ${was.top - now.top}px)`, width: `${was.width}px`, height: `${was.height}px` },
+          { transform: "none", width: `${now.width}px`, height: `${now.height}px` },
+        ],
+        { duration: TIME.move, easing: EASE },
+      );
+    return () => {
+      places.set(id, { ...(moving?.playState === "running" ? seenAt(el, track) : placeOf(el, track)), at: performance.now() });
+    };
+  }, [id, entrance]);
+  return <span ref={ref} aria-hidden="true" className={`pointer-events-none absolute ${className}`} />;
+}

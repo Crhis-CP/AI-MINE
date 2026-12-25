@@ -1,8 +1,8 @@
 // The hotspot board above a news list (TASK-0906), the old board's markup and words (app/features/feed/HotTopics.tsx):
 // one folded event per row, heat when it is a positive number, and an honest empty state when nothing qualifies.
 // Heat and trend are the site's web form only (AC-OUT-22): the page reads them from /api/site/hot, never from v3.
-import { Link } from "react-router";
 import { fill, type Locale, localizedPath } from "../i18n/locale.ts";
+import { Link } from "../parts/link.tsx";
 import { Icon } from "../shell/icons.tsx";
 import type { Card } from "./card.tsx";
 import { EmptyState } from "./ui.tsx";
@@ -62,8 +62,8 @@ export function HotTopics({ entries, cards, words, locale }: { entries: HotEntry
           </span>
           {words.hotTitle}
         </h2>
-        <Link to={localizedPath("/hot", locale)} className="group inline-flex items-center gap-1 text-[13.5px] text-ink-3 transition-colors hover:text-accent">
-          {words.hotFull} <Icon name="arrowRight" size={13} className="transition-transform duration-200 group-hover:translate-x-0.5" />
+        <Link to={localizedPath("/hot", locale)} className="group inline-flex items-center gap-1 text-[13.5px] text-ink-3 hover:text-accent">
+          {words.hotFull} <Icon name="arrowRight" size={13} className="turn group-hover:translate-x-0.5" />
         </Link>
       </div>
       {entries.length === 0 ? (
@@ -76,7 +76,7 @@ export function HotTopics({ entries, cards, words, locale }: { entries: HotEntry
               <li key={e.rank} lang={contentLang}>
                 <Link
                   to={localizedPath(hotPath(e), locale)}
-                  className="group -mx-2 grid grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-3 rounded-tile px-2 py-2 transition-colors hover:bg-bg-sunk/70 sm:grid-cols-[20px_minmax(0,1fr)_64px_20px] sm:gap-x-4 dark:hover:bg-bg-muted/40"
+                  className="press-row group -mx-2 grid grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-3 rounded-tile px-2 py-2 hover:bg-bg-sunk/70 sm:grid-cols-[20px_minmax(0,1fr)_64px_20px] sm:gap-x-4 dark:hover:bg-bg-muted/40"
                 >
                   <span className={`num text-center leading-none ${rankColor(i)} ${i < 3 ? "text-[16px] font-black" : "text-[15px] font-bold"}`}>{e.rank}</span>
                   <span className="min-w-0">

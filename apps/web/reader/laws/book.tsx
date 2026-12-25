@@ -1,10 +1,10 @@
 // The rules as they stand (TASK-1071): a card for each set of rules, by country, with the rules asked for most and what
 // changed among them within a year; searched, the single rules that answer.
 import type { LawSetCard, V3LawRuleSets } from "@amp/contracts/http/laws";
-import { IntentLink } from "../feed/ui.tsx";
 import { useEntryState } from "../lib/entry-state.ts";
 import { useReveal } from "../lib/reveal.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
+import { IntentLink } from "../parts/link.tsx";
 import { ROW_CARD, ROWS, Said } from "../parts/list.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { type LawFilters, rulePath, ruleSetPath } from "./address.ts";
@@ -57,10 +57,10 @@ function SetCard({ set }: { set: LawSetCard }) {
   const { words, english, day, to } = useLawView();
   const province = set.place.parent && (english ? set.place.label_en : set.place.label);
   return (
-    <li className="relative flex flex-col rounded-panel bg-surface px-[18px] py-[18px] shadow-[var(--shadow-card)] transition-shadow duration-200 hover:shadow-[var(--shadow-card-hover)] lg:px-[22px] lg:py-5">
+    <li className="relative flex flex-col rounded-panel bg-surface px-[18px] py-[18px] shadow-[var(--shadow-card)] transition-shadow hover:shadow-[var(--shadow-card-hover)] lg:px-[22px] lg:py-5">
       <h3 className="flex items-start justify-between gap-3 text-[17px] font-bold leading-6">
         {/* The whole card leads there; the link itself is the name. */}
-        <IntentLink to={to(ruleSetPath(set.id))} className="transition-colors after:absolute after:inset-0 after:rounded-panel hover:text-accent">
+        <IntentLink to={to(ruleSetPath(set.id))} className="after:absolute after:inset-0 after:rounded-panel hover:text-accent">
           {english ? set.name_en : set.name}
         </IntentLink>
         <Icon name="chevronRight" size={18} className="mt-[3px] shrink-0 text-ink-4" />
@@ -96,7 +96,7 @@ function Match({ match }: { match: RuleMatch }) {
     <li>
       <IntentLink
         to={to(rulePath(set.id, match.rule))}
-        className="grid grid-cols-[minmax(0,1fr)_20px] gap-x-3 px-4 py-4 transition-colors hover:bg-accent-softer lg:grid-cols-[minmax(0,1fr)_minmax(0,1.8fr)_minmax(0,1fr)_20px] lg:gap-x-6 lg:px-[22px]"
+        className="press-row grid grid-cols-[minmax(0,1fr)_20px] gap-x-3 px-4 py-4 hover:bg-accent-softer lg:grid-cols-[minmax(0,1fr)_minmax(0,1.8fr)_minmax(0,1fr)_20px] lg:gap-x-6 lg:px-[22px]"
       >
         <span className="col-start-1 text-[15px] leading-6 text-ink-3">
           <Item fact={match} />

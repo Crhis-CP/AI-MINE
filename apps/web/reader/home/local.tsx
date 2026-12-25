@@ -17,11 +17,11 @@ import {
 } from "../../app/lib/home-country.ts";
 import { useEntrance } from "../../app/lib/hydration.ts";
 import { useJurisdictionChoices, useRegionName } from "../feed/filters.tsx";
-import { IntentLink } from "../feed/ui.tsx";
 import { useEntryState } from "../lib/entry-state.ts";
 import { outletName } from "../lib/outlet.ts";
 import { useReveal } from "../lib/reveal.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
+import { IntentLink } from "../parts/link.tsx";
 import { Select } from "../parts/select.tsx";
 import { useHeldItems } from "../shell/ContentGuard.tsx";
 import { Icon } from "../shell/icons.tsx";

@@ -2,8 +2,11 @@
 // head answers its taps (THEME_BOOT_SCRIPT, data-theme-toggle), so it works from the first paint. "跟随系统" stays
 // on the 设置 page. A round icon: in the phone top rows and, on desktops, on the 外观 row of the header's "更多" menu.
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { applyTheme, resolvedTheme, setThemePreference, type ThemePreference, useThemePreference } from "../../app/lib/local-state.ts";
 import type { Words } from "../i18n/locale.ts";
+import { still } from "../lib/motion.ts";
+import { Faces } from "../parts/motion.tsx";
 import { Icon } from "./icons.tsx";
 
 export function ThemeToggle({ words }: { words: Words }) {
@@ -27,12 +30,28 @@ export function ThemeToggle({ words }: { words: Words }) {
       applyTheme(next, false);
       setShown(next);
     };
-    const doc = document as Document & { startViewTransition?: (callback: () => void) => unknown };
-    if (doc.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) doc.startViewTransition(apply);
-    else apply();
+    const doc = document as Document & { startViewTransition?: (callback: () => void) => { finished: Promise<unknown>; skipTransition(): void } };
+    if (!doc.startViewTransition || still()) return apply();
+    // The whole page goes over in one fade; nothing on it changes colour at a pace of its own (styles/motion.css).
+    const root = document.documentElement;
+    root.dataset.turning = "";
+    const fade = doc.startViewTransition(() => flushSync(apply));
+    // Until it is over the page is a picture; a press ends it there and then, and reaches what lies under it.
+    const press = () => fade.skipTransition();
+    const reach = (event: MouseEvent) => {
+      if (event.target === root) document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("a, button, summary, label")?.click();
+    };
+    window.addEventListener("pointerdown", press, true);
+    window.addEventListener("click", reach, true);
+    const settled = () => {
+      delete root.dataset.turning;
+      window.removeEventListener("pointerdown", press, true);
+      // The click of a press that ended it comes after.
+      setTimeout(() => window.removeEventListener("click", reach, true), 500);
+    };
+    fade.finished.then(settled, settled);
   };
   const label = shown === "dark" ? words.toLight : words.toDark;
-  const icon = <Icon name={shown === "dark" ? "sun" : "moon"} size={19} />;
   return (
     <button
       type="button"
@@ -40,9 +59,9 @@ export function ThemeToggle({ words }: { words: Words }) {
       onClick={toggle}
       aria-label={label}
       title={label}
-      className="grid size-11 shrink-0 place-items-center rounded-full text-ink-3 transition-colors hover:text-ink active:bg-bg-sunk lg:size-10"
+      className="grid size-11 shrink-0 place-items-center rounded-full press text-ink-3 hover:text-ink lg:size-10"
     >
-      {icon}
+      <Faces on={shown === "dark"} off={<Icon name="moon" size={19} />} lit={<Icon name="sun" size={19} />} />
     </button>
   );
 }

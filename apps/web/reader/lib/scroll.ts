@@ -1,0 +1,104 @@
+// Moving through a page. What is near is scrolled to, so the reader sees where it is; what is far is gone to at once and
+// only the last stretch is seen, because a page rushing past says nothing. With less motion, all of it is at once.
+import { useEffect, useRef, useState } from "react";
+import { still, TIME } from "./motion.ts";
+import { blocks } from "./way.ts";
+
+const FAR = 1.5;
+const LAST = 0.5;
+
+function glideTo(top: number) {
+  const end = Math.max(0, Math.min(top, document.documentElement.scrollHeight - window.innerHeight));
+  const room = window.innerHeight;
+  const way = end - window.scrollY;
+  if (still()) return window.scrollTo({ top: end, behavior: "instant" });
+  if (Math.abs(way) > FAR * room) {
+    window.scrollTo({ top: end - Math.sign(way) * LAST * room, behavior: "instant" });
+    // What is there now is not what was there a moment ago.
+    for (const block of blocks(document.getElementById("main")!)) block.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: TIME.move, easing: "ease" });
+  }
+  window.scrollTo({ top: end, behavior: "smooth" });
+}
+
+export const toTop = (): void => glideTo(0);
+
+const margin = (element: Element) => Number.parseFloat(getComputedStyle(element).scrollMarginTop) || 0;
+/** Brings `element` to the top of the screen, or as `center` says to its middle, where there is something round it to read. */
+export function goTo(element: Element, { center = false }: { center?: boolean } = {}): void {
+  const { top, height } = element.getBoundingClientRect();
+  glideTo(window.scrollY + top - (center ? Math.max(margin(element), (window.innerHeight - height) / 2) : margin(element)));
+}
+
+/** Tints for a moment what the reader was led to: a page's end holds several short parts, and any could be meant. */
+export function point(element: Element): void {
+  if (still()) return;
+  element.animate([{ backgroundColor: "var(--accent-soft)" }, { backgroundColor: "transparent" }], {
+    duration: 900,
+    easing: "ease",
+    delay: 120,
+    fill: "backwards",
+  });
+}
+
+/** Goes to a part of the page by its `id`, keeps it in the address, and adds no step to Back. */
+export function goToPart(id: string): void {
+  const part = document.getElementById(id);
+  if (!part) return;
+  goTo(part);
+  history.replaceState(history.state, "", `${location.pathname}${location.search}#${encodeURIComponent(id)}`);
+}
+
+/**
+ * Which part of the page is being read, and the way to another. At the page's end several short parts stand together;
+ * there the one the reader chose is the one that counts.
+ */
+export function useCurrentPart(ids: string[], watch = true, scope = ""): [string | null, (id: string) => void] {
+  const [current, setCurrent] = useState<string | null>(null);
+  /** Chosen, and until the reader scrolls for themselves; what goes by on the way there is not what is being read. */
+  const chosen = useRef<string | null>(null);
+  const key = [scope, ...ids].join("\u0000");
+  useEffect(() => {
+    chosen.current = null;
+    if (!watch) return setCurrent(null);
+    const parts = key.split("\u0000").slice(1).filter(Boolean);
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      if (chosen.current) return;
+      let at: string | null = null;
+      for (const id of parts) {
+        const element = document.getElementById(id);
+        if (element && element.getBoundingClientRect().top <= margin(element) + 1) at = id;
+      }
+      if (window.scrollY > 0 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) at = parts.at(-1) ?? null;
+      setCurrent(at);
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    const own = () => {
+      chosen.current = null;
+    };
+    update();
+    const hands = ["wheel", "touchmove", "keydown", "pointerdown"] as const;
+    for (const event of hands) window.addEventListener(event, own, { passive: true });
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    const resized = new ResizeObserver(schedule);
+    resized.observe(document.body);
+    return () => {
+      cancelAnimationFrame(frame);
+      for (const event of hands) window.removeEventListener(event, own);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      resized.disconnect();
+    };
+  }, [key, watch]);
+  const go = (id: string) => {
+    if (!document.getElementById(id)) return;
+    chosen.current = id;
+    setCurrent(id);
+    goToPart(id);
+  };
+  return [current, go];
+}

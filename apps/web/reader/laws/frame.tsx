@@ -1,7 +1,7 @@
 // What stands around a law page's own content (TASK-1071): the way back and the phone's bar over it, jumping to a
 // section, and what is said when there is nothing to show.
 import { useEffect, useState } from "react";
-import { isRouteErrorResponse, Link, useLocation, useRevalidator, useRouteError } from "react-router";
+import { isRouteErrorResponse, useLocation, useRevalidator, useRouteError } from "react-router";
 import { apiFetch } from "../../app/lib/http.ts";
 import { scrollToAnchor } from "../../app/lib/motion.ts";
 import { useNotAPageView } from "../../app/lib/visit-beacon.ts";
@@ -10,7 +10,9 @@ import { PhoneBar } from "../item/tools.tsx";
 import { itemWords } from "../item/words.ts";
 import { useBack } from "../lib/back.ts";
 import { titled } from "../lib/meta.ts";
+import { Link } from "../parts/link.tsx";
 import { ACTION } from "../parts/phone-actions.tsx";
+import { shareWords } from "../parts/share.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { unreached } from "../shell/Offline.tsx";
 import { useLawView } from "./view.tsx";
@@ -28,14 +30,14 @@ export function BackBar({ to: list, onMore }: { to: string; onMore: () => void }
         event.preventDefault();
         goBack();
       }}
-      className="-ml-1.5 inline-flex min-h-11 items-center gap-1.5 rounded-full px-1.5 text-[15px] text-ink-3 transition-colors hover:text-ink"
+      className="-ml-1.5 inline-flex min-h-11 items-center gap-1.5 rounded-full px-1.5 text-[15px] text-ink-3 hover:text-ink"
     >
       <Icon name="arrowLeft" size={17} /> {itemWords(locale).back}
     </Link>
   );
   return (
     <>
-      <PhoneBar back={back} moreLabel={itemWords(locale).moreActions} onMore={onMore} locale={locale} />
+      <PhoneBar back={back} moreLabel={shareWords(locale).more} onMore={onMore} locale={locale} />
       <div className="hidden lg:block">{back}</div>
     </>
   );

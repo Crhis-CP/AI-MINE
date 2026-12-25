@@ -3,7 +3,8 @@
 // not get or have not settled is said where the reader would look for it.
 import type { LawChange, LawDocumentRef, LawDuty, LawRelation } from "@amp/contracts/http/laws";
 import type { ReactNode } from "react";
-import { Collapse, IntentLink } from "../feed/ui.tsx";
+import { IntentLink } from "../parts/link.tsx";
+import { Collapse } from "../parts/motion.tsx";
 import { daysBetween } from "../lib/dates.ts";
 import { useEntryState } from "../lib/entry-state.ts";
 import { Banner } from "../parts/banner.tsx";
@@ -355,7 +356,7 @@ export function Changes({ brief, className }: Part) {
         <div className="mt-1">
           <button type="button" aria-expanded={same} onClick={() => setSame(!same)} className={TEXT_BUTTON}>
             {words.restated(restated.length)}
-            <Icon name="chevronDown" size={16} className={`transition-[rotate] duration-200 ${same ? "rotate-180" : ""}`} />
+            <Icon name="chevronDown" size={16} className={`turn ${same ? "rotate-180" : ""}`} />
           </button>
           <Collapse open={same}>
             <ul>{restated.map((change, i) => row(change, rows.length + i, "laidDown"))}</ul>
@@ -503,7 +504,7 @@ export function Sets({ brief, className }: Part) {
       kind={words.sets}
       // The whole card leads there; the link itself is the name.
       title={
-        <IntentLink to={to(ruleSetPath(first.id))} className="transition-colors after:absolute after:inset-0 after:rounded-panel hover:text-accent">
+        <IntentLink to={to(ruleSetPath(first.id))} className="after:absolute after:inset-0 after:rounded-panel hover:text-accent">
           {name(first)}
           <span className="whitespace-nowrap">
             {"\u2060"}
@@ -685,7 +686,7 @@ export function Info({ brief, className }: Part) {
         <>
           <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={`${TEXT_BUTTON} mt-1`}>
             {words.derived(derived.length)}
-            <Icon name="chevronDown" size={16} className={`transition-[rotate] duration-200 ${open ? "rotate-180" : ""}`} />
+            <Icon name="chevronDown" size={16} className={`turn ${open ? "rotate-180" : ""}`} />
           </button>
           <Collapse open={open}>
             <Terms
@@ -727,7 +728,7 @@ export function Reports({ brief, className }: Part) {
             <IntentLink
               to={to(`/items/${encodeURIComponent(id)}`)}
               lang={contentLang}
-              className="block py-[11px] text-[15px] leading-[22px] text-ink transition-colors hover:text-accent"
+              className="block py-[11px] text-[15px] leading-[22px] text-ink hover:text-accent"
             >
               {title}
             </IntentLink>

@@ -2,18 +2,19 @@
 // RailSection, ui/Badge SelectedBadge, ui/Score ScoreLabel, features/feed/parts StarButton and Attribution, and the
 // page's own BodyNotice, BodyPending and ReadingProgress) with the same markup and classes.
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
-import { toggleStar, useIsStarred } from "../../app/lib/local-state.ts";
+import { THUMB } from "../feed/ui.tsx";
 import { fill } from "../i18n/locale.ts";
-import { Icon } from "../shell/icons.tsx";
+import { Link } from "../parts/link.tsx";
+import { Glide } from "../parts/motion.tsx";
 import type { BodyState } from "./body.ts";
 import type { ItemWords } from "./words.ts";
 
 /**
  * Long reads: the text in a column of at most 760px; from 2xl a rail on each side (the piece's facts left, notes
- * right), from lg only the right rail beside the column; phones read one column.
+ * right), from lg only the right rail beside the column; phones read one column. What can be done with the piece stands
+ * at the head of the right rail, outside what scrolls in it, so its menu is never cut off.
  */
-export function ArticleLayout({ children, left, right }: { children: ReactNode; left?: ReactNode; right?: ReactNode }) {
+export function ArticleLayout({ children, left, head, right }: { children: ReactNode; left?: ReactNode; head?: ReactNode; right?: ReactNode }) {
   const [leftRail, leftScroll] = useContainedScroll();
   const [rightRail, rightScroll] = useContainedScroll();
   return (
@@ -27,8 +28,11 @@ export function ArticleLayout({ children, left, right }: { children: ReactNode; 
         <div className="mx-auto max-w-[760px]">{children}</div>
       </div>
       <aside className="hidden lg:block">
-        <div ref={rightRail} className={`scrollbar-thin sticky top-6 ml-auto max-h-[calc(100dvh-6rem)] max-w-[260px] space-y-8 overflow-y-auto ${rightScroll}`}>
-          {right}
+        <div className="sticky top-6 z-10 ml-auto max-w-[260px]">
+          {head}
+          <div ref={rightRail} className={`scrollbar-thin mt-6 max-h-[calc(100dvh-11rem)] space-y-8 overflow-y-auto ${rightScroll}`}>
+            {right}
+          </div>
         </div>
       </aside>
     </div>
@@ -99,41 +103,6 @@ export function ScoreLabel({ score, words, compact = false }: { score: number | 
       )}
       <span className="mono text-[12.5px] font-bold leading-none tabular-nums">{text}</span>
     </span>
-  );
-}
-
-/** Bookmark toggle kept in this browser (收藏). */
-export function StarButton({ id, size = 26, words }: { id: string; size?: number; words: ItemWords }) {
-  const on = useIsStarred(id);
-  const [pulse, setPulse] = useState(0);
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <>
-      <button
-        type="button"
-        aria-pressed={on}
-        aria-label={on ? words.unsave : words.save}
-        title={on ? words.unsave : words.save}
-        onClick={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const result = toggleStar({ id });
-          setError(result.ok ? null : result.message);
-          if (result.ok && result.added) setPulse((p) => p + 1);
-        }}
-        style={{ width: size, height: size }}
-        className={`relative z-10 inline-flex shrink-0 items-center justify-center rounded-control transition-colors duration-150 ${on ? "text-accent" : "text-ink-4 hover:bg-bg-sunk hover:text-ink-2"}`}
-      >
-        <span key={pulse} className={`flex ${pulse ? "anim-bump" : ""}`}>
-          <Icon name="bookmark" size={Math.round(size * 0.6)} filled={on} />
-        </span>
-      </button>
-      {error && (
-        <span role="alert" className="relative z-20 text-[13px] text-hot">
-          {error}
-        </span>
-      )}
-    </>
   );
 }
 
@@ -317,8 +286,9 @@ export function LanguageSwitch({ label, active, options }: { label: string; acti
       <div className="scrollbar-none min-w-0 max-w-full overflow-x-auto">
         <nav
           data-pill-track=""
+          data-glide-track=""
           aria-label={label}
-          className="inline-flex w-max gap-0.5 rounded-full bg-bg-sunk p-[3px] ring-1 ring-inset ring-line-soft dark:bg-bg-muted/60"
+          className="relative inline-flex w-max gap-0.5 rounded-full bg-bg-sunk p-[3px] ring-1 ring-inset ring-line-soft dark:bg-bg-muted/60"
         >
           {options.map((option) => {
             const on = option.key === active;
@@ -330,9 +300,9 @@ export function LanguageSwitch({ label, active, options }: { label: string; acti
                 preventScrollReset
                 prefetch="intent"
                 aria-current={on ? "page" : undefined}
-                className={`relative inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-full font-medium outline-offset-1 transition-colors duration-150 active:scale-[0.98] h-7 px-3 text-[12.5px] ${on ? "text-ink" : "text-ink-3 hover:text-ink"}`}
+                className={`relative inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-full font-medium outline-offset-1 press h-7 px-3 text-[12.5px] ${on ? "text-ink" : "text-ink-3 hover:text-ink"}`}
               >
-                {on && <span className="absolute inset-0 rounded-full bg-surface shadow-[var(--shadow-thumb)] ring-1 ring-line dark:bg-raised" />}
+                {on && <Glide id="reading" className={`${THUMB} inset-0`} />}
                 <span className="relative inline-flex items-center gap-1">{option.label}</span>
               </Link>
             );

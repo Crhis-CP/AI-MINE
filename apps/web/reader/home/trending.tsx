@@ -1,8 +1,8 @@
 // The first five of the hot ranking (TASK-1043), beside the list on a wide screen; phones have the ranking one tap away in
 // the switch above. Heat and trend are the site's web form only (AC-OUT-22): the page reads them from /api/site/hot.
 import { type HotEntry, hotPath, rankColor, TrendMark } from "../feed/hot.tsx";
-import { IntentLink } from "../feed/ui.tsx";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
+import { IntentLink } from "../parts/link.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { Aside } from "./coming.tsx";
 import { useHomeView } from "./view.tsx";

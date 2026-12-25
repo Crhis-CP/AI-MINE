@@ -2,13 +2,14 @@
 // Timeline.tsx DayHeader and TimelineSlot): a time rail with cards on desktop, dated rows under grey day bars on
 // phones; numbered pages below.
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { monthDay } from "@amp/contracts/time";
 import { beijingDate, beijingTime, beijingWeekday, NO_TIME } from "../../app/lib/format.ts";
 import type { QuotedText } from "../item/body.ts";
 import type { ItemWords } from "../item/words.ts";
 import { type Locale, localizedPath } from "../i18n/locale.ts";
 import { holdPlace } from "../lib/hold-place.ts";
+import { Link } from "../parts/link.tsx";
 import { useHeldItems } from "../shell/ContentGuard.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { type Card, dayOnly, FeedCard } from "./card.tsx";
@@ -51,7 +52,7 @@ export function DayHeader({
             <span className="num">{count}</span> {words.items}
           </span>
         )}
-        {onToggle && <Icon name="chevronDown" size={14} className={`transition-transform duration-200 ${collapsed ? "-rotate-90" : ""}`} />}
+        {onToggle && <Icon name="chevronDown" size={14} className={`turn ${collapsed ? "-rotate-90" : ""}`} />}
       </span>
     </>
   );
@@ -91,9 +92,9 @@ export function DayHeader({
             onClick={press}
             aria-expanded={!collapsed}
             aria-label={`${collapsed ? words.expand : words.collapse}${date}`}
-            className="grid size-6 place-items-center rounded-full text-ink-4 transition-colors hover:bg-bg-sunk hover:text-ink"
+            className="grid size-6 place-items-center rounded-full text-ink-4 hover:bg-bg-sunk hover:text-ink"
           >
-            <Icon name="chevronDown" size={14} className={`transition-transform duration-200 ${collapsed ? "-rotate-90" : ""}`} />
+            <Icon name="chevronDown" size={14} className={`turn ${collapsed ? "-rotate-90" : ""}`} />
           </button>
         )}
         <span className="text-[14px] text-ink-4">
@@ -145,7 +146,7 @@ export function TimelineSlot({
       </time>
       <span aria-hidden="true" className="relative hidden lg:block">
         <span className="absolute -bottom-[41px] left-[10.5px] top-[29px] w-px bg-line-strong group-last/slot:hidden" />
-        <span className="absolute left-[7.5px] top-[25.5px] size-[7px] rounded-full bg-accent shadow-[0_0_0_4px_var(--bg)] transition-transform duration-300 group-hover/slot:scale-[1.15]" />
+        <span className="absolute left-[7.5px] top-[25.5px] size-[7px] rounded-full bg-accent shadow-[0_0_0_4px_var(--bg)] turn group-hover/slot:scale-[1.15]" />
       </span>
       {children}
     </li>
@@ -264,7 +265,7 @@ export function Pagination({
   if (pageCount <= 1) return null;
   const to = (p: number) => localizedPath(href(p), locale);
   const pages = [...new Set([1, pageCount, page - 2, page - 1, page, page + 1, page + 2].filter((p) => p >= 1 && p <= pageCount))].sort((a, b) => a - b);
-  const btn = "inline-flex h-11 min-w-11 items-center justify-center rounded-full px-2.5 text-[15px] transition-colors lg:h-9 lg:min-w-9";
+  const btn = "inline-flex h-11 min-w-11 items-center justify-center rounded-full px-2.5 text-[15px] press lg:h-9 lg:min-w-9";
   return (
     <nav aria-label={words.pagination} className="mt-6 flex flex-wrap items-center justify-center gap-1">
       {page > 1 && (
@@ -295,7 +296,7 @@ export function Pagination({
           onSubmit={(event) => {
             event.preventDefault();
             const value = Number(new FormData(event.currentTarget).get("jump"));
-            if (Number.isFinite(value)) navigate(to(Math.max(1, Math.min(pageCount, Math.floor(value)))));
+            if (Number.isFinite(value)) void navigate(to(Math.max(1, Math.min(pageCount, Math.floor(value)))));
           }}
         >
           <label>

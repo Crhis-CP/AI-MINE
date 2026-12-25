@@ -1,13 +1,13 @@
 // The list of what is new in the laws (TASK-1071): a row a document, most important first or by the month. A row says
 // what it comes to, where, and what must be done soon; what the rules were and what they are now opens in place.
-import { useState } from "react";
 import { markRead } from "../../app/lib/local-state.ts";
-import { IntentLink } from "../feed/ui.tsx";
 import { useReveal } from "../lib/reveal.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
+import { IntentLink } from "../parts/link.tsx";
 import { OpenRow, ROW_CARD, ROWS } from "../parts/list.tsx";
 import { Icon } from "../shell/icons.tsx";
-import { olderIdOf, TrackButton } from "./actions.tsx";
+import { olderIdOf } from "./actions.tsx";
+import { KeepButton } from "../parts/keep.tsx";
 import { lawPath } from "./address.ts";
 import type { useOpenRows } from "./blocks.tsx";
 import { type LawRow, nextNote } from "./lists.ts";
@@ -83,7 +83,6 @@ const CHANGES_SHOWN = 4;
 /** What opens under a row: enough to know whether it concerns the reader, without leaving the list. */
 function Detail({ row }: { row: LawRow }) {
   const { words, to, contentLang } = useLawView();
-  const [error, setError] = useState<string | null>(null);
   const shown = row.changes.slice(0, CHANGES_SHOWN),
     more = row.changes_total - shown.length;
   return (
@@ -99,22 +98,12 @@ function Detail({ row }: { row: LawRow }) {
         <IntentLink to={to(lawPath(row.id))} className={`${TEXT_BUTTON} !my-0`}>
           {more > 0 ? words.moreChanges(more) : words.readThis} <Icon name="arrowRight" size={16} />
         </IntentLink>
-        <TrackButton id={row.id} olderId={olderIdOf(row)} track={words.track} look="text" onError={setError} />
-        <a
-          href={row.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex min-h-11 items-center gap-1 text-[15px] text-ink-3 transition-colors hover:text-ink"
-        >
+        <KeepButton type="policy" id={row.id} olderId={olderIdOf(row)} label={words.track} look="text" />
+        <a href={row.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-[15px] text-ink-3 hover:text-ink">
           {words.original} <Icon name="external" size={15} />
           <span className="sr-only">{words.opensNew}</span>
         </a>
       </div>
-      {error && (
-        <p role="alert" className="text-[15px] leading-[22px] text-hot">
-          {error}
-        </p>
-      )}
     </>
   );
 }

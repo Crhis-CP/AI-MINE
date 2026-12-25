@@ -1,8 +1,11 @@
 // With no network the page the reader has stays in front of them (TASK-1071): a line says so, and a way within the site
 // is not taken while nothing at its end could be read.
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { useBlocker, useLocation } from "react-router";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useBlocker, useLocation, useRevalidator } from "react-router";
 import { localeOf, wordsFor } from "../i18n/locale.ts";
+import { useUnanswered } from "../lib/last-read.ts";
+import { letGo } from "../parts/link.tsx";
+import { useStanding } from "../parts/toast.tsx";
 
 function listen(changed: () => void): () => void {
   window.addEventListener("online", changed);
@@ -13,11 +16,35 @@ function listen(changed: () => void): () => void {
   };
 }
 const offlineNow = () => !navigator.onLine;
+/** How often a page that could not be read is tried again by itself. */
+const AGAIN = 6000;
+
+/** Reads the page again by itself while `missing`: now and then, and the moment the network or the reader is back. */
+export function useMending(missing: boolean): { busy: boolean; again: () => void } {
+  const { state, revalidate } = useRevalidator();
+  const act = useRef(revalidate);
+  act.current = revalidate;
+  useEffect(() => {
+    if (!missing) return;
+    const again = () => {
+      if (navigator.onLine && document.visibilityState === "visible") void act.current();
+    };
+    const timer = setInterval(again, AGAIN);
+    window.addEventListener("online", again);
+    document.addEventListener("visibilitychange", again);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("online", again);
+      document.removeEventListener("visibilitychange", again);
+    };
+  }, [missing]);
+  return { busy: state === "loading", again: () => void act.current() };
+}
 
 /** Whether `error` is a request that never reached the site, as each browser words it; the site itself is not to blame. */
 export const unreached = (error: unknown): boolean => error instanceof TypeError && /fetch|network|load failed/i.test(error.message);
 
-export function OfflineNotice() {
+export function OfflineNotice(): null {
   const words = wordsFor(localeOf(useLocation().pathname));
   const offline = useSyncExternalStore(listen, offlineNow, () => false);
   const blocker = useBlocker(({ currentLocation: here, nextLocation: there }) => offlineNow() && here.pathname + here.search !== there.pathname + there.search);
@@ -26,21 +53,21 @@ export function OfflineNotice() {
   useEffect(() => {
     if (blocker.state !== "blocked") return;
     blocker.reset();
+    letGo();
     setPressed((n) => n + 1);
   }, [blocker]);
   useEffect(() => {
     if (!offline) setPressed(0);
   }, [offline]);
-  if (!offline) return null;
-  // Where a page says that something was done (item/tools.tsx): it is said for as long as it lasts.
-  return (
-    <div
-      role="alert"
-      className="pointer-events-none fixed inset-x-4 bottom-[calc(80px+env(safe-area-inset-bottom))] z-40 flex justify-center text-[15px] leading-[22px] lg:bottom-8"
-    >
-      <p key={pressed} className="rise-in rounded-panel bg-ink px-4 py-2 text-bg shadow-[var(--shadow-pop)]">
-        {pressed ? words.offlinePressed : words.offline}
-      </p>
-    </div>
+  const unanswered = useUnanswered();
+  const { again } = useMending(unanswered);
+  // It is said for as long as it lasts.
+  useStanding(
+    offline
+      ? { text: pressed ? words.offlinePressed : words.offline, alert: true, turn: pressed }
+      : unanswered
+        ? { text: words.kept, alert: true, action: { label: words.retry, act: again } }
+        : null,
   );
+  return null;
 }

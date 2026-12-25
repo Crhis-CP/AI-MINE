@@ -1,5 +1,298 @@
-/* Motion the rewritten pages share (docs/design/reader-design-principles.md, 动效): a drawing appears once when its data
-   does, and the newest value breathes. CSS only; app.css ends every animation at once when motion is reduced. */
+/* Motion the rewritten pages share (docs/design/reader-design-principles.md, 动效). It says what happened: where a thing
+   came from, where it went. One curve for what moves, plain easing for what only fades, and four lengths; each kind of
+   change has one way for the whole site, here and in parts/motion.tsx and lib/motion.ts. What answers a press can turn
+   round half-way. Everything is at once when the reader asks for less motion. */
+
+@theme {
+  /* What `transition-colors` and its kin do when nothing else is said. */
+  --default-transition-duration: 160ms;
+  --default-transition-timing-function: ease;
+}
+:root {
+  /* A colour, an icon or a word changing where it is; something leaving; something moving or opening; a sheet. */
+  --quick: 160ms;
+  --leave: 180ms;
+  --move: 260ms;
+  --sheet: 360ms;
+  /* The one thing to press in the words at the foot of the screen, on their dark (or, at night, light) ground. */
+  --foot-action: #e2b04f;
+}
+[data-theme="dark"] {
+  --foot-action: #8a5a17;
+}
+
+/* 1. Pressed: it answers the moment it is touched, and lets go softly. What has a body of its own sinks; anything else
+   that can be pressed dims, whether or not a page thought of it. A link keeps its answer until the page it leads to is
+   there (`data-going`, parts/link.tsx). */
+@layer base {
+  :where(a[href], button, summary, label:has(> input)) {
+    transition:
+      opacity var(--move) ease,
+      color var(--quick) ease,
+      background-color var(--quick) ease,
+      border-color var(--quick) ease;
+  }
+  :where(a[href], button:not(:disabled), summary):active,
+  :where(a[data-going]) {
+    opacity: 0.55;
+    transition-duration: 0s;
+  }
+}
+@utility press {
+  transition:
+    transform var(--move) var(--ease-ios),
+    opacity var(--move) ease,
+    color var(--quick) ease,
+    background-color var(--quick) ease,
+    border-color var(--quick) ease,
+    box-shadow var(--quick) ease;
+  &:active:not(:disabled) {
+    opacity: 1;
+    transform: scale(0.96);
+    transition-duration: 80ms;
+  }
+  &[data-going] {
+    opacity: 1;
+  }
+}
+/* A row of a list, a menu or a sheet, or a whole card: it is lit, not dimmed, and nothing in it moves. Under a finger it
+   waits a moment, so a list that is only being scrolled does not flash. */
+@utility press-row {
+  transition:
+    background-color var(--move) ease,
+    color var(--quick) ease;
+  &:has(.feed-title:active, .feed-title[data-going]),
+  &:is(a, button):active:not(:disabled),
+  &[data-going] {
+    opacity: 1;
+    background-color: var(--line-soft);
+    transition: background-color 0s;
+    @media (hover: none) {
+      transition-delay: 70ms;
+    }
+  }
+}
+/* A link that covers its card or row leaves the answer to it. */
+.feed-title:active,
+.feed-title[data-going] {
+  opacity: 1;
+}
+/* A control smaller than a fingertip takes the presses round it as well. */
+@utility hit {
+  position: relative;
+  &::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    translate: -50% -50%;
+  }
+}
+
+/* 2. An arrow, a knob or a mark that turns or slides where it is. */
+@utility turn {
+  transition:
+    transform var(--move) var(--ease-ios),
+    rotate var(--move) var(--ease-ios),
+    translate var(--move) var(--ease-ios);
+}
+
+/* 3. Opening in place: parts/motion.tsx (Collapse) and parts/more.tsx, because the height is only known once it is there. */
+
+/* 4. Floating up from what was pressed: a menu, a small panel. It grows from the corner it hangs by (`origin-*`). */
+.float {
+  transition:
+    opacity var(--quick) ease,
+    transform var(--move) var(--ease-ios);
+}
+.float[data-on="false"] {
+  opacity: 0;
+  transform: scale(0.96);
+  pointer-events: none;
+  transition-duration: var(--leave);
+}
+
+/* 5. A sheet over the page: parts/sheet.tsx moves it, because it follows a finger. */
+
+/* 6. A few words that come up over the page and go by themselves; also a round button that appears there. */
+.notice {
+  transition:
+    opacity var(--quick) ease,
+    transform var(--move) var(--ease-ios);
+}
+.notice[data-on="false"] {
+  opacity: 0;
+  transform: translateY(12px);
+  pointer-events: none;
+}
+
+/* While words stand there, the round button that leads to the top makes room for them. */
+body:has(.notice.foot-line[data-on="true"]) .to-top[data-on="true"] {
+  transform: translateY(-56px);
+}
+.from-above[data-on="false"] {
+  transform: translateY(-12px);
+}
+/* Said again: a press had nothing to answer it but this. */
+@keyframes nudge {
+  30% {
+    transform: translateX(-5px);
+  }
+  70% {
+    transform: translateX(4px);
+  }
+}
+.nudge {
+  display: inline-block;
+  animation: nudge var(--move) ease;
+}
+/* A small mark beside a name, such as how many have moved. */
+.mark {
+  transition:
+    opacity var(--quick) ease,
+    transform var(--move) var(--ease-ios);
+}
+.mark[data-on="false"] {
+  opacity: 0;
+  transform: scale(0.4);
+}
+
+/* What a picture says at the place being read (parts/scrub.tsx): with the pointer, a breath behind it. */
+.scrub-tip {
+  animation: reader-fade 80ms ease backwards;
+  transition:
+    left 90ms ease-out,
+    top 90ms ease-out,
+    translate 90ms ease-out,
+    opacity 120ms ease;
+}
+.scrub-tip[data-on="false"] {
+  opacity: 0;
+}
+
+/* 7. One thing turning into another where it stands (parts/motion.tsx Swap, Faces, Settle). */
+.swap {
+  position: relative;
+  display: inline-block;
+  white-space: nowrap;
+  overflow: clip;
+  overflow-clip-margin: 2px;
+  vertical-align: bottom;
+}
+.swap > * {
+  display: inline-block;
+}
+.swap-old {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  animation: swap-go 100ms ease both;
+}
+.swap-new {
+  animation: swap-come var(--quick) ease 40ms both;
+}
+@keyframes swap-go {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes swap-come {
+  from {
+    opacity: 0;
+  }
+}
+/* A figure rolls: up as it grows, down as it falls. */
+.swap-up,
+.swap-down {
+  --roll: 60%;
+}
+.swap-down {
+  --roll: -60%;
+}
+:is(.swap-up, .swap-down) > .swap-old {
+  animation: roll-go var(--move) var(--ease-ios) both;
+}
+:is(.swap-up, .swap-down) > .swap-new {
+  animation: roll-come var(--move) var(--ease-ios) both;
+}
+@keyframes roll-go {
+  60%,
+  to {
+    opacity: 0;
+  }
+  to {
+    transform: translateY(calc(-1 * var(--roll)));
+  }
+}
+@keyframes roll-come {
+  from {
+    opacity: 0;
+    transform: translateY(var(--roll));
+  }
+}
+.faces {
+  display: inline-grid;
+  place-items: center;
+}
+.faces > * {
+  grid-area: 1 / 1;
+  display: grid;
+  transition:
+    opacity var(--quick) ease,
+    transform var(--move) var(--ease-ios);
+}
+.faces[data-on="true"] > :first-child,
+.faces[data-on="false"] > :last-child {
+  opacity: 0;
+  transform: scale(0.5);
+}
+.settle {
+  overflow: clip;
+}
+
+/* 8. Just arrived: what was being waited for, or what a press brought. It comes up into its place once. */
+@keyframes reader-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.rise-in {
+  animation: reader-rise var(--move) var(--ease-ios) backwards;
+}
+@keyframes reader-fade {
+  from {
+    opacity: 0;
+  }
+}
+.fade-in {
+  animation: reader-fade var(--quick) ease backwards;
+}
+
+/* What is about to be replaced steps back, unless its successor is here at once. */
+.waiting {
+  transition: opacity var(--move) ease;
+}
+.waiting[data-waiting="true"] {
+  opacity: 0.5;
+  transition-delay: 150ms;
+}
+
+/* 9. From page to page: lib/way.ts. From light to dark: the whole page in one fade, nothing on it at a pace of its own. */
+::view-transition-group(*),
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--quick);
+  animation-timing-function: ease;
+}
+
+/* 10. Drawings come in once, when a page is met; on the way back to it they simply stand there. */
+:is([data-way="back"], [data-way="shown"]) :is(.draw-in, .wipe-in, .fade-late, .bar-grow, .pop-in, .rise-in, .map-bubble) {
+  animation: none;
+  stroke-dashoffset: 0;
+}
 
 /* A line draws itself from left to right. The path carries pathLength="1". */
 @keyframes reader-draw {
@@ -10,7 +303,7 @@
 .draw-in {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  animation: reader-draw 1.4s var(--ease-ios) 0.1s forwards;
+  animation: reader-draw 0.6s var(--ease-ios) forwards;
 }
 
 /* A whole drawing (line, fill and grid together) is uncovered from left to right. */
@@ -23,20 +316,15 @@
   }
 }
 .wipe-in {
-  animation: reader-wipe 1.4s var(--ease-ios) 0.1s both;
+  animation: reader-wipe 0.6s var(--ease-ios) backwards;
 }
 
 /* What accompanies the line (its fill, its points) follows it in. */
-@keyframes reader-fade {
-  from {
-    opacity: 0;
-  }
-}
 .fade-late {
-  animation: reader-fade 0.8s ease 0.9s both;
+  animation: reader-fade var(--quick) ease 0.4s backwards;
 }
 
-/* The newest point: a ring widening and fading out, again and again. */
+/* A point that has just moved on: one ring widening and fading out. */
 @keyframes reader-ping {
   from {
     transform: scale(1);
@@ -50,18 +338,7 @@
 .ping {
   transform-box: fill-box;
   transform-origin: center;
-  animation: reader-ping 2s var(--ease-ios) infinite;
-}
-
-/* A panel that opens in place under what was pressed. */
-@keyframes reader-rise {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-.rise-in {
-  animation: reader-rise 0.45s var(--ease-ios) both;
+  animation: reader-ping 1.2s var(--ease-ios) 0.6s both;
 }
 
 /* Beads running along a path (the About page's flow): a dashed stroke whose offset moves by one bead spacing, or by
@@ -103,7 +380,7 @@
   }
 }
 .pop-in {
-  animation: reader-pop 0.5s var(--ease-ios) both;
+  animation: reader-pop var(--move) var(--ease-ios) backwards;
 }
 
 /* Where the gold beads arrive: a quiet ring leaving the card, again and again. */
@@ -121,29 +398,20 @@
   animation: reader-ping-soft 2.6s var(--ease-ios) infinite;
 }
 
-/* The empty saved page: a bookmark drops onto the top card, rests, and fades, again and again. */
+/* The empty saved page: a bookmark drops onto the top card and stays there. */
 @keyframes reader-bookmark-drop {
   0%,
-  12% {
+  20% {
     transform: translateY(-70px) scale(0.6);
     opacity: 0;
   }
-  30% {
-    transform: translateY(0) scale(1.2);
+  70% {
+    transform: translateY(0) scale(1.15);
     opacity: 1;
-  }
-  38%,
-  88% {
-    transform: none;
-    opacity: 1;
-  }
-  100% {
-    transform: none;
-    opacity: 0;
   }
 }
 .bookmark-drop {
-  animation: reader-bookmark-drop 3.6s var(--ease-ios) infinite;
+  animation: reader-bookmark-drop 1.2s var(--ease-ios) backwards;
 }
 
 /* A ranking's bar grows from its start to its length (the topic directory's countries). */
@@ -154,5 +422,21 @@
 }
 .bar-grow {
   transform-origin: left;
-  animation: reader-bar 1s var(--ease-ios) both;
+  animation: reader-bar 0.6s var(--ease-ios) backwards;
+}
+
+/* What has just come into a list comes up slowly where it is; what was there makes room for it (lib/motion.ts). */
+[data-arrived] {
+  animation: reader-fade 700ms ease backwards;
+}
+
+/* What runs for ever (the About page's flow, the names drifting by) stands still while nobody can see it (lib/seen.ts). */
+:is([data-unseen], [data-unseen] *) {
+  animation-play-state: paused;
+}
+/* While the page turns from light to dark, nothing on it changes at a pace of its own (9). */
+:is([data-turning] *),
+:is([data-turning] *)::before,
+:is([data-turning] *)::after {
+  transition: none;
 }

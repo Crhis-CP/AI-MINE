@@ -2,8 +2,8 @@
 // with where it stands, and the links that lead to a document or to its official text.
 import type { LawDocumentRef, LawStatus } from "@amp/contracts/http/laws";
 import type { ComponentProps, ReactNode } from "react";
-import { IntentLink } from "../feed/ui.tsx";
 import { Headline } from "../parts/headline.tsx";
+import { IntentLink } from "../parts/link.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { lawPath } from "./address.ts";
 import { changedWords, lastTwelveMonths, standing } from "./model.ts";
@@ -54,7 +54,7 @@ export const INLINE_LINK =
   "relative font-semibold text-accent before:absolute before:-inset-y-3.5 before:left-1/2 before:w-[calc(100%+16px)] before:min-w-11 before:-translate-x-1/2 hover:text-accent-ink";
 
 const PLACE_LINK =
-  "relative inline-flex items-center gap-1 whitespace-nowrap text-[15px] font-semibold leading-6 text-accent transition-colors before:absolute before:-inset-x-2 before:-inset-y-2.5 hover:text-accent-ink";
+  "relative inline-flex items-center gap-1 whitespace-nowrap text-[15px] font-semibold leading-6 text-accent before:absolute before:-inset-x-2 before:-inset-y-2.5 hover:text-accent-ink";
 /** A link to an official page; it opens beside the reader's place. */
 export function OfficialLink({ href, className = "", children }: { href: string; className?: string; children: ReactNode }) {
   const { words } = useLawView();

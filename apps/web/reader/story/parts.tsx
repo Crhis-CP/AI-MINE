@@ -2,7 +2,6 @@
 // out, except where its absence is itself worth knowing: no original document yet, or no summary yet.
 import { Fragment, type MouseEvent, type ReactNode } from "react";
 import { beijingDate } from "@amp/contracts/time";
-import { IntentLink } from "../feed/ui.tsx";
 import { allPassed, daysBetween } from "../lib/dates.ts";
 import { useEntryState } from "../lib/entry-state.ts";
 import { outletName } from "../lib/outlet.ts";
@@ -10,6 +9,7 @@ import { BeadRow, StateDot } from "../parts/beads.tsx";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { DatesAhead } from "../parts/dates.tsx";
 import { Headline } from "../parts/headline.tsx";
+import { IntentLink } from "../parts/link.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { type Change, laterEvent, type Moment, officialReports, outlets, type Report, reportedAt, reportTime, type Story, statedTime } from "./model.ts";
 import { SECTION } from "./sections.ts";
@@ -209,7 +209,7 @@ function StatedBy({ report, className = "" }: { report: Report; className?: stri
   return (
     <IntentLink
       to={to(`/items/${report.id}`)}
-      className={`relative inline-block text-[13px] leading-[22px] text-ink-4 transition-colors before:absolute before:-inset-x-2 before:-inset-y-[11px] hover:text-accent ${className}`}
+      className={`relative inline-block text-[13px] leading-[22px] text-ink-4 before:absolute before:-inset-x-2 before:-inset-y-[11px] hover:text-accent ${className}`}
     >
       <time dateTime={at.dateTime} className="num">
         {day(at.day)}
@@ -435,7 +435,7 @@ export function Outlets({ story, className }: { story: Story; className?: string
           )}
           <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={TEXT_BUTTON}>
             {open ? words.fewer : words.otherOutlets(rest.length)}
-            <Icon name="chevronDown" size={16} className={`transition-transform ${open ? "rotate-180" : ""}`} />
+            <Icon name="chevronDown" size={16} className={`turn ${open ? "rotate-180" : ""}`} />
           </button>
         </>
       )}
@@ -495,10 +495,7 @@ export function Background({ story, className }: { story: Story; className?: str
                 {words.backgroundRelation[entry.relation]} · {at ? <time dateTime={at.dateTime}>{words.reportedOn(day(at.day))}</time> : words.undated} ·{" "}
                 {outletName(entry.publisher_name)}
               </p>
-              <IntentLink
-                to={to(`/items/${entry.id}`)}
-                className="-mt-3 block pb-1 pt-3.5 text-[17px] font-semibold leading-[26px] text-ink transition-colors hover:text-accent"
-              >
+              <IntentLink to={to(`/items/${entry.id}`)} className="-mt-3 block pb-1 pt-3.5 text-[17px] font-semibold leading-[26px] text-ink hover:text-accent">
                 <span lang={contentLang}>{entry.title}</span>
               </IntentLink>
               {entry.summary && (
@@ -516,7 +513,7 @@ export function Background({ story, className }: { story: Story; className?: str
       {more > 0 && (
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={TEXT_BUTTON}>
           {open ? words.fewer : words.moreBackground(more)}
-          <Icon name="chevronDown" size={16} className={`transition-transform ${open ? "rotate-180" : ""}`} />
+          <Icon name="chevronDown" size={16} className={`turn ${open ? "rotate-180" : ""}`} />
         </button>
       )}
     </Section>

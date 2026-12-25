@@ -2,13 +2,14 @@
 // A choice applies as it is made; without scripts the button beside them sends it. Phones have both in the bar
 // (feed/filters.tsx).
 import { type ChangeEvent, type ReactNode, useMemo } from "react";
-import { Link, useNavigate, useNavigation, useSearchParams } from "react-router";
+import { useNavigate, useNavigation, useSearchParams } from "react-router";
 import { CATEGORY_KEYS } from "@amp/contracts/taxonomy";
 import { hrefWith, withoutFilters } from "../feed/address.ts";
 import { CountryOptions, categoryOf, usePlaceName } from "../feed/filters.tsx";
 import { basePath, fill } from "../i18n/locale.ts";
 import { tagLabel } from "../item/words.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
+import { Link } from "../parts/link.tsx";
 import { Select } from "../parts/select.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { NewsScope } from "../shell/NewsScope.tsx";

@@ -1,21 +1,21 @@
 // What is new in the laws (TASK-1071): the change that matters most, then the last thirty days by weight and the months
 // before them; beside them the days ahead and the rules that changed last. Every block says so where it could not be read.
-import { type ReactNode, useMemo, useRef, useState } from "react";
-import { Link } from "react-router";
+import { type ReactNode, useMemo, useRef } from "react";
 import { addDays } from "@amp/contracts/time";
 import { useReadSet } from "../../app/lib/local-state.ts";
-import { IntentLink } from "../feed/ui.tsx";
 import { daysBetween, upcoming } from "../lib/dates.ts";
 import { useEntryState } from "../lib/entry-state.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { Columns } from "../parts/columns.tsx";
 import { Countdown } from "../parts/dates.tsx";
 import { Headline } from "../parts/headline.tsx";
+import { IntentLink, Link } from "../parts/link.tsx";
 import { Fold, Said, Switch } from "../parts/list.tsx";
 import { ACTION } from "../parts/phone-actions.tsx";
 import { Section } from "../parts/section.tsx";
 import { Icon } from "../shell/icons.tsx";
-import { olderIdOf, TrackButton } from "./actions.tsx";
+import { olderIdOf } from "./actions.tsx";
+import { KeepButton } from "../parts/keep.tsx";
 import { dayPath, type LawFilters, lawPath, lawsPath, ruleSetPath } from "./address.ts";
 import { useOpenRows } from "./blocks.tsx";
 import { Coverage, type LawCoverage, NotRead, Retry, ToList } from "./common.tsx";
@@ -49,7 +49,6 @@ const LEAD_CHANGES = 3,
 /** The change that matters most, told at once: what it comes to, what the rules were and are, how long is left. */
 function Lead({ row, parts }: { row: LawRow; parts: string[] }) {
   const { words, locale, today, contentLang, place, to } = useLawView();
-  const [error, setError] = useState<string | null>(null);
   const path = to(lawPath(row.id));
   const soon = row.next && upcoming([nextStated(row.next)], today).soon;
   const read = row.changes.length === 0 ? words.readThis : isDraft(row.status) ? words.readProposed : words.readChanged;
@@ -72,7 +71,7 @@ function Lead({ row, parts }: { row: LawRow; parts: string[] }) {
         lang={contentLang}
         className="ev-headline mt-2.5 max-w-[19em] text-[34px] font-bold leading-[43px] text-ink lg:text-[44px] lg:leading-[54px]"
       >
-        <IntentLink to={path} className="transition-colors hover:text-accent">
+        <IntentLink to={path} className="hover:text-accent">
           <Headline parts={parts} />
         </IntentLink>
       </h2>
@@ -92,13 +91,8 @@ function Lead({ row, parts }: { row: LawRow; parts: string[] }) {
           {read}
           <Icon name="arrowRight" size={18} />
         </IntentLink>
-        <TrackButton id={row.id} olderId={olderIdOf(row)} track={words.track} look="second" onError={setError} />
+        <KeepButton type="policy" id={row.id} olderId={olderIdOf(row)} label={words.track} look="second" />
       </div>
-      {error && (
-        <p role="alert" className="mt-2 text-[15px] leading-[22px] text-hot">
-          {error}
-        </p>
-      )}
     </article>
   );
 }
@@ -126,7 +120,7 @@ function Coming({ lines }: { lines: DayLine[] | null }) {
       <IntentLink
         key={`${line.document.id}|${line.who}|${line.what}`}
         to={to(dayPath(line))}
-        className="group -mx-2 block rounded-control px-2 py-1 transition-colors hover:bg-accent-softer"
+        className="press-row group -mx-2 block rounded-control px-2 py-1 hover:bg-accent-softer"
       >
         <span lang={contentLang} className="block text-[15px] leading-[22px] text-ink-2 group-hover:text-ink">
           {dayText(line)}
@@ -193,10 +187,7 @@ function RulesNow({ sets, filters }: { sets: { lines: SetLine[]; total: number }
           <ul className="-mx-2 mt-2">
             {sets.lines.map((set) => (
               <li key={set.id}>
-                <IntentLink
-                  to={to(ruleSetPath(set.id))}
-                  className="group flex items-center gap-3 rounded-control px-2 py-2 transition-colors hover:bg-accent-softer"
-                >
+                <IntentLink to={to(ruleSetPath(set.id))} className="press-row group flex items-center gap-3 rounded-control px-2 py-2 hover:bg-accent-softer">
                   <span className="min-w-0 flex-1">
                     <span className="block text-[15px] font-semibold leading-[22px] text-ink">{english ? set.name_en : set.name}</span>
                     <span className="num block text-[13px] leading-[18px] text-ink-4">

@@ -141,11 +141,9 @@ export function TrendChart({
         {shown && (
           <span className={`${DOT} size-[9px] border-2 border-ink bg-surface`} style={{ left: left(middle), top: top(shown.mark.y) }} data-trend-at="" />
         )}
-        {shown && (
-          <ScrubTip x={middle / FRAME.width} top={`calc(${top(shown.mark.y)} - 12px)`}>
-            {label(shown.point)} · {price(shown.point)}
-          </ScrubTip>
-        )}
+        <ScrubTip x={shown ? middle / FRAME.width : null} top={shown ? `calc(${top(shown.mark.y)} - 12px)` : "0px"}>
+          {shown && `${label(shown.point)} · ${price(shown.point)}`}
+        </ScrubTip>
       </ScrubPlot>
       <div className="relative mt-2 h-[18px] text-[13px] leading-[18px] text-ink-4 tabular-nums" aria-hidden="true">
         {ticks.map((tick, i) => {

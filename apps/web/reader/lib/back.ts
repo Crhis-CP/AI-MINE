@@ -18,5 +18,5 @@ export function cameFromSite(): boolean {
 /** Back to where the reader came from in this tab, or on to `fallback` when this page is where they started. */
 export function useBack(fallback: string): () => void {
   const navigate = useNavigate();
-  return () => (cameFromSite() ? window.history.back() : navigate(fallback));
+  return () => (cameFromSite() ? window.history.back() : void navigate(fallback));
 }

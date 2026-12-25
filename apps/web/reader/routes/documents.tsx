@@ -100,7 +100,7 @@ export default function AllDocuments({ loaderData }: Route.ComponentProps) {
           <ReportsLink className="max-lg:hidden" />
         </div>
         {list && <MonthRow months={list.months} filters={asked} />}
-        <div className={`pt-6 transition-opacity duration-200 lg:pt-7 ${pending ? "opacity-50" : ""}`}>
+        <div data-waiting={pending} className="pt-6 lg:pt-7 waiting">
           {list ? <Documents list={list} filters={filters} /> : <NotRead title={words.documentsFailed} list="changes" filters={filters} />}
         </div>
         <div className="mt-4 flex flex-col items-start">

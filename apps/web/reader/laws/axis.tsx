@@ -42,12 +42,10 @@ export function Axis({ places, read, scrub }: { places: AxisPlace[]; read: numbe
           {text}
         </span>
       ))}
-      {pointed && (
-        // Under its bead: the row stands at the very top of the screen while the table is read.
-        <ScrubTip x={pointed.x} top="34px" below>
-          {said(pointed)}
-        </ScrubTip>
-      )}
+      {/* Under its bead: the row stands at the very top of the screen while the table is read. */}
+      <ScrubTip x={pointed ? pointed.x : null} top="34px" below>
+        {pointed && said(pointed)}
+      </ScrubTip>
     </ScrubPlot>
   );
 }

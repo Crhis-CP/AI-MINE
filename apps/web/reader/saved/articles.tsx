@@ -3,10 +3,10 @@
 // a failed read says so and can be tried again. Pressing a bookmark takes the save away and leaves the row where it is,
 // hollow, until the page is left: a wrong press is put right by pressing again.
 import { useRef, useState } from "react";
-import { Link } from "react-router";
 import { type LocalStarredItem, markRead, removeStar, toggleStar, useReadSet, useStarred } from "../../app/lib/local-state.ts";
 import { fill, type Locale, localizedPath } from "../i18n/locale.ts";
 import { BANNER_BUTTON, Banner } from "../parts/banner.tsx";
+import { Link } from "../parts/link.tsx";
 import { ACTION } from "../parts/phone-actions.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { groupSaved, savedArticles } from "./list.ts";

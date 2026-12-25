@@ -2,9 +2,10 @@
 // page has changed since an earlier copy. The page opens with its first paragraphs; the browser reads the rest once the
 // reader comes near, so the browser's own search finds all of it.
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link, useRevalidator } from "react-router";
+import { useRevalidator } from "react-router";
 import { scrollBehavior } from "../../app/lib/motion.ts";
-import { Menu } from "../item/tools.tsx";
+import { Link } from "../parts/link.tsx";
+import { Menu } from "../parts/menu.tsx";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { Choice } from "../parts/choice.tsx";
 import { Section } from "../parts/section.tsx";
@@ -497,7 +498,7 @@ export function TextSection({ url, text, className }: { url: string; text: LawTe
                             close();
                             jump(id);
                           }}
-                          className="block min-h-11 w-full px-4 py-2.5 text-left text-[15px] leading-[22px] text-ink-2 transition-colors hover:bg-bg-sunk hover:text-ink"
+                          className="press-row block min-h-11 w-full px-4 py-2.5 text-left text-[15px] leading-[22px] text-ink-2 hover:bg-bg-sunk hover:text-ink"
                         >
                           {title}
                         </button>

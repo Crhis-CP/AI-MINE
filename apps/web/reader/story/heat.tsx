@@ -5,9 +5,9 @@ import type { HeatPoint } from "@amp/contracts/site";
 import { beijingDate, beijingTime } from "@amp/contracts/time";
 import { apiFetch } from "../../app/lib/http.ts";
 import { smoothArea, smoothLine } from "../../app/lib/smooth.ts";
-import { IntentLink } from "../feed/ui.tsx";
 import { useEntryState } from "../lib/entry-state.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
+import { IntentLink } from "../parts/link.tsx";
 import { nearestIn, ScrubPlot, ScrubTip, useScrub } from "../parts/scrub.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { type HeatHour, type HeatWeek, heatWeek, type Story } from "./model.ts";
@@ -74,7 +74,7 @@ export function Heat({ story, className }: { story: Story; className?: string })
         )}
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={TEXT_BUTTON}>
           {open ? words.hideWeek : words.seeWeek}
-          <Icon name="chevronDown" size={16} className={`transition-transform ${open ? "rotate-180" : ""}`} />
+          <Icon name="chevronDown" size={16} className={`turn ${open ? "rotate-180" : ""}`} />
         </button>
       </div>
       {open && (reading ? reading.points ? <Week points={reading.points} /> : <Failed onRetry={retry} /> : <Loading />)}
@@ -187,14 +187,10 @@ function HeatLine({ week: { hours, runs, peak } }: { week: HeatWeek }) {
           </>
         )}
         <span className={`${MARK} ev-heat-now`} style={place(now)} />
-        {read && (
-          <>
-            <span className={`${MARK} size-[9px] border-2 border-ink bg-surface`} style={place(read)} />
-            <ScrubTip x={read.x} top={`calc(${place(read).top} - 12px)`}>
-              {words.heatAt(clock(read), heat(read))}
-            </ScrubTip>
-          </>
-        )}
+        {read && <span className={`${MARK} size-[9px] border-2 border-ink bg-surface`} style={place(read)} />}
+        <ScrubTip x={read ? read.x : null} top={read ? `calc(${place(read).top} - 12px)` : "0px"}>
+          {read && words.heatAt(clock(read), heat(read))}
+        </ScrubTip>
       </ScrubPlot>
       <figcaption className="num mt-2 flex justify-between gap-3 border-t border-line-soft pt-1.5 text-[13px] leading-[18px] text-ink-4" aria-hidden="true">
         <span>{dayOf(hours[0]!)}</span>

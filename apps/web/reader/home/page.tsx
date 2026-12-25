@@ -2,7 +2,7 @@
 // days ahead, the news by country and the ranking. The list can be read in one go; what stands beside it on a wide
 // screen comes after its first two days on a phone. What the server reads for it is in read.server.ts.
 import { type ReactNode, useMemo, useRef } from "react";
-import { Link, useLocation } from "react-router";
+import { useLocation } from "react-router";
 import { useReadSet } from "../../app/lib/local-state.ts";
 import { hrefWith, scopePath, withoutFilters } from "../feed/address.ts";
 import { DayList } from "../feed/days.tsx";
@@ -12,6 +12,7 @@ import type { Locale } from "../i18n/locale.ts";
 import { tagLabel } from "../item/words.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { Columns, STACK } from "../parts/columns.tsx";
+import { Link } from "../parts/link.tsx";
 import { Said, Switch } from "../parts/list.tsx";
 import { useHeldItems } from "../shell/ContentGuard.tsx";
 import { Icon } from "../shell/icons.tsx";
@@ -262,7 +263,7 @@ function NoList({ data }: { data: HomeData }) {
 }
 
 function Page({ data }: { data: HomeData }) {
-  const { words, feed, item, locale } = useHomeView();
+  const { words, feed, locale } = useHomeView();
   const { filters, place, waiting, list, latest } = data;
   const { pending } = useAsked();
   // While there are no picks, a choice leads to 全部动态, where the reports are.
@@ -270,7 +271,7 @@ function Page({ data }: { data: HomeData }) {
   const leads = data.unfiltered && !!list?.timeline.cards.length;
   return (
     <div className="pb-6 [--phone-bar-offset:48px] lg:[--phone-bar-offset:0px]">
-      <FeedBar base="/" category={filters.category} jurisdiction={filters.jurisdiction} place={place?.name} words={feed} itemWords={item} locale={locale} />
+      <FeedBar base="/" category={filters.category} jurisdiction={filters.jurisdiction} place={place?.name} words={feed} locale={locale} />
       <HomeFilters base={base} place={place} />
       {!leads && (
         <h1 className="sr-only">
@@ -281,7 +282,7 @@ function Page({ data }: { data: HomeData }) {
           )}
         </h1>
       )}
-      <div className={`transition-opacity duration-200 ${pending ? "opacity-50" : ""}`}>
+      <div data-waiting={pending} className="waiting">
         {list ? <PicksPage data={{ ...data, list }} /> : latest ? <Latest data={data} latest={latest} /> : <NoList data={data} />}
       </div>
     </div>

@@ -3,13 +3,13 @@
 // without scripts the lists of choices show themselves, with a button that sends them.
 import type { LawPlaceCount, LawStatus, LawThemeCount } from "@amp/contracts/http/laws";
 import { useMemo, useState } from "react";
-import { Link, useLocation, useNavigate, useNavigation } from "react-router";
+import { useLocation, useNavigate, useNavigation } from "react-router";
 import type { z } from "zod";
 import { PillTabs } from "../feed/ui.tsx";
 import { feedWords } from "../feed/words.ts";
 import { basePath, wordsFor } from "../i18n/locale.ts";
-import { Sheet } from "../item/tools.tsx";
-import { itemWords } from "../item/words.ts";
+import { Link } from "../parts/link.tsx";
+import { Sheet } from "../parts/sheet.tsx";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { ChoiceGrid, FilterCapsule, SheetField } from "../parts/filters.tsx";
 import { Select } from "../parts/select.tsx";
@@ -138,7 +138,7 @@ export function LawsTop({ list, places, themes, statuses }: { list: LawList } & 
         </form>
       </div>
       {words.contentNote && <p className="pt-3 text-[15px] leading-[22px] text-ink-3">{words.contentNote}</p>}
-      <Sheet open={open} onClose={close} title={words.filter} words={itemWords(locale)}>
+      <Sheet open={open} onClose={close} title={words.filter}>
         {fields.map(({ key, label, any, value, options }) => (
           <SheetField key={key} name={label}>
             <ChoiceGrid

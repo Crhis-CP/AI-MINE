@@ -5,7 +5,7 @@
 // from the site's reading answer (/api/site/items/:id). A search also names the laws that match, the first of what the
 // laws' own list finds (/api/v3/policies/documents, TASK-1071). Each side read fails on its own: the page shows the list
 // without it.
-import { data, Link, redirect, useLocation, useNavigation, useSearchParams } from "react-router";
+import { data, redirect, useLocation, useNavigation, useSearchParams } from "react-router";
 import { SITE, withSubject } from "@amp/industry/site";
 import { type LawListed, V3LawDocuments } from "@amp/contracts/http/laws";
 import { V3Feed } from "@amp/contracts/http/v3";
@@ -28,6 +28,7 @@ import { HotTopics } from "../feed/hot.tsx";
 import { namedPlace, readHot, readQuotes } from "../feed/reads.server.ts";
 import { EmptyState, PillTabs } from "../feed/ui.tsx";
 import { feedWords, lawSearchWords } from "../feed/words.ts";
+import { Link } from "../parts/link.tsx";
 import type { Route } from "./+types/all";
 
 /** The list's filters as the address gives them; their names on the v3 read differ only in `featured` (the address's `selected`). */
@@ -226,7 +227,6 @@ export default function AllPage({ loaderData }: Route.ComponentProps) {
         place={loaderData.place?.name}
         facets={feed.facets}
         words={words}
-        itemWords={iw}
         locale={locale}
       />
       <FeedToolbar
@@ -256,7 +256,7 @@ export default function AllPage({ loaderData }: Route.ComponentProps) {
             <ul>
               {laws.items.map(({ id, headline, place, label, status }) => (
                 <li key={id}>
-                  <Link to={to(lawPath(id))} className="block py-2 text-ink transition-colors hover:text-accent">
+                  <Link to={to(lawPath(id))} className="block py-2 text-ink hover:text-accent">
                     <span lang={locale === "en" ? "zh-CN" : undefined}>{headline}</span>
                     <span className="block text-[13px] leading-[18px] text-ink-4">
                       {place} · {label && <span lang={locale === "en" ? "zh-CN" : undefined}>{label} · </span>}
@@ -296,7 +296,7 @@ export default function AllPage({ loaderData }: Route.ComponentProps) {
         </div>
       )}
 
-      <div className={`transition-opacity duration-200 ${busy ? "opacity-50" : ""}`}>
+      <div data-waiting={busy} className="waiting">
         {feed.cards.length === 0 ? (
           <div className="mt-2 lg:card">
             <EmptyState

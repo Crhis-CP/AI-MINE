@@ -5,13 +5,14 @@
 // where the old page (app/routes/topics.tsx) showed one group at a time behind a switch. Every topic the old page
 // lists is here with the same count and the same way on; its `?g=` addresses lead to their group's section.
 import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
-import { data, Link, type ShouldRevalidateFunctionArgs, useLocation, useNavigate, useRevalidator, useSearchParams } from "react-router";
+import { data, type ShouldRevalidateFunctionArgs, useLocation, useNavigate, useRevalidator, useSearchParams } from "react-router";
 import { schemas as publicSchemas } from "@amp/contracts/http/public";
 import { readerPageHeaders } from "../../app/lib/api.server.ts";
 import { markDegraded } from "../../app/lib/cache.server.ts";
 import { fill, type Locale, localeOf, localizedPath } from "../i18n/locale.ts";
 import { readSite } from "../lib/api.server.ts";
 import { pageMeta, siteAddress } from "../lib/meta.ts";
+import { Link } from "../parts/link.tsx";
 import { Icon } from "../shell/icons.tsx";
 import {
   ANCHORS,

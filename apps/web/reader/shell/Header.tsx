@@ -1,10 +1,14 @@
 // The desktop header (direction C "survey map", DEC-78; five sections since TASK-0946): the lockup, the sections in
 // one row, then a search field, 追踪 and a "更多" menu with the remaining pages, the language and the light/dark
 // switch, over slowly drifting contour lines. Phones (≤ 960px) have the top row of PhoneFallbackBar and the tab bar.
-import { Link, useLocation } from "react-router";
+import { useLocation } from "react-router";
 import { SITE } from "@amp/industry/site";
 import { addRecentSearch } from "../../app/lib/local-state.ts";
 import { type Locale, localeOf, localizedPath, navLabel, type Words, wordsFor } from "../i18n/locale.ts";
+import { useAgain } from "../lib/again.ts";
+import { useAskedPath } from "../lib/asked.ts";
+import { Link } from "../parts/link.tsx";
+import { Bookmark, Glide } from "../parts/motion.tsx";
 import { ChangesMark } from "./Changes.tsx";
 import { Icon } from "./icons.tsx";
 import { MoreMenu } from "./MoreMenu.tsx";
@@ -20,17 +24,19 @@ const CONTOURS = Array.from({ length: 7 }, (_, k) => {
   return d;
 });
 
-const LIT = "font-semibold text-ink shadow-[inset_0_-2px_0_var(--accent)]";
+const LIT = "font-semibold text-ink";
 const UNLIT = "rounded-control font-medium text-ink-3 hover:bg-bg-sunk hover:text-ink";
 
 function TopLink({ entry, locale }: { entry: NavEntry; locale: Locale }) {
-  const active = tabIsActive(entry, useLocation().pathname);
+  const active = tabIsActive(entry, useAskedPath());
   return (
     <Link
       to={localizedPath(entry.to, locale)}
+      onClick={useAgain()}
       aria-current={active ? "page" : undefined}
-      className={`flex h-10 shrink-0 items-center whitespace-nowrap px-2.5 text-[14.5px] transition-colors duration-150 xl:px-3 xl:text-[15px] ${active ? LIT : UNLIT}`}
+      className={`relative flex h-10 shrink-0 items-center whitespace-nowrap px-2.5 text-[14.5px] xl:px-3 xl:text-[15px] ${active ? LIT : UNLIT}`}
     >
+      {active && <Glide id="sections" className="inset-x-0 bottom-0 h-0.5 bg-accent" />}
       {navLabel(entry.to, locale)}
     </Link>
   );
@@ -38,15 +44,16 @@ function TopLink({ entry, locale }: { entry: NavEntry; locale: Locale }) {
 
 /** 追踪: a bookmark with its name, filled while its page is open, and how many of the tracked events have moved. */
 function TrackingLink({ locale, words }: { locale: Locale; words: Words }) {
-  const active = tabIsActive(TRACKING, useLocation().pathname);
+  const active = tabIsActive(TRACKING, useAskedPath());
   return (
     <Link
       to={localizedPath(TRACKING.to, locale)}
+      onClick={useAgain()}
       aria-current={active ? "page" : undefined}
       data-saved-link=""
       className={`flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-[14.5px] xl:text-[15px] ${active ? "bg-accent-soft font-semibold text-accent" : "font-medium text-ink-3 hover:bg-bg-sunk hover:text-ink"}`}
     >
-      <Icon name={TRACKING.icon} size={18} filled={active} />
+      <Bookmark on={active} size={18} />
       {/* The English row is full on a narrow desktop: the bookmark stands alone there. */}
       <span className={locale === "en" ? "max-xl:sr-only" : ""}>{navLabel(TRACKING.to, locale)}</span>
       <ChangesMark words={words} className="min-w-5 px-1.5 text-[13px] leading-5" />
@@ -113,7 +120,7 @@ export function SiteHeader() {
           <Wordmark size={22} />
         </Link>
         <nav data-site-nav="" className="-my-2 flex min-w-0 flex-1 items-center gap-0.5 py-2" aria-label={words.mainNav}>
-          <div className="scrollbar-none flex min-w-0 items-center gap-0.5 overflow-x-auto">
+          <div data-glide-track="" className="scrollbar-none relative flex min-w-0 items-center gap-0.5 overflow-x-auto">
             {CONTENT_NAV.map((entry) => (
               <TopLink key={entry.to} entry={entry} locale={locale} />
             ))}

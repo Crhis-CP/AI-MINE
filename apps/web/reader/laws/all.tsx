@@ -1,11 +1,10 @@
 // Every document (TASK-1071): by when it was published, the last two years as a row of beads that is also the choice of a
 // month; searched, by how well each answers.
 import { useEffect, useRef } from "react";
-import { Link } from "react-router";
 import { Pagination } from "../feed/days.tsx";
-import { IntentLink } from "../feed/ui.tsx";
 import { feedWords } from "../feed/words.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
+import { IntentLink, Link } from "../parts/link.tsx";
 import { ROW_CARD, ROWS, Said } from "../parts/list.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { type LawFilters, lawPath, lawsPath } from "./address.ts";
@@ -106,7 +105,7 @@ function Entry({ entry, named }: { entry: LawEntry; named: boolean }) {
     <li>
       <IntentLink
         to={to(lawPath(entry.id))}
-        className="grid grid-cols-[minmax(0,1fr)_20px] items-center gap-x-3 px-4 py-3.5 transition-colors hover:bg-accent-softer lg:grid-cols-[116px_minmax(0,1fr)_148px_190px_20px] lg:gap-x-5 lg:px-[22px]"
+        className="press-row grid grid-cols-[minmax(0,1fr)_20px] items-center gap-x-3 px-4 py-3.5 hover:bg-accent-softer lg:grid-cols-[116px_minmax(0,1fr)_148px_190px_20px] lg:gap-x-5 lg:px-[22px]"
       >
         <span className="num hidden whitespace-nowrap text-[15px] leading-6 text-ink-3 lg:block">{on}</span>
         <div className="min-w-0">

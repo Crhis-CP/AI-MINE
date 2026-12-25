@@ -3,7 +3,9 @@
 // it narrows the reports to it.
 import { type CSSProperties, useEffect, useMemo, useRef } from "react";
 import { beijingDate } from "@amp/contracts/time";
-import { Collapse, IntentLink, PillTabs } from "../feed/ui.tsx";
+import { PillTabs } from "../feed/ui.tsx";
+import { IntentLink } from "../parts/link.tsx";
+import { Collapse } from "../parts/motion.tsx";
 import { feedWords } from "../feed/words.ts";
 import { useEntryState } from "../lib/entry-state.ts";
 import { outletName } from "../lib/outlet.ts";
@@ -154,11 +156,9 @@ function Strip({ strip, day: chosen, onDay }: { strip: DayStrip; day: string | n
             />
           </span>
         ))}
-        {read && (
-          <ScrubTip x={read.x} top="0px">
-            {nameOf(read.day)} · {words.count(read.count)}
-          </ScrubTip>
-        )}
+        <ScrubTip x={read ? read.x : null} top="0px">
+          {read && `${nameOf(read.day)} · ${words.count(read.count)}`}
+        </ScrubTip>
       </ScrubPlot>
       <figcaption className="num flex justify-between gap-3 border-t border-line-soft pt-1.5 text-[13px] leading-[18px] text-ink-4">
         <span>{day(from)}</span>
@@ -267,7 +267,7 @@ function StepRow({
             {title}
             <span className="num flex shrink-0 items-center gap-1 text-[13px] leading-[26px] text-ink-4">
               {words.count(step.report_count)}
-              <Icon name="chevronDown" size={16} className={`transition-transform ${open ? "rotate-180" : ""}`} />
+              <Icon name="chevronDown" size={16} className={`turn ${open ? "rotate-180" : ""}`} />
             </span>
           </button>
         ) : (
@@ -347,9 +347,9 @@ function ReportRow({ report, large = false, open = false, onToggle }: { report: 
             aria-label={open ? words.hideSummary : words.showSummary}
             title={open ? words.hideSummary : words.showSummary}
             onClick={onToggle}
-            className="-mr-3 grid size-11 shrink-0 place-items-center rounded-full text-ink-4 transition-colors hover:bg-bg-sunk hover:text-ink"
+            className="-mr-3 grid size-11 shrink-0 place-items-center rounded-full text-ink-4 hover:bg-bg-sunk hover:text-ink"
           >
-            <Icon name="chevronDown" size={18} className={`transition-transform ${open ? "rotate-180" : ""}`} />
+            <Icon name="chevronDown" size={18} className={`turn ${open ? "rotate-180" : ""}`} />
           </button>
         )}
       </div>
@@ -418,7 +418,7 @@ function Reports({ story, state }: { story: Story; state: TimelineState }) {
         <button
           type="button"
           onClick={() => setOldestFirst(!oldestFirst)}
-          className="inline-flex min-h-11 items-center gap-1.5 text-[15px] text-ink-3 transition-colors hover:text-ink"
+          className="inline-flex min-h-11 items-center gap-1.5 text-[15px] text-ink-3 hover:text-ink"
         >
           <Icon name="sort" size={16} />
           {oldestFirst ? words.oldestFirst : words.newestFirst}

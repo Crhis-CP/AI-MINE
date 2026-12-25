@@ -6,7 +6,7 @@
 // What is chosen lives in the address (?m= metal, ?q= quote, ?r= range, ?fold=1 closed on a phone), so a link opens
 // the same view and the rows work without scripts; choosing does not read the prices again.
 import { type ReactNode, useEffect, useState } from "react";
-import { data, Link, type ShouldRevalidateFunctionArgs, useLocation } from "react-router";
+import { data, type ShouldRevalidateFunctionArgs, useLocation } from "react-router";
 import { type MetalPrices, schemas as publicSchemas } from "@amp/contracts/http/public";
 import { markDegraded } from "../../app/lib/cache.server.ts";
 import { apiFetch } from "../../app/lib/http.ts";
@@ -37,6 +37,7 @@ import {
   trendWindow,
 } from "../metals/quotes.ts";
 import { type MetalWords, metalWords } from "../metals/words.ts";
+import { Link } from "../parts/link.tsx";
 import { Icon } from "../shell/icons.tsx";
 import type { Route } from "./+types/metals";
 
@@ -204,7 +205,7 @@ function MetalRow({ prices, words, locale, metal, quote, chosen, open }: View & 
       preventScrollReset
       aria-current={chosen ? "true" : undefined}
       data-metal-row=""
-      className={`press flex min-h-[72px] items-center gap-2 rounded-[14px] px-3 transition-colors hover:bg-line-soft lg:min-h-[68px] lg:gap-3.5 lg:px-4 ${chosen ? "lg:bg-bg" : ""} ${chosen && open ? "max-lg:rounded-b-none max-lg:bg-bg" : ""}`}
+      className={`press flex min-h-[72px] items-center gap-2 rounded-[14px] px-3 hover:bg-line-soft lg:min-h-[68px] lg:gap-3.5 lg:px-4 ${chosen ? "lg:bg-bg" : ""} ${chosen && open ? "max-lg:rounded-b-none max-lg:bg-bg" : ""}`}
     >
       <span className="min-w-0 flex-1">
         <span className="block text-[17px] font-semibold leading-[22px] text-ink" data-metal-name="">
@@ -458,7 +459,7 @@ function SourcesSection({ prices, words }: View) {
       <details id="metals-notes" className="disclosure group/notes mt-2 border-t border-line pt-3">
         <summary className="flex min-h-[44px] items-center gap-1 text-[15px] font-medium leading-[20px] text-accent">
           {words.notes}
-          <Icon name="chevronDown" size={16} className="transition-transform duration-200 group-open/notes:rotate-180" />
+          <Icon name="chevronDown" size={16} className="turn group-open/notes:rotate-180" />
         </summary>
         <ul className="mt-1 max-w-[760px] list-disc space-y-2 pl-5 text-[15px] leading-[24px] text-ink-3 marker:text-ink-4">
           <li>{words.kept}</li>

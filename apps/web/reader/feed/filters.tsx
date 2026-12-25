@@ -4,7 +4,7 @@
 // field. Addresses are Chinese site paths until a link puts them in the page's language. The phone's search button and
 // the bar's search pill open the phone search layer (reader/search, TASK-0908).
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { Form, Link, useLocation, useNavigate, useNavigation, useSearchParams } from "react-router";
+import { Form, useLocation, useNavigate, useNavigation, useSearchParams } from "react-router";
 import { CATEGORY_LABELS } from "@amp/industry/taxonomy";
 import type { schemas as publicSchemas } from "@amp/contracts/http/public";
 import { CATEGORY_KEYS, type CategoryFilterKey } from "@amp/contracts/taxonomy";
@@ -12,8 +12,9 @@ import type { z } from "zod";
 import { apiFetch } from "../../app/lib/http.ts";
 import { addRecentSearch } from "../../app/lib/local-state.ts";
 import { fill, type Locale, localizedPath, scopeLabel, wordsFor } from "../i18n/locale.ts";
-import { Sheet } from "../item/tools.tsx";
-import { type ItemWords, type Place, placeNamer, tagLabel } from "../item/words.ts";
+import { Link } from "../parts/link.tsx";
+import { Sheet } from "../parts/sheet.tsx";
+import { type Place, placeNamer, tagLabel } from "../item/words.ts";
 import { siteShapes } from "../lib/shapes.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { ChoiceGrid, FilterCapsule, SheetField } from "../parts/filters.tsx";
@@ -240,7 +241,6 @@ export function FeedBar({
   place,
   facets,
   words,
-  itemWords,
   locale,
 }: {
   base: "/" | "/all";
@@ -250,7 +250,6 @@ export function FeedBar({
   place?: string | null;
   facets?: Facets | null;
   words: FeedWords;
-  itemWords: ItemWords;
   locale: Locale;
 }) {
   const [params] = useSearchParams();
@@ -354,7 +353,7 @@ export function FeedBar({
               aria-label={filtered ? words.filterActive : words.filter}
               aria-expanded={sheet}
               onClick={() => setSheet(true)}
-              className={`relative grid size-11 shrink-0 place-items-center rounded-full transition-colors active:bg-bg-sunk ${filtered ? "text-accent" : "text-ink-2"}`}
+              className={`relative press grid size-11 shrink-0 place-items-center rounded-full ${filtered ? "text-accent" : "text-ink-2"}`}
             >
               <Icon name="filter" size={21} />
               {filtered && <span aria-hidden="true" className="absolute right-2 top-2 size-1.5 rounded-full bg-accent" />}
@@ -397,7 +396,7 @@ export function FeedBar({
           ))}
         </div>
       )}
-      <Sheet open={sheet} onClose={() => setSheet(false)} title={words.filter} words={itemWords}>
+      <Sheet open={sheet} onClose={() => setSheet(false)} title={words.filter}>
         {sheet && (
           <FilterSheet
             base={base}
@@ -450,7 +449,7 @@ function FilterSheet({
           look={jurisdiction ? "chosen" : "pill"}
           value={jurisdiction ?? ""}
           onChange={(event) => {
-            navigate(to(hrefWith(base, params, { jurisdiction: event.currentTarget.value })));
+            void navigate(to(hrefWith(base, params, { jurisdiction: event.currentTarget.value })));
             onChosen();
           }}
           className="w-full justify-between"
@@ -567,7 +566,7 @@ export function SearchField({
         </label>
         <button
           type="submit"
-          className={`h-11 shrink-0 rounded-full bg-accent px-5 text-[15.5px] font-semibold text-accent-contrast transition-[background-color,transform] active:scale-[0.98] ${searching ? "opacity-60" : ""}`}
+          className={`h-11 shrink-0 rounded-full bg-accent px-5 text-[15.5px] font-semibold text-accent-contrast press ${searching ? "opacity-60" : ""}`}
         >
           {words.search}
         </button>
@@ -598,10 +597,7 @@ export function SearchField({
         className="h-[42px] w-full rounded-full bg-bg-sunk pl-10 pr-10 text-[15px] text-ink outline-none ring-1 ring-inset ring-line-soft transition-[background-color,box-shadow] placeholder:text-ink-4 hover:ring-line-strong focus:bg-surface focus:shadow-[0_0_0_3px_var(--accent-soft)] focus:ring-accent dark:bg-bg-muted/60 dark:focus:bg-surface"
       />
       {value ? (
-        clear(
-          "absolute right-3 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-full text-ink-4 transition-colors hover:bg-bg-sunk hover:text-ink",
-          13,
-        )
+        clear("absolute right-3 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-full text-ink-4 hover:bg-bg-sunk hover:text-ink", 13)
       ) : (
         <kbd className="mono pointer-events-none absolute right-4 top-1/2 hidden -translate-y-1/2 rounded-mark border border-line-strong bg-surface px-1.5 text-[11.5px] leading-4 text-ink-4 lg:block">
           /

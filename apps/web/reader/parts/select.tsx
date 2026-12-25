@@ -9,7 +9,7 @@ const LOOK = {
   /** The same with something chosen that narrows the page. */
   chosen: "rounded-full bg-accent-soft pl-4 pr-3 font-semibold text-accent-ink ring-1 ring-inset ring-accent/25",
   /** In a card's heading. */
-  quiet: "-my-2 rounded-control text-ink-3 transition-colors hover:text-ink",
+  quiet: "-my-2 rounded-control text-ink-3 hover:text-ink",
 } as const;
 
 /** `shown` stands for the chosen option; `children` are the options. */

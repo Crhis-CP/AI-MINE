@@ -50,7 +50,8 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     if (!panel || !request) return;
     pending.current = null;
     panel(request.query, request.trigger);
-    request.field.remove();
+    // Once the panel's own field has the focus.
+    queueMicrotask(() => request.field.remove());
   }, []);
   return (
     <SearchContext.Provider value={open}>

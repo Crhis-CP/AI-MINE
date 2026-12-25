@@ -8,7 +8,6 @@ import { markRead } from "../../app/lib/local-state.ts";
 import { type Card, categoryName, dayOnly, foldsReports, soleCredit } from "../feed/card.tsx";
 import { type GroupFilters, GroupSources } from "../feed/groups.tsx";
 import { PostMedia, QuotedPost } from "../feed/post.tsx";
-import { IntentLink } from "../feed/ui.tsx";
 import { fill } from "../i18n/locale.ts";
 import type { QuotedText } from "../item/body.ts";
 import { Attribution } from "../item/parts.tsx";
@@ -17,6 +16,7 @@ import { spanLabel } from "../lib/dates.ts";
 import { outletName } from "../lib/outlet.ts";
 import { useReveal } from "../lib/reveal.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
+import { IntentLink } from "../parts/link.tsx";
 import { Fold, OpenRow, ROW_CARD, ROWS } from "../parts/list.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { SECTION } from "../story/sections.ts";
@@ -93,11 +93,7 @@ function Lines({ name, lines }: { name: string; lines: Line[] }) {
       <ul>
         {lines.map(({ key, to, onFollow, title, lang, note }) => (
           <li key={key}>
-            <IntentLink
-              to={to}
-              onClick={onFollow}
-              className="group block text-pretty py-2 text-[15px] leading-[22px] text-ink transition-colors hover:text-accent"
-            >
+            <IntentLink to={to} onClick={onFollow} className="group block text-pretty py-2 text-[15px] leading-[22px] text-ink hover:text-accent">
               <span lang={lang}>{title}</span>
               <span className="num mt-0.5 block text-[13px] leading-[18px] text-ink-4">{note}</span>
             </IntentLink>
@@ -227,7 +223,7 @@ function Detail({ row, line, quoted, filters }: { row: Row; line: EventLine | un
             href={source.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-11 min-w-0 items-center gap-1 text-[15px] text-ink-3 transition-colors hover:text-ink"
+            className="inline-flex min-h-11 min-w-0 items-center gap-1 text-[15px] text-ink-3 hover:text-ink"
           >
             <span className="truncate">{outletName(item.publisher_name)}</span> <Icon name="external" size={15} className="shrink-0" />
           </a>
@@ -368,7 +364,7 @@ function LoadingDots() {
 }
 
 const END_BUTTON =
-  "press inline-flex min-h-11 items-center rounded-full bg-surface px-5 text-[15px] font-semibold text-ink shadow-[var(--shadow-card)] transition-colors hover:text-accent";
+  "press inline-flex min-h-11 items-center rounded-full bg-surface px-5 text-[15px] font-semibold text-ink shadow-[var(--shadow-card)] hover:text-accent";
 /** The foot of the list: loading, trying again, going on after the first pages, or the end of it. */
 export function ListEnd({ picks }: { picks: Picks }) {
   const { words } = useHomeView();

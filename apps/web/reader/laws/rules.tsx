@@ -4,12 +4,12 @@ import type { LawListed, LawRuleState, LawStep } from "@amp/contracts/http/laws"
 import { addDays } from "@amp/contracts/time";
 import { type CSSProperties, memo, type ReactNode, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useLocation } from "react-router";
-import { IntentLink } from "../feed/ui.tsx";
 import { useEntryState } from "../lib/entry-state.ts";
 import { useReveal } from "../lib/reveal.ts";
 import { Banner } from "../parts/banner.tsx";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { DayPicker } from "../parts/day-picker.tsx";
+import { IntentLink } from "../parts/link.tsx";
 import { nearestIn, useScrub } from "../parts/scrub.tsx";
 import { Section } from "../parts/section.tsx";
 import { lawPath, ruleAnchor } from "./address.ts";

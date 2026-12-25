@@ -115,7 +115,7 @@ export function Backup({ count, locale, className = "" }: { count: number | null
         className={`${BUTTON} order-2 bg-bg lg:bg-surface lg:pl-[18px] lg:pr-3.5 lg:shadow-[var(--shadow-card)]`}
       >
         {words.backup}
-        <Icon name="chevronDown" size={16} className={`text-ink-4 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+        <Icon name="chevronDown" size={16} className={`text-ink-4 turn ${open ? "rotate-180" : ""}`} />
       </button>
       {/* On a phone its parts stand in the card, how many are saved always and the rest once it is open. */}
       <div

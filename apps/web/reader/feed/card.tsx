@@ -4,20 +4,20 @@
 // A quoted post's text is not in v3 (it carries the source's redistribution permission): the page's loader reads it
 // from the site's own answer for the few cards that quote a post, and passes it here.
 import { memo } from "react";
-import { Link } from "react-router";
 import type { z } from "zod";
 import type { V3ListCard } from "@amp/contracts/http/v3";
 import { beijingDate, beijingTime, dateFormatFor, isDateOnlyInstant, NO_TIME } from "../../app/lib/format.ts";
 import { markRead, useIsRead } from "../../app/lib/local-state.ts";
 import { fill, type Locale, localizedPath } from "../i18n/locale.ts";
 import type { QuotedText } from "../item/body.ts";
-import { Attribution, ScoreLabel, SelectedBadge, StarButton } from "../item/parts.tsx";
+import { Attribution, ScoreLabel, SelectedBadge } from "../item/parts.tsx";
+import { KeepMark } from "../parts/keep.tsx";
 import { PostAuthor } from "../item/post.tsx";
 import { CATEGORY_EN, type ItemWords, tagLabel } from "../item/words.ts";
+import { IntentLink, Link } from "../parts/link.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { GroupDevelopments, GroupSources, type GroupFilters } from "./groups.tsx";
 import { PostMedia, QuotedPost } from "./post.tsx";
-import { IntentLink } from "./ui.tsx";
 import type { FeedWords } from "./words.ts";
 
 export type Card = z.infer<typeof V3ListCard>;
@@ -171,7 +171,7 @@ export const FeedCard = memo(function FeedCard({
             <ScoreLabel score={item.score} words={itemWords} compact />
           </span>
           <span className="-my-1 inline-flex">
-            <StarButton id={item.id} words={itemWords} />
+            <KeepMark type="item" id={item.id} />
           </span>
         </span>
       </header>

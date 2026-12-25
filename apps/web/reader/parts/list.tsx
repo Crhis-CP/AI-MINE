@@ -1,8 +1,9 @@
 // What a list read in one go is made of (TASK-1043): a day's name over its rows, a row that opens in place, the switch
 // that leaves some out, and the card that speaks where there is nothing to list. The home page's events and the laws'
 // pages share them.
-import { type ReactNode, useId } from "react";
-import { Collapse, IntentLink } from "../feed/ui.tsx";
+import { type ReactNode, useId, useRef } from "react";
+import { IntentLink } from "./link.tsx";
+import { Collapse } from "./motion.tsx";
 import { holdPlace } from "../lib/hold-place.ts";
 import { Icon } from "../shell/icons.tsx";
 import { StateDot } from "./beads.tsx";
@@ -31,6 +32,7 @@ export function Fold({
   children: ReactNode;
 }) {
   const id = useId();
+  const past = useRef(0);
   return (
     <section aria-labelledby={id} className="mb-7 lg:mb-9">
       <h2 id={id} className={`sticky top-[var(--phone-bar-offset,0px)] z-20 -mx-4 bg-bg pl-4 lg:-mx-1 lg:pl-1 ${room ? "pr-[132px]" : "pr-4 lg:pr-1"}`}>
@@ -38,7 +40,7 @@ export function Fold({
           type="button"
           aria-expanded={open}
           onClick={(event) => {
-            if (open) holdPlace(event.currentTarget.parentElement!);
+            if (open) past.current = holdPlace(event.currentTarget.parentElement!);
             onToggle();
           }}
           className="flex min-h-12 flex-wrap items-center gap-x-2.5 pb-1 text-left"
@@ -46,13 +48,12 @@ export function Fold({
           <span className="num text-[22px] font-bold leading-7 text-ink">{title}</span>
           <span className="flex items-center gap-x-2.5">
             {note && <span className="num text-[15px] font-normal leading-[22px] text-ink-3">{note}</span>}
-            <Icon name="chevronDown" size={16} className={`text-ink-4 transition-transform duration-200 noscript:hidden ${open ? "" : "-rotate-90"}`} />
+            <Icon name="chevronDown" size={16} className={`text-ink-4 turn noscript:hidden ${open ? "" : "-rotate-90"}`} />
           </span>
         </button>
       </h2>
-      {/* A card's edge is a shadow, which the fold would cut off without the margin around it. */}
-      <Collapse open={open} className="-mx-1">
-        <div className="mx-1 mb-1">{children}</div>
+      <Collapse open={open} past={past}>
+        {children}
       </Collapse>
     </section>
   );
@@ -95,7 +96,7 @@ export function OpenRow({
   return (
     <>
       <div
-        className={`relative grid items-center gap-x-2.5 py-3.5 pl-4 pr-1 transition-colors has-[.feed-title:active]:bg-surface-2 lg:gap-x-3.5 lg:py-[15px] lg:pl-[22px] lg:pr-2 ${
+        className={`relative grid items-center gap-x-2.5 press-row py-3.5 pl-4 pr-1 lg:gap-x-3.5 lg:py-[15px] lg:pl-[22px] lg:pr-2 ${
           numbered
             ? "grid-cols-[22px_minmax(0,1fr)_44px] lg:grid-cols-[26px_minmax(0,1fr)_44px] xl:grid-cols-[26px_minmax(0,1fr)_auto_44px]"
             : "grid-cols-[minmax(0,1fr)_44px] xl:grid-cols-[minmax(0,1fr)_auto_44px]"
@@ -108,7 +109,7 @@ export function OpenRow({
         )}
         <div className="min-w-0">
           <h3 lang={lang} className={`text-pretty text-[17px] leading-[25px] ${read ? "text-ink-3" : "font-semibold text-ink"}`}>
-            <IntentLink to={to} onClick={onFollow} className="feed-title transition-colors after:absolute after:inset-0 after:content-[''] hover:text-accent">
+            <IntentLink to={to} onClick={onFollow} className="feed-title after:absolute after:inset-0 after:content-[''] hover:text-accent">
               {title}
             </IntentLink>
           </h3>
@@ -129,9 +130,9 @@ export function OpenRow({
           aria-expanded={open}
           aria-controls={open ? detail : undefined}
           onClick={onToggle}
-          className="relative z-10 -col-end-1 row-span-2 row-start-1 grid size-11 place-items-center self-center rounded-full text-ink-4 transition-colors hover:bg-bg-sunk hover:text-ink xl:row-span-1 noscript:hidden"
+          className="relative z-10 -col-end-1 row-span-2 row-start-1 grid size-11 place-items-center self-center rounded-full text-ink-4 hover:bg-bg-sunk hover:text-ink xl:row-span-1 noscript:hidden"
         >
-          <Icon name="chevronDown" size={20} className={`transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+          <Icon name="chevronDown" size={20} className={`turn ${open ? "rotate-180" : ""}`} />
         </button>
       </div>
       <Collapse open={open}>
@@ -151,18 +152,25 @@ export function Switch({ label, on, onChange }: { label: string; on: boolean; on
       role="switch"
       aria-checked={on}
       onClick={() => onChange(!on)}
-      className="inline-flex min-h-11 items-center gap-2.5 text-[15px] text-ink-3 transition-colors hover:text-ink noscript:hidden"
+      className="inline-flex min-h-11 items-center gap-2.5 text-[15px] text-ink-3 hover:text-ink noscript:hidden"
     >
       {label}
-      <span
-        aria-hidden="true"
-        className={`relative h-6 w-[38px] shrink-0 rounded-full ring-1 ring-inset transition-colors ${on ? "bg-accent ring-accent" : "bg-line-strong ring-line-strong"}`}
-      >
-        <span
-          className={`absolute left-0.5 top-0.5 size-5 rounded-full bg-white shadow-[0_1px_2px_rgba(34,30,25,0.25)] transition-transform duration-200 ease-[var(--ease-ios)] ${on ? "translate-x-[14px]" : ""}`}
-        />
-      </span>
+      <Knob on={on} />
     </button>
+  );
+}
+
+/** The knob of a switch, for a row that is one as a whole. */
+export function Knob({ on }: { on: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`relative h-6 w-[38px] shrink-0 rounded-full ring-1 ring-inset transition-colors duration-[var(--move)] ${on ? "bg-accent ring-accent" : "bg-line-strong ring-line-strong"}`}
+    >
+      <span
+        className={`absolute left-0.5 top-0.5 size-5 rounded-full bg-white shadow-[0_1px_2px_rgba(34,30,25,0.25)] turn ${on ? "translate-x-[14px]" : ""}`}
+      />
+    </span>
   );
 }
 

@@ -4,7 +4,7 @@
 // (app/features/item/StoryFollowups.tsx). The lists are read by the browser from the public v3 lists (TASK-0798),
 // which are the same reads the old page makes on /api/site with the item page's filters.
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
-import { Link, useLocation } from "react-router";
+import { useLocation } from "react-router";
 import type { z } from "zod";
 import type { V3GroupReports, V3ItemDetail, V3StoryFollowups } from "@amp/contracts/http/v3";
 import { fullDateTime, newsSourceDate, shortSourceName } from "../../app/lib/format.ts";
@@ -12,6 +12,7 @@ import { apiFetch } from "../../app/lib/http.ts";
 import { markRead, useReadSet } from "../../app/lib/local-state.ts";
 import { fill, type Locale, localizedPath } from "../i18n/locale.ts";
 import { type V3Shapes, v3Shapes } from "../lib/shapes.ts";
+import { Link } from "../parts/link.tsx";
 import { Icon } from "../shell/icons.tsx";
 import type { ItemWords } from "./words.ts";
 
@@ -124,10 +125,10 @@ export function GroupSources({ item, words, locale }: { item: Item; words: ItemW
             setOpen(!open);
             if (!open && !current.loaded && !current.loading) void load(null);
           }}
-          className="relative z-10 inline-flex items-center gap-0.5 text-[13.5px] text-ink-4 transition-colors hover:text-accent"
+          className="relative z-10 inline-flex items-center gap-0.5 text-[13.5px] text-ink-4 hover:text-accent"
         >
           {label}
-          <Icon name="chevronDown" size={13} className={`transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+          <Icon name="chevronDown" size={13} className={`turn ${open ? "rotate-180" : ""}`} />
         </button>
         {open && (
           <div className="anim-collapse-in relative z-10 grid grid-cols-[minmax(0,1fr)]" style={{ "--anim-ms": "240ms" } as CSSProperties}>

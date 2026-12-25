@@ -4,7 +4,7 @@
 // the page itself is the same for every reader and can be cached. Design: docs/design (reader standard), mock-ups of
 // 2026-12-08 in the project's agent-access folder.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { data, Link, type ShouldRevalidateFunctionArgs, useLocation, useNavigate, useNavigation } from "react-router";
+import { data, type ShouldRevalidateFunctionArgs, useLocation, useNavigate, useNavigation } from "react-router";
 import { AGENT_BRIEF_MAX, type AgentMetal } from "@amp/contracts/http/agent";
 import { readerPageHeaders } from "../../app/lib/api.server.ts";
 import { copyText } from "../../app/lib/clipboard.ts";
@@ -27,6 +27,7 @@ import {
   TIMES,
 } from "../agent/choices.ts";
 import { type AgentWords, agentWords } from "../agent/words.ts";
+import { Link } from "../parts/link.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { PhoneBarEnd } from "../shell/Phone.tsx";
 import type { Route } from "./+types/agent";
@@ -91,7 +92,7 @@ function Chip({ on, disabled, onClick, children }: { on: boolean; disabled?: boo
       aria-pressed={on}
       disabled={disabled}
       onClick={onClick}
-      className={`press inline-flex h-11 items-center gap-1 rounded-full px-4 text-[15px] transition-colors disabled:opacity-40 ${
+      className={`press inline-flex h-11 items-center gap-1 rounded-full px-4 text-[15px] disabled:opacity-40 ${
         on ? "bg-accent-soft font-semibold text-accent-ink shadow-[inset_0_0_0_1px_var(--accent)]" : "bg-bg text-ink-2 hover:bg-bg-sunk"
       }`}
     >
@@ -157,7 +158,7 @@ function Segmented<T extends string | number>({ label, value, options, set }: { 
         {options.map(([key, text]) => (
           <label
             key={String(key)}
-            className={`flex min-h-11 cursor-pointer items-center rounded-full px-4 text-[15px] transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${value === key ? "bg-surface font-semibold text-ink shadow-[var(--shadow-card)]" : "text-ink-2"}`}
+            className={`flex min-h-11 cursor-pointer items-center rounded-full px-4 text-[15px] has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${value === key ? "bg-surface font-semibold text-ink shadow-[var(--shadow-card)]" : "text-ink-2"}`}
           >
             <input type="radio" name={`agent-${label}`} className="sr-only" checked={value === key} onChange={() => set(key)} />
             {text}
@@ -399,7 +400,7 @@ export default function AgentPage({ loaderData }: Route.ComponentProps) {
               aria-checked={c.law}
               aria-labelledby="agent-laws"
               onClick={() => set({ law: !c.law })}
-              className={`relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors ${c.law ? "bg-accent" : "bg-bg-sunk shadow-[inset_0_0_0_1px_var(--line)]"}`}
+              className={`relative h-[31px] w-[51px] shrink-0 rounded-full ${c.law ? "bg-accent" : "bg-bg-sunk shadow-[inset_0_0_0_1px_var(--line)]"}`}
             >
               <span
                 className={`absolute top-[2px] size-[27px] rounded-full bg-white shadow-[0_2px_6px_rgba(0,0,0,.18)] transition-[left] ${c.law ? "left-[22px]" : "left-[2px]"}`}

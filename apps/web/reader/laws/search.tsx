@@ -94,7 +94,7 @@ export function LawSearch({
               ask("");
               field.current?.focus();
             }}
-            className="absolute right-1 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full text-ink-3 transition-colors hover:text-ink"
+            className="absolute right-1 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full text-ink-3 hover:text-ink"
           >
             <Icon name="close" size={18} />
           </button>

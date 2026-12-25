@@ -6,7 +6,7 @@
 // the shell's footer on every page. Figures are read again every 30 seconds while the page is seen, and a figure
 // moves only when its number did.
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
-import { data, Link, useLocation, useRevalidator } from "react-router";
+import { data, useLocation, useRevalidator } from "react-router";
 import { schemas as publicSchemas, type SiteStats } from "@amp/contracts/http/public";
 import { Flow, type FlowShape } from "../about/flow.tsx";
 import { beadUnit, count, hourColumns, sourceNames } from "../about/hours.ts";
@@ -17,6 +17,7 @@ import { feedbackPath } from "../../app/lib/feedback-origin.ts";
 import { fill, type Locale, localeOf, localizedPath } from "../i18n/locale.ts";
 import { readSite } from "../lib/api.server.ts";
 import { organizationLd, pageMeta, siteAddress } from "../lib/meta.ts";
+import { Link } from "../parts/link.tsx";
 import { Icon } from "../shell/icons.tsx";
 import type { Route } from "./+types/about";
 
@@ -400,7 +401,7 @@ export default function About({ loaderData }: Route.ComponentProps) {
   const { stats, information } = loaderData;
   const revalidator = useFreshFigures();
   const busy = revalidator.state !== "idle";
-  const quiet = "transition-colors hover:text-accent";
+  const quiet = "hover:text-accent";
   return (
     <article data-about="" className="pb-12">
       <header className="pt-5 lg:pt-1">

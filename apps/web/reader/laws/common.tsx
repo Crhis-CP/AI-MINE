@@ -2,8 +2,9 @@
 // could not be read.
 import type { V3LawChanges } from "@amp/contracts/http/laws";
 import type { ReactNode } from "react";
-import { Link, useLocation } from "react-router";
+import { useLocation } from "react-router";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
+import { Link } from "../parts/link.tsx";
 import { Said } from "../parts/list.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { type LawFilters, type LawList, lawsPath } from "./address.ts";
@@ -67,7 +68,7 @@ export function Coverage({ coverage }: { coverage: LawCoverage }) {
   return (
     <details className="group">
       <summary className={`${TEXT_BUTTON} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>
-        {words.coverage} <Icon name="chevronDown" size={16} className="transition-transform duration-200 group-open:rotate-180" />
+        {words.coverage} <Icon name="chevronDown" size={16} className="turn group-open:rotate-180" />
       </summary>
       <dl className="rise-in mt-1 grid gap-x-8 gap-y-3 pb-2 text-[15px] leading-[22px] lg:grid-cols-[max-content_minmax(0,1fr)]">
         {coverage.map((each) => (

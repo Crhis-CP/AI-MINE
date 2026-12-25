@@ -97,6 +97,13 @@ const PATHS = {
       <path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1" />
     </>
   ),
+  image: (
+    <>
+      <rect x="4" y="5" width="16" height="14" rx="2.5" />
+      <circle cx="9" cy="10" r="1.5" />
+      <path d="m5 17 4.5-4 3 2.5L16 12l4 4" />
+    </>
+  ),
   copy: (
     <>
       <rect x="8" y="8" width="12" height="12" rx="2" />

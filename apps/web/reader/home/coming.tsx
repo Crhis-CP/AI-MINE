@@ -1,10 +1,10 @@
 // What the events of late say comes next (TASK-1043), by day, from today on. Every entry leads to its event.
 import { type ReactNode, useMemo } from "react";
-import { IntentLink } from "../feed/ui.tsx";
 import { spanLabel } from "../lib/dates.ts";
 import { useEntryState } from "../lib/entry-state.ts";
 import { useReveal } from "../lib/reveal.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
+import { IntentLink } from "../parts/link.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { type DayAhead, daysAhead } from "./model.ts";
 import { type Milestones, readMilestones, useSecondTry } from "./reads.ts";
