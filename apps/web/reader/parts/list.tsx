@@ -35,7 +35,11 @@ export function Fold({
   const past = useRef(0);
   return (
     <section aria-labelledby={id} className="mb-7 lg:mb-9">
-      <h2 id={id} className={`sticky top-[var(--phone-bar-offset,0px)] z-20 -mx-4 bg-bg pl-4 lg:-mx-1 lg:pl-1 ${room ? "pr-[132px]" : "pr-4 lg:pr-1"}`}>
+      <h2
+        id={id}
+        data-glide={id}
+        className={`sticky top-[var(--phone-bar-offset,0px)] z-20 -mx-4 bg-bg pl-4 lg:-mx-1 lg:pl-1 ${room ? "pr-[132px]" : "pr-4 lg:pr-1"}`}
+      >
         <button
           type="button"
           aria-expanded={open}
