@@ -1,8 +1,10 @@
 import { reportFactEvidence, reportPublicInputs } from "../publication/groups.ts";
 import { SITE } from "@amp/industry/site";
 import { periodDates } from "./periods.ts";
-import { modelFor } from "../editorial/models.ts";
-import { writePeriod, REPORT_VERSION, type Candidate } from "./compose.ts";
+import { modelFor } from "../providers/capabilities.ts";
+import { writePeriod } from "./period-writing.ts";
+import { REPORT_VERSION } from "../editorial/prompt-versions.ts";
+import type { Candidate } from "./compose.ts";
 import type { StoredReportContent } from "./references.ts";
 
 /** Worker-only regeneration of the issue's existing references; never selects unrelated new items. */

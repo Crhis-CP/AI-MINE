@@ -6,7 +6,8 @@ import { closeDb, sql } from "@amp/backend/db";
 import { loadPool } from "@amp/backend/publication/pool";
 import { promptVersion } from "../packages/backend/src/editorial/prompts.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
-import { saveSourcePolicy, readCurrentSourcePolicy } from "@amp/backend/admin/sources";
+import { saveSourcePolicy } from "@amp/backend/admin/sources";
+import { readCurrentSourcePolicy } from "@amp/backend/sources/permission-store";
 import { clearReadingPlansCache } from "../packages/backend/src/publication/report-group-reading.ts";
 
 // List pages reuse one computed grouped list per scope for a few seconds (TASK-0750). These reads use the real clock,

@@ -24,7 +24,7 @@ import {
   type PublishResult,
 } from "../modules/policy/backend/domain/automation.ts";
 import { loadPolicyInterpretation } from "../modules/policy/backend/domain/interpretation-runtime.ts";
-import { CrawlDeferred } from "@amp/backend/acquisition/crawl";
+import { CrawlDeferred } from "@amp/backend/acquisition/pacing";
 import { workQueues } from "@amp/backend/jobs/module-queues";
 import { policyQueues, sweepPolicyMaterials } from "../modules/policy/backend/jobs.ts";
 import { discovered, fixture } from "./policy-automation-fixture.ts";

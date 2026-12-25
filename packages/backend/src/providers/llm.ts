@@ -1,29 +1,20 @@
+import { withModelFallback, ModelContentFiltered, type PolicyFallbackContext } from "./model-fallback.ts";
 import { enterModelCircuit, recordModelHealth, modelCircuitKey, type CircuitPermit } from "./circuit.ts";
 import { isConnectFailure, providerRejection } from "./provider-errors.ts";
-import { PRESETS } from "@amp/site/models";
 import { modelBudgetService, registeredQuotaAliases } from "./model-budget.ts";
 import { modelOutputContract } from "./model-fallback-contract.ts";
 import type { FallbackPermitPort } from "./model-fallback-permit.ts";
-import type { PolicyFallbackContext } from "./model-fallback.ts";
-import { capabilities, CAPABILITIES } from "../editorial/models.ts";
-import { RuntimeControlPaused, RuntimeControlStale } from "../operations/lane-controls.ts";
-import type { RuntimeControlSnapshot } from "../operations/lane-controls.ts";
+import { capabilities, CAPABILITIES } from "./capabilities.ts";
+import { RuntimeControlPaused, RuntimeControlStale, type RuntimeControlSnapshot } from "../operations/lane-controls.ts";
 // OpenAI-compatible chat calls, always through receipts. One model is enough: `default` is whatever the
 // deployment names in LLM_BASE_URL / LLM_API_KEY / LLM_MODEL, and every capability uses it unless an
 // environment variable or the admin's model page picks one of the named presets below.
 import type { z } from "zod";
-import {
-  connectionRow,
-  modelConfigurationHash,
-  type RegisteredAccess,
-  registeredModelId,
-  registeredModelSpec,
-  resolveRegisteredModel,
-} from "./model-registry.ts";
+import { modelConfigurationHash, type RegisteredAccess, resolveRegisteredModel } from "./model-registry.ts";
 import { redactModelSecret } from "./model-vault.ts";
 import { guardedFetch, type GuardedFetchOptions } from "../lib/http-fetch.ts";
 import { config, credential } from "../config.ts";
-import { sha256, stableJson } from "../lib/ids.ts";
+import { sha256 } from "../lib/ids.ts";
 import {
   completeReceipt,
   paidRequest,
@@ -36,101 +27,15 @@ import {
   type ReceiptRequest,
 } from "./receipts.ts";
 import { sql } from "../db.ts";
+import { type ModelSpec, MODELS, environmentModelMetadata, environmentConfiguration } from "./model-presets.ts";
+import { chatUserText } from "./chat-text.ts";
 
-export interface ModelSpec {
-  key: string;
-  service: string;
-  model: string;
-  baseUrlEnv: string;
-  apiKeyEnv: string;
-  /** Extra request fields, e.g. switching reasoning off for short structured tasks. */
-  extra?: Record<string, unknown>;
-  jsonMode: boolean;
-  vision?: boolean;
-}
-
-function extraFromEnv(value: string | undefined): Record<string, unknown> | undefined {
-  if (!value) return undefined;
-  try {
-    return JSON.parse(value) as Record<string, unknown>;
-  } catch {
-    throw new Error('LLM_EXTRA_JSON must be a JSON object, e.g. {"enable_thinking": false}');
-  }
-}
-
-export { MODEL_FAMILIES as BUILTIN_MODEL_FAMILIES } from "@amp/site/models";
-
-/** True only when this preset has an address, a model name and a key. The key itself is not returned. */
-export function modelPresetReady(key: string): boolean {
-  const spec = MODELS[key];
-  if (!spec?.model) return false;
-  try {
-    return !!(credential("models", spec.baseUrlEnv) && credential("models", spec.apiKeyEnv));
-  } catch {
-    return false;
-  }
-}
-
-export const MODELS: Record<string, ModelSpec> = {
-  // Read from the environment at call time.
-  default: {
-    key: "default",
-    service: "llm",
-    baseUrlEnv: "LLM_BASE_URL",
-    apiKeyEnv: "LLM_API_KEY",
-    get model() {
-      return process.env.LLM_MODEL ?? "";
-    },
-    get extra() {
-      return extraFromEnv(process.env.LLM_EXTRA_JSON);
-    },
-    get jsonMode() {
-      return process.env.LLM_JSON_MODE !== "false";
-    },
-    get vision() {
-      return process.env.LLM_VISION === "true";
-    },
-  },
-  ...Object.fromEntries(Object.entries(PRESETS).map(([key, spec]) => [key, { key, ...spec }])),
-};
-
-function environmentConfiguration(spec: ModelSpec, baseUrl: string) {
-  const model = typeof spec.extra?.model === "string" ? spec.extra.model : spec.model;
-  const endpoint = `${baseUrl.replace(/\/$/, "")}/chat/completions`;
-  return { model, configuration_hash: sha256(stableJson(["openai-compatible", endpoint, model, !!spec.vision, spec.jsonMode, spec.extra ?? null])) };
-}
-/** Non-secret setup metadata. It does not claim that a credential, connection test or quality release exists. */
-export function environmentModelMetadata(key: string) {
-  const spec = MODELS[key];
-  if (!spec) return null;
-  try {
-    const base = credential("models", spec.baseUrlEnv);
-    return {
-      key,
-      service: spec.service,
-      model: spec.model,
-      vision: !!spec.vision,
-      budgetService: base ? modelBudgetService(base, spec.service) : spec.service,
-      ...(base && spec.model ? environmentConfiguration(spec, base) : { configuration_hash: null }),
-    };
-  } catch {
-    return { key, service: spec.service, model: spec.model, vision: !!spec.vision, configuration_hash: null };
-  }
-}
-/** Names what a request to this model goes out with now, its address, model and settings; null when it cannot go out. */
-export async function modelConfiguration(key: string): Promise<string | null> {
-  const id = registeredModelId(key);
-  return id ? modelConfigurationHash((await connectionRow(id)).config) : (environmentModelMetadata(key)?.configuration_hash ?? null);
-}
 export type ContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
 
 export type RegisteredModelTransport = (
   url: string,
   options: GuardedFetchOptions,
 ) => Promise<{ status: number; headers: { get(name: string): string | null }; text(): string | Promise<string> }>;
-export async function modelSpecFor(key: string) {
-  return (await registeredModelSpec(key)) ?? MODELS[key] ?? null;
-}
 export interface ChatJsonOptions<S extends z.ZodType> {
   fallbackPermit?: FallbackPermitPort;
   fallbackPolicy?: PolicyFallbackContext;
@@ -181,15 +86,6 @@ export interface ChatPrefix {
   acknowledgement: string;
 }
 
-/**
- * Every user-side text of a request as one string, for its identity and request summary: the user message alone
- * (unchanged for requests without a prefix), or the material, the acknowledgement and the step message.
- */
-export function chatUserText(opts: { prefix?: ChatPrefix; user: string | ContentPart[] }): string {
-  const user = typeof opts.user === "string" ? opts.user : JSON.stringify(opts.user);
-  return opts.prefix ? `${opts.prefix.material}\n\n${opts.prefix.acknowledgement}\n\n${user}` : user;
-}
-
 export interface ChatJsonResult<T> {
   data: T;
   receiptId: number;
@@ -220,13 +116,10 @@ export class ModelOutputError extends Error {
 }
 
 export function extractJson(text: string): unknown {
-  let t = text.trim();
-  const fence = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(t);
-  if (fence) t = fence[1]!;
-  const start = t.indexOf("{");
-  const end = t.lastIndexOf("}");
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
   if (start === -1 || end === -1) throw new ModelOutputError("No JSON object in model output");
-  const body = t.slice(start, end + 1);
+  const body = text.slice(start, end + 1);
   try {
     return JSON.parse(body);
   } catch {
@@ -333,7 +226,6 @@ export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): P
       : {}),
   };
   const costLane = opts.policyContext?.lane ?? opts.runtimeControl?.lane ?? opts.lane ?? step?.lane;
-  const { withModelFallback, ModelContentFiltered } = await import("./model-fallback.ts");
   const contractHash = modelOutputContract(opts.schema, opts.parse);
   const budgetService = modelBudgetService(baseUrl, registered ? (registered.config.interface === "deepseek" ? "deepseek" : undefined) : spec.service);
   const circuitKey = modelCircuitKey(budgetService, configurationHash);
@@ -611,4 +503,3 @@ export async function markReceiptsCompleted(ids: number[]): Promise<void> {
 }
 
 /** Provider off-peak pricing windows (peak-hours.ts) for deferrable model work; modules reach them through this public entry. */
-export { isProviderPeak, nextOffPeakStart, OFF_PEAK_WAIT, offPeakWait } from "./peak-hours.ts";

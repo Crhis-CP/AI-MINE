@@ -11,7 +11,7 @@ import type { TimeAssertion } from "@amp/contracts/time-assertion";
 import { closeDb, sql } from "@amp/backend/db";
 import { config } from "@amp/backend/config";
 import { stopBoss } from "@amp/backend/jobs/queue";
-import { readSourceDateContext } from "@amp/backend/admin/sources";
+import { readSourceDateContext } from "@amp/backend/sources/store";
 import { upsertMaterial } from "@amp/backend/content/materials";
 import { repairPublicationTimes } from "@amp/backend/publication/publish";
 import { loadItemDetail, publicItemMetadata } from "@amp/backend/publication/detail";

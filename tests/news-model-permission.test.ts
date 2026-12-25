@@ -62,7 +62,7 @@ test("primary sends and cached reuse recheck actual source external_model permis
 
 test("evaluation rejects unbound and edited inputs instead of trusting a claimed source ID", async () => {
   const { boundEvaluationFixture } = await import("./bound-eval-fixture.ts");
-  const { prepareEvaluationInput } = await import("@amp/backend/editorial/analyze");
+  const { prepareEvaluationInput } = await import("@amp/backend/editorial/evaluation-input");
   const bound = await boundEvaluationFixture({
     title: "Synthetic mining evaluation",
     body: "Original synthetic mining material.",

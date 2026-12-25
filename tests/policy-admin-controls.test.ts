@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
 import { changeAdminPolicyPublication, listAdminPolicies } from "../modules/policy/backend/admin.ts";
-import { ensureDocument, PolicyReadError } from "../modules/policy/backend/read.ts";
+import { ensureDocument } from "../modules/policy/backend/read.ts";
+import { PolicyReadError } from "../modules/policy/backend/current.ts";
 
 const T = tag();
 const A = `pol-admin-a-${T}`,

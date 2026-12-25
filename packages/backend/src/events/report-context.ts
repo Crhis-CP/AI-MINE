@@ -1,7 +1,7 @@
 import { confirmedGroupingMaterials } from "../content/grouping.ts";
 import { sql } from "../db.ts";
 import { isPressWire, participantIdentity, sourceParticipants } from "../sources/participants.ts";
-import { newsMaterialBindings } from "../content/materials.ts";
+import { newsMaterialBindings } from "../content/bodies.ts";
 import { reportPublicInputs, heldReportSignals } from "../publication/groups.ts";
 import { reportSignalExclusions } from "../editorial/report-exclusions.ts";
 import { publicSourceTime } from "../publication/source-time.ts";

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { evaluateSourcePolicy, lockCurrentSourcePolicies } from "@amp/backend/admin/sources";
+import { evaluateSourcePolicy, lockCurrentSourcePolicies } from "../sources/permission-store.ts";
 import { sql, type Tx } from "../db.ts";
 import { sha256 } from "../lib/ids.ts";
 

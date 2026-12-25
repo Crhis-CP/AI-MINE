@@ -10,7 +10,7 @@ function settleStreamedContent(document: ReturnType<typeof parseHTML>["document"
     const text = script.textContent ?? "";
     // React emits a standalone completion call, or appends it to its runtime definition. Do not
     // interpret occurrences inside data, comments, documentation strings or arbitrary programs.
-    const call = /\$RC\("(B:[\w:.-]+)","(S:[\w:.-]+)"\)\s*;?\s*$/.exec(text);
+    const call = /\$RC\("(B:[\w:.-]+)","(S:[\w:.-]+)"\)\s*;?$/.exec(text.trimEnd());
     if (!call) continue;
     const before = text.slice(0, call.index).trim();
     if (before && !(/^\$R[BCV]=/.test(before) && before.includes("$RC=function(") && before.endsWith("};"))) continue;

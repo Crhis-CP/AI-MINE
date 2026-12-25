@@ -146,7 +146,15 @@ export function databaseConfig(processRole: ProcessRole, env: Environment = proc
 
 // Match the transitional backend's numeric parsing, pooling and prepared-statement behaviour.
 const numberType = (oid: number) => ({ to: oid, from: [oid], serialize: (value: unknown) => String(value), parse: (value: string) => Number(value) });
-const connection = (url: string, max: number, glance = false) =>
+/**
+ * Past any page, any batch. A statement that runs away fails, and its connection is free again. A transaction left open
+ * is cut off with its connection, which the driver does not survive: the process ends and is started again.
+ */
+const LIMITS = {
+  api: { statement_timeout: 60_000, idle_in_transaction_session_timeout: 300_000 },
+  worker: { statement_timeout: 900_000, idle_in_transaction_session_timeout: 900_000 },
+};
+const connection = (url: string, max: number, processRole: ProcessRole, glance = false) =>
   postgres(url, {
     max,
     idle_timeout: 600,
@@ -154,7 +162,11 @@ const connection = (url: string, max: number, glance = false) =>
     onnotice: () => {},
     // The driver asks every new connection for its array types, and nobody catches the error of that query: the limits would end the process.
     fetch_types: !glance,
-    connection: { jit: "off", ...(glance && { default_transaction_read_only: true, statement_timeout: 2_000, lock_timeout: 250 }) },
+    connection: {
+      jit: "off",
+      ...LIMITS[processRole as keyof typeof LIMITS],
+      ...(glance && { default_transaction_read_only: true, statement_timeout: 2_000, lock_timeout: 250 }),
+    },
     types: { int8: numberType(20), numeric: numberType(1700) },
   });
 export type Database = ReturnType<typeof connection>;
@@ -173,7 +185,7 @@ export function createDatabaseAccess(processRole: ProcessRole, env: Environment 
     let sql = pools.get(key);
     if (!sql) {
       try {
-        sql = kind === "pool" ? connection(url, config.poolMax) : connection(url, 1, true);
+        sql = kind === "pool" ? connection(url, config.poolMax, processRole) : connection(url, 1, processRole, true);
       } catch {
         // Driver option errors can echo raw URL/PG* values. Do not retain the error as a cause either.
         throw new Error("Invalid PostgreSQL connection configuration");

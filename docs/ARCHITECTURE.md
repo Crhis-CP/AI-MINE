@@ -50,17 +50,21 @@
 
 | 目录 | 内容 |
 |---|---|
-| `sources`、`acquisition` | 各类抓取器、日期抽取、节流、robots |
+| `sources`、`acquisition` | 信源表的读写，各类抓取器、日期抽取、节流、robots |
 | `content` | 材料入库、正文抽取、清洗、日期证据 |
 | `editorial` | 评分、写作、翻译、地理归类、提示词装配 |
 | `events` | 归组、热度、事件综述 |
 | `publication` | 发布投影和所有公开读取 |
 | `reports` | 日报、周报、月报 |
 | `providers` | 模型调用、回执与记账、用量保护、模型切换 |
-| `admin` | 后台操作、账号与会话、审计；信源表的读写也在这里 |
+| `identity` | 登录的是谁、能做什么；每次后台操作留下的记录 |
+| `admin` | 后台操作、账号与登录 |
 | `operations` | 告警、用量报告、备份、保留期清理、业务线暂停 |
+| `notify` | 推送到飞书群 |
 | `jobs` | 队列封装与任务编排 |
 | `accuracy` | 每周抽样核对和考试读数的算法 |
+
+文件之间只朝一个方向引用：两个文件不能互相引用，绕一圈也不行，格式检查会拦（Biome 的 `noImportCycles`）。两边都要用的，挪进第三个文件；用谁写的东西就直接从谁那里引，不转手。
 
 引擎代码只能经 `packages/backend/src/policy` 和 `packages/backend/src/publication/policies.ts`、`packages/backend/src/publication/policies-reports.ts` 找法规模块，`scripts/verify/tests/structure.test.ts` 会拦。
 
@@ -82,7 +86,7 @@
 读者 → CDN（30 秒）→ apps/web 存着的页面 → 渲染 → apps/api 存着的回答 → 查库
 ```
 
-- 页面和公开接口的回答算好一次就留着，公开内容没变就直接再给，做法在 `packages/contracts/src/kept-answers.ts`。每次再给之前先查公开内容的版本号，所以下架的东西下一次请求就没了；版本号不管的（如事件标题）最多晚 15 秒。登录后的、搜索的、有人单独要的都不留。
+- 页面和公开接口的回答算好一次就留着，公开内容没变就直接再给，做法在 `packages/contracts/src/kept-answers.ts`。每次再给之前先查公开内容的版本号，所以下架的东西下一次请求就没了；版本号不管的（如事件标题）在接口和页面各最多晚 15 秒，再加上 CDN 留着的时间。登录后的、给某一个人的都不留，搜索结果只留接口的回答，不留页面。
 - 新加一个公开接口，要不要留着写在 `apps/api/src/http/kept.ts`；页面不用登记，响应头说可以共用的就会留。
 - 镜像里每个进程是打好的几个文件（`scripts/bundle.ts`，放在镜像的 `/app/apps/dist`），不是源码；内存上限也写在 `Dockerfile`。图片、PDF、分享图这几个大库用到才装入，不要在文件开头 `import`。
 

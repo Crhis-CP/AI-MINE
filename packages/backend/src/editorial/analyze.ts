@@ -1,7 +1,6 @@
-import { modelSourceDate, modelSourceDateLabel } from "./source-time.ts";
-export { latestPrefilterAuditJudgments, prefilterAuditAnalysisCopies, swipeJudgments, type SwipeJudgment } from "../enrichment/records.ts";
+import { modelSourceDate } from "./source-time.ts";
 import { ModelContentFiltered } from "../providers/model-fallback.ts";
-import { evaluateSourcePolicy, readCurrentSourcePolicy } from "../admin/sources.ts";
+import { evaluateSourcePolicy, readCurrentSourcePolicy } from "../sources/permission-store.ts";
 import type { NewsFallbackInput } from "../providers/news-fallback.ts";
 import type { RuntimeControlSnapshot } from "../operations/lane-controls.ts";
 // The prompt steps of an article's judgement and their versions, schemas and input builders. The order they run in
@@ -22,124 +21,47 @@ import type { RuntimeControlSnapshot } from "../operations/lane-controls.ts";
 // Material with only a title or a feed summary has its article page fetched before it is judged.
 import { z } from "zod";
 import { CATEGORY_KEYS, toPublicApiCategory } from "@amp/contracts/taxonomy";
-import { CATEGORY_LABELS } from "@amp/industry/taxonomy";
+import { CATEGORY_LABELS, CATEGORY_TAGS, ENTITIES, ITEM_TYPES } from "@amp/industry/taxonomy";
 import { wordingProblems } from "./wording.ts";
 import { type FigureChange, misscaledAmounts, settleFigures } from "./figure-copy.ts";
 import { attentionScore, meetsThreshold, NOISE_TYPES, SELECTION, scoreMean, scoreSettled, type ScoreAxes } from "@amp/industry/selection";
-import { analysisPromptLayout, config, isProduction, selectionRuleset, type AnalysisPromptLayout, type SelectionRuleset } from "../config.ts";
+import { analysisPromptLayout, config, isProduction, type AnalysisPromptLayout } from "../config.ts";
 import { sql } from "../db.ts";
-import { chatJson, chatUserText, modelSpecFor, ModelOutputError, type ChatPrefix, type ContentPart } from "../providers/llm.ts";
+import { chatJson, ModelOutputError, type ContentPart } from "../providers/llm.ts";
+import { modelSpecFor } from "../providers/model-presets.ts";
 import { ProviderRejectedError, ReceiptUnknownError } from "../providers/receipts.ts";
-import { collapseWhitespace, normalizedUppercase, usableSourceText, originalPostCopy } from "../lib/text.ts";
-import { modelFor } from "./models.ts";
-import { buildMaterial, firstImagePart, firstInputImage, postEvidenceText, loadAnalyzeInput, type AnalyzeInputArticle } from "./input.ts";
+import { collapseWhitespace, normalizedUppercase, usableSourceText, originalPostCopy, postEvidenceText } from "../lib/text.ts";
+import { modelFor } from "../providers/capabilities.ts";
+import { firstImagePart, firstInputImage, type AnalyzeInputArticle } from "./input.ts";
 import { pageFetchable } from "../content/extract.ts";
 import { shutdownSignal } from "../jobs/queue.ts";
 import {
-  articlePromptContext,
-  buildArticlePrompt,
   buildShortTweetPrompt,
   buildLongTweetPrompt,
   isShortTweetInput,
   needsShortTweetTranslation,
   finalizeCopy,
   looksZh,
-  bodyWithin,
   MAX_BODY_CHARS,
-  SCORE_BODY_CHARS,
   missingEvidence,
   parseTranslateOutput,
   parseShortPostOutput,
-  prefilterSystem,
-  prefilterUser,
-  publisherLines,
   translateInputOf,
-  UNDERSTAND_SYSTEM,
-  understandUser,
   type IdentityGuard,
 } from "./writing.ts";
-import { CATEGORY_TAGS, ENTITIES, ITEM_TYPES, normalizeTags } from "./vocabulary.ts";
-import { promptText, promptVersion } from "./prompts.ts";
-import { EARLIER_GEOGRAPHY_DICTIONARIES, geographyMaterial, validateGeography, type NewsGeography } from "./geography.ts";
-import {
-  analysisFingerprint,
-  MEND_CONFIG,
-  promptVersionsFor,
-  promptVersionsWithDictionary,
-  scoreConfirmationVersion,
-  scoreStandardVersion,
-  scoreSystem,
-  sharedMaterial,
-  sharedRequest,
-  STRUCTURE_CONFIG,
-  type AnalysisStep,
-} from "./analysis-layout.ts";
+import { normalizeTags } from "./vocabulary.ts";
+import { promptText } from "./prompts.ts";
+import { geographyMaterial, validateGeography, type NewsGeography } from "./geography.ts";
+import { MEND_CONFIG, promptVersionsFor, scoreConfirmationVersion, scoreSystem, sharedMaterial, sharedRequest, STRUCTURE_CONFIG } from "./analysis-layout.ts";
 import { stableJson } from "../lib/ids.ts";
 import { articleMaterialTooShort, LEGACY_SUMMARY_MIN_CHARS, originalPostInputBlocked, verbatimAdmissionRequired } from "../lib/original-post-admission.ts";
+import { type StepRequest, scoreRequest, prefilterRequest, understandRequest, summarizeArticleRequest } from "./analysis-requests.ts";
+import { POST_SUMMARIZE_PROMPT_VERSION } from "./analysis-versions.ts";
 
-export { buildMaterial, loadAnalyzeInput, type AnalyzeInputArticle };
+/** A release asks this file which scoring standard the program carries (deploy/production-release.sh, deploy/auto_update.py). */
+export { scoreConfirmationVersion };
 
 const STRUCTURE_SYSTEM = promptText("structure", STRUCTURE_CONFIG);
-
-/**
- * Every step's prompt version in the configured layout and selection rule set (ANALYSIS_PROMPT_LAYOUT and
- * SELECTION_RULESET, read on each access); their versions differ, so receipts and judgements say which layout and
- * rules produced them. promptVersionsFor names one layout and, optionally, one rule set.
- */
-export const PROMPT_VERSIONS: Readonly<Record<AnalysisStep, string>> = {
-  get prefilter() {
-    return promptVersionsFor(analysisPromptLayout()).prefilter;
-  },
-  get score() {
-    return promptVersionsFor(analysisPromptLayout()).score;
-  },
-  get understand() {
-    return promptVersionsFor(analysisPromptLayout()).understand;
-  },
-  get summarize() {
-    return promptVersionsFor(analysisPromptLayout()).summarize;
-  },
-  get wording() {
-    return promptVersionsFor(analysisPromptLayout()).wording;
-  },
-  get structure() {
-    return promptVersionsFor(analysisPromptLayout()).structure;
-  },
-};
-export { promptVersionsFor, scoreConfirmationVersion, scoreStandardVersion };
-/** The selection steps' prompts (prefilter and score), as stored on each judgement. */
-export const selectionPromptVersion = (layout: AnalysisPromptLayout = analysisPromptLayout()) =>
-  [promptVersionsFor(layout).prefilter, promptVersionsFor(layout).score].join("+");
-/** Every step's prompt, as stored on each judgement. */
-export const analyzePromptVersion = (layout: AnalysisPromptLayout = analysisPromptLayout()) => Object.values(promptVersionsFor(layout)).join("+");
-const POST_SUMMARIZE_PROMPT_VERSION = () =>
-  promptVersion("summarize-short-post", "summarize-short-post-quoted", "summarize-long-post", "summarize-long-post-quoted", "identity-context");
-export const analysisVersionOf = (a: Pick<AnalyzeInputArticle, "xPost">, layout: AnalysisPromptLayout = analysisPromptLayout()) =>
-  a.xPost ? `${analyzePromptVersion(layout)}+${POST_SUMMARIZE_PROMPT_VERSION()}` : analyzePromptVersion(layout);
-/** The analysis rules of this input without the jurisdiction dictionary (TASK-0653), stored in each new analysis's output. */
-export const analysisFingerprintOf = (a: Pick<AnalyzeInputArticle, "xPost">, layout: AnalysisPromptLayout = analysisPromptLayout()) =>
-  analysisFingerprint(layout, a.xPost ? POST_SUMMARIZE_PROMPT_VERSION() : null);
-/**
- * Whether a stored analysis was made under the current analysis rules, a change of the jurisdiction dictionary aside
- * (TASK-0653; an original post's copy must have been written under the current rules). The same full version; else the
- * same dictionary-free fingerprint when the analysis stored one; else, for an analysis stored before fingerprints, the
- * full version this input had under an earlier dictionary with every other rule as now. A change of any rule other than
- * the dictionary — score, prefilter, writing, structure wording, layout, rule set — still fails all three.
- */
-export function analysisRulesCurrent(
-  stored: { prompt_version: string | null; output: unknown },
-  a: Pick<AnalyzeInputArticle, "xPost">,
-  layout: AnalysisPromptLayout = analysisPromptLayout(),
-): boolean {
-  if (!stored.prompt_version) return false;
-  if (stored.prompt_version === analysisVersionOf(a, layout)) return true;
-  const fingerprint = (stored.output as { analysisFingerprint?: unknown } | null)?.analysisFingerprint;
-  if (typeof fingerprint === "string") return fingerprint === analysisFingerprintOf(a, layout);
-  const post = a.xPost ? `+${POST_SUMMARIZE_PROMPT_VERSION()}` : "";
-  return EARLIER_GEOGRAPHY_DICTIONARIES.some(
-    (dictionary) => stored.prompt_version === `${Object.values(promptVersionsWithDictionary(layout, dictionary)).join("+")}${post}`,
-  );
-}
 
 // ── Scoring ───────────────────────────────────────────────────────────────────────────────
 
@@ -189,7 +111,6 @@ export const scoreCall = (model: string) => SCORE_CALL[model] ?? { temperature: 
 
 /** The score rules of the rule set configured when this module loaded; requests are built from scoreSystem(). */
 export const SCORE_SYSTEM = scoreSystem();
-export { scoreSystem, prefilterSystem };
 
 const axis = z.coerce.number().min(0).max(10);
 /** The model judges the type and five axes (0–10, one decimal); code weighs them into the 0–100 score (industry/selection.ts). */
@@ -204,44 +125,7 @@ export const ScoreSchema = z.object({
   noise: z.enum(NOISE_TYPES).catch("none").default("none"),
 });
 const tenth = (value: number) => Math.round(value * 10) / 10;
-
-/** One analysis request in a layout: the system prompt, the shared material (shared layout only) and the step message. */
-type StepRequest = { system: string; prefix?: ChatPrefix; user: string };
 export const layoutOf = (opts: { layout?: AnalysisPromptLayout }) => opts.layout ?? analysisPromptLayout();
-/** The source and link lines the prefilter and the content understanding read in the shared layout's step message. */
-const publisherContext = (a: AnalyzeInputArticle) => [...publisherLines(a), `【原文链接】${a.url}`].join("\n");
-
-/**
- * The score input: no publisher hints, the confirmed original date with its actual precision, the
- * original title (items are scored before any Chinese copy exists) and the whole body. The shared layout's material
- * carries no publisher either, and its score instruction adds none. Exported for the rule set tests.
- */
-export function scoreRequest(a: AnalyzeInputArticle, layout: AnalysisPromptLayout, ruleset: SelectionRuleset = selectionRuleset()): StepRequest {
-  if (layout === "shared") return sharedRequest(sharedMaterial(a), "score", {}, ruleset);
-  let body = a.xPost ? postEvidenceText(a.xPost) : usableSourceText(a.bodyText, a.excerpt).trim();
-  if (!body) body = a.title;
-  return {
-    system: scoreSystem(ruleset),
-    user: [
-      "请按系统规则评估以下单篇材料所代表的事件。只输出内容类型、五轴分和噪声类型。",
-      `【原文时间】\n${modelSourceDateLabel(a)}`,
-      `【标题】\n${a.title.trim()}`,
-      `【完整正文】\n${bodyWithin(body, SCORE_BODY_CHARS)}`,
-    ].join("\n\n"),
-  };
-}
-/** Everything the scorer reads besides the system prompt, as one text (its request's userHash; SelectBench's sample input). */
-export const buildScoreInput = (a: AnalyzeInputArticle, layout: AnalysisPromptLayout = analysisPromptLayout()) => chatUserText(scoreRequest(a, layout));
-
-/** What the prefilter step sends; the rule set tests read it. */
-export function prefilterRequest(a: AnalyzeInputArticle, layout: AnalysisPromptLayout, ruleset: SelectionRuleset = selectionRuleset()): StepRequest {
-  return layout === "shared"
-    ? sharedRequest(sharedMaterial(a), "prefilter", { context: publisherContext(a) }, ruleset)
-    : { system: prefilterSystem(ruleset), user: prefilterUser(a) };
-}
-
-/** Everything the prefilter reads besides the system prompt, as one text (its request's userHash). */
-export const prefilterInput = (a: AnalyzeInputArticle, layout: AnalysisPromptLayout = analysisPromptLayout()) => chatUserText(prefilterRequest(a, layout));
 
 // ── Step outputs ──────────────────────────────────────────────────────────────────────────
 
@@ -575,16 +459,6 @@ export const UNDERSTAND_MAX_TOKENS = 16_384;
 /** The content understanding's call parameters. */
 export const UNDERSTAND_CALL = { temperature: 0.2, maxTokens: UNDERSTAND_MAX_TOKENS, timeoutMs: 180_000 } as const;
 
-/** The content understanding's request as production sends it without an image, for evaluations that send it themselves. */
-export function understandRequest(a: AnalyzeInputArticle, layout: AnalysisPromptLayout = analysisPromptLayout()): StepRequest {
-  const quoted = a.xPost?.quoted?.text
-    ? `\n【引用说明】资料正文中“[引用 ${a.xPost.quoted.handle ? `@${a.xPost.quoted.handle}` : "原帖"}]：”之后是作者转发/引用的他人内容，不是作者本人的产出。`
-    : "";
-  return layout === "shared"
-    ? sharedRequest(sharedMaterial(a), "understand", { context: publisherContext(a) + quoted })
-    : { system: UNDERSTAND_SYSTEM, user: understandUser(a) };
-}
-
 /** The content understanding; null when the model's content filter declines the material. */
 export async function runUnderstand(a: AnalyzeInputArticle, opts: StepOpts): Promise<AnalysisRun["writing"]> {
   const model = await modelFor("understand");
@@ -761,17 +635,6 @@ async function mayStorePostTranslation(a: AnalyzeInputArticle) {
 /** The title/summary step's call parameters. */
 export const SUMMARIZE_CALL = { temperature: 0.2, maxTokens: 2048 } as const;
 
-/** The title/summary step's request for an article (not a post) as production sends it, for evaluations that send it themselves. */
-export function summarizeArticleRequest(a: AnalyzeInputArticle, layout: AnalysisPromptLayout = analysisPromptLayout()): StepRequest {
-  const t = translateInputOf(a);
-  return layout === "shared"
-    ? sharedRequest(sharedMaterial(a), "summarize", {
-        ...articlePromptContext(t),
-        emptyBody: t.text ? "" : `\n${promptText("summarize-article-empty")}`,
-      })
-    : { system: "", user: buildArticlePrompt(t) };
-}
-
 /** The title/summary prompt for the items the content understanding does not write. */
 export async function runSummarize(a: AnalyzeInputArticle, opts: StepOpts): Promise<NonNullable<AnalysisRun["writing"]>> {
   const t = translateInputOf(a);
@@ -893,7 +756,3 @@ export async function analysisMaterialRevisions(ids: number[]) {
     { id: number; article_id: string; input_revision: number }[]
   >`SELECT id,article_id,input_revision FROM analyses WHERE id=ANY(${ids}::bigint[]) ORDER BY id`;
 }
-
-export { prepareEvaluationInput, evaluationInputFingerprint } from "./evaluation-input.ts";
-
-export { currentEvaluationDerivedInput } from "./input.ts";

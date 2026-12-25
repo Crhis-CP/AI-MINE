@@ -13,7 +13,7 @@ import { getBoss, stopBoss, QUEUES } from "@amp/backend/jobs/queue";
 import { registerSourceJobs } from "@amp/backend/jobs/sources";
 import { registerContentJobs } from "@amp/backend/jobs/content";
 import { registerPublicationJobs } from "@amp/backend/jobs/publication";
-import { SOURCE_QUEUES } from "@amp/backend/jobs/sources";
+import { SOURCE_QUEUES } from "@amp/backend/jobs/source-queues";
 import { scheduleDueSources } from "@amp/backend/sources/collect";
 import { automaticFeedFixture, authoredSummary, authoredTitle, FEED_CASES, FEED_PUBLISHED_AT } from "./automatic-feed-fixture.ts";
 

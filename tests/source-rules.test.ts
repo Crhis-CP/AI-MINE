@@ -12,10 +12,11 @@ import { closeDb, sql } from "@amp/backend/db";
 import { stopBoss, type getBoss, QUEUES } from "@amp/backend/jobs/queue";
 import { extractArticleBody, readable } from "@amp/backend/content/extract";
 import { collectSource } from "./crawl-fixture.ts";
-import { withSourceCrawl, CrawlDeferred } from "../packages/backend/src/acquisition/crawl.ts";
-import { saveRobots } from "../packages/backend/src/acquisition/pacing.ts";
+import { withSourceCrawl } from "../packages/backend/src/acquisition/crawl.ts";
+import { CrawlDeferred, saveRobots } from "../packages/backend/src/acquisition/pacing.ts";
 import { registerExtractionJobs } from "@amp/backend/jobs/content";
-import { readSourceDateContext, updateSource } from "@amp/backend/admin/sources";
+import { updateSource } from "@amp/backend/admin/sources";
+import { readSourceDateContext } from "@amp/backend/sources/store";
 import { grantDateFixture } from "./source-date-fixture.ts";
 
 const T = tag();

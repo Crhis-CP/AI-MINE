@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { V1_CACHE_CONTROL } from "@amp/contracts/http-policy";
 import { CATEGORY_FILTER_KEYS, canonicalCategoryFilter, type CategoryFilterKey } from "@amp/contracts/taxonomy";
 import { InvalidCursorError } from "@amp/backend/lib/cursor";
-import { SearchBusyError } from "@amp/backend/publication/pool";
+import { SearchBusyError } from "@amp/backend/publication/search";
 import { selectedChanges, selectedSnapshot, SnapshotRequiredError, v1Items } from "@amp/backend/publication/v1";
 import { resolveStory, v1HotTopics, v1Story } from "@amp/backend/publication/stories";
 import { v1Dailies, v1Daily } from "@amp/backend/publication/reports";

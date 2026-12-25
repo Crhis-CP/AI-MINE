@@ -2,7 +2,8 @@ import { tag } from "./setup.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { sql, closeDb } from "@amp/backend/db";
-import { requestSourcePreview, runSourcePreview, SOURCE_PREVIEW_QUEUE, saveSourcePolicy } from "@amp/backend/admin/sources";
+import { requestSourcePreview, runSourcePreview, SOURCE_PREVIEW_QUEUE } from "@amp/backend/admin/source-previews";
+import { saveSourcePolicy } from "@amp/backend/admin/sources";
 import { grantDateFixture } from "./source-date-fixture.ts";
 import { ensureQueue, stopBoss } from "@amp/backend/jobs/queue";
 

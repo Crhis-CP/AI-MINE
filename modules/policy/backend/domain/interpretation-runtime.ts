@@ -12,7 +12,7 @@ import {
   ReceiptUnknownError,
   ProviderRejectedError,
 } from "@amp/backend/providers/receipts";
-import { SourcePolicyConflict } from "@amp/backend/admin/sources";
+import { SourcePolicyConflict } from "@amp/backend/sources/permission-store";
 import { promptText, promptVersion } from "@amp/backend/editorial/prompts";
 import { PolicyRunStaleError } from "../core/processing-control.ts";
 import { readPolicyFulltextRun, assertPolicyRunCurrent, type FulltextRun } from "./fulltext-store.ts";

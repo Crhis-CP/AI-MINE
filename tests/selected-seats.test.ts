@@ -6,7 +6,7 @@ import { upsertMaterial } from "@amp/backend/content/materials";
 import { publishArticle } from "@amp/backend/publication/publish";
 import { loadSiteStats } from "@amp/backend/site/stats";
 import { loadPool } from "@amp/backend/publication/pool";
-import { pushSelected } from "../packages/backend/src/notify/selected.ts";
+import { pushSelected } from "../packages/backend/src/notify/deliver.ts";
 import { setVisibility, detachFromFact } from "@amp/backend/admin/content";
 import { encodeCursor, InvalidCursorError, queryBinding } from "@amp/backend/lib/cursor";
 import { loadTimeline } from "@amp/backend/publication/timeline";
@@ -148,7 +148,7 @@ test("a fact found holding two seats goes back to one, and its members share the
     joined = await material("T2", f);
   for (const id of [kept, joined]) await publishArticle(id);
   const early = new Date(Date.now() - 3 * 3600000);
-  await sql`UPDATE publications SET timeline_at=${early},sort_at=${early},seat=true WHERE article_id=${joined}`;
+  await sql`UPDATE publications SET timeline_at=${early},sort_at=now(),seat=true WHERE article_id=${joined}`;
   assert.deepEqual(await seats([kept, joined]), [kept, joined].sort());
   await publishArticle(kept);
   assert.deepEqual(await seats([kept, joined]), [kept]);

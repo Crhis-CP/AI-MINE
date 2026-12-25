@@ -1,5 +1,5 @@
-import type { MetalPriceSourceRecord } from "@amp/backend/operations/alerts";
-import type { Finding } from "@amp/backend/modules";
+import type { MetalPriceSourceRecord } from "@amp/backend/operations/metal-price-runs";
+import type { Finding } from "@amp/backend/notify/feishu";
 import { beijingDate, beijingTime, monthDay } from "@amp/contracts/time";
 import { loadMetalPrices } from "./read.ts";
 import { metalPriceChangeIssues } from "./change.ts";
@@ -13,7 +13,7 @@ const METALS_WHERE = "看 job_runs 里 metals.prices 的运行记录，或在 wo
 /** The price page's own read: a period past its registered stale window, a 暂缺 quote, or a table that cannot be read. */
 async function metalPageFindings(now: number): Promise<Finding[]> {
   if (!collecting()) return [];
-  const { readMetalPriceRuns } = await import("@amp/backend/operations/alerts");
+  const { readMetalPriceRuns } = await import("@amp/backend/operations/metal-price-runs");
   let prices: Awaited<ReturnType<typeof loadMetalPrices>>;
   try {
     prices = await loadMetalPrices(new Date(now));
@@ -106,7 +106,7 @@ export async function metalFindings(now: number): Promise<Finding[]> {
   // A run record this cannot read becomes the item instead of stopping every other alert.
   if (collecting()) {
     try {
-      const { readMetalPriceRuns } = await import("@amp/backend/operations/alerts");
+      const { readMetalPriceRuns } = await import("@amp/backend/operations/metal-price-runs");
       const late = 26 * 3600_000;
       const prices = await readMetalPriceRuns(new Date(now));
       const stale = Object.entries(prices.sources).filter(([, s]) => now - (s.lastOkAt ?? s.firstSeenAt).getTime() > late);

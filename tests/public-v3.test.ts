@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { readFileSync } from "node:fs";
 import { sql, closeDb } from "@amp/backend/db";
-import { v3Envelope, v3Items, effectiveWatermark } from "@amp/backend/publication/v1";
+import { v3Envelope, v3Items } from "@amp/backend/publication/v3";
+import { effectiveWatermark } from "@amp/backend/publication/v1";
 import { buildApp } from "./site-app.ts";
 const source = `v3-${tag()}`,
   id = `${source}-a`,

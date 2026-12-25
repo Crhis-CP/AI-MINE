@@ -1,7 +1,7 @@
 // Explicit synthetic setup only. No production fallback, price discovery, or provider request.
 import defaults from "../industry/usage-controls.json" with { type: "json" };
 import { sql, type Db } from "@amp/backend/db";
-import { environmentModelMetadata } from "../packages/backend/src/providers/llm.ts";
+import { environmentModelMetadata } from "../packages/backend/src/providers/model-presets.ts";
 import { registeredModelId, connectionRow, modelConfigurationHash } from "../packages/backend/src/providers/model-registry.ts";
 import { usagePriceId, rateMicros } from "../packages/backend/src/providers/usage-pricing.ts";
 

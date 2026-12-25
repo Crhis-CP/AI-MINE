@@ -5,7 +5,7 @@
 //   DEMO_API_PORT=3101 node e2e/demo-api.ts
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { PolicyReportList, PolicyReportQuery } from "@amp/contracts/http/public";
-import { storyAnswer } from "@amp/backend/publication/v1";
+import { storyAnswer } from "@amp/backend/publication/v3-stories";
 import { V3FeedQuery, V3Milestones, V3MilestonesQuery, V3NewsMapQuery, V3StoriesQuery, V3Story, V3TimelineQuery } from "@amp/contracts/http/v3";
 import { canonicalCategoryFilter, isCategoryKey, isChannelKey } from "@amp/contracts/taxonomy";
 import { addDays, beijingDate } from "@amp/contracts/time";

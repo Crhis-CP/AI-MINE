@@ -1,6 +1,6 @@
 // Puts each server program in one file, for the image (Dockerfile): Node then reads and links a few modules instead of
 // about two thousand. <folder> gets apps/dist and the three entries that start from it, to be laid over the sources, which
-// stay: scripts, prompts, fonts and the parsing thread are read from there.
+// stay: scripts, prompts, fonts and the PDF reader are read from there.
 //   node scripts/bundle.ts <folder>      after npm run build --workspace @amp/web
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -35,6 +35,11 @@ const { output } = await build({
   transform: { define: { "process.env.NODE_ENV": '"production"' } },
   plugins: [addresses],
   logLevel: "warn",
+  onLog(level, log, show) {
+    // A name read off a whole module that does not have it: the compiler does not see it behind a cast.
+    if (log.code === "IMPORT_IS_UNDEFINED") throw new Error(log.message);
+    show(level, log);
+  },
   checks: { eval: false, ineffectiveDynamicImport: false, moduleLevelDirective: false },
   output: { dir: path.resolve(folder, "apps/dist"), format: "esm", cleanDir: true, comments: false, entryFileNames: "[name].js" },
 });
@@ -43,9 +48,9 @@ const libraries = new Set(
   output.flatMap((chunk) => ("moduleIds" in chunk ? chunk.moduleIds.map((id) => /^.*\/node_modules\/(?:@[^/]+\/)?[^/]+/.exec(id)?.[0] ?? "") : [])),
 );
 const licences = [...libraries].filter(Boolean).flatMap((library) =>
-  readdirSync(library)
-    .filter((name) => /^licen[cs]e/i.test(name))
-    .map((name) => `## ${library.slice(library.lastIndexOf("node_modules/") + 13)}\n\n${readFileSync(path.join(library, name), "utf8").trim()}\n`),
+  readdirSync(library, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && /^licen[cs]e/i.test(entry.name))
+    .map(({ name }) => `## ${library.slice(library.lastIndexOf("node_modules/") + 13)}\n\n${readFileSync(path.join(library, name), "utf8").trim()}\n`),
 );
 writeFileSync(path.resolve(folder, "apps/dist/licences.md"), licences.sort().join("\n"));
 for (const [name, entry] of Object.entries(PROGRAMS)) {

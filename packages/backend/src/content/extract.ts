@@ -6,32 +6,21 @@ import { Readability } from "@mozilla/readability";
 import { prepareReadableDocument, type PreserveRule } from "./readable-dom.ts";
 import { contentDocument, assertPageContent, UnavailablePageError } from "../lib/page-content.ts";
 import { sql, type Tx } from "../db.ts";
-import {
-  crawlFetch as guardedFetch,
-  crawlStep,
-  withSourceCrawl,
-  CrawlDeferred,
-  CrawlBlocked,
-  crawlFulltextAllowed,
-  crawlExternal,
-} from "../acquisition/crawl.ts";
-import {
-  readSourceDateContext,
-  readCurrentSourcePolicy,
-  lockCurrentSourcePolicies,
-  lockSourceCollectionActive,
-  SourceCollectionPaused,
-} from "@amp/backend/admin/sources";
-import { collapseWhitespace, stripTags } from "../lib/text.ts";
+import { crawlFetch as guardedFetch, crawlStep, withSourceCrawl, crawlFulltextAllowed, crawlExternal } from "../acquisition/crawl.ts";
+import { CrawlDeferred, CrawlBlocked } from "../acquisition/pacing.ts";
+import { readSourceDateContext, lockSourceCollectionActive, SourceCollectionPaused } from "../sources/store.ts";
+import { readCurrentSourcePolicy, lockCurrentSourcePolicies } from "../sources/permission-store.ts";
+import { stripTags } from "../lib/text.ts";
 import { languageHeaders } from "../lib/http-fetch.ts";
 import { jinaRead } from "../providers/jina.ts";
 import { BudgetExceededError } from "../providers/receipts.ts";
 import { sanitizeBody, trimTrailingChrome } from "./sanitize.ts";
-import { contentHash, updateMaterialPresentation, readCurrentBody, type XPostData } from "./materials.ts";
+import { contentHash, updateMaterialPresentation } from "./materials.ts";
+import { type XPostData, readCurrentBody } from "./bodies.ts";
 import { isSignInRedirect } from "../lib/auth-page.ts";
 import { readPdfText, PdfPasswordRequired } from "./pdf-text.ts";
 import { BODY_READER_RECIPE, bodyReadingKey } from "./body-reading-key.ts";
-import { audit, previousAuditedCommand } from "../admin/auth.ts";
+import { audit, previousAuditedCommand } from "../identity/audit.ts";
 
 export interface ExtractedBody {
   html: string;
@@ -85,11 +74,14 @@ export function readable(html: string, url: string, rules: { preserve?: Preserve
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-function markdownToHtml(md: string): string {
+// Brackets without an address, or never closed, are matched too and left as they are: what has been read is not read again.
+const MD_IMAGE = /!\[([^\]]*)(?:\](?:\((https?:[^)\s]{1,4000})\))?|$)/g;
+const MD_LINK = /\[([^\]]+)(?:\](?:\((https?:[^)\s]{1,4000})\))?|$)/g;
+export function markdownToHtml(md: string): string {
   const inline = (s: string) =>
     esc(s)
-      .replace(/!\[([^\]]*)\]\((https?:[^)\s]+)\)/g, '<img src="$2" alt="$1">')
-      .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2">$1</a>')
+      .replace(MD_IMAGE, (as, alt, url) => (url ? `<img src="${url}" alt="${alt}">` : as))
+      .replace(MD_LINK, (as, label, url) => (url ? `<a href="${url}">${label}</a>` : as))
       .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
       .replace(/`([^`]+)`/g, "<code>$1</code>");
   const blocks = md.split(/\n{2,}/);
@@ -98,7 +90,7 @@ function markdownToHtml(md: string): string {
       const t = b.trim();
       if (!t) return "";
       if (/^```/.test(t)) return `<pre><code>${esc(t.replace(/^```\w*\n?|```$/g, ""))}</code></pre>`;
-      const h = /^(#{1,4})\s+(.+)$/.exec(t);
+      const h = /^(#{1,4})\s+(\S.*)$/.exec(t);
       if (h) return `<h${Math.min(h[1]!.length + 1, 4)}>${inline(h[2]!)}</h${Math.min(h[1]!.length + 1, 4)}>`;
       if (/^[-*]\s/.test(t))
         return `<ul>${t
@@ -265,8 +257,6 @@ async function extractArticleBody(
   });
   return stored ? (bodyStatus === "ok" ? "ok" : "partial") : "skipped";
 }
-
-export { collapseWhitespace };
 
 async function pacedExtractArticleBody(articleId: string, allowJina?: boolean, expectedSessionId?: string, expectedRevision?: number) {
   const material = await readCurrentBody(articleId);

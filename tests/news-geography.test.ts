@@ -7,7 +7,7 @@ import { after, test } from "node:test";
 import { sql, closeDb } from "@amp/backend/db";
 import { config } from "@amp/backend/config";
 import { upsertMaterial } from "@amp/backend/content/materials";
-import { analyzePromptVersion } from "@amp/backend/editorial/analyze";
+import { analyzePromptVersion } from "@amp/backend/editorial/analysis-versions";
 import { analyzeArticle } from "@amp/backend/editorial/analyze-article";
 import { setVisibility } from "@amp/backend/admin/content";
 import { stopBoss } from "@amp/backend/jobs/queue";
@@ -15,7 +15,7 @@ import { loadPool } from "@amp/backend/publication/pool";
 import { loadTimeline } from "@amp/backend/publication/timeline";
 import { queryNewsMap } from "@amp/backend/site/stats";
 import { addDays, beijingDate, beijingMidnight } from "@amp/contracts/time";
-import { currentNewsJurisdictionCounts } from "../packages/backend/src/publication/news-geography.ts";
+import { currentNewsJurisdictionCounts } from "../packages/backend/src/publication/items.ts";
 import {
   validateGeography,
   geographyMaterial,
@@ -470,7 +470,7 @@ test("country scope uses current evidenced locations across lists, counts and AP
 test("the cross-lane count port executes using only the actual public_read identity", async (t) => {
   const f = await publicRoleFixture(t),
     code = `import {initializeDb,closeDb} from '@amp/backend/db';
-    import {currentNewsJurisdictionCounts} from './packages/backend/src/publication/news-geography.ts';
+    import {currentNewsJurisdictionCounts} from './packages/backend/src/publication/items.ts';
     await initializeDb('public-api');console.log(JSON.stringify(await currentNewsJurisdictionCounts()));await closeDb();`;
   const result = await f.run(process.execPath, ["--input-type=module", "-e", code], {
     API_ROLE: "public-api",

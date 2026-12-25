@@ -1,4 +1,14 @@
-import { awaitsMaterial, prepareEvaluationInput } from "@amp/backend/editorial/analyze";
+import {
+  awaitsMaterial,
+  normalizeAnalysis,
+  runSelectionPrefilter,
+  draftTierThreshold,
+  runSelectionScores,
+  type AnalysisRun,
+} from "@amp/backend/editorial/analyze";
+import { buildScoreInput } from "@amp/backend/editorial/analysis-requests";
+import { selectionPromptVersion } from "@amp/backend/editorial/analysis-versions";
+import { prepareEvaluationInput } from "@amp/backend/editorial/evaluation-input";
 import { SELECTION } from "@amp/industry/selection";
 // Checks the selection against your own labelled samples (a "gold set"): each case runs the site's
 // selection steps (editorial/analyze.ts) — the prefilter, then the score prompt twice with every model in
@@ -21,24 +31,12 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { analysisPromptLayout, config, REPO_ROOT, selectionRuleset } from "@amp/backend/config";
 import { closeDb, sql, initializeDb } from "@amp/backend/db";
-import {
-  selectionPromptVersion,
-  buildScoreInput,
-  normalizeAnalysis,
-  runSelectionPrefilter,
-  draftTierThreshold,
-  runSelectionScores,
-  type AnalysisRun,
-  type AnalyzeInputArticle,
-} from "@amp/backend/editorial/analyze";
-import { modelFor } from "@amp/backend/editorial/models";
-import {
-  importSelectBenchRun,
-  exportSelectionGold,
-  recordSelectionEvaluation,
-  selectionModelIdentity,
-  type SelectionEvaluationMetadata,
-} from "@amp/backend/admin/selectbench";
+import type { AnalyzeInputArticle } from "@amp/backend/editorial/input";
+import { modelFor } from "@amp/backend/providers/capabilities";
+import { importSelectBenchRun } from "@amp/backend/admin/selectbench";
+import { exportSelectionGold } from "@amp/backend/admin/selectbench-samples";
+import { recordSelectionEvaluation, type SelectionEvaluationMetadata } from "@amp/backend/admin/selectbench-evidence";
+import { selectionModelIdentity } from "@amp/backend/admin/selectbench-runtime";
 import { selectionConfigReport, selectionConfigSnapshot, type SelectionConfigSnapshot } from "../packages/backend/src/editorial/selection-config.ts";
 
 const { values } = parseArgs({
@@ -207,6 +205,9 @@ const models = values.models
   : [await modelFor("score")];
 if (!models.length) throw new Error("--models did not name any models");
 
+// Before anything is paid for: a report that cannot be written is found out now.
+const outDir = path.join(config.dataDir, "eval");
+mkdirSync(outDir, { recursive: true });
 const report: Record<string, unknown> = {};
 const identities: Record<string, string | null> = {},
   afterIdentities: Record<string, string | null> = {},
@@ -378,8 +379,6 @@ for (const model of models) {
       receiptIds: x.receiptIds,
     }));
 }
-const outDir = path.join(REPO_ROOT, ".data/eval");
-mkdirSync(outDir, { recursive: true });
 const splitName = safeReportNamePart(values.split!);
 const file = path.join(outDir, `selection-${splitName}-${sample.length}-${Date.now()}.json`);
 const meta = {

@@ -8,17 +8,13 @@
 // Where a person made the last change, or switched the source off, it is left alone unless told --over-manual.
 import { setTimeout as delay } from "node:timers/promises";
 import { ALL_POLICY_SOURCES, type PolicySource, policySourceHosts } from "@amp/industry/policy-sources";
-import { CrawlDeferred, crawlFetch, withSourceCrawl } from "@amp/backend/acquisition/crawl";
-import { audit, lastChangeOf } from "@amp/backend/admin/auth";
-import {
-  evaluateSourcePolicy,
-  previewSource,
-  readCurrentSourcePolicy,
-  requestSourcePreview,
-  runSourcePreview,
-  saveSourcePolicy,
-  updateSource,
-} from "@amp/backend/admin/sources";
+import { CrawlDeferred } from "@amp/backend/acquisition/pacing";
+import { crawlFetch, withSourceCrawl } from "@amp/backend/acquisition/crawl";
+import { audit, lastChangeOf } from "@amp/backend/identity/audit";
+import { evaluateSourcePolicy, readCurrentSourcePolicy } from "@amp/backend/sources/permission-store";
+import { saveSourcePolicy, updateSource } from "@amp/backend/admin/sources";
+import { previewSource } from "@amp/backend/sources/preview";
+import { requestSourcePreview, runSourcePreview } from "@amp/backend/admin/source-previews";
 import { closeDb, sql, initializeDb } from "@amp/backend/db";
 import { stableJson } from "@amp/backend/lib/ids";
 import { sourceDateConfigHash } from "@amp/backend/sources/config-keys";

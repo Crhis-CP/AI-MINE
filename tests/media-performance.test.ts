@@ -88,7 +88,7 @@ test("concurrent cold OG requests all succeed with identical cached bytes", asyn
 });
 
 test("article posters keep their portrait dimensions and reuse deterministic bytes", async () => {
-  const { renderPoster } = await import("@amp/backend/media/images");
+  const { renderPoster } = await import("@amp/backend/media/poster");
   const poster = {
     url: "https://example.org/items/sample",
     title: "阅读分享排版示例",

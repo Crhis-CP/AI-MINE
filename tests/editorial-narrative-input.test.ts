@@ -5,7 +5,7 @@ import { sql, closeDb } from "@amp/backend/db";
 import { loadAnalyzeInput, buildMaterial } from "../packages/backend/src/editorial/input.ts";
 import { periodPrompt } from "../packages/backend/src/reports/period-writing.ts";
 import type { Candidate } from "../packages/backend/src/reports/compose.ts";
-import { buildScoreInput } from "@amp/backend/editorial/analyze";
+import { buildScoreInput } from "@amp/backend/editorial/analysis-requests";
 import { buildArticlePrompt, finalizeCopy, translateInputOf } from "../packages/backend/src/editorial/writing.ts";
 import { sanitizeBody } from "@amp/backend/content/sanitize";
 import { validateGeography } from "../packages/backend/src/editorial/geography.ts";

@@ -40,14 +40,20 @@ test("a page is given again until something public changes, and only one that ot
   const again = await read("/more");
   assert.deepEqual([first.status, first.made, again.status, again.made], [200, true, 200, false]);
   assert.equal(again.body, first.body);
-  // It says the same of itself, and how old it is.
-  const own = /^(date|connection|keep-alive|transfer-encoding|content-length|age)$/;
+  // It says the same of itself, and that a cache on the way may keep it for what is left of its time.
+  const own = /^(date|connection|keep-alive|transfer-encoding|content-length|age|cache-control)$/;
   const lasting = (headers: Record<string, string>) => Object.entries(headers).filter(([name]) => !own.test(name));
   assert.deepEqual([lasting(again.headers), again.headers.age], [lasting(first.headers), "0"]);
+  const shared = ({ headers }: typeof first) => Number(/^public,.* s-maxage=(\d+)/.exec(headers["cache-control"]!)?.[1]);
+  assert.ok(shared(again) < shared(first), `${shared(first)}, then ${shared(again)}`);
 
   // Another address, its data for a page already open, and HEAD are answered on their own.
   for (const [path, init] of [["/en/more"], ["/more?x=1"], ["/more.data"], ["/more", { method: "HEAD" }]] as Array<[string, RequestInit?]>)
     assert.ok((await read(path, init)).made, path);
+
+  // A file of a release that is gone is refused in a word: no page is rendered for it.
+  const gone = await read("/assets/app-1a2b3c4d.js");
+  assert.deepEqual([gone.status, gone.made], [404, false]);
 
   state.version = "b";
   assert.ok((await read("/more")).made, "something public changed");

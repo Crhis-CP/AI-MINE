@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { CATEGORIES, ENTITIES } from "@amp/industry/taxonomy";
 import { SITE } from "@amp/industry/site";
-import { promptText, promptVersion } from "../editorial/prompts.ts";
+import { promptText } from "../editorial/prompts.ts";
 import { chatJson } from "../providers/llm.ts";
 import { bilingualNames } from "../editorial/bilingual-names.ts";
 import { reportFallbackInput } from "./fallback-input.ts";
 import type { Candidate } from "./compose.ts";
-export const REPORT_VERSION = `rules-daily-v1:${promptVersion("report-period", "report-period-input")}`;
+import { REPORT_VERSION } from "../editorial/prompt-versions.ts";
 export const SECTION_ORDER = [...new Set(CATEGORIES.map((category) => category.section))];
 export const reportSection = (category: string | null) => CATEGORIES.find((value) => value.key === category)?.section ?? null;
 export const PeriodSchema = z.object({ overview: z.string().max(1500).catch(""), sections: z.record(z.string(), z.string().max(600)).catch({}) });

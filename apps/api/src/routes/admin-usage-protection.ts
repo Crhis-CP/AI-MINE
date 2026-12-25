@@ -9,7 +9,7 @@ import {
   UsageBreakerRecovery,
   UsageBreaker,
 } from "@amp/contracts/http/private";
-import { usageProtectionOverview, changeUsageProtection, changeUsagePrice, recoverUsageBreaker } from "@amp/backend/admin/settings";
+import { usageProtectionOverview, changeUsageProtection, changeUsagePrice, recoverUsageBreaker } from "@amp/backend/admin/usage-protection";
 import { adminHandler } from "./admin-auth.ts";
 import { sendProblem } from "../http/respond.ts";
 export function registerUsageProtection(app: FastifyInstance) {

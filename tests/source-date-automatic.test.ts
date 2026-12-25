@@ -3,16 +3,12 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { createServer } from "node:http";
 import { closeDb, sql } from "@amp/backend/db";
-import {
-  saveSourcePolicy,
-  readSourceDateContext,
-  updateSource,
-  requestSourcePreview,
-  runSourcePreview,
-  SOURCE_PREVIEW_QUEUE,
-} from "@amp/backend/admin/sources";
+import { saveSourcePolicy, updateSource } from "@amp/backend/admin/sources";
+import { readSourceDateContext } from "@amp/backend/sources/store";
+import { requestSourcePreview, runSourcePreview, SOURCE_PREVIEW_QUEUE } from "@amp/backend/admin/source-previews";
 import { sourceDateConfigHash } from "@amp/backend/sources/config-keys";
-import { upsertMaterial, updateMaterialSourceDate } from "@amp/backend/content/materials";
+import { upsertMaterial } from "@amp/backend/content/materials";
+import { updateMaterialSourceDate } from "@amp/backend/content/date-evidence";
 import type { SourceDateObservationInput } from "@amp/contracts/time-assertion";
 import { sourcePolicyExample } from "./permission-fixture.ts";
 import { collectSource } from "./crawl-fixture.ts";

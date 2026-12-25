@@ -3,13 +3,14 @@
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { actorOf, requireOwner, requireCapability, readOwnerAudit } from "@amp/backend/admin/auth";
+import { readOwnerAudit } from "@amp/backend/admin/auth";
+import { actorOf, requireOwner, requireCapability } from "@amp/backend/identity/access";
 
 import { registerSelectionCalibration } from "./selection-calibration.ts";
-import { withSelectionTool, importSelectBenchRun, listSelectBenchRuns, selectBenchRun } from "@amp/backend/admin/selectbench";
+import { withSelectionTool } from "@amp/backend/admin/selectbench-state";
+import { importSelectBenchRun, listSelectBenchRuns, selectBenchRun } from "@amp/backend/admin/selectbench";
+import { modelsOverview, switchModel } from "@amp/backend/admin/models";
 import {
-  modelsOverview,
-  switchModel,
   listModelConnections,
   createModelConnection,
   updateModelConnection,
@@ -17,16 +18,13 @@ import {
   requestModelConnectionProbe,
   readModelConnectionProbe,
   assignRegisteredModel,
-  queueModelConnectionProbe,
   type ModelRegistryGuards,
-} from "@amp/backend/admin/models";
+} from "@amp/backend/admin/model-registry";
+import { queueModelConnectionProbe } from "@amp/backend/providers/model-probe";
 
+import { previewWithdrawal, actWithdrawal } from "@amp/backend/editorial/withdrawals";
 import {
-  previewWithdrawal,
-  actWithdrawal,
   contentChain,
-  previewPublicationDateCorrection,
-  correctPublicationDate,
   detachFromFact,
   mergeStories,
   overrideFields,
@@ -36,6 +34,7 @@ import {
   setVisibility,
   undoStoryMergeAsAdmin,
 } from "@amp/backend/admin/content";
+import { previewPublicationDateCorrection, correctPublicationDate } from "@amp/backend/admin/content-date";
 import { banFeedbackEmail, banSource, eraseFeedback, feedbackScreenshot, listFeedback, unbanSource, updateFeedback } from "@amp/backend/admin/feedback";
 import { releaseReceipt, resolveDelivery, runsOverview } from "@amp/backend/admin/runs";
 import {
@@ -61,32 +60,18 @@ import {
   MonthlyUsageEntry,
   UsageMonth,
 } from "@amp/contracts/http/private";
-import {
-  listBudgets,
-  listTargets,
-  setTargetEnabled,
-  listTargetScopes,
-  setTargetScope,
-  updateBudget,
-  listLaneControls,
-  changeOwnerLaneControls,
-  monthlyUsageReports,
-} from "@amp/backend/admin/settings";
-import { changeAutoUpdate, readAutoUpdate } from "@amp/backend/operations/lane-controls";
-import {
-  archiveSource,
-  createSource,
-  fetchNow,
-  listSources,
-  requestSourcePreview,
-  sourcePreviewState,
-  sourceDetail,
-  updateSource,
-} from "@amp/backend/admin/sources";
+import { listBudgets, updateBudget } from "@amp/backend/admin/settings";
+import { listTargets, setTargetEnabled } from "@amp/backend/notify/deliver";
+import { listTargetScopes, setTargetScope } from "@amp/backend/notify/scopes";
+import { listLaneControls, changeOwnerLaneControls } from "@amp/backend/operations/lane-controls";
+import { monthlyUsageReports } from "@amp/backend/operations/usage-monthly";
+import { changeAutoUpdate, readAutoUpdate } from "@amp/backend/operations/auto-update";
+import { archiveSource, createSource, fetchNow, listSources, sourceDetail, updateSource } from "@amp/backend/admin/sources";
+import { requestSourcePreview, sourcePreviewState } from "@amp/backend/admin/source-previews";
 import { sql } from "@amp/backend/db";
 import { sendProblem } from "../http/respond.ts";
-import { adminHandler } from "./admin-auth.ts";
-import { managedReports, requestManagedReport } from "@amp/backend/reports/compose";
+import { adminHandler, LARGE_BODY } from "./admin-auth.ts";
+import { managedReports, requestManagedReport } from "@amp/backend/reports/management";
 
 const AuditQuery = z.object({ subject: z.string().optional(), action: z.string().optional(), page: z.coerce.number().int().positive().default(1) });
 
@@ -367,6 +352,7 @@ export function registerAdmin(app: FastifyInstance) {
   );
   app.post(
     "/api/admin/content/:id/override",
+    LARGE_BODY,
     adminHandler(async (req, _reply, admin) => overrideFields(param(req, "id"), body(req) as never, actorOf(admin))),
   );
   app.post(
@@ -552,6 +538,7 @@ export function registerAdmin(app: FastifyInstance) {
   );
   app.post(
     "/api/admin/selectbench/import",
+    LARGE_BODY,
     adminHandler(async (req, _reply, admin) => {
       const b = body<{ label: string; report: unknown }>(req);
       return withSelectionTool(admin, (tx) => importSelectBenchRun(b.report, String(b.label || "导入的对比运行"), actorOf(admin), tx));

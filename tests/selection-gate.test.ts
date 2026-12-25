@@ -2,19 +2,14 @@ import "./setup.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { after, test } from "node:test";
-import { REPO_ROOT } from "@amp/backend/config";
+import { REPO_ROOT, analysisPromptLayout } from "@amp/backend/config";
 import { closeDb } from "@amp/backend/db";
 import { createHash } from "node:crypto";
-import { analysisPromptLayout } from "@amp/backend/config";
-import {
-  buildScoreInput,
-  draftTierThreshold,
-  PROMPT_VERSIONS,
-  promptVersionsFor,
-  scoreConfirmationVersion,
-  scoringConfirmed,
-  type AnalyzeInputArticle,
-} from "@amp/backend/editorial/analyze";
+import { draftTierThreshold, scoringConfirmed } from "@amp/backend/editorial/analyze";
+import { buildScoreInput } from "@amp/backend/editorial/analysis-requests";
+import { PROMPT_VERSIONS } from "@amp/backend/editorial/analysis-versions";
+import { promptVersionsFor, scoreConfirmationVersion } from "@amp/backend/editorial/analysis-layout";
+import type { AnalyzeInputArticle } from "@amp/backend/editorial/input";
 import { promptText } from "@amp/backend/editorial/prompts";
 import { MAJOR_COMPANIES, SELECTION, SELECTION_RULESETS } from "@amp/industry/selection";
 import {

@@ -1,4 +1,4 @@
-import { readSourceDateContext } from "../admin/sources.ts";
+import { readSourceDateContext } from "../sources/store.ts";
 // Publication jobs: re-deriving a whole source after an admin change.
 import type { PgBoss } from "pg-boss";
 import { sql, type Db } from "../db.ts";
@@ -6,10 +6,7 @@ import { sql, type Db } from "../db.ts";
 import { republishSource } from "../publication/publish.ts";
 import { computeHotRanking } from "../events/hot.ts";
 import { ensureQueue, QUEUES } from "./queue.ts";
-import { enqueueJob as enqueue, work } from "./module-queues.ts";
-
-// The metal price refresh, run by the schedule metals.prices (TASK-0069).
-export { refreshMetalPrices } from "../publication/metal-prices/refresh.ts";
+import { enqueueJob as enqueue, work } from "./typed-queue.ts";
 
 export const republishKey = (sourceId: string) => `republish.source:${sourceId}`;
 
@@ -59,7 +56,3 @@ export async function registerPublicationJobs(boss: PgBoss) {
     },
   );
 }
-
-export { repairPublicationTimes, withdrawUnjudgedPublications } from "../publication/publish.ts";
-export { repairNewsLinks } from "../publication/news-link-index.ts";
-export { repairNewsPlaces } from "../publication/news-geography.ts";

@@ -160,7 +160,8 @@ export async function resizeImage(body: Buffer, upstreamType: string, mode: stri
   const raw = ico && !Buffer.isBuffer(ico) ? { raw: { width: ico.width, height: ico.height, channels: 4 as const } } : {};
   const input = ico && !Buffer.isBuffer(ico) ? ico.raw : (ico ?? body);
   const sharp = await pictures();
-  const meta = await sharp(input, { ...raw, failOn: "none" }).metadata();
+  const read = { ...raw, failOn: "none", limitInputPixels: 100_000_000 } as const;
+  const meta = await sharp(input, read).metadata();
   // A large animation can be hundreds of frames: do not silently replace it with a still or decode
   // all its frames on an HTTP request. Keep frame timing, loop count and transparency unchanged.
   if ((meta.pages ?? 1) > 1 || type === "image/gif") return { body, type };
@@ -168,7 +169,9 @@ export async function resizeImage(body: Buffer, upstreamType: string, mode: stri
   // SVGs (often screenshots embedded as base64) and avatars at their actual display rendition.
   if (type === "image/svg+xml" && !avatar && body.length <= 128 * 1024) return { body, type };
   const density = type === "image/svg+xml" && meta.width ? Math.max(72, Math.min(300, Math.ceil((width / meta.width) * 72))) : 72;
-  let image = sharp(input, { ...raw, failOn: "none", density }).rotate();
+  let image = sharp(input, { ...read, density })
+    .timeout({ seconds: 20 })
+    .rotate();
   image = avatar ? image.resize(width, width, { fit: "cover" }) : image.resize({ width, withoutEnlargement: true });
   // Screenshots and transparent PNGs benefit most from modern encoding. Already lossy JPEGs
   // measured larger at WebP 88, so retain their established encoder/quality instead of growing them.
@@ -178,6 +181,3 @@ export async function resizeImage(body: Buffer, upstreamType: string, mode: stri
   if (type === "image/webp") return { body: await image.webp({ quality: 82 }).toBuffer(), type };
   return { body: await image.jpeg({ quality: 82, mozjpeg: true }).toBuffer(), type: "image/jpeg" };
 }
-
-export { ogEtag, renderOg, type OgCard } from "./og.ts";
-export { articlePoster, posterEtag, renderPoster, type ArticlePoster } from "./poster.ts";

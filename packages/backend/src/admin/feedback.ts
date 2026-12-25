@@ -1,16 +1,16 @@
 import { FEEDBACK_LIMITS } from "@amp/contracts/feedback-limits";
-import { invalidInput } from "./invalid.ts";
+import { invalidInput } from "../lib/invalid.ts";
 import { feedbackEmailKey } from "../operations/feedback.ts";
 import { beijingDate, beijingMidnight, addDays } from "@amp/contracts/time";
-import { sendAlert } from "../notify/deliver.ts";
+import { sendAlert } from "../notify/feishu.ts";
 // Feedback handling: list, status and note, per-source bans, and deletion on request
 // (privacy notice: feedback material is removed once handling ends or when the sender asks).
 import { unlink } from "node:fs/promises";
 import path from "node:path";
 import { config } from "../config.ts";
 import { feedbackSql as sql } from "../db.ts";
-import { audit } from "./auth.ts";
-import { Conflict } from "./sources.ts";
+import { audit } from "../identity/audit.ts";
+import { Conflict } from "../sources/store.ts";
 
 export const FEEDBACK_STATUSES = ["new", "triaged", "replied", "resolved", "spam", "archived"] as const;
 export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];

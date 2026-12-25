@@ -1,7 +1,8 @@
 import { SITE } from "@amp/industry/site";
 import { arrangeDaily } from "./arrangement.ts";
 import { dailyEdition } from "./edition.ts";
-import { REPORT_VERSION, reportSection, SECTION_ORDER, periodGroups, type writePeriod } from "./period-writing.ts";
+import { reportSection, SECTION_ORDER, periodGroups, type writePeriod } from "./period-writing.ts";
+import { REPORT_VERSION } from "../editorial/prompt-versions.ts";
 import type { Candidate } from "./compose.ts";
 
 /** Prepare a rule issue without changing its publication or revision. */

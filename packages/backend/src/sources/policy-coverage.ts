@@ -1,6 +1,6 @@
 import { POLICY_JURISDICTIONS } from "@amp/industry/jurisdictions";
 import { PolicyJurisdiction } from "@amp/contracts/http/public";
-import { directoryCoverageEvidence } from "@amp/backend/sources/collect";
+import { directoryCoverageEvidence } from "../acquisition/directory-read.ts";
 import { sql } from "../db.ts";
 
 /** Coverage comes from structural rounds, never a successful HTTP response alone. */

@@ -1,5 +1,6 @@
 // A publication date the page itself labels as such. A date that only appears in the body
 // (an effective date, a quote, a signed date) is not a publication date and is left unread.
+import { dropBlocks, dropTags } from "../lib/text.ts";
 import { sourcePublishedAt } from "./published-at.ts";
 
 export interface LabeledPublicationDate {
@@ -34,11 +35,7 @@ function fromParts(year: string, month: string, day: string, hour?: string, minu
 
 /** Visible “发布日期：…” (and the same family of labels). The first label wins; body dates do not. */
 export function readLabeledPublicationDate(html: string, options: { metadata?: boolean } = {}): LabeledPublicationDate | null {
-  const visible = html
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ");
+  const visible = dropTags(dropBlocks(html, ["script", "style"])).replace(/\s+/g, " ");
   const labeled = new RegExp(`(?:${LABELS})\\s*[：:]\\s*${DATE}`).exec(visible);
   if (labeled) {
     const parsed = fromParts(labeled[1]!, labeled[2]!, labeled[3]!, labeled[4], labeled[5], labeled[6]);
@@ -48,7 +45,7 @@ export function readLabeledPublicationDate(html: string, options: { metadata?: b
 }
 
 function readMetaPublicationDate(html: string): LabeledPublicationDate | null {
-  for (const tag of html.match(/<meta\b[^>]*>/gi) ?? []) {
+  for (const tag of html.match(/<meta\b[^<>]*>/gi) ?? []) {
     const name = /(?:name|property)\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1]?.toLowerCase() ?? "";
     if (!["pubdate", "article:published_time", "datepublished"].includes(name)) continue;
     const content = /content\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1] ?? "";

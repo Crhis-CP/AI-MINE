@@ -8,16 +8,11 @@ import { createHash } from "node:crypto";
 import { after, afterEach, test } from "node:test";
 import { REPO_ROOT, selectionRuleset } from "@amp/backend/config";
 import { closeDb } from "@amp/backend/db";
-import {
-  draftTierThreshold,
-  prefilterRequest,
-  PROMPT_VERSIONS,
-  promptVersionsFor,
-  scoreConfirmationVersion,
-  scoreRequest,
-  scoringConfirmed,
-  type AnalyzeInputArticle,
-} from "@amp/backend/editorial/analyze";
+import { draftTierThreshold, scoringConfirmed } from "@amp/backend/editorial/analyze";
+import { prefilterRequest, scoreRequest } from "@amp/backend/editorial/analysis-requests";
+import { PROMPT_VERSIONS } from "@amp/backend/editorial/analysis-versions";
+import { promptVersionsFor, scoreConfirmationVersion } from "@amp/backend/editorial/analysis-layout";
+import type { AnalyzeInputArticle } from "@amp/backend/editorial/input";
 import { promptText } from "@amp/backend/editorial/prompts";
 import { MAJOR_COMPANIES, SELECTION, SELECTION_RULESETS } from "@amp/industry/selection";
 import { selectionStandardSnapshot } from "../packages/backend/src/admin/selectbench-runtime.ts";
@@ -116,7 +111,7 @@ test("a backend process with an invalid rule set stops as it starts; without the
         "--input-type=module",
         "-e",
         `import '@amp/backend/config';
-         const { PROMPT_VERSIONS } = await import('@amp/backend/editorial/analyze');
+         const { PROMPT_VERSIONS } = await import('@amp/backend/editorial/analysis-versions');
          console.log(JSON.stringify([PROMPT_VERSIONS.prefilter, PROMPT_VERSIONS.score]));
          process.exit(0);`,
       ],

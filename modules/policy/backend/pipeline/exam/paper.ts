@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 import { sha256, stableJson } from "@amp/backend/lib/ids";
-import { latestAnswers, settleFact } from "@amp/backend/pipeline/accuracy/exam";
+import { latestAnswers, settleFact } from "@amp/backend/accuracy/exam";
 
 /** The questions one wrong answer to which can cost a reader dearly: dates, amounts, and whether the document is in force. */
 const CRITICAL = ["date", "amount", "stage"];

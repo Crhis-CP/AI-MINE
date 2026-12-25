@@ -4,7 +4,7 @@ import { MonthlyUsageReport, MonthlyUsageEntry, UsageMonth, type UsageTotals } f
 import { beijingDate, beijingMidnight } from "@amp/contracts/time";
 import { sql } from "../db.ts";
 import { sha256, stableJson, newUuid } from "../lib/ids.ts";
-import { capabilities } from "../editorial/models.ts";
+import { capabilities } from "../providers/capabilities.ts";
 import { sendAlert } from "../notify/feishu.ts";
 import { config } from "../config.ts";
 import { usageConfiguration } from "../providers/usage-protection.ts";

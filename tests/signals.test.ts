@@ -13,7 +13,7 @@ import { closeDb, sql } from "@amp/backend/db";
 import { upsertMaterial } from "@amp/backend/content/materials";
 import { groupArticle, detachArticleFromFactTx } from "@amp/backend/events/group";
 import { queueProcessing, settleNonEditorial } from "@amp/backend/jobs/content";
-import { OFF_PEAK_WAIT } from "@amp/backend/providers/llm";
+import { OFF_PEAK_WAIT } from "@amp/backend/providers/peak-hours";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { publishArticle } from "@amp/backend/publication/publish";
 

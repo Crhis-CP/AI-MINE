@@ -29,9 +29,6 @@ import { isSignInUrl } from "../lib/auth-page.ts";
 import { throughForms } from "./form-address.ts";
 import type { ListAddress } from "./config-keys.ts";
 
-export { parseLooseDate, sourcePublishedAt } from "./published-at.ts";
-export { formUrls, throughForms } from "./form-address.ts";
-
 const JINA_PREFIX = "https://r.jina.ai/";
 
 /** Only structured data identifying this article can contribute a publication date. */
@@ -242,16 +239,23 @@ export function fromMarkdown(md: string, base: string, source: SourceRow): Candi
   const listing = String(source.config.url ?? base).replace(JINA_PREFIX, "");
   // Card links wrap an image and the text, [![alt](img) ##### Title …](url "Title"): images go first so the
   // link text is plain; a bare image link is then left without a title and skipped, as are nav-length labels.
-  const text = md.replace(/!\[[^\]]*\]\([^)]*\)/g, "");
+  // Each pattern takes in what has no address, too: a page of open brackets is read once, not from every bracket again.
+  const text = md.slice(0, md.lastIndexOf(")") + 1).replace(/!\[[^\]]*(?:\](\([^)]*\))?|$)/g, (as, address) => (address ? "" : as));
   // Listings whose teasers link other articles in their prose (Axios: "capping a [chaotic three weeks](…)")
   // take only links that begin their line, after heading, list, quote or emphasis marks and image links.
-  const startsLine = (at: number) =>
-    /^[\s>#*+_|-]*(?:\d+[.)]\s*)?[\s*_]*$/.test(text.slice(text.lastIndexOf("\n", at - 1) + 1, at).replace(/\[\]\([^)]*\)/g, ""));
-  for (const m of text.matchAll(/\[([^\]]{6,1000})\]\((https?:\/\/[^)\s]+|\/[^)\s]*)(?:\s+"([^"]*)")?\)/g)) {
+  const startsLine = (at: number) => {
+    const before = text.slice(Math.max(0, at - 1000), at);
+    return /^[\s>#*+_|-]*(?:\d+[.)]\s*)?[\s*_]*$/.test(before.slice(before.lastIndexOf("\n") + 1).replace(/\[\]\([^)]*\)/g, ""));
+  };
+  for (const m of text.matchAll(/\[([^\]]*)(?:\](?:\((https?:\/\/[^)\s]{1,4000}|\/[^)\s]{0,4000})(?:\s+"([^"]*)")?\))?|$)/g)) {
+    if (!m[2]) continue;
+    // A bracket left open long before is no part of the label: it begins at the first one within 1,000 characters.
+    const skipped = m[1]!.length > 1000 ? m[1]!.indexOf("[", m[1]!.length - 1001) + 1 : 0;
+    if (m[1]!.length - skipped > 1000) continue;
     const url = absolute(m[2], base);
     if (!url || seen.has(url) || !allowed(url, source) || navigationLink(url, listing)) continue;
-    if (source.config.linksStartLine === true && !startsLine(m.index!)) continue;
-    const label = collapseWhitespace(m[1]!.replace(/[*_`#]/g, ""));
+    if (source.config.linksStartLine === true && !startsLine(m.index! + skipped)) continue;
+    const label = collapseWhitespace(m[1]!.slice(skipped).replace(/[*_`#]/g, ""));
     // A title attribute the card text already contains is the clean title, without dates and blurbs.
     const attr = collapseWhitespace(m[3] ?? "");
     const title = attr.length >= 6 && label.includes(attr) ? attr : label;

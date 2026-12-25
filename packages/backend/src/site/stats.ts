@@ -11,8 +11,6 @@ import { originalPostReadVersion } from "../lib/original-post-admission.ts";
 import { contentVersion } from "../publication/availability.ts";
 
 export type { SiteStats };
-export { loadMetalPrices } from "../publication/metal-prices/read.ts";
-export { currentNewsJurisdictionCounts } from "../publication/items.ts";
 
 /**
  * The reader's news map (DEC-78, Owner 2026-11-05): country counts over today, the last 7 or the last 30
@@ -135,5 +133,3 @@ async function querySiteStats(now: Date): Promise<SiteStats> {
     return value;
   });
 }
-
-export { loadSiteInformation } from "../publication/site-information.ts";

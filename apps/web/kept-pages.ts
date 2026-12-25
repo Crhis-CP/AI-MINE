@@ -24,7 +24,7 @@ const ask = keptAnswers({ version: publicVersion, ms: SECONDS * 1000, bytes: 16 
 export async function giveKeptPage(address: string, res: ServerResponse): Promise<boolean> {
   const asked = await ask(address);
   if ("answer" in asked) {
-    res.writeHead(200, { ...asked.answer.headers, Age: asked.age });
+    res.writeHead(200, asked.answer.headers);
     res.end(asked.answer.body);
     return true;
   }

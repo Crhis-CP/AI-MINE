@@ -3,7 +3,7 @@
 import { listed, provider, sat, shown, SOURCE, state, tellWrongDays, useThePaper, work, workflow } from "./policy-exam-site.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readSourceDateContext } from "@amp/backend/admin/sources";
+import { readSourceDateContext } from "@amp/backend/sources/store";
 import { sql } from "@amp/backend/db";
 import { examinedProgram, interpretingProgram } from "../modules/policy/backend/pipeline/exam/program.ts";
 import { examQualification, holdExam, liftExam } from "../modules/policy/backend/pipeline/exam/releases.ts";

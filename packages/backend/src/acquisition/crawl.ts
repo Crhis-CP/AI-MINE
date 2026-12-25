@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { SourceCrawlProfile as CrawlProfile } from "@amp/backend/sources/config-keys";
 import { ProviderRejectedError } from "@amp/backend/providers/receipts";
 import { SITE } from "@amp/industry/site";
-import { readCurrentSourcePolicy, evaluateSourcePolicy } from "@amp/backend/admin/sources";
+import { readCurrentSourcePolicy, evaluateSourcePolicy } from "../sources/permission-store.ts";
 import { DEFAULT_UA, decodeBody, guardedFetch, type GuardedFetchOptions, type GuardedResponse } from "../lib/http-fetch.ts";
 import { stableJson, sha256 } from "../lib/ids.ts";
 import type { SourceRow } from "../sources/types.ts";
@@ -20,8 +20,6 @@ import {
   robotsObservation,
   saveRobots,
 } from "./pacing.ts";
-export { CrawlBlocked, CrawlDeferred, CrawlObsolete, hostReadyAt } from "./pacing.ts";
-export { SourceCrawlProfile as CrawlProfile } from "@amp/backend/sources/config-keys";
 type Get = (url: string, options: GuardedFetchOptions) => Promise<GuardedResponse>;
 type Context = {
   sessionId: string;
@@ -102,10 +100,10 @@ async function permitted(
     ).decision === "allow"
   );
 }
-function retryAfter(value: string | null, now: Date) {
-  if (value && /^\d+(?:\.\d+)?$/.test(value)) return new Date(now.getTime() + Math.ceil(Number(value) * 1000));
-  const at = value ? Date.parse(value) : NaN;
-  return new Date(Number.isFinite(at) ? Math.max(now.getTime(), at) : now.getTime() + 60_000);
+/** When a site asked to be left alone may be asked again: a minute where it does not say, and six hours at most, whatever it says. */
+export function retryAfter(value: string | null, now: Date) {
+  const said = value && /^\d+(?:\.\d+)?$/.test(value) ? Number(value) * 1000 : Date.parse(value ?? "") - now.getTime();
+  return new Date(now.getTime() + (Number.isNaN(said) ? 60_000 : Math.min(Math.max(0, Math.ceil(said)), 6 * 3_600_000)));
 }
 const crawlTime = async (ctx: Context) => (ctx.virtualClock ? ctx.now() : crawlClock());
 async function request(ctx: Context, url: string, opts: GuardedFetchOptions, gap: number, robot = false, cacheValidAfter?: Date): Promise<GuardedResponse> {

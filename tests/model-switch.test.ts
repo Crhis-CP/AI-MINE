@@ -2,9 +2,10 @@ import "./setup.ts";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
-import { currentModelConfiguration, switchModel } from "@amp/backend/admin/models";
-import { capabilities, CAPABILITIES, modelFor, modelSources } from "@amp/backend/editorial/models";
-import { modelPresetReady } from "@amp/backend/providers/llm";
+import { switchModel } from "@amp/backend/admin/models";
+import { currentModelConfiguration } from "@amp/backend/providers/model-configuration";
+import { capabilities, CAPABILITIES, modelFor, modelSources } from "@amp/backend/providers/capabilities";
+import { modelPresetReady } from "@amp/backend/providers/model-presets";
 
 after(closeDb);
 

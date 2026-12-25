@@ -6,10 +6,19 @@ export interface Answer {
   body: Uint8Array;
   headers: Record<string, string | number | string[]>;
 }
-type Asked = { answer: Answer; age: number } | { keep: (answer?: Answer | null) => void };
+type Asked = { answer: Answer } | { keep: (answer?: Answer | null) => void };
 
 /** Whoever makes an answer has this long; then the others wait no more, whatever became of it. */
 const MAKING_MS = 10_000;
+
+/** Found to hold still, so of age nothing; a cache on the way may keep it only for what is left of its time. */
+const aged = ({ body, headers }: Answer, seconds: number): Answer => {
+  const said: Answer["headers"] = { ...headers, age: 0 };
+  const rule = headers["cache-control"];
+  if (rule !== undefined)
+    said["cache-control"] = String(rule).replace(/(max-?age)=(\d+)/g, (_, name: string, held: string) => `${name}=${Math.max(0, Number(held) - seconds)}`);
+  return { body, headers: said };
+};
 
 /**
  * One reading for all who ask at the same moment. Whoever comes while a reading is under way waits for the next one,
@@ -46,13 +55,15 @@ export function keptAnswers({ version, ms, bytes }: { version: () => Promise<str
   let held = 0;
 
   const drop = (key: string) => {
-    held -= kept.get(key)?.answer.body.byteLength ?? 0;
+    const found = kept.get(key);
+    if (!found) return;
+    held -= key.length + found.answer.body.byteLength;
     kept.delete(key);
   };
   const give = (key: string) => {
     const found = kept.get(key);
     const age = found ? performance.now() - found.at : ms;
-    return found && age < ms ? { answer: found.answer, age: Math.floor(age / 1000) } : null;
+    return found && age < ms ? { answer: aged(found.answer, Math.ceil(age / 1000)) } : null;
   };
   const find = async (key: string) => {
     const now = await current().catch(() => null);
@@ -75,7 +86,8 @@ export function keptAnswers({ version, ms, bytes }: { version: () => Promise<str
       let found = await find(key);
       // Someone is working it out: wait for that, and for the next if something public changed meanwhile.
       for (let turn = 0; !found && turn < 3; turn++) {
-        if (!(await making.get(key))) break;
+        const made = making.get(key);
+        if (!made || !(await made)) break;
         found = await find(key);
       }
       if (found) return found;
@@ -99,7 +111,7 @@ export function keptAnswers({ version, ms, bytes }: { version: () => Promise<str
       if (answer && asOf === known && answer.body.byteLength <= bytes / 8) {
         drop(key);
         kept.set(key, { at: performance.now(), answer });
-        held += answer.body.byteLength;
+        held += key.length + answer.body.byteLength;
         // The oldest stand first.
         for (const [old, { at }] of kept) {
           if (held <= bytes && performance.now() - at < ms) break;

@@ -20,7 +20,7 @@ import { stopBoss } from "@amp/backend/jobs/queue";
 import { publishArticle } from "@amp/backend/publication/publish";
 import { SOURCE_PURPOSES } from "@amp/contracts/source-policy";
 import { QUOTA_RECHECK_MS, translationQuotaWait } from "../packages/backend/src/editorial/translation-quota.ts";
-import { modelFor } from "../packages/backend/src/editorial/models.ts";
+import { modelFor } from "../packages/backend/src/providers/capabilities.ts";
 import { translateArticle } from "../packages/backend/src/editorial/translate.ts";
 import { prepareTranslationRun } from "../packages/backend/src/publication/publish.ts";
 

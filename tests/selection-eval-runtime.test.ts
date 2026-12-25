@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { closeDb, sql } from "@amp/backend/db";
-import { REPO_ROOT } from "@amp/backend/config";
+import { config, REPO_ROOT } from "@amp/backend/config";
 import { scoreAxes } from "./score-axes.ts";
 
 const exec = promisify(execFile);
@@ -217,7 +217,7 @@ test("custom split names cannot escape the evaluation output directory", async (
     const marker = tag();
     const split = "../../../../outside";
     const result = await evaluate([row(`${marker}-blocked`, marker, "T1", "reject", split)], { prefilter: prefilter.url, score: score.url }, { split });
-    assert.equal(path.dirname(result.reportPath), path.join(REPO_ROOT, ".data/eval"));
+    assert.equal(path.dirname(result.reportPath), path.join(config.dataDir, "eval"));
     assert.ok(path.basename(result.reportPath).startsWith("selection-outside-1-"));
     assert.equal(result.meta.split, split, "metadata keeps the original user-supplied split");
     assert.equal(score.hits(), 0);

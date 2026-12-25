@@ -1,4 +1,7 @@
 import { sql, type Db } from "../db.ts";
+import { readCurrentPublicPolicies } from "../sources/permission-store.ts";
+import { postPermission } from "./post-view.ts";
+import { originalPostProjectionAllowed } from "../lib/original-post-admission.ts";
 
 export type ReportWithdrawalKind = "daily" | "weekly" | "monthly";
 export type WithdrawalTarget = { type: "event" | "story"; id: string } | { type: "report"; lane?: "news" | "policy"; kind: ReportWithdrawalKind; key: string };
@@ -67,4 +70,52 @@ export async function storyWithdrawalAffected(storyId: number, publicId: string,
       ((target_type='story' AND target_key=${publicId}) OR (target_type='event' AND target_key=ANY(${factIds}::text[]))))
     OR EXISTS(SELECT 1 FROM publications WHERE story_id=${storyId} AND visibility='withdrawn') AS affected`;
   return row!.affected;
+}
+
+/**
+ * storyWithdrawalAffected for many stories in one statement (same conditions): the stories whose text may describe
+ * withdrawn material. Read here, where story and fact rows are this module's read model.
+ */
+export async function storiesWithdrawalAffected(storyIds: number[], db: Db = sql): Promise<Set<number>> {
+  if (!storyIds.length) return new Set();
+  const rows = await db<{ id: number }[]>`SELECT st.id FROM stories st WHERE st.id = ANY(${storyIds}::bigint[]) AND (
+    EXISTS(SELECT 1 FROM publication.withdrawal_targets w WHERE w.active AND w.lane='news' AND
+      ((w.target_type='story' AND w.target_key=st.public_id::text) OR
+       (w.target_type='event' AND w.target_key IN (SELECT f.public_id::text FROM facts f WHERE f.story_id=st.id))))
+    OR EXISTS(SELECT 1 FROM publications p WHERE p.story_id=st.id AND p.visibility='withdrawn'))`;
+  return new Set(rows.map((r) => Number(r.id)));
+}
+
+/** All graph associations can have contributed to cached story text; current grants fence old copy too. */
+export async function originalPostAffectedStories(ids: number[], db: Db = sql): Promise<Set<number>> {
+  if (!ids.length) return new Set();
+  const rows = await db<
+    {
+      id: number;
+      source_id: string;
+      url: string;
+      is_original_post: boolean;
+      original_post_admission_required: boolean | null;
+      summary: string | null;
+      post_summary_kind: string | null;
+    }[]
+  >`WITH members AS (
+    SELECT f.story_id,fa.article_id FROM facts f JOIN fact_articles fa ON fa.fact_id=f.id WHERE f.story_id=ANY(${ids}::bigint[])
+    UNION SELECT story_id,article_id FROM story_signals WHERE story_id=ANY(${ids}::bigint[])
+  ) SELECT members.story_id AS id,p.source_id,p.url,p.is_original_post,p.original_post_admission_required,p.summary,p.x_post->>'summaryKind' AS post_summary_kind
+    FROM members JOIN publications p ON p.article_id=members.article_id WHERE p.is_original_post`;
+  const sources = [...new Set(rows.map((row) => row.source_id))],
+    policies = new Map<string, unknown>();
+  for (let offset = 0; offset < sources.length; offset += 100)
+    for (const [id, policy] of await readCurrentPublicPolicies(sources.slice(offset, offset + 100), db)) policies.set(id, policy);
+  return new Set(
+    rows
+      .filter(
+        (row) =>
+          !originalPostProjectionAllowed(row) ||
+          !postPermission(policies.get(row.source_id), row.source_id, row.url, "public_summary") ||
+          (!!row.summary && row.post_summary_kind !== "summary"),
+      )
+      .map((row) => row.id),
+  );
 }

@@ -8,13 +8,11 @@ import { mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { config, credential, isProduction } from "../config.ts";
 import { feedbackSql as sql, type Db, type Sql } from "../db.ts";
-import { clientNetwork } from "../lib/client-network.ts";
+import { visitorNetwork } from "@amp/contracts/http-policy";
 import { sha256, stableJson } from "../lib/ids.ts";
 
 import { FeedbackRejected, feedbackPageUrl, feedbackImage } from "./feedback-validation.ts";
 import { claimFeedbackQuota, type Submission } from "./feedback-quota.ts";
-export { FeedbackRejected } from "./feedback-validation.ts";
-export { forwardPendingFeedback } from "./feedback-forward.ts";
 
 let warnedMissingPublicSecret = false;
 const warnedSiteHour = new WeakMap<Sql, number>();
@@ -41,7 +39,7 @@ function legacySourceHash(ip: string, userAgent: string): string {
 }
 
 export function feedbackSourceHash(ip: string, _userAgent: string): string {
-  return createHmac("sha256", identifierSecret()).update(clientNetwork(ip)).digest("base64url").slice(0, 24);
+  return createHmac("sha256", identifierSecret()).update(visitorNetwork(ip)).digest("base64url").slice(0, 24);
 }
 
 export interface FeedbackInput {

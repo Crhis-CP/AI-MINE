@@ -9,18 +9,13 @@ import {
   type MaterialUpdateResult,
   type SourceDateObservationInput,
 } from "@amp/contracts/time-assertion";
-import {
-  readSourceDateContext,
-  evaluateSourcePolicy,
-  lockCurrentSourcePolicies,
-  lockSourceDateConfiguration,
-  parseSourceDate,
-} from "@amp/backend/admin/sources";
+import { readSourceDateContext, lockSourceDateConfiguration } from "../sources/store.ts";
+import { evaluateSourcePolicy, lockCurrentSourcePolicies } from "../sources/permission-store.ts";
+import { parseSourceDate, midnightClock, placeholderClock, placeholderDate, sourceDateReadingsAgree } from "../sources/date-extraction.ts";
 import { sql, type Db, type Tx } from "../db.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { identityKeyForUrl } from "../lib/url.ts";
 import { sourceDateVerdict } from "./source-time.ts";
-import { midnightClock, placeholderClock, placeholderDate, sourceDateReadingsAgree } from "../sources/date-extraction.ts";
 
 type DateResult = Pick<MaterialUpdateResult, "revision" | "sourceTimeChanged" | "metadataChanged" | "sourceDateVersion" | "sourceDateOutcome">;
 const ABSENT_LISTING_FIELD = "listing publication field absent";

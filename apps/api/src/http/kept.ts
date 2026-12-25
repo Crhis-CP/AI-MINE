@@ -24,7 +24,7 @@ export function keepPublicAnswers(app: FastifyInstance) {
       return;
     }
     const { headers, body } = asked.answer;
-    reply.headers(headers).header("Age", asked.age);
+    reply.headers(headers);
     return headers.etag && etagMatches(seen, String(headers.etag)) ? reply.code(304).removeHeader("content-type").send() : reply.send(body);
   });
 

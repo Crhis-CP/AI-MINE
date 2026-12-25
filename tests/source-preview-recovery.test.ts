@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
-import { requestSourcePreview, runSourcePreview, recoverSourcePreviews, SOURCE_PREVIEW_QUEUE, archiveSource } from "@amp/backend/admin/sources";
+import { requestSourcePreview, runSourcePreview, recoverSourcePreviews, SOURCE_PREVIEW_QUEUE } from "@amp/backend/admin/source-previews";
+import { archiveSource } from "@amp/backend/admin/sources";
 import { ensureQueue, stopBoss } from "@amp/backend/jobs/queue";
 import { grantDateFixture } from "./source-date-fixture.ts";
 
@@ -25,7 +26,7 @@ async function expire(id: number) {
 
 test("a killed single-connection worker is requeued once after lease expiry; permanent failures remain closed", async () => {
   const preview = await fixture();
-  const code = `import './tests/setup.ts'; import {runSourcePreview} from '@amp/backend/admin/sources';
+  const code = `import './tests/setup.ts'; import {runSourcePreview} from '@amp/backend/admin/source-previews';
     await runSourcePreview(process.argv[1],async()=>{console.log('ENTERED');await new Promise(()=>{});});`;
   const child = spawn(process.execPath, ["--input-type=module", "-e", code, String(preview.preview_id)], {
     env: { ...process.env, DATABASE_POOL_MAX: "1" },

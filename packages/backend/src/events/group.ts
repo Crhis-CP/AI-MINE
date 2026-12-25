@@ -1,9 +1,5 @@
+import { projectReportGroup } from "../publication/report-groups.ts";
 import { invalidateHistoricalBackgrounds } from "./historical-background-store.ts";
-export type { ReportGroupDecisionReader } from "@amp/contracts/site";
-export { readReportIdentityDecision, compareReportGroup } from "./report-groups.ts";
-export { recoverPendingGroupings } from "./recovery.ts";
-export type { HistoricalBackgroundReferencesReader } from "@amp/contracts/site";
-export { readHistoricalBackgroundReferences } from "./historical-background-store.ts";
 import { readGroupingAnalysis, groupingAnalysisHash, groupingScopeInputs } from "../enrichment/records.ts";
 import {
   readMaterialGrouping,
@@ -11,7 +7,6 @@ import {
   completeMaterialGrouping,
   failMaterialGrouping,
   confirmedGroupingMaterials,
-  resumeCompletedGroupingRecipe,
 } from "../content/grouping.ts";
 import { isModelRouteWaiting } from "../providers/model-fallback.ts";
 import { z } from "zod";
@@ -22,12 +17,13 @@ import {
   readGroupingEvidencePublications,
   readGroupingSelectionSnapshot,
   readConfirmedGroupingItems,
-  groupingSelectionCandidate,
   type GroupingSelectionSnapshot,
-} from "@amp/backend/publication/publish";
-import { newsRelationMaterials, newsMaterialBindings, lockNewsModelMaterials, lockMaterialForGrouping } from "@amp/backend/content/materials";
-import { prepareNewsFallback, lockNewsProcessingPermissions } from "../providers/news-fallback.ts";
-import { shutdownSignal } from "../jobs/queue.ts";
+} from "../publication/items.ts";
+import { groupingSelectionCandidate } from "@amp/backend/publication/publish";
+import { newsRelationMaterials, lockNewsModelMaterials, lockMaterialForGrouping } from "@amp/backend/content/materials";
+import { newsMaterialBindings } from "../content/bodies.ts";
+import { lockNewsProcessingPermissions } from "../providers/news-fallback.ts";
+import { shutdownSignal, ensureQueue, QUEUES } from "../jobs/queue.ts";
 // Event grouping. A report attaches to a fact, the same real-world occurrence, and
 // facts hang on a story, an occurrence with its direct developments. Recall: the same title-and-
 // summary embedding on both sides over the reports of the last 14 days, plus the same URL.
@@ -48,37 +44,26 @@ import { shutdownSignal } from "../jobs/queue.ts";
 // Recent facts left with one report get another pairwise look (remergeSingleReportFacts). Runs
 // serially (queue concurrency 1).
 import { IDENTITY_LEXICON } from "@amp/industry/taxonomy";
-import { modelFor } from "../editorial/models.ts";
+import { modelFor } from "../providers/capabilities.ts";
 import { sql, type Db, type Tx } from "../db.ts";
 import { newShortId, newUuid, sha256 } from "../lib/ids.ts";
 import { chatJson, ModelPostReceiptGuardError } from "../providers/llm.ts";
 import { offPeakWait } from "../providers/peak-hours.ts";
 import { BudgetExceededError, ReceiptBusyError, ReceiptUnknownError, completeReceipt } from "../providers/receipts.ts";
 import { embeddingsAvailable, ensureEmbeddings } from "../providers/embeddings.ts";
-import { isHistorical, STALE_ON_DISCOVERY_MS } from "../content/materials.ts";
-import { ensureQueue, QUEUES } from "../jobs/queue.ts";
-import { enqueueJob as enqueue } from "../jobs/module-queues.ts";
+import { isHistorical, STALE_ON_DISCOVERY_MS } from "../content/timeline.ts";
+import { enqueueJob as enqueue } from "../jobs/typed-queue.ts";
 import { publishArticleTx } from "../publication/publish.ts";
 import { mergeStoryInto } from "./merge.ts";
 import { keptApart, separated, separatedPairs } from "./story-merges.ts";
 import { pickRepresentative } from "../publication/representative.ts";
-import {
-  type DecisionCandidate,
-  type GroupRunInput,
-  assertGroupingInput,
-  finishGroupingTx,
-  manualDecision,
-  recordDecision,
-  recordSignal,
-  regroupStamp,
-} from "./grouping-store.ts";
-export { captureEventWithdrawal, GroupingSupersededError, participantKey } from "./grouping-store.ts";
-import { captureEventWithdrawal, GroupingSupersededError } from "./grouping-store.ts";
+import { type GroupRunInput, assertGroupingInput, finishGroupingTx, recordSignal, regroupStamp, GroupingSupersededError } from "./grouping-store.ts";
+import { type DecisionCandidate, manualDecision, recordDecision } from "./decisions.ts";
+import { captureEventWithdrawal } from "./withdrawal-capture.ts";
 
 /** Human standalone decision and membership removal share the caller's editorial transaction. */
 export async function detachArticleFromFactTx(tx: Tx, articleId: string, reason: string, actor: string) {
   await tx`SELECT pg_advisory_xact_lock(hashtext('withdrawal-membership'))`;
-  const { projectReportGroup } = await import("@amp/backend/publication/groups");
   await projectReportGroup({ articleId, projection: null }, tx);
   await captureEventWithdrawal(tx, articleId);
   await lockMaterialForGrouping(tx, articleId);
@@ -145,7 +130,6 @@ import {
 } from "../operations/lane-controls.ts";
 import {
   BATCH_SYSTEM,
-  BATCH_PROMPT_VERSION,
   GROUP_ARTICLE_CANDIDATES,
   GROUP_BODY_CHARS,
   GROUP_FULL_TEXT_CANDIDATES,
@@ -158,7 +142,6 @@ import {
   completeDecisions,
   PAIR_SYSTEM,
   PairSchema,
-  RELATE_PROMPT_VERSION,
   FACT_CONVERGENCE_VERSION,
   SIGNAL_SYSTEM,
   STORY_REVIEW_MIN_CONFIDENCE,
@@ -188,9 +171,10 @@ import {
   type ReportView,
   type Verdict,
 } from "./relate.ts";
+import { BATCH_PROMPT_VERSION, RELATE_PROMPT_VERSION } from "../editorial/prompt-versions.ts";
 
 import { EVENT_CONTINUATIONS, EVENT_CONTINUATION_OPTIONS } from "./queues.ts";
-export { EVENT_CONTINUATIONS, EVENT_CONTINUATION_OPTIONS } from "./queues.ts";
+import { relationInput } from "./relation-input.ts";
 
 /** Reports discovered this recently are candidates (keyed on discovery, so an old page found today still meets its peers). */
 const RECALL_DAYS = 14;
@@ -659,44 +643,6 @@ function selectionReport(row: GroupingSelectionSnapshot): ReportView {
 // ---------------------------------------------------------------------------
 // Judgement
 // ---------------------------------------------------------------------------
-
-export async function relationInput(reports: ReportView[], system: string, render: () => string, checkContext?: () => Promise<void>) {
-  const ids = [...new Set(reports.map((r) => r.articleId).filter((id): id is string => !!id))];
-  if (reports.some((report) => !report.articleId)) throw new Error("事件裁决缺少双方原材料身份");
-  const read = async () => {
-    await checkContext?.();
-    const originals = await newsRelationMaterials(ids);
-    const jurisdictions = await newsRelationJurisdictions(originals);
-    const reading = reports.filter((r) => r.publicationRevision !== undefined);
-    const selected = reading.length ? await readConfirmedGroupingItems(reading.map((r) => r.articleId!)) : [];
-    for (const r of reading) {
-      const current = selected.find((p) => p.article_id === r.articleId);
-      if (!current || current.publication_revision !== r.publicationRevision || current.material_revision !== r.revision)
-        throw new Error("已公开精选背景已变化，须重新判断");
-    }
-    return originals.map((m) => ({
-      ...m,
-      jurisdiction: jurisdictions.find((j) => j.id === m.id)?.jurisdiction ?? null,
-      ...(selected.some((p) => p.article_id === m.id) ? { publication: selected.find((p) => p.article_id === m.id) } : {}),
-    }));
-  };
-  const initial = await read();
-  for (const report of reports) {
-    const material = initial.find((m) => m.id === report.articleId);
-    if (!material) throw new Error("事件原材料已缺失");
-    if (report.revision !== undefined && report.revision !== material.revision) throw new Error("事件原材料已修订，须重新读取候选");
-    report.revision = material.revision;
-    report.dateVersion = material.source_date_version;
-    report.at = material.published_at;
-    report.sourceTimeLabel = material.source_time_label;
-    report.originalText = material.original_text.slice(0, GROUP_BODY_CHARS);
-    report.jurisdiction = material.jurisdiction;
-  }
-  const user = render();
-  const permit = await prepareNewsFallback({ root: shutdownSignal.signal, expected: initial, current: read, articles: initial });
-  if (!permit) throw new Error("事件原材料处理许可未证明");
-  return { user, fallbackPermit: permit({ system, user }) };
-}
 
 async function judgeBatch(articleId: string, query: ReportView, cands: CandidateView[], reading: ReadingContext[]) {
   query.articleId = articleId;
@@ -1522,33 +1468,11 @@ export interface GroupOptions {
   force?: boolean;
 }
 
-/** A newly nominated archive needs the formal coverage path, while human grouping remains authoritative. */
-export async function deferHistoricalSelection(articleId: string, revision: number, analysisHash: string, db: Db) {
-  if (await manualDecision(db, articleId)) return false;
-  const [decision] = await db<{ input_revision: number | null; verdict: string; input_manifest: Record<string, unknown> | null }[]>`
-    SELECT input_revision,verdict,input_manifest FROM grouping_decisions WHERE article_id=${articleId} ORDER BY id DESC LIMIT 1`;
-  const manifest = decision?.input_manifest;
-  if (
-    decision?.input_revision === revision &&
-    decision.verdict === "historical" &&
-    manifest?.materialRevision === revision &&
-    manifest.analysisHash === analysisHash &&
-    Array.isArray(manifest.reports) &&
-    Array.isArray(manifest.candidates)
-  )
-    return false;
-  // Only a model-free completion is resumed. An unproved paid pointer cannot admit a selected seat.
-  // The existing pending sweep enqueues this CAS; the old decision and any paid receipt stay intact.
-  await resumeCompletedGroupingRecipe({ id: articleId, revision, receipt_id: null }, db);
-  return true;
-}
-
 export async function requestArticleRegroup(articleId: string, db: Db = sql): Promise<boolean> {
   if (db === sql) return sql.begin((tx) => requestArticleRegroup(articleId, tx));
   await db`SELECT pg_advisory_xact_lock(hashtext('withdrawal-membership'))`;
   const material = await readMaterialGrouping(articleId, db);
   if (!material) return false;
-  const { projectReportGroup } = await import("@amp/backend/publication/groups");
   await projectReportGroup({ articleId, projection: null }, db);
   await captureEventWithdrawal(db, articleId);
   await db`DELETE FROM grouping_overrides WHERE article_id=${articleId}`;

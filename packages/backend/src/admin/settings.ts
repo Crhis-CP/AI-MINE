@@ -2,12 +2,9 @@
 // never back-filled) and per-service request budgets (the circuit breaker paid calls check before sending).
 import { sql } from "../db.ts";
 import { ACCOUNT_OUT_SQL } from "../providers/provider-errors.ts";
-import { invalidInput } from "./invalid.ts";
-import { audit, requireOwner, type AdminPrincipal } from "./auth.ts";
-export { monthlyUsageReports } from "../operations/usage-monthly.ts";
-
-export { listTargets, setTargetEnabled } from "@amp/backend/notify/deliver";
-export { listTargetScopes, setTargetScope } from "../notify/scopes.ts";
+import { invalidInput } from "../lib/invalid.ts";
+import { audit } from "../identity/audit.ts";
+import { type AdminPrincipal, requireOwner } from "../identity/access.ts";
 
 export async function listBudgets() {
   return sql`
@@ -37,9 +34,3 @@ export async function updateBudget(
     return after;
   });
 }
-
-export { listLaneControls, changeOwnerLaneControls, LaneControlConflict } from "../operations/lane-controls.ts";
-
-export { usageProtectionOverview, changeUsageProtection, changeUsagePrice, recoverUsageBreaker, type UsageOwnerGuard } from "./usage-protection.ts";
-export { readManagedSiteInformation, saveSiteInformation } from "../publication/site-information.ts";
-export { protectedSiteInformation } from "../site/protected-information.ts";

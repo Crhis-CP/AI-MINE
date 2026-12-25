@@ -1,11 +1,12 @@
-import { isReportWithdrawn } from "@amp/backend/publication/reports";
+import { isReportWithdrawn } from "@amp/backend/publication/withdrawals";
 import { PolicyReport, PolicyReportCard, type PolicyCard } from "@amp/contracts/http/public";
 import { SITE } from "@amp/industry/site";
 import { sql } from "@amp/backend/db";
 import { config } from "@amp/backend/config";
 import { sha256, stableJson } from "@amp/backend/lib/ids";
 import { encodeCursor, decodeCursor, queryBinding } from "@amp/backend/lib/cursor";
-import { policyPublicMembers, PolicyReadError } from "./read.ts";
+import { policyPublicMembers } from "./read.ts";
+import { PolicyReadError } from "./current.ts";
 import { readerCoverageNote } from "./reader-copy.ts";
 
 type Query = { edition?: number; jurisdiction?: string; theme?: string; cursor?: string; limit: number };

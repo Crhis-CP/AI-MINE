@@ -5,12 +5,9 @@ import { weeklySelectedCount } from "../publication/items.ts";
 import { sourceWeeklyCounts, sourceHealth, SOURCE_PROBLEMS, rhythmText } from "../sources/health.ts";
 import { sendAlert } from "../notify/feishu.ts";
 import { serverModules } from "../modules.ts";
-import { previousRecordedRun } from "../admin/runs.ts";
+import { previousRecordedRun } from "./run-context.ts";
 import { z } from "zod";
 import { addDays, beijingDate } from "@amp/contracts/time";
-
-export { usageWeekly } from "./usage-weekly.ts";
-export { usageMonthly } from "./usage-monthly.ts";
 
 const pct = (a: number, b: number) => (b ? `${a >= b ? "+" : ""}${(((a - b) / b) * 100).toFixed(0)}%` : "—");
 const n = (v: number) => v.toLocaleString("en-US");
@@ -85,5 +82,3 @@ export async function sourceHealthWeekly(now = Date.now()) {
   await sendAlert("📊 信源周报", lines);
   return { failing: counts.failing, silent, overdue };
 }
-
-export { usageProtectionTick, deliverUsageProtectionEvents } from "./usage-protection.ts";

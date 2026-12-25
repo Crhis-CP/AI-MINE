@@ -3,7 +3,8 @@ import { readFile } from "node:fs/promises";
 import { Writable } from "node:stream";
 import { createInterface } from "node:readline/promises";
 import { initializeDb, closeDb } from "@amp/backend/db";
-import { passwordLogin, sessionPrincipal, SESSION_COOKIE, endSession } from "@amp/backend/admin/auth";
+import { sessionPrincipal, SESSION_COOKIE, endSession } from "@amp/backend/admin/auth";
+import { namedPasswordLogin } from "@amp/backend/admin/accounts";
 import { approveModelRoute, revokeModelRouteApproval } from "../packages/backend/src/providers/model-fallback-quality.ts";
 let muted = false;
 const output = new Writable({
@@ -28,7 +29,7 @@ try {
   let password = await cli.question("");
   muted = false;
   process.stdout.write("\n");
-  const session = await passwordLogin(password, "/admin/models", "controlled-route-qualification", login, "controlled-route-qualification");
+  const session = await namedPasswordLogin(login, password, "/admin/models", "controlled-route-qualification", "controlled-route-qualification");
   password = "";
   cookie = `${SESSION_COOKIE}=${session.token}`;
   const principal = await sessionPrincipal(cookie);

@@ -1,5 +1,5 @@
 import { modelBudgetService, ensureModelBudget } from "../providers/model-budget.ts";
-import { hasAssignedBackup } from "./model-fallback.ts";
+import { hasAssignedBackup } from "../providers/model-configuration.ts";
 import { environmentValue } from "../config.ts";
 import { randomUUID } from "node:crypto";
 import type { z } from "zod";
@@ -9,12 +9,12 @@ import {
   ModelConnectionUpdate,
   ModelConnectionDisable,
   ModelConnectionProbe,
-  ModelProbeRecord,
   ModelRouteChange,
 } from "@amp/contracts/http/private";
 import { sql, type Db } from "../db.ts";
-import { audit, actorOf, requireCapability, requireOwner, type AdminPrincipal } from "./auth.ts";
-import { capabilities, invalidateModelCache } from "../editorial/models.ts";
+import { audit } from "../identity/audit.ts";
+import { actorOf, type AdminPrincipal, requireCapability, requireOwner } from "../identity/access.ts";
+import { capabilities } from "../providers/capabilities.ts";
 import {
   modelConfigurationHash,
   connectionRow,
@@ -24,6 +24,7 @@ import {
   registeredModelId,
   ModelRegistryConflict,
   ModelConnectionUnavailable,
+  modelProbeRecord,
 } from "../providers/model-registry.ts";
 import { sealModelSecret, modelStorageReady } from "../providers/model-vault.ts";
 import { requireRuntimeRunning } from "../operations/lane-controls.ts";
@@ -128,23 +129,6 @@ export async function disableModelConnection(id: string, input: unknown, princip
     return record;
   });
 }
-export async function modelProbeRecord(id: string, db: Db = sql) {
-  const [row] = await db<
-    {
-      id: string;
-      connection_id: string;
-      revision: number;
-      lane: string;
-      status: string;
-      detail: string | null;
-      receipt_id: string | null;
-      created_at: Date;
-      finished_at: Date | null;
-    }[]
-  >`SELECT id,connection_id,revision,lane,status,detail,receipt_id::text,created_at,finished_at FROM ai.model_connection_tests WHERE id=${id}`;
-  if (!row) throw new ModelConnectionUnavailable("连接测试不存在");
-  return ModelProbeRecord.parse({ ...row, created_at: row.created_at.toISOString(), finished_at: row.finished_at?.toISOString() ?? null });
-}
 export async function readModelConnectionProbe(id: string, principal: AdminPrincipal, guards = defaultGuards) {
   await guards.manage(principal, sql);
   return modelProbeRecord(id);
@@ -239,7 +223,6 @@ export async function assignRegisteredModel(capability: string, input: unknown, 
     );
     return output;
   });
-  invalidateModelCache();
   return result;
 }
 export async function modelRouteRevisions() {

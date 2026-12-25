@@ -3,9 +3,12 @@ import { addAbortListener } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { sql, type Db } from "../db.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
-import { enqueueJob as enqueue } from "../jobs/module-queues.ts";
-import { Conflict, readCurrentSourcePolicy, evaluateSourcePolicy, previewSource } from "./sources.ts";
-import { audit, requireOwner, type AdminPrincipal } from "./auth.ts";
+import { enqueueJob as enqueue } from "../jobs/typed-queue.ts";
+import { previewSource } from "../sources/preview.ts";
+import { Conflict } from "../sources/store.ts";
+import { readCurrentSourcePolicy, evaluateSourcePolicy } from "../sources/permission-store.ts";
+import { audit } from "../identity/audit.ts";
+import { type AdminPrincipal, requireOwner } from "../identity/access.ts";
 import type { SourceRow } from "../sources/types.ts";
 
 type SourceDraft = { id: number; kind: SourceRow["kind"]; config: Record<string, unknown>; config_hash: string };

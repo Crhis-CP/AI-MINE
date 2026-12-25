@@ -4,10 +4,12 @@ import { after, beforeEach, test } from "node:test";
 import { sql, closeDb, type Db } from "@amp/backend/db";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { fixture, queryQuote, oldQuote } from "./historical-background-fixture.ts";
-import { newsMaterialBindings } from "@amp/backend/content/materials";
-import { readGroupingEvidencePublications, replaceHistoricalBackgroundProjection } from "@amp/backend/publication/publish";
+import { newsMaterialBindings } from "@amp/backend/content/bodies";
+import { readGroupingEvidencePublications } from "@amp/backend/publication/items";
+import { replaceHistoricalBackgroundProjection } from "@amp/backend/publication/historical-background";
 import { detachArticleFromFactTx, requestArticleRegroup } from "@amp/backend/events/group";
-import { setVisibility, overrideFields, mergeStories, previewWithdrawal, actWithdrawal } from "@amp/backend/admin/content";
+import { setVisibility, overrideFields, mergeStories } from "@amp/backend/admin/content";
+import { previewWithdrawal, actWithdrawal } from "@amp/backend/editorial/withdrawals";
 import { HistoricalBackgroundConfirmation } from "@amp/contracts/site";
 import { sha256 } from "@amp/backend/lib/ids";
 

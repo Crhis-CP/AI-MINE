@@ -1,4 +1,4 @@
-import { originalPostAdmissionCondition, admissionReplacementSeats } from "./items.ts";
+import { originalPostAdmissionCondition, admissionReplacementSeats, categoryKeys, selectedCondition, type ItemRow } from "./items.ts";
 import { CURRENT_SOURCE_TIME, publicSourceTime, sourceInstant } from "./source-time.ts";
 import { isChineseOriginal, readableTranslation, readablePartialTranslation, type StoredTranslation } from "../editorial/translation-readiness.ts";
 // RSS feeds. GUID = article id (isPermaLink=false), <link> = the site's page, pubDate = source
@@ -12,10 +12,9 @@ import { linkBodyImages } from "../content/sanitize.ts";
 import { sql } from "../db.ts";
 import { escapeXml } from "../lib/text.ts";
 import { reportHeadline, reportIndex, reportLeadParagraph } from "./reports.ts";
-import { categoryKeys, selectedCondition, type ItemRow } from "./items.ts";
 import { dailyUrl, itemUrl, siteUrl } from "./links.ts";
 import { listPolicies } from "./policies.ts";
-import { readAllFactApiItems } from "./timeline.ts";
+import { readAllFactApiItems } from "./timeline-facts.ts";
 import { attachSourcePolicies } from "./reader-context.ts";
 import { publicPostSummary } from "./post-view.ts";
 import { machineItemDetail } from "./detail.ts";

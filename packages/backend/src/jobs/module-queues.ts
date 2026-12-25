@@ -26,8 +26,6 @@ export function workModuleQueues(boss: PgBoss): Promise<void> {
   );
 }
 
-export { enqueueJob, enqueueOn, work } from "./typed-queue.ts";
-
 /** Durable grouping waits belong to the queue module, including delayed and retrying jobs. */
 export async function activeGroupingArticleIds(db: Db = sql): Promise<string[]> {
   const rows = await db<{ id: string }[]>`SELECT DISTINCT data->>'articleId' AS id FROM pgboss.job

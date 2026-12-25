@@ -1,7 +1,7 @@
 import { POLICY_MODEL_BINDING_VERSION } from "../core/quality-binding.ts";
 import { runtimeControlSnapshot, assertRuntimeControl } from "@amp/backend/operations/lane-controls";
 import { sql, type Db } from "@amp/backend/db";
-import { newShortId } from "@amp/backend/lib/ids";
+import { newShortId, sha256, stableJson } from "@amp/backend/lib/ids";
 
 export async function policyPublicId(kind: string, internalId: string, db: Db = sql) {
   const [r] = await db<
@@ -23,9 +23,9 @@ import { provenFulltextCandidates } from "../domain/translation-memory.ts";
 import { matchingPolicyQuality } from "../domain/quality.ts";
 import { examQualification } from "../pipeline/exam/releases.ts";
 import { policyPublicationIdentity, lockPolicyPublicationHead } from "../core/public-state.ts";
-import { lockCurrentSourcePolicies, readSourceDateContext, readSourceProfile } from "@amp/backend/admin/sources";
-import { audit } from "@amp/backend/admin/auth";
-import { sha256, stableJson } from "@amp/backend/lib/ids";
+import { lockCurrentSourcePolicies } from "@amp/backend/sources/permission-store";
+import { readSourceDateContext, readSourceProfile } from "@amp/backend/sources/store";
+import { audit } from "@amp/backend/identity/audit";
 import { policyInterpretationQualityRecipe } from "../domain/references.ts";
 import { preparePolicyRelationships, savePolicyRelationships } from "../domain/relationship-links.ts";
 import { basicPolicy, listedAttachment, policyCard, readingBlock, type PublicIds } from "./policies-project.ts";

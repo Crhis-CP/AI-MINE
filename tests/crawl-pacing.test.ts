@@ -3,9 +3,11 @@ import "./setup.ts";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
-import { readSourceDateContext, readCurrentSourcePolicy, saveSourcePolicy } from "@amp/backend/admin/sources";
-import { crawlExternal, crawlFetch, crawlStep, withSourceCrawl, CrawlDeferred, CrawlBlocked } from "../packages/backend/src/acquisition/crawl.ts";
-import { saveRobots } from "../packages/backend/src/acquisition/pacing.ts";
+import { saveSourcePolicy } from "@amp/backend/admin/sources";
+import { readSourceDateContext } from "@amp/backend/sources/store";
+import { readCurrentSourcePolicy } from "@amp/backend/sources/permission-store";
+import { crawlExternal, crawlFetch, crawlStep, retryAfter, withSourceCrawl } from "../packages/backend/src/acquisition/crawl.ts";
+import { CrawlDeferred, CrawlBlocked, saveRobots } from "../packages/backend/src/acquisition/pacing.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
 import type { GuardedResponse } from "../packages/backend/src/lib/http-fetch.ts";
 
@@ -52,6 +54,22 @@ test("news and policy share durable host slots, Crawl-delay and sensitive profil
   a.config.crawlProfile = { sensitive: true };
   await drain(() => run(a));
   assert.equal(calls[2]! - calls[1]!, 10000);
+});
+
+test("a site is asked again after what it says, six hours at most", () => {
+  const now = new Date("2026-12-25T00:00:00Z");
+  for (const [said, seconds] of [
+    [null, 60],
+    ["soon", 60],
+    ["0", 0],
+    ["120", 120],
+    ["Fri, 25 Dec 2026 00:05:00 GMT", 300],
+    ["Fri, 25 Dec 2020 00:05:00 GMT", 0],
+    ["99999999", 21_600],
+    ["9".repeat(400), 21_600],
+    ["Fri, 31 Dec 9999 23:59:59 GMT", 21_600],
+  ] as const)
+    assert.equal((retryAfter(said, now).getTime() - now.getTime()) / 1000, seconds, String(said));
 });
 
 test("robots 503 and Retry-After defer without target requests; cached 404 permits only after host spacing", async () => {
@@ -367,7 +385,7 @@ test("a deferred extraction keeps its reason without using an attempt", async ()
   const a = await source();
   const { upsertMaterial } = await import("@amp/backend/content/materials");
   const { recordExtractDeferral } = await import("@amp/backend/jobs/content");
-  const { CrawlDeferred: Deferred } = await import("../packages/backend/src/acquisition/crawl.ts");
+  const { CrawlDeferred: Deferred } = await import("../packages/backend/src/acquisition/pacing.ts");
   const m = await upsertMaterial({
     sourceId: a.id,
     url: `${a.config.url}/waiting`,

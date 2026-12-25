@@ -1,21 +1,11 @@
 import type { FastifyInstance } from "fastify";
 import { routes } from "@amp/contracts/http/private";
-import {
-  selectionStandards,
-  selectionTool,
-  changeSelectionTool,
-  selectionSamples,
-  labelSelectionSample,
-  prefilterAuditView,
-  drawPrefilterAudit,
-  labelPrefilterAudit,
-  swipeDeck,
-  dealSwipeDeck,
-  answerSwipeCard,
-  reviewSelectionStandard,
-  confirmSelectionHoldout,
-  selectionRunEvidence,
-} from "@amp/backend/admin/selectbench";
+import { selectionStandards, reviewSelectionStandard, confirmSelectionHoldout } from "@amp/backend/admin/selectbench-records";
+import { selectionTool, changeSelectionTool } from "@amp/backend/admin/selectbench-state";
+import { selectionSamples, labelSelectionSample } from "@amp/backend/admin/selectbench-samples";
+import { prefilterAuditView, drawPrefilterAudit, labelPrefilterAudit } from "@amp/backend/admin/prefilter-audit";
+import { swipeDeck, dealSwipeDeck, answerSwipeCard } from "@amp/backend/admin/swipe";
+import { selectionRunEvidence } from "@amp/backend/admin/selectbench-evidence";
 import { adminHandler, type AdminHandler } from "./admin-auth.ts";
 import { sendProblem } from "../http/respond.ts";
 const handler = (fn: AdminHandler) =>

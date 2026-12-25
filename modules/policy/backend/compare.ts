@@ -11,7 +11,8 @@ import { Policy, PolicyComparison, type PolicyHistoryEntry } from "@amp/contract
 import type { z } from "zod";
 import { compareProvisions, PROVISION_RECIPE, type Provision, type ProvisionComparison } from "./core/provisions.ts";
 import { currentPolicyHeads } from "./core/public-state.ts";
-import { context, editions, eligible, ensureDocument, PolicyReadError, type Edition } from "./read.ts";
+import { ensureDocument } from "./read.ts";
+import { context, editions, eligible, PolicyReadError, type Edition } from "./current.ts";
 import { readerPolicy } from "./reader-copy.ts";
 
 type Entry = z.infer<typeof PolicyHistoryEntry>;

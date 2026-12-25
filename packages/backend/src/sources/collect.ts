@@ -11,28 +11,21 @@ import {
 // Collection run for one source: fetch listing → filter → store material → enqueue processing.
 // A failed fetch never advances the success cursor; the source's health reflects consecutive failures.
 import { sql } from "../db.ts";
-import {
-  identityKeyFor,
-  upsertMaterial,
-  PresentationMismatch,
-  materialDateHeads,
-  collectionDetails,
-  STALE_ON_DISCOVERY_MS,
-} from "@amp/backend/content/materials";
-import {
-  SourceCollectionPaused,
-  recordSourceCollectionSuccess,
-  readCurrentSourcePolicy,
-  evaluateSourcePolicy,
-  readSourceDateContext,
-} from "@amp/backend/admin/sources";
+import { identityKeyFor, upsertMaterial, collectionDetails } from "@amp/backend/content/materials";
+import { PresentationMismatch } from "../editorial/presentation.ts";
+import { materialDateHeads } from "../content/date-evidence.ts";
+import { STALE_ON_DISCOVERY_MS } from "../content/timeline.ts";
+import { SourceCollectionPaused, recordSourceCollectionSuccess, readSourceDateContext, deferSourceFetch } from "./store.ts";
+import { readCurrentSourcePolicy, evaluateSourcePolicy } from "./permission-store.ts";
 import { QUEUES } from "../jobs/queue.ts";
-import { enqueueJob as enqueue } from "../jobs/module-queues.ts";
-import { enqueueSourceFetch, collectionEnabled, type CollectionLane } from "../jobs/source-queues.ts";
+import { enqueueJob as enqueue } from "../jobs/typed-queue.ts";
+import { enqueueSourceFetch, type CollectionLane } from "../jobs/source-queues.ts";
+import { sourceCollectionEnabled as collectionEnabled } from "../config.ts";
 import { queueProcessing } from "../jobs/content.ts";
 import { BudgetExceededError } from "../providers/receipts.ts";
 import { fetchRss } from "./rss.ts";
-import { allowed, fetchDetail, fetchWebList, fetchWebListConditional, sourcePublishedAt, type DetailNeed } from "./web-list.ts";
+import { allowed, fetchDetail, fetchWebList, fetchWebListConditional, type DetailNeed } from "./web-list.ts";
+import { sourcePublishedAt } from "./published-at.ts";
 import { normalizeSourceLanguage, unsupportedConfig, sourceDateConfigHash } from "./config-keys.ts";
 import { fetchJsonList, fetchJsonListConditional } from "./json-list.ts";
 import { FetchError, type Candidate, type ListingValidator, type SourceRow } from "./types.ts";
@@ -517,8 +510,8 @@ export async function adaptIntervals(): Promise<{ updated: number }> {
   return { updated };
 }
 
-import { deferSourceFetch } from "@amp/backend/admin/sources";
-import { withSourceCrawl, crawlStep, crawlFulltextAllowed, CrawlDeferred, CrawlBlocked, CrawlObsolete } from "../acquisition/crawl.ts";
+import { withSourceCrawl, crawlStep, crawlFulltextAllowed } from "../acquisition/crawl.ts";
+import { CrawlDeferred, CrawlBlocked, CrawlObsolete } from "../acquisition/pacing.ts";
 async function pacedCollectSource(
   sourceId: string,
   opts: NonNullable<Parameters<typeof collectSource>[1]> & { crawlSessionId?: string } = {},
@@ -545,7 +538,3 @@ async function pacedCollectSource(
   }
 }
 export { pacedCollectSource as collectSource };
-
-export { directoryMaterialState, directoryCoverageEvidence } from "../acquisition/directory-read.ts";
-
-export { currentDirectoryMaterialMembership } from "../acquisition/directory-membership.ts";

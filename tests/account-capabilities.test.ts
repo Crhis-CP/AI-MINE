@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { sha256 } from "@amp/backend/lib/ids";
-import { sessionPrincipal, SESSION_COOKIE, requireCapability, requireOwner, currentCapability, AccountPermissionDenied } from "@amp/backend/admin/auth";
-import { lockAccountAccess } from "../packages/backend/src/admin/account-access.ts";
+import { sessionPrincipal, SESSION_COOKIE } from "@amp/backend/admin/auth";
+import { requireCapability, requireOwner, currentCapability, AccountPermissionDenied } from "@amp/backend/identity/access";
+import { lockAccountAccess } from "../packages/backend/src/identity/access.ts";
 import { publicRoleFixture } from "./public-role-fixture.ts";
 import { denied } from "./role-db-fixture.ts";
 

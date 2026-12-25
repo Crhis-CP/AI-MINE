@@ -8,18 +8,14 @@ import {
 // WeChat official accounts. Dajiala (极致了, a paid service) supplies each account's latest posts and
 // article bodies; every enabled account is checked once per source interval.
 import { sql } from "../db.ts";
-import { identityKeyFor, upsertMaterial, updateMaterialSourceDate, updateMaterialBodyRetry } from "@amp/backend/content/materials";
-import {
-  SourceCollectionPaused,
-  lockSourceCollectionActive,
-  recordSourceCollectionSuccess,
-  readCurrentSourcePolicy,
-  readSourceDateContext,
-} from "@amp/backend/admin/sources";
+import { identityKeyFor, upsertMaterial, updateMaterialBodyRetry } from "@amp/backend/content/materials";
+import { updateMaterialSourceDate } from "../content/date-evidence.ts";
+import { SourceCollectionPaused, lockSourceCollectionActive, recordSourceCollectionSuccess, readSourceDateContext } from "./store.ts";
+import { readCurrentSourcePolicy } from "./permission-store.ts";
 import { requireDateCollection } from "./collect.ts";
 import { observeSourceDate, previewSourceDate } from "./date-extraction.ts";
 import { QUEUES } from "../jobs/queue.ts";
-import { enqueueJob as enqueue } from "../jobs/module-queues.ts";
+import { enqueueJob as enqueue } from "../jobs/typed-queue.ts";
 import { queueProcessing } from "../jobs/content.ts";
 import { stripTags } from "../lib/text.ts";
 import { sanitizeBody } from "../content/sanitize.ts";

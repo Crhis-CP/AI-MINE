@@ -6,30 +6,22 @@ import { z } from "zod";
 import { config, credential, isProduction } from "../config.ts";
 import { identitySql as sql, type Db } from "../db.ts";
 import { sha256 } from "../lib/ids.ts";
-import { lockAccountAccess, readAccountAccess, requireOwner, AccountPermissionDenied } from "./account-access.ts";
+import { lockAccountAccess, readAccountAccess, requireOwner, AccountPermissionDenied, type AdminPrincipal } from "../identity/access.ts";
+import { audit } from "../identity/audit.ts";
 
 export const SESSION_COOKIE = isProduction ? "__Host-amp_admin" : "amp_admin";
 export const LOGIN_NONCE_COOKIE = isProduction ? "__Host-amp_login_nonce" : "amp_login_nonce";
 export const STATE_COOKIE = "amp_oauth_state";
 /** Administrator sessions and their cookies last 30 days. */
 export const SESSION_DAYS = 30;
+/** One that nobody used for this long is over before that. */
+const IDLE_DAYS = 7;
 /** Register this callback in the Feishu open platform when Feishu sign-in is used. */
 export const CALLBACK_URL = `${config.siteUrl}/api/auth/callback`;
 
 /** Feishu sign-in is offered only when its app is configured. */
 export function feishuLoginConfigured(): boolean {
   return !!credential("integrations", "FEISHU_LOGIN_APP_ID") && !!credential("integrations", "FEISHU_LOGIN_APP_SECRET");
-}
-
-export interface AdminPrincipal {
-  userId: number | null;
-  name: string;
-  csrf: string;
-  dev: boolean;
-  accessRevision?: number | null;
-  mustChangePassword?: boolean;
-  /** Set only while resolving an authenticated session; never accepted from an HTTP request body. */
-  legacySharedOperator?: boolean;
 }
 
 function secret(): string {
@@ -168,10 +160,10 @@ export async function completeLogin(code: string, state: string, stateCookie: st
   return { token, returnTo, userId: user!.id };
 }
 
-/** Legacy callers retain the reserved login name; explicit accounts never fall back to its environment password. */
-export async function passwordLogin(password: string, returnTo: string, userAgent: string | undefined, loginName = "admin@local", source = "internal") {
-  const { namedPasswordLogin } = await import("./accounts.ts");
-  return namedPasswordLogin(loginName, password, returnTo, userAgent, source);
+/** Whether this browser was signed in here before: it holds a session we gave, live or lapsed. */
+export async function knownBrowser(cookieHeader: string | undefined): Promise<boolean> {
+  const token = parseCookies(cookieHeader)[SESSION_COOKIE];
+  return !!token && (await sql`SELECT 1 FROM admin_sessions WHERE id_hash=${sha256(token)}`).length > 0;
 }
 
 export async function sessionPrincipal(cookieHeader: string | undefined): Promise<AdminPrincipal | null> {
@@ -182,7 +174,7 @@ export async function sessionPrincipal(cookieHeader: string | undefined): Promis
     >`
       WITH live AS (
        UPDATE admin_sessions s SET last_seen_at=now()
-       WHERE s.id_hash=${sha256(token)} AND s.expires_at>now()
+       WHERE s.id_hash=${sha256(token)} AND s.expires_at>now() AND coalesce(s.last_seen_at,s.created_at)>now()-${IDLE_DAYS} * interval '1 day'
         AND NOT EXISTS(SELECT 1 FROM identity.account_access a WHERE a.user_id=s.user_id AND NOT a.active)
        RETURNING s.user_id,s.csrf_token
       ) SELECT s.user_id, s.csrf_token, u.display_name AS name, u.email,access.revision AS access_revision,access.must_change_password FROM live s JOIN admin_users u ON u.id = s.user_id
@@ -208,37 +200,6 @@ export async function endSession(cookieHeader: string | undefined) {
   if (token) await sql`DELETE FROM admin_sessions WHERE id_hash = ${sha256(token)}`;
 }
 
-/** Every manual change: who, when, what, why. */
-export async function audit(
-  actor: string,
-  action: string,
-  subject: string | null,
-  reason: string | null,
-  before: unknown,
-  after: unknown,
-  requestId?: string,
-  db: Db = sql,
-) {
-  await db`INSERT INTO audit_log (actor, action, subject, reason, before, after, request_id)
-            VALUES (${actor}, ${action}, ${subject}, ${reason}, ${before === null || before === undefined ? null : db.json(before as never)},
-                    ${after === null || after === undefined ? null : db.json(after as never)}, ${requestId ?? null})`;
-}
-
-export function actorOf(p: AdminPrincipal): string {
-  return p.dev ? `dev:${p.name}` : `admin:${p.userId}`;
-}
-
-export { currentCapability, requireCapability, requireOwner, AccountPermissionDenied } from "./account-access.ts";
-
-export { listAccounts, currentAccount, createAdministrator, changeAdministrator, changeOwnPassword, passwordLoginAvailable } from "./accounts.ts";
-export { issueLoginNonce, consumeLoginNonce, AccountRateLimited, AccountLoginVerification } from "./account-login.ts";
-
-/** A bounded existence check for a trusted, named owner decision; never returns audit payloads. */
-export async function auditActionExists(actor: string, action: string, db: Db = sql) {
-  const [row] = await db`SELECT 1 FROM audit_log WHERE actor=${actor} AND action=${action} LIMIT 1`;
-  return !!row;
-}
-
 /** Owner-only audit reads hold the account fence through the complete query. */
 export async function readOwnerAudit(principal: AdminPrincipal, filters: { subject?: string; action?: string; page: number }) {
   return sql.begin(async (tx) => {
@@ -257,40 +218,4 @@ export async function requireActiveAdmin(principal: AdminPrincipal, db: Db) {
   await lockAccountAccess(db, principal.userId);
   const access = await readAccountAccess(principal.userId, db);
   if (!access?.active || access.must_change_password || access.revision !== principal.accessRevision) throw new AccountPermissionDenied();
-}
-
-/** Read only this actor's matching command result; used inside the caller's serialized mutation. */
-export async function previousAuditedCommand(actor: string, action: string, subject: string, requestId: string, db: Db = sql) {
-  const [row] = await db<{ after: unknown }[]>`SELECT after FROM audit_log
-    WHERE actor=${actor} AND action=${action} AND subject=${subject} AND request_id=${requestId} ORDER BY id DESC LIMIT 1`;
-  return row ? { result: row.after } : null;
-}
-
-/** How many of this actor's `action` records a subject has since its latest `since` record; never returns payloads. */
-export async function auditedCommandsSince(actor: string, action: string, subject: string, since: string, db: Db = sql): Promise<number> {
-  const [row] = await db<{ n: number }[]>`SELECT count(*)::int AS n FROM audit_log
-    WHERE subject=${subject} AND actor=${actor} AND action=${action}
-      AND id > coalesce((SELECT max(id) FROM audit_log WHERE subject=${subject} AND actor=${actor} AND action=${since}), 0)`;
-  return row?.n ?? 0;
-}
-
-/** Who last changed this field of a subject, and when; never returns payloads. */
-export async function lastChangeOf(subject: string, field: string, db: Db = sql): Promise<{ actor: string; at: Date } | null> {
-  const [row] = await db<{ actor: string; at: Date }[]>`SELECT actor,created_at AS at FROM audit_log
-    WHERE subject=${subject} AND after->${field} IS NOT NULL ORDER BY id DESC LIMIT 1`;
-  return row ?? null;
-}
-
-/** Model settings read their own switch history through the audit owner. */
-export async function modelSwitchHistory() {
-  return sql<{ at: Date; actor: string; subject: string; reason: string | null; before: unknown; after: unknown }[]>`
-    SELECT created_at AS at,actor,subject,reason,before,after FROM audit_log
-    WHERE action='models.switch' ORDER BY created_at DESC LIMIT 30`;
-}
-
-/** Health reports need only the repair time, never audit payloads. */
-export async function presentationRefreshTimes(articleIds: string[]) {
-  if (!articleIds.length) return [];
-  return sql<{ subject: string; at: Date }[]>`SELECT subject,max(created_at) AS at FROM audit_log
-    WHERE action='content.presentation.updated' AND subject=ANY(${articleIds.map((id) => `content:${id}`)}::text[]) GROUP BY subject`;
 }

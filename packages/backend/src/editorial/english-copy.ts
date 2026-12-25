@@ -13,7 +13,7 @@ import { requireRuntimeRunning, assertRuntimeControl } from "../operations/lane-
 import { shutdownSignal } from "../jobs/queue.ts";
 import { readEnglishCopy } from "../enrichment/records.ts";
 import { englishCopyCandidate, type EnglishCopyCandidate } from "../publication/publish.ts";
-import { modelFor } from "./models.ts";
+import { modelFor } from "../providers/capabilities.ts";
 import { promptText } from "./prompts.ts";
 import { englishCopyRecipe } from "./english-copy-input.ts";
 

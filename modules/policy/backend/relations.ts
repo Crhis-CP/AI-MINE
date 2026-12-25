@@ -1,7 +1,7 @@
 import { citationKey } from "./core/ar-instruments.ts";
 import type { Policy, PolicyCard } from "@amp/contracts/http/public";
 import { sql } from "@amp/backend/db";
-import { type policyCurrentPublicRecords, policyPublicRecordsOf, PolicyReadError } from "./read.ts";
+import { type policyCurrentPublicRecords, policyPublicRecordsOf, PolicyReadError } from "./current.ts";
 
 type PublicRecord = Awaited<ReturnType<typeof policyCurrentPublicRecords>>[number];
 /** A request's own reading; without one, the shared current snapshot. */

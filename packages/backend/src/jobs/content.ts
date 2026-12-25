@@ -1,6 +1,6 @@
 import { applyPresentationRefresh } from "../admin/content-presentation.ts";
-import { manualProcessingExclusions } from "@amp/backend/admin/content";
-import { audit, previousAuditedCommand } from "../admin/auth.ts";
+import { manualProcessingExclusions, beginMaterialGrouping, EDITORIAL_RESUME_PENDING } from "../content/grouping.ts";
+import { audit, previousAuditedCommand } from "../identity/audit.ts";
 import { isModelRouteWaiting, modelRouteWaitSeconds } from "../providers/model-fallback.ts";
 import { RuntimeControlPaused, RuntimeControlStale, runtimeControlSnapshot, assertRuntimeControl } from "../operations/lane-controls.ts";
 // Content processing: body extraction when the source needs it → analysis → publish → event grouping.
@@ -16,23 +16,20 @@ import { sql, type Db } from "../db.ts";
 import { extractArticleBody, pageFetchable } from "../content/extract.ts";
 import { AnalysisInterruptedError } from "../editorial/analyze.ts";
 import { analyzeArticle } from "../editorial/analyze-article.ts";
-import { isHistorical, readCurrentBody, resetMaterialProcessing } from "../content/materials.ts";
-import { recordedMaterialWaits, readGroupingAnalysis } from "../enrichment/records.ts";
-import { beginMaterialGrouping, EDITORIAL_RESUME_PENDING } from "../content/grouping.ts";
-import { captureEventWithdrawal, removeAutomaticDateMembership } from "../events/group.ts";
-import {
-  readSourceDateContext,
-  readCurrentSourcePolicy,
-  evaluateSourcePolicy,
-  lockSourceCollectionActive,
-  SourceCollectionPaused,
-} from "@amp/backend/admin/sources";
+import { isHistorical } from "../content/timeline.ts";
+import { readCurrentBody } from "../content/bodies.ts";
+import { resetMaterialProcessing } from "../content/date-correction.ts";
+import { recordedMaterialWaits, readGroupingAnalysis, readEnglishCopy } from "../enrichment/records.ts";
+import { captureEventWithdrawal } from "../events/withdrawal-capture.ts";
+import { removeAutomaticDateMembership } from "../events/group.ts";
+import { readSourceDateContext, lockSourceCollectionActive, SourceCollectionPaused } from "../sources/store.ts";
+import { readCurrentSourcePolicy, evaluateSourcePolicy } from "../sources/permission-store.ts";
 import { bodyReadingKey } from "../content/body-reading-key.ts";
 import { usableSourceText } from "../lib/text.ts";
-import { publishArticle, prepareTranslationRun, articleWithdrawalHeld, englishCopyCandidate, refreshEnglishCopy } from "../publication/publish.ts";
+import { publishArticle, prepareTranslationRun, englishCopyCandidate, refreshEnglishCopy } from "../publication/publish.ts";
+import { articleWithdrawalHeld } from "../publication/withdrawals.ts";
 import { LIVE_TRANSLATION_DAYS, englishCopyDeferralOptions, translationDeferralOptions, translationPeakWait } from "../editorial/translation-schedule.ts";
 import { writeEnglishCopy } from "../editorial/english-copy.ts";
-import { readEnglishCopy } from "../enrichment/records.ts";
 import { translationQuotaWait } from "../editorial/translation-quota.ts";
 import { ACCOUNT_OUT_SQL, accountOutOfMoney } from "../providers/provider-errors.ts";
 import { BudgetExceededError, ProviderRejectedError, ReceiptBusyError, ReceiptUnknownError } from "../providers/receipts.ts";
@@ -50,7 +47,7 @@ import {
   settleShortBody,
 } from "./body-reread.ts";
 import { ensureQueue, QUEUES, shutdownSignal } from "./queue.ts";
-import { enqueueJob as enqueue, work } from "./module-queues.ts";
+import { enqueueJob as enqueue, work } from "./typed-queue.ts";
 import { SELECTION } from "@amp/industry/selection";
 
 /** Minutes to wait after the n-th failed attempt; one more failure after the last ends in "failed". */
@@ -945,8 +942,7 @@ export async function recordExtractDeferral(articleId: string, error: CrawlDefer
 /** How the runs page groups failures: the message with ids and numbers masked. */
 export const failureGroupSql = () => sql`regexp_replace(left(coalesce(processing_error, '(no message)'), 120), '[0-9a-f]{8,}|[0-9]{4,}', '…', 'g')`;
 
-export { registerModelConnectionProbeJobs, runModelConnectionProbe, sweepModelConnectionProbes } from "../providers/model-probe.ts";
-import { CrawlDeferred, CrawlObsolete } from "../acquisition/crawl.ts";
+import { CrawlDeferred, CrawlObsolete } from "../acquisition/pacing.ts";
 
 /** Resolve legacy article jobs against their source before any processing or state write. */
 export async function articleJobLane(data: { articleId: string }) {

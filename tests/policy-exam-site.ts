@@ -4,7 +4,7 @@
 import { stub } from "./setup.ts";
 import assert from "node:assert/strict";
 import { after } from "node:test";
-import { CrawlDeferred } from "@amp/backend/acquisition/crawl";
+import { CrawlDeferred } from "@amp/backend/acquisition/pacing";
 import { config } from "@amp/backend/config";
 import { upsertMaterial } from "@amp/backend/content/materials";
 import { closeDb, sql } from "@amp/backend/db";

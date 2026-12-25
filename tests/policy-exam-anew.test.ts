@@ -25,8 +25,9 @@ import {
 import { Reply, stub } from "./setup.ts";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { CrawlDeferred } from "@amp/backend/acquisition/crawl";
-import { readCurrentSourcePolicy, saveSourcePolicy } from "@amp/backend/admin/sources";
+import { CrawlDeferred } from "@amp/backend/acquisition/pacing";
+import { readCurrentSourcePolicy } from "@amp/backend/sources/permission-store";
+import { saveSourcePolicy } from "@amp/backend/admin/sources";
 import { sql } from "@amp/backend/db";
 import { discoverPolicyWorkflows, policyWorkflowFailed } from "../modules/policy/backend/domain/automation.ts";
 import { runPolicyInterpretation } from "../modules/policy/backend/domain/interpretation-runtime.ts";

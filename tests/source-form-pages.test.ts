@@ -8,7 +8,8 @@ import { after, test } from "node:test";
 import { config } from "@amp/backend/config";
 import { guardedFetch } from "@amp/backend/lib/http-fetch";
 import { sourceDateConfigHash, unsupportedConfig } from "@amp/backend/sources/config-keys";
-import { fetchDetail, fetchWebList, fetchWebListConditional, throughForms } from "@amp/backend/sources/web-list";
+import { fetchDetail, fetchWebList, fetchWebListConditional } from "@amp/backend/sources/web-list";
+import { throughForms } from "@amp/backend/sources/form-address";
 
 const item = (id: string, date: string, version: string, label: string) =>
   `<li class="list-group-item"><strong>Tema:</strong>

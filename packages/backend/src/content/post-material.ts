@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { XPostData, MediaItem } from "./materials.ts";
+import type { XPostData, MediaItem } from "./bodies.ts";
 import { escapeHtml } from "../lib/text.ts";
 
 const url = z

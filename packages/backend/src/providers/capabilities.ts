@@ -4,7 +4,7 @@ import { environmentValue } from "../config.ts";
 // override, and an admin switch kept in settings (every switch is audited). Read for new work,
 // without a cross-process cache; a changed model does not re-judge historical results.
 import { sql, type Db } from "../db.ts";
-import { MODELS, modelSpecFor } from "../providers/llm.ts";
+import { MODELS, modelSpecFor } from "./model-presets.ts";
 import type { JobLane } from "@amp/contracts/jobs";
 
 export interface Capability {
@@ -105,10 +105,6 @@ async function overrides(db: Db = sql): Promise<Record<string, string>> {
     if (r.value?.model && (MODELS[r.value.model] || r.value.model.startsWith("registered:"))) map[r.key.slice("models.".length)] = r.value.model;
 
   return map;
-}
-
-export function invalidateModelCache() {
-  // Routing is read per new task; no cross-process stale cache.
 }
 
 /** The model a capability uses now: admin switch, else environment, else the code default. */

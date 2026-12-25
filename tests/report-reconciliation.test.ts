@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
 import { stopBoss, type getBoss } from "@amp/backend/jobs/queue";
-import { composeDaily, enqueuePendingReportCorrections, registerReportCorrectionJobs } from "@amp/backend/reports/compose";
+import { composeDaily } from "@amp/backend/reports/compose";
+import { enqueuePendingReportCorrections, registerReportCorrectionJobs } from "@amp/backend/reports/corrections";
 import { loadReport } from "@amp/backend/publication/reports";
 import { historyMaterial } from "./report-history-fixture.ts";
 

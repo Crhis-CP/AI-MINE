@@ -1,8 +1,7 @@
 import { identitySql as sql, type Db } from "../db.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { hashAccountPassword, verifyAccountPassword } from "./account-crypto.ts";
-import { requireOwner } from "./account-access.ts";
-import type { AdminPrincipal } from "./auth.ts";
+import { requireOwner, type AdminPrincipal } from "../identity/access.ts";
 
 class AccountCommandConflict extends Error {
   readonly code = "conflict";

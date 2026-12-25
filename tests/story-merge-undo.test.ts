@@ -9,8 +9,9 @@
 import "./setup.ts";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { actWithdrawal, contentChain, mergeStories, previewWithdrawal, undoStoryMergeAsAdmin } from "@amp/backend/admin/content";
-import { Conflict } from "@amp/backend/admin/sources";
+import { actWithdrawal, previewWithdrawal } from "@amp/backend/editorial/withdrawals";
+import { contentChain, mergeStories, undoStoryMergeAsAdmin } from "@amp/backend/admin/content";
+import { Conflict } from "@amp/backend/sources/store";
 import { closeDb, sql } from "@amp/backend/db";
 import { mergeStoryInto } from "../packages/backend/src/events/merge.ts";
 import { QUEUES, stopBoss } from "@amp/backend/jobs/queue";

@@ -1,8 +1,11 @@
 import { z } from "zod";
 import { sql, type Db } from "../db.ts";
 import { selectionMaterialSnapshot } from "@amp/backend/content/materials";
-import { buildScoreInput, loadAnalyzeInput, evaluationInputFingerprint, type AnalyzeInputArticle } from "@amp/backend/editorial/analyze";
-import { audit, type AdminPrincipal } from "./auth.ts";
+import { buildScoreInput } from "../editorial/analysis-requests.ts";
+import { loadAnalyzeInput, type AnalyzeInputArticle } from "../editorial/input.ts";
+import { evaluationInputFingerprint } from "../editorial/evaluation-input.ts";
+import { audit } from "../identity/audit.ts";
+import type { AdminPrincipal } from "../identity/access.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { SelectionLabel, SelectionLabelRequest, SelectionSamples } from "@amp/contracts/http/private";
 import { requireSelectionTool, selectionCommand, SelectionConflict } from "./selectbench-state.ts";

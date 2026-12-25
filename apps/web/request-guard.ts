@@ -5,7 +5,7 @@
 // visitor from monopolising the server and the database meanwhile.
 import { createHash, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
-import { rateLimitClient } from "@amp/contracts/http-policy";
+import { visitorNetwork } from "@amp/contracts/http-policy";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -161,7 +161,8 @@ export function clientHeaderName(env: Environment = process.env): string | null 
  * - CLIENT_IP_HEADER set and the request carries the CDN's secret, on a connection from our own proxy (a private
  *   address): the header's value. Without the secret the header is ignored, so a visitor reaching the origin
  *   directly cannot name another address (Codex 2026-11-07): it is counted by the address our proxy saw.
- * - Otherwise behind a trusted proxy: the last X-Forwarded-For entry (the address that proxy saw).
+ * - Otherwise behind a trusted proxy, itself on a private address: the last X-Forwarded-For entry (the address that
+ *   proxy saw).
  * - Otherwise: the connection's own address.
  * A private or loopback result is never limited: it is the proxy itself, or the server's own checks.
  */
@@ -172,17 +173,18 @@ export function clientAddress(
   secret: OriginSecret | null = null,
 ): { address: string; distinct: boolean } {
   const peer = req.socket.remoteAddress ?? "";
-  if (clientHeader && peer && privateAddress(peer) && fromOrigin(req, secret)) {
+  const inside = peer !== "" && privateAddress(peer);
+  if (clientHeader && inside && fromOrigin(req, secret)) {
     const raw = req.headers[clientHeader];
     const value = (Array.isArray(raw) ? raw[0] : raw)?.split(",")[0]?.trim() ?? "";
     if (!value || !isIP(value)) return { address: peer, distinct: false };
     return { address: value, distinct: !privateAddress(value) };
   }
-  const forwarded = String(req.headers["x-forwarded-for"] ?? "")
+  const last = String(req.headers["x-forwarded-for"] ?? "")
     .split(",")
-    .map((v) => v.trim())
-    .filter(Boolean);
-  const address = trustProxy && forwarded.length ? forwarded[forwarded.length - 1]! : peer;
+    .at(-1)!
+    .trim();
+  const address = trustProxy && inside && isIP(last) ? last : peer;
   return { address, distinct: address !== "" && !privateAddress(address) };
 }
 
@@ -235,7 +237,7 @@ export class RateLimiter {
   /** Counts one request; when over the limit, the seconds until the visitor's window ends. */
   take(address: string, bucket: Bucket): { ok: true } | { ok: false; retryAfter: number } {
     // An IPv6 visitor counts by its /64: it can pick any address inside it.
-    const key = `${bucket}|${rateLimitClient(address)}`;
+    const key = `${bucket}|${visitorNetwork(address)}`;
     const now = this.now();
     let window = this.windows.get(key);
     if (!window || now - window.start >= this.limits.windowMs) {
@@ -279,11 +281,18 @@ export function securityHeaders(siteUrl: string | undefined): Record<string, str
   return headers;
 }
 
+const REFUSALS = {
+  403: "Forbidden",
+  404: "Not found",
+  414: "URI too long",
+  429: "请求过于频繁，请稍后再试。Too many requests, please retry later.",
+};
+
 /** Answers a refused request: plain text, never cached, with the wait when it is a rate limit. */
-export function refuse(res: ServerResponse, status: 403 | 414 | 429, retryAfter?: number) {
+export function refuse(res: ServerResponse, status: keyof typeof REFUSALS, retryAfter?: number) {
   res.statusCode = status;
   res.setHeader("Content-Type", "text/plain; charset=utf-8");
   res.setHeader("Cache-Control", "private, no-store");
   if (retryAfter !== undefined) res.setHeader("Retry-After", String(retryAfter));
-  res.end(status === 429 ? "请求过于频繁，请稍后再试。Too many requests, please retry later." : status === 403 ? "Forbidden" : "URI too long");
+  res.end(REFUSALS[status]);
 }

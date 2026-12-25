@@ -19,7 +19,7 @@ import { translatePending } from "@amp/backend/editorial/translate";
 import { runAnalysisJob, runTranslationJob, sweepUnprocessed } from "@amp/backend/jobs/content";
 import { enqueue, QUEUES, stopBoss } from "@amp/backend/jobs/queue";
 import { publishArticle } from "@amp/backend/publication/publish";
-import { OFF_PEAK_WAIT } from "@amp/backend/providers/llm";
+import { OFF_PEAK_WAIT } from "@amp/backend/providers/peak-hours";
 import { SOURCE_PURPOSES } from "@amp/contracts/source-policy";
 import { translationDeferralOptions, translationPeakWait } from "../packages/backend/src/editorial/translation-schedule.ts";
 import { changeOwnerLaneControls, listLaneControls } from "../packages/backend/src/operations/lane-controls.ts";

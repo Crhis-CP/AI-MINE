@@ -10,7 +10,7 @@ import { categoryFilterKeys, isCategoryFilterKey, toPublicApiCategory, type Cate
 import { LEGACY_MINING_CATEGORY_KEYS, LEGACY_MINING_CATEGORY_TARGETS, isLegacyMiningCategoryKey } from "@amp/contracts/mining-taxonomy";
 import { addDays, beijingMidnight } from "@amp/contracts/time";
 import { AUTOMATIC_BACKFILL_REASONS } from "../content/timeline.ts";
-import type { XPostData } from "../content/materials.ts";
+import type { XPostData } from "../content/bodies.ts";
 import type { FeedItemSummary, ItemSummary, SourceKind } from "@amp/contracts/site";
 import { sql, type Db, type Tx } from "../db.ts";
 import { SELECTION } from "@amp/industry/selection";

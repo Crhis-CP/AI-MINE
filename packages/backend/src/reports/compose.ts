@@ -2,13 +2,11 @@ import { arrangeDaily } from "./arrangement.ts";
 import { dailyEdition, periodEntries } from "./edition.ts";
 import { dailyDraft, periodContent } from "./draft.ts";
 import { reportCandidateRows } from "@amp/backend/publication/groups";
-export { newsReportWithdrawalSnapshot } from "./references.ts";
 // Daily, weekly and monthly reports. Windows are Beijing calendar based and written into the report;
 // missed schedule points are caught up; regeneration creates a revision. The editors' prompts are in
 // the industry pack (industry/prompts/report-*.md), the sections follow its categories.
-import { EDITION_TIMES } from "@amp/industry/site";
-import { modelFor } from "../editorial/models.ts";
-import { addDays, beijingDate, beijingTime, isoWeekLabel, isoWeekRange } from "@amp/contracts/time";
+import { modelFor } from "../providers/capabilities.ts";
+import { addDays, isoWeekLabel, isoWeekRange } from "@amp/contracts/time";
 import { sql } from "../db.ts";
 import { completeReceipt } from "../providers/receipts.ts";
 import { shutdownSignal } from "../jobs/queue.ts";
@@ -16,10 +14,9 @@ import { assertRuntimeControl, requireRuntimeRunning, runtimeControlSnapshot, ty
 
 import { writePeriod } from "./period-writing.ts";
 import { firstScheduledDaily, preserveReportCalendar, requestReportDependents } from "./revision-state.ts";
-import { dependentPeriods, periodWindow } from "./periods.ts";
+import { dependentPeriods, periodWindow, editionTime, dueDaily, dueWeekly, dueMonthly } from "./periods.ts";
 import { storedReportEntries, type StoredReportContent } from "./references.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
-export { REPORT_VERSION, PeriodSchema, periodPrompt, writePeriod } from "./period-writing.ts";
 
 export interface ReportEntry {
   itemId: string;
@@ -209,22 +206,6 @@ export async function periodReportQualification(kind: "weekly" | "monthly", key:
   const next = Number(match[2]) === 12 ? `${Number(match[1]) + 1}-01-01` : `${match[1]}-${String(Number(match[2]) + 1).padStart(2, "0")}-01`;
   return periodQualification(start, addDays(next, -1));
 }
-
-export const editionTime = (date: string) => new Date(`${date}T${EDITION_TIMES.daily}:00+08:00`);
-export function dueDaily(now = new Date()) {
-  const today = beijingDate(now);
-  return beijingTime(now) >= EDITION_TIMES.daily ? today : addDays(today, -1);
-}
-export function dueWeekly(now = new Date()) {
-  const today = beijingDate(now),
-    weekday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
-  return isoWeekLabel(addDays(today, -weekday - (weekday > 0 || beijingTime(now) >= EDITION_TIMES.weekly ? 7 : 14)));
-}
-export function dueMonthly(now = new Date()) {
-  const [year, month, day] = beijingDate(now).split("-").map(Number) as [number, number, number];
-  const index = year * 12 + month - 1 - (day > 1 || beijingTime(now) >= EDITION_TIMES.monthly ? 1 : 2);
-  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
-}
 const nextMonth = (key: string) => {
   const [year, month] = key.split("-").map(Number) as [number, number];
   return month === 12 ? `${year + 1}-01` : `${year}-${String(month + 1).padStart(2, "0")}`;
@@ -310,13 +291,3 @@ export async function catchUpReports(now = new Date(), limit = 8): Promise<{ gen
   if (failed.length) throw new Error(`reports: ${failed.join(", ")} failed; ${generated.join(", ")} written`);
   return { generated };
 }
-
-export {
-  ensureReportCorrectionQueue,
-  correctNewsReport,
-  registerReportCorrectionJobs,
-  enqueuePendingReportCorrections,
-  invalidateReportCorrections,
-  REPORT_CORRECTION_QUEUE,
-} from "./corrections.ts";
-export { managedReports, requestManagedReport } from "./management.ts";

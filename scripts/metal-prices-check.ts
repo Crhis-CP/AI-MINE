@@ -1,10 +1,10 @@
 // Read-only by default. Production use in the worker container requires the Owner's approval for each run.
 import { parseArgs } from "node:util";
 import { closeDb, initializeDb } from "@amp/backend/db";
-import { refreshMetalPrices } from "@amp/backend/jobs/publication";
+import { refreshMetalPrices } from "@amp/backend/publication/metal-prices/refresh";
 import { recordRun } from "@amp/backend/jobs/queue";
-import { readMetalPriceRuns } from "@amp/backend/operations/alerts";
-import type { MetalPriceSourceRecord } from "@amp/backend/operations/alerts";
+import { readMetalPriceRuns } from "@amp/backend/operations/metal-price-runs";
+import type { MetalPriceSourceRecord } from "@amp/backend/operations/metal-price-runs";
 
 /** What the refresh adds to a period's record for series held alone after a jump, and their release or discard. */
 type Decided = {

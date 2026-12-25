@@ -1,18 +1,19 @@
 import { sql, type Db } from "../db.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { withdrawalEventMembers, invalidateWithdrawalStories } from "../events/group.ts";
-import { newsReportWithdrawalSnapshot, invalidateReportCorrections } from "@amp/backend/reports/compose";
+import { newsReportWithdrawalSnapshot } from "../reports/references.ts";
+import { invalidateReportCorrections } from "../reports/corrections.ts";
 import {
   applyWithdrawalProjection,
   policyReportWithdrawalSnapshot,
   projectedWithdrawalMembers,
   withdrawalIdentity,
-  publishArticleTx,
   type WithdrawalTarget,
-} from "@amp/backend/publication/publish";
-import { audit } from "../admin/auth.ts";
-import { Conflict } from "../admin/sources.ts";
-import { enqueueJob as enqueue } from "../jobs/module-queues.ts";
+} from "../publication/withdrawals.ts";
+import { publishArticleTx } from "@amp/backend/publication/publish";
+import { audit } from "../identity/audit.ts";
+import { Conflict } from "../sources/store.ts";
+import { enqueueJob as enqueue } from "../jobs/typed-queue.ts";
 
 type Active = { id: number; member_ids: string[]; reason: string; created_at: Date };
 async function snapshot(target: WithdrawalTarget, db: Db) {

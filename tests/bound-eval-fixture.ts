@@ -1,6 +1,7 @@
 import { sql } from "@amp/backend/db";
 import { upsertMaterial } from "@amp/backend/content/materials";
-import { loadAnalyzeInput, evaluationInputFingerprint } from "@amp/backend/editorial/analyze";
+import { loadAnalyzeInput } from "@amp/backend/editorial/input";
+import { evaluationInputFingerprint } from "@amp/backend/editorial/evaluation-input";
 import { sha256 } from "@amp/backend/lib/ids";
 import { ensureModelSourceFixture } from "./model-source-fixture.ts";
 

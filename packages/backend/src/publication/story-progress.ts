@@ -3,7 +3,8 @@
 import type { StoryProgress } from "@amp/contracts/site";
 import { sql, type Db } from "../db.ts";
 import { readHistoricalBackground } from "./historical-background.ts";
-import { developmentTitle, originalPostAffectedStories, readStoryReportLines, storiesWithdrawalAffected, storyLine } from "./stories.ts";
+import { developmentTitle, readStoryReportLines, storyLine } from "./story-lines.ts";
+import { originalPostAffectedStories, storiesWithdrawalAffected } from "./withdrawals.ts";
 
 export interface ProgressCard {
   id: string;

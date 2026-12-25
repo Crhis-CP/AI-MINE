@@ -21,12 +21,14 @@
 | 刷流量、扫漏洞 | CDN 在前；唯一公开入口按访客限次（每分钟页面 240、接口 600、写入 30）、限网址长度；公开页缓存 30 秒；限次要在生产 `.env` 里配好 CDN 的客户端地址头和共享密钥（或 `RATE_LIMIT=on`）才生效 | `apps/web/request-guard.ts` |
 | 绕过 CDN、冒充访客地址 | 只信 CDN 带着共享密钥送来的客户端地址 | `apps/web/request-guard.ts` |
 | 从公开面摸进后台 | 按主机名和路径分流；后台响应一律不缓存 | `apps/web/host-policy.ts` |
-| 猜后台口令 | 算口令之前先限次；一次性登录票据；停用账号就撤掉它的会话 | `packages/backend/src/admin/account-login.ts` |
+| 猜后台口令、故意输错把账号锁住 | 算口令之前先限次：同一个网络在一个账号上 15 分钟最多 5 次；一个账号被各处合起来试满 100 次，就只认登录过后台的浏览器，直到平静下来；一次性登录票据；7 天没用、重新登录、停用账号都会让会话作废 | `packages/backend/src/admin/account-login.ts` |
+| 用一个请求拖垮整站 | 请求体默认最多 256 KB，更大的只收登录后的；抢着画分享图、搜索的排队，满了就请对方稍后再来；一条查询最多跑 60 秒（后台任务 15 分钟） | `apps/api/src/app.ts`、`packages/backend/src/lib/turns.ts`、`packages/backend/src/process-config.ts` |
 | 借采集器访问内网（SSRF） | 每次连接时再核一次对方地址，内网、本机、元数据地址一律拒绝 | `packages/backend/src/lib/url.ts` |
 | 抓来的网页里夹带脚本 | 入库前清洗，页面有 CSP，外文 HTML 不原样输出 | `packages/backend/src/content` |
+| 抓来的坏网页、坏 PDF 把后台卡死 | 读网页的时间只随长度增加，嵌套过深的不读；PDF 在单独的进程里读，内存和时间都有上限；对方要求“过很久再来”最多听 6 小时 | `packages/backend/src/lib/text.ts`、`packages/backend/src/content/pdf-text.ts` |
 | 抓来的文章里写着给 AI 的指令 | 文章只当材料，不当指令；模型只产出候选，公开由程序判断；有专门的假稿子题库 | `packages/backend/src/editorial` |
 | 刷爆付费调用 | 读者的请求不直接调模型；非精选的外文稿被点开后排队翻译，每篇只译一次；每次付费先立回执再发；按分钟、小时、天限次；异常自动停 | `packages/backend/src/providers` |
-| 恶意依赖 | 只有一份锁文件；新版本发布满 1 天才能装；不跑安装脚本；基础镜像锁定摘要；合并前审计 | `.npmrc`、`scripts/verify/tests/pins.test.ts` |
+| 恶意依赖 | 只有一份锁文件；新版本发布满 1 天才能装；不跑安装脚本；基础镜像锁定摘要；合并前审计；镜像里的程序归 root，运行时改不了 | `.npmrc`、`scripts/verify/tests/pins.test.ts`、`Dockerfile` |
 | 往仓库里塞密钥 | PR 里扫这次改动的每个提交，main 上扫最后一个提交；更早的历史不重扫 | `scripts/verify/secrets.ts` |
 | 冒充一次发布 | 发布单用一次性证书签名，服务器离线核对仓库、工作流、分支和触发方式，再等 60 分钟才装 | `deploy/auto_update.py` |
 

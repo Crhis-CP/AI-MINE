@@ -3,9 +3,9 @@
 // writes it to `analyses`. Kept as current code: the rewrite (DEC-79) no longer replaces it since 2026-12-04 (TASK-0740);
 // the steps, their prompts, versions and input builders are in analyze.ts.
 import { meetsThreshold, scoreMean, scoreSettled } from "@amp/industry/selection";
-import { evaluateSourcePolicy, readCurrentSourcePolicy } from "../admin/sources.ts";
+import { evaluateSourcePolicy, readCurrentSourcePolicy } from "../sources/permission-store.ts";
 import { beginMaterialGrouping } from "../content/grouping.ts";
-import { commitProcessingResult } from "../content/materials.ts";
+import { commitProcessingResult } from "../content/bodies.ts";
 import { sql } from "../db.ts";
 import { groupingAnalysisHash, readGroupingAnalysis } from "../enrichment/records.ts";
 import { shutdownSignal } from "../jobs/queue.ts";
@@ -17,9 +17,6 @@ import { completeReceipt } from "../providers/receipts.ts";
 import { promptVersionsFor } from "./analysis-layout.ts";
 import {
   type AnalysisRun,
-  type AnalyzeInputArticle,
-  analysisFingerprintOf,
-  analysisVersionOf,
   awaitsMaterial,
   checkAnalysisRunning,
   layoutOf,
@@ -36,7 +33,8 @@ import {
   UNDERSTAND_FLOOR,
   waitsForPage,
 } from "./analyze.ts";
-import { analysisInputIdentity, loadAnalyzeInput } from "./input.ts";
+import { analysisFingerprintOf, analysisVersionOf } from "./analysis-versions.ts";
+import { type AnalyzeInputArticle, analysisInputIdentity, loadAnalyzeInput } from "./input.ts";
 import { currentPrefilter } from "./prompts.ts";
 
 /**

@@ -7,7 +7,6 @@ import { dailyUrl, itemUrl, siteUrl } from "./links.ts";
 import { SITE, withSubject } from "@amp/industry/site";
 import { isValidDate, isoWeekRange } from "@amp/contracts/time";
 import { fetchItemsByIds, fetchMachineReportItems } from "./items.ts";
-export { isReportWithdrawn, storyTextNeedsRefresh, storyWithdrawalAffected } from "./withdrawals.ts";
 
 const PUBLIC_CORRECTION_REASONS = new Set([
   "引用报道已更正，本期内容随之更新。",
@@ -460,8 +459,6 @@ export async function v1Daily(date: string | "latest") {
     },
   };
 }
-
-export { siteUrl };
 
 export function reportNavigation(kind: ReportKind, index: ReportIndexEntry[], key: string): ReportNavigationEntry[] {
   const at = index.findIndex((e) => e.key === key);

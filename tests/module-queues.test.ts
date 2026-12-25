@@ -4,7 +4,8 @@ import { after, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { closeDb, sql, type Tx } from "@amp/backend/db";
 import { defineQueue, installModules } from "@amp/backend/modules";
-import { workModuleQueues, workQueues, enqueueJob, enqueueOn } from "@amp/backend/jobs/module-queues";
+import { workModuleQueues, workQueues } from "@amp/backend/jobs/module-queues";
+import { enqueueJob, enqueueOn } from "@amp/backend/jobs/typed-queue";
 import { getBoss, QUEUES, stopBoss } from "@amp/backend/jobs/queue";
 import { COMPLETED_JOB_DAYS, type PruneResult, pruneCompletedJobs } from "../packages/backend/src/jobs/queue-retention.ts";
 

@@ -15,7 +15,7 @@ import { sha256, stableJson } from "@amp/backend/lib/ids";
 import { extractJson } from "@amp/backend/providers/llm";
 import type { Policy } from "@amp/contracts/http/public";
 import { normalizeSourceTime } from "@amp/contracts/time-assertion";
-import { formUrls } from "@amp/backend/sources/web-list";
+import { formUrls } from "@amp/backend/sources/form-address";
 import { ALL_POLICY_SOURCES, POLICY_FULLTEXT_TERMS, type PolicySource } from "@amp/industry/policy-sources";
 import { ZodError } from "zod";
 import { PolicyAutomationProfile } from "./core/automation-profile.ts";

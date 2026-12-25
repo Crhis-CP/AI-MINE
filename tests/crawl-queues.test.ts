@@ -8,7 +8,7 @@ import { getBoss, stopBoss, QUEUES } from "@amp/backend/jobs/queue";
 import { upsertMaterial } from "@amp/backend/content/materials";
 import { recordExtractDeferral, sweepUnprocessed } from "@amp/backend/jobs/content";
 import { registerSourceJobs } from "@amp/backend/jobs/sources";
-import { CrawlDeferred } from "../packages/backend/src/acquisition/crawl.ts";
+import { CrawlDeferred } from "../packages/backend/src/acquisition/pacing.ts";
 import { enqueueSourceFetch } from "../packages/backend/src/jobs/source-queues.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
 const requests: { path: string; at: number }[] = [];

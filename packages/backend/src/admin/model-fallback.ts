@@ -1,32 +1,13 @@
 import { modelCircuits, modelCircuitKey, type ModelCircuit } from "../providers/circuit.ts";
 import { ModelFallbackChange, ModelFallbackOverview, ModelFallbackRoute } from "@amp/contracts/http/private";
 import { sql, type Db } from "../db.ts";
-import { capabilities, modelSources } from "../editorial/models.ts";
-import { modelConfigurationIdentity } from "./models.ts";
-import { modelFallbackSources } from "./sources.ts";
-import { actorOf, audit, requireCapability, type AdminPrincipal } from "./auth.ts";
+import { capabilities, modelSources } from "../providers/capabilities.ts";
+import { modelConfigurationIdentity, readStoredBackup } from "../providers/model-configuration.ts";
+import { modelFallbackSources } from "../sources/store.ts";
+import { audit } from "../identity/audit.ts";
+import { actorOf, type AdminPrincipal, requireCapability } from "../identity/access.ts";
 import { modelRegistryLock, connectionRow } from "../providers/model-registry.ts";
 import { backupAdmission, differentModelServices, modelService } from "../providers/model-fallback-admission.ts";
-
-export type StoredBackup = {
-  capability: string;
-  revision: number;
-  primary_model: string;
-  primary_configuration_hash: string | null;
-  backup_model: string | null;
-  backup_configuration_hash: string | null;
-  backup_connection_revision: number | null;
-  approval_kind: "selection" | "policy" | "capability" | null;
-  approval_id: string | null;
-  source_ids: string[];
-  blocked_reason: string | null;
-};
-export async function readStoredBackup(capability: string, db: Db = sql) {
-  const [r] = await db<
-    StoredBackup[]
-  >`SELECT capability,revision,primary_model,primary_configuration_hash,backup_model,backup_configuration_hash,backup_connection_revision,approval_kind,approval_id,source_ids,coalesce(r.blocked_reason,(SELECT x.blocked_reason FROM ai.model_fallback_resolutions x WHERE x.capability=r.capability AND x.route_revision=r.revision AND x.backup_model=r.backup_model AND x.backup_configuration_hash=r.backup_configuration_hash AND x.blocked_reason IS NOT NULL ORDER BY x.updated_at DESC LIMIT 1)) AS blocked_reason FROM ai.model_fallback_routes r WHERE capability=${capability}`;
-  return r ?? null;
-}
 async function routeView(capability: string, db: Db, circuits?: Record<string, ModelCircuit>) {
   const cap = capabilities()[capability],
     primary = (await modelSources(db))[capability]!.model,
@@ -147,9 +128,4 @@ export async function changeModelFallback(capability: string, input: unknown, pr
     await audit(actorOf(principal), "models.backup.change", capability, value.reason, before, await readStoredBackup(capability, tx), undefined, tx);
     return routeView(capability, tx);
   });
-}
-/** Assigned backup configurations have the same edit/disable protection as their primary counterparts. */
-export async function hasAssignedBackup(key: string, db: Db = sql) {
-  const [r] = await db`SELECT capability FROM ai.model_fallback_routes WHERE backup_model=${key} LIMIT 1`;
-  return !!r;
 }

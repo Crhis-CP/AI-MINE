@@ -3,13 +3,15 @@ import assert from "node:assert/strict";
 import { after, beforeEach, test } from "node:test";
 import { sql, closeDb } from "@amp/backend/db";
 import { upsertMaterial } from "@amp/backend/content/materials";
-import { recoverPendingGroupings } from "@amp/backend/events/group";
+import { recoverPendingGroupings } from "@amp/backend/events/recovery";
 import { stopBoss, ensureQueue, QUEUES } from "@amp/backend/jobs/queue";
-import { enqueueJob } from "../packages/backend/src/jobs/module-queues.ts";
-import { BATCH_PROMPT_VERSION, FACT_CONVERGENCE_VERSION } from "../packages/backend/src/events/relate.ts";
+import { enqueueJob } from "../packages/backend/src/jobs/typed-queue.ts";
+import { FACT_CONVERGENCE_VERSION } from "../packages/backend/src/events/relate.ts";
+import { BATCH_PROMPT_VERSION } from "../packages/backend/src/editorial/prompt-versions.ts";
 import { failMaterialGrouping } from "../packages/backend/src/content/grouping.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
-import { readCurrentSourcePolicy, saveSourcePolicy } from "@amp/backend/admin/sources";
+import { readCurrentSourcePolicy } from "@amp/backend/sources/permission-store";
+import { saveSourcePolicy } from "@amp/backend/admin/sources";
 
 const failure = "Every candidate and any unknown query scope require an explicit answer";
 after(async () => {

@@ -2,9 +2,10 @@
 // gets a card; anything else is a real 404.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { CATEGORY_LABELS } from "@amp/industry/taxonomy";
-import { articlePoster, posterEtag, renderPoster } from "@amp/backend/media/images";
+import { articlePoster, posterEtag, renderPoster } from "@amp/backend/media/poster";
 import { loadItemShare } from "@amp/backend/publication/og";
-import { loadReport, type ReportKind } from "@amp/backend/publication/reports";
+import { loadReport } from "@amp/backend/publication/reports";
+import type { ReportKind } from "@amp/contracts/site";
 import { loadTopic } from "@amp/backend/publication/topics";
 import { loadStoryDetail, resolveStory } from "@amp/backend/publication/stories";
 import { SITE, withSubject } from "@amp/industry/site";

@@ -8,8 +8,6 @@ import { SourceDateParseInput } from "@amp/contracts/time-assertion";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { LEXICONS } from "@amp/industry/source-pipeline";
 
-export { sourceCheckpointIdentity } from "./directory-profile.ts";
-
 const languageNames = new Intl.DisplayNames(["en"], { type: "language", fallback: "none" });
 /** Declared BCP47 only; absent, unidentified or unsupported tags never become a language guess. */
 export function normalizeSourceLanguage(value: unknown): string | null {

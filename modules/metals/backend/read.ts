@@ -1,4 +1,4 @@
-import { loadSiteInformation } from "@amp/backend/site/stats";
+import { loadSiteInformation } from "@amp/backend/publication/site-information";
 // Site-only price projection: registry presentation and stored decimal values, without acquisition or writes.
 import { MetalPrices } from "@amp/contracts/http/public";
 import { beijingDate } from "@amp/contracts/time";

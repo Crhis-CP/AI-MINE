@@ -1,4 +1,4 @@
-import { policySourceCoverage } from "@amp/backend/admin/sources";
+import { policySourceCoverage } from "@amp/backend/sources/policy-coverage";
 import { config } from "@amp/backend/config";
 import { SITE } from "@amp/industry/site";
 import {

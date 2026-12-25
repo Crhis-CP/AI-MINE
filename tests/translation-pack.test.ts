@@ -13,7 +13,8 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
 import { upsertMaterial } from "@amp/backend/content/materials";
-import { TRANSLATE_PROMPT_VERSION, translateArticle, translatePending } from "@amp/backend/editorial/translate";
+import { translateArticle, translatePending } from "@amp/backend/editorial/translate";
+import { TRANSLATE_PROMPT_VERSION } from "@amp/backend/editorial/prompt-versions";
 import { QUEUES, stopBoss } from "@amp/backend/jobs/queue";
 import { publishArticle, prepareTranslation } from "@amp/backend/publication/publish";
 import {
