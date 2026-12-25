@@ -1,5 +1,5 @@
 // The news lists' filters and search (TASK-0906), the old lists' markup and words (app/features/feed/Filters.tsx,
-// jurisdictions.ts, app/components/shell/PhoneBar.tsx): the desktop head with the categories, the country and the
+// jurisdictions.ts, app/components/lists/PhoneBar.tsx): the desktop head with the categories, the country and the
 // advanced filters; the phone bar with the scope switch, the filter sheet and the chips of what is chosen; the search
 // field. Addresses are Chinese site paths until a link puts them in the page's language. The phone's search button and
 // the bar's search pill open the phone search layer (reader/search, TASK-0908).
@@ -9,8 +9,8 @@ import { CATEGORY_LABELS } from "@amp/industry/taxonomy";
 import type { schemas as publicSchemas } from "@amp/contracts/http/public";
 import { CATEGORY_KEYS, type CategoryFilterKey } from "@amp/contracts/taxonomy";
 import type { z } from "zod";
-import { apiFetch } from "../../app/lib/http.ts";
-import { addRecentSearch } from "../../app/lib/local-state.ts";
+import { apiFetch } from "../../shared/http.ts";
+import { addRecentSearch } from "../lib/local-state.ts";
 import { fill, type Locale, localizedPath, scopeLabel, wordsFor } from "../i18n/locale.ts";
 import { Sheet } from "../item/tools.tsx";
 import { type ItemWords, type Place, placeNamer, tagLabel } from "../item/words.ts";

@@ -378,9 +378,9 @@ test("both languages say everything, and the English says it in English", () => 
 
 // ── The pages themselves.
 
-/** Addresses the API does not answer for the moment. */
+/** Addresses the API does not answer for the moment, and those of what is not public any more. */
 let down: RegExp | null = null;
-let withdrawn: string | null = null;
+let gone: RegExp | null = null;
 /** An address's answer with some of its fields changed on the way. */
 const laidOver = new Map<string, Partial<V3LawBrief> | Partial<V3LawRuleSet>>();
 const briefOf = (id: string) => `/api/v3/policies/${id}/brief`;
@@ -392,7 +392,7 @@ const api = createServer((req, res) => {
   };
   if (req.method !== "GET" && req.method !== "HEAD") return void res.writeHead(204).end();
   if (down?.test(req.url!)) return send(503, "temporarily_unavailable");
-  if (withdrawn && req.url === briefOf(withdrawn)) return send(410, "withdrawn");
+  if (gone?.test(req.url!)) return send(410, "withdrawn");
   const fields = laidOver.get(req.url!);
   if (fields) {
     res.writeHead(200, { "content-type": "application/json" });
@@ -412,7 +412,7 @@ before(async () => {
   demo = await startDemo();
   api.listen(0, "127.0.0.1");
   await once(api, "listening");
-  web = await startWeb(`http://127.0.0.1:${(api.address() as AddressInfo).port}`, { impl: "new", release: "laws" });
+  web = await startWeb(`http://127.0.0.1:${(api.address() as AddressInfo).port}`, { release: "laws" });
   browser = await chromium.launch({ executablePath: browserExecutable() });
 });
 after(async () => {
@@ -431,6 +431,7 @@ async function pageAt(t: TestContext, width: number): Promise<Page> {
   await isolateBrowser(context, [web.origin]);
   const page = await context.newPage(),
     errors: string[] = [];
+  page.setDefaultTimeout(10_000);
   page.on("pageerror", (error) => errors.push(error.message));
   t.after(async () => {
     await context.close();
@@ -658,13 +659,166 @@ test("a document says each change with what was before it, its official words an
   const missing = await get("/policies/no-such-document");
   assert.equal(missing.status, 404);
   holds(await missing.text(), zh.missing);
-  withdrawn = items[0]!.id;
-  const gone = await get(`/policies/${withdrawn}`);
-  assert.equal(gone.status, 410);
-  const text = await gone.text();
+  const { id } = items[0]!;
+  gone = new RegExp(briefOf(id));
+  const withdrawn = await get(`/policies/${id}`);
+  gone = null;
+  assert.equal(withdrawn.status, 410);
+  const text = await withdrawn.text();
   holds(text, zh.withdrawn);
   assert.ok(!text.includes(items[0]!.headline), "nothing is told of a withdrawn document");
-  withdrawn = null;
+});
+
+test("a page left open says what the site says now: a change is read in, what was taken down goes, no answer changes nothing", async (t) => {
+  t.after(() => {
+    laidOver.clear();
+    down = gone = null;
+  });
+  const { items } = await asked("/api/v3/policies/documents", V3LawDocuments);
+  const { id } = items[0]!,
+    { headline } = await asked(briefOf(id), V3LawBrief);
+  const page = await pageAt(t, WIDE);
+  await page.clock.install();
+  await page.goto(`${web.origin}/policies/${id}`);
+  const title = page.getByRole("heading", { level: 1 });
+  const says = async (words: string) => expect.poll(async () => said(await title.innerText())).toBe(said(words));
+  /** The reader is elsewhere for a little over a minute, and back. */
+  const comeBack = async () => {
+    const answer = page.waitForResponse((response) => response.url().endsWith(briefOf(id)));
+    await page.clock.fastForward(61_000);
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await answer;
+  };
+  // The page asks once its scripts run.
+  await page.waitForFunction(() => Object.keys(document.documentElement).some((key) => key.startsWith("__reactFiber")));
+  await says(headline);
+  down = /brief$/;
+  await comeBack();
+  await says(headline);
+  down = null;
+  laidOver.set(briefOf(id), { content_version: "the-next-one", headline: "合成标题：这条规定刚改过" });
+  await comeBack();
+  await says("合成标题：这条规定刚改过");
+  gone = new RegExp(briefOf(id));
+  await comeBack();
+  await says(zh.withdrawn);
+  assert.ok(!(await page.locator("main").innerText()).includes("合成标题"), "nothing of it stays on the screen");
+});
+
+const TEXT = "#law-text";
+/** The full text of one of the demo's documents made for reading it (e2e/demo-policy.ts), scrolled to. */
+async function textOf(page: Page, address: string) {
+  await page.goto(`${web.origin}${address}`);
+  const section = page.locator(TEXT);
+  await section.scrollIntoViewIfNeeded();
+  return section;
+}
+const blocks = (section: ReturnType<Page["locator"]>) => section.locator(".law-block[id]");
+
+test("the full text opens with its first paragraphs and reads itself on; what cannot be read is asked for again, and what was read stays", async (t) => {
+  t.after(() => {
+    down = null;
+  });
+  const sent = await (await get("/policies/demo-policy-plain")).text();
+  holds(sent, zh.fullText, "第1条（演示数据）这是总则一章的第1条示例条文");
+  assert.ok(!said(sent).includes("第22条（演示数据）"), "the rest is not sent with the page");
+  const page = await pageAt(t, PHONE);
+  down = /\/reading\?.*cursor=/;
+  const section = await textOf(page, "/policies/demo-policy-plain");
+  await expect(section.getByRole("alert")).toContainText(zh.restUnread);
+  await expect(blocks(section)).toHaveCount(20);
+  down = null;
+  await section.getByRole("button", { name: zh.retry }).click();
+  await expect(blocks(section)).toHaveCount(30);
+  await expect(section).toContainText("第24条");
+  await expect(section.getByRole("alert")).toHaveCount(0);
+  assert.equal(await widthOf(page), PHONE);
+});
+
+test("a text that has moved on while it was read is read afresh with its page, once", async (t) => {
+  t.after(() => {
+    laidOver.clear();
+    gone = null;
+  });
+  const page = await pageAt(t, WIDE);
+  let reads = 0;
+  page.on("request", (request) => {
+    if (request.url().includes("/policies/demo-policy-plain.data")) reads++;
+  });
+  gone = /\/reading\?.*cursor=/;
+  laidOver.set(briefOf("demo-policy-plain"), {});
+  await page.goto(`${web.origin}/policies/demo-policy-plain`);
+  laidOver.set(briefOf("demo-policy-plain"), { headline: "合成标题：换过一版" });
+  await page.locator(TEXT).scrollIntoViewIfNeeded();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("换过一版");
+  await expect(page.locator(TEXT).getByRole("alert")).toContainText(zh.restUnread);
+  assert.equal(reads, 1);
+});
+
+test("a quotation leads to its words in the full text, however far down, and the reader back to where it was pressed", async (t) => {
+  t.after(() => laidOver.clear());
+  const { items } = await asked("/api/v3/policies/documents", V3LawDocuments);
+  let quoted: V3LawBrief["changes"][number] | undefined;
+  for (const { id } of items) if ((quoted = (await asked(briefOf(id), V3LawBrief)).changes.find(({ quote, quote_from }) => quote && !quote_from))) break;
+  laidOver.set(briefOf("demo-policy-plain"), {
+    changes: [{ ...quoted!, item: "合成条目", quote: "这是附则一章的第 2 条示例条文", quote_language: "zh-CN", clause: "第22条" }],
+  });
+  const page = await pageAt(t, WIDE);
+  await page.goto(`${web.origin}/policies/demo-policy-plain`);
+  const open = page.locator("#law-changes button[aria-expanded=false]").first();
+  if (await open.count()) await open.click();
+  const inText = page.getByRole("link", { name: zh.inText }).first();
+  await inText.click();
+  const found = page.locator(`${TEXT} [data-found]`);
+  await expect(found).toContainText("第22条");
+  await expect(found).toBeInViewport();
+  await expect(found).toBeFocused();
+  await page.getByRole("button", { name: zh.backToQuote }).click();
+  await expect(inText).toBeFocused();
+  await expect(inText).toBeInViewport();
+});
+
+test("original, translation and both side by side; a text half translated, cut short, not readable or only in its own language says so", async (t) => {
+  const page = await pageAt(t, WIDE);
+  let section = await textOf(page, "/policies/demo-policy-partial");
+  const view = (name: string) => section.locator("label").filter({ hasText: new RegExp(`^${name}$`) });
+  await expect(section).toContainText(zh.aiTranslation);
+  await expect(blocks(section)).toHaveCount(6);
+  await expect(section).toContainText(zh.stillTranslating(4));
+  await view(zh.originalText).click();
+  await expect(blocks(section)).toHaveCount(10);
+  await expect(section).toContainText("Artículo 9.");
+  await expect(blocks(section).first().locator("[lang]").first()).toHaveAttribute("lang", "es");
+  await view(zh.sideBySide).click();
+  const second = blocks(section).nth(1);
+  await expect(second).toContainText("第1条");
+  await expect(second).toContainText("Artículo 1.");
+
+  section = await textOf(page, "/policies/demo-policy-excerpt");
+  await expect(section).toContainText(zh.excerpt);
+  section = await textOf(page, "/policies/demo-policy-original-only");
+  await expect(section).toContainText("Pasal 3 (Contoh)");
+  await expect(section).not.toContainText(zh.aiTranslation);
+  // A scan nobody could read: no empty section, and still the way to the official page.
+  await page.goto(`${web.origin}/policies/demo-policy-scan`);
+  await expect(page.locator(TEXT)).toHaveCount(0);
+  await expect(page.getByRole("link", { name: new RegExp(zh.original) }).first()).toBeVisible();
+});
+
+test("what the official page changed since our earlier copy: each article with what went and what came, and the copies themselves", async (t) => {
+  const page = await pageAt(t, WIDE);
+  const section = await textOf(page, "/policies/demo-policy-marks?compare_from=demo-policy-marks-v0-original-r1");
+  const articles = section.locator("li.law-block");
+  await expect(articles).toHaveCount(4);
+  await expect(section).toContainText(zh.changeCounts({ added: 0, modified: 4, removed: 0 }));
+  await expect(articles.nth(3)).toContainText("第22条");
+  await expect(articles.first().locator("del")).toContainText("一次");
+  await expect(articles.first().locator("ins")).toContainText("分批");
+  await section.getByRole("link", { name: zh.allCopies }).click();
+  await expect(page).toHaveURL(`${web.origin}/policies/demo-policy-marks/history`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("法规版本记录");
+  await page.getByRole("link", { name: "演示版本一" }).click();
+  await expect(page.locator(TEXT)).toBeVisible();
 });
 
 test("what later documents did to one stands at its top, each a way there; what nobody has verified is said to be so", async (t) => {

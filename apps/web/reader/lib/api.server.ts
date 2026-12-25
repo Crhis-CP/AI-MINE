@@ -1,10 +1,9 @@
-// The only place the rewritten reader builds an API request. Reads go to the api over loopback like the old pages
-// (app/lib/api.server.ts, which this reuses for failure mapping and the response check), so the API sees the same
-// headers and a reader's closed tab cancels the read.
+// The only place the rewritten pages build an API request. Reads go to the api over loopback, so the API sees the
+// reader's own headers, and a reader's closed tab cancels the read.
 import { data } from "react-router";
 import { apiBaseFor } from "../../api-target.ts";
-import { contractResult, loadOr404 } from "../../app/lib/api.server.ts";
-import { apiFetch } from "../../app/lib/http.ts";
+import { contractResult, loadOr404 } from "../../shared/api.server.ts";
+import { apiFetch } from "../../shared/http.ts";
 
 type Query = Record<string, string | number | null | undefined>;
 

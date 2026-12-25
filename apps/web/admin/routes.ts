@@ -1,0 +1,32 @@
+import { layout, type RouteConfig, route } from "@react-router/dev/routes";
+
+export default [
+  route("admin/login", "routes/login.tsx"),
+  layout("routes/layout.tsx", { id: "admin-layout" }, [
+    route("admin", "routes/index.tsx"),
+    route("admin/content", "routes/content.tsx"),
+    route("admin/content/:id", "routes/content-item.tsx"),
+    route("admin/sources", "routes/sources.tsx"),
+    route("admin/sources/new", "routes/source-new.tsx"),
+    route("admin/sources/:id", "routes/source.tsx"),
+    route("admin/feedback", "routes/feedback.tsx"),
+    route("admin/models", "routes/models.tsx"),
+    route("admin/settings", "routes/settings.tsx"),
+    route("admin/runs", "routes/runs.tsx"),
+    route("admin/reports", "routes/reports.tsx"),
+    route("admin/audit", "routes/audit.tsx"),
+    route("admin/usage-models", "routes/models-redirect.tsx"),
+    route("admin/usage-models/reconciliation", "routes/reconciliation-redirect.tsx"),
+    route("admin/usage-models/settings", "routes/settings-redirect.tsx"),
+    route("admin/swipe", "routes/swipe.tsx"),
+    route("admin/selectbench", "routes/selectbench.tsx"),
+    route("admin/selectbench/:runId", "routes/selectbench-run.tsx"),
+    route("admin/overview", "routes/overview.tsx"),
+    route("admin/visits", "routes/visits.tsx"),
+    route("admin/account", "routes/account.tsx"),
+    route("admin/accounts", "routes/accounts.tsx"),
+    route("admin/site", "routes/site.tsx"),
+    route("admin/sources/targets", "routes/source-targets.tsx"),
+    route("admin/policies", "routes/policies.tsx"),
+  ]),
+] satisfies RouteConfig;

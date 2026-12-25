@@ -1,6 +1,4 @@
-// The reading page's words in both interface languages (TASK-0901): the old page's Chinese lines and the English the
-// old phrase book gives them (app/i18n/phrases.ts, zh.ts/en.ts `list`); apps/web/tests/reader-item-copy.test.ts
-// holds each English line to the phrase book while the old reader exists.
+// The reading page's words in both interface languages.
 import { JURISDICTIONS } from "@amp/industry/jurisdictions";
 import { CATEGORY_LABELS } from "@amp/industry/taxonomy";
 import type { Locale } from "../i18n/locale.ts";
@@ -268,14 +266,12 @@ const EN: Record<Key, string> = {
 };
 
 export type ItemWords = Record<Key, string>;
-export const ITEM_WORDS_ZH: ItemWords = ZH;
-export const ITEM_WORDS_EN: ItemWords = EN;
 
 export function itemWords(locale: Locale): ItemWords {
   return locale === "en" ? EN : ZH;
 }
 
-/** The news categories' English names (app/i18n/en.ts `categories`), by category key. */
+/** The news categories' English names, by category key. */
 export const CATEGORY_EN: Record<string, string> = {
   policy_regulation: "Policy & regulation",
   operations_output: "Operations & output",

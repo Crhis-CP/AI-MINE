@@ -9,7 +9,7 @@ import { closeDb, sql } from "@amp/backend/db";
 import { metalFindings } from "../modules/metals/backend/alerts.ts";
 import { HELD_MARK, loadMetalPrices } from "../modules/metals/backend/read.ts";
 import { parseMetalPriceRegistry } from "../modules/metals/backend/registry.ts";
-import { HELD_MARK as PAGE_MARK, isHeld } from "../modules/metals/web/quotes.ts";
+import { HELD_MARK as PAGE_MARK, isHeld } from "../apps/web/reader/metals/quotes.ts";
 
 const NOW = new Date("2026-10-06T04:00:00Z");
 const raw = JSON.parse(readFileSync(new URL("../industry/metal-prices.json", import.meta.url), "utf8"));

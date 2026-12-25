@@ -1,3 +1,4 @@
+import { FEEDBACK_LIMITS, isEmailAddress } from "../feedback-limits.ts";
 import { agentRoutes, agentSchemas } from "./agent.ts";
 import { siteInformationSchemas, siteInformationRoutes } from "./site-information.ts";
 export { SiteInformation, OfficialMetalLink } from "./site-information.ts";
@@ -528,26 +529,13 @@ export const VISIT_BEACON_PATH = "/api/site/visit";
 export const VisitBeacon = z.strictObject({ path: z.string().min(1).max(512), referrer: z.string().max(2048).nullish() });
 
 /** A stable client submission identity, not a credential. */
-/** Shared submission limits; activated by the unified reader and worker release. */
-export const FEEDBACK_LIMITS = {
-  minText: 2,
-  maxText: 5000,
-  maxEmail: 200,
-  screenshotBytes: 8 * 1024 * 1024,
-  imagePixels: 60_000_000,
-  perMinute: 5,
-  perHour: 3,
-  attemptsPerHour: 20,
-  pauseSeconds: 3600,
-  emailPauseSeconds: 48 * 3600,
-} as const;
 export const FeedbackSubmissionFields = z.strictObject({
   content: z.string().trim().min(FEEDBACK_LIMITS.minText).max(FEEDBACK_LIMITS.maxText),
   email: z
     .string()
     .trim()
     .max(FEEDBACK_LIMITS.maxEmail)
-    .refine((value) => !value || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))
+    .refine((value) => !value || isEmailAddress(value))
     .nullish(),
   pageUrl: z.string().max(2048).nullish(),
 });

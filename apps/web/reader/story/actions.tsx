@@ -2,10 +2,10 @@
 // of the screen with the first two, and a sheet with the page's sections and the rest.
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
-import { copyText } from "../../app/lib/clipboard.ts";
-import { feedbackPath } from "../../app/lib/feedback-origin.ts";
-import { type Place, placeIn, seeTracked, toggleTracked, useIsTracked } from "../../app/lib/tracking.ts";
-import { placeOf, progressSince } from "../../app/lib/tracking-progress.ts";
+import { copyText } from "../lib/clipboard.ts";
+import { feedbackPath } from "../lib/feedback-origin.ts";
+import { type Place, placeIn, seeTracked, toggleTracked, useIsTracked } from "../lib/tracking.ts";
+import { placeOf, progressSince } from "../lib/tracking-progress.ts";
 import { Menu, MenuItem, Sheet, shareOrCopy } from "../item/tools.tsx";
 import { itemWords } from "../item/words.ts";
 import { useEntryState } from "../lib/entry-state.ts";
@@ -45,7 +45,7 @@ export function useReaderPlace({ id, developments }: Pick<Story, "id" | "develop
   return since;
 }
 
-/** Kept in this browser only (app/lib/tracking.ts). */
+/** Kept in this browser only (reader/lib/tracking.ts). */
 function TrackButton({ id, place, say, onError }: Pick<Shared, "id" | "place" | "say"> & { onError: (message: string | null) => void }) {
   const { words, locale } = useStoryView();
   const tracked = useIsTracked(id);

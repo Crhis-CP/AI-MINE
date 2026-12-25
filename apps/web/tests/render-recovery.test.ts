@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { createRenderErrorHandler } from "../app/lib/render-recovery.ts";
+import { createRenderErrorHandler } from "../shared/render-recovery.ts";
 
 const errorInfo = { componentStack: "synthetic fixture" };
 function fixture(t: TestContext) {

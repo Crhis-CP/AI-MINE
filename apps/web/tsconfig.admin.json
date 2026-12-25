@@ -1,0 +1,4 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["admin/**/*.ts", "admin/**/*.tsx", "shared/**/*.ts", "shared/**/*.tsx", ".react-router/types/**/*"]
+}

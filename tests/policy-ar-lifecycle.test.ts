@@ -12,7 +12,6 @@ import { withoutUnconfirmed, writtenNumbers } from "../modules/policy/backend/co
 import { placeAt } from "../modules/policy/backend/core/places.ts";
 import { addDays, spanishNumber, spanishYear } from "../modules/policy/backend/core/written-dates.ts";
 import { argentinePublicationDate, quotedFacts, readQuotes, withInstrumentFacts } from "../modules/policy/backend/publication/read-facts.ts";
-import { argentineStages } from "../modules/policy/web/features/lifecycle.ts";
 import { readFileSync } from "node:fs";
 
 const LAW = `Ley 27.801
@@ -258,18 +257,7 @@ test("basic facts of a recognised Argentine law: stage published, procedure date
   assert.equal(byKind.entry_into_force?.occurrence, "planned");
   assert.match(byKind.entry_into_force!.basis, /推算/);
   assert.equal(projected.legal_state.enforcement.arrangements[0]!.occurrence, "conditional");
-  // The reader's path for a law: 国会通过 → 行政颁布 → 公报公布 → 施行 (computed).
-  const stages = argentineStages(projected)!;
-  assert.deepEqual(
-    stages.map((s) => [s.label, s.state]),
-    [
-      ["国会通过（Sancionada）", "occurred"],
-      ["行政颁布（Promulgada）", "occurred"],
-      ["公报公布", "occurred"],
-      ["施行", "computed"],
-    ],
-  );
-  // A stated date already reached is in force; a decree goes 签发 → 公报公布 → 施行.
+  // A stated date already reached is in force.
   const resolution = Policy.parse({ ...basic, original_title: "SECRETARÍA DE MINERÍA Resolución 45/2026" });
   const text =
     "Ciudad de Buenos Aires, 03/11/2026 VISTO ... EL SECRETARIO DE MINERÍA RESUELVE: ARTÍCULO 1°.- Apruébase. ARTÍCULO 2°.- La presente entrará en vigencia a partir de su publicación.";
@@ -282,23 +270,4 @@ test("basic facts of a recognised Argentine law: stage published, procedure date
     today: "2026-11-07",
   });
   assert.equal(decree.legal_brief.in_force, "yes");
-  assert.deepEqual(
-    argentineStages(decree)!.map((s) => [s.label, s.state, s.date?.local_date ?? null]),
-    [
-      ["签发", "occurred", "2026-11-03"],
-      ["公报公布", "occurred", "2026-11-04"],
-      ["施行", "occurred", "2026-11-04"],
-    ],
-  );
-  // Amendments the record knows follow, and a repeal is the terminal stage.
-  const repealed = Policy.parse({
-    ...decree,
-    legal_brief: { ...decree.legal_brief, repeal: "repealed" },
-    legal_state: { ...decree.legal_state, repeal: { value: "repealed", basis: "合成", evidence_ids: [] } },
-    versions: decree.versions.map((v) => ({ ...v, legal_brief: { ...decree.legal_brief, repeal: "repealed" } })),
-  });
-  const last = argentineStages(repealed)!.at(-1)!;
-  assert.deepEqual([last.label, last.terminal], ["已废止", true]);
-  // An instrument outside Argentina keeps the generic line.
-  assert.equal(argentineStages({ ...decree, jurisdictions: [{ code: "CN", label: "中国", kind: "country" }] }), null);
 });

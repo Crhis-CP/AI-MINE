@@ -6,8 +6,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigation } from "react-router";
 import { beijingDate } from "@amp/contracts/time";
-import { apiFetch } from "../../app/lib/http.ts";
-import { readStories } from "../../app/lib/tracking-check.ts";
+import { apiFetch } from "../../shared/http.ts";
+import { readStories } from "../lib/tracking-check.ts";
 import type { Card } from "../feed/card.tsx";
 import type { QuotedText } from "../item/body.ts";
 import { isHydrated, type ListSnapshot, markHydrated, readSnapshot, restoreAnchor, saveSnapshot } from "../lib/restore.ts";

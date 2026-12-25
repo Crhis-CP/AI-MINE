@@ -3,8 +3,8 @@
 import { useNavigate } from "react-router";
 
 /**
- * Whether the page before this one is one of the site's own: earlier in this document, or, for a page opened from the other
- * reader (a document of its own, reader-impl.ts leavesBuild), the document before it.
+ * Whether the page before this one is one of the site's own: earlier in this document, or, for a page opened from another
+ * document (the admin, a language opened by address), the document before it.
  */
 export function cameFromSite(): boolean {
   if (window.history.state?.idx > 0) return true;

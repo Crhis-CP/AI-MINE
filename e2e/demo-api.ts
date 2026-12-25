@@ -4,6 +4,7 @@
 //   node e2e/demo-api.ts            # http://127.0.0.1:3001
 //   DEMO_API_PORT=3101 node e2e/demo-api.ts
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { PolicyReportList, PolicyReportQuery } from "@amp/contracts/http/public";
 import { storyAnswer } from "@amp/backend/publication/v1";
 import { V3FeedQuery, V3Milestones, V3MilestonesQuery, V3NewsMapQuery, V3StoriesQuery, V3Story, V3TimelineQuery } from "@amp/contracts/http/v3";
 import { canonicalCategoryFilter, isCategoryKey, isChannelKey } from "@amp/contracts/taxonomy";
@@ -171,6 +172,20 @@ export function demoReaderApi(req: IncomingMessage, res: ServerResponse) {
       return send(res, 200, demoTopics);
     case "/api/site/policies/scope":
       return send(res, 200, demoPolicyScope);
+    // The demo has no weekly or monthly law report yet: the page says so.
+    case "/api/site/policies/reports":
+      return sendV3(res, q, PolicyReportQuery, ({ page, page_size }) =>
+        PolicyReportList.parse({
+          generated_at: FIXED_TIME,
+          content_version: demoContentVersion.version,
+          status: "empty",
+          items: [],
+          page,
+          page_size,
+          total: 0,
+          has_more: false,
+        }),
+      );
     case "/api/v3/timeline":
       return sendV3(res, q, V3TimelineQuery, demoV3Timeline);
     case "/api/v3/feed":

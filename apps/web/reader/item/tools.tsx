@@ -15,8 +15,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { copyText } from "../../app/lib/clipboard.ts";
-import { setReadingFace, toggleStar, useIsStarred, useReadingFace } from "../../app/lib/local-state.ts";
+import { copyText } from "../lib/clipboard.ts";
+import { setReadingFace, toggleStar, useIsStarred, useReadingFace } from "../lib/local-state.ts";
 import { fill, type Locale, wordsFor } from "../i18n/locale.ts";
 import { PhoneActionBar } from "../parts/phone-actions.tsx";
 import { Icon } from "../shell/icons.tsx";
@@ -150,7 +150,7 @@ export async function shareOrCopy(title: string, url: string): Promise<"shared" 
 
 type Animatable = ReactElement<{ className?: string; style?: CSSProperties }>;
 
-/** Mounts with the entrance class; on leaving stays for `duration` with the exit class (CSS keyframes in app.css). */
+/** Mounts with the entrance class; on leaving stays for `duration` with the exit class (CSS keyframes in base.css). */
 function Presence({ show, children, enter, exit, duration }: { show: boolean; children: Animatable; enter: string; exit: string; duration: number }) {
   const [phase, setPhase] = useState<"still" | "in" | "out" | "gone">(show ? "still" : "gone");
   const last = useRef<Animatable>(children);

@@ -1,13 +1,11 @@
 // One law or regulation (TASK-1071): what it changed, who must do what and by when, the rules it belongs to and how it
 // came about (docs/DESIGN.md). Everything is read on the server from /api/v3/policies/:id/brief.
-// The old page is modules/policy/web/policy.tsx; the five pages of the laws are sent back to the old reader together
-// (apps/web/reader-impl.ts).
 import { useEffect, useMemo, useState } from "react";
 import { data, redirect, useLocation } from "react-router";
 import { V3LawBrief } from "@amp/contracts/http/laws";
 import { SITE } from "@amp/industry/site";
-import { readerPageHeaders } from "../../app/lib/api.server.ts";
-import { markRead } from "../../app/lib/local-state.ts";
+import { readerPageHeaders } from "../../shared/api.server.ts";
+import { markRead } from "../lib/local-state.ts";
 import { localeOf, localizedPath } from "../i18n/locale.ts";
 import { useToast } from "../item/tools.tsx";
 import { HeadingActions, MoreSheet, olderIdOf, PhoneActions, type Shared } from "../laws/actions.tsx";

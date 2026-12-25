@@ -12,8 +12,7 @@ import { isApiOwned, resolveRedirect } from "@amp/contracts/http-policy";
 import { assertWebEnvironment } from "./runtime-env.ts";
 import { apiBaseFor, apiForwardHeaders } from "./api-target.ts";
 import { webHostPolicy } from "./host-policy.ts";
-import { pagesSentBack, pagesServed, READER_BUILD, type ReaderImpl, readerBuildFor, readerRouting } from "./reader-impl.ts";
-import { DEFAULT_PAGE_CACHE_SECONDS, type PageState, pageCacheSetting, READER_PAGE_MARK, withPageState } from "./app/lib/cache.server.ts";
+import { DEFAULT_PAGE_CACHE_SECONDS, type PageState, pageCacheSetting, READER_PAGE_MARK, withPageState } from "./shared/cache.server.ts";
 import {
   bucketFor,
   buildAsset,
@@ -67,28 +66,10 @@ if (CLIENT_HEADER || ORIGIN_SECRET)
   setInterval(() => console.log(JSON.stringify({ level: "info", msg: "origin check", window: "1h", ...tally.take() })), 3_600_000).unref();
 const SECURITY_HEADERS = securityHeaders(process.env.SITE_URL);
 let sharedAddressWarned = false;
-/**
- * Which reader pages the public host serves (DEC-79, TASK-0791): fixed for the life of the process. "pages" serves
- * NEW_READER_PAGES from the rewrite, but for any sent back by name (TASK-1043), and every other page from the old
- * reader; "old" and "new" serve one build.
- */
-const READER_SETTING = readerRouting();
-if (READER_SETTING === null)
-  console.warn(JSON.stringify({ level: "warn", msg: "READER_IMPL must be old, new or old:<page>,<page>; serving the default pages" }));
-const ROUTING = READER_SETTING ?? (readerRouting({}) as ReaderImpl | "pages");
-const NEW_PAGES = pagesServed(pagesSentBack() ?? []);
-const MIXED = ROUTING === "pages" && NEW_PAGES.length > 0;
-/** The build that answers every public address not switched page by page. */
-const READER: ReaderImpl = ROUTING === "pages" ? "old" : ROUTING;
 const CLIENT_DIR = {
-  public: path.resolve(import.meta.dirname, `build/${READER_BUILD[READER]}/client`),
+  public: path.resolve(import.meta.dirname, "build/reader/client"),
   private: path.resolve(import.meta.dirname, "build/private/client"),
 };
-/**
- * The built files of the public build not being served. A page a cache kept, or a tab opened, just before a switch
- * still finds its hashed files; scripts/verify/web-split.ts proves no such name is a private-only file.
- */
-const OTHER_PUBLIC_CLIENT_DIR = path.resolve(import.meta.dirname, `build/${READER_BUILD[READER === "new" ? "old" : "new"]}/client`);
 /** Browsers keep a page at most this long, so a withdrawal reaches them within minutes. */
 const BROWSER_MAX_SECONDS = 300;
 /** How long a browser may keep data it fetched on a link press, to answer the click that follows. */
@@ -123,19 +104,13 @@ const TYPES: Record<string, string> = {
 };
 
 // Built JavaScript has no source declaration and is absent before the builds. The paths are literal (the boundaries
-// check requires it), and only the chosen public build is loaded: the other costs no memory and cannot fail a start.
+// check requires it).
 // @ts-expect-error generated build
-const loadOldReader = () => import("./build/public/server/index.js");
-// @ts-expect-error generated build
-const loadNewReader = () => import("./build/reader/server/index.js");
-const publicBuild = await (READER === "new" ? loadNewReader : loadOldReader)();
-/** The rewrite's build while pages are switched one at a time; only then are both public builds loaded. */
-const pageBuild = MIXED ? await loadNewReader() : null;
+const publicBuild = await import("./build/reader/server/index.js");
 // @ts-expect-error generated build
 const privateBuild = await import("./build/private/server/index.js");
 const ssr = {
   public: createRequestListener({ build: publicBuild, mode: "production" }),
-  page: pageBuild && createRequestListener({ build: pageBuild, mode: "production" }),
   private: createRequestListener({ build: privateBuild, mode: "production" }),
 };
 /** The path of the request being rendered: page metadata reads it to name the page's language (TASK-0590). */
@@ -347,16 +322,10 @@ async function handle(req: import("node:http").IncomingMessage, res: import("nod
   }
 
   const assetPath = group === "private" && pathname.startsWith("/admin/assets/") ? pathname.slice("/admin".length) : pathname;
-  if ((req.method === "GET" || req.method === "HEAD") && pathname.includes(".")) {
-    if (await serveStatic(CLIENT_DIR[group], assetPath, res)) return;
-    // Only content-hashed build files fall through, so a name can never mean two different files.
-    if (group === "public" && pathname.startsWith("/assets/") && (await serveStatic(OTHER_PUBLIC_CLIENT_DIR, pathname, res))) return;
-  }
+  if ((req.method === "GET" || req.method === "HEAD") && pathname.includes(".") && (await serveStatic(CLIENT_DIR[group], assetPath, res))) return;
   const page: PageState = { degraded: false };
   pageCache(req, res, group, page);
-  // A switched page (and its `.data`) comes from the rewrite; its browser loads other pages as whole documents.
-  const listener = group === "public" && ssr.page && readerBuildFor(pathname, ROUTING, NEW_PAGES) === "new" ? ssr.page : ssr[group];
-  return renderingPath.run(pathname, () => withPageState(page, () => listener(req, res)));
+  return renderingPath.run(pathname, () => withPageState(page, () => ssr[group](req, res)));
 }
 
 process.on("unhandledRejection", (reason) => {
@@ -374,8 +343,6 @@ server.listen(PORT, HOST, () =>
       msg: "web started",
       port: (server.address() as import("node:net").AddressInfo).port,
       pid: process.pid,
-      reader: READER,
-      newPages: MIXED ? NEW_PAGES : [],
     }),
   ),
 );

@@ -1,15 +1,15 @@
 // The tracking board (TASK-1043): the events, laws and sets of rules (TASK-1071) the reader tracks, in four columns by
 // what they ask of them — what has moved since they last looked, what is due within thirty days, what is still open, and
 // what they are done with. On a phone the columns stand one under another. What changed is worked out in this browser
-// (app/lib/tracking.ts).
+// (reader/lib/tracking.ts).
 import { type CSSProperties, type ReactNode, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { Link } from "react-router";
 import { beijingDate } from "@amp/contracts/time";
-import { removeStar, type SaveResult, toggleStar, useStarred } from "../../app/lib/local-state.ts";
-import { setDone, type TrackedRef, tracksOf, useTracking } from "../../app/lib/tracking.ts";
-import { isLaw, type TrackedLaw, type TrackedThing } from "../../app/lib/tracking-check.ts";
-import { placeOf } from "../../app/lib/tracking-progress.ts";
+import { removeStar, type SaveResult, toggleStar, useStarred } from "../lib/local-state.ts";
+import { setDone, type TrackedRef, tracksOf, useTracking } from "../lib/tracking.ts";
+import { isLaw, type TrackedLaw, type TrackedThing } from "../lib/tracking-check.ts";
+import { placeOf } from "../lib/tracking-progress.ts";
 import { type Locale, localizedPath } from "../i18n/locale.ts";
 import { lawPath, ruleSetPath } from "../laws/address.ts";
 import { hold } from "../lib/held.ts";

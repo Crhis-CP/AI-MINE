@@ -12,7 +12,7 @@ import { closeDb, sql as runtimeSql } from "@amp/backend/db";
 import { getBoss, stopBoss } from "@amp/backend/jobs/queue";
 import { paidRequest, ReceiptUnknownError } from "@amp/backend/providers/receipts";
 import { schemas as privateSchemas } from "@amp/contracts/http/private";
-import { apiFetch } from "../apps/web/app/lib/http.ts";
+import { apiFetch } from "../apps/web/shared/http.ts";
 
 test("observed receipt versions preserve guard order and reject an old UI form before any second release", async (t) => {
   const sql = runtimeSql,

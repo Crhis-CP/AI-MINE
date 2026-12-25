@@ -5,9 +5,9 @@
 // 2026-12-08 in the project's agent-access folder.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { data, Link, type ShouldRevalidateFunctionArgs, useLocation, useNavigate, useNavigation } from "react-router";
-import { AGENT_BRIEF_MAX, type AgentMetal } from "@amp/contracts/http/agent";
-import { readerPageHeaders } from "../../app/lib/api.server.ts";
-import { copyText } from "../../app/lib/clipboard.ts";
+import { AGENT_BRIEF_MAX, type AgentMetal } from "@amp/contracts/agent-brief";
+import { readerPageHeaders } from "../../shared/api.server.ts";
+import { copyText } from "../lib/clipboard.ts";
 import { localeOf, type Locale, localizedPath, wordsFor } from "../i18n/locale.ts";
 import { cameFromSite } from "../lib/back.ts";
 import { pageMeta, siteAddress } from "../lib/meta.ts";

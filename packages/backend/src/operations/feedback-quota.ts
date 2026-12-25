@@ -1,4 +1,4 @@
-import { FEEDBACK_LIMITS } from "@amp/contracts/http/public";
+import { FEEDBACK_LIMITS } from "@amp/contracts/feedback-limits";
 import type { Db } from "../db.ts";
 import { FeedbackRejected } from "./feedback-validation.ts";
 

@@ -8,11 +8,22 @@ import { readFileSync } from "node:fs";
 import { afterEach, type TestContext, test } from "node:test";
 import { V3Stories, V3StoryCard } from "@amp/contracts/http/v3";
 import { beijingDate } from "@amp/contracts/time";
-import { exportBundle, importBundle } from "../app/lib/backup.ts";
-import { getStarred, KEYS, readAfresh, removeStar } from "../app/lib/local-state.ts";
-import { getTracking, markOf, noteMoved, noteVisit, placeIn, seeTracked, setDone, toggleTracked, type TrackedRef, trackedRefs } from "../app/lib/tracking.ts";
-import { checkTracked, noteReading, readStories, readTracked, type TrackedStory, type TrackedThing, type TrackingRead } from "../app/lib/tracking-check.ts";
-import { placeOf, progressSince } from "../app/lib/tracking-progress.ts";
+import { exportBundle, importBundle } from "../reader/lib/backup.ts";
+import { getStarred, KEYS, readAfresh, removeStar } from "../reader/lib/local-state.ts";
+import {
+  getTracking,
+  markOf,
+  noteMoved,
+  noteVisit,
+  placeIn,
+  seeTracked,
+  setDone,
+  toggleTracked,
+  type TrackedRef,
+  trackedRefs,
+} from "../reader/lib/tracking.ts";
+import { checkTracked, noteReading, readStories, readTracked, type TrackedStory, type TrackedThing, type TrackingRead } from "../reader/lib/tracking-check.ts";
+import { placeOf, progressSince } from "../reader/lib/tracking-progress.ts";
 import { dueAmong, headline, type Lane, lanes, matches, trackedThings } from "../reader/tracking/model.ts";
 import { law, lawsFrom, nextDay } from "./law-progress.ts";
 

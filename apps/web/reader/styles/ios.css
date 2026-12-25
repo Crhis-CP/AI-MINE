@@ -1,8 +1,7 @@
 /* ---------------------------------------------------------------------------
-   The new reader's own layer over the site tokens (TASK-0910): the feel of Apple's Human Interface Guidelines
+   The reader's own layer over the site tokens (TASK-0910): the feel of Apple's Human Interface Guidelines
    in the site's warm paper and brand gold (DEC-78). The standard, and why each value is what it is, is in
-   docs/DESIGN.md. Only pages built from apps/web/reader link this sheet; the old pages keep
-   app.css as it is until they are rewritten.
+   docs/DESIGN.md. The admin does not link this sheet.
 
    - Grouped surfaces: the page is a shade deeper than its cards, so cards read as raised without a drawn border;
      separators are hairlines.
@@ -10,7 +9,7 @@
    - Materials: frosted glass only on the bars that float over content (tab bar, reading tools, top bars), never
      on content itself. Solid when the reader asks for less transparency or more contrast.
    - Motion: one critically damped curve for everything that moves; presses answer at once; still when motion is
-     reduced (app.css already shortens every transition then).
+     reduced (base.css already shortens every transition then).
    --------------------------------------------------------------------------- */
 
 :root {
@@ -35,7 +34,7 @@
   --line-soft: rgba(60, 48, 30, 0.08);
 
   /* Pictures drawn with beads (the About page's flow and 24-hour chart, docs/DESIGN.md):
-     a piece of news is a quiet bead, one that entered the picks is the logo's bright gold (app.css). */
+     a piece of news is a quiet bead, one that entered the picks is the logo's bright gold (base.css). */
   --bead: #b8b0a3;
   /* The ring around the gold bead that is now (TASK-1043). */
   --gold-halo: rgba(192, 138, 44, 0.24);
@@ -94,7 +93,7 @@
 }
 
 /* A card is a raised surface on the grouped page: no drawn border, a hairline edge in its shadow instead. The card
-   utilities are app.css's; a second @utility of the same name would not reach their lg: forms, so this is a plain
+   utilities are base.css's; a second @utility of the same name would not reach their lg: forms, so this is a plain
    rule over both (outside a layer, so it follows them). */
 .card,
 .lg\:card,

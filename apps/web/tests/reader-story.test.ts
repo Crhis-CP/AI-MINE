@@ -1,17 +1,13 @@
-// The rewritten event page (TASK-1043) beside the old one: both production builds read the same events, the old page
-// the site's answer and the new one the v3 answer that stands for it (v3-from-site.ts, which
-// tests/public-v3-stories.test.ts holds to the real mapping). What a search engine and a shared link read is the same,
-// nothing the old page tells is lost, each state is a page of its own, and on a phone all that can be pressed takes a
+// The event page (TASK-1043) in its production build, over events made here and mapped to the v3 answer the site gives
+// (v3-from-site.ts, which tests/public-v3-stories.test.ts holds to the real mapping): what it tells of an event and what
+// a search engine and a shared link read, each state a page of its own, and on a phone all that can be pressed takes a
 // finger. The page's sections are tested in story-line-browser.test.ts, saving and sharing in
-// story-saved-share-browser.test.ts. Run after `npm run build --workspace @amp/web`. Delete the comparison with the old
-// page when the old reader goes.
+// story-saved-share-browser.test.ts. Run after `npm run build --workspace @amp/web`.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { type Browser, chromium, expect, type Page } from "@playwright/test";
 import { occurrenceDay } from "@amp/contracts/time";
 import { normalizeSourceTime } from "@amp/contracts/time-assertion";
@@ -19,8 +15,9 @@ import { allPassed, dayLabel, periodLabel, spanLabel, upcoming } from "../reader
 import { outletName } from "../reader/lib/outlet.ts";
 import { dayStrip, heatWeek, laterEvent, outlets, type Report, statedChanges } from "../reader/story/model.ts";
 import { headlineParts } from "../reader/story/title.server.ts";
-import { webEnvironment } from "../runtime-env.ts";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
+import { headOf } from "./head.ts";
+import { startWeb, type Web } from "./web-server.ts";
 import { v3Origin } from "./v3-proxy.ts";
 
 // ── What the page works out before it draws.
@@ -203,7 +200,7 @@ test("a headline breaks between words only, never inside a name, a number or its
   }
 });
 
-// ── The page itself, old beside new.
+// ── The page itself.
 
 const HOUR = 3_600_000;
 const NOW = Date.now();
@@ -381,52 +378,12 @@ const api = createServer((req, res) => {
   send({ code: id === "down-story" ? "unavailable" : "not_found", message: "fixture", request_id: "fixture" });
 });
 
-type Web = { origin: string; stop: () => Promise<void> };
-async function startWeb(reader: string, apiBase: string): Promise<Web> {
-  const child = spawn(process.execPath, [fileURLToPath(new URL("../server.ts", import.meta.url))], {
-    env: webEnvironment({
-      PATH: process.env.PATH,
-      NODE_ENV: "production",
-      WEB_PORT: "0",
-      WEB_HOST: "127.0.0.1",
-      SITE_URL: "https://example.com",
-      PRIVATE_HOST: "private.localhost",
-      API_BASE_URL: apiBase,
-      READER_IMPL: reader,
-    }),
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let logs = "";
-  const origin = await new Promise<string>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`web did not start: ${logs}`)), 15_000);
-    const read = (chunk: Buffer) => {
-      logs += chunk;
-      const match = logs.match(/"msg":"web started","port":(\d+)/);
-      if (!match) return;
-      clearTimeout(timer);
-      resolve(`http://127.0.0.1:${match[1]}`);
-    };
-    child.stdout!.on("data", read);
-    child.stderr!.on("data", read);
-    child.once("exit", () => reject(new Error(`web exited: ${logs}`)));
-  });
-  return {
-    origin,
-    stop: async () => {
-      if (child.exitCode !== null) return;
-      child.kill("SIGTERM");
-      await once(child, "exit");
-    },
-  };
-}
-
-let webs: { old: Web; new: Web }, browser: Browser;
+let web: Web, browser: Browser;
 before(async () => {
   api.listen(0, "127.0.0.1");
   await once(api, "listening");
   const apiBase = await v3Origin(`http://127.0.0.1:${(api.address() as AddressInfo).port}`);
-  const [old, rewritten] = await Promise.all([startWeb("old", apiBase), startWeb("new", apiBase)]);
-  webs = { old: old!, new: rewritten! };
+  web = await startWeb(apiBase, { release: "reader-story-test" });
   browser = await chromium.launch({
     headless: true,
     executablePath: browserExecutable(),
@@ -435,7 +392,7 @@ before(async () => {
 });
 after(async () => {
   await browser?.close();
-  for (const web of Object.values(webs ?? {})) await web.stop();
+  await web?.stop();
   api.closeAllConnections();
   await new Promise<void>((resolve) => api.close(() => resolve()));
 });
@@ -444,24 +401,12 @@ async function pageAt(t: { after: (fn: () => Promise<void>) => void }, width: nu
   const phone = width < 961;
   const context = await browser.newContext({ viewport: { width, height: 900 }, isMobile: phone, hasTouch: phone, reducedMotion: "reduce" });
   t.after(() => context.close());
-  await isolateBrowser(context, [webs.old.origin, webs.new.origin]);
+  await isolateBrowser(context, [web.origin]);
   const page = await context.newPage();
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   t.after(async () => assert.deepEqual(errors, []));
   return page;
-}
-
-/** The search and share tags as the server sends them. */
-async function headOf(url: string) {
-  const html = await (await fetch(url)).text();
-  const tags =
-    html
-      .slice(0, html.indexOf("</head>"))
-      .match(
-        /<title>.*?<\/title>|<meta (?:name|property)="(?!amp-reader)[^>]*>|<link rel="(?:canonical|alternate)"[^>]*>|<script type="application\/ld\+json">.*?<\/script>/g,
-      ) ?? [];
-  return tags.sort();
 }
 
 /** Everything the page can be made to say: each fold opened, each tab of its lists read. */
@@ -481,15 +426,41 @@ async function readAll(page: Page) {
   return text;
 }
 
-test("search engines and shared links read the same head on both pages, in both languages", async () => {
-  for (const path of ["/story/full-story", "/en/story/full-story", "/story/bare-story"]) {
-    const [old, rewritten] = await Promise.all([headOf(webs.old.origin + path), headOf(webs.new.origin + path)]);
-    assert.ok(old.length > 12, "the old page's tags were found");
-    assert.deepEqual(rewritten, old, path);
+test("search engines and shared links read what the event is, in both languages", async () => {
+  for (const [id, story] of [
+    ["full-story", full],
+    ["bare-story", bare],
+  ] as const) {
+    const links = { "zh-CN": `/story/${id}`, en: `/en/story/${id}`, "x-default": `/story/${id}` };
+    for (const address of [links["zh-CN"], links.en]) {
+      const head = await headOf(web, address);
+      const says =
+        story.digest ??
+        (address.startsWith("/en")
+          ? "1 report from 1 outlet: the full timeline and the latest developments."
+          : "1 个报道来源 1 篇报道，完整时间线与最新进展。");
+      assert.deepEqual(
+        [head.title, head.description, head.canonical, head.alternates, head.robots],
+        [`${story.title} · AI-MINE`, says, address, links, undefined],
+        address,
+      );
+      assert.deepEqual(head.shared, { title: story.title, description: says, url: address, image: `/og/stories/${id}.png` });
+      // Where it stands on the site, for a search result: the site, its hot list, the event.
+      const [trail] = head.data as [{ "@type": string; itemListElement: Array<{ name: string; item: string }> }];
+      assert.equal(trail["@type"], "BreadcrumbList");
+      assert.deepEqual(
+        trail.itemListElement.map(({ name, item }) => [name, item.replace("https://example.com", "")]),
+        [
+          ["AI矿策", "/"],
+          ["热点榜", "/hot"],
+          [story.title, `/story/${id}`],
+        ],
+      );
+    }
   }
 });
 
-test("nothing the old page tells about an event is lost on the new one", { timeout: 60_000 }, async (t) => {
+test("the page tells everything that is known of an event, and where it stands", { timeout: 60_000 }, async (t) => {
   const page = await pageAt(t, 1440);
   const facts = [
     full.title,
@@ -503,26 +474,22 @@ test("nothing the old page tells about an event is lost on the new one", { timeo
     "持续更新",
     "6 篇报道",
   ];
-  await page.goto(`${webs.old.origin}/story/full-story`);
-  const old = await readAll(page);
-  await page.goto(`${webs.new.origin}/story/full-story`);
-  const rewritten = await readAll(page);
-  const told = facts.filter((fact) => old.includes(fact));
-  assert.ok(told.length > facts.length * 0.9, `the old page was read: ${facts.filter((fact) => !old.includes(fact)).join(" / ")}`);
+  await page.goto(`${web.origin}/story/full-story`);
+  const told = await readAll(page);
   assert.deepEqual(
-    told.filter((fact) => !rewritten.includes(fact)),
+    facts.filter((fact) => !told.includes(fact)),
     [],
   );
-  // And what it did not have: where the event stands in its newest step's words, who stated a change and when, how far
-  // off the next day is, and where it ranks.
+  // Where the event stands in its newest step's words, who stated a change and when, how far off the next day is, and
+  // where it ranks.
   const changedOn = dayLabel(full.timeline[3]!.sourceTime.beijing_date!, beijingDay(0), false);
   for (const added of [`现在 ${full.developments[0]!.title}`, `38万吨 30万吨 ${changedOn} · 合成铜业公司`, "12 天", "热点榜第 2"])
-    assert.ok(rewritten.includes(added), added);
+    assert.ok(told.includes(added), added);
 });
 
 test("an event gone quiet says for how long, the day it came to where it stands, and where the matter went on", async (t) => {
   const page = await pageAt(t, 390);
-  await page.goto(`${webs.new.origin}/story/quiet-story`);
+  await page.goto(`${web.origin}/story/quiet-story`);
   const overview = page.locator("#event-overview");
   await expect(overview).toContainText("5 天没有新报道");
   await expect(overview).not.toContainText("现在");
@@ -536,7 +503,7 @@ test("an event gone quiet says for how long, the day it came to where it stands,
 
 test("one report and no write-up still make a whole page, and say what is not there yet", async (t) => {
   const page = await pageAt(t, 390);
-  await page.goto(`${webs.new.origin}/story/bare-story`);
+  await page.goto(`${web.origin}/story/bare-story`);
   const text = await page.locator("main").innerText();
   assert.match(text, /还没有官方发布/);
   assert.match(text, /还没有综述|综述还没/);
@@ -548,7 +515,7 @@ test("one report and no write-up still make a whole page, and say what is not th
 
 test("a crowded event shows a few of everything and the way to the rest, and says what its beads stand for", { timeout: 60_000 }, async (t) => {
   const page = await pageAt(t, 390);
-  await page.goto(`${webs.new.origin}/story/crowded-story`);
+  await page.goto(`${web.origin}/story/crowded-story`);
   const steps = page.locator("[data-development]");
   await expect(page.locator("#event-next")).toContainText(`5 天${spanLabel(HEARING, beijingDay(0), false)}`);
   const first = await steps.count();
@@ -569,11 +536,11 @@ test("a crowded event shows a few of everything and the way to the rest, and say
 
 test("an event that cannot be read and one that does not exist each say so, with a way on", async (t) => {
   const page = await pageAt(t, 390);
-  const down = await page.goto(`${webs.new.origin}/story/down-story`);
+  const down = await page.goto(`${web.origin}/story/down-story`);
   assert.equal(down!.status(), 503);
   const retry = page.getByRole("link", { name: "重试" });
   await expect(retry).toHaveAttribute("href", "/story/down-story");
-  const missing = await page.goto(`${webs.new.origin}/story/no-such-story`);
+  const missing = await page.goto(`${web.origin}/story/no-such-story`);
   assert.equal(missing!.status(), 404);
   await expect(page.getByRole("link", { name: "回到首页" })).toHaveAttribute("href", "/");
   assert.match(await page.content(), /<meta name="robots" content="noindex"/);
@@ -598,7 +565,7 @@ const tooSmall = (page: Page) =>
 test("on a phone everything that can be pressed takes a finger, with every fold open", { timeout: 60_000 }, async (t) => {
   const page = await pageAt(t, 390);
   for (const path of ["/story/full-story", "/en/story/full-story", "/story/bare-story", "/story/quiet-story"]) {
-    await page.goto(webs.new.origin + path);
+    await page.goto(web.origin + path);
     await readAll(page);
     assert.deepEqual(await tooSmall(page), [], path);
   }
@@ -612,7 +579,7 @@ const reading = (page: Page) => page.locator("[data-scrub-tip]");
 
 test("a finger drawn across the days reads them, and letting go keeps that day's reports; a scroll chooses nothing", { timeout: 60_000 }, async (t) => {
   const page = await pageAt(t, 390);
-  await page.goto(`${webs.new.origin}/story/full-story`);
+  await page.goto(`${web.origin}/story/full-story`);
   const days = shownDays(page);
   await days.evaluate((el) => el.scrollIntoView({ block: "center" }));
   const box = (await days.boundingBox())!;
@@ -645,7 +612,7 @@ test("a finger drawn across the days reads them, and letting go keeps that day's
 
 test("the keyboard reads the days and the heat, and goes on from the first new row of what it opens", { timeout: 60_000 }, async (t) => {
   const page = await pageAt(t, 1440);
-  await page.goto(`${webs.new.origin}/story/full-story`);
+  await page.goto(`${web.origin}/story/full-story`);
   const days = shownDays(page);
   await days.focus();
   await page.keyboard.press("End");
@@ -667,7 +634,7 @@ test("the keyboard reads the days and the heat, and goes on from the first new r
   await expect(reading(page)).toHaveText(/ \d\d:\d\d · 20$/);
 
   // More steps: the next Tab goes on among the new ones, though the button that showed them is gone.
-  await page.goto(`${webs.new.origin}/story/crowded-story`);
+  await page.goto(`${web.origin}/story/crowded-story`);
   const steps = page.locator("[data-development]");
   const shown = await steps.count();
   for (let more = page.getByRole("button", { name: /再看 \d+ 步/ }); await more.count(); ) await more.press("Enter");
@@ -677,7 +644,7 @@ test("the keyboard reads the days and the heat, and goes on from the first new r
 
 test("回到顶部 comes when the reader turns back, in the middle of a phone's screen, and never on the way down", { timeout: 60_000 }, async (t) => {
   const page = await pageAt(t, 390);
-  await page.goto(`${webs.new.origin}/story/crowded-story`);
+  await page.goto(`${web.origin}/story/crowded-story`);
   const button = page.locator('button[aria-label="回到顶部"]');
   const shown = () => button.evaluate((el) => el.getAttribute("aria-hidden") === null);
   await page.evaluate(() => scrollTo(0, innerHeight * 2));

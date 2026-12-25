@@ -25,13 +25,10 @@ test("the stand-in v3 detail equals the backend's for every recorded article", (
   }
 });
 
-test("the stand-in v3 list equals the backend's for every recorded list (TASK-0907)", () => {
-  const lists = JSON.parse(readFileSync(new URL("./fixtures/reader-feed/lists.json", import.meta.url), "utf8")) as Record<
-    string,
-    { site: Record<string, unknown>; v3: Record<string, unknown> }
-  >;
-  for (const [name, { site, v3 }] of Object.entries(lists)) {
-    const made = v3FeedFromSite(site) as Record<string, unknown>;
-    for (const key of ["cards", "page", "page_count", "total", "today_count", "report_total", "facets"]) assert.deepEqual(made[key], v3[key], `${name} ${key}`);
-  }
+test("the stand-in v3 list equals the backend's for the recorded list (TASK-0907)", () => {
+  const { first } = JSON.parse(readFileSync(new URL("./fixtures/reader-feed/lists.json", import.meta.url), "utf8")) as {
+    first: { site: Record<string, unknown>; v3: Record<string, unknown> };
+  };
+  const made = v3FeedFromSite(first.site) as Record<string, unknown>;
+  for (const key of ["cards", "page", "page_count", "total", "today_count", "report_total", "facets"]) assert.deepEqual(made[key], first.v3[key], key);
 });

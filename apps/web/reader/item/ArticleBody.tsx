@@ -1,7 +1,7 @@
 // The article text (TASK-0901): the permitted, sanitised HTML the site answers, with its pictures opening in a
 // viewer (arrows, swipe, Escape). The old page's ArticleBody, its words from the reading page's word list.
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { lazyBodyImages } from "../../app/lib/body-images.ts";
+import { lazyBodyImages } from "../lib/body-images.ts";
 import { fill } from "../i18n/locale.ts";
 import { Icon } from "../shell/icons.tsx";
 import type { ItemWords } from "./words.ts";

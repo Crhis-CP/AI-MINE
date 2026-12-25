@@ -1,24 +1,21 @@
-// The rewritten /metals page (TASK-0941) on the production builds, with a synthetic read-only API: the list of metals
+// The /metals page (TASK-0941) on the production builds, with a synthetic read-only API: the list of metals
 // with each one's leading price, and the chosen metal's price, trend and other quotes beside it (under its row on a
-// phone). Every price, unit, period, change, conversion, mark, source and note the old page shows is on the new one;
+// phone). Every price, unit, period, change, conversion, mark, source and note that is published is on the page;
 // the trend reads back the published price of every period under the pointer and from the keyboard; choosing a metal,
 // a quote or a range changes the address and reads nothing again. Chinese and /en, 1440 and 390 wide, and the states
 // with no prices and with prices that cannot be read.
-// Run after `npm run build --workspace @amp/web`. Delete the comparison with the old page when the old reader goes.
+// Run after `npm run build --workspace @amp/web`.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { type Browser, chromium, expect, type Page } from "@playwright/test";
 import { MetalPrices } from "@amp/contracts/http/public";
 import { chartGeometry, priceText, rangeStats, trendPoints, trendRanges, trendWindow } from "../reader/metals/quotes.ts";
 import { metalWords } from "../reader/metals/words.ts";
-import { webEnvironment } from "../runtime-env.ts";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
+import { startWeb, type Web } from "./web-server.ts";
 
 // ── What the synthetic API publishes ─────────────────────────────────────────────────────────────────────────────
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -230,57 +227,12 @@ const api = createServer((req, res) => {
   send({ code: "not_found", message: "not found", request_id: "fixture" });
 });
 
-type Web = { origin: string; stop: () => Promise<void> };
-async function startWeb(impl: "old" | "new"): Promise<Web> {
-  const base = `http://127.0.0.1:${(api.address() as AddressInfo).port}`;
-  const child = spawn(process.execPath, [fileURLToPath(new URL("../server.ts", import.meta.url))], {
-    env: webEnvironment({
-      PATH: process.env.PATH,
-      NODE_ENV: "production",
-      AMP_RELEASE: "reader-metals-test",
-      WEB_PORT: "0",
-      WEB_HOST: "127.0.0.1",
-      SITE_URL: "https://example.com",
-      PRIVATE_HOST: "private.localhost",
-      API_BASE_URL: base,
-      PRIVATE_API_BASE_URL: base,
-      READER_IMPL: impl,
-    }),
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let logs = "";
-  const origin = await new Promise<string>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`web did not start: ${logs}`)), 15_000);
-    const take = (chunk: Buffer) => {
-      logs += chunk;
-      const match = logs.match(/"msg":"web started","port":(\d+)/);
-      if (match) {
-        clearTimeout(timer);
-        resolve(`http://127.0.0.1:${match[1]}`);
-      }
-    };
-    child.stdout!.on("data", take);
-    child.stderr!.on("data", take);
-    child.once("exit", () => reject(new Error(`web exited: ${logs}`)));
-  });
-  return {
-    origin,
-    stop: async () => {
-      if (child.exitCode !== null) return;
-      child.kill("SIGTERM");
-      await once(child, "exit");
-    },
-  };
-}
-
-let webs: { old: Web; new: Web };
+let web: Web;
 let browser: Browser;
 before(async () => {
-  for (const group of ["public", "reader"])
-    assert.ok(existsSync(fileURLToPath(new URL(`../build/${group}/server/index.js`, import.meta.url))), `apps/web/build/${group} is missing: build first`);
   api.listen(0, "127.0.0.1");
   await once(api, "listening");
-  webs = { old: await startWeb("old"), new: await startWeb("new") };
+  web = await startWeb(`http://127.0.0.1:${(api.address() as AddressInfo).port}`, { release: "reader-metals-test" });
   browser = await chromium.launch({
     headless: true,
     executablePath: browserExecutable(),
@@ -289,7 +241,7 @@ before(async () => {
 });
 after(async () => {
   await browser?.close();
-  for (const web of Object.values(webs ?? {})) await web.stop();
+  await web?.stop();
   api.closeAllConnections();
   await new Promise<void>((resolve) => api.close(() => resolve()));
 });
@@ -301,7 +253,7 @@ async function open(width: number, locale: "zh" | "en") {
     timezoneId: "Asia/Shanghai",
     reducedMotion: "reduce",
   });
-  const blocked = await isolateBrowser(context, [webs.old.origin, webs.new.origin]);
+  const blocked = await isolateBrowser(context, [web.origin]);
   const page = await context.newPage();
   const errors: string[] = [];
   const requests: string[] = [];
@@ -337,7 +289,7 @@ for (const width of [1440, 390])
       const { context, page, errors, blocked, requests } = await open(width, locale);
       const detail = detailOf(width);
       try {
-        const response = await page.goto(`${webs.new.origin}${path}`, { waitUntil: "networkidle" });
+        const response = await page.goto(`${web.origin}${path}`, { waitUntil: "networkidle" });
         assert.equal(response?.status(), 200);
         assert.equal(await textOf(page, "[data-page-title]"), words.title);
         assert.ok((await textOf(page, "[data-metals]")).includes(PRICES.intro));
@@ -520,7 +472,7 @@ for (const width of [1440, 390])
         assert.ok((await page.locator(`${detail} [data-change="none"]`).first().innerText()).includes(words.noChange));
         await page.locator('[data-metal="gold"] [data-metal-row]').click();
         await page.locator(`${detail} [data-metal-detail="gold"]`).waitFor();
-        assert.equal(await textOf(page, `${detail} [data-price]`), priceText(MONTHLY.at(-1)!.value, 1), "fixed decimals as the old page shows them");
+        assert.equal(await textOf(page, `${detail} [data-price]`), priceText(MONTHLY.at(-1)!.value, 1), "fixed decimals");
         assert.ok((await textOf(page, `${detail} [data-quote-info]`)).includes("CC BY 4.0"), "the licence stays with the source's quotes");
         if (width < 961) {
           // Pressing the open metal again folds it away.
@@ -556,7 +508,7 @@ for (const width of [1440, 390])
       }
     });
 
-// What tests/metal-prices-web.test.ts holds for the old page, on the new one: a finger that rests without moving gets a
+// A finger that rests without moving gets a
 // reading, and the longest reading (last year's date, a five-figure price with decimals) is whole at the chart's edge.
 test("a finger resting on the trend reads the period under it; the longest reading stays whole at the edge", { timeout: 90_000 }, async () => {
   state.scenario = "long";
@@ -591,7 +543,7 @@ test("a finger resting on the trend reads the period under it; the longest readi
     timezoneId: "Asia/Shanghai",
     reducedMotion: "reduce",
   });
-  const blocked = await isolateBrowser(context, [webs.new.origin]);
+  const blocked = await isolateBrowser(context, [web.origin]);
   const page = await context.newPage();
   const errors: string[] = [];
   page.setDefaultTimeout(5000);
@@ -603,7 +555,7 @@ test("a finger resting on the trend reads the period under it; the longest readi
     const session = await context.newCDPSession(page);
     for (const width of [390, 360]) {
       await page.setViewportSize({ width, height: 844 });
-      await page.goto(`${webs.new.origin}/metals?m=gold&r=1y`, { waitUntil: "networkidle" });
+      await page.goto(`${web.origin}/metals?m=gold&r=1y`, { waitUntil: "networkidle" });
       await expect.poll(async () => (await page.locator(`${detail} [data-trend-line]`).getAttribute("d"))!.match(/[ML]/g)!.length).toBe(year.length);
       // The page has taken over: the keyboard reads the latest period, and leaving clears it.
       await page.locator(`${detail} [data-scrub-plot]`).focus();
@@ -640,7 +592,7 @@ test("a finger resting on the trend reads the period under it; the longest readi
     }
     // With a pointer on a wide screen: the same reading at the left edge, gone when the pointer leaves.
     const wide = detailOf(1280);
-    await desktop.page.goto(`${webs.new.origin}/metals?m=gold&r=1y`, { waitUntil: "networkidle" });
+    await desktop.page.goto(`${web.origin}/metals?m=gold&r=1y`, { waitUntil: "networkidle" });
     const box = await inView(desktop.page, `${wide} [data-scrub-plot]`);
     await desktop.page.mouse.move(box.x + 0.1, box.y + box.height / 2);
     await expect(desktop.page.locator(`${wide} [data-scrub-tip]`)).toHaveText(reading(first));
@@ -662,7 +614,7 @@ test("between a phone and a wide desktop every metal keeps its name, price and c
     for (const width of [768, 844, 961, 1024, 1100, 1279, 1280]) {
       const { context, page, errors } = await open(width, locale);
       try {
-        await page.goto(`${webs.new.origin}${locale === "en" ? "/en" : ""}/metals`);
+        await page.goto(`${web.origin}${locale === "en" ? "/en" : ""}/metals`);
         await page.locator("[data-metal-row]").first().waitFor();
         const rows = await page.evaluate(() =>
           [...document.querySelectorAll("[data-metal-row]")].map((row) => {
@@ -707,31 +659,29 @@ test("between a phone and a wide desktop every metal keeps its name, price and c
     }
 });
 
-test("every price and conversion of the old page is on the new one", { timeout: 90_000 }, async () => {
+test("every price, unit, period and conversion that is published is on the page", { timeout: 90_000 }, async () => {
   state.scenario = "prices";
   for (const locale of ["zh", "en"] as const) {
     const path = locale === "zh" ? "/metals" : "/en/metals";
     const { context, page, errors } = await open(1440, locale);
     try {
-      await page.goto(`${webs.old.origin}${path}`, { waitUntil: "networkidle" });
-      for (const card of await page.locator("[data-metal] summary").all()) await card.click();
-      const old: Record<string, string> = {};
-      for (const metal of PRICES.metals) old[metal.key] = await textOf(page, `[data-metal="${metal.key}"]`);
-      const oldConversions = (await page.locator("[data-converted]").allInnerTexts()).map(flat).sort();
       const seen: string[] = [];
       for (const metal of PRICES.metals)
         for (const candidate of metal.quotes) {
-          await page.goto(`${webs.new.origin}${path}?m=${metal.key}&q=${candidate.key}`, { waitUntil: "networkidle" });
+          await page.goto(`${web.origin}${path}?m=${metal.key}&q=${candidate.key}`, { waitUntil: "networkidle" });
           const shown = await textOf(page, "[data-detail-panel]");
           const price = candidate.value === null ? metalWords(locale).missing : priceText(candidate.value, candidate.decimals);
-          assert.ok(old[metal.key]!.includes(price), `old ${metal.key} shows ${price}: ${old[metal.key]}`);
-          assert.ok(shown.includes(price) && shown.includes(candidate.unit) && shown.includes(candidate.title), `new ${candidate.key}: ${shown}`);
-          if (candidate.period)
-            assert.ok(old[metal.key]!.includes(short(candidate.period.label)) && shown.includes(short(candidate.period.label)), candidate.key);
+          assert.ok(shown.includes(price) && shown.includes(candidate.unit) && shown.includes(candidate.title), `${candidate.key}: ${shown}`);
+          if (candidate.period) assert.ok(shown.includes(short(candidate.period.label)), candidate.key);
           if (candidate.converted) seen.push(flat(await page.locator("[data-detail-panel] [data-converted]").first().innerText()));
         }
-      assert.deepEqual(seen.sort(), oldConversions, "the same conversions, worded the same");
-      assert.equal(oldConversions.length, 2);
+      assert.deepEqual(
+        seen,
+        PRICES.metals
+          .flatMap((metal) => metal.quotes)
+          .filter((candidate) => candidate.converted)
+          .map((candidate) => CONVERSION[locale][candidate.key as keyof (typeof CONVERSION)["zh"]]),
+      );
       assert.deepEqual(errors, []);
     } finally {
       await context.close();
@@ -747,13 +697,13 @@ test("no prices yet, and prices that cannot be read, each say so and leave a way
       const { context, page, errors } = await open(width, locale);
       try {
         state.scenario = "empty";
-        assert.equal((await page.goto(`${webs.new.origin}${path}`, { waitUntil: "networkidle" }))?.status(), 200);
+        assert.equal((await page.goto(`${web.origin}${path}`, { waitUntil: "networkidle" }))?.status(), 200);
         const empty = await textOf(page, "[data-metals]");
         assert.ok(empty.includes(words.empty) && empty.includes("合成入口"), empty);
         assert.equal(await page.locator("[data-metal-list], [data-detail-panel], [data-scrub-plot]").count(), 0);
 
         state.scenario = "unavailable";
-        const response = await page.goto(`${webs.new.origin}${path}`, { waitUntil: "networkidle" });
+        const response = await page.goto(`${web.origin}${path}`, { waitUntil: "networkidle" });
         assert.equal(response?.status(), 503);
         assert.match(response?.headers()["cache-control"] ?? "", /no-store/);
         const failed = await textOf(page, "[data-metals]");
@@ -773,18 +723,12 @@ test("no prices yet, and prices that cannot be read, each say so and leave a way
     }
 });
 
-test("the page tells search engines and the cache what it is", async () => {
+test("the page is whole as sent, and kept for five minutes", async () => {
   state.scenario = "prices";
-  const response = await fetch(`${webs.new.origin}/metals`);
+  const response = await fetch(`${web.origin}/metals`);
   assert.equal(response.status, 200);
   assert.match(response.headers.get("cache-control") ?? "", /s-maxage=300/);
   const html = await response.text();
-  const oldHtml = await (await fetch(`${webs.old.origin}/metals`)).text();
-  const head = (text: string) =>
-    (
-      text.slice(0, text.indexOf("</head>")).match(/<title>.*?<\/title>|<meta name="description"[^>]*>|<link rel="(?:canonical|alternate)"[^>]*>/g) ?? []
-    ).sort();
-  assert.deepEqual(head(html), head(oldHtml), "the same title, description and addresses as the old page");
   // The prices are in the document as sent: a reader without scripts, and a crawler, see them.
   for (const part of ["12,075.50", "国际 · 合成现货价", "合成日源"]) assert.ok(html.includes(part), part);
 });

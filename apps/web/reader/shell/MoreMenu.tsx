@@ -2,8 +2,8 @@
 // TASK-1043, of a phone's top row, where 分类 is in it as well. A phone's light/dark button stands beside it, not in it.
 import { useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router";
-import { feedbackPath } from "../../app/lib/feedback-origin.ts";
-import { useChangelogUnread } from "../../app/lib/local-state.ts";
+import { feedbackPath } from "../lib/feedback-origin.ts";
+import { useChangelogUnread } from "../lib/local-state.ts";
 import { type Locale, localizedPath, navLabel, otherLanguagePath, type Words } from "../i18n/locale.ts";
 import { useShellData } from "./data.ts";
 import { Icon } from "./icons.tsx";

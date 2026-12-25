@@ -11,9 +11,9 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 type Environment = Readonly<Record<string, string | undefined>>;
 
 /** What a request is counted against: a page (HTML or its data), an api read, or a write of any kind. */
-export type Bucket = "page" | "api" | "write";
+type Bucket = "page" | "api" | "write";
 
-export interface GuardLimits {
+interface GuardLimits {
   /** Requests per visitor per window for each bucket. */
   page: number;
   api: number;
@@ -25,11 +25,11 @@ export interface GuardLimits {
  * Per visitor per minute. A reader turning pages, prefetching links and loading filters stays far below these; a
  * search engine crawling at a polite rate does too. The write limit covers feedback, visit counts and sign-in.
  */
-export const DEFAULT_LIMITS: GuardLimits = { page: 240, api: 600, write: 30, windowMs: 60_000 };
+const DEFAULT_LIMITS: GuardLimits = { page: 240, api: 600, write: 30, windowMs: 60_000 };
 /** Longer request targets are refused before any routing: no page or api of the site needs them. */
 export const MAX_URL_LENGTH = 8192;
 /** Distinct visitors remembered at once; the oldest windows are dropped first beyond this. */
-export const MAX_TRACKED = 50_000;
+const MAX_TRACKED = 50_000;
 
 const positive = (value: string | undefined, fallback: number) => {
   const n = Number(value);
@@ -88,7 +88,7 @@ export class ObserveTally {
 }
 
 /** The secret request header the CDN adds when it fetches from this site (TASK-0586). */
-export interface OriginSecret {
+interface OriginSecret {
   header: string;
   digest: Buffer;
 }
@@ -110,7 +110,7 @@ export function originSecret(env: Environment = process.env): OriginSecret | nul
 }
 
 /** Whether the request carries the CDN's secret. */
-export function fromOrigin(req: IncomingMessage, secret: OriginSecret | null): boolean {
+function fromOrigin(req: IncomingMessage, secret: OriginSecret | null): boolean {
   if (!secret) return false;
   const raw = req.headers[secret.header];
   const value = Array.isArray(raw) ? raw[0] : raw;

@@ -28,7 +28,7 @@ const release = {
 const recording: {
   countries: Array<{ code: string; items: Array<{ title: string }> }>;
   metals: Array<{ unit: string; decimals: number; points: Array<{ label: string; value: string }> }>;
-} = JSON.parse(await readFile(new URL("../app/features/changelog/films/2026-11-15/snapshot.json", import.meta.url), "utf8"));
+} = JSON.parse(await readFile(new URL("../reader/changelog/films/2026-11-15/snapshot.json", import.meta.url), "utf8"));
 const answers: Record<string, unknown> = {
   "/api/site/changelog": { latestVersion: "2026-11-15T02:24", releases: [release] },
   "/api/site/meta": { changelogVersion: "2026-11-15T02:24", filings: { icp: null, publicSecurity: null, newsLicense: null } },

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { beijingDate } from "@amp/contracts/time";
-import * as backup from "../app/lib/backup.ts";
-import * as state from "../app/lib/local-state.ts";
+import * as backup from "../reader/lib/backup.ts";
+import * as state from "../reader/lib/local-state.ts";
 
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
 after(() => {

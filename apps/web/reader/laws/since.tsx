@@ -1,8 +1,8 @@
 // What is new in a tracked document or set of rules since the reader last looked at it (TASK-1071). Its page asks for the
 // steps once, in the browser and only where it is tracked; what the reader finds there they have seen from then on.
 import { useEffect, useRef } from "react";
-import { noteMoved, placeIn, seeTracked } from "../../app/lib/tracking.ts";
-import { placeOf, progressSince } from "../../app/lib/tracking-progress.ts";
+import { noteMoved, placeIn, seeTracked } from "../lib/tracking.ts";
+import { placeOf, progressSince } from "../lib/tracking-progress.ts";
 import { Collapse, IntentLink } from "../feed/ui.tsx";
 import { useEntryState } from "../lib/entry-state.ts";
 import type { Shared } from "./actions.tsx";
@@ -31,7 +31,7 @@ function useNewSteps({ id, olderId }: Pick<Shared, "id" | "olderId">): NewStep[]
     if (!place) return;
     const leaving = new AbortController();
     const read = async () => {
-      const { readLaws } = await import("../../app/lib/tracking-check.ts");
+      const { readLaws } = await import("../lib/tracking-check.ts");
       const { found } = await readLaws([id], AbortSignal.any([leaving.signal, AbortSignal.timeout(15_000)]));
       const law = found.get(id);
       if (!law || leaving.signal.aborted) return;

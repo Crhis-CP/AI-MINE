@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { TimeAssertion } from "../time-assertion.ts";
-import { AGENT_METAL_CODES } from "./agent.ts";
+import { AGENT_METAL_CODES } from "../agent-brief.ts";
 import { ProblemResponse } from "./common.ts";
 import { isoWeekRange } from "../time.ts";
 

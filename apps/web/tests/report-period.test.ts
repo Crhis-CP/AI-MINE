@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { expectedReportKey } from "../app/features/report/report-period.ts";
+import { expectedReportKey } from "../reader/report/report-period.ts";
 
 test("daily issue becomes due at Beijing 08:00", () => {
   assert.equal(expectedReportKey("daily", new Date("2026-10-12T07:59:59+08:00")), "2026-10-11");

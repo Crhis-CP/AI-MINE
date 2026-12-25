@@ -1,8 +1,8 @@
 // The head of the home page (TASK-1043): the one event that matters most now, told as its own page tells it: where it
 // stands, why it is worth reading, how long until the next stated day. Beside it on a wide screen, the way it came.
 import { beijingDate, beijingTime } from "@amp/contracts/time";
-import { isDateOnlyInstant } from "../../app/lib/format.ts";
-import { markRead, useReadSet } from "../../app/lib/local-state.ts";
+import { isDateOnlyInstant } from "../../shared/format.ts";
+import { markRead, useReadSet } from "../lib/local-state.ts";
 import { categoryName, dayOnly } from "../feed/card.tsx";
 import { IntentLink } from "../feed/ui.tsx";
 import { spanLabel } from "../lib/dates.ts";

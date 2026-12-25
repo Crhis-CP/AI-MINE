@@ -2,8 +2,8 @@
 // production builds, with a synthetic read-only API and a saved list seeded into the browser: the articles in one list
 // under today / this week / earlier, what is not public any more counted and removed together, reads that fail said and
 // retried, a bookmark pressed by mistake put back in place, the backup out and in with its report, and the empty page.
-// Every saved reference the old page lists is on the new one. Chinese and /en, 1440 and 390 wide.
-// Run after `npm run build --workspace @amp/web`. Delete the comparison with the old page when the old reader goes.
+// Every saved reference is on one of its two halves. Chinese and /en, 1440 and 390 wide.
+// Run after `npm run build --workspace @amp/web`.
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
@@ -152,14 +152,12 @@ const api = createServer((req, res) => {
   fail(404);
 });
 
-let webs: { old: Web; new: Web };
+let web: Web;
 let browser: Browser;
 before(async () => {
   api.listen(0, "127.0.0.1");
   await once(api, "listening");
-  const base = `http://127.0.0.1:${(api.address() as AddressInfo).port}`;
-  const [old, rewritten] = await Promise.all(["old", "new"].map((impl) => startWeb(base, { impl, release: "reader-saved-test" })));
-  webs = { old: old!, new: rewritten! };
+  web = await startWeb(`http://127.0.0.1:${(api.address() as AddressInfo).port}`, { release: "reader-saved-test" });
   browser = await chromium.launch({
     headless: true,
     executablePath: browserExecutable(),
@@ -168,7 +166,7 @@ before(async () => {
 });
 after(async () => {
   await browser?.close();
-  for (const web of Object.values(webs ?? {})) await web.stop();
+  await web?.stop();
   api.closeAllConnections();
   await new Promise<void>((resolve) => api.close(() => resolve()));
 });
@@ -205,7 +203,7 @@ async function open(width: number, locale: "zh" | "en", starred: Ref[] | string 
     reducedMotion: "reduce",
     acceptDownloads: true,
   });
-  const blocked = await isolateBrowser(context, [webs.old.origin, webs.new.origin]);
+  const blocked = await isolateBrowser(context, [web.origin]);
   // Seeded once per browser: what the page then writes survives a reload.
   const tracking = { version: 1, marks: { [EVENT]: PLACE }, visit: null, check: { at: new Date().toISOString(), changed: [] } };
   await context.addInitScript(
@@ -253,7 +251,7 @@ for (const width of [1440, 390])
       const refs = seeded();
       const { context, page, errors, blocked, requests } = await open(width, locale, refs);
       try {
-        const response = await page.goto(`${webs.new.origin}${pathOf(locale)}`, { waitUntil: "networkidle" });
+        const response = await page.goto(`${web.origin}${pathOf(locale)}`, { waitUntil: "networkidle" });
         assert.equal(response?.status(), 200);
         await settled(page);
         assert.equal(await textOf(page, "[data-page-title]"), words.headline);
@@ -344,7 +342,7 @@ test("a bookmark pressed takes the save away and leaves the row to be put back; 
   const refs = seeded();
   const { context, page, errors } = await open(1440, "zh", refs);
   try {
-    await page.goto(`${webs.new.origin}${pathOf("zh")}`, { waitUntil: "networkidle" });
+    await page.goto(`${web.origin}${pathOf("zh")}`, { waitUntil: "networkidle" });
     await settled(page);
     const layout = await rows(page);
     const row = page.locator('[data-saved-row="newsB"]');
@@ -385,7 +383,7 @@ test("a bookmark pressed takes the save away and leaves the row to be put back; 
     await page.waitForURL(/\/items\/newsA$/);
     assert.ok((await page.evaluate(() => JSON.parse(localStorage.getItem("amp-read-items") ?? "[]") as string[])).includes("newsA"));
     // On the next visit a row taken away is no longer there, and the rest are.
-    await page.goto(`${webs.new.origin}${pathOf("zh")}`, { waitUntil: "networkidle" });
+    await page.goto(`${web.origin}${pathOf("zh")}`, { waitUntil: "networkidle" });
     await settled(page);
     await page.locator('[data-saved-row="newsC"] button').click();
     await page.reload({ waitUntil: "networkidle" });
@@ -406,7 +404,7 @@ test("the backup goes out as a file and comes back in with a report; a file that
     const refs = seeded();
     const { context, page, errors } = await open(locale === "zh" ? 1440 : 390, locale, refs);
     try {
-      await page.goto(`${webs.new.origin}${pathOf(locale)}`, { waitUntil: "networkidle" });
+      await page.goto(`${web.origin}${pathOf(locale)}`, { waitUntil: "networkidle" });
       await settled(page);
       const toggle = page.getByRole("button", { name: words.backup, exact: true });
       assert.equal(await toggle.getAttribute("aria-expanded"), "false");
@@ -485,7 +483,7 @@ test("nothing saved, reads that fail, and a list the browser cannot read each sa
     for (const locale of ["zh", "en"] as const) {
       reset();
       const words = savedWords(locale);
-      const address = `${webs.new.origin}${pathOf(locale)}`;
+      const address = `${web.origin}${pathOf(locale)}`;
       // Nothing saved: the page says so, leads to the picks, and still offers the backup (a new device starts here).
       {
         const { context, page, errors } = await open(width, locale, []);
@@ -593,7 +591,7 @@ test("nothing saved, reads that fail, and a list the browser cannot read each sa
     }
 });
 
-test("every saved reference the old page lists is on one of the new page's two halves, leading to the same place", { timeout: 60_000 }, async () => {
+test("every saved reference is on one of the page's two halves, and leads to its own page", { timeout: 60_000 }, async () => {
   reset();
   const { context, page, errors } = await open(1440, "zh");
   try {
@@ -601,19 +599,21 @@ test("every saved reference the old page lists is on one of the new page's two h
       page
         .locator('main a[href^="/items/"], main a[href^="/story/"], main a[href^="/policies/"]')
         .evaluateAll((all) => [...new Set(all.map((link) => link.getAttribute("href")!.split("#")[0]))].sort());
-    await page.goto(`${webs.old.origin}/starred`, { waitUntil: "networkidle" });
-    await expect.poll(async () => (await links()).length, { timeout: 10_000 }).toBe(8);
-    const old = await links();
-    const oldText = await page.locator("main").innerText();
     // It opens on what is tracked; the articles are one press away.
-    await page.goto(`${webs.new.origin}/starred`, { waitUntil: "networkidle" });
+    await page.goto(`${web.origin}/starred`, { waitUntil: "networkidle" });
     await page.locator("[data-board]").waitFor();
     const tracked = { links: await links(), text: await page.locator("[data-saved]").innerText() };
     await page.getByRole("link", { name: trackingWords("zh").articles }).click();
     await settled(page);
-    assert.deepEqual([...tracked.links, ...(await links())].sort(), old);
+    assert.deepEqual(
+      [tracked.links, await links()],
+      [
+        [`/policies/${POLICY.id}`, `/policies/${UNTITLED.id}`, `/story/${EVENT}`, `/story/${CURRENT}`].sort(),
+        ["newsA", "newsB", "newsC", "newsD"].map((id) => `/items/${id}`),
+      ],
+    );
     const now = tracked.text + (await page.locator("[data-saved]").innerText());
-    for (const title of [...ITEMS.slice(0, 4).map((each) => each.title), POLICY.title]) assert.ok(oldText.includes(title) && now.includes(title), title);
+    for (const title of [...ITEMS.slice(0, 4).map((each) => each.title), POLICY.title]) assert.ok(now.includes(title), title);
     assert.deepEqual(errors, []);
   } finally {
     await context.close();
@@ -622,9 +622,8 @@ test("every saved reference the old page lists is on one of the new page's two h
 
 test("the document as sent claims nothing about the list, is not kept, and stays out of search", async () => {
   for (const path of ["/starred", "/en/starred", "/starred?k=saved"]) {
-    const response = await fetch(`${webs.new.origin}${path}`);
+    const response = await fetch(`${web.origin}${path}`);
     assert.equal(response.status, 200);
-    assert.equal(response.headers.get("cache-control"), (await fetch(`${webs.old.origin}${path}`)).headers.get("cache-control"));
     assert.match(response.headers.get("cache-control") ?? "", /no-store/);
     const html = await response.text();
     const locale = path.startsWith("/en") ? "en" : "zh",

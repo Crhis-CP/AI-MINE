@@ -1,10 +1,8 @@
 // The site's sections as the shell lists them (TASK-0793, TASK-0946, TASK-1043): five in the desktop header row and in
 // the phone tab bar (资讯, 法律法规, 日报, 金属价格, then 分类 on desktops and 追踪 on phones), 追踪 at the end of the
 // header, and the rest in the "更多" menu, which phones have in their top row. 资讯 is the picks, every update and the
-// hot ranking, switched inside it (NEWS_SCOPES). The same entries, in the same order, as the old shell
-// (app/components/shell/nav.ts with the policy and metals modules installed); apps/web/tests/reader-shell.test.ts
-// compares the two, so a section added to the old reader before it is deleted shows up here as a failing test. Plain
-// data, no components: the icons are named and drawn by shell/icons.tsx.
+// hot ranking, switched inside it (NEWS_SCOPES). Plain data, no components: the icons are named and drawn by
+// shell/icons.tsx.
 import { basePath } from "../i18n/locale.ts";
 
 export type IconName = "bolt" | "scales" | "calendar" | "trend" | "grid" | "bookmark" | "plug" | "heart" | "history" | "message" | "settings";

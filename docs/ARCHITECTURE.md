@@ -64,9 +64,17 @@
 
 引擎代码只能经 `packages/backend/src/policy` 和 `packages/backend/src/publication/policies.ts`、`packages/backend/src/publication/policies-reports.ts` 找法规模块，`scripts/verify/boundaries.ts` 会拦。
 
-## 读者页面有新旧两套
+## `apps/web` 里有什么
 
-新的在 `apps/web/reader`，旧的在 `apps/web/app`（待删，后台还在用其中一部分）。公开站用哪一套由 `apps/web/reader-impl.ts` 决定，见 `docs/runbooks/reader-impl.md`。新页面不能碰到旧页面的代码，清单在 `scripts/verify/legacy-zones.json`。
+| 目录 | 内容 |
+|---|---|
+| `apps/web/reader` | 读者站的全部页面，地址登记在 `apps/web/reader/routes.ts`。组件、样式和读者端脚本都在这里 |
+| `apps/web/admin` | `/admin` 后台的全部页面，地址登记在 `apps/web/admin/routes.ts` |
+| `apps/web/shared` | 两边都用的少数几样：调接口、缓存头、安全头、字体、站名标识、日期数字 |
+
+- 打成两个包：读者包和后台包，由 `apps/web/server.ts` 按地址分派。读者下载不到后台的任何代码，`scripts/verify/web-split.ts` 对着打好的包核对。
+- `reader` 和 `admin` 互不引用，也不引用后端；要共用就放进 `shared`，`scripts/verify/boundaries.ts` 会拦。
+- 新加一页要同时在 `modules/site-admin/backend/visit-rules.ts` 登记，不然访问数不计。
 
 ## 改之前要知道的三个机关
 

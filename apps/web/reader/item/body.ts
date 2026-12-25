@@ -8,7 +8,7 @@
 //   the site answer is looked at every 10 s for 5 min, and the page re-read when its translation state moved on.
 import { useEffect, useRef, useState } from "react";
 import { useRevalidator } from "react-router";
-import { apiFetch } from "../../app/lib/http.ts";
+import { apiFetch } from "../../shared/http.ts";
 
 export type BodyText = { zh: string | null; original: string | null; zhKind: "translation" | "original" | null; complete: boolean };
 export type OutlineEntry = { id: string; text: string; level: number };

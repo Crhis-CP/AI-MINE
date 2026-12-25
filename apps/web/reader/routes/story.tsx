@@ -1,15 +1,14 @@
 // One event's page (TASK-1043): what changed, what comes next, how it came to this and what it rests on, in that order
 // (docs/DESIGN.md). Everything is read from the public v3 answer (/api/v3/stories/:id) on the
-// server, but for the week of heat, which is the site's own (story/heat.tsx). The old page is app/routes/story.tsx;
-// READER_IMPL=old:story sends this address back to it (apps/web/reader-impl.ts).
+// server, but for the week of heat, which is the site's own (story/heat.tsx).
 import { useEffect, useMemo, useState } from "react";
 import { data, Link, redirect, useLocation } from "react-router";
 import { SITE } from "@amp/industry/site";
 import { V3Story } from "@amp/contracts/http/v3";
 import { beijingDate } from "@amp/contracts/time";
-import { readerPageHeaders } from "../../app/lib/api.server.ts";
-import { scrollToAnchor } from "../../app/lib/motion.ts";
-import { placeOf } from "../../app/lib/tracking-progress.ts";
+import { readerPageHeaders } from "../../shared/api.server.ts";
+import { scrollToAnchor } from "../lib/scroll.ts";
+import { placeOf } from "../lib/tracking-progress.ts";
 import { type Locale, localeOf, localizedPath } from "../i18n/locale.ts";
 import { PhoneBar, useToast } from "../item/tools.tsx";
 import { itemWords } from "../item/words.ts";

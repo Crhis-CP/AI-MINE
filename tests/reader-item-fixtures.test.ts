@@ -3,7 +3,7 @@
 // company notes, an editor's revision, a second source, one development of a two-development event), a report whose
 // translation is pending (the event's other development), a Chinese original, a summary-only report, a report without
 // a body, a social post and a report without a guide (TASK-0911). Each item file holds the site's two reading answers (/api/site/items/:id and /original,
-// with the reading group) and /api/v3/items/:id; lists.json the lists beside the page from both exits. The test fails
+// with the reading group) and /api/v3/items/:id; lists.json the lists beside the page. The test fails
 // when the reads answer differently from the files; UPDATE_READER_FIXTURES=1 writes them again (then
 // `npx biome format --write` them).
 import "./setup.ts";
@@ -15,8 +15,6 @@ import { loadItemDetail, siteItemDetail } from "@amp/backend/publication/detail"
 import { readItemReportGroup } from "@amp/backend/publication/groups";
 import { v3Item } from "@amp/backend/publication/v1";
 import { V3GroupReports, V3ItemDetail, V3StoryFollowups } from "@amp/contracts/http/v3";
-import { loadStoryFollowups } from "@amp/backend/publication/followups";
-import { loadGroupReports } from "@amp/backend/publication/groups";
 import { XPostDetailFields } from "@amp/contracts/http/public";
 import type { ItemDetail } from "@amp/contracts/site";
 import { v3ReaderFields } from "../packages/backend/src/publication/v3-detail-reader.ts";
@@ -156,16 +154,11 @@ test("the article page fixtures are what the site and v3 reads answer for the se
     const siteOriginal = { ...siteItemDetail(detail, true), reportGroup };
     check(id, { site, siteOriginal, v3: stable(V3ItemDetail.parse(v3)) });
   }
-  // The lists beside the page, as the old page reads them from the site and the new one from v3.
-  const noFilters = { channel: "all", category: null, tag: null, topic: null, topicTags: null, scope: "all" } as const;
-  const groups = await loadGroupReports({ factPublicId: "fx-fact-a", ...noFilters, cursor: null, take: 20, revision: null });
-  assert.equal(groups.kind, "ok");
-  const followups = await loadStoryFollowups(STORY);
-  assert.ok(followups && followups.items.length > 0);
+  // The lists beside the page.
+  const followups = V3StoryFollowups.parse(await v3StoryFollowups(STORY));
+  assert.ok(followups.items.length > 0);
   check("lists", {
-    "/api/site/groups/fx-fact-a/reports": groups.kind === "ok" ? groups.body : null,
-    [`/api/site/stories/${STORY}/followups`]: followups,
     "/api/v3/facts/fx-fact-a/reports": stable(V3GroupReports.parse(await v3FactReports("fx-fact-a", { limit: 20 }))),
-    [`/api/v3/stories/${STORY}/followups`]: stable(V3StoryFollowups.parse(await v3StoryFollowups(STORY))),
+    [`/api/v3/stories/${STORY}/followups`]: stable(followups),
   });
 });

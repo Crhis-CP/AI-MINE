@@ -7,9 +7,9 @@ import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 
 import { Link, useLocation } from "react-router";
 import type { z } from "zod";
 import type { V3GroupReports, V3ItemDetail, V3StoryFollowups } from "@amp/contracts/http/v3";
-import { fullDateTime, newsSourceDate, shortSourceName } from "../../app/lib/format.ts";
-import { apiFetch } from "../../app/lib/http.ts";
-import { markRead, useReadSet } from "../../app/lib/local-state.ts";
+import { fullDateTime, newsSourceDate, shortSourceName } from "../../shared/format.ts";
+import { apiFetch } from "../../shared/http.ts";
+import { markRead, useReadSet } from "../lib/local-state.ts";
 import { fill, type Locale, localizedPath } from "../i18n/locale.ts";
 import { type V3Shapes, v3Shapes } from "../lib/shapes.ts";
 import { Icon } from "../shell/icons.tsx";

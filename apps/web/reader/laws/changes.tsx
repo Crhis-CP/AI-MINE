@@ -3,7 +3,7 @@
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { addDays } from "@amp/contracts/time";
-import { useReadSet } from "../../app/lib/local-state.ts";
+import { useReadSet } from "../lib/local-state.ts";
 import { IntentLink } from "../feed/ui.tsx";
 import { daysBetween, upcoming } from "../lib/dates.ts";
 import { useEntryState } from "../lib/entry-state.ts";

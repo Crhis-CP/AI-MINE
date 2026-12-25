@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AGENT_METAL_CODES, AGENT_METALS, AgentBriefQuery, agentList, briefPath } from "@amp/contracts/http/agent";
+import { AGENT_METAL_CODES, AGENT_METALS, briefPath } from "@amp/contracts/agent-brief";
+import { AgentBriefQuery, agentList } from "@amp/contracts/http/agent";
 import { MINERAL_TAGS } from "@amp/industry/taxonomy";
 import { agentSkill, briefAnswer, briefData, briefLaw, loadBrief, type BriefQuery } from "../packages/backend/src/publication/agent.ts";
 import type { V1ItemsQuery, V1ItemsResult } from "../packages/backend/src/publication/v1.ts";

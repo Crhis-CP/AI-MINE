@@ -4,7 +4,7 @@
  * 只有基本信息的，不带任何“原来、现在”；程序从公报读出或推算的日期照写。
  */
 import type { Policy, PolicyCard } from "@amp/contracts/http/public";
-import { AGENT_METALS } from "@amp/contracts/http/agent";
+import { AGENT_METALS } from "@amp/contracts/agent-brief";
 import type { LawChange, LawDateKind, LawDay, LawDocumentRef } from "@amp/contracts/http/laws";
 import type { TimeAssertion } from "@amp/contracts/time-assertion";
 import type { z } from "zod";

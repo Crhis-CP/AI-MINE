@@ -3,7 +3,7 @@
 // page's own BodyNotice, BodyPending and ReadingProgress) with the same markup and classes.
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { toggleStar, useIsStarred } from "../../app/lib/local-state.ts";
+import { toggleStar, useIsStarred } from "../lib/local-state.ts";
 import { fill } from "../i18n/locale.ts";
 import { Icon } from "../shell/icons.tsx";
 import type { BodyState } from "./body.ts";

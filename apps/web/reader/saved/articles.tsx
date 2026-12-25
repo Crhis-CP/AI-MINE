@@ -4,7 +4,7 @@
 // hollow, until the page is left: a wrong press is put right by pressing again.
 import { useRef, useState } from "react";
 import { Link } from "react-router";
-import { type LocalStarredItem, markRead, removeStar, toggleStar, useReadSet, useStarred } from "../../app/lib/local-state.ts";
+import { type LocalStarredItem, markRead, removeStar, toggleStar, useReadSet, useStarred } from "../lib/local-state.ts";
 import { fill, type Locale, localizedPath } from "../i18n/locale.ts";
 import { BANNER_BUTTON, Banner } from "../parts/banner.tsx";
 import { ACTION } from "../parts/phone-actions.tsx";

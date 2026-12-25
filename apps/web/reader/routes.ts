@@ -1,8 +1,6 @@
-// The rewritten reader's pages. Each page is declared once and also answers under /en (one optional static segment,
-// `en?/<path>`, as in app/routes.ts), so Chinese and English addresses stay exactly as they are. Module pages (policies, metals)
-// become ordinary routes here when they are rewritten; until a page exists here its address answers 404 under
-// READER_IMPL=new. Every page also needs a pattern in modules/site-admin/backend/visit-rules.ts, or its page views
-// are dropped: tests/visit-rules.test.ts reads this file.
+// The reader's pages. Each is declared once and also answers under /en (one optional static segment, `en?/<path>`), so
+// Chinese and English addresses stay exactly as they are. Every page also needs a pattern in
+// modules/site-admin/backend/visit-rules.ts, or its page views are dropped: tests/visit-rules.test.ts reads this file.
 import { layout, type RouteConfig, route } from "@react-router/dev/routes";
 
 // The layout id stays "public-layout": scripts/verify/web-split.ts recognises a public build by it.
@@ -10,7 +8,7 @@ export default [
   layout("routes/layout.tsx", { id: "public-layout" }, [
     route("en?", "routes/home.tsx"),
     route("en?/all", "routes/all.tsx"),
-    // One module, two addresses: the Chinese reading and the original (TASK-0901), as in app/routes.ts.
+    // One module, two addresses: the Chinese reading and the original (TASK-0901).
     route("en?/items/:id", "routes/item.tsx", { id: "item" }),
     route("en?/items/:id/original", "routes/item.tsx", { id: "item-original" }),
     // 一件事 (TASK-1043): what changed, how it got here, what comes next, and what it rests on.
@@ -34,6 +32,28 @@ export default [
     route("en?/starred", "routes/starred.tsx"),
     // 分类 (TASK-0945): countries as ranked bars, metals as element tiles, companies as a name list.
     route("en?/topics", "routes/topics.tsx"),
+    // The lists of one country and one topic, the hot list and the reports.
+    route("en?/country/:code", "routes/country.tsx"),
+    route("en?/topics/:slug", "routes/topic.tsx", { id: "topic" }),
+    route("en?/topics/:slug/page/:page", "routes/topic.tsx", { id: "topic-page" }),
+    route("en?/hot", "routes/hot.tsx"),
+    route("en?/daily", "routes/report-latest.tsx", { id: "daily-latest" }),
+    route("en?/daily/archive", "routes/daily-archive.tsx"),
+    route("en?/daily/:key", "routes/report-detail.tsx", { id: "daily-detail" }),
+    route("en?/weekly", "routes/report-latest.tsx", { id: "weekly-latest" }),
+    route("en?/weekly/:key", "routes/report-detail.tsx", { id: "weekly-detail" }),
+    route("en?/monthly", "routes/report-latest.tsx", { id: "monthly-latest" }),
+    route("en?/monthly/:key", "routes/report-detail.tsx", { id: "monthly-detail" }),
+    // The laws' reports, a document's history of versions and a chain of related documents.
+    route("en?/policies/reports", "routes/policy-reports.tsx"),
+    route("en?/policies/reports/:id", "routes/policy-report.tsx"),
+    route("en?/policies/:id/history", "routes/policy-history.tsx"),
+    route("en?/policy-threads/:id", "routes/policy-thread.tsx"),
+    route("en?/terms", "routes/terms.tsx"),
+    route("en?/privacy", "routes/privacy.tsx"),
+    route("en?/changelog", "routes/changelog.tsx"),
+    route("en?/feedback", "routes/feedback.tsx"),
+    route("en?/more", "routes/more.tsx"),
     route("*", "routes/not-found.tsx"),
   ]),
 ] satisfies RouteConfig;

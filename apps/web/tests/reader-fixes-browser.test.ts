@@ -348,7 +348,7 @@ test("the desktop header searches 全部动态 in the page's language", { timeou
     await expect(page).toHaveURL(`${origin}/hot`);
     await page.goto(`${origin}/en/hot`);
     const englishField = page.getByRole("banner").getByRole("searchbox", { name: "Search" });
-    await expect(page.getByRole("banner").getByRole("search")).toHaveAttribute("action", "/en/all");
+    await expect(page.getByRole("banner").getByRole("search").locator("form")).toHaveAttribute("action", "/en/all");
     await englishField.fill("copper");
     await englishField.press("Enter");
     await expect(page).toHaveURL(`${origin}/en/all?q=copper`);
@@ -534,7 +534,7 @@ test("foldables, small and large phones, landscape and tablets: no sideways scro
 
 test("a dual-screen or unfolded device spanning the hinge keeps content off the fold", { timeout: 60000 }, async () => {
   // A vertical fold in the middle of a 1114×705 spanned viewport (Chromium's display-feature emulation): the
-  // horizontal-viewport-segments rule in app.css keeps the reading column clear of the hinge.
+  // horizontal-viewport-segments rule in base.css keeps the reading column clear of the hinge.
   const context = await browser.newContext({ viewport: { width: 1114, height: 705 }, reducedMotion: "reduce" });
   await isolateBrowser(context, [origin]);
   const page = await context.newPage();

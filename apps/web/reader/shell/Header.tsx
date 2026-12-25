@@ -3,7 +3,7 @@
 // switch, over slowly drifting contour lines. Phones (≤ 960px) have the top row of PhoneFallbackBar and the tab bar.
 import { Link, useLocation } from "react-router";
 import { SITE } from "@amp/industry/site";
-import { addRecentSearch } from "../../app/lib/local-state.ts";
+import { addRecentSearch } from "../lib/local-state.ts";
 import { type Locale, localeOf, localizedPath, navLabel, type Words, wordsFor } from "../i18n/locale.ts";
 import { ChangesMark } from "./Changes.tsx";
 import { Icon } from "./icons.tsx";

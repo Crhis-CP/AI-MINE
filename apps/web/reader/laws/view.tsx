@@ -2,7 +2,7 @@
 // counts from (`as_of`), so a countdown says the same on the server, in the browser and in the API.
 import type { LawPlace } from "@amp/contracts/http/laws";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
-import { dateFormatFor } from "../../app/lib/format.ts";
+import { dateFormatFor } from "../../shared/format.ts";
 import { type Locale, localizedPath } from "../i18n/locale.ts";
 import { dayLabel, daysBetween } from "../lib/dates.ts";
 import { hold } from "../lib/held.ts";

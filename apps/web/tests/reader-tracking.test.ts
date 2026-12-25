@@ -1,7 +1,7 @@
 // Tracking on the production builds (TASK-1043), with a synthetic read-only API and what the browser keeps seeded into it:
 // what a returning reader's board says and where each card leads, what opening an event does to it, an event set aside and
 // one no longer tracked, laws and sets of rules beside the events, reads that fail, a board with nothing on it and one
-// with many, the number beside 追踪 on other pages of both readers, and the button on the event page of both. Chinese and
+// with many, the number beside 追踪 on other pages, and the button on the event page. Chinese and
 // /en, 1440 and 390 wide. What the store and the board work out is tested in tracking.test.ts, the saved articles in
 // reader-saved.test.ts, a merged or withdrawn event in story-saved-share-browser.test.ts, what a law's own page says since
 // it was last read in reader-laws.test.ts. Run after `npm run build --workspace @amp/web`.
@@ -162,14 +162,13 @@ const api = createServer((req, res) => {
   send({ code: "not_found" }, 404);
 });
 
-let webs: Record<"old" | "new", Web>;
+let web: Web;
 let browser: Browser;
 before(async () => {
   api.listen(0, "127.0.0.1");
   await once(api, "listening");
   const base = await v3Origin(`http://127.0.0.1:${(api.address() as AddressInfo).port}`);
-  const [old, rewritten] = await Promise.all(["old", "new"].map((impl) => startWeb(base, { impl, release: "reader-tracking-test" })));
-  webs = { old: old!, new: rewritten! };
+  web = await startWeb(base, { release: "reader-tracking-test" });
   browser = await chromium.launch({
     headless: true,
     executablePath: browserExecutable(),
@@ -178,7 +177,7 @@ before(async () => {
 });
 after(async () => {
   await browser?.close();
-  for (const web of Object.values(webs ?? {})) await web.stop();
+  await web?.stop();
   api.closeAllConnections();
   await new Promise<void>((resolve) => api.close(() => resolve()));
 });
@@ -214,7 +213,7 @@ async function open(width: number, held: Held = RETURNING, reducedMotion: "reduc
     reducedMotion,
     ...(width === 390 && { hasTouch: true, isMobile: true }),
   });
-  const blocked = await isolateBrowser(context, [webs.old.origin, webs.new.origin]);
+  const blocked = await isolateBrowser(context, [web.origin]);
   await context.addInitScript(
     ([stars, tracking]) => {
       if (localStorage.getItem("seeded")) return;
@@ -246,7 +245,7 @@ async function open(width: number, held: Held = RETURNING, reducedMotion: "reduc
     },
   };
 }
-const address = (locale: Locale, path = "/starred") => `${webs.new.origin}${locale === "en" ? "/en" : ""}${path}`;
+const address = (locale: Locale, path = "/starred") => `${web.origin}${locale === "en" ? "/en" : ""}${path}`;
 const flat = (text: string) => text.replace(/\s+/g, " ").trim();
 const tracking = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("amp-tracking-v1") ?? "{}"));
 const stars = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem("amp-starred-items") ?? "[]") as { id: string }[]).map(({ id }) => id));
@@ -539,14 +538,14 @@ test("a page left open while the site moved on to another release comes afresh w
   await done();
 });
 
-test("an iPhone that stops at iOS 16, with no AbortSignal.any, reads what is kept as any other, in both readers", { timeout: 30_000 }, async () => {
+test("an iPhone that stops at iOS 16, with no AbortSignal.any, reads what is kept as any other", { timeout: 30_000 }, async () => {
   const on = async (url: string) => {
     const opened = await open(390);
     await opened.page.addInitScript(() => void Reflect.deleteProperty(AbortSignal, "any"));
     await opened.page.goto(url, { waitUntil: "load" });
     return opened;
   };
-  const [board, list] = await Promise.all([on(address("zh")), on(`${webs.old.origin}/starred`)]);
+  const [board, list] = await Promise.all([on(address("zh")), on(address("zh", "/starred?k=saved"))]);
   await expect.poll(() => columns(board.page)).toMatchObject({ changed: [1, MOVED.publicId] });
   await expect(list.page.getByText(ARTICLE.title)).toBeVisible();
   // Nor does the check for what was withdrawn give up.
@@ -634,18 +633,18 @@ test("with many events a column shows five and the rest on request, and a reader
   await done();
 });
 
-test("other pages of both readers show how many have changed, asked at most once in ten minutes, and never when nothing is tracked", {
+test("other pages show how many have changed, asked at most once in ten minutes, and never when nothing is tracked", {
   timeout: 40_000,
 }, async () => {
-  const shows = async (impl: "old" | "new", path: string, width: number) => {
+  const shows = async (path: string, width: number) => {
     const { page, asked, askedLaws, done } = await open(width, { ...RETURNING, stars: [...RETURNING.stars, saved(OLD_NUMBER, 200, "policy")] });
-    await page.goto(`${webs[impl].origin}${path}`, { waitUntil: "load" });
+    await page.goto(`${web.origin}${path}`, { waitUntil: "load" });
     const mark = page.locator("[data-changes]:visible");
     await expect(mark).toHaveText(`2${fill(wordsFor(path.startsWith("/en") ? "en" : "zh").changes, { count: 2 })}`);
     const events = RETURNING.stars.slice(0, 5).map(({ id }) => id);
     assert.deepEqual([asked, askedLaws], [[events.join(",")], [OLD_NUMBER]], "the events and the law, once each");
     const entry = page.locator('a[href$="/starred"]:visible').filter({ has: page.locator("[data-changes]") });
-    assert.equal(await entry.count(), 1, `${impl} ${path} at ${width}: one entry for 追踪, with the number on it`);
+    assert.equal(await entry.count(), 1, `${path} at ${width}: one entry for 追踪, with the number on it`);
     // The next page has it at once and asks nothing.
     await page.reload({ waitUntil: "load" });
     await expect(mark).toHaveCount(1);
@@ -653,33 +652,31 @@ test("other pages of both readers show how many have changed, asked at most once
     assert.deepEqual([asked.length, askedLaws.length], [1, 1]);
     await done();
   };
-  const silent = async (impl: "old" | "new", path: string) => {
+  const silent = async (path: string) => {
     const { page, asked, askedLaws, done } = await open(1440, { stars: [saved("newsA", 4, "item")], tracking: null });
-    await page.goto(`${webs[impl].origin}${path}`, { waitUntil: "load" });
+    await page.goto(`${web.origin}${path}`, { waitUntil: "load" });
     await page.waitForTimeout(1_800);
     assert.deepEqual([await page.locator("[data-changes]").count(), asked, askedLaws], [0, [], []]);
     await done();
   };
-  await Promise.all([shows("new", "/about", 1440), shows("new", "/en/about", 390), silent("new", "/about")]);
-  await Promise.all([shows("old", "/more", 390), shows("old", "/en/more", 1440), silent("old", "/more")]);
+  await Promise.all([shows("/about", 1440), shows("/en/about", 390), silent("/about")]);
 });
 
-test("the event page tracks the event from the step it stands at, in both readers, and stops", { timeout: 30_000 }, async () => {
-  for (const [impl, locale, width, words] of [
-    ["new", "zh", 1440, { track: storyWords("zh").track, tracked: storyWords("zh").tracked, says: storyWords("zh").nowTracked }],
-    ["new", "en", 390, { track: storyWords("en").track, tracked: storyWords("en").tracked, says: storyWords("en").nowTracked }],
-    ["old", "zh", 1440, { track: "追踪这件事", tracked: "已在追踪", says: null }],
-    ["old", "en", 390, { track: "Track this event", tracked: "Tracking", says: null }],
+test("the event page tracks the event from the step it stands at, and stops", { timeout: 30_000 }, async () => {
+  for (const [locale, width] of [
+    ["zh", 1440],
+    ["en", 390],
   ] as const) {
+    const words = storyWords(locale);
     const { page, done } = await open(width, { stars: [], tracking: null });
-    await page.goto(`${webs[impl].origin}${locale === "en" ? "/en" : ""}/story/${MOVED.publicId}`, { waitUntil: "networkidle" });
+    await page.goto(address(locale, `/story/${MOVED.publicId}`), { waitUntil: "networkidle" });
     await page.getByRole("button", { name: words.track, exact: true }).click();
     const button = page.getByRole("button", { name: words.tracked, exact: true });
     await expect(button).toHaveAttribute("aria-pressed", "true");
-    if (words.says) await expect(page.getByRole("status").filter({ hasText: words.says })).toBeVisible();
-    assert.deepEqual(await stars(page), [MOVED.publicId], impl);
-    assert.equal((await tracking(page)).marks[MOVED.publicId].step, "f1-3", impl);
-    assert.ok(await noSidewaysScroll(page), `${impl} ${width}`);
+    await expect(page.getByRole("status").filter({ hasText: words.nowTracked })).toBeVisible();
+    assert.deepEqual(await stars(page), [MOVED.publicId]);
+    assert.equal((await tracking(page)).marks[MOVED.publicId].step, "f1-3");
+    assert.ok(await noSidewaysScroll(page), `${locale} ${width}`);
     await button.click();
     await expect(page.getByRole("button", { name: words.track, exact: true })).toHaveAttribute("aria-pressed", "false");
     assert.deepEqual(await stars(page), []);

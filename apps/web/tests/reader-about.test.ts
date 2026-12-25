@@ -1,25 +1,23 @@
-// The rewritten /about page (TASK-0943) on the production builds, with a synthetic read-only API: the headline and the
+// The /about page (TASK-0943) on the production builds, with a synthetic read-only API: the headline and the
 // operator's paragraph, the four figures with the last day's counts, the picture of the flow for the screen's width,
 // the past 24 hours drawn hour by hour exactly as published, the latest picks, the names being followed, contact,
 // the takedown note and the rules. Figures are read again without loading the page; the picks move by themselves
 // only for a reader who has not asked for less motion. Chinese and /en, 1440 and 390 wide, and the states with
 // little to show, with figures that cannot be read and with site information that cannot be read.
-// Run after `npm run build --workspace @amp/web`. Delete the comparison with the old page when the old reader goes.
+// Run after `npm run build --workspace @amp/web`.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { type Browser, chromium, expect, type Page } from "@playwright/test";
 import { SiteInformation, SiteStats } from "@amp/contracts/http/public";
 import { beadUnit, count, hourColumns, sourceNames } from "../reader/about/hours.ts";
 import { aboutWords } from "../reader/about/words.ts";
 import { fill } from "../reader/i18n/locale.ts";
-import { webEnvironment } from "../runtime-env.ts";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
+import { headOf } from "./head.ts";
+import { startWeb, type Web } from "./web-server.ts";
 
 // ── What the synthetic API publishes ─────────────────────────────────────────────────────────────────────────────
 const NOW = Date.UTC(2026, 11, 8, 3, 30);
@@ -106,57 +104,12 @@ const api = createServer((req, res) => {
   send({ code: "not_found", message: "not found", request_id: "fixture" });
 });
 
-type Web = { origin: string; stop: () => Promise<void> };
-async function startWeb(impl: "old" | "new"): Promise<Web> {
-  const base = `http://127.0.0.1:${(api.address() as AddressInfo).port}`;
-  const child = spawn(process.execPath, [fileURLToPath(new URL("../server.ts", import.meta.url))], {
-    env: webEnvironment({
-      PATH: process.env.PATH,
-      NODE_ENV: "production",
-      AMP_RELEASE: "reader-about-test",
-      WEB_PORT: "0",
-      WEB_HOST: "127.0.0.1",
-      SITE_URL: "https://example.com",
-      PRIVATE_HOST: "private.localhost",
-      API_BASE_URL: base,
-      PRIVATE_API_BASE_URL: base,
-      READER_IMPL: impl,
-    }),
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let logs = "";
-  const origin = await new Promise<string>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`web did not start: ${logs}`)), 15_000);
-    const take = (chunk: Buffer) => {
-      logs += chunk;
-      const match = logs.match(/"msg":"web started","port":(\d+)/);
-      if (match) {
-        clearTimeout(timer);
-        resolve(`http://127.0.0.1:${match[1]}`);
-      }
-    };
-    child.stdout!.on("data", take);
-    child.stderr!.on("data", take);
-    child.once("exit", () => reject(new Error(`web exited: ${logs}`)));
-  });
-  return {
-    origin,
-    stop: async () => {
-      if (child.exitCode !== null) return;
-      child.kill("SIGTERM");
-      await once(child, "exit");
-    },
-  };
-}
-
-let webs: { old: Web; new: Web };
+let web: Web;
 let browser: Browser;
 before(async () => {
-  for (const group of ["public", "reader"])
-    assert.ok(existsSync(fileURLToPath(new URL(`../build/${group}/server/index.js`, import.meta.url))), `apps/web/build/${group} is missing: build first`);
   api.listen(0, "127.0.0.1");
   await once(api, "listening");
-  webs = { old: await startWeb("old"), new: await startWeb("new") };
+  web = await startWeb(`http://127.0.0.1:${(api.address() as AddressInfo).port}`, { release: "reader-about-test" });
   browser = await chromium.launch({
     headless: true,
     executablePath: browserExecutable(),
@@ -165,7 +118,7 @@ before(async () => {
 });
 after(async () => {
   await browser?.close();
-  for (const web of Object.values(webs ?? {})) await web.stop();
+  await web?.stop();
   api.closeAllConnections();
   await new Promise<void>((resolve) => api.close(() => resolve()));
 });
@@ -177,7 +130,7 @@ async function open(width: number, locale: "zh" | "en", reducedMotion: "reduce" 
     timezoneId: "Asia/Shanghai",
     reducedMotion,
   });
-  const blocked = await isolateBrowser(context, [webs.old.origin, webs.new.origin]);
+  const blocked = await isolateBrowser(context, [web.origin]);
   const page = await context.newPage();
   const errors: string[] = [];
   page.setDefaultTimeout(5000);
@@ -199,7 +152,7 @@ for (const width of [1440, 390])
       const words = aboutWords(locale);
       const { context, page, errors, blocked } = await open(width, locale);
       try {
-        const response = await page.goto(`${webs.new.origin}${pathOf(locale)}`, { waitUntil: "networkidle" });
+        const response = await page.goto(`${web.origin}${pathOf(locale)}`, { waitUntil: "networkidle" });
         assert.equal(response?.status(), 200);
         // The headline keeps the site's line, and the operator's paragraph follows it as written.
         assert.equal(await textOf(page, "[data-page-title]"), flat(words.headline.join(" ")));
@@ -338,7 +291,7 @@ test("the figures are read again without loading the page, and only what changed
   state.information = INFORMATION;
   const { context, page, errors } = await open(1440, "zh");
   try {
-    await page.goto(`${webs.new.origin}/about`, { waitUntil: "networkidle" });
+    await page.goto(`${web.origin}/about`, { waitUntil: "networkidle" });
     await page.evaluate(() => {
       (window as unknown as { kept: boolean }).kept = true;
       for (const node of document.querySelectorAll("[data-figure-value], [data-bead]")) (node as unknown as { kept: boolean }).kept = true;
@@ -384,7 +337,7 @@ test("the latest picks move up one at a time, start over, and wait for the point
   state.information = INFORMATION;
   const { context, page, errors } = await open(1440, "zh", "no-preference");
   try {
-    await page.goto(`${webs.new.origin}/about`, { waitUntil: "networkidle" });
+    await page.goto(`${web.origin}/about`, { waitUntil: "networkidle" });
     const at = async () => Number(await page.locator("[data-picks-at]").getAttribute("data-picks-at"));
     const top = () =>
       page.evaluate(() => {
@@ -422,24 +375,18 @@ test("the latest picks move up one at a time, start over, and wait for the point
   }
 });
 
-test("the old page's figures, paragraph and contact are all on the new page", { timeout: 60_000 }, async () => {
+test("the figures, the paragraph, the contact and the rules are all on the page", { timeout: 60_000 }, async () => {
   state.stats = FULL;
   state.information = INFORMATION;
-  // The English old page writes figures whole, as the new page does in both languages.
   const { context, page, errors } = await open(1440, "en");
   try {
-    await page.goto(`${webs.old.origin}/en/about`, { waitUntil: "networkidle" });
-    const old = flat(await page.locator("main").innerText());
-    await page.goto(`${webs.new.origin}/en/about`, { waitUntil: "networkidle" });
+    await page.goto(`${web.origin}/en/about`, { waitUntil: "networkidle" });
     const now = flat(await page.locator("[data-about]").innerText());
     for (const part of ["2,318", "1,264,208", "58,412", "1,436", "906", flat(INFORMATION.about!), INFORMATION.contactEmail!, ...aboutWords("en").headline])
-      assert.ok(old.includes(part) && now.includes(part), `${part}\nold: ${old}\nnew: ${now}`);
-    for (const page_ of [webs.old.origin, webs.new.origin]) {
-      const html = await (await fetch(`${page_}/en/about`)).text();
-      assert.ok(html.includes(LICENCE), "the licence number");
-      for (const address of ['href="/en/terms"', 'href="/en/privacy"', 'href="/en/daily"', INFORMATION.contactPage!])
-        assert.ok(html.includes(address), address);
-    }
+      assert.ok(now.includes(part), `${part}\n${now}`);
+    const html = await (await fetch(`${web.origin}/en/about`)).text();
+    assert.ok(html.includes(LICENCE), "the licence number");
+    for (const address of ['href="/en/terms"', 'href="/en/privacy"', 'href="/en/daily"', INFORMATION.contactPage!]) assert.ok(html.includes(address), address);
     assert.deepEqual(errors, []);
   } finally {
     await context.close();
@@ -450,7 +397,7 @@ test("a quiet day, a site with nothing yet, and reads that fail each show what t
   for (const width of [1440, 390])
     for (const locale of ["zh", "en"] as const) {
       const words = aboutWords(locale);
-      const address = `${webs.new.origin}${pathOf(locale)}`;
+      const address = `${web.origin}${pathOf(locale)}`;
       const { context, page, errors } = await open(width, locale);
       try {
         // A quiet day: one bead is one piece of news, so no scale is named; two picks do not roll; three names sit still.
@@ -515,25 +462,23 @@ test("a quiet day, a site with nothing yet, and reads that fail each show what t
     }
 });
 
-test("the page tells search engines and the cache what it is, as the old page does", async () => {
+test("the page is whole as sent, with the record of who runs the site", async () => {
   state.stats = FULL;
   state.information = INFORMATION;
   for (const path of ["/about", "/en/about"]) {
-    const response = await fetch(`${webs.new.origin}${path}`);
+    const response = await fetch(`${web.origin}${path}`);
     assert.equal(response.status, 200);
-    const old = await fetch(`${webs.old.origin}${path}`);
-    assert.equal(response.headers.get("cache-control"), old.headers.get("cache-control"));
     const html = await response.text();
-    const oldHtml = await old.text();
-    const head = (text: string) =>
-      (
-        text
-          .slice(0, text.indexOf("</head>"))
-          .match(/<title>.*?<\/title>|<meta name="description"[^>]*>|<meta property="og:image"[^>]*>|<link rel="(?:canonical|alternate)"[^>]*>/g) ?? []
-      ).sort();
-    assert.deepEqual(head(html), head(oldHtml), "the same title, description, picture and addresses as the old page");
-    const ld = (text: string) => JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/s.exec(text)![1]!);
-    assert.deepEqual(ld(html), ld(oldHtml), "the same organisation record");
+    assert.deepEqual((await headOf(web, path)).data, [
+      {
+        "@context": "https://schema.org",
+        "@type": "Organization",
+        name: "AI-MINE",
+        alternateName: "AI矿策",
+        url: "https://example.com",
+        logo: "https://example.com/icon.png",
+      },
+    ]);
     // The figures and the day are in the document as sent: a reader without scripts, and a crawler, see them.
     for (const part of ["1,264,208", "58,412", 'data-collected="240"', "合成精选标题第 1 条", "合成来源28"]) assert.ok(html.includes(part), part);
   }

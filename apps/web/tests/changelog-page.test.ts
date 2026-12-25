@@ -20,7 +20,7 @@ const recording: {
   countries: Array<{ code: string; items: Array<{ title: string }> }>;
   metals: Array<{ metal: string; unit: string; decimals: number; points: Array<{ label: string; value: string }> }>;
   hot: { count: number };
-} = JSON.parse(await readFile(new URL("../app/features/changelog/films/2026-11-15/snapshot.json", import.meta.url), "utf8"));
+} = JSON.parse(await readFile(new URL("../reader/changelog/films/2026-11-15/snapshot.json", import.meta.url), "utf8"));
 const changelog = {
   latestVersion: "2026-11-15T02:24",
   releases: [
@@ -305,7 +305,7 @@ test("an entry without a film of its own shows none: a film never leaks to anoth
 
 test("a headline taken down by hand since the recording is not on the page (rule 7)", async () => {
   // Each film's takedown list beside its recording; the loader leaves those headlines out of the page's data.
-  const takenDown: string[] = JSON.parse(await readFile(new URL("../app/features/changelog/films/2026-11-15/redactions.json", import.meta.url), "utf8"));
+  const takenDown: string[] = JSON.parse(await readFile(new URL("../reader/changelog/films/2026-11-15/redactions.json", import.meta.url), "utf8"));
   const page = await (await fetch(`${origin}/changelog`)).text();
   for (const title of takenDown) assert.ok(!page.includes(title), `taken down: ${title}`);
   const recorded = recording.countries.flatMap((country) => country.items.map((item) => item.title));
