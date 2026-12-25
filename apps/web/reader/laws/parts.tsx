@@ -82,6 +82,25 @@ export function DocumentLink({
   );
 }
 
+const NAMED = 3;
+/** Documents named one after another at the end of a sentence, each with the clauses concerned; of many the first few. */
+export function DocumentNames({ documents }: { documents: ReadonlyArray<{ document: LawDocumentRef; clause?: string | null }> }) {
+  const { words, contentLang } = useLawView();
+  const rest = documents.length - NAMED;
+  return (
+    <>
+      {documents.slice(0, NAMED).map(({ document, clause }, i) => (
+        <span key={document.id}>
+          {i > 0 && words.listComma}
+          <DocumentLink document={document} className={INLINE_LINK} />
+          {clause && <span lang={contentLang}>（{clause}）</span>}
+        </span>
+      ))}
+      {rest > 0 && words.listComma + words.andMore(rest)}
+    </>
+  );
+}
+
 const ADDRESS = /(https?:\/\/[^\s，。；、）]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+)/;
 /** A web address as one reads it aloud, which may break after each of its parts. */
 const spelled = (address: string) =>

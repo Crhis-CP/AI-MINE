@@ -196,8 +196,11 @@ export function readQuotes(gate: InstrumentGateResult, facts: ReadFacts | null, 
   }
   return quotes;
 }
-/** A decision may end hundreds of documents; the page lists this many of its quotes and says how many more there are. */
-export const MOST_QUOTED = 100;
+/**
+ * A decision may end hundreds of documents, and each of these has to say so on its own page, which is worked out from
+ * what is kept here (laws/later.ts). Of a list longer than any on record the page says how many more there are.
+ */
+export const MOST_QUOTED = 1000;
 export const unlistedNote = (documents: number) => `这份文件改动或废止的文件很多，还有 ${documents} 份没有列在这里，请看官方原文。`;
 export type QuotedFacts = {
   relationships: PolicyRecord["relationships"];

@@ -30,7 +30,7 @@ import {
 } from "../laws/document.tsx";
 import { BackBar, LawError, useJump, useStillTrue } from "../laws/frame.tsx";
 import { lawPath } from "../laws/address.ts";
-import { type Brief, blockOf, briefOutline, otherDates } from "../laws/model.ts";
+import { type Brief, blockOf, briefOutline, otherDates, takesComments } from "../laws/model.ts";
 import { held, plain } from "../lib/held.ts";
 import { readText } from "../laws/text.server.ts";
 import { TextSection } from "../laws/text.tsx";
@@ -119,7 +119,7 @@ export default function LawPage({ loaderData }: Route.ComponentProps) {
 /** The sections this document has, in the order a phone shows them. */
 function sectionsOf(brief: Brief, text: LawText | "unread" | null, words: LawWords) {
   const has: Array<[boolean, string, string]> = [
-    [brief.status === "consultation" && !!(brief.comment_until || brief.comment_how), SECTION.comment, words.comment],
+    [takesComments(brief), SECTION.comment, words.comment],
     [otherDates(brief).length > 0, SECTION.next, words.next],
     [brief.project !== null, SECTION.project, words.project],
     [brief.changes.length > 0, SECTION.changes, words[blockOf(brief)]],

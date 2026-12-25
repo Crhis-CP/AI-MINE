@@ -5,6 +5,7 @@ import type { LawDay, LawListed, LawStatus } from "@amp/contracts/http/laws";
 
 export interface LawTimes {
   kind: "rule" | "draft" | "project";
+  signed: string | null;
   published: string | null;
   effective: string | null;
   comment_until: string | null;
@@ -38,6 +39,9 @@ export function nextYearly(monthDay: string, today: string): string {
   };
   return at(year) >= today ? at(year) : at(year + 1);
 }
+
+/** 有效期还有一年以上的，不当成接下来的日子；页面开头写着到哪天。 */
+export const inSight = (kind: LawDay["kind"], date: string, today: string) => kind !== "expires" || daysBetween(today, date) <= 365;
 
 /** 和所有人有关的日子：一个项目自己的期限不算，它的环评公开征求意见谁都能提，算。 */
 export const forEveryone = (day: LawDay) => !day.one_project || day.kind === "comment";

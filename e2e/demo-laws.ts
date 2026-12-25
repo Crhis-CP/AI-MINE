@@ -4,7 +4,7 @@
  */
 import { LawChangesQuery, LawDatesQuery, LawDocumentsQuery, LawProgressQuery, LawRuleSetQuery, LawRuleSetsQuery } from "@amp/contracts/http/laws";
 import type { z } from "zod";
-import { combine, lawAnswer, reconcile, type Library } from "../modules/policy/backend/laws/combine.ts";
+import { aroundOf, combine, lawAnswer, reconcile, type Library } from "../modules/policy/backend/laws/combine.ts";
 import { policyBrief, policyEntry } from "../modules/policy/backend/laws/from-policy.ts";
 import { registerBrief } from "../modules/policy/backend/laws/from-register.ts";
 import { progressView } from "../modules/policy/backend/laws/progress.ts";
@@ -41,9 +41,9 @@ export function demoLawBrief(id: string) {
   const entry = laws.byId.get(id);
   const { index, today } = laws.reading;
   const document = entry && index.documents.get(entry.listed.id);
-  if (document) return answer(registerBrief(document, entry, index, today));
+  if (document) return answer(registerBrief(document, entry, index, today, aroundOf(laws, entry)));
   const detail = policies.get(id)?.detail ?? demoReviewPolicy(id);
   if (!detail) return null;
   const language = detail.expressions.find(({ kind }) => kind === "original")?.language ?? "und";
-  return answer(policyBrief(detail, entry ?? policyEntry(detail, detail, language, today), today, (policyId) => laws.byId.get(policyId)));
+  return answer(policyBrief(detail, entry ?? policyEntry(detail, detail, language, today), today, entry && aroundOf(laws, entry)));
 }

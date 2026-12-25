@@ -16,12 +16,16 @@ export function placeName({ label, label_en, parent }: LawPlace, english: boolea
   return parent ? `${parent.label} ${label}` : label;
 }
 
-export const isDraft = (status: LawStatus): boolean => status === "consultation" || status === "consultation_closed" || status === "draft";
+const DRAFTS: readonly LawStatus[] = ["consultation", "consultation_closed", "draft", "final_published"];
+export const isDraft = (status: LawStatus): boolean => DRAFTS.includes(status);
+/** Whether the page has a word on how to comment: while comments are taken, or a draft may still be taking them. */
+export const takesComments = ({ status, comment_until, comment_how }: Pick<Brief, "status" | "comment_until" | "comment_how">): boolean =>
+  (status === "consultation" || status === "draft") && !!(comment_until || comment_how);
 
 /** How a state is drawn: what holds now is a gold bead, what is still to come a gold ring, what is over a grey one. */
 export function standing(status: LawStatus): "now" | "coming" | "over" {
   if (status === "in_force" || status === "one_project") return "now";
-  return isDraft(status) || status === "not_in_force" ? "coming" : "over";
+  return status === "not_in_force" || (isDraft(status) && status !== "final_published") ? "coming" : "over";
 }
 
 /** What the first block tells: what a draft would change, what a document changed, or what it laid down. */

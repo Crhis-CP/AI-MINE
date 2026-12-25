@@ -395,7 +395,7 @@
 | `GET /policies/dates` | `jurisdiction`、`theme`、`projects`、`limit` | `V3LawDates`：接下来的日子，各附官方引文 | TASK-1070 |
 | `GET /policies/rule-sets`、`GET /policies/rule-sets/{id}` | 列表：`jurisdiction`、`q`；详情：`on`（看这一天怎么规定） | `V3LawRuleSets`、`V3LawRuleSet` | TASK-1070 |
 | `GET /policies/documents` | `jurisdiction`、`theme`、`q`、`status`、`month`、`page`、`page_size` | `V3LawDocuments`：全部矿业文书 | TASK-1070 |
-| `GET /policies/{id}/brief` | — | `V3LawBrief`：一份文件的要点；人工下架的 410 | TASK-1070 |
+| `GET /policies/{id}/brief` | — | `V3LawBrief`：一份文件的要点，和公布以后哪份文件改了它、废止了它（哪天起）、征求意见稿的正式文本是哪份；人工下架的 410 | TASK-1070、TASK-1073 |
 | `GET /policies/progress` | `ids`（逗号隔开，最多 60 个；文件和一套规定可以混着问） | `V3LawProgress`：追踪用，走过哪几步、接下来哪天要紧，和 `GET /stories` 同一个样子；每一步的编号固定不变，新来的排在前面；没有的和撤下的列在 `unavailable_ids` | TASK-1070 |
 
 前五行的每份内容都带 `basis`：`register` 逐条对过官方原文（`industry/laws/`），`automatic` 合格的自动解读，`basic` 只有基本信息、不带“原来、现在”。

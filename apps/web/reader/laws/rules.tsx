@@ -7,6 +7,7 @@ import { useLocation } from "react-router";
 import { IntentLink } from "../feed/ui.tsx";
 import { useEntryState } from "../lib/entry-state.ts";
 import { useReveal } from "../lib/reveal.ts";
+import { Banner } from "../parts/banner.tsx";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { DayPicker } from "../parts/day-picker.tsx";
 import { nearestIn, useScrub } from "../parts/scrub.tsx";
@@ -15,7 +16,7 @@ import { lawPath, ruleAnchor } from "./address.ts";
 import { Axis } from "./axis.tsx";
 import { Row, useOpenRows } from "./blocks.tsx";
 import { axisPlaces, dollars, generalDocuments, lapsedOn, localOn, placeOn, projectsOf, type RuleSet, ruleOn, standingOn } from "./model.ts";
-import { Announced, Aside, DocumentLink, Facts, INLINE_LINK, Lapsed, PageTitle, Quote, Wording } from "./parts.tsx";
+import { Announced, Aside, DocumentLink, DocumentNames, Facts, INLINE_LINK, Lapsed, PageTitle, Quote, Wording } from "./parts.tsx";
 import { useLawView } from "./view.tsx";
 
 /** The page's anchors; a group of rules has its own, for the phone's list of what is on the page. */
@@ -84,6 +85,21 @@ export function SetHeading({ set, parts, onJump, className = "", children }: Par
       />
       {children}
     </header>
+  );
+}
+
+/** New documents that change these rules, which the table under it does not tell yet. */
+export function SetNews({ set, className = "" }: Part) {
+  const { words } = useLawView();
+  const news = set.documents.filter(({ basis }) => basis !== "register");
+  if (!news.length) return null;
+  return (
+    <Banner className={`!mb-0 ${className}`}>
+      <span>
+        {words.notWorkedIn}
+        <DocumentNames documents={news.map((document) => ({ document }))} />
+      </span>
+    </Banner>
   );
 }
 

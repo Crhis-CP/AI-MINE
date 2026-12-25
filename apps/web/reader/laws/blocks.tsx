@@ -23,6 +23,33 @@ export function useOpenRows(name: string) {
   };
 }
 
+/** A long list shows its first rows and a button for the others; coming back to the page finds it as it was left. */
+export function useFold<T extends HTMLElement>(name: string, total: number, first: number) {
+  const { words } = useLawView();
+  const [all, setAll] = useEntryState(name, false);
+  const { list, revealFrom } = useReveal<T>();
+  // For one row more the button would only take its place.
+  const folds = total > first + 1;
+  return {
+    list,
+    shown: folds && !all ? first : total,
+    more: (say: (rest: number) => string, className = "mt-1") =>
+      folds && (
+        <button
+          type="button"
+          aria-expanded={all}
+          onClick={() => {
+            if (!all) revealFrom(first);
+            setAll(!all);
+          }}
+          className={`${TEXT_BUTTON} ${className}`}
+        >
+          {all ? words.fewer : say(total - first)}
+        </button>
+      ),
+  };
+}
+
 /** How a row's columns stand on a wide screen: a name and its text, before beside after, or a rule and where it stands. */
 export type RowForm = "compared" | "sourced";
 
@@ -112,9 +139,7 @@ const PATH_SHOWN = 6;
 /** Documents one after another, newest first: gold beads hold now, rings are still to come, grey ones are over. */
 export function PathCard({ id, title, note, steps, className }: { id: string; title: string; note?: string; steps: readonly PathStep[]; className?: string }) {
   const { words, today, contentLang, day } = useLawView();
-  const [open, setOpen] = useEntryState("path", false);
-  const { list, revealFrom } = useReveal<HTMLOListElement>();
-  const rest = steps.length - PATH_SHOWN;
+  const { list, shown, more } = useFold<HTMLOListElement>("path", steps.length, PATH_SHOWN);
   /** What to know of one before opening it, when it is not simply in force. */
   const state = ({ status, comment_until }: PathStep) =>
     status === "repealed"
@@ -127,7 +152,7 @@ export function PathCard({ id, title, note, steps, className }: { id: string; ti
   return (
     <Section id={id} title={title} note={note} className={className}>
       <ol ref={list} className="law-path mt-3">
-        {(open ? steps : steps.slice(0, PATH_SHOWN)).map((step) => {
+        {steps.slice(0, shown).map((step) => {
           const { document, date, status, self } = step;
           const said = self ? null : state(step);
           return (
@@ -138,7 +163,11 @@ export function PathCard({ id, title, note, steps, className }: { id: string; ti
                     <time dateTime={date}>{day(date)}</time>
                   </li>
                 )}
-                {self ? <li className="font-bold text-accent-ink">{words.thisOne}</li> : <li lang={contentLang}>{document.label}</li>}
+                {self ? (
+                  <li className="font-bold text-accent-ink">{words.thisOne}</li>
+                ) : (
+                  document.label !== document.headline && <li lang={contentLang}>{document.label}</li>
+                )}
                 {said && <li>{said}</li>}
               </ul>
               {self ? (
@@ -157,19 +186,7 @@ export function PathCard({ id, title, note, steps, className }: { id: string; ti
           );
         })}
       </ol>
-      {rest > 0 && (
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => {
-            if (!open) revealFrom(PATH_SHOWN);
-            setOpen(!open);
-          }}
-          className={`${TEXT_BUTTON} mt-2`}
-        >
-          {open ? words.fewer : words.morePath(rest)}
-        </button>
-      )}
+      {more(words.morePath, "mt-2")}
     </Section>
   );
 }

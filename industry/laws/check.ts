@@ -307,6 +307,9 @@ export function quotesOf(document: LawDocument) {
 /** 页面已经照 modality 在前面写了“必须”“可以”“不得”“不用”；做什么那一句再写一遍，读出来就是“必须要……”。 */
 const SAID_TWICE = /^(?:必须|可以|不得|不能|不用|不必|无须|一般要|要(?!求)|应(?!急)|须|需|禁止|允许|能)/;
 
+/** 过一阵就不对的话：有没有效、能不能提意见、定稿没有，页面每天照日期和新来的文件写。 */
+const GOES_STALE = /正在征求意见|没有?定稿|还在用|现在(?:按这|有效)|[今去明]年/;
+
 /** 底账自己的毛病，每条说清是哪份文件的哪一处；空数组就是没有。 */
 export function registerProblems(files: readonly LawFile[], places: ReadonlySet<string>): string[] {
   const problems: string[] = [];
@@ -403,8 +406,10 @@ export function registerProblems(files: readonly LawFile[], places: ReadonlySet<
       ["一句话结论", document.headline],
       ["摘要", document.summary ?? ""],
     ] as const) {
-      const missing = unsourced(text, all);
+      const missing = unsourced(text, all),
+        stale = GOES_STALE.exec(text)?.[0];
       if (missing.length) say(id, `${name}里这些数在引文里找不到：${missing.join("、")}`);
+      if (stale) say(id, `${name}里的“${stale}”过一阵就不对了：是哪年就写哪年；有没有效、能不能提意见、定稿没有，由页面照日期写`);
     }
   }
   for (const [rule, set] of rules) if (!touched.has(rule)) say(set, `规则 ${rule} 没有哪份文件写过`);
