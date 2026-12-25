@@ -46,7 +46,6 @@ export const QUEUES = {
   extractBody: "content.extract-body",
   group: "events.group",
   digest: "events.digest",
-  fetchSource: "sources.fetch",
   mpCheck: "sources.mp",
 
   notifySelected: "notify.selected",
@@ -62,7 +61,6 @@ const QUEUE_OPTIONS: Record<string, QueueOptions> = {
   [QUEUES.extractBody]: { policy: "short", retryLimit: 2, retryDelay: 120, expireInSeconds: 300 },
   [QUEUES.group]: { policy: "short", retryLimit: 4, retryDelay: 20, retryBackoff: true, expireInSeconds: 600 },
   [QUEUES.digest]: { policy: "short", retryLimit: 3, retryDelay: 60, retryBackoff: true, expireInSeconds: 900 },
-  [QUEUES.fetchSource]: { policy: "short", retryLimit: 0, expireInSeconds: 600 },
   [QUEUES.mpCheck]: { policy: "short", retryLimit: 3, retryDelay: 60, retryBackoff: true, expireInSeconds: 600 },
   [QUEUES.notifySelected]: { policy: "short", retryLimit: 0, expireInSeconds: 300 },
   [QUEUES.republishSource]: { policy: "short", retryLimit: 2, retryDelay: 60, expireInSeconds: 3600 },
@@ -178,7 +176,7 @@ export async function ensureQueue(name: string, options: QueueOptions = QUEUE_OP
 export async function enqueue(name: string, data: object, options: SendOptions = {}, tx?: Db): Promise<string | null> {
   const connection = queueConnection();
   const producer = connection.migrate === false;
-  const callerDb = tx ? { executeSql: async (text: string, values?: unknown[]) => ({ rows: await tx.unsafe(text, (values ?? []) as never[]) }) } : options.db;
+  const callerDb = tx ? { executeSql: async (text: string, values?: unknown[]) => ({ rows: await tx.unsafe(text, (values ?? []) as never[]) }) } : undefined;
   let used: QueueInstance | null = null;
   let table: string | undefined;
   try {

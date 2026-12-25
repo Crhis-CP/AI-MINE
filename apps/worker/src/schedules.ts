@@ -113,7 +113,7 @@ export const SCHEDULES: Scheduled[] = [
 ];
 
 /** Work queues that no code serves any more. A job left waiting in one would be reported every day as waiting too long. */
-export const RETIRED_QUEUES: ReadonlySet<string> = new Set(["news.events.shadow", "news.events.order-repair", "news.enrichment.observe"]);
+export const RETIRED_QUEUES: ReadonlySet<string> = new Set(["news.events.shadow", "news.events.order-repair", "news.enrichment.observe", "sources.fetch"]);
 
 /**
  * Only what is still waiting goes: finished jobs stay as records, and a rollback finds its queue. Run at the start and

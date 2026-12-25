@@ -83,7 +83,7 @@ test("the real worker creates every application queue with collection disabled a
       const boss = await getBoss();
       for (const name of Object.values(QUEUES)) assert.ok(await boss.getQueue(name), name);
       const pending = [];
-      for (const name of [QUEUES.fetchSource, SOURCE_QUEUES.news, SOURCE_QUEUES.policy, QUEUES.mpCheck, QUEUES.extractBody]) {
+      for (const name of [SOURCE_QUEUES.news, SOURCE_QUEUES.policy, QUEUES.mpCheck, QUEUES.extractBody]) {
         const id = await boss.send(name, {});
         assert.ok(id);
         pending.push([name, id]);

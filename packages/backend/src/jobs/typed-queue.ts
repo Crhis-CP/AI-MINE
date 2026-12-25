@@ -13,7 +13,6 @@ const lanes = {
   "events.hot-refresh": "news",
   "news.events.consolidate": "news",
   "news.events.rematch": "news",
-  "sources.fetch": null,
   "news.sources.fetch": "news",
   "policy.sources.fetch": "policy",
   "sources.mp": null,

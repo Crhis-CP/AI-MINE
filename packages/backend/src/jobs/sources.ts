@@ -1,10 +1,9 @@
 // Collection jobs: per-source fetch runs and body extraction before analysis.
-import type { LegacyJobData } from "@amp/contracts/jobs";
 import { work } from "./typed-queue.ts";
 import type { PgBoss } from "pg-boss";
 import { collectSource } from "../sources/collect.ts";
 import { checkMpAccount } from "../sources/mp.ts";
-import { ensureQueue, QUEUES } from "./queue.ts";
+import { QUEUES } from "./queue.ts";
 import { ensureSourceQueues, enqueueSourceFetch, sourceFetchQueue } from "./source-queues.ts";
 import { sourceCollectionEnabled as collectionEnabled, sourceCollectionConcurrency as collectionConcurrency } from "../config.ts";
 import { readSourceDateContext } from "../sources/store.ts";
@@ -20,7 +19,6 @@ export async function registerSourceJobs(boss: PgBoss) {
     (data) => sourcePreviewLane(data.previewId),
     (data) => runSourcePreview(data.previewId),
   );
-  await ensureQueue(QUEUES.fetchSource);
   await ensureSourceQueues();
   for (const lane of ["news", "policy"] as const) {
     if (!collectionEnabled(lane)) continue;
@@ -42,15 +40,6 @@ export async function registerSourceJobs(boss: PgBoss) {
       },
     );
   }
-  // Commit forwarding and legacy acknowledgement together; a crash cannot lose or replay the handoff.
-  const forwarding = { localConcurrency: 1, pollingIntervalSeconds: 2, transactional: true } as const;
-  await boss.work<LegacyJobData<"sources.fetch">, void, typeof forwarding>(QUEUES.fetchSource, forwarding, async ([job], tx) => {
-    if (!job) return;
-    const source = await readSourceDateContext(job.data.sourceId);
-    if (!source) return;
-    if (job.data.lane !== undefined && job.data.lane !== source.lane) throw new Error("Legacy collection lane does not match its source");
-    await enqueueSourceFetch(source.lane, job.data, { db: tx });
-  });
   // Dajiala allows a few requests per second; two accounts at a time stays well under it.
   await work(
     boss,

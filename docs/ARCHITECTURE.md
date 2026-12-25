@@ -29,7 +29,7 @@
 
 ```text
 信源（生产库 sources 表）
-  → 抓取        packages/backend/src/sources、acquisition         队列 sources.fetch
+  → 抓取        packages/backend/src/sources、acquisition         队列 news.sources.fetch、policy.sources.fetch
   → 入库与正文  packages/backend/src/content                      队列 content.extract-body
   → 评分与写作  packages/backend/src/editorial/analyze-article.ts 队列 content.analyze（调模型，结果只追加到 analyses 表）
   → 翻译        packages/backend/src/editorial/translate.ts       队列 content.translate

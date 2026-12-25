@@ -19,7 +19,6 @@ export interface JobData {
   "events.hot-refresh": News & { articleId?: string };
   "news.events.consolidate": News & { storyIds: number[] };
   "news.events.rematch": News & { articleId: string };
-  "sources.fetch": SourceFetchData & { lane: JobLane };
   "news.sources.fetch": SourceFetchData & { lane: "news" };
   "policy.sources.fetch": SourceFetchData & { lane: "policy" };
   "sources.mp": { lane: JobLane; sourceId: string; reason?: "schedule" | "manual" };
