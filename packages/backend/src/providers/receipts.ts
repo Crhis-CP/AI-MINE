@@ -150,9 +150,6 @@ export interface ReceiptRequest {
   subject?: string | null;
   /** Everything that determines the output. Hashed into the logical key; only a redacted summary is stored. */
   identity: unknown;
-  /** Exact pre-configuration-hash identity, only for safe cache migration. */
-  legacyIdentity?: unknown;
-  legacyModel?: string | null;
   policy?: PolicyReceiptContext;
   /** Stored for diagnosis; must not contain secrets. */
   requestSummary?: Record<string, unknown>;
@@ -547,42 +544,6 @@ async function checkBudget(tx: Db, service: string, purpose: string): Promise<vo
   if (c.day >= budget.per_day) throw new BudgetExceededError(service, "day", 3600);
 }
 
-async function legacyModelReceipt(db: Db, req: ReceiptRequest) {
-  if (req.legacyIdentity === undefined) return null;
-  const legacyKey = logicalKeyFor({ ...req, model: req.legacyModel ?? req.model, identity: req.legacyIdentity });
-  const [exact] = await db<
-    ReceiptRow[]
-  >`SELECT r.id,r.status,r.response,r.created_at,r.updated_at,r.response IS NOT NULL AS has_response,ca.id::text AS current_attempt_id,
- (a.id IS NOT NULL AND a.status='received' AND a.response IS NOT NULL AND a.response=r.response) AS response_bound,
- CASE WHEN a.attempt=r.attempts AND a.status='received' AND a.response=r.response THEN a.id::text ELSE NULL END AS attempt_id
- FROM receipts r LEFT JOIN receipt_attempts a ON a.id=r.response_attempt_id AND a.receipt_id=r.id
- LEFT JOIN receipt_attempts ca ON ca.receipt_id=r.id AND ca.attempt=r.attempts
- WHERE r.logical_key=${legacyKey} AND r.status IN ('received','completed') FOR UPDATE OF r`;
-  if (exact) {
-    if (exact.response_bound && exact.attempt_id === null) throw new ReceiptAttemptSupersededError("Legacy receipt stores an older physical attempt");
-    await recordLocalReuse(db, {
-      service: req.service,
-      model: req.model,
-      purpose: req.purpose,
-      lane: req.policy?.lane ?? req.lane ?? req.runtimeControl?.lane ?? req.usageContext?.lane ?? "unknown",
-    });
-    return { kind: "reuse" as const, row: exact };
-  }
-  const hash = typeof req.requestSummary?.userHash === "string" ? req.requestSummary.userHash : null;
-  const [unresolved] = await db<
-    ReceiptRow[]
-  >`SELECT r.id,r.status,r.response,r.created_at,r.updated_at,r.response IS NOT NULL AS has_response,a.id::text AS current_attempt_id,false AS response_bound,a.id::text AS attempt_id
- FROM receipts r LEFT JOIN receipt_attempts a ON a.receipt_id=r.id AND a.attempt=r.attempts LEFT JOIN ai.model_attempt_snapshots ms ON ms.attempt_id=a.id
- WHERE r.model IS NOT NULL AND r.status IN ('pending','unknown') AND ms.configuration_hash IS NULL
- AND (r.request->>'lane' IS NULL OR r.request->>'lane'=${req.policy?.lane ?? req.lane ?? req.runtimeControl?.lane ?? req.usageContext?.lane ?? null})
- AND (r.logical_key=${legacyKey} OR (${!!req.policy} AND r.purpose=${req.purpose} AND r.subject IS NOT DISTINCT FROM ${req.subject ?? null} AND ${hash}::text IS NOT NULL AND r.request->>'userHash'=${hash}))
- ORDER BY r.id LIMIT 1 FOR UPDATE OF r`;
-  if (!unresolved) return null;
-  if (unresolved.status === "pending" && Date.now() - unresolved.updated_at.getTime() < PENDING_STALE_MS) return { kind: "busy" as const, row: unresolved };
-  if (unresolved.status === "pending") await markUnknown(db, unresolved.id, "Legacy attempt outcome remains unknown after configuration hashing upgrade");
-  return { kind: "unknown" as const, row: unresolved };
-}
-
 /**
  * Runs a paid request at most once per logical key and returns its raw response.
  * The caller parses the response and commits business results, then calls completeReceipt.
@@ -722,8 +683,6 @@ export async function paidRequest(req: ReceiptRequest, call: () => Promise<CallO
       // failed: the provider did not take the request, or its answer was unusable; a new attempt is allowed.
       const blocked = await policyPreviewReceiptBlocker(tx, req, logicalKey, knownLane);
       if (blocked) return blocked;
-      const legacy = await legacyModelReceipt(tx, req);
-      if (legacy) return legacy;
       await checkPolicyReceipts(tx, req.policy);
       await checkPolicyPartLimit(tx, req);
       await checkBudget(tx, quotaService, req.purpose);
@@ -754,8 +713,6 @@ export async function paidRequest(req: ReceiptRequest, call: () => Promise<CallO
     }
     const blocked = await policyPreviewReceiptBlocker(tx, req, logicalKey, knownLane);
     if (blocked) return blocked;
-    const legacy = await legacyModelReceipt(tx, req);
-    if (legacy) return legacy;
     await checkPolicyReceipts(tx, req.policy);
     await checkPolicyPartLimit(tx, req);
     await checkBudget(tx, quotaService, req.purpose);

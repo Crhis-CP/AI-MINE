@@ -1,7 +1,4 @@
 import { syntheticPermit } from "./model-source-fixture.ts";
-import { boundEvaluationFixture } from "./bound-eval-fixture.ts";
-import { readCurrentBody } from "@amp/backend/content/bodies";
-import { prepareNewsPermit } from "../packages/backend/src/providers/news-permit.ts";
 import { DROP_RESPONSE, stub } from "./setup.ts";
 import { z } from "zod";
 import { chatJson, type ChatJsonOptions } from "../packages/backend/src/providers/llm.ts";
@@ -14,7 +11,7 @@ import { sql, closeDb } from "@amp/backend/db";
 import { sha256 } from "@amp/backend/lib/ids";
 import { sessionPrincipal, SESSION_COOKIE } from "@amp/backend/admin/auth";
 import type { AdminPrincipal } from "@amp/backend/identity/access";
-import { paidRequest, logicalKeyFor, ReceiptUnknownError } from "@amp/backend/providers/receipts";
+import { paidRequest, ReceiptUnknownError } from "@amp/backend/providers/receipts";
 import { changeUsageProtection, changeUsagePrice, usageProtectionOverview } from "../packages/backend/src/admin/usage-protection.ts";
 import {
   evaluateUsageProtection,
@@ -562,111 +559,6 @@ test("all new environment calls bind actual endpoint configuration to each physi
     assert.equal(record!.connection_revision, null);
     assert.equal(record!.model, "requested-synthetic-model");
     assert.equal((record!.response as { model: string }).model, "reported-synthetic-model");
-  } finally {
-    await provider.close();
-  }
-});
-
-test("an exact unhashed legacy request remains held across namespace migration; a bound legacy response is free", async () => {
-  await install();
-  const provider = await stub(() => {
-    throw new Error("legacy migration must not pay");
-  });
-  try {
-    Object.assign(process.env, {
-      LLM_MODEL: "legacy-current-model",
-      LLM_BASE_URL: `${provider.url}/changed-endpoint`,
-      LLM_API_KEY: "fake-legacy-key",
-      LLM_JSON_MODE: "true",
-      LLM_VISION: "false",
-    });
-    delete process.env.LLM_EXTRA_JSON;
-    config.modelCallsEnabled = true;
-    const user = "same legacy input";
-    const binding = await boundEvaluationFixture({
-      title: "Legacy receipt test",
-      body: user,
-      source: "Legacy test source",
-      kind: "rss",
-      tier: "T2",
-      firstParty: false,
-      publishedAt: null,
-    });
-    const body = (await readCurrentBody(binding.analysisInput.id))!;
-    const factory = await prepareNewsPermit({
-      root: new AbortController().signal,
-      expected: body,
-      current: () => readCurrentBody(body.id),
-      articles: [body],
-    });
-    assert.ok(factory);
-    const permit = factory({ system: "", user });
-    const subject = `article:${binding.analysisInput.id}@${binding.analysisInput.revision}`,
-      purpose = "understand_article";
-    const oldKey = logicalKeyFor({
-      service: "llm",
-      model: "legacy-current-model",
-      purpose,
-      subject,
-      identity: {
-        model: "legacy-current-model",
-        promptVersion: "new-recipe",
-        system: sha256(""),
-        user: sha256(user),
-        temperature: 0.2,
-        maxTokens: 1500,
-        extra: null,
-      },
-    });
-    const [old] =
-      await sql`INSERT INTO receipts(logical_key,service,model,purpose,subject,status,request,attempts) VALUES(${oldKey},'llm','legacy-current-model',${purpose},${subject},'unknown',${sql.json({ userHash: sha256(user) })},1) RETURNING id`;
-    await sql`INSERT INTO receipt_attempts(receipt_id,attempt,service,model,status) VALUES(${old!.id},1,'llm','legacy-current-model','unknown')`;
-    await assert.rejects(
-      chatJson({
-        model: "default",
-        materialPermit: permit,
-        purpose,
-        subject,
-        promptVersion: "new-recipe",
-        system: "",
-        user,
-        schema: z.strictObject({ ok: z.literal(true) }),
-      }),
-      ReceiptUnknownError,
-    );
-    assert.equal(provider.hits(), 0);
-    await sql`UPDATE receipts SET status='failed' WHERE id=${old!.id}`;
-    await sql`UPDATE receipt_attempts SET status='failed' WHERE receipt_id=${old!.id}`;
-    const identity = {
-      model: "legacy-current-model",
-      promptVersion: "old-recipe",
-      system: sha256(""),
-      user: sha256(user),
-      temperature: 0.2,
-      maxTokens: 1500,
-      extra: null,
-    };
-    const key = logicalKeyFor({ service: "llm", model: "legacy-current-model", purpose, subject, identity });
-    const response = { choices: [{ message: { content: '{"ok":true}' }, finish_reason: "stop" }], usage: { prompt_tokens: 12, completion_tokens: 4 } };
-    const [r] =
-      await sql`INSERT INTO receipts(logical_key,service,model,purpose,subject,status,request,response,attempts) VALUES(${key},'llm','legacy-current-model',${purpose},${subject},'received',${sql.json({ userHash: sha256(user) })},${sql.json(response)},1) RETURNING id`;
-    const [a] =
-      await sql`INSERT INTO receipt_attempts(receipt_id,attempt,service,model,status,response,usage) VALUES(${r!.id},1,'llm','legacy-current-model','received',${sql.json(response)},${sql.json(response.usage)}) RETURNING id`;
-    await sql`UPDATE receipts SET response_attempt_id=${a!.id} WHERE id=${r!.id}`;
-    await sql`DELETE FROM ai.usage_control_versions`;
-    const reused = await chatJson({
-      model: "default",
-      materialPermit: permit,
-      purpose,
-      subject,
-      promptVersion: "old-recipe",
-      system: "",
-      user,
-      schema: z.strictObject({ ok: z.literal(true) }),
-    });
-    assert.equal(reused.receiptId, r!.id);
-    assert.equal(reused.reused, true);
-    assert.equal(provider.hits(), 0);
   } finally {
     await provider.close();
   }

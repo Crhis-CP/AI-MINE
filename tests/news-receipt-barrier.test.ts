@@ -29,7 +29,6 @@ test("unknown and pending hold their own news key while distinct requests keep t
       service: "new",
       model: "model-B",
       identity: { configuration: "new", text: "same" },
-      legacyIdentity: original.identity,
       requestSummary: { userHash: "same" },
       attemptTag,
     };
