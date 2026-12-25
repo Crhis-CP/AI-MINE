@@ -5,19 +5,20 @@ import { type CSSProperties, useEffect, useMemo, useRef } from "react";
 import { beijingDate } from "@amp/contracts/time";
 import { PillTabs } from "../feed/ui.tsx";
 import { IntentLink } from "../parts/link.tsx";
-import { Collapse } from "../parts/motion.tsx";
+import { Collapse, Swap } from "../parts/motion.tsx";
 import { feedWords } from "../feed/words.ts";
 import { useEntryState } from "../lib/entry-state.ts";
+import { grow, still, TIME, track } from "../lib/motion.ts";
 import { outletName } from "../lib/outlet.ts";
-import { useReveal } from "../lib/reveal.ts";
 import { beads } from "../parts/beads.tsx";
-import { TEXT_BUTTON } from "../parts/buttons.ts";
+import { useMore } from "../parts/more.tsx";
 import { nearestIn, ScrubPlot, ScrubTip, useScrub } from "../parts/scrub.tsx";
+import { Section } from "../parts/section.tsx";
 import { Select } from "../parts/select.tsx";
 import { Icon } from "../shell/icons.tsx";
 import type { SinceLast } from "./actions.tsx";
 import { type DayStrip, dayStrip, listedReports, officialReports, type Report, reportTime, type Step, type Story, stepReports } from "./model.ts";
-import { Byline, Calm, Section, useMarks } from "./parts.tsx";
+import { Byline, Calm, useMarks } from "./parts.tsx";
 import { SECTION } from "./sections.ts";
 import { useStoryView } from "./view.tsx";
 
@@ -33,6 +34,13 @@ export function useTimelineState() {
   const [openSteps, setOpenSteps] = useEntryState<string[]>("open-steps", []);
   const [filter, setFilter] = useEntryState<Filter>("filter", "all");
   const [day, setDay] = useEntryState<string | null>("day", null);
+  /** What stood here before a day was chosen. */
+  const [before, setBefore] = useEntryState<{ view: View; filter: Filter }>("before-day", { view, filter });
+  const showReports = (next: { filter?: Filter; day?: string | null }) => {
+    setView("reports");
+    setFilter(next.filter ?? "all");
+    setDay(next.day ?? null);
+  };
   return {
     view,
     openSteps,
@@ -44,10 +52,15 @@ export function useTimelineState() {
       setView("steps");
       if (!openSteps.includes(id)) setOpenSteps([...openSteps, id]);
     },
-    showReports: (next: { filter?: Filter; day?: string | null }) => {
-      setView("reports");
-      setFilter(next.filter ?? "all");
-      setDay(next.day ?? null);
+    showReports,
+    /** The reports of one day; the same day again brings back what they took the place of. */
+    pickDay: (picked: string) => {
+      const chosen = view === "reports" ? day : null;
+      if (chosen === null) setBefore({ view, filter });
+      if (chosen !== picked) return showReports({ day: picked });
+      setView(before.view);
+      setFilter(before.filter);
+      setDay(null);
     },
   };
 }
@@ -67,6 +80,16 @@ interface TimelineProps {
 }
 
 export function Timeline({ story, state, since, className }: TimelineProps & { className?: string }) {
+  const panel = useRef<HTMLDivElement>(null);
+  /** Makes `change` to what is listed: rows that stay go to their new places, another list altogether comes in as one, and the card follows. */
+  const turn = (change: () => void) => {
+    const area = panel.current!,
+      list = area.firstElementChild;
+    const play = track(area);
+    grow(area, change);
+    if (area.firstElementChild === list) play();
+    else if (!still()) area.firstElementChild?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: TIME.quick, easing: "ease" });
+  };
   const { words, locale, today } = useStoryView();
   const strip = useMemo(() => dayStrip(story.reports, story.report_count, today), [story.reports, story.report_count, today]);
   // An address shared from the old page's "全部报道" opens on the reports.
@@ -100,7 +123,7 @@ export function Timeline({ story, state, since, className }: TimelineProps & { c
           layoutId="story-timeline"
           label={words.unfolded}
           active={state.view}
-          onSelect={(key) => (key === "reports" ? state.showReports({ filter: state.filter, day: state.day }) : state.setView("steps"))}
+          onSelect={(key) => turn(() => (key === "reports" ? state.showReports({ filter: state.filter, day: state.day }) : state.setView("steps")))}
           items={[
             { key: "steps", label: words.steps(story.developments.length) },
             { key: "reports", label: words.reports(story.report_count) },
@@ -111,11 +134,9 @@ export function Timeline({ story, state, since, className }: TimelineProps & { c
       }
     >
       <span id={SECTION.reports} className="absolute" />
-      {strip && (
-        <Strip strip={strip} day={state.view === "reports" ? state.day : null} onDay={(day) => state.showReports({ day: day === state.day ? null : day })} />
-      )}
-      <div className={strip ? undefined : "mt-4"}>
-        {state.view === "steps" ? <Steps story={story} state={state} since={since} /> : <Reports story={story} state={state} />}
+      {strip && <Strip strip={strip} day={state.view === "reports" ? state.day : null} onDay={(day) => turn(() => state.pickDay(day))} />}
+      <div ref={panel} className={`relative ${strip ? "" : "mt-4"}`}>
+        {state.view === "steps" ? <Steps story={story} state={state} since={since} /> : <Reports story={story} state={state} turn={turn} />}
       </div>
     </Section>
   );
@@ -171,14 +192,19 @@ function Strip({ strip, day: chosen, onDay }: { strip: DayStrip; day: string | n
 
 function Steps({ story, state, since }: TimelineProps) {
   const { words } = useStoryView();
-  const [shown, setShown] = useEntryState("steps", STEPS_SHOWN);
-  const { list, revealFrom } = useReveal<HTMLOListElement>();
   // A step that came late is in sight from the start, however far down its day puts it.
-  const through = story.developments.reduce((end, step, i) => (since.added.includes(step.fact_id) ? Math.max(end, i + 1) : end), shown);
-  const steps = story.developments.slice(0, through),
-    more = Math.min(STEPS_MORE, story.developments.length - steps.length);
+  const first = story.developments.reduce((end, step, i) => (since.added.includes(step.fact_id) ? Math.max(end, i + 1) : end), STEPS_SHOWN);
+  const { list, shown, more } = useMore<HTMLOListElement>({
+    name: "steps",
+    total: story.developments.length,
+    first,
+    step: STEPS_MORE,
+    say: words.moreSteps,
+    className: "ml-8 mt-2",
+  });
+  const steps = story.developments.slice(0, shown);
   return (
-    <>
+    <div>
       <ol ref={list} className="ev-path">
         {steps.map((step, i) => {
           const leftHere = step.fact_id === since.leftAt,
@@ -198,19 +224,8 @@ function Steps({ story, state, since }: TimelineProps) {
           );
         })}
       </ol>
-      {more > 0 && (
-        <button
-          type="button"
-          onClick={() => {
-            revealFrom(steps.length);
-            setShown(steps.length + STEPS_MORE);
-          }}
-          className={`${TEXT_BUTTON} ml-8 mt-2`}
-        >
-          {words.moreSteps(more)} <Icon name="chevronDown" size={16} />
-        </button>
-      )}
-    </>
+      {more}
+    </div>
   );
 }
 
@@ -290,9 +305,12 @@ function StepRow({
 
 function StepReports({ step, reports, summary }: { step: Step; reports: Report[]; summary: string | null }) {
   const { words, contentLang } = useStoryView();
-  const [all, setAll] = useEntryState(`step:${step.fact_id}`, false);
-  const { list, revealFrom } = useReveal<HTMLOListElement>();
-  const shown = all ? reports : reports.slice(0, STEP_REPORTS_SHOWN);
+  const { list, shown, more } = useMore<HTMLOListElement>({
+    name: `step:${step.fact_id}`,
+    total: reports.length,
+    first: STEP_REPORTS_SHOWN,
+    say: words.moreReports,
+  });
   return (
     <div className="mt-3 rounded-tile bg-surface-2 px-4 pb-1 pt-3 ring-1 ring-inset ring-line-soft">
       {summary && (
@@ -301,23 +319,12 @@ function StepReports({ step, reports, summary }: { step: Step; reports: Report[]
         </p>
       )}
       <ol ref={list} className={`divide-y divide-line-soft ${summary ? "border-t border-line-soft" : ""}`}>
-        {shown.map((report) => (
+        {reports.slice(0, shown).map((report) => (
           <ReportRow key={report.id} report={report} />
         ))}
       </ol>
-      {reports.length > shown.length && (
-        <button
-          type="button"
-          onClick={() => {
-            revealFrom(shown.length);
-            setAll(true);
-          }}
-          className={TEXT_BUTTON}
-        >
-          {words.moreReports(reports.length - shown.length)} <Icon name="chevronDown" size={16} />
-        </button>
-      )}
-      {reports.length === shown.length && step.report_count > reports.length && (
+      {more}
+      {reports.length === shown && step.report_count > reports.length && (
         <p className="pb-2 text-[13px] leading-[18px] text-ink-4">{words.listed(reports.length, step.report_count)}</p>
       )}
     </div>
@@ -329,7 +336,7 @@ function ReportRow({ report, large = false, open = false, onToggle }: { report: 
   const { words, contentLang, to } = useStoryView();
   const marks = useMarks();
   return (
-    <li>
+    <li data-glide={large ? report.id : undefined}>
       <div className="flex items-center gap-2">
         <IntentLink to={to(`/items/${report.id}`)} className={`group min-w-0 flex-1 ${large ? "py-3.5" : "py-[11px]"}`}>
           <span
@@ -347,7 +354,7 @@ function ReportRow({ report, large = false, open = false, onToggle }: { report: 
             aria-label={open ? words.hideSummary : words.showSummary}
             title={open ? words.hideSummary : words.showSummary}
             onClick={onToggle}
-            className="-mr-3 grid size-11 shrink-0 place-items-center rounded-full text-ink-4 hover:bg-bg-sunk hover:text-ink"
+            className="press -mr-3 grid size-11 shrink-0 place-items-center rounded-full text-ink-4 hover:bg-bg-sunk hover:text-ink"
           >
             <Icon name="chevronDown" size={18} className={`turn ${open ? "rotate-180" : ""}`} />
           </button>
@@ -364,69 +371,80 @@ function ReportRow({ report, large = false, open = false, onToggle }: { report: 
   );
 }
 
-function Reports({ story, state }: { story: Story; state: TimelineState }) {
+function Reports({ story, state, turn }: { story: Story; state: TimelineState; turn: (change: () => void) => void }) {
   const { words, day } = useStoryView();
   const [oldestFirst, setOldestFirst] = useEntryState("oldest-first", false);
-  const [shown, setShown] = useEntryState(`reports:${state.filter}:${state.day ?? ""}`, REPORTS_SHOWN);
   const [open, setOpen] = useEntryState<string[]>("open-reports", []);
-  const { list: rows, revealFrom } = useReveal<HTMLOListElement>();
   const official = officialReports(story),
     featured = story.reports.filter((report) => report.featured);
   const kept = { all: story.reports, official, featured }[state.filter].filter((report) => state.day === null || beijingDate(report.at) === state.day);
   const ordered = oldestFirst ? [...kept].reverse() : kept;
-  const list = ordered.slice(0, shown),
-    more = Math.min(REPORTS_MORE, ordered.length - list.length);
+  const { list, shown, more } = useMore<HTMLOListElement>({
+    name: `reports:${state.filter}:${state.day ?? ""}`,
+    total: ordered.length,
+    first: REPORTS_SHOWN,
+    step: REPORTS_MORE,
+    say: words.moreReports,
+    className: "mt-1",
+  });
   const partial = story.report_count > story.reports.length;
-  const choices = [
-    { key: "all", label: (partial ? words.newest : words.all)(story.reports.length), none: false },
-    { key: "official", label: words.official(official.length), none: official.length === 0 },
-    { key: "featured", label: words.featured(featured.length), none: featured.length === 0 },
-  ] as const;
+  const choices: Array<{ key: Filter; label: string }> = [
+    { key: "all", label: (partial ? words.newest : words.all)(story.reports.length) },
+    ...(official.length ? [{ key: "official" as const, label: words.official(official.length) }] : []),
+    ...(featured.length ? [{ key: "featured" as const, label: words.featured(featured.length) }] : []),
+  ];
+  const everyDay = () => {
+    turn(() => state.showReports({ filter: state.filter }));
+    // The button that was pressed is gone: the keyboard goes on with the first report.
+    list.current?.querySelector<HTMLElement>("a[href]")?.focus({ preventScroll: true });
+  };
   return (
-    <>
+    <div>
       {partial && state.filter !== "official" && (
         <p className="num mb-3 text-[15px] leading-[22px] text-ink-3">{words.listed(story.reports.length, story.report_count)}</p>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <div className="flex flex-wrap items-center gap-2">
+      {/* One row, whatever is chosen: on a phone a day takes the room of some words that say themselves. */}
+      <div className="flex items-center gap-2">
+        {choices.length > 1 && (
           <Select
             label={words.filter}
-            shown={choices.find((choice) => choice.key === state.filter)!.label}
+            shown={choices.find((choice) => choice.key === state.filter)?.label}
             value={state.filter}
-            onChange={(event) => state.showReports({ filter: event.currentTarget.value as Filter, day: state.day })}
+            onChange={({ currentTarget: { value } }) => turn(() => state.showReports({ filter: value as Filter, day: state.day }))}
           >
             {choices.map((choice) => (
-              <option key={choice.key} value={choice.key} disabled={choice.none}>
+              <option key={choice.key} value={choice.key}>
                 {choice.label}
               </option>
             ))}
           </Select>
-          {state.day && (
-            <button
-              type="button"
-              onClick={() => {
-                revealFrom(0);
-                state.showReports({ filter: state.filter });
-              }}
-              className="num inline-flex min-h-11 items-center gap-1.5 rounded-full bg-accent-soft pl-4 pr-3 text-[15px] font-semibold text-accent-ink"
-            >
-              {words.onlyDay(day(state.day))} <Icon name="close" size={15} />
-              <span className="sr-only">{words.clearDay}</span>
-            </button>
-          )}
-        </div>
+        )}
+        {state.day && (
+          <button
+            type="button"
+            aria-label={words.onlyDay(day(state.day)) + words.clearDay}
+            onClick={everyDay}
+            className="press num inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-accent-soft pl-4 pr-3 text-[15px] font-semibold text-accent-ink"
+          >
+            <span className="sm:hidden">{day(state.day)}</span>
+            <span className="max-sm:hidden">{words.onlyDay(day(state.day))}</span>
+            <Icon name="close" size={15} />
+          </button>
+        )}
         <button
           type="button"
-          onClick={() => setOldestFirst(!oldestFirst)}
-          className="inline-flex min-h-11 items-center gap-1.5 text-[15px] text-ink-3 hover:text-ink"
+          onClick={() => turn(() => setOldestFirst(!oldestFirst))}
+          className="ml-auto inline-flex min-h-11 min-w-11 shrink-0 items-center justify-end gap-1.5 text-[15px] text-ink-3 hover:text-ink"
         >
-          <Icon name="sort" size={16} />
-          {oldestFirst ? words.oldestFirst : words.newestFirst}
+          <Icon name="sort" size={16} className={`turn ${oldestFirst ? "rotate-180" : ""}`} />
+          <span className={state.day ? "max-sm:sr-only" : ""}>
+            <Swap id={oldestFirst ? 1 : 0}>{oldestFirst ? words.oldestFirst : words.newestFirst}</Swap>
+          </span>
         </button>
       </div>
-      {list.length === 0 && <p className="py-6 text-[15px] leading-6 text-ink-3">{words.noneMatch}</p>}
-      <ol ref={rows} className="divide-y divide-line-soft">
-        {list.map((report) => (
+      {kept.length === 0 && <p className="py-6 text-[15px] leading-6 text-ink-3">{words.noneMatch}</p>}
+      <ol ref={list} className="divide-y divide-line-soft">
+        {ordered.slice(0, shown).map((report) => (
           <ReportRow
             key={report.id}
             report={report}
@@ -436,18 +454,7 @@ function Reports({ story, state }: { story: Story; state: TimelineState }) {
           />
         ))}
       </ol>
-      {more > 0 && (
-        <button
-          type="button"
-          onClick={() => {
-            revealFrom(list.length);
-            setShown(shown + REPORTS_MORE);
-          }}
-          className={`${TEXT_BUTTON} mt-1`}
-        >
-          {words.moreReports(more)} <Icon name="chevronDown" size={16} />
-        </button>
-      )}
-    </>
+      {more}
+    </div>
   );
 }

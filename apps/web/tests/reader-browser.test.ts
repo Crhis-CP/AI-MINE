@@ -721,17 +721,17 @@ test("mobile controls, content refresh, saved withdrawal and system theme work i
   const savedRow = page.locator('[data-saved-row="fixture-a"]');
   await expect(savedRow).toContainText("可核对的矿业动态");
   await expect(savedRow.getByRole("img", { name: "未读" })).toHaveCount(0);
+  // A check that fails keeps the last reading, and there is nothing in it for the reader to do.
   await page.route("**/api/site/items/saved?**", (route) => route.fulfill({ status: 503, contentType: "application/json", body: "{}" }));
+  const missed = page.waitForResponse((response) => response.url().includes("/api/site/items/saved?") && response.status() === 503);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(page.locator("[data-saved-stale]")).toBeVisible();
+  await missed;
   await expect(savedRow).toContainText("可核对的矿业动态");
+  await expect(page.locator("[data-saved-unknown], .foot-line")).toHaveCount(0);
   await page.unroute("**/api/site/items/saved?**");
-  await page.locator("[data-saved-stale]").getByRole("button", { name: "重试", exact: true }).click();
-  await expect(page.locator("[data-saved-stale]")).toHaveCount(0);
-  await expect(savedRow).toContainText("可核对的矿业动态");
   withdrawn = true;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(page.locator('[data-saved-gone="1"]')).toContainText("1 条收藏当前不可查看。");
+  await expect(page.locator('[data-saved-gone="1"]')).toContainText("1 条收藏已经不公开了。");
   await expect(savedRow).toHaveCount(0);
   phase = "theme navigation";
   await page.goto(`${origin}/more`);
@@ -1179,10 +1179,9 @@ test("saved references import/export and partial refresh preserve usable content
       // save, backup and import in one place.
       await page.goto(`${origin}/starred`);
       const row = (id: string) => page.locator(`[data-saved-row="${id}"]`);
-      const staleNote = page.locator("[data-saved-stale]");
+      const said = page.locator("[data-saved-unknown], .foot-line > span");
       await expect(row("fixture-a")).toContainText("可核对的矿业动态");
-      await page.getByRole("button", { name: "备份", exact: true }).click();
-      await page.getByLabel("导入收藏文件").setInputFiles({
+      await page.locator("[data-saved-device] input[type=file]").setInputFiles({
         name: "saved.json",
         mimeType: "application/json",
         buffer: Buffer.from(
@@ -1194,28 +1193,33 @@ test("saved references import/export and partial refresh preserve usable content
           }),
         ),
       });
-      await expect(page.getByRole("status").filter({ hasText: "新增收藏 1 条、已读记录 1 条" })).toBeVisible();
+      await expect(said).toContainText("新增追踪和收藏 1 条、已读记录 1 条");
       await expect(row("imported")).toContainText("收藏 imported");
       // The imported read record takes the unread dot off that row; a save never opened keeps its dot.
       await expect(row("fixture-a").getByRole("img", { name: "未读" })).toHaveCount(0);
       await expect(row("imported").getByRole("img", { name: "未读" })).toHaveCount(1);
       const downloadPromise = page.waitForEvent("download");
-      await page.getByRole("button", { name: "导出备份文件" }).click();
+      await page.getByRole("button", { name: "备份", exact: true }).click();
+      await page.getByRole("menuitem", { name: "导出备份", exact: true }).click();
       const download = await downloadPromise;
       const bundle = JSON.parse(readFileSync((await download.path())!, "utf8"));
       assert.equal(bundle.starred.length, 102);
       assert.deepEqual(bundle.read, ["fixture-a"]);
       assert.ok(!JSON.stringify(bundle).includes("不能导入正文副本"));
       assert.deepEqual(Object.keys(bundle.starred[0]).sort(), ["id", "savedAt", "type"]);
+      await expect(said).toHaveText("已导出");
+      await expect(said).toHaveCount(0, { timeout: 10_000 });
       mode = "partial";
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-      await expect(staleNote).toContainText("部分收藏暂时无法更新");
       await expect(row("fixture-a")).toHaveCount(0);
       await expect(page.locator('[data-saved-gone="1"]')).toBeVisible();
       await expect(row("saved100")).toContainText("收藏 saved100");
+      await expect(said).toHaveCount(0);
       mode = "failed";
+      const failed = page.waitForResponse((response) => response.url().includes("/api/site/items/saved?") && response.status() === 503);
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-      await expect(staleNote).toContainText("部分收藏暂时无法更新");
+      await failed;
+      await expect(said).toHaveCount(0);
       await expect(row("fixture-a"), "a failed check does not bring back what was withdrawn").toHaveCount(0);
       await expect(row("saved100")).toContainText("收藏 saved100");
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
@@ -1704,7 +1708,7 @@ test("historical background keeps original dates and links separate from story c
       const panel = page.locator("#event-background");
       await expect(panel).toBeVisible();
       await expect(panel.getByRole("link", { name: "已核对的旧项目报道" })).toHaveAttribute("href", "/items/history-dated");
-      await expect(panel.getByRole("link", { name: "核对原文", exact: true }).first()).toHaveAttribute("href", "https://example.invalid/history");
+      await expect(panel.getByRole("link", { name: "打开原文", exact: true }).first()).toHaveAttribute("href", "https://example.invalid/history");
       await expect(panel).toContainText("2021年3月2日");
       await expect(panel).toContainText("原文日期待核实");
       await expect(panel).not.toContainText("00:00");

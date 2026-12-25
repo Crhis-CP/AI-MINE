@@ -119,7 +119,6 @@
     position: relative;
     display: grid;
     grid-template-columns: repeat(var(--days), minmax(0, 1fr));
-    align-items: end;
     border-radius: var(--radius-control);
     cursor: pointer;
     user-select: none;
@@ -134,15 +133,23 @@
     padding: 6px 0;
     border-radius: var(--radius-control);
   }
-  /* The day being read, and the day chosen, stand out over the whole height, up to where the reading is written. */
-  .ev-strip-day:is([data-read], [data-chosen]) {
-    align-self: stretch;
+  /* The day being read, and the day chosen, stand out over the whole height, up to where the reading is written. The mark
+     is with the finger at once, and lets go softly. */
+  .ev-strip-day,
+  .ev-strip-day > .bead-column {
+    transition:
+      background-color var(--quick) ease,
+      color var(--quick) ease;
+  }
+  .ev-strip-day[data-read],
+  .ev-strip-day[data-read] > .bead-column {
+    transition-duration: 0s;
   }
   .ev-strip-day[data-read] {
-    background: var(--line-soft);
+    background-color: var(--line-soft);
   }
   .ev-strip-day[data-chosen] {
-    background: var(--accent-soft);
+    background-color: var(--accent-soft);
   }
   .ev-strip-day:is([data-read], [data-chosen]) > .bead-column {
     color: var(--accent);

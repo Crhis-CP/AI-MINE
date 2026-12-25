@@ -87,7 +87,9 @@ export function track(area: Element | null, first?: string): () => void {
       );
     }
     for (const [key, { el, at }] of before) {
-      if (after.has(key) || !near(at) || el.isConnected) continue;
+      // What went too far to be followed fades here as it comes in there.
+      const now = places.get(key);
+      if ((now && Math.abs(now.top - at.top) <= window.innerHeight) || !near(at) || el.isConnected) continue;
       // React has let go of it: it stands where it was, over nothing, until it has faded.
       const ghost = document.createElement("div");
       ghost.setAttribute("aria-hidden", "true");

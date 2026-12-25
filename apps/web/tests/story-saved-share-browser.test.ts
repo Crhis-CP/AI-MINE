@@ -239,21 +239,24 @@ test("a tracked event shows what it has become, keeps its last reading when it c
   await expect(board.getByRole("link", { name: "合并后的当前事件" })).toHaveAttribute("href", `/story/${canonical}`);
   await expect(board.locator("[data-tracked]")).toHaveCount(1);
   assert.equal((await stored())[0].id, original);
-  // What was read last stays while the next answer is on its way, and when it fails; then the page says so.
+  // What was read last stays while the next answer is on its way, and when it fails; when it fails again the page says so.
   hold = true;
   mode = "failed";
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect.poll(() => held.length).toBe(1);
   await expect(board.getByRole("link", { name: "合并后的当前事件" })).toBeVisible();
-  await expect(board.locator("[data-board-failed]")).toHaveCount(0);
+  const foot = page.locator(".foot-line");
+  await expect(foot).toHaveCount(0);
   hold = false;
   for (const finish of held.splice(0)) finish();
-  const failed = board.locator('[data-board-failed="1"]');
-  await expect(failed).toContainText("有 1 件没读到最新进展");
+  await expect(async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(foot).toContainText("有 1 件的最新进展没读出来。", { timeout: 500 });
+  }).toPass({ timeout: 5000 });
   await expect(board.getByRole("link", { name: "合并后的当前事件" })).toBeVisible();
   // Withdrawn: nothing of it is left on the page, and a later failure does not bring it back.
   mode = "withdrawn";
-  await failed.getByRole("button", { name: "重试", exact: true }).click();
+  await foot.getByRole("button", { name: "重试", exact: true }).click();
   const gone = page.locator('[data-board-gone="1"]');
   await expect(gone).toContainText("有 1 件已经不公开了。");
   await expect(page.locator("[data-tracked]")).toHaveCount(0);
@@ -262,7 +265,7 @@ test("a tracked event shows what it has become, keeps its last reading when it c
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   assert.equal((await again).status(), 503);
   await expect(gone).toBeVisible();
-  await expect(page.locator("[data-tracked], [data-board-failed]")).toHaveCount(0);
+  await expect(page.locator("[data-tracked], [data-board-failed], .foot-line")).toHaveCount(0);
   assert.equal((await stored()).length, 1);
   await gone.getByRole("button", { name: "移除", exact: true }).click();
   await expect(gone).toHaveCount(0);

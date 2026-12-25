@@ -127,7 +127,8 @@ export function importBundle(text: string): ImportReport {
     changeTracking((now) => {
       const marks = { ...now.marks };
       for (const { id } of tracked) if (!marks[id] || Date.parse(marks[id].at) < Date.parse(places[id]!.at)) marks[id] = places[id]!;
-      return { ...now, marks, check: null };
+      // The number of changes stands until they have been asked about.
+      return { ...now, marks, check: now.check && { ...now.check, at: new Date(0).toISOString() } };
     });
   return {
     fontApplied,
