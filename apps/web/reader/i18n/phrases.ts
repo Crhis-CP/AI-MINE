@@ -334,7 +334,7 @@ export const PHRASES = {
   "粘贴或拖到这里也可以 · 请先遮盖敏感信息；PNG、JPEG、WebP 或 GIF，原图不超过 8 MB":
     "You can also paste or drop it here · cover sensitive details first; PNG, JPEG, WebP or GIF, original up to 8 MB",
   "反馈正文、选填联系方式、页面信息和截图将保存在本站，并转发至私有飞书群“AI矿策－读者反馈”供授权人员处理。请勿提交无关敏感信息，详情见":
-    "Your feedback, optional contact details, page information and screenshot are stored on this site and forwarded to the private Feishu group “AI矿策 – Reader feedback” for authorised staff. Do not send unrelated sensitive information; details in the",
+    "Your feedback, optional contact details, page information and screenshot are stored on this site and forwarded to the private Feishu group “AI矿策 – Reader feedback” for authorised staff. Do not send unrelated sensitive information; details in the ",
   发送反馈: " Send feedback",
   热点榜: "Trending",
   " 等 {sourceCount} 个来源": " and others, {sourceCount} sources in all",

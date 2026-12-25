@@ -7,7 +7,7 @@ import { SITE } from "@amp/industry/site";
 import { V3Story } from "@amp/contracts/http/v3";
 import { beijingDate } from "@amp/contracts/time";
 import { readerPageHeaders } from "../../shared/api.server.ts";
-import { scrollToAnchor } from "../lib/motion.ts";
+import { scrollToAnchor } from "../lib/scroll.ts";
 import { placeOf } from "../lib/tracking-progress.ts";
 import { type Locale, localeOf, localizedPath } from "../i18n/locale.ts";
 import { PhoneBar, useToast } from "../item/tools.tsx";

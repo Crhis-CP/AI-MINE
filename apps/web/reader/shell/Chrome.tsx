@@ -2,7 +2,7 @@
 // reader who turns back a screen or so down. Both stay still when the system asks for reduced motion.
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigation } from "react-router";
-import { scrollBehavior } from "../lib/motion.ts";
+import { scrollBehavior } from "../lib/scroll.ts";
 import { localeOf, wordsFor } from "../i18n/locale.ts";
 import { Icon } from "./icons.tsx";
 

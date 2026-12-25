@@ -3,7 +3,7 @@
 // reader comes near, so the browser's own search finds all of it.
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useRevalidator } from "react-router";
-import { scrollBehavior } from "../lib/motion.ts";
+import { scrollBehavior } from "../lib/scroll.ts";
 import { Menu } from "../item/tools.tsx";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { Choice } from "../parts/choice.tsx";

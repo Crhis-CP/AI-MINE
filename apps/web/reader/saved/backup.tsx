@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { exportBundle, IMPORT_MAX_CHARS, importBundle } from "../lib/backup.ts";
 import { STARRED_LIMIT } from "../lib/local-state.ts";
-import { scrollBehavior } from "../lib/motion.ts";
+import { scrollBehavior } from "../lib/scroll.ts";
 import { fill, type Locale } from "../i18n/locale.ts";
 import { Icon } from "../shell/icons.tsx";
 import { backupName, ringOffset } from "./list.ts";

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { isRouteErrorResponse, Link, useLocation, useRevalidator, useRouteError } from "react-router";
 import { apiFetch } from "../../shared/http.ts";
-import { scrollToAnchor } from "../lib/motion.ts";
+import { scrollToAnchor } from "../lib/scroll.ts";
 import { useNotAPageView } from "../lib/visit-beacon.ts";
 import { localeOf, localizedPath, wordsFor } from "../i18n/locale.ts";
 import { PhoneBar } from "../item/tools.tsx";

@@ -1,7 +1,7 @@
 import { NewsScope } from "../shell/NewsScope.tsx";
 import { PhoneBar } from "../lists/PhoneBar.tsx";
 import { useTr, useDateFormat } from "../i18n/index.ts";
-import { scrollBehavior } from "../lib/motion.ts";
+import { scrollBehavior } from "../lib/scroll.ts";
 import { withSubject } from "@amp/industry/site";
 import { useLoaderData } from "react-router";
 import { IntentLink as Link } from "../lists/IntentLink.tsx";

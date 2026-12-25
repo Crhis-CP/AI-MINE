@@ -1,6 +1,6 @@
 import { PhoneBar } from "../lists/PhoneBar.tsx";
 import { useLocale, useTr } from "../i18n/index.ts";
-import { useCurrentSection } from "../lib/motion.ts";
+import { useCurrentSection } from "../lib/scroll.ts";
 import type { ReactNode } from "react";
 import { Link } from "../i18n/navigation.tsx";
 import type { CopyDocument, RenderedCopy } from "./markdown.ts";

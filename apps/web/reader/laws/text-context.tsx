@@ -1,7 +1,7 @@
 // The full text as the whole page shares it (TASK-1071): how it is being read, how much of it is here, and the way from a
 // quotation anywhere on the page to the words around it, and back.
 import { createContext, type ReactNode, useContext, useState } from "react";
-import { scrollBehavior } from "../lib/motion.ts";
+import { scrollBehavior } from "../lib/scroll.ts";
 import { useEntryState } from "../lib/entry-state.ts";
 import { counterpart, type LawText, locate, type TextLanguage } from "./text-model.ts";
 import { type Stream, useStreams } from "./text-read.ts";
