@@ -1,4 +1,5 @@
-// Read-only interoperability probe using the official client. Empty collections are reported separately.
+// Calls every public MCP tool once with the official client, reading only. Where the site has nothing to show, the tool is
+// asked for something that does not exist and must answer not_found ("no_public_sample").
 // node scripts/mcp-check.ts [url]
 import assert from "node:assert/strict";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
@@ -47,19 +48,17 @@ export async function checkMcp(url: URL, requestInit?: RequestInit): Promise<Res
     await check(T.topics, { limit: 2 });
     const policies = await check(T.policies, { limit: 1 });
     const articleId = items(latest).find((item) => typeof item.id === "string")?.id;
-    if (articleId) await check(T.item, { id: articleId });
-    else results.push({ tool: T.item, state: "no_public_sample" });
+    await check(T.item, { id: articleId ?? "no-such-item" }, !articleId);
     const story = object(items(hot)[0]?.links).story;
     if (typeof story === "string") {
       const id = new URL(story, url).pathname.split("/").filter(Boolean).at(-1);
       assert.ok(id, "Hot topic has no public story ID");
       await check(T.story, { public_id: id, report_limit: 3 });
-    } else results.push({ tool: T.story, state: "no_public_sample" });
+    } else await check(T.story, { public_id: "no-such-story" }, true);
     const policyId = items(policies).find((item) => typeof item.id === "string")?.id;
-    if (policyId) await check(T.policy, { id: policyId });
-    else results.push({ tool: T.policy, state: "no_public_sample" });
-    // The legacy policy payload does not advertise thread IDs; never invent one from a title or date.
-    results.push({ tool: T.policyThread, state: "no_public_sample" });
+    await check(T.policy, { id: policyId ?? "no-such-policy" }, !policyId);
+    // No answer names a thread, so this one asks for a thread that does not exist: it must say so.
+    await check(T.policyThread, { id: "no-such-thread" }, true);
     return results;
   } finally {
     await client.close();

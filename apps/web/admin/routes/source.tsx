@@ -269,7 +269,11 @@ export default function SourceDetail({ loaderData }: Route.ComponentProps) {
         <Card
           className="mb-5"
           title={preview.status === "deferred" ? "预览等待中（未入库）" : `预览：${preview.count} 条（${preview.ms}ms，未入库）`}
-          right={<button onClick={() => setPreview(null)}>收起</button>}
+          right={
+            <button type="button" onClick={() => setPreview(null)}>
+              收起
+            </button>
+          }
         >
           {preview.status === "queued" ? (
             <p>预览已排队，结果由采集进程返回；可以稍后刷新查看。</p>

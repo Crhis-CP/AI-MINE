@@ -41,4 +41,4 @@
 
 ## 本地演练回滚
 
-`make local-release-check SHA=<提交> PREVIOUS_IMAGE=sha256:<正常镜像> CANDIDATE_IMAGE=sha256:<候选镜像> RECORD=<回执路径>`：只用本机已有的镜像，装上候选版、出故障、退回，全程不连正式服务器。候选失败时命令仍以非零退出，看回执里的 `failedPhase`、`passed`、`cleaned`。
+`node deploy/local-release.ts --sha <提交> --previous sha256:<正常镜像> --candidate sha256:<候选镜像> --record <回执路径>`：只用本机已有的镜像，装上候选版、出故障、退回，全程不连正式服务器。候选失败时命令仍以非零退出，看回执里的 `failedPhase`、`passed`、`cleaned`。

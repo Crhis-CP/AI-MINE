@@ -8,8 +8,7 @@ import { V3Feed, V3NewsMap, V3Timeline } from "@amp/contracts/http/v3";
 import { isCategoryKey, isChannelKey } from "@amp/contracts/taxonomy";
 import { webEnvironment } from "../apps/web/runtime-env.ts";
 import { isPrivateApiPath } from "../apps/web/api-target.ts";
-import { openLog, ROOT, start } from "../scripts/verify/lib.ts";
-import { stopSiteProcesses } from "../scripts/verify/site-processes.ts";
+import { openLog, ROOT, start, stopSite } from "../scripts/verify/lib.ts";
 import { FIXED_TIME } from "./time.ts";
 
 async function listen(server: Server) {
@@ -119,7 +118,7 @@ export async function startBrowserSite(logFile: string) {
   const reservation = createServer();
   const children: ReturnType<typeof start>[] = [];
   const close = async () => {
-    await stopSiteProcesses(children);
+    await stopSite(children);
     for (const server of [api, reservation]) {
       server.closeAllConnections();
       if (server.listening) await new Promise<void>((resolve) => server.close(() => resolve()));

@@ -59,7 +59,7 @@ test("observed receipt versions preserve guard order and reject an old UI form b
     assert.equal((await post({}, { ...headers, cookie: "" })).statusCode, 401);
     config.devAdmin = null;
     assert.equal((await post({}, { ...headers, "x-csrf-token": "wrong" })).statusCode, 403);
-    const fixture = JSON.parse(readFileSync(new URL("../scripts/verify/tests/fixtures/receipt-observation.json", import.meta.url), "utf8"));
+    const fixture = JSON.parse(readFileSync(new URL("./fixtures/receipt-observation.json", import.meta.url), "utf8"));
     for (const invalid of fixture.invalidBodies) assert.equal((await post(invalid.body)).statusCode, 400, invalid.name);
     for (const payload of [
       { ...body, billed: true },

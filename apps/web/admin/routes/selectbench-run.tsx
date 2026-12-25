@@ -104,6 +104,7 @@ export default function SelectBenchRun({ loaderData: d }: { loaderData: Awaited<
           const s = d.run.summary[m] ?? {};
           return (
             <button
+              type="button"
               key={m}
               onClick={() => set("model", m)}
               className={`rounded-panel p-4 text-left ring-1 transition-colors ${m === model ? "bg-accent-softer ring-accent/40" : "bg-surface ring-line hover:bg-bg-sunk/60"}`}

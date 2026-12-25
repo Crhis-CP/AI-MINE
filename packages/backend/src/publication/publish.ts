@@ -1154,7 +1154,7 @@ const untimed = failingItems();
  */
 export async function repairPublicationTimes(limit = 100) {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new Error("Invalid time repair bound");
-  let control;
+  let control: Awaited<ReturnType<typeof requireRuntimeRunning>>;
   try {
     control = await requireRuntimeRunning("news", ["publication"]);
   } catch (error) {

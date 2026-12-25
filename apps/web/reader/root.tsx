@@ -4,10 +4,13 @@ import { Links, Meta, Outlet, Scripts, ScrollRestoration, useLocation, useRouteL
 import { SITE } from "@amp/industry/site";
 import { ICON_LINKS } from "../shared/icon-links.ts";
 import { useHydratedFlag } from "../shared/hydration.ts";
-import { THEME_BOOT_SCRIPT, useAppearanceSync } from "./lib/local-state.ts";
+import { THEME_BOOT_SCRIPT, THEME_COLOR, useAppearanceSync } from "./lib/local-state.ts";
 import { localeOf } from "./i18n/locale.ts";
 import type { Route } from "./+types/root";
 import "./styles/reader.css";
+
+/** For what fails above the page itself, such as a title made from an answer that is not what it should be. */
+export { ErrorBoundary } from "./routes/layout.tsx";
 
 /** Search-console ownership codes (TASK-0590): set in the deployment, shown on the home page only. */
 const VERIFICATION = [
@@ -46,8 +49,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <meta charSet="utf-8" />
         <meta name="amp-release" content={rootData?.release ?? "dev"} />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f9f6f0" />
-        <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1c1a17" />
+        <meta name="theme-color" media="(prefers-color-scheme: light)" content={THEME_COLOR.light} />
+        <meta name="theme-color" media="(prefers-color-scheme: dark)" content={THEME_COLOR.dark} />
         {(pathname === "/" || pathname === "/en") && rootData?.verification?.map((tag) => <meta key={tag.name} name={tag.name} content={tag.content} />)}
         {/* Checked-in code only; the page's policy allows it by the hash of this exact text (reader/entry.server.tsx). */}
         <script suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />

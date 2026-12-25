@@ -21,7 +21,7 @@ AI矿策（<https://aiminingpolicy.com>）给矿业从业者和投资者提供�
 - **不写任务卡。** PR 描述就是记录：做了什么、怎么验证、有什么风险。长期有效的决定，在同一个 PR 里往 `docs/DECISIONS.md` 加一行。
 - **先看同类。** 做新功能或重写一块之前，先到 GitHub 找热门、持续维护、有许可的同类项目，广泛比较后挑几个细读，再定做法；改错字、小修复不用。直接拿来用的要六条都过：同类里热门，冷门领域看有没有机构真在用；近三个月有真人提交；许可证读过原文，MIT、Apache、BSD、ISC 可用，GPL、AGPL 只学思路，没有许可证一行不抄，模型权重和数据另查；没有未修的已知漏洞；4 核 4 GB、没有显卡的服务器装得下，或只在开发时用；能替掉自己写的代码，先查仓库里是不是已经有了。别人的跑分只当线索，换之前拿自己的材料比一次。PR 里用几句话写明看了哪些（附链接）、学了什么、其余为什么没用；没有合适的，写一句就继续。
 - **先想能不能删。** 新增的文件、依赖、开关、规则，都要说得出没有它会怎样。换掉一块就在同一个 PR 或紧跟着的 PR 里删掉旧的，不长期留两套。
-- 提交前跑 `npm run check`；只想先看几秒钟能查的，跑 `node scripts/verify/run.ts --quick --only docs,migrations-kept,names`。测试要本机 PostgreSQL，`DATABASE_URL` 指向名字以 `_test` 或 `_ci` 结尾的库。完整检查由 GitHub 在 PR 上跑。
+- 提交前跑 `npm run check`；只想先看几秒钟能查的，跑 `node scripts/verify/run.ts --quick --only migrations-kept,rules`。测试要本机 PostgreSQL，`DATABASE_URL` 指向名字以 `_test` 或 `_ci` 结尾的库。完整检查由 GitHub 在 PR 上跑。
 - 读者感受得到的变化，同一个 PR 更新 `industry/release-note.json`；其余不用写。
 - 数据库迁移只加不改，合并后的一个字都不动；每个迁移都要让上一版程序照常能跑。
 - 依赖审计报出高危时，单独开一个只改锁文件的 PR 先合。

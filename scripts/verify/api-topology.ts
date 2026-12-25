@@ -1,31 +1,11 @@
-import { request as httpRequest } from "node:http";
-import { request as httpsRequest } from "node:https";
-import { pathToFileURL } from "node:url";
+import { fetchWithHost } from "../../apps/web/http-probe.ts";
 
 type Targets = { webUrl: string; apiUrl: string; privateHost?: string };
-async function get(base: string, pathname: string, headers: Record<string, string | undefined>) {
-  return new Promise<{ status: number; body: Record<string, unknown> }>((resolve) => {
-    const url = new URL(pathname, base);
-    const req = (url.protocol === "https:" ? httpsRequest : httpRequest)(url, { headers, signal: AbortSignal.timeout(5000) }, (res) => {
-      let text = "";
-      res.setEncoding("utf8").on("data", (chunk) => {
-        text += chunk;
-        if (text.length > 65536) req.destroy();
-      });
-      res.on("error", () => resolve({ status: 0, body: {} }));
-      res.on("end", () => {
-        let body = {};
-        try {
-          body = JSON.parse(text);
-        } catch {
-          /* Shape checks below reject missing evidence. */
-        }
-        resolve({ status: res.statusCode ?? 0, body });
-      });
-    });
-    req.on("error", () => resolve({ status: 0, body: {} }));
-    req.end();
-  });
+async function get(base: string, pathname: string, { host, ...headers }: Record<string, string>) {
+  const url = new URL(pathname, base);
+  const response = await fetchWithHost(url.href, host ?? url.host, { headers }).catch(() => null);
+  const body = (await response?.json().catch(() => null)) as Record<string, unknown> | null;
+  return { status: response?.status ?? 0, body };
 }
 /** Real HTTP probes: an API's admin route exists but remains gated; public reads remain anonymous. */
 export async function checkApiTopology(targets: Targets): Promise<string[]> {
@@ -54,7 +34,7 @@ export async function checkApiTopology(targets: Targets): Promise<string[]> {
     if (result.body?.password !== true || result.body?.feishu !== false) problems.push(`${result.name}: invalid fixture login options`);
   return problems;
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (import.meta.main) {
   const [webUrl, apiUrl, privateHost] = process.argv.slice(2);
   const problems = await checkApiTopology({ webUrl: webUrl ?? "", apiUrl: apiUrl ?? "", privateHost });
   for (const problem of problems) console.error(problem);

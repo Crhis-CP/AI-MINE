@@ -1,8 +1,7 @@
 // The writes of event grouping that the engine being replaced (group.ts) and the new pipeline (pipeline/events) both
 // make: a grouping decision, a story's heat signal, the end of a grouping run, the manual decision that wins over any
-// rule or model, and the withdrawal capture that runs before a membership changes. Moved here unchanged from
-// events/group.ts (TASK-0741) so the new code shares them without importing the old (scripts/verify/legacy-zones.json);
-// they stay when group.ts is deleted (TASK-0742).
+// rule or model, and the withdrawal capture that runs before a membership changes. They stay
+// when group.ts is deleted (TASK-0742).
 import { completeMaterialGrouping, readMaterialGrouping } from "../content/grouping.ts";
 import type { Db, Tx } from "../db.ts";
 import { groupingAnalysisHash, readGroupingAnalysis } from "../enrichment/records.ts";

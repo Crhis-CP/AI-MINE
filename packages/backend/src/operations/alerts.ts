@@ -432,7 +432,7 @@ export async function collectFindings(
         detail: `最近一次成功 ${beijingStamp(b.value.at)}；看 ops.backup 的运行记录`,
         since: new Date(b.value.at),
       });
-    } else if (!b || !b.value.uploaded || age > 30 * 3600_000) {
+    } else if (!b?.value.uploaded || age > 30 * 3600_000) {
       out.push({
         key: "backup.stale",
         level: "digest",
