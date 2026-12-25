@@ -660,11 +660,11 @@ test("every saved reference is on one of the page's two halves, and leads to its
   }
 });
 
-test("the document as sent claims nothing about the list, is not kept, and stays out of search", async () => {
+test("the document as sent claims nothing about the list, is the same for everyone, and stays out of search", async () => {
   for (const path of ["/starred", "/en/starred", "/starred?k=saved"]) {
     const response = await fetch(`${web.origin}${path}`);
     assert.equal(response.status, 200);
-    assert.match(response.headers.get("cache-control") ?? "", /no-store/);
+    assert.equal(response.headers.get("cache-control"), "public, max-age=0, s-maxage=30");
     const html = await response.text();
     const locale = path.startsWith("/en") ? "en" : "zh",
       words = trackingWords(locale);

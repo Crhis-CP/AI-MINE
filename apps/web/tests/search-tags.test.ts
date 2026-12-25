@@ -51,7 +51,7 @@ const PICTURES: Record<string, string> = {
 };
 /** Pages that are the reader's own: kept out of search engines. */
 const HIDDEN: typeof PAGES = [
-  ["/starred", ["追踪", "Tracking"], [/^保存在这台设备上的/, /^What you track and save/], OWN],
+  ["/starred", ["追踪", "Tracking"], [/^保存在这台设备上的/, /^What you track and save/], LISTS],
   ["/feedback", ["反馈", "Feedback"], [/^告诉 AI矿策/, /^Tell AI-MINE what could be better/], FIXED],
   ["/more", ["设置", "Settings"], SITE, FIXED],
 ];

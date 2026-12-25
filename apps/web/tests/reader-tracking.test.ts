@@ -705,6 +705,12 @@ test("other pages show how many have changed, asked at most once in ten minutes,
     await expect(mark).toHaveCount(1);
     await page.waitForTimeout(1_700);
     assert.deepEqual([asked.length, askedLaws.length], [1, 1]);
+    // 追踪 itself opens without asking the server for a page.
+    const pages: string[] = [];
+    page.on("request", (request) => new URL(request.url()).pathname.endsWith(".data") && pages.push(request.url()));
+    await entry.click();
+    await page.locator("[data-board]").waitFor();
+    assert.deepEqual(pages, []);
     await done();
   };
   const silent = async (path: string) => {
