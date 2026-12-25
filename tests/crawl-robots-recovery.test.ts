@@ -2,8 +2,9 @@ import "./setup.ts";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
-import { readSourceDateContext } from "@amp/backend/admin/sources";
-import { crawlFetch, withSourceCrawl, CrawlDeferred, CrawlBlocked } from "../packages/backend/src/acquisition/crawl.ts";
+import { readSourceDateContext } from "@amp/backend/sources/store";
+import { crawlFetch, withSourceCrawl } from "../packages/backend/src/acquisition/crawl.ts";
+import { CrawlDeferred, CrawlBlocked } from "../packages/backend/src/acquisition/pacing.ts";
 import type { GuardedResponse } from "../packages/backend/src/lib/http-fetch.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
 

@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { closeDb, sql as runtimeSql } from "@amp/backend/db";
 import { recordRun, stopBoss } from "@amp/backend/jobs/queue";
-import { usageWeekly } from "@amp/backend/operations/reports";
+import { usageWeekly } from "@amp/backend/operations/usage-weekly";
 
 const sql = runtimeSql;
 const ops = runtimeSql;

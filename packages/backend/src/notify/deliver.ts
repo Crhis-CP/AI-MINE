@@ -3,14 +3,16 @@
 // ("unknown") is never retried automatically; content older than a target's enabled_at is never
 // back-filled. FEISHU_CONTENT_PUSH_ENABLED is the safety valve: off, deliveries are recorded as
 // skipped and nothing leaves the process.
+import { selectedPush } from "./selected.ts";
 import { config, credential } from "../config.ts";
-import { invalidInput } from "../admin/invalid.ts";
+import { invalidInput } from "../lib/invalid.ts";
 import { sql, type Db } from "../db.ts";
 import { selectedDeliveryCandidate, type SelectedDeliveryCandidate } from "@amp/backend/publication/detail";
 import { lockReportPublications } from "@amp/backend/publication/publish";
 import { lockNewsModelMaterials } from "@amp/backend/content/materials";
 import { jurisdictionDescendants } from "@amp/industry/jurisdictions";
-import { audit, requireOwner, type AdminPrincipal } from "../admin/auth.ts";
+import { audit } from "../identity/audit.ts";
+import { type AdminPrincipal, requireOwner } from "../identity/access.ts";
 import { postWebhook } from "./feishu.ts";
 import { runtimeControlSnapshot, requireRuntimeRunning, RuntimeControlPaused } from "@amp/backend/operations/lane-controls";
 
@@ -18,9 +20,6 @@ const MAX_AUTO_ATTEMPTS = 6;
 async function pushPaused() {
   return (await runtimeControlSnapshot("news", ["publication"])).paused;
 }
-
-// For scripts/feishu-check.ts: the backend's entry points are frozen, so the check reaches Feishu through this one.
-export { feishuInternalEnabled, feishuSettingsSummary, listBotChats, sendAlert } from "./feishu.ts";
 
 export async function listTargets() {
   return sql`
@@ -84,8 +83,7 @@ async function currentTargetContent(target: Target, req: DeliveryRequest, db: Db
   const candidate = await selectedDeliveryCandidate(req.subjectId, db);
   if (!currentTarget || !candidate || !matchesTarget(currentTarget, candidate)) return null;
   let ready: DeliveryRequest | null = null;
-  const { pushSelected } = await import("./selected.ts");
-  const outcome = await pushSelected(
+  const outcome = await selectedPush(
     req.subjectId,
     undefined,
     async (current) => {
@@ -205,6 +203,9 @@ export async function deliverContent(req: DeliveryRequest): Promise<Array<{ targ
   return results;
 }
 
+/** Sends a selected article to every group it is meant for. */
+export const pushSelected = (articleId: string, now?: Date) => selectedPush(articleId, now, deliverContent);
+
 /**
  * Sends a stored delivery again after an operator checked the group and found it missing. Only
  * for deliveries in doubt or definitely failed; the safety valve still applies.
@@ -251,8 +252,7 @@ async function retryDelivery(id: number, version: string | undefined, automatic:
     RETURNING updated_at::text AS version`;
   if (!claimed.length) throw new DeliveryConflict("这条投递或目标已被其他操作处理，请刷新后重试");
   try {
-    const { pushSelected } = await import("./selected.ts");
-    const outcome = await pushSelected(d.subject_id, undefined, async (current) => {
+    const outcome = await selectedPush(d.subject_id, undefined, async (current) => {
       if (current.dedupeKey !== d.dedupe_key) throw new DeliveryConflict("内容归属已变化，请等待当前事实的正常推送");
       if (d.enabled_at && current.contentAt < d.enabled_at) throw new DeliveryConflict("内容早于目标本次启用，不补发历史内容");
       const sending = await sql.begin(async (tx) => {

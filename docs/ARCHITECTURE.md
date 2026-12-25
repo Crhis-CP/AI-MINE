@@ -50,17 +50,21 @@
 
 | 目录 | 内容 |
 |---|---|
-| `sources`、`acquisition` | 各类抓取器、日期抽取、节流、robots |
+| `sources`、`acquisition` | 信源表的读写，各类抓取器、日期抽取、节流、robots |
 | `content` | 材料入库、正文抽取、清洗、日期证据 |
 | `editorial` | 评分、写作、翻译、地理归类、提示词装配 |
 | `events` | 归组、热度、事件综述 |
 | `publication` | 发布投影和所有公开读取 |
 | `reports` | 日报、周报、月报 |
 | `providers` | 模型调用、回执与记账、用量保护、模型切换 |
-| `admin` | 后台操作、账号与会话、审计；信源表的读写也在这里 |
+| `identity` | 登录的是谁、能做什么；每次后台操作留下的记录 |
+| `admin` | 后台操作、账号与登录 |
 | `operations` | 告警、用量报告、备份、保留期清理、业务线暂停 |
+| `notify` | 推送到飞书群 |
 | `jobs` | 队列封装与任务编排 |
 | `accuracy` | 每周抽样核对和考试读数的算法 |
+
+文件之间只朝一个方向引用：两个文件不能互相引用，绕一圈也不行，格式检查会拦（Biome 的 `noImportCycles`）。两边都要用的，挪进第三个文件；用谁写的东西就直接从谁那里引，不转手。
 
 引擎代码只能经 `packages/backend/src/policy` 和 `packages/backend/src/publication/policies.ts`、`packages/backend/src/publication/policies-reports.ts` 找法规模块，`scripts/verify/tests/structure.test.ts` 会拦。
 

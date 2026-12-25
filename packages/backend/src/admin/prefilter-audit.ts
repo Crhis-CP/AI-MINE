@@ -1,12 +1,13 @@
-import { latestPrefilterAuditJudgments, prefilterAuditAnalysisCopies } from "@amp/backend/editorial/analyze";
+import { latestPrefilterAuditJudgments, prefilterAuditAnalysisCopies } from "../enrichment/records.ts";
 import { prefilterAuditMaterialSources, prefilterAuditMaterialCopies } from "@amp/backend/content/materials";
 import { prefilterAuditExclusions } from "@amp/backend/admin/content";
-import { newsAuditSourceNames } from "@amp/backend/admin/sources";
+import { newsAuditSourceNames } from "../sources/store.ts";
 // A small random look at articles the prefilter already judged. Drawing and labeling only write
 // these audit tables. They do not publish, withdraw, translate, or change the prefilter rules.
 import { randomBytes } from "node:crypto";
 import { sql, type Db } from "../db.ts";
-import { audit, requireOwner, type AdminPrincipal } from "./auth.ts";
+import { audit } from "../identity/audit.ts";
+import { type AdminPrincipal, requireOwner } from "../identity/access.ts";
 import { PrefilterAuditDrawRequest, PrefilterAuditLabel, PrefilterAuditLabelRequest, PrefilterAuditView } from "@amp/contracts/http/private";
 import { selectionCommand, SelectionConflict } from "./selectbench-state.ts";
 

@@ -11,12 +11,14 @@ import { failureGroupSql, runAnalysisJob, sweepUnprocessed } from "@amp/backend/
 import { QUEUES, stopBoss } from "@amp/backend/jobs/queue";
 import { overrideFields, rerun } from "@amp/backend/admin/content";
 import { publishArticle } from "@amp/backend/publication/publish";
-import { v3Item } from "@amp/backend/publication/v1";
+import { v3Item } from "@amp/backend/publication/v3";
 import { itemFeed } from "@amp/backend/publication/feeds";
-import { awaitsMaterial, loadAnalyzeInput } from "@amp/backend/editorial/analyze";
+import { awaitsMaterial } from "@amp/backend/editorial/analyze";
+import { loadAnalyzeInput } from "@amp/backend/editorial/input";
 import { runsOverview } from "@amp/backend/admin/runs";
-import { readCurrentSourcePolicy, readSourceDateContext } from "@amp/backend/admin/sources";
-import { audit } from "../packages/backend/src/admin/auth.ts";
+import { readCurrentSourcePolicy } from "@amp/backend/sources/permission-store";
+import { readSourceDateContext } from "@amp/backend/sources/store";
+import { audit } from "../packages/backend/src/identity/audit.ts";
 import { bodyReadingKey } from "../packages/backend/src/content/body-reading-key.ts";
 import { articleMaterialTooShort } from "../packages/backend/src/lib/original-post-admission.ts";
 import { BODY_REREAD_DELAYS_MINUTES, bodyRereadNote, bodyUnreadableReason, nextBodyReread, settleShortBody } from "../packages/backend/src/jobs/body-reread.ts";

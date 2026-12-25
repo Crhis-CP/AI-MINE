@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { SourceCrawlProfile as CrawlProfile } from "@amp/backend/sources/config-keys";
 import { ProviderRejectedError } from "@amp/backend/providers/receipts";
 import { SITE } from "@amp/industry/site";
-import { readCurrentSourcePolicy, evaluateSourcePolicy } from "@amp/backend/admin/sources";
+import { readCurrentSourcePolicy, evaluateSourcePolicy } from "../sources/permission-store.ts";
 import { DEFAULT_UA, decodeBody, guardedFetch, type GuardedFetchOptions, type GuardedResponse } from "../lib/http-fetch.ts";
 import { stableJson, sha256 } from "../lib/ids.ts";
 import type { SourceRow } from "../sources/types.ts";
@@ -20,8 +20,6 @@ import {
   robotsObservation,
   saveRobots,
 } from "./pacing.ts";
-export { CrawlBlocked, CrawlDeferred, CrawlObsolete, hostReadyAt } from "./pacing.ts";
-export { SourceCrawlProfile as CrawlProfile } from "@amp/backend/sources/config-keys";
 type Get = (url: string, options: GuardedFetchOptions) => Promise<GuardedResponse>;
 type Context = {
   sessionId: string;

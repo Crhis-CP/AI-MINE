@@ -1,9 +1,10 @@
-import { readSourceDateContext, readCurrentSourcePolicy, evaluateSourcePolicy } from "@amp/backend/admin/sources";
+import { readSourceDateContext } from "@amp/backend/sources/store";
+import { readCurrentSourcePolicy, evaluateSourcePolicy } from "@amp/backend/sources/permission-store";
 import type { SourceDateEvidence } from "@amp/contracts/time-assertion";
 import { policyMaterialReference, readPolicyMaterialDate } from "@amp/backend/content/materials";
 import { sql } from "@amp/backend/db";
 import { stableJson } from "@amp/backend/lib/ids";
-import { formUrls } from "@amp/backend/sources/web-list";
+import { formUrls } from "@amp/backend/sources/form-address";
 import { type PolicyAutomationProfile, policyProfile } from "./automation-profile.ts";
 import { decodeOriginal } from "./extraction-parse.ts";
 import { loadPolicyDocument } from "./identity-fields.ts";

@@ -5,7 +5,8 @@ import { closeDb, sql } from "@amp/backend/db";
 import { upsertMaterial } from "@amp/backend/content/materials";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { translateArticle } from "@amp/backend/editorial/translate";
-import { translatePostQuote, quoteTranslationRecipe } from "../packages/backend/src/editorial/post-translation.ts";
+import { translatePostQuote } from "../packages/backend/src/editorial/post-translation.ts";
+import { quoteTranslationRecipe } from "../packages/backend/src/editorial/prompts.ts";
 import { ensureModelSourceFixture } from "./model-source-fixture.ts";
 import { installUsageFixtureForModel } from "./usage-protection-fixture.ts";
 

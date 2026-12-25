@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { sql, type Db } from "../db.ts";
-import { requireOwner, audit, type AdminPrincipal } from "./auth.ts";
+import { requireOwner, type AdminPrincipal } from "../identity/access.ts";
+import { audit } from "../identity/audit.ts";
 import { SelectionStandardReview, SelectionSubmission, SelectionRecord, SelectionStandards, SelectionHoldoutConfirm } from "@amp/contracts/http/private";
 import { selectionCommand, SelectionConflict, toolState } from "./selectbench-state.ts";
 import { selectionStandardSnapshot, currentSelectionModel, type ModelIdentityPort } from "./selectbench-runtime.ts";

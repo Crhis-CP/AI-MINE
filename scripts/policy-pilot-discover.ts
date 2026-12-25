@@ -13,7 +13,8 @@ import { type GuardedFetchOptions, type GuardedResponse, guardedFetch } from "@a
 import { SourceCrawlProfile } from "@amp/backend/sources/config-keys";
 import { fetchJsonList } from "@amp/backend/sources/json-list";
 import { fetchRss } from "@amp/backend/sources/rss";
-import { allowed, fetchWebList, formUrls, throughForms } from "@amp/backend/sources/web-list";
+import { allowed, fetchWebList } from "@amp/backend/sources/web-list";
+import { formUrls, throughForms } from "@amp/backend/sources/form-address";
 import { type Candidate, FetchError, type SourceRow } from "../packages/backend/src/sources/types.ts";
 import { fetchRobots, parseRobots, type RobotsRules, robotsAllows, robotsText } from "../packages/backend/src/acquisition/robots.ts";
 import { PolicyAutomationProfile } from "../modules/policy/backend/core/automation-profile.ts";

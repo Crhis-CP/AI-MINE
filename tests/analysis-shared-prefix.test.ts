@@ -9,23 +9,23 @@ import { after, before, beforeEach, test } from "node:test";
 import { READER_WORDING } from "@amp/industry/wording";
 import { closeDb, sql } from "@amp/backend/db";
 import { upsertMaterial } from "@amp/backend/content/materials";
-import {
-  analysisVersionOf,
-  buildScoreInput,
-  loadAnalyzeInput,
-  MEND_SYSTEM,
-  PROMPT_VERSIONS,
-  promptVersionsFor,
-  SCORE_SYSTEM,
-  scoreConfirmationVersion,
-  scoringConfirmed,
-  type AnalyzeInputArticle,
-} from "@amp/backend/editorial/analyze";
+import { MEND_SYSTEM, SCORE_SYSTEM, scoringConfirmed } from "@amp/backend/editorial/analyze";
+import { buildScoreInput } from "@amp/backend/editorial/analysis-requests";
+import { analysisVersionOf, PROMPT_VERSIONS } from "@amp/backend/editorial/analysis-versions";
+import { loadAnalyzeInput, type AnalyzeInputArticle } from "@amp/backend/editorial/input";
+import { promptVersionsFor, scoreConfirmationVersion } from "@amp/backend/editorial/analysis-layout";
 import { analyzeArticle } from "@amp/backend/editorial/analyze-article";
-import { buildArticlePrompt, PREFILTER_SYSTEM, prefilterUser, translateInputOf, UNDERSTAND_SYSTEM, understandUser } from "@amp/backend/editorial/writing";
+import {
+  buildArticlePrompt,
+  PREFILTER_SYSTEM,
+  prefilterUser,
+  translateInputOf,
+  UNDERSTAND_SYSTEM,
+  understandUser,
+  UNDERSTAND_BODY_CHARS,
+} from "@amp/backend/editorial/writing";
 import { MATERIAL_ACKNOWLEDGEMENT, SHARED_ANALYSIS_SYSTEM, sharedMaterial } from "../packages/backend/src/editorial/analysis-layout.ts";
 import { promptText } from "@amp/backend/editorial/prompts";
-import { UNDERSTAND_BODY_CHARS } from "@amp/backend/editorial/writing";
 import { ensureModelSourceFixture } from "./model-source-fixture.ts";
 import { installUsageFixtureForModel } from "./usage-protection-fixture.ts";
 import { scoreAxes } from "./score-axes.ts";

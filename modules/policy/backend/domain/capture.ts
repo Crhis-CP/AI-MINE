@@ -1,18 +1,13 @@
 import { requireRuntimeRunning, assertRuntimeControl } from "@amp/backend/operations/lane-controls";
 import type * as cheerio from "cheerio";
-import {
-  evaluateSourcePolicy,
-  lockCurrentSourcePolicies,
-  lockPolicySourceConfiguration,
-  readCurrentSourcePolicy,
-  readSourceDateContext,
-} from "@amp/backend/admin/sources";
+import { evaluateSourcePolicy, lockCurrentSourcePolicies, readCurrentSourcePolicy } from "@amp/backend/sources/permission-store";
+import { lockPolicySourceConfiguration, readSourceDateContext } from "@amp/backend/sources/store";
 import { policyMaterialReference, lockPolicyMaterial, readPolicyMaterialDate } from "@amp/backend/content/materials";
 import { sql } from "@amp/backend/db";
 import { createHash } from "node:crypto";
 import { guardedFetch, type GuardedResponse, type GuardedFetchOptions } from "@amp/backend/lib/http-fetch";
 import { sha256, stableJson } from "@amp/backend/lib/ids";
-import { throughForms } from "@amp/backend/sources/web-list";
+import { throughForms } from "@amp/backend/sources/form-address";
 import { acquirePolicyOriginal } from "./acquire.ts";
 import { policyProfile, type PolicyAutomationProfile } from "../core/automation-profile.ts";
 import { decodeOriginal } from "../core/extraction-parse.ts";

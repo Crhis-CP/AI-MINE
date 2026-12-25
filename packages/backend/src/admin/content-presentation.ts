@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { AdminContentRerun, AdminPresentationRefresh } from "@amp/contracts/http/private";
-import { enqueueJob } from "../jobs/module-queues.ts";
+import { enqueueJob } from "../jobs/typed-queue.ts";
 import { QUEUES } from "../jobs/queue.ts";
 import { sql, type Db } from "../db.ts";
 import { contentHash, identityKeyFor, updateMaterialPresentation, presentationMaterialSnapshot } from "../content/materials.ts";
@@ -12,15 +12,9 @@ import { fetchRss } from "../sources/rss.ts";
 import { publishArticleTx } from "../publication/publish.ts";
 import { requireRuntimeRunning, assertRuntimeControl } from "../operations/lane-controls.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
-import { audit, previousAuditedCommand } from "./auth.ts";
-import {
-  Conflict,
-  readSourceDateContext,
-  readCurrentSourcePolicy,
-  lockCurrentSourcePolicies,
-  lockSourceCollectionActive,
-  evaluateSourcePolicy,
-} from "./sources.ts";
+import { audit, previousAuditedCommand } from "../identity/audit.ts";
+import { Conflict, readSourceDateContext, lockSourceCollectionActive } from "../sources/store.ts";
+import { readCurrentSourcePolicy, lockCurrentSourcePolicies, evaluateSourcePolicy } from "../sources/permission-store.ts";
 
 type Result = z.infer<typeof AdminPresentationRefresh>;
 type Options = Pick<z.infer<typeof AdminContentRerun>, "preview" | "version" | "reason">;

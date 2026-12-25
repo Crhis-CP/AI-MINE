@@ -1,9 +1,10 @@
 /** Existing parser/material tests use explicit synthetic robots and a virtual pacing clock.
  * Real HTTP timing, queue continuation and robots failures live in crawl-queues/crawl-pacing. */
-import { previewSource as preview, readSourceDateContext } from "@amp/backend/admin/sources";
+import { previewSource as preview } from "@amp/backend/sources/preview";
+import { readSourceDateContext } from "@amp/backend/sources/store";
 import { collectSource as collect } from "@amp/backend/sources/collect";
-import { withSourceCrawl, CrawlDeferred } from "../packages/backend/src/acquisition/crawl.ts";
-import { saveRobots } from "../packages/backend/src/acquisition/pacing.ts";
+import { withSourceCrawl } from "../packages/backend/src/acquisition/crawl.ts";
+import { CrawlDeferred, saveRobots } from "../packages/backend/src/acquisition/pacing.ts";
 let clock = Date.now(),
   serial = 0;
 export async function collectSource(sourceId: string, opts: Parameters<typeof collect>[1] = {}) {

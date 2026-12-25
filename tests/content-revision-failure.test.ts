@@ -8,7 +8,7 @@ import { afterFailure, recordExtractDeferral, queueProcessing, registerContentJo
 import { getBoss, stopBoss, QUEUES } from "@amp/backend/jobs/queue";
 import { BudgetExceededError, ProviderRejectedError, ReceiptBusyError } from "@amp/backend/providers/receipts";
 import { ModelOutputError } from "@amp/backend/providers/llm";
-import { CrawlDeferred } from "../packages/backend/src/acquisition/crawl.ts";
+import { CrawlDeferred } from "../packages/backend/src/acquisition/pacing.ts";
 import { ensureModelSourceFixture } from "./model-source-fixture.ts";
 import { installUsageFixtureForModel } from "./usage-protection-fixture.ts";
 

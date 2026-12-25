@@ -1,5 +1,5 @@
 import { sha256, stableJson } from "../lib/ids.ts";
-import { ModelConnectionConfig, ModelConnectionRecord } from "@amp/contracts/http/private";
+import { ModelConnectionConfig, ModelConnectionRecord, ModelProbeRecord } from "@amp/contracts/http/private";
 import type { z } from "zod";
 import { sql, type Db } from "../db.ts";
 import { openModelSecret, type SealedModelSecret } from "./model-vault.ts";
@@ -103,4 +103,22 @@ export async function resolveRegisteredModel(key: string, probe?: RegisteredAcce
         throw new ModelConnectionUnavailable("模型配置或密钥已变更，请重新取得当前任务配置");
     },
   };
+}
+
+export async function modelProbeRecord(id: string, db: Db = sql) {
+  const [row] = await db<
+    {
+      id: string;
+      connection_id: string;
+      revision: number;
+      lane: string;
+      status: string;
+      detail: string | null;
+      receipt_id: string | null;
+      created_at: Date;
+      finished_at: Date | null;
+    }[]
+  >`SELECT id,connection_id,revision,lane,status,detail,receipt_id::text,created_at,finished_at FROM ai.model_connection_tests WHERE id=${id}`;
+  if (!row) throw new ModelConnectionUnavailable("连接测试不存在");
+  return ModelProbeRecord.parse({ ...row, created_at: row.created_at.toISOString(), finished_at: row.finished_at?.toISOString() ?? null });
 }

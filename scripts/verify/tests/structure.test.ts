@@ -64,7 +64,7 @@ function refused(file: string, text: string): string[] {
     // The part of the laws line that is being replaced: its successor may not lean on it (docs/ARCHITECTURE.md).
     if (file.startsWith("modules/policy/backend/pipeline/") && /^modules\/policy\/backend\/(domain\/|(jobs|provider)\.ts)/.test(target))
       return no("the old write side of the laws line");
-    if (/\/jobs\/queue\.ts$/.test(target) && !file.endsWith("/jobs/typed-queue.ts") && /import \{[^}]*\benqueue\b[^}]*\} from "[^"]*queue\.ts"/.test(text))
+    if (/\/jobs\/queue\.ts$/.test(target) && !file.endsWith("/jobs/typed-queue.ts") && /import \{[^}]*\benqueue\b[^}]*\} from "[^"]*\/queue\.ts"/.test(text))
       return no("jobs are sent with enqueueJob, which checks what they carry");
     return [];
   });

@@ -1,4 +1,4 @@
-import { loadSiteInformation } from "@amp/backend/site/stats";
+import { loadSiteInformation } from "@amp/backend/publication/site-information";
 // Discovery and static files: sitemap, llms.txt, robots, security.txt, the web manifest, the OpenAPI
 // document, icons and the IndexNow key.
 import { readFile, stat } from "node:fs/promises";
@@ -10,7 +10,8 @@ import { CATEGORY_KEYS } from "@amp/contracts/taxonomy";
 import { REPO_ROOT, config } from "@amp/backend/config";
 import { applyPublicHeaders, sendTextWithEtag } from "../http/respond.ts";
 import { sitemapXml, SitemapPageNotFound } from "@amp/backend/publication/sitemap";
-import { agentSkill, llmsTxt, loadLlmsAvailability } from "@amp/backend/publication/llms";
+import { agentSkill } from "@amp/backend/publication/agent";
+import { llmsTxt, loadLlmsAvailability } from "@amp/backend/publication/llms";
 
 const REF = path.join(REPO_ROOT, "reference");
 const BRAND = path.join(REPO_ROOT, "industry/brand");

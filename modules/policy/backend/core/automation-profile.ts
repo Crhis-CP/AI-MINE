@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { normalizeSourceLanguage } from "@amp/backend/sources/config-keys";
 import { sha256, stableJson } from "@amp/backend/lib/ids";
-import type { SourceRow } from "@amp/backend/admin/sources";
+import type { SourceRow } from "@amp/backend/sources/types";
 const text = z.string().trim().min(1),
   https = z.url({ protocol: /^https$/ });
 const evidence = z.strictObject({ value: text, evidenceUrl: https, basis: text });

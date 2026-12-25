@@ -1,5 +1,5 @@
 import { sendAlert } from "../notify/feishu.ts";
-import { audit } from "./auth.ts";
+import { audit } from "../identity/audit.ts";
 /** Redacted operational notice; failures are recorded without reversing a completed account change. */
 export async function accountNotice(kind: "owner_recovery" | "account_change" | "login_traffic", subject: string | null) {
   const title = kind === "owner_recovery" ? "负责人登录恢复已执行" : kind === "login_traffic" ? "后台登录请求增多" : "后台账号权限已更新";

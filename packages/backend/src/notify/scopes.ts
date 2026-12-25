@@ -1,7 +1,8 @@
 import { NotifyTargetScope, NotifyTargetScopes, NotifyTargetScopeUpdate } from "@amp/contracts/http/private";
 import { COUNTRIES } from "@amp/industry/jurisdictions";
 import { sql } from "../db.ts";
-import { actorOf, audit, previousAuditedCommand, requireOwner, type AdminPrincipal } from "../admin/auth.ts";
+import { audit, previousAuditedCommand } from "../identity/audit.ts";
+import { actorOf, type AdminPrincipal, requireOwner } from "../identity/access.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { DeliveryConflict } from "./deliver.ts";
 

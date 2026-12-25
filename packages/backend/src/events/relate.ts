@@ -11,7 +11,7 @@
 import { z } from "zod";
 import { beijingDate, beijingTime } from "@amp/contracts/time";
 import { COUNTRY_ALIASES, JURISDICTIONS } from "@amp/industry/jurisdictions";
-import { promptText, promptVersion } from "../editorial/prompts.ts";
+import { promptText } from "../editorial/prompts.ts";
 
 export const GROUP_BODY_CHARS = 10_000;
 export const LEXICAL_RECALL_MIN = 0.25;
@@ -24,10 +24,6 @@ export const GROUP_FULL_TEXT_CANDIDATES = 2;
 export const GROUP_BRIEF_EXCERPT_CHARS = 600;
 /** A brief report with no stored summary gets a longer original excerpt instead. */
 export const GROUP_BRIEF_FALLBACK_CHARS = 1_500;
-export const BATCH_PROMPT_VERSION = promptVersion("group-batch", "group-value");
-export const RELATE_PROMPT_VERSION = promptVersion("group-batch", "group-pair", "group-signal");
-/** Several independent review pairs that share one report A, asked in one request. */
-export const PAIR_BATCH_PROMPT_VERSION = promptVersion("group-pair-batch");
 export const FACT_CONVERGENCE_VERSION = "same-occurrence-canonical-v1";
 
 export const RELATIONS = ["SAME_OCCURRENCE", "SAME_STORY", "UNRELATED", "ROUNDUP"] as const;

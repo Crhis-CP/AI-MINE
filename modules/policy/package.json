@@ -5,6 +5,7 @@
   "exports": {
     "./server": "./server.ts",
     "./read": "./backend/read.ts",
+    "./current": "./backend/current.ts",
     "./laws": "./backend/laws/read.ts",
     "./reports": "./backend/reports.ts",
     "./fallback-quality": "./backend/domain/fallback-quality.ts",

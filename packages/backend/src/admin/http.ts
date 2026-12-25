@@ -1,6 +1,7 @@
 import type { FastifyRequest, FastifyReply } from "fastify";
 import { QueueUnavailableError } from "../jobs/queue.ts";
-import { sessionPrincipal, type AdminPrincipal } from "./auth.ts";
+import { sessionPrincipal } from "./auth.ts";
+import type { AdminPrincipal } from "../identity/access.ts";
 import { sendProblem } from "../http.ts";
 
 const signIn = (req: FastifyRequest, reply: FastifyReply) =>

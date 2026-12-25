@@ -4,7 +4,7 @@
  * edition's eligibility. Idempotent per revision and recipe; no model and no request-time writes.
  */
 import { sql, type Db } from "@amp/backend/db";
-import { evaluateSourcePolicy } from "@amp/backend/admin/sources";
+import { evaluateSourcePolicy } from "@amp/backend/sources/permission-store";
 import { readPolicyProvisions } from "../core/provision-store.ts";
 import { PROVISION_RECIPE } from "../core/provisions.ts";
 

@@ -3,7 +3,8 @@ import { tag } from "./setup.ts";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { closeDb, sql, withCustomPlans } from "@amp/backend/db";
-import { loadPool, searchTerms } from "@amp/backend/publication/pool";
+import { loadPool } from "@amp/backend/publication/pool";
+import { searchTerms } from "@amp/backend/publication/search";
 import { listedCondition } from "../packages/backend/src/publication/items.ts";
 import { readMatcherValues, type TextMatchValues } from "../packages/backend/src/publication/mentions.ts";
 import {

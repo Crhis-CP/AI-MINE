@@ -6,8 +6,9 @@ import { after, before, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { config } from "@amp/backend/config";
 import { closeDb, sql } from "@amp/backend/db";
-import { deliverContent, resendDelivery, markStaleDeliveries } from "@amp/backend/notify/deliver";
-import { pushSelected } from "../packages/backend/src/notify/selected.ts";
+import { deliverContent, markStaleDeliveries } from "@amp/backend/notify/deliver";
+import { resendDelivery } from "@amp/backend/notify/deliver";
+import { pushSelected } from "../packages/backend/src/notify/deliver.ts";
 import { geographyRecipe } from "../packages/backend/src/editorial/geography.ts";
 import { buildApp } from "./site-app.ts";
 

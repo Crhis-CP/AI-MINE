@@ -1,4 +1,14 @@
-import { awaitsMaterial, prepareEvaluationInput } from "@amp/backend/editorial/analyze";
+import {
+  awaitsMaterial,
+  normalizeAnalysis,
+  runSelectionPrefilter,
+  draftTierThreshold,
+  runSelectionScores,
+  type AnalysisRun,
+} from "@amp/backend/editorial/analyze";
+import { buildScoreInput } from "@amp/backend/editorial/analysis-requests";
+import { selectionPromptVersion } from "@amp/backend/editorial/analysis-versions";
+import { prepareEvaluationInput } from "@amp/backend/editorial/evaluation-input";
 import { SELECTION } from "@amp/industry/selection";
 // Checks the selection against your own labelled samples (a "gold set"): each case runs the site's
 // selection steps (editorial/analyze.ts) — the prefilter, then the score prompt twice with every model in
@@ -21,24 +31,12 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { analysisPromptLayout, config, REPO_ROOT, selectionRuleset } from "@amp/backend/config";
 import { closeDb, sql, initializeDb } from "@amp/backend/db";
-import {
-  selectionPromptVersion,
-  buildScoreInput,
-  normalizeAnalysis,
-  runSelectionPrefilter,
-  draftTierThreshold,
-  runSelectionScores,
-  type AnalysisRun,
-  type AnalyzeInputArticle,
-} from "@amp/backend/editorial/analyze";
-import { modelFor } from "@amp/backend/editorial/models";
-import {
-  importSelectBenchRun,
-  exportSelectionGold,
-  recordSelectionEvaluation,
-  selectionModelIdentity,
-  type SelectionEvaluationMetadata,
-} from "@amp/backend/admin/selectbench";
+import type { AnalyzeInputArticle } from "@amp/backend/editorial/input";
+import { modelFor } from "@amp/backend/providers/capabilities";
+import { importSelectBenchRun } from "@amp/backend/admin/selectbench";
+import { exportSelectionGold } from "@amp/backend/admin/selectbench-samples";
+import { recordSelectionEvaluation, type SelectionEvaluationMetadata } from "@amp/backend/admin/selectbench-evidence";
+import { selectionModelIdentity } from "@amp/backend/admin/selectbench-runtime";
 import { selectionConfigReport, selectionConfigSnapshot, type SelectionConfigSnapshot } from "../packages/backend/src/editorial/selection-config.ts";
 
 const { values } = parseArgs({

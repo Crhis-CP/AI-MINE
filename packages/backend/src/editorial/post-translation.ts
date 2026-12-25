@@ -1,8 +1,8 @@
 // Quoted text has its own identity and receipt; it never supplies a complete HTML-body manifest.
 import { z } from "zod";
 import { sql, type Db } from "../db.ts";
-import { manualMaterialSnapshot } from "../content/materials.ts";
-import { evaluateSourcePolicy, readCurrentSourcePolicy } from "../admin/sources.ts";
+import { manualMaterialSnapshot } from "../content/bodies.ts";
+import { evaluateSourcePolicy, readCurrentSourcePolicy } from "../sources/permission-store.ts";
 import { escapeHtml, collapseWhitespace, isEmptyOrLinkOnly } from "../lib/text.ts";
 import { sha256 } from "../lib/ids.ts";
 import { chatJson, ModelPostReceiptGuardError } from "../providers/llm.ts";
@@ -11,13 +11,12 @@ import { prepareNewsFallback, lockNewsProcessingPermissions } from "../providers
 import { requireRuntimeRunning, assertRuntimeControl } from "../operations/lane-controls.ts";
 import { shutdownSignal } from "../jobs/queue.ts";
 import { loadAnalyzeInput, type AnalyzeInputArticle } from "./input.ts";
-import { modelFor } from "./models.ts";
+import { modelFor } from "../providers/capabilities.ts";
 import { looksZh } from "./writing.ts";
 import { promptText, quoteTranslationRecipe } from "./prompts.ts";
 import { translationTextIssue } from "./translation-readiness.ts";
 import { originalPostInputBlocked } from "../lib/original-post-admission.ts";
 
-export { quoteTranslationRecipe } from "./prompts.ts";
 const Output = z.strictObject({ t: z.tuple([z.string().trim().min(1)]) });
 export function quoteTranslatable(text: string): boolean {
   const words = collapseWhitespace(text.replace(/https?:\/\/\S+/g, " "));

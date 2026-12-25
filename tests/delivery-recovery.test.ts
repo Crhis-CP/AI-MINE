@@ -6,7 +6,7 @@ import { config } from "@amp/backend/config";
 import { sql, closeDb } from "@amp/backend/db";
 import { markStaleDeliveries } from "@amp/backend/notify/deliver";
 import { resolveDelivery } from "@amp/backend/admin/runs";
-import { pushSelected } from "../packages/backend/src/notify/selected.ts";
+import { pushSelected } from "../packages/backend/src/notify/deliver.ts";
 
 const target = `recovery-${tag()}`,
   url = "https://delivery.invalid/recovery";

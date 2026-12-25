@@ -1,4 +1,4 @@
-import { currentDirectoryMaterialMembership } from "@amp/backend/sources/collect";
+import { currentDirectoryMaterialMembership } from "@amp/backend/acquisition/directory-membership";
 import { sql, type Db } from "@amp/backend/db";
 
 /** Minimal read-only head check. Processing/collection pauses never decide the visibility of existing publications. */

@@ -17,20 +17,7 @@ import { v1Items, selectedSnapshot, selectedChanges } from "./v1.ts";
 import { readingFor, readingPage } from "./v3-reading.ts";
 import { readItemReportGroup } from "./report-group-reading.ts";
 import { v3ReaderFields } from "./v3-detail-reader.ts";
-export * from "./v3-collections.ts";
-export * from "./v3-group-lists.ts";
-export * from "./v3-lists.ts";
-export * from "./v3-stories.ts";
-
-export class V3ReadError extends Error {
-  readonly status: number;
-  readonly code: string;
-  constructor(status: number, code: string, message = "当前内容不可查看") {
-    super(message);
-    this.status = status;
-    this.code = code;
-  }
-}
+import { V3ReadError } from "./v3-error.ts";
 export const unknownTime = (meaning: "published" | "site_public" | "event" = "published") =>
   normalizeSourceTime(
     {

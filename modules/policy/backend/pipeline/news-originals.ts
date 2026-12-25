@@ -4,9 +4,10 @@
  * that source (via "news_link"), so the policy pipeline archives, gates and triages the original exactly like one its
  * directory listed. The report itself never enters the policy column. No model, no fetch here: only stored links.
  */
-import { evaluateSourcePolicy, readCurrentSourcePolicy, readSourceDateContext, sourceIdsOnLane } from "@amp/backend/admin/sources";
+import { evaluateSourcePolicy, readCurrentSourcePolicy } from "@amp/backend/sources/permission-store";
+import { readSourceDateContext, sourceIdsOnLane } from "@amp/backend/sources/store";
 import { upsertMaterial } from "@amp/backend/content/materials";
-import { readNewsLinksAfter } from "@amp/backend/publication/news-links";
+import { readNewsLinksAfter } from "@amp/backend/publication/items";
 import { runtimeControlSnapshot } from "@amp/backend/operations/lane-controls";
 import { policyProfile } from "../core/automation-profile.ts";
 

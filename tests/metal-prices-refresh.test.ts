@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, beforeEach, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
-import { refreshMetalPrices } from "@amp/backend/jobs/publication";
+import { refreshMetalPrices } from "@amp/backend/publication/metal-prices/refresh";
 import { SCHEDULES } from "../apps/worker/src/schedules.ts";
 import { NBS_LIST_URL, nbsFetcher } from "../modules/metals/backend/nbs.ts";
 import type { MetalPricePeriodRun } from "../modules/metals/backend/refresh.ts";

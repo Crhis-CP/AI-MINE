@@ -1,12 +1,13 @@
 import { registeredModelId, registeredModelSpec, connectionRow, modelConfigurationHash, modelRegistryLock } from "../providers/model-registry.ts";
-import { audit, modelSwitchHistory } from "./auth.ts";
+import { audit, modelSwitchHistory } from "../identity/audit.ts";
 // Admin "模型与评测": the model each capability uses and where that choice comes from,
 // the prompt versions in use, quality / latency / cost of the last days per model, the switch history
 // and the SelectBench runs that compare models on the same batch. A switch is audited and applies to
 // new work only.
-import { sql, type Db } from "../db.ts";
-import { capabilities as declaredCapabilities, invalidateModelCache, modelSources, type Capability, type CapabilityKey } from "../editorial/models.ts";
-import { BUILTIN_MODEL_FAMILIES, MODELS, environmentModelMetadata, modelPresetReady } from "../providers/llm.ts";
+import { sql } from "../db.ts";
+import { capabilities as declaredCapabilities, modelSources, type Capability, type CapabilityKey } from "../providers/capabilities.ts";
+import { MODEL_FAMILIES } from "@amp/site/models";
+import { MODELS, environmentModelMetadata, modelPresetReady } from "../providers/model-presets.ts";
 
 import { modelRouteRevisions } from "./model-registry.ts";
 
@@ -88,7 +89,7 @@ export async function modelsOverview(days = 7) {
       })),
   }));
   const choices = Object.values(MODELS).map((m) => ({ ...environmentModelMetadata(m.key)!, ready: modelPresetReady(m.key) }));
-  const families = BUILTIN_MODEL_FAMILIES.map((family) => ({
+  const families = MODEL_FAMILIES.map((family) => ({
     id: family.id,
     label: family.label,
     duty: family.duty,
@@ -127,41 +128,7 @@ export async function switchModel(capability: string, model: string | null, reas
     await audit(actor, "models.switch", `capability:${capability}`, reason, before ?? null, after, undefined, tx);
     return { capability, before, after };
   });
-  invalidateModelCache();
   return result;
-}
-
-export {
-  listModelConnections,
-  createModelConnection,
-  updateModelConnection,
-  disableModelConnection,
-  requestModelConnectionProbe,
-  readModelConnectionProbe,
-  assignRegisteredModel,
-  modelRouteRevisions,
-  type ModelRegistryGuards,
-} from "./model-registry.ts";
-export { queueModelConnectionProbe } from "../providers/model-probe.ts";
-
-/** Canonical identity only; no credential, connection-test or Owner-quality assertion. */
-export type ModelConfigurationIdentity = { key: string; service: string | null; requestedModel: string | null; configuration_hash: string | null };
-export async function modelConfigurationIdentity(key: string, db: Db = sql): Promise<ModelConfigurationIdentity> {
-  if (db === sql) return sql.begin((tx) => modelConfigurationIdentity(key, tx));
-  await modelRegistryLock(db);
-  const id = registeredModelId(key);
-  if (id) {
-    const row = await connectionRow(id, db);
-    return { key, service: key, requestedModel: row.config.model, configuration_hash: modelConfigurationHash(row.config) };
-  }
-  const configured = environmentModelMetadata(key);
-  return { key, service: configured?.service ?? null, requestedModel: configured?.model || null, configuration_hash: configured?.configuration_hash ?? null };
-}
-export async function currentModelConfiguration(capability: string, db: Db = sql): Promise<ModelConfigurationIdentity> {
-  if (!Object.hasOwn(declaredCapabilities(), capability)) throw Object.assign(new Error("unknown capability"), { statusCode: 400 });
-  if (db === sql) return sql.begin((tx) => currentModelConfiguration(capability, tx));
-  await modelRegistryLock(db);
-  return modelConfigurationIdentity((await modelSources(db))[capability]!.model, db);
 }
 
 export async function pricingModelChoices() {
@@ -200,5 +167,3 @@ export async function pricingModelChoices() {
   );
   return [...registered, ...environment];
 }
-
-export { modelFallbacks, changeModelFallback } from "./model-fallback.ts";

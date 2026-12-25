@@ -9,7 +9,7 @@ import { classifyInstrument, INSTRUMENT_GATE_REASON_ZH, type InstrumentGateResul
 import { readCachedPolicyText } from "../core/provision-store.ts";
 import { archivedPolicyDocument } from "../core/metadata.ts";
 import { applyInstrumentGate } from "./policies-publish.ts";
-import { audit } from "@amp/backend/admin/auth";
+import { audit } from "@amp/backend/identity/audit";
 import { gateWithTriage, listTriagedRevisions, readLatestPolicyTriage, triageWantsComplete } from "../core/triage-answer.ts";
 import { policyTriageEnforced } from "../pilot.ts";
 

@@ -8,12 +8,13 @@ import {
   AccountRecord,
   AccountList,
   CurrentAccount,
+  AccountLoginName,
 } from "@amp/contracts/http/private";
-import { AccountLoginName } from "@amp/contracts/http/private";
 import { hashAccountPassword, verifyAccountPassword } from "./account-crypto.ts";
 import { consumeAccountAttempt, clearAccountLoginAttempts } from "./account-login.ts";
-import { requireOwner, readAccountAccess, lockAccountAccess, AccountPermissionDenied } from "./account-access.ts";
-import { audit, createAccountSession, LoginRejected, safeReturn, type AdminPrincipal } from "./auth.ts";
+import { requireOwner, readAccountAccess, lockAccountAccess, AccountPermissionDenied, type AdminPrincipal } from "../identity/access.ts";
+import { createAccountSession, LoginRejected, safeReturn } from "./auth.ts";
+import { audit } from "../identity/audit.ts";
 import { accountCommand } from "./account-commands.ts";
 import { accountNotice } from "./account-notices.ts";
 

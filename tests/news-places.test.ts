@@ -7,7 +7,7 @@ import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
 import { upsertMaterial } from "@amp/backend/content/materials";
 import { stopBoss } from "@amp/backend/jobs/queue";
-import { repairNewsPlaces } from "@amp/backend/jobs/publication";
+import { repairNewsPlaces } from "@amp/backend/publication/news-geography";
 import { V3ItemCard } from "@amp/contracts/http/v3";
 import { validateGeography } from "../packages/backend/src/editorial/geography.ts";
 import { v3Item } from "../packages/backend/src/publication/v3.ts";

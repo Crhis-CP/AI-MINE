@@ -1,8 +1,8 @@
 import { scheduledTasks, type Scheduled } from "@amp/backend/modules";
 // Cron-style schedules (Asia/Shanghai). Each run is recorded in job_runs; missed slots run once.
 import { sendWeeklyFeedbackSummary } from "@amp/backend/admin/feedback";
-import { forwardPendingFeedback } from "@amp/backend/operations/feedback";
-import { recoverSourcePreviews } from "@amp/backend/admin/sources";
+import { forwardPendingFeedback } from "@amp/backend/operations/feedback-forward";
+import { recoverSourcePreviews } from "@amp/backend/admin/source-previews";
 import type { PgBoss } from "pg-boss";
 import { ensureQueue, getBoss, recordRun } from "@amp/backend/jobs/queue";
 import { sweepUnprocessed } from "@amp/backend/jobs/content";
@@ -11,18 +11,26 @@ import { adaptIntervals, scheduleDueSources } from "@amp/backend/sources/collect
 import { scheduleMpReconcile } from "@amp/backend/sources/mp";
 import { computeHotRanking, snapshotHeat } from "@amp/backend/events/hot";
 import { refreshStoryStatuses } from "@amp/backend/events/digest";
-import { linkRelatedStories, recoverPendingGroupings, remergeSingleReportFacts } from "@amp/backend/events/group";
-import { enqueuePendingReportCorrections, catchUpReports } from "@amp/backend/reports/compose";
+import { linkRelatedStories, remergeSingleReportFacts } from "@amp/backend/events/group";
+import { recoverPendingGroupings } from "@amp/backend/events/recovery";
+import { enqueuePendingReportCorrections } from "@amp/backend/reports/corrections";
+import { catchUpReports } from "@amp/backend/reports/compose";
 import { dailyRetention, hourlyQueueRetention } from "@amp/backend/operations/retention";
 import { submitIndexNow } from "@amp/backend/operations/indexnow";
-import { checkAlerts, readAccountBalances, sendDigest } from "@amp/backend/operations/alerts";
+import { checkAlerts, sendDigest } from "@amp/backend/operations/alerts";
+import { readAccountBalances } from "@amp/backend/providers/account-balance";
 import { sendReconcile } from "@amp/backend/operations/reconcile";
 import { autoReleaseUnknownReceipts } from "@amp/backend/admin/runs";
 import { backupConfigured, runBackup } from "@amp/backend/operations/backup";
-import { sourceHealthWeekly, usageWeekly, usageMonthly, usageProtectionTick } from "@amp/backend/operations/reports";
+import { sourceHealthWeekly } from "@amp/backend/operations/reports";
+import { usageWeekly } from "@amp/backend/operations/usage-weekly";
+import { usageMonthly } from "@amp/backend/operations/usage-monthly";
+import { usageProtectionTick } from "@amp/backend/operations/usage-protection";
 import { markStalePendingReceipts } from "@amp/backend/providers/receipts";
 import { markStaleDeliveries } from "@amp/backend/notify/deliver";
-import { repairNewsLinks, repairNewsPlaces, repairPublicationTimes, withdrawUnjudgedPublications } from "@amp/backend/jobs/publication";
+import { repairNewsLinks } from "@amp/backend/publication/news-link-index";
+import { repairNewsPlaces } from "@amp/backend/publication/news-geography";
+import { repairPublicationTimes, withdrawUnjudgedPublications } from "@amp/backend/publication/publish";
 
 const collecting = process.env.COLLECT_ENABLED !== "false";
 

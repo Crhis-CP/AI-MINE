@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SiteMeta } from "@amp/contracts/http/public";
-import { assertSiteFilings, readSiteFilings, siteFilings, siteMeta } from "@amp/backend/site/meta";
+import { assertSiteFilings, readSiteFilings, siteFilings } from "@amp/backend/site/filings";
+import { siteMeta } from "@amp/backend/site/meta";
 
 const env = (values: Record<string, string>) => (name: string) => values[name];
 

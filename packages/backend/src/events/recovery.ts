@@ -1,14 +1,11 @@
 import { z } from "zod";
 import { recoverReportGroupings } from "./report-groups.ts";
-import { BATCH_PROMPT_VERSION, FACT_CONVERGENCE_VERSION } from "./relate.ts";
+import { FACT_CONVERGENCE_VERSION } from "./relate.ts";
+import { BATCH_PROMPT_VERSION } from "../editorial/prompt-versions.ts";
 import { recentGroupingCandidateIds } from "../publication/groups.ts";
-import {
-  selectedGroupingRecipeInputs,
-  publishArticleTx,
-  articleWithdrawalHeld,
-  publicNewsDigestInput,
-  readGroupingEvidencePublications,
-} from "../publication/publish.ts";
+import { selectedGroupingRecipeInputs, publicNewsDigestInput, readGroupingEvidencePublications } from "../publication/items.ts";
+import { publishArticleTx } from "../publication/publish.ts";
+import { articleWithdrawalHeld } from "../publication/withdrawals.ts";
 import { groupingQueuePriority } from "../jobs/content.ts";
 import { selectedGroupingAnalysisInputs } from "../enrichment/records.ts";
 import { sql, type Tx } from "../db.ts";
@@ -20,12 +17,14 @@ import {
   resumeCompletedGroupingRecipe,
   confirmedGroupingMaterials,
 } from "../content/grouping.ts";
-import { newsMaterialBindings } from "../content/materials.ts";
-import { activeNewsSourceIds, readCurrentSourcePolicy, lockCurrentSourcePolicies, evaluateSourcePolicy } from "../admin/sources.ts";
+import { newsMaterialBindings } from "../content/bodies.ts";
+import { activeNewsSourceIds } from "../sources/store.ts";
+import { readCurrentSourcePolicy, lockCurrentSourcePolicies, evaluateSourcePolicy } from "../sources/permission-store.ts";
 import { receiptWaitingForRecovery, changedGroupingRecipeReceipts, completedGroupingRecipeReceipts } from "../providers/receipts.ts";
 import { requireRuntimeRunning, RuntimeControlPaused } from "../operations/lane-controls.ts";
 import { ensureQueue, QUEUES } from "../jobs/queue.ts";
-import { enqueueJob as enqueue, activeGroupingArticleIds } from "../jobs/module-queues.ts";
+import { enqueueJob as enqueue } from "../jobs/typed-queue.ts";
+import { activeGroupingArticleIds } from "../jobs/module-queues.ts";
 
 const convergenceManifest = z.object({
   materialRevision: z.number().int().positive(),

@@ -1,4 +1,4 @@
-import { readCurrentBody } from "@amp/backend/content/materials";
+import { readCurrentBody } from "@amp/backend/content/bodies";
 import { overrideFields } from "@amp/backend/admin/content";
 
 /** Explicit synthetic human confirmation for legacy behavioral tests. Never supplies a production permission. */

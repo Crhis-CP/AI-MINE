@@ -6,7 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { config } from "@amp/backend/config";
 import { closeDb, sql } from "@amp/backend/db";
 import { getBoss, stopBoss, enqueue, ensureQueue, QUEUES } from "@amp/backend/jobs/queue";
-import { enqueueJob } from "@amp/backend/jobs/module-queues";
+import { enqueueJob } from "@amp/backend/jobs/typed-queue";
 import { SOURCE_QUEUES, ensureSourceQueues, sourceFetchQueue, type CollectionLane } from "../packages/backend/src/jobs/source-queues.ts";
 import { registerSourceJobs } from "@amp/backend/jobs/sources";
 import { scheduleDueSources } from "@amp/backend/sources/collect";

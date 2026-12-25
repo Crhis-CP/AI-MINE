@@ -23,7 +23,7 @@ import { translatePending } from "@amp/backend/editorial/translate";
 import { loadItemDetail } from "../packages/backend/src/publication/detail.ts";
 import { SOURCE_PURPOSES } from "@amp/contracts/source-policy";
 import { QUOTA_RECHECK_MS } from "../packages/backend/src/editorial/translation-quota.ts";
-import { modelFor } from "../packages/backend/src/editorial/models.ts";
+import { modelFor } from "../packages/backend/src/providers/capabilities.ts";
 import { modelService } from "../packages/backend/src/providers/model-fallback-admission.ts";
 import { changeOwnerLaneControls, listLaneControls } from "../packages/backend/src/operations/lane-controls.ts";
 

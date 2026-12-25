@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { LAW_DOCUMENTS } from "@amp/industry/laws";
 import { issuerNameZh } from "@amp/industry/policy-issuers";
 import { ALL_POLICY_SOURCES } from "@amp/industry/policy-sources";
-import { formUrls } from "@amp/backend/sources/web-list";
+import { formUrls } from "@amp/backend/sources/form-address";
 import { PolicyAutomationProfile } from "../modules/policy/backend/core/automation-profile.ts";
 import { loadPolicyDocument, readPolicyIdentityFields } from "../modules/policy/backend/core/identity-fields.ts";
 import { asPrinted, readerLink, readPrintedFacts } from "../modules/policy/backend/core/printed-facts.ts";

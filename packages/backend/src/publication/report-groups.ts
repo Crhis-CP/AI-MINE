@@ -1,3 +1,4 @@
+import { readReportIdentityDecision } from "../events/report-pairs.ts";
 import {
   ReportMaterialBinding,
   ReportGroupProjectionChange,
@@ -7,7 +8,8 @@ import {
   type ReportGroupProjector,
 } from "@amp/contracts/site";
 import { publicMaterialVersions } from "../content/grouping.ts";
-import { evaluatePublicSourcePolicy, publicProcessingAllowedBy, sourceParticipationModes, type PublicSourcePolicy } from "@amp/backend/admin/sources";
+import { evaluatePublicSourcePolicy, publicProcessingAllowedBy, type PublicSourcePolicy } from "../sources/permission-store.ts";
+import { sourceParticipationModes } from "../sources/store.ts";
 import { sql, type Db } from "../db.ts";
 import { stableJson } from "../lib/ids.ts";
 import { confirmedSelected, fetchItemsByIds, originalPostAdmissionCondition } from "./items.ts";
@@ -208,7 +210,6 @@ export const projectReportGroup: ReportGroupProjector<Db> = async (input, db) =>
     return removed.count > 0;
   }
   const p = value.projection;
-  const { readReportIdentityDecision } = await import("../events/report-groups.ts");
   const proof = await readReportIdentityDecision(
     { lane: p.lane, article: p.article, anchor: p.anchor, recipe: p.recipe, inputFingerprint: p.inputFingerprint },
     db,

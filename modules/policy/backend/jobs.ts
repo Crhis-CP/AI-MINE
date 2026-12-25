@@ -1,13 +1,12 @@
 import { defineQueue, type ModuleQueue } from "@amp/backend/modules";
-import { enqueueOn } from "@amp/backend/jobs/module-queues";
+import { enqueueOn } from "@amp/backend/jobs/typed-queue";
 import { z } from "zod";
-import { CrawlDeferred, CrawlObsolete } from "@amp/backend/acquisition/crawl";
+import { CrawlDeferred, CrawlObsolete } from "@amp/backend/acquisition/pacing";
 import { publishPolicyPublication } from "./publication/policies-publish.ts";
 import { config } from "@amp/backend/config";
 import { policyArchiveEnabled, policyModelStagesEnabled, policyNewsTipsEnabled } from "./pilot.ts";
-// Pure off-peak helper (packages/backend/src/providers/peak-hours.ts), re-exported by the existing gateway entry.
-import { offPeakWait } from "@amp/backend/providers/llm";
-import { latestSuccessfulRunResult } from "@amp/backend/admin/runs";
+import { offPeakWait } from "@amp/backend/providers/peak-hours";
+import { latestSuccessfulRunResult } from "@amp/backend/operations/run-context";
 import { runtimeControlSnapshot } from "@amp/backend/operations/lane-controls";
 import { ensureQueue, recordRun, shutdownSignal } from "@amp/backend/jobs/queue";
 import { collectNewsOriginals, NEWS_ORIGINALS_START } from "./pipeline/news-originals.ts";

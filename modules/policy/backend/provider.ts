@@ -4,11 +4,12 @@ import type { RuntimeControlSnapshot } from "@amp/backend/operations/lane-contro
 // Policy workers provide immutable references. Only their trusted resolver prepares the actual model input.
 import { z } from "zod";
 import { SourceInputManifestSchema, type IssueProcessingPermitInputSchema, type ProcessingPermit } from "@amp/contracts/source-policy";
-import { readCurrentSourcePolicy, readSourceDateContext, evaluateSourcePolicy } from "@amp/backend/admin/sources";
+import { readCurrentSourcePolicy, evaluateSourcePolicy } from "@amp/backend/sources/permission-store";
+import { readSourceDateContext } from "@amp/backend/sources/store";
 import { createPermitIssuer } from "@amp/backend/sources/permissions";
 import { createPermitVerifier, type PermitPorts } from "@amp/backend/providers/permissions";
 import { chatJson, ModelPostReceiptGuardError, type ChatJsonResult, type RegisteredModelTransport } from "@amp/backend/providers/llm";
-import { modelFor } from "@amp/backend/editorial/models";
+import { modelFor } from "@amp/backend/providers/capabilities";
 import { sha256, stableJson } from "@amp/backend/lib/ids";
 import { PolicyModelStagesDisabled, policyModelStagesEnabled } from "./pilot.ts";
 

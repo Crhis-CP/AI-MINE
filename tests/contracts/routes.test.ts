@@ -66,12 +66,12 @@ if (process.argv.includes("--routes")) {
   state.timelineError = new InvalidCursorError("fixture cursor");
   registerHooks({
     resolve(specifier, context, next) {
-      if (specifier === "@amp/backend/admin/auth")
+      if (specifier === "@amp/backend/admin/accounts")
         return {
           url:
             "data:text/javascript," +
             encodeURIComponent(
-              `export * from "${new URL("../../packages/backend/src/admin/auth.ts", import.meta.url).href}"; export async function passwordLoginAvailable(){return false;}`,
+              `export * from "${new URL("../../packages/backend/src/admin/accounts.ts", import.meta.url).href}"; export async function passwordLoginAvailable(){return false;}`,
             ),
           shortCircuit: true,
         };
@@ -117,10 +117,10 @@ if (process.argv.includes("--routes")) {
           url:
             "data:text/javascript," +
             encodeURIComponent(`
-          export class SearchBusyError extends Error { retryAfter = 17; }
+          import { SearchBusyError } from "${new URL("../../packages/backend/src/publication/search.ts", import.meta.url).href}";
           export async function loadPool(query) {
             globalThis.poolQueries.push(query);
-            if (globalThis.poolMode === "busy") throw new SearchBusyError();
+            if (globalThis.poolMode === "busy") throw new SearchBusyError(17);
             return globalThis.contractPool;
           }`),
           shortCircuit: true,

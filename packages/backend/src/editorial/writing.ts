@@ -1,15 +1,15 @@
 // The writing side of the analysis: the prefilter's and the content understanding's inputs, the
 // title/summary prompts for everything else, the output parsing and the deterministic guards. The
 // wording lives in the industry pack (industry/prompts/); a failed guard falls back without a repair call.
-import { SELECTION_RULESETS } from "@amp/industry/selection";
-import { IDENTITY_CONTEXT_ALIASES, IDENTITY_LEXICON, PUBLISHER_DOMAINS } from "@amp/industry/taxonomy";
-import { selectionRuleset, type SelectionRuleset } from "../config.ts";
+import { SELECTION_RULESETS, type SelectionRuleset } from "@amp/industry/selection";
+import { IDENTITY_CONTEXT_ALIASES, IDENTITY_LEXICON, PUBLISHER_DOMAINS, CATEGORY_TAGS, ENTITY_TAGS, TOPIC_TAGS } from "@amp/industry/taxonomy";
+import { selectionRuleset } from "../config.ts";
 import { dropBlocks, dropTags, usableSourceText } from "../lib/text.ts";
 import type { TimeAssertion } from "@amp/contracts/time-assertion";
 import { modelSourceDateLabel } from "./source-time.ts";
 import type { AnalyzeInputArticle } from "./input.ts";
 import { promptText } from "./prompts.ts";
-import { CATEGORY_GUIDE, CATEGORY_TAGS, ENTITY_TAGS, TOPIC_TAGS } from "./vocabulary.ts";
+import { MINING_CATEGORY_GUIDE as CATEGORY_GUIDE } from "@amp/industry/mining-taxonomy";
 
 /** The prefilter rules of a selection rule set (SELECTION_RULESET; industry/selection.ts names the file). */
 export const prefilterSystem = (ruleset: SelectionRuleset = selectionRuleset()) => promptText(SELECTION_RULESETS[ruleset].prefilter);

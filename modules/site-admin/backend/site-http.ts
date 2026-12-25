@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { routes, AdminSiteInformation, SiteInformation } from "@amp/contracts/http/private";
-import { protectedSiteInformation } from "@amp/backend/admin/settings";
+import { protectedSiteInformation } from "@amp/backend/site/protected-information";
 import { readManagedSiteInformation, saveSiteInformation } from "./information.ts";
 import { adminHandler } from "@amp/backend/admin/http";
 import { sendProblem } from "@amp/backend/http";

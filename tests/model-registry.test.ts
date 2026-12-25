@@ -3,9 +3,8 @@ import { gate } from "./setup.ts";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { z } from "zod";
-import { sql, closeDb } from "@amp/backend/db";
+import { sql, closeDb, publicApiCredentialNames, environmentProblems } from "@amp/backend/db";
 import { config } from "@amp/backend/config";
-import { publicApiCredentialNames, environmentProblems } from "@amp/backend/db";
 import {
   createModelConnection,
   updateModelConnection,
@@ -14,15 +13,15 @@ import {
   assignRegisteredModel,
   listModelConnections,
   type ModelRegistryGuards,
+  readModelConnectionProbe,
 } from "../packages/backend/src/admin/model-registry.ts";
 import { runModelConnectionProbe, queueModelConnectionProbe, registerModelConnectionProbeJobs } from "../packages/backend/src/providers/model-probe.ts";
 import { sealModelSecret, openModelSecret } from "../packages/backend/src/providers/model-vault.ts";
 import { chatJson, type RegisteredModelTransport } from "../packages/backend/src/providers/llm.ts";
-import { modelFor } from "../packages/backend/src/editorial/models.ts";
+import { modelFor } from "../packages/backend/src/providers/capabilities.ts";
 import { changeOwnerLaneControls, listLaneControls } from "../packages/backend/src/operations/lane-controls.ts";
 import { resolveRegisteredModel } from "../packages/backend/src/providers/model-registry.ts";
 import { getBoss, stopBoss } from "@amp/backend/jobs/queue";
-import { readModelConnectionProbe } from "../packages/backend/src/admin/model-registry.ts";
 
 process.env.MODEL_REGISTRY_ENCRYPTION_KEY = Buffer.alloc(32, 87).toString("base64");
 config.modelCallsEnabled = true;

@@ -61,7 +61,7 @@ test("catch-up queues an empty or corrupt stored month once and the normal worke
   await catchUpReports(new Date("2020-06-02T03:30Z")).catch(() => {});
   assert.equal((await sql`SELECT generation FROM reports.reconciliation_jobs WHERE kind='monthly' AND key='2020-05'`)[0]?.generation, job.generation);
   const { getBoss } = await import("@amp/backend/jobs/queue");
-  const { registerReportCorrectionJobs, enqueuePendingReportCorrections } = await import("@amp/backend/reports/compose");
+  const { registerReportCorrectionJobs, enqueuePendingReportCorrections } = await import("@amp/backend/reports/corrections");
   await registerReportCorrectionJobs(await getBoss());
   await enqueuePendingReportCorrections();
   const deadline = Date.now() + 10_000;

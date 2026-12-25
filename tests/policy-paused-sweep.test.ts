@@ -4,7 +4,7 @@ import { after, beforeEach, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
 import { config } from "@amp/backend/config";
 import { recordRun, stopBoss } from "@amp/backend/jobs/queue";
-import { latestSuccessfulRunResult } from "@amp/backend/admin/runs";
+import { latestSuccessfulRunResult } from "@amp/backend/operations/run-context";
 import { changeSystemLaneControl, laneControlHolderRevisions, runtimeControlSnapshot, type RuntimeSwitch } from "@amp/backend/operations/lane-controls";
 import { ensurePolicyQueues, policyQueues, sweepPolicyMaterials } from "../modules/policy/backend/jobs.ts";
 import { processingControl, setPolicyProcessingPaused } from "../modules/policy/backend/core/processing-control.ts";

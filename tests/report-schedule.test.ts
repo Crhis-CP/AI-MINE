@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import "./setup.ts";
 import { closeDb, sql } from "@amp/backend/db";
 import { stopBoss } from "@amp/backend/jobs/queue";
-import { catchUpReports, composeWeekly, dueDaily, dueWeekly, dueMonthly, editionTime, periodReportQualification } from "@amp/backend/reports/compose";
+import { catchUpReports, composeWeekly, periodReportQualification } from "@amp/backend/reports/compose";
+import { dueDaily, dueWeekly, dueMonthly, editionTime } from "@amp/backend/reports/periods";
 import { refuseWrites } from "./refused-write-fixture.ts";
 import { expectedReportKey } from "../apps/web/reader/report/report-period.ts";
 

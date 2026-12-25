@@ -1,13 +1,14 @@
-import { publicNewsDigestInput, lockReportPublications } from "@amp/backend/publication/publish";
+import { publicNewsDigestInput } from "../publication/items.ts";
+import { lockReportPublications } from "@amp/backend/publication/publish";
 import { prepareNewsFallback } from "../providers/news-fallback.ts";
-import { newsMaterialBindings } from "@amp/backend/content/materials";
+import { newsMaterialBindings } from "../content/bodies.ts";
 import { shutdownSignal } from "../jobs/queue.ts";
 // Story digest: rewritten incrementally as reports arrive; contradictions with earlier reporting are
 // stated explicitly. v1 `digest` and `latest` read the same stored version.
 import { z } from "zod";
 import { StoryKeyChange, StoryNextMilestone } from "@amp/contracts/http/public";
 import type { StoryKeyChange as StoryKeyChangeT, StoryNextMilestone as StoryNextMilestoneT } from "@amp/contracts/site";
-import { modelFor } from "../editorial/models.ts";
+import { modelFor } from "../providers/capabilities.ts";
 import { beijingDate, beijingTime } from "@amp/contracts/time";
 import { sql } from "../db.ts";
 import { chatJson } from "../providers/llm.ts";
@@ -16,9 +17,8 @@ import { bilingualNames } from "../editorial/bilingual-names.ts";
 import { assertRuntimeControl, requireRuntimeRunning, runtimeControlSnapshot } from "../operations/lane-controls.ts";
 import { completeReceipt } from "../providers/receipts.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
-import { promptText, promptVersion } from "../editorial/prompts.ts";
-
-export const DIGEST_PROMPT_VERSION = promptVersion("story-digest", "story-digest-input");
+import { promptText } from "../editorial/prompts.ts";
+import { DIGEST_PROMPT_VERSION } from "../editorial/prompt-versions.ts";
 
 const SYSTEM = promptText("story-digest");
 /** A story gets its first digest once this many public reports tell it (TASK-0765). */

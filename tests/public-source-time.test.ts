@@ -4,11 +4,12 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { sql, closeDb } from "@amp/backend/db";
-import { upsertMaterial, updateMaterialSourceDate, newsRelationMaterials } from "@amp/backend/content/materials";
+import { upsertMaterial, newsRelationMaterials } from "@amp/backend/content/materials";
+import { updateMaterialSourceDate } from "@amp/backend/content/date-evidence";
 import { loadItemDetail, publicItemMetadata } from "@amp/backend/publication/detail";
 import { v3Item } from "../packages/backend/src/publication/v3.ts";
 import { stopBoss } from "@amp/backend/jobs/queue";
-import { readSourceDateContext } from "@amp/backend/admin/sources";
+import { readSourceDateContext } from "@amp/backend/sources/store";
 import { observeSourceDate } from "../packages/backend/src/sources/date-extraction.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
 import { beijingDate } from "@amp/contracts/time";
@@ -160,7 +161,7 @@ test("server time repair fills existing metadata without re-scoring, changing co
 
 test("model inputs keep a date-only source day without an invented clock or private parsing context", async () => {
   const { loadAnalyzeInput, buildMaterial } = await import("../packages/backend/src/editorial/input.ts");
-  const { buildScoreInput } = await import("../packages/backend/src/editorial/analyze.ts");
+  const { buildScoreInput } = await import("../packages/backend/src/editorial/analysis-requests.ts");
   const { renderContext, translateInputOf, buildArticlePrompt } = await import("../packages/backend/src/editorial/writing.ts");
   const day = beijingDate(new Date());
   const f = await fixture(day);
@@ -177,7 +178,7 @@ test("model inputs keep a date-only source day without an invented clock or priv
 });
 test("unconfirmed source dates never turn discovery or legacy sorting anchors into publication facts", async () => {
   const { loadAnalyzeInput } = await import("../packages/backend/src/editorial/input.ts");
-  const { buildScoreInput } = await import("../packages/backend/src/editorial/analyze.ts");
+  const { buildScoreInput } = await import("../packages/backend/src/editorial/analysis-requests.ts");
   const { renderContext, translateInputOf, buildArticlePrompt } = await import("../packages/backend/src/editorial/writing.ts");
   const f = await fixture();
   await sql`UPDATE articles SET published_at='2026-01-02T03:04:05Z',discovered_at='2026-01-03T04:05:06Z' WHERE id=${f.articleId}`;

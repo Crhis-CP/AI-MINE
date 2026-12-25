@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
 import { loadItemDetail, siteItemDetail } from "@amp/backend/publication/detail";
 import { loadStoryFollowups } from "@amp/backend/publication/followups";
-import { v3Item } from "@amp/backend/publication/v1";
+import { v3Item } from "@amp/backend/publication/v3";
 
 after(closeDb);
 const source = `reader-r2-${tag()}`;

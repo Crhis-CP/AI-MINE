@@ -1,5 +1,5 @@
 import { sourceInstant } from "./source-time.ts";
-import { readAllFactApiItems } from "./timeline.ts";
+import { readAllFactApiItems } from "./timeline-facts.ts";
 import { z } from "zod";
 // v1 items and the selected sync (snapshot + changes), read from the same public read layer.
 import { toPublicApiCategory, type CategoryFilterKey } from "@amp/contracts/taxonomy";
@@ -8,7 +8,7 @@ import { decodeCursor, encodeCursor, InvalidCursorError, queryBinding } from "..
 import { addDays, beijingMidnight } from "@amp/contracts/time";
 import { newsJurisdictionScope, readPublicApiItems, currentSyncItems, admissionReplacementSeats, type ApiItemRow } from "./items.ts";
 import { readMatcherValues } from "./mentions.ts";
-import { searchTerms, withSearchCapacity } from "./pool.ts";
+import { searchTerms, withSearchCapacity } from "./search.ts";
 import { v1Payload, type V1ItemPayload } from "./publish.ts";
 import { originalPostReadVersion } from "../lib/original-post-admission.ts";
 
@@ -314,4 +314,3 @@ export async function selectedChanges(q: { cursor: string; limit: number }, now 
 }
 
 // Anonymous v3 reuses this existing public read boundary; implementation stays in focused modules.
-export * from "./v3.ts";

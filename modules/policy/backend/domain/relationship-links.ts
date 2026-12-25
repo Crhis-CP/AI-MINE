@@ -5,7 +5,7 @@ import { explicitPolicyReference } from "./references.ts";
 import type { Db } from "@amp/backend/db";
 import { newShortId } from "@amp/backend/lib/ids";
 import { officialHref } from "../publication/policies-project.ts";
-import { policyCurrentPublicRecords } from "../read.ts";
+import { policyCurrentPublicRecords } from "../current.ts";
 
 type PublicRecord = Awaited<ReturnType<typeof policyCurrentPublicRecords>>[number];
 type Target = PublicRecord & { citation: string; url: string; jurisdiction: string };

@@ -2,7 +2,7 @@ import { newsCompositionPublications } from "@amp/backend/publication/publish";
 import { analysisMaterialRevisions } from "@amp/backend/editorial/analyze";
 import { prepareNewsFallback } from "../providers/news-fallback.ts";
 import { shutdownSignal } from "../jobs/queue.ts";
-import { newsMaterialBindings } from "@amp/backend/content/materials";
+import { newsMaterialBindings } from "../content/bodies.ts";
 
 export type ReportFallbackEntry = { itemId: string; sourceId: string; title: string; summary: string; category?: string | null };
 /** Only the entries actually sent to the model. An old projection must not be relabelled with today's article revision. */

@@ -4,7 +4,7 @@
 
 ## 用法
 
-- 入口按文件走：`import { … } from "@amp/backend/<目录>/<文件>"`，见 `package.json` 的 `exports`。
+- 引用按文件走：`import { … } from "@amp/backend/<目录>/<文件>"`，从谁写的就从谁那里引。
 - 数据库：`@amp/backend/db` 的 `sql`（业务）、`identitySql`（账号）、`feedbackSql`（公开反馈）。要一起成功或一起失败的写入放进同一个 `sql.begin`。
 - 每种数据只由一个目录写：要改别的目录的表，调那个目录的函数，不在外面直接写 SQL。
 

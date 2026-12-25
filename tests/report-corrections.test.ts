@@ -4,9 +4,11 @@ import assert from "node:assert/strict";
 import { sql, closeDb } from "@amp/backend/db";
 import { upsertMaterial } from "@amp/backend/content/materials";
 import { publishArticle, currentReportPublications } from "@amp/backend/publication/publish";
-import { correctNewsReport, writePeriod } from "@amp/backend/reports/compose";
+import { correctNewsReport } from "@amp/backend/reports/corrections";
+import { writePeriod } from "@amp/backend/reports/period-writing";
 import { loadReport, v1Daily, listReports } from "@amp/backend/publication/reports";
-import { readCurrentSourcePolicy, saveSourcePolicy } from "@amp/backend/admin/sources";
+import { readCurrentSourcePolicy } from "@amp/backend/sources/permission-store";
+import { saveSourcePolicy } from "@amp/backend/admin/sources";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { ReceiptUnknownError } from "@amp/backend/providers/receipts";
 import { ModelPostReceiptGuardError } from "@amp/backend/providers/llm";
@@ -231,7 +233,7 @@ test("every source of a long period brief is checked before payment", async () =
 });
 
 test("daily correction preserves related-reading positions across withdrawal and explicit restoration without paying a model", async () => {
-  const { invalidateReportCorrections } = await import("@amp/backend/reports/compose");
+  const { invalidateReportCorrections } = await import("@amp/backend/reports/corrections");
   const f = await fixture(),
     daily = f.reports[0]!;
   const entries = await currentReportPublications(f.members),

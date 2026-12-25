@@ -5,7 +5,7 @@ import { prepareNewsFallback } from "../packages/backend/src/providers/news-fall
 import { changeOwnerLaneControls, listLaneControls } from "../packages/backend/src/operations/lane-controls.ts";
 import { createPolicyGateway } from "../modules/policy/backend/provider.ts";
 import { installPolicyQualityRelease, revokePolicyQualityRelease } from "../modules/policy/backend/domain/quality.ts";
-import { modelConfigurationIdentity } from "../packages/backend/src/admin/models.ts";
+import { modelConfigurationIdentity } from "../packages/backend/src/providers/model-configuration.ts";
 import { currentInterpretationQualification, policyFulltextRecipeVersion } from "../modules/policy/backend/domain/fallback-quality.ts";
 import { policyModelQualificationKey } from "../modules/policy/backend/domain/model-evidence.ts";
 import { promptVersion } from "../packages/backend/src/editorial/prompts.ts";
@@ -14,7 +14,8 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { z } from "zod";
 import { sql, initializeDb, closeDb } from "@amp/backend/db";
-import { upsertMaterial, readCurrentBody, newsMaterialBindings } from "@amp/backend/content/materials";
+import { upsertMaterial } from "@amp/backend/content/materials";
+import { readCurrentBody, newsMaterialBindings } from "@amp/backend/content/bodies";
 import { config } from "@amp/backend/config";
 import { sha256, stableJson } from "@amp/backend/lib/ids";
 import { chatJson, ModelOutputError, type RegisteredModelTransport } from "../packages/backend/src/providers/llm.ts";
@@ -33,7 +34,8 @@ import { createFallbackPermitPort } from "../packages/backend/src/providers/mode
 import { ModelFallbackBlocked, ModelContentFiltered, isModelRouteWaiting } from "../packages/backend/src/providers/model-fallback.ts";
 import { installUsageFixtureForModel } from "./usage-protection-fixture.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
-import { readCurrentSourcePolicy, saveSourcePolicy } from "../packages/backend/src/admin/sources.ts";
+import { readCurrentSourcePolicy } from "../packages/backend/src/sources/permission-store.ts";
+import { saveSourcePolicy } from "../packages/backend/src/admin/sources.ts";
 const root = await initializeDb("test");
 process.env.MODEL_REGISTRY_ENCRYPTION_KEY = Buffer.alloc(32, 28).toString("base64");
 config.modelCallsEnabled = true;
@@ -154,7 +156,7 @@ async function fixture(capability: "summarize" | "translate" = "summarize", opti
     { model: primary.key, expected_revision: 0, reason: "SYNTHETIC primary assignment", evaluation_id: null, emergency_confirmed: true },
     owner,
   );
-  const promptVersion = (await capabilityPrompt(capability))!,
+  const promptVersion = capabilityPrompt(capability)!,
     base = {
       purpose: capability === "translate" ? "translate_body" : "summarize_article",
       schema,

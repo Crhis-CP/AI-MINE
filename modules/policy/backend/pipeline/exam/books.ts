@@ -4,7 +4,7 @@
  * been answered stays with the receipts, under its own subject: gone through again from the start, it is given the same
  * answers and pays for none of them twice, so a sitting that was cut off is simply begun once more.
  */
-import { audit } from "@amp/backend/admin/auth";
+import { audit } from "@amp/backend/identity/audit";
 import { type Db, sql } from "@amp/backend/db";
 import { newShortId } from "@amp/backend/lib/ids";
 import { type Approval, approvalWords, notCovered } from "./approval.ts";

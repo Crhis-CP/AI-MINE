@@ -4,7 +4,7 @@
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { sql, type Db } from "../db.ts";
-import { audit } from "./auth.ts";
+import { audit } from "../identity/audit.ts";
 
 const IntegerInput = z
   .union([
@@ -120,17 +120,3 @@ export async function selectBenchRun(id: string, f: { model?: string; outcome?: 
 }
 
 // Existing facade: no new package export or model/publication action.
-export { selectionTool, changeSelectionTool, requireSelectionTool, withSelectionTool } from "./selectbench-state.ts";
-export { installSelectionDataset, selectionSamples, labelSelectionSample, exportSelectionGold, selectionDatasetManifest } from "./selectbench-samples.ts";
-export { prefilterAuditView, drawPrefilterAudit, labelPrefilterAudit, recordPrefilterAuditDraw, prefilterAuditTake } from "./prefilter-audit.ts";
-export { selectionStandards, submitSelectionStandard, reviewSelectionStandard, confirmSelectionHoldout } from "./selectbench-records.ts";
-export {
-  selectionRunEvidence,
-  readApprovedSelectionCalibration,
-  recordSelectionEvaluation,
-  type SelectionEvaluationMetadata,
-  type ApprovedSelectionCalibration,
-} from "./selectbench-evidence.ts";
-
-export { selectionModelIdentity } from "./selectbench-runtime.ts";
-export { swipeDeck, dealSwipeDeck, answerSwipeCard, recordSwipeDeal, chooseSwipeCards, SWIPE_DECK } from "./swipe.ts";

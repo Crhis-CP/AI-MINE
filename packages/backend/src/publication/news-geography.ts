@@ -128,4 +128,3 @@ async function repairPlaces(tx: Tx, id: string): Promise<void> {
   }
   await writePlaces(tx, id, places);
 }
-export { cachedNewsJurisdictionCounts, currentNewsJurisdictionCounts } from "./items.ts";

@@ -1,26 +1,18 @@
-import { sourceDateConfiguration } from "./sources.ts";
+import { sourceDateConfiguration, Conflict } from "../sources/store.ts";
 import { materialSourceTime } from "../content/date-evidence.ts";
 import { z } from "zod";
 import { AdminDateIntent, AdminDateCorrection, AdminDatePlan, AdminDateResult } from "@amp/contracts/http/private";
 import { TimeAssertion } from "@amp/contracts/time-assertion";
 import { beijingDate, beijingMidnight, beijingTime } from "@amp/contracts/time";
-import {
-  AUTOMATIC_BACKFILL_REASONS,
-  decideTimeline,
-  isHistorical,
-  saveCorrectedSourceTime,
-  dateCorrectionMaterial,
-  applyCorrectedMaterialDate,
-  type CorrectionMaterial,
-} from "../content/materials.ts";
+import { AUTOMATIC_BACKFILL_REASONS, decideTimeline, isHistorical } from "../content/timeline.ts";
+import { saveCorrectedSourceTime, dateCorrectionMaterial, applyCorrectedMaterialDate, type CorrectionMaterial } from "../content/date-correction.ts";
 import { removeAutomaticDateMembership } from "../events/group.ts";
 import { sql, type Db } from "../db.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { publishArticleTx } from "../publication/publish.ts";
-import { invalidateReportCorrections } from "../reports/compose.ts";
-import { enqueueJob } from "../jobs/module-queues.ts";
-import { audit, previousAuditedCommand } from "./auth.ts";
-import { Conflict } from "./sources.ts";
+import { invalidateReportCorrections } from "../reports/corrections.ts";
+import { enqueueJob } from "../jobs/typed-queue.ts";
+import { audit, previousAuditedCommand } from "../identity/audit.ts";
 
 function timeOf(value: string | null): TimeAssertion | null {
   if (value === null) return null;

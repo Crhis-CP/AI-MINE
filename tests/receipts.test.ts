@@ -7,10 +7,9 @@ import { gate, stub, tag } from "./setup.ts";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { z } from "zod";
-import { createDatabaseAccess } from "@amp/backend/db";
+import { createDatabaseAccess, closeDb, sql } from "@amp/backend/db";
 import { buildApp } from "./site-app.ts";
 import { config } from "@amp/backend/config";
-import { closeDb, sql } from "@amp/backend/db";
 import { chatJson, ModelOutputError } from "@amp/backend/providers/llm";
 import { installUsageFixtureForModel, installUsageFixtureForService } from "./usage-protection-fixture.ts";
 import { embeddingsAvailable } from "@amp/backend/providers/embeddings";
@@ -24,7 +23,8 @@ import {
   rejectReceivedResponse,
 } from "@amp/backend/providers/receipts";
 import { autoReleaseUnknownReceipts, receiptObservedVersion, releaseReceipt } from "@amp/backend/admin/runs";
-import { upsertMaterial, readCurrentBody } from "@amp/backend/content/materials";
+import { upsertMaterial } from "@amp/backend/content/materials";
+import { readCurrentBody } from "@amp/backend/content/bodies";
 import { boundEvaluationFixture } from "./bound-eval-fixture.ts";
 import { prepareNewsFallback } from "../packages/backend/src/providers/news-fallback.ts";
 import { stopBoss } from "@amp/backend/jobs/queue";

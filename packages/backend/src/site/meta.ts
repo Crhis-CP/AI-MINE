@@ -6,7 +6,6 @@ import path from "node:path";
 import type { SiteMeta } from "@amp/contracts/http/public";
 import { config, environmentValue, REPO_ROOT } from "../config.ts";
 import { siteFilings } from "./filings.ts";
-export { assertSiteFilings, FILING_VARIABLES, readSiteFilings, siteFilings } from "./filings.ts";
 
 /** Major notes and their source fragments carry a version; other kinds retain their original date identity. */
 export const CHANGELOG_KINDS = ["重大更新", "更新", "优化", "公告", "下线"] as const;

@@ -10,7 +10,8 @@ import {
   PolicyReportQuery,
   PolicyReportDetailQuery,
 } from "@amp/contracts/http/public";
-import { listPolicies, policyScope, policyDetail, policyReading, policyHistory, policyThread, PolicyReadError } from "./read.ts";
+import { listPolicies, policyScope, policyDetail, policyReading, policyHistory, policyThread } from "./read.ts";
+import { PolicyReadError } from "./current.ts";
 import { listPolicyReports, policyReport } from "./reports.ts";
 import { policyComparison } from "./compare.ts";
 import { InvalidCursorError } from "@amp/backend/lib/cursor";

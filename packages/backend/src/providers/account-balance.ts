@@ -3,7 +3,7 @@
 import { addDays, beijingDate, beijingMidnight } from "@amp/contracts/time";
 import { sql } from "../db.ts";
 import { credential } from "../config.ts";
-import { MODELS } from "./llm.ts";
+import { MODELS } from "./model-presets.ts";
 import { registeredModelKey, resolveRegisteredModel } from "./model-registry.ts";
 
 /** One account's money as the provider reports it; granted and topped-up are null when the provider does not split it. */

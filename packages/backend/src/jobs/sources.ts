@@ -1,13 +1,14 @@
 // Collection jobs: per-source fetch runs and body extraction before analysis.
 import type { LegacyJobData } from "@amp/contracts/jobs";
-import { work } from "./module-queues.ts";
+import { work } from "./typed-queue.ts";
 import type { PgBoss } from "pg-boss";
 import { collectSource } from "../sources/collect.ts";
 import { checkMpAccount } from "../sources/mp.ts";
 import { ensureQueue, QUEUES } from "./queue.ts";
-import { ensureSourceQueues, enqueueSourceFetch, sourceFetchQueue, collectionEnabled, collectionConcurrency } from "./source-queues.ts";
-export { ensureSourceQueues, SOURCE_QUEUES } from "./source-queues.ts";
-import { readSourceDateContext, sourcePreviewLane, runSourcePreview, SOURCE_PREVIEW_QUEUE } from "@amp/backend/admin/sources";
+import { ensureSourceQueues, enqueueSourceFetch, sourceFetchQueue } from "./source-queues.ts";
+import { sourceCollectionEnabled as collectionEnabled, sourceCollectionConcurrency as collectionConcurrency } from "../config.ts";
+import { readSourceDateContext } from "../sources/store.ts";
+import { sourcePreviewLane, runSourcePreview, SOURCE_PREVIEW_QUEUE } from "../admin/source-previews.ts";
 import { registerExtractionJobs } from "./content.ts";
 import { recordScheduledCheck } from "../publication/availability.ts";
 

@@ -1,16 +1,17 @@
 import { groundTags, groundingText, tagGrounded } from "./tag-grounding.ts";
-import { isHistorical, newsMaterialBindings, type XPostData } from "../content/materials.ts";
-export { extractHistoricalAnchors, readHistoricalBackgroundCandidates, replaceHistoricalBackgroundProjection } from "./historical-background.ts";
+import { isHistorical } from "../content/timeline.ts";
+import { type XPostData, newsMaterialBindings } from "../content/bodies.ts";
 import { bilingualNames } from "../editorial/bilingual-names.ts";
 import { groupingAnalysisHash, readEnglishCopy, readQuotedPostTranslation } from "../enrichment/records.ts";
 import { englishCopyInput, type EnglishCopyInput } from "../editorial/english-copy-input.ts";
 import { englishCopyEnabled } from "../config.ts";
-import { deferHistoricalSelection } from "../events/group.ts";
+import { deferHistoricalSelection } from "../events/decisions.ts";
 import { recomputeSelection } from "./selection-recompute.ts";
-import { audit } from "../admin/auth.ts";
-import { pendingSourceTimeProjectionIds } from "./items.ts";
+import { audit } from "../identity/audit.ts";
+import { pendingSourceTimeProjectionIds, fetchItemsByIds } from "./items.ts";
 import { materialSourceTime } from "../content/date-evidence.ts";
-import { sourceDateConfiguration, readCurrentPublicPolicy, evaluateSourcePolicy } from "../admin/sources.ts";
+import { sourceDateConfiguration } from "../sources/store.ts";
+import { readCurrentPublicPolicy, evaluateSourcePolicy } from "../sources/permission-store.ts";
 import { publicSourceTime, sourceInstant } from "./source-time.ts";
 import { representativeFactSubjects } from "../events/representative-input.ts";
 import { representativePriority, pickRepresentative } from "./representative.ts";
@@ -18,16 +19,8 @@ import { representativeSourceIdentities } from "../sources/representative-input.
 import { z } from "zod";
 import { verifiedCompanyContext } from "./reader-context.ts";
 import { articleWithdrawalHeld } from "./withdrawals.ts";
-export {
-  applyWithdrawalProjection,
-  policyReportWithdrawalSnapshot,
-  projectedWithdrawalMembers,
-  withdrawalIdentity,
-  articleWithdrawalHeld,
-} from "./withdrawals.ts";
-export type { WithdrawalTarget } from "./withdrawals.ts";
 import { manualRevisionState } from "../editorial/manual-revisions.ts";
-import { articleMaterialTooShort } from "../lib/original-post-admission.ts";
+import { articleMaterialTooShort, originalPostAdmissionRequired, originalPostProjectionAllowed } from "../lib/original-post-admission.ts";
 import { requireRuntimeRunning, assertRuntimeControl, RuntimeControlPaused, RuntimeControlStale } from "../operations/lane-controls.ts";
 // Publishing: derive the public projection of one article from its material, the latest judgement,
 // manual overrides and grouping, then record selected-set changes in the sync ledger.
@@ -36,11 +29,10 @@ import { categoryLedTags } from "@amp/industry/mining-taxonomy";
 import { SITE } from "@amp/industry/site";
 import { toPublicApiCategory } from "@amp/contracts/taxonomy";
 import { one, sql, type Tx, type Db } from "../db.ts";
-import { fetchItemsByIds } from "./items.ts";
 import { failingItems } from "../lib/failing.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
-import { collapseWhitespace, usableSourceText, originalPostCopy } from "../lib/text.ts";
-import { promptVersion } from "../editorial/prompts.ts";
+import { collapseWhitespace, usableSourceText, originalPostCopy, withXArticle } from "../lib/text.ts";
+import { promptVersion, quoteTranslationRecipe } from "../editorial/prompts.ts";
 import { looksZh } from "../editorial/writing.ts";
 import { normalizeSourceLanguage } from "../sources/config-keys.ts";
 import { isChineseOriginal, readableTranslation, TRANSLATION_MANIFEST_FORMAT } from "../editorial/translation-readiness.ts";
@@ -48,15 +40,13 @@ import { readStoredTranslation } from "../editorial/translation-store.ts";
 import { englishCopyJobOptions, liveTranslationWindow, translationJobOptions } from "../editorial/translation-schedule.ts";
 import { itemUrl } from "./links.ts";
 import { QUEUES, shutdownSignal } from "../jobs/queue.ts";
-import { enqueueJob as enqueue } from "../jobs/module-queues.ts";
+import { enqueueJob as enqueue } from "../jobs/typed-queue.ts";
 import { bodyModeOf, displayTags, isIndexable, isPoolEligible, isSelectable, mayRedistribute, type SourceFacts } from "./rules.ts";
 import { projectNewsGeography } from "./news-geography.ts";
 import { projectNewsLinks } from "./news-link-index.ts";
-import { withXArticle } from "../editorial/input.ts";
-import { analysisRulesCurrent } from "../editorial/analyze.ts";
-import { quoteTranslatable, quoteTranslationRecipe } from "../editorial/post-translation.ts";
+import { analysisRulesCurrent } from "../editorial/analysis-versions.ts";
+import { quoteTranslatable } from "../editorial/post-translation.ts";
 import { postPermission, projectPostView } from "./post-view.ts";
-import { originalPostAdmissionRequired, originalPostProjectionAllowed } from "../lib/original-post-admission.ts";
 
 async function sourceTimeForMaterial(material: { id: string; source_id: string; revision: number; source_date_version: string | number }, now: Date, db: Db) {
   const context = await sourceDateConfiguration(material.source_id, db);
@@ -1102,23 +1092,10 @@ export async function lockReportPublications(ids: string[], db: Db) {
   if (ids.length) await db`SELECT article_id FROM publications WHERE article_id=ANY(${ids}::text[]) ORDER BY article_id FOR SHARE`;
 }
 
-export {
-  newsRelationJurisdictions,
-  readDocumentTitleMatches,
-  publicNewsDigestInput,
-  readGroupingSelectionSnapshot,
-  readConfirmedGroupingItems,
-  selectedGroupingRecipeInputs,
-} from "./items.ts";
-export type { GroupingSelectionSnapshot } from "./items.ts";
-export type { HistoricalAnchorExtractor, HistoricalBackgroundReader, HistoricalBackgroundProjector } from "@amp/contracts/site";
-
 export async function publishedStoryId(articleId: string, tx: Tx): Promise<number | null> {
   const [row] = await tx<{ story_id: number | null }[]>`SELECT story_id FROM publications WHERE article_id=${articleId}`;
   return row?.story_id ?? null;
 }
-
-export { readGroupingEvidencePublications } from "./items.ts";
 
 const untimed = failingItems();
 /**

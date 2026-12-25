@@ -1,6 +1,6 @@
 import { databaseLifetimeSignal, sql, type Db, type Tx } from "../db.ts";
-import { newsMaterialBindings, readCurrentBody } from "@amp/backend/content/materials";
-import { readCurrentSourcePolicy, lockCurrentSourcePolicies, evaluateSourcePolicy } from "@amp/backend/admin/sources";
+import { newsMaterialBindings, readCurrentBody } from "../content/bodies.ts";
+import { readCurrentSourcePolicy, lockCurrentSourcePolicies, evaluateSourcePolicy } from "../sources/permission-store.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { createFallbackPermitPort, type FallbackMaterialSnapshot, type FallbackPermitPort } from "./model-fallback-permit.ts";
 import { originalPostInputBlocked } from "../lib/original-post-admission.ts";

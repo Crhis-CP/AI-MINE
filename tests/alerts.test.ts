@@ -13,7 +13,8 @@ import { closeDb, sql as runtimeSql } from "@amp/backend/db";
 import { installModules, serverModules } from "@amp/backend/modules";
 import { getBoss, stopBoss } from "@amp/backend/jobs/queue";
 import { upsertMaterial } from "@amp/backend/content/materials";
-import { autoStopsBetween, checkAlerts, collectFindings, dueReports, readMetalPriceRuns, sendDigest } from "@amp/backend/operations/alerts";
+import { autoStopsBetween, checkAlerts, collectFindings, dueReports, sendDigest } from "@amp/backend/operations/alerts";
+import { readMetalPriceRuns } from "@amp/backend/operations/metal-price-runs";
 
 const sql = runtimeSql;
 

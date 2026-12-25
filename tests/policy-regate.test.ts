@@ -196,18 +196,18 @@ test("regate: a dry run counts and changes nothing; --apply hides earlier junk r
 
 test("the policy list reads only the policy library: news never becomes a policy item", async () => {
   const source = readFileSync("modules/policy/backend/read.ts", "utf8");
-  const tables = new Set([...source.matchAll(/\b(?:FROM|JOIN)\s+([a-z_]+\.[a-z_]+)/g)].map((m) => m[1]));
+  const queries = source + readFileSync("modules/policy/backend/current.ts", "utf8");
+  const tables = new Set([...queries.matchAll(/\b(?:FROM|JOIN)\s+([a-z_]+\.[a-z_]+)/g)].map((m) => m[1]));
   assert.deepEqual(
     [...tables].sort(),
     ["publication.policy_documents", "publication.policy_editions", "publication.policy_quality_windows"].filter((t) => tables.has(t)).sort(),
   );
   for (const table of tables) assert.match(table!, /^publication\.policy_/, `${table}: the policy list reads no news table`);
-  // News reaches a policy page only as related reports and the cached per-country counts (TASK-0714), through the named
-  // read-only entry, never as list items.
-  assert.deepEqual(
-    [...source.matchAll(/^import \{([^}]+)\} from "@amp\/backend\/publication\/news-links";$/gm)].map((m) => m[1]!.trim()),
-    ["relatedNewsForPolicy, cachedNewsJurisdictionCounts"],
-  );
+  // News reaches a policy page only as related reports and the cached per-country counts, never as list items.
+  assert.deepEqual([...source.matchAll(/^import \{([^}]+)\} from "@amp\/backend\/publication\/[^"]+";$/gm)].map((m) => m[1]!.trim()).sort(), [
+    "cachedNewsJurisdictionCounts",
+    "relatedNewsForPolicy",
+  ]);
   const { listPolicies } = await import("../modules/policy/backend/read.ts");
   const items = (await listPolicies({ page_size: 50 })).items;
   const known = new Set((await sql<{ policy_id: string }[]>`SELECT DISTINCT policy_id FROM publication.policy_editions`).map((r) => r.policy_id));

@@ -3,9 +3,8 @@ import type { PgBoss } from "pg-boss";
 import { sql } from "../db.ts";
 import { chatJson, type RegisteredModelTransport } from "./llm.ts";
 import { BudgetExceededError, ProviderRejectedError, ReceiptBusyError, completeReceipt } from "./receipts.ts";
-import { modelRegistryLock, connectionRow, registeredModelKey } from "./model-registry.ts";
-import { modelProbeRecord } from "../admin/model-registry.ts";
-import { audit } from "../admin/auth.ts";
+import { modelRegistryLock, connectionRow, registeredModelKey, modelProbeRecord } from "./model-registry.ts";
+import { audit } from "../identity/audit.ts";
 import { promptText, promptVersion } from "../editorial/prompts.ts";
 import {
   RuntimeControlPaused,
@@ -16,7 +15,7 @@ import {
 } from "../operations/lane-controls.ts";
 import { config } from "../config.ts";
 import { ensureQueue } from "../jobs/queue.ts";
-import { enqueueJob as enqueue, work } from "../jobs/module-queues.ts";
+import { enqueueJob as enqueue, work } from "../jobs/typed-queue.ts";
 
 const queues = { news: "news.model-test", policy: "policy.model-test" } as const;
 const knownUsage = (usage: Record<string, unknown> | null) =>

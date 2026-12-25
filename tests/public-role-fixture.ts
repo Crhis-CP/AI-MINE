@@ -6,7 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { provisionRoles } from "../scripts/db-roles.ts";
 import { roleFixture } from "./role-db-fixture.ts";
 import { apiProcess } from "./api-process.ts";
-import { TRANSLATE_PROMPT_VERSION } from "@amp/backend/editorial/translate";
+import { TRANSLATE_PROMPT_VERSION } from "@amp/backend/editorial/prompt-versions";
 import { TRANSLATION_MANIFEST_FORMAT } from "../packages/backend/src/editorial/translation-readiness.ts";
 
 export const INDEX_KEY = "1234567890abcdef1234567890abcdef";

@@ -1,14 +1,5 @@
-import { browseFloorCondition } from "./items.ts";
-import { originalPostReadVersion } from "../lib/original-post-admission.ts";
-import { sharedSearch } from "../lib/cache.ts";
-import { attachSourcePolicies } from "./reader-context.ts";
-// Public pool (/all) with numeric pages, and search in its two orderings.
-import { loadReportGroupedPage, readWatermark, startReadingPlansWarming } from "./report-group-reading.ts";
-import { watermarkCache } from "./watermark-cache.ts";
-import type { ReportGroupedPoolResponse as PoolResponse, TimelineFilters } from "@amp/contracts/site";
-import { addDays, isValidDate, beijingDate, beijingMidnight } from "@amp/contracts/time";
-import { one, sql, withCustomPlans, type Db } from "../db.ts";
 import {
+  browseFloorCondition,
   confirmedSelected,
   categoryCondition,
   categoryKeys,
@@ -24,51 +15,24 @@ import {
   topicCondition,
   type ItemRow,
 } from "./items.ts";
+import { originalPostReadVersion } from "../lib/original-post-admission.ts";
+import { sharedSearch } from "../lib/cache.ts";
+import { attachSourcePolicies } from "./reader-context.ts";
+// Public pool (/all) with numeric pages, and search in its two orderings.
+import { loadReportGroupedPage, readWatermark, startReadingPlansWarming } from "./report-group-reading.ts";
+import { watermarkCache } from "./watermark-cache.ts";
+import type { ReportGroupedPoolResponse as PoolResponse, TimelineFilters } from "@amp/contracts/site";
+import { addDays, isValidDate, beijingDate, beijingMidnight } from "@amp/contracts/time";
+import { one, sql, withCustomPlans, type Db } from "../db.ts";
 import { publicationTextMatches, poolDirectTextMatches, bodyTextMatches, searchPartScore, searchTitleScore } from "./read-predicates.ts";
 import { termExpands, readMatcherValues, searchScoreValues, type ReadMatcherValues } from "./mentions.ts";
 import { loadTimeline } from "./timeline.ts";
 import { MINERAL_TAGS } from "@amp/industry/taxonomy";
-import { turns } from "../lib/turns.ts";
+import { withSearchCapacity, searchTerms } from "./search.ts";
 
 export const POOL_PAGE_SIZE = 20;
 /** A lean read (the home page's country block): the newest few items, without source facets (TASK-0714). */
 export const LEAN_POOL_SIZE = 5;
-
-export class SearchBusyError extends Error {
-  readonly retryAfter: number;
-  constructor(retryAfter: number) {
-    super("search capacity exhausted");
-    this.retryAfter = retryAfter;
-  }
-}
-
-const searching = turns({
-  atOnce: Number(process.env.SEARCH_MAX_CONCURRENCY || 4),
-  waiting: Number(process.env.SEARCH_MAX_QUEUE || 8),
-  ms: 3000,
-  busy: () => new SearchBusyError(5),
-});
-
-/** Overflow answers 503 + Retry-After instead of letting machine traffic drag list browsing down. */
-export function withSearchCapacity<T>(fn: (db: Db) => Promise<T>): Promise<T> {
-  return searching(() => withCustomPlans(fn));
-}
-
-/** Search terms: whitespace separated, lower-cased, LIKE metacharacters escaped. */
-export function searchTerms(q: string): string[] {
-  return (
-    q
-      .toLowerCase()
-      .replace(/(\p{Script=Han})(?=[a-z])/gu, "$1 ")
-      // A lone letter before Chinese is one word with it (A股, H股): split off, "a" or "h" would match almost every item.
-      .replace(/(?<![a-z0-9])([a-z0-9]*[a-z][a-z0-9]*)(?=\p{Script=Han})/gu, (run) => (run.length > 1 ? `${run} ` : run))
-      .split(/\s+/)
-      .map((t) => t.trim())
-      .filter(Boolean)
-      .slice(0, 6)
-      .map((t) => t.replace(/[\\%_]/g, (m) => `\\${m}`))
-  );
-}
 
 /** Unfiltered-by-search totals only set the page count; they are reused for 30 seconds per filter. */
 const countCache = new Map<string, { at: number; n: number }>();

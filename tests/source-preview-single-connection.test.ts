@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
-import { requestSourcePreview } from "@amp/backend/admin/sources";
+import { requestSourcePreview } from "@amp/backend/admin/source-previews";
 import { grantDateFixture } from "./source-date-fixture.ts";
 import { saveRobots } from "../packages/backend/src/acquisition/pacing.ts";
 
@@ -30,7 +30,7 @@ test("real RSS preview finishes with a single database connection and leaves its
   await sql`UPDATE acquisition.crawl_hosts SET next_slot=now()-interval '1 hour',last_finished=now()-interval '1 hour',cooldown_until=now()-interval '1 hour'`;
   const preview = await requestSourcePreview(id, {}, "test", { inline: true });
   const code = `import './tests/setup.ts';
-    import {runSourcePreview} from '@amp/backend/admin/sources';
+    import {runSourcePreview} from '@amp/backend/admin/source-previews';
     import {config} from '@amp/backend/config';
     import {closeDb} from '@amp/backend/db';
     config.allowPrivateNetworkFetch=true;
@@ -64,7 +64,7 @@ test("the real RSS transport aborts within its preview deadline with one databas
   await sql`UPDATE acquisition.crawl_hosts SET next_slot=now()-interval '1 hour',last_finished=now()-interval '1 hour',cooldown_until=now()-interval '1 hour'`;
   const preview = await requestSourcePreview(id, {}, "test", { inline: true });
   const code = `import './tests/setup.ts';
-    import {runSourcePreview} from '@amp/backend/admin/sources'; import {config} from '@amp/backend/config'; import {closeDb} from '@amp/backend/db';
+    import {runSourcePreview} from '@amp/backend/admin/source-previews'; import {config} from '@amp/backend/config'; import {closeDb} from '@amp/backend/db';
     config.allowPrivateNetworkFetch=true;
     try {await runSourcePreview(process.argv[1],undefined,{timeoutMs:500});console.log('UNEXPECTED_SUCCESS');}
     catch(e) {console.log('REJECTED:'+e.name);} finally {await closeDb();}`;

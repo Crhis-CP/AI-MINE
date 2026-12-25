@@ -5,7 +5,7 @@
  * interpretations made by this program are gone from the pages at the next look, and the basic facts stay. The Owner's
  * own releases (policy.quality_releases) are not written here, and all that is asked of them is what was taken back.
  */
-import { audit } from "@amp/backend/admin/auth";
+import { audit } from "@amp/backend/identity/audit";
 import { type Db, sql } from "@amp/backend/db";
 import { newShortId } from "@amp/backend/lib/ids";
 import { ALL_POLICY_SOURCES } from "@amp/industry/policy-sources";

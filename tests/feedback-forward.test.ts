@@ -9,7 +9,8 @@ import { after, test } from "node:test";
 import { config } from "@amp/backend/config";
 import { closeDb, feedbackSql as sql } from "@amp/backend/db";
 import { eraseFeedback, feedbackScreenshot } from "@amp/backend/admin/feedback";
-import { submitFeedback, forwardPendingFeedback } from "@amp/backend/operations/feedback";
+import { submitFeedback } from "@amp/backend/operations/feedback";
+import { forwardPendingFeedback } from "@amp/backend/operations/feedback-forward";
 
 config.dataDir = mkdtempSync(path.join(tmpdir(), "amp-feedback-delivery-"));
 process.env.FEISHU_APP_ID = "test-app";

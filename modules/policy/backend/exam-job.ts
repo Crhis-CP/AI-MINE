@@ -8,15 +8,17 @@
  * It stands outside pipeline/ for the same reason as exam-chain.ts, through which its pages are made.
  */
 import { setTimeout as delay } from "node:timers/promises";
-import { audit } from "@amp/backend/admin/auth";
+import { audit } from "@amp/backend/identity/audit";
 import { config } from "@amp/backend/config";
-import { modelFor } from "@amp/backend/editorial/models";
+import { modelFor } from "@amp/backend/providers/capabilities";
 import { promptVersion } from "@amp/backend/editorial/prompts";
 import { shutdownSignal } from "@amp/backend/jobs/queue";
 import { newUuid, sha256, stableJson } from "@amp/backend/lib/ids";
 import { RuntimeControlPaused, type RuntimeControlSnapshot, RuntimeControlStale, runtimeControlSnapshot } from "@amp/backend/operations/lane-controls";
 import { recognitionConfigured } from "@amp/backend/providers/deepseek-ocr";
-import { chatJson, markReceiptsCompleted, modelConfiguration, ModelOutputError, offPeakWait } from "@amp/backend/providers/llm";
+import { chatJson, markReceiptsCompleted, ModelOutputError } from "@amp/backend/providers/llm";
+import { modelConfiguration } from "@amp/backend/providers/model-presets";
+import { offPeakWait } from "@amp/backend/providers/peak-hours";
 import { ModelContentFiltered } from "@amp/backend/providers/model-fallback";
 import {
   BudgetExceededError,

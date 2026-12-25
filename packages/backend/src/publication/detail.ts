@@ -1,16 +1,5 @@
-import { originalPostAdmissionCondition } from "./items.ts";
-import { originalPostAffectedStories } from "./groups.ts";
-import { foldCopies, readStoryReportLines, storyLine, type CopyCandidate } from "./stories.ts";
-import { CURRENT_SOURCE_TIME } from "./source-time.ts";
-import { attachSourcePolicies } from "./reader-context.ts";
-import { compatibleGeographyRecipes } from "../editorial/geography.ts";
-import { readerAttribution } from "./reader-context.ts";
-// Item detail, behind the visibility and licence rules every public output shares.
-import { relatedPoliciesForNews } from "./news-policy-links.ts";
-import type { ItemDetail, SiteItemDetail, OutlineEntry, StoryRef } from "@amp/contracts/site";
-import { linkBodyImages } from "../content/sanitize.ts";
-import { sql, type Db } from "../db.ts";
 import {
+  originalPostAdmissionCondition,
   ITEM_COLUMNS,
   ITEM_FROM,
   confirmedSelected,
@@ -21,12 +10,21 @@ import {
   toItemSummary,
   type ItemRow,
 } from "./items.ts";
+import { originalPostAffectedStories } from "./withdrawals.ts";
+import { foldCopies, readStoryReportLines, storyLine, type CopyCandidate } from "./story-lines.ts";
+import { CURRENT_SOURCE_TIME } from "./source-time.ts";
+import { attachSourcePolicies, readerAttribution } from "./reader-context.ts";
+import { compatibleGeographyRecipes } from "../editorial/geography.ts";
+// Item detail, behind the visibility and licence rules every public output shares.
+import { relatedPoliciesForNews } from "./news-related-policies.ts";
+import type { ItemDetail, SiteItemDetail, OutlineEntry, StoryRef } from "@amp/contracts/site";
+import { linkBodyImages } from "../content/sanitize.ts";
+import { sql, type Db } from "../db.ts";
 import { filterHits } from "./mentions.ts";
 import { JURISDICTIONS } from "@amp/industry/jurisdictions";
-import { ARTICLE_ID_PATTERN, toPublicApiCategory, type PublicApiCategoryKey } from "@amp/contracts/taxonomy";
+import { ARTICLE_ID_PATTERN, toPublicApiCategory, type PublicApiCategoryKey, type CategoryKey } from "@amp/contracts/taxonomy";
 import { pickRepresentative, type RepresentativeRow } from "./representative.ts";
 import { hasItemPage } from "./rules.ts";
-import type { CategoryKey } from "@amp/contracts/taxonomy";
 import { isChineseOriginal, readableTranslation, readablePartialTranslation, type StoredTranslation } from "../editorial/translation-readiness.ts";
 import { looksZh } from "../editorial/writing.ts";
 import { currentPostView, postPermission, postQuoteHtml } from "./post-view.ts";

@@ -5,7 +5,7 @@ import { sql, closeDb } from "@amp/backend/db";
 import { upsertMaterial } from "@amp/backend/content/materials";
 import { publishArticle } from "@amp/backend/publication/publish";
 import { computeHotRanking } from "@amp/backend/events/hot";
-import { participantKey } from "@amp/backend/events/group";
+import { participantKey } from "@amp/backend/events/grouping-store";
 import { grantDateFixture } from "./source-date-fixture.ts";
 import { confirmGroupingFixture } from "./grouping-fixture.ts";
 import { scopeVersion, scopeOutput, scopeReceipt } from "./scope-fixture.ts";

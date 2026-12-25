@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { closeDb, sql } from "@amp/backend/db";
 import { upsertMaterial } from "@amp/backend/content/materials";
 import { completeMaterialGrouping } from "../packages/backend/src/content/grouping.ts";
-import { readGroupingSelectionSnapshot } from "@amp/backend/publication/publish";
+import { readGroupingSelectionSnapshot } from "@amp/backend/publication/items";
 
 after(closeDb);
 test("only already-visible current confirmed picks count as reader coverage", async () => {

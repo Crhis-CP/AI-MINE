@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { z } from "zod";
 import { sql, closeDb } from "@amp/backend/db";
-import { CAPABILITIES } from "@amp/backend/editorial/models";
+import { CAPABILITIES } from "@amp/backend/providers/capabilities";
 import { modelsOverview } from "@amp/backend/admin/models";
 import { chatJson } from "@amp/backend/providers/llm";
 import { upsertMaterial } from "@amp/backend/content/materials";
