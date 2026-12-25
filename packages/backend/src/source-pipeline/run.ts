@@ -8,8 +8,9 @@ import { sql, type Db } from "../db.ts";
 import { sourceCollectionEnabled } from "../config.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { requireRuntimeRunning, RuntimeControlPaused, runtimeControlSnapshot } from "../operations/lane-controls.ts";
-import { readSourceTargetEvidence } from "../sources/evidence.ts";
-import { createSource, findDuplicateSource, sourceDetail, sourceIdentity, updateSource } from "../admin/sources.ts";
+import { sourceTargetFetchEvidence } from "../acquisition/target-evidence.ts";
+import { sourceTargetMaterialEvidence } from "../content/target-evidence.ts";
+import { createSource, findDuplicateSource, sourceIdentity, updateSource } from "../admin/sources.ts";
 import { previewSource } from "../sources/preview.ts";
 import { Conflict } from "../sources/store.ts";
 import { requestSourcePreview, runSourcePreview, sourcePreviewState } from "../admin/source-previews.ts";
@@ -149,7 +150,6 @@ async function startTrial(row: Row, attempt: Attempt, probe: unknown, repair = f
   const defaults = PUBLISHER_DEFAULTS[row.publisher];
   const id = row.source_id ?? autoId(row);
   const url = String(attempt.config.feedUrl ?? attempt.config.url);
-  await adoptOrphan(row);
   if (!row.source_id) {
     const created = await createSource(
       {
@@ -178,7 +178,7 @@ async function startTrial(row: Row, attempt: Attempt, probe: unknown, repair = f
     );
     if (!created.created) throw Object.assign(new Error("duplicate"), { code: "duplicate" });
     row.source_id = id;
-    await remember(row, created.source as unknown as SourceRecord, (await sourceDetail(id))?.permission?.permission_version ?? null);
+    await remember(row, created.source as unknown as SourceRecord, (await readSource(id))?.permission_version ?? null);
   }
   // The same read decides ownership and supplies the version updateSource checks, so a person's change in between fails it.
   const source = await ownSource(row);
@@ -238,12 +238,12 @@ const autoId = (row: Row) => `auto-${row.country.toLowerCase()}-${row.id.slice(1
  */
 async function adoptOrphan(row: Row): Promise<void> {
   if (row.source_id) return;
-  const orphan = await sourceDetail(autoId(row));
-  if (!orphan || orphan.source.archived_at) return;
-  const history = orphan.history as unknown as { actor: string; action: string }[];
+  const orphan = await readSource(autoId(row));
+  if (!orphan || orphan.archived_at) return;
+  const history = await recentAudit(orphan.id);
   if (!history.some((h) => h.action === "source.create" && h.actor === PIPELINE_ACTOR)) return;
   if (!history.every((h) => h.actor === PIPELINE_ACTOR)) return;
-  await remember(row, orphan.source as unknown as SourceRecord, orphan.permission?.permission_version ?? null);
+  await remember(row, orphan, orphan.permission_version);
 }
 
 /** The id of a live source (any kind) that already reads this entry page or feed. */
@@ -338,9 +338,9 @@ async function probeOnce(row: Row, preview: Preview, deps: PipelineDeps, now: nu
 }
 
 type TrialStats = { runs: number; ok: number; new_items: number; dated: number; days: number; per_day: number };
-/** The last seven days of a source, read through the bounded evidence port of the owning components. */
+/** The last seven days of a source, read through the bounded evidence queries of the owning components. */
 async function recentStats(sourceIds: string[], startedAt: Map<string, Date>): Promise<Map<string, TrialStats>> {
-  const [fetches, materials] = await readSourceTargetEvidence(sourceIds);
+  const [fetches, materials] = await Promise.all([sourceTargetFetchEvidence(sourceIds), sourceTargetMaterialEvidence(sourceIds)]);
   return new Map(
     sourceIds.map((id) => {
       const f = fetches.find((r) => r.source_id === id),
@@ -373,8 +373,20 @@ type OwnedSource = {
   permission_version: unknown;
 };
 type SourceRecord = Record<string, unknown> & { id: string; updated_at: Date | string };
-/** sourceDetail's history is the latest audit rows of the source, newest first. */
+
+/** The source with the version of its current permission (a number, as the fingerprint has always held it). */
+async function readSource(id: string) {
+  const [source] = await sql<(SourceRecord & { permission_version: number | null })[]>`SELECT s.*,p.permission_version::float8 AS permission_version
+    FROM sources s LEFT JOIN sources.source_policy_current p ON p.source_id=s.id WHERE s.id=${id}`;
+  return source;
+}
+
+/** How many of a source's latest audit rows are read, newest first. */
 const HISTORY_WINDOW = 20;
+async function recentAudit(id: string) {
+  return sql<{ created_at: Date; actor: string; action: string }[]>`SELECT created_at,actor,action FROM audit_log
+    WHERE subject=${`source:${id}`} ORDER BY created_at DESC LIMIT ${HISTORY_WINDOW}`;
+}
 
 /** What a person controls on a source; collection bookkeeping (health, cursor, interval, updated_at) is left out. */
 function fingerprintOf(s: Record<string, unknown>, permissionVersion: unknown): string {
@@ -451,10 +463,9 @@ async function pipelineWrite(
  * A change after this read makes the versioned updateSource fail, so the pipeline never writes over it.
  */
 async function ownSource(row: Row): Promise<OwnedSource | null> {
-  const detail = await sourceDetail(row.source_id!);
-  if (!detail || detail.source.archived_at) return null;
-  const permissionVersion = detail.permission?.permission_version ?? null;
-  const now = fingerprintOf(detail.source, permissionVersion);
+  const source = await readSource(row.source_id!);
+  if (!source || source.archived_at) return null;
+  const now = fingerprintOf(source, source.permission_version);
   if (row.source_fingerprint && now !== row.source_fingerprint) {
     // The pipeline's own write that committed before its candidate was saved: adopt it, dated when the write began.
     if (!row.pending_fingerprint || now !== row.pending_fingerprint) return null;
@@ -464,22 +475,21 @@ async function ownSource(row: Row): Promise<OwnedSource | null> {
     await sql`UPDATE sources.source_candidates SET source_fingerprint=${now},source_seen_at=${row.source_seen_at},
       pending_fingerprint=NULL,pending_at=NULL WHERE id=${row.id}`;
   }
-  const history = detail.history as unknown as { created_at: Date; actor: string; action: string }[];
+  const history = await recentAudit(source.id);
   const person = history.some(
     (h) => h.actor !== PIPELINE_ACTOR && ["source.update", "source.archive", "source.permission", "source.config.activate"].includes(String(h.action)),
   );
   if (person) return null;
   const oldest = history.at(-1)?.created_at;
   if (history.length >= HISTORY_WINDOW && (!row.source_seen_at || !oldest || new Date(oldest) > row.source_seen_at)) return null;
-  const s = detail.source;
   return {
-    id: s.id,
-    record: s as Record<string, unknown>,
-    kind: s.kind as Attempt["kind"],
-    config: s.config as Record<string, unknown>,
-    participation_mode: String(s.participation_mode),
-    version: new Date(s.updated_at).toISOString(),
-    permission_version: permissionVersion,
+    id: source.id,
+    record: source,
+    kind: source.kind as Attempt["kind"],
+    config: source.config as Record<string, unknown>,
+    participation_mode: String(source.participation_mode),
+    version: new Date(source.updated_at).toISOString(),
+    permission_version: source.permission_version,
   };
 }
 
