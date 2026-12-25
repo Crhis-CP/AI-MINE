@@ -54,12 +54,12 @@
 [data-theme="dark"] {
   --bead: #6f685c;
   --gold-halo: rgba(226, 176, 79, 0.26);
-  --bg: #141310;
-  --bg-sunk: #1a1815;
-  --daybar: #1a1815;
-  --surface: #211f1b;
-  --surface-2: #25231f;
-  --raised: #2c2925;
+  --bg: #1c1a17;
+  --bg-sunk: #211f1b;
+  --daybar: #211f1b;
+  --surface: #24221e;
+  --surface-2: #282521;
+  --raised: #2f2c27;
   --line: rgba(255, 255, 255, 0.09);
   --line-strong: rgba(255, 255, 255, 0.14);
   --line-soft: rgba(255, 255, 255, 0.06);
@@ -87,7 +87,7 @@
     --line-strong: rgba(255, 255, 255, 0.34);
     --line-soft: rgba(255, 255, 255, 0.18);
     --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.3);
-    --glass: rgba(33, 31, 27, 0.97);
+    --glass: rgba(36, 34, 30, 0.97);
     --glass-edge: rgba(255, 255, 255, 0.35);
   }
 }
