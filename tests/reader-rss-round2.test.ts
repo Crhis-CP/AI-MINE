@@ -37,6 +37,8 @@ test("every RSS item preserves publisher attribution and AI labels while full te
     else assert.doesNotMatch(res.body, /<content:encoded>/);
   }
   await sql`INSERT INTO publication.manual_copies(article_id,material_revision,body_html,label,state) VALUES(${id},1,'<p>人工修订正文</p>','AI辅助整理并经人工修订','active')`;
+  // As publishing it does (publish.ts, manualChanged).
+  await sql`UPDATE publications SET revision=revision+1 WHERE article_id=${id}`;
   assert.match((await app.inject("/feed.xml")).body, /ai_assisted_human_edited/);
   await sql`UPDATE sources SET syndicate_fulltext=false WHERE id=${source}`;
   assert.doesNotMatch((await app.inject("/feed/full.xml")).body, /<content:encoded>/);
@@ -45,7 +47,7 @@ test("RSS revalidation removes a withdrawn flash from all synthesized daily pros
   const content = {
     lead: { title: "必须消失的旧标题", leadParagraph: "必须消失的旧导语" },
     sections: [],
-    flashes: [{ itemId: id, publicationRevision: 1, title: "引用标题" }],
+    flashes: [{ itemId: id, publicationRevision: 2, title: "引用标题" }],
   };
   await sql`INSERT INTO reports(kind,key,window_start,window_end,content,generated_at) VALUES('daily','2099-10-12',now(),now(),${sql.json(content)},now())`;
   const first = await app.inject("/feed/daily.xml");

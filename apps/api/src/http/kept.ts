@@ -10,14 +10,14 @@ const KEPT =
   /^(?:\/api\/v[13]\/|\/feed(?:\.xml$|\/)|\/api\/site\/(?:timeline|pool|jurisdictions|news-map|hot|topics|topics\/.+|reports\/.+|stories\/.+|groups\/.+|report-groups\/.+|items\/[^/]+(?:\/original)?)$)/;
 
 export function keepPublicAnswers(app: FastifyInstance) {
-  // A module that adds a note of its own to an answer may do it for one reader and not for another.
-  if (serverModules().some((module) => module.notices)) return;
   const ask = keptAnswers({ version: () => publicReadVersion(), ms: 15_000, bytes: 16 * 1024 * 1024 });
   const mine = new WeakMap<FastifyRequest, { keep: (answer: Answer | null) => void; seen: string | undefined }>();
 
   app.addHook("onRequest", async (req, reply) => {
     const url = req.raw.url ?? "";
     if (req.method !== "GET" || !KEPT.test(url.split("?")[0]!)) return;
+    // A module that adds a note or an address of its own to an answer may do it for one reader and not for another.
+    if (serverModules().some((module) => module.notices || module.storyOrigin)) return;
     const seen = req.headers["if-none-match"];
     const asked = await ask(url);
     if ("keep" in asked) {

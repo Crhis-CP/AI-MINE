@@ -986,6 +986,9 @@ test("the days of a set are pressed where they stand at the top of the screen, o
   assert.ok(bead.y >= 0 && bead.y < 80, `the row of days is at the top of the screen (${bead.y})`);
   await page.mouse.click(bead.x + bead.width / 2, bead.y + bead.height / 2);
   await expect(page).toHaveURL(new RegExp(`\\?on=${changed_on[3]!.date}$`));
+  // The address changes a moment before the page does.
+  const [, pressedMonth, pressedDay] = changed_on[3]!.date.split("-").map(Number);
+  await expect(title).toContainText(`${pressedMonth}\u2060月\u2060${pressedDay}\u2060日`);
   assert.equal(await page.evaluate(() => scrollY), 1500, "the page stays where it was read");
   // What stands beside the long table does not end before it.
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));

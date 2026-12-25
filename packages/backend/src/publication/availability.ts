@@ -50,7 +50,7 @@ export async function publicReadVersion(now = new Date()): Promise<string | null
       (SELECT count(*) FROM selected_ledger WHERE visible_at>${now}),
       (SELECT min(p.visible_after) FROM publications p WHERE p.selected AND p.visibility='public' AND p.visible_after>${now})) AS version
     FROM publication.read_watermarks`;
-  return row?.version ?? null;
+  return row?.version ? originalPostReadVersion(row.version) : null;
 }
 
 export async function publicFreshness() {
