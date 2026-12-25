@@ -21,7 +21,7 @@
 | 刷流量、扫漏洞 | CDN 在前；唯一公开入口按访客限次（每分钟页面 240、接口 600、写入 30）、限网址长度；公开页缓存 30 秒；限次要在生产 `.env` 里配好 CDN 的客户端地址头和共享密钥（或 `RATE_LIMIT=on`）才生效 | `apps/web/request-guard.ts` |
 | 绕过 CDN、冒充访客地址 | 只信 CDN 带着共享密钥送来的客户端地址 | `apps/web/request-guard.ts` |
 | 从公开面摸进后台 | 按主机名和路径分流；后台响应一律不缓存 | `apps/web/host-policy.ts` |
-| 猜后台口令、故意输错把账号锁住 | 算口令之前先限次：同一个网络在一个账号上 15 分钟最多 5 次；一个账号被各处合起来试满 100 次，就只认登录过后台的浏览器，直到平静下来；一次性登录票据；7 天没用、重新登录、停用账号都会让会话作废 | `packages/backend/src/admin/account-login.ts` |
+| 猜后台口令、故意输错把账号锁住 | 算口令之前先限次：同一个网络在一个账号上 15 分钟最多 5 次；一个账号被各处合起来试满 100 次，就只认登录过后台的浏览器和还没用的一次性密码，直到平静下来；一次性登录票据；7 天没用、重新登录、停用账号都会让会话作废 | `packages/backend/src/admin/account-login.ts` |
 | 用一个请求拖垮整站 | 请求体默认最多 256 KB，更大的只收登录后的；抢着画分享图、搜索的排队，满了就请对方稍后再来；一条查询最多跑 60 秒（后台任务 15 分钟） | `apps/api/src/app.ts`、`packages/backend/src/lib/turns.ts`、`packages/backend/src/process-config.ts` |
 | 借采集器访问内网（SSRF） | 每次连接时再核一次对方地址，内网、本机、元数据地址一律拒绝 | `packages/backend/src/lib/url.ts` |
 | 抓来的网页里夹带脚本 | 入库前清洗，页面有 CSP，外文 HTML 不原样输出 | `packages/backend/src/content` |
