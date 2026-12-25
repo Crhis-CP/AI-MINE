@@ -610,7 +610,9 @@ test("on a phone everything that can be pressed takes a finger, with every fold 
 const shownDays = (page: Page) => page.getByRole("slider", { name: /^每天几篇/ });
 const reading = (page: Page) => page.locator("[data-scrub-tip]");
 
-test("a finger drawn across the days reads them, and letting go keeps that day's reports; a scroll chooses nothing", { timeout: 60_000 }, async (t) => {
+test("a finger drawn across the days reads them; a tap keeps that day's reports, and the same day again brings back the steps", {
+  timeout: 60_000,
+}, async (t) => {
   const page = await pageAt(t, 390);
   await page.goto(`${webs.new.origin}/story/full-story`);
   const days = shownDays(page);
@@ -627,11 +629,19 @@ test("a finger drawn across the days reads them, and letting go keeps that day's
   await touch("touchMove", box.x + 3, y);
   const first = dayLabel(full.timeline.at(-1)!.sourceTime.beijing_date!, beijingDay(0), false);
   await expect(reading(page)).toHaveText(`${first} · 1 篇`);
+  // It was only being read: nothing is chosen by letting go.
   await touch("touchEnd");
   await expect(reading(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^只看/ })).toHaveCount(0);
+  await expect(page.locator("[data-development]").first()).toBeVisible();
+  await page.touchscreen.tap(box.x + 3, y);
   await expect(page.getByRole("button", { name: `只看 ${first}` })).toBeVisible();
   await expect(page.locator("#event-storyline").getByRole("link", { name: /合成报道标题/ })).toHaveCount(1);
-  // Every day again; then a finger that moves up scrolls the page.
+  await page.touchscreen.tap(box.x + 3, y);
+  await expect(page.locator("[data-development]").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /^只看/ })).toHaveCount(0);
+  // Every day of the reports; then a finger that moves up scrolls the page.
+  await page.touchscreen.tap(box.x + 3, y);
   await page.getByRole("button", { name: `只看 ${first}` }).click();
   await expect(page.locator("#event-storyline").getByRole("link", { name: /合成报道标题/ })).toHaveCount(6);
   const before = await page.evaluate(() => scrollY);
