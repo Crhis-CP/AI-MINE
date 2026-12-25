@@ -263,11 +263,12 @@ function momentIn(collected: string, english: boolean) {
   return english ? `Collected Dec ${Number(day)}, ${time}` : `${Number(month)}月${Number(day)}日 ${time} 收录`;
 }
 
-/** Every part is in `text`, one after the other. */
-function tells(text: string | null, parts: string[], at: string) {
+/** Every part is in `text`, one after the other. The year stands with a day only once it is over. */
+function tells(told: string | null, parts: string[], at: string) {
+  const text = (told ?? "").replace(/2026年(?=\d+月)/g, "").replace(/(Dec \d+), 2026/g, "$1");
   let from = 0;
   for (const part of parts) {
-    const found = (text ?? "").indexOf(part, from);
+    const found = text.indexOf(part, from);
     assert.notEqual(found, -1, `${at} says, in this order: ${part}\n${text}`);
     from = found + part.length;
   }
