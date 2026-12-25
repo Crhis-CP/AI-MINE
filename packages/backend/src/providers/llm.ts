@@ -5,7 +5,7 @@ import { modelBudgetService, registeredQuotaAliases } from "./model-budget.ts";
 import { modelOutputContract } from "./model-fallback-contract.ts";
 import type { MaterialPermit } from "./material-permit.ts";
 import { capabilities, CAPABILITIES } from "./capabilities.ts";
-import { RuntimeControlPaused, RuntimeControlStale, type RuntimeControlSnapshot } from "../operations/lane-controls.ts";
+import { RuntimeControlChanged, type RuntimeControlSnapshot } from "../operations/lane-controls.ts";
 // OpenAI-compatible chat calls, always through receipts. One model is enough: `default` is whatever the
 // deployment names in LLM_BASE_URL / LLM_API_KEY / LLM_MODEL, and every capability uses it unless an
 // environment variable or the admin's model page picks one of the named presets below.
@@ -341,8 +341,7 @@ export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): P
             try {
               await opts.beforeRequest();
             } catch (error) {
-              if (error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale)
-                throw new UsageProtectionError(spec.service, "处理已暂停或控制版本发生变化，等待恢复");
+              if (error instanceof RuntimeControlChanged) throw new UsageProtectionError(spec.service, "处理已暂停或控制版本发生变化，等待恢复");
               throw new ProviderRejectedError("Current input or processing permission changed before sending", null, false, "input_changed");
             }
           }

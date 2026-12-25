@@ -5,7 +5,7 @@ import { sql, type Db } from "../db.ts";
 
 import { republishSource } from "../publication/publish.ts";
 import { computeHotRanking } from "../events/hot.ts";
-import { ensureQueue, QUEUES } from "./queue.ts";
+import { QUEUES } from "./queue.ts";
 import { enqueueJob as enqueue, work } from "./typed-queue.ts";
 
 export const republishKey = (sourceId: string) => `republish.source:${sourceId}`;
@@ -24,7 +24,6 @@ async function progress(sourceId: string, value: Record<string, unknown>) {
 }
 
 export async function registerPublicationJobs(boss: PgBoss) {
-  await ensureQueue(QUEUES.republishSource);
   await work(
     boss,
     QUEUES.republishSource,

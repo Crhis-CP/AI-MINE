@@ -3,7 +3,7 @@ import type { JobData } from "@amp/contracts/jobs";
 import { extractHistoricalAnchors } from "../publication/historical-background.ts";
 import { defineQueue } from "../modules.ts";
 import { enqueueOn } from "../jobs/typed-queue.ts";
-import { RuntimeControlPaused, RuntimeControlStale, requireRuntimeRunning } from "../operations/lane-controls.ts";
+import { RuntimeControlChanged, requireRuntimeRunning } from "../operations/lane-controls.ts";
 import { ModelPostReceiptGuardError } from "../providers/llm.ts";
 import { isModelRouteWaiting, modelRouteWaitSeconds } from "../providers/model-fallback.ts";
 import { BudgetExceededError, ReceiptBusyError, ReceiptUnknownError } from "../providers/receipts.ts";
@@ -33,8 +33,7 @@ export const historyQueue = defineQueue<HistoryJob>({
       if (error instanceof ReceiptUnknownError) return { state: "waiting", reason: "receipt", receiptId: error.receiptId };
       if (
         !(
-          error instanceof RuntimeControlPaused ||
-          error instanceof RuntimeControlStale ||
+          error instanceof RuntimeControlChanged ||
           error instanceof ModelPostReceiptGuardError ||
           error instanceof ReceiptBusyError ||
           error instanceof BudgetExceededError ||

@@ -13,7 +13,6 @@ import { registerExtractionJobs } from "./content.ts";
 import { recordScheduledCheck } from "../publication/availability.ts";
 
 export async function registerSourceJobs(boss: PgBoss) {
-  await ensureQueue(SOURCE_PREVIEW_QUEUE);
   await work(
     boss,
     SOURCE_PREVIEW_QUEUE,
@@ -52,7 +51,6 @@ export async function registerSourceJobs(boss: PgBoss) {
     if (job.data.lane !== undefined && job.data.lane !== source.lane) throw new Error("Legacy collection lane does not match its source");
     await enqueueSourceFetch(source.lane, job.data, { db: tx });
   });
-  await ensureQueue(QUEUES.mpCheck);
   // Dajiala allows a few requests per second; two accounts at a time stays well under it.
   await work(
     boss,

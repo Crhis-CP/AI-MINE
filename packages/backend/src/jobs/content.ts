@@ -2,7 +2,7 @@ import { applyPresentationRefresh } from "../admin/content-presentation.ts";
 import { manualProcessingExclusions, beginMaterialGrouping, EDITORIAL_RESUME_PENDING } from "../content/grouping.ts";
 import { audit, previousAuditedCommand } from "../identity/audit.ts";
 import { isModelRouteWaiting, modelRouteWaitSeconds } from "../providers/model-fallback.ts";
-import { RuntimeControlPaused, RuntimeControlStale, runtimeControlSnapshot, assertRuntimeControl } from "../operations/lane-controls.ts";
+import { RuntimeControlChanged, runtimeControlSnapshot, assertRuntimeControl } from "../operations/lane-controls.ts";
 // Content processing: body extraction when the source needs it → analysis → publish → event grouping.
 // Every article reaches the queues through queueProcessing, which records when it was queued, so the
 // safety net only picks up articles nothing is working on and sends those still waiting for a body to
@@ -46,7 +46,7 @@ import {
   recordBodyReread,
   settleShortBody,
 } from "./body-reread.ts";
-import { ensureQueue, QUEUES, shutdownSignal } from "./queue.ts";
+import { QUEUES, shutdownSignal } from "./queue.ts";
 import { enqueueJob as enqueue, work } from "./typed-queue.ts";
 import { SELECTION } from "@amp/industry/selection";
 
@@ -329,8 +329,7 @@ export async function afterFailure(articleId: string, error: unknown, expectedRe
     const message = String(error instanceof Error ? error.message : error).slice(0, 500);
     if (
       isModelRouteWaiting(error) ||
-      error instanceof RuntimeControlPaused ||
-      error instanceof RuntimeControlStale ||
+      error instanceof RuntimeControlChanged ||
       error instanceof ReceiptBusyError ||
       error instanceof BudgetExceededError ||
       !config.modelCallsEnabled
@@ -341,7 +340,7 @@ export async function afterFailure(articleId: string, error: unknown, expectedRe
         ? modelRouteWaitSeconds(error)
         : error instanceof BudgetExceededError
           ? error.retryAfterSeconds
-          : error instanceof ReceiptBusyError || error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale
+          : error instanceof ReceiptBusyError || error instanceof RuntimeControlChanged
             ? 60
             : MODELS_OFF_WAIT_SECONDS;
       const retryAt = new Date(Date.now() + seconds * 1000);
@@ -470,7 +469,7 @@ export async function runTranslationJob(data: { articleId: string; onDemand?: bo
   } catch (error) {
     // A paused lane only postpones the translation. The article is already analysed: afterFailure would set it back
     // to "new" and the sweep would pay for its whole analysis again (TASK-0608).
-    if (error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale)
+    if (error instanceof RuntimeControlChanged)
       return deferTranslation(data.articleId, new Date((clock.now?.() ?? new Date()).getTime() + PAUSE_WAIT_MS), "paused", data.onDemand);
     throw error;
   }
@@ -502,7 +501,7 @@ export async function runEnglishCopyJob(data: { articleId: string }, clock: JobC
     if (outcome === "written" || outcome === "ready") await refreshEnglishCopy(data.articleId);
     return { state: outcome };
   } catch (error) {
-    if (error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale)
+    if (error instanceof RuntimeControlChanged)
       return deferEnglishCopy(data.articleId, new Date((clock.now?.() ?? new Date()).getTime() + PAUSE_WAIT_MS), "paused");
     throw error;
   }
@@ -546,11 +545,9 @@ export async function runAnalysisJob(data: { articleId: string; attemptTag?: str
 }
 
 export async function registerContentJobs(boss: PgBoss, concurrency = Number(process.env.ANALYZE_CONCURRENCY || 6)) {
-  await ensureQueue(QUEUES.translate);
   await work(boss, QUEUES.translate, { localConcurrency: concurrency, pollingIntervalSeconds: 2 }, articleJobLane, (data) =>
     data.english ? runEnglishCopyJob(data) : runTranslationJob(data),
   );
-  await ensureQueue(QUEUES.analyze);
   await work(boss, QUEUES.analyze, { localConcurrency: concurrency, pollingIntervalSeconds: 2 }, articleJobLane, (data) => runAnalysisJob(data));
 }
 
@@ -559,7 +556,6 @@ export async function registerContentJobs(boss: PgBoss, concurrency = Number(pro
  * cannot succeed with the same limit, so it immediately continues on its excerpt ("unconfirmed" body).
  */
 export async function registerExtractionJobs(boss: PgBoss) {
-  await ensureQueue(QUEUES.extractBody);
   await work(boss, QUEUES.extractBody, { localConcurrency: 4, pollingIntervalSeconds: 2 }, articleJobLane, async (data) => {
     const { articleId } = data;
     if (data.presentation) {
@@ -611,7 +607,7 @@ export async function registerExtractionJobs(boss: PgBoss) {
       await queueProcessing(articleId, { step: "analyze" });
       return { state };
     } catch (error) {
-      if (error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale) return afterFailure(articleId, error, inputRevision);
+      if (error instanceof RuntimeControlChanged) return afterFailure(articleId, error, inputRevision);
       if (error instanceof CrawlObsolete) return { state: "obsolete" };
       if (error instanceof CrawlDeferred) {
         const waiting = await recordExtractDeferral(articleId, error, inputRevision);
@@ -710,7 +706,7 @@ async function resumeMaterialWaits(): Promise<number> {
       });
     } catch (error) {
       if (error instanceof SourceCollectionPaused) continue;
-      if (error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale) break;
+      if (error instanceof RuntimeControlChanged) break;
       throw error;
     }
   }
@@ -788,7 +784,7 @@ async function resumeBodyRereads(): Promise<number> {
           WHERE id=${id} AND processing_state='analyzed' AND processing_error LIKE ${`${BODY_REREAD_NOTE}%`}`;
         continue;
       }
-      if (error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale) break;
+      if (error instanceof RuntimeControlChanged) break;
       throw error;
     }
   }
@@ -849,7 +845,7 @@ async function resumeEditorialSources(): Promise<number> {
       });
     } catch (error) {
       if (error instanceof SourceCollectionPaused) continue;
-      if (error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale) break;
+      if (error instanceof RuntimeControlChanged) break;
       throw error;
     }
   }

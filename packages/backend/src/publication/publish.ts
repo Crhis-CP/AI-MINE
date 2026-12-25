@@ -21,7 +21,7 @@ import { verifiedCompanyContext } from "./reader-context.ts";
 import { articleWithdrawalHeld } from "./withdrawals.ts";
 import { manualRevisionState } from "../editorial/manual-revisions.ts";
 import { articleMaterialTooShort, originalPostAdmissionRequired, originalPostProjectionAllowed } from "../lib/original-post-admission.ts";
-import { requireRuntimeRunning, assertRuntimeControl, RuntimeControlPaused, RuntimeControlStale } from "../operations/lane-controls.ts";
+import { requireRuntimeRunning, assertRuntimeControl, RuntimeControlPaused, RuntimeControlChanged } from "../operations/lane-controls.ts";
 // Publishing: derive the public projection of one article from its material, the latest judgement,
 // manual overrides and grouping, then record selected-set changes in the sync ledger.
 // Rebuilding only re-reads stored results; it never calls a model.
@@ -1004,7 +1004,7 @@ export async function republishSource(
       if (r?.reduced) reduced += 1;
       return true;
     } catch (error) {
-      if (error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale) {
+      if (error instanceof RuntimeControlChanged) {
         deferred.add(articleId);
         return true;
       }
@@ -1131,7 +1131,7 @@ export async function repairPublicationTimes(limit = 100) {
       checked++;
       if (updated) changed++;
     } catch (error) {
-      if (error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale) return { checked, changed, waiting: true };
+      if (error instanceof RuntimeControlChanged) return { checked, changed, waiting: true };
       untimed.failed(id);
       failures.push(error);
     }

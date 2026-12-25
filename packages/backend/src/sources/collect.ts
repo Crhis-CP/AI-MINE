@@ -4,8 +4,7 @@ import {
   runtimeControlSnapshot,
   assertRuntimeControl,
   requireRuntimeRunning,
-  RuntimeControlPaused,
-  RuntimeControlStale,
+  RuntimeControlChanged,
   type RuntimeControlSnapshot,
 } from "../operations/lane-controls.ts";
 // Collection run for one source: fetch listing → filter → store material → enqueue processing.
@@ -371,7 +370,7 @@ async function collectSource(sourceId: string, opts: { force?: boolean; lane?: C
     });
     return { sourceId, status: "ok", found, created, revised };
   } catch (error) {
-    if (error instanceof SourceCollectionPaused || error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale) {
+    if (error instanceof SourceCollectionPaused || error instanceof RuntimeControlChanged) {
       await sql`UPDATE fetch_runs SET status='skipped',finished_at=now(),found_count=${z.number().int().nonnegative().parse(found)},new_count=${created},error='运行控制暂停或变化' WHERE id=${run!.id}`;
       return {
         sourceId,

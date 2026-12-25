@@ -125,7 +125,7 @@ import {
   requireRuntimeRunning,
   runtimeControlSnapshot,
   RuntimeControlPaused,
-  RuntimeControlStale,
+  RuntimeControlChanged,
   type RuntimeControlSnapshot,
 } from "../operations/lane-controls.ts";
 import {
@@ -1172,8 +1172,7 @@ const waitingError = (error: unknown) =>
   error instanceof BudgetExceededError ||
   error instanceof ReceiptBusyError ||
   error instanceof ReceiptUnknownError ||
-  error instanceof RuntimeControlPaused ||
-  error instanceof RuntimeControlStale ||
+  error instanceof RuntimeControlChanged ||
   isModelRouteWaiting(error);
 
 /**
@@ -1557,8 +1556,7 @@ export async function groupArticle(articleId: string, opts: GroupOptions = {}): 
         error instanceof BudgetExceededError ||
         error instanceof ReceiptBusyError ||
         error instanceof ReceiptUnknownError ||
-        error instanceof RuntimeControlPaused ||
-        error instanceof RuntimeControlStale ||
+        error instanceof RuntimeControlChanged ||
         isModelRouteWaiting(error);
       await failMaterialGrouping(articleId, start.input.revision, { waiting, receiptId, error: String(error) }, tx);
     });
@@ -1917,7 +1915,7 @@ async function decide(articleId: string, opts: GroupOptions, input: GroupRunInpu
       result.storyId = (await liveStory(written.storyId!)) ?? written.storyId!;
     } catch (error) {
       result.consolidationError = String(error).slice(0, 300);
-      if (error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale) {
+      if (error instanceof RuntimeControlChanged) {
         await ensureQueue(EVENT_CONTINUATIONS.consolidate, EVENT_CONTINUATION_OPTIONS);
         await enqueue(
           EVENT_CONTINUATIONS.consolidate,
@@ -1935,7 +1933,7 @@ async function decide(articleId: string, opts: GroupOptions, input: GroupRunInpu
       result.rematched = await rematchSignals(articleId, reportText(title, an.summary_zh));
     } catch (error) {
       result.rematchError = String(error).slice(0, 300);
-      if (error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale) {
+      if (error instanceof RuntimeControlChanged) {
         await ensureQueue(EVENT_CONTINUATIONS.rematch, EVENT_CONTINUATION_OPTIONS);
         await enqueue(EVENT_CONTINUATIONS.rematch, { lane: "news", articleId }, { singletonKey: articleId, startAfter: 60 });
       }
