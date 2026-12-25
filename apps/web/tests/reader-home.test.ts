@@ -641,6 +641,31 @@ test("a day folded away from part-way down keeps its name where it was, and the 
     });
 });
 
+test("older days that were not read: a press on 重试 is answered at once, also while the page is trying again by itself", async () => {
+  await onScreen(390, PHONE, async (page) => {
+    await open(page, "/");
+    state.failing.add("/api/v3/timeline");
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const retry = page.getByRole("button", { name: "重试" });
+    await expect(retry).toHaveAttribute("aria-busy", "false");
+    state.failing.clear();
+    let answer = () => {};
+    const slow = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route("**/api/v3/timeline?*", async (route) => {
+      await slow;
+      await route.continue();
+    });
+    await page.waitForRequest("**/api/v3/timeline?*");
+    await expect(retry).toHaveAttribute("aria-busy", "false");
+    await retry.tap();
+    await expect(page.getByRole("button", { name: "正在加载" })).toHaveAttribute("aria-busy", "true");
+    answer();
+    await expect(page.getByText(END)).toBeVisible();
+  });
+});
+
 test("five sections, 追踪 and the menu; the news is named once and switched inside (TASK-0946)", { timeout: 60_000 }, async () => {
   /** The navigation as a reader finds it: what is shown, where it leads and what is lit. */
   const shell = (page: Page) =>

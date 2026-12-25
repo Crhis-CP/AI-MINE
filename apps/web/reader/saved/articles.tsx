@@ -3,24 +3,24 @@
 // a failed read says so and can be tried again. Pressing a bookmark takes the save away and leaves the row where it is,
 // hollow, until the page is left: a wrong press is put right by pressing again.
 import { useRef } from "react";
-import { type LocalStarredItem, markRead, type SaveResult, useReadSet, useStarred } from "../lib/local-state.ts";
+import { type LocalStarredItem, markRead, useReadSet, useStarred } from "../lib/local-state.ts";
 import { fill, type Locale, localizedPath, wordsFor } from "../i18n/locale.ts";
 import { glide } from "../lib/motion.ts";
 import { BANNER_BUTTON, Banner } from "../parts/banner.tsx";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
-import { keepWords } from "../parts/keep.tsx";
+import { keepWords, useTold } from "../parts/keep.tsx";
 import { Link } from "../parts/link.tsx";
 import { Said } from "../parts/said.tsx";
 import { Bookmark } from "../parts/motion.tsx";
 import { ACTION } from "../parts/phone-actions.tsx";
-import { useSay, useStanding } from "../parts/toast.tsx";
+import { useStanding } from "../parts/toast.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { Count } from "../tracking/board.tsx";
-import { savedPage } from "./fresh.ts";
+import { goOn, savedPage } from "./fresh.ts";
 import { groupSaved, savedArticles } from "./list.ts";
 import { type Entry, useSavedContent } from "./reads.ts";
-import { putBack, removeAll } from "./undo.ts";
-import { type SavedWords, savedWords, storeMessage } from "./words.ts";
+import { putBack, takeAway } from "./undo.ts";
+import { type SavedWords, savedWords } from "./words.ts";
 
 const CARD = "card divide-y divide-line-soft overflow-hidden lg:max-w-[960px]";
 
@@ -134,8 +134,8 @@ export function ArticlesWaiting() {
 
 export function Articles({ locale }: { locale: Locale }) {
   const words = savedWords(locale),
-    { undo, retry } = wordsFor(locale);
-  const say = useSay();
+    { retry } = wordsFor(locale);
+  const tell = useTold();
   const saved = savedArticles(useStarred());
   const read = useReadSet();
   // Every reference seen during this visit, as it was first seen: a save taken away stays in its place, and one
@@ -161,20 +161,16 @@ export function Articles({ locale }: { locale: Locale }) {
   const missed = fill(words.unknown, { count: unknown.length });
   useStanding(!unknown.length || none ? null : busy ? { text: words.loading } : { text: missed, alert: true, action: { label: retry, act: again } });
 
-  const refused = (result: SaveResult) => {
-    if (!result.ok) say(storeMessage(result.message, locale), { alert: true });
-    return !result.ok;
-  };
   const onKeep = (ref: LocalStarredItem) => {
-    const back = () => refused(putBack([ref]));
-    if (!kept.has(ref.id)) return back() || say(keepWords(locale).saved);
-    if (!refused(removeAll([ref]))) say(keepWords(locale).notSaved, { action: { label: undo, act: back } });
+    if (!kept.has(ref.id)) return tell(putBack([ref]), keepWords(locale).saved);
+    const { result, back } = takeAway([ref]);
+    tell(result, keepWords(locale).notSaved, back);
   };
-  const onRemove = () =>
-    glide(savedPage(), () => {
-      if (!refused(removeAll(gone)))
-        say(fill(words.removed, { count: gone.length }), { action: { label: undo, act: () => glide(savedPage(), () => refused(putBack(gone))) } });
-    });
+  const onRemove = () => {
+    const { result, back } = glide(savedPage(), () => takeAway(gone));
+    goOn();
+    tell(result, fill(words.removed, { count: gone.length }), () => glide(savedPage(), back));
+  };
   // Nothing to draw and nothing to report: also after the last unavailable save was removed.
   const empty = none && gone.length === 0 && unknown.length === 0;
   return (

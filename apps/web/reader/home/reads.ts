@@ -9,7 +9,8 @@ import type { ListItem } from "../feed/card.tsx";
 import { type V3Shapes, v3Shapes } from "../lib/shapes.ts";
 import { useRetrying } from "../shell/Offline.tsx";
 
-async function read<T>(path: string, shapeIn: (shapes: V3Shapes) => { parse(value: unknown): T }, signal?: AbortSignal): Promise<T> {
+async function read<T>(path: string, shapeIn: (shapes: V3Shapes) => { parse(value: unknown): T }, leaving?: AbortSignal): Promise<T> {
+  const signal = AbortSignal.any([...(leaving ? [leaving] : []), AbortSignal.timeout(15_000)]);
   const [response, shapes] = await Promise.all([apiFetch(path, { signal, baseUrl: window.location.origin }), v3Shapes()]);
   if (!response.ok) throw new Error(String(response.status));
   return shapeIn(shapes).parse(await response.json());

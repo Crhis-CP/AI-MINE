@@ -237,19 +237,21 @@ export function usePicks({
     /** `quiet`: tried again by itself, which nobody needs to hear of until it works. */
     async (quiet = false) => {
       const s = stateRef.current;
-      if (!s.nextCursor || pageRequest.current) return;
-      const key = filterQuery(filters);
-      const initialVersion = lastInitial.current;
-      const controller = new AbortController();
-      pageRequest.current = controller;
-      const current = () => lastFilterKey.current === key && lastInitial.current === initialVersion && !controller.signal.aborted;
+      if (!s.nextCursor) return;
+      // Also when it is under way by itself: from now on somebody waits for it.
       if (!quiet) {
         setLoading(true);
         setFailed(false);
       }
+      if (pageRequest.current) return;
+      const key = filterQuery(filters);
+      const initialVersion = lastInitial.current;
+      const controller = new AbortController();
+      pageRequest.current = controller;
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
+      const current = () => lastFilterKey.current === key && lastInitial.current === initialVersion && !controller.signal.aborted;
       try {
-        const read = (cursor?: string) =>
-          apiFetch(`/api/v3/timeline?${filterQuery(filters, { cursor })}`, { signal: controller.signal, baseUrl: window.location.origin });
+        const read = (cursor?: string) => apiFetch(`/api/v3/timeline?${filterQuery(filters, { cursor })}`, { signal, baseUrl: window.location.origin });
         const [first, { V3Timeline }] = await Promise.all([read(s.nextCursor), v3Shapes()]);
         let res = first;
         // The cursor no longer fits: start over from the head.
@@ -260,10 +262,7 @@ export function usePicks({
         const seen = new Set(again ? [] : stateRef.current.cards.map((c) => c.key));
         const added = page.cards.filter((c) => !seen.has(c.key));
         // What stands beside the rows comes with them, so a row never changes under the reader's eyes.
-        const [quotes, events] = await Promise.all([
-          readQuotes(added, controller.signal),
-          readEvents(added, eventsRef.current, today, controller.signal).catch(() => NO_EVENTS),
-        ]);
+        const [quotes, events] = await Promise.all([readQuotes(added, signal), readEvents(added, eventsRef.current, today, signal).catch(() => NO_EVENTS)]);
         if (!current()) return;
         setFailed(false);
         setQuotes((old) => ({ ...old, ...quotes }));

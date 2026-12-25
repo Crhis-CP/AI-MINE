@@ -1179,7 +1179,7 @@ test("saved references import/export and partial refresh preserve usable content
       // save, backup and import in one place.
       await page.goto(`${origin}/starred`);
       const row = (id: string) => page.locator(`[data-saved-row="${id}"]`);
-      const said = page.locator("[data-saved-unknown], .foot-line > span");
+      const said = page.locator("[data-saved-unknown], .foot-line span");
       await expect(row("fixture-a")).toContainText("可核对的矿业动态");
       await page.locator("[data-saved-device] input[type=file]").setInputFiles({
         name: "saved.json",

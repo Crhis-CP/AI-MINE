@@ -40,7 +40,7 @@ export function Fold({
       <h2
         id={id}
         data-glide={id}
-        className={`sticky top-[var(--phone-bar-offset,0px)] z-20 -mx-4 bg-bg pl-4 lg:-mx-1 lg:pl-1 ${room ? "pr-[132px]" : "pr-4 lg:pr-1"}`}
+        className={`sticky top-[var(--phone-bar-offset,0px)] z-20 -mx-4 bg-bg pl-4 lg:-mx-1 lg:pl-1 ${room ? "pr-[132px] [:lang(en)_&]:pr-[156px]" : "pr-4 lg:pr-1"}`}
       >
         <button
           type="button"
@@ -54,7 +54,11 @@ export function Fold({
           <span className="num text-[22px] font-bold leading-7 text-ink">{title}</span>
           <span className="flex items-center gap-x-2.5">
             {note && <span className="num text-[15px] font-normal leading-[22px] text-ink-3">{note}</span>}
-            <Icon name="chevronDown" size={16} className={`text-ink-4 turn group-hover:text-ink noscript:hidden ${open ? "" : "-rotate-90"}`} />
+            <Icon
+              name="chevronDown"
+              size={16}
+              className={`text-ink-4 turn group-hover:text-ink noscript:hidden ${room ? "[:lang(en)_&]:max-[339px]:hidden" : ""} ${open ? "" : "-rotate-90"}`}
+            />
           </span>
         </button>
       </h2>

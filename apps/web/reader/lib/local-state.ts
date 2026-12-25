@@ -193,14 +193,17 @@ export function isStarred(id: string, type: LocalStarredItem["type"] = "item"): 
   return getStarred().some((ref) => ref.type === type && ref.id === id);
 }
 
-export function toggleStar(item: { id: string; type?: LocalStarredItem["type"] }): SaveResult {
+/** `savedAt`: when it had been saved before, for one that is put back; the list is newest first. */
+export function toggleStar(item: { id: string; type?: LocalStarredItem["type"]; savedAt?: string }): SaveResult {
   if (!ID_PATTERN.test(item.id)) return { ok: false, message: "这条收藏的地址无效。" };
   if (unreadableList(KEYS.starred)) return { ok: false, message: "已有收藏数据无法读取，暂不覆盖。" };
   const list = getStarred(),
     type = item.type ?? "item";
   const exists = list.some((s) => s.id === item.id && s.type === type);
   if (!exists && list.length >= STARRED_LIMIT) return { ok: false, message: `最多收藏${STARRED_LIMIT}条，请先移除一些收藏。` };
-  const next = exists ? list.filter((s) => s.id !== item.id || s.type !== type) : [{ type, id: item.id, savedAt: new Date().toISOString() }, ...list];
+  const next = exists
+    ? list.filter((s) => s.id !== item.id || s.type !== type)
+    : [{ type, id: item.id, savedAt: item.savedAt ?? new Date().toISOString() }, ...list].sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt));
   if (!writeRaw(KEYS.starred, JSON.stringify(next))) return { ok: false, message: STORAGE_ERROR };
   invalidate(KEYS.starred);
   return { ok: true, added: !exists };

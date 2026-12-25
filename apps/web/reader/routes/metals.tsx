@@ -10,7 +10,6 @@ import { data, useLocation } from "react-router";
 import { type MetalPrices, schemas as publicSchemas } from "@amp/contracts/http/public";
 import { markDegraded } from "../../shared/cache.server.ts";
 import { apiFetch } from "../../shared/http.ts";
-import { useEntrance } from "../../shared/hydration.ts";
 import { EmptyState, PillTabs } from "../feed/ui.tsx";
 import { feedWords } from "../feed/words.ts";
 import { fill, type Locale, localeOf, localizedPath } from "../i18n/locale.ts";
@@ -42,6 +41,7 @@ import {
 } from "../metals/quotes.ts";
 import { type MetalWords, metalWords } from "../metals/words.ts";
 import { Link } from "../parts/link.tsx";
+import { Brought } from "../parts/brought.tsx";
 import { Collapse } from "../parts/motion.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { useMending } from "../shell/Offline.tsx";
@@ -291,12 +291,6 @@ function QuoteInfo({ prices, words, quote }: View & { quote: Quote }) {
       )}
     </div>
   );
-}
-
-/** What another quote brings comes up where the last one's stood; what the page came with simply is there. */
-function Brought({ className = "", children }: { className?: string; children: ReactNode }) {
-  const later = useEntrance();
-  return <div className={`${later ? "fade-in" : ""} ${className}`}>{children}</div>;
 }
 
 /** The parts under one another carry `data-glide`: where another quote has fewer or more of them, the rest move up or down. */

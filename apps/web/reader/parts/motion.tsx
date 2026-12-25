@@ -97,7 +97,7 @@ export function Bookmark({ on, size }: { on: boolean; size: number }) {
 }
 
 /** Lets `el` go on from the width it has now, or from `from` when it stands still, to the width of what it holds. */
-function widen(el: HTMLElement, running: RefObject<Animation | null>, from: number) {
+export function widen(el: HTMLElement, running: RefObject<Animation | null>, from: number) {
   const start = running.current?.playState === "running" ? el.getBoundingClientRect().width : from;
   running.current?.cancel();
   const end = el.getBoundingClientRect().width;

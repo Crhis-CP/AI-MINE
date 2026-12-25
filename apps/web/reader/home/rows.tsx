@@ -4,7 +4,6 @@
 // reader has opened in list.ts.
 import { memo, type ReactNode, useLayoutEffect, useRef } from "react";
 import { beijingDate, beijingTime } from "@amp/contracts/time";
-import { useEntrance } from "../../shared/hydration.ts";
 import { markRead } from "../lib/local-state.ts";
 import { type Card, categoryName, dayOnly, foldsReports, soleCredit } from "../feed/card.tsx";
 import { type GroupFilters, GroupSources } from "../feed/groups.tsx";
@@ -20,6 +19,7 @@ import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { IntentLink } from "../parts/link.tsx";
 import { Fold, OpenRow, ROW_CARD, ROWS } from "../parts/list.tsx";
 import { useMore } from "../parts/more.tsx";
+import { Brought } from "../parts/brought.tsx";
 import { Swap } from "../parts/motion.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { SECTION } from "../story/sections.ts";
@@ -355,14 +355,12 @@ export function Counted({ n, say }: { n: number; say: (n: number) => string }) {
 /** `room`: the switch that leaves out what was read stands beside this day's name. */
 export function DayBlock({ title, note, room, ...rows }: { title: ReactNode; note: ReactNode; room: boolean } & Parameters<typeof Rows>[0]) {
   const { block, picks } = rows;
-  // A page that was waited for comes in as a whole.
-  const came = useEntrance();
   return (
-    <div className={came ? "fade-in" : undefined}>
+    <Brought>
       <Fold title={title} note={note} room={room} open={!picks.choices.collapsed.includes(block.day)} onToggle={() => picks.toggleDay(block.day)}>
         <Rows {...rows} />
       </Fold>
-    </div>
+    </Brought>
   );
 }
 

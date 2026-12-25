@@ -616,6 +616,25 @@ test("a reader who tracks nothing is told where to begin; one who saved only art
     assert.equal(flat(await empty.innerText()), flat(`${words.emptyTitle} ${words.emptyBody} ${words.emptyAction}`));
     assert.equal(await empty.getByRole("link").getAttribute("href"), locale === "en" ? "/en" : "/");
     assert.equal(await page.locator("[data-column], [data-board-waiting]").count(), 0);
+    // The first one tracked, in another tab: until it has been read the board shows that it is coming.
+    let answer = () => {};
+    const slow = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route("**/api/v3/stories?*", async (route) => {
+      await slow;
+      await route.continue();
+    });
+    await page.evaluate(
+      (list) => {
+        localStorage.setItem("amp-starred-items", list);
+        window.dispatchEvent(new StorageEvent("storage", { key: "amp-starred-items" }));
+      },
+      JSON.stringify([saved(WAITING.publicId, 1)]),
+    );
+    await expect(page.locator("[data-board-waiting]")).toBeVisible();
+    answer();
+    await card(page, WAITING).waitFor();
     await done();
   }
   const { page, asked, askedLaws, done } = await open(1440, { stars: [saved("newsA", 4, "item")], tracking: null });
@@ -624,6 +643,13 @@ test("a reader who tracks nothing is told where to begin; one who saved only art
   assert.equal(await headline(page), savedWords("zh").headline);
   await page.waitForTimeout(1_800);
   assert.deepEqual([asked, askedLaws], [[], []], "nothing tracked, nothing asked about");
+  // The half the page opened on stays when the last of it is taken away: the row is there to be put back.
+  const bookmark = page.locator('[data-saved-row="newsA"] button');
+  await bookmark.click();
+  await expect(bookmark).toHaveAttribute("aria-pressed", "false");
+  assert.equal(await headline(page), savedWords("zh").headline);
+  await bookmark.click();
+  assert.deepEqual(await stars(page), ["newsA"]);
   await done();
 });
 
@@ -689,6 +715,35 @@ test("other pages show how many have changed, asked at most once in ten minutes,
     await done();
   };
   await Promise.all([shows("/about", 1440), shows("/en/about", 390), silent("/about")]);
+});
+
+test("what a press on 已在追踪 took away comes back as it was, by 撤销 and by a second press", { timeout: 30_000 }, async () => {
+  for (const [width, locale, tracked, track] of [
+    [1440, "zh", "已在追踪", storyWords("zh").track],
+    [390, "en", "Tracking", storyWords("en").track],
+  ] as const) {
+    const { page, done } = await open(width);
+    await page.goto(address(locale, `/story/${DONE.publicId}`), { waitUntil: "networkidle" });
+    const held = () =>
+      page.evaluate((id) => {
+        const list = JSON.parse(localStorage.getItem("amp-starred-items")!) as Ref[];
+        return [list.find((ref) => ref.id === id), JSON.parse(localStorage.getItem("amp-tracking-v1")!).marks[id]];
+      }, DONE.publicId);
+    const before = await held();
+    assert.equal(before[0].savedAt, RETURNING.stars.find((ref) => ref.id === DONE.publicId)!.savedAt);
+    assert.ok(before[1].done);
+    const on = page.getByRole("button", { name: tracked, exact: true }),
+      off = page.getByRole("button", { name: track, exact: true });
+    for (const back of [page.locator(".foot-line").getByRole("button", { name: wordsFor(locale).undo }), off]) {
+      await on.click();
+      await expect(off).toHaveAttribute("aria-pressed", "false");
+      assert.ok(!(await stars(page)).includes(DONE.publicId));
+      await back.click();
+      await expect(on).toHaveAttribute("aria-pressed", "true");
+      assert.deepEqual(await held(), before);
+    }
+    await done();
+  }
 });
 
 test("the event page tracks the event from the step it stands at, and stops", { timeout: 30_000 }, async () => {
