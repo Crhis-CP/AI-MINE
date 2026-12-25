@@ -1,10 +1,9 @@
 import { tag } from "./setup.ts";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { createHash } from "node:crypto";
 import { closeDb, sql } from "@amp/backend/db";
 import { saveSourcePolicy, readSourceDateContext } from "@amp/backend/admin/sources";
-import { upsertMaterial, updateMaterialSourceDate, compactDateObservations } from "@amp/backend/content/materials";
+import { upsertMaterial, updateMaterialSourceDate } from "@amp/backend/content/materials";
 import { observeSourceDate } from "../packages/backend/src/sources/date-extraction.ts";
 import { sourceDateConfigHash } from "@amp/backend/sources/config-keys";
 import { sourcePolicyExample } from "./permission-fixture.ts";
@@ -154,51 +153,5 @@ test("a delayed different observation cannot overtake a later deduplicated obser
   // Permission, configuration and explicit version checks still protect the material.
   await sql`UPDATE sources SET enabled=false WHERE id=${f.sourceId}`;
   await assert.rejects(f.send("2026-10-02", 4, 1), /configuration/);
-  assert.deepEqual(await f.state(), state);
-});
-
-test("compaction is read-only by default and preserves every run boundary plus the current pointer", async () => {
-  const f = await fixture();
-  await f.send("2026-10-01", 1, 0);
-  await f.send("2026-10-02", 4, 1);
-  const originals = await f.observations(),
-    ids: string[] = [];
-  await sql`UPDATE articles SET source_date_observation_id=null WHERE id=${f.articleId}`;
-  await sql`DELETE FROM content.source_date_observations WHERE article_id=${f.articleId}`;
-  await sql`DELETE FROM content.source_date_observation_seen WHERE article_id=${f.articleId}`;
-  for (const [i, kind] of [0, 0, 0, 1, 0, 0, 0].entries()) {
-    const old = originals[kind]!,
-      id = createHash("sha256").update(`${f.articleId}:${i}`).digest("hex");
-    ids.push(id);
-    const row = {
-      ...old,
-      id,
-      observation_id: `legacy-${i}`,
-      observed_at: at(i + 1),
-      created_at: at(i + 1),
-      observation: sql.json(old.observation),
-      result: sql.json(old.result),
-    };
-    await sql`INSERT INTO content.source_date_observations ${sql(row)}`;
-  }
-  await sql`UPDATE articles SET source_date_observation_id=${ids[1]!} WHERE id=${f.articleId}`;
-  const before = await f.observations(),
-    state = await f.state();
-  const preview = await compactDateObservations(sql);
-  const planned = preview.materials.find((row) => row.articleId === f.articleId)!;
-  assert.deepEqual([planned.before, planned.after, planned.removable], [7, 7, 1]);
-  assert.ok(planned.bytes > 0);
-  assert.deepEqual(await f.observations(), before);
-  assert.equal((await f.seen()).length, 0);
-  const applied = (await compactDateObservations(sql, { apply: true })).materials.find((row) => row.articleId === f.articleId)!;
-  assert.deepEqual([applied.before, applied.after, applied.removable], [7, 6, 1]);
-  assert.deepEqual(
-    (await f.observations()).map((row) => row.id),
-    ids.filter((_id, i) => i !== 5),
-  );
-  assert.deepEqual(await f.state(), state);
-  assert.equal((await f.seen())[0]!.last_observed_at.getTime(), at(7).getTime());
-  assert.equal((await compactDateObservations(sql, { apply: true })).removableRows, 0);
-  assert.equal((await f.send("2026-10-03", 6, 2)).sourceDateOutcome, "stale");
   assert.deepEqual(await f.state(), state);
 });

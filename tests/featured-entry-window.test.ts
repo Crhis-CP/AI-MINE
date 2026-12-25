@@ -1,12 +1,11 @@
 // Featured entrance window (CHRIS 2026-10-10): three Beijing calendar months by archive date.
-// Older picks leave the homepage list and keep the 精选 mark on 全部矿业动态. Daily issues are not rewritten.
+// Older picks leave the homepage list and keep the 精选 mark on 全部矿业动态.
 import { tag } from "./setup.ts";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { after, test } from "node:test";
 import { addCalendarMonths, beijingMidnight } from "@amp/contracts/time";
 import { closeDb, sql } from "@amp/backend/db";
-import { featuredEntryCondition, listedCondition } from "../packages/backend/src/publication/items.ts";
+import { listedCondition } from "../packages/backend/src/publication/items.ts";
 import { loadTimeline } from "@amp/backend/publication/timeline";
 import { loadPool } from "@amp/backend/publication/pool";
 
@@ -24,14 +23,6 @@ test("three calendar months clamp the day and use Beijing dates", () => {
   assert.equal(addCalendarMonths("2024-03-31", -1), "2024-02-29");
   assert.equal(addCalendarMonths("2026-01-15", -1), "2025-12-15");
   assert.equal(cutoff.toISOString(), "2026-07-09T16:00:00.000Z");
-});
-
-test("the homepage query uses the window and daily composition does not", () => {
-  const timeline = readFileSync(new URL("../packages/backend/src/publication/timeline.ts", import.meta.url), "utf8");
-  const compose = readFileSync(new URL("../packages/backend/src/reports/compose.ts", import.meta.url), "utf8");
-
-  assert.match(timeline, /selectedCondition/);
-  assert.doesNotMatch(compose, /featuredEntryCondition|addCalendarMonths/);
 });
 
 async function item(name: string, timeline: Date, discovered: Date) {
@@ -52,15 +43,6 @@ test("picks older than three Beijing months leave the featured entrance and stay
   await item("cutoff-day", cutoff, recentCrawl);
   await item("day-before", new Date(cutoff.getTime() - 86_400_000), recentCrawl);
   await item("archive-2020", new Date("2020-03-01T00:00:00.000Z"), recentCrawl);
-
-  const featured = await sql<{ title: string }[]>`
-    SELECT p.title FROM publications p
-    WHERE p.source_id = ${SOURCE} AND ${featuredEntryCondition(NOW)}
-    ORDER BY p.title`;
-  assert.deepEqual(
-    featured.map((row) => row.title),
-    ["cutoff-day", "inside"],
-  );
 
   const listed = await sql<{ title: string; selected: boolean }[]>`
     SELECT p.title, p.selected FROM publications p
@@ -87,17 +69,4 @@ test("picks older than three Beijing months leave the featured entrance and stay
   const inPool = new Map(pool.items.map((entry) => [entry.title, entry.selected]));
   assert.equal(inPool.get("archive-2020"), true);
   assert.equal(inPool.get("day-before"), true);
-
-  const dailyStart = new Date("2026-10-09T00:00:00.000Z");
-  const dailyEnd = new Date("2026-10-10T00:00:00.000Z");
-  const [daily] = await sql<{ n: number }[]>`
-    SELECT count(*)::int AS n FROM publications p
-    WHERE p.source_id = ${SOURCE}
-      AND p.title = 'archive-2020'
-      AND p.visibility = 'public' AND p.selected AND NOT p.backfill
-      AND (
-        (p.visible_after <= p.timeline_at AND p.timeline_at >= ${dailyStart} AND p.timeline_at < ${dailyEnd})
-        OR (p.visible_after > p.timeline_at AND p.visible_after >= ${dailyStart} AND p.visible_after < ${dailyEnd})
-      )`;
-  assert.equal(daily?.n, 0);
 });

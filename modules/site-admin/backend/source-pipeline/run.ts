@@ -170,7 +170,7 @@ async function startTrial(row: Row, attempt: Attempt, probe: unknown, repair = f
         interval_minutes: 60,
         first_party: row.hint.first_party ?? defaults.first_party,
         tags: [...new Set([row.country, row.region])],
-        // News full text on our own pages, no redistribution (Owner 2026-11-07, as source-intake.ts).
+        // News full text on our own pages, no redistribution (Owner 2026-11-07).
         site_fulltext: true,
         syndicate_fulltext: false,
         permission_scope: {

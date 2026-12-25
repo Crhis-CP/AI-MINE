@@ -8,7 +8,7 @@ import type { ReadMatcherValues } from "./mentions.ts";
 // items through these functions; visibility, release gate and body licences are applied here.
 import { categoryFilterKeys, isCategoryFilterKey, toPublicApiCategory, type CategoryFilterKey, type ChannelKey } from "@amp/contracts/taxonomy";
 import { LEGACY_MINING_CATEGORY_KEYS, LEGACY_MINING_CATEGORY_TARGETS, isLegacyMiningCategoryKey } from "@amp/contracts/mining-taxonomy";
-import { addCalendarMonths, addDays, beijingDate, beijingMidnight } from "@amp/contracts/time";
+import { addDays, beijingMidnight } from "@amp/contracts/time";
 import { AUTOMATIC_BACKFILL_REASONS } from "../content/timeline.ts";
 import type { XPostData } from "../content/materials.ts";
 import type { FeedItemSummary, ItemSummary, SourceKind } from "@amp/contracts/site";
@@ -177,15 +177,6 @@ export function listedCondition(now: Date) {
 /** Selected set: the 精选 mark, 全部矿业动态, topics, v1 selected mode, RSS and daily issues. No age window. */
 export function selectedCondition(now: Date) {
   return sql`p.visibility = 'public' AND ${originalPostAdmissionCondition()} AND p.eligible AND ${confirmedSelected()} AND p.visible_after <= ${now}`;
-}
-
-/**
- * Homepage featured list and its category tabs. Three Beijing calendar months, by the article's
- * archive date (`timeline_at`), not the crawl time. Older picks leave this entrance only.
- */
-export function featuredEntryCondition(now: Date) {
-  const start = beijingMidnight(addCalendarMonths(beijingDate(now), -3));
-  return sql`${selectedCondition(now)} AND p.timeline_at >= ${start}`;
 }
 
 export function channelCondition(channel: ChannelKey | null | undefined) {
@@ -550,13 +541,6 @@ export async function readGroupingEvidencePublications(articleIds: string[], db:
     FROM publications p WHERE article_id=ANY(${articleIds}::text[])`;
 }
 
-/** The title and summary of each publication, whatever its state: the text event recall compares (events/relate.ts reportText). */
-export async function readGroupingReportTexts(articleIds: string[], db: Db = sql) {
-  if (!articleIds.length) return [];
-  return db<{ article_id: string; title: string; summary: string | null }[]>`
-    SELECT article_id,title,summary FROM publications WHERE article_id=ANY(${articleIds}::text[])`;
-}
-
 /**
  * News items whose public title contains one of the given LIKE patterns, by original time since `since`:
  * the publication side of document-identity recall (events/group.ts). Titles only, no text or state.
@@ -566,24 +550,6 @@ export async function readDocumentTitleMatches(patterns: string[], since: Date, 
   return db<{ article_id: string; title: string; original_title: string | null }[]>`SELECT p.article_id,p.title,p.original_title FROM publications p
     WHERE p.timeline_at>${since} AND (p.title LIKE ANY(${patterns}::text[]) OR p.original_title LIKE ANY(${patterns}::text[]))
     ORDER BY p.timeline_at DESC,p.article_id LIMIT ${limit}`;
-}
-
-/**
- * The selected cards readers were first shown after `since`, the latest `limit` of them, each with the live story it
- * belongs to: what story convergence reads to look for two stories about one event (pipeline/events/converge.ts).
- * A card is a selected report readers see in the selected list: it holds a seat, or stands in for a seat the
- * admission gate hides (admissionReplacementSeats). The other selected reports of a fact are not read.
- * shown_at is the first public time, or the archive time of a row published before that time was recorded.
- */
-export async function readStoryKeyCards(since: Date, now: Date, limit: number, db: Db = sql) {
-  const replacements = await admissionReplacementSeats(now, db);
-  return db<
-    { article_id: string; story_id: number; title: string; summary: string | null; original_title: string | null; source_id: string; shown_at: Date }[]
-  >`
-    SELECT p.article_id,p.story_id,p.title,p.summary,p.original_title,p.source_id,coalesce(p.first_public_at,p.timeline_at) AS shown_at
-    FROM publications p JOIN stories st ON st.id=p.story_id AND st.merged_into IS NULL
-    WHERE ${selectedCondition(now)} AND (p.seat OR p.article_id=ANY(${replacements}::text[])) AND coalesce(p.first_public_at,p.timeline_at)>${since}
-    ORDER BY shown_at DESC,p.article_id LIMIT ${limit}`;
 }
 
 export interface GroupingSelectionSnapshot extends Partial<RepresentativeIdentity> {
@@ -756,4 +722,11 @@ export async function freshnessRows(start: Date, end: Date): Promise<FreshnessRo
     FROM publications p JOIN articles a ON a.id = p.article_id JOIN sources s ON s.id = p.source_id
     WHERE s.lane = 'news' AND p.first_public_at >= ${start} AND p.first_public_at < ${end}`;
   return rows.map((r) => ({ sourceAt: sourceMoment(r.source_time), discoveredAt: r.discovered_at, publicAt: r.first_public_at, imported: r.imported }));
+}
+
+/** Selected items found between two times and still public or held back, for the weekly source report. */
+export async function weeklySelectedCount(since: Date, until: Date) {
+  const [row] = await sql<{ count: number }[]>`SELECT count(*)::int AS count FROM publications
+    WHERE selected AND visibility<>'withdrawn' AND discovered_at BETWEEN ${since} AND ${until}`;
+  return row!.count;
 }

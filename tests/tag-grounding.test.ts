@@ -2,8 +2,7 @@
 // 智利 Chuquicamata 铜矿》 under 紫金矿业 although its original never names Zijin.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { regroundedProjection } from "../packages/backend/src/publication/publish.ts";
-import { groundTags, groundingText, tagGrounded, ungroundedFilterHits } from "../packages/backend/src/publication/tag-grounding.ts";
+import { groundTags, groundingText, tagGrounded } from "../packages/backend/src/publication/tag-grounding.ts";
 import { mentionByTag, textHits } from "../packages/backend/src/publication/mentions.ts";
 
 const gates = groundingText([
@@ -60,15 +59,6 @@ test("Spanish and Portuguese aluminium are both found (Codex review #380)", () =
   assert.equal(tagGrounded("铝", "A produção de alumínio aumentou.", "pt"), true);
 });
 
-test("the filter audit finds a company or mineral that only the AI copy names (TASK-0589)", () => {
-  // The AI summary in the search text says 紫金矿业 although the Spanish original never does; copper is named (cobre).
-  const search = "比尔·盖茨私人访问智利 Chuquicamata 铜矿 紫金矿业 同类项目 Reporte Minero";
-  assert.deepEqual(ungroundedFilterHits(search, ["铜"], gates, "es"), ["紫金矿业"]);
-  assert.deepEqual(ungroundedFilterHits("Codelco 铜矿", ["铜", "entity:codelco"], gates, "es"), [], "named in the material: nothing to report");
-  assert.deepEqual(ungroundedFilterHits("锂 价格", [], "Proyecto de cobre en Catamarca", "es"), ["锂"], "a mineral only the copy names");
-  assert.deepEqual(ungroundedFilterHits("锂 价格", [], "Медь подорожала", "ru"), [], "an uncovered language cannot prove a mineral absent");
-});
-
 test("dry-run review 2026-11-08: trade words and single-commodity companies keep a correct mineral tag", () => {
   assert.equal(tagGrounded("铁", "SSAB tops profit expectations as EU import curbs boost steel prices", "en"), true);
   assert.equal(tagGrounded("铁矿石", "World Steel cuts 2026 demand outlook", "en"), false, "iron ore stays strict");
@@ -82,19 +72,6 @@ test("dry-run review 2026-11-08: trade words and single-commodity companies keep
   assert.equal(tagGrounded("铜", "Universidad de Atacama lanza doctorado en minería sostenible", "es"), false);
   assert.equal(tagGrounded("金", "Barrick names a new chief financial officer", "en"), true);
   assert.equal(tagGrounded("锂", "Barrick names a new chief financial officer", "en"), false);
-});
-
-test("the audit checks what the filters still show after the clean-up, not the removals subtracted (Codex review #390)", () => {
-  // The original names copper only; the stored tags add lithium and the AI summary says 锂价上涨. The clean-up removes
-  // the 锂 tag and its own search word, but the summary's 锂价上涨 stays, so the lithium filter still shows the item.
-  const text = "Codelco eleva su producción de cobre";
-  const row = { tags: ["铜", "锂"], search_text: "智利 铜 产量 锂价上涨 锂", subjects: [], manual_tags: false, language: "es" };
-  const after = regroundedProjection(row, text);
-  assert.deepEqual(after.tags, ["铜"]);
-  assert.equal(after.searchText, "智利 铜 产量 锂价上涨");
-  assert.deepEqual(ungroundedFilterHits(after.searchText, after.tags, text, "es"), ["锂"]);
-  const clean = regroundedProjection({ ...row, search_text: "智利 铜 产量 锂" }, text);
-  assert.deepEqual(ungroundedFilterHits(clean.searchText, clean.tags, text, "es"), [], "nothing left once the tag word was the only mention");
 });
 
 test("filter audit 2026-11-08: everyday words with a metal character do not put a story under that metal (TASK-0592)", () => {

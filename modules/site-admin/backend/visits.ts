@@ -45,13 +45,6 @@ const MAX_PATH_NETWORKS = 50_000;
 /** Page views one client (address and browser) may add per minute. */
 const PER_CLIENT_PER_MINUTE = 60;
 /**
- * A page view is one client opening one page on one Beijing day (TASK-1001; TASK-0638 folded only repeats within 30
- * minutes). Reloads, a tab left open, a reader coming back in the evening, or an automated client that runs the page
- * in a loop add nothing more that day, so one article's count is how many readers opened it, never more than the
- * day's total. Owner 2026-12-08: one article showed thousands of views, more than the site's clicks.
- */
-export const COUNTING_RULE = "per-client-page-day";
-/**
  * Different pages one client may add in one Beijing day. Past it the client is reading like a machine (a reader does
  * not open a hundred articles a day) and adds no more views that day; its visitor still counts.
  */
@@ -75,7 +68,7 @@ const dayPaths = new Map<string, Set<string>>();
 const pathNetworks = { day: "", counts: new Map<string, number>() };
 const clientMinute = { minute: -1, counts: new Map<string, number>() };
 /**
- * The day's counted (client, page) pairs and each client's number of pages, for COUNTING_RULE and PAGES_PER_CLIENT_PER_DAY.
+ * The day's counted (client, page) pairs and each client's number of pages: a page counts once a day per client, up to PAGES_PER_CLIENT_PER_DAY.
  * Held in this process only: after a restart (a release) a page already counted today counts once more for its client.
  */
 const seen = { day: "", pairs: new Set<string>(), pages: new Map<string, number>() };
@@ -104,7 +97,7 @@ export function networkQuotaKey(address: string): string {
     .digest("base64url");
 }
 
-/** The page a beacon names for COUNTING_RULE: no query or fragment, no trailing slash, the English page as its Chinese one. */
+/** The page a beacon names, as it is counted: no query or fragment, no trailing slash, the English page as its Chinese one. */
 function pageAddress(path: string): string {
   const bare = path.split(/[?#]/, 1)[0]!.replace(/(.)\/+$/, "$1");
   return bare === "/en" ? "/" : bare.replace(/^\/en\//, "/");

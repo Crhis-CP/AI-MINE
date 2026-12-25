@@ -7,8 +7,7 @@
 //   the minerals and companies whose filter shows the article, the jurisdictions whose country filter does. An
 //   article without a reader page when the day is recorded counts in item_views but under no filter value.
 // - ops.reader-interest (worker, hourly) records each complete day once it has settled (the api writes its last
-//   views within seconds of midnight); scripts/reader-interest-backfill.ts records older days. Recording a day again
-//   replaces it in one transaction. Rows are kept for good; visit_pages is not needed afterwards.
+//   views within seconds of midnight). Recording a day again replaces it in one transaction. Rows are kept for good; visit_pages is not needed afterwards.
 import { addDays, beijingDate, beijingMidnight } from "@amp/contracts/time";
 import { ARTICLE_ID_PATTERN } from "@amp/contracts/taxonomy";
 import type { ReaderInterest } from "@amp/contracts/http/private";

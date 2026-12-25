@@ -1,8 +1,8 @@
-// The accuracy arithmetic (TASK-0786, packages/backend/src/pipeline/accuracy/metrics.ts): Wilson bounds, the stratified
+// The accuracy arithmetic (TASK-0786, packages/backend/src/accuracy/metrics.ts): Wilson bounds, the stratified
 // estimate, the met / not met / too few verdict, the cases a target needs, and "either" cases kept out of the errors.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { casesNeeded, measure, normalQuantile, stratifiedRate, verdict, wilson, type JudgedCase } from "../packages/backend/src/pipeline/accuracy/metrics.ts";
+import { casesNeeded, measure, normalQuantile, stratifiedRate, verdict, wilson, type JudgedCase } from "../packages/backend/src/accuracy/metrics.ts";
 
 const near = (actual: number, expected: number, digits = 4) => assert.equal(actual.toFixed(digits), expected.toFixed(digits));
 

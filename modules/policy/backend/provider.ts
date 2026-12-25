@@ -29,8 +29,6 @@ const Prepared = z.strictObject({
   processingAllowed: z.boolean(),
 });
 export type PreparedPolicyInput = z.infer<typeof Prepared>;
-/** Both fresh sends and recovery hash the words sent. */
-export const policyUserHash = (input: PreparedPolicyInput) => sha256(input.user);
 export interface PolicyGatewayPorts {
   /** Optional transport adapter for isolated provider verification; ordinary workers use the guarded sender. */
   registeredTransport?: RegisteredModelTransport;

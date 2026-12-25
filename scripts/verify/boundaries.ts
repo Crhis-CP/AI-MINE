@@ -38,14 +38,12 @@ const ENGINE_ENTRIES: Record<string, string> = {
   "./providers/permissions": "./src/providers/permissions.ts",
   "./sources/permissions": "./src/sources/permissions.ts",
   "./publication/news-links": "./src/publication/news-links.ts",
-  // The seams of the pipeline rewrite (DEC-79): the one caller-facing entry of the event engine, and the analysis
-  // orchestration that tests and evaluation scripts drive directly.
-  "./events/engine": "./src/events/engine.ts",
+  // The analysis orchestration and the daily message, which tests drive directly.
   "./editorial/analyze-article": "./src/editorial/analyze-article.ts",
   "./operations/reconcile": "./src/operations/reconcile.ts",
   // The policy exam (TASK-1060) settles what the judges answered by the rule of the other question banks, and sits its
   // documents side by side.
-  "./pipeline/accuracy/exam": "./src/pipeline/accuracy/exam.ts",
+  "./pipeline/accuracy/exam": "./src/accuracy/exam.ts",
   "./lib/concurrency": "./src/lib/concurrency.ts",
   // Document recognition, bought per page from the provider of the site's models: the policy line has scans and annexes
   // read with it (TASK-1062).

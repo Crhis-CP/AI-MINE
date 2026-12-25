@@ -17,7 +17,6 @@ import { runEnglishCopyJob } from "@amp/backend/jobs/content";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { publishArticle } from "@amp/backend/publication/publish";
 import { SOURCE_PURPOSES } from "@amp/contracts/source-policy";
-import { englishCopyBackfillPage } from "../packages/backend/src/publication/publish.ts";
 import { loadItemDetail, machineItemDetail, siteItemDetail } from "../packages/backend/src/publication/detail.ts";
 import { fetchItemsByIds, toFeedItemSummary } from "../packages/backend/src/publication/items.ts";
 
@@ -204,25 +203,6 @@ test("with EN_COPY_ENABLED off nothing is queued or paid, and a selected item is
   assert.ok(keys.includes(`en:${picked}`) || keys.includes(`en-later:${picked}`), "queued at publication");
 });
 
-test("the backfill lists public items still without an English copy, newest first", async () => {
-  const older = await article();
-  await sql`UPDATE publications SET discovered_at=now() - interval '3 days' WHERE article_id=${older}`;
-  const newer = await article();
-  const listed: string[] = [];
-  let cursor: { at: Date; id: string } | null = null;
-  for (;;) {
-    const page = await englishCopyBackfillPage(cursor, 2);
-    listed.push(...page.items.map((item) => item.articleId));
-    if (!page.next) break;
-    cursor = page.next;
-  }
-  assert.ok(listed.indexOf(newer) >= 0 && listed.indexOf(newer) < listed.indexOf(older), "newest first");
-  // Items that already show their English copy are not listed.
-  const written = await sql<{ article_id: string }[]>`SELECT article_id FROM publications WHERE title_en IS NOT NULL`;
-  assert.ok(written.length > 0);
-  for (const row of written) assert.ok(!listed.includes(row.article_id));
-});
-
 test("a fresh item's English title and summary are written at once, even in a peak hour (TASK-0676)", async () => {
   const id = await article();
   const before = hits;
@@ -231,11 +211,9 @@ test("a fresh item's English title and summary are written at once, even in a pe
   assert.deepEqual(await projected(id), { title_en: `English title ${T}`, summary_en: `English summary ${T}` });
 });
 
-test("a fresh public report below the browse floor gets its English copy once, outside the historical backfill", async () => {
+test("a fresh public report below the browse floor gets its English copy once", async () => {
   const id = await article({ score: 15 });
   assert.deepEqual(await englishJobs(id), [{ singleton_key: `en-later:${id}`, priority: -2 }]);
-  const page = await englishCopyBackfillPage(null, 1000);
-  assert.ok(!page.items.some((item) => item.articleId === id));
   const before = hits;
   assert.deepEqual(await runEnglishCopyJob({ articleId: id }, OFF_PEAK), { state: "written" });
   const found = await loadItemDetail(id);

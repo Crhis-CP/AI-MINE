@@ -1,16 +1,13 @@
 // News articles with fewer than 20 characters of material (TASK-0598, Owner 2026-11-08 DEC-78补充·只抓到标题的资讯):
 // no paid step, the body is read again at +30 min, +3 h and +12 h, and an article still short after the last read fails
-// with a reason that names its source (the runs page groups failures by reason) and stays hidden. The one-off backfill
-// puts the articles judged on a title before this rule into the same schedule. No model is called anywhere here.
+// with a reason that names its source (the runs page groups failures by reason) and stays hidden. No model is called
+// anywhere here.
 import { tag } from "./setup.ts";
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import { after, before, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
 import { upsertMaterial } from "@amp/backend/content/materials";
-import { failureGroupSql, queueProcessing, runAnalysisJob, sweepUnprocessed } from "@amp/backend/jobs/content";
+import { failureGroupSql, runAnalysisJob, sweepUnprocessed } from "@amp/backend/jobs/content";
 import { QUEUES, stopBoss } from "@amp/backend/jobs/queue";
 import { overrideFields, rerun } from "@amp/backend/admin/content";
 import { publishArticle } from "@amp/backend/publication/publish";
@@ -22,16 +19,7 @@ import { readCurrentSourcePolicy, readSourceDateContext } from "@amp/backend/adm
 import { audit } from "../packages/backend/src/admin/auth.ts";
 import { bodyReadingKey } from "../packages/backend/src/content/body-reading-key.ts";
 import { articleMaterialTooShort } from "../packages/backend/src/lib/original-post-admission.ts";
-import { OFF_PEAK_WAIT } from "../packages/backend/src/providers/peak-hours.ts";
-import {
-  BODY_REREAD_DELAYS_MINUTES,
-  bodyBackfilled,
-  bodyBackfillEstimate,
-  bodyUnreadableReason,
-  nextBodyReread,
-  settleShortBody,
-  scheduleBodyBackfill,
-} from "../packages/backend/src/jobs/body-reread.ts";
+import { BODY_REREAD_DELAYS_MINUTES, bodyRereadNote, bodyUnreadableReason, nextBodyReread, settleShortBody } from "../packages/backend/src/jobs/body-reread.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
 
 const T = tag();
@@ -114,10 +102,6 @@ test("the threshold reads the material as the writer does; the schedule and reas
   assert.deepEqual(BODY_REREAD_DELAYS_MINUTES, [30, 180, 720]);
   assert.equal(bodyUnreadableReason(3, "福建省住房和城乡建设厅"), "body_unreadable: 正文读取失败（重读 3 次）｜信源：福建省住房和城乡建设厅");
   assert.equal(bodyUnreadableReason(0, "X", "unfetchable"), "body_unreadable: 正文读取失败（来源页面不能重读）｜信源：X");
-  const estimate = bodyBackfillEstimate(3, 5).join("\n");
-  assert.match(estimate, /预计能读到正文：3 条.*3 × 1–7 = 3–21 次/);
-  assert.match(estimate, /上限：全部 5 条都能读到，5 × 1–7 = 5–35 次/);
-  assert.match(estimate, /\+3 小时、\+12 小时/);
 });
 
 test("a short article waits without a paid step, is read again three times, then fails per source and can be retried", async () => {
@@ -214,78 +198,6 @@ test("material read later gets the normal analysis; pages that cannot be read ag
   assert.equal(await audits(paused, "content.body-reread"), 0);
 });
 
-test("the backfill dry run counts per source with a paid estimate; apply schedules a bounded, resumable batch off-peak", async () => {
-  const script = fileURLToPath(new URL("../scripts/body-reread-backfill.ts", import.meta.url));
-  const run = async (...args: string[]) => (await promisify(execFile)(process.execPath, [script, ...args], { env: process.env, encoding: "utf8" })).stdout;
-  // Judged on a title before the rule: scored, no writing, stuck in "analyzed".
-  const stuck = async (sourceId: string, body: string | null) => {
-    const id = await article(sourceId, body);
-    await sql`UPDATE articles SET processing_state='analyzed' WHERE id=${id}`;
-    await sql`INSERT INTO analyses(article_id,input_revision,origin,relevance,selected,score,receipt_ids,output)
-      VALUES(${id},1,'model','unknown',false,70,'{1,2,3}'::bigint[],${sql.json({ scores: [70, 70], writer: "none" })})`;
-    return id;
-  };
-  const pdfSource = await source({ name: "Synthetic PDF source" }),
-    quietSource = await source({ name: "Synthetic quiet source" }),
-    policySource = await source({ lane: "policy", name: "Synthetic policy source" });
-  // The PDF source has read bodies recently, so its backlog counts as likely readable.
-  await upsertMaterial({
-    sourceId: pdfSource,
-    url: `https://example.com/readable-${T}`,
-    title: `Readable ${T}`,
-    language: "en",
-    bodyText: "Platinum supply and demand figures for the quarter. ".repeat(6),
-    bodyStatus: "unconfirmed",
-    via: "fetch",
-  } as never);
-  const a = await stuck(pdfSource, "Q3 2026"),
-    b = await stuck(pdfSource, null),
-    c = await stuck(quietSource, "Notice."),
-    manual = await stuck(quietSource, null),
-    long = await stuck(quietSource, "The quarterly report explains production and costs in detail."),
-    policy = await stuck(policySource, null);
-  await sql`INSERT INTO editorial_overrides(article_id,fields,visibility,updated_by) VALUES(${manual},'{}','withdrawn','synthetic-owner')`;
-  const before = await sql`SELECT id,processing_error,processing_retry_at FROM articles WHERE id=ANY(${[a, b, c, manual, long, policy]}) ORDER BY id`;
-
-  const dry = await run();
-  assert.match(dry, /预演，不写入）：候选 3 条，来自 2 个信源；人工控制或已补读过而跳过 1 条/);
-  assert.match(dry, new RegExp(`\\n\\s+2  是\\s+${pdfSource}  Synthetic PDF source`));
-  assert.match(dry, new RegExp(`\\n\\s+1  否\\s+${quietSource}  Synthetic quiet source`));
-  assert.match(dry, /其中读者现在看得到的 0 条/);
-  assert.match(dry, /预计能读到正文：2 条.*2 × 1–7 = 2–14 次/);
-  assert.match(dry, /上限：全部 3 条都能读到，3 × 1–7 = 3–21 次/);
-  assert.deepEqual(
-    await sql`SELECT id,processing_error,processing_retry_at FROM articles WHERE id=ANY(${[a, b, c, manual, long, policy]}) ORDER BY id`,
-    before,
-  );
-  assert.equal((await sql`SELECT count(*)::int AS n FROM audit_log WHERE action='content.body-backfill'`)[0]!.n, 0, "the dry run writes nothing");
-
-  await assert.rejects(run("--apply"), (error: { code?: number }) => error.code === 2, "--apply needs --limit");
-  const first = await run("--apply", "--limit", "2");
-  assert.match(first, /已安排 2 条补读.*剩余候选 1 条/);
-  const scheduled = await sql`SELECT id,processing_error,processing_retry_at <= now() AS due FROM articles
-    WHERE processing_error LIKE 'body_retry:%' AND id=ANY(${[a, b, c]}) ORDER BY id`;
-  assert.equal(scheduled.length, 2);
-  assert.ok(scheduled.every((s) => s.processing_error === "body_retry: 正文不足 20 字，等待第 1 次重读" && s.due));
-  const second = await run("--apply", "--limit", "5");
-  assert.match(second, /候选 1 条.*\n[\s\S]*已安排 1 条补读.*剩余候选 0 条/);
-  assert.match(await run(), /候选 0 条/);
-  for (const id of [manual, long, policy]) assert.equal(await bodyBackfilled(id), false);
-  assert.equal(await bodyBackfilled(a), true);
-  assert.equal(await receipts(), 0);
-
-  // After a successful read, the backfilled article's paid analysis waits for the off-peak hours, behind live work.
-  const peak = new Date("2026-11-09T02:00:00Z"); // a Monday, inside the provider's 01:00–04:00 UTC peak window
-  await sql`UPDATE articles SET processing_state='new',processing_error=NULL,processing_retry_at=NULL WHERE id=${a}`;
-  await sql`DELETE FROM pgboss.job WHERE data->>'articleId'=${a}`;
-  assert.ok(await queueProcessing(a, { step: "analyze", lowPriority: true, offPeak: true, now: peak }));
-  const deferred = await row(a);
-  assert.deepEqual([deferred.processing_error, deferred.processing_retry_at.toISOString()], [OFF_PEAK_WAIT, "2026-11-09T04:00:00.000Z"]);
-  const [job] = await sql`SELECT priority,start_after FROM pgboss.job WHERE name=${QUEUES.analyze} AND data->>'articleId'=${a}`;
-  assert.equal(job!.priority, -2);
-  assert.equal(new Date(job!.start_after).toISOString(), "2026-11-09T04:00:00.000Z");
-});
-
 test("a manual revision made during the wait stops rereading; a concurrent withdrawal wins before the material reset", async () => {
   const src = await source();
   const revised = await article(src, "Copper update.");
@@ -359,7 +271,7 @@ test("an unreadable historical public short article is withdrawn from the public
   assert.equal((await sql`SELECT visibility FROM publications WHERE article_id=${id}`)[0]!.visibility, "public");
   assert.ok(await v3Item(id), "public API includes the old model copy before rereading");
   assert.ok((await itemFeed("all", null)).includes(id), "RSS includes it before rereading");
-  assert.ok(await scheduleBodyBackfill({ id, revision: 1, sourceId: src, sourceName: NAME }));
+  await sql`UPDATE articles SET processing_error=${bodyRereadNote(1)},processing_retry_at=now() WHERE id=${id}`;
   await makeDue(id);
   await sweepUnprocessed();
   assert.equal((await row(id)).processing_state, "failed");

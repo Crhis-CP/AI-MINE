@@ -4,7 +4,13 @@ import { after, before, beforeEach, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
 import { getBoss, stopBoss } from "@amp/backend/jobs/queue";
 import { collectFindings } from "@amp/backend/operations/alerts";
-import { BALANCE_SETTING, deepseekBalance, lowBalances, readAccountBalances, recentDailySpend } from "../packages/backend/src/providers/account-balance.ts";
+import {
+  BALANCE_SETTING,
+  deepseekBalanceParts,
+  lowBalances,
+  readAccountBalances,
+  recentDailySpend,
+} from "../packages/backend/src/providers/account-balance.ts";
 
 before(async () => void (await getBoss())); // collectFindings reads the job tables
 after(async () => {
@@ -31,11 +37,11 @@ beforeEach(async () => {
 });
 
 test("the provider's answer is read as yuan; anything else is no reading", () => {
-  assert.equal(deepseekBalance({ balance_infos: [{ currency: "CNY", total_balance: "110.50" }] }), 110.5);
-  assert.equal(deepseekBalance({ balance_infos: [{ currency: "USD", total_balance: "3.00" }] }), null);
-  assert.equal(deepseekBalance({ balance_infos: [{ currency: "CNY", total_balance: "n/a" }] }), null);
-  assert.equal(deepseekBalance({ error: "nope" }), null);
-  assert.equal(deepseekBalance(null), null);
+  assert.equal(deepseekBalanceParts({ balance_infos: [{ currency: "CNY", total_balance: "110.50" }] })?.total, 110.5);
+  assert.equal(deepseekBalanceParts({ balance_infos: [{ currency: "USD", total_balance: "3.00" }] }), null);
+  assert.equal(deepseekBalanceParts({ balance_infos: [{ currency: "CNY", total_balance: "n/a" }] }), null);
+  assert.equal(deepseekBalanceParts({ error: "nope" }), null);
+  assert.equal(deepseekBalanceParts(null), null);
 });
 
 test("the balance is asked with the key in use and kept; a provider that does not answer keeps the earlier reading", async () => {

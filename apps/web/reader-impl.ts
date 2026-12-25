@@ -13,16 +13,6 @@ export const DEFAULT_READER_IMPL: ReaderImpl = "old";
 /** The build directory under apps/web/build of each implementation. */
 export const READER_BUILD = { old: "public", new: "reader" } as const satisfies Record<ReaderImpl, string>;
 
-/**
- * READER_IMPL as set. Unset or empty means the default: docker-compose passes an unset variable as an empty string.
- * Null when the value cannot be read; server.ts then says so in its start log and serves the default.
- */
-export function readerImplSetting(env: Readonly<Record<string, string | undefined>> = process.env): ReaderImpl | null {
-  const raw = env.READER_IMPL?.trim();
-  if (!raw) return DEFAULT_READER_IMPL;
-  return raw === "old" || raw === "new" ? raw : null;
-}
-
 // ── Page by page (TASK-0790/0791): the old reader stays the default and only the pages listed below come from the
 // rewrite. Each switched page is one release of its own; `.env` READER_IMPL=old sends every page back to the old
 // reader without a release, READER_IMPL=old:story (or old:home,story) only the pages it names (TASK-1043), and

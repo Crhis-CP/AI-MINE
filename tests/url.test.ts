@@ -5,7 +5,7 @@ import http from "node:http";
 import { after, test } from "node:test";
 import { Agent, fetch as undiciFetch } from "undici";
 import { guardedFetch } from "@amp/backend/lib/http-fetch";
-import { assertPublicUrl, guardedLookup, isBlockedAddress, isInternalAddress } from "@amp/backend/lib/url";
+import { assertPublicUrl, guardedLookup, isBlockedAddress } from "@amp/backend/lib/url";
 
 const server = http.createServer((_req, res) => res.end("internal"));
 await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
@@ -69,8 +69,7 @@ test("a name resolving to an internal address is refused at connect time", async
   await assert.rejects(undiciFetch(`http://localhost:${port}/`, { dispatcher: agent }));
 });
 
-test("address classification and legacy proxy flags keep private literals blocked", async () => {
-  // The diagnostic classification remains compatible, but never relaxes actual outbound checks.
+test("private literals stay blocked whatever the proxy flags say", async () => {
   const internal = [
     "127.0.0.1",
     "10.1.2.3",
@@ -89,16 +88,9 @@ test("address classification and legacy proxy flags keep private literals blocke
     "64:ff9b:1::1",
     "2002:a9fe:a9fe::1",
   ];
-  const unroutable = ["2001::58bf:f9b6", "2001:db8::1", "255.255.255.255", "224.0.0.1", "192.0.2.1", "8.8.8.8", "2606:4700:4700::1111"];
   assert.deepEqual(
-    internal.filter((a) => !isInternalAddress(a)),
+    internal.filter((a) => !isBlockedAddress(a)),
     [],
-    "internal not recognised",
-  );
-  assert.deepEqual(
-    unroutable.filter((a) => isInternalAddress(a)),
-    [],
-    "wrongly internal",
   );
   for (const url of ["http://localhost/", "http://[::ffff:127.0.0.1]/", "http://[2001:db8::1]/", "http://10.0.0.1/"]) {
     await assert.rejects(assertPublicUrl(url, false, true), Error, url);

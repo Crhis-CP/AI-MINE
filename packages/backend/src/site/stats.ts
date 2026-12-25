@@ -63,8 +63,7 @@ async function querySiteStats(now: Date): Promise<SiteStats> {
     const replacements = await admissionReplacementSeats(now, db);
     // Hour by hour: how many arrived after each of the last 24 hour marks (`since[0]` is an hour before the snapshot,
     // `since[23]` is `dayAgo`), in one pass each; an hour's own count is the difference between two marks. The newest
-    // mark has no upper bound, as `day` has none, so the hours add up to `day` exactly. Written out mark by mark so
-    // the data-ownership check reads plain SQL.
+    // mark has no upper bound, as `day` has none, so the hours add up to `day` exactly.
     const since = Array.from({ length: 24 }, (_, index) => new Date(now.getTime() - (index + 1) * 3600_000));
     const [[row], kinds, sample, latest, collectedHours, selectedHours] = await Promise.all([
       db<Array<Omit<SiteStats, "sourceKinds" | "day" | "hours" | "sampleSources" | "latest"> & { collected: number; selectedDay: number }>>`

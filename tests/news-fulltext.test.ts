@@ -1,7 +1,6 @@
 // News full text and its Chinese translation on our own pages (TASK-0569; Owner 2026-11-07, DEC-78补充·新闻原文全文与中文译文).
-// Opening is an audited, idempotent ops run that leaves the policy lane, hot-signal sources and off-site redistribution
-// alone; a per-source tightening still withdraws full text and survives later runs. Translation covers every admitted
-// public item: selected at once, the rest in the same queue at a lower priority, older items only through the backfill.
+// Opening a source is a permission edit; closing it withdraws the text and its translation. Translation covers every
+// admitted public item: selected at once, the rest when a reader opens them.
 import { completeMaterialGrouping } from "../packages/backend/src/content/grouping.ts";
 import { ensureModelSourceFixture } from "./model-source-fixture.ts";
 import { scopeVersion, scopeOutput, scopeReceipt } from "./scope-fixture.ts";
@@ -10,15 +9,13 @@ import { sourcePolicyExample } from "./permission-fixture.ts";
 import { tag, stub } from "./setup.ts";
 import { runBodyTranslation } from "../packages/backend/src/editorial/translation-runtime.ts";
 import { TRANSLATION_MANIFEST_FORMAT } from "../packages/backend/src/editorial/translation-readiness.ts";
-import { translationJobOptions, translationTokenEstimate, promptTokenEstimate } from "../packages/backend/src/editorial/translation-schedule.ts";
-import { translationBudgetUnits, translationSourceManifest } from "../packages/backend/src/editorial/translation-readiness.ts";
 import { promptVersion, promptText } from "@amp/backend/editorial/prompts";
 import { translatePending } from "@amp/backend/editorial/translate";
 import { openedItems } from "../modules/site-admin/backend/visits.ts";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
-import { openNewsFulltext, readCurrentSourcePolicy, saveSourcePolicy, updateSource, NEWS_FULLTEXT_BASIS_ZH } from "@amp/backend/admin/sources";
+import { readCurrentSourcePolicy, saveSourcePolicy, updateSource } from "@amp/backend/admin/sources";
 import { upsertMaterial } from "@amp/backend/content/materials";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { publishArticle, republishSource } from "@amp/backend/publication/publish";
@@ -111,18 +108,9 @@ after(async () => {
   await closeDb();
 });
 
-test("opening news full text is audited and idempotent; policy lane, hot signal and redistribution stay as they are; tightening still withdraws", async () => {
-  const A = `nf-open-${T}`,
-    B = `nf-closed-${T}`,
-    P = `nf-policy-${T}`,
-    H = `nf-signal-${T}`;
+test("full text allowed for a source reaches its page, never the machine exits; closing it again withdraws text and translation", async () => {
+  const A = `nf-open-${T}`;
   await source(A, { fulltext: false });
-  await source(B, { fulltext: true });
-  await source(P, { lane: "policy", fulltext: false });
-  await source(H, { mode: "hot_signal", fulltext: false });
-  // B was closed for itself from the admin page: an owner instruction that later runs must respect.
-  await updateSource(B, { patch: { site_fulltext: false }, version: await version(B), reason: "来源方要求只放导读" }, "fixture-owner");
-
   const item = await article(A);
   await publishArticle(item, released());
   const restricted = (await detail(`/api/site/items/${item}`)).json;
@@ -130,41 +118,18 @@ test("opening news full text is audited and idempotent; policy lane, hot signal 
   assert.equal(restricted.body, null);
   assert.match(restricted.summary, /合成导读/, "the AI guide is there either way");
 
-  const dry = await openNewsFulltext(ACTOR);
-  const status = (id: string, result = dry) => result.sources.find((s) => s.id === id)?.status;
-  assert.equal(status(A), "would_open");
-  assert.equal(status(B), "kept_tightened");
-  assert.equal(status(P), undefined, "the policy lane is not touched");
-  assert.equal(status(H), undefined, "hot-signal sources have no pages and are not touched");
-  assert.equal((await sql`SELECT site_fulltext FROM sources WHERE id=${A}`)[0]!.site_fulltext, false, "a dry run writes nothing");
-
-  const applied = await openNewsFulltext(ACTOR, { apply: true });
-  assert.equal(status(A, applied), "opened");
-  assert.equal(status(B, applied), "kept_tightened");
-  const [opened] = await sql<{ site_fulltext: boolean; syndicate_fulltext: boolean }[]>`SELECT site_fulltext,syndicate_fulltext FROM sources WHERE id=${A}`;
-  assert.deepEqual(opened, { site_fulltext: true, syndicate_fulltext: false }, "off-site redistribution stays off");
-  const permission = (await readCurrentSourcePolicy(A))!;
-  assert.equal(permission.permission_version, 2);
-  assert.equal(permission.permissions.public_original_fulltext, "allow");
-  assert.equal(permission.permissions.public_translation, "allow");
-  const evidence = permission.evidence.at(-1)!;
-  assert.equal(evidence.kind, "owner_declared");
-  assert.equal(evidence.basis_zh, NEWS_FULLTEXT_BASIS_ZH);
-  assert.match(evidence.basis_zh, /2026-11-07/);
-  assert.deepEqual(evidence.capabilities, ["public_original_fulltext", "public_translation"]);
-  const audits = await sql<{ action: string }[]>`SELECT action FROM audit_log WHERE subject=${`source:${A}`} AND actor=${ACTOR} ORDER BY id`;
-  assert.deepEqual(
-    audits.map((a) => a.action),
-    ["source.permission", "source.update"],
-  );
+  // The switch alone does not open it: the permission record comes first, with its grounds.
+  const open = async () => updateSource(A, { patch: { site_fulltext: true }, version: await version(A), reason: "合成：来源方同意" }, ACTOR);
+  await assert.rejects(open, /须正式编辑权限/);
+  await saveSourcePolicy(A, { policy: { ...policy(A, "allow"), permission_version: 2 }, expectedVersion: 1, reason: "合成：来源方同意" }, ACTOR);
+  await open();
+  const opened = (await readCurrentSourcePolicy(A))!;
+  assert.equal(opened.permissions.public_original_fulltext, "allow");
+  assert.equal(opened.permissions.public_translation, "allow");
   const [queued] = await sql<{ value: { status: string } }[]>`SELECT value FROM settings WHERE key=${`republish.source:${A}`}`;
-  assert.equal(queued?.value.status, "queued", "the source's articles are republished, as after an admin edit");
-  for (const id of [P, H]) assert.equal((await sql`SELECT site_fulltext FROM sources WHERE id=${id}`)[0]!.site_fulltext, false);
-  assert.equal((await readCurrentSourcePolicy(P))!.permissions.public_original_fulltext, "deny");
-  assert.equal(status(A, await openNewsFulltext(ACTOR, { apply: true })), "already_open", "a second run changes nothing");
-  assert.equal((await readCurrentSourcePolicy(A))!.permission_version, 2);
+  assert.equal(queued?.value.status, "queued", "the source's articles are republished");
 
-  // The republication the run queued: the body is now readable on our page, the original while the translation is made.
+  // Republished: the body is now readable on our page, the original while the translation is made.
   await republishSource(A);
   const pending = (await detail(`/api/site/items/${item}`)).json;
   assert.equal(pending.readingState, "pending");
@@ -189,7 +154,6 @@ test("opening news full text is audited and idempotent; policy lane, hot signal 
   const feed = (await app.inject({ method: "GET", url: "/feed/full.xml" })).body;
   assert.ok(!feed.includes(`BODY-${T}`) && !feed.includes(`ZH-${T}`), "the full feed carries neither the original nor the translation");
 
-  // Tightening one source back from the admin page withdraws its full text and translation, and later runs keep it closed.
   await updateSource(A, { patch: { site_fulltext: false }, version: await version(A), reason: "来源方异议" }, "fixture-owner");
   const closed = (await readCurrentSourcePolicy(A))!;
   assert.equal(closed.permissions.public_original_fulltext, "deny");
@@ -199,15 +163,9 @@ test("opening news full text is audited and idempotent; policy lane, hot signal 
   assert.equal(withdrawn.readingState, "restricted");
   assert.equal(withdrawn.body, null);
   assert.equal((await detail(`/api/site/items/${item}/original`)).json.body, null);
-  assert.equal(status(A, await openNewsFulltext(ACTOR, { apply: true })), "kept_tightened");
-  assert.equal((await sql`SELECT site_fulltext FROM sources WHERE id=${A}`)[0]!.site_fulltext, false);
-
-  // Reopening a source an owner instruction closed takes the explicit flag.
-  assert.equal(status(B, await openNewsFulltext(ACTOR, { apply: true, includeOwnerClosed: true })), "opened");
-  assert.equal((await sql`SELECT site_fulltext FROM sources WHERE id=${B}`)[0]!.site_fulltext, true);
 });
 
-test("translation covers every admitted public item: selected at once, the rest once a reader opens them, older ones also by the backfill", async () => {
+test("translation covers every admitted public item: selected at once, the rest once a reader opens them", async () => {
   const S = `nf-translate-${T}`;
   await source(S, { fulltext: true });
   const selected = await article(S);
@@ -263,9 +221,9 @@ test("translation covers every admitted public item: selected at once, the rest 
   assert.deepEqual(
     (await jobs(old)).map((j) => j.singleton_key),
     [`demand:${old}`],
-    "an older item inside the backfill's reach too",
+    "an older item inside the ninety days too",
   );
-  assert.equal((await jobs(ancient)).length, 0, "past the backfill's reach nothing is queued");
+  assert.equal((await jobs(ancient)).length, 0, "past ninety days nothing is queued");
   assert.equal((await jobs(chinese)).length, 0, "a Chinese original needs none");
   assert.deepEqual(
     (await jobs(selected)).map((j) => j.singleton_key),
@@ -326,54 +284,4 @@ test("translation covers every admitted public item: selected at once, the rest 
     VALUES (${later}, 'zh', 1, '<p>合成译文</p>', true, 'model') ON CONFLICT (article_id, lang) DO UPDATE SET complete=true, revision=1`;
   await sql`DELETE FROM pgboss.job WHERE name='content.translate' AND singleton_key=${`demand:${later}`}`;
   assert.equal((await translatePending({ opened: [later] })).enqueued, 0);
-
-  // The backfill counts the older items in a dry run and queues them on apply.
-  await sql`DELETE FROM pgboss.job WHERE name='content.translate' AND data->>'articleId'=${old}`;
-  const dry = await translatePending({ limit: 1000, backfillDays: 30, enqueue: false, estimateSystemTokens: 1000 });
-  assert.ok(dry.due >= 2, JSON.stringify(dry));
-  assert.equal(dry.enqueued, 0);
-  assert.ok(dry.estimate.calls >= 1 && dry.estimate.input >= dry.estimate.calls * 1030, "the dry run plans the due bodies request by request");
-  assert.equal((await translatePending({ limit: 1000, backfillDays: 30, enqueue: false })).estimate.calls, 0, "without the option no body is read");
-  assert.equal((await jobs(old)).length, 0, "a dry run queues nothing");
-  const run = await translatePending({ limit: 1000, backfillDays: 30 });
-  assert.ok(run.done);
-  assert.deepEqual(
-    (await jobs(old)).map((j) => [j.singleton_key, j.priority]),
-    [[`later:${old}`, -2]],
-  );
-  await assert.rejects(() => translatePending({ backfillDays: 365 }), RangeError);
-});
-
-test("queue options and the cost-report estimate", () => {
-  assert.deepEqual(translationJobOptions("a", true), { singletonKey: "a", priority: 0 });
-  // Monday 02:00 UTC is a peak hour: the non-selected job starts at 04:00 UTC, when the off-peak price applies.
-  const peak = new Date("2026-11-09T02:00:00Z");
-  assert.deepEqual(translationJobOptions("b", false, peak), { singletonKey: "later:b", priority: -2, startAfter: new Date("2026-11-09T04:00:00Z") });
-  assert.deepEqual(translationJobOptions("b", false, new Date("2026-11-08T02:00:00Z")), { singletonKey: "later:b", priority: -2 });
-  // A fresh item (found within the two-day live window) starts at once even in a peak hour; only backlog waits (TASK-0676).
-  assert.deepEqual(translationJobOptions("b", false, peak, true), { singletonKey: "later:b", priority: -2 });
-  assert.deepEqual(translationJobOptions("b", false, peak, false), { singletonKey: "later:b", priority: -2, startAfter: new Date("2026-11-09T04:00:00Z") });
-  assert.deepEqual(translationJobOptions("a", true, peak, false), { singletonKey: "a", priority: 0 });
-  const system = promptTokenEstimate(promptText("translate-body"));
-  assert.ok(system > 300 && system < 3000, String(system));
-  // Codex review #362: the estimate follows the worker's plan. TASK-0711: consecutive blocks share one request up to
-  // 4,000 bytes, so twenty short paragraphs are one request, and every block's text is still counted once.
-  const paragraph = (i: number) => `<p>Paragraph ${i} of a mining report with enough words to be a real block of text in the article body.</p>`;
-  const short = Array.from({ length: 20 }, (_, i) => paragraph(i)).join("");
-  const manifest = translationSourceManifest(short);
-  assert.equal(manifest.segments.length, 20);
-  const typical = translationTokenEstimate(short, system);
-  assert.equal(typical.calls, 1, "twenty short paragraphs fit one request");
-  const blockChars = manifest.segments.reduce((sum, seg) => sum + seg.html.length, 0);
-  assert.ok(typical.input >= system + 30 + Math.floor(blockChars / 3.5), "the request carries the system prompt and every block");
-  assert.ok(typical.output >= Math.ceil(blockChars * 0.3) + 20 * 10, "every block's answer is counted");
-  assert.equal(typical.cachedPrefix, 0);
-  assert.equal(translationTokenEstimate("", system).calls, 0, "no body, no request");
-  const long = Array.from({ length: 900 }, (_, i) => paragraph(i)).join("");
-  const capped = translationTokenEstimate(long, system);
-  const chosen = translationSourceManifest(long).segments.filter((seg) => translationBudgetUnits(long).has(seg.unitIndex));
-  const bytes = chosen.reduce((sum, seg) => sum + Buffer.byteLength(seg.html), 0);
-  assert.ok(capped.calls >= Math.ceil(bytes / 4000) && capped.calls <= Math.ceil(bytes / 4000) + Math.ceil(chosen.length / 30), String(capped.calls));
-  assert.equal(capped.cachedPrefix, (capped.calls - 1) * system);
-  assert.ok(capped.calls < 900, "text beyond the 60,000-character budget is not translated");
 });

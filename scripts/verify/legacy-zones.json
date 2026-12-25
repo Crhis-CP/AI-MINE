@@ -1,18 +1,6 @@
 {
-  "$comment": "The parts being rewritten block by block (DEC-79), read by scripts/verify/legacy-zones.ts. legacy: the old code (except: paths inside it that stay). next: where the new code goes; it never imports the old code (transitive: not even through other files; oldOnly: files outside the old code that new code may not use either). importers: the production files outside the zone that import the old code today, the seam list of the rewrite; it only gets shorter, and the zone is removed when its old code is deleted. Print the current importers with: node scripts/verify/legacy-zones.ts --print This file is a guarded path: the task card of a change that edits it must already be on main and list scripts/verify/legacy-zones.json.",
+  "$comment": "The parts being rewritten block by block (DEC-79), read by scripts/verify/legacy-zones.ts. legacy: the old code (except: paths inside it that stay). next: where the new code goes; it never imports the old code (transitive: not even through other files; oldOnly: files outside the old code that new code may not use either). importers: the production files outside the zone that import the old code today, the seam list of the rewrite; it only gets shorter, and the zone is removed when its old code is deleted. Print the current importers with: node scripts/verify/legacy-zones.ts --print",
   "zones": [
-    {
-      "name": "news-pipeline",
-      "why": "the event engine is rewritten in packages/backend/src/pipeline (the block in progress, DEC-79 2026-12-04); the prompt steps (editorial/analyze.ts), the analysis orchestration (editorial/analyze-article.ts, no longer rewritten) and the relation library (events/relate.ts) are kept and called by the new code",
-      "legacy": ["packages/backend/src/events/group.ts", "packages/backend/src/events/merge.ts", "packages/backend/src/events/recovery.ts"],
-      "next": ["packages/backend/src/pipeline/**"],
-      "importers": [
-        "packages/backend/src/events/engine.ts",
-        "packages/backend/src/events/historical-background.ts",
-        "packages/backend/src/events/report-groups.ts",
-        "scripts/regroup-events.ts"
-      ]
-    },
     {
       "name": "reader",
       "why": "reader pages are rewritten in apps/web/reader",

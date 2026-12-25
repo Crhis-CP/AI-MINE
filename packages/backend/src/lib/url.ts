@@ -147,41 +147,6 @@ export function isBlockedAddress(address: string): boolean {
   return false;
 }
 
-function ipv4Internal(o: [number, number, number, number]): boolean {
-  const [a, b] = o;
-  return (
-    a === 0 ||
-    a === 10 ||
-    a === 127 ||
-    (a === 100 && b >= 64 && b <= 127) ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168)
-  );
-}
-
-/**
- * True when an address reaches this host or a private network: loopback, unspecified, private,
- * carrier-grade NAT, link-local and metadata, unique-local and site-local, also inside IPv6 (mapped,
- * compatible, NAT64, 6to4). Kept for existing diagnostic callers; outbound authorization always
- * uses the full blocked-address check.
- */
-export function isInternalAddress(address: string): boolean {
-  const v4 = parseIpv4(address);
-  if (v4) return ipv4Internal(v4);
-  const g = ipv6Groups(address);
-  if (!g) return true;
-  const [g0, g1, g2, g3, g4, g5, g6, g7] = g as [number, number, number, number, number, number, number, number];
-  if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && (g5 === 0 || g5 === 0xffff)) {
-    if (g5 === 0 && g6 === 0 && (g7 === 0 || g7 === 1)) return true;
-    return ipv4Internal(embeddedIpv4(g6, g7));
-  }
-  if (g0 === 0x64 && g1 === 0xff9b && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) return ipv4Internal(embeddedIpv4(g6, g7));
-  if (g0 === 0x64 && g1 === 0xff9b && g2 === 1) return true;
-  if (g0 === 0x2002) return ipv4Internal(embeddedIpv4(g1, g2));
-  return (g0 & 0xfe00) === 0xfc00 || (g0 & 0xffc0) === 0xfe80 || (g0 & 0xffc0) === 0xfec0;
-}
-
 function blockedHostname(host: string): boolean {
   return host === "localhost" || host.endsWith(".localhost") || host.endsWith(".internal") || host === "metadata.google.internal";
 }

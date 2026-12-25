@@ -53,14 +53,6 @@ export function grounded(text: string, corpus: string) {
     mentioned.every((names) => companies.includes(names))
   );
 }
-export function fitted(text: string, max: number): string | null {
-  let result = "";
-  for (const sentence of text.trim().match(/[^。！？]+(?:[。！？]+[」”’）]*|$)/g) ?? []) {
-    if ([...(result + sentence)].length > max) break;
-    result += sentence;
-  }
-  return result.trim() || null;
-}
 export async function writePeriod(kind: "weekly" | "monthly", key: string, start: string, end: string, entries: Candidate[], model: string) {
   const inputs = [...new Map(entries.flatMap((entry) => [entry, ...(entry.related ?? [])]).map((entry) => [entry.itemId, entry])).values()];
   const prompt = periodPrompt(kind, start, end, entries),

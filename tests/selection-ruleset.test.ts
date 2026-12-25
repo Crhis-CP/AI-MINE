@@ -10,19 +10,21 @@ import { REPO_ROOT, selectionRuleset } from "@amp/backend/config";
 import { closeDb } from "@amp/backend/db";
 import {
   draftTierThreshold,
+  prefilterRequest,
   PROMPT_VERSIONS,
   promptVersionsFor,
   scoreConfirmationVersion,
+  scoreRequest,
   scoringConfirmed,
-  selectionStepRequest,
-  selectionSystem,
   type AnalyzeInputArticle,
 } from "@amp/backend/editorial/analyze";
 import { promptText } from "@amp/backend/editorial/prompts";
 import { MAJOR_COMPANIES, SELECTION, SELECTION_RULESETS } from "@amp/industry/selection";
 import { selectionStandardSnapshot } from "../packages/backend/src/admin/selectbench-runtime.ts";
-import { replaceOnce } from "../scripts/rules-replay.ts";
 
+/** The system prompt a selection step sends in a layout under a rule set. */
+const selectionSystem = (step: "prefilter" | "score", layout: "shared" | "separate", ruleset: "global" | "classic") =>
+  (step === "score" ? scoreRequest : prefilterRequest)(article, layout, ruleset).system;
 const PINNED = process.env.SELECTION_RULESET;
 const use = (ruleset: string | undefined) => {
   if (ruleset === undefined) delete process.env.SELECTION_RULESET;
@@ -161,8 +163,8 @@ test("classic: both layouts' system prompts and every prompt version are what ma
   use("classic");
   for (const layout of ["shared", "separate"] as const) {
     assert.deepEqual({ ...promptVersionsFor(layout) }, CLASSIC[layout]);
-    assert.equal(selectionStepRequest("score", article, layout).system, layout === "shared" ? shared : score);
-    assert.equal(selectionStepRequest("prefilter", article, layout).system, layout === "shared" ? shared : prefilter);
+    assert.equal(scoreRequest(article, layout).system, layout === "shared" ? shared : score);
+    assert.equal(prefilterRequest(article, layout).system, layout === "shared" ? shared : prefilter);
   }
 });
 
@@ -191,22 +193,26 @@ test("global: both layouts send the new score and prefilter rules, under their o
   const back = [
     [selectionSystem("score", "separate", "global"), selectionSystem("score", "separate", "classic")],
     [selectionSystem("prefilter", "separate", "global"), selectionSystem("prefilter", "separate", "classic")],
-  ].reduce((text, [from, to]) => replaceOnce(text, from!, to!, "back to classic"), selectionSystem("score", "shared", "global"));
+  ].reduce(
+    (text, [from, to]) => {
+      const parts = text.split(from!);
+      assert.equal(parts.length, 2, "the shared prompt holds each rule file exactly once");
+      return parts.join(to!);
+    },
+    selectionSystem("score", "shared", "global"),
+  );
   assert.equal(back, selectionSystem("score", "shared", "classic"));
 });
 
 test("the configured rule set decides what a request sends and which version it records", () => {
-  const systems = (layout: "shared" | "separate") => [
-    selectionStepRequest("prefilter", article, layout).system,
-    selectionStepRequest("score", article, layout).system,
-  ];
+  const systems = (layout: "shared" | "separate") => [prefilterRequest(article, layout).system, scoreRequest(article, layout).system];
   for (const ruleset of ["global", "classic"] as const) {
     use(ruleset === "global" ? undefined : ruleset);
     for (const layout of ["shared", "separate"] as const) {
       assert.deepEqual(systems(layout), [selectionSystem("prefilter", layout, ruleset), selectionSystem("score", layout, ruleset)], `${ruleset} ${layout}`);
       assert.equal(promptVersionsFor(layout), promptVersionsFor(layout, ruleset));
       // The article and the step instruction are the same under either rule set: only the rules differ.
-      assert.equal(selectionStepRequest("score", article, layout).user, selectionStepRequest("score", article, layout, undefined, "classic").user);
+      assert.equal(scoreRequest(article, layout).user, scoreRequest(article, layout, "classic").user);
     }
     assert.equal(PROMPT_VERSIONS.score, promptVersionsFor("separate", ruleset).score, "setup.ts pins the separate layout");
     const snapshot = selectionStandardSnapshot();

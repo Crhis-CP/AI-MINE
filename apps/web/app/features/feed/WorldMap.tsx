@@ -3,7 +3,7 @@
 // archive time), sized by its count; a rise over the window before it is marked. A circle opens 全部动态 for
 // that country from the window's first day, so the list there is the news its count stands for (TASK-0568:
 // on the home page it used to filter 精选, which held far fewer). The selected country carries a ring.
-// The dot layer is the cached file from scripts/world-dots.ts (Natural Earth 1:10m land, small islands kept).
+// The dot layer is a cached file (Natural Earth 1:10m land, small islands kept).
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { type NewsMapWindow, SiteNewsMap } from "@amp/contracts/http/public";

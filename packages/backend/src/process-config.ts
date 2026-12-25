@@ -1,16 +1,16 @@
 // TASK-0004 D2/D3: process-owned database access. Construction validates configuration but does not connect.
 import postgres from "postgres";
 
-export const DATABASE_ROLES = ["public_read", "feedback_write", "private_ops", "auth", "worker", "migrate", "backup", "ops_read"] as const;
+export const DATABASE_ROLES = ["public_read", "feedback_write", "private_ops", "auth", "worker", "migrate", "backup"] as const;
 export type DatabaseRole = (typeof DATABASE_ROLES)[number];
 export type QueryRole = Exclude<DatabaseRole, "backup">;
 export const PROCESS_DATABASE_ROLES = {
-  api: ["private_ops", "auth", "ops_read"],
+  api: ["private_ops", "auth"],
   "public-api": ["public_read", "feedback_write"],
-  "private-api": ["private_ops", "auth", "ops_read"],
+  "private-api": ["private_ops", "auth"],
   worker: ["worker", "backup"],
   migrate: ["migrate"],
-  test: ["public_read", "feedback_write", "private_ops", "auth", "worker", "migrate", "ops_read"],
+  test: ["public_read", "feedback_write", "private_ops", "auth", "worker", "migrate"],
   web: [],
 } as const satisfies Record<string, readonly DatabaseRole[]>;
 export type ProcessRole = keyof typeof PROCESS_DATABASE_ROLES;
@@ -125,8 +125,6 @@ export function databaseConfig(processRole: ProcessRole, env: Environment = proc
   const split = keys.length > 0;
   const urls = new Map<DatabaseRole, string>();
   for (const role of allowed) {
-    // An observer must never inherit a shared writer address. Missing optional observer config leaves only this feature unavailable.
-    if (role === "ops_read" && processRole !== "test" && env.DATABASE_URL_OPS_READ === undefined) continue;
     const key = split ? variable(role) : "DATABASE_URL";
     const value = env[key];
     if (!value?.trim()) throw new Error(`Missing ${key} for ${processRole}`);
@@ -175,7 +173,7 @@ export function createDatabaseAccess(processRole: ProcessRole, env: Environment 
     let sql = pools.get(key);
     if (!sql) {
       try {
-        sql = kind === "pool" ? connection(url, role === "ops_read" ? Math.min(2, config.poolMax) : config.poolMax) : connection(url, 1, true);
+        sql = kind === "pool" ? connection(url, config.poolMax) : connection(url, 1, true);
       } catch {
         // Driver option errors can echo raw URL/PG* values. Do not retain the error as a cause either.
         throw new Error("Invalid PostgreSQL connection configuration");

@@ -16,7 +16,6 @@
     "./mining-taxonomy": "./src/mining-taxonomy.ts",
     "./source-policy": "./src/source-policy.ts",
     "./time-assertion": "./src/time-assertion.ts",
-    "./ops-mcp": "./src/ops-mcp.ts",
     "./http/v3": "./src/http/v3.ts",
     "./http/laws": "./src/http/laws.ts",
     "./modules": "./src/modules.ts",

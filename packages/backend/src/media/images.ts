@@ -1,7 +1,7 @@
 // Image fetch, resize and cache, shared by the signed image proxy and the vision analysis: a (mode, url)
 // is fetched once through the egress route and both get the same file.
 import { createHash } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 import { config } from "../config.ts";
@@ -147,36 +147,6 @@ async function produce(url: string, mode: string): Promise<{ body: Buffer; type:
   await writeFile(file, image.body);
   await writeFile(`${file}.type`, image.type);
   return image;
-}
-
-/** Most frames × pixels an animation may have to be re-encoded (all frames are decoded at once). */
-const ANIMATION_MAX_PIXELS = 200_000_000;
-
-/**
- * Replaces a cached animated rendition (GIF passed through on the request path) with an animated
- * WebP at the rendition's width, keeping every frame, its timing and the loop count, when that is
- * clearly smaller. Background work only: decoding all frames is too heavy for a request. Nothing calls
- * it while public pages keep the proxy off (DR-78). Returns the bytes saved (0 when nothing changed).
- */
-export async function convertAnimated(url: string, mode: string): Promise<number> {
-  const file = cacheFile(url, mode);
-  const [body, type] = await Promise.all([readFile(file).catch(() => null), readFile(`${file}.type`, "utf8").catch(() => null)]);
-  if (!body || type !== "image/gif") return 0;
-  const meta = await sharp(body, { animated: true, limitInputPixels: false }).metadata();
-  const frames = meta.pages ?? 1;
-  if (!meta.width || !meta.pageHeight || meta.width * meta.pageHeight * frames > ANIMATION_MAX_PIXELS) return 0;
-  const width = IMAGE_WIDTHS[mode as keyof typeof IMAGE_WIDTHS] ?? 1600;
-  const webp = await sharp(body, { animated: true, limitInputPixels: ANIMATION_MAX_PIXELS })
-    .resize({ width, withoutEnlargement: true })
-    .webp({ quality: 80, effort: 4, loop: meta.loop ?? 0, ...(meta.delay ? { delay: meta.delay } : {}) })
-    .toBuffer();
-  if (webp.length > body.length * 0.85) return 0;
-  const tmp = `${file}.${process.pid}.tmp`;
-  await writeFile(tmp, webp);
-  await writeFile(`${file}.type.tmp`, "image/webp");
-  await rename(tmp, file);
-  await rename(`${file}.type.tmp`, `${file}.type`);
-  return body.length - webp.length;
 }
 
 /** Deterministic output for a signed rendition: the request's Accept header never changes the bytes. */
