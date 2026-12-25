@@ -4,7 +4,7 @@
  * picture that has to be recognised. No model, no network: fonts and character maps come with the library.
  */
 import { fileURLToPath } from "node:url";
-import { getDocument, OPS, Util, type PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
+import type { PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { PDF_IMAGE_AREA_MIXED, type PdfPageKind, pdfPageKind, pdfTextCounts } from "../../core/pdf-text.ts";
 import type { LayoutPage, Rule, Run } from "./layout.ts";
 
@@ -31,16 +31,19 @@ const readable = (text: string) =>
     .replace(/[\uF0A7\uF0B7\uF0D8\uF0FC\uF0A8\uF06E\uF075\uF076]/g, "•")
     .replace(/[\uE000-\uF8FF\0]/g, "\uFFFD")
     .toWellFormed();
-const IMAGES = new Set<number>([
-  OPS.paintImageXObject,
-  OPS.paintInlineImageXObject,
-  OPS.paintImageMaskXObject,
-  OPS.paintImageXObjectRepeat,
-  OPS.paintImageMaskXObjectRepeat,
-  OPS.paintImageMaskXObjectGroup,
-  OPS.paintInlineImageXObjectGroup,
-]);
-const SHOWN = new Set<number>([OPS.showText, OPS.showSpacedText, OPS.nextLineShowText, OPS.nextLineSetSpacingShowText]);
+/** Fifty megabytes of library: read when a file comes in, not when the process starts. */
+type Pdfjs = typeof import("pdfjs-dist/legacy/build/pdf.mjs");
+const images = ({ OPS }: Pdfjs) =>
+  new Set<number>([
+    OPS.paintImageXObject,
+    OPS.paintInlineImageXObject,
+    OPS.paintImageMaskXObject,
+    OPS.paintImageXObjectRepeat,
+    OPS.paintImageMaskXObjectRepeat,
+    OPS.paintImageMaskXObjectGroup,
+    OPS.paintInlineImageXObjectGroup,
+  ]);
+const lettering = ({ OPS }: Pdfjs) => new Set<number>([OPS.showText, OPS.showSpacedText, OPS.nextLineShowText, OPS.nextLineSetSpacingShowText]);
 /** Longest side across of something that is drawn as a rule: Word fills its table borders as thin boxes. */
 const THIN = 2.5;
 /** A page of so many curves and slanting lines shows more than frames and rules. */
@@ -58,12 +61,15 @@ type Drawing = {
   strokeArea: number;
 };
 /** Rules, image area and hidden text of one page, following the transformation in effect through its drawing operators. */
-async function drawing(page: PDFPageProxy, base: number[], area: number): Promise<Drawing> {
+async function drawing(pdfjs: Pdfjs, page: PDFPageProxy, base: number[], area: number): Promise<Drawing> {
+  const { OPS, Util } = pdfjs,
+    pictures = images(pdfjs),
+    letters = lettering(pdfjs);
   const { fnArray, argsArray } = await page.getOperatorList();
   const rules: Rule[] = [],
     stack: number[][] = [];
   let matrix = base,
-    images = 0,
+    pictured = 0,
     mode = 0,
     hidden = 0,
     shown = 0,
@@ -85,10 +91,10 @@ async function drawing(page: PDFPageProxy, base: number[], area: number): Promis
       stack.push(matrix);
       if (Array.isArray(args[0])) matrix = Util.transform(matrix, args[0]);
     } else if (op === OPS.setTextRenderingMode) mode = Number(args[0]);
-    else if (SHOWN.has(op)) {
+    else if (letters.has(op)) {
       shown++;
       if (mode === 3 || mode === 7) hidden++;
-    } else if (IMAGES.has(op)) images += Math.abs(matrix[0]! * matrix[3]! - matrix[1]! * matrix[2]!);
+    } else if (pictures.has(op)) pictured += Math.abs(matrix[0]! * matrix[3]! - matrix[1]! * matrix[2]!);
     else if (op === OPS.constructPath && args[0] !== OPS.endPath && args[1]?.[0]) {
       const stroked = args[0] !== OPS.fill && args[0] !== OPS.eoFill,
         path = subPaths(args[1][0] as ArrayLike<number>);
@@ -114,7 +120,7 @@ async function drawing(page: PDFPageProxy, base: number[], area: number): Promis
   }
   return {
     rules: rules.length > MAX_RULES ? [] : rules,
-    imageArea: images / area,
+    imageArea: pictured / area,
     hiddenText: shown > 0 && hidden / shown > 0.8,
     strokes,
     strokeArea: strokeArea / area,
@@ -179,6 +185,8 @@ function upright<Page extends LayoutPage>(page: Page, turn: number): Page {
 }
 
 export async function readPdf(body: Uint8Array, maxPages: number): Promise<PdfReading> {
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs"),
+    { getDocument, Util } = pdfjs;
   const entry = import.meta.resolve("pdfjs-dist/legacy/build/pdf.mjs"),
     folder = (name: string) => fileURLToPath(new URL(`../../${name}/`, entry));
   const task = getDocument({
@@ -210,7 +218,7 @@ export async function readPdf(body: Uint8Array, maxPages: number): Promise<PdfRe
       // The page is read the way most of its words run: a wide table is often set sideways on an upright page.
       const letters = (turn: number | null) => placed.reduce((sum, one) => sum + (one.turn === turn ? one.run.text.trim().length : 0), 0),
         turn = [0, 1, 2, 3].reduce((best, one) => (letters(one) > letters(best) ? one : best));
-      const drawn = await drawing(page, view.transform, view.width * view.height),
+      const drawn = await drawing(pdfjs, page, view.transform, view.width * view.height),
         counts = pdfTextCounts(placed.map((one) => one.run.text).join(""));
       // Hidden text over a picture is what a scanner's own recognition left behind: the page is a scan. A page that shows
       // nothing, no picture and no drawing or lettering made of lines either, is a blank page or a signature sheet.

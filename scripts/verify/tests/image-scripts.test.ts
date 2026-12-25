@@ -9,7 +9,7 @@ import { importsOf } from "../imports.ts";
 import { ROOT } from "../lib.ts";
 
 /** Run by a developer or on GitHub, never in the image. */
-const ELSEWHERE = ["brand-icons.ts", "check-handoff-sql.ts", "mcp-check.ts"];
+const ELSEWHERE = ["brand-icons.ts", "bundle.ts", "check-handoff-sql.ts", "mcp-check.ts"];
 const dependencies = (manifest: string) => Object.keys(JSON.parse(readFileSync(path.join(ROOT, manifest), "utf8")).dependencies);
 const root = dependencies("package.json");
 

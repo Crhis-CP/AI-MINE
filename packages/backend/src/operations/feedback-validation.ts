@@ -1,6 +1,6 @@
 import { FEEDBACK_LIMITS } from "@amp/contracts/feedback-limits";
-import sharp from "sharp";
 import { config } from "../config.ts";
+import { pictures } from "../media/sharp.ts";
 
 export class FeedbackRejected extends Error {
   readonly status: number;
@@ -69,6 +69,7 @@ export async function feedbackImage(input?: { mime: string; data: Buffer } | nul
   if (!format) throw bad();
   await takeImageSlot();
   try {
+    const sharp = await pictures();
     const decoder = sharp(data, { animated: false, limitInputPixels: FEEDBACK_LIMITS.imagePixels, failOn: "warning" });
     const metadata = await decoder.metadata();
     if (

@@ -54,9 +54,9 @@ type Timeline = z.infer<typeof V3Timeline>;
 /** Pages read before the page is made, when the first does not reach back over the last 24 hours. */
 const FIRST_PAGES = 3;
 
-async function readTimeline(request: Request, filters: PicksFilters, leads: boolean): Promise<{ body: Timeline; upstream: Headers }> {
+async function readTimeline(request: Request, filters: PicksFilters, leads: boolean): Promise<Timeline> {
   const query = { category: filters.category, tag: filters.tag, jurisdiction: filters.jurisdiction };
-  const { body: first, upstream } = await readSite(request, "/api/v3/timeline", V3Timeline, query);
+  const { body: first } = await readSite(request, "/api/v3/timeline", V3Timeline, query);
   let body = first;
   const since = leadSince(first.generated_at);
   for (let page = 2; leads && page <= FIRST_PAGES && leadOpen(body.cards, since, body.day_counts, body.next_cursor !== null); page++) {
@@ -73,7 +73,7 @@ async function readTimeline(request: Request, filters: PicksFilters, leads: bool
       day_counts: { ...body.day_counts, ...next.day_counts },
     };
   }
-  return { body, upstream };
+  return body;
 }
 
 /** What the rows say of their events, and the whole card of the one that leads. */
@@ -131,11 +131,11 @@ const unavailable = (error: unknown): boolean => (error as { init?: { status?: n
 export async function readHome(
   request: Request,
   { filters, locale }: { filters: HomeData["filters"]; locale: Locale },
-): Promise<{ data: HomeData; refreshAt: string | null; upstream?: Headers; whole: boolean }> {
+): Promise<{ data: HomeData; refreshAt: string | null; whole: boolean }> {
   const unfiltered = !filters.category && !filters.tag && !filters.jurisdiction;
   const today = beijingDate(new Date());
   let failure: unknown = null;
-  const [timeline, milestones, hot] = await Promise.all([
+  const [body, milestones, hot] = await Promise.all([
     readTimeline(request, filters, unfiltered).catch((error: unknown) => {
       if (request.signal.aborted || !unavailable(error)) throw error;
       failure = error;
@@ -146,14 +146,13 @@ export async function readHome(
   ]);
   const place = filters.jurisdiction ? namedPlace(filters.jurisdiction, locale) : null;
   const page: HomeData = { today, filters, unfiltered, place, list: null, failed: false, waiting: false, latest: null, milestones, hot };
-  if (!timeline) {
+  if (!body) {
     // With nothing beside it read either there is no page to stand on.
     if (!milestones && !hot) throw failure;
     return { data: { ...page, failed: true }, refreshAt: null, whole: false };
   }
-  const { body, upstream } = timeline;
   const beside = hot !== null && (!unfiltered || milestones !== null);
-  const answer = (found: Partial<HomeData>, whole = true) => ({ data: { ...page, ...found }, refreshAt: body.refresh_at, upstream, whole: whole && beside });
+  const answer = (found: Partial<HomeData>, whole = true) => ({ data: { ...page, ...found }, refreshAt: body.refresh_at, whole: whole && beside });
   // An empty three-month window is not "no picks yet": while older ones exist the page stays the way to the picks.
   if (unfiltered && !body.cards.length) {
     if (body.featured_started === null) return answer({ failed: true }, false);

@@ -76,6 +76,16 @@
 - `reader` 和 `admin` 互不引用，也不引用后端；要共用就放进 `shared`，`scripts/verify/tests/structure.test.ts` 会拦。
 - 新加一页要同时在 `modules/site-admin/backend/visit-rules.ts` 登记，不然访问数不计。
 
+## 一个页面怎么答出来
+
+```text
+读者 → CDN（30 秒）→ apps/web 存着的页面 → 渲染 → apps/api 存着的回答 → 查库
+```
+
+- 页面和公开接口的回答算好一次就留着，公开内容没变就直接再给，做法在 `packages/contracts/src/kept-answers.ts`。每次再给之前先查公开内容的版本号，所以下架的东西下一次请求就没了；版本号不管的（如事件标题）最多晚 15 秒。登录后的、搜索的、有人单独要的都不留。
+- 新加一个公开接口，要不要留着写在 `apps/api/src/http/kept.ts`；页面不用登记，响应头说可以共用的就会留。
+- 镜像里每个进程是打好的几个文件（`scripts/bundle.ts`，放在镜像的 `/app/apps/dist`），不是源码；内存上限也写在 `Dockerfile`。图片、PDF、分享图这几个大库用到才装入，不要在文件开头 `import`。
+
 ## 改之前要知道的三个机关
 
 1. **评分确认值。** 评分提示词和 `industry/selection.ts` 算出一个版本号；线上只在 `SELECTION_CONFIRMED_VERSION` 等于它时才评分。改一个字，线上就**悄悄停止评分**，直到发布时更新这个值。

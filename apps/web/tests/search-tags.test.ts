@@ -58,7 +58,7 @@ const HIDDEN: typeof PAGES = [
 
 test("every page names itself, its other language and how long it may be kept", async () => {
   const pages = [...PAGES, ...HIDDEN].map(([path, titles, ...rest]) => [path, titles.map((name) => `${name} · AI-MINE`), ...rest] as const);
-  for (const [path, titles, says, cache] of [["/", HOME, SITE, OWN] as const, ...pages]) {
+  for (const [path, titles, says, cache] of [["/", HOME, SITE, LISTS] as const, ...pages]) {
     const hidden = HIDDEN.some(([own]) => own === path);
     const links = { "zh-CN": path, en: path === "/" ? "/en" : `/en${path}`, "x-default": path };
     for (const [i, address] of [path, links.en].entries()) {

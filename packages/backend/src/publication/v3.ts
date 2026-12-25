@@ -13,7 +13,7 @@ import { mapLimit } from "../lib/concurrency.ts";
 import { loadItemDetail, publicItemMetadata, type DetailReadCache } from "./detail.ts";
 import { loadPool } from "./pool.ts";
 import { loadTopicTags } from "./topics.ts";
-import { v1Items, selectedSnapshot, selectedChanges, effectiveWatermark, pendingReleaseCount } from "./v1.ts";
+import { v1Items, selectedSnapshot, selectedChanges } from "./v1.ts";
 import { readingFor, readingPage } from "./v3-reading.ts";
 import { readItemReportGroup } from "./report-group-reading.ts";
 import { v3ReaderFields } from "./v3-detail-reader.ts";
@@ -46,17 +46,25 @@ export const unknownTime = (meaning: "published" | "site_public" | "event" = "pu
     },
     { instantBasis: null, timezoneEvidence: null },
   );
+/** Both lanes' counts, how far the sync has come and what a scheduled release will still add: one statement, as every answer says it. */
 export async function v3Envelope(now = new Date()) {
-  const rows = await sql<{ lane: string; version: string }[]>`SELECT lane,version::text FROM publication.read_watermarks ORDER BY lane`;
+  const rows = await sql<{ lane: string; version: string; released: string; pending: number }[]>`
+    SELECT lane,version::text,
+      coalesce((SELECT min(seq)-1 FROM selected_ledger WHERE visible_at>${now}),(SELECT max(seq) FROM selected_ledger),0)::text AS released,
+      (SELECT count(*)::int FROM selected_ledger WHERE visible_at>${now}) AS pending
+    FROM publication.read_watermarks ORDER BY lane`;
   if (rows.length !== 2) throw new V3ReadError(503, "version_unavailable", "暂时无法确认当前公开版本");
-  const [released, pending] = await Promise.all([effectiveWatermark(now), pendingReleaseCount(now)]);
-  return { content_version: originalPostReadVersion(sha256(JSON.stringify([rows, released, pending]))), generated_at: now.toISOString() };
+  const { released, pending } = rows[0]!;
+  const lanes = rows.map(({ lane, version }) => ({ lane, version }));
+  return { content_version: originalPostReadVersion(sha256(JSON.stringify([lanes, Number(released), pending]))), generated_at: now.toISOString() };
 }
 export async function v3Version(now = new Date()) {
-  const envelope = await v3Envelope(now);
-  const [row] = await sql<
-    { available: boolean }[]
-  >`SELECT EXISTS(SELECT 1 FROM publications p WHERE visibility='public' AND ${originalPostAdmissionCondition()} AND eligible AND (NOT selected OR visible_after<=${now})) OR EXISTS(SELECT 1 FROM publication.policy_editions) AS available`;
+  const [envelope, [row]] = await Promise.all([
+    v3Envelope(now),
+    sql<
+      { available: boolean }[]
+    >`SELECT EXISTS(SELECT 1 FROM publications p WHERE visibility='public' AND ${originalPostAdmissionCondition()} AND eligible AND (NOT selected OR visible_after<=${now})) OR EXISTS(SELECT 1 FROM publication.policy_editions) AS available`,
+  ]);
   return { ...envelope, content_version: row?.available ? envelope.content_version : null, state: row?.available ? "available" : "empty" };
 }
 
@@ -75,10 +83,15 @@ const v3Jurisdiction = (code: string) => {
 };
 
 export async function v3Item(id: string, detail = false, now = new Date(), coverage?: DetailReadCache) {
-  const found = await loadItemDetail(id, now, false, coverage);
+  // None of these waits for another.
+  const [found, meta, envelope, reportGroup] = await Promise.all([
+    loadItemDetail(id, now, false, coverage),
+    publicItemMetadata(id),
+    detail ? v3Envelope(now) : null,
+    detail ? readItemReportGroup(id, now) : null,
+  ]);
   if (found.kind !== "found" || (found.row.release_gated && (!found.row.visible_after || found.row.visible_after > now))) return null;
   const { row, detail: item } = found;
-  const meta = await publicItemMetadata(id);
   const parsedTime = TimeAssertion.safeParse(meta?.source_time);
   const firstPublicTime = item.firstPublicAt
     ? normalizeSourceTime(
@@ -139,7 +152,6 @@ export async function v3Item(id: string, detail = false, now = new Date(), cover
   if (!detail) return card;
   const readingZh = readingFor(found, "zh"),
     readingOriginal = item.body?.original ? readingFor(found, "original") : null;
-  const [envelope, reportGroup] = await Promise.all([v3Envelope(now), readItemReportGroup(id, now)]);
   return {
     ...card,
     ...envelope,

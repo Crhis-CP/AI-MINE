@@ -61,6 +61,8 @@ const api = createServer((req, res) => {
   }
   reads.push(path);
   res.setHeader("content-type", "application/json");
+  // As the API says of its v3 answers; the page made of them may be shared all the same.
+  res.setHeader("cache-control", "no-store");
   const send = (value: unknown, status = 200) => {
     res.statusCode = status;
     res.end(JSON.stringify(value).replace(/\d{4}-\d{2}-\d{2}/g, moved));
