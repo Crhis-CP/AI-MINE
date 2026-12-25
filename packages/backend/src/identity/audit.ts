@@ -30,6 +30,13 @@ export async function previousAuditedCommand(actor: string, action: string, subj
   return row ? { result: row.after } : null;
 }
 
+/** The request ids of this actor's `action` records on these subjects. */
+export async function auditedRequests(actor: string, action: string, subjects: string[], db: Db = sql): Promise<Set<string | null>> {
+  const rows = await db<{ request_id: string | null }[]>`SELECT request_id FROM audit_log
+    WHERE subject=ANY(${subjects}::text[]) AND actor=${actor} AND action=${action}`;
+  return new Set(rows.map((row) => row.request_id));
+}
+
 /** How many of this actor's `action` records a subject has since its latest `since` record; never returns payloads. */
 export async function auditedCommandsSince(actor: string, action: string, subject: string, since: string, db: Db = sql): Promise<number> {
   const [row] = await db<{ n: number }[]>`SELECT count(*)::int AS n FROM audit_log

@@ -15,21 +15,19 @@ export async function readEnglishCopy(articleId: string, inputHash: string, db: 
   return row ? { title: row.title_en, summary: row.summary_en } : null;
 }
 
-/** Known complete no-material outcomes, including the former paid-prefilter-only form. */
+/** Articles whose latest complete analysis found no material to judge, including the former paid-prefilter-only form. */
 export async function recordedMaterialWaits(db: Db, articleId?: string) {
-  return db<{ article_id: string; input_revision: number; oldest_at: Date }[]>`
-    WITH complete AS (
-      SELECT id,article_id,input_revision,created_at,
-        (origin='model' AND relevance='unknown' AND output->'scores'='null'::jsonb
-          AND coalesce(output->>'writer','')='' AND coalesce(pg_catalog.cardinality(receipt_ids),0)<=1) AS waiting
-      FROM analyses WHERE (output ? 'scores' OR relevance='block')
-        AND (${articleId ?? null}::text IS NULL OR article_id=${articleId ?? null})
-    ), latest AS (
-      SELECT DISTINCT ON(article_id) article_id,input_revision,waiting FROM complete
-      ORDER BY article_id,input_revision DESC,id DESC
-    ) SELECT l.article_id,l.input_revision,min(w.created_at) AS oldest_at
-      FROM latest l JOIN complete w ON w.article_id=l.article_id AND w.input_revision=l.input_revision
-      WHERE l.waiting AND w.waiting GROUP BY l.article_id,l.input_revision`;
+  // Two plain columns choose the articles first, so that only their own stored outputs are opened, not every one ever written.
+  return db<{ article_id: string; input_revision: number }[]>`
+    SELECT chosen.article_id,latest.input_revision
+    FROM (SELECT DISTINCT article_id FROM analyses WHERE origin='model' AND relevance='unknown'
+      AND (${articleId ?? null}::text IS NULL OR article_id=${articleId ?? null})) chosen
+    CROSS JOIN LATERAL (
+      SELECT input_revision,(origin='model' AND relevance='unknown' AND output->'scores'='null'::jsonb
+        AND coalesce(output->>'writer','')='' AND coalesce(pg_catalog.cardinality(receipt_ids),0)<=1) AS waiting
+      FROM analyses a WHERE a.article_id=chosen.article_id AND (output ? 'scores' OR relevance='block')
+      ORDER BY input_revision DESC,id DESC LIMIT 1
+    ) latest WHERE latest.waiting`;
 }
 
 /** The latest recorded prefilter judgment; an audit never re-runs analysis or publishes it. */

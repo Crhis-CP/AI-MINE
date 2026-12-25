@@ -1,6 +1,6 @@
 import { applyPresentationRefresh } from "../admin/content-presentation.ts";
 import { manualProcessingExclusions, beginMaterialGrouping, EDITORIAL_RESUME_PENDING } from "../content/grouping.ts";
-import { audit, previousAuditedCommand } from "../identity/audit.ts";
+import { audit, auditedRequests, previousAuditedCommand } from "../identity/audit.ts";
 import { isModelRouteWaiting, modelRouteWaitSeconds } from "../providers/model-fallback.ts";
 import { RuntimeControlChanged, runtimeControlSnapshot, assertRuntimeControl } from "../operations/lane-controls.ts";
 // Content processing: body extraction when the source needs it → analysis → publish → event grouping.
@@ -650,11 +650,31 @@ async function resumeMaterialWaits(): Promise<number> {
   if (!sourceCollectionEnabled("news")) return 0;
   const control = await runtimeControlSnapshot("news", ["collection"]);
   if (control.paused) return 0;
-  const waits = (await recordedMaterialWaits(sql)).sort((a, b) => (a.article_id < b.article_id ? -1 : a.article_id > b.article_id ? 1 : 0));
-  const batch = [...waits.filter((w) => w.article_id > bodyResumeCursor), ...waits.filter((w) => w.article_id <= bodyResumeCursor)].slice(0, 500);
+  const recorded = await recordedMaterialWaits(sql);
+  const waits = await sql<{ article_id: string; input_revision: number; source_id: string; url: string }[]>`
+    SELECT a.id AS article_id,a.revision AS input_revision,a.source_id,a.url
+    FROM unnest(${recorded.map((w) => w.article_id)}::text[],${recorded.map((w) => w.input_revision)}::int[]) w(id,revision)
+    JOIN articles a ON a.id=w.id AND a.revision=w.revision
+    WHERE a.processing_state='analyzed' AND a.body_status<>'ok' ORDER BY (a.id>${bodyResumeCursor}) DESC,a.id LIMIT 500`;
+  const read = await auditedRequests(
+    "worker",
+    "content.body-read",
+    waits.map((w) => `content:${w.article_id}`),
+  );
+  const origins = new Map<string, { config: Record<string, unknown>; permissionVersion: number } | null>();
   let resumed = 0;
-  for (const wait of batch) {
+  for (const wait of waits) {
     bodyResumeCursor = wait.article_id;
+    if (!origins.has(wait.source_id)) {
+      const source = await readSourceDateContext(wait.source_id),
+        permission = await readCurrentSourcePolicy(wait.source_id);
+      origins.set(wait.source_id, source && permission ? { config: source.config, permissionVersion: permission.permission_version } : null);
+    }
+    const origin = origins.get(wait.source_id);
+    // Most waits were read under these very conditions already; the transaction below judges the rest again, under its locks.
+    if (!origin) continue;
+    const article = { id: wait.article_id, revision: wait.input_revision, url: wait.url };
+    if (read.has(bodyReadingKey(article, origin.config, origin.permissionVersion))) continue;
     try {
       resumed += await sql.begin(async (tx) => {
         await tx`SET LOCAL statement_timeout='2s'`;
