@@ -149,7 +149,22 @@ test("a manual fetch is refused while collection is paused, and a failed audit t
   await assert.rejects(fetchNow(id, "test"), /synthetic write failure/);
   assert.equal(await jobs(), 0);
   await allow();
-  const { jobId } = (await fetchNow(id, "test"))!;
+  // Whoever pauses collection waits for a fetch that is being asked for: nothing slips in after the pause.
+  const held = await sql.reserve();
+  await held`BEGIN`;
+  await held`LOCK TABLE audit_log IN SHARE MODE`;
+  const asked = fetchNow(id, "test");
+  try {
+    await until(
+      async () => (await sql`SELECT 1 FROM pg_stat_activity WHERE wait_event_type='Lock' AND query ILIKE '%INTO audit_log%'`).length > 0,
+      "the audit line waits",
+    );
+    assert.equal(await sql.begin(async (tx) => (await tx`SELECT pg_try_advisory_xact_lock(hashtext('lane-controls')) AS free`)[0]!.free), false);
+  } finally {
+    await held`COMMIT`;
+    held.release();
+  }
+  const { jobId } = (await asked)!;
   assert.ok(jobId);
   assert.equal(await jobs(), 1);
   assert.equal((await sql`SELECT after FROM audit_log WHERE action='source.fetch' AND subject=${`source:${id}`}`)[0]!.after.jobId, jobId);
