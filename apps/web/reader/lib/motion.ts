@@ -91,7 +91,7 @@ export function track(area: Element | null, first?: string): () => void {
       const ghost = document.createElement("div");
       ghost.setAttribute("aria-hidden", "true");
       ghost.inert = true;
-      ghost.style.cssText = `position:absolute;pointer-events:none;top:${at.top - frame.top}px;left:${at.left - frame.left}px;width:${at.width}px;height:${at.height}px`;
+      ghost.style.cssText = `position:absolute;pointer-events:none;list-style:none;top:${at.top - frame.top}px;left:${at.left - frame.left}px;width:${at.width}px;height:${at.height}px`;
       for (const marked of [el, ...el.querySelectorAll("[data-glide],[data-item-id]")]) {
         marked.removeAttribute("data-glide");
         marked.removeAttribute("data-item-id");
