@@ -1,6 +1,6 @@
 // A page's search and share tags: each language is its own page (canonical) and both versions point at each other
 // (hreflang), Chinese standing for every other language. The site address comes from the loader (SITE_URL on the
-// server), never from the browser, so a page reads the same after a client navigation.
+// server) wherever there is one, so a page reads the same after a client navigation.
 import type { MetaDescriptor } from "react-router";
 import { SITE } from "@amp/industry/site";
 import { LOGO_PATH } from "../../shared/icon-links.ts";
@@ -13,8 +13,9 @@ export const SITE_DESCRIPTION_EN =
 /** The home page's title in English. */
 export const HOME_TITLE_EN = "AI-MINE (AI Mining Policy) — Global mining news, policy and metal prices";
 
-/** The address crawlers read. Server only: loaders pass it to the page. */
+/** The address crawlers read. Loaders pass it to their page; a page without one, whose words are its own, asks here in the browser too. */
 export function siteAddress(): string {
+  if (typeof window !== "undefined") return window.location.origin;
   return (process.env.SITE_URL || SITE.defaultUrl).replace(/\/+$/, "");
 }
 

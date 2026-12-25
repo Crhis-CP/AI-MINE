@@ -574,7 +574,9 @@ test("the English report pages speak English around the Chinese news", { timeout
       assert.match(weekly, /Week 44, 2026/);
       assert.match(weekly, /Oct 26 — Nov 1/);
       assert.match(weekly, /Mondays at 10:00 Beijing time/);
-      await expect(page.getByText("Past weekly briefs").first()).toBeVisible();
+      // The earlier issues stand beside the paper; a phone has them under it.
+      const earlier = width === 1440 ? page.getByRole("navigation", { name: "Weekly archive" }) : page.getByRole("region", { name: "Past weekly briefs" });
+      await expect(earlier.getByRole("link", { name: INDEX.weekly[1].title })).toBeVisible();
       await expect(page.locator("article time").first()).toHaveText("Nov 5");
       // The bound archive.
       await page.goto(`${origin}/en/daily/archive`);
@@ -624,7 +626,9 @@ test("the Chinese report pages are unchanged", async () => {
       .filter({ has: page.locator("#report-start") })
       .innerText();
     for (const words of ["2026 年第 44 周 · 10.26 — 11.01", "每周一 10:00 出刊", "全年 2 期"]) assert.ok(weekly.includes(words), `${words} in ${weekly}`);
-    await expect(page.getByText("往期矿业周报")).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "周报历史" }).getByRole("link", { name: INDEX.weekly[1].title })).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByRole("region", { name: "往期矿业周报" }).getByRole("link", { name: INDEX.weekly[1].title })).toBeVisible();
     await expect(page.locator("article time").first()).toHaveText("11.05");
     assert.deepEqual(errors, []);
   } finally {
@@ -665,10 +669,10 @@ test("the English story page and news cards use English dates, word order and pu
     await page.goto(`${origin}/en/all?tag=${encodeURIComponent("市场价格")}`);
     await expect(page.getByRole("heading", { name: "#Markets & prices", level: 1 })).toBeVisible();
     await page.goto(`${origin}/en/hot`);
-    await expect(page.getByText("Past 48 hours · 1 trending events")).toBeAttached();
+    await expect(page.getByText("The most-discussed mining event of the past 48 hours")).toBeAttached();
     await expect(page.getByText("合成通讯社, 合成公司公告")).toBeVisible();
     await page.goto(`${origin}/hot`);
-    await expect(page.getByText("过去48小时 · 1个热点")).toBeAttached();
+    await expect(page.getByText("过去 48 小时，矿业领域讨论最多的 1 件事")).toBeAttached();
     await expect(page.getByText("合成通讯社、合成公司公告")).toBeVisible();
     // Chinese cards keep the Chinese tag.
     await page.goto(`${origin}/all`);

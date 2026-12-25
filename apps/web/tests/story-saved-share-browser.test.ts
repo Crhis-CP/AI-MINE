@@ -201,7 +201,7 @@ async function openReaderPage(page: Page, path: string) {
     await expect(page.getByRole("button", { name: "加载最新", exact: true })).toHaveCount(0);
     if (path.startsWith("/story/")) await expect(page.getByRole("heading", { name: story.title, exact: true })).toBeVisible();
     else if (path === "/starred") await expect(page.locator("[data-tracked] a").first()).toBeVisible();
-    else await expect(page.getByRole("article").getByRole("button", { name: "复制链接", exact: true })).toBeVisible();
+    else await expect(page.getByRole("article").getByRole("button", { name: "分享", exact: true })).toBeVisible();
   } finally {
     release();
     page.off("request", reread);
@@ -347,11 +347,10 @@ async function shareMocks(page: import("@playwright/test").Page) {
 }
 const eventPath = `/story/${original}`,
   reports = ["/daily/2026-10-12", "/weekly/2026-W41", "/monthly/2026-10"];
-/** What is shared: an event by the site's own address, as an article is; a report by the address it is open at. */
-const sharedUrl = (path: string) => (path === eventPath ? site : origin) + path;
-/** The event page keeps its ways to share in one menu; a report page has a button for each. */
-const pressCopy = async (page: Page, path: string) => {
-  if (path !== eventPath) return page.getByRole("button", { name: "复制链接", exact: true }).click();
+/** What is shared: the page by the site's own address, whatever address it is open at. */
+const sharedUrl = (path: string) => site + path;
+/** On a wide screen the ways to share are in one menu. */
+const pressCopy = async (page: Page) => {
   await page.getByRole("button", { name: "分享", exact: true }).click();
   await page.getByRole("menuitem", { name: "复制链接", exact: true }).click();
 };
@@ -363,25 +362,22 @@ test("desktop copies canonical story and report links and never reports a reject
   await shareMocks(page);
   for (const path of [eventPath, ...reports]) {
     await openReaderPage(page, path);
-    await pressCopy(page, path);
+    await pressCopy(page);
     await expect(page.getByText("链接已复制", { exact: true })).toBeVisible();
     assert.deepEqual(await page.evaluate(() => window.__copied), [sharedUrl(path)]);
   }
-  for (const [path, failed] of [
-    [reports[2]!, "复制失败，请手动复制地址栏中的链接。"],
-    [eventPath, "暂时无法复制，请使用浏览器分享。"],
-  ] as const) {
+  for (const path of [reports[2]!, eventPath]) {
     if (new URL(page.url()).pathname !== path) await openReaderPage(page, path);
     await page.evaluate(() => {
       window.__clipboardOk = false;
     });
-    await pressCopy(page, path);
-    await expect(page.getByText(failed, { exact: true })).toBeVisible();
+    await pressCopy(page);
+    await expect(page.getByText("暂时无法复制，请使用浏览器分享。", { exact: true })).toBeVisible();
     await expect(page.getByText("链接已复制", { exact: true })).toHaveCount(0);
     assert.equal(await page.evaluate(() => window.__legacyCopies), 1);
   }
 });
-test("mobile invokes system sharing for events and all report kinds, and treats cancellation separately from failure", { timeout: 30000 }, async (t) => {
+test("mobile invokes system sharing for events and all report kinds", { timeout: 30000 }, async (t) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   t.after(() => context.close());
   await isolateBrowser(context, [origin]);
@@ -390,44 +386,37 @@ test("mobile invokes system sharing for events and all report kinds, and treats 
   for (const path of [eventPath, ...reports]) {
     await openReaderPage(page, path);
     await page.getByRole("button", { name: "分享", exact: true }).click();
-    // On the event page the device's own sheet has already said it.
-    if (path !== eventPath) await expect(page.getByText("分享已完成", { exact: true })).toBeVisible();
+    // The device's own sheet has already said it.
     await expect.poll(() => page.evaluate(() => window.__shares.map((share) => share.url))).toEqual([sharedUrl(path)]);
     assert.deepEqual(await page.evaluate(() => window.__copied), []);
   }
-  await page.evaluate(() => {
-    window.__shareMode = "fail";
-  });
-  await page.getByRole("button", { name: "分享", exact: true }).click();
-  await expect(page.getByText("分享失败，请重试或复制链接。", { exact: true })).toBeVisible();
-  await page.evaluate(() => {
-    window.__shareMode = "cancel";
-  });
-  await page.getByRole("button", { name: "分享", exact: true }).click();
-  await expect(page.getByRole("button", { name: "分享", exact: true })).toBeEnabled();
-  await expect(page.getByText("分享失败，请重试或复制链接。", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("分享已完成", { exact: true })).toHaveCount(0);
-  assert.deepEqual(await page.evaluate(() => window.__copied), []);
 });
-test("a phone whose share sheet fails gets the event's link copied instead; closing the sheet copies nothing", { timeout: 30000 }, async (t) => {
+test("a phone whose share sheet fails gets the link copied instead; closing the sheet copies nothing and says nothing", { timeout: 30000 }, async (t) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   t.after(() => context.close());
   await isolateBrowser(context, [origin]);
   const page = await context.newPage();
   await shareMocks(page);
-  await openReaderPage(page, eventPath);
-  const share = page.getByRole("button", { name: "分享", exact: true });
-  await page.evaluate(() => {
-    window.__shareMode = "cancel";
-  });
-  await share.click();
-  await expect.poll(() => page.evaluate(() => window.__shares.length)).toBe(1);
-  await expect(page.getByText("链接已复制", { exact: true })).toHaveCount(0);
-  assert.deepEqual(await page.evaluate(() => window.__copied), []);
-  await page.evaluate(() => {
-    window.__shareMode = "fail";
-  });
-  await share.click();
-  await expect(page.getByText("链接已复制", { exact: true })).toBeVisible();
-  assert.deepEqual(await page.evaluate(() => window.__copied), [`${story.title}\n${sharedUrl(eventPath)}`]);
+  for (const [path, title] of [
+    [eventPath, story.title],
+    [reports[2]!, "可分享的矿业报告"],
+  ] as const) {
+    await openReaderPage(page, path);
+    const share = page.getByRole("button", { name: "分享", exact: true });
+    await page.evaluate(() => {
+      window.__shareMode = "cancel";
+    });
+    await share.click();
+    await expect.poll(() => page.evaluate(() => window.__shares.length)).toBe(1);
+    await expect(share).toBeEnabled();
+    await expect(page.getByText("链接已复制", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    assert.deepEqual(await page.evaluate(() => window.__copied), []);
+    await page.evaluate(() => {
+      window.__shareMode = "fail";
+    });
+    await share.click();
+    await expect(page.getByText("链接已复制", { exact: true })).toBeVisible();
+    assert.deepEqual(await page.evaluate(() => window.__copied), [`${title}\n${sharedUrl(path)}`]);
+  }
 });

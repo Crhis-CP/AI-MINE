@@ -1,9 +1,9 @@
 // Every document (TASK-1071): by when it was published, the last two years as a row of beads that is also the choice of a
 // month; searched, by how well each answers.
 import { useEffect, useRef } from "react";
-import { Pagination } from "../feed/days.tsx";
 import { feedWords } from "../feed/words.ts";
 import { still } from "../lib/motion.ts";
+import { Pagination } from "../parts/pagination.tsx";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { IntentLink, Link } from "../parts/link.tsx";
 import { ROW_CARD, ROWS } from "../parts/list.tsx";

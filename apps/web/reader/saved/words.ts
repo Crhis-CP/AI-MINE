@@ -1,5 +1,5 @@
-// The words of the saved articles and of the backup (TASK-0944). The English keeps the old phrase book's wording where
-// the old page had the line (apps/web/app/i18n/phrases.ts), including the messages the browser-side store answers in Chinese.
+// The words of the saved articles and of the backup (TASK-0944). Those the browser-side store answers in
+// Chinese (lib/local-state.ts) are here in English too.
 import type { ImportReport } from "../lib/backup.ts";
 import type { Locale } from "../i18n/locale.ts";
 import type { Period } from "./list.ts";

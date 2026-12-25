@@ -24,7 +24,7 @@ import { SiteHeader } from "../shell/Header.tsx";
 import { NewsScope } from "../shell/NewsScope.tsx";
 import { LanguageOffer } from "../shell/LanguageOffer.tsx";
 import { OfflineNotice, unreached } from "../shell/Offline.tsx";
-import { MobileTabBar, PhoneFallbackBar } from "../shell/Phone.tsx";
+import { MobileTabBar, PhoneFallbackBar, SearchButton } from "../shell/Phone.tsx";
 import type { Route } from "./+types/layout";
 
 const servedVersion = createContext<ServedVersion>(null);
@@ -132,10 +132,21 @@ export function ErrorBoundary() {
     : cut
       ? [words.unreached, words.unreachedBody]
       : [words.unavailable, words.unavailableBody];
+  const quiet = `${ACTION} bg-surface text-ink shadow-[var(--shadow-card)]`;
   return (
     <Shell>
       <Stopped title={title} text={body} retry={notFound ? null : cut ? "here" : "afresh"}>
-        <Link reloadDocument to={localizedPath("/", locale)} className={`${ACTION} bg-surface text-ink shadow-[var(--shadow-card)]`}>
+        {notFound && (
+          <>
+            <SearchButton locale={locale} words={words} className={`${ACTION} bg-accent text-accent-contrast`}>
+              {words.searchHint}
+            </SearchButton>
+            <Link to={localizedPath("/all", locale)} className={quiet}>
+              {words.browseAll}
+            </Link>
+          </>
+        )}
+        <Link reloadDocument to={localizedPath("/", locale)} className={quiet}>
           {words.home}
         </Link>
       </Stopped>

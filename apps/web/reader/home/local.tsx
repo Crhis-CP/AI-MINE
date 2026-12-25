@@ -15,15 +15,16 @@ import {
   writeHomeCountry,
   writeHomeProvince,
 } from "../lib/home-country.ts";
+import { placeNamer } from "../lib/countries.ts";
 import { useEntrance } from "../../shared/hydration.ts";
-import { useJurisdictionChoices, useRegionName } from "../feed/filters.tsx";
+import { useJurisdictionChoices } from "../feed/filters.tsx";
 import { outletName } from "../lib/outlet.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { IntentLink } from "../parts/link.tsx";
 import { useMore } from "../parts/more.tsx";
 import { Brought } from "../parts/brought.tsx";
 import { Collapse, Settle, Swap } from "../parts/motion.tsx";
-import { Select } from "../parts/select.tsx";
+import { HeadingSelect, Select } from "../parts/select.tsx";
 import { useHeldItems } from "../shell/ContentGuard.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { ASIDE, AsideFailed, ROW_LINK } from "./coming.tsx";
@@ -142,7 +143,7 @@ function Rows({ news, nameOf, guessed }: { news: News; nameOf: (code: string) =>
 /** The country, its news, and the choice of another; without a country, the choice alone. */
 function Local({ heading: Heading, className = "" }: { heading: "h2" | "h3"; className?: string }) {
   const { words, locale, english } = useHomeView();
-  const placeName = useRegionName(locale);
+  const placeName = placeNamer(locale);
   const { choices } = useJurisdictionChoices();
   const { code, chosen, province, value: news, waiting, failed, busy, again, choose, chooseProvince } = useLocal();
   const nameOf = (code: string) => placeName(choices?.find((place) => place.code === code) ?? { code, label: code });
@@ -164,8 +165,22 @@ function Local({ heading: Heading, className = "" }: { heading: "h2" | "h3"; cla
     >
       {/* These stay where they are whatever comes under them, and so does the keyboard. */}
       <div className="flex flex-wrap items-center justify-between gap-x-3">
-        {/* The country in the heading is what the device's own list, which lies over it, changes. */}
-        <div className="press relative rounded-control has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent">
+        <HeadingSelect
+          label={words.chooseHome}
+          value={code ?? WORLD}
+          onChange={(event) => choose(event.currentTarget.value)}
+          options={
+            <>
+              <option value={WORLD}>{words.world}</option>
+              {code && !countries.some((country) => country.code === code) && <option value={code}>{nameOf(code)}</option>}
+              {countries.map((country) => (
+                <option key={country.code} value={country.code}>
+                  {country.name}
+                </option>
+              ))}
+            </>
+          }
+        >
           {code ? (
             <Heading id="home-country" className="py-2.5 text-[17px] font-bold leading-6 text-ink">
               {before}
@@ -178,21 +193,7 @@ function Local({ heading: Heading, className = "" }: { heading: "h2" | "h3"; cla
               {words.choose} <Icon name="chevronDown" size={16} className="opacity-70" />
             </p>
           )}
-          <select
-            aria-label={words.chooseHome}
-            value={code ?? WORLD}
-            onChange={(event) => choose(event.currentTarget.value)}
-            className="absolute inset-0 w-full cursor-pointer appearance-none bg-surface text-[16px] text-ink opacity-0"
-          >
-            <option value={WORLD}>{words.world}</option>
-            {code && !countries.some((country) => country.code === code) && <option value={code}>{nameOf(code)}</option>}
-            {countries.map((country) => (
-              <option key={country.code} value={country.code}>
-                {country.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        </HeadingSelect>
         {provinces.length > 0 && (
           <Select
             look="quiet"

@@ -1,109 +1,98 @@
-import { apiFetch } from "../../shared/http.ts";
-import { Link } from "../i18n/navigation.tsx";
-import { useTr } from "../i18n/index.ts";
+// The copies of one document that this site has made public, newest first.
+import { schemas } from "@amp/contracts/http/public";
 import { useState } from "react";
-import { data as withHeaders, useLoaderData } from "react-router";
-import type { LoaderFunctionArgs, MetaArgs } from "react-router";
-import { schemas as publicSchemas } from "@amp/contracts/http/public";
-import { apiBaseFor } from "../../api-target.ts";
-import { siteShapes } from "../lib/shapes.ts";
-import { pageMeta } from "../lib/seo.ts";
-import { PolicyBack, PolicyError, policyCache, policyHref, actionClass, usePolicyRecheck } from "../policy-reports/PolicyUI.tsx";
-import { usePolicyText } from "../policy-reports/reader.ts";
-export async function loader({ request, params }: LoaderFunctionArgs) {
-  const result = await apiFetch("/api/site/policies/{id}/history", {
-    params: { path: { id: params.id! }, query: { limit: 20 } },
-    signal: AbortSignal.any([request.signal, AbortSignal.timeout(15_000)]),
-    baseUrl: apiBaseFor(),
-  });
-  if (!result.ok) throw withHeaders(null, { status: [400, 404, 409, 410].includes(result.status) ? result.status : 503 });
-  return publicSchemas.PolicyHistoryPage.parse(await result.json());
-}
-export const headers = policyCache;
-export const ErrorBoundary = PolicyError;
-export function meta({ params }: MetaArgs<typeof loader>) {
-  return pageMeta({ title: "法规版本记录", path: `${policyHref(params.id!)}/history`, noindex: true });
-}
-export default function PolicyHistoryPage() {
-  const initial = useLoaderData<typeof loader>();
-  return <History key={initial.content_version} initial={initial} />;
-}
-function History({ initial }: { initial: Awaited<ReturnType<typeof loader>> }) {
-  const tr = useTr();
-  const text = usePolicyText();
-  const [data, setData] = useState(initial),
-    [failed, setFailed] = useState(false),
-    [invalid, setInvalid] = useState(false),
-    [busy, setBusy] = useState(false);
-  usePolicyRecheck();
-  const more = async () => {
-    if (!data.next_cursor || busy) return;
-    setBusy(true);
-    setFailed(false);
-    try {
-      const next = await apiFetch("/api/site/policies/{id}/history", {
-        params: { path: { id: data.policy_id }, query: { cursor: data.next_cursor, limit: 20 } },
-        baseUrl: location.origin,
-      });
-      if ([404, 409, 410].includes(next.status)) return setInvalid(true);
-      if (!next.ok) throw new Error("unavailable");
-      const parsed = (await siteShapes()).PolicyHistoryPage.parse(await next.json());
-      if (parsed.policy_id !== data.policy_id || parsed.content_version !== data.content_version) return setInvalid(true);
-      setData({ ...parsed, items: [...data.items, ...parsed.items] });
-    } catch {
-      setFailed(true);
-    } finally {
-      setBusy(false);
-    }
+import { localeOf } from "../i18n/locale.ts";
+import { readSite } from "../lib/api.server.ts";
+import { pageMeta, siteAddress } from "../lib/meta.ts";
+import { useStillTrue } from "../lib/still-true.ts";
+import { BackBar } from "../parts/back-bar.tsx";
+import { TEXT_BUTTON } from "../parts/buttons.ts";
+import { Facts } from "../parts/facts.tsx";
+import { IntentLink, Link } from "../parts/link.tsx";
+import { ROW_CARD, ROWS } from "../parts/list.tsx";
+import { Said } from "../parts/said.tsx";
+import { MoreSheet } from "../parts/share.tsx";
+import { PolicyError, Rest, useLawReports } from "../policy-reports/frame.tsx";
+import { PART, useWhole } from "../policy-reports/rest.ts";
+import { historyView } from "../policy-reports/view.ts";
+import { lawReportWords } from "../policy-reports/words.ts";
+import { Icon } from "../shell/icons.tsx";
+import type { Route } from "./+types/policy-history";
+
+export async function loader({ request, params: { id } }: Route.LoaderArgs) {
+  const { pathname, searchParams } = new URL(request.url);
+  const source = `/api/site/policies/${encodeURIComponent(id)}/history`;
+  const { body } = await readSite(request, source, schemas.PolicyHistoryPage, { limit: PART, cursor: searchParams.get("cursor") });
+  return {
+    history: historyView(body, localeOf(pathname)),
+    document: `/policies/${encodeURIComponent(id)}`,
+    source: `${source}?limit=${PART}`,
+    base: siteAddress(),
   };
+}
+
+export const headers = () => ({ "Cache-Control": "no-store" });
+
+export function meta({ loaderData, location }: Route.MetaArgs) {
+  // A page that could not be read says so itself.
+  if (!loaderData) return [];
+  const locale = localeOf(location.pathname);
+  const { base, document } = loaderData;
+  return pageMeta({ base, locale, title: lawReportWords(locale).copiesTitle, path: `${document}/history`, noindex: true });
+}
+
+export const ErrorBoundary = () => <PolicyError />;
+
+export default function PolicyHistoryPage({ loaderData: { history, document, source, base } }: Route.ComponentProps) {
+  const { locale, words, lang, marked, to } = useLawReports();
+  const [more, setMore] = useState(false);
+  const { whole, failed, box } = useWhole(
+    source,
+    history,
+    (answer, { shapes, view }) => view.historyView(shapes.PolicyHistoryPage.parse(answer), locale),
+    (here, part, view) => view.joinHistory(here, part),
+  );
+  useStillTrue(source, history.version);
   return (
-    <article className="mx-auto max-w-[var(--page-max-reading)] pb-10 pt-5">
-      <PolicyBack />
-      <h1 className="mt-5 text-[24px] font-semibold">{tr("法规版本记录")}</h1>
-      <p className="mt-3 text-[13px] leading-6 text-ink-3">{tr("保留本站各次公开版本的正文与解读。仅显示仍具备公开资格的版本，不等同于完整法定沿革。")}</p>
-      {invalid ? (
-        <p className="mt-6">{tr("内容已更新，请返回列表重新浏览。")}</p>
-      ) : (
-        <>
-          <ol className="mt-5 divide-y divide-line">
-            {data.items.map((item) => (
-              <li key={`${item.expression_id}:${item.document_revision_id}`} className="py-4">
-                <Link
-                  className="font-semibold text-accent"
-                  to={`${policyHref(data.policy_id)}?${new URLSearchParams({ policy_version_id: item.policy_version_id, expression_id: item.expression_id, document_revision_id: item.document_revision_id })}`}
-                >
-                  {text.version(item.original_version)}
-                </Link>
-                <p className="mt-2 text-[13px] text-ink-3">
-                  {text.join([text.language(item.language), item.instrument_number, item.current ? tr("当前可读版本") : tr("历史公开快照")])}
-                </p>
-                <p className="mt-2 text-[12px] text-ink-4">
-                  {text.join([
-                    text.date(item.first_public_at) && tr("本站公开 {date}", { date: text.date(item.first_public_at)! }),
-                    text.date(item.published_time) && tr("来源发布 {date}", { date: text.date(item.published_time)! }),
-                    text.date(item.checked_at) && tr("原件核对 {date}", { date: text.date(item.checked_at)! }),
-                  ])}
-                </p>
-                {!item.current && item.kind !== "ai_translation" && (
-                  <Link
-                    className="mt-2 inline-block text-[13px] text-accent underline-offset-2 hover:underline"
-                    to={`${policyHref(data.policy_id)}?${new URLSearchParams({ compare_from: item.document_revision_id })}#compare`}
-                  >
-                    {tr("与当前版本逐条对照 →")}
+    <div className="pb-6 lg:pb-10">
+      <BackBar to={document} name={words.thisDocument} onMore={() => setMore(true)} />
+      <header className="pb-5 pt-3 lg:pt-1">
+        <h1 className="text-[34px] font-bold leading-[43px] text-ink">{words.copiesTitle}</h1>
+        <p className="mt-1.5 max-w-[60em] text-pretty text-[15px] leading-6 text-ink-3">{words.copiesText}</p>
+      </header>
+      <div ref={box} className="grid gap-4">
+        {whole.copies.length ? (
+          <ol className={`${ROW_CARD} ${ROWS}`}>
+            {whole.copies.map(({ key, to: copy, compare, current, title, facts, days }) => (
+              <li key={key} data-stays="" className="relative flex flex-wrap items-center gap-x-5 press-row px-4 py-3.5 hover:bg-accent-softer lg:px-[22px]">
+                <div className="min-w-0 flex-1 basis-[280px]">
+                  <h2 className="text-[17px] font-semibold leading-6 text-ink">
+                    <IntentLink to={to(copy)} lang={lang(title)} className="feed-title after:absolute after:inset-0 after:content-['']">
+                      {title}
+                    </IntentLink>
+                    {current && (
+                      <span className="ml-2.5 inline-block rounded-mark bg-accent-soft px-2 text-[13px] font-semibold leading-[22px] text-accent-ink">
+                        {words.current}
+                      </span>
+                    )}
+                  </h2>
+                  <Facts className="pointer-events-none mt-[3px]" facts={marked([...facts, ...days])} />
+                </div>
+                {compare && (
+                  <Link to={to(compare)} className={`${TEXT_BUTTON} relative z-10`}>
+                    {words.compare}
                   </Link>
                 )}
+                <Icon name="chevronRight" size={18} className="text-ink-4 max-sm:hidden" />
               </li>
             ))}
           </ol>
-          {!data.items.length && <p className="mt-5 text-[14px] text-ink-3">{tr("暂无可公开的历史版本。")}</p>}
-          {failed && <p className="mt-3 text-[13px] text-amber-ink">{tr("暂时无法继续读取，已有记录仍保留。")}</p>}
-          {data.next_cursor && (
-            <button type="button" disabled={busy} onClick={() => void more()} className={`${actionClass} mt-5`}>
-              {tr("继续查看版本记录")}
-            </button>
-          )}
-        </>
-      )}
-    </article>
+        ) : (
+          <Said title={words.noCopies}>{words.noCopiesText}</Said>
+        )}
+        <Rest failed={failed} next={whole.next} />
+      </div>
+      <MoreSheet title={words.copiesTitle} url={`${base}${to(document)}/history`} open={more} onClose={() => setMore(false)} />
+    </div>
   );
 }

@@ -1,205 +1,223 @@
-import { PhoneBar } from "../lists/PhoneBar.tsx";
-import { localizedFrom, useTr } from "../i18n/index.ts";
-import { apiFetch } from "../../shared/http.ts";
+// One topic's news (/topics/:slug, its later pages also at /page/N): the list of 全部动态 under a head of its own, with
+// what it is, how much there is of it, what is near it, and the way to its laws.
+import { useMemo } from "react";
+import { data, redirect, useLocation } from "react-router";
+import { schemas as publicSchemas } from "@amp/contracts/http/public";
 import { JURISDICTIONS } from "@amp/industry/jurisdictions";
 import { SITE } from "@amp/industry/site";
-import { redirect, useLoaderData, useSearchParams } from "react-router";
-import { Link } from "../i18n/navigation.tsx";
+import { readerPageHeaders } from "../../shared/api.server.ts";
+import { count } from "../../shared/format.ts";
+import { hrefWith } from "../feed/address.ts";
+import { FeedBar, FeedPanel } from "../feed/filters.tsx";
+import { FeedList, NoSuchDays } from "../feed/list.tsx";
+import { askedOf, namedPlace, readFeed } from "../feed/reads.server.ts";
+import { PillTabs } from "../feed/ui.tsx";
+import { feedWords } from "../feed/words.ts";
+import { fill, localeOf, localizedPath, navLabel } from "../i18n/locale.ts";
+import { lawsPath } from "../laws/address.ts";
+import { readSite } from "../lib/api.server.ts";
+import { useAsked } from "../lib/asked.ts";
+import { countryName } from "../lib/countries.ts";
+import { useUnanswered } from "../lib/last-read.ts";
+import { breadcrumbLd, pageMeta, siteAddress, titled } from "../lib/meta.ts";
+import { BackButton } from "../parts/back.tsx";
+import { TEXT_BUTTON } from "../parts/buttons.ts";
+import { Link } from "../parts/link.tsx";
+import { Swap } from "../parts/motion.tsx";
+import { SearchField } from "../parts/search-field.tsx";
+import { Icon } from "../shell/icons.tsx";
+import { letterOf } from "../topics/directory.ts";
+import { Mark } from "../topics/mark.tsx";
+import { topicLabel } from "../topics/names.ts";
+import { topicWords } from "../topics/topic-words.ts";
 import type { Route } from "./+types/topic";
-import { schemas as publicSchemas } from "@amp/contracts/http/public";
-import { apiBaseFor } from "../../api-target.ts";
-import { SearchField, SourceDateFilters, JurisdictionFilter, hrefWith } from "../lists/Filters.tsx";
-import { PillTabs } from "../lists/Tabs.tsx";
-import { apiGet, contractResult, queryString, loadOr404, readerPageHeaders } from "../../shared/api.server.ts";
-import { breadcrumbLd, pageMeta, titled } from "../lib/seo.ts";
-import { DayList, Pagination } from "../lists/DayList.tsx";
-import { EmptyState, MoreLink } from "../lists/Page.tsx";
 
-/** Topic lists retain their mining scope and current country evidence. */
-/** The HTML may be shared briefly (TASK-0672); its data is read fresh. */
-export function headers() {
-  return readerPageHeaders();
-}
+/** A control character in an address is no topic, and must not reach the read's own. */
+const CONTROL = /[\p{Cc}]/u;
 
 export async function loader({ params, request }: Route.LoaderArgs) {
-  if ([...params.slug].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) throw new Response("Not found", { status: 404 });
-  const search = new URL(request.url).searchParams;
-  const page = params.page ? Number(params.page) : Math.max(1, Number.parseInt(search.get("page") ?? "1", 10) || 1);
-  if (params.page !== undefined && (!/^\d+$/.test(params.page) || page < 1)) throw new Response("Not found", { status: 404 });
-  // Page 1 lives at the topic's own address (308).
-  if (params.page === "1") throw redirect(localizedFrom(request.url, `/topics/${encodeURIComponent(params.slug)}`), 308);
-  const topicPath = `/api/site/topics/${encodeURIComponent(params.slug)}`;
-  // The page's list comes from the pool below, so the topic is read without its own (TASK-0714).
-  const readTopic = async () =>
-    publicSchemas.TopicPage.parse(
-      await apiGet<unknown>(`${topicPath}?page=1&items=none`, {
-        signal: request.signal,
-        baseUrl: apiBaseFor(),
-      }),
-    );
-  const query = {
-    readingGroups: "reports-v1",
-    topic: params.slug,
-    page,
-    q: search.get("q") || undefined,
-    tab: search.get("tab") === "relevance" ? "relevance" : undefined,
-    source: search.get("source") || undefined,
-    mineral: search.get("mineral") || undefined,
-    jurisdiction: search.get("jurisdiction") || undefined,
-    on: search.get("on") || undefined,
-    from: search.get("from") || undefined,
-    to: search.get("to") || undefined,
-    selected: search.get("selected") === "true" || undefined,
-  };
-  // The topic and the list are independent: both are asked for at once. An unknown topic still answers 404 first.
-  const topicRead = loadOr404(readTopic, { signal: request.signal });
-  const poolRead = loadOr404(
-    () =>
-      apiFetch("/api/site/pool", {
-        params: { query },
-        querySerializer: () => queryString({ ...query, selected: query.selected ? "true" : undefined }).slice(1),
-        headers: { accept: "application/json", "x-amp-ssr": "1" },
-        signal: request.signal,
-        baseUrl: apiBaseFor(),
-      }).then((result) => contractResult(result, publicSchemas.ReportGroupedPoolResponse)),
-    { signal: request.signal },
-  );
-  poolRead.catch(() => {});
-  const data = await topicRead;
-  const pool = await poolRead;
+  const { slug } = params;
+  const url = new URL(request.url),
+    locale = localeOf(url.pathname);
+  const base = `/topics/${encodeURIComponent(slug)}`;
+  if (CONTROL.test(slug) || (params.page !== undefined && !/^0*[1-9]\d*$/.test(params.page))) throw new Response("Not found", { status: 404 });
+  // The first page lives at the topic's own address.
+  if (params.page === "1") throw redirect(localizedPath(base, locale), 308);
+  const asked = askedOf(url.searchParams);
+  if (params.page !== undefined) asked.page = Number(params.page);
+  // Both are asked for at once; an unknown topic still answers 404 first.
+  const topicRead = readSite(request, `/api/site${base}`, publicSchemas.TopicPage, { page: 1, items: "none" });
+  const listRead = asked.fault ? null : readFeed(request, asked, slug);
+  listRead?.catch(() => {});
+  const { related, group, brand, latestAt: _latest, ...topic } = (await topicRead).body.topic;
+  const read = await listRead;
+  const label = topicLabel(topic, locale);
   // A country's topic leads to its laws; any other to a search of the laws for its name.
-  const country = data.topic.group === "genre" ? JURISDICTIONS.find((place) => place.name_zh === data.topic.name) : undefined;
-  const policyLink = country ? `/policies?jurisdiction=${country.id}` : `/policies?q=${encodeURIComponent(data.topic.name)}`;
-  return { data: { ...data, items: pool.items, page: pool.page, pageCount: pool.pageCount }, pool, policyLink };
+  const country = group === "genre" ? JURISDICTIONS.find((place) => place.name_zh === topic.name)?.id : undefined;
+  const { filters, fault } = asked;
+  return data(
+    {
+      base: siteAddress(),
+      topic: { ...topic, label },
+      mark: brand ? letterOf({ name: topic.name, label, brand }) : null,
+      /** What its page is called in search results: a country by its name in the page's language, any other as the directory has it. */
+      title: country ? countryName(country, locale) : topic.name,
+      related: related.map((one) => ({ slug: one.slug, label: topicLabel(one, locale) })),
+      laws: country ? lawsPath("changes", { jurisdiction: country }) : lawsPath("documents", { q: topic.name }),
+      place: filters.jurisdiction ? namedPlace(filters.jurisdiction, locale)?.name : null,
+      fault,
+      list: read && { ...read, filters },
+    },
+    { status: fault ? 400 : 200, headers: readerPageHeaders() },
+  );
 }
 
-export function meta({ loaderData }: Route.MetaArgs) {
+/** The HTML may be shared briefly (TASK-0672); its data is read fresh. */
+export function headers({ loaderHeaders }: Route.HeadersArgs) {
+  return loaderHeaders;
+}
+
+export function meta({ loaderData, location }: Route.MetaArgs) {
   if (!loaderData) return [{ title: titled("主题不存在") }, { name: "robots", content: "noindex" }];
-  const { topic, page } = loaderData.data;
-  const path = page > 1 ? `/topics/${topic.slug}/page/${page}` : `/topics/${topic.slug}`;
-  const crumbs = breadcrumbLd([
-    { name: SITE.name, path: "/" },
-    { name: "分类", path: "/topics" },
-    { name: topic.name, path: `/topics/${topic.slug}` },
-  ]);
+  const { base, topic, title, list } = loaderData;
+  const page = list?.feed.page ?? 1;
+  const path = `/topics/${topic.slug}`;
   return pageMeta({
-    title: page > 1 ? `${topic.name} · 第 ${page} 页` : topic.name,
+    base,
+    locale: localeOf(location.pathname),
+    title: page > 1 ? `${title} · 第 ${page} 页` : title,
     description: topic.definition,
-    path,
+    path: page > 1 ? `${path}/page/${page}` : path,
     image: `/og/topics/${topic.slug}.png`,
     noindex: !topic.indexable,
-    jsonLd: crumbs,
+    jsonLd: breadcrumbLd(base, [
+      { name: SITE.name, path: "/" },
+      { name: "分类", path: "/topics" },
+      { name: topic.name, path },
+    ]),
   });
 }
 
-export default function TopicPage() {
-  const tr = useTr();
-  const { data, pool, policyLink } = useLoaderData<typeof loader>();
-  const [params] = useSearchParams();
-  const { topic, items, page, pageCount } = data;
-  const picks = pool.filters.selected === true;
+/** Another topic is another page: nothing of the last one's is left open on it. */
+export default function TopicPage(props: Route.ComponentProps) {
+  return <Topic key={props.loaderData.topic.slug} {...props} />;
+}
+
+function Topic({ loaderData }: Route.ComponentProps) {
+  const { topic, mark, related, laws, place, fault, list } = loaderData;
+  const locale = localeOf(useLocation().pathname);
+  const own = topicWords(locale);
+  const words = useMemo(() => ({ ...feedWords(locale), anyPlace: own.anyPlace }), [locale, own]);
+  const { params: asked, pending } = useAsked();
+  const unanswered = useUnanswered();
   const base = `/topics/${topic.slug}`;
-  const href = (p: number) => {
-    const query = new URLSearchParams(params);
-    if (p <= 1) query.delete("page");
-    else query.set("page", String(p));
-    return `${base}${query.size ? `?${query}` : ""}`;
+  const to = (path: string) => localizedPath(path, locale);
+  const q = asked.get("q")?.trim() ?? "";
+  const common = { base, words, locale };
+  const conditions = {
+    category: list?.filters.category ?? null,
+    jurisdiction: list?.filters.jurisdiction ?? null,
+    place,
+    facets: list?.feed.facets ?? null,
+    ...common,
   };
-  const first = (page - 1) * 20 + 1;
-  const last = first + items.length - 1;
+  const picks = asked.get("selected") === "true";
   return (
     <div className="pb-6 [--phone-bar-offset:48px] lg:[--phone-bar-offset:0px]">
-      <PhoneBar back={{ to: "/topics", label: tr("全部分类") }} title={topic.name} />
-      <header className="pb-4 pt-5 lg:pt-1">
-        <div className="flex items-start justify-between gap-4">
-          <h1 data-page-title="" className="flex items-center gap-2.5 text-[22px] font-bold leading-[1.35] text-ink">
-            {topic.brand && (
-              <span
-                aria-hidden="true"
-                className="inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-[9px] border border-line bg-accent-soft text-[13px] text-accent"
-              >
-                {topic.brand.monogram}
-              </span>
-            )}
-            {topic.name}
-          </h1>
-          <span className="hidden pt-2 lg:block">
-            <MoreLink to="/topics">{tr("全部分类")}</MoreLink>
-          </span>
+      <FeedBar under="/topics" {...conditions}>
+        <div className="hidden lg:block">
+          <BackButton to="/topics" />
         </div>
-        <p className="mt-1 max-w-[640px] text-[14px] leading-relaxed text-ink-3">{topic.definition}</p>
-        <div className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-1">
-          <span className="text-[13.5px] text-ink-4">
-            <span className="num mr-1 text-[20px] font-bold text-ink">{pool.total.toLocaleString("zh-CN")}</span>
-            {tr("条")}
-            {picks ? tr("精选") : tr("动态")}
-          </span>
-          <span className="num text-[13.5px] text-ink-4">
-            {tr("近 30 天")} {topic.recent ?? 0}
-          </span>
-          {topic.related.length > 0 && (
-            <span className="flex flex-wrap items-center gap-1.5 text-[13.5px]">
-              <span className="text-ink-4">{tr("相关主题")}</span>
-              {topic.related.map((r) => (
-                <Link key={r.slug} to={`/topics/${r.slug}`} className="chip">
-                  {r.name}
+        <header className="pt-3 lg:pt-1">
+          <h1 data-page-title="" className="flex items-center gap-3 text-[34px] font-bold leading-[41px] text-ink">
+            {mark && <Mark letter={mark} size="lg" />}
+            <span className="min-w-0 text-pretty break-words">{topic.label}</span>
+          </h1>
+          <p lang={locale === "en" ? "zh-CN" : undefined} className="mt-2 max-w-[640px] text-pretty text-[17px] leading-[25px] text-ink-2">
+            {topic.definition}
+          </p>
+          <p className="num mt-1 text-[15px] leading-[22px] text-ink-3">
+            <Swap id={topic.total} roll>
+              {fill(own.total[topic.basis], { total: count(topic.total) })}
+            </Swap>
+            {" · "}
+            <Swap id={topic.recent} roll>
+              {fill(own.recent, { count: count(topic.recent) })}
+            </Swap>
+          </p>
+          {related.length > 0 && (
+            <nav aria-label={own.related} className="mt-3 flex flex-wrap items-center gap-2 text-[15px] leading-5 text-ink-3">
+              <span aria-hidden="true" className="mr-1">
+                {own.related}
+              </span>
+              {related.map(({ slug, label }) => (
+                <Link
+                  key={slug}
+                  to={to(`/topics/${slug}`)}
+                  className="press inline-flex min-h-11 items-center rounded-full bg-bg-sunk px-4 font-medium text-ink dark:bg-bg-muted/60"
+                >
+                  {label}
                 </Link>
               ))}
-            </span>
+            </nav>
           )}
+        </header>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 pb-2.5 pt-4">
+          <PillTabs
+            size="lg"
+            layoutId="topic-scope"
+            label={own.scope}
+            active={picks ? "picks" : "all"}
+            locale={locale}
+            words={words}
+            items={[
+              { key: "picks", label: words.picks, to: hrefWith(base, asked, { selected: "true" }) },
+              { key: "all", label: words.all, to: hrefWith(base, asked, { selected: null }) },
+            ]}
+          />
+          <Link to={to(laws)} className={`${TEXT_BUTTON} ml-auto`}>
+            {navLabel("/policies", locale)} <Icon name="chevronRight" size={16} />
+          </Link>
+          <div className="flex w-full lg:-order-1 lg:w-[360px]">
+            <SearchField
+              q={q}
+              pathOf={(next) => hrefWith(base, asked, { q: next, ...(next ? {} : { tab: null }) })}
+              size="md"
+              label={fill(own.search, { name: topic.label })}
+              clearLabel={words.clear}
+              longest={200}
+              found={list?.filters.q && !unanswered ? fill(words.foundCount, { count: list.feed.total }) : null}
+            />
+          </div>
         </div>
-      </header>
-
-      {/* One switch and one filter panel (UI update, Owner 2026-11-05) instead of loose links and stacked forms. */}
-      <div className="my-4 flex flex-wrap items-center justify-between gap-3">
-        <PillTabs
-          label={tr("主题栏目")}
-          layoutId="topic-scope"
-          active={picks ? "picks" : "all"}
-          items={[
-            { key: "all", label: tr("最新动态"), to: hrefWith(base, params, { selected: null }), resetScroll: true },
-            { key: "picks", label: tr("精选"), to: hrefWith(base, params, { selected: "true" }), resetScroll: true },
-          ]}
-        />
-        <Link
-          to={policyLink}
-          className="inline-flex h-9 items-center gap-1 rounded-control border border-line bg-surface px-3 text-[13.5px] font-medium text-accent hover:bg-bg-sunk"
-        >
-          {tr("法规")} →
-        </Link>
-      </div>
-      <div className="mb-5 rounded-card border border-line bg-surface px-3 py-3">
-        <SearchField
-          action={base}
-          defaultValue={params.get("q") ?? ""}
-          keep={Object.fromEntries([...params].filter(([key]) => !["page", "q"].includes(key)))}
-        />
-        <div className="mt-2.5 border-t border-line-soft pt-2.5">
-          <JurisdictionFilter base={base} value={params.get("jurisdiction")} compact />
-        </div>
-        <SourceDateFilters base={base} facets={pool.facets} flat />
-      </div>
-      <div className="mb-1 mt-2 flex items-baseline justify-between">
-        <h2 className="text-[18px] font-bold text-ink">{picks ? tr("最新精选") : tr("最新动态")}</h2>
-        {items.length > 0 && (
-          <span className="num text-[13px] text-ink-4">
-            {tr("第 {first}–{last} 条 · 共 {total} 条", { first, last, total: pool.total.toLocaleString("zh-CN") })}
-          </span>
-        )}
-      </div>
-      {items.length === 0 ? (
-        <div className="lg:card">
-          <EmptyState title={picks ? tr("这个主题暂时还没有精选内容") : tr("这个主题暂时还没有内容")} />
-        </div>
+      </FeedBar>
+      {!list ? (
+        <NoSuchDays fault={fault!} {...common} />
       ) : (
-        <DayList items={items} cards={pool.cards} filters={pool.filters} />
+        <>
+          <FeedPanel {...conditions} />
+          <div data-waiting={pending} className="waiting">
+            <FeedList
+              read={list}
+              topic={topic.slug}
+              none={{
+                title: list.filters.selected ? own.noPicks : own.none,
+                way: (
+                  <Link to={to(list.filters.selected ? hrefWith(base, asked, { selected: null }) : "/all")} className={TEXT_BUTTON}>
+                    {own.seeAll}
+                  </Link>
+                ),
+              }}
+              wider={
+                <Link to={to(`/all?q=${encodeURIComponent(list.filters.q ?? "")}`)} className={TEXT_BUTTON}>
+                  {own.everywhere}
+                </Link>
+              }
+              {...common}
+            />
+          </div>
+        </>
       )}
-      {page > pageCount && (
-        <Link to={href(1)} className="block py-4 text-center text-accent">
-          {tr("回到第 1 页")}
-        </Link>
-      )}
-      <Pagination page={page} pageCount={pageCount} href={href} />
     </div>
   );
 }

@@ -163,13 +163,6 @@
   --prose-ink: #2a251f;
   --code-bg: #f5f1e9;
   --selection: rgba(160, 106, 30, 0.18);
-  /* Source languages in the about page's flow (TASK-0654): cinnabar 中文, azurite English, malachite Español,
-     amethyst Português, graphite for the rest. */
-  --lang-zh: #bd5536;
-  --lang-en: #3d6b9e;
-  --lang-es: #2f7c5d;
-  --lang-pt: #7d5aa8;
-  --lang-other: #877f72;
 }
 
 [data-theme="dark"] {
@@ -221,11 +214,6 @@
   --prose-ink: #e0dacf;
   --code-bg: #181613;
   --selection: rgba(226, 176, 79, 0.22);
-  --lang-zh: #e48a6e;
-  --lang-en: #8aaedb;
-  --lang-es: #6dc39d;
-  --lang-pt: #b79de0;
-  --lang-other: #a59d8f;
 }
 
 @layer base {
@@ -381,164 +369,6 @@
   50% {
     opacity: 0.55;
   }
-}
-
-@keyframes fade-up {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-/* The loader's dots (components/Logo.tsx LoadingDots). */
-@keyframes dot-pulse {
-  0%,
-  80%,
-  100% {
-    opacity: 0.25;
-  }
-  40% {
-    opacity: 1;
-  }
-}
-
-.animate-fade-up {
-  animation: fade-up 280ms var(--ease-out-quart) both;
-}
-
-/* Enter/leave keyframes for Presence; --anim-ms overrides a default length. */
-@keyframes amp-collapse-in {
-  from {
-    grid-template-rows: 0fr;
-    opacity: 0;
-  }
-  to {
-    grid-template-rows: 1fr;
-    opacity: 1;
-  }
-}
-@keyframes amp-collapse-out {
-  from {
-    grid-template-rows: 1fr;
-    opacity: 1;
-  }
-  to {
-    grid-template-rows: 0fr;
-    opacity: 0;
-  }
-}
-@keyframes amp-fade-in {
-  from {
-    opacity: 0;
-  }
-}
-@keyframes amp-fade-out {
-  to {
-    opacity: 0;
-  }
-}
-@keyframes amp-drop-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.98);
-  }
-}
-@keyframes amp-drop-out {
-  to {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.98);
-  }
-}
-@keyframes amp-notice-in {
-  from {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-}
-@keyframes amp-slide-in-x {
-  from {
-    opacity: 0;
-    transform: translateX(10px);
-  }
-}
-@keyframes amp-swap-in {
-  from {
-    opacity: 0;
-    transform: scale(0.7);
-  }
-}
-@keyframes amp-bump {
-  from {
-    transform: scale(0.7);
-  }
-  55% {
-    transform: scale(1.08);
-  }
-  to {
-    transform: scale(1);
-  }
-}
-@keyframes amp-pop-in {
-  from {
-    opacity: 0;
-    transform: scale(0.6);
-  }
-  60% {
-    opacity: 1;
-    transform: scale(1.05);
-  }
-  to {
-    transform: scale(1);
-  }
-}
-@keyframes amp-draw {
-  from {
-    stroke-dashoffset: 1;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-.anim-collapse-in {
-  animation: amp-collapse-in var(--anim-ms, 240ms) var(--ease-out-quart) both;
-}
-.anim-collapse-out {
-  animation: amp-collapse-out var(--anim-ms, 240ms) var(--ease-out-quart) both;
-}
-.anim-fade-in {
-  animation: amp-fade-in var(--anim-ms, 160ms) ease-out both;
-}
-.anim-fade-out {
-  animation: amp-fade-out var(--anim-ms, 160ms) ease-in both;
-}
-.anim-drop-in {
-  animation: amp-drop-in 140ms var(--ease-out-quart) both;
-}
-.anim-drop-out {
-  animation: amp-drop-out 140ms ease-in both;
-}
-.anim-notice-in {
-  animation: amp-notice-in 200ms var(--ease-out-quart) both;
-}
-.anim-slide-in-x {
-  animation: amp-slide-in-x 160ms var(--ease-out-quart) both;
-}
-.anim-swap-in {
-  animation: amp-swap-in 120ms var(--ease-out-quart) both;
-}
-.anim-bump {
-  animation: amp-bump 320ms var(--ease-out-quart) both;
-}
-.anim-pop-in {
-  animation: amp-pop-in 460ms var(--ease-out-quart) both;
-}
-.anim-draw {
-  stroke-dasharray: 1;
-  animation: amp-draw 900ms var(--ease-out-quart) both;
 }
 
 /* Cross-fade between pages; the theme switch fades the whole document. */
@@ -727,41 +557,13 @@
   margin: 2em 0;
 }
 
-/* Policy pages read smaller and quieter than article bodies, with numbered sections set apart. */
-.prose-compact {
-  font-size: 15px;
-  line-height: 1.85;
-  color: var(--ink-2);
-}
-@media (min-width: 80rem) {
-  .prose-compact {
-    font-size: 16px;
-    line-height: 1.85;
-  }
-}
-.prose-compact h2 {
-  font-size: 18px;
-  font-weight: 600;
-  margin-top: 2.2em;
-  padding-top: 1.4em;
-  border-top: 1px solid var(--line);
-}
-.prose-compact h3 {
-  font-size: 16px;
-  margin-top: 1.6em;
-}
-.prose-compact table {
-  font-size: 13px;
-}
-.prose-compact td:first-child {
-  color: var(--ink);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
 /* Report pages read on white paper in the light theme (F10); the archive column is halfway between the site sidebar and the paper. */
 :root:not([data-theme="dark"]) body:has(.report-shell) {
   background: var(--surface);
+}
+/* A phone's top row lets the paper through, not the page's usual ground. */
+:root:not([data-theme="dark"]) .report-shell {
+  --bg: var(--surface);
 }
 
 /* Optional browser typography; no remote fonts or additional downloads. */
@@ -798,14 +600,13 @@
   }
 }
 
-/* Header contours: seven survey lines drifting slowly in the brand gold; still when motion is reduced. */
+/* Header contours: seven survey lines in the brand gold; how they come in is in reader/styles/motion.css. */
 .site-contours {
   position: absolute;
   inset: 0;
   width: 200%;
   height: 100%;
   pointer-events: none;
-  animation: contour-drift 90s linear infinite;
 }
 .site-contours path {
   fill: none;
@@ -817,31 +618,7 @@
 [data-theme="dark"] .site-contours path {
   opacity: 0.18;
 }
-@keyframes contour-drift {
-  to {
-    transform: translateX(-50%);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .site-contours {
-    animation: none;
-  }
-}
-
-/* World map circles rise in turn once the counts arrive; still when motion is reduced. */
-.map-bubble {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: map-bubble-in 420ms var(--ease-out-quart, ease-out) both;
-}
-@keyframes map-bubble-in {
-  from {
-    transform: scale(0);
-    opacity: 0;
-  }
-}
-/* Each dot keeps sending out a soft ring, out of step with its neighbours, so the map reads as live; a dot
-   grows a little under the pointer or keyboard focus, and its name fades in beside it. */
+/* A country with more news than the period before sends out a soft ring, out of step with the others. */
 .map-pulse {
   transform-box: fill-box;
   transform-origin: center;
@@ -860,49 +637,12 @@
     opacity: 0;
   }
 }
-.map-dot {
-  transform-box: fill-box;
-  transform-origin: center;
-  transition: transform 180ms var(--ease-out-quart, ease-out);
-}
-.map-dot-link:hover .map-dot,
-.map-dot-link:focus-visible .map-dot {
-  transform: scale(1.3);
-}
-.map-label {
-  animation: amp-fade-in 140ms ease-out both;
-}
 /* The shell's phone top row stands in only where a page has no top bar of its own (TASK-0568). */
 .site-main:has([data-phone-bar]) [data-phone-fallback-bar] {
   display: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .map-bubble,
-  .map-pulse,
-  .map-label {
-    animation: none;
-  }
-  .map-dot {
-    transition: none;
-  }
-}
-
-/* New items on 精选, 全部动态 and 热点 fade and slide in where they appear (TASK-0587, Owner 2026-11-07). */
-@keyframes amp-arrive {
-  from {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-[data-arrived] {
-  animation: amp-arrive 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-@media (prefers-reduced-motion: reduce) {
-  [data-arrived] {
+  .map-pulse {
     animation: none;
   }
 }

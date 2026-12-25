@@ -4,7 +4,7 @@ import { createContext, type ReactNode, useContext, useMemo } from "react";
 import type { ListItem } from "../feed/card.tsx";
 import { type FeedWords, feedWords } from "../feed/words.ts";
 import { type Locale, localizedPath } from "../i18n/locale.ts";
-import { type ItemWords, itemWords } from "../item/words.ts";
+import { type CardWords, cardWords } from "../item/card-words.ts";
 import { dayLabel, daysBetween } from "../lib/dates.ts";
 import { type HomeWords, homeWords } from "./words.ts";
 
@@ -14,7 +14,7 @@ export interface HomeView {
   words: HomeWords;
   /** The words of the parts the page shares with the other lists and with an article. */
   feed: FeedWords;
-  item: ItemWords;
+  item: CardWords;
   today: string;
   /** What the events and most reports are written in, where it is not the page's language. */
   contentLang: "zh-CN" | undefined;
@@ -37,7 +37,7 @@ export function HomeViewProvider({ locale, today, children }: { locale: Locale; 
       english,
       words,
       feed: feedWords(locale),
-      item: itemWords(locale),
+      item: cardWords(locale),
       today,
       contentLang: english ? "zh-CN" : undefined,
       to: (path) => localizedPath(path, locale),

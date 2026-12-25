@@ -10,10 +10,10 @@ import { beijingDate, beijingTime, dateFormatFor, isDateOnlyInstant, NO_TIME } f
 import { useIsRead } from "../lib/local-state.ts";
 import { fill, type Locale, localizedPath } from "../i18n/locale.ts";
 import type { QuotedText } from "../item/body.ts";
-import { Attribution, ScoreLabel, SelectedBadge } from "../item/parts.tsx";
+import { Attribution, ScoreLabel, SelectedBadge } from "../item/marks.tsx";
 import { KeepMark } from "../parts/keep.tsx";
 import { PostAuthor } from "../item/post.tsx";
-import { CATEGORY_EN, type ItemWords, tagLabel } from "../item/words.ts";
+import { type CardWords, CATEGORY_EN, tagLabel } from "../item/card-words.ts";
 import { IntentLink, Link } from "../parts/link.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { GroupDevelopments, GroupSources, type GroupFilters } from "./groups.tsx";
@@ -116,7 +116,7 @@ export const FeedCard = memo(function FeedCard({
   /** Overrides whether the card reads as read (the timeline's "只看未读" shows every card as unread). */
   read?: boolean;
   words: FeedWords;
-  itemWords: ItemWords;
+  itemWords: CardWords;
   locale: Locale;
 }) {
   const { item, fact_group: group, report_group: reportGroup, story_progress: storyProgress } = card;

@@ -1,21 +1,24 @@
-import { PhoneBar } from "../lists/PhoneBar.tsx";
-import { useTr } from "../i18n/index.ts";
-import { useEffect } from "react";
-import { setChangelogSeen } from "../lib/local-state.ts";
-import { SITE } from "@amp/industry/site";
-import { useLoaderData } from "react-router";
-import { IntentLink as Link } from "../lists/IntentLink.tsx";
-import { apiGet } from "../../shared/api.server.ts";
-import { pageMeta } from "../lib/seo.ts";
-import { AsideCard, ReadingLayout } from "../lists/Page.tsx";
-import { IconChevronRight } from "../lists/icons.tsx";
-import { FeatureNotice } from "../changelog/MajorNotice.tsx";
-import { Inline, useReleaseLabels } from "../changelog/text.tsx";
-import { type Release, releaseKey } from "../changelog/release.ts";
-import { showcaseFor } from "../changelog/showcases.tsx";
-import { FilmRecordings } from "../changelog/films/context.ts";
+// 更新日志: every entry under its own day, strictly newest first (Owner 2026-11-21: “更新日志为什么把11月6日置顶，没有必要”).
+// The large ones stand in a card of their own with what shows them (changelog/); the plain ones of a day share one.
+import { type ReactNode, useEffect } from "react";
+import { useLocation } from "react-router";
+import { FeatureNotice, isFeature } from "../changelog/MajorNotice.tsx";
 import { filmsFor } from "../changelog/films/recordings.server.ts";
-import type { FilmReel } from "../changelog/films/context.ts";
+import { type Release, releaseKey } from "../changelog/release.ts";
+import { dayOf, kindOf, ReleaseBody } from "../changelog/text.tsx";
+import { type ChangelogWords, changelogWords } from "../changelog/words.ts";
+import { fill, type Locale, localeOf, localizedPath, wordsFor } from "../i18n/locale.ts";
+import { Outline } from "../item/outline.tsx";
+import { setChangelogSeen } from "../lib/local-state.ts";
+import { pageMeta, siteAddress } from "../lib/meta.ts";
+import { useCurrentPart } from "../lib/scroll.ts";
+import { BackButton } from "../parts/back.tsx";
+import { TEXT_BUTTON } from "../parts/buttons.ts";
+import { Link } from "../parts/link.tsx";
+import { apiGet } from "../../shared/api.server.ts";
+import { Icon } from "../shell/icons.tsx";
+import { ListBar, SearchButton } from "../shell/Phone.tsx";
+import type { Route } from "./+types/changelog";
 
 /** Shared caches may keep this page for five minutes. */
 export function headers() {
@@ -23,192 +26,132 @@ export function headers() {
 }
 
 /** The changelog, and the films among its entries with their recordings (TASK-0367): fixed files, no further reads. */
-export async function loader({ request }: { request: Request }) {
-  const changelog = await apiGet<{ releases: Release[] }>("/api/site/changelog", { signal: request.signal });
-  return { releases: changelog.releases, films: filmsFor(changelog.releases.map(releaseKey)) };
+export async function loader({ request }: Route.LoaderArgs) {
+  const { releases } = await apiGet<{ releases: Release[] }>("/api/site/changelog", { signal: request.signal });
+  return { base: siteAddress(), releases, films: filmsFor(releases.map(releaseKey)) };
 }
 
-export function meta() {
-  return pageMeta({
-    title: "更新日志",
-    description: `${SITE.name} 的功能更新、优化、公告与下线记录。`,
-    descriptionEn: "What changed on AI-MINE: new features, improvements, notices and retirements.",
-    path: "/changelog",
-    image: "/og/pages/changelog.png",
-  });
+export function meta({ loaderData, location }: Route.MetaArgs) {
+  const locale = localeOf(location.pathname);
+  const { title, description } = changelogWords(locale);
+  return pageMeta({ base: loaderData?.base ?? siteAddress(), locale, title, description, path: "/changelog", image: "/og/pages/changelog.png" });
 }
 
-const KIND_DOT: Record<Release["kind"], string> = {
-  重大更新: "bg-hot",
-  更新: "bg-accent",
-  优化: "bg-ok",
-  公告: "bg-amber",
-  下线: "bg-ink-4",
-};
+const DOT: Record<Release["kind"], string> = { 重大更新: "bg-hot", 更新: "bg-accent", 优化: "bg-ok", 公告: "bg-amber", 下线: "bg-ink-4" };
+const CARD = "card rounded-panel px-[18px] lg:px-7";
 
-function isFeatureNotice(r: Release, films: Readonly<Record<string, FilmReel>>): boolean {
-  return r.kind === "重大更新" || (r.kind === "公告" && r.title === "目前是测试版") || showcaseFor(r, films) !== undefined;
-}
-
-function ReleaseBody({ lines }: { lines: string[] }) {
-  const blocks: Array<string | string[]> = [];
-  for (const line of lines) {
-    const last = blocks.at(-1);
-    if (!line.startsWith("- ")) blocks.push(line);
-    else if (Array.isArray(last)) last.push(line.slice(2));
-    else blocks.push([line.slice(2)]);
-  }
-  const text = "mt-2 max-w-[52em] text-[13.5px] leading-[1.8] text-ink-3";
-  return blocks.map((b, i) =>
-    Array.isArray(b) ? (
-      <ul key={i} className={`${text} space-y-1`}>
-        {b.map((li, j) => (
-          <li key={j} className="flex gap-2">
-            <span className="mt-[11px] size-1 shrink-0 rounded-full bg-ink-4" aria-hidden="true" />
-            <span>
-              <Inline text={li} />
-            </span>
-          </li>
-        ))}
-      </ul>
-    ) : (
-      <p key={i} className={text}>
-        <Inline text={b} />
-      </p>
-    ),
-  );
-}
-
-/** A day's entries in order, the plain ones in a row sharing one card, each feature notice on its own. */
-function runs(
-  releases: Release[],
-  films: Readonly<Record<string, FilmReel>>,
-): Array<{ feature: Release; plain?: never } | { feature?: never; plain: Release[] }> {
-  const out: Array<{ feature: Release; plain?: never } | { feature?: never; plain: Release[] }> = [];
-  for (const r of releases) {
-    const last = out.at(-1);
-    if (isFeatureNotice(r, films)) out.push({ feature: r });
-    else if (last?.plain) last.plain.push(r);
-    else out.push({ plain: [r] });
-  }
-  return out;
-}
-
-/** One card of a day's plain entries; the day is named once, by the day's first card (a notice names it in its own header). */
-function PlainCard({ date, releases, heading }: { date: string; releases: Release[]; heading: boolean }) {
-  const labels = useReleaseLabels();
-  const h = labels.date(date);
-  return (
-    <section className="card scroll-mt-16 lg:scroll-mt-6 px-5 lg:px-7">
-      {heading && (
-        <h2 className="flex items-baseline gap-3 border-b border-line-soft py-4">
-          <time dateTime={date} className="text-[18px] font-bold text-ink">
-            {h.label}
-          </time>
-          <span className="text-[12px] text-ink-4">{h.weekday}</span>
-        </h2>
-      )}
-      <ol>
-        {releases.map((r) => (
-          <li
-            key={`${r.date}-${r.time ?? ""}-${r.title}`}
-            className="grid gap-x-8 gap-y-2 border-b border-line-soft py-5 last:border-b-0 sm:grid-cols-[88px_minmax(0,1fr)]"
-          >
-            <div className="flex items-center gap-3 sm:block">
-              {r.time && <span className="mono block text-[12.5px] text-ink-3">{r.time}</span>}
-              <span
-                className={`inline-flex items-center gap-1.5 text-[11.5px] ${r.kind === "重大更新" ? "font-semibold text-hot" : "text-ink-4"} ${r.time ? "sm:mt-1.5" : ""}`}
-              >
-                <span className={`size-1.5 rounded-full ${KIND_DOT[r.kind]}`} aria-hidden="true" />
-                {labels.kind(r.kind, r.version)}
-              </span>
-            </div>
-            <article className="min-w-0 sm:border-l sm:border-line sm:pl-8">
-              <h3 className="text-[15px] font-bold leading-snug text-ink">{r.title}</h3>
-              <ReleaseBody lines={r.body} />
-            </article>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
-
-export default function ChangelogPage() {
-  const tr = useTr();
-  const data = useLoaderData<typeof loader>();
-  // The newest entry is the first: the unread mark's version (the site meta's changelogVersion names the same one).
-  const first = data.releases[0];
-  const version = first ? releaseKey(first) : null;
-  useEffect(() => {
-    if (version) setChangelogSeen(version);
-  }, [version]);
-  // Strictly newest first, every entry under its own date, a major update's animation included (Owner 2026-11-21:
-  // “更新日志为什么把11月6日置顶，没有必要”, reversing the lift of 2026-11-14).
+/** Entries by what `keyOf` says of them, in the order they come in. */
+function grouped(releases: readonly Release[], keyOf: (release: Release) => string): Array<[string, Release[]]> {
   const groups = new Map<string, Release[]>();
-  for (const r of data.releases) groups.set(r.date, [...(groups.get(r.date) ?? []), r]);
-  // Month → the newest date shown in it (the jump target) and how many entries it holds.
-  const months = new Map<string, { first: string; count: number }>();
-  for (const [date, releases] of groups) {
-    const month = months.get(date.slice(0, 7)) ?? { first: date, count: 0 };
-    month.count += releases.length;
-    months.set(date.slice(0, 7), month);
-  }
+  for (const release of releases) groups.set(keyOf(release), [...(groups.get(keyOf(release)) ?? []), release]);
+  return [...groups];
+}
 
-  const aside = (
-    <>
-      <AsideCard title={tr("按月份")} className="hidden lg:block">
-        <nav aria-label={tr("按月份")} className="-mx-2 -mb-1">
-          {[...months.entries()].map(([month, m]) => {
-            const [y, mo] = month.split("-").map(Number) as [number, number];
-            return (
-              <a
-                key={month}
-                href={`#d-${m.first}`}
-                className="flex items-center justify-between rounded-control px-2 py-2 text-[13.5px] text-ink-2 transition-colors hover:bg-bg-sunk hover:text-ink"
-              >
-                {tr("{y} 年 {mo} 月", { y, mo })}
-                <span className="num text-[12px] text-ink-4">
-                  {m.count} {tr("条")}
-                </span>
-              </a>
-            );
-          })}
-        </nav>
-      </AsideCard>
-      <AsideCard title={tr("有想法或遇到问题")}>
-        <p className="text-[13px] leading-[1.75] text-ink-3">{tr("想要的功能、用着不顺的地方，都可以在反馈页告诉我们。")}</p>
-        <Link to="/feedback" className="mt-3 inline-flex items-center gap-1 text-[13px] font-medium text-accent hover:underline">
-          {tr("去反馈")} <IconChevronRight size={14} />
-        </Link>
-      </AsideCard>
-    </>
-  );
-
+export default function ChangelogPage({ loaderData: { releases, films } }: Route.ComponentProps) {
+  const locale = localeOf(useLocation().pathname);
+  const site = wordsFor(locale);
+  const words = changelogWords(locale);
+  // The newest entry is the first: the unread mark's version (the site meta's changelogVersion names the same one).
+  const newest = releases[0] ? releaseKey(releases[0]) : null;
+  useEffect(() => {
+    if (newest) setChangelogSeen(newest);
+  }, [newest]);
+  // A month is gone to by the newest of its days.
+  const months = grouped(releases, ({ date }) => date.slice(0, 7)).map(([month, held]) => {
+    const [year, number] = month.split("-").map(Number) as [number, number];
+    return { id: `d-${held[0]!.date}`, text: fill(words.month, { year, month: number, count: held.length }), level: 2 };
+  });
+  const [at, go] = useCurrentPart(months.map(({ id }) => id));
   return (
-    <ReadingLayout phoneBar={<PhoneBar back={{ to: "/" }} title={tr("更新日志")} />} aside={aside}>
-      <header className="pb-6">
-        <h1 data-page-title="" className="text-[24px] font-semibold leading-[1.3] text-ink">
-          {tr("更新日志")}
+    <div className="pb-12">
+      <ListBar leading={<BackButton to="/" />} center={null} actions={<SearchButton locale={locale} words={site} />} locale={locale} words={site} />
+      <header className="pt-5 lg:pt-1">
+        <h1 data-page-title="" className="text-[34px] font-bold leading-[41px]">
+          {words.title}
         </h1>
-        <p className="mt-1.5 text-[13px] text-ink-3">{tr("新功能、调整、下线，都写在这里。")}</p>
+        <p className="mt-2 text-[17px] leading-[25px] text-ink-2">{words.lead}</p>
       </header>
-      <FilmRecordings value={data.films}>
-        <div className="space-y-4">
-          {[...groups.entries()].map(([date, releases]) => (
-            <div key={date} id={`d-${date}`} className="scroll-mt-16 lg:scroll-mt-6 space-y-4">
-              {/* Within a day, strictly by time too: an entry with its own showcase stands between the list cards. */}
-              {runs(releases, data.films).map((run, i) =>
-                run.feature ? (
-                  <FeatureNotice key={releaseKey(run.feature) + run.feature.title} release={run.feature} />
+      <div className="mt-6 grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:mt-7 lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="space-y-4 lg:space-y-5">
+          {grouped(releases, ({ date }) => date).map(([date, day]) => (
+            <div key={date} id={`d-${date}`} className="scroll-mt-16 space-y-4 lg:scroll-mt-6 lg:space-y-5">
+              {cardsOf(day, films).map((held, i) =>
+                Array.isArray(held) ? (
+                  <Plain key={held[0]!.title} date={date} releases={held} heading={i === 0} locale={locale} words={words} />
                 ) : (
-                  <PlainCard key={releaseKey(run.plain[0]!) + run.plain[0]!.title} date={date} releases={run.plain} heading={i === 0} />
+                  <FeatureNotice key={held.title} release={held} film={films[releaseKey(held)]} locale={locale} words={words} />
                 ),
               )}
             </div>
           ))}
         </div>
-      </FilmRecordings>
-    </ReadingLayout>
+        <div className="grid gap-4 lg:sticky lg:top-6 lg:gap-5">
+          <Beside title={words.byMonth} className="hidden lg:block">
+            <Outline entries={months} at={at} onChoose={go} label={words.byMonth} />
+          </Beside>
+          <Beside title={words.ideas}>
+            <p className="text-[15px] leading-[22px] text-ink-2">{words.ideasText}</p>
+            <Link to={localizedPath("/feedback", locale)} className={`${TEXT_BUTTON} mt-1`}>
+              {words.feedback} <Icon name="chevronRight" size={16} />
+            </Link>
+          </Beside>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** A day's cards, strictly by time: a large entry by itself, the plain ones between two of them together. */
+function cardsOf(day: Release[], films: Record<string, unknown>): Array<Release | Release[]> {
+  const cards: Array<Release | Release[]> = [];
+  for (const release of day) {
+    const last = cards.at(-1);
+    if (isFeature(release) || films[releaseKey(release)]) cards.push(release);
+    else if (Array.isArray(last)) last.push(release);
+    else cards.push([release]);
+  }
+  return cards;
+}
+
+function Beside({ title, className = "", children }: { title: string; className?: string; children: ReactNode }) {
+  return (
+    <section className={`${CARD} py-[18px] lg:!px-[22px] lg:py-5 ${className}`}>
+      <h2 className="mb-3 text-[17px] font-bold leading-6">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+/** `heading`: the day is named once, by its first card; a large entry names it in its own head. */
+function Plain({ date, releases, heading, locale, words }: { date: string; releases: Release[]; heading: boolean; locale: Locale; words: ChangelogWords }) {
+  const day = dayOf(date, locale);
+  return (
+    <section className={CARD}>
+      {heading && (
+        <h2 className="flex items-baseline gap-3 border-b border-line-soft py-4">
+          <time dateTime={date} className="num text-[22px] font-bold leading-7">
+            {day.label}
+          </time>
+          <span className="text-[13px] leading-[18px] text-ink-4">{day.weekday}</span>
+        </h2>
+      )}
+      <ol className="divide-y divide-line-soft">
+        {releases.map((release) => (
+          <li key={release.title} className="grid gap-x-7 gap-y-1.5 py-5 sm:grid-cols-[96px_minmax(0,1fr)]">
+            <div className="flex items-center gap-3 text-[13px] leading-[18px] sm:block sm:pt-1">
+              {release.time && <span className="num block text-ink-3">{release.time}</span>}
+              <span className={`inline-flex items-center gap-1.5 text-ink-3 ${release.time ? "sm:mt-1" : ""}`}>
+                <span className={`size-1.5 rounded-full ${DOT[release.kind]}`} aria-hidden="true" />
+                {kindOf(release, words)}
+              </span>
+            </div>
+            <article className="min-w-0">
+              <h3 className="text-[17px] font-semibold leading-[26px]">{release.title}</h3>
+              <ReleaseBody lines={release.body} className="mt-1.5 text-[15px] leading-[25px]" />
+            </article>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }

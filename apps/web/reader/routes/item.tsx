@@ -19,25 +19,17 @@ import { fill, type Locale, localeOf, localizedPath, scopeLabel, wordsFor } from
 import { ArticleBody } from "../item/ArticleBody.tsx";
 import { readText, sitePath, type TextAt, translationSeen, useBodyText, useTranslationArrival } from "../item/body.ts";
 import { Outline, OutlineRows } from "../item/outline.tsx";
-import {
-  ArticleLayout,
-  Attribution,
-  BodyPending,
-  type Credit,
-  LanguageSwitch,
-  Licence,
-  RailSection,
-  ReadingProgress,
-  ScoreLabel,
-  SelectedBadge,
-} from "../item/parts.tsx";
+import { ArticleLayout, BodyPending, LanguageSwitch, Licence, RailSection, ReadingProgress } from "../item/parts.tsx";
+import { Attribution, type Credit, ScoreLabel, SelectedBadge } from "../item/marks.tsx";
+import { tagLabel } from "../item/card-words.ts";
 import { KeepReading } from "../item/place.ts";
 import { PostAuthor, PostMedia, QuotedPost } from "../item/post.tsx";
 import { readingView } from "../item/reading.ts";
 import { GroupSources, RelatedCoverage, StoryFollowups, When } from "../item/related.tsx";
-import { PhoneBar, ReaderToolbar, ReadingFaceRow, ReadingFaceToggle, SharePoster } from "../item/tools.tsx";
+import { ReaderToolbar, ReadingFaceRow, ReadingFaceToggle, SharePoster } from "../item/tools.tsx";
+import { PhoneBar } from "../parts/back-bar.tsx";
 import { momentOf } from "../item/when.ts";
-import { type ItemWords, itemWords, tagLabel } from "../item/words.ts";
+import { type ItemWords, itemWords } from "../item/words.ts";
 import { readSite } from "../lib/api.server.ts";
 import { countryName } from "../lib/countries.ts";
 import { breadcrumbLd, pageMeta, siteAddress } from "../lib/meta.ts";

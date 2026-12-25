@@ -5,12 +5,7 @@ import { PassThrough } from "node:stream";
 import type { EntryContext, RouterContextProvider } from "react-router";
 import { ServerRouter } from "react-router";
 import { renderToPipeableStream } from "react-dom/server";
-import { registerEnglishPhrases } from "./i18n/index.ts";
-import { PHRASES } from "./i18n/phrases.ts";
 import { hashedDocument } from "./lib/hashed-document.server.ts";
-
-// The server renders either language at once; browsers fetch the English phrases only for English pages (TASK-0593).
-registerEnglishPhrases(PHRASES);
 
 export const streamTimeout = 5_000;
 

@@ -7,12 +7,13 @@ import { IntentLink } from "../parts/link.tsx";
 import { daysBetween } from "../lib/dates.ts";
 import { Banner } from "../parts/banner.tsx";
 import { Countdown, WorkedOut } from "../parts/dates.tsx";
+import { Facts } from "../parts/facts.tsx";
 import { useMore } from "../parts/more.tsx";
+import { Opens } from "../parts/opens.tsx";
 import { Section } from "../parts/section.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { COMMENT_SECTION, ruleSetPath } from "./address.ts";
 import { DatesCard, PathCard, Row, useOpenRows } from "./blocks.tsx";
-import { Opens } from "./common.tsx";
 import {
   type Block,
   type Brief,
@@ -28,22 +29,7 @@ import {
   takesComments,
   usedIn,
 } from "./model.ts";
-import {
-  Announced,
-  Begins,
-  DocumentLink,
-  DocumentNames,
-  Facts,
-  Grow,
-  INLINE_LINK,
-  Lapsed,
-  LawDot,
-  Linked,
-  Months,
-  PageTitle,
-  Quote,
-  Wording,
-} from "./parts.tsx";
+import { Announced, Begins, DocumentLink, DocumentNames, Grow, INLINE_LINK, Lapsed, LawDot, Linked, Months, PageTitle, Quote, Wording } from "./parts.tsx";
 import { useLawView } from "./view.tsx";
 
 /** The page's anchors. */

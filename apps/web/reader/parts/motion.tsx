@@ -217,3 +217,14 @@ export function Glide({ id, className }: { id: string; className: string }) {
   }, [id, entrance]);
   return <span ref={ref} aria-hidden="true" data-thumb="" className={`pointer-events-none absolute ${className}`} />;
 }
+
+/** Three dots that pulse in turn, in the current colour. */
+export function LoadingDots({ className = "" }: { className?: string }) {
+  return (
+    <span aria-hidden="true" className={`inline-flex items-center gap-1 ${className}`}>
+      {[0, 1, 2].map((i) => (
+        <span key={i} className="loading-dot inline-block size-[5px] rounded-full bg-current" style={{ animationDelay: `${i * 0.16}s` }} />
+      ))}
+    </span>
+  );
+}

@@ -1,4 +1,4 @@
-// 全部动态 (TASK-0906) in a browser: the production build reads recorded answers (fixtures/reader-feed, made by
+// 全部动态 (TASK-0906), and a topic's page, which is the same list under a head of its own, in a browser: the production build reads recorded answers (fixtures/reader-feed, made by
 // tests/reader-feed-fixtures.test.ts from the real reads) and one Chromium page opens each list, in both languages, on a
 // wide screen and a phone. Every report of the answer is told with its title, guide, source and labels, and leads to its
 // page; the lists a card opens arrive; the page names itself in search; and the list is read from v3, never the site pool.
@@ -47,7 +47,22 @@ const both = structuredClone(lists.first!);
 for (const { fact_group: fact } of both.cards) if (fact) fact.development_count = 2;
 byConditions.set(keyOf(new URLSearchParams({ tag: "两个" })), both);
 
+const TOPIC = {
+  slug: "copper",
+  name: "铜",
+  group: "field",
+  definition: "铜的合成说明",
+  total: 1022,
+  recent: 22,
+  indexable: true,
+  latestAt: null,
+  basis: "all",
+  related: [{ slug: "chile", name: "智利" }],
+};
+
 const reads: string[] = [];
+/** The topic each list was asked for. */
+const topics: Array<string | null> = [];
 const api = createServer((req, res) => {
   const url = new URL(req.url!, "http://fixture");
   if (req.method === "POST") {
@@ -65,7 +80,9 @@ const api = createServer((req, res) => {
     res.statusCode = 400;
     return send({ code: "invalid_request", message: "日期条件冲突", request_id: "fixture" });
   }
+  if (url.pathname === "/api/site/topics/copper") return send({ topic: TOPIC, items: [], page: 1, pageCount: 1 });
   if (url.pathname === "/api/v3/feed") {
+    topics.push(url.searchParams.get("topic"));
     const found = byConditions.get(keyOf(url.searchParams));
     if (found) return send(found);
   }
@@ -296,5 +313,62 @@ test("a search that no title or summary answers shows what the texts say, and sa
   assert.equal(await content.getByRole("navigation", { name: "搜索排序" }).count(), 0);
   // The next page goes on in the same reading.
   assert.match((await content.getByRole("link", { name: "下一页" }).getAttribute("href"))!, /tab=relevance/);
+  await page.close();
+});
+
+test("a topic's page is the list of its news alone, with what it is over it and the way to what goes with it", async () => {
+  const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+  const content = page.locator("section[aria-busy]");
+  topics.length = 0;
+  await open(page, `${web.origin}/topics/copper`, false);
+  assert.deepEqual([...new Set(topics)], ["copper"]);
+  assert.equal(await content.getByRole("heading", { level: 1 }).innerText(), "铜");
+  assert.match(await content.innerText(), /铜的合成说明\s+1,022 条动态 · 近 30 天 22 条/);
+  assert.deepEqual(
+    (await readCards(page)).map(({ id }) => id),
+    lists.first!.cards.map(({ item }) => item.id),
+  );
+  const hrefs = (name: string) => content.getByRole("link", { name, exact: true }).evaluateAll((links) => links.map((a) => a.getAttribute("href")));
+  assert.deepEqual(await hrefs("智利"), ["/topics/chile"]);
+  assert.deepEqual(await hrefs("法律法规"), ["/policies/all?q=%E9%93%9C"]);
+  // A choice is lit at once, wherever it is made, and stays inside the topic.
+  await content.getByRole("link", { name: "精选", exact: true }).click();
+  await expect(content.getByText("找到 2 条")).toBeVisible();
+  await expect(page).toHaveURL(`${web.origin}/topics/copper?selected=true`);
+  assert.deepEqual([...new Set(topics)], ["copper"]);
+  // Nothing found here may be found among all the news.
+  await open(page, `${web.origin}/en/topics/copper?category=safety_environment`, false);
+  assert.equal(await content.getByRole("heading", { level: 1 }).innerText(), "Copper");
+  assert.deepEqual(await hrefs("Clear filters"), ["/en/topics/copper", "/en/topics/copper"]);
+  await page.close();
+  const dates = await fetch(`${web.origin}/topics/copper?from=2026-12-05&to=2026-12-01`);
+  assert.equal(dates.status, 400);
+  assert.match(await dates.text(), /铜的合成说明[\s\S]*开始日期不能晚于结束日期/);
+});
+
+test("a topic's later page has an address of its own: turning and searching go on from it like from the first", async () => {
+  const first = await fetch(`${web.origin}/en/topics/copper/page/1`, { redirect: "manual" });
+  assert.deepEqual([first.status, first.headers.get("location")], [308, "/en/topics/copper"]);
+  for (const path of ["/topics/copper/page/0", "/topics/copper/page/x", "/topics/none"]) assert.equal((await fetch(`${web.origin}${path}`)).status, 404, path);
+  const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+  await open(page, `${web.origin}/topics/copper/page/2`, false);
+  assert.deepEqual(
+    (await readCards(page)).map(({ id }) => id),
+    lists.second!.cards.map(({ item }) => item.id),
+  );
+  const pages = page.getByRole("navigation", { name: "分页" });
+  await expect(pages.locator("[aria-current=page]")).toHaveText("2");
+  await pages.getByRole("link", { name: "1", exact: true }).click();
+  await expect(page).toHaveURL(`${web.origin}/topics/copper`);
+  await expect(page.locator("article[data-item-id]")).toHaveCount(20);
+  await page.goBack();
+  await expect(pages.locator("[aria-current=page]")).toHaveText("2");
+  // The field answers while the reader types, and keeps the keyboard.
+  const field = page.getByRole("searchbox", { name: "在铜里搜索" });
+  await field.click();
+  await field.pressSequentially("铜矿");
+  await expect(page.getByText("找到 22 条").first()).toBeVisible();
+  await expect(page).toHaveURL(`${web.origin}/topics/copper?q=${encodeURIComponent("铜矿")}`);
+  await expect(field).toBeFocused();
   await page.close();
 });

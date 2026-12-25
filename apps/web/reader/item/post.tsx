@@ -8,7 +8,7 @@ import type { V3ItemDetail } from "@amp/contracts/http/v3";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { ArticleBody } from "./ArticleBody.tsx";
 import type { QuotedText } from "./body.ts";
-import type { ItemWords } from "./words.ts";
+import type { CardWords } from "./card-words.ts";
 
 type Post = NonNullable<z.infer<typeof V3ItemDetail>["social_post"]>;
 
@@ -20,7 +20,7 @@ export const localSrcSet = (value?: string | null) =>
     .filter((candidate) => localImage(candidate.trim().split(/\s+/)[0]))
     .join(",") || undefined;
 
-export function PostAuthor({ post, words }: { post: Pick<Post, "avatar_url" | "avatar_srcset" | "author_name" | "handle">; words: ItemWords }) {
+export function PostAuthor({ post, words }: { post: Pick<Post, "avatar_url" | "avatar_srcset" | "author_name" | "handle">; words: CardWords }) {
   return (
     <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-ink-3">
       {localImage(post.avatar_url) && (
@@ -53,7 +53,7 @@ export function QuotedPost({
   quoted: NonNullable<Post["quoted"]>;
   text: QuotedText;
   language: "zh" | "original";
-  words: ItemWords;
+  words: CardWords;
 }) {
   const translated = language === "zh" && !!text.translation?.trim();
   return (
@@ -72,7 +72,7 @@ export function QuotedPost({
 }
 
 /** The post's pictures (opening in the article viewer) and videos (played on the original). */
-export function PostMedia({ media, href, words }: { media: Post["media"]; href: string; words: ItemWords }) {
+export function PostMedia({ media, href, words }: { media: Post["media"]; href: string; words: CardWords }) {
   const [failed, setFailed] = useState<Record<string, boolean>>({});
   if (!media.length) return null;
   const shown = [...new Map(media.map((entry) => [`${entry.kind}:${entry.url}`, entry])).values()];

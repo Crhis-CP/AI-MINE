@@ -2,8 +2,8 @@
 // another reading of the news. Chinese site paths; a link puts them in the page's language.
 import type { NewsScope } from "../shell/nav.ts";
 
-/** Same page with some query parameters changed (paging state dropped). */
-export function hrefWith(base: string, params: URLSearchParams, patch: Record<string, string | null>) {
+/** Same page with some query parameters changed, from its first page on unless another is named. */
+export function hrefWith(base: string, params: URLSearchParams, patch: Record<string, string | null>, page = 1) {
   const sp = new URLSearchParams(params);
   for (const [k, v] of Object.entries(patch)) {
     if (v === null || v === "") sp.delete(k);
@@ -11,6 +11,7 @@ export function hrefWith(base: string, params: URLSearchParams, patch: Record<st
   }
   sp.delete("page");
   sp.delete("cursor");
+  if (page > 1) sp.set("page", String(page));
   const s = sp.toString();
   return s ? `${base}?${s}` : base;
 }
@@ -34,3 +35,8 @@ export const keptBySearch = (params: URLSearchParams): Array<[string, string]> =
 /** What narrows a list, by the names its address uses; what “清除筛选” drops. */
 const FILTER_KEYS = ["category", "channel", "jurisdiction", "tag", ...MORE_KEYS];
 export const withoutFilters = (base: string, params: URLSearchParams): string => hrefWith(base, params, none(FILTER_KEYS));
+
+/** Another page of the same list. Links kept from before may name a place in it in ways it no longer has. */
+export function pagePath(base: string, params: URLSearchParams, page: number): string {
+  return hrefWith(base, params, { deep: null, anchorAt: null, search: null }, page);
+}

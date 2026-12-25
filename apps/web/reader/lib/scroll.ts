@@ -67,6 +67,15 @@ export function goToPart(id: string): void {
   history.replaceState(history.state, "", `${location.pathname}${location.search}#${encodeURIComponent(id)}`);
 }
 
+/** Jumping lands on the section and takes the keyboard along. */
+export function jumpTo(id: string): void {
+  const part = document.getElementById(id);
+  if (!part) return;
+  goToPart(id);
+  point(part);
+  part.focus({ preventScroll: true });
+}
+
 /**
  * Which part of the page is being read, and the way to another. At the page's end several short parts stand together;
  * there the one the reader chose is the one that counts.

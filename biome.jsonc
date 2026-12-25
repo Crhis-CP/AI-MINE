@@ -67,24 +67,12 @@
     },
     {
       // HTML these print was sanitized when it was stored (content/sanitize.ts), or is the site's own.
-      "includes": ["apps/web/{admin,reader}/root.tsx", "apps/web/reader/copy/CopyPage.tsx", "apps/web/reader/lists/ArticleBody.tsx"],
+      "includes": ["apps/web/{admin,reader}/root.tsx"],
       "linter": { "rules": { "security": { "noDangerouslySetInnerHtml": "off" } } }
     },
     {
-      // Effects that run on purpose for fewer changes than they read.
-      "includes": ["apps/web/reader/lists/{IntentLink,ReadingGroup}.tsx", "apps/web/reader/report/ReportNav.tsx", "apps/web/reader/routes/feedback.tsx"],
-      "linter": { "rules": { "correctness": { "useExhaustiveDependencies": "off" } } }
-    },
-    {
       // Drawings that are described beside them, and the admin's own dialog and login.
-      "includes": [
-        "apps/web/admin/parts/ui.tsx",
-        "apps/web/admin/routes/login.tsx",
-        "apps/web/reader/lists/{Score,ThemeSwitch}.tsx",
-        "apps/web/reader/report/{Halftone,IssueDots}.tsx",
-        "apps/web/reader/routes/hot.tsx",
-        "industry/brand/nameplates/*.svg"
-      ],
+      "includes": ["apps/web/admin/parts/ui.tsx", "apps/web/admin/routes/login.tsx", "industry/brand/nameplates/*.svg"],
       "linter": {
         "rules": {
           "a11y": {
@@ -102,13 +90,7 @@
     },
     {
       // Lists that never reorder.
-      "includes": [
-        "apps/web/admin/parts/ui.tsx",
-        "apps/web/admin/routes/{content-item,source}.tsx",
-        "apps/web/reader/changelog/text.tsx",
-        "apps/web/reader/report/ReportPaper.tsx",
-        "apps/web/reader/routes/changelog.tsx"
-      ],
+      "includes": ["apps/web/admin/parts/ui.tsx", "apps/web/admin/routes/{content-item,source}.tsx"],
       "linter": { "rules": { "suspicious": { "noArrayIndexKey": "off" } } }
     },
     {

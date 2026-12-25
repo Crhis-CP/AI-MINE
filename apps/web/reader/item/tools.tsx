@@ -1,10 +1,9 @@
-// The reading page's tools (TASK-0903): the phone's top row and reading toolbar, the share picture and the 宋体 switch.
-// An event and a law share the top row.
-import { type ReactNode, useEffect, useState } from "react";
+// The reading page's tools (TASK-0903): the phone's reading toolbar, the share picture and the 宋体 switch.
+import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { useLocation } from "react-router";
 import { setReadingFace, useReadingFace } from "../lib/local-state.ts";
-import { fill, type Locale, localeOf, wordsFor } from "../i18n/locale.ts";
+import { fill, localeOf } from "../i18n/locale.ts";
 import { appear, TIME } from "../lib/motion.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { keepWords, useKeep } from "../parts/keep.tsx";
@@ -15,26 +14,8 @@ import { SHEET_ROW, ShareButton, type Shared, shareWords } from "../parts/share.
 import { useToast } from "../parts/toast.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { useRetrying } from "../shell/Offline.tsx";
-import { ThemeToggle } from "../shell/ThemeToggle.tsx";
 import { holdReading } from "./place.ts";
 import type { ItemWords } from "./words.ts";
-
-/** The phone's top row on a page read without the tab bar: the way back, light or dark, and everything else. */
-export function PhoneBar({ back, moreLabel, onMore, locale }: { back: ReactNode; moreLabel: string; onMore: () => void; locale: Locale }) {
-  return (
-    <div
-      data-phone-bar=""
-      className="sticky top-0 z-30 -mx-4 flex h-12 items-center gap-1.5 border-b border-line-soft bg-bg/80 px-4 backdrop-blur-xl backdrop-saturate-150 lg:hidden"
-    >
-      {back}
-      <span className="flex-1" />
-      <ThemeToggle words={wordsFor(locale)} />
-      <button type="button" aria-label={moreLabel} onClick={onMore} className="press -mr-1 grid size-11 place-items-center rounded-full text-ink-3">
-        <Icon name="more" size={22} />
-      </button>
-    </div>
-  );
-}
 
 /**
  * The phone's bottom bar: save, outline, share and the original; it hides while reading down. The outline has its place

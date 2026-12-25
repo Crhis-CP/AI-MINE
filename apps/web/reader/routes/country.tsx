@@ -1,210 +1,180 @@
-import { schemas } from "@amp/contracts/http/public";
-import { useEffect, useState } from "react";
-import { useLoaderData } from "react-router";
-import type { Route } from "./+types/country";
-import { apiBaseFor } from "../../api-target.ts";
-import { apiFetch } from "../../shared/http.ts";
-import { contractResult, loadOr404, readerPageHeaders } from "../../shared/api.server.ts";
+// One country's news (/country/:code), for the countries the home page can open with: how much of it there is, the
+// newest by day, and the country's laws. The country in its heading is the choice of another, which the home page then
+// opens with too (lib/home-country.ts).
+import { useState } from "react";
+import { data, useLocation, useNavigate } from "react-router";
+import { V3LawDocuments } from "@amp/contracts/http/laws";
+import { V3NewsMap } from "@amp/contracts/http/v3";
+import { readerPageHeaders } from "../../shared/api.server.ts";
 import { markDegraded } from "../../shared/cache.server.ts";
-import { siteShapes } from "../lib/shapes.ts";
-import { pageMeta, requestLocale } from "../lib/seo.ts";
-import { fmt, useLocale, useT, useTr } from "../i18n/index.ts";
-import { en } from "../i18n/en.ts";
-import { zh } from "../i18n/zh.ts";
-import { Link, useNavigate } from "../i18n/navigation.tsx";
-import { DayList } from "../lists/DayList.tsx";
-import { useRegionName } from "../lists/jurisdictions.ts";
+import { countryWords } from "../country/words.ts";
+import { DayList } from "../feed/days.tsx";
+import { LawsCard } from "../feed/laws.tsx";
+import { askedOf, namedPlace, readFeed } from "../feed/reads.server.ts";
+import { feedWords } from "../feed/words.ts";
+import { basePath, fill, type Locale, localeOf, localizedPath, wordsFor } from "../i18n/locale.ts";
+import { cardWords } from "../item/card-words.ts";
+import { type LawsFound, lawsFound } from "../laws/found.ts";
+import { readSite } from "../lib/api.server.ts";
+import { useAskedPath } from "../lib/asked.ts";
+import { held } from "../lib/held.ts";
 import { HOME_COUNTRIES, WORLD, writeHomeCountry } from "../lib/home-country.ts";
+import { pageMeta, siteAddress } from "../lib/meta.ts";
+import { v3Shapes } from "../lib/shapes.ts";
+import { useStillTrue } from "../lib/still-true.ts";
+import { BackButton } from "../parts/back.tsx";
+import { TEXT_BUTTON } from "../parts/buttons.ts";
+import { Link } from "../parts/link.tsx";
+import { Swap } from "../parts/motion.tsx";
+import { Said } from "../parts/said.tsx";
+import { HeadingSelect } from "../parts/select.tsx";
+import { Icon } from "../shell/icons.tsx";
+import { ListBar, SearchButton } from "../shell/Phone.tsx";
+import type { Route } from "./+types/country";
+
+/** The country's newest laws, and the version of the site's content they were read from. */
+type Laws = LawsFound & { version: string };
+const lawsOf = (code: string) => `/api/v3/policies/documents?jurisdiction=${code}&page_size=5`;
+const toLaws = (answer: V3LawDocuments, locale: Locale): Laws => ({ ...lawsFound(answer, locale), version: answer.content_version });
 
 export async function loader({ params, request }: Route.LoaderArgs) {
-  const code = params.code!;
+  const { code } = params;
   if (!HOME_COUNTRIES.includes(code)) throw new Response("Not found", { status: 404 });
-  const read = <T,>(path: string, schema: { parse: (value: unknown) => T }) =>
-    apiFetch(path, {
-      baseUrl: apiBaseFor(),
-      headers: { accept: "application/json", "x-amp-ssr": "1" },
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(15_000)]),
-    }).then((response) => contractResult(response, schema));
-  // A count or list that could not be read is left out of the page, and that page is not cached (TASK-0679 R13).
+  const locale = localeOf(new URL(request.url).pathname);
+  // A count that could not be read is left out, laws that could not be read are said so, and that page is not kept.
   const missing = () => {
     markDegraded();
     return null;
   };
-  const [places, news, today, week] = await Promise.all([
-    loadOr404(() => read("/api/site/jurisdictions", schemas.PolicyJurisdictionList), { signal: request.signal }),
-    loadOr404(() => read(`/api/site/pool?jurisdiction=${code}&readingGroups=reports-v1`, schemas.ReportGroupedPoolResponse), { signal: request.signal }),
-    read("/api/site/news-map?window=1d", schemas.SiteNewsMap).catch(missing),
-    read("/api/site/news-map?window=7d", schemas.SiteNewsMap).catch(missing),
+  const countIn = (window: "1d" | "7d") =>
+    readSite(request, "/api/v3/news-map", V3NewsMap, { window }).then(({ body }) => body.countries.find((one) => one.code === code)?.count ?? null, missing);
+  const [{ feed, quoted }, today, week, laws] = await Promise.all([
+    readFeed(request, askedOf(new URLSearchParams({ jurisdiction: code }))),
+    countIn("1d"),
+    countIn("7d"),
+    readSite(request, lawsOf(code), held(V3LawDocuments)).then(({ body }) => toLaws(body, locale), missing),
   ]);
-  const place = places.find((one) => one.code === code);
-  const policies = place?.policy_scope ? await read(`/api/site/policies?jurisdiction=${code}&page_size=5`, schemas.PolicyListResponse).catch(missing) : null;
-  return {
-    code,
-    place,
-    places,
-    news,
-    policies,
-    today: today?.countries.find((one) => one.code === code)?.count ?? null,
-    week: week?.countries.find((one) => one.code === code)?.count ?? null,
-  };
+  const places = HOME_COUNTRIES.map((one) => namedPlace(one, locale)!).sort((a, b) => a.name.localeCompare(b.name, locale === "en" ? "en" : "zh-Hans-CN"));
+  return data(
+    { base: siteAddress(), code, places, cards: feed.cards, todayCount: feed.today_count, quoted, today, week, laws },
+    { headers: readerPageHeaders() },
+  );
 }
 
 /** The HTML may be shared briefly (TASK-0672); its data is read fresh. */
-export function headers() {
-  return readerPageHeaders();
+export function headers({ loaderHeaders }: Route.HeadersArgs) {
+  return loaderHeaders;
 }
 
-export function meta({ loaderData }: Route.MetaArgs) {
+export function meta({ loaderData, location }: Route.MetaArgs) {
   if (!loaderData) return [];
-  const { code, place } = loaderData;
-  const english = requestLocale() === "en";
-  const country = english ? new Intl.DisplayNames(["en"], { type: "region" }).of(code)! : (place?.label ?? code);
-  return pageMeta({
-    title: fmt((english ? en : zh).country.title, { country }),
-    description: fmt(zh.country.description, { country: place?.label ?? code }),
-    descriptionEn: fmt(en.country.description, { country }),
-    path: `/country/${code}`,
-  });
+  const { base, code, places } = loaderData;
+  const locale = localeOf(location.pathname);
+  const words = countryWords(locale),
+    country = places.find((one) => one.code === code)!.name;
+  return pageMeta({ base, locale, title: fill(words.title, { country }), description: fill(words.description, { country }), path: `/country/${code}` });
 }
 
-export default function CountryPage() {
-  const { code, place, places, news, policies, today, week } = useLoaderData<typeof loader>();
-  const { country: t, local } = useT();
-  const english = useLocale() === "en";
-  const nameOf = useRegionName();
+export default function CountryPage({ loaderData }: Route.ComponentProps) {
+  const { code, places, cards, todayCount, quoted, today, week, laws } = loaderData;
+  const locale = localeOf(useLocation().pathname);
+  const words = countryWords(locale);
   const navigate = useNavigate();
-  const name = nameOf(place ?? { code, label: code });
-  const countries = places.filter((one) => HOME_COUNTRIES.includes(one.code) && one.news_scope && one.news_count > 0);
-  const counts = [today !== null ? fmt(t.today, { count: today }) : null, week !== null ? fmt(local.week, { count: week }) : null].filter(Boolean);
+  const to = (path: string) => localizedPath(path, locale);
+  // The country that was chosen is named at once; its news may take a moment longer.
+  const going = basePath(useAskedPath()).slice("/country/".length);
+  const chosen = places.find((one) => one.code === going)?.code ?? code;
+  const nameOf = (country: string) => places.find((one) => one.code === country)!.name;
+  const country = nameOf(code);
+  const [before, after] = fill(words.title, { country: "|" }).split("|");
+  const counts = [today !== null && fill(words.today, { count: today }), week !== null && fill(words.week, { count: week })].filter(Boolean);
   return (
-    <div className="pb-8">
-      <header className="flex flex-wrap items-start justify-between gap-3 pb-4 pt-5">
-        <div>
-          <h1 className="text-[24px] font-semibold text-ink">{fmt(t.title, { country: name })}</h1>
-          {counts.length > 0 && <p className="mt-2 text-[13px] text-ink-3">{counts.join(" · ")}</p>}
-        </div>
-        <label className="flex flex-wrap items-center gap-2 text-[13px] text-ink-3">
-          {local.change}
-          <select
-            aria-label={local.pick}
-            value={code}
-            className="rounded-md border border-line bg-surface px-2 py-1 text-ink"
-            onChange={(event) => {
-              const value = event.target.value;
-              writeHomeCountry(value);
-              navigate(value === WORLD ? "/" : `/country/${value}`);
-            }}
-          >
-            <option value={WORLD}>{local.world}</option>
-            {!countries.some((one) => one.code === code) && <option value={code}>{name}</option>}
-            {countries
-              .map((one) => ({ code: one.code, name: nameOf(one) }))
-              .sort((a, b) => a.name.localeCompare(b.name, english ? "en" : "zh-Hans-CN"))
-              .map((one) => (
+    <div className="pb-6 [--phone-bar-offset:48px] lg:[--phone-bar-offset:0px]">
+      <ListBar
+        leading={<BackButton to="/" />}
+        center={null}
+        actions={<SearchButton locale={locale} words={wordsFor(locale)} />}
+        locale={locale}
+        words={wordsFor(locale)}
+      />
+      <div className="hidden lg:block">
+        <BackButton to="/" />
+      </div>
+      <header className="pb-4 pt-3 lg:pt-1">
+        <HeadingSelect
+          label={words.choose}
+          value={chosen}
+          onChange={({ currentTarget: { value } }) => {
+            writeHomeCountry(value);
+            void navigate(to(value === WORLD ? "/" : `/country/${value}`));
+          }}
+          options={
+            <>
+              <option value={WORLD}>{words.world}</option>
+              {places.map((one) => (
                 <option key={one.code} value={one.code}>
                   {one.name}
                 </option>
               ))}
-          </select>
-        </label>
-      </header>
-      <section aria-labelledby="country-news">
-        <h2 id="country-news" className="mb-3 text-[16px] font-semibold text-ink">
-          {t.latest}
-        </h2>
-        {news.items.length ? (
-          <DayList items={news.items} cards={news.cards} filters={news.filters} todayCount={news.todayCount} />
-        ) : (
-          <p className="py-5 text-[14px] text-ink-3">
-            {fmt(t.empty, { country: name })}{" "}
-            <Link to="/" className="text-accent hover:underline">
-              {t.world}
-            </Link>
+            </>
+          }
+          className="w-fit"
+        >
+          <h1 data-page-title="" className="text-[34px] font-bold leading-[41px] text-ink">
+            {before}
+            <Swap id={chosen}>{nameOf(chosen)}</Swap>
+            <Icon name="chevronDown" size={20} className="inline-block align-[-2px] text-ink-4 noscript:hidden" />
+            {after}
+          </h1>
+        </HeadingSelect>
+        {counts.length > 0 && (
+          <p data-waiting={chosen !== code} className="waiting num mt-1 text-[15px] leading-[22px] text-ink-3">
+            {counts.join(" · ")}
           </p>
         )}
-        <Link to={`/all?jurisdiction=${code}`} className="mt-4 inline-block text-[14px] font-medium text-accent hover:underline">
-          {fmt(t.more, { country: name })} →
+      </header>
+      <div data-waiting={chosen !== code} className="waiting">
+        {cards.length ? (
+          <DayList
+            key={code}
+            cards={cards}
+            quoted={quoted}
+            filters={{ jurisdiction: code }}
+            todayCount={todayCount}
+            words={feedWords(locale)}
+            itemWords={cardWords(locale)}
+            locale={locale}
+          />
+        ) : (
+          <Said
+            title={fill(words.empty, { country })}
+            action={
+              <Link to={to("/")} className={TEXT_BUTTON}>
+                {words.toWorld}
+              </Link>
+            }
+          >
+            {null}
+          </Said>
+        )}
+        <Link to={to(`/all?jurisdiction=${code}`)} className={`${TEXT_BUTTON} mt-2`}>
+          {fill(words.more, { country })} <Icon name="chevronRight" size={16} />
         </Link>
-      </section>
-      {place?.policy_scope && <CountryPolicies key={code} code={code} name={name} initial={policies} />}
+        <CountryLaws key={code} code={code} read={laws} locale={locale} />
+      </div>
     </div>
   );
 }
 
-function CountryPolicies({ code, name, initial }: { code: string; name: string; initial: Awaited<ReturnType<typeof loader>>["policies"] }) {
-  const [policies, setPolicies] = useState(initial);
-  const { country: t } = useT();
-  const tr = useTr();
-  // Policy changes need their own public read, without bypassing the news reader's update controls.
-  useEffect(() => {
-    const controller = new AbortController();
-    let pending = false;
-    let refreshRequested = false;
-    const check = async () => {
-      if (controller.signal.aborted || document.visibilityState !== "visible") return;
-      if (pending) {
-        refreshRequested = true;
-        return;
-      }
-      pending = true;
-      try {
-        const response = await apiFetch(`/api/site/policies?jurisdiction=${code}&page_size=5`, {
-          baseUrl: window.location.origin,
-          cache: "no-store",
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
-        });
-        if (!response.ok) throw new Error("policy list unavailable");
-        const next = (await siteShapes()).PolicyListResponse.parse(await response.json());
-        if (!controller.signal.aborted) setPolicies(next);
-      } catch {
-        if (!controller.signal.aborted) setPolicies(null);
-      } finally {
-        pending = false;
-        // The outstanding read may predate a withdrawal. Fold overlapping signals into one fresh read.
-        if (refreshRequested) {
-          refreshRequested = false;
-          void check();
-        }
-      }
-    };
-    void check();
-    const timer = setInterval(check, 60_000);
-    window.addEventListener("focus", check);
-    document.addEventListener("visibilitychange", check);
-    return () => {
-      controller.abort();
-      clearInterval(timer);
-      window.removeEventListener("focus", check);
-      document.removeEventListener("visibilitychange", check);
-    };
-  }, [code]);
-  if (!policies?.items.length) return null;
-  return (
-    <section aria-labelledby="country-policies" className="mt-8 border-t border-line pt-5">
-      <h2 id="country-policies" className="text-[16px] font-semibold text-ink">
-        {t.policies}
-      </h2>
-      <ul className="divide-y divide-line-soft">
-        {policies.items.slice(0, 5).map((policy) => {
-          const facts = [
-            policy.instrument_number,
-            policy.nature.code === "unknown" ? null : tr.maybe(policy.nature.label),
-            t.stages[policy.legal_brief.stage],
-            policy.change_kind ? tr.maybe(policy.change_kind.label) : null,
-          ].filter(Boolean);
-          return (
-            <li key={policy.id} className="py-4">
-              <Link to={`/policies/${encodeURIComponent(policy.id)}`} className="text-[16px] font-medium leading-relaxed text-ink hover:text-accent">
-                {policy.title}
-              </Link>
-              {facts.length > 0 && <p className="mt-1 text-[12px] text-ink-4">{facts.join(" · ")}</p>}
-            </li>
-          );
-        })}
-      </ul>
-      <Link to={`/policies?jurisdiction=${code}`} className="mt-3 inline-block text-[14px] font-medium text-accent hover:underline">
-        {fmt(t.allPolicies, { country: name })} →
-      </Link>
-    </section>
-  );
+/** They change by themselves while the page is open; the news over them waits to be asked for (shell/ContentGuard.tsx). */
+function CountryLaws({ code, read, locale }: { code: string; read: Laws | null; locale: Locale }) {
+  const [newer, setNewer] = useState<{ than: Laws | null; laws: Laws } | null>(null);
+  const laws = newer?.than === read ? newer.laws : read;
+  useStillTrue(lawsOf(code), laws?.version ?? null, async (answer) => {
+    const [shapes, { lawsFound }] = await Promise.all([v3Shapes(), import("../laws/found.ts")]);
+    const now = held(shapes.V3LawDocuments).parse(answer);
+    setNewer({ than: read, laws: { ...lawsFound(now, locale), version: now.content_version } });
+  });
+  if (laws?.total === 0) return null;
+  return <LawsCard laws={laws} all={`/policies/all?jurisdiction=${code}`} locale={locale} />;
 }

@@ -16,47 +16,14 @@ const files = readdirSync(root, { recursive: true })
     name,
     text: readFileSync(path.join(root, name), "utf8").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, (note) => note.replace(/[^\n]/g, " ")),
   }));
-/** Pages still written the old way, before the site had one language of movement. The list only gets shorter. */
-const OLD = [
-  "changelog/AggregationFlow.tsx",
-  "changelog/MajorNotice.tsx",
-  "changelog/Showcase202611.tsx",
-  "changelog/blocks/CountryLatest.tsx",
-  "changelog/changelog-flow.css",
-  "changelog/player/Film.tsx",
-  "copy/CopyPage.tsx",
-  "lists/Filters.tsx",
-  "lists/IntentLink.tsx",
-  "lists/PhoneBar.tsx",
-  "lists/ReadingGroup.tsx",
-  "lists/Tabs.tsx",
-  "lists/ThemeSwitch.tsx",
-  "lists/Timeline.tsx",
-  "lists/parts.tsx",
-  "report/Halftone.tsx",
-  "report/ReportNav.tsx",
-  "report/ReportPaper.tsx",
-  "routes/changelog.tsx",
-  "routes/feedback.tsx",
-  "routes/hot.tsx",
-  "routes/more.tsx",
-];
-const pages = files.filter(({ name }) => !OLD.includes(name));
 const read = (name: string) => files.find((file) => file.name === name)!.text;
 
 /** Every line that says `what`, but in the files that are the one place for it. */
 function saying(what: RegExp, but: string[] = [], kind = /./): string[] {
-  return pages
+  return files
     .filter(({ name }) => kind.test(name) && !but.includes(name))
     .flatMap(({ name, text }) => text.split("\n").flatMap((line, i) => (what.test(line) ? [`${name}:${i + 1} ${line.trim().slice(0, 140)}`] : [])));
 }
-
-test("the list of pages still written the old way names only pages there are", () => {
-  assert.deepEqual(
-    OLD.filter((name) => !files.some((file) => file.name === name)),
-    [],
-  );
-});
 
 test("the styles and the scripts say the same lengths and the same curve", () => {
   const styles = read("styles/motion.css");
@@ -66,7 +33,8 @@ test("the styles and the scripts say the same lengths and the same curve", () =>
 
 test("no page has a curve or a length of its own", () => {
   // The line at the top while a page is awaited slows down as it goes: nothing else is waited for that way. The place the
-  // reader was taken to stays pointed out for longer than a movement.
+  // reader was taken to stays pointed out for longer than a movement. A film of the changelog plays by the clock of its
+  // script (changelog/player/scenes.ts), in numbers no page around it reads.
   const own = ["lib/motion.ts", "styles/motion.css", "styles/ios.css", "shell/Chrome.tsx", "lib/scroll.ts"];
   assert.deepEqual(saying(/cubic-bezier\(/, own), [], "use --ease-ios, or EASE from lib/motion.ts");
   assert.deepEqual(
@@ -91,7 +59,7 @@ test("what is pressed answers in the one way: a page does not say how its links 
   const own = /\btransition(-\w+)?\b/;
   const example = "<button onClick={() => { a({ b: 1 }); }} className={`x transition-colors`}>";
   assert.ok(own.test(tags(example, "button")[0]![1]));
-  const pressed = pages
+  const pressed = files
     .filter(({ name }) => name.endsWith(".tsx"))
     .flatMap(({ name, text }) =>
       tags(text, "a|button|summary|label|Link|IntentLink")
@@ -118,8 +86,8 @@ test("one way to go from page to page, and one to go to a place on it", () => {
 
 test("whoever asks for less motion gets none: every movement by script asks first", () => {
   // Each of these either asks still() itself or goes through a helper of lib/motion.ts that does.
-  const unasked = pages.filter(({ text }) => /\.animate\(/.test(text) && !/\b(still|lessMotion)\(\)|\bopenTo\(/.test(text)).map(({ name }) => name);
+  const unasked = files.filter(({ text }) => /\.animate\(/.test(text) && !/\b(still|lessMotion)\(\)|\bopenTo\(/.test(text)).map(({ name }) => name);
   assert.deepEqual(unasked, []);
-  const sideways = pages.filter(({ text }) => /"smooth"/.test(text) && !/\bstill\(\)/.test(text)).map(({ name }) => name);
+  const sideways = files.filter(({ text }) => /"smooth"/.test(text) && !/\bstill\(\)/.test(text)).map(({ name }) => name);
   assert.deepEqual(sideways, []);
 });

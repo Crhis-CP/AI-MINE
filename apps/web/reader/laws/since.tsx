@@ -91,14 +91,21 @@ export function SinceLast({ className = "", ...asked }: Pick<Shared, "id" | "old
           </h2>
           <ol ref={list} className="mt-2.5 grid gap-2.5">
             {steps.slice(0, shown).map((step) => (
-              <li key={step.id} className="relative grid gap-x-5 text-[15px] leading-[22px] lg:grid-cols-[max-content_minmax(0,1fr)]">
+              <li
+                key={step.id}
+                className="press-row relative -mx-2.5 grid gap-x-5 rounded-control px-2.5 text-[15px] leading-[22px] lg:grid-cols-[max-content_minmax(0,1fr)]"
+              >
                 <span className="num text-ink-3">
                   {day(step.day)}
                   {step.late && ` · ${words.added}`}
                 </span>
                 {step.document ? (
                   // The day above it on a phone is part of what a finger can press.
-                  <IntentLink to={to(lawPath(step.document))} lang={contentLang} className="text-accent after:absolute after:inset-0 hover:text-accent-ink">
+                  <IntentLink
+                    to={to(lawPath(step.document))}
+                    lang={contentLang}
+                    className="feed-title text-accent after:absolute after:inset-0 hover:text-accent-ink"
+                  >
                     {step.title}
                   </IntentLink>
                 ) : (

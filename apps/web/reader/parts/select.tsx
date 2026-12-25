@@ -39,3 +39,27 @@ export function Select({
     </label>
   );
 }
+
+/** A heading that is a choice itself: `children` is the heading, and the device's list of `options` lies over it. */
+export function HeadingSelect({
+  label,
+  options,
+  className = "",
+  children,
+  ...select
+}: { label: string; options: ReactNode } & Omit<ComponentProps<"select">, "aria-label">) {
+  return (
+    <div
+      className={`press relative rounded-control has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${className}`}
+    >
+      {children}
+      <select
+        {...select}
+        aria-label={label}
+        className="absolute left-0 top-1/2 h-full min-h-11 w-full -translate-y-1/2 cursor-pointer appearance-none bg-surface text-[16px] text-ink opacity-0 noscript:hidden"
+      >
+        {options}
+      </select>
+    </div>
+  );
+}

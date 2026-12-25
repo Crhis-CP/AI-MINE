@@ -44,12 +44,14 @@ function useStays<T extends HTMLElement>() {
       const end = window.innerHeight - height - MARGIN;
       el.style.bottom = `${end}px`;
       const room = column.getBoundingClientRect();
-      const at = Math.max(el.getBoundingClientRect().top - room.top, changed ? Number.parseFloat(style.getPropertyValue("--at")) || 0 : 0);
+      const was = Number.parseFloat(style.getPropertyValue("--at")) || 0;
+      const at = Math.max(el.getBoundingClientRect().top - room.top, changed ? was : 0);
       const top = room.top + at;
       // Where something closed, their end may stand higher than it otherwise would; the page takes it down again as it goes up.
       highest = Math.min(MARGIN, end, changed ? top : Math.max(highest, top));
       el.style.top = `${highest}px`;
-      style.setProperty("--at", `${at}px`);
+      // Everything in the column is styled anew when this is written.
+      if (at !== was) style.setProperty("--at", `${at}px`);
       // What opens near the page's end makes the page longer, until that is closed or below the screen again.
       const long = Number.parseFloat(style.minHeight) || 0;
       const needs = at + height;
@@ -73,7 +75,8 @@ function useStays<T extends HTMLElement>() {
       settle();
     };
     // Before the browser scrolls back to where the page was left.
-    style.setProperty("--at", stood.get(page.current) ?? "0px");
+    const left = stood.get(page.current);
+    if (left) style.setProperty("--at", left);
     settle(true);
     const observer = new ResizeObserver(() => settle(true));
     observer.observe(el);

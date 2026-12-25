@@ -44,6 +44,8 @@ export function usePageChange<T extends HTMLElement>(): RefObject<T | null> {
   const { pathname } = useLocation();
   const popped = useNavigationType() === "POP";
   const last = useRef({ pathname, step: 0 });
+  /** What stands beside the page on several pages in a row, and says so (`data-beside`): it comes in with the first of them alone. */
+  const held = useRef<string | undefined>(undefined);
   const turned = useRef<{ back: boolean; shown: boolean } | null>(null);
   useEffect(() => {
     const note = (event: PopStateEvent & { hasUAVisualTransition?: boolean }) => {
@@ -60,12 +62,15 @@ export function usePageChange<T extends HTMLElement>(): RefObject<T | null> {
     const pop = popped ? turned.current : null;
     last.current = { pathname, step: Number(window.history.state?.idx ?? 0) };
     turned.current = null;
+    const beside = held.current;
+    held.current = page.current?.querySelector<HTMLElement>("[data-beside]")?.dataset.beside;
     if (same(from) === same(pathname)) return;
     const way = pop?.shown ? "shown" : wayTo(from, pathname, pop?.back ?? false);
     document.documentElement.dataset.way = pop && way !== "shown" ? "back" : way;
     if (way === "shown" || still() || !page.current) return;
     const aside = matchMedia("(max-width: 960px)").matches ? { deeper: 24, back: -24, across: 0 }[way] : 0;
     for (const block of blocks(page.current, way !== "across")) {
+      if (beside && block.getAttribute("data-beside") === beside) continue;
       appear(block);
       if (aside && !block.closest(BAR)) block.animate([{ transform: `translateX(${aside}px)` }, { transform: "none" }], { duration: TIME.move, easing: EASE });
     }

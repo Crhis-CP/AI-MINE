@@ -12,7 +12,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { webEnvironment } from "../runtime-env.ts";
 
-/** The 2026-11-15 entry, whose film is keyed by its moment (showcases.tsx); its lines are the ones the film does not show. */
+/** The 2026-11-15 entry, whose film is keyed by its moment (films/recordings.server.ts); its lines are the ones the film does not show. */
 const FILM_LINES = ["合成导语：外文全文更快。", "合成：没有画进演示的一条。"];
 /** The film's recording, as committed beside its scenes. */
 const recording: {
@@ -171,15 +171,17 @@ test("a date-only entry has no time on the page; a major update shows its versio
   assert.equal(page.match(/>\d{2}:\d{2}</g)?.length, 3);
 });
 
-test("the 2026.11 major update keeps its live news map and folds its long list of changes", async () => {
+test("the 2026.11 major update leads to the news map and folds its long list of changes", async () => {
   const page = (await (await fetch(`${origin}/changelog`)).text()).replace(/<script\b[\s\S]*?<\/script>/g, "");
   assert.match(page, />重大更新 2026\.11</);
   assert.match(page, /本次主角/);
-  assert.match(page, /id="world-map"/, "the home page's own map is embedded");
-  assert.match(page, /鼠标移到圆点上看是哪个国家，点一下看该国这段时间的全部资讯。/, "with a hint that fits this page");
+  // The home page's own map comes once the reader is near (changelog-film-browser.test.ts); what it shows is said here.
+  assert.match(page, /鼠标移到圆点上才显示国家名，点一下就打开这个国家这段时间的全部资讯。/);
+  assert.match(page, /href="\/"[^>]*>去首页看地图</);
   // The lead line shows; the six other lines are listed in a folded section with their count.
   assert.match(page, /合成导语。/);
-  assert.match(page, /<details[^>]*>[\s\S]*本次全部 <!-- -->6<!-- --> 项变化|<details[^>]*>[\s\S]*本次全部 6 项变化/);
+  assert.match(page, /<button[^>]* aria-expanded="false"[^>]*>本次全部 6 项变化/);
+  assert.match(page, /<noscript><p[^>]*>本次全部 6 项变化<\/p>[\s\S]*合成六。/, "without scripts the list stands there");
   for (const to of ["/all", "/hot", "/policies", "/metals", "/more"]) assert.match(page, new RegExp(`href="${to}"`), to);
   // The 2.0 notice has no showcase of its own and keeps its paragraphs, and its steps are drawn as a chain.
   assert.match(page, /合成说明。/);
@@ -246,10 +248,10 @@ test("two entries with showcases each render their own, under their own dates", 
   // The 2026-11-15 entry: its film's poster, its storyboard, its own lines; none of the 2026.11 showcase.
   assert.match(film, /aria-label="播放演示：首页先看本国，还有金属走势、热点榜和法规页新版式（约 34 秒）"/);
   assert.match(film, /aria-label="分镜"/);
-  assert.doesNotMatch(film, /本次主角|id="world-map"|改版前后/);
-  // The 2026.11 entry keeps its map and before/after pictures, and has no film.
+  assert.doesNotMatch(film, /本次主角|去首页看地图|改版前后/);
+  // The 2026.11 entry keeps the way to its map and its before/after pictures, and has no film.
   assert.match(map, /本次主角/);
-  assert.match(map, /id="world-map"/);
+  assert.match(map, /去首页看地图/);
   assert.match(map, /aria-label="改版前后"/);
   assert.doesNotMatch(map, /播放演示|aria-label="分镜"/);
 });
@@ -261,7 +263,7 @@ test("the film's storyboard draws its own recording: headlines shown, not linked
   // Every recorded headline, as text: a recording does not link items, which may since have changed or gone.
   for (const country of recording.countries) for (const item of country.items) assert.ok(film.includes(item.title.replaceAll("&", "&amp;")), item.title);
   assert.doesNotMatch(film, /href="\/items\//);
-  assert.match(film, /aria-pressed="true"[^>]*>中国</);
+  assert.match(film, /<input type="radio"[^>]* checked=""[^>]*\/><span[^>]*>中国</);
   // The recorded price line, its last published point read out; the recorded hot-list count; the day it was taken.
   const copper = recording.metals[0]!;
   const last = copper.points.at(-1)!;

@@ -57,11 +57,6 @@ export function shortSourceName(name: string): string {
   return name.replace(/（RSS）|（网页）|（API）/g, "").trim();
 }
 
-export function sourceInitial(name: string): string {
-  const s = shortSourceName(name).replace(/^[^\p{L}\p{N}]+/u, "");
-  return (s[0] ?? "A").toUpperCase();
-}
-
 /** Source evidence controls precision. The legacy fallback is only for older cached responses lacking the field. */
 export function newsSourceDate(time: import("@amp/contracts/time-assertion").TimeAssertion | null | undefined, legacy?: string | null) {
   if (time === undefined) {
@@ -120,3 +115,6 @@ export function dateFormatFor(english: boolean) {
 function monthDayLabel(date: string): string {
   return `${Number(date.slice(5, 7))}月${Number(date.slice(8, 10))}日`;
 }
+
+/** A whole number with separators, read the same in every language. */
+export const count = (value: number): string => value.toLocaleString("en-US");

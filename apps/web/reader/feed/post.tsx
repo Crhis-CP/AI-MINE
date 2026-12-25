@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ArticleBody } from "../item/ArticleBody.tsx";
 import type { QuotedText } from "../item/body.ts";
 import { localImage, localSrcSet } from "../item/post.tsx";
-import type { ItemWords } from "../item/words.ts";
+import type { CardWords } from "../item/card-words.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { Link } from "../parts/link.tsx";
 import type { ListItem } from "./card.tsx";
@@ -13,7 +13,7 @@ import type { FeedWords } from "./words.ts";
 type Post = NonNullable<ListItem["social_post"]>;
 
 /** Up to four of a post's pictures and videos; a missing one and every video lead to the article. */
-export function PostMedia({ media, href, words, itemWords }: { media: Post["media"]; href: string; words: FeedWords; itemWords: ItemWords }) {
+export function PostMedia({ media, href, words, itemWords }: { media: Post["media"]; href: string; words: FeedWords; itemWords: CardWords }) {
   const [failed, setFailed] = useState<Record<string, boolean>>({});
   if (!media.length) return null;
   const unique = [...new Map(media.map((entry) => [`${entry.kind}:${entry.url}`, entry])).values()];

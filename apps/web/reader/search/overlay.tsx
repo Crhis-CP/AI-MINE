@@ -53,6 +53,8 @@ export function SearchProvider({ children }: { children: ReactNode }) {
   }, []);
   const open = useCallback<OpenSearch>(
     (query = "", trigger) => {
+      // A wide screen has its search in the header.
+      if (matchMedia("(min-width: 961px)").matches) return document.getElementById("header-search")?.focus();
       if (panelOpen.current) return panelOpen.current(query, trigger);
       if (pending.current) return pending.current.field.focus({ preventScroll: true });
       const opener = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : undefined);

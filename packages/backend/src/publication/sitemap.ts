@@ -107,7 +107,7 @@ async function entriesForSitemap(): Promise<Entry[]> {
 
 export class SitemapPageNotFound extends Error {}
 
-/** Addresses that are not reader pages have no English version (the web's SHARED rule in i18n/index.ts). */
+/** Addresses that are not reader pages have no English version (the web's SHARED rule in i18n/locale.ts). */
 const SHARED = /^\/(?:api|feed|admin|rss|og|media|v1|v3|mcp)(?:[/?#.]|$)|\.(?:xml|json|png|svg|ico|txt)(?:[?#]|$)/;
 /** The English interface's address of a reader page, or null when the page has one address in every language. */
 export function englishLoc(loc: string): string | null {

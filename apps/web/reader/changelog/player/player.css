@@ -1,20 +1,26 @@
-/* The changelog film player (TASK-0367): loaded with the player when a reader presses play, never with the page.
+/* The changelog film player: loaded with the player when a reader presses play, never with the page.
    The stage takes the pipeline screen's colours (.flow-screen in changelog-flow.css): white by day, bright navy by night. */
 @reference "../../../shared/base.css";
 
-.pl-backdrop {
+.pl-dialog {
   position: fixed;
   inset: 0;
-  z-index: 1000;
+  z-index: 70;
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  padding: 16px;
+  background: rgb(10 12 20 / 0.9);
+}
+.pl-dialog[open] {
   display: grid;
   place-items: center;
-  padding: 16px;
-  background: rgb(10 12 20 / 0.8);
 }
-.pl-dismiss {
-  position: absolute;
-  inset: 0;
-  cursor: default;
+.pl-dialog::backdrop {
+  background: transparent;
 }
 .pl-panel {
   position: relative;
@@ -25,7 +31,7 @@
   overflow: hidden;
   aspect-ratio: 16 / 9;
   max-height: calc(100dvh - 96px);
-  border-radius: 12px;
+  border-radius: 18px;
   border: 1px solid var(--fs-border);
   background: var(--fs-bg);
   box-shadow: var(--fs-shadow);
@@ -63,8 +69,8 @@
   pointer-events: auto;
 }
 .pl-heading {
-  font-size: clamp(15px, 2.4vw, 22px);
-  font-weight: 800;
+  font-size: clamp(17px, 2.4vw, 22px);
+  font-weight: 700;
   line-height: 1.3;
 }
 .pl-sub,
@@ -91,14 +97,13 @@
 .pl-kicker {
   font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.04em;
   color: var(--fs-gold);
 }
 .pl-title {
   margin-top: 10px;
   max-width: 18em;
-  font-size: clamp(20px, 4vw, 34px);
-  font-weight: 900;
+  font-size: clamp(22px, 4vw, 34px);
+  font-weight: 700;
   line-height: 1.3;
 }
 .pl-tabs {
@@ -111,8 +116,8 @@
   padding: 3px 12px;
   color: var(--fs-ink-soft);
   transition:
-    background-color 0.3s,
-    color 0.3s;
+    background-color var(--quick) ease,
+    color var(--quick) ease;
 }
 .pl-tab[data-on="true"] {
   border-color: var(--fs-gold);
@@ -124,7 +129,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  font-size: clamp(12px, 1.6vw, 14.5px);
+  font-size: clamp(13px, 1.6vw, 15px);
 }
 .pl-row-title {
   min-width: 0;
@@ -140,7 +145,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: 13px;
 }
 .pl-read {
   display: flex;
@@ -155,14 +160,16 @@
   font-size: 15px;
 }
 .pl-note {
-  font-size: 11.5px;
+  font-size: 13px;
+  line-height: 18px;
 }
 .pl-tag {
   border-radius: 999px;
   border: 1px solid var(--fs-chip-line);
   background: var(--fs-chip);
   padding: 1px 10px;
-  font-size: 11.5px;
+  font-size: 13px;
+  line-height: 18px;
   color: var(--fs-ink-soft);
 }
 .pl-overlay .pl-tag-still {
@@ -171,7 +178,7 @@
 .pl-count b {
   display: block;
   font-size: clamp(48px, 10vw, 104px);
-  font-weight: 900;
+  font-weight: 700;
   line-height: 1;
   color: var(--fs-rose);
   font-variant-numeric: tabular-nums;
@@ -181,8 +188,8 @@
 }
 .pl-rule {
   margin-top: 10px;
-  font-size: 13.5px;
-  line-height: 1.6;
+  font-size: 13px;
+  line-height: 20px;
 }
 .pl-label {
   font-weight: 700;
@@ -201,12 +208,12 @@
 .pl-link {
   border-radius: 999px;
   border: 1px solid var(--fs-gold);
-  padding: 6px 14px;
-  min-height: 40px;
+  padding: 0 16px;
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
-  font-size: 13.5px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 600;
   color: var(--fs-ink);
 }
 .pl-link:hover,
@@ -228,14 +235,16 @@
   height: 44px;
   border-radius: 999px;
   background: rgb(255 255 255 / 0.14);
-  font-size: 16px;
   color: #fff;
 }
-.pl-button:hover,
 .pl-button:focus-visible {
-  background: var(--hot);
   outline: 2px solid #fff;
   outline-offset: 2px;
+}
+@media (hover: hover) {
+  .pl-button:hover {
+    background: rgb(255 255 255 / 0.26);
+  }
 }
 .pl-track {
   flex: 1;
@@ -252,10 +261,7 @@
 }
 .pl-time {
   max-width: 45%;
-  font-size: 12px;
-  line-height: 1.35;
+  font-size: 13px;
+  line-height: 18px;
   color: rgb(255 255 255 / 0.75);
-}
-.pl-panel:focus {
-  outline: none;
 }

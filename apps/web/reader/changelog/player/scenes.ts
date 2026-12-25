@@ -1,4 +1,4 @@
-// The film's scene kinds drawn with Three.js (TASK-0367). Each kind is a builder: it adds its shapes to the scene's
+// The film's scene kinds drawn with Three.js. Each kind is a builder: it adds its shapes to the scene's
 // group and returns how to draw them at a moment of the scene; the words over it are the overlay's HTML (Overlay.tsx),
 // placed by the same layout functions and moved here in step (found by data-k). Figures come from the real data read for
 // the page; a kind without its data draws its sketch and the overlay says so. Later films reuse these kinds as data.
@@ -191,7 +191,8 @@ const feed: Builder = (ctx, scene) => {
 /** The plotting area of the trend scene, under the heading and above the reading of the point. */
 export function trendBox(w: number, h: number): Box {
   const { body } = frame(w, h);
-  return { x: body.x, y: body.y + 26, w: body.w, h: body.h - 60 };
+  // On a narrow film the note under it takes two lines.
+  return { x: body.x, y: body.y + 26, w: body.w, h: body.h - (w < 480 ? 80 : 60) };
 }
 
 /** The line draws itself from the real published periods; a light runs at its head and the overlay reads that point. */

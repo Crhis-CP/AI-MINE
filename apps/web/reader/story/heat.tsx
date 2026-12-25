@@ -224,7 +224,7 @@ function HeatLine({ week: { hours, runs, peak }, first }: { week: HeatWeek; firs
         </svg>
         {peak !== last && (
           <>
-            <span className={`${MARK} ${late} size-[7px] bg-gold`} style={place(highest)} />
+            <span className={`${MARK} ${late} size-[7px] bg-[var(--gold)]`} style={place(highest)} />
             <span
               aria-hidden="true"
               className={`num pointer-events-none absolute pb-1.5 text-[13px] font-semibold leading-[18px] text-ink-3 ${late} ${resting}`}

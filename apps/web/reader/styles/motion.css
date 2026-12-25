@@ -334,7 +334,7 @@ body:has(.notice.foot-line[data-on="true"]) .to-top[data-on="true"] {
 }
 
 /* 10. Drawings come in once, when a page is met; on the way back to it they simply stand there. */
-:is([data-way="back"], [data-way="shown"]) :is(.draw-in, .wipe-in, .fade-late, .bar-grow, .pop-in, .rise-in, .map-bubble) {
+:is([data-way="back"], [data-way="shown"]) :is(.draw-in, .wipe-in, .fade-late, .bar-grow, .pop-in, .rise-in) {
   animation: none;
   stroke-dashoffset: 0;
 }
