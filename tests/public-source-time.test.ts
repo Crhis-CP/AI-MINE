@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { sql, closeDb } from "@amp/backend/db";
 import { upsertMaterial, newsRelationMaterials } from "@amp/backend/content/materials";
 import { updateMaterialSourceDate } from "@amp/backend/content/date-evidence";
+import { saveCorrectedSourceTime } from "../packages/backend/src/content/date-correction.ts";
 import { loadItemDetail, publicItemMetadata } from "@amp/backend/publication/detail";
 import { v3Item } from "../packages/backend/src/publication/v3.ts";
 import { stopBoss } from "@amp/backend/jobs/queue";
@@ -235,4 +236,12 @@ test("grouping receives the same date precision, including real midnight and unk
   assert.match(text(midnight.articleId), /00:00.*北京时间/);
   assert.match(text(unknown.articleId), /日期待核实/);
   assert.doesNotMatch(text(dated.articleId), /PRIVATE_DATE_CONFIGURATION/);
+  // A permit is bound to these fields: the source's own settings are not among them.
+  const fields = ["id", "source_id", "revision", "source_date_version", "published_at", "original_text", "source_time_label"];
+  assert.deepEqual(Object.keys(rows[0]!), fields);
+  // A date an editor withdrew stays withdrawn, and the articles read beside it keep theirs.
+  await saveCorrectedSourceTime(dated.articleId, 1, null, "合成撤回依据", "test", sql);
+  const later = await newsRelationMaterials([dated.articleId, midnight.articleId]);
+  assert.equal(later.find((row) => row.id === dated.articleId)!.source_time_label, "日期待核实");
+  assert.match(later.find((row) => row.id === midnight.articleId)!.source_time_label, /00:00/);
 });
