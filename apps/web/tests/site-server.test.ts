@@ -330,6 +330,12 @@ test("in a browser a page hydrates without errors, sets the theme and counts one
   await expect.poll(() => beacons.length).toBe(start + 1);
   assert.deepEqual(beacons.at(-1), { path: "/", referrer: null });
   assert.equal(await page.evaluate(() => document.documentElement.getAttribute("data-theme")), "dark");
+  // The page comes naming its script files under a name that asks for nothing (lib/early.ts); once painted, all are asked for.
+  const sent = await (await fetch(`${web.origin}/`)).text();
+  const named = [...sent.matchAll(/<link rel="modulepreload(-later)?"/g)].map(([, later]) => Boolean(later));
+  assert.ok(named.length > 10 && named.every(Boolean));
+  assert.equal(await page.locator('link[rel="modulepreload-later"]').count(), 0);
+  assert.ok((await page.locator('link[rel="modulepreload"]').count()) >= named.length);
   // TASK-0793: a withdrawal while the page is open. The reports it lists are asked about; they went, so the page is
   // read again (TASK-0907: the home page lists its reports now).
   const reads = fixture.timelineReads;
