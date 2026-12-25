@@ -81,8 +81,8 @@ export async function sourceClocks(): Promise<SourceClock[]> {
  * behind after three intervals (at least 90 minutes) without a successful fetch; for an hour already
  * past, it has caught up once any fetch succeeded after that hour (evidence carries the source's time).
  */
-function behindSources(clocks: SourceClock[], at: number, grace: boolean): string[] {
-  return clocks.filter((c) => c.lastOk === null || c.lastOk < at - (grace ? c.graceMs : 0)).map((c) => c.id);
+function behindSources(clocks: SourceClock[], at: number, grace: boolean): Set<string> {
+  return new Set(clocks.filter((c) => c.lastOk === null || c.lastOk < at - (grace ? c.graceMs : 0)).map((c) => c.id));
 }
 
 type HeatEvidence = Awaited<ReturnType<typeof reportEventEvidence>>["signals"];
@@ -96,8 +96,59 @@ async function currentHeatEvidence(at: Date, storyIds?: number[], includeHistory
   return (await reportEventEvidence(ids, [], new Date(at.getTime() + 1), includeHistory ? undefined : from)).signals;
 }
 
+/**
+ * The heat of one story at `at` and six hours before, from its signals. Each participant counts once per window, at its
+ * newest report. Null when nobody took part in the window.
+ */
+function storyHeat(signals: HeatEvidence, at: Date, behindSourceIds: ReadonlySet<string>) {
+  const now = at.getTime(),
+    prev = now - LOOKBACK_MARGIN_HOURS * 3600000;
+  const nowFrom = now - WINDOW_HOURS * 3600000,
+    prevFrom = prev - WINDOW_HOURS * 3600000;
+  const seen = signals.map((row) => ({ ...row, time: row.observed_at.getTime() })).filter((row) => row.time > prevFrom && row.time <= now);
+  const participants = [...Map.groupBy(seen, (row) => row.participant_key).values()].map((rows) => {
+    const current = rows.filter((row) => row.time > nowFrom);
+    const behind = rows.some((row) => behindSourceIds.has(row.source_id));
+    // -Infinity where it did not take part: such a time decays to nothing.
+    return {
+      last: Math.max(...current.map((row) => row.time)),
+      first: Math.min(...current.map((row) => row.time)),
+      lastBefore: Math.max(...rows.filter((row) => row.time <= prev).map((row) => row.time)),
+      behind,
+      comparable: !behind && !rows.some((row) => row.source_since.getTime() > prevFrom),
+      editorial: current.some((row) => row.kind === "editorial"),
+      independent: current.some((row) => row.independent),
+    };
+  });
+  const active = participants.filter((p) => p.last > nowFrom),
+    comparable = participants.filter((p) => p.comparable);
+  if (!active.length) return null;
+  // Added in order of size, so equal evidence gives exactly equal heat.
+  const sum = (list: typeof participants, time: "last" | "lastBefore", until: number) =>
+    list
+      .map((p) => 0.5 ** ((until - p[time]) / 3600000 / HALF_LIFE_HOURS))
+      .sort((a, b) => a - b)
+      .reduce((total, value) => total + value, 0);
+  return {
+    participants: active.length,
+    heat: sum(participants, "last", now),
+    heatBefore: sum(participants, "lastBefore", prev),
+    /** The same two over the participants whose sources were watched throughout both windows. */
+    comparableHeat: sum(comparable, "last", now),
+    comparableHeatBefore: sum(comparable, "lastBefore", prev),
+    uncomparable: participants.length - comparable.length,
+    /** Participants with a source whose collection was behind: their newest evidence may be missing. */
+    behind: active.filter((p) => p.behind).length,
+    lastAt: Math.max(...active.map((p) => p.last)),
+    recent6h: active.filter((p) => p.first > prev).length,
+    editorial: active.filter((p) => p.editorial).length,
+    /** Reporting sources that are neither the issuer's own channel nor a press-release wire (TASK-0931). */
+    independent: active.filter((p) => p.independent).length,
+  };
+}
+
 /** Compare two complete ranking windows (hotWindowHours) using currently valid independent participants. */
-async function heatRows(at: Date, behind: string[] = [], storyIds?: number[], supplied?: HeatEvidence): Promise<HeatRow[]> {
+async function heatRows(at: Date, behind: ReadonlySet<string>, storyIds?: number[], supplied?: HeatEvidence): Promise<HeatRow[]> {
   const evidence = supplied ?? (await currentHeatEvidence(at, storyIds));
   if (!evidence.length) return [];
   const input = evidence.map((row) => ({
@@ -123,7 +174,7 @@ async function heatRows(at: Date, behind: string[] = [], storyIds?: number[], su
         min(observed_at) FILTER(WHERE observed_at>${nowFrom}) AS first_at,
         coalesce(bool_or(kind='editorial') FILTER(WHERE observed_at>${nowFrom}),false) AS editorial,
         max(observed_at) FILTER(WHERE observed_at<=${prev}) AS last_prev,
-        bool_or(source_id=ANY(${behind}::text[])) AS behind,
+        bool_or(source_id=ANY(${[...behind]}::text[])) AS behind,
         bool_or(source_since>${prevFrom}) AS late,
         bool_or(independent) FILTER(WHERE observed_at>${nowFrom}) AS independent
       FROM pg_catalog.jsonb_to_recordset(${sql.json(input)}) AS cs(story_id bigint,participant_key text,source_id text,kind text,observed_at timestamptz,source_since timestamptz,independent boolean)
@@ -253,42 +304,41 @@ export async function computeHotRanking(at = new Date()): Promise<{ id: number; 
 }
 
 /**
- * Hourly heat snapshot for active stories (event page trend). An hour taken while a participant's
- * source was behind is marked incomplete (the charts leave it out) and recomputed once the sources
- * have fetched past it: values are deterministic from the signals, which carry the source's time.
+ * Marks the hours whose heat may be missing something, so the charts leave them out: the source of a participant was
+ * behind. A mark is lifted once the sources of all participants have fetched past that hour. The heat itself the charts
+ * compute from the signals (participation-read.ts). The same pass refreshes the proof of nine days of participation.
  */
-export async function snapshotHeat(at = new Date()): Promise<{ stories: number; repaired: number }> {
+export async function snapshotHeat(at = new Date()): Promise<{ behind: number; repaired: number }> {
   const hour = new Date(Math.floor(at.getTime() / 3600000) * 3600000);
+  const clocks = await sourceClocks();
+  const marked = await sql<{ story_id: number; hour: Date }[]>`SELECT story_id,hour FROM story_heat_hourly
+    WHERE NOT complete AND hour<=${hour} AND hour>${new Date(hour.getTime() - WINDOW_HOURS * 3600000)}`;
+  const behindAt = new Map(
+    [hour, ...marked.map((row) => row.hour)].map((h) => [h.getTime(), behindSources(clocks, h.getTime(), h.getTime() === hour.getTime())]),
+  );
   const historyStories = (
     await sql<
       { story_id: number }[]
     >`SELECT DISTINCT story_id FROM story_signals WHERE observed_at>${new Date(at.getTime() - 9 * 86400000)} AND observed_at<=${at}`
   ).map((row) => row.story_id);
+  const behind: number[] = [],
+    caughtUp: Array<(typeof marked)[number]> = [];
   for (let i = 0; i < historyStories.length; i += 50) {
     const ids = historyStories.slice(i, i + 50),
       evidence = await currentHeatEvidence(at, ids, true);
     await sql.begin((tx) => projectParticipation(tx, ids, evidence, at));
-  }
-  const clocks = await sourceClocks();
-  const rows = await heatRows(hour, behindSources(clocks, hour.getTime(), true));
-  for (const r of rows) {
-    await sql`
-      INSERT INTO story_heat_hourly (story_id, hour, heat, participants, cohort, complete)
-      VALUES (${r.story_id}, ${hour}, ${heatIndex(Number(r.heat))}, ${Number(r.participants)}, ${Number(r.editorial_participants)}, ${Number(r.behind_participants) === 0})
-      ON CONFLICT (story_id, hour) DO UPDATE SET heat = EXCLUDED.heat, participants = EXCLUDED.participants, cohort = EXCLUDED.cohort, complete = EXCLUDED.complete`;
-  }
-  let repaired = 0;
-  const stale = await sql<{ hour: Date; stories: number[] }[]>`
-    SELECT hour, array_agg(story_id) AS stories FROM story_heat_hourly
-    WHERE NOT complete AND hour < ${hour} AND hour > ${new Date(hour.getTime() - hotWindowHours(hour) * 3600000)} GROUP BY hour ORDER BY hour`;
-  for (const s of stale) {
-    const wanted = new Set(s.stories.map(Number));
-    for (const r of await heatRows(s.hour, behindSources(clocks, s.hour.getTime(), false), s.stories.map(Number))) {
-      if (!wanted.has(Number(r.story_id)) || Number(r.behind_participants) > 0) continue;
-      await sql`UPDATE story_heat_hourly SET heat = ${heatIndex(Number(r.heat))}, participants = ${Number(r.participants)}, cohort = ${Number(r.editorial_participants)}, complete = true
-                WHERE story_id = ${r.story_id} AND hour = ${s.hour}`;
-      repaired += 1;
+    const byStory = Map.groupBy(evidence, (row) => row.story_id);
+    for (const [story, signals] of byStory) if (storyHeat(signals, hour, behindAt.get(hour.getTime())!)?.behind) behind.push(story);
+    for (const mark of marked) {
+      const heat = storyHeat(byStory.get(mark.story_id) ?? [], mark.hour, behindAt.get(mark.hour.getTime())!);
+      if (heat?.behind === 0) caughtUp.push(mark);
     }
   }
-  return { stories: rows.length, repaired };
+  await sql`INSERT INTO story_heat_hourly(story_id,hour,heat,participants,complete)
+    SELECT story_id,${hour}::timestamptz,0,0,false FROM unnest(${behind}::bigint[]) AS late(story_id)
+    ON CONFLICT(story_id,hour) DO UPDATE SET heat=0,participants=0,complete=false`;
+  await sql`UPDATE story_heat_hourly h SET complete=true
+    FROM unnest(${caughtUp.map((row) => row.story_id)}::bigint[],${caughtUp.map((row) => row.hour.toISOString())}::timestamptz[]) AS done(story_id,hour)
+    WHERE h.story_id=done.story_id AND h.hour=done.hour`;
+  return { behind: behind.length, repaired: caughtUp.length };
 }
