@@ -6,7 +6,10 @@ export interface Answer {
   body: Uint8Array;
   headers: Record<string, string | number | string[]>;
 }
-type Asked = { answer: Answer; age: number } | { keep: (answer: Answer | null) => void };
+type Asked = { answer: Answer; age: number } | { keep: (answer?: Answer | null) => void };
+
+/** Whoever makes an answer has this long; then the others wait no more, whatever became of it. */
+const MAKING_MS = 10_000;
 
 /**
  * One reading for all who ask at the same moment. Whoever comes while a reading is under way waits for the next one,
@@ -61,7 +64,10 @@ export function keptAnswers({ version, ms, bytes }: { version: () => Promise<str
     return give(key);
   };
 
-  /** The answer kept for `key`, or `keep`, to be called once with the answer made, or with null when it is for this request alone. */
+  /**
+   * The answer kept for `key`, or `keep`, to be called once: with the answer made, with null when it is for this request
+   * alone, or with nothing when it was given up, and the next who waits makes it.
+   */
   return async function ask(key: string): Promise<Asked> {
     // With nothing to give, the answer is made at once, as of the version last read: had that moved on, the next reading
     // drops it.
@@ -85,23 +91,24 @@ export function keptAnswers({ version, ms, bytes }: { version: () => Promise<str
       }),
     );
     let called = false;
-    return {
-      keep(answer) {
-        if (called) return;
-        called = true;
-        making.delete(key);
-        if (answer && asOf === known && answer.body.byteLength <= bytes / 8) {
-          drop(key);
-          kept.set(key, { at: performance.now(), answer });
-          held += answer.body.byteLength;
-          // The oldest stand first.
-          for (const [old, { at }] of kept) {
-            if (held <= bytes && performance.now() - at < ms) break;
-            drop(old);
-          }
+    const keep = (answer?: Answer | null) => {
+      if (called) return;
+      called = true;
+      clearTimeout(late);
+      making.delete(key);
+      if (answer && asOf === known && answer.body.byteLength <= bytes / 8) {
+        drop(key);
+        kept.set(key, { at: performance.now(), answer });
+        held += answer.body.byteLength;
+        // The oldest stand first.
+        for (const [old, { at }] of kept) {
+          if (held <= bytes && performance.now() - at < ms) break;
+          drop(old);
         }
-        done(answer !== null);
-      },
+      }
+      done(answer !== null);
     };
+    const late = setTimeout(keep, MAKING_MS).unref();
+    return { keep };
   };
 }

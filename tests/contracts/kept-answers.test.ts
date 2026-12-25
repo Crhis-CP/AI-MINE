@@ -65,6 +65,32 @@ test("those who ask together wait for the one who makes it; what is for one alon
   assert.deepEqual((await next).map(said), ["make it", "make it"]);
 });
 
+test("when the one who makes it gives up, the next makes it and the rest wait for that", async () => {
+  const ask = keptAnswers({ version: async () => "1", ms: 60_000, bytes: 1000 });
+  const first = await ask("/a");
+  const others = [ask("/a"), ask("/a"), ask("/a")];
+  assert.ok("keep" in first);
+  first.keep();
+  const next = await others[0]!;
+  assert.ok("keep" in next);
+  next.keep(page("made after all"));
+  assert.deepEqual((await Promise.all(others.slice(1))).map(said), ["made after all", "made after all"]);
+});
+
+test("one who never says what became of it holds nobody up for good", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const ask = keptAnswers({ version: async () => "1", ms: 60_000, bytes: 1000 });
+  const lost = await ask("/a");
+  const waiting = ask("/a");
+  await new Promise(setImmediate);
+  t.mock.timers.tick(10_000);
+  const next = await waiting;
+  assert.ok("keep" in lost && "keep" in next);
+  next.keep(page("made by the next"));
+  lost.keep(page("too late"));
+  assert.equal(said(await ask("/a")), "made by the next");
+});
+
 test("an answer worked out before a change is not given after it", async () => {
   let version = "1",
     readings = 0;

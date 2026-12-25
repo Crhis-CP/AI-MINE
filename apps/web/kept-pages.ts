@@ -20,7 +20,7 @@ async function publicVersion(): Promise<string | null> {
 
 const ask = keptAnswers({ version: publicVersion, ms: SECONDS * 1000, bytes: 16 * 1024 * 1024 });
 
-/** Answers with the page kept for this address and says so; or notes the page about to be sent, to keep it. */
+/** Answers with the page kept for this address and says so; or notes the page about to be sent, to keep it, and says it is still to be made. */
 export async function giveKeptPage(address: string, res: ServerResponse): Promise<boolean> {
   const asked = await ask(address);
   if ("answer" in asked) {
@@ -28,14 +28,22 @@ export async function giveKeptPage(address: string, res: ServerResponse): Promis
     res.end(asked.answer.body);
     return true;
   }
+  // The reader left before the page was whole, or while it was asked for: then "close" has been already.
+  if (res.destroyed) {
+    asked.keep();
+    return true;
+  }
+  res.once("close", () => asked.keep());
   const chunks: Buffer[] = [];
   const [write, end] = [res.write.bind(res), res.end.bind(res)] as Array<(...said: unknown[]) => never>;
   const note = (chunk: unknown) => {
     if (typeof chunk === "string" || chunk instanceof Uint8Array) chunks.push(Buffer.from(chunk as Uint8Array));
   };
+  // The page is whole in memory, so it is taken in one go: others wait for it, never for how fast this reader reads.
   res.write = ((chunk: unknown, ...rest: unknown[]) => {
     note(chunk);
-    return write!(chunk, ...rest);
+    write!(chunk, ...rest);
+    return true;
   }) as typeof res.write;
   res.end = ((chunk: unknown, ...rest: unknown[]) => {
     note(chunk);
@@ -44,7 +52,5 @@ export async function giveKeptPage(address: string, res: ServerResponse): Promis
     asked.keep(res.statusCode === 200 && shared >= SECONDS ? { body: Buffer.concat(chunks), headers } : null);
     return end!(chunk, ...rest);
   }) as typeof res.end;
-  // The reader left before the page was whole.
-  res.once("close", () => asked.keep(null));
   return false;
 }

@@ -24,7 +24,6 @@ export function keepPublicAnswers(app: FastifyInstance) {
       // The whole answer is made, so it can be kept, also when this reader has it already.
       delete req.raw.headers["if-none-match"];
       mine.set(req, { keep: asked.keep, seen });
-      reply.raw.once("close", () => asked.keep(null));
       return;
     }
     const { headers, body } = asked.answer;
