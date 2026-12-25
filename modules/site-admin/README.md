@@ -32,4 +32,4 @@ Owner 2026-12-04 说后台“没有做的很好”，同一天线上因模型余
 
 ## 信源自动扩充流水线（TASK-0770）
 
-Owner 2026-12-04要求信源“采集一批、加一批”地自动扩充，先做阿根廷。backend/source-pipeline的任务`sources.pipeline`（worker，每10分钟）按生产设置`sources.pipeline`（缺省off；trial只试运行；on转正与自修）工作：probe读入口页，按“候选里的配置 → 候选订阅源 → 页面声明的订阅源 → 平台模板 → WordPress订阅 → 猜列表结构”逐个走引擎的正式预览，过合格线即用；run用引擎的`createSource → requestSourcePreview → updateSource`建成隔离信源（操作人`pipeline:sources`），满7天按`sources/evidence`端口的采集与条目数字判定转正、停用或自修，人在后台改过的信源放手。候选存`sources.source_candidates`，由`scripts/source-candidates.ts`从不进仓库的候选文件导入。信源周报经`sourceHealth`挂口多一行流水线进度。设计见`docs/04-architecture/source-pipeline.md`。
+Owner 2026-12-04要求信源“采集一批、加一批”地自动扩充，先做阿根廷。backend/source-pipeline的任务`sources.pipeline`（worker，每10分钟）按生产设置`sources.pipeline`（缺省off；trial只试运行；on转正与自修）工作：probe读入口页，按“候选里的配置 → 候选订阅源 → 页面声明的订阅源 → 平台模板 → WordPress订阅 → 猜列表结构”逐个走引擎的正式预览，过合格线即用；run用引擎的`createSource → requestSourcePreview → updateSource`建成隔离信源（操作人`pipeline:sources`），满7天按`sources/evidence`端口的采集与条目数字判定转正、停用或自修，人在后台改过的信源放手。候选存`sources.source_candidates`，由`scripts/source-candidates.ts`从不进仓库的候选文件导入。信源周报经`sourceHealth`挂口多一行流水线进度。设计见`docs/runbooks/source-pipeline.md`。

@@ -7,7 +7,7 @@ import { MONTH_PATTERN, RELATIVE_DAY, RELATIVE_YEAR } from "../packages/backend/
 import type { FigureFinding } from "../packages/backend/src/pipeline/understand/figures.ts";
 
 /**
- * The two questions a judge answers of one copy (docs/05-quality/selection-handbook.md section 8). scale: does a
+ * The two questions a judge answers of one copy (docs/selection-handbook.md section 8). scale: does a
  * reader of the copy take some amount ten times or more off what the original says. any: is any number or date of the
  * copy not what the original says, an amount off by a scale included. The first is the critical one: the line is none
  * at all. The second counts the first in, so two judges who see the same wrong figure and name the fault differently

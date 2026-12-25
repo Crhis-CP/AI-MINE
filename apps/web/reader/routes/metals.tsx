@@ -1,4 +1,4 @@
-// The rewritten metal prices page (TASK-0941), after docs/design/reader-design-principles.md: prices are something to
+// The rewritten metal prices page (TASK-0941), after docs/DESIGN.md: prices are something to
 // compare, so the page is one table of every metal (name, a small line, the latest price, its change) beside the chosen
 // metal's chart; on a phone the chart opens under the row pressed. Everything the old page shows is here
 // (modules/metals/web/prices.tsx): the leading quote and the others, the converted price, earlier-data and held marks,

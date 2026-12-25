@@ -54,7 +54,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <meta name="amp-reader" content="new" />
         {rootData?.sentBack && <meta name="amp-reader-sent-back" content={rootData.sentBack} />}
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f9f6f0" />
+        <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f1eb" />
         <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1c1a17" />
         {(pathname === "/" || pathname === "/en") && rootData?.verification?.map((tag) => <meta key={tag.name} name={tag.name} content={tag.content} />)}
         {/* Checked-in code only; the page's policy allows it by the hash of this exact text (reader/entry.server.tsx). */}

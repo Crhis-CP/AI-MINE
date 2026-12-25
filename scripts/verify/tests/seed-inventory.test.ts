@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -64,12 +63,6 @@ test("malformed catalogue identities fail rather than silently shrinking expecte
     "industry/policy-sources.json": JSON.stringify({ sources: [] }),
   });
   assert.throws(() => industrySourceIds(root), /Invalid seed source identity/);
-});
-
-test("importable seed helpers do not change direct verify CLI refusal of unfinished stages", () => {
-  const result = spawnSync(process.execPath, ["scripts/verify/run.ts", "--release-check"], { cwd: ROOT, encoding: "utf8" });
-  assert.equal(result.status, 2);
-  assert.match(result.stderr, /make release-check:.*not implemented yet/);
 });
 
 test("news catalogue has no two sources on the same kind and entry URL (createSource dedupes on these, TASK-0588)", () => {

@@ -1,4 +1,4 @@
-// The rewritten About page (TASK-0943), after docs/design/reader-design-principles.md: the page answers "what is this
+// The rewritten About page (TASK-0943), after docs/DESIGN.md: the page answers "what is this
 // site and is it alive" with four figures, one picture of how news becomes the daily, when the last day's news came
 // in, what was picked last and who is being followed. Everything the old page shows is here (app/routes/about.tsx):
 // the headline, the operator's paragraph, the four figures with the last day's counts, the latest picks, the source

@@ -2,7 +2,7 @@
   "$comment": "Patterns of the name check (scripts/verify/names.ts). The original codebase's name and its author's names appear only in the licence notices that its MIT licence requires us to keep (Owner 2026-12-04, TASK-0767). This file is the check's own patterns: no other script or test spells them out.",
   "names": ["aihot", "ai hot", "khazix", "卡兹克"],
   "marks": ["#176b75", "#2ce2e8", "RingMark"],
-  "$comment_exceptions": "Paths (lanes.yaml syntax) where the names and marks may appear. A file listed with sameAs is covered only while it is byte-identical to that file.",
+  "$comment_exceptions": "Paths (`**` spans directories) where the names and marks may appear. A file listed with sameAs is covered only while it is byte-identical to that file.",
   "exceptions": {
     "1 licence notices": ["LICENSES/THIRD-PARTY-MIT.txt", "NOTICE"],
     "2 the check's own patterns": ["scripts/verify/names.json"]

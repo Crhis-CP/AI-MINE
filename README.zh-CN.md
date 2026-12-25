@@ -98,7 +98,7 @@ API_BASE_URL=http://127.0.0.1:3001 npm run dev --workspace @amp/web
 npm run check
 ```
 
-`npm run check` 是快速检查。合并需要独立的非生产执行器上完整的 `make verify` 回执。请先读 [CONTRIBUTING.md](CONTRIBUTING.md) 和 [AGENTS.md](AGENTS.md)，再从任务卡开始。
+`npm run check` 是快速检查。每个 Pull Request 由 GitHub 跑完整检查。动手前请先读 [AGENTS.md](AGENTS.md)。
 
 ## 自行部署须知
 
@@ -114,8 +114,9 @@ npm run check
 | 位置 | 内容 |
 |---|---|
 | [行业包](industry/README.md) | 品牌、分类、公司、法域、提示词和来源 |
+| [系统地图](docs/ARCHITECTURE.md) | 代码在哪，一条资讯怎么走到读者面前 |
 | [后端说明](packages/backend/README.md) | 内容处理、事件、发布、模型和运行 |
-| [决定记录](docs/00-decision-ledger.md) | 已确认的业务与技术取舍 |
+| [决定记录](docs/DECISIONS.md) | 已确认的业务与技术取舍 |
 | [统一验证](scripts/verify/README.md) | 完整检查与回执 |
 | [正式发布](deploy/production-release.sh) | 持锁发布、迁移与健康检查 |
 | [README 术语表](docs/i18n/readme-glossary.md) | 四种语言 README 共用的术语 |

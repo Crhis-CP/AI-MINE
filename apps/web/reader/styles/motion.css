@@ -1,4 +1,4 @@
-/* Motion the rewritten pages share (docs/design/reader-design-principles.md, 动效). It says what happened: where a thing
+/* Motion the rewritten pages share (docs/DESIGN.md, 动效). It says what happened: where a thing
    came from, where it went. One curve for what moves, plain easing for what only fades, and four lengths; each kind of
    change has one way for the whole site, here and in parts/motion.tsx and lib/motion.ts. What answers a press can turn
    round half-way. Everything is at once when the reader asks for less motion. */

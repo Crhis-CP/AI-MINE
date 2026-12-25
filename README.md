@@ -97,7 +97,7 @@ For development, use the pinned npm 11.19.0 and the quick checks:
 npm run check
 ```
 
-`npm run check` is the quick subset. Merging needs a full `make verify` receipt from an independent, non-production runner. Read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) before starting from a task card.
+`npm run check` is the quick subset. GitHub runs the full checks on every pull request. Read [AGENTS.md](AGENTS.md) before you start.
 
 ## Deploying your own copy
 
@@ -113,8 +113,9 @@ Anyone may deploy the project. Deployment-specific information is configuration,
 | Place | Contents |
 |---|---|
 | [Industry pack](industry/README.md) | Brand, categories, companies, jurisdictions, prompts and sources |
+| [System map](docs/ARCHITECTURE.md) | Where the code lives and how a story travels through it |
 | [Backend notes](packages/backend/README.md) | Processing, events, publication, models and operations |
-| [Decision ledger](docs/00-decision-ledger.md) | Confirmed business and technical choices |
+| [Decision ledger](docs/DECISIONS.md) | Confirmed business and technical choices |
 | [Verification](scripts/verify/README.md) | Full checks and receipts |
 | [Release](deploy/production-release.sh) | Locked release, migrations and health checks |
 | [README glossary](docs/i18n/readme-glossary.md) | Terms used across the four README languages |

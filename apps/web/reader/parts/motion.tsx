@@ -1,4 +1,4 @@
-// The kinds of change a page can make, each in one way for the whole site (docs/design/reader-design-principles.md,
+// The kinds of change a page can make, each in one way for the whole site (docs/DESIGN.md,
 // 动效): something opens in place, something floats up from what was pressed, one thing turns into another where it
 // stands, and the mark of what is chosen moves over. The styles are in styles/motion.css. A change of mind half-way goes
 // on from where the movement has got to.

@@ -29,7 +29,7 @@ export default defineServerModule({
     { name: "ops.translation-demand", cron: "* * * * *", run: askOpenedTranslations },
     // 读者兴趣记录 (TASK-0596): each complete day once it has settled; an hour later again if a run failed.
     { name: "ops.reader-interest", cron: "25 * * * *", run: () => recordReaderInterest() },
-    // Source pipeline (docs/04-architecture/source-pipeline.md): probes, isolated trials, promotion, repair. Does nothing
+    // Source pipeline (docs/runbooks/source-pipeline.md): probes, isolated trials, promotion, repair. Does nothing
     // unless settings 'sources.pipeline' is "trial" or "on", or while news collection is switched off.
     { name: "sources.pipeline", cron: "*/10 * * * *", run: () => runSourcePipeline() },
   ],

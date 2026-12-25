@@ -6,7 +6,7 @@
 // price points of the metals drawn, and the hot list's count. No item ids or links: the recording does not link items.
 //   node scripts/changelog-film-snapshot.ts --out apps/web/app/features/changelog/films/<date>/snapshot.json
 //   [--base https://aiminingpolicy.com] [--countries CN,AR] [--metals copper,gold] [--points 66]
-// Then format it (npx biome format --write <file>) and commit it beside the film's scenes. docs/01-product/11-changelog-standard.md.
+// Then format it (npx biome format --write <file>) and commit it beside the film's scenes. docs/changelog.md.
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";

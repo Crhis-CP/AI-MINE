@@ -12,11 +12,11 @@
 
 ```bash
 npm run build --workspace @amp/web
-node e2e/demo-shots.ts
+node e2e/demo-shots.ts          # 截五张到一个临时文件夹
 ```
+
+这里只放 README 用到的三张：`reader-light.png`、`reader-dark.png`、`reader-en.png`，要换时从临时文件夹拷过来。
 
 哪一页报错，或页面上没有演示内容，脚本会失败退出并说明是哪一张，不会留下空页面的截图。
 
 `reader-en.png` 是英文界面（`/en`），资讯内容仍为中文。
-
-`model-settings.png` 是后台模型表单的旧截图，来自合成表单，不在本脚本范围内。

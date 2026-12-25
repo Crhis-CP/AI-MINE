@@ -1,6 +1,6 @@
 # 法规底账：补一份、核一遍、撤一份
 
-底账在 `industry/laws/`：一套规定一个 JSON，里面是这套规定的每一条，和写过它的每份官方文件（原来怎样、现在怎样、第几条、官方原文）。没归进哪套规定的放 `ar-others.json` 这类文件。“现在怎么规定”“这条规定改过几次”都由各份文件的生效日排出来，不另存一份。读取代码在 `modules/policy/backend/laws/`，公开地址见 `docs/03-data/02-public-api-contract.md` §4.1。
+底账在 `industry/laws/`：一套规定一个 JSON，里面是这套规定的每一条，和写过它的每份官方文件（原来怎样、现在怎样、第几条、官方原文）。没归进哪套规定的放 `ar-others.json` 这类文件。“现在怎么规定”“这条规定改过几次”都由各份文件的生效日排出来，不另存一份。读取代码在 `modules/policy/backend/laws/`，公开地址是 `/api/v3/policies/…`，字段说明见 `/openapi-v3.json`。
 
 对读者公开的开关是 `industry/laws/index.ts` 的 `LAW_REGISTER_PUBLIC`。Owner 2026-12-23 定了新页面上线时公开；第二方拿原件对完，随五个页面一起（TASK-1071）改成了 `true`。改回 `false`，公开接口里就没有底账的内容。
 

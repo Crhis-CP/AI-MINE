@@ -1,4 +1,4 @@
-// The rewritten topic directory (TASK-0945), after docs/design/reader-design-principles.md: each kind of topic in the
+// The rewritten topic directory (TASK-0945), after docs/DESIGN.md: each kind of topic in the
 // form that suits it. Countries are a ranking, so they are ranked bars; metals are a small fixed set people know by
 // symbol, so they are element tiles whose tint says how busy each is; companies (and verified projects) are names to
 // look up, so they are a plain name list with their marks. Everything is on one page with a find box over all of it,

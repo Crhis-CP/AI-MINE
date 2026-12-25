@@ -6,7 +6,7 @@ import type { Policy, PolicyCard } from "@amp/contracts/http/public";
 import { EmptyState, useNotAPageView } from "@amp/web/page";
 import { groupParts, policyTitle, usePolicyText } from "./reader";
 
-/** The seven business themes (docs/01-product/10-policy-service.md §2.3); the read layer gives cards the same names. */
+/** The seven business themes (docs/LAWS.md); the read layer gives cards the same names. */
 export const themes = {
   investment_company: "投资与公司",
   mineral_rights: "矿权",

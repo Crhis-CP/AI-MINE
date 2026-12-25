@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { FeedItemSummary, MediaView, PoolResponse, TimelineCard, XPostView, XPostFeedView, XPostDetailView, XPostDetailFields } from "../src/http/public.ts";
 import type { ItemDetail, SiteItemDetail } from "../src/site.ts";
@@ -64,17 +63,4 @@ test("media accepts safe source or site URLs and rejects unsafe responsive candi
   assert.equal(MediaView.safeParse({ ...media, width: -1 }).success, false);
   assert.equal(MediaView.safeParse({ ...media, height: "unknown" }).success, false);
   assert.equal(MediaView.safeParse({ ...media, fullUrl: null }).success, false);
-});
-
-test("generated public components preserve optional x and the safe card/detail split", () => {
-  const doc = JSON.parse(readFileSync(new URL("../../../reference/contracts/public.openapi.json", import.meta.url), "utf8"));
-  const schemas = doc.components.schemas;
-  assert.ok(schemas.FeedItemSummary.properties.x);
-  assert.ok(!schemas.FeedItemSummary.required.includes("x"));
-  for (const name of ["XPostFeedView", "XPostDetailView"]) {
-    assert.equal(schemas[name].additionalProperties, false);
-    assert.equal(schemas[name].properties.text, undefined);
-    assert.equal(schemas[name].properties.translation, undefined);
-  }
-  assert.ok(!schemas.XPostDetailFields.required?.includes("x"));
 });

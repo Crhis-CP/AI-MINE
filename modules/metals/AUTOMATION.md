@@ -2,7 +2,7 @@
 
 **结论：** 半小时一次的定时抓取本身能跑，但有三处让它离不开人：① 旬、周、月价格一期被检查扣下后，后面各期全部“等”，只能人工强制入库，且每次要 Owner 同意（2026-11-05 已按第七节改为单个品种跳变只扣该品种、下一期自动放行，见第七节）；② Cochilco 日价依赖海外取件服务（云函数、签名私钥、专用子域名），任何一环失效日价就停，以前失败原因只有一句看不懂的英文；③ 失败发现得慢：连续 26 小时失败才进第二天 09:00 的摘要，页面上的“过期”要等来源有效期（Cochilco 5 天到世界银行 45 天）过完才出现。本次只改了不联网就能验证的小处（第五节），较大的改法列在第六节，由 Owner 决定。
 
-本文依据 `backend/refresh.ts`、`check.ts`、`alerts.ts`、各来源适配器、`relay.ts`、`deploy/metal-price-relay/`、`packages/backend/src/operations/metal-price-runs.ts` 和 `docs/acceptance` 里的上线与观察记录；没有访问生产库或官方网站。
+本文依据 `backend/refresh.ts`、`check.ts`、`alerts.ts`、各来源适配器、`relay.ts`、`deploy/metal-price-relay/`、`packages/backend/src/operations/metal-price-runs.ts` 和当时的上线与观察记录；没有访问生产库或官方网站。
 
 ## 一、各来源怎么取，哪里容易断
 

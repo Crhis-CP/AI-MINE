@@ -1,4 +1,4 @@
-// The automatic source pipeline (TASK-0770, docs/04-architecture/source-pipeline.md): every tick it probes due candidates, starts isolated trials, promotes trials that delivered and repairs or pauses
+// The automatic source pipeline (TASK-0770, docs/runbooks/source-pipeline.md): every tick it probes due candidates, starts isolated trials, promotes trials that delivered and repairs or pauses
 // pipeline sources that broke. Every change to a source goes through the audited admin operations as
 // "pipeline:sources"; a source a person changed afterwards is released and never touched again (iron rule 7).
 import { catalogueProblems, normalizeCandidateUrl, type CandidateFile, type SourceCandidateEntry } from "@amp/industry/source-candidates";

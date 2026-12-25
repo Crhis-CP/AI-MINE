@@ -39,7 +39,7 @@ export function draw<T>(
   return out;
 }
 
-/** Wilson 95% interval for k of n (docs/05-quality/05-evaluation-sets.md §5). */
+/** Wilson 95% interval for k of n. */
 export function wilson(k: number, n: number, z = 1.96) {
   if (!n) return { k, n, rate: null, low: null, high: null };
   const p = k / n,

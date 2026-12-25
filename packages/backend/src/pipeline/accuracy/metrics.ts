@@ -1,7 +1,7 @@
 // How accurate the screening and the 精选 are, as numbers with an honest margin (TASK-0786, Owner 2026-12-04: error at
 // most 2%, never above 5%). Pure arithmetic on judged samples; it reads and writes nothing.
 //
-// The five measures (docs/05-quality/selection-handbook.md says what counts as an error for each):
+// The five measures (docs/selection-handbook.md says what counts as an error for each):
 //   E0 published without analysis   every public article, no sample: must be 0
 //   E1 prefilter false block        sample of blocked articles
 //   E2 noise in 全部                 sample of articles readers can see in 全部

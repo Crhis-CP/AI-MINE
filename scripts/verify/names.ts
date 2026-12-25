@@ -1,4 +1,4 @@
-// Stage `names` (Owner 2026-12-04, TASK-0767; docs/05-quality/03-testing-standards.md 1.1): the original codebase's
+// Stage `names` (Owner 2026-12-04, TASK-0767): the original codebase's
 // name, its author's names, its two brand colours and its ring loader appear only on the exception paths of
 // names.json (the licence notices its MIT licence requires us to keep, and names.json itself), and no tracked file
 // has the bytes of one of its brand images (no exceptions). The same patterns apply, with no exception paths, to
@@ -14,7 +14,7 @@ import { fetchWithHost } from "./api-split.ts";
 export interface NameRules {
   names: string[];
   marks: string[];
-  /** Exception name → paths (lanes.yaml syntax) where the names and marks may appear. */
+  /** Exception name → paths (`**` spans directories) where the names and marks may appear. */
   exceptions: Record<string, string[]>;
   /** SHA-256 → the path the image had in the original codebase. */
   brand: Record<string, string>;
