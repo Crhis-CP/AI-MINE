@@ -366,8 +366,9 @@ export async function previewTranslationPresentation(body: CurrentBody, nextHtml
   if (lock) await db`SELECT article_id FROM translations WHERE article_id=${body.id} AND lang='zh' FOR UPDATE`;
   const stored = await readStoredTranslation(body.id, db);
   if (stored?.origin !== "model" || stored.revision !== body.revision) return;
-  if (!stored.recipe || stored.source_hash !== translationSourceManifest(body.body_html).sourceHash) throw new PresentationMismatch();
-  const old: TranslationSession = { body: { ...body, body_html: body.body_html }, recipe: stored.recipe, source: translationSourceManifest(body.body_html) };
+  const source = translationSourceManifest(body.body_html);
+  if (!stored.recipe || stored.source_hash !== source.sourceHash) throw new PresentationMismatch();
+  const old: TranslationSession = { body: { ...body, body_html: body.body_html }, recipe: stored.recipe, source };
   const saved = await translationCheckpoints(old, db),
     replacements = saved.filter((row) => row.replacement).map((row) => row.index);
   const oldLeaves = translationLeaves(old.source, replacements);

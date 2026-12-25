@@ -141,7 +141,7 @@ export async function loadItemDetail(id: string, now = new Date(), machine = fal
     (row.x_post_revision === row.content_revision && postPermission(row.source_policy, row.source_id, row.url, "public_original_fulltext", now.getTime()));
   const translationAllowed = !row.is_original_post || postPermission(row.source_policy, row.source_id, row.url, "public_translation", now.getTime());
   if (originalAllowed && row.body_mode === "full" && row.source_site_fulltext && (row.body_html || row.manual_body_html)) {
-    const isZh = isChineseOriginal(row.language, row.body_text ?? "");
+    const isZh = isChineseOriginal(row.language);
     const original = linkBodyImages(row.body_html ?? "");
     const verified = isZh || !row.body_html ? null : readableTranslation(row.body_html, { revision: row.content_revision }, row.translation);
     const partial = isZh || !row.body_html || verified ? null : readablePartialTranslation(row.body_html, { revision: row.content_revision }, row.translation);

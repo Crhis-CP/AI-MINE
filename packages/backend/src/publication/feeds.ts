@@ -147,7 +147,7 @@ function fullContent(r: FeedRow, pageUrl: string): string | null {
       : r.manual_body_html
         ? `<p>AI 辅助整理，经人工修订</p>${r.manual_body_html}`
         : r.body_html
-          ? isChineseOriginal(r.language ?? null, r.body_html)
+          ? isChineseOriginal(r.language ?? null)
             ? r.body_html
             : (readableTranslation(r.body_html, { revision: r.content_revision ?? 0 }, r.translation ?? null) ??
               `<p>中文译文尚不完整，未译部分保留原文。</p>${readablePartialTranslation(r.body_html, { revision: r.content_revision ?? 0 }, r.translation ?? null) ?? r.body_html}`)

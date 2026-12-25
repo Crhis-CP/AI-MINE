@@ -122,7 +122,7 @@ test("actual long calls preserve units, all ordered coverage and reference-bound
     first += request.texts.length;
   }
   assert.equal(requests.at(-1)!.texts.at(-1), "<td>One cell.</td><td>Two cells.</td>");
-  assert.equal(readableTranslation(html, { revision: 1, recipe: recipe.id }, row as never), row.body_html);
+  assert.equal(readableTranslation(html, { revision: 1 }, row as never), row.body_html);
   assert.equal((await runBodyTranslation(articleId, recipe)).status, "translated");
   assert.equal(requests.length - start, sent.length, "a finished translation asks nothing again");
   const serial = (middle: string) => `<p>First stable ${T}.</p><p>${middle} ${T}.</p><p>Third stable ${T}.</p><p>Fourth stable ${T}.</p>`;
@@ -163,8 +163,8 @@ test("mixed ordinary and over-capacity blocks retain a partial translation witho
   assert.match(row.body_html, /long long long/);
   assert.equal(row.manifest.format, "partial-model-v1");
   assert.equal(row.manifest.translatedSegments, 1);
-  assert.equal(readableTranslation(html, { revision: 1, recipe: recipe.id }, row as never), null);
-  assert.equal(readableTranslation(html, { revision: 1, recipe: recipe.id }, { ...row, complete: true } as never), null);
+  assert.equal(readableTranslation(html, { revision: 1 }, row as never), null);
+  assert.equal(readableTranslation(html, { revision: 1 }, { ...row, complete: true } as never), null);
   assert.equal(requests.length - before, 1);
   assert.equal((await runBodyTranslation(articleId, recipe)).reason, "pending_capacity");
   assert.equal(requests.length - before, 1, "completed ordinary block is reused on retry");
@@ -210,7 +210,7 @@ test("known truncation makes exactly one durable replacement; all raw attempts a
   );
   assert.ok(receipts.every((r) => r.usage.prompt_tokens === 10));
   const row = await stored(articleId);
-  assert.equal(readableTranslation(sanitizeBody(html), { revision: 1, recipe: recipe.id }, row as never), row.body_html);
+  assert.equal(readableTranslation(sanitizeBody(html), { revision: 1 }, row as never), row.body_html);
   assert.equal((await runBodyTranslation(articleId, recipe)).status, "translated");
   assert.equal(requests.length - start, 3);
 });

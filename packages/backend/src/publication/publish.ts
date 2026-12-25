@@ -32,10 +32,10 @@ import { one, sql, type Tx, type Db } from "../db.ts";
 import { failingItems } from "../lib/failing.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { collapseWhitespace, usableSourceText, originalPostCopy, withXArticle } from "../lib/text.ts";
-import { promptVersion, quoteTranslationRecipe } from "../editorial/prompts.ts";
+import { quoteTranslationRecipe } from "../editorial/prompts.ts";
 import { looksZh } from "../editorial/writing.ts";
 import { normalizeSourceLanguage } from "../sources/config-keys.ts";
-import { isChineseOriginal, readableTranslation, TRANSLATION_MANIFEST_FORMAT } from "../editorial/translation-readiness.ts";
+import { isChineseOriginal, readableTranslation } from "../editorial/translation-readiness.ts";
 import { readStoredTranslation } from "../editorial/translation-store.ts";
 import { englishCopyJobOptions, liveTranslationWindow, translationJobOptions } from "../editorial/translation-schedule.ts";
 import { itemUrl } from "./links.ts";
@@ -563,17 +563,6 @@ export async function publishArticleTx(
   const recomputed = analysis && typeof f.selected !== "boolean" ? recomputeSelection(analysis, source.tier, article.timeline_at, now, previous) : null;
   const judgedSelected = typeof f.selected === "boolean" ? (f.selected as boolean) : (recomputed?.selected ?? analysis?.selected ?? null);
   const chineseCopy = (!!title && !!displaySummary && looksZh(title) && looksZh(displaySummary)) || (postReady && verbatim);
-  const translation = !nativeChinese && article.body_html ? await readStoredTranslation(articleId, tx) : null;
-  const wholeChinese =
-    nativeChinese ||
-    !!(
-      article.body_html &&
-      readableTranslation(
-        article.body_html,
-        { revision: article.revision, recipe: `${TRANSLATION_MANIFEST_FORMAT}:${promptVersion("translate-body")}` },
-        translation,
-      )
-    );
   // 2026-10-10 Owner 测试阶段决定：外文先按导读公开，全文后补。
   // 有中文标题和中文导读即可进入读者站；站内全文关着、或完整译文还没有，不再挡住。
   // 已有获准完整中文正文的仍按全文显示。不要把空正文伪装成译文，也不要为了上站把全文转载开关打开。
@@ -628,24 +617,26 @@ export async function publishArticleTx(
   // TASK-0569). Selected items are queued here at once. A non-selected item is translated when a reader opens it
   // (TASK-0769: about two in three were never opened, so paying for them up front bought nothing): the page view asks
   // within a minute (translatePending's `opened`). The worker accepts both through this same check (forTranslation).
+  // Proving a stored translation whole is the dear part, so it comes last and only where its answer is used.
+  const bodyNeedsTranslation = async () =>
+    !noMainText &&
+    !nativeChinese &&
+    (!post || postPermission(currentPolicy, source.id, article.url, "public_translation", now.getTime())) &&
+    !(article.body_html && readableTranslation(article.body_html, { revision: article.revision }, await readStoredTranslation(articleId, tx)));
   const needsTranslation =
-    (selected || eligible) &&
+    (selected || (!!forTranslation && eligible)) &&
     visibility === "public" &&
     !!language &&
     admitted &&
     chineseCopy &&
     bodyMode === "full" &&
-    ((!noMainText &&
-      !nativeChinese &&
-      !wholeChinese &&
-      (!post || postPermission(currentPolicy, source.id, article.url, "public_translation", now.getTime()))) ||
-      quoteNeedsTranslation) &&
     source.participation_mode === "editorial" &&
-    (!override?.visibility || override.visibility === "public");
+    (!override?.visibility || override.visibility === "public") &&
+    (quoteNeedsTranslation || (await bodyNeedsTranslation()));
   // A selection candidate still waiting for its grouping is queued once the grouping selects it (publish runs again then).
   if (needsTranslation) {
     if (forTranslation) forTranslation(article.revision, selected);
-    else if (selected) await enqueue(QUEUES.translate, { articleId, lane: "news" }, translationJobOptions(articleId), tx);
+    else await enqueue(QUEUES.translate, { articleId, lane: "news" }, translationJobOptions(articleId), tx);
   }
   const reason = selected ? pickString(f.reason, analysis?.reason_zh ? bilingualNames(analysis.reason_zh) : null) : null;
   const syndicate = mayRedistribute(source, bodyMode);
