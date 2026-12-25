@@ -9,6 +9,7 @@ import { schemas as publicSchemas } from "@amp/contracts/http/public";
 import { schemas as privateSchemas } from "@amp/contracts/http/private";
 import type { PoolResponse, FeedItemSummary, ItemSummary, SourceRef } from "../../packages/contracts/src/site.ts";
 import { apiFetch } from "../../apps/web/app/lib/http.ts";
+import { openApi } from "../contracts/generate.ts";
 import { ApiError, contractResult } from "../../apps/web/app/lib/api.server.ts";
 
 const stats = { sources: 2, heatOnlySources: 1, items: 3, selected: 1, dailies: 0, sourceKinds: { rss: 2 }, day: { collected: 1, selected: 0 } };
@@ -289,7 +290,7 @@ if (process.argv.includes("--routes")) {
       name: "AbortError",
     });
   });
-  test("generated document components remain private to their entry", () => {
+  test("generated document components remain private to their entry", async () => {
     for (const [audience, routes, absent] of [
       [
         "public",
@@ -446,8 +447,8 @@ if (process.argv.includes("--routes")) {
         "PoolResponse",
       ],
     ] as const) {
-      const json = readFileSync(new URL(`../../reference/contracts/${audience}.openapi.json`, import.meta.url), "utf8");
-      const doc = JSON.parse(json);
+      const doc = await openApi(audience);
+      const json = JSON.stringify(doc);
       assert.equal(doc.openapi, "3.1.0");
       assert.deepEqual(Object.keys(doc.paths), routes);
       assert.ok(!json.includes(absent));

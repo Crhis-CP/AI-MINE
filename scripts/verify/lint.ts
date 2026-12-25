@@ -1,4 +1,4 @@
-// Stage `format-lint` (T-0001; docs/04-architecture/05-engineering-conventions.md item 2): `biome ci` fails on
+// Stage `format-lint` (T-0001): `biome ci` fails on
 // any formatting difference or lint error, and the warnings the imported code already had are held to
 // scripts/verify/lint-baseline.json, per file and rule: a count above the list fails (new code adds no
 // warnings), a count below it fails until the list is rewritten, so the list only ever shrinks.

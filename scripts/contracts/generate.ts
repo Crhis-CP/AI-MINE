@@ -1,7 +1,8 @@
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+// The OpenAPI documents of every declared route, built from the shared Zod contracts by a server that never listens.
+// What others call is written down, so a change to it shows in a diff: reference/contracts/v3.openapi.json (served at
+// /openapi-v3.json) and v1.openapi.json. The site's own and the back office's documents exist in memory, for the tests
+// that read them.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import Fastify from "fastify";
 import swagger from "@fastify/swagger";
 import { createJsonSchemaTransform, createJsonSchemaTransformObject, serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
@@ -10,8 +11,10 @@ import * as publicContracts from "@amp/contracts/http/public";
 import { V3ItemsQuery, V3EventsQuery, v3Routes, v3Schemas } from "@amp/contracts/http/v3";
 import * as privateContracts from "@amp/contracts/http/private";
 
-const root = fileURLToPath(new URL("../../", import.meta.url));
-const outputs = new Map<string, string>();
+const written = (version: "v1" | "v3") => new URL(`../../reference/contracts/${version}.openapi.json`, import.meta.url);
+
+// biome-ignore lint/suspicious/noExplicitAny: an OpenAPI document, read by path in the tests
+export type OpenApi = any;
 function ordered(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(ordered);
   if (!value || typeof value !== "object") return value;
@@ -22,10 +25,10 @@ function ordered(value: unknown): unknown {
   );
 }
 const published = { schemas: { ...publicContracts.schemas, ...v3Schemas }, routes: { ...publicContracts.routes, ...v3Routes } };
-for (const [audience, contracts] of [
-  ["public", published],
-  ["private", privateContracts],
-] as const) {
+
+/** Everything one audience may call. */
+export async function openApi(audience: "public" | "private"): Promise<OpenApi> {
+  const contracts = audience === "public" ? published : privateContracts;
   const registry = z.registry<{ id?: string; [key: string]: unknown }>();
   for (const [id, schema] of Object.entries(contracts.schemas)) registry.add(schema, { id });
   const app = Fastify({ logger: false });
@@ -83,56 +86,56 @@ for (const [audience, contracts] of [
           delete response.content["application/json"];
         }
       }
-    const json = `${JSON.stringify(ordered(document), null, 2)}\n`;
-    outputs.set(`reference/contracts/${audience}.openapi.json`, json);
-    if (audience === "public") {
-      const source = JSON.parse(json);
-      const paths = Object.fromEntries(Object.entries(source.paths).filter(([name]) => name.startsWith("/api/v3/")));
-      const used = new Set<string>();
-      const visit = (value: unknown) => {
-        if (!value || typeof value !== "object") return;
-        for (const [key, child] of Object.entries(value)) {
-          if (key === "$ref" && typeof child === "string" && child.startsWith("#/components/schemas/")) {
-            const name = child.slice("#/components/schemas/".length);
-            if (!used.has(name)) {
-              used.add(name);
-              visit(source.components?.schemas?.[name]);
-            }
-          } else visit(child);
-        }
-      };
-      visit(paths);
-      // Response extensions may inline bodies; published component names remain valid external references.
-      for (const name of Object.keys({ ...v3Schemas, ...publicContracts.policySchemas })) visit({ $ref: `#/components/schemas/${name}` });
-      const schemas = Object.fromEntries([...used].map((name) => [name, source.components.schemas[name]]));
-      outputs.set(
-        "reference/contracts/v3.openapi.json",
-        `${JSON.stringify(ordered({ openapi: "3.1.0", info: { title: "AI矿策公开 API", version: "3.1.0" }, paths, components: { schemas } }), null, 2)}\n`,
-      );
-    }
+    return ordered(document);
   } finally {
     await app.close();
   }
 }
-const hashes = Object.fromEntries([...outputs].map(([file, content]) => [file, createHash("sha256").update(content).digest("hex")]));
-outputs.set("reference/contracts/manifest.json", `${JSON.stringify(hashes, null, 2)}\n`);
-if (process.argv.includes("--check")) {
-  const changed = [...outputs]
-    .filter(([file, content]) => {
-      try {
-        return readFileSync(path.join(root, file), "utf8") !== content;
-      } catch {
-        return true;
-      }
-    })
-    .map(([file]) => file);
-  for (const dir of ["reference/contracts"]) {
-    for (const file of readdirSync(path.join(root, dir))) if (!outputs.has(`${dir}/${file}`)) changed.push(`${dir}/${file}`);
-  }
-  if (changed.length) throw new Error(`Contract drift: ${changed.join(", ")}`);
-} else {
-  for (const [file, content] of outputs) {
-    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-    writeFileSync(path.join(root, file), content);
+
+/** One version's document: its routes and every schema they reach (and those `named`), cut out of the public one. */
+function slice(source: OpenApi, prefix: string, info: { title: string; version: string }, named: string[] = []): OpenApi {
+  const paths = Object.fromEntries(Object.entries(source.paths).filter(([name]) => name.startsWith(prefix)));
+  const used = new Set<string>();
+  const visit = (value: unknown) => {
+    if (!value || typeof value !== "object") return;
+    for (const [key, child] of Object.entries(value)) {
+      if (key === "$ref" && typeof child === "string" && child.startsWith("#/components/schemas/")) {
+        const name = child.slice("#/components/schemas/".length);
+        if (!used.has(name)) {
+          used.add(name);
+          visit(source.components?.schemas?.[name]);
+        }
+      } else visit(child);
+    }
+  };
+  visit(paths);
+  for (const name of named) visit({ $ref: `#/components/schemas/${name}` });
+  const schemas = Object.fromEntries([...used].map((name) => [name, source.components.schemas[name]]));
+  return ordered({ openapi: "3.1.0", info, paths, components: { schemas } });
+}
+export const v1OpenApi = (source: OpenApi) => slice(source, "/api/v1/", { title: "AI矿策 API v1", version: "1.0.0" });
+/** Response extensions may inline bodies; published component names remain valid external references. */
+export const v3OpenApi = (source: OpenApi) =>
+  slice(source, "/api/v3/", { title: "AI矿策公开 API", version: "3.1.0" }, Object.keys({ ...v3Schemas, ...publicContracts.policySchemas }));
+
+/** Valid JSON with one line for each route and each schema: small to serve, and a change still shows as one line. */
+export function compact(doc: OpenApi): string {
+  const lines = (entries: object) =>
+    Object.entries(entries)
+      .map(([key, value]) => `${JSON.stringify(key)}:${JSON.stringify(value)}`)
+      .join(",\n");
+  return `{"openapi":${JSON.stringify(doc.openapi)},"info":${JSON.stringify(doc.info)},"paths":{\n${lines(doc.paths)}\n},"components":{"schemas":{\n${lines(doc.components.schemas)}\n}}}\n`;
+}
+
+if (import.meta.main) {
+  const source = await openApi("public");
+  for (const [version, cut] of [
+    ["v1", v1OpenApi],
+    ["v3", v3OpenApi],
+  ] as const) {
+    const text = compact(cut(source));
+    if (!process.argv.includes("--check")) writeFileSync(written(version), text);
+    else if (!existsSync(written(version)) || readFileSync(written(version), "utf8") !== text)
+      throw new Error(`reference/contracts/${version}.openapi.json is out of date: npm run contracts:gen`);
   }
 }

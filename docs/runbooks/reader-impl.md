@@ -12,7 +12,7 @@
 
 ## 一页一页切换（TASK-0790、TASK-0791）
 
-- 读者端改为一页一页换：每换一页，是一张任务卡把这一页加进 `NEW_READER_PAGES`，随普通发布生效。能换的页面和它回答的地址登记在同一个文件的 `READER_PAGES`。
+- 读者端改为一页一页换：每换一页，就在一个 PR 里把这一页加进 `NEW_READER_PAGES`，随普通发布生效。能换的页面和它回答的地址登记在同一个文件的 `READER_PAGES`。
 - 清单非空时 web 进程同时装两套构建，按地址分派；页面的 `.data` 跟着页面走。两套页面之间的站内跳转一律整页加载（两边布局里的 `clientMiddleware`），同一地址的刷新不离开。
 - 退回：`.env` 写 `READER_IMPL=old` 并重建 web 容器（下面第 2 步），所有页面回到现行版本；只有一页有问题就写 `READER_IMPL=old:story` 这样，只退那一页，其他页不受影响。两种都不用发布。退回 `starred` 时显示旧的收藏页，收藏一条不少，导航仍叫“追踪”、数字照常显示；读者看到哪一步的记录留在本机，切回来接着用。退回的页名同时写在新页面的 `<meta name="amp-reader-sent-back">` 里，新页面据此把去那一页的点击改成整页加载。
 - 法律法规五页要退就一起退：`READER_IMPL=old:policies,rules,ruleset,documents,policy`。其中三页（现在的规定、一套规定、全部文件）旧版没有，退回后显示“页面不存在”，所以不要单独退 `policies`。底账的内容要一起收起来，另照 `docs/runbooks/laws-register.md` 的“撤下一份”。

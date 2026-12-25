@@ -1,7 +1,7 @@
 // The exam (TASK-1040): how wrong the system is, read from the truth sets of the private evaluation repository alone.
 // Pure arithmetic over judged material; it reads and writes nothing. Three kinds of truth set:
 //   yes/no     a judge answers one handbook question per case: the weekly samples E1–E4 (scripts/accuracy-sample.ts)
-//   partition  a judge says which real-world event each card reports (docs/05-quality/selection-handbook.md section 6),
+//   partition  a judge says which real-world event each card reports (docs/selection-handbook.md section 6),
 //              and any grouping of the same cards is held against it: the one production recorded, or a candidate
 //              rule replayed offline
 //   facts      every question has one standard answer read in an official original (法规题库, TASK-1060), and what the

@@ -1,4 +1,4 @@
-// The shape of a candidate file for the source pipeline (docs/04-architecture/source-pipeline.md): one JSON file per
+// The shape of a candidate file for the source pipeline (docs/runbooks/source-pipeline.md): one JSON file per
 // country, imported into the production table with scripts/source-candidates.ts. The files themselves stay out of the
 // repository (DEC-79: the source catalogue lives in the production database); only this format and its checks are here.
 // A candidate needs only a list URL, a name, where it publishes from and who publishes it; feed, kind/config and identity

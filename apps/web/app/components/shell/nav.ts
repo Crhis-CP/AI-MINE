@@ -1,5 +1,5 @@
 // Site navigation, one place for the desktop header, the phone tab bar and the "更多" menu.
-// Five sections (TASK-0946, TASK-1043, docs/design/reader-design-principles.md 导航): 资讯, 法律法规, 日报, 金属价格, then 分类 on
+// Five sections (TASK-0946, TASK-1043, docs/DESIGN.md 导航): 资讯, 法律法规, 日报, 金属价格, then 分类 on
 // desktops and 追踪 on phones. 资讯 is the picks, every update and the hot ranking, switched inside it (NEWS_SCOPES); 追踪
 // stands at the end of the header; the rest is behind "更多", which phones have in their top row. The policy and metals
 // sections are added by their modules, which say where they stand.

@@ -7,24 +7,5 @@
       "法律法规整块换新：打开先看最近最要紧的一件，原来怎样、现在怎样、还剩几天；最近 30 天和往前各月的变化都在下面，要紧的排前面。新增“现在的规定”：阿根廷和中国 10 套矿业规定，一条一条写清现在怎么规定、出自哪份文件第几条，还能看某一天是怎么规定的。每份文件先说变了什么、谁要做什么、哪天之前，点开就是官方原文；第一批 116 份都逐条对过官方原文。新文件的自动更新还没有恢复，恢复时另行公告。",
       "导航从九项减到五项：资讯、法律法规、日报、金属价格、分类；精选、全部、热点榜并进“资讯”里切换，语言和深浅色在“更多”里。金属价格、分类、关于和“Agent 接入”也换成新版：金属价格是一张对比表加大走势图，分类把国家、金属、矿企放在同一页，“Agent 接入”选好关心的国家和金属，复制一句话发给你自己的 AI，它就能每天来取一份矿业简报。新收录的资讯先判断是否与矿业相关并打出评分，再出现在网站上；外文资讯先看中文导读和原文，译文生成后页面自动换成中文。热点榜的走势线画满一整天，在手机上第一名的来源也写得全了，公司新闻稿经通稿平台转发不再算作多家来源。"
     ]
-  },
-  "fragments": [
-    "changes/TASK-0780-judged-before-public.md",
-    "changes/TASK-0769-translation-on-open.md",
-    "changes/TASK-0639-argentina-provinces.md",
-    "changes/TASK-0910-reader-ios-quality.md",
-    "changes/TASK-0911-guide-less-excerpt.md",
-    "changes/TASK-0930-hot-heat-lines.md",
-    "changes/TASK-0931-hot-trend-net-of-decay.md",
-    "changes/TASK-0931-hot-wire-is-issuer.md",
-    "changes/TASK-0932-hot-date-only-timing.md",
-    "changes/TASK-1043-hot-phone.md",
-    "changes/TASK-0946-reader-navigation-five.md",
-    "changes/TASK-1011-agent-page.md",
-    "changes/TASK-0942-reader-four-pages-new.md",
-    "changes/TASK-1043-event-page.md",
-    "changes/TASK-1043-tracking.md",
-    "changes/TASK-1043-home.md",
-    "changes/TASK-1071-laws-pages.md"
-  ]
+  }
 }

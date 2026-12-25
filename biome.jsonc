@@ -1,4 +1,4 @@
-// Biome: the one formatter and linter (T-0001; docs/04-architecture/02-tech-stack.md 1.2, 7.1).
+// Biome: the one formatter and linter (T-0001).
 // lineWidth 160 was measured on the imported code: of 140 / 150 / 160 it rewraps the fewest lines.
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",

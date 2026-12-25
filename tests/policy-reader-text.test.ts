@@ -119,7 +119,7 @@ test("every policy outlet reads the cleaned title, the date alone, the product's
   assert.ok(feed.includes(clean) && !feed.includes("</br>") && !feed.includes("&lt;/br&gt;"), "the feed carries the clean title");
   assert.ok(feed.includes("<dc:date>2026-10-15</dc:date>"), "the feed gives a date-only source as a date");
 
-  // Theme names: one table for the projection, the read layer and the pages (docs/01-product/10-policy-service.md §2.3).
+  // Theme names: one table for the projection, the read layer and the pages (docs/LAWS.md).
   assert.deepEqual(Object.values(POLICY_THEME_LABELS), ["投资与公司", "矿权", "建设与土地", "安全与环境", "劳动与社区", "财税与资金", "贸易与运输"]);
   const relabelled = readerCard({ ...listed, themes: [{ code: "mineral_rights", label: "矿业权" }] });
   assert.deepEqual(relabelled.themes, [{ code: "mineral_rights", label: "矿权" }]);

@@ -1,4 +1,4 @@
-// Candidate news sources for the source pipeline (docs/04-architecture/source-pipeline.md §3). Run on the server:
+// Candidate news sources for the source pipeline (docs/runbooks/source-pipeline.md §3). Run on the server:
 //   node scripts/source-candidates.ts import AR.json            dry run: what would be added or changed
 //   node scripts/source-candidates.ts import AR.json --apply    write the candidates (worker probes them every 10 minutes)
 //   node scripts/source-candidates.ts import AR.json --apply --retire-missing

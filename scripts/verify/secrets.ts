@@ -1,4 +1,4 @@
-// Stage `secrets` (docs/04-architecture/02-tech-stack.md 7.2; 06-security-and-access.md 6.1): every commit
+// Stage `secrets`: every commit
 // in the PR's range (base..head) is scanned twice, and any hit fails the stage.
 //   1. trufflehog, the version pinned in tools.json, downloaded once into .tools/ and checked against its
 //      sha256. It runs with --no-verification: every candidate counts, nothing is sent to the providers to

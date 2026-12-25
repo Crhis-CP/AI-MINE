@@ -1,5 +1,5 @@
 // Shared helpers for the verify entry point (scripts/verify/README.md): commands
-// whose output goes to a stage log, git queries, the path patterns of lanes.yaml and the task cards, and
+// whose output goes to a stage log, git queries, the path patterns of the check lists, and
 // hashing. Node built-ins only.
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -141,7 +141,7 @@ export function capture(cmd: string, args: string[], opts: RunOptions): Promise<
 }
 
 /**
- * A path pattern of lanes.yaml or a task card as a RegExp over repository-relative paths: `**` spans
+ * A path pattern of a check list as a RegExp over repository-relative paths: `**` spans
  * directories, `*` and `?` stay inside one path segment, everything else is literal (so `(public)` is a
  * folder name). As in .gitignore, a pattern that matches a directory also covers everything below it.
  */

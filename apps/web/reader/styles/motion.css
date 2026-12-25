@@ -1,4 +1,4 @@
-/* Motion the rewritten pages share (docs/design/reader-design-principles.md, 动效): a drawing appears once when its data
+/* Motion the rewritten pages share (docs/DESIGN.md, 动效): a drawing appears once when its data
    does, and the newest value breathes. CSS only; app.css ends every animation at once when motion is reduced. */
 
 /* A line draws itself from left to right. The path carries pathLength="1". */

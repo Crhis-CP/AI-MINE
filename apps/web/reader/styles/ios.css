@@ -1,7 +1,7 @@
 /* ---------------------------------------------------------------------------
    The new reader's own layer over the site tokens (TASK-0910): the feel of Apple's Human Interface Guidelines
    in the site's warm paper and brand gold (DEC-78). The standard, and why each value is what it is, is in
-   docs/design/reader-ios-quality.md. Only pages built from apps/web/reader link this sheet; the old pages keep
+   docs/DESIGN.md. Only pages built from apps/web/reader link this sheet; the old pages keep
    app.css as it is until they are rewritten.
 
    - Grouped surfaces: the page is a shade deeper than its cards, so cards read as raised without a drawn border;
@@ -34,7 +34,7 @@
   --line-strong: rgba(60, 48, 30, 0.22);
   --line-soft: rgba(60, 48, 30, 0.08);
 
-  /* Pictures drawn with beads (the About page's flow and 24-hour chart, docs/design/reader-design-principles.md):
+  /* Pictures drawn with beads (the About page's flow and 24-hour chart, docs/DESIGN.md):
      a piece of news is a quiet bead, one that entered the picks is the logo's bright gold (app.css). */
   --bead: #b8b0a3;
   /* The ring around the gold bead that is now (TASK-1043). */

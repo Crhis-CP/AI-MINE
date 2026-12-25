@@ -4,7 +4,7 @@
 
 ## 这是什么
 
-资讯归组重写（DEC-79，切换路线见 `tasks/TASK-0740.md`）的第一个切换口。所有归组都经 `packages/backend/src/events/engine.ts`；设置键 `events.engine` 为 `"rules"` 时，一篇稿子先交给新管线 `packages/backend/src/pipeline/events/rules-first.ts`：
+资讯归组重写（DEC-79，切换路线见 [TASK-0740](https://github.com/Crhis-CP/AI-MINE/blob/6f5cad1f0a5d3ffc1b0bb4fe1530ab3876968c6b/tasks/TASK-0740.md)）的第一个切换口。所有归组都经 `packages/backend/src/events/engine.ts`；设置键 `events.engine` 为 `"rules"` 时，一篇稿子先交给新管线 `packages/backend/src/pipeline/events/rules-first.ts`：
 
 - **只接一种稿子**：换了网址、正文几乎一字不差的转载稿，或同一页面重新采集换了地址（同内容哈希、近乎相同的正文；开了向量时还有“确定重复”）。条件全部满足才接：第一次归组、没有任何归属、没有重新归组请求、没有人工决定、不是历史稿、编辑类信源、内容分析通过且是单一事件带事实框架，而且**一次模型调用都不需要**（被比较的事实里没有公开精选、附近没有精选背景）。
 - 接了就直接并入规则认定的那个事实，**不调模型**；写法与现网“同网址并入”一致：报道归属（第一方信源且事实还没有主报道时作主报道并改标题）、热度信号、归组判定（`verdict='same-fact'`，清单里 `engine: "rules"` 和所用规则）、精选价值“没有已公开精选的相关报道”，再重新发布这一篇。
@@ -16,7 +16,7 @@
 
 没有这一行、或值不是 `"rules"`，就是现网；**默认关**。每个 worker 进程最多一分钟读一次，改了一分钟内生效，不用发布、不用重启；写入时在锁内再读一次，关掉以后已经判定、正在等锁的稿子也不再按规则写入。读开关出错时这篇照走现网。编辑要求的重新归组（`force`）和讨论帖不经规则。
 
-打开（生产库一条语句，Codex 按 `tasks/TASK-0740.md` 第 3 步的放行条件执行）：
+打开（生产库一条语句，Codex 按 [TASK-0740](https://github.com/Crhis-CP/AI-MINE/blob/6f5cad1f0a5d3ffc1b0bb4fe1530ab3876968c6b/tasks/TASK-0740.md) 第 3 步的放行条件执行）：
 
 ```sql
 INSERT INTO settings(key, value, updated_by) VALUES ('events.engine', '"rules"', 'deploy')
