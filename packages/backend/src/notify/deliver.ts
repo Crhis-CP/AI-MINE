@@ -220,7 +220,6 @@ async function retryDelivery(id: number, version: string | undefined, automatic:
       status: string;
       version: string;
       abandoned_at: Date | null;
-      response: string | null;
       subject_id: string;
       subject_kind: string;
       dedupe_key: string;
@@ -233,11 +232,10 @@ async function retryDelivery(id: number, version: string | undefined, automatic:
       jurisdiction: string | null;
     }[]
   >`
-    SELECT d.status, d.abandoned_at, d.response, d.updated_at::text AS version, d.subject_id, d.subject_kind, d.dedupe_key, d.target_key, t.config_ref, t.kind, t.enabled, t.enabled_at, t.purpose, t.jurisdiction
+    SELECT d.status, d.abandoned_at, d.updated_at::text AS version, d.subject_id, d.subject_kind, d.dedupe_key, d.target_key, t.config_ref, t.kind, t.enabled, t.enabled_at, t.purpose, t.jurisdiction
     FROM deliveries d JOIN notify_targets t ON t.key = d.target_key WHERE d.id = ${id}`;
   if (!d) throw new Error(`delivery ${id} not found`);
-  if (d.abandoned_at || d.response?.startsWith("人工放弃：") || (d.status !== "unknown" && d.status !== "failed"))
-    throw new DeliveryConflict("这条投递不需要处理");
+  if (d.abandoned_at || (d.status !== "unknown" && d.status !== "failed")) throw new DeliveryConflict("这条投递不需要处理");
   if (!config.feishuContentPushEnabled || d.kind !== "feishu_webhook") throw new Error("content push is disabled in this environment");
   if (!d.enabled || !["content", "country_content"].includes(d.purpose)) throw new DeliveryConflict("目标已停用，不能重新发送");
   if (await pushPaused()) throw new DeliveryConflict("发布已暂停，等待恢复后再处理");
@@ -247,7 +245,7 @@ async function retryDelivery(id: number, version: string | undefined, automatic:
   // Claim before reading current content so a queued retry cannot use a pre-withdrawal snapshot.
   const claimed = await sql<{ version: string }[]>`UPDATE deliveries SET status='sending',updated_at=now()
     WHERE id=${id} AND status IN ('unknown','failed') AND updated_at::text=${version ?? d.version} AND abandoned_at IS NULL
-      AND (${!automatic} OR (status='failed' AND (response IS NULL OR response NOT LIKE '人工放弃：%') AND retry_reason IS NOT NULL AND retry_at<=now() AND attempts<${MAX_AUTO_ATTEMPTS}))
+      AND (${!automatic} OR (status='failed' AND retry_reason IS NOT NULL AND retry_at<=now() AND attempts<${MAX_AUTO_ATTEMPTS}))
       AND EXISTS(SELECT 1 FROM notify_targets WHERE key=${d.target_key} AND enabled AND purpose IN ('content','country_content'))
     RETURNING updated_at::text AS version`;
   if (!claimed.length) throw new DeliveryConflict("这条投递或目标已被其他操作处理，请刷新后重试");
@@ -299,9 +297,6 @@ async function retryDelivery(id: number, version: string | undefined, automatic:
  * recovery may retry it). Unknown sends and failures without explicit evidence stay manual.
  */
 export async function markStaleDeliveries(): Promise<{ unknown: number; failed: number }> {
-  // Older binaries persisted abandonment in this fixed response marker and retain our nullable columns on rollback.
-  await sql`UPDATE deliveries SET abandoned_at=updated_at,retry_reason=null,retry_at=null
-    WHERE status='failed' AND abandoned_at IS NULL AND response LIKE '人工放弃：%'`;
   const cutoff = new Date(Date.now() - 15 * 60_000);
   const unknown =
     await sql`UPDATE deliveries SET status = 'unknown', retry_reason=null,retry_at=null,response = coalesce(response, '发送中进程中断，是否送达未知'), updated_at = now()
@@ -311,7 +306,7 @@ export async function markStaleDeliveries(): Promise<{ unknown: number; failed: 
                            WHERE status = 'pending' AND updated_at < ${cutoff}`;
   if (config.feishuContentPushEnabled && !(await pushPaused())) {
     const ready = await sql<{ id: number; version: string }[]>`SELECT id,updated_at::text AS version FROM deliveries
-      WHERE status='failed' AND origin='live' AND abandoned_at IS NULL AND (response IS NULL OR response NOT LIKE '人工放弃：%') AND retry_reason IS NOT NULL AND retry_at<=now() AND attempts<${MAX_AUTO_ATTEMPTS}
+      WHERE status='failed' AND origin='live' AND abandoned_at IS NULL AND retry_reason IS NOT NULL AND retry_at<=now() AND attempts<${MAX_AUTO_ATTEMPTS}
       ORDER BY retry_at,id LIMIT 40`;
     for (const row of ready) {
       try {
