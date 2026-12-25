@@ -50,6 +50,8 @@ export async function startApi(env: Readonly<Record<string, string | undefined>>
     stopping = true;
     for (const timer of timers) clearInterval(timer);
     stopListWarming();
+    // The web process keeps connections open for its next request: each is closed as soon as its answer is out.
+    setInterval(() => app?.server.closeIdleConnections(), 50).unref();
     try {
       await app?.close();
     } finally {

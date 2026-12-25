@@ -356,6 +356,10 @@ server.listen(PORT, HOST, () =>
   ),
 );
 
-const shutdown = () => server.close(() => process.exit(0));
+/** Requests under way are answered. A connection left waiting for a next one (Caddy keeps a few) is closed as soon as its answer is out. */
+const shutdown = () => {
+  server.close(() => process.exit(0));
+  setInterval(() => server.closeIdleConnections(), 50);
+};
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);
