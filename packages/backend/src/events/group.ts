@@ -1705,12 +1705,10 @@ async function decide(articleId: string, opts: GroupOptions, input: GroupRunInpu
             : "new-story";
   let factId: number | null = historical ? null : (kept?.factId ?? sameUrl?.fact_id ?? null);
   let storyId: number | null = historical ? null : (kept?.storyId ?? sameUrl?.story_id ?? null);
-  const reviewedSameOccurrence = new Set<number>();
   const reviewCandidate = async (candidate: CandidateView) => {
     const review = await confirmMerge(articleId, query, candidate);
     receipts.push(review.receiptId);
     verdicts.set(candidate.factId, { ...verdicts.get(candidate.factId)!, relation: review.relation, confidence: review.confidence });
-    if (review.relation === "SAME_OCCURRENCE") reviewedSameOccurrence.add(candidate.factId);
     return review.relation;
   };
   if (!historical && !composite && !unresolved && !kept && !sameUrl) {
@@ -1736,12 +1734,6 @@ async function decide(articleId: string, opts: GroupOptions, input: GroupRunInpu
         verdict = "new-fact-in-story";
         storyId = development.storyId;
       }
-    }
-    if (factId) {
-      const peers = sameOccurrenceForGrouping(cands, verdicts).filter((c) => c.storyId === storyId && c.factId !== factId);
-      // One extra pair at most establishes durable evidence for the existing bounded member repair.
-      // An unreviewed low-similarity match never authorizes a peer's recovery.
-      if (peers.length && !peers.some((c) => c.score >= CONFIRM_BELOW_COSINE || reviewedSameOccurrence.has(c.factId))) await reviewCandidate(peers[0]!);
     }
   }
   // History attaches as a report of an existing fact it is firmly the same occurrence as (a repost of
@@ -1777,18 +1769,10 @@ async function decide(articleId: string, opts: GroupOptions, input: GroupRunInpu
     else decisionCandidates.push({ id: sameUrl.fact_id, score: 1, relation: "SAME_OCCURRENCE", confidence: 1 });
   }
   const evidenceReports = [query, ...cands.flatMap((c) => [c.report, ...(c.selectedReport ? [c.selectedReport] : [])]), ...reading.map((r) => r.report)];
-  const convergingFacts = sameOccurrence(cands, verdicts)
-    .filter((c) => c.storyId === storyId && (c.score >= CONFIRM_BELOW_COSINE || reviewedSameOccurrence.has(c.factId)))
-    .map((c) => c.factId)
-    .sort((a, b) => a - b);
   const manifest = {
     version: 1,
     recipe: BATCH_PROMPT_VERSION,
     factConvergenceVersion: FACT_CONVERGENCE_VERSION,
-    factConvergence:
-      !historical && !composite && !unresolved && convergingFacts.length > 1 && factId === convergingFacts[0]
-        ? { version: FACT_CONVERGENCE_VERSION, storyId, canonicalFactId: factId, factIds: convergingFacts }
-        : null,
     historicalAttach: attachTo,
     materialRevision: a.revision,
     analysisHash,

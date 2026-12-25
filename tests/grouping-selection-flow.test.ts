@@ -7,7 +7,7 @@ import { sql, closeDb } from "@amp/backend/db";
 import { config } from "@amp/backend/config";
 import { sha256 } from "@amp/backend/lib/ids";
 import { EMBEDDING_MODEL } from "@amp/backend/providers/embeddings";
-import { FACT_CONVERGENCE_VERSION, reportText } from "../packages/backend/src/events/relate.ts";
+import { reportText } from "../packages/backend/src/events/relate.ts";
 import { upsertMaterial } from "@amp/backend/content/materials";
 import { groupArticle } from "@amp/backend/events/group";
 import { GroupingSupersededError } from "@amp/backend/events/grouping-store";
@@ -28,7 +28,6 @@ let lastInput = "";
 let beforeAnswer: (() => Promise<void>) | null = null;
 let relationAnswer: "SAME_STORY" | "SAME_OCCURRENCE" = "SAME_STORY";
 let preferredCandidateTitle = "";
-let rejectedReviewTitle = "";
 let embeddingCalls = 0;
 const provider = await stub(async (_hit, request) => {
   const body = JSON.parse(request.body);
@@ -67,7 +66,7 @@ const provider = await stub(async (_hit, request) => {
             })),
             a: "合成公告",
             b: "合成配套说明",
-            relation: rejectedReviewTitle && lastInput.split("【报道 B】")[1]?.includes(rejectedReviewTitle) ? "SAME_STORY" : relationAnswer,
+            relation: relationAnswer,
             confidence: 0.96,
             difference: "按合成原文核对具体发生",
             ...(missingValue ? {} : { selection: { addsValue, reason: addsValue ? "出现新的可核对事实" : "已公开报道覆盖，没有新增事实" } }),
@@ -94,7 +93,7 @@ beforeEach(async () => {
   lastInput = "";
   beforeAnswer = null;
   relationAnswer = "SAME_STORY";
-  preferredCandidateTitle = rejectedReviewTitle = "";
+  preferredCandidateTitle = "";
   embeddingCalls = 0;
   process.env.EMBEDDINGS_ENABLED = "false";
   await sql`UPDATE publications SET selected=false,visibility='withdrawn'`;
@@ -238,7 +237,7 @@ test("the normal group consumer repairs an announcement, interpretation and dupl
   assert.deepEqual(await sql`SELECT * FROM analyses WHERE article_id=ANY(${ids}) ORDER BY id`, scores);
 });
 
-test("multi-member duplicate facts converge despite higher self-match confidence, and review rejection cannot authorize peer repair", async () => {
+test("multi-member duplicate facts converge despite higher self-match confidence", async () => {
   const interpretation = await article("甲矿项目分类目录：负责人配套解读");
   const canonical = await groupArticle(interpretation);
   const announcement = await article("甲矿项目分类目录：两部门发布完整公告");
@@ -259,29 +258,15 @@ test("multi-member duplicate facts converge despite higher self-match confidence
   const ids = [interpretation, announcement, ...peers];
   const dates = () => sql`SELECT article_id,timeline_at,published_at FROM publications WHERE article_id=ANY(${ids}) ORDER BY article_id`;
   const before = await dates();
-  const latest = async (id: string) =>
-    (await sql`SELECT candidates,input_manifest FROM grouping_decisions WHERE article_id=${id} ORDER BY id DESC LIMIT 1`)[0]!;
   relationAnswer = "SAME_OCCURRENCE";
-  preferredCandidateTitle = rejectedReviewTitle = "旧公告";
+  preferredCandidateTitle = "旧公告";
   assert.equal((await groupArticle(announcement, { force: true })).factId, canonical.factId);
-  const rejected = await latest(announcement);
-  assert.equal(rejected.candidates.find((c: { id: number }) => c.id === split.factId).relation, "SAME_STORY");
-  assert.equal(rejected.input_manifest.factConvergence, null, "the second model rejected the other fact, so its members cannot be recovered from this answer");
   assert.equal(
     (await sql`SELECT count(*)::int AS n FROM publications WHERE article_id=ANY(${ids}) AND seat`)[0].n,
     2,
     "the old fact still has other selected members",
   );
-  rejectedReviewTitle = "";
   assert.equal((await groupArticle(peers[1]!, { force: true })).factId, canonical.factId);
-  const accepted = await latest(peers[1]!);
-  assert.deepEqual(accepted.input_manifest.factConvergence, {
-    version: FACT_CONVERGENCE_VERSION,
-    storyId: canonical.storyId,
-    canonicalFactId: canonical.factId,
-    factIds: [canonical.factId, split.factId],
-  });
-  assert.equal(accepted.input_manifest.factConvergenceVersion, FACT_CONVERGENCE_VERSION);
   assert.equal((await groupArticle(peers[2]!, { force: true })).factId, canonical.factId);
   assert.equal((await sql`SELECT count(*)::int AS n FROM publications WHERE article_id=ANY(${ids}) AND seat`)[0].n, 1);
   assert.equal(

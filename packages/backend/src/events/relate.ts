@@ -24,6 +24,7 @@ export const GROUP_FULL_TEXT_CANDIDATES = 2;
 export const GROUP_BRIEF_EXCERPT_CHARS = 600;
 /** A brief report with no stored summary gets a longer original excerpt instead. */
 export const GROUP_BRIEF_FALLBACK_CHARS = 1_500;
+/** No code reads this mark any more. Decisions carry it for one more release: the previous release would judge unmarked ones again after a rollback. */
 export const FACT_CONVERGENCE_VERSION = "same-occurrence-canonical-v1";
 
 const RELATIONS = ["SAME_OCCURRENCE", "SAME_STORY", "UNRELATED", "ROUNDUP"] as const;
