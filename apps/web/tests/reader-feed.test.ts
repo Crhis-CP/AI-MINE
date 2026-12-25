@@ -43,8 +43,8 @@ byConditions.set(keyOf(new URLSearchParams({ q: "尾矿" })), lists.empty!);
 byConditions.set(keyOf(new URLSearchParams({ q: "尾矿", tab: "relevance" })), lists.relevance!);
 
 // A card that opens two lists: the reports of its fact, and what else happened in the event.
-const both = structuredClone(lists.first!) as { site: unknown; v3: { cards: Array<{ fact_group?: { development_count: number } | null }> } };
-for (const { fact_group: fact } of both.v3.cards) if (fact) fact.development_count = 2;
+const both = structuredClone(lists.first!);
+for (const { fact_group: fact } of both.cards) if (fact) fact.development_count = 2;
 byConditions.set(keyOf(new URLSearchParams({ tag: "两个" })), both);
 
 const reads: string[] = [];
@@ -234,7 +234,7 @@ test("back from an article finds the list where the reader left it", async () =>
 
 test("what a card's button opens stands right under it, whatever else is open there", async () => {
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
-  await open(page, `${web.origin}/all?tag=${encodeURIComponent("两个")}`);
+  await open(page, `${web.origin}/all?tag=${encodeURIComponent("两个")}`, false);
   const card = page.locator("article[data-item-id=fx-feed-03]");
   const reports = { button: card.getByRole("button", { name: /家信源报道/ }), row: card.locator("ul > li").first() };
   const developments = { button: card.getByRole("button", { name: /条进展/ }), row: card.locator("ol > li").first() };
@@ -254,7 +254,7 @@ test("what a card's button opens stands right under it, whatever else is open th
 
 test("a condition in force is seen: folded away, its button says it, and coming back to it opens the panel again", async () => {
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
-  await open(page, `${web.origin}/all?mineral=%E9%93%9C`);
+  await open(page, `${web.origin}/all?mineral=%E9%93%9C`, false);
   const fold = page.locator("form:has([data-country-select]) button[aria-expanded]");
   const minerals = page.getByRole("combobox", { name: "矿种" });
   await expect(minerals).toBeVisible();
