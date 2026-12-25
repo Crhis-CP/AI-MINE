@@ -1,10 +1,11 @@
-// A social post's own parts on the reading page (TASK-0902), the old page's (app/features/item/OriginalPost.tsx) with
-// the same markup and words: its author, its pictures and videos, and the post it quotes. Author and media come from
-// v3 (`social_post`); the quoted text and its translation carry the source's redistribution permission, so v3 leaves
-// them out (Codex #670) and the browser reads them with the body from the site's own reading answer (item/body.ts).
+// A social post's own parts on the reading page (TASK-0902): its author, its pictures and videos, and the post it
+// quotes. Author and media come from v3 (`social_post`); the quoted text and its translation carry the source's
+// redistribution permission, so v3 leaves them out (Codex #670) and the browser reads them with the body from the site's
+// own reading answer (item/body.ts).
 import { useState } from "react";
 import type { z } from "zod";
 import type { V3ItemDetail } from "@amp/contracts/http/v3";
+import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { ArticleBody } from "./ArticleBody.tsx";
 import type { QuotedText } from "./body.ts";
 import type { ItemWords } from "./words.ts";
@@ -57,13 +58,13 @@ export function QuotedPost({
   const translated = language === "zh" && !!text.translation?.trim();
   return (
     <figure className="mt-3 min-w-0 rounded-control border border-line-soft px-3 py-2 text-[15px]">
-      <figcaption className="flex flex-wrap items-baseline gap-x-1.5 text-[12px] text-ink-4">
+      <figcaption className="flex flex-wrap items-baseline gap-x-1.5 text-[13px] leading-[18px] text-ink-4">
         <span>{translated ? words.quoteTranslated : words.quoteOriginal}</span>
         <span className="break-words font-semibold text-ink-2">{quoted.author_name || `@${quoted.handle}`}</span>
         {quoted.author_name && quoted.handle && <span className="break-all">@{quoted.handle}</span>}
       </figcaption>
-      <blockquote className="mt-1 whitespace-pre-line break-words leading-[1.75] text-ink-3">{translated ? text.translation : text.text}</blockquote>
-      <a href={quoted.url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-[13px] text-accent">
+      <blockquote className="mt-1 whitespace-pre-line break-words leading-[26px] text-ink-3">{translated ? text.translation : text.text}</blockquote>
+      <a href={quoted.url} target="_blank" rel="noopener noreferrer" className={TEXT_BUTTON}>
         {words.openQuoted}
       </a>
     </figure>
@@ -97,15 +98,16 @@ export function PostMedia({ media, href, words }: { media: Post["media"]; href: 
                 if (node?.complete && node.naturalWidth === 0) node.src = node.getAttribute("src") ?? "";
               }}
               onError={() => setFailed((current) => ({ ...current, [preview]: true }))}
-              className="block w-full rounded-control object-cover max-h-[360px]"
+              // One whose size is not known has room kept for it, so nothing moves when it comes.
+              className={`block max-h-[360px] w-full object-cover ${entry.width && entry.height ? "" : "aspect-3/2"}`}
             />
           );
           return (
             <div key={`${entry.kind}:${entry.url}`} className="min-w-0 overflow-hidden rounded-control border border-line-soft bg-bg-sunk">
               {fallback || entry.kind === "video" ? (
-                <a href={href} target="_blank" rel="noopener noreferrer" className="block text-[13px] leading-relaxed text-accent">
+                <a href={href} target="_blank" rel="noopener noreferrer" className="block text-[13px] leading-5 text-accent">
                   {image}
-                  <span className="block px-3 py-2">{fallback ? words.mediaUnavailable : words.playVideo}</span>
+                  <span className="block px-3 py-3">{fallback ? words.mediaUnavailable : words.playVideo}</span>
                 </a>
               ) : (
                 image

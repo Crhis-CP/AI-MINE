@@ -697,7 +697,7 @@ test("mobile controls, content refresh, saved withdrawal and system theme work i
   await page.getByRole("button", { name: "更多操作", exact: true }).click();
   await page.getByRole("button", { name: "分享图片", exact: true }).click();
   const poster = page.getByRole("dialog", { name: "分享图片" });
-  await expect(poster.getByText("图片暂时无法加载，请重试或分享文章链接。")).toBeVisible();
+  await expect(poster.getByText("图片没读出来。")).toBeVisible();
   await page.unroute("**/og/posters/fixture-a.png");
   await page.route("**/og/posters/fixture-a.png", (route) =>
     route.fulfill({

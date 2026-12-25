@@ -1,6 +1,5 @@
-// The rewritten article page (TASK-0901) says what the old one says: each English line is the old phrase book's
-// English for the same Chinese line, category tags read as on the old page, and the search and share tags are the
-// old helper's. The old reader's modules are loaded through Vite like reader-shell.test.ts. Delete the comparisons
+// The rewritten article page (TASK-0901): each of its lines has its English, the old phrase book's where that has the
+// line, category tags read as on the old page, and the search and share tags are the old helper's. The old reader's modules are loaded through Vite like reader-shell.test.ts. Delete the comparisons
 // with the old reader when it is deleted.
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
@@ -16,14 +15,21 @@ import { breadcrumbLd, pageMeta } from "../reader/lib/meta.ts";
 
 const file = (value: string) => fileURLToPath(new URL(value, import.meta.url));
 
-test("every English line is the old phrase book's English for the same Chinese line", () => {
+/** Shorter than the phrase book's, to fit a button beside others; what they stand for is named beside them or as their label. */
+const SHORTER = new Set(["openOriginalShort", "chineseTranslation", "serifMark"]);
+
+test("every line has its English, and a line of the old phrase book has the phrase book's", () => {
   const phrases = PHRASES as Record<string, string>;
   const lists = Object.entries(zh.list as Record<string, string>);
+  const slots = (line: string) => (line.match(/\{\w+\}/g) ?? []).sort();
+  assert.deepEqual(Object.keys(ITEM_WORDS_EN), Object.keys(ITEM_WORDS_ZH));
   for (const [key, chinese] of Object.entries(ITEM_WORDS_ZH)) {
+    const english = ITEM_WORDS_EN[key as keyof typeof ITEM_WORDS_EN];
     const fromList = lists.find(([, value]) => value === chinese)?.[0];
     const expected = phrases[chinese] ?? (fromList ? (en.list as Record<string, string>)[fromList] : undefined);
-    assert.ok(expected !== undefined, `${key}: the old reader has no English for ${chinese}`);
-    assert.equal(ITEM_WORDS_EN[key as keyof typeof ITEM_WORDS_EN], expected, key);
+    if (expected !== undefined && !SHORTER.has(key)) assert.equal(english, expected, key);
+    assert.doesNotMatch(english, /[\u4e00-\u9fff]/, key);
+    assert.deepEqual(slots(english), slots(chinese), key);
   }
 });
 
