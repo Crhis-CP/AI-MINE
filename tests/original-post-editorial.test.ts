@@ -200,18 +200,12 @@ test("short Chinese is verbatim only in summarize; high score still understands;
       result = (await analyzeArticle(id))!;
     assert.equal((await sql`SELECT output->>'writer' AS kind FROM analyses WHERE id=${result.analysisId!}`)[0].kind, writer);
     if (writer === "summarize") {
-      const [saved] = await sql`SELECT summary_zh,output,receipt_ids FROM analyses WHERE id=${result.analysisId!}`;
+      const [saved] = await sql`SELECT summary_zh,output FROM analyses WHERE id=${result.analysisId!}`;
       assert.equal(saved.summary_zh, "合成项目进展摘要。");
       assert.equal(saved.output.postSummaryKind, "summary");
-      assert.equal(saved.output.postTranslation.textZh, "合成主帖中文译文。");
-      assert.equal(saved.output.postTranslation.inputRevision, 1);
-      assert.ok(saved.receipt_ids.includes(saved.output.postTranslation.receiptId));
-      assert.ok(
-        requests
-          .slice(start)
-          .find((request) => request.step === "summarize")!
-          .user.includes("summary_zh: <简洁中文导读>"),
-      );
+      assert.ok(!JSON.stringify(saved.output).includes("合成主帖中文译文"), "the full translated copy stays in the receipt");
+      const asked = requests.slice(start).find((request) => request.step === "summarize")!.user;
+      assert.ok(asked.includes("summary_zh: <简洁中文导读>") && asked.includes("body_zh:"));
       const prior = (await readCurrentSourcePolicy(source))!;
       await saveSourcePolicy(
         source,
@@ -225,9 +219,8 @@ test("short Chinese is verbatim only in summarize; high score still understands;
       try {
         const requestStart = requests.length;
         const restricted = (await analyzeArticle(id))!;
-        const [copy] = await sql`SELECT summary_zh,output FROM analyses WHERE id=${restricted.analysisId!}`;
+        const [copy] = await sql`SELECT summary_zh FROM analyses WHERE id=${restricted.analysisId!}`;
         assert.equal(copy.summary_zh, "合成项目进展摘要。");
-        assert.equal(copy.output.postTranslation, undefined, "a summary grant does not permit saving a full translated copy");
         const requested = requests.slice(requestStart).filter((request) => request.step === "summarize");
         assert.equal(requested.length, 1);
         assert.ok(requested[0]!.user.includes("不是全文翻译"));

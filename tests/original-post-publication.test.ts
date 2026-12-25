@@ -350,6 +350,7 @@ test("an original post keeps its copy when only the jurisdiction dictionary chan
   assert.equal(await restamp(analysisVersionOf(input)), title, "the current version restores the copy");
 });
 
+/** `privateTranslation`: the copy that judgements stored before 2026-12-25 may carry. */
 async function authoredPostCopy(id: string, title: string, summary: string, privateTranslation?: string) {
   await sql`UPDATE analyses SET title_zh=${title},summary_zh=${summary},output=output||${sql.json({
     writer: "summarize",

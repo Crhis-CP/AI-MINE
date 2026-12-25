@@ -3,7 +3,6 @@
 // writes it to `analyses`. Kept as current code: the rewrite (DEC-79) no longer replaces it since 2026-12-04 (TASK-0740);
 // the steps, their prompts, versions and input builders are in analyze.ts.
 import { meetsThreshold, scoreMean, scoreSettled } from "@amp/industry/selection";
-import { evaluateSourcePolicy, readCurrentSourcePolicy } from "../sources/permission-store.ts";
 import { beginMaterialGrouping } from "../content/grouping.ts";
 import { commitProcessingResult } from "../content/bodies.ts";
 import { sql } from "../db.ts";
@@ -201,7 +200,6 @@ export async function analyzeArticle(articleId: string, opts: StepOpts = {}, aft
       ...(out.scoreRefused ? { scoreRefused: true } : {}),
       ...(w ? { writer: w.kind, writerModel: w.model, itemType: w.itemType ?? null, authorRole: w.authorRole ?? null } : {}),
       ...(input.xPost && out.summaryZh && (w?.kind === "summarize" || w?.kind === "understand") ? { postSummaryKind: "summary" } : {}),
-      ...(w?.postTranslation ? { postTranslation: { ...w.postTranslation, inputRevision: input.revision, receiptId: w.receiptIds[0] } } : {}),
       ...(w?.identityGuard?.outcome === "fallback" ? { identityGuard: w.identityGuard } : {}),
       ...(w?.figureChanges ? { figureChanges: w.figureChanges } : {}),
       ...(w?.figuresToCheck ? { figuresToCheck: w.figuresToCheck } : {}),
@@ -236,32 +234,7 @@ export async function analyzeArticle(articleId: string, opts: StepOpts = {}, aft
         for (const id of receiptIds) await completeReceipt(tx, id);
         return row!.id;
       },
-      async (tx) => {
-        await lockNewsProcessingPermissions([articleId], tx);
-        if (!detail.postTranslation) return;
-        const policy = input.sourceId ? await readCurrentSourcePolicy(input.sourceId, tx) : null;
-        if (!policy) {
-          delete detail.postTranslation;
-          return;
-        }
-        for (const url of new Set([input.url, ...(input.xPost?.quoted ? [input.xPost.quoted.url] : [])])) {
-          const permission = await evaluateSourcePolicy(
-            {
-              source_id: policy.source_id,
-              lane: "news",
-              capability: "store_fulltext",
-              expected_permission_version: policy.permission_version,
-              resource: { url, attachment: false, document_type: null },
-            },
-            undefined,
-            tx,
-          );
-          if (permission.decision !== "allow") {
-            delete detail.postTranslation;
-            break;
-          }
-        }
-      },
+      (tx) => lockNewsProcessingPermissions([articleId], tx),
     );
     const reused = (run.prefilter?.reused ?? true) && (run.scores?.reused ?? true) && (w?.reused ?? true) && (run.structure?.reused ?? true);
     const awaitingBody = !input.xPost && !run.prefilter && awaitsMaterial(input);

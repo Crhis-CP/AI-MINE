@@ -217,8 +217,6 @@ export interface AnalysisRun {
     figureChanges?: FigureChange[];
     /** Amounts that still look misscaled after that; the daily message names the article (operations/reconcile.ts). */
     figuresToCheck?: string[];
-    /** Private writer output; never a summary or a complete translate-body manifest. */
-    postTranslation?: { textZh: string; recipe: string };
     receiptIds: number[];
     reused: boolean;
   } | null;
@@ -693,7 +691,6 @@ export async function runSummarize(a: AnalyzeInputArticle, opts: StepOpts): Prom
     reasonZh: null,
     tags: null,
     identityGuard: copy.identityGuard,
-    ...(shortTranslation && p.bodyZh ? { postTranslation: { textZh: p.bodyZh, recipe: POST_SUMMARIZE_PROMPT_VERSION() } } : {}),
     receiptIds: [res.receiptId],
     reused: res.reused,
   };
