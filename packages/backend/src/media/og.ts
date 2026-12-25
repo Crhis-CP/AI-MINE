@@ -5,7 +5,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { SITE } from "@amp/industry/site";
-import { config, REPO_ROOT } from "@amp/backend/config";
+import { config, REPO_ROOT } from "../config.ts";
 import { turns } from "../lib/turns.ts";
 import { pictures } from "./sharp.ts";
 

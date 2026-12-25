@@ -129,7 +129,7 @@ export interface TranslationScanOptions {
   limit?: number;
   budgetMs?: number;
   /**
-   * Reader demand (TASK-0769; modules/site-admin ops.translation-demand): only these items, which readers opened. A
+   * Reader demand (TASK-0769; apps/worker ops.translation-demand): only these items, which readers opened. A
    * non-selected item found within DEMAND_TRANSLATION_DAYS is queued at once under the reader's key, one job per item
    * per clock hour (demandTranslationJobOptions); selected items are left to the repair, which queued them at
    * publication. Any number of ids: they are scanned `limit` at a time in id order, within one time budget. The

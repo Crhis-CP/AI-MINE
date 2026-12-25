@@ -40,18 +40,15 @@ test("module administration follows installation and retains authentication", as
   installModules([]);
   const core = await buildApp();
   try {
-    assert.equal(core.hasRoute({ method: "GET", url: "/api/admin/site" }), false);
-    assert.equal(core.hasRoute({ method: "GET", url: "/api/admin/source-targets" }), false);
+    assert.equal(core.hasRoute({ method: "GET", url: "/api/admin/policies" }), false);
   } finally {
     await core.close();
   }
   installModules(SERVER_MODULES);
   const site = await buildApp();
   try {
-    for (const url of ["/api/admin/site", "/api/admin/source-targets"]) {
-      assert.equal(site.hasRoute({ method: "GET", url }), true);
-      assert.equal((await site.inject(url)).statusCode, 401, "installation does not authorize anonymous users");
-    }
+    assert.equal(site.hasRoute({ method: "GET", url: "/api/admin/policies" }), true);
+    assert.equal((await site.inject("/api/admin/policies")).statusCode, 401, "installation does not authorize anonymous users");
   } finally {
     await site.close();
   }

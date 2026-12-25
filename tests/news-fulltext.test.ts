@@ -11,7 +11,7 @@ import { runBodyTranslation } from "../packages/backend/src/editorial/translatio
 import { TRANSLATION_MANIFEST_FORMAT } from "../packages/backend/src/editorial/translation-readiness.ts";
 import { promptVersion, promptText } from "@amp/backend/editorial/prompts";
 import { translatePending } from "@amp/backend/editorial/translate";
-import { openedItems } from "../modules/site-admin/backend/visits.ts";
+import { openedItems } from "../packages/backend/src/visits/count.ts";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";

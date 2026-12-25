@@ -1,7 +1,7 @@
 import { arrangeDaily } from "./arrangement.ts";
 import { dailyEdition, periodEntries } from "./edition.ts";
 import { dailyDraft, periodContent } from "./draft.ts";
-import { reportCandidateRows } from "@amp/backend/publication/groups";
+import { reportCandidateRows } from "../publication/groups.ts";
 // Daily, weekly and monthly reports. Windows are Beijing calendar based and written into the report;
 // missed schedule points are caught up; regeneration creates a revision. The editors' prompts are in
 // the industry pack (industry/prompts/report-*.md), the sections follow its categories.

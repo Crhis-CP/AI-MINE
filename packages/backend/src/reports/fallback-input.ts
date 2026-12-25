@@ -1,5 +1,5 @@
-import { newsCompositionPublications } from "@amp/backend/publication/publish";
-import { analysisMaterialRevisions } from "@amp/backend/editorial/analyze";
+import { newsCompositionPublications } from "../publication/publish.ts";
+import { analysisMaterialRevisions } from "../editorial/analyze.ts";
 import { prepareNewsFallback } from "../providers/news-fallback.ts";
 import { shutdownSignal } from "../jobs/queue.ts";
 import { newsMaterialBindings } from "../content/bodies.ts";

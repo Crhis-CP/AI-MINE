@@ -1,7 +1,7 @@
 import * as cheerio from "cheerio";
 import { createHash } from "node:crypto";
 import { sha256, stableJson } from "../lib/ids.ts";
-import { identityKeyForUrl } from "@amp/backend/lib/url";
+import { identityKeyForUrl } from "../lib/url.ts";
 import { crawlFetch } from "../acquisition/crawl.ts";
 import type { GuardedFetchOptions, GuardedResponse } from "../lib/http-fetch.ts";
 import { getPath, jsonListDocument, parseSourceJson, rawDateAt } from "./json-list.ts";

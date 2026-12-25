@@ -19,8 +19,8 @@ import {
   readConfirmedGroupingItems,
   type GroupingSelectionSnapshot,
 } from "../publication/items.ts";
-import { groupingSelectionCandidate } from "@amp/backend/publication/publish";
-import { newsRelationMaterials, lockNewsModelMaterials, lockMaterialForGrouping } from "@amp/backend/content/materials";
+import { groupingSelectionCandidate } from "../publication/publish.ts";
+import { newsRelationMaterials, lockNewsModelMaterials, lockMaterialForGrouping } from "../content/materials.ts";
 import { newsMaterialBindings } from "../content/bodies.ts";
 import { lockNewsProcessingPermissions } from "../providers/news-fallback.ts";
 import { shutdownSignal, ensureQueue, QUEUES } from "../jobs/queue.ts";

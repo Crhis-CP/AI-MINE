@@ -3,8 +3,8 @@
 // two swipe tables; nothing here publishes, withdraws, re-scores or changes a selection rule.
 import { createHash } from "node:crypto";
 import { swipeJudgments, type SwipeJudgment } from "../enrichment/records.ts";
-import { prefilterAuditMaterialCopies, prefilterAuditMaterialSources } from "@amp/backend/content/materials";
-import { prefilterAuditExclusions } from "@amp/backend/admin/content";
+import { prefilterAuditMaterialCopies, prefilterAuditMaterialSources } from "../content/materials.ts";
+import { prefilterAuditExclusions } from "./content.ts";
 import { newsAuditSourceNames } from "../sources/store.ts";
 import { addDays, beijingDate } from "@amp/contracts/time";
 import { SwipeAnswer, SwipeAnswerRequest, SwipeDealRequest, SwipeDeck } from "@amp/contracts/http/private";

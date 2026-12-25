@@ -1,5 +1,5 @@
 import { HistoricalCandidateRequest, HistoricalBackgroundConfirmation, type HistoricalBackgroundReference } from "@amp/contracts/site";
-import { newsRelationMaterials } from "@amp/backend/content/materials";
+import { newsRelationMaterials } from "../content/materials.ts";
 import { newsMaterialBindings } from "../content/bodies.ts";
 import { readGroupingEvidencePublications } from "../publication/items.ts";
 import { replaceHistoricalBackgroundProjection } from "../publication/historical-background.ts";

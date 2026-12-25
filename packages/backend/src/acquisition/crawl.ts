@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { SourceCrawlProfile as CrawlProfile } from "@amp/backend/sources/config-keys";
-import { ProviderRejectedError } from "@amp/backend/providers/receipts";
+import { SourceCrawlProfile as CrawlProfile } from "../sources/config-keys.ts";
+import { ProviderRejectedError } from "../providers/receipts.ts";
 import { SITE } from "@amp/industry/site";
 import { readCurrentSourcePolicy, evaluateSourcePolicy } from "../sources/permission-store.ts";
 import { DEFAULT_UA, decodeBody, guardedFetch, type GuardedFetchOptions, type GuardedResponse } from "../lib/http-fetch.ts";

@@ -4,16 +4,16 @@
 import { catalogueProblems, normalizeCandidateUrl, type CandidateFile, type SourceCandidateEntry } from "@amp/industry/source-candidates";
 import { PUBLISHER_DEFAULTS, SOURCE_PIPELINE, retryAfterDays, type CandidatePublisher } from "@amp/industry/source-pipeline";
 import { setTimeout as delay } from "node:timers/promises";
-import { sql, type Db } from "@amp/backend/db";
-import { sourceCollectionEnabled } from "@amp/backend/config";
-import { sha256, stableJson } from "@amp/backend/lib/ids";
-import { requireRuntimeRunning, RuntimeControlPaused, runtimeControlSnapshot } from "@amp/backend/operations/lane-controls";
-import { readSourceTargetEvidence } from "@amp/backend/sources/evidence";
-import { createSource, findDuplicateSource, sourceDetail, sourceIdentity, updateSource } from "@amp/backend/admin/sources";
-import { previewSource } from "@amp/backend/sources/preview";
-import { Conflict } from "@amp/backend/sources/store";
-import { requestSourcePreview, runSourcePreview, sourcePreviewState } from "@amp/backend/admin/source-previews";
-import { hostReadyAt } from "@amp/backend/acquisition/pacing";
+import { sql, type Db } from "../db.ts";
+import { sourceCollectionEnabled } from "../config.ts";
+import { sha256, stableJson } from "../lib/ids.ts";
+import { requireRuntimeRunning, RuntimeControlPaused, runtimeControlSnapshot } from "../operations/lane-controls.ts";
+import { readSourceTargetEvidence } from "../sources/evidence.ts";
+import { createSource, findDuplicateSource, sourceDetail, sourceIdentity, updateSource } from "../admin/sources.ts";
+import { previewSource } from "../sources/preview.ts";
+import { Conflict } from "../sources/store.ts";
+import { requestSourcePreview, runSourcePreview, sourcePreviewState } from "../admin/source-previews.ts";
+import { hostReadyAt } from "../acquisition/pacing.ts";
 import { probeCandidate, type Attempt, type Preview, type ProbeOutcome } from "./probe.ts";
 
 export const PIPELINE_ACTOR = "pipeline:sources";

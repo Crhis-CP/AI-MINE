@@ -11,7 +11,7 @@ import {
 // Collection run for one source: fetch listing → filter → store material → enqueue processing.
 // A failed fetch never advances the success cursor; the source's health reflects consecutive failures.
 import { sql } from "../db.ts";
-import { identityKeyFor, upsertMaterial, collectionDetails } from "@amp/backend/content/materials";
+import { identityKeyFor, upsertMaterial, collectionDetails } from "../content/materials.ts";
 import { PresentationMismatch } from "../editorial/presentation.ts";
 import { materialDateHeads } from "../content/date-evidence.ts";
 import { STALE_ON_DISCOVERY_MS } from "../content/timeline.ts";

@@ -4,7 +4,7 @@
 import { sql, type Db } from "../db.ts";
 import { sha256 } from "../lib/ids.ts";
 import type { DeliveryRequest } from "./deliver.ts";
-import { selectedDeliveryCandidate, type SelectedDeliveryCandidate } from "@amp/backend/publication/detail";
+import { selectedDeliveryCandidate, type SelectedDeliveryCandidate } from "../publication/detail.ts";
 import { itemUrl } from "../publication/links.ts";
 import { CATEGORY_LABELS } from "@amp/industry/taxonomy";
 import { SITE } from "@amp/industry/site";

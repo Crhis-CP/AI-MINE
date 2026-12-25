@@ -15,7 +15,6 @@
 | `packages/contracts` | 接口的数据结构、队列载荷、共享类型。 |
 | `modules/policy` | 法规线：取原件、切条款、解读、考试、发布、读者页。逐条核对过的内容（底账）在 `industry/laws`。 |
 | `modules/metals` | 金属价格：取数、保存、价格页。 |
-| `modules/site-admin` | 后台杂项：站点资料、访问统计、信源对账、信源自动扩充。 |
 | `industry` | 矿业数据：分类、法域、评分权重与门槛、提示词、信源。 |
 | `site` | 站名文案、出刊时刻、模型预设。 |
 | `database` | 迁移（`database/migrations`，合并后不再改）和角色授权（`database/roles`）。 |
@@ -61,6 +60,8 @@
 | `admin` | 后台操作、账号与登录 |
 | `operations` | 告警、用量报告、备份、保留期清理、业务线暂停 |
 | `notify` | 推送到飞书群 |
+| `source-pipeline` | 信源自动扩充：探测候选、隔离试运行、转正、自修 |
+| `visits` | 访问统计，和读者读得最多的是什么 |
 | `jobs` | 队列封装与任务编排 |
 | `accuracy` | 每周抽样核对和考试读数的算法 |
 
@@ -78,7 +79,7 @@
 
 - 打成两个包：读者包和后台包，由 `apps/web/server.ts` 按地址分派。读者下载不到后台的任何代码，`scripts/verify/web-split.ts` 对着打好的包核对。
 - `reader` 和 `admin` 互不引用，也不引用后端；要共用就放进 `shared`，`scripts/verify/tests/structure.test.ts` 会拦。
-- 新加一页要同时在 `modules/site-admin/backend/visit-rules.ts` 登记，不然访问数不计。
+- 新加一页要同时在 `packages/backend/src/visits/rules.ts` 登记，不然访问数不计。
 
 ## 一个页面怎么答出来
 

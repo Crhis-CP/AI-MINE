@@ -10,7 +10,6 @@
   },
   "dependencies": {
     "@amp/metals": "*",
-    "@amp/policy": "*",
-    "@amp/site-admin": "*"
+    "@amp/policy": "*"
   }
 }

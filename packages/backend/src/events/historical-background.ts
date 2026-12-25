@@ -1,8 +1,8 @@
 import type { z } from "zod";
 import { HistoricalCandidateRequest, HistoricalBackgroundConfirmation, type HistoricalBackgroundCandidate } from "@amp/contracts/site";
-import { lockNewsModelMaterials } from "@amp/backend/content/materials";
+import { lockNewsModelMaterials } from "../content/materials.ts";
 import { readHistoricalBackgroundCandidates } from "../publication/historical-background.ts";
-import { lockReportPublications } from "@amp/backend/publication/publish";
+import { lockReportPublications } from "../publication/publish.ts";
 import { sql, type Db } from "../db.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { assertRuntimeControl, requireRuntimeRunning } from "../operations/lane-controls.ts";

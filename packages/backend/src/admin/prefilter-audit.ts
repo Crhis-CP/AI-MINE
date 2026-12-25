@@ -1,6 +1,6 @@
 import { latestPrefilterAuditJudgments, prefilterAuditAnalysisCopies } from "../enrichment/records.ts";
-import { prefilterAuditMaterialSources, prefilterAuditMaterialCopies } from "@amp/backend/content/materials";
-import { prefilterAuditExclusions } from "@amp/backend/admin/content";
+import { prefilterAuditMaterialSources, prefilterAuditMaterialCopies } from "../content/materials.ts";
+import { prefilterAuditExclusions } from "./content.ts";
 import { newsAuditSourceNames } from "../sources/store.ts";
 // A small random look at articles the prefilter already judged. Drawing and labeling only write
 // these audit tables. They do not publish, withdraw, translate, or change the prefilter rules.

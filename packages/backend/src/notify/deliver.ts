@@ -7,14 +7,14 @@ import { selectedPush } from "./selected.ts";
 import { config, credential } from "../config.ts";
 import { invalidInput } from "../lib/invalid.ts";
 import { sql, type Db } from "../db.ts";
-import { selectedDeliveryCandidate, type SelectedDeliveryCandidate } from "@amp/backend/publication/detail";
-import { lockReportPublications } from "@amp/backend/publication/publish";
-import { lockNewsModelMaterials } from "@amp/backend/content/materials";
+import { selectedDeliveryCandidate, type SelectedDeliveryCandidate } from "../publication/detail.ts";
+import { lockReportPublications } from "../publication/publish.ts";
+import { lockNewsModelMaterials } from "../content/materials.ts";
 import { jurisdictionDescendants } from "@amp/industry/jurisdictions";
 import { audit } from "../identity/audit.ts";
 import { type AdminPrincipal, requireOwner } from "../identity/access.ts";
 import { postWebhook } from "./feishu.ts";
-import { runtimeControlSnapshot, requireRuntimeRunning, RuntimeControlPaused } from "@amp/backend/operations/lane-controls";
+import { runtimeControlSnapshot, requireRuntimeRunning, RuntimeControlPaused } from "../operations/lane-controls.ts";
 
 const MAX_AUTO_ATTEMPTS = 6;
 async function pushPaused() {

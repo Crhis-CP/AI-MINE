@@ -1,6 +1,9 @@
 import { registerAgent } from "./routes/agent.ts";
 import { serverModules } from "@amp/backend/modules";
-import { registerSiteInformation } from "./routes/site-information.ts";
+import { registerAdminSiteInformation, registerSiteInformation } from "./routes/site-information.ts";
+import { registerOpsOverview } from "./routes/admin-overview.ts";
+import { registerSourceTargets } from "./routes/admin-source-targets.ts";
+import { registerVisitBeacon, registerVisitOverview } from "./routes/visits.ts";
 import { registerAdminModelFallback } from "./routes/admin-model-fallback.ts";
 
 import Fastify, { type FastifyInstance } from "fastify";
@@ -131,6 +134,10 @@ export async function buildApp(): Promise<FastifyInstance> {
   keepPublicAnswers(app);
 
   registerAdmin(app);
+  registerAdminSiteInformation(app);
+  registerSourceTargets(app);
+  registerVisitOverview(app);
+  registerOpsOverview(app);
   for (const module of serverModules()) await module.admin?.http?.(app);
   registerAdminModelFallback(app);
 
@@ -142,6 +149,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   registerAgent(app);
   registerOg(app);
   registerSite(app);
+  registerVisitBeacon(app);
   for (const module of serverModules()) await module.http?.(app);
   registerSiteInformation(app);
   registerStatic(app);

@@ -5,11 +5,11 @@
 import * as cheerio from "cheerio";
 import { setTimeout as delay } from "node:timers/promises";
 import { matchesLexicon, PLATFORM_TEMPLATES, SOURCE_PIPELINE } from "@amp/industry/source-pipeline";
-import { CrawlBlocked, CrawlDeferred } from "@amp/backend/acquisition/pacing";
-import { crawlFetch, withSourceCrawl } from "@amp/backend/acquisition/crawl";
-import { assertSupportedConfig } from "@amp/backend/sources/config-keys";
-import { sha256, stableJson } from "@amp/backend/lib/ids";
-import type { SourceRow } from "@amp/backend/sources/types";
+import { CrawlBlocked, CrawlDeferred } from "../acquisition/pacing.ts";
+import { crawlFetch, withSourceCrawl } from "../acquisition/crawl.ts";
+import { assertSupportedConfig } from "../sources/config-keys.ts";
+import { sha256, stableJson } from "../lib/ids.ts";
+import type { SourceRow } from "../sources/types.ts";
 
 export interface ProbeCandidate {
   id: string;

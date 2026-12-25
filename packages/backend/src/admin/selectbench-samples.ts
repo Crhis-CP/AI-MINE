@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { sql, type Db } from "../db.ts";
-import { selectionMaterialSnapshot } from "@amp/backend/content/materials";
+import { selectionMaterialSnapshot } from "../content/materials.ts";
 import { buildScoreInput } from "../editorial/analysis-requests.ts";
 import { loadAnalyzeInput, type AnalyzeInputArticle } from "../editorial/input.ts";
 import { evaluationInputFingerprint } from "../editorial/evaluation-input.ts";

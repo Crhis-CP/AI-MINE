@@ -1,6 +1,6 @@
 // The reader's pages. Each is declared once and also answers under /en (one optional static segment, `en?/<path>`), so
 // Chinese and English addresses stay exactly as they are. Every page also needs a pattern in
-// modules/site-admin/backend/visit-rules.ts, or its page views are dropped: tests/visit-rules.test.ts reads this file.
+// packages/backend/src/visits/rules.ts, or its page views are dropped: tests/visit-rules.test.ts reads this file.
 import { layout, type RouteConfig, route } from "@react-router/dev/routes";
 
 // shell/data.ts reads what the layout loaded by its id.

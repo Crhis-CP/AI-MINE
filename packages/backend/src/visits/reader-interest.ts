@@ -12,9 +12,9 @@ import { addDays, beijingDate, beijingMidnight } from "@amp/contracts/time";
 import { ARTICLE_ID_PATTERN } from "@amp/contracts/taxonomy";
 import type { ReaderInterest } from "@amp/contracts/http/private";
 import { CATEGORY_LABELS } from "@amp/industry/taxonomy";
-import { sql } from "@amp/backend/db";
-import { readerInterestFacts } from "@amp/backend/publication/detail";
-import { listTopics } from "@amp/backend/publication/topics";
+import { sql } from "../db.ts";
+import { readerInterestFacts } from "../publication/detail.ts";
+import { listTopics } from "../publication/topics.ts";
 
 export const TOP_ITEMS = 50;
 /** How long after Beijing midnight a day counts as complete (the api flushes every 10 s). */

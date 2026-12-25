@@ -9,13 +9,13 @@ import { OFF_PEAK_WAIT } from "../providers/peak-hours.ts";
 // Delivery goes through sendAlert (ops chat, internal-chat fallback; off unless FEISHU_INTERNAL_ENABLED).
 import { sourceHealth, sourceQualityClearance, SOURCE_PROBLEMS } from "../sources/health.ts";
 import { serverModules } from "../modules.ts";
-import { manualReviewExceptions } from "@amp/backend/admin/content";
+import { manualReviewExceptions } from "../admin/content.ts";
 import { laneControlFindings, runtimeControlSnapshot } from "./lane-controls.ts";
 import { autoUpdateFindings } from "./auto-update.ts";
 import { addDays, beijingDate, beijingMidnight, beijingTime, isoWeekLabel } from "@amp/contracts/time";
 import { sourceIdsOnLane } from "../sources/store.ts";
 import { bodyReaderConfiguration, sourceCollectionEnabled } from "../config.ts";
-import { readSourceTargetEvidence } from "@amp/backend/sources/evidence";
+import { readSourceTargetEvidence } from "../sources/evidence.ts";
 import { sql } from "../db.ts";
 import { beijingDay, beijingStamp, duration, formatAlert, formatRecovery, sendAlert, type Finding, type Level } from "../notify/feishu.ts";
 import { loadReport } from "../publication/reports.ts";

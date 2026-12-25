@@ -1,5 +1,5 @@
 import { publicNewsDigestInput } from "../publication/items.ts";
-import { lockReportPublications } from "@amp/backend/publication/publish";
+import { lockReportPublications } from "../publication/publish.ts";
 import { prepareNewsFallback } from "../providers/news-fallback.ts";
 import { newsMaterialBindings } from "../content/bodies.ts";
 import { shutdownSignal } from "../jobs/queue.ts";

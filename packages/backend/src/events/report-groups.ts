@@ -6,7 +6,7 @@ import { z } from "zod";
 import { sql, type Db } from "../db.ts";
 import { stableJson } from "../lib/ids.ts";
 import { promptText } from "../editorial/prompts.ts";
-import { lockNewsModelMaterials } from "@amp/backend/content/materials";
+import { lockNewsModelMaterials } from "../content/materials.ts";
 import { lockCurrentSourcePolicies } from "../sources/permission-store.ts";
 import { activeNewsSourceIds } from "../sources/store.ts";
 import { config } from "../config.ts";

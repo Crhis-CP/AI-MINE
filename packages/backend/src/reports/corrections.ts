@@ -3,7 +3,7 @@ import { sql, type Db } from "../db.ts";
 import { stableJson } from "../lib/ids.ts";
 import { ensureQueue, recordRun } from "../jobs/queue.ts";
 import { enqueueJob as enqueue, work } from "../jobs/typed-queue.ts";
-import { currentReportPublications, lockReportPublications } from "@amp/backend/publication/publish";
+import { currentReportPublications, lockReportPublications } from "../publication/publish.ts";
 import { readCurrentSourcePolicy, lockCurrentSourcePolicies } from "../sources/permission-store.ts";
 import { isReportWithdrawn } from "../publication/withdrawals.ts";
 import { completeReceipt } from "../providers/receipts.ts";

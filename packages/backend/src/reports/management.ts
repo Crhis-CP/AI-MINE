@@ -1,7 +1,7 @@
 import { AdminReportList, NewsReportPeriod, ReportReconcileRequest, ReportReconcileResponse, routes } from "@amp/contracts/http/private";
 import { SITE } from "@amp/industry/site";
 import { sql } from "../db.ts";
-import { requireActiveAdmin } from "@amp/backend/admin/auth";
+import { requireActiveAdmin } from "../admin/auth.ts";
 import { audit } from "../identity/audit.ts";
 import { actorOf, type AdminPrincipal } from "../identity/access.ts";
 import { Conflict } from "../sources/store.ts";

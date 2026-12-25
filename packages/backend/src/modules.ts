@@ -67,7 +67,6 @@ export interface ServerModule {
   llms?: () => LlmsLines;
   sitemap?: { entries?: () => Promise<SitemapEntry[]> };
   alerts?: (now: number) => Promise<Finding[]>;
-  sourceHealth?: (now: number) => Promise<string[]>;
   /** Per-source counts of what this module archived, for the source coverage table. */
   sourceEvidence?: (sourceIds: string[]) => Promise<SourceOriginalEvidence[]>;
 }

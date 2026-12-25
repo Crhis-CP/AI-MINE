@@ -4,7 +4,7 @@
 //
 // - The api records a page-view beacon in process memory and writes the batch every FLUSH_MS (one transaction);
 //   page rendering never waits for it, and a failed write is dropped and counted, never retried or surfaced.
-// - A visitor is an HMAC of the client's network and device kind (visit-rules.ts: visitorNetwork, visitorDevice;
+// - A visitor is an HMAC of the client's network and device kind (rules.ts: visitorNetwork, visitorDevice;
 //   TASK-0622 made both coarse, so one reader in two browsers is one visitor) under a random salt of the Beijing day (daily
 //   visitors) and of the Beijing month (monthly visitors). Salts live only in ops.visit_salts and are never sent
 //   anywhere; the count job deletes a salt once its day or month is over, and the api never re-creates a past one.
@@ -14,21 +14,10 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { addCalendarMonths, addDays, beijingDate } from "@amp/contracts/time";
 import { VisitOverview } from "@amp/contracts/http/private";
-import { sql, type Db } from "@amp/backend/db";
-import { savedItems } from "@amp/backend/publication/availability";
+import { sql, type Db } from "../db.ts";
+import { savedItems } from "../publication/availability.ts";
 import { readerInterestOverview } from "./reader-interest.ts";
-import {
-  deviceClass,
-  isBot,
-  isPrefetch,
-  monthOf,
-  readerPage,
-  referrerHost,
-  visitorDevice,
-  visitorKey,
-  visitorNetwork,
-  type VisitDevice,
-} from "./visit-rules.ts";
+import { deviceClass, isBot, isPrefetch, monthOf, readerPage, referrerHost, visitorDevice, visitorKey, visitorNetwork, type VisitDevice } from "./rules.ts";
 
 export const FLUSH_MS = 10_000;
 /** Distinct visitors held between two writes; beyond it a view still counts, its visitor does not. */
