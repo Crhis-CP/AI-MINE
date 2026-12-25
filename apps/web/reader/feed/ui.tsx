@@ -3,12 +3,11 @@
 // each part puts them in the page's language.
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigation } from "react-router";
-import { fill, type Locale, localizedPath } from "../i18n/locale.ts";
+import { fill, type Locale, localizedPath, wordsFor } from "../i18n/locale.ts";
 import { still } from "../lib/motion.ts";
 import { Link } from "../parts/link.tsx";
 import { Glide } from "../parts/motion.tsx";
 import { Icon } from "../shell/icons.tsx";
-import type { FeedWords } from "./words.ts";
 
 export function EmptyState({ title, children, action }: { title: ReactNode; children?: ReactNode; action?: ReactNode }) {
   return (
@@ -52,7 +51,6 @@ export function PillTabs({
   replace = false,
   label,
   locale,
-  words,
 }: {
   items: PillLink[] | PillChoice[];
   active: string;
@@ -64,7 +62,6 @@ export function PillTabs({
   replace?: boolean;
   label?: string;
   locale: Locale;
-  words: FeedWords;
 }) {
   const { pathname } = useLocation();
   const asked = useNavigation().location;
@@ -119,7 +116,8 @@ export function PillTabs({
       behavior: still() ? "instant" : "smooth",
     });
   };
-  const name = label ?? words.options;
+  const words = wordsFor(locale),
+    name = label ?? words.options;
   const links = items.some((t) => "to" in t);
   const Track = links ? "nav" : "div";
   return (

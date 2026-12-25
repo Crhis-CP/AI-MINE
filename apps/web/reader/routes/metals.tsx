@@ -11,7 +11,6 @@ import { type MetalPrices, schemas as publicSchemas } from "@amp/contracts/http/
 import { markDegraded } from "../../shared/cache.server.ts";
 import { apiFetch } from "../../shared/http.ts";
 import { EmptyState, PillTabs } from "../feed/ui.tsx";
-import { feedWords } from "../feed/words.ts";
 import { fill, type Locale, localeOf, localizedPath } from "../i18n/locale.ts";
 import { readSite } from "../lib/api.server.ts";
 import { pageMeta, siteAddress } from "../lib/meta.ts";
@@ -329,7 +328,6 @@ function Detail({
               layoutId="metal-range"
               replace
               locale={locale}
-              words={feedWords(locale)}
               active={current!.key}
               items={ranges.map(({ key }) => ({
                 key,

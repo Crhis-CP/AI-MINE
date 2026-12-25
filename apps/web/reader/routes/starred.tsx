@@ -8,7 +8,6 @@ import { data, useLocation } from "react-router";
 import { useEntrance } from "../../shared/hydration.ts";
 import { useStarred } from "../lib/local-state.ts";
 import { PillTabs } from "../feed/ui.tsx";
-import { feedWords } from "../feed/words.ts";
 import { localeOf } from "../i18n/locale.ts";
 import { Settle } from "../parts/motion.tsx";
 import { useEntryState } from "../lib/entry-state.ts";
@@ -119,7 +118,6 @@ export default function Starred() {
         layoutId="saved-tab"
         label={words.tabs}
         locale={locale}
-        words={feedWords(locale)}
       />
       {alive && !onArticles && finds.current && (
         <label className="flex h-11 items-center gap-2 rounded-full bg-surface px-4 text-ink-4 shadow-[var(--shadow-card)] focus-within:text-ink-3 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent lg:w-[240px]">

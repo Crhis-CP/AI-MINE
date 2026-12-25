@@ -386,7 +386,6 @@ export function FeedPanel({
         layoutId="all-category"
         label={words.categoryTabs}
         locale={locale}
-        words={words}
       />
       {/* Every choice applies by itself; the form is sent only where there are no scripts. */}
       <form method="get" action={localizedPath(base, locale)} onSubmit={(event) => event.preventDefault()}>
@@ -606,7 +605,6 @@ export function FeedBar({
             label={words.scope}
             active={base === "/" ? "featured" : "all"}
             locale={locale}
-            words={words}
             items={[
               { key: "featured", label: words.picks, to: scopePath("/", params) },
               { key: "all", label: words.all, to: scopePath("/all", params) },

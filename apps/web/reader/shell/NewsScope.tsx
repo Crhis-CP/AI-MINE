@@ -5,7 +5,6 @@
 import { useLocation } from "react-router";
 import { scopePath } from "../feed/address.ts";
 import { PillTabs } from "../feed/ui.tsx";
-import { feedWords } from "../feed/words.ts";
 import { localeOf, scopeLabel, wordsFor } from "../i18n/locale.ts";
 import { NEWS_SCOPES, newsScopeOf } from "./nav.ts";
 
@@ -24,7 +23,6 @@ export function NewsScope({ className = "" }: { className?: string }) {
         label={wordsFor(locale).newsScope}
         active={scope}
         locale={locale}
-        words={feedWords(locale)}
         items={NEWS_SCOPES.map((to) => ({ key: to, label: scopeLabel(to, locale), to: scopePath(to, params) }))}
       />
     </div>

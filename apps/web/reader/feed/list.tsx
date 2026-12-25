@@ -80,7 +80,6 @@ export function FeedList({
                   label={words.searchSort}
                   active={f.tab}
                   locale={locale}
-                  words={words}
                   items={[
                     { key: "time", label: words.latest, to: hrefWith(base, asked, { tab: null }) },
                     { key: "relevance", label: words.mostRelevant, to: hrefWith(base, asked, { tab: "relevance" }) },
