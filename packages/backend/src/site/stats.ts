@@ -9,6 +9,7 @@ import { cached } from "../lib/cache.ts";
 import { selectedCondition, originalPostAdmissionCondition, admissionReplacementSeats, currentNewsJurisdictionCounts } from "../publication/items.ts";
 import { originalPostReadVersion } from "../lib/original-post-admission.ts";
 import { contentVersion } from "../publication/availability.ts";
+import { reportNotWithdrawn } from "../publication/withdrawals.ts";
 
 export type { SiteStats };
 
@@ -69,9 +70,7 @@ async function querySiteStats(now: Date): Promise<SiteStats> {
              (SELECT count(*) FROM sources WHERE enabled AND lane = 'news' AND participation_mode = 'hot_signal')::int AS "heatOnlySources",
              (SELECT count(*) FROM publications p WHERE p.visibility <> 'withdrawn' AND ${originalPostAdmissionCondition()})::int AS items,
              (SELECT count(*) FROM publications p WHERE ${selectedCondition(now)} AND (p.seat OR p.article_id=ANY(${replacements}::text[])))::int AS selected,
-             (SELECT count(*) FROM reports r WHERE kind = 'daily' AND NOT EXISTS(
-               SELECT 1 FROM publication.withdrawal_targets w WHERE w.active AND w.lane='news'
-                 AND w.target_type='report' AND w.target_key=r.kind||':'||r.key))::int AS dailies,
+             (SELECT count(*) FROM reports r WHERE kind = 'daily' AND ${reportNotWithdrawn()})::int AS dailies,
              (SELECT count(*) FROM publications p WHERE p.visibility <> 'withdrawn' AND ${originalPostAdmissionCondition()} AND p.discovered_at > ${dayAgo})::int AS collected,
              (SELECT count(*) FROM publications p WHERE ${selectedCondition(now)} AND (p.seat OR p.article_id=ANY(${replacements}::text[])) AND p.timeline_at > ${dayAgo})::int AS "selectedDay"`,
       db<{ kind: string; n: number }[]>`SELECT kind, count(*)::int AS n FROM sources WHERE enabled AND lane = 'news' GROUP BY kind`,

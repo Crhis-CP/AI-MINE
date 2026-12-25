@@ -16,7 +16,7 @@ export function legacyScore(column: Fragment, terms: string[], weight: number) {
 }
 
 export function legacyPublicMatch(values: ReadMatcherValues) {
-  return [values.term0, values.term1, values.term2, values.term3, values.term4, values.term5]
+  return values.terms
     .filter((term) => term.active)
     .reduce(
       (out, term) =>
@@ -25,13 +25,11 @@ export function legacyPublicMatch(values: ReadMatcherValues) {
     );
 }
 export function legacyPoolMatch(values: ReadMatcherValues) {
-  return [values.term0, values.term1, values.term2, values.term3, values.term4, values.term5]
+  return values.terms
     .filter((term) => term.active)
     .reduce((out, term) => sql`${out} AND (${legacyText(sql`ps.direct`, term)} OR ${legacyText(sql`ps.body`, term)})`, sql`TRUE`);
 }
 
 export function legacyDirectMatch(values: ReadMatcherValues) {
-  return [values.term0, values.term1, values.term2, values.term3, values.term4, values.term5]
-    .filter((term) => term.active)
-    .reduce((out, term) => sql`${out} AND (${legacyText(sql`p.search_text`, term)})`, sql`TRUE`);
+  return values.terms.filter((term) => term.active).reduce((out, term) => sql`${out} AND (${legacyText(sql`p.search_text`, term)})`, sql`TRUE`);
 }

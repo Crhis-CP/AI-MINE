@@ -45,13 +45,13 @@ test("the process uses LIKE exactly when whatever JavaScript lower-cases, Postgr
   assert.ok(changed.length > 26, "the database lower-cases beyond ASCII");
   const missed = changed.map(({ cp }) => String.fromCodePoint(cp)).filter((ch) => ch.toLowerCase() === ch);
   assert.equal(caseLike, missed.length === 0, `code points only the database lower-cases: ${missed.join(" ")}`);
-  const values = readMatcherValues(null, null, ["rigi"]).term0;
+  const values = readMatcherValues(null, null, ["rigi"]).terms[0]!;
   assert.deepEqual([values.likes, values.ilikes], caseLike ? [["%rigi%"], []] : [[], ["%rigi%"]]);
   // The case-sensitive prefilters are what make guarded and Latin needles cheap; before the check they match every text.
-  const gold = readMatcherValues(null, null, ["金"]).term0;
+  const gold = readMatcherValues(null, null, ["金"]).terms[0]!;
   assert.ok(gold.guardFirsts.length > 0, "金 has guarded needles");
   assert.deepEqual([[...new Set(gold.guardFirsts)], gold.caseLike], caseLike ? [["%金%"], true] : [["%"], false]);
-  const copper = readMatcherValues(null, null, ["copper"]).term0;
+  const copper = readMatcherValues(null, null, ["copper"]).terms[0]!;
   assert.ok(copper.latin.length > 0, "copper has Latin needles");
   assert.equal(copper.latinLikes.length, copper.latin.length);
   if (caseLike) assert.ok(copper.latinLikes.includes("%copper%"), JSON.stringify(copper.latinLikes));
@@ -98,7 +98,7 @@ test("on stored lower-case text, every reader text predicate keeps the case-inse
       "紫金",
       "DRC",
       "copper",
-    ].map((q) => readMatcherValues(null, null, searchTerms(q)).term0),
+    ].map((q) => readMatcherValues(null, null, searchTerms(q)).terms[0]!),
     ...["铜", "金", "刚果金", "紫金矿业"].map((tag) => readMatcherValues(tag, null, []).tagText),
   ];
   for (const match of values) {
@@ -117,7 +117,7 @@ test("on stored lower-case text, every reader text predicate keeps the case-inse
 });
 
 test("terms carry index candidates only when every needle narrows a trigram lookup and no blocker is cut first", (t) => {
-  const term = (q: string) => readMatcherValues(null, null, searchTerms(q)).term0;
+  const term = (q: string) => readMatcherValues(null, null, searchTerms(q)).terms[0]!;
   if (!caseLike) {
     assert.equal(term("rigi").contains, null, "no case-sensitive candidates while ILIKE is kept");
     return t.skip("this database's lower() changes code points JavaScript leaves alone");
@@ -164,7 +164,7 @@ test("search results, report groups and source facets keep the same rows, and re
     "zzqx",
   ]) {
     const values = readMatcherValues(null, null, searchTerms(q));
-    const terms = [values.term0, values.term1, values.term2, values.term3, values.term4, values.term5].filter((t) => t.active);
+    const terms = values.terms.filter((t) => t.active);
     const expected = (
       await sql<{ id: string }[]>`SELECT p.article_id AS id FROM publications p WHERE p.source_id=${source} AND ${listedCondition(now)} AND p.eligible
         ${terms.reduce((all, t) => sql`${all} AND (${legacyText(sql`p.search_text`, t)})`, sql``)} ORDER BY p.article_id`
@@ -180,7 +180,7 @@ test("search results, report groups and source facets keep the same rows, and re
     ).map((r) => r.id);
     assert.deepEqual(relevance.items.map((x) => x.id).sort(), expectedRelevance, `${q} by relevance`);
   }
-  const match = readMatcherValues(null, null, ["unrelatedquarryname"]).term0;
+  const match = readMatcherValues(null, null, ["unrelatedquarryname"]).terms[0]!;
   for (const relevance of caseLike ? [false, true] : []) {
     const plan = await withCustomPlans(async (tx) => {
       // A few test rows make any index look alike: leave the planner only bitmap scans, which need an index condition.

@@ -10,6 +10,7 @@ import { fetchItemsByIds, fetchMachineReportItems } from "./items.ts";
 import { originalPostReadVersion } from "../lib/original-post-admission.ts";
 import { readWatermark } from "./report-group-reading.ts";
 import { watermarkCache } from "./watermark-cache.ts";
+import { reportNotWithdrawn } from "./withdrawals.ts";
 
 const PUBLIC_CORRECTION_REASONS = new Set([
   "引用报道已更正，本期内容随之更新。",
@@ -139,7 +140,7 @@ async function availability(ids: string[], machine = false): Promise<Map<string,
 export async function reportIndex(kind: ReportKind, limit: number) {
   const rows = await sql<{ key: string; content: Record<string, any>; generated_at: Date }[]>`
     SELECT key,content,generated_at FROM reports r WHERE kind=${kind}
-      AND NOT EXISTS(SELECT 1 FROM publication.withdrawal_targets w WHERE w.active AND w.lane='news' AND w.target_type='report' AND w.target_key=r.kind||':'||r.key)
+      AND ${reportNotWithdrawn()}
     ORDER BY key DESC LIMIT ${limit}`;
   const cited = [
     ...new Set(
@@ -282,15 +283,15 @@ function readingMinutes(text: string): number {
 
 async function neighbors(kind: ReportKind, key: string): Promise<{ prev: string | null; next: string | null }> {
   const [row] = await sql<{ prev: string | null; next: string | null }[]>`
-    SELECT (SELECT key FROM reports r WHERE kind = ${kind} AND key < ${key} AND NOT EXISTS(SELECT 1 FROM publication.withdrawal_targets w WHERE w.active AND w.lane='news' AND w.target_type='report' AND w.target_key=r.kind||':'||r.key) ORDER BY key DESC LIMIT 1) AS prev,
-      (SELECT key FROM reports r WHERE kind = ${kind} AND key > ${key} AND NOT EXISTS(SELECT 1 FROM publication.withdrawal_targets w WHERE w.active AND w.lane='news' AND w.target_type='report' AND w.target_key=r.kind||':'||r.key) ORDER BY key ASC LIMIT 1) AS next`;
+    SELECT (SELECT key FROM reports r WHERE kind = ${kind} AND key < ${key} AND ${reportNotWithdrawn()} ORDER BY key DESC LIMIT 1) AS prev,
+      (SELECT key FROM reports r WHERE kind = ${kind} AND key > ${key} AND ${reportNotWithdrawn()} ORDER BY key ASC LIMIT 1) AS next`;
   return { prev: row?.prev ?? null, next: row?.next ?? null };
 }
 
 export async function loadReport(kind: ReportKind, key: string, machine = false): Promise<ReportDetail | null> {
   const [r] = await sql<
     ReportRow[]
-  >`SELECT kind, key, window_start, window_end, content, generated_at, revision, first_published_at, last_revised_at FROM reports r WHERE kind = ${kind} AND key = ${key} AND NOT EXISTS(SELECT 1 FROM publication.withdrawal_targets w WHERE w.active AND w.lane='news' AND w.target_type='report' AND w.target_key=r.kind||':'||r.key)`;
+  >`SELECT kind, key, window_start, window_end, content, generated_at, revision, first_published_at, last_revised_at FROM reports r WHERE kind = ${kind} AND key = ${key} AND ${reportNotWithdrawn()}`;
   if (!r) return null;
   const c = r.content;
   const allCitations = reportCitations(c);
@@ -478,7 +479,5 @@ export async function loadReportMonth(kind: ReportKind, month: string) {
 
 /** The keys of the public issues, newest first (the `limit` newest); report prose is separately requalified by machineReport. */
 export async function publicReportKeys(kind: ReportKind, limit: number | null = null): Promise<Array<{ key: string }>> {
-  return sql<
-    { key: string }[]
-  >`SELECT key FROM reports r WHERE kind=${kind} AND NOT EXISTS(SELECT 1 FROM publication.withdrawal_targets w WHERE w.active AND w.lane='news' AND w.target_type='report' AND w.target_key=r.kind||':'||r.key) ORDER BY key DESC LIMIT ${limit}`;
+  return sql<{ key: string }[]>`SELECT key FROM reports r WHERE kind=${kind} AND ${reportNotWithdrawn()} ORDER BY key DESC LIMIT ${limit}`;
 }

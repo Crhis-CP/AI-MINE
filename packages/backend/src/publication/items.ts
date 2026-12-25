@@ -14,7 +14,7 @@ import type { XPostData } from "../content/bodies.ts";
 import type { FeedItemSummary, ItemSummary, SourceKind } from "@amp/contracts/site";
 import { sql, type Db, type Tx } from "../db.ts";
 import { SELECTION } from "@amp/industry/selection";
-import { publicationTextMatches, publicBodyTextMatches } from "./read-predicates.ts";
+import { everyTerm, publicationTextMatches, publicBodyTextMatches } from "./read-predicates.ts";
 import { displayTags } from "./rules.ts";
 import { postFeedView, publicPostSummary } from "./post-view.ts";
 import { config } from "../config.ts";
@@ -476,6 +476,20 @@ interface PublicStoryReadScope extends PublicReadScope {
   merged: boolean;
   now: Date;
 }
+/** What the public item and event lists can be narrowed by. */
+function publicFilters(query: PublicReadScope, matchers: ReadMatcherValues) {
+  return sql`AND (${categoryKeys(query.category)}::text[] IS NULL OR p.category=ANY(${categoryKeys(query.category)}::text[]))
+    AND (${query.source}::text IS NULL OR p.source_id=${query.source})
+    ${publicationDateCondition(query.rangeStart, query.rangeEnd)}
+    AND (${matchers.tagTags}::text[] IS NULL OR p.tags && ${matchers.tagTags}::text[] OR (${matchers.tagText.active} AND ${publicationTextMatches(matchers.tagText)}))
+    ${topicCondition(matchers)}
+    ${jurisdictionCondition(query.jurisdiction)}
+    ${everyTerm(
+      matchers.terms,
+      (term) =>
+        sql`${publicationTextMatches(term)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(term)} OFFSET 0)`,
+    )}`;
+}
 export async function readPublicApiItems(db: Db, query: PublicApiReadScope, matchers: ReadMatcherValues): Promise<Array<ApiItemRow & { sort_at: Date }>> {
   const countryScope = !!query.jurisdiction || !!matchers.topicJurisdiction;
   const replacements = query.selected && !countryScope ? await admissionReplacementSeats(query.now, db) : [];
@@ -483,20 +497,8 @@ export async function readPublicApiItems(db: Db, query: PublicApiReadScope, matc
   const rows = await db<(ApiItemRow & { sort_at: Date })[]>`SELECT ${API_ITEM_COLUMNS()},${sort} AS sort_at ${API_ITEM_FROM()}
     WHERE p.visibility='public' AND ${originalPostAdmissionCondition()} AND (NOT p.selected OR p.visible_after<=${query.now})
       AND p.eligible AND (${!query.selected} OR (${confirmedSelected()} AND (${countryScope} OR p.seat OR p.article_id=ANY(${replacements}::text[]))))
-      ${browseFloorCondition(!query.selected && !matchers.term0.active)}
-
-    AND (${categoryKeys(query.category)}::text[] IS NULL OR p.category=ANY(${categoryKeys(query.category)}::text[]))
-    AND (${query.source}::text IS NULL OR p.source_id=${query.source})
-    ${publicationDateCondition(query.rangeStart, query.rangeEnd)}
-    AND (${matchers.tagTags}::text[] IS NULL OR p.tags && ${matchers.tagTags}::text[] OR (${matchers.tagText.active} AND ${publicationTextMatches(matchers.tagText)}))
-    ${topicCondition(matchers)}
-    ${jurisdictionCondition(query.jurisdiction)}
-    AND (${!matchers.term0.active} OR ${publicationTextMatches(matchers.term0)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term0)} OFFSET 0))
-    AND (${!matchers.term1.active} OR ${publicationTextMatches(matchers.term1)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term1)} OFFSET 0))
-    AND (${!matchers.term2.active} OR ${publicationTextMatches(matchers.term2)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term2)} OFFSET 0))
-    AND (${!matchers.term3.active} OR ${publicationTextMatches(matchers.term3)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term3)} OFFSET 0))
-    AND (${!matchers.term4.active} OR ${publicationTextMatches(matchers.term4)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term4)} OFFSET 0))
-    AND (${!matchers.term5.active} OR ${publicationTextMatches(matchers.term5)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term5)} OFFSET 0))
+      ${browseFloorCondition(!query.selected && !matchers.terms[0]!.active)}
+      ${publicFilters(query, matchers)}
     AND (${query.windowStart}::timestamptz IS NULL OR ${sort}>=${query.windowStart}) AND ${sort}<=${query.now}
     AND (${query.afterAt}::timestamptz IS NULL OR (${sort},p.article_id)<(${query.afterAt},${query.afterId}))
     ORDER BY ${sort} DESC,p.article_id DESC LIMIT ${query.limit}`;
@@ -507,20 +509,8 @@ export async function readPublicStoryDirectory(db: Db, query: PublicStoryReadSco
     FROM stories st JOIN publications p ON p.story_id=st.id
     WHERE ((${query.merged} AND st.merged_into IS NOT NULL) OR (${!query.merged} AND st.merged_into IS NULL))
       AND p.visibility='public' AND ${originalPostAdmissionCondition()} AND p.eligible AND (NOT p.selected OR p.visible_after<=${query.now}) AND (${!query.selected} OR (${confirmedSelected()}))
-      ${browseFloorCondition(!query.selected && !matchers.term0.active)}
-
-    AND (${categoryKeys(query.category)}::text[] IS NULL OR p.category=ANY(${categoryKeys(query.category)}::text[]))
-    AND (${query.source}::text IS NULL OR p.source_id=${query.source})
-    ${publicationDateCondition(query.rangeStart, query.rangeEnd)}
-    AND (${matchers.tagTags}::text[] IS NULL OR p.tags && ${matchers.tagTags}::text[] OR (${matchers.tagText.active} AND ${publicationTextMatches(matchers.tagText)}))
-    ${topicCondition(matchers)}
-    ${jurisdictionCondition(query.jurisdiction)}
-    AND (${!matchers.term0.active} OR ${publicationTextMatches(matchers.term0)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term0)} OFFSET 0))
-    AND (${!matchers.term1.active} OR ${publicationTextMatches(matchers.term1)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term1)} OFFSET 0))
-    AND (${!matchers.term2.active} OR ${publicationTextMatches(matchers.term2)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term2)} OFFSET 0))
-    AND (${!matchers.term3.active} OR ${publicationTextMatches(matchers.term3)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term3)} OFFSET 0))
-    AND (${!matchers.term4.active} OR ${publicationTextMatches(matchers.term4)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term4)} OFFSET 0))
-    AND (${!matchers.term5.active} OR ${publicationTextMatches(matchers.term5)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term5)} OFFSET 0))
+      ${browseFloorCondition(!query.selected && !matchers.terms[0]!.active)}
+      ${publicFilters(query, matchers)}
     GROUP BY st.public_id ORDER BY latest DESC,st.public_id DESC`;
 }
 

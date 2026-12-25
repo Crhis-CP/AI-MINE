@@ -15,7 +15,7 @@ import { watermarkCache } from "./watermark-cache.ts";
 import type { PoolResponse, TimelineFilters } from "@amp/contracts/site";
 import { addDays, isValidDate, beijingDate, beijingMidnight } from "@amp/contracts/time";
 import { one, sql, withCustomPlans } from "../db.ts";
-import { publicationTextMatches } from "./read-predicates.ts";
+import { everyTerm, publicationTextMatches } from "./read-predicates.ts";
 import { readMatcherValues } from "./mentions.ts";
 import { MINERAL_TAGS } from "@amp/industry/taxonomy";
 import { withSearchCapacity, searchTerms } from "./search.ts";
@@ -169,7 +169,7 @@ export async function poolFacets(query: PoolQuery, now: Date) {
   const sources = await withCustomPlans(
     (db) => db<{ id: string; name: string; count: number }[]>`
     SELECT s.id,s.name,count(*) AS count FROM publications p JOIN sources s ON s.id=p.source_id
-    WHERE ${listedCondition(now)} AND p.eligible ${browseFloorCondition(!names.term0.active && !query.selected)}
+    WHERE ${listedCondition(now)} AND p.eligible ${browseFloorCondition(!names.terms[0]!.active && !query.selected)}
       AND (${query.channel}='all' OR (${query.channel}='firstParty' AND p.first_party) OR p.channel=${query.channel})
       AND (${categoryKeys(query.category)}::text[] IS NULL OR p.category=ANY(${categoryKeys(query.category)}::text[]))
       AND (${query.selected ?? false}=false OR (${confirmedSelected()}))
@@ -178,12 +178,7 @@ export async function poolFacets(query: PoolQuery, now: Date) {
       AND (${minerals.tagTags}::text[] IS NULL OR p.tags && ${minerals.tagTags}::text[] OR (${minerals.tagText.active} AND ${publicationTextMatches(minerals.tagText)}))
       ${topicCondition(names)}
       ${jurisdictionCondition(query.jurisdiction ?? null)}
-      AND (${!names.term0.active} OR ${publicationTextMatches(names.term0)})
-      AND (${!names.term1.active} OR ${publicationTextMatches(names.term1)})
-      AND (${!names.term2.active} OR ${publicationTextMatches(names.term2)})
-      AND (${!names.term3.active} OR ${publicationTextMatches(names.term3)})
-      AND (${!names.term4.active} OR ${publicationTextMatches(names.term4)})
-      AND (${!names.term5.active} OR ${publicationTextMatches(names.term5)})
+      ${everyTerm(names.terms, publicationTextMatches)}
     GROUP BY s.id,s.name ORDER BY count DESC,s.name`,
   );
   return { sources: sources.map((row) => ({ ...row, count: Number(row.count) })), minerals: [...MINERAL_TAGS] };

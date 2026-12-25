@@ -19,6 +19,10 @@ export async function isReportWithdrawn(lane: "news" | "policy", kind: ReportWit
   return row!.withdrawn;
 }
 
+/** The same for the rows of a report list: every public list of our reports leaves out the ones withdrawn. Reads `reports r`. */
+export const reportNotWithdrawn = () => sql`NOT EXISTS(SELECT 1 FROM publication.withdrawal_targets w
+  WHERE w.active AND w.lane='news' AND w.target_type='report' AND w.target_key=r.kind||':'||r.key)`;
+
 /** Policy report snapshots contain only already-public edition IDs, never policy-private rows. */
 export async function policyReportWithdrawalSnapshot(kind: ReportWithdrawalKind, key: string, db: Db = sql) {
   const [report] = await db<
@@ -64,17 +68,10 @@ export function storyTextNeedsRefresh(story: { version: number; updated_at: Date
   if (story.text_stale !== undefined) return story.text_stale;
   return story.digest_updated_at ? story.updated_at.getTime() > story.digest_updated_at.getTime() : story.version > 1;
 }
-export async function storyWithdrawalAffected(storyId: number, publicId: string, factIds: string[], db: Db = sql) {
-  const [row] = await db<{ affected: boolean }[]>`SELECT
-    EXISTS(SELECT 1 FROM publication.withdrawal_targets WHERE active AND lane='news' AND
-      ((target_type='story' AND target_key=${publicId}) OR (target_type='event' AND target_key=ANY(${factIds}::text[]))))
-    OR EXISTS(SELECT 1 FROM publications WHERE story_id=${storyId} AND visibility='withdrawn') AS affected`;
-  return row!.affected;
-}
 
 /**
- * storyWithdrawalAffected for many stories in one statement (same conditions): the stories whose text may describe
- * withdrawn material. Read here, where story and fact rows are this module's read model.
+ * The stories whose text may describe withdrawn material. Read here, where story and fact rows are this module's read
+ * model.
  */
 export async function storiesWithdrawalAffected(storyIds: number[], db: Db = sql): Promise<Set<number>> {
   if (!storyIds.length) return new Set();

@@ -16,7 +16,7 @@ import { loadTopicTags } from "./topics.ts";
 import type { HeatPoint, HotResponse, StoryDetail, StoryReportView } from "@amp/contracts/site";
 import { sql, withCustomPlans } from "../db.ts";
 import { latestHotRanking, rankingExtras, storyParticipation, type RankingChecks } from "../events/hot-read.ts";
-import { storyTextNeedsRefresh, storyWithdrawalAffected, storiesWithdrawalAffected, originalPostAffectedStories } from "./withdrawals.ts";
+import { storyTextNeedsRefresh, storiesWithdrawalAffected, originalPostAffectedStories } from "./withdrawals.ts";
 import { readDigestDetail, storyStatusFor } from "../events/digest.ts";
 import { siteUrl, storyUrl } from "./links.ts";
 import { readerAnchor } from "./source-time.ts";
@@ -185,11 +185,7 @@ async function storyContent(storyId: number, now: Date) {
   );
   reports.sort((a, b) => b.at.getTime() - a.at.getTime());
   const admissionAffected = (await originalPostAffectedStories([storyId])).has(storyId);
-  const affected = await storyWithdrawalAffected(
-    storyId,
-    stored.public_id,
-    facts.map((f) => f.public_id),
-  );
+  const affected = (await storiesWithdrawalAffected([storyId])).has(storyId);
   const s = { ...stored, ...currentStoryText(stored, reports[0]!.title, admissionAffected, affected) };
   // Newest first; the story page and feed cards read the same line oldest first.
   const developments = line.developments

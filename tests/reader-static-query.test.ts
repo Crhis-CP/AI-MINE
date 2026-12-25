@@ -25,8 +25,8 @@ test("fixed text predicates preserve null/empty, guarded exclusions, Latin bound
     "literalAXlink",
   ];
   const values: TextMatchValues[] = [
-    ...["金", "银", "铁", "铅", "蒙古国", "刚果金", "literal%_link"].map((term) => readMatcherValues(null, null, searchTerms(term)).term0),
-    readMatcherValues(null, null, []).term0,
+    ...["金", "银", "铁", "铅", "蒙古国", "刚果金", "literal%_link"].map((term) => readMatcherValues(null, null, searchTerms(term)).terms[0]!),
+    readMatcherValues(null, null, []).terms[0]!,
     {
       active: true,
       likes: [],

@@ -33,7 +33,7 @@ import type { ReportPublicationChange } from "@amp/contracts/jobs";
 import { addDays, beijingDate, beijingTime, beijingMidnight, isValidDate } from "@amp/contracts/time";
 import { publicSourceTime, CURRENT_SOURCE_TIME } from "./source-time.ts";
 import type { ReadingGroupQuery, ReadingRow } from "./report-group-reading.ts";
-import { publicationTextMatches, reportSearchTextMatches, searchPartScore, searchTitleScore } from "./read-predicates.ts";
+import { everyTerm, publicationTextMatches, reportSearchTextMatches, searchPartScore, searchTitleScore } from "./read-predicates.ts";
 import { searchTerms } from "./search.ts";
 
 interface GroupReportsQuery {
@@ -485,7 +485,5 @@ export async function readReportReadingRows(q: ReadingGroupQuery, now: Date, db:
       ${jurisdictionCondition(q.jurisdiction ?? null)}
       AND (${q.source ?? null}::text IS NULL OR p.source_id=${q.source ?? null})
       AND (${minerals.tagTags}::text[] IS NULL OR p.tags&&${minerals.tagTags}::text[] OR (${minerals.tagText.active} AND ${publicationTextMatches(minerals.tagText)}))
-      AND (${!text.term0.active} OR ${reportSearchTextMatches(text.term0, q.tab === "relevance")}) AND (${!text.term1.active} OR ${reportSearchTextMatches(text.term1, q.tab === "relevance")})
-      AND (${!text.term2.active} OR ${reportSearchTextMatches(text.term2, q.tab === "relevance")}) AND (${!text.term3.active} OR ${reportSearchTextMatches(text.term3, q.tab === "relevance")})
-      AND (${!text.term4.active} OR ${reportSearchTextMatches(text.term4, q.tab === "relevance")}) AND (${!text.term5.active} OR ${reportSearchTextMatches(text.term5, q.tab === "relevance")})`;
+      ${everyTerm(text.terms, (term) => reportSearchTextMatches(term, q.tab === "relevance"))}`;
 }

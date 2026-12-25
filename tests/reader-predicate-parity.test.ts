@@ -66,7 +66,7 @@ test("fixed bound predicates preserve aliases, guarded mineral names and literal
 });
 
 test("the fixed no-guard text predicate remains eligible for the existing trigram index", async () => {
-  const match = readMatcherValues(null, null, ["unrelatedquarryname"]).term0;
+  const match = readMatcherValues(null, null, ["unrelatedquarryname"]).terms[0]!;
   const plan = await withCustomPlans(async (tx) => {
     await tx`SET LOCAL enable_seqscan=off`;
     const rows = await tx<{ "QUERY PLAN": string }[]>`EXPLAIN (COSTS OFF) SELECT p.article_id FROM publications p WHERE ${publicationTextMatches(match)}`;

@@ -5,13 +5,14 @@ import { siteUrl } from "./links.ts";
 import { sql } from "../db.ts";
 import { MCP_TOOLS, MCP_TOOL_NAMES } from "@amp/contracts/mcp";
 import { serverModules, type LlmsLines } from "../modules.ts";
+import { reportNotWithdrawn } from "./withdrawals.ts";
 
 /** Discovery only needs to know whether an entry exists, not count its entire history. */
 export async function loadLlmsAvailability(): Promise<{ hasDailies: boolean; hasWeekly: boolean; hasMonthly: boolean; moduleLines?: LlmsLines[] }> {
   const [row] = await sql<{ hasDailies: boolean; hasWeekly: boolean; hasMonthly: boolean }[]>`
-    SELECT EXISTS (SELECT 1 FROM reports r WHERE kind = 'daily' AND NOT EXISTS(SELECT 1 FROM publication.withdrawal_targets w WHERE w.active AND w.lane='news' AND w.target_type='report' AND w.target_key=r.kind||':'||r.key)) AS "hasDailies",
-           EXISTS (SELECT 1 FROM reports r WHERE kind = 'weekly' AND NOT EXISTS(SELECT 1 FROM publication.withdrawal_targets w WHERE w.active AND w.lane='news' AND w.target_type='report' AND w.target_key=r.kind||':'||r.key)) AS "hasWeekly",
-           EXISTS (SELECT 1 FROM reports r WHERE kind = 'monthly' AND NOT EXISTS(SELECT 1 FROM publication.withdrawal_targets w WHERE w.active AND w.lane='news' AND w.target_type='report' AND w.target_key=r.kind||':'||r.key)) AS "hasMonthly"`;
+    SELECT EXISTS (SELECT 1 FROM reports r WHERE kind = 'daily' AND ${reportNotWithdrawn()}) AS "hasDailies",
+           EXISTS (SELECT 1 FROM reports r WHERE kind = 'weekly' AND ${reportNotWithdrawn()}) AS "hasWeekly",
+           EXISTS (SELECT 1 FROM reports r WHERE kind = 'monthly' AND ${reportNotWithdrawn()}) AS "hasMonthly"`;
   const moduleLines = serverModules().flatMap((module) => module.llms?.() ?? []);
   return { ...row!, moduleLines };
 }
