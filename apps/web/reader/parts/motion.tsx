@@ -154,7 +154,13 @@ export function Settle({ id, className = "", children }: { id: string | number; 
   useLayoutEffect(() => {
     if (last.current.id === id) return;
     last.current.id = id;
-    if (last.current.height) openTo(box.current!, last.current.height);
+    const el = box.current!;
+    const { height } = last.current;
+    if (!height) return;
+    // Gone by above the screen, it changes unseen, and what is being read under it stays where it is.
+    if (el.getBoundingClientRect().top + height <= 0 && !el.closest<HTMLElement>("[data-side]")?.offsetHeight)
+      window.scrollBy({ top: el.offsetHeight - height, behavior: "instant" });
+    else openTo(el, height);
   }, [id]);
   return (
     <div ref={box} className={className}>

@@ -28,6 +28,7 @@ export function keepPlace(pressed: Element, change: () => void): boolean {
   flushSync(change);
   const side = pressed.closest<HTMLElement>("[data-side]");
   // It no longer reaches further down than the page beside it.
+  const long = side?.style.minHeight;
   if (side) side.style.minHeight = "";
   const by = top - pressed.getBoundingClientRect().top;
   if (!side?.offsetHeight) {
@@ -37,5 +38,8 @@ export function keepPlace(pressed: Element, change: () => void): boolean {
   const [column, cards] = [side.getBoundingClientRect(), side.firstElementChild!.getBoundingClientRect()];
   const goes = Math.min(by, MARGIN - cards.top, column.bottom - cards.bottom);
   side.style.setProperty("--at", `${Math.max(0, cards.top - column.top + goes)}px`);
-  return goes !== 0 || window.scrollY !== was;
+  if (goes || window.scrollY !== was) return true;
+  // What was opened is still to close under the reader's eyes, and the column gives its length back as it does.
+  side.style.minHeight = long!;
+  return false;
 }

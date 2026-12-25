@@ -31,15 +31,15 @@ export function holdReading(parts: string): () => void {
 }
 
 /**
- * Loaded again half-way down, the page could be put back only as far as it goes without its text. `room`, which holds the
- * text's place until it is there, makes up for the rest of the way.
+ * Loaded again half-way down, the page was put back as far as it goes without its text, at what follows the text. `room`,
+ * which holds the text's place until it is there, reaches down to where the reader was.
  */
 export function holdPlaceAgain(room: HTMLElement | null): void {
   if (!room) return;
   try {
     // Where the router's ScrollRestoration keeps it.
     const at = JSON.parse(sessionStorage.getItem("react-router-scroll-positions")!)[history.state.key];
-    if (!(at > window.scrollY)) return;
+    if (!(at > window.scrollY + room.getBoundingClientRect().top)) return;
     room.style.minHeight = `${at + window.innerHeight}px`;
     window.scrollTo({ top: at, behavior: "instant" });
   } catch {

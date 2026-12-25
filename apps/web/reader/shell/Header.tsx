@@ -78,7 +78,8 @@ function HeaderSearch({ locale, words }: { locale: Locale; words: Words }) {
   const stood = useRef(query);
   // What is being typed, before the scripts are up or while an answer is on its way, stays.
   useEffect(() => {
-    if (stood.current !== query && field.current !== document.activeElement) field.current!.value = query;
+    const typing = field.current === document.activeElement && field.current!.value !== stood.current;
+    if (stood.current !== query && !typing) field.current!.value = query;
     stood.current = query;
   }, [query]);
   useEffect(() => {

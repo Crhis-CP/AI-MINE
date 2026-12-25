@@ -21,6 +21,7 @@ import { lawWords } from "../laws/words.ts";
 import { useAsked } from "../lib/asked.ts";
 import { held } from "../lib/held.ts";
 import { readSite } from "../lib/api.server.ts";
+import { useUnanswered } from "../lib/last-read.ts";
 import { pageMeta, siteAddress } from "../lib/meta.ts";
 import { withoutFilters } from "../feed/address.ts";
 import { DayList, Pagination } from "../feed/days.tsx";
@@ -198,6 +199,7 @@ export default function AllPage({ loaderData }: Route.ComponentProps) {
   const list = useRef<HTMLDivElement>(null);
   const to = (path: string) => localizedPath(path, locale);
   const narrowed = isNarrowed(params);
+  const unanswered = useUnanswered();
   const clear = narrowed && (
     <Link to={to(withoutFilters("/all", asked))} onClick={toFilters} className={TEXT_BUTTON}>
       {words.clearAll}
@@ -307,7 +309,8 @@ export default function AllPage({ loaderData }: Route.ComponentProps) {
                   />
                 )
               )}
-              <span className="num">{fill(words.foundCount, { count: feed.total })}</span>
+              {/* How many another choice found says nothing about this one. */}
+              {!unanswered && <span className="num">{fill(words.foundCount, { count: feed.total })}</span>}
             </div>
           )}
           {feed.cards.length > 0 ? (
