@@ -4,7 +4,7 @@ import { attachSourcePolicies } from "./reader-context.ts";
 import { originalPostAdmissionCondition, selectedCondition, confirmedSelected, readPublicStoryDirectory, publicTimeMetadata } from "./items.ts";
 import { readHistoricalBackground } from "./historical-background.ts";
 import { publicHeatSeries, publicHeatSeriesMany } from "../events/participation-read.ts";
-import { attachRepresentativePriority, pickRepresentative } from "./representative.ts";
+import { pickRepresentative } from "./representative.ts";
 import type { z } from "zod";
 import type { V3EventsQuery } from "@amp/contracts/http/v3";
 import { addDays, beijingMidnight } from "@amp/contracts/time";
@@ -76,6 +76,7 @@ interface ReportRow extends LineReport {
   selected: boolean;
   score: number | null;
   body_mode: string;
+  representative_priority: number;
   timeline_at: Date;
   at: Date;
   source_id: string;
@@ -100,7 +101,7 @@ async function storyReports(storyId: number, now: Date): Promise<ReportRow[]> {
     SELECT DISTINCT ON (p.article_id) p.article_id AS id, p.title, p.original_title, p.summary,
       CASE WHEN s.site_fulltext THEN p.source_excerpt END AS source_excerpt, p.url, (${confirmedSelected()}) AS selected, p.score, p.body_mode, p.timeline_at,
       coalesce(p.published_at, p.discovered_at) AS at, p.first_public_at, s.id AS source_id, s.name AS source_name, s.kind AS source_kind,
-      p.first_party, f.public_id AS fact_public_id, f.id AS fact_id,p.is_original_post,p.x_post->>'summaryKind' AS post_summary_kind
+      p.first_party, f.public_id AS fact_public_id, f.id AS fact_id,p.is_original_post,p.x_post->>'summaryKind' AS post_summary_kind,p.representative_priority
     FROM facts f JOIN fact_articles fa ON fa.fact_id = f.id JOIN publications p ON p.article_id = fa.article_id
     JOIN sources s ON s.id = p.source_id
     WHERE f.story_id = ${storyId} AND p.visibility = 'public' AND ${originalPostAdmissionCondition()} AND s.participation_mode = 'editorial'
@@ -114,7 +115,7 @@ async function storyReports(storyId: number, now: Date): Promise<ReportRow[]> {
   }
   const dates = await publicTimeMetadata(rows.map((row) => row.id));
   for (const row of rows) row.sourceTime = dates.get(row.id)?.sourceTime ?? null;
-  return attachRepresentativePriority(rows);
+  return rows;
 }
 
 function reportView(r: ReportRow): StoryReportView {

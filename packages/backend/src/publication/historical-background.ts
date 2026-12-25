@@ -11,7 +11,7 @@ import type { z } from "zod";
 import { foldMention, mentionByFold } from "./mentions.ts";
 import { publicMaterialVersions } from "../content/grouping.ts";
 import { newsRelationMaterials } from "../content/materials.ts";
-import { publicProcessingAllowed, evaluateSourcePolicy, lockCurrentSourcePolicies } from "../sources/permission-store.ts";
+import { lockCurrentSourcePolicies, publicSummaryAllowed, type PublicSourcePolicy } from "../sources/permission-store.ts";
 import { sql, type Db, type Tx } from "../db.ts";
 import { fetchItemsByIds, publicTimeMetadata, type ItemRow } from "./items.ts";
 
@@ -45,7 +45,6 @@ export const extractHistoricalAnchors: HistoricalAnchorExtractor = (original) =>
     }
   return result;
 };
-const resource = (row: ItemRow) => ({ url: row.url, document_type: null, attachment: false });
 async function current(ids: string[], db: Db) {
   const rows = await fetchItemsByIds(ids, db),
     versions = await publicMaterialVersions(ids, db);
@@ -56,8 +55,7 @@ async function current(ids: string[], db: Db) {
   );
   const result = new Map<string, { row: ItemRow; binding: Binding }>();
   for (const m of versions) {
-    const row = rows.get(m.id),
-      version = (row?.source_policy as { permission_version?: number } | undefined)?.permission_version;
+    const row = rows.get(m.id);
     if (
       row?.channel !== "news" ||
       row.visibility !== "public" ||
@@ -67,17 +65,8 @@ async function current(ids: string[], db: Db) {
       (row.selected && (!row.visible_after || row.visible_after.getTime() > Date.now()))
     )
       continue;
-    if (!version || !(await publicProcessingAllowed(row.source_id, resource(row), Date.now(), db))) continue;
-    if (
-      (
-        await evaluateSourcePolicy(
-          { source_id: row.source_id, expected_permission_version: version, lane: "news", capability: "public_summary", resource: resource(row) },
-          Date.now(),
-          db,
-        )
-      ).decision !== "allow"
-    )
-      continue;
+    // fetchItemsByIds attached the source's public permission in this same read.
+    if (!publicSummaryAllowed((row.source_policy ?? null) as PublicSourcePolicy | null, row.url)) continue;
     if (typeof m.source_date_version !== "string" || !/^(0|[1-9]\d*)$/.test(m.source_date_version)) continue;
     const binding = HistoricalMaterialBinding.safeParse({
       articleId: m.id,

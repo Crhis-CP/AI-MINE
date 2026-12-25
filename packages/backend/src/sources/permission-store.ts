@@ -117,12 +117,10 @@ export async function readCurrentPublicPolicies(sourceIds: string[], db: Db = sq
 export type PublicSourcePolicy = z.infer<typeof PublicPolicy>;
 type Resource = z.infer<typeof EvaluateSourcePolicyInputSchema>["resource"];
 
-/** Only the minimum eligibility projection is readable here, never the private processing permission evidence. */
-export async function publicProcessingAllowed(sourceId: string, resource: Resource, now = Date.now(), db: Db = sql) {
-  return publicProcessingAllowedBy(await readCurrentPublicPolicy(sourceId, db), resource, now);
-}
-
-/** The same check over a projection the caller already read in this request (one consistent permission read for a whole list). */
+/**
+ * Whether the source's material may be processed at all, by the public projection the caller already read in this request
+ * (one consistent permission read for a whole list), never by the private evidence.
+ */
 export function publicProcessingAllowedBy(policy: PublicSourcePolicy | null, resource: Resource, now = Date.now()) {
   if (
     policy?.processing?.decision !== "allow" ||
@@ -252,6 +250,14 @@ export function evaluatePublicSourcePolicy(published: PublicSourcePolicy | null,
   if (!publicPurposes.some((purpose) => purpose === input.capability)) throw new Error("Only public purposes are decided from the public projection");
   if (published && published.source_id !== input.source_id) throw new Error("Public source policy belongs to another source");
   return decide(input, null, published, now);
+}
+
+/** Whether an address of the source may be processed and its summary shown, as reports linked to each other need. */
+export function publicSummaryAllowed(policy: PublicSourcePolicy | null, url: string, now = Date.now()): boolean {
+  if (!policy) return false;
+  const resource = { url, attachment: false, document_type: null },
+    question = { source_id: policy.source_id, lane: "news", capability: "public_summary", expected_permission_version: policy.permission_version, resource };
+  return publicProcessingAllowedBy(policy, resource, now) && evaluatePublicSourcePolicy(policy, question, now).decision === "allow";
 }
 
 function decide(input: Question, full: SourcePolicy | null, published: PublicSourcePolicy | null, now?: number): SourcePolicyEvaluation {

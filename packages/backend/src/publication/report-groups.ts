@@ -8,7 +8,7 @@ import {
   type ReportGroupProjector,
 } from "@amp/contracts/site";
 import { publicMaterialVersions } from "../content/grouping.ts";
-import { evaluatePublicSourcePolicy, publicProcessingAllowedBy, type PublicSourcePolicy } from "../sources/permission-store.ts";
+import { publicSummaryAllowed, type PublicSourcePolicy } from "../sources/permission-store.ts";
 import { sourceParticipationModes } from "../sources/store.ts";
 import { sql, type Db } from "../db.ts";
 import { stableJson } from "../lib/ids.ts";
@@ -133,18 +133,7 @@ export async function timedReportMemberships(ids: string[], db: Db = sql, now = 
       continue;
     }
     // membershipRows attached each source's public permission in this same read; checking against it costs no query per member.
-    const policy = row.source_policy as PublicSourcePolicy | null;
-    const resource = { url: row.url, attachment: false, document_type: null };
-    valid.set(
-      id,
-      !!policy?.permission_version &&
-        publicProcessingAllowedBy(policy, resource, now.getTime()) &&
-        evaluatePublicSourcePolicy(
-          policy,
-          { source_id: row.source_id, lane: "news", capability: "public_summary", expected_permission_version: policy.permission_version, resource },
-          now.getTime(),
-        ).decision === "allow",
-    );
+    valid.set(id, publicSummaryAllowed(row.source_policy as PublicSourcePolicy | null, row.url, now.getTime()));
   }
   const matches = (binding: ReportMaterialBinding, publicationRevision: number) => {
     const row = rows.get(binding.articleId),

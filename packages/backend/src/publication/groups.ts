@@ -28,7 +28,7 @@ import type { DevelopmentsResponse, GroupReportsResponse, ReportGroupCandidateRe
 import { sql, type Db } from "../db.ts";
 import { decodeCursor, encodeCursor, InvalidCursorError, queryBinding } from "../lib/cursor.ts";
 import { shortHash } from "../lib/ids.ts";
-import { attachRepresentativePriority, pickRepresentative } from "./representative.ts";
+import { pickRepresentative } from "./representative.ts";
 import type { ReportPublicationChange } from "@amp/contracts/jobs";
 import { addDays, beijingDate, beijingTime, beijingMidnight, isValidDate } from "@amp/contracts/time";
 import { publicSourceTime, CURRENT_SOURCE_TIME } from "./source-time.ts";
@@ -145,10 +145,12 @@ export async function loadDevelopments(q: DevelopmentsQuery, now = new Date()): 
   const admissionAffected = (await originalPostAffectedStories([story.id])).has(story.id);
   const matchers = readMatcherValues(q.tag, q.topicTags, []);
   const filters = sql`${channelCondition(q.channel)} ${categoryCondition(q.category)} ${tagCondition(matchers)} ${topicCondition(matchers)}`;
-  type Member = Pick<ItemRow, "source_id" | "id" | "fact_id" | "first_party" | "body_mode" | "score" | "timeline_at" | "sort_at">;
+  type Member = Pick<ItemRow, "source_id" | "id" | "fact_id" | "first_party" | "body_mode" | "score" | "timeline_at" | "sort_at"> & {
+    representative_priority: number;
+  };
   const scope = q.scope === "all" ? sql`${listedCondition(now)} AND p.eligible ${browseFloorCondition(true)}` : selectedCondition(now);
   const selected = await sql<Member[]>`
-    SELECT p.article_id AS id, p.source_id, p.fact_id, p.first_party, p.body_mode, p.score, p.timeline_at, p.sort_at
+    SELECT p.article_id AS id, p.source_id, p.fact_id, p.first_party, p.body_mode, p.score, p.timeline_at, p.sort_at, p.representative_priority
     FROM publications p WHERE p.story_id = ${story.id} AND ${scope} ${filters}`;
   if (selected.length === 0) return { kind: "not_found" };
   // The story page's line: a fact split off for a copy of another fact's report is that development, not a second one.
@@ -166,7 +168,6 @@ export async function loadDevelopments(q: DevelopmentsQuery, now = new Date()): 
     const rows = [...new Map(reported.filter((r) => development(r.fact_id) === fact).map((r) => [r.id, r])).values()];
     counts.set(fact, foldCopies(rows).length);
   }
-  await attachRepresentativePriority(selected);
   const byFact = new Map<number, Member[]>();
   for (const r of selected) if (r.fact_id !== null) byFact.set(development(r.fact_id), [...(byFact.get(development(r.fact_id)) ?? []), r]);
   if (byFact.size === 0) return { kind: "not_found" };

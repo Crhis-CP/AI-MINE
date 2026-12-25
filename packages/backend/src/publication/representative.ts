@@ -1,23 +1,10 @@
 import { entityIdentity } from "../editorial/vocabulary.ts";
-import { sql, type Db } from "../db.ts";
 
 export interface RepresentativeIdentity {
   source_tier: string;
   publisher_role: string | null;
   owner_entity_id: string | null;
   fact_subject: string | null;
-}
-
-/** Reader processes use the published priority, never private source configuration. */
-export async function attachRepresentativePriority<T extends { id?: string; article_id?: string }>(rows: T[], db: Db = sql) {
-  const ids = rows.map((r) => r.article_id ?? r.id ?? "").filter(Boolean);
-  const values = ids.length
-    ? await db<
-        { article_id: string; representative_priority: number }[]
-      >`SELECT article_id,representative_priority FROM publications WHERE article_id=ANY(${ids}::text[])`
-    : [];
-  const priorities = new Map(values.map((r) => [r.article_id, r.representative_priority]));
-  return rows.map((r) => Object.assign(r, { representative_priority: priorities.get(r.article_id ?? r.id ?? "") ?? 3 }));
 }
 
 export function representativePriority(row: Partial<RepresentativeIdentity> & { representative_priority?: number }): number {
