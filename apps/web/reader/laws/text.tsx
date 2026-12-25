@@ -468,13 +468,13 @@ export function TextSection({ url, text, className }: { url: string; text: LawTe
       target = changed.find(({ dataset }) => Number(dataset.change) >= article) ?? null;
       top = Math.max(top, under);
     } else if (at) for (let row = at.row; row >= 0 && !target; row--) target = document.getElementById(blockId(paragraphs.current[row]!.block_id));
-    if (target || stuck) {
-      const to = window.scrollY + (target ? target.getBoundingClientRect().top - top : text.getBoundingClientRect().top - under);
-      // A shorter text ends the page sooner: the switch stays under the finger all the same.
-      const short = to + window.innerHeight - document.documentElement.scrollHeight;
-      if (short > 0) text.style.minHeight = `${text.offsetHeight + short}px`;
-      window.scrollTo({ top: to, behavior: "instant" });
-    }
+    // Until it stands at the top of the screen, it is the switch itself that stays where it is, for the next press.
+    const moved = !stuck ? foot() - under : target ? target.getBoundingClientRect().top - top : text.getBoundingClientRect().top - under;
+    const to = window.scrollY + moved;
+    // A shorter text ends the page sooner: the switch stays under the finger all the same.
+    const short = to + window.innerHeight - document.documentElement.scrollHeight;
+    if (short > 0) text.style.minHeight = `${text.offsetHeight + short}px`;
+    window.scrollTo({ top: to, behavior: "instant" });
     left.current = at && changed.length ? { at, change: atTop(text, under)?.row ?? 0 } : null;
     arrive(text.parentElement);
   };
