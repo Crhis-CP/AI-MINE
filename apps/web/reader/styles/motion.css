@@ -25,7 +25,7 @@
    that can be pressed dims, whether or not a page thought of it. A link keeps its answer until the page it leads to is
    there (`data-going`, parts/link.tsx). */
 @layer base {
-  :where(a[href], button, summary, label:has(> input)) {
+  :where(a[href], button, summary, label:has(> input, > select)) {
     transition:
       opacity var(--move) ease,
       color var(--quick) ease,
