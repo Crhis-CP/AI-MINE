@@ -10,7 +10,10 @@ import { recordPolicyOriginal } from "../modules/policy/backend/core/originals.t
 import { runPolicyFulltext } from "../modules/policy/backend/domain/fulltext-runtime.ts";
 import { setPolicyProcessingPaused } from "../modules/policy/backend/core/processing-control.ts";
 import { runPolicyInterpretation, loadPolicyInterpretation } from "../modules/policy/backend/domain/interpretation-runtime.ts";
+import { interpretingProgram } from "../modules/policy/backend/pipeline/exam/program.ts";
 import { sha256 } from "../packages/backend/src/lib/ids.ts";
+import { asAnotherProgram, askedOtherwise } from "./policy-another-program.ts";
+import { lookedAt } from "./policy-automation-fixture.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
 
 const root = await initializeDb("test");
@@ -50,7 +53,7 @@ const profile = { bodySelector: "article", attachmentSelector: null, maxBytes: 2
 async function fixture(count = 1) {
   // No digits in the ID: it is quoted in the provisions, and a number there would found one of ours.
   const sourceId = `interpret-${tag().replace(/\d/g, (d) => "abcdefghij"[Number(d)]!)}`,
-    url = `https://source.invalid/${sourceId}`;
+    url = `https://source.invalid/laws/${sourceId}`;
   await sql`INSERT INTO sources(id,name,kind,lane,enabled) VALUES(${sourceId},${sourceId},'external','policy',false)`;
   await grantDateFixture(sourceId, [url]);
   const value = {
@@ -77,8 +80,9 @@ async function fixture(count = 1) {
       },
     ],
   };
-  const original = await recordPolicyOriginal(value),
-    fulltext = await runPolicyFulltext(original.expressionId, profile, { root, maxRequests: 1000 });
+  const original = await recordPolicyOriginal(value);
+  await lookedAt(value, original);
+  const fulltext = await runPolicyFulltext(original.expressionId, profile, { root, maxRequests: 1000 });
   assert.equal(fulltext.status, "program_validated");
   assert.ok("runId" in fulltext);
   return { sourceId, original, runId: fulltext.runId, value };
@@ -186,6 +190,31 @@ test("a reply nobody can use is asked for once more and never bought a third tim
   alter = (input, output) => (input.phase === "interpret" && !input.again ? "not-json" : output);
   assert.equal((await run(next.runId)).status, "semantic_verified");
   assert.deepEqual(phases(at), ["interpret", "interpret", "verify", "headline", "verify_headline"]);
+});
+
+test("of what another program made only the replies count: they are read anew, and only what is put differently is paid for", async () => {
+  const f = await fixture(3),
+    before = requests.length,
+    own = await run(f.runId);
+  assert.ok("candidate" in own);
+  assert.deepEqual(phases(before), ["interpret", "verify", "headline", "verify_headline"]);
+  await asAnotherProgram(f.runId, (output) => ({
+    ...output,
+    document: { ...output.document, known: ["旧程序读出的事"] },
+    candidate: { ...output.candidate, items: [] },
+  }));
+  const loaded = await loadPolicyInterpretation(f.runId);
+  assert.equal(loaded?.contentHash, own.contentHash, "told what this program reads in the text, and made of the replies by itself");
+  assert.equal(requests.length, before + 4);
+
+  await askedOtherwise(f.runId);
+  assert.equal(await loadPolicyInterpretation(f.runId), null, "a page is made without asking");
+  const again = await run(f.runId);
+  assert.ok("candidate" in again);
+  assert.deepEqual(phases(before + 4), ["verify"]);
+  assert.deepEqual([again.candidate, again.program], [own.candidate, interpretingProgram()]);
+  assert.equal((await loadPolicyInterpretation(f.runId))?.contentHash, again.contentHash);
+  assert.equal(requests.length, before + 5);
 });
 
 test("missing usage does not erase valid proof; missing provider identity remains missing evidence", async () => {

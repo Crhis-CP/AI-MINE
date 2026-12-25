@@ -6,7 +6,7 @@
 import { config } from "@amp/backend/config";
 import { type Db, sql } from "@amp/backend/db";
 import { sha256, stableJson } from "@amp/backend/lib/ids";
-import { RuntimeControlPaused, RuntimeControlStale, runtimeControlSnapshot } from "@amp/backend/operations/lane-controls";
+import { RuntimeControlPaused, type RuntimeControlSnapshot, RuntimeControlStale, runtimeControlSnapshot } from "@amp/backend/operations/lane-controls";
 import {
   recogniseDocument,
   recognisedPages,
@@ -138,8 +138,7 @@ export async function recogniseOriginal(
   options: { root: AbortSignal; maxRequests: number; mainOnly?: boolean },
 ): Promise<RecognitionRun> {
   validateProfile(profile);
-  let requests = 0;
-  const at = (status: RecognitionRun["status"]): RecognitionRun => ({ status, requests });
+  const at = (status: RecognitionRun["status"]): RecognitionRun => ({ status, requests: 0 });
   if (!config.modelCallsEnabled || !(await recognitionConfigured())) return at("needs_configuration");
   const snapshot = await readPolicyOriginal(expressionId);
   if (!snapshot) return at("stale");
@@ -158,11 +157,36 @@ export async function recogniseOriginal(
   const [control, runtimeControl] = [await processingControl(expressionId), await runtimeControlSnapshot("policy", ["processing"])];
   if (control.paused || runtimeControl.paused) return at("paused");
   const run = { snapshot, expressionId, controlVersion: control.version, runtimeControl };
+  return recogniseFiles(waiting, {
+    ...options,
+    runtimeControl,
+    of: { sourceId: snapshot.sourceId, policyId: snapshot.versionId },
+    current: () => withCurrentPolicyOriginal(run, async () => {}),
+  });
+}
 
+/**
+ * Sends each file in the ways it is still to be read, within the pages of a day. The policy exam has its own originals
+ * read here as well: they belong to no document of the site, so there is nothing that could change before one is sent.
+ */
+export async function recogniseFiles(
+  files: readonly { hash: string; body: Uint8Array }[],
+  options: {
+    root: AbortSignal;
+    maxRequests: number;
+    runtimeControl: RuntimeControlSnapshot;
+    of?: { sourceId: string; policyId: string };
+    /** Throws when a file is no longer what it was, or may no longer be read. */
+    current?: () => Promise<void>;
+  },
+): Promise<RecognitionRun> {
+  const { runtimeControl } = options;
+  let requests = 0;
+  const at = (status: RecognitionRun["status"]): RecognitionRun => ({ status, requests });
   const held = new Set<(typeof HOLDS)[number]>();
   let outages = 0;
   try {
-    for (const { hash, body } of waiting)
+    for (const { hash, body } of files)
       for (;;) {
         const now = (await standings([hash])).get(hash)!;
         if ("known" in now) break;
@@ -174,15 +198,14 @@ export async function recogniseOriginal(
         if (requests >= options.maxRequests) return at("partial");
         try {
           const { receiptId, attemptId, pages, inputTokens } = await recogniseDocument({ sha256: hash, body }, now.next, {
-            sourceId: snapshot.sourceId,
-            policyId: snapshot.versionId,
+            ...options.of,
             runtimeControl,
             pagesAtMost: pagesAtMost(body, now.next),
             mayBegin: async (db) => {
               if ((await recognisedPages(db)) + RECOGNITION_MAX_PAGES > RECOGNISED_PAGES_PER_DAY) throw new DayIsFull();
             },
             beforeRequest: async () => {
-              await withCurrentPolicyOriginal(run, async () => {});
+              await options.current?.();
               requests++;
             },
           });

@@ -13,6 +13,7 @@ import { sourceTargetOriginalEvidence } from "../modules/policy/backend/core/tar
 import { installPolicyQualityRelease } from "../modules/policy/backend/domain/quality.ts";
 import { resumePolicyAfterReceipt } from "../modules/policy/backend/domain/receipt-recovery.ts";
 import { sourceTargets } from "../modules/site-admin/backend/target-catalogue.ts";
+import { namedDocument } from "./policy-named-document.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
 
 // The receipt resume, the quality-expiry alert and the originals column of the source coverage table moved from engine
@@ -33,19 +34,25 @@ const withPolicy = async <T>(run: () => Promise<T>) => {
     installModules(previous);
   }
 };
-const policyRequest = (sourceId: string, materialId: string) => ({
-  lane: "policy",
-  manifest: { materials: [{ source_id: sourceId, material_id: materialId, revision: 1 }] },
-});
+const policyRequest = (version: string) => ({ lane: "policy", usage_object: { kind: "policy", id: version } });
 const workflowStatus = async (sourceId: string, materialId: string) =>
   (await sql`SELECT stage,status,reason FROM policy.material_workflows WHERE source_id=${sourceId} AND material_id=${materialId}`)[0];
 
-test("a released policy receipt resumes its workflow through the module hook exactly as the engine forward did", async () => {
-  const source = "hook-receipt";
-  await sql`INSERT INTO policy.material_workflows(source_id,material_id,material_revision,stage,status)
-    VALUES(${source},'blocked',1,'fulltext','blocked_unknown'),(${source},'waiting',1,'interpret','waiting_receipt'),
-      (${source},'paused',1,'fulltext','paused'),(${source},'direct',1,'fulltext','blocked_unknown')`;
-  const receipt = (materialId: string) => ({ purpose: "policy_fulltext", subject: `policy:${materialId}@1`, request: policyRequest(source, materialId) });
+test("a released policy receipt resumes the workflow of its document through the module hook exactly as the engine forward did", async () => {
+  const source = "hook-receipt",
+    versions = new Map<string, string>();
+  for (const [name, stage, status] of [
+    ["blocked", "acquire", "blocked_unknown"],
+    ["waiting", "interpret", "waiting_receipt"],
+    ["paused", "fulltext", "paused"],
+    ["direct", "fulltext", "blocked_unknown"],
+  ] as const) {
+    const { version, expression } = await namedDocument(name);
+    versions.set(name, version);
+    await sql`INSERT INTO policy.material_workflows(source_id,material_id,material_revision,expression_id,stage,status)
+      VALUES(${source},${name},1,${expression},${stage},${status})`;
+  }
+  const receipt = (name: string) => ({ purpose: "policy_fulltext", subject: `policy:${name}@1`, request: policyRequest(versions.get(name)!) });
 
   // No module installed: nothing resumes and nothing throws (a process that skips installModules loses only this part).
   installModules([]);
@@ -59,11 +66,14 @@ test("a released policy receipt resumes its workflow through the module hook exa
     assert.equal(await emitReceiptReleased({ purpose: "group_article", subject: "article:x@1", request: { lane: "news" } }, sql), false);
     assert.equal(await emitReceiptReleased({ purpose: "policy_fulltext", subject: null, request: null }, sql), false);
   });
-  // The same rows the module function writes when called directly (the old forward's behaviour).
-  assert.equal(await resumePolicyAfterReceipt(policyRequest(source, "direct"), sql), true);
-  const direct = await workflowStatus(source, "direct");
-  for (const materialId of ["blocked", "waiting"]) assert.deepEqual(await workflowStatus(source, materialId), direct);
-  assert.deepEqual(direct, { stage: "acquire", status: "pending", reason: "请求恢复后重新核对原件与处理权限" });
+  // The module function called directly does the same. One that waits goes on at its step, one at rest from the first.
+  assert.equal(await resumePolicyAfterReceipt(policyRequest(versions.get("direct")!), sql), true);
+  for (const [materialId, stage] of [
+    ["blocked", "triage"],
+    ["waiting", "interpret"],
+    ["direct", "fulltext"],
+  ] as const)
+    assert.deepEqual(await workflowStatus(source, materialId), { stage, status: "pending", reason: "请求核对过了，用存档接着处理" });
   assert.equal((await workflowStatus(source, "paused")).status, "paused");
 });
 

@@ -14,8 +14,9 @@ import { advancePolicyMaterial, readPolicyWorkflow, type PolicyAutomationPorts }
 import { capturePolicyMaterial } from "../modules/policy/backend/domain/capture.ts";
 import { publishPolicyPublication } from "../modules/policy/backend/publication/policies-publish.ts";
 import { ensurePolicyQueues, policyQueues } from "../modules/policy/backend/jobs.ts";
+import { asAnotherProgram } from "./policy-another-program.ts";
 import { answer } from "./policy-automation-provider.ts";
-import { fixture as automationFixture } from "./policy-automation-fixture.ts";
+import { fixture as automationFixture, lookedAt } from "./policy-automation-fixture.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
 
 const root = await initializeDb("test");
@@ -51,7 +52,7 @@ const FIRST = ["fulltext", "interpret", "verify", "headline", "verify_headline"]
 
 async function policyDocument(paragraphs: (id: string) => string[], language = "en") {
   const sourceId = `cost-${tag()}`,
-    url = `https://source.invalid/${sourceId}`;
+    url = `https://source.invalid/laws/${sourceId}`;
   await sql`INSERT INTO sources(id,name,kind,lane,enabled) VALUES(${sourceId},${sourceId},'external','policy',false)`;
   await grantDateFixture(sourceId, [url]);
   const value = {
@@ -75,6 +76,7 @@ async function policyDocument(paragraphs: (id: string) => string[], language = "
       resources: [{ ...value.resources[0]!, body: Buffer.from(`${outside}<article>${lines.map((line) => `<p>${line}</p>`).join("")}</article>`) }],
     });
     head = record.revisionId;
+    await lookedAt({ ...value, officialTitle }, record);
     return record;
   };
   const first = await revise(paragraphs(sourceId));
@@ -113,7 +115,7 @@ test("an amendment pays for the translation of its changed paragraph only and is
   before = requests.length;
   const v2 = await processRevision(doc.expressionId);
   assert.equal(v2.interpretation.status, "semantic_verified");
-  assert.deepEqual(since(before), FIRST);
+  assert.deepEqual(since(before), FIRST.slice(0, 3), "the provider here tells the same of both rates: a headline of these statements is no new question");
   const [translation, interpret] = requests.slice(before);
   assert.deepEqual(
     translation.parts.map((p: Payload) => p.source),
@@ -128,7 +130,6 @@ test("an amendment pays for the translation of its changed paragraph only and is
   assert.equal(interpret.document.title, "Synthetic Royalty Regulation");
   assert.deepEqual(interpret.already_told, []);
   assert.ok("candidate" in v2.interpretation);
-  assert.equal(v2.interpretation.basis, null);
   const { items } = v2.interpretation.candidate;
 
   // A new revision whose provisions are all unchanged (only bytes outside the body differ): zero model calls.
@@ -138,14 +139,18 @@ test("an amendment pays for the translation of its changed paragraph only and is
   assert.equal(v3.interpretation.status, "semantic_verified");
   assert.deepEqual(since(before), [], "unchanged recrawl: no translation, interpretation or verification call");
   assert.ok("candidate" in v3.interpretation);
-  assert.deepEqual([v3.interpretation.basis, v3.interpretation.candidate.items], [v2.fulltext.runId, items]);
-  assert.equal(v3.interpretation.modelEvidenceComplete, true, "what is taken over keeps the physical evidence of the receipts behind it");
-  const again = await loadPolicyInterpretation(v3.fulltext.runId);
-  assert.deepEqual([again?.basis, again?.contentHash], [v2.fulltext.runId, v3.interpretation.contentHash], "and is the same when it is loaded");
-  const former = await loadPolicyInterpretation(v2.fulltext.runId).catch(() => null);
-  assert.ok(former === null || former.basis === null, "the one it was taken from never leans on it");
+  assert.deepEqual(v3.interpretation.candidate.items, items);
+  assert.equal(v3.interpretation.modelEvidenceComplete, true, "a reply given to another archive of the same words keeps its physical evidence");
+  assert.equal((await loadPolicyInterpretation(v3.fulltext.runId))?.contentHash, v3.interpretation.contentHash, "and is the same when it is loaded");
 
-  // The same words under another title: what was made for the old one is not taken over.
+  // Interpreted by an earlier program, it is interpreted by today's from the replies that were bought for the archive before.
+  await asAnotherProgram(v3.fulltext.runId);
+  before = requests.length;
+  const anew = await processRevision(doc.expressionId);
+  assert.ok("candidate" in anew.interpretation);
+  assert.deepEqual([anew.interpretation.status, anew.interpretation.candidate.items, since(before)], ["semantic_verified", items, []]);
+
+  // The same words under another title are another question.
   await doc.revise(lines(7, doc.sourceId), "", "Synthetic Royalty and Reports Regulation");
   before = requests.length;
   const v4 = await processRevision(doc.expressionId);

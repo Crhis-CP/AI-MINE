@@ -18,6 +18,7 @@ import {
   discoverPolicyWorkflows,
   queueNewsLinkedMaterial,
   duePolicyWorkflows,
+  NOT_ITS_TURN,
   policyWorkflowFailed,
   readPolicyWorkflow,
   POLICY_STAGES,
@@ -77,8 +78,6 @@ export async function sweepPolicyMaterials() {
   }
   return { ...discovery, enqueued, news: "materials" in news ? { ...news, materials: news.materials.length } : news };
 }
-/** Nothing is wrong with the site: its pace is kept, or its list is read first. */
-const NOT_ITS_TURN = new Set(["host_pacing", "directory_scan_pending"]);
 /**
  * When a deferred document is asked for again. A site that does not answer is asked less and less often, after half the
  * time this run has waited and at most a day, instead of every minute for every document.

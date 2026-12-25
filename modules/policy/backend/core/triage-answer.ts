@@ -3,13 +3,18 @@
  * publication and the re-gate read them without importing the old pipeline. Buying an answer stays in domain/triage.ts.
  */
 import { sql, type Db } from "@amp/backend/db";
+import { promptVersion } from "@amp/backend/editorial/prompts";
 import type { PolicyTheme, Policy } from "@amp/contracts/http/public";
 import type { z } from "zod";
 import { POLICY_THEME_LABELS } from "../reader-copy.ts";
 import { readCachedPolicyText } from "./provision-store.ts";
 import { gateDocument, type InstrumentGateResult } from "./instrument-gate.ts";
 import { readPolicyMetadataObservation } from "./metadata.ts";
+import { WRITTEN_ANEW } from "./quality-binding.ts";
 
+export const TRIAGE_PROMPT = "policy-triage";
+/** What the 初筛 is asked now; an answer is kept under it. */
+export const triageRecipe = () => `policy-triage-2/${WRITTEN_ANEW}/${promptVersion(TRIAGE_PROMPT)}`;
 /** Lowest importance that goes on to the complete interpretation (fulltext, interpret, verify). */
 export const TRIAGE_COMPLETE_FROM = 3;
 
@@ -68,14 +73,17 @@ export const triageWantsComplete = (triage: TriageResult | null) =>
   !triage || triage.verdict === "uncertain" || (triage.verdict === "mining_instrument" && (triage.importance ?? 0) >= TRIAGE_COMPLETE_FROM);
 
 /**
- * The newest stored answer for a revision under any recipe: what publication and routing use, so a prompt change does
- * not drop every decision back to the keyword gate until each revision is triaged again.
+ * The answer that publication and routing go by, and the receipt behind it: that of today's recipe, also where a later
+ * one has been taken back since. Until the revision has one it is the newest of any other, so that a changed prompt does
+ * not drop every decision back to the keyword gate.
  */
-export async function readLatestPolicyTriage(revisionId: string, db: Db = sql): Promise<TriageResult | null> {
-  const [row] = await db<{ result: TriageResult }[]>`
-    SELECT result FROM policy.triage_results WHERE revision_id=${revisionId} ORDER BY created_at DESC,recipe DESC LIMIT 1`;
-  return row?.result ?? null;
+export async function decidingPolicyTriage(revisionId: string, db: Db = sql): Promise<{ result: TriageResult; receiptId: number | null } | null> {
+  const [row] = await db<{ result: TriageResult; receipt_id: string | null }[]>`SELECT result,receipt_id FROM policy.triage_results
+    WHERE revision_id=${revisionId} ORDER BY recipe=${triageRecipe()} DESC,created_at DESC,recipe DESC LIMIT 1`;
+  return row ? { result: row.result, receiptId: row.receipt_id === null ? null : Number(row.receipt_id) } : null;
 }
+export const readLatestPolicyTriage = async (revisionId: string, db: Db = sql): Promise<TriageResult | null> =>
+  (await decidingPolicyTriage(revisionId, db))?.result ?? null;
 
 /** The keyword gate for an archived revision, read the same way publication reads it. */
 export async function keywordGate(input: { expressionId: string; revisionId: string; sourceId: string }) {
@@ -97,13 +105,14 @@ export type TriagedRevision = {
   triage: TriageResult;
 };
 /**
- * Every current workflow revision with a stored answer, beside the keyword gate's reading of it (for the shadow report),
+ * Every current workflow revision with the answer that decides, beside the keyword gate's reading of it (for the shadow report),
  * and how many revisions wait in the triage stage. Read-only.
  */
 export async function listTriagedRevisions(): Promise<{ revisions: TriagedRevision[]; waiting: number }> {
   const rows = await sql<{ source_id: string; material_id: string; expression_id: string; revision_id: string; result: TriageResult | null }[]>`
     SELECT w.source_id,w.material_id,w.expression_id,w.document_revision_id AS revision_id,
-      (SELECT t.result FROM policy.triage_results t WHERE t.revision_id=w.document_revision_id ORDER BY t.created_at DESC,t.recipe DESC LIMIT 1) AS result
+      (SELECT t.result FROM policy.triage_results t WHERE t.revision_id=w.document_revision_id
+        ORDER BY t.recipe=${triageRecipe()} DESC,t.created_at DESC,t.recipe DESC LIMIT 1) AS result
     FROM policy.material_workflows w WHERE w.expression_id IS NOT NULL AND w.document_revision_id IS NOT NULL
     ORDER BY w.source_id,w.material_id`;
   const [waiting] = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM policy.material_workflows WHERE stage='triage'`;

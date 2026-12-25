@@ -69,8 +69,10 @@ export async function archivedPolicyDocument(revisionId: string): Promise<Observ
     configured = source && policyProfile(source);
   return source && configured ? told(row.metadata, source.config, configured.profile) : asPrinted(row.metadata, {});
 }
-/** Trusted private getter; only program-captured observations tied to real material rows are returned. */
-export async function readPolicyMetadataObservation(expressionId: string): Promise<ObservedPolicyDocument | null> {
+/** The last look at the page of a document that brought it, where its source still has the settings and the permission of then. */
+async function observationInForce(
+  expressionId: string,
+): Promise<{ metadata: PolicyMetadataObservation; config: Record<string, unknown>; profile: PolicyAutomationProfile } | null> {
   const [row] = await sql<
     {
       metadata: PolicyMetadataObservation;
@@ -131,13 +133,21 @@ export async function readPolicyMetadataObservation(expressionId: string): Promi
     capability: "store_metadata",
     resource: { url: metadata.officialUrl, document_type: metadata.documentType, attachment: false },
   });
-  if (allowed.decision !== "allow") return null;
+  return allowed.decision === "allow" ? { metadata, config: source.config, profile: configured.profile } : null;
+}
+/** Whether a document can be shown as it is archived; otherwise its page has to be had again first. */
+export const pageStands = async (expressionId: string): Promise<boolean> => (await observationInForce(expressionId)) !== null;
+/** Trusted private getter; only program-captured observations tied to real material rows are returned. */
+export async function readPolicyMetadataObservation(expressionId: string): Promise<ObservedPolicyDocument | null> {
+  const observation = await observationInForce(expressionId);
+  if (!observation) return null;
+  const { metadata, config, profile } = observation;
   const [first] = await sql<
     { discovered_at: Date | null }[]
   >`SELECT min(discovered_at) AS discovered_at FROM policy.material_discoveries WHERE expression_id=${expressionId}`;
   const date = await readPolicyMaterialDate(metadata.materialId, metadata.sourceId);
   return {
-    ...(await told(metadata, source.config, configured.profile)),
+    ...(await told(metadata, config, profile)),
     publicationDate: date,
     discoveredAt: first?.discovered_at?.toISOString() ?? null,
   };

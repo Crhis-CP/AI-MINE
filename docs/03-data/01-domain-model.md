@@ -451,6 +451,7 @@ flowchart LR
 **ENT-70 质量资格 QualityRelease**【新增】（旧分支 `policy_quality_releases`，`0032_policy_publication.up.sql:4-23@policy`）
 - 字段：范围 = 来源 × 语言 × 规则/提示词/模型集合版本、真实评测哈希、审阅记录（评判人与时间；评判人为 Owner 本人一次性抽检，2026-10-01 已定，DEC-15）、`expires_at`、`revoked_at`。
 - 规则：撤销后**不可复活**（需新资格 ID）；实际响应的模型集合必须是资格模型集合的子集，备用模型或回退路由的产出须有各自资格（BR-POL-11 第 5 条）；续期 = 签发新资格 ID，恢复公开不新增模型调用（F-POL-11）。
+- 考试发的资格（TASK-1061，Owner 2026-12-22）另有四张表，和 Owner 签发的 `policy.quality_releases` 互不改写：`policy.exam_papers`（题卷：指纹、内容、Owner 认可的原话和卡号，停用、换下；每国同时只有一份在用）、`policy.exam_files`（题卷的官方原件，按哈希存）、`policy.exam_sittings`（每一场：全卷或抽查、考的是哪一套程序和模型、最差一轮的成绩、结果全文）、`policy.exam_releases`（资格：来源 × 语言 × 程序 × 模型，模型写明是哪一步的，如 `policy-verify=pmodel1:…`；`showing` 是程序里画旧页面的那部分。必须指着一场过线的全卷，国家、程序和模型都和那一场一样；抽查过线写进 `checked_by` 并延到那天起 30 天；其余各列发出后不能改，撤销后不复活，由触发器 `policy.guard_exam_release` 守住）。逐题问了什么、答了什么留在模型回执里（主题 `policy-exam:<场次>`）。读者页只查 `publication.policy_quality_windows`，`issued_by` 写明是 Owner 还是考试发的。
 
 **公开资格是一个单一判定函数**（D10-data-003；BR-POL-11，`services/policy_intelligence/publication.py:63-87,109-136,220-235@policy`）：
 `公开资格(文书版本, 语言, 形态) = 当前原件指针 ∧ 来源用途契约有效（未被逐源收紧；带期限的补充证据未到期）且用途齐备 ∧ 解读核验通过 ∧ 逐部分内容哈希一致 ∧ 质量资格有效 ∧ 未永久撤回`（“完整解读”形态另需 `relevance=relevant`、至少一条结构化影响、法律状态三维已确认，见 BR-POL-11 第 6–8 条；“基本事实”形态只需契约“公开原文”用途与文书身份核验）。公开读取层（数据库视图）在**读取时**核对上述条件，**任一失配立即从列表、详情、正文、搜索、收藏、报告同步消失**，到期时间 = min(质量资格到期, 所需带期限补充证据到期)（`owner_declared` 不设自动到期）。A 的“可发布门”BR-PUB-01（资讯线）与 B 的 publishability 与此函数统一：资讯线的门是确定性条件，法规线的门是本函数，二者共用抑制层与失败关闭规则。

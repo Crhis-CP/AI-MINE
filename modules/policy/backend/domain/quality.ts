@@ -3,7 +3,8 @@ import { POLICY_MODEL_BINDING_VERSION } from "../core/quality-binding.ts";
 import { z } from "zod";
 import { sql, type Db } from "@amp/backend/db";
 import { newShortId } from "@amp/backend/lib/ids";
-import { recordPolicyQualityWindow } from "../publication/policies-publish.ts";
+import { holdExamsOf } from "../pipeline/exam/releases.ts";
+import { recordPolicyQualityWindow } from "../publication/quality-windows.ts";
 
 const Release = z
   .strictObject({
@@ -31,11 +32,18 @@ export async function installPolicyQualityRelease(input: unknown) {
   });
   return id;
 }
+/**
+ * Takes back a release the Owner signed. An exam would give the same pages another one at the next look, so it is held
+ * for the countries of that release until a person lets it go on (scripts/policy-exam.ts lift).
+ */
 export async function revokePolicyQualityRelease(id: string) {
   await sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(hashtext('policy-quality-control'))`;
-    const [r] = await tx`UPDATE policy.quality_releases SET revoked=true WHERE id=${id} RETURNING valid_until`;
-    if (r) await recordPolicyQualityWindow(id, new Date(r.valid_until).toISOString(), true, tx);
+    const [r] = await tx<{ valid_until: Date; source_ids: string[] }[]>`UPDATE policy.quality_releases SET revoked=true WHERE id=${id} AND NOT revoked
+      RETURNING valid_until,source_ids`;
+    if (!r) return;
+    await recordPolicyQualityWindow(id, r.valid_until.toISOString(), true, tx);
+    await holdExamsOf(r.source_ids, id, tx);
   });
 }
 export async function matchingPolicyQuality(

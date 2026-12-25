@@ -4,16 +4,16 @@ import { upsertMaterial } from "@amp/backend/content/materials";
 import { updateMaterialSourceDate } from "../packages/backend/src/content/date-evidence.ts";
 import { observeSourceDate } from "../packages/backend/src/sources/date-extraction.ts";
 import type { GuardedFetchOptions } from "@amp/backend/lib/http-fetch";
-import type { PolicyAutomationProfile } from "../modules/policy/backend/core/automation-profile.ts";
+import { sha256 } from "@amp/backend/lib/ids";
+import { type PolicyAutomationProfile, policyProfile } from "../modules/policy/backend/core/automation-profile.ts";
+import type { PolicyMetadataObservation } from "../modules/policy/backend/core/metadata.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
 /** Recent, because what is older than a month is archived but not interpreted (domain/triage.ts), and in a week that is over, so that a report can cover it. */
 export const discovered = new Date(Date.now() - 8 * 86_400_000);
-let serial = 0;
-export async function fixture(query = "", fullText: "allow" | "deny" = "allow") {
-  const sourceId = `automation-${++serial}`,
-    url = `https://source.invalid/laws/${sourceId}${query}`;
-  const fact = (value: string) => ({ value, evidenceUrl: "https://source.invalid/official-catalogue", basis: "Synthetic official register fixture" });
-  const profile: PolicyAutomationProfile = {
+const fact = (value: string) => ({ value, evidenceUrl: "https://source.invalid/official-catalogue", basis: "Synthetic official register fixture" });
+/** What a made-up source says of its pages, each of them at https://source.invalid/laws/. */
+function profileOf(authority: string): PolicyAutomationProfile {
+  return {
     version: 1,
     officialRole: {
       kind: "official_original",
@@ -26,12 +26,18 @@ export async function fixture(query = "", fullText: "allow" | "deny" = "allow") 
     numberSelector: ".number",
     originalLinkSelector: null,
     versionSelector: null,
-    identity: { authority: fact(sourceId), jurisdiction: fact("AR"), documentType: fact("decree") },
+    identity: { authority: fact(authority), jurisdiction: fact("AR"), documentType: fact("decree") },
     language: "en",
     kind: "original",
     recheckMinutes: 60,
     extraction: { bodySelector: "article", attachmentSelector: "a.attachment", maxBytes: 100000, maxResources: 10, maxPages: 10, maxTextBytes: 100000 },
   };
+}
+let serial = 0;
+export async function fixture(query = "", fullText: "allow" | "deny" = "allow") {
+  const sourceId = `automation-${++serial}`,
+    url = `https://source.invalid/laws/${sourceId}${query}`,
+    profile = profileOf(sourceId);
   await sql`INSERT INTO sources(id,name,kind,lane,enabled,config) VALUES(${sourceId},'Synthetic only','web_list','policy',true,${sql.json({ policyProfile: profile })})`;
   await grantDateFixture(sourceId, [url], fullText);
   const material = await upsertMaterial({ sourceId, url, title: "Untrusted listing title", via: "fetch", discoveredAt: discovered });
@@ -56,6 +62,62 @@ export async function fixture(query = "", fullText: "allow" | "deny" = "allow") 
       text = value;
     },
   };
+}
+
+/** Has an original that a test stores by itself known to its source as well, as if its page had just been looked at. */
+export async function lookedAt(
+  original: {
+    sourceId: string;
+    permissionVersion: number;
+    language: string;
+    officialTitle: string;
+    identity: { authority: string; jurisdiction: string; documentType: string; documentNumber: string; officialUrl: string };
+  },
+  record: { expressionId: string; revisionId: string },
+): Promise<void> {
+  const { sourceId, identity, officialTitle: title } = original,
+    { authority, jurisdiction, documentType, documentNumber: number, officialUrl: url } = identity;
+  const profile = {
+    ...profileOf(authority),
+    language: original.language,
+    identity: { authority: fact(authority), jurisdiction: fact(jurisdiction), documentType: fact(documentType) },
+  };
+  await sql`UPDATE sources SET config=${sql.json({ policyProfile: profile })} WHERE id=${sourceId}`;
+  const { articleId: materialId } = await upsertMaterial({ sourceId, url, title, via: "fetch", discoveredAt: discovered }),
+    { profileHash, sourceConfigHash } = policyProfile((await readSourceDateContext(sourceId))!)!,
+    observedAt = new Date().toISOString();
+  const metadata: PolicyMetadataObservation = {
+    sourceId,
+    expressionId: record.expressionId,
+    documentRevisionId: record.revisionId,
+    materialId,
+    materialRevision: 1,
+    originalTitle: title,
+    publicationDate: null,
+    documentNumber: number,
+    authority,
+    jurisdiction,
+    documentType,
+    officialUrl: url,
+    observedAt,
+    discoveredAt: discovered.toISOString(),
+    provenance: {
+      sourceUrl: url,
+      responseStatus: 200,
+      resourceHash: sha256(url),
+      sourceConfigHash,
+      profileHash,
+      officialRole: profile.officialRole,
+      fields: {
+        originalTitle: { selector: profile.titleSelector, raw: title },
+        documentNumber: { selector: ".number", raw: number },
+        identityMarker: { ...profile.identityMarker, raw: "Official decree" },
+        ...profile.identity,
+      },
+    },
+  };
+  await sql`INSERT INTO policy.metadata_observations(id,expression_id,document_revision_id,source_id,material_id,material_revision,permission_version,observed_at,metadata)
+    VALUES(${`${record.revisionId} ${observedAt}`},${record.expressionId},${record.revisionId},${sourceId},${materialId},1,${original.permissionVersion},${observedAt},${sql.json(metadata as never)})`;
 }
 
 export interface FixtureDocument {

@@ -8,7 +8,12 @@ import { closeDb, sql as db, initializeDb } from "@amp/backend/db";
 import { createPolicyGateway, type PreparedPolicyInput } from "../modules/policy/backend/provider.ts";
 import { readPolicyResponse } from "../packages/backend/src/providers/receipts.ts";
 import { markReceiptsCompleted } from "../packages/backend/src/providers/llm.ts";
-import { policyModelEvidence, policyModelQualification, policyModelQualificationKey } from "../modules/policy/backend/domain/model-evidence.ts";
+import {
+  policyModelEvidence,
+  policyModelParts,
+  policyModelQualification,
+  policyModelQualificationKey,
+} from "../modules/policy/backend/domain/model-evidence.ts";
 import { installPolicyQualityRelease, matchingPolicyQuality } from "../modules/policy/backend/domain/quality.ts";
 import { policyInterpretationQualityRecipe } from "../modules/policy/backend/domain/references.ts";
 import { sha256 } from "../packages/backend/src/lib/ids.ts";
@@ -126,6 +131,7 @@ test("the configuration a model answered under tells two qualifications apart, a
   const current = {
     receiptId: 1,
     attemptId: "11",
+    prompt: "policy-interpret",
     service: "llm",
     requestedModel: "same",
     reportedModel: "same",
@@ -139,4 +145,12 @@ test("the configuration a model answered under tells two qualifications apart, a
   );
   assert.equal(policyModelQualification([]).modelEvidenceComplete, false);
   assert.equal(policyModelQualification([{ ...current, reportedModel: null }]).modelEvidenceComplete, false);
+
+  // What an exam releases: each model in the part it was examined in, and nothing where one of them cannot be named.
+  const checking = { ...current, attemptId: "12", prompt: "policy-verify" },
+    [key] = policyModelQualification([current]).models;
+  assert.deepEqual(policyModelParts([checking, current, { ...current, attemptId: "13" }]), [`policy-interpret=${key}`, `policy-verify=${key}`]);
+  assert.deepEqual(policyModelParts([current, { ...checking, reportedModel: null }]), []);
+  assert.deepEqual(policyModelParts([current, { ...checking, prompt: null }]), []);
+  assert.deepEqual(policyModelParts([]), []);
 });

@@ -12,6 +12,7 @@ import { readCurrentSourcePolicy, saveSourcePolicy } from "@amp/backend/admin/so
 import { invalidateModelCache } from "@amp/backend/editorial/models";
 import { sha256 } from "../packages/backend/src/lib/ids.ts";
 import { autoReleaseUnknownReceipts } from "@amp/backend/admin/runs";
+import { namedDocument } from "./policy-named-document.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
 import { emitReceiptReleased, installModules } from "@amp/backend/modules";
 
@@ -74,6 +75,12 @@ async function fixture() {
   const run = (purpose: PolicyPurpose = "policy_fulltext", version = "1", timeoutMs?: number) =>
     gateway.chat({ input: { id, version }, purpose, schema, timeoutMs });
   return { id, state, run };
+}
+/** The document these calls are made for; the answer is the expression its workflow is on. */
+async function forDocument(f: Awaited<ReturnType<typeof fixture>>) {
+  const { version, expression } = await namedDocument(f.id);
+  f.state.input.usageObject = { kind: "policy", id: version };
+  return expression;
 }
 
 test("four explicit policy capabilities keep the configured model, bind manifests and reuse actual responses", async () => {
@@ -253,6 +260,7 @@ test("missing usage stays a cost gap while received responses are reused and lat
 
 test("one aged policy timeout can retry while the first attempt and its uncertain charge remain", async () => {
   const f = await fixture(),
+    expression = await forDocument(f),
     finish = gate();
   respond = async () => {
     await finish.promise;
@@ -261,8 +269,8 @@ test("one aged policy timeout can retry while the first attempt and its uncertai
   try {
     await assert.rejects(f.run("policy_fulltext", "1", 40));
     const [receipt] = await sql`SELECT id FROM receipts WHERE subject=${`policy:${f.id}@1`}`;
-    await sql`INSERT INTO policy.material_workflows(source_id,material_id,material_revision,status)
-      VALUES(${f.id},${f.id},1,'blocked_unknown'),(${f.id},'unrelated-paused',1,'paused'),(${f.id},'unrelated-unknown',1,'blocked_unknown')`;
+    await sql`INSERT INTO policy.material_workflows(source_id,material_id,material_revision,expression_id,status)
+      VALUES(${f.id},${f.id},1,${expression},'blocked_unknown'),(${f.id},'unrelated-paused',1,${expression},'paused'),(${f.id},'unrelated-unknown',1,NULL,'blocked_unknown')`;
     await autoReleaseUnknownReceipts();
     await assert.rejects(f.run(), ReceiptUnknownError);
     await sql`UPDATE receipts SET updated_at=now()-interval '31 minutes' WHERE id=${receipt.id}`;
@@ -290,6 +298,7 @@ test("one aged policy timeout can retry while the first attempt and its uncertai
 
 test("an isolated evaluation receipt on the policy lane is released without resuming the workflow, even with the policy module installed", async () => {
   const f = await fixture(),
+    expression = await forDocument(f),
     finish = gate();
   respond = async () => {
     await finish.promise;
@@ -301,7 +310,7 @@ test("an isolated evaluation receipt on the policy lane is released without resu
     // Same policy request the module hook resumes, marked as an isolated evaluation (the engine's exclusion comes first).
     await sql`UPDATE receipts SET subject=${`evaluation:policy:${f.id}@1`},updated_at=now()-interval '31 minutes',
       request=request || ${sql.json({ usage_purpose: "evaluation", receipt_scope: "evaluation-v1" })} WHERE id=${receipt.id}`;
-    await sql`INSERT INTO policy.material_workflows(source_id,material_id,material_revision,status) VALUES(${f.id},${f.id},1,'blocked_unknown')`;
+    await sql`INSERT INTO policy.material_workflows(source_id,material_id,material_revision,expression_id,status) VALUES(${f.id},${f.id},1,${expression},'blocked_unknown')`;
     const status = async () => (await sql`SELECT status FROM policy.material_workflows WHERE source_id=${f.id} AND material_id=${f.id}`)[0].status;
     await autoReleaseUnknownReceipts();
     const [released] = await sql`SELECT status,purpose,subject,request FROM receipts WHERE id=${receipt.id}`;

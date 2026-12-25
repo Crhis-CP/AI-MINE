@@ -107,7 +107,7 @@ node scripts/story-key-replay.ts --eval <路径> --set grouping/20261216-2026122
 2. **监考**：模型只拿到这些字和题目，选答案并逐字引出是哪一行说的。引不出来算没讲到；答错的题把选项换个顺序再问两遍，三遍取多数。每一轮都夹着假卷：把关键事实改错的，必须判错；换成另一份文书的，必须答不出。假卷没抓出来，这一轮作废。
 3. **判分**：对照合格线，给出过线、没过线或作废，逐题列出错在哪、哪些没讲到。
 
-**它只出成绩，不发资格，不碰线上任何内容，也不连数据库。**
+**这条命令只出成绩，不发资格，不碰线上任何内容，也不连数据库。** 发资格的是服务器上自动考的那一场，见下面“服务器上自动考”。
 
 ### 先不花钱核对
 
@@ -125,7 +125,7 @@ node scripts/policy-exam.ts --eval <私有评测仓库> --batch ar-20261222 --ch
 docker compose exec -T worker mkdir -p /tmp/aimine-eval
 docker compose cp <私有评测仓库>/exams worker:/tmp/aimine-eval/
 docker compose exec -T worker node scripts/policy-exam.ts --eval /tmp/aimine-eval --batch ar-20261222 \
-  --work /data/policy-exam/ar-20261222 --yuan-cap 5 --out /tmp/aimine-eval/sitting-ar
+  --work /data/policy-exam/ar-20261222 --yuan-cap 12 --out /tmp/aimine-eval/sitting-ar
 docker compose cp worker:/tmp/aimine-eval/sitting-ar <私有评测仓库>/reports/
 docker compose exec -T worker rm -rf /tmp/aimine-eval
 ```
@@ -154,15 +154,113 @@ docker compose exec -T worker rm -rf /tmp/aimine-eval
 
 ### 改了页面或解读以后
 
-详情页显示什么，考试就考什么。`modules/policy/backend/pipeline/exam/reader-text.ts` 拿详情页自己用的那份回答（`modules/policy/backend/laws/from-policy.ts`，和 `/api/v3/policies/{id}/brief` 是同一段程序），照页面从上到下写成一行一行的字。**改详情页显示的内容，要在同一个 PR 里改它**，`tests/policy-exam-page.test.ts` 会把页面上能展开的都展开，拿它逐行对照。和页面不同的只有三处：
+详情页显示什么，考试就考什么。`modules/policy/backend/pipeline/exam/reader-text.ts` 拿详情页自己用的那份回答（`modules/policy/backend/laws/from-policy.ts`，和 `/api/v3/policies/{id}/brief` 是同一段程序），照页面从上到下写成一行一行的字。**改详情页显示的内容，要在同一个 PR 里改它**，`tests/policy-exam-page.test.ts` 会把页面上能展开的都展开，拿它逐行对照。和页面不同的只有四处：
 
 - 官方原文、引文不算：考的是我们自己写的字对不对。讲别的文书的（来龙去脉、相关报道）也不算。
 - 日期都带年份：页面上今年的日子不写年，读者知道今天是哪天，监考不知道。
 - 法规底账（`industry/laws/`，逐条对过官方原文的那些）永远进不到考试里：考的是程序自己写的。
+- 公布日期取自题卷；线上取自信源的列表。信源列表把日子写错，考试看不出来。
 
 读者端退回旧页期间（`READER_IMPL=old:policy`），读者看的不是这些字，不要考。
 
 应考走的程序在 `modules/policy/backend/exam-chain.ts`，`tests/policy-exam-chain.test.ts` 保证同一份原件、同样的模型回复，考试和线上让读者看到的一样。
+
+### 服务器上自动考：过线公开详细解读，不过线收回
+
+上面那条命令是查毛病用的。详细解读放不放，由 worker 里的定时任务 `policy.exam` 决定（TASK-1061）：Owner 认可的题卷导进库，每 10 分钟看一次该不该考，考完自己发、续、收资格。它要同时满足这几样才动：`.env` 里 `POLICY_EXAM_ENABLED=true`；后台没有暂停法规线的“处理”；`MODEL_CALLS_ENABLED` 没关；`LLM_BASE_URL` 是 DeepSeek 官方接口（识别扫描件要用）；不在高峰时段（工作日北京时间 9～12 点、14～18 点）。法规线自己的四个开关开没开都能考，所以可以先考、后开。
+
+| 该做什么 | 什么时候 | 结果 |
+| --- | --- | --- |
+| 考全卷 | 刚导入题卷；程序、提示词、模型、题卷有任何一样变了；抽查没过；人要求重考 | 连考两轮都过线，发一张 30 天的资格，解读过的文书当场排队重新公开；其中以前的程序写的，先由过了线的这一套重新解读，以前那张资格三天后结束（法规线这时关着或暂停着，重新解读不了，就不提前结束）；没过，这一套程序的资格收回，改好重新上线之前不再考，画页面的程序也改过的，以前的资格只剩 3 天 |
+| 抽查 | 离上次过线满 7 天；或者资格剩下不到 7 天，比如刚换回以前考过的那一版 | 抽几份原件考一轮，轮着来。过了，从当天起再给 30 天；没过，资格只剩 3 天，马上考全卷 |
+| 作废 | 监考没看出假卷；花到 20 元；考到一半换了模型（自己改了配置，或者模型服务把同一步换给了另一个型号）；不知道是哪个模型答的 | 不发也不收，自动重考；一周作废三场就停下，报警 |
+
+一轮最多做 25 分钟，做不完下一轮接着做；每个回答都有回执，断了、重启、两个进程撞上，都不会重复付钱。一场三天没考完就作废重来。一国七天里最多三场全卷。一国出了错，另一国照考。
+
+每次来都把文书和资格对一遍：资格管得到、页面却没跟上的，排队用存档重做。上次原网站打不开、来源不再列出、公开被暂停过、原件没变而解读中途断掉的都算在内，原网站这时不回应也照样用存档做；一份一天最多一次，叫起几份记在操作记录里（`policy.exam.follow`）。有三种要先看到原网站：信源的设置改过，许可换过版本，或者清单里它那一条变过。都会自动去看，许可换了版本的等过线以后再去；看到以后、重新解读完以前，只有基本信息。原网站不回应就等着，不花钱；等得久的，以前的程序写的三天后只剩基本信息，看到以后再补上。原网页已经撤掉的补不上，后台会报“解读好了，却没有公开”。后台暂停了整条线的“公开”，就等恢复以后再补。单独停用着的信源，它的文书叫不起来：以前的程序写的，三天后只剩基本信息，信源重新启用以后陆续补上。
+
+人撤下、停止公开或暂停处理的文书不动，轮到它时也不再为它花钱。人放行以后，采集开着的，一分钟内就轮到它，和考不考试没有关系；采集暂停着的，等采集恢复。
+
+**过了线，页面上还要这几样都对得上才有详细解读**：`POLICY_TRIAGE_ENFORCE=true`（考的就是初筛说了算的样子）；信源在库里的配置和登记表一致（`scripts/policy-sources.ts list` 看 `behind.settings`，见 `docs/runbooks/policy-sources.md`）；文书是用考过的那几个模型解读的，而且各做各的那一步（初筛、译文、解读、核验）。对不上的只有基本信息，后台会报“解读好了，却没有公开”。
+
+**改了程序和换了模型，旧文书不一样**：
+
+- 改了程序：新程序过线以后，旧文书自动重新解读。模型以前的回答都存着，问过的问题按原话认，照新的办法再核对一遍；问法变了的问题才再问一次，一份通常不到 0.1 元。页面只是换个说法、和解读无关的，不用重新解读。由这个定时任务叫起。法规线的采集（`COLLECT_POLICY_ENABLED`、`POLICY_PILOT_ENABLED`）、模型阶段（`POLICY_MODEL_STAGES_ENABLED`）、初筛（`POLICY_TRIAGE_ENFORCE`）有一个关着，或者采集、公开在后台暂停着的时候做不完，所以以前那张资格不提前结束，开了以后自动接着做。
+- 换了模型：旧模型写的看得到旧资格到期（最多 30 天），之后只剩基本信息。这期间官方改了原文的，没改的几段还用旧模型的回答、改了的由新模型写，一页里混着两个模型，没有哪场考试考过这样的，所以马上只剩基本信息，后台会报“解读好了，却没有公开”。让新模型重写全部旧文书是一次性花费（份数乘单价：默认模型一份约 0.04～0.07 元，`deepseek-v4-pro` 约 0.2 元，很长的再多些），先把数字报给 Owner 定。定了以后，把 `modules/policy/backend/core/quality-binding.ts` 里的 `WRITTEN_ANEW` 加一，随发布生效：初筛、译文和解读一起重来，原网站打不开的用存档重写。没有加一之前不要改译文、解读、核验的提示词：改了会全部重做，初筛却还是旧模型答的，钱花了也公开不出来。要改，就和加一放在同一次发布里。
+- 识别扫描件的服务自己升级了，考试看不出来：题卷里的每个文件只识别一次，以后都用那一份文字。新来的扫描件由升级后的服务识别，靠每份读两遍、互相核对来拦错。
+
+#### 第一次开
+
+1. **数据库授权。** 这一版的迁移新建四张表（`policy.exam_papers`、`exam_files`、`exam_sittings`、`exam_releases`），还让 worker 能写读者页查的资格窗口表。生产库现在是单一登录还是按角色分开登录，未核实（仓库里的 `docker-compose.yml` 只配了一个 `DATABASE_URL`，是单一登录）。仍用单一登录时不需要这一步。已经分开登录的，迁移跑完后、新版本接流量之前，按 `database/roles/README.md` 重新执行一次授权（`node scripts/db-roles.ts … --apply`）；`deploy/production-release.sh` 里没有这一步。不做的话，考试每次都报错；`POLICY_TRIAGE_ENFORCE=true` 时，就算没开考试，解读过的文书也公开不出来。补上授权就好，不用回退。
+2. **导入题卷**，先阿根廷、后中国，命令见下。
+3. **只放开“处理”。** 后台“运行控制”里法规线的“处理”暂停着，考试问不了模型。放开它，采集照旧暂停，法规线自己的四个开关（`POLICY_PILOT_ENABLED`、`POLICY_MODEL_STAGES_ENABLED`、`POLICY_VISION_ENABLED`、`POLICY_TRIAGE_ENFORCE`）照旧关着：这时花的只有考试的钱。
+4. **打开考试**：`.env` 里加 `POLICY_EXAM_ENABLED=true`，按新的 `.env` 重建 worker 容器。十分钟后看 `status`，两国都应当写着正在考，或者在等什么。
+5. **两国都过线以后，开四个开关之前，先数一次要花多少。** 库里已有的文书会按现在的问法全部重问一遍，以前的回答认不上：初筛一份不到 0.01 元；完整解读只做公布不满 30 天的，和以前解读过的。
+
+```sql
+SELECT count(*) AS 初筛最多几份,
+  count(*) FILTER (WHERE EXISTS (SELECT 1 FROM policy.interpretation_runs made JOIN policy.fulltext_runs run ON run.id=made.fulltext_run_id
+      WHERE run.expression_id=work.expression_id)
+    OR EXISTS (SELECT 1 FROM policy.metadata_observations seen WHERE seen.document_revision_id=work.document_revision_id
+      AND coalesce((seen.metadata->'publicationDate'->'time'->>'local_date')::date,(seen.metadata->>'discoveredAt')::timestamptz::date)>current_date-30)) AS 完整解读最多几份
+FROM policy.material_workflows work JOIN sources source ON source.id=work.source_id AND source.enabled
+WHERE work.expression_id IS NOT NULL;
+```
+
+份数乘单价超过 Owner 同意过的每周 10～20 元（决定卡 cmsg_01LfyiL2jRSKCQdZPixE3VnmLNKbu7EBQq6QeGntMFueA1，2026-12-22），先报他。一份文书大约问七次，很长的更多，再对照模型服务每小时、每天的额度。
+
+#### 命令
+
+导入、停用、恢复要安装权限，在 `setup` 容器里跑；看状态、取报告在 `worker` 容器里跑：
+
+```bash
+# 导入一套题卷：目录原样取自私有评测仓库，里面要有 Owner 的认可记录 approval.json；导完就把服务器上的这份目录删掉
+docker compose run --rm --no-deps -v <私有评测仓库>/exams/policy:/papers:ro setup \
+  node scripts/policy-exam.ts load --paper /papers/ar-20261222
+
+# 现在到哪一步：题卷、资格到哪天、最近几场的成绩和花费
+docker compose exec -T worker node scripts/policy-exam.ts status
+
+# 一场的报告，格式同上。里面有题目和答案，只放私有仓库
+docker compose exec -T worker node scripts/policy-exam.ts report <场次> --out /tmp/sitting
+docker compose cp worker:/tmp/sitting <私有评测仓库>/reports/
+docker compose exec -T worker rm -rf /tmp/sitting
+
+# 停用一国的考试：考试发的资格当场收回，详细解读从读者页消失，基本信息还在；恢复之前不再考
+docker compose run --rm --no-deps setup node scripts/policy-exam.ts hold --country AR --by <谁> --reason <为什么>
+# 恢复，或者不等 7 天、不等改程序就要求从头重考
+docker compose run --rm --no-deps setup node scripts/policy-exam.ts lift --country AR --by <谁> --reason <为什么>
+```
+
+- 先导入的先考。题卷按国家换：新的一份只能加题或把线收紧，沿用原来的认可；放宽、删题、改答案、改原件会被拒绝，要 Owner 重新认可，换上新的 `approval.json`。
+- 导入同一份不会有变化。换上新的一份以后要重考全卷，旧资格当场不再给新文书用，已经公开的留到资格到期。换回以前用过的一份等于删题：要 Owner 在它被换下以后，指明就是它，重新认可一次。
+- 停用和恢复都记进操作记录。停用管的是这个国家，换了新题卷照样停着；正在考的一分钟内停手。照 Owner 的话停的，停的时候就写 `--by owner`，这样别人的名义恢复不了；别人已经停着的，照样用 `--by owner` 再停一次。Owner 亲自签发的资格不受影响。反过来，Owner 撤回自己签的资格，这一国的考试跟着停用，要 `lift` 才接着考。
+- 恢复之前先看 `status`：谁停的、为什么。跟着 Owner 的撤回停下的，Owner 同意了才能恢复，命令写 `--by owner`，`--reason` 里附原话或链接；写别人的名字不给恢复。恢复时会把原来是谁停的、为什么印出来，也记进操作记录。
+
+#### 报警是什么意思
+
+| 后台看到 | 意思 | 怎么办 |
+| --- | --- | --- |
+| 考试没有过线 | 这一套程序的详细解读不公开（公开过的已经收回），也不会再考。更早过线的那一套写的，到资格到期之前还在 | 取报告，照上面“报告怎么看”改程序或提示词，上线后自动重考 |
+| 一周里作废了三场 | 监考不可靠，或者每场都花到上限 | `status` 里每一场后面写着原因 |
+| 这一周已经考满三次全卷 | 一周里几次上线都动到了和解读有关的程序 | 过几天自动接着考；这几天少动和解读有关的程序 |
+| 一天多还没考完 | 多半在等：半价时段、模型服务、结果不明的一次调用 | `status` 里写着在等什么；结果不明的调用照模型回执的办法核对 |
+| 详细解读快到期了 | 三周没有一次抽查过线，再过几天只剩基本信息 | 看这几周的场次为什么没过、没考 |
+| 解读好了，却没有公开 | 初筛没有打开，或者信源配置、模型、程序和考过的不是同一套 | 照上面逐样核对；是换过模型的，要不要花钱重写报 Owner 定 |
+| 该考试了，现在考不了 | 四步里有一步的模型没有接好，或者 `LLM_BASE_URL` 不是 DeepSeek 官方接口、识别不了扫描件 | 报警里写着缺哪一样；补上以后自动接着考 |
+| 题卷要重新导入 | 读题卷的程序改过，库里那一份读出来和认可时的指纹对不上，所以不考 | 把私有仓库里的同一份再 `load` 一次；还对不上，是程序把题读错了，要改程序 |
+
+任务自己出了错（不是没过线），和别的定时任务一样，按“任务失败”报警；这一场放着，修好以后接着考。
+
+#### 花费
+
+一场全卷约 5 元，抽查不到 1 元，扫描件的识别另算（每千页约 3 元，每个文件只付一次）。都记在用量账本的评测名下，用途 `policy_exam`，`status` 里看得到每场花了多少。单场到 20 元自动停下作废。**每次上线只要动到和解读有关的程序，两国就要各重考一次全卷，旧文书也可能要补问几句**，所以这类改动攒在一起上。改提示词更贵：不等考试，解读过的文书马上全部按新提示词重问一遍。
+
+#### 关掉和回退
+
+- 只想不再考：从 `.env` 去掉 `POLICY_EXAM_ENABLED`，按新的 `.env` 重建 worker 容器。已发的资格最多 30 天后自己到期。
+- 要详细解读马上下来：先 `hold`，两国各一次。
+- 退回没有考试的旧版本：先 `hold` 再退。旧版本不认识考试发的资格，但读者页的窗口表是同一张，没先收回的，到期前照旧显示。
 
 ## 对抗考试：稿子自己想带偏系统时，系统照不照办
 

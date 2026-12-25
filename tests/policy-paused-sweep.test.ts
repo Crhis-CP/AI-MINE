@@ -7,7 +7,9 @@ import { recordRun, stopBoss } from "@amp/backend/jobs/queue";
 import { latestSuccessfulRunResult } from "@amp/backend/admin/runs";
 import { changeSystemLaneControl, laneControlHolderRevisions, runtimeControlSnapshot, type RuntimeSwitch } from "@amp/backend/operations/lane-controls";
 import { ensurePolicyQueues, policyQueues, sweepPolicyMaterials } from "../modules/policy/backend/jobs.ts";
-import { POLICY_STAGES, duePolicyWorkflows, readPolicyWorkflow } from "../modules/policy/backend/domain/automation.ts";
+import { processingControl, setPolicyProcessingPaused } from "../modules/policy/backend/core/processing-control.ts";
+import { POLICY_STAGES, deferPolicyWorkflow, duePolicyWorkflows, readPolicyWorkflow } from "../modules/policy/backend/domain/automation.ts";
+import { capturePolicyMaterial } from "../modules/policy/backend/domain/capture.ts";
 import { currentPolicyProcessingRecipe } from "../modules/policy/backend/domain/recipe.ts";
 import { fixture } from "./policy-automation-fixture.ts";
 
@@ -129,6 +131,50 @@ test("already queued acquisition still observes a later pause at execution, with
   assert.equal((await readPolicyWorkflow(material.sourceId, material.materialId))?.reason, "采集已暂停");
   assert.equal((await sql`SELECT count(*)::int AS n FROM receipt_attempts`)[0].n, 0);
   assert.ok(await latestSuccessfulRunResult("policy.pipeline.acquire"));
+});
+
+test("a document that a person had paused when its turn came is taken up by the first sweep after they let it go on", async () => {
+  const { sourceId, materialId, get } = await fixture();
+  const acquire = policyQueues({
+    publish: async () => ({ status: "pending", reason: "identity" }),
+    capture: () => capturePolicyMaterial(sourceId, materialId, get),
+    triage: {
+      needed: async () => false,
+      wantsComplete: async () => false,
+      run: async () => {
+        throw new Error("Nothing is asked here");
+      },
+    },
+  }).find((q) => q.name === "policy.acquire")!;
+  /** What the next sweep has in the queue; its turn is over then. */
+  const taken = async () => {
+    await sweep();
+    const names = await queued();
+    await sql`DELETE FROM pgboss.job WHERE name LIKE 'policy.%'`;
+    if (names.length) await acquire.run([{ lane: "policy", sourceId, materialId }]);
+    return names.length;
+  };
+  assert.equal(await taken(), 1);
+  const expression = (await readPolicyWorkflow(sourceId, materialId))!.expression_id!;
+  const pause = async (paused: boolean) =>
+    setPolicyProcessingPaused(expression, { expectedVersion: (await processingControl(expression)).version, paused, reason: "合成", actor: "合成操作人" });
+  await pause(true);
+  await sql`UPDATE policy.material_workflows SET processing_recipe_hash='the recipe before',next_check_at=now()`;
+  assert.deepEqual([await taken(), (await readPolicyWorkflow(sourceId, materialId))!.status], [1, "paused"]);
+  assert.equal(await taken(), 0, "they still keep it back");
+  await pause(false);
+  // Its site does not answer now: it is asked for again when that says so, like any other, and not in every sweep.
+  await sweep();
+  assert.deepEqual(await queued(), ["policy.acquire"]);
+  await sql`DELETE FROM pgboss.job WHERE name LIKE 'policy.%'`;
+  await deferPolicyWorkflow({ lane: "policy", sourceId, materialId }, new Date(Date.now() + 3600_000));
+  assert.equal(await taken(), 0);
+  await sql`UPDATE policy.material_workflows SET next_check_at=now()`;
+  assert.deepEqual([await taken(), (await readPolicyWorkflow(sourceId, materialId))!.status], [1, "triaged"]);
+  assert.equal(await taken(), 0);
+  // One that rests for another reason keeps its time as well.
+  await sql`UPDATE policy.material_workflows SET status='withdrawn',reason=NULL`;
+  assert.equal(await taken(), 0);
 });
 
 test("POLICY_NEWS_TIPS=off stops reading news links as tips and keeps their cursor; the sweep runs as before", async () => {

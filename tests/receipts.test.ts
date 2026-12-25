@@ -624,9 +624,9 @@ test("stale recovery keeps unresolved attempts but never overwrites a concurrent
   }
 });
 
-test("policy part cap includes sent rejections but excludes proven pre-send failures", async () => {
+test("policy part cap includes sent rejections but excludes proven pre-send failures, and counts for each recipe", async () => {
   const id = `part-cap-${tag()}`;
-  const request = (n: number) => ({
+  const request = (n: number, recipe = "a recipe") => ({
     lane: "policy" as const,
     service: "invariant-unbudgeted",
     purpose: "policy_fulltext",
@@ -640,7 +640,7 @@ test("policy part cap includes sent rejections but excludes proven pre-send fail
       manifestHash: id,
       inputFingerprint: id,
       permissionVersions: {},
-      manifest: {},
+      manifest: { upstream_artifacts: [{ kind: "policy_part", id, version: recipe, content_hash: id, manifest_id: id }] },
     },
   });
   let sent = 0;
@@ -669,6 +669,11 @@ test("policy part cap includes sent rejections but excludes proven pre-send fail
     PolicyPartLimitError,
   );
   assert.equal(sent, 2);
+  await paidRequest(request(3, "another recipe"), async () => {
+    sent++;
+    return { response: { ok: true } };
+  });
+  assert.equal(sent, 3);
 });
 
 test("unknown grouping recovery resumes only its current grouping stage, preserving prior analysis", async () => {

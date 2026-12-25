@@ -39,6 +39,12 @@ export async function beginPolicyFulltext(snapshot: PolicyOriginal, plan: Policy
   });
   return run;
 }
+/** Whether a run is still good for its document: a person's pause, once it is over, asks for a new one. */
+export async function fulltextRunStands(runId: string): Promise<boolean> {
+  const rows = await sql`SELECT 1 FROM policy.fulltext_runs run JOIN policy.processing_controls control ON control.expression_id=run.expression_id
+    WHERE run.id=${runId} AND run.control_version=control.version`;
+  return rows.length > 0;
+}
 export async function assertPolicyRunCurrent(run: FulltextRun) {
   await withCurrentPolicyRun(run, async () => {});
 }

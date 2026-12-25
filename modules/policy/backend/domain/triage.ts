@@ -31,12 +31,15 @@ import { readPolicyOriginal } from "../core/originals.ts";
 import { readCachedPolicyText } from "../core/provision-store.ts";
 import {
   asksTriage,
+  decidingPolicyTriage,
   gateWithTriage,
   keywordGate,
   listTriagedRevisions,
   readLatestPolicyTriage,
   TRIAGE_COMPLETE_FROM,
+  TRIAGE_PROMPT,
   TRIAGE_VERDICTS,
+  triageRecipe,
   triageWantsComplete,
   withTriageFacts,
   type TriagedRevision,
@@ -45,21 +48,22 @@ import {
 } from "../core/triage-answer.ts";
 import { processingControl, withCurrentPolicyOriginal, PolicyRunStaleError } from "../core/processing-control.ts";
 import { foldKeepingPositions } from "../core/written-dates.ts";
+import { type ModelEvidence, policyModelEvidence, questionAsked } from "./model-evidence.ts";
 
 export {
   gateWithTriage,
   listTriagedRevisions,
   readLatestPolicyTriage,
   TRIAGE_COMPLETE_FROM,
+  TRIAGE_PROMPT,
   TRIAGE_VERDICTS,
+  triageRecipe,
   triageWantsComplete,
   withTriageFacts,
   type TriagedRevision,
   type TriageResult,
   type TriageVerdict,
 };
-export const TRIAGE_PROMPT = "policy-triage";
-export const triageRecipe = () => `policy-triage-2/${promptVersion(TRIAGE_PROMPT)}`;
 /** Characters of the program-extracted text sent with the title, and how many of them open it where the recitals are long. */
 export const TRIAGE_CHARS = 6000;
 const OPENING_CHARS = 2000;
@@ -192,6 +196,13 @@ export async function policyTriageWantsComplete(revisionId: string) {
   return document?.current === true;
 }
 
+/** Whose answer publication and routing go by (`readLatestPolicyTriage`); null where no reply stands behind it. */
+export async function policyTriageEvidence(revisionId: string): Promise<ModelEvidence | null> {
+  const receiptId = (await decidingPolicyTriage(revisionId))?.receiptId ?? null,
+    proof = receiptId === null ? null : await readPolicyResponseForReceipt(receiptId);
+  return proof && policyModelEvidence(proof);
+}
+
 type Proof = NonNullable<Awaited<ReturnType<typeof readPolicyResponse>>>;
 export type PolicyTriageStatus =
   | "triaged"
@@ -238,7 +249,8 @@ export async function runPolicyTriage(expressionId: string, options: { root: Abo
     },
     parts,
   );
-  const inputHash = sha256(stableJson([recipe, snapshot.revisionId, payload])),
+  // Named after its words, so that the same text in a new archive is not judged again for money.
+  const inputHash = sha256(stableJson([recipe, payload])),
     stageId = sha256(stableJson(["policy-triage", inputHash])),
     manifestId = sha256(stableJson(["policy-triage-revision", snapshot.revisionId]));
   const official = snapshot.resources.find((resource) => resource.url === snapshot.manifest.identity.officialUrl);
@@ -274,7 +286,7 @@ export async function runPolicyTriage(expressionId: string, options: { root: Abo
     proof.request.promptVersion === input.promptVersion &&
     proof.request.systemHash === sha256(input.system) &&
     proof.request.userHash === sha256(input.user) &&
-    stableJson(proof.request.manifest) === stableJson(input.manifest);
+    questionAsked(proof.request.manifest) === questionAsked(input.manifest);
   try {
     let proof = (await readPolicyStageResponses(stageId)).find(matches) ?? null;
     if (!proof) {

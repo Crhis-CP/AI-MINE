@@ -23,6 +23,10 @@ export const PassLine = z.strictObject({
   rounds: z.number().int().min(1).max(5),
 });
 export type PassLine = z.infer<typeof PassLine>;
+/** The line the Owner approved on 2026-12-22, which the database holds every sitting to: a paper may ask for more, never for less. */
+export const LOOSEST: PassLine = { critical_wrong: 0, other_wrong: 1, told: 0.8, rounds: 2 };
+export const looser = (line: PassLine, than: PassLine): boolean =>
+  line.critical_wrong > than.critical_wrong || line.other_wrong > than.other_wrong || line.told < than.told || line.rounds < than.rounds;
 
 const SetFile = z.object({
   set: z.literal("policy"),
@@ -196,6 +200,30 @@ export function readPaper(text: PaperText): Paper {
       ]),
     ),
   };
+}
+
+/**
+ * What this paper asks less of than the one the Owner approved, in words for whoever loads it; null when it only adds
+ * documents and questions or draws the line tighter. That much the approval covers (2026-12-22: “以后加题、收紧不再问；
+ * 放宽、删题、改答案或开新国家再问你”).
+ */
+export function loosened(approved: Paper, next: Paper): string | null {
+  if (next.country !== approved.country) return `换了国家：认可的是 ${approved.country}，这一份是 ${next.country}`;
+  if (next.day !== approved.day) return `换了日子：认可的按 ${approved.day} 来考，这一份按 ${next.day}`;
+  if (looser(next.line, approved.line)) return "合格线比认可的松";
+  const original = ({ url, published_on, files }: PaperDocument) => stableJson([url, published_on, files.map((file) => [file.role, file.sha256])]);
+  for (const document of approved.documents) {
+    const now = next.documents.find((row) => row.document === document.document);
+    if (!now) return `少了文书 ${document.document}`;
+    if (original(now) !== original(document)) return `文书 ${document.document} 的原件和认可的不一样`;
+  }
+  const question = ({ document, aspect, ask, options, excluded, answer }: PaperItem) => stableJson([document, aspect, ask, options, excluded ?? null, answer]);
+  for (const item of approved.items) {
+    const now = next.items.find((row) => row.item === item.item);
+    if (!now) return `少了题目 ${item.item}`;
+    if (question(now) !== question(item)) return `题目或答案和认可的不一样：${item.item}`;
+  }
+  return null;
 }
 
 /** Whether the document is on the paper to be kept out: a personnel order, a sponsorship, a permit for a slaughterhouse. */

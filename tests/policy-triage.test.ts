@@ -3,6 +3,7 @@ import { installUsageFixtureForModel } from "./usage-protection-fixture.ts";
 import { stub } from "./setup.ts";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
+import { readCurrentSourcePolicy, saveSourcePolicy } from "@amp/backend/admin/sources";
 import { closeDb, sql } from "@amp/backend/db";
 import { config } from "@amp/backend/config";
 import { stopBoss } from "@amp/backend/jobs/queue";
@@ -247,6 +248,31 @@ test("a mining instrument is published; importance below 3 stops at basic facts,
       assert.deepEqual([(await row())?.stage, (await row())?.status, requests.length], ["acquire", "triaged", before]);
     }
   }
+});
+
+test("a document archived anew, as after a change of its source's permission, is not judged for money again; one in other words is", async () => {
+  reset();
+  const { f, job, ports, row } = await setup();
+  /** How many answers its next recheck buys, and the receipt behind the one that counts for its newest archive. */
+  const rechecked = async () => {
+    const before = triageCalls();
+    await sql`UPDATE policy.material_workflows SET stage='acquire' WHERE material_id=${job.materialId}`;
+    await advancePolicyMaterial(job, "acquire", ports, { root, collectionEnabled: true });
+    assert.equal((await row())!.stage, "triage");
+    await advancePolicyMaterial(job, "triage", ports, { root, collectionEnabled: true });
+    const revision = (await row())!.document_revision_id!;
+    const [stored] = await sql`SELECT verdict,receipt_id FROM policy.triage_results WHERE revision_id=${revision}`;
+    assert.equal(stored!.verdict, "mining_instrument");
+    return { bought: triageCalls() - before, revision, receipt: stored!.receipt_id };
+  };
+  const first = await rechecked(),
+    current = (await readCurrentSourcePolicy(f.sourceId))!;
+  await saveSourcePolicy(f.sourceId, { policy: { ...current, permission_version: 2 }, expectedVersion: 1, reason: "Synthetic: confirmed once more" }, "test");
+  const second = await rechecked();
+  assert.notEqual(second.revision, first.revision);
+  assert.deepEqual([first.bought, second.bought, second.receipt], [1, 0, first.receipt]);
+  f.setText("Permit applies at 12 kg.");
+  assert.equal((await rechecked()).bought, 1);
 });
 
 test("an answer whose quote is not in the text is uncertain: the keyword decision stands and the complete interpretation runs as before", async () => {
