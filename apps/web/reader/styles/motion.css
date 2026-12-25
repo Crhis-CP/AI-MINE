@@ -529,13 +529,13 @@ body:has(.notice.foot-line[data-on="true"]) .to-top[data-on="true"] {
   animation-iteration-count: 2;
 }
 
-/* The page behind while something lies over it (lib/motion.ts holdPage). A scroll bar that takes room keeps it, on every
-   page alike, so the header stands still from one to the next. */
+/* A scroll bar that takes room is there on every page, long or short, so the header stands still from one to the next. */
 @media (min-width: 961px) {
   :root {
-    scrollbar-gutter: stable;
+    overflow-y: scroll;
   }
 }
+/* The page behind while something lies over it (lib/motion.ts holdPage): the bar goes, its room stays. */
 :root[data-held] {
   overflow: hidden;
   scrollbar-gutter: stable;
