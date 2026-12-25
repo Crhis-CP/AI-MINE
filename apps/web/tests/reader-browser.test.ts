@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { spawn, type ChildProcess } from "node:child_process";
 import type { AddressInfo } from "node:net";
-import { chromium, expect, type Browser, type Page, type Route } from "@playwright/test";
+import { chromium, expect, type Browser, type Locator, type Page, type Route } from "@playwright/test";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
 import { webEnvironment } from "../runtime-env.ts";
 import { v3Origin } from "./v3-proxy.ts";
@@ -1292,10 +1292,17 @@ test("what was taken down while the reader was on another page does not come bac
   const page = await context.newPage();
   await openQualifiedReader(page);
   const title = page.getByRole("heading", { name: "可核对的矿业动态" });
-  await page.getByRole("link", { name: "可核对的矿业动态" }).first().click();
+  // Every page asks once as it comes. It has its answer before the next press, and before anything is taken down.
+  const follow = async (link: Locator) => {
+    const answer = page.waitForResponse(`${origin}/api/site/content-version`);
+    await link.click();
+    await answer;
+    await expect(page.getByRole("region", { name: "阅读内容", exact: true })).toHaveAttribute("aria-busy", "false");
+  };
+  await follow(page.getByRole("link", { name: "可核对的矿业动态" }).first());
   await expect(page).toHaveURL(`${origin}/items/fixture-a`);
   await expect(title).toBeVisible();
-  await page.locator('header nav a[href="/"]').click();
+  await follow(page.locator('header nav a[href="/"]'));
   await expect(page).toHaveURL(`${origin}/`);
   withdrawn = true;
   await checkVersionOnFocus(page, "2", "1");
