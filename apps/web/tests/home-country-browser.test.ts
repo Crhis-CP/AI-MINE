@@ -257,7 +257,7 @@ test("a device in Argentina finds Argentina's newest right under what leads the 
     release();
     const own = block(page, "AR");
     await expect(own.getByRole("heading", { level: 2 })).toHaveText("和阿根廷有关");
-    await expect(own.getByText("近 7 天 12 条 · 按你设备的时区选的，可以换。")).toBeVisible();
+    await expect(own.getByText("近 7 天 12 条 · 按你的时区选的")).toBeVisible();
     // The room was kept; short titles need a little less of it.
     const after = (await list.boundingBox())!.y;
     assert.ok(after <= before && before - after < 60, `the list went from ${before} to ${after}`);
@@ -292,7 +292,7 @@ test("the reader's own choice replaces the guess and is kept; no country is a ch
   await expect(block(page, "CN").getByRole("heading")).toHaveText("和中国有关");
   await expect(block(page, "CN").getByRole("listitem")).toHaveCount(3); // one more than two opens nothing
   await expect(choice).toBeFocused();
-  await expect(page.getByText("按你设备的时区选的，可以换。")).toHaveCount(0); // it is the reader's choice now
+  await expect(page.getByText("按你的时区选的")).toHaveCount(0); // it is the reader's choice now
   await page.reload();
   await expect(block(page, "CN")).toBeVisible();
   await choice.selectOption("world");

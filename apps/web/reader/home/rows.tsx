@@ -2,8 +2,9 @@
 // what happened, who says so and what is stated to come, and leads to that report; its guide, the reason it was picked,
 // the event it belongs to and its other reports open in place. The rules are in model.ts, what is loaded and what the
 // reader has opened in list.ts.
-import { memo, type ReactNode } from "react";
+import { memo, type ReactNode, useLayoutEffect, useRef } from "react";
 import { beijingDate, beijingTime } from "@amp/contracts/time";
+import { useEntrance } from "../../app/lib/hydration.ts";
 import { markRead } from "../../app/lib/local-state.ts";
 import { type Card, categoryName, dayOnly, foldsReports, soleCredit } from "../feed/card.tsx";
 import { type GroupFilters, GroupSources } from "../feed/groups.tsx";
@@ -14,12 +15,15 @@ import { Attribution } from "../item/parts.tsx";
 import { PostAuthor } from "../item/post.tsx";
 import { spanLabel } from "../lib/dates.ts";
 import { outletName } from "../lib/outlet.ts";
-import { useReveal } from "../lib/reveal.ts";
+import { openTo } from "../lib/motion.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { IntentLink } from "../parts/link.tsx";
 import { Fold, OpenRow, ROW_CARD, ROWS } from "../parts/list.tsx";
+import { useMore } from "../parts/more.tsx";
+import { Swap } from "../parts/motion.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { SECTION } from "../story/sections.ts";
+import { ROW_LINK } from "./coming.tsx";
 import { KeepRow } from "./keep.tsx";
 import type { Picks } from "./list.ts";
 import { type Block, countsOf, type EventLine, eventName, progressOf, type Row, reportsUnder, rowKey } from "./model.ts";
@@ -93,7 +97,7 @@ function Lines({ name, lines }: { name: string; lines: Line[] }) {
       <ul>
         {lines.map(({ key, to, onFollow, title, lang, note }) => (
           <li key={key}>
-            <IntentLink to={to} onClick={onFollow} className="group block text-pretty py-2 text-[15px] leading-[22px] text-ink hover:text-accent">
+            <IntentLink to={to} onClick={onFollow} className={`${ROW_LINK} block text-pretty py-2 text-[15px] leading-[22px] text-ink hover:text-accent`}>
               <span lang={lang}>{title}</span>
               <span className="num mt-0.5 block text-[13px] leading-[18px] text-ink-4">{note}</span>
             </IntentLink>
@@ -245,7 +249,6 @@ const PickRow = memo(function PickRow({
   read,
   open,
   onToggle,
-  delay,
 }: {
   row: Row;
   place: number;
@@ -255,13 +258,12 @@ const PickRow = memo(function PickRow({
   read: boolean;
   open: boolean;
   onToggle: (key: string) => void;
-  /** How long a row that has just come waits before it fades in; null for one that was there. */
-  delay: number | null;
 }) {
   const { words, english, to, today } = useHomeView();
   const { title, lang } = copyOf(row.top.item, english);
   return (
-    <li {...rowMarks(row)} className={delay === null ? undefined : "animate-fade-up"} style={delay === null ? undefined : { animationDelay: `${delay}ms` }}>
+    // Its own ground, with the card's corners, goes with it when it leaves the card.
+    <li {...rowMarks(row)} data-glide={rowKey(row)} className="bg-surface first:rounded-t-panel last:rounded-b-panel">
       <OpenRow
         place={place}
         title={title}
@@ -281,28 +283,42 @@ const PickRow = memo(function PickRow({
   );
 });
 
+/**
+ * The card closes round the rows that stay, and opens for those that come, as they go to their places (lib/motion.ts
+ * `track`); what follows it on the page goes along.
+ */
+function useRoom(rows: string) {
+  const card = useRef<HTMLDivElement>(null);
+  const moving = useRef<Animation>(null);
+  const drawn = useRef(rows);
+  // Asked while the last rows still stand there.
+  const before = (drawn.current !== rows && card.current?.offsetHeight) || 0;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `before` is only known in the render that brings other rows.
+  useLayoutEffect(() => {
+    drawn.current = rows;
+    if (!before) return;
+    moving.current?.cancel();
+    moving.current = openTo(card.current!, before, card.current!.offsetHeight);
+  }, [rows]);
+  return card;
+}
+
 /** The rows of a day in one card. */
-function Rows({
-  block: { day, rows },
-  picks,
-  filters,
-  isRead,
-  delayOf,
-}: {
-  block: Block;
-  picks: Picks;
-  filters: GroupFilters;
-  isRead: (row: Row) => boolean;
-  delayOf: (row: Row) => number | null;
-}) {
+function Rows({ block: { day, rows }, picks, filters, isRead }: { block: Block; picks: Picks; filters: GroupFilters; isRead: (row: Row) => boolean }) {
   const { words } = useHomeView();
-  const { list, revealFrom } = useReveal<HTMLOListElement>();
   const { choices, events, quotes } = picks;
-  const shown = rows.length > DAY_ROWS + 1 && !choices.whole.includes(day) ? rows.slice(0, DAY_ROWS) : rows;
+  const card = useRoom(rows.map(({ row }) => rowKey(row)).join());
+  const { list, shown, more } = useMore<HTMLOListElement>({
+    name: `day|${day}`,
+    total: rows.length,
+    first: DAY_ROWS,
+    say: words.more,
+    className: "!my-0 px-4",
+  });
   return (
-    <div className={ROW_CARD}>
+    <div ref={card} className={ROW_CARD}>
       <ol ref={list} className={ROWS}>
-        {shown.map(({ row, place }) => {
+        {rows.slice(0, shown).map(({ row, place }) => {
           const key = rowKey(row);
           return (
             <PickRow
@@ -315,36 +331,40 @@ function Rows({
               read={isRead(row)}
               open={choices.open.includes(key)}
               onToggle={picks.toggleRow}
-              delay={delayOf(row)}
             />
           );
         })}
       </ol>
-      {shown.length < rows.length && (
-        <div className="flex justify-center border-t border-line-soft p-1">
-          <button
-            type="button"
-            onClick={() => {
-              revealFrom(shown.length);
-              picks.showWhole(day);
-            }}
-            className={`${TEXT_BUTTON} !my-0 px-4`}
-          >
-            {words.more(rows.length - shown.length)} <Icon name="chevronDown" size={16} />
-          </button>
-        </div>
-      )}
+      {more && <div className="flex justify-center border-t border-line-soft p-1">{more}</div>}
     </div>
   );
 }
 
-/** `room`: the switch that leaves out what was read stands beside this day's name. */
-export function DayBlock({ title, note, room, ...rows }: { title: string; note: ReactNode; room: boolean } & Parameters<typeof Rows>[0]) {
-  const { block, picks } = rows;
+/** A count in words, whose figure turns to its new value. */
+export function Counted({ n, say }: { n: number; say: (n: number) => string }) {
+  const [before, after] = say(n).split(String(n));
   return (
-    <Fold title={title} note={note} room={room} open={!picks.choices.collapsed.includes(block.day)} onToggle={() => picks.toggleDay(block.day)}>
-      <Rows {...rows} />
-    </Fold>
+    <>
+      {before}
+      <Swap id={n} roll>
+        {n}
+      </Swap>
+      {after}
+    </>
+  );
+}
+
+/** `room`: the switch that leaves out what was read stands beside this day's name. */
+export function DayBlock({ title, note, room, ...rows }: { title: ReactNode; note: ReactNode; room: boolean } & Parameters<typeof Rows>[0]) {
+  const { block, picks } = rows;
+  // A page that was waited for comes in as a whole.
+  const came = useEntrance();
+  return (
+    <div className={came ? "fade-in" : undefined}>
+      <Fold title={title} note={note} room={room} open={!picks.choices.collapsed.includes(block.day)} onToggle={() => picks.toggleDay(block.day)}>
+        <Rows {...rows} />
+      </Fold>
+    </div>
   );
 }
 
@@ -363,30 +383,40 @@ function LoadingDots() {
   );
 }
 
-const END_BUTTON =
-  "press inline-flex min-h-11 items-center rounded-full bg-surface px-5 text-[15px] font-semibold text-ink shadow-[var(--shadow-card)] hover:text-accent";
-/** The foot of the list: loading, trying again, going on after the first pages, or the end of it. */
-export function ListEnd({ picks }: { picks: Picks }) {
+/** The foot of the list, always as tall: one button that loads what is older, says that it does, and tries again; or the end. */
+export function ListEnd({ picks: { cards, more, loading, failed, loadMore } }: { picks: Picks }) {
   const { words } = useHomeView();
-  if (!picks.cards.length) return null;
+  if (!cards.length) return null;
+  const state = loading ? "loading" : failed ? "failed" : "more";
   return (
-    <div className="flex min-h-11 justify-center py-2" aria-live="polite">
-      {picks.loading ? (
-        <p className="inline-flex items-center gap-2.5 text-[15px] text-ink-3">
-          <LoadingDots /> {words.loading}
-        </p>
-      ) : picks.failed ? (
-        <button type="button" onClick={picks.loadMore} className={END_BUTTON}>
-          {words.loadFailed}
-        </button>
-      ) : picks.more ? (
-        picks.manual && (
-          <button type="button" onClick={picks.loadMore} className={`${END_BUTTON} noscript:hidden`}>
-            {words.loadMore}
+    <div data-glide="end" className="relative flex h-[60px] items-center justify-center text-[15px] leading-5" aria-live="polite">
+      {more ? (
+        <>
+          {/* Above the button, which stays where it was pressed. */}
+          {state === "failed" && (
+            <p className="fade-in absolute inset-x-0 bottom-full text-center text-[13px] leading-[18px] text-ink-3">{words.olderFailed}</p>
+          )}
+          <button
+            type="button"
+            aria-busy={loading}
+            onClick={loadMore}
+            className="press inline-flex min-h-11 shrink-0 items-center rounded-full bg-surface px-5 font-semibold text-ink shadow-[var(--shadow-card)] hover:text-accent noscript:hidden"
+          >
+            <Swap id={state}>
+              {state === "loading" ? (
+                <span className="inline-flex items-center gap-2.5 text-ink-3">
+                  <LoadingDots /> {words.loading}
+                </span>
+              ) : state === "failed" ? (
+                words.retry
+              ) : (
+                words.loadMore
+              )}
+            </Swap>
           </button>
-        )
+        </>
       ) : (
-        <p className="self-center text-[13px] leading-[18px] text-ink-4">{words.end}</p>
+        <p className="fade-in text-[13px] leading-[18px] text-ink-4">{words.end}</p>
       )}
     </div>
   );

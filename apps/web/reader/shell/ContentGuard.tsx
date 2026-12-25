@@ -52,6 +52,11 @@ const HeldItems = createContext<ReadonlySet<string> | null>(null);
 export function useHeldItems(): ReadonlySet<string> | null {
   return useContext(HeldItems);
 }
+const Asked = createContext(0);
+/** How many times the reader has pressed "↑ 有新资讯": what comes then was asked for, and may take the place of what was there. */
+export function useAskedForNew(): number {
+  return useContext(Asked);
+}
 
 /** The items on screen: each card's ID and the IDs of the reports grouped under it. */
 function itemsOnScreen(): Set<string> {
@@ -142,6 +147,7 @@ export function ContentGuard({ children }: { children: ReactNode }) {
   // Arrivals held behind "↑ 有新资讯" while the reader is further down a live list, or on another list.
   const [arrivalsAbove, setArrivalsAbove] = useState(false);
   const [revealing, setRevealing] = useState(false);
+  const [asked, setAsked] = useState(0);
   const interaction = useRef(0);
   const touched = useRef(0);
   const position = useRef<{ key: string; snapshot: ListSnapshot<null>; interaction: number } | null>(null);
@@ -352,6 +358,7 @@ export function ContentGuard({ children }: { children: ReactNode }) {
       first.delete("cursor");
       return void navigate({ pathname: location.pathname, search: first.size ? `?${first}` : "" });
     }
+    setAsked(asked + 1);
     const near = window.scrollY < LIVE_TOP;
     toTop();
     if (!live || near) void revealRef.current();
@@ -380,15 +387,17 @@ export function ContentGuard({ children }: { children: ReactNode }) {
     <>
       <Above show={guarded && arrivalsAbove} busy={revealing} onPress={goUp} words={words} />
       <HeldItems.Provider value={held?.routeKey === routeKey ? held.ids : null}>
-        <section
-          ref={page}
-          key={generation}
-          className="relative"
-          aria-label={words.reading}
-          aria-busy={guarded && (status === "checking" || status === "withdrawn")}
-        >
-          {children}
-        </section>
+        <Asked.Provider value={asked}>
+          <section
+            ref={page}
+            key={generation}
+            className="relative"
+            aria-label={words.reading}
+            aria-busy={guarded && (status === "checking" || status === "withdrawn")}
+          >
+            {children}
+          </section>
+        </Asked.Provider>
       </HeldItems.Provider>
     </>
   );

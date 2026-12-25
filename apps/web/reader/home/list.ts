@@ -5,14 +5,14 @@
 // answer, as the loader does.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigation } from "react-router";
-import { beijingDate } from "@amp/contracts/time";
 import { apiFetch } from "../../app/lib/http.ts";
 import { readStories } from "../../app/lib/tracking-check.ts";
 import type { Card } from "../feed/card.tsx";
 import type { QuotedText } from "../item/body.ts";
 import { isHydrated, type ListSnapshot, markHydrated, readSnapshot, restoreAnchor, saveSnapshot } from "../lib/restore.ts";
 import { quoteShape, v3Shapes } from "../lib/shapes.ts";
-import { type EventLines, eventLine, eventsOf, NO_EVENTS, unfinishedDay, withEvents } from "./model.ts";
+import { useRetrying } from "../shell/Offline.tsx";
+import { type EventLines, eventLine, eventsOf, NO_EVENTS, withEvents } from "./model.ts";
 
 /** How many pages load by themselves as the reader nears the end; after that a button does. */
 const AUTO_BATCHES = 3;
@@ -28,13 +28,12 @@ interface ListState {
   dayCounts: Record<string, number>;
   batches: number;
   unreadOnly: boolean;
-  /** The days folded away, those shown past their first rows, and the rows opened in place (by their report's key). */
+  /** The days folded away, and the rows opened in place (by their report's key). */
   collapsed: string[];
-  whole: string[];
   open: string[];
 }
-type Choices = Pick<ListState, "unreadOnly" | "collapsed" | "whole" | "open">;
-const NO_CHOICES: Choices = { unreadOnly: false, collapsed: [], whole: [], open: [] };
+type Choices = Pick<ListState, "unreadOnly" | "collapsed" | "open">;
+const NO_CHOICES: Choices = { unreadOnly: false, collapsed: [], open: [] };
 
 function filterQuery(f: PicksFilters, extra: Record<string, string | null | undefined> = {}) {
   const sp = new URLSearchParams();
@@ -45,14 +44,13 @@ function filterQuery(f: PicksFilters, extra: Record<string, string | null | unde
   return sp.toString();
 }
 
-function fromPage(page: PicksPage, { unreadOnly, collapsed, whole, open }: Choices): ListState {
-  return { cards: page.cards, nextCursor: page.next_cursor, dayCounts: page.day_counts, batches: 1, unreadOnly, collapsed, whole, open };
+function fromPage(page: PicksPage, { unreadOnly, collapsed, open }: Choices): ListState {
+  return { cards: page.cards, nextCursor: page.next_cursor, dayCounts: page.day_counts, batches: 1, unreadOnly, collapsed, open };
 }
 /** What the reader had chosen, from a snapshot another version of the page may have written. */
 const chosen = (saved: Partial<ListState>): Choices => ({
   unreadOnly: saved.unreadOnly ?? false,
   collapsed: saved.collapsed ?? [],
-  whole: saved.whole ?? [],
   open: saved.open ?? [],
 });
 
@@ -92,6 +90,8 @@ const toggled = (list: readonly string[], key: string) => (list.includes(key) ? 
 
 export interface Picks {
   cards: Card[];
+  /** Whether the cards are those of the page's newest answer: they follow it before the next paint. */
+  settled: boolean;
   dayCounts: Record<string, number>;
   /** Whether there are older picks to load. */
   more: boolean;
@@ -100,15 +100,11 @@ export interface Picks {
   choices: Choices;
   setUnreadOnly: (on: boolean) => void;
   toggleDay: (day: string) => void;
-  showWhole: (day: string) => void;
   toggleRow: (key: string) => void;
   loading: boolean;
+  /** The next page could not be read; it is tried again by itself. */
   failed: boolean;
-  /** Whether the next page waits for a press. */
-  manual: boolean;
   loadMore: () => void;
-  /** The cards that came with the last page: they fade in. */
-  fresh: ReadonlySet<string>;
   /** Goes at the end of the list: nearing it loads the next page. */
   sentinel: React.RefObject<HTMLDivElement | null>;
 }
@@ -150,7 +146,6 @@ export function usePicks({
   const [appliedInitial, setAppliedInitial] = useState(initial);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [fresh, setFresh] = useState<ReadonlySet<string>>(() => new Set());
   const stateRef = useRef(state);
   stateRef.current = state;
   const pageRequest = useRef<AbortController | null>(null);
@@ -238,59 +233,64 @@ export function usePicks({
     };
   }, [historyKey]);
 
-  const loadMore = useCallback(async () => {
-    const s = stateRef.current;
-    if (!s.nextCursor || pageRequest.current) return;
-    const key = filterQuery(filters);
-    const initialVersion = lastInitial.current;
-    const controller = new AbortController();
-    pageRequest.current = controller;
-    const current = () => lastFilterKey.current === key && lastInitial.current === initialVersion && !controller.signal.aborted;
-    setLoading(true);
-    setFailed(false);
-    try {
-      const read = (cursor?: string) =>
-        apiFetch(`/api/v3/timeline?${filterQuery(filters, { cursor })}`, { signal: controller.signal, baseUrl: window.location.origin });
-      const [first, { V3Timeline }] = await Promise.all([read(s.nextCursor), v3Shapes()]);
-      let res = first;
-      // The cursor no longer fits: start over from the head.
-      const again = res.status === 400;
-      if (again) res = await read();
-      if (!res.ok) throw new Error(String(res.status));
-      const page = V3Timeline.parse(await res.json());
-      const seen = new Set(again ? [] : stateRef.current.cards.map((c) => c.key));
-      const added = page.cards.filter((c) => !seen.has(c.key));
-      // What stands beside the rows comes with them, so a row never changes under the reader's eyes.
-      const [quotes, events] = await Promise.all([
-        readQuotes(added, controller.signal),
-        readEvents(added, eventsRef.current, today, controller.signal).catch(() => NO_EVENTS),
-      ]);
-      if (!current()) return;
-      setQuotes((old) => ({ ...old, ...quotes }));
-      setEvents((old) => withEvents(old, events));
-      if (again) return setState((old) => fromPage(page, old));
-      // The day that waited for the rest of its reports appears with them.
-      const waited = unfinishedDay(s.cards, s.dayCounts, true);
-      setFresh(new Set([...s.cards.filter((c) => waited !== null && beijingDate(c.anchor_at) === waited), ...added].map((c) => c.key)));
-      setState((old) => {
-        const had = new Set(old.cards.map((c) => c.key));
-        return {
-          ...old,
-          cards: [...old.cards, ...added.filter((c) => !had.has(c.key))],
-          nextCursor: page.next_cursor,
-          dayCounts: { ...old.dayCounts, ...page.day_counts },
-          batches: old.batches + 1,
-        };
-      });
-    } catch {
-      if (current()) setFailed(true);
-    } finally {
-      if (pageRequest.current === controller) {
-        pageRequest.current = null;
-        setLoading(false);
+  const loadMore = useCallback(
+    /** `quiet`: tried again by itself, which nobody needs to hear of until it works. */
+    async (quiet = false) => {
+      const s = stateRef.current;
+      if (!s.nextCursor || pageRequest.current) return;
+      const key = filterQuery(filters);
+      const initialVersion = lastInitial.current;
+      const controller = new AbortController();
+      pageRequest.current = controller;
+      const current = () => lastFilterKey.current === key && lastInitial.current === initialVersion && !controller.signal.aborted;
+      if (!quiet) {
+        setLoading(true);
+        setFailed(false);
       }
-    }
-  }, [filters, today]);
+      try {
+        const read = (cursor?: string) =>
+          apiFetch(`/api/v3/timeline?${filterQuery(filters, { cursor })}`, { signal: controller.signal, baseUrl: window.location.origin });
+        const [first, { V3Timeline }] = await Promise.all([read(s.nextCursor), v3Shapes()]);
+        let res = first;
+        // The cursor no longer fits: start over from the head.
+        const again = res.status === 400;
+        if (again) res = await read();
+        if (!res.ok) throw new Error(String(res.status));
+        const page = V3Timeline.parse(await res.json());
+        const seen = new Set(again ? [] : stateRef.current.cards.map((c) => c.key));
+        const added = page.cards.filter((c) => !seen.has(c.key));
+        // What stands beside the rows comes with them, so a row never changes under the reader's eyes.
+        const [quotes, events] = await Promise.all([
+          readQuotes(added, controller.signal),
+          readEvents(added, eventsRef.current, today, controller.signal).catch(() => NO_EVENTS),
+        ]);
+        if (!current()) return;
+        setFailed(false);
+        setQuotes((old) => ({ ...old, ...quotes }));
+        setEvents((old) => withEvents(old, events));
+        if (again) return setState((old) => fromPage(page, old));
+        setState((old) => {
+          const had = new Set(old.cards.map((c) => c.key));
+          return {
+            ...old,
+            cards: [...old.cards, ...added.filter((c) => !had.has(c.key))],
+            nextCursor: page.next_cursor,
+            dayCounts: { ...old.dayCounts, ...page.day_counts },
+            batches: old.batches + 1,
+          };
+        });
+      } catch {
+        if (current()) setFailed(true);
+      } finally {
+        if (pageRequest.current === controller) {
+          pageRequest.current = null;
+          setLoading(false);
+        }
+      }
+    },
+    [filters, today],
+  );
+  useRetrying(failed, () => loadMore(true));
 
   useLayoutEffect(() => {
     const snap = restorePending.current;
@@ -325,12 +325,12 @@ export function usePicks({
     return {
       setUnreadOnly: (unreadOnly: boolean) => change(() => ({ unreadOnly })),
       toggleDay: (day: string) => change((old) => ({ collapsed: toggled(old.collapsed, day) })),
-      showWhole: (day: string) => change((old) => ({ whole: [...old.whole, day] })),
       toggleRow: (key: string) => change((old) => ({ open: toggled(old.open, key) })),
     };
   });
   return {
     ...actions,
+    settled: appliedInitial === initial,
     cards: state.cards,
     dayCounts: state.dayCounts,
     more: state.nextCursor !== null,
@@ -339,9 +339,7 @@ export function usePicks({
     choices: state,
     loading,
     failed,
-    manual: state.batches >= AUTO_BATCHES,
     loadMore: () => void loadMore(),
-    fresh,
     sentinel,
   };
 }

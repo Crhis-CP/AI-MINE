@@ -44,14 +44,25 @@ const cards = [...timelines.first.cards, ...timelines.second.cards];
 const QUIET = "2026-12-07",
   BUSY = "2026-12-06";
 const NOW = beijingDate(new Date());
-const state = { today: QUIET, picks: "some" as "some" | "waiting" | "unknown", failing: new Set<string>() };
+const state = { today: QUIET, picks: "some" as "some" | "waiting" | "unknown", newer: 0, failing: new Set<string>() };
 const moved = (day: string) => addDays(day, daysBetween(state.today, NOW));
 const reads: string[] = [];
 afterEach(() => {
   state.today = QUIET;
   state.picks = "some";
+  state.newer = 0;
   state.failing.clear();
 });
+
+/** The first page after `state.newer` more were picked, each scoring higher than all before it. */
+function arrived(page: z.infer<typeof V3Timeline>): z.infer<typeof V3Timeline> {
+  const like = page.cards.find((card) => card.item.id === id(6))!;
+  const added = Array.from({ length: state.newer }, (_, i) => {
+    const at = `${BUSY}T10:0${i}:00.000Z`;
+    return { ...like, key: `newer-${i}`, anchor_at: at, item: { ...like.item, id: `newer-${i}`, title: `新入选 ${i}`, score: 97 + i, timeline_at: at } };
+  });
+  return { ...page, cards: [...added.reverse(), ...page.cards], day_counts: { ...page.day_counts, [BUSY]: page.day_counts[BUSY]! + state.newer } };
+}
 
 /** The old pages' own lists, empty: only the navigation around them is looked at here. */
 const GENERATED = { generatedAt: `${QUIET}T08:00:00.000Z`, cards: [] };
@@ -87,12 +98,13 @@ const api = createServer((req, res) => {
   };
   if (state.failing.has(path)) return send({ code: "internal" }, 500);
   if (path === "/api/site/meta") return send({ changelogVersion: null, filings: { icp: null, publicSecurity: null, newsLicense: null } });
-  if (path === "/api/site/content-version") return send({ version: "1", withdrawalVersion: "1" });
+  if (path === "/api/site/content-version") return send({ version: String(1 + state.newer), withdrawalVersion: "1" });
   if (path in OLD_LISTS) return send(OLD_LISTS[path as keyof typeof OLD_LISTS]);
   if (path === "/api/v3/timeline") {
     if (state.picks !== "some") return send({ ...(waiting[path] as z.infer<typeof V3Timeline>), featured_started: state.picks === "unknown" ? null : false });
     const category = query.get("category");
-    return send(timelines[query.get("cursor") ? "second" : category === "capital_ma" ? "category" : category ? "empty" : "first"]);
+    const asked = query.get("cursor") ? "second" : category === "capital_ma" ? "category" : category ? "empty" : "first";
+    return send(asked === "first" ? arrived(timelines.first) : timelines[asked]);
   }
   if (path === "/api/v3/feed") return send(query.get("jurisdiction") ? side[`${path}?jurisdiction=AR`] : waiting[path]);
   if (path === "/api/v3/news-map") return send(side[`${path}?window=${query.get("window")}`]);
@@ -310,16 +322,47 @@ test("coming back finds the list as it was left: what was read is marked, what w
   await onScreen(1440, {}, async (page) => {
     await open(page, "/");
     await page.getByRole("button", { name: `摘要：${title(14)}` }).click();
-    await page.getByRole("link", { name: title(8), exact: true }).click();
+    const row = page.locator(`li[data-item-id=${id(8)}]`);
+    // Until the report is there the row is as it was: what has been read is marked when the reader is back.
+    const article = Promise.withResolvers<void>();
+    await page.route("**/items/**", async (route) => {
+      await article.promise;
+      await route.fallback();
+    });
+    await page.getByRole("link", { name: title(8), exact: true }).click({ noWaitAfter: true });
+    await expect(row.locator("[data-going]")).toHaveCount(1);
+    await expect(row.locator(".ev-facts")).not.toContainText("已读");
+    article.resolve();
     await page.waitForURL(`**/items/${id(8)}`);
     await page.goBack();
-    const row = page.locator(`li[data-item-id=${id(8)}]`);
     await expect(row.locator(".ev-facts")).toContainText("已读");
     await expect(page.getByRole("button", { name: `摘要：${title(14)}` })).toHaveAttribute("aria-expanded", "true");
     await page.getByRole("switch", { name: "只看未读" }).click();
     await expect(row).toHaveCount(0);
+    await expect(page.locator(".swap-old")).toHaveCount(0); // the day's figure has turned into the new one
     const first = (await outline(page)).days[0]!;
     assert.deepEqual([first.day, first.rows], [`昨天 ${dayLabel(moved(BUSY), NOW, false)} · 3 件`, [rowOf(2, 7), rowOf(3, 6), rowOf(4, 2)]]);
+  });
+});
+
+test("what leads the page stays while it is there to be read; what scores higher stands in its day, or leads once the reader asks for what is new", async () => {
+  await onScreen(390, PHONE, async (page) => {
+    const checked = page.waitForResponse((response) => response.url().endsWith("/api/site/content-version"));
+    await open(page, "/");
+    await checked;
+    const lead = page.locator("h1");
+    const look = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    const led = await lead.innerText();
+    state.newer = 1;
+    await look();
+    await expect(page.locator("li[data-item-id=newer-0]")).toHaveCount(1);
+    assert.equal(await lead.innerText(), led);
+    await page.evaluate(() => window.scrollTo(0, 900));
+    state.newer = 2;
+    await look();
+    await page.getByRole("button", { name: "有新资讯" }).click();
+    await expect(lead).toHaveText("新入选 1");
+    await expect(page.locator("li[data-item-id=newer-0]")).toHaveCount(1);
   });
 });
 
@@ -669,7 +712,7 @@ test("five sections, 追踪 and the menu; the news is named once and switched in
       await toggle.click();
       await page.waitForFunction((theme) => document.documentElement.dataset.theme === theme, label === "切换到深色" ? "dark" : "light");
       await page.keyboard.press("Escape");
-      assert.equal(await menu.getAttribute("open"), null, `${name}: Escape closes the menu`);
+      await expect(menu, `${name}: Escape closes the menu`).not.toHaveAttribute("open");
       // 全部 keeps 资讯 lit and moves the switch; English names everything in English and stays under /en.
       await ready(page, "/all", web);
       const all = await shell(page);

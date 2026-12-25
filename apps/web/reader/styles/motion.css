@@ -29,7 +29,7 @@
     /* A second press takes the first one back; it does not enlarge the page. */
     touch-action: manipulation;
   }
-  :where(a[href], button, summary, label:has(> input)) {
+  :where(a[href], button, summary, label:has(> input, > select)) {
     transition:
       opacity var(--move) ease,
       color var(--quick) ease,
@@ -447,8 +447,9 @@ body:has(.notice.foot-line[data-on="true"]) .to-top[data-on="true"] {
   animation: reader-fade 700ms ease backwards;
 }
 
-/* What runs for ever (the About page's flow, the names drifting by) stands still while nobody can see it (lib/seen.ts). */
-:is([data-unseen], [data-unseen] *) {
+/* What runs for ever (the About page's flow, the names drifting by) stands still while nobody can see it (lib/seen.ts).
+   What comes in once is not held back: it would be missing from the page until then. */
+:is([data-unseen], [data-unseen] *):not(.pop-in) {
   animation-play-state: paused;
 }
 /* While the page turns from light to dark (9), and before it is up (lib/early.ts), nothing on it changes at a pace of its own. */

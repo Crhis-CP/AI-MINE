@@ -116,9 +116,8 @@ export interface Block {
   day: string;
   rows: Placed[];
 }
-/** The list under the head of the page: the days with rows left to show, without the one that leads. */
-export function blocksOf(rows: readonly Row[], { lead, shows }: { lead: Row | null; shows: (row: Row) => boolean }): Block[] {
-  const leading = lead && rowKey(lead);
+/** The list under the head of the page: the days with rows left to show, without the one that leads (`leading`: its key). */
+export function blocksOf(rows: readonly Row[], { leading, shows }: { leading: string | null; shows: (row: Row) => boolean }): Block[] {
   return daysOf(rows.filter((row) => rowKey(row) !== leading))
     .map(({ day, rows: own }) => ({ day, rows: own.map((row, i) => ({ row, place: i + 1 })).filter(({ row }) => shows(row)) }))
     .filter((block) => block.rows.length > 0);
@@ -154,6 +153,12 @@ export function leadOf(rows: readonly Row[], since: string): Row | null {
   const latest = rows.reduce((day, row) => (row.day > day ? row.day : day), "");
   const pool = within.length ? within : rows.filter((row) => row.day === latest);
   return pool.length ? pool.reduce((a, b) => (score(b.top) > score(a.top) ? b : a)) : null;
+}
+/** What led an earlier answer, as the rows are now, speaking through the same report; null once that is gone. */
+export function stillLeads(rows: readonly Row[], lead: Row): Row | null {
+  const row = rows.find((one) => rowKey(one) === rowKey(lead));
+  const top = row?.cards.find((card) => card.key === lead.top.key);
+  return row && top ? { ...row, top } : null;
 }
 /** Whether reading on could still change which event leads: the last 24 hours are not all on the list, or their last day is not. */
 export function leadOpen(cards: readonly Card[], since: string, counts: Readonly<Record<string, number>>, more: boolean): boolean {

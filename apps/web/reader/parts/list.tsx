@@ -26,7 +26,7 @@ export function Fold({
   room = false,
   children,
 }: {
-  title: string;
+  title: ReactNode;
   note?: ReactNode;
   open: boolean;
   onToggle: () => void;
@@ -37,7 +37,11 @@ export function Fold({
   const past = useRef(0);
   return (
     <section aria-labelledby={id} className="mb-7 lg:mb-9">
-      <h2 id={id} className={`sticky top-[var(--phone-bar-offset,0px)] z-20 -mx-4 bg-bg pl-4 lg:-mx-1 lg:pl-1 ${room ? "pr-[132px]" : "pr-4 lg:pr-1"}`}>
+      <h2
+        id={id}
+        data-glide={id}
+        className={`sticky top-[var(--phone-bar-offset,0px)] z-20 -mx-4 bg-bg pl-4 lg:-mx-1 lg:pl-1 ${room ? "pr-[132px]" : "pr-4 lg:pr-1"}`}
+      >
         <button
           type="button"
           aria-expanded={open}
@@ -110,7 +114,7 @@ export function OpenRow({
           </span>
         )}
         <div className="min-w-0">
-          <h3 lang={lang} className={`text-pretty text-[17px] leading-[25px] ${read ? "text-ink-3" : "font-semibold text-ink"}`}>
+          <h3 lang={lang} className={`text-pretty text-[17px] leading-[25px] font-semibold ${read ? "text-ink-3" : "text-ink"}`}>
             <IntentLink to={to} onClick={onFollow} className="feed-title after:absolute after:inset-0 after:content-[''] hover:text-accent">
               {title}
             </IntentLink>
