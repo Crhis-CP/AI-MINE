@@ -23,10 +23,14 @@ function glideTo(top: number) {
 export const toTop = (): void => glideTo(0);
 
 const margin = (element: Element) => Number.parseFloat(getComputedStyle(element).scrollMarginTop) || 0;
-/** Brings `element` to the top of the screen, or as `center` says to its middle, where there is something round it to read. */
-export function goTo(element: Element, { center = false }: { center?: boolean } = {}): void {
-  const { top, height } = element.getBoundingClientRect();
-  glideTo(window.scrollY + top - (center ? Math.max(margin(element), (window.innerHeight - height) / 2) : margin(element)));
+/**
+ * Brings `target`, an element or a few words of its text, to the top of the screen, or as `center` says to its middle,
+ * where there is something round it to read.
+ */
+export function goTo(target: Element | Range, { center = false }: { center?: boolean } = {}): void {
+  const { top, height } = target.getBoundingClientRect();
+  const room = target instanceof Element ? margin(target) : 0;
+  glideTo(window.scrollY + top - (center ? Math.max(room, (window.innerHeight - height) / 2) : room));
 }
 
 /** Tints for a moment what the reader was led to: a page's end holds several short parts, and any could be meant. */
