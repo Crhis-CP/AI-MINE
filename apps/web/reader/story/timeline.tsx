@@ -159,7 +159,7 @@ function Strip({ strip, day: chosen, onDay }: { strip: DayStrip; day: string | n
   const read = scrub.at === null ? null : told[scrub.at]!;
   const spoken = told[scrub.now]!;
   return (
-    <figure className="ev-strip mb-5 mt-4" style={{ "--days": days.length } as CSSProperties}>
+    <figure className="ev-strip mb-5 mt-8" style={{ "--days": days.length } as CSSProperties}>
       <ScrubPlot
         scrub={scrub}
         label={`${words.stripSummary(day(from), nameOf(to), nameOf(busiest.day), busiest.count)}${words.stop}${words.pickDay}`}
@@ -205,7 +205,7 @@ function Steps({ story, state, since }: TimelineProps) {
   const steps = story.developments.slice(0, shown);
   return (
     <div>
-      <ol ref={list} className="ev-path">
+      <ol ref={list} className="ev-path flow-root">
         {steps.map((step, i) => {
           const leftHere = step.fact_id === since.leftAt,
             added = since.added.includes(step.fact_id);

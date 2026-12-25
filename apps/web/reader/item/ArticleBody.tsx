@@ -72,7 +72,7 @@ export function ArticleBody({ html = "", late = false, children, words }: { html
       if (bottom < 0) return keepPlace(block.nextElementSibling ?? block.parentElement!.nextElementSibling ?? block, show);
       show();
       appear(image);
-      if (bottom - was < window.innerHeight) openTo(block, was, block.offsetHeight);
+      if (bottom - was < window.innerHeight) openTo(block, was);
     };
     const failed = ({ target: image }: Event) => {
       if (html && image instanceof HTMLImageElement && !image.closest("a")) offerAgain(image, words);

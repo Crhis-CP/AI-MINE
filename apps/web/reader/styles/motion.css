@@ -115,6 +115,13 @@
 }
 
 /* 3. Opening in place: parts/motion.tsx (Collapse) and parts/more.tsx, because the height is only known once it is there. */
+/* On a phone the cards beside a page stand among what comes before them in the document (parts/columns.tsx). A browser
+   that keeps the page still by itself goes by that order, and would hold what follows and push away what is above. */
+@media (width < 64rem) {
+  html:has([data-side]) {
+    overflow-anchor: none;
+  }
+}
 
 /* 4. Floating up from what was pressed: a menu, a small panel. It grows from the corner it hangs by (`origin-*`). */
 .float {

@@ -258,7 +258,7 @@ function News({ changes, filters, province, beside }: NewsProps) {
     const cards = [...area.current!.querySelectorAll<HTMLElement>("[data-rows]")].map((card) => [card, card.offsetHeight] as const);
     const play = track(area.current);
     flushSync(() => setUnreadOnly(on));
-    for (const [card, height] of cards) if (card.isConnected) openTo(card, height, card.offsetHeight);
+    for (const [card, height] of cards) if (card.isConnected) openTo(card, height);
     play();
   };
 

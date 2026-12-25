@@ -289,7 +289,6 @@ const PickRow = memo(function PickRow({
  */
 function useRoom(rows: string) {
   const card = useRef<HTMLDivElement>(null);
-  const moving = useRef<Animation>(null);
   const drawn = useRef(rows);
   // Asked while the last rows still stand there.
   const before = (drawn.current !== rows && card.current?.offsetHeight) || 0;
@@ -297,8 +296,7 @@ function useRoom(rows: string) {
   useLayoutEffect(() => {
     drawn.current = rows;
     if (!before) return;
-    moving.current?.cancel();
-    moving.current = openTo(card.current!, before, card.current!.offsetHeight);
+    openTo(card.current!, before);
   }, [rows]);
   return card;
 }
