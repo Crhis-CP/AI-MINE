@@ -2,9 +2,9 @@
 // at a time. Only what the API confirms is shown; an article whose re-check failed keeps its last reading, and nothing is
 // said of it: its title is no older than a minute ago. What is tracked has its own read (tracking/reads.ts).
 import { useState } from "react";
-import { useEntrance } from "../../app/lib/hydration.ts";
-import { apiFetch } from "../../app/lib/http.ts";
-import type { LocalStarredItem } from "../../app/lib/local-state.ts";
+import { useEntrance } from "../../shared/hydration.ts";
+import { apiFetch } from "../../shared/http.ts";
+import type { LocalStarredItem } from "../lib/local-state.ts";
 import { siteShapes } from "../lib/shapes.ts";
 import { takeIn, useFresh } from "./fresh.ts";
 import { batches, sourceName } from "./list.ts";

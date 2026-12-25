@@ -81,7 +81,7 @@ test("a capture keeps the public fields the film draws and nothing that points a
 });
 
 test("every committed recording keeps to those fields: no item ids, no links", () => {
-  const films = new URL("../apps/web/app/features/changelog/films/", import.meta.url);
+  const films = new URL("../apps/web/reader/changelog/films/", import.meta.url);
   const dirs = readdirSync(films, { withFileTypes: true }).filter((entry) => entry.isDirectory());
   assert.ok(dirs.length >= 1);
   for (const dir of dirs) {

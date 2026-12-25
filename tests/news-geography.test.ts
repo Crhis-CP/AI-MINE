@@ -11,7 +11,6 @@ import { analyzePromptVersion } from "@amp/backend/editorial/analyze";
 import { analyzeArticle } from "@amp/backend/editorial/analyze-article";
 import { setVisibility } from "@amp/backend/admin/content";
 import { stopBoss } from "@amp/backend/jobs/queue";
-import { prepareGeographyBackfill } from "@amp/backend/jobs/content";
 import { loadPool } from "@amp/backend/publication/pool";
 import { loadTimeline } from "@amp/backend/publication/timeline";
 import { queryNewsMap } from "@amp/backend/site/stats";
@@ -22,7 +21,6 @@ import {
   geographyMaterial,
   geographyRecipe,
   compatibleGeographyRecipes,
-  needsGeographyAnalysis,
   readAnalyzedGeography,
 } from "../packages/backend/src/editorial/geography.ts";
 import { publicItemMetadata } from "@amp/backend/publication/detail";
@@ -187,7 +185,6 @@ test("geography saved before the Argentina province addition keeps its country a
   const stored = await readAnalyzedGeography(f.articleId, 1, Number(analysis.id), { ...material(body), title: f.input.title });
   assert.equal(stored.state, "identified");
   assert.deepEqual(stored.codes, ["AR"]);
-  assert.equal(await needsGeographyAnalysis(f.articleId, 1), false);
 });
 test("a geography-only correction emits transactionally without changing the article copy or buying a model call", async (t) => {
   const body = "加拿大公司总部发布消息，阿根廷矿区发生生产变化。";
@@ -264,7 +261,6 @@ test("additive aliases preserve valid earlier country evidence without accepting
     (await loadPool({ channel: "news", category: null, tag: null, jurisdiction: "AR" })).items.some((v) => v.id === f.articleId),
     true,
   );
-  assert.equal(await needsGeographyAnalysis(f.articleId, 1), false, "valid old proof does not purchase another answer");
   await sql`UPDATE publication.news_geography SET recipe='unrelated-geography-version' WHERE article_id=${f.articleId}`;
   assert.equal((await publicItemMetadata(f.articleId))?.jurisdictions, null);
 });
@@ -313,13 +309,11 @@ test("a previous rejected province is recovered from the received structure answ
   assert.deepEqual(first?.output?.geography?.codes, ["CA"]);
   const legacy = { ...first!.output!.geography!, recipe: compatibleGeographyRecipes()[1]!, state: "unknown", codes: [], assignments: [], primary: null };
   await sql`UPDATE analyses SET output=jsonb_set(output,'{geography}',${sql.json(legacy)}) WHERE id=${first!.analysisId!}`;
-  assert.equal(await needsGeographyAnalysis(f.articleId, 1), true);
   const before = requests.length,
     repaired = await analyzeArticle(f.articleId);
   assert.deepEqual(repaired?.output?.geography?.codes, ["CA"]);
   assert.equal(requests.length, before, "same material, prompts and model reuse the actual saved replies");
   assert.equal(repaired?.reused, true);
-  assert.equal(await needsGeographyAnalysis(f.articleId, 1), false);
 });
 test("the same AI02 call supplies geography and existing receipt reuse does not buy another geography call", async () => {
   const body = "合成铜矿项目位于阿根廷，正在建设一条新的选矿生产线，并按公告推进施工。",
@@ -396,19 +390,13 @@ test("the news map counts a country inside its archive-time window and moves it 
   assert.ok(map.json().countries.some((c: { code: string }) => c.code === "CL"));
   assert.equal((await app.inject({ method: "GET", url: "/api/site/news-map?window=2d" })).statusCode, 400);
 });
-test("unknown, explicit none, old cache coverage, low-priority dry-run and manual evidence remain separate", async () => {
+test("unknown, explicit none and manual evidence remain separate", async () => {
   const none = await fixture("全球金属市场供求综述，不限定具体国家。".repeat(2), candidate([], "none")),
     unknown = await fixture("合成矿业项目正在施工，材料未说明具体地点。".repeat(2));
   const query = { channel: "all" as const, category: null, tag: null, now: new Date() };
   assert.ok((await loadPool({ ...query, jurisdiction: "none" })).items.some((i) => i.id === none.articleId));
   assert.ok(!(await loadPool({ ...query, jurisdiction: "unknown" })).items.some((i) => i.id === none.articleId));
   assert.ok((await loadPool({ ...query, jurisdiction: "unknown" })).items.some((i) => i.id === unknown.articleId));
-  await sql`UPDATE articles SET processing_state='analyzed',processing_queued_at=NULL WHERE id=${unknown.articleId}`;
-  const oldRequests = requests.length,
-    backfill = await prepareGeographyBackfill();
-  assert.equal(backfill.enqueued, 0);
-  assert.ok(backfill.candidates.some((i) => i.id === unknown.articleId));
-  assert.equal(requests.length, oldRequests);
   const body = "加拿大公司总部发布消息，阿根廷矿区发生生产变化。",
     f = await fixture(body, candidate([assignment("CA", "加拿大", body, "headquarters")], "none"));
   await confirmedManualEdit(

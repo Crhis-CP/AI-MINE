@@ -5,14 +5,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
-import {
-  PDF_IMAGE_AREA_MIXED,
-  PDF_TEXT_MIN_CHARS,
-  pdfDocumentKind,
-  pdfPageKind,
-  pdfTextCounts,
-  type PdfPageFacts,
-} from "../modules/policy/backend/core/pdf-text.ts";
+import { PDF_IMAGE_AREA_MIXED, PDF_TEXT_MIN_CHARS, pdfPageKind, pdfTextCounts, type PdfPageFacts } from "../modules/policy/backend/core/pdf-text.ts";
 
 const page = (facts: Partial<PdfPageFacts>): PdfPageFacts => ({ textChars: 500, replacementChars: 0, imageArea: 0, ...facts });
 
@@ -42,17 +35,6 @@ test("a large image makes an otherwise-text page mixed; seals and letterheads be
   // A scanned page under a thin text layer, and a broken text layer over a large image, are scans.
   assert.equal(pdfPageKind(page({ textChars: 6, imageArea: 1 })), "scan");
   assert.equal(pdfPageKind(page({ replacementChars: 3, imageArea: 0.5 })), "scan");
-});
-
-test("a document is text when every page is text, a scan when every page is a scan, otherwise mixed", () => {
-  assert.equal(pdfDocumentKind(["text"]), "text");
-  assert.equal(pdfDocumentKind(["text", "text", "text"]), "text");
-  assert.equal(pdfDocumentKind(["scan", "scan"]), "scan");
-  assert.equal(pdfDocumentKind(["text", "scan"]), "mixed");
-  assert.equal(pdfDocumentKind(["mixed"]), "mixed");
-  assert.equal(pdfDocumentKind(["text", "mixed", "text"]), "mixed");
-  assert.equal(pdfDocumentKind(["scan", "mixed"]), "mixed");
-  assert.throws(() => pdfDocumentKind([]), RangeError);
 });
 
 test("text is counted exactly as N1 counts it on production: PostgreSQL's white space there is removed, only U+FFFD is broken", () => {
@@ -142,9 +124,7 @@ async function readPages(name: string): Promise<PdfPageFacts[]> {
 test("fixtures: a text PDF is text; a blank second page makes a PDF mixed; a scanned PDF is a scan", async () => {
   const kinds = async (name: string) => (await readPages(name)).map(pdfPageKind);
   assert.deepEqual(await kinds("text.pdf"), ["text", "text"]);
-  assert.equal(pdfDocumentKind(await kinds("text.pdf")), "text");
   assert.deepEqual(await kinds("empty-page.pdf"), ["text", "scan"]);
-  assert.equal(pdfDocumentKind(await kinds("empty-page.pdf")), "mixed");
   // Page 1 is only an image over the whole page; page 2 the same image under the text "Page 2" (five visible characters).
   const scan = await readPages("scan.pdf");
   assert.deepEqual(
@@ -154,7 +134,6 @@ test("fixtures: a text PDF is text; a blank second page makes a PDF mixed; a sca
       [5, 1],
     ],
   );
-  assert.equal(pdfDocumentKind(scan.map(pdfPageKind)), "scan");
   assert.deepEqual(await kinds("embedded-file.pdf"), ["text"]);
 });
 
@@ -164,5 +143,4 @@ test("fixtures: a table reproduced as an image makes its page mixed; a small sea
   assert.ok(Math.abs(pages[0]!.imageArea - (540 * 396) / (612 * 792)) < 1e-9, String(pages[0]!.imageArea));
   assert.ok(Math.abs(pages[1]!.imageArea - (72 * 72) / (612 * 792)) < 1e-9, String(pages[1]!.imageArea));
   assert.deepEqual(pages.map(pdfPageKind), ["mixed", "text"]);
-  assert.equal(pdfDocumentKind(pages.map(pdfPageKind)), "mixed");
 });

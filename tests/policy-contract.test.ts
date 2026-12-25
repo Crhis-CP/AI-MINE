@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { schemas as publicSchemas } from "@amp/contracts/http/public";
-import { apiFetch } from "../apps/web/app/lib/http.ts";
+import { apiFetch } from "../apps/web/shared/http.ts";
 import { Policy, PolicyCard, PolicyListQuery, PolicyDetailQuery, PolicyReadingQuery } from "@amp/contracts/http/public";
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`./fixtures/policy-public/${name}.json`, import.meta.url), "utf8"));
 

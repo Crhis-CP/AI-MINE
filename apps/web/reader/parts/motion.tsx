@@ -4,7 +4,7 @@
 // on from where the movement has got to.
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { useEntrance } from "../../app/lib/hydration.ts";
+import { useEntrance } from "../../shared/hydration.ts";
 import { EASE, openTo, still, TIME } from "../lib/motion.ts";
 import { Icon } from "../shell/icons.tsx";
 

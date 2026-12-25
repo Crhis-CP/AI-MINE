@@ -45,11 +45,11 @@ export async function publicServer(t: TestContext, f: PublicFixture) {
     assertProcessEnvironment('public-api',process.env);assertPublicApiCredentials(process.env);
     const {initializeDb,closeDb}=await import('@amp/backend/db');
     const {buildApp}=await import('./apps/api/src/app.ts');
-    const {normalizeRouteTree}=await import('./scripts/baseline/routes.ts');
+    const {normalizeRouteTree}=await import('./tests/route-tree.ts');
     const {installModules}=await import('@amp/backend/modules');const {SERVER_MODULES}=await import('./site/modules/server.ts');installModules(SERVER_MODULES);await initializeDb('public-api');const app=await buildApp();
     await app.listen({host:'127.0.0.1',port:Number(process.env.API_PORT)});
     const allRoutes=normalizeRouteTree(app.printRoutes({commonPrefix:false}),{'':'/api/public/*','/api/v1':'/api/v1/*'}).filter(x=>x.startsWith('GET '));
-    const isProtected=x=>x==='GET /mcp-ops'||x==='GET /api/admin'||x.startsWith('GET /api/admin/')||x==='GET /api/auth'||x.startsWith('GET /api/auth/');
+    const isProtected=x=>x==='GET /api/admin'||x.startsWith('GET /api/admin/')||x==='GET /api/auth'||x.startsWith('GET /api/auth/');
     const routes=allRoutes.filter(x=>!isProtected(x));
     const protectedRoutes=allRoutes.filter(isProtected);
     console.log('PR9_ROUTES='+JSON.stringify(routes));console.log('PR9_PROTECTED_ROUTES='+JSON.stringify(protectedRoutes));console.log('PR9_READY');

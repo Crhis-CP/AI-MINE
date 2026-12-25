@@ -4,7 +4,7 @@
 import { useEffect, useRef } from "react";
 import { Form, useLocation, useNavigate } from "react-router";
 import { SITE } from "@amp/industry/site";
-import { addRecentSearch } from "../../app/lib/local-state.ts";
+import { addRecentSearch } from "../lib/local-state.ts";
 import { type Locale, localeOf, localizedPath, navLabel, type Words, wordsFor } from "../i18n/locale.ts";
 import { hrefWith, keptBySearch } from "../feed/address.ts";
 import { useAgain } from "../lib/again.ts";

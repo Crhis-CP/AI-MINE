@@ -1,7 +1,7 @@
 // What a reader chooses on /agent (TASK-1011) and the sentence it becomes. Pure, so the page, the server render and the
 // tests build the same address and words. The choices live in the page's address (?country=AR&metal=cu,li…): the
 // server keeps none, and a shared or reloaded page shows the same sentence.
-import { AGENT_BRIEF_MAX, AGENT_METAL_CODES, AGENT_METALS, type AgentMetal, briefPath } from "@amp/contracts/http/agent";
+import { AGENT_BRIEF_MAX, AGENT_METAL_CODES, AGENT_METALS, type AgentMetal, briefPath } from "@amp/contracts/agent-brief";
 import { COUNTRIES } from "@amp/industry/jurisdictions";
 import { fill, type Locale } from "../i18n/locale.ts";
 import { countryName } from "../lib/countries.ts";

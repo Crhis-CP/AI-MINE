@@ -9,7 +9,7 @@
 //   never put in the place of what is being read (routes/item.tsx).
 import { useEffect, useRef, useState } from "react";
 import { useRevalidator } from "react-router";
-import { apiFetch } from "../../app/lib/http.ts";
+import { apiFetch } from "../../shared/http.ts";
 import { useRetrying } from "../shell/Offline.tsx";
 
 export type BodyText = { zh: string | null; original: string | null; zhKind: "translation" | "original" | null; complete: boolean };

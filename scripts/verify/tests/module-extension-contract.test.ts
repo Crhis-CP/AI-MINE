@@ -4,8 +4,6 @@ import { z } from "zod";
 import { defineServerModule, emit, emitReceiptReleased, installModules, requestNotice, type ServerModule } from "../../../packages/backend/src/modules.ts";
 import type { FastifyRequest } from "fastify";
 import type { Db } from "../../../packages/backend/src/db.ts";
-import { defineWebModule, type WebModule } from "../../../apps/web/modules.ts";
-import type { ModuleNavigationCounts, ModuleTopicSummary } from "@amp/contracts/modules";
 
 test("module dispatch preserves order, caller context and first applicable notice; failures propagate", async () => {
   const calls: string[] = [];
@@ -164,51 +162,6 @@ test("legacy modules and optional extension hooks remain declarations without ex
     },
     // @ts-expect-error An alert hook must return a promise of findings.
     alerts: () => [],
-  };
-  assert.ok(invalid);
-});
-
-test("web parts stay lazy while legacy navigation and named counter keys remain compatible", () => {
-  let loads = 0;
-  const module = {
-    name: "extension",
-    navigation: [{ to: "/synthetic", label: "合成页面", icon: () => null }],
-    admin: {
-      groups: [{ group: "扩展", items: [{ to: "/admin/synthetic", label: "合成管理", count: "synthetic.pending" }] }],
-      runs: async () => {
-        loads++;
-        return { default: () => null };
-      },
-    },
-    agent: async () => {
-      loads++;
-      return { default: { resources: [["合成入口", "/synthetic", "合成测试"]] } };
-    },
-    topicPage: async () => {
-      loads++;
-      return { default: { name: "合成主题", shows: () => false, Block: () => null, entries: () => [], news: () => [] } };
-    },
-  } satisfies WebModule;
-  assert.equal(defineWebModule(module), module);
-  const counts: ModuleNavigationCounts = { sources: 2, "synthetic.pending": 3 };
-  assert.equal(counts[module.admin.groups[0].items[0].count], 3);
-  assert.equal(loads, 0);
-  const topic: ModuleTopicSummary = {
-    slug: "mine",
-    name: "矿山",
-    group: "project",
-    definition: "测试项目",
-    total: 0,
-    recent: 0,
-    indexable: false,
-    latestAt: null,
-    basis: "all",
-  };
-  assert.equal(topic.group, "project", "the mining-specific project dimension is preserved");
-  const invalid: WebModule = {
-    name: "invalid",
-    // @ts-expect-error A page part must be a lazy promise, not a component instance.
-    topicPage: () => null,
   };
   assert.ok(invalid);
 });

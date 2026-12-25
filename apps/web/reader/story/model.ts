@@ -5,7 +5,7 @@ import type { z } from "zod";
 import type { V3Story } from "@amp/contracts/http/v3";
 import type { HeatPoint } from "@amp/contracts/site";
 import { addDays, beijingDate, beijingTime } from "@amp/contracts/time";
-import { isDateOnlyInstant, newsSourceDate } from "../../app/lib/format.ts";
+import { isDateOnlyInstant, newsSourceDate } from "../../shared/format.ts";
 import { daysBetween } from "../lib/dates.ts";
 import { outletName } from "../lib/outlet.ts";
 import type { StoryWords } from "./words.ts";

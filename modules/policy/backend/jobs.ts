@@ -1,6 +1,5 @@
-import type { PgBoss } from "pg-boss";
 import { defineQueue, type ModuleQueue } from "@amp/backend/modules";
-import { workQueues, enqueueOn } from "@amp/backend/jobs/module-queues";
+import { enqueueOn } from "@amp/backend/jobs/module-queues";
 import { z } from "zod";
 import { CrawlDeferred, CrawlObsolete } from "@amp/backend/acquisition/crawl";
 import { publishPolicyPublication } from "./publication/policies-publish.ts";
@@ -133,8 +132,4 @@ export function policyQueues(ports: PolicyAutomationPorts = { publish: publishPo
     });
     return queue;
   });
-}
-/** Compatibility for callers supplying isolated automation ports. */
-export function registerPolicyJobs(boss: PgBoss, ports?: PolicyAutomationPorts, options?: PolicyQueueOptions) {
-  return workQueues(boss, policyQueues(ports, options));
 }

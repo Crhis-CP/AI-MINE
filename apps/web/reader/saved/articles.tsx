@@ -3,7 +3,7 @@
 // a failed read says so and can be tried again. Pressing a bookmark takes the save away and leaves the row where it is,
 // hollow, until the page is left: a wrong press is put right by pressing again.
 import { useRef } from "react";
-import { type LocalStarredItem, markRead, type SaveResult, useReadSet, useStarred } from "../../app/lib/local-state.ts";
+import { type LocalStarredItem, markRead, type SaveResult, useReadSet, useStarred } from "../lib/local-state.ts";
 import { fill, type Locale, localizedPath, wordsFor } from "../i18n/locale.ts";
 import { glide } from "../lib/motion.ts";
 import { BANNER_BUTTON, Banner } from "../parts/banner.tsx";

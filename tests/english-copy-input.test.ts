@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { englishCopyInput, isEnglishOriginal } from "../packages/backend/src/editorial/english-copy-input.ts";
-import { englishCopyDeferralOptions, englishCopyJobOptions, translationJobOptions } from "../packages/backend/src/editorial/translation-schedule.ts";
+import { englishCopyDeferralOptions, englishCopyJobOptions } from "../packages/backend/src/editorial/translation-schedule.ts";
 
 const base = {
   title: "智利铜矿扩建获批",
@@ -55,20 +55,9 @@ test("identical input has one hash (written and paid once); any change in the Ch
   assert.equal(englishCopyInput({ ...base, eligible: true, visibility: "public" })!.hash, first.hash);
 });
 
-test("English-copy jobs use the translation queue's priorities and off-peak wait under keys of their own", () => {
-  const peak = new Date("2030-01-07T02:00:00Z");
-  const offPeak = new Date("2030-01-07T00:59:00Z");
-  assert.deepEqual(englishCopyJobOptions("a1", true, peak), { singletonKey: "en:a1", priority: translationJobOptions("a1", true).priority });
-  assert.deepEqual(englishCopyJobOptions("a1", false, peak), {
-    singletonKey: "en-later:a1",
-    priority: translationJobOptions("a1", false, peak).priority,
-    startAfter: new Date("2030-01-07T04:00:00Z"),
-  });
-  assert.deepEqual(englishCopyJobOptions("a1", false, offPeak), { singletonKey: "en-later:a1", priority: -2 });
-  // A fresh item's copy starts at once in a peak hour, under the same background key (TASK-0676).
-  assert.deepEqual(englishCopyJobOptions("a1", false, peak, true), { singletonKey: "en-later:a1", priority: -2 });
-  assert.deepEqual(englishCopyJobOptions("a1", true, peak, true), { singletonKey: "en:a1", priority: 0 });
-  assert.notEqual(englishCopyJobOptions("a1", false, offPeak).singletonKey, translationJobOptions("a1", false, offPeak).singletonKey);
+test("English-copy jobs use the translation queue's priorities under keys of their own", () => {
+  assert.deepEqual(englishCopyJobOptions("a1", true), { singletonKey: "en:a1", priority: 0 });
+  assert.deepEqual(englishCopyJobOptions("a1", false), { singletonKey: "en-later:a1", priority: -2 });
   const until = new Date("2030-01-07T04:00:00Z");
   assert.deepEqual(englishCopyDeferralOptions("a1", until), { singletonKey: `en-later:a1:off-peak:${until.toISOString()}`, priority: -2, startAfter: until });
 });

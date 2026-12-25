@@ -4,14 +4,14 @@ import { sendWeeklyFeedbackSummary } from "@amp/backend/admin/feedback";
 import { forwardPendingFeedback } from "@amp/backend/operations/feedback";
 import { recoverSourcePreviews } from "@amp/backend/admin/sources";
 import type { PgBoss } from "pg-boss";
-import { ensureQueue, recordRun } from "@amp/backend/jobs/queue";
+import { ensureQueue, getBoss, recordRun } from "@amp/backend/jobs/queue";
 import { sweepUnprocessed } from "@amp/backend/jobs/content";
 import { translatePending } from "@amp/backend/editorial/translate";
 import { adaptIntervals, scheduleDueSources } from "@amp/backend/sources/collect";
 import { scheduleMpReconcile } from "@amp/backend/sources/mp";
 import { computeHotRanking, snapshotHeat } from "@amp/backend/events/hot";
 import { refreshStoryStatuses } from "@amp/backend/events/digest";
-import { convergeStories, linkRelatedStories, recoverPendingGroupings, remergeSingleReportFacts } from "@amp/backend/events/engine";
+import { linkRelatedStories, recoverPendingGroupings, remergeSingleReportFacts } from "@amp/backend/events/group";
 import { enqueuePendingReportCorrections, catchUpReports } from "@amp/backend/reports/compose";
 import { dailyRetention, hourlyQueueRetention } from "@amp/backend/operations/retention";
 import { submitIndexNow } from "@amp/backend/operations/indexnow";
@@ -19,17 +19,15 @@ import { checkAlerts, readAccountBalances, sendDigest } from "@amp/backend/opera
 import { sendReconcile } from "@amp/backend/operations/reconcile";
 import { autoReleaseUnknownReceipts } from "@amp/backend/admin/runs";
 import { backupConfigured, runBackup } from "@amp/backend/operations/backup";
-import { sourceHealthWeekly, usageWeekly, usageMonthly, refreshOperationalSnapshots, usageProtectionTick } from "@amp/backend/operations/reports";
+import { sourceHealthWeekly, usageWeekly, usageMonthly, usageProtectionTick } from "@amp/backend/operations/reports";
 import { markStalePendingReceipts } from "@amp/backend/providers/receipts";
 import { markStaleDeliveries } from "@amp/backend/notify/deliver";
 import { repairNewsLinks, repairNewsPlaces, repairPublicationTimes, withdrawUnjudgedPublications } from "@amp/backend/jobs/publication";
-import { scheduleOrderRepair } from "@amp/backend/jobs/events";
 
 const collecting = process.env.COLLECT_ENABLED !== "false";
 
 export const SCHEDULES: Scheduled[] = [
   { name: "sources.preview-recovery", cron: "*/5 * * * *", run: () => recoverSourcePreviews(100) },
-  { name: "ops.read-snapshots", cron: "*/2 * * * *", run: refreshOperationalSnapshots },
   { name: "publication.source-time", cron: "* * * * *", run: () => repairPublicationTimes(100) },
   // Takes down items published before they were judged (TASK-0780); their analysis publishes them again. No model call.
   { name: "publication.unjudged", cron: "* * * * *", run: () => withdrawUnjudgedPublications(100) },
@@ -48,16 +46,11 @@ export const SCHEDULES: Scheduled[] = [
   // Recent facts left with one report get one bounded pairwise look an hour (at most 20 model calls, none at
   // the provider's peak hours: rule merges still run then, judged pairs wait for the next off-peak run).
   { name: "events.remerge", cron: "37 * * * *", run: () => remergeSingleReportFacts() },
-  // Queues the event-order repair while the event shadow is on (docs/runbooks/event-shadow.md); queues nothing when off.
-  { name: "events.order-repair", cron: "47 * * * *", run: () => scheduleOrderRepair() },
-  // While events.converge holds "shadow": asks the story judge, as a trial, about pairs of events that may be one
-  // (docs/runbooks/event-convergence.md). At most six pairs a run, none at the provider's peak hours; no story changes.
-  { name: "events.converge", cron: "52 * * * *", run: () => convergeStories() },
   { name: "reports.correction-sweep", cron: "*/5 * * * *", run: () => enqueuePendingReportCorrections(20) },
   { name: "reports.catch-up", cron: "*/30 * * * *", missed: "once", run: () => catchUpReports() },
   { name: "ops.retention", cron: "30 3 * * *", missed: "once", run: () => dailyRetention() },
   // Completed queue jobs past two days, in bounded runs that carry on the next hour (TASK-0772).
-  { name: "ops.queue-retention", cron: "25 * * * *", run: () => hourlyQueueRetention() },
+  { name: "ops.queue-retention", cron: "25 * * * *", run: async () => clearRetiredQueues(await getBoss()).then(() => hourlyQueueRetention()) },
   // IndexNow for new indexable pages (off unless INDEXNOW_SUBMIT_ENABLED).
   { name: "seo.indexnow", cron: "50 5 * * *", missed: "once", run: () => submitIndexNow() },
   // Work a stopped process left half way becomes visible, and unknown paid requests get their one
@@ -91,6 +84,17 @@ export const SCHEDULES: Scheduled[] = [
     : []),
 ];
 
+/** Work queues that no code serves any more. A job left waiting in one would be reported every day as waiting too long. */
+export const RETIRED_QUEUES: ReadonlySet<string> = new Set(["news.events.shadow", "news.events.order-repair", "news.enrichment.observe"]);
+
+/**
+ * Only what is still waiting goes: finished jobs stay as records, and a rollback finds its queue. Run at the start and
+ * every hour: a job the last release was still working on when it was stopped comes back to wait when its time is up.
+ */
+export async function clearRetiredQueues(boss: PgBoss) {
+  for (const { name } of await boss.getQueues()) if (RETIRED_QUEUES.has(name)) await boss.deleteQueuedJobs(name);
+}
+
 export async function registerSchedules(boss: PgBoss) {
   const schedules = scheduledTasks(SCHEDULES);
   for (const s of schedules) {
@@ -103,7 +107,6 @@ export async function registerSchedules(boss: PgBoss) {
   // Retired timers must leave no queued work, including timers a prior release already unscheduled.
   // Only the worker-owned cron namespace is retired; job_runs retains the independent audit.
   const names = new Set(schedules.map((s) => `cron.${s.name}`));
-  for (const existing of await boss.getQueues()) {
-    if (existing.name.startsWith("cron.") && !names.has(existing.name)) await boss.deleteQueue(existing.name);
-  }
+  for (const existing of await boss.getQueues()) if (existing.name.startsWith("cron.") && !names.has(existing.name)) await boss.deleteQueue(existing.name);
+  await clearRetiredQueues(boss);
 }

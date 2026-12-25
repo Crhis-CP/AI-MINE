@@ -84,11 +84,6 @@ export function queueConnection(): QueueConnection {
   return active!.queue;
 }
 
-/** Dedicated observer handle: optional and never falls back to a writer role. */
-export function operationsReadDatabase() {
-  return currentAccess().dbFor("ops_read");
-}
-
 /** For a look behind the scenes that no request waits for (glanceFor in process-config.ts). */
 export function glanceDatabase() {
   const access = currentAccess();

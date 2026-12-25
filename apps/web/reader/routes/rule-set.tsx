@@ -5,7 +5,7 @@ import { useCallback, useMemo, useState } from "react";
 import { data, useLocation } from "react-router";
 import { V3LawRuleSet } from "@amp/contracts/http/laws";
 import { SITE } from "@amp/industry/site";
-import { readerPageHeaders } from "../../app/lib/api.server.ts";
+import { readerPageHeaders } from "../../shared/api.server.ts";
 import { localeOf } from "../i18n/locale.ts";
 import { MoreSheet } from "../parts/share.tsx";
 import { HeadingActions, PhoneActions, type Shared } from "../laws/actions.tsx";

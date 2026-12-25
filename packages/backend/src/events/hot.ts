@@ -292,25 +292,3 @@ export async function snapshotHeat(at = new Date()): Promise<{ stories: number; 
   }
   return { stories: rows.length, repaired };
 }
-
-/** Recomputes hourly snapshots for a story over its history (after imports or regrouping). */
-export async function backfillStoryHeat(storyId: number, hours = 7 * 24): Promise<number> {
-  const [s] = await sql<
-    { first: Date | null; last: Date | null }[]
-  >`SELECT min(observed_at) AS first, max(observed_at) AS last FROM story_signals WHERE story_id = ${storyId}`;
-  if (!s?.first) return 0;
-  const end = Math.floor(Math.min(Date.now(), (s.last?.getTime() ?? Date.now()) + WINDOW_HOURS * 3600000) / 3600000) * 3600000;
-  const start = Math.max(Math.floor(s.first.getTime() / 3600000) * 3600000, end - hours * 3600000);
-  const clocks = await sourceClocks();
-  let n = 0;
-  for (let t = start; t <= end; t += 3600000) {
-    const rows = (await heatRows(new Date(t), behindSources(clocks, t, false), [storyId])).filter((r) => Number(r.story_id) === storyId);
-    for (const r of rows) {
-      await sql`INSERT INTO story_heat_hourly (story_id, hour, heat, participants, cohort, complete)
-                VALUES (${storyId}, ${new Date(t)}, ${heatIndex(Number(r.heat))}, ${Number(r.participants)}, ${Number(r.editorial_participants)}, ${Number(r.behind_participants) === 0})
-                ON CONFLICT (story_id, hour) DO UPDATE SET heat = EXCLUDED.heat, participants = EXCLUDED.participants, cohort=EXCLUDED.cohort, complete = EXCLUDED.complete`;
-      n += 1;
-    }
-  }
-  return n;
-}

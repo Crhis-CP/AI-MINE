@@ -2,8 +2,8 @@
 // section, and what is said when there is nothing to show.
 import { useEffect } from "react";
 import { isRouteErrorResponse, useLocation, useRevalidator, useRouteError } from "react-router";
-import { apiFetch } from "../../app/lib/http.ts";
-import { useNotAPageView } from "../../app/lib/visit-beacon.ts";
+import { apiFetch } from "../../shared/http.ts";
+import { useNotAPageView } from "../lib/visit-beacon.ts";
 import { localeOf, localizedPath, wordsFor } from "../i18n/locale.ts";
 import { PhoneBar } from "../item/tools.tsx";
 import { goToPart, point } from "../lib/scroll.ts";

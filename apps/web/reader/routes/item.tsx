@@ -10,11 +10,11 @@ import { data, isRouteErrorResponse, useLocation, useParams, useRevalidator, use
 import type { z } from "zod";
 import { SITE } from "@amp/industry/site";
 import { V3ItemDetail } from "@amp/contracts/http/v3";
-import { readerPageHeaders } from "../../app/lib/api.server.ts";
-import { feedbackPath } from "../../app/lib/feedback-origin.ts";
-import { dateFormatFor, fullDateTime, newsSourceDate } from "../../app/lib/format.ts";
-import { markRead } from "../../app/lib/local-state.ts";
-import { useNotAPageView } from "../../app/lib/visit-beacon.ts";
+import { readerPageHeaders } from "../../shared/api.server.ts";
+import { feedbackPath } from "../lib/feedback-origin.ts";
+import { dateFormatFor, fullDateTime, newsSourceDate } from "../../shared/format.ts";
+import { markRead } from "../lib/local-state.ts";
+import { useNotAPageView } from "../lib/visit-beacon.ts";
 import { fill, type Locale, localeOf, localizedPath, scopeLabel, wordsFor } from "../i18n/locale.ts";
 import { ArticleBody } from "../item/ArticleBody.tsx";
 import { readText, sitePath, type TextAt, translationSeen, useBodyText, useTranslationArrival } from "../item/body.ts";

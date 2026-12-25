@@ -1,5 +1,4 @@
-// The About page's own words (TASK-0943). The Chinese headline and takedown note are the deployment's (site/site.ts);
-// the English keeps the old phrase book's wording where the old page had the line (apps/web/app/i18n/phrases.ts).
+// The About page's own words. The Chinese headline and takedown note are the deployment's (site/site.ts).
 import { ABOUT, SITE } from "@amp/industry/site";
 import type { Locale } from "../i18n/locale.ts";
 import { SITE_DESCRIPTION_EN } from "../lib/meta.ts";

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { z } from "zod";
 import type { V3Milestones, V3NewsMap } from "@amp/contracts/http/v3";
 import { beijingDate } from "@amp/contracts/time";
-import { apiFetch } from "../../app/lib/http.ts";
+import { apiFetch } from "../../shared/http.ts";
 import type { ListItem } from "../feed/card.tsx";
 import { type V3Shapes, v3Shapes } from "../lib/shapes.ts";
 import { useRetrying } from "../shell/Offline.tsx";

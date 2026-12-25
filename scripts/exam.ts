@@ -1,5 +1,5 @@
 // The exam (TASK-1040): one command reads every truth set of the private evaluation repository and prints how wrong
-// the system is on each; packages/backend/src/pipeline/accuracy/exam.ts says what each number counts. It reads files
+// the system is on each; packages/backend/src/accuracy/exam.ts says what each number counts. It reads files
 // and writes a report: no database, no model, no network. Runbook: docs/runbooks/exam.md.
 //   node scripts/exam.ts --eval <evaluation repository> [--candidate <set>/<batch>:<name>=<file.jsonl>]... [--json] [--out <file>]
 // Truth sets it reads:
@@ -30,7 +30,7 @@ import {
   type YesNoAnswer,
   type YesNoCase,
   type YesNoReading,
-} from "../packages/backend/src/pipeline/accuracy/exam.ts";
+} from "../packages/backend/src/accuracy/exam.ts";
 
 /** The line every yes/no measure is held to: the one-sided 95% upper bound of its error (selection handbook section 5). */
 export const ERROR_TARGET = 0.02;

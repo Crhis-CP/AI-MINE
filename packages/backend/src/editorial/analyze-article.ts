@@ -206,6 +206,7 @@ export async function analyzeArticle(articleId: string, opts: StepOpts = {}, aft
       ...(w?.postTranslation ? { postTranslation: { ...w.postTranslation, inputRevision: input.revision, receiptId: w.receiptIds[0] } } : {}),
       ...(w?.identityGuard?.outcome === "fallback" ? { identityGuard: w.identityGuard } : {}),
       ...(w?.figureChanges ? { figureChanges: w.figureChanges } : {}),
+      ...(w?.figuresToCheck ? { figuresToCheck: w.figuresToCheck } : {}),
       ...(copyAttempt ? { copyAttempt } : {}),
       scope: out.scope,
       fact: out.fact,

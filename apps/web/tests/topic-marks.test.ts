@@ -6,23 +6,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { createServer } from "vite";
 
-const server = await createServer({
-  configFile: false,
-  server: { middlewareMode: true },
-  appType: "custom",
-  resolve: { alias: { "@amp/site/modules/web": "\0fixture-marks" } },
-  plugins: [
-    {
-      name: "fixture-marks",
-      resolveId: (id) => (id === "\0fixture-marks" ? id : null),
-      load: (id) => (id === "\0fixture-marks" ? `export const WEB_MODULES=[{name:'fixture',darkMarks:['/assets/owned-dark.svg']}];` : null),
-    },
-  ],
-});
+const server = await createServer({ configFile: false, server: { middlewareMode: true }, appType: "custom" });
 after(() => server.close());
-const directory = await server.ssrLoadModule(fileURLToPath(new URL("../app/routes/topics.tsx", import.meta.url)));
-const detail = await server.ssrLoadModule(fileURLToPath(new URL("../app/routes/topic.tsx", import.meta.url)));
-const { BrandMark } = await server.ssrLoadModule(fileURLToPath(new URL("../app/components/BrandMark.tsx", import.meta.url)));
+const detail = await server.ssrLoadModule(fileURLToPath(new URL("../reader/routes/topic.tsx", import.meta.url)));
+const { BrandMark } = await server.ssrLoadModule(fileURLToPath(new URL("../reader/lists/BrandMark.tsx", import.meta.url)));
 const topic = {
   slug: "fixture",
   name: "合成矿企",
@@ -35,7 +22,7 @@ const topic = {
   basis: "all",
   brand: { src: null, monogram: "合", raster: false },
 };
-function render(route: typeof directory, data: unknown) {
+function render(route: typeof detail, data: unknown) {
   const router = createMemoryRouter([{ id: "page", path: "*", element: createElement(route.default) }], {
     initialEntries: ["/topics/fixture"],
     hydrationData: { loaderData: { page: data } },
@@ -47,11 +34,10 @@ function render(route: typeof directory, data: unknown) {
   }
 }
 
-test("actual directory and topic routes render decorative text marks without requesting images", async (t) => {
+test("a topic page draws its text mark without asking for an image", async (t) => {
   t.mock.method(globalThis, "fetch", async (input: unknown, init?: RequestInit) => {
     assert.equal(init?.method ?? "GET", "GET");
     const pathname = new URL(String(input)).pathname;
-    if (pathname === "/api/site/topics") return Response.json({ topics: [topic] });
     if (pathname === "/api/site/topics/fixture") return Response.json({ topic: { ...topic, related: [] }, items: [], page: 1, pageCount: 1 });
     assert.equal(pathname, "/api/site/pool");
     return Response.json({
@@ -67,21 +53,15 @@ test("actual directory and topic routes render decorative text marks without req
     });
   });
   const request = new Request("https://reader.invalid/topics/fixture");
-  for (const html of [render(directory, await directory.loader({ request })), render(detail, await detail.loader({ request, params: { slug: "fixture" } }))]) {
-    assert.match(html, /aria-hidden="true"[^>]*>合<\/span>/);
-    assert.match(html, /合成矿企/);
-    assert.doesNotMatch(html, /<img/);
-  }
-  const { brand: _, ...oldTopic } = topic;
-  assert.doesNotMatch(render(directory, { topics: [oldTopic] }), /aria-hidden="true"[^>]*>合<\/span>/);
+  const html = render(detail, await detail.loader({ request, params: { slug: "fixture" } }));
+  assert.match(html, /aria-hidden="true"[^>]*>合<\/span>/);
+  assert.match(html, /合成矿企/);
+  assert.doesNotMatch(html, /<img/);
 });
 
-test("local artwork follows installed dark and raster styling; directory rejects remote marks", async (t) => {
+test("local artwork sits on white, and only a drawing keeps it at night", () => {
   const mark = (src: string, raster = false) => renderToStaticMarkup(createElement(BrandMark, { brand: { src, monogram: "合", raster } }));
-  assert.match(mark("/assets/owned-dark.svg"), /bg-\[#111\]/);
   assert.match(mark("/assets/owned-light.svg"), /dark:bg-white\/95/);
   assert.doesNotMatch(mark("/assets/owned-photo.png", true), /dark:bg-white\/95/);
-  assert.match(mark("/assets/owned-dark.svg"), /alt="" loading="lazy" decoding="async"/);
-  t.mock.method(globalThis, "fetch", async () => Response.json({ topics: [{ ...topic, brand: { ...topic.brand, src: "https://outside.invalid/logo.svg" } }] }));
-  await assert.rejects(directory.loader({ request: new Request("https://reader.invalid/topics") }));
+  assert.match(mark("/assets/owned-light.svg"), /alt="" loading="lazy" decoding="async"/);
 });

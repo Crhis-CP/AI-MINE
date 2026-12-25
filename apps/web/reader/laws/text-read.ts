@@ -3,8 +3,8 @@
 // the copy on the page means the document has moved on: the page is then read again as a whole.
 import { useEffect, useRef } from "react";
 import { useRevalidator } from "react-router";
-import { schemas } from "@amp/contracts/http/public";
-import { apiFetch } from "../../app/lib/http.ts";
+import { siteShapes } from "../lib/shapes.ts";
+import { apiFetch } from "../../shared/http.ts";
 import { useEntryState } from "../lib/entry-state.ts";
 import { changesOf, type LawText, pageOf, type TextBlock, type TextChanges, type TextLanguage, type TextPage } from "./text-model.ts";
 
@@ -37,7 +37,7 @@ async function get(path: string, query: Record<string, string | number | null>, 
 }
 
 async function readPage(policy: string, language: TextLanguage, cursor: string | null, signal: AbortSignal): Promise<TextPage> {
-  const page = schemas.PolicyReadingPage.parse(
+  const page = (await siteShapes()).PolicyReadingPage.parse(
     await get(
       `/api/site/policies/${encodeURIComponent(policy)}/reading`,
       { expression_id: language.id, document_revision_id: language.revision, limit: PAGE, cursor },
@@ -50,7 +50,7 @@ async function readPage(policy: string, language: TextLanguage, cursor: string |
 
 /** Where an earlier copy starts in another language; its document says so. */
 async function startOf(policy: string, language: TextLanguage, signal: AbortSignal): Promise<string | null> {
-  const { reading } = schemas.Policy.parse(
+  const { reading } = (await siteShapes()).Policy.parse(
     await get(
       `/api/site/policies/${encodeURIComponent(policy)}`,
       { policy_version_id: language.version, expression_id: language.id, document_revision_id: language.revision },
@@ -157,4 +157,4 @@ export function useStreams(text: LawText | null): Streams {
 
 /** What changed since the copy `from`. */
 export const readChanges = async (policy: string, from: string, signal: AbortSignal): Promise<TextChanges> =>
-  changesOf(schemas.PolicyComparison.parse(await get(`/api/site/policies/${encodeURIComponent(policy)}/compare`, { from }, signal)));
+  changesOf((await siteShapes()).PolicyComparison.parse(await get(`/api/site/policies/${encodeURIComponent(policy)}/compare`, { from }, signal)));

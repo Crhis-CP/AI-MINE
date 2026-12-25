@@ -20,8 +20,8 @@ async function listen(server: Server) {
 
 /** Real production web and one synthetic API with protected routes; no DB/model credentials. */
 export async function startBrowserSite(logFile: string) {
-  for (const group of ["public", "private"]) {
-    if (!existsSync(path.join(ROOT, `apps/web/build/${group}/server/index.js`))) throw new Error("Production public/private builds are required");
+  for (const group of ["reader", "private"]) {
+    if (!existsSync(path.join(ROOT, `apps/web/build/${group}/server/index.js`))) throw new Error("Build the web first: npm run build --workspace @amp/web");
   }
   const calls: Array<{ role: string; path: string; method: string }> = [];
   let privateAuthority = "";

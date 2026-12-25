@@ -1,6 +1,6 @@
 // The list of what is new in the laws (TASK-1071): a row a document, most important first or by the month. A row says
 // what it comes to, where, and what must be done soon; what the rules were and what they are now opens in place.
-import { markRead } from "../../app/lib/local-state.ts";
+import { markRead } from "../lib/local-state.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { IntentLink } from "../parts/link.tsx";
 import { OpenRow, ROW_CARD, ROWS } from "../parts/list.tsx";

@@ -11,7 +11,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { beijingDate } from "@amp/contracts/time";
-import { isDateOnlyInstant, NO_TIME } from "../app/lib/format.ts";
+import { isDateOnlyInstant, NO_TIME } from "../shared/format.ts";
 import { webEnvironment } from "../runtime-env.ts";
 import { v3Origin } from "./v3-proxy.ts";
 

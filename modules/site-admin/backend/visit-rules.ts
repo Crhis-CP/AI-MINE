@@ -46,12 +46,12 @@ const STATIC = new Set([
   "/policies/reports",
 ]);
 /**
- * Reader routes with an address part (apps/web/app/routes.ts and the modules' pages). keep: the page's own address is
+ * Reader routes with an address part (apps/web/reader/routes.ts). keep: the page's own address is
  * kept as its "path" (a content page, so the admin can list the most read ones); otherwise path is the route itself.
  * Order matters: the first match wins.
  */
 /**
- * The countries with a page (TASK-0634), the same list as apps/web/app/lib/home-country.ts HOME_COUNTRIES
+ * The countries with a page (TASK-0634), the same list as apps/web/reader/lib/home-country.ts HOME_COUNTRIES
  * (a test keeps the two equal). Any other code is the not-found page and is not counted.
  */
 export const COUNTRY_PAGES: readonly string[] = ["CN", "AR"];

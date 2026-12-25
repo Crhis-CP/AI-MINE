@@ -10,10 +10,6 @@ import { assertOriginalPermissions, type readPolicyOriginal } from "./originals.
 
 export type PolicyOriginal = NonNullable<Awaited<ReturnType<typeof readPolicyOriginal>>>;
 export class PolicyRunStaleError extends Error {}
-export async function readProcessingControl(expressionId: string) {
-  const [row] = await sql<{ version: number; paused: boolean }[]>`SELECT version,paused FROM policy.processing_controls WHERE expression_id=${expressionId}`;
-  return row ?? null;
-}
 export async function processingControl(expressionId: string) {
   await sql`INSERT INTO policy.processing_controls(expression_id) VALUES(${expressionId}) ON CONFLICT DO NOTHING`;
   const [row] = await sql<{ version: number; paused: boolean }[]>`SELECT version,paused FROM policy.processing_controls WHERE expression_id=${expressionId}`;

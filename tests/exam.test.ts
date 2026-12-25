@@ -1,4 +1,4 @@
-// The exam (TASK-1040; packages/backend/src/pipeline/accuracy/exam.ts and scripts/exam.ts): who settles a case, the
+// The exam (TASK-1040; packages/backend/src/accuracy/exam.ts and scripts/exam.ts): who settles a case, the
 // provisional reading that never carries a verdict, splits and wrong merges of a grouping held against one or two
 // judges' event labels, answers held against the one standard answer (TASK-1060), and the files of an evaluation
 // repository read into one report.
@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { latestAnswers, readFacts, readPartition, readYesNo, settle, settleFact } from "../packages/backend/src/pipeline/accuracy/exam.ts";
+import { latestAnswers, readFacts, readPartition, readYesNo, settle, settleFact } from "../packages/backend/src/accuracy/exam.ts";
 import { parseCandidate, readSets, readWeekly, renderReport } from "../scripts/exam.ts";
 
 const answers = (rows: Record<string, Record<string, boolean>>) =>

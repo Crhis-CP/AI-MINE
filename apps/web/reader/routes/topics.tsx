@@ -7,8 +7,8 @@
 import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
 import { data, type ShouldRevalidateFunctionArgs, useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router";
 import { schemas as publicSchemas } from "@amp/contracts/http/public";
-import { readerPageHeaders } from "../../app/lib/api.server.ts";
-import { markDegraded } from "../../app/lib/cache.server.ts";
+import { readerPageHeaders } from "../../shared/api.server.ts";
+import { markDegraded } from "../../shared/cache.server.ts";
 import { fill, type Locale, localeOf, localizedPath } from "../i18n/locale.ts";
 import { readSite } from "../lib/api.server.ts";
 import { pageMeta, siteAddress } from "../lib/meta.ts";

@@ -3,8 +3,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { HeatPoint } from "@amp/contracts/site";
 import { beijingDate, beijingTime } from "@amp/contracts/time";
-import { apiFetch } from "../../app/lib/http.ts";
-import { smoothArea, smoothLine } from "../../app/lib/smooth.ts";
+import { apiFetch } from "../../shared/http.ts";
+import { smoothArea, smoothLine } from "../lib/smooth.ts";
 import { useEntryState } from "../lib/entry-state.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { IntentLink } from "../parts/link.tsx";

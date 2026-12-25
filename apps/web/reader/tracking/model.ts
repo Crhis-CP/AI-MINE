@@ -1,9 +1,9 @@
 // What the tracking board works out before it draws (TASK-1043): each tracked event, law or set of rules (TASK-1071) with
 // what it has done since the reader last looked, the column it stands in, and what the page's headline can truthfully say.
-// Plain functions over the public answers (app/lib/tracking-check.ts) and the places this browser keeps (app/lib/tracking.ts).
-import { latestMark, type Mark, type TrackedRef } from "../../app/lib/tracking.ts";
-import { isLaw, type TrackedStep, type TrackedThing, thingsRead } from "../../app/lib/tracking-check.ts";
-import { hadSince, type Progress, progressSince } from "../../app/lib/tracking-progress.ts";
+// Plain functions over the public answers (reader/lib/tracking-check.ts) and the places this browser keeps (reader/lib/tracking.ts).
+import { latestMark, type Mark, type TrackedRef } from "../lib/tracking.ts";
+import { isLaw, type TrackedStep, type TrackedThing, thingsRead } from "../lib/tracking-check.ts";
+import { hadSince, type Progress, progressSince } from "../lib/tracking-progress.ts";
 import { type Soon, type Upcoming, upcoming } from "../lib/dates.ts";
 
 /** The columns in the order they are read: what has moved, what is due, what is still open, what is done with. */

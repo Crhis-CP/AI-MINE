@@ -160,6 +160,13 @@ for (const width of [390, 1440])
       await expect(page.getByText(/约 \d+ 分钟读完/)).toHaveCount(0);
       await expect(page.getByText("第一期发布后会出现在这里。", { exact: true })).toHaveCount(0);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      const paper = await page.evaluate(() => {
+        for (let part = document.querySelector(".report-shell"); part; part = part.parentElement) {
+          const { backgroundColor } = getComputedStyle(part);
+          if (backgroundColor !== "rgba(0, 0, 0, 0)") return `${part.tagName} ${backgroundColor}`;
+        }
+      });
+      assert.equal(paper, "BODY rgb(255, 255, 255)", "a report is read on white paper: nothing is painted over the body's");
     }
     if (process.env.QUIET_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.QUIET_SCREENSHOT_DIR}/daily-quiet-${width}.png`, fullPage: true });
     let releaseVersion!: () => void;

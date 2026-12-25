@@ -3,7 +3,7 @@
 import { type ReactNode, type RefObject, useLayoutEffect, useMemo, useRef } from "react";
 import { useNavigate, useNavigationType } from "react-router";
 import { monthDay } from "@amp/contracts/time";
-import { beijingDate, beijingTime, dateFormatFor, NO_TIME } from "../../app/lib/format.ts";
+import { beijingDate, beijingTime, dateFormatFor, NO_TIME } from "../../shared/format.ts";
 import type { QuotedText } from "../item/body.ts";
 import type { ItemWords } from "../item/words.ts";
 import { type Locale, localizedPath } from "../i18n/locale.ts";

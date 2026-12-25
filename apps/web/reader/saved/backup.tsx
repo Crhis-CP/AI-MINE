@@ -1,8 +1,8 @@
 // The way to take what is saved here to another device (TASK-0944, TASK-1043): one file out, one file in. A card at the
 // foot of the page on a phone, where what it offers comes up over the page; beside the tabs on a wide screen.
 import { useRef } from "react";
-import { exportBundle, IMPORT_MAX_CHARS, type ImportReport, importBundle } from "../../app/lib/backup.ts";
-import { STARRED_LIMIT } from "../../app/lib/local-state.ts";
+import { exportBundle, IMPORT_MAX_CHARS, type ImportReport, importBundle } from "../lib/backup.ts";
+import { STARRED_LIMIT } from "../lib/local-state.ts";
 import { type Locale, wordsFor } from "../i18n/locale.ts";
 import { glide } from "../lib/motion.ts";
 import { Menu, MenuItem } from "../parts/menu.tsx";

@@ -11,8 +11,8 @@ import {
   type SaveResult,
   toggleStar,
   writeRaw,
-} from "../../app/lib/local-state.ts";
-import { changeTracking, getTracking } from "../../app/lib/tracking.ts";
+} from "../lib/local-state.ts";
+import { changeTracking, getTracking } from "../lib/tracking.ts";
 
 /** Takes these away together; answers with the first that could not be. */
 export function removeAll(refs: readonly LocalStarredItem[]): SaveResult {

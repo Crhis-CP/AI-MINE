@@ -3,7 +3,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { useLocation } from "react-router";
-import { setReadingFace, useReadingFace } from "../../app/lib/local-state.ts";
+import { setReadingFace, useReadingFace } from "../lib/local-state.ts";
 import { fill, type Locale, localeOf, wordsFor } from "../i18n/locale.ts";
 import { appear, TIME } from "../lib/motion.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";

@@ -4,8 +4,8 @@
 import type { z } from "zod";
 import type { V3Milestones, V3StoryCard } from "@amp/contracts/http/v3";
 import { beijingDate } from "@amp/contracts/time";
-import type { Place } from "../../app/lib/tracking.ts";
-import { placeOf } from "../../app/lib/tracking-progress.ts";
+import type { Place } from "../lib/tracking.ts";
+import { placeOf } from "../lib/tracking-progress.ts";
 import type { Card } from "../feed/card.tsx";
 import { type Soon, type StatedNext, upcoming } from "../lib/dates.ts";
 

@@ -12,7 +12,7 @@ import sharp from "sharp";
 import { FEED_IMAGE } from "@amp/backend/publication/feeds";
 import { isApiOwned } from "@amp/contracts/http-policy";
 import { registerStatic } from "../apps/api/src/routes/static.ts";
-import { ICON_LINKS, LOGO_PATH } from "../apps/web/app/lib/icons.ts";
+import { ICON_LINKS, LOGO_PATH } from "../apps/web/shared/icon-links.ts";
 import { brandIcons } from "../scripts/brand-icons.ts";
 
 const BRAND = path.join(import.meta.dirname, "../industry/brand");

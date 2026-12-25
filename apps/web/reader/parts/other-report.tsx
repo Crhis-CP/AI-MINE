@@ -2,7 +2,7 @@
 // original beside them.
 import type { z } from "zod";
 import type { V3GroupReports } from "@amp/contracts/http/v3";
-import { shortSourceName } from "../../app/lib/format.ts";
+import { shortSourceName } from "../../shared/format.ts";
 import { type Locale, localizedPath } from "../i18n/locale.ts";
 import { Icon } from "../shell/icons.tsx";
 import { Link } from "./link.tsx";

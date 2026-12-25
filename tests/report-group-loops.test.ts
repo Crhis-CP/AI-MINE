@@ -6,7 +6,7 @@ import { sql, closeDb } from "@amp/backend/db";
 import { upsertMaterial } from "@amp/backend/content/materials";
 import { completeMaterialGrouping } from "../packages/backend/src/content/grouping.ts";
 import { compareReportGroup } from "@amp/backend/events/group";
-import { recoverReportGroupings, reportGroupOutcomeCounts } from "../packages/backend/src/events/report-groups.ts";
+import { recoverReportGroupings } from "../packages/backend/src/events/report-groups.ts";
 import { readReportGroupMembers } from "@amp/backend/publication/groups";
 import { ensureQueue, QUEUES, stopBoss } from "@amp/backend/jobs/queue";
 import { grantDateFixture } from "./source-date-fixture.ts";
@@ -122,7 +122,6 @@ test("a source whose public projection predates the processing grant: one not-pu
   await recoverReportGroupings(50);
   assert.equal(await queued(b), 0, "the recovery pass does not send it back to events.group");
   assert.equal((await check(b))!.outcome, "not_public", "the recovery pass keeps the recorded outcome");
-  assert.ok((await reportGroupOutcomeCounts()).not_public >= 1);
 
   // The migration writes the projection the current policy version has always implied, nothing else.
   await sql.unsafe(repairMigration);
@@ -170,7 +169,6 @@ test("quotes absent from the inputs: one unusable-answer outcome per article, no
   await recoverReportGroupings(50);
   assert.equal(await queued(b), 0, "an unusable answer waits for changed inputs, not for time");
   assert.equal(await queued(a), 0);
-  assert.ok((await reportGroupOutcomeCounts()).unusable_answer >= 2);
 });
 
 test("a content-filter refusal on the stored receipt is settled the same way instead of failing the job on every replay", async () => {

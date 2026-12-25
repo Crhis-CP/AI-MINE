@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AGENT_BRIEF_MAX, AGENT_METAL_CODES } from "../agent-brief.ts";
 import { CATEGORY_FILTER_KEYS } from "../taxonomy.ts";
 import { isValidDate, isoWeekRange } from "../time.ts";
 import { ProblemResponse } from "./common.ts";
@@ -19,57 +20,6 @@ export const AgentSearchQuery = z.strictObject({
     .trim()
     .refine((s) => [...s].length >= 2 && [...s].length <= 200),
 });
-/**
- * Metal codes for agent addresses: ASCII so a copied address stays readable (no %E9%93%9C), mapped one-to-one to the
- * site's mineral tags (industry/taxonomy MINERAL_TAGS; tests/agent-brief.test.ts keeps the lists equal). The codes are
- * a list of their own so the public pages, which carry the query schema, do not also carry the names.
- */
-export const AGENT_METAL_CODES = [
-  "cu",
-  "au",
-  "ag",
-  "zn",
-  "pb",
-  "li",
-  "ni",
-  "co",
-  "mo",
-  "iron-ore",
-  "fe",
-  "bauxite",
-  "al",
-  "ree",
-  "w",
-  "sb",
-  "sn",
-  "mn",
-  "cr",
-  "pgm",
-] as const;
-export type AgentMetal = (typeof AGENT_METAL_CODES)[number];
-export const AGENT_METALS: Record<AgentMetal, string> = {
-  cu: "铜",
-  au: "金",
-  ag: "银",
-  zn: "锌",
-  pb: "铅",
-  li: "锂",
-  ni: "镍",
-  co: "钴",
-  mo: "钼",
-  "iron-ore": "铁矿石",
-  fe: "铁",
-  bauxite: "铝土矿",
-  al: "铝",
-  ree: "稀土",
-  w: "钨",
-  sb: "锑",
-  sn: "锡",
-  mn: "锰",
-  cr: "铬",
-  pgm: "铂族金属",
-};
-export const AGENT_BRIEF_MAX = { country: 5, metal: 5 } as const;
 /** Splits a comma list from an agent address; an absent value is no filter. */
 export const agentList = (value: string | undefined): string[] => (value ? value.split(",") : []);
 /** A comma list of distinct values, each matching `part`, at most `max` of them. */
@@ -92,16 +42,6 @@ export const AgentBriefQuery = z.strictObject({
   window: z.enum(["24h", "7d"]).default("24h"),
   limit: integer(30, "10"),
 });
-/** The address of a brief with only the choices that differ from the defaults; the page, the guide and tests build it here. */
-export function briefPath(q: { countries?: readonly string[]; metals?: readonly string[]; mode?: "selected" | "all"; law?: boolean; window?: "24h" | "7d" }) {
-  const parts: string[] = [];
-  if (q.countries?.length) parts.push(`country=${q.countries.join(",")}`);
-  if (q.metals?.length) parts.push(`metal=${q.metals.join(",")}`);
-  if (q.mode === "all") parts.push("mode=all");
-  if (q.law === false) parts.push("law=0");
-  if (q.window === "7d") parts.push("window=7d");
-  return `/api/v1/agent/brief${parts.length ? `?${parts.join("&")}` : ""}`;
-}
 export const AgentHotQuery = z.strictObject({ limit: integer(10, "10") });
 export const AgentStoryQuery = z.strictObject({ limit: integer(50, "20") });
 export const AgentStoryParams = z.strictObject({ publicId: z.string().min(1).max(128) });

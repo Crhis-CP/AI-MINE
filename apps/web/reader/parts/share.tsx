@@ -2,8 +2,8 @@
 // rules, under the same names and in the same places. What a device cannot do is not offered on it.
 import type { ReactNode } from "react";
 import { useLocation } from "react-router";
-import { copyText } from "../../app/lib/clipboard.ts";
-import { feedbackPath } from "../../app/lib/feedback-origin.ts";
+import { copyText } from "../lib/clipboard.ts";
+import { feedbackPath } from "../lib/feedback-origin.ts";
 import { type Locale, localeOf, localizedPath, otherLanguagePath, wordsFor } from "../i18n/locale.ts";
 import { plain } from "../lib/held.ts";
 import { useOpenSearch } from "../search/overlay.tsx";

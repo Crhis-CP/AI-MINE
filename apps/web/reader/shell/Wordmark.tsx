@@ -1,5 +1,5 @@
 // The site's wordmark (DEC-78 logo): the five-arm galaxy mark and the site name as one gold logotype, from the
-// cached files in industry/brand (made by scripts/wordmark.ts). The theme picks the light or dark cut; below 24px
+// cached files in industry/brand. The theme picks the light or dark cut; below 24px
 // the small-size cut serves both. Lazy, so the cut a theme or a screen size hides is never downloaded.
 import { SITE } from "@amp/industry/site";
 import lockupDark from "@amp/industry/brand/lockup-dark.svg?url&no-inline";

@@ -292,11 +292,3 @@ export async function readAnalyzedGeography(
   };
   return validateGeography(candidate, material, stored.bodyBudget);
 }
-/** Completed compatible evidence is retained; a prior partial result can be revalidated from its received structure answer. */
-export async function needsGeographyAnalysis(articleId: string, revision: number) {
-  const [row] = await sql<
-    { recipe: string | null; state: string | null }[]
-  >`SELECT output->'geography'->>'recipe' AS recipe,output->'geography'->>'state' AS state FROM analyses WHERE article_id=${articleId} AND input_revision=${revision} ORDER BY id DESC LIMIT 1`;
-  if (row?.recipe === geographyRecipe()) return false;
-  return !row?.recipe || !compatibleGeographyRecipes().includes(row.recipe) || !["identified", "none"].includes(row.state ?? "");
-}

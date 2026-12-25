@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { sessionCache } from "../app/features/feed/session-cache.ts";
+import { sessionCache } from "../reader/lib/session-cache.ts";
 
 // Test storage semantics at the browser boundary, including denied storage and document teardown.
 test("history cache batches writes and survives eviction, expiry and storage denial", async () => {

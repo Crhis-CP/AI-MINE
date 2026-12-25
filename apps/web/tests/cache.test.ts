@@ -12,11 +12,10 @@ import { fileURLToPath } from "node:url";
 import { schemas as privateSchemas } from "@amp/contracts/http/private";
 import { schemas as publicSchemas } from "@amp/contracts/http/public";
 import { CATEGORY_KEYS } from "@amp/contracts/taxonomy";
-import { releaseBoundCache } from "../app/lib/api.server.ts";
+import { releaseBoundCache } from "../shared/api.server.ts";
 import { webEnvironment } from "../runtime-env.ts";
 import { fetchWithHost } from "../http-probe.ts";
 import { browserExecutable } from "./browser.ts";
-import { law, lawsFrom } from "./law-progress.ts";
 import { v3Origin } from "./v3-proxy.ts";
 
 const PRIVATE_HOST = "private.localhost:8443";
@@ -89,7 +88,7 @@ const footerItem = {
   bodyLanguage: "zh",
 };
 let priceMode: "full" | "stale" | "partial" | "empty" | "error" = "full";
-let policyMode: "full" | "empty" | "error" | "withdrawn" | "reading_error" | "revision" = "full";
+let policyMode: "full" | "error" | "withdrawn" = "full";
 const policyFixture = (name: string) => JSON.parse(readFileSync(new URL(`../../../tests/fixtures/policy-public/${name}.json`, import.meta.url), "utf8"));
 function syntheticPrices() {
   const period = { start: "2026-09-11", end: "2026-09-20", label: "合成报价期" };
@@ -595,15 +594,6 @@ const api = createServer((req, res) => {
       ),
     );
   }
-  // What the tracking page asks of the laws on it (TASK-1071).
-  if (url.pathname === "/api/v3/policies/progress")
-    return res.end(
-      JSON.stringify(
-        lawsFrom(url.searchParams.get("ids")!, (id) =>
-          id === "policy-complete-fixture" ? law(id, [{ day: "2026-01-05", title: "【合成预览】首次公布" }], { title: "【合成预览】融资信息报告规则" }) : null,
-        ),
-      ),
-    );
   if (url.pathname.startsWith("/api/site/policies")) {
     const send = (body: unknown, status = 200) => {
       res.statusCode = status;
@@ -613,46 +603,9 @@ const api = createServer((req, res) => {
     if (url.pathname.endsWith("/scope")) return send(policyFixture("scope"));
     if (url.pathname === "/api/site/policies/reports") return send(policyFixture("report-list"));
     if (url.pathname === "/api/site/policies/reports/report-fixture") return send(policyFixture("report"));
-    if (url.pathname === "/api/site/policies") {
-      const list = policyFixture("list");
-      if (policyMode === "empty") {
-        list.items = [];
-        list.total = 0;
-      }
-      return send(list);
-    }
     if (policyMode === "withdrawn") return send({ code: "not_found" }, 404);
     if (url.pathname.endsWith("/history")) return send(policyFixture("history"));
-    if (url.pathname.endsWith("/reading")) {
-      if (url.searchParams.get("cursor")?.startsWith("next:") && ["reading_error", "revision"].includes(policyMode))
-        return send({ code: "revision_changed" }, policyMode === "revision" ? 409 : 503);
-      const page = policyFixture("reading"),
-        original = url.searchParams.get("expression_id") === "expression-en";
-      if (original) {
-        page.expression_id = "expression-en";
-        page.document_revision_id = "revision-en";
-        page.language = "en";
-        page.mode = "original";
-        page.blocks[0].text = "Synthetic original clause one";
-      }
-      const cursor = url.searchParams.get("cursor"),
-        binding = `${page.expression_id}:${page.document_revision_id}`;
-      if (cursor !== `init:${binding}` && cursor !== `next:${binding}`) return send({ code: "revision_changed" }, 409);
-      const next = cursor.startsWith("next:");
-      page.blocks = page.blocks.slice(next ? 1 : 0, next ? 2 : 1);
-      page.next_cursor = next ? null : `next:${binding}`;
-      return send(page);
-    }
-    const policy = policyFixture(url.pathname.endsWith("/policy-fixture") ? "basic-facts" : "complete");
-    if (url.searchParams.get("expression_id") === "expression-en") {
-      policy.selected_expression_id = "expression-en";
-      policy.reading.expression_id = "expression-en";
-      policy.reading.document_revision_id = "revision-en";
-      policy.reading.language = "en";
-      policy.reading.mode = "original";
-    }
-    if (policy.reading) policy.reading.next_cursor = `init:${policy.reading.expression_id}:${policy.reading.document_revision_id}`;
-    return send(policy);
+    return send({ code: "not_found" }, 404);
   }
   if (url.pathname === "/api/site/metal-prices") {
     if (priceMode === "error") {
@@ -775,8 +728,6 @@ before(async () => {
   web = spawn(process.execPath, [fileURLToPath(new URL("../server.ts", import.meta.url))], {
     env: webEnvironment({
       ...process.env,
-      // The laws' pages as the old reader has them (TASK-1071): they stay good for as long as they are the way back.
-      READER_IMPL: "old:policies,policy",
       WEB_PORT: "0",
       SITE_URL: process.env.SITE_URL || "http://localhost:3000",
       PRIVATE_HOST: "private.localhost",
@@ -1546,46 +1497,40 @@ test("金属价格 renders registry-driven quotes, exact decimal text, footnotes
   assert.match(html, /<a(?=[^>]*href="\/starred")(?=[^>]*data-saved-link)[^>]*>/);
 });
 
-test("policy pages distinguish basic facts, complete interpretations, unknown dates, honest emptiness and failures", async () => {
+test("the laws' reports, a law's versions: what each holds, in both languages; a read that fails says so and is not kept", async () => {
+  /** What the page says between its menus: its marks aside, each piece on a line. */
+  const said = async (path: string) => {
+    const response = await fetch(`${origin}${path}`);
+    assert.equal(response.status, 200, path);
+    const html = await response.text();
+    return html
+      .slice(html.indexOf("<main"), html.indexOf("</main>"))
+      .replace(/<!--.*?-->/gs, "")
+      .replace(/<[^>]+>/g, "\n");
+  };
   try {
-    const list = await fetch(`${origin}/policies`);
-    assert.equal(list.status, 200);
-    assert.match(await list.text(), /目标国家|跨国与国际组织/);
-    // The drill-down levels are plain addresses: themes of one jurisdiction, then the documents (“all” never reaches the API).
-    const themesPage = await fetch(`${origin}/policies?jurisdiction=AR`);
-    assert.equal(themesPage.status, 200);
-    const themesHtml = await themesPage.text();
-    assert.match(themesHtml, /选择经营主题/);
-    assert.match(themesHtml, /href="\/policies\?jurisdiction=AR&amp;theme=tax_finance"/);
-    const documents = await fetch(`${origin}/policies?jurisdiction=AR&theme=all`);
-    assert.equal(documents.status, 200);
-    assert.match(await documents.text(), /文书性质/);
-    const basic = await fetch(`${origin}/policies/policy-fixture`);
-    assert.equal(basic.status, 200);
-    const html = await basic.text();
-    assert.match(html, /决定性附件尚未取得，完整解读不可用/);
-    // An unknown source date is left out, not printed as a placeholder.
-    assert.doesNotMatch(html, /来源发布<\/dt>|>尚未确认</);
-    assert.doesNotMatch(html, /id="analysis"/);
-    const report = await fetch(`${origin}/policies/reports/report-fixture`);
-    assert.equal(report.status, 200);
-    const reportHtml = await report.text();
-    assert.match(reportHtml, /覆盖期间：/);
-    assert.match(reportHtml, /所有条目、时间与覆盖数均为样例，不是真实汇总/);
-    assert.doesNotMatch(reportHtml, /本期来源检查说明|完整回执|不完整回执/);
-    policyMode = "empty";
-    assert.match(await (await fetch(`${origin}/policies`)).text(), /当前筛选暂无已公开法规/);
+    assert.match(await said("/policies/reports?kind=weekly"), /法规政策动态[\s\S]*【合成预览】法规周报[\s\S]*所有条目、时间与覆盖数均为样例，不是真实汇总/);
+    const report = await said("/policies/reports/report-fixture");
+    assert.match(report, /覆盖期间：2026-10-05 至 2026-10-11（北京时间）/);
+    assert.match(report, /【合成预览】融资信息报告规则/);
+    assert.match(report, /本期已发现但尚未完成解读的重要文件/);
+    assert.doesNotMatch(report, /本期来源检查说明|完整回执|不完整回执/);
+    // Compilations of one issue are the site's own affair: an English reader is not told their numbers either.
+    const english = await said("/en/policies/reports/report-fixture");
+    assert.match(english, /【合成预览】融资信息报告规则/);
+    assert.doesNotMatch(english, /revision|edition/i);
+    assert.doesNotMatch(english, /覆盖期间|出刊|份文书|来源发布/, "the page's own words are English");
+    const versions = await said("/policies/policy-complete-fixture/history");
+    assert.match(versions, /法规版本记录[\s\S]*合成正式版本一[\s\S]*SYN-2026-1[\s\S]*当前可读版本/);
     policyMode = "error";
-    const failed = await fetch(`${origin}/policies`);
-    assert.equal(failed.status, 503);
-    const error = await failed.text();
-    assert.match(error, /暂时无法读取政策法规/);
-    assert.doesNotMatch(error, /当前筛选暂无已公开法规/);
+    for (const path of ["/policies/reports?kind=weekly", "/policies/reports/report-fixture", "/policies/policy-complete-fixture/history"]) {
+      const failed = await fetch(`${origin}${path}`);
+      assert.equal(failed.status, 503, path);
+      assert.equal(failed.headers.get("Cache-Control"), "private, no-store", path);
+      assert.doesNotMatch(await failed.text(), /合成/, path);
+    }
     policyMode = "withdrawn";
-    assert.equal((await fetch(`${origin}/policies/policy-complete-fixture`)).status, 404);
-    const invalid = await fetch(`${origin}/policies?theme=mining_rights&q=retained`);
-    assert.equal(invalid.status, 400);
-    assert.match(await invalid.text(), /value="retained"/);
+    assert.equal((await fetch(`${origin}/policies/policy-complete-fixture/history`)).status, 404);
   } finally {
     policyMode = "full";
   }
@@ -1606,56 +1551,6 @@ test("installed policy pages retain menu positions and mark thread pages as part
   const phoneTabs = tabs.slice(0, tabs.indexOf("</nav>"));
   assert.match(phoneTabs, /<a(?=[^>]*href="\/policies")(?=[^>]*aria-current="page")[^>]*>/);
   assert.equal([...phoneTabs.matchAll(/aria-current="page"/g)].length, 1);
-});
-
-test("policy reading retains pages on failure, aligns original nodes and removes stale interpretation on withdrawal or revision", async () => {
-  const executablePath = [
-    process.env.E2E_BROWSER_PATH,
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/usr/bin/chromium",
-    chromium.executablePath(),
-  ].find((p) => p && existsSync(p));
-  assert.ok(executablePath);
-  const browser = await chromium.launch({ executablePath });
-  const context = await browser.newContext({ serviceWorkers: "block" });
-  await context.route("**/*", (route) => (new URL(route.request().url()).origin === origin ? route.continue() : route.abort("blockedbyclient")));
-  const page = await context.newPage();
-  try {
-    await page.goto(`${origin}/policies/policy-complete-fixture`);
-    await page.getByRole("button", { name: "收藏法规", exact: true }).click();
-    await expect(page.getByRole("button", { name: "已收藏法规", exact: true })).toBeVisible();
-    await page.goto(`${origin}/starred`);
-    // A law kept on its page is one of those tracked (TASK-1071): a card on the board that leads back to it.
-    const trackedLaw = page.locator('[data-tracked="policy-complete-fixture"]');
-    await expect(trackedLaw).toContainText("【合成预览】融资信息报告规则");
-    await expect(trackedLaw.getByRole("link")).toHaveAttribute("href", "/policies/policy-complete-fixture");
-    await page.goto(`${origin}/policies/policy-complete-fixture`);
-    await expect(page.getByText(/已载入 1 \/ 2/)).toBeVisible();
-    await page.getByRole("button", { name: "对照原文", exact: true }).click();
-    await expect(page.getByText("Synthetic original clause one", { exact: true })).toBeVisible();
-    policyMode = "reading_error";
-    await page.getByRole("button", { name: "继续读取正文" }).click();
-    await expect(page.getByText(/暂时无法继续读取/)).toBeVisible();
-    await expect(page.getByText("【合成预览】第一条", { exact: true })).toBeVisible();
-    policyMode = "full";
-    await page.getByRole("button", { name: "重新读取正文" }).click();
-    await expect(page.getByText("正文已全部载入。", { exact: true })).toBeVisible();
-    await page.getByRole("link", { name: "英语原文", exact: true }).click();
-    await expect(page.getByText(/英语原文 · 已载入 1 \/ 2/)).toBeVisible();
-    policyMode = "withdrawn";
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await expect(page.getByText("这篇法规当前不可查看", { exact: true })).toBeVisible();
-    await expect(page.locator("[data-policy]")).toHaveCount(0);
-    policyMode = "revision";
-    await page.goto(`${origin}/policies/policy-complete-fixture`);
-    await expect(page.getByText(/已载入 1 \/ 2/)).toBeVisible();
-    await page.getByRole("button", { name: "继续读取正文" }).click();
-    await expect(page.getByRole("heading", { name: "当前内容已变化或暂不可查看" })).toBeVisible();
-    await expect(page.locator("#analysis")).toHaveCount(0);
-  } finally {
-    policyMode = "full";
-    await browser.close();
-  }
 });
 
 test("metal prices refresh only while visible, recover on focus and keep the last successful result on failure", async () => {
@@ -1781,7 +1676,7 @@ test("private asset prefix serves only the private build and never the public Ho
   assert.doesNotMatch(html, /["']\/assets\//);
   for (const suffix of ["js", "css"]) assert.match(html, new RegExp(`/admin/assets/[^"'<>]+\\.${suffix}`));
   assert.match(html, /\/admin\/assets\/manifest-/);
-  const publicFiles = new Set(readdirSync(new URL("../build/public/client/assets/", import.meta.url)));
+  const publicFiles = new Set(readdirSync(new URL("../build/reader/client/assets/", import.meta.url)));
   const folder = new URL("../build/private/client/assets/", import.meta.url);
   const privateOnly = readdirSync(folder).filter((file) => !publicFiles.has(file));
   assert.ok(privateOnly.length);
@@ -1870,23 +1765,21 @@ test("actual Vite SSR admits only the configured private Host for login", async 
 
 test("two builds keep the private manifest, JavaScript and CSS off the public Host", async () => {
   const assets = (group: string) => new URL(`../build/${group}/client/assets/`, import.meta.url);
-  const publicFiles = new Set(readdirSync(assets("public")));
+  const publicFiles = new Set(readdirSync(assets("reader")));
   const privateFiles = readdirSync(assets("private"));
   const privateOnly = privateFiles.filter((file) => !publicFiles.has(file));
   for (const suffix of [".js", ".css"]) assert.ok(privateOnly.some((file) => file.endsWith(suffix)));
   const publicManifest = [...publicFiles].find((file) => file.startsWith("manifest-"))!;
   const manifest = await fetch(origin + "/assets/" + publicManifest);
   assert.equal(manifest.status, 200);
-  assert.doesNotMatch(await manifest.text(), /admin-layout|routes\/admin/);
+  assert.doesNotMatch(await manifest.text(), /admin-layout|routes\/selectbench/);
   const css = (group: string) =>
     readdirSync(assets(group))
       .filter((file) => file.endsWith(".css"))
       .map((file) => readFileSync(new URL(file, assets(group)), "utf8"))
       .join("");
   assert.ok(css("private").includes(".w-\\[216px\\]"), "private layout utility is generated");
-  assert.ok(!css("public").includes(".w-\\[216px\\]"), "private-only classes are excluded from the public scan");
-  assert.ok(css("public").includes(".lg\\:w-60"), "reader search width must survive the public feature scan");
-  assert.ok(css("public").includes(".h-\\[42px\\]"), "reader search height must survive the public feature scan");
+  assert.ok(!css("reader").includes(".w-\\[216px\\]"), "private-only classes are excluded from the public scan");
   const before = privateCalls.length;
   for (const file of privateOnly) {
     for (const method of ["GET", "HEAD"]) {
@@ -1905,7 +1798,7 @@ test("two builds keep the private manifest, JavaScript and CSS off the public Ho
   const login = await fetchWithHost(origin + "/admin/login", PRIVATE_HOST);
   assert.equal(login.status, 200);
   assert.equal(metaCalls, metaBefore, "private SSR never calls public metadata");
-  assert.doesNotMatch(await (await fetch(origin)).text(), /admin-layout|routes\/admin/);
+  assert.doesNotMatch(await (await fetch(origin)).text(), /admin-layout|routes\/selectbench/);
 });
 
 test("existing private preview links redirect only to the configured public origin", async () => {
@@ -2004,13 +1897,11 @@ test("retired search pages stay absent while canonical admin navigation includes
     assert.equal(runPage.status, 302);
     assert.equal(runPage.headers.get("Location"), "/admin/selectbench");
     await runPage.text();
-    for (const group of ["public", "private"]) {
+    for (const group of ["reader", "private"]) {
       const modules = readFileSync(new URL(`../build/${group}/modules.json`, import.meta.url), "utf8");
       assert.doesNotMatch(modules, /routes\/search-busy/);
-      if (group === "public") assert.doesNotMatch(modules, /routes\/admin\/(?:audit|runs)/);
-      else assert.match(modules, /routes\/admin\/runs/);
-      if (group === "public") assert.doesNotMatch(modules, /routes\/admin\/selectbench/);
-      else assert.match(modules, /routes\/admin\/selectbench/);
+      if (group === "reader") assert.doesNotMatch(modules, /"admin\//);
+      else for (const page of ["runs", "audit", "selectbench"]) assert.ok(modules.includes(`"admin/routes/${page}.tsx"`), page);
     }
   } finally {
     privatePageFixtures = false;

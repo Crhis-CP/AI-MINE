@@ -436,18 +436,6 @@ export async function compareReportGroup(articleId: string) {
   return { examined, matched: false, state: unusable ? "unusable-answer" : "checked" };
 }
 
-/**
- * Recorded outcomes of the comparisons the recovery pass still looks at (the recall window), by kind: one row per
- * article, so the count is of articles, not of attempts (stories.duplicates stores it with the daily measurement).
- */
-export async function reportGroupOutcomeCounts(db: Db = sql): Promise<Record<ReportGroupOutcome, number>> {
-  const rows = await db<{ outcome: ReportGroupOutcome; count: number }[]>`SELECT outcome,count(*)::int AS count FROM events.report_group_checks
-    WHERE outcome IS NOT NULL AND checked_at>=now()-make_interval(days=>${RECALL_DAYS}) GROUP BY outcome`;
-  const counts: Record<ReportGroupOutcome, number> = { not_public: 0, unusable_answer: 0, superseded: 0 };
-  for (const row of rows) counts[row.outcome] = Number(row.count);
-  return counts;
-}
-
 /** The existing two-minute repair calls this bounded pass; metadata-only changes never buy a fresh request. */
 export async function recoverReportGroupings(limit = 50) {
   const size = Math.max(1, Math.min(limit, 100));

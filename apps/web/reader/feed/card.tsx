@@ -6,8 +6,8 @@
 import { memo } from "react";
 import type { z } from "zod";
 import type { V3ListCard } from "@amp/contracts/http/v3";
-import { beijingDate, beijingTime, dateFormatFor, isDateOnlyInstant, NO_TIME } from "../../app/lib/format.ts";
-import { useIsRead } from "../../app/lib/local-state.ts";
+import { beijingDate, beijingTime, dateFormatFor, isDateOnlyInstant, NO_TIME } from "../../shared/format.ts";
+import { useIsRead } from "../lib/local-state.ts";
 import { fill, type Locale, localizedPath } from "../i18n/locale.ts";
 import type { QuotedText } from "../item/body.ts";
 import { Attribution, ScoreLabel, SelectedBadge } from "../item/parts.tsx";

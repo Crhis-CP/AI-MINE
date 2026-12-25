@@ -1,7 +1,7 @@
 // What the list of saved articles (TASK-0944) works out before it draws: the saved references by when they were saved.
-// The references themselves stay in this browser (app/lib/local-state.ts); nothing here stores a title or any other
+// The references themselves stay in this browser (reader/lib/local-state.ts); nothing here stores a title or any other
 // content. Saved events and laws are the tracking board's.
-import type { LocalStarredItem } from "../../app/lib/local-state.ts";
+import type { LocalStarredItem } from "../lib/local-state.ts";
 
 /** The saved references this list shows: news alone. */
 export const savedArticles = (refs: readonly LocalStarredItem[]) => refs.filter((ref) => ref.type === "item");

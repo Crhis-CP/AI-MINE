@@ -1,29 +1,26 @@
-// The rewritten 全部动态 (TASK-0906) beside the old one: both production builds read the same answers
-// (fixtures/reader-feed, made by tests/reader-feed-fixtures.test.ts from the real reads) and one Chromium page opens
-// each list in both, in both languages, on a wide screen and a phone. The same cards must stand under the same days and say
-// and link to the same, with the lists a card opens; the same choices, board and pages must be there; the search tags must
-// be the same; and the new page must read the list from v3, never the site pool.
-// Run after `npm run build --workspace @amp/web`. Delete the comparison with the old page when the old reader goes.
+// 全部动态 (TASK-0906) in a browser: the production build reads recorded answers (fixtures/reader-feed, made by
+// tests/reader-feed-fixtures.test.ts from the real reads) and one Chromium page opens each list, in both languages, on a
+// wide screen and a phone. Every report of the answer is told with its title, guide, source and labels, and leads to its
+// page; the lists a card opens arrive; the page names itself in search; and the list is read from v3, never the site pool.
+// Run after `npm run build --workspace @amp/web`.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { type Browser, chromium, type Page } from "@playwright/test";
 import { V3Feed } from "@amp/contracts/http/v3";
-import { webEnvironment } from "../runtime-env.ts";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
+import { headOf } from "./head.ts";
+import { startWeb, type Web } from "./web-server.ts";
 
 const read = (name: string) => JSON.parse(readFileSync(new URL(`./fixtures/reader-feed/${name}.json`, import.meta.url), "utf8")) as Record<string, unknown>;
-const lists = read("lists") as Record<string, { site: unknown; v3: unknown }>;
+const lists = Object.fromEntries(Object.entries(read("lists") as Record<string, { v3: unknown }>).map(([name, value]) => [name, V3Feed.parse(value.v3)]));
 const groups = read("groups");
 const side = read("side");
-for (const value of Object.values(lists)) V3Feed.parse(value.v3);
 
-/** The list conditions of each fixture, as both pages ask for them (v3 says `featured` for the address's `selected`). */
+/** The list conditions of each fixture, as the page asks for them (v3 says `featured` for the address's `selected`). */
 const CONDITIONS: Record<string, Record<string, string>> = {
   first: {},
   second: { page: "2" },
@@ -63,9 +60,9 @@ const api = createServer((req, res) => {
     res.statusCode = 400;
     return send({ code: "invalid_request", message: "日期条件冲突", request_id: "fixture" });
   }
-  if (url.pathname === "/api/site/pool" || url.pathname === "/api/v3/feed") {
+  if (url.pathname === "/api/v3/feed") {
     const found = byConditions.get(keyOf(url.searchParams));
-    if (found) return send(url.pathname === "/api/site/pool" ? found.site : found.v3);
+    if (found) return send(found);
   }
   const fixed = groups[url.pathname] ?? side[url.pathname];
   if (fixed) return send(fixed);
@@ -73,55 +70,12 @@ const api = createServer((req, res) => {
   send({ code: "not_found", message: "not found", request_id: "fixture" });
 });
 
-type Web = { origin: string; stop: () => Promise<void> };
-async function startWeb(extra: Record<string, string>): Promise<Web> {
-  const child = spawn(process.execPath, [fileURLToPath(new URL("../server.ts", import.meta.url))], {
-    env: webEnvironment({
-      PATH: process.env.PATH,
-      NODE_ENV: "production",
-      AMP_RELEASE: "reader-feed-test",
-      WEB_PORT: "0",
-      WEB_HOST: "127.0.0.1",
-      SITE_URL: "https://example.com",
-      PRIVATE_HOST: "private.localhost",
-      API_BASE_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}`,
-      ...extra,
-    }),
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let logs = "";
-  const origin = await new Promise<string>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`web did not start: ${logs}`)), 15_000);
-    const take = (chunk: Buffer) => {
-      logs += chunk;
-      const match = logs.match(/"msg":"web started","port":(\d+)/);
-      if (match) {
-        clearTimeout(timer);
-        resolve(`http://127.0.0.1:${match[1]}`);
-      }
-    };
-    child.stdout!.on("data", take);
-    child.stderr!.on("data", take);
-    child.once("exit", () => reject(new Error(`web exited: ${logs}`)));
-  });
-  return {
-    origin,
-    stop: async () => {
-      if (child.exitCode !== null) return;
-      child.kill("SIGTERM");
-      await once(child, "exit");
-    },
-  };
-}
-
-let webs: { old: Web; new: Web };
+let web: Web;
 let browser: Browser;
 before(async () => {
-  for (const group of ["public", "reader"])
-    assert.ok(existsSync(fileURLToPath(new URL(`../build/${group}/server/index.js`, import.meta.url))), `apps/web/build/${group} is missing: build first`);
   api.listen(0, "127.0.0.1");
   await once(api, "listening");
-  webs = { old: await startWeb({ READER_IMPL: "old" }), new: await startWeb({ READER_IMPL: "new" }) };
+  web = await startWeb(`http://127.0.0.1:${(api.address() as AddressInfo).port}`, { release: "reader-feed-test" });
   browser = await chromium.launch({
     headless: true,
     executablePath: browserExecutable(),
@@ -130,64 +84,23 @@ before(async () => {
 });
 after(async () => {
   await browser?.close();
-  for (const web of Object.values(webs ?? {})) await web.stop();
+  await web?.stop();
   api.closeAllConnections();
   await new Promise<void>((resolve) => api.close(() => resolve()));
 });
 
-/**
- * What a reader sees of the list, part by part. The rewrite has its own words and shapes around these parts (the filters
- * since TASK-1043, the laws a search finds since TASK-1071, the head of a day, the sort): the last test names them.
- */
-async function readPage(page: Page) {
-  return page.evaluate(() => {
-    const content = document.querySelector("section[aria-busy]") as HTMLElement;
-    const linesOf = (el: HTMLElement | null) =>
-      (el?.innerText ?? "")
-        .split("\n")
-        // One other source is “1 more source” now.
-        .map((line) =>
-          line
-            .replace(/\s+/g, " ")
-            .trim()
-            .replace(/^1 more sources$/, "1 more source"),
-        )
-        .filter(Boolean);
-    const hrefs = (from: Element | null | undefined, which = "a[href]") => [...(from?.querySelectorAll(which) ?? [])].map((a) => a.getAttribute("href"));
-    const board = document.querySelector("#hot-topics")?.closest("section") as HTMLElement | null;
-    return {
-      days: [...content.querySelectorAll<HTMLElement>("section[aria-label^='20']")].map((day) => ({
-        day: day.ariaLabel,
-        // On a wide screen the old page says “星期日 · 7 条” where the new one says “周日 7 条”; and one is an “item” now.
-        head: [linesOf(day)[0], day.innerText.match(/(\d+) (?:条|items?)/)?.[1]],
-        cards: [...day.querySelectorAll<HTMLElement>("article")].map((card) => ({ id: card.dataset.itemId, lines: linesOf(card), links: hrefs(card) })),
-      })),
-      board: { lines: linesOf(board), links: hrefs(board) },
-      categories: [...new Set(hrefs(content, "a[href*='category=']"))],
-      countries: [...content.querySelectorAll<HTMLOptionElement>("[data-country-select] option")]
-        .filter((option) => /^[A-Z]{2}$/.test(option.value))
-        .map((option) => `${option.value} ${option.text}`),
-      pages: hrefs(content, "nav:is([aria-label='分页'], [aria-label='Pagination']) a[href]"),
-    };
-  });
-}
-type Read = Awaited<ReturnType<typeof readPage>>;
-/** A card with its lists open: another report has its title over its source, and is marked once read instead of until then. */
-const opened = ({ days }: Read) =>
-  days.flatMap(({ cards }) => cards.map((card) => ({ ...card, lines: card.lines.filter((line) => line !== "未读" && line !== "Unread").sort() })));
-
-/** The search tags as the server sends them. */
-async function headOf(url: string) {
-  const html = await (await fetch(url)).text();
-  const head = html.slice(0, html.indexOf("</head>"));
-  return (
-    head.match(
-      /<title>.*?<\/title>|<meta (?:name|property)="(?!amp-reader)[^>]*>|<link rel="(?:canonical|alternate)"[^>]*>|<script type="application\/ld\+json">.*?<\/script>/g,
-    ) ?? []
-  ).sort();
+/** What a reader sees of one report, in one line, and where its title leads. */
+async function readCards(page: Page) {
+  return page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>("article[data-item-id]")].map((card) => ({
+      id: card.dataset.itemId!,
+      text: card.innerText.replace(/\s+/g, " ").trim(),
+      href: card.querySelector("h3 a")?.getAttribute("href") ?? null,
+    })),
+  );
 }
 
-async function open(page: Page, url: string) {
+async function open(page: Page, url: string, expand: boolean) {
   await page.goto(url, { waitUntil: "load" });
   await page.waitForFunction(
     () => document.querySelector("section[aria-busy=false]") && document.querySelector("[data-country-select] option[value=CL]"),
@@ -196,90 +109,107 @@ async function open(page: Page, url: string) {
       timeout: 10_000,
     },
   );
-}
-
-/** Opens every list a card can open, and waits for them to arrive. */
-async function openLists(page: Page) {
+  if (!expand) return;
+  // Open every list a card can open, and wait for them to arrive.
   for (const toggle of await page.locator("article button[aria-expanded=false]").all()) await toggle.click();
   await page.waitForFunction(() => !document.querySelector("article .skeleton"), undefined, { timeout: 10_000 });
 }
 
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
-const query = (conditions: Record<string, string>) => {
-  const sp = new URLSearchParams(conditions).toString();
-  return sp ? `?${sp}` : "";
-};
-const ADDRESSES = Object.entries(CONDITIONS).flatMap(([name, conditions]) =>
-  ["/all", "/en/all"].map((path) => ({ name, address: `${path}${query(conditions)}` })),
-);
 
-test("every list has the same cards, days, choices and pages in the rewrite as on the old page, in both languages, wide and on a phone", {
-  timeout: 300_000,
-}, async (t) => {
+test("every list tells each of its reports, in both languages, wide and on a phone", { timeout: 300_000 }, async (t) => {
   for (const width of [1600, 390]) {
     const context = await browser.newContext({ viewport: { width, height: 1000 } });
     t.after(() => context.close());
-    await isolateBrowser(context, [webs.old.origin, webs.new.origin]);
+    await isolateBrowser(context, [web.origin]);
     await context.route("**/media/**", (route) => route.fulfill({ contentType: "image/png", body: PIXEL }));
     const page = await context.newPage();
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    for (const { name, address } of ADDRESSES) {
-      const reading = async (web: Web) => {
-        await open(page, `${web.origin}${address}`);
-        const closed = await readPage(page);
-        if (name !== "first") return { closed, opened: null };
-        await openLists(page);
-        return { closed, opened: opened(await readPage(page)) };
-      };
-      const old = await reading(webs.old);
-      const rewritten = await reading(webs.new);
-      if (name !== "empty") assert.ok(old.closed.days.length > 0 && old.closed.categories.length > 0 && old.closed.countries.length > 0, address);
-      // The board stands over the first page of the list alone.
-      if (name === "second") old.closed.board = { lines: [], links: [] };
-      assert.deepEqual(rewritten, old, `${address} at ${width}px`);
-      if (width === 390) continue;
-      assert.deepEqual(await headOf(`${webs.new.origin}${address}`), await headOf(`${webs.old.origin}${address}`), `${address} head`);
-    }
+    for (const [name, conditions] of Object.entries(CONDITIONS))
+      for (const english of [false, true]) {
+        const address = `${english ? "/en" : ""}/all${Object.keys(conditions).length ? `?${new URLSearchParams(conditions)}` : ""}`;
+        const at = `${address} at ${width}px`;
+        await open(page, `${web.origin}${address}`, name === "first");
+        const shown = await readCards(page);
+        const { cards } = lists[name]!;
+        assert.deepEqual(
+          shown.map((card) => card.id),
+          cards.map((card) => card.item.id),
+          at,
+        );
+        for (const [i, { item }] of cards.entries()) {
+          const card = shown[i]!;
+          const title = (english && item.english?.title) || item.title;
+          const guide = (english && item.english?.summary) || item.guide;
+          // The labels a phone has no room for are on the wide screen.
+          const wide = [
+            ...(item.score === null ? [] : [`${english ? "AI score" : "AI 评分"} ${item.score.toFixed(1)}`]),
+            ...(english ? [] : [item.category!.label]),
+            ...item.tags.map((tag) => `#${tag}`),
+          ];
+          const other = name === "first" && item.id === "fx-feed-03" ? [english ? "1 more source" : "另有 1 家信源报道", "fx-feed-01"] : [];
+          for (const part of [item.publisher_name, item.score?.toFixed(1) ?? "", title, guide ?? "", ...other, ...(width > 1000 ? wide : [])])
+            assert.ok(card.text.includes(part), `${at}: ${item.id} says ${part}: ${card.text}`);
+          assert.equal(card.href, `${english ? "/en" : ""}/items/${item.id}`, at);
+        }
+        if (!cards.length) assert.match(await page.locator("section[aria-busy]").innerText(), english ? /Nothing|No / : /没有/, at);
+      }
     assert.deepEqual(errors, []);
   }
 });
 
-test("the rewrite reads the list from v3 and the post's quote from the site, never the site pool", async () => {
+test("each list names itself to search engines, in both languages; a search is kept out", async () => {
+  const [zh, en] = ["全部矿业动态 · AI-MINE", "All mining news · AI-MINE"];
+  const about = "AI矿策 收录的全部矿业动态，可按国家、地区、类别与标签筛选，支持中英文搜索。";
+  for (const query of ["", "?page=2", "?category=capital_ma", "?tag=%E9%94%82"]) {
+    const links = { "zh-CN": `/all${query}`, en: `/en/all${query}`, "x-default": `/all${query}` };
+    const chinese = await headOf(web, `/all${query}`);
+    assert.deepEqual([chinese.title, chinese.description, chinese.canonical, chinese.alternates], [zh, about, `/all${query}`, links]);
+    const english = await headOf(web, `/en/all${query}`);
+    assert.deepEqual([english.title, english.canonical, english.alternates], [en, `/en/all${query}`, links]);
+    assert.match(english.description!, /^Every mining story on AI-MINE/);
+  }
+  assert.equal((await headOf(web, "/all?selected=true")).canonical, "/all");
+  const search = await headOf(web, "/all?q=%E9%93%9C%E7%9F%BF");
+  assert.deepEqual([search.title, search.robots, search.alternates], ["搜索：铜矿 · AI-MINE", "noindex, follow", {}]);
+});
+
+test("the page reads the list from v3 and the post's quote from the site, never the site pool", async () => {
   const page = await browser.newPage();
   reads.length = 0;
-  await open(page, `${webs.new.origin}/all?page=2`);
+  await open(page, `${web.origin}/all?page=2`, false);
   assert.ok(reads.includes("/api/v3/feed"), reads.join(","));
   assert.ok(!reads.includes("/api/site/pool"), reads.join(","));
   assert.ok(reads.includes("/api/site/items/fx-feed-23"), reads.join(","));
   assert.match(await page.locator("article[data-item-id=fx-feed-23]").innerText(), /产量将上升。/);
   // The board's heat is the site's: the list reads it beside v3.
   reads.length = 0;
-  await open(page, `${webs.new.origin}/all`);
+  await open(page, `${web.origin}/all`, false);
   assert.ok(reads.includes("/api/site/hot"), reads.join(","));
   assert.match(await page.locator("#hot-topics").innerText(), /热点榜/);
   await page.close();
 });
 
 test("old links move (the channel switch is dropped, a retired category goes to its successor); bad dates answer 400", async () => {
-  const channel = await fetch(`${webs.new.origin}/all?channel=news&tag=%E9%94%82`, { redirect: "manual" });
+  const channel = await fetch(`${web.origin}/all?channel=news&tag=%E9%94%82`, { redirect: "manual" });
   assert.equal(channel.status, 301);
   assert.equal(channel.headers.get("location"), "/all?tag=%E9%94%82");
-  const retired = await fetch(`${webs.new.origin}/en/all?category=safety_incident`, { redirect: "manual" });
+  const retired = await fetch(`${web.origin}/en/all?category=safety_incident`, { redirect: "manual" });
   assert.equal(retired.status, 301);
   assert.equal(retired.headers.get("location"), "/en/all?category=safety_environment");
-  // A single day overrides a range, as on the old page: the list is read for the day alone.
-  const day = await fetch(`${webs.new.origin}/all?on=2026-12-05&from=2026-12-01`);
+  // A single day overrides a range: the list is read for the day alone.
+  const day = await fetch(`${web.origin}/all?on=2026-12-05&from=2026-12-01`);
   assert.equal(day.status, 200);
   await day.arrayBuffer();
-  const dates = await fetch(`${webs.new.origin}/all?from=2026-12-05&to=2026-12-01`);
+  const dates = await fetch(`${web.origin}/all?from=2026-12-05&to=2026-12-01`);
   assert.equal(dates.status, 400);
   assert.match(await dates.text(), /开始日期不能晚于结束日期/);
 });
 
 test("back from an article finds the list where the reader left it", async () => {
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
-  await open(page, `${webs.new.origin}/all`);
+  await open(page, `${web.origin}/all`, false);
   const card = page.locator("article[data-item-id=fx-feed-12]");
   await card.evaluate((el) => {
     el.scrollIntoView();
@@ -300,11 +230,11 @@ test("back from an article finds the list where the reader left it", async () =>
 test("around its cards the list says what was asked for, how much was found, and what to do when nothing was", async () => {
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
   const content = page.locator("section[aria-busy]");
-  await open(page, `${webs.new.origin}/all?q=%E9%93%9C%E7%9F%BF`);
+  await open(page, `${web.origin}/all?q=%E9%93%9C%E7%9F%BF`, false);
   assert.equal(await content.getByRole("heading", { level: 1 }).innerText(), "搜索“铜矿”");
   assert.deepEqual(await content.getByRole("navigation", { name: "搜索排序" }).getByRole("link").allInnerTexts(), ["最新", "最相关"]);
   assert.match(await content.innerText(), /找到 22 条/);
-  await open(page, `${webs.new.origin}/all?category=safety_environment`);
+  await open(page, `${web.origin}/all?category=safety_environment`, false);
   assert.match(await content.innerText(), /没有符合这些条件的动态/);
   assert.deepEqual(await content.getByRole("link", { name: "清除筛选" }).evaluateAll((links) => links.map((a) => a.getAttribute("href"))), ["/all", "/all"]);
   await page.close();
@@ -312,7 +242,7 @@ test("around its cards the list says what was asked for, how much was found, and
 
 test("a search that no title or summary answers shows what the texts say, and says so", async () => {
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
-  await open(page, `${webs.new.origin}/all?q=%E5%B0%BE%E7%9F%BF`);
+  await open(page, `${web.origin}/all?q=%E5%B0%BE%E7%9F%BF`, false);
   const content = page.locator("section[aria-busy]");
   assert.match(await content.innerText(), /标题和摘要里没有，下面是正文里提到的/);
   assert.equal(await content.locator("article").count(), 20);

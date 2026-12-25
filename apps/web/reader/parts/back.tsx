@@ -2,7 +2,7 @@
 // a link that someone sent, the page has nothing before it; the button then leads into its section, and names it.
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
-import { useEntrance } from "../../app/lib/hydration.ts";
+import { useEntrance } from "../../shared/hydration.ts";
 import { localeOf, localizedPath, navLabel, wordsFor } from "../i18n/locale.ts";
 import { cameFromSite, useBack } from "../lib/back.ts";
 import { Icon } from "../shell/icons.tsx";

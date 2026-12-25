@@ -8,9 +8,9 @@
 import { type MouseEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { data, type ShouldRevalidateFunctionArgs, useLocation } from "react-router";
 import { type MetalPrices, schemas as publicSchemas } from "@amp/contracts/http/public";
-import { markDegraded } from "../../app/lib/cache.server.ts";
-import { apiFetch } from "../../app/lib/http.ts";
-import { useEntrance } from "../../app/lib/hydration.ts";
+import { markDegraded } from "../../shared/cache.server.ts";
+import { apiFetch } from "../../shared/http.ts";
+import { useEntrance } from "../../shared/hydration.ts";
 import { EmptyState, PillTabs } from "../feed/ui.tsx";
 import { feedWords } from "../feed/words.ts";
 import { fill, type Locale, localeOf, localizedPath } from "../i18n/locale.ts";

@@ -4,7 +4,7 @@
 // from the public v3 lists, so the server sends one page to every reader, cache and search engine: with an empty frame,
 // which a short script shows before the first paint where there is a country, so that nothing moves when its news comes.
 import { useEffect, useState } from "react";
-import { dateFormatFor } from "../../app/lib/format.ts";
+import { dateFormatFor } from "../../shared/format.ts";
 import {
   HOME_COUNTRIES,
   HOME_COUNTRY_BOOT_SCRIPT,
@@ -14,8 +14,8 @@ import {
   WORLD,
   writeHomeCountry,
   writeHomeProvince,
-} from "../../app/lib/home-country.ts";
-import { useEntrance } from "../../app/lib/hydration.ts";
+} from "../lib/home-country.ts";
+import { useEntrance } from "../../shared/hydration.ts";
 import { useJurisdictionChoices, useRegionName } from "../feed/filters.tsx";
 import { outletName } from "../lib/outlet.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";

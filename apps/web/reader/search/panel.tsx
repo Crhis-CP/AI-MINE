@@ -5,9 +5,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { flushSync } from "react-dom";
 import { Form, useLocation, useNavigation } from "react-router";
 import type { z } from "zod";
-import { schemas as publicSchemas } from "@amp/contracts/http/public";
-import { apiFetch } from "../../app/lib/http.ts";
-import { addRecentSearch, clearRecentSearches, useRecentSearches } from "../../app/lib/local-state.ts";
+import type { schemas as publicSchemas } from "@amp/contracts/http/public";
+import { apiFetch } from "../../shared/http.ts";
+import { siteShapes } from "../lib/shapes.ts";
+import { addRecentSearch, clearRecentSearches, useRecentSearches } from "../lib/local-state.ts";
 import { keptBySearch } from "../feed/address.ts";
 import { feedWords } from "../feed/words.ts";
 import { localeOf, localizedPath, wordsFor } from "../i18n/locale.ts";
@@ -31,7 +32,7 @@ function readNavigation(): Promise<Suggestions> {
   shared ??= apiFetch("/api/site/search/suggestions", { signal: AbortSignal.timeout(10_000), baseUrl: window.location.origin })
     .then(async (result) => {
       if (!result.ok) throw new Error("Search navigation is unavailable");
-      return publicSchemas.SearchSuggestions.parse(await result.json());
+      return (await siteShapes()).SearchSuggestions.parse(await result.json());
     })
     .finally(() => {
       shared = null;

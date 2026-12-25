@@ -1,11 +1,11 @@
-import { groundTags, groundingText, tagGrounded, ungroundedFilterHits } from "./tag-grounding.ts";
+import { groundTags, groundingText, tagGrounded } from "./tag-grounding.ts";
 import { isHistorical, newsMaterialBindings, type XPostData } from "../content/materials.ts";
 export { extractHistoricalAnchors, readHistoricalBackgroundCandidates, replaceHistoricalBackgroundProjection } from "./historical-background.ts";
 import { bilingualNames } from "../editorial/bilingual-names.ts";
 import { groupingAnalysisHash, readEnglishCopy, readQuotedPostTranslation } from "../enrichment/records.ts";
 import { englishCopyInput, type EnglishCopyInput } from "../editorial/english-copy-input.ts";
 import { englishCopyEnabled } from "../config.ts";
-import { deferHistoricalSelection } from "../events/engine.ts";
+import { deferHistoricalSelection } from "../events/group.ts";
 import { recomputeSelection } from "./selection-recompute.ts";
 import { audit } from "../admin/auth.ts";
 import { emit } from "../modules.ts";
@@ -35,7 +35,6 @@ import { requireRuntimeRunning, assertRuntimeControl, RuntimeControlPaused, Runt
 // Rebuilding only re-reads stored results; it never calls a model.
 import { categoryLedTags } from "@amp/industry/mining-taxonomy";
 import { SITE } from "@amp/industry/site";
-import { SELECTION } from "@amp/industry/selection";
 import { toPublicApiCategory } from "@amp/contracts/taxonomy";
 import { one, sql, type Tx, type Db } from "../db.ts";
 import { fetchItemsByIds } from "./items.ts";
@@ -254,82 +253,8 @@ async function appendLedger(tx: Tx, articleId: string, op: "upsert" | "remove", 
   return next;
 }
 
-/** Each listed article's current publication visibility (none when it was never published); read-only (TASK-0594). */
-export async function publicationVisibilities(articleIds: readonly string[]): Promise<Map<string, string>> {
-  if (!articleIds.length) return new Map();
-  const rows = await sql<{ article_id: string; visibility: string }[]>`
-    SELECT article_id, visibility FROM publications WHERE article_id=ANY(${[...articleIds]}::text[])`;
-  return new Map(rows.map((r) => [r.article_id, r.visibility]));
-}
-
 export async function publishArticle(articleId: string, options: PublishOptions = {}): Promise<PublishResult | null> {
   return sql.begin((tx) => publishArticleTx(tx, articleId, options));
-}
-
-/**
- * Removes, from one stored publication, the company and mineral tags and the searchable subjects its material does
- * not name (TASK-0584). Only `publications.tags`, `publications.search_text` and `pool_search.direct` change: no
- * publish runs, so selection, grouping, notifications and translation are untouched and nothing is queued (Codex
- * review #380; PIT-112). Tags a person set stay. Returns what was removed (empty when nothing was).
- */
-/**
- * The tags and search text an item keeps once ungrounded company and mineral tags (and analysed subjects) are taken
- * out — what regroundPublicationTags writes, computed without writing, so the audit can check what the filters would
- * still show afterwards (Codex review #390).
- */
-export function regroundedProjection(
-  row: { tags: string[]; search_text: string; subjects: string[]; manual_tags: boolean; language: string | null },
-  text: string,
-) {
-  const removedTags = row.manual_tags ? [] : row.tags.filter((tag) => !tagGrounded(tag, text, row.language));
-  const removedSubjects = row.subjects.filter((id) => !tagGrounded(`entity:${id}`, text, row.language)).map((id) => id.toLowerCase());
-  // The search text is the space-joined title, summary, source name, display tags and subjects (see publish): drop
-  // exactly the words the removed tags and subjects contributed.
-  const dropWords = new Set([...displayTags(removedTags).map((tag) => tag.toLowerCase()), ...removedSubjects]);
-  const words = row.search_text.split(" ");
-  const kept = words.filter((word) => !dropWords.has(word));
-  return { tags: row.tags.filter((tag) => !removedTags.includes(tag)), searchText: kept.join(" "), removedTags, removedSubjects, words, kept };
-}
-
-export async function regroundPublicationTags(articleId: string): Promise<string[]> {
-  return sql.begin(async (tx) => {
-    const [row] = await tx<
-      {
-        tags: string[];
-        search_text: string;
-        subjects: string[];
-        manual_tags: boolean;
-        title: string;
-        body_text: string | null;
-        excerpt: string | null;
-        language: string | null;
-        x_post: XPostData | null;
-        x_article: { title?: string; text?: string } | null;
-        source_name: string;
-      }[]
-    >`SELECT p.tags, p.search_text, coalesce(an.subjects, '{}') AS subjects,
-        coalesce(jsonb_typeof(eo.fields->'tags')='array', false) AS manual_tags,
-        a.title, a.body_text, a.excerpt, a.language, a.x_post, a.x_article, s.name AS source_name
-      FROM publications p JOIN articles a ON a.id=p.article_id JOIN sources s ON s.id=a.source_id
-      LEFT JOIN analyses an ON an.id=p.analysis_id LEFT JOIN editorial_overrides eo ON eo.article_id=p.article_id
-      WHERE p.article_id=${articleId} AND p.channel='news' FOR UPDATE OF p`;
-    if (!row) return [];
-    const text = groundingText([
-      row.title,
-      row.body_text,
-      row.excerpt,
-      row.x_post?.text,
-      row.x_post?.quoted?.text,
-      row.x_article?.title,
-      row.x_article?.text,
-      row.source_name,
-    ]);
-    const { tags, searchText, removedTags, removedSubjects, words, kept } = regroundedProjection(row, text);
-    if (!removedTags.length && kept.length === words.length) return [];
-    await tx`UPDATE publications SET tags=${tags}, search_text=${searchText}, updated_at=now() WHERE article_id=${articleId}`;
-    await tx`UPDATE pool_search SET direct=${searchText} WHERE article_id=${articleId} AND direct IS DISTINCT FROM ${searchText}`;
-    return [...removedTags, ...removedSubjects.filter((id) => words.includes(id)).map((id) => `entity:${id}`)];
-  });
 }
 
 interface EnglishCopyRow {
@@ -394,31 +319,6 @@ export async function englishCopyCandidate(articleId: string, db: Db = sql): Pro
     FROM publications p JOIN articles a ON a.id=p.article_id WHERE p.article_id=${articleId} AND p.channel='news'`;
   const input = row ? englishSource(row) : null;
   return row && input ? { articleId, revision: row.revision, sourceId: row.source_id, selected: row.selected, input } : null;
-}
-
-/**
- * Public news items still showing the Chinese copy on the English pages, newest first (by discovery), after the
- * cursor: the backfill's page (scripts/en-copy-backfill.ts). Read-only.
- */
-export async function englishCopyBackfillPage(before: { at: Date; id: string } | null, limit: number) {
-  const at = before?.at ?? new Date("9999-12-31T00:00:00Z"),
-    id = before?.id ?? "~";
-  const rows = await sql<(EnglishCopyRow & { article_id: string; discovered_at: Date; selected: boolean })[]>`
-    SELECT p.article_id, p.discovered_at, p.selected, p.title, p.summary, p.original_title, p.is_original_post, p.visibility, p.eligible, a.language
-    FROM publications p JOIN articles a ON a.id=p.article_id
-    WHERE p.channel='news' AND p.visibility='public' AND p.eligible AND p.title_en IS NULL AND p.summary IS NOT NULL AND NOT p.is_original_post
-      AND (p.selected OR p.score IS NULL OR p.score >= ${SELECTION.browseFloor})
-      AND (p.discovered_at < ${at} OR (p.discovered_at = ${at} AND p.article_id < ${id}))
-    ORDER BY p.discovered_at DESC, p.article_id DESC LIMIT ${limit}`;
-  const last = rows.at(-1);
-  return {
-    items: rows.flatMap((row) => {
-      const input = englishSource(row);
-      return input ? [{ articleId: row.article_id, discoveredAt: row.discovered_at, selected: row.selected, input }] : [];
-    }),
-    /** Where the next page starts; null after the last page. */
-    next: last && rows.length === limit ? { at: last.discovered_at, id: last.article_id } : null,
-  };
 }
 
 /** Grouping reads the effective nomination only when it belongs to the same saved analysis. */
@@ -761,8 +661,7 @@ export async function publishArticleTx(
   // Full-text translation covers every admitted public editorial item, not only the selected ones (Owner 2026-11-07,
   // TASK-0569). Selected items are queued here at once. A non-selected item is translated when a reader opens it
   // (TASK-0769: about two in three were never opened, so paying for them up front bought nothing): the page view asks
-  // within a minute (translatePending's `opened`), and the bounded backfill may still ask for older ones. The worker
-  // accepts all of them through this same check (forTranslation).
+  // within a minute (translatePending's `opened`). The worker accepts both through this same check (forTranslation).
   const needsTranslation =
     (selected || eligible) &&
     visibility === "public" &&
@@ -780,13 +679,7 @@ export async function publishArticleTx(
   // A selection candidate still waiting for its grouping is queued once the grouping selects it (publish runs again then).
   if (needsTranslation) {
     if (forTranslation) forTranslation(article.revision, selected);
-    else if (selected)
-      await enqueue(
-        QUEUES.translate,
-        { articleId, lane: "news" },
-        translationJobOptions(articleId, selected, options.now, liveTranslationWindow(article.discovered_at, now)),
-        tx,
-      );
+    else if (selected) await enqueue(QUEUES.translate, { articleId, lane: "news" }, translationJobOptions(articleId), tx);
   }
   const reason = selected ? pickString(f.reason, analysis?.reason_zh ? bilingualNames(analysis.reason_zh) : null) : null;
   const syndicate = mayRedistribute(source, bodyMode);
@@ -955,11 +848,11 @@ export async function publishArticleTx(
     IS DISTINCT FROM (${sourceTime ? tx.json(sourceTime) : null},${article.revision},${Number(article.source_date_version)},${timeConfigHash})`;
   await tx`UPDATE publications SET company_context=${tx.json(companyContext as never)} WHERE article_id=${articleId} AND company_context IS DISTINCT FROM ${tx.json(companyContext as never)}`;
   // The English title and summary (TASK-0595) follow the copy just written: shown only while made from this exact
-  // Chinese copy. A missing one is queued while the item is fresh; older items come from scripts/en-copy-backfill.ts,
-  // so republishing a source never queues its history for paid calls (PIT-112).
+  // Chinese copy. A missing one is queued only while the item is fresh, so republishing a source never queues
+  // its history for paid calls (PIT-112).
   const english = await projectEnglishCopy(tx, articleId, article.language);
   if (english.missing && englishCopyEnabled() && liveTranslationWindow(article.discovered_at, now))
-    await enqueue(QUEUES.translate, { articleId, lane: "news", english: true }, englishCopyJobOptions(articleId, selected, options.now, true), tx);
+    await enqueue(QUEUES.translate, { articleId, lane: "news", english: true }, englishCopyJobOptions(articleId, selected), tx);
   const geographyChanged = await projectNewsGeography(tx, article, analysis?.id ?? null, f.geography);
   // Explicit outbound links of this body, for the news/policy navigation; readers apply the public state themselves.
   await projectNewsLinks(tx, article);
@@ -1202,86 +1095,6 @@ export async function newsCompositionPublications(articleIds: string[]) {
     SELECT p.article_id,p.analysis_id,p.revision,p.source_id,p.title,p.summary,p.category,m.material_revision AS manual_material_revision,m.state AS manual_state FROM publications p
     LEFT JOIN publication.manual_copies m ON m.article_id=p.article_id
     WHERE p.article_id=ANY(${articleIds}::text[]) AND p.visibility='public' AND p.eligible AND p.channel='news' ORDER BY p.article_id`;
-}
-
-/**
- * Category re-cut (ADR-0031): publications that still carry a retired key or category name and the current public
- * total. Republishing them reads what is stored and calls no model.
- */
-export async function retiredCategoryPublications(keys: readonly string[], names: readonly string[]) {
-  const rows = await sql<{ article_id: string }[]>`
-    SELECT article_id FROM publications WHERE channel='news' AND ((category IS NOT NULL AND category <> ALL(${keys as string[]}::text[])) OR tags && ${names as string[]}::text[])
-    ORDER BY article_id`;
-  const [total] = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM publications WHERE visibility='public' AND eligible AND channel='news'`;
-  return { articleIds: rows.map((r) => r.article_id), publicNews: total?.n ?? 0 };
-}
-
-/**
- * Of these articles, the ones readers can see now (TASK-0598 backfill count: model copy once written from a few
- * characters; if a read again still finds under 20 characters, the next analysis waits and this withdraws them).
- */
-export async function publicArticleIds(ids: string[]): Promise<Set<string>> {
-  if (!ids.length) return new Set();
-  const rows = await sql<{ article_id: string }[]>`SELECT article_id FROM publications WHERE article_id=ANY(${ids}::text[]) AND visibility='public'`;
-  return new Set(rows.map((r) => r.article_id));
-}
-
-/**
- * News publications whose stored tags name a company or mineral the material does not (TASK-0584), a page at a time
- * after `afterId`. Republishing them applies the grounding; tags a person set are kept by publishArticle itself.
- */
-export async function ungroundedTagPublications(afterId: string | null, limit: number) {
-  const rows = await sql<
-    {
-      article_id: string;
-      tags: string[];
-      manual_tags: boolean;
-      search_text: string;
-      subjects: string[];
-      title: string;
-      body_text: string | null;
-      excerpt: string | null;
-      language: string | null;
-      x_post: XPostData | null;
-      x_article: { title?: string; text?: string } | null;
-      source_name: string;
-    }[]
-  >`SELECT p.article_id, p.tags, p.search_text, coalesce(an.subjects, '{}') AS subjects,
-      coalesce(jsonb_typeof(eo.fields->'tags')='array', false) AS manual_tags, a.title, a.body_text, a.excerpt, a.language, a.x_post,
-      a.x_article, s.name AS source_name
-    FROM publications p JOIN articles a ON a.id=p.article_id JOIN sources s ON s.id=a.source_id LEFT JOIN analyses an ON an.id=p.analysis_id
-    LEFT JOIN editorial_overrides eo ON eo.article_id=p.article_id
-    WHERE p.channel='news' AND (${afterId}::text IS NULL OR p.article_id > ${afterId}::text)
-    ORDER BY p.article_id LIMIT ${limit}`;
-  return rows.map((row) => {
-    const text = groundingText([
-      row.title,
-      row.body_text,
-      row.excerpt,
-      row.x_post?.text,
-      row.x_post?.quoted?.text,
-      row.x_article?.title,
-      row.x_article?.text,
-      row.source_name,
-    ]);
-    // Stored tags, and analysed subjects still written into the search text (Codex review #380); after a republish
-    // neither remains, so a second run finds nothing.
-    const inSearch = row.subjects.filter((id) => row.search_text.split(/\s+/).includes(id.toLowerCase())).map((id) => `entity:${id}`);
-    // Tags a person set are kept by publish, so they are never a removal (Codex review #380).
-    const candidates = [...new Set([...(row.manual_tags ? [] : row.tags), ...inSearch])];
-    return {
-      articleId: row.article_id,
-      title: row.title,
-      language: row.language,
-      dropped: candidates.filter((tag) => !tagGrounded(tag, text, row.language)),
-      // Filters that would still show the item for a company or mineral the material never names once the clean-up
-      // has run: checked on the projection the clean-up leaves, not by subtracting its removals (Codex review #390).
-      filterOnly: (() => {
-        const after = regroundedProjection(row, text);
-        return ungroundedFilterHits(after.searchText, row.manual_tags ? [] : after.tags, text, row.language);
-      })(),
-    };
-  });
 }
 
 /** Report corrections preserve the issue's references while resolving their current public facts. */

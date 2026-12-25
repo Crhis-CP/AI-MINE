@@ -38,7 +38,7 @@ export function fonts() {
 /** The site's host as shown on cards. */
 export const SITE_HOST = new URL(config.siteUrl).host;
 
-/** The site lockup (industry/brand/lockup*.svg, scripts/wordmark.ts): galaxy mark and gold name, as on the site. */
+/** The site lockup (industry/brand/lockup*.svg): galaxy mark and gold name, as on the site. */
 const LOCKUP = (() => {
   const dir = path.join(REPO_ROOT, "industry/brand");
   const uri = (file: string) => `data:image/svg+xml;base64,${readFileSync(path.join(dir, file)).toString("base64")}`;

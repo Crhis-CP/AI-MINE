@@ -6,7 +6,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { RSS_CACHE_CONTROL } from "@amp/contracts/http-policy";
 import { dailyFeed, policyFeed, isFeedCategory, itemFeed, type FeedFilter, type ItemFeedKind } from "@amp/backend/publication/feeds";
 import { isBriefCountry } from "@amp/backend/publication/llms";
-import { AgentBriefQuery, agentList, type AgentMetal } from "@amp/contracts/http/agent";
+import type { AgentMetal } from "@amp/contracts/agent-brief";
+import { AgentBriefQuery, agentList } from "@amp/contracts/http/agent";
 import { requestNotice } from "@amp/backend/modules";
 import { applyPublicHeaders, sendTextWithEtag } from "../http/respond.ts";
 

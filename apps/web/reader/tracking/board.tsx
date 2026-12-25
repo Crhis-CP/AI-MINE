@@ -4,10 +4,10 @@
 // (app/lib/tracking.ts).
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { beijingDate } from "@amp/contracts/time";
-import { type SaveResult, useStarred } from "../../app/lib/local-state.ts";
-import { setDone, type TrackedRef, tracksOf, useTracking } from "../../app/lib/tracking.ts";
-import { isLaw, type TrackedLaw, type TrackedThing } from "../../app/lib/tracking-check.ts";
-import { placeOf } from "../../app/lib/tracking-progress.ts";
+import { type SaveResult, useStarred } from "../lib/local-state.ts";
+import { setDone, type TrackedRef, tracksOf, useTracking } from "../lib/tracking.ts";
+import { isLaw, type TrackedLaw, type TrackedThing } from "../lib/tracking-check.ts";
+import { placeOf } from "../lib/tracking-progress.ts";
 import { type Locale, localizedPath, wordsFor } from "../i18n/locale.ts";
 import { lawPath, ruleSetPath } from "../laws/address.ts";
 import { hold } from "../lib/held.ts";

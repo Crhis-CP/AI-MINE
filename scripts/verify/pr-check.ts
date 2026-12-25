@@ -15,7 +15,7 @@ export const HIGH_RISK: Record<string, string[]> = {
     "modules/*/migrations/**",
     "scripts/migrations/**",
     "scripts/db-roles/**",
-    "scripts/{migrate,db-roles,delete-sources}.ts",
+    "scripts/{migrate,db-roles}.ts",
     "packages/backend/src/operations/{backup,retention}.ts",
   ],
   "who may do what": [
@@ -32,6 +32,8 @@ export const HIGH_RISK: Record<string, string[]> = {
     ".dockerignore",
     "docker-compose*.yml",
     "Makefile",
+    "package.json",
+    "apps/*/package.json",
     "package-lock.json",
     ".npmrc",
     "scripts/{apply-release-controls,register-release-notes}.ts",
@@ -43,7 +45,7 @@ export const HIGH_RISK: Record<string, string[]> = {
     "packages/backend/src/providers/**",
     "packages/backend/src/operations/usage-protection.ts",
   ],
-  "the checks and the rules": ["scripts/verify/{run,pr-check,toolchain,secrets}.ts", "AGENTS.md"],
+  "the checks and the rules": ["scripts/verify/{run,lib,pr-check,toolchain,secrets}.ts", "AGENTS.md"],
 };
 
 /** A leading dot (.github, deploy/.env.example) is no wildcard match for matchesGlob: it is read as an ordinary name. */
@@ -53,7 +55,7 @@ export const inside = (file: string, patterns: string[]) => patterns.some((patte
 /** The link on the review line, or null: a comment or review on this repository, where everyone can read the conclusion. */
 export function reviewLink(body: string): string | null {
   const [, rest = ""] = body.replace(/<!--[\s\S]*?-->/g, "").match(/^\s*[-*]?\s*\**独立审查\**\s*[：:](.*)$/m) ?? [];
-  return rest.match(/https:\/\/github\.com\/[^\s/]+\/[^\s/]+\/(?:pull|issues)\/\d+#[^\s)>]+/)?.[0] ?? null;
+  return rest.match(/https:\/\/github\.com\/crhis-cp\/ai-mine\/(?:pull|issues)\/\d+#[^\s)>]+/i)?.[0] ?? null;
 }
 
 /** `changed`: lines of `git diff --name-status --no-renames`. `body`: null on main, where the pull request was checked. */

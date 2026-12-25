@@ -1,4 +1,4 @@
-import { FEEDBACK_LIMITS } from "@amp/contracts/http/public";
+import { FEEDBACK_LIMITS } from "@amp/contracts/feedback-limits";
 import { invalidInput } from "./invalid.ts";
 import { feedbackEmailKey } from "../operations/feedback.ts";
 import { beijingDate, beijingMidnight, addDays } from "@amp/contracts/time";

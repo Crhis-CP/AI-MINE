@@ -11,9 +11,9 @@ import { schemas as publicSchemas, type SiteStats } from "@amp/contracts/http/pu
 import { Flow, type FlowShape } from "../about/flow.tsx";
 import { beadUnit, count, hourColumns, sourceNames } from "../about/hours.ts";
 import { type AboutWords, aboutWords } from "../about/words.ts";
-import { readerPageHeaders } from "../../app/lib/api.server.ts";
-import { markDegraded } from "../../app/lib/cache.server.ts";
-import { feedbackPath } from "../../app/lib/feedback-origin.ts";
+import { readerPageHeaders } from "../../shared/api.server.ts";
+import { markDegraded } from "../../shared/cache.server.ts";
+import { feedbackPath } from "../lib/feedback-origin.ts";
 import { fill, type Locale, localeOf, localizedPath } from "../i18n/locale.ts";
 import { readSite } from "../lib/api.server.ts";
 import { organizationLd, pageMeta, siteAddress } from "../lib/meta.ts";

@@ -1,5 +1,4 @@
-// The /metals page's own words (TASK-0941). The Chinese is the page's; the English keeps the old phrase book's wording
-// where the old page had the line (apps/web/app/i18n/phrases.ts), so a reader of the English site sees the same terms.
+// The /metals page's own words.
 import type { Locale } from "../i18n/locale.ts";
 import type { MetalGroup, TrendRange } from "./quotes.ts";
 

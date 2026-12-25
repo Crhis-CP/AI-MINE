@@ -1,25 +1,22 @@
-// The rewritten /topics directory (TASK-0945) on the production builds, with a synthetic read-only API: countries as
+// The /topics directory (TASK-0945) on the production builds, with a synthetic read-only API: countries as
 // ranked bars in two columns, metals as tinted element tiles, companies as a name list with their marks, the find box
-// over all of them (its text in the address, input methods waited for, Enter on the one match), the old page's `?g=`
+// over all of them (its text in the address, input methods waited for, Enter on the one match), the older `?g=`
 // addresses, the jump links, what is said when the read fails or nothing is listed, and a verified project group
-// when there is one. Every topic the old page lists is on the new one with the same count and the same way on.
+// when there is one. Every topic is listed with its count and its way on.
 // Chinese and /en, 1440 and 390 wide.
-// Run after `npm run build --workspace @amp/web`. Delete the comparison with the old page when the old reader goes.
+// Run after `npm run build --workspace @amp/web`.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { type Browser, chromium, expect, type Page } from "@playwright/test";
 import { schemas as publicSchemas } from "@amp/contracts/http/public";
 import { fill, wordsFor } from "../reader/i18n/locale.ts";
 import { ANCHORS, barWidth, count, type Group, type TopicSummary } from "../reader/topics/directory.ts";
 import { topicsWords } from "../reader/topics/words.ts";
-import { webEnvironment } from "../runtime-env.ts";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
+import { startWeb, type Web } from "./web-server.ts";
 
 // ── What the synthetic API publishes ─────────────────────────────────────────────────────────────────────────────
 const row = (slug: string, name: string, group: Group, recent: number, extra: Partial<TopicSummary> = {}): TopicSummary =>
@@ -107,57 +104,12 @@ const api = createServer((req, res) => {
   fail(404);
 });
 
-type Web = { origin: string; stop: () => Promise<void> };
-async function startWeb(impl: "old" | "new"): Promise<Web> {
-  const base = `http://127.0.0.1:${(api.address() as AddressInfo).port}`;
-  const child = spawn(process.execPath, [fileURLToPath(new URL("../server.ts", import.meta.url))], {
-    env: webEnvironment({
-      PATH: process.env.PATH,
-      NODE_ENV: "production",
-      AMP_RELEASE: "reader-topics-test",
-      WEB_PORT: "0",
-      WEB_HOST: "127.0.0.1",
-      SITE_URL: "https://example.com",
-      PRIVATE_HOST: "private.localhost",
-      API_BASE_URL: base,
-      PRIVATE_API_BASE_URL: base,
-      READER_IMPL: impl,
-    }),
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let logs = "";
-  const origin = await new Promise<string>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`web did not start: ${logs}`)), 15_000);
-    const take = (chunk: Buffer) => {
-      logs += chunk;
-      const match = logs.match(/"msg":"web started","port":(\d+)/);
-      if (match) {
-        clearTimeout(timer);
-        resolve(`http://127.0.0.1:${match[1]}`);
-      }
-    };
-    child.stdout!.on("data", take);
-    child.stderr!.on("data", take);
-    child.once("exit", () => reject(new Error(`web exited: ${logs}`)));
-  });
-  return {
-    origin,
-    stop: async () => {
-      if (child.exitCode !== null) return;
-      child.kill("SIGTERM");
-      await once(child, "exit");
-    },
-  };
-}
-
-let webs: { old: Web; new: Web };
+let web: Web;
 let browser: Browser;
 before(async () => {
-  for (const group of ["public", "reader"])
-    assert.ok(existsSync(fileURLToPath(new URL(`../build/${group}/server/index.js`, import.meta.url))), `apps/web/build/${group} is missing: build first`);
   api.listen(0, "127.0.0.1");
   await once(api, "listening");
-  webs = { old: await startWeb("old"), new: await startWeb("new") };
+  web = await startWeb(`http://127.0.0.1:${(api.address() as AddressInfo).port}`, { release: "reader-topics-test" });
   browser = await chromium.launch({
     headless: true,
     executablePath: browserExecutable(),
@@ -166,14 +118,14 @@ before(async () => {
 });
 after(async () => {
   await browser?.close();
-  for (const web of Object.values(webs ?? {})) await web.stop();
+  await web?.stop();
   api.closeAllConnections();
   await new Promise<void>((resolve) => api.close(() => resolve()));
 });
 
 async function open(width: number, locale: "zh" | "en", height = 900) {
   const context = await browser.newContext({ viewport: { width, height }, locale: locale === "zh" ? "zh-CN" : "en-US", reducedMotion: "reduce" });
-  const blocked = await isolateBrowser(context, [webs.old.origin, webs.new.origin]);
+  const blocked = await isolateBrowser(context, [web.origin]);
   const page = await context.newPage();
   const errors: string[] = [];
   const requests: string[] = [];
@@ -206,7 +158,7 @@ for (const width of [1440, 390])
       const words = topicsWords(locale);
       const { context, page, errors, blocked } = await open(width, locale);
       try {
-        const response = await page.goto(`${webs.new.origin}${pathOf(locale)}`, { waitUntil: "networkidle" });
+        const response = await page.goto(`${web.origin}${pathOf(locale)}`, { waitUntil: "networkidle" });
         assert.equal(response?.status(), 200);
         assert.equal(flat(await page.locator("[data-page-title]").innerText()), words.title);
         // Three groups, busiest first in each; a topic nothing was ever filed under is not listed.
@@ -313,7 +265,7 @@ test("the find box filters what is here, keeps its text in the address, waits fo
   const words = topicsWords("zh");
   const { context, page, errors, requests } = await open(1440, "zh");
   try {
-    await page.goto(`${webs.new.origin}/topics`, { waitUntil: "networkidle" });
+    await page.goto(`${web.origin}/topics`, { waitUntil: "networkidle" });
     const asked = state.asked;
     requests.length = 0;
     const query = () => new URL(page.url()).searchParams.get("q");
@@ -440,7 +392,7 @@ test("the find box filters what is here, keeps its text in the address, waits fo
 
   // Without scripts the box is a form to this page, and the page as sent is already the found list.
   for (const locale of ["zh", "en"] as const) {
-    const html = await (await fetch(`${webs.new.origin}${pathOf(locale)}?q=${encodeURIComponent("锂")}`)).text();
+    const html = await (await fetch(`${web.origin}${pathOf(locale)}?q=${encodeURIComponent("锂")}`)).text();
     assert.ok(html.includes('data-topic="lithium"') && !html.includes('data-topic="copper"') && !html.includes('data-topic="chile"'));
     // (Tested without assert.match, which would print the whole document on a failure.)
     const form = /<form[^>]*>/.exec(html.slice(html.indexOf('data-topics=""')))?.[0] ?? "";
@@ -450,18 +402,18 @@ test("the find box filters what is here, keeps its text in the address, waits fo
   }
 });
 
-test("the old page's group addresses and the jump links go to their section", { timeout: 60_000 }, async () => {
+test("the older group addresses and the jump links go to their section", { timeout: 60_000 }, async () => {
   reset();
   // A short window, so there is somewhere to go.
   const { context, page, errors } = await open(390, "zh", 480);
   try {
     const top = (group: Group) => page.locator(`#${ANCHORS[group]}`).evaluate((section) => Math.round(section.getBoundingClientRect().top));
-    await page.goto(`${webs.new.origin}/topics?g=company`, { waitUntil: "networkidle" });
+    await page.goto(`${web.origin}/topics?g=company`, { waitUntil: "networkidle" });
     await expect.poll(() => top("company")).toBeLessThan(200);
     assert.ok((await page.evaluate(() => window.scrollY)) > 100);
     assert.deepEqual(await shown(page), everything(), "a group address still shows everything");
     // An address that names no group is the page from its top.
-    await page.goto(`${webs.new.origin}/topics?g=nothing`, { waitUntil: "networkidle" });
+    await page.goto(`${web.origin}/topics?g=nothing`, { waitUntil: "networkidle" });
     assert.equal(await page.evaluate(() => window.scrollY), 0);
     const steps = await page.evaluate(() => history.length);
     await page.locator('[data-topics-jump] a[href="#metals"]').click();
@@ -484,7 +436,7 @@ test("a failed read, an empty directory, a project group, picks as the basis and
       // The read fails: said, with a way to try again; it is also tried again now and then by itself.
       reset();
       state.mode = "failed";
-      const response = await page.goto(`${webs.new.origin}${pathOf(locale)}`, { waitUntil: "load" });
+      const response = await page.goto(`${web.origin}${pathOf(locale)}`, { waitUntil: "load" });
       assert.equal(response?.status(), 200);
       assert.equal(flat(await page.locator("[data-topics-unavailable] p").innerText()), words.unavailable);
       assert.equal(await box(page).count(), 0);
@@ -501,7 +453,7 @@ test("a failed read, an empty directory, a project group, picks as the basis and
 
       // Nothing listed yet: said, with the way on to the news.
       state.mode = "empty";
-      await page.goto(`${webs.new.origin}${pathOf(locale)}`, { waitUntil: "load" });
+      await page.goto(`${web.origin}${pathOf(locale)}`, { waitUntil: "load" });
       assert.equal(flat(await page.locator("[data-topics-empty] p").innerText()), words.empty);
       assert.equal(await page.locator("[data-topics-empty] a").getAttribute("href"), pathOf(locale, "/all"));
       assert.equal(await box(page).count(), 0);
@@ -509,7 +461,7 @@ test("a failed read, an empty directory, a project group, picks as the basis and
       // Verified projects are a fourth list, and the find box says it finds them; picks as the basis are named so.
       reset();
       Object.assign(state, { projects: true, basis: "selected" });
-      await page.goto(`${webs.new.origin}${pathOf(locale)}`, { waitUntil: "load" });
+      await page.goto(`${web.origin}${pathOf(locale)}`, { waitUntil: "load" });
       assert.deepEqual(await shown(page), everything(["genre", "field", "company", "project"]));
       assert.equal(flat(await page.locator('[data-topics-group="project"] h2').innerText()), words.groups.project);
       assert.equal(await box(page).getAttribute("placeholder"), words.findProjects);
@@ -525,7 +477,7 @@ test("a failed read, an empty directory, a project group, picks as the basis and
       // Very long names and seven-figure counts: names are cut, counts are whole, nothing scrolls sideways.
       reset();
       state.crowd = true;
-      await page.goto(`${webs.new.origin}${pathOf(locale)}`, { waitUntil: "load" });
+      await page.goto(`${web.origin}${pathOf(locale)}`, { waitUntil: "load" });
       assert.deepEqual(
         (await shown(page)).map(([, slugs]) => (slugs as string[])[0]),
         ["synthetic-giant", "synthetic-alloy", "synthetic-works"],
@@ -554,28 +506,12 @@ test("a failed read, an empty directory, a project group, picks as the basis and
   }
 });
 
-test("every topic the old page lists is on the new page with the same count and the same way on", { timeout: 60_000 }, async () => {
+test("every topic is listed once, with its count and its way on", { timeout: 60_000 }, async () => {
   reset();
   state.projects = true;
   const { context, page, errors } = await open(1440, "zh");
   try {
-    const old: Array<[string, string, string]> = [];
-    for (const group of ["", "?g=field", "?g=company", "?g=project"]) {
-      await page.goto(`${webs.old.origin}/topics${group}`, { waitUntil: "networkidle" });
-      old.push(
-        ...(await page
-          .locator('main a[href^="/topics/"]')
-          .evaluateAll((links) =>
-            links.map((link): [string, string, string] => [
-              link.getAttribute("href")!,
-              link.querySelector(".truncate")!.textContent!,
-              link.querySelector(".num")!.textContent!,
-            ]),
-          )),
-      );
-    }
-    assert.equal(old.length, 13);
-    await page.goto(`${webs.new.origin}/topics`, { waitUntil: "networkidle" });
+    await page.goto(`${web.origin}/topics`, { waitUntil: "networkidle" });
     const now = await page
       .locator("a[data-topic]")
       .evaluateAll((links) =>
@@ -585,35 +521,25 @@ test("every topic the old page lists is on the new page with the same count and 
           link.getAttribute("data-recent")!,
         ]),
       );
-    const sorted = (rows: Array<[string, string, string]>) => [...rows].sort((a, b) => a[0].localeCompare(b[0]));
-    assert.deepEqual(sorted(now), sorted(old));
+    const listed = [...Object.values(LISTED).flat(), PROJECT.slug].map((slug) => {
+      const topic = bySlug.get(slug)!;
+      return [`/topics/${slug}`, topic.name, String(topic.recent)];
+    });
+    assert.equal(listed.length, 13);
+    const sorted = (rows: string[][]) => rows.toSorted((a, b) => a[0]!.localeCompare(b[0]!));
+    assert.deepEqual(sorted(now), sorted(listed));
     assert.deepEqual(errors, []);
   } finally {
     await context.close();
   }
 });
 
-test("the page tells search engines and the cache what it is, as the old page does, and is whole as sent", async () => {
+test("the page is whole as sent", async () => {
   reset();
   for (const path of ["/topics", "/en/topics"]) {
-    const response = await fetch(`${webs.new.origin}${path}`);
+    const response = await fetch(`${web.origin}${path}`);
     assert.equal(response.status, 200);
-    const old = await fetch(`${webs.old.origin}${path}`);
-    assert.equal(response.headers.get("cache-control"), old.headers.get("cache-control"));
     const html = await response.text();
-    const oldHtml = await old.text();
-    const head = (text: string) =>
-      (
-        text
-          .slice(0, text.indexOf("</head>"))
-          .match(/<meta name="description"[^>]*>|<meta property="og:image"[^>]*>|<link rel="(?:canonical|alternate)"[^>]*>/g) ?? []
-      ).sort();
-    assert.deepEqual(head(html), head(oldHtml), "the same description, picture and addresses as the old page");
-    assert.ok(head(html).length >= 4);
-    const title = (text: string) => /<title>(.*?)<\/title>/.exec(text)![1]!;
-    // Both are named 分类, as the navigation names the section (TASK-0946).
-    assert.equal(title(html), title(oldHtml));
-    if (path === "/topics") assert.ok(title(html).startsWith("分类 · "));
     // Everything is in the document as sent: a reader without scripts, and a crawler, see every topic and count.
     for (const part of ['data-topic="chile"', 'data-topic="synthetic-miner"', "2,035", 'style="width:75%', 'href="#companies"'])
       assert.ok(html.includes(part), part);

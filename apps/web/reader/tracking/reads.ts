@@ -2,9 +2,9 @@
 // reader's browser (saved/fresh.ts). A read that fails keeps what the last one said (reader pages, PG-10); what is not
 // public any more goes at once.
 import { useState } from "react";
-import { useEntrance } from "../../app/lib/hydration.ts";
-import { noteVisit, type TrackedRef } from "../../app/lib/tracking.ts";
-import { noteReading, readTracked, type TrackedThing } from "../../app/lib/tracking-check.ts";
+import { useEntrance } from "../../shared/hydration.ts";
+import { noteVisit, type TrackedRef } from "../lib/tracking.ts";
+import { noteReading, readTracked, type TrackedThing } from "../lib/tracking-check.ts";
 import { takeIn, useFresh } from "../saved/fresh.ts";
 
 export interface TrackedReading {

@@ -5,11 +5,11 @@
 // 2026-12-08 in the project's agent-access folder.
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { data, type ShouldRevalidateFunctionArgs, useLocation, useNavigate, useNavigation } from "react-router";
-import { AGENT_BRIEF_MAX, type AgentMetal } from "@amp/contracts/http/agent";
-import { readerPageHeaders } from "../../app/lib/api.server.ts";
-import { copyText } from "../../app/lib/clipboard.ts";
-import { dateFormatFor } from "../../app/lib/format.ts";
-import { apiFetch } from "../../app/lib/http.ts";
+import { AGENT_BRIEF_MAX, type AgentMetal } from "@amp/contracts/agent-brief";
+import { readerPageHeaders } from "../../shared/api.server.ts";
+import { copyText } from "../lib/clipboard.ts";
+import { dateFormatFor } from "../../shared/format.ts";
+import { apiFetch } from "../../shared/http.ts";
 import {
   ALL_COUNTRIES,
   ALL_METALS,

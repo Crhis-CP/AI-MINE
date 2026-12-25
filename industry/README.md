@@ -19,7 +19,7 @@
 | `pages/` | 使用规则与隐私说明；内容变更经 Owner 确认，修订日期不代表已经上线 |
 | `changelog.json` | 更新日志（`/changelog`）：新条目写在 `releases` 最前面；`latestVersion` 写第一条的日期，第一条有时间再加“T时间”（如 `2026-10-06T02:50`）；同一天里只写日期的条目排在有时间的前面；每条只许 `date`、`time`、`kind`、`version`、`title`、`body` 六个字段，读入时整份校验，不合格就报错（TASK-0038） |
 | `metal-prices.json` | 金属价格来源与品种：保留sources/items的来源、许可、默认单位与精确sourceName匹配；新增metals品种顺序、intro导语、frequencies频率标签与较上期描述、footnotes脚注、notes说明和officialLinks官方入口。启用报价品种必须有metal/quote，spec/footnote可选；品种可以写convert（换算以后显示：指向同一来源的汇率品种、系数、显示的单位与币种）与rate: true（汇率品种，入库、不显示），换算后显示的现在只有俄罗斯央行用；secondary（可写在来源上作默认）让报价在原数下面另显示一种货币的参考值，指向任一来源中以报价币种计价的汇率品种，写明系数、单位、币种、小数位和最多回看天数，国家统计局与商务预报用国家外汇管理局的人民币对美元中间价safe.usd折成美元/吨（TASK-0572）；国家统计局四种有色与硫酸启用、六种钢材停用保留，原数见夹具。整份校验字段、引用、唯一性、HTTPS与占位，链接只供点击，不因此抓取行情（TASK-0085）。品种可写 `sourceId`：仅商务预报的 indexId 用于取数，页面不显示 |
-| `gold.example.jsonl`、`relation-gold.example.jsonl` | 精选评测与事件关系评测的样本格式示例（2.6 节） |
+| `gold.example.jsonl` | 精选评测的样本格式示例（2.6 节） |
 
 ## 2. 各文件怎么写
 
@@ -110,13 +110,11 @@
 | `samplingContext` | 可选：`benchmarkSplit`（如 `development`、`holdout`）与 `samplingStratum`（自己的分组，用来看错在哪一类） |
 | `gold.decision` | `select`、`reject` 或 `either`（两可，不计入判定类指标） |
 
-`relation-gold.example.jsonl`（事件关系，`scripts/eval-relations.ts`）每行一对报道：`caseId`；`a`、`b` 各有 `title`、`source`、`firstParty`、`publishedAt`、`summary`，可选 `frame`（`subject`、`action`、`object`、`occurredAt`）；`samplingContext` 同上；`gold.relation` 取 `SAME_OCCURRENCE`、`SAME_STORY`、`UNRELATED`、`ROUNDUP`。它只评测成对判断，用的是生产环境的提示词，不重跑候选召回。
-
 ### 2.7 `brand/`
 
 - 站点图标：`favicon.ico`（16/32/48，小尺寸标）、`icon-96.png`、`icon-144.png`（RSS 频道图）、`icon-192.png`、`icon.png`（512）、`apple-icon.png`（180，不透明方形，系统自己切圆角）、`icon-maskable.png`（512，安卓遮罩用，标志在安全区内）和 `logo.svg`，由 api 在站点根路径提供，页面头部、网页应用清单、RSS 与结构化数据引用它们。图案是五臂星系（DEC-78），全部由 `node scripts/brand-icons.ts` 从 `source/` 的母版生成，不手工绘制；`tests/site-icons.test.ts` 核对文件与母版渲染一致、尺寸与各处声明一致。
-- `nameplates/`：报头字 SVG。换站名或行业词后用 `node scripts/nameplates.ts <字体包目录> [行业词]` 重新生成。现在的报头字是“矿业日报”“矿业周报”“矿业月报”与“日报合订本”：行业词用 PG-06 的报告名“矿业”，先于 `site.ts` 的 `subject`（它由 TASK-0010 改）。字体包取法写在脚本开头；画出的是 Noto Sans SC Black 的字形轮廓（SIL OFL 1.1，见根目录 `NOTICE`）。
-- 网页左上角的站名字标是 `lockup*.svg`（星系标加渐变金色站名，`scripts/wordmark.ts` 生成），由 `apps/web/app/components/Logo.tsx` 显示。
+- `nameplates/`：报头字 SVG：“矿业日报”“矿业周报”“矿业月报”与“日报合订本”，画的是 Noto Sans SC Black 的字形轮廓（SIL OFL 1.1，见根目录 `NOTICE`）。站名和报头字定稿不改，画它们的脚本已经拿掉，在提交 `6f5cad1f0a5d` 的 `scripts/nameplates.ts`、`scripts/wordmark.ts`。
+- 网页左上角的站名字标是 `lockup*.svg`（星系标加渐变金色站名），由 `apps/web/shared/Logo.tsx` 显示。
 
 ## 3. 包外的硬编码
 
@@ -142,6 +140,6 @@
 
 结构化与理解调用使用 `configuredPromptVersion(name, values)` 对实际 `promptText` 渲染文本求版本；仅实际使用的注入值会影响版本，参数键序和未使用值不影响。预筛、评分、发布及公开页面共用当前行业口径；外部HTTP契约保留，内部生成客户端已退役。合成样本只验证链路，不代表真实分类质量验收。
 
-## 评分规则组与线上对比
+## 评分规则组
 
-`selection-score-global.md`和`prefilter-four-layers.md`（3.1 规则，TASK-0643 起草）自 TASK-0670 起是生产缺省的 `global` 规则组（Owner 2026-11-13 晚：先上线，再用真实数据对比，不行再回撤）；上线后每天用 `scripts/rules-live-compare.ts`（只读、不调用模型）按天、按规则版本对比。回放工具 `scripts/rules-replay.ts` 保留为可选工具（“现行”指 `classic`，“候选”缺省为 `global`），不再是上线前置，默认不运行。现行门槛、权重和评分次数见2.5节。2026-10-22 的 A/B/AR 隔离评分实验已按 DEC-76 作废，脚本和两份实验提示词于 TASK-0730 删除；当时的做法留在 `https://github.com/Crhis-CP/AI-MINE/blob/7b907cbde3a0ed35f158eaec8a2d546e1fe0f1dc/docs/acceptance/selection-country-20261022/README.md`。
+`selection-score-global.md`和`prefilter-four-layers.md`自 2026-11-13 起是生产缺省的 `global` 规则组（Owner 当晚：先上线，再用真实数据对比，不行再回撤）；`classic` 是它之前的一组，留着回撤用。现行门槛、权重和评分次数见2.5节。

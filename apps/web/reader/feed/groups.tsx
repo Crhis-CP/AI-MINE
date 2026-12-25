@@ -6,9 +6,9 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import type { z } from "zod";
 import type { V3StoryDevelopments } from "@amp/contracts/http/v3";
-import { newsSourceDate, shortSourceName } from "../../app/lib/format.ts";
-import { apiFetch } from "../../app/lib/http.ts";
-import { useReadSet } from "../../app/lib/local-state.ts";
+import { newsSourceDate, shortSourceName } from "../../shared/format.ts";
+import { apiFetch } from "../../shared/http.ts";
+import { useReadSet } from "../lib/local-state.ts";
 import { fill, type Locale, localizedPath, wordsFor } from "../i18n/locale.ts";
 import { useEntryState } from "../lib/entry-state.ts";
 import { type V3Shapes, v3Shapes } from "../lib/shapes.ts";

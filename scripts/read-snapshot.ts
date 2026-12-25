@@ -3,7 +3,7 @@ import type { Sql, Tx } from "@amp/backend/db";
 /**
  * Runs `read` on one snapshot PostgreSQL refuses to write in: REPEATABLE READ, so every query sees the database as it
  * was at the first one, and READ ONLY, checked inside the transaction before anything is read. Used by the read-only
- * evaluation scripts (accuracy-sample, event-selection-replay), which must never write and never see half a change.
+ * evaluation scripts (accuracy-sample), which must never write and never see half a change.
  */
 export function readSnapshot<T>(db: Sql, read: (tx: Tx) => Promise<T>): Promise<T> {
   return db.begin("isolation level repeatable read read only", async (tx) => {

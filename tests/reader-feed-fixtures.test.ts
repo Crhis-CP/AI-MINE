@@ -1,8 +1,8 @@
 // TASK-0906: the answers the rewritten 全部动态's browser test serves (apps/web/tests/fixtures/reader-feed/), made by the
 // real reads from seeded reports: 23 public reports over three days (two pages), one event of two developments whose
 // first fact has two sources, a featured report, tags and categories, and a social post that quotes another. Each
-// list address holds the site's answer (/api/site/pool, for the old page) and v3's (/api/v3/feed, for the new one);
-// groups.json the lists a card opens from both exits, side.json the side reads both pages share. The hotspot board
+// list address holds v3's answer (/api/v3/feed), and the first the site's too (apps/web/tests/v3-from-site.test.ts);
+// groups.json the lists a card opens, side.json the reads beside the list. The hotspot board
 // and the post are written in, as the reader fixtures do: a ranking and a post's permission are not seeded here.
 // The test fails when the reads answer differently from the files; UPDATE_READER_FIXTURES=1 writes them again (then
 // `npx biome format --write` them).
@@ -11,7 +11,6 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@amp/backend/db";
-import { loadDevelopments, loadGroupReports } from "@amp/backend/publication/groups";
 import { loadPool } from "@amp/backend/publication/pool";
 import { v3FactReports, v3Feed, v3ListCard, v3StoryDevelopments } from "@amp/backend/publication/v1";
 import { listPolicies } from "../modules/policy/backend/read.ts";
@@ -143,7 +142,7 @@ test("the 全部动态 fixtures are what the site and v3 reads answer for the se
   }
 
   const label = () => "ai_generated" as const;
-  const answers: Record<string, { site: unknown; v3: unknown }> = {};
+  const answers: Record<string, { site?: unknown; v3: unknown }> = {};
   for (const [name, list] of Object.entries(LISTS)) {
     const page = Number(list.page ?? 1);
     const filters = {
@@ -185,22 +184,15 @@ test("the 全部动态 fixtures are what the site and v3 reads answer for the se
     const cards = (site.cards ?? []) as ReportGroupedTimelineCard[];
     for (const card of cards) if (card.item.id === POST_ID) card.item.x = XPostFeedView.parse(POST);
     const v3Cards = v3.cards.map((card) => (card.item.id === POST_ID ? v3ListCard(cards.find((c) => c.item.id === POST_ID)!, label) : card));
-    const unfiltered = Object.keys(list).every((key) => key === "page");
     answers[name] = {
-      site: { ...site, ...(unfiltered ? { hot: HOT_STRIP } : {}), freshness: FRESHNESS, generatedAt: ENVELOPE.generated_at },
+      ...(name === "first" ? { site: { ...site, hot: HOT_STRIP, freshness: FRESHNESS, generatedAt: ENVELOPE.generated_at } } : {}),
       v3: { ...v3, ...ENVELOPE, cards: v3Cards, freshness: FRESHNESS },
     };
   }
   check("lists", answers);
 
   // The lists a card opens, on the unfiltered page: the fact's other source and the event's developments.
-  const noFilters = { channel: "all", category: null, tag: null, topic: null, topicTags: null, scope: "all" } as const;
-  const sources = await loadGroupReports({ factPublicId: "fx-feed-fact-a", ...noFilters, cursor: null, take: 20, revision: null }, NOW);
-  const developments = await loadDevelopments({ storyPublicId: STORY, ...noFilters, cursor: null, take: 10, revision: null }, NOW);
-  assert.ok(sources.kind === "ok" && developments.kind === "ok");
   check("groups", {
-    "/api/site/groups/fx-feed-fact-a/reports": sources.kind === "ok" ? sources.body : null,
-    [`/api/site/stories/${STORY}/developments`]: developments.kind === "ok" ? developments.body : null,
     "/api/v3/facts/fx-feed-fact-a/reports": { ...V3GroupReports.parse(await v3FactReports("fx-feed-fact-a", { limit: 20 }, NOW)), ...ENVELOPE },
     [`/api/v3/stories/${STORY}/developments`]: {
       ...V3StoryDevelopments.parse(await v3StoryDevelopments(STORY, { limit: 10, scope: "all" }, NOW)),
@@ -208,7 +200,7 @@ test("the 全部动态 fixtures are what the site and v3 reads answer for the se
     },
   });
 
-  // What both pages read beside the list.
+  // What the page reads beside the list.
   const policies = await listPolicies({ q: "铜矿", page: 1, page_size: 5 });
   check("side", {
     "/api/site/hot": SITE_HOT,

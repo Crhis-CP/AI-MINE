@@ -20,7 +20,6 @@ env -i PATH="$PATH" HOME="$HOME" API_BASE_URL=http://127.0.0.1:3101 npm run dev 
 - `env -i` 不能省。网页进程发现环境里有任何名字以 `_TOKEN`、`_KEY`、`_SECRET`、`_PASSWORD` 结尾的变量就拒绝启动，这是有意的保护；开发机和云端会话的环境里几乎一定有这类变量。启动失败先看 `/tmp/web.log`。
 - 等首页返回 200 再继续：`curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3000/`，通常两三秒。
 - 中文界面在 `/`，英文界面在 `/en`。常用页面：`/all`、`/policies`、`/daily`、`/about`、`/items/<id>`（id 从首页链接里取）。
-- 读者端有新旧两套（按页切换，见 `apps/web/reader-impl.ts`）。上面的命令跑的是旧版（`apps/web/app/`）。改的是重写版（`apps/web/reader/`）时，把最后一条命令里的 `npm run dev` 换成 `npm run dev:reader`，端口相同。
 
 ## 2. 看改过的那一页
 
@@ -57,5 +56,5 @@ pkill -f "e2e/demo-api.ts"; pkill -f "react-router dev --port 3000"
 ## 这套办法看不到的
 
 - 合成数据只覆盖读者端。后台（`/admin`）、采集、模型处理、真实数据下的表现不在其中；这些靠测试和上线后的线上核对。
-- 重写版里有两处在合成数据下读不到，页面会如实显示"暂时无法加载"：卡片上"另有 N 家信源报道"的展开，和 `/agent` 页的简报预览。演示接口（`e2e/demo-api.ts`）没有它们要读的接口；这两处靠 `apps/web/tests/` 里的浏览器测试。
+- 有两处在合成数据下读不到，页面会如实显示"暂时无法加载"：卡片上"另有 N 家信源报道"的展开，和 `/agent` 页的简报预览。演示接口（`e2e/demo-api.ts`）没有它们要读的接口；这两处靠 `apps/web/tests/` 里的浏览器测试。
 - 开发服务器和正式构建有差别。`npm run build --workspace @amp/web && node e2e/demo-shots.ts <输出目录>` 按正式构建截 5 张固定图；哪一页报错或没有演示内容，脚本会失败退出并说明是哪一张。截完仍要打开看。

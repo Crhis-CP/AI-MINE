@@ -1,12 +1,10 @@
-// The document of the rewritten reader (DEC-79). It carries what every reader page needs before any page code: the
-// release id the client error recovery compares, the theme set before the first paint, icons, feed and manifest
-// links, and a mark naming this implementation, so a preview or the start log can be checked against the page.
+// The document of every reader page: what it needs before any page code. The release id the client error recovery
+// compares, the theme set before the first paint, icons, feed and manifest links.
 import { Links, Meta, Outlet, Scripts, ScrollRestoration, useLocation, useRouteLoaderData } from "react-router";
 import { SITE } from "@amp/industry/site";
-import { ICON_LINKS } from "../app/lib/icons.ts";
-import { useHydratedFlag } from "../app/lib/hydration.ts";
-import { THEME_BOOT_SCRIPT, useAppearanceSync } from "../app/lib/local-state.ts";
-import { pagesSentBack } from "../reader-impl.ts";
+import { ICON_LINKS } from "../shared/icon-links.ts";
+import { useHydratedFlag } from "../shared/hydration.ts";
+import { THEME_BOOT_SCRIPT, useAppearanceSync } from "./lib/local-state.ts";
 import { localeOf } from "./i18n/locale.ts";
 import { EARLY_SCRIPT, useAwake } from "./lib/early.ts";
 import type { Route } from "./+types/root";
@@ -24,10 +22,7 @@ export function loader() {
     const value = (process.env[variable] ?? "").trim();
     return /^[A-Za-z0-9_.-]{1,120}$/.test(value) ? [{ name, content: value }] : [];
   });
-  // Pages sent back to the old reader one by one (READER_IMPL=old:story, TASK-1043): named in the document, so this
-  // build's client loads them as whole documents (routes/layout.tsx). Usually there are none and nothing is said.
-  const back = pagesSentBack() ?? [];
-  return { release: process.env.AMP_RELEASE || "dev", ...(verification.length ? { verification } : {}), ...(back.length ? { sentBack: back.join(" ") } : {}) };
+  return { release: process.env.AMP_RELEASE || "dev", ...(verification.length ? { verification } : {}) };
 }
 
 /**
@@ -51,8 +46,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="amp-release" content={rootData?.release ?? "dev"} />
-        <meta name="amp-reader" content="new" />
-        {rootData?.sentBack && <meta name="amp-reader-sent-back" content={rootData.sentBack} />}
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f1eb" />
         <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1c1a17" />

@@ -16,14 +16,43 @@ const files = readdirSync(root, { recursive: true })
     name,
     text: readFileSync(path.join(root, name), "utf8").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, (note) => note.replace(/[^\n]/g, " ")),
   }));
+/** Pages still written the old way, before the site had one language of movement. The list only gets shorter. */
+const OLD = [
+  "changelog/Showcase202611.tsx",
+  "changelog/blocks/CountryLatest.tsx",
+  "changelog/changelog-flow.css",
+  "copy/CopyPage.tsx",
+  "lists/Filters.tsx",
+  "lists/IntentLink.tsx",
+  "lists/ReadingGroup.tsx",
+  "lists/Sheet.tsx",
+  "lists/Tabs.tsx",
+  "lists/ThemeSwitch.tsx",
+  "lists/Timeline.tsx",
+  "lists/parts.tsx",
+  "report/ReportNav.tsx",
+  "report/ReportPaper.tsx",
+  "routes/changelog.tsx",
+  "routes/feedback.tsx",
+  "routes/hot.tsx",
+  "routes/more.tsx",
+];
+const pages = files.filter(({ name }) => !OLD.includes(name));
 const read = (name: string) => files.find((file) => file.name === name)!.text;
 
 /** Every line that says `what`, but in the files that are the one place for it. */
 function saying(what: RegExp, but: string[] = [], kind = /./): string[] {
-  return files
+  return pages
     .filter(({ name }) => kind.test(name) && !but.includes(name))
     .flatMap(({ name, text }) => text.split("\n").flatMap((line, i) => (what.test(line) ? [`${name}:${i + 1} ${line.trim().slice(0, 140)}`] : [])));
 }
+
+test("the list of pages still written the old way names only pages there are", () => {
+  assert.deepEqual(
+    OLD.filter((name) => !files.some((file) => file.name === name)),
+    [],
+  );
+});
 
 test("the styles and the scripts say the same lengths and the same curve", () => {
   const styles = read("styles/motion.css");
@@ -58,7 +87,7 @@ test("what is pressed answers in the one way: a page does not say how its links 
   const own = /\btransition(-\w+)?\b/;
   const example = "<button onClick={() => { a({ b: 1 }); }} className={`x transition-colors`}>";
   assert.ok(own.test(tags(example, "button")[0]![1]));
-  const pressed = files
+  const pressed = pages
     .filter(({ name }) => name.endsWith(".tsx"))
     .flatMap(({ name, text }) =>
       tags(text, "a|button|summary|label|Link|IntentLink")
@@ -85,8 +114,8 @@ test("one way to go from page to page, and one to go to a place on it", () => {
 
 test("whoever asks for less motion gets none: every movement by script asks first", () => {
   // Each of these either asks still() itself or goes through a helper of lib/motion.ts that does.
-  const unasked = files.filter(({ text }) => /\.animate\(/.test(text) && !/\b(still|lessMotion)\(\)|\bopenTo\(/.test(text)).map(({ name }) => name);
+  const unasked = pages.filter(({ text }) => /\.animate\(/.test(text) && !/\b(still|lessMotion)\(\)|\bopenTo\(/.test(text)).map(({ name }) => name);
   assert.deepEqual(unasked, []);
-  const sideways = files.filter(({ text }) => /"smooth"/.test(text) && !/\bstill\(\)/.test(text)).map(({ name }) => name);
+  const sideways = pages.filter(({ text }) => /"smooth"/.test(text) && !/\bstill\(\)/.test(text)).map(({ name }) => name);
   assert.deepEqual(sideways, []);
 });

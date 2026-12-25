@@ -14,7 +14,6 @@ import { autoUpdateHealth } from "@amp/backend/operations/lane-controls";
 import { registerSite } from "./routes/site.ts";
 import { registerOg } from "./routes/og.ts";
 import { registerAdminAuth } from "./routes/admin-auth.ts";
-import { registerOperationsMcp } from "./routes/mcp-ops.ts";
 import { registerUsageProtection } from "./routes/admin-usage-protection.ts";
 
 import { registerAdmin } from "./routes/admin.ts";
@@ -107,7 +106,7 @@ export async function buildApp(): Promise<FastifyInstance> {
       const pathname = (req.raw.url ?? "").split("?")[0]!;
       if (pathname === "/api/health") return;
       const route = req.routeOptions.url ?? pathname;
-      if (!/^\/api\/(admin|auth)(?:\/|$)/.test(route) && route !== "/mcp-ops") return;
+      if (!/^\/api\/(admin|auth)(?:\/|$)/.test(route)) return;
       const forwarded = req.headers["x-forwarded-host"];
       const count = req.raw.rawHeaders.filter((value, index) => index % 2 === 0 && value.toLowerCase() === "x-forwarded-host").length;
       if (expected && count === 1 && hostname(forwarded) === expected) return;
@@ -151,7 +150,6 @@ export async function buildApp(): Promise<FastifyInstance> {
   for (const module of serverModules()) await module.admin?.http?.(app);
   registerAdminModelFallback(app);
 
-  registerOperationsMcp(app);
   registerUsageProtection(app);
 
   registerAdminAuth(app);

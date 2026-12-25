@@ -148,7 +148,7 @@ test("demo API answers the law reads from the register and the demo policies", a
 });
 
 // 新版页面要读的固定地址，演示接口都得答得上来：少一个，演示页上那一块就写着“没读到”，截图脚本（e2e/demo-shots.ts）也等不到页面读完。
-test("demo API has every fixed address the rewritten reader reads", async (t) => {
+test("demo API has every fixed address the reader reads", async (t) => {
   const api = await startDemoReaderApi(0);
   t.after(api.close);
   const reader = new URL("../apps/web/reader/", import.meta.url).pathname;
@@ -159,7 +159,10 @@ test("demo API has every fixed address the rewritten reader reads", async (t) =>
   );
   assert.ok(asked.has("/api/v3/timeline") && asked.has("/api/v3/milestones"));
   const missing: string[] = [];
-  for (const path of asked) if ((await fetch(api.url + path)).status === 404) missing.push(path);
+  // The laws' reports ask for a kind; what the pages send (a visit, a message) is no read.
+  const sent = ["/api/site/visit", "/api/site/feedback"];
+  for (const path of asked)
+    if (!sent.includes(path) && (await fetch(`${api.url}${path}${path.endsWith("/reports") ? "?kind=weekly" : ""}`)).status === 404) missing.push(path);
   assert.deepEqual(missing.sort(), [
     "/api/site/items/availability", // asked only once the content version has moved, and the demo's never does
     "/api/v3/brief", // the preview on /agent, said in .claude/skills/verify/SKILL.md

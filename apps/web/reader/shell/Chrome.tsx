@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigation } from "react-router";
 import { localeOf, wordsFor } from "../i18n/locale.ts";
-import { toTop } from "../lib/scroll.ts";
+import { goTo, toTop } from "../lib/scroll.ts";
 import { Icon } from "./icons.tsx";
 
 /** The line itself, at the top of whatever lies uppermost. What answers at once needs none. */
@@ -89,4 +89,36 @@ export function BackToTop() {
       <Icon name="arrowUp" size={18} />
     </button>
   );
+}
+
+/**
+ * j / k move to the next or previous item on a list page (the item titles, `.feed-title`), as feed
+ * readers do; ignored while typing, with modifier keys, or when the page has no list.
+ */
+export function ListKeys() {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || (event.key !== "j" && event.key !== "k")) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable=''], [contenteditable='true'], dialog[open]")) return;
+      const titles = [...document.querySelectorAll<HTMLElement>("#main .feed-title")].filter((el) => el.getClientRects().length > 0);
+      if (!titles.length) return;
+      const current = titles.indexOf(document.activeElement as HTMLElement);
+      let next: number;
+      if (current >= 0) next = current + (event.key === "j" ? 1 : -1);
+      else {
+        // Nothing focused yet: start from the first title below the top of the screen.
+        const below = titles.findIndex((el) => el.getBoundingClientRect().top > 64);
+        next = event.key === "j" ? Math.max(0, below) : Math.max(0, (below < 0 ? titles.length : below) - 1);
+      }
+      const el = titles[Math.min(titles.length - 1, Math.max(0, next))];
+      if (!el) return;
+      event.preventDefault();
+      el.focus({ preventScroll: true });
+      goTo(el, { center: true });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  return null;
 }

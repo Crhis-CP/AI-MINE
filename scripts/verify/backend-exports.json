@@ -45,7 +45,7 @@
   "./operations/reports": "./src/operations/reports.ts",
   "./operations/retention": "./src/operations/retention.ts",
   "./operations/watch": "./src/operations/watch.ts",
-  "./pipeline/accuracy/exam": "./src/pipeline/accuracy/exam.ts",
+  "./pipeline/accuracy/exam": "./src/accuracy/exam.ts",
   "./providers/deepseek-ocr": "./src/providers/deepseek-ocr.ts",
   "./providers/embeddings": "./src/providers/embeddings.ts",
   "./providers/llm": "./src/providers/llm.ts",
@@ -89,6 +89,5 @@
   "./sources/permissions": "./src/sources/permissions.ts",
   "./publication/news-links": "./src/publication/news-links.ts",
   "./editorial/analyze-article": "./src/editorial/analyze-article.ts",
-  "./events/engine": "./src/events/engine.ts",
   "./operations/reconcile": "./src/operations/reconcile.ts"
 }

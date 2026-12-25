@@ -2,7 +2,7 @@
 // Past fixes of this kind: same-url grouping (group-same-url.test.ts), the fetch guard spellings (url.test.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { identityKeyForUrl, isBlockedAddress, isInternalAddress, normalizeUrl } from "@amp/backend/lib/url";
+import { identityKeyForUrl, isBlockedAddress, normalizeUrl } from "@amp/backend/lib/url";
 import fc from "fast-check";
 import { articleUrl, holds, ipv4 } from "./prop-arbitraries.ts";
 
@@ -115,14 +115,6 @@ test("an IPv4 address is blocked exactly when it lies in a reserved range", () =
     .tuple(fc.constantFrom(...RESERVED), fc.integer({ min: 0, max: 2 ** 28 - 1 }))
     .map(([[base, bits], offset]) => number(base) + (offset % 2 ** (32 - bits)));
   holds(fc.oneof(inside, fc.integer({ min: 0, max: 2 ** 32 - 1 })), (n) => assert.equal(isBlockedAddress(dotted(n)), reserved(n), dotted(n)));
-});
-
-test("every internal address is a blocked address", () => {
-  holds(ipv4, ([a, b, c, d]) => {
-    const plain = `${a}.${b}.${c}.${d}`;
-    for (const address of [plain, `::ffff:${plain}`, `64:ff9b::${plain}`, `2002:${pair(a, b)}:${pair(c, d)}::1`])
-      if (isInternalAddress(address)) assert.ok(isBlockedAddress(address), address);
-  });
 });
 
 test("text that is not an address is refused", () => {

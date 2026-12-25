@@ -1,6 +1,6 @@
-// The rewritten reader's languages (DEC-78 bilingual base): every page answers at its Chinese address and under /en,
-// and reads its language from the path. This replaces the phrase-keyed scheme of app/i18n, which stays with the old
-// reader and the admin. Each page adds the lines it needs; the shell's lines (TASK-0793) are the old shell's words.
+// The reader's languages (DEC-78 bilingual base): every page answers at its Chinese address and under /en, and reads its
+// language from the path. The shell's words are here; each rewritten page keeps its own in words.ts beside it, and the
+// pages not yet rewritten read the dictionaries of ./index.ts.
 
 export type Locale = "zh" | "en";
 
@@ -136,7 +136,7 @@ export function wordsFor(locale: Locale): Words {
   return WORDS[locale];
 }
 
-/** Section names by address, as the old shell names them (app/i18n zh.ts and en.ts `nav`). */
+/** Section names by address. */
 const NAV: Record<Locale, Record<string, string>> = {
   zh: {
     "/": "资讯",

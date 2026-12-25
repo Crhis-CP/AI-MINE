@@ -3,7 +3,7 @@
 // on the 设置 page. A round icon: in the phone top rows and, on desktops, on the 外观 row of the header's "更多" menu.
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
-import { applyTheme, resolvedTheme, setThemePreference, type ThemePreference, useThemePreference } from "../../app/lib/local-state.ts";
+import { applyTheme, resolvedTheme, setThemePreference, type ThemePreference, useThemePreference } from "../lib/local-state.ts";
 import type { Words } from "../i18n/locale.ts";
 import { still } from "../lib/motion.ts";
 import { Faces } from "../parts/motion.tsx";

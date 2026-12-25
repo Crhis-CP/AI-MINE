@@ -6,15 +6,12 @@
 import { tag } from "./setup.ts";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { execFileSync } from "node:child_process";
 import { after, before, test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { config } from "@amp/backend/config";
 import { closeDb, sql } from "@amp/backend/db";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { collectSource } from "./crawl-fixture.ts";
 import { loadPool } from "@amp/backend/publication/pool";
-import { setVisibility } from "@amp/backend/admin/content";
 import { beijingDate } from "@amp/contracts/time";
 import { grantDateFixture } from "./source-date-fixture.ts";
 import { publishJudged } from "./judgement-fixture.ts";
@@ -151,43 +148,4 @@ test("a list that writes 2026/8/5, without leading zeros or a declared format, i
   );
   const todays = ours((await pool()).items.filter((i) => beijingDate(i.timelineAt) === today));
   assert.ok(!todays.includes(`不补零两个月前 ${T}`), todays.join(", "));
-});
-
-test("the correction script lists by default, writes only with --apply, refuses unknown arguments, and keeps a manual withdrawal", async () => {
-  // Two items stored the old way: no published time, on the timeline when they were found.
-  const late = await row(`新稿三天前 ${T}`);
-  const kept = await row(`存量两个月前 ${T}`);
-  await sql`UPDATE articles SET published_at = NULL, published_at_claim = NULL, timeline_at = discovered_at, backfill = false, backfill_reason = NULL
-    WHERE id IN ${sql([late.id, kept.id])}`;
-  for (const id of [late.id, kept.id]) await publishJudged(id);
-  const [{ version }] = await sql<{ version: number }[]>`SELECT coalesce(max(version), 0) AS version FROM editorial_overrides WHERE article_id = ${kept.id}`;
-  await setVisibility(kept.id, { visibility: "withdrawn", reason: "合成：人工下架", version }, "test");
-  const script = fileURLToPath(new URL("../scripts/retime-day-only.ts", import.meta.url));
-  const run = (...args: string[]) => execFileSync(process.execPath, [script, ...args], { env: process.env, encoding: "utf8" });
-
-  const dry = run();
-  assert.ok(dry.includes(late.id) && dry.includes(kept.id), "without --apply it lists what it would change");
-  assert.ok(dry.includes(`原文 ${daysAgo(3)}`), "each line shows the date as the source wrote it");
-  assert.equal((await row(`新稿三天前 ${T}`)).published_at, null, "listing writes nothing");
-  assert.throws(() => run("--dryrun"), "an unknown argument stops the script");
-  assert.equal((await row(`新稿三天前 ${T}`)).published_at, null, "and nothing is written");
-
-  run("--apply");
-  const fixed = await row(`新稿三天前 ${T}`);
-  assert.deepEqual(
-    [fixed.published_at?.toISOString(), fixed.timeline_at.toISOString(), fixed.backfill_reason],
-    [beijingMidnight(daysAgo(3)), beijingMidnight(daysAgo(3)), "stale-on-discovery"],
-  );
-  const [pub] = await sql<{ published_at: Date; timeline_at: Date }[]>`SELECT published_at, timeline_at FROM publications WHERE article_id = ${late.id}`;
-  assert.deepEqual(
-    [pub!.published_at.toISOString(), pub!.timeline_at.toISOString()],
-    [beijingMidnight(daysAgo(3)), beijingMidnight(daysAgo(3))],
-    "republished",
-  );
-  const [withdrawn] = await sql<{ visibility: string }[]>`SELECT visibility FROM publications WHERE article_id = ${kept.id}`;
-  assert.equal(withdrawn!.visibility, "withdrawn", "a manual withdrawal stays");
-  assert.equal((await row(`存量两个月前 ${T}`)).timeline_at.toISOString(), beijingMidnight(daysAgo(60)));
-
-  const again = run();
-  assert.ok(!again.includes(late.id) && !again.includes(kept.id), "a second run changes nothing");
 });

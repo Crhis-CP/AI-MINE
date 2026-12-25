@@ -1,7 +1,7 @@
 // The article text (TASK-0901): the permitted, sanitised HTML the site answers. Its pictures keep their room until they
 // are there, and open large (item/viewer.tsx); one that does not come can be asked for again.
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { lazyBodyImages } from "../../app/lib/body-images.ts";
+import { lazyBodyImages } from "../lib/body-images.ts";
 import { fill } from "../i18n/locale.ts";
 import { keepPlace } from "../lib/hold-place.ts";
 import { appear, openTo } from "../lib/motion.ts";

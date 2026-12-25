@@ -7,7 +7,7 @@ import { createServer } from "vite";
 
 const server = await createServer({ configFile: false, server: { middlewareMode: true }, appType: "custom" });
 after(() => server.close());
-const { LeftOut } = await server.ssrLoadModule(fileURLToPath(new URL("../../../modules/policy/web/admin/policies.tsx", import.meta.url)));
+const { LeftOut } = await server.ssrLoadModule(fileURLToPath(new URL("../admin/routes/policies.tsx", import.meta.url)));
 const reading = { id: "pol_example", status: "verified", finished_at: "2026-11-20T01:00:00.000Z", models: ["example-model"], kept: 4, unread: [], dropped: [] };
 const render = (more: object) => renderToStaticMarkup(createElement(LeftOut, { ...reading, ...more }));
 

@@ -19,9 +19,7 @@ export function devEdge(env: Readonly<Record<string, string | undefined>> = proc
       server.middlewares.use((req, res, next) => {
         const group = hostPolicy(req, res);
         if (!group) return;
-        // The rewritten reader pages answer on the public host, like the old ones.
-        const served = env.WEB_ROUTE_GROUP === "reader" ? "public" : env.WEB_ROUTE_GROUP;
-        if (served && group !== served) {
+        if (group !== (env.WEB_ROUTE_GROUP === "private" ? "private" : "public")) {
           res.writeHead(404, { "Cache-Control": "private, no-store" });
           return res.end("Not found");
         }
@@ -32,8 +30,8 @@ export function devEdge(env: Readonly<Record<string, string | undefined>> = proc
         if (
           pathname.startsWith("/@") ||
           pathname.startsWith("/node_modules/") ||
-          pathname.startsWith("/app/") ||
-          pathname.startsWith("/reader/") ||
+          // A source file; the admin's pages share its folder's name but have no extension.
+          /^\/(?:reader|admin|shared)\/.*\.\w+$/.test(pathname) ||
           pathname.startsWith("/__")
         )
           return next();
@@ -61,7 +59,7 @@ export function devEdge(env: Readonly<Record<string, string | undefined>> = proc
   };
 }
 
-const group = process.env.WEB_ROUTE_GROUP || "public";
+const group = process.env.WEB_ROUTE_GROUP || "reader";
 const buildGraph: Plugin = {
   name: "amp-build-graph",
   writeBundle(_, bundle) {
@@ -92,28 +90,17 @@ export default defineConfig({
       enforce: "pre",
       applyToEnvironment: (environment) => environment.name === "client",
       resolveId(source) {
-        if (/^zod$/.test(source)) return path.resolve(import.meta.dirname, "app/lib/zod.client.ts");
+        if (/^zod$/.test(source)) return path.resolve(import.meta.dirname, "shared/zod.client.ts");
       },
     },
   ],
-  resolve: {
-    alias: {
-      "./group.css": path.resolve(import.meta.dirname, `app/${group}.css`),
-      "../root-modules": path.resolve(import.meta.dirname, group === "private" ? "admin-root-modules.ts" : "root-modules.ts"),
-    },
-  },
   server: { port: 3000, strictPort: true, allowedHosts: [privateWebHostname(), new URL(process.env.SITE_URL || "http://localhost:3000").hostname] },
   build: {
     rolldownOptions: {
       output: {
-        // A page used to load 15–30 small shared chunks (a third of all edge requests were JS files).
-        // Framework code stays one stable chunk across releases; app code that at least four public
-        // routes share is one chunk (7–10 files a page, and less JavaScript than before on every page
-        // but the three smallest, measured 2026-09-29); the rest keeps automatic splitting. Motion is
-        // left to the admin pages. Narrowing the shared chunk was measured again on 2026-11-14 (TASK-0715): a share count
-        // of 5 or 6, or keeping features/feed out of it, lightens the article and hot pages but makes the home page heavier.
-        // The schema library stays out of it: the new pages load that with the first answer they read for themselves
-        // (reader/lib/shapes.ts, TASK-1043).
+        // Framework code stays one stable chunk across releases, and motion is left to the admin pages. Everything but
+        // these splits by itself: a hand-made chunk of the code four or more pages share put parts of pages into every
+        // page and made each of them 7 to 13 KB heavier (measured 2026-12-25).
         codeSplitting: {
           groups: [
             {
@@ -122,10 +109,9 @@ export default defineConfig({
               priority: 30,
             },
             { name: "motion", test: /node_modules[\\/](?:motion|framer-motion|motion-dom|motion-utils)[\\/]/, priority: 20 },
-            // What stands round every page of the rewritten reader, with all it needs, in one piece: every page loads all of
-            // it, and as two dozen small chunks it was 7 KB heavier.
+            // What stands round every page of the reader, with all it needs, in one piece: every page loads all of it, and
+            // as two dozen small chunks it was 7 KB heavier.
             { name: "frame", test: /apps[\\/]web[\\/]reader[\\/]shell[\\/]/, priority: 15 },
-            { name: "shared", test: /apps[\\/]web[\\/]app[\\/](?!features[\\/]admin[\\/]|routes[\\/]|lib[\\/]zod\.client)/, minShareCount: 4, priority: 10 },
           ],
         },
       },

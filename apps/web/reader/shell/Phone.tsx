@@ -1,5 +1,5 @@
 // The phone parts of the shell (≤ 960px): the top row of a page without a top bar of its own (the site's mark home, the
-// search, the light/dark button and the "更多" menu; app.css hides it where a page draws `[data-phone-bar]`) and the
+// search, the light/dark button and the "更多" menu; base.css hides it where a page draws `[data-phone-bar]`) and the
 // bottom tab bar, which an article, an event, one report or one policy leave out so the reading column has the whole
 // screen. The tab bar is a capsule of glass floating over the page, the selected tab lit in the brand gold (TASK-0910).
 import { type ReactNode, useEffect, useState } from "react";

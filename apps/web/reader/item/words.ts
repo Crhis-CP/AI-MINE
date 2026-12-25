@@ -229,14 +229,12 @@ const EN: Record<Key, string> = {
 };
 
 export type ItemWords = Record<Key, string>;
-export const ITEM_WORDS_ZH: ItemWords = ZH;
-export const ITEM_WORDS_EN: ItemWords = EN;
 
 export function itemWords(locale: Locale): ItemWords {
   return locale === "en" ? EN : ZH;
 }
 
-/** The news categories' English names (app/i18n/en.ts `categories`), by category key. */
+/** The news categories' English names, by category key. */
 export const CATEGORY_EN: Record<string, string> = {
   policy_regulation: "Policy & regulation",
   operations_output: "Operations & output",

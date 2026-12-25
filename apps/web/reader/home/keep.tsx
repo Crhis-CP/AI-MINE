@@ -1,5 +1,5 @@
 // Keeping something of the home page to come back to (TASK-1043): an event is tracked, a report that stands alone is saved.
-import type { Place } from "../../app/lib/tracking.ts";
+import type { Place } from "../lib/tracking.ts";
 import { KeepButton } from "../parts/keep.tsx";
 import { useHomeView } from "./view.tsx";
 

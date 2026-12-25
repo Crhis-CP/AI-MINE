@@ -3,8 +3,8 @@
 // kept: it turns at once, says what it did, and what it took away can be put back.
 import { useEffect } from "react";
 import { useLocation } from "react-router";
-import { type SaveResult, toggleStar, useIsStarred } from "../../app/lib/local-state.ts";
-import { noteMoved, type Place, toggleTracked, useIsTracked } from "../../app/lib/tracking.ts";
+import { type SaveResult, toggleStar, useIsStarred } from "../lib/local-state.ts";
+import { noteMoved, type Place, toggleTracked, useIsTracked } from "../lib/tracking.ts";
 import { type Locale, localeOf, wordsFor } from "../i18n/locale.ts";
 import { storeMessage } from "../saved/words.ts";
 import { TEXT_BUTTON } from "./buttons.ts";

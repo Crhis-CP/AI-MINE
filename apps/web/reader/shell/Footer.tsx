@@ -5,7 +5,7 @@
 import { useLocation } from "react-router";
 import type { SiteFilings } from "@amp/contracts/http/public";
 import { SITE } from "@amp/industry/site";
-import { feedbackPath } from "../../app/lib/feedback-origin.ts";
+import { feedbackPath } from "../lib/feedback-origin.ts";
 import { basePath, localeOf, localizedPath, otherLanguagePath, type Words, wordsFor } from "../i18n/locale.ts";
 import { Link } from "../parts/link.tsx";
 import { hasFilings, useShellData } from "./data.ts";

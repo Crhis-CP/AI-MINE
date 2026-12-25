@@ -57,7 +57,6 @@ export function deepseekBalanceParts(json: unknown): BalanceParts | null {
   const part = (field: string) => (cny.every((i) => AMOUNT.test(String(i?.[field]))) ? cny.reduce((sum, i) => sum + Number(i[field]), 0) : null);
   return { total: cny.reduce((sum, i) => sum + Number(i.total_balance), 0), granted: part("granted_balance"), topped: part("topped_up_balance") };
 }
-export const deepseekBalance = (json: unknown): number | null => deepseekBalanceParts(json)?.total ?? null;
 
 const hostOf = (url: string | null | undefined) => {
   try {
@@ -241,11 +240,6 @@ export async function accountDaysLeft(now = Date.now()): Promise<AccountDaysLeft
 
 const cents = (yuan: number) => Math.round(yuan * 100) / 100;
 
-/**
- * 平台扣款 (TASK-1000): what the provider charged each Beijing day, measured from its own balance. Every reading is
- * compared with the one before: the balance going down is money charged, going up is a top-up. Kept 31 days.
- */
-export const BALANCE_DAYS_SETTING = "models.balance_days";
 const BALANCE_DAYS_KEPT = 31;
 /** Two readings further apart than this leave a gap: what was charged in between still counts, but the day is not complete. */
 const READING_GAP_MS = 2 * 3600_000;

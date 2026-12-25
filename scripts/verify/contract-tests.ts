@@ -8,9 +8,9 @@ import test from "node:test";
 import { schemas as publicSchemas } from "@amp/contracts/http/public";
 import { schemas as privateSchemas } from "@amp/contracts/http/private";
 import type { PoolResponse, FeedItemSummary, ItemSummary, SourceRef } from "../../packages/contracts/src/site.ts";
-import { apiFetch } from "../../apps/web/app/lib/http.ts";
+import { apiFetch } from "../../apps/web/shared/http.ts";
 import { openApi } from "../contracts/generate.ts";
-import { ApiError, contractResult } from "../../apps/web/app/lib/api.server.ts";
+import { ApiError, contractResult } from "../../apps/web/shared/api.server.ts";
 
 const stats = { sources: 2, heatOnlySources: 1, items: 3, selected: 1, dailies: 0, sourceKinds: { rss: 2 }, day: { collected: 1, selected: 0 } };
 const pool: PoolResponse = {

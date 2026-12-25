@@ -30,8 +30,6 @@ export const COUNTRY_ALIASES: Readonly<Record<string, readonly string[]>> = Obje
   RU: ["俄罗斯联邦"],
   MN: ["蒙古国"],
 });
-export const TIER_DEFINITIONS = Object.freeze(data.tier_definitions);
-export const SCOPE_FLAGS = Object.freeze(data.scope_flags);
 
 /** A country filter includes evidence assigned to its descendants, without inventing membership. */
 export function jurisdictionDescendants(code: string): string[] {

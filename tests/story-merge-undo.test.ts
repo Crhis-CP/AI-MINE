@@ -1,4 +1,4 @@
-// The record of story merges and their undo (TASK-1041 step 3; pipeline/events/story-merges.ts). A merge leaves a row
+// The record of story merges and their undo (TASK-1041 step 3; events/story-merges.ts). A merge leaves a row
 // of what it moved; the undo puts exactly that back: the facts with the reports they hold now, the heat evidence with
 // its reports, the merged story's own address, both stories' times. Both texts are fenced until their digests are
 // rewritten and every report is republished. A report a withdrawal holds stays held. An undo that cannot be exact is
@@ -8,14 +8,11 @@
 // brought into the surviving story stays with it.
 import "./setup.ts";
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import { after, before, test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import { actWithdrawal, contentChain, mergeStories, previewWithdrawal, undoStoryMergeAsAdmin } from "@amp/backend/admin/content";
 import { Conflict } from "@amp/backend/admin/sources";
 import { closeDb, sql } from "@amp/backend/db";
-import { mergeStoryInto } from "@amp/backend/events/engine";
+import { mergeStoryInto } from "../packages/backend/src/events/merge.ts";
 import { QUEUES, stopBoss } from "@amp/backend/jobs/queue";
 import { publishArticle } from "@amp/backend/publication/publish";
 import { resolveStory } from "@amp/backend/publication/stories";
@@ -26,8 +23,8 @@ import {
   separatedPairs,
   storyMergeLog,
   undoStoryMerge,
-} from "../packages/backend/src/pipeline/events/story-merges.ts";
-import { body, fact, join, liveDecision, report, shadowSource, unique } from "./event-shadow-fixture.ts";
+} from "../packages/backend/src/events/story-merges.ts";
+import { body, fact, join, liveDecision, report, storySource, unique } from "./story-fixture.ts";
 import { tag } from "./setup.ts";
 
 before(async () => {
@@ -125,16 +122,8 @@ async function laterReport(factId: number, source: string, hours: number) {
 }
 const merge = async (from: number, into: number) => (await mergeStories(from, into, "合成：同一件事", "admin:7")).mergeId;
 const undo = (mergeId: number, reason = "合成：并错了，是两件事") => undoStoryMerge({ mergeId, reason, actor: "admin:8" });
-const script = fileURLToPath(new URL("../scripts/story-merges.ts", import.meta.url));
-/** The operator's script, as Codex runs it: its exit code and what it printed. */
-const operator = (...args: string[]) =>
-  promisify(execFile)(process.execPath, [script, ...args], { env: process.env, encoding: "utf8" }).then(
-    (ok) => ({ code: 0, stdout: ok.stdout }),
-    (failed: { code?: number; stdout?: string }) => ({ code: failed.code ?? -1, stdout: failed.stdout ?? "" }),
-  );
 const undoAudits = async (storyId: number) =>
   (await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM audit_log WHERE action='story.merge.undo' AND subject=${`story:${storyId}`}`)[0]!.n;
-const digestJobs = async () => (await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM pgboss.job WHERE name=${QUEUES.digest}`)[0]!.n;
 /** A merge the system makes by itself, as consolidate does. */
 const automatic = (from: number, into: number) => mergeStoryInto(from, into, "合成：系统判为同一件事", "grouping", async () => {});
 /** A fact's reports with their roles. */
@@ -169,7 +158,7 @@ const lastDecision = async (articleId: string) => {
 };
 
 test("a merge leaves a record of what it moved", async () => {
-  const source = await shadowSource();
+  const source = await storySource();
   const a = await event(source, [30, 20]);
   const b = await event(source, [50, 10]);
   // A report with evidence in both stories: the survivor keeps its own row.
@@ -218,7 +207,7 @@ test("a merge leaves a record of what it moved", async () => {
 });
 
 test("an undo puts back what the merge moved: facts with the reports they hold now, evidence, address, times; both texts wait for a rewrite", async () => {
-  const source = await shadowSource();
+  const source = await storySource();
   // The merged story is the wider of the two: the merge widens the survivor's times at both ends.
   const a = await event(source, [60, 4]);
   const b = await event(source, [50, 10]);
@@ -252,6 +241,7 @@ test("an undo puts back what the merge moved: facts with the reports they hold n
     astray: [],
     republished: 7,
   });
+  assert.equal(await undoAudits(a.storyId), 1);
   assert.deepEqual([await factsOf(a.storyId), await factsOf(b.storyId)], [[a.factId], [b.factId, founded.factId].sort((x, y) => x - y)]);
   assert.deepEqual(await signalsOf(a.storyId), sorted([...a.reports, joinedMoved]));
   assert.deepEqual(await signalsOf(b.storyId), sorted([...b.reports, joinedOwn, founded.articleId]));
@@ -314,7 +304,7 @@ test("an undo puts back what the merge moved: facts with the reports they hold n
 });
 
 test("heat evidence follows its report; a discussion post follows the fact it was last tied to, else where it was before the merge", async () => {
-  const source = await shadowSource();
+  const source = await storySource();
   const a = await event(source, [40]);
   const b = await event(source, [45]);
   // A report in a fact of each story, with evidence in both.
@@ -358,7 +348,7 @@ test("heat evidence follows its report; a discussion post follows the fact it wa
 });
 
 test("an undo that cannot be exact is refused and changes nothing", async () => {
-  const source = await shadowSource();
+  const source = await storySource();
   const a = await event(source, [30]);
   const b = await event(source, [40]);
   const c = await event(source, [50]);
@@ -411,7 +401,7 @@ test("an undo that cannot be exact is refused and changes nothing", async () => 
 });
 
 test("a fact that moved on since the merge stays where it is; the rest comes back", async () => {
-  const source = await shadowSource();
+  const source = await storySource();
   const a = await event(source, [30]);
   const second = await laterFact(a.storyId, source, 25);
   const b = await event(source, [40]);
@@ -424,7 +414,7 @@ test("a fact that moved on since the merge stays where it is; the rest comes bac
 });
 
 test("a report a withdrawal holds stays held when its story is restored", async () => {
-  const source = await shadowSource();
+  const source = await storySource();
   const a = await event(source, [30]);
   const b = await event(source, [40]);
   const mergeId = await merge(a.storyId, b.storyId);
@@ -463,7 +453,7 @@ test("a report a withdrawal holds stays held when its story is restored", async 
 });
 
 test("a story taken down before it was merged takes down what comes back with it: a report that joined its fact since, and a discussion post", async () => {
-  const source = await shadowSource();
+  const source = await storySource();
   const a = await event(source, [30]);
   const b = await event(source, [40]);
   const target = { type: "story" as const, id: (await storyRow(a.storyId)).public_id };
@@ -496,7 +486,7 @@ test("a story taken down before it was merged takes down what comes back with it
 });
 
 test("two stories a person took apart are not merged again by the system; a person can, and an emptied story is still redirected", async () => {
-  const source = await shadowSource();
+  const source = await storySource();
   const a = await event(source, [30]);
   const b = await event(source, [40]);
   assert.equal(await keptApart(sql, a.storyId, b.storyId), false);
@@ -535,17 +525,13 @@ test("two stories a person took apart are not merged again by the system; a pers
 });
 
 test("a report the system moved to a fact of the other side while the two were one story goes back where the merge found it", async () => {
-  const source = await shadowSource();
+  const source = await storySource();
   // Two single-report stories, merged; the hourly re-merge then put the report that came over into the survivor's fact.
   const a = await event(source, [30]);
   const b = await event(source, [40]);
   const mergeId = await merge(a.storyId, b.storyId);
   await engineMoves(a.reports[0]!, a.factId, b.factId);
   assert.deepEqual([await membersOf(a.factId), (await membersOf(b.factId)).length], [[], 2]);
-  // A dry run says which report would go back, and moves none.
-  const would = await undoStoryMerge({ mergeId, reason: "", actor: "admin:8", dryRun: true });
-  assert.deepEqual(would.moved, [{ article: a.reports[0], from: b.factId, to: a.factId }]);
-  assert.deepEqual([await membersOf(a.factId), (await membersOf(b.factId)).length, (await lastDecision(a.reports[0]!)).verdict], [[], 2, "remerge"]);
   const done = await undo(mergeId);
   assert.deepEqual([done.facts, done.moved, done.astray, done.later], [[a.factId], [{ article: a.reports[0], from: b.factId, to: a.factId }], [], []]);
   assert.deepEqual([await membersOf(a.factId), await membersOf(b.factId)], [[[a.reports[0], "report"]], [[b.reports[0], "report"]]]);
@@ -593,7 +579,7 @@ test("a report the system moved to a fact of the other side while the two were o
 });
 
 test("a report goes back as its fact's primary report only if it was one and the fact has none now", async () => {
-  const source = await shadowSource();
+  const source = await storySource();
   const a = await event(source, [30]);
   const b = await event(source, [40]);
   await sql`UPDATE fact_articles SET role='primary' WHERE fact_id=${a.factId}`;
@@ -629,7 +615,7 @@ test("a report goes back as its fact's primary report only if it was one and the
 });
 
 test("a report a person placed, or whose fact is gone or already holds it, stays where it is and is named", async () => {
-  const source = await shadowSource();
+  const source = await storySource();
   // A person moved one of the merged story's reports into the survivor's fact by hand.
   const a = await event(source, [30, 28]);
   const b = await event(source, [40]);
@@ -699,7 +685,7 @@ test("a report a person placed, or whose fact is gone or already holds it, stays
 });
 
 test("what another merge that still stands brought does not leave with the restored facts; either order of undoing ends the same", async () => {
-  const source = await shadowSource();
+  const source = await storySource();
   // Three single-report stories merged into the second; the re-merge pass then put all three reports in one fact.
   const fused = async (where: "first" | "second" | "third") => {
     const a = await event(source, [30]);
@@ -776,7 +762,7 @@ test("what another merge that still stands brought does not leave with the resto
 });
 
 test("this merge's row decides for the reports it names; of the other merges into the survivor only later ones are asked", async () => {
-  const source = await shadowSource();
+  const source = await storySource();
   // While the first story was merged into the second, the engine moved its report into the fact of a third story,
   // which was then merged into the second too: both rows name the report, the later one as the third story's.
   const twice = async (second: boolean) => {
@@ -795,11 +781,6 @@ test("this merge's row decides for the reports it names; of the other merges int
     // The older merge undone while the newer stands: its own row says whose the report is. It goes back, named.
     const x = await twice(second);
     const own = [x.a.reports[0]!, ...(x.extra ? [x.extra.articleId] : [])];
-    // Tried first, only the older merge's undo names the report: it is not in that merge's fact now.
-    const tried = [];
-    for (const mergeId of [x.older, x.newer])
-      tried.push((await undoStoryMerge({ mergeId, reason: "", actor: "admin:8", dryRun: true })).moved.map((m) => m.article));
-    assert.deepEqual(tried, [[x.a.reports[0]], []]);
     const one = await undo(x.older);
     assert.deepEqual([one.moved, one.astray, one.later], [[{ article: x.a.reports[0], from: x.c.factId, to: x.a.factId }], [], []]);
     assert.deepEqual(
@@ -863,7 +844,7 @@ test("this merge's row decides for the reports it names; of the other merges int
 });
 
 test("a report with a place on each side now goes back to a fact of its own that lacks it, or is named", async () => {
-  const source = await shadowSource();
+  const source = await storySource();
   // The merge found the report in two facts of the merged story; one of the two memberships was moved across since.
   const a = await event(source, [30]);
   const second = await laterFact(a.storyId, source, 25);
@@ -893,7 +874,7 @@ test("a report with a place on each side now goes back to a fact of its own that
 });
 
 test("what the surviving story gained since is told by the record, not by dates; several merges into one story are undone in any order", async () => {
-  const source = await shadowSource();
+  const source = await storySource();
   const a = await event(source, [60, 4]);
   const b = await event(source, [50, 10]);
   const c = await event(source, [55, 6]);
@@ -936,7 +917,7 @@ test("what the surviving story gained since is told by the record, not by dates;
 });
 
 test("the admin's undo answers in words; the report's page lists its story's merges", async () => {
-  const source = await shadowSource();
+  const source = await storySource();
   const a = await event(source, [30]);
   const b = await event(source, [40]);
   const mergeId = await merge(a.storyId, b.storyId);
@@ -961,79 +942,4 @@ test("the admin's undo answers in words; the report's page lists its story's mer
   const [undone] = (await contentChain(a.reports[0]!))!.storyMerges;
   assert.ok(undone!.undoneAt);
   assert.deepEqual(undone!.undo, { facts: [a.factId], left: [], later: [], signals: 1, moved: [], astray: [] });
-});
-
-test("a dry run does the whole undo and keeps none of it; the operator's script lists, tries and applies", async () => {
-  const source = await shadowSource();
-  // Two older stories, merged last: the newest merge is not the one of the newest stories.
-  const older = [await event(source, [30]), await event(source, [40])] as const;
-  const a = await event(source, [30]);
-  const b = await event(source, [40]);
-  const mergeId = await merge(a.storyId, b.storyId);
-  const newest = await merge(older[0].storyId, older[1].storyId);
-  await sql`DELETE FROM pgboss.job WHERE name=${QUEUES.digest}`;
-  const state = async () => ({
-    row: await mergeRow(mergeId),
-    stories: [await storyRow(a.storyId), await storyRow(b.storyId)],
-    facts: [await factsOf(a.storyId), await factsOf(b.storyId)],
-    signals: [await signalsOf(a.storyId), await signalsOf(b.storyId)],
-    projected: await projected([...a.reports, ...b.reports]),
-    audits: await undoAudits(a.storyId),
-    jobs: await digestJobs(),
-  });
-  const merged = await state();
-  const would = { mergeId, from: a.storyId, into: b.storyId, facts: [a.factId], left: [], later: [], signals: 1, moved: [], astray: [], republished: 2 };
-
-  // No reason is asked of a dry run: it writes nothing.
-  assert.deepEqual(await undoStoryMerge({ mergeId, reason: "", actor: "admin:8", dryRun: true }), would);
-  assert.deepEqual(await state(), merged);
-
-  const listed = await operator("--story", String(b.storyId));
-  assert.equal(listed.code, 0);
-  assert.match(
-    listed.stdout,
-    new RegExp(
-      `^- #${mergeId}｜事件 ${a.storyId}《[^》]+》并入事件 ${b.storyId}《[^》]+》｜[^｜]+ admin:7｜挪了 1 个事实、1 篇报道｜原因：合成：同一件事$`,
-      "m",
-    ),
-  );
-  // With no story named, the newest merges of all, newest first.
-  const listing = async (limit: number) =>
-    (await operator("--limit", String(limit))).stdout
-      .split("\n")
-      .filter((line) => line.startsWith("- #"))
-      .map((line) => line.split("｜")[0]);
-  assert.deepEqual([await listing(1), await listing(2)], [[`- #${newest}`], [`- #${newest}`, `- #${mergeId}`]]);
-
-  const tried = await operator("--undo", String(mergeId));
-  assert.deepEqual([tried.code, JSON.parse(tried.stdout)], [0, { mode: "dry-run", ...would }]);
-  assert.deepEqual(await state(), merged);
-  // To apply, the script wants a reason and a name; without them it writes nothing.
-  for (const args of [["--apply"], ["--apply", "--reason", "合成"], ["--apply", "--actor", "codex"], ["--apply", "--reason", " ", "--actor", "codex"]])
-    assert.equal((await operator("--undo", String(mergeId), ...args)).code, 2);
-  assert.equal((await operator("--undo", "abc")).code, 2);
-  assert.equal((await operator("--reason", "合成")).code, 2);
-  // The system's own name undoes nothing, on a dry run either.
-  assert.equal((await operator("--undo", String(mergeId), "--reason", "合成", "--actor", "grouping", "--apply")).code, 2);
-  assert.equal((await operator("--undo", String(mergeId), "--actor", "grouping")).code, 2);
-  assert.deepEqual(await state(), merged);
-
-  const done = await operator("--undo", String(mergeId), "--reason", "合成：并错了", "--actor", "codex", "--apply");
-  assert.deepEqual([done.code, JSON.parse(done.stdout)], [0, { mode: "apply", ...would }]);
-  const undone = await state();
-  assert.deepEqual(
-    [undone.row.undone_by, undone.row.undo_reason, undone.facts, undone.audits, undone.jobs],
-    ["codex", "合成：并错了", [[a.factId], [b.factId]], 1, 2],
-  );
-  assert.equal(undone.stories[0]!.merged_into, null);
-  assert.match(
-    (await operator("--story", String(a.storyId))).stdout,
-    /｜已撤销：[^｜]+ codex（合成：并错了）｜撤销时：还原 1 个事实，放回 0 篇被系统挪过的报道，0 篇没放回，合并后新增的事实 0 个留在原事件$/m,
-  );
-
-  // What cannot be undone is said, with exit code 1, on a dry run as on a real one.
-  const again = await operator("--undo", String(mergeId));
-  assert.deepEqual([again.code, JSON.parse(again.stdout)], [1, { mode: "dry-run", refused: "already_undone" }]);
-  const missing = await operator("--undo", "987654321", "--reason", "合成", "--actor", "codex", "--apply");
-  assert.deepEqual([missing.code, JSON.parse(missing.stdout)], [1, { mode: "apply", refused: "merge_missing" }]);
 });

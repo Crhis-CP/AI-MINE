@@ -1,7 +1,7 @@
 // What a reader can do with the event (TASK-1043): track it and pass it on; on phones in a bar at the foot of the screen.
 import { useEffect, useRef } from "react";
-import { type Place, placeIn, seeTracked } from "../../app/lib/tracking.ts";
-import { placeOf, progressSince } from "../../app/lib/tracking-progress.ts";
+import { type Place, placeIn, seeTracked } from "../lib/tracking.ts";
+import { placeOf, progressSince } from "../lib/tracking-progress.ts";
 import { useEntryState } from "../lib/entry-state.ts";
 import { KeepButton } from "../parts/keep.tsx";
 import { ACTION, PhoneActionBar } from "../parts/phone-actions.tsx";

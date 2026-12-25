@@ -4,8 +4,8 @@ import { sql } from "../db.ts";
 /**
  * pg-boss keeps every finished job seven days. Completed ones are removed here after two: the runs view reads job_runs
  * (30 days, failures 90) and the admin and alert counts read the last day. Failed and cancelled jobs, queue settings
- * and each job's own deletion_seconds are left to pg-boss. Never removed here: the event shadow's completed jobs (its
- * agreement report counts them over any window), completed parents whose dependants pg-boss has not released yet
+ * and each job's own deletion_seconds are left to pg-boss. Never removed here: the event shadow's completed jobs (nothing
+ * adds to them any more; whether they go is the Owner's call), completed parents whose dependants pg-boss has not released yet
  * (`blocking`), and jobs whose singleton slot is recent (the longest singletonSeconds in use is an hour).
  *
  * Runs hourly (worker schedule ops.queue-retention). About 300,000 ordinary jobs complete a day; the table has no index

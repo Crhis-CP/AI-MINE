@@ -7,8 +7,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { type Browser, type BrowserContext, chromium, expect, type Page } from "@playwright/test";
 import type { RouteConfigEntry } from "@react-router/dev/routes";
-import oldReaderRoutes from "../app/routes.ts";
-import rewrittenReaderRoutes from "../reader/routes.ts";
+import readerRoutes from "../reader/routes.ts";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
 import { startDemo, startWeb, type Web } from "./web-server.ts";
 
@@ -54,15 +53,14 @@ function takeOut(later: Readonly<Record<string, readonly string[]>>) {
   }
 }
 
-/** Every page of either reader, by its path in routes.ts, layouts opened up. */
+/** Every page of the reader, by its path in routes.ts, layouts opened up. */
 const pathsOf = (routes: readonly RouteConfigEntry[]): string[] =>
   routes.flatMap((route) => (route.children ? pathsOf(route.children) : route.path && route.path !== "*" ? [route.path] : []));
 
 let demo: Web, web: Web, browser: Browser, older: BrowserContext, newest: BrowserContext;
 before(async () => {
   demo = await startDemo();
-  // As released: each address from the reader that serves it.
-  web = await startWeb(demo.origin, { impl: "", release: "older-browsers" });
+  web = await startWeb(demo.origin, { release: "older-browsers" });
   browser = await chromium.launch({ executablePath: browserExecutable() });
   const open = async () => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
@@ -126,7 +124,7 @@ async function examples(): Promise<Record<string, string | null>> {
 test("on the oldest browsers the pages are built for, every page says what it says on the newest", { timeout: 240_000, concurrency: 3 }, async (t) => {
   const example = await examples(),
     addresses = new Set<string>();
-  for (const path of [...pathsOf(rewrittenReaderRoutes), ...pathsOf(oldReaderRoutes)]) {
+  for (const path of pathsOf(readerRoutes)) {
     const address = path in example ? example[path] : path.replace(/^en\?/, "") || "/";
     assert.ok(!address?.includes(":"), `say in examples() which address opens ${path}`);
     if (address) addresses.add(address).add(`/en${address === "/" ? "" : address}`);

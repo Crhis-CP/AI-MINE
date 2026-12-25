@@ -392,7 +392,7 @@ test("entries keep to the standard's length: ordinary ones 1–3 lines, major up
 
 test("a changelog film's own words read as reader copy: no technical words, each scene's change kept short", async () => {
   // Scene texts tell readers what changed, in place of entry lines (TASK-0367), so they meet the same wording rule.
-  const films = new URL("../apps/web/app/features/changelog/films/", import.meta.url);
+  const films = new URL("../apps/web/reader/changelog/films/", import.meta.url);
   const dirs = readdirSync(films, { withFileTypes: true }).filter((entry) => entry.isDirectory());
   assert.ok(dirs.length >= 1);
   for (const dir of dirs) {

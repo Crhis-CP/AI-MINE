@@ -9,7 +9,7 @@ import { z } from "zod";
 import { CATEGORY_FILTER_KEYS, PUBLIC_API_CATEGORY_KEYS, canonicalCategoryFilter } from "@amp/contracts/taxonomy";
 import { SITE, withSubject } from "@amp/industry/site";
 import { COUNTRIES } from "@amp/industry/jurisdictions";
-import { AGENT_BRIEF_MAX, AGENT_METAL_CODES, AGENT_METALS } from "@amp/contracts/http/agent";
+import { AGENT_BRIEF_MAX, AGENT_METAL_CODES, AGENT_METALS } from "@amp/contracts/agent-brief";
 import { SUPPORTED_PROTOCOL_VERSIONS } from "@modelcontextprotocol/server";
 import { config } from "@amp/backend/config";
 import { MCP_TOOL_NAMES as T } from "@amp/contracts/mcp";

@@ -23,7 +23,6 @@ services:
       SITE_URL: https://preview.${SITE_DOMAIN:?site domain required}
       PREVIEW_PASSWORD_HASH: ${PREVIEW_PASSWORD_HASH:?configure the server .env}
       PREVIEW_EXPIRES: ${PREVIEW_EXPIRES:?deadline required}
-      READER_IMPL: ${PREVIEW_READER_IMPL:-}
     volumes:
       - ./reader.mjs:/preview/reader.mjs:ro
     networks:

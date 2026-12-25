@@ -1,6 +1,7 @@
-/* The rewritten reader: the site's tokens and brand faces, then its own layer in the feel of Apple's Human
+/* The reader's site: the shared tokens and brand faces, then its own layer in the feel of Apple's Human
    Interface Guidelines (ios.css, TASK-0910; docs/DESIGN.md). */
-@import "../../app/app.css";
+@import "../../shared/base.css";
 @import "./ios.css";
 @import "./motion.css";
 @source "../";
+@source "../../shared/Logo.tsx";

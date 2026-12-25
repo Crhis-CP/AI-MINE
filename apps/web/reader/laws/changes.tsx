@@ -3,7 +3,7 @@
 import { type ReactNode, useMemo, useRef } from "react";
 import { flushSync } from "react-dom";
 import { addDays } from "@amp/contracts/time";
-import { useReadSet } from "../../app/lib/local-state.ts";
+import { useReadSet } from "../lib/local-state.ts";
 import { daysBetween, upcoming } from "../lib/dates.ts";
 import { useEntryState } from "../lib/entry-state.ts";
 import { openTo, track } from "../lib/motion.ts";
