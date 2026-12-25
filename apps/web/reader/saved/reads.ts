@@ -1,10 +1,12 @@
-// What each saved article is now (TASK-0944), read afresh from the public API in the reader's browser, a hundred at a time:
-// when the list opens, every minute while it is seen, and when the reader comes back to it. Only what the API confirms is
-// shown; an article whose re-check failed keeps its last reading. What is tracked has its own read (tracking/reads.ts).
-import { useEffect, useRef, useState } from "react";
+// What each saved article is now (TASK-0944), read afresh from the public API in the reader's browser (fresh.ts), a hundred
+// at a time. Only what the API confirms is shown; an article whose re-check failed keeps its last reading, and nothing is
+// said of it: its title is no older than a minute ago. What is tracked has its own read (tracking/reads.ts).
+import { useState } from "react";
+import { useEntrance } from "../../app/lib/hydration.ts";
 import { apiFetch } from "../../app/lib/http.ts";
 import type { LocalStarredItem } from "../../app/lib/local-state.ts";
 import { siteShapes } from "../lib/shapes.ts";
+import { takeIn, useFresh } from "./fresh.ts";
 import { batches, sourceName } from "./list.ts";
 
 export type Entry =
@@ -13,15 +15,6 @@ export type Entry =
   | { state: "gone" }
   /** The read failed: nothing is known about it right now. */
   | { state: "unknown" };
-
-export type Reading = {
-  /** By id. A reference without an entry is still being read. */
-  entries: ReadonlyMap<string, Entry>;
-  busy: boolean;
-  /** The last round could not check some it had checked before: what the earlier check said is kept. */
-  stale: boolean;
-  retry: () => void;
-};
 
 const GONE: Entry = { state: "gone" };
 const UNKNOWN: Entry = { state: "unknown" };
@@ -56,53 +49,25 @@ async function readBatch(ids: readonly string[], signal: AbortSignal): Promise<A
   }
 }
 
-export function useSavedContent(refs: readonly LocalStarredItem[]): Reading {
-  const scope = refs.map(({ id }) => id).join(",");
-  const [reading, setReading] = useState<Omit<Reading, "retry">>({ entries: NOTHING, busy: true, stale: false });
-  const retry = useRef<() => void>(() => {});
-  useEffect(() => {
-    const controller = new AbortController();
-    const ids = scope ? scope.split(",") : [];
-    let pending = false;
-    const read = async () => {
-      if (pending || controller.signal.aborted || document.visibilityState !== "visible") return;
-      pending = true;
-      const wanted = new Set(ids);
-      setReading((previous) => ({ ...previous, entries: new Map([...previous.entries].filter(([id]) => wanted.has(id))), busy: true }));
-      try {
-        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
-        const found = (await Promise.all(batches(ids).map((batch) => readBatch(batch, signal)))).flat();
-        if (controller.signal.aborted) return;
-        setReading((previous) => {
-          let stale = false;
-          const entries = new Map(
-            found.map(([id, now]): [string, Entry] => {
-              const before = previous.entries.get(id);
-              // One whose check failed keeps what the last check said (shown, or not public), and the page says so.
-              if (now.state !== "unknown" || !before || before.state === "unknown") return [id, now];
-              stale = true;
-              return [id, before];
-            }),
-          );
-          return { entries, busy: false, stale };
-        });
-      } finally {
-        pending = false;
-      }
-    };
-    retry.current = () => void read();
-    void read();
-    const timer = window.setInterval(read, 60_000);
-    window.addEventListener("focus", read);
-    window.addEventListener("pageshow", read);
-    document.addEventListener("visibilitychange", read);
-    return () => {
-      controller.abort();
-      window.clearInterval(timer);
-      window.removeEventListener("focus", read);
-      window.removeEventListener("pageshow", read);
-      document.removeEventListener("visibilitychange", read);
-    };
-  }, [scope]);
-  return { ...reading, retry: () => retry.current() };
+/** What was read last, kept while the tab lives: coming back to the list finds it as it was, and it is read again at once. */
+let last = NOTHING;
+
+/** What is known of each, by id; one without an entry is still being read. One whose check failed keeps what the last check said. */
+export function useSavedContent(refs: readonly LocalStarredItem[]): { entries: ReadonlyMap<string, Entry>; busy: boolean; retry: () => void } {
+  const known = useEntrance();
+  const [entries, setEntries] = useState(() => (known ? last : NOTHING));
+  const ids = refs.map(({ id }) => id);
+  const { busy, again } = useFresh({
+    scope: ids.join(","),
+    missing: ids.some((id) => entries.get(id)?.state === "unknown"),
+    read: async (signal) => (await Promise.all(batches(ids).map((batch) => readBatch(batch, signal)))).flat(),
+    keep: (found, asked) => {
+      const before = last;
+      last = new Map(found.map(([id, now]) => [id, now.state === "unknown" ? (before.get(id) ?? now) : now]));
+      const show = () => setEntries(last);
+      if (asked || ids.some((id) => !before.has(id))) show();
+      else takeIn(show);
+    },
+  });
+  return { entries, busy, retry: again };
 }

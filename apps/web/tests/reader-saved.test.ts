@@ -1,7 +1,7 @@
 // The saved articles on /starred (TASK-0944; beside what is tracked since TASK-1043, reader-tracking.test.ts) on the
 // production builds, with a synthetic read-only API and a saved list seeded into the browser: the articles in one list
 // under today / this week / earlier, what is not public any more counted and removed together, reads that fail said and
-// retried, a bookmark pressed by mistake put back in place, the backup out and in with its report, and the empty page.
+// retried, what was taken away put back, the backup out and in with its report, and the empty page.
 // Every saved reference the old page lists is on the new one. Chinese and /en, 1440 and 390 wide.
 // Run after `npm run build --workspace @amp/web`. Delete the comparison with the old page when the old reader goes.
 import assert from "node:assert/strict";
@@ -242,8 +242,9 @@ const rows = (page: Page) =>
 /** The list once every saved reference has been read. */
 const settled = (page: Page) => page.waitForFunction(() => document.querySelector("[data-saved-list]")?.getAttribute("aria-busy") === "false");
 const reset = () => Object.assign(state, { failing: false, asked: [] });
-/** How many are saved in all, also while the backup that says so is closed (on a wide screen). */
-const savedCount = async (page: Page) => flat((await page.locator("[data-saved-count]").textContent()) ?? "");
+/** What the page says at the foot of the screen, and the button that takes it back. */
+const said = (page: Page) => page.locator(".foot-line > span");
+const undo = (page: Page, locale: "zh" | "en" = "zh") => page.locator(".foot-line").getByRole("button", { name: wordsFor(locale).undo });
 
 for (const width of [1440, 390])
   for (const locale of ["zh", "en"] as const)
@@ -289,19 +290,15 @@ for (const width of [1440, 390])
         assert.equal(await page.locator("[data-saved-waiting]").count(), 0);
         // What the API says is not public is counted, not shown.
         assert.equal(await textOf(page, "[data-saved-gone]"), flat(`${fill(words.gone, { count: 1 })} ${words.removeThem}`));
-        assert.equal(await page.locator("[data-saved-unknown], [data-saved-stale], [data-saved-empty]").count(), 0);
+        assert.equal(await page.locator("[data-saved-unknown], [data-saved-empty]").count(), 0);
         assert.ok(!(await page.locator("[data-saved]").innerText()).includes("withdrawn1"));
 
-        // How many are kept here, of how many, what is tracked with them; the ring shows that share. On a wide screen it is
-        // behind the backup's button.
-        const round = 2 * Math.PI * 26;
-        await expect.poll(() => page.locator("[data-saved-ring]").getAttribute("stroke-dashoffset")).toBe(ringOffset(9, 500, round).toFixed(1));
+        // Where they are kept, and the backup behind its button; there is room for many more, so nothing is said of a limit.
         const backup = page.getByRole("button", { name: words.backup, exact: true });
-        assert.equal(await page.locator("[data-saved-count]").isVisible(), width === 390);
+        assert.equal(await page.getByText(words.onDevice).isVisible(), width === 390);
         await backup.click();
-        assert.equal(await textOf(page, "[data-saved-count]"), "9 / 500");
-        const device = await textOf(page, "[data-saved-device]");
-        assert.ok(device.includes(words.onDevice) && device.includes(words.moveHint), device);
+        assert.ok((await textOf(page, "[data-saved-device] [role=menu]")).includes(words.moveHint));
+        assert.equal(await page.locator("[data-saved-count]").count(), 0);
         for (const button of await page.locator("[data-saved-device] button").all()) assert.ok((await button.boundingBox())!.height >= 44);
         await page.keyboard.press("Escape");
         assert.equal(await backup.getAttribute("aria-expanded"), "false");
@@ -358,16 +355,25 @@ test("a bookmark pressed takes the save away and leaves the row to be put back; 
     assert.equal(await row.getAttribute("data-kept"), "false");
     assert.ok(!(await stored(page)).some((ref) => key(ref) === "item:newsB"));
     assert.deepEqual(await rows(page), layout);
-    assert.equal(await savedCount(page), "8 / 500");
+    assert.equal((await stored(page)).length, 8);
     assert.equal(await textOf(page, '[data-pill-track] a[href$="k=saved"]'), `${trackingWords("zh").articles} 4`);
-    // Pressed again it is saved again, in the same place.
+    assert.equal(await textOf(page, "[data-saved-period=today] h2"), `${words.periods.today} 1`);
+    // Pressed again, or taken back at the foot of the screen, it is saved as it was, in the same place.
     await button.click();
     await expect.poll(() => button.getAttribute("aria-pressed")).toBe("true");
-    assert.ok((await stored(page)).some((ref) => key(ref) === "item:newsB"));
+    assert.deepEqual(await stored(page), refs);
+    await button.click();
+    await undo(page).click();
+    await expect.poll(() => button.getAttribute("aria-pressed")).toBe("true");
+    assert.deepEqual(await stored(page), refs);
     assert.deepEqual(await rows(page), layout);
-    assert.equal(await savedCount(page), "9 / 500");
 
-    // What is not public any more: one press removes those references and nothing else.
+    // What is not public any more: one press removes those references and nothing else, and that can be taken back too.
+    await page.locator("[data-saved-gone] button").click();
+    await expect.poll(() => page.locator("[data-saved-gone]").count()).toBe(0);
+    await undo(page).click();
+    await expect.poll(() => page.locator("[data-saved-gone]").count()).toBe(1);
+    assert.deepEqual(await stored(page), refs);
     await page.locator("[data-saved-gone] button").click();
     await expect.poll(() => page.locator("[data-saved-gone]").count()).toBe(0);
     const left = (await stored(page)).map(key).sort();
@@ -378,7 +384,6 @@ test("a bookmark pressed takes the save away and leaves the row to be put back; 
         .map(key)
         .sort(),
     );
-    assert.equal(await savedCount(page), "8 / 500");
 
     // Opening a piece of news marks it read, as on the lists.
     await page.locator('[data-saved-row="newsA"] a').click();
@@ -391,7 +396,7 @@ test("a bookmark pressed takes the save away and leaves the row to be put back; 
     await page.reload({ waitUntil: "networkidle" });
     await settled(page);
     const again = (await rows(page)).flatMap(([, keys]) => keys as string[]);
-    assert.deepEqual(again, ["newsB", "newsA", "newsD"], "the one saved again is the newest");
+    assert.deepEqual(again, ["newsA", "newsB", "newsD"], "what was put back stands where it was");
     assert.equal(await page.locator('[data-saved-row="newsA"] [role=img]').count(), 0, "read now");
     assert.deepEqual(errors, []);
   } finally {
@@ -410,12 +415,12 @@ test("the backup goes out as a file and comes back in with a report; a file that
       await settled(page);
       const toggle = page.getByRole("button", { name: words.backup, exact: true });
       assert.equal(await toggle.getAttribute("aria-expanded"), "false");
-      assert.equal(await page.getByRole("button", { name: words.exportFile }).count(), 0);
+      assert.equal(await page.getByRole("menuitem").count(), 0);
       await toggle.click();
       assert.equal(await toggle.getAttribute("aria-expanded"), "true");
       if (locale === "en") {
         // On a phone what opened stands clear of the tab bar over the foot of the page.
-        const last = page.getByRole("button", { name: words.importFile, exact: true }),
+        const last = page.getByRole("menuitem", { name: words.importFile, exact: true }),
           bar = page.getByRole("navigation", { name: wordsFor(locale).tabBar });
         await expect
           .poll(async () => {
@@ -425,7 +430,8 @@ test("the backup goes out as a file and comes back in with a report; a file that
           .toBeLessThan(0);
       }
       // Out: one file, named by the day, holding the references and the read marks and no content.
-      const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: words.exportFile }).click()]);
+      const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: words.exportFile }).click()]);
+      await expect(said(page)).toHaveText(words.exported);
       assert.match(download.suggestedFilename(), /^aimine-local-data-\d{4}-\d{2}-\d{2}\.json$/);
       const bundle = JSON.parse(readFileSync(await download.path(), "utf8"));
       assert.deepEqual(Object.keys(bundle).sort(), ["font", "read", "starred", "theme", "tracking", "version"]);
@@ -448,30 +454,36 @@ test("the backup goes out as a file and comes back in with a report; a file that
         theme: "dark",
       };
       const file = (name: string, text: string | Buffer) => ({ name, mimeType: "application/json", buffer: Buffer.isBuffer(text) ? text : Buffer.from(text) });
-      const input = page.getByLabel(words.importLabel);
+      const input = page.locator("[data-saved-device] input[type=file]");
+      const report = { starredAdded: 1, starredSkipped: 2, readAdded: 1, readSkipped: 1, readFailed: false, themeApplied: true, fontApplied: false };
+      const theme = () => page.evaluate(() => [localStorage.getItem("amp-theme"), document.documentElement.dataset.theme]);
+      const light = await theme();
       await input.setInputFiles(file("backup.json", JSON.stringify(incoming)));
-      const report = fill(words.imported, { starredAdded: 1, readAdded: 1 }) + fill(words.importSkipped, { skipped: 3 }) + words.importAppearance + words.stop;
-      await expect.poll(() => textOf(page, "[data-saved-device] [role=status]")).toBe(report);
-      assert.equal(await page.locator("[data-saved-device] [role=alert]").count(), 0);
+      await expect(said(page)).toHaveText(words.imported(report));
       await settled(page);
       await expect.poll(() => page.locator('[data-saved-row="newsE"]').count()).toBe(1);
-      assert.equal(await savedCount(page), "10 / 500");
+      assert.equal((await stored(page)).length, 10);
       assert.equal(await page.locator('[data-saved-row="newsE"] [role=img]').count(), 0, "its read mark came with it");
       assert.equal((await stored(page)).filter((ref) => ref.id === "newsA").length, 1);
-      // The same file again adds nothing.
+      // Taken back, all of it: the references, the read marks, the look of the page. The file can be brought in again.
+      await undo(page, locale).click();
+      await expect.poll(() => stored(page)).toEqual(refs);
+      assert.deepEqual(await theme(), light);
+      assert.deepEqual(JSON.parse((await page.evaluate(() => localStorage.getItem("amp-read-items")))!), ["newsB", "newsC", "newsD"]);
       await input.setInputFiles(file("backup.json", JSON.stringify(incoming)));
-      await expect
-        .poll(() => textOf(page, "[data-saved-device] [role=status]"))
-        .toBe(fill(words.imported, { starredAdded: 0, readAdded: 0 }) + fill(words.importSkipped, { skipped: 3 }) + words.stop);
+      await expect.poll(async () => (await stored(page)).length).toBe(10);
+      // The same file once more adds nothing.
+      await input.setInputFiles(file("backup.json", JSON.stringify(incoming)));
+      await expect(said(page)).toHaveText(words.imported({ ...report, starredAdded: 0, readAdded: 0, themeApplied: false }));
       // Not a backup, and too large to be one: refused in the page's language, and nothing changes.
       const kept = await stored(page);
       await input.setInputFiles(file("notes.json", "[1, 2, 3]"));
-      await expect.poll(() => textOf(page, "[data-saved-device] [role=alert]")).toBe(storeMessage("文件格式不受支持，请选择本站导出的收藏文件。", locale));
-      assert.equal(await page.locator("[data-saved-device] [role=status]").count(), 0, "the earlier report does not stand beside a refusal");
+      await expect(said(page)).toHaveText(storeMessage("文件格式不受支持，请选择本站导出的收藏文件。", locale));
       await input.setInputFiles(file("huge.json", Buffer.alloc(8_000_001, "a")));
-      await expect.poll(() => textOf(page, "[data-saved-device] [role=alert]")).toBe(words.tooLarge);
+      await expect(said(page)).toHaveText(words.tooLarge);
       assert.deepEqual(await stored(page), kept);
-      if (locale === "en") assert.doesNotMatch(await textOf(page, "[data-saved-device]"), /[一-鿿]/, "no Chinese left in the English messages");
+      if (locale === "en")
+        assert.doesNotMatch((await textOf(page, "[data-saved-device]")) + (await said(page).innerText()), /[一-鿿]/, "no Chinese left in the English messages");
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       assert.deepEqual(errors, []);
     } finally {
@@ -486,7 +498,7 @@ test("nothing saved, reads that fail, and a list the browser cannot read each sa
       reset();
       const words = savedWords(locale);
       const address = `${webs.new.origin}${pathOf(locale)}`;
-      // Nothing saved: the page says so, leads to the picks, and still offers the backup (a new device starts here).
+      // Nothing saved: the page says so, leads to the picks, and offers to bring in a backup (a new device starts here).
       {
         const { context, page, errors } = await open(width, locale, []);
         try {
@@ -494,11 +506,11 @@ test("nothing saved, reads that fail, and a list the browser cannot read each sa
           const empty = await textOf(page, "[data-saved-empty]");
           assert.ok(empty.includes(words.emptyTitle) && empty.includes(words.emptyBody), empty);
           assert.equal(await page.locator("[data-saved-empty] a").getAttribute("href"), pathOf(locale, "/"));
-          assert.equal(await savedCount(page), "0 / 500");
           assert.equal(await page.locator("[data-saved-row], [data-saved-waiting]").count(), 0);
           assert.deepEqual(state.asked, [], "nothing saved, nothing asked");
-          await page.getByRole("button", { name: words.backup, exact: true }).click();
-          await page.getByLabel(words.importLabel).setInputFiles({
+          assert.equal(await page.getByRole("button", { name: words.backup, exact: true }).count(), 0, "there is nothing to take away");
+          const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: words.importFile }).click()]);
+          await chooser.setFiles({
             name: "b.json",
             mimeType: "application/json",
             buffer: Buffer.from(JSON.stringify({ version: 1, starred: seeded().slice(0, 2), read: [] })),
@@ -528,26 +540,26 @@ test("nothing saved, reads that fail, and a list the browser cannot read each sa
           await page.waitForTimeout(1500);
           assert.equal(state.asked.length, asked);
           assert.equal(await page.locator("[data-saved-gone]").count(), 0);
-          assert.ok((await textOf(page, "[data-saved-unknown]")).includes(fill(words.unknown, { count: 5 })));
-          assert.equal(await savedCount(page), "9 / 500", "what is saved is still saved");
+          assert.ok((await textOf(page, "[data-saved-unknown]")).includes(fill(words.failedText, { count: 5 })));
+          assert.equal((await stored(page)).length, 9, "what is saved is still saved");
           state.failing = false;
-          await page.locator("[data-saved-unknown] button").first().click();
+          // Trying again is all there is to press: a read that failed is no reason to remove anything.
+          assert.deepEqual(await page.locator("[data-saved-unknown] button").allInnerTexts(), [wordsFor(locale).retry]);
+          await page.locator("[data-saved-unknown] button").click();
           await settled(page);
           await expect.poll(async () => (await rows(page)).flatMap(([, keys]) => keys as string[]).length).toBe(4);
           assert.equal(await page.locator("[data-saved-unknown]").count(), 0);
           assert.equal(await page.locator("[data-saved-gone]").getAttribute("data-saved-gone"), "1");
-          // A later check that fails: each keeps its last reading, and the page says so.
+          // A later check that fails: each keeps its last reading, and the page has nothing to say of it.
           state.failing = true;
+          const before = state.asked.length;
           await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-          await page.locator("[data-saved-stale]").waitFor();
+          await expect.poll(() => state.asked.length).toBe(before + 1);
+          await page.waitForTimeout(1500);
           assert.equal((await rows(page)).flatMap(([, keys]) => keys as string[]).length, 4);
-          assert.ok((await textOf(page, "[data-saved-stale]")).includes(words.stale));
-          assert.equal(await page.locator("[data-saved-unknown]").count(), 0);
+          assert.equal(await page.locator("[data-saved-unknown], .foot-line").count(), 0);
           assert.equal(await page.locator("[data-saved-gone]").getAttribute("data-saved-gone"), "1", "what was known not to be public stays so");
           state.failing = false;
-          await page.locator("[data-saved-stale] button").click();
-          await expect.poll(() => page.locator("[data-saved-stale]").count()).toBe(0);
-          assert.equal((await rows(page)).flatMap(([, keys]) => keys as string[]).length, 4);
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
           assert.deepEqual(errors, []);
         } finally {
@@ -574,16 +586,19 @@ test("nothing saved, reads that fail, and a list the browser cannot read each sa
           await context.close();
         }
       }
-      // A saved list the browser cannot read is never overwritten: nothing is listed, and the backup says why it cannot go out.
+      // A saved list the browser cannot read is never overwritten: nothing is listed, and a backup that would be brought in is refused with the reason.
       {
         reset();
         const { context, page, errors } = await open(width, locale, "{broken");
         try {
           await page.goto(address, { waitUntil: "networkidle" });
           await page.locator("[data-saved-empty]").waitFor();
-          await page.getByRole("button", { name: words.backup, exact: true }).click();
-          await page.getByRole("button", { name: words.exportFile }).click();
-          await expect.poll(() => textOf(page, "[data-saved-device] [role=alert]")).toBe(storeMessage("已有收藏数据无法读取，暂不能导出。", locale));
+          await page.locator("[data-saved-device] input[type=file]").setInputFiles({
+            name: "b.json",
+            mimeType: "application/json",
+            buffer: Buffer.from(JSON.stringify({ version: 1, starred: seeded().slice(0, 2), read: [] })),
+          });
+          await expect(said(page)).toHaveText(storeMessage("已有收藏数据无法读取，为避免覆盖，这次没有导入。", locale));
           assert.equal(await page.evaluate(() => localStorage.getItem("amp-starred-items")), "{broken");
           assert.deepEqual(errors, []);
         } finally {
@@ -591,6 +606,23 @@ test("nothing saved, reads that fail, and a list the browser cannot read each sa
         }
       }
     }
+});
+
+test("near the limit the page says how much of it is used, and not before", { timeout: 60_000 }, async () => {
+  reset();
+  const many: Ref[] = Array.from({ length: 412 }, (_, i) => ({ type: "item", id: `news${i}`, savedAt: "2026-01-01T00:00:00.000Z" }));
+  for (const width of [390, 1440]) {
+    const { context, page } = await open(width, "zh", many);
+    try {
+      await page.goto(`${webs.new.origin}${pathOf("zh")}`, { waitUntil: "networkidle" });
+      if (width === 1440) await page.getByRole("button", { name: savedWords("zh").backup, exact: true }).click();
+      const count = page.locator("[data-saved-count]:visible");
+      await expect(count).toHaveText("412 / 500");
+      assert.equal(await count.locator("[data-saved-ring]").getAttribute("stroke-dashoffset"), ringOffset(412, 500, 2 * Math.PI * 26).toFixed(1));
+    } finally {
+      await context.close();
+    }
+  }
 });
 
 test("every saved reference the old page lists is on one of the new page's two halves, leading to the same place", { timeout: 60_000 }, async () => {

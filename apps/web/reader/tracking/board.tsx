@@ -2,39 +2,45 @@
 // what they ask of them — what has moved since they last looked, what is due within thirty days, what is still open, and
 // what they are done with. On a phone the columns stand one under another. What changed is worked out in this browser
 // (app/lib/tracking.ts).
-import { type CSSProperties, type ReactNode, useLayoutEffect, useRef } from "react";
-import { flushSync } from "react-dom";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { beijingDate } from "@amp/contracts/time";
-import { removeStar, type SaveResult, toggleStar, useStarred } from "../../app/lib/local-state.ts";
+import { type SaveResult, useStarred } from "../../app/lib/local-state.ts";
 import { setDone, type TrackedRef, tracksOf, useTracking } from "../../app/lib/tracking.ts";
 import { isLaw, type TrackedLaw, type TrackedThing } from "../../app/lib/tracking-check.ts";
 import { placeOf } from "../../app/lib/tracking-progress.ts";
-import { type Locale, localizedPath } from "../i18n/locale.ts";
+import { type Locale, localizedPath, wordsFor } from "../i18n/locale.ts";
 import { lawPath, ruleSetPath } from "../laws/address.ts";
 import { hold } from "../lib/held.ts";
 import { placeName } from "../laws/model.ts";
 import { dayLabel, daysBetween, periodLabel, spanLabel, type Upcoming } from "../lib/dates.ts";
-import { useEntryState } from "../lib/entry-state.ts";
-import { useReveal } from "../lib/reveal.ts";
+import { glide } from "../lib/motion.ts";
+import { goTo, point } from "../lib/scroll.ts";
 import { BANNER_BUTTON, Banner } from "../parts/banner.tsx";
 import { StateDot } from "../parts/beads.tsx";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { Countdown } from "../parts/dates.tsx";
+import { keepWords } from "../parts/keep.tsx";
 import { Link } from "../parts/link.tsx";
+import { Said } from "../parts/list.tsx";
+import { useMore } from "../parts/more.tsx";
+import { Bookmark, Swap } from "../parts/motion.tsx";
 import { ACTION } from "../parts/phone-actions.tsx";
+import { useSay, useStanding } from "../parts/toast.tsx";
+import { savedPage, useTurned } from "../saved/fresh.ts";
+import { placesNow, putBack, removeAll } from "../saved/undo.ts";
+import { storeMessage } from "../saved/words.ts";
 import { Icon } from "../shell/icons.tsx";
 import { SECTION } from "../story/sections.ts";
 import { DUE_DAYS, deviceMoment, dueAmong, headline, LANES, type Lane, lanes, matches, type Tracked, trackedThings } from "./model.ts";
 import { useTrackedReading } from "./reads.ts";
 import { type TrackingWords, trackingWords } from "./words.ts";
-import "../styles/board.css";
 
 /** Cards a column shows before “再看 N 件”, and how many more a press brings. */
 const SHOWN = 5;
 const MORE = 20;
 /** With this many a reader looks for one by name. */
 export const FIND_FROM = 13;
-/** With this many a phone says first how many each column holds, and goes to it. */
+/** With this many a phone says first what each column holds, and goes to it. */
 const OVERVIEW_FROM = 3;
 
 /** "今天 09:12", "昨天", "12月21日": a moment on this device, by its own calendar. */
@@ -74,6 +80,7 @@ export function useBoard(on: boolean) {
     first: reading.first,
     gone: unread(reading.gone),
     failed: unread(reading.failed),
+    busy: reading.busy,
     retry: reading.retry,
   };
 }
@@ -93,17 +100,35 @@ export function BoardHeadline({ board, locale }: { board: BoardState; locale: Lo
     when = whenHere(says.before, words, locale === "en");
     text = words.since(when, says.changed);
   } else text = says.kind === "first" ? words.first(says.changed) : words.unseen(says.changed);
-  // Chinese breaks between its clauses rather than inside a word, and a day stays on one line.
-  return text.split(/(?<=，)/).map((clause) => {
-    const [before, after] = when && clause.includes(when) ? clause.split(when) : [clause];
-    return (
-      <span key={clause} className="inline-block">
-        {before}
-        {after !== undefined && <span className="whitespace-nowrap">{when}</span>}
-        {after}
-      </span>
-    );
-  });
+  const kind = text.replace(/\d+/g, "");
+  const turned = useTurned(kind);
+  // What it says gives way to something else; where only the number of changes does, that rolls.
+  return (
+    <span key={kind} className={turned ? "fade-in" : undefined}>
+      {/* Chinese breaks between its clauses rather than inside a word, and a day stays on one line. */}
+      {text.split(/(?<=，)/).map((clause, at) => {
+        const [before = "", after] = when && clause.includes(when) ? clause.split(when) : [clause];
+        const count = (part: string) =>
+          part.split(/(\d+)/).map((bit) =>
+            /\d/.test(bit) ? (
+              <Swap key="count" id={Number(bit)} roll>
+                {bit}
+              </Swap>
+            ) : (
+              bit
+            ),
+          );
+        return (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the clauses of one sentence stay in their order.
+          <span key={at} className="inline-block">
+            {count(before)}
+            {after !== undefined && <span className="whitespace-nowrap">{when}</span>}
+            {after !== undefined && count(after)}
+          </span>
+        );
+      })}
+    </span>
+  );
 }
 
 /** A small line under a card's text, behind the dot that says whether it goes on. */
@@ -179,7 +204,7 @@ function CardBody({ entry, today, locale, lang }: { entry: Tracked; today: strin
 
 interface CardActions {
   onDone: (entry: Tracked) => void;
-  onTrack: (entry: Tracked) => void;
+  onKeep: (entry: Tracked) => void;
 }
 
 /** Where it has its page; with a change, where on the page that is. A law's page says it at the top. */
@@ -201,54 +226,52 @@ function LawKind({ law, locale, lang }: { law: TrackedLaw; locale: Locale; lang:
 }
 
 /** One of them: its title leads to it wherever the card is pressed, but for its two buttons; with a change, to what it is. */
-function Card({ entry, kept, today, locale, onDone, onTrack }: { entry: Tracked; kept: boolean; today: string; locale: Locale } & CardActions) {
+function Card({ entry, kept, today, locale, onDone, onKeep }: { entry: Tracked; kept: boolean; today: string; locale: Locale } & CardActions) {
   const words = trackingWords(locale);
   const { thing, lane } = entry;
   const law = isLaw(thing) ? thing : null,
     inEnglish = locale === "en" ? law?.title_en : null;
   const lang = locale === "en" ? "zh-CN" : undefined;
-  const track = kept ? words.stop : words.resume;
+  const name = kept ? words.stop : words.resume;
   const open = lane === "changed" ? words.seeChange : !law ? words.seeTimeline : law.kind === "rule_set" ? words.seeRules : words.seeDocument;
+  const turned = useTurned(kept) ? "fade-in" : "";
   return (
-    <li
-      data-tracked={thing.id}
-      data-kept={kept}
-      style={{ "--card": `card-${thing.id}` } as CSSProperties}
-      className={`board-card card group relative px-[18px] pb-2 pt-[18px] transition-shadow hover:shadow-[var(--shadow-card-hover)] ${kept ? "" : "opacity-60"}`}
-    >
-      {law && <LawKind law={law} locale={locale} lang={lang} />}
-      <h3 className={`text-balance text-[17px] leading-[25px] ${lane === "done" ? "font-medium text-ink-3" : "font-semibold text-ink"}`}>
-        <Link
-          id={`tracked-${thing.id}`}
-          to={localizedPath(pathOf(thing, lane === "changed"), locale)}
-          lang={inEnglish ? undefined : lang}
-          className="outline-none after:absolute after:inset-0 after:rounded-card focus-visible:after:outline-2 focus-visible:after:outline-accent group-hover:text-accent"
-        >
-          {inEnglish ?? hold(thing.title)}
-        </Link>
-      </h3>
-      <CardBody entry={entry} today={today} locale={locale} lang={lang} />
+    <li data-tracked={thing.id} data-glide={thing.id} data-kept={kept} className="card press-row group relative px-[18px] pb-2 pt-[18px]">
+      <div className={`transition-opacity duration-[var(--quick)] ${kept ? "" : "opacity-50"}`}>
+        {law && <LawKind law={law} locale={locale} lang={lang} />}
+        <h3 className={`text-balance text-[17px] leading-[25px] ${lane === "done" ? "font-medium text-ink-3" : "font-semibold text-ink"}`}>
+          <Link
+            id={`tracked-${thing.id}`}
+            to={localizedPath(pathOf(thing, lane === "changed"), locale)}
+            lang={inEnglish ? undefined : lang}
+            className="feed-title outline-none after:absolute after:inset-0 after:rounded-card focus-visible:after:outline-2 focus-visible:after:outline-accent group-hover:text-accent"
+          >
+            {inEnglish ?? hold(thing.title)}
+          </Link>
+        </h3>
+        <CardBody entry={entry} today={today} locale={locale} lang={lang} />
+      </div>
       <div className="mt-2 flex flex-wrap items-center gap-x-[18px]">
         <span aria-hidden="true" className={`${TEXT_BUTTON} group-hover:text-accent-ink`}>
           {open}
         </span>
         {kept ? (
-          <button type="button" aria-describedby={`tracked-${thing.id}`} onClick={() => onDone(entry)} className={`${TEXT_BUTTON} relative`}>
+          <button type="button" aria-describedby={`tracked-${thing.id}`} onClick={() => onDone(entry)} className={`${TEXT_BUTTON} relative ${turned}`}>
             {lane === "done" ? words.putBack : words.markDone}
           </button>
         ) : (
-          <span className="text-[13px] leading-[18px] text-ink-3">{words.stopped}</span>
+          <span className={`text-[13px] leading-[18px] text-ink-3 ${turned}`}>{keepWords(locale).notTracked}</span>
         )}
         <button
           type="button"
           aria-pressed={kept}
           aria-describedby={`tracked-${thing.id}`}
-          aria-label={track}
-          title={track}
-          onClick={() => onTrack(entry)}
+          aria-label={name}
+          title={name}
+          onClick={() => onKeep(entry)}
           className="press relative -mr-2.5 ml-auto grid size-11 place-items-center rounded-full text-ink-4 hover:text-accent"
         >
-          <Icon name="bookmark" size={18} filled={kept} />
+          <Bookmark on={kept} size={18} />
         </button>
       </div>
     </li>
@@ -275,95 +298,110 @@ function Column({
   locale: Locale;
 } & CardActions) {
   const words = trackingWords(locale);
-  const [limit, setLimit] = useEntryState(`column:${lane}`, SHOWN);
-  const { list, revealFrom } = useReveal<HTMLOListElement>();
-  const rows = entries.slice(0, limit),
-    more = Math.min(MORE, entries.length - rows.length);
+  const { list, shown, more } = useMore<HTMLOListElement>({
+    name: `column:${lane}`,
+    total: entries.length,
+    first: SHOWN,
+    step: MORE,
+    say: words.more,
+    className: "mt-2 px-0.5",
+  });
+  const any = entries.length > 0;
   return (
-    <section aria-labelledby={`board-${lane}`} data-column={lane} data-count={count} className={rows.length > 0 || also ? "" : "max-lg:hidden"}>
+    <section aria-labelledby={`board-${lane}`} data-column={lane} data-count={count} className={any || also ? "" : "max-lg:hidden"}>
       <h2
         id={`board-${lane}`}
         tabIndex={-1}
-        className="flex scroll-mt-16 items-baseline gap-2 px-0.5 pb-3 text-[22px] font-bold leading-7 text-ink outline-none lg:text-[17px] lg:leading-6"
+        data-glide={`board-${lane}`}
+        className="-mx-2 flex scroll-mt-14 items-baseline gap-2 rounded-control px-2.5 py-1.5 text-[22px] font-bold leading-7 text-ink outline-none lg:text-[17px] lg:leading-6"
       >
-        {words.lanes[lane]} <span className="num text-[15px] font-normal text-ink-3">{count}</span>
+        {words.lanes[lane]}
+        <Count n={count} />
       </h2>
-      {rows.length > 0 ? (
-        <ol ref={list} className="grid gap-3.5">
-          {rows.map((entry) => (
+      {any ? (
+        <ol ref={list} className="mt-1.5 grid gap-3.5">
+          {entries.slice(0, shown).map((entry) => (
             <Card key={entry.thing.id} entry={entry} kept={isKept(entry)} today={today} locale={locale} {...actions} />
           ))}
         </ol>
       ) : (
-        <p className="rounded-card px-5 py-[18px] text-[15px] leading-[22px] text-ink-3 ring-1 ring-inset ring-line">{also ?? words.none[lane]}</p>
+        <p data-glide={`none-${lane}`} className="mt-1.5 rounded-card px-5 py-[18px] text-[15px] leading-[22px] text-ink-3 ring-1 ring-inset ring-line">
+          {also ?? words.none[lane]}
+        </p>
       )}
-      {rows.length > 0 && also && <p className="num mt-3.5 px-0.5 text-[13px] leading-[18px] text-ink-3">{also}</p>}
-      {more > 0 && (
-        <button
-          type="button"
-          onClick={() => {
-            revealFrom(rows.length);
-            setLimit(limit + MORE);
-          }}
-          className={`${TEXT_BUTTON} mt-2 px-0.5`}
-        >
-          {words.more(more)} <Icon name="chevronDown" size={16} />
-        </button>
+      {any && also && (
+        <p data-glide={`also-${lane}`} className="num mt-3.5 px-0.5 text-[13px] leading-[18px] text-ink-3">
+          {also}
+        </p>
       )}
+      {more && <div data-glide={`more-${lane}`}>{more}</div>}
     </section>
   );
 }
 
-/** What the columns hold, on a phone, where they stand one under another: a press goes to one. */
-function Overview({ counts, words }: { counts: Record<Lane, number> | null; words: TrackingWords }) {
-  const goTo = (lane: Lane) => {
-    const heading = document.getElementById(`board-${lane}`);
-    heading?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-    heading?.focus({ preventScroll: true });
+/** How many, where there are any; it rolls as they come and go. */
+export const Count = ({ n }: { n: number }) =>
+  n > 0 && (
+    <Swap id={n} roll className="num text-[15px] font-normal text-ink-3">
+      {n}
+    </Swap>
+  );
+
+/** Where the columns begin, on a phone, where they stand one under another: a press goes to one. */
+function Overview({ counts, words }: { counts: Record<Lane, number>; words: TrackingWords }) {
+  const filled = LANES.filter((lane) => counts[lane] > 0);
+  if (filled.length < 2) return null;
+  const lead = (lane: Lane) => {
+    const heading = document.getElementById(`board-${lane}`)!;
+    goTo(heading);
+    heading.focus({ preventScroll: true });
+    point(heading);
   };
   return (
-    <fieldset aria-label={words.byState} className="mb-7 grid min-w-0 grid-cols-2 gap-2 lg:hidden">
-      {LANES.map((lane) => (
+    <fieldset aria-label={words.byState} className="mb-5 grid min-w-0 grid-cols-2 gap-2 lg:hidden">
+      {filled.map((lane) => (
         <button
           key={lane}
           type="button"
-          disabled={!counts?.[lane]}
-          onClick={() => goTo(lane)}
-          className={`press flex min-h-[52px] items-center justify-between gap-2 rounded-[14px] bg-bg-sunk px-4 text-left text-[17px] leading-[22px] ${counts?.[lane] ? "font-semibold text-ink" : "text-ink-3"}`}
+          data-glide={`to-${lane}`}
+          onClick={() => lead(lane)}
+          className="press flex min-h-[52px] items-center justify-between gap-2 rounded-[14px] bg-bg-sunk px-4 text-left text-[17px] font-semibold leading-[22px] text-ink"
         >
-          {words.lanes[lane]} {counts && <span className="num">{counts[lane]}</span>}
+          {words.lanes[lane]}
+          <Count n={counts[lane]} />
         </button>
       ))}
     </fieldset>
   );
 }
 
-const COLUMNS = "grid grid-cols-[minmax(0,1fr)] gap-y-8 lg:grid-cols-2 lg:items-start lg:gap-6 xl:grid-cols-4";
+const COLUMNS = "grid grid-cols-[minmax(0,1fr)] gap-y-7 lg:grid-cols-2 lg:items-start lg:gap-6 xl:grid-cols-4";
 const Bar = ({ className }: { className: string }) => <i className={`block rounded-[7px] bg-bg-sunk ${className}`} />;
 
 /** The board while nothing has been read yet. `count`: how many are tracked, once that is known. */
-export function BoardWaiting({ count = 0, locale }: { count?: number; locale: Locale }) {
+export function BoardWaiting({ count = LANES.length, locale }: { count?: number; locale: Locale }) {
   const words = trackingWords(locale);
   return (
     <div aria-busy="true" data-board-waiting="">
       <p role="status" className="sr-only">
         {words.reading}
       </p>
-      {count >= OVERVIEW_FROM && <Overview counts={null} words={words} />}
       <div aria-hidden="true" className={COLUMNS}>
-        {LANES.map((lane) => (
+        {LANES.map((lane, at) => (
           <div key={lane} className={lane === "changed" ? "" : "max-lg:hidden"}>
-            <Bar className="mb-[17px] mt-1.5 h-[17px] w-24 lg:hidden" />
-            <p className="px-0.5 pb-3 text-[17px] font-bold leading-6 text-ink max-lg:hidden">{words.lanes[lane]}</p>
+            <Bar className="mb-[17px] mt-3 h-[17px] w-24 lg:hidden" />
+            <p className="px-0.5 pb-3 pt-1.5 text-[17px] font-bold leading-6 text-ink max-lg:hidden">{words.lanes[lane]}</p>
             <div className="grid gap-3.5">
-              {[0, 1].map((n) => (
-                <div key={n} className="card grid gap-3 px-[18px] pb-[22px] pt-[22px]">
-                  <Bar className="h-[14px] w-[86%]" />
-                  <Bar className="h-[14px] w-3/5" />
-                  <Bar className="mt-1 h-16 !rounded-tile" />
-                  <Bar className="h-[10px] w-1/2" />
-                </div>
-              ))}
+              {[at, at + LANES.length]
+                .filter((n) => n < count)
+                .map((n) => (
+                  <div key={n} className="card grid gap-3 px-[18px] pb-[22px] pt-[22px]">
+                    <Bar className="h-[14px] w-[86%]" />
+                    <Bar className="h-[14px] w-3/5" />
+                    <Bar className="mt-1 h-16 !rounded-tile" />
+                    <Bar className="h-[10px] w-1/2" />
+                  </div>
+                ))}
             </div>
           </div>
         ))}
@@ -373,11 +411,11 @@ export function BoardWaiting({ count = 0, locale }: { count?: number; locale: Lo
 }
 
 /** Nothing tracked: a way that has not begun, and where to begin one. */
-function Nothing({ words, locale }: { words: TrackingWords; locale: Locale }) {
+function Nothing({ words, locale, className }: { words: TrackingWords; locale: Locale; className: string }) {
   const behind = [58, 46, 54, 40],
     ahead = [30, 24, 20];
   return (
-    <section className="mx-auto max-w-[520px] pb-10 pt-8 text-center" data-board-empty="">
+    <section className={`mx-auto max-w-[520px] pb-10 pt-8 text-center ${className}`} data-board-empty="" data-glide="none">
       <svg aria-hidden="true" width="168" height="84" viewBox="0 0 168 84" className="mx-auto mb-5">
         <g fill="var(--bead)">
           {behind.map((y, i) => (
@@ -402,39 +440,36 @@ function Nothing({ words, locale }: { words: TrackingWords; locale: Locale }) {
   );
 }
 
-/** A card moves to another column in front of the reader, where the browser can show it moving. */
-function moving(board: HTMLElement | null, change: () => void) {
-  const doc = document as Document & { startViewTransition?: (update: () => void) => { finished: Promise<unknown> } };
-  if (!board || !doc.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return change();
-  board.dataset.moving = "";
-  doc
-    .startViewTransition(() => flushSync(change))
-    .finished.catch(() => {})
-    .finally(() => delete board.dataset.moving);
-}
-
 export function Board({
   board,
   query,
   locale,
-  say,
-  onError,
 }: {
   board: BoardState;
   /** What the reader is looking for among them; empty for all of them. */
   query: string;
   locale: Locale;
-  say: (text: string) => void;
-  onError: (message: string | null) => void;
 }) {
-  const words = trackingWords(locale);
+  const words = trackingWords(locale),
+    { undo } = wordsFor(locale);
+  const say = useSay();
   const root = useRef<HTMLDivElement>(null);
   const today = beijingDate(new Date());
   const { tracked, isKept } = board;
+  const read = tracked.length > 0;
+  const waited = useTurned(board.first ? "" : read ? "read" : "unread") ? "fade-in" : "";
   const columns = lanes(query ? tracked.filter((entry) => matches(entry, query)) : tracked);
   const counts = Object.fromEntries(LANES.map((lane) => [lane, columns[lane].filter(isKept).length])) as Record<Lane, number>;
   const dueToo = dueAmong(columns.changed.filter(isKept));
   const alsoDue = dueToo && words.alsoDue(dueToo.count, spanLabel(dueToo.nearest.day!, today, locale === "en"));
+  const partly = read && board.failed.length > 0;
+  useStanding(
+    partly
+      ? board.busy
+        ? { text: words.reading }
+        : { text: words.partlyFailed(board.failed.length), alert: true, action: { label: words.retry, act: board.retry } }
+      : null,
+  );
 
   // The card that was pressed has left its column: the keyboard goes on to the one that took its place. In that very
   // update, for the reason given in lib/reveal.ts.
@@ -451,82 +486,82 @@ export function Board({
     if (document.activeElement !== next) root.current?.querySelector<HTMLElement>("[data-tracked] a[href]")?.focus({ preventScroll: true });
   });
 
+  const refused = (result: SaveResult) => {
+    if (!result.ok) say(storeMessage(result.message, locale), { alert: true });
+    return !result.ok;
+  };
   const onDone = (entry: Tracked) => {
-    const undo = entry.lane === "done",
-      index = columns[entry.lane].indexOf(entry);
-    moving(root.current, () => {
-      // Noted as the card goes: the browser first takes a picture of the board, and the page may be drawn again meanwhile.
-      left.current = { lane: entry.lane, index };
-      setDone(
-        entry.refs.map((ref) => ref.id),
-        undo ? null : placeOf(entry.thing.developments),
-      );
+    const ids = entry.refs.map((ref) => ref.id),
+      back = placesNow(ids),
+      done = entry.lane === "done";
+    left.current = { lane: entry.lane, index: columns[entry.lane].indexOf(entry) };
+    glide(savedPage(), () => setDone(ids, done ? null : placeOf(entry.thing.developments)), entry.thing.id);
+    say(done ? words.movedBack : words.movedToDone, { action: { label: undo, act: () => glide(savedPage(), back, entry.thing.id) } });
+  };
+  const onKeep = (entry: Tracked) => {
+    const again = () => refused(putBack(entry.refs));
+    if (!isKept(entry)) return again() || say(keepWords(locale).tracked);
+    if (!refused(removeAll(entry.refs))) say(keepWords(locale).notTracked, { action: { label: undo, act: again } });
+  };
+  const { gone } = board;
+  const onRemove = () => {
+    glide(savedPage(), () => {
+      if (!refused(removeAll(gone))) say(words.removed(gone.length), { action: { label: undo, act: () => glide(savedPage(), () => refused(putBack(gone))) } });
     });
-    say(undo ? words.movedBack : words.movedToDone);
   };
-  const report = (results: SaveResult[]) => {
-    const failed = results.find((result) => !result.ok);
-    onError(failed && !failed.ok ? failed.message : null);
-  };
-  const onTrack = (entry: Tracked) => report(entry.refs.map(({ id, type }) => (isKept(entry) ? removeStar(id, type) : toggleStar({ id, type }))));
 
-  if (!board.refs.length && !tracked.length) return <Nothing words={words} locale={locale} />;
+  if (!board.refs.length && !read) return <Nothing words={words} locale={locale} className={waited} />;
   if (board.first) return <BoardWaiting count={board.refs.length} locale={locale} />;
+  const found = LANES.some((lane) => columns[lane].length);
   return (
-    <div ref={root} data-board="">
-      {board.gone.length > 0 && (
-        <Banner role="status" data-board-gone={board.gone.length}>
-          {words.gone(board.gone.length)}
-          <button type="button" onClick={() => report(board.gone.map(({ id, type }) => removeStar(id, type)))} className={BANNER_BUTTON}>
+    <div key={read ? "read" : "unread"} ref={root} data-board="" className={waited}>
+      {gone.length > 0 && (
+        <Banner role="status" data-board-gone={gone.length} data-glide="gone">
+          {words.gone(gone.length)}
+          <button type="button" onClick={onRemove} className={BANNER_BUTTON}>
             {words.remove}
           </button>
         </Banner>
       )}
-      {!tracked.length ? (
+      {!read ? (
         board.failed.length > 0 && (
-          <div role="alert" data-board-failed={board.failed.length} className="card max-w-[760px] px-5 py-4 lg:px-6 lg:py-5">
-            <p className="text-[17px] font-semibold leading-6 text-ink">{words.failed}</p>
-            <p className="mt-1 text-[15px] leading-[22px] text-ink-3">{words.failedText(board.failed.length)}</p>
-            <button type="button" onClick={board.retry} className={`${TEXT_BUTTON} mt-1`}>
-              {words.retry}
-            </button>
+          <div data-board-failed={board.failed.length} className="max-w-[760px]">
+            <Said
+              alert
+              title={words.failed}
+              action={
+                <button type="button" disabled={board.busy} data-waiting={board.busy} onClick={board.retry} className={`${TEXT_BUTTON} waiting`}>
+                  {words.retry}
+                </button>
+              }
+            >
+              {words.failedText(board.failed.length)}
+            </Said>
           </div>
         )
+      ) : query && !found ? (
+        <p role="status" className="py-6 text-[17px] leading-7 text-ink-2">
+          {words.notFound(query)}
+        </p>
       ) : (
         <>
-          {board.failed.length > 0 && (
-            <Banner role="alert" data-board-failed={board.failed.length}>
-              {words.partlyFailed(board.failed.length)}
-              <button type="button" onClick={board.retry} className={BANNER_BUTTON}>
-                {words.retry}
-              </button>
-            </Banner>
-          )}
-          {query && !LANES.some((lane) => columns[lane].length) ? (
-            <p role="status" className="py-6 text-[17px] leading-7 text-ink-2">
-              {words.notFound(query)}
-            </p>
-          ) : (
-            <>
-              {Math.max(tracked.length, board.refs.length) >= OVERVIEW_FROM && <Overview counts={counts} words={words} />}
-              <div className={COLUMNS}>
-                {LANES.map((lane) => (
-                  <Column
-                    key={lane}
-                    lane={lane}
-                    entries={columns[lane]}
-                    count={counts[lane]}
-                    also={lane === "soon" ? alsoDue : null}
-                    isKept={isKept}
-                    today={today}
-                    locale={locale}
-                    onDone={onDone}
-                    onTrack={onTrack}
-                  />
-                ))}
-              </div>
-            </>
-          )}
+          {tracked.length >= OVERVIEW_FROM && <Overview counts={counts} words={words} />}
+          <div className={COLUMNS}>
+            {LANES.map((lane) => (
+              <Column
+                key={lane}
+                lane={lane}
+                entries={columns[lane]}
+                count={counts[lane]}
+                also={lane === "soon" ? alsoDue : null}
+                isKept={isKept}
+                today={today}
+                locale={locale}
+                onDone={onDone}
+                onKeep={onKeep}
+              />
+            ))}
+          </div>
         </>
       )}
     </div>

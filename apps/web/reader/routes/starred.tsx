@@ -5,19 +5,21 @@
 // open the board, `?k=item` the articles. READER_IMPL=old:starred brings back the old page (app/routes/starred.tsx).
 import { useEffect, useState } from "react";
 import { data, type ShouldRevalidateFunctionArgs, useLocation } from "react-router";
+import { useEntrance } from "../../app/lib/hydration.ts";
 import { useStarred } from "../../app/lib/local-state.ts";
 import { PillTabs } from "../feed/ui.tsx";
 import { feedWords } from "../feed/words.ts";
 import { localeOf } from "../i18n/locale.ts";
-import { useToast } from "../parts/toast.tsx";
+import { Settle } from "../parts/motion.tsx";
 import { useEntryState } from "../lib/entry-state.ts";
 import { pageMeta, siteAddress } from "../lib/meta.ts";
 import { Articles, ArticlesWaiting } from "../saved/articles.tsx";
 import { Backup } from "../saved/backup.tsx";
+import { useTurned } from "../saved/fresh.ts";
 import { savedArticles } from "../saved/list.ts";
-import { savedWords, storeMessage } from "../saved/words.ts";
+import { savedWords } from "../saved/words.ts";
 import { Icon } from "../shell/icons.tsx";
-import { Board, BoardHeadline, BoardWaiting, FIND_FROM, useBoard } from "../tracking/board.tsx";
+import { Board, BoardHeadline, BoardWaiting, Count, FIND_FROM, useBoard } from "../tracking/board.tsx";
 import { trackingWords } from "../tracking/words.ts";
 import type { Route } from "./+types/starred";
 
@@ -47,8 +49,9 @@ export default function Starred() {
   const locale = localeOf(location.pathname);
   const words = trackingWords(locale);
   const saved = useStarred();
-  // The saved list lives in the browser: until the page is alive there, nothing is known about it.
-  const [alive, setAlive] = useState(false);
+  // The saved list lives in the browser: until the page is alive there, nothing is known about it. Met on the way through
+  // the site it is alive at once: coming back to it finds it as long as it was, and so the place on it.
+  const [alive, setAlive] = useState(useEntrance());
   useEffect(() => setAlive(true), []);
   const asked = new URLSearchParams(location.search).get("k");
   const articles = savedArticles(saved).length;
@@ -57,24 +60,32 @@ export default function Starred() {
   const onArticles = asked === "saved" || asked === "item" || (!onBoard && articles > 0 && articles === saved.length);
   const board = useBoard(alive && !onArticles);
   const [query, setQuery] = useEntryState("find", "");
-  const [error, setError] = useState<string | null>(null);
-  const [toast, say] = useToast();
-  const count = (n: number) => alive && <span className="num font-normal text-ink-3">{n}</span>;
   const waiting = !alive || (!onArticles && board.first && board.refs.length > 0);
+  const shown = onArticles ? "articles" : "stories";
+  const turned = useTurned(shown);
+  const head = waiting ? "waiting" : shown;
+  const told = useTurned(head);
   return (
-    <article data-saved="" className="grid grid-cols-[minmax(0,1fr)] gap-y-5 pb-12 lg:grid-cols-[minmax(0,1fr)_auto_auto] lg:items-center lg:gap-x-2.5">
-      <h1 data-page-title="" className="pt-3 text-[34px] font-bold leading-[43px] text-ink lg:col-span-3 lg:pb-1 lg:pt-1">
-        {waiting ? (
-          <>
-            <span className="sr-only">{words.title}</span>
-            <i aria-hidden="true" className="my-1 block h-[35px] w-[88%] rounded-[10px] bg-bg-sunk lg:w-[560px]" />
-          </>
-        ) : onArticles ? (
-          savedWords(locale).headline
-        ) : (
-          <BoardHeadline board={board} locale={locale} />
-        )}
-      </h1>
+    <article
+      data-saved=""
+      className="relative grid grid-cols-[minmax(0,1fr)] gap-y-5 pb-12 lg:grid-cols-[minmax(0,1fr)_auto_auto] lg:items-center lg:gap-x-2.5"
+    >
+      <Settle id={`${head} ${Object.values(board.says)}`} className="lg:col-span-3">
+        <h1 data-page-title="" className="pt-3 text-[34px] font-bold leading-[43px] text-ink lg:pb-1 lg:pt-1">
+          <span key={head} className={`block ${told ? "fade-in" : ""}`}>
+            {waiting ? (
+              <>
+                <span className="sr-only">{words.title}</span>
+                <i aria-hidden="true" className="my-1 block h-[35px] w-[88%] rounded-[10px] bg-bg-sunk lg:w-[560px]" />
+              </>
+            ) : onArticles ? (
+              savedWords(locale).headline
+            ) : (
+              <BoardHeadline board={board} locale={locale} />
+            )}
+          </span>
+        </h1>
+      </Settle>
       <PillTabs
         size="lg"
         stretch
@@ -84,7 +95,7 @@ export default function Starred() {
             to: "/starred?k=story",
             label: (
               <>
-                {words.tracked} {count(board.count)}
+                {words.tracked} {alive && <Count n={board.count} />}
               </>
             ),
           },
@@ -93,12 +104,12 @@ export default function Starred() {
             to: "/starred?k=saved",
             label: (
               <>
-                {words.articles} {count(articles)}
+                {words.articles} {alive && <Count n={articles} />}
               </>
             ),
           },
         ]}
-        active={!alive && asked === null ? "" : onArticles ? "articles" : "stories"}
+        active={!alive && asked === null ? "" : shown}
         layoutId="saved-tab"
         label={words.tabs}
         locale={locale}
@@ -118,12 +129,7 @@ export default function Starred() {
           />
         </label>
       )}
-      <div className="lg:col-span-3">
-        {error && (
-          <p role="alert" className="mb-4 text-[15px] leading-[22px] text-hot">
-            {storeMessage(error, locale)}
-          </p>
-        )}
+      <div key={shown} className={`lg:col-span-3 ${turned ? "fade-in" : ""}`}>
         {!alive ? (
           onArticles ? (
             <ArticlesWaiting />
@@ -133,11 +139,10 @@ export default function Starred() {
         ) : onArticles ? (
           <Articles locale={locale} />
         ) : (
-          <Board board={board} query={query.trim()} locale={locale} say={say} onError={setError} />
+          <Board board={board} query={query.trim()} locale={locale} />
         )}
       </div>
       <Backup count={alive ? saved.length : null} locale={locale} className="mt-4 lg:col-start-3 lg:row-start-2 lg:mt-0" />
-      {toast}
     </article>
   );
 }
