@@ -145,4 +145,14 @@ test("a long report that changes while it is read stands as it is until there is
   await page.clock.runFor(1000);
   await expect(later).toBeInViewport();
   assert.ok(Math.abs((await later.boundingBox())!.y - before) < 1, "and nothing moves as the new comes");
+  // Something in what stands may have been taken down: where the new cannot be read to its end, the old goes all the same.
+  await page.unroute(next);
+  await page.route(next, (route) => route.abort());
+  state = "-newer";
+  await page.clock.fastForward("05:01");
+  await expect(later).toHaveCount(0);
+  await expect(page.getByText(report.groups[0]!.documents[0]!.policy.title).first()).toBeVisible();
+  await page.unroute(next);
+  await page.clock.fastForward("01:00");
+  await expect(later).toHaveCount(1);
 });

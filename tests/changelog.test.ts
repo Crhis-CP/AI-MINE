@@ -392,19 +392,19 @@ test("entries keep to the standard's length: ordinary ones 1–3 lines, major up
 
 test("a changelog film's own words read as reader copy: no technical words, each scene's change kept short", async () => {
   // Scene texts tell readers what changed, in place of entry lines (TASK-0367), so they meet the same wording rule.
+  // The rule and the length are those of the Chinese, which the Owner's standard is about.
+  type Said = { zh: string; en: string };
   const films = new URL("../apps/web/reader/changelog/films/", import.meta.url);
   const dirs = readdirSync(films, { withFileTypes: true }).filter((entry) => entry.isDirectory());
   assert.ok(dirs.length >= 1);
   for (const dir of dirs) {
     // Imported by address so the type check of tests/ does not pull in the web app's own types.
-    const module: Record<string, { title: string; scenes: Array<{ heading: string; text?: string }> }> = await import(
-      new URL(`${dir.name}/script.ts`, films).href
-    );
+    const module: Record<string, { title: Said; scenes: Array<{ heading: Said; text?: Said }> }> = await import(new URL(`${dir.name}/script.ts`, films).href);
     for (const script of Object.values(module)) {
-      const words = [script.title, ...script.scenes.flatMap((scene) => [scene.heading, ...(scene.text ? [scene.text] : [])])];
+      const words = [script.title, ...script.scenes.flatMap((scene) => [scene.heading, ...(scene.text ? [scene.text] : [])])].map(({ zh }) => zh);
       assert.equal(readerWordingProblem(words), null, dir.name);
       for (const scene of script.scenes)
-        if (scene.text) assert.ok([...scene.text].length <= 45, `${dir.name} ${scene.heading}: ${[...scene.text].length} characters`);
+        if (scene.text) assert.ok([...scene.text.zh].length <= 45, `${dir.name} ${scene.heading.zh}: ${[...scene.text.zh].length} characters`);
     }
   }
 });

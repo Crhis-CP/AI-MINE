@@ -33,7 +33,8 @@ function inPlace(box: Element, change: () => void) {
  * `first` and all that follows it, asked for at `path`; `failed` while a part is missing, which is then tried again.
  * Put `box` round what is drawn of it, and `data-stays` on what stands in it one after another. An answer about
  * something else than the page has means that it has moved on: the page is then read afresh, and what was read before
- * stands until there is as much of the new.
+ * stands while as much of the new is being read. Where that fails it goes at once, for something in it may have been
+ * taken down.
  */
 export function useWhole<T extends { version: string; next: string | null }>(
   path: string,
@@ -47,7 +48,7 @@ export function useWhole<T extends { version: string; next: string | null }>(
   const { revalidate } = useRevalidator();
   const box = useRef<HTMLDivElement>(null);
   const last = useRef(here);
-  const behind = last.current.path === path && here.whole.next !== null && here.parts < last.current.parts;
+  const behind = !failed && last.current.path === path && here.whole.next !== null && here.parts < last.current.parts;
   useLayoutEffect(() => {
     if (!behind) last.current = here;
   });
@@ -76,7 +77,7 @@ export function useWhole<T extends { version: string; next: string | null }>(
       inPlace(box.current!, () => setHere({ path, whole: join(here.whole, part, view), parts: here.parts + 1 }));
     };
     ask().catch(() => {
-      if (!leaving.signal.aborted) setFailed(true);
+      if (!leaving.signal.aborted) inPlace(box.current!, () => setFailed(true));
     });
     return () => leaving.abort();
   }, [path, next, version, attempt]);
