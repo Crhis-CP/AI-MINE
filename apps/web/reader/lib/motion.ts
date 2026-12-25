@@ -96,6 +96,8 @@ export function track(area: Element | null, first?: string): () => void {
         marked.removeAttribute("data-glide");
         marked.removeAttribute("data-item-id");
       }
+      // Its margins are in the place measured already.
+      el.style.margin = "0";
       ghost.append(el);
       area.append(ghost);
       const gone = () => ghost.remove();
