@@ -1,6 +1,5 @@
 import { SITE } from "@amp/industry/site";
-import { Suspense, useEffect } from "react";
-import { motion } from "motion/react";
+import { Suspense, useEffect, useLayoutEffect, useRef } from "react";
 import { redirect, Await, NavLink, Outlet, useLocation, useNavigation, type ShouldRevalidateFunction } from "react-router";
 import type { Route } from "./+types/layout";
 import { Wordmark } from "../../shared/Logo.tsx";
@@ -90,6 +89,22 @@ export function NavCount({ value, className }: { value: number | null | undefine
   return typeof value === "number" && value > 0 ? <span className={className}>{value}</span> : null;
 }
 
+let lastTop: number | undefined;
+/** The gold ground under the open page's name. It glides there from the name it was under before. */
+function NavGround() {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const from = lastTop === undefined ? 0 : lastTop - el.getBoundingClientRect().top;
+    if (from && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+      el.animate([{ transform: `translateY(${from}px)` }, {}], { duration: 260, easing: "cubic-bezier(0.25, 1, 0.5, 1)" });
+    return () => {
+      lastTop = el.getBoundingClientRect().top;
+    };
+  }, []);
+  return <span ref={ref} className="admin-nav-on absolute inset-0 rounded-control" />;
+}
+
 function NavItem({ item, counts, countsKey, pathname }: { item: NavEntry; counts: Promise<Counts | null>; countsKey: string; pathname: string }) {
   const active = navActive(pathname, item);
   return (
@@ -97,13 +112,7 @@ function NavItem({ item, counts, countsKey, pathname }: { item: NavEntry; counts
       <span
         className={`relative flex items-center justify-between rounded-control px-3 py-[7px] text-[13.5px] transition-colors ${active ? "font-medium text-ink" : "text-ink-3 hover:text-ink"}`}
       >
-        {active && (
-          <motion.span
-            layoutId="admin-nav"
-            className="admin-nav-on absolute inset-0 rounded-control"
-            transition={{ type: "spring", stiffness: 520, damping: 38 }}
-          />
-        )}
+        {active && <NavGround />}
         <span className="relative">{item.label}</span>
         {item.count && (
           <Suspense key={countsKey} fallback={null}>

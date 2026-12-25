@@ -57,3 +57,40 @@
   background: linear-gradient(90deg, transparent, rgba(246, 212, 138, 0.55), transparent);
   pointer-events: none;
 }
+
+/* What comes over the page comes up softly and fades out before it goes (parts/leaving.tsx, LEAVE_MS). */
+.dialog-veil,
+.dialog-card,
+.toast-room {
+  transition: 200ms var(--ease-out-quart);
+  transition-property: opacity, translate, scale, grid-template-rows;
+}
+/* A message opens its own room at the foot of the page, so the ones above it glide up, and closes it when it goes. */
+.toast-room {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+.toast-room[data-leaving] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+[data-leaving] > .dialog-veil {
+  opacity: 0;
+}
+[data-leaving] .dialog-card {
+  translate: 0 10px;
+  scale: 0.98;
+}
+@starting-style {
+  .dialog-veil {
+    opacity: 0;
+  }
+  .dialog-card {
+    translate: 0 16px;
+    scale: 0.98;
+  }
+  .toast-room {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}

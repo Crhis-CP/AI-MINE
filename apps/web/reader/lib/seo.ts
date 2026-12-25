@@ -2,8 +2,8 @@
 // and wording come from the industry pack (industry/site.ts); its address from SITE_URL.
 import type { MetaDescriptor } from "react-router";
 import { SITE } from "@amp/industry/site";
+import { SITE_DESCRIPTION_EN } from "./meta.ts";
 import { basePath, localeOf, localizedPath, trFor, type Locale } from "../i18n/index.ts";
-import { LOGO_PATH } from "../../shared/icon-links.ts";
 
 /**
  * The site's address: SITE_URL while rendering on the server (what crawlers and share previews read),
@@ -16,9 +16,6 @@ export function siteUrl(): string {
 
 const HOME_TITLE = SITE.homeTitle;
 const SITE_DESCRIPTION = SITE.description;
-/** The English interface's description in search results (TASK-0590). */
-export const SITE_DESCRIPTION_EN =
-  "AI-MINE follows global metal mining: companies and projects, markets and technology, laws and policies by country, and metal prices, with story timelines and daily, weekly and monthly reports.";
 
 /**
  * The language of the page being rendered (TASK-0590, Owner 2026-11-08: readers worldwide should find the site in
@@ -60,18 +57,6 @@ interface PageMetaInput {
   nofollow?: boolean;
   type?: "website" | "article";
   jsonLd?: Record<string, unknown> | Array<Record<string, unknown>>;
-}
-
-/**
- * A list page's own address (canonical, og:url) from the filters it applied: tracking and unknown
- * parameters (`?from=timeline`, `utm_*`) never become part of it. The page caches keep one copy across
- * such parameters, so the address in that copy must not depend on them either.
- */
-export function listPath(path: string, params: Record<string, string | number | null | undefined>): string {
-  const sp = new URLSearchParams();
-  for (const [k, v] of Object.entries(params)) if (v !== null && v !== undefined && v !== "") sp.set(k, String(v));
-  const qs = sp.toString();
-  return qs ? `${path}?${qs}` : path;
 }
 
 /** "Title · Site", with the name readers see in tabs and search results. */
@@ -133,34 +118,6 @@ export function pageMeta(input: PageMetaInput): MetaDescriptor[] {
     );
   if (input.jsonLd) tags.push({ "script:ld+json": input.jsonLd });
   return tags;
-}
-
-export function organizationLd() {
-  const base = siteUrl();
-  const founder = SITE.organization.founder;
-  return {
-    "@context": "https://schema.org",
-    "@type": "Organization",
-    name: SITE.webName,
-    alternateName: SITE.organization.name,
-    url: base,
-    logo: `${base}${LOGO_PATH}`,
-    ...(founder
-      ? {
-          founder: {
-            "@type": "Person",
-            name: founder.name,
-            ...(founder.description ? { description: founder.description } : {}),
-            ...(founder.url ? { sameAs: [founder.url] } : {}),
-          },
-        }
-      : {}),
-  };
-}
-
-/** The site's name for search results, on the home page (the Chinese name as its alternate): its url is the canonical home address. */
-export function websiteLd() {
-  return { "@context": "https://schema.org", "@type": "WebSite", name: SITE.webName, alternateName: SITE.name, url: `${siteUrl()}/` };
 }
 
 export function breadcrumbLd(items: Array<{ name: string; path: string }>) {

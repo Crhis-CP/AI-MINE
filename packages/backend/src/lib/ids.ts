@@ -1,11 +1,12 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { init } from "@paralleldrive/cuid2";
+import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 
-// 25 lowercase alphanumerics starting with a letter (cuid2): matches ^[a-zA-Z0-9_-]{1,80}$.
-const cuid25 = init({ length: 25 });
+const LETTERS = "abcdefghijklmnopqrstuvwxyz0123456789";
 
+/** 25 lowercase letters and digits, a letter first: matches ^[a-zA-Z0-9_-]{1,80}$. */
 export function newArticleId(): string {
-  return cuid25();
+  let id = LETTERS[randomInt(26)]!;
+  while (id.length < 25) id += LETTERS[randomInt(36)];
+  return id;
 }
 
 export function newUuid(): string {

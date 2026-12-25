@@ -2,7 +2,7 @@
 // about two thousand. <folder> gets apps/dist and the three entries that start from it, to be laid over the sources, which
 // stay: scripts, prompts, fonts and the parsing thread are read from there.
 //   node scripts/bundle.ts <folder>      after npm run build --workspace @amp/web
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { build, type Plugin } from "rolldown";
 
@@ -24,7 +24,7 @@ const addresses: Plugin = {
   },
 };
 
-await build({
+const { output } = await build({
   cwd: ROOT,
   input: PROGRAMS,
   platform: "node",
@@ -38,6 +38,16 @@ await build({
   checks: { eval: false, ineffectiveDynamicImport: false, moduleLevelDirective: false },
   output: { dir: path.resolve(folder, "apps/dist"), format: "esm", cleanDir: true, comments: false, entryFileNames: "[name].js" },
 });
+// The image leaves out the libraries that only the pages use, so what is in the files brings its licence.
+const libraries = new Set(
+  output.flatMap((chunk) => ("moduleIds" in chunk ? chunk.moduleIds.map((id) => /^.*\/node_modules\/(?:@[^/]+\/)?[^/]+/.exec(id)?.[0] ?? "") : [])),
+);
+const licences = [...libraries].filter(Boolean).flatMap((library) =>
+  readdirSync(library)
+    .filter((name) => /^licen[cs]e/i.test(name))
+    .map((name) => `## ${library.slice(library.lastIndexOf("node_modules/") + 13)}\n\n${readFileSync(path.join(library, name), "utf8").trim()}\n`),
+);
+writeFileSync(path.resolve(folder, "apps/dist/licences.md"), licences.sort().join("\n"));
 for (const [name, entry] of Object.entries(PROGRAMS)) {
   const file = path.resolve(folder, entry);
   mkdirSync(path.dirname(file), { recursive: true });

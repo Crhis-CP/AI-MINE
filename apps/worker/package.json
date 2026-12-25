@@ -8,8 +8,6 @@
   },
   "dependencies": {
     "@amp/backend": "*",
-    "@amp/contracts": "*",
-    "@amp/industry": "*",
     "pg-boss": "12.34.0",
     "@amp/site": "*"
   }
