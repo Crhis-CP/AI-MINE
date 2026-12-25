@@ -20,6 +20,17 @@ test("passwords, malformed files and capacity failures settle without poisoning 
   assert.match(await readPdfText(textPdf("Next source remains readable.")), /Next source remains readable/);
 });
 
+test("a reader that cannot be started is one file not read, and the worker goes on", async () => {
+  const node = process.execPath;
+  process.execPath = "/nowhere/node";
+  try {
+    await assert.rejects(readPdfText(textPdf("Not read.")), /未完成/);
+  } finally {
+    process.execPath = node;
+  }
+  assert.match(await readPdfText(textPdf("Read again.")), /Read again/);
+});
+
 test("timeout terminates its parser and releases the serialized reader", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   try {

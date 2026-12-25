@@ -146,7 +146,10 @@ export function databaseConfig(processRole: ProcessRole, env: Environment = proc
 
 // Match the transitional backend's numeric parsing, pooling and prepared-statement behaviour.
 const numberType = (oid: number) => ({ to: oid, from: [oid], serialize: (value: unknown) => String(value), parse: (value: string) => Number(value) });
-/** A statement that runs away, or a transaction left open, gives its connection back: past any page, any batch. */
+/**
+ * Past any page, any batch. A statement that runs away fails, and its connection is free again. A transaction left open
+ * is cut off with its connection, which the driver does not survive: the process ends and is started again.
+ */
 const LIMITS = {
   api: { statement_timeout: 60_000, idle_in_transaction_session_timeout: 300_000 },
   worker: { statement_timeout: 900_000, idle_in_transaction_session_timeout: 900_000 },

@@ -162,10 +162,10 @@ type PasswordRow = {
   temporary_expires_at: Date | null;
   temporary_used_at: Date | null;
 };
-export async function namedPasswordLogin(loginName: string, password: string, returnTo: string, userAgent: string | undefined, source: string) {
+export async function namedPasswordLogin(loginName: string, password: string, returnTo: string, userAgent: string | undefined, source: string, known = false) {
   const submitted = AccountLoginName.safeParse(loginName);
   const name = submitted.success ? submitted.data : "invalid-login-name";
-  await consumeAccountAttempt("login", name, source);
+  await consumeAccountAttempt("login", name, source, known);
   const [stored] = await sql<
     PasswordRow[]
   >`SELECT user_id,login_name,password_hash,credential_revision,one_use,temporary_expires_at,temporary_used_at FROM identity.password_accounts WHERE login_name=${name}`;

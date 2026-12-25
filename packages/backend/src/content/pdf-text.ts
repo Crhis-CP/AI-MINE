@@ -26,7 +26,8 @@ export function readPdfText(bytes: Uint8Array): Promise<string> {
           if (said.error === "PasswordException") reject(new PdfPasswordRequired("PDF需要密码，不能直接读取"));
           else reject(new Error(said.error === "PdfCapacity" ? "PDF超过本地文字读取容量" : "PDF文字读取未完成"));
         });
-        reader.once("error", () => reject(new Error("PDF文字读取未完成")));
+        // Not once: a reader that could not be started says so, and then again when the file is sent to it.
+        reader.on("error", () => reject(new Error("PDF文字读取未完成")));
         reader.once("exit", () => reject(new Error("PDF文字读取进程已退出")));
         reader.send(bytes);
       });

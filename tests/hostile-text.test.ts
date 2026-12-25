@@ -3,12 +3,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseRobots } from "../packages/backend/src/acquisition/robots.ts";
-import { readable } from "../packages/backend/src/content/extract.ts";
+import { markdownToHtml, readable } from "../packages/backend/src/content/extract.ts";
 import { cleanArticleTextForLLM } from "../packages/backend/src/editorial/writing.ts";
 import { stripTags } from "../packages/backend/src/lib/text.ts";
 import { extractJson } from "../packages/backend/src/providers/llm.ts";
 import { jsonListDocument } from "../packages/backend/src/sources/json-list.ts";
 import { readLabeledPublicationDate } from "../packages/backend/src/sources/labeled-date.ts";
+import { imagesFrom } from "../packages/backend/src/sources/rss.ts";
+import { fromMarkdown } from "../packages/backend/src/sources/web-list.ts";
 
 const long = (piece: string) => piece.repeat(Math.ceil(400_000 / piece.length));
 const pages = [
@@ -18,6 +20,19 @@ const pages = [
   long("<style "),
   long("<img "),
   long("<meta "),
+  long("<br>"),
+  long("<div>a"),
+  long("<table>"),
+  long("["),
+  long("!["),
+  long("\\["),
+  long("[a]("),
+  long("![a]("),
+  long("[abcdef](https:"),
+  long('[abcdef](/ "'),
+  `# ${long(" ")}x\ny`,
+  `${long("[")}](/x)`,
+  `${long("**")}[abcdef](/x)`,
   `${long(" ")}x`,
   `${long('$RC("B:0","S:0")   ')}x`,
 ];
@@ -29,6 +44,10 @@ const readers: Record<string, (page: string) => unknown> = {
   parseRobots: (page) => parseRobots(page, "*"),
   extractJson: (page) => extractJson(`\`\`\`json ${page}`),
   readable: (page) => readable(`<html><body><p>a</p><script>${page}</script></body></html>`, "https://a.example/"),
+  body: (page) => readable(`<html><body>${page.slice(0, 100_000)}</body></html>`, "https://a.example/"),
+  markdownToHtml,
+  fromMarkdown: (page) => fromMarkdown(page, "https://a.example/", { ...(list as object), config: { linksStartLine: true } } as never),
+  imagesFrom: (page) => imagesFrom(page, "https://a.example/"),
   jsonList: (page) => jsonListDocument(page, list, "2026-01-01T00:00:00Z"),
 };
 for (const [name, read] of Object.entries(readers))

@@ -33,24 +33,48 @@ const LEAD_CHARS = 1000;
 type PageNode = { nodeType: number; nodeValue: string | null; localName?: string; childNodes: ArrayLike<PageNode> };
 
 /** The text a page opens with, read from its tree: element boundaries separate words; scripts and styles are no text. */
-function leadText(node: PageNode, out: string[] = [], length = { chars: 0 }): string {
-  for (const child of Array.from(node.childNodes)) {
-    if (length.chars >= LEAD_CHARS) break;
-    if (child.nodeType === 3) {
-      out.push(child.nodeValue ?? "");
-      length.chars += child.nodeValue?.length ?? 0;
-    } else if (child.nodeType === 1 && !["script", "style", "noscript", "template"].includes(child.localName ?? "")) {
-      out.push(" ");
-      leadText(child, out, length);
-      out.push(" ");
+function leadText(page: PageNode): string {
+  const out: string[] = [];
+  let chars = 0;
+  const read = (node: PageNode) => {
+    for (const child of Array.from(node.childNodes)) {
+      if (chars >= LEAD_CHARS) break;
+      if (child.nodeType === 3) {
+        out.push(child.nodeValue ?? "");
+        chars += child.nodeValue?.length ?? 0;
+      } else if (child.nodeType === 1 && !["script", "style", "noscript", "template"].includes(child.localName ?? "")) {
+        out.push(" ");
+        read(child);
+        out.push(" ");
+      }
     }
-  }
+  };
+  read(page);
   return out.join("");
+}
+
+/**
+ * Finding the article reads the text of every element, and so each word once for every level it lies under: 12 KB of
+ * "<div>a", 2,000 deep, took minutes. No page we follow comes near either number.
+ */
+const MAX_DEPTH = 256;
+const MAX_LEVELS_READ = 1_000_000;
+
+function nestedTooDeep(page: PageNode): boolean {
+  let read = 0;
+  let level = [page];
+  for (let depth = 0; level.length; depth++) {
+    read += depth * level.length;
+    if (depth > MAX_DEPTH || read > MAX_LEVELS_READ) return true;
+    level = level.flatMap((node) => Array.from(node.childNodes).filter((child) => child.nodeType === 1));
+  }
+  return false;
 }
 
 /** The page, parsed once, after its title, main heading and opening text passed the boundary check. */
 export function contentDocument(html: string) {
   const { document } = parseHTML(html);
+  if (nestedTooDeep(document as unknown as PageNode)) throw new UnavailablePageError("nested too deep to be read");
   const body = document.querySelector("body");
   assertPageContent(document.querySelector("title")?.textContent ?? "", body ? leadText(body as unknown as PageNode) : stripTags(html));
   assertPageContent(document.querySelector("h1")?.textContent ?? "", "");

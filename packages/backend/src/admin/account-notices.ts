@@ -7,7 +7,7 @@ export async function accountNotice(kind: "owner_recovery" | "account_change" | 
     kind === "owner_recovery"
       ? ["旧会话已撤销；临时密码只能使用一次，15分钟内有效。", "如非预期操作，请通过已登记的服务器恢复渠道核查。"]
       : kind === "login_traffic"
-        ? ["来源与账号限速继续生效；其他账号仍可登录，公开阅读不受影响。"]
+        ? ["同一个网络在一个账号上连错 5 次就要等 15 分钟；一个账号 15 分钟内被试满 100 次，就只有登录过后台的浏览器还能登录。公开阅读不受影响。"]
         : ["相关账号的旧会话已撤销，请在后台账号页核对当前权限。"];
   let delivery: string;
   try {

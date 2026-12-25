@@ -18,12 +18,17 @@ export class AccountLoginVerification extends Error {
   }
 }
 export const loginAccountHash = (name: string) => sha256(`login:${name.trim().toLowerCase()}`);
-const sourceHash = (source: string) => sha256(`source:${visitorNetwork(source)}`);
+/** One line at home or in a server hall is often given 65,536 networks of IPv6: at the door they count as one. */
+const sourceHash = (source: string) => sha256(`source:${visitorNetwork(source).replace(/^([^:]+:[^:]+:[^:]+):[^:]+::\/64$/, "$1::/48")}`);
+/** What the whole world together may try on one account in 15 minutes; past it, only a browser that was signed in here before. */
+const TRIES_ON_ACCOUNT = 100;
+let noticedAt = 0;
 /**
- * Counters are checked before expensive password derivation. A login is refused to whoever keeps trying, never to the
- * account: tries on it from elsewhere, like heavy traffic, only make everyone wait a little.
+ * Counters are checked before expensive password derivation. A login is refused to whoever keeps trying. Tries on the
+ * account from elsewhere, like heavy traffic, only make everyone wait a little, until there are so many that a password
+ * could be guessed; even then a `known` browser, one that was signed in here before, is let through.
  */
-export async function consumeAccountAttempt(kind: "login" | "nonce" | "password_change", account: string, source: string) {
+export async function consumeAccountAttempt(kind: "login" | "nonce" | "password_change", account: string, source: string, known = false) {
   const accountHash = loginAccountHash(account),
     originHash = sourceHash(source);
   const login = kind === "login";
@@ -34,18 +39,26 @@ export async function consumeAccountAttempt(kind: "login" | "nonce" | "password_
    SELECT count(*) FILTER(WHERE account_hash=${accountHash})::int AS account,count(*) FILTER(WHERE source_hash=${originHash})::int AS source,
     count(*) FILTER(WHERE account_hash=${accountHash} AND source_hash=${originHash})::int AS both,count(*)::int AS total FROM identity.auth_attempts
    WHERE kind=${kind} AND at>now()-make_interval(secs=>${seconds})`;
-    const refused = login ? counts!.both >= 5 || counts!.source >= 20 : kind === "nonce" ? counts!.source >= 30 : counts!.account >= 5;
+    const refused = login
+      ? counts!.both >= 5 || counts!.source >= 20 || (!known && counts!.account >= TRIES_ON_ACCOUNT)
+      : kind === "nonce"
+        ? counts!.source >= 30
+        : counts!.account >= 5;
     if (refused) return null;
     await tx`INSERT INTO identity.auth_attempts(id,kind,account_hash,source_hash) VALUES(${newShortId(16)},${kind},${accountHash},${originHash})`;
     await tx`DELETE FROM identity.auth_attempts WHERE at<now()-interval '1 day'`;
-    if (!login) return { notice: false, delay: 0 };
+    if (!login) return { busy: false, delay: 0 };
     return {
-      notice: counts!.total === 30 || counts!.account === 10,
+      busy: counts!.total >= 30 || counts!.account >= 10,
       delay: Math.max(Math.min(2500, Math.max(0, counts!.total - 29) * 50), Math.min(5000, Math.max(0, counts!.account - 4) * 500)),
     };
   });
   if (!result) throw new AccountRateLimited();
-  if (result.notice) await accountNotice("login_traffic", null);
+  // Said once an hour while it goes on, whatever names are tried.
+  if (result.busy && Date.now() - noticedAt > 3600_000) {
+    noticedAt = Date.now();
+    await accountNotice("login_traffic", null);
+  }
   if (result.delay) await new Promise((resolve) => setTimeout(resolve, result.delay));
 }
 export async function issueLoginNonce(source: string) {

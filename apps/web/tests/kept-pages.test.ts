@@ -51,6 +51,10 @@ test("a page is given again until something public changes, and only one that ot
   for (const [path, init] of [["/en/more"], ["/more?x=1"], ["/more.data"], ["/more", { method: "HEAD" }]] as Array<[string, RequestInit?]>)
     assert.ok((await read(path, init)).made, path);
 
+  // A file of a release that is gone is refused in a word: no page is rendered for it.
+  const gone = await read("/assets/app-1a2b3c4d.js");
+  assert.deepEqual([gone.status, gone.made], [404, false]);
+
   state.version = "b";
   assert.ok((await read("/more")).made, "something public changed");
   assert.ok(!(await read("/more")).made);

@@ -171,9 +171,22 @@ export async function completeLogin(code: string, state: string, stateCookie: st
 }
 
 /** Legacy callers retain the reserved login name; explicit accounts never fall back to its environment password. */
-export async function passwordLogin(password: string, returnTo: string, userAgent: string | undefined, loginName = "admin@local", source = "internal") {
+export async function passwordLogin(
+  password: string,
+  returnTo: string,
+  userAgent: string | undefined,
+  loginName = "admin@local",
+  source = "internal",
+  known = false,
+) {
   const { namedPasswordLogin } = await import("./accounts.ts");
-  return namedPasswordLogin(loginName, password, returnTo, userAgent, source);
+  return namedPasswordLogin(loginName, password, returnTo, userAgent, source, known);
+}
+
+/** Whether this browser was signed in here before: it holds a session we gave, live or lapsed. */
+export async function knownBrowser(cookieHeader: string | undefined): Promise<boolean> {
+  const token = parseCookies(cookieHeader)[SESSION_COOKIE];
+  return !!token && (await sql`SELECT 1 FROM admin_sessions WHERE id_hash=${sha256(token)}`).length > 0;
 }
 
 export async function sessionPrincipal(cookieHeader: string | undefined): Promise<AdminPrincipal | null> {
