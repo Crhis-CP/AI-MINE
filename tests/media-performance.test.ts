@@ -1,8 +1,9 @@
 import "./setup.ts";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
@@ -61,23 +62,25 @@ test("one timeout covers the complete redirect chain", async () => {
   await assert.rejects(guardedFetch(`${base}/redirect/0`, { timeoutMs: 140 }), { name: "TimeoutError" });
 });
 
-test("simultaneous modes share original bytes, preserve dimensions and use their disk caches", async () => {
-  const [thumb, full, avatar, card] = await Promise.all([
-    produceImage(`${base}/image`, "thumb"),
-    produceImage(`${base}/image`, "full"),
-    produceImage(`${base}/image`, "avatar"),
-    produceImage(`${base}/image`, "card"),
-  ]);
+test("simultaneous reads of a picture share one download and one size, and later ones its file", async () => {
+  const [first, second] = await Promise.all([produceImage(`${base}/image`), produceImage(`${base}/image`)]);
   assert.equal(imageHits, 1);
-  assert.deepEqual(await Promise.all([thumb, full, avatar, card].map(async (image) => (await sharp(image.body).metadata()).width)), [720, 800, 96, 336]);
-  assert.deepEqual(await produceImage(`${base}/image`, "thumb"), thumb);
+  assert.deepEqual(first, second);
+  assert.equal((await sharp(first!.body).metadata()).width, 720);
+  assert.deepEqual(await produceImage(`${base}/image`), first);
   assert.equal(imageHits, 1);
+  const file = createHash("sha256").update(`thumb|${base}/image`).digest("hex");
+  assert.deepEqual(await readFile(path.join(dir, "imgcache", file.slice(0, 2), file)), first!.body, "under the name earlier versions gave it");
 });
 
-test("failed originals are not retried for every mode", async () => {
-  await assert.rejects(produceImage(`${base}/fail`, "thumb"));
-  await assert.rejects(produceImage(`${base}/fail`, "full"));
+test("a failed download is tried again only after a minute", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"] });
+  await assert.rejects(produceImage(`${base}/fail`));
+  await assert.rejects(produceImage(`${base}/fail`));
   assert.equal(failureHits, 1);
+  t.mock.timers.tick(60_001);
+  await assert.rejects(produceImage(`${base}/fail`));
+  assert.equal(failureHits, 2);
 });
 
 test("concurrent cold OG requests all succeed with identical cached bytes", async () => {
@@ -106,36 +109,12 @@ test("article posters keep their portrait dimensions and reuse deterministic byt
   assert.notEqual((await renderPoster({ ...poster, title: "修订后的标题" })).etag, first.etag);
 });
 
-test("successive responsive candidates reuse the completed original download", async () => {
-  const before = imageHits;
-  const url = `${base}/successive`;
-  const small = await produceImage(url, "image-336");
-  const large = await produceImage(url, "image-1200");
-  const avatar = await produceImage(url, "avatar-48");
-  assert.equal(imageHits - before, 1);
-  assert.deepEqual(await Promise.all([small, large, avatar].map(async (image) => (await sharp(image.body).metadata()).width)), [336, 800, 48]);
-});
-
-test("the original cache expires and evicts old entries instead of retaining every source", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"] });
-  const before = imageHits;
-  const url = `${base}/expires`;
-  await produceImage(url, "image-336");
-  t.mock.timers.tick(60_001);
-  await produceImage(url, "image-720");
-  assert.equal(imageHits - before, 2);
-  for (let i = 0; i < 33; i++) await produceImage(`${base}/bounded-${i}`, "image-336");
-  const count = imageHits;
-  await produceImage(`${base}/bounded-0`, "image-720");
-  assert.equal(imageHits, count + 1);
-});
-
 test("modern raster output preserves transparency and never flattens animation", async () => {
   const { resizeImage } = await import("@amp/backend/media/images");
   const translucent = await sharp({ create: { width: 32, height: 24, channels: 4, background: { r: 10, g: 80, b: 160, alpha: 0.25 } } })
     .png()
     .toBuffer();
-  const rendered = await resizeImage(translucent, "image/png", "image-720");
+  const rendered = await resizeImage(translucent, "image/png");
   assert.equal(rendered.type, "image/webp");
   const meta = await sharp(rendered.body).metadata();
   assert.equal(meta.width, 32);
@@ -148,20 +127,20 @@ test("modern raster output preserves transparency and never flattens animation",
     .gif({ loop: 2, delay: [80, 160] })
     .toBuffer();
   assert.equal((await sharp(gif).metadata()).pages, 2);
-  const animation = await resizeImage(gif, "image/gif", "image-336");
+  const animation = await resizeImage(gif, "image/gif");
   assert.equal(animation.type, "image/gif");
   assert.deepEqual(animation.body, gif);
   const animatedWebp = await sharp(gif, { animated: true }).webp().toBuffer();
-  assert.deepEqual((await resizeImage(animatedWebp, "image/webp", "image-336")).body, animatedWebp);
+  assert.deepEqual((await resizeImage(animatedWebp, "image/webp")).body, animatedWebp);
 });
 
-test("small SVG stays vector while a large vector receives the requested browser rendition", async () => {
+test("small SVG stays vector while a large vector is reduced to a picture", async () => {
   const { resizeImage } = await import("@amp/backend/media/images");
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600"><rect width="1200" height="600" fill="#475569"/></svg>';
-  const vector = await resizeImage(Buffer.from(svg), "image/svg+xml", "image-720");
+  const vector = await resizeImage(Buffer.from(svg), "image/svg+xml");
   assert.equal(vector.type, "image/svg+xml");
   const large = Buffer.from(svg.replace("</svg>", `<!--${"padding".repeat(20_000)}--></svg>`));
-  const raster = await resizeImage(large, "image/svg+xml", "image-720");
+  const raster = await resizeImage(large, "image/svg+xml");
   assert.equal(raster.type, "image/webp");
   assert.equal((await sharp(raster.body).metadata()).width, 720);
 });

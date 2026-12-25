@@ -143,7 +143,7 @@ export async function firstImagePart(a: AnalyzeInputArticle): Promise<ContentPar
     if (permit.decision !== "allow") return null;
   }
   try {
-    const { body, type } = await produceImage(String(image.url), "thumb");
+    const { body, type } = await produceImage(String(image.url));
     return /^image\/(jpeg|png|webp)$/.test(type) ? { type: "image_url", image_url: { url: `data:${type};base64,${body.toString("base64")}` } } : null;
   } catch {
     return null;
