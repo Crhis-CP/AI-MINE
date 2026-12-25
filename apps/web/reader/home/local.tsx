@@ -21,6 +21,7 @@ import { outletName } from "../lib/outlet.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { IntentLink } from "../parts/link.tsx";
 import { useMore } from "../parts/more.tsx";
+import { Brought } from "../parts/brought.tsx";
 import { Collapse, Settle, Swap } from "../parts/motion.tsx";
 import { Select } from "../parts/select.tsx";
 import { useHeldItems } from "../shell/ContentGuard.tsx";
@@ -218,13 +219,13 @@ function Local({ heading: Heading, className = "" }: { heading: "h2" | "h3"; cla
           ) : news ? (
             // Another place: the last one's reports stay until its own are there.
             <div data-waiting={waiting} className="waiting">
-              <div key={[news.code, news.province].join()} className="fade-in">
+              <Brought key={[news.code, news.province].join()}>
                 {news.items.length ? (
                   <Rows news={news} nameOf={nameOf} guessed={!chosen} />
                 ) : (
                   <p className="pb-1 text-[15px] leading-[22px] text-ink-3">{words.nothingLocal(nameOf(news.code))}</p>
                 )}
-              </div>
+              </Brought>
             </div>
           ) : (
             <PendingRows />

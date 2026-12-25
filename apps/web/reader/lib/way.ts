@@ -31,6 +31,10 @@ export function blocks(el: Element, bars = false): Element[] {
   return el.querySelector(BAR) ? [...el.children].flatMap((child) => blocks(child, bars)) : [el];
 }
 
+let drawn = "";
+/** Whether the page of this address is on the screen already, and not just being put there. */
+export const isDrawn = (pathname: string): boolean => pathname === drawn;
+
 /**
  * Put on the element the pages stand in. Notes the way on the document as well (`data-way`), for what is drawn only the
  * first time a page is met (styles/motion.css).
@@ -48,6 +52,7 @@ export function usePageChange<T extends HTMLElement>(): RefObject<T | null> {
     return () => window.removeEventListener("popstate", note);
   }, []);
   useLayoutEffect(() => {
+    drawn = pathname;
     const from = last.current.pathname;
     const pop = turned.current;
     last.current = { pathname, step: Number(window.history.state?.idx ?? 0) };

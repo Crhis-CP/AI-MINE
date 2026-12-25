@@ -14,6 +14,7 @@ import { useAsked } from "../lib/asked.ts";
 import { glide } from "../lib/motion.ts";
 import { isHydrated } from "../lib/restore.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
+import { Brought } from "../parts/brought.tsx";
 import { Columns, STACK } from "../parts/columns.tsx";
 import { Link } from "../parts/link.tsx";
 import { Retry } from "../parts/retry.tsx";
@@ -222,8 +223,10 @@ function PicksPage({ data }: { data: ListData }) {
                 </section>
               )}
               {choices.unreadOnly && blocks.length === 0 && (
-                <div key={more ? "some" : "all"} data-glide="read" className={`fade-in mb-7 lg:mb-9 ${quiet ? "" : "pt-14"}`}>
-                  <Said title={more ? words.allRead : words.noneUnread}>{more ? words.allReadText : words.noneUnreadText}</Said>
+                <div data-glide="read" className={`mb-7 lg:mb-9 ${quiet ? "" : "pt-14"}`}>
+                  <Brought key={more ? "some" : "all"}>
+                    <Said title={more ? words.allRead : words.noneUnread}>{more ? words.allReadText : words.noneUnreadText}</Said>
+                  </Brought>
                 </div>
               )}
               {opening.map(draw)}
