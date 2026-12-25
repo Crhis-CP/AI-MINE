@@ -103,7 +103,10 @@ export function MonthRow({ months, filters }: { months: DocumentsPage["months"];
   );
 }
 
-/** `named`: by its number too, also on a phone, for one may have searched for that. */
+/**
+ * In columns where they leave the headline its room, else with the rest in a line under it; `named` puts its number in
+ * that line too, for one may have searched for it.
+ */
 function Entry({ entry, named }: { entry: LawEntry; named: boolean }) {
   const { words, place, day, to, contentLang } = useLawView();
   const { status, headline, title, original_title, published } = entry;
@@ -114,14 +117,14 @@ function Entry({ entry, named }: { entry: LawEntry; named: boolean }) {
     <li>
       <IntentLink
         to={to(lawPath(entry.id))}
-        className="press-row grid grid-cols-[minmax(0,1fr)_20px] items-center gap-x-3 px-4 py-3.5 hover:bg-accent-softer lg:grid-cols-[116px_minmax(0,1fr)_148px_190px_20px] lg:gap-x-5 lg:px-[22px]"
+        className="press-row grid grid-cols-[minmax(0,1fr)_20px] items-center gap-x-3 px-4 py-3.5 hover:bg-accent-softer lg:px-[22px] xl:grid-cols-[116px_minmax(0,1fr)_148px_190px_20px] xl:gap-x-5"
       >
-        <span className="num hidden whitespace-nowrap text-[15px] leading-6 text-ink-3 lg:block">{on}</span>
+        <span className="num hidden whitespace-nowrap text-[15px] leading-6 text-ink-3 xl:block">{on}</span>
         <div className="min-w-0">
           <span lang={contentLang} className="block text-[17px] font-semibold leading-6 text-ink">
             {headline}
           </span>
-          <span className="mt-0.5 hidden truncate text-[13px] leading-[18px] text-ink-4 lg:block">
+          <span className="mt-0.5 hidden truncate text-[13px] leading-[18px] text-ink-4 xl:block">
             <span lang={contentLang}>{entry.label}</span>
             {entry.original_changed && ` · ${words.rechecking}`}
             {official && official !== entry.label && (
@@ -131,7 +134,7 @@ function Entry({ entry, named }: { entry: LawEntry; named: boolean }) {
               </>
             )}
           </span>
-          <ul className="ev-facts num mt-[3px] text-[13px] leading-[18px] text-ink-4 lg:hidden">
+          <ul className="ev-facts num mt-[3px] text-[13px] leading-[18px] text-ink-4 xl:hidden">
             {status !== "in_force" && (
               <li>
                 <LawDot status={status} className="mr-1.5 inline-block" />
@@ -144,8 +147,8 @@ function Entry({ entry, named }: { entry: LawEntry; named: boolean }) {
             {entry.original_changed && <li>{words.rechecking}</li>}
           </ul>
         </div>
-        <span className="hidden text-[15px] leading-[22px] text-ink-3 lg:block">{place(entry.place)}</span>
-        <span className="hidden items-start gap-2 text-[15px] leading-[22px] text-ink-3 lg:flex">
+        <span className="hidden text-[15px] leading-[22px] text-ink-3 xl:block">{place(entry.place)}</span>
+        <span className="hidden items-start gap-2 text-[15px] leading-[22px] text-ink-3 xl:flex">
           <LawDot status={status} className="mt-[7px]" />
           {words.status[status]}
         </span>

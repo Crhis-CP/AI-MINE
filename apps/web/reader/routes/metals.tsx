@@ -230,7 +230,12 @@ function MetalRow({ prices, words, locale, metal, quote, chosen, to }: View & { 
           {metal.name}
         </span>
         <span className="block truncate text-[13px] leading-[18px] text-ink-3">
-          {quote.unit} · <span data-period="">{periodOf(prices, quote, words)}</span>
+          {quote.unit}
+          {/* So is the day, which the chart beside it says. */}
+          <span className="lg:max-xl:hidden">
+            {" · "}
+            <span data-period="">{periodOf(prices, quote, words)}</span>
+          </span>
           <Marks prices={prices} words={words} locale={locale} metal={metal} quote={quote} />
         </span>
       </span>
