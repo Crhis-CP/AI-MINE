@@ -167,7 +167,6 @@ import {
   signalTarget,
   storyForDevelopment,
   verdictsByFact,
-  validatedRelation,
   type CandidateView,
   type Relation,
   type ReportView,
@@ -672,7 +671,7 @@ async function judgeBatch(articleId: string, query: ReportView, cands: Candidate
     maxTokens: 768 + 2048 * cands.length,
   });
   return {
-    verdicts: verdictsByFact(res.data.decisions, cands, query),
+    verdicts: verdictsByFact(res.data.decisions, cands),
     selection: cands.some((c) => c.selected) || reading.length ? res.data.selection : NO_SELECTED_COVERAGE,
     queryScope: res.data.queryScope,
     receiptId: res.receiptId,
@@ -759,7 +758,7 @@ async function confirmMerge(
     temperature: 0,
     maxTokens: 2560,
   });
-  return { relation: validatedRelation(query, cand.report, res.data), confidence: res.data.confidence, receiptId: res.receiptId, reused: res.reused };
+  return { relation: res.data.relation, confidence: res.data.confidence, receiptId: res.receiptId, reused: res.reused };
 }
 
 async function judgeSignal(articleId: string, query: ReportView, cands: CandidateView[]): Promise<{ verdicts: Map<number, Verdict>; receiptId: number }> {
@@ -776,7 +775,7 @@ async function judgeSignal(articleId: string, query: ReportView, cands: Candidat
     temperature: 0,
     maxTokens: 512 + 2048 * cands.length,
   });
-  return { verdicts: verdictsByFact(res.data.decisions, cands, query), receiptId: res.receiptId };
+  return { verdicts: verdictsByFact(res.data.decisions, cands), receiptId: res.receiptId };
 }
 
 // ---------------------------------------------------------------------------
@@ -971,23 +970,7 @@ async function judgeStories(
     temperature: 0,
     maxTokens: 2560,
   });
-  const e = res.data.evidence;
-  const verdict =
-    res.data.relation === "SAME_STORY" && a.report.at && b.report.at && a.report.at < b.report.at && e
-      ? validatedRelation(b.report, a.report, {
-          ...res.data,
-          evidence: {
-            ...e,
-            queryQuote: e.candidateQuote,
-            candidateQuote: e.queryQuote,
-            queryAction: e.candidateAction,
-            candidateAction: e.queryAction,
-            queryStage: e.candidateStage,
-            candidateStage: e.queryStage,
-          },
-        })
-      : validatedRelation(a.report, b.report, res.data);
-  return { relation: verdict, confidence: res.data.confidence, difference: res.data.difference, receiptId: res.receiptId };
+  return { relation: res.data.relation, confidence: res.data.confidence, difference: res.data.difference, receiptId: res.receiptId };
 }
 
 async function liveStory(id: number): Promise<number | null> {

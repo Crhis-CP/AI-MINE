@@ -134,11 +134,6 @@ export function jurisdictionsConflict(left: string | null | undefined, right: st
   return !!a && !!b && a !== b;
 }
 
-/** Descriptive tags do not overrule a whole-report identity decision or invent a different relation. */
-export function validatedRelation(_a: ReportView, _b: ReportView, verdict: Pick<Verdict, "relation" | "confidence" | "evidence">): Relation {
-  return verdict.relation;
-}
-
 export const BatchSchema = z.object({
   query: z.string().max(400).catch(""),
   decisions: z.array(
@@ -272,7 +267,6 @@ export function completeDecisions(decisions: Array<{ id: string }>, count: numbe
 export function verdictsByFact(
   decisions: Array<{ id: string; relation: Relation; confidence: number; note?: string; evidence?: RelationEvidence | null }>,
   cands: CandidateView[],
-  query?: ReportView,
 ): Map<number, Verdict> {
   if (!completeDecisions(decisions, cands.length)) throw new Error("Identity answer must cover every candidate exactly once");
   const out = new Map<number, Verdict>();
@@ -281,7 +275,7 @@ export function verdictsByFact(
     const c = Number.isInteger(n) ? cands[n - 1] : undefined;
     if (c && !out.has(c.factId))
       out.set(c.factId, {
-        relation: query ? validatedRelation(query, c.report, d) : d.relation,
+        relation: d.relation,
         confidence: d.confidence,
         note: d.note ?? "",
         evidence: d.evidence,
