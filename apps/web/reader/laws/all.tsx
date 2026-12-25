@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { Pagination } from "../feed/days.tsx";
 import { feedWords } from "../feed/words.ts";
+import { still } from "../lib/motion.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { IntentLink, Link } from "../parts/link.tsx";
 import { ROW_CARD, ROWS, Said } from "../parts/list.tsx";
@@ -26,16 +27,23 @@ export function pagePath(filters: LawFilters, page: number): string {
   return page > 1 ? `${path}${path.includes("?") ? "&" : "?"}page=${page}` : path;
 }
 
+/** What a month brought into sight shows of its neighbour, in pixels. */
+const BESIDE = 24;
 /** How many a month, each a bead; pressed, the list keeps to that month, and pressed again it does not. */
 export function MonthRow({ months, filters }: { months: DocumentsPage["months"]; filters: LawFilters }) {
   const { words, english, today, to } = useLawView();
   const { beads, older } = monthBeads(months, today);
   const row = useRef<HTMLUListElement>(null);
   const chosen = filters.month ?? filters.before;
-  // The newest month stands at the end a phone shows first; a chosen one further back is brought into sight.
+  const met = useRef(false);
+  // The newest month stands at the end a phone shows first. A chosen one that is not whole in sight is brought there; any
+  // other stays under the finger that chose it, for the next press takes the choice back.
   useEffect(() => {
-    const on = chosen && row.current?.querySelector<HTMLElement>("[aria-current]");
-    if (on) on.scrollIntoView({ block: "nearest", inline: "center" });
+    const box = row.current?.getBoundingClientRect(),
+      on = chosen && row.current?.querySelector("[aria-current]")?.getBoundingClientRect();
+    const past = !box || !on ? 0 : on.left < box.left ? on.left - box.left - BESIDE : on.right > box.right ? on.right - box.right + BESIDE : 0;
+    if (past) row.current!.scrollBy({ left: past, behavior: met.current && !still() ? "smooth" : "instant" });
+    met.current = true;
   }, [chosen]);
   // Nothing in these two years: a row of specks would say no more than the list does.
   if (!chosen && beads.every(({ count }) => count === 0)) return null;

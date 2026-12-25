@@ -2,9 +2,10 @@
 // it already has; without scripts the field is a form like any other.
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
+import { usePresence } from "../parts/motion.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { LAW_LISTS, type LawList, lawsPath } from "./address.ts";
-import { useAsked } from "./top.tsx";
+import { useNarrowed } from "./top.tsx";
 import { useLawView } from "./view.tsx";
 
 /** Long enough for a word to be finished, too short to be waited for. */
@@ -23,7 +24,7 @@ export function LawSearch({
   found: string | null;
 }) {
   const { words, to } = useLawView();
-  const { filters } = useAsked(list);
+  const { filters } = useNarrowed(list);
   const navigate = useNavigate();
   const field = useRef<HTMLInputElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -52,6 +53,7 @@ export function LawSearch({
     timer.current = setTimeout(() => ask(value), PAUSE);
   };
   const { q: _q, ...rest } = filters;
+  const clear = usePresence<HTMLButtonElement>(text !== "");
   return (
     <search className="flex-1">
       <form
@@ -85,8 +87,10 @@ export function LawSearch({
           onCompositionEnd={(event) => askSoon(event.currentTarget.value)}
           className="h-13 w-full rounded-full border-0 bg-surface pl-[52px] pr-13 text-[17px] text-ink shadow-[var(--shadow-card)] outline-none ring-accent placeholder:text-ink-4 focus-visible:ring-2 [&::-webkit-search-cancel-button]:hidden"
         />
-        {text && (
+        {clear.mounted && (
           <button
+            ref={clear.ref}
+            data-on={clear.on}
             type="button"
             aria-label={words.clearSearch}
             onClick={() => {
@@ -94,7 +98,7 @@ export function LawSearch({
               ask("");
               field.current?.focus();
             }}
-            className="absolute right-1 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full text-ink-3 hover:text-ink"
+            className="float absolute right-1 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full text-ink-3 hover:text-ink"
           >
             <Icon name="close" size={18} />
           </button>

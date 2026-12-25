@@ -1,14 +1,12 @@
 // The rules as they stand (TASK-1071): a card for each set of rules, by country, with the rules asked for most and what
 // changed among them within a year; searched, the single rules that answer.
 import type { LawSetCard, V3LawRuleSets } from "@amp/contracts/http/laws";
-import { useEntryState } from "../lib/entry-state.ts";
-import { useReveal } from "../lib/reveal.ts";
-import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { IntentLink } from "../parts/link.tsx";
 import { ROW_CARD, ROWS, Said } from "../parts/list.tsx";
+import { useMore } from "../parts/more.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { type LawFilters, rulePath, ruleSetPath } from "./address.ts";
-import { ToList } from "./common.tsx";
+import { MORE_FOOT, MORE_IN_CARD, ToList } from "./common.tsx";
 import { newsSince, type Province, setsByCountry } from "./lists.ts";
 import { lapsedOn } from "./model.ts";
 import { Announced, Lapsed, Months, Wording } from "./parts.tsx";
@@ -57,10 +55,10 @@ function SetCard({ set }: { set: LawSetCard }) {
   const { words, english, day, to } = useLawView();
   const province = set.place.parent && (english ? set.place.label_en : set.place.label);
   return (
-    <li className="relative flex flex-col rounded-panel bg-surface px-[18px] py-[18px] shadow-[var(--shadow-card)] transition-shadow hover:shadow-[var(--shadow-card-hover)] lg:px-[22px] lg:py-5">
+    <li className="press-row relative flex flex-col rounded-panel bg-surface px-[18px] py-[18px] shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] lg:px-[22px] lg:py-5">
       <h3 className="flex items-start justify-between gap-3 text-[17px] font-bold leading-6">
         {/* The whole card leads there; the link itself is the name. */}
-        <IntentLink to={to(ruleSetPath(set.id))} className="after:absolute after:inset-0 after:rounded-panel hover:text-accent">
+        <IntentLink to={to(ruleSetPath(set.id))} className="feed-title after:absolute after:inset-0 after:rounded-panel hover:text-accent">
           {english ? set.name_en : set.name}
         </IntentLink>
         <Icon name="chevronRight" size={18} className="mt-[3px] shrink-0 text-ink-4" />
@@ -119,10 +117,13 @@ const MATCHES_SHOWN = 20;
 /** The single rules that answer what was searched for, the closest first; `total` of them, however many are here. */
 export function Matches({ q, matches, total, filters }: { q: string; matches: RuleMatch[]; total: number; filters: LawFilters }) {
   const { words } = useLawView();
-  const [whole, setWhole] = useEntryState(`matches|${q}`, false);
-  const { list, revealFrom } = useReveal<HTMLUListElement>();
-  // One more than the limit is not worth a button.
-  const shown = whole || matches.length <= MATCHES_SHOWN + 1 ? matches : matches.slice(0, MATCHES_SHOWN);
+  const { list, shown, more } = useMore<HTMLUListElement>({
+    name: `matches|${q}`,
+    total: matches.length,
+    first: MATCHES_SHOWN,
+    say: words.moreRules,
+    className: MORE_IN_CARD,
+  });
   const inDocuments = (
     <ToList list="documents" filters={filters}>
       {words.searchDocumentsFor(q)}
@@ -141,28 +142,13 @@ export function Matches({ q, matches, total, filters }: { q: string; matches: Ru
       </h2>
       <div className={ROW_CARD}>
         <ul ref={list} className={ROWS}>
-          {shown.map((match) => (
+          {matches.slice(0, shown).map((match) => (
             <Match key={`${match.set.id}|${match.rule}`} match={match} />
           ))}
         </ul>
-        {shown.length < matches.length && (
-          <div className="flex justify-center border-t border-line-soft p-1">
-            <button
-              type="button"
-              onClick={() => {
-                revealFrom(shown.length);
-                setWhole(true);
-              }}
-              className={`${TEXT_BUTTON} !my-0 px-4`}
-            >
-              {words.moreRules(matches.length - shown.length)} <Icon name="chevronDown" size={16} />
-            </button>
-          </div>
-        )}
+        {more && <div className={MORE_FOOT}>{more}</div>}
       </div>
-      {total > matches.length && shown.length === matches.length && (
-        <p className="mt-3 text-[15px] leading-[22px] text-ink-3">{words.closestOnly(matches.length)}</p>
-      )}
+      {total > matches.length && shown === matches.length && <p className="mt-3 text-[15px] leading-[22px] text-ink-3">{words.closestOnly(matches.length)}</p>}
       <p className="mt-2">{inDocuments}</p>
     </section>
   );

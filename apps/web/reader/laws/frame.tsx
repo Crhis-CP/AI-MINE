@@ -1,58 +1,41 @@
 // What stands around a law page's own content (TASK-1071): the way back and the phone's bar over it, jumping to a
 // section, and what is said when there is nothing to show.
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { isRouteErrorResponse, useLocation, useRevalidator, useRouteError } from "react-router";
 import { apiFetch } from "../../app/lib/http.ts";
-import { scrollToAnchor } from "../../app/lib/motion.ts";
 import { useNotAPageView } from "../../app/lib/visit-beacon.ts";
 import { localeOf, localizedPath, wordsFor } from "../i18n/locale.ts";
 import { PhoneBar } from "../item/tools.tsx";
-import { itemWords } from "../item/words.ts";
-import { useBack } from "../lib/back.ts";
 import { titled } from "../lib/meta.ts";
+import { goToPart, point } from "../lib/scroll.ts";
+import { BackButton } from "../parts/back.tsx";
 import { Link } from "../parts/link.tsx";
 import { ACTION } from "../parts/phone-actions.tsx";
 import { shareWords } from "../parts/share.tsx";
-import { Icon } from "../shell/icons.tsx";
-import { unreached } from "../shell/Offline.tsx";
+import { unreached, useMending } from "../shell/Offline.tsx";
 import { useLawView } from "./view.tsx";
 import { type LawWords, lawWords } from "./words.ts";
 
 /** Back to where the reader came from, or to `to` where they came straight here; on a phone in a bar that stays. */
-export function BackBar({ to: list, onMore }: { to: string; onMore: () => void }) {
-  const { locale, to } = useLawView();
-  const goBack = useBack(to(list));
-  const back = (
-    <Link
-      to={to(list)}
-      onClick={(event) => {
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-        event.preventDefault();
-        goBack();
-      }}
-      className="-ml-1.5 inline-flex min-h-11 items-center gap-1.5 rounded-full px-1.5 text-[15px] text-ink-3 hover:text-ink"
-    >
-      <Icon name="arrowLeft" size={17} /> {itemWords(locale).back}
-    </Link>
-  );
+export function BackBar({ to, name, onMore }: { to: string; name?: string; onMore: () => void }) {
+  const { locale } = useLawView();
   return (
     <>
-      <PhoneBar back={back} moreLabel={shareWords(locale).more} onMore={onMore} locale={locale} />
-      <div className="hidden lg:block">{back}</div>
+      <PhoneBar back={<BackButton to={to} name={name} />} moreLabel={shareWords(locale).more} onMore={onMore} locale={locale} />
+      <div className="hidden lg:block">
+        <BackButton to={to} name={name} />
+      </div>
     </>
   );
 }
 
 /** Jumping lands on the section and takes the keyboard along. */
-export function useJump(): (id: string) => void {
-  const [target, setTarget] = useState<string | null>(null);
-  useEffect(() => {
-    if (!target) return;
-    scrollToAnchor(target);
-    document.getElementById(target)?.focus({ preventScroll: true });
-    setTarget(null);
-  }, [target]);
-  return setTarget;
+export function jumpTo(id: string): void {
+  const part = document.getElementById(id);
+  if (!part) return;
+  goToPart(id);
+  point(part);
+  part.focus({ preventScroll: true });
 }
 
 const AWAY = 60_000,
@@ -86,8 +69,8 @@ export function useStillTrue(path: string, version: string) {
   }, [path, version, revalidate]);
 }
 
-/** Something that was never here, was taken down, or could not be read: what happened, and the way on to `to`. */
-export function LawError({ missing, to }: { missing: (words: LawWords) => [title: string, text: string]; to: string }) {
+/** Something that was never here, was taken down, or could not be read: what happened, and the way on to `to`; a list has its own over it. */
+export function LawError({ missing, to }: { missing?: (words: LawWords) => [title: string, text: string]; to?: string }) {
   const error = useRouteError();
   const { pathname, search } = useLocation();
   useNotAPageView();
@@ -95,12 +78,14 @@ export function LawError({ missing, to }: { missing: (words: LawWords) => [title
     words = lawWords(locale);
   const status = isRouteErrorResponse(error) ? error.status : 503;
   const { unreached: noNetwork, unreachedBody, unavailable, unavailableBody } = wordsFor(locale);
+  const cut = unreached(error);
+  const { busy, again } = useMending(cut);
   const [title, text] =
     status === 410
       ? [words.withdrawn, words.withdrawnText]
-      : status === 404 || status === 400
+      : missing && (status === 404 || status === 400)
         ? missing(words)
-        : unreached(error)
+        : cut
           ? [noNetwork, unreachedBody]
           : [unavailable, unavailableBody];
   return (
@@ -112,13 +97,24 @@ export function LawError({ missing, to }: { missing: (words: LawWords) => [title
       <div className="mt-7 flex flex-wrap justify-center gap-3">
         {status >= 500 && (
           // The same address read afresh: it works before the page's scripts do.
-          <a href={pathname + search} className={`${ACTION} bg-accent text-accent-contrast`}>
+          <a
+            href={pathname + search}
+            onClick={(event) => {
+              if (!cut) return;
+              event.preventDefault();
+              again();
+            }}
+            data-waiting={busy}
+            className={`${ACTION} waiting bg-accent text-accent-contrast`}
+          >
             {words.retry}
           </a>
         )}
-        <Link reloadDocument to={localizedPath(to, locale)} className={`${ACTION} bg-surface text-ink shadow-[var(--shadow-card)]`}>
-          {words.toLaws}
-        </Link>
+        {to && (
+          <Link reloadDocument to={localizedPath(to, locale)} className={`${ACTION} bg-surface text-ink shadow-[var(--shadow-card)]`}>
+            {words.toLaws}
+          </Link>
+        )}
       </div>
     </div>
   );

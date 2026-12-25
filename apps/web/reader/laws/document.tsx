@@ -4,16 +4,15 @@
 import type { LawChange, LawDocumentRef, LawDuty, LawRelation } from "@amp/contracts/http/laws";
 import type { ReactNode } from "react";
 import { IntentLink } from "../parts/link.tsx";
-import { Collapse } from "../parts/motion.tsx";
 import { daysBetween } from "../lib/dates.ts";
-import { useEntryState } from "../lib/entry-state.ts";
 import { Banner } from "../parts/banner.tsx";
-import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { Countdown, WorkedOut } from "../parts/dates.tsx";
+import { useMore } from "../parts/more.tsx";
 import { Section } from "../parts/section.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { COMMENT_SECTION, ruleSetPath } from "./address.ts";
-import { DatesCard, PathCard, Row, useFold, useOpenRows } from "./blocks.tsx";
+import { DatesCard, PathCard, Row, useOpenRows } from "./blocks.tsx";
+import { Opens } from "./common.tsx";
 import {
   type Block,
   type Brief,
@@ -326,9 +325,14 @@ const ROWS_SHOWN = 8;
 export function Changes({ brief, className }: Part) {
   const { words } = useLawView();
   const { block, rows, restated } = rowsOf(brief);
-  const [same, setSame] = useEntryState("restated", false);
   const opened = useOpenRows("open-changes");
-  const { list, shown, more } = useFold<HTMLUListElement>("all-changes", rows.length, ROWS_SHOWN);
+  const { list, shown, more } = useMore<HTMLUListElement>({
+    name: "all-changes",
+    total: rows.length,
+    first: ROWS_SHOWN,
+    say: words.moreRules,
+    className: "mt-1",
+  });
   if (!rows.length) return null;
   const compared = block !== "laidDown";
   const row = (change: LawChange, i: number, kind: Block) => {
@@ -350,18 +354,12 @@ export function Changes({ brief, className }: Part) {
       <ul ref={list} className={compared ? "mt-1.5 lg:mt-1" : "mt-2"}>
         {rows.slice(0, shown).map((change, i) => row(change, i, block))}
       </ul>
-      {more(words.moreRules)}
+      {more}
       {compared && hasUnseen(rows) && <p className="mt-2 text-[13px] leading-[18px] text-ink-4">{block === "proposed" ? words.unseenNow : words.unseen}</p>}
       {restated.length > 0 && (
-        <div className="mt-1">
-          <button type="button" aria-expanded={same} onClick={() => setSame(!same)} className={TEXT_BUTTON}>
-            {words.restated(restated.length)}
-            <Icon name="chevronDown" size={16} className={`turn ${same ? "rotate-180" : ""}`} />
-          </button>
-          <Collapse open={same}>
-            <ul>{restated.map((change, i) => row(change, rows.length + i, "laidDown"))}</ul>
-          </Collapse>
-        </div>
+        <Opens name="restated" label={words.restated(restated.length)} className="mt-1">
+          <ul>{restated.map((change, i) => row(change, rows.length + i, "laidDown"))}</ul>
+        </Opens>
       )}
     </Section>
   );
@@ -395,7 +393,13 @@ function DutyProof({ duty, url }: { duty: LawDuty; url: string }) {
 export function Duties({ brief, className }: Part) {
   const { words, english, contentLang, day } = useLawView();
   const opened = useOpenRows("open-duties");
-  const { list, shown, more } = useFold<HTMLUListElement>("all-duties", brief.duties.length, ROWS_SHOWN);
+  const { list, shown, more } = useMore<HTMLUListElement>({
+    name: "all-duties",
+    total: brief.duties.length,
+    first: ROWS_SHOWN,
+    say: words.moreRules,
+    className: "mt-1",
+  });
   if (!brief.duties.length) return null;
   return (
     <Section id={SECTION.duties} title={words.duties} lead className={className}>
@@ -434,7 +438,7 @@ export function Duties({ brief, className }: Part) {
           );
         })}
       </ul>
-      {more(words.moreRules)}
+      {more}
     </Section>
   );
 }
@@ -461,7 +465,13 @@ export function Why({ brief, className }: Part) {
 export function Points({ brief, className }: Part) {
   const { words, contentLang } = useLawView();
   const opened = useOpenRows("open-points");
-  const { list, shown, more } = useFold<HTMLUListElement>("all-points", brief.points.length, ROWS_SHOWN);
+  const { list, shown, more } = useMore<HTMLUListElement>({
+    name: "all-points",
+    total: brief.points.length,
+    first: ROWS_SHOWN,
+    say: words.moreRules,
+    className: "mt-1",
+  });
   if (!brief.guide && !brief.points.length) return null;
   return (
     <Section id={SECTION.points} title={words.points} note={words.automatic} lead className={className}>
@@ -487,7 +497,7 @@ export function Points({ brief, className }: Part) {
           );
         })}
       </ul>
-      {more(words.moreRules)}
+      {more}
     </Section>
   );
 }
@@ -504,7 +514,7 @@ export function Sets({ brief, className }: Part) {
       kind={words.sets}
       // The whole card leads there; the link itself is the name.
       title={
-        <IntentLink to={to(ruleSetPath(first.id))} className="after:absolute after:inset-0 after:rounded-panel hover:text-accent">
+        <IntentLink to={to(ruleSetPath(first.id))} className="feed-title after:absolute after:inset-0 after:rounded-panel hover:text-accent">
           {name(first)}
           <span className="whitespace-nowrap">
             {"\u2060"}
@@ -512,7 +522,7 @@ export function Sets({ brief, className }: Part) {
           </span>
         </IntentLink>
       }
-      className={className}
+      className={`press-row ${className}`}
     >
       <dl className="mt-2.5 grid gap-2.5">
         {first.facts.slice(0, 3).map((fact) => {
@@ -566,7 +576,13 @@ export function Path({ brief, className }: Part) {
 /** What we have not settled, said plainly. */
 export function Open({ brief, className }: Part) {
   const { words, contentLang } = useLawView();
-  const { list, shown, more } = useFold<HTMLDivElement>("all-open", brief.open.length, ROWS_SHOWN);
+  const { list, shown, more } = useMore<HTMLDivElement>({
+    name: "all-open",
+    total: brief.open.length,
+    first: ROWS_SHOWN,
+    say: words.moreRules,
+    className: "mt-1",
+  });
   if (!brief.open.length) return null;
   return (
     <Section id={SECTION.open} title={words.open} lead className={className}>
@@ -577,7 +593,7 @@ export function Open({ brief, className }: Part) {
           </p>
         ))}
       </div>
-      {more(words.moreRules)}
+      {more}
     </Section>
   );
 }
@@ -590,7 +606,13 @@ const RELATIONS: ReadonlyArray<LawRelation["relation"]> = ["updates", "corrects"
 /** The documents this one amends, repeals or rests on, with the clause concerned; those we have open. */
 function Related({ relation, related }: { relation: LawRelation["relation"]; related: readonly LawRelation[] }) {
   const { words, contentLang } = useLawView();
-  const { list, shown, more } = useFold<HTMLUListElement>(`all-${relation}`, related.length, ROWS_SHOWN);
+  const { list, shown, more } = useMore<HTMLUListElement>({
+    name: `all-${relation}`,
+    total: related.length,
+    first: ROWS_SHOWN,
+    say: words.morePath,
+    className: "mt-1",
+  });
   return (
     <>
       <ul ref={list} lang={contentLang} className={LINES}>
@@ -607,7 +629,7 @@ function Related({ relation, related }: { relation: LawRelation["relation"]; rel
           </li>
         ))}
       </ul>
-      {more(words.morePath)}
+      {more}
     </>
   );
 }
@@ -615,7 +637,6 @@ function Related({ relation, related }: { relation: LawRelation["relation"]; rel
 /** The document's own particulars, what it does to others, its annexes, and the figures we worked out. */
 export function Info({ brief, className }: Part) {
   const { words, contentLang, date } = useLawView();
-  const [open, setOpen] = useEntryState("derived", false);
   const { original_title, language, number, signed, published, effective, expires, checked_on, relations, attachments, derived } = brief;
   const draft = isDraft(brief.status);
   return (
@@ -683,34 +704,28 @@ export function Info({ brief, className }: Part) {
         ]}
       />
       {derived.length > 0 && (
-        <>
-          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={`${TEXT_BUTTON} mt-1`}>
-            {words.derived(derived.length)}
-            <Icon name="chevronDown" size={16} className={`turn ${open ? "rotate-180" : ""}`} />
-          </button>
-          <Collapse open={open}>
-            <Terms
-              className="pt-1"
-              rows={derived.map(({ value, how }) => {
-                const where = usedIn(brief, value, words);
-                return [
-                  isDate(value) ? date(value) : (where?.figure ?? value),
-                  <span key={value} className="text-ink-3">
-                    {where && (
-                      <span lang={where.content ? contentLang : undefined} className="block text-ink">
-                        {where.text}
-                      </span>
-                    )}
-                    <span lang={contentLang}>
-                      <Linked text={how} />
+        <Opens name="derived" label={words.derived(derived.length)} className="mt-1">
+          <Terms
+            className="pt-1"
+            rows={derived.map(({ value, how }) => {
+              const where = usedIn(brief, value, words);
+              return [
+                isDate(value) ? date(value) : (where?.figure ?? value),
+                <span key={value} className="text-ink-3">
+                  {where && (
+                    <span lang={where.content ? contentLang : undefined} className="block text-ink">
+                      {where.text}
                     </span>
-                  </span>,
-                  isDate(value) ? undefined : contentLang,
-                ];
-              })}
-            />
-          </Collapse>
-        </>
+                  )}
+                  <span lang={contentLang}>
+                    <Linked text={how} />
+                  </span>
+                </span>,
+                isDate(value) ? undefined : contentLang,
+              ];
+            })}
+          />
+        </Opens>
       )}
     </Section>
   );
@@ -728,7 +743,7 @@ export function Reports({ brief, className }: Part) {
             <IntentLink
               to={to(`/items/${encodeURIComponent(id)}`)}
               lang={contentLang}
-              className="block py-[11px] text-[15px] leading-[22px] text-ink hover:text-accent"
+              className="press-row -mx-2 block rounded-control px-2 py-[11px] text-[15px] leading-[22px] text-ink hover:text-accent"
             >
               {title}
             </IntentLink>

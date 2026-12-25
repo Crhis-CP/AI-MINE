@@ -1,20 +1,30 @@
 // The full text of a document (TASK-1071): in our translation, in the original, side by side, or only what the official
 // page has changed since an earlier copy. The page opens with its first paragraphs; the browser reads the rest once the
 // reader comes near, so the browser's own search finds all of it.
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useRevalidator } from "react-router";
-import { scrollBehavior } from "../../app/lib/motion.ts";
+import { memo, type MouseEvent, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { useEntryState } from "../lib/entry-state.ts";
+import { keepPlace } from "../lib/hold-place.ts";
+import { grow } from "../lib/motion.ts";
+import { goTo, point } from "../lib/scroll.ts";
 import { Link } from "../parts/link.tsx";
 import { Menu } from "../parts/menu.tsx";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { Choice } from "../parts/choice.tsx";
+import { useMore } from "../parts/more.tsx";
+import { Swap } from "../parts/motion.tsx";
 import { Section } from "../parts/section.tsx";
+import { useSay } from "../parts/toast.tsx";
 import { Icon } from "../shell/icons.tsx";
+import { useMending, useRetrying } from "../shell/Offline.tsx";
+import { arrive, Opens } from "./common.tsx";
 import { OfficialLink } from "./parts.tsx";
-import { blockId, TEXT_SECTION, useFullText } from "./text-context.tsx";
+import { blockId, type Place, TEXT_SECTION, useFullText } from "./text-context.tsx";
 import {
   aroundChanges,
+  articleAt,
   articleOf,
+  articleOfChange,
   type ChangedProvision,
   contentsOf,
   type DiffSpan,
@@ -22,6 +32,7 @@ import {
   isHeading,
   type LawText,
   markArticle,
+  rowOf,
   runsOf,
   type TextBlock,
   type TextChanges,
@@ -125,16 +136,15 @@ function Words({ block, language }: { block: TextBlock; language: string }) {
           </OfficialLink>
         ))}
       {!!notes?.length && (
-        <details className="text-[15px] leading-6 text-ink-3">
-          <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-accent">{words.sourceNotes}</summary>
-          <dl>
+        <Opens name={`notes-${block.block_id}`} label={words.sourceNotes}>
+          <dl className="text-[15px] leading-6 text-ink-3">
             {notes.map(({ annotation_id, name, value }) => (
               <div key={annotation_id} className="mb-1.5">
                 <dt className="inline text-ink-4">{name}</dt> <dd className="inline">{value}</dd>
               </div>
             ))}
           </dl>
-        </details>
+        </Opens>
       )}
     </div>
   );
@@ -190,22 +200,27 @@ function Spans({ spans }: { spans: readonly DiffSpan[] }) {
 function Provision({ provision, language }: { provision: ChangedProvision; language: string }) {
   const { words } = useLawView();
   const [whole, setWhole] = useState(false);
+  const wording = useRef<HTMLParagraphElement>(null);
   const { kind, label, was, spans } = provision;
   const around = aroundChanges(spans);
+  const turn = ({ currentTarget }: MouseEvent) => {
+    if (whole) keepPlace(currentTarget, () => setWhole(false));
+    else grow(wording.current, () => setWhole(true));
+  };
   return (
-    <li className="law-block">
+    <li className="law-block" data-change={articleOfChange(provision) ?? 0}>
       <p className="text-[15px] leading-6 text-ink-3">
         <b lang={language} className="text-ink">
           {kind !== "removed" && was ? `${was} → ${label}` : label}
         </b>{" "}
         · {words.provision[kind]}
       </p>
-      <p lang={language} className="whitespace-pre-wrap">
+      <p ref={wording} lang={language} className="whitespace-pre-wrap">
         <Spans spans={whole || !around ? spans : around} />
       </p>
       {around && (
-        <button type="button" aria-expanded={whole} onClick={() => setWhole(!whole)} className={TEXT_BUTTON}>
-          {whole ? words.fewer : words.wholeProvision}
+        <button type="button" aria-expanded={whole} onClick={turn} className={TEXT_BUTTON}>
+          <Swap id={whole ? 1 : 0}>{whole ? words.fewer : words.wholeProvision}</Swap>
         </button>
       )}
     </li>
@@ -216,24 +231,38 @@ const PROVISIONS_SHOWN = 12;
 /** What the official page itself has changed since we first kept a copy of it, an article a row. */
 function ChangedText({ policy, first }: { policy: string; first: TextChanges | null }) {
   const { words, day, to } = useLawView();
-  const [changes, setChanges] = useState(first);
+  const say = useSay();
+  const [changes, setChanges] = useEntryState("text-changes", first);
   const [asked, setAsked] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [all, setAll] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const { list, shown, more } = useMore<HTMLUListElement>({
+    name: "provisions",
+    total: changes?.provisions.length ?? 0,
+    first: PROVISIONS_SHOWN,
+    say: words.moreRules,
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: asked for once a choice.
   useEffect(() => {
     if (!asked) return;
     const controller = new AbortController();
-    setFailed(false);
-    readChanges(policy, asked, controller.signal)
-      .then(setChanges)
-      .catch(() => !controller.signal.aborted && setFailed(true))
-      .finally(() => !controller.signal.aborted && setAsked(null));
+    const done = (act: () => void) => {
+      if (controller.signal.aborted) return;
+      act();
+      setAsked(null);
+    };
+    readChanges(policy, asked, controller.signal).then(
+      (read) =>
+        done(() => {
+          setChanges(read);
+          arrive(box.current);
+        }),
+      () => done(() => say(words.compareUnread, { alert: true, action: { label: words.retry, act: () => setAsked(asked) } })),
+    );
     return () => controller.abort();
   }, [asked, policy]);
   if (!changes) return <p className="py-3 text-ink-3">{words.noComparison}</p>;
   const { from, others, counts, provisions, language } = changes;
   const copy = (one: { day: string | null }) => (one.day ? words.copyOf(day(one.day)) : words.earlierCopy);
-  const rest = provisions.length - PROVISIONS_SHOWN;
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[15px] leading-6 text-ink-3">
@@ -242,7 +271,6 @@ function ChangedText({ policy, first }: { policy: string; first: TextChanges | n
             {words.comparedWith}
             <select
               value={asked ?? from.revision}
-              disabled={asked !== null}
               onChange={(event) => setAsked(event.target.value)}
               className="min-h-11 rounded-control bg-bg-sunk px-3 text-[15px] font-semibold text-ink"
             >
@@ -266,23 +294,16 @@ function ChangedText({ policy, first }: { policy: string; first: TextChanges | n
           </span>
         )}
       </div>
-      {failed && (
-        <p role="alert" className="py-1 text-[15px] leading-6 text-ink-3">
-          {words.textUnread}
-        </p>
-      )}
-      <ul>
-        {(all ? provisions : provisions.slice(0, PROVISIONS_SHOWN)).map((provision, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: an annex numbers its articles from 1 again; the rows of one comparison never move.
-          <Provision key={`${from.revision}|${i}`} provision={provision} language={language} />
-        ))}
-      </ul>
+      <div ref={box} data-waiting={asked !== null} className="waiting">
+        <ul ref={list}>
+          {provisions.slice(0, shown).map((provision, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: an annex numbers its articles from 1 again; the rows of one comparison never move.
+            <Provision key={`${from.revision}|${i}`} provision={provision} language={language} />
+          ))}
+        </ul>
+      </div>
       <p className="flex flex-wrap gap-x-5">
-        {rest > 0 && (
-          <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className={TEXT_BUTTON}>
-            {all ? words.fewer : words.moreRules(rest)}
-          </button>
-        )}
+        {more}
         <Link reloadDocument to={to(`/policies/${encodeURIComponent(policy)}/history`)} className={TEXT_BUTTON}>
           {words.allCopies}
           <Icon name="chevronRight" size={16} />
@@ -292,13 +313,13 @@ function ChangedText({ policy, first }: { policy: string; first: TextChanges | n
   );
 }
 
-/** The block the reader has at the top of the screen, and how far down it stands: a change of language keeps it there. */
-function topBlock(section: HTMLElement | null): { id: string; top: number } | null {
-  for (const block of section?.querySelectorAll<HTMLElement>(".law-block[id]") ?? []) {
-    const { top, bottom } = block.getBoundingClientRect();
-    if (bottom > 120) return top < window.innerHeight ? { id: block.id, top } : null;
-  }
-  return null;
+/** The paragraph, or the change, that stands first under `under`, unless none of them is on the screen yet. */
+function atTop(text: HTMLElement, under: number): { block: HTMLElement; row: number; top: number } | null {
+  const blocks = [...text.querySelectorAll<HTMLElement>(":scope > .law-block, [data-change]")];
+  const row = blocks.findIndex((block) => block.getBoundingClientRect().bottom > under + 12);
+  const block = blocks[row],
+    top = block?.getBoundingClientRect().top ?? 0;
+  return block && top < window.innerHeight ? { block, row, top } : null;
 }
 
 const QUOTED = "law-quote";
@@ -335,6 +356,7 @@ function wordsIn(block: HTMLElement, quote: string): Range[] {
 function End({ stream, onMore }: { stream: Stream; onMore: () => void }) {
   const { words } = useLawView();
   const { rows, total, next, state } = stream;
+  useRetrying(state === "failed", onMore);
   if (state === "unread" || state === "busy")
     return (
       <div role="status" className="grid gap-3 py-3">
@@ -362,39 +384,35 @@ function End({ stream, onMore }: { stream: Stream; onMore: () => void }) {
   return rows.length < total ? <p className="py-2 text-[15px] leading-6 text-ink-3">{words.stillTranslating(total - rows.length)}</p> : null;
 }
 
-const BAR_BUTTON = "inline-flex min-h-11 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2 text-[15px] font-semibold text-accent";
+const BAR_BUTTON = "press inline-flex min-h-11 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2 text-[15px] font-semibold text-accent";
 
 /** Null on a page whose document has no text here. */
 export function TextSection({ url, text, className }: { url: string; text: LawText | "unread" | null; className?: string }) {
   const { words, day, to } = useLawView();
-  const { revalidate, state } = useRevalidator();
+  const { busy, again } = useMending(text === "unread");
   const full = useFullText();
   const [ref, near] = useNear<HTMLDivElement>();
   const names = useLanguageWords(full?.text.languages ?? []);
-  const place = useRef<{ id: string; top: number; until: number } | null>(null);
-  const { view, pair, found, read } = full ?? {};
-  const shown = full?.text.languages.find(({ id }) => id === view);
-  const needed = view === "both" ? pair : shown ? [shown] : null;
+  const box = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  /** The paragraphs of the text, as far as any language of it is here: they are the same in all. */
+  const paragraphs = useRef<readonly TextBlock[]>([]);
+  /** The paragraph the reader left for what changed, and the change they were shown there. */
+  const left = useRef<{ at: Place; change: number } | null>(null);
+  const { view, drawn, pair, found, read, streamOf } = full ?? {};
+  const shown = full?.text.languages.find(({ id }) => id === drawn);
+  const needed = drawn === "both" ? pair : shown ? [shown] : null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: reads once the reader comes near, and again for another view.
   useEffect(() => {
-    if (near) for (const language of needed ?? []) void read?.(language);
-  }, [near, view]);
-  // After another language was drawn: the paragraph the reader was at stands where it stood.
-  useLayoutEffect(() => {
-    const kept = place.current;
-    if (!kept) return;
-    const block = document.getElementById(kept.id);
-    if (block) window.scrollBy({ top: block.getBoundingClientRect().top - kept.top, behavior: "instant" });
-    if (block || performance.now() > kept.until) place.current = null;
-  });
+    if (near) for (const language of needed ?? []) read?.(language);
+  }, [near, drawn]);
   // A quotation led here.
   useEffect(() => {
-    const block = found?.block && document.getElementById(blockId(found.block));
+    const block = found && document.getElementById(blockId(found.block));
     if (!block) return;
     const words = found.quote ? wordsIn(block, found.quote) : [];
-    // An article can be taller than the screen: its quoted words are what comes into view, a third of the way down.
-    const { top, height } = (words[0] ?? block).getBoundingClientRect();
-    window.scrollBy({ top: top - Math.max(140, (window.innerHeight - height) / 3), behavior: scrollBehavior() });
+    // An article can be taller than the screen: its quoted words are what comes into view.
+    goTo(words[0] ?? block, { center: true });
     block.focus({ preventScroll: true });
     if (!words.length || typeof Highlight === "undefined") return;
     CSS.highlights.set(QUOTED, new Highlight(...words));
@@ -406,26 +424,65 @@ export function TextSection({ url, text, className }: { url: string; text: LawTe
       <Section id={TEXT_SECTION} title={words.fullText} lead className={className}>
         <p className="mt-2 flex flex-wrap items-center gap-x-3 text-[17px] leading-7 text-ink-3">
           {words.textUnread}
-          <button type="button" disabled={state !== "idle"} onClick={() => void revalidate()} className={TEXT_BUTTON}>
+          <button type="button" data-waiting={busy} onClick={again} className={`waiting ${TEXT_BUTTON}`}>
             {words.retry}
           </button>
         </p>
       </Section>
     );
-  if (!full || !text || !view) return null;
+  if (!full || !text || !view || !drawn || !streamOf) return null;
   const { languages, older, gone, changes, compare, policy } = text;
-  const main = view === "both" ? pair![0] : shown;
-  const stream = main && full.streamOf(main.id);
-  const other = view === "both" ? pair![1] : null;
-  const beside = other && new Map(full.streamOf(other.id).rows.map((block) => [block.block_id, block]));
+  const main = drawn === "both" ? pair![0] : shown;
+  const stream = main && streamOf(main.id);
+  const other = drawn === "both" ? pair![1] : null;
+  const beside = other && new Map(streamOf(other.id).rows.map((block) => [block.block_id, block]));
   const contents = stream ? contentsOf(stream.rows) : [];
   const options: Array<[string, string]> = languages.map((language) => [language.id, names.short(language)]);
   if (pair) options.push(["both", words.sideBySide]);
   if (changes || compare) options.push(["changes", words.changedText]);
+  paragraphs.current = languages.map(({ id }) => streamOf(id).rows).reduce((most, rows) => (rows.length > most.length ? rows : most));
+  const foot = () => bar.current!.getBoundingClientRect().bottom;
+  /** The paragraph being read; among the changes, the one they were met from, or the one that holds the change gone on to. */
+  const place = (): Place | null => {
+    const at = atTop(box.current!, foot());
+    if (!at) return null;
+    if (drawn === "changes") {
+      if (left.current?.change === at.row) return left.current.at;
+      const row = rowOf(paragraphs.current, Number(at.block.dataset.change));
+      return row < 0 ? null : { id: paragraphs.current[row]!.block_id, row, top: at.top };
+    }
+    return { id: paragraphs.current[at.row]!.block_id, row: at.row, top: at.top };
+  };
+  const turn = (change: () => void) => {
+    const text = box.current!,
+      at = place(),
+      under = foot(),
+      stuck = text.getBoundingClientRect().top < under - 1;
+    text.style.minHeight = "";
+    flushSync(change);
+    const changed = [...text.querySelectorAll<HTMLElement>("[data-change]")];
+    let target: Element | null = null,
+      top = at?.top ?? under;
+    if (at && changed.length) {
+      const article = articleAt(paragraphs.current, at.row) ?? 0;
+      target = changed.find(({ dataset }) => Number(dataset.change) >= article) ?? null;
+      top = Math.max(top, under);
+    } else if (at) for (let row = at.row; row >= 0 && !target; row--) target = document.getElementById(blockId(paragraphs.current[row]!.block_id));
+    if (target || stuck) {
+      const to = window.scrollY + (target ? target.getBoundingClientRect().top - top : text.getBoundingClientRect().top - under);
+      // A shorter text ends the page sooner: the switch stays under the finger all the same.
+      const short = to + window.innerHeight - document.documentElement.scrollHeight;
+      if (short > 0) text.style.minHeight = `${text.offsetHeight + short}px`;
+      window.scrollTo({ top: to, behavior: "instant" });
+    }
+    left.current = at && changed.length ? { at, change: atTop(text, under)?.row ?? 0 } : null;
+    arrive(text.parentElement);
+  };
   const jump = (id: string) => {
-    const block = document.getElementById(blockId(id));
-    block?.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
-    block?.focus({ preventScroll: true });
+    const block = document.getElementById(blockId(id))!;
+    goTo(block);
+    point(block);
+    block.focus({ preventScroll: true });
   };
   return (
     <Section id={TEXT_SECTION} title={words.fullText} end={<OfficialLink href={url}>{words.original}</OfficialLink>} lead className={className}>
@@ -445,28 +502,19 @@ export function TextSection({ url, text, className }: { url: string; text: LawTe
           </p>
         )}
         {stream?.excerpt && <p className="mt-3 text-[15px] leading-6 text-ink-2">{words.excerpt}</p>}
-        {found && !found.block && (
-          <p role="status" className="mt-3 text-[15px] leading-6 text-ink-2">
-            {words.quoteNotFound}
-          </p>
-        )}
-        {(options.length > 1 || contents.length > 2 || found?.block) && (
-          <div className="law-text-bar">
+        {(options.length > 1 || contents.length > 2 || found) && (
+          <div ref={bar} className="law-text-bar">
             {options.length > 1 && (
               <Choice
                 label={words.textViews}
                 value={view}
                 options={options}
-                onChange={(next) => {
-                  const top = topBlock(ref.current);
-                  place.current = top && next !== "changes" ? { ...top, until: performance.now() + 4_000 } : null;
-                  full.open(next);
-                }}
+                onChange={(next) => full.open(next, options.find(([value]) => value === next)![1], { place, turn })}
               />
             )}
             <div className="ml-auto flex shrink-0 items-center gap-1">
-              {found?.block && (
-                <button type="button" aria-label={words.backToQuote} onClick={full.back} className={`press ${BAR_BUTTON}`}>
+              {found && (
+                <button type="button" aria-label={words.backToQuote} onClick={full.back} className={`fade-in ${BAR_BUTTON}`}>
                   <Icon name="arrowUp" size={16} />
                   <span className="lg:hidden">{words.backShort}</span>
                   <span className="hidden lg:inline">{words.backToQuote}</span>
@@ -474,10 +522,10 @@ export function TextSection({ url, text, className }: { url: string; text: LawTe
               )}
               {contents.length > 2 && (
                 // A phone has room for one of the two.
-                <div className={found?.block ? "hidden lg:block" : undefined}>
+                <div className={found ? "hidden lg:block" : undefined}>
                   <Menu
                     label={words.contents}
-                    className={`press ${BAR_BUTTON} max-lg:w-11`}
+                    className={`${BAR_BUTTON} max-lg:w-11`}
                     panel="right-0 top-12 origin-top-right max-h-[60vh] w-[min(320px,76vw)] overflow-y-auto"
                     trigger={
                       <>
@@ -510,29 +558,31 @@ export function TextSection({ url, text, className }: { url: string; text: LawTe
             </div>
           </div>
         )}
-        <div className="law-text" data-both={other ? "" : undefined}>
-          {main && stream ? (
-            <>
-              {stream.rows.map((block) => (
-                <Block
-                  key={block.block_id}
-                  block={block}
-                  language={main.language}
-                  other={beside?.get(block.block_id)}
-                  otherLanguage={other?.language}
-                  found={found?.block === block.block_id}
+        <div data-waiting={view !== drawn} className="waiting">
+          <div ref={box} className="law-text" data-both={other ? "" : undefined}>
+            {main && stream ? (
+              <>
+                {stream.rows.map((block) => (
+                  <Block
+                    key={block.block_id}
+                    block={block}
+                    language={main.language}
+                    other={beside?.get(block.block_id)}
+                    otherLanguage={other?.language}
+                    found={found?.block === block.block_id}
+                  />
+                ))}
+                <End
+                  stream={stream}
+                  onMore={() => {
+                    for (const language of needed ?? []) full.read(language);
+                  }}
                 />
-              ))}
-              <End
-                stream={stream}
-                onMore={() => {
-                  for (const language of needed ?? []) void full.read(language);
-                }}
-              />
-            </>
-          ) : (
-            <ChangedText policy={policy} first={changes} />
-          )}
+              </>
+            ) : (
+              <ChangedText policy={policy} first={changes} />
+            )}
+          </div>
         </div>
       </div>
     </Section>

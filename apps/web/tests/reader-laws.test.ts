@@ -701,6 +701,38 @@ test("what later documents did to one stands at its top, each a way there; what 
   holds(await heading(settled, "/en"), `${en.repealedFrom("Dec 1")}${by!.label}`);
 });
 
+test("another language of the full text keeps the paragraph that is read where it stands; a line the text does not hold says so where it was pressed", async (t) => {
+  t.after(() => laidOver.clear());
+  const id = "demo-policy-royalty",
+    { duties } = await asked(briefOf(id), V3LawBrief);
+  laidOver.set(briefOf(id), { duties: [{ ...duties[0]!, quote: "（演示数据）全文里没有的一句话。" }] });
+  const page = await pageAt(t, PHONE);
+  await page.goto(`${web.origin}/policies/${id}`);
+  const place = () => page.evaluate(() => scrollY);
+  await page.locator("#law-duties button[aria-expanded]").first().tap();
+  const link = page.locator("#law-duties").getByRole("link", { name: zh.inText });
+  await link.evaluate((it) => it.scrollIntoView({ block: "center" }));
+  const stood = await place();
+  await link.tap();
+  await expect(page.locator("#law-duties")).toContainText(zh.quoteNotFound);
+  assert.equal(await place(), stood, "one who asked stays where the question was");
+
+  // The first of them under the row of languages, with the text as far up as it goes.
+  const paragraph = page.locator(`#${await page.evaluate(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    const under = document.querySelector(".law-text-bar")!.getBoundingClientRect().bottom + 20;
+    return [...document.querySelectorAll(".law-text > .law-block")].find((block) => block.getBoundingClientRect().bottom > under)!.id;
+  })}`);
+  const views = page.locator(".law-text-bar label");
+  const top = async () => (await paragraph.boundingBox())!.y;
+  for (const view of [1, 0]) {
+    const [was, before] = [await paragraph.textContent(), await top()];
+    await views.nth(view).tap();
+    await expect(paragraph).not.toHaveText(was!);
+    assert.ok(Math.abs((await top()) - before) < 2, `the paragraph went from ${before} to ${await top()}`);
+  }
+});
+
 test("a set of rules names the new documents that are not worked into it yet", async (t) => {
   t.after(() => laidOver.clear());
   const [first] = (await asked("/api/v3/policies/rule-sets", V3LawRuleSets)).items;
@@ -830,9 +862,12 @@ test("the days of a set are pressed where they stand at the top of the screen, o
   await page.evaluate(() => window.scrollTo(0, 1500));
   const bead = (await page.locator(".law-axis > i").nth(3).boundingBox())!;
   assert.ok(bead.y >= 0 && bead.y < 80, `the row of days is at the top of the screen (${bead.y})`);
+  const read = page.locator(`#${await page.evaluate(() => [...document.querySelectorAll("[id^=rule-]")].find((rule) => rule.getBoundingClientRect().bottom > 60)!.id)}`);
+  const stood = (await read.boundingBox())!.y;
   await page.mouse.click(bead.x + bead.width / 2, bead.y + bead.height / 2);
   await expect(page).toHaveURL(new RegExp(`\\?on=${changed_on[3]!.date}$`));
-  assert.equal(await page.evaluate(() => scrollY), 1500, "the page stays where it was read");
+  const stands = (await read.boundingBox())!.y;
+  assert.ok(Math.abs(stands - stood) < 2, `the rule that was read stays where it was, whatever closes up above it (${stood}, ${stands})`);
   // What stands beside the long table does not end before it.
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   const beside = (await page.locator("aside").boundingBox())!;
