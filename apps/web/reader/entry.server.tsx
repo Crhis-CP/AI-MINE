@@ -5,6 +5,7 @@ import { PassThrough } from "node:stream";
 import type { EntryContext, RouterContextProvider } from "react-router";
 import { ServerRouter } from "react-router";
 import { renderToPipeableStream } from "react-dom/server";
+import { stylesFirst } from "./lib/early.ts";
 import { hashedDocument } from "./lib/hashed-document.server.ts";
 
 export const streamTimeout = 5_000;
@@ -37,7 +38,7 @@ export default function handleRequest(
           // In development Vite injects its own scripts; the policy is a production concern only.
           resolve(
             import.meta.env.PROD
-              ? hashedDocument(html, responseStatusCode, responseHeaders, siteOrigin)
+              ? hashedDocument(stylesFirst(html), responseStatusCode, responseHeaders, siteOrigin)
               : new Response(html, { headers: responseHeaders, status: responseStatusCode }),
           );
         });

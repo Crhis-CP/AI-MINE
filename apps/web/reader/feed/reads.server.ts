@@ -10,6 +10,7 @@ import { isValidDate } from "@amp/contracts/time";
 import { JURISDICTIONS } from "@amp/industry/jurisdictions";
 import type { Locale } from "../i18n/locale.ts";
 import { placeNamer } from "../lib/countries.ts";
+import { markDegraded } from "../../shared/cache.server.ts";
 import { readSite } from "../lib/api.server.ts";
 import type { Card } from "./card.tsx";
 import type { HotEntry } from "./hot.tsx";
@@ -104,4 +105,4 @@ export function namedPlace(code: string, locale: Locale): NamedPlace | null {
 
 /** The quoted texts of a page's cards, read alongside. */
 export const readQuotes = (request: Request, cards: Card[]) =>
-  quotesOf(cards, async (ids) => (await readSite(request, "/api/site/items/saved", SiteQuotes, { ids }, 3000)).body);
+  quotesOf(cards, async (ids) => (await readSite(request, "/api/site/items/saved", SiteQuotes, { ids }, 3000)).body, markDegraded);
