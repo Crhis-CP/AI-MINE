@@ -75,13 +75,6 @@ export async function prepareNewsPermit<T>(
       });
       if (decision.decision !== "allow") throw new Error("新闻引用材料当前不允许处理");
     }
-    // Read again across the independent projection/permission ports, avoiding a mixed initial snapshot.
-    if (
-      stableJson(await input.current()) !== expected ||
-      stableJson(await ports.materials(ids)) !== stableJson(materials) ||
-      (input.materialScope !== "body" && stableJson(await quotedResources(materials, sql, true)) !== stableJson(quotes))
-    )
-      throw new Error("新闻输入读取期间已变化");
     return { value, materials, permissions, ...(quotes.length ? { quotes } : {}) };
   };
   let initial: Awaited<ReturnType<typeof read>>;
