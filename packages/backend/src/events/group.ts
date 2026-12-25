@@ -157,7 +157,9 @@ import {
   certainDuplicate,
   SKIP_REVIEW_MIN_COSINE,
   titleNamesDocument,
+  bigrams,
   lexicalSimilarity,
+  overlap,
   pairUser,
   reportText,
   sameOccurrence,
@@ -379,10 +381,11 @@ async function recallFacts(queryId: string, queryText: string, minScore: number,
     const ids = [...new Set(pool.map((r) => r.article_id))].filter((id) => !only || only.has(id));
     if (!ids.length) return;
     const texts = await reportTexts(ids);
-    const wanted = new Set(ids);
+    const wanted = new Set(ids),
+      words = bigrams(queryText);
     for (const r of pool) {
       if (!wanted.has(r.article_id)) continue;
-      const s = lexicalSimilarity(queryText, texts.get(r.article_id) ?? "");
+      const s = overlap(words, bigrams(texts.get(r.article_id) ?? ""));
       if (s >= LEXICAL_RECALL_MIN) consider(r, s);
     }
   };
@@ -430,7 +433,8 @@ async function recallFacts(queryId: string, queryText: string, minScore: number,
 /** Similarity of the query text with each report (cosine of stored vectors, else the lexical stand-in). */
 async function similaritiesTo(queryId: string, queryText: string, ids: string[]): Promise<Map<string, number>> {
   const texts = await reportTexts(ids);
-  const lexical = (id: string) => lexicalSimilarity(queryText, texts.get(id) ?? "");
+  const words = bigrams(queryText),
+    lexical = (id: string) => overlap(words, bigrams(texts.get(id) ?? ""));
   if (!ids.length || !embeddingsAvailable()) return new Map(ids.map((id) => [id, lexical(id)]));
   const vectors = await vectorsFor([{ id: queryId, text: queryText }, ...ids.map((id) => ({ id, text: texts.get(id) ?? "" })).filter((item) => item.text)]);
   const mine = vectors.get(queryId);
@@ -683,11 +687,12 @@ async function recallSelectedBackground(articleId: string, text: string, candida
       ? await vectorsFor([{ id: articleId, text }, ...pool.map((r) => ({ id: r.article_id, text: reportText(r.title, r.summary) }))])
       : null;
   const mine = vectors?.get(articleId);
+  const words = bigrams(text);
   const seen = new Set<number>();
   return pool
     .map((row) => {
       const vector = vectors?.get(row.article_id);
-      const score = mine && vector && mine.length === vector.length ? cosine32(mine, vector) : lexicalSimilarity(text, reportText(row.title, row.summary));
+      const score = mine && vector && mine.length === vector.length ? cosine32(mine, vector) : overlap(words, bigrams(reportText(row.title, row.summary)));
       return { row, score, threshold: mine && vector ? RECALL_MIN_COSINE : LEXICAL_RECALL_MIN };
     })
     .filter((r) => r.score >= r.threshold)
@@ -1219,11 +1224,6 @@ export async function remergeSingleReportFacts(opts: { maxCalls?: number; now?: 
   const vectors = embeddingsAvailable()
     ? await vectorsFor(ids.map((id) => ({ id, text: texts.get(id) ?? "" })).filter((item) => item.text))
     : new Map<string, Float32Array>();
-  const similarity = (x: string, y: string) => {
-    const a = vectors.get(x),
-      b = vectors.get(y);
-    return a && b && a.length === b.length ? cosine32(a, b) : lexicalSimilarity(texts.get(x) ?? "", texts.get(y) ?? "");
-  };
   const singleFacts = new Set(singles.map((s) => s.fact_id));
   // The same party with the same amount is judged even below REMERGE_MIN_COSINE (TASK-0578); the judge decides.
   const facts = new Map(ids.map((id) => [id, keyFacts(texts.get(id) ?? "", IDENTITY_LEXICON)]));
@@ -1231,19 +1231,27 @@ export async function remergeSingleReportFacts(opts: { maxCalls?: number; now?: 
   const recentSince = Date.now() - KEY_FACT_RECALL_HOURS * 3600_000;
   const recentPool = new Set(pool.filter((row) => row.discovered_at.getTime() > recentSince).map((row) => row.article_id));
   type Partner = { fact_id: number; story_id: number; fact_title: string; article_id: string; material_revision: number; score: number; keyed?: boolean };
-  const pairs: Array<{ single: SingleReport; partner: Partner }> = [];
-  for (const single of singles) {
-    const best = new Map<number, Partner>();
-    for (const row of pool) {
+  const looks = singles.map((single) => ({
+    single,
+    vector: vectors.get(single.article_id),
+    words: bigrams(texts.get(single.article_id) ?? ""),
+    best: new Map<number, Partner>(),
+  }));
+  // The pool is the outer loop, so only one of its thousands of word sets is held at a time.
+  for (const row of pool) {
+    const vector = vectors.get(row.article_id),
+      words = bigrams(texts.get(row.article_id) ?? "");
+    for (const look of looks) {
+      const { single, best } = look;
       // A single meets an earlier single from its own side only: the later fact moves into the earlier.
       if (row.fact_id === single.fact_id || row.article_id === single.article_id || (singleFacts.has(row.fact_id) && row.fact_id > single.fact_id)) continue;
-      const score = similarity(single.article_id, row.article_id);
+      const score = vector && look.vector?.length === vector.length ? cosine32(look.vector, vector) : overlap(look.words, words);
       const tied = score >= REMERGE_MIN_COSINE || (recentPool.has(row.article_id) && keyed(single.article_id, row.article_id));
       if (!tied || (best.get(row.fact_id)?.score ?? -1) >= score) continue;
       best.set(row.fact_id, { ...row, score, keyed: score < REMERGE_MIN_COSINE });
     }
-    for (const partner of best.values()) pairs.push({ single, partner });
   }
+  const pairs = looks.flatMap(({ single, best }) => [...best.values()].map((partner) => ({ single, partner })));
   if (!pairs.length) return out;
   const places = new Map(
     (
@@ -1960,10 +1968,11 @@ async function rematchSignals(articleId: string, queryText: string): Promise<num
     SELECT a.id, a.title, a.body_text FROM articles a JOIN sources s ON s.id = a.source_id
     WHERE a.discovered_at > now() - make_interval(hours => ${REMATCH_HOURS}) AND ${unattachedSignal()}`;
   const vectors = useVectors ? await vectorsFor(posts.map((p) => ({ id: p.id, text: signalText(p) }))) : new Map<string, Float32Array>();
+  const words = bigrams(queryText);
   let close = 0;
   for (const p of posts) {
     const v = vectors.get(p.id);
-    const similarity = useVectors ? (mine && v ? cosine32(mine, v) : 0) : lexicalSimilarity(queryText, signalText(p));
+    const similarity = useVectors ? (mine && v ? cosine32(mine, v) : 0) : overlap(words, bigrams(signalText(p)));
     if (similarity < SIGNAL_MIN_COSINE) continue;
     // A post still waiting in the queue keeps that job (same key): it will meet the new fact anyway.
     await enqueue(QUEUES.group, { lane: "news", articleId: p.id, signalOnly: true }, { singletonKey: p.id, priority: -1 });

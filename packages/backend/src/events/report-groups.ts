@@ -15,7 +15,7 @@ import { ModelContentFiltered } from "../providers/model-fallback.ts";
 import { completeReceipt, receiptWaitingForRecovery } from "../providers/receipts.ts";
 import { requireRuntimeRunning, assertRuntimeControl, RuntimeControlPaused } from "../operations/lane-controls.ts";
 import { modelFor } from "../providers/capabilities.ts";
-import { LEXICAL_RECALL_MIN, RECALL_TOP_FACTS, lexicalSimilarity, reportText, type ReportView } from "./relate.ts";
+import { LEXICAL_RECALL_MIN, RECALL_TOP_FACTS, bigrams, overlap, reportText, type ReportView } from "./relate.ts";
 import { QUEUES } from "../jobs/queue.ts";
 import { enqueueJob } from "../jobs/typed-queue.ts";
 import { activeGroupingArticleIds } from "../jobs/module-queues.ts";
@@ -51,12 +51,12 @@ async function plan(articleId: string, db: Db = sql, material?: Material) {
   const query = material ?? (await currentMaterials([articleId], db)).get(articleId);
   if (!query || query.hasFact) return null;
   const rows = await readReportGroupCandidates({ excludeArticleId: articleId, since: new Date(Date.now() - RECALL_DAYS * 86400_000), limit: RECALL_LIMIT }, db);
-  const text = reportText(query.item.title, query.item.summary);
+  const words = bigrams(reportText(query.item.title, query.item.summary));
   const unique = new Map<string, { id: string; groupId: string | null; score: number }>();
   for (const row of rows) {
     const id = row.anchorArticleId ?? row.articleId;
     if (id === articleId) continue;
-    const score = lexicalSimilarity(text, reportText(row.title, row.summary));
+    const score = overlap(words, bigrams(reportText(row.title, row.summary)));
     if (score < LEXICAL_RECALL_MIN) continue;
     if (!unique.has(id) || unique.get(id)!.score < score) unique.set(id, { id, groupId: row.groupId, score });
   }

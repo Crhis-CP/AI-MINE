@@ -449,20 +449,25 @@ export function reportText(title: string, summary: string | null | undefined): s
   return `${title}。${(summary ?? "").slice(0, 300)}`;
 }
 
-/** The character bigrams of a text, spaces not counted. */
-function bigrams(text: string): Set<string> {
+/** The character bigrams of a text, spaces not counted. A loop over many texts makes the query's set once. */
+export function bigrams(text: string): Set<string> {
   const chars = [...text.replace(/\s+/g, "")];
   return new Set(chars.slice(1).map((c, i) => chars[i]! + c));
 }
 
+/** Shared bigrams over the smaller set, so a short text inside a long one scores 1. */
+export function overlap(a: Set<string>, b: Set<string>): number {
+  const [small, large] = a.size <= b.size ? [a, b] : [b, a];
+  let shared = 0;
+  for (const pair of small) if (large.has(pair)) shared++;
+  return small.size ? shared / small.size : 0;
+}
+
 /**
  * Lexical stand-in for cosine when embeddings are off (production while EMBEDDINGS_ENABLED is not "true", tests,
- * development without a key): shared character bigrams over the smaller set, so a short text inside a long one scores 1.
+ * development without a key).
  */
-export function lexicalSimilarity(a: string, b: string): number {
-  const [small, large] = [bigrams(a), bigrams(b)].sort((x, y) => x.size - y.size) as [Set<string>, Set<string>];
-  return small.size ? [...small].filter((x) => large.has(x)).length / small.size : 0;
-}
+export const lexicalSimilarity = (a: string, b: string): number => overlap(bigrams(a), bigrams(b));
 
 // ---------------------------------------------------------------------------
 // Key facts: the same company or named project with the same amount (TASK-0578)
