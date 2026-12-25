@@ -11,11 +11,11 @@ export interface ScrubOptions {
   rest: number;
   /** Letting go on a place, or Enter on it, chooses it. */
   onPick?: (index: number) => void;
-  /** An arrow key chooses at once, as on any slider: leaving with Tab keeps what it came to. */
+  /** A slider: an arrow key chooses at once, so leaving with Tab keeps what it came to, and a drag chooses where it lets go. */
   keysPick?: boolean;
 }
 
-/** A press that has moved further than this is a drag: it reads along and chooses nothing. */
+/** A press that has moved further than this is a drag: it reads along and, but on a slider, chooses nothing. */
 const TAP = 8;
 /** What a finger was on stays said for a moment after it has let go, because the finger covered it. */
 const AFTER_TOUCH = 1500;
@@ -59,7 +59,7 @@ export function useScrub({ count, nearest, rest, onPick, keysPick = false }: Scr
       onPointerUp: (event: PointerEvent<HTMLElement>) => {
         const from = pressed.current;
         pressed.current = null;
-        if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) < TAP) onPick?.(under(event));
+        if (from && (keysPick || Math.hypot(event.clientX - from.x, event.clientY - from.y) < TAP)) onPick?.(under(event));
       },
       onPointerCancel: leave,
       onPointerLeave: (event: PointerEvent<HTMLElement>) => {
