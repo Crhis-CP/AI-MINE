@@ -1,3 +1,4 @@
+import type { Fragment } from "postgres";
 import { groundTags, groundingText, tagGrounded } from "./tag-grounding.ts";
 import { isHistorical } from "../content/timeline.ts";
 import { type XPostData, newsMaterialBindings } from "../content/bodies.ts";
@@ -340,6 +341,13 @@ function completeJudgement(row: { score?: unknown; title_zh?: string | null; out
   const o = output as { scores: unknown; writer?: unknown };
   return o.scores !== null || (typeof o.writer === "string" && o.writer !== "");
 }
+/** An article's latest decisive judgement: whether it is a BLOCK. */
+const latestDecisiveJudgement = (
+  articleId: Fragment,
+) => sql`SELECT coalesce(a.relevance,'') = 'block' AS blocked FROM analyses a WHERE a.article_id=${articleId}
+    AND (a.relevance = 'block' OR a.score IS NOT NULL OR coalesce(trim(a.title_zh),'') <> ''
+      OR (a.output ? 'scores' AND (a.output->'scores' <> 'null'::jsonb OR coalesce(a.output->>'writer','') <> '')))
+    ORDER BY a.input_revision DESC, a.id DESC LIMIT 1`;
 /**
  * Whether the latest decisive judgement (a finished one, or a BLOCK) admits the item: a judgement finished once stays
  * while a newer revision waits for its own, but never outlives a later BLOCK, and a prefilter PASS of a new round does
@@ -347,10 +355,7 @@ function completeJudgement(row: { score?: unknown; title_zh?: string | null; out
  */
 async function hasCompleteJudgement(db: Db, articleId: string, latest: (Parameters<typeof completeJudgement>[0] & { relevance: string | null }) | undefined) {
   if (latest && (latest.relevance === "block" || completeJudgement(latest))) return latest.relevance !== "block";
-  const [row] = await db<{ blocked: boolean }[]>`SELECT coalesce(a.relevance,'') = 'block' AS blocked FROM analyses a WHERE a.article_id=${articleId}
-    AND (a.relevance = 'block' OR a.score IS NOT NULL OR coalesce(trim(a.title_zh),'') <> ''
-      OR (a.output ? 'scores' AND (a.output->'scores' <> 'null'::jsonb OR coalesce(a.output->>'writer','') <> '')))
-    ORDER BY a.input_revision DESC, a.id DESC LIMIT 1`;
+  const [row] = await db<{ blocked: boolean }[]>`${latestDecisiveJudgement(sql`${articleId}`)}`;
   // No decisive row is no judgement; a finished one written before relevance was stored (NULL) is not a BLOCK.
   return row !== undefined && !row.blocked;
 }
@@ -761,47 +766,48 @@ export async function publishArticleTx(
   const firstPublicationObserved = previous ? previous.first_publication_observed === true : true;
   const firstPublicAt = previous?.first_public_at ?? (firstPublicationObserved && visibility === "public" && eligible ? now : null);
 
-  await tx`
-    INSERT INTO publications (article_id, analysis_id, revision, visibility, operator_withdrawn, eligible, selected, selection_candidate, representative_priority, title, original_title, summary, source_excerpt,
-      reason, category, tags, score, source_id, channel, first_party, url, published_at, discovered_at, timeline_at, backfill,
-      selected_ready_at, first_selected_at, visible_after, body_mode, syndicate, indexable, story_id, fact_id, search_text, sort_at, updated_at,first_public_at,first_publication_observed)
-    VALUES (${articleId}, ${analysis?.id ?? null}, ${revision}, ${visibility}, ${operatorWithdrawn}, ${eligible}, ${selected}, ${selectionCandidate}, ${priority}, ${next.title},
-      ${originalTitle}, ${summary}, ${sourceExcerpt}, ${reason}, ${category}, ${tags}, ${next.score}, ${source.id}, 'news', ${source.first_party},
-      ${article.url}, ${article.published_at}, ${article.discovered_at}, ${article.timeline_at}, ${article.backfill},
-      ${selectedReadyAt}, ${firstSelectedAt}, ${visibleAfter}, ${bodyMode}, ${syndicate}, ${indexable}, ${next.story_id}, ${next.fact_id}, ${searchText}, ${sortAt}, now(),${firstPublicAt},${firstPublicationObserved})
-    ON CONFLICT (article_id) DO UPDATE SET
-      analysis_id = EXCLUDED.analysis_id, revision = EXCLUDED.revision, visibility = EXCLUDED.visibility, operator_withdrawn=EXCLUDED.operator_withdrawn,
-      eligible = EXCLUDED.eligible, selected = EXCLUDED.selected, selection_candidate = EXCLUDED.selection_candidate, representative_priority=EXCLUDED.representative_priority, title = EXCLUDED.title, original_title = EXCLUDED.original_title,
-      summary = EXCLUDED.summary, source_excerpt = EXCLUDED.source_excerpt, reason = EXCLUDED.reason, category = EXCLUDED.category, tags = EXCLUDED.tags,
-      score = EXCLUDED.score, source_id = EXCLUDED.source_id, channel = EXCLUDED.channel, first_party = EXCLUDED.first_party,
-      url = EXCLUDED.url, published_at = EXCLUDED.published_at, discovered_at = EXCLUDED.discovered_at,
-      timeline_at = EXCLUDED.timeline_at, backfill = EXCLUDED.backfill, selected_ready_at = EXCLUDED.selected_ready_at, first_selected_at=EXCLUDED.first_selected_at,
-      visible_after = EXCLUDED.visible_after, body_mode = EXCLUDED.body_mode, syndicate = EXCLUDED.syndicate,
-      indexable = EXCLUDED.indexable, story_id = EXCLUDED.story_id, fact_id = EXCLUDED.fact_id,
-      search_text = EXCLUDED.search_text, sort_at = EXCLUDED.sort_at, updated_at = now(),first_public_at=coalesce(publications.first_public_at,EXCLUDED.first_public_at)
-    WHERE (publications.analysis_id, publications.revision, publications.visibility, publications.operator_withdrawn, publications.eligible,
-        publications.selected, publications.selection_candidate, publications.representative_priority, publications.title, publications.original_title, publications.summary, publications.source_excerpt,
-        publications.reason, publications.category, publications.tags, publications.score,
-        publications.source_id, publications.channel, publications.first_party, publications.url,
-        publications.published_at, publications.discovered_at, publications.timeline_at, publications.backfill,
-        publications.selected_ready_at, publications.first_selected_at, publications.visible_after, publications.body_mode, publications.syndicate,
-        publications.indexable, publications.story_id, publications.fact_id, publications.search_text,
-        publications.sort_at,publications.first_public_at)
-      IS DISTINCT FROM (EXCLUDED.analysis_id, EXCLUDED.revision, EXCLUDED.visibility, EXCLUDED.operator_withdrawn, EXCLUDED.eligible,
-        EXCLUDED.selected, EXCLUDED.selection_candidate, EXCLUDED.representative_priority, EXCLUDED.title, EXCLUDED.original_title, EXCLUDED.summary, EXCLUDED.source_excerpt,
-        EXCLUDED.reason, EXCLUDED.category, EXCLUDED.tags, EXCLUDED.score,
-        EXCLUDED.source_id, EXCLUDED.channel, EXCLUDED.first_party, EXCLUDED.url,
-        EXCLUDED.published_at, EXCLUDED.discovered_at, EXCLUDED.timeline_at, EXCLUDED.backfill,
-        EXCLUDED.selected_ready_at, EXCLUDED.first_selected_at, EXCLUDED.visible_after, EXCLUDED.body_mode, EXCLUDED.syndicate,
-        EXCLUDED.indexable, EXCLUDED.story_id, EXCLUDED.fact_id, EXCLUDED.search_text,
-        EXCLUDED.sort_at,EXCLUDED.first_public_at)`;
-
-  await tx`UPDATE publications SET is_original_post=${!!post},x_post=${storedPostView ? tx.json(storedPostView) : null},x_post_revision=${post ? article.revision : null},original_post_admission_required=${admissionRequired}
-    WHERE article_id=${articleId} AND (is_original_post,x_post,x_post_revision,original_post_admission_required) IS DISTINCT FROM (${!!post},${storedPostView ? tx.json(storedPostView) : null},${post ? article.revision : null},${admissionRequired})`;
-  await tx`UPDATE publications SET source_time=${sourceTime ? tx.json(sourceTime) : null},source_time_material_revision=${article.revision},source_date_version=${Number(article.source_date_version)},source_date_config_hash=${timeConfigHash}
-    WHERE article_id=${articleId} AND (source_time,source_time_material_revision,source_date_version,source_date_config_hash)
-    IS DISTINCT FROM (${sourceTime ? tx.json(sourceTime) : null},${article.revision},${Number(article.source_date_version)},${timeConfigHash})`;
-  await tx`UPDATE publications SET company_context=${tx.json(companyContext as never)} WHERE article_id=${articleId} AND company_context IS DISTINCT FROM ${tx.json(companyContext as never)}`;
+  const row = {
+    ...next,
+    article_id: articleId,
+    analysis_id: analysis?.id ?? null,
+    revision,
+    source_id: source.id,
+    channel: "news",
+    first_party: source.first_party,
+    url: article.url,
+    published_at: article.published_at,
+    discovered_at: article.discovered_at,
+    timeline_at: article.timeline_at,
+    backfill: article.backfill,
+    selected_ready_at: selectedReadyAt,
+    first_selected_at: firstSelectedAt,
+    visible_after: visibleAfter,
+    syndicate,
+    search_text: searchText,
+    sort_at: sortAt,
+    first_public_at: firstPublicAt,
+    first_publication_observed: firstPublicationObserved,
+    is_original_post: !!post,
+    x_post: storedPostView && tx.json(storedPostView),
+    x_post_revision: post ? article.revision : null,
+    original_post_admission_required: admissionRequired,
+    source_time: sourceTime && tx.json(sourceTime),
+    source_time_material_revision: article.revision,
+    source_date_version: Number(article.source_date_version),
+    source_date_config_hash: timeConfigHash,
+    company_context: tx.json(companyContext as never),
+  };
+  // Written once, and only when something differs. The first public time never moves, and a row written before the
+  // admission flag existed gets it without counting as updated.
+  const columns = Object.keys(row).filter((name) => !["article_id", "first_public_at", "first_publication_observed"].includes(name)),
+    dated = [...columns.filter((name) => name !== "original_post_admission_required"), "first_public_at"];
+  const stored = (names: string[]) => tx(names.map((name) => `publications.${name}`)),
+    given = (names: string[]) => tx(names.map((name) => `excluded.${name}`));
+  await tx`INSERT INTO publications ${tx(row)}
+    ON CONFLICT (article_id) DO UPDATE SET (${tx(columns)}) = (${given(columns)}),
+      first_public_at=coalesce(publications.first_public_at,excluded.first_public_at),
+      updated_at=CASE WHEN (${stored(dated)}) IS DISTINCT FROM (${given(dated)}) THEN now() ELSE publications.updated_at END
+    WHERE (${stored(Object.keys(row))}) IS DISTINCT FROM (${given(Object.keys(row))})`;
   // The English title and summary (TASK-0595) follow the copy just written: shown only while made from this exact
   // Chinese copy. A missing one is queued only while the item is fresh, so republishing a source never queues
   // its history for paid calls (PIT-112).
@@ -1137,10 +1143,7 @@ export async function repairPublicationTimes(limit = 100) {
  * reconciliation counts them as E0 (TASK-0782), so both read the same definition.
  */
 const unjudgedPublic = () => sql`FROM publications p JOIN sources s ON s.id=p.source_id
-    LEFT JOIN LATERAL (SELECT coalesce(a.relevance,'') = 'block' AS blocked FROM analyses a WHERE a.article_id=p.article_id
-      AND (a.relevance = 'block' OR a.score IS NOT NULL OR coalesce(trim(a.title_zh),'') <> ''
-        OR (a.output ? 'scores' AND (a.output->'scores' <> 'null'::jsonb OR coalesce(a.output->>'writer','') <> '')))
-      ORDER BY a.input_revision DESC, a.id DESC LIMIT 1) d ON true
+    LEFT JOIN LATERAL (${latestDecisiveJudgement(sql`p.article_id`)}) d ON true
     WHERE s.lane='news' AND p.visibility<>'withdrawn' AND coalesce(d.blocked, true)
       AND NOT EXISTS (SELECT 1 FROM editorial_overrides o JOIN articles ar ON ar.id=o.article_id
         JOIN publication.manual_copies mc ON mc.article_id=o.article_id AND mc.material_revision=ar.revision AND mc.state <> 'conflict'
