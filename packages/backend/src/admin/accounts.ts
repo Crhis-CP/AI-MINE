@@ -11,7 +11,7 @@ import {
   AccountLoginName,
 } from "@amp/contracts/http/private";
 import { hashAccountPassword, verifyAccountPassword } from "./account-crypto.ts";
-import { consumeAccountAttempt, clearAccountLoginAttempts } from "./account-login.ts";
+import { AccountRateLimited, consumeAccountAttempt, clearAccountLoginAttempts } from "./account-login.ts";
 import { requireOwner, readAccountAccess, lockAccountAccess, AccountPermissionDenied, type AdminPrincipal } from "../identity/access.ts";
 import { createAccountSession, LoginRejected, safeReturn } from "./auth.ts";
 import { audit } from "../identity/audit.ts";
@@ -171,12 +171,13 @@ export async function namedPasswordLogin(loginName: string, password: string, re
     PasswordRow[]
   >`SELECT user_id,login_name,password_hash,credential_revision,one_use,temporary_expires_at,temporary_used_at FROM identity.password_accounts WHERE login_name=${name}`;
   // A one-use password waiting to be used is 144 random bits: nobody guesses it, and its owner gets in while others are guessing.
-  await consumeAccountAttempt("login", name, source, known || (!!stored?.one_use && usable(stored)));
+  const past = await consumeAccountAttempt("login", name, source, known || (!!stored?.one_use && usable(stored)));
   const verified = await verifyAccountPassword(password, stored?.password_hash ?? null);
   const legacy = !stored && name === "admin@local" && password.length <= 256 && legacyMatch(password);
   if (!submitted.success || (!verified && !legacy)) {
     await audit("anonymous", "auth.login.failed", null, null, null, { login_name: name });
-    throw new LoginRejected(INVALID);
+    // Any other account would have said "too many": a wrong guess is not told that this one has such a password.
+    throw past && !known ? new AccountRateLimited() : new LoginRejected(INVALID);
   }
   return sql.begin(async (tx) => {
     let userId = stored ? Number(stored.user_id) : null;

@@ -2,19 +2,19 @@
 // TASK-0905), and beside it, each for a reason of its own and each failing on its own with a short deadline: the hotspot
 // board, whose heat and trend are the site's web form only (/api/site/hot, AC-OUT-22); and a quoted post's text, which
 // carries the source's redistribution permission, so v3 lists leave it out and the few cards that quote a post read it
-// from the site's reading answer (/api/site/items/:id).
+// from the site's own answer, all in one read (/api/site/items/saved).
 import { z } from "zod";
 import { V3Feed } from "@amp/contracts/http/v3";
 import { canonicalCategoryFilter } from "@amp/contracts/taxonomy";
 import { isValidDate } from "@amp/contracts/time";
 import { JURISDICTIONS } from "@amp/industry/jurisdictions";
 import type { Locale } from "../i18n/locale.ts";
-import type { QuotedText } from "../item/body.ts";
 import { placeNamer } from "../lib/countries.ts";
 import { readSite } from "../lib/api.server.ts";
 import type { Card } from "./card.tsx";
 import type { HotEntry } from "./hot.tsx";
-import { SiteQuote } from "./quote.ts";
+import { SiteQuotes } from "./quote.ts";
+import { quotesOf } from "./quotes.ts";
 
 /** The list's conditions as the address gives them; their names on the v3 read differ only in `featured` (the address's `selected`). */
 function filtersOf(params: URLSearchParams) {
@@ -102,19 +102,6 @@ export function namedPlace(code: string, locale: Locale): NamedPlace | null {
   return place ? { code, name: placeNamer(locale)({ code, label: place.name_zh, kind: place.kind }) } : null;
 }
 
-/** The quoted text of each card that quotes a post, read alongside; a failed read leaves that card without it. */
-export async function readQuotes(request: Request, cards: Card[]): Promise<Record<string, QuotedText>> {
-  const quotes = await Promise.all(
-    cards
-      .filter((card) => card.item.social_post?.quoted)
-      .map((card) =>
-        readSite(request, `/api/site/items/${encodeURIComponent(card.item.id)}`, SiteQuote, {}, 3000).then(
-          (read) => [card.item.id, read.body.x?.quoted ?? null] as const,
-          () => [card.item.id, null] as const,
-        ),
-      ),
-  );
-  const quoted: Record<string, QuotedText> = {};
-  for (const [id, quote] of quotes) if (quote) quoted[id] = { text: quote.text, translation: quote.translation ?? null };
-  return quoted;
-}
+/** The quoted texts of a page's cards, read alongside. */
+export const readQuotes = (request: Request, cards: Card[]) =>
+  quotesOf(cards, async (ids) => (await readSite(request, "/api/site/items/saved", SiteQuotes, { ids }, 3000)).body);

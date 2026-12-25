@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import type { TestContext } from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
-import type { Db, Sql } from "@amp/backend/db";
+import type { Db } from "@amp/backend/db";
 
 import { createTestDatabase, resourcePrefix } from "./test-resources.ts";
 
@@ -76,14 +75,8 @@ export async function privateProducerFixture(t: TestContext) {
     "/api/admin/private-producer-fixture",
     adminHandler(async (req) => {
       try {
-        const { key, transaction, name = queue } = req.body as { key?: string; transaction?: boolean | "options.db"; name?: string };
-        const send = (tx?: Db) => {
-          const db =
-            transaction === "options.db" && tx
-              ? { executeSql: async (text: string, values?: unknown[]) => ({ rows: await tx.unsafe(text, (values ?? []) as never[]) }) }
-              : undefined;
-          return enqueue(name, { fixture: true }, { ...(key ? { singletonKey: key } : {}), ...(db ? { db } : {}) }, db ? undefined : tx);
-        };
+        const { key, transaction } = req.body as { key?: string; transaction?: boolean };
+        const send = (tx?: Db) => enqueue(queue, { fixture: true }, key ? { singletonKey: key } : {}, tx);
         return { id: transaction ? await databaseModule.sql.begin(send) : await send() };
       } catch (error) {
         lastError = error;
@@ -91,7 +84,7 @@ export async function privateProducerFixture(t: TestContext) {
       }
     }),
   );
-  const install = (withQueue: boolean | "delete" = true, partition = false, name = queue) =>
+  const install = (withQueue = true) =>
     run(
       process.execPath,
       [
@@ -103,18 +96,12 @@ export async function privateProducerFixture(t: TestContext) {
     await initializeDb('worker');
     try {
       const boss = await getBoss();
-      if (process.env.FIXTURE_REMOVE) await boss.deleteQueue(process.env.FIXTURE_QUEUE);
-      else if (process.env.FIXTURE_QUEUE) await boss.createQueue(process.env.FIXTURE_QUEUE, { policy: "short", partition: process.env.FIXTURE_PARTITION === "true" });
+      if (process.env.FIXTURE_QUEUE) await boss.createQueue(process.env.FIXTURE_QUEUE, { policy: "short" });
     } finally { await stopBoss(); await closeDb(); }
   `,
       ],
       {
-        env: {
-          ...env,
-          ...(withQueue ? { FIXTURE_QUEUE: name } : {}),
-          ...(withQueue === "delete" ? { FIXTURE_REMOVE: "true" } : {}),
-          FIXTURE_PARTITION: String(partition),
-        },
+        env: { ...env, ...(withQueue ? { FIXTURE_QUEUE: queue } : {}) },
         timeout: 30_000,
       },
     );
@@ -126,108 +113,8 @@ export async function privateProducerFixture(t: TestContext) {
     install,
     password,
     error: () => lastError,
-    request: (key?: string, transaction: boolean | "options.db" = false, name = queue) =>
-      app!.inject({ method: "POST", url: "/api/admin/private-producer-fixture", headers: { "x-csrf-token": "dev" }, payload: { key, transaction, name } }),
-  };
-}
-
-export async function until(check: () => boolean | Promise<boolean>) {
-  for (let i = 0; i < 120; i++) {
-    if (await check()) return;
-    await delay(25);
-  }
-  assert.fail("fixture did not reach the expected state");
-}
-
-/** Hold one real producer connection so tests can observe a cleanup barrier before releasing it. */
-export async function holdProducerConnection(db: Sql, database: string, producer: Awaited<ReturnType<typeof import("@amp/backend/jobs/queue").getBoss>>) {
-  const lock = await db.reserve();
-  const key = process.pid;
-  let blocked: Promise<unknown> | undefined;
-  let closing: Promise<void> | undefined;
-  const release = () =>
-    (closing ??= (async () => {
-      try {
-        await lock`SELECT pg_advisory_unlock(${key})`;
-        await blocked;
-      } finally {
-        lock.release();
-      }
-    })());
-  try {
-    await lock`SELECT pg_advisory_lock(${key})`;
-    blocked = producer.getDb().executeSql("SELECT pg_advisory_xact_lock($1)", [key]);
-    await until(
-      async () =>
-        (await db`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname=${database} AND application_name='amp-jobs' AND wait_event='advisory'`)[0].n >
-        0,
-    );
-    return release;
-  } catch (error) {
-    await release();
-    throw error;
-  }
-}
-
-/** Pause one real metadata read at its return boundary; the caller controls when it can finish. */
-export function pauseQueueRead(producer: Awaited<ReturnType<typeof import("@amp/backend/jobs/queue").getBoss>>, name: string) {
-  const read = producer.getQueue.bind(producer);
-  const entered = Promise.withResolvers<void>();
-  const proceed = Promise.withResolvers<void>();
-  producer.getQueue = async (queue) => {
-    const row = await read(queue);
-    if (queue === name) {
-      entered.resolve();
-      await proceed.promise;
-    }
-    return row;
-  };
-  return {
-    entered: entered.promise,
-    release: () => proceed.resolve(),
-    restore: () => {
-      producer.getQueue = read;
-    },
-  };
-}
-
-/** Invoke the original HTTP handler inside a caller transaction that blocks one producer connection. */
-export async function prepareLockedTransaction(f: Awaited<ReturnType<typeof privateProducerFixture>>, run: (tx: Db) => Promise<unknown>) {
-  const databaseModule = await import("@amp/backend/db");
-  const { getBoss } = await import("@amp/backend/jobs/queue");
-  const { adminHandler } = await import("../apps/api/src/routes/admin-auth.ts");
-  const producer = await getBoss();
-  const key = process.pid + 1;
-  let blocked: Promise<unknown> | undefined;
-  f.app.post(
-    "/api/admin/locked-transaction-fixture",
-    adminHandler(async () =>
-      databaseModule.sql.begin(async (tx) => {
-        await tx`SELECT pg_advisory_xact_lock(${key})`;
-        blocked = producer
-          .getDb()
-          .executeSql("SELECT pg_advisory_xact_lock($1)", [key])
-          .catch((error) => {
-            if (error.code !== "57014") throw error;
-          });
-        await until(
-          async () =>
-            (
-              await f.db`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname=${f.database} AND application_name='amp-jobs' AND wait_event='advisory'`
-            )[0].n > 0,
-        );
-        return run(tx);
-      }),
-    ),
-  );
-  return async () => {
-    const pending = f.app.inject({ method: "POST", url: "/api/admin/locked-transaction-fixture", headers: { "x-csrf-token": "dev" }, payload: {} });
-    const response = await Promise.race([pending, delay(1000).then(() => null)]);
-    if (!response)
-      await f.db`SELECT pg_cancel_backend(pid) FROM pg_stat_activity WHERE datname=${f.database} AND application_name='amp-jobs' AND wait_event='advisory'`;
-    const final = response ?? (await pending);
-    await blocked;
-    return { selfWait: response === null, response: final };
+    request: (key?: string, transaction = false) =>
+      app!.inject({ method: "POST", url: "/api/admin/private-producer-fixture", headers: { "x-csrf-token": "dev" }, payload: { key, transaction } }),
   };
 }
 
@@ -258,17 +145,6 @@ export async function installSqlFailure(f: Awaited<ReturnType<typeof privateProd
     attempts: () => attempts,
     request: () => f.app.inject({ method: "POST", url: "/api/admin/unrelated-sql-fixture", headers: { "x-csrf-token": "dev" }, payload: {} }),
   };
-}
-
-/** Observe the actual native stop boundary without relying on removed proxy accessors. */
-export function trackProducerStop(producer: Awaited<ReturnType<typeof import("@amp/backend/jobs/queue").getBoss>>) {
-  let started = false;
-  const stop = producer.stop.bind(producer);
-  producer.stop = (options) => {
-    started = true;
-    return stop(options);
-  };
-  return () => started;
 }
 
 /** Shared HTTP contract assertion; no dependency on a not-yet-merged queue exception type. */

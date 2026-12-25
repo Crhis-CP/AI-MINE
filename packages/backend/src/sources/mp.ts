@@ -1,10 +1,4 @@
-import {
-  runtimeControlSnapshot,
-  assertRuntimeControl,
-  RuntimeControlPaused,
-  RuntimeControlStale,
-  type RuntimeControlSnapshot,
-} from "../operations/lane-controls.ts";
+import { runtimeControlSnapshot, assertRuntimeControl, RuntimeControlChanged, type RuntimeControlSnapshot } from "../operations/lane-controls.ts";
 // WeChat official accounts. Dajiala (极致了, a paid service) supplies each account's latest posts and
 // article bodies; every enabled account is checked once per source interval.
 import { sql } from "../db.ts";
@@ -40,7 +34,7 @@ async function fetchBody(
   try {
     return { body: await mpArticle(url, { subject: sourceId, identity, lane: control.lane, runtimeControl: control }), passing: null };
   } catch (error) {
-    if (error instanceof BudgetExceededError || error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale) throw error;
+    if (error instanceof BudgetExceededError || error instanceof RuntimeControlChanged) throw error;
     const final = error instanceof ProviderRejectedError && !error.retryable;
     return { body: null, passing: final ? null : String(error instanceof Error ? error.message : error).slice(0, 200) };
   }
@@ -172,7 +166,7 @@ export async function checkMpAccount(sourceId: string, reason: "schedule" | "man
     });
     return { sourceId, status: "ok" as const, found: posts.length, created, reused: history.reused };
   } catch (error) {
-    if (error instanceof SourceCollectionPaused || error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale) {
+    if (error instanceof SourceCollectionPaused || error instanceof RuntimeControlChanged) {
       await sql`UPDATE fetch_runs SET status='skipped',finished_at=now(),new_count=${created},error='运行控制暂停或变化' WHERE id=${run!.id}`;
       return { sourceId, status: "paused" as const };
     }

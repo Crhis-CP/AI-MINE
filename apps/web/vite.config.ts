@@ -72,6 +72,19 @@ const buildGraph: Plugin = {
   },
 };
 
+/** What browser code reads of the country list; the workbook's own notes stay on the server (tests/page-budget.test.ts). */
+const COUNTRY_FIELDS = ["id", "kind", "name_zh", "name_en", "parent", "news_scope", "policy_scope"];
+const COUNTRY_LIST = path.resolve(import.meta.dirname, "../../industry/jurisdictions/data.json");
+const countryList: Plugin = {
+  name: "amp-country-list-client",
+  enforce: "pre",
+  applyToEnvironment: (environment) => environment.name === "client",
+  transform(code, id) {
+    if (path.resolve(id) !== COUNTRY_LIST) return;
+    return { code: JSON.stringify({ jurisdictions: JSON.parse(code).jurisdictions }, ["jurisdictions", ...COUNTRY_FIELDS]), map: null };
+  },
+};
+
 export default defineConfig({
   plugins: [
     {
@@ -85,6 +98,7 @@ export default defineConfig({
     tailwindcss(),
     reactRouter(),
     buildGraph,
+    countryList,
     {
       name: "amp-csp-zod-client",
       enforce: "pre",

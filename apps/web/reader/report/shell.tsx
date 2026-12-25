@@ -5,7 +5,6 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "re
 import { useLocation } from "react-router";
 import { apiFetch } from "../../shared/http.ts";
 import { PillTabs } from "../feed/ui.tsx";
-import { feedWords } from "../feed/words.ts";
 import { basePath, wordsFor } from "../i18n/locale.ts";
 import { useAskedPath } from "../lib/asked.ts";
 import { TIME } from "../lib/motion.ts";
@@ -57,7 +56,6 @@ export function ReportShell({
       active={kind}
       items={KINDS.map((each) => ({ key: each, label: words.label[each], to: `/${each}` }))}
       locale={locale}
-      words={feedWords(locale)}
     />
   );
   return (

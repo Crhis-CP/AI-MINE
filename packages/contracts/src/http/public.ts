@@ -205,10 +205,10 @@ export const TopicPage = z.strictObject({
   pageCount: z.number().int().positive(),
 });
 
-const PoolResponseCore = z.strictObject({
+export const PoolResponse = z.strictObject({
   filters: SiteFilters.extend({ q: z.string().nullable(), tab: z.enum(["time", "relevance"]) }),
   items: z.array(FeedItemSummary),
-  cards: z.lazy(() => z.array(TimelineCardCore)).optional(),
+  cards: z.lazy(() => z.array(TimelineCard)).optional(),
   hot: z.lazy(() => z.array(HotStripEntry)).optional(),
   reportTotal: z.int().nonnegative().optional(),
   facets: z
@@ -224,7 +224,6 @@ const PoolResponseCore = z.strictObject({
   freshness: z.iso.datetime({ offset: true }),
   generatedAt: z.iso.datetime({ offset: true }),
 });
-export const PoolResponse = PoolResponseCore;
 
 // Documentation/client parameters only: the live route retains looseQuery and its existing parser.
 export const PoolQuery = z.object({
@@ -243,6 +242,8 @@ export const PoolQuery = z.object({
   to: z.iso.date().describe("时间线的北京自然日止日（包含）。").optional(),
   selected: z.boolean().optional(),
   scope: z.enum(["all", "selected"]).optional(),
+  /** What pages from before every list was grouped still send; the answer is the same without it. */
+  readingGroups: z.literal("reports-v1").optional(),
 });
 export const StoryRef = z.strictObject({ publicId: z.string(), title: z.string() });
 export const GroupInfo = z.strictObject({
@@ -262,44 +263,6 @@ export const GroupInfo = z.strictObject({
     .nullable()
     .optional(),
 });
-const TimelineCardCore = z.strictObject({
-  key: z.string(),
-  anchorAt: z.iso.datetime({ offset: true }),
-  item: FeedItemSummary,
-  group: GroupInfo.nullable(),
-});
-export const TimelineCard = TimelineCardCore;
-
-export const HotStripEntry = z.strictObject({
-  rank: z.number(),
-  title: z.string(),
-  heat: z.number(),
-  trend: z.enum(["up", "down", "flat", "new", "unknown"]),
-  storyPublicId: z.string().nullable(),
-  itemId: z.string().nullable(),
-});
-const TimelineResponseCore = z.strictObject({
-  filters: SiteFilters,
-  cards: z.array(TimelineCardCore),
-  nextCursor: z.string().nullable(),
-  /** Absolute time when a pending item in this scope becomes visible. */
-  refreshAt: z.iso.datetime({ offset: true }).nullable(),
-  hot: z.array(HotStripEntry).nullable(),
-  dayCounts: z.record(z.string(), z.number()),
-  generatedAt: z.iso.datetime({ offset: true }),
-});
-export const TimelineResponse = TimelineResponseCore;
-
-export const TimelineQuery = PoolQuery.pick({ channel: true, category: true, tag: true, topic: true, jurisdiction: true }).extend({
-  cursor: z.string().optional(),
-  limit: z.number().optional(),
-});
-
-/** Explicit reader capability: omitted requests retain their existing strict shape and pagination. */
-const ReportGroupReading = z.literal("reports-v1");
-export const ReportGroupedPoolQuery = PoolQuery.extend({ readingGroups: ReportGroupReading.optional() });
-export const ReportGroupedTimelineQuery = TimelineQuery.extend({ readingGroups: ReportGroupReading.optional() });
-
 /** A reading group is not a fact or story; only currently public members leave the projection. */
 export const ReportGroupInfo = z
   .strictObject({
@@ -326,9 +289,38 @@ export const StoryProgress = z.strictObject({
   backgroundCount: z.int().nonnegative(),
 });
 const StoryProgressFields = z.strictObject({ storyProgress: StoryProgress.nullable().optional() });
-export const ReportGroupedTimelineCard = TimelineCardCore.extend(ReportGroupDetailFields.shape).extend(StoryProgressFields.shape);
-export const ReportGroupedTimelineResponse = TimelineResponseCore.extend({ cards: z.array(ReportGroupedTimelineCard) });
-export const ReportGroupedPoolResponse = PoolResponseCore.extend({ cards: z.array(ReportGroupedTimelineCard).optional() });
+export const TimelineCard = z.strictObject({
+  key: z.string(),
+  anchorAt: z.iso.datetime({ offset: true }),
+  item: FeedItemSummary,
+  group: GroupInfo.nullable(),
+  ...ReportGroupDetailFields.shape,
+  ...StoryProgressFields.shape,
+});
+
+export const HotStripEntry = z.strictObject({
+  rank: z.number(),
+  title: z.string(),
+  heat: z.number(),
+  trend: z.enum(["up", "down", "flat", "new", "unknown"]),
+  storyPublicId: z.string().nullable(),
+  itemId: z.string().nullable(),
+});
+export const TimelineResponse = z.strictObject({
+  filters: SiteFilters,
+  cards: z.array(TimelineCard),
+  nextCursor: z.string().nullable(),
+  /** Absolute time when a pending item in this scope becomes visible. */
+  refreshAt: z.iso.datetime({ offset: true }).nullable(),
+  hot: z.array(HotStripEntry).nullable(),
+  dayCounts: z.record(z.string(), z.number()),
+  generatedAt: z.iso.datetime({ offset: true }),
+});
+
+export const TimelineQuery = PoolQuery.pick({ channel: true, category: true, tag: true, topic: true, jurisdiction: true, readingGroups: true }).extend({
+  cursor: z.string().optional(),
+  limit: z.number().optional(),
+});
 
 /** Same report item as the existing fact-group expansion; no model proof or private text. */
 export const GroupReport = z.strictObject({
@@ -346,7 +338,7 @@ export const GroupReport = z.strictObject({
   originalUrl: z.url({ protocol: /^https?$/ }),
   selected: z.boolean(),
 });
-export const ReportGroupReportsQuery = PoolQuery.omit({ page: true }).extend({
+export const ReportGroupReportsQuery = PoolQuery.omit({ page: true, readingGroups: true }).extend({
   cursor: z.string().optional(),
   take: z.int().min(1).max(40).optional(),
   revision: z.string().optional(),
@@ -603,9 +595,6 @@ export const schemas = {
   ReportGroupDetailFields,
   StoryProgress,
   StoryProgressFields,
-  ReportGroupedTimelineCard,
-  ReportGroupedTimelineResponse,
-  ReportGroupedPoolResponse,
   GroupReport,
   ReportGroupReportsResponse,
   MetalPrices,
@@ -672,8 +661,8 @@ export const routes = /* @__PURE__ */ (() => ({
     url: "/api/site/timeline",
     schema: {
       operationId: "siteTimeline",
-      querystring: ReportGroupedTimelineQuery,
-      response: { 200: ReportGroupedTimelineResponse, 304: z.undefined(), 400: ProblemResponse, 503: ProblemResponse },
+      querystring: TimelineQuery,
+      response: { 200: TimelineResponse, 304: z.undefined(), 400: ProblemResponse, 503: ProblemResponse },
     },
   },
   sitePool: {
@@ -681,8 +670,8 @@ export const routes = /* @__PURE__ */ (() => ({
     url: "/api/site/pool",
     schema: {
       operationId: "sitePool",
-      querystring: ReportGroupedPoolQuery,
-      response: { 200: ReportGroupedPoolResponse, 304: z.undefined(), 400: ProblemResponse, 503: ProblemResponse },
+      querystring: PoolQuery,
+      response: { 200: PoolResponse, 304: z.undefined(), 400: ProblemResponse, 503: ProblemResponse },
     },
   },
   siteReportGroupReports: {

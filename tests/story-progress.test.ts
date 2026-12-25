@@ -65,8 +65,8 @@ test("a card later on a story's line names its step and the development before i
   assert.equal(first.latest?.title, "合成进展3", "the opening step points to where the story is now");
 
   // The public list carries the same field on its cards, contract-valid.
-  const page = await loadPool({ channel: "all", category: null, tag: f.key, readingGroups: "reports-v1", now });
-  const cards = schemas.ReportGroupedPoolResponse.parse(JSON.parse(JSON.stringify(page))).cards!;
+  const page = await loadPool({ channel: "all", category: null, tag: f.key, now });
+  const cards = schemas.PoolResponse.parse(JSON.parse(JSON.stringify(page))).cards!;
   assert.equal(cards.length, 3);
   assert.deepEqual(cards.map((c) => c.storyProgress?.position).sort(), [1, 2, 3]);
 });
@@ -102,7 +102,7 @@ test("a single development without background carries no progress hint", async (
     now,
   );
   assert.equal(progress.size, 0);
-  const page = await loadPool({ channel: "all", category: null, tag: f.key, readingGroups: "reports-v1", now });
+  const page = await loadPool({ channel: "all", category: null, tag: f.key, now });
   assert.equal(page.cards![0]!.storyProgress, undefined);
 });
 

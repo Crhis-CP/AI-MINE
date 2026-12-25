@@ -64,23 +64,28 @@
       "policy_count": 0
     }
   ],
-  "/api/site/items/fx-home-10": {
-    "id": "fx-home-10",
-    "x": {
-      "quoted": {
-        "text": "La producción subirá.",
-        "translation": "产量将上升。"
+  "/api/site/items/saved": {
+    "items": [
+      {
+        "id": "fx-home-10",
+        "x": {
+          "quoted": {
+            "text": "La producción subirá.",
+            "translation": "产量将上升。"
+          }
+        }
+      },
+      {
+        "id": "fx-home-25",
+        "x": {
+          "quoted": {
+            "text": "La producción subirá.",
+            "translation": "产量将上升。"
+          }
+        }
       }
-    }
-  },
-  "/api/site/items/fx-home-25": {
-    "id": "fx-home-25",
-    "x": {
-      "quoted": {
-        "text": "La producción subirá.",
-        "translation": "产量将上升。"
-      }
-    }
+    ],
+    "unavailableIds": []
   },
   "/api/v3/stories": {
     "content_version": "fixture",

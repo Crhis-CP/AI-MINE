@@ -152,6 +152,11 @@ test("named accounts, forced password changes, role revocation, capacity race an
   assert.equal(await sessionPrincipal(`${SESSION_COOKIE}=${token}`), null);
   const guesses = loginAccountHash(recovered.loginName);
   await dbs.auth`INSERT INTO identity.auth_attempts(id,kind,account_hash,source_hash) SELECT 'recovery-guess-'||n,'login',${guesses},'from-'||n FROM generate_series(1,100)n`;
+  await assert.rejects(
+    namedPasswordLogin(recovered.loginName, "guess", "/admin", undefined, "nowhere"),
+    (error) => (error as { statusCode?: number }).statusCode === 429,
+    "a wrong guess hears what it would hear of any account, not that a one-use password is waiting",
+  );
   const recovery = await namedPasswordLogin(recovered.loginName, recovered.temporaryPassword, "/admin", undefined, "synthetic-recovery");
   await assert.rejects(
     namedPasswordLogin(recovered.loginName, "guess", "/admin", undefined, "elsewhere"),
@@ -285,7 +290,7 @@ test("private HTTP binds one-use login nonce, forced-change scope, Owner account
   const send = (url: string, more = {}) => app.inject({ method: "POST", url, headers: { ...headers, ...more }, payload: large });
   assert.equal((await send("/api/admin/content/none/override")).statusCode, 401);
   assert.equal((await send("/api/admin/content/none/override", { cookie: again })).statusCode, 403, "read, and then without the CSRF token");
-  assert.equal((await send("/api/admin/sources/preview", { cookie: again })).statusCode, 413);
+  assert.equal((await send("/api/admin/sources/none/preview", { cookie: again })).statusCode, 413);
   dispose();
   const fail = installTestConnections((() => {
     throw new Error("synthetic unavailable");

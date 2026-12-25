@@ -40,23 +40,30 @@ export interface ListingValidator {
   lastModified: string | null;
 }
 export type ConditionalListing = { candidates: Candidate[]; validator: ListingValidator; notModified: boolean };
-export function conditionalListingHeaders(previous: ListingValidator | null): Record<string, string> {
-  return {
-    ...(previous?.etag ? { "if-none-match": previous.etag } : {}),
-    ...(previous?.lastModified ? { "if-modified-since": previous.lastModified } : {}),
-  };
+
+/**
+ * One reading of a listing: asks with the previous response's validators when the configuration is the same, and says
+ * whether nothing changed. `read` makes the request with the given extra headers.
+ */
+export async function conditionalRead<R extends { status: number; url: string; headers: Headers }>(
+  previous: ListingValidator | null,
+  configHash: string,
+  read: (validators: Record<string, string>) => Promise<R>,
+): Promise<{ res: R; validator: ListingValidator; notModified: boolean }> {
+  const usable = previous?.configHash === configHash ? previous : null;
+  let res = await read({
+    ...(usable?.etag ? { "if-none-match": usable.etag } : {}),
+    ...(usable?.lastModified ? { "if-modified-since": usable.lastModified } : {}),
+  });
+  // A redirect may have changed destinations, whose validators are unrelated to the old ones.
+  if (res.status === 304 && usable && res.url !== usable.responseUrl) res = await read({});
+  const notModified = res.status === 304 && !!usable && !!(usable.etag || usable.lastModified) && res.url === usable.responseUrl;
+  if (!notModified && res.status !== 200) throw new FetchError(`HTTP ${res.status}`, res.status);
+  const kept = notModified ? usable : null;
+  const etag = res.headers.get("etag") ?? kept?.etag ?? null,
+    lastModified = res.headers.get("last-modified") ?? kept?.lastModified ?? null;
+  return { res, validator: { configHash, responseUrl: res.url, etag, lastModified }, notModified };
 }
-type ListingResponse = { status: number; url: string; headers: Headers };
-export function listingValidator(configHash: string, res: ListingResponse, previous: ListingValidator | null): ListingValidator {
-  return {
-    configHash,
-    responseUrl: res.url,
-    etag: res.headers.get("etag") ?? (res.status === 304 ? (previous?.etag ?? null) : null),
-    lastModified: res.headers.get("last-modified") ?? (res.status === 304 ? (previous?.lastModified ?? null) : null),
-  };
-}
-export const listingNotModified = (res: ListingResponse, previous: ListingValidator | null) =>
-  res.status === 304 && !!previous && !!(previous.etag || previous.lastModified) && res.url === previous.responseUrl;
 
 export class FetchError extends Error {
   readonly status: number | null;

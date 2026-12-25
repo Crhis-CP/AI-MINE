@@ -90,16 +90,15 @@ export async function modelFallbackSources(db: Db = sql) {
   return db<{ id: string; name: string; lane: "news" | "policy" }[]>`SELECT id,name,lane FROM sources ORDER BY lane,name,id`;
 }
 
+export type SourceDateConfigurationRow = Pick<SourceRow, "lane" | "kind" | "config"> & { source_date_config_hash: string | null };
+export const sourceDateConfigurationOf = (row: SourceDateConfigurationRow) => ({
+  lane: row.lane,
+  storedConfigHash: row.source_date_config_hash,
+  configHash: row.source_date_config_hash === sourceDateConfigHash(row.kind, row.config) ? row.source_date_config_hash : null,
+});
 export async function sourceDateConfiguration(sourceId: string, db: Db = sql) {
-  const [row] = await db<{ lane: "news" | "policy"; kind: SourceRow["kind"]; config: SourceRow["config"]; source_date_config_hash: string | null }[]>`
-    SELECT lane,kind,config,source_date_config_hash FROM sources WHERE id=${sourceId}`;
-  return row
-    ? {
-        lane: row.lane,
-        storedConfigHash: row.source_date_config_hash,
-        configHash: row.source_date_config_hash === sourceDateConfigHash(row.kind, row.config) ? row.source_date_config_hash : null,
-      }
-    : null;
+  const [row] = await db<SourceDateConfigurationRow[]>`SELECT lane,kind,config,source_date_config_hash FROM sources WHERE id=${sourceId}`;
+  return row ? sourceDateConfigurationOf(row) : null;
 }
 
 /** Private audit scope reads identities/names only and never source configuration or permissions. */

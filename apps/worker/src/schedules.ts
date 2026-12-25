@@ -10,7 +10,6 @@ import { translatePending } from "@amp/backend/editorial/translate";
 import { adaptIntervals, scheduleDueSources } from "@amp/backend/sources/collect";
 import { scheduleMpReconcile } from "@amp/backend/sources/mp";
 import { computeHotRanking, snapshotHeat } from "@amp/backend/events/hot";
-import { refreshStoryStatuses } from "@amp/backend/events/digest";
 import { linkRelatedStories, remergeSingleReportFacts } from "@amp/backend/events/group";
 import { recoverPendingGroupings } from "@amp/backend/events/recovery";
 import { enqueuePendingReportCorrections } from "@amp/backend/reports/corrections";
@@ -62,7 +61,6 @@ export const SCHEDULES: Scheduled[] = [
   { name: "ops.translation-demand", cron: "* * * * *", run: askOpenedTranslations },
   { name: "hot.rank", cron: "*/5 * * * *", run: () => computeHotRanking() },
   { name: "hot.snapshot", cron: "2 * * * *", run: () => snapshotHeat() },
-  { name: "stories.status", cron: "7 * * * *", run: refreshStoryStatuses },
   { name: "events.membership-repair", cron: "*/2 * * * *", run: () => recoverPendingGroupings() },
   { name: "stories.links", cron: "12 * * * *", run: linkRelatedStories },
   // Recent facts left with one report get one bounded pairwise look an hour (at most 20 model calls, none at
@@ -113,7 +111,7 @@ export const SCHEDULES: Scheduled[] = [
 ];
 
 /** Work queues that no code serves any more. A job left waiting in one would be reported every day as waiting too long. */
-export const RETIRED_QUEUES: ReadonlySet<string> = new Set(["news.events.shadow", "news.events.order-repair", "news.enrichment.observe"]);
+export const RETIRED_QUEUES: ReadonlySet<string> = new Set(["news.events.shadow", "news.events.order-repair", "news.enrichment.observe", "sources.fetch"]);
 
 /**
  * Only what is still waiting goes: finished jobs stay as records, and a rollback finds its queue. Run at the start and

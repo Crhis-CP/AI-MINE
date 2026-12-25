@@ -1,4 +1,3 @@
-import { legacyModelLane, legacyModelPurposes } from "../legacy-model-purposes.ts";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { REPO_ROOT } from "../config.ts";
@@ -11,11 +10,10 @@ import {
   UsageProtectionOverview,
   type UsageScope,
 } from "@amp/contracts/http/private";
-import { z } from "zod";
+import type { z } from "zod";
 import { beijingDate, beijingMidnight } from "@amp/contracts/time";
 import { sql, type Db } from "../db.ts";
 import { sha256, stableJson, newUuid } from "../lib/ids.ts";
-import { audit } from "../identity/audit.ts";
 import {
   priceQuote,
   refreshUsageQuote,
@@ -32,11 +30,15 @@ import {
 type UsageConfig = z.infer<typeof UsageProtectionConfig>;
 type Scope = z.infer<typeof UsageScope>;
 export type UsageContext = { lane: "news" | "policy"; capability: string; sourceIds: string[]; object: { kind: "article" | "policy"; id: string } | null };
+/** The article version a call works on, from its subject ("article:id@revision", with or without a part after it). */
+export function articleObject(subject: string | null | undefined): UsageContext["object"] {
+  const id = /^article:([a-zA-Z0-9_-]+@[1-9][0-9]*)/.exec(subject ?? "")?.[1];
+  return id ? { kind: "article", id } : null;
+}
 export type UsageReservation = {
   context: UsageContext;
   logicalKey: string;
   quote: UsageQuote;
-  configVersion: number;
 };
 export const usageLock = async (db: Db) => {
   await db`SELECT pg_advisory_xact_lock(hashtext('usage-protection'))`;
@@ -49,18 +51,24 @@ export async function usageConfiguration(db: Db = sql) {
   const parsed = UsageConfigRecord.safeParse({ ...row, effective_at: row.effective_at.toISOString() });
   return parsed.success ? parsed.data : null;
 }
+let template: UsageConfig | undefined;
+/** The configuration that ships with the program; null when it cannot be read, and then the next caller tries again. */
+async function usageTemplate(): Promise<UsageConfig | null> {
+  try {
+    template ??= UsageProtectionConfig.parse(JSON.parse(await readFile(path.join(REPO_ROOT, "industry/usage-controls.json"), "utf8")));
+    return template;
+  } catch {
+    return null;
+  }
+}
 /**
  * Writes the controlled initial version once when the table is empty.
  * An existing version, including one a person changed later, is left as it is.
  * A role that cannot write leaves the gate closed; it does not invent another threshold.
  */
 export async function installInitialUsageControl(db: Db = sql): Promise<"installed" | "present" | "unavailable"> {
-  let config: UsageConfig;
-  try {
-    config = UsageProtectionConfig.parse(JSON.parse(await readFile(path.join(REPO_ROOT, "industry/usage-controls.json"), "utf8")));
-  } catch {
-    return "unavailable";
-  }
+  const config = await usageTemplate();
+  if (!config) return "unavailable";
   try {
     const install = async (tx: Db) => {
       await usageLock(tx);
@@ -86,20 +94,19 @@ export async function usageEvent(
 ) {
   await db`INSERT INTO ai.usage_protection_events(id,kind,lane,capability,payload) VALUES(${id},${kind},${lane},${capability},${db.json(payload as never)}) ON CONFLICT(id) DO NOTHING`;
 }
-export async function usageBreakerRecord(db: Db, id: string) {
-  const [row] =
-    await db`SELECT id,revision,scope,trigger,state,window_key,config_version,current,threshold,warning_at,opened_at,created_at,recovered_at,recovered_by,recovery_reason,receipt_ids FROM ai.usage_breakers WHERE id=${id}`;
-  if (!row) throw new Error("熔断记录不存在");
-  return UsageBreaker.parse({
+const BREAKER_COLUMNS =
+  "id,revision,scope,trigger,state,window_key,config_version,current,threshold,warning_at,opened_at,created_at,recovered_at,recovered_by,recovery_reason,receipt_ids".split(
+    ",",
+  );
+const breakerRecord = (row: Record<string, unknown>) =>
+  UsageBreaker.parse({
     ...row,
-    ...Object.fromEntries(["warning_at", "opened_at", "created_at", "recovered_at"].map((k) => [k, row[k]?.toISOString() ?? null])),
+    ...Object.fromEntries(["warning_at", "opened_at", "created_at", "recovered_at"].map((k) => [k, (row[k] as Date | null)?.toISOString() ?? null])),
   });
-}
 async function raise(
   db: Db,
   scope: Scope,
   trigger: "repeated_input" | "object_cost" | "daily_total",
-  _level: "warning" | "open",
   window: string,
   configVersion: number,
   current: Record<string, string>,
@@ -116,9 +123,10 @@ async function raise(
     return;
   }
   const id = `brk_${newUuid()}`;
-  await db`INSERT INTO ai.usage_breakers(id,scope_key,scope,trigger,state,window_key,config_version,current,threshold,warning_at,created_at,receipt_ids)
-    VALUES(${id},${key},${db.json(scope)},${trigger},'warning',${window},${configVersion},${db.json(current)},${db.json(threshold)},${now},${now},${receipts})`;
-  const record = await usageBreakerRecord(db, id);
+  const [row] =
+    await db`INSERT INTO ai.usage_breakers(id,scope_key,scope,trigger,state,window_key,config_version,current,threshold,warning_at,created_at,receipt_ids)
+    VALUES(${id},${key},${db.json(scope)},${trigger},'warning',${window},${configVersion},${db.json(current)},${db.json(threshold)},${now},${now},${receipts}) RETURNING ${db(BREAKER_COLUMNS)}`;
+  const record = breakerRecord(row!);
   await usageEvent(db, `${id}:warning`, "warning", record, scope.lane, scope.capability);
 }
 
@@ -130,19 +138,6 @@ const capabilityScope = (lane: "news" | "policy", capability: string, source: st
   object_kind: null,
   object_id: null,
 });
-/** Retire the replaced automatic rules, retaining their history and independent manual pauses. */
-async function activeUsageBlocker(db: Db, _context: UsageContext): Promise<string | null> {
-  const reason = "Owner 2026-10-15：按上游请求次数控制；费用与重复次数仅提醒";
-  const rows = await db<{ id: string }[]>`UPDATE ai.usage_breakers SET state='recovered',revision=revision+1,
-    recovered_at=now(),recovered_by='system:usage-alignment',recovery_reason=${reason}
-    WHERE state='open' AND trigger IN ('daily_total','object_cost','repeated_input') RETURNING id`;
-  for (const row of rows) {
-    const record = await usageBreakerRecord(db, row.id);
-    await audit("system:usage-alignment", "usage.breaker.recover", row.id, reason, { state: "open" }, record, undefined, db);
-    await usageEvent(db, `${row.id}:recovered`, "recovered", record, record.scope.lane, record.scope.capability);
-  }
-  return null;
-}
 
 function sumKeys(c: UsageContext, day: string) {
   const month = day.slice(0, 7),
@@ -190,7 +185,8 @@ type AttemptUsage = {
   quote: UsageQuote;
   occurred_at: Date;
 };
-const contextOf = (row: AttemptUsage): UsageContext => ({
+type AttemptScope = Pick<AttemptUsage, "lane" | "capability" | "source_ids" | "object_kind" | "object_id">;
+const contextOf = (row: AttemptScope): UsageContext => ({
   lane: row.lane,
   capability: row.capability,
   sourceIds: row.source_ids,
@@ -228,13 +224,7 @@ export async function settleUsageAttempt(
     reserved: -before.reserved,
   });
   const configuration = await usageConfiguration(db);
-  if (configuration) {
-    await evaluateInput(db, configuration, contextOf(row), row.logical_key, now);
-    if (!(await usageCoverageGap(db, configuration, now))) {
-      await evaluateDaily(db, configuration, now);
-      await evaluateNotices(db, configuration, now);
-    }
-  }
+  if (configuration) await evaluateInput(db, configuration, contextOf(row), row.logical_key, now);
   return cost ? { amount: centsText(cost.micros), currency: "CNY", basis: cost.basis } : null;
 }
 type Configuration = NonNullable<Awaited<ReturnType<typeof usageConfiguration>>>;
@@ -257,7 +247,6 @@ async function evaluateInput(db: Db, configuration: Configuration, c: UsageConte
         db,
         capabilityScope(c.lane, c.capability, source),
         "repeated_input",
-        repeat >= b.repeat_count ? "open" : "warning",
         window,
         configuration.version,
         { repeats: String(repeat) },
@@ -278,7 +267,6 @@ async function evaluateInput(db: Db, configuration: Configuration, c: UsageConte
         db,
         { lane: c.lane, kind: "object", capability: null, source_id: null, object_kind: c.object.kind, object_id: c.object.id },
         "object_cost",
-        amount > limit ? "open" : "warning",
         key,
         configuration.version,
         { micros: amount.toString() },
@@ -324,12 +312,11 @@ async function evaluateDaily(db: Db, configuration: Configuration, now: Date) {
     if (BigInt(g.amount) === 0n || (!open && index >= 3) || (open && covered * 2n >= today)) break;
     const recent = await db<
       { id: string }[]
-    >`SELECT receipt_id::text AS id FROM ai.usage_attempts WHERE lane=${g.context.lane} AND capability=${g.context.capability} AND occurred_at>=${beijingMidnight(day)} ORDER BY occurred_at DESC LIMIT 5`;
+    >`SELECT receipt_id::text AS id FROM ai.usage_attempts WHERE lane=${g.context.lane} AND capability=${g.context.capability} AND occurred_at>=${beijingMidnight(day)} AND occurred_at<=${now} ORDER BY occurred_at DESC LIMIT 5`;
     await raise(
       db,
       capabilityScope(g.context.lane, g.context.capability),
       "daily_total",
-      open ? "open" : "warning",
       day,
       configuration.version,
       { micros: today.toString(), history_micros: sum.toString(), history_days: String(days), capability_micros: g.amount },
@@ -340,18 +327,10 @@ async function evaluateDaily(db: Db, configuration: Configuration, now: Date) {
     covered += BigInt(g.amount);
   }
 }
-let repoReminder: Promise<string | null> | undefined;
-/** The monthly reminder line in the repository template; a stored configuration from before TASK-0605 has none. */
-function defaultReminderMicros() {
-  repoReminder ??= readFile(path.join(REPO_ROOT, "industry/usage-controls.json"), "utf8")
-    .then((text) => UsageProtectionConfig.parse(JSON.parse(text)).usage_notice.reminder_micros ?? null)
-    .catch(() => null);
-  return repoReminder;
-}
 async function evaluateNotices(db: Db, configuration: Configuration, now: Date) {
   const month = beijingDate(now).slice(0, 7),
     step = BigInt(configuration.config.usage_notice.step_micros),
-    reminder = BigInt(configuration.config.usage_notice.reminder_micros ?? (await defaultReminderMicros()) ?? "0");
+    reminder = BigInt(configuration.config.usage_notice.reminder_micros ?? (await usageTemplate())?.usage_notice.reminder_micros ?? "0");
   const [total] = await db<{ amount: string }[]>`SELECT (settled_micros+unknown_micros)::text AS amount FROM ai.usage_sums WHERE kind='month' AND key=${month}`;
   const amount = BigInt(total?.amount ?? "0");
   const [prior] = await db<
@@ -379,105 +358,38 @@ async function evaluateNotices(db: Db, configuration: Configuration, now: Date) 
   });
   await db`INSERT INTO ai.usage_notice_progress(month,notified_micros,last_total_micros) VALUES(${month},${threshold.toString()},${amount.toString()}) ON CONFLICT(month) DO UPDATE SET notified_micros=EXCLUDED.notified_micros,last_total_micros=EXCLUDED.last_total_micros,updated_at=now()`;
 }
-type RecordedAttempt = {
-  attempt_id: string;
-  receipt_id: string;
-  logical_key: string;
-  purpose: string;
-  subject: string | null;
-  status: string;
-  cost: string | null;
-  currency: string | null;
-  cost_basis: string | null;
-  request: Record<string, unknown> | null;
-  started_at: Date;
-};
-function recordedLane(row: RecordedAttempt): "news" | "policy" | null {
-  const explicit = row.request?.lane;
-  if (explicit === "news" || explicit === "policy") return explicit;
-  return explicit !== undefined && explicit !== null ? null : legacyModelLane(row.purpose);
-}
-/** Only a recorded CNY amount is evidence; today's price cannot price a past call. */
-function recordedMicros(row: RecordedAttempt): bigint | null {
-  if (row.currency && row.currency !== "CNY") return null;
-  if (row.status === "failed") return 0n;
-  return row.currency === "CNY" && ["actual", "estimated"].includes(row.cost_basis ?? "") ? amountMicros(row.cost ?? "") : null;
-}
-async function adoptOne(db: Db, row: RecordedAttempt): Promise<boolean> {
-  const lane = z.enum(["news", "policy"]).nullable().parse(recordedLane(row));
-  if (!lane) return false;
-  const day = beijingDate(row.started_at),
-    cost = recordedMicros(row);
-  if (cost === null) return false;
-  const explicit = row.request?.lane === "news" || row.request?.lane === "policy";
-  if (!explicit)
-    await db`UPDATE receipts SET request=jsonb_set(coalesce(request,'{}'::jsonb),'{lane}',pg_catalog.to_jsonb(${lane}::text),true) WHERE id=${row.receipt_id} AND coalesce(request->>'lane','') NOT IN ('news','policy')`;
-  const supplied = row.request?.usage_object as { kind?: unknown; id?: unknown } | undefined,
-    article = /^article:([a-zA-Z0-9_-]+@[1-9][0-9]*)/.exec(row.subject ?? "");
-  const parsedObject = z.object({ kind: z.enum(["article", "policy"]), id: z.string() }).safeParse(supplied);
-  const object = parsedObject.success ? parsedObject.data : article ? { kind: "article" as const, id: article[1]! } : null;
-  const context: UsageContext = {
-    lane,
-    capability: row.purpose,
-    sourceIds: Array.isArray(row.request?.sourceIds) ? row.request.sourceIds.filter((v): v is string => typeof v === "string") : [],
-    object,
-  };
-  const [unpriced] = await db<AttemptUsage[]>`SELECT lane,capability,source_ids,object_kind,object_id,logical_key,
-    reserved_micros::text,settled_micros::text,state,quote,occurred_at FROM ai.usage_attempts
-    WHERE attempt_id=${row.attempt_id} AND state='unknown' AND quote->'price'='null'::jsonb FOR UPDATE`;
-  if (unpriced) {
-    // Retain the original quote and attribution; reconciliation adds the proven cost exactly once.
-    await db`UPDATE ai.usage_attempts SET state=${row.status === "failed" ? "failed" : "settled"},
-      settled_micros=${cost.toString()},updated_at=now() WHERE attempt_id=${row.attempt_id}`;
-    await applySums(db, contextOf(unpriced), beijingDate(unpriced.occurred_at), {
-      settled: cost,
-      unknown: -BigInt(unpriced.reserved_micros),
-      reserved: 0n,
-    });
-    return true;
-  }
-  const inserted = await db<
-    { attempt_id: string }[]
-  >`INSERT INTO ai.usage_attempts(attempt_id,receipt_id,logical_key,lane,capability,source_ids,object_kind,object_id,reserved_micros,settled_micros,state,quote,occurred_at,submitted) VALUES(${row.attempt_id},${row.receipt_id},${row.logical_key},${lane},${row.purpose},${context.sourceIds},${object?.kind ?? null},${object?.id ?? null},'0',${cost.toString()},${row.status === "failed" ? "failed" : "settled"},${db.json({ recorded_attempt: true })},${row.started_at},true) ON CONFLICT(attempt_id) DO NOTHING RETURNING attempt_id`;
-  if (inserted.length) await applySums(db, context, day, { settled: cost, unknown: 0n, reserved: 0n });
-  return true;
-}
-/** Bring the receipt's recorded costs into the ledger without repricing, currency conversion or resending. */
-async function adoptRecordedUsage(db: Db, since: Date) {
-  const skipped: string[] = [];
-  for (let pass = 0; pass < 40; pass++) {
-    const rows = await db<
-      RecordedAttempt[]
-    >`SELECT a.id::text AS attempt_id,r.id::text AS receipt_id,r.logical_key,r.purpose,r.subject,a.status,a.cost::text,a.currency,a.cost_basis,r.request,a.started_at FROM receipt_attempts a JOIN receipts r ON r.id=a.receipt_id LEFT JOIN ai.usage_attempts u ON u.attempt_id=a.id WHERE a.origin='live' AND a.started_at>=${since} AND (u.attempt_id IS NULL OR (u.state='unknown' AND u.quote->'price'='null'::jsonb)) AND a.status IN ('received','failed') AND (pg_catalog.cardinality(${skipped}::bigint[])=0 OR a.id <> ALL(${skipped}::bigint[])) AND (r.request->>'lane' IN ('news','policy') OR r.purpose = ANY(${legacyModelPurposes}::text[])) AND (a.currency IS NULL OR a.currency='CNY') AND (a.status='failed' OR (a.currency='CNY' AND a.cost IS NOT NULL AND a.cost_basis IN ('actual','estimated'))) ORDER BY a.id LIMIT 500`;
-    if (!rows.length) return;
-    for (const row of rows) if (!(await adoptOne(db, row))) skipped.push(row.attempt_id);
+/** A call no registered price could cost stays unknown until its CNY bill is on the attempt; the bill then counts, once. */
+async function settleRecordedBills(db: Db) {
+  const rows = await db<
+    (AttemptScope & { attempt_id: string; reserved_micros: string; occurred_at: Date; cost: string })[]
+  >`SELECT u.attempt_id::text,u.lane,u.capability,u.source_ids,u.object_kind,u.object_id,u.reserved_micros::text,u.occurred_at,a.cost::text
+    FROM ai.usage_attempts u JOIN receipt_attempts a ON a.id=u.attempt_id
+    WHERE u.state='unknown' AND u.quote->'price'='null'::jsonb AND a.status='received' AND a.origin='live'
+      AND a.currency='CNY' AND a.cost IS NOT NULL AND a.cost_basis IN ('actual','estimated') ORDER BY a.id FOR UPDATE OF u`;
+  for (const row of rows) {
+    const cost = amountMicros(row.cost);
+    if (cost === null) continue;
+    await db`UPDATE ai.usage_attempts SET state='settled',settled_micros=${cost.toString()},updated_at=now() WHERE attempt_id=${row.attempt_id}`;
+    await applySums(db, contextOf(row), beijingDate(row.occurred_at), { settled: cost, unknown: -BigInt(row.reserved_micros), reserved: 0n });
   }
 }
 /** Existing attempts without a price/reservation must be reconciled, never silently counted as zero. */
-async function usageCoverageGap(db: Db, configuration: Configuration, now: Date, adopt = false, context?: UsageContext, subject?: string | null) {
+async function usageCoverageGap(db: Db, configuration: Configuration, now: Date) {
   const since = new Date(
     Math.min(
       beijingMidnight(`${beijingDate(now).slice(0, 7)}-01`).getTime(),
       beijingMidnight(beijingDate(now)).getTime() - configuration.config.breaker.lookback_days * 86400000,
     ),
   );
-  if (adopt) await adoptRecordedUsage(db, since);
-  const [missing] = await db<
-    { n: number }[]
-  >`SELECT count(*)::int AS n FROM receipt_attempts a JOIN receipts r ON r.id=a.receipt_id LEFT JOIN ai.usage_attempts u ON u.attempt_id=a.id
- WHERE a.origin='live' AND a.started_at>=${since} AND a.status<>'failed' AND (u.attempt_id IS NULL OR (u.state='unknown' AND u.quote->'price'='null'::jsonb AND u.quote->'cost_reported' IS NULL))
- AND (${context === undefined} OR (r.request->>'lane'=${context?.lane ?? null} AND (
-   (${context?.object?.id ?? null}::text IS NOT NULL AND ((r.request->'usage_object'->>'kind'=${context?.object?.kind ?? null} AND r.request->'usage_object'->>'id'=${context?.object?.id ?? null}) OR (${context?.object?.kind ?? null}='article' AND (r.subject=${context?.object ? `article:${context.object.id}` : null} OR r.subject LIKE ${context?.object ? `article:${context.object.id}#%` : null}))))
-   OR (${(context?.sourceIds.length ?? 0) > 0} AND r.purpose=${context?.capability ?? null} AND r.request->'sourceIds' ?| ${context?.sourceIds ?? []}::text[])
-   OR (${!context?.object && !context?.sourceIds.length && !!subject} AND r.purpose=${context?.capability ?? null} AND r.subject=${subject ?? null})
- )))`;
+  const [missing] = await db<{ n: number }[]>`SELECT count(*)::int AS n FROM receipt_attempts a LEFT JOIN ai.usage_attempts u ON u.attempt_id=a.id
+    WHERE a.origin='live' AND a.started_at>=${since} AND a.status<>'failed'
+      AND (u.attempt_id IS NULL OR (u.state='unknown' AND u.quote->'price'='null'::jsonb AND u.quote->'cost_reported' IS NULL))`;
   return missing!.n ? `有${missing!.n}次历史调用尚未纳入可核费用，需要补齐原回执费用和业务归属` : null;
 }
 export async function admitUsage(
   db: Db,
   input: {
     context: UsageContext | null;
-    subject?: string | null;
     logicalKey: string;
     service: string;
     model?: string | null;
@@ -490,14 +402,9 @@ export async function admitUsage(
   now = new Date(),
 ): Promise<{ reservation: UsageReservation | null; blocked: string | null; code?: string }> {
   await usageLock(db);
-  let configuration: Configuration | null = null;
-  try {
-    configuration = await usageConfiguration(db);
-  } catch {
-    /* Reporting configuration does not impose a payment quota. */
-  }
-  const missing = !configuration ? "用量提醒配置缺失或不可读取" : null;
-  if (missing)
+  // A missing configuration is reported; it only governs reminders, so it does not stop the call.
+  if (!(await usageConfiguration(db))) {
+    const missing = "用量提醒配置缺失或不可读取";
     await usageEvent(
       db,
       `usage-missing:${beijingDate(now)}:${sha256(missing)}`,
@@ -506,13 +413,9 @@ export async function admitUsage(
       input.context?.lane ?? null,
       input.context?.capability ?? null,
     );
+  }
   if (!input.context) return { reservation: null, blocked: "缺少真实业务线及费用归属" };
   const c = input.context;
-  await activeUsageBlocker(db, c);
-  if (configuration) {
-    await evaluateInput(db, configuration, c, input.logicalKey, now);
-    if (!(await usageCoverageGap(db, configuration, now, true))) await evaluateDaily(db, configuration, now);
-  }
   let priced = await priceQuote(db, input, now);
   // An evaluation's own price stands in only where none is registered: its calls would otherwise leave the spend of the
   // whole site unknown, and with it every spending notice silent (usageCoverageGap).
@@ -542,7 +445,6 @@ export async function admitUsage(
       context: c,
       logicalKey: input.logicalKey,
       quote,
-      configVersion: configuration?.version ?? 0,
     },
     blocked: null,
   };
@@ -554,15 +456,7 @@ export async function authorizeUsageSend(db: Db, attemptId: string, clock: () =>
     (AttemptUsage & { submitted: boolean })[]
   >`SELECT lane,capability,source_ids,object_kind,object_id,logical_key,reserved_micros::text,settled_micros::text,state,quote,occurred_at,submitted FROM ai.usage_attempts WHERE attempt_id=${attemptId}`;
   if (!row) return "缺少费用预留证据";
-  const c = contextOf(row),
-    configuration = await usageConfiguration(db);
-  if (configuration) {
-    const now = clock();
-    await evaluateInput(db, configuration, c, row.logical_key, now);
-    if (!(await usageCoverageGap(db, configuration, now))) await evaluateDaily(db, configuration, now);
-  }
-  const open = await activeUsageBlocker(db, c);
-  if (open) return `费用熔断等待恢复：${open}`;
+  const c = contextOf(row);
   if (!row.submitted && row.quote.quoted_at) {
     // All admission waits precede this snapshot; the remaining writes preserve that exact decision.
     const now = clock();
@@ -575,11 +469,18 @@ export async function authorizeUsageSend(db: Db, attemptId: string, clock: () =>
   await db`UPDATE ai.usage_attempts SET submitted=true WHERE attempt_id=${attemptId}`;
   return null;
 }
+/** The day's and month's reminders. While a call's cost is unknown the totals say nothing, and that gap is returned. */
+async function evaluateTotals(db: Db, configuration: Configuration, now: Date) {
+  const gap = await usageCoverageGap(db, configuration, now);
+  if (gap) return gap;
+  await evaluateDaily(db, configuration, now);
+  await evaluateNotices(db, configuration, now);
+  return null;
+}
 /** Observe timed-out placeholders and evaluate without sending. The scheduler calls delivery separately. */
 export async function evaluateUsageProtection(now = new Date()) {
   return sql.begin(async (db) => {
     await usageLock(db);
-    await activeUsageBlocker(db, { lane: "news", capability: "usage-observation", sourceIds: [], object: null });
     const config = await usageConfiguration(db);
     if (!config) {
       await usageEvent(db, `usage-missing:${beijingDate(now)}`, "configuration_missing", { reason: "费用保护配置尚未安装" });
@@ -589,6 +490,7 @@ export async function evaluateUsageProtection(now = new Date()) {
       { attempt_id: string; status: string }[]
     >`SELECT u.attempt_id::text,a.status FROM ai.usage_attempts u JOIN receipt_attempts a ON a.id=u.attempt_id WHERE (u.state='reserved' AND a.status='unknown') OR (u.state IN ('reserved','unknown') AND a.status='failed')`;
     for (const row of stale) await settleUsageAttempt(db, row.attempt_id, row.status === "failed" ? "failed" : "unknown", now);
+    await settleRecordedBills(db);
     const expiring = await db<
       { id: string; version: number; price: { service: string; model: string; valid_until: string } }[]
     >`SELECT id,version,price FROM ai.usage_prices WHERE price->>'valid_until'<=${beijingDate(new Date(now.getTime() + 7 * 86400000))}`;
@@ -596,23 +498,12 @@ export async function evaluateUsageProtection(now = new Date()) {
       await usageEvent(db, `usage-price-expiry:${p.id}:${p.version}`, "configuration_missing", {
         reason: `计费依据临期或已过期：${p.price.service}${p.price.model ? ` / ${p.price.model}` : ""}，有效至${p.price.valid_until}。请核对官方依据并登记有效日期；历史费用保持原依据。`,
       });
-    const gap = await usageCoverageGap(db, config, now, true);
-    if (!gap) {
-      await evaluateDaily(db, config, now);
-      await evaluateNotices(db, config, now);
-    }
+    // The last calls before midnight count towards the day and month they were made in. Only for an hour: a limit
+    // changed later must not warn about a day that is over.
+    const midnight = beijingMidnight(beijingDate(now)).getTime();
+    if (now.getTime() - midnight < 3600000) await evaluateTotals(db, config, new Date(midnight - 1));
+    const gap = await evaluateTotals(db, config, now);
     if (gap) await usageEvent(db, `usage-coverage:${beijingDate(now)}`, "configuration_missing", { reason: gap });
-    const open = await db<{ id: string; scope: Scope; opened_at: Date }[]>`SELECT id,scope,opened_at FROM ai.usage_breakers WHERE state='open'`;
-    for (const row of open)
-      if (beijingDate(row.opened_at) !== beijingDate(now))
-        await usageEvent(
-          db,
-          `${row.id}:reminder:${beijingDate(now)}`,
-          "opened",
-          { ...(await usageBreakerRecord(db, row.id)), reminder: true },
-          row.scope.lane,
-          row.scope.capability,
-        );
     const [unknown] = await db<
       { amount: string; oldest: Date | null }[]
     >`SELECT coalesce(sum(reserved_micros),0)::text AS amount,min(occurred_at) AS oldest FROM ai.usage_attempts WHERE state='unknown'`;
@@ -624,7 +515,7 @@ export async function evaluateUsageProtection(now = new Date()) {
     return { missing: gap ? [gap] : [] };
   });
 }
-async function currentUsageIndicators(db: Db, configuration: Configuration, openTriggers: Array<{ trigger: string; scope: Scope }>, now: Date) {
+async function currentUsageIndicators(db: Db, configuration: Configuration, now: Date) {
   const b = configuration.config.breaker,
     ratio = ratioMicros(b.warning_ratio),
     out: Array<{ trigger: string; scope: Scope | null; current: Record<string, string>; threshold: Record<string, string>; level: string }> = [];
@@ -638,8 +529,7 @@ async function currentUsageIndicators(db: Db, configuration: Configuration, open
     : [];
   const repeats = repeated?.n ?? 0,
     warn = Math.min(b.repeat_count - 1, Number((BigInt(b.repeat_count) * ratio) / MICRO));
-  const level = (trigger: string, warning: boolean, lane?: string) =>
-    openTriggers.some((b) => b.trigger === trigger && (!lane || b.scope.lane === lane)) ? "tripped" : warning ? "warning" : "normal";
+  const level = (warning: boolean) => (warning ? "warning" : "normal");
   out.push({
     trigger: "repeated_input",
     scope: repeatScope
@@ -647,7 +537,7 @@ async function currentUsageIndicators(db: Db, configuration: Configuration, open
       : null,
     current: { repeats: String(repeats) },
     threshold: { limit: String(b.repeat_count), warning: String(warn) },
-    level: level("repeated_input", !!repeated && repeats >= warn),
+    level: level(!!repeated && repeats >= warn),
   });
   for (const lane of ["news", "policy"] as const) {
     const [row] = await db<
@@ -660,7 +550,7 @@ async function currentUsageIndicators(db: Db, configuration: Configuration, open
       scope: row ? { lane, kind: "object", capability: null, source_id: null, ...row.context } : null,
       current: { micros: amount.toString(), lane },
       threshold: { micros: limit.toString(), warning_micros: ((limit * ratio) / MICRO).toString() },
-      level: level("object_cost", amount * MICRO >= limit * ratio, lane),
+      level: level(amount * MICRO >= limit * ratio),
     });
   }
   const daily = await dailyMeasurement(db, configuration, now);
@@ -669,7 +559,7 @@ async function currentUsageIndicators(db: Db, configuration: Configuration, open
     scope: null,
     current: { micros: daily.today.toString(), history_micros: daily.sum.toString(), history_days: String(daily.days) },
     threshold: { multiple: b.daily_multiple, floor_micros: b.daily_floor_micros, no_history_micros: b.daily_no_history_micros, warning_ratio: b.warning_ratio },
-    level: level("daily_total", daily.warning),
+    level: level(daily.warning),
   });
   return out;
 }
@@ -677,36 +567,17 @@ export async function readUsageProtection(db: Db = sql) {
   const [configuration, prices, breakers, events] = await Promise.all([
     usageConfiguration(db),
     db<{ id: string; version: number; price: unknown; updated_at: Date }[]>`SELECT id,version,price,updated_at FROM ai.usage_prices ORDER BY id`,
-    db<
-      { id: string }[]
-    >`SELECT id FROM ai.usage_breakers WHERE state='open' OR id IN (SELECT id FROM ai.usage_breakers ORDER BY created_at DESC LIMIT 200) ORDER BY created_at DESC`,
-
+    db`SELECT ${db(BREAKER_COLUMNS)} FROM ai.usage_breakers WHERE state='open' OR id IN (SELECT id FROM ai.usage_breakers ORDER BY created_at DESC LIMIT 200) ORDER BY created_at DESC`,
     db`SELECT id,kind,lane,payload,created_at,delivery_status,sent_at FROM ai.usage_protection_events ORDER BY created_at DESC LIMIT 200`,
   ]);
   const missing = !configuration ? ["费用保护配置尚未安装"] : (await usageCoverageGap(db, configuration, new Date())) ? ["存在未纳入费用保护的历史回执"] : [];
-  const records = await Promise.all(breakers.map((r) => usageBreakerRecord(db, r.id)));
-  let initial_config: UsageConfig | null = null;
-  try {
-    initial_config = UsageProtectionConfig.parse(JSON.parse(await readFile(path.join(REPO_ROOT, "industry/usage-controls.json"), "utf8")));
-  } catch {
-    /* Missing template never installs defaults or opens the paid gate. */
-  }
-
   return UsageProtectionOverview.parse({
-    initial_config,
+    initial_config: await usageTemplate(),
     as_of: new Date().toISOString(),
-    indicators:
-      configuration && !missing.length
-        ? await currentUsageIndicators(
-            db,
-            configuration,
-            records.filter((r) => r.state === "open"),
-            new Date(),
-          )
-        : [],
+    indicators: configuration && !missing.length ? await currentUsageIndicators(db, configuration, new Date()) : [],
     configuration,
     prices: prices.map((r) => UsagePriceRecord.parse({ ...r, updated_at: r.updated_at.toISOString() })),
-    breakers: records,
+    breakers: breakers.map(breakerRecord),
     events: events.map((r) => UsageProtectionEvent.parse({ ...r, created_at: r.created_at.toISOString(), sent_at: r.sent_at?.toISOString() ?? null })),
     missing,
   });

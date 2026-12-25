@@ -17,7 +17,7 @@ import {
   SiteInformation,
   SiteMeta,
   SiteStats,
-  ReportGroupedTimelineResponse,
+  TimelineResponse,
   StoryDigestFields,
   StoryProgress,
 } from "@amp/contracts/http/public";
@@ -32,7 +32,7 @@ import type {
   StoryReportView,
 } from "@amp/contracts/site";
 import { V3Feed, type V3FeedQuery, V3NewsMap, V3Timeline, type V3TimelineQuery } from "@amp/contracts/http/v3";
-import type { ReportGroupedTimelineCard } from "@amp/contracts/site";
+import type { TimelineCard } from "@amp/contracts/site";
 import { beijingDate } from "@amp/contracts/time";
 import type { z } from "zod";
 import { v3ListCard } from "../packages/backend/src/publication/v3-lists.ts";
@@ -169,7 +169,7 @@ const demoCard = (item: DemoItem) => ({
 
 export function demoTimeline(filters: { channel: string; category: string | null }) {
   const cards = DEMO_ITEMS.filter((item) => !filters.category || item.category === filters.category).map(demoCard);
-  return ReportGroupedTimelineResponse.parse({
+  return TimelineResponse.parse({
     filters: { channel: filters.channel, category: filters.category, tag: null, topic: null, jurisdiction: null },
     cards,
     nextCursor: null,
@@ -368,7 +368,7 @@ function demoListItems(f: DemoListFilters): DemoItem[] {
   });
 }
 
-const demoV3Cards = (items: DemoItem[]) => items.map((item) => v3ListCard(demoCard(item) as ReportGroupedTimelineCard, () => "ai_generated"));
+const demoV3Cards = (items: DemoItem[]) => items.map((item) => v3ListCard(demoCard(item) as TimelineCard, () => "ai_generated"));
 
 /** /api/v3/timeline: the picks under the request's filters, on one page (the demo never issues a cursor). */
 export function demoV3Timeline(q: DemoTimelineQuery) {

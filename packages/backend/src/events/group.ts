@@ -8,7 +8,6 @@ import {
   failMaterialGrouping,
   confirmedGroupingMaterials,
 } from "../content/grouping.ts";
-import { isModelRouteWaiting } from "../providers/model-fallback.ts";
 import { z } from "zod";
 import { isValidDate } from "@amp/contracts/time";
 import {
@@ -47,9 +46,9 @@ import { IDENTITY_LEXICON } from "@amp/industry/taxonomy";
 import { modelFor } from "../providers/capabilities.ts";
 import { sql, type Db, type Tx } from "../db.ts";
 import { newShortId, newUuid, sha256 } from "../lib/ids.ts";
-import { chatJson, ModelPostReceiptGuardError } from "../providers/llm.ts";
+import { chatJson } from "../providers/llm.ts";
 import { offPeakWait } from "../providers/peak-hours.ts";
-import { BudgetExceededError, ReceiptBusyError, ReceiptUnknownError, completeReceipt } from "../providers/receipts.ts";
+import { completeReceipt } from "../providers/receipts.ts";
 import { embeddingsAvailable, ensureEmbeddings } from "../providers/embeddings.ts";
 import { isHistorical, STALE_ON_DISCOVERY_MS } from "../content/timeline.ts";
 import { enqueueJob as enqueue } from "../jobs/typed-queue.ts";
@@ -60,6 +59,7 @@ import { pickRepresentative } from "../publication/representative.ts";
 import { type GroupRunInput, assertGroupingInput, finishGroupingTx, recordSignal, regroupStamp, GroupingSupersededError } from "./grouping-store.ts";
 import { type DecisionCandidate, manualDecision, recordDecision } from "./decisions.ts";
 import { captureEventWithdrawal } from "./withdrawal-capture.ts";
+import { isWaitingError } from "./waiting.ts";
 
 /** Human standalone decision and membership removal share the caller's editorial transaction. */
 export async function detachArticleFromFactTx(tx: Tx, articleId: string, reason: string, actor: string) {
@@ -125,7 +125,7 @@ import {
   requireRuntimeRunning,
   runtimeControlSnapshot,
   RuntimeControlPaused,
-  RuntimeControlStale,
+  RuntimeControlChanged,
   type RuntimeControlSnapshot,
 } from "../operations/lane-controls.ts";
 import {
@@ -157,7 +157,9 @@ import {
   certainDuplicate,
   SKIP_REVIEW_MIN_COSINE,
   titleNamesDocument,
+  bigrams,
   lexicalSimilarity,
+  overlap,
   pairUser,
   reportText,
   sameOccurrence,
@@ -165,7 +167,6 @@ import {
   signalTarget,
   storyForDevelopment,
   verdictsByFact,
-  validatedRelation,
   type CandidateView,
   type Relation,
   type ReportView,
@@ -367,6 +368,23 @@ function cosine32(a: Float32Array, b: Float32Array): number {
   return na && nb ? dot / Math.sqrt(na * nb) : 0;
 }
 
+/** Each fact once, at its best score; of equal scores the first stays. */
+function bestPerFact(recalled: Recalled[]): Recalled[] {
+  const best = new Map<number, Recalled>();
+  for (const r of recalled) {
+    const prev = best.get(r.factId);
+    if (!prev || r.score > prev.score) best.set(r.factId, r);
+  }
+  return [...best.values()];
+}
+
+/** The facts of these reports, each scored with its most similar one, the best first. */
+function bestReports(rows: Array<Pick<PoolRow, "article_id" | "fact_id" | "story_id" | "fact_title">>, scores: Map<string, number>): Recalled[] {
+  return bestPerFact(
+    rows.map((row) => ({ factId: row.fact_id, storyId: row.story_id, factTitle: row.fact_title, score: scores.get(row.article_id) ?? 0 })),
+  ).sort((a, b) => b.score - a.score || a.factId - b.factId);
+}
+
 /** Facts whose reports are similar to the query text: the best report of each fact counts. */
 async function recallFacts(queryId: string, queryText: string, minScore: number, top: number, loaded?: RecallPool): Promise<Recalled[]> {
   const pool = (loaded ?? (await recallPool())).filter((r) => r.article_id !== queryId);
@@ -379,10 +397,11 @@ async function recallFacts(queryId: string, queryText: string, minScore: number,
     const ids = [...new Set(pool.map((r) => r.article_id))].filter((id) => !only || only.has(id));
     if (!ids.length) return;
     const texts = await reportTexts(ids);
-    const wanted = new Set(ids);
+    const wanted = new Set(ids),
+      words = bigrams(queryText);
     for (const r of pool) {
       if (!wanted.has(r.article_id)) continue;
-      const s = lexicalSimilarity(queryText, texts.get(r.article_id) ?? "");
+      const s = overlap(words, bigrams(texts.get(r.article_id) ?? ""));
       if (s >= LEXICAL_RECALL_MIN) consider(r, s);
     }
   };
@@ -430,7 +449,8 @@ async function recallFacts(queryId: string, queryText: string, minScore: number,
 /** Similarity of the query text with each report (cosine of stored vectors, else the lexical stand-in). */
 async function similaritiesTo(queryId: string, queryText: string, ids: string[]): Promise<Map<string, number>> {
   const texts = await reportTexts(ids);
-  const lexical = (id: string) => lexicalSimilarity(queryText, texts.get(id) ?? "");
+  const words = bigrams(queryText),
+    lexical = (id: string) => overlap(words, bigrams(texts.get(id) ?? ""));
   if (!ids.length || !embeddingsAvailable()) return new Map(ids.map((id) => [id, lexical(id)]));
   const vectors = await vectorsFor([{ id: queryId, text: queryText }, ...ids.map((id) => ({ id, text: texts.get(id) ?? "" })).filter((item) => item.text)]);
   const mine = vectors.get(queryId);
@@ -468,13 +488,7 @@ async function recallDocumentFacts(queryId: string, keys: string[], queryText: s
   const members = (await qualifiedReports(rows)).filter((row) => named.has(row.article_id) || names(row.fact_title));
   if (!members.length) return [];
   const scores = await similaritiesTo(queryId, queryText, [...new Set(members.map((row) => row.article_id))]);
-  const best = new Map<number, Recalled>();
-  for (const row of members) {
-    const score = scores.get(row.article_id) ?? 0;
-    const prev = best.get(row.fact_id);
-    if (!prev || score > prev.score) best.set(row.fact_id, { factId: row.fact_id, storyId: row.story_id, factTitle: row.fact_title, score });
-  }
-  return [...best.values()].sort((a, b) => b.score - a.score || a.factId - b.factId).slice(0, DOCUMENT_RECALL_TOP_FACTS);
+  return bestReports(members, scores).slice(0, DOCUMENT_RECALL_TOP_FACTS);
 }
 
 /** Similarity of two described reports, on the same embedded text recall uses. */
@@ -495,12 +509,7 @@ async function reportSimilarity(a: ReportView, b: ReportView): Promise<number> {
 
 /** Two recalls of the same query as one list: a fact found twice keeps its higher score. */
 function mergeRecalled(...lists: Recalled[][]): Recalled[] {
-  const best = new Map<number, Recalled>();
-  for (const r of lists.flat()) {
-    const prev = best.get(r.factId);
-    if (!prev || r.score > prev.score) best.set(r.factId, r);
-  }
-  return [...best.values()].sort((a, b) => b.score - a.score);
+  return bestPerFact(lists.flat()).sort((a, b) => b.score - a.score);
 }
 
 /**
@@ -520,13 +529,7 @@ async function recallKeyFacts(queryId: string, queryText: string, loaded?: Recal
   const matched = rows.filter((row) => sharesKeyFact(mine, keyFacts(texts.get(row.article_id) ?? "", IDENTITY_LEXICON)));
   if (!matched.length) return [];
   const scores = await similaritiesTo(queryId, queryText, [...new Set(matched.map((row) => row.article_id))]);
-  const best = new Map<number, Recalled>();
-  for (const row of matched) {
-    const score = scores.get(row.article_id) ?? 0;
-    const prev = best.get(row.fact_id);
-    if (!prev || score > prev.score) best.set(row.fact_id, { factId: row.fact_id, storyId: row.story_id, factTitle: row.fact_title, score });
-  }
-  return [...best.values()].sort((a, b) => b.score - a.score || a.factId - b.factId).slice(0, KEY_FACT_TOP_FACTS);
+  return bestReports(matched, scores).slice(0, KEY_FACT_TOP_FACTS);
 }
 
 /** Key-fact matches first (they would otherwise fall outside the judged few), then the rest in similarity order. */
@@ -668,7 +671,7 @@ async function judgeBatch(articleId: string, query: ReportView, cands: Candidate
     maxTokens: 768 + 2048 * cands.length,
   });
   return {
-    verdicts: verdictsByFact(res.data.decisions, cands, query),
+    verdicts: verdictsByFact(res.data.decisions, cands),
     selection: cands.some((c) => c.selected) || reading.length ? res.data.selection : NO_SELECTED_COVERAGE,
     queryScope: res.data.queryScope,
     receiptId: res.receiptId,
@@ -683,11 +686,12 @@ async function recallSelectedBackground(articleId: string, text: string, candida
       ? await vectorsFor([{ id: articleId, text }, ...pool.map((r) => ({ id: r.article_id, text: reportText(r.title, r.summary) }))])
       : null;
   const mine = vectors?.get(articleId);
+  const words = bigrams(text);
   const seen = new Set<number>();
   return pool
     .map((row) => {
       const vector = vectors?.get(row.article_id);
-      const score = mine && vector && mine.length === vector.length ? cosine32(mine, vector) : lexicalSimilarity(text, reportText(row.title, row.summary));
+      const score = mine && vector && mine.length === vector.length ? cosine32(mine, vector) : overlap(words, bigrams(reportText(row.title, row.summary)));
       return { row, score, threshold: mine && vector ? RECALL_MIN_COSINE : LEXICAL_RECALL_MIN };
     })
     .filter((r) => r.score >= r.threshold)
@@ -754,7 +758,7 @@ async function confirmMerge(
     temperature: 0,
     maxTokens: 2560,
   });
-  return { relation: validatedRelation(query, cand.report, res.data), confidence: res.data.confidence, receiptId: res.receiptId, reused: res.reused };
+  return { relation: res.data.relation, confidence: res.data.confidence, receiptId: res.receiptId, reused: res.reused };
 }
 
 async function judgeSignal(articleId: string, query: ReportView, cands: CandidateView[]): Promise<{ verdicts: Map<number, Verdict>; receiptId: number }> {
@@ -771,7 +775,7 @@ async function judgeSignal(articleId: string, query: ReportView, cands: Candidat
     temperature: 0,
     maxTokens: 512 + 2048 * cands.length,
   });
-  return { verdicts: verdictsByFact(res.data.decisions, cands, query), receiptId: res.receiptId };
+  return { verdicts: verdictsByFact(res.data.decisions, cands), receiptId: res.receiptId };
 }
 
 // ---------------------------------------------------------------------------
@@ -966,23 +970,7 @@ async function judgeStories(
     temperature: 0,
     maxTokens: 2560,
   });
-  const e = res.data.evidence;
-  const verdict =
-    res.data.relation === "SAME_STORY" && a.report.at && b.report.at && a.report.at < b.report.at && e
-      ? validatedRelation(b.report, a.report, {
-          ...res.data,
-          evidence: {
-            ...e,
-            queryQuote: e.candidateQuote,
-            candidateQuote: e.queryQuote,
-            queryAction: e.candidateAction,
-            candidateAction: e.queryAction,
-            queryStage: e.candidateStage,
-            candidateStage: e.queryStage,
-          },
-        })
-      : validatedRelation(a.report, b.report, res.data);
-  return { relation: verdict, confidence: res.data.confidence, difference: res.data.difference, receiptId: res.receiptId };
+  return { relation: res.data.relation, confidence: res.data.confidence, difference: res.data.difference, receiptId: res.receiptId };
 }
 
 async function liveStory(id: number): Promise<number | null> {
@@ -1166,16 +1154,6 @@ interface RemergeResult {
   error?: string;
 }
 
-const waitingError = (error: unknown) =>
-  shutdownSignal.signal.aborted ||
-  error instanceof ModelPostReceiptGuardError ||
-  error instanceof BudgetExceededError ||
-  error instanceof ReceiptBusyError ||
-  error instanceof ReceiptUnknownError ||
-  error instanceof RuntimeControlPaused ||
-  error instanceof RuntimeControlStale ||
-  isModelRouteWaiting(error);
-
 /**
  * Recent facts that still hold one report: the other outlets of the same occurrence were often judged
  * apart (a strict gate, a candidate missing from that day's recall). Each is paired with the most
@@ -1220,11 +1198,6 @@ export async function remergeSingleReportFacts(opts: { maxCalls?: number; now?: 
   const vectors = embeddingsAvailable()
     ? await vectorsFor(ids.map((id) => ({ id, text: texts.get(id) ?? "" })).filter((item) => item.text))
     : new Map<string, Float32Array>();
-  const similarity = (x: string, y: string) => {
-    const a = vectors.get(x),
-      b = vectors.get(y);
-    return a && b && a.length === b.length ? cosine32(a, b) : lexicalSimilarity(texts.get(x) ?? "", texts.get(y) ?? "");
-  };
   const singleFacts = new Set(singles.map((s) => s.fact_id));
   // The same party with the same amount is judged even below REMERGE_MIN_COSINE (TASK-0578); the judge decides.
   const facts = new Map(ids.map((id) => [id, keyFacts(texts.get(id) ?? "", IDENTITY_LEXICON)]));
@@ -1232,19 +1205,27 @@ export async function remergeSingleReportFacts(opts: { maxCalls?: number; now?: 
   const recentSince = Date.now() - KEY_FACT_RECALL_HOURS * 3600_000;
   const recentPool = new Set(pool.filter((row) => row.discovered_at.getTime() > recentSince).map((row) => row.article_id));
   type Partner = { fact_id: number; story_id: number; fact_title: string; article_id: string; material_revision: number; score: number; keyed?: boolean };
-  const pairs: Array<{ single: SingleReport; partner: Partner }> = [];
-  for (const single of singles) {
-    const best = new Map<number, Partner>();
-    for (const row of pool) {
+  const looks = singles.map((single) => ({
+    single,
+    vector: vectors.get(single.article_id),
+    words: bigrams(texts.get(single.article_id) ?? ""),
+    best: new Map<number, Partner>(),
+  }));
+  // The pool is the outer loop, so only one of its thousands of word sets is held at a time.
+  for (const row of pool) {
+    const vector = vectors.get(row.article_id),
+      words = bigrams(texts.get(row.article_id) ?? "");
+    for (const look of looks) {
+      const { single, best } = look;
       // A single meets an earlier single from its own side only: the later fact moves into the earlier.
       if (row.fact_id === single.fact_id || row.article_id === single.article_id || (singleFacts.has(row.fact_id) && row.fact_id > single.fact_id)) continue;
-      const score = similarity(single.article_id, row.article_id);
+      const score = vector && look.vector?.length === vector.length ? cosine32(look.vector, vector) : overlap(look.words, words);
       const tied = score >= REMERGE_MIN_COSINE || (recentPool.has(row.article_id) && keyed(single.article_id, row.article_id));
       if (!tied || (best.get(row.fact_id)?.score ?? -1) >= score) continue;
       best.set(row.fact_id, { ...row, score, keyed: score < REMERGE_MIN_COSINE });
     }
-    for (const partner of best.values()) pairs.push({ single, partner });
   }
+  const pairs = looks.flatMap(({ single, best }) => [...best.values()].map((partner) => ({ single, partner })));
   if (!pairs.length) return out;
   const places = new Map(
     (
@@ -1320,7 +1301,7 @@ export async function remergeSingleReportFacts(opts: { maxCalls?: number; now?: 
         grown.add(target.factId);
       }
     } catch (error) {
-      if (waitingError(error)) {
+      if (shutdownSignal.signal.aborted || isWaitingError(error)) {
         out.stopped = String(error).slice(0, 300);
         break;
       }
@@ -1550,16 +1531,7 @@ export async function groupArticle(articleId: string, opts: GroupOptions = {}): 
         throw changed;
       }
       const receiptId = error && typeof error === "object" && "receiptId" in error && typeof error.receiptId === "number" ? error.receiptId : null;
-      const waiting =
-        shutdownSignal.signal.aborted ||
-        error instanceof GroupingSupersededError ||
-        error instanceof ModelPostReceiptGuardError ||
-        error instanceof BudgetExceededError ||
-        error instanceof ReceiptBusyError ||
-        error instanceof ReceiptUnknownError ||
-        error instanceof RuntimeControlPaused ||
-        error instanceof RuntimeControlStale ||
-        isModelRouteWaiting(error);
+      const waiting = shutdownSignal.signal.aborted || error instanceof GroupingSupersededError || isWaitingError(error);
       await failMaterialGrouping(articleId, start.input.revision, { waiting, receiptId, error: String(error) }, tx);
     });
     throw error;
@@ -1707,12 +1679,10 @@ async function decide(articleId: string, opts: GroupOptions, input: GroupRunInpu
             : "new-story";
   let factId: number | null = historical ? null : (kept?.factId ?? sameUrl?.fact_id ?? null);
   let storyId: number | null = historical ? null : (kept?.storyId ?? sameUrl?.story_id ?? null);
-  const reviewedSameOccurrence = new Set<number>();
   const reviewCandidate = async (candidate: CandidateView) => {
     const review = await confirmMerge(articleId, query, candidate);
     receipts.push(review.receiptId);
     verdicts.set(candidate.factId, { ...verdicts.get(candidate.factId)!, relation: review.relation, confidence: review.confidence });
-    if (review.relation === "SAME_OCCURRENCE") reviewedSameOccurrence.add(candidate.factId);
     return review.relation;
   };
   if (!historical && !composite && !unresolved && !kept && !sameUrl) {
@@ -1738,12 +1708,6 @@ async function decide(articleId: string, opts: GroupOptions, input: GroupRunInpu
         verdict = "new-fact-in-story";
         storyId = development.storyId;
       }
-    }
-    if (factId) {
-      const peers = sameOccurrenceForGrouping(cands, verdicts).filter((c) => c.storyId === storyId && c.factId !== factId);
-      // One extra pair at most establishes durable evidence for the existing bounded member repair.
-      // An unreviewed low-similarity match never authorizes a peer's recovery.
-      if (peers.length && !peers.some((c) => c.score >= CONFIRM_BELOW_COSINE || reviewedSameOccurrence.has(c.factId))) await reviewCandidate(peers[0]!);
     }
   }
   // History attaches as a report of an existing fact it is firmly the same occurrence as (a repost of
@@ -1779,18 +1743,10 @@ async function decide(articleId: string, opts: GroupOptions, input: GroupRunInpu
     else decisionCandidates.push({ id: sameUrl.fact_id, score: 1, relation: "SAME_OCCURRENCE", confidence: 1 });
   }
   const evidenceReports = [query, ...cands.flatMap((c) => [c.report, ...(c.selectedReport ? [c.selectedReport] : [])]), ...reading.map((r) => r.report)];
-  const convergingFacts = sameOccurrence(cands, verdicts)
-    .filter((c) => c.storyId === storyId && (c.score >= CONFIRM_BELOW_COSINE || reviewedSameOccurrence.has(c.factId)))
-    .map((c) => c.factId)
-    .sort((a, b) => a - b);
   const manifest = {
     version: 1,
     recipe: BATCH_PROMPT_VERSION,
     factConvergenceVersion: FACT_CONVERGENCE_VERSION,
-    factConvergence:
-      !historical && !composite && !unresolved && convergingFacts.length > 1 && factId === convergingFacts[0]
-        ? { version: FACT_CONVERGENCE_VERSION, storyId, canonicalFactId: factId, factIds: convergingFacts }
-        : null,
     historicalAttach: attachTo,
     materialRevision: a.revision,
     analysisHash,
@@ -1917,7 +1873,7 @@ async function decide(articleId: string, opts: GroupOptions, input: GroupRunInpu
       result.storyId = (await liveStory(written.storyId!)) ?? written.storyId!;
     } catch (error) {
       result.consolidationError = String(error).slice(0, 300);
-      if (error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale) {
+      if (error instanceof RuntimeControlChanged) {
         await ensureQueue(EVENT_CONTINUATIONS.consolidate, EVENT_CONTINUATION_OPTIONS);
         await enqueue(
           EVENT_CONTINUATIONS.consolidate,
@@ -1935,7 +1891,7 @@ async function decide(articleId: string, opts: GroupOptions, input: GroupRunInpu
       result.rematched = await rematchSignals(articleId, reportText(title, an.summary_zh));
     } catch (error) {
       result.rematchError = String(error).slice(0, 300);
-      if (error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale) {
+      if (error instanceof RuntimeControlChanged) {
         await ensureQueue(EVENT_CONTINUATIONS.rematch, EVENT_CONTINUATION_OPTIONS);
         await enqueue(EVENT_CONTINUATIONS.rematch, { lane: "news", articleId }, { singletonKey: articleId, startAfter: 60 });
       }
@@ -1978,10 +1934,11 @@ async function rematchSignals(articleId: string, queryText: string): Promise<num
     SELECT a.id, a.title, a.body_text FROM articles a JOIN sources s ON s.id = a.source_id
     WHERE a.discovered_at > now() - make_interval(hours => ${REMATCH_HOURS}) AND ${unattachedSignal()}`;
   const vectors = useVectors ? await vectorsFor(posts.map((p) => ({ id: p.id, text: signalText(p) }))) : new Map<string, Float32Array>();
+  const words = bigrams(queryText);
   let close = 0;
   for (const p of posts) {
     const v = vectors.get(p.id);
-    const similarity = useVectors ? (mine && v ? cosine32(mine, v) : 0) : lexicalSimilarity(queryText, signalText(p));
+    const similarity = useVectors ? (mine && v ? cosine32(mine, v) : 0) : overlap(words, bigrams(signalText(p)));
     if (similarity < SIGNAL_MIN_COSINE) continue;
     // A post still waiting in the queue keeps that job (same key): it will meet the new fact anyway.
     await enqueue(QUEUES.group, { lane: "news", articleId: p.id, signalOnly: true }, { singletonKey: p.id, priority: -1 });

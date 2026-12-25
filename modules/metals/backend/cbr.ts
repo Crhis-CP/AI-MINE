@@ -1,27 +1,23 @@
 // Bank of Russia daily accounting prices: source RUB figures and same-effective-day USD rate, never converted here.
-import { beijingDate } from "@amp/contracts/time";
+import { addDays, beijingDate, isValidDate } from "@amp/contracts/time";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { guardedFetch } from "@amp/backend/lib/http-fetch";
-import { type MetalPriceRegistry, onSourceHost } from "./registry.ts";
+import type { MetalPriceRegistry } from "./registry.ts";
+import { dayPeriod, officialPage } from "./official.ts";
 import { compareCbrWithNbu } from "./nbu.ts";
 import type { FetchedPeriod, Fetcher, PageGetter } from "./types.ts";
 
 const xml = new XMLParser({ ignoreAttributes: false, parseTagValue: false, trimValues: false, isArray: (name) => ["Record", "Valute"].includes(name) });
 const HOST = "https://www.cbr.ru";
 const number = /^\d+(,\d+)?$/;
-const offsetDay = (day: string, offset: number) => new Date(Date.parse(`${day}T00:00:00Z`) + offset * 86400_000).toISOString().slice(0, 10);
 const requested = (day: string) => day.split("-").reverse().join("/");
-const label = (day: string) => {
-  const [year, month, date] = day.split("-");
-  return `${year}年${Number(month)}月${Number(date)}日`;
-};
 const metalUrl = (from: string, to: string) => `${HOST}/scripts/xml_metall.asp?date_req1=${requested(from)}&date_req2=${requested(to)}`;
 
 /** XML dates are effective days; the fixing day is the previous calendar day, including across weekends. */
 function effectiveDay(value: unknown): string {
   if (typeof value !== "string" || !/^\d{2}\.\d{2}\.[1-9]\d{3}$/.test(value)) throw new Error("俄罗斯银行 Date 不是 DD.MM.YYYY 日期");
   const day = value.split(".").reverse().join("-");
-  if (!Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0, 10) !== day) throw new Error("俄罗斯银行 Date 不是真实日期");
+  if (!isValidDate(day)) throw new Error("俄罗斯银行 Date 不是真实日期");
   return day;
 }
 const rawText = (value: unknown) => (typeof value === "string" ? value : "");
@@ -30,24 +26,19 @@ type Rate = { CharCode?: string; Nominal?: unknown; Value?: unknown };
 
 export function cbrFetcher(registry: MetalPriceRegistry, get: PageGetter = guardedFetch): Fetcher {
   return {
-    sourceKeys: ["cbr"],
     async fetch(newest, context) {
       const source = registry.sources.find((candidate) => candidate.key === "cbr");
       if (!source) throw new Error("登记里没有俄罗斯银行");
       const request = async (url: string, root: "Metall" | "ValCurs") => {
-        if (!onSourceHost(source, url) || new URL(url).hostname !== "www.cbr.ru") throw new Error("俄罗斯银行地址不在登记的 https 主机上");
-        const response = await get(url, { maxRedirects: 0, retryDropped: true });
-        if (response.url !== url) throw new Error("俄罗斯银行请求发生跳转");
-        if (response.status !== 200) throw new Error(`俄罗斯银行返回 HTTP ${response.status}`);
-        const text = response.text();
+        const text = (await officialPage(source, get, url)).text();
         if (XMLValidator.validate(text) !== true) throw new Error("俄罗斯银行回应不是有效 XML");
         const doc = xml.parse(text);
         if (!Object.hasOwn(doc, root)) throw new Error(`俄罗斯银行回应没有 ${root} 根元素`);
         return doc[root];
       };
       const today = beijingDate(context?.now ?? new Date());
-      const from = offsetDay(today, -31),
-        through = offsetDay(today, 1);
+      const from = addDays(today, -31),
+        through = addDays(today, 1);
       // The bank publishes a fixing before its next-day effective date. Read that date too.
       const metal = await request(metalUrl(from, through), "Metall");
       const days = new Map<string, Metal[]>();
@@ -59,16 +50,16 @@ export function cbrFetcher(registry: MetalPriceRegistry, get: PageGetter = guard
       if (!days.size) throw new Error("俄罗斯银行窗口里没有记录");
       const stored = await newest("cbr");
       const listed = [...days.keys()].sort();
-      const selected = stored ? listed.filter((day) => offsetDay(day, -1) >= stored) : listed.slice(-2);
+      const selected = stored ? listed.filter((day) => addDays(day, -1) >= stored) : listed.slice(-2);
       const items = registry.items.filter((item) => item.source === "cbr" && item.enabled);
       const enabledMetals = new Map(items.filter((item) => !item.rate).map((item) => [item.sourceName, item.key]));
       const fetched: FetchedPeriod[] = [];
       for (const day of selected) {
-        const fixing = offsetDay(day, -1);
+        const fixing = addDays(day, -1);
         const one: FetchedPeriod = {
           source: "cbr",
-          period: { start: fixing, end: fixing, label: `${label(fixing)}定价` },
-          release: { label: `俄罗斯银行 ${label(day)}起适用`, url: metalUrl(day, day), releasedOn: null },
+          period: { ...dayPeriod(fixing), label: `${dayPeriod(fixing).label}定价` },
+          release: { label: `俄罗斯银行 ${dayPeriod(day).label}起适用`, url: metalUrl(day, day), releasedOn: null },
           rows: [],
           held: [],
         };

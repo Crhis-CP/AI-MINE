@@ -15,7 +15,7 @@ import { autoUpdateFindings } from "./auto-update.ts";
 import { addDays, beijingDate, beijingMidnight, beijingTime, isoWeekLabel } from "@amp/contracts/time";
 import { sourceIdsOnLane } from "../sources/store.ts";
 import { bodyReaderConfiguration, sourceCollectionEnabled } from "../config.ts";
-import { readSourceTargetEvidence } from "../sources/evidence.ts";
+import { sourceTargetFetchEvidence } from "../acquisition/target-evidence.ts";
 import { sql } from "../db.ts";
 import { beijingDay, beijingStamp, duration, formatAlert, formatRecovery, sendAlert, type Finding, type Level } from "../notify/feishu.ts";
 import { loadReport } from "../publication/reports.ts";
@@ -850,7 +850,7 @@ export async function sendDigest(now = Date.now()) {
     for (const group of groups)
       if (group.mode === "editorial")
         for (const source of group.sources) if (source.health === "ok" && source.undated === 0 && source.repeated === 0) qualityObserved.add(source.id);
-    const [checks] = await readSourceTargetEvidence([...new Set(sourceKeys.map(sourceId).filter((id) => healthy.has(id)))]);
+    const checks = await sourceTargetFetchEvidence([...new Set(sourceKeys.map(sourceId).filter((id) => healthy.has(id)))]);
     for (const check of checks) if (check.latest && check.latest.getTime() <= now) recoveredSources.set(check.source_id, check.latest);
   }
   for (const key of previousKeys) {

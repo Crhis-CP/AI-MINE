@@ -1,8 +1,9 @@
 import { evaluateSourcePolicy, readCurrentSourcePolicy } from "../sources/permission-store.ts";
-import { sourceDateConfiguration } from "../sources/store.ts";
+import { sourceDateConfigurationOf } from "../sources/store.ts";
 // What the judging steps read about an article: loaded once per analysis and rendered per step.
 import { narrativeText } from "./narrative.ts";
 import type { XPostData } from "../content/bodies.ts";
+import type { SourceRow } from "../sources/types.ts";
 import type { TimeAssertion } from "@amp/contracts/time-assertion";
 import { materialSourceTime } from "../content/date-evidence.ts";
 import { sql, type Db } from "../db.ts";
@@ -65,7 +66,9 @@ export async function loadAnalyzeInput(articleId: string, db: Db = sql): Promise
       x_article: { title?: string; text?: string } | null;
       media: Array<Record<string, any>>;
       source_name: string;
-      source_kind: string;
+      source_kind: SourceRow["kind"];
+      lane: SourceRow["lane"];
+      source_date_config_hash: string | null;
       tier: string;
       first_party: boolean;
       source_tags: string[];
@@ -75,15 +78,15 @@ export async function loadAnalyzeInput(articleId: string, db: Db = sql): Promise
     }[]
   >`
     SELECT a.source_id, a.id, a.revision, a.title, a.language, a.url, a.author, a.published_at, a.source_date_version, a.discovered_at, a.body_text, a.body_html, a.excerpt, a.body_status, a.x_post, a.x_article, a.media,
-           s.name AS source_name, s.kind AS source_kind, s.tier, s.first_party, s.tags AS source_tags, s.owner_entity_id, s.config,
+           s.name AS source_name, s.kind AS source_kind, s.lane, s.source_date_config_hash, s.tier, s.first_party, s.tags AS source_tags, s.owner_entity_id, s.config,
            tr.body_text AS translation_zh
     FROM articles a JOIN sources s ON s.id = a.source_id
     LEFT JOIN translations tr ON tr.article_id = a.id AND tr.lang = 'zh' AND tr.revision >= a.revision
     WHERE a.id = ${articleId}`;
   if (!row) return null;
-  const dateConfig = await sourceDateConfiguration(row.source_id, db);
+  const dateConfig = sourceDateConfigurationOf({ ...row, kind: row.source_kind });
   const sourceTime =
-    dateConfig?.lane === "news" && dateConfig.configHash
+    dateConfig.lane === "news" && dateConfig.configHash
       ? await materialSourceTime(
           { articleId: row.id, sourceId: row.source_id, revision: row.revision, configHash: dateConfig.configHash },
           Number(row.source_date_version),
@@ -140,7 +143,7 @@ export async function firstImagePart(a: AnalyzeInputArticle): Promise<ContentPar
     if (permit.decision !== "allow") return null;
   }
   try {
-    const { body, type } = await produceImage(String(image.url), "thumb");
+    const { body, type } = await produceImage(String(image.url));
     return /^image\/(jpeg|png|webp)$/.test(type) ? { type: "image_url", image_url: { url: `data:${type};base64,${body.toString("base64")}` } } : null;
   } catch {
     return null;

@@ -73,17 +73,16 @@ test("whole-report decisions survive different metadata labels and preserve dist
     score: 0.95,
     report: { ...b, jurisdiction: "CN", frame: { object: "矿产资源分类目录" } },
   };
-  const query = { ...a, jurisdiction: "CL", frame: { object: "《矿产资源目录》" } };
-  const same = verdictsByFact([{ id: "C1", relation: "SAME_OCCURRENCE", confidence: 0.95, evidence }], [candidate], query);
+  const same = verdictsByFact([{ id: "C1", relation: "SAME_OCCURRENCE", confidence: 0.95, evidence }], [candidate]);
   assert.deepEqual(
     sameOccurrence([candidate], same).map((c) => c.factId),
     [1],
     "publisher geography and extracted aliases do not split a confirmed event",
   );
-  const progress = verdictsByFact([{ id: "C1", relation: "SAME_STORY", confidence: 0.95, evidence }], [candidate], query);
+  const progress = verdictsByFact([{ id: "C1", relation: "SAME_STORY", confidence: 0.95, evidence }], [candidate]);
   assert.deepEqual(sameOccurrence([candidate], progress), [], "equal saved wording does not collapse a distinct later occurrence");
   assert.equal(storyForDevelopment([candidate], progress)?.factId, 1);
-  const different = verdictsByFact([{ id: "C1", relation: "UNRELATED", confidence: 0.95 }], [candidate], query);
+  const different = verdictsByFact([{ id: "C1", relation: "UNRELATED", confidence: 0.95 }], [candidate]);
   assert.deepEqual(sameOccurrence([candidate], different), []);
   assert.equal(storyForDevelopment([candidate], different), null);
 });

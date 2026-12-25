@@ -1,5 +1,4 @@
 import { apiRoleFromEnv, databaseConfig } from "@amp/backend/db";
-import { webEnvironment } from "../../apps/web/runtime-env.ts";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 const RUNTIME = [
@@ -42,52 +41,5 @@ export function apiChildEnvironment(input: Environment): Record<string, string> 
     FEISHU_CONTENT_PUSH_ENABLED: "false",
     INDEXNOW_SUBMIT_ENABLED: "false",
     AMP_CREDENTIALS_DIR: "/nonexistent-test-credentials",
-  };
-}
-
-function localOrigin(value: string): URL {
-  try {
-    const url = new URL(value);
-    if (
-      url.protocol === "http:" &&
-      ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) &&
-      url.pathname === "/" &&
-      !url.search &&
-      !url.hash &&
-      !url.username &&
-      !url.password
-    )
-      return url;
-  } catch {
-    /* Report only configuration names, never the malformed URL. */
-  }
-  throw new Error("Harness API_BASE_URL / SITE_URL must be local HTTP origins");
-}
-
-/** Local smoke/baseline fixtures never borrow the caller's authentication keys. */
-export function siteChildEnvironments(input: Environment) {
-  const site = localOrigin(input.SITE_URL || "http://127.0.0.1:3000");
-  const apiOrigin = localOrigin(input.API_BASE_URL || "http://127.0.0.1:3001");
-  const port = (url: URL) => url.port || "80";
-  if (new Set([site, apiOrigin].map(port)).size !== 2) throw new Error("Harness ports must be distinct");
-  const base = {
-    ...pick(input, RUNTIME),
-    NODE_ENV: "production",
-    SITE_URL: site.origin,
-    PRIVATE_HOST: input.PRIVATE_HOST || "private.localhost",
-    PUBLIC_RATE_LIMIT_SECRET: "verify-public-key-0123456789abcdef",
-    SESSION_SECRET: "verify-session-key-0123456789abcdef",
-    ADMIN_PASSWORD: "verify-admin-password-0123456789",
-  };
-  const api = (url: URL) => apiChildEnvironment({ ...base, API_HOST: url.hostname.replace(/^\[|\]$/g, ""), API_PORT: port(url) });
-  return {
-    api: api(apiOrigin),
-    web: webEnvironment({
-      ...base,
-      API_BASE_URL: apiOrigin.origin,
-      WEB_HOST: site.hostname.replace(/^\[|\]$/g, ""),
-      WEB_PORT: port(site),
-      TRUST_PROXY: "false",
-    }),
   };
 }

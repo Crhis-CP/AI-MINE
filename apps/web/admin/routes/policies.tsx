@@ -1,7 +1,6 @@
 // 法规文书 (TASK-0610): the public policy documents, with the two controls an operator needs on one document:
 // take it down (readers see “已下架”) and pause its further publication (what is public stays, nothing new is added).
 // `?doc=` opens what was left out of one document's interpretation, and why (TASK-1064).
-import { apiFetch } from "../../shared/http.ts";
 import { useState } from "react";
 import { Form, Link, useLoaderData, useSearchParams } from "react-router";
 import type { LoaderFunctionArgs } from "react-router";
@@ -22,9 +21,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
     query = new URLSearchParams();
   for (const key of ["q", "state", "doc"]) if (from.get(key)) query.set(key, from.get(key)!);
   const path = `/api/admin/policies${query.size ? `?${query}` : ""}`;
-  return privateSchemas.AdminPolicyList.parse(
-    await adminGet(request, path, (url, init) => apiFetch(path, { baseUrl: new URL(url).origin, headers: init.headers, signal: init.signal, method: "GET" })),
-  );
+  return privateSchemas.AdminPolicyList.parse(await adminGet(request, path));
 }
 
 const WORDS = {

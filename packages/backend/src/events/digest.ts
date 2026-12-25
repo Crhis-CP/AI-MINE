@@ -189,17 +189,3 @@ export async function composeStoryDigest(
   });
   return written ? { updated: true, version } : { updated: false };
 }
-
-/** Periodic: statuses follow activity (持续更新 / 观察中 / 历史事件). */
-export async function refreshStoryStatuses(): Promise<{ updated: number }> {
-  const res = await sql`
-    UPDATE stories SET status = CASE
-      WHEN latest_at > now() - interval '24 hours' THEN 'active'
-      WHEN latest_at > now() - interval '72 hours' THEN 'watching'
-      ELSE 'settled' END
-    WHERE merged_into IS NULL AND status <> CASE
-      WHEN latest_at > now() - interval '24 hours' THEN 'active'
-      WHEN latest_at > now() - interval '72 hours' THEN 'watching'
-      ELSE 'settled' END`;
-  return { updated: res.count };
-}

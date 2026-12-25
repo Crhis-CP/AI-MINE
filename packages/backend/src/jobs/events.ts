@@ -1,34 +1,33 @@
-import type { JobData } from "@amp/contracts/jobs";
-import { ModelPostReceiptGuardError } from "../providers/llm.ts";
+import type { JobData, QueueName } from "@amp/contracts/jobs";
 import { computeHotRanking } from "../events/hot.ts";
-import { isModelRouteWaiting, modelRouteWaitSeconds } from "../providers/model-fallback.ts";
-import { ReceiptBusyError, ReceiptUnknownError, BudgetExceededError } from "../providers/receipts.ts";
+import { isModelRouteWaiting } from "../providers/model-fallback.ts";
+import { ReceiptUnknownError } from "../providers/receipts.ts";
 // Event jobs: serial grouping, debounced digests.
-import type { PgBoss } from "pg-boss";
+import type { PgBoss, SendOptions } from "pg-boss";
 import { groupArticle, consolidate, resumeSignalRematch } from "../events/group.ts";
 import { GroupingSupersededError } from "../events/grouping-store.ts";
 import { EVENT_CONTINUATIONS, EVENT_CONTINUATION_OPTIONS } from "../events/queues.ts";
 import { compareReportGroup } from "../events/report-groups.ts";
+import { isWaitingError, waitSeconds } from "../events/waiting.ts";
 import { composeStoryDigest } from "../events/digest.ts";
-import { RuntimeControlPaused, RuntimeControlStale } from "../operations/lane-controls.ts";
+import { RuntimeControlChanged } from "../operations/lane-controls.ts";
 import { settleNonEditorial, articleJobLane, groupingQueuePriority } from "./content.ts";
 import { ensureQueue, QUEUES } from "./queue.ts";
 import { historyQueue } from "../events/history-queue.ts";
 import { enqueueJob as enqueue, enqueueOn, work } from "./typed-queue.ts";
 import { workQueues } from "./module-queues.ts";
 
-const isWaiting = (error: unknown) =>
-  error instanceof GroupingSupersededError ||
-  error instanceof ModelPostReceiptGuardError ||
-  error instanceof RuntimeControlPaused ||
-  error instanceof RuntimeControlStale ||
-  isModelRouteWaiting(error) ||
-  error instanceof ReceiptBusyError ||
-  error instanceof ReceiptUnknownError ||
-  error instanceof BudgetExceededError;
+const isWaiting = (error: unknown) => error instanceof GroupingSupersededError || isWaitingError(error);
+
+/** Work that only has to wait goes back into its queue for later; any other failure is thrown on. */
+async function waitInQueue<Q extends QueueName>(error: unknown, queue: Q, data: JobData[Q], options: () => SendOptions | Promise<SendOptions>) {
+  if (!isWaiting(error)) throw error;
+  await enqueue(queue, data, { ...(await options()), startAfter: waitSeconds(error) });
+  return { state: "waiting", reason: isModelRouteWaiting(error) ? "model_route" : "runtime_control" };
+}
+
 export async function registerEventJobs(boss: PgBoss) {
   await workQueues(boss, [historyQueue]);
-  await ensureQueue("events.hot-refresh");
   await work(
     boss,
     "events.hot-refresh",
@@ -38,13 +37,12 @@ export async function registerEventJobs(boss: PgBoss) {
       try {
         return await computeHotRanking();
       } catch (error) {
-        if (!(error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale)) throw error;
+        if (!(error instanceof RuntimeControlChanged)) throw error;
         await enqueue("events.hot-refresh", { lane: "news" }, { singletonKey: "control:hot-ranking", startAfter: 60, singletonSeconds: 60 });
         return { state: "waiting", reason: "runtime_control" };
       }
     },
   );
-  await ensureQueue(QUEUES.group);
   // Serial on purpose: two reports of the same new fact must not both create it.
   await work(boss, QUEUES.group, { localConcurrency: 1, pollingIntervalSeconds: 0.5 }, articleJobLane, async (data) => {
     try {
@@ -60,22 +58,12 @@ export async function registerEventJobs(boss: PgBoss) {
       return { ...result, ...(reportGroup ? { reportGroup } : {}) };
     } catch (error) {
       if (error instanceof ReceiptUnknownError) return { state: "waiting", reason: "receipt", receiptId: error.receiptId };
-      if (isWaiting(error)) {
-        await enqueue(
-          QUEUES.group,
-          { ...data, lane: "news" },
-          {
-            singletonKey: `control:${data.articleId}:${!!data.signalOnly}:${!!data.force}`,
-            priority: await groupingQueuePriority(data.articleId),
-            startAfter: error instanceof BudgetExceededError ? Math.max(1, error.retryAfterSeconds) : modelRouteWaitSeconds(error, 60),
-          },
-        );
-        return { state: "waiting", reason: isModelRouteWaiting(error) ? "model_route" : "runtime_control" };
-      }
-      throw error;
+      return waitInQueue(error, QUEUES.group, { ...data, lane: "news" }, async () => ({
+        singletonKey: `control:${data.articleId}:${!!data.signalOnly}:${!!data.force}`,
+        priority: await groupingQueuePriority(data.articleId),
+      }));
     }
   });
-  await ensureQueue(QUEUES.digest);
   await work(
     boss,
     QUEUES.digest,
@@ -96,18 +84,9 @@ export async function registerEventJobs(boss: PgBoss) {
         }
         return result;
       } catch (error) {
-        if (isWaiting(error)) {
-          await enqueue(
-            QUEUES.digest,
-            { ...data, lane: "news" },
-            {
-              singletonKey: `control:${data.storyId}:${!!data.afterCorrection}`,
-              startAfter: error instanceof BudgetExceededError ? Math.max(1, error.retryAfterSeconds) : modelRouteWaitSeconds(error, 60),
-            },
-          );
-          return { state: "waiting", reason: isModelRouteWaiting(error) ? "model_route" : "runtime_control" };
-        }
-        throw error;
+        return waitInQueue(error, QUEUES.digest, { ...data, lane: "news" }, () => ({
+          singletonKey: `control:${data.storyId}:${!!data.afterCorrection}`,
+        }));
       }
     },
   );
@@ -131,12 +110,7 @@ export async function registerEventJobs(boss: PgBoss) {
         try {
           return await run(data);
         } catch (error) {
-          if (!isWaiting(error)) throw error;
-          await enqueue(queue, data, {
-            singletonKey: key(data),
-            startAfter: error instanceof BudgetExceededError ? Math.max(1, error.retryAfterSeconds) : modelRouteWaitSeconds(error, 60),
-          });
-          return { state: "waiting", reason: isModelRouteWaiting(error) ? "model_route" : "runtime_control" };
+          return waitInQueue(error, queue, data, () => ({ singletonKey: key(data) }));
         }
       },
     );

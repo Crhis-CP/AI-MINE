@@ -2,8 +2,15 @@ import { audit } from "../identity/audit.ts";
 import { refreshTranslationPresentation } from "../editorial/translation-store.ts";
 import { decideTimeline } from "./timeline.ts";
 import { runtimeControlSnapshot, assertRuntimeControl, type RuntimeControlSnapshot } from "../operations/lane-controls.ts";
-import { readSourceDateContext, sourceDateConfiguration, lockSourceNotArchived, lockSourceCollectionActive } from "../sources/store.ts";
-import { readCurrentSourcePolicy, lockCurrentSourcePolicies, evaluateSourcePolicy } from "../sources/permission-store.ts";
+import {
+  readSourceDateContext,
+  sourceDateConfiguration,
+  sourceDateConfigurationOf,
+  lockSourceNotArchived,
+  lockSourceCollectionActive,
+  type SourceDateConfigurationRow,
+} from "../sources/store.ts";
+import { readCurrentSourcePolicy, lockCurrentSourcePolicies, refusedUse } from "../sources/permission-store.ts";
 import { validatedPost, postContentIdentity, postBodyHtml, withStoredPostArticle, type PostArticle } from "./post-material.ts";
 // The single entrance for new material from every channel (collectors, external reports, imports).
 // It owns identity, revisions and the timeline rule, so no entrance can bypass them.
@@ -12,7 +19,7 @@ import { newArticleId, sha256, stableJson } from "../lib/ids.ts";
 import { identityKeyForUrl } from "../lib/url.ts";
 import { collapseWhitespace } from "../lib/text.ts";
 import { MaterialSourceDateInput, MaterialUpdateResult, SourceDateEvidence } from "@amp/contracts/time-assertion";
-import { prepareDateMutation, commitDateObservation, materialSourceTime } from "./date-evidence.ts";
+import { prepareDateMutation, commitDateObservation, materialSourceTimes } from "./date-evidence.ts";
 import type { CurrentBody, MediaItem, XPostData } from "./bodies.ts";
 
 export interface MaterialInput extends MaterialSourceDateInput {
@@ -115,21 +122,9 @@ export async function upsertMaterial(m: MaterialInput, db: Db = sql, collectionC
     if (!collectionControl) await lockSourceNotArchived(tx, m.sourceId);
     if (postPolicy) {
       if ((await readSourceDateContext(m.sourceId, tx))?.lane !== "news") throw new Error("Original-post source lane changed");
-      for (const url of new Set([m.url, ...(m.xPost?.quoted ? [m.xPost.quoted.url] : [])]))
-        for (const capability of ["store_fulltext", "process_locally"] as const) {
-          const decision = await evaluateSourcePolicy(
-            {
-              source_id: m.sourceId,
-              lane: "news",
-              capability,
-              expected_permission_version: postPolicy.permission_version,
-              resource: { url, attachment: false, document_type: null },
-            },
-            undefined,
-            tx,
-          );
-          if (decision.decision !== "allow") throw new Error("Original-post storage permission denied");
-        }
+      const urls = new Set([m.url, ...(m.xPost?.quoted ? [m.xPost.quoted.url] : [])]);
+      if (await refusedUse({ id: m.sourceId, lane: "news", permissionVersion: postPolicy.permission_version, urls }, ["store_fulltext", "process_locally"], tx))
+        throw new Error("Original-post storage permission denied");
     }
     const result = await upsertIn(tx, m, source.lane === "news");
     if (m.collectionDetail)
@@ -380,27 +375,38 @@ export async function readPolicyMaterialDate(materialId: string, sourceId: strin
 }
 export async function newsRelationMaterials(ids: string[], db: Db = sql) {
   const rows = await db<
-    { id: string; source_id: string; revision: number; source_date_version: number; original_text: string; published_at: Date | null }[]
-  >`SELECT id,source_id,revision,source_date_version,published_at,title || E'\n' || coalesce(CASE WHEN body_text<>'' THEN body_text ELSE excerpt END,'') AS original_text FROM articles WHERE id=ANY(${ids}::text[]) ORDER BY id`;
-  return Promise.all(
-    rows.map(async (row) => {
-      const context = await sourceDateConfiguration(row.source_id, db);
-      const time =
-        context?.lane === "news"
-          ? await materialSourceTime(
-              { articleId: row.id, sourceId: row.source_id, revision: row.revision, configHash: context.configHash ?? "" },
-              Number(row.source_date_version),
-              Date.now(),
-              db,
-            )
-          : null;
-      return {
-        ...row,
-        source_date_version: Number(row.source_date_version),
-        source_time_label: time ? `${time.label}${time.utc ? "（北京时间）" : ""}` : "日期待核实",
-      };
-    }),
-  );
+    ({
+      id: string;
+      source_id: string;
+      revision: number;
+      source_date_version: number;
+      published_at: Date | null;
+      original_text: string;
+    } & SourceDateConfigurationRow)[]
+  >`SELECT a.id,a.source_id,a.revision,a.source_date_version,a.published_at,
+      a.title || E'\n' || coalesce(CASE WHEN a.body_text<>'' THEN a.body_text ELSE a.excerpt END,'') AS original_text,
+      s.lane,s.kind,s.config,s.source_date_config_hash
+    FROM articles a JOIN sources s ON s.id=a.source_id WHERE a.id=ANY(${ids}::text[]) ORDER BY a.id`;
+  const news = rows
+    .filter((row) => row.lane === "news")
+    .map((row) => ({
+      binding: { articleId: row.id, sourceId: row.source_id, revision: row.revision, configHash: sourceDateConfigurationOf(row).configHash ?? "" },
+      dateVersion: Number(row.source_date_version),
+    }));
+  const times = await materialSourceTimes(news, Date.now(), db);
+  // Permits and receipts are bound to these fields, so the source's own columns stay out of them.
+  return rows.map((row) => {
+    const time = times.get(row.id);
+    return {
+      id: row.id,
+      source_id: row.source_id,
+      revision: row.revision,
+      source_date_version: Number(row.source_date_version),
+      published_at: row.published_at,
+      original_text: row.original_text,
+      source_time_label: time ? `${time.label}${time.utc ? "（北京时间）" : ""}` : "日期待核实",
+    };
+  });
 }
 export async function lockNewsModelMaterials(ids: string[], db: Db) {
   return db<{ id: string; revision: number }[]>`SELECT id,revision FROM articles WHERE id=ANY(${ids}::text[]) ORDER BY id FOR SHARE`;

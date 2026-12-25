@@ -8,10 +8,10 @@
 import { type MouseEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { data, useLocation } from "react-router";
 import { type MetalPrices, schemas as publicSchemas } from "@amp/contracts/http/public";
+import { fiveMinuteHeaders } from "../../shared/api.server.ts";
 import { markDegraded } from "../../shared/cache.server.ts";
 import { apiFetch } from "../../shared/http.ts";
 import { EmptyState, PillTabs } from "../feed/ui.tsx";
-import { feedWords } from "../feed/words.ts";
 import { fill, type Locale, localeOf, localizedPath } from "../i18n/locale.ts";
 import { readSite } from "../lib/api.server.ts";
 import { pageMeta, siteAddress } from "../lib/meta.ts";
@@ -53,7 +53,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const base = siteAddress();
   try {
     const { body } = await readSite(request, PRICES, publicSchemas.MetalPrices);
-    return data({ prices: body, base }, { headers: { "Cache-Control": "public, max-age=0, s-maxage=300, stale-while-revalidate=600" } });
+    return data({ prices: body, base }, { headers: fiveMinuteHeaders() });
   } catch (error) {
     if (request.signal.aborted) throw error;
     // A failed read is not kept: the page says so and the next request tries again.
@@ -329,7 +329,6 @@ function Detail({
               layoutId="metal-range"
               replace
               locale={locale}
-              words={feedWords(locale)}
               active={current!.key}
               items={ranges.map(({ key }) => ({
                 key,

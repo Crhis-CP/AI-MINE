@@ -180,16 +180,3 @@ test("pause committed while a recovery waits for its row prevents physical sendi
   await markStaleDeliveries();
   assert.equal(hits, 1);
 });
-
-test("new retry metadata cannot resurrect an abandonment made by the rollback binary", async () => {
-  const id = await material("failed"),
-    row = await delivery(id);
-  await sql`UPDATE deliveries SET retry_reason='rate_limited',retry_at=now() WHERE id=${row.id}`;
-  // Exact legacy drop writes: the old binary knows neither recovery field nor abandoned_at.
-  await sql`UPDATE deliveries SET status='failed',response='人工放弃：旧版核对后停止',updated_at=now() WHERE id=${row.id}`;
-  await markStaleDeliveries();
-  await markStaleDeliveries();
-  assert.equal(hits, 0);
-  assert.ok((await delivery(id)).abandoned_at);
-  assert.equal((await delivery(id)).retry_at, null);
-});

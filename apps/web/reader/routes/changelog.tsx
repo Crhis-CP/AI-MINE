@@ -2,6 +2,7 @@
 // The large ones stand in a card of their own with what shows them (changelog/); the plain ones of a day share one.
 import { type ReactNode, useEffect } from "react";
 import { useLocation } from "react-router";
+import { fiveMinuteHeaders } from "../../shared/api.server.ts";
 import { FeatureNotice, isFeature } from "../changelog/MajorNotice.tsx";
 import { filmsFor } from "../changelog/films/recordings.server.ts";
 import { type Release, releaseKey } from "../changelog/release.ts";
@@ -20,10 +21,7 @@ import { Icon } from "../shell/icons.tsx";
 import { ListBar, SearchButton } from "../shell/Phone.tsx";
 import type { Route } from "./+types/changelog";
 
-/** Shared caches may keep this page for five minutes. */
-export function headers() {
-  return { "Cache-Control": "public, max-age=0, s-maxage=300, stale-while-revalidate=600" };
-}
+export const headers = fiveMinuteHeaders;
 
 /** The changelog, and the films among its entries with their recordings (TASK-0367): fixed files, no further reads. */
 export async function loader({ request }: Route.LoaderArgs) {

@@ -2,7 +2,6 @@
 // model money last", "is the worker alive", "are the sources running" and "what reached readers today and on each recent day". Every problem is
 // the same finding the alerts send to Feishu, from the worker's last check, so nothing depends on the chat being set up. Counts and plain
 // words only; the page reads them again every minute while it is in front.
-import { apiFetch } from "../../shared/http.ts";
 import { useEffect, useRef } from "react";
 import { Link, useRevalidator } from "react-router";
 import { SITE } from "@amp/industry/site";
@@ -22,9 +21,10 @@ type Counts = z.infer<typeof privateSchemas.AdminNavigationCounts>;
 
 export const meta = () => [{ title: `运维总览 · ${SITE.name} 后台` }];
 export async function loader({ request }: LoaderFunctionArgs) {
-  const read = <T,>(path: string) =>
-    adminGet<T>(request, path, (url, init) => apiFetch(path, { baseUrl: new URL(url).origin, headers: init.headers, signal: init.signal, method: "GET" }));
-  const [overview, counts] = await Promise.all([read<unknown>("/api/admin/overview"), read<Counts>("/api/admin/nav-counts").catch(() => null)]);
+  const [overview, counts] = await Promise.all([
+    adminGet<unknown>(request, "/api/admin/overview"),
+    adminGet<Counts>(request, "/api/admin/nav-counts").catch(() => null),
+  ]);
   return { overview: privateSchemas.OpsOverview.parse(overview), counts };
 }
 

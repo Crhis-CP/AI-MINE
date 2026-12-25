@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { load } from "cheerio";
+import { isValidDate } from "@amp/contracts/time";
 import { fetchCochilco } from "./relay.ts";
 import { type MetalPriceRegistry, onSourceHost } from "./registry.ts";
+import { dayPeriod, officialPage } from "./official.ts";
 import type { FetchedPeriod, Fetcher, PageGetter } from "./types.ts";
 
 export const COCHILCO_URL = "https://www.cochilco.cl/web/la-rueda-diaria/";
@@ -75,7 +77,7 @@ export function cochilcoPeriod(registry: MetalPriceRegistry, day: string, url: s
   const cash = copper.slice(unit + 1).filter((line) => line.startsWith("Contado "));
   const one: FetchedPeriod = {
     source: "cochilco",
-    period: { start: day, end: day, label: `${year}年${month}月${date}日` },
+    period: dayPeriod(day),
     release: { label: `Cochilco La Rueda ${day} ${hash}`, url, releasedOn: day },
     rows: [],
     held: [],
@@ -102,7 +104,7 @@ function cochilcoListed(source: Pick<MetalPriceRegistry["sources"][number], "hos
     if (!match) continue;
     const day = `${match[3]}-${match[2]}-${match[1]}`,
       url = new URL($(link).attr("href")!, COCHILCO_URL).href;
-    if (!Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0, 10) !== day) throw new Error("Cochilco 列表日期无效");
+    if (!isValidDate(day)) throw new Error("Cochilco 列表日期无效");
     if (!onSourceHost(source, url) || !new URL(url).pathname.endsWith(".pdf")) throw new Error("Cochilco 列表文件不在登记范围内");
     if (found.has(day) && found.get(day) !== url) throw new Error("Cochilco 同一天列出多个文件，不猜哪份为准");
     found.set(day, url);
@@ -113,32 +115,24 @@ function cochilcoListed(source: Pick<MetalPriceRegistry["sources"][number], "hos
 
 export function cochilcoFetcher(registry: MetalPriceRegistry, get: PageGetter = fetchCochilco): Fetcher {
   return {
-    sourceKeys: ["cochilco"],
     async fetch(newest) {
       const source = registry.sources.find((source) => source.key === "cochilco");
       if (!source) throw new Error("登记里没有 Cochilco");
-      const request = async (url: string, maxBytes: number) => {
-        if (!onSourceHost(source, url)) throw new Error("Cochilco 地址不在登记的 HTTPS 主机上");
-        const response = await get(url, { maxRedirects: 0, maxBytes, retryDropped: true });
-        if (response.status !== 200 || response.url !== url) throw new Error(`Cochilco 请求失败或跳转：${response.status}`);
-        return response;
-      };
-      const found = cochilcoListed(source, (await request(COCHILCO_URL, 2 * 1024 * 1024)).text());
+      const found = cochilcoListed(source, (await officialPage(source, get, COCHILCO_URL, { maxBytes: 2 * 1024 * 1024 })).text());
       const since = await newest("cochilco"),
         sorted = [...found].sort(([a], [b]) => a.localeCompare(b));
       const selected = since ? sorted.filter(([day]) => day >= since).slice(-32) : sorted.slice(-2);
       const result: FetchedPeriod[] = [];
       for (const [day, url] of selected) {
         try {
-          const file = await request(url, 4 * 1024 * 1024);
+          const file = await officialPage(source, get, url, { maxBytes: 4 * 1024 * 1024 });
           if (!file.body) throw new Error("Cochilco PDF 没有字节");
           result.push(cochilcoPeriod(registry, day, url, await cochilcoLines(file.body), createHash("sha256").update(file.body).digest("hex")));
         } catch (error) {
           // A broken daily observation must not prevent newer valid days from advancing the stored cursor.
-          const [year, month, date] = day.split("-");
           result.push({
             source: "cochilco",
-            period: { start: day, end: day, label: `${year}年${Number(month)}月${Number(date)}日` },
+            period: dayPeriod(day),
             release: { label: `Cochilco La Rueda ${day}（读取失败）`, url, releasedOn: day },
             rows: [],
             held: [`日报读取失败：${(error instanceof Error ? error.message : String(error)).slice(0, 500).toWellFormed()}`],

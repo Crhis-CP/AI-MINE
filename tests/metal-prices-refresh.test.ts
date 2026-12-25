@@ -344,7 +344,7 @@ function fake(key: MetalPriceSourceKey, periods: () => FetchedPeriod[], turns = 
     log.push(`${key} 回`);
     return periods();
   };
-  return () => ({ sourceKeys: [key], fetch });
+  return () => ({ fetch });
 }
 const imfRun = async (...months: FetchedPeriod[]) => (await refreshMetalPrices({ registry: imf, now: NOW, fetchers: { imf: fake("imf", () => months) } })).imf;
 const JUNE = month("2026-06", "R1", { "imf.a": "10", "imf.b": "100" });

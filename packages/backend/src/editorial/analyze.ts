@@ -217,8 +217,6 @@ export interface AnalysisRun {
     figureChanges?: FigureChange[];
     /** Amounts that still look misscaled after that; the daily message names the article (operations/reconcile.ts). */
     figuresToCheck?: string[];
-    /** Private writer output; never a summary or a complete translate-body manifest. */
-    postTranslation?: { textZh: string; recipe: string };
     receiptIds: number[];
     reused: boolean;
   } | null;
@@ -276,29 +274,34 @@ export function checkAnalysisRunning() {
   if (shutdownSignal.signal.aborted) throw new AnalysisInterruptedError("worker shutting down between analysis stages");
 }
 
-const subjectOf = (a: AnalyzeInputArticle) => `article:${a.id}@${a.revision}`;
+/** What every step's call carries besides its own purpose, version, schema and parameters; a stopping worker asks nothing more. */
+function callFields<R extends Parameters<NewsPermit>[0]>(a: AnalyzeInputArticle, opts: StepOpts, request: R) {
+  checkAnalysisRunning();
+  return {
+    ...request,
+    subject: `article:${a.id}@${a.revision}`,
+    sourceIds: a.sourceId ? [a.sourceId] : [],
+    usagePurpose: opts.usagePurpose,
+    materialPermit: opts.newsPermit?.(request),
+    runtimeControl: opts.runtimeControl,
+  };
+}
 const tagged = (attemptTag: string | undefined, step: string) => [attemptTag, step].filter(Boolean).join(":") || undefined;
 /** The writing steps' tag: a rewrite gets its own receipt, so the empty answer it replaces is not reused. */
 const writingTag = (opts: StepOpts, step: string) => tagged(opts.attemptTag, opts.copyAttempt ? `copy-${opts.copyAttempt}:${step}` : step);
 
 async function runPrefilter(a: AnalyzeInputArticle, opts: StepOpts): Promise<NonNullable<AnalysisRun["prefilter"]>> {
   const model = await modelFor("prefilter");
-  checkAnalysisRunning();
   const layout = layoutOf(opts),
     request = prefilterRequest(a, layout);
   const res = await chatJson({
     model,
     purpose: "prefilter_article",
-    subject: subjectOf(a),
-    sourceIds: a.sourceId ? [a.sourceId] : [],
+    ...callFields(a, opts, request),
     promptVersion: promptVersionsFor(layout).prefilter,
-    ...request,
-    usagePurpose: opts.usagePurpose,
-    materialPermit: opts.newsPermit?.(request),
     schema: PrefilterSchema,
     ...PREFILTER_CALL,
     attemptTag: opts.attemptTag,
-    runtimeControl: opts.runtimeControl,
   });
   return { label: prefilterLabel(a, res.data.label), reason: res.data.reason, model: res.model, receiptId: res.receiptId, reused: res.reused };
 }
@@ -334,24 +337,18 @@ async function runScores(a: AnalyzeInputArticle, threshold: number, opts: StepOp
   let reused = true;
   // Sequential independent scores share identical input; provider prefix reuse remains best-effort.
   for (let i = 1; i <= SCORE_CALLS; i++) {
-    checkAnalysisRunning();
     try {
       const res = await chatJson({
         model,
         purpose: "score_article",
-        subject: subjectOf(a),
-        sourceIds: a.sourceId ? [a.sourceId] : [],
+        ...callFields(a, opts, request),
         promptVersion: promptVersionsFor(layout).score,
-        ...request,
-        usagePurpose: opts.usagePurpose,
-        materialPermit: opts.newsPermit?.(request),
         schema: ScoreSchema,
         temperature: call.temperature,
         maxTokens: call.maxTokens,
         timeoutMs: call.timeoutMs,
         // Each call is its own paid request; an explicit re-evaluation gets new ones.
         attemptTag: tagged(opts.attemptTag, `score-${i}`),
-        runtimeControl: opts.runtimeControl,
       });
       onReceipt?.(res.receiptId);
       const judged: ScoreAxes = {
@@ -398,7 +395,6 @@ export async function runSelectionScores(
 
 export async function runStructure(a: AnalyzeInputArticle, opts: StepOpts): Promise<NonNullable<AnalysisRun["structure"]>> {
   const model = await modelFor("structure");
-  checkAnalysisRunning();
   const layout = layoutOf(opts);
   const source = { name: a.source.name, kind: a.source.kind, firstParty: a.source.firstParty };
   let request: StepRequest, material: ReturnType<typeof geographyMaterial>;
@@ -426,17 +422,12 @@ export async function runStructure(a: AnalyzeInputArticle, opts: StepOpts): Prom
   const res = await chatJson({
     model,
     purpose: "structure_article",
-    subject: subjectOf(a),
-    sourceIds: a.sourceId ? [a.sourceId] : [],
+    ...callFields(a, opts, request),
     promptVersion: promptVersionsFor(layout).structure,
-    ...request,
-    usagePurpose: opts.usagePurpose,
-    materialPermit: opts.newsPermit?.(request),
     schema: StructureSchema,
     temperature: 0.2,
     maxTokens: 1500,
     attemptTag: tagged(opts.attemptTag, "structure"),
-    runtimeControl: opts.runtimeControl,
   });
   const subjects = [...new Set(res.data.subjects.map((s) => s.trim().toLowerCase()).filter((s) => s in ENTITIES))];
   return {
@@ -465,18 +456,13 @@ export async function runUnderstand(a: AnalyzeInputArticle, opts: StepOpts): Pro
   const layout = layoutOf(opts);
   const { user: text, ...lead }: StepRequest = understandRequest(a, layout);
   const call = (image: ContentPart | null) => {
-    checkAnalysisRunning();
     // The image goes with the step message, after the shared leading messages.
     const request = { ...lead, user: image ? [{ type: "text" as const, text }, image] : text };
     return chatJson({
       model,
       purpose: "understand_article",
-      subject: subjectOf(a),
-      sourceIds: a.sourceId ? [a.sourceId] : [],
+      ...callFields(a, opts, request),
       promptVersion: promptVersionsFor(layout).understand,
-      ...request,
-      usagePurpose: opts.usagePurpose,
-      materialPermit: opts.newsPermit?.(request),
       beforeRequest: image
         ? async () => {
             const url = firstInputImage(a)?.url;
@@ -496,7 +482,6 @@ export async function runUnderstand(a: AnalyzeInputArticle, opts: StepOpts): Pro
       schema: UnderstandSchema,
       ...UNDERSTAND_CALL,
       attemptTag: writingTag(opts, "understand"),
-      runtimeControl: opts.runtimeControl,
     });
   };
   // A model that is known not to read images gets the text only.
@@ -562,19 +547,13 @@ export async function mendWording(
   ].join("\n\n");
   const layout = layoutOf(opts);
   const request: StepRequest = layout === "shared" ? sharedRequest(sharedMaterial(a), "wording", { draft: user }) : { system: MEND_SYSTEM, user };
-  checkAnalysisRunning();
   let res: Awaited<ReturnType<typeof chatJson<typeof MendSchema>>>;
   try {
     res = await chatJson({
-      sourceIds: a.sourceId ? [a.sourceId] : [],
-      usagePurpose: opts.usagePurpose,
-      runtimeControl: opts.runtimeControl,
       model: await modelFor("wording"),
       purpose: "mend_wording",
-      subject: subjectOf(a),
+      ...callFields(a, opts, request),
       promptVersion: promptVersionsFor(layout).wording,
-      ...request,
-      materialPermit: opts.newsPermit?.(request),
       schema: MendSchema,
       temperature: 0.1,
       maxTokens: 2048,
@@ -654,16 +633,11 @@ export async function runSummarize(a: AnalyzeInputArticle, opts: StepOpts): Prom
   const request: StepRequest = a.xPost
     ? { system: "", user: shortTranslation ? buildShortTweetPrompt(t) : buildLongTweetPrompt(t) }
     : summarizeArticleRequest(a, layout);
-  checkAnalysisRunning();
   const res = await chatJson({
     model,
     purpose: "summarize_article",
-    subject: subjectOf(a),
-    sourceIds: a.sourceId ? [a.sourceId] : [],
+    ...callFields(a, opts, request),
     promptVersion: a.xPost ? POST_SUMMARIZE_PROMPT_VERSION() : promptVersionsFor(layout).summarize,
-    ...request,
-    usagePurpose: opts.usagePurpose,
-    materialPermit: opts.newsPermit?.(request),
     ...(shortTranslation
       ? {
           beforeRequest: async () => {
@@ -676,7 +650,6 @@ export async function runSummarize(a: AnalyzeInputArticle, opts: StepOpts): Prom
     parse: shortTranslation ? parseShortPostOutput : parseTranslateOutput,
     ...SUMMARIZE_CALL,
     attemptTag: writingTag(opts, "summarize"),
-    runtimeControl: opts.runtimeControl,
   });
   const p = res.data;
   const draft = short
@@ -693,7 +666,6 @@ export async function runSummarize(a: AnalyzeInputArticle, opts: StepOpts): Prom
     reasonZh: null,
     tags: null,
     identityGuard: copy.identityGuard,
-    ...(shortTranslation && p.bodyZh ? { postTranslation: { textZh: p.bodyZh, recipe: POST_SUMMARIZE_PROMPT_VERSION() } } : {}),
     receiptIds: [res.receiptId],
     reused: res.reused,
   };

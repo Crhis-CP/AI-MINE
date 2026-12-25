@@ -7,17 +7,9 @@ import { setImmediate as nextTurn } from "node:timers/promises";
 import { REPO_ROOT } from "../config.ts";
 import { sql } from "../db.ts";
 import { cached } from "../lib/cache.ts";
-import {
-  ITEM_COLUMNS,
-  ITEM_FROM,
-  listedCondition,
-  toFeedItemSummary,
-  topicCondition,
-  newsJurisdictionScope,
-  type ItemRow,
-  browseFloorCondition,
-} from "./items.ts";
+import { ITEM_COLUMNS, ITEM_FROM, listedCondition, toFeedItemSummary, topicCondition, type ItemRow, browseFloorCondition } from "./items.ts";
 import { readMatcherValues, topicMatcher } from "./mentions.ts";
+import { compatibleGeographyRecipes } from "../editorial/geography.ts";
 
 interface TopicRow {
   slug: string;
@@ -114,7 +106,7 @@ async function queryTopicCounts(): Promise<TopicCount[]> {
       SELECT p.tags, p.timeline_at, coalesce(p.search_text, '') AS search_text,g.jurisdictions
       FROM publications p JOIN articles a ON a.id=p.article_id
       LEFT JOIN publication.news_geography g ON g.article_id=p.article_id AND g.article_revision=a.revision
-        AND g.analysis_id IS NOT DISTINCT FROM p.analysis_id AND g.recipe=ANY(${newsJurisdictionScope(null).jurisdictionRecipes}::text[])
+        AND g.analysis_id IS NOT DISTINCT FROM p.analysis_id AND g.recipe=ANY(${compatibleGeographyRecipes()}::text[])
       WHERE ${listedCondition(now)} AND p.eligible ${browseFloorCondition(true)}`,
   ]);
   const recentFrom = Date.now() - 30 * 86400_000;
@@ -193,7 +185,7 @@ export async function loadTopicPage(slug: string, page: number, now?: Date, opts
   const pageCount = Math.max(1, Math.ceil(topic.total / TOPIC_PAGE_SIZE));
   if (page < 1 || page > pageCount) return null;
   // Page ids from the set the counts follow first, then the joins for those rows only.
-  const match = readMatcherValues(null, topicMatchTags(row), [], [], newsJurisdictionScope(null).jurisdictionRecipe);
+  const match = readMatcherValues(null, topicMatchTags(row), []);
   const offset = (page - 1) * TOPIC_PAGE_SIZE;
   const rows =
     opts.items === false

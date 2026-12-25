@@ -6,7 +6,7 @@ import { sha256, stableJson } from "../lib/ids.ts";
 import { enqueueJob as enqueue } from "../jobs/typed-queue.ts";
 import { previewSource } from "../sources/preview.ts";
 import { Conflict } from "../sources/store.ts";
-import { readCurrentSourcePolicy, evaluateSourcePolicy } from "../sources/permission-store.ts";
+import { readCurrentSourcePolicy, refusedUse } from "../sources/permission-store.ts";
 import { audit } from "../identity/audit.ts";
 import { type AdminPrincipal, requireOwner } from "../identity/access.ts";
 import type { SourceRow } from "../sources/types.ts";
@@ -133,16 +133,8 @@ async function executeSourcePreview(preview: SourcePreview, token: string, signa
     const policy = await readCurrentSourcePolicy(source.id);
     if (!policy || policy.permission_version !== preview.permission_version) throw new Conflict("预览期间许可已变更");
     const url = String(config.url ?? config.feedUrl ?? config.listUrl ?? config.endpoint ?? "").replace(/^https:\/\/r\.jina\.ai\//, "");
-    for (const capability of ["fetch", "process_locally"] as const) {
-      const decision = await evaluateSourcePolicy({
-        source_id: source.id,
-        lane: source.lane,
-        expected_permission_version: policy.permission_version,
-        capability,
-        resource: { url, attachment: false, document_type: null },
-      });
-      if (decision.decision !== "allow") throw new Conflict("当前来源许可不允许预览");
-    }
+    if (await refusedUse({ id: source.id, lane: source.lane, permissionVersion: policy.permission_version, urls: [url] }, ["fetch", "process_locally"]))
+      throw new Conflict("当前来源许可不允许预览");
     if (!draft) {
       const [current] = await sql`SELECT kind,config FROM sources WHERE id=${source.id}`;
       if (!current || sourcePreviewHash(String(current.kind), current.config) !== preview.config_hash) throw new Conflict("当前配置已变化");

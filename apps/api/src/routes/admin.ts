@@ -257,14 +257,6 @@ export function registerAdmin(app: FastifyInstance) {
     }),
   );
   app.post(
-    "/api/admin/sources/preview",
-    adminHandler(async (req, _reply, admin) => {
-      await requireOwner(admin);
-      const input = body<{ id: string; config?: Record<string, unknown> }>(req);
-      return requestSourcePreview(input.id, input, actorOf(admin), { principal: admin });
-    }),
-  );
-  app.post(
     contracts.archiveSource.url,
     { schema: { operationId: contracts.archiveSource.schema.operationId, response: contracts.archiveSource.schema.response } },
     adminHandler(async (req, reply, admin) => {

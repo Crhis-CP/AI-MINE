@@ -89,10 +89,7 @@ const asV3 = (r: Awaited<ReturnType<typeof loadGroupReports>> & { kind: "ok" }) 
 
 test("reading-group reports page like the site list and bind their group and revision", async () => {
   const f = await fixture({ group: true });
-  const site = await loadReportGroupReports(
-    { ...NONE, readingGroups: "reports-v1", reportGroupId: f.groupId, q: null, tab: "time", cursor: null, take: 40, revision: null },
-    now,
-  );
+  const site = await loadReportGroupReports({ ...NONE, reportGroupId: f.groupId, q: null, tab: "time", cursor: null, take: 40, revision: null }, now);
   assert.equal(site.kind, "ok");
   if (site.kind !== "ok") return;
   assert.equal(site.body.reports.length, 2, "the other sources of the group, as the site lists them");

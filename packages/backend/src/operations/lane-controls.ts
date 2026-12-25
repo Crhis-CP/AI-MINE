@@ -23,13 +23,14 @@ export class LaneControlConflict extends Error {
 class RuntimeControlInputError extends Error {
   readonly statusCode = 400;
 }
-export class RuntimeControlPaused extends Error {
+/** The lane may not go on for now: it is paused, or its controls moved while the work was in flight. */
+export class RuntimeControlChanged extends Error {
   readonly code = "conflict";
+}
+export class RuntimeControlPaused extends RuntimeControlChanged {
   readonly retryAfterSeconds = 60;
 }
-export class RuntimeControlStale extends Error {
-  readonly code = "conflict";
-}
+export class RuntimeControlStale extends RuntimeControlChanged {}
 export type RuntimeControlSnapshot = { lane: RuntimeLane; switches: RuntimeSwitch[]; version: string; paused: boolean };
 const switches: RuntimeSwitch[] = ["collection", "processing", "publication"],
   lanes = ["news", "policy", "all"] as const;

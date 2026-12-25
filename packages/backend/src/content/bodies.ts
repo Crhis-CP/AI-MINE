@@ -41,11 +41,16 @@ export async function readCurrentBody(articleId: string, db: Db = sql): Promise<
 }
 
 /** Own the content transaction without changing analysis state, errors, attempts or retry timing. */
-export async function commitBodyResult<T>(body: Pick<CurrentBody, "id" | "revision" | "body_html">, write: (tx: Tx) => Promise<T>): Promise<T | null> {
+export async function commitBodyResult<T>(
+  body: Pick<CurrentBody, "id" | "source_id" | "revision" | "body_html">,
+  write: (tx: Tx) => Promise<T>,
+  beforeMaterialLock?: (tx: Tx) => Promise<void>,
+): Promise<T | null> {
   const result = await sql.begin(async (tx) => {
-    const [current] = await tx<{ revision: number; body_html: string | null }[]>`
-      SELECT revision,body_html FROM articles WHERE id=${body.id} FOR UPDATE`;
-    if (!current || current.revision !== body.revision || current.body_html !== body.body_html) return { value: null };
+    await beforeMaterialLock?.(tx);
+    const [current] = await tx<Pick<CurrentBody, "source_id" | "revision" | "body_html">[]>`
+      SELECT source_id,revision,body_html FROM articles WHERE id=${body.id} FOR UPDATE`;
+    if (!current || current.source_id !== body.source_id || current.revision !== body.revision || current.body_html !== body.body_html) return { value: null };
     return { value: await write(tx) };
   });
   return result.value;

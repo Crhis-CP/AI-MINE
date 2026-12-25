@@ -1,4 +1,4 @@
-import { correctedSourceTime } from "./date-correction.ts";
+import { correctedSourceTimes } from "./date-correction.ts";
 import { beijingMidnight } from "@amp/contracts/time";
 import { AUTOMATIC_BACKFILL_REASONS, decideTimeline } from "./timeline.ts";
 import { beginMaterialGrouping } from "./grouping.ts";
@@ -7,10 +7,11 @@ import {
   type SourceDateParseResult,
   type SourceDateParseInput,
   type MaterialUpdateResult,
+  type TimeAssertion,
   type SourceDateObservationInput,
 } from "@amp/contracts/time-assertion";
 import { readSourceDateContext, lockSourceDateConfiguration } from "../sources/store.ts";
-import { evaluateSourcePolicy, lockCurrentSourcePolicies } from "../sources/permission-store.ts";
+import { refusedUse, lockCurrentSourcePolicies } from "../sources/permission-store.ts";
 import { parseSourceDate, midnightClock, placeholderClock, placeholderDate, sourceDateReadingsAgree } from "../sources/date-extraction.ts";
 import { sql, type Db, type Tx } from "../db.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
@@ -31,21 +32,9 @@ export async function prepareDateMutation(tx: Tx, sourceId: string, input: Mater
   await lockSourceDateConfiguration(tx, sourceId, observation.configHash);
   const source = await readSourceDateContext(sourceId, tx);
   if (!source) throw new Error("Source date source missing");
-  for (const capability of ["fetch", "store_metadata", "process_locally"] as const) {
-    const decision = await evaluateSourcePolicy(
-      {
-        source_id: sourceId,
-        expected_permission_version: input.permissionVersion,
-        lane: source.lane,
-        capability,
-        resource: { url: observation.url, document_type: null, attachment: false },
-      },
-      undefined,
-      tx,
-    );
-    if (decision.decision !== "allow")
-      throw new Error(`Source date permission denied: ${capability}/${decision.reason} (${new URL(observation.url).hostname})`);
-  }
+  const use = { id: sourceId, lane: source.lane, permissionVersion: input.permissionVersion, urls: [observation.url] };
+  const refused = await refusedUse(use, ["fetch", "store_metadata", "process_locally"], tx);
+  if (refused) throw new Error(`Source date permission denied: ${refused.capability}/${refused.reason} (${new URL(observation.url).hostname})`);
 }
 
 /** Retain changed evidence and the last time seen; only current observations advance the current version. */
@@ -138,7 +127,7 @@ export async function commitDateObservation(
     (recent && Math.max(recent.observed_at.getTime(), recent.last_observed_at?.getTime() ?? -Infinity) > Date.parse(observation.observedAt))
   )
     return stale();
-  if ((await correctedSourceTime(articleId, tx)) !== undefined) return result;
+  if ((await correctedSourceTimes([articleId], tx)).has(articleId)) return result;
   const old = previous && source.lane === "news" ? sourceDateVerdict("news", previous.result.evidence, binding, now) : null;
   const urlIdentity = identityKeyForUrl(article.url);
   const sameUrl = (url: string) => url === article.url || (!!urlIdentity && identityKeyForUrl(url) === urlIdentity);
@@ -236,24 +225,42 @@ export async function placeholderClockSources(sourceIds: string[], db: Db = sql)
   return new Set(ids.filter((id) => placeholderClock(rows.filter((row) => row.source_id === id))));
 }
 
+type SourceTimeBinding = { articleId: string; sourceId: string; revision: number; configHash: string };
+
 /** Selected source date evidence only. Publication receives no locator, excerpt, permission record or parser state. */
-export async function materialSourceTime(
-  binding: { articleId: string; sourceId: string; revision: number; configHash: string },
-  dateVersion: number,
-  now: number,
-  db: Db = sql,
-) {
-  const corrected = await correctedSourceTime(binding.articleId, db);
-  if (corrected !== undefined) return corrected;
-  if (!Number.isSafeInteger(dateVersion) || dateVersion <= 0) return null;
-  const [row] = await db<
-    { result: SourceDateParseResult }[]
-  >`SELECT o.result FROM articles a JOIN content.source_date_observations o ON o.id=a.source_date_observation_id
-    WHERE a.id=${binding.articleId} AND a.source_id=${binding.sourceId} AND a.revision=${binding.revision} AND a.source_date_version=${dateVersion}
-      AND a.source_date_state='reliable' AND o.article_id=a.id AND o.source_id=a.source_id AND o.revision=a.revision AND o.config_hash=${binding.configHash}`;
-  const verdict = sourceDateVerdict("news", row?.result?.evidence, binding, now);
-  if (verdict.status !== "reliable") return null;
+export async function materialSourceTime(binding: SourceTimeBinding, dateVersion: number, now: number, db: Db = sql) {
+  return (await materialSourceTimes([{ binding, dateVersion }], now, db)).get(binding.articleId) ?? null;
+}
+
+/** The same reading for several different articles at once; an article without a reliable date has no entry. */
+export async function materialSourceTimes(items: { binding: SourceTimeBinding; dateVersion: number }[], now: number, db: Db = sql) {
+  const corrected = await correctedSourceTimes(
+    items.map((item) => item.binding.articleId),
+    db,
+  );
+  const times = new Map([...corrected].filter((entry): entry is [string, TimeAssertion] => entry[1] !== null));
+  const dated = items.filter(({ binding, dateVersion }) => !corrected.has(binding.articleId) && Number.isSafeInteger(dateVersion) && dateVersion > 0);
+  if (!dated.length) return times;
+  const bindings = dated.map((item) => item.binding);
+  const rows = await db<{ id: string; result: SourceDateParseResult }[]>`
+    SELECT a.id, o.result
+    FROM unnest(${bindings.map((b) => b.articleId)}::text[], ${bindings.map((b) => b.sourceId)}::text[], ${bindings.map((b) => b.revision)}::int[],
+      ${bindings.map((b) => b.configHash)}::text[], ${dated.map((item) => item.dateVersion)}::bigint[]) AS i(id, source_id, revision, config_hash, date_version)
+    JOIN articles a ON a.id=i.id AND a.source_id=i.source_id AND a.revision=i.revision AND a.source_date_version=i.date_version
+    JOIN content.source_date_observations o ON o.id=a.source_date_observation_id
+    WHERE a.source_date_state='reliable' AND o.article_id=a.id AND o.source_id=a.source_id AND o.revision=a.revision AND o.config_hash=i.config_hash`;
+  const midnights: SourceTimeBinding[] = [];
+  for (const binding of bindings) {
+    const verdict = sourceDateVerdict("news", rows.find((row) => row.id === binding.articleId)?.result?.evidence, binding, now);
+    if (verdict.status !== "reliable") continue;
+    times.set(binding.articleId, verdict.time);
+    if (midnightClock(verdict.time)) midnights.push(binding);
+  }
   // A midnight that every reading of the source repeats is its date column, not a time of day.
-  if (midnightClock(verdict.time) && (await placeholderClockSources([binding.sourceId], db)).has(binding.sourceId)) return placeholderDate(verdict.time);
-  return verdict.time;
+  const placeholders = await placeholderClockSources(
+    midnights.map((binding) => binding.sourceId),
+    db,
+  );
+  for (const { articleId, sourceId } of midnights) if (placeholders.has(sourceId)) times.set(articleId, placeholderDate(times.get(articleId)!));
+  return times;
 }

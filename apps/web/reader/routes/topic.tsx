@@ -169,7 +169,6 @@ function Topic({ loaderData }: Route.ComponentProps) {
             label={own.scope}
             active={picks ? "picks" : "all"}
             locale={locale}
-            words={words}
             items={[
               { key: "picks", label: words.picks, to: hrefWith(base, asked, { selected: "true" }) },
               { key: "all", label: words.all, to: hrefWith(base, asked, { selected: null }) },

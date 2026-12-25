@@ -161,15 +161,14 @@ const server = createServer((req, res) => {
 });
 
 /**
- * The final cache rule of every page and data response. Public navigation returns all matched loaders, so `_routes`
- * never changes a cached answer.
+ * The final cache rule of every page and data response of the public site (nothing of the private host is ever kept:
+ * host-policy.ts). Public navigation returns all matched loaders, so `_routes` never changes a cached answer.
  */
-function pageCache(req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse, group: "public" | "private", page: PageState) {
+function pageCache(req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse, page: PageState) {
   const url = new URL(req.url ?? "/", "http://web.local");
   const pathname = decodeURIComponent(url.pathname).replace(/\.data$/, "");
   const data = url.pathname.endsWith(".data");
-  // Everything on the private host stays private, whatever its route says.
-  const publicRead = group === "public" && (req.method === "GET" || req.method === "HEAD") && !/^\/admin(?:\/|$)/i.test(pathname);
+  const publicRead = (req.method === "GET" || req.method === "HEAD") && !/^\/admin(?:\/|$)/i.test(pathname);
   if (publicRead && data) {
     url.searchParams.delete("_routes");
     req.url = url.pathname + url.search;
@@ -332,7 +331,7 @@ async function handle(req: import("node:http").IncomingMessage, res: import("nod
   // Data fetched for a page already open, and a search, are never the same for the next reader.
   if (group === "public" && req.method === "GET" && !pathname.endsWith(".data") && !/[?&]q=/.test(search) && (await giveKeptPage(raw, res))) return;
   const page: PageState = { degraded: false };
-  pageCache(req, res, group, page);
+  if (group === "public") pageCache(req, res, page);
   const respond = await listener(group);
   return renderingPath.run(pathname, () => withPageState(page, () => respond(req, res)));
 }
@@ -356,6 +355,10 @@ server.listen(PORT, HOST, () =>
   ),
 );
 
-const shutdown = () => server.close(() => process.exit(0));
+/** Requests under way are answered. A connection left waiting for a next one (Caddy keeps a few) is closed as soon as its answer is out. */
+const shutdown = () => {
+  server.close(() => process.exit(0));
+  setInterval(() => server.closeIdleConnections(), 50);
+};
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);

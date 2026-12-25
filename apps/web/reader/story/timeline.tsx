@@ -6,7 +6,6 @@ import { beijingDate } from "@amp/contracts/time";
 import { PillTabs } from "../feed/ui.tsx";
 import { IntentLink } from "../parts/link.tsx";
 import { Collapse, Swap } from "../parts/motion.tsx";
-import { feedWords } from "../feed/words.ts";
 import { useEntryState } from "../lib/entry-state.ts";
 import { appear, grow, track } from "../lib/motion.ts";
 import { outletName } from "../lib/outlet.ts";
@@ -129,7 +128,6 @@ export function Timeline({ story, state, since, className }: TimelineProps & { c
             { key: "reports", label: words.reports(story.report_count) },
           ]}
           locale={locale}
-          words={feedWords(locale)}
         />
       }
     >

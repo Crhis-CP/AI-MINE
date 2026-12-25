@@ -59,6 +59,20 @@ test("a permission version changed after preparation blocks backup even if it re
   await saveSourcePolicy(m.sourceId, { expectedVersion: policy.permission_version, policy, reason: "Synthetic still-allowed revision" }, "test");
   await assert.rejects(input!({ system: "translate", user: "frozen" }).authorize(target), /材料版本已变化/);
 });
+test("material that changes while it is being prepared is refused before anything is sent", async () => {
+  const m = await material(),
+    expected = (await readCurrentBody(m.articleId))!;
+  let edited = false;
+  const current = async () => {
+    const body = await readCurrentBody(m.articleId);
+    if (!edited) await sql`UPDATE articles SET body_html='<p>Changed while preparing</p>' WHERE id=${m.articleId}`;
+    edited = true;
+    return body;
+  };
+  const input = await prepareNewsPermit({ root, expected, current, articles: [expected] });
+  assert.ok(input);
+  await assert.rejects(input({ system: "translate", user: "frozen" }).authorize(target), /输入已变化/);
+});
 async function projection(m: Awaited<ReturnType<typeof material>>) {
   const [a] = await sql<{ id: number }[]>`INSERT INTO analyses(article_id,input_revision,origin,model,prompt_version,receipt_ids,output)
  VALUES(${m.articleId},1,'model','synthetic','synthetic',${[]},'{}') RETURNING id`;

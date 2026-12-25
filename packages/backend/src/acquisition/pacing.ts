@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { evaluateSourcePolicy, lockCurrentSourcePolicies } from "../sources/permission-store.ts";
+import { refusedUse, lockCurrentSourcePolicies } from "../sources/permission-store.ts";
 import { sql, type Tx } from "../db.ts";
 import { sha256 } from "../lib/ids.ts";
 
@@ -15,20 +15,8 @@ type CrawlProof = {
 async function lockProof(tx: Tx, proof?: CrawlProof) {
   if (!proof) return;
   await lockCurrentSourcePolicies(tx, [{ sourceId: proof.sourceId, permissionVersion: proof.permissionVersion }]);
-  for (const capability of ["store_metadata", ...(proof.fulltext ? ["store_fulltext" as const] : [])] as const) {
-    const result = await evaluateSourcePolicy(
-      {
-        source_id: proof.sourceId,
-        lane: proof.lane,
-        expected_permission_version: proof.permissionVersion,
-        capability,
-        resource: { url: proof.url, document_type: proof.documentType, attachment: proof.attachment },
-      },
-      undefined,
-      tx,
-    );
-    if (result.decision !== "allow") throw new CrawlBlocked("crawl_storage_permission_changed");
-  }
+  const uses = proof.fulltext ? (["store_metadata", "store_fulltext"] as const) : (["store_metadata"] as const);
+  if (await refusedUse({ ...proof, id: proof.sourceId, urls: [proof.url] }, uses, tx)) throw new CrawlBlocked("crawl_storage_permission_changed");
 }
 export class CrawlDeferred extends Error {
   readonly retryAt: Date;

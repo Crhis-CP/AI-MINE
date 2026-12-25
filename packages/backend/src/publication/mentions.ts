@@ -89,7 +89,6 @@ function addAlias(draft: Draft, alias: string) {
 }
 
 const drafts: Draft[] = [];
-const countryById = new Map<string, Draft>();
 const countryByName = new Map<string, Draft>();
 for (const row of JURISDICTIONS) {
   const draft: Draft = { kind: "country", id: row.id, label: row.name_zh, aliases: new Set() };
@@ -99,7 +98,6 @@ for (const row of JURISDICTIONS) {
   if (row.kind === "organization") addAlias(draft, row.id);
   for (const extra of COUNTRY_ALIASES[row.id] ?? []) addAlias(draft, extra);
   drafts.push(draft);
-  countryById.set(row.id, draft);
   countryByName.set(row.name_zh, draft);
 }
 const mineralByName = new Map<string, Draft>();
@@ -276,12 +274,6 @@ function rewriteTerm(term: string): string[] {
   return [...new Set([term, ...preferredAliases(best.mention).map((alias) => prefix + alias + suffix)])];
 }
 
-export function termExpands(term: string) {
-  const plain = unescapeLike(term);
-  if (mentionByFold(foldMention(plain))) return true;
-  return rewriteTerm(plain).length > 1;
-}
-
 /** Bound pattern values for fixed SQL predicates; preserves the existing alias and guarded-character rules. */
 export interface TextMatchValues {
   active: boolean;
@@ -345,10 +337,10 @@ function needleValues(needles: Needle[]): TextMatchValues {
     caseLike: storedCaseLike(),
   };
 }
-export function readMatcherValues(tag: string | null | undefined, topicTags: string[] | null | undefined, codes: string[], terms: string[], topicRecipe = "") {
+/** A search has six places for its terms (searchTerms gives no more), filled or not, so the SQL is the same text for any number. */
+const slots = <T>(values: T[], none: T): T[] => Array.from({ length: 6 }, (_, index) => values[index] ?? none);
+export function readMatcherValues(tag: string | null | undefined, topicTags: string[] | null | undefined, terms: string[]) {
   const tagMention = tag ? mentionByTag(tag) : null;
-  const country = topicJurisdiction(topicTags);
-  const labels = codes.flatMap((code) => countryById.get(code)?.label ?? []);
   const termValues = terms.map((term) => {
     const plain = unescapeLike(term),
       exact = mentionByFold(foldMention(plain));
@@ -367,32 +359,17 @@ export function readMatcherValues(tag: string | null | undefined, topicTags: str
     tagTags: tag ? (tagMention?.kind === "company" ? [tagMention.label, `entity:${tagMention.id}`] : [tag]) : null,
     tagText: needleValues(tagMention?.needles ?? []),
     topicTags: topicTags?.length ? topicTags : null,
-    topicJurisdiction: country,
-    topicJurisdictionCodes: jurisdictionDescendants(country ?? ""),
-    topicRecipe,
+    topicJurisdiction: topicJurisdiction(topicTags),
     topicText: needleValues((topicTags ?? []).flatMap((label) => mentionByTag(label)?.needles ?? [])),
-    jurisdictionTags: labels,
-    jurisdictionText: needleValues(labels.flatMap((label) => mentionByTag(label)?.needles ?? [])),
-    term0: termValues[0] ?? needleValues([]),
-    term1: termValues[1] ?? needleValues([]),
-    term2: termValues[2] ?? needleValues([]),
-    term3: termValues[3] ?? needleValues([]),
-    term4: termValues[4] ?? needleValues([]),
-    term5: termValues[5] ?? needleValues([]),
+    terms: slots(termValues, needleValues([])),
   };
 }
 export type ReadMatcherValues = ReturnType<typeof readMatcherValues>;
 
 /** Literal LIKE terms used for the established ranking weights; matching still expands aliases separately. */
-export function searchScoreValues(terms: string[]) {
-  const patterns = terms.map((term) => `%${term}%`);
-  return {
-    term0: patterns[0] ?? null,
-    term1: patterns[1] ?? null,
-    term2: patterns[2] ?? null,
-    term3: patterns[3] ?? null,
-    term4: patterns[4] ?? null,
-    term5: patterns[5] ?? null,
-  };
-}
+export const searchScoreValues = (terms: string[]) =>
+  slots<string | null>(
+    terms.map((term) => `%${term}%`),
+    null,
+  );
 export type SearchScoreValues = ReturnType<typeof searchScoreValues>;

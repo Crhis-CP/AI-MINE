@@ -8,9 +8,9 @@ import {
   appendSourcePolicy,
   evaluatePublicSourcePolicy,
   evaluateSourcePolicy,
-  publicProcessingAllowed,
   publicProcessingAllowedBy,
   readCurrentPublicPolicies,
+  readCurrentPublicPolicy,
 } from "../packages/backend/src/sources/permission-store.ts";
 import { sourcePolicyExample } from "./permission-fixture.ts";
 
@@ -78,7 +78,11 @@ test("a public permission read once decides exactly as the per-check lookup does
   for (const source of ids)
     for (const resource of resources) {
       const projection = projections.get(source) ?? null;
-      assert.equal(publicProcessingAllowedBy(projection, resource, now), await publicProcessingAllowed(source, resource, now), `${source} ${resource.url}`);
+      assert.equal(
+        publicProcessingAllowedBy(projection, resource, now),
+        publicProcessingAllowedBy(await readCurrentPublicPolicy(source), resource, now),
+        `${source} ${resource.url}`,
+      );
       for (const capability of capabilities)
         for (const version of [1, 2]) {
           const input = { source_id: source, expected_permission_version: version, lane: "policy", capability, resource };

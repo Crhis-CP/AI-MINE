@@ -252,16 +252,27 @@ test("pipeline: off does nothing; trial probes and runs isolated; on promotes; a
   assert.equal((await sourceDetail(source.id))!.source.participation_mode, "editorial");
   assert.match((await pipelineWeeklyLine(new Date(Date.now() - 7 * day)))!, /已转正 1 个（本周 1 个）/);
 
-  // A stop after the source write committed but before the candidate was saved: the saved pending fingerprint shows
-  // the change is the pipeline's own, so the source stays the pipeline's (and in the budget).
-  const [promotedRow] = await sql<{ source_fingerprint: string }[]>`SELECT source_fingerprint FROM sources.source_candidates`;
-  await sql`UPDATE sources.source_candidates SET pending_fingerprint=source_fingerprint,pending_at=now()-interval '1 minute',
-    source_fingerprint='before-the-write'`;
+  // The source change and the candidate's record of it commit together: when the candidate cannot be saved, the source,
+  // its audit and its configuration stay as they were, and the source is still the pipeline's.
+  const written = async () => {
+    const [row] = await sql`SELECT s.updated_at,s.config,c.source_fingerprint,c.source_seen_at,
+      (SELECT count(*)::int FROM sources.source_config_activations WHERE source_id=s.id) AS activations,
+      (SELECT count(*)::int FROM audit_log WHERE subject='source:'||s.id AND action='source.update') AS updates
+      FROM sources s JOIN sources.source_candidates c ON c.source_id=s.id WHERE s.id=${source.id}`;
+    return { ...row };
+  };
   await sql`UPDATE sources SET health='failing',last_ok_at=now()-interval '3 days' WHERE id=${source.id}`;
-  assert.deepEqual(await repairRunning(), { repaired: 1 });
-  await sql`UPDATE sources SET health='ok',last_ok_at=now() WHERE id=${source.id}`;
-  const [adopted] = await sql`SELECT state,source_fingerprint,pending_fingerprint FROM sources.source_candidates`;
-  assert.deepEqual({ ...adopted }, { state: "promoted", source_fingerprint: promotedRow!.source_fingerprint, pending_fingerprint: null });
+  await sql`CREATE FUNCTION refuse_candidate() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE 'candidate cannot be saved'; END $$`;
+  await sql`CREATE TRIGGER refuse_candidate BEFORE UPDATE OF source_fingerprint ON sources.source_candidates FOR EACH ROW EXECUTE FUNCTION refuse_candidate()`;
+  const beforeRepair = await written();
+  const attempt = { origin: "test", kind: "rss", config: { ...source.config, ingestNoiseFilter: { requireAnyLexicon: "mining" } } };
+  assert.deepEqual(await repairRunning({ probe: async () => ({ ok: true, attempt, tried: [], filtered: true }) as never }), { still_failing: 1 });
+  assert.deepEqual(await written(), beforeRepair);
+  const [{ succeeded }] =
+    await sql`SELECT count(*)::int AS succeeded FROM sources.source_previews WHERE source_id=${source.id} AND draft_id IS NOT NULL AND status='succeeded'`;
+  assert.equal(succeeded, 1, "the repair got as far as the write");
+  await sql`DROP FUNCTION refuse_candidate CASCADE`;
+  await sql`UPDATE sources.source_candidates SET lease_until=NULL`;
 
   // A repair keeps the source's place in the promotion budget.
   await sql`UPDATE sources.source_candidates SET promoted_per_day=2`;

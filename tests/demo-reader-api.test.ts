@@ -13,10 +13,10 @@ test("demo API answers the reader reads with contract-valid synthetic data and r
   t.after(api.close);
   const get = async (path: string) => (await fetch(api.url + path)).json();
   assert.deepEqual(schemas.SiteMeta.parse(await get("/api/site/meta")).filings, { icp: null, publicSecurity: null, newsLicense: null });
-  const timeline = schemas.ReportGroupedTimelineResponse.parse(await get("/api/site/timeline?category=policy_regulation"));
+  const timeline = schemas.TimelineResponse.parse(await get("/api/site/timeline?category=policy_regulation"));
   assert.ok(timeline.cards.length > 0 && timeline.cards.every((card) => card.item.category === "policy_regulation"));
   // The demo pick that continues a story carries its place on the story's line.
-  const picks = schemas.ReportGroupedTimelineResponse.parse(await get("/api/site/timeline"));
+  const picks = schemas.TimelineResponse.parse(await get("/api/site/timeline"));
   const progress = picks.cards.find((card) => card.storyProgress)?.storyProgress;
   assert.equal(progress?.story.publicId, "demo-story-guidance");
   assert.equal(progress?.position, 3);
@@ -47,7 +47,7 @@ test("demo API answers the rewritten reader's v3 reads from the same demo items"
   t.after(api.close);
   const get = async (path: string) => (await fetch(api.url + path)).json();
   const ids = (list: { cards: Array<{ item: { id: string } }> }) => list.cards.map((card) => card.item.id);
-  const site = schemas.ReportGroupedTimelineResponse.parse(await get("/api/site/timeline"));
+  const site = schemas.TimelineResponse.parse(await get("/api/site/timeline"));
 
   // 首页: the picks only, each the site list's card under its v3 names.
   const picks = V3Timeline.parse(await get("/api/v3/timeline"));

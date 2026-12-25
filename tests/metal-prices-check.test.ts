@@ -37,7 +37,7 @@ const before = new Map(first.rows.map((row) => [row.key, row.value]));
 const high: FetchedPeriod = { ...second, rows: second.rows.map((row) => ({ ...row, value: (Number(before.get(row.key)) * 2.1).toFixed(2) })) };
 const force = { periodStart: second.period.start, held: [second.period.label] };
 const options = { registry, now: NOW, source: "nbs" };
-const fetchers = (...periods: FetchedPeriod[]) => ({ nbs: () => ({ sourceKeys: ["nbs" as const], fetch: async () => periods }) });
+const fetchers = (...periods: FetchedPeriod[]) => ({ nbs: () => ({ fetch: async () => periods }) });
 const run = (periods = [high], extra: Parameters<typeof refreshMetalPrices>[0] = {}) =>
   refreshMetalPrices({ ...options, fetchers: fetchers(...periods), ...extra });
 const prices = async () => [...(await sql`SELECT * FROM publication.metal_prices ORDER BY series_key, period_start, release_label`)];
@@ -130,7 +130,6 @@ test("an empty hold list fails the whole manual run before a failed fetch can re
   let fetchCalls = 0;
   const failing = {
     nbs: () => ({
-      sourceKeys: ["nbs" as const],
       fetch: async () => {
         fetchCalls += 1;
         throw new Error("fixture transport unavailable");
@@ -202,7 +201,6 @@ test("World Bank fetch context bypasses the stored-version cache only for dry-ru
       throw new Error("wrong source fetched");
     },
     worldbank: () => ({
-      sourceKeys: ["worldbank" as const],
       fetch: async (_newest: unknown, context?: { fetchedAt(source: "nbs", release: string): Promise<Date | null> }) => {
         assert.deepEqual(await context!.fetchedAt("nbs", first.release.label), expected);
         return [wb];

@@ -13,7 +13,7 @@ beforeEach(() => {
   clearReadingPlansCache();
   clearPoolSideCache();
 });
-const filters = { channel: "all" as const, category: null, tag: null, readingGroups: "reports-v1" as const };
+const filters = { channel: "all" as const, category: null, tag: null };
 
 async function fixture(count = 3) {
   const key = `side-${tag()}`,
@@ -85,6 +85,26 @@ test("the shared helper ends a value at its validity, the next release, a waterm
   assert.equal(await cache.read(`${key}-r`, new Date(t), sql, compute()), 6);
   assert.equal(await cache.read(`${key}-r`, new Date(t + 29_999), sql, compute()), 6);
   assert.equal(await cache.read(`${key}-r`, new Date(t + 30_000), sql, compute()), 7);
+});
+
+test("a reader who joins a computation that fails computes for itself", async () => {
+  const watermark = async () => ({ version: "1", releaseAt: Number.POSITIVE_INFINITY }),
+    cache = watermarkCache<string>({ watermark, ttlMs: 60_000, maxEntries: 10, maxRows: 100 }),
+    at = new Date();
+  let fail!: (error: Error) => void;
+  const started = new Promise<void>((resolve) => {
+    const failing = () =>
+      new Promise<never>((_, reject) => {
+        fail = reject;
+        resolve();
+      });
+    void assert.rejects(cache.read("all", at, sql, failing), /first failed/);
+  });
+  await started;
+  const joined = cache.read("all", at, sql, async () => ({ value: "own", rows: 1 }));
+  await new Promise(setImmediate); // The second reader now waits for the first.
+  fail(new Error("first failed"));
+  assert.equal(await joined, "own");
 });
 
 test("the shared helper keeps to its size limits", async () => {

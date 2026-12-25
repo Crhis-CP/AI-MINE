@@ -1,11 +1,9 @@
-import { apiFetch } from "../../shared/http.ts";
 import { useRef } from "react";
 import { schemas as privateSchemas } from "@amp/contracts/http/private";
 import { useAdminAction } from "./action.ts";
 export function useSelectionActions() {
   const { run, pending } = useAdminAction(),
-    keys = useRef(new Map<string, string>()),
-    apiBase = "";
+    keys = useRef(new Map<string, string>());
   const execute = async (
     kind: "tool" | "label" | "review" | "holdout" | "audit-draw" | "audit-label",
     input: Record<string, unknown>,
@@ -21,7 +19,6 @@ export function useSelectionActions() {
       result = await run("POST", "/api/admin/selectbench/control", body, {
         onConflict: () => {},
         success: body.enabled ? "建设期工具已开启" : "建设期工具已关闭",
-        send: (_url, init) => apiFetch("/api/admin/selectbench/control", { json: body, headers: init.headers, method: "POST", baseUrl: apiBase }),
         parse: privateSchemas.SelectionToolState.parse,
       });
     }
@@ -30,14 +27,6 @@ export function useSelectionActions() {
       result = await run("POST", `/api/admin/selectbench/samples/${encodeURIComponent(target.datasetId)}/${encodeURIComponent(target.caseId)}`, body, {
         onConflict: () => {},
         success: "标注已保存",
-        send: (_url, init) =>
-          apiFetch("/api/admin/selectbench/samples/{datasetId}/{caseId}", {
-            params: { path: target },
-            json: body,
-            headers: init.headers,
-            method: "POST",
-            baseUrl: apiBase,
-          }),
         parse: privateSchemas.SelectionLabel.parse,
       });
     }
@@ -62,7 +51,6 @@ export function useSelectionActions() {
       result = await run("POST", "/api/admin/selectbench/standard-review", body, {
         onConflict: () => {},
         success: "审阅结论已记录",
-        send: (_url, init) => apiFetch("/api/admin/selectbench/standard-review", { json: body, headers: init.headers, method: "POST", baseUrl: apiBase }),
         parse: privateSchemas.SelectionRecord.parse,
       });
     }
@@ -71,7 +59,6 @@ export function useSelectionActions() {
       result = await run("POST", "/api/admin/selectbench/holdout-confirm", body, {
         onConflict: () => {},
         success: "留出集确认已记录",
-        send: (_url, init) => apiFetch("/api/admin/selectbench/holdout-confirm", { json: body, headers: init.headers, method: "POST", baseUrl: apiBase }),
         parse: privateSchemas.SelectionRecord.parse,
       });
     }

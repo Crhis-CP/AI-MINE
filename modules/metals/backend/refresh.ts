@@ -21,7 +21,6 @@ import {
   previewPeriod,
   storedValues,
   storePeriod,
-  storePriceCheck,
   type StoredHold,
 } from "./store.ts";
 import type { FetchedPeriod, PageGetter } from "./types.ts";
@@ -243,14 +242,6 @@ export async function refreshMetalPrices(
       run.ok = run.periods.every((entry) => entry.held === null && !entry.heldSeries);
     } catch (error) {
       run.error = (error instanceof Error ? error.message : String(error)).slice(0, 1000).toWellFormed();
-    }
-    if (!opts.dryRun) {
-      try {
-        await storePriceCheck(source.key, opts.now ?? new Date(), run.ok, run.inserted > 0 || run.periods.some((period) => period.changed.length > 0));
-      } catch {
-        run.ok = false;
-        run.error = [run.error, "检查记录未能保存，原报价保持"].filter(Boolean).join("；");
-      }
     }
   }
   return record;

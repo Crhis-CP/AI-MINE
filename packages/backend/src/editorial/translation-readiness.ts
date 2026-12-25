@@ -124,6 +124,8 @@ function sourceTree(html: string) {
   return { $, segments };
 }
 
+type SourceTree = ReturnType<typeof sourceTree>;
+
 const bytes = (html: string) => Buffer.byteLength(shield(html).html, "utf8");
 
 /**
@@ -197,9 +199,8 @@ function splitSource(html: string, atomic: boolean): { html: string; after: stri
   return parts;
 }
 
-export function translationSourceManifest(html: string) {
-  const units = sourceTree(html).segments,
-    segments: SourceSegment[] = [],
+export function translationSourceManifest(html: string, units = sourceTree(html).segments) {
+  const segments: SourceSegment[] = [],
     capacity: number[] = [];
   for (const [unitIndex, unit] of units.entries()) {
     const parts = splitSource(unit.html, unit.atomic);
@@ -220,6 +221,8 @@ export function translationSourceManifest(html: string) {
   }
   return { format: TRANSLATION_MANIFEST_FORMAT, sourceHash: hash(html), segments, capacity };
 }
+
+type SourceManifest = ReturnType<typeof translationSourceManifest>;
 
 /** Exactly two children at the nearest legal half boundary; no recursive or structural cuts. */
 export function translationReplacement(segment: SourceSegment, roots: number): SourceSegment[] | null {
@@ -246,7 +249,7 @@ export function translationReplacement(segment: SourceSegment, roots: number): S
   ];
 }
 
-export function translationLeaves(source: ReturnType<typeof translationSourceManifest>, replacements: readonly number[]) {
+export function translationLeaves(source: SourceManifest, replacements: readonly number[]) {
   if (new Set(replacements).size !== replacements.length || replacements.some((n) => !Number.isSafeInteger(n) || !source.segments[n])) return null;
   const leaves: SourceSegment[] = [];
   for (const segment of source.segments) {
@@ -274,7 +277,15 @@ export function completeTranslationManifest(
   checkpoints: readonly TranslationCheckpoint[],
   replacements: readonly number[] = [],
 ) {
-  const source = translationSourceManifest(sourceHtml);
+  return proveComplete(translationSourceManifest(sourceHtml), current, checkpoints, replacements)?.manifest ?? null;
+}
+
+function proveComplete(
+  source: SourceManifest,
+  current: { revision: number; recipe: string },
+  checkpoints: readonly TranslationCheckpoint[],
+  replacements: readonly number[],
+) {
   if (source.capacity.length || !Number.isSafeInteger(current.revision) || current.revision < 1 || !current.recipe || !source.segments.length) return null;
   const leaves = translationLeaves(source, replacements);
   if (!leaves || leaves.length !== checkpoints.length) return null;
@@ -287,6 +298,7 @@ export function completeTranslationManifest(
     textHash: string;
     textLength: number;
   }[] = [];
+  const texts: { unitIndex: number; html: string }[] = [];
   for (let i = 0; i < leaves.length; i++) {
     const original = leaves[i]!,
       part = checkpoints[i];
@@ -301,6 +313,7 @@ export function completeTranslationManifest(
       return null;
     const restored = restoreTranslationText(original.html, { text: part.text });
     if (restored === null) return null;
+    texts.push({ unitIndex: original.unitIndex, html: restored + original.after });
     segments.push({
       index: part.index,
       unitIndex: original.unitIndex,
@@ -311,14 +324,16 @@ export function completeTranslationManifest(
       textLength: restored.length,
     });
   }
-  return {
-    format: source.format,
-    sourceHash: source.sourceHash,
-    revision: current.revision,
-    recipe: current.recipe,
-    replacements: [...replacements],
-    segments,
-  };
+  const { format, sourceHash } = source;
+  return { texts, manifest: { format, sourceHash, revision: current.revision, recipe: current.recipe, replacements: [...replacements], segments } };
+}
+
+function writeUnit({ $ }: SourceTree, unit: SourceTree["segments"][number], html: string) {
+  if (unit.kind === "element") $(unit.nodes[0]!).html(html);
+  else {
+    $(unit.nodes[0]!).replaceWith(html);
+    for (const node of unit.nodes.slice(1)) $(node).remove();
+  }
 }
 
 /** Assembly uses the same ordered units as coverage, never a text search or a partial replacement. */
@@ -328,22 +343,26 @@ export function assembleTranslation(
   checkpoints: readonly TranslationCheckpoint[],
   replacements: readonly number[] = [],
 ) {
-  const manifest = completeTranslationManifest(sourceHtml, current, checkpoints, replacements);
-  if (!manifest) return null;
-  const { $, segments } = sourceTree(sourceHtml);
-  const leaves = translationLeaves(translationSourceManifest(sourceHtml), replacements)!;
-  for (const [unitIndex, segment] of segments.entries()) {
-    const text = leaves
-      .flatMap((leaf, index) => (leaf.unitIndex === unitIndex ? [restoreTranslationText(leaf.html, { text: checkpoints[index]!.text })! + leaf.after] : []))
-      .join("");
-    if (segment.kind === "element") $(segment.nodes[0]!).html(text);
-    else {
-      $(segment.nodes[0]!).replaceWith(text);
-      for (const node of segment.nodes.slice(1)) $(node).remove();
-    }
+  const tree = sourceTree(sourceHtml);
+  return assembleInto(tree, translationSourceManifest(sourceHtml, tree.segments), current, checkpoints, replacements);
+}
+
+/** Writes into the tree it is given, so a tree serves one assembly. */
+function assembleInto(
+  tree: SourceTree,
+  source: SourceManifest,
+  current: { revision: number; recipe: string },
+  checkpoints: readonly TranslationCheckpoint[],
+  replacements: readonly number[],
+) {
+  const proof = proveComplete(source, current, checkpoints, replacements);
+  if (!proof) return null;
+  for (const [unitIndex, unit] of tree.segments.entries()) {
+    const texts = proof.texts.filter((text) => text.unitIndex === unitIndex);
+    writeUnit(tree, unit, texts.map((text) => text.html).join(""));
   }
-  const html = translationHtml($);
-  return { html, manifest: { ...manifest, bodyHash: hash(html) } };
+  const html = translationHtml(tree.$);
+  return { html, manifest: { ...proof.manifest, bodyHash: hash(html) } };
 }
 
 export interface StoredTranslation {
@@ -356,7 +375,7 @@ export interface StoredTranslation {
   manifest: unknown;
 }
 
-export function isChineseOriginal(language: string | null, _sample?: string): boolean {
+export function isChineseOriginal(language: string | null): boolean {
   return normalizeSourceLanguage(language)?.split("-")[0] === "zh";
 }
 
@@ -383,14 +402,11 @@ const StoredManifest = z.strictObject({
 
 /**
  * What a reader is shown is bound to the source text, its revision and the manifest format, never to the prompt
- * (TASK-0711): a later prompt change applies to new translations and leaves stored ones readable. `recipe` is
- * accepted only so existing callers keep compiling; it is not compared. The stored recipe must still agree with the
- * recipe its own manifest records.
+ * (TASK-0711): a later prompt change applies to new translations and leaves stored ones readable. The stored recipe
+ * must still agree with the recipe its own manifest records.
  */
 interface TranslationReadIdentity {
   revision: number;
-  /** Ignored: visibility no longer depends on the translation prompt (TASK-0711). */
-  recipe?: string;
 }
 
 /** Read-only second defence: legacy flags or a body hash alone never prove model completeness. */
@@ -403,7 +419,8 @@ export function readableTranslation(sourceHtml: string, current: TranslationRead
   const parsed = StoredManifest.safeParse(stored.manifest);
   if (!parsed.success) return null;
   const manifest = parsed.data,
-    source = translationSourceManifest(sourceHtml);
+    tree = sourceTree(sourceHtml),
+    source = translationSourceManifest(sourceHtml, tree.segments);
   const leaves = translationLeaves(source, manifest.replacements);
   if (
     source.capacity.length > 0 ||
@@ -415,7 +432,7 @@ export function readableTranslation(sourceHtml: string, current: TranslationRead
     manifest.bodyHash !== hash(stored.body_html) ||
     !leaves ||
     manifest.segments.length !== leaves.length ||
-    translated.segments.length !== sourceTree(sourceHtml).segments.length
+    translated.segments.length !== tree.segments.length
   )
     return null;
   const identity = { revision: current.revision, recipe: manifest.recipe };
@@ -443,7 +460,7 @@ export function readableTranslation(sourceHtml: string, current: TranslationRead
     checkpoints.push({ ...identity, index: original.index, sourceHash: original.sourceHash, state: "complete", text: after.html });
   }
   if (translated.segments.some((unit, index) => unit.html.length !== offsets[index])) return null;
-  const assembled = assembleTranslation(sourceHtml, identity, checkpoints, manifest.replacements);
+  const assembled = assembleInto(tree, source, identity, checkpoints, manifest.replacements);
   return assembled?.html === stored.body_html ? stored.body_html : null;
 }
 
@@ -548,12 +565,12 @@ export function assemblePartialTranslation(
   checkpoints: readonly TranslationCheckpoint[],
   replacements: readonly number[] = [],
 ) {
-  const source = translationSourceManifest(sourceHtml);
+  const tree = sourceTree(sourceHtml);
+  const source = translationSourceManifest(sourceHtml, tree.segments);
   const leaves = translationLeaves(source, replacements);
   if (!leaves) return null;
-  const { $, segments } = sourceTree(sourceHtml);
   let translated = 0;
-  for (const [unitIndex, unit] of segments.entries()) {
+  for (const [unitIndex, unit] of tree.segments.entries()) {
     const parts = leaves.filter((leaf) => leaf.unitIndex === unitIndex);
     if (!parts.length) continue;
     let changed = false;
@@ -575,15 +592,10 @@ export function assemblePartialTranslation(
         return (restored ?? part.html) + part.after;
       })
       .join("");
-    if (!changed) continue;
-    if (unit.kind === "element") $(unit.nodes[0]!).html(html);
-    else {
-      $(unit.nodes[0]!).replaceWith(html);
-      for (const node of unit.nodes.slice(1)) $(node).remove();
-    }
+    if (changed) writeUnit(tree, unit, html);
   }
   if (!translated) return null;
-  const html = translationHtml($);
+  const html = translationHtml(tree.$);
   return {
     html,
     manifest: {

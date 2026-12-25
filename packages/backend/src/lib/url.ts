@@ -8,7 +8,7 @@ const TRACKING_PARAMS =
 /**
  * Canonical form used for identity: lower-case host, no fragment, no tracking params, no trailing slash. `keepParams`
  * names parameters a source uses to tell its articles apart although they look like tracking (?source=, ?from=):
- * those are kept (the source's `identityQueryParams`, applied in sources/collect.ts).
+ * those are kept (the source's `identityQueryParams`, applied in sources/candidate-address.ts).
  */
 export function normalizeUrl(input: string, keepParams: readonly string[] = []): string | null {
   let u: URL;

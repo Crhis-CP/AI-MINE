@@ -1,17 +1,10 @@
 import { readCurrentPublicPolicies } from "../sources/permission-store.ts";
 import { publicPostSummary } from "./post-view.ts";
 import { attachSourcePolicies } from "./reader-context.ts";
-import {
-  originalPostAdmissionCondition,
-  selectedCondition,
-  confirmedSelected,
-  newsJurisdictionScope,
-  readPublicStoryDirectory,
-  publicTimeMetadata,
-} from "./items.ts";
+import { originalPostAdmissionCondition, selectedCondition, confirmedSelected, readPublicStoryDirectory, publicTimeMetadata } from "./items.ts";
 import { readHistoricalBackground } from "./historical-background.ts";
 import { publicHeatSeries, publicHeatSeriesMany } from "../events/participation-read.ts";
-import { attachRepresentativePriority, pickRepresentative } from "./representative.ts";
+import { pickRepresentative } from "./representative.ts";
 import type { z } from "zod";
 import type { V3EventsQuery } from "@amp/contracts/http/v3";
 import { addDays, beijingMidnight } from "@amp/contracts/time";
@@ -22,8 +15,8 @@ import { loadTopicTags } from "./topics.ts";
 // v1 / MCP / Skill only see ranks and counts.
 import type { HeatPoint, HotResponse, StoryDetail, StoryReportView } from "@amp/contracts/site";
 import { sql, withCustomPlans } from "../db.ts";
-import { latestHotRanking, rankingChecks, rankingExtras, storyParticipation, type RankingChecks } from "../events/hot-read.ts";
-import { storyTextNeedsRefresh, storyWithdrawalAffected, storiesWithdrawalAffected, originalPostAffectedStories } from "./withdrawals.ts";
+import { latestHotRanking, rankingExtras, storyParticipation, type RankingChecks } from "../events/hot-read.ts";
+import { storyTextNeedsRefresh, storiesWithdrawalAffected, originalPostAffectedStories } from "./withdrawals.ts";
 import { readDigestDetail, storyStatusFor } from "../events/digest.ts";
 import { siteUrl, storyUrl } from "./links.ts";
 import { readerAnchor } from "./source-time.ts";
@@ -83,6 +76,7 @@ interface ReportRow extends LineReport {
   selected: boolean;
   score: number | null;
   body_mode: string;
+  representative_priority: number;
   timeline_at: Date;
   at: Date;
   source_id: string;
@@ -107,7 +101,7 @@ async function storyReports(storyId: number, now: Date): Promise<ReportRow[]> {
     SELECT DISTINCT ON (p.article_id) p.article_id AS id, p.title, p.original_title, p.summary,
       CASE WHEN s.site_fulltext THEN p.source_excerpt END AS source_excerpt, p.url, (${confirmedSelected()}) AS selected, p.score, p.body_mode, p.timeline_at,
       coalesce(p.published_at, p.discovered_at) AS at, p.first_public_at, s.id AS source_id, s.name AS source_name, s.kind AS source_kind,
-      p.first_party, f.public_id AS fact_public_id, f.id AS fact_id,p.is_original_post,p.x_post->>'summaryKind' AS post_summary_kind
+      p.first_party, f.public_id AS fact_public_id, f.id AS fact_id,p.is_original_post,p.x_post->>'summaryKind' AS post_summary_kind,p.representative_priority
     FROM facts f JOIN fact_articles fa ON fa.fact_id = f.id JOIN publications p ON p.article_id = fa.article_id
     JOIN sources s ON s.id = p.source_id
     WHERE f.story_id = ${storyId} AND p.visibility = 'public' AND ${originalPostAdmissionCondition()} AND s.participation_mode = 'editorial'
@@ -121,7 +115,7 @@ async function storyReports(storyId: number, now: Date): Promise<ReportRow[]> {
   }
   const dates = await publicTimeMetadata(rows.map((row) => row.id));
   for (const row of rows) row.sourceTime = dates.get(row.id)?.sourceTime ?? null;
-  return attachRepresentativePriority(rows);
+  return rows;
 }
 
 function reportView(r: ReportRow): StoryReportView {
@@ -192,11 +186,7 @@ async function storyContent(storyId: number, now: Date) {
   );
   reports.sort((a, b) => b.at.getTime() - a.at.getTime());
   const admissionAffected = (await originalPostAffectedStories([storyId])).has(storyId);
-  const affected = await storyWithdrawalAffected(
-    storyId,
-    stored.public_id,
-    facts.map((f) => f.public_id),
-  );
+  const affected = (await storiesWithdrawalAffected([storyId])).has(storyId);
   const s = { ...stored, ...currentStoryText(stored, reports[0]!.title, admissionAffected, affected) };
   // Newest first; the story page and feed cards read the same line oldest first.
   const developments = line.developments
@@ -317,7 +307,7 @@ export async function readStoriesWithNext(since: Date, now: Date) {
       AND EXISTS (SELECT 1 FROM publications p WHERE p.story_id = st.id AND ${selectedCondition(now)})`;
 }
 
-async function relatedStories(storyId: number, now = new Date()) {
+export async function relatedStories(storyId: number, now = new Date()) {
   const rows = await sql<{ id: number; public_id: string; title: string; relation: "storyline" | "related"; latest_at: Date | null }[]>`
     SELECT st.id,st.public_id::text, st.title, l.relation, st.latest_at FROM story_links l JOIN stories st ON st.id = l.other_id
     WHERE l.story_id = ${storyId} AND st.merged_into IS NULL ORDER BY st.latest_at DESC NULLS LAST LIMIT 8`;
@@ -390,6 +380,24 @@ export async function loadStoryDetail(storyId: number, now = new Date(), { heat:
   };
 }
 
+/** What an event's card says, without the rest of its page: no ranking, activity, neighbours or background is read. */
+export async function loadStoryBrief(storyId: number, now: Date) {
+  const content = await storyContent(storyId, now);
+  if (!content) return null;
+  const { s, reports, developments } = content;
+  return {
+    revision: s.version,
+    title: s.title,
+    status: storyStatusFor(s.latest_at ?? reports[0]!.at, now.getTime()),
+    digest: s.digest,
+    summary: s.summary,
+    reportCount: reports.length,
+    sourceCount: new Set(reports.map((r) => r.source_id)).size,
+    developments,
+    timeline: reports.slice(0, 100),
+  };
+}
+
 const SPARK_HOURS = 24;
 
 /** Hourly heat of the ranked stories over the day before the ranking, one slot per hour. */
@@ -410,9 +418,9 @@ async function sparklines(storyIds: number[], at: Date): Promise<Map<number, Arr
 
 /**
  * Each story's newest development title (storyLine), named as on the story page (developmentTitle). Exported for tests.
- * `known` passes checks this request already made for these stories (the hot ranking's, rankingChecks), so they are not read again.
+ * `known` passes checks this request already made for these stories (the hot ranking's), so they are not read again.
  */
-export async function newestDevelopments(storyIds: number[], now: Date, known?: RankingChecks | null): Promise<Map<number, string>> {
+export async function newestDevelopments(storyIds: number[], now: Date, known?: RankingChecks): Promise<Map<number, string>> {
   const ids = [...new Set(storyIds)];
   if (!ids.length) return new Map();
   const [rows, admission, withdrawn] = await Promise.all([
@@ -444,7 +452,7 @@ export async function loadHot(): Promise<HotResponse> {
     newestDevelopments(
       ranking.entries.map((e) => e.storyId),
       new Date(),
-      rankingChecks(ranking),
+      ranking.checks,
     ),
   ]);
   return {
@@ -557,16 +565,13 @@ export async function publicStoryDirectory(q: z.infer<typeof V3EventsQuery>) {
   const topic = q.topic ? await loadTopicTags(q.topic) : null;
   if (q.topic && !topic) return [];
   const now = new Date(),
-    geo = newsJurisdictionScope(q.jurisdiction),
     start = q.on ?? q.from,
     end = q.on ?? q.to;
-  const matchers = readMatcherValues(q.mineral, topic, geo.jurisdictionCodes, searchTerms(q.q ?? ""), geo.jurisdictionRecipe);
+  const matchers = readMatcherValues(q.mineral, topic, searchTerms(q.q ?? ""));
   const query = {
     category: q.category ?? null,
     source: q.source ?? null,
     jurisdiction: q.jurisdiction ?? null,
-    jurisdictionCodes: geo.jurisdictionCodes,
-    jurisdictionRecipe: geo.jurisdictionRecipe,
     rangeStart: start ? beijingMidnight(start) : null,
     rangeEnd: end ? beijingMidnight(addDays(end, 1)) : null,
     selected: q.view === "featured",

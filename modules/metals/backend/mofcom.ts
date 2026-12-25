@@ -1,6 +1,8 @@
 // TASK-0082: three recorded weekly indices; preserve raw values and the source's single calendar date.
+import { isValidDate } from "@amp/contracts/time";
 import { guardedFetch } from "@amp/backend/lib/http-fetch";
 import { type MetalPriceRegistry, normalizeSourceName, onSourceHost } from "./registry.ts";
+import { dayPeriod } from "./official.ts";
 import type { FetchedPeriod, Fetcher, PageGetter } from "./types.ts";
 
 export const MOFCOM_URL = "https://cif.mofcom.gov.cn/cif/getWeekLineChart2019.fhtml";
@@ -16,8 +18,7 @@ function points(text: string): { dates: Map<string, Point>; unit?: string } {
   const dates = new Map<string, Point>();
   for (const point of data.datas) {
     const day = point?.DATADATE;
-    if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0, 10) !== day)
-      throw new Error(`商务预报日期无效：${day}`);
+    if (typeof day !== "string" || !isValidDate(day)) throw new Error(`商务预报日期无效：${day}`);
     if (dates.has(day)) throw new Error(`商务预报日期重复：${day}`);
     if (["NAME", "UNIT"].some((key) => point[key] !== undefined && typeof point[key] !== "string") || (point.DATA != null && typeof point.DATA !== "string"))
       throw new Error("商务预报名称、单位或价格字段无效");
@@ -28,7 +29,6 @@ function points(text: string): { dates: Map<string, Point>; unit?: string } {
 
 export function mofcomFetcher(registry: MetalPriceRegistry, get: PageGetter = guardedFetch): Fetcher {
   return {
-    sourceKeys: ["mofcom"],
     async fetch(newest) {
       const source = registry.sources.find((candidate) => candidate.key === "mofcom");
       if (!source || !onSourceHost(source, MOFCOM_URL)) throw new Error("商务预报请求不在登记的 HTTPS 主机上");
@@ -49,10 +49,9 @@ export function mofcomFetcher(registry: MetalPriceRegistry, get: PageGetter = gu
       const dates = [...new Set(replies.flatMap((reply) => [...reply.dates.keys()]))].sort();
       const since = await newest("mofcom");
       return (since ? dates.filter((day) => day >= since) : dates.slice(-2)).map((day) => {
-        const [year, month, date] = day.split("-");
         const one: FetchedPeriod = {
           source: "mofcom",
-          period: { start: day, end: day, label: `${year}年${Number(month)}月${Number(date)}日` },
+          period: dayPeriod(day),
           release: { label: `商务预报 ${day}`, url: source.officialUrl, releasedOn: null },
           rows: [],
           held: [],

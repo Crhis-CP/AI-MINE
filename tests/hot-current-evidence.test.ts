@@ -299,6 +299,42 @@ test("heat charts are drawn from the evidence on the board's own rule, from befo
   assert.ok(!gapped.some((point) => point.hour.getTime() === gap.getTime()), "an incomplete hour is left out, not drawn");
 });
 
+test("an hour is marked while a participant's source is behind, and the mark goes once that source has caught up", async () => {
+  const { snapshotHeat } = await import("@amp/backend/events/hot");
+  const f = await fixture(),
+    healthy = await fixture();
+  const marks = (storyId: number) => sql`SELECT hour,complete FROM story_heat_hourly WHERE story_id=${storyId} ORDER BY hour`;
+  const [late] = await sql`SELECT source_id FROM articles WHERE id=${f.ids[0]!.articleId}`;
+  const fetched = (at: Date) => sql`UPDATE sources SET last_ok_at=${at} WHERE id=${late!.source_id}`;
+  const later = (hours: number) => new Date(now.getTime() + hours * 3600000);
+
+  await fetched(later(-3));
+  await snapshotHeat(now);
+  await snapshotHeat(now);
+  assert.deepEqual([...(await marks(f.storyId))], [{ hour: now, complete: false }]);
+  assert.equal((await marks(healthy.storyId)).length, 0, "a story whose sources all answer gets no mark");
+
+  await fetched(now);
+  await snapshotHeat(now);
+  assert.deepEqual([...(await marks(f.storyId))], [{ hour: now, complete: true }], "a second look in the same hour lifts the mark");
+
+  await fetched(later(-3));
+  await snapshotHeat(now);
+  await snapshotHeat(later(2));
+  assert.deepEqual(
+    (await marks(f.storyId)).map((row) => row.complete),
+    [false, false],
+    "no fetch after the first hour: it stays marked",
+  );
+  await sql`UPDATE sources SET last_ok_at=${later(1)} WHERE id IN (SELECT source_id FROM story_signals WHERE story_id=${f.storyId})`;
+  await snapshotHeat(later(2));
+  assert.deepEqual(
+    (await marks(f.storyId)).map((row) => row.complete),
+    [true, true],
+    "fetches after the first hour complete it, and one an hour ago is recent enough for the present",
+  );
+});
+
 // TASK-0932: a date-only report is stored at its day's first moment (00:00 Beijing). For heat it counts from when it was
 // first seen, within that day; the public board re-checks the same clock, so the ranking stays shown. The case sits on the
 // window's edge: stored 73 hours back, first seen 71 hours back, it is in the 72-hour window on both sides.

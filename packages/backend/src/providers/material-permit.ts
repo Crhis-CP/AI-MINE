@@ -70,7 +70,6 @@ export function createMaterialPermit(ports: {
     inputFingerprint: identity,
     async authorize(target: PermitTarget) {
       if (!target.modelKey || !/^[a-f0-9]{64}$/u.test(target.configurationHash)) throw new Error("接入的实际配置未确认");
-      await requireCurrent();
       const versions = ports.permissionVersions ?? (await sourcePermissionVersions(initial.manifest));
       const afterResponse = async () => {
         await requireCurrent();

@@ -11,7 +11,8 @@ import { closeDb, sql } from "@amp/backend/db";
 import { upsertMaterial } from "@amp/backend/content/materials";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { publishArticle, publishArticleTx } from "@amp/backend/publication/publish";
-import { candidates, composeDaily } from "@amp/backend/reports/compose";
+import { composeDaily } from "@amp/backend/reports/compose";
+import { dailyEdition } from "../packages/backend/src/reports/edition.ts";
 
 const T = tag();
 const SOURCE = `test-report-boundary-${T}`;
@@ -73,21 +74,10 @@ test("reports assign delayed and boundary releases to the period readers first s
   const groupedLate = await analyzed("grouped-late", "2020-01-01T23:58:00Z");
   await publishArticle(groupedLate, { now: new Date("2020-01-01T23:58:00Z") }); // ordinary until grouping confirmation
   await sql`UPDATE articles SET grouping_status='complete',grouping_input_revision=revision,selection_adds_value=true,grouped_at = ${new Date("2020-01-01T23:59:50Z")} WHERE id = ${groupedLate}`;
-  const boundary = new Date("2020-01-02T00:00:00Z"); // 08:00 Beijing
-  const previous = new Set((await candidates(new Date("2020-01-01T00:00:00Z"), boundary)).map((c) => c.itemId));
-
-  assert.equal(previous.has(onTime), true);
-  assert.equal(previous.has(groupedBefore), true);
-  for (const id of [delayed, atBoundary, groupedLate]) assert.equal(previous.has(id), false);
-
   await composeDaily("2020-01-02");
   await publishArticle(groupedLate, { now: new Date("2020-01-02T00:00:10Z") });
   const [release] = await sql<{ visible_after: Date }[]>`SELECT visible_after FROM publications WHERE article_id = ${groupedLate}`;
   assert.equal(release!.visible_after.toISOString(), "2020-01-02T00:00:10.000Z");
-  const next = new Set((await candidates(boundary, new Date("2020-01-03T00:00:00Z"))).map((c) => c.itemId));
-  assert.equal(next.has(onTime), false);
-  assert.equal(next.has(groupedBefore), false);
-  for (const id of [delayed, atBoundary, groupedLate]) assert.equal(next.has(id), true);
   await composeDaily("2020-01-03");
   const reports = await sql<{ key: string; content: { sections: Array<{ items: Array<{ itemId: string }> }>; flashes: Array<{ itemId: string }> } }[]>`
     SELECT key, content FROM reports WHERE kind = 'daily' AND key IN ('2020-01-02', '2020-01-03')`;
@@ -147,15 +137,10 @@ for (const lock of ["article", "report snapshot"] as const) {
         WHERE p.article_id = ${id} ORDER BY l.seq DESC LIMIT 1`;
       assert.equal(published!.visible_after.toISOString(), "2020-01-02T00:00:10.000Z");
       assert.equal(published!.visible_at.toISOString(), published!.visible_after.toISOString());
-      const boundary = new Date("2020-01-02T00:00:00Z");
-      assert.equal(
-        (await candidates(new Date("2020-01-01T00:00:00Z"), boundary)).some((c) => c.itemId === id),
-        false,
-      );
-      assert.equal(
-        (await candidates(boundary, new Date("2020-01-03T00:00:00Z"))).some((c) => c.itemId === id),
-        true,
-      );
+      const carried = async (date: string, start: string, end: string) =>
+        (await dailyEdition(date, new Date(start), new Date(end))).entries.some((e) => e.entry.itemId === id);
+      assert.equal(await carried("2020-01-02", "2020-01-01T00:00:00Z", "2020-01-02T00:00:00Z"), false);
+      assert.equal(await carried("2020-01-03", "2020-01-02T00:00:00Z", "2020-01-03T00:00:00Z"), true);
     } finally {
       release.open();
       await Promise.allSettled([holding, publication]);

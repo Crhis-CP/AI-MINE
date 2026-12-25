@@ -8,7 +8,7 @@ import { audit } from "../identity/audit.ts";
 import { promptText, promptVersion } from "../editorial/prompts.ts";
 import {
   RuntimeControlPaused,
-  RuntimeControlStale,
+  RuntimeControlChanged,
   requireRuntimeRunning,
   assertRuntimeControl,
   type RuntimeControlSnapshot,
@@ -78,7 +78,7 @@ export async function runModelConnectionProbe(id: string, options: { transport?:
       { id: string; status: string; attempt_id: string | null; usage: Record<string, unknown> | null }[]
     >`SELECT r.id::text,r.status,coalesce(r.response_attempt_id,(SELECT a.id FROM receipt_attempts a WHERE a.receipt_id=r.id AND a.attempt=r.attempts))::text AS attempt_id,r.usage FROM receipts r WHERE r.purpose='model_connection_test' AND r.subject=${`model-test:${id}`} ORDER BY r.id DESC LIMIT 1`;
     const unknown = receipt && ["unknown", "pending"].includes(receipt.status);
-    const paused = !unknown && (error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale || error instanceof BudgetExceededError);
+    const paused = !unknown && (error instanceof RuntimeControlChanged || error instanceof BudgetExceededError);
     const status = unknown ? "unknown" : paused ? "paused" : "failed";
     const detail = unknown
       ? "调用结果未知，须核对原回执"

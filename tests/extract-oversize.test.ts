@@ -12,6 +12,7 @@ import { getBoss, QUEUES, stopBoss } from "@amp/backend/jobs/queue";
 import { saveRobots } from "../packages/backend/src/acquisition/pacing.ts";
 import { grantDateFixture } from "./source-date-fixture.ts";
 import { textPdf } from "./pdf-fixture.ts";
+import { recordedMaterialWaits } from "../packages/backend/src/enrichment/records.ts";
 import { bodyReadingKey } from "../packages/backend/src/content/body-reading-key.ts";
 import { audit } from "../packages/backend/src/identity/audit.ts";
 import { readSourceDateContext } from "@amp/backend/sources/store";
@@ -278,4 +279,27 @@ test("the existing server sweep resumes a material wait once and respects source
   await sweepUnprocessed();
   assert.ok((await reads()).length > attempted, "a changed reading configuration can resume automatically");
   assert.equal((await sql`SELECT count(*)::int AS n FROM receipts`)[0].n, 0);
+});
+
+test("only the latest complete analysis of an article makes it wait for material", async () => {
+  const { articleId } = await upsertMaterial({ ...material("/judged-later"), excerpt: null, bodyStatus: "unconfirmed" });
+  const judged = (revision: number, relevance: string, output: object) =>
+    sql`INSERT INTO analyses(article_id,input_revision,origin,relevance,output) VALUES(${articleId},${revision},'model',${relevance},${sql.json(output as never)})`;
+  const waits = async () => {
+    const [one, all] = [await recordedMaterialWaits(sql, articleId), await recordedMaterialWaits(sql)];
+    assert.deepEqual(
+      all.filter((w) => w.article_id === articleId),
+      [...one],
+      "asked for one article or for all, the answer is the same",
+    );
+    return one.map((w) => w.input_revision);
+  };
+  await judged(1, "unknown", { prefilter: null, scores: null });
+  assert.deepEqual(await waits(), [1]);
+  await judged(2, "unknown", { prefilter: null });
+  assert.deepEqual(await waits(), [1], "an unfinished analysis changes nothing");
+  await judged(2, "unknown", { prefilter: null, scores: null });
+  assert.deepEqual(await waits(), [2]);
+  await judged(2, "pass", { scores: [1] });
+  assert.deepEqual(await waits(), []);
 });

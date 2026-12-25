@@ -1,8 +1,8 @@
 import { applyPresentationRefresh } from "../admin/content-presentation.ts";
 import { manualProcessingExclusions, beginMaterialGrouping, EDITORIAL_RESUME_PENDING } from "../content/grouping.ts";
-import { audit, previousAuditedCommand } from "../identity/audit.ts";
+import { audit, auditedRequests, previousAuditedCommand } from "../identity/audit.ts";
 import { isModelRouteWaiting, modelRouteWaitSeconds } from "../providers/model-fallback.ts";
-import { RuntimeControlPaused, RuntimeControlStale, runtimeControlSnapshot, assertRuntimeControl } from "../operations/lane-controls.ts";
+import { RuntimeControlChanged, runtimeControlSnapshot, assertRuntimeControl } from "../operations/lane-controls.ts";
 // Content processing: body extraction when the source needs it → analysis → publish → event grouping.
 // Every article reaches the queues through queueProcessing, which records when it was queued, so the
 // safety net only picks up articles nothing is working on and sends those still waiting for a body to
@@ -23,7 +23,7 @@ import { recordedMaterialWaits, readGroupingAnalysis, readEnglishCopy } from "..
 import { captureEventWithdrawal } from "../events/withdrawal-capture.ts";
 import { removeAutomaticDateMembership } from "../events/group.ts";
 import { readSourceDateContext, lockSourceCollectionActive, SourceCollectionPaused } from "../sources/store.ts";
-import { readCurrentSourcePolicy, evaluateSourcePolicy } from "../sources/permission-store.ts";
+import { readCurrentSourcePolicy, refusedUse } from "../sources/permission-store.ts";
 import { bodyReadingKey } from "../content/body-reading-key.ts";
 import { usableSourceText } from "../lib/text.ts";
 import { publishArticle, prepareTranslationRun, englishCopyCandidate, refreshEnglishCopy } from "../publication/publish.ts";
@@ -46,7 +46,7 @@ import {
   recordBodyReread,
   settleShortBody,
 } from "./body-reread.ts";
-import { ensureQueue, QUEUES, shutdownSignal } from "./queue.ts";
+import { QUEUES, shutdownSignal } from "./queue.ts";
 import { enqueueJob as enqueue, work } from "./typed-queue.ts";
 import { SELECTION } from "@amp/industry/selection";
 
@@ -329,8 +329,7 @@ export async function afterFailure(articleId: string, error: unknown, expectedRe
     const message = String(error instanceof Error ? error.message : error).slice(0, 500);
     if (
       isModelRouteWaiting(error) ||
-      error instanceof RuntimeControlPaused ||
-      error instanceof RuntimeControlStale ||
+      error instanceof RuntimeControlChanged ||
       error instanceof ReceiptBusyError ||
       error instanceof BudgetExceededError ||
       !config.modelCallsEnabled
@@ -341,7 +340,7 @@ export async function afterFailure(articleId: string, error: unknown, expectedRe
         ? modelRouteWaitSeconds(error)
         : error instanceof BudgetExceededError
           ? error.retryAfterSeconds
-          : error instanceof ReceiptBusyError || error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale
+          : error instanceof ReceiptBusyError || error instanceof RuntimeControlChanged
             ? 60
             : MODELS_OFF_WAIT_SECONDS;
       const retryAt = new Date(Date.now() + seconds * 1000);
@@ -470,7 +469,7 @@ export async function runTranslationJob(data: { articleId: string; onDemand?: bo
   } catch (error) {
     // A paused lane only postpones the translation. The article is already analysed: afterFailure would set it back
     // to "new" and the sweep would pay for its whole analysis again (TASK-0608).
-    if (error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale)
+    if (error instanceof RuntimeControlChanged)
       return deferTranslation(data.articleId, new Date((clock.now?.() ?? new Date()).getTime() + PAUSE_WAIT_MS), "paused", data.onDemand);
     throw error;
   }
@@ -502,7 +501,7 @@ export async function runEnglishCopyJob(data: { articleId: string }, clock: JobC
     if (outcome === "written" || outcome === "ready") await refreshEnglishCopy(data.articleId);
     return { state: outcome };
   } catch (error) {
-    if (error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale)
+    if (error instanceof RuntimeControlChanged)
       return deferEnglishCopy(data.articleId, new Date((clock.now?.() ?? new Date()).getTime() + PAUSE_WAIT_MS), "paused");
     throw error;
   }
@@ -546,11 +545,9 @@ export async function runAnalysisJob(data: { articleId: string; attemptTag?: str
 }
 
 export async function registerContentJobs(boss: PgBoss, concurrency = Number(process.env.ANALYZE_CONCURRENCY || 6)) {
-  await ensureQueue(QUEUES.translate);
   await work(boss, QUEUES.translate, { localConcurrency: concurrency, pollingIntervalSeconds: 2 }, articleJobLane, (data) =>
     data.english ? runEnglishCopyJob(data) : runTranslationJob(data),
   );
-  await ensureQueue(QUEUES.analyze);
   await work(boss, QUEUES.analyze, { localConcurrency: concurrency, pollingIntervalSeconds: 2 }, articleJobLane, (data) => runAnalysisJob(data));
 }
 
@@ -559,7 +556,6 @@ export async function registerContentJobs(boss: PgBoss, concurrency = Number(pro
  * cannot succeed with the same limit, so it immediately continues on its excerpt ("unconfirmed" body).
  */
 export async function registerExtractionJobs(boss: PgBoss) {
-  await ensureQueue(QUEUES.extractBody);
   await work(boss, QUEUES.extractBody, { localConcurrency: 4, pollingIntervalSeconds: 2 }, articleJobLane, async (data) => {
     const { articleId } = data;
     if (data.presentation) {
@@ -611,7 +607,7 @@ export async function registerExtractionJobs(boss: PgBoss) {
       await queueProcessing(articleId, { step: "analyze" });
       return { state };
     } catch (error) {
-      if (error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale) return afterFailure(articleId, error, inputRevision);
+      if (error instanceof RuntimeControlChanged) return afterFailure(articleId, error, inputRevision);
       if (error instanceof CrawlObsolete) return { state: "obsolete" };
       if (error instanceof CrawlDeferred) {
         const waiting = await recordExtractDeferral(articleId, error, inputRevision);
@@ -654,11 +650,31 @@ async function resumeMaterialWaits(): Promise<number> {
   if (!sourceCollectionEnabled("news")) return 0;
   const control = await runtimeControlSnapshot("news", ["collection"]);
   if (control.paused) return 0;
-  const waits = (await recordedMaterialWaits(sql)).sort((a, b) => (a.article_id < b.article_id ? -1 : a.article_id > b.article_id ? 1 : 0));
-  const batch = [...waits.filter((w) => w.article_id > bodyResumeCursor), ...waits.filter((w) => w.article_id <= bodyResumeCursor)].slice(0, 500);
+  const recorded = await recordedMaterialWaits(sql);
+  const waits = await sql<{ article_id: string; input_revision: number; source_id: string; url: string }[]>`
+    SELECT a.id AS article_id,a.revision AS input_revision,a.source_id,a.url
+    FROM unnest(${recorded.map((w) => w.article_id)}::text[],${recorded.map((w) => w.input_revision)}::int[]) w(id,revision)
+    JOIN articles a ON a.id=w.id AND a.revision=w.revision
+    WHERE a.processing_state='analyzed' AND a.body_status<>'ok' ORDER BY (a.id>${bodyResumeCursor}) DESC,a.id LIMIT 500`;
+  const read = await auditedRequests(
+    "worker",
+    "content.body-read",
+    waits.map((w) => `content:${w.article_id}`),
+  );
+  const origins = new Map<string, { config: Record<string, unknown>; permissionVersion: number } | null>();
   let resumed = 0;
-  for (const wait of batch) {
+  for (const wait of waits) {
     bodyResumeCursor = wait.article_id;
+    if (!origins.has(wait.source_id)) {
+      const source = await readSourceDateContext(wait.source_id),
+        permission = await readCurrentSourcePolicy(wait.source_id);
+      origins.set(wait.source_id, source && permission ? { config: source.config, permissionVersion: permission.permission_version } : null);
+    }
+    const origin = origins.get(wait.source_id);
+    // Most waits were read under these very conditions already; the transaction below judges the rest again, under its locks.
+    if (!origin) continue;
+    const article = { id: wait.article_id, revision: wait.input_revision, url: wait.url };
+    if (read.has(bodyReadingKey(article, origin.config, origin.permissionVersion))) continue;
     try {
       resumed += await sql.begin(async (tx) => {
         await tx`SET LOCAL statement_timeout='2s'`;
@@ -696,20 +712,7 @@ async function resumeMaterialWaits(): Promise<number> {
           return 0;
         const permission = await readCurrentSourcePolicy(source.id, tx);
         if (!permission) return 0;
-        for (const capability of ["fetch", "store_metadata", "process_locally", "store_fulltext"] as const) {
-          const allowed = await evaluateSourcePolicy(
-            {
-              source_id: source.id,
-              expected_permission_version: permission.permission_version,
-              lane: "news",
-              capability,
-              resource: { url: current.url, document_type: source.config.policyProfile?.identity?.documentType?.value ?? null, attachment: false },
-            },
-            undefined,
-            tx,
-          );
-          if (allowed.decision !== "allow") return 0;
-        }
+        if (await refusedUse(newsUse(source, permission, current.url), REREAD_USES, tx)) return 0;
         if (!(await recordedMaterialWaits(tx, wait.article_id)).some((w) => w.input_revision === current.revision)) return 0;
         const requestId = bodyReadingKey({ id: wait.article_id, revision: current.revision, url: current.url }, source.config, permission.permission_version);
         const target = `content:${wait.article_id}`,
@@ -723,32 +726,27 @@ async function resumeMaterialWaits(): Promise<number> {
       });
     } catch (error) {
       if (error instanceof SourceCollectionPaused) continue;
-      if (error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale) break;
+      if (error instanceof RuntimeControlChanged) break;
       throw error;
     }
   }
   return resumed;
 }
 
-/** A scheduled read needs what a material resume needs: fetching, storing and processing the page under the current permission. */
-async function rereadPermitted(tx: Db, source: NonNullable<Awaited<ReturnType<typeof readSourceDateContext>>>, url: string): Promise<boolean> {
+type NewsSource = NonNullable<Awaited<ReturnType<typeof readSourceDateContext>>>;
+const newsUse = (source: NewsSource, permission: { permission_version: number }, url: string) => ({
+  id: source.id,
+  lane: "news" as const,
+  permissionVersion: permission.permission_version,
+  urls: [url],
+  documentType: source.config.policyProfile?.identity?.documentType?.value ?? null,
+});
+/** What reading a page again takes: fetching, storing and processing it under the current permission. */
+const REREAD_USES = ["fetch", "store_metadata", "process_locally", "store_fulltext"] as const;
+async function rereadPermitted(tx: Db, source: NewsSource, url: string): Promise<boolean> {
   const permission = await readCurrentSourcePolicy(source.id, tx);
   if (!permission) return false;
-  for (const capability of ["fetch", "store_metadata", "process_locally", "store_fulltext"] as const) {
-    const allowed = await evaluateSourcePolicy(
-      {
-        source_id: source.id,
-        expected_permission_version: permission.permission_version,
-        lane: "news",
-        capability,
-        resource: { url, document_type: source.config.policyProfile?.identity?.documentType?.value ?? null, attachment: false },
-      },
-      undefined,
-      tx,
-    );
-    if (allowed.decision !== "allow") return false;
-  }
-  return true;
+  return !(await refusedUse(newsUse(source, permission, url), REREAD_USES, tx));
 }
 /**
  * Scheduled body reads that came due (TASK-0598, jobs/body-reread.ts): each read is recorded, then queued at low
@@ -806,7 +804,7 @@ async function resumeBodyRereads(): Promise<number> {
           WHERE id=${id} AND processing_state='analyzed' AND processing_error LIKE ${`${BODY_REREAD_NOTE}%`}`;
         continue;
       }
-      if (error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale) break;
+      if (error instanceof RuntimeControlChanged) break;
       throw error;
     }
   }
@@ -848,20 +846,7 @@ async function resumeEditorialSources(): Promise<number> {
         if (await articleWithdrawalHeld(tx, candidate.id, null, null)) return dismiss();
         const permission = await readCurrentSourcePolicy(source.id, tx);
         if (!permission) return 0;
-        for (const capability of ["process_locally", "external_model"] as const) {
-          const allowed = await evaluateSourcePolicy(
-            {
-              source_id: source.id,
-              expected_permission_version: permission.permission_version,
-              lane: "news",
-              capability,
-              resource: { url: material.url, document_type: source.config.policyProfile?.identity?.documentType?.value ?? null, attachment: false },
-            },
-            undefined,
-            tx,
-          );
-          if (allowed.decision !== "allow") return 0;
-        }
+        if (await refusedUse(newsUse(source, permission, material.url), ["process_locally", "external_model"], tx)) return 0;
         if ((await removeAutomaticDateMembership(candidate.id, tx)) === null) return dismiss();
         await beginMaterialGrouping(candidate.id, material.revision, true, tx);
         await resetMaterialProcessing(candidate.id, false, tx);
@@ -880,7 +865,7 @@ async function resumeEditorialSources(): Promise<number> {
       });
     } catch (error) {
       if (error instanceof SourceCollectionPaused) continue;
-      if (error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale) break;
+      if (error instanceof RuntimeControlChanged) break;
       throw error;
     }
   }

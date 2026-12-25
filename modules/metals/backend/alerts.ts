@@ -10,26 +10,11 @@ const clip = (text: string) => [...text].slice(0, 200).join("");
 const beijingStamp = (at: Date | string | number) => `${monthDay(beijingDate(at))} ${beijingTime(at)}`;
 const METALS_WHERE = "看 job_runs 里 metals.prices 的运行记录，或在 worker 容器里跑 scripts/metal-prices-check.ts";
 
-/** The price page's own read: a period past its registered stale window, a 暂缺 quote, or a table that cannot be read. */
+/** The price page's own read: a period past its registered stale window or a 暂缺 quote. A table that cannot be read throws. */
 async function metalPageFindings(now: number): Promise<Finding[]> {
   if (!collecting()) return [];
   const { readMetalPriceRuns } = await import("@amp/backend/operations/metal-price-runs");
-  let prices: Awaited<ReturnType<typeof loadMetalPrices>>;
-  try {
-    prices = await loadMetalPrices(new Date(now));
-  } catch (error) {
-    return [
-      {
-        key: "metals.table",
-        level: "now",
-        title: "金属价格表读不出来",
-        impact: "读者打开金属价格页会看到“价格数据暂时无法读取”",
-        heals: "不会拿别的数字填上",
-        action: "转给 AI 处理",
-        detail: clip(error instanceof Error ? error.message : String(error)),
-      },
-    ];
-  }
+  const prices = await loadMetalPrices(new Date(now));
   const out: Finding[] = [];
   const aged = prices.sources.filter((source) => source.status === "stale");
   const checks = aged.length ? await readMetalPriceRuns(new Date(now)) : null;

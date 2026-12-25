@@ -7,6 +7,10 @@ import { dailyUrl, itemUrl, siteUrl } from "./links.ts";
 import { SITE, withSubject } from "@amp/industry/site";
 import { isValidDate, isoWeekRange } from "@amp/contracts/time";
 import { fetchItemsByIds, fetchMachineReportItems } from "./items.ts";
+import { originalPostReadVersion } from "../lib/original-post-admission.ts";
+import { readWatermark } from "./report-group-reading.ts";
+import { watermarkCache } from "./watermark-cache.ts";
+import { reportNotWithdrawn } from "./withdrawals.ts";
 
 const PUBLIC_CORRECTION_REASONS = new Set([
   "引用报道已更正，本期内容随之更新。",
@@ -50,7 +54,7 @@ export function isPublicReportKey(kind: ReportKind, key: string) {
 /** Same published report DTO, bounded to its existing public fields; no generation or cached citation qualification. */
 export async function machineReport(kind: ReportKind, key = "latest") {
   if (!isPublicReportKey(kind, key)) return null;
-  const selectedKey = key === "latest" ? (await reportIndexRows(kind, 1))[0]?.key : key;
+  const selectedKey = key === "latest" ? (await publicReportKeys(kind, 1))[0]?.key : key;
   if (!selectedKey) return null;
   const report = await loadReport(kind, selectedKey, true);
   if (!report) return null;
@@ -127,19 +131,16 @@ async function availability(ids: string[], machine = false): Promise<Map<string,
   }
   return out;
 }
-/** Directory/feed metadata only: citation summaries and full report prose stay in the detail read. */
-async function reportIndexRows(kind: ReportKind, limit: number) {
-  return (await readReportIndex(kind, limit)).rows;
-}
 
 /**
- * The directory rows and the current availability of every item they cite, read once. Missing projections are
- * unconfirmed and therefore unavailable, like explicitly withdrawn ones.
+ * The newest issues of a kind for directories and feeds, with the cited items that are no longer public (`gone`). A
+ * missing projection is unconfirmed and therefore gone, like an explicitly withdrawn one. Every source of synthesized
+ * prose must still be public, including flashes and later citations, so `gone` covers every citation of the issues listed.
  */
-async function readReportIndex(kind: ReportKind, limit: number) {
+export async function reportIndex(kind: ReportKind, limit: number) {
   const rows = await sql<{ key: string; content: Record<string, any>; generated_at: Date }[]>`
     SELECT key,content,generated_at FROM reports r WHERE kind=${kind}
-      AND NOT EXISTS(SELECT 1 FROM publication.withdrawal_targets w WHERE w.active AND w.lane='news' AND w.target_type='report' AND w.target_key=r.kind||':'||r.key)
+      AND ${reportNotWithdrawn()}
     ORDER BY key DESC LIMIT ${limit}`;
   const cited = [
     ...new Set(
@@ -151,7 +152,10 @@ async function readReportIndex(kind: ReportKind, limit: number) {
     ),
   ];
   const current = await availability(cited);
-  return { rows: rows.map((r) => ({ ...r, content: currentReportContent(r.content, current) })), cited, current };
+  return {
+    rows: rows.map((r) => ({ ...r, content: currentReportContent(r.content, current) })),
+    gone: new Set(cited.filter((id) => !current.get(id)?.available)),
+  };
 }
 
 /**
@@ -279,15 +283,15 @@ function readingMinutes(text: string): number {
 
 async function neighbors(kind: ReportKind, key: string): Promise<{ prev: string | null; next: string | null }> {
   const [row] = await sql<{ prev: string | null; next: string | null }[]>`
-    SELECT (SELECT key FROM reports r WHERE kind = ${kind} AND key < ${key} AND NOT EXISTS(SELECT 1 FROM publication.withdrawal_targets w WHERE w.active AND w.lane='news' AND w.target_type='report' AND w.target_key=r.kind||':'||r.key) ORDER BY key DESC LIMIT 1) AS prev,
-      (SELECT key FROM reports r WHERE kind = ${kind} AND key > ${key} AND NOT EXISTS(SELECT 1 FROM publication.withdrawal_targets w WHERE w.active AND w.lane='news' AND w.target_type='report' AND w.target_key=r.kind||':'||r.key) ORDER BY key ASC LIMIT 1) AS next`;
+    SELECT (SELECT key FROM reports r WHERE kind = ${kind} AND key < ${key} AND ${reportNotWithdrawn()} ORDER BY key DESC LIMIT 1) AS prev,
+      (SELECT key FROM reports r WHERE kind = ${kind} AND key > ${key} AND ${reportNotWithdrawn()} ORDER BY key ASC LIMIT 1) AS next`;
   return { prev: row?.prev ?? null, next: row?.next ?? null };
 }
 
 export async function loadReport(kind: ReportKind, key: string, machine = false): Promise<ReportDetail | null> {
   const [r] = await sql<
     ReportRow[]
-  >`SELECT kind, key, window_start, window_end, content, generated_at, revision, first_published_at, last_revised_at FROM reports r WHERE kind = ${kind} AND key = ${key} AND NOT EXISTS(SELECT 1 FROM publication.withdrawal_targets w WHERE w.active AND w.lane='news' AND w.target_type='report' AND w.target_key=r.kind||':'||r.key)`;
+  >`SELECT kind, key, window_start, window_end, content, generated_at, revision, first_published_at, last_revised_at FROM reports r WHERE kind = ${kind} AND key = ${key} AND ${reportNotWithdrawn()}`;
   if (!r) return null;
   const c = r.content;
   const allCitations = reportCitations(c);
@@ -367,25 +371,24 @@ export async function loadReport(kind: ReportKind, key: string, machine = false)
   };
 }
 
-/**
- * The newest 400 issues of a kind with their withdrawn headline candidates. Every archive, navigation
- * and feed of that kind reads this; it is rebuilt at most once a minute per process (a new issue or a
- * withdrawal shows within a minute, like the pages' own caches).
- */
 const INDEX_LIMIT = 400;
-export async function reportIndex(kind: ReportKind) {
-  // A failed current qualification must never fall back to a directory with withdrawn prose. Every source of synthesized
-  // prose must still be public, including flashes and later citations; `gone` comes from the same availability read as
-  // the rewritten content, so each cited item is hydrated once, not twice.
-  const { rows, cited, current } = await readReportIndex(kind, INDEX_LIMIT);
-  return { rows, gone: new Set(cited.filter((id) => !current.get(id)?.available)) };
+/**
+ * The keys, titles and counts every archive, issue page and month menu of a kind shows. A new issue, a correction or a
+ * withdrawal moves the news watermark and shows on the next read; only a permission that ends by the clock waits out the minute.
+ */
+const directories = watermarkCache<readonly ReportIndexEntry[]>({ watermark: readWatermark, ttlMs: 60_000, maxEntries: 3, maxRows: 3 * INDEX_LIMIT });
+
+/** The newest 400 issues of a kind. */
+export function listReports(kind: ReportKind): Promise<readonly ReportIndexEntry[]> {
+  return directories.read(originalPostReadVersion(kind), new Date(), sql, async () => {
+    const value = await readDirectory(kind);
+    return { value, rows: value.length };
+  });
 }
 
-export async function listReports(kind: ReportKind, limit = INDEX_LIMIT): Promise<ReportIndexEntry[]> {
-  const index = await reportIndex(kind);
-  const rows = index.rows.slice(0, limit);
+async function readDirectory(kind: ReportKind): Promise<ReportIndexEntry[]> {
+  const { rows, gone } = await reportIndex(kind, INDEX_LIMIT);
   const shape = kind === "daily" ? "daily" : "periodic";
-  const gone = index.gone;
   return rows.map((r) => {
     const items =
       kind === "daily" ? (r.content.sections ?? []).flatMap((s: any) => s.items ?? []) : (r.content.themes ?? []).flatMap((t: any) => t.storyRefs ?? []);
@@ -405,9 +408,7 @@ export async function listReports(kind: ReportKind, limit = INDEX_LIMIT): Promis
 const attribution = (url: string) => ({ name: SITE.name, url });
 
 export async function v1Dailies(limit: number) {
-  const index = await reportIndex("daily");
-  const rows = index.rows.slice(0, limit);
-  const gone = index.gone;
+  const { rows, gone } = await reportIndex("daily", limit);
   const items = rows.map((r) => {
     const url = dailyUrl(r.key);
     return {
@@ -422,7 +423,7 @@ export async function v1Dailies(limit: number) {
 }
 
 export async function v1Daily(date: string | "latest") {
-  const key = date === "latest" ? (await reportIndexRows("daily", 1))[0]?.key : date;
+  const key = date === "latest" ? (await publicReportKeys("daily", 1))[0]?.key : date;
   const report = key ? await loadReport("daily", key, true) : null;
   if (!report) return null;
   const url = dailyUrl(report.key);
@@ -460,7 +461,7 @@ export async function v1Daily(date: string | "latest") {
   };
 }
 
-export function reportNavigation(kind: ReportKind, index: ReportIndexEntry[], key: string): ReportNavigationEntry[] {
+export function reportNavigation(kind: ReportKind, index: readonly ReportIndexEntry[], key: string): ReportNavigationEntry[] {
   const at = index.findIndex((e) => e.key === key);
   return index.map((entry, n) => ({
     key: entry.key,
@@ -476,9 +477,7 @@ export async function loadReportMonth(kind: ReportKind, month: string) {
   return (await listReports(kind)).filter((e) => e.key.startsWith(month)).map(({ key, title }) => ({ key, title }));
 }
 
-/** Cursor directory metadata; report prose is separately requalified by machineReport. */
-export async function publicReportKeys(kind: ReportKind): Promise<Array<{ key: string }>> {
-  return sql<
-    { key: string }[]
-  >`SELECT key FROM reports r WHERE kind=${kind} AND NOT EXISTS(SELECT 1 FROM publication.withdrawal_targets w WHERE w.active AND w.lane='news' AND w.target_type='report' AND w.target_key=r.kind||':'||r.key) ORDER BY key DESC`;
+/** The keys of the public issues, newest first (the `limit` newest); report prose is separately requalified by machineReport. */
+export async function publicReportKeys(kind: ReportKind, limit: number | null = null): Promise<Array<{ key: string }>> {
+  return sql<{ key: string }[]>`SELECT key FROM reports r WHERE kind=${kind} AND ${reportNotWithdrawn()} ORDER BY key DESC LIMIT ${limit}`;
 }

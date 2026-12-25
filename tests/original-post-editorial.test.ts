@@ -11,7 +11,7 @@ import { stopBoss, shutdownSignal } from "@amp/backend/jobs/queue";
 import { normalizeAnalysis, runSelectionPrefilter, runSelectionScores } from "@amp/backend/editorial/analyze";
 import { buildScoreInput } from "@amp/backend/editorial/analysis-requests";
 import { PROMPT_VERSIONS } from "@amp/backend/editorial/analysis-versions";
-import { analyzeArticle, runAnalysis } from "@amp/backend/editorial/analyze-article";
+import { analyzeArticle } from "@amp/backend/editorial/analyze-article";
 import { prepareEvaluationInput } from "@amp/backend/editorial/evaluation-input";
 import { firstInputImage, loadAnalyzeInput } from "../packages/backend/src/editorial/input.ts";
 import { withXArticle } from "../packages/backend/src/lib/text.ts";
@@ -125,7 +125,7 @@ test("ordinary missing bodies still wait before payment; optional post never fil
   assert.equal(Object.hasOwn(input, "xPost"), false);
   assert.equal(Object.hasOwn(translateInputOf(input), "mainText"), false);
   const start = requests.length;
-  assert.equal(normalizeAnalysis(await runAnalysis(input)).relevance, "unknown");
+  assert.equal((await analyzeArticle(id))!.output!.relevance, "unknown");
   assert.equal(requests.length, start);
   assert.equal(evaluationInputFingerprint(input), evaluationInputFingerprint({ ...input, xPost: null }));
   assert.equal(prefilterUser(input), prefilterUser({ ...input, xPost: null }));
@@ -148,7 +148,6 @@ test("closed admission blocks empty/link cached requests and evaluations but pre
     await assert.rejects(prepareEvaluationInput(input), /准入/);
     await assert.rejects(runSelectionPrefilter(input), /准入/);
     await assert.rejects(runSelectionScores(input), /准入/);
-    assert.equal(normalizeAnalysis(await runAnalysis(input, { stages: "selection" })).relevance, "unknown");
     score = 20;
     const low = await material("gate-short-low", post("铜矿投产。"));
     assert.equal((await analyzeArticle(low))!.output!.relevance, "unknown");
@@ -200,18 +199,12 @@ test("short Chinese is verbatim only in summarize; high score still understands;
       result = (await analyzeArticle(id))!;
     assert.equal((await sql`SELECT output->>'writer' AS kind FROM analyses WHERE id=${result.analysisId!}`)[0].kind, writer);
     if (writer === "summarize") {
-      const [saved] = await sql`SELECT summary_zh,output,receipt_ids FROM analyses WHERE id=${result.analysisId!}`;
+      const [saved] = await sql`SELECT summary_zh,output FROM analyses WHERE id=${result.analysisId!}`;
       assert.equal(saved.summary_zh, "合成项目进展摘要。");
       assert.equal(saved.output.postSummaryKind, "summary");
-      assert.equal(saved.output.postTranslation.textZh, "合成主帖中文译文。");
-      assert.equal(saved.output.postTranslation.inputRevision, 1);
-      assert.ok(saved.receipt_ids.includes(saved.output.postTranslation.receiptId));
-      assert.ok(
-        requests
-          .slice(start)
-          .find((request) => request.step === "summarize")!
-          .user.includes("summary_zh: <简洁中文导读>"),
-      );
+      assert.ok(!JSON.stringify(saved.output).includes("合成主帖中文译文"), "the full translated copy stays in the receipt");
+      const asked = requests.slice(start).find((request) => request.step === "summarize")!.user;
+      assert.ok(asked.includes("summary_zh: <简洁中文导读>") && asked.includes("body_zh:"));
       const prior = (await readCurrentSourcePolicy(source))!;
       await saveSourcePolicy(
         source,
@@ -225,9 +218,8 @@ test("short Chinese is verbatim only in summarize; high score still understands;
       try {
         const requestStart = requests.length;
         const restricted = (await analyzeArticle(id))!;
-        const [copy] = await sql`SELECT summary_zh,output FROM analyses WHERE id=${restricted.analysisId!}`;
+        const [copy] = await sql`SELECT summary_zh FROM analyses WHERE id=${restricted.analysisId!}`;
         assert.equal(copy.summary_zh, "合成项目进展摘要。");
-        assert.equal(copy.output.postTranslation, undefined, "a summary grant does not permit saving a full translated copy");
         const requested = requests.slice(requestStart).filter((request) => request.step === "summarize");
         assert.equal(requested.length, 1);
         assert.ok(requested[0]!.user.includes("不是全文翻译"));
@@ -308,8 +300,8 @@ test("all model consumers distinguish quoted authors and acquired long text; ver
     current: () => loadAnalyzeInput(id),
     articles: [acquired],
   });
-  const selection = await runAnalysis(acquired, { stages: "selection", newsPermit });
-  assert.equal(selection.writing, null);
-  assert.equal(selection.structure, null);
-  assert.equal(normalizeAnalysis(selection).relevance, "pass", "selection-only evaluation retains its prior score-only normalization");
+  const prefilter = await runSelectionPrefilter(acquired, { newsPermit });
+  const scores = await runSelectionScores(acquired, { newsPermit });
+  const selection = normalizeAnalysis({ prefilter, scores, writing: null, structure: null });
+  assert.equal(selection.relevance, "pass", "selection-only evaluation retains its prior score-only normalization");
 });

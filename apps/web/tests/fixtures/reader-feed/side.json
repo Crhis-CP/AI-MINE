@@ -53,41 +53,45 @@
     "total": 0,
     "has_more": false
   },
-  "/api/site/items/fx-feed-23": {
-    "id": "fx-feed-23",
-    "x": {
-      "authorName": "Codelco",
-      "handle": "codelco",
-      "avatarUrl": "/media/fx-avatar.jpg",
-      "avatarSrcSet": "/media/fx-avatar.jpg 1x",
-      "quoted": {
-        "authorName": "Ministerio de Minería",
-        "handle": "mineriacl",
-        "text": "La producción subirá.",
-        "translation": "产量将上升。",
-        "url": "https://x.com/mineriacl/status/1"
-      },
-      "media": [
-        {
-          "kind": "image",
-          "url": "/media/fx-a.jpg",
-          "fullUrl": "/media/fx-a-full.jpg",
-          "width": 800,
-          "height": 600,
-          "alt": "矿区",
-          "poster": null,
-          "srcSet": "/media/fx-a.jpg 800w"
-        },
-        {
-          "kind": "video",
-          "url": "https://video.example/fx.mp4",
-          "width": null,
-          "height": null,
-          "alt": null,
-          "poster": null
+  "/api/site/items/saved": {
+    "items": [
+      {
+        "id": "fx-feed-23",
+        "x": {
+          "authorName": "Codelco",
+          "handle": "codelco",
+          "avatarUrl": "/media/fx-avatar.jpg",
+          "avatarSrcSet": "/media/fx-avatar.jpg 1x",
+          "quoted": {
+            "authorName": "Ministerio de Minería",
+            "handle": "mineriacl",
+            "text": "La producción subirá.",
+            "translation": "产量将上升。"
+          },
+          "media": [
+            {
+              "kind": "image",
+              "url": "/media/fx-a.jpg",
+              "fullUrl": "/media/fx-a-full.jpg",
+              "width": 800,
+              "height": 600,
+              "alt": "矿区",
+              "poster": null,
+              "srcSet": "/media/fx-a.jpg 800w"
+            },
+            {
+              "kind": "video",
+              "url": "https://video.example/fx.mp4",
+              "width": null,
+              "height": null,
+              "alt": null,
+              "poster": null
+            }
+          ]
         }
-      ]
-    }
+      }
+    ],
+    "unavailableIds": []
   },
   "/api/site/jurisdictions": [
     {

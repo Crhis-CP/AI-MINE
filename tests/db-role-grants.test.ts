@@ -158,14 +158,14 @@ test("seven real logins enforce grants, install worker-owned queues and round-tr
     import { initializeDb,closeDb } from '@amp/backend/db';
     import { enqueue,stopBoss,QUEUES,QueueUnavailableError } from '@amp/backend/jobs/queue';
     await initializeDb('private-api');
-    try { assert.ok(await enqueue(QUEUES.fetchSource,{fixture:true}));await assert.rejects(enqueue('fixture.missing',{}),e=>e instanceof QueueUnavailableError); }
+    try { assert.ok(await enqueue(QUEUES.mpCheck,{fixture:true}));await assert.rejects(enqueue('fixture.missing',{}),e=>e instanceof QueueUnavailableError); }
     finally { await stopBoss();await closeDb(); }
   `,
     ],
     privateEnv,
   );
   await denied(s.private_ops, "CREATE TABLE pgboss.blocked (id int)");
-  assert.equal((await s.private_ops`SELECT count(*)::int AS n FROM pgboss.job WHERE name='sources.fetch'`)[0].n, 1);
+  assert.equal((await s.private_ops`SELECT count(*)::int AS n FROM pgboss.job WHERE name='sources.mp'`)[0].n, 1);
   await s.worker`CREATE TABLE pgboss.queue_stats_20990101 PARTITION OF pgboss.queue_stats FOR VALUES FROM ('2099-01-01 00:00:00+00') TO ('2099-01-02 00:00:00+00')`;
   await s.worker`CREATE SEQUENCE pgboss.fixture_sequence`;
   await s.private_ops`INSERT INTO pgboss.queue_stats (name,captured_on) VALUES ('fixture.future','2099-01-01 00:00:00+00')`;

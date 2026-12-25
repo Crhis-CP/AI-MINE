@@ -6,7 +6,7 @@ import { registerSourceTargets } from "./routes/admin-source-targets.ts";
 import { registerVisitBeacon, registerVisitOverview } from "./routes/visits.ts";
 import { registerAdminModelFallback } from "./routes/admin-model-fallback.ts";
 
-import Fastify, { type FastifyInstance } from "fastify";
+import Fastify, { type FastifyInstance, LogController } from "fastify";
 import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
 import { randomUUID } from "node:crypto";
 import { OAUTH_PROBE_PATHS, resolveRedirect } from "@amp/contracts/http-policy";
@@ -42,7 +42,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
     logger: { level: process.env.LOG_LEVEL || "info", redact: ["req.headers.authorization", "req.headers.cookie"] },
     // Access logs never record query strings (tokens, actors).
-    disableRequestLogging: true,
+    logController: new LogController({ disableRequestLogging: true }),
     trustProxy: true,
     genReqId: () => randomUUID(),
     // What takes more says so itself (feedback pictures, LARGE_BODY).
@@ -102,6 +102,8 @@ export async function buildApp(): Promise<FastifyInstance> {
   // Central public redirect table (shared with the web server); never bypasses the private host guard.
   app.addHook("onRequest", async (req, reply) => {
     const raw = req.raw.url ?? "/";
+    // PostgreSQL cannot hold a zero byte: only an address made up by hand has one.
+    if (raw.includes("%00")) throw Object.assign(new Error("zero byte in the address"), { statusCode: 400 });
     const qi = raw.indexOf("?");
     const pathname = qi >= 0 ? raw.slice(0, qi) : raw;
     const search = qi >= 0 ? raw.slice(qi) : "";

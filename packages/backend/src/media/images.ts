@@ -1,81 +1,30 @@
-// Image fetch, resize and cache, shared by the signed image proxy and the vision analysis: a (mode, url)
-// is fetched once through the egress route and both get the same file.
+// The picture an analysis is given: fetched once through the egress route, reduced to one size and kept on disk.
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { config } from "../config.ts";
 import { guardedFetch, type GuardedResponse } from "../lib/http-fetch.ts";
-
-import { IMAGE_WIDTHS } from "./renditions.ts";
 import { pictures } from "./sharp.ts";
 
 const CACHE_DIR = path.join(config.dataDir, "imgcache");
-const ORIGINAL_TTL_MS = 60_000;
-const ORIGINAL_MAX_BYTES = 32 * 1024 * 1024;
-const ORIGINAL_MAX_ENTRIES = 32;
-const recentOriginals = new Map<string, { value: GuardedResponse; until: number }>();
-let originalBytes = 0;
+const WIDTH = 720;
 const inflight = new Map<string, Promise<{ body: Buffer; type: string }>>();
-const originals = new Map<string, Promise<GuardedResponse>>();
 const failures = new Map<string, { until: number; error: unknown }>();
 
-// Responsive candidates and a later lightbox can request the same source in successive turns.
-// Keep at most 32 MiB / 32 originals for one minute as well as sharing in-flight downloads.
-function pruneOriginals(now: number): void {
-  for (const [url, entry] of recentOriginals) {
-    if (entry.until <= now) {
-      originalBytes -= entry.value.body.length;
-      recentOriginals.delete(url);
-    }
-  }
-}
-
-function rememberOriginal(url: string, value: GuardedResponse): void {
-  const now = Date.now();
-  pruneOriginals(now);
-  if (value.body.length > ORIGINAL_MAX_BYTES) return;
-  while (recentOriginals.size >= ORIGINAL_MAX_ENTRIES || originalBytes + value.body.length > ORIGINAL_MAX_BYTES) {
-    const first = recentOriginals.keys().next().value!;
-    originalBytes -= recentOriginals.get(first)!.value.body.length;
-    recentOriginals.delete(first);
-  }
-  recentOriginals.set(url, { value, until: now + ORIGINAL_TTL_MS });
-  originalBytes += value.body.length;
-}
-function original(url: string): Promise<GuardedResponse> {
-  pruneOriginals(Date.now());
-  const recent = recentOriginals.get(url);
-  if (recent) {
-    recentOriginals.delete(url);
-    recentOriginals.set(url, recent);
-    return Promise.resolve(recent.value);
-  }
+/** A failed download is not tried again for a minute. */
+async function original(url: string): Promise<GuardedResponse> {
   const failed = failures.get(url);
-  if (failed && failed.until > Date.now()) return Promise.reject(failed.error);
+  if (failed && failed.until > Date.now()) throw failed.error;
   failures.delete(url);
-  let job = originals.get(url);
-  if (!job) {
-    job = fetchOriginal(url)
-      .then((res) => {
-        rememberOriginal(url, res);
-        return res;
-      })
-      .catch((error: unknown) => {
-        // A failed original is not refetched for a minute; this also coalesces failures across signed modes.
-        failures.set(url, { until: Date.now() + 60_000, error });
-        if (failures.size > 512) failures.delete(failures.keys().next().value!);
-        throw error;
-      })
-      .finally(() => originals.delete(url));
-    originals.set(url, job);
+  try {
+    const res = await guardedFetch(url, { timeoutMs: 20_000, maxBytes: 15 * 1024 * 1024, headers: { accept: "image/avif,image/webp,image/*,*/*;q=0.8" } });
+    if (res.status !== 200) throw new Error(`upstream ${res.status}`);
+    return res;
+  } catch (error) {
+    failures.set(url, { until: Date.now() + 60_000, error });
+    if (failures.size > 512) failures.delete(failures.keys().next().value!);
+    throw error;
   }
-  return job;
-}
-
-async function fetchOriginal(url: string): Promise<GuardedResponse> {
-  const res = await guardedFetch(url, { timeoutMs: 20_000, maxBytes: 15 * 1024 * 1024, headers: { accept: "image/avif,image/webp,image/*,*/*;q=0.8" } });
-  if (res.status !== 200) throw new Error(`upstream ${res.status}`);
-  return res;
 }
 
 /**
@@ -117,24 +66,20 @@ function decodeIco(buf: Buffer): Buffer | { raw: Buffer; width: number; height: 
   return null;
 }
 
-/** The cached rendition of an image for a mode, fetched and resized on first use. */
-export function produceImage(url: string, mode: string): Promise<{ body: Buffer; type: string }> {
-  const key = `${mode}|${url}`;
-  let job = inflight.get(key);
+/** The reduced picture, fetched and resized on first use. */
+export function produceImage(url: string): Promise<{ body: Buffer; type: string }> {
+  let job = inflight.get(url);
   if (!job) {
-    job = produce(url, mode).finally(() => inflight.delete(key));
-    inflight.set(key, job);
+    job = produce(url).finally(() => inflight.delete(url));
+    inflight.set(url, job);
   }
   return job;
 }
 
-function cacheFile(url: string, mode: string): string {
-  const key = createHash("sha256").update(`${mode}|${url}`).digest("hex");
-  return path.join(CACHE_DIR, key.slice(0, 2), key);
-}
-
-async function produce(url: string, mode: string): Promise<{ body: Buffer; type: string }> {
-  const file = cacheFile(url, mode);
+async function produce(url: string): Promise<{ body: Buffer; type: string }> {
+  // "thumb" named this size when there were several; the files already on disk are found by it.
+  const key = createHash("sha256").update(`thumb|${url}`).digest("hex");
+  const file = path.join(CACHE_DIR, key.slice(0, 2), key);
   try {
     const [body, meta] = await Promise.all([readFile(file), readFile(`${file}.type`, "utf8")]);
     return { body, type: meta };
@@ -142,37 +87,34 @@ async function produce(url: string, mode: string): Promise<{ body: Buffer; type:
     // not cached
   }
   const res = await original(url);
-  const image = await resizeImage(res.body, res.headers.get("content-type") ?? "", mode);
+  const image = await resizeImage(res.body, res.headers.get("content-type") ?? "");
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, image.body);
   await writeFile(`${file}.type`, image.type);
   return image;
 }
 
-/** Deterministic output for a signed rendition: the request's Accept header never changes the bytes. */
-export async function resizeImage(body: Buffer, upstreamType: string, mode: string): Promise<{ body: Buffer; type: string }> {
+export async function resizeImage(body: Buffer, upstreamType: string): Promise<{ body: Buffer; type: string }> {
   const ico = decodeIco(body);
   if (!upstreamType.startsWith("image/") && !ico) throw new Error("upstream is not an image");
   const type = ico ? "image/png" : upstreamType.split(";")[0]!;
   if (/icon$/.test(type) && !ico) throw new Error("unreadable icon");
-  const avatar = mode === "avatar" || mode.startsWith("avatar-");
-  const width = IMAGE_WIDTHS[mode as keyof typeof IMAGE_WIDTHS] ?? 1600;
   const raw = ico && !Buffer.isBuffer(ico) ? { raw: { width: ico.width, height: ico.height, channels: 4 as const } } : {};
   const input = ico && !Buffer.isBuffer(ico) ? ico.raw : (ico ?? body);
   const sharp = await pictures();
   const read = { ...raw, failOn: "none", limitInputPixels: 100_000_000 } as const;
   const meta = await sharp(input, read).metadata();
   // A large animation can be hundreds of frames: do not silently replace it with a still or decode
-  // all its frames on an HTTP request. Keep frame timing, loop count and transparency unchanged.
+  // all its frames. Keep frame timing, loop count and transparency unchanged.
   if ((meta.pages ?? 1) > 1 || type === "image/gif") return { body, type };
   // Small vectors are already compact and remain sharp at every zoom level. Rasterize oversized
-  // SVGs (often screenshots embedded as base64) and avatars at their actual display rendition.
-  if (type === "image/svg+xml" && !avatar && body.length <= 128 * 1024) return { body, type };
-  const density = type === "image/svg+xml" && meta.width ? Math.max(72, Math.min(300, Math.ceil((width / meta.width) * 72))) : 72;
-  let image = sharp(input, { ...read, density })
+  // SVGs (often screenshots embedded as base64) at the size they are given in.
+  if (type === "image/svg+xml" && body.length <= 128 * 1024) return { body, type };
+  const density = type === "image/svg+xml" && meta.width ? Math.max(72, Math.min(300, Math.ceil((WIDTH / meta.width) * 72))) : 72;
+  const image = sharp(input, { ...read, density })
     .timeout({ seconds: 20 })
-    .rotate();
-  image = avatar ? image.resize(width, width, { fit: "cover" }) : image.resize({ width, withoutEnlargement: true });
+    .rotate()
+    .resize({ width: WIDTH, withoutEnlargement: true });
   // Screenshots and transparent PNGs benefit most from modern encoding. Already lossy JPEGs
   // measured larger at WebP 88, so retain their established encoder/quality instead of growing them.
   if (ico || type === "image/png" || type === "image/svg+xml") {

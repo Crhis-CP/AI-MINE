@@ -4,4 +4,4 @@
 export const v3Shapes = () => import("./v3-shapes.ts");
 export type V3Shapes = Awaited<ReturnType<typeof v3Shapes>>;
 export const siteShapes = async () => (await import("@amp/contracts/http/public")).schemas;
-export const quoteShape = async () => (await import("../feed/quote.ts")).SiteQuote;
+export const quotesShape = async () => (await import("../feed/quote.ts")).SiteQuotes;

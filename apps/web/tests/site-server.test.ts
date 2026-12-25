@@ -7,7 +7,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { Agent, createServer, get } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -25,12 +25,12 @@ const SITE_URL = "https://example.com";
 const PRIVATE_HOST = "private.localhost:8443";
 const SECRET = "s3cret-origin-value-for-tests-0123456789";
 const FILINGS = { icp: "京ICP备00000000号-1", publicSecurity: { text: "京公网安备00000000000000号", code: "00000000000000" }, newsLicense: null };
-const TIMELINE = publicSchemas.ReportGroupedTimelineResponse.parse(
+const TIMELINE = publicSchemas.TimelineResponse.parse(
   JSON.parse(readFileSync(new URL("../../../tests/fixtures/timeline-response.json", import.meta.url), "utf8")),
 );
 
 /** What the synthetic API answers; each test sets what it needs and puts it back. */
-const fixture = { metaFails: false, timelineFails: false, cards: true, refreshAt: null as string | null, withdrawals: "1", timelineReads: 0 };
+const fixture = { metaFails: false, timelineFails: false, cards: true, refreshAt: null as string | null, withdrawals: "1", timelineReads: 0, timelineWaits: 0 };
 const beacons: Array<{ path: string; referrer: string | null }> = [];
 const api = createServer((req, res) => {
   const url = new URL(req.url!, "http://fixture");
@@ -61,7 +61,7 @@ const api = createServer((req, res) => {
     fixture.timelineReads++;
     if (fixture.timelineFails) return fail();
     const site = { ...TIMELINE, cards: fixture.cards ? TIMELINE.cards : [], refreshAt: fixture.refreshAt };
-    return res.end(JSON.stringify(v3TimelineFromSite(site, true)));
+    return void setTimeout(() => res.end(JSON.stringify(v3TimelineFromSite(site, true))), fixture.timelineWaits);
   }
   // The home page is whole, and so may be shared, only with what stands beside its list (TASK-1043).
   if (url.pathname === "/api/site/hot") return res.end(JSON.stringify({ entries: [] }));
@@ -362,4 +362,22 @@ test("in a browser a page hydrates without errors, sets the theme and counts one
   await page.waitForLoadState("networkidle");
   assert.equal(await page.evaluate(() => (window as { __sameDocument?: boolean }).__sameDocument), true);
   assert.deepEqual(problems, []);
+});
+
+test("told to stop, the server answers the page it is making and leaves, though the reader's connection stays open", async () => {
+  const agent = new Agent({ keepAlive: true });
+  const stopping = await startWeb({});
+  fixture.timelineWaits = 600;
+  const answered = once(get(stopping.origin, { agent }), "response").then(([response]) => {
+    response.resume();
+    return response.statusCode;
+  });
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  const told = performance.now();
+  await stopping.stop();
+  const took = performance.now() - told;
+  fixture.timelineWaits = 0;
+  assert.equal(await answered, 200);
+  assert.ok(took < 5_000, `a release waits for this, and docker kills what is still there after 10 seconds: ${Math.round(took)} ms`);
+  agent.destroy();
 });

@@ -4,8 +4,7 @@ import {
   runtimeControlSnapshot,
   assertRuntimeControl,
   requireRuntimeRunning,
-  RuntimeControlPaused,
-  RuntimeControlStale,
+  RuntimeControlChanged,
   type RuntimeControlSnapshot,
 } from "../operations/lane-controls.ts";
 // Collection run for one source: fetch listing → filter → store material → enqueue processing.
@@ -16,7 +15,7 @@ import { PresentationMismatch } from "../editorial/presentation.ts";
 import { materialDateHeads } from "../content/date-evidence.ts";
 import { STALE_ON_DISCOVERY_MS } from "../content/timeline.ts";
 import { SourceCollectionPaused, recordSourceCollectionSuccess, readSourceDateContext, deferSourceFetch } from "./store.ts";
-import { readCurrentSourcePolicy, evaluateSourcePolicy } from "./permission-store.ts";
+import { readCurrentSourcePolicy, refusedUse } from "./permission-store.ts";
 import { QUEUES } from "../jobs/queue.ts";
 import { enqueueJob as enqueue } from "../jobs/typed-queue.ts";
 import { enqueueSourceFetch, type CollectionLane } from "../jobs/source-queues.ts";
@@ -24,6 +23,7 @@ import { sourceCollectionEnabled as collectionEnabled } from "../config.ts";
 import { queueProcessing } from "../jobs/content.ts";
 import { BudgetExceededError } from "../providers/receipts.ts";
 import { fetchRss } from "./rss.ts";
+import { addressedCandidate } from "./candidate-address.ts";
 import { allowed, fetchDetail, fetchWebList, fetchWebListConditional, type DetailNeed } from "./web-list.ts";
 import { sourcePublishedAt } from "./published-at.ts";
 import { normalizeSourceLanguage, unsupportedConfig, sourceDateConfigHash } from "./config-keys.ts";
@@ -31,7 +31,6 @@ import { fetchJsonList, fetchJsonListConditional } from "./json-list.ts";
 import { FetchError, type Candidate, type ListingValidator, type SourceRow } from "./types.ts";
 import { toDateCandidate, previewSourceDate, placeholderClock, midnightClock, dateOnlyObservation } from "./date-extraction.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
-import { identityKeyForUrl } from "../lib/url.ts";
 import { beijingDate } from "@amp/contracts/time";
 
 import { collectPolicyDirectory, DirectoryRoundFailed } from "../acquisition/directory-runtime.ts";
@@ -92,60 +91,13 @@ function readListingDays<C extends Candidate>(candidates: C[], source: Pick<Sour
   });
 }
 
-/**
- * A source whose articles differ only by a parameter that looks like tracking (?source=, ?from=) names it in
- * `identityQueryParams`; its candidates then carry an identity that keeps it, so they are not stored as one article.
- * Without the setting nothing changes: existing identities, and so existing articles, stay as they are.
- */
-export function identityWithParams(c: Candidate, source: Pick<SourceRow, "config">): Candidate {
-  const keep = source.config.identityQueryParams;
-  if (!Array.isArray(keep) || !keep.length) return c;
-  const keepFragment = source.config.preserveUrlFragment === true;
-  // An identity the adapter took from the address (RSS with preserveUrlFragment) is rebuilt with the parameters kept;
-  // one of its own (a post or record ID) stays.
-  if (c.identityKey && c.identityKey !== identityKeyForUrl(c.url, { keepFragment })) return c;
-  const identityKey = identityKeyForUrl(c.url, { keepParams: keep.map(String), keepFragment });
-  return identityKey ? { ...c, identityKey } : c;
-}
-
-function rewriteUrl(c: Candidate, source: SourceRow): Candidate {
-  const rw = source.config.itemUrlPrefixRewrite;
-  if (rw?.from && rw?.to && c.url.startsWith(rw.from)) {
-    const url = rw.to + c.url.slice(rw.from.length);
-    return {
-      ...c,
-      url,
-      ...(c.sourceDateObservation
-        ? { sourceDateObservation: { ...c.sourceDateObservation, url, locator: `${c.sourceDateObservation.locator}; original link:${c.url}` } }
-        : {}),
-    };
-  }
-  return c;
-}
-
-/**
- * The parameters to keep are applied to the address the source published, before any prefix rewrite: an adapter that
- * keyed the item by that address (RSS with preserveUrlFragment) is recognised against it, as identityWithParams needs.
- */
-export function addressedCandidate(c: Candidate, source: SourceRow): Candidate {
-  return rewriteUrl(identityWithParams(c, source), source);
-}
-
 export async function requireDateCollection(source: SourceRow, permissionVersion: number, url: string): Promise<void> {
   await requireRuntimeRunning(source.lane, ["collection"]);
   const current = await readSourceDateContext(source.id);
   if (!current?.enabled || current.archived_at || sourceDateConfigHash(current.kind, current.config) !== sourceDateConfigHash(source.kind, source.config))
     throw new FetchError("Source date collection paused or configuration changed");
-  for (const capability of ["fetch", "store_metadata", "process_locally"] as const) {
-    const result = await evaluateSourcePolicy({
-      source_id: source.id,
-      expected_permission_version: permissionVersion,
-      lane: source.lane,
-      capability,
-      resource: { url, document_type: null, attachment: false },
-    });
-    if (result.decision !== "allow") throw new FetchError(`Source date collection denied: ${capability}/${result.reason}`);
-  }
+  const refused = await refusedUse({ id: source.id, lane: source.lane, permissionVersion, urls: [url] }, ["fetch", "store_metadata", "process_locally"]);
+  if (refused) throw new FetchError(`Source date collection denied: ${refused.capability}/${refused.reason}`);
 }
 
 /** A listing title that is no headline: a label that swallowed its summary, or a call to action. */
@@ -418,7 +370,7 @@ async function collectSource(sourceId: string, opts: { force?: boolean; lane?: C
     });
     return { sourceId, status: "ok", found, created, revised };
   } catch (error) {
-    if (error instanceof SourceCollectionPaused || error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale) {
+    if (error instanceof SourceCollectionPaused || error instanceof RuntimeControlChanged) {
       await sql`UPDATE fetch_runs SET status='skipped',finished_at=now(),found_count=${z.number().int().nonnegative().parse(found)},new_count=${created},error='运行控制暂停或变化' WHERE id=${run!.id}`;
       return {
         sourceId,

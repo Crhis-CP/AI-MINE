@@ -7,7 +7,6 @@ import { useLocation, useNavigate } from "react-router";
 import type { z } from "zod";
 import { beijingDate } from "@amp/contracts/time";
 import { PillTabs } from "../feed/ui.tsx";
-import { feedWords } from "../feed/words.ts";
 import { basePath, localeOf, wordsFor } from "../i18n/locale.ts";
 import { useAsked, useAskedPath } from "../lib/asked.ts";
 import { Link } from "../parts/link.tsx";
@@ -107,7 +106,6 @@ export function LawsTop({ list, places, themes, statuses }: { list: LawList } & 
             stretch
             label={words.listsLabel}
             locale={locale}
-            words={feedWords(locale)}
           />
         </div>
         <form method="get" action={to(LAW_LISTS[list])} className="hidden flex-wrap items-center gap-2.5 lg:flex noscript:flex">

@@ -55,7 +55,7 @@ test("ordinary administrators cannot change Owner source, notification or reques
     { method: "PUT" as const, url: "/api/admin/budgets/owner-settings-service", payload: { perMinute: 1, perHour: 2, perDay: 3, reason: "Synthetic change" } },
   ];
   for (const action of actions) assert.equal((await app.inject({ ...action, headers: admin })).statusCode, 403, `${action.method} ${action.url}`);
-  for (const url of ["/api/admin/sources/preview", "/api/admin/sources/owner-settings-source/preview", "/api/admin/sources/owner-settings-source/fetch"])
+  for (const url of ["/api/admin/sources/owner-settings-source/preview", "/api/admin/sources/owner-settings-source/fetch"])
     assert.equal((await app.inject({ method: "POST", url, headers: admin, payload: { id: "owner-settings-source" } })).statusCode, 403, url);
   assert.equal((await f.admin`SELECT enabled FROM sources WHERE id='owner-settings-source'`)[0].enabled, true);
   assert.equal((await f.admin`SELECT enabled FROM notify_targets WHERE key='owner-settings-alert'`)[0].enabled, true);

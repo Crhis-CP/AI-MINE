@@ -93,7 +93,6 @@ const wb = {
   sources: raw.sources.filter((s: { key: string }) => s.key === "worldbank"),
   items: raw.items.filter((s: { source: string }) => s.source === "worldbank"),
 };
-const stock = worldbankFetcher(registry);
 const noStored = async () => null;
 const current = async () => "2026-09-01";
 function pages(page = html, body = bytes, response: Partial<Awaited<ReturnType<PageGetter>>> = {}) {
@@ -116,7 +115,7 @@ const copied = (edit: (prices: Sheet, descriptions: Sheet) => void) => {
 };
 const release = { label: "Monthly prices October 2026 (XLS)", url: "https://thedocs.worldbank.org/CMO-Historical-Data-Monthly.xlsx", releasedOn: null };
 const parse = (edit: (p: Sheet, d: Sheet) => void, newest: string | null = "2026-09-01") => worldbankPeriods(registry, copied(edit), release, newest);
-const fetchers = (periods: FetchedPeriod[]) => ({ worldbank: () => ({ sourceKeys: stock.sourceKeys, fetch: async () => periods }) });
+const fetchers = (periods: FetchedPeriod[]) => ({ worldbank: () => ({ fetch: async () => periods }) });
 
 test("recorded workbook keeps raw values, full cell version, source units and adjacent calendar months", async () => {
   const get = pages();

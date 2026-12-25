@@ -138,7 +138,7 @@ test("daily migration, idempotent refresh, revision history and public reading u
   const opts = {
     registry: input,
     now: new Date("2026-10-13T14:00:00Z"),
-    fetchers: { cochilco: () => ({ sourceKeys: ["cochilco" as const], fetch: async () => [next] }) },
+    fetchers: { cochilco: () => ({ fetch: async () => [next] }) },
   };
   assert.equal((await refreshMetalPrices(opts)).cochilco.inserted, 6);
   assert.equal((await refreshMetalPrices(opts)).cochilco.touched, 6);
@@ -162,7 +162,7 @@ test("a broken daily PDF stays held while later days store, and the next run adv
     items: raw.items.filter((i: { source: string }) => i.source === "cochilco"),
   };
   const now = new Date("2026-10-15T14:00:00Z");
-  await refreshMetalPrices({ registry: input, now, fetchers: { cochilco: () => ({ sourceKeys: ["cochilco"], fetch: async () => [period()] }) } });
+  await refreshMetalPrices({ registry: input, now, fetchers: { cochilco: () => ({ fetch: async () => [period()] }) } });
   const calls: string[] = [];
   const list = [13, 14, 15].map((n) => `<a class="wpfd-file-link" href="https://www.cochilco.cl/${n}.pdf" title="Rueda ${n}-10-2026">PDF</a>`).join("");
   const get = async (address: string) => {

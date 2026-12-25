@@ -630,7 +630,7 @@ test("a real news scope can continue an unknown primary only through its bound a
   assert.deepEqual(resumed, [], "a handed-off primary remains for billing and is never automatically revived");
 });
 
-test("translation advances past a completed alternate while retaining both unknown primary observations", async () => {
+test("translation advances past a completed alternate while keeping both unknown primary attempts", async () => {
   mode = "ok";
   const f = await fixture("translate"),
     before = events.length;
@@ -641,10 +641,10 @@ test("translation advances past a completed alternate while retaining both unkno
   assert.equal(first.model, f.backup.key);
   assert.equal(second.model, f.backup.key);
   assert.deepEqual(events.slice(before), ["primary", "backup", "primary", "backup"]);
-  const observations =
-    await sql`SELECT o.attempt_id,a.status FROM ai.translation_receipt_observations o JOIN receipt_attempts a ON a.id::text=o.attempt_id WHERE o.scope=${`article:${f.articleId}@1`} ORDER BY a.id`;
+  const attempts =
+    await sql`SELECT a.status FROM receipts r JOIN receipt_attempts a ON a.receipt_id=r.id WHERE r.subject LIKE ${`article:${f.articleId}@1#%`} ORDER BY a.id`;
   assert.deepEqual(
-    observations.map((row) => row.status),
+    attempts.map((row) => row.status),
     ["unknown", "received", "unknown", "received"],
   );
 });

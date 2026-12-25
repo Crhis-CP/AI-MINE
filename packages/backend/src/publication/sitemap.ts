@@ -7,11 +7,11 @@ import { topicPageCounts } from "./topics.ts";
 import { PolicyReadError, policyDiscoveryEntries } from "./policies.ts";
 import { policyReport } from "./policies-reports.ts";
 import { serverModules, type SitemapEntry } from "../modules.ts";
+import { COUNTRY_PAGES } from "../visits/rules.ts";
+import { reportNotWithdrawn } from "./withdrawals.ts";
 import { z } from "zod";
 
 const MAX_URLS = 45_000;
-// Keep in sync with the web's HOME_COUNTRIES; the backend never imports web code.
-const COUNTRY_PAGES = ["CN", "AR"];
 type Entry = SitemapEntry;
 const moduleEntries = z.array(
   z.object({
@@ -33,7 +33,7 @@ async function entriesForSitemap(): Promise<Entry[]> {
   >`SELECT max(timeline_at) AS t FROM publications p WHERE visibility = 'public' AND ${originalPostAdmissionCondition()} AND selected`;
   const [latestDaily] = await sql<
     { key: string | null; t: Date | null }[]
-  >`SELECT max(key) AS key, max(generated_at) AS t FROM reports r WHERE kind = 'daily' AND NOT EXISTS(SELECT 1 FROM publication.withdrawal_targets w WHERE w.active AND w.lane='news' AND w.target_type='report' AND w.target_key=r.kind||':'||r.key)`;
+  >`SELECT max(key) AS key, max(generated_at) AS t FROM reports r WHERE kind = 'daily' AND ${reportNotWithdrawn()}`;
   const now = latestItem?.t ?? new Date();
   entries.push(
     { loc: "/", lastmod: now, changefreq: "hourly", priority: 1 },
@@ -55,7 +55,7 @@ async function entriesForSitemap(): Promise<Entry[]> {
   for (const code of COUNTRY_PAGES) entries.push({ loc: `/country/${code}`, lastmod: now, changefreq: "hourly", priority: 0.8 });
   const reports = await sql<
     { kind: string; key: string; generated_at: Date }[]
-  >`SELECT kind, key, generated_at FROM reports r WHERE NOT EXISTS(SELECT 1 FROM publication.withdrawal_targets w WHERE w.active AND w.lane='news' AND w.target_type='report' AND w.target_key=r.kind||':'||r.key) ORDER BY kind, key DESC`;
+  >`SELECT kind, key, generated_at FROM reports r WHERE ${reportNotWithdrawn()} ORDER BY kind, key DESC`;
   for (const r of reports)
     entries.push({
       loc: `/${r.kind}/${r.key}`,

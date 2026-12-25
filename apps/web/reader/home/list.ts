@@ -1,16 +1,17 @@
 // The home page's list of picks (TASK-0907, TASK-1043): what is loaded, what the reader opened, folded or filtered, and
 // where they were. It keeps its place across back navigation and loads further pages. The first page comes from the
 // page's loader; later ones the browser reads from the public v3 timeline (/api/v3/timeline), with what the rows say of
-// their events (/api/v3/stories) and, for the few cards that quote a post, the quote's text from the site's reading
+// their events (/api/v3/stories) and, for the few cards that quote a post, the quoted text from the site's own
 // answer, as the loader does.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigation } from "react-router";
 import { apiFetch } from "../../shared/http.ts";
 import { readStories } from "../lib/tracking-check.ts";
 import type { Card } from "../feed/card.tsx";
+import { quotesOf } from "../feed/quotes.ts";
 import type { QuotedText } from "../item/body.ts";
 import { isHydrated, type ListSnapshot, markHydrated, readSnapshot, restoreAnchor, saveSnapshot } from "../lib/restore.ts";
-import { quoteShape, v3Shapes } from "../lib/shapes.ts";
+import { quotesShape, v3Shapes } from "../lib/shapes.ts";
 import { useRetrying } from "../shell/Offline.tsx";
 import { type EventLines, eventLine, eventsOf, NO_EVENTS, withEvents } from "./model.ts";
 
@@ -54,24 +55,13 @@ const chosen = (saved: Partial<ListState>): Choices => ({
   open: saved.open ?? [],
 });
 
-/** The quotes of the cards that have one, read alongside; a failed read leaves that card without its quote's text. */
-async function readQuotes(cards: Card[], signal: AbortSignal): Promise<Record<string, QuotedText>> {
-  const found = await Promise.all(
-    cards
-      .filter((card) => card.item.social_post?.quoted)
-      .map((card) =>
-        apiFetch(`/api/site/items/${encodeURIComponent(card.item.id)}`, { signal, baseUrl: window.location.origin })
-          .then(async (res) => (res.ok ? ((await quoteShape()).parse(await res.json()).x?.quoted ?? null) : null))
-          .then(
-            (quote) => [card.item.id, quote] as const,
-            () => [card.item.id, null] as const,
-          ),
-      ),
-  );
-  const out: Record<string, QuotedText> = {};
-  for (const [id, quote] of found) if (quote) out[id] = { text: quote.text, translation: quote.translation ?? null };
-  return out;
-}
+/** The quoted texts of these cards, read alongside. */
+const readQuotes = (cards: Card[], signal: AbortSignal) =>
+  quotesOf(cards, async (ids) => {
+    const response = await apiFetch("/api/site/items/saved", { params: { query: { ids } }, signal, baseUrl: window.location.origin });
+    if (!response.ok) throw new Error(String(response.status));
+    return (await quotesShape()).parse(await response.json());
+  });
 
 /** What the rows say of these reports' events. An event that could not be read is missing: its row says what its card does. */
 async function readEvents(cards: Card[], known: EventLines, today: string, signal: AbortSignal): Promise<EventLines> {

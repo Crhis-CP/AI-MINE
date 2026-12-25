@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { sql, type Tx } from "../db.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { identityKeyForUrl } from "../lib/url.ts";
-import { evaluateSourcePolicy, lockCurrentSourcePolicies } from "../sources/permission-store.ts";
+import { refusedUse, lockCurrentSourcePolicies } from "../sources/permission-store.ts";
 import { lockPolicySourceConfiguration } from "../sources/store.ts";
 import { upsertMaterial, materialDateIdentityHeads } from "../content/materials.ts";
 import { emitMaterialDiscovered } from "../modules.ts";
@@ -59,21 +59,16 @@ export async function beginDirectoryScan(sourceId: string, hash: string, permiss
 function identity(sourceId: string, profile: DirectoryProfile, entry: DirectoryEntry) {
   return `policy-directory:${sha256(stableJson([sourceId, profile.idNamespace, entry.recordId, identityKeyForUrl(entry.candidate.url)]))}`;
 }
+const directoryUse = (scan: DirectoryScan, source: SourceRow, url: string) => ({
+  id: source.id,
+  lane: "policy" as const,
+  permissionVersion: Number(scan.permission_version),
+  urls: [url],
+  documentType: source.config.policyProfile?.identity?.documentType?.value ?? null,
+});
 async function requireDirectoryUse(tx: Tx, scan: DirectoryScan, source: SourceRow, url: string) {
-  for (const capability of ["fetch", "store_metadata", "process_locally"] as const) {
-    const result = await evaluateSourcePolicy(
-      {
-        source_id: source.id,
-        expected_permission_version: Number(scan.permission_version),
-        lane: "policy",
-        capability,
-        resource: { url, document_type: source.config.policyProfile?.identity?.documentType?.value ?? null, attachment: false },
-      },
-      undefined,
-      tx,
-    );
-    if (result.decision !== "allow") throw new Error(`Directory permission denied: ${capability}/${result.reason}`);
-  }
+  const refused = await refusedUse(directoryUse(scan, source, url), ["fetch", "store_metadata", "process_locally"], tx);
+  if (refused) throw new Error(`Directory permission denied: ${refused.capability}/${refused.reason}`);
 }
 /** Original page bytes require the still-current fulltext storage permit; thin proof remains when that use is denied. */
 async function retainedBody(tx: Tx, scan: DirectoryScan, source: SourceRow, page: DirectoryFailureEvidence | DirectoryPage) {
@@ -83,18 +78,7 @@ async function retainedBody(tx: Tx, scan: DirectoryScan, source: SourceRow, page
   } catch {
     return null;
   }
-  const permission = await evaluateSourcePolicy(
-    {
-      source_id: source.id,
-      expected_permission_version: Number(scan.permission_version),
-      lane: "policy",
-      capability: "store_fulltext",
-      resource: { url: page.url, document_type: source.config.policyProfile?.identity?.documentType?.value ?? null, attachment: false },
-    },
-    undefined,
-    tx,
-  );
-  return permission.decision === "allow" ? page.body : null;
+  return (await refusedUse(directoryUse(scan, source, page.url), ["store_fulltext"], tx)) ? null : page.body;
 }
 export async function appendDirectoryPage(scan: DirectoryScan, page: DirectoryPage, source: SourceRow) {
   return sql.begin(async (tx) => {

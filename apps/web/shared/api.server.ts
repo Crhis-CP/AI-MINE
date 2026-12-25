@@ -1,9 +1,8 @@
 // Server-side HTTP client for route loaders. The web process never touches the database;
 // SSR reads the api over loopback with keep-alive, one or two requests per page.
 import { data, redirect } from "react-router";
+import { apiBaseFor } from "../api-target.ts";
 import { READER_PAGE_MARK } from "./cache.server.ts";
-
-const API_BASE = process.env.API_BASE_URL || "http://127.0.0.1:3001";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -21,7 +20,7 @@ export async function apiGet<T>(
   path: string,
   init?: { signal?: AbortSignal; headers?: Record<string, string>; responseHeaders?: Headers; baseUrl?: string },
 ): Promise<T> {
-  const res = await fetch(`${init?.baseUrl ?? API_BASE}${path}`, {
+  const res = await fetch(`${init?.baseUrl ?? apiBaseFor()}${path}`, {
     headers: { accept: "application/json", "x-amp-ssr": "1", ...init?.headers },
     signal: init?.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(15_000)]) : AbortSignal.timeout(15_000),
   });
@@ -49,7 +48,8 @@ export async function loadOr404<T>(
   } catch (error) {
     if (opts.signal?.aborted) throw error;
     if (error instanceof ApiError) {
-      if (error.status === 404) throw data({ message: "not_found" }, { status: 404 });
+      // 414: an address longer than any we give out.
+      if (error.status === 404 || error.status === 414) throw data({ message: "not_found" }, { status: 404 });
       if (error.status === 503 && opts.busyRedirect) throw redirect(opts.busyRedirect);
       if (error.status === 400) throw data({ message: "bad_request" }, { status: 400 });
     }
@@ -65,6 +65,9 @@ export function readerPageHeaders(refreshAt: string | null = null): Record<strin
   const release = refreshAt && { "X-Accel-Expires": `@${Math.floor(Date.parse(refreshAt) / 1000) || 0}` };
   return { "Cache-Control": "public", [READER_PAGE_MARK]: "1", ...release };
 }
+
+/** Headers for a page whose words change with a release, or whose prices change by the day: browsers and shared caches keep it (server.ts, pageCache). */
+export const fiveMinuteHeaders = () => ({ "Cache-Control": "public, max-age=0, s-maxage=300" });
 
 /** Read and validate HTTP responses without losing status, retry timing or response headers. */
 export async function contractResult<T>(result: Response, schema: { parse: (value: unknown) => T }): Promise<T> {

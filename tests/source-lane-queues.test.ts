@@ -5,9 +5,9 @@ import { after, beforeEach, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { config } from "@amp/backend/config";
 import { closeDb, sql } from "@amp/backend/db";
-import { getBoss, stopBoss, enqueue, ensureQueue, QUEUES } from "@amp/backend/jobs/queue";
+import { getBoss, stopBoss, enqueue } from "@amp/backend/jobs/queue";
 import { enqueueJob } from "@amp/backend/jobs/typed-queue";
-import { SOURCE_QUEUES, ensureSourceQueues, sourceFetchQueue, type CollectionLane } from "../packages/backend/src/jobs/source-queues.ts";
+import { SOURCE_QUEUES, enqueueSourceFetch, ensureSourceQueues, sourceFetchQueue, type CollectionLane } from "../packages/backend/src/jobs/source-queues.ts";
 import { registerSourceJobs } from "@amp/backend/jobs/sources";
 import { scheduleDueSources } from "@amp/backend/sources/collect";
 import { fetchNow } from "@amp/backend/admin/sources";
@@ -30,7 +30,6 @@ const server = http.createServer(async (req, res) => {
 await new Promise<void>((resolve) => server.listen(0, resolve));
 const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 config.allowPrivateNetworkFetch = true;
-const queues = [QUEUES.fetchSource, SOURCE_QUEUES.news, SOURCE_QUEUES.policy];
 async function until(check: () => Promise<boolean>, label: string) {
   for (let n = 0; n < 120; n++) {
     if (await check()) return;
@@ -58,10 +57,7 @@ beforeEach(async () => {
   await sql`UPDATE sources SET enabled=false`;
   const boss = await getBoss();
   await ensureSourceQueues();
-  for (const name of queues) {
-    await ensureQueue(name);
-    await boss.deleteAllJobs(name);
-  }
+  for (const name of Object.values(SOURCE_QUEUES)) await boss.deleteAllJobs(name);
 });
 after(async () => {
   unblock();
@@ -87,7 +83,21 @@ test("lane batches are independent and policy countries rotate before a second s
   assert.equal((await scheduleDueSources(2, "policy")).enqueued, 1);
 });
 
-test("a blocked news host cannot occupy a different policy host capacity; old, scheduled and manual work share a source singleton", async () => {
+test("a source with an open fetch under any key gets no second one, and a finished fetch does not hold it", async () => {
+  const id = await source("news");
+  await enqueue(SOURCE_QUEUES.news, { sourceId: id, lane: "news" }, { singletonKey: `${id}:1:later`, startAfter: 3600 });
+  for (const [state, refused] of [
+    ["created", true],
+    ["retry", true],
+    ["active", true],
+    ["completed", false],
+  ] as const) {
+    await sql`UPDATE pgboss.job SET state=${state} WHERE name=${SOURCE_QUEUES.news} AND data->>'sourceId'=${id}`;
+    assert.equal((await enqueueSourceFetch("news", { sourceId: id })) === null, refused, state);
+  }
+});
+
+test("a blocked news host cannot occupy a different policy host capacity, and an active source gets no second fetch", async () => {
   slow = new Promise<void>((resolve) => {
     unblock = resolve;
   });
@@ -98,11 +108,9 @@ test("a blocked news host cannot occupy a different policy host capacity; old, s
   await registerSourceJobs(boss);
   try {
     await until(async () => hits.has(news), "news fetch started");
-    const legacy = await enqueue(QUEUES.fetchSource, { sourceId: news, force: true }, { singletonKey: `manual:${news}` });
     assert.equal((await fetchNow(news, "test"))!.jobId, null, "active source does not get a second fetch");
     await enqueue(SOURCE_QUEUES.policy, { sourceId: policy, lane: "policy" }, { singletonKey: policy });
     await until(() => done(policy), "policy completes while news HTTP remains blocked");
-    await until(async () => (await boss.getJobById(QUEUES.fetchSource, legacy!))?.state === "completed", "legacy forwarding commits");
     assert.equal(await done(news), false);
     assert.equal(hits.get(news), 1);
     assert.equal((await sql`SELECT new_count FROM fetch_runs WHERE source_id=${policy} AND status='ok'`)[0]!.new_count, 1);
@@ -113,17 +121,16 @@ test("a blocked news host cannot occupy a different policy host capacity; old, s
   assert.equal(hits.get(news), 1);
 });
 
-test("pausing news leaves its legacy work queued while policy proceeds, then resumes it once", async () => {
+test("pausing news leaves its work queued while policy proceeds, then resumes it once", async () => {
   const news = await source("news"),
     policy = await source("policy");
   process.env.COLLECT_NEWS_ENABLED = "false";
   assert.equal((await scheduleDueSources(1, "news")).enqueued, 0);
-  const legacy = await enqueue(QUEUES.fetchSource, { sourceId: news, force: true }, { singletonKey: news });
+  await enqueue(SOURCE_QUEUES.news, { sourceId: news, lane: "news", force: true }, { singletonKey: news });
   let boss = await getBoss();
   await registerSourceJobs(boss);
   await scheduleDueSources(1, "policy");
   await until(() => done(policy), "policy unaffected by news pause");
-  await until(async () => (await boss.getJobById(QUEUES.fetchSource, legacy!))?.state === "completed", "paused legacy task is safely forwarded");
   assert.equal(hits.has(news), false);
   const [pending] = await sql`SELECT state,data FROM pgboss.job WHERE name=${SOURCE_QUEUES.news} AND data->>'sourceId'=${news}`;
   assert.equal(pending!.state, "created");

@@ -1,4 +1,3 @@
-import { apiFetch } from "../../shared/http.ts";
 import { useState } from "react";
 import { Link } from "react-router";
 import { schemas as privateSchemas } from "@amp/contracts/http/private";
@@ -10,10 +9,7 @@ import { AdminPage, Card, Input, Button, Badge } from "../parts/ui.tsx";
 import { bj } from "../parts/format.ts";
 export const meta = () => [{ title: `我的账号 · ${SITE.name} 后台` }];
 export async function loader({ request }: LoaderFunctionArgs) {
-  const path = "/api/admin/account";
-  return privateSchemas.CurrentAccount.parse(
-    await adminGet(request, path, (_u, init) => apiFetch(path, { baseUrl: new URL(_u).origin, headers: init.headers, signal: init.signal, method: "GET" })),
-  );
+  return privateSchemas.CurrentAccount.parse(await adminGet(request, "/api/admin/account"));
 }
 export default function Account({ loaderData }: { loaderData: Awaited<ReturnType<typeof loader>> }) {
   const { account, password_login } = loaderData,
@@ -83,18 +79,9 @@ export default function Account({ loaderData }: { loaderData: Awaited<ReturnType
                   setError("新密码需为 12–128 个字符，两次输入应一致。");
                   return;
                 }
-                const apiBase = "";
                 const result = await run("POST", "/api/admin/account/password", parsed.data, {
                   revalidate: false,
                   parse: (v) => privateSchemas.AccountPasswordChanged.parse(v),
-                  send: (_url, init) =>
-                    apiFetch("/api/admin/account/password", {
-                      json: parsed.data,
-                      headers: init.headers,
-                      signal: init.signal,
-                      method: "POST",
-                      baseUrl: apiBase,
-                    }),
                 });
                 if (result) window.location.assign("/admin/login?password-changed=1");
               }}

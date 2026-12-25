@@ -1,24 +1,23 @@
 import { syntheticPermit } from "./model-source-fixture.ts";
-import { boundEvaluationFixture } from "./bound-eval-fixture.ts";
-import { readCurrentBody } from "@amp/backend/content/bodies";
-import { prepareNewsPermit } from "../packages/backend/src/providers/news-permit.ts";
 import { DROP_RESPONSE, stub } from "./setup.ts";
 import { z } from "zod";
 import { chatJson, type ChatJsonOptions } from "../packages/backend/src/providers/llm.ts";
 import { environmentModelMetadata } from "../packages/backend/src/providers/model-presets.ts";
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
+import { beijingDate, beijingMidnight } from "@amp/contracts/time";
 import defaults from "../industry/usage-controls.json" with { type: "json" };
 import { sql, closeDb } from "@amp/backend/db";
 import { sha256 } from "@amp/backend/lib/ids";
 import { sessionPrincipal, SESSION_COOKIE } from "@amp/backend/admin/auth";
 import type { AdminPrincipal } from "@amp/backend/identity/access";
-import { paidRequest, logicalKeyFor, ReceiptUnknownError } from "@amp/backend/providers/receipts";
-import { changeUsageProtection, changeUsagePrice, recoverUsageBreaker, usageProtectionOverview } from "../packages/backend/src/admin/usage-protection.ts";
+import { paidRequest, ReceiptUnknownError } from "@amp/backend/providers/receipts";
+import { changeUsageProtection, changeUsagePrice, usageProtectionOverview } from "../packages/backend/src/admin/usage-protection.ts";
 import {
   evaluateUsageProtection,
   installInitialUsageControl,
   readUsageProtection,
+  reserveUsageAttempt,
   settleUsageAttempt,
   usageConfiguration,
 } from "../packages/backend/src/providers/usage-protection.ts";
@@ -116,7 +115,10 @@ const send = async () => {
 };
 async function charge(key: string, amount: string, opts: Parameters<typeof request>[1] = {}) {
   await price(amount);
-  return paidRequest(request(key, opts), send);
+  const receipt = await paidRequest(request(key, opts), send);
+  // The scheduled run is what adds up the day and the month.
+  await evaluateUsageProtection();
+  return receipt;
 }
 
 test("an empty protection table receives the controlled initial version once and does not overwrite a later change", async () => {
@@ -247,6 +249,18 @@ test("daily cost increases notify without pausing either business lane", async (
   await paidRequest(request("a-again", { capability: "cap-a" }), send);
   await paidRequest(request("policy-still-open", { capability: "cap-c", lane: "policy" }), send);
 });
+test("a call made just before midnight still counts for its own day in the first run after it, not hours later", async () => {
+  await install();
+  await price("200000000");
+  await paidRequest(request("late"), send);
+  const day = beijingDate(new Date()),
+    midnight = beijingMidnight(day).getTime() + 86400000;
+  const days = async () => (await sql`SELECT window_key FROM ai.usage_breakers WHERE trigger='daily_total'`).map((row) => row.window_key);
+  await evaluateUsageProtection(new Date(midnight + 2 * 3600000));
+  assert.deepEqual(await days(), []);
+  await evaluateUsageProtection(new Date(midnight + 5 * 60000));
+  assert.deepEqual(await days(), [day]);
+});
 test("unknown keeps its reservation; known unbilled release adjusts only its amount, and monthly notices never impose a cap", async () => {
   await install();
   await price("150000000");
@@ -257,6 +271,7 @@ test("unknown keeps its reservation; known unbilled release adjusts only its amo
     }),
   );
   const [unknown] = await sql<{ attempt_id: string }[]>`SELECT attempt_id::text FROM ai.usage_attempts WHERE state='unknown'`;
+  await evaluateUsageProtection();
   let notice = (await readUsageProtection()).events.filter((e) => e.kind === "usage_notice");
   assert.equal(notice.length, 1);
   assert.equal(notice[0]!.payload.crossed_through_micros, "100000000");
@@ -357,62 +372,13 @@ test("a reminder between notice steps fires at its own line and does not move la
   assert.equal(notices[0]!.payload.crossed_through_micros, "400000000");
   assert.equal(notices[0]!.payload.reminder_micros, undefined, "the monthly reminder is not repeated at the next step");
 });
-test("Owner recovery has version CAS and never releases a system/deployment/Owner pause", async () => {
+test("an open breaker from before reminders stopped pausing anything holds nothing back", async () => {
   await install();
   await charge("obj", "6000000", { object: "a" });
   await sql`UPDATE ai.usage_breakers SET state='open',opened_at=now() WHERE trigger='object_cost'`;
-  const open = (await readUsageProtection()).breakers.find((b) => b.state === "open")!;
-  const controls = await listLaneControls(),
-    revision = controls.owner_revisions.find((r) => r.lane === "news" && r.switch === "processing")!.revision;
-  await changeOwnerLaneControls(
-    {
-      lane: "news",
-      mode: "processing",
-      action: "pause",
-      expected_revisions: { processing: revision },
-      reason: "synthetic independent pause",
-      expires_at: new Date(Date.now() + 60000).toISOString(),
-    },
-    "synthetic",
-  );
-  await assert.rejects(recoverUsageBreaker(open.id, { expected_revision: open.revision, reason: "not Owner" }, manager));
-  assert.equal((await recoverUsageBreaker(open.id, { expected_revision: open.revision, reason: "fixture recovery" }, owner)).state, "recovered");
-  await assert.rejects(recoverUsageBreaker(open.id, { expected_revision: open.revision, reason: "stale" }, owner));
-  assert.equal((await listLaneControls()).controls.filter((c) => c.lane === "news" && c.holder === "owner").length, 1);
-  await changeOwnerLaneControls(
-    { lane: "news", mode: "processing", action: "resume", expected_revisions: { processing: revision + 1 }, reason: "synthetic" },
-    "synthetic",
-  );
-});
-
-test("retiring prior amount breakers is audited and keeps the Owner processing pause", async () => {
-  await install();
-  await charge("legacy-amount", "6000000", { object: "old-material" });
-  await sql`UPDATE ai.usage_breakers SET state='open',opened_at=now() WHERE trigger='object_cost'`;
-  const controls = await listLaneControls();
-  const revision = controls.owner_revisions.find((r) => r.lane === "news" && r.switch === "processing")!.revision;
-  await changeOwnerLaneControls(
-    {
-      lane: "news",
-      mode: "processing",
-      action: "pause",
-      expected_revisions: { processing: revision },
-      reason: "independent manual pause",
-      expires_at: new Date(Date.now() + 60000).toISOString(),
-    },
-    "synthetic",
-  );
-  await evaluateUsageProtection();
-  const record = (await readUsageProtection()).breakers.find((b) => b.trigger === "object_cost" && b.state === "recovered")!;
-  assert.equal(record.recovered_by, "system:usage-alignment");
-  assert.equal((await sql`SELECT count(*)::int AS n FROM audit_log WHERE action='usage.breaker.recover' AND subject=${record.id}`)[0].n, 1);
-  await evaluateUsageProtection();
-  assert.equal((await sql`SELECT count(*)::int AS n FROM audit_log WHERE action='usage.breaker.recover' AND subject=${record.id}`)[0].n, 1);
-  assert.equal((await listLaneControls()).controls.filter((c) => c.lane === "news" && c.holder === "owner").length, 1);
-  await changeOwnerLaneControls(
-    { lane: "news", mode: "processing", action: "resume", expected_revisions: { processing: revision + 1 }, reason: "fixture cleanup" },
-    "synthetic",
-  );
+  await paidRequest(request("obj-again", { object: "a" }), send);
+  assert.equal(calls, 2);
+  assert.equal((await readUsageProtection()).breakers.filter((b) => b.state === "open").length, 1, "the old record is still shown");
 });
 
 test("daily history includes complete zero-spend days and keeps comparisons exact", async () => {
@@ -425,6 +391,12 @@ test("daily history includes complete zero-spend days and keeps comparisons exac
     const [attempt] =
       await sql`INSERT INTO receipt_attempts(receipt_id,attempt,service,status,response,cost,currency,cost_basis,started_at,finished_at) VALUES(${receipt!.id},1,'history-fixture','received',${sql.json({ ok: true })},'100.000000','CNY','actual',${at},${at}) RETURNING id`;
     await sql`UPDATE receipts SET response_attempt_id=${attempt!.id} WHERE id=${receipt!.id}`;
+    const quote = { price_id: null, price_version: 0, price: null, reserved_micros: "0", bounds: null };
+    await sql.begin(async (tx) => {
+      const context = { lane: "news" as const, capability: "historical_capability", sourceIds: [], object: null };
+      await reserveUsageAttempt(tx, attempt!.id, receipt!.id, { context, logicalKey: key, quote }, at);
+      await settleUsageAttempt(tx, attempt!.id, { usage: null, cost: { amount: "100", currency: "CNY", basis: "actual" } }, at);
+    });
   }
   await charge("history-equality", "200000000", { capability: "today_capability" });
   assert.equal((await readUsageProtection()).breakers.filter((b) => b.state === "open").length, 0);
@@ -594,111 +566,6 @@ test("all new environment calls bind actual endpoint configuration to each physi
     assert.equal(record!.connection_revision, null);
     assert.equal(record!.model, "requested-synthetic-model");
     assert.equal((record!.response as { model: string }).model, "reported-synthetic-model");
-  } finally {
-    await provider.close();
-  }
-});
-
-test("an exact unhashed legacy request remains held across namespace migration; a bound legacy response is free", async () => {
-  await install();
-  const provider = await stub(() => {
-    throw new Error("legacy migration must not pay");
-  });
-  try {
-    Object.assign(process.env, {
-      LLM_MODEL: "legacy-current-model",
-      LLM_BASE_URL: `${provider.url}/changed-endpoint`,
-      LLM_API_KEY: "fake-legacy-key",
-      LLM_JSON_MODE: "true",
-      LLM_VISION: "false",
-    });
-    delete process.env.LLM_EXTRA_JSON;
-    config.modelCallsEnabled = true;
-    const user = "same legacy input";
-    const binding = await boundEvaluationFixture({
-      title: "Legacy receipt test",
-      body: user,
-      source: "Legacy test source",
-      kind: "rss",
-      tier: "T2",
-      firstParty: false,
-      publishedAt: null,
-    });
-    const body = (await readCurrentBody(binding.analysisInput.id))!;
-    const factory = await prepareNewsPermit({
-      root: new AbortController().signal,
-      expected: body,
-      current: () => readCurrentBody(body.id),
-      articles: [body],
-    });
-    assert.ok(factory);
-    const permit = factory({ system: "", user });
-    const subject = `article:${binding.analysisInput.id}@${binding.analysisInput.revision}`,
-      purpose = "understand_article";
-    const oldKey = logicalKeyFor({
-      service: "llm",
-      model: "legacy-current-model",
-      purpose,
-      subject,
-      identity: {
-        model: "legacy-current-model",
-        promptVersion: "new-recipe",
-        system: sha256(""),
-        user: sha256(user),
-        temperature: 0.2,
-        maxTokens: 1500,
-        extra: null,
-      },
-    });
-    const [old] =
-      await sql`INSERT INTO receipts(logical_key,service,model,purpose,subject,status,request,attempts) VALUES(${oldKey},'llm','legacy-current-model',${purpose},${subject},'unknown',${sql.json({ userHash: sha256(user) })},1) RETURNING id`;
-    await sql`INSERT INTO receipt_attempts(receipt_id,attempt,service,model,status) VALUES(${old!.id},1,'llm','legacy-current-model','unknown')`;
-    await assert.rejects(
-      chatJson({
-        model: "default",
-        materialPermit: permit,
-        purpose,
-        subject,
-        promptVersion: "new-recipe",
-        system: "",
-        user,
-        schema: z.strictObject({ ok: z.literal(true) }),
-      }),
-      ReceiptUnknownError,
-    );
-    assert.equal(provider.hits(), 0);
-    await sql`UPDATE receipts SET status='failed' WHERE id=${old!.id}`;
-    await sql`UPDATE receipt_attempts SET status='failed' WHERE receipt_id=${old!.id}`;
-    const identity = {
-      model: "legacy-current-model",
-      promptVersion: "old-recipe",
-      system: sha256(""),
-      user: sha256(user),
-      temperature: 0.2,
-      maxTokens: 1500,
-      extra: null,
-    };
-    const key = logicalKeyFor({ service: "llm", model: "legacy-current-model", purpose, subject, identity });
-    const response = { choices: [{ message: { content: '{"ok":true}' }, finish_reason: "stop" }], usage: { prompt_tokens: 12, completion_tokens: 4 } };
-    const [r] =
-      await sql`INSERT INTO receipts(logical_key,service,model,purpose,subject,status,request,response,attempts) VALUES(${key},'llm','legacy-current-model',${purpose},${subject},'received',${sql.json({ userHash: sha256(user) })},${sql.json(response)},1) RETURNING id`;
-    const [a] =
-      await sql`INSERT INTO receipt_attempts(receipt_id,attempt,service,model,status,response,usage) VALUES(${r!.id},1,'llm','legacy-current-model','received',${sql.json(response)},${sql.json(response.usage)}) RETURNING id`;
-    await sql`UPDATE receipts SET response_attempt_id=${a!.id} WHERE id=${r!.id}`;
-    await sql`DELETE FROM ai.usage_control_versions`;
-    const reused = await chatJson({
-      model: "default",
-      materialPermit: permit,
-      purpose,
-      subject,
-      promptVersion: "old-recipe",
-      system: "",
-      user,
-      schema: z.strictObject({ ok: z.literal(true) }),
-    });
-    assert.equal(reused.receiptId, r!.id);
-    assert.equal(reused.reused, true);
-    assert.equal(provider.hits(), 0);
   } finally {
     await provider.close();
   }

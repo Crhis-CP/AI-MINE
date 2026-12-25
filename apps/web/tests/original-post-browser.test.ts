@@ -110,6 +110,7 @@ const api = createServer((req, res) => {
       freshness: now,
       generatedAt: now,
     });
+  if (url.pathname === "/api/site/items/saved") return send({ items: [{ id: "post", x: post }], unavailableIds: [] });
   if (url.pathname.startsWith("/api/site/items/")) return send(detail(url.pathname.split("/")[4]!, url.pathname.endsWith("/original")));
   res.statusCode = 404;
   send({ code: "not_found" });

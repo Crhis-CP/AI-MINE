@@ -80,7 +80,6 @@ function ReportsTop({ places, heading = false }: { places: Array<{ value: string
           size="lg"
           label={words.kinds}
           locale={locale}
-          words={feedWords(locale)}
         />
         <ReportFilters path={REPORTS} asked={params} places={places} keep={{ kind: asked }} />
       </div>

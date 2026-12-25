@@ -17,7 +17,7 @@ import { v3Feed, v3ListCard, v3StoryDevelopments } from "@amp/backend/publicatio
 import { listPolicies } from "../modules/policy/backend/read.ts";
 import { V3Feed, V3GroupReports, V3StoryDevelopments } from "@amp/contracts/http/v3";
 import { XPostFeedView } from "@amp/contracts/http/public";
-import type { ReportGroupedTimelineCard } from "@amp/contracts/site";
+import type { TimelineCard } from "@amp/contracts/site";
 
 after(closeDb);
 const DIR = new URL("../apps/web/tests/fixtures/reader-feed/", import.meta.url);
@@ -156,7 +156,6 @@ test("the 全部动态 fixtures are what the site and v3 reads answer for the se
     };
     const site = await loadPool({
       ...filters,
-      readingGroups: "reports-v1",
       q: list.q ?? null,
       tab: (list.tab ?? "time") as "time" | "relevance",
       page,
@@ -182,7 +181,7 @@ test("the 全部动态 fixtures are what the site and v3 reads answer for the se
       name,
     );
     // The post and its quote, written into both answers through the mapping v3 uses.
-    const cards = (site.cards ?? []) as ReportGroupedTimelineCard[];
+    const cards = (site.cards ?? []) as TimelineCard[];
     for (const card of cards) if (card.item.id === POST_ID) card.item.x = XPostFeedView.parse(POST);
     const v3Cards = v3.cards.map((card) => (card.item.id === POST_ID ? v3ListCard(cards.find((c) => c.item.id === POST_ID)!, label) : card));
     answers[name] = {
@@ -206,7 +205,7 @@ test("the 全部动态 fixtures are what the site and v3 reads answer for the se
   check("side", {
     "/api/site/hot": SITE_HOT,
     "/api/site/policies": { ...policies, generated_at: ENVELOPE.generated_at, content_version: ENVELOPE.content_version },
-    [`/api/site/items/${POST_ID}`]: { id: POST_ID, x: { ...POST, quoted: { ...POST.quoted, url: "https://x.com/mineriacl/status/1" } } },
+    "/api/site/items/saved": { items: [{ id: POST_ID, x: POST }], unavailableIds: [] },
     "/api/site/jurisdictions": [
       { code: "CL", label: "智利", kind: "country", news_scope: true, policy_scope: false, news_count: 12, policy_count: 0 },
       { code: "PE", label: "秘鲁", kind: "country", news_scope: true, policy_scope: false, news_count: 3, policy_count: 0 },

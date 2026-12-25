@@ -2,6 +2,7 @@
 // are in the "更多" menu, on every page (shell/MoreMenu.tsx).
 import { type ReactNode, useState } from "react";
 import { useLocation } from "react-router";
+import { fiveMinuteHeaders } from "../../shared/api.server.ts";
 import { settingsWords } from "../copy/settings-words.ts";
 import { localeOf, localizedPath, otherLanguagePath, wordsFor } from "../i18n/locale.ts";
 import { setFontPreference, setReadingFace, useFontPreference, useReadingFace, useThemePreference } from "../lib/local-state.ts";
@@ -16,10 +17,7 @@ import { ListBar, SearchButton } from "../shell/Phone.tsx";
 import { turnTheme } from "../shell/ThemeToggle.tsx";
 import type { Route } from "./+types/more";
 
-/** Shared caches may keep this page for five minutes. */
-export function headers() {
-  return { "Cache-Control": "public, max-age=0, s-maxage=300, stale-while-revalidate=600" };
-}
+export const headers = fiveMinuteHeaders;
 
 export function meta({ location }: Route.MetaArgs) {
   const locale = localeOf(location.pathname);

@@ -154,7 +154,7 @@ test("country selection queries all country candidates before paging, with the s
   await item("country-withdrawn", { search: "合成撤回内容", selected: true, jurisdictions: ["AR"], visibility: "withdrawn" });
   for (let i = 0; i < POOL_PAGE_SIZE; i++) {
     const id = await item(`country-newer-${i}`, { search: "合成其他国家精选", selected: true, jurisdictions: ["CL"] });
-    await sql`UPDATE publications SET timeline_at=${new Date(NOW.getTime() - 60_000)} WHERE article_id=${id}`;
+    await sql`UPDATE publications SET timeline_at=${new Date(NOW.getTime() - 60_000)},sort_at=${new Date(NOW.getTime() - 60_000)} WHERE article_id=${id}`;
   }
   const query = { channel: "news" as const, category: null, tag: null, source: SOURCE, now: NOW };
   const general = await loadPool({ ...query, selected: true });

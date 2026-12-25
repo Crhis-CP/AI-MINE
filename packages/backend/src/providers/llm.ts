@@ -1,11 +1,11 @@
 import { withModelFallback, ModelContentFiltered, type PolicyFallbackContext } from "./model-fallback.ts";
 import { enterModelCircuit, recordModelHealth, modelCircuitKey, type CircuitPermit } from "./circuit.ts";
 import { isConnectFailure, providerRejection } from "./provider-errors.ts";
-import { modelBudgetService, registeredQuotaAliases } from "./model-budget.ts";
+import { modelBudgetService } from "./model-budget.ts";
 import { modelOutputContract } from "./model-fallback-contract.ts";
 import type { MaterialPermit } from "./material-permit.ts";
 import { capabilities, CAPABILITIES } from "./capabilities.ts";
-import { RuntimeControlPaused, RuntimeControlStale, type RuntimeControlSnapshot } from "../operations/lane-controls.ts";
+import { RuntimeControlChanged, type RuntimeControlSnapshot } from "../operations/lane-controls.ts";
 // OpenAI-compatible chat calls, always through receipts. One model is enough: `default` is whatever the
 // deployment names in LLM_BASE_URL / LLM_API_KEY / LLM_MODEL, and every capability uses it unless an
 // environment variable or the admin's model page picks one of the named presets below.
@@ -21,13 +21,13 @@ import {
   ProviderRejectedError,
   UsageProtectionError,
   rejectReceivedResponse,
-  type TranslationObservation,
   type PolicyReceiptContext,
   type ModelAttemptSnapshot,
   type ReceiptRequest,
 } from "./receipts.ts";
+import { articleObject } from "./usage-protection.ts";
 import { sql } from "../db.ts";
-import { type ModelSpec, MODELS, environmentModelMetadata, environmentConfiguration } from "./model-presets.ts";
+import { type ModelSpec, MODELS, environmentConfiguration } from "./model-presets.ts";
 import { chatUserText } from "./chat-text.ts";
 
 export type ContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
@@ -71,7 +71,6 @@ export interface ChatJsonOptions<S extends z.ZodType> {
   attemptTag?: string;
   timeoutMs?: number;
   maxRejectedOutputs?: 1 | 3;
-  translationObservations?: TranslationObservation[];
   policyContext?: PolicyReceiptContext;
   runtimeControl?: RuntimeControlSnapshot;
   /** Recheck the trusted input and current permissions immediately before any new paid send. */
@@ -229,15 +228,6 @@ export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): P
   const contractHash = modelOutputContract(opts.schema, opts.parse);
   const budgetService = modelBudgetService(baseUrl, registered ? (registered.config.interface === "deepseek" ? "deepseek" : undefined) : spec.service);
   const circuitKey = modelCircuitKey(budgetService, configurationHash);
-  const budgetAliases = [
-    ...Object.keys(MODELS).flatMap((key) => {
-      const value = environmentModelMetadata(key);
-      return value?.configuration_hash && "budgetService" in value && value.budgetService === budgetService
-        ? [{ service: value.service, connection_id: null, configuration_hash: value.configuration_hash }]
-        : [];
-    }),
-    ...(await registeredQuotaAliases(budgetService)),
-  ];
   const receiptScope = opts.usagePurpose === "evaluation" ? { receipt_scope: "evaluation-v1" } : {};
   const analysisEvaluation =
     opts.usagePurpose === "evaluation" &&
@@ -247,17 +237,12 @@ export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): P
     fallbackFor: opts.fallbackFor,
     modelSnapshot: registeredSummary,
     budgetService,
-    budgetAliases,
     usageContext: costLane
       ? {
           lane: costLane,
           capability: opts.purpose,
           sourceIds: opts.sourceIds ?? opts.policyContext?.sourceIds ?? [],
-          object:
-            opts.usageObject ??
-            (/^article:([a-zA-Z0-9_-]+@[1-9][0-9]*)/.test(opts.subject)
-              ? { kind: "article", id: /^article:([a-zA-Z0-9_-]+@[1-9][0-9]*)/.exec(opts.subject)![1]! }
-              : null),
+          object: opts.usageObject ?? articleObject(opts.subject),
         }
       : undefined,
     costBounds: {
@@ -281,20 +266,6 @@ export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): P
     subject: analysisEvaluation ? `evaluation:${opts.subject}` : opts.subject,
     policy: opts.policyContext,
     runtimeControl: opts.runtimeControl,
-    legacyModel: spec.model,
-    legacyIdentity: {
-      ...receiptScope,
-      ...(registered ? registeredIdentity : {}),
-      ...(opts.policyContext ? { policy: opts.policyContext } : {}),
-      ...layout,
-      model: spec.model,
-      promptVersion: opts.promptVersion,
-      system: sha256(opts.system),
-      user: sha256(userText),
-      temperature,
-      maxTokens,
-      extra: spec.extra ?? null,
-    },
     identity: {
       ...receiptScope,
       transportHash: sha256(requestBody),
@@ -328,7 +299,6 @@ export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): P
     },
     attemptTag: opts.attemptTag,
     maxRejectedOutputs: opts.maxRejectedOutputs,
-    translationObservations: opts.translationObservations,
   };
   const primary = async (circuit = false): Promise<ChatJsonResult<z.infer<S>>> => {
     const timeoutMs = opts.timeoutMs ?? (circuit ? 30_000 : 120_000);
@@ -341,8 +311,7 @@ export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): P
             try {
               await opts.beforeRequest();
             } catch (error) {
-              if (error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale)
-                throw new UsageProtectionError(spec.service, "处理已暂停或控制版本发生变化，等待恢复");
+              if (error instanceof RuntimeControlChanged) throw new UsageProtectionError(spec.service, "处理已暂停或控制版本发生变化，等待恢复");
               throw new ProviderRejectedError("Current input or processing permission changed before sending", null, false, "input_changed");
             }
           }
@@ -500,5 +469,3 @@ export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): P
 export async function markReceiptsCompleted(ids: number[]): Promise<void> {
   for (const id of ids) await completeReceipt(sql, id);
 }
-
-/** Provider off-peak pricing windows (peak-hours.ts) for deferrable model work; modules reach them through this public entry. */

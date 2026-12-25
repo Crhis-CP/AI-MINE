@@ -1,4 +1,4 @@
-import { requireRuntimeRunning, RuntimeControlPaused, RuntimeControlStale } from "../operations/lane-controls.ts";
+import { requireRuntimeRunning, RuntimeControlChanged } from "../operations/lane-controls.ts";
 import type { SourceRow } from "../sources/types.ts";
 import { directoryContract } from "../sources/directory-profile.ts";
 import { readDirectoryPage, DirectoryStructureError, type DirectoryPage } from "../sources/directory-page.ts";
@@ -24,7 +24,7 @@ export async function collectPolicyDirectory(source: SourceRow, permissionVersio
     page = await readDirectoryPage(source, contract.profile, contract.profile.request.firstPage, `directory:${scan.id}:probe`);
     return await applyDirectoryScan(scan, page, guardedSource);
   } catch (error) {
-    if (error instanceof CrawlDeferred || error instanceof RuntimeControlPaused || error instanceof RuntimeControlStale) throw error;
+    if (error instanceof CrawlDeferred || error instanceof RuntimeControlChanged) throw error;
     const reason = String(error instanceof Error ? error.message : error).slice(0, 1000);
     const evidence =
       error instanceof DirectoryStructureError

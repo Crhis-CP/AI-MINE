@@ -105,15 +105,18 @@ test("report withdrawal is independent of its member articles across report read
   const [p] = await sql`SELECT title,summary,revision FROM publications WHERE article_id=${m.articleId}`;
   await sql`INSERT INTO reports(kind,key,window_start,window_end,content,generated_at) VALUES('daily','2026-10-12',now(),now(),${sql.json({ lead: { title: "合成报告导语", leadParagraph: "合成完整报告导语" }, sections: [{ label: "栏目", items: [{ itemId: m.articleId, publicationRevision: p!.revision, title: p!.title, summary: p!.summary }] }] })},now())`;
   const target = { type: "report" as const, lane: "news" as const, kind: "daily" as const, key: "2026-10-12" };
+  const listed = async () => (await listReports("daily")).some((r) => r.key === target.key);
+  assert.ok(await listed());
   const hidden = await action(target, "withdraw");
   assert.equal(await loadReport("daily", target.key), null);
   assert.equal(await v1Daily(target.key), null);
-  assert.ok(!(await listReports("daily")).some((r) => r.key === target.key));
+  assert.ok(!(await listed()), "the shared directory ends with the withdrawal");
   assert.ok(!(await publicReportKeys("daily")).some((r) => r.key === target.key));
   assert.equal((await itemAvailability([m.articleId]))[m.articleId], "public");
   await action(target, "restore", hidden.withdrawalId);
   const restored = await loadReport("daily", target.key);
   assert.ok(restored);
+  assert.ok(await listed());
   assert.ok(!JSON.stringify(restored).includes("PRIVATE_OPERATIONAL_REASON"));
 });
 

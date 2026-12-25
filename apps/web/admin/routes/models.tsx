@@ -1,12 +1,9 @@
-import { apiFetch } from "../../shared/http.ts";
 import { SelectionStandardsSection } from "../parts/SelectionStandards.tsx";
 import { Link, useRevalidator } from "react-router";
 import { SITE } from "@amp/industry/site";
 import { schemas as privateSchemas } from "@amp/contracts/http/private";
 import { ModelFallbacks, type FallbackOverview, type FallbackChange } from "../parts/ModelFallbacks.tsx";
 import { ModelConnections, type ModelRegistry, type ModelCommand } from "../parts/ModelConnections.tsx";
-import { adminBody, type AdminSend } from "../lib/admin-response.ts";
-import { apiBaseFor } from "../../api-target.ts";
 import { useState, useCallback } from "react";
 import type { Route } from "./+types/models";
 import { adminGet } from "../lib/admin.server.ts";
@@ -79,24 +76,15 @@ interface Models {
 export async function loader({ request }: Route.LoaderArgs) {
   const days = new URL(request.url).searchParams.get("days") ?? "7";
   const models = await adminGet<Models>(request, `/api/admin/models?days=${encodeURIComponent(days)}`);
-  const path = "/api/admin/model-connections",
-    apiBase = apiBaseFor();
   let registry: ModelRegistry | null = null;
   try {
-    registry = privateSchemas.ModelRegistryResponse.parse(
-      await adminGet(request, path, (_url, init) => apiFetch(path, { headers: init.headers, signal: init.signal, method: "GET", baseUrl: apiBase })),
-    );
+    registry = privateSchemas.ModelRegistryResponse.parse(await adminGet(request, "/api/admin/model-connections"));
   } catch (error) {
     if (error instanceof Response && error.status === 302) throw error;
   }
   let fallbacks: FallbackOverview | null = null;
   try {
-    const fallbackPath = "/api/admin/model-fallbacks";
-    fallbacks = privateSchemas.ModelFallbackOverview.parse(
-      await adminGet(request, fallbackPath, (_url, init) =>
-        apiFetch(fallbackPath, { headers: init.headers, signal: init.signal, method: "GET", baseUrl: apiBase }),
-      ),
-    );
+    fallbacks = privateSchemas.ModelFallbackOverview.parse(await adminGet(request, "/api/admin/model-fallbacks"));
   } catch (error) {
     if (error instanceof Response && error.status === 302) throw error;
   }
@@ -114,58 +102,15 @@ export default function ModelsAdmin({ loaderData: m }: Route.ComponentProps) {
   const me = useAdminMe() as ReturnType<typeof useAdminMe> & { owner?: boolean; modelsManage?: boolean };
   const closeTarget = useCallback(() => setTarget(null), []);
   const command = async ({ kind, id, body }: ModelCommand) => {
-    const apiBase = window.location.origin;
-    const send: AdminSend = (_url, init) => {
-      const common = { headers: init.headers, signal: init.signal };
-      if (kind === "create")
-        return apiFetch("/api/admin/model-connections", {
-          ...common,
-          json: privateSchemas.ModelConnectionCreate.parse(body),
-          method: "POST",
-          baseUrl: apiBase,
-        });
-      if (kind === "update")
-        return apiFetch("/api/admin/model-connections/{id}", {
-          ...common,
-          params: { path: { id: id! } },
-          json: privateSchemas.ModelConnectionUpdate.parse(body),
-          method: "PUT",
-          baseUrl: apiBase,
-        });
-      if (kind === "disable")
-        return apiFetch("/api/admin/model-connections/{id}/disable", {
-          ...common,
-          params: { path: { id: id! } },
-          json: privateSchemas.ModelConnectionDisable.parse(body),
-          method: "POST",
-          baseUrl: apiBase,
-        });
-      return apiFetch("/api/admin/model-connections/{id}/test", {
-        ...common,
-        params: { path: { id: id! } },
-        json: privateSchemas.ModelConnectionProbe.parse(body),
-        method: "POST",
-        baseUrl: apiBase,
-      });
-    };
-    return run(kind === "update" ? "PUT" : "POST", "/api/admin/model-connections", body, {
-      send,
+    const one = kind === "create" ? "" : `/${encodeURIComponent(id!)}`;
+    const step = kind === "disable" || kind === "test" ? `/${kind}` : "";
+    return run(kind === "update" ? "PUT" : "POST", `/api/admin/model-connections${one}${step}`, body, {
       label: `model-${kind}-${id ?? "new"}`,
       success: kind === "test" ? "测试已提交，可在下方查看结果" : "模型接入已保存",
     });
   };
   const changeFallback = async (capability: string, value: FallbackChange) => {
-    const apiBase = window.location.origin;
     return run("PUT", `/api/admin/model-fallbacks/${encodeURIComponent(capability)}`, value, {
-      send: (_url, init) =>
-        apiFetch("/api/admin/model-fallbacks/{capability}", {
-          headers: init.headers,
-          signal: init.signal,
-          params: { path: { capability } },
-          json: privateSchemas.ModelFallbackChange.parse(value),
-          method: "PUT",
-          baseUrl: apiBase,
-        }),
       parse: (result) => privateSchemas.ModelFallbackRoute.parse(result),
       success: "备用设置已保存",
       label: `fallback-${capability}-${value.expected_revision}-${value.backup_model ?? "none"}-${value.source_ids.join(",")}-${value.reason}`,
@@ -173,10 +118,9 @@ export default function ModelsAdmin({ loaderData: m }: Route.ComponentProps) {
     });
   };
   const readProbe = async (id: string) => {
-    const apiBase = window.location.origin;
-    const result = await apiFetch("/api/admin/model-connection-tests/{id}", { params: { path: { id } }, method: "GET", baseUrl: apiBase });
+    const result = await fetch(`/api/admin/model-connection-tests/${encodeURIComponent(id)}`);
     if (!result.ok) return null;
-    const probe = privateSchemas.ModelProbeRecord.parse(await adminBody(result));
+    const probe = privateSchemas.ModelProbeRecord.parse(await result.json());
     if (!["queued", "running"].includes(probe.status)) revalidator.revalidate();
     return probe;
   };
@@ -418,20 +362,10 @@ export default function ModelsAdmin({ loaderData: m }: Route.ComponentProps) {
         onSubmit={async (reason) => {
           if (choice.startsWith("registered:")) {
             const body = { model: choice, expected_revision: target!.routeRevision, reason, evaluation_id: null, emergency_confirmed: false };
-            const apiBase = window.location.origin;
             return (
               (await run("POST", `/api/admin/model-routes/${target!.key}`, body, {
                 label: "switch",
                 success: "已切换，之后的新任务使用这个模型",
-                send: (_url, init) =>
-                  apiFetch("/api/admin/model-routes/{capability}", {
-                    params: { path: { capability: target!.key } },
-                    headers: init.headers,
-                    signal: init.signal,
-                    json: privateSchemas.ModelRouteChange.parse(body),
-                    method: "POST",
-                    baseUrl: apiBase,
-                  }),
               })) !== null
             );
           }

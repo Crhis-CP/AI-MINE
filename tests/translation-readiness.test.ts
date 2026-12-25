@@ -251,8 +251,7 @@ test("public reading rechecks current manifest, ordered protected nodes and six 
   ])!;
   const stored = { ...current, body_html: assembled.html, complete: true, origin: "model", source_hash: original.sourceHash, manifest: assembled.manifest };
   assert.equal(readableTranslation(source, current, stored), assembled.html, "protected source code is not reclassified as bad model prose");
-  // TASK-0711: the current prompt does not decide visibility; a translation made under an earlier prompt still reads.
-  assert.equal(readableTranslation(source, { ...current, recipe: "a-later-prompt" }, stored), assembled.html, "a prompt change keeps the stored translation");
+  // TASK-0711: the current prompt does not decide visibility; a translation made under any prompt reads by its revision alone.
   assert.equal(readableTranslation(source, { revision: 2 }, stored), assembled.html);
   for (const changed of [
     { ...stored, manifest: null },
@@ -297,13 +296,8 @@ test("public reading rechecks current manifest, ordered protected nodes and six 
   assert.equal(readableTranslation(source, current, official), null, "a source label alone does not prove completeness");
   assert.equal(readableTranslation(source, current, { ...stored, origin: "source" }), null, "source editions cannot impersonate model proofs");
   assert.equal(readableTranslation(source, current, { ...official, body_html: "<p>English only</p>" }), null);
-  assert.equal(isChineseOriginal("es", "中文名称 with Spanish source text"), false);
-  assert.equal(isChineseOriginal("zh", "中文原文"), true);
-  assert.equal(isChineseOriginal("zh-Hant-TW", "繁體原文"), true);
-  for (const text of ["An English copper project named 铜.", "La empresa 铜 confirma el proyecto.", "銅鉱山の計画は未承認です。"]) {
-    assert.equal(isChineseOriginal(null, text), false);
-    assert.equal(isChineseOriginal("und", text), false);
-  }
+  for (const language of ["zh", "zh-Hant-TW"]) assert.equal(isChineseOriginal(language), true);
+  for (const language of ["es", "und", null]) assert.equal(isChineseOriginal(language), false);
 });
 
 test("long units keep exact safe boundaries and 4000 UTF-8 bytes; table rows and clauses stay atomic", () => {
@@ -398,7 +392,7 @@ test("partial renditions retain original blocks and cannot satisfy the complete 
   assert.equal(readablePartialTranslation(source, identity, stored), partial.html);
   assert.equal(readablePartialTranslation(source, { ...identity, revision: 2 }, stored), null);
   // TASK-0711: a later prompt keeps a stored partial readable; a row whose recipe disagrees with its manifest does not read.
-  assert.equal(readablePartialTranslation(source, { ...identity, recipe: "other" }, stored), partial.html);
+  assert.equal(readablePartialTranslation(source, { revision: 1 }, stored), partial.html);
   assert.equal(readablePartialTranslation(source, identity, { ...stored, recipe: "other" }), null);
   assert.equal(readablePartialTranslation(source, identity, { ...stored, source_hash: "0".repeat(64) }), null);
   assert.equal(readablePartialTranslation(source + "<p>Changed.</p>", identity, stored), null);

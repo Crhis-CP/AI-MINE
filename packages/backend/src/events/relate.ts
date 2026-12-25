@@ -24,6 +24,7 @@ export const GROUP_FULL_TEXT_CANDIDATES = 2;
 export const GROUP_BRIEF_EXCERPT_CHARS = 600;
 /** A brief report with no stored summary gets a longer original excerpt instead. */
 export const GROUP_BRIEF_FALLBACK_CHARS = 1_500;
+/** No code reads this mark any more. Decisions carry it for one more release: the previous release would judge unmarked ones again after a rollback. */
 export const FACT_CONVERGENCE_VERSION = "same-occurrence-canonical-v1";
 
 const RELATIONS = ["SAME_OCCURRENCE", "SAME_STORY", "UNRELATED", "ROUNDUP"] as const;
@@ -131,11 +132,6 @@ export function jurisdictionsConflict(left: string | null | undefined, right: st
   const a = countryKey(left),
     b = countryKey(right);
   return !!a && !!b && a !== b;
-}
-
-/** Descriptive tags do not overrule a whole-report identity decision or invent a different relation. */
-export function validatedRelation(_a: ReportView, _b: ReportView, verdict: Pick<Verdict, "relation" | "confidence" | "evidence">): Relation {
-  return verdict.relation;
 }
 
 export const BatchSchema = z.object({
@@ -271,7 +267,6 @@ export function completeDecisions(decisions: Array<{ id: string }>, count: numbe
 export function verdictsByFact(
   decisions: Array<{ id: string; relation: Relation; confidence: number; note?: string; evidence?: RelationEvidence | null }>,
   cands: CandidateView[],
-  query?: ReportView,
 ): Map<number, Verdict> {
   if (!completeDecisions(decisions, cands.length)) throw new Error("Identity answer must cover every candidate exactly once");
   const out = new Map<number, Verdict>();
@@ -280,7 +275,7 @@ export function verdictsByFact(
     const c = Number.isInteger(n) ? cands[n - 1] : undefined;
     if (c && !out.has(c.factId))
       out.set(c.factId, {
-        relation: query ? validatedRelation(query, c.report, d) : d.relation,
+        relation: d.relation,
         confidence: d.confidence,
         note: d.note ?? "",
         evidence: d.evidence,
@@ -448,20 +443,25 @@ export function reportText(title: string, summary: string | null | undefined): s
   return `${title}。${(summary ?? "").slice(0, 300)}`;
 }
 
-/** The character bigrams of a text, spaces not counted. */
-function bigrams(text: string): Set<string> {
+/** The character bigrams of a text, spaces not counted. A loop over many texts makes the query's set once. */
+export function bigrams(text: string): Set<string> {
   const chars = [...text.replace(/\s+/g, "")];
   return new Set(chars.slice(1).map((c, i) => chars[i]! + c));
 }
 
+/** Shared bigrams over the smaller set, so a short text inside a long one scores 1. */
+export function overlap(a: Set<string>, b: Set<string>): number {
+  const [small, large] = a.size <= b.size ? [a, b] : [b, a];
+  let shared = 0;
+  for (const pair of small) if (large.has(pair)) shared++;
+  return small.size ? shared / small.size : 0;
+}
+
 /**
  * Lexical stand-in for cosine when embeddings are off (production while EMBEDDINGS_ENABLED is not "true", tests,
- * development without a key): shared character bigrams over the smaller set, so a short text inside a long one scores 1.
+ * development without a key).
  */
-export function lexicalSimilarity(a: string, b: string): number {
-  const [small, large] = [bigrams(a), bigrams(b)].sort((x, y) => x.size - y.size) as [Set<string>, Set<string>];
-  return small.size ? [...small].filter((x) => large.has(x)).length / small.size : 0;
-}
+export const lexicalSimilarity = (a: string, b: string): number => overlap(bigrams(a), bigrams(b));
 
 // ---------------------------------------------------------------------------
 // Key facts: the same company or named project with the same amount (TASK-0578)

@@ -203,7 +203,7 @@ test("the page reads the list from v3 and the post's quote from the site, never 
   await open(page, `${web.origin}/all?page=2`, false);
   assert.ok(reads.includes("/api/v3/feed"), reads.join(","));
   assert.ok(!reads.includes("/api/site/pool"), reads.join(","));
-  assert.ok(reads.includes("/api/site/items/fx-feed-23"), reads.join(","));
+  assert.ok(reads.includes("/api/site/items/saved"), reads.join(","));
   assert.match(await page.locator("article[data-item-id=fx-feed-23]").innerText(), /产量将上升。/);
   // The board's heat is the site's: the list reads it beside v3.
   reads.length = 0;

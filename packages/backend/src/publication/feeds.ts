@@ -147,7 +147,7 @@ function fullContent(r: FeedRow, pageUrl: string): string | null {
       : r.manual_body_html
         ? `<p>AI 辅助整理，经人工修订</p>${r.manual_body_html}`
         : r.body_html
-          ? isChineseOriginal(r.language ?? null, r.body_html)
+          ? isChineseOriginal(r.language ?? null)
             ? r.body_html
             : (readableTranslation(r.body_html, { revision: r.content_revision ?? 0 }, r.translation ?? null) ??
               `<p>中文译文尚不完整，未译部分保留原文。</p>${readablePartialTranslation(r.body_html, { revision: r.content_revision ?? 0 }, r.translation ?? null) ?? r.body_html}`)
@@ -220,8 +220,6 @@ export async function itemFeed(kind: ItemFeedKind, category: CategoryFilterKey |
             category: null,
             source: null,
             jurisdiction: null,
-            jurisdictionCodes: [],
-            jurisdictionRecipe: "",
             rangeStart: null,
             rangeEnd: null,
             selected: false,
@@ -312,10 +310,8 @@ export async function itemFeed(kind: ItemFeedKind, category: CategoryFilterKey |
 }
 
 export async function dailyFeed(): Promise<string> {
-  const index = await reportIndex("daily");
-  const rows = index.rows.slice(0, 30);
+  const { rows, gone } = await reportIndex("daily", 30);
   const m = FEEDS.daily;
-  const gone = index.gone;
   const items = rows.map((r) => {
     const url = dailyUrl(r.key);
     const lead = reportHeadline(r.content, "daily", gone);

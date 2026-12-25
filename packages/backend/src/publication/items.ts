@@ -1,8 +1,8 @@
 import { CURRENT_SOURCE_TIME, publicSourceTime, readerAnchor, sourceInstant } from "./source-time.ts";
-import { attachRepresentativePriority, pickRepresentative, type RepresentativeIdentity } from "./representative.ts";
+import { pickRepresentative, type RepresentativeIdentity } from "./representative.ts";
 import { readerAttribution, attachSourcePolicies } from "./reader-context.ts";
 import { JURISDICTIONS, jurisdictionDescendants } from "@amp/industry/jurisdictions";
-import { geographyRecipe, compatibleGeographyRecipes } from "../editorial/geography.ts";
+import { compatibleGeographyRecipes } from "../editorial/geography.ts";
 import type { ReadMatcherValues } from "./mentions.ts";
 // Public read layer, item level. Every exit (site API, v1, RSS, MCP, sitemap) reads
 // items through these functions; visibility, release gate and body licences are applied here.
@@ -14,7 +14,7 @@ import type { XPostData } from "../content/bodies.ts";
 import type { FeedItemSummary, ItemSummary, SourceKind } from "@amp/contracts/site";
 import { sql, type Db, type Tx } from "../db.ts";
 import { SELECTION } from "@amp/industry/selection";
-import { publicationTextMatches, publicBodyTextMatches } from "./read-predicates.ts";
+import { everyTerm, publicationTextMatches, publicBodyTextMatches } from "./read-predicates.ts";
 import { displayTags } from "./rules.ts";
 import { postFeedView, publicPostSummary } from "./post-view.ts";
 import { config } from "../config.ts";
@@ -178,6 +178,12 @@ export function selectedCondition(now: Date) {
   return sql`p.visibility = 'public' AND ${originalPostAdmissionCondition()} AND p.eligible AND ${confirmedSelected()} AND p.visible_after <= ${now}`;
 }
 
+/** How many of these reports a reader may open now. */
+export async function listedCount(ids: string[], now: Date): Promise<number> {
+  const [row] = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM publications p WHERE p.article_id=ANY(${ids}::text[]) AND ${listedCondition(now)}`;
+  return row!.n;
+}
+
 export function channelCondition(channel: ChannelKey | null | undefined) {
   return sql`AND (${!channel || channel === "all"} OR (${channel === "firstParty"} AND p.first_party) OR (${channel !== "firstParty"} AND p.channel=${channel ?? null}))`;
 }
@@ -206,7 +212,7 @@ export function tagCondition(values: ReadMatcherValues) {
 }
 export function topicCondition(values: ReadMatcherValues) {
   return sql`AND (${values.topicTags}::text[] IS NULL OR CASE WHEN ${values.topicJurisdiction}::text IS NOT NULL
-    THEN ${currentGeographyMatch(values.topicJurisdiction, values.topicJurisdictionCodes, values.topicRecipe)}
+    THEN ${currentGeographyMatch(values.topicJurisdiction)}
     ELSE p.tags && ${values.topicTags}::text[] OR ${publicationTextMatches(values.topicText)} END)`;
 }
 
@@ -286,12 +292,9 @@ export async function fetchItemsByIds(ids: string[], db: Db = sql): Promise<Map<
 }
 
 /** Both branches bind to the article's current source revision, not the publication's independent revision counter. */
-export function newsJurisdictionScope(value: string | null | undefined) {
-  return { jurisdictionCodes: jurisdictionDescendants(value ?? ""), jurisdictionRecipe: geographyRecipe(), jurisdictionRecipes: compatibleGeographyRecipes() };
-}
-export function jurisdictionCondition(value: string | null, descendants: string[] | undefined, recipe: string, _values: ReadMatcherValues) {
+export function jurisdictionCondition(value: string | null) {
   // Country filters use evidenced locations; country mentions remain available through text search.
-  return sql`AND (${value}::text IS NULL OR ${currentGeographyMatch(value, descendants ?? [], recipe)})`;
+  return sql`AND (${value}::text IS NULL OR ${currentGeographyMatch(value)})`;
 }
 /**
  * Cross-lane facet port: known membership only; unknown also counts partially inspected material. No cache or paid work.
@@ -443,20 +446,19 @@ export function publicationDateCondition(start: Date | null | undefined, end: Da
  * Geography qualification stays in this established article/publication read port. Beside a place's code, `none` is what
  * belongs to no country, `unknown` what is not, or not fully, established, and `other` both.
  */
-function currentGeographyMatch(code: string | null, codes: string[], recipe: string) {
+function currentGeographyMatch(code: string | null) {
+  const recipes = compatibleGeographyRecipes();
   return sql`CASE WHEN ${code} IN ('unknown','none','other') THEN EXISTS (SELECT 1 FROM articles ga LEFT JOIN publication.news_geography g
-    ON g.article_id=ga.id AND g.article_revision=ga.revision AND g.analysis_id IS NOT DISTINCT FROM p.analysis_id AND g.recipe=ANY(${compatibleGeographyRecipes(recipe)}::text[])
+    ON g.article_id=ga.id AND g.article_revision=ga.revision AND g.analysis_id IS NOT DISTINCT FROM p.analysis_id AND g.recipe=ANY(${recipes}::text[])
     WHERE ga.id=p.article_id AND ((${code}<>'none' AND (g.state IS NULL OR g.state IN ('unknown','partial'))) OR (${code}<>'unknown' AND g.state='none')))
     ELSE EXISTS (SELECT 1 FROM articles ga JOIN publication.news_geography g
-      ON g.article_id=ga.id AND g.article_revision=ga.revision AND g.analysis_id IS NOT DISTINCT FROM p.analysis_id AND g.recipe=ANY(${compatibleGeographyRecipes(recipe)}::text[])
-      WHERE ga.id=p.article_id AND g.jurisdictions && ${codes}::text[]) END`;
+      ON g.article_id=ga.id AND g.article_revision=ga.revision AND g.analysis_id IS NOT DISTINCT FROM p.analysis_id AND g.recipe=ANY(${recipes}::text[])
+      WHERE ga.id=p.article_id AND g.jurisdictions && ${jurisdictionDescendants(code ?? "")}::text[]) END`;
 }
 interface PublicReadScope {
   category: string | null;
   source: string | null;
   jurisdiction: string | null;
-  jurisdictionCodes: string[];
-  jurisdictionRecipe: string;
   rangeStart: Date | null;
   rangeEnd: Date | null;
   selected: boolean;
@@ -474,6 +476,20 @@ interface PublicStoryReadScope extends PublicReadScope {
   merged: boolean;
   now: Date;
 }
+/** What the public item and event lists can be narrowed by. */
+function publicFilters(query: PublicReadScope, matchers: ReadMatcherValues) {
+  return sql`AND (${categoryKeys(query.category)}::text[] IS NULL OR p.category=ANY(${categoryKeys(query.category)}::text[]))
+    AND (${query.source}::text IS NULL OR p.source_id=${query.source})
+    ${publicationDateCondition(query.rangeStart, query.rangeEnd)}
+    AND (${matchers.tagTags}::text[] IS NULL OR p.tags && ${matchers.tagTags}::text[] OR (${matchers.tagText.active} AND ${publicationTextMatches(matchers.tagText)}))
+    ${topicCondition(matchers)}
+    ${jurisdictionCondition(query.jurisdiction)}
+    ${everyTerm(
+      matchers.terms,
+      (term) =>
+        sql`${publicationTextMatches(term)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(term)} OFFSET 0)`,
+    )}`;
+}
 export async function readPublicApiItems(db: Db, query: PublicApiReadScope, matchers: ReadMatcherValues): Promise<Array<ApiItemRow & { sort_at: Date }>> {
   const countryScope = !!query.jurisdiction || !!matchers.topicJurisdiction;
   const replacements = query.selected && !countryScope ? await admissionReplacementSeats(query.now, db) : [];
@@ -481,20 +497,8 @@ export async function readPublicApiItems(db: Db, query: PublicApiReadScope, matc
   const rows = await db<(ApiItemRow & { sort_at: Date })[]>`SELECT ${API_ITEM_COLUMNS()},${sort} AS sort_at ${API_ITEM_FROM()}
     WHERE p.visibility='public' AND ${originalPostAdmissionCondition()} AND (NOT p.selected OR p.visible_after<=${query.now})
       AND p.eligible AND (${!query.selected} OR (${confirmedSelected()} AND (${countryScope} OR p.seat OR p.article_id=ANY(${replacements}::text[]))))
-      ${browseFloorCondition(!query.selected && !matchers.term0.active)}
-
-    AND (${categoryKeys(query.category)}::text[] IS NULL OR p.category=ANY(${categoryKeys(query.category)}::text[]))
-    AND (${query.source}::text IS NULL OR p.source_id=${query.source})
-    ${publicationDateCondition(query.rangeStart, query.rangeEnd)}
-    AND (${matchers.tagTags}::text[] IS NULL OR p.tags && ${matchers.tagTags}::text[] OR (${matchers.tagText.active} AND ${publicationTextMatches(matchers.tagText)}))
-    ${topicCondition(matchers)}
-    ${jurisdictionCondition(query.jurisdiction, query.jurisdictionCodes, query.jurisdictionRecipe, matchers)}
-    AND (${!matchers.term0.active} OR ${publicationTextMatches(matchers.term0)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term0)} OFFSET 0))
-    AND (${!matchers.term1.active} OR ${publicationTextMatches(matchers.term1)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term1)} OFFSET 0))
-    AND (${!matchers.term2.active} OR ${publicationTextMatches(matchers.term2)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term2)} OFFSET 0))
-    AND (${!matchers.term3.active} OR ${publicationTextMatches(matchers.term3)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term3)} OFFSET 0))
-    AND (${!matchers.term4.active} OR ${publicationTextMatches(matchers.term4)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term4)} OFFSET 0))
-    AND (${!matchers.term5.active} OR ${publicationTextMatches(matchers.term5)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term5)} OFFSET 0))
+      ${browseFloorCondition(!query.selected && !matchers.terms[0]!.active)}
+      ${publicFilters(query, matchers)}
     AND (${query.windowStart}::timestamptz IS NULL OR ${sort}>=${query.windowStart}) AND ${sort}<=${query.now}
     AND (${query.afterAt}::timestamptz IS NULL OR (${sort},p.article_id)<(${query.afterAt},${query.afterId}))
     ORDER BY ${sort} DESC,p.article_id DESC LIMIT ${query.limit}`;
@@ -505,20 +509,8 @@ export async function readPublicStoryDirectory(db: Db, query: PublicStoryReadSco
     FROM stories st JOIN publications p ON p.story_id=st.id
     WHERE ((${query.merged} AND st.merged_into IS NOT NULL) OR (${!query.merged} AND st.merged_into IS NULL))
       AND p.visibility='public' AND ${originalPostAdmissionCondition()} AND p.eligible AND (NOT p.selected OR p.visible_after<=${query.now}) AND (${!query.selected} OR (${confirmedSelected()}))
-      ${browseFloorCondition(!query.selected && !matchers.term0.active)}
-
-    AND (${categoryKeys(query.category)}::text[] IS NULL OR p.category=ANY(${categoryKeys(query.category)}::text[]))
-    AND (${query.source}::text IS NULL OR p.source_id=${query.source})
-    ${publicationDateCondition(query.rangeStart, query.rangeEnd)}
-    AND (${matchers.tagTags}::text[] IS NULL OR p.tags && ${matchers.tagTags}::text[] OR (${matchers.tagText.active} AND ${publicationTextMatches(matchers.tagText)}))
-    ${topicCondition(matchers)}
-    ${jurisdictionCondition(query.jurisdiction, query.jurisdictionCodes, query.jurisdictionRecipe, matchers)}
-    AND (${!matchers.term0.active} OR ${publicationTextMatches(matchers.term0)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term0)} OFFSET 0))
-    AND (${!matchers.term1.active} OR ${publicationTextMatches(matchers.term1)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term1)} OFFSET 0))
-    AND (${!matchers.term2.active} OR ${publicationTextMatches(matchers.term2)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term2)} OFFSET 0))
-    AND (${!matchers.term3.active} OR ${publicationTextMatches(matchers.term3)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term3)} OFFSET 0))
-    AND (${!matchers.term4.active} OR ${publicationTextMatches(matchers.term4)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term4)} OFFSET 0))
-    AND (${!matchers.term5.active} OR ${publicationTextMatches(matchers.term5)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term5)} OFFSET 0))
+      ${browseFloorCondition(!query.selected && !matchers.terms[0]!.active)}
+      ${publicFilters(query, matchers)}
     GROUP BY st.public_id ORDER BY latest DESC,st.public_id DESC`;
 }
 
@@ -565,20 +557,20 @@ export interface GroupingSelectionSnapshot extends Partial<RepresentativeIdentit
   discovered_at: Date;
   timeline_at: Date;
   body_mode: string;
+  representative_priority: number;
   score: number | null;
 }
 
 /** Only already visible, current confirmed picks can be evidence of what readers have seen. */
 export async function readGroupingSelectionSnapshot(excludeArticleId: string, factIds: number[], db: Db = sql, selectedIds?: string[]) {
-  const rows = await db<GroupingSelectionSnapshot[]>`SELECT p.article_id,p.source_id,a.revision AS material_revision,p.revision AS publication_revision,
-    p.fact_id,p.title,p.summary,s.name AS source_name,p.first_party,p.published_at,p.discovered_at,p.timeline_at,p.body_mode,p.score
+  return db<GroupingSelectionSnapshot[]>`SELECT p.article_id,p.source_id,a.revision AS material_revision,p.revision AS publication_revision,
+    p.fact_id,p.title,p.summary,s.name AS source_name,p.first_party,p.published_at,p.discovered_at,p.timeline_at,p.body_mode,p.score,p.representative_priority
     FROM publications p JOIN articles a ON a.id=p.article_id JOIN sources s ON s.id=p.source_id
     WHERE p.article_id<>${excludeArticleId} AND p.visibility='public' AND ${originalPostAdmissionCondition()} AND p.eligible AND p.selected AND p.visible_after<=now()
       AND a.grouping_status='complete' AND a.grouping_input_revision=a.revision
       AND (${selectedIds ?? null}::text[] IS NULL OR p.article_id=ANY(${selectedIds ?? []}::text[]))
       AND (${selectedIds !== undefined} OR p.fact_id=ANY(${factIds}::bigint[]) OR (p.discovered_at>now()-interval '60 days' AND (p.fact_id IS NULL OR p.discovered_at<=now()-interval '14 days')))
     ORDER BY p.timeline_at DESC,p.article_id`;
-  return attachRepresentativePriority(rows, db);
 }
 
 export function readConfirmedGroupingItems(ids: string[], db: Db = sql) {

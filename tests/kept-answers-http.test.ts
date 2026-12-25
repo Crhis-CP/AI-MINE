@@ -53,3 +53,8 @@ test("readers are counted by their address; the web server's own readings are no
   assert.equal(await ask({ "x-forwarded-for": "203.0.113.9" }, "/api/mcp"), 20);
   assert.equal(await ask({ "x-amp-ssr": "1" }), 0);
 });
+
+test("an address with a zero byte in it is refused as a bad one, not reported as our failure", { timeout: 60_000 }, async (t) => {
+  const { request } = await publicServer(t, await publicRoleFixture(t));
+  for (const path of ["/api/v3/items/%00", "/api/v3/feed?q=%00", "/api/site/items/a%00b"]) assert.equal((await request(path)).status, 400, path);
+});

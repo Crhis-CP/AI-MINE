@@ -6,7 +6,7 @@ import { toPublicApiCategory, type CategoryFilterKey } from "@amp/contracts/taxo
 import { sql, withCustomPlans, type Db } from "../db.ts";
 import { decodeCursor, encodeCursor, InvalidCursorError, queryBinding } from "../lib/cursor.ts";
 import { addDays, beijingMidnight } from "@amp/contracts/time";
-import { newsJurisdictionScope, readPublicApiItems, currentSyncItems, admissionReplacementSeats, type ApiItemRow } from "./items.ts";
+import { readPublicApiItems, currentSyncItems, admissionReplacementSeats, type ApiItemRow } from "./items.ts";
 import { readMatcherValues } from "./mentions.ts";
 import { searchTerms, withSearchCapacity } from "./search.ts";
 import { v1Payload, type V1ItemPayload } from "./publish.ts";
@@ -95,17 +95,13 @@ export async function v1Items(query: V1ItemsQuery, now = new Date()): Promise<V1
     after = { a: c.a, i: c.i };
   }
   const terms = query.q ? searchTerms(query.q) : [];
-
-  const geo = newsJurisdictionScope(query.jurisdiction);
   const start = query.on ?? query.from,
     end = query.on ?? query.to;
-  const matchers = readMatcherValues(query.mineral, query.topicTags, geo.jurisdictionCodes, terms, geo.jurisdictionRecipe);
+  const matchers = readMatcherValues(query.mineral, query.topicTags, terms);
   const request = {
     category: query.category,
     source: query.source ?? null,
     jurisdiction: query.jurisdiction ?? null,
-    jurisdictionCodes: geo.jurisdictionCodes,
-    jurisdictionRecipe: geo.jurisdictionRecipe,
     rangeStart: start ? beijingMidnight(start) : null,
     rangeEnd: end ? beijingMidnight(addDays(end, 1)) : null,
     selected: query.mode === "selected",

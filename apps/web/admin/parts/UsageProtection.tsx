@@ -1,4 +1,3 @@
-import { apiFetch } from "../../shared/http.ts";
 import { useState } from "react";
 import type { z } from "zod";
 import { schemas as privateSchemas } from "@amp/contracts/http/private";
@@ -43,8 +42,6 @@ const yuanRate = (value: string | null) =>
   value === null ? "" : decimal((BigInt(value.split(".")[0]!) * 100n + BigInt((value.split(".")[1] ?? "").padEnd(2, "0"))).toString(), 8);
 const triggerName = { repeated_input: "同一输入重复付费", object_cost: "单对象累计费用", daily_total: "单日总费用异常" };
 const laneName = (lane: string) => (lane === "policy" ? "法规" : lane === "news" ? "资讯" : lane);
-const scopeName = (b: Data["breakers"][number]) =>
-  `${laneName(b.scope.lane)} · ${b.scope.object_id ?? b.scope.capability ?? "该范围"}${b.scope.source_id ? ` · 来源 ${b.scope.source_id}` : ""}`;
 const configFields: Array<{ key: keyof Config["breaker"]; label: string; unit: "number" | "money" | "ratio" }> = [
   { key: "repeat_count", label: "同一输入重复次数", unit: "number" },
   { key: "repeat_window_seconds", label: "重复计数窗口（秒）", unit: "number" },
@@ -152,13 +149,11 @@ function ConfigForm({ data }: { data: Data }) {
         busy={pending === "usage-config"}
         onClose={() => setConfirm(false)}
         onSubmit={async (reason) => {
-          const body = { expected_version: data.configuration?.version ?? 0, config: build(), reason, high_risk_confirmed: true as const },
-            apiBase = window.location.origin;
+          const body = { expected_version: data.configuration?.version ?? 0, config: build(), reason, high_risk_confirmed: true as const };
           const result = await run("PUT", "/api/admin/usage-config", body, {
             label: "usage-config",
             success: "用量提醒已保存",
             parse: privateSchemas.UsageConfigRecord.parse,
-            send: (_url, init) => apiFetch("/api/admin/usage-config", { json: body, headers: init.headers, method: "PUT", baseUrl: apiBase }),
           });
           return result !== null;
         }}
@@ -398,14 +393,12 @@ function PriceForm({ data, existing }: { data: Data; existing?: Price }) {
             prior = data.prices.find(
               (p) => p.price.service === price.service && p.price.model === price.model && p.price.configuration_hash === price.configuration_hash,
             ),
-            body = { expected_version: prior?.version ?? 0, price, reason, high_risk_confirmed: true as const },
-            apiBase = window.location.origin;
+            body = { expected_version: prior?.version ?? 0, price, reason, high_risk_confirmed: true as const };
           return (
             (await run("PUT", "/api/admin/usage-prices", body, {
               label: "usage-price",
               success: "有效价格已保存",
               parse: privateSchemas.UsagePriceRecord.parse,
-              send: (_url, init) => apiFetch("/api/admin/usage-prices", { json: body, headers: init.headers, method: "PUT", baseUrl: apiBase }),
             })) !== null
           );
         }}
@@ -414,15 +407,12 @@ function PriceForm({ data, existing }: { data: Data; existing?: Price }) {
   );
 }
 export function UsageProtection({ data }: { data: Data | null }) {
-  const { run, pending } = useAdminAction(),
-    [recover, setRecover] = useState<Data["breakers"][number] | null>(null);
   if (!data)
     return (
       <Card title="费用保护">
         <p className="text-sm text-ink-3">费用保护记录暂时无法读取；没有把它显示为正常或零费用。</p>
       </Card>
     );
-  const open = data.breakers.filter((b) => b.state === "open");
   return (
     <Card title="费用保护与有效价格">
       <p className="text-sm text-ink-3">累计费用与重复次数只作提醒，不会自动暂停。每个服务按分钟、小时、近24小时的请求次数控制，公开阅读与已付回执复用继续。</p>
@@ -437,9 +427,7 @@ export function UsageProtection({ data }: { data: Data | null }) {
                 {triggerName[i.trigger]}
                 {i.current.lane ? ` · ${laneName(i.current.lane)}` : ""}
               </strong>
-              <Badge tone={i.level === "tripped" ? "bad" : i.level === "warning" ? "warn" : "ok"}>
-                {i.level === "tripped" ? "有未恢复熔断" : i.level === "warning" ? "预警" : "正常"}
-              </Badge>
+              <Badge tone={i.level === "warning" ? "warn" : "ok"}>{i.level === "warning" ? "预警" : "正常"}</Badge>
             </div>
             <p className="mt-2 text-sm">
               {i.trigger === "repeated_input"
@@ -450,27 +438,6 @@ export function UsageProtection({ data }: { data: Data | null }) {
             </p>
           </div>
         ))}
-      </div>
-      <div className="mt-4 space-y-3">
-        {open.length ? (
-          open.map((b) => (
-            <div key={b.id} className="rounded-lg border border-red-200 bg-red-50 p-3">
-              <p className="text-sm font-semibold">
-                {triggerName[b.trigger]} · {scopeName(b)}
-              </p>
-              <p className="mt-1 text-xs text-ink-3">
-                触发于 {bj(b.opened_at ?? b.created_at)}，使用保护规则版本 {b.config_version}。恢复只作用于这一范围。
-              </p>
-              {data.can_manage && (
-                <Button className="mt-2" size="sm" onClick={() => setRecover(b)}>
-                  恢复此范围
-                </Button>
-              )}
-            </div>
-          ))
-        ) : (
-          <p className="text-sm text-ink-3">当前没有已记录且尚未恢复的费用熔断。</p>
-        )}
       </div>
       <details className="mt-4">
         <summary className="cursor-pointer text-sm font-medium">查看预警、恢复及用量提示记录</summary>
@@ -534,37 +501,9 @@ export function UsageProtection({ data }: { data: Data | null }) {
             <ConfigForm key={data.configuration?.version ?? 0} data={data} />
           </>
         ) : (
-          <p className="mt-3 text-sm text-ink-3">你可以查看费用与记录；价格、规则修改和熔断恢复须由负责人操作。</p>
+          <p className="mt-3 text-sm text-ink-3">你可以查看费用与记录；价格和规则修改须由负责人操作。</p>
         )}
       </div>
-      <ReasonDialog
-        open={!!recover}
-        title="恢复这个费用范围"
-        description={recover ? `${scopeName(recover)}。恢复不改变阈值，也不解除人工或部署暂停；费用条件只用于提醒，不会再次触发金额暂停。` : ""}
-        confirmLabel="确认恢复"
-        busy={pending === "recover-breaker"}
-        onClose={() => setRecover(null)}
-        onSubmit={async (reason) => {
-          if (!recover) return false;
-          const body = { expected_revision: recover.revision, reason },
-            apiBase = window.location.origin;
-          return (
-            (await run("POST", `/api/admin/breakers/${encodeURIComponent(recover.id)}/recover`, body, {
-              label: "recover-breaker",
-              success: "所选费用范围已恢复",
-              parse: privateSchemas.UsageBreaker.parse,
-              send: (_url, init) =>
-                apiFetch("/api/admin/breakers/{id}/recover", {
-                  params: { path: { id: recover.id } },
-                  json: body,
-                  headers: init.headers,
-                  method: "POST",
-                  baseUrl: apiBase,
-                }),
-            })) !== null
-          );
-        }}
-      />
     </Card>
   );
 }

@@ -5,7 +5,7 @@ import { closeDb, sql } from "@amp/backend/db";
 import { loadPool } from "@amp/backend/publication/pool";
 import { searchTerms } from "@amp/backend/publication/search";
 import { readMatcherValues, type TextMatchValues } from "../packages/backend/src/publication/mentions.ts";
-import { publicationTextMatches, poolDirectTextMatches, bodyTextMatches } from "../packages/backend/src/publication/read-predicates.ts";
+import { publicationTextMatches, bodyTextMatches } from "../packages/backend/src/publication/read-predicates.ts";
 import { legacyText, legacyScore, legacyPoolMatch, legacyDirectMatch } from "./fixtures/reader-legacy-predicates.ts";
 const source = `static-query-${tag()}`;
 after(closeDb);
@@ -25,8 +25,8 @@ test("fixed text predicates preserve null/empty, guarded exclusions, Latin bound
     "literalAXlink",
   ];
   const values: TextMatchValues[] = [
-    ...["金", "银", "铁", "铅", "蒙古国", "刚果金", "literal%_link"].map((term) => readMatcherValues(null, null, [], searchTerms(term)).term0),
-    readMatcherValues(null, null, [], []).term0,
+    ...["金", "银", "铁", "铅", "蒙古国", "刚果金", "literal%_link"].map((term) => readMatcherValues(null, null, searchTerms(term)).terms[0]!),
+    readMatcherValues(null, null, []).terms[0]!,
     {
       active: true,
       likes: [],
@@ -43,14 +43,13 @@ test("fixed text predicates preserve null/empty, guarded exclusions, Latin bound
     },
   ];
   for (const match of values) {
-    const rows = await sql<{ current: boolean | null; direct: boolean | null; body: boolean | null; previous: boolean | null }[]>`
-      SELECT ${publicationTextMatches(match)} AS current,${poolDirectTextMatches(match)} AS direct,${bodyTextMatches(match)} AS body,
+    const rows = await sql<{ current: boolean | null; body: boolean | null; previous: boolean | null }[]>`
+      SELECT ${publicationTextMatches(match)} AS current,${bodyTextMatches(match)} AS body,
         (${legacyText(sql`p.search_text`, match)}) AS previous
       FROM unnest(${texts}::text[]) AS p(search_text)
-      CROSS JOIN LATERAL(SELECT p.search_text AS direct,p.search_text AS body)ps`;
+      CROSS JOIN LATERAL(SELECT p.search_text AS body)ps`;
     for (const row of rows) {
       assert.equal(row.current, row.previous);
-      assert.equal(row.direct, row.previous);
       assert.equal(row.body, row.previous);
     }
   }
@@ -80,7 +79,7 @@ test("relevance and time searches retain exact totals, literal score weights and
   }
   for (const q of ["copper mining", "金", "DRC", "literal%_link", "unrelatedquarryname", "copper mining permit 金 DRC literal%_link"]) {
     const terms = searchTerms(q),
-      match = readMatcherValues(null, null, [], terms);
+      match = readMatcherValues(null, null, terms);
     const expected = await sql<{ id: string; score: number }[]>`SELECT p.article_id AS id,
       ${legacyScore(sql`ps.direct`, terms, 3)} + ${legacyScore(sql`ps.body`, terms, 1)} + ${legacyScore(sql`lower(p.title)`, terms, 6)} AS score
       FROM publications p JOIN pool_search ps ON ps.article_id=p.article_id WHERE p.source_id=${source} AND (${legacyPoolMatch(match)})
@@ -102,11 +101,11 @@ test("relevance and time searches retain exact totals, literal score weights and
     );
     assert.equal(byTime.total, expectedTime.length);
     if (q === "unrelatedquarryname") {
-      const split = await loadPool({ channel: "all", category: null, tag: null, q, tab: "relevance", now });
+      const unfiltered = await loadPool({ channel: "all", category: null, tag: null, q, tab: "relevance", now });
       assert.deepEqual(
-        split.items.map((row) => row.id),
+        unfiltered.items.map((row) => row.id),
         expected.map((row) => row.id),
-        "unfiltered split-fields branch stays equivalent",
+        "without any filter too",
       );
     }
   }

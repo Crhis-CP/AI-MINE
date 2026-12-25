@@ -240,7 +240,7 @@ test("an exact holiday window: a quote on the first day after National Day uses 
     registry: domestic(),
     source: "safe",
     now: new Date("2026-10-12T03:00:00Z"),
-    fetchers: { safe: () => ({ sourceKeys: ["safe"], fetch: async () => fetched }) },
+    fetchers: { safe: () => ({ fetch: async () => fetched }) },
   });
   assert.equal(runs.safe!.inserted, 6, JSON.stringify(runs.safe));
   await seed("mofcom.copper", "2026-10-08", "2026-10-08", "88000");

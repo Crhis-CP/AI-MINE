@@ -46,19 +46,6 @@ export interface AdminRuns {
   timeline: Array<{ id: number; job: string; started_at: Timestamp; finished_at: Timestamp | null; status: string; error: string | null }>;
   queues: Array<{ name: string; state: string; n: number; oldest: Timestamp }>;
   failedJobs: Array<{ name: string; failed: number; last: Timestamp | null; last_output: string | null }>;
-  grouping?: {
-    waiting: number;
-    needsAttention: number;
-    items: Array<{
-      articleId: string;
-      title: string;
-      since: Timestamp;
-      failed: boolean;
-      recovery: "automatic" | "receipt" | "manual";
-      receiptId: number | null;
-      error: string | null;
-    }>;
-  };
   lagging: Array<{
     id: string;
     name: string;

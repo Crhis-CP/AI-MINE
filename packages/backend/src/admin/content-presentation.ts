@@ -8,13 +8,14 @@ import { extractFromUrl, pageFetchable } from "../content/extract.ts";
 import { previewTranslationPresentation, readStoredTranslation } from "../editorial/translation-store.ts";
 import { PresentationMismatch } from "../editorial/presentation.ts";
 import { withSourceCrawl, crawlFulltextAllowed } from "../acquisition/crawl.ts";
+import { addressedCandidate } from "../sources/candidate-address.ts";
 import { fetchRss } from "../sources/rss.ts";
 import { publishArticleTx } from "../publication/publish.ts";
 import { requireRuntimeRunning, assertRuntimeControl } from "../operations/lane-controls.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { audit, previousAuditedCommand } from "../identity/audit.ts";
 import { Conflict, readSourceDateContext, lockSourceCollectionActive } from "../sources/store.ts";
-import { readCurrentSourcePolicy, lockCurrentSourcePolicies, evaluateSourcePolicy } from "../sources/permission-store.ts";
+import { readCurrentSourcePolicy, lockCurrentSourcePolicies, refusedUse } from "../sources/permission-store.ts";
 
 type Result = z.infer<typeof AdminPresentationRefresh>;
 type Options = Pick<z.infer<typeof AdminContentRerun>, "preview" | "version" | "reason">;
@@ -56,20 +57,8 @@ export async function applyPresentationRefresh(
   if (!policy) throw new Conflict("来源尚未具备正文处理权限");
   const permissionVersion = policy.permission_version;
   const allowed = async (db: Db) => {
-    for (const capability of ["fetch", "process_locally", "store_fulltext"] as const) {
-      const result = await evaluateSourcePolicy(
-        {
-          source_id: source.id,
-          expected_permission_version: permissionVersion,
-          lane: source.lane,
-          capability,
-          resource: { url: body.url, document_type: null, attachment: false },
-        },
-        undefined,
-        db,
-      );
-      if (result.decision !== "allow") throw new Conflict("来源当前不允许抓取、处理或保存正文");
-    }
+    if (await refusedUse({ id: source.id, lane: source.lane, permissionVersion, urls: [body.url] }, ["fetch", "process_locally", "store_fulltext"], db))
+      throw new Conflict("来源当前不允许抓取、处理或保存正文");
   };
   await allowed(sql);
   const got = await withSourceCrawl(
@@ -79,14 +68,9 @@ export async function applyPresentationRefresh(
       if (!(await crawlFulltextAllowed(body.url))) return null;
       if (source.kind === "rss" && source.config.feedUrl) {
         const feed = await fetchRss(source, { force: true });
-        const rewrite = source.config.itemUrlPrefixRewrite;
-        const entry = feed.candidates
-          .map((candidate) =>
-            rewrite?.from && rewrite?.to && candidate.url.startsWith(rewrite.from)
-              ? { ...candidate, url: rewrite.to + candidate.url.slice(rewrite.from.length) }
-              : candidate,
-          )
-          .find((candidate) => identityKeyFor({ ...candidate, sourceId: source.id, via: "fetch" }) === body.identity_key);
+        const entry = feed.candidates.find(
+          (candidate) => identityKeyFor({ ...addressedCandidate(candidate, source), sourceId: source.id, via: "fetch" }) === body.identity_key,
+        );
         if (entry?.bodyHtml && entry.bodyText) return { html: entry.bodyHtml, text: entry.bodyText, images: entry.media ?? [] };
       }
       if (!pageFetchable(body.url, source.kind)) return null;

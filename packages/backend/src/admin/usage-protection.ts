@@ -1,16 +1,16 @@
 import { pricingModelChoices } from "./models.ts";
 import { registeredModelId, connectionRow, modelConfigurationHash, modelRegistryLock } from "../providers/model-registry.ts";
 import { rateMicros, unitRate, usagePriceId } from "../providers/usage-pricing.ts";
-import { UsageConfigChange, UsagePriceChange, UsagePriceRecord, UsageBreakerRecovery } from "@amp/contracts/http/private";
+import { UsageConfigChange, UsagePriceChange, UsagePriceRecord } from "@amp/contracts/http/private";
 import { sql, type Db } from "../db.ts";
 import { audit } from "../identity/audit.ts";
 import { actorOf, type AdminPrincipal, requireOwner, currentCapability } from "../identity/access.ts";
-import { usageLock, usageConfiguration, usageEvent, usageBreakerRecord, readUsageProtection } from "../providers/usage-protection.ts";
+import { usageLock, usageConfiguration, usageEvent, readUsageProtection } from "../providers/usage-protection.ts";
 
 type UsageOwnerGuard = (principal: AdminPrincipal, db: Db) => Promise<void>;
 const deny: UsageOwnerGuard = requireOwner;
 const conflict = () => {
-  throw Object.assign(new Error("用量配置或熔断状态已变化，请刷新后操作"), { code: "conflict" });
+  throw Object.assign(new Error("用量配置已变化，请刷新后操作"), { code: "conflict" });
 };
 /** HTTP composition root still requires the existing authenticated administrator session for reading. */
 export async function usageProtectionOverview(principal: AdminPrincipal) {
@@ -62,19 +62,5 @@ export async function changeUsagePrice(input: unknown, principal: AdminPrincipal
     await audit(actorOf(principal), "usage.price.change", id, v.reason, before ?? null, record, undefined, db);
     await usageEvent(db, `usage-price:${id}:${record.version}`, "configuration_changed", { price: record, reason: v.reason });
     return record;
-  });
-}
-export async function recoverUsageBreaker(id: string, input: unknown, principal: AdminPrincipal, guard = deny) {
-  const v = UsageBreakerRecovery.parse(input);
-  return sql.begin(async (db) => {
-    await guard(principal, db);
-    await usageLock(db);
-    const before = await usageBreakerRecord(db, id);
-    if (before.revision !== v.expected_revision || before.state !== "open") conflict();
-    await db`UPDATE ai.usage_breakers SET state='recovered',revision=revision+1,recovered_at=now(),recovered_by=${actorOf(principal)},recovery_reason=${v.reason} WHERE id=${id} AND revision=${v.expected_revision}`;
-    const after = await usageBreakerRecord(db, id);
-    await audit(actorOf(principal), "usage.breaker.recover", id, v.reason, before, after, undefined, db);
-    await usageEvent(db, `${id}:recovered`, "recovered", after, after.scope.lane, after.scope.capability);
-    return after;
   });
 }

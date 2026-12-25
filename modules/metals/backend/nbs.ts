@@ -77,7 +77,6 @@ function priceTable($: CheerioAPI, keys: Map<string, string>): Pick<FetchedPerio
 
 export function nbsFetcher(registry: MetalPriceRegistry, get: PageGetter = guardedFetch): Fetcher {
   return {
-    sourceKeys: ["nbs"],
     async fetch(newest) {
       const source = registry.sources.find((candidate) => candidate.key === "nbs");
       if (!source) throw new Error("登记里没有国家统计局");

@@ -8,16 +8,7 @@ import { crawlFetch as guardedFetch, crawlExternal, crawlReadKey } from "../acqu
 import { collapseWhitespace } from "../lib/text.ts";
 import { readable, type ExtractedBody } from "../content/extract.ts";
 import { jinaRead } from "../providers/jina.ts";
-import {
-  conditionalListingHeaders,
-  FetchError,
-  listingNotModified,
-  listingValidator,
-  type Candidate,
-  type ConditionalListing,
-  type ListingValidator,
-  type SourceRow,
-} from "./types.ts";
+import { conditionalRead, FetchError, type Candidate, type ConditionalListing, type ListingValidator, type SourceRow } from "./types.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { observeSourceDate, previewSourceDate, toDateCandidate } from "./date-extraction.ts";
 import { readLabeledPublicationDate } from "./labeled-date.ts";
@@ -182,8 +173,8 @@ function listingUrls(source: SourceRow): string[] {
 async function fetchListingText(
   source: SourceRow,
   url: string,
-  conditional?: { previous: ListingValidator | null; configHash: string },
-): Promise<{ text: string; viaJina: boolean; base: string; validator?: ListingValidator; notModified?: boolean }> {
+  previous: ListingValidator | null = null,
+): Promise<{ text: string; base: string; validator?: ListingValidator; notModified?: boolean }> {
   if (!url) throw new FetchError("url missing");
   if (url.startsWith(JINA_PREFIX)) {
     const target = url.slice(JINA_PREFIX.length);
@@ -199,30 +190,25 @@ async function fetchListingText(
         readKey: source.collectionReadKey ?? crawlReadKey(),
       }),
     );
-    return { text: page.markdown, viaJina: true, base: source.config.baseUrl ?? target };
+    return { text: page.markdown, base: source.config.baseUrl ?? target };
   }
-  const usable = conditional?.previous?.configHash === conditional?.configHash ? (conditional?.previous ?? null) : null;
-  const read = (validators: ListingValidator | null) =>
+  const { res, validator, notModified } = await conditionalRead(previous, sha256(stableJson(source.config)), (validators) =>
     throughForms(source.config, guardedFetch)(url, {
       headers: {
         accept: "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
         ...languageHeaders(source.config.acceptLanguage),
-        ...conditionalListingHeaders(validators),
+        ...validators,
       },
       timeoutMs: 25_000,
       retryDropped: true,
-    });
-  let res = await read(usable);
-  // A redirect may have changed destinations, whose validators are unrelated to the old ones.
-  if (res.status === 304 && usable && res.url !== usable.responseUrl) res = await read(null);
+    }),
+  );
   const base = source.config.baseUrl ?? url;
-  const validator = conditional ? listingValidator(conditional.configHash, res, usable) : undefined;
-  if (listingNotModified(res, usable)) return { text: "", viaJina: false, base, validator, notModified: true };
-  if (res.status !== 200) throw new FetchError(`HTTP ${res.status}`, res.status);
+  if (notModified) return { text: "", base, validator, notModified };
   // Some listings are filled in by script from JSON that carries the list HTML (MOFCOM's page units
   // answer {"data":{"html":"<ul>…"}}): read that string, then parse it like any page.
   const path = source.config.htmlJsonPath;
-  if (!path) return { text: res.text(), viaJina: false, base, validator };
+  if (!path) return { text: res.text(), base, validator };
   let html: unknown;
   try {
     html = getPath(JSON.parse(res.text()), String(path));
@@ -230,7 +216,7 @@ async function fetchListingText(
     throw new FetchError("htmlJsonPath: the listing is not JSON");
   }
   if (typeof html !== "string") throw new FetchError(`htmlJsonPath: no string at ${path}`);
-  return { text: html, viaJina: false, base, validator };
+  return { text: html, base, validator };
 }
 
 export function fromMarkdown(md: string, base: string, source: SourceRow): Candidate[] {
@@ -378,10 +364,13 @@ export function formPageRequest(html: string, baseUrl: string, selector: string,
 export async function fetchWebListConditional(source: SourceRow, previous: ListingValidator | null): Promise<ConditionalListing> {
   const c = source.config,
     url = listingUrls(source)[0]!;
-  const configHash = sha256(stableJson(c));
   if (url.startsWith(JINA_PREFIX) || c.pageForm || c.listAddress || c.alsoUrls || c.parseMode === "markdown")
-    return { candidates: await fetchWebList(source), validator: { configHash, responseUrl: url, etag: null, lastModified: null }, notModified: false };
-  const listing = await fetchListingText(source, url, { previous, configHash });
+    return {
+      candidates: await fetchWebList(source),
+      validator: { configHash: sha256(stableJson(c)), responseUrl: url, etag: null, lastModified: null },
+      notModified: false,
+    };
+  const listing = await fetchListingText(source, url, previous);
   if (listing.notModified) return { candidates: [], validator: listing.validator!, notModified: true };
   const out = fromHtml(listing.text, listing.base, source);
   if (out.length === 0) throw new FetchError("no items matched (html)");

@@ -1,8 +1,7 @@
-import { apiFetch } from "../../shared/http.ts";
 import { schemas as privateSchemas } from "@amp/contracts/http/private";
 import type { z } from "zod";
 import { SITE } from "@amp/industry/site";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import type { Route } from "./+types/source";
 import { adminGet } from "../lib/admin.server.ts";
@@ -57,7 +56,7 @@ export function SourceWaitRecord({ detail }: { detail: Detail["runs"][number]["d
 }
 
 interface Preview {
-  status?: "deferred" | "queued" | "succeeded" | "failed";
+  status?: "deferred" | "queued" | "running" | "succeeded" | "failed";
   preview_id?: number;
   error?: string;
   retryAt?: string;
@@ -67,20 +66,24 @@ interface Preview {
   items: Array<{ title: string; url: string; publishedAt: string | null; excerpt: string }>;
 }
 
+type PreviewInfo = {
+  draft: { id: number } | null;
+  previews: Array<{ id: number; draft_id: number | null; status: NonNullable<Preview["status"]>; result: Preview | null; error: string | null }>;
+};
+const shownOf = ({ id, status, result, error }: PreviewInfo["previews"][number]): Preview => ({
+  ms: 0,
+  count: 0,
+  items: [],
+  ...result,
+  preview_id: id,
+  status,
+  error: error ?? undefined,
+});
+const unfinished = (status: Preview["status"]) => status === "queued" || status === "running";
+
 export async function loader({ request, params }: Route.LoaderArgs) {
-  const response = await adminGet<Detail>(request, `/api/admin/sources/${encodeURIComponent(params.id)}`, (url, init) =>
-    apiFetch("/api/admin/sources/{id}", {
-      params: { path: { id: params.id } },
-      headers: init.headers,
-      signal: init.signal,
-      method: "GET",
-      baseUrl: new URL(String(url)).origin,
-    }),
-  );
-  const previewInfo = await adminGet<{
-    draft: { id: number } | null;
-    previews: Array<{ id: number; draft_id: number | null; status: string; result: Preview | null; error: string | null }>;
-  }>(request, `/api/admin/sources/${encodeURIComponent(params.id)}/preview`);
+  const response = await adminGet<Detail>(request, `/api/admin/sources/${encodeURIComponent(params.id)}`);
+  const previewInfo = await adminGet<PreviewInfo>(request, `/api/admin/sources/${encodeURIComponent(params.id)}/preview`);
   return { ...privateSchemas.SourceDetailResponse.parse(response), previewInfo };
 }
 
@@ -113,10 +116,10 @@ export default function SourceDetail({ loaderData }: Route.ComponentProps) {
   const [draftFor, setDraftFor] = useState(s.updated_at);
   const [preview, setPreview] = useState<Preview | null>(() => {
     const latest = loaderData.previewInfo.previews.find((p) => String(p.draft_id ?? "") === String(loaderData.previewInfo.draft?.id ?? ""));
-    return latest
-      ? { ms: 0, count: 0, items: [], ...latest.result, preview_id: latest.id, status: latest.status as Preview["status"], error: latest.error ?? undefined }
-      : null;
+    return latest ? shownOf(latest) : null;
   });
+  /** The preview whose result is still to come: another object for each time it is asked for. */
+  const [awaited, setAwaited] = useState(preview?.preview_id && unfinished(preview.status) ? { id: preview.preview_id } : null);
   const [pendingDraft, setPendingDraft] = useState<number | null>(loaderData.previewInfo.draft?.id ?? null);
   const [dialog, setDialog] = useState<null | "save" | "toggle" | "archive">(null);
   const [archiveConfirmed, setArchiveConfirmed] = useState(false);
@@ -127,6 +130,23 @@ export default function SourceDetail({ loaderData }: Route.ComponentProps) {
     setDraftFor(s.updated_at);
   }
   const base = `/api/admin/sources/${encodeURIComponent(s.id)}`;
+  useEffect(() => {
+    if (!awaited) return;
+    const leaving = new AbortController();
+    const follow = async () => {
+      for (let i = 0; i < 120; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        const response = await fetch(`${base}/preview`, { credentials: "same-origin", cache: "no-store", signal: leaving.signal });
+        if (!response.ok) return;
+        const now = ((await response.json()) as PreviewInfo).previews.find((p) => p.id === awaited.id);
+        if (now && unfinished(now.status)) continue;
+        if (now && !leaving.signal.aborted) setPreview(shownOf(now));
+        return;
+      }
+    };
+    follow().catch(() => {});
+    return () => leaving.abort();
+  }, [awaited, base]);
 
   const patch = (): Record<string, unknown> | null => {
     let config: unknown;
@@ -181,22 +201,9 @@ export default function SourceDetail({ loaderData }: Route.ComponentProps) {
             busy={pending === "preview"}
             onClick={async () => {
               const r = await run<Preview>("POST", `${base}/preview`, pendingDraft ? { draft_id: pendingDraft } : {}, { label: "preview", revalidate: false });
-              if (r) {
-                setPreview(r);
-                for (let i = 0; i < 120 && r.status === "queued"; i++) {
-                  await new Promise((resolve) => setTimeout(resolve, 1000));
-                  const response = await fetch(`${base}/preview`, { credentials: "same-origin", cache: "no-store" });
-                  if (!response.ok) break;
-                  const state = (await response.json()) as {
-                    previews?: Array<{ id: number; status: Preview["status"]; result: Preview | null; error?: string | null }>;
-                  };
-                  const done = state.previews?.find((p) => p.id === r.preview_id);
-                  if (done && done.status !== "queued") {
-                    setPreview({ ...r, ...done.result, status: done.status, error: done.error ?? undefined });
-                    break;
-                  }
-                }
-              }
+              if (!r) return;
+              setPreview(r);
+              setAwaited(r.preview_id && unfinished(r.status) ? { id: r.preview_id } : null);
             }}
           >
             预览抓取
@@ -275,7 +282,7 @@ export default function SourceDetail({ loaderData }: Route.ComponentProps) {
             </button>
           }
         >
-          {preview.status === "queued" ? (
+          {unfinished(preview.status) ? (
             <p>预览已排队，结果由采集进程返回；可以稍后刷新查看。</p>
           ) : preview.status === "failed" ? (
             <p>{preview.error ?? "预览失败，当前配置不能启用"}</p>
@@ -564,6 +571,7 @@ export default function SourceDetail({ loaderData }: Route.ComponentProps) {
           if (r?.pending_config && r.draft) {
             setPendingDraft(r.draft.id);
             setPreview(null);
+            setAwaited(null);
           }
           return r !== null;
         }}

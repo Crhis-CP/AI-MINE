@@ -13,7 +13,6 @@ import {
   tagCondition,
   toItemSummary,
   topicCondition,
-  newsJurisdictionScope,
   jurisdictionCondition,
   publicationDateCondition,
   type ItemRow,
@@ -29,12 +28,12 @@ import type { DevelopmentsResponse, GroupReportsResponse, ReportGroupCandidateRe
 import { sql, type Db } from "../db.ts";
 import { decodeCursor, encodeCursor, InvalidCursorError, queryBinding } from "../lib/cursor.ts";
 import { shortHash } from "../lib/ids.ts";
-import { attachRepresentativePriority, pickRepresentative } from "./representative.ts";
+import { pickRepresentative } from "./representative.ts";
 import type { ReportPublicationChange } from "@amp/contracts/jobs";
 import { addDays, beijingDate, beijingTime, beijingMidnight, isValidDate } from "@amp/contracts/time";
 import { publicSourceTime, CURRENT_SOURCE_TIME } from "./source-time.ts";
 import type { ReadingGroupQuery, ReadingRow } from "./report-group-reading.ts";
-import { publicationTextMatches, reportSearchTextMatches, searchPartScore, searchTitleScore } from "./read-predicates.ts";
+import { everyTerm, publicationTextMatches, reportSearchTextMatches, searchPartScore, searchTitleScore } from "./read-predicates.ts";
 import { searchTerms } from "./search.ts";
 
 interface GroupReportsQuery {
@@ -53,7 +52,7 @@ type GroupReportsResult = { kind: "ok"; body: GroupReportsResponse } | { kind: "
 export async function loadGroupReports(q: GroupReportsQuery, now = new Date()): Promise<GroupReportsResult> {
   const [fact] = await sql<{ id: number }[]>`SELECT id FROM facts WHERE public_id = ${q.factPublicId}`;
   if (!fact) return { kind: "not_found" };
-  const matchers = readMatcherValues(q.tag, q.topicTags, [], [], newsJurisdictionScope(null).jurisdictionRecipe);
+  const matchers = readMatcherValues(q.tag, q.topicTags, []);
   const filters = sql`${channelCondition(q.channel)} ${categoryCondition(q.category)} ${tagCondition(matchers)} ${topicCondition(matchers)}`;
   const members = await sql<
     {
@@ -144,12 +143,14 @@ export async function loadDevelopments(q: DevelopmentsQuery, now = new Date()): 
     SELECT id, public_id::text, title FROM stories WHERE public_id = ${q.storyPublicId} AND merged_into IS NULL`;
   if (!story) return { kind: "not_found" };
   const admissionAffected = (await originalPostAffectedStories([story.id])).has(story.id);
-  const matchers = readMatcherValues(q.tag, q.topicTags, [], [], newsJurisdictionScope(null).jurisdictionRecipe);
+  const matchers = readMatcherValues(q.tag, q.topicTags, []);
   const filters = sql`${channelCondition(q.channel)} ${categoryCondition(q.category)} ${tagCondition(matchers)} ${topicCondition(matchers)}`;
-  type Member = Pick<ItemRow, "source_id" | "id" | "fact_id" | "first_party" | "body_mode" | "score" | "timeline_at" | "sort_at">;
+  type Member = Pick<ItemRow, "source_id" | "id" | "fact_id" | "first_party" | "body_mode" | "score" | "timeline_at" | "sort_at"> & {
+    representative_priority: number;
+  };
   const scope = q.scope === "all" ? sql`${listedCondition(now)} AND p.eligible ${browseFloorCondition(true)}` : selectedCondition(now);
   const selected = await sql<Member[]>`
-    SELECT p.article_id AS id, p.source_id, p.fact_id, p.first_party, p.body_mode, p.score, p.timeline_at, p.sort_at
+    SELECT p.article_id AS id, p.source_id, p.fact_id, p.first_party, p.body_mode, p.score, p.timeline_at, p.sort_at, p.representative_priority
     FROM publications p WHERE p.story_id = ${story.id} AND ${scope} ${filters}`;
   if (selected.length === 0) return { kind: "not_found" };
   // The story page's line: a fact split off for a copy of another fact's report is that development, not a second one.
@@ -167,7 +168,6 @@ export async function loadDevelopments(q: DevelopmentsQuery, now = new Date()): 
     const rows = [...new Map(reported.filter((r) => development(r.fact_id) === fact).map((r) => [r.id, r])).values()];
     counts.set(fact, foldCopies(rows).length);
   }
-  await attachRepresentativePriority(selected);
   const byFact = new Map<number, Member[]>();
   for (const r of selected) if (r.fact_id !== null) byFact.set(development(r.fact_id), [...(byFact.get(development(r.fact_id)) ?? []), r]);
   if (byFact.size === 0) return { kind: "not_found" };
@@ -228,30 +228,6 @@ export async function loadDevelopments(q: DevelopmentsQuery, now = new Date()): 
       nextCursor: next,
     },
   };
-}
-
-/** The published report-candidate snapshot owns the existing release lock and time-window query. */
-export async function reportCandidateRows(start: Date, end: Date) {
-  return sql.begin("isolation level read committed", async (tx) => {
-    // Wait for in-flight releases and keep later ones outside this snapshot. The following SELECT
-    // gets a fresh READ COMMITTED snapshot; model calls and report writes happen after the lock ends.
-    await tx`SELECT pg_advisory_xact_lock(hashtext('report_candidates'))`;
-    const rows = await tx<ReportInputRow[]>`SELECT ${REPORT_INPUT_COLUMNS()} FROM publications p JOIN sources s ON s.id=p.source_id
-      LEFT JOIN facts f ON f.id=p.fact_id LEFT JOIN stories st ON st.id=f.story_id
-      WHERE p.visibility='public' AND ${originalPostAdmissionCondition()} AND p.eligible AND p.selected AND NOT p.backfill AND s.lane='news' AND s.participation_mode='editorial'
-        AND p.timeline_at>=${new Date(start.getTime() - 86400000)} AND greatest(p.timeline_at,p.visible_after)>=${start}
-        AND greatest(p.timeline_at,p.visible_after)<${end}`;
-    const identified = await attachRepresentativePriority(rows, tx);
-    const facts = new Map<string, typeof identified>();
-    for (const row of identified) {
-      const key = row.fact_public_id ?? `article:${row.id}`;
-      facts.set(key, [...(facts.get(key) ?? []), row]);
-    }
-    return [...facts.values()].map((members) => {
-      const representative = pickRepresentative(members);
-      return { ...representative, at: representative.timeline_at };
-    });
-  });
 }
 
 /** Thin, current published inputs for deterministic report arrangement; never loads article bodies. */
@@ -347,6 +323,7 @@ export async function ackReportChangeNotifications(changes: ReportPublicationCha
 /** Selected arrivals and ordinary reports of active facts, within one day before the issue's window. */
 export async function reportWindowEvidence(start: Date, end: Date) {
   return sql.begin("isolation level read committed", async (tx) => {
+    // Waits for releases in flight; the statement after the lock then sees them, and later ones belong to the next issue.
     await tx`SELECT pg_advisory_xact_lock(hashtext('report_candidates'))`;
     return tx<ReportInputRow[]>`SELECT ${REPORT_INPUT_COLUMNS()},(${CURRENT_SOURCE_TIME()}) IS NOT NULL AS source_time_current
       FROM publications p JOIN sources s ON s.id=p.source_id JOIN articles a ON a.id=p.article_id
@@ -374,9 +351,9 @@ export async function reportCurrentIdentities(ids: string[]) {
 }
 
 /** Weekly/monthly compilation reads only the current public reports named by published dailies. */
-export async function reportPublicInputs(ids: string[]) {
+export async function reportPublicInputs(ids: string[], db: Db = sql) {
   if (!ids.length) return [];
-  return sql<ReportInputRow[]>`SELECT ${REPORT_INPUT_COLUMNS()},(${CURRENT_SOURCE_TIME()}) IS NOT NULL AS source_time_current
+  return db<ReportInputRow[]>`SELECT ${REPORT_INPUT_COLUMNS()},(${CURRENT_SOURCE_TIME()}) IS NOT NULL AS source_time_current
     FROM publications p JOIN sources s ON s.id=p.source_id JOIN articles a ON a.id=p.article_id
     LEFT JOIN facts f ON f.id=p.fact_id LEFT JOIN stories st ON st.id=f.story_id
     WHERE p.article_id=ANY(${ids}::text[]) AND p.visibility='public' AND ${originalPostAdmissionCondition()} AND p.eligible
@@ -485,11 +462,10 @@ export async function readReportCandidateRows(input: Parameters<ReportGroupCandi
 }
 /** Share the existing publication matchers; select narrow metadata before folding and paging. */
 export async function readReportReadingRows(q: ReadingGroupQuery, now: Date, db: Db): Promise<ReadingRow[]> {
-  const geo = newsJurisdictionScope(q.jurisdiction),
-    terms = searchTerms(q.q?.trim() ?? "");
-  const names = readMatcherValues(q.tag, q.topicTags, geo.jurisdictionCodes, [], geo.jurisdictionRecipe);
-  const minerals = readMatcherValues(q.mineral, q.topicTags, geo.jurisdictionCodes, [], geo.jurisdictionRecipe);
-  const text = readMatcherValues(null, null, [], terms),
+  const terms = searchTerms(q.q?.trim() ?? ""),
+    names = readMatcherValues(q.tag, q.topicTags, []),
+    minerals = readMatcherValues(q.mineral, q.topicTags, []),
+    text = readMatcherValues(null, null, terms),
     scores = searchScoreValues(terms);
   const on = q.on && isValidDate(q.on) ? q.on : null;
   const from = on ?? (q.from && isValidDate(q.from) ? q.from : null),
@@ -507,10 +483,8 @@ export async function readReportReadingRows(q: ReadingGroupQuery, now: Date, db:
       AND (${q.featuredSince ?? null}::timestamptz IS NULL OR p.timeline_at>=${q.featuredSince ?? null})
       ${channelCondition(q.channel)} ${categoryCondition(q.category)} ${tagCondition(names)} ${topicCondition(names)}
       ${publicationDateCondition(from ? beijingMidnight(from) : null, to ? beijingMidnight(addDays(to, 1)) : null)}
-      ${jurisdictionCondition(q.jurisdiction ?? null, geo.jurisdictionCodes, geo.jurisdictionRecipe, names)}
+      ${jurisdictionCondition(q.jurisdiction ?? null)}
       AND (${q.source ?? null}::text IS NULL OR p.source_id=${q.source ?? null})
       AND (${minerals.tagTags}::text[] IS NULL OR p.tags&&${minerals.tagTags}::text[] OR (${minerals.tagText.active} AND ${publicationTextMatches(minerals.tagText)}))
-      AND (${!text.term0.active} OR ${reportSearchTextMatches(text.term0, q.tab === "relevance")}) AND (${!text.term1.active} OR ${reportSearchTextMatches(text.term1, q.tab === "relevance")})
-      AND (${!text.term2.active} OR ${reportSearchTextMatches(text.term2, q.tab === "relevance")}) AND (${!text.term3.active} OR ${reportSearchTextMatches(text.term3, q.tab === "relevance")})
-      AND (${!text.term4.active} OR ${reportSearchTextMatches(text.term4, q.tab === "relevance")}) AND (${!text.term5.active} OR ${reportSearchTextMatches(text.term5, q.tab === "relevance")})`;
+      ${everyTerm(text.terms, (term) => reportSearchTextMatches(term, q.tab === "relevance"))}`;
 }

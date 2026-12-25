@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { schemas as publicSchemas } from "@amp/contracts/http/public";
 import { apiFetch } from "../shared/http.ts";
-import { adminBody } from "../admin/lib/admin-response.ts";
 import { apiGet, contractResult, loadOr404 } from "../shared/api.server.ts";
 import { adminGet } from "../admin/lib/admin.server.ts";
 
@@ -78,72 +77,42 @@ test("native HTTP loader preserves its abort and 15-second timeout", async () =>
   }
 });
 
-test("an optional admin transport keeps original Host/cookie, timeout, cancellation and error mapping", async () => {
+test("an admin read sends the original Host and cookie, keeps its timeout and cancellation, and maps errors", async (t) => {
   const request = new Request("https://private.example/admin/usage-models/reconciliation", {
     headers: { host: "private.example", cookie: "fixture=1", "user-agent": "fixture", "x-forwarded-host": "spoof.example" },
   });
-  assert.deepEqual(
-    await adminGet(request, "/api/admin/runs", async (url, init) => {
-      assert.equal(new URL(url).pathname, "/api/admin/runs");
-      const headers = new Headers(init.headers);
-      assert.equal(headers.get("cookie"), "fixture=1");
-      assert.equal(headers.get("x-forwarded-host"), "private.example");
-      assert.equal(headers.get("user-agent"), "fixture");
-      return Response.json({ ok: true });
-    }),
-    { ok: true },
-  );
+  const answer = (respond: (url: string, init: RequestInit) => Promise<Response>) =>
+    t.mock.method(globalThis, "fetch", (url: string, init: RequestInit) => respond(url, init));
+  answer(async (url, init) => {
+    assert.equal(new URL(url).pathname, "/api/admin/runs");
+    const headers = new Headers(init.headers);
+    assert.equal(headers.get("cookie"), "fixture=1");
+    assert.equal(headers.get("x-forwarded-host"), "private.example");
+    assert.equal(headers.get("user-agent"), "fixture");
+    return Response.json({ ok: true });
+  });
+  assert.deepEqual(await adminGet(request, "/api/admin/runs"), { ok: true });
   for (const status of [401, 404, 409, 500]) {
-    await assert.rejects(
-      adminGet(request, "/api/admin/runs", async () => Response.json({ detail: "fixture" }, { status })),
-      (error: unknown) =>
-        status === 401
-          ? error instanceof Response && error.status === 302 && !!error.headers.get("location")?.startsWith("/admin/login?")
-          : !!error && typeof error === "object" && "init" in error && (error.init as { status?: number }).status === (status === 500 ? 503 : status),
-    );
+    answer(async () => Response.json({ detail: "请重新核对本次尝试" }, { status }));
+    await assert.rejects(adminGet(request, "/api/admin/runs"), (error: unknown) => {
+      if (status === 401) return error instanceof Response && error.status === 302 && !!error.headers.get("location")?.startsWith("/admin/login?");
+      assert(error && typeof error === "object" && "data" in error && "init" in error);
+      assert.deepEqual(error.data, { message: status === 404 ? "not_found" : "请重新核对本次尝试" });
+      assert.equal((error.init as { status: number }).status, status === 500 ? 503 : status);
+      return true;
+    });
   }
-  const original = AbortSignal.timeout;
-  try {
-    for (const timedOut of [false, true]) {
-      const caller = new AbortController(),
-        timeout = new AbortController();
-      AbortSignal.timeout = (ms) => {
-        assert.equal(ms, 30_000);
-        return timeout.signal;
-      };
-      const pending = adminGet(
-        new Request(request, { signal: caller.signal }),
-        "/api/admin/runs",
-        async (_url, init) =>
-          new Promise<Response>((_resolve, reject) => init.signal!.addEventListener("abort", () => reject(init.signal!.reason), { once: true })),
-      );
-      const controller = timedOut ? timeout : caller;
-      controller.abort(new Error("fixture abort"));
-      await assert.rejects(pending, (error) => error === controller.signal.reason);
-    }
-  } finally {
-    AbortSignal.timeout = original;
+  for (const timedOut of [false, true]) {
+    const caller = new AbortController(),
+      timeout = new AbortController();
+    t.mock.method(AbortSignal, "timeout", (ms: number) => {
+      assert.equal(ms, 30_000);
+      return timeout.signal;
+    });
+    answer((_url, init) => new Promise((_resolve, reject) => init.signal!.addEventListener("abort", () => reject(init.signal!.reason), { once: true })));
+    const pending = adminGet(new Request(request, { signal: caller.signal }), "/api/admin/runs");
+    const controller = timedOut ? timeout : caller;
+    controller.abort(new Error("fixture abort"));
+    await assert.rejects(pending, (error) => error === controller.signal.reason);
   }
-});
-
-test("native admin success and error bodies stay readable to loaders and actions", async (t) => {
-  const request = new Request("https://private.example/admin/runs", { headers: { host: "private.example" } });
-  for (const status of [200, 409, 500]) {
-    const body = status === 200 ? { feishu: false, password: true } : { detail: "请重新核对本次尝试" };
-    t.mock.method(globalThis, "fetch", async () => Response.json(body, { status }));
-    const result = await apiFetch("/api/auth/options", { baseUrl: "http://127.0.0.1:1" });
-    assert.equal(result.bodyUsed, false);
-    const loaderResponse = result.clone();
-    assert.deepEqual(await adminBody(result, true), body);
-    const pending = adminGet(request, "/api/auth/options", async () => loaderResponse);
-    if (status === 200) assert.deepEqual(await pending, body);
-    else
-      await assert.rejects(pending, (error: unknown) => {
-        assert(error && typeof error === "object" && "data" in error && "init" in error);
-        assert.deepEqual(error.data, { message: body.detail });
-        assert.equal((error.init as { status: number }).status, status === 500 ? 503 : status);
-        return true;
-      });
-  }
-  assert.equal(await adminBody(new Response(null, { status: 204 }), true), null);
 });

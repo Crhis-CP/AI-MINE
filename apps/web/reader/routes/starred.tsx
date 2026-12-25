@@ -5,10 +5,10 @@
 // open the board, `?k=item` the articles.
 import { useEffect, useRef, useState } from "react";
 import { data, useLocation } from "react-router";
+import { readerPageHeaders } from "../../shared/api.server.ts";
 import { useEntrance } from "../../shared/hydration.ts";
 import { useStarred } from "../lib/local-state.ts";
 import { PillTabs } from "../feed/ui.tsx";
-import { feedWords } from "../feed/words.ts";
 import { localeOf } from "../i18n/locale.ts";
 import { Settle } from "../parts/motion.tsx";
 import { useEntryState } from "../lib/entry-state.ts";
@@ -23,10 +23,13 @@ import { Board, BoardHeadline, BoardWaiting, Count, FIND_FROM, useBoard } from "
 import { trackingWords } from "../tracking/words.ts";
 import type { Route } from "./+types/starred";
 
-/** The list is the reader's own and is read in the browser: the document is never kept by a cache. */
+/** The list is the reader's own and is read in the browser: the document says nothing of it, and is the same for everyone. */
 export function loader() {
-  return data({ base: siteAddress() }, { headers: { "Cache-Control": "no-store" } });
+  return data({ base: siteAddress() }, { headers: readerPageHeaders() });
 }
+
+/** Within the site the page asks the server for nothing. */
+export const clientLoader = () => ({ base: siteAddress() });
 
 export function headers({ loaderHeaders }: Route.HeadersArgs) {
   return loaderHeaders;
@@ -119,7 +122,6 @@ export default function Starred() {
         layoutId="saved-tab"
         label={words.tabs}
         locale={locale}
-        words={feedWords(locale)}
       />
       {alive && !onArticles && finds.current && (
         <label className="flex h-11 items-center gap-2 rounded-full bg-surface px-4 text-ink-4 shadow-[var(--shadow-card)] focus-within:text-ink-3 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent lg:w-[240px]">
