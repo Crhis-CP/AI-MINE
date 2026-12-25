@@ -73,8 +73,6 @@ export interface PoolQuery extends TimelineFilters {
   page?: number;
   topicTags?: string[] | null;
   now?: Date;
-  rangeStart?: Date | null;
-  rangeEnd?: Date | null;
   /** Only the first LEAN_POOL_SIZE items of each page and no source facets, for callers that show neither. */
   lean?: boolean;
 }
@@ -126,11 +124,8 @@ async function queryPool(
   const q = query.q?.trim() || null;
   const tab = q && query.tab === "relevance" ? "relevance" : "time";
   const terms = q ? searchTerms(q) : [];
-  const on = query.on && isValidDate(query.on) ? query.on : null;
-  const from = on ?? (query.from && isValidDate(query.from) ? query.from : null);
-  const to = on ?? (query.to && isValidDate(query.to) ? query.to : null);
-  query = { ...query, rangeStart: from ? beijingMidnight(from) : null, rangeEnd: to ? beijingMidnight(addDays(to, 1)) : null };
-  const dateFilter = publicationDateCondition(query.rangeStart, query.rangeEnd);
+  const { on, from, to, rangeStart, rangeEnd } = poolDates(query);
+  const dateFilter = publicationDateCondition(rangeStart, rangeEnd);
   const names = readMatcherValues(
     query.tag,
     query.topicTags,
@@ -265,33 +260,14 @@ async function queryPool(
     );
   // Freshness and source facets do not depend on the page: browsing reads them alongside it, while a search keeps
   // them behind its capacity admission, as before.
-  const side = (at = now) =>
-    Promise.all([
-      readMeta(at),
-      query.lean
-        ? null
-        : loadPoolSourceFacets(
-            query,
-            readMatcherValues(
-              query.tag,
-              query.topicTags,
-              query.jurisdictionCodes ?? [],
-              terms,
-              query.jurisdictionRecipe ?? newsJurisdictionScope(query.jurisdiction).jurisdictionRecipe,
-            ),
-            matchers,
-            at,
-            query.jurisdictionCodes ?? [],
-            query.jurisdictionRecipe ?? "",
-          ),
-    ]);
+  const side = (at = now) => Promise.all([readMeta(at), query.lean ? null : poolFacets(query, at)]);
   // Browsing (no search, the live clock) reads them from the whole scope on every page: they are shared like the
   // grouped list itself (watermark-cache.ts), and also end at the next Beijing midnight, when "today" moves.
   // Kept warm like the grouped list (startListWarming); a value is only ever for the day in its key.
   const sideValue = async (at: Date) => {
     if (beijingDate(at) !== today) throw new Error("the side reads of another day");
     const value = await side(at);
-    return { value, rows: 1 + (value[1]?.length ?? 0), validUntil: beijingMidnight(addDays(today, 1)).getTime() };
+    return { value, rows: 1 + (value[1]?.sources.length ?? 0), validUntil: beijingMidnight(addDays(today, 1)).getTime() };
   };
   const sharedSide = () => poolSideCache.read(originalPostReadVersion(JSON.stringify([sideKey(query), today])), now, sql, () => sideValue(now), sideValue);
   const early = q ? null : query.now ? side() : sharedSide();
@@ -321,7 +297,7 @@ async function queryPool(
     !from &&
     !to &&
     !query.selected;
-  const [legacyGrouped, [meta, sourceFacets]] = await Promise.all([
+  const [legacyGrouped, [meta, facets]] = await Promise.all([
     !negotiated && unfiltered ? loadTimeline({ ...query, scope: "all", offset, limit: size, now }) : null,
     early ?? side(),
   ]);
@@ -344,7 +320,7 @@ async function queryPool(
     },
     items: grouped ? grouped.cards.map((card) => card.item) : rows.map(toFeedItemSummary),
     ...(grouped ? { cards: grouped.cards, reportTotal: total } : {}),
-    ...(sourceFacets ? { facets: { sources: sourceFacets.map((row) => ({ ...row, count: Number(row.count) })), minerals: [...MINERAL_TAGS] } } : {}),
+    ...(facets ? { facets } : {}),
     page,
     pageCount: Math.max(1, Math.ceil((grouped?.total ?? total) / size)),
     total: grouped?.total ?? total,
@@ -354,7 +330,7 @@ async function queryPool(
   };
 }
 
-const poolSideCache = watermarkCache<[{ today_count: number; updated_at: Date | null }, { id: string; name: string; count: number }[] | null]>({
+const poolSideCache = watermarkCache<[{ today_count: number; updated_at: Date | null }, Awaited<ReturnType<typeof poolFacets>> | null]>({
   watermark: readWatermark,
   ttlMs: 5_000,
   maxEntries: 200,
@@ -381,16 +357,29 @@ export function clearPoolSideCache() {
   poolSideCache.clear();
 }
 
-/** Source facets share the same bound aliases, dates and geography without changing the source-independent count scope. */
-async function loadPoolSourceFacets(query: PoolQuery, names: ReadMatcherValues, minerals: ReadMatcherValues, now: Date, codes: string[], recipe: string) {
-  return withCustomPlans(
-    async (db) => db<{ id: string; name: string; count: number }[]>`
+/** The days a list names, and the Beijing instants they span. */
+function poolDates(query: Pick<PoolQuery, "on" | "from" | "to">) {
+  const day = (value: string | null | undefined) => (value && isValidDate(value) ? value : null);
+  const on = day(query.on),
+    from = on ?? day(query.from),
+    to = on ?? day(query.to);
+  return { on, from, to, rangeStart: from ? beijingMidnight(from) : null, rangeEnd: to ? beijingMidnight(addDays(to, 1)) : null };
+}
+
+/** What a list can be narrowed by: its sources with their counts, under every filter but the source itself, and the minerals. */
+export async function poolFacets(query: PoolQuery, now: Date) {
+  const { jurisdictionCodes: codes, jurisdictionRecipe: recipe } = newsJurisdictionScope(query.jurisdiction),
+    { rangeStart, rangeEnd } = poolDates(query);
+  const names = readMatcherValues(query.tag, query.topicTags, codes, searchTerms(query.q?.trim() ?? ""), recipe),
+    minerals = readMatcherValues(query.mineral, null, [], []);
+  const sources = await withCustomPlans(
+    (db) => db<{ id: string; name: string; count: number }[]>`
     SELECT s.id,s.name,count(*) AS count FROM publications p JOIN sources s ON s.id=p.source_id
     WHERE ${listedCondition(now)} AND p.eligible ${browseFloorCondition(!names.term0.active && !query.selected)}
       AND (${query.channel}='all' OR (${query.channel}='firstParty' AND p.first_party) OR p.channel=${query.channel})
       AND (${categoryKeys(query.category)}::text[] IS NULL OR p.category=ANY(${categoryKeys(query.category)}::text[]))
       AND (${query.selected ?? false}=false OR (${confirmedSelected()}))
-      ${publicationDateCondition(query.rangeStart, query.rangeEnd)}
+      ${publicationDateCondition(rangeStart, rangeEnd)}
       AND (${names.tagTags}::text[] IS NULL OR p.tags && ${names.tagTags}::text[] OR (${names.tagText.active} AND ${publicationTextMatches(names.tagText)}))
       AND (${minerals.tagTags}::text[] IS NULL OR p.tags && ${minerals.tagTags}::text[] OR (${minerals.tagText.active} AND ${publicationTextMatches(minerals.tagText)}))
       ${topicCondition(names)}
@@ -403,4 +392,5 @@ async function loadPoolSourceFacets(query: PoolQuery, names: ReadMatcherValues, 
       AND (${!names.term5.active} OR ${publicationTextMatches(names.term5)})
     GROUP BY s.id,s.name ORDER BY count DESC,s.name`,
   );
+  return { sources: sources.map((row) => ({ ...row, count: Number(row.count) })), minerals: [...MINERAL_TAGS] };
 }

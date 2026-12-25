@@ -1,7 +1,6 @@
 import type { z } from "zod";
 import { V3EventCard, type V3EventsQuery, type V3ItemCard, V3ReportCard, V3Topic } from "@amp/contracts/http/v3";
 import { PolicyCard } from "@amp/contracts/http/public";
-import type { StoryDetail } from "@amp/contracts/site";
 import { normalizeSourceTime } from "@amp/contracts/time-assertion";
 import { SITE } from "@amp/industry/site";
 import { encodeCursor, decodeCursor, InvalidCursorError, queryBinding } from "../lib/cursor.ts";
@@ -9,7 +8,8 @@ import { sha256 } from "../lib/ids.ts";
 import { mapLimit } from "../lib/concurrency.ts";
 import type { DetailReadCache } from "./detail.ts";
 import { loadChangelog } from "../site/meta.ts";
-import { loadStoryDetail, resolveStory, loadHot, publicStoryVersion, publicStoryDirectory } from "./stories.ts";
+import { listedCount } from "./items.ts";
+import { loadHot, loadStoryBrief, publicStoryDirectory, relatedStories, resolveStory } from "./stories.ts";
 import { listTopicSummaries, loadTopic } from "./topics.ts";
 import { machineReport, publicReportKeys } from "./reports.ts";
 import { policyDetail, policyScope, PolicyReadError } from "./policies.ts";
@@ -34,8 +34,12 @@ export function v3Page<T>(items: T[], query: Page, binding: unknown, key: (item:
     last = page.at(-1);
   return { items: page, next_cursor: remaining.length > query.limit && last ? encodeCursor("v3-page", { binding: bind, after: key(last) }) : null };
 }
-/** An event's card, from the site's own read of its page. */
-export function eventCard(id: string, detail: StoryDetail, revision: number): z.infer<typeof V3EventCard> {
+type StoryCardFields = Omit<NonNullable<Awaited<ReturnType<typeof loadStoryBrief>>>, "revision" | "developments" | "timeline"> & {
+  developments: { representative: { id: string } }[];
+  timeline: { id: string }[];
+};
+/** An event's card, from the site's own read of its page (StoryDetail) or the brief of it. */
+export function eventCard(id: string, detail: StoryCardFields, revision: number): z.infer<typeof V3EventCard> {
   return V3EventCard.parse({
     id,
     revision,
@@ -54,25 +58,25 @@ export function eventCard(id: string, detail: StoryDetail, revision: number): z.
     merged_into: null,
   });
 }
-/** The card and the page it was read from; the members' own cards are read only where they are returned (v3EventDetail). */
+/** The card and the reports it was read from; the members' own cards are read only where they are returned (v3EventDetail). */
 async function v3Event(id: string, now = new Date()) {
   const resolved = await resolveStory(id);
   if (resolved.kind === "merged") throw new V3Moved(resolved.target);
   if (resolved.kind !== "found") return null;
-  const [detail, revision] = await Promise.all([loadStoryDetail(resolved.storyId, now, { heat: false }), publicStoryVersion(resolved.storyId)]);
-  return detail ? { event: eventCard(id, detail, revision), detail } : null;
+  const brief = await loadStoryBrief(resolved.storyId, now);
+  return brief ? { storyId: resolved.storyId, event: eventCard(id, brief, brief.revision), timeline: brief.timeline } : null;
 }
 export async function v3EventDetail(id: string, now = new Date()) {
   const coverage: DetailReadCache = new Map();
   const found = await v3Event(id, now);
   if (!found) throw new V3ReadError(404, "not_found");
-  const items = (await mapLimit(found.detail.timeline, 4, (item) => v3Item(item.id, false, now, coverage))).filter((item) => item !== null);
+  const items = (await mapLimit(found.timeline, 4, (item) => v3Item(item.id, false, now, coverage))).filter((item) => item !== null);
   if (!items.length) throw new V3ReadError(404, "not_found");
   return {
     ...found.event,
     ...(await v3Envelope()),
     items,
-    relations: found.detail.related.map((related) => ({ event_id: related.publicId, relation: "related" as const, evidence_ids: [] })),
+    relations: (await relatedStories(found.storyId)).map((related) => ({ event_id: related.public_id, relation: "related" as const, evidence_ids: [] })),
   };
 }
 export async function v3Events(q: z.infer<typeof V3EventsQuery>) {
@@ -135,16 +139,17 @@ export async function v3Topic(id: string, q: Page) {
   const listing = await v3Items({ view: "all", topic: id, ...q });
   return { ...V3Topic.parse({ id, slug: id, kind: topicKind[topic.grp], title: topic.name, summary: topic.definition, count: summary.total }), ...listing };
 }
-export async function v3Report(id: string, now = new Date(), coverage: DetailReadCache = new Map()) {
+async function publicReport(id: string) {
   const match = /^(daily|weekly|monthly):(.+)$/.exec(id);
   if (!match) throw new V3ReadError(404, "not_found");
   const kind = match[1] as "daily" | "weekly" | "monthly",
     value = await machineReport(kind, match[2]!);
   if (!value) throw new V3ReadError(404, "not_found");
-  const report = value.report,
-    ids = [...new Set([...report.stories, ...report.flashes].flatMap((item) => (item.itemId ? [item.itemId] : [])))];
-  const items = (await mapLimit(ids, 4, (id) => v3Item(id, false, now, coverage))).filter((item) => item !== null);
-  const card = V3ReportCard.parse({
+  const { report } = value;
+  return { kind, value, report, ids: [...new Set([...report.stories, ...report.flashes].flatMap((item) => (item.itemId ? [item.itemId] : [])))] };
+}
+function reportCard({ kind, report }: Awaited<ReturnType<typeof publicReport>>, itemCount: number) {
+  return V3ReportCard.parse({
     id: `${kind}:${report.key}`,
     type: kind,
     period_key: report.key,
@@ -155,7 +160,7 @@ export async function v3Report(id: string, now = new Date(), coverage: DetailRea
     timezone: "Asia/Shanghai",
     issued_at: report.generatedAt,
     edition: report.revision,
-    item_count: items.length,
+    item_count: itemCount,
     status:
       report.generationStatus === "ready"
         ? "ready"
@@ -167,8 +172,15 @@ export async function v3Report(id: string, now = new Date(), coverage: DetailRea
     coverage_note: "取材于本期精选候选，不代表本期全部内容。",
     ai_label: "ai_generated",
   });
+}
+export async function v3Report(id: string) {
+  const now = new Date(),
+    coverage: DetailReadCache = new Map(),
+    read = await publicReport(id),
+    { value, report } = read;
+  const items = (await mapLimit(read.ids, 4, (id) => v3Item(id, false, now, coverage))).filter((item) => item !== null);
   return {
-    ...card,
+    ...reportCard(read, items.length),
     ...(await v3Envelope()),
     sections: report.sections.map((section) => ({
       title: section.label,
@@ -182,13 +194,12 @@ export async function v3Report(id: string, now = new Date(), coverage: DetailRea
   };
 }
 export async function v3Reports(q: Page & { type: "daily" | "weekly" | "monthly" }) {
-  const now = new Date(),
-    coverage: DetailReadCache = new Map();
+  const now = new Date();
   const rows = await publicReportKeys(q.type);
   const page = v3Page(rows, q, { type: "reports", kind: q.type }, (row) => row.key);
   const items = await mapLimit(page.items, 1, async (row) => {
-    const report = await v3Report(`${q.type}:${row.key}`, now, coverage);
-    return V3ReportCard.parse(Object.fromEntries(Object.keys(V3ReportCard.shape).map((key) => [key, report[key as keyof typeof report]])));
+    const read = await publicReport(`${q.type}:${row.key}`);
+    return reportCard(read, await listedCount(read.ids, now));
   });
   return { ...(await v3Envelope()), items, status: rows.length ? "available" : "empty", next_cursor: page.next_cursor };
 }

@@ -60,12 +60,13 @@ function newsReadingBlocks(html: string, base: string) {
     blocks.push({ block_id: "b1", kind: "paragraph", text: $.root().text().trim(), table_rows: [], links: [], evidence_ids: [] });
   return { blocks, merged };
 }
+const expressionId = (found: Found, language: "zh" | "original") => `${found.detail.id}-${found.row.content_revision}-${language}`;
 function material(found: Found, language: "zh" | "original") {
   const { detail, row } = found;
   const main = language === "zh" ? detail.body?.zh : (detail.body?.original ?? (detail.x && detail.body?.zhKind === "original" ? detail.body.zh : null));
   const html = [main, postQuoteHtml(detail.x, language === "original")].filter(Boolean).join("\n") || null;
   const allowed = row.syndicate && row.source_syndicate_fulltext && row.source_site_fulltext && detail.readingMode === "full";
-  const expression = `${detail.id}-${row.content_revision}-${language}`;
+  const expression = expressionId(found, language);
   const revision = `${detail.id}-${row.content_revision}`;
   const version = sha256(`${html ?? ""}|${allowed}|${detail.body?.complete ?? false}`);
   const parsed = html ? newsReadingBlocks(html, detail.links.original) : { blocks: [], merged: false };
@@ -73,12 +74,10 @@ function material(found: Found, language: "zh" | "original") {
   const languageCode = language === "zh" ? "zh" : (detail.language ?? "und");
   return { html, allowed, expression, revision, version, parsed, mode, languageCode };
 }
-const token = (found: Found, language: "zh" | "original", offset: number) => {
-  const current = material(found, language);
-  return encodeCursor("v3-news-body", { id: found.detail.id, revision: current.revision, expression: current.expression, version: current.version, offset });
-};
-export function readingFor(found: Found, language: "zh" | "original"): z.infer<typeof V3Reading> {
-  const current = material(found, language);
+type Material = ReturnType<typeof material>;
+const token = (found: Found, { revision, expression, version }: Material, offset: number) =>
+  encodeCursor("v3-news-body", { id: found.detail.id, revision, expression, version, offset });
+export function readingFor(found: Found, language: "zh" | "original", current: Material = material(found, language)): z.infer<typeof V3Reading> {
   const complete =
     !!found.detail.body?.complete &&
     !current.parsed.merged &&
@@ -98,7 +97,7 @@ export function readingFor(found: Found, language: "zh" | "original"): z.infer<t
     completed_blocks: current.parsed.blocks.length,
     total_blocks: current.parsed.blocks.length,
     blocks: current.allowed ? current.parsed.blocks.slice(0, 20) : [],
-    next_cursor: current.allowed && current.parsed.blocks.length > 20 ? token(found, language, 20) : null,
+    next_cursor: current.allowed && current.parsed.blocks.length > 20 ? token(found, current, 20) : null,
     attribution: current.mode === "ai_translation" ? "AI 辅助翻译，非官方译文" : "来源原文",
     limitation: !current.allowed
       ? "全文站外再分发未获许可，请到本站或原文阅读。"
@@ -114,10 +113,8 @@ export function readingFor(found: Found, language: "zh" | "original"): z.infer<t
   });
 }
 export function readingPage(found: Found, query: z.infer<typeof V3ReadingQuery>) {
-  const original = material(found, "original"),
-    chinese = material(found, "zh");
-  const language = query.expression_id === original.expression ? "original" : "zh";
-  const current = language === "original" ? original : chinese;
+  const language = query.expression_id === expressionId(found, "original") ? "original" : "zh";
+  const current = material(found, language);
   if (query.expression_id && query.expression_id !== current.expression) throw new V3ReadError(409, "revision_changed", "正文版本已变化，请重新读取");
   const cursor = query.cursor
     ? decodeCursor<{ id: string; revision: string; expression: string; version: string; offset: number }>("v3-news-body", query.cursor)
@@ -126,7 +123,7 @@ export function readingPage(found: Found, query: z.infer<typeof V3ReadingQuery>)
     throw new InvalidCursorError("invalid reading cursor");
   if (cursor && (cursor.revision !== current.revision || cursor.expression !== current.expression || cursor.version !== current.version))
     throw new V3ReadError(409, "revision_changed", "正文版本已变化，请重新读取");
-  const reading = readingFor(found, language),
+  const reading = readingFor(found, language, current),
     offset = cursor?.offset ?? 0;
   return {
     subject_id: found.detail.id,
@@ -137,7 +134,7 @@ export function readingPage(found: Found, query: z.infer<typeof V3ReadingQuery>)
     resource_completeness: reading.completeness,
     total_blocks: current.parsed.blocks.length,
     blocks: current.allowed ? current.parsed.blocks.slice(offset, offset + query.limit) : [],
-    next_cursor: current.allowed && offset + query.limit < current.parsed.blocks.length ? token(found, language, offset + query.limit) : null,
+    next_cursor: current.allowed && offset + query.limit < current.parsed.blocks.length ? token(found, current, offset + query.limit) : null,
     redistribution: reading.redistribution,
     limitation: reading.limitation,
   };

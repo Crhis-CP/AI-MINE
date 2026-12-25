@@ -317,7 +317,7 @@ export async function readStoriesWithNext(since: Date, now: Date) {
       AND EXISTS (SELECT 1 FROM publications p WHERE p.story_id = st.id AND ${selectedCondition(now)})`;
 }
 
-async function relatedStories(storyId: number, now = new Date()) {
+export async function relatedStories(storyId: number, now = new Date()) {
   const rows = await sql<{ id: number; public_id: string; title: string; relation: "storyline" | "related"; latest_at: Date | null }[]>`
     SELECT st.id,st.public_id::text, st.title, l.relation, st.latest_at FROM story_links l JOIN stories st ON st.id = l.other_id
     WHERE l.story_id = ${storyId} AND st.merged_into IS NULL ORDER BY st.latest_at DESC NULLS LAST LIMIT 8`;
@@ -387,6 +387,24 @@ export async function loadStoryDetail(storyId: number, now = new Date(), { heat:
     background,
     heat: heat.map((h): HeatPoint => ({ hour: h.hour.toISOString(), heat: Number(h.heat), participants: h.participants })),
     related: related.map((r) => ({ publicId: r.public_id, title: r.title, relation: r.relation, latestAt: r.latest_at?.toISOString() ?? null })),
+  };
+}
+
+/** What an event's card says, without the rest of its page: no ranking, activity, neighbours or background is read. */
+export async function loadStoryBrief(storyId: number, now: Date) {
+  const content = await storyContent(storyId, now);
+  if (!content) return null;
+  const { s, reports, developments } = content;
+  return {
+    revision: s.version,
+    title: s.title,
+    status: storyStatusFor(s.latest_at ?? reports[0]!.at, now.getTime()),
+    digest: s.digest,
+    summary: s.summary,
+    reportCount: reports.length,
+    sourceCount: new Set(reports.map((r) => r.source_id)).size,
+    developments,
+    timeline: reports.slice(0, 100),
   };
 }
 

@@ -11,7 +11,7 @@ import { sql } from "../db.ts";
 import { sha256 } from "../lib/ids.ts";
 import { mapLimit } from "../lib/concurrency.ts";
 import { loadItemDetail, publicItemMetadata, type DetailReadCache } from "./detail.ts";
-import { loadPool } from "./pool.ts";
+import { poolFacets } from "./pool.ts";
 import { loadTopicTags } from "./topics.ts";
 import { v1Items, selectedSnapshot, selectedChanges } from "./v1.ts";
 import { readingFor, readingPage } from "./v3-reading.ts";
@@ -188,8 +188,7 @@ export async function v3Items(q: z.infer<typeof V3ItemsQuery>, now = new Date())
   const items = (await mapLimit(listing.items, 4, (item) => v3Item(item.id, false, now, coverage))).filter((item) => item !== null);
   const facets =
     q.facets === "true"
-      ? (await loadPool({ ...q, channel: "all", category: canonicalCategoryFilter(q.category), tag: null, selected: q.view === "featured", topicTags, now }))
-          .facets
+      ? await poolFacets({ ...q, channel: "all", category: canonicalCategoryFilter(q.category), tag: null, selected: q.view === "featured", topicTags }, now)
       : undefined;
   return { ...(await v3Envelope(now)), items, next_cursor: listing.page.nextCursor, ...(facets ? { facets } : {}) };
 }

@@ -49,6 +49,10 @@ test("v3 all-library search reads older than seven days, pages with bound cursor
   assert.equal(next.body.items.length, 1);
   assert.notEqual(next.body.items[0].id, first.body.items[0].id);
   assert.equal(next.body.next_cursor, null);
+  const whole = await get("/api/v3/items?facets=true&limit=1");
+  const more = await get(`/api/v3/items?facets=true&limit=1&cursor=${encodeURIComponent(whole.body.next_cursor)}`);
+  assert.equal(more.response.statusCode, 200, "the next page of the unfiltered list carries its facets too");
+  assert.deepEqual(more.body.facets, whole.body.facets);
   const changed = await get(`/api/v3/items?source=${source}&mineral=金&limit=1&cursor=${encodeURIComponent(first.body.next_cursor)}`);
   assert.equal(changed.response.statusCode, 400);
   assert.equal(changed.body.code, "invalid_cursor");

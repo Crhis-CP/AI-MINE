@@ -178,6 +178,12 @@ export function selectedCondition(now: Date) {
   return sql`p.visibility = 'public' AND ${originalPostAdmissionCondition()} AND p.eligible AND ${confirmedSelected()} AND p.visible_after <= ${now}`;
 }
 
+/** How many of these reports a reader may open now. */
+export async function listedCount(ids: string[], now: Date): Promise<number> {
+  const [row] = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM publications p WHERE p.article_id=ANY(${ids}::text[]) AND ${listedCondition(now)}`;
+  return row!.n;
+}
+
 export function channelCondition(channel: ChannelKey | null | undefined) {
   return sql`AND (${!channel || channel === "all"} OR (${channel === "firstParty"} AND p.first_party) OR (${channel !== "firstParty"} AND p.channel=${channel ?? null}))`;
 }
