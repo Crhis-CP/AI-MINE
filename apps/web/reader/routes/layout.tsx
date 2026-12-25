@@ -22,6 +22,7 @@ import { NO_FILINGS, type ServedVersion, type ShellData } from "../shell/data.ts
 import { MobileFooter, SiteFooter } from "../shell/Footer.tsx";
 import { SiteHeader } from "../shell/Header.tsx";
 import { NewsScope } from "../shell/NewsScope.tsx";
+import { LanguageOffer } from "../shell/LanguageOffer.tsx";
 import { OfflineNotice, unreached, useMending } from "../shell/Offline.tsx";
 import { MobileTabBar, PhoneFallbackBar } from "../shell/Phone.tsx";
 import type { Route } from "./+types/layout";
@@ -119,6 +120,7 @@ export default function Layout() {
   const { pathname } = useLocation();
   return (
     <Shell scope={basePath(pathname) !== "/"}>
+      <LanguageOffer />
       <ContentGuard>
         <Outlet />
       </ContentGuard>

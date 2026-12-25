@@ -1,7 +1,8 @@
 // The desktop header (direction C "survey map", DEC-78; five sections since TASK-0946): the lockup, the sections in
 // one row, then a search field, 追踪 and a "更多" menu with the remaining pages, the language and the light/dark
 // switch, over slowly drifting contour lines. Phones (≤ 960px) have the top row of PhoneFallbackBar and the tab bar.
-import { useLocation } from "react-router";
+import { useEffect, useRef } from "react";
+import { Form, useLocation } from "react-router";
 import { SITE } from "@amp/industry/site";
 import { addRecentSearch } from "../../app/lib/local-state.ts";
 import { type Locale, localeOf, localizedPath, navLabel, type Words, wordsFor } from "../i18n/locale.ts";
@@ -34,7 +35,7 @@ function TopLink({ entry, locale }: { entry: NavEntry; locale: Locale }) {
       to={localizedPath(entry.to, locale)}
       onClick={useAgain()}
       aria-current={active ? "page" : undefined}
-      className={`relative flex h-10 shrink-0 items-center whitespace-nowrap px-2.5 text-[14.5px] xl:px-3 xl:text-[15px] ${active ? LIT : UNLIT}`}
+      className={`relative flex h-10 shrink-0 items-center whitespace-nowrap px-2.5 text-[15px] xl:px-3 ${active ? LIT : UNLIT}`}
     >
       {active && <Glide id="sections" className="inset-x-0 bottom-0 h-0.5 bg-accent" />}
       {navLabel(entry.to, locale)}
@@ -51,7 +52,7 @@ function TrackingLink({ locale, words }: { locale: Locale; words: Words }) {
       onClick={useAgain()}
       aria-current={active ? "page" : undefined}
       data-saved-link=""
-      className={`flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-[14.5px] xl:text-[15px] ${active ? "bg-accent-soft font-semibold text-accent" : "font-medium text-ink-3 hover:bg-bg-sunk hover:text-ink"}`}
+      className={`flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-[15px] ${active ? "bg-accent-soft font-semibold text-accent" : "font-medium text-ink-3 hover:bg-bg-sunk hover:text-ink"}`}
     >
       <Bookmark on={active} size={18} />
       {/* The English row is full on a narrow desktop: the bookmark stands alone there. */}
@@ -62,26 +63,47 @@ function TrackingLink({ locale, words }: { locale: Locale; words: Words }) {
 }
 
 /**
- * Search in the header: a plain GET form to 全部动态, which searches the news and lists matching policies above them.
- * It keeps the /en prefix and works without scripts; an empty query stays on the page.
+ * Search in the header of every page: a GET form to 全部动态, which searches the news and lists matching policies above
+ * them. It keeps the /en prefix and works without scripts; an empty query stays on the page. “/” leads to it, and it
+ * holds what was searched for while the results are shown.
  */
 function HeaderSearch({ locale, words }: { locale: Locale; words: Words }) {
+  const { pathname, search } = useLocation();
+  const results = localizedPath("/all", locale);
+  const query = pathname === results ? (new URLSearchParams(search).get("q") ?? "") : "";
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (field.current) field.current.value = query;
+  }, [query]);
+  useEffect(() => {
+    const slash = (event: KeyboardEvent) => {
+      const at = event.target as HTMLElement;
+      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || at.isContentEditable || at.closest("input, textarea, select, dialog")) return;
+      if (!field.current?.checkVisibility()) return;
+      event.preventDefault();
+      field.current.focus();
+      field.current.select();
+    };
+    document.addEventListener("keydown", slash);
+    return () => document.removeEventListener("keydown", slash);
+  }, []);
   return (
     <search>
-      <form
-        action={localizedPath("/all", locale)}
+      <Form
+        action={results}
         method="get"
         className="group relative"
         onSubmit={(event) => {
-          const input = event.currentTarget.elements.namedItem("q") as HTMLInputElement | null;
-          const query = input?.value.trim() ?? "";
-          if (!query) {
+          const input = field.current!;
+          const asked = input.value.trim();
+          if (!asked) {
             event.preventDefault();
-            input?.focus();
+            input.focus();
             return;
           }
-          if (input) input.value = query;
-          addRecentSearch(query);
+          input.value = asked;
+          input.blur();
+          addRecentSearch(asked);
         }}
       >
         <label htmlFor="header-search" className="sr-only">
@@ -89,16 +111,18 @@ function HeaderSearch({ locale, words }: { locale: Locale; words: Words }) {
         </label>
         <Icon name="search" size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-4 group-focus-within:text-ink-3" />
         <input
+          ref={field}
           id="header-search"
           name="q"
           type="search"
+          defaultValue={query}
           maxLength={200}
           autoComplete="off"
           enterKeyHint="search"
           placeholder={words.searchHint}
-          className="h-10 w-[150px] rounded-control border border-line bg-surface pl-9 pr-3 text-[13.5px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink-4 hover:border-line-strong focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)] xl:w-[220px]"
+          className="h-10 w-[150px] rounded-control border border-line bg-surface pl-9 pr-3 text-[15px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink-4 hover:border-line-strong focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)] xl:w-[220px]"
         />
-      </form>
+      </Form>
     </search>
   );
 }

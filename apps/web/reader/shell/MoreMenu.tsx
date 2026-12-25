@@ -8,6 +8,7 @@ import { type Locale, localizedPath, navLabel, otherLanguagePath, type Words } f
 import { still, TIME } from "../lib/motion.ts";
 import { Link } from "../parts/link.tsx";
 import { PANEL, usePutAway } from "../parts/menu.tsx";
+import { usePresence } from "../parts/motion.tsx";
 import { useShellData } from "./data.ts";
 import { Icon } from "./icons.tsx";
 import { MORE_NAV, type NavEntry, PHONE_MORE_NAV, tabIsActive } from "./nav.ts";
@@ -15,8 +16,10 @@ import { ThemeToggle } from "./ThemeToggle.tsx";
 
 /** A dot when the product-update log has a version this device has not opened. */
 function UnreadMark({ words }: { words: Words }) {
-  const unread = useChangelogUnread(useShellData().changelogVersion);
-  return unread ? <span role="img" aria-label={words.unread} className="inline-block size-1.5 shrink-0 rounded-full bg-hot" /> : null;
+  const { ref, mounted, on } = usePresence<HTMLSpanElement>(useChangelogUnread(useShellData().changelogVersion));
+  return mounted ? (
+    <span ref={ref} data-on={on} role="img" aria-label={words.unread} className="mark inline-block size-1.5 shrink-0 rounded-full bg-hot" />
+  ) : null;
 }
 
 function MenuLink({ entry, locale, words, onChosen }: { entry: NavEntry; locale: Locale; words: Words; onChosen: () => void }) {

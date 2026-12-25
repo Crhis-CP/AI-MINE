@@ -97,7 +97,7 @@ const WORDS = {
     mainNav: "Main navigation",
     more: "More",
     search: "Search",
-    searchHint: "Search news and policies",
+    searchHint: "Search news and laws",
     tabBar: "Tab bar",
     footerNav: "Footer navigation",
     footerNote: "AI-assisted; check the original sources",

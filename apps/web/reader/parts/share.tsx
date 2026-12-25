@@ -4,8 +4,9 @@ import type { ReactNode } from "react";
 import { useLocation } from "react-router";
 import { copyText } from "../../app/lib/clipboard.ts";
 import { feedbackPath } from "../../app/lib/feedback-origin.ts";
-import { type Locale, localeOf, localizedPath } from "../i18n/locale.ts";
+import { type Locale, localeOf, localizedPath, otherLanguagePath, wordsFor } from "../i18n/locale.ts";
 import { plain } from "../lib/held.ts";
+import { useOpenSearch } from "../search/overlay.tsx";
 import { type Glyph, Icon } from "../shell/icons.tsx";
 import { Link } from "./link.tsx";
 import { Menu, MenuItem } from "./menu.tsx";
@@ -137,6 +138,49 @@ export function ShareButton({ className, children, ...shared }: Shared & { class
 /** A row of a sheet. */
 export const SHEET_ROW = "press-row flex min-h-12 w-full items-center gap-3 rounded-control px-2 text-left text-[17px] text-ink hover:bg-bg-sunk";
 
+/** A page read by itself has no tab bar: from here the rest of the site can be reached, also by who came from a link sent to them. */
+function WayOut({ onClose }: { onClose: () => void }) {
+  const { pathname, search } = useLocation();
+  const locale = localeOf(pathname);
+  const words = wordsFor(locale);
+  const openSearch = useOpenSearch();
+  const way = "press flex min-h-14 flex-col items-center justify-center gap-1 rounded-control bg-bg-sunk text-[13px] leading-[18px] text-ink-2";
+  return (
+    <nav aria-label={words.mainNav} className="mt-3 grid grid-cols-3 gap-2">
+      <Link to={localizedPath("/", locale)} className={way}>
+        <Icon name="home" size={20} className="text-ink-3" />
+        {words.homeLabel}
+      </Link>
+      <Link
+        to={localizedPath("/all?search=1", locale)}
+        className={way}
+        onClick={(event) => {
+          if (!openSearch) return;
+          event.preventDefault();
+          onClose();
+          openSearch();
+        }}
+      >
+        <Icon name="search" size={20} className="text-ink-3" />
+        {words.search}
+      </Link>
+      <Link
+        to={otherLanguagePath(pathname, search, locale)}
+        replace
+        preventScrollReset
+        hrefLang={words.otherLang}
+        lang={words.otherLang}
+        aria-label={words.switchToLabel}
+        className={way}
+        onClick={onClose}
+      >
+        <Icon name="globe" size={20} className="text-ink-3" />
+        {words.switchTo}
+      </Link>
+    </nav>
+  );
+}
+
 /** What a reading page's “更多” holds on a phone: where to go on it, what to take from it, and where to say that it is wrong. */
 export function MoreSheet({
   open,
@@ -193,6 +237,7 @@ export function MoreSheet({
         <Icon name="message" size={20} className="text-ink-3" />
         {words.report}
       </Link>
+      <WayOut onClose={onClose} />
     </Sheet>
   );
 }
