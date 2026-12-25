@@ -595,6 +595,42 @@ const tooSmall = (page: Page) =>
     return small;
   });
 
+test("pressed again while it opens, a card turns round from the height it has, and what follows it does not jump at the end", {
+  timeout: 60_000,
+}, async (t) => {
+  const page = await pageAt(t, 1440);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(`${webs.new.origin}/story/full-story`);
+  await page.waitForFunction(() => !("settling" in document.documentElement.dataset));
+  const seen = await page.locator("#event-storyline").evaluate(async (card) => {
+    const [steps, reports] = [...card.querySelectorAll<HTMLElement>("[role=tab]")];
+    const next = () => new Promise(requestAnimationFrame);
+    const moving = () => card.getAnimations({ subtree: true }).filter((one) => one.id === "room");
+    const height = () => card.getBoundingClientRect().height;
+    const heights = [height()];
+    card.scrollIntoView({ behavior: "instant" });
+    reports!.click();
+    await next();
+    const [opening] = moving();
+    opening!.currentTime = 100;
+    heights.push(height());
+    steps!.click();
+    await next();
+    const left = moving();
+    for (const one of left) one.currentTime = 0;
+    heights.push(height());
+    // The last moment of it, and the rest that follows.
+    for (const one of left) one.currentTime = Number(one.effect!.getComputedTiming().endTime) - 0.01;
+    heights.push(height());
+    for (const one of left) one.finish();
+    heights.push(height());
+    return { left: left.length, heights: heights.map(Math.round) };
+  });
+  const [rest, half] = seen.heights;
+  assert.ok(half! > rest!, `${seen.heights}`);
+  assert.deepEqual(seen, { left: 1, heights: [rest, half, half, rest, rest] });
+});
+
 test("on a phone everything that can be pressed takes a finger, with every fold open", { timeout: 60_000 }, async (t) => {
   const page = await pageAt(t, 390);
   for (const path of ["/story/full-story", "/en/story/full-story", "/story/bare-story", "/story/quiet-story"]) {
