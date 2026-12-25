@@ -39,15 +39,17 @@ test("an answer is given again until its content is taken down", { timeout: 60_0
 
 test("readers are counted by their address; the web server's own readings are not refused", { timeout: 60_000 }, async (t) => {
   const { request } = await publicServer(t, await publicRoleFixture(t));
-  const ask = async (headers: Record<string, string>) => {
+  const ask = async (headers: Record<string, string>, path = "/api/v3/version") => {
     let refused = 0;
     for (let i = 0; i < 31; i++)
-      for (const { status, body } of await Promise.all(Array.from({ length: 20 }, () => request("/api/v3/version", { headers })))) {
+      for (const { status, body } of await Promise.all(Array.from({ length: 20 }, () => request(path, { headers })))) {
         await body?.cancel();
         if (status === 429) refused++;
       }
     return refused;
   };
   assert.equal(await ask({ "x-forwarded-for": "203.0.113.7" }), 20);
+  assert.equal(await ask({ "x-forwarded-for": "203.0.113.8" }, "/api/v%33/version"), 20, "written another way it is the same address");
+  assert.equal(await ask({ "x-forwarded-for": "203.0.113.9" }, "/api/mcp"), 20);
   assert.equal(await ask({ "x-amp-ssr": "1" }), 0);
 });

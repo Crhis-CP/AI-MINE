@@ -193,6 +193,7 @@ export async function namedPasswordLogin(loginName: string, password: string, re
     if (current?.one_use && (current.temporary_used_at || !current.temporary_expires_at || current.temporary_expires_at.getTime() <= Date.now()))
       throw new LoginRejected(INVALID);
     if (current?.one_use) await tx`UPDATE identity.password_accounts SET temporary_used_at=now() WHERE user_id=${userId}`;
+    await clearAccountLoginAttempts(tx, name, source);
     const token = await createAccountSession(userId, userAgent, tx);
     await audit(`admin:${userId}`, "auth.login", null, null, null, { method: stored ? "named_password" : "legacy_password" }, undefined, tx);
     return {

@@ -488,7 +488,7 @@ export function serverCard() {
 
 const MCP_BODY_LIMIT = 256 * 1024;
 export function registerMcp(app: FastifyInstance) {
-  const handler = createMcpHandler(() => buildMcpServer(), { legacy: "stateless", maxRequestBodySize: MCP_BODY_LIMIT });
+  const handler = createMcpHandler(() => buildMcpServer(), { legacy: "stateless", maxRequestBodySize: MCP_BODY_LIMIT, maxSubscriptions: 200 });
   // SSE subscriptions otherwise keep Fastify's server.close waiting until systemd kills the slot.
   // preClose runs before HTTP draining; onClose would be too late for a never-ending stream.
   app.addHook("preClose", async () => {

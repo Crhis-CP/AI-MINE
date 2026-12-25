@@ -154,6 +154,3 @@ export function visitorNetwork(address: string): string {
     .map((group) => group.replace(/^0+(?=.)/, ""))
     .join(":")}::/64`;
 }
-
-/** What one visitor is counted as by the rate limits of both servers: its network (visitorNetwork). */
-export const rateLimitClient = visitorNetwork;

@@ -1,0 +1,46 @@
+// Pages come from other people's servers. Whatever is in one, reading it takes time in step with its length, never with
+// its square: 400,000 times "<" held the worker for a minute, and 5,000 spaces after "```json" for seventeen seconds.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { parseRobots } from "../packages/backend/src/acquisition/robots.ts";
+import { readable } from "../packages/backend/src/content/extract.ts";
+import { cleanArticleTextForLLM } from "../packages/backend/src/editorial/writing.ts";
+import { stripTags } from "../packages/backend/src/lib/text.ts";
+import { extractJson } from "../packages/backend/src/providers/llm.ts";
+import { jsonListDocument } from "../packages/backend/src/sources/json-list.ts";
+import { readLabeledPublicationDate } from "../packages/backend/src/sources/labeled-date.ts";
+
+const long = (piece: string) => piece.repeat(Math.ceil(400_000 / piece.length));
+const pages = [
+  long("<"),
+  long("<script"),
+  long("<script>"),
+  long("<style "),
+  long("<img "),
+  long("<meta "),
+  `${long(" ")}x`,
+  `${long('$RC("B:0","S:0")   ')}x`,
+];
+const list = { id: "s", name: "s", kind: "json", url: "https://a.example/", config: { mode: "html_json_key", jsonKey: "items" } } as never;
+const readers: Record<string, (page: string) => unknown> = {
+  stripTags,
+  cleanArticleTextForLLM,
+  readLabeledPublicationDate,
+  parseRobots: (page) => parseRobots(page, "*"),
+  extractJson: (page) => extractJson(`\`\`\`json ${page}`),
+  readable: (page) => readable(`<html><body><p>a</p><script>${page}</script></body></html>`, "https://a.example/"),
+  jsonList: (page) => jsonListDocument(page, list, "2026-01-01T00:00:00Z"),
+};
+for (const [name, read] of Object.entries(readers))
+  test(`${name} takes a hostile page in its stride`, () => {
+    for (const page of pages) {
+      const started = performance.now();
+      try {
+        read(page);
+      } catch {
+        // Refusing it is fine too.
+      }
+      const ms = performance.now() - started;
+      assert.ok(ms < 2_000, `${name}: ${Math.round(ms)} ms for ${JSON.stringify(page.slice(0, 20))}…`);
+    }
+  });

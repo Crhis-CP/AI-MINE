@@ -127,7 +127,11 @@ test("Vite devEdge ignores the retired target while preserving path, Host and co
     await response.text();
   }
   const path = "/api/site/items?q=/api/auth/options";
-  assert.deepEqual(await (await fetch(reader.origin + path)).json(), { target: "public", path, forwarded: null });
+  assert.deepEqual(await (await fetch(reader.origin + path, { headers: { "X-Forwarded-Host": PRIVATE_HOST } })).json(), {
+    target: "public",
+    path,
+    forwarded: new URL(reader.origin).host,
+  });
 });
 
 test("private Host configuration shares API normalization and permits the public site", () => {

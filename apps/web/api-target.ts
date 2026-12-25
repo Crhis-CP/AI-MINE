@@ -16,9 +16,9 @@ export function privateHostHeaders(raw: string, host: string | null | undefined)
   return isPrivateApiPath(raw) ? { "x-forwarded-host": host ?? "" } : {};
 }
 
-/** Public APIs never receive the administrator's cookie, even when the two sites share an origin. */
+/** The Host the reader asked for, never one they name beside it. Public APIs never receive the administrator's cookie, even when the two sites share an origin. */
 export function apiForwardHeaders(raw: string, incoming: IncomingHttpHeaders): IncomingHttpHeaders {
-  const headers = { ...incoming, ...privateHostHeaders(raw, incoming.host) };
+  const headers: IncomingHttpHeaders = { ...incoming, "x-forwarded-host": incoming.host ?? "" };
   if (!isPrivateApiPath(raw)) for (const key of Object.keys(headers)) if (key.toLowerCase() === "cookie") delete headers[key];
   return headers;
 }

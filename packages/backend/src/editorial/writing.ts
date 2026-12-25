@@ -4,7 +4,7 @@
 import { SELECTION_RULESETS } from "@amp/industry/selection";
 import { IDENTITY_CONTEXT_ALIASES, IDENTITY_LEXICON, PUBLISHER_DOMAINS } from "@amp/industry/taxonomy";
 import { selectionRuleset, type SelectionRuleset } from "../config.ts";
-import { usableSourceText } from "../lib/text.ts";
+import { dropBlocks, dropTags, usableSourceText } from "../lib/text.ts";
 import type { TimeAssertion } from "@amp/contracts/time-assertion";
 import { modelSourceDateLabel } from "./source-time.ts";
 import type { AnalyzeInputArticle } from "./input.ts";
@@ -76,9 +76,7 @@ export function needsShortTweetTranslation(text: string): boolean {
 /** HTML, URLs (whose /2025/ paths models took for years) and entities out of article text. */
 export function cleanArticleTextForLLM(s: string): string {
   if (!s) return "";
-  return s
-    .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
+  return dropTags(dropBlocks(s, ["script", "style"]))
     .replace(/https?:\/\/\S+/gi, " ")
     .replace(/&nbsp;/gi, " ")
     .replace(/&amp;/gi, "&")

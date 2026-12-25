@@ -72,7 +72,7 @@ function atomLink(links: unknown): string {
 
 function imagesFrom(html: string, base: string): Array<{ kind: "image"; url: string }> {
   const out: Array<{ kind: "image"; url: string }> = [];
-  for (const m of html.matchAll(/<img\b[^>]*\bsrc="([^"]+)"/gi)) {
+  for (const m of html.matchAll(/<img\b[^<>]*\bsrc="([^"]+)"/gi)) {
     try {
       out.push({ kind: "image", url: new URL(m[1]!, base).toString() });
     } catch {

@@ -47,13 +47,39 @@ export function truncate(s: string, max: number, ellipsis = "…"): string {
   );
 }
 
+/** The blocks of these tags out of a page, each with all it holds; one that never ends stays. The page is gone over once. */
+export function dropBlocks(html: string, tags: string[]): string {
+  const opening = new RegExp(`<(${tags.join("|")})`, "gi");
+  const unended = new Set<string>();
+  let out = "",
+    from = 0;
+  for (let start = opening.exec(html); start; start = opening.exec(html)) {
+    const tag = start[1]!.toLowerCase();
+    if (unended.has(tag)) continue;
+    const end = new RegExp(`</${tag}>`, "gi");
+    end.lastIndex = opening.lastIndex;
+    if (!end.exec(html)) {
+      unended.add(tag);
+      continue;
+    }
+    out += `${html.slice(from, start.index)} `;
+    from = opening.lastIndex = end.lastIndex;
+  }
+  return out + html.slice(from);
+}
+
+/** A space for every tag. Past the last ">" there is none, and looking for one would go over the rest again at every "<". */
+export function dropTags(html: string): string {
+  const end = html.lastIndexOf(">") + 1;
+  return html.slice(0, end).replace(/<[^>]+>/g, " ") + html.slice(end);
+}
+
 export function stripTags(html: string): string {
+  const lines = dropBlocks(html, ["script", "style", "noscript"])
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|li|h[1-6]|blockquote|pre|tr)>/gi, "\n");
   return collapseWhitespace(
-    html
-      .replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, " ")
-      .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<\/(p|div|li|h[1-6]|blockquote|pre|tr)>/gi, "\n")
-      .replace(/<[^>]+>/g, " ")
+    dropTags(lines)
       .replace(/&nbsp;/g, " ")
       .replace(/&amp;/g, "&")
       .replace(/&lt;/g, "<")

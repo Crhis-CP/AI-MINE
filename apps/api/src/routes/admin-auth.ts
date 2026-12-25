@@ -3,7 +3,7 @@ import { routes as contracts } from "@amp/contracts/http/private";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { config } from "@amp/backend/config";
 import { adminHandler } from "@amp/backend/admin/http";
-export { adminHandler, type AdminHandler } from "@amp/backend/admin/http";
+export { adminHandler, LARGE_BODY, type AdminHandler } from "@amp/backend/admin/http";
 import {
   completeLogin,
   currentCapability,
@@ -97,6 +97,8 @@ export function registerAdminAuth(app: FastifyInstance) {
         postedName || "admin@local",
         String(req.ip),
       );
+      // The session this browser had before is over.
+      await endSession(req.headers.cookie);
       reply.header("Set-Cookie", [cookie(SESSION_COOKIE, token, SESSION_DAYS * 86400, secure()), cookie(LOGIN_NONCE_COOKIE, "", 0, secure())]);
       return reply.redirect(target, 303);
     } catch (error) {
@@ -128,6 +130,8 @@ export function registerAdminAuth(app: FastifyInstance) {
         parseCookies(req.headers.cookie)[STATE_COOKIE],
         req.headers["user-agent"],
       );
+      // The session this browser had before is over.
+      await endSession(req.headers.cookie);
       reply.header("Set-Cookie", [cookie(SESSION_COOKIE, token, SESSION_DAYS * 86400, secure()), cookie(STATE_COOKIE, "", 0, secure())]);
       return reply.redirect(returnTo, 302);
     } catch (error) {

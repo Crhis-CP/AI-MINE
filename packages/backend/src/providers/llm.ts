@@ -220,13 +220,10 @@ export class ModelOutputError extends Error {
 }
 
 export function extractJson(text: string): unknown {
-  let t = text.trim();
-  const fence = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(t);
-  if (fence) t = fence[1]!;
-  const start = t.indexOf("{");
-  const end = t.lastIndexOf("}");
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
   if (start === -1 || end === -1) throw new ModelOutputError("No JSON object in model output");
-  const body = t.slice(start, end + 1);
+  const body = text.slice(start, end + 1);
   try {
     return JSON.parse(body);
   } catch {

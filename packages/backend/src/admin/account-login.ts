@@ -1,4 +1,5 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
+import { visitorNetwork } from "@amp/contracts/http-policy";
 import { identitySql as sql, type Db } from "../db.ts";
 import { sha256, newShortId } from "../lib/ids.ts";
 import { accountNotice } from "./account-notices.ts";
@@ -17,21 +18,31 @@ export class AccountLoginVerification extends Error {
   }
 }
 export const loginAccountHash = (name: string) => sha256(`login:${name.trim().toLowerCase()}`);
-const sourceHash = (source: string) => sha256(`source:${source}`);
-/** Counters are checked before expensive password derivation. Global traffic delays but never rejects all users. */
+const sourceHash = (source: string) => sha256(`source:${visitorNetwork(source)}`);
+/**
+ * Counters are checked before expensive password derivation. A login is refused to whoever keeps trying, never to the
+ * account: tries on it from elsewhere, like heavy traffic, only make everyone wait a little.
+ */
 export async function consumeAccountAttempt(kind: "login" | "nonce" | "password_change", account: string, source: string) {
   const accountHash = loginAccountHash(account),
     originHash = sourceHash(source);
+  const login = kind === "login";
   const result = await sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(hashtext('account-rate'))`;
     const seconds = kind === "nonce" ? 60 : 900;
-    const [counts] = await tx<{ account: number; source: number; total: number }[]>`SELECT count(*) FILTER(WHERE account_hash=${accountHash})::int AS account,
-   count(*) FILTER(WHERE source_hash=${originHash})::int AS source,count(*)::int AS total FROM identity.auth_attempts
+    const [counts] = await tx<{ account: number; source: number; both: number; total: number }[]>`
+   SELECT count(*) FILTER(WHERE account_hash=${accountHash})::int AS account,count(*) FILTER(WHERE source_hash=${originHash})::int AS source,
+    count(*) FILTER(WHERE account_hash=${accountHash} AND source_hash=${originHash})::int AS both,count(*)::int AS total FROM identity.auth_attempts
    WHERE kind=${kind} AND at>now()-make_interval(secs=>${seconds})`;
-    if ((kind !== "nonce" && counts!.account >= 5) || (kind !== "password_change" && counts!.source >= (kind === "nonce" ? 30 : 20))) return null;
+    const refused = login ? counts!.both >= 5 || counts!.source >= 20 : kind === "nonce" ? counts!.source >= 30 : counts!.account >= 5;
+    if (refused) return null;
     await tx`INSERT INTO identity.auth_attempts(id,kind,account_hash,source_hash) VALUES(${newShortId(16)},${kind},${accountHash},${originHash})`;
     await tx`DELETE FROM identity.auth_attempts WHERE at<now()-interval '1 day'`;
-    return { notice: kind === "login" && counts!.total === 30, delay: kind === "login" ? Math.min(2500, Math.max(0, counts!.total - 29) * 50) : 0 };
+    if (!login) return { notice: false, delay: 0 };
+    return {
+      notice: counts!.total === 30 || counts!.account === 10,
+      delay: Math.max(Math.min(2500, Math.max(0, counts!.total - 29) * 50), Math.min(5000, Math.max(0, counts!.account - 4) * 500)),
+    };
   });
   if (!result) throw new AccountRateLimited();
   if (result.notice) await accountNotice("login_traffic", null);
@@ -53,6 +64,8 @@ export async function consumeLoginNonce(value: string, cookie: string | undefine
     await sql`UPDATE identity.login_nonces SET used_at=now() WHERE token_hash=${sha256(value)} AND used_at IS NULL AND expires_at>now() RETURNING token_hash`;
   if (rows.length !== 1) throw new AccountLoginVerification();
 }
-export async function clearAccountLoginAttempts(db: Db, loginName: string) {
-  await db`DELETE FROM identity.auth_attempts WHERE account_hash=${loginAccountHash(loginName)}`;
+/** With `source`, only what was tried from there: a login that succeeds forgives nobody else. */
+export async function clearAccountLoginAttempts(db: Db, loginName: string, source?: string) {
+  await db`DELETE FROM identity.auth_attempts WHERE account_hash=${loginAccountHash(loginName)}
+    AND (${source === undefined} OR source_hash=${sourceHash(source ?? "")})`;
 }

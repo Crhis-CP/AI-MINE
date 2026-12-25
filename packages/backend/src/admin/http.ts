@@ -3,6 +3,17 @@ import { QueueUnavailableError } from "../jobs/queue.ts";
 import { sessionPrincipal, type AdminPrincipal } from "./auth.ts";
 import { sendProblem } from "../http.ts";
 
+const signIn = (req: FastifyRequest, reply: FastifyReply) =>
+  sendProblem(req, reply, { status: 401, code: "unauthorized", detail: "Sign in to the admin first." });
+
+/** For the few requests larger than the rest may send: the body is read only for someone signed in. */
+export const LARGE_BODY = {
+  bodyLimit: 10 * 1024 * 1024,
+  onRequest: async (req: FastifyRequest, reply: FastifyReply) => {
+    if (!(await sessionPrincipal(req.headers.cookie))) return signIn(req, reply);
+  },
+};
+
 export type AdminHandler = (req: FastifyRequest, reply: FastifyReply, admin: AdminPrincipal) => Promise<unknown>;
 
 /** Guard for /api/admin/*: a live session (or the development stand-in); writes need the CSRF token. */
@@ -15,7 +26,7 @@ export function adminHandler(fn: AdminHandler) {
     } catch {
       return sendProblem(req, reply, { status: 503, code: "temporarily_unavailable", detail: "登录状态暂时无法核实，请稍后重试。", retryAfter: 30 });
     }
-    if (!admin) return sendProblem(req, reply, { status: 401, code: "unauthorized", detail: "Sign in to the admin first." });
+    if (!admin) return signIn(req, reply);
     if (req.method !== "GET" && req.method !== "HEAD" && req.headers["x-csrf-token"] !== admin.csrf) {
       return sendProblem(req, reply, { status: 403, code: "forbidden", detail: "Missing or stale CSRF token." });
     }

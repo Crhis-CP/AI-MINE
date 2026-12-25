@@ -44,6 +44,8 @@ const HOST = process.env.WEB_HOST || "127.0.0.1";
  * limits (sign-in attempts, feedback).
  */
 const TRUST_PROXY = process.env.TRUST_PROXY === "true";
+/** The API sends something at least this often, also while it works (MCP every 15 s); past it the request is given up. */
+const API_SILENCE_MS = 120_000;
 /** Per-visitor request limits and the headers every response carries (TASK-0583). */
 const LIMITS = guardLimits();
 const limiter = LIMITS ? new RateLimiter(LIMITS) : null;
@@ -140,7 +142,7 @@ async function serveStatic(clientDir: string, pathname: string, res: import("nod
     "Cache-Control": immutable ? "public, max-age=31536000, immutable" : "public, max-age=3600",
     "X-Content-Type-Options": "nosniff",
   });
-  createReadStream(file).pipe(res);
+  pipeline(createReadStream(file), res, () => {});
   return true;
 }
 
@@ -304,13 +306,14 @@ async function handle(req: import("node:http").IncomingMessage, res: import("nod
     // Removed whether or not a secret is configured, so it never reaches the api even while the setup is incomplete.
     delete headers[ORIGIN_SECRET_HEADER];
     if (ORIGIN_SECRET) delete headers[ORIGIN_SECRET.header];
-    const upstream = httpRequest({ hostname: target.hostname, port: target.port, path: raw, method: req.method, headers }, (up) => {
+    const upstream = httpRequest({ hostname: target.hostname, port: target.port, path: raw, method: req.method, headers, timeout: API_SILENCE_MS }, (up) => {
       res.writeHead(up.statusCode ?? 502, up.headers);
       pipeline(up, res, () => {});
     });
     res.once("close", () => {
       if (!res.writableFinished) upstream.destroy();
     });
+    upstream.on("timeout", () => upstream.destroy(new Error("the API said nothing")));
     upstream.on("error", () => {
       if (res.destroyed) return;
       if (res.headersSent) res.destroy();
@@ -324,6 +327,8 @@ async function handle(req: import("node:http").IncomingMessage, res: import("nod
 
   const assetPath = group === "private" && pathname.startsWith("/admin/assets/") ? pathname.slice("/admin".length) : pathname;
   if ((req.method === "GET" || req.method === "HEAD") && pathname.includes(".") && (await serveStatic(CLIENT_DIR[group], assetPath, res))) return;
+  // A file of another release that is no longer here: said in a word, not with a page rendered for it.
+  if (buildAsset(pathname)) return refuse(res, 404);
   // Data fetched for a page already open, and a search, are never the same for the next reader.
   if (group === "public" && req.method === "GET" && !pathname.endsWith(".data") && !/[?&]q=/.test(search) && (await giveKeptPage(raw, res))) return;
   const page: PageState = { degraded: false };

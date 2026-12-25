@@ -42,21 +42,24 @@ export async function buildApp(): Promise<FastifyInstance> {
     disableRequestLogging: true,
     trustProxy: true,
     genReqId: () => randomUUID(),
-    bodyLimit: 10 * 1024 * 1024,
+    // What takes more says so itself (feedback pictures, LARGE_BODY).
+    bodyLimit: 256 * 1024,
     routerOptions: { ignoreTrailingSlash: false, maxParamLength: 300 },
   });
 
   app.setValidatorCompiler(validatorCompiler);
   const limited = publicReadLimiter(credential("auth", "PUBLIC_RATE_LIMIT_SECRET") ?? "development-public-read-limit");
   app.addHook("onRequest", async (req, reply) => {
-    if (!/^\/api\/v[13](?:\/|$)/.test(req.url) || req.method === "OPTIONS") return;
+    // By the route found, not by the address as written: /api/v%31/items is /api/v1/items.
+    const route = req.routeOptions.url ?? req.url;
+    if (!/^\/api\/(?:v[13]|mcp)(?:\/|$)/.test(route) || req.method === "OPTIONS") return;
     // The web server writes the reader's address on everything it passes on (apps/web/server.ts). What comes without
     // one is its own reading for a page: counted together, those would refuse everyone once 600 pages are opened in a minute.
     if (req.headers["x-forwarded-for"] === undefined) return;
     const retry = limited(req.ip);
     if (!retry) return;
     applyPublicHeaders(reply);
-    if (req.url.startsWith("/api/v3/"))
+    if (route.startsWith("/api/v3/"))
       return reply
         .code(429)
         .header("Retry-After", retry)
@@ -158,8 +161,10 @@ export async function buildApp(): Promise<FastifyInstance> {
   });
 
   app.setErrorHandler((error, req, reply) => {
-    req.log.error({ err: error }, "unhandled");
     const status = (error as { statusCode?: number }).statusCode ?? 500;
+    req.log[status === 500 ? "error" : "warn"]({ err: error }, "unhandled");
+    // What the route said of the answer it was about to give.
+    reply.removeHeader("ETag").removeHeader("X-Accel-Expires");
     if ((req.raw.url ?? "").startsWith("/api/v3/")) {
       applyPublicHeaders(reply);
       const invalid = [400, 413, 415].includes(status);

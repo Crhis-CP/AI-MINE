@@ -14,6 +14,10 @@ apps/web/.react-router
 # Product documents and verification evidence are not needed at runtime.
 docs
 upstream
+tests
+apps/web/tests
+scripts/verify/tests
+e2e
 
 # Private runtime credentials must never enter Git or a shared application image.
 .credentials
