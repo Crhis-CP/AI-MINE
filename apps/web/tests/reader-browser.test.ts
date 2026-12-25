@@ -695,7 +695,7 @@ test("mobile controls, content refresh, saved withdrawal and system theme work i
   await expect(picture).toBeFocused();
   await page.route("**/og/posters/fixture-a.png", (route) => route.fulfill({ status: 503, body: "unavailable" }));
   await page.mouse.wheel(0, -500);
-  await readingTools.getByRole("button", { name: "分享", exact: true }).click();
+  await page.getByRole("button", { name: "更多操作", exact: true }).click();
   await page.getByRole("button", { name: "分享图片", exact: true }).click();
   const poster = page.getByRole("dialog", { name: "分享图片" });
   await expect(poster.getByText("图片暂时无法加载，请重试或分享文章链接。")).toBeVisible();
@@ -980,7 +980,7 @@ for (const scenario of ["arrivals", "revision check", "reader scroll during chec
         { times: 1 },
       );
     }
-    await page.getByRole("button", { name: "返回", exact: true }).click();
+    await page.getByRole("link", { name: "返回", exact: true }).click();
     await expect(page).toHaveURL(`${origin}${path}`);
     await expect(page.getByText("第 4 页 · 共 83 组动态", { exact: true })).toBeVisible();
     let expectedTop = top;
@@ -1318,7 +1318,7 @@ test("phone navigation retries independently of search and removes earlier hot l
     await expect(dialog.getByText("主题与热点暂时无法读取。", { exact: false })).toBeVisible();
     await expect(dialog.getByRole("searchbox")).toBeEditable();
     searchNavigationMode = "ready";
-    await dialog.getByRole("button", { name: "重试导航" }).click();
+    await dialog.getByRole("button", { name: "重试" }).click();
     await expect(dialog.getByRole("link", { name: "合成矿企主题" })).toHaveAttribute("href", "/topics/synthetic-mine");
     await expect(dialog.getByRole("link", { name: /已确认的矿业热点/ })).toHaveAttribute("href", "/story/synthetic-story");
     await page.keyboard.press("Escape");
@@ -1738,9 +1738,9 @@ test("phone page bars return through reading history and fall back to the parent
     await row.getByRole("link", { name: "Agent 接入", exact: true }).click();
     await expect(page).toHaveURL(`${origin}/agent`);
     // The Agent page is a document of the rewritten reader (TASK-1011); its own bar goes back to where the reader was.
-    await expect(bar.getByRole("button", { name: "返回", exact: true })).toBeVisible();
+    await expect(bar.getByRole("link", { name: "返回", exact: true })).toBeVisible();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-    await bar.getByRole("button", { name: "返回", exact: true }).click();
+    await bar.getByRole("link", { name: "返回", exact: true }).click();
     await expect(page).toHaveURL(`${origin}/starred`);
     await page.goto(`${origin}/agent`);
     await expect(bar.getByRole("link", { name: "首页", exact: true })).toHaveAttribute("href", "/");

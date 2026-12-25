@@ -1,12 +1,13 @@
 // The phone's action bar (TASK-1043): what a reader can do with the page, at the foot of the screen, stepping aside
 // while they read down. One bar for an article, an event and a law; each page puts its own buttons in it.
 import { type ReactNode, useEffect, useState } from "react";
+import { onTheWay } from "../lib/scroll.ts";
 
 /** A large button in the bar, or beside a headline on a wide screen; on the narrowest phones two of them still fit in one row. */
 export const ACTION =
   "press inline-flex min-h-12 items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 text-[17px] font-semibold max-[359px]:px-2";
 
-/** Whether the bar steps aside: while the reader moves down, not near the top or the end. */
+/** Whether the bar steps aside: while the reader moves down, not near the top or the end, nor when a choice takes them there. */
 function useAsideWhileReading(): boolean {
   const [hidden, setHidden] = useState(false);
   useEffect(() => {
@@ -16,7 +17,7 @@ function useAsideWhileReading(): boolean {
       frame = 0;
       const y = window.scrollY;
       const end = document.documentElement.scrollHeight - window.innerHeight;
-      if (y < 80 || y > end - 120) {
+      if (onTheWay() || y < 80 || y > end - 120) {
         setHidden(false);
         last = y;
       } else if (Math.abs(y - last) > 6) {

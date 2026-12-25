@@ -7,10 +7,24 @@ import { blocks } from "./way.ts";
 const FAR = 1.5;
 const LAST = 0.5;
 
+/** Where the page is being taken, until it is there or the reader moves it themselves. */
+let bound: number | null = null;
+const letGo = () => {
+  bound = null;
+};
+/** Whether the page is moving because it was sent somewhere, not because the reader is reading on. */
+export function onTheWay(): boolean {
+  if (bound === null) return false;
+  if (Math.abs(window.scrollY - bound) < 2) bound = null;
+  return true;
+}
+
 function glideTo(top: number) {
   const end = Math.max(0, Math.min(top, document.documentElement.scrollHeight - window.innerHeight));
   const room = window.innerHeight;
   const way = end - window.scrollY;
+  bound = end;
+  for (const hand of ["wheel", "touchmove", "keydown"]) window.addEventListener(hand, letGo, { passive: true, once: true });
   if (still()) return window.scrollTo({ top: end, behavior: "instant" });
   if (Math.abs(way) > FAR * room) {
     window.scrollTo({ top: end - Math.sign(way) * LAST * room, behavior: "instant" });
@@ -54,8 +68,8 @@ export function goToPart(id: string): void {
  */
 export function useCurrentPart(ids: string[], watch = true, scope = ""): [string | null, (id: string) => void] {
   const [current, setCurrent] = useState<string | null>(null);
-  /** Chosen, and until the reader scrolls for themselves; what goes by on the way there is not what is being read. */
-  const chosen = useRef<string | null>(null);
+  /** Chosen, until the page has gone there and on from it; what goes by on the way there is not what is being read. */
+  const chosen = useRef<{ id: string; there: boolean } | null>(null);
   const key = [scope, ...ids].join("\u0000");
   useEffect(() => {
     chosen.current = null;
@@ -64,13 +78,20 @@ export function useCurrentPart(ids: string[], watch = true, scope = ""): [string
     let frame = 0;
     const update = () => {
       frame = 0;
-      if (chosen.current) return;
+      const end = window.scrollY > 0 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+      const goal = chosen.current && document.getElementById(chosen.current.id);
+      if (goal) {
+        const there = end || Math.abs(goal.getBoundingClientRect().top - margin(goal)) < 4;
+        if (there) chosen.current!.there = true;
+        if (there || !chosen.current!.there) return;
+        chosen.current = null;
+      }
       let at: string | null = null;
       for (const id of parts) {
         const element = document.getElementById(id);
         if (element && element.getBoundingClientRect().top <= margin(element) + 1) at = id;
       }
-      if (window.scrollY > 0 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) at = parts.at(-1) ?? null;
+      if (end) at = parts.at(-1) ?? null;
       setCurrent(at);
     };
     const schedule = () => {
@@ -96,7 +117,7 @@ export function useCurrentPart(ids: string[], watch = true, scope = ""): [string
   }, [key, watch]);
   const go = (id: string) => {
     if (!document.getElementById(id)) return;
-    chosen.current = id;
+    chosen.current = { id, there: false };
     setCurrent(id);
     goToPart(id);
   };
