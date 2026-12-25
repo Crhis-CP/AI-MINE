@@ -300,22 +300,21 @@ const SHOWN = 3;
 
 /**
  * The latest picks, three at a time, moving up one every four seconds and starting over after the last. It waits while
- * the pointer, a finger or the keyboard is on it, and what it shows is not replaced meanwhile. A finger can move it as
- * any list; once it has, or for a reader who asked for less motion, it is moved by hand alone.
+ * the pointer, a finger or the keyboard is on it, and what it shows is not replaced meanwhile. A finger that comes down
+ * on it moves the page. For a reader who asked for less motion it is moved by hand; on a touch screen all of it is there.
  */
 function Picks({ latest, words, locale }: { latest: NonNullable<SiteStats["latest"]>; words: AboutWords; locale: Locale }) {
   const section = useSeen<HTMLElement>();
   const box = useRef<HTMLDivElement>(null);
-  const touched = useRef(false);
   const [pointed, setPointed] = useState(false);
   const [focused, setFocused] = useState(false);
-  const [byHand, setByHand] = useState(false);
   const [list, setList] = useState(latest);
   const held = pointed || focused;
   if (!held && list !== latest) setList(latest);
   const total = list.length;
-  /** The pick at the top, and whether one has come in above it. */
+  /** The pick at the top, and whether one has come in above all that were there. */
   const top = useRef(list[0]?.id);
+  const before = useRef(list);
   const news = useRef(false);
   const [at, setAt] = useState(0);
   const go = (to: number) => {
@@ -328,22 +327,23 @@ function Picks({ latest, words, locale }: { latest: NonNullable<SiteStats["lates
   };
   useLayoutEffect(() => {
     const el = box.current!;
+    if (!before.current.some(({ id }) => id === list[0]?.id)) news.current = true;
+    before.current = list;
     const place = list.findIndex(({ id }) => id === top.current);
     if (place <= 0 || (el.scrollTop === 0 && still())) return;
     el.scrollTop = place * ROW;
-    news.current = true;
   }, [list]);
   const step = useRef(go);
   step.current = go;
   useEffect(() => {
-    if (held || byHand || total <= SHOWN) return;
+    if (held || total <= SHOWN) return;
     const timer = window.setInterval(() => {
       if (still() || document.visibilityState !== "visible" || box.current!.closest("[data-unseen]")) return;
       step.current(news.current ? 0 : (Math.round(box.current!.scrollTop / ROW) % total) + 1);
       news.current = false;
     }, 4000);
     return () => window.clearInterval(timer);
-  }, [held, byHand, total]);
+  }, [held, total]);
   return (
     <section
       ref={section}
@@ -352,18 +352,9 @@ function Picks({ latest, words, locale }: { latest: NonNullable<SiteStats["lates
       data-about-picks=""
       onPointerEnter={(event) => event.pointerType === "mouse" && setPointed(true)}
       onPointerLeave={(event) => event.pointerType === "mouse" && setPointed(false)}
-      onTouchStart={() => {
-        touched.current = true;
-        setPointed(true);
-      }}
-      onTouchEnd={() => {
-        touched.current = false;
-        setPointed(false);
-      }}
-      onTouchCancel={() => {
-        touched.current = false;
-        setPointed(false);
-      }}
+      onTouchStart={() => setPointed(true)}
+      onTouchEnd={() => setPointed(false)}
+      onTouchCancel={() => setPointed(false)}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
     >
@@ -380,14 +371,13 @@ function Picks({ latest, words, locale }: { latest: NonNullable<SiteStats["lates
       </div>
       <div
         ref={box}
-        className="mt-2 snap-y snap-mandatory overflow-y-hidden scrollbar-none motion-reduce:overflow-y-auto pointer-coarse:overflow-y-auto"
+        className="mt-2 snap-y snap-mandatory overflow-y-hidden scrollbar-none motion-reduce:overflow-y-auto motion-reduce:pointer-coarse:!h-auto"
         // One pixel short, so the rule under the last row shown stays out of sight.
         style={{ height: Math.min(total, SHOWN) * ROW - 1 }}
         onScroll={(event) => {
           const place = Math.round(event.currentTarget.scrollTop / ROW) % total;
           top.current = list[place]!.id;
           setAt(place);
-          if (touched.current) setByHand(true);
         }}
       >
         <ul data-picks-at={at}>
