@@ -341,22 +341,53 @@ body:has(.notice.foot-line[data-on="true"]) .to-top[data-on="true"] {
   animation: reader-ping 1.2s var(--ease-ios) 0.6s both;
 }
 
-/* Beads running along a path (the About page's flow): a dashed stroke whose offset moves by one bead spacing, or by
-   one gold bead's period, for ever. The path sets where the offset starts and ends and how long one round takes. */
+/* Beads running along (the About page's flow, about/flow.tsx, which sets how far and how fast). Only `transform` and
+   `opacity`, in lengths and not in shares, so the screen moves them by itself and the page does no work. */
 @keyframes reader-flow {
   from {
-    stroke-dashoffset: var(--flow-from);
+    transform: var(--flow-from, none);
   }
   to {
-    stroke-dashoffset: var(--flow-to);
+    transform: var(--flow-to);
   }
 }
 .flow-beads {
   animation: reader-flow 1s linear infinite;
 }
+/* A gold bead starts in its own row, joins the middle one after the pick, and is out of sight before it starts over.
+   The curve is the one the rows are drawn with (3t² − 2t³). */
+@keyframes reader-flow-join {
+  from,
+  2.5% {
+    transform: var(--flow-row);
+    animation-timing-function: cubic-bezier(0.333, 0, 0.667, 1);
+  }
+  16%,
+  to {
+    transform: none;
+  }
+}
+@keyframes reader-flow-show {
+  from {
+    opacity: 0;
+  }
+  7.5%,
+  64% {
+    opacity: 1;
+  }
+  68%,
+  to {
+    opacity: 0;
+  }
+}
+.flow-joins {
+  animation:
+    reader-flow-join 1s linear infinite,
+    reader-flow-show 1s linear infinite;
+}
 
 /* A row of chips drifting sideways for ever: two copies side by side, each moving one whole copy. It stops under
-   the pointer or the keyboard so a name can be read. */
+   the pointer, a finger or the keyboard so a name can be read. */
 @keyframes reader-marquee {
   to {
     transform: translateX(-100%);
@@ -369,6 +400,7 @@ body:has(.notice.foot-line[data-on="true"]) .to-top[data-on="true"] {
   animation-direction: reverse;
 }
 .marquee:hover > *,
+.marquee:active > *,
 .marquee:focus-within > * {
   animation-play-state: paused;
 }
