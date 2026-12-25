@@ -95,6 +95,8 @@ test("the lines catch what they are there for", () => {
     ["modules/policy/backend/pipeline/x.ts", 'import { run } from "../jobs.ts";'],
   ] as const)
     assert.equal(refused(file, text).length, 1, `${file}: ${text}`);
+  // A long comment after an export is stepped over once, not in every way it could be split.
+  assert.deepEqual(importsOf(`export function a() {\n${'  // taken from "openai" once, a word or two more\n'.repeat(40)}  return 1;\n}`), []);
 });
 
 test("packages name only the packages they may use; only the engine names a database driver, and none a model's own library", () => {
@@ -107,7 +109,7 @@ test("packages name only the packages they may use; only the engine names a data
     );
     // Models are called through the gateway, which counts what is spent.
     assert.deepEqual(
-      names.filter((name) => /^(openai|ai|@(ai-sdk|anthropic-ai|google|mistralai)\/.*)$/.test(name)),
+      names.filter((name) => /^(openai|ai|cohere-ai|groq-sdk|langchain|@(ai-sdk|anthropic-ai|google|langchain|mistralai|openai)\/.*)$/.test(name)),
       [],
       dir,
     );
