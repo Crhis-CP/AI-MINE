@@ -36,7 +36,8 @@ export function goTo(target: Element | Range, { center = false }: { center?: boo
 /** Tints for a moment what the reader was led to: a page's end holds several short parts, and any could be meant. */
 export function point(element: Element): void {
   if (still()) return;
-  element.animate([{ backgroundColor: "var(--accent-soft)" }, { backgroundColor: "transparent" }], {
+  // It fades to the colour the element has itself: a card is not seen through on the way.
+  element.animate([{ backgroundColor: "var(--accent-soft)", offset: 0 }], {
     duration: 900,
     easing: "ease",
     delay: 120,
