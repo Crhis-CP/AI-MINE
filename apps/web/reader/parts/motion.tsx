@@ -203,10 +203,11 @@ export function Glide({ id, className }: { id: string; className: string }) {
     let now: Place | null = null;
     let moving: Animation | null = null;
     // Asked at any other moment, where it stands makes the whole page be laid out there and then; here it has been. On its
-    // way it has another size, and where it is going is known.
-    const watch = new ResizeObserver(() => {
+    // way it has another size: then it is asked again once it is there.
+    const note = () => {
       if (moving?.playState !== "running") now = placeOf(el, track);
-    });
+    };
+    const watch = new ResizeObserver(note);
     watch.observe(el.parentElement!);
     if (track) watch.observe(track);
     // Only a choice just made moves it: a control met again later stands as it is.
@@ -222,6 +223,7 @@ export function Glide({ id, className }: { id: string; className: string }) {
           ],
           { duration: TIME.move, easing: EASE },
         );
+      moving?.addEventListener("finish", note);
     }
     return () => {
       watch.disconnect();

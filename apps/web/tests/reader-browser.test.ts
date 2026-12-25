@@ -1804,8 +1804,11 @@ test("the mark of what is chosen leaves from the whole of the option it stood on
     const page = await context.newPage();
     await page.goto(`${origin}/more`);
     const option = (name: string) => page.locator("label", { has: page.getByRole("radio", { name, exact: true }) });
-    // This one is wider: the mark grows on its way there.
-    await option("浏览器默认").click();
+    // This one is wider: the mark grows on its way there, and the option itself grows under it, as it does with other letters.
+    await option("浏览器默认").evaluate((el: HTMLElement) => {
+      el.click();
+      requestAnimationFrame(() => requestAnimationFrame(() => (el.style.paddingRight = "48px")));
+    });
     await page.waitForTimeout(500);
     const wide = await option("浏览器默认").evaluate((el: HTMLElement) => el.offsetWidth);
     const from = await option("默认").evaluate((el: HTMLElement) => {
