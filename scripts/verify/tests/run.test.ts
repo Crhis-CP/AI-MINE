@@ -28,13 +28,13 @@ test("a stage run elsewhere counts only when every share of it passed on this ve
 
 test("a stage that could not run stops a pull request, and only a pull request", () => {
   const results = [
-    { name: "smoke", status: "pass" as const },
+    { name: "audit", status: "pass" as const },
     { name: "compose-smoke", status: "skipped" as const },
   ];
   assert.equal(failedStage(results, true), "compose-smoke");
   assert.equal(failedStage(results, false), null);
-  assert.equal(failedStage([{ name: "smoke", status: "fail" }], false), "smoke");
-  assert.equal(failedStage([{ name: "smoke", status: "pass" }], true), null);
+  assert.equal(failedStage([{ name: "audit", status: "fail" }], false), "audit");
+  assert.equal(failedStage([{ name: "audit", status: "pass" }], true), null);
 });
 
 test("a stage comes after what it builds on; what stops a full run needs no build", () => {

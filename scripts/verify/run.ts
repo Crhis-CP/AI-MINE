@@ -6,11 +6,11 @@
 //   node scripts/verify/run.ts --part web --shard 1/2    one machine's share, written to .verify/parts/
 //   node scripts/verify/run.ts --parts .verify/parts     the rest, with the other machines' shares read from there
 // Environment (nothing else from the caller's environment reaches the checks, see childEnv):
-//   VERIFY_DATABASE_URL  PostgreSQL database named *_ci or *_test, dropped and recreated (default DATABASE_URL)
+//   VERIFY_DATABASE_URL  PostgreSQL database named *_ci or *_test; the tests make their own on its server (default DATABASE_URL)
 //   VERIFY_BASE          ref the change is compared with (default origin/main, else main)
 //   VERIFY_EXECUTOR_ID   a name for this machine in the receipt (never the host name)
 //   VERIFY_PASS_ENV      extra variable names the checks may see, comma-separated
-//   VERIFY_WEB_PORT / VERIFY_API_PORT   ports of the site the smoke stage starts (default 3000 / 3001)
+//   VERIFY_WEB_PORT / VERIFY_API_PORT   ports the checked site is known by (default 3000 / 3001); the compose stage listens on the first
 // The receipt says `scope: full` only when every stage ran and passed; nothing else can be merged or released.
 import { randomBytes } from "node:crypto";
 import { existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -20,10 +20,8 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { webEnvironment } from "../../apps/web/runtime-env.ts";
 import { rehearsalEvidence } from "../../deploy/check-local-release.ts";
-import { siteChildEnvironments } from "./api-harness.ts";
-import { checkApiTopology } from "./api-topology.ts";
 import { laterClock } from "./later-clock.ts";
-import { capture, git, type Log, openLog, probe, ROOT, run, sha256, sha256File, start, stopAll, stopSite, tryGit } from "./lib.ts";
+import { capture, git, type Log, openLog, probe, ROOT, run, sha256, sha256File, stopAll, tryGit } from "./lib.ts";
 import { foreignNames } from "./names.ts";
 import { changedSince, prProblems } from "./pr-check.ts";
 import { scanSecrets } from "./secrets.ts";
@@ -83,21 +81,22 @@ function childEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
 }
 
 /** psql connection variables for a database URL (so no password appears on a command line). */
-function pgEnv(url: string, database?: string): Record<string, string> {
+function pgEnv(url: string): Record<string, string> {
   const u = new URL(url);
   const of = decodeURIComponent;
-  return { PGHOST: u.hostname, PGPORT: u.port || "5432", PGUSER: of(u.username), PGPASSWORD: of(u.password), PGDATABASE: database ?? of(u.pathname.slice(1)) };
+  return { PGHOST: u.hostname, PGPORT: u.port || "5432", PGUSER: of(u.username), PGPASSWORD: of(u.password), PGDATABASE: of(u.pathname.slice(1)) };
 }
 
 function databaseUrl(): string | null {
   const url = process.env.VERIFY_DATABASE_URL || process.env.DATABASE_URL;
   if (!url) return null;
   const name = decodeURIComponent(new URL(url).pathname.slice(1));
-  if (!/^\w+_(ci|test)$/.test(name)) throw new Error(`the verify database must be named *_ci or *_test (got "${name}"); it is dropped and recreated`);
+  if (!/^\w+_(ci|test)$/.test(name))
+    throw new Error(`the verify database must be named *_ci or *_test (got "${name}"); the tests make and drop databases on its server`);
   return url;
 }
 
-/** Settings the site needs in the smoke check and the backend tests. */
+/** Settings the site needs in the backend tests. */
 const siteEnv = (url: string): Record<string, string> => ({
   DATABASE_URL: url,
   SITE_URL: `http://127.0.0.1:${webPort}`,
@@ -203,7 +202,7 @@ export const STAGES: Stage[] = [
   },
   {
     name: "build-web",
-    part: "main",
+    part: "code",
     run: async (ctx) => {
       const built = await command("npm", ["run", "build", "--workspace", "@amp/web"])(ctx);
       if (built.status !== "pass") return built;
@@ -225,49 +224,8 @@ export const STAGES: Stage[] = [
     },
   },
   {
-    name: "migrations",
-    part: "main",
-    needsDb: true,
-    run: async ({ log, db }) => {
-      const env = childEnv({ DATABASE_URL: db! });
-      const name = pgEnv(db!).PGDATABASE;
-      const admin = { log, env: childEnv(pgEnv(db!, "postgres")) };
-      const recreate = ["-qX", "-v", "ON_ERROR_STOP=1", "-c", `DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`, "-c", `CREATE DATABASE "${name}"`];
-      if ((await run("psql", recreate, admin)) !== 0) return fail(`could not recreate database ${name}`);
-      if ((await run("node", ["scripts/migrate.ts"], { log, env })) !== 0) return fail("migrations failed on an empty database");
-      return (await run("node", ["scripts/seed.ts"], { log, env })) === 0 ? pass("an empty database, migrated and seeded") : fail("the seed failed");
-    },
-  },
-  {
-    name: "smoke",
-    part: "main",
-    after: ["build-web", "migrations"],
-    needsDb: true,
-    run: async ({ log, db }) => {
-      for (const port of [webPort, apiPort]) if (!(await portFree(port))) return fail(`port ${port} is in use (set VERIFY_WEB_PORT / VERIFY_API_PORT)`);
-      // Nothing is collected and no model is asked.
-      const site = siteChildEnvironments(childEnv({ ...siteEnv(db!), COLLECT_ENABLED: "false", MODEL_CALLS_ENABLED: "false" }));
-      const [web, api] = [`http://127.0.0.1:${webPort}`, `http://127.0.0.1:${apiPort}`];
-      const children: ReturnType<typeof start>[] = [];
-      try {
-        children.push(start("node", ["apps/api/src/main.ts"], { log, env: site.api }));
-        children.push(start("node", ["server.ts"], { log, env: site.web, cwd: path.join(ROOT, "apps/web") }));
-        for (const origin of [web, api]) if (!(await healthy(origin, 60))) return fail(`${origin} did not answer /api/health within 60 s`);
-        const topology = await checkApiTopology({ webUrl: web, apiUrl: api, privateHost: site.web.PRIVATE_HOST });
-        if (topology.length) return problems(topology, log, "");
-        const env = childEnv({ PRIVATE_HOST: site.web.PRIVATE_HOST! });
-        if ((await run("node", ["scripts/smoke.ts", "--base", web], { log, env })) !== 0) return fail("smoke check failed");
-        const mcp = await run("node", ["scripts/mcp-check.ts", `${web}/api/mcp`], { log, env, timeoutMs: 2 * MINUTE });
-        return mcp === 0 ? pass("pages, feeds, interfaces and every MCP tool answer") : fail(`MCP check exited with ${mcp}`);
-      } finally {
-        await stopSite(children);
-      }
-    },
-  },
-  {
     name: "test-db",
     part: "db",
-    after: ["build-web"],
     needsDb: true,
     run: async ({ log, db, shard }) => {
       const code = await run("node", ["scripts/verify/test-files.ts", "--shard", shard], {
@@ -317,6 +275,9 @@ export const STAGES: Stage[] = [
         if (!(await healthy(`http://127.0.0.1:${webPort}`, 180))) return fail("the site did not answer /api/health within 180 s");
         if ((await inside("scripts/smoke.ts", "--base", "http://web:3000")) !== 0) return fail("smoke check inside compose failed");
         if ((await inside("scripts/verify/api-topology.ts", "http://web:3000", "http://api:3001")) !== 0) return fail("API topology inside compose failed");
+        // From this machine: the image has no MCP client.
+        const mcp = await run("node", ["scripts/mcp-check.ts", `http://127.0.0.1:${webPort}/api/mcp`], { log, env, timeoutMs: 2 * MINUTE });
+        if (mcp !== 0) return fail(`MCP check exited with ${mcp}`);
         const image = await capture("docker", ["--host", "unix:///var/run/docker.sock", "image", "inspect", "amp-app", "--format", "{{.Id}}"], { log, env });
         const previous = image.stdout.trim();
         if (image.code !== 0 || !/^sha256:[a-f0-9]{64}$/.test(previous)) return fail("the image built here has no identity");
@@ -334,7 +295,7 @@ export const STAGES: Stage[] = [
         const rehearsal = rehearsalEvidence(code, input, read(`${record}.images.json`), read(record));
         evidence.local_rehearsal = rehearsal;
         return rehearsal.accepted
-          ? pass("the image starts and answers; a version that does not start was rolled back")
+          ? pass("the image starts, and its pages, feeds, interfaces and MCP tools answer; a version that does not start was rolled back")
           : fail(`the rollback rehearsal failed; evidence ${path.relative(ROOT, record)}`);
       } finally {
         if (existsSync(path.join(dir, "docker-compose.yml"))) {

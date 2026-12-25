@@ -83,8 +83,8 @@ test("the required check runs whatever happened to the others, and passes only o
   assert.equal(checks!.if, PUBLIC);
   assert.equal(verify!.if, `always() && ${PUBLIC}`, "a required check that is skipped counts as passed");
   assert.equal(verify!.needs, "checks");
-  // Without the database three stages would be skipped; run.ts then fails, and here the name is held to what it reads.
-  assert.deepEqual([checks!.env, verify!.env], [DATABASE, { ...DATABASE, VERIFY_EXECUTOR_ID: "github-actions" }]);
+  // Without the database the backend tests would be skipped; run.ts then fails, and here the name is held to what it reads.
+  assert.deepEqual([checks!.env, verify!.env], [DATABASE, { VERIFY_EXECUTOR_ID: "github-actions" }]);
   assert.equal(verify!.steps[0]!.if, "needs.checks.result != 'success'");
   assert.match(verify!.steps[0]!.run!, /\nexit 1\n$/);
   const runs = verify!.steps.findIndex((step) => step.run === 'node scripts/verify/run.ts --sha "$HEAD_SHA" --parts .verify/parts');
