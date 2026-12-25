@@ -115,7 +115,7 @@ const currentRecipes = () =>
   ]);
 export const geographyRecipe = () => currentRecipes()[0]!;
 /** Only these additive vocabulary changes are compatible; a different prompt, dictionary or old base still fails closed. */
-export const compatibleGeographyRecipes = (recipe = geographyRecipe()) => (recipe === geographyRecipe() ? [...currentRecipes()] : [recipe]);
+export const compatibleGeographyRecipes = () => [...currentRecipes()];
 const clip = (value: string, limit: number, tail = false) => {
   const chars = Array.from(value);
   let result = "",

@@ -1,14 +1,7 @@
 import { readCurrentPublicPolicies } from "../sources/permission-store.ts";
 import { publicPostSummary } from "./post-view.ts";
 import { attachSourcePolicies } from "./reader-context.ts";
-import {
-  originalPostAdmissionCondition,
-  selectedCondition,
-  confirmedSelected,
-  newsJurisdictionScope,
-  readPublicStoryDirectory,
-  publicTimeMetadata,
-} from "./items.ts";
+import { originalPostAdmissionCondition, selectedCondition, confirmedSelected, readPublicStoryDirectory, publicTimeMetadata } from "./items.ts";
 import { readHistoricalBackground } from "./historical-background.ts";
 import { publicHeatSeries, publicHeatSeriesMany } from "../events/participation-read.ts";
 import { attachRepresentativePriority, pickRepresentative } from "./representative.ts";
@@ -575,16 +568,13 @@ export async function publicStoryDirectory(q: z.infer<typeof V3EventsQuery>) {
   const topic = q.topic ? await loadTopicTags(q.topic) : null;
   if (q.topic && !topic) return [];
   const now = new Date(),
-    geo = newsJurisdictionScope(q.jurisdiction),
     start = q.on ?? q.from,
     end = q.on ?? q.to;
-  const matchers = readMatcherValues(q.mineral, topic, geo.jurisdictionCodes, searchTerms(q.q ?? ""), geo.jurisdictionRecipe);
+  const matchers = readMatcherValues(q.mineral, topic, searchTerms(q.q ?? ""));
   const query = {
     category: q.category ?? null,
     source: q.source ?? null,
     jurisdiction: q.jurisdiction ?? null,
-    jurisdictionCodes: geo.jurisdictionCodes,
-    jurisdictionRecipe: geo.jurisdictionRecipe,
     rangeStart: start ? beijingMidnight(start) : null,
     rangeEnd: end ? beijingMidnight(addDays(end, 1)) : null,
     selected: q.view === "featured",

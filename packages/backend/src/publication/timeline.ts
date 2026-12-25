@@ -1,14 +1,6 @@
 // Reports of the same fact share a card and its first appearance. New developments in the same
 // story remain separate cards; changing the representative never brings an old fact back to today.
-import {
-  originalPostAdmissionCondition,
-  categoryCondition,
-  jurisdictionCondition,
-  newsJurisdictionScope,
-  channelCondition,
-  tagCondition,
-  topicCondition,
-} from "./items.ts";
+import { originalPostAdmissionCondition, categoryCondition, jurisdictionCondition, channelCondition, tagCondition, topicCondition } from "./items.ts";
 import { readMatcherValues } from "./mentions.ts";
 import { loadReportGroupedPage } from "./report-group-reading.ts";
 import type { TimelineResponse } from "@amp/contracts/site";
@@ -17,7 +9,6 @@ import { sql } from "../db.ts";
 import type { TimelineQuery } from "./timeline-facts.ts";
 
 export async function loadTimeline(q: TimelineQuery): Promise<Omit<TimelineResponse, "hot" | "generatedAt"> & { total: number }> {
-  q = { ...q, ...newsJurisdictionScope(q.jurisdiction) };
   const now = q.now ?? new Date(),
     scope = q.scope ?? "selected";
   const featuredSince = scope === "all" ? undefined : beijingMidnight(addCalendarMonths(beijingDate(now), -3));
@@ -38,16 +29,9 @@ export async function loadTimeline(q: TimelineQuery): Promise<Omit<TimelineRespo
 
 /** Earliest pending release in this scope; caches of this scope must expire by then. */
 async function nextRelease(q: TimelineQuery, now: Date): Promise<string | null> {
-  q = { ...q, ...newsJurisdictionScope(q.jurisdiction) };
-  const matchers = readMatcherValues(
-    q.tag,
-    q.topicTags,
-    q.jurisdictionCodes?.length ? q.jurisdictionCodes : q.jurisdiction ? [q.jurisdiction] : [],
-    [],
-    q.jurisdictionRecipe ?? newsJurisdictionScope(q.jurisdiction).jurisdictionRecipe,
-  );
+  const matchers = readMatcherValues(q.tag, q.topicTags, []);
   const [row] = await sql<{ t: Date | null }[]>`
     SELECT min(p.visible_after) AS t FROM publications p
-    WHERE p.visibility = 'public' AND ${originalPostAdmissionCondition()} AND p.selected AND p.visible_after > ${now} ${channelCondition(q.channel)} ${categoryCondition(q.category)} ${tagCondition(matchers)} ${topicCondition(matchers)} ${jurisdictionCondition(q.jurisdiction ?? null, q.jurisdictionCodes, q.jurisdictionRecipe ?? "", matchers)}`;
+    WHERE p.visibility = 'public' AND ${originalPostAdmissionCondition()} AND p.selected AND p.visible_after > ${now} ${channelCondition(q.channel)} ${categoryCondition(q.category)} ${tagCondition(matchers)} ${topicCondition(matchers)} ${jurisdictionCondition(q.jurisdiction ?? null)}`;
   return row?.t ? row.t.toISOString() : null;
 }

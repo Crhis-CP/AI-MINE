@@ -25,8 +25,8 @@ test("fixed text predicates preserve null/empty, guarded exclusions, Latin bound
     "literalAXlink",
   ];
   const values: TextMatchValues[] = [
-    ...["金", "银", "铁", "铅", "蒙古国", "刚果金", "literal%_link"].map((term) => readMatcherValues(null, null, [], searchTerms(term)).term0),
-    readMatcherValues(null, null, [], []).term0,
+    ...["金", "银", "铁", "铅", "蒙古国", "刚果金", "literal%_link"].map((term) => readMatcherValues(null, null, searchTerms(term)).term0),
+    readMatcherValues(null, null, []).term0,
     {
       active: true,
       likes: [],
@@ -79,7 +79,7 @@ test("relevance and time searches retain exact totals, literal score weights and
   }
   for (const q of ["copper mining", "金", "DRC", "literal%_link", "unrelatedquarryname", "copper mining permit 金 DRC literal%_link"]) {
     const terms = searchTerms(q),
-      match = readMatcherValues(null, null, [], terms);
+      match = readMatcherValues(null, null, terms);
     const expected = await sql<{ id: string; score: number }[]>`SELECT p.article_id AS id,
       ${legacyScore(sql`ps.direct`, terms, 3)} + ${legacyScore(sql`ps.body`, terms, 1)} + ${legacyScore(sql`lower(p.title)`, terms, 6)} AS score
       FROM publications p JOIN pool_search ps ON ps.article_id=p.article_id WHERE p.source_id=${source} AND (${legacyPoolMatch(match)})

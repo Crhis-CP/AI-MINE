@@ -13,7 +13,6 @@ import {
   tagCondition,
   toItemSummary,
   topicCondition,
-  newsJurisdictionScope,
   jurisdictionCondition,
   publicationDateCondition,
   type ItemRow,
@@ -53,7 +52,7 @@ type GroupReportsResult = { kind: "ok"; body: GroupReportsResponse } | { kind: "
 export async function loadGroupReports(q: GroupReportsQuery, now = new Date()): Promise<GroupReportsResult> {
   const [fact] = await sql<{ id: number }[]>`SELECT id FROM facts WHERE public_id = ${q.factPublicId}`;
   if (!fact) return { kind: "not_found" };
-  const matchers = readMatcherValues(q.tag, q.topicTags, [], [], newsJurisdictionScope(null).jurisdictionRecipe);
+  const matchers = readMatcherValues(q.tag, q.topicTags, []);
   const filters = sql`${channelCondition(q.channel)} ${categoryCondition(q.category)} ${tagCondition(matchers)} ${topicCondition(matchers)}`;
   const members = await sql<
     {
@@ -144,7 +143,7 @@ export async function loadDevelopments(q: DevelopmentsQuery, now = new Date()): 
     SELECT id, public_id::text, title FROM stories WHERE public_id = ${q.storyPublicId} AND merged_into IS NULL`;
   if (!story) return { kind: "not_found" };
   const admissionAffected = (await originalPostAffectedStories([story.id])).has(story.id);
-  const matchers = readMatcherValues(q.tag, q.topicTags, [], [], newsJurisdictionScope(null).jurisdictionRecipe);
+  const matchers = readMatcherValues(q.tag, q.topicTags, []);
   const filters = sql`${channelCondition(q.channel)} ${categoryCondition(q.category)} ${tagCondition(matchers)} ${topicCondition(matchers)}`;
   type Member = Pick<ItemRow, "source_id" | "id" | "fact_id" | "first_party" | "body_mode" | "score" | "timeline_at" | "sort_at">;
   const scope = q.scope === "all" ? sql`${listedCondition(now)} AND p.eligible ${browseFloorCondition(true)}` : selectedCondition(now);
@@ -462,11 +461,10 @@ export async function readReportCandidateRows(input: Parameters<ReportGroupCandi
 }
 /** Share the existing publication matchers; select narrow metadata before folding and paging. */
 export async function readReportReadingRows(q: ReadingGroupQuery, now: Date, db: Db): Promise<ReadingRow[]> {
-  const geo = newsJurisdictionScope(q.jurisdiction),
-    terms = searchTerms(q.q?.trim() ?? "");
-  const names = readMatcherValues(q.tag, q.topicTags, geo.jurisdictionCodes, [], geo.jurisdictionRecipe);
-  const minerals = readMatcherValues(q.mineral, q.topicTags, geo.jurisdictionCodes, [], geo.jurisdictionRecipe);
-  const text = readMatcherValues(null, null, [], terms),
+  const terms = searchTerms(q.q?.trim() ?? ""),
+    names = readMatcherValues(q.tag, q.topicTags, []),
+    minerals = readMatcherValues(q.mineral, q.topicTags, []),
+    text = readMatcherValues(null, null, terms),
     scores = searchScoreValues(terms);
   const on = q.on && isValidDate(q.on) ? q.on : null;
   const from = on ?? (q.from && isValidDate(q.from) ? q.from : null),
@@ -484,7 +482,7 @@ export async function readReportReadingRows(q: ReadingGroupQuery, now: Date, db:
       AND (${q.featuredSince ?? null}::timestamptz IS NULL OR p.timeline_at>=${q.featuredSince ?? null})
       ${channelCondition(q.channel)} ${categoryCondition(q.category)} ${tagCondition(names)} ${topicCondition(names)}
       ${publicationDateCondition(from ? beijingMidnight(from) : null, to ? beijingMidnight(addDays(to, 1)) : null)}
-      ${jurisdictionCondition(q.jurisdiction ?? null, geo.jurisdictionCodes, geo.jurisdictionRecipe, names)}
+      ${jurisdictionCondition(q.jurisdiction ?? null)}
       AND (${q.source ?? null}::text IS NULL OR p.source_id=${q.source ?? null})
       AND (${minerals.tagTags}::text[] IS NULL OR p.tags&&${minerals.tagTags}::text[] OR (${minerals.tagText.active} AND ${publicationTextMatches(minerals.tagText)}))
       AND (${!text.term0.active} OR ${reportSearchTextMatches(text.term0, q.tab === "relevance")}) AND (${!text.term1.active} OR ${reportSearchTextMatches(text.term1, q.tab === "relevance")})

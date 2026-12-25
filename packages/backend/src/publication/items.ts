@@ -2,7 +2,7 @@ import { CURRENT_SOURCE_TIME, publicSourceTime, readerAnchor, sourceInstant } fr
 import { attachRepresentativePriority, pickRepresentative, type RepresentativeIdentity } from "./representative.ts";
 import { readerAttribution, attachSourcePolicies } from "./reader-context.ts";
 import { JURISDICTIONS, jurisdictionDescendants } from "@amp/industry/jurisdictions";
-import { geographyRecipe, compatibleGeographyRecipes } from "../editorial/geography.ts";
+import { compatibleGeographyRecipes } from "../editorial/geography.ts";
 import type { ReadMatcherValues } from "./mentions.ts";
 // Public read layer, item level. Every exit (site API, v1, RSS, MCP, sitemap) reads
 // items through these functions; visibility, release gate and body licences are applied here.
@@ -212,7 +212,7 @@ export function tagCondition(values: ReadMatcherValues) {
 }
 export function topicCondition(values: ReadMatcherValues) {
   return sql`AND (${values.topicTags}::text[] IS NULL OR CASE WHEN ${values.topicJurisdiction}::text IS NOT NULL
-    THEN ${currentGeographyMatch(values.topicJurisdiction, values.topicJurisdictionCodes, values.topicRecipe)}
+    THEN ${currentGeographyMatch(values.topicJurisdiction)}
     ELSE p.tags && ${values.topicTags}::text[] OR ${publicationTextMatches(values.topicText)} END)`;
 }
 
@@ -292,12 +292,9 @@ export async function fetchItemsByIds(ids: string[], db: Db = sql): Promise<Map<
 }
 
 /** Both branches bind to the article's current source revision, not the publication's independent revision counter. */
-export function newsJurisdictionScope(value: string | null | undefined) {
-  return { jurisdictionCodes: jurisdictionDescendants(value ?? ""), jurisdictionRecipe: geographyRecipe(), jurisdictionRecipes: compatibleGeographyRecipes() };
-}
-export function jurisdictionCondition(value: string | null, descendants: string[] | undefined, recipe: string, _values: ReadMatcherValues) {
+export function jurisdictionCondition(value: string | null) {
   // Country filters use evidenced locations; country mentions remain available through text search.
-  return sql`AND (${value}::text IS NULL OR ${currentGeographyMatch(value, descendants ?? [], recipe)})`;
+  return sql`AND (${value}::text IS NULL OR ${currentGeographyMatch(value)})`;
 }
 /**
  * Cross-lane facet port: known membership only; unknown also counts partially inspected material. No cache or paid work.
@@ -449,20 +446,19 @@ export function publicationDateCondition(start: Date | null | undefined, end: Da
  * Geography qualification stays in this established article/publication read port. Beside a place's code, `none` is what
  * belongs to no country, `unknown` what is not, or not fully, established, and `other` both.
  */
-function currentGeographyMatch(code: string | null, codes: string[], recipe: string) {
+function currentGeographyMatch(code: string | null) {
+  const recipes = compatibleGeographyRecipes();
   return sql`CASE WHEN ${code} IN ('unknown','none','other') THEN EXISTS (SELECT 1 FROM articles ga LEFT JOIN publication.news_geography g
-    ON g.article_id=ga.id AND g.article_revision=ga.revision AND g.analysis_id IS NOT DISTINCT FROM p.analysis_id AND g.recipe=ANY(${compatibleGeographyRecipes(recipe)}::text[])
+    ON g.article_id=ga.id AND g.article_revision=ga.revision AND g.analysis_id IS NOT DISTINCT FROM p.analysis_id AND g.recipe=ANY(${recipes}::text[])
     WHERE ga.id=p.article_id AND ((${code}<>'none' AND (g.state IS NULL OR g.state IN ('unknown','partial'))) OR (${code}<>'unknown' AND g.state='none')))
     ELSE EXISTS (SELECT 1 FROM articles ga JOIN publication.news_geography g
-      ON g.article_id=ga.id AND g.article_revision=ga.revision AND g.analysis_id IS NOT DISTINCT FROM p.analysis_id AND g.recipe=ANY(${compatibleGeographyRecipes(recipe)}::text[])
-      WHERE ga.id=p.article_id AND g.jurisdictions && ${codes}::text[]) END`;
+      ON g.article_id=ga.id AND g.article_revision=ga.revision AND g.analysis_id IS NOT DISTINCT FROM p.analysis_id AND g.recipe=ANY(${recipes}::text[])
+      WHERE ga.id=p.article_id AND g.jurisdictions && ${jurisdictionDescendants(code ?? "")}::text[]) END`;
 }
 interface PublicReadScope {
   category: string | null;
   source: string | null;
   jurisdiction: string | null;
-  jurisdictionCodes: string[];
-  jurisdictionRecipe: string;
   rangeStart: Date | null;
   rangeEnd: Date | null;
   selected: boolean;
@@ -494,7 +490,7 @@ export async function readPublicApiItems(db: Db, query: PublicApiReadScope, matc
     ${publicationDateCondition(query.rangeStart, query.rangeEnd)}
     AND (${matchers.tagTags}::text[] IS NULL OR p.tags && ${matchers.tagTags}::text[] OR (${matchers.tagText.active} AND ${publicationTextMatches(matchers.tagText)}))
     ${topicCondition(matchers)}
-    ${jurisdictionCondition(query.jurisdiction, query.jurisdictionCodes, query.jurisdictionRecipe, matchers)}
+    ${jurisdictionCondition(query.jurisdiction)}
     AND (${!matchers.term0.active} OR ${publicationTextMatches(matchers.term0)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term0)} OFFSET 0))
     AND (${!matchers.term1.active} OR ${publicationTextMatches(matchers.term1)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term1)} OFFSET 0))
     AND (${!matchers.term2.active} OR ${publicationTextMatches(matchers.term2)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term2)} OFFSET 0))
@@ -518,7 +514,7 @@ export async function readPublicStoryDirectory(db: Db, query: PublicStoryReadSco
     ${publicationDateCondition(query.rangeStart, query.rangeEnd)}
     AND (${matchers.tagTags}::text[] IS NULL OR p.tags && ${matchers.tagTags}::text[] OR (${matchers.tagText.active} AND ${publicationTextMatches(matchers.tagText)}))
     ${topicCondition(matchers)}
-    ${jurisdictionCondition(query.jurisdiction, query.jurisdictionCodes, query.jurisdictionRecipe, matchers)}
+    ${jurisdictionCondition(query.jurisdiction)}
     AND (${!matchers.term0.active} OR ${publicationTextMatches(matchers.term0)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term0)} OFFSET 0))
     AND (${!matchers.term1.active} OR ${publicationTextMatches(matchers.term1)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term1)} OFFSET 0))
     AND (${!matchers.term2.active} OR ${publicationTextMatches(matchers.term2)} OR EXISTS (SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id AND ${publicBodyTextMatches(matchers.term2)} OFFSET 0))

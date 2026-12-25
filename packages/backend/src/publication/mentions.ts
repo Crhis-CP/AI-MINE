@@ -89,7 +89,6 @@ function addAlias(draft: Draft, alias: string) {
 }
 
 const drafts: Draft[] = [];
-const countryById = new Map<string, Draft>();
 const countryByName = new Map<string, Draft>();
 for (const row of JURISDICTIONS) {
   const draft: Draft = { kind: "country", id: row.id, label: row.name_zh, aliases: new Set() };
@@ -99,7 +98,6 @@ for (const row of JURISDICTIONS) {
   if (row.kind === "organization") addAlias(draft, row.id);
   for (const extra of COUNTRY_ALIASES[row.id] ?? []) addAlias(draft, extra);
   drafts.push(draft);
-  countryById.set(row.id, draft);
   countryByName.set(row.name_zh, draft);
 }
 const mineralByName = new Map<string, Draft>();
@@ -339,10 +337,8 @@ function needleValues(needles: Needle[]): TextMatchValues {
     caseLike: storedCaseLike(),
   };
 }
-export function readMatcherValues(tag: string | null | undefined, topicTags: string[] | null | undefined, codes: string[], terms: string[], topicRecipe = "") {
+export function readMatcherValues(tag: string | null | undefined, topicTags: string[] | null | undefined, terms: string[]) {
   const tagMention = tag ? mentionByTag(tag) : null;
-  const country = topicJurisdiction(topicTags);
-  const labels = codes.flatMap((code) => countryById.get(code)?.label ?? []);
   const termValues = terms.map((term) => {
     const plain = unescapeLike(term),
       exact = mentionByFold(foldMention(plain));
@@ -361,12 +357,8 @@ export function readMatcherValues(tag: string | null | undefined, topicTags: str
     tagTags: tag ? (tagMention?.kind === "company" ? [tagMention.label, `entity:${tagMention.id}`] : [tag]) : null,
     tagText: needleValues(tagMention?.needles ?? []),
     topicTags: topicTags?.length ? topicTags : null,
-    topicJurisdiction: country,
-    topicJurisdictionCodes: jurisdictionDescendants(country ?? ""),
-    topicRecipe,
+    topicJurisdiction: topicJurisdiction(topicTags),
     topicText: needleValues((topicTags ?? []).flatMap((label) => mentionByTag(label)?.needles ?? [])),
-    jurisdictionTags: labels,
-    jurisdictionText: needleValues(labels.flatMap((label) => mentionByTag(label)?.needles ?? [])),
     term0: termValues[0] ?? needleValues([]),
     term1: termValues[1] ?? needleValues([]),
     term2: termValues[2] ?? needleValues([]),

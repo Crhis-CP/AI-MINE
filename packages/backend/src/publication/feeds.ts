@@ -220,8 +220,6 @@ export async function itemFeed(kind: ItemFeedKind, category: CategoryFilterKey |
             category: null,
             source: null,
             jurisdiction: null,
-            jurisdictionCodes: [],
-            jurisdictionRecipe: "",
             rangeStart: null,
             rangeEnd: null,
             selected: false,

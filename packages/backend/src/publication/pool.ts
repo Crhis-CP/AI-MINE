@@ -4,7 +4,6 @@ import {
   categoryKeys,
   publicationDateCondition,
   jurisdictionCondition,
-  newsJurisdictionScope,
   listedCondition,
   topicCondition,
 } from "./items.ts";
@@ -32,8 +31,6 @@ export interface PoolQuery extends TimelineFilters {
   from?: string | null;
   to?: string | null;
   selected?: boolean;
-  jurisdictionCodes?: string[];
-  jurisdictionRecipe?: string;
   q?: string | null;
   tab?: "time" | "relevance";
   page?: number;
@@ -74,7 +71,6 @@ export function loadPool(query: PoolQuery): Promise<PoolResponse> {
 }
 
 async function queryPool(query: PoolQuery, now: Date): Promise<PoolResponse> {
-  query = { ...query, ...newsJurisdictionScope(query.jurisdiction) };
   const page = Number.isSafeInteger(query.page) ? Math.max(query.page!, 1) : 1;
   const q = query.q?.trim() || null;
   const tab = q && query.tab === "relevance" ? "relevance" : "time";
@@ -167,10 +163,9 @@ function poolDates(query: Pick<PoolQuery, "on" | "from" | "to">) {
 
 /** What a list can be narrowed by: its sources with their counts, under every filter but the source itself, and the minerals. */
 export async function poolFacets(query: PoolQuery, now: Date) {
-  const { jurisdictionCodes: codes, jurisdictionRecipe: recipe } = newsJurisdictionScope(query.jurisdiction),
-    { rangeStart, rangeEnd } = poolDates(query);
-  const names = readMatcherValues(query.tag, query.topicTags, codes, searchTerms(query.q?.trim() ?? ""), recipe),
-    minerals = readMatcherValues(query.mineral, null, [], []);
+  const { rangeStart, rangeEnd } = poolDates(query),
+    names = readMatcherValues(query.tag, query.topicTags, searchTerms(query.q?.trim() ?? "")),
+    minerals = readMatcherValues(query.mineral, null, []);
   const sources = await withCustomPlans(
     (db) => db<{ id: string; name: string; count: number }[]>`
     SELECT s.id,s.name,count(*) AS count FROM publications p JOIN sources s ON s.id=p.source_id
@@ -182,7 +177,7 @@ export async function poolFacets(query: PoolQuery, now: Date) {
       AND (${names.tagTags}::text[] IS NULL OR p.tags && ${names.tagTags}::text[] OR (${names.tagText.active} AND ${publicationTextMatches(names.tagText)}))
       AND (${minerals.tagTags}::text[] IS NULL OR p.tags && ${minerals.tagTags}::text[] OR (${minerals.tagText.active} AND ${publicationTextMatches(minerals.tagText)}))
       ${topicCondition(names)}
-      ${jurisdictionCondition(query.jurisdiction ?? null, codes, recipe, names)}
+      ${jurisdictionCondition(query.jurisdiction ?? null)}
       AND (${!names.term0.active} OR ${publicationTextMatches(names.term0)})
       AND (${!names.term1.active} OR ${publicationTextMatches(names.term1)})
       AND (${!names.term2.active} OR ${publicationTextMatches(names.term2)})

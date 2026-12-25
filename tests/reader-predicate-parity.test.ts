@@ -41,7 +41,7 @@ test("fixed bound predicates preserve aliases, guarded mineral names and literal
   );
   const now = new Date("2026-10-12T12:00:00+08:00");
   for (const mineral of ["铜", "金", "银", "铁", "刚果金", "紫金矿业", "未登记标签"]) {
-    const values = readMatcherValues(mineral, null, [], []);
+    const values = readMatcherValues(mineral, null, []);
     const previous = await sql<{ id: string }[]>`SELECT p.article_id AS id FROM publications p WHERE p.source_id=${source}
       AND ${listedCondition(now)} AND p.eligible AND (p.tags && ${values.tagTags}::text[] OR ${legacyText(sql`p.search_text`, values.tagText)}) ORDER BY p.article_id`;
     const current = await loadPool({ channel: "all", category: null, tag: null, source, mineral, now });
@@ -55,7 +55,7 @@ test("fixed bound predicates preserve aliases, guarded mineral names and literal
   for (const q of ["DRC", "刚果金", "金", "copper", "紫金", "literal%_link", "铜 项目"]) {
     const previous = await sql<
       { id: string }[]
-    >`SELECT p.article_id AS id FROM publications p WHERE p.source_id=${source} AND ${listedCondition(now)} AND p.eligible ${legacyPublicMatch(readMatcherValues(null, null, [], searchTerms(q)))} ORDER BY p.article_id`;
+    >`SELECT p.article_id AS id FROM publications p WHERE p.source_id=${source} AND ${listedCondition(now)} AND p.eligible ${legacyPublicMatch(readMatcherValues(null, null, searchTerms(q)))} ORDER BY p.article_id`;
     const current = await v1Items({ mode: "all", window: "all", by: "timeline", category: null, q, source, limit: 100, cursor: null }, now);
     assert.deepEqual(
       current.items.map((x) => x.id).sort(),
@@ -66,7 +66,7 @@ test("fixed bound predicates preserve aliases, guarded mineral names and literal
 });
 
 test("the fixed no-guard text predicate remains eligible for the existing trigram index", async () => {
-  const match = readMatcherValues(null, null, [], ["unrelatedquarryname"]).term0;
+  const match = readMatcherValues(null, null, ["unrelatedquarryname"]).term0;
   const plan = await withCustomPlans(async (tx) => {
     await tx`SET LOCAL enable_seqscan=off`;
     const rows = await tx<{ "QUERY PLAN": string }[]>`EXPLAIN (COSTS OFF) SELECT p.article_id FROM publications p WHERE ${publicationTextMatches(match)}`;
@@ -77,7 +77,7 @@ test("the fixed no-guard text predicate remains eligible for the existing trigra
 });
 
 test("the real API query keeps its existing timeline and publication ordering indexes", async () => {
-  const matchers = readMatcherValues(null, null, [], []);
+  const matchers = readMatcherValues(null, null, []);
   for (const by of ["timeline", "published"] as const) {
     const plan = await withCustomPlans(async (tx) => {
       await tx`SET LOCAL enable_seqscan=off`;
@@ -94,8 +94,6 @@ test("the real API query keeps its existing timeline and publication ordering in
           category: null,
           source: null,
           jurisdiction: null,
-          jurisdictionCodes: [],
-          jurisdictionRecipe: "fixture",
           rangeStart: null,
           rangeEnd: null,
           selected: false,

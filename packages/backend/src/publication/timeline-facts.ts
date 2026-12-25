@@ -7,7 +7,6 @@ import {
   confirmedSelected,
   categoryCondition,
   jurisdictionCondition,
-  newsJurisdictionScope,
   channelCondition,
   tagCondition,
   topicCondition,
@@ -28,8 +27,6 @@ export interface TimelineQuery extends TimelineFilters {
   scope?: "all" | "selected";
   featuredSince?: Date;
   offset?: number;
-  jurisdictionCodes?: string[];
-  jurisdictionRecipe?: string;
   cursor?: string | null;
   limit?: number;
   topicTags?: string[] | null;
@@ -74,13 +71,7 @@ export async function readAllFactApiItems(db: Db, query: PublicApiReadScope): Pr
 
 /** Public evidence behind the same fact's expandable source list, under the current filters. */
 async function groupPool(q: TimelineQuery, now: Date, factIds: number[], db: Db = sql) {
-  const matchers = readMatcherValues(
-    q.tag,
-    q.topicTags,
-    q.jurisdictionCodes?.length ? q.jurisdictionCodes : q.jurisdiction ? [q.jurisdiction] : [],
-    [],
-    q.jurisdictionRecipe ?? newsJurisdictionScope(q.jurisdiction).jurisdictionRecipe,
-  );
+  const matchers = readMatcherValues(q.tag, q.topicTags, []);
   if (!factIds.length) return [];
   return db<
     {
@@ -99,7 +90,7 @@ async function groupPool(q: TimelineQuery, now: Date, factIds: number[], db: Db 
       p.title, p.original_title, p.first_party
     FROM facts f JOIN fact_articles fa ON fa.fact_id = f.id JOIN publications p ON p.article_id = fa.article_id
     WHERE f.id IN ${sql(factIds)} AND fa.role IN ('primary', 'report')
-      AND p.visibility = 'public' AND ${originalPostAdmissionCondition()} AND p.eligible AND (NOT p.selected OR p.visible_after <= ${now}) ${channelCondition(q.channel)} ${categoryCondition(q.category)} ${tagCondition(matchers)} ${topicCondition(matchers)} ${jurisdictionCondition(q.jurisdiction ?? null, q.jurisdictionCodes, q.jurisdictionRecipe ?? "", matchers)}`;
+      AND p.visibility = 'public' AND ${originalPostAdmissionCondition()} AND p.eligible AND (NOT p.selected OR p.visible_after <= ${now}) ${channelCondition(q.channel)} ${categoryCondition(q.category)} ${tagCondition(matchers)} ${topicCondition(matchers)} ${jurisdictionCondition(q.jurisdiction ?? null)}`;
 }
 
 /** Existing fact cards count every readable source, while read marks cover current selected members. */
@@ -112,18 +103,12 @@ export async function loadTimelineFactGroups(
 ): Promise<Map<string, GroupInfo | null>> {
   const factIds = [...new Set(representatives.flatMap((row) => (row.fact_id === null ? [] : [row.fact_id])))];
   if (!factIds.length) return new Map();
-  const matchers = readMatcherValues(
-    q.tag,
-    q.topicTags,
-    q.jurisdictionCodes?.length ? q.jurisdictionCodes : q.jurisdiction ? [q.jurisdiction] : [],
-    [],
-    q.jurisdictionRecipe ?? newsJurisdictionScope(q.jurisdiction).jurisdictionRecipe,
-  );
+  const matchers = readMatcherValues(q.tag, q.topicTags, []);
   const [pool, facts, currentMembers] = await Promise.all([
     groupPool(q, now, factIds, db),
     db<{ id: number; public_id: string }[]>`SELECT id,public_id FROM facts WHERE id IN ${sql(factIds)}`,
     db<{ id: string; fact_id: number }[]>`SELECT p.article_id AS id,p.fact_id FROM publications p WHERE p.article_id=ANY(${candidateIds}::text[])
-      AND ${confirmedSelected()} AND ${entryCondition(q, now)} AND ${ownFactEvidence()} ${channelCondition(q.channel)} ${categoryCondition(q.category)} ${tagCondition(matchers)} ${topicCondition(matchers)} ${jurisdictionCondition(q.jurisdiction ?? null, q.jurisdictionCodes, q.jurisdictionRecipe ?? "", matchers)}`,
+      AND ${confirmedSelected()} AND ${entryCondition(q, now)} AND ${ownFactEvidence()} ${channelCondition(q.channel)} ${categoryCondition(q.category)} ${tagCondition(matchers)} ${topicCondition(matchers)} ${jurisdictionCondition(q.jurisdiction ?? null)}`,
   ]);
   const factInfo = new Map(facts.map((fact) => [fact.id, fact.public_id]));
   return new Map(
