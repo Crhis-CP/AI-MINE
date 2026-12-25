@@ -734,6 +734,8 @@ if (import.meta.main) {
   rmSync(logDir, { recursive: true, force: true });
   mkdirSync(logDir, { recursive: true });
 
+  const unknown = [...only, ...skip].filter((name) => !STAGES.some((s) => s.name === name));
+  if (unknown.length) throw new Error(`no such stage: ${unknown.join(", ")}`);
   const selected = runOrder(STAGES.filter((s) => (quick ? s.quick : true)).filter((s) => !only.length || only.includes(s.name)));
   const gates = new Set(STAGES.filter((s) => s.gate).map((s) => s.name));
   const results: Array<{ name: string; status: Status; duration_s: number; note?: string }> = [];

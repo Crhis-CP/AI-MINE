@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 import {
   LEGACY_MINING_CATEGORY_KEYS,
@@ -15,13 +16,15 @@ import { ROOT } from "../lib.ts";
 
 const legacy = ["ai-models", "ai-products", "industry", "paper", "tip", "opinion"];
 
-test("nine stable keys, each with its names and definition", () => {
+test("nine stable keys, their names, definitions and report sections", () => {
   assert.equal(MINING_CATEGORY_KEYS.length, 9);
   assert.deepEqual(
     MINING_CATEGORIES.map((c) => c.key),
     MINING_CATEGORY_KEYS,
   );
-  for (const c of MINING_CATEGORIES) assert.ok(c.label && c.shortLabel && c.guide, c.key);
+  // The names, definitions and report sections reach the prompts, the reports and the public API: a change here is meant.
+  const content = MINING_CATEGORIES.map((c) => [c.key, c.label, c.shortLabel, c.guide, c.section]);
+  assert.equal(createHash("sha256").update(JSON.stringify(content)).digest("hex").slice(0, 16), "51b41f18b631eaa7");
   assert.deepEqual(Object.keys(MINING_CATEGORY_LABELS), MINING_CATEGORY_KEYS);
   for (const c of MINING_CATEGORIES) assert.equal(MINING_CATEGORY_LABELS[c.key], c.label);
 });

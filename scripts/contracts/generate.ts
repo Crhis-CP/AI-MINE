@@ -1,7 +1,8 @@
 // The OpenAPI documents of every declared route, built from the shared Zod contracts by a server that never listens.
-// Only v3 is written down (reference/contracts/v3.openapi.json, served at /openapi-v3.json); the site's own and the
-// back office's documents exist in memory, for the tests that read them.
-import { readFileSync, writeFileSync } from "node:fs";
+// What others call is written down, so a change to it shows in a diff: reference/contracts/v3.openapi.json (served at
+// /openapi-v3.json) and v1.openapi.json. The site's own and the back office's documents exist in memory, for the tests
+// that read them.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import Fastify from "fastify";
 import swagger from "@fastify/swagger";
 import { createJsonSchemaTransform, createJsonSchemaTransformObject, serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
@@ -10,7 +11,7 @@ import * as publicContracts from "@amp/contracts/http/public";
 import { V3ItemsQuery, V3EventsQuery, v3Routes, v3Schemas } from "@amp/contracts/http/v3";
 import * as privateContracts from "@amp/contracts/http/private";
 
-const V3_FILE = new URL("../../reference/contracts/v3.openapi.json", import.meta.url);
+const written = (version: "v1" | "v3") => new URL(`../../reference/contracts/${version}.openapi.json`, import.meta.url);
 
 // biome-ignore lint/suspicious/noExplicitAny: an OpenAPI document, read by path in the tests
 export type OpenApi = any;
@@ -91,9 +92,9 @@ export async function openApi(audience: "public" | "private"): Promise<OpenApi> 
   }
 }
 
-/** The published v3 document: its routes and every schema they reach, cut out of the public one. */
-export function v3OpenApi(source: OpenApi): OpenApi {
-  const paths = Object.fromEntries(Object.entries(source.paths).filter(([name]) => name.startsWith("/api/v3/")));
+/** One version's document: its routes and every schema they reach (and those `named`), cut out of the public one. */
+function slice(source: OpenApi, prefix: string, info: { title: string; version: string }, named: string[] = []): OpenApi {
+  const paths = Object.fromEntries(Object.entries(source.paths).filter(([name]) => name.startsWith(prefix)));
   const used = new Set<string>();
   const visit = (value: unknown) => {
     if (!value || typeof value !== "object") return;
@@ -108,11 +109,14 @@ export function v3OpenApi(source: OpenApi): OpenApi {
     }
   };
   visit(paths);
-  // Response extensions may inline bodies; published component names remain valid external references.
-  for (const name of Object.keys({ ...v3Schemas, ...publicContracts.policySchemas })) visit({ $ref: `#/components/schemas/${name}` });
+  for (const name of named) visit({ $ref: `#/components/schemas/${name}` });
   const schemas = Object.fromEntries([...used].map((name) => [name, source.components.schemas[name]]));
-  return ordered({ openapi: "3.1.0", info: { title: "AI矿策公开 API", version: "3.1.0" }, paths, components: { schemas } });
+  return ordered({ openapi: "3.1.0", info, paths, components: { schemas } });
 }
+export const v1OpenApi = (source: OpenApi) => slice(source, "/api/v1/", { title: "AI矿策 API v1", version: "1.0.0" });
+/** Response extensions may inline bodies; published component names remain valid external references. */
+export const v3OpenApi = (source: OpenApi) =>
+  slice(source, "/api/v3/", { title: "AI矿策公开 API", version: "3.1.0" }, Object.keys({ ...v3Schemas, ...publicContracts.policySchemas }));
 
 /** Valid JSON with one line for each route and each schema: small to serve, and a change still shows as one line. */
 export function compact(doc: OpenApi): string {
@@ -124,7 +128,14 @@ export function compact(doc: OpenApi): string {
 }
 
 if (import.meta.main) {
-  const v3 = compact(v3OpenApi(await openApi("public")));
-  if (!process.argv.includes("--check")) writeFileSync(V3_FILE, v3);
-  else if (readFileSync(V3_FILE, "utf8") !== v3) throw new Error("reference/contracts/v3.openapi.json is out of date: npm run contracts:gen");
+  const source = await openApi("public");
+  for (const [version, cut] of [
+    ["v1", v1OpenApi],
+    ["v3", v3OpenApi],
+  ] as const) {
+    const text = compact(cut(source));
+    if (!process.argv.includes("--check")) writeFileSync(written(version), text);
+    else if (!existsSync(written(version)) || readFileSync(written(version), "utf8") !== text)
+      throw new Error(`reference/contracts/${version}.openapi.json is out of date: npm run contracts:gen`);
+  }
 }

@@ -233,6 +233,7 @@ test("every public changelog line reads as a reader update, and the shipped note
       validateReleaseNote({ kind: e.copy.kind ?? "优化", title: e.copy.title, body: e.copy.body, ...(e.copy.version ? { version: e.copy.version } : {}) });
   // The pending note and notice are either already published (readers see the rewrite) or reader-clean as written.
   const { note, announcement } = read("release-note.json");
+  if (announcement) assert.equal(announcement.kind, "公告");
   for (const pending of [note, announcement]) {
     if (!pending) continue;
     validateReleaseNote(pending);

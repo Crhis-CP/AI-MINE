@@ -4,7 +4,7 @@
 |---|---|---|
 | `npm run check` | 每次提交前 | 快速子集：文档链接、已合并的迁移没被改、工具链、格式与告警、类型、边界、名称、角色配置、数据归属、检查自测与前端测试 |
 | `make verify` | GitHub Actions 在每个 PR 的最终提交上自动跑（必过检查 `make-verify`，约 20 分钟） | 全部阶段，写回执 `.verify/receipts/<sha12>.json` |
-| `node scripts/verify/run.ts --quick --only types` | 只想跑某一步 | 单个阶段，多个用逗号隔开 |
+| `node scripts/verify/run.ts --quick --only typecheck` | 只想跑某一步 | 单个阶段，多个用逗号隔开 |
 | `node scripts/verify/run.ts --allow-dirty --only later-clock` | 想知道改过的测试换个时间还过不过 | 改过的测试，从一年多以后的一个月初、北京时间零点半开始跑；后台测试要 Docker |
 
 - 阶段的定义和顺序在 `run.ts` 的 `STAGES`；每个阶段失败时打印原因和日志最后 25 行，完整日志在 `.verify/logs/` 或 `.verify/check-logs/`。几秒钟的阶段（名称、迁移、密钥、文档链接）先跑，失败即停。

@@ -18,7 +18,7 @@
 2. 试运行的模型调用记为评测（回执里 `usage_purpose=evaluation`、`receipt_scope=evaluation-v1`，和正式判定的回执分开，用量报表里算在“评测”名下）。正式判定的回执如果结果未知，放行时会补排一个真正的合并任务（`admin/runs.ts resumeReceiptWork`）；评测回执不会。`scripts/regroup-events.ts consolidate --dry-run` 用的是同一个试运行，一并受这条保护；代价是预览问到的答案正式运行不再复用，见“已知局限”。
 3. 事件这边只写 `events.story_questions` 一张表。归组、事件、发布、精选、排序、日报、热榜、对外接口、RSS、MCP 都不读它。此外每次付费提问照常留下模型回执和用量记录，每小时留一行 `job_runs`。
 
-读者看不到任何变化。把答“是”的真正合并是任务卡的第 3 步，另行改动、另行放行。
+读者看不到任何变化。把答“是”的真正合并要另行改动、另行放行。
 
 ## 开关
 

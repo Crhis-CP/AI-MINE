@@ -42,7 +42,7 @@
 日报、周报、月报：packages/backend/src/reports    热点榜：packages/backend/src/events/hot.ts
 ```
 
-- 读者的请求只读公开表，不触发采集、模型和写入。
+- 读者的请求只读公开表，不触发采集，不直接调模型；非精选的外文稿被点开后，由后台每分钟按打开记录排队翻译。
 - 每次付费调用都经 `packages/backend/src/providers`：先立回执再发；内容逐字节相同就复用上次的回答。
 - 发布投影读“最新一条分析”，所以试验结果不能写进 `analyses`。
 
