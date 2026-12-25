@@ -6,7 +6,7 @@
 // What is chosen lives in the address (?m= metal, ?q= quote, ?r= range, ?fold=1 closed on a phone), so a link opens
 // the same view and the rows work without scripts; choosing does not read the prices again.
 import { type MouseEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { data, type ShouldRevalidateFunctionArgs, useLocation } from "react-router";
+import { data, useLocation } from "react-router";
 import { type MetalPrices, schemas as publicSchemas } from "@amp/contracts/http/public";
 import { markDegraded } from "../../app/lib/cache.server.ts";
 import { apiFetch } from "../../app/lib/http.ts";
@@ -67,10 +67,7 @@ export function headers({ loaderHeaders }: Route.HeadersArgs) {
 }
 
 /** Choosing a metal, a quote or a range changes only the address's query: the prices on the page are the same ones. */
-export function shouldRevalidate({ currentUrl, nextUrl, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  if (currentUrl.pathname === nextUrl.pathname && currentUrl.search !== nextUrl.search) return false;
-  return defaultShouldRevalidate;
-}
+export { handle, shouldRevalidate } from "../lib/last-read.ts";
 
 export function meta({ loaderData, location }: Route.MetaArgs) {
   const locale = localeOf(location.pathname);

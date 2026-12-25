@@ -4,7 +4,7 @@
 // in this browser. The address is the saved page's, and so are the old addresses of one kind: `?k=story` and `?k=policy`
 // open the board, `?k=item` the articles. READER_IMPL=old:starred brings back the old page (app/routes/starred.tsx).
 import { useEffect, useState } from "react";
-import { data, type ShouldRevalidateFunctionArgs, useLocation } from "react-router";
+import { data, useLocation } from "react-router";
 import { useEntrance } from "../../app/lib/hydration.ts";
 import { useStarred } from "../../app/lib/local-state.ts";
 import { PillTabs } from "../feed/ui.tsx";
@@ -33,10 +33,7 @@ export function headers({ loaderHeaders }: Route.HeadersArgs) {
 }
 
 /** Choosing a tab changes only the address's query: nothing is read from the server again. */
-export function shouldRevalidate({ currentUrl, nextUrl, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  if (currentUrl.pathname === nextUrl.pathname && currentUrl.search !== nextUrl.search) return false;
-  return defaultShouldRevalidate;
-}
+export { handle, shouldRevalidate } from "../lib/last-read.ts";
 
 export function meta({ loaderData, location }: Route.MetaArgs) {
   const locale = localeOf(location.pathname);
