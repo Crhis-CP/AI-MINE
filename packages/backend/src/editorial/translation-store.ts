@@ -2,7 +2,7 @@ import { presentationPlan, PresentationMismatch } from "./presentation.ts";
 import { assertRuntimeControl, requireRuntimeRunning, type RuntimeControlSnapshot } from "../operations/lane-controls.ts";
 import * as cheerio from "cheerio";
 import { sql, type Db, type Tx } from "../db.ts";
-import { commitBodyResult, manualMaterialSnapshot, readCurrentBody, type CurrentBody } from "../content/bodies.ts";
+import { commitBodyResult, type CurrentBody } from "../content/bodies.ts";
 import { lockNewsProcessingPermissions } from "../providers/news-permit.ts";
 import { sanitizeBody } from "../content/sanitize.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
@@ -95,17 +95,8 @@ async function activeSegment(run: TranslationSession, segment: SourceSegment, tx
 }
 
 /** A post body's translation consumes only the main URL; source permission locks precede the content lock. */
-async function commitTranslationBody<T>(body: CurrentBody, write: (tx: Tx) => Promise<T>): Promise<T | null> {
-  if (!body.x_post) return commitBodyResult(body, write);
-  const result = await sql.begin(async (tx) => {
-    await lockNewsProcessingPermissions([body.id], tx, "body");
-    const locked = await manualMaterialSnapshot(body.id, tx);
-    const current = locked?.revision === body.revision ? await readCurrentBody(body.id, tx) : null;
-    if (!current || current.source_id !== body.source_id || current.body_html !== body.body_html) return { value: null };
-    return { value: await write(tx) };
-  });
-  return result.value;
-}
+const commitTranslationBody = <T>(body: CurrentBody, write: (tx: Tx) => Promise<T>): Promise<T | null> =>
+  commitBodyResult(body, write, body.x_post ? (tx) => lockNewsProcessingPermissions([body.id], tx, "body") : undefined);
 
 /**
  * Claim a target identity before paid work; source-provided translations are never replaced. A stored translation of
@@ -157,18 +148,20 @@ async function withCurrentTranslation<T>(run: TranslationSession, write: (tx: Tx
   });
 }
 
+const storedSegments = (run: TranslationSession, tx: Db) => tx<StoredSegment[]>`
+    SELECT segment_index,segment_hash,state,failed_attempts,attempt_id,receipt_id::text AS receipt_id,response_text,response_hash,restored_html,restored_hash,parent_index,replacement_plan
+    FROM enrichment.translation_segments WHERE article_id=${run.body.id} AND revision=${run.body.revision}
+      AND recipe=${run.recipe} AND source_hash=${run.source.sourceHash} ORDER BY segment_index`;
+
 /**
  * `fits`: the stored block is of the block the body has at that position now. A block's fingerprint follows from the
  * body and the recipe alone, so a row that does not fit means the code that cuts or writes blocks changed under stored
  * rows (what TASK-1092 repaired). Such rows are a fault to repair, never something to buy over (TASK-1093).
  */
-export async function translationCheckpoints(run: TranslationSession, tx: Db = sql) {
-  const rows = await tx<
-    StoredSegment[]
-  >`SELECT segment_index,segment_hash,state,failed_attempts,attempt_id,receipt_id::text AS receipt_id,response_text,response_hash,restored_html,restored_hash,parent_index,replacement_plan
-    FROM enrichment.translation_segments WHERE article_id=${run.body.id} AND revision=${run.body.revision}
-      AND recipe=${run.recipe} AND source_hash=${run.source.sourceHash} ORDER BY segment_index`;
-  return rows.map((row): TranslationCheckpoint & { failedAttempts: number; replacement: boolean; receiptId: string | null; fits: boolean } => {
+export const translationCheckpoints = async (run: TranslationSession, tx: Db = sql) => checkpointsOf(run, await storedSegments(run, tx));
+
+function checkpointsOf(run: TranslationSession, rows: StoredSegment[]) {
+  return rows.map((row): TranslationCheckpoint & { replacement: boolean; receiptId: string | null; fits: boolean } => {
     const segment = segmentAt(run, row.segment_index);
     if (row.replacement_plan && (row.parent_index !== null || stableJson(row.replacement_plan) !== stableJson(replacementPlan(run, row.segment_index))))
       throw new Error("Invalid translation replacement identity");
@@ -187,7 +180,6 @@ export async function translationCheckpoints(run: TranslationSession, tx: Db = s
       recipe: run.recipe,
       state: row.state === "complete" && !verified ? "pending" : row.state,
       text: row.response_text ?? "",
-      failedAttempts: row.failed_attempts,
       replacement: !!row.replacement_plan,
       receiptId: row.receipt_id,
       fits: row.segment_hash === segment?.sourceHash,
@@ -217,6 +209,11 @@ export async function saveTranslationSegment(run: TranslationSession, index: num
   );
 }
 
+/**
+ * `settle` false: one block of an otherwise usable batched answer failed its check (TASK-0711). The answer stays
+ * accepted for the blocks that passed; this block records the failure without a rejected output of its own, so from
+ * now on it goes out alone, under the one-block request and its own retry limit, and is never packed into a batch again.
+ */
 export async function recordTranslationFailure(
   run: TranslationSession,
   index: number,
@@ -224,19 +221,20 @@ export async function recordTranslationFailure(
   receiptId: number | null,
   error: string,
   attemptId: string | null = null,
+  settle = true,
 ) {
   const segment = segmentAt(run, index);
   if (!segment) throw new Error("Translation segment does not exist");
   return withCurrentTranslation(run, async (tx) => {
     if (!(await activeSegment(run, segment, tx))) return null;
-    const settled =
-      state === "failed" && receiptId !== null ? await settleTranslationResponse(tx, { receiptId, attemptId }, { accepted: false, reason: error }) : null;
-    if (state === "failed" && !settled) return null;
+    const rejects = settle && state === "failed";
+    const settled = rejects && receiptId !== null ? await settleTranslationResponse(tx, { receiptId, attemptId }, { accepted: false, reason: error }) : null;
+    if (rejects && !settled) return null;
     await tx`INSERT INTO enrichment.translation_segments(article_id,revision,recipe,source_hash,segment_index,segment_hash,state,receipt_id,attempt_id,failed_attempts,last_error,parent_index)
       VALUES(${run.body.id},${run.body.revision},${run.recipe},${run.source.sourceHash},${index},${segment.sourceHash},${state},${receiptId},${attemptId},
         ${settled?.rejected ?? 0},${error.slice(0, 300)},${segment.parentIndex ?? null})
       ON CONFLICT(article_id,revision,recipe,source_hash,segment_index) DO UPDATE SET state=EXCLUDED.state,receipt_id=EXCLUDED.receipt_id,attempt_id=EXCLUDED.attempt_id,
-        failed_attempts=CASE WHEN EXCLUDED.state='failed' THEN EXCLUDED.failed_attempts ELSE translation_segments.failed_attempts END,
+        failed_attempts=CASE WHEN ${!!settled} THEN EXCLUDED.failed_attempts ELSE translation_segments.failed_attempts END,
         last_error=EXCLUDED.last_error,updated_at=now()
       WHERE translation_segments.state<>'complete'`;
   });
@@ -276,31 +274,6 @@ export async function earlierRevisionAnswers(run: TranslationSession, leaves: re
  */
 export async function rejectTranslationBatch(run: TranslationSession, reply: Pick<ChatJsonResult<unknown>, "receiptId" | "attemptId">, reason: string) {
   return withCurrentTranslation(run, async (tx) => !!(await settleTranslationResponse(tx, reply, { accepted: false, reason })));
-}
-
-/**
- * One block of an otherwise usable batched answer failed its check (TASK-0711). The answer stays accepted for the
- * blocks that passed; this block records the failure without a rejected output of its own, so from now on it goes out
- * alone, under the one-block request and its own retry limit, and is never packed into a batch again.
- */
-export async function recordTranslationBatchBlockFailure(
-  run: TranslationSession,
-  index: number,
-  reply: Pick<ChatJsonResult<unknown>, "receiptId" | "attemptId">,
-  error: string,
-) {
-  const segment = segmentAt(run, index);
-  if (!segment) throw new Error("Translation segment does not exist");
-  return withCurrentTranslation(run, async (tx) => {
-    if (!(await activeSegment(run, segment, tx))) return null;
-    await tx`INSERT INTO enrichment.translation_segments(article_id,revision,recipe,source_hash,segment_index,segment_hash,state,receipt_id,attempt_id,failed_attempts,last_error,parent_index)
-      VALUES(${run.body.id},${run.body.revision},${run.recipe},${run.source.sourceHash},${index},${segment.sourceHash},'failed',${reply.receiptId},${reply.attemptId},
-        0,${error.slice(0, 300)},${segment.parentIndex ?? null})
-      ON CONFLICT(article_id,revision,recipe,source_hash,segment_index) DO UPDATE SET state='failed',receipt_id=EXCLUDED.receipt_id,attempt_id=EXCLUDED.attempt_id,
-        last_error=EXCLUDED.last_error,updated_at=now()
-      WHERE translation_segments.state<>'complete'`;
-    return true;
-  });
 }
 
 /** Keep the parent received; only the current known truncation can choose its two deterministic children. */
@@ -369,7 +342,8 @@ export async function previewTranslationPresentation(body: CurrentBody, nextHtml
   const source = translationSourceManifest(body.body_html);
   if (!stored.recipe || stored.source_hash !== source.sourceHash) throw new PresentationMismatch();
   const old: TranslationSession = { body: { ...body, body_html: body.body_html }, recipe: stored.recipe, source };
-  const saved = await translationCheckpoints(old, db),
+  const rows = await storedSegments(old, db),
+    saved = checkpointsOf(old, rows),
     replacements = saved.filter((row) => row.replacement).map((row) => row.index);
   const oldLeaves = translationLeaves(old.source, replacements);
   if (!oldLeaves) throw new PresentationMismatch();
@@ -381,18 +355,14 @@ export async function previewTranslationPresentation(body: CurrentBody, nextHtml
   if (!original || (stored.body_html && (original.html !== stored.body_html || stableJson(original.manifest) !== stableJson(stored.manifest))))
     throw new PresentationMismatch();
   const plan = presentationPlan(body.body_html, nextHtml, { revision: body.revision, recipe: stored.recipe }, saved);
-  return { stored, old, plan, saved };
+  return { stored, old, plan, rows };
 }
 
 /** The caller holds the material row; a mismatch aborts that update, never buys another translation. */
 export async function refreshTranslationPresentation(body: CurrentBody, nextHtml: string, db: Db): Promise<void> {
   const preview = await previewTranslationPresentation(body, nextHtml, db, true);
   if (!preview) return;
-  const { stored, old, plan } = preview;
-  const rows = await db<
-    (StoredSegment & { receipt_id: string | null })[]
-  >`SELECT segment_index,segment_hash,state,failed_attempts,attempt_id,receipt_id::text AS receipt_id,response_text,response_hash,restored_html,restored_hash,parent_index,replacement_plan
-    FROM enrichment.translation_segments WHERE article_id=${body.id} AND revision=${body.revision} AND recipe=${stored.recipe} AND source_hash=${old.source.sourceHash} ORDER BY segment_index`;
+  const { stored, old, plan, rows } = preview;
   const nextRun: TranslationSession = { ...old, body: { ...old.body, body_html: nextHtml }, source: plan.source };
   const retained = rows.filter((row) => plan.checkpoints.some((part) => part.index === row.segment_index && part.state === "complete"));
   // Identical model inputs can share receipts across articles; lock those receipts in one order.

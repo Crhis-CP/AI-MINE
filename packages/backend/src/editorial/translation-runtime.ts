@@ -23,7 +23,6 @@ import { shutdownSignal } from "../jobs/queue.ts";
 import {
   beginTranslation,
   finishTranslation,
-  recordTranslationBatchBlockFailure,
   recordTranslationFailure,
   rejectTranslationBatch,
   replaceTranslationSegment,
@@ -184,7 +183,8 @@ export async function runBodyTranslation(articleId: string, recipe: TranslationR
         alone.add(leaf.index);
         const schema = TranslationTextSchema.safeParse({ text: texts[i] });
         const issue = schema.success ? "source structure changed" : String(schema.error);
-        if ((await recordTranslationBatchBlockFailure(run, leaf.index, reply, issue)) === null) return { status: "stale" as const, revision: body.revision };
+        if ((await recordTranslationFailure(run, leaf.index, "failed", reply.receiptId, issue, reply.attemptId, false)) === null)
+          return { status: "stale" as const, revision: body.revision };
         continue;
       }
       if (!(await saveTranslationSegment(run, leaf.index, { ...reply, data: { text: texts[i]! } })))
