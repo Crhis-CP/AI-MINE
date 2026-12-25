@@ -50,24 +50,23 @@
   --glass-shadow: 0 8px 28px rgba(34, 30, 25, 0.14), 0 1px 3px rgba(34, 30, 25, 0.06);
 }
 
-/* Dark: the deep, slightly warm grey the Owner chose (2026-11-14), with cards lifted from it (iOS base and elevated levels),
-   so depth reads without borders. */
+/* Dark: a deeper base with lifted cards (iOS base and elevated levels), so depth reads without borders. */
 [data-theme="dark"] {
   --bead: #6f685c;
   --gold-halo: rgba(226, 176, 79, 0.26);
-  --bg: #1c1a17;
-  --bg-sunk: #211f1b;
-  --daybar: #211f1b;
-  --surface: #26231f;
-  --surface-2: #2a2722;
-  --raised: #312e29;
+  --bg: #141310;
+  --bg-sunk: #1a1815;
+  --daybar: #1a1815;
+  --surface: #211f1b;
+  --surface-2: #25231f;
+  --raised: #2c2925;
   --line: rgba(255, 255, 255, 0.09);
   --line-strong: rgba(255, 255, 255, 0.14);
   --line-soft: rgba(255, 255, 255, 0.06);
   --shadow-card: 0 0 0 0.5px rgba(255, 255, 255, 0.06);
   --shadow-card-hover: 0 0 0 0.5px rgba(255, 255, 255, 0.1);
   --shadow-pop: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 16px 44px rgba(0, 0, 0, 0.55);
-  --glass: rgba(45, 42, 37, 0.66);
+  --glass: rgba(40, 37, 33, 0.66);
   --glass-edge: rgba(255, 255, 255, 0.1);
   --glass-shine: rgba(255, 255, 255, 0.08);
   --glass-shadow: 0 10px 32px rgba(0, 0, 0, 0.5);

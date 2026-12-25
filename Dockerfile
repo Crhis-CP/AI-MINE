@@ -44,13 +44,18 @@ RUN find /app -depth -exec touch -h -d @0 {} +
 
 FROM dependencies AS build
 COPY . .
-RUN npm run build --workspace @amp/web
+# What the image has besides the sources: the web build, and each server program in one file, which its entry starts.
+RUN npm run build --workspace @amp/web \
+ && node scripts/bundle.ts /built \
+ && mv apps/web/build /built/apps/web/build
 
 FROM base
-ENV NODE_ENV=production
+# Node keeps what it no longer uses until its limits near: these fit a server that holds the database too. Fewer malloc
+# arenas leave fewer gaps behind the picture and PDF libraries.
+ENV NODE_ENV=production NODE_OPTIONS="--max-old-space-size=1024 --max-semi-space-size=8" MALLOC_ARENA_MAX=2
 COPY --from=production-dependencies --chown=node:node /app /app
 COPY --chown=node:node . .
-COPY --from=build --chown=node:node /app/apps/web/build /app/apps/web/build
+COPY --from=build --chown=node:node /built /app
 USER node
 EXPOSE 3000
 CMD ["node", "apps/web/server.ts"]

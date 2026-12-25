@@ -1,7 +1,7 @@
 // Server-side HTTP client for route loaders. The web process never touches the database;
 // SSR reads the api over loopback with keep-alive, one or two requests per page.
 import { data, redirect } from "react-router";
-import { pageCacheSeconds, READER_PAGE_MARK } from "./cache.server.ts";
+import { READER_PAGE_MARK } from "./cache.server.ts";
 
 const API_BASE = process.env.API_BASE_URL || "http://127.0.0.1:3001";
 
@@ -35,7 +35,7 @@ export async function apiGet<T>(
     const retry = res.headers.get("retry-after");
     throw new ApiError(res.status, code, retry ? Number(retry) : null);
   }
-  res.headers.forEach((value, name) => init?.responseHeaders?.set(name, value));
+  if (init?.responseHeaders) for (const [name, value] of res.headers) init.responseHeaders.set(name, value);
   return (await res.json()) as T;
 }
 
@@ -65,35 +65,12 @@ export function queryString(params: Record<string, string | number | null | unde
 }
 
 /**
- * Cache headers for a page of selected items: shared caches keep it at most `maxSeconds`, and never
- * past the next pending release in its scope, the same absolute deadline the api gives a proxy or
- * CDN in front. No stale-while-revalidate: a released item must not wait behind a stale copy.
+ * Headers for a reader page: its HTML may sit in a shared cache for a short while (server.ts, pageCache), and never past
+ * `refreshAt`, the next scheduled release in the page's scope: a release does not wait behind an older copy.
  */
-export function releaseBoundCache(refreshAt: string | null, maxSeconds: number, now = Date.now(), upstream?: Headers): Record<string, string> {
-  let deadline = Math.floor(now / 1000) + maxSeconds;
-  if (refreshAt) deadline = Math.min(deadline, Math.floor(Date.parse(refreshAt) / 1000));
-  const sourceDeadline = upstream?.get("X-Accel-Expires");
-  if (sourceDeadline?.startsWith("@")) deadline = Math.min(deadline, Number(sourceDeadline.slice(1)));
-  if (sourceDeadline === "0" || /(?:no-cache|no-store)/i.test(upstream?.get("Cache-Control") ?? "")) deadline = Math.floor(now / 1000);
-  const seconds = Math.max(0, Math.floor(deadline - now / 1000));
-  return {
-    "Cache-Control": seconds > 0 ? `public, max-age=0, s-maxage=${seconds}` : "no-cache",
-    "X-Accel-Expires": seconds > 0 ? `@${deadline}` : "0",
-  };
-}
-
-/**
- * Headers for a reader page (TASK-0672): its HTML may sit in a shared cache for PAGE_CACHE_SECONDS and then be served
- * stale for as long again while it refreshes. Both periods end by `refreshAt`, the next scheduled release in the page's
- * scope, and by any deadline the API gave (`upstream`), so a release never waits behind the cache. server.ts splits the
- * deadline into the two periods and keeps the page's `.data`, searches and fallbacks uncached.
- */
-export function readerPageHeaders(refreshAt: string | null = null, upstream?: Headers, now = Date.now()): Record<string, string> {
-  const seconds = pageCacheSeconds();
-  const bound = releaseBoundCache(refreshAt, 2 * seconds, now, upstream);
-  // A deadline is passed on only when a release or the API ends the two periods early; otherwise both run in full.
-  if (bound["X-Accel-Expires"] !== `@${Math.floor(now / 1000) + 2 * seconds}`) return { ...bound, [READER_PAGE_MARK]: "1" };
-  return { "Cache-Control": `public, max-age=0, s-maxage=${seconds}`, [READER_PAGE_MARK]: "1" };
+export function readerPageHeaders(refreshAt: string | null = null): Record<string, string> {
+  const release = refreshAt && { "X-Accel-Expires": `@${Math.floor(Date.parse(refreshAt) / 1000) || 0}` };
+  return { "Cache-Control": "public", [READER_PAGE_MARK]: "1", ...release };
 }
 
 /** Read and validate HTTP responses without losing status, retry timing or response headers. */

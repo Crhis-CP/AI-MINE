@@ -276,8 +276,10 @@ test("the film's storyboard draws its own recording: headlines shown, not linked
   for (const to of ['href="/"', 'href="/metals"', 'href="/hot"']) assert.ok(film.includes(to), to);
   for (const line of FILM_LINES) assert.equal(film.split(line).length, 2, line);
   assert.match(film, /不再分周几/);
-  // The page reads the changelog and the site frame's two answers, nothing else: no figures from the live site.
-  assert.deepEqual(asked.map((url) => new URL(url, "http://x").pathname).sort(), ["/api/site/changelog", "/api/site/content-version", "/api/site/meta"]);
+  // The page reads the changelog and the site frame's two answers, nothing else: no figures from the live site. The
+  // server reads what everything public stands at before it keeps the page (kept-pages.ts).
+  const pages = asked.map((url) => new URL(url, "http://x").pathname).filter((path) => path !== "/api/v3/version");
+  assert.deepEqual(pages.sort(), ["/api/site/changelog", "/api/site/content-version", "/api/site/meta"]);
 });
 
 test("an entry without a film of its own shows none: a film never leaks to another entry", async () => {

@@ -2,7 +2,7 @@
 // deploy, and CI's check of the built site on an empty database.
 //   node scripts/smoke.ts [--base http://localhost:3000]
 import { SITE } from "@amp/industry/site";
-import { fetchWithHost } from "./verify/api-split.ts";
+import { fetchWithHost } from "../apps/web/http-probe.ts";
 
 const at = process.argv.indexOf("--base");
 const base = (at > 0 ? process.argv[at + 1] : process.env.SITE_URL) ?? "http://localhost:3000";
@@ -18,6 +18,10 @@ const PAGES = [
   "/daily",
   "/daily/archive",
   "/topics",
+  "/metals",
+  "/policies",
+  "/policies/rules",
+  "/policies/all",
   "/starred",
   "/agent",
   "/about",
@@ -27,18 +31,27 @@ const PAGES = [
   "/privacy",
   "/more",
 ];
-const MACHINE: Array<[path: string, type: RegExp]> = [
+/** `empty`: also 404 while there is nothing to give (no report yet, no contact address). */
+const MACHINE: Array<[path: string, type: RegExp, empty?: "empty"]> = [
   ["/api/health", /json/],
   ["/api/v1/items", /json/],
   ["/api/v1/hot-topics", /json/],
   ["/api/v1/selected/snapshot", /json/],
+  ["/api/v1/dailies", /json/],
+  ["/api/v1/dailies/latest", /json/, "empty"],
+  ["/api/site/metal-prices", /json/],
+  ["/api/site/changelog", /json/],
   ["/feed.xml", /xml/],
   ["/feed/all.xml", /xml/],
+  ["/feed/full.xml", /xml/],
+  ["/feed/daily.xml", /xml/],
+  ["/.well-known/security.txt", /text|json/, "empty"],
   ["/llms.txt", /text\/plain/],
   ["/robots.txt", /text\/plain/],
   ["/sitemap.xml", /xml/],
   ["/manifest.webmanifest", /manifest/],
   ["/openapi-v1.json", /json/],
+  ["/openapi-v3.json", /json/],
   ["/og/site.png", /image\/png/],
   ["/icon.png", /image\/png/],
   ["/favicon.ico", /icon/],
@@ -52,13 +65,18 @@ const MACHINE: Array<[path: string, type: RegExp]> = [
 ];
 
 let failed = 0;
-async function check(path: string, expect: (res: Response, body: string) => string | null, status = 200, headers?: Record<string, string>) {
+async function check(
+  path: string,
+  expect: (res: Response, body: string) => string | null,
+  statuses: number | number[] = 200,
+  headers?: Record<string, string>,
+) {
   try {
     const res = headers?.Host
       ? await fetchWithHost(privateBase + path, headers.Host)
       : await fetch(base + path, { redirect: "manual", signal: AbortSignal.timeout(30_000) });
     const body = res.headers.get("content-type")?.startsWith("image/") ? "" : await res.text();
-    const problem = res.status !== status ? `HTTP ${res.status}` : expect(res, body);
+    const problem = ![statuses].flat().includes(res.status) ? `HTTP ${res.status}` : expect(res, body);
     console.log(`${problem ? "✗" : "✓"} ${path}${problem ? `  ${problem}` : ""}`);
     if (problem) failed += 1;
   } catch (error) {
@@ -74,8 +92,19 @@ else await check("/admin/login", (res) => (res.headers.has("set-cookie") ? "publ
 await check("/admin/login", (_res, body) => (body.includes(SITE.name) ? null : "private login missing"), 200, {
   Host: privateHost,
 });
-for (const [path, type] of MACHINE)
-  await check(path, (res) => (type.test(res.headers.get("content-type") ?? "") ? null : `content-type ${res.headers.get("content-type")}`));
+await check("/no-such-page", (_res, body) => (body.includes(SITE.name) ? null : "the not-found page is not ours"), 404);
+let cursor = "";
+for (const [path, type, empty] of MACHINE)
+  await check(
+    path,
+    (res, body) => {
+      if (path === "/api/v1/selected/snapshot") cursor = (JSON.parse(body) as { cursor?: string }).cursor ?? "";
+      return type.test(res.headers.get("content-type") ?? "") ? null : `content-type ${res.headers.get("content-type")}`;
+    },
+    empty ? [200, 404] : 200,
+  );
+// The changes feed goes on from the snapshot's cursor; without one it answers 409.
+await check(`/api/v1/selected/changes?cursor=${encodeURIComponent(cursor)}`, () => (cursor ? null : "the snapshot gave no cursor"));
 // MCP: the handshake answers with the site's server name.
 const mcp = await fetch(`${base}/api/mcp`, {
   method: "POST",

@@ -91,7 +91,7 @@ async function previewSourceUnpaced(draft: Pick<SourceRow, "id" | "kind" | "conf
   const source = { name: draft.id, enabled: true, cursor: null, tier: "T2", participation_mode: "editorial", ...draft } as SourceRow;
   assertSupportedConfig(source.kind, source.config);
   const started = Date.now();
-  let candidates;
+  let candidates: Awaited<ReturnType<typeof fetchWebList>>;
   if (source.kind === "rss") candidates = (await fetchRss(source, { force: true })).candidates;
   else if (source.kind === "web_list") candidates = await fetchWebList(source);
   else if (source.kind === "json_list") candidates = await fetchJsonList(source);

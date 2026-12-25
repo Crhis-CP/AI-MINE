@@ -40,48 +40,111 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  make-verify:
+  # The long checks, on seven machines at once; each uploads what it found only when all of it passed.
+  checks:
     # Hosted runners are free for public repositories only; a private repository skips the job.
     if: github.event.repository.visibility == 'public'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: code, shard: 1/1, share: code }
+          - { part: web, shard: 1/2, share: web-1 }
+          - { part: web, shard: 2/2, share: web-2 }
+          - { part: db, shard: 1/4, share: db-1 }
+          - { part: db, shard: 2/4, share: db-2 }
+          - { part: db, shard: 3/4, share: db-3 }
+          - { part: db, shard: 4/4, share: db-4 }
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 30
+    env:
+      VERIFY_DATABASE_URL: postgres://postgres@127.0.0.1:5432/amp_ci
+    steps:
+      # The pull request's own final commit, not the merge commit GitHub makes, with the history to compare it with main.
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - &node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: High-risk paths name their review; merged migrations stay as they are
+        if: matrix.part == 'code'
+        run: node scripts/verify/pr-check.ts
+      - &npm
+        name: npm at the version package.json pins, installed as the Dockerfile does
+        run: npm install --global --ignore-scripts --no-audit --no-fund "npm@$(node -p 'require("./package.json").packageManager.split("@")[1]')"
+      - &dependencies
+        name: Dependencies
+        run: npm ci --no-audit --no-fund
+      - &database
+        name: Database from docker-compose.yml's image
+        run: node scripts/verify/ci-db.ts
+      - name: This machine's share of make verify
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          PART: ${{ matrix.part }}
+          SHARD: ${{ matrix.shard }}
+        run: node scripts/verify/run.ts --sha "$HEAD_SHA" --part "$PART" --shard "$SHARD"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: share-${{ matrix.share }}
+          path: .verify/parts
+          if-no-files-found: error
+          retention-days: 1
+          # A run started again replaces its own share; make-verify looks only when every machine passed.
+          overwrite: true
+          include-hidden-files: true
+
+  # The required check: what is left, on the image the site would run, and the receipt over everything.
+  make-verify:
+    needs: checks
+    # always(): a required check that is skipped counts as passed, so this one runs and says that a machine failed. The
+    # price: a new push cancels the machines above but waits for this job to end.
+    if: always() && github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     env:
       VERIFY_DATABASE_URL: postgres://postgres@127.0.0.1:5432/amp_ci
       VERIFY_EXECUTOR_ID: github-actions
     steps:
+      - name: Every machine passed
+        if: needs.checks.result != 'success'
+        run: |
+          echo "::error::有机器没有通过，看上面 checks 里红的那一台"
+          exit 1
       # A form filled in halfway must not end green with nothing offered to the server (TASK-1051).
       - name: An automatic release names basis and review, with publish=true, on main
         if: github.event_name == 'workflow_dispatch' && (inputs.basis != '' || inputs.review != '' || inputs.selection != '') && !(inputs.publish && inputs.basis != '' && inputs.review != '' && github.ref == 'refs/heads/main')
         run: |
           echo "::error::自动发布要在 main 上运行，publish=true，并且同时填 basis 和 review"
           exit 1
-      # The pull request's own final commit, not the merge commit GitHub makes, with the history to compare it with main.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *checkout
+      - *node
+      - *npm
+      - *dependencies
+      - *database
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - name: High-risk paths name their review; merged migrations stay as they are
-        run: node scripts/verify/pr-check.ts
-      - name: npm at the version package.json pins, installed as the Dockerfile does
-        run: npm install --global --ignore-scripts --no-audit --no-fund "npm@$(node -p 'require("./package.json").packageManager.split("@")[1]')"
-      - name: Dependencies (the database script reads docker-compose.yml with them)
-        run: npm ci --no-audit --no-fund
-      - name: Database from docker-compose.yml's image
-        run: node scripts/verify/ci-db.ts
+          pattern: share-*
+          path: .verify/parts
+          merge-multiple: true
       - name: make verify
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: make verify SHA="$HEAD_SHA"
+        run: node scripts/verify/run.ts --sha "$HEAD_SHA" --parts .verify/parts
+      # A pull request's image is never installed: only main's is kept.
       - name: Export the image exercised by this full receipt
+        if: github.event_name != 'pull_request'
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: python3 -B deploy/release_artifact.py pack --sha "$HEAD_SHA" --directory .verify/release
       - name: Verified release files
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: verified-release-${{ github.event.pull_request.head.sha || github.sha }}-attempt-${{ github.run_attempt }}
@@ -100,23 +163,13 @@ jobs:
         run: |
           for f in .verify/receipts/*.json; do
             [ -e "$f" ] || continue
-            cat "$f"
-            { printf '### %s\n\n```json\n' "$f"; cat "$f"; printf '```\n'; } >> "$GITHUB_STEP_SUMMARY"
-            # The console shows the last 25 lines of a failed stage and the runner keeps no files: print the stage's
-            # whole log, as text (stop-commands: nothing in it is read as a workflow command).
-            stage=$(node -p 'require(process.argv[1]).failed_stage ?? ""' "$PWD/$f")
-            if [ -n "$stage" ]; then
-              token=$(node -p 'crypto.randomUUID()')
-              echo "::stop-commands::$token"
-              cat .verify/logs/*/[0-9][0-9]-"$stage".log || true
-              echo "::$token::"
-            fi
+            { printf '### %s\n\n```json\n' "$f"; cat "$f"; printf '```\n'; } | tee -a "$GITHUB_STEP_SUMMARY"
           done
 
   # A release only (main verified by hand with publish=true), after its full verification: push the verified image to
   # ghcr.io unchanged, read it back, record its digest and tag it release-<commit>, then delete the versions earlier
   # merges pushed that no release used (TASK-0760, TASK-0771). This job and the three after it are compared whole by
-  # toolchain rule 14: what runs here decides which image is signed.
+  # scripts/verify/tests/workflow.test.ts: what runs here decides which image is signed.
   publish-image:
     needs: make-verify
     if: github.event.repository.visibility == 'public' && github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'

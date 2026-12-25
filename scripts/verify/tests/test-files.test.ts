@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { runTestFiles, testFailureSummary, testFiles } from "../test-files.ts";
+import { runTestFiles, shareOf, testFailureSummary, testFiles } from "../test-files.ts";
 import { openLog, run } from "../lib.ts";
 
 test("file selection rejects omissions, duplicates and escapes before any database connection", async () => {
@@ -18,12 +18,23 @@ test("file selection rejects omissions, duplicates and escapes before any databa
       assert.throws(() => testFiles(root, files));
     await assert.rejects(runTestFiles(["tests/a.test.ts"], { root, env: { DATABASE_URL: "postgres://localhost/production" } }), /isolated/);
     await assert.rejects(
-      runTestFiles(["tests/a.test.ts"], { root, env: { DATABASE_URL: "postgres://localhost/safe_test", TEST_FILE_CONCURRENCY: "3" } }),
-      /1 or 2/,
+      runTestFiles(["tests/a.test.ts"], { root, env: { DATABASE_URL: "postgres://localhost/safe_test", TEST_FILE_CONCURRENCY: "many" } }),
+      /must be a number/,
     );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("every file is in one machine's share and in no other", () => {
+  const files = Array.from({ length: 11 }, (_, i) => `tests/${i}.test.ts`);
+  const shares = ["1/4", "2/4", "3/4", "4/4"].map((shard) => shareOf(files, shard));
+  assert.deepEqual(shares.flat().sort(), [...files].sort());
+  assert.deepEqual(
+    shares.map((share) => share.length),
+    [3, 3, 3, 2],
+  );
+  for (const shard of ["0/4", "5/4", "", "x"]) assert.throws(() => shareOf(files, shard), /written 2\/4/);
 });
 
 test("verify timeout waits for a test executor's shutdown before returning failure", async () => {

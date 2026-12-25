@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare dependency layers, or all layers other than source and web output, from independent CI builds."""
+"""Compare dependency layers, or all layers other than the sources and what is built from them, from independent CI builds."""
 import argparse
 import json
 import subprocess
@@ -7,7 +7,7 @@ from pathlib import Path
 
 DEPENDENCIES = "COPY --from=production-dependencies --chown=node:node /app /app"
 SOURCE = "COPY --chown=node:node . ."
-WEB_BUILD = "COPY --from=build --chown=node:node /app/apps/web/build /app/apps/web/build"
+BUILT = "COPY --from=build --chown=node:node /built /app"
 
 
 def layers(manifest):
@@ -19,10 +19,10 @@ def layers(manifest):
     runtime = source("Dockerfile").decode().split("FROM base\n")[-1].splitlines()
     changes = [s for s in runtime if s.startswith(("COPY ", "ADD ", "RUN "))]
     ids = manifest["image"]["rootfs_layers"]
-    if len(ids) < len(changes) or any(changes.count(s) != 1 for s in (DEPENDENCIES, SOURCE, WEB_BUILD)):
+    if len(ids) < len(changes) or any(changes.count(s) != 1 for s in (DEPENDENCIES, SOURCE, BUILT)):
         raise ValueError("Unrecognized runtime layer layout")
     start = len(ids) - len(changes)
-    app = {start + changes.index(name) for name in (SOURCE, WEB_BUILD)}
+    app = {start + changes.index(name) for name in (SOURCE, BUILT)}
     stable = {i: value for i, value in enumerate(ids) if i not in app}
     return source("package-lock.json"), ids[start + changes.index(DEPENDENCIES)], stable
 
@@ -44,4 +44,4 @@ if __name__ == "__main__":
         if left[2] != right[2]:
             mismatch = [i for i in sorted(left[2].keys() | right[2].keys()) if left[2].get(i) != right[2].get(i)]
             p.error(f"Stable layer digest or position differs at {mismatch}")
-        print(f"All {len(left[2])} stable layers match, excluding only the source and web build layers")
+        print(f"All {len(left[2])} stable layers match, excluding only the sources and what is built from them")

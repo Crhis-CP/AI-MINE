@@ -491,7 +491,12 @@ export default function ContentItem({ loaderData }: Route.ComponentProps) {
                 ["原标题", a.title],
                 ["作者", a.author],
                 ["语言", a.language],
-                ["身份键", <span className="break-all font-mono text-[11.5px]">{a.identity_key}</span>],
+                [
+                  "身份键",
+                  <span key="identity" className="break-all font-mono text-[11.5px]">
+                    {a.identity_key}
+                  </span>,
+                ],
               ]}
             />
           </Card>

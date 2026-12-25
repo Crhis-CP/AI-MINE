@@ -39,7 +39,7 @@ async function loadFile(file: string) {
 }
 
 async function sendFile(req: FastifyRequest, reply: FastifyReply, file: string, opts: { type?: string; cacheControl: string }) {
-  let entry;
+  let entry: Awaited<ReturnType<typeof loadFile>>;
   try {
     entry = await loadFile(file);
   } catch {

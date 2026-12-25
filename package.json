@@ -15,7 +15,7 @@
     "test": "node scripts/verify/test-files.ts",
     "check": "node scripts/verify/run.ts --quick",
     "contracts:gen": "node scripts/contracts/generate.ts",
-    "contracts:check": "node scripts/contracts/generate.ts --check && node --test scripts/verify/contract-tests.ts",
+    "contracts:check": "node scripts/contracts/generate.ts --check && node --test \"tests/contracts/*.test.ts\"",
     "e2e": "npm run build --workspace @amp/web && npm run e2e:smoke",
     "e2e:smoke": "playwright test --config e2e/playwright.config.ts"
   },

@@ -26,7 +26,7 @@ const PRIVATE_HOST = "private.localhost:8443";
 const SECRET = "s3cret-origin-value-for-tests-0123456789";
 const FILINGS = { icp: "京ICP备00000000号-1", publicSecurity: { text: "京公网安备00000000000000号", code: "00000000000000" }, newsLicense: null };
 const TIMELINE = publicSchemas.ReportGroupedTimelineResponse.parse(
-  JSON.parse(readFileSync(new URL("../../../scripts/verify/tests/fixtures/timeline-response.json", import.meta.url), "utf8")),
+  JSON.parse(readFileSync(new URL("../../../tests/fixtures/timeline-response.json", import.meta.url), "utf8")),
 );
 
 /** What the synthetic API answers; each test sets what it needs and puts it back. */
@@ -54,6 +54,8 @@ const api = createServer((req, res) => {
   if (url.pathname === "/api/site/content-version") return res.end(JSON.stringify({ version: "1", withdrawalVersion: fixture.withdrawals }));
   if (url.pathname === "/api/site/stats") return res.end(JSON.stringify({ selected: 1 }));
   if (url.pathname === "/api/auth/options") return res.end(JSON.stringify({ password: false, feishu: true }));
+  // An answer that is not what it should be: the page's title is made from what is missing here.
+  if (url.pathname === "/api/site/reports/weekly/2026-W40") return res.end(JSON.stringify({ kind: "weekly", key: "2026-W40" }));
   if (url.pathname === "/api/v3/timeline") {
     fixture.timelineReads++;
     if (fixture.timelineFails) return fail();
@@ -212,6 +214,14 @@ test("the home page may be shared briefly; its data, searches, errors and fallba
   await unshared.arrayBuffer();
   assert.equal(unshared.headers.get("cache-control"), "private, no-store", "PAGE_CACHE_SECONDS=0 turns sharing off");
   await off.stop();
+});
+
+test("what fails above the page itself is said in the site's words too", async () => {
+  const response = await fetch(`${web.origin}/weekly/2026-W40`);
+  assert.equal(response.status, 500);
+  const html = await response.text();
+  assert.match(html, /<h1[^>]*>暂时无法加载<\/h1>/);
+  assert.doesNotMatch(html, /Application Error/);
 });
 
 test("the home page lists the featured reports, and says so plainly when there are none", async () => {

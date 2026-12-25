@@ -9,8 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { chromium } from "@playwright/test";
 import { webEnvironment } from "../apps/web/runtime-env.ts";
-import { openLog, ROOT, start } from "../scripts/verify/lib.ts";
-import { stopSiteProcesses } from "../scripts/verify/site-processes.ts";
+import { openLog, ROOT, start, stopSite } from "../scripts/verify/lib.ts";
 import { browserExecutable } from "./browser.ts";
 import { startDemoReaderApi } from "./demo-api.ts";
 
@@ -86,7 +85,7 @@ export async function takeDemoShots(outDir = mkdtempSync(path.join(os.tmpdir(), 
     }
   } finally {
     await browser.close();
-    await stopSiteProcesses([web]);
+    await stopSite([web]);
     await api.close();
   }
   return SHOTS.map((shot) => path.join(outDir, shot.file));

@@ -304,7 +304,7 @@ function ChangedText({ policy, first }: { policy: string; first: TextChanges | n
       </div>
       <p className="flex flex-wrap gap-x-5">
         {more}
-        <Link reloadDocument to={to(`/policies/${encodeURIComponent(policy)}/history`)} className={TEXT_BUTTON}>
+        <Link to={to(`/policies/${encodeURIComponent(policy)}/history`)} className={TEXT_BUTTON}>
           {words.allCopies}
           <Icon name="chevronRight" size={16} />
         </Link>

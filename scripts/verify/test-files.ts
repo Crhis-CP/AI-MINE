@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { closeSync, fstatSync, mkdtempSync, mkdirSync, openSync, readFileSync, readdirSync, readSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { createDatabaseAccess } from "@amp/backend/db";
@@ -18,6 +18,13 @@ export function testFiles(root: string, requested: string[]) {
     if (!/^tests\/(?:[\w-]+\/)*[\w-]+\.test\.ts$/.test(file) || realpathSync(path.join(root, file)) !== path.join(realpathSync(root), file))
       throw new Error(`Invalid test file: ${file}`);
   return files.sort();
+}
+
+/** One machine's share of the files, e.g. 2/4. Neighbours in the alphabet, which are alike and as long, go to different machines. */
+export function shareOf(files: readonly string[], shard: string): string[] {
+  const [index, total] = shard.split("/").map(Number) as [number, number];
+  if (!(index >= 1 && index <= total)) throw new Error(`A share is written 2/4, not ${shard}`);
+  return files.filter((_, i) => i % total === index - 1);
 }
 
 type TestFileResult = { file: string; log: string; code: number };
@@ -66,8 +73,8 @@ export async function runTestFiles(requested: string[], options: { env?: NodeJS.
     files = testFiles(root, requested);
   const url = new URL(env.DATABASE_URL ?? "postgres://unset/unset");
   if (!/^\/[a-zA-Z0-9_]+_(test|ci)$/.test(url.pathname)) throw new Error("Test runner requires an isolated *_test or *_ci DATABASE_URL");
-  const concurrency = Number(env.TEST_FILE_CONCURRENCY ?? 2);
-  if (![1, 2].includes(concurrency)) throw new Error("TEST_FILE_CONCURRENCY must be 1 or 2");
+  const concurrency = Number(env.TEST_FILE_CONCURRENCY || Math.min(4, Math.max(1, availableParallelism() - 1)));
+  if (!Number.isInteger(concurrency) || concurrency < 1) throw new Error("TEST_FILE_CONCURRENCY must be a number of files");
   const access = createDatabaseAccess("test", { DATABASE_URL: url.toString(), DATABASE_POOL_MAX: "1" }, () => {}),
     control = access.dbFor("worker");
   const prefix = `tf_${randomBytes(5).toString("hex")}`,
@@ -263,7 +270,9 @@ if (import.meta.main) {
   const stop = () => controller.abort();
   process.on("SIGTERM", stop).on("SIGINT", stop);
   try {
-    process.exitCode = await runTestFiles(process.argv.slice(2), { signal: controller.signal });
+    const at = process.argv.indexOf("--shard");
+    const files = at < 0 ? process.argv.slice(2) : shareOf(testFiles(ROOT, []), process.argv[at + 1] ?? "");
+    process.exitCode = await runTestFiles(files, { signal: controller.signal });
   } catch (error) {
     console.error(error);
     process.exitCode = 1;

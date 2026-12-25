@@ -31,7 +31,6 @@ export const HIGH_RISK: Record<string, string[]> = {
     "Dockerfile",
     ".dockerignore",
     "docker-compose*.yml",
-    "Makefile",
     "package.json",
     "apps/*/package.json",
     "package-lock.json",
@@ -45,7 +44,7 @@ export const HIGH_RISK: Record<string, string[]> = {
     "packages/backend/src/providers/**",
     "packages/backend/src/operations/usage-protection.ts",
   ],
-  "the checks and the rules": ["scripts/verify/{run,lib,pr-check,toolchain,secrets}.ts", "AGENTS.md"],
+  "the checks and the rules": ["scripts/verify/*.ts", "scripts/verify/tests/{workflow,pins,run,structure,compose}.test.ts", "biome.jsonc", "AGENTS.md"],
 };
 
 /** A leading dot (.github, deploy/.env.example) is no wildcard match for matchesGlob: it is read as an ordinary name. */

@@ -1,57 +1,57 @@
-// The entry documents name only paths that exist; a planned path carries a mark and must not exist yet.
 import assert from "node:assert/strict";
+import { existsSync, globSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
-import { checkEntryPaths, checkMarkdown, pathClaims } from "../docs.ts";
-import { ROOT } from "../lib.ts";
-import { trackedFiles } from "../toolchain.ts";
+import { ROOT, trackedFiles } from "../lib.ts";
 import { scratch, write } from "./helpers.ts";
 
-test("a path that is not there is reported with its line; placeholders, commands and URLs are not paths", () => {
-  const dir = scratch();
-  write(dir, {
-    "AGENTS.md": [
-      "Read `apps/web` and `apps/fetcher`, then `tests/<file>.test.ts`; `infra/deploy` is gone.",
-      "Run `npm run check`; the API is under `/api/v1`; see `docs/*.md` and `docs/none/*.md`.",
-      "```bash",
-      "npm test -- `apps/ghost`",
-      "```",
-      "The word `lane` and the file `README.md` are not directories of the repository.",
-    ].join("\n"),
-    "apps/web/package.json": "{}\n",
-    "docs/a.md": "x\n",
+/** What every reader and agent starts from: a path these name in back quotes is there. */
+const ENTRANCES = ["AGENTS.md", "CLAUDE.md", "docs/ARCHITECTURE.md", "docs/SECURITY.md"];
+const withoutFences = (text: string) => text.replace(/^\s*```[\s\S]*?^\s*```/gm, "");
+
+function deadPaths(root: string, file: string): string[] {
+  return [...withoutFences(readFileSync(path.join(root, file), "utf8")).matchAll(/`([^`\s<>…]+)`/g)]
+    .map(([, token]) => token!.replace(/\/$/, ""))
+    .filter((token) => !token.startsWith("/") && !token.includes("://") && existsSync(path.join(root, token.split("/")[0]!)) && token.includes("/"))
+    .filter((token) => !globSync(token, { cwd: root }).length);
+}
+
+function deadLinks(root: string, file: string): string[] {
+  const text = readFileSync(path.join(root, file), "utf8");
+  if ((text.match(/^\s*```/gm)?.length ?? 0) % 2) return [`${file}: a code fence is not closed`];
+  return (
+    [
+      ...withoutFences(text)
+        .replace(/`[^`\n]*`/g, "")
+        .matchAll(/\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)|(?:src|href)="([^"]+)"/g),
+    ]
+      .map(([, link, attribute]) => decodeURI((link ?? attribute)!.split("#")[0]!))
+      // An address, or a page of the site ("/privacy" in the terms), is not a file.
+      .filter((link) => link && !/^[a-z][a-z\d+.-]*:|^\//i.test(link) && !existsSync(path.join(root, path.dirname(file), link)))
+      .map((link) => `${file}: ${link}`)
+  );
+}
+
+test("the documents name and link only what is there", () => {
+  assert.deepEqual(
+    ENTRANCES.flatMap((file) => deadPaths(ROOT, file).map((dead) => `${file}: ${dead}`)),
+    [],
+  );
+  const documents = trackedFiles().filter((file) => file.endsWith(".md") && existsSync(path.join(ROOT, file)));
+  assert.ok(documents.length > 30);
+  assert.deepEqual(
+    documents.flatMap((file) => deadLinks(ROOT, file)),
+    [],
+  );
+});
+
+test("a path or a link that leads nowhere is found; commands, placeholders and addresses are not paths", () => {
+  const root = scratch();
+  write(root, {
+    "apps/web/page.md": "",
+    "a.md":
+      "`apps/web`, `apps/gone`, `apps/<name>`, `npm run check`, `/api/v1`, `apps/*/page.md`\n```\n`apps/ghost`\n```\n[in](apps/web/page.md#x) [out](gone.md) [web](https://example.invalid/x.md)\n",
   });
-  assert.deepEqual(checkEntryPaths(dir, ["AGENTS.md", "CLAUDE.md"]), [
-    "AGENTS.md:1: apps/fetcher does not exist",
-    "AGENTS.md:1: infra/deploy does not exist",
-    "AGENTS.md:2: docs/none/*.md does not exist",
-    "CLAUDE.md: the entry document is missing",
-  ]);
-});
-
-test("a planned path must not exist yet: the mark comes off in the change that creates it", () => {
-  const dir = scratch();
-  write(dir, { "AGENTS.md": "New code goes to `apps/web/reader`（未建） and `apps/web/app`（未建）.\n", "apps/web/app/root.tsx": "export {};\n" });
-  assert.deepEqual(checkEntryPaths(dir, ["AGENTS.md"]), ["AGENTS.md:1: apps/web/app exists now: remove “（未建）”"]);
-  assert.deepEqual(pathClaims("`apps/web/reader`（未建） `apps/web`", new Set(["apps"])), [
-    { line: 1, path: "apps/web/reader", planned: true },
-    { line: 1, path: "apps/web", planned: false },
-  ]);
-});
-
-test("this repository's entry documents name only paths that exist", () => {
-  assert.deepEqual(checkEntryPaths(), []);
-});
-
-test("a relative link leads to a file that is there, and a code fence is closed", () => {
-  const dir = scratch();
-  write(dir, {
-    "docs/a.md": '[b](b.md#part) [gone](gone.md) [web](https://example.invalid/x.md) `[code](no.md)`\n```\n[fenced](no.md)\n```\n<img src="../b.png">\n',
-    "docs/b.md": "```\nopen\n",
-  });
-  assert.deepEqual(checkMarkdown(dir, ["docs/a.md", "docs/b.md", "docs/c.ts"]), [
-    "docs/a.md: gone.md does not exist",
-    "docs/a.md: ../b.png does not exist",
-    "docs/b.md: a code fence is not closed",
-  ]);
-  assert.deepEqual(checkMarkdown(ROOT, trackedFiles()), []);
+  assert.deepEqual(deadPaths(root, "a.md"), ["apps/gone"]);
+  assert.deepEqual(deadLinks(root, "a.md"), ["a.md: gone.md"]);
 });

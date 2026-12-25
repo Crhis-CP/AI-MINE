@@ -1,16 +1,13 @@
-// Biome: the one formatter and linter (T-0001).
-// lineWidth 160 was measured on the imported code: of 140 / 150 / 160 it rewraps the fewest lines.
+// The one formatter and linter. Checks run it with --error-on-warnings: a rule is on or off, and where a file may break
+// one, the file is named at the end.
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   "files": {
-    // The handoff documents, the upstream lock and the reference spec are kept byte for byte, and so are the metal
-    // price fixtures cut from the official sources' pages and files (TASK-0044) and the policy pilot pages saved from official
-    // gazettes and ministries (法规线试点信源, 2026-11-05).
+    // Kept byte for byte: the public contracts, the lockfile, and the pages and files saved from official sources.
     "includes": [
       "**",
       "!docs",
-      "!upstream",
       "!reference",
       "!package-lock.json",
       "!tests/fixtures/metal-prices",
@@ -21,49 +18,103 @@
   "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 160 },
   "javascript": { "formatter": { "quoteStyle": "double", "semicolons": "always", "trailingCommas": "all" } },
   "css": { "parser": { "tailwindDirectives": true } },
-  // Import sorting stays off while the imported code is restructured: reordering imports is not a pure format change.
   "assist": { "actions": { "source": { "organizeImports": "off" } } },
   "linter": {
     "enabled": true,
     "rules": {
       "preset": "recommended",
-      // The imported code uses non-null assertions on purpose (rows known to exist); not a defect.
+      // Deliberate here: rows known to exist, text cleaned of control characters, `while ((m = …))`.
       "style": { "noNonNullAssertion": "off" },
-      // Findings already present in the imported code are warnings until the module that owns them is
-      // reworked. make verify holds them to scripts/verify/lint-baseline.json (per file and rule): new code
-      // cannot add warnings, and the list only shrinks.
-      "correctness": { "noPrecisionLoss": "warn", "useExhaustiveDependencies": "warn", "useJsxKeyInIterable": "warn" },
-      "suspicious": {
-        "noArrayIndexKey": "warn",
-        "noControlCharactersInRegex": "warn",
-        "useIterableCallbackReturn": "warn",
-        "noAssignInExpressions": "warn",
-        "noImplicitAnyLet": "warn"
-      },
-      "security": { "noDangerouslySetInnerHtml": "warn" },
-      "a11y": {
-        "noSvgWithoutTitle": "warn",
-        "useAriaPropsSupportedByRole": "warn",
-        "useSemanticElements": "warn",
-        "noAriaHiddenOnFocusable": "warn",
-        "noStaticElementInteractions": "warn",
-        "useKeyWithClickEvents": "warn",
-        "useFocusableInteractive": "warn",
-        "noNoninteractiveTabindex": "warn",
-        "useButtonType": "warn",
-        "noAutofocus": "warn"
-      }
+      "suspicious": { "noControlCharactersInRegex": "off", "noAssignInExpressions": "off" }
     }
   },
-  // Editor-time hint for the boundary that matters most; scripts/verify/boundaries.ts is the enforcement.
   "overrides": [
     {
-      "includes": ["packages/**", "apps/api/**", "apps/worker/**"],
-      "linter": { "rules": { "style": { "noProcessEnv": "warn" } } }
+      // Settings are read in one place, packages/backend/src/process-config.ts.
+      "includes": ["packages/**", "apps/api/**", "apps/worker/**", "!packages/backend/src/process-config.ts"],
+      "linter": { "rules": { "style": { "noProcessEnv": "error" } } }
     },
     {
-      "includes": ["packages/backend/src/process-config.ts"],
+      // Still to move there.
+      "includes": [
+        "apps/api/src/{app,main}.ts",
+        "apps/api/src/routes/mcp.ts",
+        "apps/worker/src/{main,schedules}.ts",
+        "packages/backend/src/config.ts",
+        "packages/backend/src/content/extract.ts",
+        "packages/backend/src/editorial/models.ts",
+        "packages/backend/src/jobs/content.ts",
+        "packages/backend/src/media/prepare.ts",
+        "packages/backend/src/notify/feishu.ts",
+        "packages/backend/src/operations/{alerts,backup,heartbeat}.ts",
+        "packages/backend/src/providers/{embeddings,llm}.ts",
+        "packages/backend/src/publication/pool.ts",
+        "packages/backend/src/site/meta.ts",
+        "packages/backend/src/sources/collect.ts"
+      ],
       "linter": { "rules": { "style": { "noProcessEnv": "off" } } }
+    },
+    {
+      // Still untyped.
+      "includes": [
+        "apps/web/admin/routes/content-item.tsx",
+        "packages/backend/src/editorial/input.ts",
+        "packages/backend/src/publication/reports.ts",
+        "packages/backend/src/sources/{rss,types}.ts",
+        "tests/{analyze,analyze-shutdown,publication,translate-shutdown}.test.ts"
+      ],
+      "linter": { "rules": { "suspicious": { "noExplicitAny": "off" } } }
+    },
+    {
+      // HTML these print was sanitized when it was stored (content/sanitize.ts), or is the site's own.
+      "includes": ["apps/web/{admin,reader}/root.tsx", "apps/web/reader/copy/CopyPage.tsx", "apps/web/reader/lists/ArticleBody.tsx"],
+      "linter": { "rules": { "security": { "noDangerouslySetInnerHtml": "off" } } }
+    },
+    {
+      // Effects that run on purpose for fewer changes than they read.
+      "includes": ["apps/web/reader/lists/{IntentLink,ReadingGroup}.tsx", "apps/web/reader/report/ReportNav.tsx", "apps/web/reader/routes/feedback.tsx"],
+      "linter": { "rules": { "correctness": { "useExhaustiveDependencies": "off" } } }
+    },
+    {
+      // Drawings that are described beside them, and the admin's own dialog and login.
+      "includes": [
+        "apps/web/admin/parts/ui.tsx",
+        "apps/web/admin/routes/login.tsx",
+        "apps/web/reader/lists/{Score,ThemeSwitch}.tsx",
+        "apps/web/reader/report/{Halftone,IssueDots}.tsx",
+        "apps/web/reader/routes/hot.tsx",
+        "industry/brand/nameplates/*.svg"
+      ],
+      "linter": {
+        "rules": {
+          "a11y": {
+            "noAriaHiddenOnFocusable": "off",
+            "noAutofocus": "off",
+            "noStaticElementInteractions": "off",
+            "noSvgWithoutTitle": "off",
+            "useAriaPropsSupportedByRole": "off",
+            "useKeyWithClickEvents": "off",
+            "useSemanticElements": "off"
+          },
+          "suspicious": { "noConfusingVoidType": "off" }
+        }
+      }
+    },
+    {
+      // Lists that never reorder.
+      "includes": [
+        "apps/web/admin/parts/ui.tsx",
+        "apps/web/admin/routes/{content-item,source}.tsx",
+        "apps/web/reader/changelog/text.tsx",
+        "apps/web/reader/report/ReportPaper.tsx",
+        "apps/web/reader/routes/changelog.tsx"
+      ],
+      "linter": { "rules": { "suspicious": { "noArrayIndexKey": "off" } } }
+    },
+    {
+      // Reduced motion wins over everything.
+      "includes": ["apps/web/shared/base.css"],
+      "linter": { "rules": { "complexity": { "noImportantStyles": "off" } } }
     },
     {
       "includes": ["apps/web/**"],

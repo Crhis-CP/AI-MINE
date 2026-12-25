@@ -15,9 +15,8 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { webEnvironment } from "../../apps/web/runtime-env.ts";
-import { composeDbImage } from "./ci-db.ts";
+import { databaseContainer, databaseTools } from "./ci-db.ts";
 import { capture, type Log, openLog, probe, ROOT, run, start } from "./lib.ts";
-import { installPgTools } from "./pg-tools.ts";
 
 /**
  * When the tests run again. Fourteen months on, every "within twelve months" has run out. Half an hour into the day is
@@ -29,18 +28,22 @@ export function laterMoment(now = Date.now()): number {
 }
 const DATABASE_TESTS = "tests";
 const WEB_TESTS = "apps/web/tests";
-const TEST_ROOTS = [DATABASE_TESTS, WEB_TESTS, "packages/contracts/tests", "scripts/verify/tests"];
+/** The first that holds a file is its own. */
+const TEST_ROOTS = ["tests/contracts", DATABASE_TESTS, WEB_TESTS, "scripts/verify/tests"];
 /** A helper more test files use than this is not followed: editing it would run most of the suite again. */
 const WIDE = 40;
-/** A change to more test files than this is not run again: all the checks together have 45 minutes on GitHub. */
+/** A change to more test files than this is not run again: it would hold every other check up. */
 const MANY = 150;
 
 const rootOf = (file: string) => TEST_ROOTS.find((dir) => file.startsWith(`${dir}/`));
 const isTest = (file: string) => file.endsWith(".test.ts");
-const allFiles = (root: string) =>
-  TEST_ROOTS.filter((dir) => existsSync(path.join(root, dir))).flatMap((dir) =>
-    readdirSync(path.join(root, dir), { recursive: true, encoding: "utf8" }).map((name) => `${dir}/${name}`),
-  );
+const allFiles = (root: string) => [
+  ...new Set(
+    TEST_ROOTS.filter((dir) => existsSync(path.join(root, dir))).flatMap((dir) =>
+      readdirSync(path.join(root, dir), { recursive: true, encoding: "utf8" }).map((name) => `${dir}/${name}`),
+    ),
+  ),
+];
 
 /** The test files of a change: those it adds or edits, and those that use a helper or fixture it edits. */
 export function laterTests(changed: readonly string[], root = ROOT): { files: string[]; wide: string[] } {
@@ -104,19 +107,11 @@ const freePort = () =>
 
 /** An empty server from the site's own image, on the later clock. Its container goes with `stop`, or with this process. */
 async function laterDatabase(library: string, seconds: number, dir: string, log: Log, env: NodeJS.ProcessEnv) {
-  const image = composeDbImage(readFileSync(path.join(ROOT, "docker-compose.yml"), "utf8"));
   const name = `amp-later-db-${randomBytes(4).toString("hex")}`;
   const port = await freePort();
   const own = openLog(`${log.file}.database.log`);
-  const container = ["--rm", "--name", name, "--publish", `127.0.0.1:${port}:5432`, "--volume", `${library}:/later-clock.so:ro`];
-  const settings = { LD_PRELOAD: "/later-clock.so", LATER_CLOCK_SECONDS: String(seconds), POSTGRES_HOST_AUTH_METHOD: "trust" };
-  const variables = Object.entries(settings).flatMap(([key, value]) => ["--env", `${key}=${value}`]);
-  // Nothing in it outlives the stage, so it need not wait for the disk.
-  const server = start("docker", ["run", ...container, ...variables, image, "postgres", "-c", "fsync=off", "-c", "synchronous_commit=off"], {
-    log: own,
-    env,
-    shutdownMs: 20_000,
-  });
+  const clock = ["--rm", "--volume", `${library}:/later-clock.so:ro`, "--env", "LD_PRELOAD=/later-clock.so", "--env", `LATER_CLOCK_SECONDS=${seconds}`];
+  const server = start("docker", databaseContainer(name, port, clock), { log: own, env, shutdownMs: 20_000 });
   const stop = async () => void (await run("docker", ["rm", "--force", "--volumes", name], { log, env }));
   try {
     const client = { ...env, PGHOST: "127.0.0.1", PGPORT: String(port), PGUSER: "postgres", PGDATABASE: "postgres" };
@@ -127,7 +122,7 @@ async function laterDatabase(library: string, seconds: number, dir: string, log:
     checkClock("the database", probe("psql", ["-XAtqc", "SELECT extract(epoch FROM now()) * 1000"], client), seconds);
     const created = await capture("psql", ["-XAtqc", "CREATE DATABASE amp_later_ci"], { log, env: client });
     if (created.code !== 0) throw new Error("could not create a database on the later server");
-    return { url: `postgres://postgres@127.0.0.1:${port}/amp_later_ci`, tools: installPgTools(name, port, image, path.join(dir, "bin")), stop };
+    return { url: `postgres://postgres@127.0.0.1:${port}/amp_later_ci`, tools: databaseTools(name, path.join(dir, "bin")), stop };
   } catch (error) {
     await stop();
     throw error;

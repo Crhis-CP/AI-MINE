@@ -271,7 +271,8 @@ export function setReadingFace(face: ReadingFace): boolean {
 export function useReadingFace(): ReadingFace {
   return useSyncExternalStore(subscribeReadingFace, getReadingFace, () => null);
 }
-const THEME_COLOR = { light: "#f4f1eb", dark: "#1c1a17" } as const;
+/** The page colour of each theme (styles/, --bg), for the browser's own bars. */
+export const THEME_COLOR = { light: "#f4f1eb", dark: "#141310" } as const;
 export function applyTheme(theme: "light" | "dark", followsSystem: boolean) {
   document.documentElement.setAttribute("data-theme", theme);
   for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'))

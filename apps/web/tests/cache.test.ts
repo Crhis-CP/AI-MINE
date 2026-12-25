@@ -12,7 +12,6 @@ import { fileURLToPath } from "node:url";
 import { schemas as privateSchemas } from "@amp/contracts/http/private";
 import { schemas as publicSchemas } from "@amp/contracts/http/public";
 import { CATEGORY_KEYS } from "@amp/contracts/taxonomy";
-import { releaseBoundCache } from "../shared/api.server.ts";
 import { webEnvironment } from "../runtime-env.ts";
 import { fetchWithHost } from "../http-probe.ts";
 import { browserExecutable } from "./browser.ts";
@@ -54,7 +53,7 @@ let timelineMode: "empty" | "ok" | "bad" | "busy" | "missing" | "invalid" = "emp
 let statsSelected = 0;
 const timelineCalls: Array<{ path: string; accept: string | undefined; ssr: string | undefined }> = [];
 const timeline = publicSchemas.TimelineResponse.parse(
-  JSON.parse(readFileSync(new URL("../../../scripts/verify/tests/fixtures/timeline-response.json", import.meta.url), "utf8")),
+  JSON.parse(readFileSync(new URL("../../../tests/fixtures/timeline-response.json", import.meta.url), "utf8")),
 );
 const poolCalls: Array<{ path: string; accept: string | undefined; ssr: string | undefined }> = [];
 /** A detail page that renders (the phone footer test reads it). */
@@ -722,7 +721,7 @@ const api = createServer((req, res) => {
 
 before(async () => {
   deadline = Math.floor(Date.now() / 1000) + 20;
-  refreshAt = new Date((deadline + 5) * 1000).toISOString();
+  refreshAt = new Date(deadline * 1000).toISOString();
   api.listen(0, "127.0.0.1");
   await once(api, "listening");
   web = spawn(process.execPath, [fileURLToPath(new URL("../server.ts", import.meta.url))], {
@@ -977,11 +976,6 @@ test("an elapsed release deadline cannot be extended by a fresh page/data respon
   } finally {
     refreshAt = saved;
   }
-  const now = Date.parse("2026-09-28T00:00:00Z");
-  const upstream = new Headers({ "X-Accel-Expires": `@${now / 1000 + 7}` });
-  const headers = releaseBoundCache(new Date(now + 20_000).toISOString(), 30, now + 2_000, upstream);
-  assert.equal(headers["Cache-Control"], "public, max-age=0, s-maxage=5");
-  assert.equal(headers["X-Accel-Expires"], upstream.get("X-Accel-Expires"));
 });
 
 test("a release deadline bounds the reader page cache; its data and slow sibling loaders stay uncached", async () => {
@@ -989,8 +983,8 @@ test("a release deadline bounds the reader page cache; its data and slow sibling
   const savedRefresh = refreshAt;
   try {
     deadline = Math.floor(Date.now() / 1000) + 20;
-    refreshAt = new Date((deadline + 5) * 1000).toISOString();
-    // The page HTML is shared only until the API's release deadline, with no stale period past it; its data is not.
+    refreshAt = new Date(deadline * 1000).toISOString();
+    // The page HTML is shared only until the next release, with no stale period past it; its data is not.
     const page = await fetch(`${origin}/`);
     assert.match(page.headers.get("Cache-Control")!, /^public, max-age=0, s-maxage=(?:1\d|20)$/);
     assertWithinDeadline(page);
@@ -999,9 +993,9 @@ test("a release deadline bounds the reader page cache; its data and slow sibling
     assert.equal(data.headers.get("Cache-Control"), "private, no-store");
     assert.equal(data.headers.get("X-Accel-Expires"), "0");
     await data.text();
-    // Upstream grants a positive TTL, but public layout metadata finishes after that release deadline.
+    // The list was read before the release, but public layout metadata finishes after it.
     deadline = Math.floor(Date.now() / 1000) + 2;
-    refreshAt = new Date((deadline + 5) * 1000).toISOString();
+    refreshAt = new Date(deadline * 1000).toISOString();
     metaDelayMs = 2300;
     await Promise.all(
       ["/", "/_.data?_routes=routes%2Fhome"].map(async (pathname) => {

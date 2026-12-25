@@ -8,6 +8,7 @@ import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod
 import { randomUUID } from "node:crypto";
 import { OAUTH_PROBE_PATHS, resolveRedirect } from "@amp/contracts/http-policy";
 import { config, credential } from "@amp/backend/config";
+import { keepPublicAnswers } from "./http/kept.ts";
 import { publicReadLimiter } from "./http/public-limits.ts";
 import { sql } from "@amp/backend/db";
 import { autoUpdateHealth } from "@amp/backend/operations/lane-controls";
@@ -49,6 +50,9 @@ export async function buildApp(): Promise<FastifyInstance> {
   const limited = publicReadLimiter(credential("auth", "PUBLIC_RATE_LIMIT_SECRET") ?? "development-public-read-limit");
   app.addHook("onRequest", async (req, reply) => {
     if (!/^\/api\/v[13](?:\/|$)/.test(req.url) || req.method === "OPTIONS") return;
+    // The web server writes the reader's address on everything it passes on (apps/web/server.ts). What comes without
+    // one is its own reading for a page: counted together, those would refuse everyone once 600 pages are opened in a minute.
+    if (req.headers["x-forwarded-for"] === undefined) return;
     const retry = limited(req.ip);
     if (!retry) return;
     applyPublicHeaders(reply);
@@ -145,6 +149,8 @@ export async function buildApp(): Promise<FastifyInstance> {
   // The external push entrance (routes/ingest.ts, F-ACQ-07, a candidate) stays closed and is not registered;
   // registering it needs the Owner's approval, and enabling it also moves it off the public port (adoption
   // 4.5 row 7).
+
+  keepPublicAnswers(app);
 
   registerAdmin(app);
   for (const module of serverModules()) await module.admin?.http?.(app);

@@ -28,13 +28,13 @@ export async function loader({ request }: Route.LoaderArgs) {
     throw redirect(`${url.pathname}${url.search}`, 301);
   }
   const filters = { category, tag: params.get("tag")?.trim() || null, jurisdiction: params.get("jurisdiction")?.trim() || null };
-  const { data: home, refreshAt, upstream, whole } = await readHome(request, { filters, locale });
+  const { data: home, refreshAt, whole } = await readHome(request, { filters, locale });
   // A page with something missing is not kept: the next request tries again. A whole one may be shared until the next
   // scheduled release in this scope at the latest (TASK-0672).
   if (!whole) markDegraded();
   return data(
     { home, base: siteAddress() },
-    home.failed ? { status: 503, headers: { "Cache-Control": "no-store" } } : { headers: readerPageHeaders(refreshAt, upstream) },
+    home.failed ? { status: 503, headers: { "Cache-Control": "no-store" } } : { headers: readerPageHeaders(refreshAt) },
   );
 }
 

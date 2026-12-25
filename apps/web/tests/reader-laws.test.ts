@@ -1110,6 +1110,9 @@ test("the days of a set are pressed where they stand at the top of the screen, o
   const stood = (await read.boundingBox())!.y;
   await page.mouse.click(bead.x + bead.width / 2, bead.y + bead.height / 2);
   await expect(page).toHaveURL(new RegExp(`\\?on=${changed_on[3]!.date}$`));
+  // The address changes a moment before the page does.
+  const [, pressedMonth, pressedDay] = changed_on[3]!.date.split("-").map(Number);
+  await expect(title).toContainText(`${pressedMonth}\u2060月\u2060${pressedDay}\u2060日`);
   const stands = (await read.boundingBox())!.y;
   assert.ok(Math.abs(stands - stood) < 2, `the rule that was read stays where it was, whatever closes up above it (${stood}, ${stands})`);
   // What stands beside the long table does not end before it.

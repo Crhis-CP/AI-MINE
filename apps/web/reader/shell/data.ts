@@ -10,7 +10,7 @@ export type ShellData = { filings: SiteFilings; changelogVersion: string | null;
 export const NO_FILINGS: SiteFilings = { icp: null, publicSecurity: null, newsLicense: null };
 const EMPTY: ShellData = { filings: NO_FILINGS, changelogVersion: null, contentVersion: null };
 
-/** The layout's id stays "public-layout" (scripts/verify/web-split.ts recognises a public build by it). */
+/** The layout's id is "public-layout" (routes.ts). */
 export function useShellData(): ShellData {
   return useRouteLoaderData<ShellData>("public-layout") ?? EMPTY;
 }

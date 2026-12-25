@@ -28,7 +28,7 @@ const failedMaps = new Set<string>();
 let withdrawn: string | null = null;
 const policyList = schemas.PolicyListResponse.parse(JSON.parse(readFileSync("tests/fixtures/policy-public/list.json", "utf8")));
 const policy = policyList.items[0]!;
-const timeline = schemas.ReportGroupedTimelineResponse.parse(JSON.parse(readFileSync("scripts/verify/tests/fixtures/timeline-response.json", "utf8")));
+const timeline = schemas.ReportGroupedTimelineResponse.parse(JSON.parse(readFileSync("tests/fixtures/timeline-response.json", "utf8")));
 const now = new Date().toISOString();
 const item = (id: string, title: string) => ({
   ...timeline.cards[0]!.item,

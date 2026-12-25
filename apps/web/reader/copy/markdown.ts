@@ -24,7 +24,7 @@ function inline(s: string, site: string): string {
   return out;
 }
 
-function slugifyHeading(text: string, i: number): string {
+function slugifyHeading(_text: string, i: number): string {
   return `s${i + 1}`;
 }
 

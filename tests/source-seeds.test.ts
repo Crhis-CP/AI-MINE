@@ -14,6 +14,8 @@ test("fresh initialization imports only configured sources, all disabled and uns
     sources.map((source) => source.id).sort(),
   );
   assert.ok(rows.every((row) => row.enabled === false && row.next_fetch_at === null));
+  const policy = await fixture.admin`SELECT id,enabled,next_fetch_at FROM sources WHERE lane = 'policy'`;
+  assert.ok(policy.length > 80 && policy.every((row) => row.id.startsWith("policy-") && row.enabled === false && row.next_fetch_at === null));
   const [topics] = await fixture.admin`SELECT count(*)::int AS n FROM topics`;
   assert.ok(topics!.n > 0);
   await fixture.run(process.execPath, ["scripts/seed.ts", "--topics-only"], env);
@@ -54,4 +56,17 @@ test("seed activation is ignored and repeated imports preserve operator changes"
   const before = await fixture.admin`SELECT * FROM sources ORDER BY id`;
   assert.equal((await run()).stdout.trim(), "0");
   assert.deepEqual(await fixture.admin`SELECT * FROM sources ORDER BY id`, before);
+});
+
+test("no two news sources read the same address the same way", () => {
+  const { sources } = JSON.parse(readFileSync("industry/sources.json", "utf8")) as {
+    sources: { id: string; kind: string; config: { feedUrl?: string; url?: string } }[];
+  };
+  const seen = new Map<string, string>();
+  for (const { id, kind, config } of sources) {
+    const address = config.feedUrl ?? config.url;
+    if (!address) continue;
+    assert.equal(seen.get(`${kind} ${address}`), undefined, `${id} repeats ${seen.get(`${kind} ${address}`)}`);
+    seen.set(`${kind} ${address}`, id);
+  }
 });

@@ -3,7 +3,7 @@
 // modules/site-admin/backend/visit-rules.ts, or its page views are dropped: tests/visit-rules.test.ts reads this file.
 import { layout, type RouteConfig, route } from "@react-router/dev/routes";
 
-// The layout id stays "public-layout": scripts/verify/web-split.ts recognises a public build by it.
+// shell/data.ts reads what the layout loaded by its id.
 export default [
   layout("routes/layout.tsx", { id: "public-layout" }, [
     route("en?", "routes/home.tsx"),
