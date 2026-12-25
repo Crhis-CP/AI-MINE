@@ -230,30 +230,6 @@ export async function loadDevelopments(q: DevelopmentsQuery, now = new Date()): 
   };
 }
 
-/** The published report-candidate snapshot owns the existing release lock and time-window query. */
-export async function reportCandidateRows(start: Date, end: Date) {
-  return sql.begin("isolation level read committed", async (tx) => {
-    // Wait for in-flight releases and keep later ones outside this snapshot. The following SELECT
-    // gets a fresh READ COMMITTED snapshot; model calls and report writes happen after the lock ends.
-    await tx`SELECT pg_advisory_xact_lock(hashtext('report_candidates'))`;
-    const rows = await tx<ReportInputRow[]>`SELECT ${REPORT_INPUT_COLUMNS()} FROM publications p JOIN sources s ON s.id=p.source_id
-      LEFT JOIN facts f ON f.id=p.fact_id LEFT JOIN stories st ON st.id=f.story_id
-      WHERE p.visibility='public' AND ${originalPostAdmissionCondition()} AND p.eligible AND p.selected AND NOT p.backfill AND s.lane='news' AND s.participation_mode='editorial'
-        AND p.timeline_at>=${new Date(start.getTime() - 86400000)} AND greatest(p.timeline_at,p.visible_after)>=${start}
-        AND greatest(p.timeline_at,p.visible_after)<${end}`;
-    const identified = await attachRepresentativePriority(rows, tx);
-    const facts = new Map<string, typeof identified>();
-    for (const row of identified) {
-      const key = row.fact_public_id ?? `article:${row.id}`;
-      facts.set(key, [...(facts.get(key) ?? []), row]);
-    }
-    return [...facts.values()].map((members) => {
-      const representative = pickRepresentative(members);
-      return { ...representative, at: representative.timeline_at };
-    });
-  });
-}
-
 /** Thin, current published inputs for deterministic report arrangement; never loads article bodies. */
 export interface ReportInputRow {
   id: string;
@@ -347,6 +323,7 @@ export async function ackReportChangeNotifications(changes: ReportPublicationCha
 /** Selected arrivals and ordinary reports of active facts, within one day before the issue's window. */
 export async function reportWindowEvidence(start: Date, end: Date) {
   return sql.begin("isolation level read committed", async (tx) => {
+    // Waits for releases in flight; the statement after the lock then sees them, and later ones belong to the next issue.
     await tx`SELECT pg_advisory_xact_lock(hashtext('report_candidates'))`;
     return tx<ReportInputRow[]>`SELECT ${REPORT_INPUT_COLUMNS()},(${CURRENT_SOURCE_TIME()}) IS NOT NULL AS source_time_current
       FROM publications p JOIN sources s ON s.id=p.source_id JOIN articles a ON a.id=p.article_id

@@ -1,7 +1,6 @@
 import { arrangeDaily } from "./arrangement.ts";
 import { dailyEdition, periodEntries } from "./edition.ts";
 import { dailyDraft, periodContent } from "./draft.ts";
-import { reportCandidateRows } from "../publication/groups.ts";
 // Daily, weekly and monthly reports. Windows are Beijing calendar based and written into the report;
 // missed schedule points are caught up; regeneration creates a revision. The editors' prompts are in
 // the industry pack (industry/prompts/report-*.md), the sections follow its categories.
@@ -38,40 +37,6 @@ export interface Candidate extends ReportEntry {
   category: string | null;
   factKey: string;
   related?: ReportEntry[];
-}
-
-function roleOf(kind: string, firstParty: boolean): string {
-  if (firstParty) return "官方";
-  if (kind === "mp_account") return "公众号";
-  return "媒体";
-}
-
-export async function candidates(start: Date, end: Date): Promise<Candidate[]> {
-  const rows = await reportCandidateRows(start, end);
-  // The publication owner supplies one representative per fact for this report window.
-  const byFact = new Map<string, Candidate>();
-  for (const r of rows) {
-    const key = r.fact_public_id ?? `a:${r.id}`;
-    const c: Candidate = {
-      itemId: r.id,
-      publicationRevision: r.revision,
-      factId: r.fact_public_id,
-      storyPublicId: r.story_public_id,
-      title: r.title,
-      summary: r.summary ?? "",
-      sourceName: r.source_name,
-      sourceUrl: r.url,
-      sourceId: r.source_id,
-      firstParty: r.first_party,
-      role: roleOf(r.source_kind, r.first_party),
-      score: r.score === null ? null : Number(r.score),
-      publishedAt: r.at.toISOString(),
-      category: r.category,
-      factKey: key,
-    };
-    byFact.set(key, c);
-  }
-  return [...byFact.values()].sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
 }
 
 async function saveReport(

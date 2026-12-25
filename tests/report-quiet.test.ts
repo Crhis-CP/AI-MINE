@@ -7,7 +7,7 @@ import { scopeVersion, scopeOutput, scopeReceipt } from "./scope-fixture.ts";
 import { sql, closeDb } from "@amp/backend/db";
 import { upsertMaterial } from "@amp/backend/content/materials";
 import { publishArticle } from "@amp/backend/publication/publish";
-import { composeDaily, catchUpReports, candidates } from "@amp/backend/reports/compose";
+import { composeDaily, catchUpReports } from "@amp/backend/reports/compose";
 import { loadReport, listReports, v1Daily } from "@amp/backend/publication/reports";
 import { dailyFeed } from "@amp/backend/publication/feeds";
 import { stopBoss } from "@amp/backend/jobs/queue";
@@ -48,7 +48,6 @@ async function judged(label: string, at: string, score: number | null = 20) {
 }
 test("no selected news yields a dated quiet issue across archive, detail, API and RSS without a model", async () => {
   await judged("quiet", "2020-07-02T12:00:00Z");
-  assert.deepEqual(await candidates(new Date("2020-07-02Z"), new Date("2020-07-03Z")), []);
   // The issue and the work its weekly and monthly need are one transaction.
   const allow = await refuseWrites("BEFORE INSERT ON reports.reconciliation_jobs", "NEW.kind <> 'daily'");
   await assert.rejects(composeDaily("2020-07-03"), /synthetic write failure/);
