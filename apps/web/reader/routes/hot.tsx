@@ -1,7 +1,7 @@
 import { NewsScope } from "../shell/NewsScope.tsx";
 import { PhoneBar } from "../lists/PhoneBar.tsx";
 import { useTr, useDateFormat } from "../i18n/index.ts";
-import { scrollBehavior } from "../lib/scroll.ts";
+import { goTo } from "../lib/scroll.ts";
 import { withSubject } from "@amp/industry/site";
 import { useLoaderData } from "react-router";
 import { IntentLink as Link } from "../lists/IntentLink.tsx";
@@ -264,7 +264,7 @@ export default function HotPage() {
               const method = document.getElementById("hot-method") as HTMLDetailsElement | null;
               if (method) {
                 method.open = true;
-                method.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
+                goTo(method, { center: true });
               }
             }}
             className="flex h-11 items-center gap-1 px-3 text-[15px] text-accent"

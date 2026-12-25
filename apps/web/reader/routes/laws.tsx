@@ -7,16 +7,18 @@ import { beijingDate } from "@amp/contracts/time";
 import { localeOf, localizedPath } from "../i18n/locale.ts";
 import { filtersOf, oldListPath } from "../laws/address.ts";
 import { Changes, type ChangesPage } from "../laws/changes.tsx";
+import { ListBody } from "../laws/common.tsx";
 import { useStillTrue } from "../laws/frame.tsx";
 import { held } from "../lib/held.ts";
 import { block, page } from "../laws/read.server.ts";
 import { dayLineOf, lastChangedSets, provinceOf, rowOf } from "../laws/lists.ts";
-import { LawsTop, useAsked } from "../laws/top.tsx";
+import { LawsTop, ListError, useNarrowed } from "../laws/top.tsx";
 import { LawViewProvider } from "../laws/view.tsx";
 import { lawWords } from "../laws/words.ts";
 import { readSite } from "../lib/api.server.ts";
 import { pageMeta, siteAddress } from "../lib/meta.ts";
 import { titleParts } from "../laws/title.server.ts";
+import { useMending } from "../shell/Offline.tsx";
 import type { Route } from "./+types/laws";
 import "../styles/laws.css";
 
@@ -54,6 +56,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   return page(
     {
       shown,
+      filters,
       choices: { places: changes?.places ?? [], themes: changes?.themes ?? [] },
       today: (changes ?? dates ?? sets)?.as_of ?? beijingDate(Date.now()),
       version: changes?.content_version ?? "",
@@ -81,21 +84,24 @@ export function meta({ loaderData, location }: Route.MetaArgs) {
 }
 
 export default function LawChanges({ loaderData }: Route.ComponentProps) {
-  const { pathname, search } = useLocation();
-  const locale = localeOf(pathname);
-  const { shown, choices, today, version } = loaderData;
-  const filters = filtersOf("changes", new URLSearchParams(search));
+  const locale = localeOf(useLocation().pathname);
+  const { shown, filters, choices, today, version } = loaderData;
   useStillTrue(`${CHANGES}?${new URLSearchParams({ ...filters, months: String(MONTHS) })}`, version);
-  const { pending } = useAsked("changes");
+  const { pending } = useNarrowed("changes");
+  useMending(!shown.changes || !shown.days || shown.sets === null);
   return (
     <LawViewProvider locale={locale} today={today}>
       <div className="pb-6 [--phone-bar-offset:48px] lg:[--phone-bar-offset:0px]">
         <LawsTop list="changes" {...choices} />
         <h1 className="sr-only">{lawWords(locale).section}</h1>
-        <div className={`transition-opacity duration-200 ${pending ? "opacity-50" : ""}`}>
+        <ListBody id={`${version} ${JSON.stringify(filters)}`} pending={pending}>
           <Changes page={shown} filters={filters} province={provinceOf(choices.places, filters.jurisdiction, locale === "en")} />
-        </div>
+        </ListBody>
       </div>
     </LawViewProvider>
   );
+}
+
+export function ErrorBoundary() {
+  return <ListError list="changes" />;
 }

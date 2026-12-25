@@ -6,17 +6,18 @@ import { beijingDate } from "@amp/contracts/time";
 import { localeOf, localizedPath } from "../i18n/locale.ts";
 import { filtersOf } from "../laws/address.ts";
 import { Documents, type DocumentsPage, MonthRow, pagePath } from "../laws/all.tsx";
-import { Coverage, NotRead, ReportsLink, ToList } from "../laws/common.tsx";
+import { Coverage, ListBody, NotRead, ReportsLink, ToList } from "../laws/common.tsx";
 import { useStillTrue } from "../laws/frame.tsx";
 import { held } from "../lib/held.ts";
 import { block, page } from "../laws/read.server.ts";
 import { entryOf, provinceOf } from "../laws/lists.ts";
 import { LawSearch } from "../laws/search.tsx";
-import { LawsTop, useAsked } from "../laws/top.tsx";
+import { LawsTop, ListError, useNarrowed } from "../laws/top.tsx";
 import { LawViewProvider } from "../laws/view.tsx";
 import { lawWords } from "../laws/words.ts";
 import { readSite } from "../lib/api.server.ts";
 import { pageMeta, siteAddress } from "../lib/meta.ts";
+import { useMending } from "../shell/Offline.tsx";
 import type { Route } from "./+types/documents";
 import "../styles/laws.css";
 
@@ -44,6 +45,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   };
   return page(
     {
+      filters,
       list,
       choices: { places: read?.places ?? [], themes: read?.themes ?? [], statuses: read?.statuses ?? [] },
       coverage: read?.coverage ?? [],
@@ -79,11 +81,11 @@ export default function AllDocuments({ loaderData }: Route.ComponentProps) {
   const { pathname, search } = useLocation();
   const locale = localeOf(pathname);
   const words = lawWords(locale);
-  const { list, choices, coverage, today, version } = loaderData;
-  const params = new URLSearchParams(search),
-    filters = filtersOf("documents", params);
+  const { filters, list, choices, coverage, today, version } = loaderData;
+  const params = new URLSearchParams(search);
   useStillTrue(`${DOCUMENTS}?${new URLSearchParams({ ...filters, page: String(pageOf(params)), page_size: String(PAGE_SIZE) })}`, version);
-  const { filters: asked, pending } = useAsked("documents");
+  const { filters: asked, pending } = useNarrowed("documents");
+  useMending(!list);
   const province = provinceOf(choices.places, filters.jurisdiction, locale === "en");
   return (
     <LawViewProvider locale={locale} today={today}>
@@ -100,9 +102,9 @@ export default function AllDocuments({ loaderData }: Route.ComponentProps) {
           <ReportsLink className="max-lg:hidden" />
         </div>
         {list && <MonthRow months={list.months} filters={asked} />}
-        <div className={`pt-6 transition-opacity duration-200 lg:pt-7 ${pending ? "opacity-50" : ""}`}>
+        <ListBody id={`${version} ${list?.page} ${JSON.stringify(filters)}`} pending={pending} className="pt-6 lg:pt-7">
           {list ? <Documents list={list} filters={filters} /> : <NotRead title={words.documentsFailed} list="changes" filters={filters} />}
-        </div>
+        </ListBody>
         <div className="mt-4 flex flex-col items-start">
           {province && (
             <ToList list="documents" filters={{ ...filters, jurisdiction: province.country.code }}>
@@ -115,4 +117,8 @@ export default function AllDocuments({ loaderData }: Route.ComponentProps) {
       </div>
     </LawViewProvider>
   );
+}
+
+export function ErrorBoundary() {
+  return <ListError list="documents" />;
 }

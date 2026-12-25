@@ -290,7 +290,7 @@ export function axisLabels(places: readonly AxisPlace[], read: number, name: (pl
   const years = places.flatMap(({ date }, i) => (i === 0 || date.slice(0, 4) !== places[i - 1]!.date.slice(0, 4) ? [i] : [])).reverse();
   const labels = [...new Set([read, today, ...years])].map((place) => {
     const text = place === read || place === today ? name(places[place]!) : places[place]!.date.slice(0, 4);
-    return { place, text, wide: Math.ceil([...text].reduce((sum, char) => sum + (char.charCodeAt(0) > 0x2e80 ? 13 : 7.7), 0)) };
+    return { place, text, wide: Math.ceil([...plain(text)].reduce((sum, char) => sum + (char.charCodeAt(0) > 0x2e80 ? 13 : 7.7), 0)) };
   });
   const fitting = (width: number) => {
     const taken: Array<[left: number, right: number]> = [];

@@ -409,7 +409,7 @@ async function pageAt(t: { after: (fn: () => Promise<void>) => void }, width: nu
   return page;
 }
 
-/** Everything the page can be made to say: each fold opened, each tab of its lists read. */
+/** Everything the page can be made to say: each fold opened, each of its lists read. */
 async function readAll(page: Page) {
   const main = page.locator("main");
   const read = async () => {
@@ -418,9 +418,9 @@ async function readAll(page: Page) {
     return (await main.innerText()).replace(/\s+/g, " ");
   };
   let text = await read();
-  const tabs = main.getByRole("tab");
-  for (let i = 0; i < (await tabs.count()); i++) {
-    await tabs.nth(i).click();
+  const lists = main.getByRole("group", { name: /^(经过|How it unfolded)$/ }).getByRole("button");
+  for (let i = 0; i < (await lists.count()); i++) {
+    await lists.nth(i).click();
     text += await read();
   }
   return text;
@@ -522,7 +522,7 @@ test("a crowded event shows a few of everything and the way to the rest, and say
   assert.ok(first <= 8, `${first} steps at first`);
   await page.getByRole("button", { name: /再看 \d+ 步/ }).click();
   await expect.poll(() => steps.count()).toBeGreaterThan(first);
-  await page.getByRole("tab", { name: "412 篇报道" }).click();
+  await page.getByRole("button", { name: "412 篇报道" }).click();
   await expect(page.locator("#event-storyline")).toContainText("共 412 篇，这里列最近 100 篇。");
   assert.ok((await page.locator("main *").count()) < 900, "a crowded page stays light");
   // The official report is older than the hundred listed: the original documents and their filter still have it.
@@ -562,6 +562,42 @@ const tooSmall = (page: Page) =>
     return small;
   });
 
+test("pressed again while it opens, a card turns round from the height it has, and what follows it does not jump at the end", {
+  timeout: 60_000,
+}, async (t) => {
+  const page = await pageAt(t, 1440);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(`${web.origin}/story/full-story`);
+  await page.waitForFunction(() => !("settling" in document.documentElement.dataset));
+  const seen = await page.locator("#event-storyline").evaluate(async (card) => {
+    const [steps, reports] = [...card.querySelectorAll<HTMLElement>("[role=group] button[aria-pressed]")];
+    const next = () => new Promise(requestAnimationFrame);
+    const moving = () => card.getAnimations({ subtree: true }).filter((one) => one.id === "room");
+    const height = () => card.getBoundingClientRect().height;
+    const heights = [height()];
+    card.scrollIntoView({ behavior: "instant" });
+    reports!.click();
+    await next();
+    const [opening] = moving();
+    opening!.currentTime = 100;
+    heights.push(height());
+    steps!.click();
+    await next();
+    const left = moving();
+    for (const one of left) one.currentTime = 0;
+    heights.push(height());
+    // The last moment of it, and the rest that follows.
+    for (const one of left) one.currentTime = Number(one.effect!.getComputedTiming().endTime) - 0.01;
+    heights.push(height());
+    for (const one of left) one.finish();
+    heights.push(height());
+    return { left: left.length, heights: heights.map(Math.round) };
+  });
+  const [rest, half] = seen.heights;
+  assert.ok(half! > rest!, `${seen.heights}`);
+  assert.deepEqual(seen, { left: 1, heights: [rest, half, half, rest, rest] });
+});
+
 test("on a phone everything that can be pressed takes a finger, with every fold open", { timeout: 60_000 }, async (t) => {
   const page = await pageAt(t, 390);
   for (const path of ["/story/full-story", "/en/story/full-story", "/story/bare-story", "/story/quiet-story"]) {
@@ -577,7 +613,9 @@ test("on a phone everything that can be pressed takes a finger, with every fold 
 const shownDays = (page: Page) => page.getByRole("slider", { name: /^每天几篇/ });
 const reading = (page: Page) => page.locator("[data-scrub-tip]");
 
-test("a finger drawn across the days reads them, and letting go keeps that day's reports; a scroll chooses nothing", { timeout: 60_000 }, async (t) => {
+test("a finger drawn across the days reads them; a tap keeps that day's reports, and the same day again brings back the steps", {
+  timeout: 60_000,
+}, async (t) => {
   const page = await pageAt(t, 390);
   await page.goto(`${web.origin}/story/full-story`);
   const days = shownDays(page);
@@ -594,11 +632,19 @@ test("a finger drawn across the days reads them, and letting go keeps that day's
   await touch("touchMove", box.x + 3, y);
   const first = dayLabel(full.timeline.at(-1)!.sourceTime.beijing_date!, beijingDay(0), false);
   await expect(reading(page)).toHaveText(`${first} · 1 篇`);
+  // It was only being read: nothing is chosen by letting go.
   await touch("touchEnd");
   await expect(reading(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^只看/ })).toHaveCount(0);
+  await expect(page.locator("[data-development]").first()).toBeVisible();
+  await page.touchscreen.tap(box.x + 3, y);
   await expect(page.getByRole("button", { name: `只看 ${first}` })).toBeVisible();
   await expect(page.locator("#event-storyline").getByRole("link", { name: /合成报道标题/ })).toHaveCount(1);
-  // Every day again; then a finger that moves up scrolls the page.
+  await page.touchscreen.tap(box.x + 3, y);
+  await expect(page.locator("[data-development]").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /^只看/ })).toHaveCount(0);
+  // Every day of the reports; then a finger that moves up scrolls the page.
+  await page.touchscreen.tap(box.x + 3, y);
   await page.getByRole("button", { name: `只看 ${first}` }).click();
   await expect(page.locator("#event-storyline").getByRole("link", { name: /合成报道标题/ })).toHaveCount(6);
   const before = await page.evaluate(() => scrollY);

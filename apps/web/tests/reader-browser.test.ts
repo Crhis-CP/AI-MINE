@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { spawn, type ChildProcess } from "node:child_process";
 import type { AddressInfo } from "node:net";
-import { chromium, expect, type Browser, type Page, type Route } from "@playwright/test";
+import { chromium, expect, type Browser, type Locator, type Page, type Route } from "@playwright/test";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
 import { webEnvironment } from "../runtime-env.ts";
 import { v3Origin } from "./v3-proxy.ts";
@@ -646,8 +646,7 @@ test("mobile controls, content refresh, saved withdrawal and system theme work i
   const mobileCard = page.locator('[data-item-id="fixture-a"]');
   await expect(mobileCard.locator("header time")).toBeVisible();
   const rowBounds = await mobileCard.boundingBox();
-  const slotBounds = await mobileCard.locator("..").boundingBox();
-  assert.ok(rowBounds && slotBounds && Math.abs(rowBounds.x - slotBounds.x) < 1, "phone cards use the full row without a separate time column");
+  assert.ok(rowBounds && rowBounds.x === 0 && rowBounds.width === 390, "phone cards use the full row, edge to edge, without a separate time column");
   await page.getByRole("button", { name: "收藏", exact: true }).click();
   assert.deepEqual(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("amp-starred-items")!)[0]).sort()), ["id", "savedAt", "type"]);
   await page.getByRole("button", { name: /^收起/ }).filter({ visible: true }).click();
@@ -695,10 +694,10 @@ test("mobile controls, content refresh, saved withdrawal and system theme work i
   await expect(picture).toBeFocused();
   await page.route("**/og/posters/fixture-a.png", (route) => route.fulfill({ status: 503, body: "unavailable" }));
   await page.mouse.wheel(0, -500);
-  await readingTools.getByRole("button", { name: "分享", exact: true }).click();
+  await page.getByRole("button", { name: "更多操作", exact: true }).click();
   await page.getByRole("button", { name: "分享图片", exact: true }).click();
   const poster = page.getByRole("dialog", { name: "分享图片" });
-  await expect(poster.getByText("图片暂时无法加载，请重试或分享文章链接。")).toBeVisible();
+  await expect(poster.getByText("图片没读出来。")).toBeVisible();
   await page.unroute("**/og/posters/fixture-a.png");
   await page.route("**/og/posters/fixture-a.png", (route) =>
     route.fulfill({
@@ -722,17 +721,17 @@ test("mobile controls, content refresh, saved withdrawal and system theme work i
   const savedRow = page.locator('[data-saved-row="fixture-a"]');
   await expect(savedRow).toContainText("可核对的矿业动态");
   await expect(savedRow.getByRole("img", { name: "未读" })).toHaveCount(0);
+  // A check that fails keeps the last reading, and there is nothing in it for the reader to do.
   await page.route("**/api/site/items/saved?**", (route) => route.fulfill({ status: 503, contentType: "application/json", body: "{}" }));
+  const missed = page.waitForResponse((response) => response.url().includes("/api/site/items/saved?") && response.status() === 503);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(page.locator("[data-saved-stale]")).toBeVisible();
+  await missed;
   await expect(savedRow).toContainText("可核对的矿业动态");
+  await expect(page.locator("[data-saved-unknown], .foot-line")).toHaveCount(0);
   await page.unroute("**/api/site/items/saved?**");
-  await page.locator("[data-saved-stale]").getByRole("button", { name: "重试", exact: true }).click();
-  await expect(page.locator("[data-saved-stale]")).toHaveCount(0);
-  await expect(savedRow).toContainText("可核对的矿业动态");
   withdrawn = true;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(page.locator('[data-saved-gone="1"]')).toContainText("1 条收藏当前不可查看。");
+  await expect(page.locator('[data-saved-gone="1"]')).toContainText("1 条收藏已经不公开了。");
   await expect(savedRow).toHaveCount(0);
   phase = "theme navigation";
   await page.goto(`${origin}/more`);
@@ -929,7 +928,8 @@ for (const scenario of ["arrivals", "revision check", "reader scroll during chec
     // channel switch's address to its address today (TASK-0906).
     const path = "/all?category=commodity_market&page=4";
     await openQualifiedReader(page, path);
-    await expect(page.getByText("第 4 页 · 共 81 组动态", { exact: true })).toBeVisible();
+    const fourth = page.getByRole("navigation", { name: "分页" }).getByRole("link", { name: "4", exact: true });
+    await expect(fourth).toHaveAttribute("aria-current", "page");
     const link = page.locator('[data-item-id="fixture-a"] h3 a');
     await page.keyboard.press("PageDown");
     await page.waitForTimeout(200);
@@ -980,9 +980,12 @@ for (const scenario of ["arrivals", "revision check", "reader scroll during chec
         { times: 1 },
       );
     }
-    await page.getByRole("button", { name: "返回", exact: true }).click();
+    const before = calls.length;
+    await page.getByRole("link", { name: "返回", exact: true }).click();
     await expect(page).toHaveURL(`${origin}${path}`);
-    await expect(page.getByText("第 4 页 · 共 83 组动态", { exact: true })).toBeVisible();
+    await expect(fourth).toHaveAttribute("aria-current", "page");
+    // The list is read again on the way back, with what has arrived since.
+    await expect.poll(() => calls.slice(before).some((call) => call.startsWith("/api/site/pool?") && call.includes("page=4"))).toBe(true);
     let expectedTop = top;
     if (scenario === "reader scroll during check") {
       await expect(page.getByRole("region", { name: "阅读内容", exact: true })).toHaveAttribute("aria-busy", "true");
@@ -1176,10 +1179,9 @@ test("saved references import/export and partial refresh preserve usable content
       // save, backup and import in one place.
       await page.goto(`${origin}/starred`);
       const row = (id: string) => page.locator(`[data-saved-row="${id}"]`);
-      const staleNote = page.locator("[data-saved-stale]");
+      const said = page.locator("[data-saved-unknown], .foot-line span");
       await expect(row("fixture-a")).toContainText("可核对的矿业动态");
-      await page.getByRole("button", { name: "备份", exact: true }).click();
-      await page.getByLabel("导入收藏文件").setInputFiles({
+      await page.locator("[data-saved-device] input[type=file]").setInputFiles({
         name: "saved.json",
         mimeType: "application/json",
         buffer: Buffer.from(
@@ -1191,28 +1193,33 @@ test("saved references import/export and partial refresh preserve usable content
           }),
         ),
       });
-      await expect(page.getByRole("status").filter({ hasText: "新增收藏 1 条、已读记录 1 条" })).toBeVisible();
+      await expect(said).toContainText("新增追踪和收藏 1 条、已读记录 1 条");
       await expect(row("imported")).toContainText("收藏 imported");
       // The imported read record takes the unread dot off that row; a save never opened keeps its dot.
       await expect(row("fixture-a").getByRole("img", { name: "未读" })).toHaveCount(0);
       await expect(row("imported").getByRole("img", { name: "未读" })).toHaveCount(1);
       const downloadPromise = page.waitForEvent("download");
-      await page.getByRole("button", { name: "导出备份文件" }).click();
+      await page.getByRole("button", { name: "备份", exact: true }).click();
+      await page.getByRole("menuitem", { name: "导出备份", exact: true }).click();
       const download = await downloadPromise;
       const bundle = JSON.parse(readFileSync((await download.path())!, "utf8"));
       assert.equal(bundle.starred.length, 102);
       assert.deepEqual(bundle.read, ["fixture-a"]);
       assert.ok(!JSON.stringify(bundle).includes("不能导入正文副本"));
       assert.deepEqual(Object.keys(bundle.starred[0]).sort(), ["id", "savedAt", "type"]);
+      await expect(said).toHaveText("已导出");
+      await expect(said).toHaveCount(0, { timeout: 10_000 });
       mode = "partial";
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-      await expect(staleNote).toContainText("部分收藏暂时无法更新");
       await expect(row("fixture-a")).toHaveCount(0);
       await expect(page.locator('[data-saved-gone="1"]')).toBeVisible();
       await expect(row("saved100")).toContainText("收藏 saved100");
+      await expect(said).toHaveCount(0);
       mode = "failed";
+      const failed = page.waitForResponse((response) => response.url().includes("/api/site/items/saved?") && response.status() === 503);
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-      await expect(staleNote).toContainText("部分收藏暂时无法更新");
+      await failed;
+      await expect(said).toHaveCount(0);
       await expect(row("fixture-a"), "a failed check does not bring back what was withdrawn").toHaveCount(0);
       await expect(row("saved100")).toContainText("收藏 saved100");
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
@@ -1241,13 +1248,220 @@ test("news search runs alongside its optional policy search, and invalid dates r
     const response = await page.goto(`${origin}/all?from=2026-10-16&to=2026-10-15&mineral=${encodeURIComponent("铜")}`);
     assert.equal(response!.status(), 400);
     await expect(page.getByRole("alert")).toContainText("开始日期不能晚于结束日期");
-    await expect(page.getByLabel("开始日期")).toHaveValue("2026-10-16");
-    await expect(page.getByLabel("结束日期")).toHaveValue("2026-10-15");
+    await expect(page.getByLabel("从", { exact: true })).toHaveValue("2026-10-16");
+    await expect(page.getByLabel("到", { exact: true })).toHaveValue("2026-10-15");
     await expect(page.getByRole("combobox", { name: "矿种", exact: true })).toHaveValue("铜");
-    await page.getByLabel("结束日期").fill("2026-10-17");
-    await page.getByRole("button", { name: "应用筛选" }).click();
+    // A day applies as it is chosen, like every other condition.
+    await page.getByLabel("到", { exact: true }).fill("2026-10-17");
     await expect(page.getByRole("heading", { name: "可核对的矿业动态" })).toBeVisible();
     assert.ok(calls.some((url) => url.includes("mineral=%E9%93%9C") && url.includes("to=2026-10-17")));
+  } finally {
+    await context.close();
+  }
+});
+
+/** Everything `pattern` answers waits until the returned function is called. */
+async function hold(page: Page, pattern: RegExp): Promise<() => Promise<void>> {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const wait = async (route: Route) => {
+    await gate;
+    await route.continue().catch(() => {});
+  };
+  await page.route(pattern, wait);
+  return async () => {
+    release();
+    await page.unroute(pattern, wait);
+  };
+}
+/** Its scripts are up. */
+const awake = (page: Page) => page.waitForFunction(() => !("settling" in document.documentElement.dataset));
+const PAGE_DATA = /\.data(?:\?|$)/;
+
+test("what was taken down while the reader was on another page does not come back from memory on Back", { timeout: 30000 }, async (t) => {
+  withdrawn = false;
+  added = false;
+  const context = await browser.newContext({ viewport: { width: 1365, height: 900 }, locale: "zh-CN" });
+  t.after(async () => {
+    withdrawn = false;
+    await context.close();
+  });
+  await isolateBrowser(context, [origin]);
+  const page = await context.newPage();
+  await openQualifiedReader(page);
+  const title = page.getByRole("heading", { name: "可核对的矿业动态" });
+  // Every page asks once as it comes. It has its answer before the next press, and before anything is taken down.
+  const follow = async (link: Locator) => {
+    const answer = page.waitForResponse(`${origin}/api/site/content-version`);
+    await link.click();
+    await answer;
+    await expect(page.getByRole("region", { name: "阅读内容", exact: true })).toHaveAttribute("aria-busy", "false");
+  };
+  await follow(page.getByRole("link", { name: "可核对的矿业动态" }).first());
+  await expect(page).toHaveURL(`${origin}/items/fixture-a`);
+  await expect(title).toBeVisible();
+  await follow(page.locator('header nav a[href="/"]'));
+  await expect(page).toHaveURL(`${origin}/`);
+  withdrawn = true;
+  await checkVersionOnFocus(page, "2", "1");
+  await page.goBack();
+  await expect(page).toHaveURL(`${origin}/items/fixture-a`);
+  await expect(title).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(`${origin}/all`);
+  await expect(title).toHaveCount(0);
+});
+
+test("a page keeps what it shows through every try that fails, and one that never opened goes on saying so", { timeout: 30000 }, async () => {
+  withdrawn = false;
+  added = false;
+  const context = await browser.newContext({ viewport: { width: 1365, height: 900 }, locale: "zh-CN", reducedMotion: "reduce" });
+  try {
+    await isolateBrowser(context, [origin]);
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await openQualifiedReader(page);
+    const title = page.getByRole("heading", { name: "可核对的矿业动态" });
+    const fail = (route: Route) => route.abort("failed");
+    await page.route(PAGE_DATA, fail);
+    const tryAgain = async () => {
+      const failed = page.waitForEvent("requestfailed", (request) => PAGE_DATA.test(request.url()));
+      await page
+        .getByRole("button", { name: "重试" })
+        .or(page.getByRole("link", { name: "重试" }))
+        .click();
+      await failed;
+    };
+    await page.locator('main a[href^="/all?category="]:visible').first().click();
+    await expect(page.getByText("没读到新的，这里还是原来的内容")).toBeVisible();
+    for (let i = 0; i < 3; i++) await tryAgain();
+    await expect(page.getByText("没读到新的，这里还是原来的内容")).toBeVisible();
+    await expect(title).toBeVisible();
+    await page.getByRole("link", { name: "可核对的矿业动态" }).first().click();
+    await expect(page.getByRole("heading", { name: "网络没接上" })).toBeVisible();
+    for (let i = 0; i < 3; i++) await tryAgain();
+    await expect(page.getByRole("heading", { name: "网络没接上" })).toBeVisible();
+    await page.unroute(PAGE_DATA, fail);
+    await page.getByRole("link", { name: "重试" }).click();
+    await expect(title).toBeVisible();
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test("with no network the way back and what the page has itself still open, and only the rest is refused", { timeout: 30000 }, async () => {
+  withdrawn = false;
+  added = false;
+  const context = await browser.newContext({ viewport: { width: 1365, height: 900 }, locale: "zh-CN", reducedMotion: "reduce" });
+  try {
+    await isolateBrowser(context, [origin]);
+    const page = await context.newPage();
+    await openQualifiedReader(page);
+    await page.getByRole("link", { name: "可核对的矿业动态" }).first().click();
+    await expect(page).toHaveURL(`${origin}/items/fixture-a`);
+    await context.setOffline(true);
+    await expect(page.getByText("断网了，这一页还能接着看")).toBeVisible();
+    await page.locator('header nav a[href="/metals"]').click();
+    await expect(page.getByText("断网了，连上网才打得开")).toBeVisible();
+    await expect(page).toHaveURL(`${origin}/items/fixture-a`);
+    await page.goBack();
+    await expect(page).toHaveURL(`${origin}/all`);
+    await expect(page.getByRole("heading", { name: "可核对的矿业动态" })).toBeVisible();
+    await expect(page.getByText("断网了，这一页还能接着看")).toBeVisible();
+    await context.setOffline(false);
+    await page.goto(`${origin}/agent`);
+    await awake(page);
+    await context.setOffline(true);
+    await expect(page.getByText("断网了，这一页还能接着看")).toBeVisible();
+    await page.getByRole("button", { name: "智利", exact: true }).click();
+    await expect(page).toHaveURL(/country=CL/);
+  } finally {
+    await context.close();
+  }
+});
+
+test("a page put back by the browser on its way out lights its own section, and that section pressed stays on it", { timeout: 30000 }, async () => {
+  withdrawn = false;
+  added = false;
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "zh-CN", reducedMotion: "reduce" });
+  try {
+    await isolateBrowser(context, [origin]);
+    const page = await context.newPage();
+    await openQualifiedReader(page);
+    const tabs = page.getByRole("navigation", { name: "底部导航" });
+    const lit = tabs.locator("a[aria-current]");
+    await hold(page, /\/policies\.data/);
+    const leave = async () => {
+      await tabs.getByRole("link", { name: "法律法规" }).click();
+      await expect(lit).toHaveText("法律法规");
+    };
+    await leave();
+    // As it comes out of the back-forward cache: the way it was on is still open.
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    await expect(lit).toHaveText("资讯");
+    await expect(page.locator("[data-going]")).toHaveCount(0);
+    await tabs.getByRole("link", { name: "资讯" }).click();
+    await expect(lit).toHaveText("资讯");
+    // Pressed while the other is on its way, it takes that back.
+    await leave();
+    await tabs.getByRole("link", { name: "资讯" }).click();
+    await expect(lit).toHaveText("资讯");
+  } finally {
+    await context.close();
+  }
+});
+
+test("the header's search keeps what is being typed when the scripts start and when an answer comes", { timeout: 30000 }, async () => {
+  withdrawn = false;
+  added = false;
+  const context = await browser.newContext({ viewport: { width: 1365, height: 900 }, locale: "zh-CN", reducedMotion: "reduce" });
+  try {
+    await isolateBrowser(context, [origin]);
+    const page = await context.newPage();
+    const start = await hold(page, /\/assets\/.*\.js/);
+    await page.goto(`${origin}/all`, { waitUntil: "commit" });
+    const field = page.locator("#header-search");
+    await field.click();
+    await page.keyboard.type("铜矿");
+    await start();
+    await awake(page);
+    await expect(field).toHaveValue("铜矿");
+    const answer = await hold(page, PAGE_DATA);
+    await field.press("Enter");
+    await field.focus();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" 智利");
+    await answer();
+    await expect(page).toHaveURL(/q=/);
+    await expect(field).toHaveValue("铜矿 智利");
+  } finally {
+    await context.close();
+  }
+});
+
+test("phone search takes what was typed while it was on its way, and says when it cannot come", { timeout: 30000 }, async () => {
+  withdrawn = false;
+  added = false;
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "zh-CN", reducedMotion: "reduce" });
+  try {
+    await isolateBrowser(context, [origin]);
+    const page = await context.newPage();
+    const layer = /\/assets\/panel-.*\.js/;
+    const fail = (route: Route) => route.abort("failed");
+    await page.route(layer, fail);
+    await page.goto(origin);
+    await page.getByRole("link", { name: "搜索", exact: true }).click();
+    await expect(page.getByText("搜索没读出来。")).toBeVisible();
+    await page.unroute(layer, fail);
+    const come = await hold(page, layer);
+    await page.getByRole("button", { name: "重试" }).click();
+    await page.keyboard.type("copper");
+    await come();
+    await expect(page.getByRole("dialog", { name: "搜索", exact: true }).getByRole("searchbox")).toHaveValue("copper");
   } finally {
     await context.close();
   }
@@ -1315,10 +1529,10 @@ test("phone navigation retries independently of search and removes earlier hot l
     await page.goto(origin);
     await page.getByRole("link", { name: "搜索", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "搜索", exact: true });
-    await expect(dialog.getByText("主题与热点暂时无法读取。", { exact: false })).toBeVisible();
+    await expect(dialog.getByText("主题和热点没读出来。", { exact: false })).toBeVisible();
     await expect(dialog.getByRole("searchbox")).toBeEditable();
     searchNavigationMode = "ready";
-    await dialog.getByRole("button", { name: "重试导航" }).click();
+    await dialog.getByRole("button", { name: "重试" }).click();
     await expect(dialog.getByRole("link", { name: "合成矿企主题" })).toHaveAttribute("href", "/topics/synthetic-mine");
     await expect(dialog.getByRole("link", { name: /已确认的矿业热点/ })).toHaveAttribute("href", "/story/synthetic-story");
     await page.keyboard.press("Escape");
@@ -1440,32 +1654,31 @@ test("phone feed scope and sheet preserve mining filters and close on desktop re
     await narrowed("全球").click();
     const sheet = page.getByRole("dialog", { name: "筛选", exact: true });
     const country = sheet.getByRole("combobox", { name: "国家 / 地区" });
-    await expect(sheet.getByText("按事件或影响地区 · 数字为已识别资讯数")).toBeVisible();
     // A choice applies as it is made, here before the list of countries has come.
-    await country.selectOption("none");
+    await country.selectOption("other");
     await expect(sheet).not.toBeVisible();
-    await expect(page).toHaveURL(/jurisdiction=none/);
+    await expect(page).toHaveURL(/jurisdiction=other/);
     filterPhase = "combine category and source";
-    await narrowed("未限定国家").click();
+    await narrowed("其他").click();
     releaseChoices();
-    await expect(country).toHaveValue("none");
+    await expect(country).toHaveValue("other");
     await sheet.getByRole("link", { name: "项目建设", exact: true }).click();
     await expect(page).toHaveURL(/category=project_development/);
     await expect(sheet).not.toBeVisible();
-    assert.equal(new URL(page.url()).searchParams.get("jurisdiction"), "none");
+    assert.equal(new URL(page.url()).searchParams.get("jurisdiction"), "other");
     // The source-scope switch is gone (TASK-0587, Owner 2026-11-07: aggregated news needs no “一手来源” filter).
-    await narrowed("未限定国家 · 项目建设").click();
+    await narrowed("其他 · 项目建设").click();
     await expect(sheet.getByRole("link", { name: "项目建设", exact: true })).toHaveAttribute("aria-current", "true");
     await expect(sheet.getByRole("link", { name: "一手来源", exact: true })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(sheet).not.toBeVisible();
     assert.equal(new URL(page.url()).searchParams.get("category"), "project_development");
     filterPhase = "remove category";
-    await narrowed("未限定国家 · 项目建设").click();
+    await narrowed("其他 · 项目建设").click();
     await sheet.getByRole("link", { name: "全部分类", exact: true }).click();
     await expect(page).not.toHaveURL(/category=/);
-    assert.equal(new URL(page.url()).searchParams.get("jurisdiction"), "none");
-    await narrowed("未限定国家").click();
+    assert.equal(new URL(page.url()).searchParams.get("jurisdiction"), "other");
+    await narrowed("其他").click();
     await sheet.getByRole("link", { name: "项目建设", exact: true }).click();
     await expect(page).toHaveURL(/category=project_development/);
     await expect(sheet).not.toBeVisible();
@@ -1476,9 +1689,9 @@ test("phone feed scope and sheet preserve mining filters and close on desktop re
       "aria-current",
       "page",
     );
-    await narrowed("未限定国家 · 项目建设").click();
-    await sheet.getByText("来源、矿种与日期筛选", { exact: true }).click();
-    await expect(sheet.getByLabel("开始日期")).toBeVisible();
+    await narrowed("其他 · 项目建设").click();
+    await sheet.getByRole("button", { name: "来源、矿种与日期", exact: true }).click();
+    await expect(sheet.getByLabel("从", { exact: true })).toBeVisible();
     filterPhase = "resize to desktop";
     await page.setViewportSize({ width: 1440, height: 900 });
     await expect(sheet).not.toBeVisible();
@@ -1505,7 +1718,7 @@ test("phone feed scope and sheet preserve mining filters and close on desktop re
     filterPhase = "desktop category";
     await categories.getByRole("link", { name: "政策监管", exact: true }).click();
     await expect(page).toHaveURL(/category=policy_regulation/);
-    assert.equal(new URL(page.url()).searchParams.get("jurisdiction"), "none");
+    assert.equal(new URL(page.url()).searchParams.get("jurisdiction"), "other");
     filterPhase = "old first-party link";
     // An old link with ?channel=firstParty still opens the list (the condition is simply not applied).
     const old = await page.goto(`${origin}/all?channel=firstParty`);
@@ -1702,7 +1915,7 @@ test("historical background keeps original dates and links separate from story c
       const panel = page.locator("#event-background");
       await expect(panel).toBeVisible();
       await expect(panel.getByRole("link", { name: "已核对的旧项目报道" })).toHaveAttribute("href", "/items/history-dated");
-      await expect(panel.getByRole("link", { name: "核对原文", exact: true }).first()).toHaveAttribute("href", "https://example.invalid/history");
+      await expect(panel.getByRole("link", { name: "打开原文", exact: true }).first()).toHaveAttribute("href", "https://example.invalid/history");
       await expect(panel).toContainText("2021年3月2日");
       await expect(panel).toContainText("原文日期待核实");
       await expect(panel).not.toContainText("00:00");
@@ -1738,9 +1951,9 @@ test("phone page bars return through reading history and fall back to the parent
     await row.getByRole("link", { name: "Agent 接入", exact: true }).click();
     await expect(page).toHaveURL(`${origin}/agent`);
     // The Agent page is a document of the rewritten reader (TASK-1011); its own bar goes back to where the reader was.
-    await expect(bar.getByRole("button", { name: "返回", exact: true })).toBeVisible();
+    await expect(bar.getByRole("link", { name: "返回", exact: true })).toBeVisible();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-    await bar.getByRole("button", { name: "返回", exact: true }).click();
+    await bar.getByRole("link", { name: "返回", exact: true }).click();
     await expect(page).toHaveURL(`${origin}/starred`);
     await page.goto(`${origin}/agent`);
     await expect(bar.getByRole("link", { name: "首页", exact: true })).toHaveAttribute("href", "/");
@@ -1807,7 +2020,8 @@ test("report reading groups preserve filters, source links, unread members and r
       const allSources = page.getByRole("button", { name: "2 篇报道", exact: true });
       await allSources.focus();
       await page.keyboard.press("Enter");
-      await expect(page.getByRole("link", { name: "同源补充报道", exact: true })).toBeVisible();
+      const otherReport = page.getByRole("link", { name: /^同源补充报道/ });
+      await expect(otherReport).toBeVisible();
       const allCall = new URL(
         calls
           .slice(start)
@@ -1821,7 +2035,7 @@ test("report reading groups preserve filters, source links, unread members and r
       await expect(page.getByRole("link", { name: "打开原文", exact: true })).toHaveAttribute("href", "https://example.invalid/fixture-c");
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await page.screenshot({ path: `.verify/report-reading-${width}.png` });
-      await page.getByRole("link", { name: "同源补充报道", exact: true }).click();
+      await otherReport.click();
       // The list has save buttons too: press the article's own, once it is open and running (the rewritten article
       // page is a whole document load, TASK-0904).
       await page.waitForURL(/\/items\//, { waitUntil: "networkidle" });

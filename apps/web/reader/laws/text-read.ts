@@ -1,10 +1,11 @@
 // Reading the full text on from where the page opened (TASK-1071): the browser asks the site's own reading answers for
 // the rest of a language, for another language, and for the comparison with another copy. An answer about anything but
 // the copy on the page means the document has moved on: the page is then read again as a whole.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useRevalidator } from "react-router";
 import { siteShapes } from "../lib/shapes.ts";
 import { apiFetch } from "../../shared/http.ts";
+import { useEntryState } from "../lib/entry-state.ts";
 import { changesOf, type LawText, pageOf, type TextBlock, type TextChanges, type TextLanguage, type TextPage } from "./text-model.ts";
 
 export interface Stream {
@@ -60,16 +61,29 @@ async function startOf(policy: string, language: TextLanguage, signal: AbortSign
   return reading.next_cursor;
 }
 
-/** The languages of one document as far as they are read, and `read`, which reads one of them on, to its end where it can. */
-export function useStreams(text: LawText | null): { streamOf: (id: string) => Stream; read: (language: TextLanguage) => Promise<Stream> } {
-  const [streams, setStreams] = useState<Readonly<Record<string, Stream>>>(() =>
+export interface Streams {
+  streamOf: (id: string) => Stream;
+  /** Reads a language on from where it stands, to its end where it can. */
+  read: (language: TextLanguage) => void;
+  /**
+   * The same, and answers with what is here once `there` holds of it, or once there is no more to come; null where it
+   * could not be read. A text is read past its usual stop for this.
+   */
+  reach: (language: TextLanguage, there: (rows: readonly TextBlock[]) => boolean) => Promise<readonly TextBlock[] | null>;
+}
+
+/** The languages of one document as far as they are read; one who comes back to the page finds them as they were. */
+export function useStreams(text: LawText | null): Streams {
+  const [streams, setStreams] = useEntryState<Readonly<Record<string, Stream>>>(
+    `text|${text?.languages.map(({ revision }) => revision).join("|")}`,
     text?.first
       ? { [text.shown]: { rows: text.first.blocks, total: text.first.total, next: text.first.next, excerpt: text.first.excerpt, state: "ready" } }
       : {},
   );
   // What the last page left, also for a reader who asks again before the page is drawn anew.
   const latest = useRef(streams);
-  const running = useRef(new Map<string, Promise<Stream>>());
+  const running = useRef(new Set<string>());
+  const waiting = useRef<Array<{ id: string; there: (rows: readonly TextBlock[]) => boolean; tell: (rows: readonly TextBlock[] | null) => void }>>([]);
   const leaving = useRef<AbortController | null>(null);
   const { revalidate } = useRevalidator();
   const readAgain = useRef(false);
@@ -77,6 +91,7 @@ export function useStreams(text: LawText | null): { streamOf: (id: string) => St
     () => () => {
       leaving.current?.abort();
       leaving.current = null;
+      running.current.clear();
     },
     [],
   );
@@ -85,40 +100,58 @@ export function useStreams(text: LawText | null): { streamOf: (id: string) => St
     setStreams(latest.current);
     return stream;
   };
-  const run = async (language: TextLanguage, signal: AbortSignal): Promise<Stream> => {
-    if (!text) return UNREAD;
-    let stream = latest.current[language.id] ?? UNREAD;
+  /** Tells those whose wait is over, and answers whether anyone still waits for more of it. */
+  const answer = (id: string, { rows, state }: Stream): boolean => {
+    waiting.current = waiting.current.filter((one) => {
+      const there = one.id === id && one.there(rows);
+      if (one.id !== id || (state === "busy" && !there)) return true;
+      one.tell(state === "failed" && !there ? null : rows);
+      return false;
+    });
+    return waiting.current.some((one) => one.id === id);
+  };
+  const run = async (language: TextLanguage, signal: AbortSignal): Promise<void> => {
+    if (!text) return;
+    const { id } = language;
+    let stream = put(id, { ...(latest.current[id] ?? UNREAD), state: "busy" });
     const from = stream.rows.length;
-    if (from && !stream.next) return stream;
-    stream = put(language.id, { ...stream, state: "busy" });
     try {
       let cursor = stream.next ?? (text.older ? await startOf(text.policy, language, signal) : null);
       do {
         const { blocks, ...page } = await readPage(text.policy, language, cursor, signal);
         cursor = page.next;
         const rows = [...stream.rows, ...blocks];
-        stream = put(language.id, { ...page, rows, state: cursor && rows.length - from < AT_ONCE ? "busy" : "ready" });
+        const sought = answer(id, { ...page, rows, state: "busy" });
+        stream = put(id, { ...page, rows, state: cursor && (sought || rows.length - from < AT_ONCE) ? "busy" : "ready" });
       } while (stream.state === "busy");
     } catch (error) {
-      if (signal.aborted) return stream;
-      stream = put(language.id, { ...stream, state: "failed" });
+      if (signal.aborted) return;
+      stream = put(id, { ...stream, state: "failed" });
       if (error instanceof MovedOn && !readAgain.current) {
         readAgain.current = true;
         void revalidate();
       }
     }
-    return stream;
+    running.current.delete(id);
+    answer(id, stream);
+  };
+  const read = (language: TextLanguage) => {
+    const { rows, next } = latest.current[language.id] ?? UNREAD;
+    if (running.current.has(language.id) || (rows.length && !next)) return;
+    leaving.current ??= new AbortController();
+    running.current.add(language.id);
+    void run(language, leaving.current.signal);
   };
   return {
     streamOf: (id) => streams[id] ?? UNREAD,
-    read: (language) => {
-      const started = running.current.get(language.id);
-      if (started) return started;
-      leaving.current ??= new AbortController();
-      const going = run(language, leaving.current.signal).finally(() => running.current.delete(language.id));
-      running.current.set(language.id, going);
-      return going;
-    },
+    read,
+    reach: (language, there) =>
+      new Promise((tell) => {
+        const { rows, next } = latest.current[language.id] ?? UNREAD;
+        if (there(rows) || (rows.length && !next)) return tell(rows);
+        waiting.current.push({ id: language.id, there, tell });
+        read(language);
+      }),
   };
 }
 

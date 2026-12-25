@@ -43,14 +43,25 @@ const cards = [...timelines.first.cards, ...timelines.second.cards];
 const QUIET = "2026-12-07",
   BUSY = "2026-12-06";
 const NOW = beijingDate(new Date());
-const state = { today: QUIET, picks: "some" as "some" | "waiting" | "unknown", failing: new Set<string>() };
+const state = { today: QUIET, picks: "some" as "some" | "waiting" | "unknown", newer: 0, failing: new Set<string>() };
 const moved = (day: string) => addDays(day, daysBetween(state.today, NOW));
 const reads: string[] = [];
 afterEach(() => {
   state.today = QUIET;
   state.picks = "some";
+  state.newer = 0;
   state.failing.clear();
 });
+
+/** The first page after `state.newer` more were picked, each scoring higher than all before it. */
+function arrived(page: z.infer<typeof V3Timeline>): z.infer<typeof V3Timeline> {
+  const like = page.cards.find((card) => card.item.id === id(6))!;
+  const added = Array.from({ length: state.newer }, (_, i) => {
+    const at = `${BUSY}T10:0${i}:00.000Z`;
+    return { ...like, key: `newer-${i}`, anchor_at: at, item: { ...like.item, id: `newer-${i}`, title: `新入选 ${i}`, score: 97 + i, timeline_at: at } };
+  });
+  return { ...page, cards: [...added.reverse(), ...page.cards], day_counts: { ...page.day_counts, [BUSY]: page.day_counts[BUSY]! + state.newer } };
+}
 
 const api = createServer((req, res) => {
   const { pathname: path, searchParams: query } = new URL(req.url!, "http://fixture");
@@ -69,11 +80,12 @@ const api = createServer((req, res) => {
   };
   if (state.failing.has(path)) return send({ code: "internal" }, 500);
   if (path === "/api/site/meta") return send({ changelogVersion: null, filings: { icp: null, publicSecurity: null, newsLicense: null } });
-  if (path === "/api/site/content-version") return send({ version: "1", withdrawalVersion: "1" });
+  if (path === "/api/site/content-version") return send({ version: String(1 + state.newer), withdrawalVersion: "1" });
   if (path === "/api/v3/timeline") {
     if (state.picks !== "some") return send({ ...(waiting[path] as z.infer<typeof V3Timeline>), featured_started: state.picks === "unknown" ? null : false });
     const category = query.get("category");
-    return send(timelines[query.get("cursor") ? "second" : category === "capital_ma" ? "category" : category ? "empty" : "first"]);
+    const asked = query.get("cursor") ? "second" : category === "capital_ma" ? "category" : category ? "empty" : "first";
+    return send(asked === "first" ? arrived(timelines.first) : timelines[asked]);
   }
   if (path === "/api/v3/feed") return send(query.get("jurisdiction") ? side[`${path}?jurisdiction=AR`] : waiting[path]);
   if (path === "/api/v3/news-map") return send(side[`${path}?window=${query.get("window")}`]);
@@ -290,16 +302,68 @@ test("coming back finds the list as it was left: what was read is marked, what w
   await onScreen(1440, {}, async (page) => {
     await open(page, "/");
     await page.getByRole("button", { name: `摘要：${title(14)}` }).click();
-    await page.getByRole("link", { name: title(8), exact: true }).click();
+    const row = page.locator(`li[data-item-id=${id(8)}]`);
+    // Until the report is there the row is as it was: what has been read is marked when the reader is back.
+    let arrive = () => {};
+    const article = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    await page.route("**/items/**", async (route) => {
+      await article;
+      await route.fallback();
+    });
+    await page.getByRole("link", { name: title(8), exact: true }).click({ noWaitAfter: true });
+    await expect(row.locator("[data-going]")).toHaveCount(1);
+    await expect(row.locator(".ev-facts")).not.toContainText("已读");
+    arrive();
     await page.waitForURL(`**/items/${id(8)}`);
     await page.goBack();
-    const row = page.locator(`li[data-item-id=${id(8)}]`);
     await expect(row.locator(".ev-facts")).toContainText("已读");
     await expect(page.getByRole("button", { name: `摘要：${title(14)}` })).toHaveAttribute("aria-expanded", "true");
     await page.getByRole("switch", { name: "只看未读" }).click();
     await expect(row).toHaveCount(0);
+    await expect(page.locator(".swap-old")).toHaveCount(0); // the day's figure has turned into the new one
     const first = (await outline(page)).days[0]!;
     assert.deepEqual([first.day, first.rows], [`昨天 ${dayLabel(moved(BUSY), NOW, false)} · 3 件`, [rowOf(2, 7), rowOf(3, 6), rowOf(4, 2)]]);
+  });
+});
+
+test("what leads the page stays while it is there to be read; what scores higher stands in its day, or leads once the reader asks for what is new", async () => {
+  await onScreen(390, PHONE, async (page) => {
+    const checked = page.waitForResponse((response) => response.url().endsWith("/api/site/content-version"));
+    await open(page, "/");
+    await checked;
+    const lead = page.locator("h1");
+    const look = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    const led = await lead.innerText();
+    state.newer = 1;
+    await look();
+    await expect(page.locator("li[data-item-id=newer-0]")).toHaveCount(1);
+    assert.equal(await lead.innerText(), led);
+    await page.evaluate(() => window.scrollTo(0, 900));
+    state.newer = 2;
+    await look();
+    // What is there makes room from where it then stands: the page has gone up while the news was read.
+    await page.route("**/*.data*", async (route) => {
+      await page.waitForFunction(() => window.scrollY === 0);
+      await page.evaluate(() => {
+        const top = (el: Element) => el.getBoundingClientRect().top;
+        const were = new Map([...document.querySelectorAll<HTMLElement>("[data-glide]")].map((el) => [el.dataset.glide, top(el)]));
+        const { animate } = Element.prototype;
+        Element.prototype.animate = function (this: HTMLElement, ...[frames, options]: Parameters<typeof animate>) {
+          const from = (frames as Keyframe[])[0]?.transform?.toString().match(/^translate\(\S+ (\S+)px\)$/)?.[1];
+          const was = were.get(this.dataset?.glide);
+          if ((options as KeyframeAnimationOptions).id === "glide" && from && was !== undefined)
+            document.body.dataset.off = `${document.body.dataset.off ?? ""} ${Math.abs(Math.round(top(this) + Number(from) - was))}`;
+          return animate.call(this, frames, options);
+        };
+      });
+      await route.continue();
+    });
+    await page.getByRole("button", { name: "有新资讯" }).click();
+    await expect(lead).toHaveText("新入选 1");
+    await expect(page.locator("li[data-item-id=newer-0]")).toHaveCount(1);
+    await expect(page.locator("body")).toHaveAttribute("data-off", /^( [01])+$/);
   });
 });
 
@@ -579,6 +643,31 @@ test("a day folded away from part-way down keeps its name where it was, and the 
     });
 });
 
+test("older days that were not read: a press on 重试 is answered at once, also while the page is trying again by itself", async () => {
+  await onScreen(390, PHONE, async (page) => {
+    await open(page, "/");
+    state.failing.add("/api/v3/timeline");
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const retry = page.getByRole("button", { name: "重试" });
+    await expect(retry).toHaveAttribute("aria-busy", "false");
+    state.failing.clear();
+    let answer = () => {};
+    const slow = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route("**/api/v3/timeline?*", async (route) => {
+      await slow;
+      await route.continue();
+    });
+    await page.waitForRequest("**/api/v3/timeline?*");
+    await expect(retry).toHaveAttribute("aria-busy", "false");
+    await retry.tap();
+    await expect(page.getByRole("button", { name: "正在加载" })).toHaveAttribute("aria-busy", "true");
+    answer();
+    await expect(page.getByText(END)).toBeVisible();
+  });
+});
+
 test("five sections, 追踪 and the menu; the news is named once and switched inside (TASK-0946)", { timeout: 60_000 }, async () => {
   /** The navigation as a reader finds it: what is shown, where it leads and what is lit. */
   const shell = (page: Page) =>
@@ -634,7 +723,7 @@ test("five sections, 追踪 and the menu; the news is named once and switched in
     await toggle.click();
     await page.waitForFunction((theme) => document.documentElement.dataset.theme === theme, label === "切换到深色" ? "dark" : "light");
     await page.keyboard.press("Escape");
-    assert.equal(await menu.getAttribute("open"), null, "Escape closes the menu");
+    await expect(menu, "Escape closes the menu").not.toHaveAttribute("open");
     // 全部 keeps 资讯 lit and moves the switch; English names everything in English and stays under /en.
     await ready(page, "/all");
     const all = await shell(page);

@@ -108,7 +108,8 @@ test("about refreshes while visible, resumes on focus and recovers from honest f
   // The rewritten page (TASK-0942): the number of sources is the first of the four figures; the latest picks and the
   // names of the sources followed have a card each.
   const about = page.locator("[data-about]"),
-    source = about.locator('[data-figure="sources"] [data-figure-value]'),
+    // A figure on its way out stands beside the new one for a moment, which the stopped clock can make a long one.
+    source = about.locator('[data-figure="sources"] :not([aria-hidden]) > [data-figure-value]'),
     tracked = about.locator("[data-about-tracking]");
   await expect(source).toHaveText("1");
   count = 2;
@@ -136,9 +137,20 @@ test("about refreshes while visible, resumes on focus and recovers from honest f
   await expect(source).toHaveText("4");
   await page.setViewportSize({ width: 1440, height: 1000 });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-  // An honest failure: no figure, no source name and no pick is left standing; the reader is told and can retry.
+  // One reading that fails takes nothing away: the figures of a moment ago stand, and nothing is said.
   unavailable = true;
+  const calls = statsCalls;
   await page.clock.fastForward(30_001);
+  // The page asks a second time only once it has taken in the first failure.
+  await expect
+    .poll(async () => {
+      await page.clock.fastForward(7_000);
+      return statsCalls;
+    })
+    .toBeGreaterThan(calls + 1);
+  await expect(source).toHaveText("4");
+  // Still failing minutes later, honestly: no figure, no source name and no pick is left; the reader is told and can retry.
+  await page.clock.fastForward(5 * 60_000);
   const failed = about.locator("[data-about-unavailable]");
   await expect(failed).toBeVisible();
   await expect(failed).toHaveAttribute("role", "status");
@@ -148,7 +160,7 @@ test("about refreshes while visible, resumes on focus and recovers from honest f
   // An empty site: zeros as published, and no made-up source names or picks.
   unavailable = false;
   count = 0;
-  await failed.getByRole("button", { name: "重试", exact: true }).click();
+  await failed.getByRole("link", { name: "重试", exact: true }).click();
   await expect(failed).toHaveCount(0);
   await expect(source).toHaveText("0");
   await expect(about.locator("[data-about-picks]"), "no picks are made up for an empty site").toHaveCount(0);

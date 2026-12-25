@@ -9,14 +9,15 @@ import { Matches, RuleBook } from "../laws/book.tsx";
 import { useStillTrue } from "../laws/frame.tsx";
 import { held } from "../lib/held.ts";
 import { block, page } from "../laws/read.server.ts";
-import { Coverage, NotRead } from "../laws/common.tsx";
+import { Coverage, ListBody, NotRead } from "../laws/common.tsx";
 import { provinceOf } from "../laws/lists.ts";
 import { LawSearch } from "../laws/search.tsx";
-import { LawsTop, useAsked } from "../laws/top.tsx";
+import { LawsTop, ListError, useNarrowed } from "../laws/top.tsx";
 import { LawViewProvider } from "../laws/view.tsx";
 import { lawWords } from "../laws/words.ts";
 import { readSite } from "../lib/api.server.ts";
 import { pageMeta, siteAddress } from "../lib/meta.ts";
+import { useMending } from "../shell/Offline.tsx";
 import type { Route } from "./+types/rules";
 import "../styles/laws.css";
 
@@ -27,6 +28,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const read = await block(readSite(request, RULE_SETS, held(V3LawRuleSets), { ...filters }));
   return page(
     {
+      filters,
       rules: read && {
         sets: read.items,
         nationwide: read.nationwide,
@@ -61,13 +63,12 @@ export function meta({ loaderData, location }: Route.MetaArgs) {
 }
 
 export default function RuleSets({ loaderData }: Route.ComponentProps) {
-  const { pathname, search } = useLocation();
-  const locale = localeOf(pathname);
+  const locale = localeOf(useLocation().pathname);
   const words = lawWords(locale);
-  const { rules, places, today, version } = loaderData;
-  const filters = filtersOf("rules", new URLSearchParams(search));
+  const { filters, rules, places, today, version } = loaderData;
   useStillTrue(`${RULE_SETS}?${new URLSearchParams({ ...filters })}`, version);
-  const { pending } = useAsked("rules");
+  const { pending } = useNarrowed("rules");
+  useMending(!rules);
   return (
     <LawViewProvider locale={locale} today={today}>
       <div className="pb-6 [--phone-bar-offset:48px] lg:[--phone-bar-offset:0px]">
@@ -76,7 +77,7 @@ export default function RuleSets({ loaderData }: Route.ComponentProps) {
         <div className="flex pb-7 pt-3.5 lg:pb-8 lg:pt-5">
           <LawSearch list="rules" label={words.searchRules} longest={60} found={filters.q && rules?.matches ? words.found(filters.q, rules.total) : null} />
         </div>
-        <div className={`transition-opacity duration-200 ${pending ? "opacity-50" : ""}`}>
+        <ListBody id={`${version} ${JSON.stringify(filters)}`} pending={pending}>
           {!rules ? (
             <NotRead title={words.setsPageFailed} list="documents" filters={filters} />
           ) : filters.q && rules.matches ? (
@@ -84,9 +85,13 @@ export default function RuleSets({ loaderData }: Route.ComponentProps) {
           ) : (
             <RuleBook sets={rules.sets} nationwide={rules.nationwide} province={provinceOf(places, filters.jurisdiction, locale === "en")} filters={filters} />
           )}
-        </div>
+        </ListBody>
         <div className="mt-4">{rules && <Coverage coverage={rules.coverage} />}</div>
       </div>
     </LawViewProvider>
   );
+}
+
+export function ErrorBoundary() {
+  return <ListError list="rules" />;
 }

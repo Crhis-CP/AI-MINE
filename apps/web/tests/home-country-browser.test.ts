@@ -241,7 +241,7 @@ test("a device in Argentina finds Argentina's newest right under what leads the 
     release();
     const own = block(page, "AR");
     await expect(own.getByRole("heading", { level: 2 })).toHaveText("和阿根廷有关");
-    await expect(own.getByText("近 7 天 12 条 · 按你设备的时区选的，可以换。")).toBeVisible();
+    await expect(own.getByText("近 7 天 12 条 · 按你的时区选的")).toBeVisible();
     // The room was kept; short titles need a little less of it.
     const after = (await list.boundingBox())!.y;
     assert.ok(after <= before && before - after < 60, `the list went from ${before} to ${after}`);
@@ -276,7 +276,7 @@ test("the reader's own choice replaces the guess and is kept; no country is a ch
   await expect(block(page, "CN").getByRole("heading")).toHaveText("和中国有关");
   await expect(block(page, "CN").getByRole("listitem")).toHaveCount(3); // one more than two opens nothing
   await expect(choice).toBeFocused();
-  await expect(page.getByText("按你设备的时区选的，可以换。")).toHaveCount(0); // it is the reader's choice now
+  await expect(page.getByText("按你的时区选的")).toHaveCount(0); // it is the reader's choice now
   await page.reload();
   await expect(block(page, "CN")).toBeVisible();
   await choice.selectOption("world");
@@ -410,17 +410,19 @@ test("the country list has the most news first, and the provinces of each countr
   argentinaProvince = true;
   const { context, page } = await open("Asia/Tokyo");
   try {
-    const groups = page.locator("[data-country-select]").first().locator("optgroup");
-    await expect(groups).toHaveCount(4);
+    const country = page.locator("[data-country-select]").first();
+    const groups = country.locator("optgroup");
+    await expect(groups).toHaveCount(3);
     assert.deepEqual(
       await groups.evaluateAll((all) => all.map((one) => [(one as HTMLOptGroupElement).label, ...[...one.children].map((option) => option.textContent)])),
       [
         ["国家", "中国（90）", "智利（55）", "阿根廷（40）", "日本（0）"],
         ["中国 · 省区", "新疆维吾尔自治区（8）", "云南省（0）"],
         ["阿根廷 · 省区", "萨尔塔省（2）"],
-        ["其他归属", "国家尚未完全确定", "未限定国家"],
       ],
     );
+    // What belongs to no country is one choice, after all the countries.
+    assert.deepEqual(await country.locator("> option").allTextContents(), ["全球", "其他"]);
   } finally {
     argentinaProvince = false;
     await context.close();

@@ -7,8 +7,8 @@ import { SITE } from "@amp/industry/site";
 import { readerPageHeaders } from "../../shared/api.server.ts";
 import { markRead } from "../lib/local-state.ts";
 import { localeOf, localizedPath } from "../i18n/locale.ts";
-import { useToast } from "../item/tools.tsx";
-import { HeadingActions, MoreSheet, olderIdOf, PhoneActions, type Shared } from "../laws/actions.tsx";
+import { MoreSheet } from "../parts/share.tsx";
+import { HeadingActions, olderIdOf, PhoneActions, type Shared } from "../laws/actions.tsx";
 import {
   Changes,
   ComingUp,
@@ -26,7 +26,7 @@ import {
   Sets,
   Why,
 } from "../laws/document.tsx";
-import { BackBar, LawError, useJump, useStillTrue } from "../laws/frame.tsx";
+import { BackBar, jumpTo, LawError, useStillTrue } from "../laws/frame.tsx";
 import { lawPath } from "../laws/address.ts";
 import { type Brief, blockOf, briefOutline, otherDates, takesComments } from "../laws/model.ts";
 import { held, plain } from "../lib/held.ts";
@@ -137,7 +137,6 @@ function sectionsOf(brief: Brief, text: LawText | "unread" | null, words: LawWor
 function LawBody({ brief, title, base, text }: { brief: Brief; title: string[]; base: string; text: LawText | "unread" | null }) {
   const view = useLawView();
   const { words, to } = view;
-  const [toast, say] = useToast();
   const [more, setMore] = useState(false);
   const url = base + to(lawPath(brief.id));
   const shared = useMemo<Shared>(
@@ -149,13 +148,11 @@ function LawBody({ brief, title, base, text }: { brief: Brief; title: string[]; 
       url,
       original: brief.url,
       outline: briefOutline(brief, words, url, view),
-      say,
     }),
-    [brief, words, url, view, say],
+    [brief, words, url, view],
   );
 
-  const jump = useJump();
-  const readFull = text === null ? undefined : () => jump(TEXT_SECTION);
+  const readFull = text === null ? undefined : () => jumpTo(TEXT_SECTION);
   // On phones the two columns dissolve and `order` puts the sections of both in one reading order (sectionsOf).
   return (
     <div className="pb-6 lg:pb-10">
@@ -185,8 +182,15 @@ function LawBody({ brief, title, base, text }: { brief: Brief; title: string[]; 
         </Beside>
       </div>
       <PhoneActions {...shared} onText={readFull} label={words.tools} />
-      <MoreSheet {...shared} open={more} onClose={() => setMore(false)} sections={sectionsOf(brief, text, words)} onSection={jump} />
-      {toast}
+      <MoreSheet
+        title={shared.title}
+        url={url}
+        outline={shared.outline}
+        open={more}
+        onClose={() => setMore(false)}
+        sections={sectionsOf(brief, text, words)}
+        onSection={jumpTo}
+      />
     </div>
   );
 }

@@ -195,20 +195,21 @@ test("production empty reader, private Host boundary and WCAG smoke", async ({ p
     const reader = await page.goto(`${site.publicOrigin}/all`);
     expect(reader!.status()).toBe(200);
     await pageNonce(reader!);
-    await expect(page.getByText("没有找到相关内容", { exact: true })).toBeVisible();
+    await expect(page.getByText("没有符合这些条件的动态", { exact: true })).toBeVisible();
     const phone = info.project.name === "mobile";
     if (phone) await page.getByRole("link", { name: "搜索", exact: true }).click();
     const search = phone
-      ? page.getByRole("dialog", { name: "搜索", exact: true }).getByRole("searchbox", { name: "搜索标题、摘要与正文" })
-      : page.getByRole("textbox", { name: "搜索标题、摘要与正文" });
+      ? page.getByRole("dialog", { name: "搜索", exact: true }).getByRole("searchbox", { name: "搜索资讯与法规" })
+      : page.getByRole("banner").getByRole("searchbox");
     await search.fill("铜矿");
     await search.press("Enter");
     await expect(page).toHaveURL(/q=/);
     if (phone) await expect(page.getByRole("button", { name: "修改搜索：铜矿", exact: true })).toBeVisible();
     else await expect(page.getByRole("heading", { name: "搜索“铜矿”" })).toBeVisible();
-    await page.getByRole("link", { name: "试试“全文相关”，连正文一起搜" }).click();
-    await expect(page).toHaveURL(/tab=relevance/);
-    assert(site.calls.some((c) => c.role === "public" && new URL(c.path, site.publicOrigin).searchParams.get("q") === "铜矿"));
+    // Words that no title or summary has are looked for in the texts before it is said that there is nothing.
+    await expect(page.getByText("没有找到“铜矿”", { exact: true })).toBeVisible();
+    const searches = site.calls.filter((c) => c.role === "public").map((c) => new URL(c.path, site.publicOrigin).searchParams);
+    assert(searches.some((asked) => asked.get("q") === "铜矿" && asked.get("tab") === "relevance"));
     await audit("public-empty-search");
     expect(violations).toEqual([]);
     const before = site.calls.filter((c) => c.role === "private").length;

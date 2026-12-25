@@ -4,6 +4,7 @@
 import { AGENT_BRIEF_MAX, AGENT_METAL_CODES, AGENT_METALS, type AgentMetal, briefPath } from "@amp/contracts/agent-brief";
 import { COUNTRIES } from "@amp/industry/jurisdictions";
 import { fill, type Locale } from "../i18n/locale.ts";
+import { countryName } from "../lib/countries.ts";
 import type { AgentWords } from "./words.ts";
 
 export const TIMES = [7, 8, 12, 18] as const;
@@ -45,10 +46,6 @@ const METAL_EN: Record<AgentMetal, string> = {
   cr: "chromium",
   pgm: "platinum group metals",
 };
-export function countryName(code: string, locale: Locale): string {
-  const row = COUNTRIES.find((c) => c.id === code);
-  return (locale === "en" ? row?.name_en : row?.name_zh) ?? code;
-}
 export function metalName(code: AgentMetal, locale: Locale): string {
   return locale === "en" ? METAL_EN[code] : AGENT_METALS[code];
 }

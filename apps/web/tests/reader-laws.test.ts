@@ -558,6 +558,12 @@ test("with no network the page stays and says so; a read that never reached the 
   await expect(page.getByRole("alert")).toHaveCount(0);
   await lists.getByRole("link", { name: zh.lists.documents }).click();
   await expect(page).toHaveURL(`${web.origin}/policies/all`);
+  // A search that could not go goes by itself once it can.
+  await page.context().setOffline(true);
+  await page.getByRole("searchbox").first().fill("铜");
+  await expect(page.getByRole("alert")).toHaveText(words.offlinePressed);
+  await page.context().setOffline(false);
+  await expect(page).toHaveURL(`${web.origin}/policies/all?q=${encodeURIComponent("铜")}`);
   // The browser takes itself to be online, and nothing arrives all the same.
   await page.route(/\.data(?:\?|$)/, (route) => route.abort());
   await lists.getByRole("link", { name: zh.lists.rules }).click();
@@ -855,6 +861,50 @@ test("what later documents did to one stands at its top, each a way there; what 
   holds(await heading(settled, "/en"), `${en.repealedFrom("Dec 1")}${by!.label}`);
 });
 
+test("another language of the full text keeps the paragraph that is read where it stands; a line the text does not hold says so where it was pressed", async (t) => {
+  t.after(() => laidOver.clear());
+  const id = "demo-policy-royalty",
+    { duties } = await asked(briefOf(id), V3LawBrief);
+  laidOver.set(briefOf(id), { duties: [{ ...duties[0]!, quote: "（演示数据）全文里没有的一句话。" }] });
+  const page = await pageAt(t, PHONE);
+  await page.goto(`${web.origin}/policies/${id}`);
+  const place = () => page.evaluate(() => scrollY);
+  await page.locator("#law-duties button[aria-expanded]").first().tap();
+  const link = page.locator("#law-duties").getByRole("link", { name: zh.inText });
+  await link.evaluate((it) => it.scrollIntoView({ block: "center" }));
+  const stood = await place();
+  await link.tap();
+  await expect(page.locator("#law-duties")).toContainText(zh.quoteNotFound);
+  assert.equal(await place(), stood, "one who asked stays where the question was");
+
+  const views = page.locator(".law-text-bar label"),
+    bar = page.locator(".law-text-bar");
+  // Not yet at the top of the screen, the switch itself stays under the finger.
+  await bar.evaluate((it) => window.scrollBy(0, it.getBoundingClientRect().top - 300));
+  for (const view of [3, 0]) {
+    await views.nth(view).tap();
+    await expect(views.nth(view).locator("input")).toBeChecked();
+    const { y } = (await bar.boundingBox())!;
+    assert.ok(Math.abs(y - 300) < 2, `the switch went from 300 to ${y}`);
+  }
+
+  // The first of them under the row of languages, with the text as far up as it goes.
+  const paragraph = page.locator(
+    `#${await page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      const under = document.querySelector(".law-text-bar")!.getBoundingClientRect().bottom + 20;
+      return [...document.querySelectorAll(".law-text > .law-block")].find((block) => block.getBoundingClientRect().bottom > under)!.id;
+    })}`,
+  );
+  const top = async () => (await paragraph.boundingBox())!.y;
+  for (const view of [1, 0]) {
+    const [was, before] = [await paragraph.textContent(), await top()];
+    await views.nth(view).tap();
+    await expect(paragraph).not.toHaveText(was!);
+    assert.ok(Math.abs((await top()) - before) < 2, `the paragraph went from ${before} to ${await top()}`);
+  }
+});
+
 test("a set of rules names the new documents that are not worked into it yet", async (t) => {
   t.after(() => laidOver.clear());
   const [first] = (await asked("/api/v3/policies/rule-sets", V3LawRuleSets)).items;
@@ -915,6 +965,80 @@ test("a long list opens with its first eight, a press shows the rest, and one wh
   assert.deepEqual(await counts(), [20, 8, 9, 38]);
   await page.getByRole("button", { name: zh.fewer, exact: true }).first().click();
   assert.deepEqual(await counts(), [8, 8, 9, 38]);
+});
+
+test("what stands beside a page goes along with it and is back in its place at the top; what is pressed there moves nothing above it", async (t) => {
+  const page = await pageAt(t, WIDE);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  /** Goes to a place as a wheel does, a part at a time. */
+  const go = (to: number) =>
+    page.evaluate(async (to) => {
+      const frame = () => new Promise(requestAnimationFrame);
+      while (Math.abs(to - window.scrollY) > 1) {
+        window.scrollBy(0, Math.max(-300, Math.min(300, to - window.scrollY)));
+        await frame();
+      }
+      await frame();
+    }, to);
+  for (const path of ["/policies", "/policies/rules/ar-rigi"]) {
+    await page.goto(`${web.origin}${path}`);
+    const cards = page.locator("[data-side] > *");
+    const button = (await cards.getByRole("button", { name: /^再看/ }).last().elementHandle())!,
+      row = (await button.$("xpath=preceding::li[1]"))!;
+    // Once nothing moves any more.
+    const stand = () =>
+      page.evaluate(
+        async ([cards, button, row]) => {
+          await Promise.allSettled(cards.getAnimations({ subtree: true }).map((moving) => moving.finished));
+          await new Promise(requestAnimationFrame);
+          const [at, pressed, above] = [cards, button, row].map((el) => el!.getBoundingClientRect().top);
+          return { y: window.scrollY, page: document.documentElement.scrollHeight, cards: at!, button: pressed!, row: above! };
+        },
+        [cardsEl, button, row] as const,
+      );
+    /** A page's height is rarely a whole number: less than one pixel is the same place. */
+    const same = (now: Record<string, number>, was: Record<string, number>, what: string) => {
+      for (const [name, value] of Object.entries(now)) assert.ok(Math.abs(value - was[name]!) < 1, `${path}: ${what}: ${name} ${was[name]} -> ${value}`);
+    };
+    const cardsEl = (await cards.elementHandle())!;
+    const first = await stand();
+    const end = first.page - 900;
+    assert.ok(end > 1000 && (await cardsEl.boundingBox())!.height > 900, `${path}: a long page, with more beside it than the window holds`);
+    for (const stop of [end, end / 2, end / 2 + 200, 0]) await go(stop);
+    same(await stand(), first, "back at the top");
+    // At the end of the page there is no room to open into but what the page makes.
+    await go(end);
+    const before = await stand();
+    await button.click();
+    const { page: longer, button: lower, ...rest } = await stand();
+    assert.ok(longer > before.page && lower > before.button);
+    same(rest, before, "opened");
+    await button.evaluate((el) => (el as HTMLElement).click());
+    same(await stand(), before, "folded");
+    await go(0);
+    same(await stand(), first, "back at the top, after the presses");
+  }
+});
+
+test("a sheet comes up from the foot of the screen every time it is opened", async (t) => {
+  const page = await pageAt(t, PHONE);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(`${web.origin}/policies`);
+  // Nothing moves while the page is still being put together.
+  await page.waitForFunction(() => !("settling" in document.documentElement.dataset));
+  for (const time of ["first", "second"]) {
+    // Where its movement starts.
+    const from = await page.getByRole("button", { name: zh.anyPlace }).evaluate(async (button) => {
+      (button as HTMLElement).click();
+      await new Promise(requestAnimationFrame);
+      const panel = document.querySelector("dialog[open]")!.lastElementChild!;
+      for (const moving of panel.getAnimations()) moving.currentTime = 0;
+      return Math.round(panel.getBoundingClientRect().top);
+    });
+    assert.equal(from, 900, time);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+  }
 });
 
 test("a set of rules reads as it did on the day the address names, and turns to another with the keyboard", async (t) => {
@@ -984,12 +1108,17 @@ test("the days of a set are pressed where they stand at the top of the screen, o
   await page.evaluate(() => window.scrollTo(0, 1500));
   const bead = (await page.locator(".law-axis > i").nth(3).boundingBox())!;
   assert.ok(bead.y >= 0 && bead.y < 80, `the row of days is at the top of the screen (${bead.y})`);
+  const read = page.locator(
+    `#${await page.evaluate(() => [...document.querySelectorAll("[id^=rule-]")].find((rule) => rule.getBoundingClientRect().bottom > 60)!.id)}`,
+  );
+  const stood = (await read.boundingBox())!.y;
   await page.mouse.click(bead.x + bead.width / 2, bead.y + bead.height / 2);
   await expect(page).toHaveURL(new RegExp(`\\?on=${changed_on[3]!.date}$`));
   // The address changes a moment before the page does.
   const [, pressedMonth, pressedDay] = changed_on[3]!.date.split("-").map(Number);
   await expect(title).toContainText(`${pressedMonth}\u2060月\u2060${pressedDay}\u2060日`);
-  assert.equal(await page.evaluate(() => scrollY), 1500, "the page stays where it was read");
+  const stands = (await read.boundingBox())!.y;
+  assert.ok(Math.abs(stands - stood) < 2, `the rule that was read stays where it was, whatever closes up above it (${stood}, ${stands})`);
   // What stands beside the long table does not end before it.
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   const beside = (await page.locator("aside").boundingBox())!;
@@ -1003,6 +1132,30 @@ test("the days of a set are pressed where they stand at the top of the screen, o
   await expect(title).toContainText(`${month}\u2060月\u2060${dayOfMonth}\u2060日的规定`);
   await field.fill("1950-01-01");
   await expect(page, "before the first of its rules there is nothing to read").toHaveURL(new RegExp(`\\?on=${between}$`));
+});
+
+test("a set read again while one reads on leaves the page where it is, and its other language is of the same day", async (t) => {
+  t.after(() => laidOver.clear());
+  const { id } = (await asked("/api/v3/policies/rule-sets", V3LawRuleSets)).items.toSorted((a, b) => b.changed_months.length - a.changed_months.length)[0]!;
+  const path = `/api/v3/policies/rule-sets/${id}`,
+    { changed_on, set } = await asked(path, V3LawRuleSet);
+  const page = await pageAt(t, WIDE);
+  await page.clock.install();
+  await page.goto(`${web.origin}/policies/rules/${id}`);
+  await page.evaluate(() => window.scrollTo(0, 1500));
+  const bead = (await page.locator(".law-axis > i").nth(3).boundingBox())!;
+  await page.mouse.click(bead.x + bead.width / 2, bead.y + bead.height / 2);
+  const day = `?on=${changed_on[3]!.date}`;
+  await expect(page).toHaveURL(`${web.origin}/policies/rules/${id}${day}`);
+  await expect(page.locator(`a[href="/en/policies/rules/${id}${day}"]`).first()).toBeAttached();
+  await page.mouse.move(5, 600);
+  await page.evaluate(() => window.scrollBy(0, 600));
+  const stood = await page.evaluate(() => scrollY);
+  // Something in it has changed meanwhile; an open page asks after five minutes.
+  laidOver.set(path, { content_version: "f".repeat(64), set: { ...set, name: `${set.name}·新` } });
+  await page.clock.fastForward(5 * 60_000 + 1);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("新");
+  assert.equal(await page.evaluate(() => scrollY), stood);
 });
 
 test("a day ahead leads to the rule it is about, a row is pressed anywhere, and a page that is not there keeps the way on", async (t) => {

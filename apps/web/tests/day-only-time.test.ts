@@ -226,13 +226,13 @@ test("an article page shows a date-only source's stated date alone, not 00:00 or
   assert.doesNotMatch(visible, /天前|小时前/, "no relative time from the day's start");
 });
 
-test("an article with no source date says it is unconfirmed and labels the collection time separately", async () => {
+test("an article with no source date says when it was collected, and never calls that its publication", async () => {
   const res = await fetch(`${origin}/items/undated`);
   assert.equal(res.status, 200);
   const visible = (await res.text()).replace(/<script[\s\S]*?<\/script>/g, "");
-  assert.match(visible, /发布时间[\s\S]{0,80}尚未确认/);
+  assert.match(visible, /10月10日 10:57 收录/);
   assert.match(visible, /收录时间[\s\S]{0,160}2026-10-10 10:57/);
-  assert.doesNotMatch(visible, /发布时间[\s\S]{0,80}10:57/);
+  assert.doesNotMatch(visible, /发布时间/);
 });
 
 test("a story page shows a date-only report and update by date, not as hours ago or 00:00", async () => {
@@ -253,6 +253,7 @@ test("a proved midnight stays a real clock time and an explicit unknown override
   assert.match(html, new RegExp(`datetime="${statedDay}"`, "i"));
   const unknown = await fetch(`${origin}/items/unconfirmed-legacy`);
   const hidden = (await unknown.text()).replace(/<script[\s\S]*?<\/script>/g, "");
-  assert.match(hidden, /尚未确认/);
+  assert.match(hidden, /收录时间/);
+  assert.doesNotMatch(hidden, /发布时间/);
   assert.ok(!hidden.includes(STATED));
 });

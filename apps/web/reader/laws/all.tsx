@@ -1,12 +1,13 @@
 // Every document (TASK-1071): by when it was published, the last two years as a row of beads that is also the choice of a
 // month; searched, by how well each answers.
 import { useEffect, useRef } from "react";
-import { Link } from "react-router";
 import { Pagination } from "../feed/days.tsx";
-import { IntentLink } from "../feed/ui.tsx";
 import { feedWords } from "../feed/words.ts";
+import { still } from "../lib/motion.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
-import { ROW_CARD, ROWS, Said } from "../parts/list.tsx";
+import { IntentLink, Link } from "../parts/link.tsx";
+import { ROW_CARD, ROWS } from "../parts/list.tsx";
+import { Said } from "../parts/said.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { type LawFilters, lawPath, lawsPath } from "./address.ts";
 import { documentGroups, type LawEntry, monthBeads, periodName } from "./lists.ts";
@@ -27,16 +28,23 @@ export function pagePath(filters: LawFilters, page: number): string {
   return page > 1 ? `${path}${path.includes("?") ? "&" : "?"}page=${page}` : path;
 }
 
+/** What a month brought into sight shows of its neighbour, in pixels. */
+const BESIDE = 24;
 /** How many a month, each a bead; pressed, the list keeps to that month, and pressed again it does not. */
 export function MonthRow({ months, filters }: { months: DocumentsPage["months"]; filters: LawFilters }) {
   const { words, english, today, to } = useLawView();
   const { beads, older } = monthBeads(months, today);
   const row = useRef<HTMLUListElement>(null);
   const chosen = filters.month ?? filters.before;
-  // The newest month stands at the end a phone shows first; a chosen one further back is brought into sight.
+  const met = useRef(false);
+  // The newest month stands at the end a phone shows first. A chosen one that is not whole in sight is brought there; any
+  // other stays under the finger that chose it, for the next press takes the choice back.
   useEffect(() => {
-    const on = chosen && row.current?.querySelector<HTMLElement>("[aria-current]");
-    if (on) on.scrollIntoView({ block: "nearest", inline: "center" });
+    const box = row.current?.getBoundingClientRect(),
+      on = chosen && row.current?.querySelector("[aria-current]")?.getBoundingClientRect();
+    const past = !box || !on ? 0 : on.left < box.left ? on.left - box.left - BESIDE : on.right > box.right ? on.right - box.right + BESIDE : 0;
+    if (past) row.current!.scrollBy({ left: past, behavior: met.current && !still() ? "smooth" : "instant" });
+    met.current = true;
   }, [chosen]);
   // Nothing in these two years: a row of specks would say no more than the list does.
   if (!chosen && beads.every(({ count }) => count === 0)) return null;
@@ -95,7 +103,10 @@ export function MonthRow({ months, filters }: { months: DocumentsPage["months"];
   );
 }
 
-/** `named`: by its number too, also on a phone, for one may have searched for that. */
+/**
+ * In columns where they leave the headline its room, else with the rest in a line under it; `named` puts its number in
+ * that line too, for one may have searched for it.
+ */
 function Entry({ entry, named }: { entry: LawEntry; named: boolean }) {
   const { words, place, day, to, contentLang } = useLawView();
   const { status, headline, title, original_title, published } = entry;
@@ -106,14 +117,14 @@ function Entry({ entry, named }: { entry: LawEntry; named: boolean }) {
     <li>
       <IntentLink
         to={to(lawPath(entry.id))}
-        className="grid grid-cols-[minmax(0,1fr)_20px] items-center gap-x-3 px-4 py-3.5 transition-colors hover:bg-accent-softer lg:grid-cols-[116px_minmax(0,1fr)_148px_190px_20px] lg:gap-x-5 lg:px-[22px]"
+        className="press-row grid grid-cols-[minmax(0,1fr)_20px] items-center gap-x-3 px-4 py-3.5 hover:bg-accent-softer lg:px-[22px] xl:grid-cols-[116px_minmax(0,1fr)_148px_190px_20px] xl:gap-x-5"
       >
-        <span className="num hidden whitespace-nowrap text-[15px] leading-6 text-ink-3 lg:block">{on}</span>
+        <span className="num hidden whitespace-nowrap text-[15px] leading-6 text-ink-3 xl:block">{on}</span>
         <div className="min-w-0">
           <span lang={contentLang} className="block text-[17px] font-semibold leading-6 text-ink">
             {headline}
           </span>
-          <span className="mt-0.5 hidden truncate text-[13px] leading-[18px] text-ink-4 lg:block">
+          <span className="mt-0.5 hidden truncate text-[13px] leading-[18px] text-ink-4 xl:block">
             <span lang={contentLang}>{entry.label}</span>
             {entry.original_changed && ` · ${words.rechecking}`}
             {official && official !== entry.label && (
@@ -123,7 +134,7 @@ function Entry({ entry, named }: { entry: LawEntry; named: boolean }) {
               </>
             )}
           </span>
-          <ul className="ev-facts num mt-[3px] text-[13px] leading-[18px] text-ink-4 lg:hidden">
+          <ul className="ev-facts num mt-[3px] text-[13px] leading-[18px] text-ink-4 xl:hidden">
             {status !== "in_force" && (
               <li>
                 <LawDot status={status} className="mr-1.5 inline-block" />
@@ -136,8 +147,8 @@ function Entry({ entry, named }: { entry: LawEntry; named: boolean }) {
             {entry.original_changed && <li>{words.rechecking}</li>}
           </ul>
         </div>
-        <span className="hidden text-[15px] leading-[22px] text-ink-3 lg:block">{place(entry.place)}</span>
-        <span className="hidden items-start gap-2 text-[15px] leading-[22px] text-ink-3 lg:flex">
+        <span className="hidden text-[15px] leading-[22px] text-ink-3 xl:block">{place(entry.place)}</span>
+        <span className="hidden items-start gap-2 text-[15px] leading-[22px] text-ink-3 xl:flex">
           <LawDot status={status} className="mt-[7px]" />
           {words.status[status]}
         </span>

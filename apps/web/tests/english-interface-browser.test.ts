@@ -491,7 +491,7 @@ test("links and forms on English pages keep the /en prefix", { timeout: 90000 },
       "/en/story/en-story",
     );
     await expect(page.getByRole("navigation", { name: "Pagination" }).getByRole("link", { name: "2", exact: true })).toHaveAttribute("href", "/en/all?page=2");
-    await expect(page.locator('form[role="search"]').first()).toHaveAttribute("action", "/en/all");
+    await expect(page.getByRole("banner").getByRole("search").locator("form")).toHaveAttribute("action", "/en/all");
     await page.goto(`${origin}/en/items/en-item`);
     await expect(page.getByRole("link", { name: "#合成矿种" }).first()).toHaveAttribute("href", `/en/all?tag=${encodeURIComponent("合成矿种")}`);
     // The daily's kind switch goes to the English weekly, and the weekly page is the weekly.
@@ -642,7 +642,7 @@ test("the English story page and news cards use English dates, word order and pu
     await expect(steps.getByRole("link", { name: /合成报道 s-official/ })).toContainText("合成公司公告 · ");
     await expect(steps.getByRole("link", { name: /合成报道 s-official/ })).toContainText("· Official");
     assert.match(await steps.innerText(), /^[A-Z][a-z]{2} \d{1,2}$/m, "a step's day is English");
-    await steps.getByRole("tab", { name: "3 reports" }).click();
+    await steps.getByRole("button", { name: "3 reports" }).click();
     await expect(steps.getByRole("button", { name: "Newest first" })).toBeVisible();
     await expect(page.locator("#event-heat")).toContainText("4 outlets in 48 hours, 1 of them in the last 6; 2 reports in 24 hours");
     await page.locator("#event-heat").getByRole("button", { name: "See the last 7 days" }).click();
@@ -660,6 +660,7 @@ test("the English story page and news cards use English dates, word order and pu
       `/en/all?tag=${encodeURIComponent("市场价格")}`,
     );
     await expect(article.getByRole("link", { name: "#市场价格" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Source, commodity and dates" }).click();
     assert.deepEqual(await page.locator('select[name="source"] option').allTextContents(), ["All sources", "合成来源 (12)"]);
     await page.goto(`${origin}/en/all?tag=${encodeURIComponent("市场价格")}`);
     await expect(page.getByRole("heading", { name: "#Markets & prices", level: 1 })).toBeVisible();
@@ -675,6 +676,7 @@ test("the English story page and news cards use English dates, word order and pu
       "href",
       `/all?tag=${encodeURIComponent("市场价格")}`,
     );
+    await page.getByRole("button", { name: "来源、矿种与日期" }).click();
     assert.deepEqual(await page.locator('select[name="source"] option').allTextContents(), ["全部来源", "合成来源（12）"]);
     assert.deepEqual(errors, []);
   } finally {

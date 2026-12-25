@@ -3,20 +3,26 @@
 // the content guard around the page. It counts a page view for the admin's 访问概况; its error page does not, so a
 // 404 is never counted. Shell parts live in reader/shell.
 import type { ReactNode } from "react";
-import { createContext, isRouteErrorResponse, Link, Outlet, type ShouldRevalidateFunction, useLocation, useRouteError } from "react-router";
-import { SITE } from "@amp/industry/site";
+import { createContext, isRouteErrorResponse, Outlet, type ShouldRevalidateFunction, useLocation, useRouteError } from "react-router";
 import { schemas as publicSchemas, SiteMeta } from "@amp/contracts/http/public";
 import { markDegraded } from "../../shared/cache.server.ts";
 import { useVisitBeacon } from "../lib/visit-beacon.ts";
 import { basePath, localeOf, localizedPath, wordsFor } from "../i18n/locale.ts";
 import { readSite } from "../lib/api.server.ts";
+import { readOrRecall, useLastRead } from "../lib/last-read.ts";
+import { usePageChange } from "../lib/way.ts";
+import { Link, useLetGo } from "../parts/link.tsx";
+import { ACTION } from "../parts/phone-actions.tsx";
+import { FootProvider } from "../parts/toast.tsx";
 import { SearchProvider } from "../search/overlay.tsx";
-import { BackToTop, ListKeys, NavigationProgress } from "../shell/Chrome.tsx";
+import { Stopped } from "../parts/retry.tsx";
+import { BackToTop, ListKeys, NavigationProgress, PageName } from "../shell/Chrome.tsx";
 import { ContentGuard } from "../shell/ContentGuard.tsx";
 import { NO_FILINGS, type ServedVersion, type ShellData } from "../shell/data.ts";
 import { MobileFooter, SiteFooter } from "../shell/Footer.tsx";
 import { SiteHeader } from "../shell/Header.tsx";
 import { NewsScope } from "../shell/NewsScope.tsx";
+import { LanguageOffer } from "../shell/LanguageOffer.tsx";
 import { OfflineNotice, unreached } from "../shell/Offline.tsx";
 import { MobileTabBar, PhoneFallbackBar } from "../shell/Phone.tsx";
 import type { Route } from "./+types/layout";
@@ -55,46 +61,56 @@ export async function loader({ request, context }: Route.LoaderArgs): Promise<Sh
 
 export const shouldRevalidate: ShouldRevalidateFunction = () => false;
 
+/** A page that is still at hand comes back at once when the reader returns to it (lib/last-read.ts). */
+export const clientMiddleware: Route.ClientMiddlewareFunction[] = [({ request }, next) => readOrRecall(new URL(request.url), next, unreached)];
+
 /**
  * Phones (≤ 960px): one centred column, the tab bar below. Desktop: the page fills the frame under the header.
  * `scope`: whether the switch inside 资讯 stands above the page; the home page has it in its own row.
  */
 function Shell({ scope = true, children }: { scope?: boolean; children: ReactNode }) {
   const words = wordsFor(localeOf(useLocation().pathname));
+  const page = usePageChange<HTMLDivElement>();
+  useLetGo();
   return (
-    <SearchProvider>
-      <div className="flex min-h-dvh flex-col text-ink">
-        <NavigationProgress />
-        <OfflineNotice />
-        <a
-          href="#main"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-control focus:bg-surface focus:px-3 focus:py-2"
-        >
-          {words.skip}
-        </a>
-        <SiteHeader />
-        <main id="main" className="site-main min-w-0 flex-1 pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-0 lg:pt-7">
-          <div className="site-frame">
-            <PhoneFallbackBar />
-            {scope && <NewsScope className="mb-5 hidden lg:block" />}
-            {children}
-            <MobileFooter />
-          </div>
-        </main>
-        <SiteFooter />
-        <MobileTabBar />
-        <BackToTop />
-        <ListKeys />
-      </div>
-    </SearchProvider>
+    <FootProvider>
+      <SearchProvider>
+        <div className="flex min-h-dvh flex-col text-ink">
+          <NavigationProgress />
+          <PageName />
+          <OfflineNotice />
+          <a
+            href="#main"
+            className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-control focus:bg-surface focus:px-3 focus:py-2"
+          >
+            {words.skip}
+          </a>
+          <SiteHeader />
+          <main id="main" className="site-main min-w-0 flex-1 overflow-x-clip outline-none pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-0 lg:pt-7">
+            <div className="site-frame">
+              <PhoneFallbackBar />
+              {scope && <NewsScope className="mb-5 hidden lg:block" />}
+              <div ref={page}>{children}</div>
+              <MobileFooter />
+            </div>
+          </main>
+          <SiteFooter />
+          <MobileTabBar />
+          <BackToTop />
+          <ListKeys />
+        </div>
+      </SearchProvider>
+    </FootProvider>
   );
 }
 
 export default function Layout() {
   useVisitBeacon();
+  useLastRead();
   const { pathname } = useLocation();
   return (
     <Shell scope={basePath(pathname) !== "/"}>
+      <LanguageOffer />
       <ContentGuard>
         <Outlet />
       </ContentGuard>
@@ -102,40 +118,27 @@ export default function Layout() {
   );
 }
 
-const ERROR_ACTION = "press inline-flex min-h-12 items-center justify-center rounded-full px-6 text-[17px] font-semibold";
-
 /** What a page shows when it could not be read or is not there: one sentence, and the way on. */
 export function ErrorBoundary() {
   const error = useRouteError();
-  const { pathname, search } = useLocation();
+  const { pathname } = useLocation();
   const locale = localeOf(pathname);
   const words = wordsFor(locale);
   // What was taken down is not there either; trying again would not bring it back.
+  const cut = unreached(error);
   const notFound = isRouteErrorResponse(error) && (error.status === 404 || error.status === 410);
   const [title, body] = notFound
     ? [words.notFound, words.notFoundBody]
-    : unreached(error)
+    : cut
       ? [words.unreached, words.unreachedBody]
       : [words.unavailable, words.unavailableBody];
   return (
     <Shell>
-      <title>{`${title} · ${SITE.webName}`}</title>
-      <meta name="robots" content="noindex" />
-      <div className="mx-auto max-w-[520px] px-2 py-14 text-center lg:py-24">
-        <h1 className="text-[22px] font-bold leading-[30px]">{title}</h1>
-        <p className="mt-2 text-[15px] leading-6 text-ink-3">{body}</p>
-        <div className="mt-7 flex flex-wrap justify-center gap-3">
-          {!notFound && (
-            // The same address read afresh: it works before the page's scripts do, and whatever they were holding is dropped.
-            <a href={pathname + search} className={`${ERROR_ACTION} bg-accent text-accent-contrast`}>
-              {words.retry}
-            </a>
-          )}
-          <Link reloadDocument to={localizedPath("/", locale)} className={`${ERROR_ACTION} bg-surface text-ink shadow-[var(--shadow-card)]`}>
-            {words.home}
-          </Link>
-        </div>
-      </div>
+      <Stopped title={title} text={body} retry={notFound ? null : cut ? "here" : "afresh"}>
+        <Link reloadDocument to={localizedPath("/", locale)} className={`${ACTION} bg-surface text-ink shadow-[var(--shadow-card)]`}>
+          {words.home}
+        </Link>
+      </Stopped>
     </Shell>
   );
 }

@@ -46,7 +46,8 @@ export function headers({ loaderHeaders }: Route.HeadersArgs) {
 function listPath(filters: { category: string | null; tag: string | null; jurisdiction: string | null }) {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) if (value) query.set(key, value);
-  return query.size ? `/?${query}` : "/";
+  const conditions = query.toString();
+  return conditions ? `/?${conditions}` : "/";
 }
 
 export function meta({ loaderData, location }: Route.MetaArgs) {

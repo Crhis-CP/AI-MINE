@@ -1,24 +1,25 @@
 // One event's page (TASK-1043): what changed, what comes next, how it came to this and what it rests on, in that order
 // (docs/DESIGN.md). Everything is read from the public v3 answer (/api/v3/stories/:id) on the
-// server, but for the week of heat, which is the site's own (story/heat.tsx).
-import { useEffect, useMemo, useState } from "react";
-import { data, Link, redirect, useLocation } from "react-router";
+// server, but for the week of heat, which is the site's own (story/heat.tsx). The old page is app/routes/story.tsx;
+// READER_IMPL=old:story sends this address back to it (apps/web/reader-impl.ts).
+import { useMemo, useState } from "react";
+import { flushSync } from "react-dom";
+import { data, redirect, useLocation } from "react-router";
 import { SITE } from "@amp/industry/site";
 import { V3Story } from "@amp/contracts/http/v3";
 import { beijingDate } from "@amp/contracts/time";
 import { readerPageHeaders } from "../../shared/api.server.ts";
-import { scrollToAnchor } from "../lib/scroll.ts";
 import { placeOf } from "../lib/tracking-progress.ts";
 import { type Locale, localeOf, localizedPath } from "../i18n/locale.ts";
-import { PhoneBar, useToast } from "../item/tools.tsx";
-import { itemWords } from "../item/words.ts";
+import { PhoneBar } from "../item/tools.tsx";
+import { BackButton } from "../parts/back.tsx";
+import { MoreSheet, shareWords } from "../parts/share.tsx";
 import { readSite } from "../lib/api.server.ts";
-import { useBack } from "../lib/back.ts";
 import { allPassed } from "../lib/dates.ts";
 import { breadcrumbLd, pageMeta, siteAddress, titled } from "../lib/meta.ts";
+import { goToPart, point } from "../lib/scroll.ts";
 import { Beside } from "../parts/columns.tsx";
-import { Icon } from "../shell/icons.tsx";
-import { HeadingActions, MoreSheet, PhoneActions, type Shared, useReaderPlace } from "../story/actions.tsx";
+import { HeadingActions, PhoneActions, type Shared, useReaderPlace } from "../story/actions.tsx";
 import { Heat } from "../story/heat.tsx";
 import { type Change, heatKnown, type Story, statedChanges, storyOutline } from "../story/model.ts";
 import { Background, Changes, ComingUp, Evidence, Outlets, Related, StoryHeading, Summary, useStandsAt } from "../story/parts.tsx";
@@ -94,7 +95,6 @@ function sectionsOf(story: Story, changes: Change[], words: StoryWords, today: s
 
 function StoryBody({ story, title, base, locale }: { story: Story; title: string[]; base: string; locale: Locale }) {
   const { words, today, to } = useStoryView();
-  const [toast, say] = useToast();
   const [more, setMore] = useState(false);
   const timeline = useTimelineState();
   const since = useReaderPlace(story);
@@ -103,49 +103,32 @@ function StoryBody({ story, title, base, locale }: { story: Story; title: string
   const url = `${base}${to(`/story/${story.id}`)}`;
   const standsAt = useStandsAt()(story);
   const shared = useMemo<Shared>(
-    () => ({ id: story.id, place: placeOf(story.developments), title: story.title, url, outline: storyOutline(story, words, url, standsAt), say }),
-    [story, words, url, standsAt, say],
+    () => ({ id: story.id, place: placeOf(story.developments), title: story.title, url, outline: storyOutline(story, words, url, standsAt) }),
+    [story, words, url, standsAt],
   );
 
-  const [target, setTarget] = useState<string | null>(null);
-  // Jumping waits for the section to show what it was asked for, then lands on it and takes the keyboard along.
-  useEffect(() => {
-    if (!target) return;
-    scrollToAnchor(target);
-    document.getElementById(target)?.focus({ preventScroll: true });
-    setTarget(null);
-  }, [target]);
+  /** Goes to a section once it shows what it was asked for (`show`), takes the keyboard along, and tints what was meant. */
+  const lead = (id: string, show: () => void = () => {}, meant = "") => {
+    flushSync(show);
+    const section = document.getElementById(id);
+    if (!section) return;
+    goToPart(id);
+    section.focus({ preventScroll: true });
+    point((meant && section.querySelector(meant)) || section);
+  };
   const showNow = () => {
-    timeline.showStep(story.developments[0]!.fact_id);
-    setTarget(SECTION.timeline);
+    const { fact_id: step } = story.developments[0]!;
+    lead(SECTION.timeline, () => timeline.showStep(step), `[data-development="${step}"] h3`);
   };
-  const showOfficials = () => {
-    timeline.showReports({ filter: "official" });
-    setTarget(SECTION.timeline);
-  };
-
-  const goBack = useBack(to("/"));
-  const back = (
-    <Link
-      to={to("/")}
-      onClick={(event) => {
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-        event.preventDefault();
-        goBack();
-      }}
-      className="-ml-1.5 inline-flex min-h-11 items-center gap-1.5 rounded-full px-1.5 text-[15px] text-ink-3 transition-colors hover:text-ink"
-    >
-      <Icon name="arrowLeft" size={17} /> {itemWords(locale).back}
-    </Link>
-  );
+  const back = <BackButton to="/" />;
   // On phones the two columns dissolve and `order` puts the sections of both in one reading order (sectionsOf).
   return (
     <div className="pb-6 lg:pb-10">
-      <PhoneBar back={back} moreLabel={itemWords(locale).moreActions} onMore={() => setMore(true)} locale={locale} />
+      <PhoneBar back={back} moreLabel={shareWords(locale).more} onMore={() => setMore(true)} locale={locale} />
       <div className="hidden lg:block">{back}</div>
       <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-6 xl:grid-cols-[minmax(0,1fr)_392px]">
         <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
-          <StoryHeading story={story} parts={title} onNow={showNow} className="order-1 lg:order-none">
+          <StoryHeading story={story} parts={title} onNow={showNow} onOfficials={() => lead(SECTION.evidence)} className="order-1 lg:order-none">
             <HeadingActions {...shared} />
           </StoryHeading>
           <Changes changes={changes} className="order-2 lg:order-none" />
@@ -155,15 +138,22 @@ function StoryBody({ story, title, base, locale }: { story: Story; title: string
         </div>
         <Beside>
           <ComingUp story={story} className="order-3 lg:order-none" />
-          <Evidence story={story} onAll={showOfficials} className="order-6 lg:order-none" />
+          <Evidence story={story} onAll={() => lead(SECTION.timeline, () => timeline.showReports({ filter: "official" }))} className="order-6 lg:order-none" />
           <Outlets story={story} className="order-7 lg:order-none" />
           {heat && <Heat story={story} className="order-8 lg:order-none" />}
           <Related story={story} className="order-9 lg:order-none" />
         </Beside>
       </div>
       <PhoneActions {...shared} />
-      <MoreSheet {...shared} open={more} onClose={() => setMore(false)} sections={sectionsOf(story, changes, words, today, heat)} onSection={setTarget} />
-      {toast}
+      <MoreSheet
+        title={story.title}
+        url={url}
+        outline={shared.outline}
+        open={more}
+        onClose={() => setMore(false)}
+        sections={sectionsOf(story, changes, words, today, heat)}
+        onSection={lead}
+      />
     </div>
   );
 }

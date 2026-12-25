@@ -2,20 +2,19 @@
 // the table is the table's control: dragging along it turns the rules under it to that day.
 import type { LawListed, LawRuleState, LawStep } from "@amp/contracts/http/laws";
 import { addDays } from "@amp/contracts/time";
-import { type CSSProperties, memo, type ReactNode, useEffect, useEffectEvent, useMemo, useState } from "react";
+import { type CSSProperties, memo, type ReactNode, useDeferredValue, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
-import { IntentLink } from "../feed/ui.tsx";
-import { useEntryState } from "../lib/entry-state.ts";
-import { useReveal } from "../lib/reveal.ts";
 import { Banner } from "../parts/banner.tsx";
-import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { DayPicker } from "../parts/day-picker.tsx";
+import { IntentLink } from "../parts/link.tsx";
+import { useMore } from "../parts/more.tsx";
 import { nearestIn, useScrub } from "../parts/scrub.tsx";
 import { Section } from "../parts/section.tsx";
 import { lawPath, ruleAnchor } from "./address.ts";
 import { Axis } from "./axis.tsx";
 import { Row, useOpenRows } from "./blocks.tsx";
-import { axisPlaces, dollars, generalDocuments, lapsedOn, localOn, placeOn, projectsOf, type RuleSet, ruleOn, standingOn } from "./model.ts";
+import { jumpTo } from "./frame.tsx";
+import { axisPlaces, dollars, generalDocuments, lapsedOn, localOn, placeOn, projectsOf, type RuleOn, type RuleSet, ruleOn, standingOn } from "./model.ts";
 import { Announced, Aside, DocumentLink, DocumentNames, Facts, INLINE_LINK, Lapsed, PageTitle, Quote, Wording } from "./parts.tsx";
 import { useLawView } from "./view.tsx";
 
@@ -33,16 +32,15 @@ interface Part {
   set: RuleSet;
   className?: string;
 }
-type Jump = (id: string) => void;
 
 /** A way to another part of this page. */
-function InPage({ to, onJump, children }: { to: string; onJump: Jump; children: ReactNode }) {
+function InPage({ to, children }: { to: string; children: ReactNode }) {
   return (
     <a
       href={`#${to}`}
       onClick={(event) => {
         event.preventDefault();
-        onJump(to);
+        jumpTo(to);
       }}
       className={INLINE_LINK}
     >
@@ -52,7 +50,7 @@ function InPage({ to, onJump, children }: { to: string; onJump: Jump; children: 
 }
 
 /** What the rules are about, and how much stands behind them. */
-export function SetHeading({ set, parts, onJump, className = "", children }: Part & { parts: string[]; onJump: Jump; children: ReactNode }) {
+export function SetHeading({ set, parts, className = "", children }: Part & { parts: string[]; children: ReactNode }) {
   const { words, english, contentLang, day, place, today } = useLawView();
   const projects = projectsOf(set.documents).length;
   const drafts = set.documents.filter(({ status }) => status === "consultation").length;
@@ -69,11 +67,11 @@ export function SetHeading({ set, parts, onJump, className = "", children }: Par
       <Facts
         className="mt-1"
         facts={[
-          <InPage key="documents" to={SET_SECTION.path} onJump={onJump}>
+          <InPage key="documents" to={SET_SECTION.path}>
             {words.documents(generalDocuments(set.documents).length)}
           </InPage>,
           projects > 0 && (
-            <InPage key="projects" to={SET_SECTION.projects} onJump={onJump}>
+            <InPage key="projects" to={SET_SECTION.projects}>
               {words.approved(projects)}
             </InPage>
           ),
@@ -171,25 +169,42 @@ function RuleProof({ rule, step, urls, today }: { rule: LawRuleState; step: LawS
   );
 }
 
+/** What the table shows of a rule on the day it is turned to. `key` is another only where that is. */
+interface Shown extends RuleOn {
+  key: string;
+  /** From today on: what is proposed stands with the rule. */
+  ahead: boolean;
+  local: LawRuleState["local"];
+}
+function shownOn(rule: LawRuleState, on: string, today: string): Shown {
+  const state = ruleOn(rule, on, today),
+    ahead = on >= today,
+    local = localOn(rule.local, on);
+  const { step, missing, lapsed, since, fresh, next } = state;
+  const key = [step?.on, missing, lapsed, fresh && since?.on, next?.on, ahead, ...local.map((own) => `${own.place.code}|${own.on}`)].join(" ");
+  return { ...state, key, ahead, local };
+}
+
 interface RuleRowProps {
   rule: LawRuleState;
-  on: string;
+  shown: Shown;
   urls: Map<string, string>;
   open: boolean;
   onToggle: () => void;
   /** The set's first day: every rule was new then, and none needs to say so. */
   began: string | undefined;
-  /** Whether a change of wording is shown coming in: only once the reader has turned to another day. */
-  turned: boolean;
 }
 
 const RuleRow = memo(
-  function RuleRow({ rule, on, urls, open, onToggle, began, turned }: RuleRowProps) {
+  function RuleRow({ rule, shown, urls, open, onToggle, began }: RuleRowProps) {
     const { words, english, contentLang, place, today } = useLawView();
-    const { step, now, missing, lapsed, since, fresh, next } = ruleOn(rule, on, today);
+    const { step, now, missing, lapsed, since, fresh, next, ahead, local } = shown;
     const was = fresh && since?.before_state === "earlier" ? since.before : null;
-    const drafts = on >= today ? rule.proposed.filter(({ change }) => change !== "restated") : [];
-    const local = localOn(rule.local, on);
+    const drafts = ahead ? rule.proposed.filter(({ change }) => change !== "restated") : [];
+    // The wording of another day comes in where it differs; what the page opened with stands there.
+    const wording = step?.on ?? missing;
+    const [turned, setTurned] = useState({ wording, times: 0 });
+    if (turned.wording !== wording) setTurned({ wording, times: turned.times + 1 });
     return (
       <Row
         anchor={ruleAnchor(rule.id)}
@@ -203,16 +218,14 @@ const RuleRow = memo(
           {rule.item}
         </span>
         <span>
-          <span key={step ? step.on : missing} className={`block ${turned ? "law-turn" : ""}`}>
+          <span key={turned.times} className={`block ${turned.times ? "fade-in" : ""}`}>
             {now !== null ? (
               <span className={`block text-[17px] font-semibold leading-[26px] ${lapsed ? "text-ink-4" : "text-ink"}`}>
                 <Wording now={now} before={was} />
               </span>
             ) : (
               missing && (
-                <span className="block text-[17px] leading-[26px] text-ink-4">
-                  {words.missingRule[missing === "unseen" && on >= today ? "unseen_now" : missing]}
-                </span>
+                <span className="block text-[17px] leading-[26px] text-ink-4">{words.missingRule[missing === "unseen" && ahead ? "unseen_now" : missing]}</span>
               )
             )}
             {lapsed && <Lapsed on={lapsed} />}
@@ -260,11 +273,11 @@ const RuleRow = memo(
       </Row>
     );
   },
-  (a, b) => a.rule === b.rule && a.on === b.on && a.open === b.open && a.turned === b.turned,
+  (a, b) => a.rule === b.rule && a.shown.key === b.shown.key && a.open === b.open,
 );
 
 /** The rules by group, as they stood on `day`; `onDay` settles on another. */
-export function Rules({ set, day: chosenDay, onDay, onJump, className = "" }: Part & { day: string; onDay: (day: string) => void; onJump: Jump }) {
+export function Rules({ set, day: chosenDay, onDay, className = "" }: Part & { day: string; onDay: (day: string) => void }) {
   const { words, english, date, dateBeside, today } = useLawView();
   const places = useMemo(() => axisPlaces(set.changed_on, today), [set, today]);
   const urls = useMemo(() => new Map(set.documents.map(({ id, url }) => [id, url])), [set]);
@@ -274,11 +287,12 @@ export function Rules({ set, day: chosenDay, onDay, onJump, className = "" }: Pa
   const linked = set.groups.flatMap(({ rules }) => rules).find(({ id }) => hash === `#${ruleAnchor(id)}`)?.id;
   const reach = useEffectEvent((id: string) => {
     if (!opened.isOpen(id)) opened.toggle(id);
-    onJump(ruleAnchor(id));
+    jumpTo(ruleAnchor(id));
   });
   useEffect(() => {
     if (linked) reach(linked);
   }, [linked]);
+  /** Once the reader has turned the table, its days stay in sight on a phone too. */
   const [turned, setTurned] = useState(false);
   // A mouse passing over the row only reads out its days; pressing or dragging turns the table.
   const [held, setHeld] = useState(false);
@@ -299,7 +313,13 @@ export function Rules({ set, day: chosenDay, onDay, onJump, className = "" }: Pa
     // A day of the reader's own, between two of the row: the rules are read as of that day all the same.
     asked = read === chosen && chosenDay > on ? chosenDay : null,
     standing = asked && standingOn(set.groups, asked, today);
-  const fresh = set.groups.reduce((sum, { rules }) => sum + rules.filter((rule) => ruleOn(rule, on, today).fresh).length, 0);
+  const shown = useMemo(() => {
+    const day = asked ?? on;
+    return { day, rules: new Map(set.groups.flatMap(({ rules }) => rules.map((rule) => [rule.id, shownOn(rule, day, today)]))) };
+  }, [set, asked, on, today]);
+  // The bead and the heading go with the hand; the rules follow as fast as the device can draw them.
+  const drawn = useDeferredValue(shown);
+  const fresh = asked ? 0 : [...shown.rules.values()].filter((rule) => rule.fresh).length;
   // How long they stood: to the day before the next change, or to this day.
   const following = places[read + 1],
     until = following?.rules ? dateBeside(addDays(following.date, -1), on) : null;
@@ -315,10 +335,31 @@ export function Rules({ set, day: chosenDay, onDay, onJump, className = "" }: Pa
         ]
           .filter(Boolean)
           .join(" · ");
+  const pick = (next: string) => {
+    kept.current = null;
+    settle(next);
+  };
   const hold = () => {
     setHeld(true);
     setTurned(true);
   };
+  const from = useRef({ x: 0, y: 0 });
+  // Read far into the table, the rule at the top of the screen stays there while the ones above it change their length.
+  const bar = useRef<HTMLDivElement>(null);
+  const kept = useRef<{ row: Element; top: number } | null>(null);
+  const keep = () => {
+    const { bottom } = bar.current!.getBoundingClientRect();
+    const rows = bar.current!.parentElement!.querySelectorAll(".law-item[id]");
+    const row = [...rows].find((each) => each.getBoundingClientRect().bottom > bottom);
+    kept.current = row && row !== rows[0] ? { row, top: row.getBoundingClientRect().top } : null;
+  };
+  // Only a turn of the day moves the page, not the same rules read again; let go of, the row has done its part.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each time the rules are drawn for another day.
+  useLayoutEffect(() => {
+    const moved = kept.current ? kept.current.row.getBoundingClientRect().top - kept.current.top : 0;
+    if (moved) window.scrollBy({ top: moved, behavior: "instant" });
+    if (!held && drawn.day === shown.day) kept.current = null;
+  }, [drawn.day, held]);
   return (
     <Section
       id={SET_SECTION.rules}
@@ -331,7 +372,7 @@ export function Rules({ set, day: chosenDay, onDay, onJump, className = "" }: Pa
               {stood && !asked && <span className="law-dot" aria-hidden="true" />}
               {stood}
             </p>
-            {places.length > 2 && <DayPicker label={words.pickDay} value={chosenDay} min={places[0]!.date} max={places.at(-1)!.date} onPick={settle} />}
+            {places.length > 2 && <DayPicker label={words.pickDay} value={chosenDay} min={places[0]!.date} max={places.at(-1)!.date} onPick={pick} />}
           </div>
         )
       }
@@ -340,16 +381,25 @@ export function Rules({ set, day: chosenDay, onDay, onJump, className = "" }: Pa
     >
       {places.length > 2 && (
         <div
+          ref={bar}
           className="law-axis-bar"
           data-used={turned || on !== today ? "" : undefined}
           // A finger that comes down may be about to scroll: the table turns once it moves along the row, or lets go.
-          onPointerDownCapture={(event) => event.pointerType === "mouse" && hold()}
-          onPointerMoveCapture={(event) => event.buttons > 0 && !held && hold()}
-          onPointerUpCapture={() => setHeld(false)}
+          onPointerDownCapture={({ pointerType, clientX: x, clientY: y }) => {
+            from.current = { x, y };
+            keep();
+            if (pointerType === "mouse") hold();
+          }}
+          onPointerMoveCapture={({ buttons, clientX, clientY }) => {
+            if (buttons > 0 && !held && Math.abs(clientX - from.current.x) > Math.abs(clientY - from.current.y)) hold();
+          }}
+          onKeyDownCapture={keep}
+          // After the row has said which day it was let go on, so that the two are one step.
+          onPointerUp={() => setHeld(false)}
           onPointerCancelCapture={() => setHeld(false)}
           onPointerLeave={() => setHeld(false)}
         >
-          <Axis places={places} read={read} scrub={scrub} />
+          <Axis places={places} chosen={chosen} read={read} scrub={scrub} />
         </div>
       )}
       {set.groups.length > 3 && (
@@ -357,9 +407,7 @@ export function Rules({ set, day: chosenDay, onDay, onJump, className = "" }: Pa
           <ul className="ev-facts">
             {set.groups.map(({ title, title_en }, i) => (
               <li key={title}>
-                <InPage to={SET_SECTION.group(i)} onJump={onJump}>
-                  {english ? title_en : title}
-                </InPage>
+                <InPage to={SET_SECTION.group(i)}>{english ? title_en : title}</InPage>
               </li>
             ))}
           </ul>
@@ -388,12 +436,11 @@ export function Rules({ set, day: chosenDay, onDay, onJump, className = "" }: Pa
               <RuleRow
                 key={rule.id}
                 rule={rule}
-                on={asked ?? on}
+                shown={drawn.rules.get(rule.id)!}
                 urls={urls}
                 open={opened.isOpen(rule.id)}
                 onToggle={() => opened.toggle(rule.id)}
                 began={set.changed_on[0]?.date}
-                turned={turned}
               />
             ))}
           </ul>
@@ -407,14 +454,18 @@ const PROJECTS_SHOWN = 5;
 /** Whom the rules have let in, a bead as large as the investment each. */
 export function Projects({ set, className }: Part) {
   const { words, english, contentLang, place, to } = useLawView();
-  const [open, setOpen] = useEntryState("projects", false);
-  const { list, revealFrom } = useReveal<HTMLUListElement>();
   const projects = projectsOf(set.documents);
+  const { list, shown, more } = useMore<HTMLUListElement>({
+    name: "projects",
+    total: projects.length,
+    first: PROJECTS_SHOWN,
+    say: words.moreProjects,
+    className: "mt-1",
+  });
   if (!projects.length) return null;
   const amounts = projects.map(({ project }) => project.amount_usd ?? 0),
     largest = Math.max(...amounts),
     sum = amounts.reduce((total, amount) => total + amount, 0);
-  const rest = projects.length - PROJECTS_SHOWN;
   return (
     <Section
       id={SET_SECTION.projects}
@@ -423,9 +474,9 @@ export function Projects({ set, className }: Part) {
       className={className}
     >
       <ul ref={list} className="mt-2">
-        {(open ? projects : projects.slice(0, PROJECTS_SHOWN)).map(({ name, document, project }) => (
+        {projects.slice(0, shown).map(({ name, document, project }) => (
           <li key={name} className="law-item">
-            <IntentLink to={to(lawPath(document.id))} className="law-project">
+            <IntentLink to={to(lawPath(document.id))} className="law-project press-row">
               <span className="grid place-items-center" aria-hidden="true">
                 <i
                   style={{ "--d": Math.max(6, 40 * Math.sqrt((project.amount_usd ?? 0) / (largest || 1))).toFixed(1) } as CSSProperties}
@@ -453,19 +504,7 @@ export function Projects({ set, className }: Part) {
           </li>
         ))}
       </ul>
-      {rest > 0 && (
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => {
-            if (!open) revealFrom(PROJECTS_SHOWN);
-            setOpen(!open);
-          }}
-          className={`${TEXT_BUTTON} mt-1`}
-        >
-          {open ? words.fewer : words.moreProjects(rest)}
-        </button>
-      )}
+      {more}
     </Section>
   );
 }

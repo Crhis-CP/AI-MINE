@@ -8,8 +8,8 @@ import { useLawView } from "./view.tsx";
 /** A bead's area goes with the number of rules, up to where the largest would touch. */
 const across = (rules: number) => (rules ? Math.min(24, 6.5 * Math.sqrt(rules)) : 9).toFixed(1);
 
-/** `read` is the place whose rules the table shows. */
-export function Axis({ places, read, scrub }: { places: AxisPlace[]; read: number; scrub: ReturnType<typeof useScrub> }) {
+/** `read` is the place whose rules the table shows, `chosen` the one it was last turned to and let go on. */
+export function Axis({ places, chosen, read, scrub }: { places: AxisPlace[]; chosen: number; read: number; scrub: ReturnType<typeof useScrub> }) {
   const { words, date } = useLawView();
   const today = places.findIndex((place) => place.today);
   // Always with its year: the row spans several.
@@ -17,8 +17,8 @@ export function Axis({ places, read, scrub }: { places: AxisPlace[]; read: numbe
     place.rules
       ? `${date(place.date)} · ${(place === places[0] ? words.laidDownThen : place.date > places[today]!.date ? words.changeThen : words.changedThen)(place.rules)}`
       : words.today;
-  // The table's own heading says the day it is turned to.
-  const pointed = scrub.at === null || scrub.at === read ? null : places[scrub.at]!;
+  // Also of the day the table is turned to: deep in it, the heading that names the day is far above.
+  const pointed = scrub.at === null ? null : places[scrub.at]!;
   return (
     <ScrubPlot scrub={scrub} label={words.axis} said={said(places[scrub.now]!)} className="law-axis">
       {places.map(({ date: on, rules, x }, i) => (
@@ -30,7 +30,8 @@ export function Axis({ places, read, scrub }: { places: AxisPlace[]; read: numbe
           data-open={i >= today ? "" : undefined}
         />
       ))}
-      {axisLabels(places, read, (place) => (place.today ? words.today : date(place.date))).map(({ place, text, wide, phone, desk }) => (
+      {/* The words stay as they are while a hand moves along the row, and settle with it. */}
+      {axisLabels(places, chosen, (place) => (place.today ? words.today : date(place.date))).map(({ place, text, wide, phone, desk }) => (
         <span
           key={place}
           aria-hidden="true"
@@ -42,12 +43,10 @@ export function Axis({ places, read, scrub }: { places: AxisPlace[]; read: numbe
           {text}
         </span>
       ))}
-      {pointed && (
-        // Under its bead: the row stands at the very top of the screen while the table is read.
-        <ScrubTip x={pointed.x} top="34px" below>
-          {said(pointed)}
-        </ScrubTip>
-      )}
+      {/* Under its bead: the row stands at the very top of the screen while the table is read. */}
+      <ScrubTip x={pointed ? pointed.x : null} top="60px" below>
+        {pointed && said(pointed)}
+      </ScrubTip>
     </ScrubPlot>
   );
 }

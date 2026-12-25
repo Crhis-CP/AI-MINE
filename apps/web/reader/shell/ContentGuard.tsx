@@ -5,22 +5,29 @@
 // - Every minute, and when the tab is shown again, the versions are read. A moved withdrawal version first asks which
 //   of the items on screen (`[data-item-id]`, and `data-member-ids` of grouped cards) and the article this page shows
 //   are still public: only if one went, or the article's full text was cut to a summary, is the page re-read. What
-//   went is counted in a notice; an article taken down shows "正在更新当前页面…" while it is re-read.
-// - A moved arrival version is accepted silently on a page just opened by a link; otherwise it waits behind
-//   "有新的矿业动态 · 加载最新", and a withdrawal re-read keeps showing only the cards that were on screen
+//   went is counted in a few words at the foot of the screen, where the site says such things (parts/toast.tsx), so
+//   nothing on the page moves for it; an article taken down shows "正在更新当前页面…" while it is re-read. A check that
+//   fails is tried again by itself; the reader hears of it only when it goes on failing.
+// - A moved arrival version is accepted silently on a page just opened by a link, and on a page that lists no news. On
+//   a list it waits behind "↑ 有新资讯", and a withdrawal re-read keeps showing only the cards that were on screen
 //   (`useHeldItems`, which list pages apply), so nothing new slips in unasked.
 // - 全部动态 (a paged list) keeps the reader's place: leaving it by a link, back or forward, or closing the tab saves
 //   the card at the top of the screen, and coming back puts that card where it was once the visit's check is done
 //   (TASK-0906), unless the reader has scrolled or pressed something by then.
 // - On a live list (精选, the first page of 全部动态, 热点; TASK-0587) new arrivals simply appear: at once near the top of
-//   the page, fading in; further down behind "↑ 有新资讯", which scrolls up to them (TASK-0907).
+//   the page, the rest making room for them; further down behind the button, which scrolls up to them (TASK-0907).
 // Policy pages and module pages are left alone, as before.
 import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useNavigation, useNavigationType, useRevalidator } from "react-router";
+import { useLocation, useNavigate, useNavigation, useNavigationType, useRevalidator } from "react-router";
 import { apiFetch } from "../../shared/http.ts";
 import { basePath, fill, localeOf, wordsFor } from "../i18n/locale.ts";
+import { forget } from "../lib/last-read.ts";
 import { arrivalKeys, LIVE_TOP, liveList, markArrivals } from "../lib/live.ts";
 import { type ListSnapshot, readSnapshot, restoreAnchor, saveSnapshot } from "../lib/restore.ts";
+import { track } from "../lib/motion.ts";
+import { toTop } from "../lib/scroll.ts";
+import { Swap, usePresence } from "../parts/motion.tsx";
+import { useStanding } from "../parts/toast.tsx";
 import { useShellData } from "./data.ts";
 
 type Availability = "public" | "summary-only" | "unavailable";
@@ -36,10 +43,20 @@ const READER_ID = /^[a-zA-Z0-9_-]{1,80}$/;
 const NEWS_SECTION =
   /^\/(?:$|all(?:\/|$)|country(?:\/|$)|hot(?:\/|$)|items\/|story\/|topics(?:\/|$)|starred(?:\/|$)|daily(?:\/|$)|weekly(?:\/|$)|monthly(?:\/|$))/;
 
+/** Pages that list the news as it comes, where new arrivals are something to go and see. */
+const LISTS_NEWS = /^\/(?:$|all(?:\/|$)|country(?:\/|$)|hot(?:\/|$)|topics\/)/;
+/** How many checks may fail in a row before the reader is told: a minute apart, they mostly mend themselves. */
+const FAILS_SAID = 3;
+
 const HeldItems = createContext<ReadonlySet<string> | null>(null);
 /** The only items a list may show while new arrivals wait for "加载最新" after a withdrawal re-read; null: no limit. */
 export function useHeldItems(): ReadonlySet<string> | null {
   return useContext(HeldItems);
+}
+const Asked = createContext(0);
+/** How many times the reader has pressed "↑ 有新资讯": what comes then was asked for, and may take the place of what was there. */
+export function useAskedForNew(): number {
+  return useContext(Asked);
 }
 
 /** The items on screen: each card's ID and the IDs of the reports grouped under it. */
@@ -72,6 +89,30 @@ async function availability(ids: string[], signal: AbortSignal): Promise<Map<str
   return new Map<string, Availability>(answers.flat());
 }
 
+/** The small button under the top of the screen that leads up to what has arrived; it clears the day's name that stays there. */
+function Above({ show, busy, onPress, words }: { show: boolean; busy: boolean; onPress: () => void; words: ReturnType<typeof wordsFor> }) {
+  const { ref, mounted, on } = usePresence<HTMLDivElement>(show);
+  if (!mounted) return null;
+  return (
+    <div
+      ref={ref}
+      data-on={on}
+      className="notice from-above pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+100px)] z-40 flex justify-center lg:top-14"
+    >
+      <button
+        type="button"
+        onClick={onPress}
+        className="press pointer-events-auto min-h-11 rounded-full bg-accent px-5 text-[15px] font-semibold text-accent-contrast shadow-[var(--shadow-pop)]"
+      >
+        <Swap id={busy ? 1 : 0}>{busy ? words.updatingList : words.newAbove}</Swap>
+      </button>
+    </div>
+  );
+}
+
+/** Whether the reader has let the page be for a while: nothing on it changes under a hand that is about to press. */
+const AT_REST = 5000;
+
 export function ContentGuard({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigationType = useNavigationType();
@@ -94,22 +135,30 @@ export function ContentGuard({ children }: { children: ReactNode }) {
   const retry = useRef<() => void>(() => {});
   const [status, setStatus] = useState<"idle" | "checking" | "notice" | "failed" | "withdrawn">("idle");
   const [removedCount, setRemovedCount] = useState(0);
-  const [arrivalsWaiting, setArrivalsWaiting] = useState(false);
+  const fails = useRef(0);
   const [held, setHeld] = useState<{ routeKey: string; ids: Set<string> } | null>(null);
   const [generation, setGeneration] = useState(0);
   const [checkedVisit, setCheckedVisit] = useState<typeof visit | null>(null);
   const navigation = useNavigation();
+  const navigate = useNavigate();
   const pagedList = section === "/all";
   const live = liveList(section, location.search);
-  // Arrivals held behind "↑ 有新资讯" while the reader is further down a live list.
+  const listsNews = LISTS_NEWS.test(section);
+  const page = useRef<HTMLElement>(null);
+  // Arrivals held behind "↑ 有新资讯" while the reader is further down a live list, or on another list.
   const [arrivalsAbove, setArrivalsAbove] = useState(false);
-  const revealing = useRef(false);
+  const [revealing, setRevealing] = useState(false);
+  const [asked, setAsked] = useState(0);
   const interaction = useRef(0);
+  const touched = useRef(0);
   const position = useRef<{ key: string; snapshot: ListSnapshot<null>; interaction: number } | null>(null);
 
   // Any press, wheel or key after arriving means the reader has moved on: the saved place is not forced on them.
   useEffect(() => {
-    const interrupt = () => interaction.current++;
+    const interrupt = () => {
+      interaction.current++;
+      touched.current = Date.now();
+    };
     const events = ["pointerdown", "wheel", "touchstart", "keydown"] as const;
     for (const event of events) window.addEventListener(event, interrupt, { capture: true, passive: true });
     return () => {
@@ -161,8 +210,8 @@ export function ContentGuard({ children }: { children: ReactNode }) {
     setHeld(null);
     pendingArrivals.current = null;
     removed.current = 0;
+    fails.current = 0;
     setRemovedCount(0);
-    setArrivalsWaiting(false);
     setArrivalsAbove(false);
     setStatus("idle");
     if (!guarded) return;
@@ -187,12 +236,14 @@ export function ContentGuard({ children }: { children: ReactNode }) {
         const previous = seen.current;
         if (!previous) {
           const first = seed.current;
+          if (first?.withdrawals !== now.withdrawals) forget(false);
           if (!first || first.withdrawals !== now.withdrawals || first.arrivals !== now.arrivals) {
             setStatus("checking");
             await reval.current.revalidate();
             if (controller.signal.aborted) return;
           }
           seen.current = now;
+          fails.current = 0;
           setStatus("idle");
           return;
         }
@@ -212,7 +263,9 @@ export function ContentGuard({ children }: { children: ReactNode }) {
           const confirmed = article.current?.visit === visit ? article.current.state : null;
           const ownChanged = ownState !== undefined && (ownState === "unavailable" || (confirmed === null ? ownState !== "public" : ownState !== confirmed));
           if (own && ownState) article.current = { visit, state: ownState };
-          if (gone === null || gone.length || ownChanged) {
+          const reads = gone === null || gone.length > 0 || ownChanged;
+          forget(reads);
+          if (reads) {
             if (screen.size) setHeld({ routeKey, ids: screen });
             setStatus(gone?.length || ownState === "unavailable" ? "withdrawn" : "checking");
             await reval.current.revalidate();
@@ -225,24 +278,23 @@ export function ContentGuard({ children }: { children: ReactNode }) {
           next = { ...next, withdrawals: now.withdrawals };
         }
         if (now.arrivals !== next.arrivals) {
-          if (freshPage && !reread) next = { ...next, arrivals: now.arrivals };
+          if ((freshPage && !reread) || !listsNews) next = { ...next, arrivals: now.arrivals };
           else pendingArrivals.current = now.arrivals;
         }
         seen.current = next;
         if (reread && pendingArrivals.current === null) setHeld(null);
-        if (live && pendingArrivals.current !== null) {
+        if (pendingArrivals.current !== null) {
           // A live list shows them: at once near the top, behind "↑ 有新资讯" further down.
-          if (window.scrollY < LIVE_TOP) await revealRef.current();
+          if (live && window.scrollY < LIVE_TOP && Date.now() - touched.current > AT_REST) await revealRef.current();
           else setArrivalsAbove(true);
           if (controller.signal.aborted) return;
-          setArrivalsWaiting(false);
-          setStatus(removed.current > 0 ? "notice" : "idle");
-          return;
         }
-        setArrivalsWaiting(pendingArrivals.current !== null);
-        setStatus(removed.current > 0 || pendingArrivals.current !== null ? "notice" : "idle");
+        // Not before all of it is answered: what stands on the page may be the very thing that could not be asked about.
+        fails.current = 0;
+        setStatus(removed.current > 0 ? "notice" : "idle");
       } catch {
-        if (!controller.signal.aborted) setStatus("failed");
+        // Without a network the line that says so is there already (shell/Offline.tsx).
+        if (!controller.signal.aborted) setStatus(!navigator.onLine || ++fails.current < FAILS_SAID ? "idle" : "failed");
       } finally {
         if (!controller.signal.aborted) {
           checkedFor.current = visit;
@@ -256,101 +308,111 @@ export function ContentGuard({ children }: { children: ReactNode }) {
     const timer = setInterval(check, 60_000);
     window.addEventListener("focus", check);
     window.addEventListener("pageshow", check);
+    window.addEventListener("online", check);
     document.addEventListener("visibilitychange", check);
     return () => {
       controller.abort();
       clearInterval(timer);
       window.removeEventListener("focus", check);
       window.removeEventListener("pageshow", check);
+      window.removeEventListener("online", check);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [guarded, section, routeKey, savedPage, live, visit, navigationType]);
+  }, [guarded, section, routeKey, savedPage, live, listsNews, visit, navigationType]);
 
-  // Shows the arrivals the server has in place, and lets the new cards fade in.
+  // Shows the arrivals the server has in place: what is on the screen makes room for them, and they fade in.
   const reveal = async () => {
-    if (revealing.current) return;
-    revealing.current = true;
+    if (revealing) return;
+    setRevealing(true);
+    const before = arrivalKeys();
+    let makeRoom = track(page.current);
+    // The page may still be on its way to the top while they are read: what counts is where it stands as they come.
+    const again = () => {
+      makeRoom = track(page.current);
+    };
+    const over = () => {
+      came.disconnect();
+      window.removeEventListener("scroll", again);
+    };
+    // The moment they stand on the page, before it is painted.
+    const came = new MutationObserver(() => {
+      if (![...arrivalKeys()].some((key) => !before.has(key))) return;
+      over();
+      makeRoom();
+      markArrivals(before);
+    });
+    if (page.current) came.observe(page.current, { childList: true, subtree: true });
+    window.addEventListener("scroll", again, { passive: true });
     try {
-      const before = arrivalKeys();
       setHeld(null);
       await reval.current.revalidate();
       if (pendingArrivals.current && seen.current) seen.current = { ...seen.current, arrivals: pendingArrivals.current };
       pendingArrivals.current = null;
       setArrivalsAbove(false);
-      requestAnimationFrame(() => markArrivals(before));
     } finally {
-      revealing.current = false;
+      setRevealing(false);
+      setTimeout(over, 1000);
     }
   };
   const revealRef = useRef(reveal);
   revealRef.current = reveal;
   // Scrolling back near the top shows what arrived meanwhile.
   useEffect(() => {
-    if (!arrivalsAbove) return;
+    if (!arrivalsAbove || !live) return;
     const near = () => {
       if (window.scrollY < LIVE_TOP) void revealRef.current();
     };
     window.addEventListener("scroll", near, { passive: true });
     return () => window.removeEventListener("scroll", near);
-  }, [arrivalsAbove]);
-  const toTop = () => {
-    const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
-    window.scrollTo({ top: 0, behavior: smooth ? "smooth" : "instant" });
-    if (!smooth) void revealRef.current();
+  }, [arrivalsAbove, live]);
+  const goUp = () => {
+    // On a later page of a list what is new stands on its first.
+    const first = new URLSearchParams(location.search);
+    if (first.has("page") || first.has("cursor")) {
+      first.delete("page");
+      first.delete("cursor");
+      return void navigate({ pathname: location.pathname, search: first.toString() });
+    }
+    setAsked(asked + 1);
+    const near = window.scrollY < LIVE_TOP;
+    toTop();
+    if (!live || near) void revealRef.current();
   };
-
-  const loadLatest = async () => {
-    const position = window.scrollY;
-    setHeld(null);
-    await reval.current.revalidate();
-    if (pendingArrivals.current && seen.current) seen.current = { ...seen.current, arrivals: pendingArrivals.current };
-    pendingArrivals.current = null;
-    removed.current = 0;
-    setRemovedCount(0);
-    setArrivalsWaiting(false);
-    setStatus("idle");
-    requestAnimationFrame(() => window.scrollTo({ top: position, behavior: "instant" }));
-  };
+  // What went is said, and then leaves by itself.
+  useEffect(() => {
+    if (status !== "notice") return;
+    const timer = setTimeout(() => {
+      removed.current = 0;
+      setStatus((now) => (now === "notice" ? "idle" : now));
+    }, 6000);
+    return () => clearTimeout(timer);
+  }, [status]);
+  const said = !guarded
+    ? null
+    : status === "withdrawn"
+      ? words.updating
+      : status === "failed"
+        ? words.checkFailed
+        : status === "notice" && removedCount > 0
+          ? fill(words.removed, { count: removedCount })
+          : null;
+  useStanding(said === null ? null : { text: said, action: status === "failed" ? { label: words.retry, act: () => retry.current() } : undefined });
 
   return (
     <>
-      {guarded && status !== "idle" && status !== "checking" && (
-        <div role="status" className="my-2 flex items-center gap-3 rounded-control bg-bg-sunk px-3 py-2 text-[13px] text-ink-3">
-          {status === "withdrawn" ? (
-            words.updating
-          ) : status === "failed" ? (
-            words.checkFailed
-          ) : (
-            <>
-              {removedCount > 0 && <span>{fill(words.removed, { count: removedCount })}</span>}
-              {arrivalsWaiting && <span>{words.arrivals}</span>}
-            </>
-          )}
-          {status === "failed" && (
-            <button type="button" onClick={() => retry.current()} className="text-accent">
-              {words.retry}
-            </button>
-          )}
-          {status === "notice" && arrivalsWaiting && (
-            <button type="button" onClick={loadLatest} className="text-accent">
-              {words.loadLatest}
-            </button>
-          )}
-        </div>
-      )}
-      {guarded && live && arrivalsAbove && (
-        <button
-          type="button"
-          onClick={toTop}
-          className="fixed left-1/2 top-[calc(env(safe-area-inset-top)+60px)] z-40 -translate-x-1/2 rounded-full bg-accent px-4 py-2 text-[13.5px] font-semibold text-accent-contrast shadow-lg lg:top-20"
-        >
-          {words.newAbove}
-        </button>
-      )}
+      <Above show={guarded && arrivalsAbove} busy={revealing} onPress={goUp} words={words} />
       <HeldItems.Provider value={held?.routeKey === routeKey ? held.ids : null}>
-        <section key={generation} aria-label={words.reading} aria-busy={guarded && (status === "checking" || status === "withdrawn")}>
-          {children}
-        </section>
+        <Asked.Provider value={asked}>
+          <section
+            ref={page}
+            key={generation}
+            className="relative"
+            aria-label={words.reading}
+            aria-busy={guarded && (status === "checking" || status === "withdrawn")}
+          >
+            {children}
+          </section>
+        </Asked.Provider>
       </HeldItems.Provider>
     </>
   );

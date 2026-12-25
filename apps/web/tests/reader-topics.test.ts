@@ -12,7 +12,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { type Browser, chromium, expect, type Page } from "@playwright/test";
 import { schemas as publicSchemas } from "@amp/contracts/http/public";
-import { fill } from "../reader/i18n/locale.ts";
+import { fill, wordsFor } from "../reader/i18n/locale.ts";
 import { ANCHORS, barWidth, count, type Group, type TopicSummary } from "../reader/topics/directory.ts";
 import { topicsWords } from "../reader/topics/words.ts";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
@@ -278,8 +278,18 @@ test("the find box filters what is here, keeps its text in the address, waits fo
     assert.equal(query(), "铜");
     assert.equal(flat(await page.locator("[data-topics-found]").innerText()), fill(words.found, { count: 2 }));
     assert.equal(await page.locator("[data-topics-found]").getAttribute("data-topics-found"), "2");
-    // While finding, the jump links are away and the count's meaning moves to the first group shown.
-    assert.equal(await page.locator("[data-topics-jump]").count(), 0);
+    // While finding, the jump links stay where they are and count what was found; a group without any cannot be gone to.
+    assert.deepEqual(
+      await page
+        .locator("[data-topics-jump] a")
+        .evaluateAll((links) => links.map((link) => [(link as HTMLElement).innerText.replace(/\s+/g, " ").trim(), link.getAttribute("aria-disabled")])),
+      [
+        [`${words.groups.genre} 0`, "true"],
+        [`${words.groups.field} 1`, null],
+        [`${words.groups.company} 1`, null],
+      ],
+    );
+    // The count's meaning moves to the first group shown.
     assert.equal(await page.locator('[data-topics-group="field"] [data-topics-basis]').count(), 1);
 
     // A found country keeps its place in the whole ranking and its bar.
@@ -316,6 +326,18 @@ test("the find box filters what is here, keeps its text in the address, waits fo
     assert.ok(await box(page).evaluate((input) => document.activeElement === input));
     assert.equal(await page.getByRole("button", { name: words.clear }).count(), 0);
     assert.equal(flat(await page.locator("[data-topics-found]").innerText()), "");
+
+    // On a slow device the box keeps every letter, however far the address is behind.
+    const device = await context.newCDPSession(page);
+    await device.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+    for (let round = 0; round < 3; round++) {
+      await box(page).pressSequentially("southern copper");
+      await expect.poll(query).toBe("southern copper");
+      assert.equal(await box(page).inputValue(), "southern copper");
+      await box(page).fill("");
+      await expect.poll(query).toBe(null);
+    }
+    await device.send("Emulation.setCPUThrottlingRate", { rate: 1 });
 
     // Nothing by that name: said, with the way back to everything.
     await box(page).fill("  不存在的  ");
@@ -391,11 +413,12 @@ test("the older group addresses and the jump links go to their section", { timeo
     // An address that names no group is the page from its top.
     await page.goto(`${web.origin}/topics?g=nothing`, { waitUntil: "networkidle" });
     assert.equal(await page.evaluate(() => window.scrollY), 0);
+    const steps = await page.evaluate(() => history.length);
     await page.locator('[data-topics-jump] a[href="#metals"]').click();
     await expect.poll(() => top("field")).toBeLessThan(40);
     assert.equal(new URL(page.url()).hash, "#metals");
-    await page.goBack();
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    // Moving through the page is no step for Back.
+    assert.equal(await page.evaluate(() => history.length), steps);
     assert.deepEqual(errors, []);
   } finally {
     await context.close();
@@ -408,7 +431,7 @@ test("a failed read, an empty directory, a project group, picks as the basis and
     const words = topicsWords(locale);
     const { context, page, errors } = await open(390, locale);
     try {
-      // The read fails: said, with a way to try again that works once the read does.
+      // The read fails: said, with a way to try again; it is also tried again now and then by itself.
       reset();
       state.mode = "failed";
       const response = await page.goto(`${web.origin}${pathOf(locale)}`, { waitUntil: "load" });
@@ -418,10 +441,12 @@ test("a failed read, an empty directory, a project group, picks as the basis and
       assert.deepEqual(await shown(page), []);
       const asked = state.asked;
       await page.waitForTimeout(300);
-      assert.equal(state.asked, asked, "a failed read is not asked again on its own");
+      assert.equal(state.asked, asked, "a failed read is not asked again at once");
       state.mode = "ok";
-      await page.getByRole("button", { name: words.retry }).click();
-      await expect.poll(() => shown(page)).toEqual(everything());
+      const retry = page.getByRole("link", { name: wordsFor(locale).retry });
+      if (locale === "zh") await retry.click();
+      else assert.equal(await retry.count(), 1);
+      await expect.poll(() => shown(page), { timeout: 8000 }).toEqual(everything());
       assert.equal(await page.locator("[data-topics-unavailable]").count(), 0);
 
       // Nothing listed yet: said, with the way on to the news.

@@ -11,7 +11,7 @@ export function DayPicker({ label, value, min, max, onPick }: { label: string; v
     if (field.current && field.current.value !== value) field.current.value = value;
   }, [value]);
   return (
-    <label className="relative -my-2 inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-end gap-1.5 text-[15px] leading-[22px] text-ink-3 transition-colors hover:text-ink lg:min-w-[148px] noscript:hidden">
+    <label className="relative -my-2 inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-end gap-1.5 text-[15px] leading-[22px] text-ink-3 hover:text-ink lg:min-w-[148px] noscript:hidden">
       <Icon name="calendar" size={19} />
       <span className="max-lg:hidden" aria-hidden="true">
         {label}

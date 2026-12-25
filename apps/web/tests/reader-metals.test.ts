@@ -12,6 +12,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { type Browser, chromium, expect, type Page } from "@playwright/test";
 import { MetalPrices } from "@amp/contracts/http/public";
+import { wordsFor } from "../reader/i18n/locale.ts";
 import { chartGeometry, priceText, rangeStats, trendPoints, trendRanges, trendWindow } from "../reader/metals/quotes.ts";
 import { metalWords } from "../reader/metals/words.ts";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
@@ -246,12 +247,12 @@ after(async () => {
   await new Promise<void>((resolve) => api.close(() => resolve()));
 });
 
-async function open(width: number, locale: "zh" | "en") {
+async function open(width: number, locale: "zh" | "en", reducedMotion: "reduce" | "no-preference" = "reduce") {
   const context = await browser.newContext({
     viewport: { width, height: 900 },
     locale: locale === "zh" ? "zh-CN" : "en-US",
     timezoneId: "Asia/Shanghai",
-    reducedMotion: "reduce",
+    reducedMotion,
   });
   const blocked = await isolateBrowser(context, [web.origin]);
   const page = await context.newPage();
@@ -433,17 +434,22 @@ for (const width of [1440, 390])
         await page.locator(`${detail} [data-metal-detail][data-quote="nbs.copper"]`).waitFor();
         assert.equal(await textOf(page, `${detail} [data-price]`), "96,643.3");
         assert.equal(await textOf(page, `${detail} [data-converted]`), CONVERSION[locale]["nbs.copper"]);
+        // The range chosen goes with the reader to every quote that has it; the longest is one press away.
+        const tenDays = trendPoints(quoteOf(PRICES, "nbs.copper"));
+        const lineOf = (points: typeof tenDays) => chartGeometry(points, { width: 640, height: 280, top: 16, bottom: 8, left: 0, right: 6 }).line;
+        assert.equal(await page.locator(`${detail} [data-trend-line]`).getAttribute("d"), lineOf(trendWindow(tenDays, 31)));
+        await page.locator(`${detail} [data-ranges] a`).last().click();
+        await page.waitForURL((url) => !url.searchParams.has("r"));
         // A ten-day price is one value for its ten days: two places per period, flat between them.
-        const stepped = (await page.locator(`${detail} [data-trend-line]`).getAttribute("d"))!;
-        assert.equal(
-          stepped,
-          chartGeometry(trendPoints(quoteOf(PRICES, "nbs.copper")), { width: 640, height: 280, top: 16, bottom: 8, left: 0, right: 6 }).line,
-        );
+        await expect.poll(() => page.locator(`${detail} [data-trend-line]`).getAttribute("d")).toBe(lineOf(tenDays));
+        const stepped = lineOf(tenDays);
         assert.equal(stepped.match(/H/g)!.length, TEN_DAY.length);
         const steppedBox = await inView(page, `${detail} [data-scrub-plot]`);
         await page.mouse.move(steppedBox.x + steppedBox.width * 0.02, steppedBox.y + steppedBox.height / 2);
         assert.equal(await textOf(page, `${detail} [data-scrub-tip]`), "9月下旬 · 99,800.0");
         await page.mouse.move(steppedBox.x + steppedBox.width / 2, steppedBox.y - 30);
+        await page.locator(`${detail} [data-ranges] a`).first().click();
+        await page.waitForURL((url) => url.searchParams.get("r") === "1m");
         await page.locator(`${detail} [data-other="mofcom.copper"]`).click();
         await page.waitForURL((url) => url.searchParams.get("q") === "mofcom.copper");
         await page.locator(`${detail} [data-metal-detail][data-quote="mofcom.copper"]`).waitFor();
@@ -457,13 +463,13 @@ for (const width of [1440, 390])
           requests.slice(before).filter((request) => request.endsWith(".data") || request.startsWith("/api/site/metal-prices")),
           [],
         );
-        // A quote has its own ranges, so another quote starts from its longest.
-        assert.equal(new URL(page.url()).search, "?m=copper&q=mofcom.copper");
+        // The range stays chosen, also past a quote that has nothing to draw.
+        assert.equal(new URL(page.url()).search, "?m=copper&q=mofcom.copper&r=1m");
 
         // Another metal starts from its own leading quote. A held price says so; a price with nothing to compare says so.
         await page.locator('[data-metal="nickel"] [data-metal-row]').click();
         await page.locator(`${detail} [data-metal-detail="nickel"]`).waitFor();
-        assert.equal(new URL(page.url()).search, "?m=nickel");
+        assert.equal(new URL(page.url()).search, "?m=nickel&r=1m");
         const nickel = await textOf(page, detail);
         for (const part of ["15,270.00", words.held, "合成的暂缓说明"]) assert.ok(nickel.includes(part), `${part} in: ${nickel}`);
         await page.locator('[data-metal="zinc"] [data-metal-row]').click();
@@ -486,7 +492,7 @@ for (const width of [1440, 390])
         assert.ok(sources.includes(words.stale) && sources.includes(words.missing));
         assert.equal(await page.locator('[data-source="worldbank"] a[href="https://source.invalid/worldbank"]').count(), 1);
         assert.equal(await page.locator('[data-source="worldbank"] a[href="https://source.invalid/licence"]').count(), 1);
-        await page.locator("#metals-notes summary").click();
+        await page.locator("#metals-notes button").click();
         // The notes open over a moment: read them once they are shown.
         await expect.poll(() => textOf(page, "#metals-notes")).toContain(words.kept);
         const notes = await textOf(page, "#metals-notes");
@@ -608,10 +614,44 @@ test("a finger resting on the trend reads the period under it; the longest readi
   }
 });
 
-test("between a phone and a wide desktop every metal keeps its name, price and change in view", { timeout: 90_000 }, async () => {
+test("on a phone the metal pressed stays under the finger while the one open above it goes", { timeout: 60_000 }, async () => {
+  state.scenario = "prices";
+  const { context, page, errors } = await open(390, "zh", "no-preference");
+  try {
+    await page.goto(`${web.origin}/metals?m=gold`, { waitUntil: "networkidle" });
+    const row = page.locator('[data-metal="copper"] [data-metal-row]');
+    await row.evaluate((el) => window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - 200, behavior: "instant" }));
+    // Where the row stands in every frame from the press until the panels have come to rest.
+    const places = row.evaluate(
+      (el) =>
+        new Promise<number[]>((resolve) => {
+          const seen: number[] = [];
+          el.addEventListener("click", () => {
+            const until = performance.now() + 700;
+            const look = () => {
+              seen.push(el.getBoundingClientRect().top);
+              if (performance.now() < until) requestAnimationFrame(look);
+              else resolve(seen);
+            };
+            requestAnimationFrame(look);
+          });
+        }),
+    );
+    await row.click();
+    const seen = await places;
+    assert.ok(seen.length > 5 && Math.max(...seen) - Math.min(...seen) <= 1 && Math.abs(seen[0]! - 200) <= 1, `${seen.map(Math.round)}`);
+    assert.equal(await page.locator("[data-inline-detail]").count(), 1);
+    assert.ok(await page.locator('[data-metal="copper"] [data-inline-detail] [data-trend]').isVisible());
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test("from a phone to a wide desktop every metal keeps its name, its day, price and change in view", { timeout: 90_000 }, async () => {
   // Codex review of TASK-0941: at 961–1024px the list is the narrow column of two and the name had no room left.
   for (const locale of ["zh", "en"] as const)
-    for (const width of [768, 844, 961, 1024, 1100, 1279, 1280]) {
+    for (const width of [390, 768, 844, 961, 1024, 1100, 1279, 1280]) {
       const { context, page, errors } = await open(width, locale);
       try {
         await page.goto(`${web.origin}${locale === "en" ? "/en" : ""}/metals`);
@@ -624,11 +664,12 @@ test("between a phone and a wide desktop every metal keeps its name, price and c
               const part = el.getBoundingClientRect();
               return part.width > 0 && part.left >= box.left - 1 && part.right <= box.right + 1 && el.scrollWidth <= el.clientWidth + 1;
             };
-            const name = row.querySelector("[data-metal-name]") as HTMLElement;
+            const name = row.querySelector("[data-metal-name]") as HTMLElement,
+              unitAndDay = name.nextElementSibling!;
             return {
               name: name.innerText,
               lines: Math.round(name.getBoundingClientRect().height / 22),
-              fits: inside("[data-metal-name]") && inside("[data-price]"),
+              fits: inside("[data-metal-name]") && inside("[data-price]") && unitAndDay.scrollWidth <= unitAndDay.clientWidth,
             };
           }),
         );
@@ -709,9 +750,9 @@ test("no prices yet, and prices that cannot be read, each say so and leave a way
         const failed = await textOf(page, "[data-metals]");
         assert.ok(failed.includes(words.unavailable) && failed.includes(words.title), failed);
         assert.ok(!failed.includes("合成"), "nothing is shown as a price when none was read");
-        // The way on is a whole-document load of the same address: it works once the prices can be read again.
+        // The way on reads them again where the reader is.
         state.scenario = "prices";
-        await page.getByRole("link", { name: words.retry }).click();
+        await page.getByRole("link", { name: wordsFor(locale).retry, exact: true }).click();
         await page.locator("[data-metal-list]").waitFor();
         assert.equal(new URL(page.url()).pathname, path);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));

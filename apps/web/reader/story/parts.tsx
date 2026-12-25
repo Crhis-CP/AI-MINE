@@ -2,7 +2,6 @@
 // out, except where its absence is itself worth knowing: no original document yet, or no summary yet.
 import { Fragment, type MouseEvent, type ReactNode } from "react";
 import { beijingDate } from "@amp/contracts/time";
-import { IntentLink } from "../feed/ui.tsx";
 import { allPassed, daysBetween } from "../lib/dates.ts";
 import { useEntryState } from "../lib/entry-state.ts";
 import { outletName } from "../lib/outlet.ts";
@@ -10,48 +9,14 @@ import { BeadRow, StateDot } from "../parts/beads.tsx";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { DatesAhead } from "../parts/dates.tsx";
 import { Headline } from "../parts/headline.tsx";
+import { IntentLink } from "../parts/link.tsx";
+import { useMore } from "../parts/more.tsx";
+import { Collapse } from "../parts/motion.tsx";
+import { Section } from "../parts/section.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { type Change, laterEvent, type Moment, officialReports, outlets, type Report, reportedAt, reportTime, type Story, statedTime } from "./model.ts";
 import { SECTION } from "./sections.ts";
 import { useStoryView } from "./view.tsx";
-
-/** `lead` sections are what the page is for; the others stand beside them on a wide screen, with a smaller heading. */
-export function Section({
-  id,
-  title,
-  note,
-  end,
-  lead = false,
-  className = "",
-  children,
-}: {
-  id: string;
-  title: string;
-  note?: ReactNode;
-  end?: ReactNode;
-  lead?: boolean;
-  className?: string;
-  children: ReactNode;
-}) {
-  // Focusable by the page alone: a jump to a section takes the keyboard with it (routes/story.tsx).
-  return (
-    <section
-      id={id}
-      tabIndex={-1}
-      aria-labelledby={`${id}-title`}
-      className={`scroll-mt-16 rounded-panel outline-none bg-surface px-[18px] shadow-[var(--shadow-card)] ${lead ? "py-5 lg:px-7 lg:py-6" : "py-[18px] lg:px-[22px] lg:py-5"} ${className}`}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <h2 id={`${id}-title`} className={`font-bold ${lead ? "text-[22px] leading-7" : "text-[17px] leading-6"}`}>
-          {title}
-        </h2>
-        {note && <p className="text-[13px] leading-[18px] text-ink-4">{note}</p>}
-        {end}
-      </div>
-      {children}
-    </section>
-  );
-}
 
 /** "报道者 · 时间 · 官方": who wrote it, when, and what kind of source or choice it is. */
 export function Byline({ name, at, marks = [] }: { name: string; at: Moment | null; marks?: string[] }) {
@@ -116,18 +81,20 @@ function Told({ label, text, leads }: { label: string; text: string; leads: bool
 const TOLD = "group block py-2 text-[17px] leading-7 text-ink-2 [text-wrap:pretty]";
 /**
  * What it is, where it stands, and how much is behind it. `parts` is the title in the pieces a line may end between;
- * `onNow` opens the step that says where it stands, in the course of events below.
+ * `onNow` opens the step that says where it stands, in the course of events below; `onOfficials` goes to the documents.
  */
 export function StoryHeading({
   story,
   parts,
   onNow,
+  onOfficials,
   className = "",
   children,
 }: {
   story: Story;
   parts: string[];
   onNow: () => void;
+  onOfficials: () => void;
   className?: string;
   children: ReactNode;
 }) {
@@ -137,9 +104,10 @@ export function StoryHeading({
   const quiet = story.status === "settled";
   const now = story.latest && story.latest !== story.title ? story.latest : null;
   const later = laterEvent(story);
-  const open = (event: MouseEvent) => {
+  /** Where it leads is on this page: going there is no step for Back, and closes nothing that was opened. */
+  const here = (go: () => void) => (event: MouseEvent) => {
     event.preventDefault();
-    onNow();
+    go();
   };
   return (
     <header id={SECTION.overview} className={`max-w-[860px] scroll-mt-16 pb-2 pt-3 lg:pb-4 lg:pt-1 ${className}`}>
@@ -152,7 +120,7 @@ export function StoryHeading({
       </h1>
       {now &&
         (story.developments.length > 1 ? (
-          <a href={`#${SECTION.timeline}`} onClick={open} className={TOLD}>
+          <a href={`#${SECTION.timeline}`} onClick={here(onNow)} className={TOLD}>
             <Told label={standsAt} text={now} leads />
           </a>
         ) : (
@@ -170,11 +138,7 @@ export function StoryHeading({
         <li className="num">{words.outlets(story.source_count)}</li>
         <li className="num">
           {story.official_count > 0 ? (
-            // A finger's width of target around a small line of text.
-            <a
-              href={`#${SECTION.evidence}`}
-              className="relative font-semibold text-accent before:absolute before:-inset-x-1 before:-inset-y-3.5 hover:text-accent-ink"
-            >
+            <a href={`#${SECTION.evidence}`} onClick={here(onOfficials)} className="hit font-semibold text-accent hover:text-accent-ink">
               {words.officials(story.official_count)}
             </a>
           ) : (
@@ -207,10 +171,7 @@ function StatedBy({ report, className = "" }: { report: Report; className?: stri
   const { day, to } = useStoryView();
   const at = reportTime(report);
   return (
-    <IntentLink
-      to={to(`/items/${report.id}`)}
-      className={`relative inline-block text-[13px] leading-[22px] text-ink-4 transition-colors before:absolute before:-inset-x-2 before:-inset-y-[11px] hover:text-accent ${className}`}
-    >
+    <IntentLink to={to(`/items/${report.id}`)} className={`hit inline-block text-[13px] leading-[22px] text-ink-4 hover:text-accent ${className}`}>
       <time dateTime={at.dateTime} className="num">
         {day(at.day)}
       </time>
@@ -424,19 +385,19 @@ export function Outlets({ story, className }: { story: Story; className?: string
       </ol>
       {rest.length > 0 && (
         <>
-          {open && (
-            <ul className="flex flex-wrap gap-x-4 gap-y-1.5 pb-1 pt-2 text-[15px] leading-[22px] text-ink-2">
+          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={TEXT_BUTTON}>
+            {words.otherOutlets(rest.length)}
+            <Icon name="chevronDown" size={16} className={`turn ${open ? "rotate-180" : ""}`} />
+          </button>
+          <Collapse open={open}>
+            <ul className="flex flex-wrap gap-x-4 gap-y-1.5 pb-2 pt-1 text-[15px] leading-[22px] text-ink-2">
               {rest.map(({ name, count }) => (
                 <li key={name}>
                   {name} <span className="num text-ink-4">{count}</span>
                 </li>
               ))}
             </ul>
-          )}
-          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={TEXT_BUTTON}>
-            {open ? words.fewer : words.otherOutlets(rest.length)}
-            <Icon name="chevronDown" size={16} className={`transition-transform ${open ? "rotate-180" : ""}`} />
-          </button>
+          </Collapse>
         </>
       )}
       <dl className="mt-1.5 grid grid-cols-[max-content_minmax(0,1fr)_max-content] gap-x-3 gap-y-1.5 border-t border-line-soft pt-3 text-[13px] leading-5">
@@ -481,13 +442,17 @@ const BACKGROUND_SHOWN = 3;
 /** Earlier reports of the same matter, confirmed as its background, each with the original to check. */
 export function Background({ story, className }: { story: Story; className?: string }) {
   const { words, contentLang, to, day } = useStoryView();
-  const [open, setOpen] = useEntryState("background", false);
+  const { list, shown, more } = useMore<HTMLOListElement>({
+    name: "background",
+    total: story.background.length,
+    first: BACKGROUND_SHOWN,
+    say: words.moreBackground,
+  });
   if (!story.background.length) return null;
-  const more = story.background.length - BACKGROUND_SHOWN;
   return (
     <Section id={SECTION.background} title={words.background} lead className={className}>
-      <ol className="mt-2 divide-y divide-line-soft">
-        {(open ? story.background : story.background.slice(0, BACKGROUND_SHOWN)).map((entry) => {
+      <ol ref={list} className="mt-2 divide-y divide-line-soft">
+        {story.background.slice(0, shown).map((entry) => {
           const at = statedTime(entry.published_time);
           return (
             <li key={entry.id} className="py-3.5">
@@ -495,10 +460,7 @@ export function Background({ story, className }: { story: Story; className?: str
                 {words.backgroundRelation[entry.relation]} · {at ? <time dateTime={at.dateTime}>{words.reportedOn(day(at.day))}</time> : words.undated} ·{" "}
                 {outletName(entry.publisher_name)}
               </p>
-              <IntentLink
-                to={to(`/items/${entry.id}`)}
-                className="-mt-3 block pb-1 pt-3.5 text-[17px] font-semibold leading-[26px] text-ink transition-colors hover:text-accent"
-              >
+              <IntentLink to={to(`/items/${entry.id}`)} className="-mt-3 block pb-1 pt-3.5 text-[17px] font-semibold leading-[26px] text-ink hover:text-accent">
                 <span lang={contentLang}>{entry.title}</span>
               </IntentLink>
               {entry.summary && (
@@ -513,12 +475,7 @@ export function Background({ story, className }: { story: Story; className?: str
           );
         })}
       </ol>
-      {more > 0 && (
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={TEXT_BUTTON}>
-          {open ? words.fewer : words.moreBackground(more)}
-          <Icon name="chevronDown" size={16} className={`transition-transform ${open ? "rotate-180" : ""}`} />
-        </button>
-      )}
+      {more}
     </Section>
   );
 }

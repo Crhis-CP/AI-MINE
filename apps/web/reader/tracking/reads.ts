@@ -1,73 +1,56 @@
 // What the tracked events, laws and sets of rules are now (TASK-1043, TASK-1071), read afresh from the public API in the
-// reader's browser: when the page opens, every minute while it is seen, and when the reader comes back to it. A read that
-// fails keeps what the last one said and says so (reader pages, PG-10); what is not public any more goes at once.
-import { useEffect, useRef, useState } from "react";
-import { noteVisit, type TrackedRef, type TrackedType } from "../lib/tracking.ts";
+// reader's browser (saved/fresh.ts). A read that fails keeps what the last one said (reader pages, PG-10); what is not
+// public any more goes at once.
+import { useState } from "react";
+import { useEntrance } from "../../shared/hydration.ts";
+import { noteVisit, type TrackedRef } from "../lib/tracking.ts";
 import { noteReading, readTracked, type TrackedThing } from "../lib/tracking-check.ts";
+import { takeIn, useFresh } from "../saved/fresh.ts";
 
 export interface TrackedReading {
   /** Each by the id it was saved under. */
   found: ReadonlyMap<string, TrackedThing>;
   gone: ReadonlySet<string>;
-  /** Not readable just now; one that was read before is still among `found`. */
+  /** Not answered for the last time. */
+  missed: ReadonlySet<string>;
+  /** Of those, what the page has to speak of: it was never read, or was missed the time before too. */
   failed: ReadonlySet<string>;
-  /** Nothing has been answered yet. */
-  first: boolean;
 }
 
-const UNREAD: TrackedReading = { found: new Map(), gone: new Set(), failed: new Set(), first: true };
+const NONE: ReadonlySet<string> = new Set();
+const UNREAD: TrackedReading = { found: new Map(), gone: NONE, missed: NONE, failed: NONE };
 /** The last reading, kept while the tab lives: coming back to the board finds it as it was, and it is read again at once. */
 let last = UNREAD;
 
 /** `on`: the board is what the page shows; nothing is read, and no visit counted, while it is not. */
-export function useTrackedReading(refs: readonly TrackedRef[], on: boolean): TrackedReading & { retry: () => void } {
-  const scope = refs.map(({ type, id }) => `${type}:${id}`).join(",");
-  const [reading, setReading] = useState(UNREAD);
-  const retry = useRef<() => void>(() => {});
-  useEffect(() => {
-    if (!on) return;
-    const asked = scope ? scope.split(",").map((key) => ({ type: key.split(":")[0] as TrackedType, id: key.split(":")[1]! })) : [];
-    const controller = new AbortController();
-    let pending = false;
-    const keep = (next: TrackedReading) => {
-      last = next;
-      setReading(next);
-    };
-    if (!last.first) setReading(last);
-    const read = async () => {
-      if (pending || controller.signal.aborted || document.visibilityState !== "visible") return;
+export function useTrackedReading(refs: readonly TrackedRef[], on: boolean): TrackedReading & { busy: boolean; retry: () => void } {
+  const known = useEntrance();
+  const [reading, setReading] = useState(() => (known ? last : UNREAD));
+  const { busy, again } = useFresh({
+    scope: refs.map(({ type, id }) => `${type}:${id}`).join(","),
+    on,
+    missing: reading.missed.size > 0,
+    read: async (signal) => {
       noteVisit();
-      if (!asked.length) return keep({ ...UNREAD, first: false });
-      pending = true;
-      try {
-        const now = await readTracked(asked, AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]));
-        if (controller.signal.aborted) return;
+      return refs.length ? readTracked(refs, signal) : null;
+    },
+    keep: (now, asked) => {
+      const before = last;
+      if (now) {
         noteReading(now, { visiting: true });
         // One known not to be public stays so while it cannot be read: it is not brought back as merely unread.
-        const stillGone = [...last.gone].filter((id) => now.failed.has(id));
-        keep({
-          found: new Map([...[...last.found].filter(([id]) => now.failed.has(id)), ...now.found]),
-          gone: new Set([...now.gone, ...stillGone]),
-          failed: new Set([...now.failed].filter((id) => !last.gone.has(id))),
-          first: false,
-        });
-      } finally {
-        pending = false;
-      }
-    };
-    retry.current = () => void read();
-    void read();
-    const timer = window.setInterval(read, 60_000);
-    window.addEventListener("focus", read);
-    window.addEventListener("pageshow", read);
-    document.addEventListener("visibilitychange", read);
-    return () => {
-      controller.abort();
-      window.clearInterval(timer);
-      window.removeEventListener("focus", read);
-      window.removeEventListener("pageshow", read);
-      document.removeEventListener("visibilitychange", read);
-    };
-  }, [scope, on]);
-  return { ...reading, retry: () => retry.current() };
+        const missed = new Set([...now.failed].filter((id) => !before.gone.has(id)));
+        last = {
+          found: new Map([...[...before.found].filter(([id]) => now.failed.has(id)), ...now.found]),
+          gone: new Set([...now.gone, ...[...before.gone].filter((id) => now.failed.has(id))]),
+          missed,
+          failed: new Set([...missed].filter((id) => !before.found.has(id) || before.missed.has(id))),
+        };
+      } else last = UNREAD;
+      const show = () => setReading(last);
+      if (asked || !refs.some(({ id }) => before.found.has(id))) show();
+      else takeIn(show);
+    },
+  });
+  return { ...reading, busy, retry: again };
 }

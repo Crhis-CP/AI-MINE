@@ -87,8 +87,8 @@ const MOVED = event(1, "合成事件：矿区外溢后停产", [3, 10, 200]),
   WAITING = event(3, "合成事件：新矿投产计划", [60, 300], [{ what: "合成首批精矿", when: "2027年第一季度", day: null }]),
   DONE = event(4, "合成事件：股权收购完成", [80]),
   HEARD = event(5, "合成事件：矿山复产申请", [2, 100], [{ what: "合成复产听证", when: "下周", day: { start: ahead(8), end: null, by: false } }]);
-// Nine steps, the second of them told only two hours ago: it stands eighth.
-const LATE = event(6, "合成事件：排放案", [20, 30, 40, 50, 60, 70, 80, 90, 100], [], { "f6-2": 2 });
+// Eleven steps, the fourth of them told only two hours ago: it stands eighth.
+const LATE = event(6, "合成事件：排放案", [20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120], [], { "f6-4": 2 });
 const GONE = idOf(9);
 const MANY = Array.from({ length: 20 }, (_, i) => event(100 + i, `合成事件：${"东西南北"[i % 4]}${"山河湖海岭"[Math.floor(i / 4)]}铜矿`, [50 + i]));
 const events = new Map([MOVED, SOON, WAITING, DONE, HEARD, LATE, ...MANY].map((each) => [each.publicId, each]));
@@ -348,7 +348,7 @@ test("opening an event is having seen it: its page shows where the reader had le
   await expect(left).toContainText(storyWords("zh").leftHere);
   await expect(page.locator('[data-development="f1-3"]')).toBeInViewport();
   await expect(left).toBeInViewport();
-  await expect(page.getByRole("button", { name: storyWords("zh").tracked, exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "已在追踪", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("[data-changes]")).toHaveCount(0);
   assert.equal((await tracking(page)).marks[MOVED.publicId].step, "f1-3");
   await page.goBack();
@@ -371,26 +371,26 @@ test("a step told late counts as a change: the board says what was added, and th
       story = storyWords(locale);
     const { page, done } = await open(width, {
       stars: [saved(LATE.publicId, 120)],
-      tracking: { ...RETURNING.tracking, marks: seenAt(6, 9, 20) },
+      tracking: { ...RETURNING.tracking, marks: seenAt(6, 11, 20) },
     });
     await page.goto(address(locale), { waitUntil: "networkidle" });
     const on = dayLabel(beijingDate(ago(90)), TODAY, locale === "en");
     assert.equal(
       flat(await card(page, LATE).innerText()),
-      flat(`${LATE.title} ${words.added} 合成进展 6-2 ${words.steps(1, false)} · ${on} ${words.seeChange} ${words.markDone}`),
+      flat(`${LATE.title} ${words.added} 合成进展 6-4 ${words.steps(1, false)} · ${on} ${words.seeChange} ${words.markDone}`),
       "no before and now: it stands where it stood",
     );
     assert.equal(await headline(page), flat(words.since(words.yesterday, 1)));
     await card(page, LATE).getByRole("link").click();
     const added = page.locator("li[data-added]");
     await expect(added).toHaveCount(1);
-    await expect(added).toHaveAttribute("data-development", "f6-2");
+    await expect(added).toHaveAttribute("data-development", "f6-4");
     assert.equal(flat(await added.locator("p").first().innerText()), `${on} · ${story.added}`);
     await expect(page.locator("li[data-left]")).toHaveCount(0);
-    // In sight without asking for more, past the six steps a page begins with; the one step after it is not.
+    // In sight without asking for more, past the six steps a page begins with; the steps after it are not.
     await expect(page.locator("[data-development]")).toHaveCount(8);
-    await page.getByRole("button", { name: story.moreSteps(1) }).click();
-    await expect(page.locator("[data-development]")).toHaveCount(9);
+    await page.getByRole("button", { name: story.moreSteps(3) }).click();
+    await expect(page.locator("[data-development]")).toHaveCount(11);
     assert.ok(await noSidewaysScroll(page));
     await page.goBack();
     await expect.poll(() => columns(page)).toMatchObject({ changed: [0], waiting: [1, LATE.publicId] });
@@ -413,7 +413,7 @@ test("an event that has moved keeps the day that is coming, and what is due says
     const on = dayLabel(day, TODAY, locale === "en");
     await expect(card(page, HEARD)).toContainText(flat(`${words.next} ${on}${words.left(8)} · 合成复产听证`));
     const due = page.locator('[data-column="soon"]');
-    assert.equal(flat(await due.innerText()), `${words.lanes.soon} 0 ${words.alsoDue(1, on)}`);
+    assert.equal(flat(await due.innerText()), `${words.lanes.soon} ${words.alsoDue(1, on)}`);
     // On a phone a column with nothing to say is left out, and two events need no overview.
     assert.equal(await page.locator('[data-column="done"]').isVisible(), width === 1440);
     assert.equal(await page.getByRole("group", { name: words.byState }).count(), 0);
@@ -433,6 +433,14 @@ test("an event set aside goes to 已处理 until it moves, and back; one no long
   // The keyboard goes on from where the card was.
   await expect(page.locator("#board-soon")).toBeFocused();
   await expect(card(page, SOON)).toContainText("标为已处理");
+  // Taken back where the page says it was done, or on the card.
+  await page
+    .locator(".foot-line")
+    .getByRole("button", { name: wordsFor("zh").undo })
+    .click();
+  await expect.poll(() => columns(page)).toMatchObject({ soon: [1, SOON.publicId], done: [1, DONE.publicId] });
+  assert.deepEqual((await tracking(page)).marks[SOON.publicId], RETURNING.tracking.marks[SOON.publicId], "as it was");
+  await card(page, SOON).getByRole("button", { name: words.markDone }).click();
   await card(page, SOON).getByRole("button", { name: words.putBack }).click();
   await expect.poll(() => columns(page)).toMatchObject({ soon: [1, SOON.publicId], done: [1, DONE.publicId] });
   assert.equal((await tracking(page)).marks[SOON.publicId].done, undefined);
@@ -559,7 +567,7 @@ test("reads that fail say so and are tried again; what was read stays, and what 
     [390, "en"],
   ] as const) {
     const words = trackingWords(locale);
-    const { page, done } = await open(width);
+    const { page, asked, done } = await open(width);
     state.failing = true;
     await page.goto(address(locale), { waitUntil: "load" });
     // Nothing could be read: no claim about what has changed, and no number.
@@ -574,15 +582,23 @@ test("reads that fail say so and are tried again; what was read stays, and what 
     await card(page, MOVED).waitFor();
     assert.equal(await failed.count(), 0);
     assert.equal(await headline(page), flat(words.since(words.yesterday, 1)));
-    // A later reading that fails: the board stays as it was read, and says so.
+    // A later reading that fails: the board stays as it was read. Once is nothing to speak of; the second time it says so.
     state.failing = true;
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    const partly = page.locator('[data-board-failed="4"]');
-    await partly.waitFor();
-    assert.equal(flat(await partly.innerText()), flat(`${words.partlyFailed(4)} ${words.retry}`));
+    const foot = page.locator(".foot-line"),
+      again = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    const before = asked.length;
+    await again();
+    await expect.poll(() => asked.length).toBe(before + 1);
+    await page.waitForTimeout(1500);
+    await expect(foot).toHaveCount(0);
+    await again();
+    await expect(foot).toHaveText(`${words.partlyFailed(4)}${words.retry}`);
     assert.deepEqual((await columns(page)).changed, [1, MOVED.publicId]);
     assert.equal(await page.locator('[data-board-gone="1"]').count(), 1, "what was known not to be public stays so");
     assert.ok(await noSidewaysScroll(page));
+    state.failing = false;
+    await foot.getByRole("button", { name: words.retry }).click();
+    await expect(foot).toHaveCount(0);
     await done();
   }
 });
@@ -600,6 +616,25 @@ test("a reader who tracks nothing is told where to begin; one who saved only art
     assert.equal(flat(await empty.innerText()), flat(`${words.emptyTitle} ${words.emptyBody} ${words.emptyAction}`));
     assert.equal(await empty.getByRole("link").getAttribute("href"), locale === "en" ? "/en" : "/");
     assert.equal(await page.locator("[data-column], [data-board-waiting]").count(), 0);
+    // The first one tracked, in another tab: until it has been read the board shows that it is coming.
+    let answer = () => {};
+    const slow = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route("**/api/v3/stories?*", async (route) => {
+      await slow;
+      await route.continue();
+    });
+    await page.evaluate(
+      (list) => {
+        localStorage.setItem("amp-starred-items", list);
+        window.dispatchEvent(new StorageEvent("storage", { key: "amp-starred-items" }));
+      },
+      JSON.stringify([saved(WAITING.publicId, 1)]),
+    );
+    await expect(page.locator("[data-board-waiting]")).toBeVisible();
+    answer();
+    await card(page, WAITING).waitFor();
     await done();
   }
   const { page, asked, askedLaws, done } = await open(1440, { stars: [saved("newsA", 4, "item")], tracking: null });
@@ -608,6 +643,13 @@ test("a reader who tracks nothing is told where to begin; one who saved only art
   assert.equal(await headline(page), savedWords("zh").headline);
   await page.waitForTimeout(1_800);
   assert.deepEqual([asked, askedLaws], [[], []], "nothing tracked, nothing asked about");
+  // The half the page opened on stays when the last of it is taken away: the row is there to be put back.
+  const bookmark = page.locator('[data-saved-row="newsA"] button');
+  await bookmark.click();
+  await expect(bookmark).toHaveAttribute("aria-pressed", "false");
+  assert.equal(await headline(page), savedWords("zh").headline);
+  await bookmark.click();
+  assert.deepEqual(await stars(page), ["newsA"]);
   await done();
 });
 
@@ -622,6 +664,19 @@ test("with many events a column shows five and the rest on request, and a reader
   await page.getByRole("button", { name: words.more(15) }).click();
   await expect(cards).toHaveCount(20);
   await expect(cards.nth(5).getByRole("link")).toBeFocused();
+  // Coming back from one of them finds the board as it was left, before it has been read again.
+  await cards.nth(9).evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + scrollY - 200));
+  const place = await page.evaluate(() => scrollY);
+  state.failing = true;
+  await cards
+    .nth(9)
+    .getByRole("link")
+    .evaluate((el) => (el as HTMLElement).click());
+  await page.waitForURL(/\/story\//);
+  await page.goBack();
+  await expect(cards).toHaveCount(20);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(place);
+  state.failing = false;
   const find = page.getByRole("searchbox", { name: words.find });
   await find.fill("南岭 铜矿");
   await expect(cards).toHaveCount(1);
@@ -662,12 +717,40 @@ test("other pages show how many have changed, asked at most once in ten minutes,
   await Promise.all([shows("/about", 1440), shows("/en/about", 390), silent("/about")]);
 });
 
-test("the event page tracks the event from the step it stands at, and stops", { timeout: 30_000 }, async () => {
-  for (const [locale, width] of [
-    ["zh", 1440],
-    ["en", 390],
+test("what a press on 已在追踪 took away comes back as it was, by 撤销 and by a second press", { timeout: 30_000 }, async () => {
+  for (const [width, locale, tracked, track] of [
+    [1440, "zh", "已在追踪", storyWords("zh").track],
+    [390, "en", "Tracking", storyWords("en").track],
   ] as const) {
-    const words = storyWords(locale);
+    const { page, done } = await open(width);
+    await page.goto(address(locale, `/story/${DONE.publicId}`), { waitUntil: "networkidle" });
+    const held = () =>
+      page.evaluate((id) => {
+        const list = JSON.parse(localStorage.getItem("amp-starred-items")!) as Ref[];
+        return [list.find((ref) => ref.id === id), JSON.parse(localStorage.getItem("amp-tracking-v1")!).marks[id]];
+      }, DONE.publicId);
+    const before = await held();
+    assert.equal(before[0].savedAt, RETURNING.stars.find((ref) => ref.id === DONE.publicId)!.savedAt);
+    assert.ok(before[1].done);
+    const on = page.getByRole("button", { name: tracked, exact: true }),
+      off = page.getByRole("button", { name: track, exact: true });
+    for (const back of [page.locator(".foot-line").getByRole("button", { name: wordsFor(locale).undo }), off]) {
+      await on.click();
+      await expect(off).toHaveAttribute("aria-pressed", "false");
+      assert.ok(!(await stars(page)).includes(DONE.publicId));
+      await back.click();
+      await expect(on).toHaveAttribute("aria-pressed", "true");
+      assert.deepEqual(await held(), before);
+    }
+    await done();
+  }
+});
+
+test("the event page tracks the event from the step it stands at, and stops", { timeout: 30_000 }, async () => {
+  for (const [locale, width, words] of [
+    ["zh", 1440, { track: storyWords("zh").track, tracked: "已在追踪", nowTracked: "已放进“追踪”，有新变化会排到最前" }],
+    ["en", 390, { track: storyWords("en").track, tracked: "Tracking", nowTracked: "Added to Tracking; it comes first when it changes" }],
+  ] as const) {
     const { page, done } = await open(width, { stars: [], tracking: null });
     await page.goto(address(locale, `/story/${MOVED.publicId}`), { waitUntil: "networkidle" });
     await page.getByRole("button", { name: words.track, exact: true }).click();

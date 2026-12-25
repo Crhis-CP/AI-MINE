@@ -2,9 +2,13 @@
 // it already has; without scripts the field is a form like any other.
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
+import { basePath } from "../i18n/locale.ts";
+import { useAskedPath } from "../lib/asked.ts";
+import { usePresence } from "../parts/motion.tsx";
 import { Icon } from "../shell/icons.tsx";
+import { useRetrying } from "../shell/Offline.tsx";
 import { LAW_LISTS, type LawList, lawsPath } from "./address.ts";
-import { useAsked } from "./top.tsx";
+import { useNarrowed } from "./top.tsx";
 import { useLawView } from "./view.tsx";
 
 /** Long enough for a word to be finished, too short to be waited for. */
@@ -23,8 +27,9 @@ export function LawSearch({
   found: string | null;
 }) {
   const { words, to } = useLawView();
-  const { filters } = useAsked(list);
+  const { filters } = useNarrowed(list);
   const navigate = useNavigate();
+  const leaving = basePath(useAskedPath()) !== LAW_LISTS[list];
   const field = useRef<HTMLInputElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const stands = filters.q ?? "";
@@ -38,20 +43,25 @@ export function LawSearch({
   }, [stands]);
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  const latest = useRef(filters);
-  latest.current = filters;
+  const latest = useRef({ filters, leaving });
+  latest.current = { filters, leaving };
   const ask = (value: string) => {
     clearTimeout(timer.current);
     const q = value.trim();
-    if (q === asked.current) return;
     asked.current = q;
-    navigate(to(lawsPath(list, latest.current, { q })), { replace: true, preventScrollReset: true });
+    // The last letters must not call off the way to what was pressed after them.
+    const { filters, leaving } = latest.current;
+    if (leaving || q === (filters.q ?? "")) return;
+    navigate(to(lawsPath(list, filters, { q })), { replace: true, preventScrollReset: true });
   };
+  // One that was held back while there was no network goes when it is there again.
+  useRetrying(text.trim() !== stands, () => asked.current !== stands && ask(asked.current));
   const askSoon = (value: string) => {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => ask(value), PAUSE);
   };
   const { q: _q, ...rest } = filters;
+  const clear = usePresence<HTMLButtonElement>(text !== "");
   return (
     <search className="flex-1">
       <form
@@ -85,8 +95,10 @@ export function LawSearch({
           onCompositionEnd={(event) => askSoon(event.currentTarget.value)}
           className="h-13 w-full rounded-full border-0 bg-surface pl-[52px] pr-13 text-[17px] text-ink shadow-[var(--shadow-card)] outline-none ring-accent placeholder:text-ink-4 focus-visible:ring-2 [&::-webkit-search-cancel-button]:hidden"
         />
-        {text && (
+        {clear.mounted && (
           <button
+            ref={clear.ref}
+            data-on={clear.on}
             type="button"
             aria-label={words.clearSearch}
             onClick={() => {
@@ -94,7 +106,7 @@ export function LawSearch({
               ask("");
               field.current?.focus();
             }}
-            className="absolute right-1 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full text-ink-3 transition-colors hover:text-ink"
+            className="float absolute right-1 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full text-ink-3 hover:text-ink"
           >
             <Icon name="close" size={18} />
           </button>

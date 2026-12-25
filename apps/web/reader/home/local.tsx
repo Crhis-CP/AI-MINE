@@ -3,7 +3,7 @@
 // time zone names the country until the reader chooses one, and neither leaves the browser. The reports are read there
 // from the public v3 lists, so the server sends one page to every reader, cache and search engine: with an empty frame,
 // which a short script shows before the first paint where there is a country, so that nothing moves when its news comes.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { dateFormatFor } from "../../shared/format.ts";
 import {
   HOME_COUNTRIES,
@@ -17,55 +17,38 @@ import {
 } from "../lib/home-country.ts";
 import { useEntrance } from "../../shared/hydration.ts";
 import { useJurisdictionChoices, useRegionName } from "../feed/filters.tsx";
-import { IntentLink } from "../feed/ui.tsx";
-import { useEntryState } from "../lib/entry-state.ts";
 import { outletName } from "../lib/outlet.ts";
-import { useReveal } from "../lib/reveal.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
+import { IntentLink } from "../parts/link.tsx";
+import { useMore } from "../parts/more.tsx";
+import { Brought } from "../parts/brought.tsx";
+import { Collapse, Settle, Swap } from "../parts/motion.tsx";
 import { Select } from "../parts/select.tsx";
 import { useHeldItems } from "../shell/ContentGuard.tsx";
 import { Icon } from "../shell/icons.tsx";
-import { ASIDE, AsideFailed } from "./coming.tsx";
-import { countryNewsPath, LOCAL_ROWS, type LocalNews as News, readLocalNews } from "./reads.ts";
+import { ASIDE, AsideFailed, ROW_LINK } from "./coming.tsx";
+import { countryNewsPath, forget, LOCAL_ROWS, type LocalNews as News, readLocalNews, useRead } from "./reads.ts";
 import { copyOf, useHomeView } from "./view.tsx";
-
-/** What was last read for each place, so coming back to the page finds the block as tall as it was left. */
-const lastRead = new Map<string, News>();
-const placeKey = (code: string, province: string | null) => `${code}|${province ?? ""}`;
 
 function useLocal() {
   // A withdrawal puts this block up afresh (ContentGuard): what was read before may hold what just went, and while new
   // arrivals wait, only what was on screen comes back.
-  const held = useRef(useHeldItems());
+  const now = useHeldItems();
+  const [held] = useState(() => {
+    if (now) forget();
+    return now;
+  });
   const [choice, setChoice] = useState<HomeCountry>(homeCountry);
   const { code } = choice;
   const [province, setProvince] = useState<string | null>(() => code && readHomeProvince(code));
-  const [news, setNews] = useState<News | "none" | "failed" | null>(() => (code && !held.current ? (lastRead.get(placeKey(code, province)) ?? null) : null));
-  const [asked, setAsked] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `asked` is the reader asking again.
-  useEffect(() => {
-    if (!code) return setNews(null);
-    let live = true;
-    if (held.current) lastRead.clear();
-    setNews(lastRead.get(placeKey(code, province)) ?? null);
-    readLocalNews(code, province).then(
-      (found) => {
-        if (!live) return;
-        const allowed = held.current;
-        const items = allowed ? found.items.filter((item) => allowed.has(item.id)) : found.items;
-        if (!allowed) lastRead.set(placeKey(code, province), found);
-        setNews(items.length ? { ...found, items } : "none");
-      },
-      () => live && setNews((old) => old ?? "failed"),
-    );
-    return () => {
-      live = false;
-    };
-  }, [code, province, asked]);
+  const read = async () => {
+    const found = await readLocalNews(code!, province);
+    return held ? { ...found, items: found.items.filter((item) => held.has(item.id)) } : found;
+  };
   return {
     ...choice,
     province,
-    news,
+    ...useRead<News>(code && `local|${code}|${province ?? ""}`, read),
     choose: (value: string) => {
       writeHomeCountry(value);
       const next = value === WORLD ? null : value;
@@ -76,7 +59,6 @@ function useLocal() {
       writeHomeProvince(value);
       setProvince(value || null);
     },
-    retry: () => setAsked((n) => n + 1),
   };
 }
 
@@ -100,32 +82,29 @@ function PendingRows() {
     </div>
   );
 }
-const Pending = () => (
-  <>
-    <div className="flex h-11 items-center">
-      <div className="skeleton h-4 w-28" />
-    </div>
-    <PendingRows />
-  </>
-);
 
 /** The reports themselves, the first few on a phone, and the way to the rest. */
-function Rows({ code, name, provinceName, news, guessed }: { code: string; name: string; provinceName?: string; news: News; guessed: boolean }) {
+function Rows({ news, nameOf, guessed }: { news: News; nameOf: (code: string) => string; guessed: boolean }) {
   const { words, english, to } = useHomeView();
   const { relativeTime } = dateFormatFor(english);
-  const [open, setOpen] = useEntryState("local", false);
-  const { list, revealFrom } = useReveal<HTMLOListElement>();
-  const folded = !open && news.items.length > PHONE_ROWS + 1;
+  const { code, province, items, near, week } = news;
+  const { list, shown, more } = useMore<HTMLOListElement>({
+    name: "local",
+    total: items.length,
+    first: PHONE_ROWS,
+    say: words.moreReports,
+    className: "lg:hidden",
+  });
   return (
     <>
       <ol ref={list} className="divide-y divide-line-soft">
-        {news.items.map((item, i) => {
+        {items.map((item, i) => {
           const { title, lang } = copyOf(item, english);
           return (
-            <li key={item.id} data-item-id={item.id} className={folded && i >= PHONE_ROWS ? "max-lg:hidden" : undefined}>
-              <IntentLink to={to(`/items/${item.id}`)} className="group block py-2.5">
+            <li key={item.id} data-item-id={item.id} className={i < shown ? undefined : "max-lg:hidden"}>
+              <IntentLink to={to(`/items/${item.id}`)} className={`group block py-2.5 ${ROW_LINK}`}>
                 <span className="block text-pretty text-[15px] leading-[22px] text-ink transition-colors group-hover:text-accent">
-                  {news.near.has(item.id) && (
+                  {near.has(item.id) && (
                     <span data-near="" className="mr-1.5 rounded-mark bg-accent-soft px-1.5 py-0.5 text-[13px] font-semibold leading-[18px] text-accent-ink">
                       {words.near}
                     </span>
@@ -141,30 +120,19 @@ function Rows({ code, name, provinceName, news, guessed }: { code: string; name:
         })}
       </ol>
       <div className="mt-1 flex flex-wrap items-center gap-x-5">
-        {folded && (
-          <button
-            type="button"
-            onClick={() => {
-              revealFrom(PHONE_ROWS);
-              setOpen(true);
-            }}
-            className={`${TEXT_BUTTON} lg:hidden`}
-          >
-            {words.moreReports(news.items.length - PHONE_ROWS)} <Icon name="chevronDown" size={16} />
-          </button>
-        )}
+        {more}
         <IntentLink to={to(`/country/${code}`)} className={TEXT_BUTTON}>
-          {words.allOf(name)} <Icon name="chevronRight" size={16} />
+          {words.allOf(nameOf(code))} <Icon name="chevronRight" size={16} />
         </IntentLink>
-        {provinceName && news.near.size > 0 && (
-          <IntentLink to={to(countryNewsPath(news.province!, news.week?.from ?? null))} className={TEXT_BUTTON}>
-            {words.allOf(provinceName)} <Icon name="chevronRight" size={16} />
+        {province && near.size > 0 && (
+          <IntentLink to={to(countryNewsPath(province, week?.from ?? null))} className={TEXT_BUTTON}>
+            {words.allOf(nameOf(province))} <Icon name="chevronRight" size={16} />
           </IntentLink>
         )}
       </div>
-      {(news.week || guessed) && (
+      {(week || guessed) && (
         <p className="num text-[13px] leading-[18px] text-ink-4">
-          {[news.week && words.lastWeek(news.week.count), guessed && words.guessed].filter(Boolean).join(" · ")}
+          {[week && words.lastWeek(week.count), guessed && words.guessed].filter(Boolean).join(" · ")}
         </p>
       )}
     </>
@@ -172,76 +140,98 @@ function Rows({ code, name, provinceName, news, guessed }: { code: string; name:
 }
 
 /** The country, its news, and the choice of another; without a country, the choice alone. */
-function Local({ heading: Heading, className }: { heading: "h2" | "h3"; className?: string }) {
+function Local({ heading: Heading, className = "" }: { heading: "h2" | "h3"; className?: string }) {
   const { words, locale, english } = useHomeView();
-  const nameOf = useRegionName(locale);
-  const { choices, failed: noChoices } = useJurisdictionChoices();
-  const { code, chosen, province, news, choose, chooseProvince, retry } = useLocal();
-  // Only the browser's list of places names them, and it comes in a moment.
-  if (!choices && !noChoices) return code ? <Pending /> : null;
-
-  const places = choices ?? [];
-  const named = (them: typeof places) =>
-    them.map((place) => ({ code: place.code, name: nameOf(place) })).sort((a, b) => a.name.localeCompare(b.name, english ? "en" : "zh-Hans-CN"));
-  const covered = places.filter((place) => place.news_scope && place.news_count > 0);
-  const countries = named(covered.filter((place) => HOME_COUNTRIES.includes(place.code)));
+  const placeName = useRegionName(locale);
+  const { choices } = useJurisdictionChoices();
+  const { code, chosen, province, value: news, waiting, failed, busy, again, choose, chooseProvince } = useLocal();
+  const nameOf = (code: string) => placeName(choices?.find((place) => place.code === code) ?? { code, label: code });
+  const covered = (choices ?? [])
+    .filter((place) => place.news_scope && place.news_count > 0)
+    .map(({ code, kind, parent }) => ({ code, kind, parent, name: nameOf(code) }))
+    .sort((a, b) => a.name.localeCompare(b.name, english ? "en" : "zh-Hans-CN"));
+  const countries = covered.filter((place) => HOME_COUNTRIES.includes(place.code));
   // Only the provinces the country's news is already sorted into; a country without any offers no second choice.
-  const provinces = named(covered.filter((place) => place.kind === "subdivision" && place.parent === code));
-  const name = code && nameOf(places.find((place) => place.code === code) ?? { code, label: code, kind: "country" });
-  const listed = news !== null && news !== "none" && news !== "failed";
+  const provinces = covered.filter((place) => place.kind === "subdivision" && place.parent === code);
+  if (!code && !countries.length) return null;
+  const [before, after] = words.about("|").split("|");
+  const state = failed ? "failed" : !news ? "pending" : news.items.length ? "listed" : "none";
   return (
-    <section data-home-country={listed ? code : "line"} aria-labelledby={name ? "home-country" : undefined} className={className}>
+    <section
+      data-home-country={code && state === "listed" && !waiting ? code : "line"}
+      aria-labelledby={code ? "home-country" : undefined}
+      className={`${className} noscript:hidden`}
+    >
       {/* These stay where they are whatever comes under them, and so does the keyboard. */}
       <div className="flex flex-wrap items-center justify-between gap-x-3">
-        {name && (
-          <Heading id="home-country" className="py-2.5 text-[17px] font-bold leading-6 text-ink">
-            {words.about(name)}
-          </Heading>
-        )}
-        <div className="flex min-w-0 flex-wrap items-center gap-x-4">
-          {provinces.length > 0 && (
-            <Select
-              look="quiet"
-              label={words.province}
-              shown={provinces.find((one) => one.code === province)?.name ?? words.anyProvince}
-              value={provinces.some((one) => one.code === province) ? province! : ""}
-              onChange={(event) => chooseProvince(event.currentTarget.value)}
-            >
-              <option value="">{words.anyProvince}</option>
-              {provinces.map((one) => (
-                <option key={one.code} value={one.code}>
-                  {one.name}
-                </option>
-              ))}
-            </Select>
+        {/* The country in the heading is what the device's own list, which lies over it, changes. */}
+        <div className="press relative rounded-control has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent">
+          {code ? (
+            <Heading id="home-country" className="py-2.5 text-[17px] font-bold leading-6 text-ink">
+              {before}
+              <Swap id={code}>{nameOf(code)}</Swap>
+              <Icon name="chevronDown" size={16} className="mx-0.5 inline-block align-[-3px] text-ink-4" />
+              {after}
+            </Heading>
+          ) : (
+            <p className="flex items-center gap-1.5 py-2.5 text-[15px] leading-6 text-ink-3">
+              {words.choose} <Icon name="chevronDown" size={16} className="opacity-70" />
+            </p>
           )}
-          <Select
-            key="country"
-            look="quiet"
-            label={words.chooseHome}
-            shown={code ? words.change : words.choose}
+          <select
+            aria-label={words.chooseHome}
             value={code ?? WORLD}
             onChange={(event) => choose(event.currentTarget.value)}
+            className="absolute inset-0 w-full cursor-pointer appearance-none bg-surface text-[16px] text-ink opacity-0"
           >
             <option value={WORLD}>{words.world}</option>
-            {code && name && !countries.some((country) => country.code === code) && <option value={code}>{name}</option>}
+            {code && !countries.some((country) => country.code === code) && <option value={code}>{nameOf(code)}</option>}
             {countries.map((country) => (
               <option key={country.code} value={country.code}>
                 {country.name}
               </option>
             ))}
-          </Select>
+          </select>
         </div>
+        {provinces.length > 0 && (
+          <Select
+            look="quiet"
+            label={words.province}
+            shown={<Swap id={province ?? ""}>{provinces.find((one) => one.code === province)?.name ?? words.anyProvince}</Swap>}
+            value={provinces.some((one) => one.code === province) ? province! : ""}
+            onChange={(event) => chooseProvince(event.currentTarget.value)}
+          >
+            <option value="">{words.anyProvince}</option>
+            {provinces.map((one) => (
+              <option key={one.code} value={one.code}>
+                {one.name}
+              </option>
+            ))}
+          </Select>
+        )}
       </div>
-      {!code || !name ? null : news === null ? (
-        <PendingRows />
-      ) : news === "none" ? (
-        <p className="pb-1 text-[15px] leading-[22px] text-ink-3">{words.nothingLocal(name)}</p>
-      ) : news === "failed" ? (
-        <AsideFailed retry={retry}>{words.localFailed(name)}</AsideFailed>
-      ) : (
-        <Rows code={code} name={name} provinceName={provinces.find((one) => one.code === news.province)?.name} news={news} guessed={!chosen} />
-      )}
+      <Collapse open={code !== null}>
+        <Settle id={[state, news?.code, news?.province].join()} className="-mx-2.5 px-2.5">
+          {failed ? (
+            <AsideFailed busy={busy} retry={again}>
+              {words.localFailed(nameOf(code!))}
+            </AsideFailed>
+          ) : news ? (
+            // Another place: the last one's reports stay until its own are there.
+            <div data-waiting={waiting} className="waiting">
+              <Brought key={[news.code, news.province].join()}>
+                {news.items.length ? (
+                  <Rows news={news} nameOf={nameOf} guessed={!chosen} />
+                ) : (
+                  <p className="pb-1 text-[15px] leading-[22px] text-ink-3">{words.nothingLocal(nameOf(news.code))}</p>
+                )}
+              </Brought>
+            </div>
+          ) : (
+            <PendingRows />
+          )}
+        </Settle>
+      </Collapse>
     </section>
   );
 }
@@ -262,10 +252,24 @@ export function LocalNews() {
   const starts = useStartsLocal(mounted);
   if (starts === false) return null;
   return (
-    <div data-local="" suppressHydrationWarning className={`${ASIDE} !pt-2 max-lg:mb-7 lg:!pt-2.5 ${starts ? "" : "hidden data-[expected]:block"}`}>
+    <div
+      data-local=""
+      data-glide="local"
+      suppressHydrationWarning
+      className={`${ASIDE} !pt-2 max-lg:mb-7 lg:!pt-2.5 ${starts ? "" : "hidden data-[expected]:block"}`}
+    >
       {/* biome-ignore lint/security/noDangerouslySetInnerHtml: checked-in code; the page's policy allows it by the hash of this exact text (entry.server.tsx). */}
       {!mounted && <script suppressHydrationWarning dangerouslySetInnerHTML={{ __html: HOME_COUNTRY_BOOT_SCRIPT }} />}
-      {starts ? <Local heading="h2" /> : <Pending />}
+      {starts ? (
+        <Local heading="h2" />
+      ) : (
+        <>
+          <div className="flex h-11 items-center">
+            <div className="skeleton h-4 w-28" />
+          </div>
+          <PendingRows />
+        </>
+      )}
     </div>
   );
 }

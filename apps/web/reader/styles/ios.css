@@ -96,9 +96,7 @@
    utilities are base.css's; a second @utility of the same name would not reach their lg: forms, so this is a plain
    rule over both (outside a layer, so it follows them). */
 .card,
-.lg\:card,
-.card-hover:hover,
-.lg\:card-hover:hover {
+.lg\:card {
   border-color: transparent;
 }
 
@@ -118,17 +116,6 @@
   }
 }
 
-/* Something pressed sinks a little at once and springs back (tab bar, tools, list rows). */
-@utility press {
-  transition:
-    transform 260ms var(--ease-ios),
-    opacity 260ms var(--ease-ios);
-  &:active {
-    transform: scale(0.96);
-    transition-duration: 80ms;
-  }
-}
-
 @layer base {
   /* Headings: tighter tracking for Latin display sizes, balanced line breaks; running text avoids lone last words. */
   h1,
@@ -142,4 +129,35 @@
   blockquote {
     text-wrap: pretty;
   }
+}
+
+/* Article text (.prose in app.css). A table wider than the screen is moved sideways in its own box: its figures stay
+   whole, its columns wide enough to read, and an edge with more behind it is shaded. */
+.prose > :first-child {
+  margin-top: 0;
+}
+.prose table {
+  --cover: var(--bg) 40%, transparent;
+  --edge: color-mix(in srgb, var(--ink) 18%, transparent), transparent;
+  overscroll-behavior-x: contain;
+  background:
+    linear-gradient(to right, var(--cover)) left / 40px 100% local,
+    linear-gradient(to left, var(--cover)) right / 40px 100% local,
+    linear-gradient(to right, var(--edge)) left / 14px 100% scroll,
+    linear-gradient(to left, var(--edge)) right / 14px 100% scroll;
+  background-repeat: no-repeat;
+}
+.prose :is(th, td) {
+  min-width: 4.5em;
+  overflow-wrap: normal;
+}
+/* A picture on its way (item/ArticleBody.tsx): its ground until it is whole, as large as it will be, or of a usual shape
+   where that is not known. */
+.prose img[data-coming] {
+  object-fit: none;
+  object-position: -200vw 0;
+}
+.prose img[data-coming]:not([height]) {
+  width: 100%;
+  aspect-ratio: 3 / 2;
 }

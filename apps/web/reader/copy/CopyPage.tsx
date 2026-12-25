@@ -1,6 +1,6 @@
 import { PhoneBar } from "../lists/PhoneBar.tsx";
 import { useLocale, useTr } from "../i18n/index.ts";
-import { useCurrentSection } from "../lib/scroll.ts";
+import { useCurrentPart } from "../lib/scroll.ts";
 import type { ReactNode } from "react";
 import { Link } from "../i18n/navigation.tsx";
 import type { CopyDocument, RenderedCopy } from "./markdown.ts";
@@ -25,7 +25,7 @@ export function CopyPage({
 }) {
   const tr = useTr();
   const english = useLocale() === "en";
-  const [current, go] = useCurrentSection(
+  const [current, go] = useCurrentPart(
     rendered.outline.map((o) => o.id),
     true,
     doc.title,

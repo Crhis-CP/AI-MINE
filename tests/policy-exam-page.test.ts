@@ -36,7 +36,7 @@ const { default: LawPage } = await server.ssrLoadModule(file("routes/law.tsx"));
 
 /** Words of the page that say nothing of what the document provides: its headings' notes, its tools, how our interpretation is coming on. */
 const FURNITURE = [
-  /^(?:返回|看官方原文)$/,
+  /^(?:返回|法律法规|看官方原文)$/,
   /^(?:只有基本信息|AI 解读，以官方原文为准|列出的每条都对过官方原文)$/,
   /^(?:这份还没有解读好|先看基本信息和官方原文。解读好了，改了什么、谁要做什么会出现在这里。)$/,
   /^没写“(?:原来|现行)”的，是(?:旧|现行)条文没有取到。$/,
@@ -70,8 +70,9 @@ function checkBrief(alone: BriefBody) {
     router.dispose();
   }
   const $ = cheerio.load(html);
-  // The official words behind each line, what the page says of other documents, and its buttons.
-  $("blockquote,#law-path,#law-reports,button:not(.law-row),dialog,[aria-hidden=true],a .sr-only").remove();
+  // The official words behind each line, what the page says of other documents, its buttons, and what it says over again
+  // for a browser without scripts.
+  $("noscript,blockquote,#law-path,#law-reports,button:not(.law-row),dialog,[aria-hidden=true],a .sr-only").remove();
   const lines = readerLines(alone, TODAY);
   const heading = bare($("#law-overview").text());
   const sections = $("section")

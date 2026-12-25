@@ -1,4 +1,6 @@
-// The words of the saved articles and of the backup, including the messages the browser-side store answers in Chinese.
+// The words of the saved articles and of the backup (TASK-0944). The English keeps the old phrase book's wording where
+// the old page had the line (apps/web/app/i18n/phrases.ts), including the messages the browser-side store answers in Chinese.
+import type { ImportReport } from "../lib/backup.ts";
 import type { Locale } from "../i18n/locale.ts";
 import type { Period } from "./list.ts";
 
@@ -9,23 +11,30 @@ const ZH = {
   remove: "取消收藏",
   restore: "重新收藏",
   loading: "正在读取收藏…",
-  stale: "部分收藏暂时无法更新，保留上次成功读取的内容。",
-  retry: "重试",
-  gone: "{count} 条收藏当前不可查看。",
-  unknown: "{count} 条收藏暂时读不到。",
+  gone: "{count} 条收藏已经不公开了。",
   removeThem: "移除",
+  removed: "已移除 {count} 条",
+  unknown: "有 {count} 条收藏没读出来。",
+  failed: "收藏的文章没读出来",
+  failedText: "{count} 条都还在，稍后会再试。",
   where: "收藏存在哪里",
   onDevice: "存在这台设备上",
   moveHint: "换手机或电脑时，用备份把追踪、收藏和已读记录带过去。",
   backup: "备份",
-  exportFile: "导出备份文件",
-  importFile: "从备份文件导入",
-  importLabel: "导入收藏文件",
-  imported: "新增收藏 {starredAdded} 条、已读记录 {readAdded} 条",
-  importSkipped: "；格式无效或超过上限，跳过 {skipped} 条",
-  importAppearance: "；已沿用文件中的外观设置",
-  stop: "。",
-  readsNotSaved: "收藏已导入，但已读记录未能保存，请检查浏览器存储。",
+  exportFile: "导出备份",
+  importFile: "导入备份",
+  exported: "已导出",
+  imported: ({ starredAdded, readAdded, starredSkipped, readSkipped, readFailed, themeApplied, fontApplied }: ImportReport): string => {
+    const added = [starredAdded && `追踪和收藏 ${starredAdded} 条`, readAdded && `已读记录 ${readAdded} 条`].filter(Boolean).join("、");
+    return [
+      added ? `新增${added}` : "文件里的这里都有了",
+      starredSkipped + readSkipped > 0 && `有 ${starredSkipped + readSkipped} 条格式不对或超过上限，没有导入`,
+      readFailed && "已读记录没能存下来，请检查浏览器存储",
+      (themeApplied || fontApplied) && "外观也按文件里的设好了",
+    ]
+      .filter(Boolean)
+      .join("；");
+  },
   tooLarge: "文件过大，请选择本站导出的收藏文件。",
   exportFailed: "导出失败",
   importFailed: "导入失败",
@@ -43,23 +52,30 @@ const EN: SavedWords = {
   remove: "Remove from saved",
   restore: "Save again",
   loading: "Loading saved items…",
-  stale: "Some saved items can't be updated right now; the last successful read is kept.",
-  retry: "Retry",
-  gone: "{count} saved items are not available now.",
-  unknown: "{count} saved items can't be read right now.",
+  gone: "{count} saved items are no longer public.",
   removeThem: "Remove",
+  removed: "{count} removed",
+  unknown: "{count} saved items couldn’t be loaded.",
+  failed: "Your saved articles couldn’t be loaded",
+  failedText: "All {count} are still here. We will try again shortly.",
   where: "Where saved items are kept",
   onDevice: "Kept on this device",
-  moveHint: "Moving to another phone or computer? A backup carries what you track, your saved items and your read records across.",
+  moveHint: "A backup carries what you track, save and have read to another phone or computer.",
   backup: "Backup",
-  exportFile: "Export a backup file",
-  importFile: "Import from a backup file",
-  importLabel: "Import a saved-items file",
-  imported: "{starredAdded} saved items and {readAdded} read records added",
-  importSkipped: "; {skipped} invalid or over-limit entries skipped",
-  importAppearance: "; the appearance setting in the file was applied",
-  stop: ".",
-  readsNotSaved: "Saved items were imported, but read records couldn't be saved; check the browser's storage.",
+  exportFile: "Export a backup",
+  importFile: "Import a backup",
+  exported: "Exported",
+  imported: ({ starredAdded, readAdded, starredSkipped, readSkipped, readFailed, themeApplied, fontApplied }) => {
+    const added = [starredAdded && `${starredAdded} tracked or saved`, readAdded && `${readAdded} read records`].filter(Boolean).join(" and ");
+    return [
+      added ? `${added} added` : "Everything in the file is here already",
+      starredSkipped + readSkipped > 0 && `${starredSkipped + readSkipped} invalid or over the limit, left out`,
+      readFailed && "the read records couldn’t be kept; check the browser’s storage",
+      (themeApplied || fontApplied) && "the appearance in the file was applied",
+    ]
+      .filter(Boolean)
+      .join("; ");
+  },
   tooLarge: "The file is too large; choose a saved-items file exported from this site.",
   exportFailed: "Export failed",
   importFailed: "Import failed",

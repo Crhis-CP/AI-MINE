@@ -100,7 +100,7 @@ test("the event that leads leaves the list, and a row keeps its place in its day
     NO_EVENTS,
   );
   const shown = (leave: string[]) =>
-    blocksOf(rows, { lead: rows[0]!, shows: (row) => !leave.includes(row.top.item.id) }).map(({ day, rows: own }) => [
+    blocksOf(rows, { leading: rowKey(rows[0]!), shows: (row) => !leave.includes(row.top.item.id) }).map(({ day, rows: own }) => [
       day,
       ...own.map(({ row, place }) => `${place} ${row.top.item.id}`),
     ]);

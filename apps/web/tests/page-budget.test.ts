@@ -15,28 +15,25 @@ type Weight = { jsRaw: number; jsGzip: number; cssRaw: number; cssGzip: number; 
 const BUILD = path.join(import.meta.dirname, "../build");
 
 /**
- * Ceilings: the size measured on 2026-12-25, when one reader took the place of two, plus about 5%. The style sheet has its
- * own, so the page styles moved out cannot drift back inside the scripts' headroom. Before that the pages of the old
- * reader weighed 230 to 252 KB. Measured (gzip bytes, scripts + styles): / 211437 + 24388; /all 185123 + 23414;
- * /items/:id 174660 + 23414; /story/:id 183872 + 25379; /starred 175654 + 24529; /metals 155687 + 23414;
- * /policies 202190 + 26981; /policies/:id 203279 + 26981; /topics/:slug 176636 + 23414; /hot 164517 + 23414;
- * /daily/:key 173878 + 23414; /changelog 183738 + 24637.
+ * Ceilings: what each page weighed on 2026-12-25, when the pages of one design and one language of movement came
+ * together, plus about 3%. The style sheet has its own, so the page styles moved out cannot drift back inside the
+ * scripts' headroom. The pages of the reader before weighed 230 to 252 KB.
  */
 const CEILINGS = {
-  "routes/home": { label: "/", total: 246_000 },
-  "routes/all": { label: "/all", total: 219_000 },
-  item: { label: "/items/:id", total: 208_000 },
+  "routes/home": { label: "/", total: 252_000 },
+  "routes/all": { label: "/all", total: 225_000 },
+  item: { label: "/items/:id", total: 221_000 },
   "routes/story": { label: "/story/:id", total: 220_000 },
-  "routes/starred": { label: "/starred", total: 206_000 },
-  "routes/metals": { label: "/metals", total: 188_000 },
+  "routes/starred": { label: "/starred", total: 214_000 },
+  "routes/metals": { label: "/metals", total: 197_000 },
   "routes/laws": { label: "/policies", total: 241_000 },
-  "routes/law": { label: "/policies/:id", total: 242_000 },
-  topic: { label: "/topics/:slug", total: 210_000 },
-  "routes/hot": { label: "/hot", total: 198_000 },
-  "daily-detail": { label: "/daily/:key", total: 208_000 },
-  "routes/changelog": { label: "/changelog", total: 219_000 },
+  "routes/law": { label: "/policies/:id", total: 243_000 },
+  topic: { label: "/topics/:slug", total: 215_000 },
+  "routes/hot": { label: "/hot", total: 203_000 },
+  "daily-detail": { label: "/daily/:key", total: 212_000 },
+  "routes/changelog": { label: "/changelog", total: 224_000 },
 } as const;
-const CSS_CEILING = 28_000;
+const CSS_CEILING = 30_000;
 
 type Group = "reader" | "private";
 const client = (group: Group) => path.join(BUILD, group, "client");

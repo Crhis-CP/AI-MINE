@@ -2,11 +2,12 @@
 // correction and takedown entry, the filing numbers and the copyright. Phones: the filing numbers under the page,
 // except on 我的, which has a fuller footer of its own. A number not configured for the deployment is not shown.
 // The desktop footer also offers the other language (TASK-0946), as the header's "更多" menu does.
-import { Link, useLocation } from "react-router";
+import { useLocation } from "react-router";
 import type { SiteFilings } from "@amp/contracts/http/public";
 import { SITE } from "@amp/industry/site";
 import { feedbackPath } from "../lib/feedback-origin.ts";
 import { basePath, localeOf, localizedPath, otherLanguagePath, type Words, wordsFor } from "../i18n/locale.ts";
+import { Link } from "../parts/link.tsx";
 import { hasFilings, useShellData } from "./data.ts";
 import { Wordmark } from "./Wordmark.tsx";
 

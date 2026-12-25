@@ -1,24 +1,30 @@
 // What is new in the laws (TASK-1071): the change that matters most, then the last thirty days by weight and the months
 // before them; beside them the days ahead and the rules that changed last. Every block says so where it could not be read.
-import { type ReactNode, useMemo, useRef, useState } from "react";
-import { Link } from "react-router";
+import { type ReactNode, useMemo, useRef } from "react";
+import { flushSync } from "react-dom";
 import { addDays } from "@amp/contracts/time";
 import { useReadSet } from "../lib/local-state.ts";
-import { IntentLink } from "../feed/ui.tsx";
 import { daysBetween, upcoming } from "../lib/dates.ts";
 import { useEntryState } from "../lib/entry-state.ts";
+import { openTo, track } from "../lib/motion.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { Columns } from "../parts/columns.tsx";
 import { Countdown } from "../parts/dates.tsx";
 import { Headline } from "../parts/headline.tsx";
-import { Fold, Said, Switch } from "../parts/list.tsx";
+import { IntentLink, Link } from "../parts/link.tsx";
+import { Fold } from "../parts/list.tsx";
+import { Retry } from "../parts/retry.tsx";
+import { Said } from "../parts/said.tsx";
+import { Switch } from "../parts/switch.tsx";
+import { useMore } from "../parts/more.tsx";
 import { ACTION } from "../parts/phone-actions.tsx";
 import { Section } from "../parts/section.tsx";
 import { Icon } from "../shell/icons.tsx";
-import { olderIdOf, TrackButton } from "./actions.tsx";
+import { olderIdOf } from "./actions.tsx";
+import { KeepButton } from "../parts/keep.tsx";
 import { dayPath, type LawFilters, lawPath, lawsPath, ruleSetPath } from "./address.ts";
 import { useOpenRows } from "./blocks.tsx";
-import { Coverage, type LawCoverage, NotRead, Retry, ToList } from "./common.tsx";
+import { Coverage, type LawCoverage, NotRead, ToList } from "./common.tsx";
 import { type DayLine, daysOf, type LawRow, nextStated, type Province, type SetLine } from "./lists.ts";
 import { dayText, isDraft } from "./model.ts";
 import { LawDot } from "./parts.tsx";
@@ -49,7 +55,6 @@ const LEAD_CHANGES = 3,
 /** The change that matters most, told at once: what it comes to, what the rules were and are, how long is left. */
 function Lead({ row, parts }: { row: LawRow; parts: string[] }) {
   const { words, locale, today, contentLang, place, to } = useLawView();
-  const [error, setError] = useState<string | null>(null);
   const path = to(lawPath(row.id));
   const soon = row.next && upcoming([nextStated(row.next)], today).soon;
   const read = row.changes.length === 0 ? words.readThis : isDraft(row.status) ? words.readProposed : words.readChanged;
@@ -72,7 +77,7 @@ function Lead({ row, parts }: { row: LawRow; parts: string[] }) {
         lang={contentLang}
         className="ev-headline mt-2.5 max-w-[19em] text-[34px] font-bold leading-[43px] text-ink lg:text-[44px] lg:leading-[54px]"
       >
-        <IntentLink to={path} className="transition-colors hover:text-accent">
+        <IntentLink to={path} className="hover:text-accent">
           <Headline parts={parts} />
         </IntentLink>
       </h2>
@@ -81,7 +86,7 @@ function Lead({ row, parts }: { row: LawRow; parts: string[] }) {
           {row.summary}
         </p>
       )}
-      {row.changes.length > 0 && <ChangeLines changes={row.changes.slice(0, LEAD_CHANGES)} phone={LEAD_CHANGES_PHONE} className="mt-6 lg:mt-7" />}
+      {row.changes.length > 0 && <ChangeLines changes={row.changes.slice(0, LEAD_CHANGES)} phone={LEAD_CHANGES_PHONE} lead className="mt-6 lg:mt-7" />}
       {soon && (
         <div className="mt-6 lg:mt-7">
           <Countdown {...soon} today={today} locale={locale} lang={contentLang} />
@@ -92,13 +97,8 @@ function Lead({ row, parts }: { row: LawRow; parts: string[] }) {
           {read}
           <Icon name="arrowRight" size={18} />
         </IntentLink>
-        <TrackButton id={row.id} olderId={olderIdOf(row)} track={words.track} look="second" onError={setError} />
+        <KeepButton type="policy" id={row.id} olderId={olderIdOf(row)} label={words.track} look="second" />
       </div>
-      {error && (
-        <p role="alert" className="mt-2 text-[15px] leading-[22px] text-hot">
-          {error}
-        </p>
-      )}
     </article>
   );
 }
@@ -116,17 +116,23 @@ const DAYS_SHOWN = 5;
 /** The days ahead from today on, everything that falls on one together. */
 function Coming({ lines }: { lines: DayLine[] | null }) {
   const { words, today, day, place, to, contentLang } = useLawView();
-  const [open, setOpen] = useEntryState("days", false);
   const days = daysOf(lines ?? [], today);
-  const rest = days.length - DAYS_SHOWN;
   const now = days[0]?.left === 0 ? days[0] : null,
-    ahead = (open ? days : days.slice(0, DAYS_SHOWN)).filter((each) => each !== now);
+    ahead = now ? days.slice(1) : days;
+  // Today stands first whether anything falls on it or not.
+  const { list, shown, more } = useMore<HTMLOListElement>({
+    name: "days",
+    total: ahead.length + 1,
+    first: DAYS_SHOWN + 1,
+    say: words.moreDates,
+    className: "mt-1.5",
+  });
   const told = (each: DayLine[]) =>
     each.map((line) => (
       <IntentLink
         key={`${line.document.id}|${line.who}|${line.what}`}
         to={to(dayPath(line))}
-        className="group -mx-2 block rounded-control px-2 py-1 transition-colors hover:bg-accent-softer"
+        className="press-row group -mx-2 block rounded-control px-2 py-1 hover:bg-accent-softer"
       >
         <span lang={contentLang} className="block text-[15px] leading-[22px] text-ink-2 group-hover:text-ink">
           {dayText(line)}
@@ -146,7 +152,7 @@ function Coming({ lines }: { lines: DayLine[] | null }) {
         <p className="mt-2 text-[15px] leading-[22px] text-ink-3">{words.noDays}</p>
       ) : (
         <>
-          <ol className="date-path mt-3.5">
+          <ol ref={list} className="date-path mt-3.5">
             <li data-today="">
               <p className="num flex items-baseline gap-x-2 text-[15px] leading-[22px]">
                 <b>{words.today}</b>
@@ -156,7 +162,7 @@ function Coming({ lines }: { lines: DayLine[] | null }) {
               </p>
               {now && told(now.lines)}
             </li>
-            {ahead.map(({ date, left, lines: each }) => (
+            {ahead.slice(0, shown - 1).map(({ date, left, lines: each }) => (
               <li key={date}>
                 <p className="num flex items-baseline gap-x-2 text-[15px] leading-[22px]">
                   <b>
@@ -168,12 +174,7 @@ function Coming({ lines }: { lines: DayLine[] | null }) {
               </li>
             ))}
           </ol>
-          {rest > 0 && (
-            <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={`${TEXT_BUTTON} mt-1.5`}>
-              {open ? words.fewer : words.moreDates(rest)}
-              <Icon name="chevronDown" size={16} className={open ? "rotate-180" : ""} />
-            </button>
-          )}
+          {more}
         </>
       )}
     </Section>
@@ -193,10 +194,7 @@ function RulesNow({ sets, filters }: { sets: { lines: SetLine[]; total: number }
           <ul className="-mx-2 mt-2">
             {sets.lines.map((set) => (
               <li key={set.id}>
-                <IntentLink
-                  to={to(ruleSetPath(set.id))}
-                  className="group flex items-center gap-3 rounded-control px-2 py-2 transition-colors hover:bg-accent-softer"
-                >
+                <IntentLink to={to(ruleSetPath(set.id))} className="press-row group flex items-center gap-3 rounded-control px-2 py-2 hover:bg-accent-softer">
                   <span className="min-w-0 flex-1">
                     <span className="block text-[15px] font-semibold leading-[22px] text-ink">{english ? set.name_en : set.name}</span>
                     <span className="num block text-[13px] leading-[18px] text-ink-4">
@@ -247,7 +245,6 @@ function News({ changes, filters, province, beside }: NewsProps) {
   const { words, today, to } = useLawView();
   const { lead, leadParts, recent, earlier, nationwide, days } = changes;
   const [unreadOnly, setUnreadOnly] = useEntryState("unread", false);
-  const [whole, setWhole] = useEntryState<readonly string[]>("whole", []);
   const [folded, setFolded] = useEntryState<readonly string[]>("folded", []);
   const open = useOpenRows("rows");
   // What was read when the switch was turned: a row opened since stays under the finger until the reader comes back.
@@ -255,6 +252,15 @@ function News({ changes, filters, province, beside }: NewsProps) {
   const latestRead = useRef(read);
   latestRead.current = read;
   const skipped = useMemo(() => (unreadOnly ? latestRead.current : null), [unreadOnly]);
+  const area = useRef<HTMLDivElement>(null);
+  // The rows close up over those that go, or make room again, and each card follows.
+  const leaveOut = (on: boolean) => {
+    const cards = [...area.current!.querySelectorAll<HTMLElement>("[data-rows]")].map((card) => [card, card.offsetHeight] as const);
+    const play = track(area.current);
+    flushSync(() => setUnreadOnly(on));
+    for (const [card, height] of cards) if (card.isConnected) openTo(card, height);
+    play();
+  };
 
   // The last days of the list reach into a month: what is left of it is not the whole month.
   const since = addDays(today, 1 - days);
@@ -282,48 +288,50 @@ function News({ changes, filters, province, beside }: NewsProps) {
       open={!folded.includes(key)}
       onToggle={() => setFolded(folded.includes(key) ? folded.filter((other) => other !== key) : [...folded, key])}
     >
-      <LawRows rows={rows} limit={limit} whole={whole.includes(key)} onWhole={() => setWhole([...whole, key])} read={read} open={open} />
+      <LawRows name={`rows|${key}`} rows={rows} limit={limit} read={read} open={open} />
     </Fold>
   );
   return (
-    <Columns
-      lead={lead && <Lead row={lead} parts={leadParts} />}
-      beside={beside}
-      first={
-        <>
-          {switches && (
-            <div className="absolute right-0 top-0 z-30 noscript:hidden">
-              <Switch label={words.unreadOnly} on={unreadOnly} onChange={setUnreadOnly} />
+    <div ref={area} className="relative">
+      <Columns
+        lead={lead && <Lead row={lead} parts={leadParts} />}
+        beside={beside}
+        first={
+          <>
+            {switches && (
+              <div className="absolute right-0 top-0 z-30 noscript:hidden">
+                <Switch label={words.unreadOnly} on={unreadOnly} onChange={leaveOut} />
+              </div>
+            )}
+            {quiet && (
+              <section aria-labelledby="law-quiet" className="mb-7 lg:mb-9">
+                <h2 id="law-quiet" className="flex min-h-12 items-center pb-1 text-[22px] font-bold leading-7 text-ink">
+                  {words.recent(days)}
+                </h2>
+                <Said title={words.noneRecent}>{words.noneRecentText}</Said>
+              </section>
+            )}
+            {unreadOnly && blocks.length === 0 && (
+              <div className={`fade-in mb-7 lg:mb-9 ${quiet ? "" : "pt-14"}`}>
+                <Said title={words.allRead}>{words.allReadText}</Said>
+              </div>
+            )}
+            {blocks.slice(0, 1).map(draw)}
+          </>
+        }
+        older={
+          <>
+            {blocks.slice(1).map(draw)}
+            <div className="flex flex-col items-start">
+              <Link to={to(lawsPath("documents", filters, { before: earlier.at(-1)?.month ?? null }))} className={`${TEXT_BUTTON} !my-0`}>
+                {words.olderInList} <Icon name="chevronRight" size={16} />
+              </Link>
+              <Coverage coverage={changes.coverage} />
             </div>
-          )}
-          {quiet && (
-            <section aria-labelledby="law-quiet" className="mb-7 lg:mb-9">
-              <h2 id="law-quiet" className="flex min-h-12 items-center pb-1 text-[22px] font-bold leading-7 text-ink">
-                {words.recent(days)}
-              </h2>
-              <Said title={words.noneRecent}>{words.noneRecentText}</Said>
-            </section>
-          )}
-          {unreadOnly && blocks.length === 0 && (
-            <div className={`mb-7 lg:mb-9 ${quiet ? "" : "pt-14"}`}>
-              <Said title={words.allRead}>{words.allReadText}</Said>
-            </div>
-          )}
-          {blocks.slice(0, 1).map(draw)}
-        </>
-      }
-      older={
-        <>
-          {blocks.slice(1).map(draw)}
-          <div className="flex flex-col items-start">
-            <Link to={to(lawsPath("documents", filters, { before: earlier.at(-1)?.month ?? null }))} className={`${TEXT_BUTTON} !my-0`}>
-              {words.olderInList} <Icon name="chevronRight" size={16} />
-            </Link>
-            <Coverage coverage={changes.coverage} />
-          </div>
-        </>
-      }
-    />
+          </>
+        }
+      />
+    </div>
   );
 }
 

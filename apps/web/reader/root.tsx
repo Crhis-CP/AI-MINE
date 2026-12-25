@@ -6,6 +6,7 @@ import { ICON_LINKS } from "../shared/icon-links.ts";
 import { useHydratedFlag } from "../shared/hydration.ts";
 import { THEME_BOOT_SCRIPT, THEME_COLOR, useAppearanceSync } from "./lib/local-state.ts";
 import { localeOf } from "./i18n/locale.ts";
+import { EARLY_SCRIPT, useAwake } from "./lib/early.ts";
 import type { Route } from "./+types/root";
 import "./styles/reader.css";
 
@@ -54,6 +55,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         {(pathname === "/" || pathname === "/en") && rootData?.verification?.map((tag) => <meta key={tag.name} name={tag.name} content={tag.content} />)}
         {/* Checked-in code only; the page's policy allows it by the hash of this exact text (reader/entry.server.tsx). */}
         <script suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+        <script suppressHydrationWarning dangerouslySetInnerHTML={{ __html: EARLY_SCRIPT }} />
         <Meta />
         <Links />
       </head>
@@ -70,5 +72,6 @@ export default function App() {
   // Entrance motion (the switches' gliding thumb) plays only for parts mounted after the first hydration.
   useHydratedFlag();
   useAppearanceSync();
+  useAwake();
   return <Outlet />;
 }

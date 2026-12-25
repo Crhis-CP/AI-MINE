@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
-import { type Browser, chromium, type Page } from "@playwright/test";
+import { type Browser, chromium, expect, type Page } from "@playwright/test";
 import { V3Feed } from "@amp/contracts/http/v3";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
 import { headOf } from "./head.ts";
@@ -38,6 +38,14 @@ const keyOf = (sp: URLSearchParams) =>
       .filter(([name, value]) => value !== null && !(name === "page" && value === "1") && !(name === "tab" && value === "time")),
   );
 const byConditions = new Map(Object.entries(CONDITIONS).map(([name, conditions]) => [keyOf(new URLSearchParams(conditions)), lists[name]!]));
+// Words that stand in no title and no summary, only in the texts.
+byConditions.set(keyOf(new URLSearchParams({ q: "尾矿" })), lists.empty!);
+byConditions.set(keyOf(new URLSearchParams({ q: "尾矿", tab: "relevance" })), lists.relevance!);
+
+// A card that opens two lists: the reports of its fact, and what else happened in the event.
+const both = structuredClone(lists.first!);
+for (const { fact_group: fact } of both.cards) if (fact) fact.development_count = 2;
+byConditions.set(keyOf(new URLSearchParams({ tag: "两个" })), both);
 
 const reads: string[] = [];
 const api = createServer((req, res) => {
@@ -145,7 +153,7 @@ test("every list tells each of its reports, in both languages, wide and on a pho
             ...(english ? [] : [item.category!.label]),
             ...item.tags.map((tag) => `#${tag}`),
           ];
-          const other = name === "first" && item.id === "fx-feed-03" ? [english ? "1 more sources" : "另有 1 家信源报道", "fx-feed-01"] : [];
+          const other = name === "first" && item.id === "fx-feed-03" ? [english ? "1 more source" : "另有 1 家信源报道", "fx-feed-01"] : [];
           for (const part of [item.publisher_name, item.score?.toFixed(1) ?? "", title, guide ?? "", ...other, ...(width > 1000 ? wide : [])])
             assert.ok(card.text.includes(part), `${at}: ${item.id} says ${part}: ${card.text}`);
           assert.equal(card.href, `${english ? "/en" : ""}/items/${item.id}`, at);
@@ -221,5 +229,72 @@ test("back from an article finds the list where the reader left it", async () =>
   await page.waitForTimeout(400);
   const after = await card.evaluate((el) => Math.round(el.getBoundingClientRect().top));
   assert.ok(Math.abs(after - before) <= 2, `${before} → ${after}`);
+  await page.close();
+});
+
+test("what a card's button opens stands right under it, whatever else is open there", async () => {
+  const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+  await open(page, `${web.origin}/all?tag=${encodeURIComponent("两个")}`, false);
+  const card = page.locator("article[data-item-id=fx-feed-03]");
+  const reports = { button: card.getByRole("button", { name: /家信源报道/ }), row: card.locator("ul > li").first() };
+  const developments = { button: card.getByRole("button", { name: /条进展/ }), row: card.locator("ol > li").first() };
+  const near = async ({ button, row }: typeof reports) => {
+    await button.click();
+    await expect.poll(async () => (await row.boundingBox())!.y - (await button.boundingBox())!.y).toBeLessThan(80);
+  };
+  await near(reports);
+  await near(developments);
+  await expect(reports.row).toBeVisible();
+  await reports.button.click();
+  await expect(reports.row).toHaveCount(0);
+  await near(reports);
+  await expect(developments.row).toBeVisible();
+  await page.close();
+});
+
+test("a condition in force is seen: folded away, its button says it, and coming back to it opens the panel again", async () => {
+  const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+  await open(page, `${web.origin}/all?mineral=%E9%93%9C`, false);
+  const fold = page.locator("form:has([data-country-select]) button[aria-expanded]");
+  const minerals = page.getByRole("combobox", { name: "矿种" });
+  await expect(minerals).toBeVisible();
+  await fold.click();
+  await expect(fold).toHaveText("铜");
+  const clear = page.getByRole("link", { name: "清除筛选" }).first();
+  await clear.focus();
+  await page.keyboard.press("Enter");
+  await page.waitForURL(/\/all$/);
+  await expect(page.getByRole("combobox", { name: "国家 / 地区" })).toBeFocused();
+  await expect(fold).toHaveText("来源、矿种与日期");
+  await expect(minerals).toHaveCount(0);
+  await page.goBack();
+  await expect(minerals).toBeVisible();
+  await page.close();
+});
+
+test("around its cards the list says what was asked for, how much was found, and what to do when nothing was", async () => {
+  const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+  const content = page.locator("section[aria-busy]");
+  await open(page, `${web.origin}/all?q=%E9%93%9C%E7%9F%BF`, false);
+  assert.equal(await content.getByRole("heading", { level: 1 }).innerText(), "搜索“铜矿”");
+  assert.deepEqual(await content.getByRole("navigation", { name: "搜索排序" }).getByRole("link").allInnerTexts(), ["最新", "最相关"]);
+  assert.match(await content.innerText(), /找到 22 条/);
+  await open(page, `${web.origin}/all?category=capital_ma`, false);
+  assert.match(await content.innerText(), /找到 6 条/);
+  await open(page, `${web.origin}/all?category=safety_environment`, false);
+  assert.match(await content.innerText(), /没有符合这些条件的动态/);
+  assert.deepEqual(await content.getByRole("link", { name: "清除筛选" }).evaluateAll((links) => links.map((a) => a.getAttribute("href"))), ["/all", "/all"]);
+  await page.close();
+});
+
+test("a search that no title or summary answers shows what the texts say, and says so", async () => {
+  const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+  await open(page, `${web.origin}/all?q=%E5%B0%BE%E7%9F%BF`, false);
+  const content = page.locator("section[aria-busy]");
+  assert.match(await content.innerText(), /标题和摘要里没有，下面是正文里提到的/);
+  assert.equal(await content.locator("article").count(), 20);
+  assert.equal(await content.getByRole("navigation", { name: "搜索排序" }).count(), 0);
+  // The next page goes on in the same reading.
+  assert.match((await content.getByRole("link", { name: "下一页" }).getAttribute("href"))!, /tab=relevance/);
   await page.close();
 });

@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
-import { type Browser, chromium, type Page } from "@playwright/test";
+import { type Browser, chromium, expect, type Page } from "@playwright/test";
 import { V3ItemDetail } from "@amp/contracts/http/v3";
 import { browserExecutable, isolateBrowser } from "./browser.ts";
 import { headOf } from "./head.ts";
@@ -83,7 +83,7 @@ async function readPage(page: Page) {
   return page.evaluate(() => {
     const text = (el: Element | null | undefined) => (el as HTMLElement | null)?.innerText.replace(/\s+/g, " ").trim() ?? null;
     const [left, right] = [...document.querySelectorAll("aside")].filter((el) => el.className.includes("hidden") && el.className.includes(":block"));
-    const sections = (rail: Element | undefined) => [...(rail?.querySelectorAll(":scope > div > section") ?? [])].map(text);
+    const sections = (rail: Element | undefined) => [...(rail?.querySelectorAll("section") ?? [])].map(text);
     return {
       article: text(document.querySelector("article")),
       facts: sections(left),
@@ -116,7 +116,8 @@ async function readTools(page: Page, width: number) {
   await page.locator("[data-phone-bar] button").last().click();
   await sheet("actions");
   const outline = page.locator("nav.fixed button", { hasText: /^(目录|Contents)$/ });
-  if (await outline.count()) {
+  // Without an outline its place in the bar is kept, empty.
+  if ((await outline.count()) && (await outline.isEnabled())) {
     await page.evaluate(() => window.scrollTo(0, 0));
     await outline.click();
     await sheet("outline");
@@ -155,19 +156,18 @@ const PAGES: Told[] = [
   {
     path: "/items/fx-translated",
     column: [
-      "人工修订",
-      "智利铜矿扩产 fx-translated Original title fx-translated 本站公开 2026-12-01 11:30",
+      "人工修订 12-01",
+      "智利铜矿扩产 fx-translated Original title fx-translated",
       `AI 导读 ${GUIDE}`,
-      "另有 1 家信源报道 Mining Daily 智利铜矿扩产 fx-other 未读 查看完整事件",
+      "另有 1 家信源报道 智利铜矿扩产 fx-other Mining Daily 查看完整事件",
       "正文 · AI 翻译 中文译文 原文 AI 辅助整理，经人工修订",
       ...TRANSLATED,
-      "来源：矿业周刊 · 作者：Jane Roe · 查看原文 中文为 AI 翻译，仅供参考，以原文为准；版权归原作者或来源所有。",
-      "原始来源可追溯；中文内容由 AI 辅助生成或翻译，并经人工修订，核对细节请看原文。",
+      "来源：矿业周刊（news.example.org） · 作者：Jane Roe · 12月1日 11:30 本站公开",
+      "导读和译文由 AI 辅助生成，并经人工修订，仅供参考，以原文为准；版权归原作者或来源所有。 打开原文 内容有误？告诉我们",
       "相关报道 代表稿 正在阅读 智利铜矿扩产 fx-translated",
-      "最新进展 智利铜矿扩产 fx-pending 矿业周刊 · 收录 2026-12-02 16:00",
-      "内容有误？告诉我们",
+      "最新进展 智利铜矿扩产 fx-pending 矿业周刊 · 12月2日 16:00 收录",
       "文中公司资料 智利国家铜业（Codelco） 智利国有铜矿企业。 资料出处： 公司官网",
-      "事件后续 查看完整事件 智利铜矿扩产 fx-pending 矿业周刊 · 原文时间尚未确认",
+      "事件后续 查看完整事件 智利铜矿扩产 fx-pending 矿业周刊",
     ],
     outline: "背景 计划 展望",
     author: "Jane Roe",
@@ -178,7 +178,7 @@ const PAGES: Told[] = [
   },
   {
     path: "/items/fx-translated/original",
-    column: [`AI 导读 ${GUIDE}`, "正文 · 原文 中文译文 原文", ...ORIGINAL, "来源：矿业周刊 · 作者：Jane Roe"],
+    column: [`AI 导读 ${GUIDE}`, "正文 · 原文 中文译文 原文", ...ORIGINAL, "来源：矿业周刊（news.example.org） · 作者：Jane Roe"],
     outline: "Background Plan Outlook",
     collected: "2026-12-01 10:30",
     score: "88.4",
@@ -186,14 +186,14 @@ const PAGES: Told[] = [
   {
     path: "/en/items/fx-translated",
     column: [
-      "Chile copper mine expands Original title fx-translated Public on this site 2026-12-01 11:30",
+      "Chile copper mine expands Original title fx-translated",
       "AI summary A large Chilean copper mine plans to expand output next year.",
-      "Mining Daily 智利铜矿扩产 fx-other Unread See the full event",
-      "Text · AI translation Chinese translation Original",
+      "1 more source 智利铜矿扩产 fx-other Mining Daily See the full event",
+      "Text · AI translation Chinese Original",
       ...TRANSLATED,
-      "Source: 矿业周刊 · Author: Jane Roe · View the original",
+      "Source: 矿业周刊 (news.example.org) · Author: Jane Roe · Public here since Dec 1, 11:30",
+      "Open the original Something wrong? Tell us",
       "Related coverage Representative report Reading now",
-      "Something wrong? Tell us",
       "Companies in this article",
       "Event follow-ups See the full event",
     ],
@@ -227,8 +227,8 @@ const PAGES: Told[] = [
   {
     path: "/items/fx-chinese",
     column: [
-      `智利铜矿扩产 fx-chinese 本站公开 2026-12-03 10:00 AI 导读 ${GUIDE} 正文 · 原文 这是一篇中文原文报道。`,
-      "作者：记者乙 · 查看原文 版权归原作者或来源所有。",
+      `智利铜矿扩产 fx-chinese AI 导读 ${GUIDE} 正文 · 原文 这是一篇中文原文报道。`,
+      "作者：记者乙 · 12月3日 10:00 本站公开 导读由 AI 辅助生成，以原文为准；版权归原作者或来源所有。 打开原文",
     ],
     author: "记者乙",
     collected: "2026-12-03 09:00",
@@ -236,16 +236,16 @@ const PAGES: Told[] = [
   },
   {
     path: "/items/fx-summary-only",
-    column: [`摘要 ${GUIDE} 本站仅提供中文导读 按来源许可，本站提供中文导读和原文链接。 打开来源原文`],
+    column: [`摘要 ${GUIDE} 本站仅提供中文导读 按来源许可，本站提供中文导读和原文链接。 打开原文`],
     collected: "2026-12-04 09:00",
   },
-  { path: "/en/items/fx-summary-only", column: ["This site provides a Chinese summary only", "Open the original source"], collected: "2026-12-04 09:00" },
-  { path: "/items/fx-no-body", column: [`AI 导读 ${GUIDE} 本站暂无正文 本站暂时没有可展示的完整正文。`, "打开来源原文"], collected: "2026-12-05 09:00" },
-  { path: "/en/items/fx-no-body", column: ["No text on this site yet", "Open the original source"], collected: "2026-12-05 09:00" },
+  { path: "/en/items/fx-summary-only", column: ["This site provides a Chinese summary only", "Open the original"], collected: "2026-12-04 09:00" },
+  { path: "/items/fx-no-body", column: [`AI 导读 ${GUIDE} 本站暂无正文 可以先读导读，或到来源网站继续阅读。 打开原文`], collected: "2026-12-05 09:00" },
+  { path: "/en/items/fx-no-body", column: ["No text on this site yet", "Open the original"], collected: "2026-12-05 09:00" },
   {
     path: "/items/fx-post",
     column: [
-      `智利铜矿扩产 fx-post Codelco @codelco 本站公开 2026-12-06 10:00 AI 导读 ${GUIDE} 正文 · 原文 中文译文 原文 帖子正文。`,
+      `智利铜矿扩产 fx-post Codelco @codelco AI 导读 ${GUIDE} 正文 · 原文 中文译文 原文 帖子正文。`,
       "引用 · AI 翻译 Ministerio de Minería @mineriacl 产量将上升。 打开被引用的原帖",
     ],
     collected: "2026-12-06 09:00",
@@ -257,11 +257,18 @@ const PAGES: Told[] = [
   },
 ];
 
-/** Every part is in `text`, one after the other. */
-function tells(text: string | null, parts: string[], at: string) {
+/** `2026-12-01 10:30` as the head of an article says it. */
+function momentIn(collected: string, english: boolean) {
+  const [, month, day, time] = collected.match(/-(\d\d)-(\d\d) (.*)$/)!;
+  return english ? `Collected Dec ${Number(day)}, ${time}` : `${Number(month)}月${Number(day)}日 ${time} 收录`;
+}
+
+/** Every part is in `text`, one after the other. The year stands with a day only once it is over. */
+function tells(told: string | null, parts: string[], at: string) {
+  const text = (told ?? "").replace(/2026年(?=\d+月)/g, "").replace(/(Dec \d+), 2026/g, "$1");
   let from = 0;
   for (const part of parts) {
-    const found = (text ?? "").indexOf(part, from);
+    const found = text.indexOf(part, from);
     assert.notEqual(found, -1, `${at} says, in this order: ${part}\n${text}`);
     from = found + part.length;
   }
@@ -284,19 +291,19 @@ test("every article tells all the answer holds, in both languages and both readi
         const shown = await readPage(page);
         const tools = await readTools(page, width);
         tells(shown.article, told.column, at);
-        const marks = [told.author, told.collected].filter((part) => part !== undefined);
+        const marks = [told.author, width > 1000 ? told.collected : momentIn(told.collected, english)].filter((part) => part !== undefined);
         const notes = [told.score && `${english ? "AI score" : "AI 评分"} ${told.score}`, told.reason].filter((part) => !!part) as string[];
         if (width > 1000) {
           tells(shown.facts[0] ?? null, ["矿业周刊", ...marks], at);
           assert.equal(shown.facts[1], told.outline ? `${english ? "Contents" : "本文目录"} ${told.outline}` : undefined, at);
           tells(shown.notes.join(" "), [...notes, ...(told.tags ?? [])], at);
-          assert.equal(tools.menu, english ? "Share link Share image Copy link" : "分享链接 分享图片 复制链接", at);
+          assert.equal(tools.menu, english ? "Copy link Share image" : "复制链接 分享图片", at);
         } else {
           // A phone has no rails: their lines stand inside the column, and the tools at the bottom.
           tells(shown.article, ["矿业周刊", ...marks], at);
           for (const part of [...notes, ...(told.tags ?? [])]) tells(shown.article, [part], at);
-          tells(shown.toolbar, english ? ["Save", "Share", "Open the original"] : ["收藏", "分享", "打开原文"], at);
-          tells(tools.actions ?? null, english ? ["Share image", "Share link", "Copy link"] : ["分享图片", "分享链接", "复制链接"], at);
+          tells(shown.toolbar, english ? ["Save", "Share", "Original"] : ["收藏", "分享", "打开原文"], at);
+          tells(tools.actions ?? null, english ? ["Copy link", "Share image"] : ["复制链接", "分享图片"], at);
           if (told.outline) tells(tools.outline ?? null, [told.outline], at);
         }
         assert.equal(shown.bodyLink, `https://news.example.org/${told.path.match(/fx-[a-z-]+/)![0]}`, at);
@@ -304,6 +311,42 @@ test("every article tells all the answer holds, in both languages and both readi
     }),
   );
   assert.deepEqual(errors, []);
+});
+
+test("the head says who and when, and one block at the end whose it is, what was made with help and where to turn", async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const said = async (address: string) => {
+    await open(page, `${web.origin}${address}`);
+    assert.doesNotMatch(await page.locator("article").innerText(), /未确认|未记录|[Nn]ot (confirmed|recorded)/, address);
+    const notice = page.locator("[data-body-notice]");
+    assert.equal(await notice.count(), 1, address);
+    // A day long past is said with its year.
+    const lines = (text: string) =>
+      text
+        .replaceAll(/2026年|(?<=Dec \d+), 2026/g, "")
+        .split("\n")
+        .filter(Boolean);
+    return {
+      head: lines(await page.locator("article h1").evaluate((h1) => (h1.previousElementSibling as HTMLElement).innerText)).slice(0, 3),
+      notice: lines(await notice.innerText()),
+      original: await notice.getByRole("link").first().getAttribute("href"),
+    };
+  };
+  assert.deepEqual(await said("/items/fx-translated"), {
+    head: ["矿业周刊", "Jane Roe", "12月1日 10:30 收录"],
+    notice: [
+      "来源：矿业周刊（news.example.org） · 作者：Jane Roe · 12月1日 11:30 本站公开",
+      "导读和译文由 AI 辅助生成，并经人工修订，仅供参考，以原文为准；版权归原作者或来源所有。",
+      "打开原文",
+      "内容有误？告诉我们",
+    ],
+    original: "https://news.example.org/fx-translated",
+  });
+  assert.deepEqual((await said("/en/items/fx-chinese")).notice.slice(0, 2), [
+    "Source: 矿业周刊 (news.example.org) · Author: 记者乙 · Public here since Dec 3, 10:00",
+    "The summary is written with AI help; the original prevails. Copyright belongs to the original author or source.",
+  ]);
+  await page.close();
 });
 
 test("an article names itself to search engines; its original is the same page to them", async () => {
@@ -372,6 +415,24 @@ test("a report without a guide shows the source's excerpt in its place, as the s
   assert.match(await page.locator("article").innerText(), new RegExp(`Passages from the original\\s+${excerpt}`));
   assert.doesNotMatch(await page.locator("article").innerText(), /AI summary/);
   await page.close();
+});
+
+test("each report of a group lists the others, also when the next one is opened from that list", async (t) => {
+  // The other report of the group, as an article of its own.
+  const other = JSON.parse(JSON.stringify(answers.get("fx-translated")).replaceAll("fx-translated", "fx-other")) as Answers;
+  answers.set("fx-other", other);
+  const page = await browser.newPage();
+  t.after(async () => {
+    answers.delete("fx-other");
+    await page.close();
+  });
+  await open(page, `${web.origin}/items/fx-translated`);
+  const list = page.locator("article div:has(> button[aria-expanded]) li");
+  await expect(list).toHaveText([/fx-other/]);
+  await list.getByRole("link").first().click();
+  await page.waitForURL(/fx-other$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/fx-other/);
+  await expect(list).toHaveText([/fx-translated/]);
 });
 
 test("an unknown article answers 404 with the shell", async () => {

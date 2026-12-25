@@ -1,23 +1,23 @@
-// One report in a news list (TASK-0906), the old card's markup and words (app/features/feed/FeedItem.tsx, parts.tsx,
-// StoryProgressLine.tsx), read from a public v3 list card; a post's pictures and quote are in post.tsx.
+// One report in a news list (TASK-0906), read from a public v3 list card; a post's pictures and quote are in post.tsx.
 // Desktop (≥ 961px): a white card beside the time rail. Phones: a compact row with a divider and a short recommendation.
+// All of it leads to the article, and is lit while pressed; what leads elsewhere stands over that.
 // A quoted post's text is not in v3 (it carries the source's redistribution permission): the page's loader reads it
 // from the site's own answer for the few cards that quote a post, and passes it here.
 import { memo } from "react";
-import { Link } from "react-router";
 import type { z } from "zod";
 import type { V3ListCard } from "@amp/contracts/http/v3";
 import { beijingDate, beijingTime, dateFormatFor, isDateOnlyInstant, NO_TIME } from "../../shared/format.ts";
-import { markRead, useIsRead } from "../lib/local-state.ts";
+import { useIsRead } from "../lib/local-state.ts";
 import { fill, type Locale, localizedPath } from "../i18n/locale.ts";
 import type { QuotedText } from "../item/body.ts";
-import { Attribution, ScoreLabel, SelectedBadge, StarButton } from "../item/parts.tsx";
+import { Attribution, ScoreLabel, SelectedBadge } from "../item/parts.tsx";
+import { KeepMark } from "../parts/keep.tsx";
 import { PostAuthor } from "../item/post.tsx";
 import { CATEGORY_EN, type ItemWords, tagLabel } from "../item/words.ts";
+import { IntentLink, Link } from "../parts/link.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { GroupDevelopments, GroupSources, type GroupFilters } from "./groups.tsx";
 import { PostMedia, QuotedPost } from "./post.tsx";
-import { IntentLink } from "./ui.tsx";
 import type { FeedWords } from "./words.ts";
 
 export type Card = z.infer<typeof V3ListCard>;
@@ -44,11 +44,11 @@ function SourceLine({ item }: { item: ListItem }) {
   const credit = soleCredit(item);
   if (credit)
     return (
-      <a href={credit.url} target="_blank" rel="noopener noreferrer" className="relative z-10 min-w-0 truncate hover:text-accent hover:underline text-ink-4">
+      <a href={credit.url} target="_blank" rel="noopener noreferrer" className="relative z-10 min-w-0 truncate hover:text-accent hover:underline">
         {item.publisher_name}
       </a>
     );
-  return <span className="min-w-0 truncate text-ink-4">{item.publisher_name}</span>;
+  return <span className="min-w-0 truncate">{item.publisher_name}</span>;
 }
 
 /** A category's name in the page's language. */
@@ -68,7 +68,7 @@ function StoryProgressLine({ progress, words, locale }: { progress: NonNullable<
   return (
     <IntentLink
       to={localizedPath(`/story/${progress.story.id}`, locale)}
-      className="group/progress relative z-10 mt-2.5 flex min-w-0 items-baseline gap-1.5 text-[14px] leading-relaxed"
+      className="group/progress hit z-10 mt-2.5 flex min-w-0 items-baseline gap-1.5 text-[15px] leading-[22px]"
       data-story-progress={progress.story.id}
     >
       <span className="shrink-0 font-medium text-accent">{single ? words.storyline : words.storyProgress}</span>
@@ -79,7 +79,7 @@ function StoryProgressLine({ progress, words, locale }: { progress: NonNullable<
           <span className="num">{day(other.at)}</span> {other.title}
         </span>
       )}
-      <Icon name="chevronRight" size={13} className="shrink-0 self-center text-ink-4" />
+      <Icon name="chevronRight" size={16} className="shrink-0 self-center text-ink-4" />
     </IntentLink>
   );
 }
@@ -88,7 +88,7 @@ function StoryProgressLine({ progress, words, locale }: { progress: NonNullable<
 function LatestDevelopment({ group, words, locale }: { group: NonNullable<Card["fact_group"]>; words: FeedWords; locale: Locale }) {
   if (!group.latest_development || group.development_count <= 1) return null;
   return (
-    <p className="relative z-10 mt-2.5 flex items-baseline gap-1.5 text-[14px] leading-relaxed">
+    <p className="mt-2.5 flex items-baseline gap-1.5 text-[15px] leading-[22px]">
       <span className="shrink-0 font-medium text-accent">{words.latestDevelopment}</span>
       <span className="num shrink-0 text-ink-4">{dateFormatFor(locale === "en").sourceMonthDayTime(group.latest_development.at)}</span>
       <span className="line-clamp-1 text-ink-3">{group.latest_development.title}</span>
@@ -144,20 +144,16 @@ export const FeedCard = memo(function FeedCard({
   return (
     <article
       lang={contentLang}
-      className="relative min-w-0 lg:card lg:card-hover lg:px-[18px] lg:pb-[14px] lg:pt-[15px]"
+      className="press-row relative -mx-4 min-w-0 px-4 py-3.5 lg:mx-0 lg:card lg:px-[18px] lg:pb-[14px] lg:pt-[15px]"
       data-item-id={item.id}
       data-member-ids={JSON.stringify(reportGroup?.member_ids ?? group?.member_ids ?? [])}
     >
-      <header className="flex min-h-[18px] items-center gap-2 text-[13.5px] leading-[18px] text-ink-4">
+      <header className="flex min-h-[18px] items-center gap-2 text-[13px] leading-[18px] text-ink-4">
         <SourceLine item={item} />
-        <time
-          dateTime={dateOnly ? beijingDate(at) : at}
-          title={dateOnly ? words.dateArchive : words.siteTimeline}
-          className="mono shrink-0 text-[13px] lg:hidden"
-        >
+        <time dateTime={dateOnly ? beijingDate(at) : at} title={dateOnly ? words.dateArchive : words.siteTimeline} className="mono shrink-0 lg:hidden">
           · {dateOnly ? NO_TIME : beijingTime(at)}
         </time>
-        {read && <span className="shrink-0 text-[12px] text-ink-4">{words.read}</span>}
+        {read && <span className="shrink-0">{words.read}</span>}
         {item.featured && (
           <span className="hidden lg:inline-flex">
             <SelectedBadge words={itemWords} />
@@ -171,19 +167,19 @@ export const FeedCard = memo(function FeedCard({
             <ScoreLabel score={item.score} words={itemWords} compact />
           </span>
           <span className="-my-1 inline-flex">
-            <StarButton id={item.id} words={itemWords} />
+            <KeepMark type="item" id={item.id} />
           </span>
         </span>
       </header>
       {post && <PostAuthor post={post} words={itemWords} />}
 
-      <h3 className={`mt-2 line-clamp-2 text-[17px] font-bold leading-[1.55] lg:line-clamp-none lg:font-[650] ${read ? "text-ink-3" : "text-ink"}`}>
-        <IntentLink onClick={() => markRead(item.id)} to={href} className="feed-title after:absolute after:inset-0 after:content-['']">
+      <h3 className={`mt-2 line-clamp-2 text-[17px] font-bold leading-[26px] lg:line-clamp-none ${read ? "text-ink-3" : "text-ink"}`}>
+        <IntentLink to={href} className="feed-title after:absolute after:inset-0 after:content-[''] hover:text-accent">
           {title}
         </IntentLink>
       </h3>
       <Attribution value={credit} publishers={!soleCredit(item)} words={itemWords} />
-      {summary && <p className="mt-1.5 line-clamp-2 text-[15.5px] leading-[1.75] text-ink-3 lg:mt-2 lg:line-clamp-3 lg:text-[16px]">{summary}</p>}
+      {summary && <p className="mt-1.5 line-clamp-2 text-[15px] leading-[26px] text-ink-3 lg:mt-2 lg:line-clamp-3">{summary}</p>}
       {post && <PostMedia key={item.id} media={post.media} href={href} words={words} itemWords={itemWords} />}
       {post?.quoted && <QuotedPost quoted={post.quoted} text={quoted ?? null} words={words} />}
 
@@ -208,19 +204,17 @@ export const FeedCard = memo(function FeedCard({
         group && <LatestDevelopment group={group} words={words} locale={locale} />
       )}
       {(showSources || showDevelopments) && (
-        <div className="mt-2 flex flex-wrap items-start gap-x-4 gap-y-1">
+        <div className="-mb-2.5 mt-1 flex flex-wrap items-start gap-x-4">
           {showSources && <GroupSources card={card} filters={filters} words={words} locale={locale} />}
           {showDevelopments && <GroupDevelopments card={card} filters={filters} words={words} locale={locale} />}
         </div>
       )}
 
       {item.reason && (
-        <div className="mt-2.5 lg:mt-3 lg:border-t lg:border-line-soft lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-3 lg:dark:bg-transparent">
-          <p className="line-clamp-1 text-[14px] leading-[1.65] text-ink-3 lg:line-clamp-none lg:leading-[1.75] lg:text-note">
-            {words.reason}
-            <span lang={reasonLang}>{item.reason}</span>
-          </p>
-        </div>
+        <p className="mt-2.5 line-clamp-1 text-[15px] leading-[25px] text-ink-3 lg:mt-3 lg:line-clamp-none lg:border-t lg:border-line-soft lg:pt-3 lg:text-note">
+          {words.reason}
+          <span lang={reasonLang}>{item.reason}</span>
+        </p>
       )}
     </article>
   );

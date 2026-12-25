@@ -5,6 +5,8 @@ import { ArticleBody } from "../item/ArticleBody.tsx";
 import type { QuotedText } from "../item/body.ts";
 import { localImage, localSrcSet } from "../item/post.tsx";
 import type { ItemWords } from "../item/words.ts";
+import { TEXT_BUTTON } from "../parts/buttons.ts";
+import { Link } from "../parts/link.tsx";
 import type { ListItem } from "./card.tsx";
 import type { FeedWords } from "./words.ts";
 
@@ -43,10 +45,10 @@ export function PostMedia({ media, href, words, itemWords }: { media: Post["medi
           return (
             <div key={`${entry.kind}:${entry.url}`} className="min-w-0 overflow-hidden rounded-control border border-line-soft bg-bg-sunk">
               {fallback || entry.kind === "video" ? (
-                <a href={href} rel="noopener noreferrer" className="block text-[13px] leading-relaxed text-accent">
+                <Link to={href} className="block text-[13px] leading-5 text-accent">
                   {image}
-                  <span className="block px-3 py-2">{fallback ? words.mediaUnavailablePost : words.playVideo}</span>
-                </a>
+                  <span className="block px-3 py-3">{fallback ? words.mediaUnavailablePost : words.playVideo}</span>
+                </Link>
               ) : (
                 image
               )}
@@ -55,9 +57,9 @@ export function PostMedia({ media, href, words, itemWords }: { media: Post["medi
         })}
       </div>
       {unique.length > shown.length && (
-        <a href={href} className="relative z-10 mt-1 inline-block text-[12px] text-accent">
+        <Link to={href} className={`${TEXT_BUTTON} relative z-10`}>
           {words.viewAll} {unique.length} {words.mediaItems}
-        </a>
+        </Link>
       )}
     </ArticleBody>
   );
@@ -68,13 +70,13 @@ export function QuotedPost({ quoted, text, words }: { quoted: NonNullable<Post["
   const translated = !!text?.translation?.trim();
   return (
     <figure className="mt-3 min-w-0 rounded-control border border-line-soft px-3 py-2 text-[13px]">
-      <figcaption className="flex flex-wrap items-baseline gap-x-1.5 text-[12px] text-ink-4">
+      <figcaption className="flex flex-wrap items-baseline gap-x-1.5 leading-[18px] text-ink-4">
         <span>{translated ? words.quoteTranslated : words.quoteOriginal}</span>
         <span className="break-words font-semibold text-ink-2">{quoted.author_name || `@${quoted.handle}`}</span>
         {quoted.author_name && quoted.handle && <span className="break-all">@{quoted.handle}</span>}
       </figcaption>
       {text && (
-        <blockquote className="mt-1 whitespace-pre-line break-words leading-[1.75] text-ink-3 line-clamp-2">
+        <blockquote className="mt-1 whitespace-pre-line break-words leading-[22px] text-ink-3 line-clamp-2">
           {translated ? text.translation : text.text}
         </blockquote>
       )}

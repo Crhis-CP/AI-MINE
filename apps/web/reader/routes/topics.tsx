@@ -5,14 +5,20 @@
 // where the old page (app/routes/topics.tsx) showed one group at a time behind a switch. Every topic the old page
 // lists is here with the same count and the same way on; its `?g=` addresses lead to their group's section.
 import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
-import { data, Link, type ShouldRevalidateFunctionArgs, useLocation, useNavigate, useRevalidator, useSearchParams } from "react-router";
+import { data, useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router";
 import { schemas as publicSchemas } from "@amp/contracts/http/public";
 import { readerPageHeaders } from "../../shared/api.server.ts";
 import { markDegraded } from "../../shared/cache.server.ts";
 import { fill, type Locale, localeOf, localizedPath } from "../i18n/locale.ts";
 import { readSite } from "../lib/api.server.ts";
 import { pageMeta, siteAddress } from "../lib/meta.ts";
+import { goToPart } from "../lib/scroll.ts";
+import { Link } from "../parts/link.tsx";
+import { Swap, usePresence } from "../parts/motion.tsx";
+import { ACTION } from "../parts/phone-actions.tsx";
+import { Retry } from "../parts/retry.tsx";
 import { Icon } from "../shell/icons.tsx";
+import { useRetrying } from "../shell/Offline.tsx";
 import {
   ANCHORS,
   arrange,
@@ -53,9 +59,7 @@ export function headers({ loaderHeaders }: Route.HeadersArgs) {
 }
 
 /** The find box's text is in the address and filters what is already here: nothing is read again for it. */
-export function shouldRevalidate({ currentUrl, nextUrl, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  return currentUrl.pathname === nextUrl.pathname && currentUrl.search !== nextUrl.search ? false : defaultShouldRevalidate;
-}
+export { handle, shouldRevalidate } from "../lib/last-read.ts";
 
 export function meta({ loaderData, location }: Route.MetaArgs) {
   const locale = localeOf(location.pathname);
@@ -82,12 +86,25 @@ function linkOf({ topic, locale, words }: RowProps) {
   };
 }
 
-/** A country: its place, its name, a bar in proportion to the busiest country, and the count. */
-function Country({ rank, most, ...row }: RowProps & { rank: number; most: number }) {
+/** It rolls when the page is read again and there is more. */
+const Count = ({ topic }: { topic: Topic }) => (
+  <Swap id={topic.recent} roll>
+    {count(topic.recent)}
+  </Swap>
+);
+
+/** A row's light reaches past its words on both sides; on a phone, to the edges of its card. */
+const LIT = "press-row -mx-4 flex min-h-[52px] items-center gap-3 px-4 hover:bg-accent-softer lg:-mx-3 lg:rounded-tile lg:px-3";
+
+/**
+ * A country: its place, its name, a bar in proportion to the busiest country, and the count. The bars grow as the page
+ * is met (`fresh`); one that a search has left out and brought back simply stands there.
+ */
+function Country({ rank, most, fresh, ...row }: RowProps & { rank: number; most: number; fresh: boolean }) {
   const { topic } = row;
   return (
     <li className="border-t border-line-soft first:border-t-0">
-      <Link {...linkOf(row)} data-rank={rank} className="press flex min-h-[52px] items-center gap-3 lg:gap-3.5">
+      <Link {...linkOf(row)} data-rank={rank} className={`${LIT} lg:gap-3.5`}>
         <span aria-hidden="true" className="w-[22px] flex-none text-[15px] leading-[20px] text-ink-3 tabular-nums">
           {rank}
         </span>
@@ -95,12 +112,12 @@ function Country({ rank, most, ...row }: RowProps & { rank: number; most: number
         <span aria-hidden="true" className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-bg-sunk">
           <span
             data-bar=""
-            className={`bar-grow block h-full rounded-full ${rank <= 3 ? "bg-[linear-gradient(90deg,var(--accent),var(--gold))]" : "bg-[var(--gold)] opacity-55"}`}
-            style={{ width: `${barWidth(topic.recent, most)}%`, animationDelay: `${Math.min(rank - 1, 20) * 40}ms` }}
+            className={`${fresh ? "bar-grow" : ""} block h-full rounded-full ${rank <= 3 ? "bg-[linear-gradient(90deg,var(--accent),var(--gold))]" : "bg-[var(--gold)] opacity-55"}`}
+            style={{ width: `${barWidth(topic.recent, most)}%`, animationDelay: `${Math.min(rank - 1, 20) * 15}ms` }}
           />
         </span>
         <span aria-hidden="true" className="w-[var(--count)] flex-none text-right text-[17px] font-semibold leading-[22px] text-ink tabular-nums">
-          {count(topic.recent)}
+          <Count topic={topic} />
         </span>
       </Link>
     </li>
@@ -108,15 +125,15 @@ function Country({ rank, most, ...row }: RowProps & { rank: number; most: number
 }
 
 /** A metal: its symbol, its name and the count on a tile tinted by how busy it is. */
-function Metal({ at, most, ...row }: RowProps & { at: number; most: number }) {
+function Metal({ most, ...row }: RowProps & { most: number }) {
   const { topic } = row;
   const shade = `color-mix(in srgb, var(--gold) ${(tint(topic.recent, most) * 100).toFixed(1)}%, transparent)`;
   return (
     <li>
       <Link
         {...linkOf(row)}
-        className="card press rise-in flex h-full flex-col gap-0.5 p-3 lg:p-4"
-        style={{ backgroundImage: `linear-gradient(${shade}, ${shade})`, animationDelay: `${Math.min(at, 24) * 30}ms` }}
+        className="card press hover:shadow-[var(--shadow-card-hover)] flex h-full flex-col gap-0.5 p-3 lg:p-4"
+        style={{ backgroundImage: `linear-gradient(${shade}, ${shade})` }}
       >
         <span aria-hidden="true" className="mb-2 text-[22px] font-bold leading-[28px] text-accent lg:mb-2.5">
           {SYMBOLS[topic.slug] ?? initial(topic.label)}
@@ -125,7 +142,7 @@ function Metal({ at, most, ...row }: RowProps & { at: number; most: number }) {
           {topic.label}
         </span>
         <span aria-hidden="true" className="text-[15px] leading-[20px] text-ink-2 tabular-nums">
-          {count(topic.recent)}
+          <Count topic={topic} />
         </span>
       </Link>
     </li>
@@ -139,7 +156,7 @@ function Name(row: RowProps) {
   const letter = topic.label === topic.name ? topic.brand?.monogram || initial(topic.name) : initial(topic.label);
   return (
     <li className="border-t border-line-soft">
-      <Link {...linkOf(row)} className="press flex min-h-[52px] items-center gap-3">
+      <Link {...linkOf(row)} className={LIT}>
         <span
           aria-hidden="true"
           className="grid size-8 flex-none place-items-center overflow-hidden rounded-full bg-bg text-[15px] font-semibold leading-none text-accent"
@@ -150,20 +167,43 @@ function Name(row: RowProps) {
           {topic.label}
         </span>
         <span aria-hidden="true" className="flex-none text-[15px] leading-[20px] text-ink-2 tabular-nums">
-          {count(topic.recent)}
+          <Count topic={topic} />
         </span>
       </Link>
     </li>
   );
 }
 
-function Section({ group, rows, all, lead, locale, words }: { group: Group; rows: Topic[]; all: Topic[]; lead: boolean; locale: Locale; words: TopicsWords }) {
+function Section({
+  group,
+  rows,
+  all,
+  lead,
+  fresh,
+  locale,
+  words,
+}: {
+  group: Group;
+  rows: Topic[];
+  all: Topic[];
+  lead: boolean;
+  fresh: boolean;
+  locale: Locale;
+  words: TopicsWords;
+}) {
   const most = Math.max(1, ...all.map((topic) => topic.recent));
   const id = ANCHORS[group];
   const each = { locale, words };
   const [first, second] = halves(rows);
   return (
-    <section id={id} aria-labelledby={`${id}-title`} data-topics-group={group} data-count={rows.length} className="mt-7 scroll-mt-4 lg:mt-9">
+    <section
+      id={id}
+      tabIndex={-1}
+      aria-labelledby={`${id}-title`}
+      data-topics-group={group}
+      data-count={rows.length}
+      className="mt-7 scroll-mt-4 outline-none lg:mt-9"
+    >
       <div className="mx-1 mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h2 id={`${id}-title`} className="max-w-full flex-none text-[22px] font-bold leading-[28px] text-ink">
           {words.groups[group]}
@@ -177,33 +217,33 @@ function Section({ group, rows, all, lead, locale, words }: { group: Group; rows
       </div>
       {group === "genre" ? (
         <div
-          className="card px-4 py-1 lg:grid lg:grid-cols-2 lg:gap-x-12 lg:px-7 lg:py-2"
+          className="card overflow-hidden px-4 py-1 lg:grid lg:grid-cols-2 lg:gap-x-12 lg:px-7 lg:py-2"
           style={{ "--name": `${nameWidth(all.map((topic) => topic.label))}em`, "--count": `${Math.max(3, count(most).length)}ch` } as CSSProperties}
         >
           <ol>
             {first.map((topic) => (
-              <Country key={topic.slug} topic={topic} rank={all.indexOf(topic) + 1} most={most} {...each} />
+              <Country key={topic.slug} topic={topic} rank={all.indexOf(topic) + 1} most={most} fresh={fresh} {...each} />
             ))}
           </ol>
           {second.length > 0 && (
             <ol start={first.length + 1} className="max-lg:border-t max-lg:border-line-soft">
               {second.map((topic) => (
-                <Country key={topic.slug} topic={topic} rank={all.indexOf(topic) + 1} most={most} {...each} />
+                <Country key={topic.slug} topic={topic} rank={all.indexOf(topic) + 1} most={most} fresh={fresh} {...each} />
               ))}
             </ol>
           )}
         </div>
       ) : group === "field" ? (
         <ul
-          className="grid grid-cols-[repeat(auto-fill,minmax(max(var(--tile),100px),1fr))] gap-2 lg:grid-cols-6 lg:gap-3"
+          className="grid grid-cols-[repeat(auto-fill,minmax(max(var(--tile),100px),1fr))] gap-2 lg:grid-cols-[repeat(auto-fill,minmax(max(var(--tile)+8px,15%),1fr))] lg:gap-3"
           style={{ "--tile": `${Math.ceil(nameWidth(all.map((topic) => topic.label)) * 17) + 24}px` } as CSSProperties}
         >
-          {rows.map((topic, at) => (
-            <Metal key={topic.slug} topic={topic} at={at} most={most} {...each} />
+          {rows.map((topic) => (
+            <Metal key={topic.slug} topic={topic} most={most} {...each} />
           ))}
         </ul>
       ) : (
-        <div className="card px-4 py-1 lg:px-7 lg:py-2">
+        <div className="card overflow-hidden px-4 py-1 lg:px-7 lg:py-2">
           <ul className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-3 lg:gap-x-12 [&>li:first-child]:border-t-0 lg:[&>li:nth-child(-n+3)]:border-t-0">
             {rows.map((topic) => (
               <Name key={topic.slug} topic={topic} {...each} />
@@ -224,17 +264,18 @@ function useFind() {
   const [params, setParams] = useSearchParams();
   const applied = params.get("q") ?? "";
   const [text, setText] = useState(applied);
+  const [touched, setTouched] = useState(false);
   const composing = useRef(false);
-  const last = useRef(applied);
+  // What was typed is ahead of the address, however slow the device; the box follows it only where something else has
+  // changed it: Back, or a link to this page.
+  const { key, state } = useLocation();
+  const typed = useNavigationType() === "REPLACE" && state?.typed === true;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: asked once at each step.
   useEffect(() => {
-    // Back and forward change the address under the box.
-    if (applied !== last.current) {
-      last.current = applied;
-      setText(applied);
-    }
-  }, [applied]);
+    if (!typed) setText(applied);
+  }, [key]);
   const apply = (next: string) => {
-    last.current = next;
+    setTouched(true);
     setParams(
       (now) => {
         const kept = new URLSearchParams(now);
@@ -243,17 +284,23 @@ function useFind() {
         kept.delete("g");
         return kept;
       },
-      { replace: true, preventScrollReset: true },
+      { replace: true, preventScrollReset: true, state: { typed: true } },
     );
   };
   const type = (next: string) => {
     setText(next);
     if (!composing.current) apply(next);
   };
+  // What was held back while there was no network goes with the next press of Enter, or when it is there again.
+  const again = () => text !== applied && type(text);
+  useRetrying(text !== applied, again);
   return {
     text,
     applied,
+    /** Whether anything has been looked for since the page was opened. */
+    touched,
     type,
+    again,
     clear: () => type(""),
     composition: {
       onCompositionStart: () => {
@@ -272,11 +319,16 @@ export default function TopicsPage({ loaderData }: Route.ComponentProps) {
   const location = useLocation();
   const locale = localeOf(location.pathname);
   const words = topicsWords(locale);
-  const revalidator = useRevalidator();
+  const waited = useRef(topics === null).current;
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const find = useFind();
   const input = useRef<HTMLInputElement>(null);
+  const cross = usePresence<HTMLButtonElement>(find.text !== "");
+  const showAll = () => {
+    find.clear();
+    input.current?.focus();
+  };
 
   const all = arrange(topics ?? []);
   const present = GROUPS.filter((group) => all[group].length > 0);
@@ -284,17 +336,21 @@ export default function TopicsPage({ loaderData }: Route.ComponentProps) {
   const found = GROUPS.flatMap((group) => shown[group]);
   const finding = needle(find.applied) !== "";
 
-  // The old page's `?g=company` addresses: the group is a section here, so the page goes to it.
+  // The old page's `?g=company` addresses: the group is a section here, so the page opens at it, unless it was left
+  // further down and is come back to.
   const wanted = groupOf(params.get("g"));
   useEffect(() => {
-    if (wanted && !window.location.hash) document.getElementById(ANCHORS[wanted])?.scrollIntoView();
+    if (wanted && !window.location.hash && window.scrollY === 0) document.getElementById(ANCHORS[wanted])?.scrollIntoView();
   }, [wanted]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     // Enter with one topic left is "that one".
     if (finding && found.length === 1 && found[0]) void navigate(localizedPath(`/topics/${found[0].slug}`, locale));
-    else input.current?.blur();
+    else {
+      find.again();
+      input.current?.blur();
+    }
   };
 
   return (
@@ -326,15 +382,14 @@ export default function TopicsPage({ loaderData }: Route.ComponentProps) {
                 data-topics-find=""
                 className="card h-11 w-full rounded-full pl-11 pr-11 text-[17px] leading-[22px] text-ink placeholder:text-ink-3 [&::-webkit-search-cancel-button]:hidden"
               />
-              {find.text !== "" && (
+              {cross.mounted && (
                 <button
+                  ref={cross.ref}
+                  data-on={cross.on}
                   type="button"
                   aria-label={words.clear}
-                  onClick={() => {
-                    find.clear();
-                    input.current?.focus();
-                  }}
-                  className="press absolute inset-y-0 right-0 grid w-11 place-items-center rounded-full text-ink-3"
+                  onClick={showAll}
+                  className="mark press absolute inset-y-0 right-0 grid w-11 place-items-center rounded-full text-ink-3"
                 >
                   <Icon name="close" size={16} />
                 </button>
@@ -347,42 +402,48 @@ export default function TopicsPage({ loaderData }: Route.ComponentProps) {
       {topics === null ? (
         <div role="status" className="card mt-5 flex flex-col items-center gap-4 px-6 py-12 text-center lg:mt-8" data-topics-unavailable="">
           <p className="text-[17px] font-semibold leading-[22px] text-ink-2">{words.unavailable}</p>
-          <button
-            type="button"
-            disabled={revalidator.state !== "idle"}
-            onClick={() => void revalidator.revalidate()}
-            className="press inline-grid min-h-[44px] place-items-center rounded-full bg-accent px-6 text-[15px] font-semibold text-accent-contrast disabled:opacity-50"
-          >
-            {words.retry}
-          </button>
+          <Retry main missing />
         </div>
       ) : present.length === 0 ? (
         <div className="card mt-5 flex flex-col items-center gap-4 px-6 py-12 text-center lg:mt-8" data-topics-empty="">
           <p className="text-[17px] font-semibold leading-[22px] text-ink-2">{words.empty}</p>
-          <Link
-            to={localizedPath("/all", locale)}
-            className="press inline-grid min-h-[44px] place-items-center rounded-full bg-accent px-6 text-[15px] font-semibold text-accent-contrast"
-          >
+          <Link to={localizedPath("/all", locale)} className={`${ACTION} bg-accent text-accent-contrast`}>
             {words.toFeed}
           </Link>
         </div>
       ) : (
-        <>
+        <div className={waited ? "fade-in" : undefined}>
           <p role="status" className="sr-only" data-topics-found={finding ? found.length : ""}>
             {finding && found.length > 0 ? fill(words.found, { count: found.length }) : ""}
           </p>
-          {!finding && present.length > 1 && (
+          {present.length > 1 && (
             <nav aria-label={words.jump} data-topics-jump="" className="mt-4 flex flex-wrap gap-2 lg:mt-5">
-              {present.map((group) => (
-                <a
-                  key={group}
-                  href={`#${ANCHORS[group]}`}
-                  className="press inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-bg-sunk px-4 text-[15px] font-medium leading-[20px] text-ink dark:bg-bg-muted/60"
-                >
-                  {words.groups[group]}
-                  <span className="text-ink-3 tabular-nums">{all[group].length}</span>
-                </a>
-              ))}
+              {present.map((group) => {
+                const here = shown[group].length;
+                return (
+                  <a
+                    key={group}
+                    href={`#${ANCHORS[group]}`}
+                    aria-disabled={here === 0 || undefined}
+                    tabIndex={here ? undefined : -1}
+                    onClick={(event) => {
+                      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                      event.preventDefault();
+                      goToPart(ANCHORS[group]);
+                      document.getElementById(ANCHORS[group])?.focus({ preventScroll: true });
+                    }}
+                    className="press inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-bg-sunk px-4 text-[15px] font-medium leading-[20px] text-ink aria-disabled:pointer-events-none aria-disabled:opacity-40 dark:bg-bg-muted/60"
+                  >
+                    {words.groups[group]}
+                    {/* As wide as the whole group's number, so that no letter typed moves the chips. */}
+                    <span className="text-ink-3 tabular-nums" style={{ minWidth: `${count(all[group].length).length}ch` }}>
+                      <Swap id={here} roll>
+                        {count(here)}
+                      </Swap>
+                    </span>
+                  </a>
+                );
+              })}
             </nav>
           )}
           {finding && found.length === 0 ? (
@@ -390,23 +451,18 @@ export default function TopicsPage({ loaderData }: Route.ComponentProps) {
               <p role="status" className="max-w-full break-words text-[17px] font-semibold leading-[22px] text-ink-2">
                 {fill(words.none, { text: find.applied.trim() })}
               </p>
-              <button
-                type="button"
-                onClick={() => {
-                  find.clear();
-                  input.current?.focus();
-                }}
-                className="press inline-grid min-h-[44px] place-items-center rounded-full bg-accent px-6 text-[15px] font-semibold text-accent-contrast"
-              >
+              <button type="button" onClick={showAll} className={`${ACTION} bg-accent text-accent-contrast`}>
                 {words.showAll}
               </button>
             </div>
           ) : (
             present
               .filter((group) => shown[group].length > 0)
-              .map((group, at) => <Section key={group} group={group} rows={shown[group]} all={all[group]} lead={at === 0} locale={locale} words={words} />)
+              .map((group, at) => (
+                <Section key={group} group={group} rows={shown[group]} all={all[group]} lead={at === 0} fresh={!find.touched} locale={locale} words={words} />
+              ))
           )}
-        </>
+        </div>
       )}
     </article>
   );

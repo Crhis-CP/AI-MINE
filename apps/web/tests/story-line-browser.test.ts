@@ -341,7 +341,7 @@ test("the steps are listed newest first, with their reports folded under them, o
       await expect(changed).toContainText(/改为\s*30–35万吨/);
       await expect(changed.getByRole("link", { name: /合成公司公告/ })).toHaveAttribute("href", "/items/d2-official");
       // Every report on its own, one switch away.
-      await steps.getByRole("tab", { name: "4 篇报道" }).click();
+      await steps.getByRole("button", { name: "4 篇报道" }).click();
       await expect(steps.getByRole("link", { name: /合成报道/ })).toHaveCount(4);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       assert.deepEqual(errors, []);
@@ -364,7 +364,7 @@ test("one development is still a step with folded reports, and an older digest s
     // English interface: the same steps under translated labels, the content still marked as Chinese.
     await page.goto(`${origin}/en/story/single-story`);
     await expect(steps.getByRole("heading", { level: 2, name: "How it unfolded" })).toBeVisible();
-    await expect(steps.getByRole("button", { name: /3 reports$/ })).toBeVisible();
+    await expect(steps.getByRole("button", { name: /. 3 reports$/ })).toBeVisible();
     await expect(steps.locator("h3 [lang]")).toHaveAttribute("lang", "zh-CN");
   } finally {
     await context.close();
@@ -399,7 +399,7 @@ test("现在 is the newest step in its own words, and leads to that step with it
 test("a date-only report never shows a clock: not on its row, its step, or the event's first and last", { timeout: 30000 }, async () => {
   const { context, page } = await pageAt("/story/audit-story");
   try {
-    await page.locator("#event-storyline").getByRole("tab", { name: "4 篇报道" }).click();
+    await page.locator("#event-storyline").getByRole("button", { name: "4 篇报道" }).click();
     const row = (id: string) => page.locator("#event-storyline li").filter({ has: page.getByRole("link", { name: new RegExp(`合成报道 ${id}`) }) });
     await expect(row("audit-experts").locator("time")).toHaveText(zhDay(DAY_3));
     await expect(row("audit-experts").locator("time")).toHaveAttribute("datetime", DAY_3);
