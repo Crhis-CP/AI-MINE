@@ -97,7 +97,7 @@ export function Bookmark({ on, size }: { on: boolean; size: number }) {
 }
 
 /** Lets `el` go on from the size it has now, or from `from` when it stands still, to the size of what it holds. */
-function resize(el: HTMLElement, running: RefObject<Animation | null>, side: "width" | "height", from: number) {
+export function resize(el: HTMLElement, running: RefObject<Animation | null>, side: "width" | "height", from: number) {
   const moving = running.current?.playState === "running";
   const start = moving ? el.getBoundingClientRect()[side] : from;
   running.current?.cancel();

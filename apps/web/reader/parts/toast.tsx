@@ -1,8 +1,9 @@
 // A few words at the foot of the screen saying that something was done, could not be, or is so just now, with one thing
 // to do about it where there is one, such as taking it back. They come up over the page, so nothing on it moves for
 // them; there is one such place for the whole site, and one thing in it at a time.
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
-import { usePresence } from "./motion.tsx";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { still } from "../lib/motion.ts";
+import { resize, usePresence } from "./motion.tsx";
 
 type Action = { label: string; act: () => void };
 /** `alert` where it cannot wait. `turn` counts how often the same words were called for: they answer each time. */
@@ -16,27 +17,40 @@ function Foot({ line, onRest }: { line: Line | null; onRest: (resting: boolean) 
   const last = useRef(line);
   if (line) last.current = line;
   const shown = last.current;
+  // Where one line takes the place of another, the box goes over to its new width, and what can be pressed in it goes along.
+  const room = useRef<Animation>(null);
+  const width = useRef(0);
+  useLayoutEffect(() => {
+    const was = width.current;
+    width.current = (ref.current?.firstElementChild as HTMLElement | undefined)?.offsetWidth ?? 0;
+    if (was && width.current && was !== width.current && !still()) resize(ref.current!, room, "width", was);
+  });
   return (
     <div
       role={mounted && shown?.alert ? "alert" : "status"}
       className="pointer-events-none fixed inset-x-4 bottom-[calc(80px+env(safe-area-inset-bottom))] z-50 flex justify-center text-[15px] leading-[22px] lg:bottom-8"
     >
       {mounted && shown && (
+        // biome-ignore lint/a11y/noStaticElementInteractions: nothing to press; it only stays while a hand is on it.
         <div
           ref={ref}
           data-on={on}
           onPointerEnter={() => onRest(true)}
-          onPointerLeave={() => onRest(false)}
-          className="foot-line notice pointer-events-auto flex max-w-[560px] items-center gap-4 rounded-panel bg-ink px-4 text-bg shadow-[var(--shadow-pop)]"
+          onPointerLeave={(event) => onRest(event.currentTarget.contains(document.activeElement))}
+          onFocus={() => onRest(true)}
+          onBlur={() => onRest(false)}
+          className="foot-line notice pointer-events-auto flex justify-end overflow-x-clip rounded-panel bg-ink text-bg shadow-[var(--shadow-pop)]"
         >
-          <span key={`${shown.turn} ${shown.text}`} className={`py-2 ${(shown.turn ?? 0) > 1 ? "nudge" : "fade-in"}`}>
-            {shown.text}
-          </span>
-          {shown.action && (
-            <button type="button" className="press -mr-2 min-h-11 shrink-0 px-2 font-semibold text-[var(--foot-action)]" onClick={shown.action.act}>
-              {shown.action.label}
-            </button>
-          )}
+          <div className="flex max-w-[min(560px,100vw-32px)] shrink-0 items-center gap-4 px-4">
+            <span key={`${shown.turn} ${shown.text}`} className={`py-2 ${(shown.turn ?? 0) > 1 ? "nudge" : "fade-in"}`}>
+              {shown.text}
+            </span>
+            {shown.action && (
+              <button type="button" className="press -mr-2 min-h-11 shrink-0 px-2 font-semibold text-[var(--foot-action)]" onClick={shown.action.act}>
+                {shown.action.label}
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>
@@ -48,7 +62,9 @@ export function useToast(standing: Line | null = null): [ReactNode, Say] {
   const [said, setSaid] = useState<Line | null>(null);
   const [resting, setResting] = useState(false);
   useEffect(() => {
-    if (!said || resting) return;
+    // It may go from under the pointer or the keyboard without a word to say so.
+    if (!said) return setResting(false);
+    if (resting) return;
     // A sentence, or something to press, stays longer than a word.
     const timer = setTimeout(() => setSaid(null), said.action ? 6000 : said.alert || said.text.length > 12 ? 3600 : 1800);
     return () => clearTimeout(timer);
@@ -60,14 +76,18 @@ export function useToast(standing: Line | null = null): [ReactNode, Say] {
   }, [urgent]);
   const say = useCallback<Say>((text, more) => {
     const action = more?.action;
+    const from = document.activeElement;
     setSaid({
       ...more,
       text,
       action: action && {
         label: action.label,
         act: () => {
+          const byKey = document.activeElement?.matches(".foot-line :focus-visible");
           setSaid(null);
           action.act();
+          // The keyboard goes back to where the reader came from.
+          if (byKey) (from as HTMLElement | null)?.focus();
         },
       },
     });
