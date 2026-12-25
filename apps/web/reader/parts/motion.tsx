@@ -201,13 +201,14 @@ export function Glide({ id, className }: { id: string; className: string }) {
     const track = el.closest("[data-glide-track]");
     const was = places.get(id);
     let now: Place | null = null;
-    // Asked at any other moment, where it stands makes the whole page be laid out there and then; here it has been.
+    let moving: Animation | null = null;
+    // Asked at any other moment, where it stands makes the whole page be laid out there and then; here it has been. On its
+    // way it has another size, and where it is going is known.
     const watch = new ResizeObserver(() => {
-      now = placeOf(el, track);
+      if (moving?.playState !== "running") now = placeOf(el, track);
     });
     watch.observe(el.parentElement!);
     if (track) watch.observe(track);
-    let moving: Animation | null = null;
     // Only a choice just made moves it: a control met again later stands as it is.
     if (entrance && was?.width && performance.now() - was.at < 1000 && !still()) {
       now = placeOf(el, track);
