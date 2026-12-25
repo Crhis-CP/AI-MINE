@@ -4,6 +4,7 @@
 import { type ReactNode, type RefObject, useCallback, useId, useLayoutEffect, useRef } from "react";
 import { useLocation } from "react-router";
 import { localeOf, wordsFor } from "../i18n/locale.ts";
+import { addLayer } from "../lib/layers.ts";
 import { EASE, holdPage, still, TIME } from "../lib/motion.ts";
 import { Icon } from "../shell/icons.tsx";
 import { Settle, usePresence } from "./motion.tsx";
@@ -30,12 +31,12 @@ function moveTo(el: HTMLElement, to: Keyframe, start: Keyframe, duration: number
 
 /**
  * A native modal that has a way in and a way out. `play` moves it: in (true) or out; what it returns for the way out is
- * waited for. While it leaves it is no longer modal, so nothing on the page waits for it.
+ * waited for. While it leaves it is no longer modal, so nothing on the page waits for it. Back calls `close`.
  */
-export function useModal(open: boolean, play: (coming: boolean) => Animation): RefObject<HTMLDialogElement | null> {
+export function useModal(open: boolean, play: (coming: boolean) => Animation, close: () => void): RefObject<HTMLDialogElement | null> {
   const dialog = useRef<HTMLDialogElement>(null);
-  const act = useRef(play);
-  act.current = play;
+  const act = useRef({ play, close });
+  act.current = { play, close };
   useLayoutEffect(() => {
     const el = dialog.current;
     if (!open || !el) return;
@@ -44,17 +45,18 @@ export function useModal(open: boolean, play: (coming: boolean) => Animation): R
     el.inert = false;
     el.showModal();
     const letGo = holdPage();
-    act.current(true);
+    const gone = addLayer(() => act.current.close());
+    act.current.play(true);
     return () => {
       letGo();
+      gone();
       el.close();
       el.inert = true;
       el.setAttribute("open", "");
-      const leaving = act.current(false);
-      const gone = () => {
+      const over = () => {
         if (el.inert) el.removeAttribute("open");
       };
-      leaving.finished.then(gone, () => {});
+      act.current.play(false).finished.then(over, () => {});
     };
   }, [open]);
   return dialog;
@@ -86,18 +88,28 @@ export function Sheet({
   const thrown = useRef(0);
   /** Whether the press began beside the sheet; one that began in it and slipped off closes nothing. */
   const beside = useRef(false);
-  const dialog = useModal(open, (coming) => {
-    const phone = matchMedia(ON_PHONE).matches;
-    const el = panel.current!;
-    const hidden = phone ? { transform: "translateY(100%)", opacity: 1 } : { transform: "scale(0.96)", opacity: 0 };
-    drag.current = null;
-    const left = el.offsetHeight - new DOMMatrixReadOnly(getComputedStyle(el).transform).m42;
-    const time = coming ? (phone ? TIME.sheet : TIME.move) : thrown.current > 0 ? Math.max(120, Math.min(LEAVE, (FIRST_STEP * left) / thrown.current)) : LEAVE;
-    thrown.current = 0;
-    if (coming) moveTo(shade.current!, SHOWN, CLEAR, time);
-    else moveTo(shade.current!, CLEAR, SHOWN, time);
-    return coming ? moveTo(el, SHOWN, hidden, time) : moveTo(el, hidden, SHOWN, time);
-  });
+  const dialog = useModal(
+    open,
+    (coming) => {
+      const phone = matchMedia(ON_PHONE).matches;
+      const el = panel.current!;
+      const hidden = phone ? { transform: "translateY(100%)", opacity: 1 } : { transform: "scale(0.96)", opacity: 0 };
+      drag.current = null;
+      const left = el.offsetHeight - new DOMMatrixReadOnly(getComputedStyle(el).transform).m42;
+      const time = coming
+        ? phone
+          ? TIME.sheet
+          : TIME.move
+        : thrown.current > 0
+          ? Math.max(120, Math.min(LEAVE, (FIRST_STEP * left) / thrown.current))
+          : LEAVE;
+      thrown.current = 0;
+      if (coming) moveTo(shade.current!, SHOWN, CLEAR, time);
+      else moveTo(shade.current!, CLEAR, SHOWN, time);
+      return coming ? moveTo(el, SHOWN, hidden, time) : moveTo(el, hidden, SHOWN, time);
+    },
+    onClose,
+  );
   // What it showed last stays in it until it has gone.
   const { mounted } = usePresence<HTMLDivElement>(open, LEAVE);
   const last = useRef({ title, view, children });

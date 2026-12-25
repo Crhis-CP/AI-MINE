@@ -1,6 +1,6 @@
 // Small parts every page shares: a thin line while a navigation takes a moment, and a "back to top" button for a
 // reader who turns back a screen or so down. Both stay still when the system asks for reduced motion.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigation } from "react-router";
 import { localeOf, wordsFor } from "../i18n/locale.ts";
 import { toTop } from "../lib/scroll.ts";
@@ -29,6 +29,23 @@ export function LoadingLine({ active }: { active: boolean }) {
         }}
       />
     </div>
+  );
+}
+
+/** Says the name of the page that has just come to someone who cannot see that it has. */
+export function PageName() {
+  const { pathname } = useLocation();
+  const last = useRef(pathname);
+  const [name, setName] = useState("");
+  useEffect(() => {
+    if (last.current === pathname) return;
+    last.current = pathname;
+    setName(document.title);
+  }, [pathname]);
+  return (
+    <p aria-live="polite" className="sr-only">
+      {name}
+    </p>
   );
 }
 

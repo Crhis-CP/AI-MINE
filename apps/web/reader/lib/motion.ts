@@ -7,16 +7,17 @@ export const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
 /** In milliseconds: a colour, an icon or a word changing where it is; something leaving; something moving or opening; a sheet coming up. */
 export const TIME = { quick: 160, leave: 180, move: 260, sheet: 360 } as const;
 
-export const still = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** Whether nothing is to move: the reader asked for less motion, or the page is only just being put together (lib/early.ts). */
+export const still = (): boolean => "settling" in document.documentElement.dataset || matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** Lets go of the page behind while something lies over it; a wide screen keeps the room of its scroll bar, so nothing shifts. */
+let holders = 0;
+/** Keeps the page behind from moving while something lies over it; the room of its scroll bar stays (styles/motion.css). */
 export function holdPage(): () => void {
-  const { style, clientWidth } = document.documentElement;
-  const before = [style.overflow, style.scrollbarGutter] as const;
-  if (window.innerWidth > clientWidth) style.scrollbarGutter = "stable";
-  style.overflow = "hidden";
+  const { dataset } = document.documentElement;
+  holders++;
+  dataset.held = "";
   return () => {
-    [style.overflow, style.scrollbarGutter] = before;
+    if (!--holders) delete dataset.held;
   };
 }
 

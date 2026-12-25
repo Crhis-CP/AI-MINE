@@ -14,9 +14,10 @@ import { readSite } from "../lib/api.server.ts";
 import { readOrRecall, useLastRead } from "../lib/last-read.ts";
 import { usePageChange } from "../lib/way.ts";
 import { Link, useLetGo } from "../parts/link.tsx";
+import { ACTION } from "../parts/phone-actions.tsx";
 import { FootProvider } from "../parts/toast.tsx";
 import { SearchProvider } from "../search/overlay.tsx";
-import { BackToTop, NavigationProgress } from "../shell/Chrome.tsx";
+import { BackToTop, NavigationProgress, PageName } from "../shell/Chrome.tsx";
 import { ContentGuard } from "../shell/ContentGuard.tsx";
 import { NO_FILINGS, type ServedVersion, type ShellData } from "../shell/data.ts";
 import { MobileFooter, SiteFooter } from "../shell/Footer.tsx";
@@ -89,6 +90,7 @@ function Shell({ scope = true, children }: { scope?: boolean; children: ReactNod
       <SearchProvider>
         <div className="flex min-h-dvh flex-col bg-bg text-ink">
           <NavigationProgress />
+          <PageName />
           <OfflineNotice />
           <a
             href="#main"
@@ -128,8 +130,6 @@ export default function Layout() {
   );
 }
 
-const ERROR_ACTION = "press inline-flex min-h-12 items-center justify-center rounded-full px-6 text-[17px] font-semibold";
-
 /** What a page shows when it could not be read or is not there: one sentence, and the way on. */
 export function ErrorBoundary() {
   const error = useRouteError();
@@ -163,12 +163,12 @@ export function ErrorBoundary() {
                 again();
               }}
               data-waiting={busy}
-              className={`${ERROR_ACTION} waiting bg-accent text-accent-contrast`}
+              className={`${ACTION} waiting bg-accent text-accent-contrast`}
             >
               {words.retry}
             </a>
           )}
-          <Link reloadDocument to={localizedPath("/", locale)} className={`${ERROR_ACTION} bg-surface text-ink shadow-[var(--shadow-card)]`}>
+          <Link reloadDocument to={localizedPath("/", locale)} className={`${ACTION} bg-surface text-ink shadow-[var(--shadow-card)]`}>
             {words.home}
           </Link>
         </div>

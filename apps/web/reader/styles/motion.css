@@ -25,6 +25,10 @@
    that can be pressed dims, whether or not a page thought of it. A link keeps its answer until the page it leads to is
    there (`data-going`, parts/link.tsx). */
 @layer base {
+  :where(a, button, summary, label) {
+    /* A second press takes the first one back; it does not enlarge the page. */
+    touch-action: manipulation;
+  }
   :where(a[href], button, summary, label:has(> input)) {
     transition:
       opacity var(--move) ease,
@@ -33,7 +37,7 @@
       border-color var(--quick) ease;
   }
   :where(a[href], button:not(:disabled), summary):active,
-  :where(a[data-going]) {
+  :where(a[data-going], [data-early]) {
     opacity: 0.55;
     transition-duration: 0s;
   }
@@ -76,6 +80,16 @@
 .feed-title:active,
 .feed-title[data-going] {
   opacity: 1;
+}
+/* Under a mouse, a button with a ground of its own is a shade deeper. */
+@utility over {
+  @media (hover: hover) {
+    &:hover {
+      box-shadow:
+        inset 0 0 0 100px var(--line-soft),
+        var(--shadow-card);
+    }
+  }
 }
 /* A control smaller than a fingertip takes the presses round it as well. */
 @utility hit {
@@ -248,8 +262,11 @@ body:has(.notice.foot-line[data-on="true"]) .to-top[data-on="true"] {
   opacity: 0;
   transform: scale(0.5);
 }
-.settle {
-  overflow: clip;
+/* Light or dark is on the document before anything is painted, so the button is right from the start. */
+:root:not([data-theme="dark"]) .faces-theme > :last-child,
+[data-theme="dark"] .faces-theme > :first-child {
+  opacity: 0;
+  transform: scale(0.5);
 }
 
 /* 8. Just arrived: what was being waited for, or what a press brought. It comes up into its place once. */
@@ -434,9 +451,63 @@ body:has(.notice.foot-line[data-on="true"]) .to-top[data-on="true"] {
 :is([data-unseen], [data-unseen] *) {
   animation-play-state: paused;
 }
-/* While the page turns from light to dark, nothing on it changes at a pace of its own (9). */
-:is([data-turning] *),
-:is([data-turning] *)::before,
-:is([data-turning] *)::after {
+/* While the page turns from light to dark (9), and before it is up (lib/early.ts), nothing on it changes at a pace of its own. */
+:is([data-turning], [data-settling]) *,
+:is([data-turning], [data-settling]) *::before,
+:is([data-turning], [data-settling]) *::after {
   transition: none;
+}
+[data-settling] .swap-old {
+  display: none;
+}
+
+/* The survey lines behind the header and the rings on the map move as the page is met and then rest: beside something
+   being read, what never stops asks for attention and, on a phone, for power. */
+.site-contours {
+  animation: contour-settle 4s var(--ease-ios) backwards;
+}
+@keyframes contour-settle {
+  from {
+    transform: translateX(-2.5%);
+  }
+}
+.map-pulse {
+  animation-iteration-count: 2;
+}
+
+/* The page behind while something lies over it (lib/motion.ts holdPage). A scroll bar that takes room keeps it, on every
+   page alike, so the header stands still from one to the next. */
+@media (min-width: 961px) {
+  :root {
+    scrollbar-gutter: stable;
+  }
+}
+:root[data-held] {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+  background: color-mix(in srgb, var(--bg), #000 35%);
+}
+
+/* A phone lying down: the menu goes over the bar at the foot. */
+[data-phone-bar]:has([data-more-menu][open]) {
+  z-index: 45;
+}
+
+/* With the system's own few colours (Windows high contrast), what is chosen and what is on is drawn, not tinted. */
+@media (forced-colors: active) {
+  [data-chosen] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  [data-knob] {
+    outline: 1px solid ButtonText;
+  }
+  [data-knob] > * {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+  [data-knob="true"] {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
 }
