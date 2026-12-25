@@ -3,7 +3,7 @@
  * passes gives its program and its models 30 days for the official sources of its country. A passed weekly check gives
  * another 30 days, a failed one leaves three, within which the whole paper is sat again; if that fails too, the full
  * interpretations made by this program are gone from the pages at the next look, and the basic facts stay. The Owner's
- * own releases (policy.quality_releases) are neither read nor written here.
+ * own releases (policy.quality_releases) are not written here, and all that is asked of them is what was taken back.
  */
 import { audit } from "@amp/backend/admin/auth";
 import { type Db, sql } from "@amp/backend/db";
@@ -11,6 +11,7 @@ import { newShortId } from "@amp/backend/lib/ids";
 import { ALL_POLICY_SOURCES } from "@amp/industry/policy-sources";
 import { PolicyAutomationProfile, policyProfile } from "../../core/automation-profile.ts";
 import { pageStands } from "../../core/metadata.ts";
+import { currentPolicyHeads } from "../../core/public-state.ts";
 import { POLICY_MODEL_BINDING_VERSION } from "../../core/quality-binding.ts";
 import { policyTriageEnforced } from "../../pilot.ts";
 import { type NewestPage, newestPages, recordPolicyQualityWindow, stoppedByPerson } from "../../publication/quality-windows.ts";
@@ -112,8 +113,6 @@ interface Interpreted {
   rested: boolean;
   /** What its page waits for, if anything. */
   reason: string | null;
-  /** Whether its source lists it; readers are not shown one that it lists no more. */
-  listed: boolean;
   /** How its last interpretation ended, that of today's recipe if there is one, whichever text of this original it read. */
   status: "semantic_verified" | "semantic_failed" | "uncertain";
   /** The models that wrote it, each with its step; null where an earlier recipe did, for then all of it is written anew. */
@@ -124,8 +123,7 @@ interface Interpreted {
 /** Every such document of these sources that no processing control keeps back. */
 async function interpretedAtRest(sources: readonly string[], recipes: Recipes, db: Db): Promise<Interpreted[]> {
   return db<Interpreted[]>`SELECT DISTINCT ON (work.source_id,work.material_id) work.material_id AS material,work.expression_id AS expression,
-      run.revision_id AS revision,work.source_id AS source,work.updated_at AS at,work.updated_at<now()-interval '1 day' AS rested,work.reason,
-      work.status<>'not_current' AS listed,made.status,
+      run.revision_id AS revision,work.source_id AS source,work.updated_at AS at,work.updated_at<now()-interval '1 day' AS rested,work.reason,made.status,
       CASE WHEN made.recipe_version=${recipes.run} THEN coalesce(made.output->'parts','[]') END AS parts,
       made.fulltext_run_id=run.id AND made.recipe_version=${recipes.run} AND made.output->>'program' IS NOT DISTINCT FROM ${interpretingProgram()}
         AND run.control_version=control.version AND run.plan->'context'->>'reading' IS NOT DISTINCT FROM ${recipes.reading}
@@ -163,28 +161,30 @@ const covers = ({ sources, models }: Standing, { source, parts }: Interpreted) =
 const due = ({ issuedAt }: Standing, { at, rested }: Interpreted) => rested || at < issuedAt;
 
 /**
- * Has these documents, which are at rest, worked on from the given stage; how many there were. Where the source has other
- * settings or another permission since it was last looked at, nothing can be made of the archive: its page is asked for
- * now instead, unless the source did not have it any more.
+ * Has these documents, which are at rest, worked on from the given stage; how many there were. One whose source has other
+ * settings or another permission since it was last looked at is left alone, for nothing can be made of its archive. It
+ * waits for its next look, and is counted for the operator meanwhile (leftWithout).
  */
 async function wake(documents: readonly Interpreted[], stage: "triage" | "publish", reason: string | null, db: Db): Promise<number> {
-  const materials: string[] = [],
-    outOfDate: string[] = [];
-  for (const { expression, material } of documents) ((await pageStands(expression)) ? materials : outOfDate).push(material);
-  const looks = await db`UPDATE policy.material_workflows SET next_check_at=now() WHERE stage='acquire' AND next_check_at>now()
-    AND status<>ALL(${[...NOT_TO_BE_WOKEN, "metadata_unavailable", "not_current"]}::text[]) AND material_id=ANY(${outOfDate}::text[]) RETURNING material_id`;
+  const materials: string[] = [];
+  for (const { expression, material } of documents) if (await pageStands(expression)) materials.push(material);
   const rows = await db`UPDATE policy.material_workflows SET stage=${stage},status='pending',reason=${reason},next_check_at=now(),updated_at=now()
     WHERE stage='acquire' AND status<>ALL(${NOT_TO_BE_WOKEN}::text[]) AND material_id=ANY(${materials}::text[]) RETURNING material_id`;
-  return looks.length + rows.length;
+  return rows.length;
 }
 
-/** Documents that were interpreted and checked and have a page without it, although they had their turn: the release is not good for them. What is none of ours is not among them. */
+/** Documents that were interpreted and checked and that readers see without it, although they had their turn: the release is not good for them. */
 export async function leftWithout({ sources, issuedAt }: Pick<ExamRelease, "sources" | "issuedAt">, recipes: Recipes, db: Db = sql): Promise<number> {
   const aDayOld = Date.now() - issuedAt.getTime() > 86_400_000,
     had = (await interpretedAtRest(sources, recipes, db)).filter(
-      ({ status, reason, listed, at }) => status === "semantic_verified" && reason !== "interpretation" && listed && (aDayOld || at > issuedAt),
-    );
-  return new Set((await pagesWanting(had, (page) => !page?.under && !page?.held, db)).map(({ expression }) => expression)).size;
+      ({ status, reason, at }) => status === "semantic_verified" && reason !== "interpretation" && (aDayOld || at > issuedAt),
+    ),
+    without = await pagesWanting(had, (page) => !page?.under && !page?.held, db),
+    heads = await currentPolicyHeads(without.map(({ expression }) => expression)),
+    left = new Set<string>();
+  // On the first day one that has to be looked at first has not had its turn yet.
+  for (const { expression, revision } of without) if (heads.get(expression) === revision && (aDayOld || (await pageStands(expression)))) left.add(expression);
+  return left.size;
 }
 
 /**
@@ -254,10 +254,18 @@ export async function holdExam(country: string, by: string, reason: string): Pro
     return (await hold(country, by, reason, tx))!;
   });
 }
+const takenBack = (release: string) => `Owner 撤回了自己签的资格 ${release}`;
 /** What the Owner takes back, no exam gives again: that of every country these sources are of is held with it, in the same transaction. */
 export async function holdExamsOf(sourceIds: readonly string[], release: string, tx: Db): Promise<void> {
   const countries = ALL_POLICY_SOURCES.flatMap((entry) => (sourceIds.includes(`policy-${entry.id.toLowerCase()}`) ? [entry.jurisdiction] : []));
-  for (const country of new Set(countries)) await hold(country, OWNER, `Owner 撤回了自己签的资格 ${release}`, tx);
+  for (const country of new Set(countries)) await hold(country, OWNER, takenBack(release), tx);
+}
+/** What the exam of a country starts with where its first paper was approved at this instant: the hold of what the Owner has taken back since, for there was no exam to hold then. */
+export async function heldBefore(country: string, approvedAt: string, tx: Db): Promise<{ held_at: Date; held_by: string; held_reason: string } | null> {
+  const sources = ALL_POLICY_SOURCES.flatMap((entry) => (entry.jurisdiction === country ? [`policy-${entry.id.toLowerCase()}`] : [])),
+    [last] = await tx<{ id: string; revoked_at: Date }[]>`SELECT id,revoked_at FROM policy.quality_releases
+      WHERE revoked_at>${approvedAt} AND source_ids && ${sources}::text[] ORDER BY revoked_at DESC,id LIMIT 1`;
+  return last ? { held_at: last.revoked_at, held_by: OWNER, held_reason: takenBack(last.id) } : null;
 }
 /**
  * Lets it go on, or orders the paper sat anew: whatever was sat before does not count any more. Answers who had stopped

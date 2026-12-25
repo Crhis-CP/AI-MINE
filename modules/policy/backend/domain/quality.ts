@@ -34,12 +34,15 @@ export async function installPolicyQualityRelease(input: unknown) {
 }
 /**
  * Takes back a release the Owner signed. An exam would give the same pages another one at the next look, so it is held
- * for the countries of that release until a person lets it go on (scripts/policy-exam.ts lift).
+ * for the countries of that release until a person lets it go on (scripts/policy-exam.ts lift), also where a country is
+ * given its first paper only later.
  */
 export async function revokePolicyQualityRelease(id: string) {
   await sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(hashtext('policy-quality-control'))`;
-    const [r] = await tx<{ valid_until: Date; source_ids: string[] }[]>`UPDATE policy.quality_releases SET revoked=true WHERE id=${id} AND NOT revoked
+    const [r] = await tx<
+      { valid_until: Date; source_ids: string[] }[]
+    >`UPDATE policy.quality_releases SET revoked=true,revoked_at=now() WHERE id=${id} AND NOT revoked
       RETURNING valid_until,source_ids`;
     if (!r) return;
     await recordPolicyQualityWindow(id, r.valid_until.toISOString(), true, tx);

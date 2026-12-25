@@ -7,11 +7,12 @@ import { after, beforeEach, test } from "node:test";
 import { config } from "@amp/backend/config";
 import { closeDb, sql } from "@amp/backend/db";
 import { ALL_POLICY_SOURCES } from "@amp/industry/policy-sources";
+import { installPolicyQualityRelease, revokePolicyQualityRelease } from "../modules/policy/backend/domain/quality.ts";
 import { examFindings } from "../modules/policy/backend/exam-alerts.ts";
 import { type ExamJobOptions, examStandings, sitPolicyExams, spent } from "../modules/policy/backend/exam-job.ts";
 import { examPorts } from "../modules/policy/backend/exam-page.ts";
 import { Approval } from "../modules/policy/backend/pipeline/exam/approval.ts";
-import { finishedSitting, loadPaper, papersInUse, sittingsOf, storedOriginal } from "../modules/policy/backend/pipeline/exam/books.ts";
+import { finishedSitting, loadPaper, type PaperInUse, papersInUse, sittingsOf, storedOriginal } from "../modules/policy/backend/pipeline/exam/books.ts";
 import { type Paper, readPaper } from "../modules/policy/backend/pipeline/exam/paper.ts";
 import { examinedProgram } from "../modules/policy/backend/pipeline/exam/program.ts";
 import { holdExam, liftExam } from "../modules/policy/backend/pipeline/exam/releases.ts";
@@ -521,7 +522,7 @@ test("a paper is loaded on the Owner's word alone, and replaced only by one that
   };
   await holdExam("AR", "合成操作人", "先停着");
   const second = await load(more, paper);
-  assert.equal(second.done, "loaded");
+  assert.equal(second.done, "held");
   const [inUse] = (await papersInUse()).papers;
   assert.deepEqual([inUse!.paper.fingerprint, inUse!.held?.reason], [second.paper.fingerprint, "先停着"], "a person's stop holds for the paper that follows");
   await assert.rejects(load(), /已经被后来的一份换下/u);
@@ -548,12 +549,49 @@ test("a paper is loaded on the Owner's word alone, and replaced only by one that
 
   // Only where the Owner approves exactly the earlier one, after it had been replaced, does it come back.
   const again = { ...approval(paper), approved_at: new Date().toISOString(), card: "another-card" };
-  assert.equal(await loadPaper(content, again, ORIGINALS), "loaded");
+  assert.equal(await loadPaper(content, again, ORIGINALS), "held");
   assert.deepEqual(
     (await papersInUse()).papers.map((row) => row.paper.fingerprint),
     [paper.fingerprint],
   );
   assert.equal(await loadPaper(content, again, ORIGINALS), "unchanged");
+});
+
+test("what the Owner takes back before a country has a paper holds the first one, unless they approve that later", async (t) => {
+  t.after(() => sql`DELETE FROM policy.quality_releases`);
+  const signed = async (source: string) =>
+    installPolicyQualityRelease({
+      sourceIds: [source],
+      languages: ["es"],
+      fulltextRecipe: "synthetic",
+      interpretationRecipe: "synthetic",
+      models: [`pmodel1:${"a".repeat(64)}`],
+      reviewedBy: "owner",
+      reviewEvidence: "合成，不是 Owner 的认可",
+      evaluationHash: "a".repeat(64),
+      reviewedAt: new Date(Date.now() - 1000).toISOString(),
+      validUntil: new Date(Date.now() + 86_400_000).toISOString(),
+    });
+  const [ours, elsewhere] = [await signed("policy-ar-001"), await signed("policy-cn-002")];
+  await signed("policy-ar-001");
+  await revokePolicyQualityRelease(elsewhere);
+  assert.equal((await load()).done, "loaded", "another country's, and one that stands");
+  await sql`DELETE FROM policy.exam_papers`;
+
+  await revokePolicyQualityRelease(ours);
+  const { paper, content, done } = await load();
+  assert.equal(done, "held");
+  const [{ held }] = (await papersInUse()).papers as [PaperInUse];
+  const why = `Owner 撤回了自己签的资格 ${ours}`;
+  assert.deepEqual([held!.by, held!.reason], ["owner", why]);
+  const [log] = await sql`SELECT after FROM audit_log WHERE action='policy.exam.load' ORDER BY id DESC LIMIT 1`;
+  assert.deepEqual([log!.after.held_by, log!.after.held_reason], ["owner", why]);
+  assert.equal(await did(), "held");
+  assert.deepEqual(asked, []);
+  await assert.rejects(liftExam("AR", "合成操作人", "接着考"), /是 Owner 停的/u);
+  await sql`DELETE FROM policy.exam_papers`;
+
+  assert.equal(await loadPaper(content, { ...approval(paper), approved_at: new Date().toISOString() }, ORIGINALS), "loaded", "their last word is the approval");
 });
 
 test("a paper the program does not read as it was approved is not sat, and what goes wrong with one keeps no other back", async (t) => {

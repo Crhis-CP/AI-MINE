@@ -10,6 +10,7 @@ import { newShortId } from "@amp/backend/lib/ids";
 import { type Approval, approvalWords, notCovered } from "./approval.ts";
 import { looser, LOOSEST, type Paper, type PaperFile, type PaperText, readPaper } from "./paper.ts";
 import type { PastSitting } from "./plan.ts";
+import { heldBefore } from "./releases.ts";
 import type { Sitting } from "./sitting.ts";
 
 /** One paper in use at a time for each country. */
@@ -61,9 +62,10 @@ export async function storedOriginal(file: Pick<PaperFile, "sha256">, db: Db = s
 /**
  * Puts a paper into use under the Owner's approval; the one its country had until now is out of use. `originals` are
  * the bytes of its files, checked against the paper by the caller. Loaded again, a paper stays as it is; one that was
- * replaced comes back only where the Owner approved exactly that one after it had been.
+ * replaced comes back only where the Owner approved exactly that one after it had been. `held` is one that is not sat
+ * before a person lets the exam of its country go on.
  */
-export async function loadPaper(content: PaperText, approval: Approval, originals: readonly Buffer[]): Promise<"loaded" | "unchanged"> {
+export async function loadPaper(content: PaperText, approval: Approval, originals: readonly Buffer[]): Promise<"loaded" | "held" | "unchanged"> {
   const paper = readPaper(content);
   if (looser(paper.line, LOOSEST)) throw new Error("合格线比 Owner 2026-12-22 认可的松：关键题零错，其他最多错 1 道，至少讲到八成，连过两轮");
   return sql.begin(async (tx) => {
@@ -84,10 +86,11 @@ export async function loadPaper(content: PaperText, approval: Approval, original
     for (const body of originals)
       await tx`INSERT INTO policy.exam_files(sha256,body) VALUES(encode(pg_catalog.sha256(${body}),'hex'),${body}) ON CONFLICT DO NOTHING`;
     if (inUse) await tx`UPDATE policy.exam_papers SET replaced_at=now() WHERE fingerprint=${inUse.fingerprint}`;
-    // A person's hold is on the country's exam, not on one edition of its paper.
+    // A person's hold is on the country's exam, not on one edition of its paper, and may be older than the first.
+    const held = inUse ?? (await heldBefore(paper.country, approval.approved_at, tx));
     await tx`INSERT INTO policy.exam_papers(fingerprint,batch,country,content,approved_by,approved_at,approval_card,approval_words,extends,held_at,held_by,held_reason)
       VALUES(${paper.fingerprint},${paper.batch},${paper.country},${tx.json(content as never)},${approval.approved_by},${approval.approved_at},${approval.card},${approvalWords(approval)},
-        ${approval.fingerprint === paper.fingerprint ? null : approval.fingerprint},${inUse?.held_at ?? null},${inUse?.held_by ?? null},${inUse?.held_reason ?? null})
+        ${approval.fingerprint === paper.fingerprint ? null : approval.fingerprint},${held?.held_at ?? null},${held?.held_by ?? null},${held?.held_reason ?? null})
       ON CONFLICT(fingerprint) DO UPDATE SET content=EXCLUDED.content,approved_at=EXCLUDED.approved_at,approval_card=EXCLUDED.approval_card,
         approval_words=EXCLUDED.approval_words,extends=NULL,loaded_at=now(),replaced_at=NULL,counts_from=now(),
         held_at=EXCLUDED.held_at,held_by=EXCLUDED.held_by,held_reason=EXCLUDED.held_reason`;
@@ -97,11 +100,11 @@ export async function loadPaper(content: PaperText, approval: Approval, original
       `policy-exam:${paper.country}`,
       approval.card,
       { fingerprint: inUse?.fingerprint ?? null },
-      { fingerprint: paper.fingerprint, batch: paper.batch },
+      { fingerprint: paper.fingerprint, batch: paper.batch, ...(held?.held_at && { held_by: held.held_by, held_reason: held.held_reason }) },
       undefined,
       tx,
     );
-    return "loaded";
+    return held?.held_at ? "held" : "loaded";
   });
 }
 

@@ -9,6 +9,7 @@ import {
   noLimits,
   passed,
   provider,
+  putOffByItsQueue,
   recheckNow,
   runOf,
   sat,
@@ -127,6 +128,7 @@ test("while a person has stopped publishing no page is made, and all of them are
   await pauseLine("publication", true);
   await passed();
   assert.equal((await workflow(material)).stage, "acquire");
+  await putOffByItsQueue(material);
   await pauseLine("publication", false);
   assert.equal(await sat(), "confirmed");
   await due(material);

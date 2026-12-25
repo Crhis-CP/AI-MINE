@@ -449,9 +449,9 @@ export async function policyWorkflowFailed(job: PolicyJob, stage: PolicyStage) {
   );
 }
 
-/** A transport reservation is waiting, not a processing failure or a reason to discard checkpoints. */
+/** A transport reservation is waiting, not a processing failure or a reason to discard checkpoints. Nor is it work on the document: `updated_at` stays. */
 export async function deferPolicyWorkflow(job: PolicyJob, retryAt: Date) {
-  await sql`UPDATE policy.material_workflows SET next_check_at=${retryAt},updated_at=now() WHERE source_id=${job.sourceId} AND material_id=${job.materialId}`;
+  await sql`UPDATE policy.material_workflows SET next_check_at=${retryAt} WHERE source_id=${job.sourceId} AND material_id=${job.materialId}`;
 }
 
 /** Only a changed, still-current directory observation wakes acquisition; duplicate delivery keeps its due time. */

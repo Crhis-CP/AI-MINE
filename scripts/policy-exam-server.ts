@@ -28,6 +28,11 @@ const at = (instant: Date) => `${beijingDate(instant)} ${beijingTime(instant)}`;
 const nameOf = (country: string) => COUNTRIES.find((row) => row.id === country)?.name_zh ?? country;
 const STATUS: Record<PastSitting["status"], string> = { running: "在考", passed: "过线", failed: "不过线", void: "作废", dropped: "没考完" };
 const KIND: Record<PastSitting["kind"], string> = { full: "全卷", spot: "抽查" };
+const LOADED = {
+  loaded: "已导入，下一次轮到就开考",
+  held: "已导入，但这一国的考试停用着，恢复以后才考；谁停的、为什么，看 status",
+  unchanged: "已经在用，没有变化",
+};
 const RESTS = {
   held: "停用着",
   confirmed: "资格有效，还没到下一次抽查",
@@ -86,7 +91,7 @@ export async function serverCommand([command, sitting, ...more]: readonly string
         approval,
         paper.documents.flatMap((document) => document.files.map((file) => read(file)!)),
       );
-      console.log(`${paper.title}：${done === "loaded" ? "已导入，下一次轮到就开考" : "已经在用，没有变化"}。指纹 ${paper.fingerprint}`);
+      console.log(`${paper.title}：${LOADED[done]}。指纹 ${paper.fingerprint}`);
     } else if ((command === "hold" || command === "lift") && country && by && reason) {
       await initializeDb("migrate");
       if (command === "hold") console.log(`${nameOf(country)}的法规考试已停用，收回 ${(await holdExam(country, by, reason)).withdrawn} 张资格。`);

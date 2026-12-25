@@ -9,6 +9,7 @@ import {
   noLimits,
   passed,
   provider,
+  putOffByItsQueue,
   recheckNow,
   runOf,
   sat,
@@ -153,30 +154,49 @@ test("nothing is asked about a document that was last had under other settings a
   const { signal } = new AbortController();
   assert.equal((await runPolicyInterpretation(await runOf(material), { root: signal })).status, "stale");
   assert.equal(provider.hits(), asked);
+  await sql`UPDATE policy.material_discoveries SET is_current=false WHERE material_id=${material}`;
+  assert.deepEqual([await state(material), (await without()) - others], ["not shown", 0], "readers are not shown what its source lists no more");
+  await sql`UPDATE policy.material_discoveries SET is_current=true WHERE material_id=${material}`;
   await recheckNow(material);
   await due(material);
-  assert.deepEqual([await state(material), await told(material)], inFull);
+  assert.deepEqual([await state(material), await told(material), (await without()) - others], [...inFull, 0]);
 });
 
-test("where its source has another version of its permission, a document is looked at once the exam has been passed, for nothing can be made of its archive", async () => {
+test("where its source has another version of its permission, a document waits for its next look, and the operator is told once the release before has ended", async () => {
   const material = await listed();
   await work(material);
   await madeEarlier(material);
   const current = (await readCurrentSourcePolicy(SOURCE))!,
     policy = { ...current, scope: { ...current.scope, hosts: [...current.scope.hosts, "anexos.example.gob.ar"] } };
   await saveSourcePolicy(SOURCE, { policy, expectedVersion: current.permission_version, reason: "合成：多一个主机" }, "test");
-  await discoverPolicyWorkflows();
-  await due(material, () => assert.fail("a page that is shown as it should be is left alone"));
   await passed();
-  assert.equal((await workflow(material)).stage, "acquire");
-  await assert.rejects(due(material, putOff("transport_unavailable")), CrawlDeferred);
-  assert.equal(await told(material), "旧程序写的话");
-  const asked = provider.hits();
-  await due(material);
-  assert.deepEqual([await state(material), await told(material), provider.hits() - asked], [...inFull, 0]);
+  const without = async () => leftWithout((await standingReleases("AR"))[0]!, examinedRecipes()),
+    others = await without();
+  let asked = provider.hits();
+  for (const page of ["旧程序写的话", "旧程序写的话", undefined]) {
+    await later(1.1);
+    assert.equal(await sat(), "confirmed");
+    await discoverPolicyWorkflows();
+    await due(material, () => assert.fail("a look has it archived anew, and the page it has goes before the next one comes"));
+    assert.equal(await told(material), page);
+    if (page) assert.equal(await without(), others);
+  }
+  const left = await without();
+  assert.deepEqual([left > others, provider.hits() - asked], [true, 0]);
+  // Under a new release, and with new settings of its source on the same day, it is waiting for its look like any other.
+  await holdExam("AR", "合成操作人", "先停着");
+  await passed();
+  asked = provider.hits();
+  await sql`UPDATE policy.material_workflows SET profile_hash='the settings before' WHERE material_id=${material}`;
+  await discoverPolicyWorkflows();
+  await putOffByItsQueue(material);
+  assert.equal(await without(), others);
   await later(1.1);
   assert.equal(await sat(), "confirmed");
-  await due(material, () => assert.fail("it has had its look"));
+  assert.equal(await without(), left);
+  await recheckNow(material);
+  await due(material);
+  assert.deepEqual([await state(material), await told(material), provider.hits() - asked, left - (await without())], [...inFull, 0, 1]);
 });
 
 test("an interpretation whose question is turned away asks it again the next day, long before the release before ends", async () => {

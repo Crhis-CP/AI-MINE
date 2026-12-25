@@ -148,8 +148,13 @@ $$;
 CREATE TRIGGER policy_exam_release_guard BEFORE INSERT OR UPDATE ON policy.exam_releases
   FOR EACH ROW EXECUTE FUNCTION policy.guard_exam_release();
 
+-- When the Owner took back a release of their own: a country that has no paper yet starts with its exam held where that
+-- came after the approval of the paper. It is not known of what was taken back before there was an exam.
+ALTER TABLE policy.quality_releases ADD COLUMN revoked_at timestamptz;
+
 -- When the source last answered for a document, also that it has it no more. A document that is made again from its
 -- archive, as it is after every exam another program has passed, is asked for when it would have been.
 ALTER TABLE policy.material_workflows ADD COLUMN looked_at timestamptz;
-UPDATE policy.material_workflows AS work SET looked_at=(SELECT max(seen.observed_at) FROM policy.metadata_observations AS seen
-  WHERE seen.source_id=work.source_id AND seen.material_id=work.material_id);
+UPDATE policy.material_workflows AS work SET looked_at=seen.last
+  FROM (SELECT source_id,material_id,max(observed_at) AS last FROM policy.metadata_observations GROUP BY source_id,material_id) AS seen
+  WHERE seen.source_id=work.source_id AND seen.material_id=work.material_id;

@@ -4,13 +4,14 @@
 import { stub } from "./setup.ts";
 import assert from "node:assert/strict";
 import { after } from "node:test";
+import { CrawlDeferred } from "@amp/backend/acquisition/crawl";
 import { config } from "@amp/backend/config";
 import { upsertMaterial } from "@amp/backend/content/materials";
 import { closeDb, sql } from "@amp/backend/db";
 import { stopBoss } from "@amp/backend/jobs/queue";
 import { sha256 } from "@amp/backend/lib/ids";
 import { ALL_POLICY_SOURCES } from "@amp/industry/policy-sources";
-import { advancePolicyMaterial, discoverPolicyWorkflows, readPolicyWorkflow } from "../modules/policy/backend/domain/automation.ts";
+import { advancePolicyMaterial, deferPolicyWorkflow, discoverPolicyWorkflows, readPolicyWorkflow } from "../modules/policy/backend/domain/automation.ts";
 import { capturePolicyMaterial } from "../modules/policy/backend/domain/capture.ts";
 import { sitPolicyExams } from "../modules/policy/backend/exam-job.ts";
 import { loadPaper } from "../modules/policy/backend/pipeline/exam/books.ts";
@@ -282,6 +283,18 @@ export const by = async (material: string) =>
   (await sql`SELECT output->>'program' AS program FROM policy.interpretation_runs WHERE fulltext_run_id=${await runOf(material)}`)[0]?.program;
 export const told = async (material: string) => /旧程序写的话|提交宣誓声明/u.exec(JSON.stringify(await shown(material)))?.[0];
 export const recheckNow = (material: string) => sql`UPDATE policy.material_workflows SET next_check_at=now() WHERE material_id=${material}`;
+/** Its look comes due and the queue of its site puts it off, which the worker writes down. */
+export async function putOffByItsQueue(material: string) {
+  const retryAt = new Date(Date.now() + 40 * 60_000);
+  await recheckNow(material);
+  await assert.rejects(
+    turn(material, () => {
+      throw new CrawlDeferred(retryAt, "synthetic", "host_pacing");
+    }),
+    CrawlDeferred,
+  );
+  await deferPolicyWorkflow({ lane: "policy", sourceId: SOURCE, materialId: material }, retryAt);
+}
 /** Today's program and its models pass the paper, as they do after every change; `by` is who lets the exam go on. */
 export async function passed(by = "合成操作人") {
   await liftExam("AR", by, "从头再考");
