@@ -25,7 +25,7 @@ export function NewsScope({ className = "" }: { className?: string }) {
         active={scope}
         locale={locale}
         words={feedWords(locale)}
-        items={NEWS_SCOPES.map((to) => ({ key: to, label: scopeLabel(to, locale), to: scopePath(to, params), resetScroll: true }))}
+        items={NEWS_SCOPES.map((to) => ({ key: to, label: scopeLabel(to, locale), to: scopePath(to, params) }))}
       />
     </div>
   );

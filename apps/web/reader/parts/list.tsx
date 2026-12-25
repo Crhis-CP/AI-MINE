@@ -8,6 +8,8 @@ import { holdPlace } from "../lib/hold-place.ts";
 import { Icon } from "../shell/icons.tsx";
 import { StateDot } from "./beads.tsx";
 
+export { Said } from "./said.tsx";
+
 /** The card rows stand in, and the rule between them. */
 export const ROW_CARD = "overflow-hidden rounded-panel bg-surface shadow-[var(--shadow-card)]";
 export const ROWS = "divide-y divide-line-soft";
@@ -172,22 +174,5 @@ export function Knob({ on }: { on: boolean }) {
         className={`absolute left-0.5 top-0.5 size-5 rounded-full bg-white shadow-[0_1px_2px_rgba(34,30,25,0.25)] turn ${on ? "translate-x-[14px]" : ""}`}
       />
     </span>
-  );
-}
-
-/** A quiet card that says one thing in the list's place: nothing yet, nothing here, or not read. */
-export function Said({ title, children, action, alert = false }: { title: string; children: ReactNode; action?: ReactNode; alert?: boolean }) {
-  return (
-    <div
-      role={alert ? "alert" : undefined}
-      className="flex items-start gap-3.5 rounded-panel bg-surface px-[18px] py-[18px] shadow-[var(--shadow-card)] lg:px-[22px] lg:py-5"
-    >
-      <StateDot hollow className="mt-[9px]" />
-      <div className="min-w-0 text-[15px] leading-[22px] text-ink-3">
-        <p className="text-[17px] font-semibold leading-[25px] text-ink">{title}</p>
-        <p>{children}</p>
-        {action && <div className="mt-3 flex flex-wrap gap-x-5">{action}</div>}
-      </div>
-    </div>
   );
 }

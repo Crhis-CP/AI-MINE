@@ -16,17 +16,21 @@ export function hrefWith(base: string, params: URLSearchParams, patch: Record<st
 }
 
 /** Conditions only 全部动态 has. */
-const ALL_ONLY = { source: null, mineral: null, on: null, from: null, to: null, selected: null } as const;
+export const MORE_KEYS: readonly string[] = ["source", "mineral", "on", "from", "to"];
+const none = (keys: readonly string[]) => Object.fromEntries(keys.map((key) => [key, null]));
 /**
  * Another reading of the news under the conditions of this one, as far as it has them: the picks know no source,
  * commodity or date, the ranking none at all, and a search stays where it was made.
  */
 export function scopePath(target: NewsScope, params: URLSearchParams): string {
   if (target === "/hot") return target;
-  return hrefWith(target, params, { q: null, tab: null, search: null, ...(target === "/" ? ALL_ONLY : {}) });
+  return hrefWith(target, params, { q: null, tab: null, search: null, ...(target === "/" ? none([...MORE_KEYS, "selected"]) : {}) });
 }
 
+/** What other words for a search leave as it is, where the list is the one being searched. */
+export const keptBySearch = (params: URLSearchParams): Array<[string, string]> =>
+  [...params].filter(([key, value]) => value && !["q", "page", "cursor", "search"].includes(key));
+
 /** What narrows a list, by the names its address uses; what “清除筛选” drops. */
-export const FILTER_KEYS = ["category", "channel", "jurisdiction", "tag", "source", "mineral", "on", "from", "to"] as const;
-export const withoutFilters = (base: string, params: URLSearchParams): string =>
-  hrefWith(base, params, Object.fromEntries(FILTER_KEYS.map((key) => [key, null])));
+const FILTER_KEYS = ["category", "channel", "jurisdiction", "tag", ...MORE_KEYS];
+export const withoutFilters = (base: string, params: URLSearchParams): string => hrefWith(base, params, none(FILTER_KEYS));

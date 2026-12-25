@@ -426,17 +426,19 @@ test("the country list has the most news first, and the provinces of each countr
   argentinaProvince = true;
   const { context, page } = await open("Asia/Tokyo");
   try {
-    const groups = page.locator("[data-country-select]").first().locator("optgroup");
-    await expect(groups).toHaveCount(4);
+    const country = page.locator("[data-country-select]").first();
+    const groups = country.locator("optgroup");
+    await expect(groups).toHaveCount(3);
     assert.deepEqual(
       await groups.evaluateAll((all) => all.map((one) => [(one as HTMLOptGroupElement).label, ...[...one.children].map((option) => option.textContent)])),
       [
         ["国家", "中国（90）", "智利（55）", "阿根廷（40）", "日本（0）"],
         ["中国 · 省区", "新疆维吾尔自治区（8）", "云南省（0）"],
         ["阿根廷 · 省区", "萨尔塔省（2）"],
-        ["其他归属", "国家尚未完全确定", "未限定国家"],
       ],
     );
+    // What belongs to no country is one choice, after all the countries.
+    assert.deepEqual(await country.locator("> option").allTextContents(), ["全球", "其他"]);
   } finally {
     argentinaProvince = false;
     await context.close();

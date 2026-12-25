@@ -1,146 +1,89 @@
-// A page of news cards grouped by Beijing day (TASK-0906), the old list's markup and words (app/features/feed/DayList.tsx,
-// Timeline.tsx DayHeader and TimelineSlot): a time rail with cards on desktop, dated rows under grey day bars on
-// phones; numbered pages below.
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router";
+// A page of news cards by Beijing day (TASK-0906): a time rail with cards on a wide screen, dated rows under grey day bars
+// on a phone; numbered pages below.
+import { type ReactNode, type RefObject, useLayoutEffect, useMemo, useRef } from "react";
+import { useNavigate, useNavigationType } from "react-router";
 import { monthDay } from "@amp/contracts/time";
-import { beijingDate, beijingTime, beijingWeekday, NO_TIME } from "../../app/lib/format.ts";
+import { beijingDate, beijingTime, dateFormatFor, NO_TIME } from "../../app/lib/format.ts";
 import type { QuotedText } from "../item/body.ts";
 import type { ItemWords } from "../item/words.ts";
 import { type Locale, localizedPath } from "../i18n/locale.ts";
+import { useAsked } from "../lib/asked.ts";
+import { useEntryState } from "../lib/entry-state.ts";
 import { holdPlace } from "../lib/hold-place.ts";
 import { Link } from "../parts/link.tsx";
+import { Collapse } from "../parts/motion.tsx";
 import { useHeldItems } from "../shell/ContentGuard.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { type Card, dayOnly, FeedCard } from "./card.tsx";
 import type { GroupFilters } from "./groups.tsx";
 import type { FeedWords } from "./words.ts";
 
-/** Sticky day header: a quiet row on desktop, a grey full-width bar on phones. */
-export function DayHeader({
+/** A day over its cards. Its name stays at the top of the screen while they go by, and folds them away when pressed. */
+function Day({
+  id,
   day,
   today,
   count,
-  collapsed,
-  onToggle,
-  aside,
+  children,
   words,
   locale,
 }: {
+  id: string;
   day: string;
   today: string;
   count: number | null;
-  collapsed?: boolean;
-  onToggle?: () => void;
-  aside?: ReactNode;
+  children: ReactNode;
   words: FeedWords;
   locale: Locale;
 }) {
-  const english = locale === "en";
-  const noon = new Date(`${day}T12:00:00+08:00`);
-  const date = english ? new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: "Asia/Shanghai" }).format(noon) : monthDay(day, today);
-  const weekday = english ? new Intl.DateTimeFormat("en", { weekday: "long", timeZone: "Asia/Shanghai" }).format(noon) : beijingWeekday(day);
-  const short = words.weekdays.split(",")[noon.getUTCDay()] ?? "";
-  const phoneRow = (
-    <>
-      <span className="text-[15px] font-bold text-ink">{day === today ? words.today : date}</span>
-      {day === today && <span className="text-[13.5px] text-ink-4">{date}</span>}
-      <span className="text-[13.5px] text-ink-4">{short}</span>
-      <span className="ml-auto flex items-center gap-1 text-[13.5px] text-ink-4">
-        {count !== null && (
-          <span>
-            <span className="num">{count}</span> {words.items}
-          </span>
-        )}
-        {onToggle && <Icon name="chevronDown" size={14} className={`turn ${collapsed ? "-rotate-90" : ""}`} />}
-      </span>
-    </>
-  );
-  const bar = useRef<HTMLDivElement>(null);
-  const press = () => {
-    if (!collapsed) holdPlace(bar.current!);
-    onToggle?.();
-  };
+  const [folded, setFolded] = useEntryState(`day ${id}`, false);
+  const past = useRef(0);
+  const date = locale === "en" ? dateFormatFor(true).monthDay(day) : monthDay(day, today);
+  const weekday = words.weekdays.split(",")[new Date(`${day}T12:00:00Z`).getUTCDay()];
   return (
-    <div ref={bar} className="sticky top-[var(--phone-bar-offset,0px)] z-20 -mx-4 bg-daybar px-4 lg:mx-0 lg:bg-bg lg:px-0">
-      {onToggle ? (
+    <section aria-label={day}>
+      <div data-glide={`day ${id}`} className="sticky top-[var(--phone-bar-offset,0px)] z-20 -mx-4 bg-daybar px-4 lg:mx-0 lg:bg-bg lg:px-0">
         <button
           type="button"
-          onClick={press}
-          aria-expanded={!collapsed}
-          aria-label={`${collapsed ? words.expand : words.collapse}${date}`}
-          className="flex h-11 w-full items-center gap-2 text-left lg:hidden"
+          onClick={(event) => {
+            if (!folded) past.current = holdPlace(event.currentTarget.parentElement!);
+            setFolded(!folded);
+          }}
+          aria-expanded={!folded}
+          aria-label={`${folded ? words.expand : words.collapse}${date}`}
+          className="flex h-11 w-full items-center gap-2 text-left text-[15px] text-ink-4 lg:w-auto lg:gap-2.5"
         >
-          {phoneRow}
-        </button>
-      ) : (
-        <div className="flex h-9 items-center gap-2 lg:hidden">{phoneRow}</div>
-      )}
-      <div className="hidden h-11 items-center gap-3 lg:flex">
-        {onToggle ? (
-          <button type="button" onClick={press} aria-expanded={!collapsed} className="whitespace-nowrap text-left text-[18px] font-semibold leading-6 text-ink">
-            {date}
-          </button>
-        ) : (
-          <time dateTime={day} className="whitespace-nowrap text-[18px] font-semibold leading-6 text-ink">
-            {date}
-          </time>
-        )}
-        {onToggle && (
-          <button
-            type="button"
-            onClick={press}
-            aria-expanded={!collapsed}
-            aria-label={`${collapsed ? words.expand : words.collapse}${date}`}
-            className="grid size-6 place-items-center rounded-full text-ink-4 hover:bg-bg-sunk hover:text-ink"
-          >
-            <Icon name="chevronDown" size={14} className={`turn ${collapsed ? "-rotate-90" : ""}`} />
-          </button>
-        )}
-        <span className="text-[14px] text-ink-4">
-          {weekday}
+          <span className="num text-[17px] font-bold text-ink">{day === today ? words.today : date}</span>
+          {day === today && <span className="num">{date}</span>}
+          <span>{weekday}</span>
           {count !== null && (
-            <>
-              {" "}
-              · <span className="num">{count}</span> {words.items}
-            </>
+            <span className="ml-auto lg:ml-0">
+              <span className="num">{count}</span> {count === 1 ? words.item : words.items}
+            </span>
           )}
-        </span>
-        {aside && <span className="ml-auto">{aside}</span>}
+          <Icon name="chevronDown" size={16} className={`turn noscript:hidden ${count === null ? "ml-auto lg:ml-0" : ""} ${folded ? "-rotate-90" : ""}`} />
+        </button>
       </div>
-    </div>
+      <Collapse open={!folded} past={past}>
+        {children}
+      </Collapse>
+    </section>
   );
 }
 
 /** One dated slot: the time, the rail (desktop) and the card; the rail runs from this node's centre to the next one's. */
-export function TimelineSlot({
-  card,
-  children,
-  fresh = false,
-  delay = 0,
-  dataKey,
-  words,
-}: {
-  card: Card;
-  children: ReactNode;
-  fresh?: boolean;
-  delay?: number;
-  /** The card's key on the timeline, where its place is saved by it. */
-  dataKey?: string;
-  words: FeedWords;
-}) {
+function TimelineSlot({ card, children, words }: { card: Card; children: ReactNode; words: FeedWords }) {
   const at = card.anchor_at;
   const dateOnly = dayOnly(card);
   return (
     <li
-      data-card-key={dataKey}
-      className={`group/slot grid grid-cols-[minmax(0,1fr)] border-b border-line-soft py-3.5 last:border-b-0 lg:grid-cols-[64px_22px_minmax(0,1fr)] lg:border-b-0 lg:py-0 lg:pb-3 lg:last:pb-0 ${fresh ? "animate-fade-up" : ""}`}
-      style={fresh ? { animationDelay: `${delay}ms` } : undefined}
+      data-glide={card.item.id}
+      className="group/slot grid grid-cols-[minmax(0,1fr)] border-b border-line-soft last:border-b-0 lg:grid-cols-[64px_22px_minmax(0,1fr)] lg:border-b-0 lg:pb-3 lg:last:pb-0"
     >
       <time
         dateTime={dateOnly ? beijingDate(at) : at}
         title={dateOnly ? words.dateArchive : words.siteTimeline}
-        className="mono hidden text-ink-4 lg:block lg:pt-[17px] lg:text-[13.5px] lg:font-semibold lg:leading-6 lg:text-ink-3"
+        className="mono hidden pt-[17px] text-[13px] font-semibold leading-6 text-ink-3 lg:block"
       >
         {dateOnly ? NO_TIME : beijingTime(at)}
       </time>
@@ -153,7 +96,7 @@ export function TimelineSlot({
   );
 }
 
-/** A page of cards by Beijing day; a reader can fold a day, which this tab remembers for the address. */
+/** A page of cards by Beijing day; a day the reader folded is still folded on the way back to the page. */
 export function DayList({
   cards,
   quoted,
@@ -175,52 +118,23 @@ export function DayList({
 }) {
   const held = useHeldItems();
   const today = beijingDate(Date.now());
-  const location = useLocation();
-  const foldKey = `amp:day-fold:${location.pathname}${location.search}`;
-  const [collapsed, setCollapsed] = useState<string[]>([]);
-  useEffect(() => {
-    try {
-      const saved = JSON.parse(sessionStorage.getItem(foldKey) ?? "[]");
-      setCollapsed(Array.isArray(saved) ? saved.filter((v) => typeof v === "string") : []);
-    } catch {
-      setCollapsed([]);
-    }
-  }, [foldKey]);
-  const toggleDay = (day: string) =>
-    setCollapsed((prev) => {
-      const next = prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day];
-      try {
-        sessionStorage.setItem(foldKey, JSON.stringify(next));
-      } catch {
-        /* Folding still works for this view. */
-      }
-      return next;
-    });
   const days = useMemo(() => {
-    const out: Array<{ day: string; cards: Card[] }> = [];
+    const out: Array<{ id: string; day: string; cards: Card[] }> = [];
     for (const card of cards) {
       if (held && !held.has(card.item.id)) continue;
-      const d = beijingDate(card.anchor_at);
-      const last = out[out.length - 1];
-      if (last && last.day === d) last.cards.push(card);
-      else out.push({ day: d, cards: [card] });
+      const day = beijingDate(card.anchor_at);
+      const last = out.at(-1);
+      if (last?.day === day) last.cards.push(card);
+      // By how well they match, the cards of a day need not stand together.
+      else out.push({ id: `${day} ${out.filter((one) => one.day === day).length}`, day, cards: [card] });
     }
     return out;
   }, [cards, held]);
   return (
     <div>
-      {days.map(({ day, cards: list }) => (
-        <section key={day} aria-label={day}>
-          <DayHeader
-            day={day}
-            today={today}
-            count={day === today ? todayCount : list.length}
-            collapsed={collapsed.includes(day)}
-            onToggle={() => toggleDay(day)}
-            words={words}
-            locale={locale}
-          />
-          <ol className="lg:pt-1" hidden={collapsed.includes(day)}>
+      {days.map(({ id, day, cards: list }) => (
+        <Day key={id} id={id} day={day} today={today} count={day === today ? todayCount : list.length} words={words} locale={locale}>
+          <ol className="lg:pt-1">
             {list.map((card) => (
               <TimelineSlot key={card.item.id} card={card} words={words}>
                 <FeedCard
@@ -235,7 +149,7 @@ export function DayList({
               </TimelineSlot>
             ))}
           </ol>
-        </section>
+        </Day>
       ))}
     </div>
   );
@@ -246,30 +160,48 @@ const FEW_PAGES = 7;
 
 /**
  * Numbered pages (the list stays crawlable), with previous / next at the ends and, where there are many, a jump field.
- * `href` gives Chinese site paths.
+ * `href` gives Chinese site paths. With `list` another page opens where that begins, not at the head of the page again;
+ * the first page is the start of it all.
  */
 export function Pagination({
   page,
   pageCount,
   href,
+  list,
   words,
   locale,
 }: {
   page: number;
   pageCount: number;
   href: (p: number) => string;
+  list?: RefObject<HTMLElement | null>;
   words: FeedWords;
   locale: Locale;
 }) {
   const navigate = useNavigate();
+  const how = useNavigationType();
+  const { params, pending } = useAsked();
+  const last = useRef(page);
+  useLayoutEffect(() => {
+    if (last.current === page) return;
+    last.current = page;
+    if (page > 1 && how !== "POP") list?.current?.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [page, how, list]);
   if (pageCount <= 1) return null;
+  const inPlace = (p: number) => !!list && p > 1;
+  /** The page that was pressed is the one that is marked. */
+  const shown = pending ? Number(params.get("page") ?? 1) : page;
   const to = (p: number) => localizedPath(href(p), locale);
   const pages = [...new Set([1, pageCount, page - 2, page - 1, page, page + 1, page + 2].filter((p) => p >= 1 && p <= pageCount))].sort((a, b) => a - b);
-  const btn = "inline-flex h-11 min-w-11 items-center justify-center rounded-full px-2.5 text-[15px] press lg:h-9 lg:min-w-9";
+  const btn = "inline-flex h-11 min-w-11 items-center justify-center rounded-full px-2.5 press lg:h-9 lg:min-w-9";
   return (
-    <nav aria-label={words.pagination} className="mt-6 flex flex-wrap items-center justify-center gap-1">
+    <nav aria-label={words.pagination} className="mt-6 flex flex-wrap items-center justify-center gap-1 text-[15px]">
       {page > 1 && (
-        <Link to={to(page - 1)} className={`${btn} border border-line-strong bg-surface px-3 text-ink-3 hover:border-ink-4 hover:text-ink`}>
+        <Link
+          to={to(page - 1)}
+          preventScrollReset={inPlace(page - 1)}
+          className={`${btn} border border-line-strong bg-surface px-3 text-ink-3 hover:border-ink-4 hover:text-ink`}
+        >
           {words.prevPage}
         </Link>
       )}
@@ -278,25 +210,32 @@ export function Pagination({
           {i > 0 && p - pages[i - 1]! > 1 && <span className="px-0.5 text-ink-4">…</span>}
           <Link
             to={to(p)}
-            aria-current={p === page ? "page" : undefined}
-            className={`num ${btn} ${p === page ? "bg-ink font-semibold text-bg" : "text-ink-3 hover:bg-bg-sunk hover:text-ink"}`}
+            preventScrollReset={inPlace(p)}
+            aria-current={p === shown ? "page" : undefined}
+            className={`num ${btn} ${p === shown ? "bg-ink font-semibold text-bg" : "text-ink-3 hover:bg-bg-sunk hover:text-ink"}`}
           >
             {p}
           </Link>
         </span>
       ))}
       {page < pageCount && (
-        <Link to={to(page + 1)} className={`${btn} gap-0.5 border border-line-strong bg-surface px-3 text-ink-3 hover:border-ink-4 hover:text-ink`}>
+        <Link
+          to={to(page + 1)}
+          preventScrollReset={inPlace(page + 1)}
+          className={`${btn} gap-0.5 border border-line-strong bg-surface px-3 text-ink-3 hover:border-ink-4 hover:text-ink`}
+        >
           {words.nextPage} <Icon name="chevronRight" size={14} />
         </Link>
       )}
       {pageCount > FEW_PAGES && (
         <form
-          className="ml-2 flex items-center gap-2 text-[15px]"
+          className="ml-2 flex items-center gap-2"
           onSubmit={(event) => {
             event.preventDefault();
             const value = Number(new FormData(event.currentTarget).get("jump"));
-            if (Number.isFinite(value)) void navigate(to(Math.max(1, Math.min(pageCount, Math.floor(value)))));
+            if (!Number.isFinite(value)) return;
+            const p = Math.max(1, Math.min(pageCount, Math.floor(value)));
+            void navigate(to(p), { preventScrollReset: inPlace(p) });
           }}
         >
           <label>
@@ -309,7 +248,7 @@ export function Pagination({
               defaultValue={page}
               key={page}
               aria-label={words.jumpLabel}
-              className="h-11 w-16 rounded-control border border-line bg-surface px-2 lg:h-9"
+              className="num h-11 w-16 rounded-control border border-line bg-surface px-2 text-[16px] lg:h-9 lg:text-[15px]"
             />{" "}
             {words.page}
           </label>

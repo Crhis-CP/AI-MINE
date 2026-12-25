@@ -1,11 +1,11 @@
-// The rewritten 全部动态 (TASK-0906): the old page's layout and words (app/routes/all.tsx), read from the public v3 feed
-// (/api/v3/feed, TASK-0905) on the server. Two side reads stay on the site's own answers, each for a reason of its own:
+// 全部动态 (TASK-0906), read from the public v3 feed (/api/v3/feed, TASK-0905) on the server. Two side reads stay on the site's own answers, each for a reason of its own:
 // the hotspot board's heat and trend are the site's web form only (/api/site/hot, AC-OUT-22); and a quoted post's text
 // carries the source's redistribution permission, so v3 lists leave it out and the few cards that quote a post read it
 // from the site's reading answer (/api/site/items/:id). A search also names the laws that match, the first of what the
 // laws' own list finds (/api/v3/policies/documents, TASK-1071). Each side read fails on its own: the page shows the list
 // without it.
-import { data, redirect, useLocation, useNavigation, useSearchParams } from "react-router";
+import { useRef } from "react";
+import { data, redirect, useLocation, useSearchParams } from "react-router";
 import { SITE, withSubject } from "@amp/industry/site";
 import { type LawListed, V3LawDocuments } from "@amp/contracts/http/laws";
 import { V3Feed } from "@amp/contracts/http/v3";
@@ -13,22 +13,29 @@ import { isValidDate } from "@amp/contracts/time";
 import { canonicalCategoryFilter } from "@amp/contracts/taxonomy";
 import { readerPageHeaders } from "../../app/lib/api.server.ts";
 import { markDegraded } from "../../app/lib/cache.server.ts";
-import { basePath, fill, type Locale, localeOf, localizedPath, navLabel } from "../i18n/locale.ts";
+import { fill, type Locale, localeOf, localizedPath, navLabel, wordsFor } from "../i18n/locale.ts";
 import { itemWords, tagLabel } from "../item/words.ts";
 import { lawPath } from "../laws/address.ts";
 import { placeName } from "../laws/model.ts";
 import { lawWords } from "../laws/words.ts";
+import { useAsked } from "../lib/asked.ts";
 import { held } from "../lib/held.ts";
 import { readSite } from "../lib/api.server.ts";
 import { pageMeta, siteAddress } from "../lib/meta.ts";
+import { withoutFilters } from "../feed/address.ts";
 import { DayList, Pagination } from "../feed/days.tsx";
-import { FeedBar, FeedToolbar, SearchField, SourceDateFilters } from "../feed/filters.tsx";
+import { FeedBar, FeedToolbar, isNarrowed, SourceDateFields } from "../feed/filters.tsx";
 import type { GroupFilters } from "../feed/groups.tsx";
 import { HotTopics } from "../feed/hot.tsx";
 import { namedPlace, readHot, readQuotes } from "../feed/reads.server.ts";
-import { EmptyState, PillTabs } from "../feed/ui.tsx";
+import { PillTabs } from "../feed/ui.tsx";
 import { feedWords, lawSearchWords } from "../feed/words.ts";
+import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { Link } from "../parts/link.tsx";
+import { Said } from "../parts/said.tsx";
+import { Collapse } from "../parts/motion.tsx";
+import { Icon } from "../shell/icons.tsx";
+import { useMending } from "../shell/Offline.tsx";
 import type { Route } from "./+types/all";
 
 /** The list's filters as the address gives them; their names on the v3 read differ only in `featured` (the address's `selected`). */
@@ -76,10 +83,13 @@ export async function loader({ request }: Route.LoaderArgs) {
   const page = Math.max(Number.parseInt(params.get("page") ?? "1", 10) || 1, 1);
   const invalidDate = (["on", "from", "to"] as const).some((name) => !!asked[name] && !isValidDate(asked[name]!));
   if (invalidDate || (asked.from && asked.to && asked.from > asked.to))
-    return data({ feed: null, filters: asked, base, hot: null, place: null, quoted: {}, laws: null, filterError: invalidDate ? "date" : "range" } as const, {
-      status: 400,
-      headers: readerPageHeaders(),
-    });
+    return data(
+      { feed: null, filters: asked, base, hot: null, place: null, quoted: {}, laws: null, inText: false, filterError: invalidDate ? "date" : "range" } as const,
+      {
+        status: 400,
+        headers: readerPageHeaders(),
+      },
+    );
   // A single day overrides a range, as the site's list reads it (and v3 refuses both together).
   const f = asked.on ? { ...asked, from: null, to: null } : asked;
   const query = {
@@ -103,8 +113,11 @@ export async function loader({ request }: Route.LoaderArgs) {
         () => null,
       )
     : null;
-  const hotRead = unfiltered(f) ? readHot(request) : null;
-  const { body } = await readSite(request, "/api/v3/feed", V3Feed, query);
+  const hotRead = page === 1 && unfiltered(f) ? readHot(request) : null;
+  let { body } = await readSite(request, "/api/v3/feed", V3Feed, query);
+  // What no title or summary says may still be said in a text.
+  const inText = !!f.q && f.tab === "time" && body.total === 0;
+  if (inText) ({ body } = await readSite(request, "/api/v3/feed", V3Feed, { ...query, tab: "relevance" }));
   // The answer's stamp is not the list: left out, the same list renders the same page (TASK-0672).
   const { content_version: _version, generated_at: _read, ...feed } = body;
   const quoted = await readQuotes(request, feed.cards);
@@ -113,7 +126,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   // A search is never shared anyway; a failed search of the laws is also kept out of the browser's own reuse.
   if (f.q && laws === null) markDegraded();
   // The HTML may be shared briefly (TASK-0672); its data is read fresh.
-  return data({ feed, filters: f, base, hot, place, quoted, laws, filterError: null }, { headers: readerPageHeaders() });
+  return data({ feed, filters: f, base, hot, place, quoted, laws, inText: inText && feed.total > 0, filterError: null }, { headers: readerPageHeaders() });
 }
 
 export function headers({ loaderHeaders }: Route.HeadersArgs) {
@@ -174,42 +187,53 @@ function pageHref(params: URLSearchParams, page: number) {
 }
 
 export default function AllPage({ loaderData }: Route.ComponentProps) {
-  const { feed, filters: f, hot, quoted, laws, filterError } = loaderData;
+  const { feed, filters: f, hot, quoted, laws, inText, filterError } = loaderData;
   const { pathname } = useLocation();
   const locale = localeOf(pathname);
   const words = feedWords(locale),
     found = lawSearchWords(locale);
-  const iw = itemWords(locale);
   const [params] = useSearchParams();
-  const navigation = useNavigation();
+  const { pending } = useAsked();
+  const lawsFailed = !!feed && !!f.q && !laws;
+  const mending = useMending(lawsFailed);
+  const list = useRef<HTMLDivElement>(null);
   const to = (path: string) => localizedPath(path, locale);
+  const clear = isNarrowed(params) && (
+    <Link to={to(withoutFilters("/all", params))} className={TEXT_BUTTON}>
+      {words.clearAll}
+    </Link>
+  );
   if (!feed)
     return (
       <div className="pb-12">
-        <h1 className="pt-5 text-[24px] font-semibold text-ink">{words.allNews}</h1>
-        <p role="alert" className="mt-3 text-[14px] text-hot">
+        <h1 className="pt-3 text-[34px] font-bold leading-[41px] text-ink lg:pt-1">{words.allNews}</h1>
+        <p role="alert" className="my-4 text-[17px] leading-[25px] text-ink">
           {filterError === "date" ? words.invalidDate : words.invalidRange}
         </p>
-        <SourceDateFilters base="/all" words={words} locale={locale} />
+        <div className="noscript:hidden">
+          <SourceDateFields words={words} locale={locale} />
+        </div>
+        <p className="mt-4">{clear}</p>
       </div>
     );
-  const busy = navigation.state === "loading" && !!navigation.location && basePath(navigation.location.pathname) === "/all";
-  const keep = Object.fromEntries([...params].filter(([key]) => !["q", "page", "cursor", "search"].includes(key)));
-  const searchTabHref = (tab: "time" | "relevance") => {
+  /** The address with the reading the page took by itself, for what goes on from it. */
+  const shown = new URLSearchParams(params);
+  if (inText) shown.set("tab", "relevance");
+  const sortHref = (tab: "time" | "relevance") => {
     const sp = new URLSearchParams(params);
     sp.delete("page");
     if (tab === "relevance") sp.set("tab", "relevance");
     else sp.delete("tab");
     return `/all?${sp}`;
   };
-  const title = f.q ? fill(words.searchTitle, { q: f.q }) : f.tag ? `#${tagLabel(f.tag, locale)}` : null;
-  const updated = new Date(feed.freshness).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Shanghai" });
+  const title = f.q ? fill(words.searchTitle, { q: f.q }) : f.tag ? `#${tagLabel(f.tag, locale)}` : allTitle(locale);
+  const conditions = { category: f.category, jurisdiction: f.jurisdiction, place: loaderData.place?.name, facets: feed.facets, words, locale };
   const groupFilters: GroupFilters = {
     category: f.category,
     tag: f.tag,
     jurisdiction: f.jurisdiction,
     q: f.q,
-    tab: f.tab,
+    tab: inText ? "relevance" : f.tab,
     source: f.source,
     mineral: f.mineral,
     on: f.on,
@@ -217,120 +241,103 @@ export default function AllPage({ loaderData }: Route.ComponentProps) {
     to: f.to,
     featured: f.selected ? "true" : null,
   };
+  const noSuchPage = feed.page > Math.max(1, feed.page_count);
 
   return (
     <div className="pb-6 [--phone-bar-offset:48px] lg:[--phone-bar-offset:0px]">
-      <FeedBar
-        base="/all"
-        category={f.category}
-        jurisdiction={f.jurisdiction}
-        place={loaderData.place?.name}
-        facets={feed.facets}
-        words={words}
-        locale={locale}
-      />
-      <FeedToolbar
-        title={title ?? allTitle(locale)}
-        base="/all"
-        category={f.category}
-        jurisdiction={f.jurisdiction}
-        layoutId="all-cat-desk"
-        search={<SearchField variant="track" defaultValue={f.q ?? ""} keep={keep} words={words} locale={locale} />}
-        advanced={<SourceDateFilters base="/all" facets={feed.facets} flat words={words} locale={locale} />}
-        words={words}
-        locale={locale}
-      />
-      {hot && <HotTopics entries={hot} words={words} locale={locale} />}
-      {f.q && (
-        <section aria-label={navLabel("/policies", locale)} className="card my-4 px-4 pb-2 pt-1 text-[15px] leading-[22px]">
-          <div className="flex items-center justify-between gap-4">
-            <h2 className="font-semibold">
-              {navLabel("/policies", locale)}
-              {laws ? fill(found.count, { total: laws.total }) : ""}
-            </h2>
-            <Link to={to(`/policies?q=${encodeURIComponent(f.q)}`)} className="flex min-h-11 items-center text-accent">
-              {found.all}
-            </Link>
-          </div>
-          {laws?.items.length ? (
-            <ul>
-              {laws.items.map(({ id, headline, place, label, status }) => (
-                <li key={id}>
-                  <Link to={to(lawPath(id))} className="block py-2 text-ink hover:text-accent">
-                    <span lang={locale === "en" ? "zh-CN" : undefined}>{headline}</span>
-                    <span className="block text-[13px] leading-[18px] text-ink-4">
-                      {place} · {label && <span lang={locale === "en" ? "zh-CN" : undefined}>{label} · </span>}
-                      {status}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="pb-2 text-ink-3">{laws ? found.none : found.failed}</p>
+      <FeedBar base="/all" {...conditions} />
+      <FeedToolbar title={title} {...conditions} />
+      <div data-waiting={pending} className="waiting">
+        <Collapse key={feed.page} open={!!hot?.length}>
+          <HotTopics entries={hot ?? []} words={words} locale={locale} />
+        </Collapse>
+        {f.q && (lawsFailed || !!laws?.total) && (
+          <section aria-label={navLabel("/policies", locale)} className="card my-4 px-4 py-1 text-[15px] leading-[22px]">
+            <div className="flex items-center justify-between gap-4">
+              <h2 className="text-[17px] font-bold leading-6 text-ink">
+                {navLabel("/policies", locale)}
+                {laws ? fill(found.count, { total: laws.total }) : ""}
+              </h2>
+              <Link to={to(`/policies?q=${encodeURIComponent(f.q)}`)} className={TEXT_BUTTON}>
+                {found.all} <Icon name="chevronRight" size={16} />
+              </Link>
+            </div>
+            {laws ? (
+              <ul>
+                {laws.items.map(({ id, headline, place, label, status }) => (
+                  <li key={id}>
+                    <Link to={to(lawPath(id))} className="press-row -mx-2 block rounded-tile px-2 py-2 text-ink hover:text-accent">
+                      <span lang={locale === "en" ? "zh-CN" : undefined}>{headline}</span>
+                      <span className="block text-[13px] leading-[18px] text-ink-4">
+                        {place} · {label && <span lang={locale === "en" ? "zh-CN" : undefined}>{label} · </span>}
+                        {status}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p role="status" className="flex flex-wrap items-center gap-x-3 text-ink-3">
+                {found.failed}
+                <button type="button" onClick={mending.again} disabled={mending.busy} className={`${TEXT_BUTTON} disabled:opacity-50`}>
+                  {wordsFor(locale).retry}
+                </button>
+              </p>
+            )}
+          </section>
+        )}
+        <div ref={list} className="scroll-mt-12 lg:scroll-mt-0">
+          {f.q && feed.cards.length > 0 && (
+            <div className="my-2 flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[15px] leading-[22px] text-ink-3">
+              {inText ? (
+                <p>{words.onlyInText}</p>
+              ) : (
+                <PillTabs
+                  size="lg"
+                  layoutId="all-search-sort"
+                  label={words.searchSort}
+                  active={f.tab}
+                  locale={locale}
+                  words={words}
+                  items={[
+                    { key: "time", label: words.latest, to: sortHref("time") },
+                    { key: "relevance", label: words.mostRelevant, to: sortHref("relevance") },
+                  ]}
+                />
+              )}
+              <span className="num">{fill(words.foundCount, { count: feed.total })}</span>
+            </div>
           )}
-        </section>
-      )}
-      <p className="my-3 text-[12px] text-ink-4">
-        {words.pageWord} {feed.page} {words.pageOfTotal} {feed.total} {words.groupsWord}
-        {feed.report_total !== null ? fill(words.reportTotal, { reportTotal: feed.report_total }) : ""}
-      </p>
-      {f.q && (
-        <div className="mb-3 mt-3 flex flex-wrap items-center justify-between gap-2 lg:mt-0">
-          <PillTabs
-            size="xs"
-            layoutId="all-search-sort"
-            label={words.searchSort}
-            active={f.tab}
-            locale={locale}
-            words={words}
-            items={(["time", "relevance"] as const).map((t) => ({
-              key: t,
-              label: t === "time" ? words.sortTime : words.sortRelevance,
-              to: searchTabHref(t),
-            }))}
-          />
-          <span className="text-[12px] text-ink-4">
-            {words.found} <span className="num">{feed.total}</span> {words.foundUpdated} <span className="num">{updated}</span>
-          </span>
-        </div>
-      )}
-
-      <div data-waiting={busy} className="waiting">
-        {feed.cards.length === 0 ? (
-          <div className="mt-2 lg:card">
-            <EmptyState
-              title={laws?.items.length ? found.noNews : words.nothingFound}
+          {feed.cards.length > 0 ? (
+            <DayList
+              cards={feed.cards}
+              quoted={quoted}
+              filters={groupFilters}
+              todayCount={f.q ? null : feed.today_count}
+              showTags
+              words={words}
+              itemWords={itemWords(locale)}
+              locale={locale}
+            />
+          ) : noSuchPage ? (
+            <Said
+              title={words.noSuchPage}
               action={
-                f.q && f.tab === "time" ? (
-                  <Link to={to(searchTabHref("relevance"))} className="text-[13px] font-medium text-accent hover:underline">
-                    {words.tryRelevance}
-                  </Link>
-                ) : undefined
+                <Link to={to(pageHref(params, 1))} className={TEXT_BUTTON}>
+                  {words.firstPage}
+                </Link>
               }
             >
-              {f.q ? words.searchEmpty : words.filterEmpty}
-            </EmptyState>
-          </div>
-        ) : (
-          <DayList
-            cards={feed.cards}
-            quoted={quoted}
-            filters={groupFilters}
-            todayCount={f.q ? null : feed.today_count}
-            showTags
-            words={words}
-            itemWords={iw}
-            locale={locale}
-          />
-        )}
+              {null}
+            </Said>
+          ) : (
+            <Said title={f.q ? fill(laws?.total ? words.noNewsFound : words.noneFound, { q: f.q }) : words.noneHere} action={clear}>
+              {f.q && words.otherWords}
+            </Said>
+          )}
+        </div>
+        {!noSuchPage && <Pagination page={feed.page} pageCount={feed.page_count} href={(p) => pageHref(shown, p)} list={list} words={words} locale={locale} />}
       </div>
-      <Pagination page={feed.page} pageCount={feed.page_count} href={(p) => pageHref(params, p)} words={words} locale={locale} />
-      {feed.page > Math.max(1, feed.page_count) && (
-        <Link to={to(pageHref(params, 1))} className="block py-4 text-center text-accent">
-          {words.firstPage}
-        </Link>
-      )}
     </div>
   );
 }

@@ -2,10 +2,11 @@
 // one row, then a search field, 追踪 and a "更多" menu with the remaining pages, the language and the light/dark
 // switch, over slowly drifting contour lines. Phones (≤ 960px) have the top row of PhoneFallbackBar and the tab bar.
 import { useEffect, useRef } from "react";
-import { Form, useLocation } from "react-router";
+import { Form, useLocation, useNavigate } from "react-router";
 import { SITE } from "@amp/industry/site";
 import { addRecentSearch } from "../../app/lib/local-state.ts";
 import { type Locale, localeOf, localizedPath, navLabel, type Words, wordsFor } from "../i18n/locale.ts";
+import { hrefWith, keptBySearch } from "../feed/address.ts";
 import { useAgain } from "../lib/again.ts";
 import { useAskedPath } from "../lib/asked.ts";
 import { Link } from "../parts/link.tsx";
@@ -70,8 +71,10 @@ function TrackingLink({ locale, words }: { locale: Locale; words: Words }) {
 function HeaderSearch({ locale, words }: { locale: Locale; words: Words }) {
   const { pathname, search } = useLocation();
   const results = localizedPath("/all", locale);
-  const query = pathname === results ? (new URLSearchParams(search).get("q") ?? "") : "";
+  const params = new URLSearchParams(pathname === results ? search : "");
+  const query = params.get("q") ?? "";
   const field = useRef<HTMLInputElement>(null);
+  const navigate = useNavigate();
   useEffect(() => {
     if (field.current) field.current.value = query;
   }, [query]);
@@ -98,7 +101,9 @@ function HeaderSearch({ locale, words }: { locale: Locale; words: Words }) {
           const asked = input.value.trim();
           if (!asked) {
             event.preventDefault();
-            input.focus();
+            // Emptied over what was found, it gives the list back.
+            if (query) void navigate(hrefWith(results, params, { q: null, tab: null, search: null }));
+            else input.focus();
             return;
           }
           input.value = asked;
@@ -106,6 +111,10 @@ function HeaderSearch({ locale, words }: { locale: Locale; words: Words }) {
           addRecentSearch(asked);
         }}
       >
+        {/* On the list itself a search stays under the list's conditions. */}
+        {keptBySearch(params).map(([key, value]) => (
+          <input key={key} type="hidden" name={key} value={value} />
+        ))}
         <label htmlFor="header-search" className="sr-only">
           {words.search}
         </label>

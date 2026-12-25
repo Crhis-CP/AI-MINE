@@ -1,6 +1,6 @@
-// The phone search layer itself (TASK-0908), the old one's markup and words (app/features/search/SearchPanel.tsx):
-// loaded the first time a reader opens search; native modality keeps focus and pointer events inside it. Recent
-// searches stay in this browser; the topics and the hot list come from the site's search navigation, read on each open.
+// The phone search layer itself (TASK-0908), loaded the first time a reader opens search; native modality keeps focus
+// and pointer events inside it. Recent searches stay in this browser; the topics and the hot list come from the site's
+// search navigation, read on each open. It stays, and shows that it is working, until what was found is there.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Form, useLocation, useNavigation } from "react-router";
@@ -8,6 +8,7 @@ import type { z } from "zod";
 import { schemas as publicSchemas } from "@amp/contracts/http/public";
 import { apiFetch } from "../../app/lib/http.ts";
 import { addRecentSearch, clearRecentSearches, useRecentSearches } from "../../app/lib/local-state.ts";
+import { keptBySearch } from "../feed/address.ts";
 import { feedWords } from "../feed/words.ts";
 import { localeOf, localizedPath, wordsFor } from "../i18n/locale.ts";
 import { EASE, still, TIME } from "../lib/motion.ts";
@@ -17,6 +18,7 @@ import { useModal } from "../parts/sheet.tsx";
 import { useToast } from "../parts/toast.tsx";
 import { LoadingLine } from "../shell/Chrome.tsx";
 import { Icon } from "../shell/icons.tsx";
+import { useRetrying } from "../shell/Offline.tsx";
 import type { OpenSearch } from "./overlay.tsx";
 
 const HEADING = "text-[15px] font-semibold leading-[22px] text-ink-3";
@@ -40,7 +42,8 @@ function readNavigation(): Promise<Suggestions> {
 export function SearchPanel({ register }: { register: (open: OpenSearch | null) => void }) {
   const location = useLocation();
   const locale = localeOf(location.pathname);
-  const words = feedWords(locale);
+  const words = feedWords(locale),
+    general = wordsFor(locale);
   const to = (path: string) => localizedPath(path, locale);
   const input = useRef<HTMLInputElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -51,10 +54,18 @@ export function SearchPanel({ register }: { register: (open: OpenSearch | null) 
   /** A page already on its way when it was opened: that one comes in under it. */
   const awaited = useRef<string | undefined>(undefined);
   if (over !== null && !shown) setOver(awaited.current === location.key ? location.key : null);
-  const recent = useRecentSearches();
+  const searched = useRecentSearches();
+  /** What stood there when a search was sent: the new one joins the list out of sight, and nothing moves for it. */
+  const before = useRef<typeof searched | null>(null);
+  const recent = before.current ?? searched;
+  const remember = (query: string) => {
+    before.current = recent;
+    addRecentSearch(query);
+  };
   // What was read the last time stands until it has been read again.
   const [more, setMore] = useState<Suggestions | null>(null);
-  const [navigationFailed, setNavigationFailed] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [reading, setReading] = useState(false);
   const [said, say] = useToast();
   const loading = state === "loading" && next.key !== awaited.current;
   const content = useRef<HTMLDivElement>(null);
@@ -79,7 +90,7 @@ export function SearchPanel({ register }: { register: (open: OpenSearch | null) 
     awaited.current = pending.current?.key;
     opener.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     if (input.current) input.current.value = query;
-    setNavigationFailed(false);
+    before.current = null;
     // During the tap, so phone browsers can open the software keyboard.
     flushSync(() => setOver((window.history.state as { key?: string } | null)?.key ?? "default"));
   }, []);
@@ -107,23 +118,35 @@ export function SearchPanel({ register }: { register: (open: OpenSearch | null) 
     desktop.addEventListener("change", resize);
     return () => desktop.removeEventListener("change", resize);
   }, [shown]);
-  const [asked, setAsked] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `asked` counts the times it was asked for again.
+  const read = useCallback(() => {
+    setReading(true);
+    readNavigation()
+      .then(
+        (value) => {
+          setMore(value);
+          setFailed(false);
+        },
+        () => setFailed(true),
+      )
+      .finally(() => setReading(false));
+  }, []);
   useEffect(() => {
-    if (!shown) return;
-    let current = true;
-    setNavigationFailed(false);
-    readNavigation().then(
-      (value) => current && setMore(value),
-      () => current && setNavigationFailed(true),
-    );
-    return () => {
-      current = false;
-    };
-  }, [shown, asked]);
+    if (shown) read();
+  }, [shown, read]);
+  useRetrying(shown && failed, read);
+  // Other words for a search keep what it was narrowed to; the page says it, and how to be rid of it.
+  const now = new URLSearchParams(location.pathname === to("/all") ? location.search : "");
+  const kept = now.get("q") ? keptBySearch(now) : [];
+  /** With no network nothing is found, and the page's own line that says so lies under this layer. */
+  const offline = (event: { preventDefault: () => void }): boolean => {
+    if (navigator.onLine) return false;
+    event.preventDefault();
+    say(general.offlinePressed, { alert: true });
+    return true;
+  };
   const clear = () => {
-    const before = [...recent].reverse();
-    if (clearRecentSearches()) say(words.clearedRecent, { action: { label: wordsFor(locale).undo, act: () => before.forEach(addRecentSearch) } });
+    const cleared = [...recent].reverse();
+    if (clearRecentSearches()) say(words.clearedRecent, { action: { label: general.undo, act: () => cleared.forEach(addRecentSearch) } });
     else say(words.clearRecentFailed, { alert: true });
   };
   const companies = (more?.topics ?? []).filter((topic) => topic.group === "company").slice(0, 6);
@@ -146,6 +169,9 @@ export function SearchPanel({ register }: { register: (open: OpenSearch | null) 
           first.focus();
         }
       }}
+      onClickCapture={(event) => {
+        if (event.target instanceof Element && event.target.closest("a")) offline(event);
+      }}
       onCancel={(event) => {
         event.preventDefault();
         close();
@@ -167,16 +193,20 @@ export function SearchPanel({ register }: { register: (open: OpenSearch | null) 
             input.current?.focus();
             return;
           }
+          if (offline(event)) return;
           if (input.current) {
             input.current.value = query;
             // The keyboard makes way for what is found.
             input.current.blur();
           }
-          addRecentSearch(query);
+          remember(query);
         }}
       >
+        {kept.map(([key, value]) => (
+          <input key={key} type="hidden" name={key} value={value} />
+        ))}
         <label className="relative min-w-0 flex-1">
-          <span className="sr-only">{words.searchAll}</span>
+          <span className="sr-only">{general.searchHint}</span>
           <Icon name="search" size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-4" />
           <input
             ref={input}
@@ -185,15 +215,15 @@ export function SearchPanel({ register }: { register: (open: OpenSearch | null) 
             maxLength={200}
             autoComplete="off"
             enterKeyHint="search"
-            placeholder={words.searchAll}
+            placeholder={general.searchHint}
             className="h-11 w-full rounded-full border border-line-strong bg-surface pl-10 pr-3 text-[16px] text-ink outline-none focus:border-accent"
           />
         </label>
-        <button type="button" onClick={close} className="h-11 shrink-0 px-2 text-[16px] text-accent">
+        <button type="button" onClick={close} className="h-11 shrink-0 px-2 text-[15px] font-semibold text-accent">
           {words.searchCancel}
         </button>
       </Form>
-      <div ref={content} className="min-h-0 flex-1 overflow-y-auto px-4 pb-[max(24px,env(safe-area-inset-bottom))]">
+      <div ref={content} data-waiting={shown && loading} className="waiting min-h-0 flex-1 overflow-y-auto px-4 pb-[max(24px,env(safe-area-inset-bottom))]">
         {recent.length > 0 && (
           <section aria-label={words.recentSearches} className="mb-5">
             <div className="flex items-center justify-between">
@@ -207,7 +237,7 @@ export function SearchPanel({ register }: { register: (open: OpenSearch | null) 
                 <Link
                   key={query}
                   to={to(`/all?q=${encodeURIComponent(query)}`)}
-                  onClick={() => addRecentSearch(query)}
+                  onClick={() => remember(query)}
                   className="press inline-flex min-h-11 max-w-full items-center rounded-full bg-surface px-4 text-[15px] text-ink-2 ring-1 ring-inset ring-line"
                 >
                   <span className="truncate">{query}</span>
@@ -224,11 +254,11 @@ export function SearchPanel({ register }: { register: (open: OpenSearch | null) 
             {words.seeHot}
           </Link>
         </nav>
-        {navigationFailed && !more && (
+        {failed && !more && (
           <p role="status" className="rise-in mt-5 flex flex-wrap items-center gap-x-3 text-[15px] leading-[22px] text-ink-3">
-            {words.searchNavFailed}
-            <button type="button" className={TEXT_BUTTON} onClick={() => setAsked((times) => times + 1)}>
-              {words.searchNavRetry}
+            {words.suggestionsFailed}
+            <button type="button" className={`${TEXT_BUTTON} disabled:opacity-50`} disabled={reading} onClick={read}>
+              {general.retry}
             </button>
           </p>
         )}
