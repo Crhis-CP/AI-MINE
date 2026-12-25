@@ -244,9 +244,12 @@ test("detail shows honest body states, first-public evidence, representative/lat
     ["unknown", "本站暂无正文"],
   ]) {
     await page.goto(`${origin}/items/${id}`);
-    await expect(page.getByRole("region", { name: "正文状态" })).toContainText(label!);
-    await expect(page.getByRole("link", { name: "打开来源原文", exact: true })).toHaveAttribute("href", summary.links.original);
-    await expect(page.getByText(id === "unknown" ? /本站公开 时间未记录/ : /本站公开.*2026-10-12/)).toBeVisible();
+    const state = page.getByRole("region", { name: "正文状态" });
+    await expect(state).toContainText(label!);
+    await expect(state.getByRole("link", { name: "打开原文", exact: true })).toHaveAttribute("href", summary.links.original);
+    // Said where it is known; what is not known is not mentioned.
+    if (id === "unknown") await expect(page.getByText(/本站公开|未记录/)).toHaveCount(0);
+    else await expect(page.getByText(/10月12日 .*本站公开/)).toBeVisible();
     // The one credited publisher is the source itself: its name is the credit and the link, said once (TASK-0587).
     await expect(page.getByText("来源署名：", { exact: false })).toHaveCount(0);
     await expect(page.getByRole("link", { name: source.name, exact: true }).first()).toHaveAttribute("href", summary.links.original);
@@ -325,7 +328,7 @@ test("followups distinguish errors, retry, empty results and one-sentence summar
       assert.deepEqual(rereads, [], "an unchanged version does not read the page again");
       await expect(page.getByRole("status").filter({ hasText: "暂时无法确认最新内容" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "加载最新", exact: true })).toHaveCount(0);
-      await expect(page.getByRole("heading", { name: "矿业历史报道", exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "矿业历史报道", exact: true, level: 1 })).toBeVisible();
     } finally {
       release();
       page.off("request", reread);
@@ -336,14 +339,17 @@ test("followups distinguish errors, retry, empty results and one-sentence summar
   await openReadyItem();
   phase = "followup error";
   await page.getByRole("heading", { name: "事件后续", exact: true }).scrollIntoViewIfNeeded();
-  await expect(page.getByText("事件进展暂时无法读取。", { exact: false })).toBeVisible();
+  await expect(page.getByText("事件后续没读出来。", { exact: false })).toBeVisible();
   await expect(page.getByText("暂无更多相关进展。", { exact: true })).toHaveCount(0);
   followups = "ready";
   phase = "retry followups";
-  await page.getByRole("button", { name: "重试进展" }).click();
+  await page.getByRole("button", { name: "重试" }).click();
   await expect(page.getByRole("link", { name: "真实后续标题" })).toBeVisible();
   await expect(page.getByText("这是后续的一句独立摘要。", { exact: true })).toBeVisible();
-  const sourceDate = page.getByRole("link", { name: "真实后续标题" }).locator("..").locator("time");
+  const sourceDate = page
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("link", { name: "真实后续标题" }) })
+    .locator("time");
   await expect(sourceDate).toHaveAttribute("datetime", "2020-01-02");
   await expect(sourceDate).not.toContainText("00:00");
   await expect(page.getByRole("link", { name: "同一事实重复稿" })).toHaveCount(0);

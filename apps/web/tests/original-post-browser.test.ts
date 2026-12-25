@@ -182,14 +182,14 @@ for (const width of [390, 1440])
       await expect(card.getByRole("button", { name: "查看大图：合成矿山一" })).toHaveCount(1);
       await expect(card.getByRole("link", { name: "媒体暂不可用，查看原帖" })).toHaveAttribute("href", "/items/post");
       await card.getByRole("button", { name: "查看大图：合成矿山一" }).click();
-      await expect(card.getByRole("dialog")).toBeVisible();
-      await expect(card.getByRole("dialog").locator("img")).toHaveAttribute("src", "/api/site/fixture-media/full.svg");
+      const viewer = page.getByRole("dialog", { name: "文章图片" });
+      await expect(viewer.getByRole("img", { name: "合成矿山一" })).toHaveJSProperty("src", new URL("/api/site/fixture-media/full.svg", origin).href);
       await page.keyboard.press("ArrowRight");
-      await expect(card.getByRole("dialog").locator("img")).toHaveAttribute("alt", "合成矿山二");
-      await expect(card.getByRole("dialog").locator("img")).toHaveJSProperty("src", new URL("/api/site/fixture-media/二.svg", origin).href);
-      await expect(card.getByRole("dialog").locator("img")).toHaveJSProperty("naturalWidth", 320);
+      const second = viewer.getByRole("img", { name: "合成矿山二" });
+      await expect(second).toHaveJSProperty("src", new URL("/api/site/fixture-media/二.svg", origin).href);
+      await expect(second).toHaveJSProperty("naturalWidth", 320);
       await page.keyboard.press("Escape");
-      await expect(card.getByRole("dialog")).not.toBeVisible();
+      await expect(viewer).toHaveCount(0);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
       await card.getByRole("link", { name: "原帖卡片", exact: true }).click();
@@ -197,7 +197,7 @@ for (const width of [390, 1440])
       await expect(page.locator("blockquote")).toHaveText(quoted.translation);
       await expect(page.getByText("译文尚不完整，完整内容请切换到原文。")).toBeVisible();
       await expect(page.getByRole("link", { name: "打开被引用的原帖" })).toHaveAttribute("href", "https://example.invalid/quoted");
-      await expect(page.getByText("中文内容由 AI 辅助生成或翻译", { exact: false })).toBeVisible();
+      await expect(page.getByText("导读和译文由 AI 辅助生成", { exact: false })).toBeVisible();
       await expect(page.getByRole("link", { name: "媒体暂不可用，打开原文查看", exact: true })).toHaveCount(2);
       await expect(page.getByRole("link", { name: "在原文播放视频" })).toHaveAttribute("href", "https://example.invalid/original-post");
       await page.getByRole("link", { name: "原文", exact: true }).click();

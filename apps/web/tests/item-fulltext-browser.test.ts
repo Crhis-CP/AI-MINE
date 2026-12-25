@@ -1,8 +1,8 @@
 // Run after `npm run build --workspace @amp/web`. The article page keeps the AI 导读 and adds the full original and its
 // full Chinese translation below it (TASK-0569; Owner 2026-11-07, DEC-78补充·新闻原文全文与中文译文), on the production
 // web server with a synthetic read-only API: 中文译文 by default, 原文 on its own address, the original while the
-// translation is being made (swapped in once made, TASK-0769), a Chinese original on its own, and the
-// copyright/translation note under every body.
+// translation is being made (offered to a reader once made, TASK-0769), a Chinese original on its own, and the
+// copyright/translation note at the end of every article.
 // Chinese and English interface, desktop and a 390px phone. No external network or accounts.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
@@ -21,7 +21,7 @@ let browser: Browser,
 const now = Date.now();
 const ago = (hours: number) => new Date(now - hours * 3_600_000).toISOString();
 const GUIDE = "合成导读：智利一座铜矿扩建获批，产能提高三成。";
-const NOTE = "中文为 AI 翻译，仅供参考，以原文为准；版权归原作者或来源所有。";
+const NOTE = "导读和译文由 AI 辅助生成，仅供参考，以原文为准；版权归原作者或来源所有。";
 const LONG_WORD = "Supercalifragilisticexpialidociouscopperconcentrate".repeat(3);
 
 const base = (id: string) => ({
@@ -213,11 +213,11 @@ test("the AI guide stays and the body below it offers 中文译文 and 原文 wi
       const guideBox = (await main.getByText(GUIDE).boundingBox())!;
       const bodyBox = (await body.boundingBox())!;
       assert.ok(guideBox.y < bodyBox.y, "the AI guide is above the body");
-      const note = body.locator("[data-body-notice]");
+      const note = page.locator("[data-body-notice]");
       await expect(note).toContainText("合成矿业媒体");
       await expect(note).toContainText("作者：Jane Example");
       await expect(note).toContainText(NOTE);
-      await expect(note.getByRole("link", { name: "查看原文" })).toHaveAttribute("href", "https://example.invalid/translated");
+      await expect(note.getByRole("link", { name: "打开原文" })).toHaveAttribute("href", "https://example.invalid/translated");
       assert.ok((await overflow(page)) <= 1, `no sideways scroll at ${width}px`);
 
       await tabs.getByText("原文", { exact: true }).click();
@@ -241,7 +241,7 @@ test("a pending translation shows the original with a note; a Chinese original s
     const body = page.locator("#article-body");
     await expect(body.locator("[data-translation-pending]")).toHaveText("中文译文生成中，先为你显示原文。");
     await expect(body.getByText(/PENDING ORIGINAL/)).toBeVisible();
-    await expect(body.locator("[data-body-notice]")).toContainText(NOTE);
+    await expect(page.locator("[data-body-notice]")).toContainText(NOTE);
     await expect(page.getByText("按来源许可，本站提供中文导读和原文链接。")).toHaveCount(0);
     await expect(page.getByText("正文正在补齐")).toHaveCount(0);
     assert.ok((await overflow(page)) <= 1);
@@ -252,16 +252,16 @@ test("a pending translation shows the original with a note; a Chinese original s
     await expect(native.getByText("正文 · 原文")).toBeVisible();
     await expect(native.getByText("中文译文")).toHaveCount(0);
     await expect(native.locator("[data-translation-pending]")).toHaveCount(0);
-    await expect(native.locator("[data-body-notice]")).toContainText("版权归原作者或来源所有。");
-    await expect(native.locator("[data-body-notice]")).not.toContainText("AI 翻译");
-    await expect(native.locator("[data-body-notice]")).not.toContainText("作者：");
+    await expect(page.locator("[data-body-notice]")).toContainText("版权归原作者或来源所有。");
+    await expect(page.locator("[data-body-notice]")).not.toContainText("译文");
+    await expect(page.locator("[data-body-notice]")).not.toContainText("作者：");
     assert.deepEqual(errors, []);
   } finally {
     await context.close();
   }
 });
 
-test("an untranslated item shows the original while its translation is made, then swaps it in, part and then whole", { timeout: 90000 }, async () => {
+test("a translation is shown at once to who has not begun to read, and offered to who has", { timeout: 90000 }, async () => {
   const { context, page, errors } = await open(390);
   try {
     await page.goto(`${origin}/items/demand`);
@@ -275,8 +275,14 @@ test("an untranslated item shows the original while its translation is made, the
     await expect(body.locator("[data-translation-pending]")).toHaveCount(0);
     await expect(body.getByText(/DEMAND ORIGINAL/)).toHaveCount(0);
     await expect(body.getByText("译文尚不完整，完整内容请切换到原文。")).toBeVisible();
+    // The reader is in the text now: it stays, and the whole of it is a press away.
+    await page.setViewportSize({ width: 390, height: 500 });
+    await body.locator(".prose").evaluate((text) => window.scrollTo(0, text.getBoundingClientRect().top + window.scrollY - 100));
     demand.stage = "complete";
-    await expect(body.getByText("按需译文第二段：产能提高三成。")).toBeVisible({ timeout: 25000 });
+    await expect(body.locator("[data-translation-pending]")).toContainText("译文补全了", { timeout: 25000 });
+    await expect(body.getByText("按需译文第二段：产能提高三成。")).toHaveCount(0);
+    await body.getByRole("button", { name: "看译文" }).click();
+    await expect(body.getByText("按需译文第二段：产能提高三成。")).toBeVisible();
     await expect(body.getByText("译文尚不完整，完整内容请切换到原文。")).toHaveCount(0);
     assert.ok(demand.reads > before, "the page read the item again");
     assert.deepEqual(errors, []);
@@ -290,12 +296,12 @@ test("the English interface names the tabs, the pending note and the copyright n
   try {
     await page.goto(`${origin}/en/items/translated`);
     const body = page.locator("#article-body");
-    await expect(body.getByText("Chinese translation")).toBeVisible();
-    await expect(body.locator("[data-body-notice]")).toContainText(
-      "The Chinese is an AI translation for reference only; the original prevails. Copyright belongs to the original author or source.",
+    await expect(body.getByRole("link", { name: "Chinese", exact: true })).toBeVisible();
+    await expect(page.locator("[data-body-notice]")).toContainText(
+      "Summaries and translations are written with AI help, for reference only; the original prevails. Copyright belongs to the original author or source.",
     );
-    await expect(body.locator("[data-body-notice]")).toContainText("Author: Jane Example");
-    await expect(body.locator("[data-body-notice]").getByRole("link", { name: "View the original" })).toBeVisible();
+    await expect(page.locator("[data-body-notice]")).toContainText("Author: Jane Example");
+    await expect(page.locator("[data-body-notice]").getByRole("link", { name: "Open the original" })).toBeVisible();
     await page.goto(`${origin}/en/items/pending`);
     await expect(page.locator("[data-translation-pending]")).toHaveText("The Chinese translation is being made; the original is shown for now.");
     assert.ok((await overflow(page)) <= 1);
@@ -339,8 +345,8 @@ test("a body that does not arrive offers a retry and the original link (TASK-067
     await page.route("**/api/site/items/translated?**", (route) => (fail ? route.fulfill({ status: 503, body: "{}" }) : route.continue()));
     await page.goto(`${origin}/items/translated`);
     const pending = page.locator('[data-body-pending="failed"]');
-    await expect(pending.getByText("正文暂时没有加载出来。")).toBeVisible();
-    await expect(pending.getByRole("link", { name: "打开来源原文" })).toHaveAttribute("href", "https://example.invalid/translated");
+    await expect(pending.getByText("正文没读出来。")).toBeVisible();
+    await expect(pending.getByRole("link", { name: "打开原文" })).toHaveAttribute("href", "https://example.invalid/translated");
     fail = false;
     await pending.getByRole("button", { name: "重试" }).click();
     await expect(page.locator("main").getByText("中文译文：扩建已获批准")).toBeVisible();

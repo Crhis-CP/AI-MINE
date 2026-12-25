@@ -1,8 +1,8 @@
 // The rewritten article page (TASK-0901) beside the old one: both production builds read the same answers
 // (fixtures/reader-item, made by tests/reader-item-fixtures.test.ts from the real reads) and one Chromium page opens
-// each article in both. The article column, the source facts and the editor's notes must read the same, the search
-// tags must be the same, and the text must arrive in the browser only (TASK-0673). The parts still to be rewritten
-// (the outline, sharing, the reading toolbar; TASK-0902/0903) are left out of the comparison and listed below.
+// each article in both. The new page must hold what the old one holds, line for line and link for link, but for the lines
+// it words in its own way (OWN, and the test after the comparison); the search tags must be the same, and the text must
+// arrive in the browser only (TASK-0673).
 // Run after `npm run build --workspace @amp/web`. Delete the comparison with the old page when the old reader goes.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -123,20 +123,47 @@ after(async () => {
   await new Promise<void>((resolve) => api.close(() => resolve()));
 });
 
-/** What a reader sees: the article column, the facts rail (with the outline) and the notes rail, and the phone toolbar. */
+/**
+ * Lines the two pages word in their own way: when a report came, where it is from and what is made with help, the way out
+ * to the original, a label on what has not been read, the other reading's name.
+ */
+const OWN = [
+  /^·$|^· |^(收录时间|collected)|^\d{4}-\d\d-\d\d \d\d:\d\d$|收录$|^Collected /,
+  /尚未确认|[Nn]ot confirmed|本站公开|Public (on this site|here since)/,
+  /^(来源|Source)[：:]|AI 辅助生成|AI assistance|AI help|AI 翻译，仅供参考|AI translation for reference|^(版权归|Copyright belongs)/,
+  /^(打开原文|打开来源原文|Open the original( source)?)$/,
+  /^(未读|Unread|内容有误？告诉我们|Something wrong\? Tell us)$/,
+  /^(可以先读导读|本站暂时没有可展示|Read the summary|There is no complete text)/,
+  /^Chinese( translation)?$/,
+];
+
+/** What a reader sees: the lines of the article column and where they lead, the outline, and the editor's notes. */
 async function readPage(page: Page) {
-  return page.evaluate(() => {
-    const text = (el: Element | null | undefined) => (el as HTMLElement | null)?.innerText.replace(/\s+/g, " ").trim() ?? null;
+  const seen = await page.evaluate(() => {
+    const lines = (el: Element | null | undefined) =>
+      ((el as HTMLElement | null)?.innerText ?? "")
+        .split("\n")
+        .map((line) => line.replace(/\s+/g, " ").trim())
+        .filter(Boolean);
+    const article = document.querySelector("article")!;
     const [left, right] = [...document.querySelectorAll("aside")].filter((el) => el.className.includes("hidden") && el.className.includes(":block"));
-    const sections = (rail: Element | undefined) => [...(rail?.querySelectorAll(":scope > div > section") ?? [])].map(text);
     return {
-      article: text(document.querySelector("article")),
-      facts: sections(left),
-      notes: sections(right),
-      bodyLink: (document.querySelector("article a[href^='https://news.example.org']") as HTMLAnchorElement | null)?.href ?? null,
-      toolbar: text(document.querySelector("nav.fixed")),
+      lines: lines(article),
+      title: lines(article.querySelector("h1")),
+      body: lines(article.querySelector(".prose")),
+      links: [...new Set([...article.querySelectorAll("a[href]")].map((a) => a.getAttribute("href")!))].sort(),
+      outline: [...(left?.querySelectorAll("a[href^='#']") ?? [])].map((a) => lines(a).join(" ")),
+      notes: lines(right?.querySelector("p")),
     };
   });
+  return {
+    ...seen,
+    // Which stands first, a report's title or its source, is each page's own.
+    lines: seen.lines
+      .map((line) => line.replace(/^· | · (?:.* 收录|(?:收录|Collected) .*|原文时间尚未确认|Original time not confirmed)$/, ""))
+      .filter((line) => !OWN.some((own) => own.test(line)))
+      .sort(),
+  };
 }
 
 /** The tools a reader opens: the share menu on wide screens; the phone's more-actions and outline sheets. */
@@ -147,20 +174,20 @@ async function readTools(page: Page, width: number) {
     await dialog.waitFor();
     opened[name] = (await dialog.innerText()).replace(/\s+/g, " ").trim();
     await page.keyboard.press("Escape");
-    await dialog.waitFor({ state: "detached" }).catch(() => page.locator("dialog[open]").waitFor({ state: "hidden" }));
+    await dialog.waitFor({ state: "detached" });
   };
   if (width >= 1024) {
-    const menu = page.locator("aside [aria-haspopup=menu]").first();
-    await menu.click();
+    await page.locator("aside [aria-haspopup=menu]").first().click();
     opened.menu = (await page.locator("[role=menu]").first().innerText()).replace(/\s+/g, " ").trim();
     await page.keyboard.press("Escape");
     await page.locator("[role=menu]").waitFor({ state: "detached" });
-    opened.face = await page.locator("aside button[aria-pressed]").last().getAttribute("aria-label");
+    const face = page.locator("aside").getByRole("button", { name: /^(正文用宋体|Serif text)$/ });
+    opened.face = (await face.count()) ? await face.getAttribute("aria-pressed") : null;
     return opened;
   }
   await page.locator("[data-phone-bar] button").last().click();
   await sheet("actions");
-  const outline = page.locator("nav.fixed button", { hasText: /^(目录|Contents)$/ });
+  const outline = page.getByRole("button", { name: /^(目录|Contents)$/ });
   if (await outline.count()) {
     await page.evaluate(() => window.scrollTo(0, 0));
     await outline.click();
@@ -203,7 +230,7 @@ const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQ
 
 const ADDRESSES = CASES.flatMap((id) => [`/items/${id}`, `/items/${id}/original`, `/en/items/${id}`]);
 
-test("every article reads the same in the rewrite as on the old page, in both languages and both readings", { timeout: 180_000 }, async (t) => {
+test("every article holds in the rewrite what the old page holds, in both languages and both readings", { timeout: 180_000 }, async (t) => {
   // Wide screens show both rails; phones show the lines the rails hold on wide screens inside the column instead.
   for (const width of [1600, 390]) await compareAt(t, width);
 });
@@ -220,20 +247,61 @@ async function compareAt(t: { after: (fn: () => Promise<void>) => void }, width:
   page.on("pageerror", (error) => errors.push(error.message));
   for (const address of ADDRESSES) {
     await open(page, `${webs.old.origin}${address}`);
-    const old = { ...(await readPage(page)), tools: await readTools(page, width) };
+    const old = await readPage(page);
+    const oldTools = await readTools(page, width);
     await open(page, `${webs.new.origin}${address}`);
-    const rewritten = { ...(await readPage(page)), tools: await readTools(page, width) };
-    // The old English page labels the source date in Chinese (its label skips the phrase book); the rewrite says Published.
-    if (address.startsWith("/en/")) old.facts = old.facts.map((line) => line?.replace(/^Source (.*?) 发布时间/, "Source $1 Published") ?? null);
+    const rewritten = await readPage(page);
+    const tools = await readTools(page, width);
+    // The report that is open is no link to itself.
+    const self = `${address.replace(/\/original$/, "")}`;
+    if (!rewritten.links.includes(self)) old.links = old.links.filter((href) => href !== self);
     assert.deepEqual(rewritten, old, `${address} at ${width}px`);
-    // The tools were opened and read, not skipped: the share entries, and the outline of the long pieces.
-    assert.match((width >= 1024 ? rewritten.tools.menu : rewritten.tools.actions) ?? "", /分享链接|Share link/, address);
-    if (width < 1024 && /fx-(translated|pending)/.test(address)) assert.ok(rewritten.tools.outline, address);
+    if (width < 1024) assert.equal(tools.outline, oldTools.outline, `${address} outline`);
+    if (width < 1024 && /fx-(translated|pending)/.test(address)) assert.ok(tools.outline, address);
+    const english = address.startsWith("/en/");
+    assert.match((width >= 1024 ? tools.menu : tools.actions) ?? "", english ? /Copy link.*Share image/ : /复制链接.*分享图片/, address);
+    if (width >= 1024) assert.equal(tools.face, rewritten.body.length ? "false" : null, `${address} reading face`);
     if (width === 390) continue;
     assert.deepEqual(await headOf(`${webs.new.origin}${address}`), await headOf(`${webs.old.origin}${address}`), `${address} head`);
   }
   assert.deepEqual(errors, []);
 }
+
+test("the head says who and when, and one block at the end whose it is, what was made with help and where to turn", async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const said = async (address: string) => {
+    await open(page, `${webs.new.origin}${address}`);
+    assert.doesNotMatch(await page.locator("article").innerText(), /未确认|未记录|[Nn]ot (confirmed|recorded)/, address);
+    const notice = page.locator("[data-body-notice]");
+    assert.equal(await notice.count(), 1, address);
+    // A day long past is said with its year.
+    const lines = (text: string) =>
+      text
+        .replaceAll(/2026年|(?<=Dec \d+), 2026/g, "")
+        .split("\n")
+        .filter(Boolean);
+    return {
+      head: lines(await page.locator("article h1").evaluate((h1) => (h1.previousElementSibling as HTMLElement).innerText)).slice(0, 3),
+      notice: lines(await notice.innerText()),
+      original: await notice.getByRole("link").first().getAttribute("href"),
+    };
+  };
+  assert.deepEqual(await said("/items/fx-translated"), {
+    head: ["矿业周刊", "Jane Roe", "12月1日 10:30 收录"],
+    notice: [
+      "来源：矿业周刊（news.example.org） · 作者：Jane Roe · 12月1日 11:30 本站公开",
+      "导读和译文由 AI 辅助生成，并经人工修订，仅供参考，以原文为准；版权归原作者或来源所有。",
+      "打开原文",
+      "内容有误？告诉我们",
+    ],
+    original: "https://news.example.org/fx-translated",
+  });
+  assert.deepEqual((await said("/en/items/fx-chinese")).notice.slice(0, 2), [
+    "Source: 矿业周刊 (news.example.org) · Author: 记者乙 · Public here since Dec 3, 10:00",
+    "The summary is written with AI help; the original prevails. Copyright belongs to the original author or source.",
+  ]);
+  await page.close();
+});
 
 test("the server HTML has the title and guide but never the text; the browser reads the text from the site", async () => {
   for (const id of ["fx-translated", "fx-chinese"]) {
