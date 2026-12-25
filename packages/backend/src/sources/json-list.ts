@@ -5,16 +5,7 @@ import { staticLiteralJson } from "./static-literal.ts";
 import { credential } from "../config.ts";
 import { crawlFetch as guardedFetch } from "../acquisition/crawl.ts";
 import { collapseWhitespace, stripTags } from "../lib/text.ts";
-import {
-  conditionalListingHeaders,
-  FetchError,
-  listingNotModified,
-  listingValidator,
-  type Candidate,
-  type ConditionalListing,
-  type ListingValidator,
-  type SourceRow,
-} from "./types.ts";
+import { conditionalRead, FetchError, type Candidate, type ConditionalListing, type ListingValidator, type SourceRow } from "./types.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { observeSourceDate, previewSourceDate } from "./date-extraction.ts";
 import { feedPublishedAt } from "./published-at.ts";
@@ -184,23 +175,17 @@ export async function fetchJsonListConditional(source: SourceRow, previous: List
     const token = credential("collectors", "GITHUB_TOKEN");
     if (token) headers.authorization = `Bearer ${token}`;
   }
-  const method = c.method ?? "GET",
-    configHash = sha256(stableJson(c)),
-    usable = method === "GET" && previous?.configHash === configHash ? previous : null;
-  const read = (validators: ListingValidator | null) =>
+  const method = c.method ?? "GET";
+  const { res, validator, notModified } = await conditionalRead(method === "GET" ? previous : null, sha256(stableJson(c)), (validators) =>
     guardedFetch(url, {
       retryDropped: true,
       method,
-      headers: c.bodyJson ? { ...headers, "content-type": "application/json" } : { ...headers, ...conditionalListingHeaders(validators) },
+      headers: c.bodyJson ? { ...headers, "content-type": "application/json" } : { ...headers, ...validators },
       body: c.bodyJson ? JSON.stringify(c.bodyJson) : undefined,
       timeoutMs: 25_000,
-    });
-  let res = await read(usable);
-  // A redirect may have changed destinations, whose validators are unrelated to the old ones.
-  if (res.status === 304 && usable && res.url !== usable.responseUrl) res = await read(null);
-  const validator = listingValidator(configHash, res, usable);
-  if (listingNotModified(res, usable)) return { candidates: [], validator, notModified: true };
-  if (res.status !== 200) throw new FetchError(`HTTP ${res.status}`, res.status);
+    }),
+  );
+  if (notModified) return { candidates: [], validator, notModified };
   observedAt = res.fetchedAt ?? observedAt;
   return { candidates: jsonListDocument(res.text(), source, observedAt).candidates, validator, notModified: false };
 }
