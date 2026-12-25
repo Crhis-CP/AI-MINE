@@ -32,7 +32,9 @@ export function databaseTools(name: string, directory: string): string {
 
 if (import.meta.main) {
   const name = "amp-ci-db";
-  const started = spawnSync("docker", databaseContainer(name, 5432, ["--detach"]), { stdio: "inherit" });
+  // The tests copy a database of their own from this one, so it is there from the start.
+  const database = new URL(process.env.VERIFY_DATABASE_URL!).pathname.slice(1);
+  const started = spawnSync("docker", databaseContainer(name, 5432, ["--detach", "--env", `POSTGRES_DB=${database}`]), { stdio: "inherit" });
   if (started.status !== 0) process.exit(started.status ?? 1);
   // On its first start the image runs a temporary server on the socket only, so an answer over TCP is the real one.
   for (let second = 0; second < 120; second++) {
