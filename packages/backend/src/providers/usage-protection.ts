@@ -47,18 +47,24 @@ export async function usageConfiguration(db: Db = sql) {
   const parsed = UsageConfigRecord.safeParse({ ...row, effective_at: row.effective_at.toISOString() });
   return parsed.success ? parsed.data : null;
 }
+let template: UsageConfig | undefined;
+/** The configuration that ships with the program; null when it cannot be read, and then the next caller tries again. */
+async function usageTemplate(): Promise<UsageConfig | null> {
+  try {
+    template ??= UsageProtectionConfig.parse(JSON.parse(await readFile(path.join(REPO_ROOT, "industry/usage-controls.json"), "utf8")));
+    return template;
+  } catch {
+    return null;
+  }
+}
 /**
  * Writes the controlled initial version once when the table is empty.
  * An existing version, including one a person changed later, is left as it is.
  * A role that cannot write leaves the gate closed; it does not invent another threshold.
  */
 export async function installInitialUsageControl(db: Db = sql): Promise<"installed" | "present" | "unavailable"> {
-  let config: UsageConfig;
-  try {
-    config = UsageProtectionConfig.parse(JSON.parse(await readFile(path.join(REPO_ROOT, "industry/usage-controls.json"), "utf8")));
-  } catch {
-    return "unavailable";
-  }
+  const config = await usageTemplate();
+  if (!config) return "unavailable";
   try {
     const install = async (tx: Db) => {
       await usageLock(tx);
@@ -84,15 +90,15 @@ export async function usageEvent(
 ) {
   await db`INSERT INTO ai.usage_protection_events(id,kind,lane,capability,payload) VALUES(${id},${kind},${lane},${capability},${db.json(payload as never)}) ON CONFLICT(id) DO NOTHING`;
 }
-async function usageBreakerRecord(db: Db, id: string) {
-  const [row] =
-    await db`SELECT id,revision,scope,trigger,state,window_key,config_version,current,threshold,warning_at,opened_at,created_at,recovered_at,recovered_by,recovery_reason,receipt_ids FROM ai.usage_breakers WHERE id=${id}`;
-  if (!row) throw new Error("熔断记录不存在");
-  return UsageBreaker.parse({
+const BREAKER_COLUMNS =
+  "id,revision,scope,trigger,state,window_key,config_version,current,threshold,warning_at,opened_at,created_at,recovered_at,recovered_by,recovery_reason,receipt_ids".split(
+    ",",
+  );
+const breakerRecord = (row: Record<string, unknown>) =>
+  UsageBreaker.parse({
     ...row,
-    ...Object.fromEntries(["warning_at", "opened_at", "created_at", "recovered_at"].map((k) => [k, row[k]?.toISOString() ?? null])),
+    ...Object.fromEntries(["warning_at", "opened_at", "created_at", "recovered_at"].map((k) => [k, (row[k] as Date | null)?.toISOString() ?? null])),
   });
-}
 async function raise(
   db: Db,
   scope: Scope,
@@ -113,9 +119,10 @@ async function raise(
     return;
   }
   const id = `brk_${newUuid()}`;
-  await db`INSERT INTO ai.usage_breakers(id,scope_key,scope,trigger,state,window_key,config_version,current,threshold,warning_at,created_at,receipt_ids)
-    VALUES(${id},${key},${db.json(scope)},${trigger},'warning',${window},${configVersion},${db.json(current)},${db.json(threshold)},${now},${now},${receipts})`;
-  const record = await usageBreakerRecord(db, id);
+  const [row] =
+    await db`INSERT INTO ai.usage_breakers(id,scope_key,scope,trigger,state,window_key,config_version,current,threshold,warning_at,created_at,receipt_ids)
+    VALUES(${id},${key},${db.json(scope)},${trigger},'warning',${window},${configVersion},${db.json(current)},${db.json(threshold)},${now},${now},${receipts}) RETURNING ${db(BREAKER_COLUMNS)}`;
+  const record = breakerRecord(row!);
   await usageEvent(db, `${id}:warning`, "warning", record, scope.lane, scope.capability);
 }
 
@@ -315,18 +322,10 @@ async function evaluateDaily(db: Db, configuration: Configuration, now: Date) {
     covered += BigInt(g.amount);
   }
 }
-let repoReminder: Promise<string | null> | undefined;
-/** The monthly reminder line in the repository template; a stored configuration from before TASK-0605 has none. */
-function defaultReminderMicros() {
-  repoReminder ??= readFile(path.join(REPO_ROOT, "industry/usage-controls.json"), "utf8")
-    .then((text) => UsageProtectionConfig.parse(JSON.parse(text)).usage_notice.reminder_micros ?? null)
-    .catch(() => null);
-  return repoReminder;
-}
 async function evaluateNotices(db: Db, configuration: Configuration, now: Date) {
   const month = beijingDate(now).slice(0, 7),
     step = BigInt(configuration.config.usage_notice.step_micros),
-    reminder = BigInt(configuration.config.usage_notice.reminder_micros ?? (await defaultReminderMicros()) ?? "0");
+    reminder = BigInt(configuration.config.usage_notice.reminder_micros ?? (await usageTemplate())?.usage_notice.reminder_micros ?? "0");
   const [total] = await db<{ amount: string }[]>`SELECT (settled_micros+unknown_micros)::text AS amount FROM ai.usage_sums WHERE kind='month' AND key=${month}`;
   const amount = BigInt(total?.amount ?? "0");
   const [prior] = await db<
@@ -629,28 +628,17 @@ export async function readUsageProtection(db: Db = sql) {
   const [configuration, prices, breakers, events] = await Promise.all([
     usageConfiguration(db),
     db<{ id: string; version: number; price: unknown; updated_at: Date }[]>`SELECT id,version,price,updated_at FROM ai.usage_prices ORDER BY id`,
-    db<
-      { id: string }[]
-    >`SELECT id FROM ai.usage_breakers WHERE state='open' OR id IN (SELECT id FROM ai.usage_breakers ORDER BY created_at DESC LIMIT 200) ORDER BY created_at DESC`,
-
+    db`SELECT ${db(BREAKER_COLUMNS)} FROM ai.usage_breakers WHERE state='open' OR id IN (SELECT id FROM ai.usage_breakers ORDER BY created_at DESC LIMIT 200) ORDER BY created_at DESC`,
     db`SELECT id,kind,lane,payload,created_at,delivery_status,sent_at FROM ai.usage_protection_events ORDER BY created_at DESC LIMIT 200`,
   ]);
   const missing = !configuration ? ["费用保护配置尚未安装"] : (await usageCoverageGap(db, configuration, new Date())) ? ["存在未纳入费用保护的历史回执"] : [];
-  const records = await Promise.all(breakers.map((r) => usageBreakerRecord(db, r.id)));
-  let initial_config: UsageConfig | null = null;
-  try {
-    initial_config = UsageProtectionConfig.parse(JSON.parse(await readFile(path.join(REPO_ROOT, "industry/usage-controls.json"), "utf8")));
-  } catch {
-    /* Missing template never installs defaults or opens the paid gate. */
-  }
-
   return UsageProtectionOverview.parse({
-    initial_config,
+    initial_config: await usageTemplate(),
     as_of: new Date().toISOString(),
     indicators: configuration && !missing.length ? await currentUsageIndicators(db, configuration, new Date()) : [],
     configuration,
     prices: prices.map((r) => UsagePriceRecord.parse({ ...r, updated_at: r.updated_at.toISOString() })),
-    breakers: records,
+    breakers: breakers.map(breakerRecord),
     events: events.map((r) => UsageProtectionEvent.parse({ ...r, created_at: r.created_at.toISOString(), sent_at: r.sent_at?.toISOString() ?? null })),
     missing,
   });
