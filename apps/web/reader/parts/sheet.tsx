@@ -21,12 +21,14 @@ const SLIDE = 300;
 
 /** Moves `el` to a look: from the one it has at this moment when it is on its way or in a hand, or else from `start`. */
 function moveTo(el: HTMLElement, to: Keyframe, start: Keyframe, duration: number, easing = EASE): Animation {
-  const held = el.getAnimations().length > 0 || !!el.style.transform || !!el.style.opacity;
-  const { transform, opacity } = getComputedStyle(el);
+  // Where it has got to is asked only when it is under way: asking makes the whole page be laid out there and then.
+  const under = el.getAnimations().length > 0 || el.style.transform || el.style.opacity;
+  const { transform, opacity } = under ? getComputedStyle(el) : { transform: "", opacity: "" };
+  const from = under ? { transform, opacity } : start;
   for (const running of el.getAnimations()) running.cancel();
   el.style.transform = "";
   el.style.opacity = "";
-  return el.animate([held ? { transform, opacity } : start, to], { duration: still() ? 0 : duration, easing, fill: to === SHOWN ? "backwards" : "forwards" });
+  return el.animate([from, to], { duration: still() ? 0 : duration, easing, fill: to === SHOWN ? "backwards" : "forwards" });
 }
 
 /**
@@ -43,8 +45,9 @@ export function useModal(open: boolean, play: (coming: boolean) => Animation, cl
     // It may still be on its way out.
     el.removeAttribute("open");
     el.inert = false;
-    el.showModal();
+    // First, so that the page is laid out once for both.
     const letGo = holdPage();
+    el.showModal();
     const gone = addLayer(() => act.current.close());
     act.current.play(true);
     return () => {
@@ -95,15 +98,11 @@ export function Sheet({
       const el = panel.current!;
       const hidden = phone ? { transform: "translateY(100%)", opacity: 1 } : { transform: "scale(0.96)", opacity: 0 };
       drag.current = null;
-      const left = el.offsetHeight - new DOMMatrixReadOnly(getComputedStyle(el).transform).m42;
-      const time = coming
-        ? phone
-          ? TIME.sheet
-          : TIME.move
-        : thrown.current > 0
-          ? Math.max(120, Math.min(LEAVE, (FIRST_STEP * left) / thrown.current))
-          : LEAVE;
+      const speed = thrown.current;
       thrown.current = 0;
+      const left = () => el.offsetHeight - new DOMMatrixReadOnly(getComputedStyle(el).transform).m42;
+      const leave = speed > 0 ? Math.max(120, Math.min(LEAVE, (FIRST_STEP * left()) / speed)) : LEAVE;
+      const time = coming ? (phone ? TIME.sheet : TIME.move) : leave;
       if (coming) moveTo(shade.current!, SHOWN, CLEAR, time);
       else moveTo(shade.current!, CLEAR, SHOWN, time);
       return coming ? moveTo(el, SHOWN, hidden, time) : moveTo(el, hidden, SHOWN, time);

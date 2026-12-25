@@ -1,7 +1,7 @@
 // From page to page: the bars stay where they are and what is between them comes in anew. Deeper into the site, or back
 // out of it, it comes a little from the side on a phone. It is on the page from its first moment, so a reader in a hurry
 // is never held up by it: only its look arrives, not the page.
-import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import { Component, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigationType } from "react-router";
 import { basePath } from "../i18n/locale.ts";
 import { appear, EASE, still, TIME } from "./motion.ts";
@@ -34,6 +34,22 @@ export function blocks(el: Element, bars = false): Element[] {
 let drawn = "";
 /** Whether the page of this address is on the screen already, and not just being put there. */
 export const isDrawn = (pathname: string): boolean => pathname === drawn;
+
+/**
+ * Around the pages; `page` tells one kind from another. A page that goes takes the focus of the link pressed in it along,
+ * and the browser would lay out the half-changed page for that alone. While the old page is still whole it costs nothing.
+ */
+export class LeavesFocus extends Component<{ page: string | undefined; children: ReactNode }> {
+  override getSnapshotBeforeUpdate(before: { page: string | undefined }) {
+    const held = document.activeElement;
+    if (before.page !== this.props.page && held instanceof HTMLElement && held.closest("main")) held.blur();
+    return null;
+  }
+  override componentDidUpdate() {}
+  override render() {
+    return this.props.children;
+  }
+}
 
 /**
  * Put on the element the pages stand in. Notes the way on the document as well (`data-way`), for what is drawn only the
