@@ -257,7 +257,7 @@ export function SearchPanel({ register }: { register: (open: OpenSearch | null) 
         {failed && !more && (
           <p role="status" className="rise-in mt-5 flex flex-wrap items-center gap-x-3 text-[15px] leading-[22px] text-ink-3">
             {words.suggestionsFailed}
-            <button type="button" className={`${TEXT_BUTTON} disabled:opacity-50`} disabled={reading} onClick={read}>
+            <button type="button" className={`${TEXT_BUTTON} waiting`} data-waiting={reading} disabled={reading} onClick={read}>
               {general.retry}
             </button>
           </p>

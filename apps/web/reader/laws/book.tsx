@@ -2,7 +2,8 @@
 // changed among them within a year; searched, the single rules that answer.
 import type { LawSetCard, V3LawRuleSets } from "@amp/contracts/http/laws";
 import { IntentLink } from "../parts/link.tsx";
-import { ROW_CARD, ROWS, Said } from "../parts/list.tsx";
+import { ROW_CARD, ROWS } from "../parts/list.tsx";
+import { Said } from "../parts/said.tsx";
 import { useMore } from "../parts/more.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { type LawFilters, rulePath, ruleSetPath } from "./address.ts";

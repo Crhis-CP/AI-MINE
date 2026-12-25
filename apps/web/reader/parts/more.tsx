@@ -55,10 +55,14 @@ export function useMore<T extends HTMLElement>({
   const fold = () => {
     const el = button.current!;
     const { top } = el.getBoundingClientRect();
+    const [was, before] = [window.scrollY, list.current?.offsetHeight ?? 0];
     flushSync(() => setAsked(first));
-    // The button stays under the finger; what is above it is the beginning of the list again.
+    // The button stays under the finger, and what is above it is the beginning of the list again. At the top of the page
+    // there is nowhere to go: the rows stay where they are and the room under them closes.
     window.scrollBy({ top: el.getBoundingClientRect().top - top, behavior: "instant" });
-    if (list.current) appear(list.current);
+    if (!list.current) return;
+    if (window.scrollY !== was) appear(list.current);
+    else openTo(list.current, before, list.current.offsetHeight, TIME.leave);
   };
   return {
     list,

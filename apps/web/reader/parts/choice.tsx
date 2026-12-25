@@ -33,7 +33,7 @@ export function Choice<T extends string>({
         >
           {value === key && <Glide id={name} className={`${THUMB} inset-0`} />}
           <input type="radio" name={name} className="sr-only" checked={value === key} onChange={() => onChange(key)} />
-          <span className="relative">{text}</span>
+          <span className="relative z-[1]">{text}</span>
         </label>
       ))}
     </fieldset>

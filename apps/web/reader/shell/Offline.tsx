@@ -40,13 +40,21 @@ export function useRetrying(missing: boolean, act: () => void): void {
   }, [missing]);
 }
 
-/** Reads the page again by itself while `missing`. */
-export function useMending(missing: boolean): { busy: boolean; again: () => void } {
+/**
+ * Reads the page again by itself while `missing`, and when the reader says so: then it is `busy`, and `vain` counts how
+ * often that has not helped, because what is still there looks as if nothing had been done.
+ */
+export function useMending(missing: boolean): { busy: boolean; vain: number; again: () => void } {
   const { state, revalidate } = useRevalidator();
-  const again = () => void revalidate();
+  const [own, setOwn] = useState({ busy: false, vain: 0 });
   // One that is still on its way, however slow, is not called off for the next.
-  useRetrying(missing && state === "idle", again);
-  return { busy: state === "loading", again };
+  useRetrying(missing && state === "idle", () => void revalidate());
+  const again = () => {
+    setOwn(({ vain }) => ({ busy: true, vain }));
+    const done = () => setOwn(({ vain }) => ({ busy: false, vain: vain + 1 }));
+    revalidate().then(done, done);
+  };
+  return { ...own, again };
 }
 
 /** Whether `error` is a request that never reached the site, as each browser words it; the site itself is not to blame. */
@@ -74,13 +82,13 @@ export function OfflineNotice(): null {
     if (!offline) setPressed(0);
   }, [offline]);
   const unanswered = useUnanswered();
-  const { again } = useMending(unanswered);
+  const { vain, again } = useMending(unanswered);
   // It is said for as long as it lasts.
   useStanding(
     offline
       ? { text: pressed ? words.offlinePressed : words.offline, alert: true, turn: pressed }
       : unanswered
-        ? { text: words.kept, alert: true, action: { label: words.retry, act: again } }
+        ? { text: words.kept, alert: true, turn: vain && vain + 1, action: { label: words.retry, act: again } }
         : null,
   );
   return null;

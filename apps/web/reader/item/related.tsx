@@ -3,23 +3,23 @@
 // public v3 lists (TASK-0798).
 import { useEffect, useRef, useState } from "react";
 import type { z } from "zod";
-import type { V3GroupReports, V3ItemDetail, V3StoryFollowups } from "@amp/contracts/http/v3";
+import type { V3ItemDetail, V3StoryFollowups } from "@amp/contracts/http/v3";
 import { newsSourceDate, shortSourceName } from "../../app/lib/format.ts";
 import { apiFetch } from "../../app/lib/http.ts";
-import { markRead, useReadSet } from "../../app/lib/local-state.ts";
+import { useReadSet } from "../../app/lib/local-state.ts";
 import { fill, type Locale, localizedPath } from "../i18n/locale.ts";
 import { grow, still, TIME } from "../lib/motion.ts";
 import { type V3Shapes, v3Shapes } from "../lib/shapes.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { IntentLink, Link } from "../parts/link.tsx";
 import { Collapse, Settle } from "../parts/motion.tsx";
+import { OtherReport, type Report } from "../parts/other-report.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { useRetrying } from "../shell/Offline.tsx";
 import { dayOf, momentOf } from "./when.ts";
 import type { ItemWords } from "./words.ts";
 
 type Item = Omit<z.infer<typeof V3ItemDetail>, "content_version" | "generated_at">;
-type Report = z.infer<typeof V3GroupReports>["reports"][number];
 type Followup = z.infer<typeof V3StoryFollowups>["items"][number];
 type Shown = { item: Item; words: ItemWords; locale: Locale };
 
@@ -114,7 +114,8 @@ export function GroupSources({ item, words, locale }: Shown) {
   if (!group || group.report_count <= 1) return null;
   const path = `/api/v3/${report ? "report-groups" : "facts"}/${encodeURIComponent(group.id)}/reports`;
   const { additional_source_count: outlets, report_count: count } = group;
-  const label = outlets > 0 ? fill(words.moreSources, { count: outlets }) : fill(words.reports, { count });
+  const others = outlets === 1 ? words.oneMoreSource : fill(words.moreSources, { count: outlets });
+  const label = outlets > 0 ? others : fill(words.reports, { count });
   return (
     <OtherReports
       key={path}
@@ -184,28 +185,7 @@ function OtherReports({
             {reports ? (
               <ul ref={box} className="fade-in divide-y divide-line-soft">
                 {reports.map((other) => (
-                  <li key={other.id} className="flex items-center gap-1">
-                    <Link
-                      to={localizedPath(`/items/${other.id}`, locale)}
-                      onClick={() => markRead(other.id)}
-                      className={`min-w-0 flex-1 py-2.5 text-[15px] leading-[22px] hover:text-accent ${readSet.has(other.id) ? "text-ink-3" : "text-ink"}`}
-                    >
-                      <span lang={locale === "en" ? "zh-CN" : undefined}>{other.title}</span>
-                      <span className="block text-[13px] leading-[18px] text-ink-4">
-                        {shortSourceName(other.publisher.name)}
-                        {readSet.has(other.id) && ` · ${words.read}`}
-                      </span>
-                    </Link>
-                    <a
-                      href={other.original_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={words.openOriginal}
-                      className="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-ink-4 hover:text-accent"
-                    >
-                      <Icon name="external" size={16} />
-                    </a>
-                  </li>
+                  <OtherReport key={other.id} report={other} read={readSet.has(other.id)} words={words} locale={locale} />
                 ))}
               </ul>
             ) : (

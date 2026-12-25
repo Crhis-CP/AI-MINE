@@ -136,7 +136,7 @@ export function PillTabs({
             const inner = (
               <>
                 {on && <Glide id={layoutId} className={`${THUMB} ${size === "lg" ? "inset-[3px]" : "inset-0"}`} />}
-                <span className="relative inline-flex items-center gap-1">{t.label}</span>
+                <span className="relative z-[1] inline-flex items-center gap-1">{t.label}</span>
               </>
             );
             const to = "to" in t && localizedPath(t.to, locale);

@@ -4,7 +4,7 @@
 // until a link puts them in the page's language.
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { type NavigateOptions, useLocation, useNavigate, useNavigationType } from "react-router";
-import { CATEGORY_LABELS } from "@amp/industry/taxonomy";
+import { MINING_CATEGORY_LABELS } from "@amp/industry/mining-taxonomy";
 import type { schemas as publicSchemas } from "@amp/contracts/http/public";
 import { CATEGORY_KEYS, type CategoryFilterKey, canonicalCategoryFilter } from "@amp/contracts/taxonomy";
 import { isValidDate } from "@amp/contracts/time";
@@ -37,7 +37,7 @@ type Choice = z.infer<typeof publicSchemas.PolicyJurisdictionList>[number];
 type Facets = { sources: Array<{ id: string; name: string; count: number }>; minerals: string[] };
 type Patch = Record<string, string | null>;
 
-export const categoryOf = (key: string, locale: Locale) => categoryName(key, (CATEGORY_LABELS as Record<string, string>)[key] ?? key, locale);
+export const categoryOf = (key: string, locale: Locale) => categoryName(key, (MINING_CATEGORY_LABELS as Record<string, string>)[key] ?? key, locale);
 
 // ── The country list: read once per tab and shared by every control (after hydration only; not in the HTML).
 
@@ -149,7 +149,7 @@ function CountriesFailed({ words, locale }: { words: FeedWords; locale: Locale }
   return (
     <span className="fade-in inline-flex flex-wrap items-center gap-x-3 text-[15px] leading-[22px] text-ink-3">
       {words.countriesFailed}
-      <button type="button" onClick={again} disabled={busy} className={`${TEXT_BUTTON} disabled:opacity-50`}>
+      <button type="button" onClick={again} disabled={busy} data-waiting={busy} className={`${TEXT_BUTTON} waiting`}>
         {wordsFor(locale).retry}
       </button>
     </span>
@@ -528,7 +528,7 @@ export function FeedBar({
       <ListBar
         locale={locale}
         words={wordsFor(locale)}
-        leading={query && <BackButton to={hrefWith("/all", params, { q: null, tab: null, search: null })} name={words.back} className="!ml-0" />}
+        leading={query && <BackButton to={hrefWith("/all", params, { q: null, tab: null, search: null })} name={words.back} />}
         center={
           query ? (
             <button

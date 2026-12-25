@@ -82,7 +82,7 @@ function HeaderSearch({ locale, words }: { locale: Locale; words: Words }) {
     const slash = (event: KeyboardEvent) => {
       const at = event.target as HTMLElement;
       if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || at.isContentEditable || at.closest("input, textarea, select, dialog")) return;
-      if (!field.current?.checkVisibility()) return;
+      if (!field.current?.getClientRects().length) return;
       event.preventDefault();
       field.current.focus();
       field.current.select();

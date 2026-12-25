@@ -96,7 +96,9 @@ export function ListBar({
       className={`sticky top-0 z-40 -mx-4 bg-bg/85 px-4 backdrop-blur-xl backdrop-saturate-150 transition-shadow lg:hidden ${scrolled ? "shadow-[0_1px_0_var(--line-soft)]" : ""}`}
     >
       <div className="-mx-2.5 flex h-12 items-center">
-        <div className="flex shrink-0 items-center">{leading || <HomeMark locale={locale} words={words} className="flex h-11 items-center px-2.5" />}</div>
+        <div className="flex shrink-0 items-center">
+          {leading ? <span className="pl-2.5">{leading}</span> : <HomeMark locale={locale} words={words} className="flex h-11 items-center px-2.5" />}
+        </div>
         <div className="flex min-w-0 flex-1 items-center">{center}</div>
         <div className="flex shrink-0 items-center">
           {actions}

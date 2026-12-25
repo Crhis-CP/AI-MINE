@@ -1,7 +1,6 @@
 // The reading page's words in both interface languages (TASK-0901). Where a line is the old page's, its English is the
 // old phrase book's (app/i18n/phrases.ts); apps/web/tests/reader-item-copy.test.ts holds the two together.
-import { JURISDICTIONS } from "@amp/industry/jurisdictions";
-import { CATEGORY_LABELS } from "@amp/industry/taxonomy";
+import { MINING_CATEGORY_LABELS } from "@amp/industry/mining-taxonomy";
 import type { Locale } from "../i18n/locale.ts";
 import { countryName } from "../lib/countries.ts";
 
@@ -78,6 +77,7 @@ const ZH = {
   credit: "来源署名：",
   relatedStories: "相关事件",
   moreSources: "另有 {count} 家信源报道",
+  oneMoreSource: "另有 1 家信源报道",
   reports: "{count} 篇报道",
   read: "已读",
   reportsFailed: "其他报道没读出来。",
@@ -190,6 +190,7 @@ const EN: Record<Key, string> = {
   credit: "Source credit: ",
   relatedStories: "Related event",
   moreSources: "{count} more sources",
+  oneMoreSource: "1 more source",
   reports: "{count} reports",
   read: "Read",
   reportsFailed: "The other reports couldn’t be loaded.",
@@ -247,21 +248,13 @@ export const CATEGORY_EN: Record<string, string> = {
   safety_environment: "Safety & environment",
   events_opinion: "Events & opinion",
 };
-const CATEGORY_BY_NAME = new Map(Object.entries(CATEGORY_LABELS as Record<string, string>).map(([key, label]) => [label, key]));
+const CATEGORY_BY_NAME = new Map(Object.entries(MINING_CATEGORY_LABELS as Record<string, string>).map(([key, label]) => [label, key]));
 
 /** A tag as the interface shows it: a category's Chinese name is its English name on the English interface (useTagLabel). */
 export function tagLabel(tag: string, locale: Locale): string {
   return (locale === "en" ? CATEGORY_EN[CATEGORY_BY_NAME.get(tag) ?? ""] : undefined) ?? tag;
 }
 
-/**
- * A related policy's jurisdiction (the dictionary's Chinese name) in the page's language: the dictionary's English
- * name on the English interface (the old page looked the name up in its phrase book, which lacks the provinces).
- */
-export function jurisdictionLabel(label: string, locale: Locale): string {
-  if (locale !== "en") return label;
-  return JURISDICTIONS.find((row) => row.name_zh === label)?.name_en ?? label;
-}
 export type Place = { code: string; label: string; kind?: string };
 /** Names places in the page's language; one the site has no name for keeps the one it came with. */
 export function placeNamer(locale: Locale): (place: Place) => string {

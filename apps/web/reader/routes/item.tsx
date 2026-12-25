@@ -37,9 +37,10 @@ import { readingView } from "../item/reading.ts";
 import { GroupSources, RelatedCoverage, StoryFollowups, When } from "../item/related.tsx";
 import { PhoneBar, ReaderToolbar, ReadingFaceRow, ReadingFaceToggle, SharePoster } from "../item/tools.tsx";
 import { momentOf } from "../item/when.ts";
-import { type ItemWords, itemWords, jurisdictionLabel, tagLabel } from "../item/words.ts";
+import { type ItemWords, itemWords, tagLabel } from "../item/words.ts";
 import { readSite } from "../lib/api.server.ts";
-import { breadcrumbLd, pageMeta, siteAddress, titled } from "../lib/meta.ts";
+import { countryName } from "../lib/countries.ts";
+import { breadcrumbLd, pageMeta, siteAddress } from "../lib/meta.ts";
 import { useCurrentPart } from "../lib/scroll.ts";
 import { BackButton } from "../parts/back.tsx";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
@@ -49,8 +50,9 @@ import { ACTION } from "../parts/phone-actions.tsx";
 import { MoreSheet, ShareMenu, shareWords } from "../parts/share.tsx";
 import { Sheet } from "../parts/sheet.tsx";
 import { useSay } from "../parts/toast.tsx";
+import { Stopped } from "../parts/retry.tsx";
 import { Icon } from "../shell/icons.tsx";
-import { unreached, useMending } from "../shell/Offline.tsx";
+import { unreached } from "../shell/Offline.tsx";
 import type { Route } from "./+types/item";
 
 type Item = Omit<z.infer<typeof V3ItemDetail>, "content_version" | "generated_at">;
@@ -526,7 +528,7 @@ export default function ItemPage({ loaderData }: Route.ComponentProps) {
                       {policy.title}
                       {(policy.jurisdiction || policy.document_number) && (
                         <span className="mt-0.5 block text-[13px] leading-[18px] text-ink-4">
-                          {[policy.jurisdiction && jurisdictionLabel(policy.jurisdiction, locale), policy.document_number].filter(Boolean).join(" · ")}
+                          {[policy.jurisdiction && countryName(policy.jurisdiction, locale), policy.document_number].filter(Boolean).join(" · ")}
                         </span>
                       )}
                     </Link>
@@ -593,13 +595,12 @@ export default function ItemPage({ loaderData }: Route.ComponentProps) {
 export function ErrorBoundary() {
   const error = useRouteError();
   const { id = "" } = useParams();
-  const { pathname, search } = useLocation();
+  const { pathname } = useLocation();
   useNotAPageView();
   const locale = localeOf(pathname);
   const words = itemWords(locale);
   const site = wordsFor(locale);
   const cut = unreached(error);
-  const { busy, again } = useMending(cut);
   const gone = isRouteErrorResponse(error) && (error.status === 404 || error.status === 410);
   const [title, said] = gone
     ? shown.has(id)
@@ -609,33 +610,11 @@ export function ErrorBoundary() {
       ? [site.unreached, site.unreachedBody]
       : [site.unavailable, site.unavailableBody];
   return (
-    <div className="fade-in mx-auto max-w-[520px] px-2 py-14 text-center lg:py-24">
-      <title>{titled(title)}</title>
-      <meta name="robots" content="noindex" />
-      <h1 className="text-[22px] font-bold leading-[30px]">{title}</h1>
-      <p className="mt-2 text-[15px] leading-6 text-ink-3">{said}</p>
-      <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-        {gone ? (
-          shown.has(id) && <BackButton to="/all" name={scopeLabel("/all", locale)} className="!mx-0 min-h-12 px-5 text-[17px]" />
-        ) : (
-          // The same address read afresh: it works before the page's scripts do, and whatever they were holding is dropped.
-          <a
-            href={pathname + search}
-            onClick={(event) => {
-              if (!cut) return;
-              event.preventDefault();
-              again();
-            }}
-            data-waiting={busy}
-            className={`${ACTION} waiting bg-accent text-accent-contrast`}
-          >
-            {site.retry}
-          </a>
-        )}
-        <Link reloadDocument to={localizedPath("/", locale)} className={`${ACTION} bg-surface text-ink shadow-[var(--shadow-card)]`}>
-          {site.home}
-        </Link>
-      </div>
-    </div>
+    <Stopped title={title} text={said} retry={gone ? null : cut ? "here" : "afresh"}>
+      {gone && shown.has(id) && <BackButton to="/all" name={scopeLabel("/all", locale)} className="!mx-0 min-h-12 px-5 text-[17px]" />}
+      <Link reloadDocument to={localizedPath("/", locale)} className={`${ACTION} bg-surface text-ink shadow-[var(--shadow-card)]`}>
+        {site.home}
+      </Link>
+    </Stopped>
   );
 }

@@ -8,7 +8,7 @@ import { fill, type Locale, localeOf, wordsFor } from "../i18n/locale.ts";
 import { still, TIME } from "../lib/motion.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { keepWords, useKeep } from "../parts/keep.tsx";
-import { Knob } from "../parts/list.tsx";
+import { Knob } from "../parts/switch.tsx";
 import { Bookmark, Swap } from "../parts/motion.tsx";
 import { ACTION, PhoneActionBar } from "../parts/phone-actions.tsx";
 import { SHEET_ROW, ShareButton, type Shared, shareWords } from "../parts/share.tsx";

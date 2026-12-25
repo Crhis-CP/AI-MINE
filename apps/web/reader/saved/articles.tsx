@@ -10,7 +10,7 @@ import { BANNER_BUTTON, Banner } from "../parts/banner.tsx";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { keepWords } from "../parts/keep.tsx";
 import { Link } from "../parts/link.tsx";
-import { Said } from "../parts/list.tsx";
+import { Said } from "../parts/said.tsx";
 import { Bookmark } from "../parts/motion.tsx";
 import { ACTION } from "../parts/phone-actions.tsx";
 import { useSay, useStanding } from "../parts/toast.tsx";

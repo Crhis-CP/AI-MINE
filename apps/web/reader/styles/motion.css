@@ -270,6 +270,11 @@ body:has(.notice.foot-line[data-on="true"]) .to-top[data-on="true"] {
   transform: scale(0.5);
 }
 
+/* The thumb under what is chosen passes below the words of the others on its way (parts/motion.tsx Glide), and they stay in their control. */
+[data-glide-track] {
+  isolation: isolate;
+}
+
 /* 8. Just arrived: what was being waited for, or what a press brought. It comes up into its place once. */
 @keyframes reader-rise {
   from {

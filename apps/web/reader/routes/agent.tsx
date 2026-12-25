@@ -35,7 +35,7 @@ import { BackButton } from "../parts/back.tsx";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { Choice } from "../parts/choice.tsx";
 import { Link } from "../parts/link.tsx";
-import { Knob } from "../parts/list.tsx";
+import { Knob } from "../parts/switch.tsx";
 import { Collapse, Faces, Settle, Swap } from "../parts/motion.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { useRetrying } from "../shell/Offline.tsx";
@@ -426,11 +426,7 @@ export default function AgentPage({ loaderData }: Route.ComponentProps) {
   return (
     <div className="pb-12">
       <ListBar
-        leading={
-          <span className="pl-2.5">
-            <BackButton to="/" />
-          </span>
-        }
+        leading={<BackButton to="/" />}
         center={null}
         actions={<SearchButton locale={locale} words={wordsFor(locale)} />}
         locale={locale}

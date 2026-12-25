@@ -14,13 +14,14 @@ import { type AboutWords, aboutWords } from "../about/words.ts";
 import { readerPageHeaders } from "../../app/lib/api.server.ts";
 import { markDegraded } from "../../app/lib/cache.server.ts";
 import { feedbackPath } from "../../app/lib/feedback-origin.ts";
-import { fill, type Locale, localeOf, localizedPath, wordsFor } from "../i18n/locale.ts";
+import { fill, type Locale, localeOf, localizedPath } from "../i18n/locale.ts";
 import { readSite } from "../lib/api.server.ts";
 import { organizationLd, pageMeta, siteAddress } from "../lib/meta.ts";
 import { EASE, still, TIME } from "../lib/motion.ts";
 import { useSeen } from "../lib/seen.ts";
 import { Link } from "../parts/link.tsx";
 import { Swap } from "../parts/motion.tsx";
+import { Retry } from "../parts/retry.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { useMending } from "../shell/Offline.tsx";
 import type { Route } from "./+types/about";
@@ -476,7 +477,7 @@ export default function About({ loaderData }: Route.ComponentProps) {
   const stats = useKept(loaderData.stats);
   const information = useKept(loaderData.information);
   useFreshFigures();
-  const { busy, again } = useMending(!loaderData.stats || !loaderData.information);
+  useMending(!loaderData.stats || !loaderData.information);
   const [waited] = useState(!loaderData.stats);
   const quiet = "hit hover:text-accent";
   return (
@@ -499,15 +500,7 @@ export default function About({ loaderData }: Route.ComponentProps) {
       {stats === null ? (
         <div role="status" className="card mt-5 flex flex-col items-center gap-4 px-6 py-12 text-center lg:mt-8" data-about-unavailable="">
           <p className="text-[17px] font-semibold leading-[22px] text-ink-2">{words.statsUnavailable}</p>
-          <span data-waiting={busy} className="waiting">
-            <button
-              type="button"
-              onClick={again}
-              className="press inline-grid min-h-[44px] place-items-center rounded-full bg-accent px-6 text-[15px] font-semibold text-accent-contrast"
-            >
-              {wordsFor(locale).retry}
-            </button>
-          </span>
+          <Retry main />
         </div>
       ) : (
         <div className={waited ? "fade-in" : ""}>

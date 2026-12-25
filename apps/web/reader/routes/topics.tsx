@@ -9,15 +9,15 @@ import { data, type ShouldRevalidateFunctionArgs, useLocation, useNavigate, useN
 import { schemas as publicSchemas } from "@amp/contracts/http/public";
 import { readerPageHeaders } from "../../app/lib/api.server.ts";
 import { markDegraded } from "../../app/lib/cache.server.ts";
-import { fill, type Locale, localeOf, localizedPath, wordsFor } from "../i18n/locale.ts";
+import { fill, type Locale, localeOf, localizedPath } from "../i18n/locale.ts";
 import { readSite } from "../lib/api.server.ts";
 import { pageMeta, siteAddress } from "../lib/meta.ts";
 import { goToPart } from "../lib/scroll.ts";
 import { Link } from "../parts/link.tsx";
 import { Swap, usePresence } from "../parts/motion.tsx";
 import { ACTION } from "../parts/phone-actions.tsx";
+import { Retry } from "../parts/retry.tsx";
 import { Icon } from "../shell/icons.tsx";
-import { useMending } from "../shell/Offline.tsx";
 import {
   ANCHORS,
   arrange,
@@ -317,7 +317,6 @@ export default function TopicsPage({ loaderData }: Route.ComponentProps) {
   const location = useLocation();
   const locale = localeOf(location.pathname);
   const words = topicsWords(locale);
-  const { busy, again } = useMending(topics === null);
   const waited = useRef(topics === null).current;
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -398,11 +397,7 @@ export default function TopicsPage({ loaderData }: Route.ComponentProps) {
       {topics === null ? (
         <div role="status" className="card mt-5 flex flex-col items-center gap-4 px-6 py-12 text-center lg:mt-8" data-topics-unavailable="">
           <p className="text-[17px] font-semibold leading-[22px] text-ink-2">{words.unavailable}</p>
-          <span data-waiting={busy} className="waiting">
-            <button type="button" onClick={again} className={`${ACTION} bg-accent text-accent-contrast`}>
-              {wordsFor(locale).retry}
-            </button>
-          </span>
+          <Retry main missing />
         </div>
       ) : present.length === 0 ? (
         <div className="card mt-5 flex flex-col items-center gap-4 px-6 py-12 text-center lg:mt-8" data-topics-empty="">

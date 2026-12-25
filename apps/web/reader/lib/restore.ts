@@ -24,19 +24,6 @@ export function isHydrated() {
   return hydrated;
 }
 
-/**
- * True when this document was loaded by the reader's reload. A reload asks for the latest list (the
- * home page has no "new items" prompt), so it never restores a saved list; back and forward do.
- */
-export function isReload(): boolean {
-  try {
-    const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
-    return nav?.type === "reload";
-  } catch {
-    return false;
-  }
-}
-
 export function saveSnapshot<T>(historyKey: string, data: T, anchorSelector = "[data-card-key]", flush = false) {
   try {
     let anchor: ListSnapshot<T>["anchor"] = null;

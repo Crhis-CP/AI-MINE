@@ -6,13 +6,13 @@ import { apiFetch } from "../../app/lib/http.ts";
 import { useNotAPageView } from "../../app/lib/visit-beacon.ts";
 import { localeOf, localizedPath, wordsFor } from "../i18n/locale.ts";
 import { PhoneBar } from "../item/tools.tsx";
-import { titled } from "../lib/meta.ts";
 import { goToPart, point } from "../lib/scroll.ts";
 import { BackButton } from "../parts/back.tsx";
 import { Link } from "../parts/link.tsx";
 import { ACTION } from "../parts/phone-actions.tsx";
 import { shareWords } from "../parts/share.tsx";
-import { unreached, useMending } from "../shell/Offline.tsx";
+import { Stopped } from "../parts/retry.tsx";
+import { unreached } from "../shell/Offline.tsx";
 import { useLawView } from "./view.tsx";
 import { type LawWords, lawWords } from "./words.ts";
 
@@ -72,14 +72,13 @@ export function useStillTrue(path: string, version: string) {
 /** Something that was never here, was taken down, or could not be read: what happened, and the way on to `to`; a list has its own over it. */
 export function LawError({ missing, to }: { missing?: (words: LawWords) => [title: string, text: string]; to?: string }) {
   const error = useRouteError();
-  const { pathname, search } = useLocation();
+  const { pathname } = useLocation();
   useNotAPageView();
   const locale = localeOf(pathname),
     words = lawWords(locale);
   const status = isRouteErrorResponse(error) ? error.status : 503;
   const { unreached: noNetwork, unreachedBody, unavailable, unavailableBody } = wordsFor(locale);
   const cut = unreached(error);
-  const { busy, again } = useMending(cut);
   const [title, text] =
     status === 410
       ? [words.withdrawn, words.withdrawnText]
@@ -89,33 +88,12 @@ export function LawError({ missing, to }: { missing?: (words: LawWords) => [titl
           ? [noNetwork, unreachedBody]
           : [unavailable, unavailableBody];
   return (
-    <div className="mx-auto max-w-[520px] px-2 py-14 text-center lg:py-24">
-      <title>{titled(title)}</title>
-      <meta name="robots" content="noindex" />
-      <h1 className="text-[22px] font-bold leading-[30px]">{title}</h1>
-      <p className="mt-2 text-[15px] leading-6 text-ink-3">{text}</p>
-      <div className="mt-7 flex flex-wrap justify-center gap-3">
-        {status >= 500 && (
-          // The same address read afresh: it works before the page's scripts do.
-          <a
-            href={pathname + search}
-            onClick={(event) => {
-              if (!cut) return;
-              event.preventDefault();
-              again();
-            }}
-            data-waiting={busy}
-            className={`${ACTION} waiting bg-accent text-accent-contrast`}
-          >
-            {words.retry}
-          </a>
-        )}
-        {to && (
-          <Link reloadDocument to={localizedPath(to, locale)} className={`${ACTION} bg-surface text-ink shadow-[var(--shadow-card)]`}>
-            {words.toLaws}
-          </Link>
-        )}
-      </div>
-    </div>
+    <Stopped title={title} text={text} retry={status < 500 ? null : cut ? "here" : "afresh"}>
+      {to && (
+        <Link reloadDocument to={localizedPath(to, locale)} className={`${ACTION} bg-surface text-ink shadow-[var(--shadow-card)]`}>
+          {words.toLaws}
+        </Link>
+      )}
+    </Stopped>
   );
 }

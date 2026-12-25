@@ -98,9 +98,7 @@
    utilities are app.css's; a second @utility of the same name would not reach their lg: forms, so this is a plain
    rule over both (outside a layer, so it follows them). */
 .card,
-.lg\:card,
-.card-hover:hover,
-.lg\:card-hover:hover {
+.lg\:card {
   border-color: transparent;
 }
 

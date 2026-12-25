@@ -2,15 +2,14 @@
 // could not be read.
 import type { V3LawChanges } from "@amp/contracts/http/laws";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
-import { useLocation } from "react-router";
 import { useEntryState } from "../lib/entry-state.ts";
 import { still, TIME } from "../lib/motion.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { Link } from "../parts/link.tsx";
-import { Said } from "../parts/list.tsx";
+import { Retry } from "../parts/retry.tsx";
+import { Said } from "../parts/said.tsx";
 import { Collapse } from "../parts/motion.tsx";
 import { Icon } from "../shell/icons.tsx";
-import { useMending } from "../shell/Offline.tsx";
 import { type LawFilters, type LawList, lawsPath } from "./address.ts";
 import { useLawView } from "./view.tsx";
 
@@ -61,26 +60,6 @@ export function ReportsLink({ className }: { className: string }) {
     <Link to={to("/policies/reports")} className={`${TEXT_BUTTON} shrink-0 ${className}`}>
       {words.reportsLink} <Icon name="chevronRight" size={16} />
     </Link>
-  );
-}
-
-/** Reads the page again; without scripts by its address. */
-export function Retry() {
-  const { words } = useLawView();
-  const { pathname, search } = useLocation();
-  const { busy, again } = useMending(false);
-  return (
-    <a
-      href={pathname + search}
-      onClick={(event) => {
-        event.preventDefault();
-        again();
-      }}
-      data-waiting={busy}
-      className={`waiting ${TEXT_BUTTON}`}
-    >
-      {words.retry}
-    </a>
   );
 }
 

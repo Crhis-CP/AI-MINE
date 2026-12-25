@@ -13,7 +13,7 @@ import { isValidDate } from "@amp/contracts/time";
 import { canonicalCategoryFilter } from "@amp/contracts/taxonomy";
 import { readerPageHeaders } from "../../app/lib/api.server.ts";
 import { markDegraded } from "../../app/lib/cache.server.ts";
-import { fill, type Locale, localeOf, localizedPath, navLabel, wordsFor } from "../i18n/locale.ts";
+import { fill, type Locale, localeOf, localizedPath, navLabel } from "../i18n/locale.ts";
 import { itemWords, tagLabel } from "../item/words.ts";
 import { lawPath } from "../laws/address.ts";
 import { placeName } from "../laws/model.ts";
@@ -32,10 +32,10 @@ import { PillTabs } from "../feed/ui.tsx";
 import { feedWords, lawSearchWords } from "../feed/words.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { Link } from "../parts/link.tsx";
+import { Retry } from "../parts/retry.tsx";
 import { Said } from "../parts/said.tsx";
 import { Collapse } from "../parts/motion.tsx";
 import { Icon } from "../shell/icons.tsx";
-import { useMending } from "../shell/Offline.tsx";
 import type { Route } from "./+types/all";
 
 /** The list's filters as the address gives them; their names on the v3 read differ only in `featured` (the address's `selected`). */
@@ -194,8 +194,6 @@ export default function AllPage({ loaderData }: Route.ComponentProps) {
     found = lawSearchWords(locale);
   const [params] = useSearchParams();
   const { pending } = useAsked();
-  const lawsFailed = !!feed && !!f.q && !laws;
-  const mending = useMending(lawsFailed);
   const list = useRef<HTMLDivElement>(null);
   const to = (path: string) => localizedPath(path, locale);
   const clear = isNarrowed(params) && (
@@ -251,7 +249,7 @@ export default function AllPage({ loaderData }: Route.ComponentProps) {
         <Collapse key={feed.page} open={!!hot?.length}>
           <HotTopics entries={hot ?? []} words={words} locale={locale} />
         </Collapse>
-        {f.q && (lawsFailed || !!laws?.total) && (
+        {f.q && (!laws || !!laws.total) && (
           <section aria-label={navLabel("/policies", locale)} className="card my-4 px-4 py-1 text-[15px] leading-[22px]">
             <div className="flex items-center justify-between gap-4">
               <h2 className="text-[17px] font-bold leading-6 text-ink">
@@ -279,9 +277,7 @@ export default function AllPage({ loaderData }: Route.ComponentProps) {
             ) : (
               <p role="status" className="flex flex-wrap items-center gap-x-3 text-ink-3">
                 {found.failed}
-                <button type="button" onClick={mending.again} disabled={mending.busy} className={`${TEXT_BUTTON} disabled:opacity-50`}>
-                  {wordsFor(locale).retry}
-                </button>
+                <Retry missing />
               </p>
             )}
           </section>

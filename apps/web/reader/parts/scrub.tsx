@@ -19,6 +19,8 @@ export interface ScrubOptions {
 const TAP = 8;
 /** What a finger was on stays said for a moment after it has let go, because the finger covered it. */
 const AFTER_TOUCH = 1500;
+/** A finger that comes down to scroll the page is gone again before this, and nothing was read out for it. */
+const TOUCH = 70;
 
 /**
  * `at` is the place being read, null while none is; ScrubPlot draws the picture with the rest. A drag goes on being read
@@ -53,12 +55,21 @@ export function useScrub({ count, nearest, rest, onPick, keysPick = false }: Scr
       onPointerDown: (event: PointerEvent<HTMLElement>) => {
         pressed.current = event.button === 0 ? { x: event.clientX, y: event.clientY } : null;
         if (pressed.current) event.currentTarget.setPointerCapture(event.pointerId);
+        const place = under(event);
+        if (event.pointerType === "mouse") return read(place);
+        clearTimeout(later.current);
+        later.current = setTimeout(setAt, TOUCH, place);
+      },
+      onPointerMove: (event: PointerEvent<HTMLElement>) => {
+        const from = pressed.current;
+        const upward = from && Math.abs(event.clientY - from.y) >= Math.abs(event.clientX - from.x);
+        if (at === null && upward && event.pointerType !== "mouse") return;
         read(under(event));
       },
-      onPointerMove: (event: PointerEvent<HTMLElement>) => read(under(event)),
       onPointerUp: (event: PointerEvent<HTMLElement>) => {
         const from = pressed.current;
         pressed.current = null;
+        if (from) read(under(event));
         if (from && (keysPick || Math.hypot(event.clientX - from.x, event.clientY - from.y) < TAP)) onPick?.(under(event));
       },
       onPointerCancel: leave,

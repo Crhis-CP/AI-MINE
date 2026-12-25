@@ -157,14 +157,14 @@ export function Swap({ id, roll = false, className = "", children }: { id: strin
 export function Settle({ id, className = "", children }: { id: string | number; className?: string; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const room = useRef<Animation>(null);
-  const last = useRef<{ id: string | number; height: number } | null>(null);
+  const last = useRef({ id, height: 0 });
+  // What it held is still on the page while the next is drawn: this is its size, whatever has opened in it since.
+  if (last.current.id !== id && box.current) last.current.height = (box.current.firstElementChild as HTMLElement).offsetHeight;
   useLayoutEffect(() => {
-    const el = box.current!;
-    const was = last.current;
-    if (was && was.id !== id && !still()) resize(el, room, "height", was.height);
-    // Its size once it has settled, not the one it is passing through.
-    last.current = { id, height: (el.firstElementChild as HTMLElement).offsetHeight };
-  });
+    if (last.current.id === id) return;
+    last.current.id = id;
+    if (!still()) resize(box.current!, room, "height", last.current.height);
+  }, [id]);
   return (
     <div ref={box} className={className}>
       <div>{children}</div>

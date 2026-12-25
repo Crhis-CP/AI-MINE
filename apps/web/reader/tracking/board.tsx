@@ -21,7 +21,7 @@ import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { Countdown } from "../parts/dates.tsx";
 import { keepWords } from "../parts/keep.tsx";
 import { Link } from "../parts/link.tsx";
-import { Said } from "../parts/list.tsx";
+import { Said } from "../parts/said.tsx";
 import { useMore } from "../parts/more.tsx";
 import { Bookmark, Swap } from "../parts/motion.tsx";
 import { ACTION } from "../parts/phone-actions.tsx";
@@ -472,7 +472,7 @@ export function Board({
   );
 
   // The card that was pressed has left its column: the keyboard goes on to the one that took its place. In that very
-  // update, for the reason given in lib/reveal.ts.
+  // update, so that a key pressed at once finds it there.
   const left = useRef<{ lane: Lane; index: number } | null>(null);
   useLayoutEffect(() => {
     if (!left.current) return;

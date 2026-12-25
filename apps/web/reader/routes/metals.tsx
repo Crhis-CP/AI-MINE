@@ -13,12 +13,13 @@ import { apiFetch } from "../../app/lib/http.ts";
 import { useEntrance } from "../../app/lib/hydration.ts";
 import { EmptyState, PillTabs } from "../feed/ui.tsx";
 import { feedWords } from "../feed/words.ts";
-import { fill, type Locale, localeOf, localizedPath, wordsFor } from "../i18n/locale.ts";
+import { fill, type Locale, localeOf, localizedPath } from "../i18n/locale.ts";
 import { readSite } from "../lib/api.server.ts";
 import { pageMeta, siteAddress } from "../lib/meta.ts";
 import { EASE, still, TIME, track } from "../lib/motion.ts";
 import { goTo } from "../lib/scroll.ts";
 import { siteShapes } from "../lib/shapes.ts";
+import { Retry } from "../parts/retry.tsx";
 import { Figure, Sparkline, TrendChart } from "../metals/chart.tsx";
 import {
   changeText,
@@ -618,7 +619,7 @@ export default function Metals({ loaderData }: Route.ComponentProps) {
   const locale = localeOf(location.pathname);
   const words = metalWords(locale);
   const prices = useFreshPrices(loaderData.prices);
-  const { busy, again } = useMending(!prices);
+  useMending(!prices);
   const [waited] = useState(!prices);
   const hasData = prices?.metals.some((metal) => metal.quotes.some((quote) => quote.value !== null));
   const params = new URLSearchParams(location.search);
@@ -683,20 +684,7 @@ export default function Metals({ loaderData }: Route.ComponentProps) {
       </header>
       {!view ? (
         <div className="card mt-6">
-          <EmptyState
-            title={words.unavailable}
-            action={
-              <span data-waiting={busy} className="waiting inline-block">
-                <button
-                  type="button"
-                  onClick={again}
-                  className="press inline-grid min-h-[44px] place-items-center rounded-full bg-accent px-6 text-[15px] font-semibold text-accent-contrast"
-                >
-                  {wordsFor(locale).retry}
-                </button>
-              </span>
-            }
-          />
+          <EmptyState title={words.unavailable} action={<Retry main />} />
         </div>
       ) : !hasData || !chosen || !quote ? (
         <div className="card mt-6 px-5 pb-6 lg:px-7">

@@ -5,7 +5,7 @@
 // back from an article it stands as it was left, and is read again behind that.
 import { type ReactNode, useEffect, useRef } from "react";
 import type { z } from "zod";
-import type { V3GroupReports, V3StoryDevelopments } from "@amp/contracts/http/v3";
+import type { V3StoryDevelopments } from "@amp/contracts/http/v3";
 import { newsSourceDate, shortSourceName } from "../../app/lib/format.ts";
 import { apiFetch } from "../../app/lib/http.ts";
 import { useReadSet } from "../../app/lib/local-state.ts";
@@ -14,13 +14,13 @@ import { useEntryState } from "../lib/entry-state.ts";
 import { type V3Shapes, v3Shapes } from "../lib/shapes.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { Link } from "../parts/link.tsx";
-import { Collapse, Settle, Swap } from "../parts/motion.tsx";
+import { Collapse, Settle } from "../parts/motion.tsx";
+import { OtherReport, type Report } from "../parts/other-report.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { useRetrying } from "../shell/Offline.tsx";
 import type { Card } from "./card.tsx";
 import type { FeedWords } from "./words.ts";
 
-type Report = z.infer<typeof V3GroupReports>["reports"][number];
 type Development = z.infer<typeof V3StoryDevelopments>["developments"][number];
 
 /** The list's filters by their v3 names. */
@@ -184,15 +184,15 @@ function Panel<T>({
           {error && (
             <p role="status" className="flex flex-wrap items-center gap-x-3 text-[15px] leading-[22px] text-ink-3">
               {failed}
-              <button type="button" onClick={onMore} disabled={loading} className={`${TEXT_BUTTON} disabled:opacity-50`}>
+              <button type="button" onClick={onMore} data-waiting={loading} className={`${TEXT_BUTTON} waiting`}>
                 {wordsFor(locale).retry}
               </button>
             </p>
           )}
           <div className="flex flex-wrap gap-x-5">
             {loaded && next && !error && (
-              <button type="button" onClick={onMore} aria-busy={loading} className={TEXT_BUTTON}>
-                <Swap id={loading ? 1 : 0}>{loading ? words.loading : words.loadMore}</Swap>
+              <button type="button" onClick={onMore} aria-busy={loading} data-waiting={loading} className={`${TEXT_BUTTON} waiting`}>
+                {words.loadMore}
               </button>
             )}
             {foot}
@@ -208,33 +208,6 @@ function FullEvent({ id, words, locale }: { id: string; words: FeedWords; locale
     <Link to={localizedPath(`/story/${id}`, locale)} className={TEXT_BUTTON}>
       {words.fullEvent} <Icon name="chevronRight" size={16} />
     </Link>
-  );
-}
-
-/** One other report: its title over who it is from, and the original beside them. */
-function OtherReport({ report, read, words, locale }: { report: Report; read: boolean; words: FeedWords; locale: Locale }) {
-  return (
-    <li className="flex items-center gap-1">
-      <Link
-        to={localizedPath(`/items/${report.id}`, locale)}
-        className={`min-w-0 flex-1 py-2.5 text-[15px] leading-[22px] hover:text-accent ${read ? "text-ink-3" : "text-ink"}`}
-      >
-        <span lang={locale === "en" ? "zh-CN" : undefined}>{report.title}</span>
-        <span className="block text-[13px] leading-[18px] text-ink-4">
-          {shortSourceName(report.publisher.name)}
-          {read && ` · ${words.read}`}
-        </span>
-      </Link>
-      <a
-        href={report.original_url}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={words.openOriginal}
-        className="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-ink-4 hover:text-accent"
-      >
-        <Icon name="external" size={16} />
-      </a>
-    </li>
   );
 }
 

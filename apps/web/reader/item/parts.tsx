@@ -287,7 +287,7 @@ export function LanguageSwitch({
             className={`press relative flex h-11 items-center whitespace-nowrap rounded-full px-4 text-[15px] lg:h-9 ${on ? "font-semibold text-ink" : "text-ink-3 hover:text-ink"}`}
           >
             {on && <Glide id="reading" className={`${THUMB} inset-0`} />}
-            <span className="relative">{option.label}</span>
+            <span className="relative z-[1]">{option.label}</span>
           </IntentLink>
         );
       })}

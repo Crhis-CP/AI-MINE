@@ -4,7 +4,6 @@
 // 404 is never counted. Shell parts live in reader/shell and use nothing of the old reader (legacy-zones.json).
 import type { ReactNode } from "react";
 import { createContext, isRouteErrorResponse, Outlet, redirectDocument, type ShouldRevalidateFunction, useLocation, useRouteError } from "react-router";
-import { SITE } from "@amp/industry/site";
 import { schemas as publicSchemas, SiteMeta } from "@amp/contracts/http/public";
 import { markDegraded } from "../../app/lib/cache.server.ts";
 import { useVisitBeacon } from "../../app/lib/visit-beacon.ts";
@@ -17,6 +16,7 @@ import { Link, useLetGo } from "../parts/link.tsx";
 import { ACTION } from "../parts/phone-actions.tsx";
 import { FootProvider } from "../parts/toast.tsx";
 import { SearchProvider } from "../search/overlay.tsx";
+import { Stopped } from "../parts/retry.tsx";
 import { BackToTop, NavigationProgress, PageName } from "../shell/Chrome.tsx";
 import { ContentGuard } from "../shell/ContentGuard.tsx";
 import { NO_FILINGS, type ServedVersion, type ShellData } from "../shell/data.ts";
@@ -24,7 +24,7 @@ import { MobileFooter, SiteFooter } from "../shell/Footer.tsx";
 import { SiteHeader } from "../shell/Header.tsx";
 import { NewsScope } from "../shell/NewsScope.tsx";
 import { LanguageOffer } from "../shell/LanguageOffer.tsx";
-import { OfflineNotice, unreached, useMending } from "../shell/Offline.tsx";
+import { OfflineNotice, unreached } from "../shell/Offline.tsx";
 import { MobileTabBar, PhoneFallbackBar } from "../shell/Phone.tsx";
 import type { Route } from "./+types/layout";
 
@@ -133,12 +133,11 @@ export default function Layout() {
 /** What a page shows when it could not be read or is not there: one sentence, and the way on. */
 export function ErrorBoundary() {
   const error = useRouteError();
-  const { pathname, search } = useLocation();
+  const { pathname } = useLocation();
   const locale = localeOf(pathname);
   const words = wordsFor(locale);
   // What was taken down is not there either; trying again would not bring it back.
   const cut = unreached(error);
-  const { busy, again } = useMending(cut);
   const notFound = isRouteErrorResponse(error) && (error.status === 404 || error.status === 410);
   const [title, body] = notFound
     ? [words.notFound, words.notFoundBody]
@@ -147,32 +146,11 @@ export function ErrorBoundary() {
       : [words.unavailable, words.unavailableBody];
   return (
     <Shell>
-      <title>{`${title} · ${SITE.webName}`}</title>
-      <meta name="robots" content="noindex" />
-      <div className="mx-auto max-w-[520px] px-2 py-14 text-center lg:py-24">
-        <h1 className="text-[22px] font-bold leading-[30px]">{title}</h1>
-        <p className="mt-2 text-[15px] leading-6 text-ink-3">{body}</p>
-        <div className="mt-7 flex flex-wrap justify-center gap-3">
-          {!notFound && (
-            // The same address read afresh: it works before the page's scripts do, and whatever they were holding is dropped.
-            <a
-              href={pathname + search}
-              onClick={(event) => {
-                if (!cut) return;
-                event.preventDefault();
-                again();
-              }}
-              data-waiting={busy}
-              className={`${ACTION} waiting bg-accent text-accent-contrast`}
-            >
-              {words.retry}
-            </a>
-          )}
-          <Link reloadDocument to={localizedPath("/", locale)} className={`${ACTION} bg-surface text-ink shadow-[var(--shadow-card)]`}>
-            {words.home}
-          </Link>
-        </div>
-      </div>
+      <Stopped title={title} text={body} retry={notFound ? null : cut ? "here" : "afresh"}>
+        <Link reloadDocument to={localizedPath("/", locale)} className={`${ACTION} bg-surface text-ink shadow-[var(--shadow-card)]`}>
+          {words.home}
+        </Link>
+      </Stopped>
     </Shell>
   );
 }

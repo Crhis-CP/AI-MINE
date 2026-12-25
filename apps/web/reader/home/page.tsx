@@ -16,10 +16,11 @@ import { isHydrated } from "../lib/restore.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { Columns, STACK } from "../parts/columns.tsx";
 import { Link } from "../parts/link.tsx";
-import { Said, Switch } from "../parts/list.tsx";
+import { Retry } from "../parts/retry.tsx";
+import { Said } from "../parts/said.tsx";
+import { Switch } from "../parts/switch.tsx";
 import { useAskedForNew, useHeldItems } from "../shell/ContentGuard.tsx";
 import { Icon } from "../shell/icons.tsx";
-import { useMending } from "../shell/Offline.tsx";
 import { Coming } from "./coming.tsx";
 import { HomeFilters } from "./filters.tsx";
 import { Lead, LeadPath, type ToldLead } from "./lead.tsx";
@@ -276,8 +277,7 @@ function Latest({ data, latest }: { data: HomeData; latest: NonNullable<HomeData
 /** The list could not be read, or there is none yet: what is beside it stands as ever. */
 function NoList({ data }: { data: HomeData }) {
   const { words, to } = useHomeView();
-  const { pathname, search } = useLocation();
-  const { busy, again } = useMending(data.failed);
+  const { search } = useLocation();
   return (
     <Columns
       beside={<Beside data={data} />}
@@ -289,18 +289,7 @@ function NoList({ data }: { data: HomeData }) {
               title={words.listFailed}
               action={
                 <>
-                  {/* The same address, so that it works before the page's scripts do. */}
-                  <a
-                    href={pathname + search}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      again();
-                    }}
-                    data-waiting={busy}
-                    className={`${TEXT_BUTTON} waiting`}
-                  >
-                    {words.retry}
-                  </a>
+                  <Retry missing />
                   <Link to={to(hrefWith("/all", new URLSearchParams(search), {}))} className={TEXT_BUTTON}>
                     {words.seeAll} <Icon name="chevronRight" size={16} />
                   </Link>
