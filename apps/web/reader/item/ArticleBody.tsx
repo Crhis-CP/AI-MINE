@@ -4,7 +4,7 @@ import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "reac
 import { lazyBodyImages } from "../../app/lib/body-images.ts";
 import { fill } from "../i18n/locale.ts";
 import { keepPlace } from "../lib/hold-place.ts";
-import { openTo } from "../lib/motion.ts";
+import { appear, openTo } from "../lib/motion.ts";
 import { useSay } from "../parts/toast.tsx";
 import type { Picture, Viewer as PictureViewer } from "./viewer.tsx";
 import type { ItemWords } from "./words.ts";
@@ -71,7 +71,7 @@ export function ArticleBody({ html = "", late = false, children, words }: { html
       // Its true height is known only now: above the screen the text below it stays where it is, on it the room follows.
       if (bottom < 0) return keepPlace(block.nextElementSibling ?? block.parentElement!.nextElementSibling ?? block, show);
       show();
-      image.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: "ease" });
+      appear(image);
       if (bottom - was < window.innerHeight) openTo(block, was, block.offsetHeight);
     };
     const failed = ({ target: image }: Event) => {

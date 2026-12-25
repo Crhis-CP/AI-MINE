@@ -8,7 +8,7 @@ import { IntentLink } from "../parts/link.tsx";
 import { Collapse, Swap } from "../parts/motion.tsx";
 import { feedWords } from "../feed/words.ts";
 import { useEntryState } from "../lib/entry-state.ts";
-import { grow, still, TIME, track } from "../lib/motion.ts";
+import { appear, grow, track } from "../lib/motion.ts";
 import { outletName } from "../lib/outlet.ts";
 import { beads } from "../parts/beads.tsx";
 import { useMore } from "../parts/more.tsx";
@@ -88,7 +88,7 @@ export function Timeline({ story, state, since, className }: TimelineProps & { c
     const play = track(area);
     grow(area, change);
     if (area.firstElementChild === list) play();
-    else if (!still()) area.firstElementChild?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: TIME.quick, easing: "ease" });
+    else appear(area.firstElementChild);
   };
   const { words, locale, today } = useStoryView();
   const strip = useMemo(() => dayStrip(story.reports, story.report_count, today), [story.reports, story.report_count, today]);

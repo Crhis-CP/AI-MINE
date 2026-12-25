@@ -3,7 +3,7 @@
 import type { V3LawChanges } from "@amp/contracts/http/laws";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { useEntryState } from "../lib/entry-state.ts";
-import { still, TIME } from "../lib/motion.ts";
+import { appear, TIME } from "../lib/motion.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { Link } from "../parts/link.tsx";
 import { Retry } from "../parts/retry.tsx";
@@ -15,11 +15,11 @@ import { useLawView } from "./view.tsx";
 
 /** Something else has taken the place of what stood in `el`, which stepped back while it was awaited. */
 export function arrive(el: Element | null): void {
-  if (!el || still()) return;
+  if (!el) return;
   // Read first, so that a step back that had not begun yet is called off: a browser keeps it under the animation, and it
   // would show after it.
   void getComputedStyle(el).opacity;
-  el.animate([{ opacity: 0.5 }, { opacity: 1 }], { duration: TIME.move, easing: "ease" });
+  appear(el, 0.5, TIME.move);
 }
 
 /** Something few readers look for, under its name; without scripts it stands there. */

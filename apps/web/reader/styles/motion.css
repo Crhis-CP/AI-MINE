@@ -294,6 +294,21 @@ body:has(.notice.foot-line[data-on="true"]) .to-top[data-on="true"] {
   animation: reader-fade var(--quick) ease backwards;
 }
 
+/* Three dots that pulse in turn while more of a list is on its way. */
+@keyframes reader-dot {
+  0%,
+  80%,
+  to {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+.loading-dot {
+  animation: reader-dot 1.05s ease-in-out infinite;
+}
+
 /* What is about to be replaced steps back, unless its successor is here at once. */
 .waiting:not(.press) {
   transition: opacity var(--move) ease;

@@ -5,14 +5,12 @@ import { flushSync } from "react-dom";
 import { useLocation } from "react-router";
 import { localeOf } from "../i18n/locale.ts";
 import { useEntryState } from "../lib/entry-state.ts";
-import { openTo, still, TIME } from "../lib/motion.ts";
+import { appear, openTo, TIME } from "../lib/motion.ts";
 import { Icon } from "../shell/icons.tsx";
 import { TEXT_BUTTON } from "./buttons.ts";
 import { Swap } from "./motion.tsx";
 
 const FEWER = { zh: "收起", en: "Show less" } as const;
-
-const appear = (el: Element) => still() || el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: TIME.quick, easing: "ease" });
 
 /**
  * Put `list` on the list and draw its first `shown` rows; `more` is the button, null where nothing is left out. `step`:

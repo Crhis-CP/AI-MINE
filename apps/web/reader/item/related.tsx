@@ -8,7 +8,7 @@ import { newsSourceDate, shortSourceName } from "../../app/lib/format.ts";
 import { apiFetch } from "../../app/lib/http.ts";
 import { useReadSet } from "../../app/lib/local-state.ts";
 import { fill, type Locale, localizedPath } from "../i18n/locale.ts";
-import { grow, still, TIME } from "../lib/motion.ts";
+import { appear, grow, TIME } from "../lib/motion.ts";
 import { type V3Shapes, v3Shapes } from "../lib/shapes.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { IntentLink, Link } from "../parts/link.tsx";
@@ -160,7 +160,7 @@ function OtherReports({
     if (!before.length) return setList({ reports: added, next: body.next_cursor });
     grow(box.current, () => setList({ reports: [...before, ...added], next: body.next_cursor }));
     const rowsNow = [...(box.current?.children ?? [])].slice(before.length);
-    if (!still()) for (const row of rowsNow) row.animate([{ opacity: 0 }, { opacity: 1 }], { duration: TIME.quick, easing: "ease" });
+    for (const row of rowsNow) appear(row);
     // The keyboard goes on with the first of them; the page itself does not move.
     rowsNow[0]?.querySelector("a")?.focus({ preventScroll: true });
   }, open);

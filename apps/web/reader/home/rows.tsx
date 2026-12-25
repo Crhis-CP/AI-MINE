@@ -373,11 +373,7 @@ function LoadingDots() {
   return (
     <span aria-hidden="true" className="inline-flex items-center gap-1 text-accent">
       {[0, 1, 2].map((i) => (
-        <span
-          key={i}
-          className="inline-block size-[5px] rounded-full bg-current"
-          style={{ animation: "dot-pulse 1.05s ease-in-out infinite", animationDelay: `${i * 0.16}s` }}
-        />
+        <span key={i} className="loading-dot inline-block size-[5px] rounded-full bg-current" style={{ animationDelay: `${i * 0.16}s` }} />
       ))}
     </span>
   );

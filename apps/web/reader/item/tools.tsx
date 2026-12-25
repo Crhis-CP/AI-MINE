@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import { useLocation } from "react-router";
 import { setReadingFace, useReadingFace } from "../../app/lib/local-state.ts";
 import { fill, type Locale, localeOf, wordsFor } from "../i18n/locale.ts";
-import { still, TIME } from "../lib/motion.ts";
+import { appear, TIME } from "../lib/motion.ts";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { keepWords, useKeep } from "../parts/keep.tsx";
 import { Knob } from "../parts/switch.tsx";
@@ -174,9 +174,7 @@ function useSerif(): [on: boolean, turn: () => void] {
     const back = holdReading(":scope > *");
     flushSync(() => setReadingFace(on ? null : "serif"));
     back();
-    if (still()) return;
-    for (const text of document.querySelectorAll(".prose, .reading-serif"))
-      text.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: TIME.move, easing: "ease" });
+    for (const text of document.querySelectorAll(".prose, .reading-serif")) appear(text, 0.2, TIME.move);
   };
   return [on, turn];
 }

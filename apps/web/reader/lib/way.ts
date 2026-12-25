@@ -4,7 +4,7 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { useLocation } from "react-router";
 import { basePath } from "../i18n/locale.ts";
-import { EASE, still, TIME } from "./motion.ts";
+import { appear, EASE, still, TIME } from "./motion.ts";
 
 /** `shown`: the browser has already moved the pages itself, under the finger. */
 type Way = "deeper" | "back" | "across" | "shown";
@@ -58,7 +58,7 @@ export function usePageChange<T extends HTMLElement>(): RefObject<T | null> {
     if (way === "shown" || still() || !page.current) return;
     const aside = matchMedia("(max-width: 960px)").matches ? { deeper: 24, back: -24, across: 0 }[way] : 0;
     for (const block of blocks(page.current, way !== "across")) {
-      block.animate([{ opacity: 0 }, { opacity: 1 }], { duration: TIME.quick, easing: "ease" });
+      appear(block);
       if (aside && !block.closest(BAR)) block.animate([{ transform: `translateX(${aside}px)` }, { transform: "none" }], { duration: TIME.move, easing: EASE });
     }
   }, [pathname]);

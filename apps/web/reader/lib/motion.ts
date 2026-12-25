@@ -10,6 +10,11 @@ export const TIME = { quick: 160, leave: 180, move: 260, sheet: 360 } as const;
 /** Whether nothing is to move: the reader asked for less motion, or the page is only just being put together (lib/early.ts). */
 export const still = (): boolean => "settling" in document.documentElement.dataset || matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** What has just come, or come back in another form, fades in where it stands. */
+export function appear(el: Element | null | undefined, from = 0, duration: number = TIME.quick): void {
+  if (el && !still()) el.animate([{ opacity: from }, { opacity: 1 }], { duration, easing: "ease" });
+}
+
 let holders = 0;
 /** Keeps the page behind from moving while something lies over it; the room of its scroll bar stays (styles/motion.css). */
 export function holdPage(): () => void {

@@ -6,7 +6,7 @@
 import { type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { MetalPrices } from "@amp/contracts/http/public";
 import { fill, type Locale } from "../i18n/locale.ts";
-import { EASE, still, TIME } from "../lib/motion.ts";
+import { appear, EASE, still, TIME } from "../lib/motion.ts";
 import { Swap } from "../parts/motion.tsx";
 import { ScrubPlot, ScrubTip, useScrub } from "../parts/scrub.tsx";
 import {
@@ -194,7 +194,7 @@ function goOver(box: HTMLElement, drawings: Drawing[]): number {
   layers.forEach((layer, i) => {
     const last = i === layers.length - 1;
     const { opacity } = getComputedStyle(layer);
-    if (last) layer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: TIME.quick, easing: "ease" });
+    if (last) appear(layer);
     else layer.animate([{ opacity }, { opacity: 0 }], { duration: same ? TIME.move : TIME.quick, easing: "ease", fill: "forwards" });
     const own = drawings[i]!;
     if (!same || own.quote !== now.quote) return;

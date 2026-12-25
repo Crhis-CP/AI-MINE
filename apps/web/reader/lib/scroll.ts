@@ -1,7 +1,7 @@
 // Moving through a page. What is near is scrolled to, so the reader sees where it is; what is far is gone to at once and
 // only the last stretch is seen, because a page rushing past says nothing. With less motion, all of it is at once.
 import { useEffect, useRef, useState } from "react";
-import { still, TIME } from "./motion.ts";
+import { appear, still, TIME } from "./motion.ts";
 import { blocks } from "./way.ts";
 
 const FAR = 1.5;
@@ -29,7 +29,7 @@ function glideTo(top: number) {
   if (Math.abs(way) > FAR * room) {
     window.scrollTo({ top: end - Math.sign(way) * LAST * room, behavior: "instant" });
     // What is there now is not what was there a moment ago.
-    for (const block of blocks(document.getElementById("main")!)) block.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: TIME.move, easing: "ease" });
+    for (const block of blocks(document.getElementById("main")!)) appear(block, 0.3, TIME.move);
   }
   window.scrollTo({ top: end, behavior: "smooth" });
 }
