@@ -8,12 +8,27 @@ const link = "https://github.com/Crhis-CP/AI-MINE/pull/1#issuecomment-1";
 test("the review line links to a comment here; the template's comment and an unfilled line are none", () => {
   assert.equal(reviewLink(`## 做了什么\n- 独立审查：${link}\n`), link);
   assert.equal(reviewLink(`- **独立审查**：[结论](${link})`), link);
-  for (const body of ["", "- 独立审查：", "- 独立审查：不需要", "- 独立审查：https://example.com/a", `<!-- - 独立审查：${link} -->`, `见 ${link}`])
+  for (const body of [
+    "",
+    "- 独立审查：",
+    "- 独立审查：不需要",
+    "- 独立审查：https://example.com/a",
+    `- 独立审查：${link.replace("Crhis-CP", "someone")}`,
+    `<!-- - 独立审查：${link} -->`,
+    `见 ${link}`,
+  ])
     assert.equal(reviewLink(body), null, body);
 });
 
 test("high-risk paths need the review, ordinary ones and pushes to main do not", () => {
-  for (const file of ["deploy/auto_update.py", "deploy/.env.example", ".github/workflows/verify.yml", "industry/prompts/prefilter.md", "AGENTS.md"]) {
+  for (const file of [
+    "deploy/auto_update.py",
+    "deploy/.env.example",
+    ".github/workflows/verify.yml",
+    "industry/prompts/prefilter.md",
+    "package.json",
+    "AGENTS.md",
+  ]) {
     assert.equal(prProblems([`M\t${file}`], "").length, 1, file);
     assert.deepEqual(prProblems([`M\t${file}`], `- 独立审查：${link}`), [], file);
     assert.deepEqual(prProblems([`M\t${file}`], null), [], file);

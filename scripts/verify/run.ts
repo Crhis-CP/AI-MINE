@@ -723,6 +723,8 @@ if (import.meta.main) {
   const unknown = [...only, ...skip].filter((name) => !STAGES.some((s) => s.name === name));
   if (unknown.length) throw new Error(`no such stage: ${unknown.join(", ")}`);
   const selected = runOrder(STAGES.filter((s) => (quick ? s.quick : true)).filter((s) => !only.length || only.includes(s.name)));
+  const slow = only.filter((name) => !selected.some((s) => s.name === name));
+  if (slow.length) throw new Error(`not in the quick subset: ${slow.join(", ")}; leave out --quick`);
   const gates = new Set(STAGES.filter((s) => s.gate).map((s) => s.name));
   const results: Array<{ name: string; status: Status; duration_s: number; note?: string }> = [];
   let current = "";
