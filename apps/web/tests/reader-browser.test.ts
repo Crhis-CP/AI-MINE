@@ -1738,9 +1738,9 @@ test("phone page bars return through reading history and fall back to the parent
     await row.getByRole("link", { name: "Agent 接入", exact: true }).click();
     await expect(page).toHaveURL(`${origin}/agent`);
     // The Agent page is a document of the rewritten reader (TASK-1011); its own bar goes back to where the reader was.
-    await expect(bar.getByRole("button", { name: "返回", exact: true })).toBeVisible();
+    await expect(bar.getByRole("link", { name: "返回", exact: true })).toBeVisible();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-    await bar.getByRole("button", { name: "返回", exact: true }).click();
+    await bar.getByRole("link", { name: "返回", exact: true }).click();
     await expect(page).toHaveURL(`${origin}/starred`);
     await page.goto(`${origin}/agent`);
     await expect(bar.getByRole("link", { name: "首页", exact: true })).toHaveAttribute("href", "/");

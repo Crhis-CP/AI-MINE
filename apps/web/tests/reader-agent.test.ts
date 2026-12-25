@@ -40,7 +40,7 @@ test("the sentence names the time, the address and the choices in both languages
   );
   assert.equal(
     sentence(c, en, "en", BASE),
-    "Every day at 8:00, read https://aiminingpolicy.com/api/v1/agent/brief?country=AR&metal=cu,li and follow its notes to send me a brief of featured news and new laws on Argentina, copper, lithium.",
+    "Every day at 8:00, read https://aiminingpolicy.com/api/v1/agent/brief?country=AR&metal=cu,li and follow its notes to send me a brief of mining news picks and new laws on Argentina, copper, lithium.",
   );
   assert.match(
     sentence({ ...DEFAULT_CHOICES, law: false, mode: "all", at: 18 }, zh, "zh", BASE),
