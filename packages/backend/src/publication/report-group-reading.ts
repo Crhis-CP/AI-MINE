@@ -76,6 +76,8 @@ async function plans(q: ReadingGroupQuery, now: Date, db: Db) {
       list.push({ key, anchor: only.sort_at.getTime(), members, representative: only, reportGroup: null });
       continue;
     }
+    // The database gives rows in any order; the same data must give the same revision, or cursors end for nothing.
+    members.sort((a, b) => (a.id < b.id ? -1 : 1));
     const representative = pickRepresentative(members);
     list.push({
       key,
