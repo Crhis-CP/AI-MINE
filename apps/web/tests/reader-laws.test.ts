@@ -718,11 +718,13 @@ test("another language of the full text keeps the paragraph that is read where i
   assert.equal(await place(), stood, "one who asked stays where the question was");
 
   // The first of them under the row of languages, with the text as far up as it goes.
-  const paragraph = page.locator(`#${await page.evaluate(() => {
-    window.scrollTo(0, document.documentElement.scrollHeight);
-    const under = document.querySelector(".law-text-bar")!.getBoundingClientRect().bottom + 20;
-    return [...document.querySelectorAll(".law-text > .law-block")].find((block) => block.getBoundingClientRect().bottom > under)!.id;
-  })}`);
+  const paragraph = page.locator(
+    `#${await page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      const under = document.querySelector(".law-text-bar")!.getBoundingClientRect().bottom + 20;
+      return [...document.querySelectorAll(".law-text > .law-block")].find((block) => block.getBoundingClientRect().bottom > under)!.id;
+    })}`,
+  );
   const views = page.locator(".law-text-bar label");
   const top = async () => (await paragraph.boundingBox())!.y;
   for (const view of [1, 0]) {
@@ -862,7 +864,9 @@ test("the days of a set are pressed where they stand at the top of the screen, o
   await page.evaluate(() => window.scrollTo(0, 1500));
   const bead = (await page.locator(".law-axis > i").nth(3).boundingBox())!;
   assert.ok(bead.y >= 0 && bead.y < 80, `the row of days is at the top of the screen (${bead.y})`);
-  const read = page.locator(`#${await page.evaluate(() => [...document.querySelectorAll("[id^=rule-]")].find((rule) => rule.getBoundingClientRect().bottom > 60)!.id)}`);
+  const read = page.locator(
+    `#${await page.evaluate(() => [...document.querySelectorAll("[id^=rule-]")].find((rule) => rule.getBoundingClientRect().bottom > 60)!.id)}`,
+  );
   const stood = (await read.boundingBox())!.y;
   await page.mouse.click(bead.x + bead.width / 2, bead.y + bead.height / 2);
   await expect(page).toHaveURL(new RegExp(`\\?on=${changed_on[3]!.date}$`));
