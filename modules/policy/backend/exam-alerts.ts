@@ -84,7 +84,7 @@ export async function examFindings(now: number): Promise<Finding[]> {
       tell("left-out", {
         title: `有 ${without} 份${name}法规解读好了，却没有公开`,
         impact: "这几份只有基本信息；考试是过线的。",
-        heals: "信源的许可或设置改过的，下次复查看到原网页就会；别的不会",
+        heals: "信源的许可换过、设置改成了登记表那样的，看到原网页就会；别的不会",
         action: "转给 AI：核对初筛的开关，以及这几份的信源设置、程序和模型是不是考过的那一套；原网页已经撤掉的，看原件搬去了哪里",
         detail: `资格 ${release!.id}`,
       });

@@ -41,11 +41,11 @@ const DECREES = [
 ];
 /** Those that are not on the paper: one for each document whose page a test is about. No day is the end of another one's words. */
 const LISTED = Array.from({ length: 30 }, (_, n) => ({ id: String(770 + n), force: "2026-11-20", due: `2027-0${n < 15 ? 7 : 8}-${10 + (n % 15)}` }));
-type Decree = (typeof DECREES)[number];
-const page = ({ id, force, due }: Decree) =>
+type Decree = (typeof DECREES)[number] & { first?: string | undefined };
+const page = ({ id, force, due, first }: Decree) =>
   Buffer.from(`<html><body><h2 class="itemTitle">DECRETO N° ${id}/26</h2><div class="itemIntroText">RÉGIMEN DE FOMENTO MINERO DE ENSAYO</div>
 <div class="itemFullText"><p>RÍO GALLEGOS, 3 de noviembre de 2026.-</p>
-<p>ARTÍCULO 1°.- Créase por el Decreto N° ${id}/26 el régimen de fomento minero de ensayo.</p>
+<p>ARTÍCULO 1°.- ${first ?? `Créase por el Decreto N° ${id}/26 el régimen de fomento minero de ensayo.`}</p>
 <p>ARTÍCULO 2°.- Las empresas mineras alcanzadas por el Decreto N° ${id}/26 presentarán la declaración jurada hasta el ${es(due)}.</p>
 <p>ARTÍCULO 3°.- El presente Decreto N° ${id}/26 entrará en vigencia el ${es(force)}.</p></div></body></html>`);
 /** An honour nobody mining has to know of. */
@@ -53,6 +53,15 @@ const HONOUR =
   Buffer.from(`<html><body><h2 class="itemTitle">DECRETO N° 990/26</h2><div class="itemIntroText">DECLÁRASE DE INTERÉS LA FERIA MINERA DEL LIBRO</div>
 <div class="itemFullText"><p>ARTÍCULO 1°.- Declárase de interés la feria del libro de ensayo.</p></div></body></html>`);
 const urlOf = (id: string) => `https://boletinoficial.santacruz.gob.ar/legislacion/decretos-completos/${id}`;
+
+/** What the gazette hands out for each document the site has, by the material's id. */
+const decrees = new Map<string, Decree>();
+/** The gazette has other words for a document by now: for one of its two days, or for its first article. Returns those it had. */
+export function reprinted(material: string, change: { force?: string; due?: string; first?: string | undefined }) {
+  const { first, ...before } = decrees.get(material)!;
+  decrees.set(material, { ...before, first, ...change });
+  return { force: before.force, due: before.due, first };
+}
 
 /** Whether the program under examination tells another day for what is due than the one that stands there. */
 let wrong = false;
@@ -64,7 +73,7 @@ function reply(input: Payload): Payload {
   if (input.phase !== "interpret") return answer(input);
   const part = input.provisions.flatMap((provision: Payload) => provision.parts).find((row: Payload) => row.text.includes("declaración jurada"));
   const quote = /presentarán la declaración jurada hasta el (\d+) de (\w+) de (\d+)/u.exec(part.text)!;
-  const { due } = [...DECREES, ...LISTED].find((row) => quote[0].endsWith(es(row.due)))!;
+  const { due } = [...DECREES, ...LISTED, ...decrees.values()].find((row) => quote[0].endsWith(es(row.due)))!;
   return {
     ...interpretReply(input),
     dates: [
@@ -213,7 +222,6 @@ await grantDateFixture(
   LISTED.map(({ id }) => urlOf(id)),
   "deny",
 );
-const decrees = new Map<string, Decree>();
 /** A document as the site has it, another one at every call: listed by its registered source two days ago. */
 export async function listed(): Promise<string> {
   const decree = LISTED[decrees.size]!,

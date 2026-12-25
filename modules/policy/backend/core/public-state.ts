@@ -30,6 +30,17 @@ export async function policyPublicationIdentity(expressionId: string) {
   return row ?? null;
 }
 
+/** A page at a source, which holds one original at a time. */
+export type SourcePage = Readonly<{ sourceId: string; materialId: string }>;
+/**
+ * An original takes its place on a page of its source, whether readers are shown it or the gate refuses it: they find
+ * there no more what the page held before it. Until then they keep that, though the site prints another version already.
+ */
+export async function takePolicyPlace(expressionId: string, { sourceId, materialId }: SourcePage, db: Db): Promise<void> {
+  await db`UPDATE policy.material_discoveries SET is_current=(expression_id=${expressionId})
+    WHERE source_id=${sourceId} AND material_id=${materialId} AND is_current<>(expression_id=${expressionId})`;
+}
+
 /** Worker CAS locks the same current head updated by acquisition. */
 export async function lockPolicyPublicationHead(expressionId: string, revisionId: string, db: Db) {
   const [row] = await db`SELECT current_revision_id FROM policy.expressions WHERE id=${expressionId} FOR SHARE`;

@@ -47,7 +47,7 @@ Owner 解除了 DEC-71 的暂停，先做不调用模型的部分（`docs/design
   - 推不出日期的照原文的说法写进待核实事项（“生效时间：……，原文没有写具体日期”），不猜。草案没有效力、没有施行日：它自己写的施行安排只作“草案里写的施行安排”。
   - 修改/废止对象（Modifícase/Sustitúyese/Derógase… Ley N° X、Decreto N° Y/年；中文“关于修改《X》的决定”、同时废止的文件）记为 `relationships`；阅读时 `relations.ts resolveCitedTargets` 只在同一法域恰好一份现行文书的种类、号码与年份（或中文名称）一致时链接，否则保留文号文字。草案和同一个地方、同一个名字的正式文件由 `laws/from-policy.ts sameRule` 互相连上，各留各的页面。
 - **读者端**：`web/features/lifecycle.ts argentineStages` 给出阿根廷路径：Ley 为 国会通过（Sancionada）→ 行政颁布（Promulgada）→ 公报公布 → 施行；Decreto、Resolución、Disposición 为 签发 → 公报公布 → 施行；之后是已知的修订，废止为终点。每点写日期，推算的施行日标“（推算）”，未来日期标“（计划）”。其他法域仍用原来的阶段条（现在通过判定的文书都标“已公布”）。中英文词条在 `apps/web/app/i18n/phrases.ts`。
-- **清理已公开内容**（Codex 上线后在 worker 环境执行）：`node scripts/policy-regate.ts`（只统计：按来源、种类、原因计数，附 10 条样例）→ 核对后 `--apply`（隐藏不通过的，解除现已通过的判定隐藏；不删除版本，跳过人工撤回）→ 需要撤销时 `--restore`（只解除判定设的隐藏）。
+- **清理已公开内容**（Codex 上线后在 worker 环境执行）：`node scripts/policy-regate.ts`（只统计：按来源、种类、原因计数，附 10 条样例）→ 核对后 `--apply`（隐藏不通过的，解除现已通过的判定隐藏；不删除版本，跳过人工撤回；存档里已经有更新的一版、那一版又没有页面的也跳过，记在 `skipped.newerText`，并叫醒它重看，由公开这一步照现在的文字判）→ 需要撤销时 `--restore`（只解除判定设的隐藏）。
 
 - **法规初筛**（TASK-0921，`backend/domain/triage.ts`，提示词 `industry/prompts/policy-triage.md`，模型用途 `policy_triage`）：模型阶段打开时，每个存档修订先过上面的关键词判定；结构性拒绝（公告、人事、认不出种类、缺文号、别国的草案）照旧不花钱，其余的（包括中国、阿根廷的草案，和矿业方面的个案决定：批准一个大项目享受优惠，分量不比一条规定轻）花一次调用判 `mining_instrument` / `not_mining` / `not_instrument` / `uncertain`、重要程度 1～5、中文标题、一句话和主题。引文在请求自己的段落里逐字核对，核不上或格式不对记 `uncertain`，同一修订同一配方不再买第二次（`policy.triage_results`，迁移 `policy/202612081500_policy_triage.sql`）。答案只替换关键词对“与矿业有关”的判断（`gateWithTriage`），隐藏走同一个 `instrument_gate_hold`，记录里的 `recipe` 带 `policy-triage-` 开头的配方名，可按它找出并撤销；`uncertain` 沿用关键词结论。流水线：acquire → triage（不等半价时段）→ 公开基本事实 → 重要程度 ≥3 才进 fulltext / interpret（仍只在半价时段），判“不是”或重要程度 <3 的停在 `acquire / triaged`；没有答案（初筛没跑）或 `uncertain` 照旧进完整解读，不因初筛判不了而丢解读。公开投影读该修订最新的答案（不限配方），改提示词后不会整体退回关键词判断；`policy-regate.ts --apply` 在开关打开后同样按初筛答案判，不会撤销它。从没公开过的文书等初筛答案再公开；已公开的在答案出来之前保持原样。初筛配方并入处理配方，打开开关后现有文书由复查自然补上初筛。只对全文用途获准的修订做（没有许可的只按关键词）。**先影子后生效**：`POLICY_TRIAGE_ENFORCE`（`pilot.ts`，默认关）关着时初筛照常运行并存表，公开投影完全不读它（公开与否、标题、卡片只按关键词门槛，文书照旧在 acquire 公开，初筛排在之后；唯一差别是完整解读只给重要程度 ≥3 的）。`node scripts/policy-regate.ts --triage-shadow`（只读）列出打开后会隐藏、会放行的条数与样例；通过条件见 TASK-0920 第 3 节。上面“答案替换关键词判断”“等答案再公开”都只在开关打开后生效。
 - **新闻反查官方原文**（TASK-0923，`backend/pipeline/news-originals.ts`，不调用模型）：法规信源的目录只扫最近几页，扫不到的原件会漏。每轮 `policy.pipeline.sweep`（采集未暂停时）按 `publication.news_links (updated_at, article_id)` 游标读最多 500 篇已读好外链的报道（`readNewsLinksAfter`；不按报道公开状态过滤，因为报道之后才公开时外链时间不变、游标已越过它，而原件本身另有信源规则、许可、身份核对和门槛把关），每篇最多 20 个链接；链接被某个已启用、带自动化配置的法规信源的 `officialRole.singleObjectPattern` 认出，且该信源当前许可对此地址的 fetch 与 store_metadata 都是 allow，就经内容模块记为该信源的材料（`article_discoveries.via = news_link`；已有的同址材料只多一条发现记录，`upsertMaterial` 对 news_link 不改标题、不产生修订），并立即排进 acquire。目录管理的信源里，这类材料不在目录中也算当前（`materialDiscoveredVia`）；取得原件时照常核对身份规则，之后照常过关键词门槛和初筛，新闻本身不进法规栏。游标与计数写在 sweep 的 `job_runs.result.news`（暂停时保留游标）。`POLICY_NEWS_TIPS=off` 单独关掉这一步（默认开，TASK-0924）：法规线只把资讯线的网址当线索，不带入新闻的文字或判断，关掉后其余照常。
@@ -144,7 +144,7 @@ TASK0500：公开说明仅表达正文、附件、解读及资料覆盖的实际
 - **要填表单才给的页面**（`packages/backend/src/sources/form-address.ts`）：配置里的 `forms` 列出表单地址；`表单地址?字段=值` 就代表那一页，身份、许可、存档、复查都用这个地址，读它时改成提交表单。读者点开这种地址什么也看不到，所以链接改到 `printed.link` 指的公开文件，没有就到来源登记的官方页。
 - **附件和正文里的图片**跟着正文一起取（`core/annex-links.ts`、`pipeline/reading/document.ts pageFiles`、`domain/acquire.ts`），一份文书最多 `maxResources` 个。取不到的先等三天（从第一次没取到算起），每天再试；还不行就写明缺哪一份，文书照常往下走，之后补到了再更新。超过大小上限的不等，直接写明没读。`filesOnlyIf` 让什么都登的公报只取写到矿业的文书的附件，其余写明没取。来源以后学会了找附件，早先存档的文书也会补上。
 - **增量与省钱**：`json_list`、单页 `web_list` 列表带上次成功入库响应的 ETag/Last-Modified，304 时不解析、不入库（配置变化或跳转到别处时重新完整读取）。单件页复查时，若标题、标记、文号、版本、正文文字、链接的指纹和附件的字节都没变，就沿用原修订，不产生新的提取、条款或公开版本；网页里的生成时间、nonce 等变化不制造假修订。
-- **复查越来越稀**（`domain/automation.ts recheckMinutes`）：处理完的文书隔“自身年龄的一半”再查，最早不早于来源的 `recheckMinutes`。公报每天新增几十件，要是都按固定周期一直查下去，会占满网站允许的次数。没取到的页面几小时后再试，间隔同样越来越长；还等着附件的每天查一次，页面自己偶尔取不到也一样；网站一时不应答的，隔这一趟已经等的时间的一半再问（`jobs.ts policyRetryAt`），最久隔一天；换了新配置或新配方，每份只叫醒一次，一天之内本来就要复查的照原来的时间。
+- **复查越来越稀**（`domain/automation.ts recheckMinutes`）：处理完的文书隔“自身年龄的一半”再查，最早不早于来源的 `recheckMinutes`。公报每天新增几十件，要是都按固定周期一直查下去，会占满网站允许的次数。没取到的页面几小时后再试，间隔同样越来越长；还等着附件的每天查一次，页面自己偶尔取不到也一样；网站一时不应答的，隔这一趟已经等的时间的一半再问（`jobs.ts policyRetryAt`），最久隔一天；换了新配置、许可换了版本或换了新配方，每份只叫醒一次，一天之内本来就要复查的照原来的时间。
 
 ## 后台控制（TASK-0610）
 
@@ -152,5 +152,7 @@ TASK0500：公开说明仅表达正文、附件、解读及资料覆盖的实际
 
 - **下架 / 恢复公开**：读者端每次读取都看 `withdrawn`，下架后立即返回“已下架”，列表、脉络和报告里不再出现，不需要重新发布。
 - **暂停更新 / 恢复更新**：`publishing_paused` 为真时，这份文书的新版本不发布，读者已经看到的内容保留。
+
+**读者看哪一版**（`read.ts shownRevisions`，TASK-1065）：最后公开的那一版，“当前可读版本”也指它。官网改了字、换成了另一个文号或版本，存档里先有了新的一版，还在排队、等半价时段、等模型，或者有人停着它，读者照旧看原来那一页；只有公开这一步（`publication/policies-publish.ts`）会换掉它，官网又换回从前的文字也一样。页面只在这几种情况下消失：人工下架、判定不该收、许可不许公开、来源的清单里不再有它。许可每次读取时按现在的算：不许引用原文了，页面上的引文和附件清单当场就没有（日期在原文里怎么写的那几个字算事实，照旧）。两个网页是同一份文书的，各换各的。
 
 整条法规线的暂停仍在后台“运行控制”里（`lane-controls`），不在这一页。

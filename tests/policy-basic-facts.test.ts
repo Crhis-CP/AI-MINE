@@ -1,6 +1,7 @@
 import "./setup.ts";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
+import { readCurrentSourcePolicy, saveSourcePolicy } from "@amp/backend/admin/sources";
 import { closeDb, sql } from "@amp/backend/db";
 import { upsertMaterial } from "@amp/backend/content/materials";
 import { capturePolicyMaterial } from "../modules/policy/backend/domain/capture.ts";
@@ -76,6 +77,11 @@ test("basic facts expose a known missing decisive attachment without publishing 
     assert.deepEqual(shown.impacts, []);
   }
   assert.deepEqual((await sql`SELECT basic_detail FROM publication.policy_editions WHERE id=${stored!.id}`)[0]!.basic_detail, legacy);
+  // Where the original may not be quoted any more, its attachments are not listed either.
+  const current = (await readCurrentSourcePolicy(f.sourceId))!,
+    policy = { ...current, permissions: { ...current.permissions, public_excerpt: "deny" as const } };
+  await saveSourcePolicy(f.sourceId, { policy, expectedVersion: current.permission_version, reason: "Synthetic" }, "test");
+  assert.deepEqual((await policyDetail(result.policyId)).attachment_inventory, []);
 });
 
 test("detail discovers each current official language and switching reads its own metadata", async () => {
@@ -162,19 +168,42 @@ test("quality reminders are bounded to seven days and a genuine broader renewal 
   assert.ok(!(await expiringPolicyQualityReleases(now)).some((r) => [first, second].includes(r.id)));
 });
 
-test("a changed official material identity retires only its superseded current expression", async () => {
-  const f = await fixture();
-  const first = await capturePolicyMaterial(f.sourceId, f.materialId, f.get);
-  if (first.status !== "captured") return assert.fail("first capture");
-  const changed = async (address: string) => {
-    const received = await f.get(address);
-    return { ...received, body: Buffer.from(received.body.toString().replace("1/2026", "2/2026")) };
-  };
-  const second = await capturePolicyMaterial(f.sourceId, f.materialId, changed);
-  if (second.status !== "captured") return assert.fail("second capture");
-  assert.notEqual(first.expressionId, second.expressionId);
+test("what a page holds is settled at its own turn: the decree before goes from it then, and stays on every other page it has", async () => {
   const { currentPolicyHeads } = await import("../modules/policy/backend/core/public-state.ts");
-  const heads = await currentPolicyHeads([first.expressionId, second.expressionId]);
-  assert.equal(heads.get(first.expressionId), null);
-  assert.equal(heads.get(second.expressionId), second.revisionId);
+  const f = await fixture(),
+    { articleId: other } = await upsertMaterial({ sourceId: f.sourceId, url: `${f.url}-2`, title: "Another page", via: "fetch" });
+  // Its versions are told apart by a label, so that two pages with one number and one label are the same decree.
+  await sql`UPDATE sources SET config=${sql.json({ policyProfile: { ...f.profile, versionSelector: ".formal" } })} WHERE id=${f.sourceId}`;
+  /** The page prints the decree of this number by now, and that is archived. */
+  const prints = async (materialId: string, number: number) => {
+    const saved = await capturePolicyMaterial(f.sourceId, materialId, async (address) => {
+      const received = await f.get(address);
+      return { ...received, body: Buffer.from(received.body.toString().replace("1/2026", `${number}/2026`)) };
+    });
+    return saved.status === "captured" ? saved.expressionId : assert.fail(saved.status);
+  };
+  const turn = (materialId: string, expressionId: string) => publishPolicyPublication({ expressionId, page: { sourceId: f.sourceId, materialId } });
+  /** Whether each of these decrees still stands on a page. */
+  const standing = async (...decrees: string[]) => {
+    const heads = await currentPolicyHeads(decrees);
+    return decrees.map((decree) => heads.get(decree) !== null);
+  };
+  const first = await prints(f.materialId, 1),
+    second = await prints(other, 2);
+  await turn(f.materialId, first);
+  await turn(other, second);
+  assert.equal(await prints(f.materialId, 2), second, "both pages print the same decree");
+  await turn(other, second);
+  assert.deepEqual(await standing(first, second), [true, true], "the first page has not had its turn");
+  await turn(f.materialId, second);
+  assert.deepEqual(await standing(first, second), [false, true]);
+  const third = await prints(f.materialId, 3);
+  await turn(f.materialId, third);
+  const again = await turn(other, second);
+  assert.deepEqual(await standing(second, third), [true, true], "each page has its own");
+  // One that readers are not to be shown takes the place all the same.
+  await sql`UPDATE publication.policy_documents SET automatic_excluded=true WHERE id=${again.status === "published" ? again.policyId : assert.fail(again.reason)}`;
+  await prints(f.materialId, 2);
+  assert.deepEqual(await turn(f.materialId, second), { status: "pending", reason: "identity" });
+  assert.deepEqual(await standing(second, third), [true, false]);
 });

@@ -22,7 +22,7 @@ import { validatePolicyFulltextCandidate, PolicyPartCandidateSchema } from "../d
 import { provenFulltextCandidates } from "../domain/translation-memory.ts";
 import { matchingPolicyQuality } from "../domain/quality.ts";
 import { examQualification } from "../pipeline/exam/releases.ts";
-import { policyPublicationIdentity, lockPolicyPublicationHead } from "../core/public-state.ts";
+import { lockPolicyPublicationHead, policyPublicationIdentity, type SourcePage, takePolicyPlace } from "../core/public-state.ts";
 import { lockCurrentSourcePolicies, readSourceDateContext, readSourceProfile } from "@amp/backend/admin/sources";
 import { audit } from "@amp/backend/admin/auth";
 import { sha256, stableJson } from "@amp/backend/lib/ids";
@@ -46,8 +46,11 @@ export async function setPolicyPublicationState(id: string, input: { withdrawn?:
     await audit(input.actor, "policy.publication", `policy:${id}`, input.reason, before, input, undefined, tx);
   });
 }
-/** Explicit worker projection. No request path invokes this, no caller-supplied candidate or qualification is trusted. */
-export async function publishPolicyPublication(input: { expressionId: string; fulltextRunId?: string }) {
+/**
+ * Explicit worker projection. No request path invokes this, no caller-supplied candidate or qualification is trusted.
+ * `page` is the one whose turn it is: the same original may stand on others too, and theirs is not touched.
+ */
+export async function publishPolicyPublication(input: { expressionId: string; fulltextRunId?: string; page?: SourcePage }) {
   const pending = (reason: "identity" | "permission" | "paused" | "withdrawn" | "stale" | "not_instrument", detail?: string) => ({
     status: "pending" as const,
     reason,
@@ -330,12 +333,19 @@ export async function publishPolicyPublication(input: { expressionId: string; fu
       ...(!full ? { pending: quality ? ("interpretation" as const) : ("quality" as const) } : {}),
     };
   };
-  if (loaded) return withCurrentPolicyRun(loaded.run, write);
+  /** Shown or refused, this is what the page at the source holds from now on; where it only waits, the one before stays. */
+  const settle = async (db: Db) => {
+    const done = await write(db),
+      settled = done.status === "published" || done.reason === "identity" || done.reason === "not_instrument";
+    if (settled && input.page) await takePolicyPlace(input.expressionId, input.page, db);
+    return done;
+  };
+  if (loaded) return withCurrentPolicyRun(loaded.run, settle);
   return sql.begin(async (tx) => {
     await lockCurrentSourcePolicies(tx, [{ sourceId: snapshot.sourceId, permissionVersion: snapshot.permissionVersion }]);
     await assertOriginalPermissions(tx, snapshot.sourceId, snapshot.permissionVersion, snapshot.manifest.resources, snapshot.manifest.identity);
     if (!(await lockPolicyPublicationHead(input.expressionId, snapshot.revisionId, tx))) return pending("stale");
-    return write(tx);
+    return settle(tx);
   });
 }
 

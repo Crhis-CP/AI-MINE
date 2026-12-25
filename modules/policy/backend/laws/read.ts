@@ -12,7 +12,19 @@ import type { Finding, LlmsLines, SitemapEntry } from "@amp/backend/modules";
 import { siteUrl } from "@amp/backend/publication/links";
 import { relatedNewsForPolicy } from "@amp/backend/publication/news-links";
 import { z } from "zod";
-import { cardOf, currentSnapshot, type Edition, ensureDocument, gathered, policyDetail, PolicyReadError, policyThread, type View, withCards } from "../read.ts";
+import {
+  cardOf,
+  currentSnapshot,
+  type Edition,
+  ensureDocument,
+  gathered,
+  policyDetail,
+  PolicyReadError,
+  policyThread,
+  quoted,
+  type View,
+  withCards,
+} from "../read.ts";
 import { readerPolicy } from "../reader-copy.ts";
 import { aroundOf, combine, lawAnswer, reconcile, type Laws, type Library, type Reconciled } from "./combine.ts";
 import { type Particulars, particularsOf, policyBrief, policyEntry } from "./from-policy.ts";
@@ -34,18 +46,19 @@ export interface LawOptions {
 const { shape } = Policy;
 const BasicFacts = z.object({ dates: shape.dates, legal_state: shape.legal_state, relationships: shape.relationships, evidence: shape.evidence });
 const Interpreted = Policy.transform(readerPolicy);
-/** 每一份现在这一版的正文信息，跟着它的卡片记：换了一版，或者卡片改过，就重读；读不出来的是 null。 */
-const details = new WeakMap<PolicyCard, Particulars | null>();
+/** 每一份现在这一版的正文信息，跟着它的卡片记：换了一版，或者卡片改过，或者原文能不能引用变了，就重读；读不出来的是 null。 */
+const details = new WeakMap<PolicyCard, { quotable: boolean; read: Particulars | null }>();
 type DetailRow = { id: string; detail: unknown } & Record<keyof z.infer<typeof BasicFacts>, unknown>;
-function detailOf({ row, complete }: View, stored: DetailRow): Particulars | null {
-  const read = complete ? Interpreted.safeParse(stored.detail) : BasicFacts.safeParse(stored);
-  if (read.success) return particularsOf({ interpretation_state: "basic_facts", ...read.data });
+function detailOf(view: View, stored: DetailRow): Particulars | null {
+  const { row, complete } = view,
+    read = complete ? Interpreted.safeParse(stored.detail) : BasicFacts.safeParse(stored);
+  if (read.success) return particularsOf({ interpretation_state: "basic_facts", ...read.data, evidence: quoted(read.data.evidence, view) });
   // 一份读不出来，只有它自己少了日子：几张单子不能因此都打不开。
   console.error(JSON.stringify({ level: "error", msg: "policy detail unreadable in the law lists", edition: row.id, error: read.error.message.slice(0, 300) }));
   return null;
 }
 async function readDetails(views: readonly View[]) {
-  const missing = views.filter((view) => !details.has(view.card));
+  const missing = views.filter(({ card, quotable }) => details.get(card)?.quotable !== quotable);
   for (let i = 0; i < missing.length; i += 100) {
     const batch = missing.slice(i, i + 100);
     const complete = batch.filter((view) => view.complete).map((view) => view.row.id);
@@ -54,7 +67,7 @@ async function readDetails(views: readonly View[]) {
         basic_detail->'legal_state' AS legal_state,basic_detail->'relationships' AS relationships,basic_detail->'evidence' AS evidence
       FROM publication.policy_editions WHERE id=ANY(${batch.map((view) => view.row.id)}::text[])`;
     const byId = new Map(rows.map((row) => [row.id, row]));
-    for (const view of batch) details.set(view.card, detailOf(view, byId.get(view.row.id)!));
+    for (const view of batch) details.set(view.card, { quotable: view.quotable, read: detailOf(view, byId.get(view.row.id)!) });
   }
 }
 
@@ -137,7 +150,7 @@ async function readLaws(now: Date, register: Register): Promise<Laws> {
   const [{ views }, gone] = await Promise.all([currentSnapshot(), withdrawnCards()]);
   await readDetails(views);
   const library: Library = {
-    entries: views.map(({ card, row }) => entryOf(card, details.get(card) ?? null, row.source_language, today)),
+    entries: views.map(({ card, row }) => entryOf(card, details.get(card)?.read ?? null, row.source_language, today)),
     withdrawn: gone.map((row) => entryOf(cardOf(row.basic_card ?? row.complete_card), null, row.source_language, today).listed),
   };
   const from = [register, today, ...library.entries, "withdrawn", ...library.withdrawn];

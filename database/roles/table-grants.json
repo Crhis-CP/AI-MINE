@@ -538,7 +538,7 @@
       "publicColumns": ["expression_id", "source_id", "material_id", "is_current"],
       "permissions": {
         "private_ops": ["SELECT"],
-        "worker": ["SELECT", "INSERT"]
+        "worker": ["SELECT", "INSERT", "UPDATE"]
       }
     },
     "policy.metadata_observations": {

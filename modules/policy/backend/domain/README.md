@@ -77,7 +77,7 @@ TASK-0101 的 内部文件 `policy/interpretation-runtime.ts` 提供 `runPolicyI
 
 长普通节点按句/子条款/词边界分段，保存原节点与文字起止位置，HTML祖先结构和列表编号随段保留；不可分割的表格行/span群仍明确受容量约束。程序完整性与语义、Owner资格仍分别判断。
 
-`material_workflows.processing_recipe_hash`绑定当前取正文、全文、解读与公开投影配方；既有有界发现扫描唤醒变化，原始取得修订不伪造更新；`profile_hash`同样记来源配置（含 printed、forms 和列表地址）的哈希。两样在取不到页面时也照记，所以每次变化每份文书只叫醒一次（TASK-1063 之前，取不到的文书每次扫描都会被再叫醒）；一天之内本来就要复查的不提前，它可能正隔着越来越长的时间等一个不应答的网站。provider_unavailable/waiting_receipt返回原处理阶段，由既有网关恢复检查；unknown付费结果与被拒输入仍受回执屏障约束。excluded相关性也必须通过全部原文组反证核验，才能自动隐藏。
+`material_workflows.processing_recipe_hash`绑定当前取正文、全文、解读与公开投影配方；既有有界发现扫描唤醒变化，原始取得修订不伪造更新；`profile_hash`同样记来源配置（含 printed、forms 和列表地址）连同许可版本的哈希（TASK-1065）。两样在取不到页面时也照记，所以每次变化每份文书只叫醒一次（TASK-1063 之前，取不到的文书每次扫描都会被再叫醒）；一天之内本来就要复查的不提前，它可能正隔着越来越长的时间等一个不应答的网站。provider_unavailable/waiting_receipt返回原处理阶段，由既有网关恢复检查；unknown付费结果与被拒输入仍受回执屏障约束。excluded相关性也必须通过全部原文组反证核验，才能自动隐藏。
 
 独立基本事实调用content的`readPolicyMaterialDate`读当前材料/配置绑定的原始日期证据；公布、正式公布与登记性质保持独立。决定性附件目录与处理状态直接投影可公开缺项，机器私有异常不进入正文。模型`publication_events`保留多次有引文的公布/实质变化、已发生/计划区分，只有已发生实质变化参与相应排序；补录在可信来源时区的日历上判断，未知时区不推测。
 

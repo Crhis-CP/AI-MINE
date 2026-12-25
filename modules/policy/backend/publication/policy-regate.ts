@@ -4,10 +4,13 @@
  * automatic_excluded with the gate's reason (reversible, never deletes an edition); --restore lifts exactly the holds the
  * gate set. Manual withdrawals and verified model exclusions are never touched. No model, no network.
  */
+import { isDeepStrictEqual } from "node:util";
 import { sql } from "@amp/backend/db";
 import { classifyInstrument, INSTRUMENT_GATE_REASON_ZH, type InstrumentGateResult } from "../core/instrument-gate.ts";
 import { readCachedPolicyText } from "../core/provision-store.ts";
 import { archivedPolicyDocument } from "../core/metadata.ts";
+import { currentPolicyHeads } from "../core/public-state.ts";
+import { lookAgain } from "../domain/automation.ts";
 import { applyInstrumentGate } from "./policies-publish.ts";
 import { audit } from "@amp/backend/admin/auth";
 import { gateWithTriage, listTriagedRevisions, readLatestPolicyTriage, triageWantsComplete } from "../core/triage-answer.ts";
@@ -18,6 +21,7 @@ type Row = {
   policy_id: string;
   source_id: string;
   source_language: string;
+  native_expression_id: string;
   native_revision_id: string;
   card: { original_title: string; instrument_number: string | null; authority: { name: string } } | null;
   withdrawn: boolean;
@@ -33,7 +37,7 @@ export type RegateReport = {
   /** Failing documents that are (or would be) newly hidden, and gate holds that are (or would be) lifted. */
   hide: number;
   release: number;
-  skipped: { withdrawn: number; modelExcluded: number; triageHold: number };
+  skipped: { withdrawn: number; modelExcluded: number; triageHold: number; newerText: number };
   bySource: Record<string, number>;
   byKind: Record<string, number>;
   byReason: Record<string, number>;
@@ -66,10 +70,14 @@ export async function gateStoredDocument(row: Pick<Row, "card" | "source_languag
 
 export async function regatePolicyDocuments(options: { mode: "dry-run" | "apply" | "restore" }): Promise<RegateReport> {
   const rows = await sql<Row[]>`
-    SELECT DISTINCT ON (e.policy_id) e.policy_id,e.source_id,e.source_language,e.native_revision_id,coalesce(e.basic_card,e.complete_card) AS card,
+    SELECT DISTINCT ON (e.policy_id) e.policy_id,e.source_id,e.source_language,e.native_expression_id,e.native_revision_id,
+      coalesce(e.basic_card,e.complete_card) AS card,
       d.withdrawn,d.automatic_excluded,d.instrument_gate_hold
     FROM publication.policy_editions e JOIN publication.policy_documents d ON d.id=e.policy_id
     ORDER BY e.policy_id,e.released_at DESC,e.id DESC`;
+  const heads = await currentPolicyHeads(rows.flatMap((row) => (row.instrument_gate_hold ? [row.native_expression_id] : [])));
+  /** Held for a text of which there is no edition: the publisher has to judge it, after another look at the page. */
+  const newer: string[] = [];
   const report: RegateReport = {
     mode: options.mode,
     documents: rows.length,
@@ -77,7 +85,7 @@ export async function regatePolicyDocuments(options: { mode: "dry-run" | "apply"
     failing: 0,
     hide: 0,
     release: 0,
-    skipped: { withdrawn: 0, modelExcluded: 0, triageHold: 0 },
+    skipped: { withdrawn: 0, modelExcluded: 0, triageHold: 0, newerText: 0 },
     bySource: {},
     byKind: {},
     byReason: {},
@@ -108,10 +116,16 @@ export async function regatePolicyDocuments(options: { mode: "dry-run" | "apply"
       report.skipped.withdrawn++;
       continue;
     }
-    // A hold the 法规初筛 set may belong to a newer revision than the newest public edition read here; only the publisher
-    // (which reads the current revision) or --restore lifts it, never a re-gate of the older edition.
+    // A hold may be for a newer text than that of the newest edition, which is all that is read here: the 法规初筛 may
+    // have set it for one, and so may the gate where the archive has one by now. Only the publisher, which reads the
+    // current text, or --restore lifts it, never a re-gate of the older edition.
     if (triageHold(row.instrument_gate_hold)) {
       report.skipped.triageHold++;
+      continue;
+    }
+    if (row.instrument_gate_hold && heads.get(row.native_expression_id) !== row.native_revision_id) {
+      report.skipped.newerText++;
+      newer.push(row.policy_id);
       continue;
     }
     // Once the 法规初筛 is enforced the publisher reads its answer; the re-gate must agree, or --apply would undo it.
@@ -141,9 +155,16 @@ export async function regatePolicyDocuments(options: { mode: "dry-run" | "apply"
       await sql.begin(async (tx) => {
         const [doc] = await tx<{ withdrawn: boolean; automatic_excluded: boolean; instrument_gate_hold: unknown }[]>`
           SELECT withdrawn,automatic_excluded,instrument_gate_hold FROM publication.policy_documents WHERE id=${row.policy_id} FOR UPDATE`;
-        if (!doc || doc.withdrawn) return;
+        // One that has been held or let go meanwhile was judged by the publisher.
+        if (!doc || doc.withdrawn || !isDeepStrictEqual(doc.instrument_gate_hold, row.instrument_gate_hold)) return;
         await applyInstrumentGate(tx, row.policy_id, doc, gate, ACTOR);
       });
+  }
+  if (options.mode === "apply" && newer.length) {
+    const pages = await sql<
+      { material: string }[]
+    >`SELECT internal_id AS material FROM publication.policy_ids WHERE kind='material' AND public_id=ANY(${newer}::text[])`;
+    await lookAgain(pages.map(({ material }) => material));
   }
   return report;
 }

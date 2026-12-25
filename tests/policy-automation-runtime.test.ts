@@ -530,13 +530,13 @@ test("a page that cannot be had is asked for once for new settings or a new reci
   }
 });
 
-test("a site that does not answer is asked again after half the time the run has waited, at most a day; the pace of a site is kept as it is", async () => {
+test("a site that does not answer is asked again after half the time the run has waited, at most a day, however long it wants to rest; the pace of a site is kept as it is", async () => {
   const f = await fixture();
   await sql`INSERT INTO policy.material_workflows(source_id,material_id,material_revision) VALUES(${f.sourceId},${f.materialId},1)`;
   const minutes = async () => Math.round(((await readPolicyWorkflow(f.sourceId, f.materialId))!.next_check_at.getTime() - Date.now()) / 60_000);
-  /** The minutes until the document is asked for again, by a run that began so many hours ago. */
-  const wait = async (reason: string, hours: number) => {
-    const error = new CrawlDeferred(new Date(Date.now() + 60_000), `${reason}-${hours}`, reason),
+  /** The minutes until the document is asked for again, by a run that began so many hours ago; the site wants to rest for so many minutes. */
+  const wait = async (reason: string, hours: number, rest = 1) => {
+    const error = new CrawlDeferred(new Date(Date.now() + rest * 60_000), `${reason}-${hours}-${rest}`, reason),
       [acquire] = policyQueues({
         publish,
         capture: async () => {
@@ -550,7 +550,10 @@ test("a site that does not answer is asked again after half the time the run has
     [await wait("transport_unavailable", 0), await wait("transport_unavailable", 1), await wait("HTTP 503", 10), await wait("robots_unavailable", 1000)],
     [1, 30, 300, 1440],
   );
-  await discoverPolicyWorkflows(200);
-  assert.equal(await minutes(), 1440, "the sweep in between leaves the document its time");
+  for (const reason of ["HTTP 429", "host_pacing"]) {
+    assert.equal(await wait(reason, 0, 3 * 1440), 1440, reason);
+    await discoverPolicyWorkflows(200);
+    assert.equal(await minutes(), 1440, "the sweep in between leaves the document its time");
+  }
   assert.equal(await wait("host_pacing", 1000), 1);
 });

@@ -1,11 +1,12 @@
 import { runtimeControlSnapshot } from "@amp/backend/operations/lane-controls";
 import { directoryMaterialState } from "@amp/backend/sources/collect";
 import { CrawlDeferred } from "@amp/backend/acquisition/crawl";
-import { readSourceDateContext, sourceIdsOnLane } from "@amp/backend/admin/sources";
+import { readCurrentSourcePolicy, readSourceDateContext, sourceIdsOnLane } from "@amp/backend/admin/sources";
 import { materialDiscoveredVia, policyMaterialReference, policyMaterialReferences } from "@amp/backend/content/materials";
 import { latestSuccessfulRunResult } from "@amp/backend/admin/runs";
 import { config } from "@amp/backend/config";
 import { sql } from "@amp/backend/db";
+import { sha256, stableJson } from "@amp/backend/lib/ids";
 import { currentPolicyProcessingRecipe } from "./recipe.ts";
 import { type PolicyAutomationProfile, policyProfile } from "../core/automation-profile.ts";
 import { capturePolicyMaterial } from "./capture.ts";
@@ -18,6 +19,7 @@ import { runPolicyInterpretation } from "./interpretation-runtime.ts";
 import type { ExtractionProfile } from "../core/extraction-parse.ts";
 import { structurePolicyRevision } from "./structure.ts";
 import { policyModelStagesEnabled, policyTriageEnforced, policyVisionEnabled } from "../pilot.ts";
+import type { SourcePage } from "../core/public-state.ts";
 import { stoppedByPerson } from "../publication/quality-windows.ts";
 import { policyTriageNeeded, policyTriageWantsComplete, runPolicyTriage } from "./triage.ts";
 
@@ -28,7 +30,7 @@ export type PublishResult =
   | { status: "published"; mode: "basic_facts" | "complete"; policyId: string; editionId: string; pending?: "quality" | "interpretation" }
   | { status: "pending"; reason: "identity" | "permission" | "paused" | "withdrawn" | "stale" | "not_instrument"; detail?: string };
 export interface PolicyAutomationPorts {
-  publish: (input: { expressionId: string; fulltextRunId?: string }) => Promise<PublishResult>;
+  publish: (input: { expressionId: string; fulltextRunId?: string; page: SourcePage }) => Promise<PublishResult>;
   capture?: typeof capturePolicyMaterial;
   fulltext?: typeof runPolicyFulltext;
   interpret?: typeof runPolicyInterpretation;
@@ -54,6 +56,7 @@ type Workflow = {
   source_id: string;
   material_id: string;
   material_revision: number;
+  /** What its last look was made under (`groundsFor`). */
   profile_hash: string | null;
   processing_recipe_hash: string | null;
   expression_id: string | null;
@@ -86,6 +89,11 @@ async function save(row: Workflow, stage: PolicyStage, status: string, reason: s
     document_revision_id=${row.document_revision_id},fulltext_run_id=${row.fulltext_run_id},looked_at=${row.looked_at},stage=${stage},status=${status},reason=${reason},
     next_check_at=now()+${delayMinutes}*interval '1 minute',updated_at=now() WHERE source_id=${row.source_id} AND material_id=${row.material_id}`;
   return { status, stage, reason };
+}
+/** What a document is looked at under: the settings of its source and the version of its permission. Once either is another, it has one more look. */
+async function groundsFor(sourceId: string, { settingsHash }: { settingsHash: string }): Promise<string> {
+  const permission = await readCurrentSourcePolicy(sourceId);
+  return sha256(stableJson([settingsHash, permission?.permission_version ?? null]));
 }
 /** How often a document that is not finished is asked for: as its source says, and at least once a week. */
 const recheckInterval = ({ recheckMinutes }: PolicyAutomationProfile) => Math.min(recheckMinutes, 10080);
@@ -122,7 +130,9 @@ export async function advancePolicyMaterial(
   if (!configured)
     return (await materialCurrent(source, job.materialId)) ? save(row, "acquire", "needs_configuration", "缺少明确的官方原件取得配置", 60) : notListed();
   const processingRecipe = currentPolicyProcessingRecipe();
-  const { profile, settingsHash } = configured,
+  const { profile } = configured,
+    page = { sourceId: job.sourceId, materialId: job.materialId },
+    grounds = await groundsFor(job.sourceId, configured),
     interval = recheckInterval(profile),
     /** So long after its source last answered for it: what is only made again from its archive is asked for when it would have been. */
     afterLastLook = (minutes: number) => Math.max(0, minutes - (row.looked_at ? Math.round((Date.now() - row.looked_at.getTime()) / 60_000) : 0)),
@@ -138,18 +148,14 @@ export async function advancePolicyMaterial(
     status !== "triaged" && result.status === "published" && result.pending ? afterLastLook(interval) : recheckIn(status);
   const previousStatus = row.status,
     previousRevision = row.document_revision_id,
-    previousProfile = row.profile_hash,
+    previousGrounds = row.profile_hash,
     recipeChanged = row.processing_recipe_hash !== processingRecipe;
   const needsAcquire =
-    stage === "acquire" ||
-    !runnable.has(row.status) ||
-    row.profile_hash !== settingsHash ||
-    row.material_revision !== material.materialRevision ||
-    recipeChanged;
+    stage === "acquire" || !runnable.has(row.status) || row.profile_hash !== grounds || row.material_revision !== material.materialRevision || recipeChanged;
   if (needsAcquire) {
-    /** It has had its look under these settings, this recipe and this entry of its list: they wake it once, and whatever is made again is made from its archive. */
+    /** It has had its look on these grounds, by this recipe and this entry of its list: they wake it once, and whatever is made again is made from its archive. */
     const looked = () => {
-      [row.profile_hash, row.processing_recipe_hash, row.material_revision] = [settingsHash, processingRecipe, material.materialRevision];
+      [row.profile_hash, row.processing_recipe_hash, row.material_revision] = [grounds, processingRecipe, material.materialRevision];
     };
     // Asked only where the source is asked for the document again: what is archived goes its way to the end.
     const target = await directoryMaterialState(source, job.materialId);
@@ -163,11 +169,11 @@ export async function advancePolicyMaterial(
     if (target.pending) throw new CrawlDeferred(new Date(Date.now() + 60_000), `directory-priority:${source.id}`, "directory_scan_pending");
     if (!options.collectionEnabled) return save(row, "acquire", "collection_paused", null, interval);
     // One that has had its text before, and that only a new recipe has made anew, is made from its archive where the site
-    // does not answer, from the first step on. New settings and a changed entry of the list ask for the look itself.
+    // does not answer, from the first step on. Other grounds and a changed entry of the list ask for the look itself.
     const fromArchive =
       stage !== "acquire" &&
       row.fulltext_run_id !== null &&
-      row.profile_hash === settingsHash &&
+      row.profile_hash === grounds &&
       row.material_revision === material.materialRevision &&
       config.modelCallsEnabled &&
       policyModelStagesEnabled();
@@ -183,7 +189,7 @@ export async function advancePolicyMaterial(
     row.document_revision_id = capture.revisionId;
     const changed =
       previousRevision !== capture.revisionId ||
-      previousProfile !== settingsHash ||
+      previousGrounds !== grounds ||
       recipeChanged ||
       notRead.has(previousStatus) ||
       (row.fulltext_run_id !== null && !(await fulltextRunStands(row.fulltext_run_id)));
@@ -210,7 +216,7 @@ export async function advancePolicyMaterial(
     if (triageNow && structure === "unrecognised" && policyVisionEnabled() && !(await processingControl(capture.expressionId)).paused)
       return save(row, "vision", "pending", null, 0);
     if (triageNow && policyTriageEnforced()) return save(row, "triage", "pending", null, 0);
-    const basic = await ports.publish({ expressionId: capture.expressionId });
+    const basic = await ports.publish({ expressionId: capture.expressionId, page });
     if (basic.status === "pending" && basic.reason === "paused" && !capture.fulltextAllowed) return save(row, "publish", "pending", "公开已暂停", 1);
     if (basic.status === "pending" && basic.reason === "withdrawn") return save(row, "acquire", basic.reason, null, interval);
     // Not a final, mining-related legal instrument (TASK-0576): archived and rechecked, never sent to a paid stage. The
@@ -219,7 +225,7 @@ export async function advancePolicyMaterial(
       return triageNow ? save(row, "triage", "pending", null, 0) : save(row, "acquire", basic.reason, basic.detail ?? null, await recheckIn(basic.reason));
     if (!capture.fulltextAllowed) return save(row, "acquire", "permission", "全文用途未获准，保留独立基本事实", interval);
     if (!changed && finished.has(previousStatus)) {
-      const result = await ports.publish({ expressionId: capture.expressionId, ...(row.fulltext_run_id ? { fulltextRunId: row.fulltext_run_id } : {}) });
+      const result = await ports.publish({ expressionId: capture.expressionId, page, ...(row.fulltext_run_id ? { fulltextRunId: row.fulltext_run_id } : {}) });
       if (result.status === "pending" && result.reason === "paused") return save(row, "publish", "pending", "公开已暂停", 1);
       return save(
         row,
@@ -258,7 +264,7 @@ export async function advancePolicyMaterial(
     return save(row, stage, "pending", "模型阶段未启用", interval);
   const stop = async (nextStage: PolicyStage, status: string, reason: string) => {
     const result = await save(row, nextStage, status, reason, await recheckIn(status));
-    await ports.publish({ expressionId: row.expression_id! });
+    await ports.publish({ expressionId: row.expression_id!, page });
     return result;
   };
   if (stage === "triage") {
@@ -271,7 +277,7 @@ export async function advancePolicyMaterial(
     // No stored body to read (or the original is unreadable now): nothing to triage, so the keyword gate decides as
     // before; the next recheck tries again at the normal interval rather than looping.
     if (!["triaged", "not_needed", "no_original"].includes(result.status)) return save(row, "triage", result.status, "初筛未完成，等待回执核对", interval);
-    const basic = await ports.publish({ expressionId: row.expression_id });
+    const basic = await ports.publish({ expressionId: row.expression_id, page });
     if (basic.status === "pending" && (basic.reason === "withdrawn" || basic.reason === "not_instrument"))
       return save(row, "acquire", basic.reason, basic.detail ?? null, await recheckIn(basic.reason));
     // While the publication of the whole line is paused it goes on all the same, and waits with its interpretation.
@@ -344,7 +350,7 @@ export async function advancePolicyMaterial(
     return stop(runnable.has(result.status) ? "interpret" : "acquire", result.status, "解读或核验尚未完成");
   }
   const stands = row.fulltext_run_id !== null && (await fulltextRunStands(row.fulltext_run_id));
-  const result = await ports.publish({ expressionId: row.expression_id, ...(stands ? { fulltextRunId: row.fulltext_run_id! } : {}) });
+  const result = await ports.publish({ expressionId: row.expression_id, page, ...(stands ? { fulltextRunId: row.fulltext_run_id! } : {}) });
   if (result.status === "pending" && result.reason === "paused") return save(row, "publish", "pending", "公开已暂停", 1);
   const outcome = result.status === "published" ? (row.reason && finished.has(row.reason) ? row.reason : "published") : result.reason;
   return save(row, "acquire", outcome, result.status === "published" ? (result.pending ?? null) : result.reason, await afterPublishing(outcome, result));
@@ -381,14 +387,20 @@ async function wakeLetGo(): Promise<void> {
     stopped = await stoppedByPerson(materials),
     free = materials.filter((material) => !stopped.has(material));
   if (free.length)
-    await sql`UPDATE policy.material_workflows SET reason=NULL,next_check_at=now(),updated_at=now() WHERE stage='acquire' AND reason=${KEPT_BACK} AND material_id=ANY(${free}::text[])`;
+    await sql`UPDATE policy.material_workflows SET reason=NULL,next_check_at=now() WHERE stage='acquire' AND reason=${KEPT_BACK} AND material_id=ANY(${free}::text[])`;
+}
+
+/** Asks for the pages of these documents again now, where they rest: they are to be judged by what they hold. */
+export async function lookAgain(materialIds: readonly string[]): Promise<void> {
+  if (materialIds.length)
+    await sql`UPDATE policy.material_workflows SET next_check_at=now() WHERE stage='acquire' AND next_check_at>now() AND material_id=ANY(${[...materialIds]}::text[])`;
 }
 
 /**
- * Bounded discovery repair; content owns the rows, job_runs owns the round-robin cursor. New settings and a new recipe
- * wake a document once. One that is asked for within a day anyway keeps its time, which may be the growing wait for a
- * site that does not answer (policyRetryAt in jobs.ts). So does one that has its text and is at work, with its step: it
- * finds out for itself what has changed.
+ * Bounded discovery repair; content owns the rows, job_runs owns the round-robin cursor. New settings, another version of
+ * the permission and a new recipe wake a document once. One that is asked for within a day anyway keeps its time, which
+ * may be the growing wait for a site that does not answer (policyRetryAt in jobs.ts). So does one that has its text and
+ * is at work, with its step: it finds out for itself what has changed. To be woken is no work on it: `updated_at` stays.
  */
 export async function discoverPolicyWorkflows(limit = 50) {
   await wakeLetGo();
@@ -401,12 +413,13 @@ export async function discoverPolicyWorkflows(limit = 50) {
   for (const row of rows) {
     const source = await readSourceDateContext(row.sourceId);
     if (!source || !(await materialCurrent(source, row.materialId))) continue;
-    const settingsHash = policyProfile(source)?.settingsHash ?? null;
+    const configured = policyProfile(source),
+      grounds = configured && (await groundsFor(row.sourceId, configured));
     await sql`INSERT INTO policy.material_workflows(source_id,material_id,material_revision)
     VALUES(${row.sourceId},${row.materialId},${row.materialRevision}) ON CONFLICT(source_id,material_id) DO UPDATE
-    SET stage='acquire',next_check_at=now(),updated_at=now()
+    SET stage='acquire',next_check_at=now()
     WHERE (policy.material_workflows.processing_recipe_hash IS DISTINCT FROM ${currentPolicyProcessingRecipe()}
-      OR policy.material_workflows.profile_hash IS DISTINCT FROM coalesce(${settingsHash},policy.material_workflows.profile_hash))
+      OR policy.material_workflows.profile_hash IS DISTINCT FROM coalesce(${grounds},policy.material_workflows.profile_hash))
     AND (policy.material_workflows.next_check_at>now()+interval '1 day'
       OR policy.material_workflows.stage<>'acquire' AND policy.material_workflows.fulltext_run_id IS NULL)
     AND policy.material_workflows.status NOT IN ('blocked_unknown','paused','withdrawn')`;
@@ -435,8 +448,8 @@ export async function policyWorkflowFailed(job: PolicyJob, stage: PolicyStage) {
     await save(row, "acquire", "failed", "自动处理失败；待来源复查或人工处理", 60);
     return;
   }
-  [row.profile_hash, row.processing_recipe_hash, row.material_revision] = [configured.settingsHash, currentPolicyProcessingRecipe(), material.materialRevision];
-  row.looked_at = new Date();
+  row.profile_hash = await groundsFor(job.sourceId, configured);
+  [row.processing_recipe_hash, row.material_revision, row.looked_at] = [currentPolicyProcessingRecipe(), material.materialRevision, new Date()];
   await save(
     row,
     "acquire",
@@ -463,7 +476,7 @@ export async function wakeDirectoryMaterial(job: PolicyJob) {
   if (!target.current || target.hash !== job.directoryHash) return false;
   const rows = await sql`INSERT INTO policy.material_workflows(source_id,material_id,material_revision,directory_hash)
     VALUES(${job.sourceId},${job.materialId},${material.materialRevision},${job.directoryHash})
-    ON CONFLICT(source_id,material_id) DO UPDATE SET stage='acquire',directory_hash=EXCLUDED.directory_hash,next_check_at=now(),updated_at=now()
+    ON CONFLICT(source_id,material_id) DO UPDATE SET stage='acquire',directory_hash=EXCLUDED.directory_hash,next_check_at=now()
     WHERE policy.material_workflows.directory_hash IS DISTINCT FROM EXCLUDED.directory_hash RETURNING material_id`;
   return rows.length > 0;
 }

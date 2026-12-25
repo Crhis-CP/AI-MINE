@@ -12,7 +12,7 @@ import { advancePolicyMaterial, discoverPolicyWorkflows, readPolicyWorkflow, typ
 import { extractPolicyOriginal } from "../modules/policy/backend/pipeline/reading/extraction.ts";
 import { backfillPolicyStructures, readPolicyProvisions } from "../modules/policy/backend/core/provision-store.ts";
 import { PROVISION_RECIPE } from "../modules/policy/backend/core/provisions.ts";
-import { publishPolicyPublication } from "../modules/policy/backend/publication/policies-publish.ts";
+import { publishPolicyPublication, setPolicyPublicationState } from "../modules/policy/backend/publication/policies-publish.ts";
 import { projectPendingPolicyProvisions } from "../modules/policy/backend/publication/policy-provisions-project.ts";
 import { policyHistory, policyScope, PolicyReadError } from "../modules/policy/backend/read.ts";
 import { policyComparison } from "../modules/policy/backend/compare.ts";
@@ -181,6 +181,15 @@ test("archive → structure → publish without a model; two revisions compare c
     (e: unknown) => e instanceof PolicyReadError && e.status === 400,
   );
   await assert.rejects(policyComparison(policyId, { from: "unknown-revision" }), (e: unknown) => e instanceof PolicyReadError && e.status === 404);
+  // A version that somebody has not let out yet is no part of it (TASK-1065): the one readers have stays the present one.
+  await setPolicyPublicationState(policyId, { paused: true, reason: "synthetic", actor: "test" });
+  f.setText(html([...V2, "Article 9 Commencement", "This Regulation commences on publication."]));
+  await sql`UPDATE policy.material_workflows SET next_check_at=now() WHERE source_id=${f.sourceId}`;
+  await advancePolicyMaterial(job, "acquire", ports, { root, collectionEnabled: true });
+  const third = (await readPolicyWorkflow(f.sourceId, f.materialId))!;
+  assert.deepEqual([third.status, third.document_revision_id === second.document_revision_id], ["paused", false]);
+  assert.deepEqual((await policyComparison(policyId, {})).to, comparison.to);
+  assert.deepEqual((await policyHistory(policyId, { limit: 20 })).items, history.items);
   // Withdrawal applies to the comparison as to every other read.
   await sql`UPDATE publication.policy_documents SET withdrawn=true WHERE id=${policyId}`;
   await assert.rejects(policyComparison(policyId, {}), (e: unknown) => e instanceof PolicyReadError && e.status === 410);

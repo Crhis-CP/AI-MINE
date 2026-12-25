@@ -238,9 +238,9 @@ async function capturePolicyMaterial(sourceId: string, materialId: string, trans
     await lockPolicySourceConfiguration(tx, source);
     const [head] = await tx`SELECT current_revision_id FROM policy.expressions WHERE id=${original.expressionId} FOR SHARE`;
     if (head?.current_revision_id !== original.revisionId) throw new Error("Policy original changed before metadata commit");
+    // What the page held before keeps its place with the readers until this one takes it (core/public-state.ts).
     await tx`INSERT INTO policy.material_discoveries(expression_id,material_id,source_id,material_revision,discovered_at)
       VALUES(${original.expressionId},${materialId},${sourceId},${material.materialRevision},${material.discoveredAt}) ON CONFLICT DO NOTHING`;
-    await tx`UPDATE policy.material_discoveries SET is_current=(expression_id=${original.expressionId}) WHERE source_id=${sourceId} AND material_id=${materialId}`;
     await tx`INSERT INTO policy.metadata_observations(id,expression_id,document_revision_id,source_id,material_id,material_revision,permission_version,observed_at,metadata)
       VALUES(${sha256(stableJson(metadata))},${original.expressionId},${original.revisionId},${sourceId},${materialId},${material.materialRevision},${permission.permission_version},${observedAt},${tx.json(metadata as never)}) ON CONFLICT DO NOTHING`;
   });

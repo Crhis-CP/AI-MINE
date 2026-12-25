@@ -58,7 +58,14 @@ export type Edition = {
   released_at: Date;
   discovered_at: Date | null;
 };
-export type View = { row: Edition; card: PolicyCard; complete: boolean; readable: Record<"original" | "official_translation" | "ai_translation", boolean> };
+export type View = {
+  row: Edition;
+  card: PolicyCard;
+  complete: boolean;
+  /** Whether sentences of the original may be quoted; an interpretation is not shown without them. */
+  quotable: boolean;
+  readable: Record<"original" | "official_translation" | "ai_translation", boolean>;
+};
 const columns =
   () => sql`e.id,e.policy_id,e.native_expression_id,e.native_revision_id,e.source_id,e.permission_version,e.policy_version_id,e.original_content_key,e.source_language,e.preferred_source_language,e.expression_ids,e.revision_ids,
  e.public_resources,e.quality_id,q.binding_version,q.valid_until,q.revoked,d.withdrawn,d.automatic_excluded,e.released_at,e.discovered_at`;
@@ -106,6 +113,22 @@ function preloadPermissions(ctx: Context, sourceIds: string[]) {
   for (let i = 0; i < ids.length; i += 100) void share(ctx.permissions, ids.slice(i, i + 100), readCurrentPublicPolicies, null).catch(() => {});
 }
 
+/**
+ * The version of each original that readers are shown: the last one that was published, however far the work on what its
+ * source prints now has come or whoever holds it up; none where its source lists the document no more. `rows` are all
+ * editions of these originals, newest first.
+ */
+export async function shownRevisions(rows: readonly Pick<Edition, "native_expression_id" | "native_revision_id">[], ctx: Context) {
+  const heads = await headsFor(
+      ctx,
+      rows.map((row) => row.native_expression_id),
+    ),
+    shown = new Map<string, string>();
+  for (const { native_expression_id: original, native_revision_id: revision } of rows)
+    if (heads.get(original) && !shown.has(original)) shown.set(original, revision);
+  return shown;
+}
+
 type Cards = Pick<Edition, "basic_card" | "complete_card">;
 type Carded = Pick<Edition, "id" | "policy_id" | "native_expression_id">;
 /** One original of one document in one language: it has one current edition at a time. */
@@ -146,9 +169,8 @@ export function cardOf(stored: unknown): PolicyCard {
   return card;
 }
 
-export async function eligible(row: Edition, ctx: Context, currentOnly: boolean): Promise<View | null> {
+export async function eligible(row: Edition, ctx: Context): Promise<View | null> {
   if (row.withdrawn || row.automatic_excluded) return null;
-  if (currentOnly && (await headsFor(ctx, [row.native_expression_id])).get(row.native_expression_id) !== row.native_revision_id) return null;
   const policy = await sourcePolicy(ctx, row.source_id);
   if (!policy) return null;
   const allowed = (capability: "public_summary" | "public_excerpt" | "public_original_fulltext" | "public_translation", resources = row.public_resources) =>
@@ -161,8 +183,9 @@ export async function eligible(row: Edition, ctx: Context, currentOnly: boolean)
           ctx.now,
         ).decision === "allow",
     );
-  const main = row.public_resources.slice(0, 1);
-  if (!allowed("public_summary", main) && !allowed("public_excerpt", main)) return null;
+  const main = row.public_resources.slice(0, 1),
+    quotable = allowed("public_excerpt", main);
+  if (!quotable && !allowed("public_summary", main)) return null;
   const originalAllowed = allowed("public_original_fulltext"),
     translationAllowed = allowed("public_translation");
   const processingAllowed = row.public_resources.map((r) => publicProcessingAllowedBy(policy, r, ctx.now)).every(Boolean);
@@ -178,6 +201,7 @@ export async function eligible(row: Edition, ctx: Context, currentOnly: boolean)
         row,
         card: cardOf(card),
         complete,
+        quotable,
         readable: {
           original: originalAllowed && !expiredQuality,
           official_translation: originalAllowed && !expiredQuality,
@@ -186,18 +210,23 @@ export async function eligible(row: Edition, ctx: Context, currentOnly: boolean)
       }
     : null;
 }
+/** Evidence as readers may have it today: without its words where the original may not be quoted, whatever was allowed when they were stored. */
+export const quoted = <T extends { excerpt: string | null }>(evidence: readonly T[], { quotable }: Pick<View, "quotable">): T[] =>
+  evidence.map((one) => (quotable ? one : { ...one, excerpt: null }));
+/** The whole record of an edition as readers are told it; its attachments are listed where the original may be quoted. */
+export function recordOf(view: View): Policy {
+  const record = readerPolicy(Policy.parse(view.complete ? view.row.complete_detail : view.row.basic_detail));
+  return { ...record, evidence: quoted(record.evidence, view), attachment_inventory: view.quotable ? record.attachment_inventory : [] };
+}
 /**
  * Of editions listed newest first, the newest projection of each document's current originals: it blocks the older ones
  * even when its own qualification has expired.
  */
 async function currentProjections<T extends Carded & Pick<Edition, "native_revision_id">>(rows: readonly T[], ctx: Context) {
-  const heads = await headsFor(
-    ctx,
-    rows.map((row) => row.native_expression_id),
-  );
-  const newest = new Map<string, T>();
+  const shown = await shownRevisions(rows, ctx),
+    newest = new Map<string, T>();
   for (const row of rows)
-    if (!newest.has(expressionOf(row)) && heads.get(row.native_expression_id) === row.native_revision_id) newest.set(expressionOf(row), row);
+    if (!newest.has(expressionOf(row)) && shown.get(row.native_expression_id) === row.native_revision_id) newest.set(expressionOf(row), row);
   return [...newest.values()];
 }
 /** One document's readable editions, one per source language, in reading order. */
@@ -205,7 +234,7 @@ async function languageViewsOf(rows: readonly Edition[], ctx: Context) {
   const byLanguage = new Map<string, View>();
   for (const row of rows) {
     if (byLanguage.has(row.source_language)) continue;
-    const view = await eligible(row, ctx, false);
+    const view = await eligible(row, ctx);
     if (view) byLanguage.set(row.source_language, view);
   }
   const order = policyLanguageOrder(
@@ -492,7 +521,8 @@ export async function policyDetail(id: string, q: DetailQuery = {}, machine = fa
   await ensureDocument(id);
   const historical = !!q.document_revision_id,
     ctx = context();
-  const candidates = historical ? await editions(id, "detail") : (await currentLanguageViews(id, ctx, "detail")).map((view) => view.row);
+  const candidates = historical ? await editions(id, "detail") : (await currentLanguageViews(id, ctx, "detail")).map((view) => view.row),
+    shown = await shownRevisions(candidates, ctx);
   for (const row of candidates) {
     if (
       (q.policy_version_id && q.policy_version_id !== row.policy_version_id) ||
@@ -500,10 +530,10 @@ export async function policyDetail(id: string, q: DetailQuery = {}, machine = fa
       (q.document_revision_id && !row.revision_ids.includes(q.document_revision_id))
     )
       continue;
-    const view = await eligible(row, ctx, !historical);
+    const view = await eligible(row, ctx);
     if (!view) continue;
-    const detail = readerPolicy(Policy.parse(structuredClone(view.complete ? row.complete_detail : row.basic_detail)));
-    const current = (await headsFor(ctx, [row.native_expression_id])).get(row.native_expression_id) === row.native_revision_id;
+    const detail = recordOf(view);
+    const current = shown.get(row.native_expression_id) === row.native_revision_id;
     for (const version of detail.versions) version.current = current;
     const expression = q.expression_id
       ? detail.expressions.find((e) => e.id === q.expression_id)
@@ -552,10 +582,10 @@ export async function policyDetail(id: string, q: DetailQuery = {}, machine = fa
       const languages = new Set([row.source_language]);
       for (const sibling of candidates) {
         if (languages.has(sibling.source_language)) continue;
-        const other = await eligible(sibling, ctx, true);
+        const other = await eligible(sibling, ctx);
         if (!other) continue;
         languages.add(sibling.source_language);
-        const siblingDetail = readerPolicy(Policy.parse(other.complete ? sibling.complete_detail : sibling.basic_detail));
+        const siblingDetail = recordOf(other);
         for (const expression of siblingDetail.expressions) {
           if (represented.has(expression.id)) continue;
           const stream = sibling.reading?.[expression.id];
@@ -589,13 +619,14 @@ export async function policyReading(id: string, q: { expression_id: string; docu
       Number(token.offset) < 0)
   )
     throw new PolicyReadError(400, "invalid_cursor");
-  const ctx = context();
-  for (const row of await editions(id, "full")) {
+  const ctx = context(),
+    rows = await editions(id, "full"),
+    shown = await shownRevisions(rows, ctx);
+  for (const row of rows) {
     if (!row.expression_ids.includes(q.expression_id) || !row.revision_ids.includes(q.document_revision_id)) continue;
     if (token && (token.edition !== row.id || token.version !== row.policy_version_id)) throw new PolicyReadError(409, "policy_changed");
-    if (token?.historical !== true && (await headsFor(ctx, [row.native_expression_id])).get(row.native_expression_id) !== row.native_revision_id)
-      throw new PolicyReadError(409, "policy_changed");
-    const view = await eligible(row, ctx, false),
+    if (token?.historical !== true && shown.get(row.native_expression_id) !== row.native_revision_id) throw new PolicyReadError(409, "policy_changed");
+    const view = await eligible(row, ctx),
       stream = row.reading?.[q.expression_id];
     if (!view || !stream || !view.readable[stream.mode]) throw new PolicyReadError(404, "policy_reading_unavailable");
     if (stream.revision !== q.document_revision_id) throw new PolicyReadError(409, "policy_changed");
@@ -632,12 +663,14 @@ export async function policyReading(id: string, q: { expression_id: string; docu
 export async function policyHistory(id: string, q: { cursor?: string; limit: number }) {
   await ensureDocument(id);
   const ctx = context(),
+    rows = await editions(id, "detail"),
+    shown = await shownRevisions(rows, ctx),
     items: z.infer<typeof PolicyHistoryPage>["items"] = [];
-  for (const row of await editions(id, "detail")) {
-    const view = await eligible(row, ctx, false);
+  for (const row of rows) {
+    const view = await eligible(row, ctx);
     if (!view) continue;
-    const detail = readerPolicy(Policy.parse(view.complete ? row.complete_detail : row.basic_detail));
-    const current = (await headsFor(ctx, [row.native_expression_id])).get(row.native_expression_id) === row.native_revision_id;
+    const detail = recordOf(view);
+    const current = shown.get(row.native_expression_id) === row.native_revision_id;
     for (const expression of detail.expressions)
       items.push({
         policy_version_id: row.policy_version_id,
@@ -679,16 +712,18 @@ export async function policyPublicMembers(editionIds: string[]) {
     ctx,
     rows.map((row) => row.source_id),
   );
-  void headsFor(
+  // Beside the editions asked for, their documents may have newer ones.
+  const shown = await shownRevisions(
+    await sql<Pick<Edition, "native_expression_id" | "native_revision_id">[]>`SELECT native_expression_id,native_revision_id FROM publication.policy_editions
+      WHERE policy_id=ANY(${[...new Set(rows.map((row) => row.policy_id))]}::text[]) ORDER BY policy_id,released_at DESC,id DESC`,
     ctx,
-    rows.map((row) => row.native_expression_id),
-  ).catch(() => {});
+  );
   for (const row of rows) {
-    const view = await eligible(row, ctx, false);
+    const view = await eligible(row, ctx);
     if (!view) continue;
-    const policy = readerPolicy(Policy.parse(view.complete ? row.complete_detail : row.basic_detail)),
+    const policy = recordOf(view),
       selected = policy.expressions.find((e) => e.id === policy.selected_expression_id);
-    const current = (await headsFor(ctx, [row.native_expression_id])).get(row.native_expression_id) === row.native_revision_id;
+    const current = shown.get(row.native_expression_id) === row.native_revision_id;
     out.push({
       editionId: row.id,
       originalRevisionKey: row.original_content_key ?? row.native_revision_id,

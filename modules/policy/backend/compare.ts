@@ -7,12 +7,10 @@
 import { createHash } from "node:crypto";
 import { sql } from "@amp/backend/db";
 import { stableJson } from "@amp/backend/lib/ids";
-import { Policy, PolicyComparison, type PolicyHistoryEntry } from "@amp/contracts/http/public";
+import { PolicyComparison, type PolicyHistoryEntry } from "@amp/contracts/http/public";
 import type { z } from "zod";
 import { compareProvisions, PROVISION_RECIPE, type Provision, type ProvisionComparison } from "./core/provisions.ts";
-import { currentPolicyHeads } from "./core/public-state.ts";
-import { context, editions, eligible, ensureDocument, PolicyReadError, type Edition } from "./read.ts";
-import { readerPolicy } from "./reader-copy.ts";
+import { context, editions, eligible, ensureDocument, PolicyReadError, recordOf, shownRevisions, type Edition } from "./read.ts";
 
 type Entry = z.infer<typeof PolicyHistoryEntry>;
 type Candidate = { row: Edition; entry: Entry; recipe: string; provisionsHash: string };
@@ -56,15 +54,15 @@ async function candidates(id: string) {
     present = byRecipe.get(PROVISION_RECIPE) ?? [];
   const used = [...byRecipe.values()].reduce((best, one) => (one.length > best.length ? one : best), present);
   const hashes = new Map(used.map((s) => [s.native_revision_id, s.provisions_hash]));
-  const heads = await currentPolicyHeads([...new Set(rows.map((r) => r.native_expression_id))]);
+  const shown = await shownRevisions(rows, ctx);
   const list: Candidate[] = [];
   for (const row of rows) {
     const provisionsHash = hashes.get(row.native_revision_id);
     if (!provisionsHash || list.some((c) => c.row.native_revision_id === row.native_revision_id)) continue;
-    const view = await eligible(row, ctx, false);
+    const view = await eligible(row, ctx);
     // The comparison shows original text, so it follows the original's reading permission.
     if (!view?.readable.original) continue;
-    const detail = readerPolicy(Policy.parse(view.complete ? row.complete_detail : row.basic_detail));
+    const detail = recordOf(view);
     const expression = detail.expressions.find((e) => e.kind !== "ai_translation" && e.language === row.source_language) ?? detail.expressions[0];
     const version = detail.versions.find((v) => v.id === row.policy_version_id);
     if (!expression || !version) continue;
@@ -79,7 +77,7 @@ async function candidates(id: string) {
         language: row.source_language,
         instrument_number: detail.instrument_number,
         kind: expression.kind,
-        current: heads.get(row.native_expression_id) === row.native_revision_id,
+        current: shown.get(row.native_expression_id) === row.native_revision_id,
         first_public_at: detail.first_public_at,
         published_time: detail.published_time,
         original_version: version.version_label,

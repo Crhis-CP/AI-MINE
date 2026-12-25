@@ -80,10 +80,13 @@ export async function sweepPolicyMaterials() {
 }
 /**
  * When a deferred document is asked for again. A site that does not answer is asked less and less often, after half the
- * time this run has waited and at most a day, instead of every minute for every document.
+ * time this run has waited and at most a day, instead of every minute for every document. One that wants to rest longer
+ * than a day is left alone by the crawl itself; the document comes round once a day, or the sweep would wake it at once.
  */
-const policyRetryAt = ({ reason, retryAt, runningSince }: CrawlDeferred, now = Date.now()): Date =>
-  NOT_ITS_TURN.has(reason) || !runningSince ? retryAt : new Date(Math.max(retryAt.getTime(), now + Math.min(86_400_000, (now - runningSince.getTime()) / 2)));
+const policyRetryAt = ({ reason, retryAt, runningSince }: CrawlDeferred, now = Date.now()): Date => {
+  const waits = NOT_ITS_TURN.has(reason) || !runningSince ? 0 : (now - runningSince.getTime()) / 2;
+  return new Date(Math.min(Math.max(retryAt.getTime(), now + waits), now + 86_400_000));
+};
 /** Stages that wait for the cheap hours. Recognition (vision) costs the same all day; archive and publication cost nothing. */
 export const POLICY_MODEL_STAGES: readonly PolicyStage[] = ["fulltext", "interpret"];
 export type PolicyQueueOptions = { now?: () => Date };

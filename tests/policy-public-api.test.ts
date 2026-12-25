@@ -58,7 +58,7 @@ test("real public role reads gated policies; revocation, expiry, version selecti
       policy.scope = { hosts: [new URL(originalUrl).hostname], path_prefixes: ["/"], document_types: [], excluded_content: [] };
       policy.evidence = policy.evidence.map((e) => ({ ...e, scope: policy.scope }));
       await f.admin.begin((tx) => appendSourcePolicy(tx, null, policy));
-      const record = await recordPolicyOriginal({
+      const original = {
         sourceId,
         permissionVersion: 1,
         identity: { jurisdiction: "AR", authority: sourceId, documentType: "decree", documentNumber: label, officialUrl: originalUrl },
@@ -79,7 +79,8 @@ test("real public role reads gated policies; revocation, expiry, version selecti
             reason: null,
           },
         ],
-      });
+      };
+      const record = await recordPolicyOriginal(original);
       const base = JSON.parse(readFileSync(new URL("./fixtures/policy-public/basic-facts.json", import.meta.url), "utf8"));
       const basic = Policy.parse({
         ...base,
@@ -117,7 +118,7 @@ test("real public role reads gated policies; revocation, expiry, version selecti
     expression_ids,revision_ids,public_resources,basic_card,basic_detail,complete_card,complete_detail,reading,quality_id)
     VALUES(${edition},${label},${id},${record.expressionId},${record.revisionId},${sourceId},1,${dto.selected_policy_version_id},'en','en',${dto.expressions.map((e: { id: string }) => e.id)},${dto.expressions.map((e: { document_revision_id: string }) => e.document_revision_id)},
     ${f.admin.json([{ url: originalUrl, document_type: "decree", attachment: false }])},${f.admin.json(card(basic))},${f.admin.json(basic)},${f.admin.json(card(dto))},${f.admin.json(dto)},${f.admin.json(reading)},${quality})`;
-      return { sourceId, id, record, dto, quality, edition, policy };
+      return { sourceId, id, original, record, dto, quality, edition, policy };
     };
     const a = await seed("one"),
       b = await seed("two");
@@ -186,6 +187,20 @@ test("real public role reads gated policies; revocation, expiry, version selecti
     assert.ok(PolicyCursorResponse.parse(await next.json()).items.every((p: { id: string }) => p.id !== page.items[0].id));
     const mismatch = await app.request(`/api/v1/policies?jurisdiction=CN&cursor=${encodeURIComponent(page.next_cursor)}`);
     assert.equal(mismatch.status, 400);
+    // The archive has a newer text, and no page is made of it yet: readers keep the page and their place in its text (TASK-1065).
+    const known = async () =>
+      Promise.all(
+        [`/api/site/policies/${a.id}`, `/api/site/policies/${a.id}/history`, `/api/site/policies/${a.id}/reading?${bodyQuery}`, "/api/v1/policies"].map(
+          async (path) => ({ ...((await (await app.request(path)).json()) as object), generated_at: null }),
+        ),
+      );
+    const asKnown = await known();
+    await recordPolicyOriginal({
+      ...a.original,
+      expectedHead: a.record.revisionId,
+      resources: a.original.resources.map((file) => ({ ...file, body: Buffer.from("<p>Another text</p>") })),
+    });
+    assert.deepEqual(await known(), asKnown);
     // An explicit old-version token remains readable; a current token must not silently drift.
     const oldRevision = await f.admin`SELECT native_expression_id,native_revision_id FROM publication.policy_editions WHERE policy_id=${a.id}`;
     await f.admin`UPDATE policy.expressions SET current_revision_id=NULL WHERE id=${oldRevision[0].native_expression_id}`;

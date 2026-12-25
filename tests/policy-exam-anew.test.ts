@@ -9,7 +9,6 @@ import {
   noLimits,
   passed,
   provider,
-  putOffByItsQueue,
   recheckNow,
   runOf,
   sat,
@@ -162,7 +161,7 @@ test("nothing is asked about a document that was last had under other settings a
   assert.deepEqual([await state(material), await told(material), (await without()) - others], [...inFull, 0]);
 });
 
-test("where its source has another version of its permission, a document waits for its next look, and the operator is told once the release before has ended", async () => {
+test("another version of its source's permission asks for the page itself; until it is had the page before stands, as long as its release does", async () => {
   const material = await listed();
   await work(material);
   await madeEarlier(material);
@@ -171,32 +170,40 @@ test("where its source has another version of its permission, a document waits f
   await saveSourcePolicy(SOURCE, { policy, expectedVersion: current.permission_version, reason: "合成：多一个主机" }, "test");
   await passed();
   const without = async () => leftWithout((await standingReleases("AR"))[0]!, examinedRecipes()),
-    others = await without();
-  let asked = provider.hits();
+    others = await without(),
+    asked = provider.hits();
+  await discoverPolicyWorkflows();
   for (const page of ["旧程序写的话", "旧程序写的话", undefined]) {
     await later(1.1);
     assert.equal(await sat(), "confirmed");
-    await discoverPolicyWorkflows();
-    await due(material, () => assert.fail("a look has it archived anew, and the page it has goes before the next one comes"));
+    await assert.rejects(due(material, putOff("transport_unavailable")), CrawlDeferred);
     assert.equal(await told(material), page);
     if (page) assert.equal(await without(), others);
   }
-  const left = await without();
-  assert.deepEqual([left > others, provider.hits() - asked], [true, 0]);
-  // Under a new release, and with new settings of its source on the same day, it is waiting for its look like any other.
-  await holdExam("AR", "合成操作人", "先停着");
-  await passed();
-  asked = provider.hits();
-  await sql`UPDATE policy.material_workflows SET profile_hash='the settings before' WHERE material_id=${material}`;
-  await discoverPolicyWorkflows();
-  await putOffByItsQueue(material);
-  assert.equal(await without(), others);
-  await later(1.1);
-  assert.equal(await sat(), "confirmed");
-  assert.equal(await without(), left);
-  await recheckNow(material);
+  assert.deepEqual([(await without()) > others, provider.hits() - asked], [true, 0]);
   await due(material);
-  assert.deepEqual([await state(material), await told(material), provider.hits() - asked, left - (await without())], [...inFull, 0, 1]);
+  assert.deepEqual([await state(material), await told(material), provider.hits() - asked], [...inFull, 0]);
+});
+
+test("a document that was interpreted under settings nobody examined is not left out while it waits for its look under those of the registry", async () => {
+  await passed();
+  const [{ config }] = await sql<[{ config: { policyProfile: { recheckMinutes: number } } }]>`SELECT config FROM sources WHERE id=${SOURCE}`,
+    { recheckMinutes: registered } = config.policyProfile,
+    set = (recheckMinutes: number) =>
+      sql`UPDATE sources SET config=${sql.json({ ...config, policyProfile: { ...config.policyProfile, recheckMinutes } })} WHERE id=${SOURCE}`,
+    without = async () => leftWithout((await standingReleases("AR"))[0]!, examinedRecipes()),
+    others = await without(),
+    material = await listed();
+  await set(registered + 60);
+  await work(material);
+  assert.deepEqual([await state(material), (await without()) - others], ["basic_facts", 1]);
+  await set(registered);
+  assert.equal((await without()) - others, 0, "it has its look today");
+  await later(1.1);
+  const late = await without();
+  await discoverPolicyWorkflows();
+  await due(material);
+  assert.deepEqual([await state(material), await told(material), late - (await without())], [...inFull, 1], "a day later it counts until it has it");
 });
 
 test("an interpretation whose question is turned away asks it again the next day, long before the release before ends", async () => {
