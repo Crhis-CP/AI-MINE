@@ -1,4 +1,4 @@
-import { prepareModelQuota, type ModelQuotaAlias } from "./model-budget.ts";
+import { ensureModelBudget } from "./model-budget.ts";
 import { admitUsage, reserveUsageAttempt, settleUsageAttempt, authorizeUsageSend, type UsageContext, type UsageReservation } from "./usage-protection.ts";
 import { UNKNOWN_AUTO_RELEASE_NOTE } from "./unknown-recovery.ts";
 import { rateYuan, type Price, type UsageBounds } from "./usage-pricing.ts";
@@ -143,7 +143,6 @@ export interface ReceiptRequest {
   service: string;
   /** Shared service quota; does not alter billing identity or the paid-result cache key. */
   budgetService?: string;
-  budgetAliases?: ModelQuotaAlias[];
   lane?: "news" | "policy";
   runtimeControl?: RuntimeControlSnapshot;
   model?: string | null;
@@ -662,7 +661,6 @@ export async function paidRequest(req: ReceiptRequest, call: () => Promise<CallO
   const stage = req.maxRejectedOutputs === undefined ? null : (req.subject?.match(/^(article:[a-zA-Z0-9_-]+@[1-9][0-9]*)#[0-9]+$/)?.[1] ?? null);
   if (req.translationObservations?.length && !stage) throw new Error("Translation observations require an actual material stage");
 
-  if (req.budgetService) await prepareModelQuota(req.budgetService, req.service, req.modelSnapshot, req.budgetAliases);
   const claimed = await sql.begin(async (tx) => {
     for (const sourceId of [...new Set(req.policy?.sourceIds ?? [])].sort()) await tx`SELECT pg_advisory_xact_lock(hashtext(${`policy-source:${sourceId}`}))`;
     // Serialize the translation output-repair cap; unknown outcomes are held by their own logical key.
@@ -670,6 +668,7 @@ export async function paidRequest(req: ReceiptRequest, call: () => Promise<CallO
     for (const receipt of req.translationObservations ?? []) await observeTranslation(tx, stage, receipt);
     // Serialise budget checks per service so concurrent workers cannot overshoot.
     await tx`SELECT pg_advisory_xact_lock(hashtext(${"budget:" + quotaService}))`;
+    if (req.budgetService) await ensureModelBudget(req.budgetService, tx);
     await observeOriginalTranslation(tx, stage);
     const [existing] = await tx<ReceiptRow[]>`
       SELECT r.id,r.id::text AS id_text,r.status,r.error,r.response,r.created_at,r.updated_at,r.response IS NOT NULL AS has_response,ca.id::text AS current_attempt_id,

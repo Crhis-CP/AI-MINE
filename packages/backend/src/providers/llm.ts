@@ -1,7 +1,7 @@
 import { withModelFallback, ModelContentFiltered, type PolicyFallbackContext } from "./model-fallback.ts";
 import { enterModelCircuit, recordModelHealth, modelCircuitKey, type CircuitPermit } from "./circuit.ts";
 import { isConnectFailure, providerRejection } from "./provider-errors.ts";
-import { modelBudgetService, registeredQuotaAliases } from "./model-budget.ts";
+import { modelBudgetService } from "./model-budget.ts";
 import { modelOutputContract } from "./model-fallback-contract.ts";
 import type { MaterialPermit } from "./material-permit.ts";
 import { capabilities, CAPABILITIES } from "./capabilities.ts";
@@ -27,7 +27,7 @@ import {
   type ReceiptRequest,
 } from "./receipts.ts";
 import { sql } from "../db.ts";
-import { type ModelSpec, MODELS, environmentModelMetadata, environmentConfiguration } from "./model-presets.ts";
+import { type ModelSpec, MODELS, environmentConfiguration } from "./model-presets.ts";
 import { chatUserText } from "./chat-text.ts";
 
 export type ContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
@@ -229,15 +229,6 @@ export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): P
   const contractHash = modelOutputContract(opts.schema, opts.parse);
   const budgetService = modelBudgetService(baseUrl, registered ? (registered.config.interface === "deepseek" ? "deepseek" : undefined) : spec.service);
   const circuitKey = modelCircuitKey(budgetService, configurationHash);
-  const budgetAliases = [
-    ...Object.keys(MODELS).flatMap((key) => {
-      const value = environmentModelMetadata(key);
-      return value?.configuration_hash && "budgetService" in value && value.budgetService === budgetService
-        ? [{ service: value.service, connection_id: null, configuration_hash: value.configuration_hash }]
-        : [];
-    }),
-    ...(await registeredQuotaAliases(budgetService)),
-  ];
   const receiptScope = opts.usagePurpose === "evaluation" ? { receipt_scope: "evaluation-v1" } : {};
   const analysisEvaluation =
     opts.usagePurpose === "evaluation" &&
@@ -247,7 +238,6 @@ export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): P
     fallbackFor: opts.fallbackFor,
     modelSnapshot: registeredSummary,
     budgetService,
-    budgetAliases,
     usageContext: costLane
       ? {
           lane: costLane,

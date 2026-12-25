@@ -88,50 +88,6 @@ test("retries count once per actual send in rolling windows, including a send by
   assert.equal(calls, 3);
 });
 
-test("matching old attempt snapshots are counted even when a quota blocks the next send, without rewriting cost or reuse identity", async () => {
-  const bucket = "model:migrated.invalid",
-    service = services[0]!;
-  await ensureModelBudget(bucket);
-  await sql`UPDATE budgets SET per_minute=1,per_hour=1,per_day=1 WHERE service=${bucket}`;
-  const old = {
-    service,
-    lane: "news" as const,
-    purpose: "quota_legacy",
-    subject: "synthetic:quota-legacy",
-    identity: "same old input",
-    modelSnapshot: { connection_id: null, connection_revision: null, key_fingerprint: null, configuration_hash: "a".repeat(64) },
-  };
-  let calls = 0;
-  const first = await paidRequest(old, async () => {
-    calls++;
-    return { response: { old: true }, cost: { amount: "0.12", currency: "CNY", basis: "actual" as const } };
-  });
-  await sql`UPDATE receipt_attempts SET quota_service=NULL WHERE id=${first.attemptId!}`;
-  const [before] = await sql`SELECT logical_key FROM receipts WHERE id=${first.receiptId}`;
-  await assert.rejects(
-    paidRequest({ ...old, budgetService: bucket, identity: "next input" }, async () => {
-      calls++;
-      return { response: {} };
-    }),
-    BudgetExceededError,
-  );
-  assert.equal(calls, 1);
-  const [attempt] = await sql`SELECT quota_service,service,cost,currency FROM receipt_attempts WHERE id=${first.attemptId!}`;
-  assert.equal(attempt!.quota_service, bucket);
-  assert.equal(attempt!.service, service);
-  assert.equal(Number(attempt!.cost), 0.12);
-  assert.equal(attempt!.currency, "CNY");
-  assert.equal(
-    (
-      await paidRequest({ ...old, budgetService: bucket }, async () => {
-        throw new Error("paid output must be reused");
-      })
-    ).receiptId,
-    first.receiptId,
-  );
-  assert.equal((await sql`SELECT logical_key FROM receipts WHERE id=${first.receiptId}`)[0]!.logical_key, before!.logical_key);
-});
-
 test("the settings page reports the shared service total rather than separate connection totals", async () => {
   const { listBudgets } = await import("@amp/backend/admin/settings");
   const rows = await listBudgets(),
