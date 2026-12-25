@@ -211,11 +211,13 @@ export function Glide({ id, className }: { id: string; className: string }) {
     // Only a choice just made moves it: a control met again later stands as it is.
     if (entrance && was?.width && performance.now() - was.at < 1000 && !still()) {
       now = placeOf(el, track);
+      // Between options of one size it only moves, and keeps moving while the page it leads to is being made.
+      const size = ({ width, height }: Place) => (was.width === now?.width && was.height === now.height ? {} : { width: `${width}px`, height: `${height}px` });
       if (now.width)
         moving = el.animate(
           [
-            { transform: `translate(${was.left - now.left}px, ${was.top - now.top}px)`, width: `${was.width}px`, height: `${was.height}px` },
-            { transform: "none", width: `${now.width}px`, height: `${now.height}px` },
+            { transform: `translate(${was.left - now.left}px, ${was.top - now.top}px)`, ...size(was) },
+            { transform: "none", ...size(now) },
           ],
           { duration: TIME.move, easing: EASE },
         );
