@@ -3,14 +3,14 @@
 // the content guard around the page. It counts a page view for the admin's 访问概况; its error page does not, so a
 // 404 is never counted. Shell parts live in reader/shell.
 import type { ReactNode } from "react";
-import { createContext, isRouteErrorResponse, Outlet, type ShouldRevalidateFunction, useLocation, useRouteError } from "react-router";
+import { createContext, isRouteErrorResponse, Outlet, type ShouldRevalidateFunction, useLocation, useMatches, useRouteError } from "react-router";
 import { schemas as publicSchemas, SiteMeta } from "@amp/contracts/http/public";
 import { markDegraded } from "../../shared/cache.server.ts";
 import { useVisitBeacon } from "../lib/visit-beacon.ts";
 import { basePath, localeOf, localizedPath, wordsFor } from "../i18n/locale.ts";
 import { readSite } from "../lib/api.server.ts";
 import { readOrRecall, useLastRead } from "../lib/last-read.ts";
-import { usePageChange } from "../lib/way.ts";
+import { LeavesFocus, usePageChange } from "../lib/way.ts";
 import { Link, useLetGo } from "../parts/link.tsx";
 import { ACTION } from "../parts/phone-actions.tsx";
 import { FootProvider } from "../parts/toast.tsx";
@@ -108,11 +108,14 @@ export default function Layout() {
   useVisitBeacon();
   useLastRead();
   const { pathname } = useLocation();
+  const page = useMatches().at(-1)?.id;
   return (
     <Shell scope={basePath(pathname) !== "/"}>
       <LanguageOffer />
       <ContentGuard>
-        <Outlet />
+        <LeavesFocus page={page}>
+          <Outlet />
+        </LeavesFocus>
       </ContentGuard>
     </Shell>
   );

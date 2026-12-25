@@ -200,19 +200,34 @@ export function Glide({ id, className }: { id: string; className: string }) {
     const el = ref.current!;
     const track = el.closest("[data-glide-track]");
     const was = places.get(id);
-    const now = placeOf(el, track);
+    let now: Place | null = null;
     let moving: Animation | null = null;
+    // Asked at any other moment, where it stands makes the whole page be laid out there and then; here it has been. On its
+    // way it has another size: then it is asked again once it is there.
+    const note = () => {
+      if (moving?.playState !== "running") now = placeOf(el, track);
+    };
+    const watch = new ResizeObserver(note);
+    watch.observe(el.parentElement!);
+    if (track) watch.observe(track);
     // Only a choice just made moves it: a control met again later stands as it is.
-    if (entrance && was?.width && now.width && performance.now() - was.at < 1000 && !still())
-      moving = el.animate(
-        [
-          { transform: `translate(${was.left - now.left}px, ${was.top - now.top}px)`, width: `${was.width}px`, height: `${was.height}px` },
-          { transform: "none", width: `${now.width}px`, height: `${now.height}px` },
-        ],
-        { duration: TIME.move, easing: EASE },
-      );
+    if (entrance && was?.width && performance.now() - was.at < 1000 && !still()) {
+      now = placeOf(el, track);
+      // Between options of one size it only moves, and keeps moving while the page it leads to is being made.
+      const size = ({ width, height }: Place) => (was.width === now?.width && was.height === now.height ? {} : { width: `${width}px`, height: `${height}px` });
+      if (now.width)
+        moving = el.animate(
+          [
+            { transform: `translate(${was.left - now.left}px, ${was.top - now.top}px)`, ...size(was) },
+            { transform: "none", ...size(now) },
+          ],
+          { duration: TIME.move, easing: EASE },
+        );
+      moving?.addEventListener("finish", note);
+    }
     return () => {
-      places.set(id, { ...(moving?.playState === "running" ? seenAt(el, track) : placeOf(el, track)), at: performance.now() });
+      watch.disconnect();
+      places.set(id, { ...(moving?.playState === "running" ? seenAt(el, track) : (now ?? placeOf(el, track))), at: performance.now() });
     };
   }, [id, entrance]);
   return <span ref={ref} aria-hidden="true" data-thumb="" className={`pointer-events-none absolute ${className}`} />;
