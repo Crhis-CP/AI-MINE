@@ -4,7 +4,7 @@
 // (app/lib/tracking.ts).
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { beijingDate } from "@amp/contracts/time";
-import { type SaveResult, useStarred } from "../../app/lib/local-state.ts";
+import { useStarred } from "../../app/lib/local-state.ts";
 import { setDone, type TrackedRef, tracksOf, useTracking } from "../../app/lib/tracking.ts";
 import { isLaw, type TrackedLaw, type TrackedThing } from "../../app/lib/tracking-check.ts";
 import { placeOf } from "../../app/lib/tracking-progress.ts";
@@ -19,16 +19,15 @@ import { BANNER_BUTTON, Banner } from "../parts/banner.tsx";
 import { StateDot } from "../parts/beads.tsx";
 import { TEXT_BUTTON } from "../parts/buttons.ts";
 import { Countdown } from "../parts/dates.tsx";
-import { keepWords } from "../parts/keep.tsx";
+import { keepWords, useTold } from "../parts/keep.tsx";
 import { Link } from "../parts/link.tsx";
 import { Said } from "../parts/said.tsx";
 import { useMore } from "../parts/more.tsx";
 import { Bookmark, Swap } from "../parts/motion.tsx";
 import { ACTION } from "../parts/phone-actions.tsx";
 import { useSay, useStanding } from "../parts/toast.tsx";
-import { savedPage, useTurned } from "../saved/fresh.ts";
-import { placesNow, putBack, removeAll } from "../saved/undo.ts";
-import { storeMessage } from "../saved/words.ts";
+import { goOn, savedPage, useTurned } from "../saved/fresh.ts";
+import { placesNow, putBack, takeAway } from "../saved/undo.ts";
 import { Icon } from "../shell/icons.tsx";
 import { SECTION } from "../story/sections.ts";
 import { DUE_DAYS, deviceMoment, dueAmong, headline, LANES, type Lane, lanes, matches, type Tracked, trackedThings } from "./model.ts";
@@ -66,6 +65,8 @@ export function useBoard(on: boolean) {
   const isKept = (entry: Tracked) => entry.refs.some((ref) => kept.has(ref.id));
   const tracked = trackedThings(refs, reading.found, marks, beijingDate(new Date()));
   const unread = (ids: ReadonlySet<string>) => now.filter((ref) => ids.has(ref.id));
+  const gone = unread(reading.gone),
+    failed = unread(reading.failed);
   const says = headline(
     tracked.filter((entry) => entry.lane === "changed" && isKept(entry)),
     visit,
@@ -77,9 +78,10 @@ export function useBoard(on: boolean) {
     tracked,
     isKept,
     says,
-    first: reading.first,
-    gone: unread(reading.gone),
-    failed: unread(reading.failed),
+    /** Something is tracked, and nothing can be said of it yet. */
+    first: !tracked.length && !failed.length && now.length > gone.length,
+    gone,
+    failed,
     busy: reading.busy,
     retry: reading.retry,
   };
@@ -452,7 +454,8 @@ export function Board({
 }) {
   const words = trackingWords(locale),
     { undo } = wordsFor(locale);
-  const say = useSay();
+  const say = useSay(),
+    tell = useTold();
   const root = useRef<HTMLDivElement>(null);
   const today = beijingDate(new Date());
   const { tracked, isKept } = board;
@@ -486,28 +489,28 @@ export function Board({
     if (document.activeElement !== next) root.current?.querySelector<HTMLElement>("[data-tracked] a[href]")?.focus({ preventScroll: true });
   });
 
-  const refused = (result: SaveResult) => {
-    if (!result.ok) say(storeMessage(result.message, locale), { alert: true });
-    return !result.ok;
-  };
+  /** How each stood before it was marked as done here: put back, it stands so again. */
+  const before = useRef(new Map<string, () => void>()).current;
   const onDone = (entry: Tracked) => {
-    const ids = entry.refs.map((ref) => ref.id),
+    const { id, developments } = entry.thing,
+      ids = entry.refs.map((ref) => ref.id),
       back = placesNow(ids),
       done = entry.lane === "done";
     left.current = { lane: entry.lane, index: columns[entry.lane].indexOf(entry) };
-    glide(savedPage(), () => setDone(ids, done ? null : placeOf(entry.thing.developments)), entry.thing.id);
-    say(done ? words.movedBack : words.movedToDone, { action: { label: undo, act: () => glide(savedPage(), back, entry.thing.id) } });
+    glide(savedPage(), (done && before.get(id)) || (() => setDone(ids, done ? null : placeOf(developments))), id);
+    if (!done) before.set(id, back);
+    say(done ? words.movedBack : words.movedToDone, { action: { label: undo, act: () => glide(savedPage(), back, id) } });
   };
   const onKeep = (entry: Tracked) => {
-    const again = () => refused(putBack(entry.refs));
-    if (!isKept(entry)) return again() || say(keepWords(locale).tracked);
-    if (!refused(removeAll(entry.refs))) say(keepWords(locale).notTracked, { action: { label: undo, act: again } });
+    if (!isKept(entry)) return tell(putBack(entry.refs), keepWords(locale).tracked);
+    const { result, back } = takeAway(entry.refs);
+    tell(result, keepWords(locale).notTracked, back);
   };
   const { gone } = board;
   const onRemove = () => {
-    glide(savedPage(), () => {
-      if (!refused(removeAll(gone))) say(words.removed(gone.length), { action: { label: undo, act: () => glide(savedPage(), () => refused(putBack(gone))) } });
-    });
+    const { result, back } = glide(savedPage(), () => takeAway(gone));
+    goOn();
+    tell(result, words.removed(gone.length), () => glide(savedPage(), back));
   };
 
   if (!board.refs.length && !read) return <Nothing words={words} locale={locale} className={waited} />;

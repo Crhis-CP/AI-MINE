@@ -87,6 +87,12 @@ export function useTurned(id: string | boolean): boolean {
 /** The page both lists are on, within which what they show moves. */
 export const savedPage = () => document.querySelector("[data-saved]");
 
+/** What was pressed went with what it took away: the keyboard goes on from the first of what is left. */
+export function goOn(): void {
+  if (document.activeElement === document.body)
+    savedPage()?.querySelector<HTMLElement>(":is([data-saved-list], [data-board], [data-board-empty]) a[href]")?.focus({ preventScroll: true });
+}
+
 /** When the reader last had a hand on the page. */
 let touched = Number.NEGATIVE_INFINITY;
 if (typeof window !== "undefined")

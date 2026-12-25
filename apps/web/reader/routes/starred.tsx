@@ -3,7 +3,7 @@
 // they saved (saved/articles.tsx), and the backup that carries both to another device (saved/backup.tsx). All of it lives
 // in this browser. The address is the saved page's, and so are the old addresses of one kind: `?k=story` and `?k=policy`
 // open the board, `?k=item` the articles. READER_IMPL=old:starred brings back the old page (app/routes/starred.tsx).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { data, type ShouldRevalidateFunctionArgs, useLocation } from "react-router";
 import { useEntrance } from "../../app/lib/hydration.ts";
 import { useStarred } from "../../app/lib/local-state.ts";
@@ -55,12 +55,21 @@ export default function Starred() {
   useEffect(() => setAlive(true), []);
   const asked = new URLSearchParams(location.search).get("k");
   const articles = savedArticles(saved).length;
-  // Without a word in the address the page opens on the board, or on the articles for a reader who saved only those.
+  // Without a word in the address the page opens on the board, or on the articles for a reader who saved only those; and
+  // there it stays, whatever they take away.
+  const onlyArticles = articles > 0 && articles === saved.length;
+  const [opened, setOpened] = useEntryState<boolean | null>("articles", null);
+  useEffect(() => {
+    if (opened === null && saved.length) setOpened(onlyArticles);
+  });
   const onBoard = asked === "story" || asked === "policy";
-  const onArticles = asked === "saved" || asked === "item" || (!onBoard && articles > 0 && articles === saved.length);
+  const onArticles = asked === "saved" || asked === "item" || (!onBoard && (opened ?? onlyArticles));
   const board = useBoard(alive && !onArticles);
   const [query, setQuery] = useEntryState("find", "");
-  const waiting = !alive || (!onArticles && board.first && board.refs.length > 0);
+  // Once there it stays as well: what is typed in it goes on leaving cards out.
+  const finds = useRef(false);
+  if (query || board.count >= FIND_FROM) finds.current = true;
+  const waiting = !alive || (!onArticles && board.first);
   const shown = onArticles ? "articles" : "stories";
   const turned = useTurned(shown);
   const head = waiting ? "waiting" : shown;
@@ -115,7 +124,7 @@ export default function Starred() {
         locale={locale}
         words={feedWords(locale)}
       />
-      {alive && !onArticles && board.count >= FIND_FROM && (
+      {alive && !onArticles && finds.current && (
         <label className="flex h-11 items-center gap-2 rounded-full bg-surface px-4 text-ink-4 shadow-[var(--shadow-card)] focus-within:text-ink-3 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent lg:w-[240px]">
           <Icon name="search" size={17} />
           <input

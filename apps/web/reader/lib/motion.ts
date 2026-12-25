@@ -117,8 +117,9 @@ export function track(area: Element | null, first?: string): () => void {
 }
 
 /** Makes `change`, and lets what it moves in `area` go to its new place. */
-export function glide(area: Element | null, change: () => void, first?: string): void {
+export function glide<T>(area: Element | null, change: () => T, first?: string): T {
   const play = track(area, first);
-  flushSync(change);
+  const made = flushSync(change);
   play();
+  return made;
 }

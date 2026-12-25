@@ -106,7 +106,7 @@ export const latestMark = (refs: readonly LocalStarredItem[], marks = getTrackin
   refs.map((ref) => markOf(ref, marks)).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0] ?? null;
 
 /** The saved references that are this one now: itself, and those that became part of it. */
-function refsOf(id: string): TrackedRef[] {
+export function refsOf(id: string): TrackedRef[] {
   const { marks } = getTracking();
   return trackedRefs().filter((ref) => ref.id === id || marks[ref.id]?.into === id);
 }

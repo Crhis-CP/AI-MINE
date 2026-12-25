@@ -1,11 +1,12 @@
 // Keeping something to come back to: an article is saved, an event, a law or a set of rules is tracked; both stand under
 // 追踪 and are kept in this browser only (app/lib/local-state.ts, tracking.ts). One button wherever something can be
 // kept: it turns at once, says what it did, and what it took away can be put back.
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useLocation } from "react-router";
-import { type SaveResult, toggleStar, useIsStarred } from "../../app/lib/local-state.ts";
-import { noteMoved, type Place, toggleTracked, useIsTracked } from "../../app/lib/tracking.ts";
+import { getStarred, type SaveResult, toggleStar, useIsStarred } from "../../app/lib/local-state.ts";
+import { noteMoved, type Place, refsOf, toggleTracked, useIsTracked } from "../../app/lib/tracking.ts";
 import { type Locale, localeOf, wordsFor } from "../i18n/locale.ts";
+import { takeAway } from "../saved/undo.ts";
 import { storeMessage } from "../saved/words.ts";
 import { TEXT_BUTTON } from "./buttons.ts";
 import { Bookmark, Swap } from "./motion.tsx";
@@ -47,24 +48,40 @@ export interface Keepable {
   olderId?: string | null;
 }
 
+/** Says what came of a change to what is kept, with the way `back` where there is one; or why it could not be made. */
+export function useTold() {
+  const say = useSay();
+  const locale = localeOf(useLocation().pathname);
+  const tell = (result: SaveResult, said?: string, back?: () => SaveResult): void => {
+    if (!result.ok) say(storeMessage(result.message, locale), { alert: true });
+    else if (said) say(said, back && { action: { label: wordsFor(locale).undo, act: () => tell(back()) } });
+  };
+  return tell;
+}
+
 /** Whether it is kept, and what a press on its button does. */
 export function useKeep({ type, id, place, olderId }: Keepable): [on: boolean, press: () => void] {
   const saved = useIsStarred(id),
     tracked = useIsTracked(id);
-  const say = useSay();
-  const locale = localeOf(useLocation().pathname);
+  const tell = useTold();
+  const words = WORDS[localeOf(useLocation().pathname)];
+  /** What this button took away: pressed again, it gives back the same, and does not begin anew. */
+  const taken = useRef<{ id: string; back: () => SaveResult }>(null);
   useEffect(() => {
     if (olderId) noteMoved(olderId, id);
   }, [olderId, id]);
-  const turn = (): SaveResult => (type === "item" ? toggleStar({ id }) : toggleTracked(id, place, type));
+  const item = type === "item";
   const press = () => {
-    const words = WORDS[locale];
-    const result = turn();
-    if (!result.ok) say(storeMessage(result.message, locale), { alert: true });
-    else if (result.added) say(type === "item" ? words.nowSaved : words.nowTracked);
-    else say(type === "item" ? words.notSaved : words.notTracked, { action: { label: wordsFor(locale).undo, act: turn } });
+    const refs = item ? getStarred().filter((ref) => ref.type === type && ref.id === id) : refsOf(id);
+    if (refs.length) {
+      const { result, back } = takeAway(refs);
+      taken.current = { id, back };
+      return tell(result, item ? words.notSaved : words.notTracked, back);
+    }
+    const again = taken.current?.id === id && taken.current.back;
+    tell(again ? again() : item ? toggleStar({ id }) : toggleTracked(id, place, type), item ? words.nowSaved : words.nowTracked);
   };
-  return [type === "item" ? saved : tracked, press];
+  return [item ? saved : tracked, press];
 }
 
 const LOOK = {

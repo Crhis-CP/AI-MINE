@@ -15,12 +15,10 @@ export interface TrackedReading {
   missed: ReadonlySet<string>;
   /** Of those, what the page has to speak of: it was never read, or was missed the time before too. */
   failed: ReadonlySet<string>;
-  /** Nothing has been answered yet. */
-  first: boolean;
 }
 
 const NONE: ReadonlySet<string> = new Set();
-const UNREAD: TrackedReading = { found: new Map(), gone: NONE, missed: NONE, failed: NONE, first: true };
+const UNREAD: TrackedReading = { found: new Map(), gone: NONE, missed: NONE, failed: NONE };
 /** The last reading, kept while the tab lives: coming back to the board finds it as it was, and it is read again at once. */
 let last = UNREAD;
 
@@ -47,11 +45,10 @@ export function useTrackedReading(refs: readonly TrackedRef[], on: boolean): Tra
           gone: new Set([...now.gone, ...[...before.gone].filter((id) => now.failed.has(id))]),
           missed,
           failed: new Set([...missed].filter((id) => !before.found.has(id) || before.missed.has(id))),
-          first: false,
         };
-      } else last = { ...UNREAD, first: false };
+      } else last = UNREAD;
       const show = () => setReading(last);
-      if (before.first || asked) show();
+      if (asked || !refs.some(({ id }) => before.found.has(id))) show();
       else takeIn(show);
     },
   });

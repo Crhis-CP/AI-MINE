@@ -243,7 +243,7 @@ const rows = (page: Page) =>
 const settled = (page: Page) => page.waitForFunction(() => document.querySelector("[data-saved-list]")?.getAttribute("aria-busy") === "false");
 const reset = () => Object.assign(state, { failing: false, asked: [] });
 /** What the page says at the foot of the screen, and the button that takes it back. */
-const said = (page: Page) => page.locator(".foot-line > span");
+const said = (page: Page) => page.locator(".foot-line span");
 const undo = (page: Page, locale: "zh" | "en" = "zh") => page.locator(".foot-line").getByRole("button", { name: wordsFor(locale).undo });
 
 for (const width of [1440, 390])
@@ -369,6 +369,11 @@ test("a bookmark pressed takes the save away and leaves the row to be put back; 
     await expect.poll(() => button.getAttribute("aria-pressed")).toBe("true");
     assert.deepEqual(await stored(page), refs);
     assert.deepEqual(await rows(page), layout);
+    // By the keyboard as well, which goes on from the row it came from.
+    await button.press("Enter");
+    await undo(page).press("Enter");
+    await expect(button).toBeFocused();
+    assert.deepEqual(await stored(page), refs);
 
     // What is not public any more: one press removes those references and nothing else, and that can be taken back too.
     await page.locator("[data-saved-gone] button").click();
@@ -477,6 +482,7 @@ test("the backup goes out as a file and comes back in with a report; a file that
       // The same file once more adds nothing.
       await input.setInputFiles(file("backup.json", JSON.stringify(incoming)));
       await expect(said(page)).toHaveText(words.imported({ ...report, starredAdded: 0, readAdded: 0, themeApplied: false }));
+      await expect(undo(page, locale)).toHaveCount(0);
       // Not a backup, and too large to be one: refused in the page's language, and nothing changes.
       const kept = await stored(page);
       await input.setInputFiles(file("notes.json", "[1, 2, 3]"));

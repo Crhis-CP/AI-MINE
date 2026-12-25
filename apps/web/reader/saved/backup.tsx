@@ -1,8 +1,9 @@
 // The way to take what is saved here to another device (TASK-0944, TASK-1043): one file out, one file in. A card at the
 // foot of the page on a phone, where what it offers comes up over the page; beside the tabs on a wide screen.
 import { useRef } from "react";
-import { exportBundle, IMPORT_MAX_CHARS, type ImportReport, importBundle } from "../../app/lib/backup.ts";
-import { STARRED_LIMIT } from "../../app/lib/local-state.ts";
+import { exportBundle, IMPORT_MAX_CHARS, importBundle } from "../../app/lib/backup.ts";
+import { KEYS, readAfresh, readRaw, STARRED_LIMIT, writeRaw } from "../../app/lib/local-state.ts";
+import { getTracking } from "../../app/lib/tracking.ts";
 import { type Locale, wordsFor } from "../i18n/locale.ts";
 import { glide } from "../lib/motion.ts";
 import { Menu, MenuItem } from "../parts/menu.tsx";
@@ -10,7 +11,6 @@ import { useSay } from "../parts/toast.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { savedPage } from "./fresh.ts";
 import { backupName, ringOffset } from "./list.ts";
-import { allNow } from "./undo.ts";
 import { savedWords, storeMessage } from "./words.ts";
 
 const R = 26;
@@ -43,6 +43,15 @@ const Room = ({ count, className }: { count: number; className: string }) => (
   </p>
 );
 
+/** Notes everything a backup can bring in; what it returns makes it so again. */
+function allNow(): () => void {
+  const before = [KEYS.starred, KEYS.read, KEYS.tracking, KEYS.theme, KEYS.font].map((key) => [key, readRaw(key)] as const);
+  return () => {
+    for (const [key, value] of before) writeRaw(key, value);
+    readAfresh();
+  };
+}
+
 const BUTTON = "press group inline-flex min-h-11 items-center gap-2 rounded-full text-[15px] font-semibold leading-[20px] text-ink";
 
 /** `count` is null until the browser's own list has been read. */
@@ -70,15 +79,19 @@ export function Backup({ count, locale, className = "" }: { count: number | null
     try {
       if (chosen.size > IMPORT_MAX_CHARS * 4) throw new Error(words.tooLarge);
       const text = await chosen.text();
-      const back = allNow();
-      let report: ImportReport | undefined;
-      glide(savedPage(), () => {
-        report = importBundle(text);
-      });
-      say(words.imported(report!), {
-        alert: report!.readFailed,
-        action: { label: wordsFor(locale).undo, act: () => glide(savedPage(), back) },
-      });
+      const back = allNow(),
+        places = () => JSON.stringify(getTracking().marks),
+        stood = places();
+      // The button pressed gives way to another where the first is kept here, or the last taken back.
+      const change = <T,>(make: () => T): T => {
+        const made = glide(savedPage(), make);
+        if (!count) file.current?.parentElement?.querySelector("button")?.focus({ preventScroll: true });
+        return made;
+      };
+      const report = change(() => importBundle(text));
+      const { starredAdded, readAdded, themeApplied, fontApplied, readFailed } = report;
+      const changed = starredAdded || readAdded || themeApplied || fontApplied || places() !== stood;
+      say(words.imported(report), { alert: readFailed, action: changed ? { label: wordsFor(locale).undo, act: () => change(back) } : undefined });
     } catch (failure) {
       failed(failure, words.importFailed);
     } finally {
