@@ -15,7 +15,7 @@ import { sha256 } from "@amp/backend/lib/ids";
 import { sessionPrincipal, SESSION_COOKIE } from "@amp/backend/admin/auth";
 import type { AdminPrincipal } from "@amp/backend/identity/access";
 import { paidRequest, logicalKeyFor, ReceiptUnknownError } from "@amp/backend/providers/receipts";
-import { changeUsageProtection, changeUsagePrice, recoverUsageBreaker, usageProtectionOverview } from "../packages/backend/src/admin/usage-protection.ts";
+import { changeUsageProtection, changeUsagePrice, usageProtectionOverview } from "../packages/backend/src/admin/usage-protection.ts";
 import {
   evaluateUsageProtection,
   installInitialUsageControl,
@@ -374,62 +374,13 @@ test("a reminder between notice steps fires at its own line and does not move la
   assert.equal(notices[0]!.payload.crossed_through_micros, "400000000");
   assert.equal(notices[0]!.payload.reminder_micros, undefined, "the monthly reminder is not repeated at the next step");
 });
-test("Owner recovery has version CAS and never releases a system/deployment/Owner pause", async () => {
+test("an open breaker from before reminders stopped pausing anything holds nothing back", async () => {
   await install();
   await charge("obj", "6000000", { object: "a" });
   await sql`UPDATE ai.usage_breakers SET state='open',opened_at=now() WHERE trigger='object_cost'`;
-  const open = (await readUsageProtection()).breakers.find((b) => b.state === "open")!;
-  const controls = await listLaneControls(),
-    revision = controls.owner_revisions.find((r) => r.lane === "news" && r.switch === "processing")!.revision;
-  await changeOwnerLaneControls(
-    {
-      lane: "news",
-      mode: "processing",
-      action: "pause",
-      expected_revisions: { processing: revision },
-      reason: "synthetic independent pause",
-      expires_at: new Date(Date.now() + 60000).toISOString(),
-    },
-    "synthetic",
-  );
-  await assert.rejects(recoverUsageBreaker(open.id, { expected_revision: open.revision, reason: "not Owner" }, manager));
-  assert.equal((await recoverUsageBreaker(open.id, { expected_revision: open.revision, reason: "fixture recovery" }, owner)).state, "recovered");
-  await assert.rejects(recoverUsageBreaker(open.id, { expected_revision: open.revision, reason: "stale" }, owner));
-  assert.equal((await listLaneControls()).controls.filter((c) => c.lane === "news" && c.holder === "owner").length, 1);
-  await changeOwnerLaneControls(
-    { lane: "news", mode: "processing", action: "resume", expected_revisions: { processing: revision + 1 }, reason: "synthetic" },
-    "synthetic",
-  );
-});
-
-test("retiring prior amount breakers is audited and keeps the Owner processing pause", async () => {
-  await install();
-  await charge("legacy-amount", "6000000", { object: "old-material" });
-  await sql`UPDATE ai.usage_breakers SET state='open',opened_at=now() WHERE trigger='object_cost'`;
-  const controls = await listLaneControls();
-  const revision = controls.owner_revisions.find((r) => r.lane === "news" && r.switch === "processing")!.revision;
-  await changeOwnerLaneControls(
-    {
-      lane: "news",
-      mode: "processing",
-      action: "pause",
-      expected_revisions: { processing: revision },
-      reason: "independent manual pause",
-      expires_at: new Date(Date.now() + 60000).toISOString(),
-    },
-    "synthetic",
-  );
-  await evaluateUsageProtection();
-  const record = (await readUsageProtection()).breakers.find((b) => b.trigger === "object_cost" && b.state === "recovered")!;
-  assert.equal(record.recovered_by, "system:usage-alignment");
-  assert.equal((await sql`SELECT count(*)::int AS n FROM audit_log WHERE action='usage.breaker.recover' AND subject=${record.id}`)[0].n, 1);
-  await evaluateUsageProtection();
-  assert.equal((await sql`SELECT count(*)::int AS n FROM audit_log WHERE action='usage.breaker.recover' AND subject=${record.id}`)[0].n, 1);
-  assert.equal((await listLaneControls()).controls.filter((c) => c.lane === "news" && c.holder === "owner").length, 1);
-  await changeOwnerLaneControls(
-    { lane: "news", mode: "processing", action: "resume", expected_revisions: { processing: revision + 1 }, reason: "fixture cleanup" },
-    "synthetic",
-  );
+  await paidRequest(request("obj-again", { object: "a" }), send);
+  assert.equal(calls, 2);
+  assert.equal((await readUsageProtection()).breakers.filter((b) => b.state === "open").length, 1, "the old record is still shown");
 });
 
 test("daily history includes complete zero-spend days and keeps comparisons exact", async () => {

@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHash } from "node:crypto";
-import { UsageProtectionOverview, UsageBreaker } from "@amp/contracts/http/private";
+import { UsageProtectionOverview } from "@amp/contracts/http/private";
 import defaults from "../industry/usage-controls.json" with { type: "json" };
 import { roleFixture } from "./role-db-fixture.ts";
 import { provisionRoles } from "../scripts/db-roles.ts";
 import { apiProcess } from "./api-process.ts";
 
-test("real private roles expose read-only usage to administrators and Owner-only CAS price/configuration/recovery", async (t) => {
+test("real private roles expose read-only usage to administrators and Owner-only CAS price/configuration", async (t) => {
   const f = await roleFixture(t);
   await provisionRoles(f.admin, { prefix: f.prefix, publicConnections: 2, apply: true });
   const logins = await f.login();
@@ -78,9 +78,8 @@ test("real private roles expose read-only usage to administrators and Owner-only
   assert.equal((await request("/api/admin/usage-prices", "owner", price)).status, 409);
   const scope = { lane: "news", kind: "capability", capability: "synthetic", source_id: null, object_kind: null, object_id: null };
   await f.admin`INSERT INTO ai.usage_breakers(id,scope_key,scope,trigger,state,window_key,config_version,current,threshold,opened_at,receipt_ids) VALUES('http-breaker','http-scope',${f.admin.json(scope)},'repeated_input','open','synthetic',1,'{"repeats":"3"}','{"limit":"3","warning":"2"}',now(),'{}')`;
-  const recovery = await request("/api/admin/breakers/http-breaker/recover", "owner", { expected_revision: 1, reason: "synthetic diagnosis complete" }, "POST");
-  assert.equal(recovery.status, 200, await recovery.clone().text());
-  assert.equal(UsageBreaker.parse(await recovery.json()).state, "recovered");
+  const withOldRecord = UsageProtectionOverview.parse(await (await request("/api/admin/usage-protection")).json());
+  assert.equal(withOldRecord.breakers.find((b) => b.id === "http-breaker")?.state, "open", "a record from when reminders could stop calls is still shown");
   await f.admin`UPDATE identity.account_access SET role='admin',revision=revision+1 WHERE user_id=${users.owner!}`;
   assert.equal((await request("/api/admin/usage-config", "owner", { ...change, expected_version: 1 })).status, 403);
   assert.equal(Number((await f.admin`SELECT count(*) AS n FROM receipt_attempts`)[0]!.n), 0);

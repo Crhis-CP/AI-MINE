@@ -62,10 +62,8 @@ export async function deliverUsageProtectionEvents(now = new Date(), send: Sende
           ? "费用与重复次数仅作提醒，不会因此自动暂停处理；实际请求次数限制仍按既有配置执行。"
           : g.kind === "usage_notice"
             ? "这只是提示，没有暂停任何处理。"
-            : g.kind === "opened"
-              ? "只暂停命中范围的新付费调用，公开阅读和已有回执复用保持可用。"
-              : "变更记录已保留。",
-        `查看及恢复：${config.siteUrl}/admin/usage-models/settings`,
+            : "变更记录已保留。",
+        `查看：${config.siteUrl}/admin/usage-models/settings`,
       ]);
       state = sent === "failed" ? "pending" : sent;
     } catch {

@@ -134,7 +134,6 @@ test("receipt schemas stay in explicit private registration without global leaka
     "usageProtection",
     "changeUsageProtection",
     "changeUsagePrice",
-    "recoverUsageBreaker",
     "usageMonthlyList",
     "usageMonthlyDetail",
     "adminVisits",

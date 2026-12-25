@@ -110,5 +110,5 @@
 | policy | 法规线；信源的使用许可（source policy）；HTTP 与主机策略 |
 | lane | 业务线 `news` 或 `policy` |
 | digest | 事件综述；每日运维摘要；哈希 |
-| 让模型停下来 | receipt（去重）、budget（次数）、breaker 与 circuit（熔断）、permit（材料许可：发出前和收到后各查一次信源现在还准不准） |
+| 让模型停下来 | receipt（去重）、budget（次数）、circuit（熔断）、permit（材料许可：发出前和收到后各查一次信源现在还准不准） |
 | target | 信源对账的原表；推送目标 |

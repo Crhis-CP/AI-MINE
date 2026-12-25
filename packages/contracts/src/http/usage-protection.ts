@@ -113,6 +113,7 @@ export const UsageScope = z.strictObject({
   object_kind: z.enum(["article", "policy"]).nullable(),
   object_id: z.string().nullable(),
 });
+/** A reminder about a cost or a repeat. "open" and "recovered" are only found in records from before 2026-10-15, when it could stop calls. */
 export const UsageBreaker = z.strictObject({
   id: z.string(),
   revision: z.number().int().positive(),
@@ -131,7 +132,6 @@ export const UsageBreaker = z.strictObject({
   recovery_reason: z.string().nullable(),
   receipt_ids: z.array(z.string()),
 });
-export const UsageBreakerRecovery = z.strictObject({ expected_revision: z.number().int().positive(), reason: Reason });
 export const UsageProtectionEvent = z.strictObject({
   id: z.string(),
   kind: z.enum(["warning", "opened", "recovered", "configuration_changed", "configuration_missing", "usage_notice", "unknown_usage"]),
@@ -166,7 +166,7 @@ export const UsageProtectionOverview = z.strictObject({
       scope: UsageScope.nullable(),
       current: z.record(z.string(), z.string()),
       threshold: z.record(z.string(), z.string()),
-      level: z.enum(["normal", "warning", "tripped"]),
+      level: z.enum(["normal", "warning"]),
     }),
   ),
   configuration: UsageConfigRecord.nullable(),
@@ -187,7 +187,6 @@ export const usageProtectionSchemas = {
   UsagePriceChange,
   UsageScope,
   UsageBreaker,
-  UsageBreakerRecovery,
   UsageProtectionEvent,
   UsageProtectionOverview,
 };
@@ -206,15 +205,5 @@ export const usageProtectionRoutes = {
     method: "PUT" as const,
     url: "/api/admin/usage-prices",
     schema: { operationId: "changeUsagePrice", body: UsagePriceChange, response: { 200: UsagePriceRecord, ...errors } },
-  },
-  recoverUsageBreaker: {
-    method: "POST" as const,
-    url: "/api/admin/breakers/:id/recover",
-    schema: {
-      operationId: "recoverUsageBreaker",
-      params: z.strictObject({ id: z.string() }),
-      body: UsageBreakerRecovery,
-      response: { 200: UsageBreaker, ...errors },
-    },
   },
 };
