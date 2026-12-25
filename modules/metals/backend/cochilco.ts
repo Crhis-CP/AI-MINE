@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { load } from "cheerio";
-import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { fetchCochilco } from "./relay.ts";
 import { type MetalPriceRegistry, onSourceHost } from "./registry.ts";
 import type { FetchedPeriod, Fetcher, PageGetter } from "./types.ts";
@@ -15,7 +14,9 @@ const tidy = (value: string) => value.replace(/\s+/gu, " ").trim();
 /** One text-layer page; no OCR, chart reading or external PDF resources. */
 export async function cochilcoLines(bytes: Buffer): Promise<string[]> {
   if (bytes.length > 4 * 1024 * 1024 || bytes.subarray(0, 5).toString() !== "%PDF-") throw new Error("Cochilco 文件不是限定大小的 PDF");
-  const entry = import.meta.resolve("pdfjs-dist/legacy/build/pdf.mjs");
+  // Fifty megabytes of library: read when a file comes in, not when the process starts.
+  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs"),
+    entry = import.meta.resolve("pdfjs-dist/legacy/build/pdf.mjs");
   const task = getDocument({
     data: Uint8Array.from(bytes),
     stopAtErrors: true,

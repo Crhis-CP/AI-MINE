@@ -12,6 +12,7 @@ import { isApiOwned, resolveRedirect } from "@amp/contracts/http-policy";
 import { assertWebEnvironment } from "./runtime-env.ts";
 import { apiBaseFor, apiForwardHeaders } from "./api-target.ts";
 import { webHostPolicy } from "./host-policy.ts";
+import { giveKeptPage } from "./kept-pages.ts";
 import { DEFAULT_PAGE_CACHE_SECONDS, type PageState, pageCacheSetting, READER_PAGE_MARK, withPageState } from "./shared/cache.server.ts";
 import {
   bucketFor,
@@ -103,16 +104,16 @@ const TYPES: Record<string, string> = {
   ".map": "application/json",
 };
 
-// Built JavaScript has no source declaration and is absent before the builds. The paths are literal (the boundaries
-// check requires it).
+// Built JavaScript has no source declaration and is absent before the builds.
 // @ts-expect-error generated build
-const publicBuild = await import("./build/reader/server/index.js");
-// @ts-expect-error generated build
-const privateBuild = await import("./build/private/server/index.js");
-const ssr = {
-  public: createRequestListener({ build: publicBuild, mode: "production" }),
-  private: createRequestListener({ build: privateBuild, mode: "production" }),
-};
+const reader = createRequestListener({ build: await import("./build/reader/server/index.js"), mode: "production" });
+let admin: Promise<typeof reader> | undefined;
+/** The admin's pages are loaded with the first request for one. */
+const listener = async (group: "public" | "private") =>
+  group === "public"
+    ? reader
+    : // @ts-expect-error generated build
+      (admin ??= import("./build/private/server/index.js").then((build) => createRequestListener({ build, mode: "production" })));
 /** The path of the request being rendered: page metadata reads it to name the page's language (TASK-0590). */
 const renderingPath = new AsyncLocalStorage<string>();
 (globalThis as { __ampRequestPath?: () => string | undefined }).__ampRequestPath = () => renderingPath.getStore();
@@ -323,9 +324,12 @@ async function handle(req: import("node:http").IncomingMessage, res: import("nod
 
   const assetPath = group === "private" && pathname.startsWith("/admin/assets/") ? pathname.slice("/admin".length) : pathname;
   if ((req.method === "GET" || req.method === "HEAD") && pathname.includes(".") && (await serveStatic(CLIENT_DIR[group], assetPath, res))) return;
+  // Data fetched for a page already open, and a search, are never the same for the next reader.
+  if (group === "public" && req.method === "GET" && !pathname.endsWith(".data") && !/[?&]q=/.test(search) && (await giveKeptPage(raw, res))) return;
   const page: PageState = { degraded: false };
   pageCache(req, res, group, page);
-  return renderingPath.run(pathname, () => withPageState(page, () => ssr[group](req, res)));
+  const respond = await listener(group);
+  return renderingPath.run(pathname, () => withPageState(page, () => respond(req, res)));
 }
 
 process.on("unhandledRejection", (reason) => {

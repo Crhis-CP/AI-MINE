@@ -18,11 +18,6 @@ export function pageCacheSetting(env: Readonly<Record<string, string | undefined
   return /^\d{1,3}$/.test(raw) && Number(raw) <= MAX_PAGE_CACHE_SECONDS ? Number(raw) : null;
 }
 
-/** The seconds in force; a value that cannot be read keeps the default (server.ts says so once at start). */
-export function pageCacheSeconds(env: Readonly<Record<string, string | undefined>> = process.env): number {
-  return pageCacheSetting(env) ?? DEFAULT_PAGE_CACHE_SECONDS;
-}
-
 export type PageState = { degraded: boolean };
 const STORE = Symbol.for("amp.web.page-state");
 const holder = globalThis as typeof globalThis & { [STORE]?: AsyncLocalStorage<PageState> };

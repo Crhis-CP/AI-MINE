@@ -9,8 +9,7 @@ type Query = Record<string, string | number | null | undefined>;
 
 /**
  * One public read, checked against its response schema. A missing record answers the page with 404, one taken down with
- * 410 and any other failure with 503 (loadOr404); `upstream` carries the API's cache deadline into the page's own
- * (readerPageHeaders).
+ * 410 and any other failure with 503 (loadOr404).
  */
 export async function readSite<T>(
   request: Request,
@@ -19,7 +18,7 @@ export async function readSite<T>(
   query: Query = {},
   /** How long the read may take; a side read (the policy matches of a search) gives up sooner than the page. */
   timeoutMs = 15_000,
-): Promise<{ body: T; upstream: Headers }> {
+): Promise<{ body: T }> {
   const read = await loadOr404(
     async () => {
       const result = await apiFetch(path, {
@@ -28,7 +27,7 @@ export async function readSite<T>(
         signal: AbortSignal.any([request.signal, AbortSignal.timeout(timeoutMs)]),
         baseUrl: apiBaseFor(),
       });
-      return result.status === 410 ? null : { body: await contractResult(result, schema), upstream: result.headers };
+      return result.status === 410 ? null : { body: await contractResult(result, schema) };
     },
     { signal: request.signal },
   );

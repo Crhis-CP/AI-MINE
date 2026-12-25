@@ -4,10 +4,9 @@ import { readFileSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
-import satori from "satori";
-import sharp from "sharp";
 import { SITE } from "@amp/industry/site";
 import { config, REPO_ROOT } from "@amp/backend/config";
+import { pictures } from "./sharp.ts";
 
 export const OG_TEMPLATE_VERSION = "og-2026-11-05.1";
 const WIDTH = 1200;
@@ -23,8 +22,14 @@ export interface OgCard {
 }
 
 let fontsPromise: Promise<Array<{ name: string; data: Buffer; weight: 400 | 700; style: "normal" }>> | null = null;
+let unused: ReturnType<typeof setTimeout> | undefined;
 
+/** Read and taken apart, the two fonts hold tens of megabytes: they stay for a run of cards and are let go a minute after. */
 export function fonts() {
+  clearTimeout(unused);
+  unused = setTimeout(() => {
+    fontsPromise = null;
+  }, 60_000).unref();
   fontsPromise ??= Promise.all([
     readFile(path.join(REPO_ROOT, "assets/og-fonts/noto-sans-sc-400.ttf")),
     readFile(path.join(REPO_ROOT, "assets/og-fonts/noto-sans-sc-700.ttf")),
@@ -146,6 +151,7 @@ async function render(file: string, size: { width: number; height: number }, vie
   } catch {
     /* Not cached yet. */
   }
+  const [{ default: satori }, sharp] = await Promise.all([import("satori"), pictures()]);
   const svg = await satori((await view()) as never, { ...size, fonts: await fonts() });
   const png = await sharp(Buffer.from(svg)).png(OG_PNG).toBuffer();
   await mkdir(CACHE_DIR, { recursive: true });

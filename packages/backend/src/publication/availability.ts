@@ -40,6 +40,19 @@ export async function contentVersion(now = new Date()) {
   };
 }
 
+/**
+ * What everything public stands at: both lanes' counts, and what a scheduled release will still add. Cheap enough to
+ * read before an answer that was worked out earlier is given again (packages/contracts/src/kept-answers.ts).
+ */
+export async function publicReadVersion(now = new Date()): Promise<string | null> {
+  const [row] = await sql<{ version: string | null }[]>`
+    SELECT concat_ws(' ', string_agg(lane || version, ' ' ORDER BY lane),
+      (SELECT count(*) FROM selected_ledger WHERE visible_at>${now}),
+      (SELECT min(p.visible_after) FROM publications p WHERE p.selected AND p.visibility='public' AND p.visible_after>${now})) AS version
+    FROM publication.read_watermarks`;
+  return row?.version ?? null;
+}
+
 export async function publicFreshness() {
   const rows = await sql<{ lane: "news" | "policy"; last_public_at: Date | null; last_scheduled_check_ok_at: Date | null }[]>`
     SELECT lane,last_public_at,last_scheduled_check_ok_at FROM publication.read_watermarks ORDER BY lane`;
