@@ -1,4 +1,4 @@
-import { MetalPrices, routes } from "@amp/contracts/http/public";
+import { routes } from "@amp/contracts/http/public";
 import { sendJsonWithEtag, sendProblem } from "@amp/backend/http";
 import { loadMetalPrices } from "./backend/read.ts";
 import { defineServerModule } from "@amp/backend/modules";
@@ -11,7 +11,7 @@ export default defineServerModule({
   http(app) {
     app.get(routes.siteMetalPrices.url, routes.siteMetalPrices, async (request, reply) => {
       try {
-        const prices = MetalPrices.parse(await loadMetalPrices());
+        const prices = await loadMetalPrices();
         const { generatedAt: _generatedAt, ...content } = prices;
         return sendJsonWithEtag(request, reply, prices, { etagPrefix: "metals", etagOf: content, cacheControl: "public, max-age=300, s-maxage=300" });
       } catch (error) {

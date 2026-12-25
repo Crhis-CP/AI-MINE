@@ -14,7 +14,11 @@ type Item = MetalPriceItem;
 export const HELD_MARK = "待下期确认";
 const heldText = (label: string) =>
   `${HELD_MARK}：${label}公布的这一报价较上一期变动超出常规范围，暂不更新，这里仍是上一期已核对的数值；下一期公布后自动确认或更正。`;
+/** How many periods of one quote the trend line may carry (a year of working days and some). */
+const HISTORY_POINTS = 400;
+type History = Array<{ period: { start: string; end: string; label: string }; value: string }>;
 interface Price {
+  key: string;
   start: string;
   end: string;
   label: string;
@@ -35,6 +39,8 @@ interface Price {
   previous_rate_unit: string | null;
   previous_rate_currency: string | null;
   percent: string | null;
+  /** Oldest first; every stored period in the newest one's unit and currency. */
+  history: History;
 }
 /** A quote's price in another currency (TASK-0572), with the rate it was converted with. */
 interface Converted {
@@ -43,9 +49,6 @@ interface Converted {
   currency: "CNY" | "USD";
   rate: { source: string; name: string; date: string; label: string };
 }
-/** How many periods of one quote the trend line may carry (a year of working days and some). */
-const HISTORY_POINTS = 400;
-type History = Array<{ period: { start: string; end: string; label: string }; value: string }>;
 /** The newest stored day of a rate series: what a source that only gives rates is fresh or stale by. */
 type RateDay = Pick<Price, "start" | "end" | "label" | "release" | "url" | "date">;
 
@@ -67,90 +70,89 @@ export async function loadMetalPrices(now = new Date(), input?: unknown): Promis
   );
   // The rate series a conversion may use: enabled, of an enabled source (a stopped rate source just shows no conversion).
   const rates = registry.items.filter((item) => item.rate && item.enabled && sources.some((s) => s.key === item.source));
-  const [selected, held, converted, rateDays, histories] = await sql.begin("read only isolation level repeatable read", async (tx) => {
+  const [selected, held, converted, rateDays] = await sql.begin("read only isolation level repeatable read", async (tx) => {
     const out = new Map<string, Price>();
-    const trends = new Map<string, History>();
     const conversions = new Map<string, Converted>();
     const days = new Map<string, RateDay>();
     // Values held back alone are not in the price table: the quote keeps its last value, marked as waiting.
     const holds = await tx<{ series_key: string; period_label: string }[]>`
       SELECT series_key, period_label FROM publication.metal_price_holds WHERE status = 'held'`;
+    // The newest version of each period, converted where the quote is; the newest period with the one before it whatever
+    // its unit, and the trend line in the newest one's unit and currency, all in one snapshot.
+    const prices = await tx<Price[]>`
+      WITH quotes AS (
+        SELECT * FROM unnest(${ordered.map((item) => item.key)}::text[], ${ordered.map((item) => item.convert?.rate ?? null)}::text[],
+          ${ordered.map((item) => item.convert?.factor ?? null)}::text[]) AS q(key, rate, factor)
+      ), versions AS (
+        SELECT DISTINCT ON (series_key, period_start) series_key, currency, unit, period_start, period_end, period_label,
+          value, release_label, release_url, released_on
+        FROM publication.metal_prices WHERE series_key IN (SELECT key FROM quotes UNION SELECT rate FROM quotes)
+        ORDER BY series_key, period_start DESC, first_fetched_at DESC, released_on DESC NULLS LAST, release_label DESC
+      ), prices AS (
+        SELECT q.key, p.*, r.unit AS rate_unit, r.currency AS rate_currency,
+          CASE WHEN q.rate IS NULL THEN p.value ELSE p.value * q.factor::numeric / r.value END AS displayed,
+          row_number() OVER (PARTITION BY q.key ORDER BY p.period_start DESC) AS place
+        FROM quotes q JOIN versions p ON p.series_key = q.key
+        LEFT JOIN versions r ON r.series_key = q.rate AND r.period_start = p.period_start
+        WHERE q.rate IS NULL OR r.value IS NOT NULL
+      ), comparable AS (
+        SELECT p.*, row_number() OVER (PARTITION BY p.key ORDER BY p.period_start DESC) AS point
+        FROM prices p JOIN prices c ON c.key = p.key AND c.place = 1
+        WHERE (p.unit, p.currency, p.rate_unit, p.rate_currency) IS NOT DISTINCT FROM (c.unit, c.currency, c.rate_unit, c.rate_currency)
+      ), histories AS (
+        SELECT key, json_agg(json_build_object('period', json_build_object('start', period_start::text, 'end', period_end::text, 'label', period_label),
+          'value', displayed::text) ORDER BY period_start) AS history
+        FROM comparable WHERE point <= ${HISTORY_POINTS} GROUP BY key
+      )
+      SELECT c.key, c.period_start::text AS start, c.period_end::text AS end, c.period_label AS label, c.displayed::text AS value,
+        c.unit, c.currency, c.release_label AS release, c.release_url AS url, c.released_on::text AS date, c.rate_unit, c.rate_currency,
+        p.period_start::text AS previous_start, p.period_end::text AS previous_end, p.period_label AS previous_label,
+        p.displayed::text AS previous_value, p.unit AS previous_unit, p.currency AS previous_currency,
+        p.rate_unit AS previous_rate_unit, p.rate_currency AS previous_rate_currency,
+        pg_catalog.round((c.displayed - p.displayed) / p.displayed * 100, 1)::text AS percent, h.history
+      FROM prices c JOIN histories h ON h.key = c.key LEFT JOIN prices p ON p.key = c.key AND p.place = 2
+      WHERE c.place = 1`;
+    const wanted: { key: string; value: string; end: string; by: Item; to: NonNullable<Item["secondary"]> }[] = [];
     for (const item of ordered) {
-      const source = sources.find((s) => s.key === item.source)!;
-      const convert = item.convert;
-      const [row] = await tx<Price[]>`
-        WITH versions AS (
-          SELECT DISTINCT ON (series_key, period_start) series_key, currency, unit, period_start, period_end, period_label,
-            value, release_label, release_url, released_on, first_fetched_at
-          FROM publication.metal_prices WHERE series_key IN (${item.key}, ${convert?.rate ?? item.key})
-          ORDER BY series_key, period_start DESC, first_fetched_at DESC, released_on DESC NULLS LAST, release_label DESC
-        ), prices AS (
-          SELECT p.*, r.unit AS rate_unit, r.currency AS rate_currency,
-            CASE WHEN ${!!convert} THEN p.value * ${convert?.factor ?? "1"}::numeric / r.value ELSE p.value END AS displayed
-          FROM versions p LEFT JOIN versions r ON r.series_key = ${convert?.rate ?? ""} AND r.period_start = p.period_start
-          WHERE p.series_key = ${item.key} AND (NOT ${!!convert} OR r.value IS NOT NULL)
-        ), current AS (SELECT * FROM prices ORDER BY period_start DESC LIMIT 1)
-        SELECT c.period_start::text AS start, c.period_end::text AS end, c.period_label AS label, c.displayed::text AS value,
-          c.unit, c.currency, c.release_label AS release, c.release_url AS url, c.released_on::text AS date, c.rate_unit, c.rate_currency,
-          p.period_start::text AS previous_start, p.period_end::text AS previous_end, p.period_label AS previous_label,
-          p.displayed::text AS previous_value, p.unit AS previous_unit, p.currency AS previous_currency,
-          p.rate_unit AS previous_rate_unit, p.rate_currency AS previous_rate_currency,
-          pg_catalog.round((c.displayed - p.displayed) / p.displayed * 100, 1)::text AS percent
-        FROM current c LEFT JOIN LATERAL (
-          SELECT * FROM prices p WHERE p.period_start < c.period_start
-          ORDER BY p.period_start DESC LIMIT 1
-        ) p ON true`;
+      const row = prices.find((price) => price.key === item.key);
       if (!row) continue;
-      const rate = convert ? registry.items.find((r) => r.key === convert.rate) : null;
+      const source = sources.find((s) => s.key === item.source)!;
+      const rate = item.convert ? registry.items.find((r) => r.key === item.convert!.rate) : null;
       if (
         row.unit !== item.unit ||
         row.currency !== source.currency ||
-        (convert && (!rate || row.rate_unit !== rate.unit || row.rate_currency !== source.currency))
+        (item.convert && (!rate || row.rate_unit !== rate.unit || row.rate_currency !== source.currency))
       )
         throw new Error(`Price unit/currency mismatch: ${item.key}`);
       out.set(item.key, row);
-      // Every stored period of the quote in the same unit and currency (the newest version of each), for the trend
-      // line: read in the same snapshot as the price above, newest first, at most HISTORY_POINTS.
-      const points = await tx<{ start: string; end: string; label: string; value: string }[]>`
-        WITH versions AS (
-          SELECT DISTINCT ON (series_key, period_start) series_key, currency, unit, period_start, period_end, period_label,
-            value, first_fetched_at, released_on, release_label
-          FROM publication.metal_prices WHERE series_key IN (${item.key}, ${convert?.rate ?? item.key})
-          ORDER BY series_key, period_start DESC, first_fetched_at DESC, released_on DESC NULLS LAST, release_label DESC
-        )
-        SELECT p.period_start::text AS start, p.period_end::text AS end, p.period_label AS label,
-          (CASE WHEN ${!!convert} THEN p.value * ${convert?.factor ?? "1"}::numeric / r.value ELSE p.value END)::text AS value
-        FROM versions p LEFT JOIN versions r ON r.series_key = ${convert?.rate ?? ""} AND r.period_start = p.period_start
-        WHERE p.series_key = ${item.key} AND p.unit = ${item.unit} AND p.currency = ${source.currency}
-          AND (NOT ${!!convert} OR (r.value IS NOT NULL AND r.unit = ${row.rate_unit ?? ""} AND r.currency = ${row.rate_currency ?? ""}))
-          AND p.period_start <= ${row.start}::date
-        ORDER BY p.period_start DESC LIMIT ${HISTORY_POINTS}`;
-      if (points.length >= 2)
-        trends.set(
-          item.key,
-          points.reverse().map((point) => ({ period: { start: point.start, end: point.end, label: point.label }, value: point.value })),
-        );
-      // The rate of the quote's period end, or of the latest day before it within the window; never a later one.
-      const secondary = item.secondary;
-      const by = secondary ? rates.find((candidate) => candidate.key === secondary.rate) : undefined;
-      if (!secondary || !by) continue;
-      const [rated] = await tx<{ date: string; label: string; unit: string; currency: string; value: string }[]>`
-        SELECT period_start::text AS date, period_label AS label, unit, currency,
-          pg_catalog.round(${row.value}::numeric * ${secondary.factor}::numeric / value, ${secondary.decimals})::text AS value
-        FROM publication.metal_prices
-        WHERE series_key = ${by.key} AND period_start <= ${row.end}::date AND period_start >= ${row.end}::date - ${secondary.withinDays}::int
+      const by = rates.find((candidate) => candidate.key === item.secondary?.rate);
+      if (item.secondary && by) wanted.push({ key: item.key, value: row.value, end: row.end, by, to: item.secondary });
+    }
+    // The rate of each quote's period end, or of the latest day before it within the window; never a later one.
+    const rated = await tx<{ key: string; date: string; label: string; unit: string; currency: string; value: string }[]>`
+      SELECT q.key, r.period_start::text AS date, r.period_label AS label, r.unit, r.currency,
+        pg_catalog.round(q.value::numeric * q.factor::numeric / r.value, q.decimals)::text AS value
+      FROM unnest(${wanted.map((one) => one.key)}::text[], ${wanted.map((one) => one.value)}::text[], ${wanted.map((one) => one.end)}::text[],
+        ${wanted.map((one) => one.by.key)}::text[], ${wanted.map((one) => one.to.factor)}::text[], ${wanted.map((one) => one.to.decimals)}::int[],
+        ${wanted.map((one) => one.to.withinDays)}::int[]) AS q(key, value, period_end, rate, factor, decimals, within_days)
+      CROSS JOIN LATERAL (
+        SELECT period_start, period_label, unit, currency, value FROM publication.metal_prices
+        WHERE series_key = q.rate AND period_start <= q.period_end::date AND period_start >= q.period_end::date - q.within_days
         ORDER BY period_start DESC, first_fetched_at DESC, released_on DESC NULLS LAST, release_label DESC
-        LIMIT 1`;
-      if (!rated) continue;
-      if (rated.unit !== by.unit || rated.currency !== sources.find((s) => s.key === by.source)!.currency)
+        LIMIT 1
+      ) r`;
+    for (const { key, by, to } of wanted) {
+      const converted = rated.find((one) => one.key === key);
+      if (!converted) continue;
+      if (converted.unit !== by.unit || converted.currency !== sources.find((s) => s.key === by.source)!.currency)
         throw new Error(`Rate unit/currency mismatch: ${by.key}`);
       // A price that rounds to nothing in the other currency is not shown as zero.
-      if (/[1-9]/.test(rated.value))
-        conversions.set(item.key, {
-          value: rated.value,
-          unit: secondary.unit,
-          currency: secondary.currency,
-          rate: { source: by.source, name: by.benchmark, date: rated.date, label: rated.label },
+      if (/[1-9]/.test(converted.value))
+        conversions.set(key, {
+          value: converted.value,
+          unit: to.unit,
+          currency: to.currency,
+          rate: { source: by.source, name: by.benchmark, date: converted.date, label: converted.label },
         });
     }
     // A source that only gives rates (the RMB central parity) is listed with its newest stored day.
@@ -164,7 +166,7 @@ export async function loadMetalPrices(now = new Date(), input?: unknown): Promis
         LIMIT 1`;
       if (day) days.set(rate.source, day);
     }
-    return [out, new Map(holds.map((hold) => [hold.series_key, hold.period_label])), conversions, days, trends] as const;
+    return [out, new Map(holds.map((hold) => [hold.series_key, hold.period_label])), conversions, days] as const;
   });
   const today = beijingDate(now),
     yearPrefix = `${today.slice(0, 4)}年`;
@@ -246,7 +248,7 @@ export async function loadMetalPrices(now = new Date(), input?: unknown): Promis
           // Only quotes registered with a conversion whose rate is in use carry the field; null while no rate of the
           // window is stored. A stopped or unregistered rate source leaves the published price alone, as before.
           ...(item.secondary && rates.some((rate) => rate.key === item.secondary!.rate) ? { converted: converted.get(item.key) ?? null } : {}),
-          ...(histories.has(item.key) ? { history: histories.get(item.key)! } : {}),
+          ...(row && row.history.length >= 2 ? { history: row.history } : {}),
         };
       });
     return quotes.length ? [{ ...metal, quotes }] : [];

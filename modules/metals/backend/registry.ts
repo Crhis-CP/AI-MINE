@@ -251,8 +251,11 @@ export function parseMetalPriceRegistry(data: unknown): MetalPriceRegistry {
   return parsed.data;
 }
 
-export function loadMetalPriceRegistry(file = path.join(REPO_ROOT, "industry/metal-prices.json")): MetalPriceRegistry {
-  return parseMetalPriceRegistry(JSON.parse(readFileSync(file, "utf8")));
+let shipped: MetalPriceRegistry | undefined;
+/** The file shipped with the process is read once; any other address is read each time. */
+export function loadMetalPriceRegistry(file?: string): MetalPriceRegistry {
+  const read = (from: string) => parseMetalPriceRegistry(JSON.parse(readFileSync(from, "utf8")));
+  return file ? read(file) : (shipped ??= read(path.join(REPO_ROOT, "industry/metal-prices.json")));
 }
 
 /** Hard rule 3 at fetch time (INV-33): an https address on one of the source's registered hosts, also after redirects. */
