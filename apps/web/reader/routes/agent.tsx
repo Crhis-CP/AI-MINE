@@ -351,7 +351,12 @@ function OtherWay({ title, body, address, copying, words }: { title: string; bod
       <div className="mt-auto flex min-h-11 items-center rounded-tile bg-bg pl-3.5 pr-1">
         <span className="mono min-w-0 flex-1 select-all py-2 text-[13px] text-ink-2 [overflow-wrap:anywhere]">{address}</span>
         {copying ? (
-          <button type="button" onClick={() => copying.copy(address)} aria-label={`${words.copyAddress}：${title}`} className={`press ${ADDRESS_ACTION}`}>
+          <button
+            type="button"
+            onClick={() => copying.copy(address)}
+            aria-label={`${words.copyAddress}${words.colon}${title}`}
+            className={`press ${ADDRESS_ACTION}`}
+          >
             <Swap id={said?.done ? said.turn : 0}>{said?.done ? words.copiedShort : words.copyShort}</Swap>
             {/* Room for the longer word, so that the address stays as it is. */}
             <span aria-hidden="true" className="invisible">
@@ -359,7 +364,7 @@ function OtherWay({ title, body, address, copying, words }: { title: string; bod
             </span>
           </button>
         ) : (
-          <a href={address} aria-label={`${words.open}：${title}`} className={ADDRESS_ACTION}>
+          <a href={address} aria-label={`${words.open}${words.colon}${title}`} className={ADDRESS_ACTION}>
             {words.open}
           </a>
         )}

@@ -313,13 +313,13 @@ export function Rules({ set, day: chosenDay, onDay, className = "" }: Part & { d
     // A day of the reader's own, between two of the row: the rules are read as of that day all the same.
     asked = read === chosen && chosenDay > on ? chosenDay : null,
     standing = asked && standingOn(set.groups, asked, today);
-  const shown = useMemo(
-    () => new Map(set.groups.flatMap(({ rules }) => rules.map((rule) => [rule.id, shownOn(rule, asked ?? on, today)]))),
-    [set, asked, on, today],
-  );
+  const shown = useMemo(() => {
+    const day = asked ?? on;
+    return { day, rules: new Map(set.groups.flatMap(({ rules }) => rules.map((rule) => [rule.id, shownOn(rule, day, today)]))) };
+  }, [set, asked, on, today]);
   // The bead and the heading go with the hand; the rules follow as fast as the device can draw them.
   const drawn = useDeferredValue(shown);
-  const fresh = asked ? 0 : [...shown.values()].filter((rule) => rule.fresh).length;
+  const fresh = asked ? 0 : [...shown.rules.values()].filter((rule) => rule.fresh).length;
   // How long they stood: to the day before the next change, or to this day.
   const following = places[read + 1],
     until = following?.rules ? dateBeside(addDays(following.date, -1), on) : null;
@@ -353,11 +353,13 @@ export function Rules({ set, day: chosenDay, onDay, className = "" }: Part & { d
     const row = [...rows].find((each) => each.getBoundingClientRect().bottom > bottom);
     kept.current = row && row !== rows[0] ? { row, top: row.getBoundingClientRect().top } : null;
   };
+  // Only a turn of the day moves the page, not the same rules read again; let go of, the row has done its part.
   // biome-ignore lint/correctness/useExhaustiveDependencies: each time the rules are drawn for another day.
   useLayoutEffect(() => {
     const moved = kept.current ? kept.current.row.getBoundingClientRect().top - kept.current.top : 0;
     if (moved) window.scrollBy({ top: moved, behavior: "instant" });
-  }, [drawn]);
+    if (!held && drawn.day === shown.day) kept.current = null;
+  }, [drawn.day, held]);
   return (
     <Section
       id={SET_SECTION.rules}
@@ -392,7 +394,8 @@ export function Rules({ set, day: chosenDay, onDay, className = "" }: Part & { d
             if (buttons > 0 && !held && Math.abs(clientX - from.current.x) > Math.abs(clientY - from.current.y)) hold();
           }}
           onKeyDownCapture={keep}
-          onPointerUpCapture={() => setHeld(false)}
+          // After the row has said which day it was let go on, so that the two are one step.
+          onPointerUp={() => setHeld(false)}
           onPointerCancelCapture={() => setHeld(false)}
           onPointerLeave={() => setHeld(false)}
         >
@@ -433,7 +436,7 @@ export function Rules({ set, day: chosenDay, onDay, className = "" }: Part & { d
               <RuleRow
                 key={rule.id}
                 rule={rule}
-                shown={drawn.get(rule.id)!}
+                shown={drawn.rules.get(rule.id)!}
                 urls={urls}
                 open={opened.isOpen(rule.id)}
                 onToggle={() => opened.toggle(rule.id)}

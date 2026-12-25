@@ -124,12 +124,14 @@ after(async () => {
   await new Promise<void>((resolve) => api.close(() => resolve()));
 });
 
-async function open(width: number, locale: "zh" | "en", reducedMotion: "reduce" | "no-preference" = "reduce") {
+async function open(width: number, locale: "zh" | "en", reducedMotion: "reduce" | "no-preference" = "reduce", touch = false) {
   const context = await browser.newContext({
     viewport: { width, height: 900 },
     locale: locale === "zh" ? "zh-CN" : "en-US",
     timezoneId: "Asia/Shanghai",
     reducedMotion,
+    hasTouch: touch,
+    isMobile: touch,
   });
   const blocked = await isolateBrowser(context, [web.origin]);
   const page = await context.newPage();
@@ -353,6 +355,12 @@ test("the latest picks move up one at a time, start over, and wait for the point
     assert.equal(await page.locator("[data-about-picks] li[aria-hidden] a[tabindex='-1']").count(), 3);
     await expect.poll(at, { timeout: 9000 }).toBe(1);
     await expect.poll(top, { timeout: 3000 }).toContain(LATEST[1]!.title);
+    // Read again with nothing new above, it goes on from where it is.
+    state.stats = SiteStats.parse({ ...FULL, items: 1264210, latest: LATEST });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect.poll(() => textOf(page, '[data-figure="items"] [data-figure-value]')).toBe("1,264,210");
+    // By way of the first it would take three steps or more.
+    await expect.poll(at, { timeout: 8000 }).toBe((await at()) + 1);
     // Under the pointer it waits.
     await page.locator("[data-about-picks] h2").hover();
     const held = await at();
@@ -381,6 +389,28 @@ test("the latest picks move up one at a time, start over, and wait for the point
     await page.mouse.move(5, 5);
     await expect.poll(at, { timeout: 15_000, intervals: [100] }).toBe(0);
     await expect.poll(top, { timeout: 3000 }).toContain(LATEST[0]!.title);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test("a finger that comes down on the latest picks moves the page, not the picks", { timeout: 60_000 }, async () => {
+  state.stats = FULL;
+  state.information = INFORMATION;
+  const { context, page, errors } = await open(390, "zh", "no-preference", true);
+  try {
+    await page.goto(`${web.origin}/about`, { waitUntil: "networkidle" });
+    const box = page.locator("[data-picks-at]").locator("..");
+    await box.evaluate((it) => window.scrollBy({ top: it.getBoundingClientRect().top - 550, behavior: "instant" }));
+    const [stood, { x, y }] = [await page.evaluate(() => scrollY), (await box.boundingBox())!];
+    const finger = await context.newCDPSession(page);
+    const put = (type: "touchStart" | "touchMove", up: number) =>
+      finger.send("Input.dispatchTouchEvent", { type, touchPoints: [{ x: x + 100, y: y + 200 - up }] });
+    await put("touchStart", 0);
+    for (let up = 15; up <= 150; up += 15) await put("touchMove", up);
+    await finger.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(stood + 100);
     assert.deepEqual(errors, []);
   } finally {
     await context.close();

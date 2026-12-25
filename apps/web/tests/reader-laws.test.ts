@@ -558,6 +558,12 @@ test("with no network the page stays and says so; a read that never reached the 
   await expect(page.getByRole("alert")).toHaveCount(0);
   await lists.getByRole("link", { name: zh.lists.documents }).click();
   await expect(page).toHaveURL(`${web.origin}/policies/all`);
+  // A search that could not go goes by itself once it can.
+  await page.context().setOffline(true);
+  await page.getByRole("searchbox").first().fill("铜");
+  await expect(page.getByRole("alert")).toHaveText(words.offlinePressed);
+  await page.context().setOffline(false);
+  await expect(page).toHaveURL(`${web.origin}/policies/all?q=${encodeURIComponent("铜")}`);
   // The browser takes itself to be online, and nothing arrives all the same.
   await page.route(/\.data(?:\?|$)/, (route) => route.abort());
   await lists.getByRole("link", { name: zh.lists.rules }).click();
@@ -871,6 +877,17 @@ test("another language of the full text keeps the paragraph that is read where i
   await expect(page.locator("#law-duties")).toContainText(zh.quoteNotFound);
   assert.equal(await place(), stood, "one who asked stays where the question was");
 
+  const views = page.locator(".law-text-bar label"),
+    bar = page.locator(".law-text-bar");
+  // Not yet at the top of the screen, the switch itself stays under the finger.
+  await bar.evaluate((it) => window.scrollBy(0, it.getBoundingClientRect().top - 300));
+  for (const view of [3, 0]) {
+    await views.nth(view).tap();
+    await expect(views.nth(view).locator("input")).toBeChecked();
+    const { y } = (await bar.boundingBox())!;
+    assert.ok(Math.abs(y - 300) < 2, `the switch went from 300 to ${y}`);
+  }
+
   // The first of them under the row of languages, with the text as far up as it goes.
   const paragraph = page.locator(
     `#${await page.evaluate(() => {
@@ -879,7 +896,6 @@ test("another language of the full text keeps the paragraph that is read where i
       return [...document.querySelectorAll(".law-text > .law-block")].find((block) => block.getBoundingClientRect().bottom > under)!.id;
     })}`,
   );
-  const views = page.locator(".law-text-bar label");
   const top = async () => (await paragraph.boundingBox())!.y;
   for (const view of [1, 0]) {
     const [was, before] = [await paragraph.textContent(), await top()];
@@ -1109,6 +1125,30 @@ test("the days of a set are pressed where they stand at the top of the screen, o
   await expect(title).toContainText(`${month}\u2060月\u2060${dayOfMonth}\u2060日的规定`);
   await field.fill("1950-01-01");
   await expect(page, "before the first of its rules there is nothing to read").toHaveURL(new RegExp(`\\?on=${between}$`));
+});
+
+test("a set read again while one reads on leaves the page where it is, and its other language is of the same day", async (t) => {
+  t.after(() => laidOver.clear());
+  const { id } = (await asked("/api/v3/policies/rule-sets", V3LawRuleSets)).items.toSorted((a, b) => b.changed_months.length - a.changed_months.length)[0]!;
+  const path = `/api/v3/policies/rule-sets/${id}`,
+    { changed_on, set } = await asked(path, V3LawRuleSet);
+  const page = await pageAt(t, WIDE);
+  await page.clock.install();
+  await page.goto(`${web.origin}/policies/rules/${id}`);
+  await page.evaluate(() => window.scrollTo(0, 1500));
+  const bead = (await page.locator(".law-axis > i").nth(3).boundingBox())!;
+  await page.mouse.click(bead.x + bead.width / 2, bead.y + bead.height / 2);
+  const day = `?on=${changed_on[3]!.date}`;
+  await expect(page).toHaveURL(`${web.origin}/policies/rules/${id}${day}`);
+  await expect(page.locator(`a[href="/en/policies/rules/${id}${day}"]`).first()).toBeAttached();
+  await page.mouse.move(5, 600);
+  await page.evaluate(() => window.scrollBy(0, 600));
+  const stood = await page.evaluate(() => scrollY);
+  // Something in it has changed meanwhile; an open page asks after five minutes.
+  laidOver.set(path, { content_version: "f".repeat(64), set: { ...set, name: `${set.name}·新` } });
+  await page.clock.fastForward(5 * 60_000 + 1);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("新");
+  assert.equal(await page.evaluate(() => scrollY), stood);
 });
 
 test("a day ahead leads to the rule it is about, a row is pressed anywhere, and a page that is not there keeps the way on", async (t) => {

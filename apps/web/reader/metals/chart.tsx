@@ -76,13 +76,13 @@ interface Drawing {
 function Lines({
   drawing,
   entrance,
-  label,
+  day,
   locale,
   news,
 }: {
   drawing: Drawing;
   entrance: boolean;
-  label: (point: TrendPoint) => string;
+  day: (point: TrendPoint) => string;
   locale: Locale;
   news: number;
 }) {
@@ -159,7 +159,7 @@ function Lines({
             const edge = "index" in tick ? (i === 0 ? "" : i === ticks.length - 1 ? "-translate-x-full" : "-translate-x-1/2") : "-translate-x-1/2";
             return (
               <span key={tick.x} className={`absolute whitespace-nowrap ${edge}`} style={{ left: left(tick.x) }}>
-                {"month" in tick ? monthLabel(tick.month, locale) : label(points[tick.index]!).replace(/定价$/, "")}
+                {"month" in tick ? monthLabel(tick.month, locale) : day(points[tick.index]!)}
               </span>
             );
           })}
@@ -259,6 +259,8 @@ export function TrendChart({
   const read = scrub.at === null ? null : { point: points[scrub.at]!, mark: marks[scrub.at]! };
   const spoken = points[scrub.now]!;
   const label = (point: TrendPoint) => shortLabel(prices, point.label);
+  /** On a line of days, or from one to another, what they are the days of needs no saying. */
+  const day = (point: TrendPoint) => label(point).replace(/定价$/, "");
   const price = (point: TrendPoint) => priceText(point.raw, quote.decimals);
   const middle = read ? (read.mark.from + read.mark.x) / 2 : 0;
   return (
@@ -275,7 +277,7 @@ export function TrendChart({
               key={drawing.turn}
               drawing={drawing}
               entrance={entrance && turn === 0}
-              label={label}
+              day={day}
               locale={locale}
               news={drawing === drawings.at(-1) ? news : 0}
             />
@@ -318,7 +320,7 @@ export function TrendChart({
               words.rangeChange,
               stats.change ? Number.parseFloat(stats.change.text.replace("−", "-")) : "—",
               stats.change?.text ?? "—",
-              `${label(stats.first)} – ${label(stats.last)}`,
+              `${day(stats.first)} – ${day(stats.last)}`,
               TONE_TEXT[stats.change?.direction ?? "flat"],
             ],
           ] as const

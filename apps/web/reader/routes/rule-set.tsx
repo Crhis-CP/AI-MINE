@@ -1,8 +1,8 @@
 // One set of rules (TASK-1071): what every rule in it says today and said on any day it changed, what comes next, whom it
 // has let in, and the documents it was made of. Read on the server from /api/v3/policies/rule-sets/:id; turning to
 // another day needs no further read, for each rule comes with all its steps. `?on=` opens the page on a day.
-import { useCallback, useMemo, useState } from "react";
-import { data, useLocation } from "react-router";
+import { useMemo, useState } from "react";
+import { data, useLocation, useNavigate } from "react-router";
 import { V3LawRuleSet } from "@amp/contracts/http/laws";
 import { SITE } from "@amp/industry/site";
 import { readerPageHeaders } from "../../shared/api.server.ts";
@@ -16,6 +16,8 @@ import { generalDocuments, projectsOf, type RuleSet, setOutline } from "../laws/
 import { Projects, Rules, SET_SECTION, SetHeading, SetNews, setPath } from "../laws/rules.tsx";
 import { LawViewProvider, useLawView } from "../laws/view.tsx";
 import { type LawWords, lawWords } from "../laws/words.ts";
+import { useAsked, useAskedPath } from "../lib/asked.ts";
+import { sameEntry } from "../lib/entry-state.ts";
 import { held, plain } from "../lib/held.ts";
 import { readSite } from "../lib/api.server.ts";
 import { breadcrumbLd, pageMeta, siteAddress, titled } from "../lib/meta.ts";
@@ -25,20 +27,18 @@ import { titleParts } from "../laws/title.server.ts";
 import type { Route } from "./+types/rule-set";
 import "../styles/laws.css";
 
-const DAY = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
-
 export async function loader({ params, request }: Route.LoaderArgs) {
   const { body } = await readSite(request, `/api/v3/policies/rule-sets/${encodeURIComponent(params.id)}`, held(V3LawRuleSet));
   const { content_version: version, generated_at: _read, ...set } = body;
-  const asked = new URL(request.url).searchParams.get("on");
-  // Past both today and the last change announced nothing is known of the rules: such a day is no day to read them on.
-  const on = asked && DAY.test(asked) && [set.as_of, ...set.changed_on.map(({ date }) => date)].some((known) => asked <= known) ? asked : null;
-  return data({ set, version, on, title: titleParts(set.set.name), base: siteAddress() }, { headers: readerPageHeaders() });
+  return data({ set, version, title: titleParts(set.set.name), base: siteAddress() }, { headers: readerPageHeaders() });
 }
 
 export function headers({ loaderHeaders }: Route.HeadersArgs) {
   return loaderHeaders;
 }
+
+/** The rules came with all their days: nothing is read again for another, and with no network it can be turned to all the same. */
+export { handle, shouldRevalidate } from "../lib/last-read.ts";
 
 export function meta({ loaderData, location }: Route.MetaArgs) {
   const locale = localeOf(location.pathname);
@@ -80,20 +80,31 @@ function sectionsOf({ dates, groups, documents }: RuleSet, words: LawWords, engl
   ];
 }
 
-function RuleSetBody({ set, on, title, base }: { set: RuleSet; on: string | null; title: string[]; base: string }) {
+const DAY = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
+/** The day an address asks for, or today. Past both today and the last change announced nothing is known of the rules: such a day is no day to read them on. */
+function dayIn(params: URLSearchParams, { as_of: today, changed_on }: RuleSet): string {
+  const asked = params.get("on");
+  return asked && DAY.test(asked) && [today, ...changed_on.map(({ date }) => date)].some((known) => asked <= known) ? asked : today;
+}
+
+function RuleSetBody({ set, title, base }: { set: RuleSet; title: string[]; base: string }) {
   const view = useLawView();
   const { words, english, to, today } = view;
   const [more, setMore] = useState(false);
-  const [day, setDay] = useState(on ?? today);
-  // The address keeps the day for a reload, a shared link and the way back, without a step of its own in the history.
-  const onDay = useCallback(
-    (next: string) => {
-      setDay(next);
-      const { pathname, hash } = window.location;
-      history.replaceState(history.state, "", `${pathname}${next === today ? "" : `?on=${next}`}${hash}`);
-    },
-    [today],
-  );
+  const location = useLocation();
+  const navigate = useNavigate();
+  const goingTo = useAskedPath();
+  const asked = dayIn(useAsked().params, set);
+  const [turned, setTurned] = useState({ asked, day: asked });
+  if (turned.asked !== asked) setTurned({ asked, day: asked });
+  const { day } = turned;
+  // The address keeps the day for a reload, a shared link, the other language and the way back, without a step of its own in the history.
+  const onDay = (next: string) => {
+    setTurned({ asked, day: next });
+    // A late press must not call off the way to another page.
+    if (next === day || goingTo !== location.pathname) return;
+    void navigate({ search: next === today ? "" : `?on=${next}` }, { replace: true, preventScrollReset: true, state: sameEntry(location) });
+  };
   const name = english ? set.set.name_en : set.set.name;
   const url = `${base}${to(ruleSetPath(set.set.id))}${day === today ? "" : `?on=${day}`}`;
   const shared = useMemo<Shared>(

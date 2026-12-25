@@ -234,7 +234,7 @@ test("back from an article finds the list where the reader left it", async () =>
 
 test("what a card's button opens stands right under it, whatever else is open there", async () => {
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
-  await open(page, `${webs.new.origin}/all?tag=${encodeURIComponent("两个")}`);
+  await open(page, `${web.origin}/all?tag=${encodeURIComponent("两个")}`);
   const card = page.locator("article[data-item-id=fx-feed-03]");
   const reports = { button: card.getByRole("button", { name: /家信源报道/ }), row: card.locator("ul > li").first() };
   const developments = { button: card.getByRole("button", { name: /条进展/ }), row: card.locator("ol > li").first() };
@@ -254,7 +254,7 @@ test("what a card's button opens stands right under it, whatever else is open th
 
 test("a condition in force is seen: folded away, its button says it, and coming back to it opens the panel again", async () => {
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
-  await open(page, `${webs.new.origin}/all?mineral=%E9%93%9C`);
+  await open(page, `${web.origin}/all?mineral=%E9%93%9C`);
   const fold = page.locator("form:has([data-country-select]) button[aria-expanded]");
   const minerals = page.getByRole("combobox", { name: "矿种" });
   await expect(minerals).toBeVisible();

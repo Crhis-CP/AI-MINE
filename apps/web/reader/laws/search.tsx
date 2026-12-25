@@ -2,8 +2,11 @@
 // it already has; without scripts the field is a form like any other.
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
+import { basePath } from "../i18n/locale.ts";
+import { useAskedPath } from "../lib/asked.ts";
 import { usePresence } from "../parts/motion.tsx";
 import { Icon } from "../shell/icons.tsx";
+import { useRetrying } from "../shell/Offline.tsx";
 import { LAW_LISTS, type LawList, lawsPath } from "./address.ts";
 import { useNarrowed } from "./top.tsx";
 import { useLawView } from "./view.tsx";
@@ -26,6 +29,7 @@ export function LawSearch({
   const { words, to } = useLawView();
   const { filters } = useNarrowed(list);
   const navigate = useNavigate();
+  const leaving = basePath(useAskedPath()) !== LAW_LISTS[list];
   const field = useRef<HTMLInputElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const stands = filters.q ?? "";
@@ -39,15 +43,19 @@ export function LawSearch({
   }, [stands]);
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  const latest = useRef(filters);
-  latest.current = filters;
+  const latest = useRef({ filters, leaving });
+  latest.current = { filters, leaving };
   const ask = (value: string) => {
     clearTimeout(timer.current);
     const q = value.trim();
-    if (q === asked.current) return;
     asked.current = q;
-    navigate(to(lawsPath(list, latest.current, { q })), { replace: true, preventScrollReset: true });
+    // The last letters must not call off the way to what was pressed after them.
+    const { filters, leaving } = latest.current;
+    if (leaving || q === (filters.q ?? "")) return;
+    navigate(to(lawsPath(list, filters, { q })), { replace: true, preventScrollReset: true });
   };
+  // One that was held back while there was no network goes when it is there again.
+  useRetrying(text.trim() !== stands, () => asked.current !== stands && ask(asked.current));
   const askSoon = (value: string) => {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => ask(value), PAUSE);

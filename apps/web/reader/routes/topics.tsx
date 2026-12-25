@@ -18,6 +18,7 @@ import { Swap, usePresence } from "../parts/motion.tsx";
 import { ACTION } from "../parts/phone-actions.tsx";
 import { Retry } from "../parts/retry.tsx";
 import { Icon } from "../shell/icons.tsx";
+import { useRetrying } from "../shell/Offline.tsx";
 import {
   ANCHORS,
   arrange,
@@ -235,7 +236,7 @@ function Section({
         </div>
       ) : group === "field" ? (
         <ul
-          className="grid grid-cols-[repeat(auto-fill,minmax(max(var(--tile),100px),1fr))] gap-2 lg:grid-cols-6 lg:gap-3"
+          className="grid grid-cols-[repeat(auto-fill,minmax(max(var(--tile),100px),1fr))] gap-2 lg:grid-cols-[repeat(auto-fill,minmax(max(var(--tile)+8px,15%),1fr))] lg:gap-3"
           style={{ "--tile": `${Math.ceil(nameWidth(all.map((topic) => topic.label)) * 17) + 24}px` } as CSSProperties}
         >
           {rows.map((topic) => (
@@ -291,12 +292,16 @@ function useFind() {
     setText(next);
     if (!composing.current) apply(next);
   };
+  // What was held back while there was no network goes with the next press of Enter, or when it is there again.
+  const again = () => text !== applied && type(text);
+  useRetrying(text !== applied, again);
   return {
     text,
     applied,
     /** Whether anything has been looked for since the page was opened. */
     touched,
     type,
+    again,
     clear: () => type(""),
     composition: {
       onCompositionStart: () => {
@@ -343,7 +348,10 @@ export default function TopicsPage({ loaderData }: Route.ComponentProps) {
     event.preventDefault();
     // Enter with one topic left is "that one".
     if (finding && found.length === 1 && found[0]) void navigate(localizedPath(`/topics/${found[0].slug}`, locale));
-    else input.current?.blur();
+    else {
+      find.again();
+      input.current?.blur();
+    }
   };
 
   return (

@@ -567,7 +567,7 @@ test("pressed again while it opens, a card turns round from the height it has, a
 }, async (t) => {
   const page = await pageAt(t, 1440);
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto(`${webs.new.origin}/story/full-story`);
+  await page.goto(`${web.origin}/story/full-story`);
   await page.waitForFunction(() => !("settling" in document.documentElement.dataset));
   const seen = await page.locator("#event-storyline").evaluate(async (card) => {
     const [steps, reports] = [...card.querySelectorAll<HTMLElement>("[role=tab]")];
