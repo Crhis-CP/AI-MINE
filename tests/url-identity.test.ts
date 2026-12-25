@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { identityKeyForUrl, normalizeUrl, tweetIdFromUrl } from "../packages/backend/src/lib/url.ts";
+import { addressedCandidate, identityWithParams } from "../packages/backend/src/sources/candidate-address.ts";
 
 test("X and Twitter status URL variants keep the same material identity", () => {
   for (const host of ["x.com", "twitter.com", "www.x.com", "www.twitter.com", "mobile.twitter.com", "m.twitter.com"]) {
@@ -64,7 +65,6 @@ test("a source can keep parameters that look like tracking but tell its articles
 });
 
 test("identityQueryParams also applies when the adapter already keyed the item by its address with the fragment", async () => {
-  const { identityWithParams } = await import("../packages/backend/src/sources/collect.ts");
   const source = { config: { identityQueryParams: ["source"], preserveUrlFragment: true } } as never;
   const item = (url: string, identityKey?: string) => ({ url, title: "t", identityKey }) as never as Parameters<typeof identityWithParams>[0];
   const keyOf = (url: string) => identityWithParams(item(url, identityKeyForUrl(url, { keepFragment: true }) ?? undefined), source).identityKey;
@@ -75,7 +75,6 @@ test("identityQueryParams also applies when the adapter already keyed the item b
 });
 
 test("identityQueryParams still applies when the source also rewrites the item address prefix", async () => {
-  const { addressedCandidate } = await import("../packages/backend/src/sources/collect.ts");
   const config = {
     identityQueryParams: ["source"],
     preserveUrlFragment: true,

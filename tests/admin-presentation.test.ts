@@ -12,6 +12,7 @@ import {
   applyPresentationRefresh as refreshPresentation,
   refreshPresentation as requestPresentation,
 } from "../packages/backend/src/admin/content-presentation.ts";
+import { addressedCandidate } from "@amp/backend/sources/candidate-address";
 import { grantDateFixture } from "./source-date-fixture.ts";
 import { AdminPresentationRefresh } from "@amp/contracts/http/private";
 import type { JobData } from "@amp/contracts/jobs";
@@ -211,4 +212,58 @@ test("presentation preview is read-only, apply preserves semantic state, and dur
     /预览后变化/,
   );
   assert.equal((await sql`SELECT revision FROM articles WHERE id=${articleId}`)[0].revision, before.revision);
+});
+
+test("the feed entry is found again when the source keeps identity parameters and rewrites addresses", async () => {
+  const sourceId = `presentation-params-${randomUUID()}`,
+    host = `https://${sourceId}.invalid`,
+    listed = `${host}/old/article?source=101`;
+  const config = {
+    feedUrl: `${host}/feed.xml`,
+    language: "zh",
+    identityQueryParams: ["source"],
+    itemUrlPrefixRewrite: { from: `${host}/old/`, to: `${host}/new/` },
+  };
+  await sql`INSERT INTO sources(id,name,kind,config,enabled) VALUES(${sourceId},'合成带参数来源','rss',${sql.json(config)},true)`;
+  await grantDateFixture(sourceId, [host]);
+  const source = (await readSourceDateContext(sourceId))!;
+  const text = "矿业项目发布新的技术说明，正文内容保持不变。".repeat(18);
+  const { articleId } = await upsertMaterial({
+    ...addressedCandidate({ url: listed, title: "合成带参数稿" }, source),
+    sourceId,
+    language: "zh",
+    bodyText: text,
+    bodyHtml: `<p>${text}</p>`,
+    bodyStatus: "ok",
+    via: "fetch",
+  });
+  const requested: string[] = [];
+  let clock = Date.now();
+  const plan = await withSourceCrawl(
+    source,
+    `fixture:${randomUUID()}`,
+    () => refreshPresentation(articleId, { preview: true }, randomUUID(), "test:presentation"),
+    {
+      now: () => new Date((clock += 60_000)),
+      get: async (target) => {
+        requested.push(target);
+        const robots = target.endsWith("/robots.txt");
+        const item = (id: number, body: string) =>
+          `<item><title>稿件 ${id}</title><link>${host}/old/article?source=${id}</link><content:encoded><![CDATA[${body}]]></content:encoded></item>`;
+        const raw = robots
+          ? "User-agent: *\nAllow: /"
+          : `<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>${item(102, `<p>另一篇</p>`)}${item(101, `<p>${text}</p><img src="${host}/cover.png" />`)}</channel></rss>`;
+        return {
+          status: 200,
+          url: target,
+          headers: new Headers({ "content-type": robots ? "text/plain" : "application/rss+xml" }),
+          body: Buffer.from(raw),
+          text: () => raw,
+        };
+      },
+    },
+  );
+  assert.equal(plan?.ready, true, plan?.reason ?? "");
+  assert.deepEqual(plan!.images, { before: 0, after: 1 });
+  assert.ok(!requested.some((url) => url.includes("/article")), "the feed's own text is used, not the page");
 });

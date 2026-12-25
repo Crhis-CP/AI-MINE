@@ -8,6 +8,7 @@ import { extractFromUrl, pageFetchable } from "../content/extract.ts";
 import { previewTranslationPresentation, readStoredTranslation } from "../editorial/translation-store.ts";
 import { PresentationMismatch } from "../editorial/presentation.ts";
 import { withSourceCrawl, crawlFulltextAllowed } from "../acquisition/crawl.ts";
+import { addressedCandidate } from "../sources/candidate-address.ts";
 import { fetchRss } from "../sources/rss.ts";
 import { publishArticleTx } from "../publication/publish.ts";
 import { requireRuntimeRunning, assertRuntimeControl } from "../operations/lane-controls.ts";
@@ -67,14 +68,9 @@ export async function applyPresentationRefresh(
       if (!(await crawlFulltextAllowed(body.url))) return null;
       if (source.kind === "rss" && source.config.feedUrl) {
         const feed = await fetchRss(source, { force: true });
-        const rewrite = source.config.itemUrlPrefixRewrite;
-        const entry = feed.candidates
-          .map((candidate) =>
-            rewrite?.from && rewrite?.to && candidate.url.startsWith(rewrite.from)
-              ? { ...candidate, url: rewrite.to + candidate.url.slice(rewrite.from.length) }
-              : candidate,
-          )
-          .find((candidate) => identityKeyFor({ ...candidate, sourceId: source.id, via: "fetch" }) === body.identity_key);
+        const entry = feed.candidates.find(
+          (candidate) => identityKeyFor({ ...addressedCandidate(candidate, source), sourceId: source.id, via: "fetch" }) === body.identity_key,
+        );
         if (entry?.bodyHtml && entry.bodyText) return { html: entry.bodyHtml, text: entry.bodyText, images: entry.media ?? [] };
       }
       if (!pageFetchable(body.url, source.kind)) return null;
