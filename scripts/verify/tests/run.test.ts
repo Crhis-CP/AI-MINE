@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fromParts, STAGES } from "../run.ts";
+import { failedStage, fromParts, STAGES } from "../run.ts";
 
 const here = { sha: "a".repeat(40), tree: "b".repeat(40), lockfile_sha256: "c".repeat(64) };
 const share = (shard: string, change = {}, git = here) => ({
@@ -24,6 +24,17 @@ test("a stage run elsewhere counts only when every share of it passed on this ve
     [share("1/2"), share("2/2", { name: "test-web" })],
   ])
     assert.equal(fromParts("test-db", files, here).outcome.status, "fail", JSON.stringify(files));
+});
+
+test("a stage that could not run stops a pull request, and only a pull request", () => {
+  const results = [
+    { name: "smoke", status: "pass" as const },
+    { name: "compose-smoke", status: "skipped" as const },
+  ];
+  assert.equal(failedStage(results, true), "compose-smoke");
+  assert.equal(failedStage(results, false), null);
+  assert.equal(failedStage([{ name: "smoke", status: "fail" }], false), "smoke");
+  assert.equal(failedStage([{ name: "smoke", status: "pass" }], true), null);
 });
 
 test("a stage comes after what it builds on; what stops a full run needs no build", () => {

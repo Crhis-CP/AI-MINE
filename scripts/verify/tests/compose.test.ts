@@ -14,10 +14,11 @@ const compose = parse(readFileSync(path.join(ROOT, "docker-compose.yml"), "utf8"
   services: Record<string, Service>;
   networks: Record<string, { internal?: boolean }>;
 };
-const environment = (service: Service): Record<string, string> => ({
-  ...Object.fromEntries(Object.entries(service.environment ?? {}).map(([key, value]) => [key, String(value ?? "")])),
-  NODE_ENV: "production",
-});
+/** What a service is started with. A name without a value would be taken from the server's own settings: `$`. */
+function environment(service: Service): Record<string, string> {
+  assert.ok(!Array.isArray(service.environment), "the environment is written as names with values, not as a list");
+  return { ...Object.fromEntries(Object.entries(service.environment ?? {}).map(([key, value]) => [key, String(value ?? "$")])), NODE_ENV: "production" };
+}
 
 test("the web service holds no credential and cannot reach the database", () => {
   const { web, db } = compose.services as { web: Service; db: Service };

@@ -103,7 +103,8 @@ jobs:
   # The required check: what is left, on the image the site would run, and the receipt over everything.
   make-verify:
     needs: checks
-    # always(): a required check that is skipped counts as passed, so this one runs and says that a machine failed.
+    # always(): a required check that is skipped counts as passed, so this one runs and says that a machine failed. The
+    # price: a new push cancels the machines above but waits for this job to end.
     if: always() && github.event.repository.visibility == 'public'
     runs-on: ubuntu-24.04
     timeout-minutes: 30

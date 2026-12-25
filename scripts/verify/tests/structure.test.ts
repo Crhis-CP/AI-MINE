@@ -53,6 +53,7 @@ function refused(file: string, text: string): string[] {
       if (!own && !(name in { ...dependencies, ...devDependencies })) return no(`${dir}/package.json does not name it`);
       if (/^@amp\/(policy|metals|site-admin)$/.test(name) && dir === "packages/backend" && !ENGINE_TO_MODULE.includes(file))
         return no("the engine calls a module through its hooks (packages/backend/src/modules.ts)");
+      if (dir === "packages/backend" && specifier.startsWith("@amp/site/modules")) return no("the program hands the engine its modules at start");
       if (specifier === "@amp/backend/jobs/queue" && /\benqueue\b/.test(text)) return no("jobs are sent with enqueueJob, which checks what they carry");
       return [];
     }
@@ -69,7 +70,7 @@ function refused(file: string, text: string): string[] {
   });
 }
 
-const sources = trackedFiles().filter((file) => /(?<!\.d)\.(ts|tsx|mjs)$/.test(file) && packageOf(file) && !/\/(tests|vendor)\//.test(file));
+const sources = trackedFiles().filter((file) => /(?<!\.d)\.[cm]?[jt]sx?$/.test(file) && packageOf(file) && !/\/(tests|vendor)\//.test(file));
 
 test("every import stays inside the lines", () => {
   assert.ok(sources.length > 500, `only ${sources.length} files were read`);
@@ -84,9 +85,11 @@ test("the lines catch what they are there for", () => {
     ["apps/web/reader/x.ts", 'import { db } from "@amp/backend/db";'],
     ["apps/web/reader/x.ts", 'const sql = await import("postgres");'],
     ["apps/web/reader/x.ts", 'import { ui } from "../admin/parts/ui.tsx";'],
+    ["apps/web/reader/x.ts", 'import {\n  // the admin\'s "card"; a=1\n  ui, /* `b` */\n} from "../admin/parts/ui.tsx";'],
     ["apps/web/shared/x.ts", 'export * from "../reader/shell/data.ts";'],
     ["apps/api/src/x.ts", 'import { a } from "../../../packages/backend/src/db.ts";'],
     ["packages/backend/src/x.ts", 'import policy from "@amp/policy/server";'],
+    ["packages/backend/src/x.ts", 'import { modules } from "@amp/site/modules/server";'],
     ["packages/backend/src/content/x.ts", 'import {\n  QUEUES,\n  enqueue,\n} from "../jobs/queue.ts";'],
     ["modules/policy/backend/x.ts", 'import { enqueue } from "@amp/backend/jobs/queue";'],
     ["modules/policy/backend/pipeline/x.ts", 'import { run } from "../jobs.ts";'],
@@ -94,11 +97,17 @@ test("the lines catch what they are there for", () => {
     assert.equal(refused(file, text).length, 1, `${file}: ${text}`);
 });
 
-test("packages name only the packages they may use, and only the engine names a database driver", () => {
+test("packages name only the packages they may use; only the engine names a database driver, and none a model's own library", () => {
   for (const [dir, { dependencies, devDependencies }] of manifests) {
     const names = Object.keys({ ...dependencies, ...devDependencies });
     assert.deepEqual(
       names.filter((name) => name.startsWith("@amp/") && !USES[dir]!.includes(name.slice(5))),
+      [],
+      dir,
+    );
+    // Models are called through the gateway, which counts what is spent.
+    assert.deepEqual(
+      names.filter((name) => /^(openai|ai|@(ai-sdk|anthropic-ai|google|mistralai)\/.*)$/.test(name)),
       [],
       dir,
     );

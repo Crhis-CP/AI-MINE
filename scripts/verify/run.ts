@@ -399,6 +399,13 @@ export function fromParts(stage: string, files: PartFile[], here: PartFile["git"
   return { outcome: pass([`on ${total === 1 ? "a machine of its own" : `${total} machines`}`, ...notes].join("; ")), seconds };
 }
 
+/**
+ * The stage that decides, or null. Run by hand, a stage this machine cannot run (no Docker, no database) is only
+ * skipped; over the shares of the other machines (`strict`) the result lets a pull request in, so a skip fails too.
+ */
+export const failedStage = (results: Pick<Result, "name" | "status">[], strict: boolean): string | null =>
+  results.find(({ status }) => status === "fail" || (strict && status === "skipped"))?.name ?? null;
+
 async function main() {
   const quick = process.argv.includes("--quick");
   const only = list(option("--only"));
@@ -471,7 +478,7 @@ async function main() {
   const after = treeState();
   const drift = Object.entries(before).filter(([key, value]) => after[key as keyof typeof after] !== value);
   for (const [key] of drift) console.log(`the checks changed the checkout: ${key}\n${after.changes.split("\n").slice(0, 10).join("\n")}`);
-  const failed = drift.length ? "end-state" : (results.find((r) => r.status === "fail")?.name ?? null);
+  const failed = drift.length ? "end-state" : failedStage(results, !!partsDir);
   const { changes: dirty, ...commit } = before;
   if (quick) console.log(failed ? "npm run check: failed" : "npm run check: passed (the fast subset; the pull request runs everything)");
   else if (part) {

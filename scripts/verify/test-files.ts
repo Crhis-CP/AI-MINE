@@ -73,7 +73,7 @@ export async function runTestFiles(requested: string[], options: { env?: NodeJS.
     files = testFiles(root, requested);
   const url = new URL(env.DATABASE_URL ?? "postgres://unset/unset");
   if (!/^\/[a-zA-Z0-9_]+_(test|ci)$/.test(url.pathname)) throw new Error("Test runner requires an isolated *_test or *_ci DATABASE_URL");
-  const concurrency = Number(env.TEST_FILE_CONCURRENCY || Math.max(1, availableParallelism() - 1));
+  const concurrency = Number(env.TEST_FILE_CONCURRENCY || Math.min(4, Math.max(1, availableParallelism() - 1)));
   if (!Number.isInteger(concurrency) || concurrency < 1) throw new Error("TEST_FILE_CONCURRENCY must be a number of files");
   const access = createDatabaseAccess("test", { DATABASE_URL: url.toString(), DATABASE_POOL_MAX: "1" }, () => {}),
     control = access.dbFor("worker");

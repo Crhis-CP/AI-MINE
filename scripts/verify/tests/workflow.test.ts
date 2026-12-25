@@ -20,13 +20,14 @@ const REVIEWED = {
   "watch-release": "6d00b3fdd6b7884b3129a6427eb9b56e43d7c2992dfe82d3d0e8a1d912e1cc7b",
 };
 type Step = { name?: string; uses?: string; run?: string; if?: string; with?: Record<string, unknown>; env?: Record<string, string> };
-type Job = { if?: string; needs?: unknown; "runs-on": string; "timeout-minutes": number; steps: Step[] };
+type Job = { if?: string; needs?: unknown; "runs-on": string; "timeout-minutes": number; env?: Record<string, string>; steps: Step[] };
 const read = (name: string) => parse(readFileSync(path.join(ROOT, ".github/workflows", name), "utf8"));
 const workflow = read("verify.yml");
 const { checks, "make-verify": verify, ...release } = workflow.jobs as Record<string, Job>;
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const expression = (text: string) => `\${{ ${text} }}`;
 const HEAD = expression("github.event.pull_request.head.sha || github.sha");
+const DATABASE = { VERIFY_DATABASE_URL: "postgres://postgres@127.0.0.1:5432/amp_ci" };
 const PUBLIC = "github.event.repository.visibility == 'public'";
 
 test("the jobs that publish, rehearse, sign and watch a release, and the one that takes it back, are the reviewed ones", () => {
@@ -82,6 +83,8 @@ test("the required check runs whatever happened to the others, and passes only o
   assert.equal(checks!.if, PUBLIC);
   assert.equal(verify!.if, `always() && ${PUBLIC}`, "a required check that is skipped counts as passed");
   assert.equal(verify!.needs, "checks");
+  // Without the database three stages would be skipped; run.ts then fails, and here the name is held to what it reads.
+  assert.deepEqual([checks!.env, verify!.env], [DATABASE, { ...DATABASE, VERIFY_EXECUTOR_ID: "github-actions" }]);
   assert.equal(verify!.steps[0]!.if, "needs.checks.result != 'success'");
   assert.match(verify!.steps[0]!.run!, /\nexit 1\n$/);
   const runs = verify!.steps.findIndex((step) => step.run === 'node scripts/verify/run.ts --sha "$HEAD_SHA" --parts .verify/parts');
