@@ -1,26 +1,29 @@
 // Small parts the law pages share (TASK-1071): the dot of a state, the step from before to after, an official quotation
 // with where it stands, and the links that lead to a document or to its official text.
 import type { LawDocumentRef, LawStatus } from "@amp/contracts/http/laws";
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Headline } from "../parts/headline.tsx";
 import { IntentLink } from "../parts/link.tsx";
+import { useSay } from "../parts/toast.tsx";
 import { Icon } from "../shell/icons.tsx";
 import { lawPath } from "./address.ts";
 import { changedWords, lastTwelveMonths, standing } from "./model.ts";
-import { TEXT_SECTION, useFullText } from "./text-context.tsx";
+import { type Looked, TEXT_SECTION, useFullText } from "./text-context.tsx";
 import { useLawView } from "./view.tsx";
 
 export function LawDot({ status, className = "" }: { status: LawStatus; className?: string }) {
   return <span className={`law-dot ${className}`} data-standing={standing(status)} aria-hidden="true" />;
 }
 
-/** From what it was to what it is. */
-export function Grow() {
+/** From what it was to what it is; where the page begins with it, the beads `arrive` one after another. */
+export function Grow({ arrive = false }: { arrive?: boolean }) {
+  const bead = arrive ? "pop-in" : undefined;
   return (
     <span className="law-grow" aria-hidden="true">
-      <i />
-      <i />
-      <i />
+      <i className={bead} />
+      <i className={bead} />
+      <i className={bead} />
     </span>
   );
 }
@@ -206,6 +209,16 @@ interface Quoted {
 export function Quote({ quote, quote_language, clause, quote_from, url }: Quoted & { url: string | null }) {
   const { words, contentLang } = useLawView();
   const full = useFullText();
+  const say = useSay();
+  const caption = useRef<HTMLElement>(null);
+  const [looked, setLooked] = useState<Looked | "looking" | null>(null);
+  const look = async (link: HTMLElement) => {
+    setLooked("looking");
+    const came = await full!.show({ quote, quote_language, clause }, link);
+    flushSync(() => setLooked(came));
+    if (came === "missing") caption.current?.querySelector<HTMLElement>("a")?.focus({ preventScroll: true });
+    if (came === "unread") say(words.textUnread, { alert: true, action: { label: words.retry, act: () => void look(link) } });
+  };
   const page = quote_from?.url ?? url;
   // A clause that already names its annex (附件一第29条) says where it stands by itself.
   const annex = quote_from && !(clause && /^附[件表录则]/.test(clause)) ? words.attachment(quote_from.title) : null;
@@ -217,24 +230,31 @@ export function Quote({ quote, quote_language, clause, quote_from, url }: Quoted
           “{quote}”
         </blockquote>
       )}
-      <figcaption className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 ${quote ? "mt-2" : ""}`}>
+      <figcaption ref={caption} className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 ${quote ? "mt-2" : ""}`}>
         <span lang={contentLang} className="text-[13px] leading-[18px] text-ink-4">
           {where}
         </span>
-        {full && url && !quote_from ? (
+        {!full || !url || quote_from || looked === "missing" ? (
+          // What was looked for in vain is said where it was asked for, with the way on.
+          <span role="status" className={looked ? "fade-in flex flex-wrap items-center gap-x-3 gap-y-1" : "contents"}>
+            {looked && <span className="text-[15px] leading-6 text-ink-3">{words.quoteNotFound}</span>}
+            {page && <OfficialLink href={page}>{words.original}</OfficialLink>}
+          </span>
+        ) : (
           <a
             href={`#${TEXT_SECTION}`}
+            aria-busy={looked === "looking"}
             onClick={(event) => {
               event.preventDefault();
-              void full.show({ quote, quote_language, clause }, event.currentTarget);
+              if (looked !== "looking") void look(event.currentTarget);
             }}
             className={PLACE_LINK}
           >
-            {words.inText}
-            <Icon name="arrowDown" size={15} />
+            <span data-waiting={looked === "looking"} className="waiting inline-flex items-center gap-1">
+              {words.inText}
+              <Icon name="arrowDown" size={15} />
+            </span>
           </a>
-        ) : (
-          page && <OfficialLink href={page}>{words.original}</OfficialLink>
         )}
       </figcaption>
     </figure>

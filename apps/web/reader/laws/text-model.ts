@@ -196,6 +196,15 @@ export function locate(rows: readonly TextBlock[], { quote, clause }: { quote: s
   return same.length === 1 ? same[0]!.block_id : null;
 }
 
+/** The number of the article a row belongs to: its own, or that of the last article begun before it. */
+export function articleAt(rows: readonly TextBlock[], at: number): number | null {
+  const begun = rows.slice(0, at + 1).findLast(({ text }) => articleOf(text.trim()));
+  return begun ? numberIn(articleOf(begun.text.trim())) : null;
+}
+/** The row an article begins with. */
+export const rowOf = (rows: readonly TextBlock[], article: number): number => rows.findIndex(({ text }) => numberIn(articleOf(text.trim())) === article);
+export const articleOfChange = ({ label }: ChangedProvision): number | null => numberIn(label);
+
 const copyOf = ({ document_revision_id, first_public_at }: Comparison["from"]): Copy => ({
   revision: document_revision_id,
   day: first_public_at.beijing_date ?? first_public_at.local_date,
