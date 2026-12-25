@@ -83,7 +83,7 @@ test("yesterday's flow, the silent sources by reason, translation lag and accoun
   await report("reconcile-today", "reconcile-busy", TODAY);
   // Scored and relevant, yet not public.
   await sql`INSERT INTO analyses(article_id,input_revision,origin,relevance,score,selected,output,created_at)
-    VALUES('reconcile-d',1,'model','pass',71,false,'{}',${YESTERDAY})`;
+    VALUES('reconcile-d',1,'model','pass',71,false,${sql.json({ figuresToCheck: ["175亿"] })},${YESTERDAY})`;
   // One account read just now, one whose last reading is from 06:00 Beijing the day before.
   const fresh = new Date(NOW).toISOString();
   await sql`INSERT INTO settings(key,value) VALUES('models.balance',${sql.json({ deepseek: { yuan: 90, at: fresh }, qwen: { yuan: 40, at: "2026-11-17T22:00:00.000Z" } })})
@@ -105,6 +105,7 @@ test("yesterday's flow, the silent sources by reason, translation lag and accoun
     "信源：开着 5 个，近 7 天有新内容的 1 个，没有新内容的 4 个（连续抓取失败 1；历史太短，还看不出规律 2；来源本身没更新 1）",
     "评过分、合格但没有公开：1 条",
     "译文：该有中文译文的外文稿 5 条，还没有的 3 条（60%）",
+    "金额可能差了量级，请对照原文看一眼，错了再改：1 条（reconcile-d）",
     // None of the nine public reports has a judgement: all of them are E0 (TASK-0782).
     "⚠️ 未判断就公开（E0）：9 条在网站上还没走完筛选和评分；每分钟的扫尾会撤下，明天还在就要查",
     "模型余额 deepseek：90 元，按近 7 天的用量约够 3 天",
@@ -123,6 +124,9 @@ test("a balance that lasts less than a day is not worded as zero days", () => {
       { service: "qwen", yuan: 5, at: new Date(NOW).toISOString(), stale: false, days: null },
     ],
   };
+  assert.ok(
+    reconcileLines({ ...r, misscaled: ["a", "b", "c", "d", "e", "f"] }).includes("金额可能差了量级，请对照原文看一眼，错了再改：6 条（a、b、c、d、e 等）"),
+  );
   assert.deepEqual(reconcileLines(r).slice(-2), ["模型余额 deepseek：12 元，按近 7 天的用量不到 1 天就会用完", "模型余额 qwen：5 元"]);
 });
 

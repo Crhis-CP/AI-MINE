@@ -33,6 +33,7 @@ export const HIGH_RISK: Record<string, string[]> = {
     "docker-compose*.yml",
     "Makefile",
     "package.json",
+    "apps/*/package.json",
     "package-lock.json",
     ".npmrc",
     "scripts/{apply-release-controls,register-release-notes}.ts",

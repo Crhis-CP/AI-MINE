@@ -9,7 +9,7 @@ import { sql } from "../db.ts";
 import { beijingDay, beijingStamp, sendAlert } from "../notify/feishu.ts";
 import { sourceIdsOnLane } from "../admin/sources.ts";
 import { countDiscovered } from "../content/materials.ts";
-import { scoredRelevantArticles } from "../enrichment/records.ts";
+import { judgedBetween } from "../enrichment/records.ts";
 import { type AccountDaysLeft, accountDaysLeft } from "../providers/account-balance.ts";
 // The admin overview (TASK-0775) reads the model money through this module: the backend package takes no new exports.
 export { accountDaysLeft, modelSpendDays, recentDailySpend } from "../providers/account-balance.ts";
@@ -46,6 +46,8 @@ export interface Reconciliation {
   translation: { due: number; missing: number };
   /** Each model account's latest reading; for a fresh one, the days it lasts at the recent daily spend. */
   balance: AccountDaysLeft[];
+  /** Articles judged that day whose Chinese copy still has an amount that looks misscaled; absent in days stored without it. */
+  misscaled?: string[];
   /** E0: news items on the site now without a judgement that admits them (publish.ts countUnjudgedPublications); null when unreadable. */
   unjudgedPublic?: number | null;
   /** On Mondays, the week before: how long after the source items reached readers (TASK-0782). */
@@ -161,7 +163,7 @@ export async function reconcile(now = Date.now()): Promise<Reconciliation> {
     }
   }
 
-  const [{ collected, ...shown }, scored] = await Promise.all([flowBetween(start, end), scoredRelevantArticles(start, end)]);
+  const [{ collected, ...shown }, { scored, misscaled }] = await Promise.all([flowBetween(start, end), judgedBetween(start, end)]);
   const scoredNotPublic = await notPublicAmong(scored);
   // A report needs an hour to be translated before it counts as late.
   const translation = await translationLag(start, new Date(Math.min(end.getTime(), now - 3600_000)));
@@ -194,6 +196,7 @@ export async function reconcile(now = Date.now()): Promise<Reconciliation> {
     flow: { collected, public: shown.public, selected: shown.selected, scoredNotPublic },
     translation,
     balance,
+    misscaled,
     unjudgedPublic,
     ...(freshness !== undefined ? { freshness } : {}),
   };
@@ -247,6 +250,10 @@ export function reconcileLines(r: Reconciliation): string[] {
       ? `译文：该有中文译文的外文稿 ${r.translation.due} 条，还没有的 ${r.translation.missing} 条（${percent(r.translation.missing, r.translation.due)}）`
       : "译文：昨天没有需要翻译的外文稿",
   );
+  if (r.misscaled?.length)
+    lines.push(
+      `金额可能差了量级，请对照原文看一眼，错了再改：${r.misscaled.length} 条（${r.misscaled.slice(0, 5).join("、")}${r.misscaled.length > 5 ? " 等" : ""}）`,
+    );
   if (r.unjudgedPublic !== undefined)
     lines.push(
       r.unjudgedPublic === null

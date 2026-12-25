@@ -108,10 +108,15 @@ export function groupingAnalysisHash(row: Pick<GroupingAnalysis, "selected" | "r
   );
 }
 
-/** Articles whose latest judgement made in the window found them relevant and gave them a score (the daily reconciliation). */
-export async function scoredRelevantArticles(start: Date, end: Date, db: Db = sql): Promise<string[]> {
-  const rows = await db<{ article_id: string; relevance: string | null; score: string | null }[]>`
-    SELECT DISTINCT ON (article_id) article_id, relevance, score FROM analyses
+/**
+ * For the daily reconciliation, by each article's latest judgement made in the window: those found relevant and given a
+ * score, and those whose copy still has an amount that looks misscaled (editorial/figure-copy.ts misscaledAmounts).
+ */
+export async function judgedBetween(start: Date, end: Date, db: Db = sql): Promise<{ scored: string[]; misscaled: string[] }> {
+  const rows = await db<{ article_id: string; scored: boolean; misscaled: boolean }[]>`
+    SELECT DISTINCT ON (article_id) article_id, coalesce(relevance = 'pass' AND score IS NOT NULL, false) AS scored,
+      coalesce(output ? 'figuresToCheck', false) AS misscaled FROM analyses
     WHERE created_at >= ${start} AND created_at < ${end} ORDER BY article_id, id DESC`;
-  return rows.filter((r) => r.relevance === "pass" && r.score !== null).map((r) => r.article_id);
+  const ids = (chosen: (typeof rows)[number][]) => chosen.map((r) => r.article_id);
+  return { scored: ids(rows.filter((r) => r.scored)), misscaled: ids(rows.filter((r) => r.misscaled)) };
 }

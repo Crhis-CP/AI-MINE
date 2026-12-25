@@ -24,7 +24,7 @@ import { z } from "zod";
 import { CATEGORY_KEYS, toPublicApiCategory } from "@amp/contracts/taxonomy";
 import { CATEGORY_LABELS } from "@amp/industry/taxonomy";
 import { wordingProblems } from "./wording.ts";
-import { type FigureChange, settleFigures } from "./figure-copy.ts";
+import { type FigureChange, misscaledAmounts, settleFigures } from "./figure-copy.ts";
 import { attentionScore, meetsThreshold, NOISE_TYPES, SELECTION, scoreMean, scoreSettled, type ScoreAxes } from "@amp/industry/selection";
 import { analysisPromptLayout, config, isProduction, selectionRuleset, type AnalysisPromptLayout, type SelectionRuleset } from "../config.ts";
 import { sql } from "../db.ts";
@@ -331,6 +331,8 @@ export interface AnalysisRun {
     sawImage?: boolean;
     /** Figures the program settled against the source after the writer (settleWritingFigures). */
     figureChanges?: FigureChange[];
+    /** Amounts that still look misscaled after that; the daily message names the article (operations/reconcile.ts). */
+    figuresToCheck?: string[];
     /** Private writer output; never a summary or a complete translate-body manifest. */
     postTranslation?: { textZh: string; recipe: string };
     receiptIds: number[];
@@ -731,8 +733,11 @@ export function settleWritingFigures(a: AnalyzeInputArticle, w: NonNullable<Anal
   // At least all the writer read: either layout shows the start of a long body, and the shared one its end too.
   const body = a.xPost ? postEvidenceText(a.xPost) : usableSourceText(a.bodyText, a.excerpt);
   const texts = [a.title, ...(body.length > MAX_BODY_CHARS ? [body.slice(0, MAX_BODY_CHARS), body.slice(-BODY_TAIL_CHARS)] : [body])];
-  const { copy, changes } = settleFigures(w, { texts, language: a.language ?? null, image: w.sawImage });
-  return changes.length ? { ...w, ...copy, figureChanges: changes } : w;
+  const language = a.language ?? null;
+  const { copy, changes } = settleFigures(w, { texts, language, image: w.sawImage });
+  const doubtful = misscaledAmounts(copy, { texts, language });
+  if (!changes.length && !doubtful.length) return w;
+  return { ...w, ...copy, ...(changes.length ? { figureChanges: changes } : {}), ...(doubtful.length ? { figuresToCheck: doubtful } : {}) };
 }
 
 /** The gateway retains responses, so a full translated copy must be allowed before it is requested. */

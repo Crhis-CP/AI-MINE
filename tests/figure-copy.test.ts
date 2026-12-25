@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { settleWritingFigures } from "../packages/backend/src/editorial/analyze.ts";
-import { chineseAmount, settleFigures } from "../packages/backend/src/editorial/figure-copy.ts";
+import { chineseAmount, misscaledAmounts, settleFigures } from "../packages/backend/src/editorial/figure-copy.ts";
 import { numberStyle } from "../packages/backend/src/editorial/figures.ts";
 
 const ARIZARO =
@@ -245,6 +245,17 @@ test("an amount that may come from the image is changed only when three digits a
   assert.equal(settled("The $175 million deal.", "交易额175亿美元。", true), "交易额1.75亿美元。");
 });
 
+test("an amount left at another scale than the source's is named for a person to look at", () => {
+  const named = (text: string, summaryZh: string, language = "en") => misscaledAmounts({ titleZh: "", summaryZh, reasonZh: null }, { texts: [text], language });
+  // Left alone by the rules above (one digit, two currencies, a language not read) and still wrong or in doubt.
+  assert.deepEqual(named("a $30 million loan", "总额3亿美元"), ["3亿"]);
+  assert.deepEqual(named("un crédito de 2.500 millones de pesos", "投资2.5亿美元", "es"), ["2.5亿"]);
+  // Right as it is, not in the source at any scale, or no scaled figure at all.
+  assert.deepEqual(named("Rio Tinto approves $2.47 billion expansion", "批准约25亿美元扩建"), []);
+  assert.deepEqual(named("a $30 million loan", "总额7亿美元"), []);
+  assert.deepEqual(named("a $30 million loan", "2026年获得30笔贷款"), []);
+});
+
 test("only copy a model wrote is settled", () => {
   const article = {
     id: "a",
@@ -264,6 +275,12 @@ test("only copy a model wrote is settled", () => {
   assert.equal(written.summaryZh, "价值1.75亿美元。");
   assert.deepEqual(written.figureChanges, [{ field: "summary", from: "175亿美元", to: "1.75亿美元" }]);
   assert.equal(settleWritingFigures(article, { ...writing, kind: "verbatim" }).summaryZh, "价值175亿美元。");
+  // Two currencies: left as written, and named for the daily message.
+  const doubt = settleWritingFigures(
+    { ...article, bodyText: "un crédito de 2.500 millones de pesos" },
+    { ...writing, kind: "summarize", summaryZh: "贷款2.5亿美元。" },
+  );
+  assert.deepEqual([doubt.summaryZh, doubt.figureChanges, doubt.figuresToCheck], ["贷款2.5亿美元。", undefined, ["2.5亿"]]);
   // Whether the writer saw the image reaches the rule for it.
   const plant = { ...article, language: "en", bodyText: "The $2.5 billion plant." };
   const loan = { ...writing, kind: "understand" as const, summaryZh: "贷款2.5亿美元。" };

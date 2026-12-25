@@ -201,9 +201,6 @@
   "tests/analyze.test.ts": {
     "lint/suspicious/noExplicitAny": 3
   },
-  "tests/category-recut.test.ts": {
-    "lint/correctness/noUnusedVariables": 1
-  },
   "tests/publication.test.ts": {
     "lint/suspicious/noExplicitAny": 7
   },

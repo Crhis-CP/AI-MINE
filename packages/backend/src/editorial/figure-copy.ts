@@ -8,7 +8,8 @@
 //      amount that may be right although the source does not state it (a difference, a rate, a total, one the copy
 //      already gives the source's value beside, one read off an image or written in a way this module cannot read) stays;
 //   3. a number copied from a text that groups with dots (90,6%, 95.000 吨) is written as Chinese readers read it.
-// Anything else stays as written. Pure.
+// Anything else stays as written. What still looks misscaled after that is named (misscaledAmounts), so the daily
+// message can ask a person to look. Pure.
 import { CN_SCALES, type Currency, currencyOf, precision, readingsOf, SCALES, sourceNumbers, supports, WORD_LANGUAGES } from "./figures.ts";
 
 export interface FigureCopyText {
@@ -191,4 +192,25 @@ export function settleFigures(
     reasonZh: copy.reasonZh === null ? null : settle("reason", copy.reasonZh),
   };
   return { copy: settled, changes };
+}
+
+const SCALED = /(?<![\d.,])(\d+(?:,\d{3})*(?:\.\d+)?)\s?([十百千]?万亿|[十百千]?[万亿]|百万)/gu;
+
+/** The scaled figures of a copy whose digits the source has at another scale only: 175亿 where it says "175 millones". */
+export function misscaledAmounts(copy: FigureCopyText, source: { texts: readonly string[]; language: string | null }): string[] {
+  const figures = [...`${copy.titleZh}\n${copy.summaryZh}\n${copy.reasonZh ?? ""}`.matchAll(SCALED)];
+  if (!figures.length) return [];
+  const { numbers } = sourceNumbers(source.texts, source.language);
+  const wrong = figures.filter(([, digits, unit]) => {
+    const scale = CN_SCALES[unit!];
+    if (!scale) return false;
+    const value = Number(digits!.replaceAll(",", "")) * scale;
+    const step = precision(digits!, scale, false);
+    if (!value || numbers.some((n) => supports(n.value, value, step))) return false;
+    return numbers.some((n) => {
+      const k = n.scaled && n.value > 0 ? Math.round(Math.log10(n.value / value)) : 0;
+      return k !== 0 && supports(n.value / 10 ** k, value, step);
+    });
+  });
+  return [...new Set(wrong.map(([figure]) => figure))];
 }
