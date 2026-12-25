@@ -360,9 +360,27 @@ test("what leads the page stays while it is there to be read; what scores higher
     await page.evaluate(() => window.scrollTo(0, 900));
     state.newer = 2;
     await look();
+    // What is there makes room from where it then stands: the page has gone up while the news was read.
+    await page.route("**/*.data*", async (route) => {
+      await page.waitForFunction(() => window.scrollY === 0);
+      await page.evaluate(() => {
+        const top = (el: Element) => el.getBoundingClientRect().top;
+        const were = new Map([...document.querySelectorAll<HTMLElement>("[data-glide]")].map((el) => [el.dataset.glide, top(el)]));
+        const { animate } = Element.prototype;
+        Element.prototype.animate = function (this: HTMLElement, ...[frames, options]: Parameters<typeof animate>) {
+          const from = (frames as Keyframe[])[0]?.transform?.toString().match(/^translate\(\S+ (\S+)px\)$/)?.[1];
+          const was = were.get(this.dataset?.glide);
+          if ((options as KeyframeAnimationOptions).id === "glide" && from && was !== undefined)
+            document.body.dataset.off = `${document.body.dataset.off ?? ""} ${Math.abs(Math.round(top(this) + Number(from) - was))}`;
+          return animate.call(this, frames, options);
+        };
+      });
+      await route.continue();
+    });
     await page.getByRole("button", { name: "有新资讯" }).click();
     await expect(lead).toHaveText("新入选 1");
     await expect(page.locator("li[data-item-id=newer-0]")).toHaveCount(1);
+    await expect(page.locator("body")).toHaveAttribute("data-off", /^( [01])+$/);
   });
 });
 

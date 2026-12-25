@@ -319,15 +319,24 @@ export function ContentGuard({ children }: { children: ReactNode }) {
     if (revealing) return;
     setRevealing(true);
     const before = arrivalKeys();
-    const makeRoom = track(page.current);
+    let makeRoom = track(page.current);
+    // The page may still be on its way to the top while they are read: what counts is where it stands as they come.
+    const again = () => {
+      makeRoom = track(page.current);
+    };
+    const over = () => {
+      came.disconnect();
+      window.removeEventListener("scroll", again);
+    };
     // The moment they stand on the page, before it is painted.
     const came = new MutationObserver(() => {
       if (![...arrivalKeys()].some((key) => !before.has(key))) return;
-      came.disconnect();
+      over();
       makeRoom();
       markArrivals(before);
     });
     if (page.current) came.observe(page.current, { childList: true, subtree: true });
+    window.addEventListener("scroll", again, { passive: true });
     try {
       setHeld(null);
       await reval.current.revalidate();
@@ -336,7 +345,7 @@ export function ContentGuard({ children }: { children: ReactNode }) {
       setArrivalsAbove(false);
     } finally {
       setRevealing(false);
-      setTimeout(() => came.disconnect(), 1000);
+      setTimeout(over, 1000);
     }
   };
   const revealRef = useRef(reveal);
